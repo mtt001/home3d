@@ -106,6 +106,8 @@ export function orbitShot({eye,aim},{yaw=0,pitch=0,scale=1},clip=()=>1){
   const flat=far*Math.cos(tilt),dx=Math.sin(angle)*flat,dz=Math.cos(angle)*flat,free=clip(aim,dx,dz);
   return {aim,eye:{x:aim.x+dx*free,y:aim.y+far*Math.sin(tilt),z:aim.z+dz*free}};
 }
+/** The steepest the follow camera looks down of its own accord: tan 36°. */
+export const LEVEL = Math.tan(36*Math.PI/180);
 export function followPose({point,yaw,seated,safePoint,seatOffset=0,orbit,walls,smartCamera=true}) {
   const tv = seated && !safePoint;
   // Beside the viewer, not through the lift lobby behind the sofa.
@@ -118,9 +120,15 @@ export function followPose({point,yaw,seated,safePoint,seatOffset=0,orbit,walls,
   const dz = radius*Math.cos(elevation)*Math.cos(angle);
   const fraction = wallFraction(walls,point,dx,dz);
   const height = seated ? 105+seatOffset : smartCamera ? 99 : 134;
-  const y = Math.min(252,height+radius*Math.sin(elevation));
+  let y = Math.min(252,height+radius*Math.sin(elevation));
   const ahead = tv ? Math.min(100,radius*.5)*(.35+.65*fraction) : 0;
-  return {dx:dx*fraction,dz:dz*fraction,y,
+  // On his feet, a boom a wall has shortened comes down with it: kept at its height it looked
+  // straight onto the top of his head (owner 12/24). A tilt the viewer chose is theirs.
+  const level = smartCamera && !seated && !orbit.pitch;
+  if (level) y = Math.min(y, height-9+Math.hypot(dx,dz)*fraction*LEVEL);
+  // The room he wants in the picture; less when the viewer has drawn the camera in.
+  const room = level ? Math.min(195,radius*Math.cos(elevation)*.7) : 0;
+  return {dx:dx*fraction,dz:dz*fraction,y,level,room,
     targetX:Math.sin(yaw)*ahead,targetY:height-9,targetZ:-Math.cos(yaw)*ahead};
 }
 

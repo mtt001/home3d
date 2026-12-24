@@ -27,7 +27,7 @@ export function createGlide(){
      * `eye`, `target`: the wanted view, changed in place to the view to use. `weight`: how much of a directed
      * shot is in it (0..1). `cut`: take it as it is. `clip(target,dx,dz)`: the part of the boom the walls allow.
      */
-    tick(dt,eye,target,{weight=0,cut=false,clip}={}){
+    tick(dt,eye,target,{weight=0,cut=false,clip,level}={}){
       const moved=has?Math.hypot(target.x-last.x,target.z-last.z):0;
       copy(last,target);
       if(!has||cut||moved>150){take(eye,target);locked=weight>=.99;return;}
@@ -58,7 +58,9 @@ export function createGlide(){
         const flat=boom.len*Math.cos(boom.pitch), dx=flat*Math.sin(boom.yaw), dz=flat*Math.cos(boom.yaw);
         const full=boom.len*(clip?clip(aim,dx,dz):1), shown=Math.max(full,Math.min(boom.len,before-SNAP*dt));
         const room=shown/boom.len;
-        at.x=aim.x+dx*room;at.y=aim.y+boom.len*Math.sin(boom.pitch);at.z=aim.z+dz*room;
+        const rise=boom.len*Math.sin(boom.pitch);
+        // `level`: a wall that shortens the boom mid-turn brings the lens down too, never over his head.
+        at.x=aim.x+dx*room;at.y=aim.y+(level?Math.min(rise,flat*room*level):rise);at.z=aim.z+dz*room;
         if(weight>=.99&&Math.hypot(eye.x-at.x,eye.y-at.y,eye.z-at.z)<4)locked=true;
       }
       copy(eye,at);copy(target,aim);

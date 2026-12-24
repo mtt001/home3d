@@ -31,7 +31,7 @@ test('indoor render isolates depth, rebakes after edits and restores the outdoor
   const floor=new T.MeshStandardMaterial(),shader={...T.ShaderLib.standard,uniforms:{}};
   const pane=new T.MeshLambertMaterial(),glass={...T.ShaderLib.lambert,uniforms:{}};
   light.pane?.(pane);pane.onBeforeCompile(glass);
-  assert.match(glass.fragmentShader,/windowGlow\*/);light.floor?.(floor);floor.onBeforeCompile(shader);
+  assert.match(glass.fragmentShader,/paneLight\*paneShare/);light.floor?.(floor);floor.onBeforeCompile(shader);
   for(const [room,x] of [['客廳（含原臨街陽台）',659.2],['臥室1',82],['和室',440],['餐廳',0]]){
     const m=floor.clone(),s={...T.ShaderLib.standard,uniforms:{}};
     light.floor?.(m,room);m.onBeforeCompile(s);
@@ -56,11 +56,11 @@ test('indoor render isolates depth, rebakes after edits and restores the outdoor
   const blob=scene.getObjectByName('Indoor foot contacts');
   assert.equal(blob.count,1);
   assert.ok(Math.abs(blob.instanceMatrix.array[13]-43.65)<.01);
-  assert.ok(glass.uniforms.windowGlow.value>0);
+  assert.ok(glass.uniforms.paneLight.value.x>0);
   dog.userData.airborne=true;light.update?.(frame);
   assert.equal(blob.count,0);
   light.update?.({...frame,inside:false});
-  assert.equal(glass.uniforms.windowGlow.value,0);
+  assert.equal(glass.uniforms.paneLight.value.x,0);
   assert.equal(blob.visible,false);
   assert.equal(scene.environment,env);
   assert.ok(ground.equals(hemisphere.groundColor));

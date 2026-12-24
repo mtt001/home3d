@@ -75,7 +75,8 @@ test('pieces the page already draws become one mesh plus their details', { skip:
     assert.equal(done.children.length, 2, `${id}: the see-through part stays, the rest is one mesh`);
     added += tris(done.children[1]) - 36;
   }
-  assert.ok(added <= 12000, `added triangles ${added}`);
+  // The shelf, board and rack are whole drawings in place of the page's blocks, counted in full here.
+  assert.ok(added <= 20000, `added triangles ${added}`);
 });
 
 test('the page draws through the module and leaves the approved kitchen alone', () => {
@@ -120,4 +121,19 @@ test('he can step into the desk chair from the side and sits at the posed height
     }
     assert.ok(Math.abs(top - (seat + 3)) < .5, `${id} seat top ${top} for ${seat}`);
   }
+});
+
+test('the study corner is drawn inside its records', { skip: !modulePath }, async () => {
+  const { T, rooms } = await load();
+  let total = 0;
+  for (const id of ['書桌-2', '書桌-3', '玄關-2', '餐廳-4']) {
+    const f = model.furniture.find(i => i.id === id), g = new T.Group();
+    g.add(new T.Mesh(new T.BoxGeometry(2, 2, 2), new T.MeshLambertMaterial({ color: '#884422' })));
+    assert.ok(rooms.refineRoomItem(T, g, f), id);
+    const b = new T.Box3().setFromObject(g.children[0], true);
+    assert.ok(b.min.x >= -f.w / 2 - 1 && b.max.x <= f.w / 2 + 1, `${id} width ${b.min.x} ${b.max.x}`);
+    assert.ok(b.min.z >= -f.d / 2 - 5 && b.max.z <= f.d / 2 + 1, `${id} depth ${b.min.z} ${b.max.z}`);
+    total += tris(g.children[0]);
+  }
+  assert.ok(total <= 16000, `triangles ${total}`);
 });

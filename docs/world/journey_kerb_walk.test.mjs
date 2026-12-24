@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,appendFileSync} from 'node:fs';
-import {createKerb} from './journey_kerb.js';
+import {createKerb,SLIGHT} from './journey_kerb.js';
 import {createJourney} from './journey.js';
 import {prepareJourneyRoutes,withSidewalkPath} from './journey_route.js';
 import {routeCrossings} from './journey_crossings.js';
@@ -18,10 +18,10 @@ const toScene=(x,y,z)=>{const p=tr.worldToPlan(x,z);return [p[0],y*100,p[1]];};
 const toWorld=(x,y,z)=>{const p=tr.planToWorld(x,z);return [p[0],y/100,p[1]];};
 const attractions=[...(world.details?.points??[]).filter(p=>p.class==='natural=tree'),
   ...(world.details?.derived??[]).filter(p=>p.class==='street_lamp')].map(p=>toScene(p.p[0],0,p.p[1]));
-const DOG_TROT=220,DT=1/60,BODY=25;            // a dog's body is about 23 cm wide
+const DOG_TROT=220,BODY=25;            // a dog's body is about 23 cm wide
 const {props}=await planWalkData({source:world,data:world,anchor:tr.anchor});
 
-function play(id,prepared,back){
+function play(id,prepared,back,DT=1/60){
   const route=withSidewalkPath(prepared,id,{sidewalkPath:()=>prepared.p.map(([x,z])=>[x,0,z])});
   const journey=createJourney({route,toScene,toWorld,attractions,ground:()=>0,crossings:routeCrossings(route,world)});
   const kerb=createKerb(world),guards=new Map();
@@ -31,7 +31,7 @@ function play(id,prepared,back){
   const avoid=createJourneyAvoid(obstaclesNearPath(props,route.p,10));
   const clear=q=>{const [x,,z]=toWorld(q[0],0,q[2]),at=[x,z];avoid.keepClear(at);const p=toScene(at[0],0,at[1]);q[0]=p[0];q[2]=p[2];};
   const flat=p=>{const [x,,z]=toWorld(p[0],0,p[1]);return [x,z];};
-  const prev=[null,null],squeeze=[0,0];let close=0,closest=Infinity,crowded=0;
+  const prev=[null,null],squeeze=[0,0];let close=0,closest=Infinity,crowded=0,squeezed=0;const through=[0,0];
   let worst=0,longest=0;const streak=[0,0];
   let heel=0,move=0,leash=0,excess=0,out8=0,frames=0;
   for(let t=leg.start+.02;t<leg.start+leg.duration-.1;t+=DT){
@@ -77,25 +77,27 @@ function play(id,prepared,back){
       // how far into the road beyond what the guard allows at that place
       const [nx,,nz]=toWorld(next[0],0,next[2]),legal=guard.keep(nx,nz,at,hold,true);
       const over=Math.hypot(legal[0]-nx,legal[1]-nz);worst=Math.max(worst,over);
-      streak[i]=over>.05?streak[i]+DT:0;longest=Math.max(longest,streak[i]);
-      frames++;if(over>.05)excess++;
+      streak[i]=over>SLIGHT?streak[i]+DT:0;longest=Math.max(longest,streak[i]);
+      frames++;if(over>SLIGHT)excess++;
       prev[i]=next;
+      through[i]=guard.squeezing(next)?through[i]+DT:0;squeezed=Math.max(squeezed,through[i]);
     }
     const apart=Math.hypot(prev[0][0]-prev[1][0],prev[0][2]-prev[1][2]);
     closest=Math.min(closest,apart);close=apart<BODY?close+DT:0;crowded=Math.max(crowded,close);
   }
-  return {crowded,closest,move,leash,out8,worst,longest,share:excess/frames,frames};
+  return {squeezed,crowded,closest,move,leash,out8,worst,longest,share:excess/frames,frames};
 }
 
 for(const [id,prepared] of prepareJourneyRoutes(world).entries())
-  for(const back of [false,true])
-    test(`route ${id} ${back?'home early':'out'}: no dog jumps, the lead stays short, the road stays clear`,()=>{
-      const r=play(id,prepared,back);
-      if(process.env.KERB_TABLE)appendFileSync(process.env.KERB_TABLE,`route ${id} ${back?'early':'out'}: ${r.frames} dog frames, step ${r.move.toFixed(1)} cm, jumps ${r.out8}, leash ${r.leash.toFixed(0)} cm, outside ${(r.share*100).toFixed(2)}%, worst ${(r.worst*100).toFixed(0)} cm, longest ${r.longest.toFixed(1)} s, dogs closest ${r.closest.toFixed(0)} cm, under a body width ${r.crowded.toFixed(1)} s\n`);
+  for(const [back,fps] of [[false,60],[true,60],[false,30]])
+    test(`route ${id} ${back?'home early':'out'} at ${fps} fps: no dog jumps, the lead stays short, the road stays clear`,()=>{
+      const r=play(id,prepared,back,1/fps);
+      if(process.env.KERB_TABLE)appendFileSync(process.env.KERB_TABLE,`route ${id} ${back?'early':'out'} ${fps}fps: ${r.frames} dog frames, step ${r.move.toFixed(1)} cm, jumps ${r.out8}, leash ${r.leash.toFixed(0)} cm, outside ${(r.share*100).toFixed(2)}%, worst ${(r.worst*100).toFixed(0)} cm, longest ${r.longest.toFixed(1)} s, dogs closest ${r.closest.toFixed(0)} cm, under a body width ${r.crowded.toFixed(1)} s, props ignored ${r.squeezed.toFixed(2)} s\n`);
       assert.ok(r.frames>1000);
       assert.equal(r.out8,0,`largest step ${r.move.toFixed(1)} cm`);
       assert.ok(r.leash<285,`lead reached ${r.leash.toFixed(0)} cm`);
       assert.ok(r.worst<.95,`${(r.worst*100).toFixed(0)} cm from where he may stand`);
+      assert.ok(r.squeezed<=1.05,`props ignored for ${r.squeezed.toFixed(2)} s`);
       assert.ok(r.crowded<.5,`dogs in one another for ${r.crowded.toFixed(1)} s`);
       assert.ok(r.longest<1,`outside for ${r.longest.toFixed(1)} s`);
       assert.ok(r.share<.02,`${(r.share*100).toFixed(2)}% of frames outside the rule`);

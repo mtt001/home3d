@@ -422,11 +422,16 @@ export function createProps(T,scene,cx,cy){
   add(rail,new T.BoxGeometry(2,5,46),wood,0,112,0);
   for(const z of [-16,16])add(rail,new T.CylinderGeometry(.9,.9,6,8),dark,-3,111,z).rotation.z=Math.PI/2;
   const hung=new T.Group();rail.add(hung);
-  [[-16,rope],[16,pink]].forEach(([z,m])=>{
-    add(hung,new T.TorusGeometry(4.5,.7,6,18),m,-4,106,z).rotation.y=Math.PI/2;
-    for(const side of [-2.2,2.2])add(hung,new T.BoxGeometry(.9,30,1.5),m,-4,87,z+side);
-    add(hung,new T.TorusGeometry(6.5,1.2,6,20),m,-4,66,z).rotation.y=Math.PI/2;
-    add(hung,new T.BoxGeometry(1.4,11,2.4),m,-4,66,z);
+  // A lead looped over its peg, a metal swivel clip, and the harness hanging from it.
+  const loop=(m,pts,radius,x)=>add(hung,new T.TubeGeometry(new T.CatmullRomCurve3(
+    pts.map(([py,pz,px=0])=>new T.Vector3(x+px,py,pz)),true),48,radius,5,true),m);
+  [[-16,rope,1],[16,pink,-1]].forEach(([z,m,s])=>{
+    loop(m,[[112,z],[104,z-3.4],[90,z-2.2,.6],[76,z-.6],[68,z+1.2*s],[76,z+1],[91,z+3.4,-.6],[105,z+2.6]],.75,-4);
+    loop(m,[[108,z+.4],[96,z+4.6*s],[82,z+5.4*s],[79,z+3.6*s],[93,z+1.6*s]],.6,-3.4);
+    add(hung,new T.CylinderGeometry(.9,.9,4.6,8),dark,-4,66.5,z+1.2*s);
+    add(hung,new T.TorusGeometry(1.4,.4,5,10),dark,-4,63.4,z+1.2*s).rotation.y=Math.PI/2;
+    loop(m,[[63,z+1.2*s],[58,z-5],[50,z-6.4],[46,z-1],[52,z+1.2],[46,z+4],[51,z+7],[59,z+5]],1.25,-4.2);
+    add(hung,new T.BoxGeometry(1,5.5,6.5),m,-4.4,52,z+.6);
   });
   // A low basket beside his right knee keeps the towel and the brush.
   const basket=new T.Group();root.add(basket);
@@ -581,6 +586,9 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
       let tries=0;
       const go=()=>{
         if(busy())return leave();
+        // Just opened: nobody is welcomed before the room is on screen, or it all happens unseen.
+        const shown=globalThis.document?.documentElement?.dataset;
+        if(shown&&!shown.home3dDrawn&&tries++<300)return void setTimeout(go,100);
         // From the walk's own page the dogs are still on their way in: wait for them.
         if((!fpv.playOwner||!brain()||brain().guiding||!fpv.playHand)&&tries++<300)return void setTimeout(go,100);
         // Coming back through the door he is to be seen: third person, once the walk has let go of the camera.
