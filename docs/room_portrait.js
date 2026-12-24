@@ -84,7 +84,7 @@ export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{v
           float evening=${dog?'0.':face}*clamp(bulb*1.6-day,0.,1.);
           float facing=max(0.,dot(normal,normalize(vViewPosition)));
           vec3 shade=outgoingLight*(1.-strength*(.42-.28*evening+.31*low));
-          vec3 response=diffuseColor.rgb*(key*.51+bounce+transmission+vec3(.84,.79,.75)*.22*evening*(.4+.6*facing)*(1.-.5*smoothstep(0.,.7,n.y)));
+          vec3 response=diffuseColor.rgb*(key*.51+bounce+transmission+vec3(.84,.79,.75)*.14*evening*(.4+.6*facing)*(1.-.5*smoothstep(0.,.7,n.y)));
           outgoingLight=shade+room*(1.-.68*low)*(response+sheenGain*rim*(.36+.54*diffuseColor.rgb));
           // Three street-facing openings (centre, half-width, depth). Project to the closest point on
           // each opening, softening the direction across its width.
@@ -120,8 +120,8 @@ export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{v
           toLamp.y*=.25;
           float side=smoothstep(-.55,.85,dot(world,normalize(toLamp)));
           float up=smoothstep(-.1,.65,world.y);
-          outgoingLight*=1.-nightFace*(.2*(1.-side)+.24*up);
-          outgoingLight+=diffuseColor.rgb*vec3(.95,.8,.66)*nightFace*(.04+.2*side)*(1.-.75*up);
+          outgoingLight*=1.-nightFace*(.16*(1.-side)+.2*up);
+          outgoingLight+=diffuseColor.rgb*vec3(.95,.8,.66)*nightFace*(.1+.3*side)*(1.-.55*up);
         }
         #include <opaque_fragment>`);
     };
