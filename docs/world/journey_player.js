@@ -1,4 +1,4 @@
-import {followFocus,fadeObstruction} from './walk_fade.js';
+import {followFocus,fadeObstruction,keepWhole} from './walk_fade.js';
 import * as walkSurface from './walk_surface.js';
 import * as steps from './journey_stairs.js';
 import {fetchJson} from './fetch_retry.js';
@@ -327,7 +327,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       await nextTask();
       leashes=createWorldLeashes({THREE:T,scene:party});
       leaveActs=createLeaveActs({T,scene,party,cx,cy});leaveActs.prepare?.();
-      void avatar.load().catch(console.error);
+      void avatar.load().then(()=>keepWhole(party)).catch(console.error);
     })().catch(error=>{partyBuild=null;throw error;});
   }
   // Routes and walker ahead of the first ask: together they held the tap for hundreds of milliseconds.
@@ -507,6 +507,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     await nextTask();
     if(!previous)return; // the walk was ended meanwhile
     // His, the dogs' and the leads' shaders before their first drawn frame, one of them at a time so none holds a frame.
+    keepWhole(party);
     for(const child of renderer.compileAsync?[...party.children]:[]){
       await Promise.race([renderer.compileAsync(child,camera,scene)?.catch(()=>{}),new Promise(r=>setTimeout(r,300))]);
       await nextTask();
