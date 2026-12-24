@@ -139,15 +139,18 @@ export function pavementWalk(points,world){
     const {a,b,half}=on,l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,n=[-(b[1]-a[1])/l,(b[0]-a[0])/l];
     const tilt=(u,v)=>Math.abs((v[0]-u[0])*n[0]+(v[1]-u[1])*n[1])/(Math.hypot(v[0]-u[0],v[1]-u[1])||1);
     // a junction (another road at an angle here) is crossed as mapped
-    if(roads.at(p).some(([c,d,h])=>nearOn(p,c,d)[1]<h+3&&tilt(c,d)>.5))return;
+    if(roads.at(p).some(([c,d,h])=>nearOn(p,c,d)[1]<h+8&&tilt(c,d)>.5))return;
     const sideAt=step=>{
       let j=i,run=0;
       while(walked[j+step]&&run<ASIDE){run+=Math.hypot(walked[j+step][0]-walked[j][0],walked[j+step][1]-walked[j][1]);j+=step;}
       return (walked[j][0]-a[0])*n[0]+(walked[j][1]-a[1])*n[1];
     };
     const before=sideAt(-1),after=sideAt(1);
-    if(before*after<=0||Math.min(Math.abs(before),Math.abs(after))<.3)return;
-    const now=(p[0]-a[0])*n[0]+(p[1]-a[1])*n[1],size=Math.sign(before)*(half-EDGE)-now;
+    // both ends out towards that side: no farther than they are, so that no new bend is made
+    const side=Math.min(Math.abs(before),Math.abs(after));
+    if(before*after<=0||side<half-DEEP)return;
+    const now=(p[0]-a[0])*n[0]+(p[1]-a[1])*n[1],size=Math.sign(before)*Math.min(half-EDGE,side)-now;
+    if(size*before<=0)return;
     const push=[n[0]*size,n[1]*size];
     for(const dir of [-1,1])for(let j=dir<0?i:i+1,run=0;j>=0&&j<walked.length&&run<EASE;j+=dir){
       const w=Math.cos(run/EASE*Math.PI/2)**2,shift=[push[0]*w,push[1]*w];
