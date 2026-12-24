@@ -1,7 +1,7 @@
 import {updateDining} from './life_dining.js';
 import {edited} from './day_edits.js';
 import {DAILY,isDaily,lasts,dailyShots,dailyStation,takeLeg} from './life_daily.js';
-import {isHouse,allowed,mealOf} from './life_house.js';
+import {isHouse,allowed,mealOf,DISHES,dishOf} from './life_house.js';
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee} from './life_saucer.js';
@@ -217,7 +217,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     goal=label;
     current=begin(id);
     if(current&&options)Object.assign(current,options);
-    if(current?.id==='eat')current.menu=mealOf(time());
+    if(current?.id==='eat')current.menu??=mealOf(time());
     if(current?.dawn&&taipeiHour(time())>=6)delete current.dawn;   // asked for by day: the lamps stay up
     if(!current){if(!asked)wander?.refused();return;}
     const continuous=choreograph&&last?.id==='sleep'&&id==='wake'&&last.seat&&
@@ -271,14 +271,18 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     },
     toggle(){if(current||wander?.item)cancel();else start();},cancel,
     ask(id){
+      // A dish asked for by name is a meal with that on the plate.
+      const dish=DISHES[id]&&dishOf(id,time());
+      if(dish)id='eat';
       const rows=isDaily(id)?[[0,id,DAILY[id].label]]:storyDay.filter(row=>row[1]===id);
       if(!rows.length||!allowed(id,taipeiHour(time())))return false;
       // A wipe of the forehead is not taken up again after the next thing: it was done.
       const paused=current&&isDaily(current.id)&&current.id!=='towel'&&current.id!==id&&elapsed<lasts(current.id)?
         [0,current.id,DAILY[current.id].label]:held&&held[1]!==id?held:null;
-      const row=rows.findLast(row=>row[0]<=taipeiHour(time()))??rows[0];
+      const timed=rows.findLast(row=>row[0]<=taipeiHour(time()))??rows[0];
+      const row=dish?[timed[0],id,timed[2],{menu:dish}]:timed;
       // Asked for what he is already doing: he carries on.
-      if(choreograph&&current?.id===id){replay=null;asked=row;return true;}
+      if(choreograph&&current?.id===id&&(!dish||current.menu?.food===dish.food)){replay=null;asked=row;return true;}
       const on=seatedOn();
       replay=null;cancel();
       asked=row;
@@ -324,6 +328,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
           fed=menu?.key??fed;wander?.done?.(was);
           halt();asked=[0,then,'洗碗 Washing up'];start(on);
           if(!current)asked=null;
+          else if(menu.coffee)held=[0,'coffee','喝咖啡 Coffee'];
           return;
         }
         if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then on to the next one below

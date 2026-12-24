@@ -12,7 +12,7 @@ export const HOUSE = {
 // Three of each, one after another by the date: never the same two days running.
 // 'classic' is the dinner the household already had (owner_life: rice and dishes, chopsticks).
 export const MEALS = {
-  早餐: [['吐司煎蛋', 'hand', 'toast'], ['清粥小菜', 'spoon', 'congee'], ['水果盤', 'hand', 'fruit']],
+  早餐: [['吐司煎蛋', 'hand', 'toast'], ['清粥小菜', 'spoon', 'congee'], ['蛋餅', 'hand', 'danbing']],
   午餐: [['陽春麵', 'chopsticks', 'noodles'], ['蛋炒飯', 'spoon', 'fried'], ['水餃', 'chopsticks', 'dumplings']],
   晚餐: [['飯配菜', 'classic', 'rice'], ['咖哩飯', 'spoon', 'curry'], ['牛肉麵', 'chopsticks', 'beef']],
 };
@@ -20,7 +20,21 @@ export function mealOf(ms) {
   const hour = taipeiHour(ms), slot = hour < 10.5 ? '早餐' : hour < 15 ? '午餐' : '晚餐';
   const day = Math.floor((ms + 8 * 3600000) / 86400000);
   const [name, tool, food] = MEALS[slot][day % 3];
-  return { slot, name, tool, food, key: day + slot };
+  return served(slot, [name, tool, food], day);
+}
+// Toast and 蛋餅 come with a cup of coffee after the plate has gone to the sink.
+const served = (slot, [name, tool, food], day) =>
+  ({ slot, name, tool, food, key: day + slot, coffee: food === 'toast' || food === 'danbing' });
+
+/** 「吃早餐」「吃麵」「吃水果」: asked for by name, at any hour. */
+export const DISHES = {
+  breakfast: { label: '主人吃早餐', slot: '早餐', menu: [MEALS.早餐[0], MEALS.早餐[2]] },
+  noodles: { label: '主人吃麵', slot: '麵', menu: [MEALS.午餐[0]] },
+  fruit: { label: '主人吃水果', slot: '水果', menu: [['水果盤', 'hand', 'fruit']] },
+};
+export function dishOf(id, ms) {
+  const { slot, menu } = DISHES[id], day = Math.floor((ms + 8 * 3600000) / 86400000);
+  return served(slot, menu[day % menu.length], day);
 }
 export const isHouse = (id) => Object.hasOwn(HOUSE, id);
 /** May he do it at this hour? The vacuum is silent from 21:00 to 7:00. */

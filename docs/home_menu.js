@@ -206,7 +206,11 @@ export function installMenu(ctx,controls,project){
     if(key==='seat')return row('坐下',()=>execute(()=>{if(!indoors()||!fpv.sitAt(selected))stage.homeNotice?.('這裡無法入座');}));
     if(key==='desk')return row('用電腦',()=>send('用電腦'));
     if(key==='crouch')return shortcut('蹲下／站起','[data-act=crouch]');
-    if(key==='eat')return row('吃飯',()=>execute(()=>fpv.startScene('eat','主人吃飯')));
+    if(key==='eat'){
+      row('吃飯',()=>execute(()=>fpv.startScene('eat','主人吃飯')));
+      for(const [id,text] of [['breakfast','吃早餐'],['noodles','吃麵'],['fruit','吃水果']])row(text,()=>execute(()=>fpv.startScene(id,'主人'+text)));
+      return;
+    }
     if(key==='tidy')return row('整理客廳',()=>execute(()=>fpv.startScene('tidy','整理客廳')));
     if(key==='vacuum')return row('吸地板',()=>execute(()=>fpv.startScene('vacuum','吸地板')));
     const a=activity(key);
