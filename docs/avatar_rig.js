@@ -453,6 +453,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const STANCE_WIDTH = .94;  // of the idle clip's 31 cm; narrower lets the feet come too close in a turn (home3d_motion_pivot)
   const IDLE_SOFT = 0.998, SEAT_SOFT = 0.985, STAND_RAISE = 1.8, TALL_TIME = 0.6;
   let tall = 1;   // 0 while getting out of a seat, then eases back to standing tall
+  const ANKLE_CM = 4.72;       // the ankle joint over the floor the shoe stands on
   const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, SWING_LIFT = 1.5, SWING_RELIEF = 0.7;
   const STEP_TIME = 0.3;       // seconds a turning step takes
   const CM_PER_MODEL = 35.1;   // the 170 cm owner is 4.84 model units tall
@@ -638,6 +639,33 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     }
     if (k >= 1) holdSpots();
   }
+  // The building's flights: both shoes are placed where the footfalls say (journey_stair_steps.js), and the hips ride
+  // the line of the stair, high enough that the leading leg lands nearly straight going down.
+  let climbHip = null;
+  function climbStairs(tread, w, unit, dt) {
+    const { feet, climb, ahead } = tread.feet, long = (leg[0].thighLen + leg[0].shinLen) * unit;
+    const riser = 7.3;     // how far the line of the stair is above the tread he steps down to
+    const want = climb < 0 ? Math.sqrt(Math.max(0, (.987 * long) ** 2 - 14 ** 2)) - riser : (climb > 0 ? .94 : .975) * long;
+    climbHip = climbHip == null ? want : climbHip + (want - climbHip) * (1 - Math.exp(-dt * 6));
+    hipW.setFromMatrixPosition(leg[0].thigh.matrixWorld).add(vTmp.setFromMatrixPosition(leg[1].thigh.matrixWorld)).multiplyScalar(.5);
+    // Relative to the root, which stands at the height of the path.
+    const rootY = root.position.y, drop = hipW.y - rootY - ANKLE_CM - climbHip;
+    if (bodyBone) { bodyBone.position.y -= drop * w / unit; bodyBone.updateMatrixWorld(true); }
+    for (let i = 0; i < 2; i++) {
+      const l = leg[i], f = feet[i], rise = f.y - tread.y;
+      l.target.set(f.x, rootY + ANKLE_CM + rise, f.z);
+      // Out of reach behind, the heel comes up: he pushes off from the toes.
+      hipW.setFromMatrixPosition(l.thigh.matrixWorld);
+      const reach = (l.thighLen + l.shinLen) * unit * .998, dx = l.target.x - hipW.x, dz = l.target.z - hipW.z;
+      const short = Math.max(0, hipW.y - Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz)) - l.target.y);
+      l.target.y += short;
+      l.heel = 0; l.turn = 0; l.toe = f.pitch + Math.min(.6, Math.asin(Math.min(1, short / (FOOT_ARM * unit))));
+      l.rise = footRise[i] = l.target.y - rootY - ANKLE_CM; heelLift[i] = 0;
+      l.plant.copy(l.target); l.strike.copy(l.target); l.lastPhase = -1; l.swing = -1; l.stepLift = l.pivotLift = 0; l.grounded = false;
+    }
+    solveLegs(w, 0, root.rotation.y);
+  }
+
   function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope) {
     const w = clampNumber(level + idle, 0, 1);
     if (w <= 0.001 || !legAxesReady) return;
@@ -665,6 +693,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const total = Math.max(1e-6, level + idle);
     const flat = expressive && Number.isFinite(floor);
     const stepGain = clampNumber(cycleW / 128, .5, 1.15);
+    if (tread?.feet && flat) { climbStairs(tread, w, unit, dt); return; }
+    climbHip = null;
     const footing = !moving && step.footing?.k > 0 ? step.footing : null;
     if (footing) placeFeet(footing, unit, Number.isFinite(floor) ? floor : floorY);
     const walkingBlend = smooth01(level / total);
@@ -1907,7 +1937,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           // Read the drawn ground a little ahead: downhill he shortens his step, and on a flight takes one tread
           // a step (a cycle is two treads), each footfall on a tread's middle.
           let flight = null;
-          if (treads && travel.onGround) {
+          if (treads && !treads.feet && travel.onGround) {
             const read = readGround(treads, root.position.x, root.position.z, travel.ux, travel.uz);
             gaitState.grade += (read.g - gaitState.grade) * (dtStep > 0 ? 1 - Math.exp(-dtStep * 4 * motionRate) : 1);
             flight = read.step;
@@ -1932,6 +1962,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         cyclePhase = gaitState.cycle;
       } else if (duration > 0) cyclePhase = ((activeAction.time / duration) % 1 + 1) % 1;
     }
+    // On the flights the arms keep time with the footfalls.
+    if (treads?.feet) cyclePhase = gaitState.cycle = treads.feet.phase;
     gaitState.lastWalk = Number.isFinite(walkDistance) ? walkDistance : null;
     const walkTarget = walkingNow ? 1 : 0;
     gaitState.walkW += (walkTarget - gaitState.walkW) * smoothing;
@@ -1991,7 +2023,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
       gait.apply({ carried: leadCarry.k, shade: leadCarry.rain, mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
-        cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: treads ? { g: gaitState.grade, step: gaitState.flight } : null, ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
+        cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
     // Bodyweight exercise: the pose comes from avatar_exercise.js; legs, trunk and head here, the arms right after.
     const exPose = exercise?.pose && !seated ? exercise.pose : null;
