@@ -1455,7 +1455,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       // Every change of view is eased, the look at a dog and back included.
       const eased=thirdShown?Math.min(.1,Math.max(0,dt)):9;
       choiceView.glide(eased,leaps.key(chosen?chosen.key:shot?'dog':opens?'open':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches),
-        lensEye,lensAim,camera.position,shownAim);
+        lensEye,lensAim,camera.position,shownAim,!!lensState.level&&(walking||!!route.length)&&!shot&&!opens);
       const guardFollow=smartCamera&&!shot&&!opens&&!chosen&&!steering&&!hold&&!family.on&&!life.pose&&!exState.active&&
         !showingToys&&!seated&&!petView&&!lensState.cut;
       if(thirdShown&&guardFollow)

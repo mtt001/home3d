@@ -279,9 +279,10 @@ export function createChoiceView({clear,inside,boxes,cx,cy,storage=local()}){
     },
     /**
      * Glide from what was shown into the view about to be shown (`eye`, `aim`, changed in place).
-     * `key` names that view; `lastEye`, `lastAim` are what the lens shows now.
+     * `key` names that view; `lastEye`, `lastAim` are what the lens shows now. `follow`: the lens is walking
+     * with him, so a leap is its own way round a corner, not a change of room: eased, never lifted.
      */
-    glide(dt,key,eye,aim,lastEye,lastAim){
+    glide(dt,key,eye,aim,lastEye,lastAim,follow=false){
       if(key!==shown){
         shown=key;t=0;copy(from.eye,lastEye);copy(from.aim,lastAim);
         const dx=eye.x-from.eye.x,dz=eye.z-from.eye.z;
@@ -289,7 +290,7 @@ export function createChoiceView({clear,inside,boxes,cx,cy,storage=local()}){
         const ax=lastAim.x-lastEye.x,ay=lastAim.y-lastEye.y,az=lastAim.z-lastEye.z, bx=aim.x-eye.x,by=aim.y-eye.y,bz=aim.z-eye.z;
         const swing=Math.acos(clamp((ax*bx+ay*by+az*bz)/(Math.hypot(ax,ay,az)*Math.hypot(bx,by,bz)||1),-1,1))*180/Math.PI;
         length=GLIDE*Math.max(1,swing/90);
-        lift=clear(from.eye.x,from.eye.z,dx,dz)<1?Math.max(0,OVER-Math.min(from.eye.y,eye.y)):0;
+        lift=!follow&&clear(from.eye.x,from.eye.z,dx,dz)<1?Math.max(0,OVER-Math.min(from.eye.y,eye.y)):0;
       }
       if(t>=1)return false;
       t=Math.min(1,t+dt/length);
