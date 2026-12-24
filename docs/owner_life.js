@@ -414,6 +414,7 @@ const framing={...frames,
   pad:[-.7,94],stretch:[-.6,164],cook:[-1.62,107],eat:[1,92],tv:[.95,85],sleep:[-.8,80]
 };
 // At his meal the lens is across from him, a little to one side; the first with a clear line.
+const AT_POLE=new Set(['hang','unpeg']);
 const EAT_TURNS=[.6,-.6,.3,-.3,.95,-.95], EAT_REACH=130;
 // The indoor camera is 73° tall; keep the top of his head within 33° of the aim.
 const headAngle=33*Math.PI/180, headTop=seated=>seated?146:174;
@@ -465,7 +466,9 @@ export function direct(view,p,walls,pose,still=false){
     // Look diagonally through the kitchen doorway, clear of the south jamb.
     angle=yaw-.87;radius=111;y=176;focus=92;forward=-11;
   }else if(dailyShots[id]){
-    const [turn,far,high,aim,ahead]=dailyShots[id];
+    let [turn,far,high,aim,ahead]=dailyShots[id];
+    // At the pole the lens goes straight along the narrow balcony, clear of what hangs on it.
+    if(AT_POLE.has(pose.stops?.[pose.leg??0]?.kind))turn=1.65;
     angle=yaw+turn+.1*Math.sin(time/44*Math.PI*2);
     radius=far;
     y=high;
