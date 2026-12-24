@@ -10,6 +10,7 @@ final class Home3DApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavi
     private static let ipadViewport = NSSize(width: 1376, height: 1032)
     private var window: NSWindow!
     private var webView: WKWebView!
+    private var ambient: Ambient?
     private var errorPanel: NSVisualEffectView!
     private static var sharedDelegate: Home3DApp?
 
@@ -64,10 +65,13 @@ final class Home3DApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavi
         window.delegate = self
         window.center()
         window.contentView = root
-        window.makeKeyAndOrderFront(nil)
+        let background = CommandLine.arguments.contains("--background")
+        if background { window.orderBack(nil) }
+        else { window.makeKeyAndOrderFront(nil) }
         applyIPadZoom()
         loadSite()
-        NSApp.activate(ignoringOtherApps: true)
+        ambient = Ambient(home: window, web: webView)
+        if !background { NSApp.activate(ignoringOtherApps: true) }
     }
 
     func windowDidResize(_ notification: Notification) { applyIPadZoom() }
