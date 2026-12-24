@@ -121,3 +121,15 @@ test('frontal hip stretch gives both advancing shoes clearance above the short l
   view.reset();
   assert.equal(view.frame(baseline,{state:null}),baseline);
 });
+
+test('where furniture stands on the way round, the demonstration view is cut to; else it swings at chest height',()=>{
+  const boxed={clip:()=>1,origin:{x:point.x,z:point.y},boxes:()=>[{min:{x:-1e4,y:0,z:-1e4},max:{x:1e4,y:300,z:1e4}}]};
+  const view=createFormView();
+  const first=frameFor(view,'squat',boxed);
+  assert.equal(view.cut,true);
+  const next=frameFor(view,'squat',boxed);
+  assert.equal(view.cut,false);
+  assert.ok(gap(first,next)<6,'already there: '+gap(first,next));
+  const open=createFormView(),wide={clip:()=>1,origin:{x:point.x,z:point.y},boxes:()=>[]};
+  for(let i=0;i<300;i++){const f=frameFor(open,'squat',wide);assert.equal(open.cut,false);assert.ok(f.y<=Math.max(baseline.y,150)+.5,'above chest height on the way: '+f.y);}
+});

@@ -227,10 +227,25 @@ function framing(point,yaw,clip,dislike) {
 
 export function createFormView() {
   let mode='auto', side=0, blend=0, angle=0, turning=0, flat=0, ahead=0;
-  let arc=0, split=0, high=0, chosen='';
+  let arc=0, split=0, high=0, chosen='', cut=false;
   // The furniture correction: chosen, then eased twice so it starts and ends gently.
   const none=()=>({turn:0,reach:1,rise:0});
   let goal=none(), mid=none(), now=none();
+  // Would the way from the follow view round to the demonstration pass through furniture? Then it cuts.
+  // (A wall that shortens the boom on the way is eased round as before, only never over his head.)
+  function crowded({point,orbit,clip,aspect,boxes,origin},from,turn,tx,tz,floor,normal){
+    if (!boxes||!origin) return false;
+    const solid=boxes();
+    for (const t of [.25,.5,.75]) {
+      const a=from+turn*t, fx=mix(normal.targetX,tx,t), fz=mix(normal.targetZ,tz,t);
+      const radius=Math.max(mix(208,174,floor),mix(123,187,floor)/Math.max(.38,aspect))/orbit.scale;
+      const r=mix(Math.hypot(normal.dx-normal.targetX,normal.dz-normal.targetZ),radius*Math.cos(.17),t);
+      const ray=offset(a,r), share=clip({x:point.x+fx,y:point.y+fz},ray.dx,ray.dz);
+      const x=origin.x+fx+ray.dx*share, z=origin.z+fz+ray.dz*share, y=mix(normal.y,135,t);
+      if (solid.some(b=>x>b.min.x-12&&x<b.max.x+12&&y>b.min.y-12&&y<b.max.y+12&&z>b.min.z-12&&z<b.max.z+12)) return true;
+    }
+    return false;
+  }
   function reset(){
     side=blend=flat=ahead=split=high=0;
     chosen=''; goal=none(); mid=none(); now=none();
@@ -287,6 +302,7 @@ export function createFormView() {
   }
   function frame(normal, {state,dt,point,yaw,orbit,clip,dislike,aspect=4/3,still=false,
       boxes,origin,dogs,tan=Math.tan(73*Math.PI/360)}) {
+    cut=false;
     // A wall-shortened automatic orbit can miss the entire floor pose.
     // Always yield to an explicit orbit, pan or zoom.
     const steered=!!orbit&&(orbit.yaw||orbit.pitch||orbit.panX||orbit.panY||orbit.scale!==1);
@@ -313,6 +329,15 @@ export function createFormView() {
       arc=shortest(side*2.08-yaw-orbit.yaw-original);
       angle=turning=side*2.08;
     }
+    let jump=false;
+    if (fresh && active && state.move) {
+      const floor=state.move==='yoFloor'? .4 : pose.hands.some(h=>h.floor>0) ? limit01((pose.pf+11)/82) : 0;
+      const depth=mix(state.move==='hipFront'?(mode==='front'?61:37):state.move==='lunge'?29:state.move==='heelDig'?20:8,79,floor);
+      const want=mode==='side'?Math.PI/2:mode==='coach'?3*Math.PI/4:mode==='front'?Math.PI:mix(profile.has(state.move)?1.69:frontal.has(state.move)?2.70:2.10,1.59,floor);
+      jump=!still&&crowded({point,yaw,orbit,clip,aspect,boxes,origin},original,shortest(side*want-yaw-orbit.yaw-original),f.x*depth,f.y*depth,floor,normal);
+      if (jump) { flat=floor; ahead=depth; angle=turning=side*want; blend=1; now={...goal}; mid={...goal}; }
+    }
+    cut=jump;
     const follow=still?1:1-Math.exp(-elapsed*3.5);
     for (const k of ['turn','reach','rise']) { mid[k]=mix(mid[k],goal[k],follow); now[k]=mix(now[k],mid[k],follow); }
     const rise=still?1:1-Math.exp(-elapsed*4);
@@ -356,8 +381,10 @@ export function createFormView() {
     const targetY=mix(normal.targetY,mix(91-9*split,34,flat),weight);
     const eye=boom({point,yaw,orbit,clip,aspect},{a,tx,tz,targetY,flat,high,
       reach:mix(1,now.reach,weight),rise:now.rise,normal,weight});
-    const {dx,dz}=eye, y=mix(normal.y,eye.y,weight);
+    // While it swings round, the lens stays about chest high; only the settled shot may stand higher.
+    const level=mix(mix(normal.y,150,Math.min(1,weight*3)),eye.y,ease(limit01((weight-.7)/.3)));
+    const {dx,dz}=eye, y=Math.min(mix(normal.y,eye.y,weight),level);
     return {dx,dz,y,targetX:tx,targetY,targetZ:tz};
   }
-  return {frame,reset,setMode,get mode(){return mode;}};
+  return {frame,reset,setMode,get mode(){return mode;},get cut(){return cut;}};
 }
