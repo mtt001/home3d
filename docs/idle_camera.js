@@ -174,7 +174,10 @@ export function createCloseShots({clear,inside,solids,cx=0,cy=0}){
       const a=(dog.heading||0)+turn;
       spot.x=face.x+Math.cos(a)*far;spot.y=face.y+Math.sin(a)*far;spot.z=high+(dog.elevation||0);
       if(!sees(spot,face,dog,dogs,owner,boxes))continue;
-      // The lens eases there in a straight line: not through a piece of furniture on the way.
+      // The lens eases there in a straight line: not across the whole flat, not through him,
+      // not through a piece of furniture on the way.
+      if(lens&&Math.hypot(spot.x-lens.x,spot.y-lens.y)>400)continue;
+      if(owner&&lens&&passes(spot.x,spot.y,lens.x,lens.y,owner)<45)continue;
       if(lens?.z!=null&&boxes.some(box=>crosses(box,lens.x-cx,lens.z,lens.y-cy,spot.x-cx,spot.z,spot.y-cy)))continue;
       let cost=Math.abs(turn)*30+Math.abs(far-165)*.3;
       if(owner){
@@ -213,7 +216,9 @@ export function createCloseShots({clear,inside,solids,cx=0,cy=0}){
       since+=dt;
       const fresh=begun(dogs,since>=CLOSE.rest*2);
       if(id===null){
-        const gift=give&&!opened&&(again-=dt)<=0?give:null;
+        // Once she has run off after the next throw, the moment is over.
+        const near=give&&(!owner||Math.hypot(give.x-owner.x,give.y-owner.y)<=90);
+        const gift=near&&!opened&&(again-=dt)<=0?give:null;
         const dog=gift??(since>=CLOSE.rest?fresh:null);
         if(!allowed||!dog)return null;
         if(!find(dog,dogs,owner,lens,solids())){if(gift)again=.5;return null;}

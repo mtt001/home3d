@@ -95,7 +95,7 @@ test('any input hands the camera back at once, and his own moments are never cut
 
 test('the opening has one shot of the dog that brought the ball, and only one',()=>{
   const close=createCloseShots({clear:()=>1,inside:()=>true,solids:()=>[]});
-  const dog={id:'a',x:860,y:520,heading:1,activity:undefined};
+  const dog={id:'a',x:860,y:400,heading:1,activity:undefined};
   let shots=0,was=false;
   for(let i=0;i<300*10;i++){const s=close.tick(.1,[dog],{allowed:true,owner,give:dog});if(s&&!was)shots++;was=!!s;}
   assert.equal(shots,1);
@@ -117,4 +117,20 @@ test('the ball has come back when a dog that went off is at his feet again',()=>
   dogs[0].x=1100;assert.equal(back(dogs,owner),null);
   dogs[0].x=880;assert.equal(back(dogs,owner),dogs[0]);
   assert.equal(back(dogs,owner),null,'once per trip');
+});
+
+test('a shot never flies through him, nor across the flat, nor after a dog that ran off',()=>{
+  const open={clear:()=>1,inside:()=>true,solids:()=>[]};
+  const dog=(o={})=>({id:'a',x:500,y:300,heading:0,elevation:0,activity:'',actionTime:0,...o});
+  const way=(a,b,p)=>{let m=9e9;for(let k=0;k<=1;k+=.01)m=Math.min(m,Math.hypot(a.x+(b.x-a.x)*k-p.x,a.y+(b.y-a.y)*k-p.y));return m;};
+  let shots=0;
+  for(let turn=0;turn<6.28;turn+=.2){
+    const him={x:560,y:300},lens={x:him.x+Math.cos(turn)*200,y:him.y+Math.sin(turn)*200,z:160};
+    const shot=createCloseShots(open).tick(.1,[dog()],{allowed:true,owner:him,lens,give:dog()});
+    if(shot){shots++;assert.ok(way(lens,shot.eye,him)>=44,'turn '+turn.toFixed(1));}
+  }
+  assert.ok(shots>8,shots+' shots');
+  assert.equal(createCloseShots(open).tick(.1,[dog()],{allowed:true,owner:{x:560,y:300},lens:{x:1300,y:300,z:160},give:dog()}),null);
+  const gone=dog({x:900});
+  assert.equal(createCloseShots(open).tick(.1,[gone],{allowed:true,owner:{x:560,y:300},lens:{x:800,y:500,z:160},give:gone}),null);
 });
