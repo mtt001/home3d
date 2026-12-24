@@ -415,8 +415,6 @@ const framing={...frames,
 };
 // At his meal the lens is across from him, a little to one side; the first with a clear line.
 const AT_POLE=new Set(['hang','unpeg']);
-// At the machine the lens stands to one side, where the floor is longest: from behind, his back hid the folding.
-const AT_WASHER=new Set(['load','fold']), WASHER_TURNS=[1.5,-1.5,1.9,-1.9,1.1,-1.1], WASHER_REACH=130;
 const EAT_TURNS=[.6,-.6,.3,-.3,.95,-.95], EAT_REACH=130;
 // The indoor camera is 73° tall; keep the top of his head within 33° of the aim.
 const headAngle=33*Math.PI/180, headTop=seated=>seated?146:174;
@@ -470,17 +468,7 @@ export function direct(view,p,walls,pose,still=false){
   }else if(dailyShots[id]){
     let [turn,far,high,aim,ahead]=dailyShots[id];
     // At the pole the lens goes straight along the narrow balcony, clear of what hangs on it.
-    const at=pose.stops?.[pose.leg??0]?.kind;
-    if(AT_POLE.has(at))turn=1.65;
-    if(AT_WASHER.has(at)){
-      let best=-1;
-      for(const t of WASHER_TURNS){
-        const open=clearance(walls,p,WASHER_REACH*Math.sin(yaw+t),-WASHER_REACH*Math.cos(yaw+t));
-        if(open>best){best=open;turn=t;}
-        if(open>=1)break;
-      }
-      far=WASHER_REACH;high=188;aim=100;ahead=22;
-    }
+    if(AT_POLE.has(pose.stops?.[pose.leg??0]?.kind))turn=1.65;
     angle=yaw+turn+.1*Math.sin(time/44*Math.PI*2);
     radius=far;
     y=high;
