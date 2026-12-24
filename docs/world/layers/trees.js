@@ -2,6 +2,7 @@ import {fadeObstruction} from "../walk_fade.js";
 import * as seasons from '../../weather.js';
 import {streamRegions,streamedTile,disposeStreamedTile} from './stream.js';
 import {paintedGeometry,inPolygon,randomAt,polygonDistance,segmentDistance,lumpy} from './vegetation.js';
+import {leafGaps} from './leaf_edges.js';
 import {gridHeight} from '../../walk3d/terrain_minimap.js';
 import {streetTreeCandidates} from './streetscape.js';
 
@@ -266,7 +267,7 @@ export function farGeometry(T){
 const NEAR_CROWN=`
       // Trunks, branches and bamboo canes are marked as wood and left whole; colour cannot tell a cane from a leaf.
       if(leafWood<.5){
-        float open=1.-smoothstep(2600.,3300.,length(vViewPosition));
+        float open=leafGaps*(1.-smoothstep(2600.,3300.,length(vViewPosition)));
         vec3 h=leafPos*LEAF_HOLES;
         float gap=sin(h.x+1.7*sin(h.z))*sin(h.y*1.2+1.5*sin(h.x))*sin(h.z+1.4*sin(h.y));
         if(open>0.&&gap>mix(1.05,.1,open))discard;
@@ -278,11 +279,12 @@ const NEAR_CROWN=`
 // subpixel. Branches and trunks keep their smooth cylinder lighting.
 function foliage(T,holes=4){
   const mat=new T.MeshLambertMaterial({vertexColors:true});
-  mat.customProgramCacheKey=()=>'tree-dapple-v2-'+holes;
+  mat.customProgramCacheKey=()=>'tree-dapple-v3-'+holes;
   mat.onBeforeCompile=shader=>{
+    shader.uniforms.leafGaps=leafGaps;
     shader.vertexShader='attribute float wood;\nvarying float leafWood;\nvarying vec3 leafPos;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\nleafPos=position;leafWood=wood;');
-    shader.fragmentShader='#define LEAF_HOLES '+holes.toFixed(1)+'\nvarying float leafWood;\nvarying vec3 leafPos;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader='#define LEAF_HOLES '+holes.toFixed(1)+'\nuniform float leafGaps;\nvarying float leafWood;\nvarying vec3 leafPos;\n'+shader.fragmentShader.replace(
       '#include <color_fragment>',`#include <color_fragment>
       float detail=1.-smoothstep(.025,.14,length(fwidth(leafPos)));
       if(diffuseColor.g>diffuseColor.b*1.35 && diffuseColor.g>diffuseColor.r*.9 && detail>0.){

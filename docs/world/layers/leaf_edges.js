@@ -1,5 +1,7 @@
 import * as weather from '../../weather.js';
 import {fadeObstruction} from '../walk_fade.js';
+// 1 while the cards are drawn: only then may a near crown open gaps behind them (trees.js).
+export const leafGaps={value:0};
 
 // A cluster of pointed leaves with gaps between them, drawn once in code. Shades of grey: the card takes its
 // crown's colour. Clear texels keep a middle shade so that no dark fringe forms where the card is cut out.
@@ -107,6 +109,7 @@ export function nearLeaves(T,world){
   return {
     tick(x,z,fx,fz){
       m.visible=world.context.journeyActive&&world.context.journeyOutdoor&&!world.reduced;
+      leafGaps.value=m.visible?1:0;
       if(!m.visible){lastX=Infinity;return;}
       if(revision===world.detailRevision&&(x-lastX)**2+(z-lastZ)**2<1.4**2&&Math.abs(fx-lastFx)+Math.abs(fz-lastFz)<.26)return;
       revision=world.detailRevision;

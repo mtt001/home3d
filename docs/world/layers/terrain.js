@@ -42,6 +42,9 @@ export function createTerrainContext(THREE,data,transform) {
   roadMaterial.customProgramCacheKey=()=>'road-trail-v6';
   // Coverage from alpha (the renderer is multisampled): a trail's edge thins out into the ground without blending.
   roadMaterial.alphaToCoverage=true;
+  // The picture's own alpha stays as it was: the canvas has one, and the page would shine through the trail's edge.
+  Object.assign(roadMaterial,{blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.ZeroFactor,
+    blendSrcAlpha:THREE.ZeroFactor,blendDstAlpha:THREE.OneFactor});
   roadMaterial.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec2 trailUV;varying vec2 vTrail;varying vec2 trailXZ;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\n vTrail=trailUV;trailXZ=position.xz;');

@@ -1124,7 +1124,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     for(const key of poseKeys) poseBlend[key]=Motion.stepSpring(poseSpring[key],targets[key],dt,8,1);
     if(pose.standImmediate){poseBlend.bodyY=poseBlend.bodyZ=poseBlend.headZ=poseBlend.front=poseBlend.rear=0;poseBlend.headY=h*F.headStand;poseBlend.headX=0;footOffsets.forEach((_,i)=>footOffsets[i]=floorOffsets.stand[i]);
       for(const key of poseKeys){poseSpring[key].x=poseBlend[key];poseSpring[key].v=0;}}
-    const floorState=state==='rest'?'down':state;
+    // A bite at a bowl is held by the standing body, so the feet stand too.
+    const floorState=state==='rest'?'down':state==='eat'&&pose.mealBite?'stand':state;
     const offsets=floorOffsets[floorState]||floorOffsets.stand;
     const sitAmt=clamp(poseBlend.bodyZ/poseTargets.sit.bodyZ,0,1)*(1-moveBlend);
     legs.forEach((leg,i)=>{

@@ -14,6 +14,10 @@ test('a dirt trail writes its own alpha, so its edge thins into the ground',{ski
   const T=await import(pathToFileURL(three));
   const {roadMaterial}=createTerrainContext(T,data,createTransform(homeFootprint(data),data.grid,0));
   assert.ok(roadMaterial.alphaToCoverage&&!roadMaterial.transparent);
+  // Coverage only: the canvas keeps its alpha, or the page's light background glows along every trail.
+  assert.equal(roadMaterial.blending,T.CustomBlending);
+  assert.deepEqual([roadMaterial.blendSrc,roadMaterial.blendDst,roadMaterial.blendSrcAlpha,roadMaterial.blendDstAlpha],
+    [T.OneFactor,T.ZeroFactor,T.ZeroFactor,T.OneFactor]);
   const shader={vertexShader:T.ShaderLib.lambert.vertexShader,fragmentShader:T.ShaderLib.lambert.fragmentShader,uniforms:{}};
   roadMaterial.onBeforeCompile(shader);
   // three writes alpha 1 for an opaque material in <opaque_fragment>, which would cut the edge hard again.

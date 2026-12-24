@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nearLeaves} from './layers/leaf_edges.js';
+import {nearLeaves,leafGaps} from './layers/leaf_edges.js';
 import {treeGeometry} from './layers/trees.js';
 
 const three=process.env.HOME3D_THREE_MODULE;
@@ -21,7 +21,9 @@ test('leaf edges use one opaque batch near camera and follow reduced load',{skip
   assert.ok(batch.count*batch.geometry.attributes.position.count/3<=25200);
   assert.ok(batch.instanceMatrix.array.every(Number.isFinite));
   leaves.tick(100,0,1,0);assert.equal(batch.count,0);
+  leaves.tick(0,0,1,0);assert.equal(leafGaps.value,1);
   world.reduced=true;leaves.tick(0,0,1,0);assert.equal(batch.visible,false);
+  assert.equal(leafGaps.value,0,'no cards, no gaps in the crowns');
   leaves.dispose();assert.equal(root.children.length,0);
 });
 
