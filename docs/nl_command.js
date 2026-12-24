@@ -7,6 +7,7 @@ import {installActivities} from './activity_panel.js';
 import {read,createPlans,planCard} from './activity_plan.js';
 import {sense,elsewhere} from './voice_sense.js';
 import {examples,sayList} from './voice_examples.js';
+import {walkWord,onWalk,followWord,follow} from './say_more.js';
 import {question,answer as answerHome,facts} from './home_answers.js';
 
 export function install(ctx){
@@ -96,7 +97,7 @@ export function install(ctx){
   }
   function preview(){
     const text=input.value.trim(),result=whole(text),asked=enabled&&question(text);
-    submit.disabled=!result.steps;
+    submit.disabled=!result.steps&&!(enabled&&meant(text));
     output.textContent=!text?'⌘K・中文或 English・用「再」或 then 串接':result.error||result.steps.map(s=>/[一-鿿]/.test(text)?s.label:s.english||s.label).join('　›　');
     choices.replaceChildren();
     if(asked){output.textContent=answerHome(asked,facts(ctx,plans));return;}
@@ -143,7 +144,9 @@ export function install(ctx){
   input.oninput=()=>{choice=replay=undefined;preview();};
   panel.onsubmit=e=>{
     e.preventDefault();
-    const text=input.value.trim(),{steps}=whole(text);
+    const text=input.value.trim();
+    if(enabled&&!recognizer&&meant(text)){input.value='';show(false);heard(text);return;}
+    const {steps}=whole(text);
     if(!steps||recognizer)return;
     const label=steps.map(s=>s.label).join(' › ');
     const old=history.findIndex(h=>h.label===label);
@@ -258,10 +261,28 @@ export function install(ctx){
   let barkedAt=-Infinity;
   globalThis.addEventListener?.('home3d:dog-cue',e=>{if(e.detail?.action==='bark')barkedAt=performance.now();});
   const echo=t=>performance.now()-barkedAt<4000&&/^[汪旺王嗚喔哦歐\s。！!]+$/.test(t);
+  // On a walk, or about the last request: say_more.js. true when the words were meant that way.
+  const meant=text=>moment().walking&&walkWord(text)||last&&followWord(text);
+  function inContext(text){
+    const walk=moment().walking&&walkWord(text),word=last&&followWord(text);
+    if(!walk&&!word)return false;
+    const found=walk?{line:onWalk(walk)}:follow(word,{last,plans,cancel,ctx,interpret});
+    if(found.cancel)cancel=found.cancel;
+    clearInterval(watch);
+    hudShow(found.choices?'miss':'done',found.line,found.choices?' ':'','聽到「'+text+'」');
+    if(found.choices){
+      hudPlan.replaceChildren();
+      for(const option of found.choices)button(hudPlan,option,()=>{found.before();heard(option);});
+    }
+    later(found.choices?8000:5000);
+    if(found.run)heard(found.run);
+    return true;
+  }
   function heard(said){
     said=[said].flat().map(t=>t.trim()).filter(Boolean);
     const text=said[0];if(!text||echo(text))return;
     tips?.hide();
+    if(inContext(text))return;
     // A question about the home is answered, and nothing is started.
     const asked=question(respell?.(text)??text);
     if(asked){
