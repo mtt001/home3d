@@ -512,7 +512,7 @@ export function createProps(T,scene,cx,cy){
 
 const SEEN='home3d-last-seen',AWAY=4*3600e3;   // this long away and coming back is coming home
 
-export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,door,cameHome}){
+export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,door,cameHome,elsewhere,clock=()=>new Date()}){
   const props=createProps(T,scene,cx,cy);
   const resume=()=>{
     const stage=host;
@@ -553,23 +553,41 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
       go();
     },'care');
   }
+  // 吃飯, 整理客廳 and 吸地板 in the menu (and 今天的安排) start the scene itself, with no home3d:order.
+  let scenes=0;
+  const startScene=fpv.startScene;
+  if(startScene)fpv.startScene=function(...args){scenes++;return startScene.apply(this,args);};
+  // Nobody is welcomed over a walk, a street view, the building view or AR, nor at night: the dogs sleep then.
+  const atHome=()=>{
+    const hour=(clock().getUTCHours()+8)%24;
+    return hour>=6&&hour<21&&!elsewhere?.()&&!globalThis.document?.body?.matches?.('.journey-active,.street-mode,.tower-mode');
+  };
   // He comes in at the door: the dogs run to him. After a finished walk the care follows.
   function comeIn(what,options){
-    // The welcome after a long time away is left out while a list runs: it would break the list off.
-    if(what==='greet'&&host.dataset?.homeList)return;
+    // Nothing he was told is broken off: no welcome while a list, exercise, game or care runs, or once
+    // anything has been asked for while it was loading. (After a walk the list itself waits for it.)
+    let ordered=false;const before=scenes;
+    const asked=e=>{if(e?.moves!==false)ordered=true;};   // 開燈 does not need him or the dogs
+    globalThis.addEventListener?.('home3d:order',asked);
+    const busy=()=>ordered||scenes!==before||!!fpv.workoutState||!!play?.game?.phase&&!fpv.openingGame||care.active||wash.bath.active||
+      what==='greet'&&(!!host.dataset?.homeList||!atHome());
+    const leave=()=>{coming=false;globalThis.removeEventListener?.('home3d:order',asked);};
+    if(busy())return leave();
     coming=what==='home';
     setTimeout(()=>{
+      if(busy())return leave();
       if(!fpv.active)fpv.openLife?.();
-      if(!fpv.active){coming=false;return;}
+      if(!fpv.active)return leave();
       let tries=0;
       const go=()=>{
+        if(busy())return leave();
         // From the walk's own page the dogs are still on their way in: wait for them.
         if((!fpv.playOwner||!brain()||brain().guiding||!fpv.playHand)&&tries++<300)return void setTimeout(go,100);
         // Coming back through the door he is to be seen: third person, once the walk has let go of the camera.
         if(what==='home'&&fpv.followOwner?.()===false&&tries++<300)return void setTimeout(go,100);
+        if(fpv.openingGame)play?.giveWay?.();   // the page had just opened with a game
         fpv.placeOwner?.({x:905,y:560,yaw:-Math.PI/2});
-        coming=false;
-        if(what==='greet'&&host.dataset?.homeList)return;
+        leave();
         run(what,IDS,options);
       };
       go();

@@ -90,5 +90,5 @@ test('a seek in the middle of a slow stretch breaks the streak, a real slow devi
 test('the player measures playing frames only',async()=>{
   const {readFileSync}=await import('node:fs');
   const src=readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
-  assert.match(src,/wasPlaying&&!seekView\)quality\.sample\(performance\.now\(\)\);else quality\.interrupt\(performance\.now\(\)\)/);
+  assert.match(src,/wasPlaying&&!seekView&&!load\.slow\)quality\.sample\(performance\.now\(\)\);else quality\.interrupt\(performance\.now\(\)\)/);
 });

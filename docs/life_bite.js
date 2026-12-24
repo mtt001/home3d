@@ -39,6 +39,12 @@ export function dinnerBite(T, { root, head, right, left, mesh }, menu) {
       food.material.color.setHex(0xf2dc9a);
       leaf.visible = false;
     }
+    // Noodles hang from the tips on the way up.
+    if (own?.food === 'noodles' || own?.food === 'beef') for (const [x, z, len] of [[-0.5, 0.2, 6], [0.3, -0.4, 4.5], [0.6, 0.5, 5.3]]) {
+      const strand = mesh(food, new T.CylinderGeometry(0.22, 0.22, len, 6), 0xf2dc9a, x, -len / 2, z);
+      strand.name = 'life-noodle';
+      strand.material.transparent = true;
+    }
   }
   const lip = new T.Vector3(),
     aim = new T.Vector3(),
@@ -159,7 +165,7 @@ export function dinnerBite(T, { root, head, right, left, mesh }, menu) {
     if (held) food.position.copy(point).applyQuaternion(turn);
     else food.position.copy(tipAt).sub(right.position).addScaledVector(axis, -0.05);
     food.visible = !held && size > 0 && lift > 0.8;
-    eaten?.(Math.min(1, (cycle + smooth((time - 0.32) / 0.27)) / 8));
+    eaten?.(Math.min(1, (cycle + smooth((time - 0.32) / 0.27)) / 8), cycle * 4.6 + time);
     if (plate) return plate.place(cycle, time, up, lift, size, weight);
     food.scale.setScalar(size * smooth((lift - 0.8) / 0.2));
     food.material.opacity = leaf.material.opacity = weight;

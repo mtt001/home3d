@@ -5,7 +5,9 @@ const MAX_PITCH = .73;
 
 export function createOrbit({canvas, enabled = () => true, onTap}) {
   // panX / panY: two-finger pan in cm (camera-right, world-up), owner 12/21.
-  const state = {yaw: 0, pitch: 0, scale: 1, panX: 0, panY: 0};
+  // scale is his hand on the camera now. kept is the zoom remembered from earlier visits: only the plain
+  // follow view uses it, or one old pinch would switch every directed view off for good.
+  const state = {yaw: 0, pitch: 0, scale: 1, panX: 0, panY: 0, kept: 1};
   const pointers = new Map();
   let drag = null;
   let pinchDistance = 0;
@@ -62,7 +64,12 @@ export function createOrbit({canvas, enabled = () => true, onTap}) {
   canvas.addEventListener('lostpointercapture', up, true);
   canvas.addEventListener('wheel', wheel, {capture:true, passive:false});
   canvas.addEventListener('contextmenu', event => { if (active()) event.preventDefault?.(); }, true);
-  const orbit = {state, reset() { pointers.clear(); drag=null; pinchDistance=0; state.yaw = 0; state.pitch = 0; state.scale = 1; state.panX = 0; state.panY = 0; }, pan(dx, dy) { const k = 0.9 / state.scale; state.panX = clamp(state.panX - dx * k, -300, 300); state.panY = clamp(state.panY + dy * k, -80, 220); }, zoom(factor) { if (Number.isFinite(factor) && factor > 0) state.scale = clamp(state.scale * factor, MIN_SCALE, MAX_SCALE); }};
+  const letGo = () => { pointers.clear(); drag=null; pinchDistance=0; state.yaw = 0; state.pitch = 0; state.scale = 1; state.panX = 0; state.panY = 0; };
+  const orbit = {state, letGo, reset() { letGo(); state.kept = 1; },
+    /** The remembered zoom, 1 for none. */
+    keep(value) { state.kept = Number.isFinite(value) && value > 0 ? clamp(value, MIN_SCALE, MAX_SCALE) : 1; },
+    get total() { return clamp(state.kept * state.scale, MIN_SCALE, MAX_SCALE); },
+    pan(dx, dy) { const k = 0.9 / orbit.total; state.panX = clamp(state.panX - dx * k, -300, 300); state.panY = clamp(state.panY + dy * k, -80, 220); }, zoom(factor) { if (Number.isFinite(factor) && factor > 0) state.scale = clamp(state.scale * factor, MIN_SCALE, MAX_SCALE); }};
   return orbit;
 }
 
@@ -106,7 +113,7 @@ export function followPose({point,yaw,seated,safePoint,seatOffset=0,orbit,walls,
     : -yaw - (tv ? 1.29 : 0);
   const angle = base - orbit.yaw;
   const elevation = clamp((seated ? .40 : .32)+orbit.pitch, .04, 1.13);
-  const radius = (tv ? 213 : seated ? 180 : smartCamera ? 328 : 265)/clamp(orbit.scale,.5,2.4);
+  const radius = (tv ? 213 : seated ? 180 : smartCamera ? 328 : 265)/clamp((orbit.kept??1)*orbit.scale,.5,2.4);
   const dx = radius*Math.cos(elevation)*Math.sin(angle);
   const dz = radius*Math.cos(elevation)*Math.cos(angle);
   const fraction = wallFraction(walls,point,dx,dz);

@@ -6,7 +6,7 @@ import { load } from '../tools/motion_fixture.mjs';
 import { handMeter, surface } from '../tools/hand_contact.mjs';
 import { station } from './owner_life.js';
 import { createNav } from './fpv_nav.js';
-import { MEALS } from './life_house.js';
+import { MEALS, DISHES, dishOf } from './life_house.js';
 
 // Props of every meal stay built: take the one that is on show.
 const shown = (root, name) => {
@@ -23,7 +23,10 @@ const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)))
 const nav = createNav(model, () => model.furniture);
 
 // The hand is posed by what he holds, not by the dish: one meal for each tool.
-for (const [name, tool, food] of new Map(Object.values(MEALS).flat().map((m) => [m[1], m])).values()) {
+// Besides one for each tool: every dish he can be asked for by name.
+const dishes = Object.values(DISHES).flatMap((d) => d.menu);
+for (const [name, tool, food] of new Map([...Object.values(MEALS).flat().map((m) => [m[1], m]), ...dishes.map((m) => [m[0], m])]
+  .map(([, m]) => [m[0], m])).values()) {
   const menu = { name, tool, food };
   test(`${menu.name}: the right hand holds it, the left holds the bowl, the tip reaches his lips`, { skip }, async () => {
     const { avatar, THREE: T, bone } = await load();
@@ -95,4 +98,36 @@ test('the bowl goes to the sink in his hand, not beside it', { skip }, async () 
   avatar.update({ visible: true, dt: 1 / 30, x: eat.end.x, z: eat.end.y, yaw: eat.yaw, life: null });
   console.log('carried bowl gap', gap.toFixed(2), 'inside', depth.toFixed(2));
   assert.ok(gap <= 1 && depth <= 0.1, `gap ${gap}, inside ${depth}`);
+});
+
+test('asked for by name: the dish of the day, coffee only after toast or 蛋餅', () => {
+  const day = (n) => Date.UTC(2026, 0, 1 + n, 12);
+  assert.deepEqual([0, 1].map((n) => dishOf('breakfast', day(n)).food).sort(), ['danbing', 'toast']);
+  assert.ok(dishOf('breakfast', day(0)).coffee);
+  assert.equal(dishOf('noodles', day(0)).tool, 'chopsticks');
+  assert.equal(dishOf('noodles', day(0)).coffee, false);
+  assert.equal(dishOf('fruit', day(0)).slot, '水果');
+});
+
+test('the food gets less and only hot food steams', { skip }, async () => {
+  const { THREE: T } = await load();
+  const { dressBowl } = await import('./life_meal.js');
+  const mesh = (parent, geometry, color, x, y, z) => {
+    const m = new T.Mesh(geometry, new T.MeshStandardMaterial({ color }));
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  };
+  for (const food of ['toast', 'danbing', 'noodles', 'fruit']) {
+    const bowl = new T.Group(), rice = mesh(bowl, new T.SphereGeometry(5), 0xffffff, 0, 3, 0);
+    const eaten = dressBowl(T, bowl, rice, food, mesh), dish = bowl.getObjectByName('life-meal-food');
+    const left = () => food === 'noodles' ? dish.scale.x : dish.children.filter((m) => m.visible).length;
+    eaten(0, 1);
+    const full = left(), steam = () => bowl.children.filter((m) => m.name === 'life-steam' && m.visible).length;
+    assert.equal(steam() > 0, food === 'noodles' || food === 'danbing', food);
+    eaten(0.5, 2);
+    assert.ok(left() < full, food + ' gets less');
+    eaten(1, 3);
+    assert.equal(steam(), 0);
+  }
 });

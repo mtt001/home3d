@@ -143,3 +143,15 @@ test('a step of walking ends the petting before he can slide along in the crouch
   advance(1,{...p,x:p.x+1});assert.equal(game.phase,'pet','a settling centimetre is not a walk');
   advance(1,{...p,x:p.x+4});assert.equal(game.phase,'');
 });
+test('after taking the ball he is already down to stroke her; a stroke asked for by itself starts standing',()=>{
+  const {game,brain,advance}=setup();
+  assert.ok(game.start(brain,null));
+  let knelt=false,give=0;
+  for(let i=0;i<500&&game.phase;i++){
+    if(game.phase==='give'){give=Math.max(give,game.age);assert.equal(game.knelt,false);}
+    if(game.phase==='pet')knelt=game.knelt;
+    advance(1);
+  }
+  assert.ok(give>1.6,'time to go down on a knee before the ball is let go');
+  assert.equal(knelt,true);assert.equal(game.knelt,false,'forgotten once the game is over');
+});

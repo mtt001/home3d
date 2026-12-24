@@ -103,3 +103,9 @@ test('both wrists follow the crouch through entry and the neck stroke',{skip:!th
     }
   }
 });
+
+test('broken off while taking the ball he stays in that pose: stroking is another one and his head jumped',()=>{
+  const r=createPetRelease();r.keep({phase:'give',age:.6,bend:.9,weight:.7,target:{},normal:null},1.2);
+  const g=r.release(1/60);
+  assert.equal(g.phase,'give');assert.equal(g.age,.6);assert.ok(g.releasing);
+});

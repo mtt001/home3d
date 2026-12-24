@@ -41,11 +41,15 @@ export function furnitureActions(name){
   if(/植栽|盆栽/.test(name))return ['balcony'];
   return [];
 }
+// [row name (else the button's own), which button, it only switches something]
+export const TOYS=[['藏玩具','[data-play=place]'],['休息','[data-play=stop]'],
+  ['','[aria-label$="狗叫聲"]',true],['測試叫聲','.bark-test',true],['','.needs-toggle',true],['','.routine-toggle',true]];
+const plain=text=>text.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu,'').trim();
 export const links={
   more:[['指令','[aria-controls=nlPanel]'],
     ['全螢幕','#bfs'],['設定與聲音','.settings-key'],['配置鎖定','#layoutLock'],['復原配置','#layoutUndo'],
     ['還原預設配置','#layoutReset'],['AR 檢視','#bar'],['重新載入','#siteReload'],['操作說明','[data-do=help]']],
-  camera:[['⟲ 自動視角','.fpv-orbit button:last-child'],['拉近','.fpv-orbit button:first-child'],['拉遠','.fpv-orbit button:nth-child(2)'],
+  camera:[['⟲ 自動視角','.fpv-orbit button:last-child'],['拉近','.fpv-orbit button[aria-label="拉近"]'],['拉遠','.fpv-orbit button[aria-label="拉遠"]'],
     ['切換人稱','.fpv-events .avatar'],['狗狗視角','.fpv-events .dog-view'],['退出走動','[data-action=exit]']],
   life:[['生活模式','[data-action=life]'],['窗外景觀','.window-lean button'],['腳步聲','[data-action=footstep]']],
   dogs:[['雙牽繩','.fpv-events .leashes'],['狗狗活動','#bdogs']]
@@ -203,7 +207,11 @@ export function installMenu(ctx,controls,project){
     if(key==='seat')return row('坐下',()=>execute(()=>{if(!indoors()||!fpv.sitAt(selected))stage.homeNotice?.('這裡無法入座');}));
     if(key==='desk')return row('用電腦',()=>send('用電腦'));
     if(key==='crouch')return shortcut('蹲下／站起','[data-act=crouch]');
-    if(key==='eat')return row('吃飯',()=>execute(()=>fpv.startScene('eat','主人吃飯')));
+    if(key==='eat'){
+      row('吃飯',()=>execute(()=>fpv.startScene('eat','主人吃飯')));
+      for(const [id,text] of [['breakfast','吃早餐'],['noodles','吃麵'],['fruit','吃水果']])row(text,()=>execute(()=>fpv.startScene(id,'主人'+text)));
+      return;
+    }
     if(key==='tidy')return row('整理客廳',()=>execute(()=>fpv.startScene('tidy','整理客廳')));
     if(key==='vacuum')return row('吸地板',()=>execute(()=>fpv.startScene('vacuum','吸地板')));
     const a=activity(key);
@@ -241,7 +249,7 @@ export function installMenu(ctx,controls,project){
       for(const [kind,label] of [['bath','洗澡'],['dry','吹毛']])row(label,()=>execute(()=>ctx.care?.command(kind,dog)));
       row('狗狗記憶',()=>showDogMemory());
       row('帶路',()=>{if(indoors())original('people','.dog-guide .toggle');});
-      row('玩具與聲音',()=>original('people','[aria-controls=dogActions]'));
+      row('玩具與聲音',()=>toys());
     }
     if(tab==='exercise'){
       row('健身',()=>send('開始健身'));
@@ -277,6 +285,7 @@ export function installMenu(ctx,controls,project){
     if(tab==='more')row('可以這樣說',()=>{close();window.dispatchEvent(new Event('home3d:say-list'));});
     if(!item||item.owner)for(const [label,s] of links[tab]||[])shortcut(label,s);
     if(tab==='more'){
+      if(q('.fpv-cardboard-toggle:not([hidden])'))shortcut('Cardboard 分屏','.fpv-cardboard-toggle');
       row('室內平面圖',()=>{close();stage.toggleAttribute('data-map');}).setAttribute('aria-pressed',stage.hasAttribute('data-map'));
       row('網站資訊與技術文件',()=>{close();q('#homeInfo').open=true;});
       row('恢復預設',confirmReset);
@@ -288,6 +297,25 @@ export function installMenu(ctx,controls,project){
     if(tab==='more')for(const [group,label] of [['scene','場景與家具'],['people','人物與活動'],['camera','完整鏡頭控制']])row(label,()=>original(group));
     list.scrollTop=0;
     panel.querySelector('button').focus({preventScroll:true});
+  }
+  // The play panel's own buttons, as a page of the dock like the others (the games and commands
+  // it also had are on the 狗狗 tab). Each row presses the original.
+  function toys(focus=0){
+    heading.textContent='玩具與聲音';list.replaceChildren();
+    for(const [label,key,stays] of TOYS){
+      const target=q('#dogActions '+key);
+      if(!target)continue;
+      const at=list.children.length;
+      const b=row(label||plain(target.textContent),()=>{
+        if(stays){target.click();toys(at);return;}
+        if(!indoors())return;
+        play.sync?.();   // the change of view is seen now, not after the game has started
+        remember(dog);close();target.click();
+      });
+      if(stays&&target.hasAttribute('aria-pressed'))b.setAttribute('aria-pressed',target.getAttribute('aria-pressed'));
+    }
+    list.scrollTop=0;
+    (list.children[focus]||panel.querySelector('button')).focus({preventScroll:true});
   }
   function showDogMemory(){
     const brain=ctx.memoryBrain?.()||ctx.brain?.();

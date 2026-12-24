@@ -34,6 +34,7 @@ import {DUSK} from './layers/dusk.js';
 import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery,journeyHelpSeen,markJourneyHelpSeen} from './journey_preferences.js';
 import {HUD_HTML,HUD_CSS,formatReadout,setText,walkedMetres,renderTicks,createJourneyHelp} from './journey_hud.js';
 import {createQualityGuard} from './journey_quality.js';
+import {load} from '../adaptive_load.js';
 import {planLandmarks,createLandmarkHints} from './journey_landmarks.js';
 import {walkControl,createWalkControl} from './journey_control.js';
 import {createPalms} from './journey_hands.js';
@@ -389,7 +390,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       if(!snapshot.worldEnabled)await world.setEnabled(false);
       if(!signal.aborted){
         loadNotice.textContent='大環境載入失敗，請再試一次。';loadNotice.hidden=false;
-      }
+      }else document.getElementById('hikeClose')?.click(); // called off: the route map must not stay over the room
       return;
     }finally{
       loading.hidden=true;start.disabled=false;loadController=null;
@@ -578,7 +579,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(!active)return;
     const wasPlaying=journey.playing;
     // Paused frames, seeks and scrubbing are not a slow device: only a playing, undisturbed walk is measured.
-    if(wasPlaying&&!seekView)quality.sample(performance.now());else quality.interrupt(performance.now());
+    if(wasPlaying&&!seekView&&!load.slow)quality.sample(performance.now());else quality.interrupt(performance.now());
     const s=journey.update(dt),[x,y,z]=s.position;
     returnButton.hidden=!journey.canReturn;
     const viewMode=s.type==='outdoor-route'?'outdoor':'indoor';

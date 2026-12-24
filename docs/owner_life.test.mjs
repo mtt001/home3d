@@ -63,7 +63,7 @@ test('idle activation and interruption during walking and seated activity',()=>{
   life.toggle();life.tick(.7,true,false);assert.ok(life.activity);
   handlers.pointerdown({});assert.equal(life.activity,null);
   life.tick(.8,true,false);assert.equal(life.pose,null);
-  life.toggle();handlers.keydown({});assert.equal(stops,3);
+  life.toggle();handlers.keydown({type:'keydown',key:'w'});assert.equal(stops,3);
   delete globalThis.window;delete globalThis.document;
 });
 test('GLB palm sockets and ankle clearance over all loops',{skip},async()=>{
@@ -124,7 +124,11 @@ test('looking around keeps the routine running, a button or key still stops it',
   handlers.pointermove({type:'pointermove',target:other});
   assert.ok(life.active);
   handlers.pointerdown({type:'pointerdown',target:other});assert.equal(life.active,false);
-  life.toggle();handlers.keydown({type:'keydown',target:other});assert.equal(life.active,false);
+  life.toggle();
+  for(const e of [{key:'Meta',metaKey:true},{key:'Shift',shiftKey:true},{key:'4',metaKey:true,shiftKey:true},{key:'a',metaKey:true},{key:'Tab'},{key:'x'}])handlers.keydown({type:'keydown',target:other,...e});
+  assert.ok(life.active,'a screenshot or a shortcut does not stop him');
+  handlers.pointerdown({type:'pointerdown',target:{isConnected:true,closest:()=>null}});assert.ok(life.active,'nor does the page around the 3D stage');
+  handlers.keydown({type:'keydown',key:'ArrowUp',target:other});assert.equal(life.active,false);
   life.tick(120,true,false);handlers.pointermove({type:'pointermove',target:other});life.tick(120,true,false);
   assert.equal(life.active,false,'hovering restarts the idle clock');
   assert.equal(looking(null),false);
@@ -228,4 +232,44 @@ test('a scene asked by name takes the row of the minute, and dawn lamps only bef
   assert.equal(lamps('06:45','coffee'),false);
   assert.equal(lamps('10:00','brush'),false);
   assert.equal(lamps('21:50','brush'),false);
+});
+
+// A life on a clock of its own, where every station is at hand.
+const table=time=>{
+  globalThis.window={addEventListener(){}};
+  globalThis.document={createElement:()=>({style:{}})};
+  let ms=Date.parse('2026-12-24T'+time+(time.length<6?':00':'')+'+08:00');
+  const life=createLife({host:{append(){},dataset:{}},begin:id=>({id}),stop(){},clock:()=>ms});
+  const seen=[];
+  const run=seconds=>{for(let i=0;i<seconds*2;i++){ms+=500;life.tick(.5,true,false);if(seen.at(-1)!==life.scene)seen.push(life.scene);}};
+  const until=(id,limit=300)=>{for(let i=0;i<limit&&life.scene!==id;i++)run(1);assert.equal(life.scene,id);};
+  return {life,run,until,seen};
+};
+const tidyUp=()=>{delete globalThis.window;delete globalThis.document;};
+
+test('a dish after dinner does not make the day forget the dinner',()=>{
+  const h=table('19:00');
+  h.life.toggle();h.until('eat');h.until('wash');assert.ok(h.life.ate);
+  h.run(30);h.life.ask('fruit');h.until('eat');h.until('wash');
+  assert.ok(h.life.ate);tidyUp();
+});
+
+test('setting out for a dish says the dish, not 晚餐',()=>{
+  const h=table('19:00');
+  h.life.ask('fruit');assert.equal(h.life.heading,'主人吃水果');tidyUp();
+});
+
+test('coffee follows toast by day, not in the evening',()=>{
+  for(const [time,coffee] of [['07:05',true],['18:30',false],['22:30',false]]){
+    const h=table(time);
+    h.life.ask('breakfast');h.until('wash');h.run(300);
+    assert.equal(h.seen.includes('coffee'),coffee,time);tidyUp();
+  }
+});
+
+test('a dinner under way at 19:30 is finished before the washing-up',()=>{
+  const h=table('19:29:40');
+  h.life.toggle();h.run(10);assert.equal(h.life.scene,'eat');
+  h.run(20);assert.equal(h.life.scene,'eat','past 19:30, still at table');
+  h.until('wash');assert.ok(h.life.ate);tidyUp();
 });

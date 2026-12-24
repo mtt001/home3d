@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDirectorState,validateDirectorList,DIRECTOR_LIMIT} from './director_state.js';
 import {readFileSync} from 'node:fs';
+import {createPlans} from './activity_plan.js';
 const first={text:'看電視',shot:'family',dwell:5},second={text:'看書',shot:'owner',dwell:10};
 
 test('director uses ordered shots, pauses without issuing another action and can play after completion',()=>{
@@ -70,5 +71,12 @@ test('a command during the playback ends it and says so; its own cue does not',(
   const src=readFileSync(new URL('./director.js',import.meta.url),'utf8');
   assert.match(src,/cueing=true;[\s\S]{0,40}cue=cueShot\(action,ctx\);\}finally\{cueing=false;\}/);
   assert.match(src,/addEventListener\?\.\('home3d:order',\(\)=>\{if\(!cueing&&[^\n]*ended\('收到你的指令，導演播放已結束'\)/);
-  assert.match(readFileSync(new URL('./activity_plan.js',import.meta.url),'utf8'),/function go\(steps,previous\)\{\n\s*globalThis\.dispatchEvent\?\.\(new Event\('home3d:order'\)\)/);
+  // Every new command sends that order, also one that only switches a light.
+  const heard=[],was=globalThis.dispatchEvent;
+  globalThis.dispatchEvent=e=>heard.push(e.type);
+  try{
+    const plans=createPlans({fpv:{holdLife(){}},companion:{handle:()=>null}},{every:()=>1,stopEvery(){}});
+    for(const kind of ['drink','on'])plans.go([{kind,label:kind}]);
+  }finally{globalThis.dispatchEvent=was;}
+  assert.equal(heard.filter(type=>type==='home3d:order').length,2);
 });

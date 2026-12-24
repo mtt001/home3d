@@ -36,7 +36,8 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
   }
   const accompanying=kind=>kind==='beg'||kind==='desk'||kind==='tvSide';
   // Waiting beside him, one dog at a time does a little something and settles back.
-  const FIDGETS={desk:['stretch','lick','yawn','scratch','belly'],tvSide:['yawn','lick','scratch','stretch','belly'],beg:['lie','scratch','lick','lie','yawn']};
+  // No stretch here: the model has no blend into it from lying or sitting, the hind legs would jump.
+  const FIDGETS={desk:['lick','yawn','scratch','belly'],tvSide:['yawn','lick','scratch','belly'],beg:['lie','scratch','lick','lie','yawn']};
   let whim=(77+seed*31)%2147483646+1;
   const fancy=()=>(whim=whim*48271%2147483647)/2147483647;
   function fidget(a,task){
@@ -205,6 +206,12 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
         fidget(a,task);
       }
     }
+    // A nap turns round and lies down, also one begun beside him at the desk or the stove.
+    for(const a of agents)if(a.life?.kind==='nest'){
+      const t=a.clock-a.life.start;
+      a.item.angle=a.life.heading+nesting(t);
+      a.state=t>=6?'down':'stand';
+    }
     if(activity==='tv'){
       // A visit or a remembered seat without its `seat` cannot be joined.
       const mate=agents.find(a=>a.visit?.seat&&!a.visit.chair&&
@@ -231,11 +238,6 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
         join(a,person,activity);
       }
       return;
-    }
-    for(const a of agents)if(a.life?.kind==='nest'){
-      const t=a.clock-a.life.start;
-      a.item.angle=a.life.heading+nesting(t);
-      a.state=t>=6?'down':'stand';
     }
     for(const a of agents)if(a.life?.kind==='gaze'&&a.life.facing!=null){
       const angle=a.item.angle||0,turn=Math.atan2(Math.sin(a.life.facing-angle),Math.cos(a.life.facing-angle));

@@ -4,6 +4,8 @@ import {installVoice} from './jrt_voice.js';
 import {createPetStroke,createPetRelease,petHandWeight,PET_TIME,PET_LOOK} from './pet_stroke.js';
 import {advanceOwner} from './owner_play.js';
 import {stepThenThrow} from './fetch_step.js';
+// Taking the ball back: he goes down on a knee first, then the dog lets go of it.
+const GIVE_TIME=1.75,GIVE_LATER=.6;
 // Plan coordinates are centimetres. Only the brain writes dog positions.
 const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
 const aim=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
@@ -45,13 +47,13 @@ export function petShot(owner,dog,clip=()=>1){
 }
 
 export function createDogPlay(){
-  let brain,pack=[],phase='',age=0,idle=0,turn=0,petTurn=0,owner,goal,landing,from,back,mode,auto=true,greet=true;
+  let brain,pack=[],phase='',age=0,idle=0,turn=0,petTurn=0,owner,goal,landing,from,back,mode,auto=true,greet=true,knelt=false;
   let trail=[],bowls=[],barked=false,soloPet=false,kneltAt=null;
   const bark=(id,times)=>globalThis.CustomEvent&&globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id,action:'bark',times}}));
   const dog=()=>pack[0];
   const set=s=>{
     if(s==='pet'&&brain.petClear?.(owner,dog())===false){stop();return;}
-    phase=s;age=0;kneltAt=null;if(!s)soloPet=false;
+    phase=s;age=0;kneltAt=null;knelt=false;if(!s)soloPet=false;
     if(s&&s!=='call'&&globalThis.dispatchEvent&&globalThis.CustomEvent)
       globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:dog()?.id,action:s==='come'?'call':s,recall:s==='come'&&mode==='call'?pack.map(p=>p.id):null}}));
   };
@@ -270,9 +272,9 @@ export function createDogPlay(){
         if(arrived){hold(p,owner,'stand');set(mode==='search'?'drop':'give');}
         break;
       case 'give':
-        if(age>1.15){
+        if(age>GIVE_TIME){
           if(mode==='invite'){mode='fetch';hold(p,owner,'stretch');set('ready');}
-          else{hold(p,owner,'sit');set('pet');}
+          else{hold(p,owner,'sit');set('pet');knelt=true;}
         }
         break;
       case 'pet':case 'call':
@@ -302,7 +304,7 @@ export function createDogPlay(){
     // On the floor at his feet, where her mouth is when she stops.
     if(phase==='drop')return {...mix(back,owner,.52),height:4.3,weight:1-ease(Math.min(1,Math.max(0,(age-.15)/.5)))};
     if(phase==='proud')return {...mix(back,owner,.52),height:4.3,weight:0};
-    if(phase==='give')return {...mix(back,owner,.63),height:4.3,weight:1-ease(Math.min(1,Math.max(0,(age-.6)/.55)))};
+    if(phase==='give')return {...mix(back,owner,.63),height:4.3,weight:1-ease(Math.min(1,Math.max(0,(age-GIVE_LATER-.6)/.55)))};
     if(phase==='pet'&&mode==='fetch')return {...mix(back,owner,.63),height:4.3,weight:0};
     return null;
   }
@@ -312,7 +314,7 @@ export function createDogPlay(){
     const ok=inside(owner)&&plan();
     [brain,owner,mode]=was;return ok;
   }
-  return {canFetch,start,tick,stop,pose,ball,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get lead(){return dog()?.id;},get petting(){return mode==='pet'&&(phase==='come'||phase==='pet');},get pairMeal(){return mode==='meal'&&pack.length>1;},
+  return {canFetch,start,tick,stop,pose,ball,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get mode(){return mode;},get knelt(){return knelt&&phase==='pet';},get lead(){return dog()?.id;},get petting(){return mode==='pet'&&(phase==='come'||phase==='pet');},get pairMeal(){return mode==='meal'&&pack.length>1;},
     get automatic(){return auto;},set automatic(on){auto=on;idle=0;}};
 }
 
@@ -350,7 +352,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   installVoice(menu);
   let needs=true;
   const individual=document.createElement('button');
-  individual.type='button';
+  individual.type='button';individual.className='needs-toggle';
   function setNeeds(value){
     needs=value;individual.setAttribute('aria-pressed',String(value));
     individual.textContent=value?'個性開':'個性關';
@@ -359,7 +361,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   individual.onclick=()=>setNeeds(!needs);
   menu.append(individual);
   const routine=document.createElement('button');
-  routine.type='button';routine.textContent='作息關';
+  routine.type='button';routine.className='routine-toggle';routine.textContent='作息關';
   routine.setAttribute('aria-pressed','false');
   menu.append(routine);
   let daily=false,lastMinute=-1,currentBrain;
@@ -383,6 +385,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     placing?.();placing=null;game.stop();actor=null;wait=0;wave=0;
     const g=released.release(0);fpv.setPlayActor(g?{gesture:g}:null);
   }
+  // A game he began by himself is just over; only one that was asked for says why it stopped.
+  function brokenOff(why){if(task.own){task.interrupted=true;task.done();}else task.fail(why);}
   function begin(brain,action){
     const origin=actor?{...actor.position,yaw:home.yaw}:player();
     const started=game.start(brain,origin,action,visible,action==='touch'?touch.dataset.id:who.value,requested);
@@ -445,6 +449,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const ramp=t=>ease(Math.min(1,Math.max(0,t)));
   const release=new T.Vector3(),grip=new T.Vector3(),shoulder=new T.Vector3();
   const stroke=createPetStroke(T),petAt=new T.Vector3(),petUp=new T.Vector3();
+  const taken=new T.Vector3();
   const released=createPetRelease();
   let stroked='',lookAge=0,calling=null;
   // Calling her by name, before any game: a beckon, his eyes to her at once, the feet a moment later.
@@ -456,15 +461,19 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     grip.y+=5.5;
     return grip;
   }
+  // The view changed (indoors or out): what was going on there is over.
+  function sync(){
+    const shown=displayed();
+    if(wasFPV===fpv.active&&wasShown===shown)return;
+    cancel();show(false);wasFPV=fpv.active;wasShown=shown;
+  }
   function tick(dt){
     const {brain,enabled}=context(),shown=displayed();
     if(daily&&brain&&(brain!==currentBrain||Math.floor(Date.now()/60000)!==lastMinute)){
       currentBrain=brain;lastMinute=Math.floor(Date.now()/60000);
       brain.setRoutine?.(new Date());
     }
-    if(wasFPV!==fpv.active||wasShown!==shown){
-      cancel();show(false);wasFPV=fpv.active;wasShown=shown;
-    }
+    sync();
     const ok=!!enabled&&!brain?.guiding&&(!fpv.active||inside(player()))&&(!fpv.active||!host.querySelector('.dog-guide .toggle[aria-expanded="true"]'));
     if(ui.hidden===ok){ui.hidden=!ok;if(!ok)show(false);}
     const chaser=ok&&brain?.poses.find(p=>p.role==='follow'&&visible(p.id))?.id;
@@ -485,14 +494,14 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       game.tick(dt,brain,player(),ok,visible);
       if(before&&!game.phase&&task?.state==='running'){
         if(['pet','call','full','find','proud'].includes(before))task.done();
-        else task.fail('狗狗無法繼續，請靠近或清出通道');
+        else brokenOff('狗狗無法繼續，請靠近或清出通道');
       }
       if(actor&&!game.phase){cancel();wait=-18;}
     }
     if(task?.state==='running'){
       if(actor?.action)task.progress('走向客廳 '+distance(actor.position,home));
       else if(game.phase)task.progress(verbs[game.phase]);
-      else if(!placing&&!task.stepping)task.fail('互動中斷，請回到客廳');
+      else if(!placing&&!task.stepping)brokenOff('互動中斷，請回到客廳');
     }
     const target=ok&&fpv.active&&(!game.phase||game.phase==='call')&&brain.poses.find(d=>visible(d.id)&&(!who.value||who.value===d.id)&&withinReach(player(),d,brain));
     touch.hidden=!target||!menu.hidden;
@@ -520,7 +529,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       if(actor&&turning)advanceOwner(actor.position,[],dt,focus);
       if(!game.petting)waveAge=0;
       const pet=phase==='pet',give=phase==='give';
-      const bend=pet?ramp(age/.9)*ramp((PET_TIME-age)/.9):give?ramp(age/.55)*ramp((1.15-age)/.35):0;
+      // Down on a knee for the ball, and he stays down to stroke her; only for the next throw does he get up.
+      const bend=pet?(game.knelt?1:ramp(age/.9))*ramp((PET_TIME-age)/.9):give?ramp(age/.9)*(game.mode==='invite'?ramp((GIVE_TIME-age)/.6):1):0;
       const petting=game.petting;
       // The beckoning hand is let down again, never dropped in one frame.
       if(petting&&phase==='come'){waveAge+=dt;wave=Math.max(0,Math.min(1,wave+dt*(waveAge<1?3:-2.5)));}
@@ -532,6 +542,9 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         const target=node?.getWorldPosition(new T.Vector3());
         let hand;
         let normal=null;
+        // From the ball to her head without a jolt.
+        if(give&&target)taken.copy(target);
+        else if(target&&pet&&game.knelt)target.lerpVectors(taken,target,ramp(age/.38));
         if(target&&pet&&rig){
           hand=petHandWeight(age);
           if(stroked!==lead&&age>.4){
@@ -541,7 +554,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
           if(stroked===lead){target.copy(stroke.at(age,petAt,petUp,lead==='狗-1'?1:.55));normal=petUp;}
           else hand=0;
         }
-        gesture={phase,age,bend,weight,target,normal,hand,wave:ramp(wave),waveAge};
+        const taking=give?ramp((age-.25)/.6)*ramp((GIVE_TIME-age)/.35):weight;
+        gesture={phase,age:give?Math.max(0,age-GIVE_LATER):age,bend,weight:taking,target,normal,hand,wave:ramp(wave),waveAge};
       }
       if(petting){
         // He turns to her and watches her, not whichever dog is nearest.
@@ -551,8 +565,10 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       }
     }
     if(phase!=='pet'||!dog)stroked='';
-    if(gesture?.phase==='pet'&&gesture.bend>0&&gesture.normal)released.keep(gesture,age);
-    else gesture=released.release(dt)??gesture;
+    // Broken off while he is down for the ball or stroking her, he gets up in his own time too.
+    const down=gesture?.bend>0&&(gesture.phase==='give'&&gesture.target||gesture.phase==='pet'&&gesture.normal);
+    if(down)released.keep(gesture,age);
+    else if(!(gesture?.phase==='pet'&&game.knelt))gesture=released.release(dt)??gesture;
     fpv.setPlayActor(actor?{...actor,gesture}:gesture?{gesture}:null);
     const text=actor?.action?'主人走向客廳':phase?(game.pairMeal?'瑪吉和莎拉':lead==='狗-2'?'莎拉':'瑪吉')+' · '+verbs[phase]:'';
     if(status.textContent!==text){status.textContent=text;status.hidden=!text;}
@@ -571,11 +587,16 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         const t=age/.58;
         ball.position.lerp(release,1-t*t);ball.position.y+=16*Math.sin(Math.PI*t);
       }
-      if(hand&&phase==='give')ball.position.lerp(palmBall(hand),ramp((age-.32)/.26)*ramp((1.15-age)/.4));
+      if(hand&&phase==='give')ball.position.lerp(palmBall(hand),ramp((age-GIVE_LATER-.32)/.26)*ramp((GIVE_TIME-age)/.4));
     }
     ball.rotation.y+=dt*(b?.weight?1:7);ball.rotation.x+=dt*2;
   }
-  return {tick,render,game,attend,
+  return {tick,render,game,attend,sync,
+    roomFor:()=>!fpv.active||!!inside(player()),
+    /** Something nicer comes in between (the welcome at the door): the game is over, not failed. */
+    giveWay(){task?.done();cancel();},
+    /** He is sent elsewhere: his own game gives way, one that was asked for is left to end as before. */
+    dropOwn(){if(task?.own&&task.state==='running')this.giveWay();},
     // Is this dog within his hand's reach now? (`who` narrows the next frame's search to her.)
     canTouch(id){who.value=id;return !touch.hidden&&touch.dataset.id===id;},
     runCommand(action,id){who.value=id;return commands.get(action)?.();},get needs(){return needs;}};

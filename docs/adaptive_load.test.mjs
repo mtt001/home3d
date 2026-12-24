@@ -6,9 +6,9 @@ import {levelAt} from './portrait_lod.js';
 import {governor} from './render_quality.js';
 
 const target=()=>{const on={};return {addEventListener:(t,f)=>{on[t]=f},removeEventListener(){},fire:e=>on[e.type]?.(e)};};
-function device(touch=true){
+function device(touch=true,focused=()=>true){
   let time=0;const page=target();
-  const pacer=createPacer({touch,target:page,clock:()=>time});
+  const pacer=createPacer({touch,target:page,focused,clock:()=>time});
   // Run for a while at the display's own rate; count the frames that did work.
   const run=(seconds,ms=1000/60)=>{let drawn=0,last=time;for(const end=time+seconds*1000;time<end;){time+=ms;if(pacer.skip(time))continue;drawn++;pacer.sample(time-last);last=time;}return drawn/seconds;};
   return {pacer,page,run};
@@ -26,12 +26,30 @@ test('a finger gets every frame at once; just watching settles at a steady 30',(
   assert.ok(d.run(3)>58,'and stays quick just after');
 });
 
-test('a desktop with room to spare is never slowed; a passing mouse is not a touch',()=>{
+test('a desktop runs at full rate for a minute after the last input, then at 30; a passing mouse is not a touch',()=>{
   const d=device(false);
-  assert.ok(d.run(120)>58);
+  assert.ok(d.run(55)>58);
+  d.run(10);
+  const idle=d.run(5);
+  assert.ok(idle>28&&idle<32,`${idle} while watching`);
+  d.page.fire({type:'wheel'});
+  assert.ok(d.run(3)>58,'any input brings the full rate back');
   const t=device();t.run(25);
   t.page.fire({type:'pointermove',pointerType:'mouse',buttons:0});
   assert.ok(t.run(4)<32);
+});
+
+test('a window left behind other work slows to 15 and then 10, and is quick again when he comes back (12/24)',()=>{
+  let here=true;const d=device(false,()=>here);
+  d.run(600);here=false;
+  const glance=d.run(5);assert.ok(glance>28,`${glance}: a short look elsewhere changes nothing`);
+  d.run(15);
+  const away=d.run(5);assert.ok(away>13&&away<16,`${away} beside other work`);
+  d.run(300);
+  const forgotten=d.run(5);assert.equal(load.slow,true);assert.ok(forgotten>8&&forgotten<11,`${forgotten} when forgotten`);
+  here=true;assert.ok(d.run(5)>28,'steady again as soon as he looks');assert.equal(load.slow,false);
+  d.page.fire({type:'pointerdown',pointerId:1,pointerType:'mouse'});
+  assert.ok(d.run(3)>58);
 });
 
 test('a device that falls behind sheds detail first, and earns it back slowly',()=>{

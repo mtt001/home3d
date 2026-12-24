@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {placeMic,tabs,dogWords,dogText,guardClicks,furnitureActions,links} from './home_menu.js';
+import {placeMic,tabs,dogWords,dogText,guardClicks,furnitureActions,links,TOYS} from './home_menu.js';
 import {isTap,installGestures} from './indoor_gestures.js';
 import {looking} from './owner_life.js';
 import {understand} from './companion.js';
@@ -97,4 +97,17 @@ test('a panel opened from its tab takes the focus, and closing gives it back',()
   const src=readFileSync(new URL('./home_menu.js',import.meta.url),'utf8');
   assert.match(src,/panel\.hidden=false;[^\n]*\n[^\n]*\n\s*if\(nav\.contains\(document\.activeElement\)\)panel\.querySelector\('button'\)\.focus/);
   assert.match(src,/if\(panel\.contains\(document\.activeElement\)\)opener\?\.focus/);
+});
+
+test('玩具與聲音 is a page of the dock: no row opens the old panel',()=>{
+  const menu=read('./home_menu.js'),play=read('./dog_play.js')+read('./jrt_voice.js');
+  assert.ok(menu.includes("row('玩具與聲音',()=>toys())"));
+  assert.ok(!menu.includes('[aria-controls=dogActions]'));
+  // Every row names a button the play panel really has.
+  for(const [,key] of TOYS){
+    const data=key.match(/data-play=(\w+)/),cls=key.match(/^\.([\w-]+)/);
+    if(data)assert.ok(play.includes('data-play="'+data[1]+'"'),key);
+    else if(cls)assert.ok(play.includes("className='"+cls[1]+"'")||play.includes("className = '"+cls[1]+"'"),key);
+    else assert.ok(play.includes('狗叫聲'),key);
+  }
 });

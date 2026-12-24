@@ -31,9 +31,8 @@ test('Cardboard is gated to touch landscape FPV and renders stereo halves',()=>{
   assert.equal(h.api.setActive(true),true); assert.equal(h.hiddenA.hidden,true); assert.equal(h.hiddenB.hidden,true);
   assert.equal(h.hiddenA.classList.contains('cardboard-hidden'),true,'CSS display rules cannot override split-view hiding');
   const css=h.host.children[0].textContent;
-  assert.match(css,/fpv-cardboard-toggle\{bottom:max\(96px/,'tablet toggle sits above the quick HUD row');
-  assert.match(css,/bottom:max\(64px/,'phone landscape toggle sits above the quick HUD row');
-  assert.match(css,/fpv-cardboard-exit\{bottom:max\(12px/,'exit stays at the bottom edge');
+  assert.match(css,/\.fpv-cardboard-toggle,[^{]*\{display:none!important\}/,'no button on the stage: 更多 holds it');
+  assert.match(css,/fpv-cardboard-exit\{[^}]*bottom:max\(12px/,'exit stays at the bottom edge');
   assert.equal(h.api.render(),true);
   assert.deepEqual(h.calls.filter(c=>c[0]==='render').map(c=>c[1]),['left','right']);
   assert.equal(h.api.isActive(),true);

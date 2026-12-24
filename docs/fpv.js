@@ -1,4 +1,5 @@
 import {withTree} from './christmas_tree.js';
+import {openingShot} from './opening_shot.js';
 import {withRoomPieces} from './rooms_floor.js';
 import {TURN_SPEED} from './avatar_pivot.js';
 import {travelSpeed,transitions,seatApproach} from './life_transition.js';
@@ -229,6 +230,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     // A stray tap while turning the view must not end his exercise: 結束 does that.
     if (workout.phase !== 'off') { tapNote = performance.now() + 2600; return; }
     pendingOffer=null;
+    wanderPlay?.drop();
     life.cancel();
     guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null; routeSpeed = 0;
     if (marker) marker.visible = false;
@@ -551,6 +553,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(!active)return t.fail('請先進入室內走動');
       if(exiting){if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();return t.done();}
       if(events.isSeated()&&!events.isFurnitureSeated())return t.done();
+      wanderPlay?.drop();
       life.cancel();   // he leaves his desk or meal first
       if(workout.phase!=='off')stopWorkout();
       if(events.canWatchTV()){
@@ -650,6 +653,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const hud=createHUD({host,getActions:hudActions});
   // Left alone he alternates the timetable with TV, iPad, coffee, a workout and the dogs (owner 12/23).
   // `handing`: starting one of those himself is not a command that ends it.
+  let openSeconds=0; const openLens={eye:{},aim:{}};   // the opening shot
   let handing=false, wanderPlay=null, held=false;   // held: a plan is running (activity_plan.js)
   const byHimself=start=>{handing=true;try{return start();}finally{handing=false;}};
   const query=new URLSearchParams(globalThis.location?.search);
@@ -665,6 +669,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       stop:()=>byHimself(stopWorkout)
     },
     play:{
+      ready:()=>!!wanderPlay&&!!avatar.playHand&&!!getDogBrain?.(),
       start:()=>!!wanderPlay&&byHimself(()=>wanderPlay.start()),
       busy:()=>byHimself(()=>!!wanderPlay?.busy()),
       stop:()=>wanderPlay?.stop()
@@ -673,7 +678,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const house=houseLife({host});
   const life=createLife({host,select:storyAt,wander:wander&&{
     get row(){return wander.row;},get item(){return wander.item;},
-    done:id=>wander.done(id),begin:after=>{if(!held)wander.begin(after);},refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
+    done:id=>wander.done(id),begin:after=>{if(!held)wander.begin(after);},open(){if(!held)wander[new URLSearchParams(globalThis.location?.search).has('lifeScene')?'begin':'open']();},refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
   },getMealDogs:()=>getDogBrain?.()?.poses??[],begin(id){
     if(!active||!point||cardboard?.isActive()||journey.phase!=='idle')return null;
     const sat=events.isSeated()&&{x:point.x,y:point.y,yaw};
@@ -692,6 +697,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     const next=station(id,getFurniture(),nav,id==='towel'?{...point,yaw}:point);
     if(next)next.origin={x:cx,y:cy};
     if(!next){events.showHint('目前沒有可抵達的生活區域');return null;}
+    wanderPlay?.drop();
     stopWorkout();guide.cancel();cancelMapNavigation();autoSeat=null;
     if(marker)marker.visible=false;
     if(!events.avatarEnabled())events.setAvatarEnabled(true);
@@ -1013,6 +1019,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
     fullscreenRequested = fullscreenEntered = false;
     worldEntry.hidden = true; dogPicker.hidden=true; cancelButton.hidden=true; cancelJourney();
+    wanderPlay?.drop();
     life.reset();
     toyGesture=toyLook=toyFacing=null;toyReady=false;
     toyView?.reset?.();toyView=null;
@@ -1078,6 +1085,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       else if (!rising) { events.offerSeat(pendingOffer); pendingOffer = null; }
     }
     if (rising) { driveX=driveY=routeSpeed=0; }
+    if(length)wanderPlay?.drop();
     if(length||turn||elevation||cardboard?.isActive()||journey.phase!=='idle')life.cancel(length>0);
     // Seated or crouched counts as left alone too.
     if(!held)wander?.tick(Math.min(.1,dt),{doing:!!life.activity,ready:!life.active&&!life.holding&&!life.pose&&!route.length&&!rising});
@@ -1279,7 +1287,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         if(picked==='auto'&&!(mine.yaw||mine.pitch||mine.panX||mine.panY)){
           orbit.reset();
           if(host.dataset.six!==undefined){
-            try{orbit.zoom(Number(localStorage.getItem('home3d.ui.zoom'))||1);}catch{}
+            try{orbit.keep(Number(localStorage.getItem('home3d.ui.zoom')));}catch{}
           }
         }
         avoidance.reset();
@@ -1436,11 +1444,18 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         glide.reset();
         lensEye.set(shot.eye.x-cx,shot.eye.z,shot.eye.y-cy);lensAim.set(shot.aim.x-cx,shot.aim.z,shot.aim.y-cy);
       }
+      // The page has just been opened: the front of him, the dogs and the tree, until the game ends or a hand is on the view.
+      const opens=wander?.item?.opening&&wander.item.kind==='play'&&picked==='auto'&&smartCamera&&!steering&&!hold&&!petView&&!showingToys&&!shot;
+      if(opens){
+        const first=openingShot(reducedMotion.matches?12:openSeconds+=Math.min(.1,Math.max(0,dt)),openLens);
+        glide.reset();targets=undefined;
+        lensEye.set(first.eye.x-cx,first.eye.z,first.eye.y-cy);lensAim.set(first.aim.x-cx,first.aim.z,first.aim.y-cy);
+      }
       // Every change of view is eased, the look at a dog and back included.
       const eased=thirdShown?Math.min(.1,Math.max(0,dt)):9;
-      choiceView.glide(eased,leaps.key(chosen?chosen.key:shot?'dog':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches),
+      choiceView.glide(eased,leaps.key(chosen?chosen.key:shot?'dog':opens?'open':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches),
         lensEye,lensAim,camera.position,shownAim);
-      const guardFollow=smartCamera&&!shot&&!chosen&&!steering&&!hold&&!family.on&&!life.pose&&!exState.active&&
+      const guardFollow=smartCamera&&!shot&&!opens&&!chosen&&!steering&&!hold&&!family.on&&!life.pose&&!exState.active&&
         !showingToys&&!seated&&!petView&&!lensState.cut;
       if(thirdShown&&guardFollow)
         OrbitGeometry.clearFollowEye?.(lensEye,lensAim,camera.position,shownAim,outerWalls,cx,cy,dt);
@@ -1526,8 +1541,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     // A job that needs him kneeling (dog_care.js): put down what he holds and get up, then say when he is free.
     releaseOwner(){if(workout.phase!=='off')stopWorkout();life.cancel(true);events.manual();cancelMapNavigation();route=[];autoSeat=null;},
     get ownerSettling(){return !active?null:exercise.rising?'運動收操':life.holding?'收好手上的東西':life.pose?'起身':kneeling()?'起身':null;},
-    get menuZoom(){return orbit.state.scale;},
-    set menuZoom(value){orbit.zoom(value/orbit.state.scale);},
+    get menuZoom(){return orbit.total;},
+    set menuZoom(value){orbit.state.scale=1;orbit.keep(value);},
     resetBeatVolume(){beat?.setVolume?.(45);},
     roomOf(p){return roomAt(p.x,p.y);},
     get currentRoom(){return point&&active?roomAt(point.x,point.y):'全屋';},
@@ -1567,6 +1582,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     },
     setPlayActor(actor){playActor=actor;},
     get playHand(){return avatar.playHand;},
+    /** The game the page opens with: a welcome at the door may break it off. */
+    get openingGame(){return !!wander?.item?.opening&&wander.item.kind==='play';},
     get toyReady(){return active&&toyReady&&!!avatar.playHand;},
     setToyPose(gesture,look,face,director){
       if(smartCamera&&director)toyView=director;
@@ -1578,10 +1595,15 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     openLife(){
       if (active || !setActive(true,{cinema:true})) return false;
       events.setAvatarEnabled(true);
-      if (!life.active&&!held) life.toggle();
+      if (!life.active&&!held) life.open();
       const spot=life.settle();
       if(spot){point=spot;yaw=spot.yaw;route=[];}
-      return life.active;
+      else if(wander?.item?.kind==='play'){
+        // On the living-room rug, turned to the dogs.
+        openSeconds=0;
+        point=nav.nearestFree({x:840,y:340});yaw=Math.atan2(790-point.x,point.y-270);route=[];
+      }
+      return life.active||!!wander?.item;
     },
     cameraBlock,
     /** Keep the picture now on the screen as the fixed view 客廳, 廚房 or 窗邊 (this device only). */

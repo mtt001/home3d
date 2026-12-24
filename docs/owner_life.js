@@ -1,7 +1,7 @@
 import {updateDining} from './life_dining.js';
 import {edited} from './day_edits.js';
 import {DAILY,isDaily,lasts,dailyShots,dailyStation,takeLeg} from './life_daily.js';
-import {isHouse,allowed,mealOf} from './life_house.js';
+import {isHouse,allowed,mealOf,DISHES,dishOf} from './life_house.js';
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee} from './life_saucer.js';
@@ -34,7 +34,8 @@ export function storyAt(ms=Date.now()){
  if(preview){const choice=storyDay.find(row=>row[1]===preview&&!row[3]?.alone);if(choice)return choice;}
  const date=new Date(ms+8*3600000),hour=date.getUTCHours()+date.getUTCMinutes()/60;
  const today=edited(storyDay,ms);   // 今天的安排
- return today.findLast(row=>hour>=row[0])||today.at(-1);
+ // Before the first row it is still last night: today's edits do not reach back into it.
+ return today.findLast(row=>hour>=row[0])||storyDay.at(-1);
 }
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const ease=t=>t*t*(3-2*t);
@@ -124,7 +125,10 @@ const clamp01=t=>Math.max(0,Math.min(1,t));
 // The 3D canvas and its zoom / auto-view buttons only move the camera. Opening or closing
 // a panel, the map header or a sheet only changes what is on screen: none of these stops him.
 const chrome='.six,.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.after-set,.plan-card,.say-list,.day-plan,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
-export const looking=target=>target?.id==='view3d'||!!target?.closest?.(chrome);
+// So does anything outside the 3D stage: the page header, another tab of the page.
+export const looking=target=>target?.id==='view3d'||!!target?.closest?.(chrome)||!!target?.isConnected&&!!target.closest&&!target.closest('#stage');
+// Only the keys that walk him, or change his stance or the view (C, V), take over. ⌘⇧4 for a screenshot, or typing, leaves him be (owner 12/24).
+const walks=e=>!e.metaKey&&!e.ctrlKey&&!e.altKey&&/^(?:[wasdcv]|arrow(?:up|down|left|right))$/i.test(e.key??'')&&!e.target?.closest?.('input,textarea,select');
 
 // Launch and reload open on the household routine (owner 12/22). Links that ask for a
 // particular place or layout keep their own view; ?start=overview opts out.
@@ -144,6 +148,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   let asked=null;   // a scene the owner asked for by name holds for a few minutes, then the schedule resumes
   let held=null;    // an everyday activity another one was put in front of: taken up again afterwards
   let fed=null;   // the meal he has had, so the clock does not sit him down to it again
+  // A dish asked for after a real meal must not make the day forget that meal.
+  const had=menu=>{if(menu?.key===mealOf(time()).key)fed=menu.key;};
   function pick(){
     if(asked)return asked;
     const row=replay===null&&wander?.row||select(time());
@@ -216,7 +222,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     goal=label;
     current=begin(id);
     if(current&&options)Object.assign(current,options);
-    if(current?.id==='eat')current.menu=mealOf(time());
+    if(current?.id==='eat')current.menu??=mealOf(time());
     if(current?.dawn&&taipeiHour(time())>=6)delete current.dawn;   // asked for by day: the lamps stay up
     if(!current){if(!asked)wander?.refused();return;}
     const continuous=choreograph&&last?.id==='sleep'&&id==='wake'&&last.seat&&
@@ -254,7 +260,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     if(replay!==null)return;
     // Looking around is not an interruption (owner 12/22): hovering, orbiting, panning and
     // zooming only restart the idle clock. A tap on the scene moves him and cancels in fpv.js.
-    if(e?.type==='pointermove'||looking(e?.target)){idle=0;return;}
+    if(e?.type==='pointermove'||(e?.type==='keydown'?!walks(e):looking(e?.target))){idle=0;return;}
     if((e.type==='pointerdown'||e.type==='touchstart'||e.type==='keydown')&&e?.target?.closest?.('[data-action="life"]')){idle=0;return;}
     cancel();
   }
@@ -269,15 +275,21 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       if(before===null||select(before)[1]!==select(ms)[1]){const on=seatedOn();cancel();start(on);}
     },
     toggle(){if(current||wander?.item)cancel();else start();},cancel,
+    /** The page was opened: he is found in the living room. */
+    open(){if(current||wander?.item)return;wander?.open?.();start();},
     ask(id){
+      // A dish asked for by name is a meal with that on the plate.
+      const named=DISHES[id],dish=named&&dishOf(id,time());
+      if(dish)id='eat';
       const rows=isDaily(id)?[[0,id,DAILY[id].label]]:storyDay.filter(row=>row[1]===id);
       if(!rows.length||!allowed(id,taipeiHour(time())))return false;
       // A wipe of the forehead is not taken up again after the next thing: it was done.
       const paused=current&&isDaily(current.id)&&current.id!=='towel'&&current.id!==id&&elapsed<lasts(current.id)?
         [0,current.id,DAILY[current.id].label]:held&&held[1]!==id?held:null;
-      const row=rows.findLast(row=>row[0]<=taipeiHour(time()))??rows[0];
+      const timed=rows.findLast(row=>row[0]<=taipeiHour(time()))??rows[0];
+      const row=dish?[timed[0],id,named.label,{menu:dish}]:timed;
       // Asked for what he is already doing: he carries on.
-      if(choreograph&&current?.id===id){replay=null;asked=row;return true;}
+      if(choreograph&&current?.id===id&&(!dish||current.menu?.food===dish.food)){replay=null;asked=row;return true;}
       const on=seatedOn();
       replay=null;cancel();
       asked=row;
@@ -320,9 +332,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         if(then&&elapsed>long){
           // He gets up and takes the dishes to the sink.
           const menu=current.menu,was=current.id,on=seatedOn();
-          fed=menu?.key??fed;wander?.done?.(was);
+          had(menu);wander?.done?.(was);
           halt();asked=[0,then,'洗碗 Washing up'];start(on);
           if(!current)asked=null;
+          else if(menu.coffee&&taipeiHour(time())<18)held=[0,'coffee','喝咖啡 Coffee'];
           return;
         }
         if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then on to the next one below
@@ -333,7 +346,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         if(!asked&&wander?.item?.kind){   // he gets up to work out or play
           up=current.seat&&elapsed>0?current:null;halt(true);return;
         }
-        if(pick()[1]!==current.id){const on=seatedOn();halt();if(choreograph)start(on);else idle=IDLE_START-1;}
+        // A meal under way is finished first; the dishes follow it anyway.
+        if(!current.menu&&pick()[1]!==current.id){const on=seatedOn();halt();if(choreograph)start(on);else idle=IDLE_START-1;}
       }
       if(last?.carryTime!=null)last.carryTime+=dt;
       const arrived=current&&!walking&&!current.path?.length&&!depart;
@@ -341,7 +355,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       if(arrived&&!align){
         if(!elapsed){last={...current,choreography:choreograph,replaying:extendedLife&&replay!==null};elapsed=current.from??0;}
         elapsed+=dt;last.t=elapsed;stay=false;
-        if(current.menu&&elapsed>MEAL)fed=current.menu.key;   // eaten, whatever follows (今天的安排)
+        if(current.menu&&elapsed>MEAL)had(current.menu);   // eaten, whatever follows (今天的安排)
         takeLeg(current,last,elapsed);
         if(last.id==='feed'&&getMealDogs)updateDining(last,getMealDogs());
       }
