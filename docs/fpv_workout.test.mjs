@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {areaClear, workoutSpots, alignWorkout} from './fpv_workout.js';
+import {areaClear, workoutSpots, alignWorkout, exerciseSpots, warmReach} from './fpv_workout.js';
 import {createNav} from './fpv_nav.js';
 import {DIMS, SPACE} from './avatar_exercise.js';
 import {findMapPath} from './fpv_map_path.js';
@@ -62,4 +62,23 @@ test('exercise waits for both the actual body and controller to turn, on a short
       assert.ok(Math.abs(angle(yaw,b))<.018 && Math.abs(angle(body,b))<.035);
     }
   }
+});
+
+test('a spot asked again on arrival sees furniture that has moved onto it', () => {
+  let clear = true;
+  const [spot] = exerciseSpots({walls: [], openings: []}, () => clear, [], 0, 0, 0);
+  assert.ok(spot.fits(spot.x, spot.y));
+  clear = false;
+  assert.equal(spot.fits(spot.x, spot.y), false);
+});
+
+test('the reach of every move is sampled beforehand, a few at a time', () => {
+  const queue = [];
+  warmReach(step => queue.push(step));
+  let slices = 0;
+  while (queue.length) { queue.shift()({timeRemaining: () => 0}); slices++; }
+  assert.ok(slices > 30, 'slices ' + slices);
+  const before = performance.now();
+  assert.ok(exerciseSpots({walls: [], openings: []}, () => true, [], 0, 0, 0).length);
+  assert.ok(performance.now() - before < 150);
 });
