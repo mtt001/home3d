@@ -1127,7 +1127,7 @@ export function makeDogBrain(model, items, options={}) {
   const street=model.openings?.find(o=>o.style==='living_street');
   const outlook=street&&{x:(street.x0+street.x1)/2,y:(street.y0+street.y1)/2};
   function sofaStep(a,pose,dt,blocked,requested=false){
-    pose.sofa=null;pose.loaf=false;pose.elevation=0;pose.airborne=false;pose.seatKey=null;
+    pose.sofa=null;pose.loaf=false;pose.elevation=0;pose.airborne=false;pose.seatKey=null;pose.jump=null;
     const inFlight=agents.some(b=>b!==a&&b.visit&&!b.visit.waiting&&['jump','downhill'].includes(b.visit.phase));
     const tvOwner=room?.needs&&Traits.activity?.(room)==='tv'?room.ownerActivity:null;
     // Told to come up, a dog may sit closer to him than it would choose to by itself.
@@ -1146,6 +1146,7 @@ export function makeDogBrain(model, items, options={}) {
     }
     // Bedtime 21:00–06:00 (owner 12/21): the dogs go to the sofa and sleep there until morning.
     const bedtime=!!room&&(room.hour>=21||room.hour<6);
+    if(a.visit)a.visit.careful??=a.item.id==='狗-2';   // 莎拉 weighs a jump first
     if(a.visit?.bed){
       // companions decides when this one gets up; both may get down at once, each to its own cell.
       const next=visitPose(a.visit,dt,false,false,a.visit.phase==='crouch'&&inFlight);
@@ -1175,6 +1176,12 @@ export function makeDogBrain(model, items, options={}) {
           }
           a.visit.leaving=true;
         }
+      }
+      // He is close to the straight way down: go round him. Settled before the descent begins.
+      if(a.visit.phase!=='downhill'){
+        const by=room?.ownerActivity||room?.owner,f=a.visit.from,t=a.visit.seat,vx=t.x-f.x,vy=t.y-f.y;
+        const k=by?Math.min(1,Math.max(0,((by.x-f.x)*vx+(by.y-f.y)*vy)/(vx*vx+vy*vy||1))):0;
+        a.visit.swerve=!!by&&Math.hypot(by.x-f.x-vx*k,by.y-f.y-vy*k)<55;
       }
       const next=visitPose(a.visit,dt,blocked||near(a.visit.seat)||occupied(a.visit),room?.tv,inFlight);
       if(next){
@@ -1211,6 +1218,7 @@ export function makeDogBrain(model, items, options={}) {
         }
       }else if(!a.path.length){
         a.visit=beginVisit(a.reserved,a.item,a.random,!bedtime&&!tvOwner&&room.tv,screen);
+        a.visit.careful=a.item.id==='狗-2';
         a.reserved=null;
         return sofaStep(a,pose,0,false);
       }

@@ -659,6 +659,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   legs.forEach((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=0;leg.hip.scale.y=1;foldHock(leg,0);});setBodyPose(0,0);root.updateMatrixWorld(true);
   // Hip-to-ground length of each standing leg, used to keep a planted paw on the spot.
   const legLen=legs.map((_,i)=>Math.max(8,baseHip[i].y+floorOffsets.stand[i]-.25));
+  // Where each paw's sole stands, in the dog's own space (the jump below plants them from here).
+  const restPaw=legs.map(({front},i)=>({x:baseHip[i].x+w*(front?.045:-.023),y:baseHip[i].y+floorOffsets.stand[i]-h*.401}));
   let poseBlend={bodyY:0,bodyZ:0,headZ:0,headY:h*F.headStand,front:0,rear:0};
   // Second-order (critically damped) pose follow: a state change eases in and out, no velocity pop.
   const poseSpring={};for(const key of Object.keys(poseBlend))poseSpring[key]=Motion.makeSpring(poseBlend[key]);
@@ -819,7 +821,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const locks=legs.map(()=>new THREE.Vector3()),paw=new THREE.Vector3(),targetPaw=new THREE.Vector3();
   const toPlan=new THREE.Matrix4(),toBody=new THREE.Matrix4();
   const rollUp=new THREE.Vector3(),rollInverse=new THREE.Matrix4();
-  let gallop=0,trot=0,turn=0,appendageTurn=0,previousYaw=null,wasFlying=false,impact=0;
+  let gallop=0,trot=0,turn=0,appendageTurn=0,previousYaw=null,wasFlying=false,impact=0,jumping=false,kicked=0;
   const LAND=.36;
   // Transverse gallop: fore pair, suspension, hind pair, suspension.
   // Same lead side front and rear. Interpolate unwrapped offsets so
@@ -1011,7 +1013,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const mood=['watch','fetch','carry','pet'].includes(pose.playMood)?pose.playMood:'';
     // A dog on a narrow strip of bed dozes on its chest with its chin down, without rolling onto its side.
     const loaf=pose.sofa==='sleep'&&!!pose.loaf,sleeping=pose.sofa==='sleep'&&!loaf||nest&&pose.actionTime>6.4,watching=pose.sofa==='watch';
-    const crouch=pose.sofa==='crouch',flying=pose.airborne??(pose.sofa==='jump'||pose.sofa==='downhill');
+    const crouch=pose.sofa==='crouch'&&!pose.jump,flying=pose.airborne??(pose.sofa==='jump'||pose.sofa==='downhill');
     const flight=clamp(pose.flight||0,0,1),load=pose.load??1;
     if(pose.standImmediate)foldSpring.x=foldSpring.v=0;
     folded=Motion.stepSpring(foldSpring,pose.standImmediate?0:(state==='down'||state==='rest'?1:0),dt,flying?18:8,1);
@@ -1041,7 +1043,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const moving=state==='walk'||state==='chase';
     // Climbing: the caller sets root.position.y to the stair surface, so a steady
     // climb rate marks stairs. Steps there are slower hops with a higher lift.
-    if(lastRootY!==null&&dt>0) climbRate+=((Math.abs(root.position.y-lastRootY)/dt<160?(root.position.y-lastRootY)/dt:0)-climbRate)*Math.min(1,dt*6);
+    if(lastRootY!==null&&dt>0) climbRate+=((!pose.jump&&Math.abs(root.position.y-lastRootY)/dt<160?(root.position.y-lastRootY)/dt:0)-climbRate)*Math.min(1,dt*6);
     lastRootY=root.position.y;
     const stairsTarget=moving?smoothstep(18,32,Math.abs(climbRate)):0;
     const blend=1-Math.exp(-dt*4.2);
@@ -1079,7 +1081,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const descending=pose.sofa==='downhill'&&flying;
     const inAir=flying&&(!descending||flight<.9);
     const touchdown=wasFlying&&!inAir;
-    if(touchdown){impact=LAND;for(const ear of earFlop)ear.az.v-=3.5;tailZ.v+=3.2;}
+    if(touchdown&&!pose.jump&&!jumping){impact=LAND;for(const ear of earFlop)ear.az.v-=3.5;tailZ.v+=3.2;}
     wasFlying=inAir;
     const landed=impact>0?1-impact/LAND:0,pulse=(a,b)=>landed>a&&landed<b?Math.sin(Math.PI*(landed-a)/(b-a)):0;
     const foreGive=impact>0?pulse(0,.65):0,hindGive=impact>0?pulse(.3,1):0;
@@ -1114,7 +1116,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     if(impact>0){targets.headY-=foreGive*h*.05;}
     if(crouch){targets.bodyY=-h*.106*load;targets.headY-=h*.11*load;targets.headZ=.15*load;}
-    if(flying){targets.bodyZ=.27*Math.cos(Math.PI*flight)-(pose.sofa==='downhill'?.15:0);
+    if(flying&&!pose.jump){targets.bodyZ=.27*Math.cos(Math.PI*flight)-(pose.sofa==='downhill'?.15:0);
       targets.headZ=-targets.bodyZ*.65;}
     if(loaf){targets.headY-=h*.2;targets.headZ-=.22;}
     for(const key of poseKeys) poseBlend[key]=Motion.stepSpring(poseSpring[key],targets[key],dt,8,1);
@@ -1150,7 +1152,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       // Belly-up: bend the elbows (paws curled toward the chest) and the hind knees/hocks instead of stiff straight legs.
       bend(leg,leg.front?folded*(1-roll)+foreGive*.45:folded+roll*1.3+hindGive*.25,leg.front?0:sitAmt,leg.front?roll:0);
       if(crouch)leg.hip.scale.y-=h*.106*load/legLen[i];
-      if(flying){
+      if(flying&&!pose.jump){
         const tuck=smoothstep(.04,.39,flight)*(1-smoothstep(leg.front?.52:.73,leg.front?.86:1,flight));
         leg.hip.scale.y*=1-.39*tuck;
         leg.hip.rotation.z+=leg.front?.54*tuck:-.56*Math.sin(Math.PI*flight);
@@ -1637,6 +1639,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       head.rotation.x+=pose.reply.tilt;
       tail.rotation.y+=pose.reply.wag;
     }
+    jumping=!!pose.jump;
+    if(pose.jump) jumpPose(pose.jump); else kicked=0;
     const ear=(pose.reply?.weight||0)*.35+confidence+.45*excite-.6*yawnAmt+.32*body.rotation.x;
     earFold+=(ear-earFold)*(1-Math.exp(-dt*13));
     head.userData.flex?.(earFold,Math.max(yawnAmt,pant*(.12+.45*huff)),Math.max(curl,doze,Math.sin(blink*Math.PI/.18)));
@@ -1649,6 +1653,39 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // Last, when the hind paws have found the floor.
     for(const leg of legs)if(!leg.front)tuckHaunch(leg,folded*(1-roll)*(1-curl)*(1-moveBlend));
   };
+  // A jump is choreographed whole (dog_sofa.js): body pitch and height, and for each pair of legs either a
+  // mark the paws are planted on (ahead of the body, above or below it) or a free angle, length and knee.
+  function jumpPose(j){
+    if(j.kick>kicked){for(const ear of earFlop)ear.az.v-=j.kick>1?3.5:2;tailZ.v+=j.kick>1?3.2:1.6;}
+    kicked=j.kick;
+    const k=j.w,mix=(a,b,t=k)=>a+(b-a)*t;
+    head.rotation.z+=j.look+(j.head-j.pitch*.4)*k;
+    tail.rotation.z+=j.tail;
+    if(k<=0)return;
+    body.rotation.set(body.rotation.x*(1-k),body.rotation.y*(1-k),mix(body.rotation.z,j.pitch));
+    body.position.set(mix(body.position.x,Math.sin(j.pitch)*pivotY),mix(body.position.y,j.rise+pivotY*(1-Math.cos(j.pitch))),body.position.z*(1-k));
+    body.updateMatrix();
+    legs.forEach((leg,i)=>{
+      const {hip,front}=leg,o=front?j.fore:j.hind,rest=restPaw[i],px=rest.x-baseHip[i].x,py=h*.401;
+      let angle=o.angle,len=o.len;
+      if(o.free<1){
+        paw.set(rest.x+o.ds,rest.y+o.dh,baseHip[i].z).applyMatrix4(toBody.copy(body.matrix).invert()).sub(baseHip[i]);
+        const sy=clamp(Math.sqrt(Math.max(0,paw.x*paw.x+paw.y*paw.y-px*px))/py,.5,1.25);
+        angle=mix(clamp(Math.atan2(paw.y,paw.x)-Math.atan2(-sy*py,px),-1.25,1.25),angle,o.free);
+        len=mix(sy,len,o.free);
+      }
+      bend(leg,o.bend*o.free*k);
+      hip.position.lerp(baseHip[i],k);
+      hip.rotation.set(hip.rotation.x*(1-k),0,mix(hip.rotation.z,angle));
+      hip.scale.y=mix(hip.scale.y,len);
+      // The pads rest on the surface whatever the leg's lean, and never go under it.
+      root.updateMatrixWorld(true);
+      const up=root.matrixWorld.elements[5]*body.matrixWorld.elements[5];
+      const floor=root.matrixWorld.elements[13]+(o.dh+.3)*root.matrixWorld.elements[5];
+      const gap=floor-minLegY(hip);
+      if(up>1e-6&&(gap>0||o.free<1))hip.position.y+=gap/up*(gap>0?1:1-o.free)*k;
+    });
+  }
   root.userData.update=update;
   root.userData.softCoat=softCoat;
   attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs});

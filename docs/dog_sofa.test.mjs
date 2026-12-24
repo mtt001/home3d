@@ -39,7 +39,7 @@ test('two dogs turn, sleep on distinct blanket tops with TV off and wake on reca
   const game=createDogPlay();
   assert.ok(game.start(b,null,'meal'));
   b.update(.1);assert.ok(b.poses.every(p=>p.sofa==='downhill'&&p.elevation>0));
-  b.update(.5);b.update(.15);assert.ok(b.poses.every(p=>!p.sofa&&p.elevation===0));
+  b.update(.5);b.update(.5);b.update(.5);b.update(.3);assert.ok(b.poses.every(p=>!p.sofa&&p.elevation===0));
   assert.ok(Math.hypot(b.poses[0].x-b.poses[1].x,b.poses[0].y-b.poses[1].y)>30);
   until(b,()=>{game.tick(.05,b,null,true);return game.phase==='meal';},30);
 });
@@ -83,19 +83,20 @@ test('flight clears the front edge and the two resting phases last 60–180 game
       if(p.sofa==='jump')peak=Math.max(p.elevation,peak);
       if(p.sofa==='watch'||p.sofa==='sleep')seconds+=.05;
     }
-    assert.ok(peak>s.height+15);
+    assert.ok(peak>s.height+5&&peak<s.height+20);
     assert.ok(seconds>=60&&seconds<=180);
   }
 });
 
 test('a visit loads the hindquarters before push-off and follows a continuous arc',()=>{
   const s=setup().seats[0],v=beginVisit(s,s.approach,()=>.7,false,null);
-  const poses=Array.from({length:48},()=>visitPose(v,.025,false,false));
+  const poses=Array.from({length:64},()=>visitPose(v,.025,false,false));
   assert.ok(poses[12].load>.8&&poses[0].load<.2);
   const flight=poses.filter(p=>p.sofa==='jump');
   assert.ok(flight[0].flight===0&&flight.at(-1).flight>.95);
   assert.ok(flight.every((p,i)=>!i||p.flight>flight[i-1].flight));
-  assert.ok(flight[13].elevation>s.height+15);
+  assert.ok(flight.some(p=>p.elevation>s.height+5));
+  assert.ok(flight.every(p=>p.elevation<s.height+20));
 });
 
 test('chair tops follow cushions, elevation and the local back direction',()=>{
@@ -126,7 +127,7 @@ test('real chair landings are exclusive, at the cushion top, and return to a fre
     assert.equal(new Set(keys).size,keys.length);
     assert.ok(poses.filter(p=>p.airborne).length<=1);
     for(const p of poses){
-      if(p.sofa==='crouch')takeoffs.set(p.id,{x:p.x,y:p.y});
+      if(p.sofa==='crouch'&&!takeoffs.has(p.id))takeoffs.set(p.id,{x:p.x,y:p.y});
       if(p.sofa==='perch'){
         const f=m.furniture.find(f=>f.id+':0'===p.seatKey);
         seen.add(f.category);

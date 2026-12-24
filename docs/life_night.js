@@ -22,6 +22,10 @@ export function bedPlace(bed, index) {
     takeoff: sofaPoint(bed, ...spot.from),
     height: spot.height + (bed.elev || 0),
     loaf: !!spot.loaf,
+    // Across the mattress from take-off to seat, and how much of that is floor (dog_sofa.js jumps by it).
+    ...(Math.abs(spot.from[1]) > bed.d / 2
+      ? { run: Math.abs(spot.at[1] - spot.from[1]), lip: Math.abs(spot.from[1]) - bed.d / 2 }
+      : { run: Math.abs(spot.at[0] - spot.from[0]), lip: Math.max(12, Math.abs(spot.from[0]) - bed.w / 2) }),
     // Both lie with their noses towards his head.
     facing: (bed.angle || 0) + Math.PI / 2,
   };

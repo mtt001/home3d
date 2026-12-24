@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+import {sofaSeats,beginVisit,beginBedVisit,visitPose} from './dog_sofa.js';
+import {bedPlace} from './life_night.js';
+
+// The jump on and off the furniture (owner 12/24: 「跳到沙發上的動作姿態要再改善，更自然些」), with the real rigs.
+const modulePath=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE,skip=!modulePath&&'no Three.js';
+const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url))),DT=1/30;
+const item=id=>model.furniture.find(f=>f.id===id),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+
+async function film(dog,kind,dir){
+  const T=await import(pathToFileURL(modulePath).href),{makeDogRig}=await import('./dog_rig.js');
+  const {root,update}=makeDogRig(T,dog),body=root.getObjectByName('body'),head=root.getObjectByName('head');
+  let v,from,seat,height,lip;
+  if(kind==='bed'){
+    const place=bedPlace(item('客廳-2'),0);
+    ({takeoff:from,seat,height}=place);v=beginBedVisit(place,from,{key:'bed:0'});lip=place.lip;
+  }else{
+    const slot=sofaSeats(item(kind==='chair'?'客廳-1':'客廳-2'),model.version)[0];
+    ({approach:from,seat,height}=slot);v=beginVisit(slot,from,()=>.7,false,null);lip=42;
+  }
+  v.careful=dog.id==='狗-2';
+  const D=Math.hypot(seat.x-from.x,seat.y-from.y),dx=(seat.x-from.x)/D,dy=(seat.y-from.y)/D;
+  const edge=D*lip/v.run;
+  let p={x:from.x,y:from.y,heading:v.landing,state:'stand',elevation:0,speed:0};
+  const feed=()=>{root.position.y=p.elevation||0;root.userData.airborne=!!p.airborne;update(DT,{...p});root.updateMatrixWorld(true);};
+  for(let i=0;i<60;i++)feed();
+  if(dir==='down'){for(let i=0;i<400;i++){p=visitPose(v,DT,false,false);feed();}v.leaving=true;}
+  const hips=['front-near','front-far','rear-near','rear-far'].map(n=>root.getObjectByName(n+'-hip'));
+  assert.ok(hips.every(Boolean));
+  const point=new T.Vector3(),last=[],r={under:0,slide:0,turn:0,rate:0,settle:0,pitch:[0,0],lead:[],rise:0};
+  let before=null,yaw=null;
+  for(let k=0;k<300;k++){
+    const next=visitPose(v,DT,false,false);
+    if(next)p=next;else p={...p,sofa:undefined,state:'stand',airborne:false,elevation:0,jump:null,speed:0};
+    feed();r.settle=(k+1)*DT;r.rise=Math.max(r.rise,p.elevation);
+    const j=p.jump;
+    if(j&&j.fore.free>.5&&j.hind.free>.5){if(yaw!==null)r.turn+=Math.abs(wrap(p.heading-yaw));yaw=p.heading;}else yaw=null;
+    if(j){r.pitch=[Math.min(r.pitch[0],body.rotation.z),Math.max(r.pitch[1],body.rotation.z)];
+      // which pair comes off, and which comes down, first
+      for(const [n,leg] of [['fore',j.fore],['hind',j.hind]]){
+        if(leg.free>.5&&!r.lead.includes(n+' off'))r.lead.push(n+' off');
+        if(leg.free<.01&&r.lead.includes(n+' off')&&!r.lead.includes(n+' down'))r.lead.push(n+' down');}}
+    const joints=[body.rotation.z,...hips.map(h=>h.rotation.z),head.rotation.z];
+    if(before)joints.forEach((a,i)=>r.rate=Math.max(r.rate,Math.abs(a-before[i])/DT));
+    before=joints;
+    hips.forEach((hip,i)=>{
+      // Every vertex of the leg: never under the floor, nor inside the seat past its edge.
+      if(next)hip.traverse(m=>{if(!m.isMesh)return;const at=m.geometry.attributes.position;
+        for(let n=0;n<at.count;n++){point.fromBufferAttribute(at,n).applyMatrix4(m.matrixWorld);
+          const along=(point.x-from.x)*dx+(point.z-from.y)*dy;
+          r.under=Math.max(r.under,along>edge+4&&point.y<height?height-point.y:along<edge-4?-point.y:0);}});
+      const planted=j&&j.w>.99&&(i<2?j.fore:j.hind).free<.01;
+      const pad=new T.Vector3((dog.id==='狗-1'?24:23)*(i<2?.045:-.023),-42*.401,0).applyMatrix4(hip.matrixWorld);
+      if(planted&&last[i])r.slide=Math.max(r.slide,Math.hypot(pad.x-last[i].x,pad.z-last[i].z));
+      last[i]=planted?pad:null;
+    });
+    if(!next||['perch','sleep','watch'].includes(p.sofa))return {...r,height};
+  }
+  assert.fail(kind+' '+dir+' never settled');
+}
+
+for(const id of ['狗-1','狗-2'])for(const kind of ['sofa','bed','chair'])for(const dir of ['up','down']){
+  test(`${id} ${dir} ${kind}: paws on the surfaces, no spinning, no snapping`,{skip},async()=>{
+    const r=await film(item(id),kind==='sofa'?'sofa':kind,dir),say=JSON.stringify(r);
+    assert.ok(r.under<=1,'paws through floor or seat '+say);
+    assert.ok(r.slide<=2,'planted paw slides '+say);
+    if(kind!=='chair')assert.ok(r.turn<=Math.PI/4,'turns in the air '+say);
+    assert.ok(r.rate<=14,'a joint snaps '+say);
+    // The body really tips: nose up to leave the floor, nose down to come onto it.
+    if(dir==='up')assert.ok(r.pitch[1]>.35&&r.pitch[0]<-.12,say);
+    else assert.ok(r.pitch[0]<-.3,say);
+    assert.ok(r.rise<r.height+16,'floats high over the seat '+say);
+    // Forepaws leave first and come down first.
+    assert.equal(r.lead[0],'fore off',say);
+    assert.ok(r.lead.indexOf('fore down')<r.lead.indexOf('hind down'),say);
+    assert.ok(r.settle<=(dir==='up'?5:1.4),say);
+  });
+}
+
+test('莎拉 weighs a jump longer than 瑪吉, and a second dog waits standing, not crouched',()=>{
+  const slot=sofaSeats(item('客廳-2'),model.version)[0];
+  const takeoff=careful=>{const v=beginVisit(slot,slot.approach,()=>.7,false,null);v.careful=careful;
+    let t=0;while(visitPose(v,DT,false,false).sofa==='crouch')t+=DT;return t;};
+  assert.ok(takeoff(true)>takeoff(false)+.3);
+  const v=beginVisit(slot,slot.approach,()=>.7,false,null);
+  let p;for(let i=0;i<90;i++)p=visitPose(v,DT,false,false,true);
+  assert.equal(p.sofa,'crouch');assert.equal(p.load,0);assert.equal(p.jump.w,0);
+});
