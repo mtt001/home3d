@@ -1322,7 +1322,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const hold=!!(turned||raised||slid||lifted)||zoomed!==1;
       // A directed life shot eases the correction out rather than dropping it.
       const normal=smartCamera&&!seated
-        ?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes,{boxes:lensGuard.boxes(),dogs:seenDogs,hold,off:!!life.pose}):pose(0);
+        ?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes,{boxes:lensGuard.boxes(),dogs:seenDogs,hold,off:!!life.pose&&!walking&&!route.length}):pose(0);   // a shot fading as he walks off is no reason to stay behind a wall
       // Once the viewer orbits, pans or zooms, ease from the directed shots to a plain
       // follow camera; ⟲ hands the camera back to the director (owner 12/22).
       const {yaw:lookYaw,pitch:lookPitch,scale:lookScale,panX:lookX=0,panY:lookY=0}=orbit.state;
@@ -1432,7 +1432,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       // old shot until he was walking forced a reverse angle in one frame.
       const sceneId=life.pose?.id;
       const follow=sceneId==='pad'||sceneId==='desk'||sceneId==='wash'||life.scene==='tv'||(life.holding&&sceneId==='coffee');
-      lensState.level=view.level&&!petView&&!family.on&&!chosen&&!life.pose?OrbitGeometry.LEVEL:0;
+      lensState.level=view.level&&!petView&&!family.on&&!chosen&&!(life.pose&&!walking&&!route.length)?OrbitGeometry.LEVEL:0;
       lensState.cut=orbitNow!==lensOrbit&&quiet.seconds<.5||view!==standard&&(exState.active||showingToys)||family.cut&&!follow||reducedMotion.matches;
       lensOrbit=orbitNow;
       if(cutTo)lensState.cut=true;

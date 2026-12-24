@@ -32,7 +32,8 @@ export function walks(){
   const out={};
   const go=(name,id,from)=>{const s=station(id,items,nav,from);assert.ok(s?.path?.length,'no way: '+name);out[name]=[from,...s.path];return s.path.at(-1);};
   const desk=go('rug → desk','desk',rug),kitchen=go('rug → kitchen','cook',rug);
-  go('kitchen → bedroom','sleep',kitchen);go('desk → balcony','balcony',desk);go('overview → sink','wash',{x:905,y:560});
+  go('kitchen → bedroom','sleep',kitchen);go('desk → balcony','balcony',desk);
+  const sink=go('rug → sink','wash',rug);go('sink → bed','sleep',sink);go('overview → sink','wash',{x:905,y:560});
   return out;
 }
 
@@ -46,6 +47,11 @@ export function film(T,route,{width=1376,height=1032,orbit={yaw:0,pitch:0,scale:
   const roots=furnished.filter(f=>f.w&&f.d&&f.h).map(f=>{
     const m=new T.Mesh(new T.BoxGeometry(f.w,f.h,f.d),new T.MeshBasicMaterial());
     m.position.set(f.x,(f.z||0)+f.h/2,f.y);m.rotation.y=-(f.angle||0);const g=new T.Group();g.userData.id=f.id||f.name;g.add(m);g.updateMatrixWorld(true);return g;});
+  // The page's walls are bare meshes among the furniture: the boom may pass an inner one, but it counts against a view.
+  for(const w of cameraWalls){
+    const dx=w.x1-w.x0,dz=w.y1-w.y0,h=w.h||250,m=new T.Mesh(new T.BoxGeometry(Math.hypot(dx,dz),h,w.t||12),new T.MeshBasicMaterial());
+    m.position.set((w.x0+w.x1)/2,h/2,(w.y0+w.y1)/2);m.rotation.y=-Math.atan2(dz,dx);m.updateMatrixWorld(true);roots.push(m);
+  }
   const camera=new T.PerspectiveCamera(73,width/height,2,5000),glide=createGlide(),avoidance=createAvoidance(T),guard=createLensGuard(T,camera,()=>roots);
   const feet=new T.Vector3(),dt=1/fps,out=[],prev=new T.Vector3(),look=new T.Vector3(),p=new T.Vector3();
   let yaw=frames[0].yaw;

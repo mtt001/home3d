@@ -267,6 +267,8 @@ export function createAvoidance(T,sight) {
   }
   function choose(dt,pose,feet,meshes,{boxes,dogs,hold=false,off=false}={}) {
     elapsed-=dt;
+    // Caught close behind him: look for the way round at once, not at the next glance.
+    if(elapsed>0){const at=pose(goal);if(at.level&&Math.hypot(at.dx,at.dz)*want<at.room*.8)elapsed=0;}
     // While the viewer steers, nothing new is chosen: their view is the view.
     if (off) {elapsed=goal=0;want=1;}
     else if (elapsed<=0 && !hold) {
