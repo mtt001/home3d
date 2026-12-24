@@ -4,4 +4,4 @@
 #homeWeather div {position:absolute; z-index:45; top:46px; left:0; display:grid; gap:8px; padding:16px; width:220px; background:#fafcff; color:#243c50; border:1px solid #dae3eb; border-radius:16px; box-shadow:0 10px 30px #10284026}
 #homeWeather select,#homeWeather label {display:flex; align-items:center; gap:8px; min-height:44px; font-size:16px}
 #homeWeather input {width:20px; height:20px}
-#homeWeather a {color:#32648b; font-size:12px}
+#homeWeather a {color:#32648b; font-size:12px; line-height:44px}

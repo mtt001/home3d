@@ -1,4 +1,5 @@
 import {withTree} from './christmas_tree.js';
+import {withRoomPieces} from './rooms_floor.js';
 import {TURN_SPEED} from './avatar_pivot.js';
 import {travelSpeed,transitions,seatApproach} from './life_transition.js';
 import {dim} from './life_night.js';
@@ -80,7 +81,7 @@ function routeProgress(point, path) {
 function routeLength(path) { let length=0;for(let i=1;i<path.length;i++)length+=Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y);return length; }
 
 export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, getDogHarnessTip = () => null, beginDogTravel = () => {}, endDogTravel = () => {}, walkDoors, onWorldEntry, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
-  const nav = createNav(M, () => withTree(getFurniture()));
+  const nav = createNav(M, () => withTree(withRoomPieces(getFurniture())));
   const worldEntry = document.createElement('button');
   worldEntry.className = 'world-entry-action';
   worldEntry.type = 'button'; worldEntry.textContent = '開啟大門，走出 4C　E';
@@ -1595,6 +1596,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     get seatItemId(){return active?(life.sitting?life.sitting.itemId:events?.seatItemId?.()):null;},
     get displayMoving(){return !!(playActor?.walking||playActor?.gesture);},
     get displayPoint(){return lastAvatarPoint||nav.spawn();},
+    // Something appeared where he stands: he steps off it (a seat is meant to hold him).
+    unstick(){nav.refresh();if(!point||events.isSeated())return;const p=nav.nearestFree(point);if(p!==point){point={x:p.x,y:p.y};route=[];autoSeat=null;}},
     planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
     // Home from a walk he is at the front door, wherever he stood before it (dog_care.js).
     placeOwner(p){if(!active||!point)return false;life.cancel();events.manual();route=[];autoSeat=null;point={x:p.x,y:p.y};yaw=p.yaw;return true;},

@@ -326,7 +326,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
           return;
         }
         if(HOUSE[current.id]?.once&&elapsed>long)did.add(dayOf(current.id));
-        if(!asked&&isHouse(current.id)&&elapsed>long){wander?.done?.(current.id);return;}
+        if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then on to the next one below
         if(asked&&elapsed>(current.lasts??lasts(asked[1]))){
           if(held){const on=seatedOn(),next=held;held=null;halt();asked=next;start(on);return;}
           wander?.begin(asked[1]);asked=null;

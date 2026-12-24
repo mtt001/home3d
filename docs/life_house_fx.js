@@ -22,6 +22,8 @@ export function houseSound(win = globalThis.window, doc = globalThis.document) {
     hum?.stop();
     hum = null;
   }
+  // A hidden page draws no frames, so nothing else would stop the motor.
+  doc?.addEventListener?.('visibilitychange', () => { if (doc.hidden) stop(); });
   return {
     get humming() { return !!hum; },
     stop,
