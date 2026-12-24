@@ -122,7 +122,7 @@ test('smooth outfit overlays bind to GLB body joints and preserve animated shoes
   assert.match(outfit,/originalPants\.visible = false/);
   assert.match(outfit,/outfit-continuous-sleeve-\$\{side\}/);
   assert.match(outfit,/new THREE\.SkinnedMesh\(geometry, sleeveShaded\)/);
-  assert.match(outfit,/new THREE\.Skeleton\(\[torso, upper, lower, palm\]\)/);
+  assert.match(outfit,/new THREE\.Skeleton\(\[torso, upper, lower, palm, kneeBone\(/);
   assert.match(outfit,/round-sneaker-\$\{side\}/);
   assert.match(outfit,/sneaker-sole-\$\{side\}/);
   assert.match(outfit,/soleColor/);
