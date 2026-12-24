@@ -1,8 +1,10 @@
-/** Centimetres per two footfalls. At 120 cm/s the two steps take 1 s.
+/** Centimetres per two footfalls.
  * Split a speed change between cadence and step length. The bounds
  * keep shuffling starts and fast playback within the rig's leg reach. */
+// A man's step is about 67 cm at 1.2 m/s, some 106 a minute. The body, its footprints and the camera bob all
+// take their step from here.
 export function walkingCycle(speed) {
-  return Math.min(144, Math.max(48, Math.sqrt(120 * Math.max(0, speed))));
+  return 1.13 * Math.min(144, Math.max(48, Math.sqrt(120 * Math.max(0, speed))));
 }
 
 /** Convert actual planar travel into alternating, distance-spaced footfalls. */

@@ -370,8 +370,6 @@ export function createArmReach({ THREE, root, parts }) {
  * and the right foot at 0.75; legL = cos(2*pi*(phase-0.25)) is the left foot's
  * forward amount, so the arms follow -legL (opposite arm and leg).
  */
-// A man's walking step is about 67 cm at 1.2 m/s, some 107 steps a minute.
-const LONG_STEP = 1.13;
 export function createAvatarGait({ THREE, model, bones, root = model }) {
   const side = (base, s) => bones[`${base}${s}`] ?? bones[`${base}.${s}`] ?? null;
   const parts = {
@@ -749,11 +747,15 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
             const swung = clampNumber((q - STANCE) / (1 - STANCE), 0, 1);
             // Extra clearance is for edges only: on a smooth slope the ground under the foot is already the straight
             // line from lift-off to landing, and lifting over that made him march uphill.
-            let rough = 0;
+            let rough = 0, proud = 0;
             if (swung > 0 && Math.abs(next - up) > 2)
-              for (let k = .25; k < 1; k += .25)
-                rough = Math.max(rough, Math.abs(tread(l.strike.x + ux * cycleW * k, l.strike.z + uz * cycleW * k) - up - (next - up) * k));
-            walkRise = up + (next - up) * pass + Math.abs(next - up) * .35 * clampNumber((rough - 1) / 4, 0, 1) * Math.sin(Math.PI * swung);
+              for (let k = 1 / 6; k < .9; k += 1 / 6) {
+                const off = tread(l.strike.x + ux * cycleW * k, l.strike.z + uz * cycleW * k) - up - (next - up) * k;
+                rough = Math.max(rough, Math.abs(off));
+                proud = Math.max(proud, off);   // an edge standing out above that line
+              }
+            const edge = clampNumber((rough - 1) / 4, 0, 1);
+            walkRise = up + (next - up) * pass + Math.max(Math.abs(next - up) * .35 * edge, proud * 1.2) * Math.sin(Math.PI * swung);
           }
           // A hard U-turn can consume the leg's entire reach before
           // toe-off. Yield progressively near the limit instead of yanking
@@ -873,7 +875,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const hipsY=(leg[0].thigh.matrixWorld.elements[13]+leg[1].thigh.matrixWorld.elements[13])*.5;
       const legLength = (leg[0].thighLen + leg[0].shinLen) * unit;
       const dip = (1 - Math.cos(2 * TAU * (phase + .013))) * .5;
-      const arc = hipsY - floor - (legLength + .33 - (.76 + 3.78 * stepGain ** 2) * dip);
+      // Brisk walking (the longest step) dips a little deeper, or the pelvis was caught with a jolt at each landing.
+      const arc = hipsY - floor - (legLength + .33 - (.76 + 3.78 * stepGain ** 2 + 3 * clampNumber((stepGain - 1.12) / .03, 0, 1)) * dip);
       const blend=smooth01((level-.05)/.75);
       drop+=blend*.5*(arc-drop+Math.hypot(arc-drop,.77));
     }
@@ -1816,7 +1819,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           // Share changes in speed between stride length and cadence.
           // Integrate distance so changing pace never resets the leading leg.
           const flatStride = expressive
-            ? (Stride.walkingCycle?.(135 * gaitState.speed) ?? 92) * LONG_STEP * (1 - .36 * travel.turn)
+            ? (Stride.walkingCycle?.(135 * gaitState.speed) ?? 104) * (1 - .36 * travel.turn)
             : 92;
           gaitState.stride = flatStride + (198 - flatStride) * gaitState.stairsW;
           // Match each footfall to ground travel through 5×. Cap only the
