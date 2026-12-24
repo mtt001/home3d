@@ -1653,6 +1653,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let exW = 0;
   let placedAgo = 9;
   let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
+  // At the table the hands are busy with bowl and spoon: there he sits down and gets up a little quicker,
+  // with the trunk barely leaning. A slower, deeper sit moves the hands too fast or through the table top.
+  const TABLE_SIT_TIME = 0.8;
+  let atTable = false, turnedSeatT = 9;
   const seatTmp = new THREE.Vector3(), armRest = { half: 0, top: 0 };
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
   const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
@@ -1770,7 +1774,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const next = actions[name];
     if (!next || next === activeAction) return;
     next.reset().play();
-    if (activeAction) next.crossFadeFrom(activeAction, (next===actions.sit||activeAction===actions.sit)?SIT_TIME:0.25, true);
+    if (activeAction) next.crossFadeFrom(activeAction, (next===actions.sit||activeAction===actions.sit)?(atTable?TABLE_SIT_TIME:SIT_TIME):0.25, true);
     activeAction = next;
   };
 
@@ -1871,16 +1875,19 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const jx = root.position.x - x, jz = root.position.z - z;
         if (Math.hypot(jx, jz) > 1 && Math.hypot(jx, jz) < 150) { slide.x = jx; slide.z = jz; slideT = 0; }
       }
+      if (seatFlag !== null) turnedSeatT = 0;
       seatFlag = Boolean(seated);
     }
-    slideT = Math.min(1, slideT + smoothDt / SIT_TIME);
+    if (seated) atTable = life?.id === 'eat';
+    const sitTime = atTable ? TABLE_SIT_TIME : SIT_TIME;
+    slideT = Math.min(1, slideT + smoothDt / sitTime);
     const slideK = 1 - smoothStep(slideT);
     if (Number.isFinite(x)) root.position.x = x + slide.x * slideK;
     if (Number.isFinite(z)) root.position.z = z + slide.z * slideK;
     releaseAnkles();
     if (seated && Number.isFinite(seatOffset)) seatMemo = seatOffset;
     // Put somewhere else altogether: he is not seen getting up off a seat that is no longer there.
-    const sitStep = facing === null || !life && displacement > 150 ? 1 : smoothDt / SIT_TIME;
+    const sitStep = facing === null || !life && !walking && !seated && displacement > 150 ? 1 : smoothDt / sitTime;
     sitT = clampNumber(sitT + (seated ? sitStep : -sitStep), 0, 1);
     const sitE = smoothStep(sitT);
     seatHeight = seatMemo * sitE;
@@ -2241,7 +2248,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     Motion.stepGaze(gaze, targetYaw, targetPitch, gazeDt);
     gazeYaw = gaze.head.x + gaze.neck.x; gazePitch = gaze.headP.x + gaze.neckP.x;
     // Sitting down / standing up: the trunk goes forward over the feet, most at half way, then comes upright.
-    const seatLean = Math.sin(Math.PI * sitT) * 0.5;
+    turnedSeatT += gazeDt;
+    const seatLean = atTable ? Math.sin(Math.PI * clampNumber(turnedSeatT, 0, 1)) * 0.2 : Math.sin(Math.PI * sitT) * 0.5;
     if (focusBone) {
       const changes = [];
       const addGaze = (bone, yawPart, pitchPart) => {
