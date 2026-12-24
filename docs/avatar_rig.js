@@ -233,10 +233,11 @@ export function createArmReach({ THREE, root, parts }) {
       let swivel=turnBy*Math.min(1,excess/.38);
       const past=limits.history;
       if(past){
-        const dt=limits.time-past.t;
-        const maxStep=(limits.rate??2.4)*Math.max(0,dt);
+        // The pose clock also runs backwards: a cup put back early retraces its way (finishCoffee).
+        const dt=Math.abs(limits.time-past.t);
+        const maxStep=(limits.rate??2.4)*dt;
         swivel*=limits.weight;
-        if(past.t!=null&&dt>=0&&dt<.12)
+        if(past.t!=null&&dt<.12)
           swivel=past.angle+clampNumber(swivel-past.angle,-maxStep,maxStep);
         past.angle=swivel;past.t=limits.time;
       }

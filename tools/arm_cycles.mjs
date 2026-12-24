@@ -4,6 +4,7 @@ import { load } from './motion_fixture.mjs';
 import { choices } from '../docs/owner_wander.js';
 import { day, storyDay, station } from '../docs/owner_life.js';
 import { DAILY } from '../docs/life_daily.js';
+import { finishCoffee } from '../docs/life_saucer.js';
 import { createNav } from '../docs/fpv_nav.js';
 import { applyKitchenPhoto } from '../docs/kitchen_photo.js';
 
@@ -47,4 +48,30 @@ export async function armCycles(only, fps=60, starts=3){
     }
   }
   return result;
+}
+
+// Another activity is asked for just before the first sip: finishCoffee runs the pose clock backwards.
+export async function coffeeExits(leave=[1.8,2.2,2.4,2.6,2.8,2.89,7.2,7.8],fps=60){
+  const {avatar,THREE:T,bone}=await load(),spot=station('coffee',model.furniture,nav,nav.spawn());
+  const opts={visible:true,dt:1/fps,x:spot.end.x,z:spot.end.y,yaw:spot.yaw||0,seated:!!spot.seat};
+  const life={...spot,id:'coffee',choreography:true},v=new T.Vector3(),worst={cm:0};
+  const arms=['l','r'].map(side=>({side,bone:bone('lowerarm'+side),last:new T.Vector3()}));
+  for(const at of leave){
+    for(let i=0;i<20;i++)avatar.update({...opts,life:null});
+    let t=0,first=true;
+    const step=()=>{
+      avatar.update({...opts,life});
+      for(const a of arms){
+        a.bone.getWorldPosition(v);const cm=v.distanceTo(a.last);a.last.copy(v);
+        if(!first&&cm>worst.cm)Object.assign(worst,{cm,side:a.side,at,t:life.t});
+      }
+      first=false;
+    };
+    const ease=u=>{u=Math.min(1,Math.max(0,u));return u*u*(3-2*u);};
+    for(;t<at;t+=1/fps){life.t=t;life.weight=ease(1.6*t);step();}
+    const back=finishCoffee({t:at}),dir=back.direction;
+    for(let left=back.remaining;left>0;left-=1/fps){t+=dir/fps;life.t=dir<0?Math.max(0,t):t;life.weight=1;step();}
+    for(let u=1;u>0;u-=1.6/fps){life.weight=ease(u);step();}
+  }
+  return worst;
 }

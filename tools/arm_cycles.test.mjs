@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {armCycles} from './arm_cycles.mjs';
+import {armCycles,coffeeExits} from './arm_cycles.mjs';
 
 // Only grandfather pre-existing outliers, at their measured f45bf46
 // ceilings. The old drinking snap must not return.
@@ -17,6 +17,11 @@ const baseline={
   },
   "brush": {
     "rTurn": 35.41301
+  },
+  // Batch I, without the wrist work: the same numbers.
+  "tidy": {
+    "lElbow": 3.46,
+    "rElbow": 3.24
   }
 };
 test('life cycles: both arms, including starts and fades, stay continuous', {
@@ -34,4 +39,10 @@ test('life cycles: both arms, including starts and fades, stay continuous', {
   }
   t.diagnostic(JSON.stringify(rows));
   assert.deepEqual(failures,[]);
+});
+test('a coffee put back early retraces its way without a snap',{
+  skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)
+},async()=>{
+  const worst=await coffeeExits();
+  assert.ok(worst.cm<=3,JSON.stringify(worst));
 });
