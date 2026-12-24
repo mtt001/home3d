@@ -246,10 +246,10 @@ export function streetGaps(context){
     // A slope lattice: plants root in its cells, more at the foot of each, some cells barer than others.
     const greens=[0x46683a,0x567a3f,0x3a5a34,0x66853f,0x4d6f46];
     for(const [col,a] of [-w.len/4,w.len/4].entries())for(const [row,y0] of [0,H/2].entries()){
-      const seed=w.i*4+col*2+row,n=2+Math.floor(rnd(seed,31)*4);
+      const seed=w.i*4+col*2+row,n=Math.floor(rnd(seed,31)*3);   // 0 to 2: the blobs are triangles on every frame
       for(let k=0;k<n;k++){
         const u=rnd(seed,32+k)-.5,v=rnd(seed,40+k);
-        ball(w,a+u*w.len*.34,-.2-.04*rnd(seed,48+k),y0+16+v*v*H*.28,.13+.13*rnd(seed,56+k),.08+.1*v,.1,
+        ball(w,a+u*w.len*.34,-.2-.04*rnd(seed,48+k),y0+16+v*v*H*.28,.18+.16*rnd(seed,56+k),.11+.12*v,.12,
           greens[(seed+k)%greens.length]);
       }
     }
