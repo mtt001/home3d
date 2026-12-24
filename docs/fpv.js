@@ -6,6 +6,9 @@ import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt,looking} from './owner_life.js';
 import {createWander} from './owner_wander.js';
 import {createAfterSet,lifeSteps} from './after_set.js';
+import {DAILY} from './life_daily.js';
+import {allowed,taipeiHour} from './life_house.js';
+import {houseLife} from './life_house_fx.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
 import {createGlide} from './camera_glide.js';
@@ -665,9 +668,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       stop:()=>wanderPlay?.stop()
     }
   }});
+  const house=houseLife();
   const life=createLife({host,select:storyAt,wander:wander&&{
     get row(){return wander.row;},get item(){return wander.item;},
-    begin:after=>{if(!held)wander.begin(after);},refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
+    done:id=>wander.done(id),begin:after=>{if(!held)wander.begin(after);},refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
   },getMealDogs:()=>getDogBrain?.()?.poses??[],begin(id){
     if(!active||!point||cardboard?.isActive()||journey.phase!=='idle')return null;
     const sat=events.isSeated()&&{x:point.x,y:point.y,yaw};
@@ -684,6 +688,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       point={...back,...standBeside(open,sat)};
     }
     const next=station(id,getFurniture(),nav,id==='towel'?{...point,yaw}:point);
+    if(next)next.origin={x:cx,y:cy};
     if(!next){events.showHint('目前沒有可抵達的生活區域');return null;}
     stopWorkout();guide.cancel();cancelMapNavigation();autoSeat=null;
     if(marker)marker.visible=false;
@@ -1050,8 +1055,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   function update(dt) {
     // Out on the street the walk owns the lens and its own figures. The household routine kept running
     // unseen, spent the frame and moved the camera under the walk.
-    if (document.body?.classList?.contains('journey-active')) { life.cancel(); return; }
-    if (!active) { updateDisplayAvatar(dt); return; }
+    if (document.body?.classList?.contains('journey-active')) { life.cancel(); house.tick(0); return; }
+    if (!active) { house.tick(0); updateDisplayAvatar(dt); return; }
     const {forward, right, turn, elevation} = input.read();
     if ((turn || elevation) && !exercise.rising && workout.phase!=='on') {
       yaw += turn * Math.max(0, dt) * 1.7;
@@ -1077,6 +1082,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       !events.dogViewEnabled()&&!guide.isGuiding&&
       workout.phase==='off'&&!leashesEnabled&&!host.dataset.dogToys&&!cardboard?.isActive()&&!length&&!turn&&
       (held||route.length||autoNavigate||rising||playActor?.gesture?'wait':true),route.length>0);
+    house.tick(stepTime,life.pose,getDogBrain?.());
     if(life.facing!=null)yaw+=Math.atan2(Math.sin(life.facing-yaw),Math.cos(life.facing-yaw))*(1-Math.exp(-dt*6));
     let walking = false, manualYaw = null;
     if(route.length||events.isSeated()||guide.isGuiding){driveX=driveY=0;}
@@ -1489,6 +1495,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         if(!active)return t.fail('請先進入室內走動');
         if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();
         if(workout.phase!=='off')stopWorkout();
+        if(!allowed(id,taipeiHour(Date.now())))return t.fail('晚上 9 點到早上 7 點不吸地板，怕吵到鄰居');
         if(!life.ask(id))return t.fail('主人走不到那裡，請先移開通道上的東西');
         t.done();
       });

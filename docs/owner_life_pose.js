@@ -57,10 +57,10 @@ const HANDWORK=new Set(['balcony','brew','coffee','bowls']);   // not feed: its 
 // hand without sending the elbow further back. [tuck, out, relax], fitted on the rig.
 const ELBOW=new URLSearchParams(globalThis.location?.search).get('lifeElbow')==='off'?{}:{
   coffeeL:[.9,-.06,.38],coffeeR:[-.15,-.12,0],bowlsR:[1,0,.5],feedR:[.18,-.12,.27],
-  feedL:[.2,-.25,.33],cookL:[.27,-.09,.48],cookR:[-.2,.05,.07],
+  feedL:[.2,-.25,.33],cookL:[.27,-.09,.48],cookR:[-.2,.05,.07],eatR:[.9,-.14,0],
 };
 
-function build(T,id,extra,root,head){
+function build(T,id,extra,root,head,menu){
   let dinner,book,mug,saucer,type,pad;
   const group=new T.Group(),left=new T.Group(),right=new T.Group(),base=new T.Group();
   group.add(left,right,base);
@@ -143,7 +143,7 @@ function build(T,id,extra,root,head){
   const parts={base,left,right,box,cup,mesh,root,head};
   const brush=brushing&&head&&id==='brush'&&toothbrush(T,parts,root,head);
   const update=!brush&&extendedLife&&(nightProps(T,id,parts)||kitchen(T,id,parts));
-  const bite=dinner&&extendedLife&&bites&&head&&dinnerBite(T,parts);
+  const bite=dinner&&extendedLife&&bites&&head&&dinnerBite(T,parts,menu);
   const reader=pad?head&&padGaze(T,root,head,left):book&&watchBook&&head&&readerGaze(T,root,head,left);
   const remote=id==='tv'&&remoteEnabled&&makeRemote(T,parts);
   return {type,remote,reader,pad,bite,group,left,right,base,update,dinner,book,mug,saucer,brush};
@@ -185,9 +185,9 @@ export function lifeRig(T,root,arms,model){
       previous=(daily??=dailyRig(T,root,arms,model))(pose,x,z,yaw,seated);
       return;
     }
-    const {id,t,weight,extra}=pose,key=id+extra;
+    const {id,t,weight,extra}=pose,key=id+extra+(pose.menu?.food??'');
     if(!cache.has(key)){
-      const prop=build(T,id,extra,root,head);cache.set(key,prop);root.add(prop.group);
+      const prop=build(T,id,extra,root,head,pose.menu);cache.set(key,prop);root.add(prop.group);
     }
     const prop=cache.get(key);
     const {group,left,right,base,update}=prop;
@@ -221,7 +221,7 @@ export function lifeRig(T,root,arms,model){
       hand[1]+=11*page.lift;
       hand[2]+=10*page.lift;
     }
-    dinner??=prop.dinner;
+    if(prop.dinner)dinner=prop.dinner;
     if(prop.bite)prop.bite.plan(pose,points,arms);
     const plates=dinner&&plateMotion(pose,points);
     const motion=plates||(dinner?bowlMotion(pose,points):null);
@@ -312,6 +312,11 @@ export function lifeRig(T,root,arms,model){
       const handReach=(!i&&support?.reach!=null)?support.reach:contact?.reach;
       const reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(handReach??1));
       const holding=!i&&support&&support.weight>0;
+      // What he eats with is rigid in the hand, so the hand goes to where its tip is wanted.
+      if(i&&prop.bite){
+        const lift=contact?.lift??1;
+        if(lift>0)target.lerp(prop.bite.wrist(lift,weight,dinner.bowl,prop.wrist??=new T.Vector3()),lift);
+      }
       const palmWeight=holding?support.weight:prop.bite?(contact?.grip??1):palms&&!i?palms.brace:remote?.pick??milk?.wrist??milk?.pick??1;
       const elbow=ELBOW[i?id+'R':id+'L'];
       // Keep the free elbow in until the palm rotates to support the cup.
@@ -362,10 +367,10 @@ export function lifeRig(T,root,arms,model){
         if(counter||extra==='dinner')target.set(x,y,-z).applyQuaternion(base.quaternion).add(base.position);
         p.position.lerp(target,1-((!i&&support?support.hold:carrying?.hold)??contact.hold));
       }
-      if(i&&prop.bite)prop.bite.place(contact?.lift??1,weight,dinner.bowl);
+      if(i&&prop.bite)prop.bite.place(contact?.lift??1,weight,dinner.bowl,arms.sides.R.palm);
       if(carrying||counter)p.scale.setScalar(1);
       else if(extra==='dinner'){
-        for(const part of p.children)part.material.opacity=weight;
+        for(const part of p.children)if(part.material)part.material.opacity=weight;
       }else p.scale.setScalar(weight);
     }
     if(id==='sleep'||id==='wake'){

@@ -4,13 +4,16 @@
 import { findPath } from './fpv_path.js';
 import { approach } from './life_transition.js';
 import { vesselGrip } from './life_grip.js';
+import { HOUSE, isHouse, houseStation } from './life_house.js';
+import { houseRig } from './life_house_rig.js';
 
 /** `lasts`: seconds he does it before the routine carries on. `head`: how far he looks down. */
 export const DAILY = {
   drink: { label: '喝水 Drinking water', lasts: 18, head: 0.1 },
-  phone: { label: '接電話 On the phone', lasts: 24, head: 0 },
+  phone: { label: '接電話 On the phone', lasts: 30, head: 0 },
   music: { label: '聽音樂 Listening to music', lasts: 90, head: 0.04 },
   towel: { label: '擦汗 Wiping sweat', lasts: 7, head: 0.06 },
+  ...HOUSE,
 };
 export const isDaily = (id) => Object.hasOwn(DAILY, id);
 export const lasts = (id) => DAILY[id]?.lasts ?? 180;
@@ -21,6 +24,8 @@ export const dailyShots = {
   phone: [0.62, 235, 176, 95, 12],
   music: [0.5, 140, 130, 92, 14],
   towel: [-0.6, 135, 165, 130, 6],   // from his left: the wiping arm does not cover his face
+  vacuum: [0.85, 165, 205, 55, 42],   // from above his shoulder: head, both hands and face
+  tidy: [0.95, 165, 185, 70, 32],
 };
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -44,8 +49,17 @@ export function drinkBeat(t) {
     water: smooth((t - 3) / 1.5) * (1 - 0.9 * smooth((t - 8.6) / 3)),
   };
 }
+// He talks in short bursts and listens in between: only while talking does the free hand move.
+const TALK = [[4.5, 8], [11, 13.5], [16.5, 20], [23, 25.5]];
 export function phoneBeat(t) {
-  return { up: span(t, 0.3, 1.6, 21.5, 23), nod: Math.sin(t * 1.9) * span(t, 3, 4, 19, 20) };
+  const talk = TALK.reduce((sum, [a, b]) => sum + span(t, a, a + 0.6, b - 0.6, b), 0);
+  return {
+    ringing: t < 2.4,
+    up: span(t, 2.2, 3.6, 26.5, 28.2),
+    talk,
+    wave: talk * Math.sin(t * 4.3),
+    nod: Math.sin(t * 1.9) * span(t, 8, 9, 22, 23) * (1 - talk),
+  };
 }
 /** A small towel across his forehead: up, two strokes, down. */
 export function towelBeat(t) {
@@ -65,6 +79,7 @@ const offset = (item, x, y) => {
 
 /** Where he does it, from the edited layout. Music uses the sofa (see owner_life station). */
 export function dailyStation(id, items, nav, start) {
+  if (isHouse(id)) return houseStation(id, items, nav, start);
   const visible = items.filter((i) => !i.hidden && i.visible !== false);
   const byId = (name) => visible.find((i) => i.id === name);
   const make = (item, end, path, yaw, more) => ({
@@ -108,8 +123,8 @@ export function dailyStation(id, items, nav, start) {
         if (!back.length) continue;
         return make(item, end, path, yaw, {
           legs: [
-            { at: 5, path: out, end: there, yaw },
-            { at: 13, path: back, end: back.at(-1), yaw: yaw + Math.PI },
+            { at: 8.5, path: out, end: there, yaw },
+            { at: 15, path: back, end: back.at(-1), yaw: yaw + Math.PI },
           ],
         });
       }
@@ -131,10 +146,11 @@ export function takeLeg(scene, pose, elapsed) {
   const leg = scene.legs?.[scene.leg ?? 0];
   if (!leg || elapsed < leg.at || !scene.path || scene.path.length) return false;
   scene.leg = (scene.leg ?? 0) + 1;
-  scene.path.pace = 45;
+  scene.path.pace = scene.pace ?? 45;
   scene.path.push(...leg.path.map((p) => ({ ...p })));
-  scene.end = leg.end;
+  scene.end = pose.end = leg.end;
   scene.yaw = pose.yaw = leg.yaw;
+  pose.leg = scene.leg;
   return true;
 }
 
@@ -296,7 +312,7 @@ export function dailyRig(T, root, arms, model) {
     const beat = phoneBeat(t);
     const w = weight * beat.up;
     turnBody(head, Z, -0.07 * w);
-    turnBody(head, X, -0.04 * beat.nod * w);
+    turnBody(head, X, -0.04 * beat.nod * w - 0.22 * (beat.ringing ? smooth((t - 1) / 0.5) : 0) * weight);
     // His right ear, in Head bind units; the phone lies flat against it.
     const ear = head ? inHead(v(), -0.21, 0.1, 0.06) : local(v(), 10, 0, 155);
     rot.copy(atEar).premultiply(tilt.setFromAxisAngle(X, 0.45));
@@ -318,6 +334,14 @@ export function dailyRig(T, root, arms, model) {
     }
     prop.phone.visible = on > 0.5;
     if (held && w > 0.99) stats.R = prop.phone.position.distanceTo(center);
+    // The other hand: small turns of the wrist in front of him as he explains.
+    const speak = weight * smooth(beat.talk);
+    if (speak > 0) {
+      const to = local(v(), -17 + 3 * beat.wave, 24 + 2 * Math.cos(t * 2.1), 108 + 5 * beat.wave);
+      const open = Q().setFromAxisAngle(Z, -0.5 - 0.25 * beat.wave).multiply(wrapL);
+      reach('L', to, open, speak, { relax: 0.5, tuck: 0.6 * speak });
+      arms.grip('L', 0.18 * speak);
+    }
   }
 
   function towel(prop, t, weight) {
@@ -355,8 +379,17 @@ export function dailyRig(T, root, arms, model) {
     prop.set.visible = weight > 0.5;
   }
 
+  let house;
   function animate(pose, x, z, yaw, seated) {
     const { id, t, weight } = pose;
+    currentId = id;
+    if (isHouse(id)) {
+      root.updateWorldMatrix(true, false);
+      house ??= houseRig(T, { root, arms, v, part, local, reach, turnBody, inHead, head, spine, wrapR, wrapL, frame, other, stats });
+      const group = house(pose, weight);
+      group.visible = weight > 0.05;
+      return group;
+    }
     if (!props.has(id)) props.set(id, build(id));
     const prop = props.get(id);
     prop.group.visible = true;

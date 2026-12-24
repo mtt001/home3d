@@ -12,6 +12,10 @@ const FREE=[
   {id:'drink',label:'喝水 Drinking water',time:30},
   {id:'phone',label:'接電話 On the phone',time:40,from:9,to:21},
   {id:'music',label:'聽音樂 Listening to music',time:90,from:6,to:21},
+  {id:'eat',label:'吃早餐 Breakfast',time:80,from:7,to:9.5},
+  {id:'eat',label:'吃午餐 Lunch',time:80,from:11.5,to:14},
+  {id:'tidy',label:'整理客廳 Tidying up',time:240,from:7,to:21},
+  {id:'vacuum',label:'吸地板 Vacuuming',time:240,from:9,to:21},
   {kind:'workout',id:'workout',time:180,from:7,to:21},
   {kind:'taichi',id:'taichi',time:100,from:7,to:10},
   {kind:'play',id:'play',time:120,from:7,to:21}
@@ -25,13 +29,16 @@ export function choices(hour){
 // `select(ms)` is the timetable. `run` starts and watches what is not a household scene:
 // {workout:{start,busy,stop}, taichi:{…}, play:{start,busy,stop}}; start() returns false when it cannot be done now.
 export function createWander({select,clock=()=>Date.now(),random=()=>Math.random(),run={}}){
-  let on=false,item=null,left=0,timetable=null,bag=[],waiting=0,failed=0;
+  let on=false,item=null,left=0,timetable=null,bag=[],waiting=0,failed=0,fed='';
   const hour=()=>{const d=new Date(clock()+8*3600000);return d.getUTCHours()+d.getUTCMinutes()/60;};
   const fixed=()=>{const row=select(clock());timetable=row[1];return {id:row[1],label:row[2],row,time:SCHEDULED};};
   function next(avoid=item?.id){
     const row=select(clock());
     if(row[1]!==timetable)return fixed();
-    const list=choices(hour()).filter(c=>c.kind?run[c.kind]:true);
+    const meal=Math.floor((clock()+8*3600000)/86400000)+(hour()<10.5?'早':'午');
+    const list=choices(hour()).filter(c=>c.id==='eat'?fed!==meal:c.kind?run[c.kind]:true);
+    const due=list.find(c=>c.id==='eat');
+    if(due){fed=meal;return due;}   // breakfast and lunch are not left to chance
     if(!list.length)return fixed();
     bag=bag.filter(c=>list.includes(c));
     if(!bag.some(c=>c.id!==avoid))bag=list.filter(c=>c.id!==avoid);
@@ -48,6 +55,8 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
     /** After a scene asked for by name (`after`) he goes on with something else, not back to the timetable. */
     begin(after){if(on)return;on=true;failed=0;timetable=null;take(fixed());if(after)take(next(after));},
     stop(){on=false;item=null;},
+    /** A job with its own end is finished: on to something else. */
+    done(id){if(on&&item?.id===id)take(next(id));},
     /** The scene could not be reached: try another, but not for ever. */
     refused(){if(!on)return;if(++failed>4){on=false;item=null;return;}take(next());},
     /** ready: he stands free and may start; doing: the household scene is under way. */
