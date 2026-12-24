@@ -370,8 +370,6 @@ export function createArmReach({ THREE, root, parts }) {
  * and the right foot at 0.75; legL = cos(2*pi*(phase-0.25)) is the left foot's
  * forward amount, so the arms follow -legL (opposite arm and leg).
  */
-// A man's walking step is about 67 cm at 1.2 m/s, some 107 steps a minute.
-const LONG_STEP = 1.13;
 export function createAvatarGait({ THREE, model, bones, root = model }) {
   const side = (base, s) => bones[`${base}${s}`] ?? bones[`${base}.${s}`] ?? null;
   const parts = {
@@ -1815,7 +1813,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           // Share changes in speed between stride length and cadence.
           // Integrate distance so changing pace never resets the leading leg.
           const flatStride = expressive
-            ? (Stride.walkingCycle?.(135 * gaitState.speed) ?? 92) * LONG_STEP * (1 - .36 * travel.turn)
+            ? (Stride.walkingCycle?.(135 * gaitState.speed) ?? 104) * (1 - .36 * travel.turn)
             : 92;
           gaitState.stride = flatStride + (198 - flatStride) * gaitState.stairsW;
           // Match each footfall to ground travel through 5×. Cap only the

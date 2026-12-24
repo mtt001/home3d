@@ -12,7 +12,7 @@ test('FPV counts individual steps, including low frame rates, braking and resume
   for (const hz of [30, 60, 120]) {
     const stride = createStride();
     let y = 0;
-    for (const [speed, cadence] of [[120, 120], [150, 134], [70, 92]]) {
+    for (const [speed, cadence] of [[120, 106], [150, 119], [70, 81]]) {
       let count = 0;
       for (let i = 0; i < 60 * hz; i++) {
         const fromY = y;
