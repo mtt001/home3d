@@ -86,7 +86,7 @@ function home(hour){
   s.run=(seconds,each)=>{
     for(let i=0;i<seconds*10;i++){
       s.t+=.1;
-      brain.setLivingRoom({life:true,dogLife:true,needs:true,hour:s.hour,owner:s.owner,ownerActivity:s.activity&&{...s.activity,t:s.t}});
+      brain.setLivingRoom({life:true,dogLife:true,tuckIn:s.tuckIn,needs:true,hour:s.hour,owner:s.owner,ownerActivity:s.activity&&{...s.activity,t:s.t}});
       brain.update(.1);
       each?.(brain.poses);
     }
@@ -96,10 +96,14 @@ function home(hour){
 const onBed=s=>s.brain.poses.filter(p=>p.sofa==='sleep'&&p.elevation>20).length;
 
 test('he gets up alone at 05:30, the dogs sleep on until 06:00 (12/24)',()=>{
-  const s=home(23);s.scene('sleep');s.run(60);
+  // The page was opened by day, so they walk and jump up at bedtime, onto his side of him.
+  const s=home(20);s.tuckIn=true;s.run(1);s.hour=23;s.scene('sleep');s.run(60);
   assert.equal(onBed(s),2);
   s.hour=5;
-  for(const [id,extra,seconds] of [['wake',{alone:true},40],[null,null,20],['brush',{x:500,y:100,itemId:'浴廁-1'},30],
+  // Lying beside his legs, they step down while he gets up, then go back up behind where he lay.
+  s.scene('wake',{alone:true});s.run(40);
+  s.scene(null);s.run(100);
+  for(const [id,extra,seconds] of [['brush',{x:500,y:100,itemId:'浴廁-1'},30],
     [null,null,10],['desk',{x:600,y:100,itemId:'書桌-1'},30],[null,null,10]]){
     s.scene(id,extra);
     s.run(seconds,()=>assert.equal(onBed(s),2,String(id)));

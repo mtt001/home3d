@@ -44,7 +44,7 @@ test('asleep, both dogs jump onto the sofa bed beside him and stay (owner 12/22)
   assert.equal(up(s.brain.poses), 2);
   assert.ok(s.time() < 16, `both down after ${s.time().toFixed(1)} s`);
   for (const [i, p] of s.brain.poses.entries()) {
-    const place = bedPlace(s.bed, i);
+    const place = bedPlace(s.bed, i, true);
     assert.ok(Math.hypot(p.x - place.seat.x, p.y - place.seat.y) < 0.1);
     assert.ok(Math.abs(Math.atan2(Math.sin(p.heading - place.facing), Math.cos(p.heading - place.facing))) < 0.01);
     assert.equal(!!p.loaf, place.loaf);
@@ -86,6 +86,6 @@ test('「上沙發」 while he sleeps sends a dog to its own place, not onto him
   assert.ok(job);
   s.run(30, () => job.state !== 'running');
   assert.equal(job.state, 'done');
-  const place = bedPlace(s.bed, 0), p = s.brain.poses[0];
+  const place = bedPlace(s.bed, 0, true), p = s.brain.poses[0];
   assert.ok(Math.hypot(p.x - place.seat.x, p.y - place.seat.y) < 0.1);
 });

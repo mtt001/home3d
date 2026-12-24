@@ -71,7 +71,8 @@ export function companions(agents, move, end, bowlFor, bedOf) {
       // Off the bed when he gets up in the day, and for a newer spoken command. From 21:00 to
       // 06:00 they sleep on, unless he comes to sit on that very seat or fills their bowls.
       const sleepOn = asleepTime && id !== 'feed';   // their places are behind him, he may sit there
-      if (a.visit?.bed && ((!bed && !sleepOn) || (a.play && a.play !== a.visit.token))) a.visit.leaving = true;
+      // On his side of him a dog is in the way of his legs: down as soon as he stirs, night or not.
+      if (a.visit?.bed && ((!bed && (!sleepOn || a.visit.front)) || (a.play && a.play !== a.visit.token))) a.visit.leaving = true;
       // 06:00: a dog still asleep elsewhere on the sofa gets down to greet him too.
       if (id === 'wake' && !owner.alone && a.visit && !a.visit.bed && !a.visit.chair && !a.asked) a.visit.leaving = true;
       // Anyone else up there, or on the way, makes room before he lies down.
@@ -118,7 +119,7 @@ export function companions(agents, move, end, bowlFor, bedOf) {
       }
       if (a.pathIndex < a.path.length) continue;
       if (bed && owner.t >= SETTLED) {
-        const place = bedPlace(bed, a.index);
+        const place = bedPlace(bed, a.index, true);
         if (!slot.atBed) {
           delete slot.token.heading; // left over from waiting: it would fight the walk
           const { want } = a;
@@ -134,6 +135,7 @@ export function companions(agents, move, end, bowlFor, bedOf) {
         // One jumps at a time.
         if (agents.some((b) => b !== a && b.visit && ['crouch', 'jump'].includes(b.visit.phase))) continue;
         a.visit = beginBedVisit(place, a.item, { token: slot.token, key: 'bed:' + a.index, itemId: bed.id });
+        a.visit.front = true;
         continue;
       }
       slot.age += dt;
@@ -192,7 +194,8 @@ export function companions(agents, move, end, bowlFor, bedOf) {
   // A dog that was up in the night walks back and jumps to her place.
   function home(owner, bed) {
     // Morning, his own bedtime and feeding take over from a walk that is still under way.
-    const off = !bed || owner?.id === 'sleep' || owner?.id === 'feed';
+    // While he lies there or is getting up, nobody jumps to the places behind him: that is over him.
+    const off = !bed || owner?.id === 'sleep' || owner?.id === 'wake' || owner?.id === 'feed';
     for (const a of agents) {
       if (off) {
         if (a.homing && a.play === a.homing) end(a.homing);

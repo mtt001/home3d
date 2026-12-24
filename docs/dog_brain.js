@@ -1179,7 +1179,7 @@ export function makeDogBrain(model, items, options={}) {
       }
       // He is close to the straight way down: take it a little further from him. Settled before it starts.
       if(a.visit.phase!=='downhill'){
-        const by=room?.ownerActivity||room?.owner,f=a.visit.from,t=a.visit.seat,vx=t.x-f.x,vy=t.y-f.y,len=Math.hypot(vx,vy)||1;
+        const by=room?.ownerActivity?.id==='sleep'?null:room?.ownerActivity||room?.owner,f=a.visit.from,t=a.visit.seat,vx=t.x-f.x,vy=t.y-f.y,len=Math.hypot(vx,vy)||1;
         a.visit.swerve=null;
         if(by){
           const k=Math.min(1,Math.max(0,((by.x-f.x)*vx+(by.y-f.y)*vy)/(len*len)));

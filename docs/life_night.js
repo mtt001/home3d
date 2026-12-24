@@ -15,13 +15,20 @@ const bedSpots = [
 ];
 // He lies still on the pillow from this many seconds into the scene.
 export const SETTLED = 5.6;
-export function bedPlace(bed, index) {
-  const spot = bedSpots[index % 2];
+// Once he is lying there, a dog that comes up stays on his side of him: from the floor beside the bed
+// onto the strip of mattress beside his legs. Any way to the places behind him is over him.
+const frontSpots = [
+  { at: [-38, -68], from: [-91, 2], height: 41, loaf: true },
+  { at: [-38, -5], from: [-91, 20], height: 40 },
+];
+export function bedPlace(bed, index, front = false) {
+  const spot = (front ? frontSpots : bedSpots)[index % 2];
   return {
     seat: sofaPoint(bed, ...spot.at),
     takeoff: sofaPoint(bed, ...spot.from),
     height: spot.height + (bed.elev || 0),
     loaf: !!spot.loaf,
+    front,
     // Across the mattress from take-off to seat, and how much of that is floor (dog_sofa.js jumps by it).
     ...(Math.abs(spot.from[1]) > bed.d / 2
       ? { run: Math.abs(spot.at[1] - spot.from[1]), lip: Math.abs(spot.from[1]) - bed.d / 2 }
