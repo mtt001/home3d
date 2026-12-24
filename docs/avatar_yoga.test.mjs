@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as exercise from './avatar_exercise.js';
+import {load} from '../tools/motion_fixture.mjs';
 import {TAICHI,BADUANJIN,moveLength,YOGA,FITNESS,DIMS,createExercise,makePose,movePose,copyPose,footU} from './avatar_exercise.js';
 import {yogaExit} from './avatar_flow.js';
 import {intent} from './voice_intent.js';
@@ -151,4 +153,28 @@ test('starting again while he is getting up carries on from where he is',()=>{
     for(let n=0;n<120;n++){e.update(1/30);const p=copyPose(makePose(),e.state.pose);
       assert.ok(Math.abs(p.pu-last.pu)<3,'jump '+at+' '+last.pu+' '+p.pu);last=p;}
   }
+});
+
+test('no leg or hand rolls over in one frame on the way down, up or overhead', { skip }, async t => {
+  const { avatar, THREE, bone } = await load();
+  avatar.hide(); t.after(() => avatar.hide());
+  const bones = ['upperlegl', 'upperlegr', 'lowerlegl', 'lowerlegr', 'palml', 'palmr'].map(bone);
+  const jumps = [];
+  let time = 0;
+  for (const move of exercise.YOGA) {
+    const pose = exercise.makePose();
+    avatar.hide();
+    let before;
+    for (let f = 0; f <= 30 * move.seconds; f++) {
+      exercise.movePose(pose, move, f / 30);
+      avatar.update({ x: 0, z: 0, yaw: 0, dt: 1 / 30, time: time += 1 / 30, visible: true, exercise: { pose } });
+      avatar.root.updateMatrixWorld(true);
+      const now = bones.map(b => b.quaternion.clone());
+      // Real movement stays under 60 degrees a frame here; the rolls were 120 to 180.
+      if (before) bones.forEach((b, i) => { const turned = now[i].angleTo(before[i]) * 180 / Math.PI;
+        if (turned > 60) jumps.push(`${move.id} ${b.name} ${turned.toFixed(0)} at ${(f / 30).toFixed(2)} s`); });
+      before = now;
+    }
+  }
+  assert.deepEqual(jumps, []);
 });

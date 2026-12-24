@@ -53,7 +53,7 @@ export const HAND_SHAPE = ['turn','ds','df','du','ns','nf','nu','ew','es','ef','
 const shapeless = h => { for (const k of HAND_SHAPE) h[k] = 0; return h; };
 export function makePose() {
   return {
-    spineBend: 0, spineSide: 0, spineTwist: 0, gazeUp: 0, headYaw: 0, twist: 0, kneeTap: 0, shrug: 0, protract: 0, armArc: 0, overhead: 0, run: 0, waist: 0, cross: 0, pf: 0, pu: 0, lean: 0, shift: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
+    spineBend: 0, spineSide: 0, spineTwist: 0, gazeUp: 0, headYaw: 0, twist: 0, kneeTap: 0, shrug: 0, protract: 0, armArc: 0, overhead: 0, wind: 0, run: 0, waist: 0, cross: 0, pf: 0, pu: 0, lean: 0, shift: 0, trunk: 0, headUp: 0, kneeOut: 0.12, hop: 0,
     feet: [{ s: 0, f: 0, u: 0, toe: 0 }, { s: 0, f: 0, u: 0, toe: 0 }],
     hands: [shapeless({ s: 0, f: 0, u: 0, floor: 0 }), shapeless({ s: 0, f: 0, u: 0, floor: 0 })]
   };
@@ -67,6 +67,7 @@ export function copyPose(to, from) {
   to.cross = from.cross ?? 0;
   to.armArc = from.armArc ?? 0;
   to.overhead = from.overhead ?? 0;
+  to.wind = from.wind ?? 0;
   to.run = from.run ?? 0;
   to.shift = from.shift ?? 0; to.lean = from.lean ?? 0; to.pf = from.pf; to.pu = from.pu; to.trunk = from.trunk; to.headUp = from.headUp; to.kneeOut = from.kneeOut; to.hop = from.hop;
   for (let i = 0; i < 2; i++) { Object.assign(to.feet[i], from.feet[i]); Object.assign(to.hands[i], from.hands[i]); }
@@ -84,6 +85,7 @@ export function lerpPose(out, a, b, k) {
   out.cross = mix(a.cross ?? 0, b.cross ?? 0, k);
   out.armArc = mix(a.armArc ?? 0, b.armArc ?? 0, k);
   out.overhead = mix(a.overhead ?? 0, b.overhead ?? 0, k);
+  out.wind = mix(a.wind ?? 0, b.wind ?? 0, k);
   out.run = mix(a.run ?? 0, b.run ?? 0, k);
   out.shift = mix(a.shift ?? 0,b.shift ?? 0,k); out.lean = mix(a.lean ?? 0,b.lean ?? 0,k); out.pf = mix(a.pf, b.pf, k); out.pu = mix(a.pu, b.pu, k); out.trunk = mix(a.trunk, b.trunk, k); out.headUp = mix(a.headUp, b.headUp, k);
   out.kneeOut = mix(a.kneeOut, b.kneeOut, k); out.hop = mix(a.hop, b.hop, k);
@@ -98,7 +100,7 @@ export function lerpPose(out, a, b, k) {
 const SIDE = [1, -1];   // index 0 is his left (+s)
 function stand(o) {
   o.gazeUp = o.headYaw = o.twist = o.kneeTap = o.shrug = o.protract = 0;
-  o.waist = o.cross = o.armArc = o.overhead = o.run = 0;
+  o.waist = o.cross = o.armArc = o.overhead = o.run = o.wind = 0;
   o.spineBend = o.spineSide = o.spineTwist = 0;
   o.shift = 0; o.lean = 0; o.pf = DIMS.hipF; o.pu = DIMS.hipU; o.trunk = 0; o.headUp = 0; o.kneeOut = 0.12; o.hop = 0;
   for (let i = 0; i < 2; i++) {
