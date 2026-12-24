@@ -107,7 +107,7 @@ import IOKit.ps
     }
     private func start(manual:Bool){
         guard overlay==nil, !pending, safe, let url=web.url,
-              url.host=="mtt001.github.io",url.path=="/home3d/" else { return }
+              url.scheme=="https",url.host=="mtt001.github.io",["/home3d","/home3d/","/home3d/index.html"].contains(url.path) else { return }
         verify("trigger manual=\(manual) idle=\(idle) background=\(!NSApp.isActive)")
         pending=true
         let token=generation
