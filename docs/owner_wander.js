@@ -21,8 +21,9 @@ const FREE=[
   {kind:'play',id:'play',time:120,from:7,to:21}
 ];
 const SCHEDULED=240;
-// A shared link opens in the living room (owner 12/24), whatever the timetable has him do elsewhere: cooking,
-// watering and the like come after this. What already happens in the living room, his sleep too, is kept.
+// A shared link opens in the living room (owner 12/24: 「從客廳開始,跟狗玩一下, 再按表操課」): a few throws for
+// the dogs, then the timetable. While the neighbours sleep, or when the dogs cannot play, he does something
+// quiet in the living room first; what already happens there, his sleep too, is kept.
 const LIVING=['read','pad','tv','music','stretch','eat','sleep','wake'];
 export function openingScene(row,hour){
   if(LIVING.includes(row[1]))return null;
@@ -67,7 +68,8 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
     open(){
       if(on)return;
       on=true;failed=0;take(fixed());
-      const first=openingScene(item.row,hour());
+      const play=run.play&&choices(hour()).find(c=>c.kind==='play');
+      const first=play?{...play,time:45,opening:true,tries:0}:openingScene(item.row,hour());
       if(first){take(first);timetable=null;}
     },
     stop(){on=false;item=null;},
@@ -90,8 +92,14 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
       const job=run[item.kind];
       if(!waiting){
         if(!ready)return;
+        // Just opened: the dogs may still be loading. Ask once a second, for a while.
+        if(item.opening&&(item.tries+=dt)<(item.asked??0)+1)return;
         waiting=1;
-        if(!job.start()){failed++;take(next());}
+        if(job.start())return;
+        if(item.opening&&item.tries<15){item.asked=item.tries;waiting=0;return;}
+        failed++;
+        const calm=item.opening&&openingScene(select(clock()),hour());
+        take(calm||next());
         return;
       }
       left-=dt;

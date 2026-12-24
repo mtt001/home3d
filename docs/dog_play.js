@@ -4,6 +4,8 @@ import {installVoice} from './jrt_voice.js';
 import {createPetStroke,createPetRelease,petHandWeight,PET_TIME,PET_LOOK} from './pet_stroke.js';
 import {advanceOwner} from './owner_play.js';
 import {stepThenThrow} from './fetch_step.js';
+// Taking the ball back: he goes down on a knee first, then the dog lets go of it.
+const GIVE_TIME=1.75,GIVE_LATER=.6;
 // Plan coordinates are centimetres. Only the brain writes dog positions.
 const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
 const aim=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
@@ -45,13 +47,13 @@ export function petShot(owner,dog,clip=()=>1){
 }
 
 export function createDogPlay(){
-  let brain,pack=[],phase='',age=0,idle=0,turn=0,petTurn=0,owner,goal,landing,from,back,mode,auto=true,greet=true;
+  let brain,pack=[],phase='',age=0,idle=0,turn=0,petTurn=0,owner,goal,landing,from,back,mode,auto=true,greet=true,knelt=false;
   let trail=[],bowls=[],barked=false,soloPet=false,kneltAt=null;
   const bark=(id,times)=>globalThis.CustomEvent&&globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id,action:'bark',times}}));
   const dog=()=>pack[0];
   const set=s=>{
     if(s==='pet'&&brain.petClear?.(owner,dog())===false){stop();return;}
-    phase=s;age=0;kneltAt=null;if(!s)soloPet=false;
+    phase=s;age=0;kneltAt=null;knelt=false;if(!s)soloPet=false;
     if(s&&s!=='call'&&globalThis.dispatchEvent&&globalThis.CustomEvent)
       globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:dog()?.id,action:s==='come'?'call':s,recall:s==='come'&&mode==='call'?pack.map(p=>p.id):null}}));
   };
@@ -270,9 +272,9 @@ export function createDogPlay(){
         if(arrived){hold(p,owner,'stand');set(mode==='search'?'drop':'give');}
         break;
       case 'give':
-        if(age>1.15){
+        if(age>GIVE_TIME){
           if(mode==='invite'){mode='fetch';hold(p,owner,'stretch');set('ready');}
-          else{hold(p,owner,'sit');set('pet');}
+          else{hold(p,owner,'sit');set('pet');knelt=true;}
         }
         break;
       case 'pet':case 'call':
@@ -302,7 +304,7 @@ export function createDogPlay(){
     // On the floor at his feet, where her mouth is when she stops.
     if(phase==='drop')return {...mix(back,owner,.52),height:4.3,weight:1-ease(Math.min(1,Math.max(0,(age-.15)/.5)))};
     if(phase==='proud')return {...mix(back,owner,.52),height:4.3,weight:0};
-    if(phase==='give')return {...mix(back,owner,.63),height:4.3,weight:1-ease(Math.min(1,Math.max(0,(age-.6)/.55)))};
+    if(phase==='give')return {...mix(back,owner,.63),height:4.3,weight:1-ease(Math.min(1,Math.max(0,(age-GIVE_LATER-.6)/.55)))};
     if(phase==='pet'&&mode==='fetch')return {...mix(back,owner,.63),height:4.3,weight:0};
     return null;
   }
@@ -312,7 +314,7 @@ export function createDogPlay(){
     const ok=inside(owner)&&plan();
     [brain,owner,mode]=was;return ok;
   }
-  return {canFetch,start,tick,stop,pose,ball,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get lead(){return dog()?.id;},get petting(){return mode==='pet'&&(phase==='come'||phase==='pet');},get pairMeal(){return mode==='meal'&&pack.length>1;},
+  return {canFetch,start,tick,stop,pose,ball,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get mode(){return mode;},get knelt(){return knelt&&phase==='pet';},get lead(){return dog()?.id;},get petting(){return mode==='pet'&&(phase==='come'||phase==='pet');},get pairMeal(){return mode==='meal'&&pack.length>1;},
     get automatic(){return auto;},set automatic(on){auto=on;idle=0;}};
 }
 
@@ -520,7 +522,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       if(actor&&turning)advanceOwner(actor.position,[],dt,focus);
       if(!game.petting)waveAge=0;
       const pet=phase==='pet',give=phase==='give';
-      const bend=pet?ramp(age/.9)*ramp((PET_TIME-age)/.9):give?ramp(age/.55)*ramp((1.15-age)/.35):0;
+      // Down on a knee for the ball, and he stays down to stroke her; only for the next throw does he get up.
+      const bend=pet?(game.knelt?1:ramp(age/.9))*ramp((PET_TIME-age)/.9):give?ramp(age/.9)*(game.mode==='invite'?ramp((GIVE_TIME-age)/.6):1):0;
       const petting=game.petting;
       // The beckoning hand is let down again, never dropped in one frame.
       if(petting&&phase==='come'){waveAge+=dt;wave=Math.max(0,Math.min(1,wave+dt*(waveAge<1?3:-2.5)));}
@@ -541,7 +544,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
           if(stroked===lead){target.copy(stroke.at(age,petAt,petUp,lead==='狗-1'?1:.55));normal=petUp;}
           else hand=0;
         }
-        gesture={phase,age,bend,weight,target,normal,hand,wave:ramp(wave),waveAge};
+        const taking=give?ramp((age-.25)/.6)*ramp((GIVE_TIME-age)/.35):weight;
+        gesture={phase,age:give?Math.max(0,age-GIVE_LATER):age,bend,weight:taking,target,normal,hand,wave:ramp(wave),waveAge};
       }
       if(petting){
         // He turns to her and watches her, not whichever dog is nearest.
@@ -571,7 +575,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         const t=age/.58;
         ball.position.lerp(release,1-t*t);ball.position.y+=16*Math.sin(Math.PI*t);
       }
-      if(hand&&phase==='give')ball.position.lerp(palmBall(hand),ramp((age-.32)/.26)*ramp((1.15-age)/.4));
+      if(hand&&phase==='give')ball.position.lerp(palmBall(hand),ramp((age-GIVE_LATER-.32)/.26)*ramp((GIVE_TIME-age)/.4));
     }
     ball.rotation.y+=dt*(b?.weight?1:7);ball.rotation.x+=dt*2;
   }

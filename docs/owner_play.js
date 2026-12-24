@@ -244,7 +244,8 @@ export function createPlayPose(T,root,parts,legs=null){
       // Measuring the moving wrist instead delays the descent half a beat.
       if(play.underhand&&play.target)low=root.worldToLocal(ta.copy(play.target)).y-BALL_ABOVE;
       // Petting he goes down with hips and knees and keeps his back, so the shoulder drops further.
-      const petting=play.phase==='pet';
+      // So he does for a ball brought back to him: bent from the waist he lay flat in the air (owner 12/24).
+      const petting=play.phase==='pet'||play.phase==='give'&&!play.underhand;
       const depth=Math.max(.2,Math.min(1,(c.y0-(low+(petting?.55:.72)*c.len))/Math.max(1,c.y0-c.y1)));
       // Move the shoulder in sync with the hips on a low hand-off.
       // A late corrective bend at the reach limit bobs the head abruptly.
