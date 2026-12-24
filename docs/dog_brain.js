@@ -768,9 +768,10 @@ export function makeDogBrain(model, items, options={}) {
     }
     // Don't repeatedly divert a companion to the bowl for a random snack.
     // Scheduled meals and actual hunger are handled first, above.
-    if (!routine && pick < 0.82 && !(room?.life && room.needs && Traits.activity?.(room))) {
+    // A snack now and then, not every few turns: it was a fifth of 莎拉's day.
+    if (!routine && pick < 0.82 && agent.clock >= (agent.snackAt??45) && !(room?.life && room.needs && Traits.activity?.(room))) {
       const food = chooseBowlApproach(agent);
-      if (food?.point && setRoute(agent, food.point, 'walk', food.face)) { agent.nextAction = 'eat'; return; }
+      if (food?.point && setRoute(agent, food.point, 'walk', food.face)) { agent.nextAction = 'eat'; agent.snackAt=agent.clock+150; return; }
     }
     const wander = chooseWander(agent);
     if (wander && setRoute(agent, wander, 'walk')) { agent.nextAction = 'wander'; return; }
@@ -1423,7 +1424,8 @@ export function makeDogBrain(model, items, options={}) {
           else finishGoal(a);
         }
       } else if (!(bout && (a === bout.leader || a === bout.follower)) && !a.life && a.clock >= a.until) {
-        if (['rest','sit','down','stretch','eat','idle','stand','sniff'].includes(a.state)) startCycle(a);
+        if(a.state==='eat'&&life?.afterMeal?.(a,room));
+        else if (['rest','sit','down','stretch','eat','idle','stand','sniff'].includes(a.state)) startCycle(a);
       }
       pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
       pose.playArrived=!!a.play && a.pathIndex>=a.path.length;
