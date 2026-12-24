@@ -350,7 +350,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   installVoice(menu);
   let needs=true;
   const individual=document.createElement('button');
-  individual.type='button';
+  individual.type='button';individual.className='needs-toggle';
   function setNeeds(value){
     needs=value;individual.setAttribute('aria-pressed',String(value));
     individual.textContent=value?'個性開':'個性關';
@@ -359,7 +359,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   individual.onclick=()=>setNeeds(!needs);
   menu.append(individual);
   const routine=document.createElement('button');
-  routine.type='button';routine.textContent='作息關';
+  routine.type='button';routine.className='routine-toggle';routine.textContent='作息關';
   routine.setAttribute('aria-pressed','false');
   menu.append(routine);
   let daily=false,lastMinute=-1,currentBrain;
@@ -456,15 +456,19 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     grip.y+=5.5;
     return grip;
   }
+  // The view changed (indoors or out): what was going on there is over.
+  function sync(){
+    const shown=displayed();
+    if(wasFPV===fpv.active&&wasShown===shown)return;
+    cancel();show(false);wasFPV=fpv.active;wasShown=shown;
+  }
   function tick(dt){
     const {brain,enabled}=context(),shown=displayed();
     if(daily&&brain&&(brain!==currentBrain||Math.floor(Date.now()/60000)!==lastMinute)){
       currentBrain=brain;lastMinute=Math.floor(Date.now()/60000);
       brain.setRoutine?.(new Date());
     }
-    if(wasFPV!==fpv.active||wasShown!==shown){
-      cancel();show(false);wasFPV=fpv.active;wasShown=shown;
-    }
+    sync();
     const ok=!!enabled&&!brain?.guiding&&(!fpv.active||inside(player()))&&(!fpv.active||!host.querySelector('.dog-guide .toggle[aria-expanded="true"]'));
     if(ui.hidden===ok){ui.hidden=!ok;if(!ok)show(false);}
     const chaser=ok&&brain?.poses.find(p=>p.role==='follow'&&visible(p.id))?.id;
@@ -575,7 +579,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     }
     ball.rotation.y+=dt*(b?.weight?1:7);ball.rotation.x+=dt*2;
   }
-  return {tick,render,game,attend,
+  return {tick,render,game,attend,sync,
+    roomFor:()=>!fpv.active||!!inside(player()),
     // Is this dog within his hand's reach now? (`who` narrows the next frame's search to her.)
     canTouch(id){who.value=id;return !touch.hidden&&touch.dataset.id===id;},
     runCommand(action,id){who.value=id;return commands.get(action)?.();},get needs(){return needs;}};

@@ -390,7 +390,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       if(!snapshot.worldEnabled)await world.setEnabled(false);
       if(!signal.aborted){
         loadNotice.textContent='大環境載入失敗，請再試一次。';loadNotice.hidden=false;
-      }
+      }else document.getElementById('hikeClose')?.click(); // called off: the route map must not stay over the room
       return;
     }finally{
       loading.hidden=true;start.disabled=false;loadController=null;

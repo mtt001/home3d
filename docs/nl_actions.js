@@ -205,9 +205,12 @@ export function dogPet(step,ctx,ticket){
   const busy=()=>!!(fpv.ownerActivity||fpv.playBlocked);
   function pet(){
     if(!queue.length){ticket.stop=()=>{};ticket.done();return resume();}
-    const id=ids[queue[0]],until=Date.now()+1500;
+    const id=ids[queue[0]],until=Date.now()+1500,patience=Date.now()+8000;
     (function reach(){
       if(play.canTouch(id)){
+        // The petting game is a living-room one. Elsewhere walk there first, without trying and
+        // showing a refusal on the way.
+        if(!moved&&play.roomFor&&!play.roomFor())return roomier();
         again=false;
         const knelt=fpv.playOwner,game=play.runCommand('touch',id);
         child={stop(){if(game?.state==='running')game.cancel();}};
@@ -215,6 +218,8 @@ export function dogPet(step,ctx,ticket){
           if(game?.state==='running'){ticket.progress(game.detail||'摸摸中');return later(follow,200);}
           // No room to kneel here (the table beside him): go to the living room once, as when she
           // cannot reach him. A new command or a stop is not that.
+          // A dog still on her way (just called): wait for her instead of giving up.
+          if(game?.state==='fail'&&Date.now()<patience&&ctx.brain?.()?.poses?.some(p=>p.playArrived===false))return later(reach,700);
           if(game?.state==='fail'&&!moved)return roomier(game.detail);
           if(game?.state!=='done')return ticket.fail(game?.detail||'摸摸中斷了');
           // He walked off in the middle of it (a tap on the floor): leave him to it.
@@ -387,6 +392,7 @@ export function stopWalk(page=globalThis.document,later=globalThis.setTimeout){
   later(wait,100);
 }
 
+const DOG_GAMES=['sit','down','spin','call','fetch','search','meal','pet','romp'];
 export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
   // 停止 is never refused, and ends a walk too, whether or not a plan started it.
@@ -398,6 +404,13 @@ export function dispatch(step,ctx){
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
   const handled=ctx.companion?.handle(step,ctx);
   if(handled)return handled;
+  // A word for the dogs said from the overview: he goes indoors by himself, as for every activity.
+  // Not during a walk, which has its own dogs.
+  if(DOG_GAMES.includes(kind)&&!fpv.active&&fpv.setActive&&!globalThis.document?.body?.classList?.contains('journey-active')){
+    fpv.setActive(true);
+    if(!fpv.active)return explain(kind,label,'請先進入走動模式');
+    play?.sync?.();   // or its next frame would take the change of view as an end and drop the game
+  }
   if(kind==='camera')return command(label,label,t=>{
     const why=cameraChoice.pick?cameraChoice.pick(step.view):cameraChoice.set(step.view)?'':'沒有這個鏡頭';
     why?t.fail(why):t.done();

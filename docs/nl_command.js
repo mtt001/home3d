@@ -5,7 +5,7 @@ import {understand,idea,speak,createCompanion} from './companion.js';
 import {wanderPlay,afterPet} from './nl_actions.js';
 import {installActivities} from './activity_panel.js';
 import {read,createPlans,planCard,covers} from './activity_plan.js';
-import {sense,elsewhere} from './voice_sense.js';
+import {sense,elsewhere,cannot} from './voice_sense.js';
 import {examples,sayList} from './voice_examples.js';
 import {walkWord,onWalk,followWord,follow} from './say_more.js';
 import {question,answer as answerHome,facts} from './home_answers.js';
@@ -52,6 +52,8 @@ export function install(ctx){
   function interpret(text,dog=choice){
     if(plans.active&&/^(?:跳過(?:這一?步)?|下一步)$/.test(text))return {steps:[{kind:'skip-step',label:'跳過'}]};
     if(speechGuard(text)==='meal')return {options:guardedSpeech([text]).choices,error:'誰要吃飯？'};
+    const no=cannot(text);
+    if(no)return {options:no.choices,error:no.why};
     return replay?{steps:replay}:enabled?understand(text,dog,last):parse(text,dog);
   }
   const whole=text=>!replay&&chain(text)||interpret(text);
