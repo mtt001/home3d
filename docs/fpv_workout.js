@@ -256,7 +256,10 @@ export function createFormView() {
   }
   function frame(normal, {state,dt,point,yaw,orbit,clip,dislike,aspect=4/3,still=false,
       boxes,origin,dogs,tan=Math.tan(73*Math.PI/360)}) {
-    const active=!!state?.active && mode!=='follow';
+    // Follow keeps the regular camera for standing poses. Floor-supported
+    // moves need the same automatic wide framing as the other exercise views.
+    const floorSupported=!!state?.pose?.hands?.some(h=>h.floor>0);
+    const active=!!state?.active && (mode!=='follow'||floorSupported);
     if (!active && !blend) return normal;
     const elapsed=Math.max(0,Math.min(.1,dt));
     const pose=state?.pose, f=forwardOf(yaw);
