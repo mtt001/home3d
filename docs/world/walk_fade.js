@@ -40,6 +40,32 @@ export function fadeObstruction(material,{smooth=false}={}){
   return material;
 }
 
+// A section view cuts the building away with the near plane, which also reached into his shoulder or a dog's hips. The
+// party's own shaders hold such vertices just inside the near plane, in their own order; nothing else changes.
+export const NEAR_BAND=.9995; // as thin as a 24-bit depth still orders (some 4000 steps)
+const whole=new WeakSet();
+export function keepWhole(root){
+  root.traverse(o=>{
+    if(!o.material)return;
+    o.frustumCulled=false; // a part wholly nearer than the plane would be dropped before its shader runs
+    for(const material of [o.material].flat()){
+      if(whole.has(material))continue;
+      whole.add(material);
+      const compile=material.onBeforeCompile,key=material.customProgramCacheKey?.()??'';
+      material.customProgramCacheKey=()=>key+'|whole';
+      material.onBeforeCompile=function(shader,renderer){
+        compile?.call(this,shader,renderer);
+        shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+          if(gl_Position.w>0.&&gl_Position.z<-${NEAR_BAND}*gl_Position.w){
+            float nearer=-gl_Position.z/gl_Position.w-${NEAR_BAND};
+            gl_Position.z=-(${NEAR_BAND}+${(1-NEAR_BAND)*.95}*nearer/(nearer+.2))*gl_Position.w;
+          }`);
+      };
+      material.needsUpdate=true;
+    }
+  });
+}
+
 // For close passing vehicles the two dogs can be well outside the owner's
 // aperture. Blend only the foreground pixels along each individual sightline.
 export function passingVehicleFade(material){
