@@ -35,7 +35,7 @@ export function openingBoxes(T,model,cx,cy){
 // A merged street or a forest of instances has one box that some window always touches. Such a mesh gets a stand-in
 // that draws only the parts a window can show: its triangles (or instances) sorted into cells once, the visible cells
 // copied when the view changes. The original is untouched, so walking out or a lean has everything at once.
-export const CHUNK={width:800,height:300};       // cm
+export const CHUNK={width:500,height:250};       // cm
 export const HEAVY={mesh:1500,instanced:3000};   // triangles
 export const INDOOR_DETAIL=4500;                 // cm; beyond this the low tree and planting levels do from indoors
 
