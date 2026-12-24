@@ -5,6 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {clearFollowEye,followPose,wallFraction,LEVEL} from './fpv_orbit.js';
 import {createGlide} from './camera_glide.js';
 import {createAvoidance,createLensGuard,createPartitions} from './camera_occlusion.js';
+import {createChoiceView,createLeapGuard} from './camera_choice.js';
 import {station} from './owner_life.js';
 import {createNav} from './fpv_nav.js';
 import {withTree,setFestive} from './christmas_tree.js';
@@ -33,7 +34,7 @@ export function walks(){
   const go=(name,id,from)=>{const s=station(id,items,nav,from);assert.ok(s?.path?.length,'no way: '+name);out[name]=[from,...s.path];return s.path.at(-1);};
   const desk=go('rug → desk','desk',rug),kitchen=go('rug → kitchen','cook',rug);
   const bed=go('kitchen → bedroom','sleep',kitchen);go('bedroom → living room','stretch',bed);go('rug → bath','brush',rug);go('desk → balcony','balcony',desk);
-  const sink=go('rug → sink','wash',rug);go('sink → bed','sleep',sink);go('overview → sink','wash',{x:905,y:560});
+  const sink=go('rug → sink','wash',rug);go('sink → bed','sleep',sink);go('sink → desk','desk',sink);go('overview → sink','wash',{x:905,y:560});
   return out;
 }
 
@@ -67,6 +68,8 @@ export function film(T,route,{width=1376,height=1032,orbit={yaw:0,pitch:0,scale:
   const ray=new T.Raycaster(),to=new T.Vector3(),layers=(eye,x,z)=>Math.max(...[111,160].map(h=>{
     ray.far=to.set(x,h,z).distanceTo(eye)-1;ray.set(eye,to.sub(eye).normalize());return ray.intersectObjects(partitions,false).filter((v,i,all)=>all.findIndex(o=>o.object===v.object)===i).length;}));
   const between=createPartitions(M),camera=new T.PerspectiveCamera(73,width/height,2,5000),glide=createGlide(),avoidance=createAvoidance(T),guard=createLensGuard(T,camera,()=>roots);
+  // What fpv.js does last to every frame: a view that leaps is eased into, over the walls if one is between.
+  const choice=createChoiceView({clear:(x,z,dx,dz)=>wallFraction(cameraWalls,{x,y:z},dx,dz),inside:()=>true,boxes:()=>guard.boxes(),cx:0,cy:0,storage:null}),leaps=createLeapGuard();
   const feet=new T.Vector3(),dt=1/fps,out=[],prev=new T.Vector3(),look=new T.Vector3(),p=new T.Vector3();
   let yaw=frames[0].yaw;
   for(const [i,f] of frames.entries()){
@@ -77,6 +80,7 @@ export function film(T,route,{width=1376,height=1032,orbit={yaw:0,pitch:0,scale:
     const eye=new T.Vector3(f.x+view.dx,view.y,f.y+view.dz),aim=new T.Vector3(f.x+view.targetX,view.targetY,f.y+view.targetZ);
     glide.tick(dt,eye,aim,{level:view.level?LEVEL:0,clip:(t,dx,dz)=>wallFraction(outerWalls,{x:t.x,y:t.z},dx,dz)});
     if(i)clearFollowEye(eye,aim,prev,look,outerWalls,0,0,dt);
+    choice.glide(i?dt:9,leaps.key('auto',eye,aim,i?dt:9),eye,aim,i?prev:eye,i?look:aim);
     const jump=i?eye.distanceTo(prev):0,turn=i?look.clone().sub(prev).angleTo(aim.clone().sub(eye)):0;
     prev.copy(eye);look.copy(aim);
     camera.position.copy(eye);camera.lookAt(aim);camera.updateMatrixWorld(true);
@@ -84,7 +88,7 @@ export function film(T,route,{width=1376,height=1032,orbit={yaw:0,pitch:0,scale:
     const head=ndc(174).clone(),waist=ndc(95).clone(),foot=ndc(0).clone();
     const framed=v=>Math.abs(v.x)<1&&Math.abs(v.y)<1&&v.z<1;
     const d=aim.clone().sub(eye);
-    out.push({pitch:Math.atan2(-d.y,Math.hypot(d.x,d.z))*180/Math.PI,far:Math.hypot(eye.x-f.x,eye.z-f.y),
+    out.push({az:Math.atan2(eye.x-f.x,eye.z-f.y),high:eye.y,pitch:Math.atan2(-d.y,Math.hypot(d.x,d.z))*180/Math.PI,far:Math.hypot(eye.x-f.x,eye.z-f.y),
       share:(head.y-foot.y)/2,walls:layers(eye,f.x,f.y),at:[f.x,f.y],waistUp:framed(head)&&framed(waist),jump,turn:turn*180/Math.PI});
   }
   return out;
@@ -115,6 +119,24 @@ test('from room to room he is in sight nearly all the way: at most one faded par
     const s=summary(film(T,route));
     assert.ok(s.seen>=90,name+' '+JSON.stringify(s));
   }
+});
+test('walking, the lens never goes up over the walls, from the sink to the desk or the bed either',{skip:!threePath},async()=>{
+  const T=await import(pathToFileURL(threePath)),all=walks();
+  for(const [name,route] of Object.entries(all)){
+    const frames=film(T,route),high=Math.round(Math.max(...frames.map(f=>f.high))),s=summary(frames);
+    assert.ok(high<=240&&s.pitchMax<=40,name+' '+JSON.stringify({high,...s}));
+  }
+});
+test('the automatic view going round him or into his activity never flies; a change of room still does',async()=>{
+  const top=(key,aimX)=>{
+    const choice=createChoiceView({clear:()=>.5,inside:()=>true,boxes:()=>[],cx:0,cy:0,storage:null});
+    const lastEye={x:0,y:200,z:0},lastAim={x:200,y:100,z:0};let high=0;
+    for(let i=0;i<20;i++){const eye={x:400,y:180,z:100},aim={x:aimX,y:100,z:0};choice.glide(.05,key,eye,aim,lastEye,lastAim);high=Math.max(high,eye.y);}
+    return high;
+  };
+  assert.ok(top('auto~1',260)<=200,'round him or into the shot where he stopped');
+  assert.ok(top('auto~1',700)>300,'another room');
+  assert.ok(top('dog~1',260)>300,'a chosen subject');
 });
 test('a view the viewer has steered is left as they set it',{skip:!threePath},async()=>{
   const T=await import(pathToFileURL(threePath)),route=walks()['rug → desk'];

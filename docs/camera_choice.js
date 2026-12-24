@@ -49,6 +49,7 @@ export const PLACES={
   window:{eye:[880,250,165],aim:[700,40,100]}
 };
 export const GLIDE=1;            // s for a change of view
+const SAME=200;                  // cm: an aim that moved less than this is still on the same spot
 const OVER=335;                  // cm: a change of rooms goes over the walls (280), not through them
 const AZ=[30,-30,55,-55,85,-85,115,-115,150,-150,180,0].map(d=>d*Math.PI/180);
 const BAD=110, PATIENCE=.75, REST=3;
@@ -283,13 +284,16 @@ export function createChoiceView({clear,inside,boxes,cx,cy,storage=local()}){
      */
     glide(dt,key,eye,aim,lastEye,lastAim){
       if(key!==shown){
+        // The automatic view leaping while it still looks at the same spot is the lens going round a
+        // corner or into an activity's shot, not a change of room: eased, never lifted over the walls.
+        const same=key.startsWith('auto~')&&shown.startsWith('auto')&&Math.hypot(aim.x-lastAim.x,aim.z-lastAim.z)<SAME;
         shown=key;t=0;copy(from.eye,lastEye);copy(from.aim,lastAim);
         const dx=eye.x-from.eye.x,dz=eye.z-from.eye.z;
         // A wide swing takes longer: no faster than 90 degrees a second on average.
         const ax=lastAim.x-lastEye.x,ay=lastAim.y-lastEye.y,az=lastAim.z-lastEye.z, bx=aim.x-eye.x,by=aim.y-eye.y,bz=aim.z-eye.z;
         const swing=Math.acos(clamp((ax*bx+ay*by+az*bz)/(Math.hypot(ax,ay,az)*Math.hypot(bx,by,bz)||1),-1,1))*180/Math.PI;
         length=GLIDE*Math.max(1,swing/90);
-        lift=clear(from.eye.x,from.eye.z,dx,dz)<1?Math.max(0,OVER-Math.min(from.eye.y,eye.y)):0;
+        lift=!same&&clear(from.eye.x,from.eye.z,dx,dz)<1?Math.max(0,OVER-Math.min(from.eye.y,eye.y)):0;
       }
       if(t>=1)return false;
       t=Math.min(1,t+dt/length);
