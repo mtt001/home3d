@@ -91,17 +91,44 @@ function over(move) {
   sampled.set(move.id, points);
   return points;
 }
+// The limb between the body and its end counts too.
+function reach(cells, move) {
+  for (const [f, s] of over(move)) for (const k of [1/3, 2/3, 1])
+    cells.set(Math.round(f*k/4) + ',' + Math.round(s*k/4), [f*k, s*k]);
+}
+const farFirst = cells => [...cells.values()].sort((a, b) => Math.hypot(b[0], b[1]) - Math.hypot(a[0], a[1]));
 /** Where the body, hands and feet of `moves` are over the floor, on a 4 cm grid. */
 function reachCloud(key, moves) {
   if (clouds.has(key)) return clouds.get(key);
   const cells = new Map();
-  for (const move of moves()) for (const [f, s] of over(move)) for (const k of [1/3, 2/3, 1])
-    // The limb between the body and its end counts too.
-    cells.set(Math.round(f*k/4) + ',' + Math.round(s*k/4), [f*k, s*k]);
-  const cloud = [...cells.values()].sort((a, b) => Math.hypot(b[0], b[1]) - Math.hypot(a[0], a[1]));   // far first
+  for (const move of moves()) reach(cells, move);
+  const cloud = farFirst(cells);
   clouds.set(key, cloud);
   return cloud;
 }
+/**
+ * Sampling every move takes up to a second, which froze the first 健身: do it beforehand, a move at a
+ * time, whenever `later` finds the page idle.
+ */
+export function warmReach(later) {
+  const all = new Map(), home = new Map(), queue = SETS().flat(), daily = new Set(Exercises.FITNESS);
+  const step = deadline => {
+    do {
+      const move = queue.shift();
+      if (!move) {
+        if (!clouds.has('all')) clouds.set('all', farFirst(all));
+        if (!clouds.has('home')) clouds.set('home', farFirst(home));
+        return;
+      }
+      reach(all, move);
+      if (daily.has(move)) reach(home, move);
+    } while (deadline?.timeRemaining?.() > 20);
+    later(step);
+  };
+  later(step);
+}
+if (globalThis.document) setTimeout(() => warmReach(step =>
+  globalThis.requestIdleCallback ? requestIdleCallback(step, {timeout: 500}) : setTimeout(step, 60)), 4000);
 /** The patch a set of moves covers, for the dogs to stay out of: fingers and toes end a little beyond the joints. */
 export function reachSpace(moves) {
   let space = spaces.get(moves);
@@ -166,7 +193,8 @@ export function exerciseSpots(M, free, furniture, x, y, yaw) {
       return cloud.every(([ahead, left]) => floor(px + f.x*ahead - r.x*left, py + f.y*ahead - r.y*left));
     };
     const spots = workoutSpots(floor, x, y, yaw, {maxRadius: 900, limit: 6, headings, fits: (px, py, a) => clear(px, py, a) && (!view || seen(barriers, px, py, a))});
-    if (spots.length) return spots.map(spot => ({...spot, fits: (px, py) => clear(px, py, spot.yaw)}));
+    // On arrival the floor is asked again: furniture may have been moved since the search.
+    if (spots.length) return spots.map(spot => ({...spot, fits: (px, py) => { known.clear(); return clear(px, py, spot.yaw); }}));
   }
   return [];
 }
