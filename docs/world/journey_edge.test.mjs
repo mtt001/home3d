@@ -60,7 +60,8 @@ test('the lane from home keeps ~0.8 m from the kerb on route 1',()=>{
   assert.ok(mid.length>150);
   for(const s of mid){
     const d=Math.min(...lane.flatMap(r=>r.p.slice(1).map((b,i)=>near(s.p,r.p[i],b))));
-    assert.ok(d>=1.8&&d<=2.6,`lane offset ${d.toFixed(2)} at ${s.d.toFixed(0)} m`);
+    // west of the parked cars he steps up on to the concrete apron, 3.2 to 5.2 m from the line (journey_pavement.js)
+    assert.ok(d>=1.8&&d<=(s.p[0]<-165.5?4:2.6),`lane offset ${d.toFixed(2)} at ${s.d.toFixed(0)} m`);
   }
   assert.ok(length>3000);
 });

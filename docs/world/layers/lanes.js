@@ -640,8 +640,11 @@ export function laneTileContent(net,ground,tile,segs){
             return a+(k===1?h:0)+(t>u?(d-a)*t+(c-d)*u:(b-a)*u+(c-b)*t);
           });
           const grate=(a,b,h,color)=>E.quad(point(a,.06,h),point(a,.94,h),point(b,.94,h),point(b,.06,h),color);
-          grate(.32,.68,.006,COL.tyre);
-          for(let j=0;j<7;j++)grate(.335+j*.05,.355+j*.05,.009,COL.pole);
+          // A concrete rim, the dark well inside it and dull iron bars: a drain in the gutter, not a painted stripe.
+          const inset=(a,b,l,r,h,color)=>E.quad(point(a,l,h),point(a,r,h),point(b,r,h),point(b,l,h),color);
+          inset(.3,.7,.02,.98,.004,COL.kerb);
+          inset(.325,.675,.12,.88,.006,COL.tyre);
+          for(let j=0;j<6;j++)inset(.345+j*.055,.364+j*.055,.14,.86,.008,COL.track);
         }
         if(bend && side*A.nz>0 && mx>-31 && mx<-18)continue;
         if(uphill&&side*A.nz>0&&scooterBayAt(mx))continue;

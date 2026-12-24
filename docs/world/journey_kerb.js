@@ -119,7 +119,9 @@ export function createKerb(world){
     const v=across(x,z,span),least=-STONE+(STONE_GAP+PAW_HALF)/v.unit;
     if(v.s>=least)return [x,z];
     const move=(least-v.s)*v.unit;
-    return [x+v.vx*move,z+v.vz*move];
+    const to=[x+v.vx*move,z+v.vz*move];
+    // never deeper into another road than he already was (a corner, a mouth)
+    return depth(to[0],to[1])>Math.max(-KEEP,depth(x,z))?[x,z]:to;
   }
   // Where a dog may stand: the guard's own rule, then clear of the kerb stone.
   const dogKeep=(x,z,at,hold=false)=>inward(keep(x,z,at,hold,true),at);
@@ -145,7 +147,7 @@ export function createKerb(world){
     const owner=moved(target,pointAt(at));
     const from=eased?flat(prev):null,left=!!from&&apart(prev,owner)>LAG*100;
     const memo=(eased&&memos.get(prev))||{best:Infinity,since:0,out:0,through:false,passing:0,side:0};
-    if(!memo.out&&!(from&&apart(prev,owner)>NEAR*100)){memo.best=Infinity;memo.since=0;memo.through=false;}
+    if(!memo.out&&!(from&&apart(prev,owner)>NEAR*100)){memo.best=Infinity;memo.since=0;memo.through=false;memo.passing=0;}
     const clear=memo.through?null:adjust;           // no way round for a second: he squeezes past
     let want=moved(target,aim(from,...flat(target),at,hold));
     if(mate&&apart(want,mate)<ROOM){                 // the other dog has that spot: one along the path instead

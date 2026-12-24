@@ -25,6 +25,24 @@ function grid(pad){
   },at:p=>cells.get(cellKey(Math.floor(p[0]/CELL),Math.floor(p[1]/CELL)))??[]};
 }
 
+// Concrete aprons beside a lane with no mapped pavement (lanes.js draws this one, 3.0 to 5.2 m north of the line):
+// he walks on it west of the parked cars. `kerb` and `wall` are its two edges, `off` where he walks.
+export const APRONS=[{road:'road:439390361',west:-212,east:-165.5,carsTo:-95,far:-216,kerb:3,joint:3.19,wall:5.2,off:3.9,ramp:6}];
+// (x,z) on an apron's concrete: its offset north of the lane line, else null.
+export function apronAt(world,x,z){
+  for(const a of APRONS){
+    if(x<a.far||x>a.carsTo)continue;
+    const road=world.roads?.find(r=>r.id===a.road);if(!road)continue;
+    let best=null;
+    for(let i=1;i<road.p.length;i++){
+      const [t,d]=nearOn([x,z],road.p[i-1],road.p[i]);
+      if(!best||d<best.d)best={d,c:mix(road.p[i-1],road.p[i],t)};
+    }
+    if(best&&z<best.c[1]&&best.d>a.kerb&&best.d<a.wall)return {...a,off:best.d};
+  }
+  return null;
+}
+
 // The drawn pavement spans, with the two the pavement layer cuts short or leaves out.
 export function drawnSpans(world){
   const roads=new Map((world.roads??[]).map(r=>[r.id,r])),out=[];
@@ -166,6 +184,24 @@ export function pavementWalk(points,world){
     const k=Math.max(0,Math.min(1,clear/6));
     if(k)walked[i]=[p[0]+v[0]*k,p[1]+v[1]*k];
   });
+
+  for(const a of APRONS){
+    const road=world.roads?.find(r=>r.id===a.road);if(!road)continue;
+    walked.forEach((p,i)=>{
+      const w=Math.max(0,Math.min(1,(p[0]-a.west)/a.ramp,(a.east-p[0])/a.ramp));
+      if(!w)return;
+      let best=null;
+      for(let k=1;k<road.p.length;k++){
+        const [t,d]=nearOn(p,road.p[k-1],road.p[k]);
+        if(!best||d<best.d)best={d,k,c:mix(road.p[k-1],road.p[k],t)};
+      }
+      if(best.d>a.wall)return;
+      const u=road.p[best.k-1],v=road.p[best.k],l=Math.hypot(v[0]-u[0],v[1]-u[1])||1;
+      let n=[-(v[1]-u[1])/l,(v[0]-u[0])/l];if(n[1]>0)n=[-n[0],-n[1]];          // north is -z
+      const e=w*w*(3-2*w),to=[best.c[0]+n[0]*a.off,best.c[1]+n[1]*a.off];
+      walked[i]=[p[0]+(to[0]-p[0])*e,p[1]+(to[1]-p[1])*e];
+    });
+  }
 
   // A lamp, tree or post on the pavement: the line bends round it, gently, without leaving the pavement.
   const frame=p=>{
