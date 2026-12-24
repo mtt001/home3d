@@ -141,7 +141,9 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     if(s.type==='outdoor-route')paceSegment(s);
     else if(s.type==='stairs')s.duration=s.length/STAIR_CM_S;
     else{
-      const from=segments[i-1]?.type==='stairs'?STAIR_CM_S:Infinity,to=segments[i+1]?.type==='stairs'?STAIR_CM_S:Infinity;
+      // (Not on the way home: dawdling in the lobby by the stairs left the dogs under the journey panel too long.)
+      const home=i>segments.findIndex(v=>v.type==='outdoor-route');
+      const from=!home&&segments[i-1]?.type==='stairs'?STAIR_CM_S:Infinity,to=!home&&segments[i+1]?.type==='stairs'?STAIR_CM_S:Infinity;
       if(s.length&&Math.min(from,to)<Infinity){
         s.pace=createPace(s.length,d=>pointAt(s,d),[],{from,to});s.duration=s.moveDuration=s.pace.duration;
       }
