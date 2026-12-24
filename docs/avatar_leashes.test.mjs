@@ -267,7 +267,7 @@ test('leash sags when slack, goes straight as a dog lags, and has 10 segments', 
 
 test('world leashes stay attached to both hands and tips while slack and taut', { skip:!process.env.THREE_MODULE && !process.env.HOME3D_THREE_MODULE }, async () => {
   const THREE = await import(pathToFileURL(process.env.THREE_MODULE || process.env.HOME3D_THREE_MODULE).href);
-  const { createWorldLeashes } = await import('./avatar_leashes.js');
+  const { createWorldLeashes, WORLD_RINGS } = await import('./avatar_leashes.js');
   const rig = createWorldLeashes({ THREE, scene:new THREE.Scene() });
   const hands = [new THREE.Vector3(-10,100,0), new THREE.Vector3(10,100,0)];
   const ring = (mesh, index) => {
@@ -279,7 +279,7 @@ test('world leashes stay attached to both hands and tips while slack and taut', 
     const tips = [new THREE.Vector3(-30,50,gap), new THREE.Vector3(35,52,gap-5)];
     for (let frame = 0; frame < 20; frame++) rig.update({ hands, tips, taut:[taut,taut], amounts:[1,1] });
     rig.meshes.forEach((mesh, i) => {
-      const hand = ring(mesh, 0), tip = ring(mesh, 10), expectedHand = hands[i], expectedTip = tips[i];
+      const hand = ring(mesh, 0), tip = ring(mesh, WORLD_RINGS - 1), expectedHand = hands[i], expectedTip = tips[i];
       assert.ok(Math.hypot(hand[0]-expectedHand.x, hand[1]-expectedHand.y, hand[2]-expectedHand.z) < 0.01, 'hand end attached');
       assert.ok(Math.hypot(tip[0]-expectedTip.x, tip[1]-expectedTip.y, tip[2]-expectedTip.z) < 0.01, 'harness end attached');
     });
@@ -438,4 +438,34 @@ test('both dogs on one side: the ropes say so and start in that hand; one each s
     const x = [0,1,2,3,4,5].reduce((n, k) => n + p[k*3], 0) / 6;
     assert.ok(Math.abs(x - 24) < 0.1, `rope starts in the right hand (${x.toFixed(1)})`);
   }
+});
+
+test('a slack lead round his legs is a curve, not a zigzag, and keeps its ends', async t => {
+  if (!process.env.HOME3D_THREE_MODULE) return t.skip('needs Three');
+  const THREE = await import(pathToFileURL(process.env.HOME3D_THREE_MODULE));
+  const { createWorldLeashes, WORLD_RINGS } = await import('./avatar_leashes.js');
+  const V = (x,y,z) => new THREE.Vector3(x,y,z), limb = (a,b,r) => ({a:V(...a), b:V(...b), r});
+  const limbs = [limb([0,90,0],[0,115,0],13), limb([0,115,0],[0,145,0],14), limb([-9,88,0],[-10,50,12],8),
+    limb([9,88,0],[10,48,-10],8), limb([-10,50,12],[-11,8,18],5.5), limb([10,48,-10],[11,8,-22],5.5)];
+  let sharpest = 0, jitter = 0;
+  for (const tx of [-60,-45,-30,-15,0,20]) for (const tz of [20,45,70,95]) for (const hand of [[24,82,2],[-24,82,2],[21,92,-8]]) {
+    const ropes = createWorldLeashes({ THREE, scene:new THREE.Scene() }), mesh = ropes.meshes[0];
+    const run = dx => {
+      ropes.update({ hands:[V(...hand),V(...hand)], tips:[V(tx+dx,36,tz),V(40,36,60)], body:{x:0,z:0}, limbs, dt:1 });
+      const p = mesh.geometry.getAttribute('position');
+      assert.equal(p.count, WORLD_RINGS * 6);
+      return Array.from({length:WORLD_RINGS}, (_,r) => {
+        const c = V(0,0,0);
+        for (let s = 0; s < 6; s++) c.add(V(0,0,0).fromBufferAttribute(p, r*6+s));
+        return c.divideScalar(6);
+      });
+    };
+    const a = run(0), b = run(.5);
+    assert.ok(a[0].distanceTo(V(...hand)) < .01 && a.at(-1).distanceTo(V(tx,36,tz)) < .01, 'ends on hand and buckle');
+    for (let i = 1; i < a.length-1; i++)
+      sharpest = Math.max(sharpest, a[i].clone().sub(a[i-1]).angleTo(a[i+1].clone().sub(a[i])) * 180 / Math.PI);
+    a.forEach((p,i) => { jitter = Math.max(jitter, p.distanceTo(b[i])); });
+  }
+  assert.ok(sharpest < 12, `sharpest joint ${sharpest.toFixed(1)} degrees`);
+  assert.ok(jitter < 1, `moves ${jitter.toFixed(2)} cm when a dog moves 5 mm`);
 });

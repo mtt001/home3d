@@ -200,10 +200,38 @@ export function worldDogTip(THREE, root, item = {}) {
   return harness.localToWorld(new THREE.Vector3((Number(item.d)||58)*.082,(Number(item.h)||42)*.85+.55,0));
 }
 
+// A lead is computed on LEASH_RINGS nodes and drawn as a smooth curve through WORLD_RINGS rings.
+export const WORLD_RINGS=41;
+// Round off the corners that bodies and legs put into the nodes (the ends stay), then take them out of the legs again.
+export function relaxLead(nodes,limbs=null,passes=3){
+  for(let round=0;round<2;round++){
+    for(let pass=0;pass<passes;pass++){
+      let px=nodes[0].x,py=nodes[0].y,pz=nodes[0].z;
+      for(let i=1;i<nodes.length-1;i++){
+        const p=nodes[i],q=nodes[i+1],x=p.x,y=p.y,z=p.z;
+        p.x=(px+2*x+q.x)/4;p.y=(py+2*y+q.y)/4;p.z=(pz+2*z+q.z)/4;px=x;py=y;pz=z;
+      }
+    }
+    if(!limbs||round)break;
+    clearLimbs(nodes,limbs);passes=2;
+  }
+  return nodes;
+}
+// Clamped cubic B-spline: no corners, no overshoot, both ends exactly on the hand and the buckle.
+export function smoothCurve(out,nodes){
+  const n=nodes.length-1,at=(i,key)=>i<0?2*nodes[0][key]-nodes[1][key]:i>n?2*nodes[n][key]-nodes[n-1][key]:nodes[i][key];
+  for(let k=0;k<out.length;k++){
+    const u=k/(out.length-1)*n,i=Math.min(n-1,Math.floor(u)),t=u-i,s=1-t;
+    const a=s*s*s/6,b=(3*t*t*t-6*t*t+4)/6,c=(-3*t*t*t+3*t*t+3*t+1)/6,d=t*t*t/6;
+    for(const key of ['x','y','z'])out[k][key]=a*at(i-1,key)+b*at(i,key)+c*at(i+1,key)+d*at(i+2,key);
+  }
+  return out;
+}
+
 export function createWorldLeashes({THREE,scene,scale=1}) {
   const materials=[0x183b61,0xb7c84b].map(color=>new THREE.MeshStandardMaterial({color,roughness:.78}));
   const meshes=materials.map((material,i)=>{
-    const mesh=new THREE.Mesh(makeTubeGeometry(THREE),material);
+    const mesh=new THREE.Mesh(makeTubeGeometry(THREE,WORLD_RINGS),material);
     mesh.name='world-leash-'+(i?'sara':'maji');mesh.visible=false;mesh.frustumCulled=false;scene.add(mesh);return mesh;
   });
   const sides=createLeashSides(THREE,scale);
@@ -223,6 +251,10 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
   }
   const hide=()=>{sides.reset();meshes.forEach(mesh=>{mesh.visible=false;});};
   const centerSets=meshes.map(()=>Array.from({length:LEASH_RINGS},()=>new THREE.Vector3()));
+  const curves=meshes.map(()=>Array.from({length:WORLD_RINGS},()=>new THREE.Vector3()));
+  // How far bodies and legs moved each node last frame, eased so the lead does not twitch from frame to frame.
+  const offsets=meshes.map(()=>({d:new Float64Array(LEASH_RINGS*3),set:false}));
+  const free=new Float64Array(LEASH_RINGS*3);
   const sags=[0,0];
   function update({hands,tips,taut=[],amounts=[],body=null,limbs=null,dt=1/60,yaw=null,clipping=false}={}) {
     if(!hands||!tips||[...hands,...tips].length!==4||[...hands,...tips].some(p=>!p||![p.x,p.y,p.z].every(Number.isFinite))){hide();return;}
@@ -240,9 +272,28 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
       // Keep the final tangent above the buckle, even when the hand is close.
       const sag=body?Math.min(sags[i],Math.max(0,(start.y-end.y)*.19)):sags[i];
       const centers=fillLeashCenters(centerSets[i],start,end,sag,amount);
-      if(body&&amount===1)clearBodies(centers,body,tips[1-i],scale);
-      if(limbs&&amount===1)clearLimbs(centers,limbs);
-      updateTubeGeometry(mesh.geometry,centers,.74*scale);mesh.visible=true;
+      const o=offsets[i];
+      if((body||limbs)&&amount===1){
+        for(let k=0;k<LEASH_RINGS;k++){const p=centers[k];free[3*k]=p.x;free[3*k+1]=p.y;free[3*k+2]=p.z;}
+        if(body)clearBodies(centers,body,tips[1-i],scale);
+        if(limbs)clearLimbs(centers,limbs);
+        relaxLead(centers,limbs);
+        // Ease the displacement, not the lead itself: the ends never lag behind the hand or the dog. A jump
+        // (a seek, a cut) is taken at once.
+        let far=0;
+        for(let k=0;k<LEASH_RINGS;k++){
+          const p=centers[k];
+          far=Math.max(far,Math.abs(p.x-free[3*k]-o.d[3*k]),Math.abs(p.y-free[3*k+1]-o.d[3*k+1]),Math.abs(p.z-free[3*k+2]-o.d[3*k+2]));
+        }
+        const ease=!o.set||far>25*scale?1:1-Math.exp(-24*dt);
+        for(let k=0;k<LEASH_RINGS;k++){
+          const p=centers[k],j=3*k;
+          o.d[j]+=(p.x-free[j]-o.d[j])*ease;o.d[j+1]+=(p.y-free[j+1]-o.d[j+1])*ease;o.d[j+2]+=(p.z-free[j+2]-o.d[j+2])*ease;
+          p.x=free[j]+o.d[j];p.y=free[j+1]+o.d[j+1];p.z=free[j+2]+o.d[j+2];
+        }
+        o.set=true;
+      }else o.set=false;
+      updateTubeGeometry(mesh.geometry,smoothCurve(curves[i],centers),.74*scale);mesh.visible=true;
     });
   }
   function dispose(){hide();meshes.forEach(mesh=>{scene.remove(mesh);mesh.geometry.dispose();});materials.forEach(m=>m.dispose());}
