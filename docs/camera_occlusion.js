@@ -35,10 +35,10 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
     ray.intersectObjects(meshes,false,hits);
     for (const {object,distance} of hits) if (visible(object)) visit(object,distance);
   }
-  function update(meshes,feet,{seated,seatOffset=0,seatId,targets=[],dt,demonstrating=false,lens,working=false,dogs,whole}={}) {
+  function update(meshes,feet,{seated,seatOffset=0,seatId,targets=[],dt,demonstrating=false,lens,working=false,dogs,whole,refresh=false}={}) {
     const instant=dt===undefined;
     cooldown-=dt||0;
-    if (instant || cooldown<=0) {
+    if (instant || refresh || cooldown<=0) {
       cooldown=.1;
       blocked.clear();
       // In low exercise views a nearby chair back can fill the entire lens.
