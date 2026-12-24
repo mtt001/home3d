@@ -30,6 +30,33 @@ export function matchLeashHands(hands, dogs) {
   return crossed < direct ? [1, 0] : [0, 1];
 }
 
+// Which hand holds which lead on a walk: each the lead of the dog on its side of him. He changes hands only after
+// the dogs have stayed swapped for a moment, and then in one move that passes in front of him.
+export const SWAP_MARGIN=20,SWAP_WAIT=.35,SWAP_SECONDS=.7,SWAP_FRONT=18;   // cm, s, s, cm
+export function createLeashSides(THREE,scale=1){
+  let crossed=null,blend=1,wait=0;
+  const starts=[new THREE.Vector3(),new THREE.Vector3()];
+  function step(hands,tips,yaw,dt,fixed=false){
+    const rx=Math.cos(yaw),rz=Math.sin(yaw);
+    // How far 瑪吉 is to the right of 莎拉: above zero, the left hand (hands[0]) should hold 莎拉's lead.
+    const right=(tips[0].x-tips[1].x)*rx+(tips[0].z-tips[1].z)*rz;
+    if(crossed===null){crossed=!fixed&&right>0?1:0;blend=1;wait=0;}
+    if(blend<1)blend=Math.min(1,blend+Math.max(0,dt)/SWAP_SECONDS);
+    else{
+      const wrong=fixed?crossed===1:(crossed?-right:right)>SWAP_MARGIN*scale;
+      wait=wrong?wait+Math.max(0,dt):0;
+      if(wrong&&(fixed||wait>=SWAP_WAIT)){crossed^=1;blend=0;wait=0;}
+    }
+    const k=blend*blend*(3-2*blend),out=Math.sin(Math.PI*k)*SWAP_FRONT*scale;
+    for(let i=0;i<2;i++){
+      const from=hands[i^crossed^1],to=hands[i^crossed];
+      starts[i].set(from.x+(to.x-from.x)*k+Math.sin(yaw)*out,from.y+(to.y-from.y)*k,from.z+(to.z-from.z)*k-Math.cos(yaw)*out);
+    }
+    return starts;
+  }
+  return {step,reset(){crossed=null;}};
+}
+
 // Ten segments (eleven rings) per leash.
 export const LEASH_RINGS = 11;
 
@@ -177,16 +204,18 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
     const mesh=new THREE.Mesh(makeTubeGeometry(THREE),material);
     mesh.name='world-leash-'+(i?'sara':'maji');mesh.visible=false;mesh.frustumCulled=false;scene.add(mesh);return mesh;
   });
-  const hide=()=>meshes.forEach(mesh=>{mesh.visible=false;});
+  const sides=createLeashSides(THREE,scale);
+  const hide=()=>{sides.reset();meshes.forEach(mesh=>{mesh.visible=false;});};
   const centerSets=meshes.map(()=>Array.from({length:LEASH_RINGS},()=>new THREE.Vector3()));
   const sags=[0,0];
-  function update({hands,tips,taut=[],amounts=[],body=null,limbs=null,dt=1/60}={}) {
+  function update({hands,tips,taut=[],amounts=[],body=null,limbs=null,dt=1/60,yaw=null,clipping=false}={}) {
     if(!hands||!tips||[...hands,...tips].length!==4||[...hands,...tips].some(p=>!p||![p.x,p.y,p.z].every(Number.isFinite))){hide();return;}
-    const assignment=matchLeashHands(hands,tips);
+    // hands are [left,right] when his yaw is given; without it the nearer hand takes each lead.
+    const assignment=yaw===null?matchLeashHands(hands,tips):null,starts=assignment?null:sides.step(hands,tips,yaw,dt,clipping);
     meshes.forEach((mesh,i)=>{
       const amount=amounts[i]??1;
       if(amount<=0){mesh.visible=false;return;}
-      const start=hands[assignment[i]],end=tips[i];
+      const start=assignment?hands[assignment[i]]:starts[i],end=tips[i];
       // A dog that sniffs or lags pulls the rope tight; otherwise it hangs in a soft curve.
       sags[i]+=((taut[i]?0:leashSag(start.distanceTo(end),(body?145:100)*scale,26*scale))-sags[i])*(1-Math.exp(-21*dt));
       // Keep the final tangent above the buckle, even when the hand is close.
