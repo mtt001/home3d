@@ -13,7 +13,8 @@ export const lifeSteps=life=>({
   lost:step=>life.scene!==step
 });
 
-// `run`: start(step) → false when it cannot be done; busy(step); stop(step); lost(step) → something else took him.
+// `run`: start(step) → false when it cannot be done; busy(step); stop(step); lost(step) → something else took him;
+// planned(step) → the running list does it itself (activity_plan.js).
 export function createAfterSet({run,host,clock=Date.now,doc=globalThis.document}){
   let step=null,queue=[],t=0,box=null,text=null;
   if(doc?.createElement&&host?.append){
@@ -32,7 +33,7 @@ export function createAfterSet({run,host,clock=Date.now,doc=globalThis.document}
   };
   function next(){
     // Asked again at each step: a set that ends just before nine must not call a dog over after it.
-    do step=queue.shift()??null;while(step&&(!afterSteps(taipeiHour(clock())).includes(step)||!run.start(step)));
+    do step=queue.shift()??null;while(step&&(!afterSteps(taipeiHour(clock())).includes(step)||run.planned?.(step)||!run.start(step)));
     t=0;show();
   }
   const api={

@@ -1,6 +1,7 @@
 // Questions about the home, answered in one short line in the voice box (no sound): where a dog is,
 // what he is doing, what comes next, what was done today. Only from what the page already knows.
 import {storyDay} from './owner_life.js';
+import {edited} from './day_edits.js';
 import {dailyBook} from './companion_journal.js';
 
 const NOW='(?:現在|目前)?';
@@ -22,7 +23,7 @@ export function question(text){
 
 const clock=h=>String(Math.floor(h)).padStart(2,'0')+':'+String(Math.round(h%1*60)).padStart(2,'0');
 /** The line for a question; facts come from facts() below. */
-export function answer({kind,who},{dogs,walking,room,doing,plan,hour,today}){
+export function answer({kind,who},{dogs,walking,room,doing,plan,hour,today,day=storyDay}){
   if(kind==='dog'){
     const asked=/瑪吉|莎拉/.test(who)?dogs.filter(d=>d.name===who):dogs;
     if(walking)return (asked.length>1?'瑪吉跟莎拉':who)+'跟主人在外面散步';
@@ -31,8 +32,8 @@ export function answer({kind,who},{dogs,walking,room,doing,plan,hour,today}){
   if(kind==='owner')return walking?'主人在外面散步':'主人在'+(room&&room!=='全屋'?room+'・':'家・')+(doing||'自由活動');
   if(kind==='next'){
     if(plan.length)return '接下來：'+plan.slice(0,3).join('、');
-    const row=storyDay.find(r=>r[0]>hour)??storyDay[0];
-    return '照平常的作息，'+clock(row[0])+' '+row[2].replace(/\s*[A-Za-z].*$/,'');
+    const row=day.find(r=>r[0]>hour)??day[0];
+    return '照平常的作息，'+clock(row[0])+' '+row[2].replace(/\s+[A-Z][A-Za-z].*$/,'');
   }
   const done=today.filter((e,i)=>e.text!==today[i-1]?.text).slice(-3).map(e=>e.time+' '+e.text.replace(/^主人/,''));
   return done.length?'今天：'+done.join('、'):'今天還沒有記錄';
@@ -47,6 +48,7 @@ export function facts(ctx,plans){
     room:now?.querySelector('strong')?.textContent??ctx.fpv.currentRoom,doing:now?.querySelector('span')?.textContent,
     plan:plans.active?plans.items.filter(i=>i.state==='wait'||i.state==='ask').map(i=>i.label):[],
     hour:taipei.getUTCHours()+taipei.getUTCMinutes()/60,
-    today:dailyBook().read().entries
+    today:dailyBook().read().entries,
+    day:edited(storyDay)
   };
 }

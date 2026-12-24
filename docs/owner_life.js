@@ -1,4 +1,5 @@
 import {updateDining} from './life_dining.js';
+import {edited} from './day_edits.js';
 import {DAILY,isDaily,lasts,dailyShots,dailyStation,takeLeg} from './life_daily.js';
 import {isHouse,allowed,mealOf} from './life_house.js';
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
@@ -32,7 +33,8 @@ export function storyAt(ms=Date.now()){
  const preview=new URLSearchParams(globalThis.location?.search).get('lifeScene');
  if(preview){const choice=storyDay.find(row=>row[1]===preview&&!row[3]?.alone);if(choice)return choice;}
  const date=new Date(ms+8*3600000),hour=date.getUTCHours()+date.getUTCMinutes()/60;
- return storyDay.findLast(row=>hour>=row[0])||storyDay.at(-1);
+ const today=edited(storyDay,ms);   // 今天的安排
+ return today.findLast(row=>hour>=row[0])||today.at(-1);
 }
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const ease=t=>t*t*(3-2*t);
@@ -121,7 +123,7 @@ const clamp01=t=>Math.max(0,Math.min(1,t));
 
 // The 3D canvas and its zoom / auto-view buttons only move the camera. Opening or closing
 // a panel, the map header or a sheet only changes what is on screen: none of these stops him.
-const chrome='.six,.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.after-set,.plan-card,.say-list,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
+const chrome='.six,.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.after-set,.plan-card,.say-list,.day-plan,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
 export const looking=target=>target?.id==='view3d'||!!target?.closest?.(chrome);
 
 // Launch and reload open on the household routine (owner 12/22). Links that ask for a
@@ -137,6 +139,7 @@ const MEAL=40;   // s: eight mouthfuls
 export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=scheduled,wander=null}){
   let replay=null;
   const time=()=>replay??clock();
+  let goal='';   // the label of what he set out to do
   let current=null,idle=0,elapsed=0,check=0,fade=0,last=null;
   let asked=null;   // a scene the owner asked for by name holds for a few minutes, then the schedule resumes
   let held=null;    // an everyday activity another one was put in front of: taken up again afterwards
@@ -210,6 +213,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     if(!asked&&replay===null)wander?.begin();
     if(wander?.item?.kind)return;
     const [,id,label,options]=pick();
+    goal=label;
     current=begin(id);
     if(current&&options)Object.assign(current,options);
     if(current?.id==='eat')current.menu=mealOf(time());
@@ -297,6 +301,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     get pose(){return fade>0||stay||last?.carryTime!=null?last:null;},
     get activity(){return current&&elapsed>0?current:null;},
     get scene(){return current?.id??null;},   // also while he is still walking there
+    get heading(){return current&&!(elapsed>0)?goal:null;},   // set out, not there yet
     tick(dt,available,walking){
       const left=Math.hypot(drift.dx,drift.dy);
       if(left){const k=Math.max(0,1-DRIFT*dt/left);drift={dx:drift.dx*k,dy:drift.dy*k};}
