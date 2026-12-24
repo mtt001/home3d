@@ -70,7 +70,7 @@ test('real pavement preserves triangle count and surface heights when partitione
   const h2=buildPavement(world,new SpatialBatch(Counter),ground,nearest,o=>objects=o);
   assert.ok(objects.length>1);
   assert.equal(objects.reduce((n,o)=>n+o.count,0),expected);
-  assert.equal(expected,246714);
+  assert.equal(expected,224850);   // the gutter in, in-line kerb faces shared (12/25)
   for(const sw of world.sidewalks.slice(0,30)){
     const [x,z]=sw.p[0];
     assert.equal(h1(x,z),h2(x,z));

@@ -21,7 +21,7 @@ const WALK_CLEAR=30,HEAD=190,STEP=10;
 
 // 1F journey path (lift access): every waypoint with its height, densified.
 function journeyPath(access){
-  const j=createJourney({route:{p:[[0,0],[10,0]],total:10},access,toScene:(x,y,z)=>[x,y,z],toWorld:p=>p,ground:()=>0});
+  const j=createJourney({route:{p:[[0,0],[10,0]],total:10},access,toScene:(x,y,z)=>[x,y,z],toWorld:(x,y,z)=>[x,y,z],ground:()=>0});
   const pts=[];
   for(const s of j.segments)for(let i=0;i<s.points.length;i++){
     const a=s.points[i];if(a[1]>floor+1||a[1]<grade-1)continue;
@@ -48,7 +48,7 @@ function blockers(items,pts,radius=WALK_CLEAR){
 }
 
 test('courtyard route constants match the journey waypoints',()=>{
-  const pts=createJourney({route:{p:[[0,0],[10,0]],total:10},toScene:(x,y,z)=>[x,y,z],toWorld:p=>p,ground:()=>0})
+  const pts=createJourney({route:{p:[[0,0],[10,0]],total:10},toScene:(x,y,z)=>[x,y,z],toWorld:(x,y,z)=>[x,y,z],ground:()=>0})
     .segments.filter(s=>s.type==='courtyard'||s.type==='management').flatMap(s=>s.points.map(p=>[p[0],p[2]]));
   // The stretch between the gate and the courtyard bend (450,-850) is replaced by GATE_APPROACH (through the gate opening, clear of the gate wall and open leaf).
   const bend=COURT.route.findIndex(p=>p[0]===450&&p[1]===-850);
