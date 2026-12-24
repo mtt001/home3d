@@ -1314,102 +1314,203 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
 
   }
 
-  // Black hiking day pack (photo 01): a rounded shell with a back pocket, two shoulder straps over the shirt, a
-  // chest strap and a waist belt with a buckle, and a small orange clip on the left strap. One vertex-coloured
-  // mesh on the torso so it costs one draw call and the rig can hide it when the owner sits down.
+  // Black hiking day pack (photos 01 and 02): a soft body lying along the back, a front pocket, side mesh
+  // pockets with a bottle, a top handle, padded shoulder straps back to the lower corners and one buckled
+  // strap across the front. Every strap point is laid on the shirt and takes the weights of the shirt
+  // under it (aCarry 0); the body rides a bone of its own on the chest that lags a little (aCarry 1).
+  let packBind = null;
   if (torso) {
-    const ink = new THREE.Color(0x1d1f23), webbing = new THREE.Color(0x141518), pocket = new THREE.Color(0x282b30),
-      plastic = new THREE.Color(0x3c4046), orange = new THREE.Color(0xe2641f);
-    const surface = (x, y) => {   // point on the shirt's front/back surface at height y (torso space), for strap routing
-      let r = 0;
-      for (let i = 1; i < shirtProfileRef.length; i += 1) {
-        const a = shirtProfileRef[i - 1], b = shirtProfileRef[i];
-        if (y >= a.y && y <= b.y && b.y > a.y) r = a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y);
-      }
-      return r;
-    };
-    // The yoke and the shoulder sit outside the lathe profile the straps were routed on, so the
-    // webbing sank through the shirt and showed as black slivers. Lift each cross-section to the
-    // cloth that is really there.
+    const colour = hex => new THREE.Color(hex);
+    const ink = colour(0x26292f), side = colour(0x383c43), webbing = colour(0x17191d), mesh = colour(0x454a52),
+      zip = colour(0x08090a), pull = colour(0x8d939b), plastic = colour(0x41464d), orange = colour(0xe2641f),
+      steel = colour(0x93a3ae);
+    // The shirt as it is worn, in torso space, with its smooth normals.
     torso.updateWorldMatrix(true, true);
-    const cloth = [], intoTorso = torso.matrixWorld.clone().invert();
+    const intoTorso = torso.matrixWorld.clone().invert(), skin = [];
     for (const node of torso.children) {
-      if (!/smooth-shirt-torso|continuous-sleeve|shoulder-cap/.test(node.name)) continue;
-      const local = intoTorso.clone().multiply(node.matrixWorld);
-      const p = node.geometry.attributes.position, index = node.geometry.index;
+      if (!/smooth-shirt-torso|breast-pocket|pocket-flap|placket/.test(node.name)) continue;
+      const local = intoTorso.clone().multiply(node.matrixWorld), turn = new THREE.Matrix3().getNormalMatrix(local);
+      const p = node.geometry.attributes.position, n = node.geometry.attributes.normal, index = node.geometry.index;
       for (let i = 0; i < index.count; i += 3) {
-        const tri = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, index.getX(i + k)).applyMatrix4(local));
-        // Shoulder cloth only: a ray from the chest must not find the hanging forearm.
-        if (/sleeve/.test(node.name) && !tri.every((v) => v.y > .35 && Math.abs(v.x) < .56)) continue;
-        // With its bounding sphere: a ray that misses the sphere cannot hit the triangle.
-        const centre = tri[0].clone().add(tri[1]).add(tri[2]).divideScalar(3);
-        cloth.push([...tri, centre, Math.max(...tri.map((v) => v.distanceToSquared(centre))) * 1.01 + 1e-9]);
+        const at = [0, 1, 2].map(k => index.getX(i + k));
+        const tri = new THREE.Triangle(...at.map(v => new THREE.Vector3().fromBufferAttribute(p, v).applyMatrix4(local)));
+        const normals = at.map(v => new THREE.Vector3().fromBufferAttribute(n, v).applyMatrix3(turn).normalize());
+        const centre = tri.getMidpoint(new THREE.Vector3());
+        skin.push({ tri, normals, centre, radius: Math.max(centre.distanceTo(tri.a), centre.distanceTo(tri.b), centre.distanceTo(tri.c)) });
       }
     }
-    const ray = new THREE.Ray(), hit = new THREE.Vector3();
-    const clothLift = (point) => {   // how far, and which way, `point` must move to clear the cloth
-      ray.origin.set(0, Math.min(point.y, .5), .035);
-      ray.direction.copy(point).sub(ray.origin);
-      const reach = ray.direction.length();
-      ray.direction.divideScalar(reach);
-      let far = 0;
-      for (const [a, b, c, centre, radiusSq] of cloth) if (ray.distanceSqToPoint(centre) <= radiusSq && ray.intersectTriangle(a, b, c, false, hit)) far = Math.max(far, hit.distanceTo(ray.origin));
-      return { lift: far ? Math.max(0, far + .008 - reach) : 0, direction: ray.direction.clone() };
-    };
-    const ribbon = (points, width, thick, n = 24) => {
-      const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
-      const positions = [], indices = [], T = new THREE.Vector3(), N = new THREE.Vector3(), B = new THREE.Vector3(), M = new THREE.Vector3();
-      for (let i = 0; i <= n; i++) {
-        const t = i / n, c = curve.getPoint(t); curve.getTangent(t, T);
-        const r = Math.max(.3, surface(0, c.y));
-        N.set(c.x / r, Math.max(0, c.y - .62) * 3.2, (c.z - .035) / (r * .72)).normalize();
-        B.crossVectors(T, N).normalize(); M.crossVectors(B, T).normalize();
-        c.addScaledVector(M, thick / 2);
-        // Lift until all four corners clear; each has its own direction out of the body.
-        for (let pass = 0; pass < 3; pass++) {
-          let worst = { lift: 0 };
-          for (const [wb, wm] of [[1, 1], [-1, 1], [-1, -1], [1, -1], [0, -1]]) {
-            const need = clothLift(c.clone().addScaledVector(B, wb * width / 2).addScaledVector(M, wm * thick / 2));
-            if (need.lift > worst.lift) worst = need;
-          }
-          if (!worst.lift) break;
-          c.addScaledVector(worst.direction, worst.lift);
-        }
-        for (const [wb, wm] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
-          positions.push(c.x + B.x * wb * width / 2 + M.x * wm * thick / 2, c.y + B.y * wb * width / 2 + M.y * wm * thick / 2, c.z + B.z * wb * width / 2 + M.z * wm * thick / 2);
-        }
-        if (i < n) for (let j = 0; j < 4; j++) { const a = i * 4 + j, b = i * 4 + (j + 1) % 4; indices.push(a, b, a + 4, b, b + 4, a + 4); }
+    const near = new THREE.Vector3(), bary = new THREE.Vector3();
+    // The nearest point of the cloth and the way out of it there.
+    const onShirt = point => {
+      let best = Infinity, found;
+      const hit = new THREE.Vector3();
+      for (const face of skin) {
+        if (point.distanceTo(face.centre) - face.radius > best) continue;
+        face.tri.closestPointToPoint(point, near);
+        const d = near.distanceTo(point);
+        if (d < best) { best = d; found = face; hit.copy(near); }
       }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); g.setIndex(indices); g.computeVertexNormals();
-      return g;
+      found.tri.getBarycoord(hit, bary);
+      const out = new THREE.Vector3().addScaledVector(found.normals[0], bary.x).addScaledVector(found.normals[1], bary.y)
+        .addScaledVector(found.normals[2], bary.z).normalize();
+      if (out.x * hit.x + out.z * (hit.z - .035) < 0 && Math.abs(out.y) < .8) out.negate();
+      return { at: hit, out };
+    };
+    // How far back the shirt reaches at (x, y).
+    const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, 0, 1)), struck = new THREE.Vector3();
+    const backAt = (x, y) => {
+      for (const reach of [1, .9, .75, .55, .3, 0]) {
+        ray.origin.set(x * reach, Math.min(.82, Math.max(-.82, y)), -3);
+        let z = Infinity;
+        for (const { tri } of skin) if (ray.intersectTriangle(tri.a, tri.b, tri.c, false, struck)) z = Math.min(z, struck.z);
+        if (z < Infinity) return z;
+      }
+      return -.25;
+    };
+    // The back as the pack feels it: it bridges the hollow of the waist instead of following it in.
+    const rows = Array.from({ length: 33 }, (_, i) => -.8 + i * .05);
+    const columns = [-.42, -.28, -.14, 0, .14, .28, .42];
+    const depths = columns.map(x => rows.map(y => backAt(x, y)));
+    const bridged = depths.map(list => list.map((z, i) => {
+      const hull = Math.min(...list.slice(Math.max(0, i - 7), i + 8));
+      return z * .3 + hull * .7;
+    }).map((z, i, all) => Math.min(z, (all[Math.max(0, i - 1)] + z + all[Math.min(all.length - 1, i + 1)]) / 3)));
+    const contact = (x, y) => {
+      const u = Math.max(0, Math.min(columns.length - 1.001, (x + .42) / .14)), v = Math.max(0, Math.min(rows.length - 1.001, (y + .8) / .05));
+      const i = Math.floor(u), j = Math.floor(v), mix = THREE.MathUtils.lerp;
+      return mix(mix(bridged[i][j], bridged[i + 1][j], u - i), mix(bridged[i][j + 1], bridged[i + 1][j + 1], u - i), v - j) - .012;
     };
     const pieces = [];
-    const shell = loft(14, 20, (t, a) => {
-      const [u, v] = squircle(a, 3.4), e = rounded(t, .14, .09);
-      return [.4 * (1 - .07 * t) * e * u, -.36 + 1.04 * t, -.47 + .125 * (1 + .3 * (1 - t)) * e * v];
+    const straps = [];
+    const add = (geometry, color, carry = 1, matrix) => {
+      if (matrix) geometry.applyMatrix4(matrix);
+      pieces.push({ geometry, color });
+      const n = geometry.attributes.position.count;
+      geometry.userData.carry ??= new Array(n).fill(carry);
+    };
+    // Cloth shading in the vertex colours, so black still shows its form in daylight.
+    const shade = (geometry, tone) => {
+      geometry.computeVertexNormals();
+      const p = geometry.attributes.position, n = geometry.attributes.normal, colors = [];
+      for (let i = 0; i < p.count; i++) {
+        const k = tone(p.getX(i), p.getY(i), p.getZ(i), n.getY(i), n.getZ(i), i);
+        colors.push(k, k, k);
+      }
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      return geometry;
+    };
+    const daylight = (x, y, z, ny) => 1 + .42 * ny + .09 * Math.sin(17 * y + 9 * x) * Math.sin(11 * x - 5 * y) - .12 * THREE.MathUtils.smoothstep(-y, .3, .55);
+
+    // The body: 0.80 wide (28 cm), 1.26 high (44 cm), up to 0.43 deep (15 cm), heavier low down.
+    const LOW = -.56, HIGH = .70;
+    const half = t => .40 * (1 - .14 * t) * Math.pow(rounded(t, .13, .2), .55);
+    const deep = t => .40 * (1 + .14 * Math.exp(-(((t - .25) / .2) ** 2)) - .2 * t) * Math.pow(rounded(t, .12, .24), .7);
+    // A point of the outer face at height y, u from -1 (his right) to 1.
+    const outer = (u, y, lift = 0) => {
+      const t = Math.max(0, Math.min(1, (y - LOW) / (HIGH - LOW))), x = half(t) * u;
+      return new THREE.Vector3(x, y, contact(0, y) - deep(t) * Math.pow(Math.max(0, 1 - Math.abs(u) ** 3), 1 / 3) - lift);
+    };
+    const body = loft(12, 18, (t, a) => {
+      const [u, v] = squircle(a, 3), y = LOW + (HIGH - LOW) * t, x = half(t) * u, near = contact(x, y), far = contact(0, y) - deep(t);
+      const w = (1 + v) / 2;   // 0 on the outer face, 1 against the back
+      const fold = (1 - w) * (.014 * Math.sin(21 * y + 4 * u) * Math.exp(-(((t - .3) / .22) ** 2)) + .008 * Math.sin(9 * u + 6 * y));
+      return [x, y - .025 * Math.exp(-((t / .2) ** 2)) * (1 - u * u), Math.min(near, far + (near - far) * w) - fold];
     });
-    pieces.push({ geometry: shell, color: ink });
-    pieces.push({ geometry: new THREE.SphereGeometry(1, 12, 8), color: pocket, matrix: place(0, -.16, -.6, 0, 0, 0, .25, .28, .06) });
+    add(shade(body, (x, y, z, ny) => daylight(x, y, z, ny) * (Math.abs(x) > .31 ? side.r / ink.r : 1)), ink);
+    const line = (points, width, color, lift = .012) => {
+      const curve = new THREE.CatmullRomCurve3(points.map(([u, y]) => outer(u, y, lift)));
+      add(new THREE.TubeGeometry(curve, 18, width, 3), color);
+    };
+    // Main compartment zip, arching over the top.
+    line([[-.86, -.12], [-.82, .3], [-.5, .55], [0, .62], [.5, .55], [.82, .3], [.86, -.12]], .012, zip);
+    for (const u of [-.86, .86]) { const p = outer(u, -.14, .035); add(new THREE.BoxGeometry(.028, .07, .018), pull, 1, place(p.x, p.y, p.z)); }
+    // Front pocket, standing proud of the lower half, with its own zip.
+    const front = loft(6, 12, (t, a) => {
+      const [u, v] = squircle(a, 3.2), y = -.45 + .58 * t, e = Math.pow(rounded(t, .16, .16), .6);
+      const skinAt = outer(u * .7 * e, y);
+      return [skinAt.x, y, skinAt.z + .03 - Math.max(0, -v) * .11 * e];
+    });
+    add(shade(front, daylight), side);
+    const lip = [-.6, -.3, 0, .3, .6].map(u => { const p = outer(u, .03, .098 - .03 * Math.abs(u)); return p; });
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lip), 10, .011, 3), zip);
+    add(new THREE.BoxGeometry(.03, .07, .018), pull, 1, place(lip[3].x, lip[3].y - .04, lip[3].z - .014));
+    // Side pockets of stretch mesh, open at the top; a bottle stands in the right one.
     for (const sign of [-1, 1]) {
-      pieces.push({ geometry: ribbon([
-        [sign * .2, .56, -.33], [sign * .24, .76, -.2], [sign * .27, .85, .0], [sign * .285, .72, .25], [sign * .3, .42, .335],
-        [sign * .32, .08, .325], [sign * .41, -.27, .17], [sign * .45, -.48, -.1], [sign * .37, -.5, -.4]
-      ], .085, .032, 40), color: webbing });
+      const at = -.36, x = sign * half((at - LOW) / (HIGH - LOW)) * .93, z = contact(x, at) - .21;
+      const pocket = new THREE.CylinderGeometry(.105, .085, .34, 10, 2, true);
+      add(shade(pocket, (px, py, pz, ny, nz, i) => (i % 2 ? .72 : 1.12) * (py > .15 ? .6 : 1)), mesh, 1, place(x, at, z, 0, 0, 0, .9, 1, 1.25));
     }
-    const chest = [-.29, -.15, 0, .15, .29].map((x) => [x, .38, .035 + surface(x, .38) * .72 * Math.sqrt(Math.max(0, 1 - (x / surface(x, .38)) ** 2)) + .02]);
-    pieces.push({ geometry: ribbon(chest, .04, .02, 10), color: webbing });
-    pieces.push({ geometry: new THREE.BoxGeometry(.07, .06, .03), color: plastic, matrix: place(0, .38, chest[2][2] + .02) });
-    const clip = new THREE.Vector3(.285, .6, .3), up = clothLift(clip);
-    clip.addScaledVector(up.direction, up.lift + .05);
-    pieces.push({ geometry: new THREE.BoxGeometry(.045, .09, .03), color: orange, matrix: place(clip.x, clip.y, clip.z, -.5, 0, 0) });
-    // Waist belt around the shirt with a front buckle.
-    const beltY = -.6, beltR = surface(0, beltY) + .012;
-    pieces.push({ geometry: new THREE.LatheGeometry([[beltR, -.045], [beltR + .016, -.045], [beltR + .016, .045], [beltR, .045]].map(([r, y]) => new THREE.Vector2(r, y)), 24),
-      color: webbing, matrix: place(0, beltY, .035, 0, 0, 0, 1, 1, .72) });
-    pieces.push({ geometry: new THREE.BoxGeometry(.11, .075, .03), color: plastic, matrix: place(0, beltY, .035 + (beltR + .02) * .72) });
-    const packMesh = new THREE.Mesh(mergeColored(pieces), new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .78, side: THREE.DoubleSide }));
+    {
+      const x = -half(.16) * .95, z = contact(x, -.25) - .21;
+      add(new THREE.CylinderGeometry(.075, .075, .40, 10), steel, 1, place(x, -.27, z, 0, 0, .04));
+      add(new THREE.CylinderGeometry(.05, .062, .08, 8), zip, 1, place(x - .009, -.035, z, 0, 0, .04));
+    }
+    // Top handle.
+    {
+      const z = contact(0, .62) - .12;
+      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-.11, .66], [-.07, .76], [0, .785], [.07, .76], [.11, .66]]
+        .map(([x, y]) => new THREE.Vector3(x, y, z))), 10, .022, 4), webbing);
+    }
+
+    // A strap laid on the shirt along `guide`; each corner of its section finds the cloth for itself.
+    const strap = (guide, width, thick, steps, color, ends = 0) => {
+      const curve = new THREE.CatmullRomCurve3(guide.map(([x, y, z]) => new THREE.Vector3(x, y, z)), false, 'centripetal');
+      let path = Array.from({ length: steps + 1 }, (_, i) => onShirt(curve.getPoint(i / steps)));
+      let line3 = path.map(p => p.at.clone().addScaledVector(p.out, .02));
+      for (let pass = 0; pass < 2; pass++) line3 = line3.map((p, i) => i && i < steps
+        ? p.clone().multiplyScalar(2).add(line3[i - 1]).add(line3[i + 1]).multiplyScalar(.25) : p);
+      const positions = [], indices = [], carry = [], colors = [], along = new THREE.Vector3(), across = new THREE.Vector3();
+      for (let i = 0; i <= steps; i++) {
+        const c = onShirt(line3[i]);
+        along.copy(line3[Math.min(steps, i + 1)]).sub(line3[Math.max(0, i - 1)]).normalize();
+        across.crossVectors(along, c.out).normalize();
+        const w = typeof width === 'function' ? width(i / steps) : width, h = typeof thick === 'function' ? thick(i / steps) : thick;
+        // Section: two under corners on the cloth and a narrower padded top.
+        for (const [s, lift, tone] of [[-.5, .006, .8], [.5, .006, .8], [.34, .006 + h, 1.4], [-.34, .006 + h, 1.4]]) {
+          const under = onShirt(c.at.clone().addScaledVector(across, s * w).addScaledVector(c.out, .02));
+          const p = under.at.addScaledVector(under.out, lift);
+          positions.push(p.x, p.y, p.z);
+          colors.push(tone, tone, tone);
+          const fromEnd = Math.min(i, steps - i);
+          carry.push(ends && fromEnd < ends ? 1 - fromEnd / ends : 0);
+        }
+        if (i < steps) for (let j = 0; j < 4; j++) {
+          const a = i * 4 + j, b = i * 4 + (j + 1) % 4;
+          indices.push(a, a + 4, b, b, a + 4, b + 4);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setIndex(indices);
+      g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      g.computeVertexNormals();
+      g.userData.carry = carry;
+      straps.push({ start: pieces.reduce((n, piece) => n + piece.geometry.attributes.position.count, 0), steps });
+      add(g, color);
+      return path;
+    };
+    for (const s of [-1, 1]) {
+      // Padded shoulder strap: out of the top of the pack, over the shoulder, down the chest.
+      strap([[s * .19, .62, -.55], [s * .27, .80, -.40], [s * .31, .98, 0], [s * .31, .78, .45], [s * .30, .48, .60], [s * .32, .16, .55], [s * .37, -.10, .45]],
+        t => .15 - .03 * THREE.MathUtils.smoothstep(t, .75, 1), .036, 26, ink, 4);
+      // Thin webbing from its end, under the arm, back to the lower corner of the pack.
+      strap([[s * .37, -.10, .45], [s * .44, -.25, .22], [s * .46, -.36, 0], [s * .40, -.44, -.22], [s * .30, -.47, -.42]], .06, .014, 12, webbing, 0);
+    }
+    // The strap across the front, with its buckle and the loose end.
+    strap([[-.36, -.09, .48], [-.18, -.11, .55], [0, -.12, .58], [.18, -.11, .55], [.36, -.09, .48]], .065, .014, 14, webbing);
+    const buckle = onShirt(new THREE.Vector3(0, -.12, .6)).at;
+    add(new THREE.BoxGeometry(.12, .085, .03), plastic, 0, place(0, buckle.y, buckle.z + .03));
+    strap([[.09, -.14, .55], [.10, -.22, .55], [.12, -.31, .55]], .032, .008, 4, webbing);
+    const clip = onShirt(new THREE.Vector3(.31, .56, .6));
+    add(new THREE.BoxGeometry(.05, .10, .028), orange, 0, place(clip.at.x, clip.at.y, clip.at.z + .058));
+
+    const carry = pieces.flatMap(piece => piece.geometry.userData.carry);
+    const geometry = mergeColored(pieces);
+    geometry.setAttribute('aCarry', new THREE.Float32BufferAttribute(carry, 1));
+    geometry.userData.straps = straps;   // four vertices a step; the first two lie on the cloth
+    const packMesh = new THREE.SkinnedMesh(geometry, new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .72, side: THREE.DoubleSide }));
     packMesh.name = 'hike-pack'; packMesh.castShadow = packMesh.receiveShadow = true;
+    packMesh.frustumCulled = false;
     torso.add(packMesh);
     gear.pack = packMesh;
   }
@@ -1573,7 +1674,28 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       }
     }
     addTwist(THREE, bone, parts, sleeveSides, skinIndices, skinWeights, boneList, boneSlot);
+    // The pack straps are weighted as the shirt under them, so they are skinned along with it here.
+    const clothCount = positions.length / 3, packAt = gear.pack?.geometry.attributes.position;
+    for (let i = 0; i < (packAt?.count || 0); i++) {
+      positions.push(packAt.getX(i), packAt.getY(i), packAt.getZ(i));
+      const mine = shoulders.every(Boolean) ? panelWeights(packAt.getX(i), packAt.getY(i)) : [[0, 1], [0, 0], [0, 0], [0, 0]];
+      for (const [slot, w] of mine) { skinIndices.push(w > 0 ? slot : 0); skinWeights.push(w); }
+    }
     addSpine(THREE, torso, positions, skinIndices, skinWeights, boneSlot);
+    if (packAt) {
+      const bob = boneSlot(packBone(THREE, torso)), carried = gear.pack.geometry.attributes.aCarry;
+      const slots = skinIndices.splice(clothCount * 4), weights = skinWeights.splice(clothCount * 4);
+      positions.length = clothCount * 3;
+      for (let i = 0; i < packAt.count; i++) {
+        const share = carried.getX(i), list = [0, 1, 2, 3].map(k => [slots[i * 4 + k], weights[i * 4 + k]]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+        const sum = list.reduce((n, [, w]) => n + w, 0) || 1;
+        list.push([bob, share]);
+        for (let k = 0; k < 3; k++) list[k][1] *= (1 - share) / sum;
+        for (let k = 0; k < 4; k++) { slots[i * 4 + k] = list[k][1] > 0 ? list[k][0] : 0; weights[i * 4 + k] = list[k][1]; }
+      }
+      gear.pack.geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(slots, 4));
+      gear.pack.geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+    }
     const merged = new THREE.BufferGeometry();
     merged.setAttribute('uv', new THREE.Float32BufferAttribute(portraitUV, 2));
     merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -1722,6 +1844,11 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     // After a frame that redrew the shadows, a frame that does not draws the body in the previous pose: one frame behind
     // the cap and backpack, or somewhere else entirely after a jump in time.
     outfit.onBeforeRender = () => outfit.skeleton.update();
+    if (gear.pack?.geometry.attributes.skinIndex) {
+      gear.pack.updateWorldMatrix(true, false);
+      gear.pack.bind(outfit.skeleton, outfit.bindMatrix);
+      gear.pack.onBeforeRender = () => outfit.skeleton.update();
+    }
     const fit = head?.getObjectByName('head-fit');
     if (fit) return facePerformance(THREE, outfit, fit, detailed ? grain : null, mouthSurface);
   }
@@ -1783,6 +1910,21 @@ function twistBones(THREE, lower, palm, side) {
     joint.updateWorldMatrix(true, false);
     return joint;
   });
+}
+// The bone the pack body rides: on the chest, a little behind it in time, so it settles with each step.
+function packBone(THREE, torso) {
+  const joint = new THREE.Bone(); joint.name = 'hike-pack-bob';
+  torso.add(joint); joint.updateWorldMatrix(true, false);
+  const update = joint.updateMatrixWorld;
+  let lag = null;
+  joint.updateMatrixWorld = function (force) {
+    const e = torso.matrixWorld.elements, y = e[13], unit = Math.hypot(e[0], e[1], e[2]);
+    lag = lag === null || Math.abs(lag - y) > unit ? y : lag + (y - lag) * .3;
+    this.position.y = Math.max(-.022, Math.min(.022, (lag - y) / unit * .8));
+    this.updateMatrix();
+    update.call(this, force);
+  };
+  return joint;
 }
 function addSpine(THREE, torso, positions, skinIndices, skinWeights, boneSlot) {
   const slots = ['spine-base', 'spine-mid'].map(name => {
