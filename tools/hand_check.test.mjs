@@ -8,7 +8,7 @@ test('4C hands: deterministic real-rig samples track wrist improvement without l
   const audit = await auditHands();
   assert.equal(audit.sampleIntervalSeconds, 0.1);
   assert.equal(audit.perFrameIntervalSeconds, 1 / 60);
-  assert.equal(audit.rows.length, 24);
+  assert.equal(audit.rows.length, 27);
   for (const row of audit.rows) {
     assert.equal(row.status, 'supported', row.id);
     assert.equal(row.samples, 181, `${row.id}: expected inclusive 0..18 s samples`);
