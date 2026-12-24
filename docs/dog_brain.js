@@ -690,7 +690,7 @@ export function makeDogBrain(model, items, options={}) {
     if(!atGate(a.item)){a.docked=false;return;}
     // Only a dog that went in to its bowl is between the sides.
     if(a.goal?.entry)a.docked=true;
-    if(!a.docked||a.path[a.pathIndex].back)return;
+    if(!a.docked||!a.path[a.pathIndex]||a.path[a.pathIndex].back)return;
     const last=a.path[a.path.length-1];
     if(atGate(last))return;
     const gate=nav.active.find(f=>f.category==='doggate'),in_=itemPoint(gate,0,1),dx=in_.x-gate.x,dy=in_.y-gate.y;
@@ -1446,8 +1446,8 @@ export function makeDogBrain(model, items, options={}) {
         backOut(a);
         // Pivot before a sharp reversal (especially after picking up the ball).
         const next=a.path[a.pathIndex];
-        if(next.back)a.speed=Math.min(a.speed,26);
-        if(a.play&&!next.back&&Math.hypot(next.x-a.item.x,next.y-a.item.y)>1){
+        if(next?.back)a.speed=Math.min(a.speed,26);
+        if(a.play&&!next?.back&&Math.hypot(next.x-a.item.x,next.y-a.item.y)>1){
           const angle=wrap(Math.atan2(next.y-a.item.y,next.x-a.item.x)-(a.item.angle||0));
           if(Math.abs(angle)>.82){
             a.item.angle=wrap((a.item.angle||0)+clamp(angle,-dt*6,dt*6));a.speed=0;
@@ -1471,7 +1471,7 @@ export function makeDogBrain(model, items, options={}) {
             const limit=Math.min(steering,(a.state==='chase'?4:3)*dt);
             const delta=clamp(expressive?turn*(1-Math.exp(-dt*14)):turn,-limit,limit);
             steering-=Math.abs(delta);
-            if(!p.back)a.item.angle=wrap((a.item.angle||0)+delta);
+            if(!p?.back)a.item.angle=wrap((a.item.angle||0)+delta);
             a.item.x += (p.x - a.item.x) * step / d; a.item.y += (p.y - a.item.y) * step / d;
           }
           remaining -= step;
