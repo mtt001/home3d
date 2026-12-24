@@ -63,16 +63,12 @@ test('no utility pole or wire within 80 m of home or the origin, and none added 
   }
 });
 
-test('parked cars share the front batch, have four hubs each and a clear curb',()=>{
-  const hubs=layout.items.filter(o=>o.tint===0x9da2a4);
-  assert.equal(hubs.length,4*plan.cars.length);
+test('parked cars are not front-batch boxes any more, stand on their grade and clear the kerb',()=>{
+  assert.ok(!layout.items.some(o=>o.parkedCar||o.tint===0x9da2a4));
+  const built=gaps.streetGaps({ground,transform,data:data}),list=built.items;
+  assert.equal(list.length,layout.items.length);
+  assert.equal(new Set(plan.cars.map(c=>c.color)).size>=4,true);
   for(const car of plan.cars){
-    const wheels=hubs.filter(o=>{
-      const [x,z]=transform.planToWorld(o.c[0],o.c[2]);
-      return Math.hypot(x-car.x,z-car.z)<2;
-    });
-    assert.equal(wheels.length,4);
-    assert.ok(wheels.every(w=>w.finish==='front'));
     const index=lane.pts.findIndex(q=>q.x<=car.x)-1;
     assert.ok(index>=0);
     assert.equal(lane.types[-Math.sign(lane.pts[index].nz)][index].type,'none');

@@ -5,14 +5,14 @@ import {vehicleShape,closeParking} from './layers/near_vehicles.js';
 const three=process.env.HOME3D_THREE_MODULE;
 test('nearest parking keeps paint separate and fits the tread and triangle envelope',{skip:!three},async()=>{
   const T=await import(three);
-  for(const car of [true,false]){
-    const g=vehicleShape(T,car);
+  {
+    const g=vehicleShape(T);
     g.computeBoundingBox();
     assert.ok(g.index.count/3<3300);
     assert.ok(Math.abs(g.boundingBox.min.y)<1e-5);
     assert.ok(g.attributes.normal.array.every(Number.isFinite));
     assert.ok(g.attributes.paint.array.includes(1)&&g.attributes.paint.array.includes(0));
-    assert.ok(g.boundingBox.max.z<=(car?1.05:.321));
+    assert.ok(g.boundingBox.max.z<=.321);
   }
 });
 test('only four original bikes give way, including after moving back or leaving the walk',{skip:!three},async()=>{

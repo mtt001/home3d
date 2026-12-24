@@ -1,5 +1,4 @@
 import {frontageSight} from '../journey_lead_view.js';
-import {parkedDetail} from './vehicle_detail.js';
 import {fadeObstruction} from '../walk_fade.js';
 import * as verge from './entry_verge.js';
 import * as shelterLib from '../shelter.js';
@@ -7,6 +6,7 @@ import * as frontage from './street_front.js';
 import * as hill from './street_hill.js';
 import * as district from './street_district.js';
 import * as gaps from './street_gaps.js';
+import {buildParkedCars} from './parked_cars.js';
 import * as fact from './street_fact.js';
 import * as sv from './street_sv.js';
 import {frontBend} from './front_bend.js';
@@ -106,15 +106,15 @@ export function gateLayer() {
            ((x< -70 && x> -1150 && z<2440) || (z>1795 && z<2140 && x>=0 && x<2540) ||
            (z< -2340 && x<1492 && x> -360)))it.finish='paving';
       }
-      // Isolate car panels from façades and wet pavement; one extra batch
-      // preserves the standard instancing path for the rest of the street.
-      for(const it of layout.items)if(it.parkedCar)it.finish='parkedCar';
-      context.frontageSight=frontageSight(layout.items);
-      const made = buildMeshes(T, group, layout, {...palette,parkedCar:palette.front});
-      for(const m of made)if(m.name==='detail parkedCar'){
-        fadeObstruction(parkedDetail(m.material,false));
-        group.userData.parkingMesh=m;group.userData.carSlots=context.parkedBays;
-      }
+      // The camera also looks past the parked cars.
+      const bays=context.parkedBays??[];
+      context.frontageSight=frontageSight([...layout.items,...bays.map(c=>{
+        const [x,z]=t.worldToPlan(c.x,c.z);
+        return {c:[x,t.gradeCm+100*(c.y+.8-t.altitude),z],s:[430,160,172],yaw:-Math.atan2(c.tz,c.tx)};
+      })]);
+      const made = buildMeshes(T, group, layout, palette);
+      group.userData.parkedCars=buildParkedCars(T,group,bays,{origin:group.position,scale:100,
+        material:fadeObstruction(new T.MeshLambertMaterial({vertexColors:true}))});
       for(const m of made)if(m.name==='detail paving')verge.wetVerge?.(m.material,t.gradeCm);
       // Evening: lamp heads glow, with a soft pool on the ground (shared sky draws).
       for (const m of made) if (m.name === 'detail lamp'||m.name === 'detail frontLamp') duskEmissive(m, m.material, m.material.emissiveIntensity, 3);
