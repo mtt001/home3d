@@ -1584,8 +1584,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       tail.rotation.y*=1-lie;
       const floor=()=>root.matrixWorld.elements[13]+.1,axis=root.matrixWorld.elements[5];
       const down=new THREE.Vector3(),inv=new THREE.Matrix4();
-      const settle=part=>{
-        const gap=minLegY(part)-floor();
+      // The chin comes to rest only once he is mostly over: chest first, head last. Set at once, the head
+      // dropped to the cushion in one frame on lying down, and dipped into it on getting up.
+      const rest=smoothstep(.75,.995,lie);
+      const settle=(part,share=1)=>{
+        const gap=(minLegY(part)-floor())*share;
         if(!(axis>1e-6&&Number.isFinite(gap)&&gap>0))return;
         inv.copy(body.matrixWorld).invert();
         part.position.addScaledVector(down.set(0,-1,0).transformDirection(inv),gap/axis);
@@ -1598,7 +1601,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         body.position.y+=lift;
         root.updateMatrixWorld(true);
       }
-      settle(head);settle(head);
+      settle(head,rest);settle(head,rest);
       // Tail: droop about the sideways axis until it rests on the cushion, then keep it from sinking.
       let best=0,bestTop=Infinity;
       for(let a=-.9;a<=.91;a+=.15){
