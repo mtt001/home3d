@@ -1,3 +1,4 @@
+import { setClock } from './jrt_voice.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -48,7 +49,7 @@ function home(run) {
   try { run(); } finally { [globalThis.window, globalThis.document] = original; }
 }
 
-test('cancelling at any step leaves nothing under way; asked for at night it is refused', () => home(() => {
+test('cancelling at any step leaves nothing under way; asked for at night it runs', () => home(() => {
   let clock = Date.UTC(2026, 0, 1, 2);   // 10:00 in Taipei
   const life = createLife({ host: { append() {}, dataset: {} }, begin: () => job(), stop() {}, clock: () => clock });
   for (const seconds of [1, 6, 20, 40, 55]) {
@@ -60,13 +61,14 @@ test('cancelling at any step leaves nothing under way; asked for at night it is 
     assert.equal(life.pose, null);
   }
   clock = Date.UTC(2026, 0, 1, 14);   // 22:00
-  assert.equal(life.ask('vacuum'), false);
+  assert.ok(life.ask('vacuum'), 'asked for: at any hour (owner 12/25)');
+  life.cancel();
   clock = Date.UTC(2026, 0, 1, 12, 59);   // 20:59, then nine strikes while he is at it
   assert.ok(life.ask('vacuum'));
   for (let i = 0; i < 40; i++) life.tick(0.1, true, false);
   clock += 120000;
   for (let i = 0; i < 40; i++) life.tick(0.1, true, false);
-  assert.equal(life.scene, null);
+  assert.equal(life.scene, 'vacuum', 'asked for: nine o’clock does not stop it');
 }));
 
 test('瑪吉 plays at the head and 莎拉 goes away to sit; both are let go afterwards', () => {
@@ -88,6 +90,23 @@ test('瑪吉 plays at the head and 莎拉 goes away to sit; both are let go afte
   fx.tick(0.1, null, brain);
   assert.equal(ended.length, 2);
   assert.ok(ended.every(Boolean), 'never playEnd() with no token: that would end every game');
+});
+
+test('the vacuum is silent from 21:00 to 06:00 even with sound on (owner 12/25)', () => {
+  let made = 0;
+  class Audio { constructor() { made++; } createBuffer() { return { getChannelData: () => [] }; }
+    createBufferSource() { return { connect: (x) => x, start() {}, stop() {} }; }
+    createBiquadFilter() { return { frequency: {}, Q: {}, connect: (x) => x }; } createGain() { return { gain: {}, connect: (x) => x }; } }
+  const on = { querySelector: () => ({ getAttribute: () => 'true', classList: { contains: () => true } }) };
+  try {
+    for (const hour of [22.5, 2]) {
+      setClock(() => new Date(Date.UTC(2026, 0, 1) + (hour - 8) * 3600000));
+      const s = houseSound({ AudioContext: Audio }, on);
+      s.motor(true); s.ring();
+      assert.ok(!s.humming);
+    }
+    assert.equal(made, 0);
+  } finally { setClock(); }
 });
 
 test('silent unless the sound setting is on', () => {
@@ -152,6 +171,7 @@ test('tidying: each thing goes from where it lies to where it lives, one at a ti
   for (let k = 0; k < 3; k++) assert.deepEqual(thingBeat(end, k), { held: 0, home: true, hands: 0 });
 });
 test('暫停 silences the vacuum motor',()=>{
+  setClock(()=>new Date(Date.UTC(2026,0,1,4)));   // noon: at night it is silent anyway
   let hush=null,stopped=0;
   const node=()=>({gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(){},cancelScheduledValues(){},value:0},frequency:{value:0,setValueAtTime(){}},Q:{value:0},playbackRate:{value:1},connect(n){return n;},disconnect(){},start(){},stop(){stopped++;}});
   class Audio{constructor(){this.state='running';this.currentTime=0;this.sampleRate=8000;this.destination={};}
@@ -163,4 +183,5 @@ test('暫停 silences the vacuum motor',()=>{
   const s=houseSound({AudioContext:Audio,MutationObserver},doc,host);
   s.motor(true);assert.equal(s.humming,true);
   paused=true;hush();assert.equal(s.humming,false);assert.ok(stopped>0);
+  setClock();
 });

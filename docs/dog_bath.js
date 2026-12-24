@@ -1,5 +1,6 @@
 // 回家照護: bathing one dog in the bathroom and drying her there, while the other waits by and looks on.
 // Uses the petting kneel and the dogs' play holds, like dog_care.js. Nothing here costs a frame when idle.
+import {quietHours} from './jrt_voice.js';
 import {command} from './command_feedback.js';
 import {createPetRelease} from './pet_stroke.js';
 
@@ -9,7 +10,6 @@ export const TUB={x:122,y:352},SPOT={x:178,y:352},DOOR={x:262,y:466},WATCH={x:19
 export const TRAY=3;                       // the shower tray's top
 const WAY=[TUB,{x:158,y:398},{x:200,y:466},DOOR],SIDE=[WATCH,{x:200,y:466},DOOR];
 export const VIEW={aim:{x:147,y:26,z:368},eye:{x:140,y:150,z:492}};
-export const QUIET='晚上 9 點到早上 6 點不洗澡、不開吹風機，明天白天再洗';
 export const quietHour=h=>h>=21||h<6;
 const HOLDER={x:76,y:112,z:336};           // where the hand shower's hose leaves the wall
 // The 浴廁 floor in plan cm. The walking grid stops at its door, so a dog let go in there stays.
@@ -123,7 +123,6 @@ export function createBath(ctx,props=null){
   }
   function start(what,options={}){
     const b=ctx.brain(),fpv=ctx.fpv;
-    if(quietHour(ctx.hour()))return QUIET;
     if(!fpv.playOwner||!b?.playGo||b.guiding)return '請先回到室內';
     dog=options.dog??IDS[0];
     if(!pose(dog))return '狗狗目前不在場';
@@ -170,7 +169,6 @@ export function createBath(ctx,props=null){
     }
     const s=step(),fpv=ctx.fpv,owner=fpv.playOwner,b=ctx.brain();
     if(!owner||!b||b.guiding)return end('fail','目前不在室內活動');
-    if(quietHour(ctx.hour()))return end('fail',QUIET);   // 21:00 can pass in the middle of it
     if(fpv.workoutState&&s.id!=='ready')return end('fail','主人去運動了');
     if(ctx.busy?.()&&s.id!=='ready')return end('fail','主人去做別的事了');
     if(mine&&!b.ownsMove(mine))return end('fail',NAMES[dog]+'跑開了');
@@ -286,7 +284,7 @@ export function createBathProps(T,scene,cx,cy){
   const cast=rig=>{hits.length=0;ray.set(from,dir);ray.intersectObjects(skin(rig),false,hits);return hits[0];};
   function noise(on){
     const AC=globalThis.AudioContext;if(!AC)return;
-    if(!on){try{sound?.stop();}catch{}sound=null;return;}
+    if(!on||quietHours()){try{sound?.stop();}catch{}sound=null;return;}
     if(sound)return;
     ctxAudio??=new AC();ctxAudio.resume?.();
     const buf=ctxAudio.createBuffer(1,ctxAudio.sampleRate,ctxAudio.sampleRate),d=buf.getChannelData(0);
@@ -429,7 +427,6 @@ export function installBath({T,host,scene,groups,cx,cy,fpv,play,brain}){
   function run(what,dog){
     const id=IDS[dog===1?1:0],name=(what==='bath'?'洗澡':'吹毛');
     return command('bath',NAMES[id]+' → '+name,t=>{
-      if(quietHour(hour()))return t.fail(QUIET);
       if(!fpv.active)fpv.setActive(true,{avatar:true});
       if(!fpv.active)return t.fail('請先進入走動模式');
       let tries=0;

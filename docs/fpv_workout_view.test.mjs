@@ -113,3 +113,16 @@ test('all three coach presets frame the full movement envelope on landscape iPad
   }
   assert.equal(missed.length,0,missed.join(', '));
 });
+
+test('cramped floor follow reframes only the untouched orbit',()=>{
+  const close={...normal,dz:-145};
+  const frame=orbit=>{
+    const view=createFormView();
+    view.setMode('follow');
+    return view.frame(close,{state:move('pushup',1),dt:.1,point,origin,yaw,aspect,tan,
+      orbit,clip:()=>1,still:true});
+  };
+  assert.notDeepEqual(frame(still),close);
+  for(const change of [{yaw:.1},{pitch:.1},{scale:1.1},{panX:2}])
+    assert.deepEqual(frame({...still,...change}),close);
+});

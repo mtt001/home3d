@@ -20,9 +20,12 @@ export const SETTLED = 5.6;
 // where his legs swing, so a later dog keeps to its mat.
 export const EDGE = 0.9;   // seconds into going to bed: sitting on the edge, legs still down
 export const SAT_UP = 3.6;  // seconds into waking: his legs are over the side, the foot of the bed is clear
-export const bedWait = { dogs: false, spent: 0 };
+// `stir`: a dog was asked for at night (life_companions.js). He sits up on the edge so that she gets down,
+// or back up, behind him, and then lies down again.
+export const bedWait = { dogs: false, spent: 0, stir: false };
 export function heldAtEdge(elapsed, dt) {
   if (!(elapsed > 0)) bedWait.spent = 0;
+  if (bedWait.stir && elapsed > EDGE) return Math.max(EDGE, Math.min(elapsed, SETTLED - 0.3) - dt * 1.5);
   if (!bedWait.dogs || elapsed + dt <= EDGE || bedWait.spent >= 10) return elapsed + dt;
   bedWait.spent += dt;
   return Math.max(elapsed, EDGE);

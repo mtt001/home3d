@@ -96,3 +96,51 @@ test('a paused stretch can be demonstrated and retains its countdown',()=>{
   assert.ok(s.count<remaining);
   assert.equal(s.area,'stretch');
 });
+
+test('demo restores the current rep and timed countdown on exit or completion',()=>{
+  for(const [set,id,seconds] of [['core-set','kneeTouch',30],['warmup-set','warmMarch',150],['stretch-area-set',null,20]]){
+    for(const manual of [true,false]){
+      const ex=start(set);
+      if(id && ex.routine[0].id!==id) assert.ok(ex.goTo(id));
+      const {count,move,seconds:at}=tick(ex,seconds*20);
+      assert.ok(at>10);
+      assert.ok(ex.coach('slow'));
+      tick(ex,10);
+      if(manual) assert.ok(ex.coach('normal'));
+      else for(let i=0;i<800 && ex.state.playback.rate===.5;i++) ex.update(.05);
+      let s=ex.update(0);
+      assert.equal(s.playback.rate,1);
+      assert.equal(s.move,move);
+      assert.equal(s.seconds,at);
+      for(let i=0;i<400&&s.preparing;i++)s=ex.update(.05);   // eased back, not cut
+      assert.ok(Math.abs(s.count-count)<=1,`${s.count} ${count}`);
+    }
+  }
+});
+
+test('area is available to sound controls immediately on selection and reselection',()=>{
+  const ex=start();
+  for(const key of TRAINING_AREAS){
+    assert.ok(ex.goTo(key==='stretch'?'stretch-area-set':key+'-set'));
+    assert.equal(ex.state.area,key);
+    assert.ok(ex.goTo(AREAS[key].moves[1].id));
+    assert.equal(ex.state.area,key);
+  }
+  ex.goTo('fitness-set');
+  assert.equal(ex.state.area,null);
+});
+
+test('the end of a slow demonstration eases back: no joint jumps in one frame',()=>{
+  const flat=(o,k='',out={})=>{for(const [n,v] of Object.entries(o??{})){
+    if(typeof v==='number')out[k+n]=v;else if(v&&typeof v==='object')flat(v,k+n+'.',out);}return out;};
+  const far=(a,b)=>Math.max(0,...Object.keys(b).filter(k=>/^(hands|feet|hips?|pelvis)/.test(k)&&!/yaw|pitch|toe|roll/i.test(k)&&k in a).map(k=>Math.abs(a[k]-b[k])));
+  for(const id of ['squat','jacks'])for(const manual of [false,true])for(const seconds of [11,13,17]){
+    const ex=start(id);let last=null,own=0,worst=0;
+    const step=()=>{const now=flat(ex.update(1/60).pose),d=last?far(last,now):0;last=now;return d;};
+    for(let i=0;i<seconds*60;i++){const d=step();if(i>240)own=Math.max(own,d);}
+    assert.ok(ex.coach('slow'));
+    for(let i=0;i<(manual?4:12)*60;i++)worst=Math.max(worst,step());
+    if(manual){ex.coach('normal');for(let i=0;i<180;i++)worst=Math.max(worst,step());}
+    assert.ok(own>0&&worst<Math.max(6,own*1.8),`${id} ${seconds}s manual ${manual}: ${worst.toFixed(1)} against ${own.toFixed(1)}`);
+  }
+});

@@ -54,18 +54,24 @@ test('he moves on while she is coming: she is called to the new room',()=>{
   coming.clear();
 });
 
-test('nobody is called at night, at a meal, in a game, on a walk or from sleep',()=>{
+test('nobody is called at his meal, in a game or on a walk',()=>{
   const b=brain([{id:'狗-1',x:700,y:0,state:'stand'},{id:'狗-2',x:700,y:50,state:'rest'}]);
   const go=extra=>gather({brain:()=>b,fpv:fpv(),play:{game:{}},now:NOON,later(){},...extra});
-  for(const at of ['21:00','05:59','07:10','18:30'])assert.deepEqual(go({now:Date.parse('2026-12-24T'+at+':00+08:00')}),[]);
   assert.deepEqual(go({play:{game:{phase:'throw'}}}),[]);
   assert.deepEqual(go({walking:true}),[]);
   assert.deepEqual(go({fpv:fpv({ownerActivity:{id:'feed'}})}),[]);
-  assert.equal(refusal({fpv:fpv({ownerActivity:{id:'sleep'}}),now:NOON}),'sleep');
   assert.equal(b.moves.length,0);
   assert.deepEqual(go({}),['狗-1'],'a resting dog is left asleep');
   assert.equal(whereText([{id:'狗-2'}],()=>'客廳'),'莎拉睡著了');
   coming.clear();
+});
+
+test('in the night the tap wakes her and calls her too (owner 12/25)',()=>{
+  for(const at of ['22:30','02:00']){
+    const b=brain([{id:'狗-1',x:700,y:0,state:'rest'},{id:'狗-2',x:700,y:50,state:'rest'}]);
+    assert.deepEqual(gather({brain:()=>b,fpv:fpv(),play:{game:{}},now:Date.parse('2026-12-25T'+at+':00+08:00'),later(){}}),['狗-1','狗-2'],at);
+    coming.clear();
+  }
 });
 
 test('the wait runs on the frames that move the dogs, not on the wall clock',()=>{
@@ -100,10 +106,10 @@ test('she cannot walk there: the hint says so',()=>{
 
 test('a call that ends at a meal hour, or in a walk, leaves no 「吃完就來」 behind',()=>{
   const b=brain([{id:'狗-1',x:700,y:0,state:'eat'}]), queue=[];
-  gather({brain:()=>b,fpv:fpv(),play:{game:{}},now:Date.parse('2026-12-24T17:59:59.500+08:00'),later:f=>queue.push(f)});
+  gather({brain:()=>b,fpv:fpv(),play:{game:{}},now:NOON,later:f=>queue.push(f)});
   assert.ok(feeding.has('狗-1'));
-  queue.shift()();   // a second later it is 18:00: her own meal
-  assert.equal(queue.length,0);
+  b.poses[0].state='stand';
+  gather({brain:()=>b,fpv:fpv({ownerActivity:{id:'feed'}}),play:{game:{}},now:NOON,later(){}});   // the meal is put down
   assert.equal(feeding.size,0);
   assert.equal(whereText([{id:'狗-1'}],()=>'餐廳'),'瑪吉在餐廳');
 });

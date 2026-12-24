@@ -16,13 +16,9 @@ export const covers=(items,kind)=>items.some(i=>i.state!=='skip'&&(i.step.kind==
   kind!=='towel'&&i.state!=='done'&&!(i.state==='now'&&SETS.includes(i.step.kind))));
 // Done beside whatever is running: they move neither him nor the dogs.
 const BESIDE=['camera','on','off','time','dim','bright','power','curtain','outfit','coach','idea','bark'];
-const DOGS=['walk','meal','fetch','search','romp'];
-const NIGHT='夜裡狗狗在睡覺（21:00～06:00），這一步跳過';
-export const night=(ms=Date.now())=>{const h=new Date(ms+8*3600000).getUTCHours();return h>=21||h<6;};
 
 // Stories, other people, other days and questions start nothing new.
 const STORY=/昨|剛剛|剛才|上次|上禮拜|聽說|朋友|同事|醫生|老師|他們(?:說|吃|都|就)|[他她](?:說|跟我)|如果|要不要|你覺得|值得|明天|明早|下次|等一下|忘記|比較好|[嗎呢沒][?？。\s]*$/;
-const needsDogs=s=>s.dog!=null||DOGS.includes(s.kind);
 
 /** Runs the plan and shows it. `card(plan,actions)` paints; it is left out in tests. */
 let serial=0;
@@ -82,8 +78,6 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
       return paint();
     }
     away=false;
-    const shown=ctx.care?.bath?.hour?.();   // the house clock (the time-of-day slider) counts too
-    if((night(now())||shown!=null&&(shown>=21||shown<6))&&needsDogs(it.step)){it.state='skip';it.why=NIGHT;paint();return next();}
     current=it;
     ticket.progress((items.indexOf(it)+1)+'/'+items.length+' '+it.label);
     if(it.step.unclear){it.state='ask';return paint();}

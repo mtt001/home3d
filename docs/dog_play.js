@@ -1,4 +1,5 @@
 import {command,distance} from './command_feedback.js';
+import {dogCome} from './nl_actions.js';
 import {scentTrail,placeToy} from './dog_search.js';
 import {installVoice} from './jrt_voice.js';
 import {createPetStroke,createPetRelease,petHandWeight,PET_TIME,PET_LOOK} from './pet_stroke.js';
@@ -318,6 +319,20 @@ export function createDogPlay(){
     get automatic(){return auto;},set automatic(on){auto=on;idle=0;}};
 }
 
+/** Asked while he is in bed. A call leaves him lying and the dogs come to him; anything else needs him,
+ * so he gets up first. False when he is not in bed (or for 休息): carry on as usual. */
+export function fromBed(action,id,ctx,task,go,later=setTimeout){
+  const {fpv}=ctx;
+  if(action==='stop'||!/^(?:sleep|wake)$/.test(fpv.ownerActivity?.id))return false;
+  if(action==='call'){dogCome({kind:'call',dog:id==='狗-1'?0:id==='狗-2'?1:2,label:'叫過來'},{...ctx,brain:()=>ctx.brain},task);return true;}
+  fpv.releaseOwner?.();
+  (function up(){
+    if(task.state!=='running')return;
+    if(fpv.ownerSettling){task.progress('起身');return later(up,100);}
+    go();
+  })();
+  return true;
+}
 export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const game=createDogPlay(),socket=new T.Vector3();
   const ball=new T.Mesh(new T.SphereGeometry(4.3,24,16),new T.MeshStandardMaterial({color:0xf53c21,roughness:.68}));
@@ -428,6 +443,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         task=t;
         t.stop=()=>{game.automatic=false;cancel();};
         if(id&&!visible(id))return t.fail('狗狗目前不在場');
+        const go=()=>{
         if(!context().enabled)return t.fail('現在不能玩：主人正在忙或畫面不在室內，請等一下再試');
         if(action==='touch'&&touch.dataset.id!==id)return t.fail('請先靠近狗狗');
         if(action!=='touch')who.value=id;
@@ -437,6 +453,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         if(action==='stop')t.done();
         else if(placing)t.progress('點地板藏玩具');
         else if(!actor&&!game.phase)t.fail('主人走不到客廳，請移開障礙物');
+        };
+        if(!fromBed(action,id,{fpv,brain:context().brain,visible},t,go))go();
       },'play');
     };
     commands.set(btn.dataset.play,press);
