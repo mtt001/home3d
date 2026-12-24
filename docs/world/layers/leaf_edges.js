@@ -1,83 +1,105 @@
 import {fadeObstruction} from '../walk_fade.js';
 
-// One opaque spray: short folded leaves around a small irregular core.
-// No textures, alpha testing, shadow pass or per-leaf object.
-export function sprayGeometry(T){
-  const core=new T.IcosahedronGeometry(1,0).scale(.75,.52,.74);
-  const p=Array.from(core.attributes.position.array),colors=[];
-  core.dispose();
-  for(let i=0;i<p.length;i+=3){
-    const v=.94+.29*p[i+1];colors.push(v,v,v);
+// A cluster of pointed leaves with gaps between them, drawn once in code. Shades of grey: the card takes its
+// crown's colour. Clear texels keep a middle shade so that no dark fringe forms where the card is cut out.
+export function leafTexture(T,size=128){
+  const data=new Uint8Array(size*size*4);
+  for(let i=0;i<data.length;i+=4){data[i]=data[i+1]=data[i+2]=205;}
+  let state=7;
+  const next=()=>(state=(state*48271)%2147483647)/2147483647;
+  for(let n=0;n<46;n++){
+    const a=next()*Math.PI*2,r=Math.sqrt(next())*.37,cx=(.5+r*Math.cos(a))*size,cy=(.5+r*Math.sin(a))*size;
+    const turn=a+(next()-.5)*1.9,long=(.085+next()*.05)*size,wide=long*(.38+next()*.14);
+    const shade=165+Math.floor(next()*90),c=Math.cos(turn),s=Math.sin(turn);
+    for(let y=Math.max(0,Math.floor(cy-long));y<Math.min(size,cy+long);y++)
+      for(let x=Math.max(0,Math.floor(cx-long));x<Math.min(size,cx+long);x++){
+        const u=((x-cx)*c+(y-cy)*s)/long,v=((y-cy)*c-(x-cx)*s)/wide;
+        if(Math.abs(v)>1-u*u)continue;
+        const i=(y*size+x)*4,rib=Math.abs(v)<.14?.82:v>0?1:.9;
+        data[i]=data[i+1]=data[i+2]=Math.round(shade*rib);data[i+3]=255;
+      }
   }
-  for(let i=0;i<8;i++){
-    const a=i*2.4,c=Math.cos(a),s=Math.sin(a),y=Math.sin(4*a)*.55;
-    const end=[c*(1.05+i*.06),y+.08,s*(1.05+i*.06)];
-    const start=[c*.15,0,s*.15];
-    for(const sign of [-1,1]){
-      p.push(...start,.78*c+.24*sign*s,y*.54+.17,.78*s-.24*sign*c,...end);
-      const v=1.05+.20*sign+.14*y;
-      colors.push(.74,.81,.71,v,v,v,v*1.14,v*1.08,v*.95);
-    }
-  }
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  g.computeVertexNormals();return g;
+  const map=new T.DataTexture(data,size,size,T.RGBAFormat);
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.needsUpdate=true;
+  return map;
 }
 
-// Sample the actual leaf-mass faces after seasonal thinning. A pooled
-// instance buffer follows the nearest trees, independent of tile count.
-const MAX=700, BUSHES=16, SPRAYS=37;
-export function nearLeaves(T,world){
-  const m=new T.InstancedMesh(sprayGeometry(T),fadeObstruction(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})),MAX+BUSHES*SPRAYS);
-  m.name='Near crown edges';m.frustumCulled=false;m.count=0;world.root.add(m);
-  const shrubs=[],ring=[],tree=new T.Matrix4(),spray=new T.Matrix4(),tint=new T.Color(),leaf=new T.Color();
-  let revision,lastX=Infinity,lastZ=Infinity,lastFx=0,lastFz=0;
-  function place(o){
-    const {mesh,index,cx,cz}=o;
-    mesh.getMatrixAt(index,tree);mesh.getColorAt(index,tint);
-    tree.elements[12]+=cx;tree.elements[14]+=cz;
-    const {position:p,color}=mesh.geometry.attributes;
-    for(const start of mesh.geometry.userData.rims){
-      // Each 12 vertices are one sector: upper, two sides, lower.
-      for(let k=0;k<7;k++)for(const face of [0,3,9]){
-        if(m.count===MAX)return;
-        const i=start+k*12+face;
-        const x=.24*p.getX(i)+.52*p.getX(i+1)+.24*p.getX(i+2);
-        const y=.24*p.getY(i)+.52*p.getY(i+1)+.24*p.getY(i+2);
-        const z=.24*p.getZ(i)+.52*p.getZ(i+1)+.24*p.getZ(i+2);
-        const seed=Math.sin(x*41+z*37+y*51);
-        const size=.37+.13*seed;
-        spray.makeRotationY(seed*6).multiplyScalar(size).setPosition(x,y,z);
-        spray.elements[15]=1;spray.premultiply(tree);
-        m.setMatrixAt(m.count,spray);
-        leaf.fromBufferAttribute(color,i+1).multiply(tint).multiplyScalar(1.08+.16*seed);
-        m.setColorAt(m.count++,leaf);
+// One card: a unit quad turned to the camera in the vertex shader. It grows from nothing between 33 and 26 m, so
+// crossing the near limit shows no jump, and shrinks away when it is only a few of its own widths from the lens, so no spray fills the picture.
+export const CARD_GROW=[2600,3300],CARD_LENS=[1.6,5];
+export function cardMaterial(T,map){
+  const material=fadeObstruction(new T.MeshLambertMaterial({vertexColors:true,map,alphaTest:.45}));
+  const prior=material.onBeforeCompile,key=material.customProgramCacheKey?.()??'';
+  material.customProgramCacheKey=()=>'leaf-cards-v1'+key;
+  material.onBeforeCompile=function(shader,renderer){
+    prior.call(this,shader,renderer);
+    shader.vertexShader='attribute vec3 leafOut;\n'+shader.vertexShader
+      .replace('#include <beginnormal_vertex>','vec3 objectNormal=leafOut;')
+      .replace('walkView=mvPosition.xyz;',`{
+        mat4 card=modelViewMatrix*instanceMatrix;
+        vec4 centre=card*vec4(0.,0.,0.,1.);
+        float wide=length(card[0].xyz);
+        float grow=(1.-smoothstep(${CARD_GROW[0]}.,${CARD_GROW[1]}.,length(centre.xyz)))*smoothstep(wide*${CARD_LENS[0].toFixed(1)},wide*${CARD_LENS[1].toFixed(1)},-centre.z);
+        float turn=fract(sin(dot(instanceMatrix[3].xyz,vec3(12.99,78.23,37.72)))*43758.55)*6.283;
+        vec2 corner=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*position.xy;
+        mvPosition=centre+vec4(corner*wide*grow,0.,0.);
+        gl_Position=projectionMatrix*mvPosition;
       }
-    }
-  }
-  // An irregular dome over the existing skirt. Keep every tuft anchored in
-  // metres as the camera moves, including at the edge of the nearest set.
-  function bush(o){
-    for(let k=0;k<SPRAYS;k++){
-      const u=(k+.5)/SPRAYS,a=k*2.4+o.x;
-      const f=Math.sin(a*7+o.z),r=o.r*Math.sqrt(1-u*u)*(.94+.06*f);
-      const size=o.r*(.205+.045*f);
-      spray.makeRotationY(a).multiplyScalar(size);
-      spray.elements[15]=1;
-      spray.setPosition(o.x+r*Math.cos(a),o.y+o.h*u,o.z+r*.84*Math.sin(a));
-      m.setMatrixAt(m.count,spray);
-      leaf.fromArray(o.color).multiplyScalar(.69+.6*u+.16*f);
+      walkView=mvPosition.xyz;`);
+  };
+  return material;
+}
+
+// The pooled instance buffer covers every crown near the camera: mapped trees, the hill forest, the slope's
+// acacias and the lane shrubs. One draw call, two triangles a card, independent of the tile count.
+export const CARDS=7000;
+const REACH=34.5;
+export function nearLeaves(T,world){
+  const quad=new T.PlaneGeometry(1,1);
+  quad.setAttribute('color',new T.Float32BufferAttribute(new Array(12).fill(1),3));
+  const out=new T.InstancedBufferAttribute(new Float32Array(CARDS*3),3);
+  quad.setAttribute('leafOut',out);
+  const map=leafTexture(T),m=new T.InstancedMesh(quad,cardMaterial(T,map),CARDS);
+  m.name='Near crown edges';m.frustumCulled=false;m.count=0;world.root.add(m);
+  const crowns=[],tree=new T.Matrix4(),card=new T.Matrix4(),tint=new T.Color(),leaf=new T.Color(),p=new T.Vector3();
+  let revision,lastX=Infinity,lastZ=Infinity,lastFx=0,lastFz=0;
+  // A crown is an ellipsoid {x,y,z,rx,ry,rz} in metres with a colour. Cards sit on its surface, lighter on top.
+  function cover(o){
+    const s=o.size??Math.max(.5,Math.min(1.7,.42*o.rx));
+    const area=4.19*(o.rx*o.ry+o.rz*o.ry+o.rx*o.rz);
+    const n=o.cards??Math.max(8,Math.min(48,Math.round(area/(s*s*1.5))));
+    for(let k=0;k<n&&m.count<CARDS;k++){
+      const u=1-(k+.5)/n*1.7,ring=Math.sqrt(1-u*u),a=k*2.39996+o.x*3.1+o.z;
+      const h=Math.sin(k*91.7+o.x*13+o.z*7),g=Math.sin(k*47.3+o.z*11);
+      const dx=Math.cos(a)*ring,dz=Math.sin(a)*ring,reach=.98+.16*h;
+      const size=s*(1+.25*g);
+      card.makeScale(size,size,size).setPosition(o.x+dx*o.rx*reach,o.y+u*o.ry*reach,o.z+dz*o.rz*reach);
+      m.setMatrixAt(m.count,card);
+      const len=Math.hypot(dx,u+.6,dz)||1;
+      out.setXYZ(m.count,dx/len,(u+.6)/len,dz/len);
+      leaf.fromArray(o.color).multiplyScalar(.98+.34*u+.14*g);
       m.setColorAt(m.count++,leaf);
     }
   }
-  function nearest(list,o,limit,d){
-    let j=0;
-    while(j<list.length&&list[j].d<=d)j++;
-    if(j>=limit)return;
-    o.d=d;
-    for(let i=Math.min(limit-1,list.length);i>j;i--)list[i]=list[i-1];
-    list[j]=o;
+  // Mapped trees: one ellipsoid per leaf mass of the near geometry, after any winter thinning.
+  function mapped({mesh,index,cx,cz}){
+    mesh.getMatrixAt(index,tree);mesh.getColorAt(index,tint);
+    tree.elements[12]+=cx;tree.elements[14]+=cz;
+    const {position,color}=mesh.geometry.attributes,e=tree.elements;
+    const wide=Math.hypot(e[0],e[1],e[2]),tall=Math.hypot(e[4],e[5],e[6]),deep=Math.hypot(e[8],e[9],e[10]);
+    const list=[];
+    for(const start of mesh.geometry.userData.rims){
+      const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity],rgb=[0,0,0];
+      for(let i=start;i<start+84;i++){
+        const v=[position.getX(i),position.getY(i),position.getZ(i)];
+        for(let k=0;k<3;k++){lo[k]=Math.min(lo[k],v[k]);hi[k]=Math.max(hi[k],v[k]);}
+        rgb[0]+=color.getX(i)/84;rgb[1]+=color.getY(i)/84;rgb[2]+=color.getZ(i)/84;
+      }
+      p.set((lo[0]+hi[0])/2,(lo[1]+hi[1])/2,(lo[2]+hi[2])/2).applyMatrix4(tree);
+      list.push({x:p.x,y:p.y,z:p.z,rx:(hi[0]-lo[0])/2*wide,ry:(hi[1]-lo[1])/2*tall,rz:(hi[2]-lo[2])/2*deep,
+        color:[rgb[0]*tint.r*1.08,rgb[1]*tint.g*1.08,rgb[2]*tint.b*1.08]});
+    }
+    return list;
   }
   return {
     tick(x,z,fx,fz){
@@ -85,31 +107,47 @@ export function nearLeaves(T,world){
       if(!m.visible){lastX=Infinity;return;}
       if(revision===world.detailRevision&&(x-lastX)**2+(z-lastZ)**2<1.4**2&&Math.abs(fx-lastFx)+Math.abs(fz-lastFz)<.26)return;
       revision=world.detailRevision;
-      lastX=x;lastZ=z;lastFx=fx;lastFz=fz;ring.length=0;
-      for(const tile of world.layers.get('trees').loaded.values()){
-        const list=tile.children[0]?.userData.edgeTrees;
-        if(!list||!tile.visible)continue;
-        for(const o of list){
-          const dx=o.x-x,dz=o.z-z,d=dx*dx+dz*dz;
-          if(d>26**2||dx*fx+dz*fz< -3)continue;
-          nearest(ring,o,6,d);
+      lastX=x;lastZ=z;lastFx=fx;lastFz=fz;crowns.length=0;
+      // Distance to the crown's edge; crowns wholly behind the camera are left out.
+      const near=(cx,cz,r,behind=3)=>{
+        const dx=cx-x,dz=cz-z;
+        return dx*fx+dz*fz< -behind-r?null:Math.hypot(dx,dz)-r;
+      };
+      const add=(o,limit=REACH,behind)=>{const d=near(o.x,o.z,o.rx,behind);if(d!==null&&d<limit)crowns.push([d,o]);};
+      for(const tile of world.layers.get('trees')?.loaded.values()??[]){
+        if(!tile.visible)continue;
+        const group=tile.children[0];
+        for(const o of group?.userData.edgeTrees??[])
+          if(near(o.x,o.z,6)<REACH)for(const crown of mapped(o))add(crown);
+        const forest=group?.children?.find(c=>c.name==='Forest canopy');
+        if(!forest)continue;
+        // The season repaints the shared blob; the cards take the same tone.
+        const {color}=forest.geometry.attributes,base=forest.geometry.userData.base;
+        const tone=[0,1,2].map(k=>base?color.array[k]/base[k]:1);
+        for(let i=0;i<forest.count;i++){
+          forest.getMatrixAt(i,tree);
+          const e=tree.elements,ox=e[12]+forest.position.x,oz=e[14]+forest.position.z;
+          const rx=Math.hypot(e[0],e[1],e[2]);
+          if(near(ox,oz,rx)===null||Math.hypot(ox-x,oz-z)-rx>=REACH)continue;
+          forest.getColorAt(i,tint);
+          const ry=Math.hypot(e[4],e[5],e[6]);
+          add({x:ox,y:e[13]+.2*ry,z:oz,rx:rx*.94,ry:ry*1.02,rz:Math.hypot(e[8],e[9],e[10])*.94,
+            color:[tint.r*tone[0],tint.g*tone[1],tint.b*tone[2]]});
         }
       }
-      m.count=0;
-      for(const o of ring)place(o);
-      shrubs.length=0;
+      for(const id of ['landmarks'])for(const tile of world.layers.get(id)?.loaded.values()??[])
+        if(tile.visible)for(const o of tile.userData.foliage??[])add(o);
       for(const id of ['lanes','home-gate'])for(const tile of world.layers.get(id)?.loaded.values()??[]){
-        if(!tile.visible||!tile.userData.shrubs)continue;
-        for(const o of tile.userData.shrubs){
-          const dx=o.x-x,dz=o.z-z,d=dx*dx+dz*dz;
-          if(d>15**2||dx*fx+dz*fz< -1)continue;
-          nearest(shrubs,o,BUSHES,d);
-        }
+        if(!tile.visible)continue;
+        for(const o of tile.userData.shrubs??[])
+          add({x:o.x,y:o.y+o.h*.45,z:o.z,rx:o.r,ry:o.h*.55,rz:o.r*.84,color:o.color,size:o.r*.5,cards:34},15,1);
       }
-      for(const o of shrubs)bush(o);
-      m.instanceMatrix.needsUpdate=true;
+      crowns.sort((a,b)=>a[0]-b[0]);
+      m.count=0;
+      for(const [,o] of crowns){if(m.count>=CARDS)break;cover(o);}
+      m.instanceMatrix.needsUpdate=true;out.needsUpdate=true;
       if(m.instanceColor)m.instanceColor.needsUpdate=true;
     },
-    dispose(){world.root.remove(m);m.geometry.dispose();m.material.dispose();m.dispose();}
+    dispose(){world.root.remove(m);m.geometry.dispose();m.material.dispose();map.dispose();m.dispose();}
   };
 }
