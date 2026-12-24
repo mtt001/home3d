@@ -24,13 +24,15 @@ export function sniffStops(segment,attractions=[]){
       const a=segment.points[i-1],b=segment.points[i],dx=b[0]-a[0],dz=b[2]-a[2];
       const t=clamp(((point[0]-a[0])*dx+(point[2]-a[2])*dz)/(dx*dx+dz*dz||1),0,1);
       const d=Math.hypot(point[0]-a[0]-dx*t,point[2]-a[2]-dz*t);
-      if(!best||d<best.distance)best={distance:d,at:segment.lengths[i-1]+t*(segment.lengths[i]-segment.lengths[i-1]),point};
+      // side +1: where 莎拉 (dog 1) walks, -1: 瑪吉's side.
+      if(!best||d<best.distance)best={distance:d,side:Math.sign(dx*(point[2]-a[2])-dz*(point[0]-a[0])),at:segment.lengths[i-1]+t*(segment.lengths[i]-segment.lengths[i-1]),point};
     }
     if(best&&best.distance>=45&&best.distance<=350)candidates.push(best);
   }
   const stops=[];
   for(let d=18000,i=0;d<segment.length-10000;i++){
-    const eligible=candidates.filter(c=>c.at>=(stops.at(-1)?.distance??0)+15000&&
+    // A lamp or tree on the dog's own side only: she does not cross in front of him to reach one.
+    const eligible=candidates.filter(c=>c.side===(i%2?1:-1)&&c.at>=(stops.at(-1)?.distance??0)+15000&&
       c.at<=(stops.at(-1)?.distance??0)+25000&&Math.abs(c.at-d)<6000&&c.at<segment.length-10000);
     eligible.sort((a,b)=>Math.abs(a.at-d)-Math.abs(b.at-d)||a.distance-b.distance);
     const chosen=eligible[0],distance=chosen?.at??d;

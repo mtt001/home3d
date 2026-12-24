@@ -26,7 +26,7 @@ const COL={
   kerb:lin(0xb6b3aa),kerbTop:lin(0xcdcac1),
   walls:[lin(0xcdc3ae),lin(0xb5aa98),lin(0x9d6246),lin(0xd9d4c8)],wallTop:lin(0x8f897c),
   hedge:lin(0x3f7133),hedgeTop:lin(0x58903e),rail:lin(0x3d4a45),
-  pot:lin(0xb5653a),leaf:[lin(0x4d8a3c),lin(0x69a047),lin(0x3b7a49)],
+  pots:[lin(0xa4603c),lin(0x4b5258),lin(0xd6d2c8)],soil:lin(0x3a2e24),leaf:[lin(0x4d8a3c),lin(0x69a047),lin(0x3b7a49)],
   pole:lin(0x9aa0a4),mirrorRim:lin(0xe3641c),mirrorFace:lin(0xb8d0e0),mirrorBack:lin(0x6b6f72),
   white2:[1,1,1],seat:lin(0x1c1c1c),tyre:lin(0x222222),lamp:lin(0xf4e9a8)
 };
@@ -512,6 +512,25 @@ function bipyramid(E,x,y,z,r,h,col,n=6){
   }
 }
 
+// Twenty-two folded leaves spread over a dome: two triangles each, pointing out and up.
+function leafClump(E,x,y,z,r,h,col,seed){
+  for(let k=0;k<22;k++){
+    const u=(k+.5)/22,a=k*2.4+seed,q=rnd(seed,k,41),out=r*Math.sqrt(1-u*u*.8)*(.75+.35*q);
+    const c=Math.cos(a),s=Math.sin(a),base=[x+c*out*.35,y+h*u*.6,z+s*out*.35];
+    const tip=[x+c*(out+.07),y+h*u*.8+.05+.06*q,z+s*(out+.07)],w=.055+.03*q,tone=shade(col,.75+.55*u);
+    const m=base.map((v,i)=>v+(tip[i]-v)*.55);
+    E.tri(base,[m[0]-s*w,m[1]+.025,m[2]+c*w],tip,tone);E.tri(base,tip,[m[0]+s*w,m[1]+.025,m[2]-c*w],shade(tone,1.15));
+  }
+}
+// Where the gutter's next drain falls inside this stretch: one every 5 to 8 m of lane, else null.
+export function grateAt(lane,from,to,side){
+  for(let k=Math.floor(from/6.5)-1;k<=Math.ceil(to/6.5);k++){
+    const at=(k+.5)*6.5+(rnd(lane.h,k,side,31)-.5)*1.4;
+    if(at>=from&&at<to)return at;
+  }
+  return null;
+}
+
 // Foliage stays in the existing opaque lane batch. Each clump uses a
 // low faceted skirt and a smaller sunlit crown, sampled at its own grade.
 function slopePlants(E,A,B,i,ground,shrubs){
@@ -556,7 +575,7 @@ export function laneTileContent(net,ground,tile,segs){
       const x=z>0?-15.73:-14.98;
       if(tileKey(x,z)!==tile.key)continue;
       const y=ground(x,z)+(z>0?.125:.1);
-      prism(E,x,y,z,.155,.21,.36,COL.pot,COL.tyre,8);
+      prism(E,x,y,z,.155,.21,.36,COL.pots[0],COL.tyre,8);
       prism(E,x,y+.32,z,.222,.222,.045,lin(0xb7785b),COL.tyre,8);
       for(let k=0;k<7;k++){
         const a=k*Math.PI*2/7;
@@ -627,11 +646,12 @@ export function laneTileContent(net,ground,tile,segs){
       }
       for(const side of [-1,1]){
         strip(side*(w/2-.3),side*w/2,.03,shade(COL.gutter,jitter),true);
-        const sideDrain=i%2===0&&(
+        const sideDrain=(
           (lane.id==='road:420466834'&&mx>9&&mx<66&&side*A.nz>0)||
           (lane.id==='road:420466835'&&mz>-19&&mz<20&&side*A.nx<0)||
           (lane.id==='road:448349447'&&mz>-61&&mz<-31&&side*A.nx<0));
-        if(((bend||uphill)&&side*A.nz<0)||sideDrain){
+        const drain=((bend||uphill)&&side*A.nz<0)||sideDrain?grateAt(lane,A.s,B.s,side):null;
+        if(drain!=null){
           // Interpolate on the two gutter triangles, not the DEM beneath
           // them. A fresh ground sample can bury grates on a cross slope.
           const corners=[P(A,side*2.7,.03),P(A,side*3,.03),P(B,side*3,.03),P(B,side*2.7,.03)];
@@ -639,12 +659,13 @@ export function laneTileContent(net,ground,tile,segs){
             const [,b,c,d]=corners.map(pt=>pt[k]);
             return a+(k===1?h:0)+(t>u?(d-a)*t+(c-d)*u:(b-a)*u+(c-b)*t);
           });
-          const grate=(a,b,h,color)=>E.quad(point(a,.06,h),point(a,.94,h),point(b,.94,h),point(b,.06,h),color);
           // A concrete rim, the dark well inside it and dull iron bars: a drain in the gutter, not a painted stripe.
           const inset=(a,b,l,r,h,color)=>E.quad(point(a,l,h),point(a,r,h),point(b,r,h),point(b,l,h),color);
-          inset(.3,.7,.02,.98,.004,COL.kerb);
-          inset(.325,.675,.12,.88,.006,COL.tyre);
-          for(let j=0;j<6;j++)inset(.345+j*.055,.364+j*.055,.14,.86,.008,COL.track);
+          const length=Math.max(.3,B.s-A.s),half=Math.min(.5,.28/length),mid=Math.max(half,Math.min(1-half,(drain-A.s)/length));
+          const along=f=>mid+half*(2*f-1);
+          inset(along(0),along(1),.02,.98,.004,COL.kerb);
+          inset(along(.07),along(.93),.12,.88,.006,COL.tyre);
+          for(let j=0;j<6;j++)inset(along(.11+j*.136),along(.11+j*.136+.055),.14,.86,.008,COL.track);
         }
         if(bend && side*A.nz>0 && mx>-31 && mx<-18)continue;
         if(uphill&&side*A.nz>0&&scooterBayAt(mx))continue;
@@ -701,10 +722,13 @@ export function laneTileContent(net,ground,tile,segs){
     // Potted plants against the edge, kept clear of the journey strip.
     for(const pot of lanePots(lane,i,types,segs)){
       const {x,z,n}=pot,y=ground(x,z)+lift;
-      prism(E,x,y,z,.17,.2,.34,COL.pot,shade(COL.pot,.6));
-      const r=.3+rnd(lane.h,i,n)*.12,color=COL.leaf[(i+n)%3];
-      bipyramid(E,x,y+.3,z,r,.55,color);
-      shrubs.push({x,y:y+.52,z,r,h:.31,color});
+      // A round pot with a lip and dark soil, and a plant of separate leaves.
+      const clay=COL.pots[(i+n)%COL.pots.length],r=.24+rnd(lane.h,i,n)*.09,color=COL.leaf[(i+n)%3];
+      prism(E,x,y,z,.14,.19,.3,clay,COL.soil,8);
+      prism(E,x,y+.29,z,.215,.22,.045,shade(clay,1.12),COL.soil,8);
+      bipyramid(E,x,y+.3,z,r*.55,r*1.3,shade(color,.55));
+      leafClump(E,x,y+.34,z,r,r*1.7,color,i*7+n);
+      shrubs.push({x,y:y+.4,z,r:r*.9,h:r*1.3,color});
     }
   }
   // Convex mirrors (反射鏡) for the lane mouths whose pole lies in this tile.

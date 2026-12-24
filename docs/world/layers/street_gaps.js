@@ -5,6 +5,7 @@
 // The placement is a pure plan in world metres so it can be tested without Three.js.
 import {makeKit,headingYaw} from './detail_kit.js';
 import * as lanes from './lanes.js';
+import {carType} from './parked_cars.js';
 
 export const GAPS={
   laneId:'road:439390361',mainId:'road:311576793',otherId:'road:221195129',
@@ -13,7 +14,8 @@ export const GAPS={
   westFrom:-215,westTo:-100,eastFrom:30,eastTo:88,medianWest:-3.95,
   homeClear:80.7
 };
-const CAR_COLORS=[0x3c4044,0xb8bcbf,0x1b1c1e,0xe6e6e2,0x55595c,0xa7abae,0x2a2d30];
+// white, silver, black, grey, dark blue
+const CAR_COLORS=[0xe6e6e2,0xb3b8bc,0x1f2124,0x5a5f63,0x2b3f5e];
 const frac=v=>v-Math.floor(v);
 const rnd=(a,b=0)=>frac(Math.sin(a*12.9898+b*78.233)*43758.5453);
 
@@ -161,69 +163,11 @@ export function streetGaps(context){
     const x=o.x+o.tx*a-o.tz*b,z=o.z+o.tz*a+o.tx*b;
     kit.shrubs.push({x,y:ground(x,z)+y,z,r,h,color:[16,8,0].map(s=>(((color>>s&255)/255+.055)/1.055)**2.4)});
   };
-  // All panels share the existing front InstancedMesh. Use one grade per
-  // chassis so the roof, lights and windows stay aligned on the uphill bend.
-  let slot=0;
+  // The cars are built by parked_cars.js (gate.js): here only where each one stands, on one grade per chassis.
   for(const [index,c] of plan.cars.entries()){
-    const suv=!c.covered&&index%3===1;
-    const paint=c.covered?0xb9bfc2:c.color, glass=c.covered?0xb1b6b9:0x293c49;
     const height=a=>ground(c.x+c.tx*a,c.z+c.tz*a);
-    const pitch=Math.atan2(height(1.4)-height(-1.4),2.8);
-    const base=t.gradeCm+100*((height(1.4)+height(-1.4))/2-t.altitude);
-    Object.assign(c,{y:(base-t.gradeCm)/100+t.altitude,pitch,start:slot,count:0});
-    const panel=(a,b,y,len,w,h,tint,tilt=0)=>{
-      slot++;c.count++;
-      const u=a*Math.cos(pitch)-y*Math.sin(pitch);
-      const [x,z]=t.worldToPlan(c.x+c.tx*u-c.tz*b,c.z+c.tz*u+c.tx*b);
-      const mid=base+100*(y*Math.cos(pitch)+a*Math.sin(pitch));
-      kit.rbox('front',x,z,mid-h*50,mid+h*50,len*100,w*100,yaw(c.tx,c.tz),tint);
-      kit.items.at(-1).slope=pitch+tilt;
-      kit.items.at(-1).parkedCar=true;
-    };
-    panel(0,0,.38,4.2,1.61,.28,0x26292c);
-    panel(0,0,.655,4.36,1.68,.47,paint);
-    panel(1.62,0,.915,1.06,1.62,.105,paint,-.09);
-    panel(-1.78,0,.94,.74,1.63,.12,paint,.05);
-    const rise=suv ? .69:.54, roof=.91+rise;
-    const rear=suv?-1.84:-1.23, front=.57;
-    const pane=(a,b,y0,y1,offset,width,h,tint)=>{
-      panel((a+b)/2,offset,(y0+y1)/2,Math.hypot(b-a,y1-y0),width,h,tint,Math.atan2(y1-y0,b-a));
-    };
-    panel((rear+front)/2,0,.91+rise/2,front-rear,1.51,rise,glass);
-    pane(front,1.33,roof,.91,0,1.51,.06,glass);
-    pane(-1.94,rear,.91,roof,0,1.51,.06,glass);
-    panel((rear+front)/2,0,roof+.025,front-rear+.04,1.55,.076,paint);
-    if(suv)for(const b of [-.55,.55])panel(-.63,b,roof+.09,1.96,.06,.064,0x333638);
-    for(const side of [-1,1]){
-      for(const x of [-1.4,1.4]){
-        // Six narrow chords form a twelve-sided tread in the existing
-        // front batch. Stagger depths so the sidewalls never Z-fight.
-        for(let i=0;i<6;i++)panel(x,side*.752,.31,.616,.2+.001*i,.165,0x191c20,i*Math.PI/6);
-        for(let i=0;i<3;i++)panel(x,side*.858,.31,.31,.012+.001*i,.179,i?0x90989c:0x9da2a4,i*Math.PI/3);
-        panel(x,side*.867,.31,.084,.012,.084,0x515960);
-      }
-      if(c.covered)continue;
-      panel(-.15,side*.759,.91+rise/2,.088,.04,rise,0x1b2229);
-      pane(front,1.33,roof,.91,side*.757,.062,.075,paint);
-      pane(-1.94,rear,.91,roof,side*.757,.07,.09,paint);
-      panel(.78,side*.848,1.03,.07,.21,.055,0x252a30);
-      panel(.78,side*.944,1.076,.15,.165,.12,paint);
-      panel(.70,side*.944,1.076,.018,.14,.09,0x536675);
-      panel(2.181,side*.59,.74,.036,.38,.134,0xf7edcc);
-      panel(-2.18,side*.59,.774,.035,.4,.144,0xa4332e);
-
-    }
-    if(!c.covered){
-      panel(2.178,0,.455,.08,1.59,.09,0x36383a);
-      panel(2.181,0,.59,.035,.81,.19,0x24282a);
-      panel(-2.186,0,.654,.03,.55,.196,0x26292c);
-      panel(-2.206,0,.654,.015,.45,.138,0xe5e3d8);
-      panel(-2.18,0,.467,.054,1.59,.06,0x36383a);
-      for(const side of [-1,1]){
-        panel(-2.203,side*.467,.754,.016,.113,.048,0xeee2c6);
-        panel(-2.203,side*.705,.805,.016,.144,.046,0xd97929);
-      }
-    }
+    Object.assign(c,{y:(height(1.4)+height(-1.4))/2,pitch:Math.atan2(height(1.4)-height(-1.4),2.8),
+      type:c.covered?'cover':carType(index)});
   }
   // Lattice concrete wall: moss-dark panel, repeating diamond ribs, ferns on top.
   const H=GAPS.wallHigh*100;

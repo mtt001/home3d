@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {sniffStops,sniffApproach,dogAttention,nearbyDogWalker,avoidParty} from './journey_behavior.js';
 const segment={points:[[0,0,0],[100000,0,0]],lengths:[0,100000],length:100000};
 test('sniffs approach mapped trees and poles beside the path',()=>{
- const stops=sniffStops(segment,[[18200,0,100],[40500,0,-120],[60000,0,1000]]);
- assert.deepEqual(stops[0].point,[18200,0,100]);assert.equal(stops[0].distance,18200);
+ const stops=sniffStops(segment,[[18200,0,-100],[40500,0,120],[60000,0,1000]]);
+ assert.deepEqual(stops[0].point,[18200,0,-100]);assert.equal(stops[0].distance,18200);
  assert.equal(stops[1].dog,1);assert.ok(sniffApproach(stops,18100).weight>0);
  assert.equal(sniffApproach(stops,17000),null);
 });
@@ -28,8 +28,15 @@ test('a sniff only looks at the path pieces near each attraction, and finds the 
   for(let i=0;i<400;i++)points.push([i*200-30000,0,i%2*120-5000]);
   for(let i=1;i<points.length;i++)lengths.push(lengths[i-1]+Math.hypot(200,120));
   const segment={points,lengths,length:lengths.at(-1)};
-  const near=[-12000,0,-4700],far=[-12000,0,-3000];
+  const near=[-12000,0,-5180],far=[-12000,0,-7000];
   const stops=sniffStops(segment,[near,far]);
   assert.ok(stops.some(s=>s.point===near));
   assert.ok(!stops.some(s=>s.point===far));
+});
+
+test('a dog is only drawn to a lamp on its own side of him',()=>{
+  // heading +x: 莎拉 (dog 1) walks on +z, 瑪吉 (dog 0) on -z
+  const stops=sniffStops(segment,[[18200,0,100],[40500,0,-120]]);
+  assert.ok(stops.every(s=>!s.point));
+  assert.equal(stops.length,sniffStops(segment,[]).length,'she still stops to sniff the ground');
 });
