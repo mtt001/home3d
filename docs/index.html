@@ -3401,8 +3401,11 @@ const play=installDogPlay({T:THREE,host:document.getElementById('stage'),scene,g
   context:()=>({brain:dogBrain,enabled:!care?.care.active&&!cinema?.posing&&!document.getElementById('stage').dataset.dogToys&&!fpv.workoutState&&!fpv.ownerActivity&&!!dogBrain&&dogActivityEnabled&&!travelBrain&&!towerMode&&furnRoot.visible&&
     !document.body.classList.contains('journey-active')&&!xrSession.isPresenting()&&!fpv.playBlocked&&!windowLean?.busy&&
     document.getElementById('stage').clientWidth>0})});
+// Read now: the address is tidied before the care has loaded.
+const cameHome=new URLSearchParams(location.search).get('worldReturn')==='1';
 loadOptional('./dog_care.js').then(m=>{
-  care=m?.installCare?.({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,play,brain:()=>dogBrain,
+  care=m?.installCare?.({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,play,brain:()=>dogBrain,cameHome,
+    door:()=>openRoot.userData.openEntry?.().then(()=>setTimeout(()=>openRoot.userData.closeEntry?.(),2500)),
     wetNow:()=>document.getElementById('weatherRain')?.value==='rain'});
   globalThis.__care=care;   // debug / screenshot hook
 }).catch(e=>console.warn('dog care',e));
