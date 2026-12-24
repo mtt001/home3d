@@ -169,15 +169,15 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     watch(it,dt);
   }
 
-  function begin(steps){
+  function begin(steps,hold=false){
     let handle;
-    items=steps.map(item);paused=false;ask=null;first=true;
+    items=steps.map(item);paused=hold;ask=null;first=true;
     command('plan:'+ ++serial,'連續指令',t=>{
       ticket=t;handle=t;
       t.stop=()=>{ticket=null;drop();items=[];finish('cancel');};
       ctx.fpv.holdLife?.(true);last=now();
       timer=every(tick,200);
-      next();
+      if(hold)paint();else next();
     },'nlPlan');
     return Object.assign(()=>handle.cancel(),{ticket:handle});
   }
@@ -241,7 +241,18 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     paused=false;first=false;next();paint();
     return handle;
   }
-  return {go,cancel,tick,actions,get active(){return active();},get items(){return items;},get paused(){return paused;},get ask(){return ask;}};
+  // 「等一下再做」: into the list, after whatever else is there; alone, it waits for 繼續.
+  function later(steps,previous){
+    if(!active()){previous?.();return begin(steps,true);}
+    const it=current;
+    if(it){drop();items.splice(items.indexOf(it),1);items.push(Object.assign(it,{state:'wait',why:''}));}
+    else{const held=items.find(i=>i.state==='wait'||i.state==='ask');if(held)items.push(...items.splice(items.indexOf(held),1));}
+    if(waiting()<2)paused=true;
+    else next();
+    paint();
+    return Object.assign(()=>cancel(),{ticket});
+  }
+  return {go,later,cancel,tick,actions,get active(){return active();},get items(){return items;},get paused(){return paused;},get ask(){return ask;}};
 }
 
 const MARK={wait:'○',now:'▶',ask:'？',done:'✓',skip:'－'};
