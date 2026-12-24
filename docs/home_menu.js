@@ -275,6 +275,7 @@ export function installMenu(ctx,controls,project){
     if(tab==='more')row('可以這樣說',()=>{close();window.dispatchEvent(new Event('home3d:say-list'));});
     if(!item||item.owner)for(const [label,s] of links[tab]||[])shortcut(label,s);
     if(tab==='more'){
+      if(q('.fpv-cardboard-toggle:not([hidden])'))shortcut('Cardboard 分屏','.fpv-cardboard-toggle');
       row('室內平面圖',()=>{close();stage.toggleAttribute('data-map');}).setAttribute('aria-pressed',stage.hasAttribute('data-map'));
       row('網站資訊與技術文件',()=>{close();q('#homeInfo').open=true;});
       row('恢復預設',confirmReset);
