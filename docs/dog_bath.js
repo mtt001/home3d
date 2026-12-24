@@ -89,7 +89,11 @@ export function createBath(ctx,props=null){
     if(t&&t.state==='running'){
       t.stop=()=>{if(pending===t)pending=null;};
       // Done once both are out of the bathroom, so the next command finds them free.
-      if(state==='done'&&leaving.length){pending=t;t.progress('狗狗走出浴室');}
+      if(state==='done'&&leaving.length){
+        pending=t;t.progress('狗狗走出浴室');
+        // Only the walk out is left: the next 洗澡 or 吹毛 is a new command, not this one tapped twice.
+        t.key='bath:'+kind+':'+dog;
+      }
       else if(state==='done')t.done();else if(state==='cancel')t.cancel();else t.fail(reason);
     }
     if(state==='done')ctx.resume?.(before);

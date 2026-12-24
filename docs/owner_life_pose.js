@@ -53,16 +53,14 @@ export function hands(id,t){
 
 // Hands working close to the chest: without a tuck the elbows drift up behind the back.
 const HANDWORK=new Set(['balcony','brew','coffee','bowls']);   // not feed: its side grips fix the wrists
-// Worst measured, eligible activities from task F's 0.1 s real-rig baseline.
-const WRIST_LIMITED=new Set(['brew','fridge']);
 // Elbow shape per hand (12/23): only the elbow moves here, so the forearm lines up with the
 // hand without sending the elbow further back. [tuck, out, relax], fitted on the rig.
 const ELBOW=new URLSearchParams(globalThis.location?.search).get('lifeElbow')==='off'?{}:{
-  coffeeL:[.9,-.06,.38],coffeeR:[-.15,-.12,0],fridgeR:[0,-.3,1],bowlsR:[1,0,.5],feedR:[.18,-.12,.27],
-  feedL:[.2,-.25,.33],cookL:[.27,-.09,.48],cookR:[-.2,.05,.07],
+  coffeeL:[.9,-.06,.38],coffeeR:[-.15,-.12,0],bowlsR:[1,0,.5],feedR:[.18,-.12,.27],
+  feedL:[.2,-.25,.33],cookL:[.27,-.09,.48],cookR:[-.2,.05,.07],eatR:[.9,-.14,0],
 };
 
-function build(T,id,extra,root,head){
+function build(T,id,extra,root,head,menu){
   let dinner,book,mug,saucer,type,pad;
   const group=new T.Group(),left=new T.Group(),right=new T.Group(),base=new T.Group();
   group.add(left,right,base);
@@ -145,7 +143,7 @@ function build(T,id,extra,root,head){
   const parts={base,left,right,box,cup,mesh,root,head};
   const brush=brushing&&head&&id==='brush'&&toothbrush(T,parts,root,head);
   const update=!brush&&extendedLife&&(nightProps(T,id,parts)||kitchen(T,id,parts));
-  const bite=dinner&&extendedLife&&bites&&head&&dinnerBite(T,parts);
+  const bite=dinner&&extendedLife&&bites&&head&&dinnerBite(T,parts,menu);
   const reader=pad?head&&padGaze(T,root,head,left):book&&watchBook&&head&&readerGaze(T,root,head,left);
   const remote=id==='tv'&&remoteEnabled&&makeRemote(T,parts);
   return {type,remote,reader,pad,bite,group,left,right,base,update,dinner,book,mug,saucer,brush};
@@ -187,9 +185,9 @@ export function lifeRig(T,root,arms,model){
       previous=(daily??=dailyRig(T,root,arms,model))(pose,x,z,yaw,seated);
       return;
     }
-    const {id,t,weight,extra}=pose,key=id+extra;
+    const {id,t,weight,extra}=pose,key=id+extra+(pose.menu?.food??'');
     if(!cache.has(key)){
-      const prop=build(T,id,extra,root,head);cache.set(key,prop);root.add(prop.group);
+      const prop=build(T,id,extra,root,head,pose.menu);cache.set(key,prop);root.add(prop.group);
     }
     const prop=cache.get(key);
     const {group,left,right,base,update}=prop;
@@ -223,7 +221,7 @@ export function lifeRig(T,root,arms,model){
       hand[1]+=11*page.lift;
       hand[2]+=10*page.lift;
     }
-    dinner??=prop.dinner;
+    if(prop.dinner)dinner=prop.dinner;
     if(prop.bite)prop.bite.plan(pose,points,arms);
     const plates=dinner&&plateMotion(pose,points);
     const motion=plates||(dinner?bowlMotion(pose,points):null);
@@ -238,7 +236,7 @@ export function lifeRig(T,root,arms,model){
     // The dispenser waits low and a little beyond a straight arm: he stoops
     // for it, so the hand meets it wherever the idle sway has his shoulders.
     const low=grip||(id==='feed'&&grasp(pose,1,points[1]));
-    const bend=low ? (counter ? .55 : .17)*(1-low.lift)*low.reach : finish?.lean??motion?.lean;
+    const bend=low ? (counter?.30:.17)*(1-low.lift)*low.reach : finish?.lean??motion?.lean;
     if(spine&&bend){
       target.set(1,0,0).applyQuaternion(root.quaternion);
       arms.turn(spine,lean.setFromAxisAngle(target,-bend*weight));
@@ -314,14 +312,16 @@ export function lifeRig(T,root,arms,model){
       const handReach=(!i&&support?.reach!=null)?support.reach:contact?.reach;
       const reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(handReach??1));
       const holding=!i&&support&&support.weight>0;
+      // What he eats with is rigid in the hand, so the hand goes to where its tip is wanted.
+      if(i&&prop.bite){
+        const lift=contact?.lift??1;
+        if(lift>0)target.lerp(prop.bite.wrist(lift,weight,dinner.bowl,prop.wrist??=new T.Vector3()),lift);
+      }
       const palmWeight=holding?support.weight:prop.bite?(contact?.grip??1):palms&&!i?palms.brace:remote?.pick??milk?.wrist??milk?.pick??1;
       const elbow=ELBOW[i?id+'R':id+'L'];
       // Keep the free elbow in until the palm rotates to support the cup.
       const braceCup=counter&&!i?drink.brace:1;
-      const wristLimits=WRIST_LIMITED.has(id)?{flexion:74.5,extension:69.5,side:29.5}:
-        id==='balcony'?{fixedGrip:true,swivel:i ? .72 : 1.1}:
-        id==='brush'||id==='coffee'?{fixedGrip:true}:null;
-      arms.reachTo(target,side,{hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*(elbow[1]-.16*(1-braceCup)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup:i?0:(milk?.relaxL??0)});
+      arms.reachTo(target,side,{hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:palmWeight,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*(elbow[1]-.16*(1-braceCup)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup:i?0:(milk?.relaxL??0)});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);
@@ -367,19 +367,16 @@ export function lifeRig(T,root,arms,model){
         if(counter||extra==='dinner')target.set(x,y,-z).applyQuaternion(base.quaternion).add(base.position);
         p.position.lerp(target,1-((!i&&support?support.hold:carrying?.hold)??contact.hold));
       }
-      if(i&&prop.bite)prop.bite.place(contact?.lift??1,weight,dinner.bowl);
+      if(i&&prop.bite)prop.bite.place(contact?.lift??1,weight,dinner.bowl,arms.sides.R.palm);
       if(carrying||counter)p.scale.setScalar(1);
       else if(extra==='dinner'){
-        for(const part of p.children)part.material.opacity=weight;
+        for(const part of p.children)if(part.material)part.material.opacity=weight;
       }else p.scale.setScalar(weight);
     }
     if(id==='sleep'||id==='wake'){
       rest.apply(pose);
       sleeper?.support(pose);
-      if(id==='wake'){
-        greet?.(pose);
-        for(const arm of [arms.sides.L,arms.sides.R])if(arm?.palm&&arm.fore&&arm.arm)arms.limitWrist?.(arm,{});
-      }
+      if(id==='wake')greet?.(pose);
       blanket.update(pose);
       for(const side of ['L','R']){
         const palm=arms.sides[side].palm;

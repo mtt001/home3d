@@ -1,5 +1,6 @@
 import {updateDining} from './life_dining.js';
 import {DAILY,isDaily,lasts,dailyShots,dailyStation,takeLeg} from './life_daily.js';
+import {isHouse,allowed,mealOf} from './life_house.js';
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee} from './life_saucer.js';
@@ -45,7 +46,7 @@ export function station(id,items,nav,start){
   const byId=name=>visible.find(i=>i.id===name);
   const plant=visible.find(i=>i.category==='plant');
   const table=visible.find(i=>i.category==='table'&&/餐桌/.test(i.name));
-  if(id==='drink'||id==='phone'||id==='towel')return dailyStation(id,items,nav,start);
+  if(isDaily(id)&&id!=='music')return dailyStation(id,items,nav,start);
   const item=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId('廚房-7'),brew:byId(CORNER_ID),bowls:byId(CORNER_ID),cook:byId('廚房-6'),desk:byId('書桌-1'),
     water:plant||byId('客廳-4'),stretch:byId('客廳-4'),eat:table||byId('客廳掃描-5')})[id]
     || (['read','pad','tv','sleep','wake','music'].includes(id)&&byId('客廳-2'));
@@ -132,13 +133,22 @@ export function opensInLife(search='',hash=''){
   return !['view','camera','fpv','tower','street'].some(key=>query.has(key));
 }
 
+const MEAL=40;   // s: eight mouthfuls
 export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=scheduled,wander=null}){
   let replay=null;
   const time=()=>replay??clock();
   let current=null,idle=0,elapsed=0,check=0,fade=0,last=null;
   let asked=null;   // a scene the owner asked for by name holds for a few minutes, then the schedule resumes
   let held=null;    // an everyday activity another one was put in front of: taken up again afterwards
-  const pick=()=>asked??(replay===null&&wander?.row||select(time()));
+  let fed=null;   // the meal he has had, so the clock does not sit him down to it again
+  function pick(){
+    if(asked)return asked;
+    const row=replay===null&&wander?.row||select(time());
+    if(replay!==null||select!==storyAt||row[1]!=='eat')return row;
+    const meal=mealOf(time());
+    if(meal.key===fed)return [row[0],'tv','看電視 Watching TV'];
+    return row;
+  }
   const choreograph=transitions&&select===storyAt;
   let depart=0,align=0;
   // His body offset from the walking point: stepping back to a seat, or what is left of
@@ -202,6 +212,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     const [,id,label,options]=pick();
     current=begin(id);
     if(current&&options)Object.assign(current,options);
+    if(current?.id==='eat')current.menu=mealOf(time());
     if(current?.dawn&&taipeiHour(time())>=6)delete current.dawn;   // asked for by day: the lamps stay up
     if(!current){if(!asked)wander?.refused();return;}
     const continuous=choreograph&&last?.id==='sleep'&&id==='wake'&&last.seat&&
@@ -233,7 +244,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       if(continuous||stay)align=0;
     }else entry=null;
     elapsed=check=0;host.dataset.fpvLife='1';
-    chip.textContent=label;chip.hidden=false;
+    chip.textContent=current.menu?current.menu.slot+'：'+current.menu.name:label;chip.hidden=false;
   }
   function input(e){
     if(replay!==null)return;
@@ -256,7 +267,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     toggle(){if(current||wander?.item)cancel();else start();},cancel,
     ask(id){
       const rows=isDaily(id)?[[0,id,DAILY[id].label]]:storyDay.filter(row=>row[1]===id);
-      if(!rows.length)return false;
+      if(!rows.length||!allowed(id,taipeiHour(time())))return false;
       // A wipe of the forehead is not taken up again after the next thing: it was done.
       const paused=current&&isDaily(current.id)&&current.id!=='towel'&&current.id!==id&&elapsed<lasts(current.id)?
         [0,current.id,DAILY[current.id].label]:held&&held[1]!==id?held:null;
@@ -297,7 +308,19 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         if(available&&available!=='wait'&&(wander?.row||idle>=IDLE_START)){start();return;}
       }else if((check+=dt)>=1){
         check=0;
-        if(asked&&elapsed>lasts(asked[1])){
+        if(!allowed(current.id,taipeiHour(time()))){asked=null;wander?.done?.(current.id);halt();return;}
+        // A meal ends when the bowl is empty; the dishes then go to the sink.
+        const then=current.menu?'wash':null,long=then?MEAL:current.lasts??lasts(current.id);
+        if(then&&elapsed>long){
+          // He gets up and takes the dishes to the sink.
+          const menu=current.menu,was=current.id,on=seatedOn();
+          fed=menu?.key??fed;wander?.done?.(was);
+          halt();asked=[0,then,'洗碗 Washing up'];start(on);
+          if(!current)asked=null;
+          return;
+        }
+        if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then on to the next one below
+        if(asked&&elapsed>(current.lasts??lasts(asked[1]))){
           if(held){const on=seatedOn(),next=held;held=null;halt();asked=next;start(on);return;}
           wander?.begin(asked[1]);asked=null;
         }

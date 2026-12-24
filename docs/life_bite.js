@@ -2,12 +2,13 @@ import { chopstickGeometry } from './life_chopsticks.js';
 import { supper } from './life_supper.js';
 import { smooth } from './life_story.js';
 import { setDownTime } from './life_transition.js';
+import { GRIP, dressBowl, utensil } from './life_meal.js';
 
 export const bites = new URLSearchParams(globalThis.location?.search).get('lifeBite') !== 'off';
 
 // Solve the grip before arm IK, then aim the two rigid sticks from the
 // resulting palm. All distances below are centimetres in the avatar frame.
-export function dinnerBite(T, { root, head, right, left, mesh }) {
+export function dinnerBite(T, { root, head, right, left, mesh }, menu) {
   const nod = new URLSearchParams(globalThis.location?.search).get('lifeNod') !== 'off';
   const neck = nod && head.parent?.name === 'Neck' && head.parent;
   const torso = neck && neck.parent?.name === 'Torso' && neck.parent;
@@ -18,8 +19,15 @@ export function dinnerBite(T, { root, head, right, left, mesh }) {
     stick.material.color.setHex(0xffffff);
     stick.material.vertexColors = true;
   }
-  const plate = supper(T, left.getObjectByName('life-dinner-bowl')?.children[0], right, mesh);
-  const food = plate?.food ?? mesh(right, new T.SphereGeometry(1.65, 12, 8), 0xffad40, 0, 0, 0);
+  // The classic supper is rice with the wok's vegetables; the other meals dress the same bowl.
+  const own = menu && menu.tool !== 'classic' ? menu : null;
+  const tool = own?.tool === 'spoon' || own?.tool === 'hand' ? own.tool : 'chopsticks';
+  const bowlMesh = left.getObjectByName('life-dinner-bowl');
+  const eaten = own && bowlMesh && dressBowl(T, bowlMesh, bowlMesh.children[0], own.food, mesh);
+  const held = tool !== 'chopsticks' && utensil(T, right, tool, own.food, mesh);
+  if (held) for (const stick of sticks) stick.visible = false;
+  const plate = own ? null : supper(T, bowlMesh?.children[0], right, mesh);
+  const food = plate?.food ?? mesh(right, new T.SphereGeometry(own ? 0.9 : 1.65, 12, 8), 0xffad40, 0, 0, 0);
   food.name = 'life-bite';
   food.material.transparent = true;
   let leaf;
@@ -27,6 +35,10 @@ export function dinnerBite(T, { root, head, right, left, mesh }) {
     leaf = mesh(food, new T.SphereGeometry(1, 10, 6), 0x478429, 0, 0.92, 0);
     leaf.scale.set(1.25, 0.74, 1.4);
     leaf.material.transparent = true;
+    if (own) {
+      food.material.color.setHex(0xf2dc9a);
+      leaf.visible = false;
+    }
   }
   const lip = new T.Vector3(),
     aim = new T.Vector3(),
@@ -34,6 +46,7 @@ export function dinnerBite(T, { root, head, right, left, mesh }) {
     gap = new T.Vector3(),
     rest = new T.Vector3();
   const forward = new T.Vector3(0, 0, -1),
+    along = new T.Vector3(0, 1, 0),
     flat = new T.Quaternion();
   const hands = [new T.Quaternion(), new T.Quaternion()];
   const support = new T.Quaternion().setFromRotationMatrix(
@@ -42,10 +55,17 @@ export function dinnerBite(T, { root, head, right, left, mesh }) {
   const grip = new T.Quaternion().setFromRotationMatrix(
     new T.Matrix4().makeBasis(new T.Vector3(0, -1, 0), forward, new T.Vector3(1, 0, 0)),
   );
-  const offset = new T.Vector3(-3, 2, -3),
-    turn = new T.Quaternion();
+  const turn = new T.Quaternion(), back = new T.Quaternion();
   const vertical = new T.Vector3(0, 1, 0);
+  // Grip and tip in the palm's axes; the wrist is placed so that the tip arrives.
+  const line = GRIP[tool];
+  const starts = (tool === 'chopsticks' ? line.at : [line.at]).map((p) => new T.Vector3(...p));
+  const way = tool === 'chopsticks' ? null : new T.Vector3(...line.dir).normalize();
+  const point = way ? starts[0].clone().addScaledVector(way, line.length) : new T.Vector3(...line.tip);
+  const across = new T.Vector3(...(line.across ?? [0, 0, 1])).normalize();
+  const reachTip = new T.Vector3(), tipAt = new T.Vector3();
   let cycle, time, up, arc, pinch, size;
+  const spot = [0, 0, 0], side = new T.Vector3();
   function plan({ t, weight, setDown = 0 }, points, arms) {
     const elapsed = Math.max(0, t - 2.3);
     // Use the same quotient for the wrist and the plate at exact cycle boundaries.
@@ -77,42 +97,72 @@ export function dinnerBite(T, { root, head, right, left, mesh }) {
       20 + (-lip.z - 11) * up + 5 * arc,
       102 + (lip.y + root.position.y - 104) * up + 4 * arc,
     ];
-    plate?.reach(cycle, time, points[1], settle);
+    // Sets supper's `shift` to the piece he takes next; aimAt() adds it.
+    spot[0] = spot[1] = spot[2] = 0;
+    plate?.reach(cycle, time, spot, settle);
   }
-  function place(lift, weight, bowl) {
+  // Where the food end has to be now, in the avatar frame.
+  function aimAt(lift, settle, bowl) {
     bowl.position.y = 7 * lift;
     aim.copy(left.position).add(bowl.position);
     aim.y += 5.6;
-    if (plate) aim.add(plate.shift);
+    // supper.shift is measured from the middle of the rice, not from the air above it.
+    if (plate) aim.add(plate.shift).add(side.set(-0.88, -0.8, 0));
     aim.lerp(lip, up);
     aim.z -= 1.5 * up + 5 * arc;
     aim.y += 3 * arc;
-    axis.subVectors(aim, right.position).sub(offset).normalize();
-    gap.set(-axis.z, 0, axis.x).normalize();
-    // At table height interpolate back to the existing plate supports.
-    // Advance rotation near the lip and slow it during peak wrist travel.
+    return aim;
+  }
+  /** The world position of the right palm that puts the tip on the food or at his lips. */
+  function wrist(lift, settle, bowl, out) {
+    reachTip.copy(point).applyQuaternion(turn.copy(root.quaternion).invert().multiply(hands[1]));
+    return root.localToWorld(out.copy(aimAt(lift, settle, bowl)).sub(reachTip));
+  }
+  function place(lift, weight, bowl, palm) {
+    aimAt(lift, weight, bowl);
+    // The palm's turn in the avatar frame: what is held is rigid in it.
+    if (palm) palm.getWorldQuaternion(turn).premultiply(back.copy(root.quaternion).invert());
+    else turn.copy(back.copy(root.quaternion).invert()).multiply(hands[1]);
+    const squeeze = shaft && plate ? plate.squeeze(cycle, up) : 0.14;
+    const half = Math.max(0.42, Math.min(1.4, 2.7 - (1.48 + squeeze) * pinch)) - (plate ? 0.07 : 0);
+    tipAt.copy(point).applyQuaternion(turn).add(right.position);
+    // The tips close level, from the sides, as they did over the plate.
+    gap.copy(across).applyQuaternion(turn);
+    side.copy(point).applyQuaternion(turn);
+    side.set(-side.z, 0, side.x).normalize();
+    gap.copy(side.dot(gap) < 0 ? side.negate() : side);
+    // Supper's pieces lie with their solid part along his left to right: close across that.
+    if (plate) gap.set(0, 0, -1);
+    // The arm stops a little short of where it was sent: the tips still close on what was aimed at.
+    if (!held && aim.distanceTo(tipAt) < 3) tipAt.copy(aim);
     const flatten = (1 - lift) * (1 + 1.8 * lift * (lift - 0.5));
-    // Turn a broad slice edge-on without leaving the tips at their initial span.
-    const squeeze = shaft && plate ? plate.squeeze(cycle, up) : 0;
-    for (const [i, s] of sticks.entries()) {
+    axis.set(0, 0, 0);
+    if (held) {
+      rest.copy(way).applyQuaternion(turn);
+      axis.copy(rest);
+      held.group.quaternion.setFromUnitVectors(along, rest);
+      held.group.position.copy(starts[0]).applyQuaternion(turn);
+      held.group.visible = lift > 0.8;
+      held.morsel.visible = size > 0 && lift > 0.8;
+    } else for (const [i, s] of sticks.entries()) {
       const sign = i ? 1 : -1;
-      s.position
-        .copy(axis)
-        .multiplyScalar(5)
-        .add(offset)
-        .addScaledVector(gap, sign * 1.45);
-      s.position.lerp(rest.set(sign, -3.175, 6.25), 1 - lift);
-      rest
-        .copy(axis)
-        .addScaledVector(gap, (sign * (1.25 - (1.48 + squeeze) * pinch)) / 12)
-        .normalize();
+      aim.copy(starts[i]).applyQuaternion(turn).add(right.position);
+      rest.copy(tipAt).addScaledVector(gap, sign * half).sub(aim);
+      const front = rest.length();
+      rest.divideScalar(front);
+      axis.addScaledVector(rest, 0.5);
+      s.position.copy(starts[i]).applyQuaternion(turn).addScaledVector(rest, front - 12);
+      s.position.lerp(aim.set(sign, -3.175, 6.25), 1 - lift);
       s.quaternion.setFromUnitVectors(forward, rest).slerp(flat, flatten);
     }
-    food.position.copy(axis).multiplyScalar(16.8).add(offset);
-    food.visible = size > 0 && lift > 0.8;
+    axis.normalize();
+    if (held) food.position.copy(point).applyQuaternion(turn);
+    else food.position.copy(tipAt).sub(right.position).addScaledVector(axis, -0.05);
+    food.visible = !held && size > 0 && lift > 0.8;
+    eaten?.(Math.min(1, (cycle + smooth((time - 0.32) / 0.27)) / 8));
     if (plate) return plate.place(cycle, time, up, lift, size, weight);
     food.scale.setScalar(size * smooth((lift - 0.8) / 0.2));
     food.material.opacity = leaf.material.opacity = weight;
   }
-  return { plan, place, hands };
+  return { plan, place, wrist, hands };
 }

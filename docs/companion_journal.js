@@ -169,6 +169,11 @@ export function createEnactor(ctx,{camera=cameraChoice,doc=globalThis.document,n
     }
   };
 }
+/** A walk takes the stage out of the page and back, which leaves an open dialog non-modal and off the screen. */
+export function showBook(page){
+  if(page.open&&!page.matches(':modal'))page.close();
+  if(!page.open)page.showModal();
+}
 export function installJournal(ctx,openButton){
   const book=dailyBook();
   const page=document.createElement('dialog');
@@ -194,7 +199,7 @@ export function installJournal(ctx,openButton){
     if(!frames.length){screen.textContent='先精選一個活動或拍照，再播放每日短片。';return;}
     if(restart)stopFilm();
     page.classList.add('showing-reel');
-    player??=createReelPlayer({frames,onEnd:()=>{stopFilm();screen.textContent='播放完成';},onFrame(frame,index){
+    player??=createReelPlayer({frames,onEnd:()=>{stopFilm();screen.textContent='播放完成';if(page.open)showBook(page);},onFrame(frame,index){
       screen.replaceChildren();
       const caption=document.createElement('p');
       caption.textContent=frame.time+'　'+frame.title+'（'+(index+1)+'/'+frames.length+'）';screen.append(caption);
@@ -237,11 +242,11 @@ export function installJournal(ctx,openButton){
   q('[data-film-play]').onclick=()=>playFilm();
   q('[data-film-pause]').onclick=()=>{if(player){player.pause();q('[data-film-play]').textContent='繼續';}};
   q('[data-film-replay]').onclick=()=>playFilm(true);
-  q('[data-film-stop]').onclick=()=>{stopFilm();q('.film-frame').textContent='短片已停止。';};
+  q('[data-film-stop]').onclick=()=>{stopFilm();q('.film-frame').textContent='短片已停止。';showBook(page);};
   toggle.onclick=()=>{book.toggle();render();};
   clear.onclick=()=>{if(confirm('清除今日手帳和縮圖？')){stopFilm();book.clear();q('.film-frame').textContent='已清除今天的記錄';render();}};
-  openButton.onclick=()=>{dropJump();render();page.showModal();};
-  window.addEventListener('home3d:open-timeline',()=>{dropJump();render();page.showModal();});
+  openButton.onclick=()=>{dropJump();render();showBook(page);};
+  window.addEventListener('home3d:open-timeline',()=>{dropJump();render();showBook(page);});
   // Something else asked for: the view he had before 看這一刻 comes back.
   window.addEventListener('home3d:order',()=>{if(!jumpTo.cueing&&!film.cueing)dropJump();});
   ctx.stage.addEventListener('home3d:cinema-shot',e=>{

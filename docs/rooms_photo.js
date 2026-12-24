@@ -3,6 +3,7 @@
 // walking, activities and the furniture editor are unchanged. Each piece is one merged,
 // vertex-coloured mesh with a shared material; kitchen_photo.js items are not touched. Units: cm.
 import {paddedBox, fan} from './living_finish.js?v=wood1';
+import {FLOOR_ITEMS, standing, furnished} from './rooms_floor.js';
 
 const materials = new WeakMap();      // THREE -> the one shared material
 const built = new Map();              // item id -> {key, geo}: reused while the size is the same, else disposed
@@ -39,6 +40,7 @@ function parts(T) {
   };
   const box = (w, h, d, color, x, y, z, rx, ry, rz) => add(new T.BoxGeometry(w, h, d), color, x, y, z, rx, ry, rz);
   const soft = (w, h, d, r, color, x, y, z, ry = 0) => {
+    if (Math.max(w, d) <= 34) return box(w, h, d, color, x, y, z, 0, ry);     // too small to show a rounded edge
     const mesh = paddedBox(T, new T.Mesh(new T.BoxGeometry(w, h, d)), r);
     add(mesh.geometry, color, x, y, z, 0, ry, 0);
   };
@@ -246,6 +248,84 @@ export function makeRoomPhoto(T, g, f) {
   return true;
 }
 
+/* ---------- round 2: pieces the page already draws, merged into one mesh, plus what stands there ---------- */
+
+// The white desk lamp on its long pole, clamped at the desk's end nearest the built-in cabinet.
+function deskLamp(T, p, {w, d, h}) {
+  const x = -w / 2 + 5, z = d / 2 - 6, top = h + 88;
+  p.soft(7, 6, 7, 1.5, '#8d9296', x, h - 1, z);                                      // clamp
+  p.cyl(1.1, 1.1, top - h, '#b9bec3', x, (top + h) / 2, z, 8);
+  p.box(17, 1.6, 1.6, '#b9bec3', x + 7, top - 1, z - 4, 0, .5);                      // arm over the desk
+  p.add(new T.SphereGeometry(1, 16, 8), '#f2f1ec', x + 17, top - 1, z - 10, 0, .5, 0, 12, 3.2, 6);
+  p.add(new T.CircleGeometry(1, 16), '#fdf3cf', x + 17, top - 4.3, z - 10, Math.PI / 2, 0, 0, 9, 4.4, 1);
+}
+
+// Folded canopy and a soft liner in the dog stroller's basket.
+function strollerCloth(T, p, {w, d}) {
+  p.soft(w - 18, 5, d * .4, 2.4, '#b9a496', 0, 42, -d * .05);                        // liner
+  p.add(new T.CylinderGeometry(w * .36, w * .36, d * .2, 16, 1, true, -Math.PI / 2, Math.PI), '#9a9a9d',
+    0, 59, d * .17, -Math.PI / 2, 0, 0, 1, 1, .7);                                    // half-open hood
+}
+
+// Folded clothes on the bedroom cart, which always carries a pile.
+function cartClothes(T, p, {w, d, h}) {
+  [['#e9e7e0', 0], ['#7d8894', 6], ['#c9d3dc', 11.5]].forEach(([tone, up], i) =>
+    p.soft(w * (.86 - i * .1), 6, d * (.86 - i * .08), 2.8, tone, (i - 1) * 2, h + 2 + up, 0, (i - 1) * .14));
+}
+
+// A multipack of water bottles on the built-in cabinet's counter.
+function counterWater(T, p, {w, d}) {
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
+    const x = -w * .36 + i * 6, z = -d / 2 + 4 + j * 6;
+    p.cyl(2.8, 2.8, 17, '#cfe2ec', x, 90, z, 10);
+    p.cyl(1.1, 1.6, 2.4, '#3f78b5', x, 99.6, z, 8);
+  }
+  p.box(18.4, 7, 12.4, '#3f78b5', -w * .36 + 6, 89, -d / 2 + 7);                      // plain wrap
+}
+
+// id -> [category it must still have, what to add]
+const REFINE = {
+  '書桌-1': ['workdesk', deskLamp], '書桌-2': ['wallshelf'], '書桌-3': ['pegboard'], '書桌-4': ['painting'],
+  '客廳掃描-5': ['chair'], '客廳掃描-9': ['chair'], '玄關-2': ['wirerack'], '玄關-4': ['shoecab'], '玄關-5': ['storebox'],
+  '餐廳-2': ['painting'], '餐廳-3': ['wallclock'], '餐廳-4': ['mobilecab'], '餐廳-5': ['dogstroller', strollerCloth],
+  '餐廳-6': ['hutch', counterWater], '客廳-5': ['sidetable'], '臥室1-6': ['rack', cartClothes],
+};
+export const ROOM_REFINE_IDS = Object.freeze(Object.keys(REFINE));
+
+// Plain opaque meshes only: textured, see-through, grouped and animated parts stay as they are.
+const plain = m => m.isMesh && !m.children.length && !Array.isArray(m.material) &&
+  m.material.isMeshLambertMaterial && !m.material.map && !m.material.transparent && !m.material.vertexColors;
+
+// Call after the page has built an item: fewer draw calls, and the details from the photos.
+// `merge: false` keeps the page's pieces apart and adds only the new details (tools/furniture_audit
+// measures clearance piece by piece; one merged mesh would be one box round the whole item).
+export function refineRoomItem(T, g, f, {merge = true} = {}) {
+  const spec = REFINE[f.id];
+  if (!spec || spec[0] !== f.category) return false;
+  if (!merge) {
+    if (spec[1]) { const p = parts(T); spec[1](T, p, f); g.add(meshOf(T, p.geometry())); }
+    return true;
+  }
+  const meshes = g.children.filter(plain);
+  if (!meshes.length) return false;
+  const key = [f.category, f.w, f.d, f.h, f.load, f.style].join(':');
+  let entry = built.get(f.id);
+  if (!entry || entry.key !== key || entry.T !== T) {
+    entry?.geo.dispose();
+    const p = parts(T);
+    for (const m of meshes) {
+      m.updateMatrix();
+      p.add(m.geometry.clone().applyMatrix4(m.matrix), '#' + m.material.color.getHexString());
+    }
+    spec[1]?.(T, p, f);
+    entry = {key, T, geo: p.geometry()};
+    built.set(f.id, entry);
+  }
+  for (const m of meshes) { g.remove(m); m.geometry.dispose(); }
+  g.add(meshOf(T, entry.geo));
+  return true;
+}
+
 /* ---------- fixed room finishes ---------- */
 
 // Floors the photos show as tile, not flat colour. Returns null for rooms this module leaves alone.
@@ -254,18 +334,68 @@ export function roomFloor(name, surface) {
   return FLOORS[name] ? surface('tile', FLOORS[name])?.clone() ?? null : null;
 }
 
-// Living-room patchwork foam mats in front of the TV, and the runner outside the bathroom (plan cm).
-export function floorMats(T, cx, cy) {
+// The pieces of rooms_floor.js, each drawn about its own plan position.
+const DRAW = {
+  'room-corner': (T, p, x, z) => {
+    x -= 1;
+    p.soft(34, 44, 28, 2, '#232326', x, 22, z);                                      // small black cabinet
+    p.box(.6, 38, .4, '#4a4a50', x, 22, z + 14.2);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box(2.6, 28, 2.6, '#a8713f', x + sx * 12, 58, z + sz * 9);
+    p.soft(30, 3, 24, 1.3, '#b98350', x, 73, z);                                     // wooden stool
+    p.add(new T.LatheGeometry([[4, 0], [9, 2], [11, 7]].map(([r, y]) => new T.Vector2(r, y)), 14), '#f4f4ef', x, 74.6, z);
+    p.cyl(.7, .7, 22, '#2b2b2e', x + 13, 85, z - 8, 8);                              // clip lamp
+    p.add(new T.CylinderGeometry(3, 6, 9, 12, 1, true), '#c7ccd0', x + 11, 93, z - 4, .9, 0, .5);
+  },
+  'room-fan': (T, p, x, z) => {
+    p.cyl(8, 9, 2.4, '#f1f0eb', x, 1.8, z, 14);
+    p.cyl(1.4, 1.6, 12, '#f1f0eb', x, 9, z, 8);
+    p.add(new T.TorusGeometry(10, 1.1, 5, 18), '#e7e6e0', x, 23, z - 3);
+    for (let k = 0; k < 4; k++) p.box(.6, 20, .6, '#d9d8d2', x, 23, z - 3.4, 0, 0, k * Math.PI / 4);
+    p.cyl(4, 4, 5, '#f1f0eb', x, 23, z, 12, Math.PI / 2);
+  },
+  'room-stool': (T, p, x, z) => {
+    for (const a of [-1, 1]) for (const b of [-1, 1]) p.box(2.4, 34, 2.4, '#9a6a3c', x + a * 10, 17, z + b * 10);
+    p.box(23, 1.6, 23, '#9a6a3c', x, 14, z);
+    p.soft(26, 3, 26, 1.3, '#a8713f', x, 35.5, z);
+    p.soft(21, 5, 19, 2.3, '#e8e4da', x, 39.5, z, .2);
+    p.soft(17, 4, 15, 1.8, '#4a4d55', x + 1, 44, z, -.15);
+  },
+};
+
+// Living-room patchwork foam mats in front of the TV, the runner outside the bathroom and the pieces of
+// rooms_floor.js, as one mesh (plan cm).
+function floorGeometry(T, cx, cy, items) {
   const p = parts(T);
-  const tones = ['#c9c4b6', '#8a7d6e', '#a7ab82', '#e1ded4'];
-  const side = 45, x0 = 668, y0 = 224;
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++)
-    p.box(side - .8, .6, side - .8, tones[(i + j * 3) % 4], x0 + side * (i + .5) - cx, .5, y0 + side * (j + .5) - cy);
-  p.soft(112, .9, 46, .4, '#a98f72', 296 - cx, .65, 466 - cy);                   // corridor runner
-  p.soft(36, .9, 40, .4, '#c4ac8c', 256 - cx, 1.2, 467 - cy);                    // small mat at the bathroom door
-  const mesh = meshOf(T, p.geometry());
-  mesh.castShadow = false; mesh.name = 'room mats';
+  if (!items || furnished(items)) {
+    const tones = ['#c9c4b6', '#8a7d6e', '#a7ab82', '#e1ded4'];
+    const side = 45, x0 = 668, y0 = 224;
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++)
+      p.box(side - .8, .6, side - .8, tones[(i + j * 3) % 4], x0 + side * (i + .5) - cx, .5, y0 + side * (j + .5) - cy);
+    p.box(112, .9, 46, '#a98f72', 296 - cx, .65, 466 - cy);                       // corridor runner
+    p.box(36, .9, 40, '#c4ac8c', 256 - cx, 1.2, 467 - cy);                        // small mat at the bathroom door
+  }
+  for (const item of items ? standing(items) : FLOOR_ITEMS) DRAW[item.id](T, p, item.x - cx, item.y - cy);
+  return p.geometry();
+}
+const fixed = {floor: null, tv: null, plants: null};
+const floorState = items => `${furnished(items)}:${standing(items).map(i => i.id).join()}`;
+export function floorMats(T, cx, cy) {
+  const mesh = meshOf(T, floorGeometry(T, cx, cy));
+  mesh.name = 'room mats and corners';
+  fixed.floor = {T, cx, cy, mesh, state: null};
   return mesh;
+}
+// Follow the furniture list: nothing loose stays behind once it is removed or hidden.
+export function syncRoom(items) {
+  const floor = fixed.floor, any = furnished(items);
+  if (floor && floor.state !== floorState(items)) {
+    floor.state = floorState(items);
+    const geo = floorGeometry(floor.T, floor.cx, floor.cy, items);
+    floor.mesh.geometry.dispose();
+    floor.mesh.geometry = geo;
+    floor.mesh.visible = geo.getAttribute('position').count > 0;
+  }
+  for (const mesh of [fixed.tv, fixed.plants]) if (mesh) mesh.visible = any;
 }
 
 // Things that always stand on and beside the TV wall. Local frame of the tvwall group.
@@ -290,6 +420,7 @@ export function tvStanding(T, grp, {X0, length, top, F}) {
   });
   const mesh = meshOf(T, p.geometry());
   mesh.name = 'tv standing things';
+  fixed.tv = mesh;
   grp.add(mesh);
 }
 
@@ -310,5 +441,6 @@ export function ledgePlants(T, grp, {length, depth, y}) {
   });
   const mesh = meshOf(T, p.geometry());
   mesh.name = 'ledge plants';
+  fixed.plants = mesh;
   grp.add(mesh);
 }
