@@ -1186,10 +1186,12 @@ Object.assign(sun.shadow.camera, {left:-900,right:900,top:900,bottom:-900,far:40
 scene.add(sun);
 
 const interiorFill = new THREE.HemisphereLight(0xffe3c2, 0x504b63, 0); scene.add(interiorFill);
+const showerReady=loadOptional('./shower_detail.js');
 const [weave,indoorModule]=await Promise.all([loadOptional('./room_weave.js'),loadOptional('./indoor_light.js')]);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 const indoorLight=indoorModule?.createIndoorLight?.({T:THREE,scene,renderer,sun,hemisphere,fill:interiorFill,M,cx,cy});
 finishKit.setRoomSurfaces?.(weave);
+const showerDetail=await showerReady;
 const quality=indoorModule?.createQuality(renderer,sun);
 const surface=(kind,color)=>indoorFinish?.(THREE,kind,color);
 const daylightRooms = ['客廳（含原臨街陽台）', '餐廳', '臥室1'];
@@ -2233,9 +2235,11 @@ function makeFurniture(f) {
     for (const sy of [-1,1]) g.add(box(mw+2, 1.5, 2, trim, 0, myc+sy*mh/2, mz-0.2));
     g.add(box(mw+6, 3, 7, '#b9c0c3', 0, myc-mh/2-2, mz+2));         // slim bottom tray
   } else if (f.category === 'shower') {
-    g.add(box(w, 3, d, c, 0, 1.5, 0));
-    g.add(box(3, h, 3, '#b0bec5', 0, h/2, d/2-3));
-    g.add(box(18, 3, 18, '#b0bec5', 0, h, d/2-12));
+    if (!showerDetail?.createShowerDetail?.(THREE,g,f)) {
+      g.add(box(w, 3, d, c, 0, 1.5, 0));
+      g.add(box(3, h, 3, '#b0bec5', 0, h/2, d/2-3));
+      g.add(box(18, 3, 18, '#b0bec5', 0, h, d/2-12));
+    }
   } else if (f.category === 'plant') {
     g.add(box(w*0.6, h*0.3, d*0.6, '#8d6e63', 0, h*0.15, 0));
     const leaves = new THREE.Mesh(new THREE.SphereGeometry(w*0.55, 16, 12), new THREE.MeshLambertMaterial({color:c}));
