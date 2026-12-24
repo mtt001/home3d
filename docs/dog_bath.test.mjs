@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createBath,createBathProps,plan,quietHour,QUIET,TUB,SPOT,WATCH,DOOR} from './dog_bath.js';
+import {createBath,createBathProps,plan,quietHour,TUB,SPOT,WATCH,DOOR} from './dog_bath.js';
+import {setClock} from './jrt_voice.js';
 import {makeDogBrain} from './dog_brain.js';
 import {createBus} from './command_feedback.js';
 import {createDogPlay} from './dog_play.js';
@@ -102,23 +103,21 @@ test('walking him away breaks it off',()=>{
   assert.ok(!w.bath.active);assertOut(w);
 });
 
-test('quiet hours 21:00-06:00: no bath, no dryer, and it says why',()=>{
+test('asked for at night a bath and a blow-dry are done (owner 12/25)',()=>{
   for(let h=0;h<24;h++)assert.equal(quietHour(h),h>=21||h<6,'hour '+h);
-  for(const kind of ['bath','dry']){
-    const w=world({hour:22});
-    assert.equal(w.bath.start(kind,{dog:ID[0]}),QUIET);
-    assert.ok(!w.bath.active&&!w.brain.isPlaying(ID[0]));
+  for(const hour of [22,2])for(const kind of ['bath','dry']){
+    const w=world({hour});
+    assert.equal(w.bath.start(kind,{dog:ID[0]}),'',kind+' at '+hour);
+    assert.ok(w.bath.active);
   }
 });
 
-test('21:00 passing in the middle of a bath stops it: the water and the dryer are put away',()=>{
+test('21:00 passing in the middle of a bath does not stop it',()=>{
   for(const [kind,step] of [['bath','lather'],['dry','blow'],['bath','lead']]){
     const w=world({hour:20,was:'read'});
     assert.equal(w.bath.start(kind,{dog:ID[0]}),'');
     until(w,step);w.clock(21);w.tick();
-    assert.ok(!w.bath.active,kind+' still running at 21:00 in '+step);
-    assert.equal(w.shown.on,false);assert.deepEqual(w.resumed,[]);
-    assertOut(w);
+    assert.ok(w.bath.active,kind+' stopped at 21:00 in '+step);
   }
 });
 
@@ -219,4 +218,21 @@ test('洗澡 or 吹毛 tapped while the dogs walk out is a new command, not igno
     assert.notEqual(second,first);assert.ok(w.bath.active,next+' ignored');
     play(w);run(w,40);assert.equal(second.state,'done',second.detail);bothOut(w,next);
   }
+});
+
+test('the dryer is silent from 21:00 to 06:00, and heard by day (owner 12/25)',{skip:!process.env.HOME3D_THREE_MODULE},async()=>{
+  const T=await import(process.env.HOME3D_THREE_MODULE),real=globalThis.AudioContext;
+  let started=0;
+  const node=()=>({gain:{},frequency:{},Q:{},connect(n){return n;},start(){started++;},stop(){}});
+  globalThis.AudioContext=class{constructor(){this.sampleRate=800;this.destination={};}resume(){}
+    createBuffer(c,n){return {getChannelData:()=>new Float32Array(n)};}
+    createBufferSource(){return node();}createBiquadFilter(){return node();}createGain(){return node();}};
+  try{
+    for(const [hour,heard] of [[22.5,0],[2,0],[12,1]]){
+      setClock(()=>new Date(Date.UTC(2026,11,25)+(hour-8)*3600000));
+      const props=createBathProps(T,new T.Scene(),0,0),rig=new T.Group();
+      started=0;props.step();props.frame(rig,'blow',.5,1/30);
+      assert.equal(started,heard,'at '+hour);
+    }
+  }finally{globalThis.AudioContext=real;setClock();}
 });

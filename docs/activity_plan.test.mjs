@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {read,split,createPlans,night,LINGER} from './activity_plan.js';
+import {read,split,createPlans,LINGER} from './activity_plan.js';
 import {understand} from './companion.js';
 import {match} from './voice_match.js';
 import {guardedSpeech,speechGuard} from './voice_safety.js';
@@ -227,14 +227,12 @@ test('a plan that only waits for an answer or 繼續 lets him live on, and go to
   assert.equal(h.fpv.held,false,'asking');
 });
 
-test('at night a step that wakes the dogs is explained and skipped',()=>{
-  assert.ok(night(Date.UTC(2026,11,24,13)));assert.ok(!night(Date.UTC(2026,11,24,6)));
+test('at night every step of a list asked for runs, the dog ones too (owner 12/25)',()=>{
   const h=house(23);
   h.say('喝水然後餵狗然後看書');
   h.live[0].t.done();h.run(3);
-  assert.equal(h.states(),'done skip now');
-  assert.match(h.plans.items[1].why,/狗狗在睡覺/);
-  assert.equal(h.live.at(-1).step.kind,'read');
+  assert.equal(h.states(),'done now wait');
+  assert.equal(h.live.at(-1).step.kind,'meal');
 });
 
 function walkingHouse(){

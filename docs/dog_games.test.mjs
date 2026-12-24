@@ -181,3 +181,16 @@ test('「等一下」 with no name asks both dogs only when they are near and no
     {brain:{poses:near.map(p=>({...p,x:900}))}},{brain:{poses:near,guiding:true}}])
     assert.equal(bareWait('等一下',state(over)),null);
 });
+
+test('every game asked for at 22:30 and 02:00 runs to the end (owner 12/25)',{skip},t=>{
+  for(const hour of [22.5,2]){
+    t.mock.timers.enable({apis:['Date'],now:Date.UTC(2026,11,25)+(hour-8)*3600000});
+    for(const game of Object.keys(GAMES)){
+      const w=world(),k=ticket();
+      assert.equal(w.games.start(game,{dogs:IDS,ticket:k}),'',game+' at '+hour);
+      finish(w);
+      assert.equal(k.state,'done',game+' at '+hour+' '+k.detail);
+    }
+    t.mock.timers.reset();
+  }
+});

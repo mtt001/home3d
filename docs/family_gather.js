@@ -1,20 +1,18 @@
 // The one tap on 全家 (owner 12/23): an awake dog who is in another room, or too far to share a picture,
 // walks over and sits near him. Only on the tap or the spoken word, never from the automatic view.
-// No bark is made. Feeding, a game, a walk, a workout and the night are left alone.
+// No bark is made. Feeding, a game, a walk and a workout are left alone; at any hour (the tap asks for it).
+import {quietHours} from './jrt_voice.js';
 import {cameraChoice} from './camera_choice.js';
 import {coming,feeding,cannot} from './camera_hint.js';
 
 export const REACH=300;   // cm: nearer than this and in his room, she is already with him
 const IDS=['狗-1','狗-2'];
-const taipei=now=>new Date(+now+28800000).getUTCHours();
 const booked=new WeakMap();   // per brain: where each called dog is going or sits: the other one is not sent there
 
 /** Why nobody is called just now; '' when a dog may come. */
 export function refusal({fpv,play,now=Date.now(),walking=false}){
-  const hour=taipei(now), scene=fpv.ownerActivity?.id;
-  if(hour>=21||hour<6)return 'night';
-  if(hour===7||hour===18||scene==='feed')return 'meal';
-  if(scene==='sleep'||scene==='wake')return 'sleep';
+  const scene=fpv.ownerActivity?.id;
+  if(scene==='feed')return 'meal';
   if(walking)return 'walk';
   if(fpv.workoutState)return 'workout';
   if(play?.game?.phase)return 'game';
@@ -54,7 +52,10 @@ export function gather(args){
       feeding.add(id);again(id,1000);
       continue;
     }
-    if(dog.state==='rest'){cannot.set(id,'睡著了');continue;}   // asleep: left alone, and the hint says so
+    // A daytime nap is left alone, and the hint says so; in the night the tap wakes her. Beside him in bed
+    // she is with him already.
+    if(dog.state==='rest'&&!quietHours(now===undefined?undefined:new Date(now))){cannot.set(id,'睡著了');continue;}
+    if(dog.sofa&&fpv.ownerActivity?.id==='sleep')continue;
     if(fpv.roomOf(dog)===room&&Math.hypot(dog.x-owner.x,dog.y-owner.y)<REACH)continue;
     let goal=null;
     const other=b.poses.filter(p=>p.id!==id).concat([...goals].filter(([who])=>who!==id).map(([,q])=>q));
