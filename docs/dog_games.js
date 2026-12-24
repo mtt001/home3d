@@ -172,6 +172,9 @@ export function createGames(ctx,rig,things=null){
     // not fold over it; the other waits well back, out of the camera's line.
     const near={x:KNEEL.x-14,y:KNEEL.y-62},park=id=>({x:KNEEL.x+(id===IDS[0]?-42:30),y:KNEEL.y-130});
     for(const id of dogs){const at=id===dogs[0]?near:park(id);move(id,at,toHim(at));}
+    // Asked of one dog, the other sits back there too, not wandering in behind her.
+    const other=dogs.length<2&&IDS.find(id=>id!==dogs[0]&&pose(id));
+    if(other)move(other,park(other),toHim(park(other)));
     yield* walk(KNEEL);
     face=0;lookAt=near;
     for(const id of dogs){const at=id===dogs[0]?near:park(id);yield* go(id,at,toHim(at));}
@@ -753,6 +756,8 @@ export function installGames({T,host,scene,groups,cx,cy,fpv,play,care,brain}){
       const go=()=>{
         if(t.state!=='running')return;
         if((!fpv.playOwner||!brain()||!fpv.playHand)&&tries++<80)return void setTimeout(go,100);
+        // He is to be seen: from the overview the walk comes back in first person, with no body and no hands.
+        if(fpv.cameraBlock?.()?.includes('第一人稱'))fpv.followOwner?.();
         const why=games.start(what,{dogs,ticket:t});
         if(why)t.fail(why);
       };
