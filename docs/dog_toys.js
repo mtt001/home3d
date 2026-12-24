@@ -93,6 +93,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
   const boxes=obstacles(brain.toyGrid);
   let phase='',age=0,time=0,next=0,carrier,stolen=false,force=0,last=85;
   let flank,cast=null,delivery=null,missed=false,front=null;
+  let careful,lastCareful=false;   // 莎拉 after this throw (dog_traits.js)
   let toy=null,looseEnd=null,won=false;
   const enter=s=>{phase=s;age=0;next=0;};
   const stop=()=>{
@@ -131,6 +132,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
     toy=kind==='ball'&&!inHand?aim(owner,yaw,speed):{kind,x:owner.x,y:owner.y,h:103,vx:0,vy:0,vh:0};
     if(inHand)copyPoint(toy,grip);
     if(!toy)return false;
+    careful=undefined;
     // Give the outside runner a parallel approach instead of sending both
     // dogs down the same grid line. Keep the inside runner on the ball.
     flank=null;
@@ -207,6 +209,13 @@ export function game(brain,random=Math.random,cue=()=>{}){
         if(!slot||dist(slot,owner)>145){stop();return;}
         follow(toy,{x:slot.x,y:slot.y,h:30},dt,12,280);
       }else advanceToy(toy,boxes,dt);
+      if(careful===undefined){
+        const m=Traits.manners;
+        careful=!rope&&m&&!lastCareful&&dogs.length===2&&dogs.some(d=>d.id==='狗-2')&&random()<m.ballWatchChance?
+          {id:'狗-2',cut:random()<m.cutChance}:null;
+        lastCareful=!!careful;
+      }
+      const waiting=d=>d.id===careful?.id&&age<Traits.manners.ballWatchSeconds;
       if(next<=0){
         // Whoever is clearly nearer runs in front; the other does not run through.
         const nearer=[...dogs].sort((a,b)=>dist(a,toy)-dist(b,toy))[0];
@@ -214,7 +223,13 @@ export function game(brain,random=Math.random,cue=()=>{}){
         if(!held||nearer&&dist(nearer,toy)<dist(held,toy)-25)front=nearer?.id;
         for(const d of dogs){
           const outside=d.id===flank?.id&&dogs.length===2&&time<4;
-          const goal=outside?lane(toy,d,60):toy;
+          let goal=outside?lane(toy,d,60):toy;
+          if(waiting(d)){brain.playConsider?.(d.id,angle(d,toy));continue;}
+          // Heading it off: aim where the ball is going, if a dog can stand there.
+          if(d.id===careful?.id&&careful.cut){
+            const ahead=brain.playPoint({x:toy.x+toy.vx*.5,y:toy.y+toy.vy*.5});
+            if(ahead&&dist(ahead,toy)<120)goal=ahead;
+          }
           brain.playMove(d.id,goal,115+Traits.personality?.(d.id).energy*52,{behind:d.id===front?null:front});
         }
         next=.36;

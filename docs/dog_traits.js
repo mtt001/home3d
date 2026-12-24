@@ -6,7 +6,10 @@ const traits=[
 export const personality=id=>traits[/2$/.test(id)?1:0];
 // Manners in one place. 瑪吉 goes first; 莎拉 sometimes stands, tilts her head
 // and watches before she follows (never every time).
-export const manners={watchChance:.65,watchSeconds:1.4,watchCooldown:45};
+// Who starts something: 瑪吉 more often, never the same dog a third time running. After a throw 莎拉
+// sometimes stops to look (not twice running) and then either follows or heads the ball off.
+export const manners={watchChance:.65,watchSeconds:1.4,watchCooldown:45,
+  leadChance:.65,greetChance:.85,ballWatchChance:.6,ballWatchSeconds:.8,cutChance:.6};
 export const keepChance=id=>{
   const p=personality(id);
   return .12+.6*p.play*(1-p.attachment);

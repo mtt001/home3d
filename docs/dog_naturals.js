@@ -4,6 +4,8 @@ export const idleClips = {
   shake:['stand',1.6], scratch:['sit',3.1], stretch:['stretch',2.4],
   backStretch:['stand',3], yawn:['stand',2.4], belly:['down',6], nest:['stand',15]
 };
+// Not one of the rota: only when he is near (dog_life.js).
+export const gazeClip=['sit',5];
 export function chooseIdle(a){
   const sequence=a.index
     ? ['yawn','nest','scratch','backStretch','stretch','shake','nest','belly','lick','sniff']
