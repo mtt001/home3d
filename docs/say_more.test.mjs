@@ -3,13 +3,17 @@ import assert from 'node:assert/strict';
 import {walkWord,onWalk,followWord,follow,alternatives} from './say_more.js';
 import {understand} from './companion.js';
 import {createPlans} from './activity_plan.js';
+import {createJourney} from './world/journey.js';
+import {createWalkControl} from './world/journey_control.js';
 
-const bar=()=>{
-  const el=extra=>({clicked:0,hidden:false,click(){this.clicked++;},dispatchEvent(){},...extra});
-  const parts={'.journey-transport button:nth-child(2)':el({textContent:'暫停'}),'.journey-transport .journey-back':el(),
-    'select[aria-label="速度"]':el({value:'5'}),'select[aria-label="鏡頭"]':el({value:'follow'}),
-    '.journey-stage':el({textContent:'社區步道'}),'.journey-readout':el({textContent:'已走 320 公尺／共 4.22 公里・散步時間 2:10'})};
-  return {parts,querySelector:s=>parts[s]??null};
+// A walk as the player presents it, on a real journey.
+const walk=()=>{
+  const journey=createJourney({route:{p:[[0,0],[1,0]],total:1},toScene:(x,y,z)=>[x,y,z],ground:()=>0});
+  journey.play();journey.seek(3);
+  const at={active:true,journey,speed:'5',camera:'follow',landmark:''};
+  const control=createWalkControl({state:()=>at,toggle:()=>journey.playing?journey.pause():journey.play(),
+    goHome:()=>journey.returnHome(),setSpeed:v=>{at.speed=v;},setCamera:v=>{at.camera=v;}});
+  return {at,journey,control};
 };
 
 test('walk words',()=>{
@@ -19,17 +23,35 @@ test('walk words',()=>{
   for(const text of ['瑪吉過來','停','回家以後餵狗','看電視','走快一點的人很多','瑪吉在哪裡'])assert.equal(walkWord(text),null,text);
 });
 
-test('walk words use the walk controls',()=>{
-  const d=bar(),p=d.parts;
-  onWalk('slower',d);assert.equal(p['select[aria-label="速度"]'].value,'1');
-  assert.equal(onWalk('slower',d),'已經是最慢了');
-  onWalk('faster',d);assert.equal(p['select[aria-label="速度"]'].value,'5');
-  onWalk('pause',d);assert.equal(p['.journey-transport button:nth-child(2)'].clicked,1);
-  assert.equal(onWalk('resume',d),'正在走');
-  onWalk('home',d);assert.equal(p['.journey-transport .journey-back'].clicked,1);
-  onWalk('view',d);assert.equal(p['select[aria-label="鏡頭"]'].value,'first');
-  assert.equal(onWalk('where',d),'現在：社區步道');
-  assert.equal(onWalk('far',d),'還有 3.90 公里（共 4.22 公里）');
+test('walk words are asked of the walk player',()=>{
+  const {at,journey,control:w}=walk();
+  onWalk('slower',w);assert.equal(at.speed,'1');
+  assert.equal(onWalk('slower',w),'已經是最慢了');
+  onWalk('faster',w);assert.equal(at.speed,'5');
+  assert.match(onWalk('pause',w),/停一下/);assert.equal(journey.playing,false);
+  assert.equal(onWalk('pause',w),'已經停著了');
+  assert.equal(onWalk('resume',w),'繼續走');assert.equal(journey.playing,true);
+  assert.equal(onWalk('resume',w),'正在走');
+  onWalk('view',w);assert.equal(at.camera,'first');
+  assert.equal(onWalk('where',w),'現在：'+journey.sample().label);
+  at.landmark='錦帶橋';assert.match(onWalk('where',w),/（錦帶橋）$/);
+  assert.match(onWalk('far',w),/^還有 .+（共 .+）$/);
+  assert.equal(onWalk('home',w),'掉頭回家');
+  assert.equal(onWalk('home',w),'已經在回家的路上');
+});
+
+test('status() tells the walk, and nothing when nobody is out',()=>{
+  const {at,journey,control:w}=walk();
+  const now=w.status();
+  assert.deepEqual(Object.keys(now),['stage','landmark','walkedMetres','leftMetres','paused','speed','camera']);
+  assert.equal(now.paused,false);
+  assert.ok(Math.abs(now.walkedMetres+now.leftMetres-journey.metres)<1e-9);
+  assert.equal(w.setSpeed(3),false);assert.equal(w.setCamera('wide'),false);
+  at.active=false;
+  assert.equal(w.status(),null);
+  for(const call of [w.pause,w.resume,w.goHome])assert.equal(call(),false);
+  assert.equal(onWalk('slower',w),'現在不能改速度');
+  assert.equal(onWalk('pause',null),'已經停著了');
 });
 
 test('follow-up words and alternatives',()=>{
