@@ -433,8 +433,10 @@ const framing={...frames,
 // At his meal the lens is across from him, a little to one side; the first with a clear line.
 const AT_POLE=new Set(['hang','unpeg']);
 // At the machine the lens stands to one side, where the floor is longest: from behind, his back hid the
-// work. Folding is seen from ahead of him; the drum is low under the board, so loading from his side.
-const WASHER_TURNS={fold:[1.1,-1.1,1.35,-1.35,.85,-.85,1.6,-1.6],load:[1.5,-1.5,1.9,-1.9,1.1,-1.1]}, WASHER_REACH=130;
+// work. The drum is low under the board, so loading is seen from his side. Folding is seen close and
+// from above on the window side: further back, the shelf over the machine stood across him.
+const WASHER_TURNS={load:[1.5,-1.5,1.9,-1.9,1.1,-1.1]}, WASHER_REACH=130;
+const FOLD_TURN=-1.3, FOLD_REACH=66;
 const EAT_TURNS=[-.95,.95,-.6,.6,-.3,.3], EAT_REACH=130;
 // The indoor camera is 73° tall; keep the top of his head within 33° of the aim.
 const headAngle=33*Math.PI/180, headTop=seated=>seated?146:174;
@@ -499,7 +501,13 @@ export function direct(view,p,walls,pose,still=false){
       }
       far=WASHER_REACH;high=188;aim=100;ahead=22;
     }
-    angle=yaw+turn+.1*Math.sin(time/44*Math.PI*2);
+    if(at==='fold'){
+      // The other side only when the window side leaves the lens no room at all.
+      const open=t=>clearance(walls,p,FOLD_REACH*Math.sin(yaw+t),-FOLD_REACH*Math.cos(yaw+t));
+      turn=open(FOLD_TURN)<.5&&open(-FOLD_TURN)>open(FOLD_TURN)?-FOLD_TURN:FOLD_TURN;
+      far=FOLD_REACH;high=190;aim=110;ahead=18;
+    }
+    angle=yaw+turn+(at==='fold'?.05:.1)*Math.sin(time/44*Math.PI*2);
     radius=far;
     y=high;
     focus=aim;
