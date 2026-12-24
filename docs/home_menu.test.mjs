@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {placeMic,tabs,dogWords,dogText,guardClicks,furnitureActions,links,ownerDoing} from './home_menu.js';
+import {placeMic,tabs,dogWords,dogText,guardClicks,furnitureActions,links,ownerDoing,TOYS} from './home_menu.js';
 import {isTap,installGestures} from './indoor_gestures.js';
 import {looking} from './owner_life.js';
 import {understand} from './companion.js';
@@ -106,4 +106,17 @@ test('暫停 and 結束 stay while he walks to an activity or between two spots 
   assert.equal(ownerDoing({ownerActivity:{id:'tv'},ownerScene:null}),'tv');
   assert.equal(ownerDoing({ownerActivity:null,ownerScene:null}),null);
   assert.match(read('home_menu.js'),/const scene=ownerDoing\(fpv\);[\s\S]*pause\.hidden=end\.hidden=!doing;/);
+});
+
+test('玩具與聲音 is a page of the dock: no row opens the old panel',()=>{
+  const menu=read('./home_menu.js'),play=read('./dog_play.js')+read('./jrt_voice.js');
+  assert.ok(menu.includes("row('玩具與聲音',()=>toys())"));
+  assert.ok(!menu.includes('[aria-controls=dogActions]'));
+  // Every row names a button the play panel really has.
+  for(const [,key] of TOYS){
+    const data=key.match(/data-play=(\w+)/),cls=key.match(/^\.([\w-]+)/);
+    if(data)assert.ok(play.includes('data-play="'+data[1]+'"'),key);
+    else if(cls)assert.ok(play.includes("className='"+cls[1]+"'")||play.includes("className = '"+cls[1]+"'"),key);
+    else assert.ok(play.includes('狗叫聲'),key);
+  }
 });

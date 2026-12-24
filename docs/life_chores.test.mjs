@@ -63,6 +63,15 @@ test('at his meal the lens is in front of him', () => {
   }
 });
 
+test('he is seen folding from ahead of him, and loading from one side', () => {
+  for (const yaw of [0, 1.6, 3, -1.6]) for (const [kind, low, high] of [['fold', 0.1, 0.9], ['load', -0.8, 0.1]]) {
+    const view = { dx: 0, dz: 100, y: 160, targetX: 0, targetY: 90, targetZ: 0 };
+    const shot = direct(view, { x: 700, y: 300 }, [], { id: 'takein', t: 1, weight: 1, yaw, seat: {}, leg: 0, stops: [{ kind }] });
+    const ahead = (shot.dx * Math.sin(yaw) - shot.dz * Math.cos(yaw)) / Math.hypot(shot.dx, shot.dz);
+    assert.ok(ahead > low && ahead < high, `yaw ${yaw} ${kind} ${ahead.toFixed(2)}`);
+  }
+});
+
 // The chore rig is fetched on first use: start one and let it arrive.
 async function warm(avatar) {
   const s = station('bed');

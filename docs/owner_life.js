@@ -1,6 +1,7 @@
 import {updateDining} from './life_dining.js';
+import {edited} from './day_edits.js';
 import {DAILY,isDaily,lasts,dailyShots,dailyStation,takeLeg} from './life_daily.js';
-import {isHouse,allowed,mealOf,HOUSE} from './life_house.js';
+import {isHouse,allowed,mealOf,HOUSE,DISHES,dishOf} from './life_house.js';
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee} from './life_saucer.js';
@@ -32,7 +33,9 @@ export function storyAt(ms=Date.now()){
  const preview=new URLSearchParams(globalThis.location?.search).get('lifeScene');
  if(preview){const choice=storyDay.find(row=>row[1]===preview&&!row[3]?.alone);if(choice)return choice;}
  const date=new Date(ms+8*3600000),hour=date.getUTCHours()+date.getUTCMinutes()/60;
- return storyDay.findLast(row=>hour>=row[0])||storyDay.at(-1);
+ const today=edited(storyDay,ms);   // 今天的安排
+ // Before the first row it is still last night: today's edits do not reach back into it.
+ return today.findLast(row=>hour>=row[0])||storyDay.at(-1);
 }
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const ease=t=>t*t*(3-2*t);
@@ -121,8 +124,11 @@ const clamp01=t=>Math.max(0,Math.min(1,t));
 
 // The 3D canvas and its zoom / auto-view buttons only move the camera. Opening or closing
 // a panel, the map header or a sheet only changes what is on screen: none of these stops him.
-const chrome='.six,.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.after-set,.plan-card,.say-list,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
-export const looking=target=>target?.id==='view3d'||!!target?.closest?.(chrome);
+const chrome='.six,.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.after-set,.plan-card,.say-list,.day-plan,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
+// So does anything outside the 3D stage: the page header, another tab of the page.
+export const looking=target=>target?.id==='view3d'||!!target?.closest?.(chrome)||!!target?.isConnected&&!!target.closest&&!target.closest('#stage');
+// Only the keys that walk him, or change his stance or the view (C, V), take over. ⌘⇧4 for a screenshot, or typing, leaves him be (owner 12/24).
+const walks=e=>!e.metaKey&&!e.ctrlKey&&!e.altKey&&/^(?:[wasdcv]|arrow(?:up|down|left|right))$/i.test(e.key??'')&&!e.target?.closest?.('input,textarea,select');
 
 // Launch and reload open on the household routine (owner 12/22). Links that ask for a
 // particular place or layout keep their own view; ?start=overview opts out.
@@ -137,12 +143,15 @@ const MEAL=40;   // s: eight mouthfuls
 export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=scheduled,wander=null}){
   let replay=null;
   const time=()=>replay??clock();
+  let goal='';   // the label of what he set out to do
   let current=null,idle=0,elapsed=0,check=0,fade=0,last=null;
   let asked=null;   // a scene the owner asked for by name holds for a few minutes, then the schedule resumes
   let held=null;    // an everyday activity another one was put in front of: taken up again afterwards
   let fed=null;   // the meal he has had, so the clock does not sit him down to it again
   const did=new Set();   // chores done, by day
   const dayOf=id=>Math.floor((time()+8*3600000)/86400000)+id;
+  // A dish asked for after a real meal must not make the day forget that meal.
+  const had=menu=>{if(menu?.key===mealOf(time()).key)fed=menu.key;};
   function pick(){
     if(asked)return asked;
     const row=replay===null&&wander?.row||select(time());
@@ -216,9 +225,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     if(!asked&&replay===null)wander?.begin();
     if(wander?.item?.kind)return;
     const [,id,label,options]=pick();
+    goal=label;
     current=begin(id);
     if(current&&options)Object.assign(current,options);
-    if(current?.id==='eat')current.menu=mealOf(time());
+    if(current?.id==='eat')current.menu??=mealOf(time());
     if(current?.dawn&&taipeiHour(time())>=6)delete current.dawn;   // asked for by day: the lamps stay up
     if(!current){if(!asked)wander?.refused();return;}
     const continuous=choreograph&&last?.id==='sleep'&&id==='wake'&&last.seat&&
@@ -256,7 +266,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     if(replay!==null)return;
     // Looking around is not an interruption (owner 12/22): hovering, orbiting, panning and
     // zooming only restart the idle clock. A tap on the scene moves him and cancels in fpv.js.
-    if(e?.type==='pointermove'||looking(e?.target)){idle=0;return;}
+    if(e?.type==='pointermove'||(e?.type==='keydown'?!walks(e):looking(e?.target))){idle=0;return;}
     if((e.type==='pointerdown'||e.type==='touchstart'||e.type==='keydown')&&e?.target?.closest?.('[data-action="life"]')){idle=0;return;}
     cancel();
   }
@@ -271,15 +281,21 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       if(before===null||select(before)[1]!==select(ms)[1]){const on=seatedOn();cancel();start(on);}
     },
     toggle(){if(current||wander?.item)cancel();else start();},cancel,
+    /** The page was opened: he is found in the living room. */
+    open(){if(current||wander?.item)return;wander?.open?.();start();},
     ask(id){
+      // A dish asked for by name is a meal with that on the plate.
+      const named=DISHES[id],dish=named&&dishOf(id,time());
+      if(dish)id='eat';
       const rows=isDaily(id)?[[0,id,DAILY[id].label]]:storyDay.filter(row=>row[1]===id);
       if(!rows.length||!allowed(id,taipeiHour(time())))return false;
       // A wipe of the forehead is not taken up again after the next thing: it was done.
       const paused=current&&isDaily(current.id)&&current.id!=='towel'&&current.id!==id&&elapsed<lasts(current.id)?
         [0,current.id,DAILY[current.id].label]:held&&held[1]!==id?held:null;
-      const row=rows.findLast(row=>row[0]<=taipeiHour(time()))??rows[0];
+      const timed=rows.findLast(row=>row[0]<=taipeiHour(time()))??rows[0];
+      const row=dish?[timed[0],id,named.label,{menu:dish}]:timed;
       // Asked for what he is already doing: he carries on.
-      if(choreograph&&current?.id===id){replay=null;asked=row;return true;}
+      if(choreograph&&current?.id===id&&(!dish||current.menu?.food===dish.food)){replay=null;asked=row;return true;}
       const on=seatedOn();
       replay=null;cancel();
       asked=row;
@@ -302,7 +318,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     get active(){return !!current;},
     get pose(){return fade>0||stay||last?.carryTime!=null?last:null;},
     get activity(){return current&&elapsed>0?current:null;},
+    get ate(){return fed!=null&&mealOf(time()).key===fed;},   // this meal is done
     get scene(){return current?.id??null;},   // also while he is still walking there
+    get heading(){return current&&!(elapsed>0)?goal:null;},   // set out, not there yet
     tick(dt,available,walking){
       const left=Math.hypot(drift.dx,drift.dy);
       if(left){const k=Math.max(0,1-DRIFT*dt/left);drift={dx:drift.dx*k,dy:drift.dy*k};}
@@ -320,9 +338,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         if(then&&elapsed>long){
           // He gets up and takes the dishes to the sink.
           const menu=current.menu,was=current.id,on=seatedOn();
-          fed=menu?.key??fed;wander?.done?.(was);
+          had(menu);wander?.done?.(was);
           halt();asked=[0,then,'洗碗 Washing up'];start(on);
           if(!current)asked=null;
+          else if(menu.coffee&&taipeiHour(time())<18)held=[0,'coffee','喝咖啡 Coffee'];
           return;
         }
         if(HOUSE[current.id]?.once&&elapsed>long)did.add(dayOf(current.id));
@@ -334,7 +353,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         if(!asked&&wander?.item?.kind){   // he gets up to work out or play
           up=current.seat&&elapsed>0?current:null;halt(true);return;
         }
-        if(pick()[1]!==current.id){const on=seatedOn();halt();if(choreograph)start(on);else idle=IDLE_START-1;}
+        // A meal under way is finished first; the dishes follow it anyway.
+        if(!current.menu&&pick()[1]!==current.id){const on=seatedOn();halt();if(choreograph)start(on);else idle=IDLE_START-1;}
       }
       if(last?.carryTime!=null)last.carryTime+=dt;
       const arrived=current&&!walking&&!current.path?.length&&!depart;
@@ -342,6 +362,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       if(arrived&&!align){
         if(!elapsed){last={...current,choreography:choreograph,replaying:extendedLife&&replay!==null};elapsed=current.from??0;}
         elapsed+=dt;last.t=elapsed;stay=false;
+        if(current.menu&&elapsed>MEAL)had(current.menu);   // eaten, whatever follows (今天的安排)
         takeLeg(current,last,elapsed);
         if(last.id==='feed'&&getMealDogs)updateDining(last,getMealDogs());
       }
@@ -415,8 +436,9 @@ const framing={...frames,
 };
 // At his meal the lens is across from him, a little to one side; the first with a clear line.
 const AT_POLE=new Set(['hang','unpeg']);
-// At the machine the lens stands to one side, where the floor is longest: from behind, his back hid the folding.
-const AT_WASHER=new Set(['load','fold']), WASHER_TURNS=[1.5,-1.5,1.9,-1.9,1.1,-1.1], WASHER_REACH=130;
+// At the machine the lens stands to one side, where the floor is longest: from behind, his back hid the
+// work. Folding is seen from ahead of him; the drum is low under the board, so loading from his side.
+const WASHER_TURNS={fold:[1.1,-1.1,1.35,-1.35,.85,-.85,1.6,-1.6],load:[1.5,-1.5,1.9,-1.9,1.1,-1.1]}, WASHER_REACH=130;
 const EAT_TURNS=[.6,-.6,.3,-.3,.95,-.95], EAT_REACH=130;
 // The indoor camera is 73° tall; keep the top of his head within 33° of the aim.
 const headAngle=33*Math.PI/180, headTop=seated=>seated?146:174;
@@ -469,12 +491,12 @@ export function direct(view,p,walls,pose,still=false){
     angle=yaw-.87;radius=111;y=176;focus=92;forward=-11;
   }else if(dailyShots[id]){
     let [turn,far,high,aim,ahead]=dailyShots[id];
-    // At the pole the lens goes straight along the narrow balcony, clear of what hangs on it.
+    // At the pole the lens goes along the narrow balcony, a little ahead of him, clear of what hangs on it.
     const at=pose.stops?.[pose.leg??0]?.kind;
-    if(AT_POLE.has(at))turn=1.65;
-    if(AT_WASHER.has(at)){
+    if(AT_POLE.has(at))turn=1.3;
+    if(at in WASHER_TURNS){
       let best=-1;
-      for(const t of WASHER_TURNS){
+      for(const t of WASHER_TURNS[at]){
         const open=clearance(walls,p,WASHER_REACH*Math.sin(yaw+t),-WASHER_REACH*Math.cos(yaw+t));
         if(open>best){best=open;turn=t;}
         if(open>=1)break;

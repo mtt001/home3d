@@ -1,26 +1,35 @@
 const CELL = 8;
 const MAX_EXPANSIONS = 18000;
+const STRIDE = 4;   // cm between the points of a finished walk
 const DIRECTIONS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const key = (x, y) => `${x},${y}`;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-function snap(nav, point) {
-  const gx = Math.round(point.x / CELL), gy = Math.round(point.y / CELL);
-  if (nav.free(gx * CELL, gy * CELL)) return { gx, gy };
-  let best = null, bestDistance = 15.0001;
-  for (let y = gy - 2; y <= gy + 2; y++) for (let x = gx - 2; x <= gx + 2; x++) {
-    const p = { gx: x, gy: y }, d = Math.hypot(x * CELL - point.x, y * CELL - point.y);
-    if (d <= 15 && d < bestDistance && nav.free(x * CELL, y * CELL)) { best = p; bestDistance = d; }
+// The nearest free grid point. For the feet (`walked`) it must also be one he can step straight to,
+// not one on the other side of a chair leg.
+function snap(nav, point, cell, walked) {
+  const gx = Math.round(point.x / cell), gy = Math.round(point.y / cell), reach = Math.ceil(15 / cell);
+  const near = [];
+  for (let y = gy - reach; y <= gy + reach; y++) for (let x = gx - reach; x <= gx + reach; x++) {
+    const d = Math.hypot(x * cell - point.x, y * cell - point.y);
+    // The point's own grid cell comes first, as it always has: on a tie (halfway between two cells)
+    // another choice moves where he stands by 8 cm, and with it the dogs and the camera.
+    if (d <= 15 && nav.free(x * cell, y * cell)) near.push({ gx: x, gy: y, d: x === gx && y === gy ? -1 : d });
   }
-  return best;
+  near.sort((a, b) => a.d - b.d);
+  const best = (walked && near.find(p => lineClear(nav, point, { x: p.gx * cell, y: p.gy * cell }))) || near[0];
+  return best ? { gx: best.gx, gy: best.gy } : null;
 }
 function lineClear(nav, a, b) {
   if (nav.clearsFurniture?.(a, b) === false) return false;
-  const length = dist(a, b), n = Math.max(1, Math.ceil(length / 2));
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    if (!nav.free(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return false;
-  }
+  // Every 2 cm, and also at the very points the walk is made of (every 4 cm or less): a line that
+  // grazed a corner between the first set and not the second was taken and then thrown away whole.
+  const length = dist(a, b);
+  for (const n of [Math.max(1, Math.ceil(length / 2)), Math.max(1, Math.ceil(length / STRIDE))])
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      if (!nav.free(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return false;
+    }
   return true;
 }
 function simplify(nav, path) {
@@ -35,16 +44,25 @@ function simplify(nav, path) {
   return out;
 }
 
+// A gap between chairs can be wide enough to stand in and still fall between the 8 cm grid points.
+// When the search dies close to the feet (or the first step is cut off), it is run again twice as fine.
 export function findPath(nav, start, goal) {
   if (!nav?.free || !start || !goal) return [];
-  const from = snap(nav, start), to = snap(nav, goal);
-  if (!from || !to) return [];
-  if (from.gx === to.gx && from.gy === to.gy) return [];
+  const first = search(nav, start, goal, CELL);
+  if (first.path) return first.path;
+  return (first.hemmed && search(nav, start, goal, CELL / 2).path) || [];
+}
+
+const HEMMED = 600;   // cells: fewer than this searched means he never got out of where he stands
+function search(nav, start, goal, CELL) {
+  const from = snap(nav, start, CELL, true), to = snap(nav, goal, CELL);
+  if (!from || !to) return { path: null, hemmed: !from };
+  if (from.gx === to.gx && from.gy === to.gy) return { path: [] };
   const fromKey = key(from.gx, from.gy), goalKey = key(to.gx, to.gy);
   const open = [from], came = new Map(), g = new Map([[fromKey, 0]]), closed = new Set();
   const heuristic = p => Math.hypot(p.gx - to.gx, p.gy - to.gy);
   let found = false, expanded = 0;
-  while (open.length && expanded++ < MAX_EXPANSIONS) {
+  while (open.length && expanded++ < MAX_EXPANSIONS * (8 / CELL) ** 2) {
     let best = 0;
     for (let i = 1; i < open.length; i++) if (open[i].f < open[best].f) best = i;
     const cur = open.splice(best, 1)[0], ck = key(cur.gx, cur.gy);
@@ -62,11 +80,11 @@ export function findPath(nav, start, goal) {
       came.set(nk, ck); g.set(nk, cost); open.push({ gx: nx, gy: ny, f: cost + heuristic({ gx: nx, gy: ny }) });
     }
   }
-  if (!found) return [];
+  if (!found) return { path: null, hemmed: expanded < HEMMED };
   const raw = [];
   for (let at = goalKey; at !== fromKey; at = came.get(at)) {
     const [gx, gy] = at.split(',').map(Number); raw.push({ x: gx * CELL, y: gy * CELL });
-    if (!came.has(at)) return [];
+    if (!came.has(at)) return { path: null };
   }
   raw.reverse();
   // Simplify from the actual feet. Using the first grid node as the anchor
@@ -75,13 +93,13 @@ export function findPath(nav, start, goal) {
   const sampled = [];
   let previous = start;
   for (const point of route) {
-    const steps = Math.max(1, Math.ceil(dist(previous, point) / 4));
+    const steps = Math.max(1, Math.ceil(dist(previous, point) / STRIDE));
     for (let i = 1; i <= steps; i++) {
       const t = i / steps, sample = { x: previous.x + (point.x - previous.x) * t, y: previous.y + (point.y - previous.y) * t };
-      if (!nav.free(sample.x, sample.y)) return [];
+      if (!nav.free(sample.x, sample.y)) return { path: null, hemmed: true };
       sampled.push(sample);
     }
     previous = point;
   }
-  return sampled;
+  return { path: sampled };
 }

@@ -919,15 +919,33 @@ export function makeDogBrain(model, items, options={}) {
     if(act!==undefined){token.act=act;token.since=a.clock;}
     return true;
   }
+  // 迎接 (dog_care.js): a held or running dog wags hard and looks up at him; release lets her go.
+  function playGreet(id,focus,act){
+    const a=agents.find(d=>d.item.id===id),p=a?.play;if(!p)return;
+    p.greet=true;p.focus=focus;
+    if(act!==undefined&&p.act!==act){p.act=act;p.since=a.clock;}
+  }
+  function playRelease(id){const p=agents.find(d=>d.item.id===id)?.play;if(p?.greet)playEnd(p);}
   // Voice tricks: sit / down hold in place, spin = two little hops 「蹦蹦」 while turning one full circle.
-  function playTrick(id,kind){
+  function playTrick(id,kind,more){
     const a=playCommand(id);if(!a)return null;
     a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
-    const from=a.item.angle||0,token={heading:from,trick:kind,start:a.clock,from,done:false};
+    const from=a.item.angle||0,token={heading:from,trick:kind,start:a.clock,from,done:false,...more};
     a.play=token;a.state=kind==='spin'?'stand':kind;a.until=Infinity;
     return token;
   }
+  // A high leap: gather, up and half round, land on bent legs; twice.
+  function leapStep(a,pose){
+    const t=a.play,age=a.clock-t.start,ONE=1.2,n=Math.min(1,Math.floor(age/ONE)),s=age-n*ONE;
+    const u=clamp((s-.35)/.5,0,1),air=age<2*ONE&&u>0&&u<1,down=age<2*ONE&&!air;
+    a.item.angle=wrap(t.from+TAU*(n+u*u*(3-2*u))/2);t.heading=a.item.angle;
+    pose.elevation=air?t.leap*Math.sin(Math.PI*u):0;
+    pose.airborne=air;pose.flight=air?u:0;
+    pose.sofa=down?'crouch':null;pose.load=down?(u<1?Math.min(1,s/.25):1-(s-.85)/.35):0;
+    if(age>=2*ONE&&!t.done){t.done=true;pose.flight=0;}
+  }
   function trickStep(a,pose){
+    if(a.play.leap)return leapStep(a,pose);
     const t=a.play,age=a.clock-t.start,SPIN=1.6;
     const f=Math.min(1,age/SPIN),turn=f*f*(3-2*f);
     a.item.angle=wrap(t.from+TAU*turn);t.heading=a.item.angle;
@@ -1317,9 +1335,10 @@ export function makeDogBrain(model, items, options={}) {
       pose.consider=!!a.play?.consider||!!a.life?.consider&&a.life.wait>a.clock;
       pose.household=!!room?.dogLife;
       pose.quietBlocked=!!(blocked||a.asked||a.visit||a.reserved||routine&&routine.phase!=='active'||room&&(room.hour>=21||room.hour<6));
-      pose.activity=a.life?.kind;
+      const fidget=a.life?.fidget?.kind==='lie'?null:a.life?.fidget;   // a small thing done while waiting by him
+      pose.activity=fidget?.kind??a.life?.kind;
       pose.focus=a.notice&&a.clock<a.notice.until?a.notice.at:a.life?.target;
-      pose.actionTime=a.life?.start==null?0:a.clock-a.life.start;
+      pose.actionTime=fidget?a.clock-fidget.start:a.life?.start==null?0:a.clock-a.life.start;
       if(a.play?.act){pose.activity=a.play.act;pose.actionTime=a.clock-a.play.since;}
       if(!exercise&&workout?.land?.(pose,dt))continue;
       if(a.asked&&!(a.clock<a.want)&&!a.visit&&!a.reserved)a.asked=false;
@@ -1410,6 +1429,7 @@ export function makeDogBrain(model, items, options={}) {
       pose.playArrived=!!a.play && a.pathIndex>=a.path.length;
       pose.speed = a.pathIndex < a.path.length ? a.speed*(a.stride??1) : 0; pose.state = a.blocked>.2&&a.pathIndex<a.path.length&&!a.speed?'stand':a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excitementOf(a, pose.speed); pose.standImmediate = false;
       family.pose(a,pose,dt);
+      if(a.play?.greet){pose.excitement=1;pose.focus=a.play.focus;}
       // Waiting on the way is not the activity it is walking to.
       if(a.stride===0&&a.pathIndex<a.path.length){pose.speed=0;pose.activity=undefined;pose.focus=null;}
       if(pose.activity==='tvSide')watchTV(room,pose);
@@ -1434,5 +1454,5 @@ export function makeDogBrain(model, items, options={}) {
     get pairing(){return agents.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
     rememberInteraction(id,action){if(room?.hour>=21||room?.hour<6)return false;const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
-    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,playConsider,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playPose,playTrick,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
+    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,playConsider,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

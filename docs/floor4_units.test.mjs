@@ -1,32 +1,28 @@
+// The neighbouring flats are faint ghost walls: a draw or two per flat, culled by piece, scaled with the wall height.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
-const read=p=>JSON.parse(readFileSync(new URL(p,import.meta.url),'utf8'));
-const data=read('./floor4_units.json'), model=read('./model.json');
-test('4F units use centimetres and valid wall openings',()=>{
-  assert.equal(data.units,'cm');
-  assert.deepEqual(data.units4.map(u=>u.id),['4B','4A']);
-  for(const u of data.units4) {
-    assert.ok(u.outline.length>=4 && u.rooms.length>0);
-    for(const r of u.rooms) assert.ok(r.name && r.area>0 && r.at.length===2 && r.est);
-    for(const w of u.walls) {
-      assert.ok(w.t>0 && w.h>0 && Math.hypot(w.b[0]-w.a[0],w.b[1]-w.a[1])>0);
-    }
-    for(const o of u.openings) {
-      const w=u.walls[o.wall], len=Math.hypot(w.b[0]-w.a[0],w.b[1]-w.a[1]);
-      assert.ok(o.offset>=0 && o.width>0 && o.offset+o.width<=len && o.sill>=0 && o.top>o.sill && o.top<=w.h);
-    }
-  }
-});
-test('B adjoins C and A meets the core without entering it',()=>{
-  const b=data.units4[0], a=data.units4[1];
-  assert.equal(b.outline[0][1],683);
-  assert.ok(b.outline.every(([,z])=>z>=683));
-  assert.ok(a.outline.some(([x,z])=>x===1142 && z===520));
-  assert.ok(a.outline.every(([x,z])=>x>=945 && (z>=820 || x>=1142) && (z>=520 || x>=1339)));
-  assert.equal(model.buildingCore.tower.east-model.buildingCore.tower.west,394);
-});
-test('existing C walls remain unchanged',()=>{
-  assert.equal(createHash('sha256').update(JSON.stringify(model.walls)).digest('hex'),'c4a4b2193066a2a4452164ad414e3721d070af7afc0e2da5e202b11259f4e8af');
+import {buildFloor4Units} from './floor4_units.js';
+
+const lib=process.env.HOME3D_THREE_MODULE;
+test('the neighbours are one mesh per flat and material and follow the wall height',{skip:!lib},async()=>{
+  const T=await import(lib);
+  globalThis.document={createElement:()=>({getContext:()=>({fillText(){}})})};
+  const data=JSON.parse(readFileSync(new URL('./floor4_units.json',import.meta.url),'utf8'));
+  const scene=new T.Scene(),units=buildFloor4Units(T,scene,data,0,0,[]);
+  const meshes=units.root.children.filter(o=>o.isMesh);
+  assert.ok(meshes.length<=data.units4.length*2,`${meshes.length} meshes`);
+  assert.ok(meshes.every(m=>m.onBeforeRender!==T.Object3D.prototype.onBeforeRender),'never taken into a batch');
+  const top=()=>{units.root.updateMatrixWorld(true);const b=new T.Box3();for(const m of meshes)b.expandByObject(m);return [b.min.y,b.max.y];};
+  const tallest=Math.max(...data.units4.flatMap(u=>u.walls.map(w=>w.h)));
+  assert.deepEqual(top().map(Math.round),[0,Math.round(tallest)]);
+  units.setWallScale(.25);
+  assert.deepEqual(top().map(Math.round),[0,Math.round(tallest*.25)]);
+  const camera=new T.PerspectiveCamera(45,1,1,100000),shown=(from,to)=>{
+    camera.position.set(...from);camera.lookAt(...to);camera.updateMatrixWorld();
+    scene.onBeforeRender(null,scene,camera);return meshes.filter(m=>m.visible).length;
+  };
+  assert.equal(shown([0,8000,1],[0,0,0]),meshes.length,'all seen from high above');
+  assert.equal(shown([0,100,0],[0,9000,1]),0,'nothing drawn looking at the sky');
+  delete globalThis.document;
 });

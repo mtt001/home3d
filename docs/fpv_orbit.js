@@ -5,7 +5,9 @@ const MAX_PITCH = .73;
 
 export function createOrbit({canvas, enabled = () => true, onTap}) {
   // panX / panY: two-finger pan in cm (camera-right, world-up), owner 12/21.
-  const state = {yaw: 0, pitch: 0, scale: 1, panX: 0, panY: 0};
+  // scale is his hand on the camera now. kept is the zoom remembered from earlier visits: only the plain
+  // follow view uses it, or one old pinch would switch every directed view off for good.
+  const state = {yaw: 0, pitch: 0, scale: 1, panX: 0, panY: 0, kept: 1};
   const pointers = new Map();
   let drag = null;
   let pinchDistance = 0;
@@ -62,7 +64,12 @@ export function createOrbit({canvas, enabled = () => true, onTap}) {
   canvas.addEventListener('lostpointercapture', up, true);
   canvas.addEventListener('wheel', wheel, {capture:true, passive:false});
   canvas.addEventListener('contextmenu', event => { if (active()) event.preventDefault?.(); }, true);
-  const orbit = {state, reset() { pointers.clear(); drag=null; pinchDistance=0; state.yaw = 0; state.pitch = 0; state.scale = 1; state.panX = 0; state.panY = 0; }, pan(dx, dy) { const k = 0.9 / state.scale; state.panX = clamp(state.panX - dx * k, -300, 300); state.panY = clamp(state.panY + dy * k, -80, 220); }, zoom(factor) { if (Number.isFinite(factor) && factor > 0) state.scale = clamp(state.scale * factor, MIN_SCALE, MAX_SCALE); }};
+  const letGo = () => { pointers.clear(); drag=null; pinchDistance=0; state.yaw = 0; state.pitch = 0; state.scale = 1; state.panX = 0; state.panY = 0; };
+  const orbit = {state, letGo, reset() { letGo(); state.kept = 1; },
+    /** The remembered zoom, 1 for none. */
+    keep(value) { state.kept = Number.isFinite(value) && value > 0 ? clamp(value, MIN_SCALE, MAX_SCALE) : 1; },
+    get total() { return clamp(state.kept * state.scale, MIN_SCALE, MAX_SCALE); },
+    pan(dx, dy) { const k = 0.9 / orbit.total; state.panX = clamp(state.panX - dx * k, -300, 300); state.panY = clamp(state.panY + dy * k, -80, 220); }, zoom(factor) { if (Number.isFinite(factor) && factor > 0) state.scale = clamp(state.scale * factor, MIN_SCALE, MAX_SCALE); }};
   return orbit;
 }
 
@@ -106,7 +113,7 @@ export function followPose({point,yaw,seated,safePoint,seatOffset=0,orbit,walls,
     : -yaw - (tv ? 1.29 : 0);
   const angle = base - orbit.yaw;
   const elevation = clamp((seated ? .40 : .32)+orbit.pitch, .04, 1.13);
-  const radius = (tv ? 213 : seated ? 180 : smartCamera ? 328 : 265)/clamp(orbit.scale,.5,2.4);
+  const radius = (tv ? 213 : seated ? 180 : smartCamera ? 328 : 265)/clamp((orbit.kept??1)*orbit.scale,.5,2.4);
   const dx = radius*Math.cos(elevation)*Math.sin(angle);
   const dz = radius*Math.cos(elevation)*Math.cos(angle);
   const fraction = wallFraction(walls,point,dx,dz);
@@ -153,4 +160,72 @@ export function createSightline(T,camera,visible) {
   const faded=new Map();
   const {update,restore,obstructed}=createOcclusion(T,camera,visible,faded);
   return {update,restore,obstructed,has:object=>faded.has(object)};
+}
+
+// A short partition can be classified as an outside wall. Track how long
+// the same camera has been pushed away from its already clipped target.
+const heldEyes=new WeakMap();
+// The boom is eased before the last shot blend. A delayed eye can still end up
+// inside a jamb. Resolve against the wall capsule in plan cm, on the incoming
+// side, without pinning the camera at the previous shot.
+export function clearFollowEye(eye,aim,prev,look,walls,cx=0,cy=0,dt=1/30){
+  const gap=eye.distanceTo(prev),stuck=heldEyes.get(prev);
+  // A moving aim is an ordinary doorway crossing, not a stalled return.
+  const held=stuck?.time||0;
+  const goalX=eye.x+cx,goalZ=eye.z+cy;
+  let blocked=false;
+  const step=Math.min(24.9,870*Math.max(0,dt));
+  const limit=()=>{
+    const d=eye.distanceTo(prev);
+    if(d>step)eye.lerp(prev,1-step/d);
+  };
+  limit();
+  for(let pass=0;pass<3;pass++){
+    let moved=false;
+    for(const w of walls){
+      if(w.type==='tvwall')continue;
+      const dx=w.x1-w.x0,dz=w.y1-w.y0;
+      const x=eye.x+cx-w.x0,z=eye.z+cy-w.y0;
+      const t=Math.max(0,Math.min(1,(x*dx+z*dz)/(dx*dx+dz*dz||1)));
+      const u=x-t*dx,v=z-t*dz,r=(w.t||12)/2+4;
+      if(u*u+v*v>=r*r||eye.y>(w.h||250))continue;
+      // Once held, cross at the usual speed only if the requested end
+      // point clears this capsule. Never settle inside the obstruction.
+      if(held>=.4&&Math.hypot(aim.x-stuck.x,aim.z-stuck.z)<30*dt){
+        const end=Math.max(0,Math.min(1,((goalX-w.x0)*dx+(goalZ-w.y0)*dz)/(dx*dx+dz*dz||1)));
+        if(Math.hypot(goalX-w.x0-end*dx,goalZ-w.y0-end*dz)>=r){
+          blocked=true;
+          continue;
+        }
+      }
+      blocked=true;
+      const a=prev.x+cx-w.x0-t*dx,b=prev.z+cy-w.y0-t*dz;
+      const same=a*u+b*v>0,nx=same?u:a,nz=same?v:b,len=Math.hypot(nx,nz)||1;
+      eye.x+=nx*r/len-u;eye.z+=nz*r/len-v;
+      moved=true;
+    }
+    if(!moved)break;
+    limit();
+  }
+  if(blocked&&gap>1)heldEyes.set(prev,{time:held+dt,x:aim.x,z:aim.z});
+  else heldEyes.delete(prev);
+  const dir=aim.clone().sub(eye),old=look.clone().sub(prev);
+  const angle=old.angleTo(dir),cap=11.9*Math.PI/180*Math.min(1,30*Math.max(0,dt));
+  if(angle>cap&&old.lengthSq()>0){
+    const axis=old.clone().cross(dir);
+    if(axis.lengthSq()<1e-10)axis.set(0,1,0);
+    aim.copy(old.applyAxisAngle(axis.normalize(),cap).setLength(dir.length())).add(eye);
+  }
+}
+
+// A moving leaf or a jamb can cross the face between the normal 100 ms
+// occlusion samples. Refresh rays at a door without snapping opacity.
+export function crossingDoor(eye,feet,doors,cx=0,cy=0){
+  const dx=eye.x-feet.x,dz=eye.z-feet.z;
+  for(const door of doors){
+    const x=(door.x0+door.x1)/2-cx-feet.x,z=(door.y0+door.y1)/2-cy-feet.z;
+    const t=Math.max(0,Math.min(1,(x*dx+z*dz)/(dx*dx+dz*dz||1)));
+    if(Math.hypot(x-dx*t,z-dz*t)<Math.hypot(door.x1-door.x0,door.y1-door.y0)+16)return true;
+  }
+  return false;
 }

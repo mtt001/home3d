@@ -18,7 +18,7 @@ export function settle(orbit,dt){
   s.yaw=Math.atan2(Math.sin(s.yaw),Math.cos(s.yaw));
   const k=Math.exp(-1.7*Math.max(0,dt));
   s.yaw*=k;s.pitch*=k;s.panX*=k;s.panY*=k;s.scale=1+(s.scale-1)*k;
-  if(Math.abs(s.yaw)+Math.abs(s.pitch)+Math.abs(s.scale-1)<.012&&Math.abs(s.panX)+Math.abs(s.panY)<1.5)orbit.reset();
+  if(Math.abs(s.yaw)+Math.abs(s.pitch)+Math.abs(s.scale-1)<.012&&Math.abs(s.panX)+Math.abs(s.panY)<1.5)(orbit.letGo||orbit.reset)();
   return true;
 }
 

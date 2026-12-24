@@ -360,3 +360,39 @@ test('停止 ends a walk no plan started, even where other commands are refused'
     assert.equal(ticket.state,'done',ticket.detail);assert.equal(ended,1);
   }finally{globalThis.document=before;}
 });
+
+test('a list waits out the welcome at the door, and marks itself so no other welcome breaks in',()=>{
+  const h=house(),body=new Set();
+  globalThis.document={body:{classList:{contains:c=>body.has(c)}},documentElement:{dataset:{home3dDrawn:'1'}},querySelector:()=>null};
+  try{
+    h.say('喝水然後看書');
+    assert.equal(h.ctx.stage.dataset.homeList,'1');
+    body.add('journey-active');h.live[0].t.done();h.fpv.ownerScene=null;h.run(30);
+    // The walk ends: first nothing has started yet (coming), then the welcome and care (active).
+    body.delete('journey-active');h.ctx.care.care.coming=true;h.run(20);
+    const before=h.live.length;
+    h.ctx.care.care.coming=false;h.ctx.care.care.active=true;h.run(20);
+    assert.equal(h.live.length,before,'nothing starts over the welcome');
+    h.ctx.care.care.active=false;h.run(3);
+    assert.equal(h.live.length,before+1);
+    h.plans.actions.cancel();
+    assert.equal(h.ctx.stage.dataset.homeList,undefined);
+  }finally{delete globalThis.document;}
+});
+
+test('an order says whether it needs him or the dogs',()=>{
+  const h=house(),heard=[],was=globalThis.dispatchEvent;
+  globalThis.dispatchEvent=e=>{if(e.type==='home3d:order')heard.push(e.moves);return true;};
+  try{h.say('開燈');h.say('喝水');assert.deepEqual(heard,[false,true]);}finally{globalThis.dispatchEvent=was;}
+});
+
+test('every dish is eaten at the table: the meal is not ticked before he has had it',()=>{
+  for(const [said,dish] of [['吃早餐然後看電視','breakfast'],['吃麵然後看書','noodles'],['吃水果然後看電視','fruit']]){
+    const h=house();
+    h.say(said);assert.equal(h.plans.items[0].step.kind,dish);
+    h.fpv.ownerScene='eat';h.live[0].t.done();h.run(5);
+    h.fpv.ownerActivity={id:'eat',t:9};h.run(5);assert.equal(h.live.length,1,said+': still eating');
+    h.fpv.ownerActivity={id:'eat',t:40.2};h.run(2);assert.equal(h.live.length,2,said);
+    assert.equal(h.states(),'done now',said);
+  }
+});

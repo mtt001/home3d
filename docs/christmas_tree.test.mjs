@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {TREE,taipeiMonth,setFestive,cornerFree,withTree,installChristmasTree,refitDogs} from './christmas_tree.js';
-import {COUPLET,CARD,PIER} from './wall_couplet.js';
+import {COUPLET,CARD,WHITE_WALL} from './wall_couplet.js';
 import {createNav} from './fpv_nav.js';
 import {makeDogBrain} from './dog_brain.js';
 const M=JSON.parse(readFileSync(new URL('./model.json',import.meta.url),'utf8'));
@@ -28,11 +28,18 @@ test('furniture moved into the corner wins over the tree',()=>{
   const moved=items.map(f=>f.id==='客廳-3'?{...f,x:905,y:334}:f);
   assert.equal(withTree(moved),moved);
 });
-test('the couplet hangs on the white pier, clear of the cabinet and the window',()=>{
-  const cabinet=M.openings.find(o=>o.name==='玻璃展示櫃'),window=M.openings.find(o=>o.name==='客廳臨街窗');
-  assert.ok(PIER.left>cabinet.x0+cabinet.t/2&&PIER.right<window.x0+10);
-  for(const it of [COUPLET,CARD])assert.ok(Math.abs((it.x-it.w/2-PIER.left)-(PIER.right-it.x-it.w/2))<.5,'equal margins left and right');
-  assert.ok(COUPLET.y>62&&COUPLET.y<64,'just in front of the pier');
+test('the couplet and the card hang on the white wall behind the sofa bed, facing the room (owner 12/24)',()=>{
+  const sofa=M.furniture.find(f=>f.id==='客廳-2');
+  const wall=M.walls.find(w=>w.x0===w.x1&&Math.abs(w.x0-w.t/2-WHITE_WALL.x)<.1&&Math.min(w.y0,w.y1)<WHITE_WALL.from&&Math.max(w.y0,w.y1)>WHITE_WALL.to);
+  assert.ok(wall,'one wall all along');
+  assert.equal(COUPLET.y,CARD.y,'one under the other');
+  assert.ok(COUPLET.y-COUPLET.w/2<sofa.y+sofa.d/2,'behind the end of the sofa');
+  assert.ok(COUPLET.y+COUPLET.w/2<TREE.y-TREE.d/2,'clear of the tree');
+  for(const it of [COUPLET,CARD]){
+    assert.ok(it.y-it.w/2>WHITE_WALL.from&&it.y+it.w/2<WHITE_WALL.to,'on the plain white part');
+    assert.ok(it.x<WHITE_WALL.x&&it.x>WHITE_WALL.x-1.5,'just in front of the wall');
+    assert.equal(it.turn,-Math.PI/2,'looks into the room, so the writing is not mirrored');
+  }
   assert.ok(COUPLET.mid+COUPLET.h/2<M.wallHeight);
   assert.ok(CARD.mid+CARD.h/2<COUPLET.mid-COUPLET.h/2,'the card hangs below the couplet');
 });
@@ -47,6 +54,17 @@ test('the tree is a few draws and one install',{skip:!lib},async()=>{
   setFestive(()=>false);tree.refresh();assert.equal(tree.root.visible,false);
 });
 
+test('the tree steps aside while the camera stands in it',{skip:!lib},async()=>{
+  const T=await import(lib);let on=true;setFestive(()=>on);
+  const tree=installChristmasTree({T,scene:new T.Scene(),getItems:()=>items,cx:480,cy:300,changed(){}});
+  const at=(dx,h)=>tree.see({x:TREE.x+dx-480,y:h,z:TREE.y-300});
+  at(200,120);assert.equal(tree.root.visible,true);
+  at(20,90);assert.equal(tree.root.visible,false,'inside: nothing but needles');
+  tree.refresh();assert.equal(tree.root.visible,false,'the season check does not bring it back');
+  at(120,90);assert.equal(tree.root.visible,true);
+  at(0,240);assert.equal(tree.root.visible,true,'from above it is just a tree');
+  setFestive(()=>taipeiMonth()===12);
+});
 test('season switch, late-built tree, cutaway and return from outdoors stay in sync',{skip:!lib},async()=>{
   const T=await import(lib);
   const {installFestiveCorner}=await import('./christmas_tree.js');

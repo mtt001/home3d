@@ -9,7 +9,8 @@ export const GRIP = {
   hand: { at: [-4.738, 7.278, -4.796], dir: [0.291, 0.451, -0.843], length: 7 },
 };
 const RICE = { congee: 0xf7f4ea, noodles: 0xe6c27a, beef: 0x8a3b12, fried: 0xf1ca55, curry: 0xf6f1e4, dumplings: 0xf6f1e4 };
-const BITE = { toast: 0xf0c773, fruit: 0xf4d35e, dumplings: 0xf3e4bd, fried: 0xf1ca55, curry: 0xb9782a, noodles: 0xf2dc9a, beef: 0x6b3218, congee: 0xf7f4ea };
+const HOT = ['noodles', 'beef', 'congee', 'curry', 'fried', 'dumplings', 'danbing'];
+const BITE = { danbing: 0xf0c96a, toast: 0xf0c773, fruit: 0xf4d35e, dumplings: 0xf3e4bd, fried: 0xf1ca55, curry: 0xb9782a, noodles: 0xf2dc9a, beef: 0x6b3218, congee: 0xf7f4ea };
 
 /** Change what lies in the rice bowl (radius 8, rim at y 4.5) and return the pieces that are eaten. */
 export function dressBowl(T, bowl, rice, food, mesh) {
@@ -27,7 +28,7 @@ export function dressBowl(T, bowl, rice, food, mesh) {
       fn(d * Math.cos(i * 2.4), d * Math.sin(i * 2.4), i);
     }
   };
-  const pieces = food === 'toast' || food === 'fruit' || food === 'dumplings';
+  const pieces = food === 'toast' || food === 'fruit' || food === 'dumplings' || food === 'danbing';
   // The caller shows and hides the rice every frame, so pieces shrink it away instead.
   if (pieces) rice.scale.setScalar(1e-4);
   else rice.material.color?.setHex(RICE[food]);
@@ -36,8 +37,37 @@ export function dressBowl(T, bowl, rice, food, mesh) {
     mesh(group, new T.BoxGeometry(6.5, 1.4, 5.5), 0xf0c773, -1.2, 2.6, -0.6).rotation.y = 0.1;
     ball(0xfffdf4, 2.6, 2.8, 2, 3, 1, 0.2, 1);
     ball(0xf7a81b, 2.6, 3.5, 2, 1.2, 1, 0.6, 1);
+  } else if (food === 'danbing') {
+    // Rolled and cut across: the yellow wrapper, egg and scallion showing at the ends.
+    for (let i = 0; i < 6; i++) {
+      const x = (i % 3 - 1) * 4.3, z = (i < 3 ? -1.9 : 1.9);
+      const roll = mesh(group, new T.CylinderGeometry(1.5, 1.5, 3.6, 14), 0xf0c96a, x, 1.7, z);
+      roll.rotation.z = Math.PI / 2;
+      for (const end of [-1, 1]) {
+        const cut = mesh(roll, new T.CylinderGeometry(1.05, 1.05, 0.12, 12), 0xf7b32b, 0, end * 1.81, 0);
+        mesh(cut, new T.SphereGeometry(0.3, 6, 4), 0x4f8f3a, 0.4, end * 0.06, -0.3);
+        mesh(cut, new T.SphereGeometry(0.25, 6, 4), 0x4f8f3a, -0.45, end * 0.06, 0.35);
+      }
+    }
   } else if (food === 'fruit') {
-    around(14, 5.5, (x, z, i) => ball([0xd8362f, 0xf59a23, 0x86b33c, 0xf4d35e][i % 4], x, 1.6 + (i < 7 ? 1.6 : 0), z, 1.6));
+    // Apple wedges, orange crescents, banana rounds and grapes.
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.57 + 0.3;
+      const wedge = mesh(group, new T.SphereGeometry(2.6, 12, 8, 0, 1.1), 0xfff1c4, 3.6 * Math.cos(a), 2.4, 3.6 * Math.sin(a));
+      wedge.rotation.set(Math.PI / 2, 0, -a);
+      wedge.material.side = T.DoubleSide;
+      mesh(wedge, new T.TorusGeometry(2.6, 0.22, 5, 14, Math.PI), 0xc9302c, 0, 0, 0).rotation.set(0, -0.2, -Math.PI / 2);
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2.1 + 1.1;
+      const slice = mesh(group, new T.TorusGeometry(2, 0.85, 8, 12, 2.4), 0xf59a23, 2.4 * Math.cos(a), 3.6, 2.4 * Math.sin(a));
+      slice.rotation.set(Math.PI / 2, 0, a);
+    }
+    around(4, 3, (x, z) => {
+      const round = mesh(group, new T.CylinderGeometry(1.4, 1.4, 0.7, 12), 0xf6e58d, x, 4.6, z);
+      mesh(round, new T.CylinderGeometry(0.55, 0.55, 0.05, 8), 0xd9b84a, 0, 0.37, 0);
+    });
+    around(7, 5.4, (x, z, i) => ball(i % 2 ? 0x6b3f86 : 0x86b33c, x, 3.2, z, 1.15, 1, 1.2, 1));
   } else if (food === 'dumplings') {
     around(6, 5, (x, z, i) => ball(0xf3e4bd, x, 2.4, z, 2.3, 1.1, 0.55, 0.65).rotation.set(0, i, 0));
   } else if (food === 'noodles' || food === 'beef') {
@@ -55,8 +85,25 @@ export function dressBowl(T, bowl, rice, food, mesh) {
   } else {
     around(16, 4.5, (x, z, i) => ball([0x4f8f3a, 0xe0661f, 0xfff0a6][i % 3], x, 4.4, z, 0.55));
   }
+  // Steam from what is hot: soft puffs that rise, spread and thin out above the bowl.
+  const steam = HOT.includes(food) ? [0, 1, 2, 3, 4].map((i) => {
+    const puff = mesh(bowl, new T.SphereGeometry(1.1, 8, 6), 0xffffff, 0, 8, 0);
+    puff.name = 'life-steam';
+    puff.material.transparent = true;
+    puff.material.depthWrite = false;
+    puff.userData.excludeFromAR = true;
+    puff.visible = false;
+    return puff;
+  }) : [];
   // Pieces go one by one; a heap of rice or noodles sinks.
-  return function eaten(share) {
+  return function eaten(share, time = 0) {
+    for (const [i, puff] of steam.entries()) {
+      const u = (time * 0.33 + i / steam.length) % 1;
+      puff.visible = share < 0.9;
+      puff.position.set((i - 2) * 1.7 + Math.sin(time * 1.3 + i * 2) * u * 1.6, 6 + u * 13, Math.cos(i * 2.4) * 2.5);
+      puff.scale.set(0.6 + u, 1 + u * 1.2, 0.6 + u);
+      puff.material.opacity = 0.3 * Math.sin(Math.PI * u) * (1 - share);
+    }
     if (pieces) group.children.forEach((m, i) => { m.visible = i >= Math.floor(share * group.children.length); });
     else {
       group.position.y = 0.4 - 2 * share;

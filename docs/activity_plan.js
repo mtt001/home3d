@@ -1,14 +1,19 @@
 // One sentence, several activities (Living Home 2.0, 自然語言連續指令): cut the sentence at its joints,
 // show the steps (cut by activity_split.js), and start each one only when the one before has finished.
-import {runPlan,dispatch,sceneLoading} from './nl_actions.js';
+import {runPlan,dispatch,sceneLoading,stopWalk} from './nl_actions.js';
 import {command} from './command_feedback.js';
 import {lasts} from './life_daily.js';
+import {sceneOf} from './life_house.js';
 
 export {MAX,split,read} from './activity_split.js';
 export const LINGER=150;   // seconds: what never ends by itself, when something follows
 // Scripted rounds of the household scenes (their poses repeat); anything not here runs LINGER.
 const ROUND={towel:7,wash:14,brew:14,fridge:14,brush:14,bowls:14,feed:22,balcony:20,coffee:40,cook:42,eat:40};
 const SETS=['workout','stretch','baduanjin','taichi','yoga','area'];
+/** Whether an after-set step (after_set.js) is left to the list: the list does it itself, or has more to do
+ * after the set. 擦汗 is waited for; a drink or a dog called over would break off the list's next step. */
+export const covers=(items,kind)=>items.some(i=>i.state!=='skip'&&(i.step.kind===kind||
+  kind!=='towel'&&i.state!=='done'&&!(i.state==='now'&&SETS.includes(i.step.kind))));
 // Done beside whatever is running: they move neither him nor the dogs.
 const BESIDE=['camera','on','off','time','dim','bright','power','curtain','outfit','coach','idea','bark'];
 const DOGS=['walk','meal','fetch','search','romp'];
@@ -27,9 +32,10 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
   const waiting=()=>items.filter(i=>i.state==='wait'||i.state==='ask').length;
   const item=step=>({step,label:step.label,state:'wait',why:''});
   const paint=()=>card?.({items,paused,ask,away,active:active()},actions);
-  const walking=()=>!!globalThis.document?.body?.classList.contains('journey-active');
+  // From the tap on 出發 (journey_player.js) until the walk ends or fails to start.
+  const walking=()=>{const c=globalThis.document?.body?.classList;return !!c&&(c.contains('journey-active')||c.contains('journey-starting'));};
   // The walk's own 結束, and its 返回主畫面 once 「散步完成」 is up.
-  const endWalk=()=>globalThis.document?.querySelector?.('.journey-transport button:last-child')?.click();
+  const endWalk=()=>stopWalk();
   function goIn(it,dt){
     // It is position:fixed, so it has no offsetParent: hidden is what says whether it is up.
     const done=globalThis.document.querySelector?.('.journey-complete');
@@ -42,6 +48,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     stopEvery(timer);timer=null;current=null;ask=null;paused=away=false;
     const t=ticket;ticket=null;
     ctx.fpv.holdLife?.(false);
+    delete ctx.stage?.dataset?.homeList;
     if(t?.state==='running'){t.stop=()=>{};state==='done'?t.done():t.cancel();}
     paint();
   }
@@ -68,7 +75,8 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     if(!it)return finish('done');
     if(sceneLoading(ctx))return paint();   // the picture is not there yet: the tick asks again
     if(it.hold){it.hold=false;paused=true;return paint();}
-    const out=walking();
+    // After a walk the welcome and the paws come first (dog_care.js), or they would break the step off.
+    const out=walking()||!!ctx.care?.care?.coming||away&&!!ctx.care?.care?.active;
     if(out&&it.step.kind!=='walk'){   // nothing indoors can start: say so and wait, never skip
       if(!away){away=true;ticket.progress('散步結束後開始');}
       return paint();
@@ -90,7 +98,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
 
   // What the step's own ticket does not say: has he, or have the dogs, really finished?
   function begun(it){
-    const {kind}=it.step,scene=kind==='meal'?'feed':kind;
+    const {kind}=it.step,scene=sceneOf(kind);
     if(kind==='walk')return 'walk';
     if(ctx.fpv.ownerScene===scene)return 'scene';
     if(SETS.includes(kind))return 'set';
@@ -109,13 +117,14 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
           if(!final||it.label.includes('擦腳'))goIn(it,dt);
           return;
         }
-        if(ctx.care?.care?.active){it.seen=2;return;}
+        if(walking()){it.age=0;return;}   // 出發 tapped, still loading
+        if(ctx.care?.care?.active||ctx.care?.care?.coming){it.seen=2;return;}
         // The care at the door starts a moment after the walk has ended.
         if(it.seen===2||it.age>(it.seen?8:20))settle('done');
         return;
       }
       case 'scene':{
-        const id=kind==='meal'?'feed':kind,a=ctx.fpv.ownerActivity;
+        const id=sceneOf(kind),a=ctx.fpv.ownerActivity;
         if(a?.id===id){
           // A scripted round is counted on his own clock; the rest in minutes that pass for the viewer.
           it.seen=Math.max(it.seen,a.t||.001);it.there=(it.there||0)+dt;
@@ -180,6 +189,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     items=steps.map(item);paused=hold;ask=null;first=true;
     command('plan:'+ ++serial,'連續指令',t=>{
       ticket=t;handle=t;
+      if(ctx.stage?.dataset)ctx.stage.dataset.homeList='1';   // no welcome breaks in (dog_care.js)
       t.stop=()=>{ticket=null;drop();items=[];finish('cancel');};
       ctx.fpv.holdLife?.(true);last=now();
       timer=every(tick,200);
@@ -237,7 +247,9 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
 
   // Every new command comes through here. previous: the cancel of the command before it.
   function go(steps,previous){
-    globalThis.dispatchEvent?.(new Event('home3d:order'));   // director.js gives way
+    const order=new Event('home3d:order');
+    order.moves=steps.some(s=>!BESIDE.includes(s.kind));   // false: lights, camera…, nobody is needed
+    globalThis.dispatchEvent?.(order);   // director.js gives way
     const chain=steps.length>1||steps[0].unclear;
     if(!active()){
       previous?.();

@@ -1,4 +1,5 @@
 import {withTree} from './christmas_tree.js';
+import {openingShot} from './opening_shot.js';
 import {withRoomPieces} from './rooms_floor.js';
 import {TURN_SPEED} from './avatar_pivot.js';
 import {travelSpeed,transitions,seatApproach} from './life_transition.js';
@@ -229,6 +230,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     // A stray tap while turning the view must not end his exercise: 結束 does that.
     if (workout.phase !== 'off') { tapNote = performance.now() + 2600; return; }
     pendingOffer=null;
+    wanderPlay?.drop();
     life.cancel();
     guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null; routeSpeed = 0;
     if (marker) marker.visible = false;
@@ -397,7 +399,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const outerWalls=cameraWalls.filter(w=>w.type==='window'||beside(w,1)<7||beside(w,-1)<7);
   const quiet=createQuiet();
   const dogEye=new THREE.Vector3(), dogAim=new THREE.Vector3(), dogRay=new THREE.Ray(), dogHit=new THREE.Vector3();
-  let petYaw=null, petView;
+  let petYaw=null, petView, cutShown;
   // Score the automatic side only once, when she has settled. A manual
   // orbit still clips against walls but may move close to the furniture.
   function petClearance(aim,dx,dz){
@@ -430,6 +432,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     return cost-30*(ex*Math.cos(gaze)+ey*Math.sin(gaze))/r+20*(ex*(point.x-dog.x)+ey*(point.y-dog.y))/r/200;
   }});
   const chest=new THREE.Vector3(), toyEye=new THREE.Vector3();
+  const followDoors=M.openings.filter(o=>o.type==='door'),followFace=new THREE.Vector3();
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
   const lensRoom=(aim,dx,dz)=>OrbitGeometry.wallFraction?.(outerWalls,{x:aim.x+cx,y:aim.z+cy},dx,dz)??1;
   const kitchen=rooms.find(r=>r.name==='廚房');
@@ -440,6 +443,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const lensState={weight:0,cut:false,clip:lensRoom};
   let lensOrbit='', viewSteered=false;
   // Standing or seated and left alone: a spot that holds his face and the dogs with him (camera_family.js).
+  const HANDS_AT_WORK=['laundry','takein','bed'];   // a look at a dog would hide the chore
   const OWN_SHOTS=['feed','sleep','wake','cook','wash','fridge','balcony','eat','laundry','takein','bed'];   // composed already: round the dogs, or past a door, hood or rail
   const familyPoint={x:0,y:0}, familyDogs=[{x:0,y:0,z:0},{x:0,y:0,z:0}], shownAim=new THREE.Vector3();
   const familyNow={head:new THREE.Vector3(),fx:0,fz:1,dogs:[],tan:1,aspect:1,
@@ -457,6 +461,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   });
   const choiceOwner={x:0,z:0,head:familyNow.head,fx:0,fz:1};
   const choiceScene={owner:choiceOwner,dogs:null,tan:1,aspect:1};
+  let leavingFixedPose=false;
   let thirdShown=false;   // the last picture was the third-person one, so a change can glide from it
   const hint=createCameraHint(host,()=>orbit.reset());
   const leaps=createLeapGuard();
@@ -549,6 +554,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(!active)return t.fail('請先進入室內走動');
       if(exiting){if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();return t.done();}
       if(events.isSeated()&&!events.isFurnitureSeated())return t.done();
+      wanderPlay?.drop();
       life.cancel();   // he leaves his desk or meal first
       if(workout.phase!=='off')stopWorkout();
       if(events.canWatchTV()){
@@ -648,6 +654,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const hud=createHUD({host,getActions:hudActions});
   // Left alone he alternates the timetable with TV, iPad, coffee, a workout and the dogs (owner 12/23).
   // `handing`: starting one of those himself is not a command that ends it.
+  let openSeconds=0; const openLens={eye:{},aim:{}};   // the opening shot
   let handing=false, wanderPlay=null, held=false;   // held: a plan is running (activity_plan.js)
   const byHimself=start=>{handing=true;try{return start();}finally{handing=false;}};
   const query=new URLSearchParams(globalThis.location?.search);
@@ -663,6 +670,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       stop:()=>byHimself(stopWorkout)
     },
     play:{
+      ready:()=>!!wanderPlay&&!!avatar.playHand&&!!getDogBrain?.(),
       start:()=>!!wanderPlay&&byHimself(()=>wanderPlay.start()),
       busy:()=>byHimself(()=>!!wanderPlay?.busy()),
       stop:()=>wanderPlay?.stop()
@@ -671,7 +679,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const house=houseLife({host});
   const life=createLife({host,select:storyAt,wander:wander&&{
     get row(){return wander.row;},get item(){return wander.item;},
-    done:id=>wander.done(id),begin:after=>{if(!held)wander.begin(after);},refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
+    done:id=>wander.done(id),begin:after=>{if(!held)wander.begin(after);},open(){if(!held)wander[new URLSearchParams(globalThis.location?.search).has('lifeScene')?'begin':'open']();},refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
   },getMealDogs:()=>getDogBrain?.()?.poses??[],begin(id){
     if(!active||!point||cardboard?.isActive()||journey.phase!=='idle')return null;
     const sat=events.isSeated()&&{x:point.x,y:point.y,yaw};
@@ -690,6 +698,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     const next=station(id,getFurniture(),nav,id==='towel'?{...point,yaw}:point);
     if(next)next.origin={x:cx,y:cy};
     if(!next){events.showHint('目前沒有可抵達的生活區域');return null;}
+    wanderPlay?.drop();
     stopWorkout();guide.cancel();cancelMapNavigation();autoSeat=null;
     if(marker)marker.visible=false;
     if(!events.avatarEnabled())events.setAvatarEnabled(true);
@@ -697,7 +706,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     return next;
   },stop(){route=[];hud.wake();}});
   // After a finished set (after_set.js). Any command, or a tap that is not on the camera or menus, ends it.
-  let afterPet=null, petTicket=null;
+  let afterPet=null, petTicket=null, afterPlanned=null;
   const steps=lifeSteps(life);
   const afterSet=createAfterSet({host,run:{
     start(step){
@@ -707,6 +716,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       petTicket=afterPet?.()??null;
       return !!petTicket&&petTicket.state!=='fail';
     },
+    planned:step=>!!afterPlanned?.(step),
     busy:step=>step==='pet'?petTicket?.state==='running':steps.busy(step),
     lost:step=>step!=='pet'&&steps.lost(step),
     stop(step){if(step==='pet')petTicket?.cancel?.();else byHimself(()=>life.cancel());}
@@ -1010,6 +1020,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
     fullscreenRequested = fullscreenEntered = false;
     worldEntry.hidden = true; dogPicker.hidden=true; cancelButton.hidden=true; cancelJourney();
+    wanderPlay?.drop();
     life.reset();
     toyGesture=toyLook=toyFacing=null;toyReady=false;
     toyView?.reset?.();toyView=null;
@@ -1054,8 +1065,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
 
   function update(dt) {
     // Out on the street the walk owns the lens and its own figures. The household routine kept running
-    // unseen, spent the frame and moved the camera under the walk.
-    if (document.body?.classList?.contains('journey-active')) { life.cancel(); house.tick(0); return; }
+    // unseen, spent the frame and moved the camera under the walk. He is out, so he is not also at his desk.
+    if (document.body?.classList?.contains('journey-active')) { life.cancel(); house.tick(0); avatar.hide(); return; }
     if (!active) { house.tick(0); updateDisplayAvatar(dt); return; }
     const {forward, right, turn, elevation} = input.read();
     if ((turn || elevation) && !exercise.rising && workout.phase!=='on') {
@@ -1075,6 +1086,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       else if (!rising) { events.offerSeat(pendingOffer); pendingOffer = null; }
     }
     if (rising) { driveX=driveY=routeSpeed=0; }
+    if(length)wanderPlay?.drop();
     if(length||turn||elevation||cardboard?.isActive()||journey.phase!=='idle')life.cancel(length>0);
     // Seated or crouched counts as left alone too.
     if(!held)wander?.tick(Math.min(.1,dt),{doing:!!life.activity,ready:!life.active&&!life.holding&&!life.pose&&!route.length&&!rising});
@@ -1276,7 +1288,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         if(picked==='auto'&&!(mine.yaw||mine.pitch||mine.panX||mine.panY)){
           orbit.reset();
           if(host.dataset.six!==undefined){
-            try{orbit.zoom(Number(localStorage.getItem('home3d.ui.zoom'))||1);}catch{}
+            try{orbit.keep(Number(localStorage.getItem('home3d.ui.zoom')));}catch{}
           }
         }
         avoidance.reset();
@@ -1341,12 +1353,16 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       const x=anchor.x-cx,z=anchor.y-cy;
       // Behind him the hand and her head are hidden: look from the side while he pets her.
-      const pet=smartCamera&&!life.pose&&!seated&&!exState.active&&(playActor?.gesture?.phase==='pet'||!!playActor?.gesture?.view)&&playActor.gesture.look;
+      // A scene may ask to be cut to (the welcome at the door), even as he is still getting up.
+      const pet=smartCamera&&(!life.pose||!!playActor?.gesture?.view?.cut)&&!seated&&!exState.active&&(playActor?.gesture?.phase==='pet'||!!playActor?.gesture?.view)&&playActor.gesture.look;
       if(!pet)petView=undefined;
       else if(petView===undefined){
         // A view the viewer has already chosen stays.
         petView=steering||hold?null:playActor.gesture.view??petShot(anchor,pet,petClearance)??petShot(anchor,pet,petClip);
       }else if(petView&&playActor.gesture.view)petView=playActor.gesture.view;   // a scene's next shot
+      // Cut to it once; after that changes ease as always.
+      const cutTo=!!petView?.cut&&petView!==cutShown;cutShown=petView;
+      if(cutTo)family.reset();
       if(petView){
         const shot=OrbitGeometry.orbitShot?.(petView,orbit.state,petClip)??petView;
         view={...view,dx:shot.eye.x-anchor.x,y:shot.eye.y,dz:shot.eye.z-anchor.y,
@@ -1401,6 +1417,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const follow=sceneId==='pad'||sceneId==='desk'||sceneId==='wash'||life.scene==='tv'||(life.holding&&sceneId==='coffee');
       lensState.cut=orbitNow!==lensOrbit&&quiet.seconds<.5||view!==standard&&(exState.active||showingToys)||family.cut&&!follow||reducedMotion.matches;
       lensOrbit=orbitNow;
+      if(cutTo)lensState.cut=true;
       lensState.weight=petView?1:life.pose&&!steering&&!family.on&&!follow?life.pose.weight:0;
       // Look down the galley as he turns. Orbiting behind him here crosses
       // the sliding screen before he has even reached the opening.
@@ -1415,19 +1432,39 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         lensEye.set(Math.min(x+110,aisleX),174,Math.min(aisleZ,z+64));
         lensAim.set(x,112,z);
       }
+      // Start a new boom on standing up. The shot blend and final speed
+      // guard still ease from the previous eye, without a second long orbit.
+      if(leavingFixedPose&&!seated&&!exState.active&&smartCamera&&!steering&&!hold)glide.reset();
+      leavingFixedPose=seated||exState.active;
       if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
       // Nothing touched for a minute and a dog is up to something: look at her for a moment.
       // Keep the sink and sofa shots. The dog orbit can cross a partition here.
-      const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&life.scene!=='tv'&&life.scene!=='wash'&&!hold&&!steering&&!walking&&!route.length&&!petView&&
+      const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&life.scene!=='tv'&&life.scene!=='wash'&&!HANDS_AT_WORK.includes(life.scene)&&!hold&&!steering&&!walking&&!route.length&&!petView&&
         !exState.active&&!guide.isGuiding&&!leashesEnabled&&!showingToys&&!host.dataset.dogToys);
       if(shot){
         glide.reset();
         lensEye.set(shot.eye.x-cx,shot.eye.z,shot.eye.y-cy);lensAim.set(shot.aim.x-cx,shot.aim.z,shot.aim.y-cy);
       }
+      // The page has just been opened: the front of him, the dogs and the tree, until the game ends or a hand is on the view.
+      const opens=wander?.item?.opening&&wander.item.kind==='play'&&picked==='auto'&&smartCamera&&!steering&&!hold&&!petView&&!showingToys&&!shot;
+      if(opens){
+        const first=openingShot(reducedMotion.matches?12:openSeconds+=Math.min(.1,Math.max(0,dt)),openLens);
+        glide.reset();targets=undefined;
+        lensEye.set(first.eye.x-cx,first.eye.z,first.eye.y-cy);lensAim.set(first.aim.x-cx,first.aim.z,first.aim.y-cy);
+      }
       // Every change of view is eased, the look at a dog and back included.
       const eased=thirdShown?Math.min(.1,Math.max(0,dt)):9;
-      choiceView.glide(eased,leaps.key(chosen?chosen.key:shot?'dog':'auto',lensEye,lensAim,eased,steering||hold||reducedMotion.matches),
+      choiceView.glide(eased,leaps.key(chosen?chosen.key:shot?'dog':opens?'open':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches),
         lensEye,lensAim,camera.position,shownAim);
+      const guardFollow=smartCamera&&!shot&&!opens&&!chosen&&!steering&&!hold&&!family.on&&!life.pose&&!exState.active&&
+        !showingToys&&!seated&&!petView&&!lensState.cut;
+      if(thirdShown&&guardFollow)
+        OrbitGeometry.clearFollowEye?.(lensEye,lensAim,camera.position,shownAim,outerWalls,cx,cy,dt);
+      const crossing=guardFollow&&OrbitGeometry.crossingDoor?.(lensEye,avatarPosition,followDoors,cx,cy);
+      if(crossing){
+        followFace.set(avatarPosition.x+10*Math.sin(yaw),165,avatarPosition.z-10*Math.cos(yaw));
+        targets=[...(targets||[]),followFace];
+      }
       thirdShown=true;
       const steered=orbit.state;
       hint.show(performance.now()<tapNote&&workout.phase!=='off'?'運動中，要停請按「結束」':workout.phase!=='off'||showingToys||!(picked==='auto'||picked==='family')?'':dogsApart(dogs,dt),
@@ -1450,7 +1487,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
             Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect)]:lensGuard,
         working:!!life.pose,
         dogs:smartCamera&&!exState.active?seenDogs:undefined, whole:lensGuard.whole,
-        seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
+        seated, targets, refresh:crossing,dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
       glide.reset();family.reset();choiceView.reset();hint.hide();leaps.reset();thirdShown=false;
@@ -1505,8 +1542,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     // A job that needs him kneeling (dog_care.js): put down what he holds and get up, then say when he is free.
     releaseOwner(){if(workout.phase!=='off')stopWorkout();life.cancel(true);events.manual();cancelMapNavigation();route=[];autoSeat=null;},
     get ownerSettling(){return !active?null:exercise.rising?'運動收操':life.holding?'收好手上的東西':life.pose?'起身':kneeling()?'起身':null;},
-    get menuZoom(){return orbit.state.scale;},
-    set menuZoom(value){orbit.zoom(value/orbit.state.scale);},
+    get menuZoom(){return orbit.total;},
+    set menuZoom(value){orbit.state.scale=1;orbit.keep(value);},
     resetBeatVolume(){beat?.setVolume?.(45);},
     roomOf(p){return roomAt(p.x,p.y);},
     get currentRoom(){return point&&active?roomAt(point.x,point.y):'全屋';},
@@ -1546,6 +1583,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     },
     setPlayActor(actor){playActor=actor;},
     get playHand(){return avatar.playHand;},
+    /** The game the page opens with: a welcome at the door may break it off. */
+    get openingGame(){return !!wander?.item?.opening&&wander.item.kind==='play';},
     get toyReady(){return active&&toyReady&&!!avatar.playHand;},
     setToyPose(gesture,look,face,director){
       if(smartCamera&&director)toyView=director;
@@ -1557,10 +1596,15 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     openLife(){
       if (active || !setActive(true,{cinema:true})) return false;
       events.setAvatarEnabled(true);
-      if (!life.active&&!held) life.toggle();
+      if (!life.active&&!held) life.open();
       const spot=life.settle();
       if(spot){point=spot;yaw=spot.yaw;route=[];}
-      return life.active;
+      else if(wander?.item?.kind==='play'){
+        // On the living-room rug, turned to the dogs.
+        openSeconds=0;
+        point=nav.nearestFree({x:840,y:340});yaw=Math.atan2(790-point.x,point.y-270);route=[];
+      }
+      return life.active||!!wander?.item;
     },
     cameraBlock,
     /** Keep the picture now on the screen as the fixed view 客廳, 廚房 or 窗邊 (this device only). */
@@ -1583,6 +1627,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     holdLife(on){held=on;},
     /** `pet()` calls a dog over to be petted and returns its command ticket (null when it cannot). */
     setAfterPet(pet){afterPet=pet;},
+    setAfterPlanned(planned){afterPlanned=planned;},
     /** 慢動作, 正常速度, 再看一次 on the set now running: 'slow' | 'normal' | 'repeat'. */
     get workoutProgram(){return workout.phase==='on'?exercise.state.program:null;},
     coachWorkout(value){
@@ -1617,6 +1662,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       return dim(life.pose);
     },
     get ownerScene(){return active&&life.active?life.scene:null;},
+    get ownerHeading(){return active&&life.active?life.heading:null;},
+    get ownerAte(){return life.ate;},
     get stowingRemote(){return active&&life.pose?.remoteReturn!=null;},
     get ownerActivity(){
       // Manual TV uses the same seat and power/companion lifecycle as LIFE.

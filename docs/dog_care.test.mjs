@@ -32,7 +32,7 @@ function world({windDown=0,hour}={}){
     for(const d of poses)if(d.goal){Object.assign(d,d.goal);d.goal=null;d.playArrived=true;}
     care.tick(dt);
   };
-  return {clock(h){hour=h;},care,poses,owner,tick,get gesture(){return gesture;},get resumed(){return resumed;}};
+  return {brain,clock(h){hour=h;},care,poses,owner,tick,get gesture(){return gesture;},get resumed(){return resumed;}};
 }
 function play(w,limit=900){
   const seen=[];
@@ -191,4 +191,53 @@ test('略過照護 sits above the mic on touch screens and stays put elsewhere',
   assert.match(src,/\.care-skip\{position:absolute;right:14px;bottom:96px/);
   assert.match(src,/html\.as-touch \.care-skip\{bottom:116px\}@media\(any-pointer:coarse\)\{\.care-skip\{bottom:116px\}\}/);
   assert.match(src,/\.care-skip\[hidden\]\{display:none\}/);
+});
+
+function greetWorld(options){
+  const w=world(options),events=[];
+  const brain=w.brain;
+  brain.playTrick=(id,kind,more)=>{events.push('hop '+id+' '+more?.leap);const d=w.poses.find(q=>q.id===id);d.token={trick:'spin'};d.playArrived=true;};
+  brain.playGreet=(id,focus,act)=>{events.push('wag '+id);if(act)events.push(act+' '+id);};
+  brain.playRelease=(id)=>{const d=w.poses.find(q=>q.id===id);d.token=null;d.log.push('free');};
+  return {w,events};
+}
+
+test('welcome: both run to him, 瑪吉 first and jumping, 莎拉 a moment later, then he pets one after the other',()=>{
+  const {w,events}=greetWorld({hour:12});
+  let barks=0;const saved=globalThis.dispatchEvent;globalThis.dispatchEvent=()=>{barks++;return true;};
+  try{
+    assert.equal(w.care.start('greet',{}),'');
+    const sent={},seen=[];
+    for(let i=0;i<900&&w.care.active;i++){
+      const s=w.care.stepId+(w.care.dog?':'+w.care.dog:'');if(seen.at(-1)!==s)seen.push(s);
+      w.tick();
+      for(const d of w.poses)if(d.log.includes('go'))sent[d.id]??=i;
+    }
+    assert.ok(sent[IDS[1]]-sent[IDS[0]]>=7,'莎拉 sets off later: '+JSON.stringify(sent));
+    assert.deepEqual(seen.filter(s=>s.startsWith('greetPet')),['greetPet:狗-1','greetPet:狗-2']);
+    assert.deepEqual(events.filter(e=>e.startsWith('hop')),['hop 狗-1 14']);
+    assert.ok(events.includes('wag 狗-1')&&events.includes('wag 狗-2'));
+    assert.ok(!w.care.active&&w.poses.every(d=>!d.token),'both are let go');
+    assert.equal(w.resumed,1);
+    assert.equal(barks,0);
+  }finally{globalThis.dispatchEvent=saved;}
+});
+
+test('welcome at night: no jumping and no sound, and it still happens',()=>{
+  const {w,events}=greetWorld({hour:23});
+  assert.equal(w.care.start('greet',{}),'');
+  const seen=play(w);
+  assert.ok(seen.includes('greetPet:狗-2')&&!w.care.active);
+  assert.ok(!events.some(e=>e.startsWith('hop')));
+});
+
+test('home from a walk they shake off and look up, he pets both, then the towel',()=>{
+  const {w,events}=greetWorld({hour:12});
+  w.care.start('home',{greet:true});
+  const ids=play(w,1400).map(s=>s.split(':')[0]);
+  assert.ok(ids.indexOf('hang')<ids.indexOf('greetAt')&&ids.indexOf('greetPet')<ids.indexOf('take'),ids.join());
+  assert.equal(ids.at(-1),'drink');
+  assert.ok(ids.includes('shake')&&!ids.includes('hop'));
+  for(const id of IDS)assert.ok(events.includes('shake '+id)&&events.includes('gaze '+id),id);
+  assert.equal(ids.filter(s=>s==='greetPet').length,2);
 });

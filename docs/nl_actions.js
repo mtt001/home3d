@@ -205,9 +205,12 @@ export function dogPet(step,ctx,ticket){
   const busy=()=>!!(fpv.ownerActivity||fpv.playBlocked);
   function pet(){
     if(!queue.length){ticket.stop=()=>{};ticket.done();return resume();}
-    const id=ids[queue[0]],until=Date.now()+1500;
+    const id=ids[queue[0]],until=Date.now()+1500,patience=Date.now()+8000;
     (function reach(){
       if(play.canTouch(id)){
+        // The petting game is a living-room one. Elsewhere walk there first, without trying and
+        // showing a refusal on the way.
+        if(!moved&&play.roomFor&&!play.roomFor())return roomier();
         again=false;
         const knelt=fpv.playOwner,game=play.runCommand('touch',id);
         child={stop(){if(game?.state==='running')game.cancel();}};
@@ -215,6 +218,8 @@ export function dogPet(step,ctx,ticket){
           if(game?.state==='running'){ticket.progress(game.detail||'摸摸中');return later(follow,200);}
           // No room to kneel here (the table beside him): go to the living room once, as when she
           // cannot reach him. A new command or a stop is not that.
+          // A dog still on her way (just called): wait for her instead of giving up.
+          if(game?.state==='fail'&&Date.now()<patience&&ctx.brain?.()?.poses?.some(p=>p.playArrived===false))return later(reach,700);
           if(game?.state==='fail'&&!moved)return roomier(game.detail);
           if(game?.state!=='done')return ticket.fail(game?.detail||'摸摸中斷了');
           // He walked off in the middle of it (a tap on the floor): leave him to it.
@@ -313,6 +318,7 @@ export function fetchAfterWalk(step,ctx,ticket){
     if(!at)return ticket.fail('已離開室內，沒有玩球');
     if(inLiving(at)&&!fpv.playBlocked&&!fpv.ownerActivity){
       const game=play.runCommand(step.kind,ids[step.dog]||'');
+      if(game&&ticket.own){game.own=true;ticket.game=game;}
       if(step.kind!=='search'||!game)return game?.state==='fail'?ticket.fail(game.detail):ticket.done();
       // Finished only when the ball lies at his feet, not when she sets off.
       ticket.stop=()=>{clearTimeout(timer);if(game.state==='running')game.cancel();};
@@ -336,16 +342,25 @@ export function wanderPlay(ctx,random=Math.random){
   const again=()=>{
     const at=ctx.fpv.playOwner,step={kind:'fetch',dog:random()<.5?0:1};
     if(!at||!ctx.allowed()||!ctx.play)return false;
-    ticket=Math.hypot(at.x-840,at.y-340)<60&&!ctx.fpv.playBlocked&&!ctx.fpv.ownerActivity
-      ?ctx.play.runCommand('fetch',ids[step.dog])
-      :command('wander-play','主人 → 跟狗玩',t=>fetchAfterWalk(step,ctx,t),'fetchWalk');
+    // `own`: nobody asked for this game, so breaking it off is no failure (dog_play.js).
+    if(Math.hypot(at.x-840,at.y-340)<60&&!ctx.fpv.playBlocked&&!ctx.fpv.ownerActivity){
+      ticket=ctx.play.runCommand('fetch',ids[step.dog]);
+      if(ticket)ticket.own=true;
+    }else ticket=command('wander-play','主人 → 跟狗玩',t=>{t.own=true;fetchAfterWalk(step,ctx,t);},'fetchWalk');
     throws++;
     return !!ticket&&ticket.state!=='fail';
   };
   return {
     start(){throws=0;return again();},
-    busy(){return playing()||throws>0&&throws<3&&ticket?.state!=='fail'&&ticket?.state!=='cancel'&&again();},
-    stop(){throws=3;}   // the throw in the air is finished first
+    busy(){return playing()||throws>0&&throws<3&&!(ticket?.interrupted||ticket?.game?.interrupted)&&
+      ticket?.state!=='fail'&&ticket?.state!=='cancel'&&again();},
+    stop(){throws=3;},   // the throw in the air is finished first
+    // He is sent elsewhere: over at once, on the way to the rug or in the middle of a throw.
+    drop(){
+      throws=3;
+      if(ticket?.own&&ticket.lane==='fetchWalk'&&ticket.state==='running'){const halt=ticket.stop;ticket.done();halt?.();}
+      ctx.play?.dropOwn?.();
+    }
   };
 }
 
@@ -372,18 +387,40 @@ export function pressButton({kind,value},ctx,ticket){
   ticket.done();
 }
 
+/** The walk's own 結束; while it still loads, the loading panel's 取消 (journey_player.js). After that
+ * panel has closed there is nothing to press, so 結束 is pressed as soon as the walk is up. */
+export function stopWalk(page=globalThis.document,later=globalThis.setTimeout){
+  const c=page?.body?.classList;
+  if(c?.contains('journey-active'))return page.querySelector?.('.journey-transport button:last-child')?.click();
+  if(!c?.contains('journey-starting'))return;
+  page.querySelector?.('.journey-loading button')?.click();
+  let left=600;   // a minute at most
+  const wait=()=>{
+    if(c.contains('journey-active'))page.querySelector?.('.journey-transport button:last-child')?.click();
+    else if(c.contains('journey-starting')&&--left>0)later(wait,100);
+  };
+  later(wait,100);
+}
+
+const DOG_GAMES=['sit','down','spin','call','fetch','search','meal','pet','romp'];
 export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
   // 停止 is never refused, and ends a walk too, whether or not a plan started it.
   if(kind==='stop')return command('stop',label,t=>{
     command.cancelAll(t);fpv.stopOwner?.();
-    const page=globalThis.document;
-    if(page?.body?.classList?.contains('journey-active'))page.querySelector?.('.journey-transport button:last-child')?.click();
+    stopWalk();
     t.done();
   });
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
   const handled=ctx.companion?.handle(step,ctx);
   if(handled)return handled;
+  // A word for the dogs said from the overview: he goes indoors by himself, as for every activity.
+  // Not during a walk, which has its own dogs.
+  if(DOG_GAMES.includes(kind)&&!fpv.active&&fpv.setActive&&!globalThis.document?.body?.classList?.contains('journey-active')){
+    fpv.setActive(true);
+    if(!fpv.active)return explain(kind,label,'請先進入走動模式');
+    play?.sync?.();   // or its next frame would take the change of view as an end and drop the game
+  }
   if(kind==='camera')return command(label,label,t=>{
     const why=cameraChoice.pick?cameraChoice.pick(step.view):cameraChoice.set(step.view)?'':'沒有這個鏡頭';
     why?t.fail(why):t.done();

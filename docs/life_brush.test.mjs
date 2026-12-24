@@ -97,3 +97,45 @@ test('lifeBrush=off retains the previous routine', async () => {
     else globalThis.location = location;
   }
 });
+
+test('restarting the toothbrush reach does not flip the right wrist', { skip }, async () => {
+  const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  const nav = createNav(model, () => model.furniture);
+  const a = station('brush', model.furniture, nav, nav.spawn());
+  const { avatar, THREE: T, bone } = await load();
+  const pose = { ...a, id: 'brush', choreography: true, weight: 1 };
+  const options = { visible: true, x: a.end.x, z: a.end.y, yaw: a.yaw, dt: 1 / 60 };
+  const palm = bone('palmr');
+  let previous = null;
+  let maxTurn = 0;
+  let maxBend = 0;
+  const lower = bone('lowerarmr');
+  const sample = (t) => {
+    pose.t = t;
+    avatar.update({ ...options, life: pose });
+    const current = palm.getWorldQuaternion(new T.Quaternion()).clone();
+    if (previous) maxTurn = Math.max(maxTurn, angle(previous, current));
+    previous = current;
+    const forearm = palm.getWorldPosition(new T.Vector3()).sub(lower.getWorldPosition(new T.Vector3())).normalize();
+    const fingers = new T.Vector3(0, 1, 0).applyQuaternion(current);
+    maxBend = Math.max(maxBend, forearm.angleTo(fingers) * 180 / Math.PI);
+    return current;
+  };
+  const angle = (x, y) => x.angleTo(y) * 180 / Math.PI;
+  const starts = [];
+  for (let cycle = 0; cycle < 3; cycle++) {
+    avatar.update({ ...options, life: null });
+    previous = null;
+    starts.push(sample(1.4));
+    const brushHand = avatar.root.getObjectByName('life-R');
+    assert.ok(brushHand.rotation.x > -1.4,
+      `restart ${cycle}: brush hand began at ${brushHand.rotation.x.toFixed(2)} radians`);
+    for (let frame = 85; frame <= 180; frame++) sample(frame / 60);
+  }
+  for (let i = 1; i < starts.length; i++)
+    assert.ok(angle(starts[i - 1], starts[i]) < 45,
+      `restart ${i}: right wrist rotated ${angle(starts[i - 1], starts[i]).toFixed(1)} degrees`);
+  assert.ok(maxTurn < 40, `right wrist flipped ${maxTurn.toFixed(1)} degrees in one frame`);
+  assert.ok(maxBend < 90, `right wrist bent ${maxBend.toFixed(1)} degrees during restart`);
+  avatar.update({ ...options, life: null });
+});

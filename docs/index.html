@@ -739,6 +739,7 @@
 <link rel="modulepreload" href="./indoor_gestures.js">
 <link rel="modulepreload" href="./kitchen_photo.js">
 <link rel="modulepreload" href="./christmas_tree.js">
+<link rel="modulepreload" href="./opening_shot.js">
 <link rel="modulepreload" href="./wall_couplet.js">
 <link rel="modulepreload" href="./layout_lock.js">
 <link rel="modulepreload" href="./kitchen_coffee.js">
@@ -807,6 +808,8 @@
 <link rel="modulepreload" href="./voice_sense.js">
 <link rel="modulepreload" href="./voice_examples.js">
 <link rel="modulepreload" href="./say_more.js">
+<link rel="modulepreload" href="./day_edits.js">
+<link rel="modulepreload" href="./day_view.js">
 <link rel="modulepreload" href="./home_answers.js">
 <link rel="modulepreload" href="./entry_fade.js">
 <link rel="modulepreload" href="./responsive_layout.js?core=1">
@@ -3387,7 +3390,8 @@ const journeyPlayer = worldModule && journeyModule?.installJourney?.({THREE,scen
   const visibility=facade.map(o=>o.visible);
   return {setFloor4(on){facade.forEach((o,i)=>{o.visible=on?false:visibility[i];});},
     restore(){neighbor.visible=visible;facade.forEach((o,i)=>{o.visible=visibility[i];});setExteriorWallsTransparent(exterior);setOverviewSection(resumeOverview);}};
-},getHomeDogs:()=>[...groups.values()].filter(g=>g.userData.isDog),officeGate:amount=>xrYard?.userData.setOfficeGateOpen?.(amount),entry:openRoot.userData.setJourneyEntry,core:lowerFloors.userData.core});
+},getHomeDogs:()=>[...groups.values()].filter(g=>g.userData.isDog),
+  leaveIndoors:()=>{if(!fpv.active)return null;fpv.setActive(false);return ()=>fpv.openLife?.();},officeGate:amount=>xrYard?.userData.setOfficeGateOpen?.(amount),entry:openRoot.userData.setJourneyEntry,core:lowerFloors.userData.core});
 if(new URLSearchParams(location.search).get('journey')==='1')document.getElementById('hikeToggle').click();
 // ---------- end E1 outdoor world hook ----------
 const initialView = overviewModule?.openingView?.(location.search,items) ?? 'overview';
@@ -3398,8 +3402,11 @@ const play=installDogPlay({T:THREE,host:document.getElementById('stage'),scene,g
   context:()=>({brain:dogBrain,enabled:!care?.care.active&&!cinema?.posing&&!document.getElementById('stage').dataset.dogToys&&!fpv.workoutState&&!fpv.ownerActivity&&!!dogBrain&&dogActivityEnabled&&!travelBrain&&!towerMode&&furnRoot.visible&&
     !document.body.classList.contains('journey-active')&&!xrSession.isPresenting()&&!fpv.playBlocked&&!windowLean?.busy&&
     document.getElementById('stage').clientWidth>0})});
+// Read now: the address is tidied before the care has loaded.
+const cameHome=new URLSearchParams(location.search).get('worldReturn')==='1';
 loadOptional('./dog_care.js').then(m=>{
-  care=m?.installCare?.({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,play,brain:()=>dogBrain,
+  care=m?.installCare?.({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,play,brain:()=>dogBrain,cameHome,elsewhere:()=>towerMode||!!drag||xrSession.isPresenting(),
+    door:()=>openRoot.userData.openEntry?.().then(()=>setTimeout(()=>openRoot.userData.closeEntry?.(),2500)),
     wetNow:()=>document.getElementById('weatherRain')?.value==='rain'});
   globalThis.__care=care;   // debug / screenshot hook
 }).catch(e=>console.warn('dog care',e));
@@ -3518,7 +3525,7 @@ function loop(now=0, frame=null) {
   }
   care?.tick(dt);
   seasonsHome?.tick(dt);
-  syncFestive();
+  syncFestive();festiveCorner?.tree.see(camera.position);
   fpv?.update(dt);
   toys?.tick?.(dt);
   play.render(dt);
