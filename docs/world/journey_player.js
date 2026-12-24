@@ -1,4 +1,4 @@
-import {followFocus,fadeObstruction,keepWhole} from './walk_fade.js';
+import {followFocus,sectionFocus,fadeObstruction,keepWhole} from './walk_fade.js';
 import * as walkSurface from './walk_surface.js';
 import * as steps from './journey_stairs.js';
 import {fetchJson} from './fetch_retry.js';
@@ -1098,8 +1098,15 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       stairSoft=true;
       // Rails, treads and the lower-floor walls and doors right beside the party go see-through near the sight line.
       const shell=core.parent??core;
-      shell.traverse(o=>{if(o.isMesh&&!Array.isArray(o.material)&&(o.parent===shell||/^Core detail|樓梯 (tread|slab)/.test(o.name+' '+(o.parent?.name??'')))&&!o.material.userData.walkFade){
-        o.material.userData.walkFade=true;fadeObstruction(o.material,{smooth:true});o.material.needsUpdate=true;}});
+      const soft=o=>o.parent===shell||/^Core detail|樓梯 (tread|slab)/.test(o.name+' '+(o.parent?.name??''));
+      const wrap=(o,smooth)=>{if(o.isMesh&&!Array.isArray(o.material)&&!o.material.userData.walkFade){
+          const floor=/樓梯 (tread|nosing|slab)|slab/.test(o.name);o.material.userData.walkFade=true;o.material.userData.walkFloor=floor;
+          fadeObstruction(o.material,{smooth,clear:!floor});o.material.needsUpdate=true;}
+        // A step wholly in front of the cut would be dropped before its shader runs.
+        if(o.isMesh&&o.material.userData?.walkFloor)o.frustumCulled=false;};
+      shell.traverse(o=>{if(soft(o))wrap(o,true);});
+      // The rest of the building stays solid until a section view needs it out of the party's way.
+      shell.traverse(o=>wrap(o,false));
       renderer.compileAsync?.(shell,camera,scene)?.catch(()=>{});
     }
     // Back in from the courtyard the rails at the foot of the stairs cross the owner's chest: soften them too.
@@ -1107,6 +1114,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     followFocus(byStairs||leaving?{x:px,y:ownerFloor+95,z:pz}:outdoor&&mode.value==='follow'&&!quality.reduced?
       {x:px,y:ownerFloor+85,z:pz}:null,byStairs?80:leaving?130:100,
       leaving?stairCutNear(eased.camera,eased.target,partyPositions,0):0);
+    sectionFocus(section?partyPositions.map(([a,b,c])=>[a-cx,b,c-cy]):null);
     const east=controls.target.x-camera.position.x,south=controls.target.z-camera.position.z;
     const overhead=Math.hypot(east,south)<1;
     streetView.update(viewMode==='outdoor'?sourceWorld:null,wx,wz,

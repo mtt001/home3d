@@ -29,3 +29,17 @@ test('1F: his feet keep the ground reach across gate, yard and lobby, so the hip
   assert.match(src,/onTreads=outdoor\|\|!!groundAt&&s\.position\[1\]<-900&&\['gate','management','courtyard','indoor-walk'\]\.includes\(s\.type\)/);
   assert.match(src,/stairAt:[^\n]*onTreads\?footing\.tread:null/);
 });
+
+test('section views: the player switches the outlines on, and every wall of the building takes part',()=>{
+  const src=readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
+  assert.match(src,/sectionFocus\(section\?partyPositions/);
+  assert.match(src,/shell\.traverse\(o=>wrap\(o,false\)\)/);
+});
+
+test('section views: floors and stairs under each member are drawn even in front of the cut',()=>{
+  const floor=compile({clear:false}),wall=compile();
+  assert.match(floor.shader.vertexShader,/if\(walkA\.w>0\.\)\{if\(gl_Position/);
+  assert.match(floor.shader.fragmentShader,/-walkView\.z<walkNear&&!walkStep\)discard/);
+  assert.match(floor.shader.fragmentShader,/walkUnder\(walkA,walkUp\.x\)\|\|walkUnder\(walkB,walkUp\.y\)\|\|walkUnder\(walkC,walkUp\.z\)/);
+  assert.doesNotMatch(wall.shader.vertexShader,/walkNear/);
+});

@@ -4,7 +4,16 @@ const focus={value:[0,0,0,0]},cut={value:0};
 // Section views: one outline per party member (him, then the dogs). centre is above the feet, half sizes in cm, so the
 // floor under them stays.
 export const PARTY_OUTLINES=[{up:120,rx:48,ry:90},{up:36,rx:45,ry:28},{up:36,rx:45,ry:28}];
-const who=PARTY_OUTLINES.map(()=>({value:[0,0,0,0]})),high={value:PARTY_OUTLINES.map(o=>o.ry)};
+const who=PARTY_OUTLINES.map(()=>({value:[0,0,0,0]})),high={value:PARTY_OUTLINES.map(o=>o.ry)},up={value:PARTY_OUTLINES.map(o=>o.up)};
+// What a member stands on is drawn even in front of the section cut: this far round their feet, and this far below and
+// little above (more, and a face of the stair stood up in front of their legs).
+export const STEP_REACH=50,STEP_BELOW=25,STEP_ABOVE=5;
+// A vertex nearer than the near plane, held just inside it, in order.
+export const NEAR_BAND=.9995; // as thin as a 24-bit depth still orders (some 4000 steps)
+const HOLD=`if(gl_Position.w>0.&&gl_Position.z<-${NEAR_BAND}*gl_Position.w){
+            float nearer=-gl_Position.z/gl_Position.w-${NEAR_BAND};
+            gl_Position.z=-(${NEAR_BAND}+${(1-NEAR_BAND)*.95}*nearer/(nearer+.2))*gl_Position.w;
+          }`;
 // Fade whatever stands between the lens and a member, wherever it stands; null = off. members: scene [x, floor y, z].
 export function sectionFocus(members){
   for(let i=0;i<who.length;i++){
@@ -24,7 +33,7 @@ export function followFocus(target,units=1,cutBefore=0){
 // smooth: blend the aperture instead of screen-dooring it. Large plain walls close to the lens showed the discard
 // noise as a fine diagonal hatch. Depth is still written; the party is opaque, so it is already drawn when a wall
 // blends over it. A material someone later turns opaque again falls back to the screen door.
-// clear: also give way to the section outlines; floors and stairs do not.
+// clear: also give way to the section outlines. Floors and stairs (false) do not, and keep the steps under the party.
 export function fadeObstruction(material,{smooth=false,clear=true}={}){
   if(smooth)material.transparent=true;
   const compile=material.onBeforeCompile,key=material.customProgramCacheKey?.()??'';
@@ -33,10 +42,18 @@ export function fadeObstruction(material,{smooth=false,clear=true}={}){
     compile.call(this,shader,renderer);
     if(!shader.vertexShader.includes('#include <project_vertex>'))return;
     shader.uniforms.walkFocus=focus;shader.uniforms.walkCut=cut;
-    [shader.uniforms.walkA,shader.uniforms.walkB,shader.uniforms.walkC]=who;shader.uniforms.walkHigh=high;
-    shader.vertexShader='varying vec3 walkView;\n'+shader.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\nwalkView=mvPosition.xyz;');
+    [shader.uniforms.walkA,shader.uniforms.walkB,shader.uniforms.walkC]=who;shader.uniforms.walkHigh=high;shader.uniforms.walkUp=up;
+    shader.vertexShader='varying vec3 walkView;\n'+(clear?'':'uniform vec4 walkA; varying float walkNear;\n')+
+      shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nwalkView=mvPosition.xyz;'+
+      (clear?'':`\nwalkNear=projectionMatrix[3][2]/(projectionMatrix[2][2]-1.);
+          if(walkA.w>0.){${HOLD}}`));
     shader.fragmentShader=`varying vec3 walkView; uniform vec4 walkFocus,walkA,walkB,walkC; uniform float walkCut; uniform vec3 walkHigh;
+      ${clear?'':`varying float walkNear; uniform vec3 walkUp;
+      bool walkUnder(vec4 member,float lift){
+        if(member.w<=0.)return false;
+        vec3 d=(walkView-(viewMatrix*vec4(member.x,member.y-lift,member.z,1.)).xyz)*mat3(viewMatrix);
+        return length(d.xz)<${STEP_REACH}.&&d.y>-${STEP_BELOW}.&&d.y<${STEP_ABOVE}.;
+      }`}
       const float SECTION_LEFT=.16; // faded, not cut: a hard outline reads as a hole
       float walkClear(vec4 member,float ry){
         if(member.w<=0.)return 1.;
@@ -46,10 +63,12 @@ export function fadeObstruction(material,{smooth=false,clear=true}={}){
       }
       `+shader.fragmentShader.replace('void main() {',`void main() {
       float walkKeep=${clear?'min(walkClear(walkA,walkHigh.x),min(walkClear(walkB,walkHigh.y),walkClear(walkC,walkHigh.z)))':'1.'};
+      bool walkStep=${clear?'false':'walkUnder(walkA,walkUp.x)||walkUnder(walkB,walkUp.y)||walkUnder(walkC,walkUp.z)'};
+      ${clear?'':'if(walkA.w>0.&&-walkView.z<walkNear&&!walkStep)discard;'}
       #ifdef OPAQUE
       if(walkKeep<fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))))discard;
       #endif
-      if(walkFocus.w>0.0){
+      if(walkFocus.w>0.0&&!walkStep){
         if(-walkView.z<walkCut)discard;
         vec3 axis=(viewMatrix*vec4(walkFocus.xyz,1.)).xyz;
         float t=dot(walkView,axis)/max(.001,dot(axis,axis));
@@ -68,7 +87,6 @@ export function fadeObstruction(material,{smooth=false,clear=true}={}){
 
 // A section view cuts the building away with the near plane, which also reached into his shoulder or a dog's hips. The
 // party's own shaders hold such vertices just inside the near plane, in their own order; nothing else changes.
-export const NEAR_BAND=.9995; // as thin as a 24-bit depth still orders (some 4000 steps)
 const whole=new WeakSet();
 export function keepWhole(root){
   root.traverse(o=>{
@@ -82,10 +100,7 @@ export function keepWhole(root){
       material.onBeforeCompile=function(shader,renderer){
         compile?.call(this,shader,renderer);
         shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
-          if(gl_Position.w>0.&&gl_Position.z<-${NEAR_BAND}*gl_Position.w){
-            float nearer=-gl_Position.z/gl_Position.w-${NEAR_BAND};
-            gl_Position.z=-(${NEAR_BAND}+${(1-NEAR_BAND)*.95}*nearer/(nearer+.2))*gl_Position.w;
-          }`);
+          ${HOLD}`);
       };
       material.needsUpdate=true;
     }
