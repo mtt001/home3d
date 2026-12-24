@@ -881,6 +881,8 @@ export function makeDogBrain(model, items, options={}) {
   function playCommand(id){
     const a=agents.find(d=>d.item.id===id);
     if(!a||a.guidePaused||a.guideTarget||a.guideRoute)return null;
+    // Behind him while he lies there, the only way down is over him: she stays.
+    if(a.visit?.bed&&!a.visit.front&&room?.ownerActivity?.id==='sleep')return null;
     if(bout)endBout();
     a.chase=null;a.nextAction=null;a.role=null;
     a.asked=false;a.want=0;   // the newer command replaces a sofa request
@@ -1152,7 +1154,6 @@ export function makeDogBrain(model, items, options={}) {
       const next=visitPose(a.visit,dt,false,false,a.visit.phase==='crouch'&&inFlight);
       if(next){Object.assign(pose,next);return true;}
       a.item.angle=a.visit.landing+Math.PI;
-      if(a.visit.apart&&a.visit.phase==='downhill'){a.item.x=a.visit.from.x;a.item.y=a.visit.from.y;}
       a.visit=null;a.retry=a.clock+45;
       if(!a.play){a.state='idle';a.until=a.clock;}
       return false;
@@ -1203,7 +1204,6 @@ export function makeDogBrain(model, items, options={}) {
         return true;
       }
       a.item.angle=a.visit.landing+Math.PI;
-      if(a.visit.apart&&a.visit.phase==='downhill'){a.item.x=a.visit.from.x;a.item.y=a.visit.from.y;}
       // Let the second dog clear the landing zone before resuming a recall.
       if(a.visit.quickExit)a.settleUntil=a.clock+.42;
       if(!blocked&&tvOwner&&!a.visit.chair&&a.visit.phase==='downhill'){

@@ -15,14 +15,20 @@ const bedSpots = [
 ];
 // He lies still on the pillow from this many seconds into the scene.
 export const SETTLED = 5.6;
-// Once he is lying there, a dog that comes up stays on his side of him: from the floor beside the bed
-// onto the strip of mattress beside his legs. Any way to the places behind him is over him.
-const frontSpots = [
-  { at: [-38, -68], from: [-91, 2], height: 41, loaf: true },
-  { at: [-38, -5], from: [-91, 20], height: 40 },
-];
+// The places behind him are reached across the open mattress, so they go up first: he sits on the edge
+// and waits for them, ten seconds at most. Once he is lying, the only way up that is not over him is
+// onto the foot of the mattress on his own side, clear of where his legs swing.
+const lateSpot = { at: [-38, -68], from: [-91, 2], height: 41, loaf: true };
+export const EDGE = 0.9;   // seconds into going to bed: sitting on the edge, legs still down
+export const bedWait = { dogs: false, spent: 0 };
+export function heldAtEdge(elapsed, dt) {
+  if (!(elapsed > 0)) bedWait.spent = 0;
+  if (!bedWait.dogs || elapsed + dt <= EDGE || bedWait.spent >= 10) return elapsed + dt;
+  bedWait.spent += dt;
+  return Math.max(elapsed, EDGE);
+}
 export function bedPlace(bed, index, front = false) {
-  const spot = (front ? frontSpots : bedSpots)[index % 2];
+  const spot = front ? lateSpot : bedSpots[index % 2];
   return {
     seat: sofaPoint(bed, ...spot.at),
     takeoff: sofaPoint(bed, ...spot.from),
