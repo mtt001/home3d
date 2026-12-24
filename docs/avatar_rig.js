@@ -710,13 +710,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
           // bind-pose tracks. Push through the trailing toes before lift-off.
           const swing = clampNumber((q - STANCE) / (1 - STANCE), 0, 1);
           const roll = smooth01((q - .36) / .22) * (1 - smooth01(swing / .61));
-          // On a flight the shoe is not kicked up behind him: less heel there.
-          heel = (5 + 4.9 * stepGain) * roll * (slope?.step ? .5 : 1);
+          // Neither on a flight nor going down is the shoe kicked up behind him: less heel there.
+          heel = (5 + 4.9 * stepGain) * roll * (slope?.step ? .5 : 1 - .7 * downhill(slope?.g ?? 0));
           // The ankle is highest just after toe-off, still behind him; it then comes through low and the heel
           // glides the last of the way down.
           walkY = swing > 0 ? swingHeight(swing, heel, Math.min(1.05, .6 + .4 * stepGain)) : heel;
-          // Downhill the shoe swings through low: the ground falls away from it anyway.
-          walkY = heel + (walkY - heel) * (1 - .45 * downhill(slope?.g ?? 0));
+          // On a slope the shoe swings through low: downhill the ground falls away from it anyway, and on a steep
+          // climb a high swing is a march.
+          walkY = heel + (walkY - heel) * (1 - .75 * downhill(slope?.g ?? 0)) * (1 - .6 * clampNumber(((slope?.g ?? 0) - .15) / .25, 0, 1));
           // Carry ground velocity through both ends of the swing (C1).
           const swingArc = swing + SWING_AHEAD * Math.sin(Math.PI * swing ** 1.6) ** 2;
           // The foot gets going as soon as the toe is off, which folds the knee without lifting the foot high.
