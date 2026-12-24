@@ -207,6 +207,20 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
     mesh.name='world-leash-'+(i?'sara':'maji');mesh.visible=false;mesh.frustumCulled=false;scene.add(mesh);return mesh;
   });
   const sides=createLeashSides(THREE,scale);
+  // His rig may take both leads into the left hand: the ropes of this scene start there when it does.
+  scene.userData.oneHandLeash=true;
+  const gathered=[new THREE.Vector3(),new THREE.Vector3()];
+  let beside=0,seen=0,held=0;   // the side both dogs are on (-1 his left, 1 his right, 0 one each)
+  function sideOfDogs(hands,tips,yaw,dt){
+    const rx=Math.cos(yaw),rz=Math.sin(yaw),mx=(hands[0].x+hands[1].x)/2,mz=(hands[0].z+hands[1].z)/2;
+    const [a,b]=tips.map(t=>((t.x-mx)*rx+(t.z-mz)*rz)/scale);
+    // A dog a little across his middle does not count: a rope behind him passes clear of his legs.
+    const now=a<8&&b<8?-1:a>-8&&b>-8?1:0;
+    seen=now===held?seen+Math.max(0,dt):0;held=now;
+    // Apart again, he takes one in each hand sooner than he gathers them.
+    if(seen>=(now?.8:.3))beside=now;
+    scene.userData.leashSide=beside;
+  }
   const hide=()=>{sides.reset();meshes.forEach(mesh=>{mesh.visible=false;});};
   const centerSets=meshes.map(()=>Array.from({length:LEASH_RINGS},()=>new THREE.Vector3()));
   const sags=[0,0];
@@ -214,10 +228,13 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
     if(!hands||!tips||[...hands,...tips].length!==4||[...hands,...tips].some(p=>!p||![p.x,p.y,p.z].every(Number.isFinite))){hide();return;}
     // hands are [left,right] when his yaw is given; without it the nearer hand takes each lead.
     const assignment=yaw===null?matchLeashHands(hands,tips):null,starts=assignment?null:sides.step(hands,tips,yaw,dt,clipping);
+    if(yaw!==null&&!clipping)sideOfDogs(hands,tips,yaw,dt);
     meshes.forEach((mesh,i)=>{
       const amount=amounts[i]??1;
       if(amount<=0){mesh.visible=false;return;}
-      const start=assignment?hands[assignment[i]]:starts[i],end=tips[i];
+      let start=assignment?hands[assignment[i]]:starts[i];
+      const end=tips[i],carry=clipping||yaw===null?null:scene.userData.leashCarry;
+      if(carry&&(carry[0]>0||carry[1]>0))start=gathered[i].copy(start).lerp(hands[0],carry[0]).lerp(hands[1],carry[1]);
       // A dog that sniffs or lags pulls the rope tight; otherwise it hangs in a soft curve.
       sags[i]+=((taut[i]?0:leashSag(start.distanceTo(end),(body?145:100)*scale,26*scale))-sags[i])*(1-Math.exp(-21*dt));
       // Keep the final tangent above the buckle, even when the hand is close.

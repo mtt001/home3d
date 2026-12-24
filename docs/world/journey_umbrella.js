@@ -42,7 +42,7 @@ export function createUmbrella(T,party){
   material.color.set(0xffffff);material.vertexColors=true;
   group.add(new T.Mesh(geometry,material));group.visible=false;party.add(group);
   return {update(hand,enabled){
-    group.visible=!!enabled;
+    group.visible=!!enabled;party.userData.umbrella=!!enabled;
     if(enabled)group.position.copy(hand);
   },dispose(){party.remove(group);geometry.dispose();material.dispose();}};
 }

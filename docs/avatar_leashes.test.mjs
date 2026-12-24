@@ -415,3 +415,27 @@ test('a rope cleared past his thigh leaves his hand in one line, without a kink 
   assert.ok(Math.max(...aside)>1,'the rope had to move');
   for(let i=1;i<nodes.length-1;i++)assert.ok(aside[i]>=(aside[i-1]+aside[i+1])/2-.3,`kink at node ${i}: ${aside.map(v=>v.toFixed(1))}`);
 });
+
+test('both dogs on one side: the ropes say so and start in that hand; one each side: a hand each', { skip:!process.env.THREE_MODULE && !process.env.HOME3D_THREE_MODULE }, async () => {
+  const THREE = await import(pathToFileURL(process.env.THREE_MODULE || process.env.HOME3D_THREE_MODULE).href);
+  const { createWorldLeashes } = await import('./avatar_leashes.js');
+  const scene = new THREE.Scene(), ropes = createWorldLeashes({ THREE, scene });
+  // He walks towards -z (yaw 0): his right is +x.
+  const hands = [new THREE.Vector3(-24,85,0), new THREE.Vector3(24,85,0)];
+  const run = (x0, x1, seconds) => {
+    const tips = [new THREE.Vector3(x0,38,70), new THREE.Vector3(x1,38,-60)];
+    for (let i = 0; i < seconds * 60; i++) ropes.update({ hands, tips, yaw:0, dt:1/60 });
+    return scene.userData.leashSide;
+  };
+  assert.equal(run(-45, -30, 1.2), -1);
+  assert.equal(run(-45, 45, 0.2), -1, 'a moment apart is not enough to change hands');
+  assert.equal(run(-45, 45, 0.5), 0);
+  assert.equal(run(45, 30, 1.2), 1);
+  scene.userData.leashCarry = [0, 1];
+  run(45, 30, 0.1);
+  for (const mesh of ropes.meshes) {
+    const p = mesh.geometry.userData.positionBuffer;
+    const x = [0,1,2,3,4,5].reduce((n, k) => n + p[k*3], 0) / 6;
+    assert.ok(Math.abs(x - 24) < 0.1, `rope starts in the right hand (${x.toFixed(1)})`);
+  }
+});
