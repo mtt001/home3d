@@ -4,7 +4,7 @@ import {readerFocus} from './life_reader.js';
 import {balanceSquat,loweredPose} from './face_posture.js';
 import {handContacts} from './face_contacts.js';
 import {expressive, followThrough} from './motion_dynamics.js';
-import {createRelaxed} from './owner_relaxed.js';
+import {createRelaxed, sightsFrom} from './owner_relaxed.js';
 
 import {lifeRig} from './owner_life_pose.js';
 import {createPlayPose} from './owner_play.js';
@@ -1387,6 +1387,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const support = {hips:0,chest:0,neck:0,nod:0};
   const gaze = Motion.makeGaze();
   const relax = createRelaxed();
+  const sights = {window:null,windowPitch:0,tree:null,treePitch:0};
+  let xmas = null;
   let ease = null, heard = 0, lastFacing = 0, stillX = 0, stillZ = 0;
   const gestureAt = new THREE.Vector3(), gestureTo = new THREE.Vector3();
   let seatedBefore = null, seatLeanT = 9;
@@ -1774,6 +1776,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const px = (Number.isFinite(x) ? x : root.position.x) + (Number.isFinite(cx) ? cx : 0);
       const py = (Number.isFinite(z) ? z : root.position.z) + (Number.isFinite(cy) ? cy : 0);
       let best = heardNow ? 420 : 200;
+      xmas ??= scene.getObjectByName('christmas-tree') ?? null;
+      sightsFrom(px, py, heading, Boolean(xmas?.visible), sights);
       for (let i = 0; i < (dogs?.length || 0); i++) {
         const dx = dogs[i].x - px, dy = dogs[i].y - py, d = Math.hypot(dx, dy);
         if (!(d < best)) continue;
@@ -1788,7 +1792,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       }
     }
     ease = relax(dtStep, mode, dogTurn, dogDown, heardNow && dogTurn !== null, viewerTurn, viewerDown,
-      life ? 1 - clampNumber(life.weight, 0, 1) : 1);
+      life ? 1 - clampNumber(life.weight, 0, 1) : 1, sights);
     const dogList = play?.look ? [play.look] : Array.isArray(dogs) ? dogs : [];
     const avatarPlanX = (Number.isFinite(x) ? x : root.position.x) + (Number.isFinite(cx) ? cx : 0);
     const avatarPlanY = (Number.isFinite(z) ? z : root.position.z) + (Number.isFinite(cy) ? cy : 0);
