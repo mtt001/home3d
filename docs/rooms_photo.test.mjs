@@ -13,7 +13,7 @@ test('matched furniture stays inside its record and costs one mesh each', { skip
   let total = 0;
   for (const id of rooms.ROOM_PHOTO_IDS) {
     const f = model.furniture.find(i => i.id === id), g = new T.Group();
-    // Model records carry no category; the page assigns it. Ask the module which one it expects.
+    // Ask the module which category it expects for this id.
     const category = ['fan', 'futon', 'platform', 'laptray', 'curtain', 'toilet', 'suitcase', 'garmentrack', 'dehumid', 'dryrack', 'shoes']
       .find(c => rooms.makeRoomPhoto(T, g, { ...f, category: c }));
     assert.ok(category, id);
