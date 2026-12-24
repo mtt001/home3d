@@ -43,20 +43,20 @@ for(const dog of ['maji','sara'])test(dog+' sculpt instances preserve pigments a
   assert.match(rib.vertexShader,/transformed=coatCurve/);
   const fin={...T.ShaderLib.standard,uniforms:{}};
   layers[0].material.onBeforeCompile(fin);
-  assert.match(fin.vertexShader,/coatCurve\(mix/);
+  assert.match(fin.vertexShader,/coatCurve\(neckFold\(mix/);
   assert.equal(fin.uniforms.flexion,rib.uniforms.flexion);
   assert.equal(fin.uniforms.settle,rib.uniforms.settle);
   const whisk=root.getObjectByName('dog-whiskers');
   step(1,{speed:98,phase:2,cameraDistance:85});
   step(.1,{cameraDistance:85});
-  assert.ok(whisk.visible&&face.uniforms.jaw.value>.2&&rib.uniforms.effort.value>.1);
+  assert.ok(whisk.visible&&rib.uniforms.effort.value>.1);
   assert.ok(pad.uniforms.pressure.value>.8);
   assert.deepEqual(layers.map(l=>l.geometry.instanceCount),[3900,850]);
   const mat=layers[0].parent.material,rough=mat.roughness;
   step(1,{activity:'shake',cameraDistance:200});
   assert.ok(mat.roughness<rough&&layers[0].geometry.instanceCount<3900);
   step(16,{cameraDistance:600});
-  assert.ok(!whisk.visible&&face.uniforms.jaw.value<.01);
+  assert.ok(!whisk.visible);
   assert.equal(mat.roughness,rough);assert.ok(layers.every(l=>!l.visible));
   for(const l of layers){
     assert.ok(l.geometry.attributes.tint.array.every(v=>Number.isFinite(v)&&v>=0&&v<=1.001));

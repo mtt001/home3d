@@ -57,9 +57,10 @@ export function sculptFace(mesh,sara){
     if(x>13&&y<1&&c&&c.getX(i/3)>.25&&c.getY(i/3)<c.getX(i/3)*.55&&c.getZ(i/3)>c.getY(i/3)*1.15)tongue.push([i,y<0?Math.min(1,(x-9)/5)*Math.min(1,-y/3):0]);
     if(x>9&&y<0)jaw.push([i,Math.min(1,(x-9)/5)*Math.min(1,-y/3)]);
   }
-  let last=0,open=0,lid=0,closed=0;
-  // `shut` closes the mouth: the jaw comes up and the tongue goes in (asleep, or nose to the floor).
-  return (ear,yawn,blink=0,shut=0)=>{
+  let last=0,open=0,lid=0,closed=0,shown=-1;
+  // `shut` closes the mouth: the jaw comes up (asleep, or nose to the floor). `out` shows the tongue, warm
+  // or just after play: short and soft, curving down inside the lower lip line. Otherwise it stays in.
+  return (ear,yawn,blink=0,shut=0,out=0)=>{
     if(lid!==blink){
       lid=blink;
       for(const [i,glint] of eyes){
@@ -69,14 +70,15 @@ export function sculptFace(mesh,sara){
       }
       p.needsUpdate=true;
     }
-    if(Math.abs(ear-last)+Math.abs(yawn-open)+Math.abs(shut-closed)<.012)return;
-    last=ear;open=yawn;closed=shut;
+    if(Math.abs(ear-last)+Math.abs(yawn-open)+Math.abs(shut-closed)+Math.abs(out-shown)<.012)return;
+    last=ear;open=yawn;closed=shut;shown=out;
     for(const [i,w] of folds){p.array[i]=rest[i]+ear*w*1.8;p.array[i+1]=rest[i+1]+ear*w;}
     for(const [i,w] of jaw)p.array[i+1]=rest[i+1]-2*w*(yawn-.45*shut);
     for(const [i,w] of tongue){
-      p.array[i]=rest[i]+(11.5-rest[i])*shut;
-      p.array[i+1]=rest[i+1]-2*w*yawn*(1-shut)+(.4-rest[i+1])*shut;
-      p.array[i+2]=rest[i+2]*(1-.8*shut);
+      const t=out*(1-shut),x=Math.min(rest[i],17.4),curve=.6+1.6*(Math.max(0,x-14.5)/3)**2;
+      p.array[i]=11.5+(x-11.5)*t;
+      p.array[i+1]=(sara?.1:-1.6)*(1-t)+(rest[i+1]-2*w*yawn-curve)*t;
+      p.array[i+2]=rest[i+2]*(.2+.7*t);
     }
     p.needsUpdate=true;
   };

@@ -97,7 +97,7 @@ export function createCare(ctx,props=null){
   // Dogs are only ever moved through the brain, each with a token so 停止 lets go of them.
   function move(id,point,heading,state='sit',speed=92){
     const b=ctx.brain(),p=pose(id);if(!b||!p)return null;
-    const spot=b.playPoint(point);if(!spot)return null;
+    const spot=point.entry?point:b.playPoint(point);if(!spot)return null;   // a bowl dock is exact (dog_brain.js bowlFor)
     // Not `heading`: the brain would turn her to it while she is still walking, and she would never get there.
     const token={care:id,spot,facing:heading,pose:state,arrived:false};
     if(dist(p,spot)<7){token.arrived=true;b.playHold(id,heading,state);}
