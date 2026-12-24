@@ -155,6 +155,12 @@ export function streetGaps(context){
     const x=o.x+o.tx*a-o.tz*b,z=o.z+o.tz*a+o.tx*b,[u,v,h]=point(x,z);
     kit.blob('front',u,h+y,v,rx*100,ry*100,rz*100,color);
   };
+  // The planting that gets real leaves when he is near (leaf_edges.js reads these, as it does the lane hedges).
+  kit.shrubs=[];
+  const shrub=(o,a,b,y,r,h,color)=>{
+    const x=o.x+o.tx*a-o.tz*b,z=o.z+o.tz*a+o.tx*b;
+    kit.shrubs.push({x,y:ground(x,z)+y,z,r,h,color:[16,8,0].map(s=>(((color>>s&255)/255+.055)/1.055)**2.4)});
+  };
   // All panels share the existing front InstancedMesh. Use one grade per
   // chassis so the roof, lights and windows stay aligned on the uphill bend.
   let slot=0;
@@ -237,7 +243,22 @@ export function streetGaps(context){
       kit.rbox('front',u,v,mid-4,mid+4,Math.hypot(run,rise)*100,8,yaw(w.tx,w.tz),0x6e6f64);
       kit.items.at(-1).slope=sgn*Math.atan2(rise,run);
     }
-    if(w.i%4===1)ball(w,0,-.3,40,1.1,.35,.15,0x2f5a2c);
+    // A slope lattice: plants root in its cells, more at the foot of each, some cells barer than others.
+    const greens=[0x46683a,0x567a3f,0x3a5a34,0x66853f,0x4d6f46];
+    for(const [col,a] of [-w.len/4,w.len/4].entries())for(const [row,y0] of [0,H/2].entries()){
+      const seed=w.i*4+col*2+row,n=Math.floor(rnd(seed,31)*3);   // 0 to 2: the blobs are triangles on every frame
+      for(let k=0;k<n;k++){
+        const u=rnd(seed,32+k)-.5,v=rnd(seed,40+k);
+        ball(w,a+u*w.len*.34,-.2-.04*rnd(seed,48+k),y0+16+v*v*H*.28,.18+.16*rnd(seed,56+k),.11+.12*v,.12,
+          greens[(seed+k)%greens.length]);
+      }
+    }
+    // The bush at the foot: two leafy domes of different heights over a few dark masses, not one smooth oval.
+    if(w.i%4===1)for(const [a,r,h] of [[-.42,.5,.55],[.4,.62,.72]]){
+      for(const [da,y,k] of [[-.2,.16,.55],[.22,.2,.5],[0,h*.55,.48]])ball(w,a+da*r,-.34,y,r*k,r*k*.8,r*k*.8,0x2c4a28);
+      shrub(w,a,-.34,.02,r,h,greens[(w.i+(a>0?1:3))%greens.length]);
+    }
+    else if(w.i%2===0)shrub(w,(rnd(w.i,110)-.5)*w.len*.6,-.24,.04,.32,.34,greens[w.i%greens.length]);
     if(w.i%2===0){
       ball(w,-.5,.05,H+14,.5,.28,.45,0x3d7a35);
       ball(w,.35,.05,H+18,.4,.32,.4,0x4f8c3a);

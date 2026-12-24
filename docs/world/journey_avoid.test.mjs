@@ -69,6 +69,10 @@ function fakeObstacles(route){
   const line=polyline(route.p),list=[],lateral=[0,.35,-.5,.8,-.9,1.1,-1.1,.2];
   for(let d=15,k=0;d<line.total-5;d+=11,k++){
     const {p,dir}=line.at(d),l=lateral[k%lateral.length],r=[.25,.3,.5][k%3];
+    // Not at a turn-back: a prop made up there stands on both legs, and whether one lands there depends only on the
+    // length of the route before it. Real props at such places are in the real-prop test below.
+    const sharp=at=>[-6,-3,0,3].some(o=>{const a=line.at(at+o).dir,b=line.at(at+o+3).dir;return a[0]*b[0]+a[1]*b[1]<.5;});
+    if(sharp(d)||k%5===2&&sharp(d+40))continue;
     list.push({x:p[0]-dir[1]*l,z:p[1]+dir[0]*l,r,kind:'fake'});
     // A gap-sized pair on both sides of the path every fifth prop.
     if(k%5===2){const q=line.at(d+40);list.push({x:q.p[0]-q.dir[1]*1.1,z:q.p[1]+q.dir[0]*1.1,r:.3},
@@ -113,10 +117,8 @@ for(const [i,route] of routes.entries())test('route '+(i+1)+': fake props never 
   if(timing)walk(route,props,{every:8});   // warm-up
   const r=bestCost(()=>walk(route,props,{every:2}),1);
   assert.ok(r.owner>=-1e-6,'owner clearance '+r.owner);
-  // Dogs trail through hairpin corners of the cleaned (25 cm resampled) route. These fake props are placed by distance
-  // along it, so a few cm of route length moves them: at one corner of route 1 the graze ranges from 1 to 4.4 cm with
-  // the start of the props moved by under a metre. The real-prop test below keeps 2 cm.
-  assert.ok(r.dogs>=-.05,'dog clearance '+r.dogs);
+  // Dogs trail through hairpin corners of the cleaned (25 cm resampled) route: allow a 2 cm graze, like the real-prop test below.
+  assert.ok(r.dogs>=-.02,'dog clearance '+r.dogs);
   assert.ok(r.gap>=.4,'separation '+r.gap);
   assert.ok(r.ownerJump<.125,'owner jump '+r.ownerJump);
   console.log('  route',i+1,'dogs>25cm hops',r.hops,'of',r.frames,'worst',r.dogJump.toFixed(2),'ms/frame',r.msPerFrame.toFixed(4));

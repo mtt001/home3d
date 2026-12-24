@@ -10,6 +10,8 @@ export const POST_CLEAR=1.65,LANE_LAMP_SCALE=1.6,LAMP_HEIGHT=2.55,LAMP_SPACING=1
 const HOME_REACH=75,HOME_LANE=2.4,CELL=12,VEHICLE=new Set(['motorway','trunk','primary','secondary','tertiary','unclassified','residential','service','living_street']);
 // Items are gathered within RADIUS of where the window was last filled; small planting grows in between the two FADE
 // distances from the party (always inside the window, which moves every 4 m), so nothing pops into view.
+import {apronAt} from './journey_pavement.js';
+
 export const RADIUS={tufts:32,flowers:32,litter:27,covers:40,benches:60,lamps:90,pools:45};
 export const FADE={tufts:[19,27.5],flowers:[19,27.5],litter:[15,22.5]};
 export const CAPACITY={tufts:640,flowers:90,litter:420,covers:48,benches:8,lamps:40,pools:56};
@@ -85,7 +87,9 @@ export function* planDressing({path,source,lamps=[],ground=null,home=null}){
     return d;
   };
   // The lanes at the home are drawn wider than mapped: nothing grows within a wider margin of them.
-  const open=(x,z,pad,clear=CLEAR)=>fromPath(x,z)>=clear&&!solid(x,z,pad)&&
+  // Nothing grows out of a concrete apron, only in the joint along its kerb and at the foot of the wall.
+  const concrete=(x,z)=>{const a=apronAt(source,x,z);return !!a&&Math.abs(a.off-a.joint)>.1&&a.off<a.wall-.55;};
+  const open=(x,z,pad,clear=CLEAR)=>fromPath(x,z)>=clear&&!solid(x,z,pad)&&!concrete(x,z)&&
     !paved(x,z,home&&Math.hypot(x-home[0],z-home[1])<HOME_REACH?HOME_LANE:pad);
   // The nearest carriageway beside a path point: distance from its centre, its half width and direction.
   const carriage=(x,z)=>{

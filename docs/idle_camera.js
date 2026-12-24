@@ -91,3 +91,147 @@ export function createAttention(hold=9){
     return id===null?null:dogs.find(d=>d.id===id)??null;
   };
 }
+
+// The dogs' small things (owner 12/24: 「讓user有精彩畫面可先看看」) are too small to read from where the camera follows
+// him: now and then, one short close shot from in front of her, with him behind her when it can be.
+export const CLOSE={min:4,max:6,rest:70,near:150,far:220,low:35,high:70};
+const READ=['gaze','lick','yawn','stretch','backStretch'];
+const CHARM=[...READ,'scratch','shake','belly','sniff'];
+const LOW={stretch:22,backStretch:24,sniff:16,belly:14};
+// His own moments: what he does with his hands or his body is not to be cut away from.
+const KEY_SCENES=['eat','feed','bowls','cook','brew','wash','fridge','laundry','takein','bed','brush','shower','stretch','taichi'];
+// `night`: 21:00–06:00, the dogs' own hours — no close shot at all.
+/** May the camera leave him for a moment? `opening`: the ball game on a page just opened has had its first return. */
+export function closeAllowed(s){
+  if(!s.auto||s.night||s.steered||s.walking||s.busyHands||s.exercising||s.guiding||s.outing||s.stillOpening)return false;
+  if(KEY_SCENES.includes(s.scene))return false;
+  return s.opening?s.quiet>=OPEN_QUIET:s.quiet>=FOLLOW_AFTER;
+}
+export const OPEN_QUIET=8;          // s without a touch before the opening's one close shot
+
+/** The dog that has just come back to him after going off (the ball brought home), else null.
+ * dog_games says nothing of its own when that happens, so it is read off the floor. */
+export function createReturn(far=120,near=75){
+  const away=new Set();
+  return (dogs,owner)=>{
+    for(const dog of dogs){
+      const d=Math.hypot(dog.x-owner.x,dog.y-owner.y);
+      if(d>far)away.add(dog.id);
+      else if(d<near&&away.delete(dog.id))return dog;
+    }
+    return null;
+  };
+}
+
+/** Where her face is, plan cm (z: height). */
+export function dogFace(dog,out={}){
+  out.x=dog.x+Math.cos(dog.heading||0)*22;out.y=dog.y+Math.sin(dog.heading||0)*22;
+  out.z=(LOW[dog.activity]??36)+(dog.elevation||0);
+  return out;
+}
+// Does the straight line from a to b (scene x, height, z) pass through the box, or end inside it?
+function crosses(box,ax,ay,az,bx,by,bz){
+  const {min,max}=box;
+  let t0=0,t1=1;
+  for(let axis=0;axis<3;axis++){
+    const a=axis===0?ax:axis===1?ay:az, d=(axis===0?bx:axis===1?by:bz)-a;
+    const lo=axis===0?min.x:axis===1?min.y:min.z, hi=axis===0?max.x:axis===1?max.y:max.z;
+    if(!d){if(a<lo||a>hi)return false;continue;}
+    const u=(lo-a)/d,v=(hi-a)/d;
+    t0=Math.max(t0,Math.min(u,v));t1=Math.min(t1,Math.max(u,v));
+    if(t0>t1)return false;
+  }
+  return true;
+}
+// How near the plan line from a to b passes to p, short of b.
+function passes(ax,ay,bx,by,p){
+  const dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(.9,((p.x-ax)*dx+(p.y-ay)*dy)/(dx*dx+dy*dy||1)));
+  return Math.hypot(ax+dx*t-p.x,ay+dy*t-p.y);
+}
+
+/** `clear(x,y,dx,dy)`: how much of that plan line the walls leave (1: all); `inside(x,y)`: in a room;
+ * `solids()`: boxes of the furniture, scene coordinates (plan minus cx, cy). */
+export function createCloseShots({clear,inside,solids,cx=0,cy=0}){
+  const eye={x:0,y:0,z:0},aim={x:0,y:0,z:0},face={x:0,y:0,z:0},spot={x:0,y:0,z:0},shot={eye,aim,dog:null};
+  const seen=new Map();
+  let id=null,time=0,hidden=0,since=CLOSE.rest,at=null,opened=false,again=0;
+  // Is her face in plain sight from `from`, and is that a place a lens can be?
+  function sees(from,to,dog,dogs,owner,boxes){
+    if(!inside(from.x,from.y)||clear(to.x,to.y,from.x-to.x,from.y-to.y)<1)return false;
+    const ax=from.x-cx,az=from.y-cy,bx=to.x-cx,bz=to.y-cy;
+    for(const box of boxes){
+      if(ax>box.min.x-12&&ax<box.max.x+12&&az>box.min.z-12&&az<box.max.z+12&&from.z<box.max.y+12&&from.z>box.min.y-12)return false;
+      if(crosses(box,ax,from.z,az,bx,to.z,bz))return false;
+    }
+    if(owner&&passes(from.x,from.y,to.x,to.y,owner)<24)return false;
+    for(const other of dogs)if(other.id!==dog.id&&passes(from.x,from.y,to.x,to.y,other)<22&&from.z<75)return false;
+    return true;
+  }
+  function find(dog,dogs,owner,lens,boxes){
+    dogFace(dog,face);
+    let best=Infinity;
+    for(const turn of [0,.4,-.4,.75,-.75,1.05,-1.05])for(const far of [165,190,215,152])for(const high of [48,66,70]){
+      const a=(dog.heading||0)+turn;
+      spot.x=face.x+Math.cos(a)*far;spot.y=face.y+Math.sin(a)*far;spot.z=high+(dog.elevation||0);
+      if(!sees(spot,face,dog,dogs,owner,boxes))continue;
+      // The lens eases there in a straight line: not through a piece of furniture on the way.
+      if(lens?.z!=null&&boxes.some(box=>crosses(box,lens.x-cx,lens.z,lens.y-cy,spot.x-cx,spot.z,spot.y-cy)))continue;
+      let cost=Math.abs(turn)*30+Math.abs(far-165)*.3;
+      if(owner){
+        // Him behind her: the same way from the lens, and farther off.
+        const ox=owner.x-spot.x,oy=owner.y-spot.y,fx=face.x-spot.x,fy=face.y-spot.y,d=Math.hypot(ox,oy)||1;
+        const off=Math.acos(Math.max(-1,Math.min(1,(ox*fx+oy*fy)/(d*(Math.hypot(fx,fy)||1)))));
+        cost+=d>far+30&&off<.7?off*40:45;
+      }
+      // Rather not a way there that goes through a wall: the glide would have to go over it.
+      if(lens&&clear(lens.x,lens.y,spot.x-lens.x,spot.y-lens.y)<1)cost+=60;
+      if(cost<best){best=cost;eye.x=spot.x;eye.y=spot.y;eye.z=spot.z;}
+    }
+    return best<Infinity;
+  }
+  // Which dog has just begun something worth a look?
+  // Resting dogs seldom do the small things alone, so after twice the wait anything charming will do.
+  function begun(dogs,dry){
+    let best=null;
+    for(const dog of dogs){
+      // Looking up begins with the turn to him: the face is worth seeing once that is done.
+      const kind=dog.consider?'tilt':CHARM.includes(dog.activity)&&!(dog.activity==='gaze'&&dog.actionTime<1.2)?dog.activity:'';
+      const was=seen.get(dog.id);seen.set(dog.id,kind);
+      if(!kind||kind===was)continue;
+      const other=dogs.find(d=>d.id!==dog.id);
+      const together=other&&(other.consider||CHARM.includes(other.activity))&&Math.hypot(other.x-dog.x,other.y-dog.y)<130;
+      if(kind==='tilt'||READ.includes(kind)||together||dry)best??=dog;
+    }
+    return best;
+  }
+  const end=()=>{id=null;shot.dog=null;since=0;};
+  return {
+    get active(){return id!==null;},
+    end(){if(id!==null)end();},
+    /** `give`: this dog now, whatever she does (the opening's return); `lens`: where the camera is, plan cm. */
+    tick(dt,dogs,{allowed,owner,lens,give}={}){
+      since+=dt;
+      const fresh=begun(dogs,since>=CLOSE.rest*2);
+      if(id===null){
+        const gift=give&&!opened&&(again-=dt)<=0?give:null;
+        const dog=gift??(since>=CLOSE.rest?fresh:null);
+        if(!allowed||!dog)return null;
+        if(!find(dog,dogs,owner,lens,solids())){if(gift)again=.5;return null;}
+        if(dog===give)opened=true;                 // the opening has one
+        id=dog.id;time=hidden=0;at={x:dog.x,y:dog.y};shot.dog=dog;
+        dogFace(dog,aim);
+        return shot;
+      }
+      const dog=dogs.find(d=>d.id===id);
+      time+=dt;
+      if(!allowed||!dog||time>CLOSE.max||Math.hypot(dog.x-at.x,dog.y-at.y)>45||time>=CLOSE.min&&!dog.consider&&!READ.includes(dog.activity)){end();return null;}
+      dogFace(dog,face);
+      hidden=sees(eye,face,dog,dogs,owner,solids())?0:hidden+dt;
+      if(hidden>.3){end();return null;}
+      const k=1-Math.exp(-3*dt);
+      aim.x+=(face.x-aim.x)*k;aim.y+=(face.y-aim.y)*k;aim.z+=(face.z-aim.z)*k;
+      shot.dog=dog;
+      return shot;
+    }
+  };
+}

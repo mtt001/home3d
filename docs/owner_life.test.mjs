@@ -273,3 +273,8 @@ test('a dinner under way at 19:30 is finished before the washing-up',()=>{
   h.run(20);assert.equal(h.life.scene,'eat','past 19:30, still at table');
   h.until('wash');assert.ok(h.life.ate);tidyUp();
 });
+
+test('the computer at night is not 晨間閱讀',()=>{
+  let h=table('22:00');h.life.ask('desk');assert.match(h.life.heading,/用電腦/);tidyUp();
+  h=table('05:55');h.life.ask('desk');assert.match(h.life.heading,/晨間閱讀/);tidyUp();
+});

@@ -92,7 +92,7 @@ export function gateLayer() {
       }
       const bend = frontBend(context); layout.items.push(...bend.items); layout.blobs.push(...bend.blobs);
       for (const part of [frontage.streetFront?.(context),hill.streetHill?.(context),district.streetDistrict?.(context),gaps.streetGaps?.(context),fact.streetFact?.(context),sv.streetSv?.(context)]) {
-        if(part){ layout.items.push(...part.items); layout.blobs.push(...part.blobs); }
+        if(part){ layout.items.push(...part.items); layout.blobs.push(...part.blobs); if(part.shrubs)(group.userData.shrubs??=[]).push(...part.shrubs); }
       }
       // Split luminous lenses only when batching, retaining the shared frontage plan.
       for(const item of layout.items)if(item.lampHeight)item.finish='frontLamp';

@@ -98,8 +98,7 @@ export function nearLeaves(T,world){
       m.count=0;
       for(const o of ring)place(o);
       shrubs.length=0;
-      const lanes=world.layers.get('lanes');
-      if(lanes)for(const tile of lanes.loaded.values()){
+      for(const id of ['lanes','home-gate'])for(const tile of world.layers.get(id)?.loaded.values()??[]){
         if(!tile.visible||!tile.userData.shrubs)continue;
         for(const o of tile.userData.shrubs){
           const dx=o.x-x,dz=o.z-z,d=dx*dx+dz*dz;

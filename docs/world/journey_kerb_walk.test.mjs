@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,appendFileSync} from 'node:fs';
 import {createKerb,SLIGHT} from './journey_kerb.js';
+import {drawnSpans} from './journey_pavement.js';
 import {createJourney} from './journey.js';
 import {prepareJourneyRoutes,withSidewalkPath} from './journey_route.js';
 import {routeCrossings} from './journey_crossings.js';
@@ -21,6 +22,41 @@ const attractions=[...(world.details?.points??[]).filter(p=>p.class==='natural=t
 const DOG_TROT=220,BODY=25;            // a dog's body is about 23 cm wide
 const {props}=await planWalkData({source:world,data:world,anchor:tr.anchor});
 
+// The pavement as drawn (walk3d/pedestrian.js): s=-1 the road edge, -1..-.83 the kerb stone, +1 the far edge.
+const spans=drawnSpans(world),mapKerb=createKerb(world),PAW=.09;
+function spot(x,z,span){
+  const a=span.a.p,b=span.b.p,dx=b[0]-a[0],dz=b[1]-a[1],t=((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1);
+  if(t<-.02||t>1.02)return null;
+  const vx=span.a.v[0]+(span.b.v[0]-span.a.v[0])*t,vz=span.a.v[1]+(span.b.v[1]-span.a.v[1])*t,unit=Math.hypot(vx,vz)||1;
+  return {s:((x-a[0]-dx*t)*vx+(z-a[1]-dz*t)*vz)/(unit*unit),unit,vx:vx/unit,vz:vz/unit,dx,dz};
+}
+const near=new Map();
+const spansAt=(x,z)=>{
+  const k=Math.floor(x/8)+','+Math.floor(z/8);let list=near.get(k);
+  if(!list)near.set(k,list=spans.filter(v=>Math.min(v.a.p[0],v.b.p[0])-4<(Math.floor(x/8)+1)*8&&Math.max(v.a.p[0],v.b.p[0])+4>Math.floor(x/8)*8
+    &&Math.min(v.a.p[1],v.b.p[1])-4<(Math.floor(z/8)+1)*8&&Math.max(v.a.p[1],v.b.p[1])+4>Math.floor(z/8)*8));
+  return list;
+};
+// the pavement he walks along at this place of the path, if any
+const beside=(p,q)=>{
+  for(const span of spansAt(p[0],p[1])){
+    const v=spot(p[0],p[1],span);if(!v||Math.abs(v.s)>1.05)continue;
+    const cos=((q[0]-p[0])*v.dx+(q[1]-p[1])*v.dz)/(Math.hypot(q[0]-p[0],q[1]-p[1])*Math.hypot(v.dx,v.dz)||1);
+    if(Math.abs(cos)>.85)return v;
+  }
+  return null;
+};
+// a paw at (x,z): 'bad' on a kerb stone or in the road, 'close' less than 25 cm inside a kerb stone
+function paw(x,z){
+  let stone=false,close=false;
+  for(const span of spansAt(x,z)){
+    const v=spot(x,z,span);if(!v||v.s>1||v.s<-1)continue;
+    if(v.s>-.83+.25/v.unit)return '';
+    if(v.s>-.83)close=true;else stone=true;
+  }
+  return close?'close':stone||mapKerb.depth(x,z)>0?'bad':'';
+}
+
 function play(id,prepared,back,DT=1/60){
   const route=withSidewalkPath(prepared,id,{sidewalkPath:()=>prepared.p.map(([x,z])=>[x,0,z])});
   const journey=createJourney({route,toScene,toWorld,attractions,ground:()=>0,crossings:routeCrossings(route,world)});
@@ -34,6 +70,7 @@ function play(id,prepared,back,DT=1/60){
   const prev=[null,null],squeeze=[0,0];let close=0,closest=Infinity,crowded=0,squeezed=0;const through=[0,0];
   let worst=0,longest=0;const streak=[0,0];
   let heel=0,move=0,leash=0,excess=0,out8=0,frames=0;
+  let off=0,offBad=0,side=0,sideBad=0,sideClose=0;
   for(let t=leg.start+.02;t<leg.start+leg.duration-.1;t+=DT){
     journey.seek(t);const s=journey.sample();if(s.type!=='outdoor-route')continue;
     const seg=journey.segments[s.segment];let guard=guards.get(seg);
@@ -80,20 +117,29 @@ function play(id,prepared,back,DT=1/60){
       streak[i]=over>SLIGHT?streak[i]+DT:0;longest=Math.max(longest,streak[i]);
       frames++;if(over>SLIGHT)excess++;
       prev[i]=next;
+      if(!s.crossing){
+        const here=guard.pointAt(at),along=beside(here,guard.pointAt(at+.5));
+        const [px,,pz]=toWorld(next[0],0,next[2]);
+        // the paw on the road side of him (both sides where no pavement runs beside)
+        const paws=(along?[-1]:[-1,1]).map(k=>paw(px+(along?along.vx:1)*PAW*k,pz+(along?along.vz:0)*PAW*k));
+        off++;if(paws.includes('bad'))offBad++;
+        if(along){side++;if(paws.includes('bad'))sideBad++;else if(paws.includes('close'))sideClose++;}
+      }
       through[i]=guard.squeezing(next)?through[i]+DT:0;squeezed=Math.max(squeezed,through[i]);
     }
     const apart=Math.hypot(prev[0][0]-prev[1][0],prev[0][2]-prev[1][2]);
     closest=Math.min(closest,apart);close=apart<BODY?close+DT:0;crowded=Math.max(crowded,close);
   }
-  return {squeezed,crowded,closest,move,leash,out8,worst,longest,share:excess/frames,frames};
+  return {off,offBad,side,sideBad,sideClose,squeezed,crowded,closest,move,leash,out8,worst,longest,share:excess/frames,frames};
 }
 
 for(const [id,prepared] of prepareJourneyRoutes(world).entries())
   for(const [back,fps] of [[false,60],[true,60],[false,30]])
     test(`route ${id} ${back?'home early':'out'} at ${fps} fps: no dog jumps, the lead stays short, the road stays clear`,()=>{
       const r=play(id,prepared,back,1/fps);
-      if(process.env.KERB_TABLE)appendFileSync(process.env.KERB_TABLE,`route ${id} ${back?'early':'out'} ${fps}fps: ${r.frames} dog frames, step ${r.move.toFixed(1)} cm, jumps ${r.out8}, leash ${r.leash.toFixed(0)} cm, outside ${(r.share*100).toFixed(2)}%, worst ${(r.worst*100).toFixed(0)} cm, longest ${r.longest.toFixed(1)} s, dogs closest ${r.closest.toFixed(0)} cm, under a body width ${r.crowded.toFixed(1)} s, props ignored ${r.squeezed.toFixed(2)} s\n`);
+      if(process.env.KERB_TABLE)appendFileSync(process.env.KERB_TABLE,`route ${id} ${back?'early':'out'} ${fps}fps: ${r.frames} dog frames, step ${r.move.toFixed(1)} cm, jumps ${r.out8}, leash ${r.leash.toFixed(0)} cm, outside ${(r.share*100).toFixed(2)}%, worst ${(r.worst*100).toFixed(0)} cm, longest ${r.longest.toFixed(1)} s, dogs closest ${r.closest.toFixed(0)} cm, under a body width ${r.crowded.toFixed(1)} s, props ignored ${r.squeezed.toFixed(2)} s, paw on kerb stone or road: ${(r.offBad/r.off*100).toFixed(2)}% off crossings, ${(r.sideBad/r.side*100).toFixed(2)}% beside a pavement (${(r.side/r.off*100).toFixed(0)}% of the walk), within 25 cm of the stone ${(r.sideClose/r.side*100).toFixed(2)}%\n`);
       assert.ok(r.frames>1000);
+      assert.ok(r.sideBad/r.side<.01,`a paw on the kerb stone beside a pavement in ${(r.sideBad/r.side*100).toFixed(2)}% of frames`);
       assert.equal(r.out8,0,`largest step ${r.move.toFixed(1)} cm`);
       assert.ok(r.leash<285,`lead reached ${r.leash.toFixed(0)} cm`);
       assert.ok(r.worst<.95,`${(r.worst*100).toFixed(0)} cm from where he may stand`);
