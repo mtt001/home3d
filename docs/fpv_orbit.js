@@ -155,10 +155,18 @@ export function createSightline(T,camera,visible) {
   return {update,restore,obstructed,has:object=>faded.has(object)};
 }
 
+// A short partition can be classified as an outside wall. Track how long
+// the same camera has been pushed away from its already clipped target.
+const heldEyes=new WeakMap();
 // The boom is eased before the last shot blend. A delayed eye can still end up
 // inside a jamb. Resolve against the wall capsule in plan cm, on the incoming
 // side, without pinning the camera at the previous shot.
 export function clearFollowEye(eye,aim,prev,look,walls,cx=0,cy=0,dt=1/30){
+  const gap=eye.distanceTo(prev),stuck=heldEyes.get(prev);
+  // A moving aim is an ordinary doorway crossing, not a stalled return.
+  const held=stuck?.time||0;
+  const goalX=eye.x+cx,goalZ=eye.z+cy;
+  let blocked=false;
   const step=Math.min(24.9,870*Math.max(0,dt));
   const limit=()=>{
     const d=eye.distanceTo(prev);
@@ -174,6 +182,16 @@ export function clearFollowEye(eye,aim,prev,look,walls,cx=0,cy=0,dt=1/30){
       const t=Math.max(0,Math.min(1,(x*dx+z*dz)/(dx*dx+dz*dz||1)));
       const u=x-t*dx,v=z-t*dz,r=(w.t||12)/2+4;
       if(u*u+v*v>=r*r||eye.y>(w.h||250))continue;
+      // Once held, cross at the usual speed only if the requested end
+      // point clears this capsule. Never settle inside the obstruction.
+      if(held>=.4&&Math.hypot(aim.x-stuck.x,aim.z-stuck.z)<30*dt){
+        const end=Math.max(0,Math.min(1,((goalX-w.x0)*dx+(goalZ-w.y0)*dz)/(dx*dx+dz*dz||1)));
+        if(Math.hypot(goalX-w.x0-end*dx,goalZ-w.y0-end*dz)>=r){
+          blocked=true;
+          continue;
+        }
+      }
+      blocked=true;
       const a=prev.x+cx-w.x0-t*dx,b=prev.z+cy-w.y0-t*dz;
       const same=a*u+b*v>0,nx=same?u:a,nz=same?v:b,len=Math.hypot(nx,nz)||1;
       eye.x+=nx*r/len-u;eye.z+=nz*r/len-v;
@@ -182,6 +200,8 @@ export function clearFollowEye(eye,aim,prev,look,walls,cx=0,cy=0,dt=1/30){
     if(!moved)break;
     limit();
   }
+  if(blocked&&gap>1)heldEyes.set(prev,{time:held+dt,x:aim.x,z:aim.z});
+  else heldEyes.delete(prev);
   const dir=aim.clone().sub(eye),old=look.clone().sub(prev);
   const angle=old.angleTo(dir),cap=11.9*Math.PI/180*Math.min(1,30*Math.max(0,dt));
   if(angle>cap&&old.lengthSq()>0){

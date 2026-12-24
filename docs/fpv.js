@@ -458,6 +458,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   });
   const choiceOwner={x:0,z:0,head:familyNow.head,fx:0,fz:1};
   const choiceScene={owner:choiceOwner,dogs:null,tan:1,aspect:1};
+  let leavingFixedPose=false;
   let thirdShown=false;   // the last picture was the third-person one, so a change can glide from it
   const hint=createCameraHint(host,()=>orbit.reset());
   const leaps=createLeapGuard();
@@ -1416,6 +1417,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         lensEye.set(Math.min(x+110,aisleX),174,Math.min(aisleZ,z+64));
         lensAim.set(x,112,z);
       }
+      // Start a new boom on standing up. The shot blend and final speed
+      // guard still ease from the previous eye, without a second long orbit.
+      if(leavingFixedPose&&!seated&&!exState.active&&smartCamera&&!steering&&!hold)glide.reset();
+      leavingFixedPose=seated||exState.active;
       if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
       // Nothing touched for a minute and a dog is up to something: look at her for a moment.
       // Keep the sink and sofa shots. The dog orbit can cross a partition here.

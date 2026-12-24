@@ -162,3 +162,87 @@ test('omitting refresh keeps the original 100 ms cache and exponential fade', {s
   assert.ok(legacy[7]>legacy[6]);
   assert.ok(replay({refresh:true})[1]>legacy[0]);
 });
+
+import {createChoiceView,createLeapGuard,PLACES} from './camera_choice.js';
+import {createNav} from './fpv_nav.js';
+import {exerciseSpots,viewBarriers} from './fpv_workout.js';
+import {isSeatFurniture,seatPose,standBeside} from './fpv_seats.js';
+
+test('every fixed shot returns to auto without sticking on short partitions', {skip:!threePath},async t=>{
+  const T=await import(pathToFileURL(threePath).href);
+  const nav=createNav(model,()=>model.furniture),barriers=viewBarriers(model);
+  const rooms=(x,z)=>model.rooms.some(r=>inside(r,x,z));
+  const clip=(o,dx,dz)=>wallFraction(outerWalls,{x:o.x,y:o.z},dx,dz);
+  const clear=(x,z,dx,dz)=>wallFraction(walls,{x,y:z},dx,dz);
+  const V=(...xyz)=>new T.Vector3(...xyz);
+  const orbit={yaw:0,pitch:0,scale:1},turns=[0,Math.PI/2,Math.PI,3*Math.PI/2];
+  const free=[],counts={};
+  for(let x=0;x<950;x+=35)for(let y=0;y<690;y+=35)if(nav.free(x,y))free.push({x,y});
+  const exhaustive=process.env.DOORCAM_ALL==='1';
+  const fpv=readFileSync(new URL('./fpv.js',import.meta.url),'utf8');
+  assert.match(fpv,/if\(leavingFixedPose.*\)glide\.reset\(\)/);
+  function check(kind,from,at,{x,y},yaw,key='auto'){
+    counts[kind]=(counts[kind]||0)+1;
+    const v=followPose({point:{x,y},yaw,seated:false,orbit,walls:outerWalls,smartCamera:true});
+    const goal=V(x+v.dx,v.y,y+v.dz),target=V(x+v.targetX,v.targetY,y+v.targetZ);
+    for(const fps of [30,60,120]){
+      const dt=1/fps,prev=from.clone(),look=at.clone(),leap=createLeapGuard();
+      const choice=createChoiceView({clear,inside:rooms,boxes:()=>[],cx:0,cy:0,storage:null});
+      choice.glide(9,key,prev.clone(),look.clone(),prev,look);
+      leap.key(key,prev,look,dt);
+      // All four exits now start a fresh boom. The final shot blend stays live.
+      const glide=createGlide(),eye=V(),aim=V();
+      for(let frame=0;frame<2*fps;frame++){
+        eye.copy(goal);aim.copy(target);
+        glide.tick(dt,eye,aim,{clip});
+        choice.glide(dt,leap.key('auto',eye,aim,dt),eye,aim,prev,look);
+        clearFollowEye(eye,aim,prev,look,outerWalls,0,0,dt);
+        assert.ok(eye.distanceTo(prev)<=Math.min(24.901,871*dt));
+        prev.copy(eye);look.copy(aim);
+      }
+      assert.ok(prev.distanceTo(goal)<20,kind+' '+fps+'fps at '+[x,y,yaw]);
+    }
+  }
+  check('living',V(618,130,83),V(706,91,270),{x:706,y:270},Math.PI);
+  for(const item of model.furniture.filter(f=>isSeatFurniture(f)&&f.visible!==false&&!f.hidden)){
+    for(const [dx,dy] of [[80,0],[-80,0],[0,80]]){
+      const p=seatPose(item,0,0,{x:item.x+dx,y:item.y+dy});
+      if(!p)continue;
+      const s=standBeside(nav.free,p);
+      if(!s)continue;
+      const v=followPose({point:p,yaw:p.yaw,seated:true,safePoint:s,seatOffset:0,orbit,walls,smartCamera:true});
+      for(const yaw of exhaustive?[s.yaw??p.yaw,...turns]:[s.yaw??p.yaw])
+        check('seat',V(p.x+v.dx,v.y,p.y+v.dz),V(p.x+v.targetX,v.targetY,p.y+v.targetZ),s,yaw);
+    }
+  }
+  const seen=new Set();
+  free.forEach(({x,y},i)=>{
+    if(i%6===0)for(const s of exerciseSpots(model,nav.free,model.furniture,x,y,0).slice(0,2)){
+      const key=[s.x|0,s.y|0,s.yaw.toFixed(1)].join();
+      if(seen.has(key))continue;
+      seen.add(key);
+      for(const angle of exhaustive?[1.6,-1.6,2.1,-2.1,2.7,-2.7]:[1.6]){
+        const dx=Math.sin(s.yaw+angle)*208,dz=-Math.cos(s.yaw+angle)*208;
+        const f=wallFraction(barriers,s,dx,dz);
+        for(const turn of exhaustive?turns.slice(0,3):[0])
+          check('exercise',V(s.x+dx*f,130,s.y+dz*f),V(s.x,91,s.y),s,s.yaw+turn);
+      }
+    }
+    if(!exhaustive&&i%31)return;
+    for(let k=0;k<3;k++){
+      const dog=free[(i*17+k*53)%free.length];
+      for(let j=0;j<8;j++){
+        const a=((j+i)%8)*Math.PI/4+.3,dx=Math.sin(a)*165,dz=-Math.cos(a)*165;
+        if(!rooms(dog.x+dx,dog.y+dz)||wallFraction(outerWalls,dog,dx,dz)<1)continue;
+        check('dog',V(dog.x+dx,112,dog.y+dz),V(dog.x,26,dog.y),{x,y},turns[(i+k)%4],'dog');
+        break;
+      }
+    }
+    for(const [key,p] of Object.entries(PLACES)){
+      const world=([x,y,z])=>V(x,z,y);
+      for(const yaw of exhaustive?turns:[0])check('chosen',world(p.eye),world(p.aim),{x,y},yaw,key);
+    }
+  });
+  for(const kind of ['seat','exercise','dog','chosen'])assert.ok(counts[kind]>0);
+  t.diagnostic(JSON.stringify(counts));
+});
