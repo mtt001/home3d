@@ -4,6 +4,8 @@
 // vertex-coloured mesh with a shared material; kitchen_photo.js items are not touched. Units: cm.
 import {paddedBox, fan} from './living_finish.js?v=wood1';
 import {FLOOR_ITEMS, standing, furnished} from './rooms_floor.js';
+import {pantryCabinet, kitchenRack, fridgeFront, toolRail, drainShelf, rumpledQuilt, cornerPile,
+  dressingThings, laundryShelf} from './rooms_home.js';
 
 const materials = new WeakMap();      // THREE -> the one shared material
 const built = new Map();              // item id -> {key, geo}: reused while the size is the same, else disposed
@@ -94,8 +96,7 @@ function toilet(T, p, {w, d, h}) {
 function futon(T, p, {w, d, h}) {
   p.soft(w, h, d, 5, '#efeee9', 0, h / 2, 0);                                       // mattress
   p.soft(w * .56, 9, 34, 4.4, '#bdb9c9', 0, h + 3.6, -d / 2 + 25);                  // pillow
-  p.soft(w * .86, 7, d * .3, 3.4, '#8f949c', -w * .03, h + 2.8, d * .26, .05);      // folded blanket
-  p.soft(w * .84, 4, d * .13, 2, '#a7abb2', -w * .03, h + 7.6, d * .29, .05);
+  rumpledQuilt(T, p, {w, d, h});
   p.soft(w * .3, 6, 30, 2.8, '#c9b9a4', w * .24, h + 2.4, d * .04, -.3);            // small cushion
 }
 
@@ -105,6 +106,7 @@ function platform(T, p, {w, d, h}) {
   const tones = ['#6a3220', '#5d2a1c', '#743923', '#642e1e'];
   for (let i = 0; i < n; i++) p.box(bw - .5, 1, d, tones[i % tones.length], -w / 2 + bw * (i + .5), h - .5, 0);
   for (const s of [-1, 1]) p.box(w, 2.4, .8, '#8a4a2b', 0, h - 1.4, s * (d / 2 - .4));   // nosing
+  cornerPile(T, p, -w / 2 + 2, h, -d / 2 + 2);
 }
 
 function laptray(T, p, {w, d, h}) {
@@ -516,6 +518,10 @@ const REFINE = {
   '餐廳-2': ['painting'], '餐廳-3': ['wallclock'], '餐廳-4': ['mobilecab', backpack], '餐廳-5': ['dogstroller', strollerCloth],
   '餐廳-6': ['hutch', counterWater], '客廳-5': ['sidetable'], '臥室1-6': ['rack', cartClothes],
   '陽台-6': ['heater', heaterWall], '和室-1': ['wallcab', upperDoors],
+  // Kitchen: nothing here stands where a scene puts its cups, pans or bowls.
+  '廚房-7': ['basecab', toolRail], '廚房-8': ['sink', drainShelf],
+  '廚房-12': ['rack', kitchenRack, true], '廚房-13': ['pantry', pantryCabinet, true], '廚房-14': ['fridge', fridgeFront],
+  '臥室1-2': ['studydesk', dressingThings], '陽台-11': ['toolshelf', laundryShelf, true],
 };
 export const ROOM_REFINE_IDS = Object.freeze(Object.keys(REFINE));
 
