@@ -1423,7 +1423,8 @@ export function makeDogBrain(model, items, options={}) {
           else finishGoal(a);
         }
       } else if (!(bout && (a === bout.leader || a === bout.follower)) && !a.life && a.clock >= a.until) {
-        if (['rest','sit','down','stretch','eat','idle','stand','sniff'].includes(a.state)) startCycle(a);
+        if(a.state==='eat'&&life?.afterMeal?.(a,room));
+        else if (['rest','sit','down','stretch','eat','idle','stand','sniff'].includes(a.state)) startCycle(a);
       }
       pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
       pose.playArrived=!!a.play && a.pathIndex>=a.path.length;

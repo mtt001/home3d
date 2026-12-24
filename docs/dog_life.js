@@ -264,6 +264,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
       }
       next=now+20;return;
     }
+    attend(owner,now,!!quiet&&!activity);
     for(const a of agents){
       if(a.life?.kind==='follow'&&owner&&dist(a.life.target,owner)>72&&now>=(a.repath??0)){
         a.repath=now+1;
@@ -329,6 +330,39 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     else if(pick<.83)rest(a,'scratch','sit',3.1);
     else rest(a,'shake','stand',1.6);
   }
+  // Their own look at him: once he has stood a moment one dog looks up, 瑪吉 usually first. The other may
+  // follow a few seconds later; 莎拉 looks with her head on one side. Never both at the same moment.
+  let stood=null,glanceAt=6,second=null,die=(523+seed*31)%2147483646+1;
+  const chance=()=>(die=die*48271%2147483647)/2147483647;
+  const canLook=(a,owner)=>!a.asked&&!a.visit&&!a.reserved&&!a.play&&!a.life&&!a.path.length&&a.item.visible!==false&&
+    (a.state==='idle'||a.state==='stand'||a.state==='sniff')&&dist(a.item,owner)>30&&dist(a.item,owner)<170&&roomForClip(a,'gaze');
+  function glance(a,owner){
+    rest(a,'gaze',...gazeClip,{x:owner.x,y:owner.y,height:155});
+    a.life.quiet=true;a.life.facing=Math.atan2(owner.y-a.item.y,owner.x-a.item.x);a.state='stand';a.gazeAt=a.clock+45;
+    if(a.item.id==='狗-2'){a.life.consider=true;a.life.wait=a.clock+3;}   // the head tilt
+  }
+  function attend(owner,now,quiet){
+    if(!owner||!quiet){stood=second=null;return;}
+    if(!stood||dist(stood,owner)>10){stood={x:owner.x,y:owner.y,since:now};second=null;return;}
+    if(second){
+      if(now<second.at)return;
+      if(canLook(second.dog,owner))glance(second.dog,owner);
+      second=null;return;
+    }
+    if(now<glanceAt||now-stood.since<1.5||agents.some(a=>a.life?.kind==='gaze'))return;
+    const ready=agents.filter(a=>canLook(a,owner));
+    if(!ready.length)return;
+    const maji=ready.find(a=>a.item.id==='狗-1');
+    const first=maji&&(ready.length<2||chance()<.75)?maji:ready.find(a=>a!==maji);
+    glance(first,owner);glanceAt=now+25+chance()*25;
+    const other=agents.find(a=>a!==first);
+    if(other&&chance()<.7)second={dog:other,at:now+1.8+chance()*2};
+  }
+  // She licks her nose after eating.
+  function afterMeal(a,room){
+    if(!room?.life||!room.dogLife||room.hour<6||room.hour>=21||a.asked||a.visit||a.reserved||a.play)return false;
+    rest(a,'lick',...idleClips.lick);a.life.quiet=true;return true;
+  }
   function watchFirst(a){
     const m=Traits.manners;
     if(!m||a.clock<watchAt||roll()>=m.watchChance)return;
@@ -352,5 +386,5 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     a.life.nap=true;a.life.heading=a.item.angle||0;
     napAt=now+seconds+180+roll()*240;
   }
-  return {tick,arrive,release:clear};
+  return {tick,arrive,afterMeal,release:clear};
 }

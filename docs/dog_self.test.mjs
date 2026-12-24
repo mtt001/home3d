@@ -118,3 +118,27 @@ test('after a throw only 莎拉 stops to look, and never three throws running',(
   assert.ok(looked.every(([,id])=>id==='狗-2'));
   assert.deepEqual([...new Set(looked.map(([n])=>n))],[0,1,3]);
 });
+
+test('once he stands still one dog looks up at him, the other later, never both at once',()=>{
+  const dogs=[0,1].map(index=>({index,item:{id:'狗-'+(index+1),x:index?60:-60,y:80,angle:0},state:'idle',clock:10,random:()=>.8,path:[],speed:0}));
+  const life=household({},dogs,p=>p,(a,p)=>{a.path=[p];return true});
+  const room={hour:10,dogLife:true,life:true,owner:{x:0,y:0,yaw:0}};
+  const first=[];
+  for(let i=0;i<120;i++){
+    for(const a of dogs)a.clock=10+i*.1;
+    life.tick(room,false,'active');
+    const looking=dogs.filter(a=>a.life?.kind==='gaze');
+    if(looking.length&&!first.length)first.push(...looking.map(a=>a.item.id));
+  }
+  assert.equal(first.length,1,'one dog first');
+  const sara=dogs[1];
+  if(sara.life?.kind==='gaze')assert.equal(sara.life.consider,true);
+});
+
+test('after eating she licks her nose, but not at night',()=>{
+  const a={index:0,item:{id:'狗-1',x:0,y:0},state:'eat',clock:10,random:()=>.8,path:[],speed:0};
+  const life=household({},[a],p=>p,()=>true);
+  assert.equal(life.afterMeal(a,{life:true,dogLife:true,hour:22}),false);
+  assert.equal(life.afterMeal(a,{life:true,dogLife:true,hour:12}),true);
+  assert.equal(a.life.kind,'lick');
+});
