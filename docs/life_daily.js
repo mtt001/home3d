@@ -413,6 +413,7 @@ export function dailyRig(T, root, arms, model) {
     return prop.group;
   }
   animate.restore = () => {
+    house?.rest();
     frame.restore();
     other.restore();
   };

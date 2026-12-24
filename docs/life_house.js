@@ -9,7 +9,7 @@ export const HOUSE = {
   tidy: { label: '整理客廳 Tidying up', lasts: 18, head: 0.16 },
   // `dry`: not in the rain. `once`: the day's plan does it once and goes on.
   laundry: { label: '晾衣服 Hanging the wash', lasts: 23, head: 0.12, hours: [6, 18], dry: true, once: true },
-  takein: { label: '收衣服 Folding the wash', lasts: 24, head: 0.18, hours: [6, 21], dry: true, once: true },
+  takein: { label: '收衣服 Folding the wash', lasts: 24, head: 0.18, hours: [6, 21], once: true },
   bed: { label: '整理床鋪 Making the bed', lasts: 18, head: 0.24, once: true },
 };
 
@@ -45,12 +45,13 @@ export const sceneOf = (kind) => kind === 'meal' ? 'feed' : Object.hasOwn(DISHES
 export const isHouse = (id) => Object.hasOwn(HOUSE, id);
 /** Is it raining on the balcony? index.html answers from the weather; no weather, no rain. */
 export const raining = () => !!globalThis.__homeRain?.();
-/** May he do it now? The vacuum is silent from 21:00 to 7:00; no washing out in the rain. */
+/** May he do it now? The vacuum is silent from 21:00 to 7:00; no washing goes out in the rain (it may come in). */
 export const allowed = (id, hour, wet = raining()) => !(HOUSE[id]?.dry && wet) &&
   (!HOUSE[id]?.hours || hour >= HOUSE[id].hours[0] && hour < HOUSE[id].hours[1]);
 /** Why not, in the words he is told. */
-export const whyNot = (id) => HOUSE[id]?.dry && raining() ? '下雨了，衣服先不晾也不收' :
-  id === 'vacuum' ? '晚上 9 點到早上 7 點不吸地板，怕吵到鄰居' : '太晚了，衣服明天再說';
+export const whyNot = (id, hour = taipeiHour(Date.now())) => HOUSE[id]?.dry && raining() ? '下雨了，衣服先不晾' :
+  id === 'vacuum' ? '晚上 9 點到早上 7 點不吸地板，怕吵到鄰居' :
+  hour < HOUSE[id]?.hours?.[0] ? '天還沒亮，衣服 6 點以後再說' : '太晚了，衣服明天再說';
 export const taipeiHour = (ms) => { const d = new Date(ms + 8 * 3600000); return d.getUTCHours() + d.getUTCMinutes() / 60; };
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
