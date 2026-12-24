@@ -108,7 +108,7 @@ test('the shop edge stays clear for both rendering and collision',()=>{
 // Tile -1,0 includes the west verge drain grates and pots on the raised return.
 // Independent all-lane clearance checks live in parking_clearance.test.mjs.
 test('lane tile geometry matches the recorded output and each tile builds in well under a frame budget',()=>{
-  const expected={'-4,-3':'def420ff1b','-3,-4':'16be583a37','-1,-6':'f4d6177e9e','-3,0':'94b65c6001','0,-3':'a609ed371e','-1,0':'c18154b49e','1,0':'74facc5b89','-1,-7':'22a6db5a66'};
+  const expected={'-4,-3':'9a7b720eb2','-3,-4':'54d9b3e242','-1,-6':'03194d20b9','-3,0':'a95eb4ad7c','0,-3':'f5732d0be6','-1,0':'4b2bcd3f36','1,0':'91e3ddcefb','-1,-7':'7b7c018cc7'};
   warmLanes(net,context);
   let worst=0;
   // -3,-4 and 0,-3 were re-recorded when hedges and rails across the walking route were left open (routeCuts).
@@ -116,7 +116,8 @@ test('lane tile geometry matches the recorded output and each tile builds in wel
   // All re-recorded when hedges got a battered, uneven profile (same triangle counts).
   // At zebra crossings the lane no longer paints a second strip over the road.
   // -1,0 and 0,-3 again when the drain grates got a rim and dull bars.
-  const trimmed={'-3,-4':'1e9869294c','0,-3':'5a986736f4'};
+  // All re-recorded for one drain every 5 to 8 m and the round leafy pots.
+  const trimmed={'-3,-4':'afab846d05','0,-3':'3738e4ae1a'};
   for(const [key,hash] of Object.entries(expected)){
     const tile=net.tiles.find(t=>t.key===key);assert.ok(tile,'tile '+key);
     const t0=performance.now(),content=laneTileContent(net,context.ground,tile,segs);worst=Math.max(worst,performance.now()-t0);
@@ -141,4 +142,14 @@ test('no planted hedge, rail or wall of a lane stands out on the road it meets',
     if(roads.some(r=>r.id!==lane.id&&r.p.slice(1).some((b,k)=>dist(x,z,r.p[k],b)<r.w/2-.3)))bad.push(lane.id+':'+i);
   });
   assert.deepEqual(bad,[]);
+});
+
+test('the gutter has a drain every 5 to 8 metres, plain between',async()=>{
+  const {grateAt}=await import('./layers/lanes.js');
+  for(const lane of [{h:1},{h:99}])for(const side of [-1,1]){
+    const found=[];
+    for(let s=0;s<200;s+=1.25){const g=grateAt(lane,s,s+1.25,side);if(g!=null)found.push(g);}
+    assert.ok(found.length>=28&&found.length<=33,'drains '+found.length);
+    for(let i=1;i<found.length;i++){const d=found[i]-found[i-1];assert.ok(d>=5&&d<=8,'spacing '+d);}
+  }
 });

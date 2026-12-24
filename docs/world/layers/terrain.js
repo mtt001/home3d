@@ -39,7 +39,7 @@ export function createTerrainContext(THREE,data,transform) {
   };
   const roadMaterial=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   // Dirt trails (roads.js trailUV.y = 1): a ragged border that shows the ground through, and a darker worn centre.
-  roadMaterial.customProgramCacheKey=()=>'road-trail-v3';
+  roadMaterial.customProgramCacheKey=()=>'road-trail-v4';
   roadMaterial.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec2 trailUV;varying vec2 vTrail;varying vec2 trailXZ;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\n vTrail=trailUV;trailXZ=position.xz;');
@@ -49,13 +49,18 @@ export function createTerrainContext(THREE,data,transform) {
       // aggregate stays fixed as the camera moves or a tile changes.
       vec2 footprint=max(fwidth(trailXZ),vec2(.00001));
       float pixel=max(footprint.x,footprint.y);
-      float grain=(groundHash(floor(trailXZ*64.0))-.5)*(1.0-smoothstep(.005,.02,pixel));
+      // Fine aggregate: interpolated noise (no square pixels), two sizes, each gone before it can shimmer.
+      float grain=groundValue(trailXZ*55.0)*(1.0-smoothstep(.006,.022,pixel))*.55
+        +groundValue(trailXZ.yx*23.0+7.0)*(1.0-smoothstep(.015,.05,pixel))*.35;
       vec2 slab=vTrail*2.0;
       vec2 width=max(fwidth(slab),vec2(.0001));
       if(vTrail.y < -2.5){
         // Keep repaired areas legible without a hard change of asphalt tone.
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.211,.224,.228),.48);
         diffuseColor.rgb*=.94+.21*groundValue(trailXZ*.75)+.28*grain;
+        // A few worn and resurfaced patches, metres across.
+        float patchy=groundValue(trailXZ*.34+19.0)+.12*groundValue(trailXZ*1.9);
+        diffuseColor.rgb*=1.0-.11*smoothstep(.24,.3,patchy)+.07*(1.0-smoothstep(-.32,-.24,patchy));
       }else if(vTrail.y < -.5){
         vec2 edge=abs(fract(slab+.5)-.5);
         vec2 line=1.0-smoothstep(vec2(.004),vec2(.012)+width,edge);
