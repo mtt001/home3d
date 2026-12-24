@@ -738,6 +738,8 @@
 <link rel="modulepreload" href="https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js">
 <link rel="modulepreload" href="./indoor_gestures.js">
 <link rel="modulepreload" href="./kitchen_photo.js">
+<link rel="modulepreload" href="./christmas_tree.js">
+<link rel="modulepreload" href="./wall_couplet.js">
 <link rel="modulepreload" href="./layout_lock.js">
 <link rel="modulepreload" href="./kitchen_coffee.js">
 <link rel="modulepreload" href="./indoor_ui.js">
@@ -1042,6 +1044,8 @@
 <script type="module">
 import {installGestures} from './indoor_gestures.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
+import {installChristmasTree, withTree} from './christmas_tree.js';
+import {installCouplet} from './wall_couplet.js';
 import {createLayoutLock,lockLabel} from './layout_lock.js';
 import {coffeeCorner,CORNER_ID} from './kitchen_coffee.js';
 import {installStatus} from './indoor_ui.js';
@@ -2259,7 +2263,7 @@ let dogActivityEnabled = true, dogBrain = null, travelBrain = null, dogRuntimeIt
 function rebuildDogBrain() {
   if (!dogActivityEnabled) return;
   dogRuntimeItems = items.filter(f => f.category === 'dog').map(f => ({...f}));
-  dogBrain = makeDogBrain(M, items.filter(f => f.category !== 'dog').concat(dogRuntimeItems));
+  dogBrain = makeDogBrain(M, withTree(items.filter(f => f.category !== 'dog')).concat(dogRuntimeItems));
 }
 function setDogActivity(enabled) {
   travelBrain = null;
@@ -3321,6 +3325,15 @@ addEventListener('resize', resizeBurst(resize)); resize();
 // ---------- E1 outdoor world hook ----------
 const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene,renderer);
 let localWeather;
+// Before the outdoor performance list, so the tree is hidden with the rest of the home on a walk.
+let christmasTree=null;
+try{
+  const couplet=installCouplet({T:THREE,scene,cx,cy,shown:()=>furnRoot.visible,ceiling:()=>M.wallHeight*(globalThis.__wallF??1)});
+  christmasTree=installChristmasTree({T:THREE,scene,getItems:()=>items,cx,cy,shown:()=>furnRoot.visible&&furnAll.checked,
+    ceiling:()=>M.wallHeight*(globalThis.__wallF??1)});
+  globalThis.__christmasTree=christmasTree;
+  setInterval(()=>{if(!document.body.classList.contains('journey-active')){christmasTree.refresh();couplet.refresh();}},1500);
+}catch(e){console.warn('christmas tree',e);}
 const homePerformance = performanceModule?.createHomePerformance?.({THREE,scene,openRoot,lowerFloors,furnitureRoot:furnRoot,
   rooms:new URLSearchParams(globalThis.location?.search).get('rooms')==='0'?null:M.rooms,cx,cy,
   homeObjects:scene.children.filter(o=>o!==openRoot&&o!==lowerFloors&&!o.isLight),
