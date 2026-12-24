@@ -53,10 +53,12 @@ export function hands(id,t){
 
 // Hands working close to the chest: without a tuck the elbows drift up behind the back.
 const HANDWORK=new Set(['balcony','brew','coffee','bowls']);   // not feed: its side grips fix the wrists
+// Worst measured, eligible activities from task F's 0.1 s real-rig baseline.
+const WRIST_LIMITED=new Set(['brush','balcony','drink','brew']);
 // Elbow shape per hand (12/23): only the elbow moves here, so the forearm lines up with the
 // hand without sending the elbow further back. [tuck, out, relax], fitted on the rig.
 const ELBOW=new URLSearchParams(globalThis.location?.search).get('lifeElbow')==='off'?{}:{
-  coffeeL:[.9,-.06,.38],coffeeR:[-.15,-.12,0],bowlsR:[1,0,.5],feedR:[.18,-.12,.27],
+  coffeeL:[.9,-.06,.38],coffeeR:[-.15,-.12,0],fridgeR:[0,-.3,1],bowlsR:[1,0,.5],feedR:[.18,-.12,.27],
   feedL:[.2,-.25,.33],cookL:[.27,-.09,.48],cookR:[-.2,.05,.07],
 };
 
@@ -316,7 +318,8 @@ export function lifeRig(T,root,arms,model){
       const elbow=ELBOW[i?id+'R':id+'L'];
       // Keep the free elbow in until the palm rotates to support the cup.
       const braceCup=counter&&!i?drink.brace:1;
-      arms.reachTo(target,side,{hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:palmWeight,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*(elbow[1]-.16*(1-braceCup)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup:i?0:(milk?.relaxL??0)});
+      const wristLimited=WRIST_LIMITED.has(id)||id==='fridge';
+      arms.reachTo(target,side,{hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:palmWeight,wristLimits:wristLimited?{flexion:74.5,extension:69.5,side:29.5}:null,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*(elbow[1]-.16*(1-braceCup)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup:i?0:(milk?.relaxL??0)});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);
