@@ -110,7 +110,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .wp-playback .wp-coach{flex:1;min-width:0;line-height:1.4;text-align:left;padding-left:4px;text-wrap:pretty}
     .fpv-hud :is(.wp-playback,.wp-review) button{font:600 14px system-ui;color:#fff;cursor:pointer;min-height:44px;min-width:52px;background:#ffffff14;padding:4px 7px;border:1px solid #ffffff40;border-radius:11px;touch-action:manipulation}
     .fpv-hud .wp-review{display:grid;grid-template-columns:1fr 1fr}
-    .fpv-hud .wp-review button:is([data-move=rate],[data-move=repeat]){min-height:58px;font-size:19px;font-weight:700}
+    .fpv-hud .wp-review button:is([data-move=rate],[data-move=repeat]){min-height:58px;min-width:0;font-size:14px;font-weight:700;white-space:nowrap;padding:4px 2px}
     .fpv-hud .wp-review button[hidden]{display:none}
     .fpv-hud .wp-review [data-move=rate][hidden]+[data-move=repeat]{grid-column:1/-1}
     /* Read from where he exercises along, a metre and a half away: the left edge, clear of him. */
@@ -136,9 +136,9 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .wp-series button{flex:1;border:0;border-radius:10px;background:none;color:white;cursor:pointer;font:600 14px system-ui;min-height:44px;padding:1px}
     .fpv-hud .wp-series button[aria-pressed=true]{background:#984921;box-shadow:inset 0 0 0 1px #ffd8ab99}
     .fpv-hud .wp-areas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-    .fpv-hud .wp-view{display:grid;grid-template-columns:repeat(5,1fr);padding:2px;gap:2px;border-radius:12px;background:#211c1ac4}
+    .fpv-hud .wp-view{display:flex;flex-wrap:wrap;padding:2px;gap:2px;border-radius:12px;background:#211c1ac4}
     .fpv-hud .wp-view[hidden]{display:none}
-    .fpv-hud .wp-view button{min-width:0;min-height:44px;background:none;color:white;border:0;font:600 14px system-ui;cursor:pointer;border-radius:10px;padding:1px}
+    .fpv-hud .wp-view button{flex:1 0 44px;min-width:44px;min-height:44px;white-space:nowrap;background:none;color:white;border:0;font:600 14px system-ui;cursor:pointer;border-radius:10px;padding:1px}
     .fpv-hud .wp-view button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #ffd8ab99;background:#964d29;color:#fff4e3}
     .fpv-hud .wp-sound{padding:4px 8px;border-block:1px solid #ffffff35;font:500 14px system-ui;color:#fff1df;font-variant-numeric:tabular-nums}
     .fpv-hud .wp-sound[hidden]{display:none}
@@ -250,7 +250,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     </div>
     <div class="wp-review" role="group" aria-label="複習動作" hidden>
       <button type="button" data-action="coach" data-move="rate" aria-label="半速示範 Slow motion" aria-pressed="false">慢動作・0.5×</button>
-      <button type="button" data-action="coach" data-move="repeat" aria-label="重播這一組 Replay current set">再看一次・Replay</button>
+      <button type="button" data-action="coach" data-move="repeat" aria-label="重播這個動作 Replay current movement">再看一次・Replay</button>
       <button type="button" data-action="coach" data-move="prev" aria-label="上一個動作 Previous">上一式・Prev</button>
       <button type="button" data-action="coach" data-move="skip" aria-label="下一個動作 Next">下一式・Next</button>
     </div>
@@ -262,7 +262,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     </div>
     <div class="wp-areas wp-series" role="group" aria-label="分區訓練 Training areas" hidden>
       ${[['upper','上半身','Upper body'],['core','核心','Core'],['legs','下半身','Lower body'],['stretch','伸展','Stretch']].map(([id,zh,en])=>
-        `<button type="button" data-action="workoutGo" data-move="${id==='stretch'?'stretch-area':id}-set" aria-label="${zh} ${en}">${zh} · ${en}</button>`).join('')}
+        `<button type="button" data-action="workoutGo" data-move="${id==='stretch'?'stretch-area':id}-set" aria-label="${zh} ${en}">${zh}・${en}</button>`).join('')}
     </div>
     <div class="wp-view" role="group" aria-label="健身鏡頭" hidden>
       ${Object.entries({auto:'示範',front:'正面',side:'側面',coach:'45°',follow:'跟隨'}).map(([id,title])=>
@@ -529,7 +529,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
         if(areas.dataset.choice!==(state.area||''))b.setAttribute('aria-pressed',String(b.dataset.move===(state.area==='stretch'?'stretch-area':state.area)+'-set'));
       areas.dataset.choice=state.area||'';
     }
-    const key = (c ? 'course-' + c.minutes + '-' : '') + moves.map(m => m.id).join();
+    const key = [state.program, state.area || '', state.series || '', c ? 'course-' + c.minutes : '', ...moves.map(m => m.id)].join('|');
     if (key !== wpKey) {
       wpKey = key; wpRows.clear();
       const head=wpanel.querySelector('.wp-head');
