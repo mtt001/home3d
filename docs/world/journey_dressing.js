@@ -12,7 +12,8 @@ const HOME_REACH=75,HOME_LANE=2.4,CELL=12,VEHICLE=new Set(['motorway','trunk','p
 // distances from the party (always inside the window, which moves every 4 m), so nothing pops into view.
 export const RADIUS={tufts:32,flowers:32,litter:27,covers:40,benches:60,lamps:90,pools:45};
 export const FADE={tufts:[19,27.5],flowers:[19,27.5],litter:[15,22.5]};
-export const CAPACITY={tufts:640,flowers:90,litter:420,covers:48,benches:8,lamps:40,pools:28};
+export const CAPACITY={tufts:640,flowers:90,litter:420,covers:48,benches:8,lamps:40,pools:56};
+export const DOOR_SPACING=18;
 
 function segmentDistance(x,z,a,b){
   const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
@@ -37,7 +38,7 @@ function grid(){
 
 // A generator so the caller can spread the work over idle time. Returns the placements; every item has x, z, yaw, seed.
 export function* planDressing({path,source,lamps=[],ground=null,home=null}){
-  const out={lamps:[],tufts:[],flowers:[],litter:[],covers:[],benches:[],glows:[],spills:[]};
+  const out={lamps:[],tufts:[],flowers:[],litter:[],covers:[],benches:[],glows:[],spills:[],doors:[]};
   if(!Array.isArray(path)||path.length<2)return out;
   const lo=[Infinity,Infinity],hi=[-Infinity,-Infinity];
   for(const [x,z] of path){lo[0]=Math.min(lo[0],x-30);lo[1]=Math.min(lo[1],z-30);hi[0]=Math.max(hi[0],x+30);hi[1]=Math.max(hi[1],z+30);}
@@ -94,7 +95,7 @@ export function* planDressing({path,source,lamps=[],ground=null,home=null}){
   }
   const poles=grid(),lit=(x,z,r)=>poles.at(x,z).some(q=>Math.hypot(q[0]-x,q[1]-z)<r);
   for(const q of lamps)poles.add(q[0]-16,q[1]-16,q[0]+16,q[1]+16,q);
-  let travelled=0,next=0,step=0,lampNext=3,laneNext=6,benchNext=20,coverNext=7,drainNext=11,side=1;
+  let travelled=0,next=0,step=0,lampNext=3,laneNext=6,benchNext=20,coverNext=7,drainNext=11,side=1,doorNext=5,doorSide=1;
   for(let i=1;i<path.length;i++){
     const a=path[i-1],b=path[i],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
     if(!len)continue;
@@ -149,6 +150,31 @@ export function* planDressing({path,source,lamps=[],ground=null,home=null}){
             if(!solid(...q,0))out.spills.push({x:q[0],z:q[1],yaw,seed:hash01(step,s,18)});
             break;
           }
+        }
+      }
+      // Every so often a lit entrance or window on the nearest wall beside the street: the light by which a lane is seen
+      // at night. It lies on the mapped wall, in the same draw as the lamp pools.
+      if(next>=doorNext){
+        for(const s of [doorSide,-doorSide]){
+          let hit=null;
+          for(let d=1.6;d<=13&&!hit;d+=.4){
+            const p=at(s,d),h=houses.at(...p).find(h=>inside(...p,h));
+            if(h)hit=h;
+          }
+          if(!hit)continue;
+          let wall=null;
+          for(let k=0;k<hit.length;k++){
+            const u=hit[k],v=hit[(k+1)%hit.length],ex=v[0]-u[0],ez=v[1]-u[1],l=Math.hypot(ex,ez);
+            if(l<2)continue;
+            const f=Math.max(.8/l,Math.min(1-.8/l,((x-u[0])*ex+(z-u[1])*ez)/(l*l))),q=[u[0]+ex*f,u[1]+ez*f],gap=Math.hypot(q[0]-x,q[1]-z);
+            if(!wall||gap<wall.gap)wall={gap,q,ex:ex/l,ez:ez/l};
+          }
+          if(!wall||wall.gap>13)continue;
+          let nx=-wall.ez,nz=wall.ex;
+          if((x-wall.q[0])*nx+(z-wall.q[1])*nz<0){nx=-nx;nz=-nz;}
+          const q=[wall.q[0]+nx*.14,wall.q[1]+nz*.14];
+          out.doors.push({x:q[0],z:q[1],ax:wall.ex,az:wall.ez,nx,nz,seed:hash01(step,s,19)});
+          doorNext=next+DOOR_SPACING+hash01(step,20)*5;doorSide=-s;break;
         }
       }
       if(next>=benchNext&&!street){
@@ -390,18 +416,31 @@ export function createJourneyDressing({THREE:T,scene,context,source,cx,cy,path,
     heads.length=0;
     for(const {q} of lamps)heads.push(context.transform.worldToScene(q.x,floor(q.x,q.z)+LAMP_HEIGHT*(q.lane?LANE_LAMP_SCALE:1),q.z,cx,cy));
     // One draped mesh for every patch of light: path and lane lamps, existing street lamps and the spill from doors.
-    pooled??=[...plan.lamps.map(q=>({q,x:q.x,z:q.z,rx:q.lane?4.6:POOL_RADIUS,rz:q.lane?4.6:POOL_RADIUS,yaw:0,power:q.lane?1.15:1})),
-      ...plan.glows.map(q=>({x:q.x,z:q.z,rx:4.4,rz:4.4,yaw:0,power:.95})),
+    pooled??=[...plan.lamps.map(q=>({q,x:q.x,z:q.z,rx:q.lane?4.8:POOL_RADIUS,rz:q.lane?4.8:POOL_RADIUS,yaw:0,power:q.lane?1.5:1.15})),
+      ...plan.glows.map(q=>({x:q.x,z:q.z,rx:5,rz:5,yaw:0,power:1.45})),
+      ...plan.doors.flatMap(q=>[
+        {x:q.x,z:q.z,wall:q,half:.55+q.seed*.35,low:q.seed>.5?.9:.05,high:2.15,pane:true},
+        {x:q.x+q.nx*.02,z:q.z+q.nz*.02,wall:q,half:2.3,low:0,high:3.6,power:1.1},
+        {x:q.x+q.nx*1.3,z:q.z+q.nz*1.3,rx:2.6,rz:2.6,yaw:0,power:1.25}]),
       ...plan.spills.map(q=>({x:q.x,z:q.z,rx:1.25+q.seed*.5,rz:1.7+q.seed*1.1,yaw:q.yaw,power:.75+q.seed*.45}))];
     const near=select('pools',pooled),position=pools.geometry.attributes.position,power=pools.geometry.attributes.power,n=POOL_STEPS+1;
+    const reach=pools.geometry.attributes.reach;
     near.forEach(({q},p)=>{
-      const c=Math.cos(q.yaw),sn=Math.sin(q.yaw);
+      const c=Math.cos(q.yaw),sn=Math.sin(q.yaw),base=q.wall?floor(q.x+q.wall.nx*.5,q.z+q.wall.nz*.5):0;
       for(let i=0;i<n;i++)for(let j=0;j<n;j++){
-        const u=(i/POOL_STEPS*2-1)*q.rx,v=(j/POOL_STEPS*2-1)*q.rz,px=q.x+u*c+v*sn,pz=q.z-u*sn+v*c;
-        position.setXYZ(p*n*n+i*n+j,px,floor(px,pz)+.14,pz);power.setX(p*n*n+i*n+j,q.power);
+        const k=p*n*n+i*n+j,a=i/POOL_STEPS*2-1,b=j/POOL_STEPS*2-1;
+        if(q.wall){
+          position.setXYZ(k,q.x+q.wall.ax*a*q.half,base+q.low+(q.high-q.low)*j/POOL_STEPS,q.z+q.wall.az*a*q.half);
+          // A pane is evenly bright, crossed by its frame; the wash fades out from low on the wall.
+          reach.setX(k,q.pane?(i===POOL_STEPS/2||j===POOL_STEPS-2?.75:0):Math.hypot(a,(j/POOL_STEPS-.3)/.7));
+          power.setX(k,q.pane?2.6:q.power);
+        }else{
+          const u=a*q.rx,v=b*q.rz,px=q.x+u*c+v*sn,pz=q.z-u*sn+v*c;
+          position.setXYZ(k,px,floor(px,pz)+.14,pz);reach.setX(k,Math.hypot(a,b));power.setX(k,q.power);
+        }
       }
     });
-    power.needsUpdate=true;
+    power.needsUpdate=true;reach.needsUpdate=true;
     position.needsUpdate=true;pools.geometry.setDrawRange(0,near.length*POOL_STEPS*POOL_STEPS*6);
   }
   return {

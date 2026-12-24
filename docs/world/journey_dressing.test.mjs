@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {planDressing,createJourneyDressing,CAPACITY,CLEAR,LAMP_OFFSET,POST_CLEAR,RADIUS,FADE} from './journey_dressing.js';
+import {planDressing,createJourneyDressing,CAPACITY,CLEAR,LAMP_OFFSET,POST_CLEAR,RADIUS,FADE,DOOR_SPACING} from './journey_dressing.js';
 import {lampRegistry} from './layers/dusk.js';
 import {groundCover} from './layers/vegetation.js';
 
@@ -45,6 +45,15 @@ test('lit lanes keep their own lamps, which get a draped pool; doors spill light
   assert.equal(plan.lamps.length,0,'no second lamp beside an existing one');
   assert.equal(plan.glows.length,14);
   assert.ok(plan.spills.length>6&&plan.spills.every(q=>q.z<9&&q.z>7));
+});
+test('a street with houses gets a lit entrance every 15 to 25 metres, on the wall and facing the walk',()=>{
+  const source={...street.source,buildings:[{p:[[0,9],[200,9],[200,14],[0,14]]}]};
+  const {doors}=run({...street,source});
+  assert.ok(doors.length>=7&&doors.length<=12,'found '+doors.length);
+  for(const [i,q] of doors.entries()){
+    assert.ok(Math.abs(q.z-8.86)<1e-6&&q.nz===-1,'just proud of the wall that faces the path');
+    if(i)assert.ok(q.x-doors[i-1].x>=DOOR_SPACING-1e-9&&q.x-doors[i-1].x<=25);
+  }
 });
 test('posts stand clear of the whole walk, further than the dogs go',()=>{
   const bend={path:[[0,0],[60,0],[60,40],[0,40],[0,3]],source:{roads:[],buildings:[],water:[]}};

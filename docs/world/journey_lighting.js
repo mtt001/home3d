@@ -12,7 +12,7 @@ import {createJourneyDressing} from './journey_dressing.js';
 // (cloud above the HUD's cloud icon threshold), dusk and night keep the shared daylight presets.
 export const CLEAR_MORNING={sun:2.6,sunColor:0xffe2bc,sunPosition:[-850,520,-540],hemisphere:1.2,sky:0xcfe0ff,ground:0xb4a67e,maxCloud:.55};
 
-export const NIGHT_FILL=.95;
+export const NIGHT_FILL=.5;
 
 export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context,source,cx,cy,resetShadows,path}){
   // Path lamps, verge planting and paving details along the walked route (built only once outdoors).
@@ -124,7 +124,7 @@ export function createJourneyLighting({THREE:T,scene,camera,sun,daylight,context
   function cityGlow(out){
     if(!city)return;
     hemisphere.intensity=city.intensity*(1+NIGHT_FILL*out);
-    hemisphere.groundColor.copy(city.ground).lerp(sodium,.75*out);
+    hemisphere.groundColor.copy(city.ground).lerp(sodium,.5*out);
   }
   const warm=new T.Color(CLEAR_MORNING.sunColor),sky_=new T.Color(CLEAR_MORNING.sky),earth=new T.Color(CLEAR_MORNING.ground);
   function clearMorning(next){

@@ -69,8 +69,11 @@ export function shrubGeometry(T){
 // Leaf breakup for green surfaces, without triangles or textures: dapple inside and a ragged, eaten outline. `scale` is
 // noise cycles per object unit (times 2 pi). Stone, bark and grass colours are left alone.
 export function leafy(material,scale){
-  material.customProgramCacheKey=()=>'leafy-v1-'+scale;
-  material.onBeforeCompile=shader=>{
+  // Keeps what the material already does (the lanes share the wet road's shader).
+  const prior=material.onBeforeCompile,key=Object.hasOwn(material,'customProgramCacheKey')?material.customProgramCacheKey:null;
+  material.customProgramCacheKey=()=>'leafy-v1-'+scale+(key?.call(material)??'');
+  material.onBeforeCompile=(shader,...rest)=>{
+    prior?.call(material,shader,...rest);
     shader.vertexShader='varying vec3 sprigPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsprigPos=position;');
     shader.fragmentShader='varying vec3 sprigPos;\n'+shader.fragmentShader.replace('#include <normal_fragment_begin>',
       `#include <normal_fragment_begin>
