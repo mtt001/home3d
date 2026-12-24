@@ -8,7 +8,7 @@ import {createLife,station,direct,storyAt,looking} from './owner_life.js';
 import {createWander} from './owner_wander.js';
 import {createAfterSet,lifeSteps} from './after_set.js';
 import {DAILY} from './life_daily.js';
-import {allowed,taipeiHour,whyNot} from './life_house.js';
+import {allowed,taipeiHour,whyNot,houseStation} from './life_house.js';
 import {houseLife} from './life_house_fx.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
@@ -240,7 +240,16 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const orbit = createOrbit({canvas,enabled:orbitEnabled,onTap:tapScene});
   const orbitBar = orbitButtons(host,orbit,orbitEnabled);
   const cameraWalls = [...M.walls, ...M.openings.filter(o=>['window','pier','tvwall'].includes(o.type))];
-  let poseKey = '', lifeLook = 0;
+  let poseKey = '', lifeLook = 0, washPin = null, washAsked = false;
+  // The washing is on the pole from the start; the chore code that draws it is fetched for it.
+  function hangWash(){
+    if(washAsked)return;
+    washAsked=true;
+    const station=houseStation('takein',getFurniture?.()||[],nav,point);
+    if(station)import('./life_chores_rig.js')
+      .then(m=>{washPin=m.washOnPole(THREE,scene,{...station,origin:{x:cx,y:cy}});})
+      .catch(e=>console.warn('washing',e));
+  }
   const input = createInput({
     orbitEnabled,
     canvas, host,
@@ -1012,6 +1021,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       targetFurnitureSignature = null;   // re-collect the reticle targets: batched furniture may have changed meshes
       onActiveChange(true);
       cardboard?.refresh();
+      hangWash();
       if(options.cinema)return active;
       return requestTouchFullscreen() && active;
     }
@@ -1068,6 +1078,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     // Out on the street the walk owns the lens and its own figures. The household routine kept running
     // unseen, spent the frame and moved the camera under the walk. He is out, so he is not also at his desk.
     if (document.body?.classList?.contains('journey-active')) { life.cancel(); house.tick(0); avatar.hide(); return; }
+    washPin?.();
     if (!active) { house.tick(0); updateDisplayAvatar(dt); return; }
     const {forward, right, turn, elevation} = input.read();
     if ((turn || elevation) && !exercise.rising && workout.phase!=='on') {
