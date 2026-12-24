@@ -109,6 +109,20 @@ export function closeAllowed(s){
 }
 export const OPEN_QUIET=8;          // s without a touch before the opening's one close shot
 
+/** The dog that has just come back to him after going off (the ball brought home), else null.
+ * dog_games says nothing of its own when that happens, so it is read off the floor. */
+export function createReturn(far=120,near=75){
+  const away=new Set();
+  return (dogs,owner)=>{
+    for(const dog of dogs){
+      const d=Math.hypot(dog.x-owner.x,dog.y-owner.y);
+      if(d>far)away.add(dog.id);
+      else if(d<near&&away.delete(dog.id))return dog;
+    }
+    return null;
+  };
+}
+
 /** Where her face is, plan cm (z: height). */
 export function dogFace(dog,out={}){
   out.x=dog.x+Math.cos(dog.heading||0)*22;out.y=dog.y+Math.sin(dog.heading||0)*22;

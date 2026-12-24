@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {CLOSE,FOLLOW_AFTER,OPEN_QUIET,createCloseShots,closeAllowed,createQuiet,dogFace} from './idle_camera.js';
+import {CLOSE,FOLLOW_AFTER,OPEN_QUIET,createCloseShots,closeAllowed,createReturn,createQuiet,dogFace} from './idle_camera.js';
 import {createChoiceView,createLeapGuard} from './camera_choice.js';
 import {createLensGuard} from './camera_occlusion.js';
 import {wallFraction} from './fpv_orbit.js';
@@ -109,4 +109,12 @@ test('a dog alone rolling on her back is worth a look only after a long while wi
   assert.equal(roll(),null,'not yet');
   for(let i=0;i<CLOSE.rest*11;i++)close.tick(.1,[dog],{allowed:true,owner});
   assert.ok(roll());
+});
+
+test('the ball has come back when a dog that went off is at his feet again',()=>{
+  const back=createReturn(),dogs=[{id:'a',x:860,y:380},{id:'b',x:900,y:390}];
+  assert.equal(back(dogs,owner),null,'neither has been anywhere');
+  dogs[0].x=1100;assert.equal(back(dogs,owner),null);
+  dogs[0].x=880;assert.equal(back(dogs,owner),dogs[0]);
+  assert.equal(back(dogs,owner),null,'once per trip');
 });

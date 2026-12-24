@@ -10,7 +10,7 @@ import {createAfterSet,lifeSteps} from './after_set.js';
 import {DAILY} from './life_daily.js';
 import {allowed,taipeiHour,whyNot,houseStation} from './life_house.js';
 import {houseLife} from './life_house_fx.js';
-import {FOLLOW_AFTER,createQuiet,createDogShots,createCloseShots,closeAllowed,settle} from './idle_camera.js';
+import {FOLLOW_AFTER,createQuiet,createDogShots,createCloseShots,closeAllowed,createReturn,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
 import {createGlide} from './camera_glide.js';
 import {createFamilyView} from './camera_family.js';
@@ -445,7 +445,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const closeShots=createCloseShots({cx,cy,solids:()=>lensGuard.solids(),
     clear:(x,y,dx,dy)=>{familyPoint.x=x;familyPoint.y=y;return OrbitGeometry.wallFraction?.(screenWalls,familyPoint,dx,dy)??1;},
     inside:(x,y)=>rooms.some(room=>inRoom(x,y,room))});
-  const closeLens={x:0,y:0};let closeShown=false, returning=false, returned=false;
+  const closeLens={x:0,y:0};let closeShown=false, returned=null;
+  const broughtBack=createReturn();
   const chest=new THREE.Vector3(), toyEye=new THREE.Vector3();
   const followDoors=M.openings.filter(o=>o.type==='door'),followFace=new THREE.Vector3();
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
@@ -1445,12 +1446,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
       // A dog does something worth seeing: go close for a few seconds. Any touch brings the lens back at once.
       const playing=playActor?.gesture?.phase, opening=!!(wander?.item?.opening&&wander.item.kind==='play');
-      // The opening's ball has come back once: the moment after is the one to show.
-      if(opening&&playing==='receive')returning=true;else if(returning){returning=false;returned=true;}
       closeLens.x=camera.position.x+cx;closeLens.y=camera.position.z+cy;closeLens.z=camera.position.y;
       const owner={x:avatarPosition.x+cx,y:avatarPosition.z+cy};
+      // The opening's ball has come back once: the moment after is the one to show.
+      if(opening&&!returned)returned=broughtBack(dogs,owner);
       const close=closeShots.tick(Math.max(0,dt),dogs,{owner,lens:closeLens,
-        give:opening&&returned&&dogs.length?dogs.reduce((a,b)=>Math.hypot(a.x-owner.x,a.y-owner.y)<=Math.hypot(b.x-owner.x,b.y-owner.y)?a:b):null,
+        give:opening?returned:null,
         allowed:closeAllowed({auto:picked==='auto'&&smartCamera&&!petView&&!cardboard?.isActive()&&!reducedMotion.matches,night:(new Date(Date.now()+8*36e5).getUTCHours()+3)%24<9,steered:hold||steering,
           walking:walking||!!route.length,busyHands:!!playing&&!opening||showingToys||!!host.dataset.dogToys,exercising:exState.active||workout.phase!=='off',
           guiding:guide.isGuiding||leashesEnabled,outing:journey.phase!=='idle',stillOpening:opening&&!returned,scene:life.scene,opening,quiet:quiet.seconds})});
