@@ -22,7 +22,7 @@ export const WINDOWS = [
   { x: 500, y: -7, z: 150, room: [330, -14, 578, 365] },   // 和室窗
 ];
 export const TREE_AT = { x: 905, y: 334, z: 120, room: WINDOWS[0].room };
-const SIGHT_TURN = 1.0, SIGHT_FAR = 520, EYE = 160;
+const SIGHT_TURN = 1.15, SIGHT_NECK = .95, SIGHT_FAR = 520, EYE = 160;
 
 /** Fill `out` with the head turn (rad, left positive) and nod to the window and the tree, or null. */
 export function sightsFrom(x, y, heading, tree, out) {
@@ -32,8 +32,9 @@ export function sightsFrom(x, y, heading, tree, out) {
     const at = i < WINDOWS.length ? WINDOWS[i] : tree ? TREE_AT : null;
     if (!at || x < at.room[0] || y < at.room[1] || x > at.room[2] || y > at.room[3]) continue;
     const dx = at.x - x, dy = at.y - y, far = Math.hypot(dx, dy);
-    const turn = -Math.atan2(cos * dx + sin * dy, sin * dx - cos * dy);
+    let turn = -Math.atan2(cos * dx + sin * dy, sin * dx - cos * dy);
     if (far > SIGHT_FAR || far < 40 || Math.abs(turn) > SIGHT_TURN) continue;
+    turn = clamp(turn, -SIGHT_NECK, SIGHT_NECK);   // the eyes make up the rest
     const pitch = clamp(Math.atan2(EYE - at.z, far), -.2, .35);
     if (i < WINDOWS.length) { out.window = turn; out.windowPitch = pitch; }
     else { out.tree = turn; out.treePitch = pitch; }
