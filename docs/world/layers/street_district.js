@@ -31,7 +31,7 @@ export function streetDistrict({ground,transform:t}){
       if(k%3===0){
         const u=x+a*s-b*9,v=z+b*s+a*9,[p,q]=t.worldToPlan(u,v);
         const y=t.gradeCm+100*(ground(u,v)-t.altitude);
-        kit.blob('front',p,y+467,q,427,279,355,k%2?0x385b3e:0x46623d);
+        kit.blob('front',p,y+467,q,427,279,355,k%2?0x385b3e:0x46623d,true);
       }
     }
   }

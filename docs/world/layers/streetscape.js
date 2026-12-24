@@ -3,6 +3,7 @@ import {prepareJourneyRoutes,createJourneyGround} from '../journey_route.js';
 import {streamedTile} from './stream.js';
 import {pavementLayer,trimOverlaps} from './pavement.js';
 import {registerLamps} from './dusk.js';
+import {lumpy} from './vegetation.js';
 
 const RADIUS=400, TILE=250;
 const distance=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
@@ -178,14 +179,17 @@ function furnitureTile(context,data,home,surface,buildStreetFurniture,trees,tree
 function makeTreeResources(T){
   const pieces=[
     [new T.CylinderGeometry(.13,.21,3.7,6).translate(0,1.75,0),0x77543a],
-    [new T.IcosahedronGeometry(1.65,0).scale(1,1.05,1).translate(0,4.5,0),0x528444],
-    [new T.IcosahedronGeometry(1.15,0).translate(.85,4.1,.25),0x67974d]
+    // Uneven crowns, like the far trees'; no extra triangles or draw calls.
+    [lumpy(new T.IcosahedronGeometry(1.65,0).scale(1,1.05,1).translate(0,4.5,0),.24,.8),0x528444],
+    [lumpy(new T.IcosahedronGeometry(1.15,0).rotateY(.7).translate(.85,4.1,.25),.28,.8),0x67974d]
   ];
   const pos=[],rgb=[];
-  for(const [shape,color] of pieces){
+  for(const [piece,[shape,color]] of pieces.entries()){
     const g=shape.index?shape.toNonIndexed():shape,c=new T.Color(color),a=g.attributes.position;
     for(let i=0;i<a.count;i++){
-      pos.push(a.getX(i),a.getY(i),a.getZ(i));rgb.push(c.r,c.g,c.b);
+      // Crowns darken underneath.
+      const k=piece?.58+.42*Math.max(0,Math.min(1,(a.getY(i)-3)/2.8)):1;
+      pos.push(a.getX(i),a.getY(i),a.getZ(i));rgb.push(c.r*k,c.g*k,c.b*k);
     }
     if(g!==shape)g.dispose();
     shape.dispose();

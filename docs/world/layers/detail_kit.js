@@ -16,7 +16,8 @@ export function makeKit() {
     items.push({finish, c: [cx, (y0 + y1) / 2, cz], s: [len, y1 - y0, wid], yaw, tint});
   };
   // Ellipsoid (foliage) with radii rx, ry, rz.
-  const blob = (finish, x, y, z, rx, ry, rz, tint) => blobs.push({finish, c: [x, y, z], s: [rx, ry, rz], tint});
+  // crown: a tree's ball, drawn uneven and darker underneath (buildMeshes), in the same draw call as the other blobs.
+  const blob = (finish, x, y, z, rx, ry, rz, tint, crown) => blobs.push({finish, c: [x, y, z], s: [rx, ry, rz], tint, crown});
   return {items, blobs, box, rbox, blob};
 }
 
@@ -88,6 +89,23 @@ export function detailGroup(T, transform) {
   return group;
 }
 
+// The corners of a crown ball move in and out (the same corner the same way, so it stays closed) and its underside
+// is shaded, as on the far trees.
+function crowned(T, geometry, material, list) {
+  const own = geometry.clone(), look = material.clone();
+  own.setAttribute('crown', new T.InstancedBufferAttribute(Float32Array.from(list, it => it.crown ? 1 : 0), 1));
+  look.customProgramCacheKey = () => 'detail-crown';
+  look.onBeforeCompile = shader => {
+    shader.vertexShader = 'attribute float crown;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      if (crown > .5) {
+        float seed = fract(sin(dot(position + instanceMatrix[3].xyz * .0137, vec3(12.71, 31.17, 7.47))) * 43758.5453);
+        transformed *= 1. + .26 * (2. * seed - 1.);
+        vColor.rgb *= .58 + .42 * smoothstep(-.8, .4, position.y);
+      }`);
+  };
+  return [own, look];
+}
+
 // palette: finish -> {color, emissive?, emissiveIntensity?, opacity?}
 export function buildMeshes(T, group, {items, blobs}, palette) {
   const cube = new T.BoxGeometry(1, 1, 1), ball = new T.IcosahedronGeometry(1, 1);
@@ -101,7 +119,8 @@ export function buildMeshes(T, group, {items, blobs}, palette) {
       ...(p.opacity < 1 ? {transparent: true, opacity: p.opacity, depthWrite: false} : {})});
   })();
   function mesh(geometry, list, finish, rotated) {
-    const m = new T.InstancedMesh(geometry, material(finish), list.length);
+    const m = new T.InstancedMesh(...(list.some(it => it.crown) ? crowned(T, geometry, material(finish), list) :
+      [geometry, material(finish)]), list.length);
     m.name = 'detail ' + finish;
     list.forEach((it, i) => {
       dummy.position.set(...it.c);

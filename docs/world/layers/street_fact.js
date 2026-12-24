@@ -87,7 +87,7 @@ export function streetFact({ground,transform:t}={}){
     const [u,v,g]=point((a[0]+b[0])/2,(a[1]+b[1])/2);
     kit.rbox(fin,u,v,g+y*100,g+(y+h)*100,Math.hypot(b[0]-a[0],b[1]-a[1])*100+.5,th*100,headingYaw(b[0]-a[0],b[1]-a[1]),c);
   };
-  const blob=(x,z,y,rx,ry,rz,c,fin='front')=>{const [u,v,g]=point(x,z);kit.blob(fin,u,g+y*100,v,rx*100,ry*100,rz*100,c);};
+  const blob=(x,z,y,rx,ry,rz,c,fin='front',crown)=>{const [u,v,g]=point(x,z);kit.blob(fin,u,g+y*100,v,rx*100,ry*100,rz*100,c,crown);};
 
   // 1. Yellow "30" speed marking, bare numerals painted on the asphalt (bars only).
   for(const p of plan.paint)box(p.x,p.z,FACT.speed.y,p.w,p.d,.017,0xe9bd2a);
@@ -137,7 +137,7 @@ export function streetFact({ground,transform:t}={}){
   ])blob(rx+dx,rz+dz,y,w,h,d,color);
   for(const [x,z] of plan.trees){
     box(x,z,0,.14,.14,3.1,0x594c3d);
-    blob(x,z,3.5,.95,.8,.9,0x486f3b);
+    blob(x,z,3.5,.95,.8,.9,0x486f3b,'front',true);
   }
   // 4. Three white dome wall lamps built into the planter wall face (glow at dusk through the lamp batch).
   for(const d of plan.domes){
