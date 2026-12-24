@@ -1,5 +1,6 @@
 const CELL = 8;
 const MAX_EXPANSIONS = 18000;
+const STRIDE = 4;   // cm between the points of a finished walk
 const DIRECTIONS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const key = (x, y) => `${x},${y}`;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -19,11 +20,14 @@ function snap(nav, point, cell, walked) {
 }
 function lineClear(nav, a, b) {
   if (nav.clearsFurniture?.(a, b) === false) return false;
-  const length = dist(a, b), n = Math.max(1, Math.ceil(length / 2));
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    if (!nav.free(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return false;
-  }
+  // Every 2 cm, and also at the very points the walk is made of (every 4 cm or less): a line that
+  // grazed a corner between the first set and not the second was taken and then thrown away whole.
+  const length = dist(a, b);
+  for (const n of [Math.max(1, Math.ceil(length / 2)), Math.max(1, Math.ceil(length / STRIDE))])
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      if (!nav.free(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return false;
+    }
   return true;
 }
 function simplify(nav, path) {
@@ -87,7 +91,7 @@ function search(nav, start, goal, CELL) {
   const sampled = [];
   let previous = start;
   for (const point of route) {
-    const steps = Math.max(1, Math.ceil(dist(previous, point) / 4));
+    const steps = Math.max(1, Math.ceil(dist(previous, point) / STRIDE));
     for (let i = 1; i <= steps; i++) {
       const t = i / steps, sample = { x: previous.x + (point.x - previous.x) * t, y: previous.y + (point.y - previous.y) * t };
       if (!nav.free(sample.x, sample.y)) return { path: null, hemmed: true };
