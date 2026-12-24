@@ -147,7 +147,8 @@ test('the remembered zoom sizes the plain follow view only, never counts as a ha
   assert.equal(orbit.state.scale,1,'no hand on the camera');
   assert.ok(Math.abs(reach()-plain/2)<1e-6);assert.equal(orbit.total,2);
   orbit.zoom(3);
-  assert.ok(Math.abs(orbit.total-2.4)<1e-9,'the limit holds for both together');
+  assert.equal(orbit.state.scale,2.4,'a directed view sizes by the hand alone: it can still be pulled in');
+  assert.ok(Math.abs(orbit.total-2.4)<1e-9,'what is remembered stays within the limits');
   assert.notEqual(orbit.state.scale,1,'a pinch always counts, also at the limit');
   orbit.letGo();assert.equal(orbit.total,2,'left alone it goes back to his size');
   orbit.reset();assert.equal(orbit.total,1,'⟲ forgets it');
