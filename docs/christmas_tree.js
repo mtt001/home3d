@@ -154,3 +154,25 @@ export function installChristmasTree({T,scene,getItems,cx,cy,shown=()=>true,ceil
   refresh();
   return {refresh,get root(){return root;},get standing(){return standing;}};
 }
+
+// Register a stable parent before the home captures its list of indoor objects.
+// A tree first built in July by selecting 聖誕 must disappear outside as well.
+export function installFestiveCorner({T,scene,getItems,cx,cy,installCouplet,load,changed}){
+  const group=new T.Group();
+  group.name='festive-corner';
+  group.userData.excludeFromAR=true;
+  scene.add(group);
+  let top=Infinity, furniture=true, lastFestive, lastShown, lastHeight;
+  const common={T,scene:group,cx,cy,ceiling:()=>top};
+  const paper=installCouplet({...common,load});
+  const tree=installChristmasTree({...common,getItems,shown:()=>furniture,changed});
+  function sync(enabled,shown,height,force=false){
+    if(!force && enabled===lastFestive && shown===lastShown && height===lastHeight)return;
+    lastFestive=enabled;
+    lastShown=furniture=shown;
+    lastHeight=top=height;
+    tree.refresh();
+    paper.refresh();
+  }
+  return {group,tree,paper,sync};
+}

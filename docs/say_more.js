@@ -1,7 +1,8 @@
 // Words that mean something only because of what is going on: on a walk (slower, stop a moment, go
-// home, where are we), and right after a request (another one, never mind, later). Everything goes
-// through controls the page already has; journey_player.js is used as it is.
+// home, where are we), and right after a request (another one, never mind, later). The walk is asked
+// through its player; everything else goes through controls the page already has.
 import {formatDistance} from './world/journey_hud.js';
+import {walkControl,WALK_SPEEDS} from './world/journey_control.js';
 
 const bare=text=>text.normalize('NFKC').replace(/[\s,，。.!！?？~～]+/g,'')
   .replace(/^(?:好|那|嗯)?(?:請|幫我|我們|主人)?/,'').replace(/(?:好了|一下下|吧|啦|喔|哦|啊|呀|嘛)+$/,'');
@@ -20,39 +21,25 @@ const WALK=[
 ];
 export const walkWord=text=>{const s=bare(text);return WALK.find(([,re])=>re.test(s))?.[0]??null;};
 
-const SPEEDS=['1','5','20'];
-/** Does what was said, on the walk's own controls, and returns the line to show. */
-export function onWalk(word,doc=globalThis.document){
-  const pick=selector=>doc.querySelector(selector);
-  const choose=(select,value)=>{select.value=value;select.dispatchEvent(new Event('change'));};
-  const pause=pick('.journey-transport button:nth-child(2)');
+/** Does what was said, through the walk player (world/journey_control.js), and returns the line to show. */
+export function onWalk(word,walk=walkControl.current){
+  const now=walk?.status()??null;
   if(word==='slower'||word==='faster'){
-    const select=pick('select[aria-label="速度"]'),step=word==='faster'?1:-1;
-    const to=SPEEDS[SPEEDS.indexOf(select?.value)+step];
-    if(!to)return select?'已經是最'+(step>0?'快':'慢')+'了':'現在不能改速度';
-    choose(select,to);return '走'+(step>0?'快':'慢')+'一點（'+to+'×）';
+    const step=word==='faster'?1:-1,to=now&&WALK_SPEEDS[WALK_SPEEDS.indexOf(now.speed)+step];
+    if(!to)return now?'已經是最'+(step>0?'快':'慢')+'了':'現在不能改速度';
+    walk.setSpeed(to);return '走'+(step>0?'快':'慢')+'一點（'+to+'×）';
   }
-  if(word==='pause'||word==='resume'){
-    const held=pause?.textContent==='繼續';
-    if(!pause||held!==(word==='resume'))return word==='pause'?'已經停著了':'正在走';
-    pause.click();return word==='pause'?'停一下，說「繼續走」再出發':'繼續走';
-  }
-  if(word==='home'){
-    const back=pick('.journey-transport .journey-back');
-    if(!back||back.hidden)return '已經在回家的路上';
-    back.click();return '掉頭回家';
-  }
+  if(word==='pause')return walk?.pause()?'停一下，說「繼續走」再出發':'已經停著了';
+  if(word==='resume')return walk?.resume()?'繼續走':'正在走';
+  if(word==='home')return walk?.goHome()?'掉頭回家':'已經在回家的路上';
   if(word==='view'||word==='follow'){
-    const select=pick('select[aria-label="鏡頭"]');
-    if(!select)return '現在不能換鏡頭';
-    choose(select,word==='view'?'first':'follow');return word==='view'?'用主人的眼睛看風景':'鏡頭跟著主人';
+    if(!walk?.setCamera(word==='view'?'first':'follow'))return '現在不能換鏡頭';
+    return word==='view'?'用主人的眼睛看風景':'鏡頭跟著主人';
   }
   if(word==='route')return '散步途中不能換路線，回家後再選';
-  if(word==='where')return '現在：'+(pick('.journey-stage')?.textContent||'散步中');
-  // 「已走 320 公尺／共 4.22 公里・…」
-  const [done,all]=[...(pick('.journey-readout')?.textContent??'').matchAll(/([\d.]+) (公尺|公里)/g)]
-    .map(m=>m[1]*(m[2]==='公里'?1000:1));
-  return all?'還有 '+formatDistance(all-done)+'（共 '+formatDistance(all)+'）':'還不知道距離';
+  if(word==='where')return '現在：'+(now?.stage||'散步中')+(now?.landmark?'（'+now.landmark+'）':'');
+  const all=now?now.walkedMetres+now.leftMetres:0;
+  return all?'還有 '+formatDistance(now.leftMetres)+'（共 '+formatDistance(all)+'）':'還不知道距離';
 }
 
 const FOLLOW=[

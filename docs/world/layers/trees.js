@@ -274,7 +274,14 @@ export function canopyFoliage(material){
         vec3 q=leafPos*21.;
         float leafNoise=sin(q.x+1.7*sin(q.z))*sin(q.y*1.3+1.4*sin(q.x))*sin(q.z+1.5*sin(q.y));
         float near=1.-smoothstep(.02,.09,length(fwidth(leafPos)));
-        if(near>0.&&rim>.55&&leafNoise>mix(1.,-.05,smoothstep(.55,.92,rim)*near))discard;
+        // Within some 60 m (scene units are centimetres) the outline is eaten deeper and the crown is mottled into
+        // clumps of leaves: a single big crown beside the path otherwise reads as one dark block.
+        float close=1.-smoothstep(3000.,6500.,length(vViewPosition));
+        float edge=mix(.55,.3,close);
+        if(near>0.&&rim>edge&&leafNoise>mix(1.,-.2*close-.05,smoothstep(edge,.92,rim)*near))discard;
+        vec3 b=leafPos*7.5;
+        float blot=sin(b.x+1.6*sin(b.z))*sin(b.y*1.2+1.5*sin(b.x))*sin(b.z+1.4*sin(b.y));
+        diffuseColor.rgb*=1.+close*(.12+.75*blot);
         // Light the one blob as a cluster of round clumps, so a crown near the camera is not a smooth slab.
         vec3 c=leafPos*6.5;
         normal=normalize(normal+.8*(1.-smoothstep(.03,.2,length(fwidth(leafPos))))*vec3(sin(c.x+2.*sin(c.y)),sin(c.y*1.2+2.*sin(c.z)),sin(c.z+2.*sin(c.x)))); }`);

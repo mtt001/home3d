@@ -1,6 +1,7 @@
 import {parkedDetail} from './vehicle_detail.js';
 import * as sides from './street_sides.js';
 import {clipStaticBatch} from './clip_static.js';
+import {leafy} from './vegetation.js';
 // Residential lane dressing: edge lines, gutters, kerbs, plot walls, hedges,
 // railings, parked scooters, potted plants and convex junction mirrors.
 // Everything is derived from the mapped lane centrelines and building
@@ -857,6 +858,8 @@ export function lanesLayer(){
           mat.onBeforeCompile=context.roadMaterial.onBeforeCompile;
           mat.customProgramCacheKey=context.roadMaterial.customProgramCacheKey;
         }
+        // Hedge flanks and tops break into leaves like the sprigs on them; only green surfaces are touched.
+        leafy(mat,13);
         group.add(clipStaticBatch?.(T,surface)??surface);
       }
       if(content.scooters.length){

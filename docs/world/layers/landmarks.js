@@ -111,18 +111,24 @@ export function hairpins(line,reach=1.2){
   }
   return out;
 }
-// The landing is square to its flight and level across; on a steep hillside it drops in up to four broad level steps
-// (one level would stand so proud that it hid him from the camera). Each step is at the walking height of its middle.
+// The turn is square to its flight. On a steep hillside it falls in steps like the flight's own (about 16 cm), with
+// one deeper tread at the turn, and like a flight's treads each step follows its own ground at both ends: one level,
+// or steps level across, stood proud of the slope on one side and hid him and the dogs from the camera.
+export const STEP_RISE=.16;
 export function landingSteps(hull,ground){
   const across=ground(...mix(hull[1],hull[2],.5))-ground(...mix(hull[0],hull[3],.5));
   const along=ground(...mix(hull[2],hull[3],.5))-ground(...mix(hull[0],hull[1],.5));
   // Turn the square so that the steeper fall runs from its side 3 to its side 1.
   const turned=Math.abs(along)>Math.abs(across),h=turned?[hull[3],hull[0],hull[1],hull[2]]:hull;
-  const count=Math.max(1,Math.min(4,Math.round(Math.abs(turned?along:across)/.28)));
+  const count=Math.max(1,Math.min(12,Math.round(Math.abs(turned?along:across)/STEP_RISE)));
+  const depth=Array.from({length:count},(_,i)=>count>4&&i===count>>1?1.5:1),total=depth.reduce((a,b)=>a+b);
   const at=(u,v)=>mix(mix(h[0],h[1],u),mix(h[3],h[2],u),v);
-  return {turned,steps:Array.from({length:count},(_,i)=>{
-    const u=i/count,w=(i+1)/count;
-    return {quad:[at(u,0),at(w,0),at(w,1),at(u,1)],y:ground(...at((u+w)/2,.5))+.17};
+  let used=0;
+  return {turned,steps:depth.map(d=>{
+    const u=used/total,w=(used+=d)/total;
+    // ya, yb: the two ends of the step (the quad's sides 0 and 2).
+    const m=(u+w)/2,ya=ground(...at(m,0))+.17,yb=ground(...at(m,1))+.17,bulge=Math.max(0,ground(...at(m,.5))+.17-(ya+yb)/2);
+    return {quad:[at(u,0),at(w,0),at(w,1),at(u,1)],ya:ya+bulge,yb:yb+bulge,y:(ya+yb)/2+bulge};
   })};
 }
 function facadeEdges(poly){
@@ -156,18 +162,16 @@ export function landmarkFeatures(data){
     // A hairpin cannot be stepped along the path (its treads cross at the inner corner and open like a fan): a small
     // level landing takes the turn, square to the flight below it, and each flight stops at its edge.
     const landings=hairpins(trail.p,0).map(([u,v])=>{
-      const mid=(u+v)/2,half=Math.max(.95,(v-u)/2+.6),from=Math.max(0,mid-half),to=Math.min(path.length,mid+half);
+      const mid=(u+v)/2,half=Math.max(.8,(v-u)/2+.45),from=Math.max(0,mid-half),to=Math.min(path.length,mid+half);
       const centre=mix(mix(path.at(u),path.at(v),.5),path.at(mid),.5),a=path.at(from),b=path.at(from+.2);
       const l=dist(a,b)||1,t=[(b[0]-a[0])/l,(b[1]-a[1])/l],n=[-t[1],t[0]];
       const hull=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>[0,1].map(k=>centre[k]+(t[k]*i+n[k]*j)*half));
-      // The sides a flight arrives at have no curb.
-      const open=[path.at(from),path.at(to)].map(q=>hull.map((p,i)=>[i,project(q,p,hull[(i+1)%4]).d]).sort((x,y)=>x[1]-y[1])[0][0]);
-      return {from,to,hull,open};
+      return {from,to,hull};
     });
     const first=Math.max(0,path.along-145),last=Math.min(path.length,path.along+165);
     const clear=p=>clearFeature(p,2.1)&&dist(p,LOOKOUT)>=7;
     const built=landings.filter(l=>l.from>=first&&l.to<=last&&clear(path.at((l.from+l.to)/2)));
-    for(const l of built)add('landing',path.at((l.from+l.to)/2),{hull:l.hull,open:l.open,source:trail.id});
+    for(const l of built)add('landing',path.at((l.from+l.to)/2),{hull:l.hull,source:trail.id});
     for(let start=first;start+1.4<last;start+=1.4){
       if(!clear(path.at(start+.7)))continue;
       let spans=[[start,start+1.4]];
@@ -257,7 +261,7 @@ export function landmarkFeatures(data){
 
 // Small static batches use explicit vertices. This keeps each tile to one draw.
 function batch(T){
-  const pos=[],rgb=[],colors=new Map();
+  const rounds=[],pos=[],rgb=[],colors=new Map();
   function vertex(p,c){
     if(!colors.has(c))colors.set(c,new T.Color(c));
     const v=colors.get(c);pos.push(...p);rgb.push(v.r,v.g,v.b);
@@ -301,21 +305,30 @@ function batch(T){
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
     g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
-    g.computeVertexNormals();g.computeBoundingSphere();
+    g.computeVertexNormals();
+    // Clumps are lit as round masses, not as their twenty flat faces.
+    const normal=g.attributes.normal;
+    for(const [from,to,x,y,z] of rounds)for(let i=from;i<to;i++){
+      const dx=pos[i*3]-x,dy=pos[i*3+1]-y,dz=pos[i*3+2]-z,l=Math.hypot(dx,dy,dz)||1;normal.setXYZ(i,dx/l,dy/l,dz/l);
+    }
+    g.computeBoundingSphere();
     const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
     return new T.Mesh(g,leaves?leafy(material,13):material);
   }
-  // A rounded clump of foliage (20 triangles): domed above, tucked under, never quite circular.
+  // A rounded clump of foliage (20 triangles): two lumpy rings set half a step apart between a top and a bottom
+  // point, so no side reads as a flat plate or an umbrella from above.
   function clump(x,y,z,r,h,col,phase){
-    const ring=(rad,height)=>Array.from({length:5},(_,i)=>{
-      const a=phase+TAU*i/5,k=rad*(1+.16*Math.sin(phase*7+i*2.3));
-      return [x+Math.cos(a)*r*k,y+height+h*.1*Math.sin(phase*3+i*4.1),z+Math.sin(a)*r*k];
+    const ring=(rad,height,turn)=>Array.from({length:5},(_,i)=>{
+      const a=phase+turn+TAU*i/5,k=rad*(1+.26*Math.sin(phase*7+turn*9+i*2.3));
+      return [x+Math.cos(a)*r*k,y+height+h*.22*Math.sin(phase*3+turn*5+i*4.1),z+Math.sin(a)*r*k];
     });
-    const lo=ring(.82,-h*.22),hi=ring(.92,h*.3),top=[x,y+h*.68,z],bottom=[x,y-h*.48,z];
+    const lo=ring(.86,-h*.2,0),hi=ring(.88,h*.34,TAU/10),from=pos.length/3;
+    const top=[x+r*.2*Math.sin(phase*5),y+h*.8,z+r*.2*Math.cos(phase*4)],bottom=[x,y-h*.6,z];
     for(let i=0;i<5;i++){
       const j=(i+1)%5;
-      quad(lo[i],lo[j],hi[j],hi[i],col);tri(hi[i],hi[j],top,col);tri(lo[j],lo[i],bottom,col);
+      tri(lo[i],lo[j],hi[i],col);tri(lo[j],hi[j],hi[i],col);tri(hi[i],hi[j],top,col);tri(lo[j],lo[i],bottom,col);
     }
+    rounds.push([from,pos.length/3,x,y,z]);
   }
   return {quad,tri,box,tube,crown,clump,finish};
 }
@@ -365,36 +378,29 @@ function flagstones(b,l,r,R,L,yl,yr,center,climbing){
   if(climbing)b.quad(at(0,0,.004),at(1,0,.004),at(1,tr,.004),at(0,tl,.004),NOSE);
   else b.quad(at(0,1-tl,.004),at(1,1-tr,.004),at(1,1,.004),at(0,1,.004),NOSE);
 }
-// Flagstones, a pale nosing on the downhill edge, walls to the hillside and a curb on the sides where no flight arrives.
+// Flagstones, a pale nosing on the downhill edge and walls to the hillside; no curbs, which would hide paws.
 function trailLanding(b,f,ground,tops){
-  const {turned,steps}=landingSteps(f.hull,ground),open=f.open.map(i=>turned?(i+1)%4:i);
-  const at=(q,h)=>[q[0],h,q[1]];
-  steps.forEach(({quad:q,y},k)=>{
-    const low=p=>at(p,Math.min(y-.12,ground(...p)-.03)),c=mix(q[0],q[2],.5);
-    tops.push(q.map(p=>at(p,y)));
-    // Laid flags about 45 cm square over a dark bed, so the landing reads as stonework and not one slab.
-    const across=Math.max(1,Math.round(dist(q[0],q[1])/.45)),down=Math.max(1,Math.round(dist(q[1],q[2])/.45));
-    const spot=(u,v)=>mix(mix(q[0],q[1],u),mix(q[3],q[2],u),v);
-    b.quad(at(q[0],y-.006),at(q[1],y-.006),at(q[2],y-.006),at(q[3],y-.006),RISER);
+  const {steps}=landingSteps(f.hull,ground);
+  steps.forEach(({quad:q,ya,yb,y},k)=>{
+    const c=mix(q[0],q[2],.5),ys=[ya,ya,yb,yb];
+    const at=(p,h)=>[p[0],h,p[1]],top=(i,lift=0)=>at(q[i],ys[i]+lift);
+    const low=i=>at(q[i],Math.min(ys[i]-.12,ground(...q[i])-.03));
+    // The walk floor takes its height along the first side given: across the step, from end to end.
+    tops.push([top(0),top(3),top(2),top(1)]);
+    // Laid flags about 30 cm square over a dark bed, so the landing reads as stonework and not one slab.
+    const across=Math.max(1,Math.round(dist(q[0],q[1])/.3)),down=Math.max(1,Math.round(dist(q[1],q[2])/.3));
+    const spot=(u,v,lift=0)=>at(mix(mix(q[0],q[1],u),mix(q[3],q[2],u),v),ya+(yb-ya)*v+lift);
+    b.quad(...[0,1,2,3].map(i=>top(i,-.006)),RISER);
     for(let u=0;u<across;u++)for(let v=0;v<down;v++){
       const gu=.012/Math.max(.2,dist(q[0],q[1])),gv=.012/Math.max(.2,dist(q[1],q[2]));
       const tone=STONE_TONES[Math.floor(hash(c[0]+u*2.3,c[1]+v*1.7+k)*STONE_TONES.length)];
       b.quad(...[[u/across+gu,v/down+gv],[(u+1)/across-gu,v/down+gv],[(u+1)/across-gu,(v+1)/down-gv],[u/across+gu,(v+1)/down-gv]]
-        .map(n=>at(spot(...n),y)),tone);
+        .map(n=>spot(...n)),tone);
     }
-    q.forEach((p,i)=>{
-      const r=q[(i+1)%4];
-      b.quad(at(p,y),at(r,y),low(r),low(p),i%2?RISER:SIDE);
-      // Sides 1 and 3 face the neighbouring steps; only the outer ends of the landing take a curb there.
-      // Low curbs along the two flanks only: one across the end would hide his feet from the camera behind.
-      if(i%2||open.includes(i))return;
-      const e=mix(p,c,.1),d=mix(r,c,.1),h=y+.05;
-      b.quad(at(p,h),at(r,h),at(d,h),at(e,h),CURB);
-      b.quad(at(e,h),at(d,h),at(d,y),at(e,y),RISER);
-      b.quad(at(p,h),at(r,h),at(r,y),at(p,y),SIDE);
-    });
-    for(const [j,p,r] of [[k+1,q[1],q[2]],[k-1,q[3],q[0]]])
-      if(steps[j]?.y<y)b.quad(at(p,y+.004),at(r,y+.004),at(mix(r,c,.14),y+.004),at(mix(p,c,.14),y+.004),NOSE);
+    for(let i=0;i<4;i++)b.quad(top(i),top((i+1)%4),low((i+1)%4),low(i),i%2?RISER:SIDE);
+    // A pale nosing on the edge above a lower neighbour.
+    if(steps[k+1]?.y<y)b.quad(spot(1,0,.004),spot(1,1,.004),spot(.86,1,.004),spot(.86,0,.004),NOSE);
+    if(steps[k-1]?.y<y)b.quad(spot(0,0,.004),spot(0,1,.004),spot(.14,1,.004),spot(.14,0,.004),NOSE);
   });
 }
 function trailPiece(b,f,ground,tops){
