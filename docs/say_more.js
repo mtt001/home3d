@@ -3,6 +3,7 @@
 // through its player; everything else goes through controls the page already has.
 import {formatDistance} from './world/journey_hud.js';
 import {walkControl,WALK_SPEEDS} from './world/journey_control.js';
+import {sceneOf} from './life_house.js';
 
 const bare=text=>text.normalize('NFKC').replace(/[\s,，。.!！?？~～]+/g,'')
   .replace(/^(?:好|那|嗯)?(?:請|幫我|我們|主人)?/,'').replace(/(?:好了|一下下|吧|啦|喔|哦|啊|呀|嘛)+$/,'');
@@ -73,7 +74,7 @@ export function follow(word,{last,plans,cancel,ctx,interpret}){
   // Put down only what is still going on for that request.
   const stop=()=>{
     if(cancel?.ticket?.state==='running')cancel();
-    const scene=step.kind==='meal'?'feed':step.kind;
+    const scene=sceneOf(step.kind);
     if(ctx.fpv.ownerScene===scene||ctx.fpv.ownerActivity?.id===scene||ctx.stage?.dataset.fpvWorkout==='1'){ctx.fpv.stopOwner?.();return true;}
     return false;
   };

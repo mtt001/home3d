@@ -229,3 +229,36 @@ test('a scene asked by name takes the row of the minute, and dawn lamps only bef
   assert.equal(lamps('10:00','brush'),false);
   assert.equal(lamps('21:50','brush'),false);
 });
+
+// A life on a clock of its own, where every station is at hand.
+const table=time=>{
+  globalThis.window={addEventListener(){}};
+  globalThis.document={createElement:()=>({style:{}})};
+  let ms=Date.parse('2026-12-24T'+time+':00+08:00');
+  const life=createLife({host:{append(){},dataset:{}},begin:id=>({id}),stop(){},clock:()=>ms});
+  const seen=[];
+  const run=seconds=>{for(let i=0;i<seconds*2;i++){ms+=500;life.tick(.5,true,false);if(seen.at(-1)!==life.scene)seen.push(life.scene);}};
+  const until=(id,limit=300)=>{for(let i=0;i<limit&&life.scene!==id;i++)run(1);assert.equal(life.scene,id);};
+  return {life,run,until,seen};
+};
+const tidyUp=()=>{delete globalThis.window;delete globalThis.document;};
+
+test('a dish after dinner does not make the day forget the dinner',()=>{
+  const h=table('19:00');
+  h.life.toggle();h.until('eat');h.until('wash');assert.ok(h.life.ate);
+  h.run(30);h.life.ask('fruit');h.until('eat');h.until('wash');
+  assert.ok(h.life.ate);tidyUp();
+});
+
+test('setting out for a dish says the dish, not 晚餐',()=>{
+  const h=table('19:00');
+  h.life.ask('fruit');assert.equal(h.life.heading,'主人吃水果');tidyUp();
+});
+
+test('coffee follows toast by day, not in the evening',()=>{
+  for(const [time,coffee] of [['07:05',true],['18:30',false],['22:30',false]]){
+    const h=table(time);
+    h.life.ask('breakfast');h.until('wash');h.run(60);
+    assert.equal(h.seen.includes('coffee'),coffee,time);tidyUp();
+  }
+});

@@ -87,3 +87,10 @@ test('等一下再做 puts it in the list and waits',()=>{
   assert.equal(shown?.paused,true,'the list is on screen');
   plans.cancel();
 });
+
+test('不要了 gets him up from a dish asked for by name',()=>{
+  let stopped=0;
+  const ctx={fpv:{ownerScene:'eat',stopOwner(){stopped++;}},stage:{dataset:{}}};
+  assert.match(follow('drop',{last:understand('吃水果').steps,ctx,plans:{}}).line,/不做了/);
+  assert.equal(stopped,1);
+});

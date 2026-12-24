@@ -3,6 +3,7 @@
 import {runPlan,dispatch,sceneLoading,stopWalk} from './nl_actions.js';
 import {command} from './command_feedback.js';
 import {lasts} from './life_daily.js';
+import {sceneOf} from './life_house.js';
 
 export {MAX,split,read} from './activity_split.js';
 export const LINGER=150;   // seconds: what never ends by itself, when something follows
@@ -97,7 +98,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
 
   // What the step's own ticket does not say: has he, or have the dogs, really finished?
   function begun(it){
-    const {kind}=it.step,scene=kind==='meal'?'feed':kind;
+    const {kind}=it.step,scene=sceneOf(kind);
     if(kind==='walk')return 'walk';
     if(ctx.fpv.ownerScene===scene)return 'scene';
     if(SETS.includes(kind))return 'set';
@@ -123,7 +124,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
         return;
       }
       case 'scene':{
-        const id=kind==='meal'?'feed':kind,a=ctx.fpv.ownerActivity;
+        const id=sceneOf(kind),a=ctx.fpv.ownerActivity;
         if(a?.id===id){
           // A scripted round is counted on his own clock; the rest in minutes that pass for the viewer.
           it.seen=Math.max(it.seen,a.t||.001);it.there=(it.there||0)+dt;

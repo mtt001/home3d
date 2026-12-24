@@ -36,6 +36,8 @@ export function dishOf(id, ms) {
   const { slot, menu } = DISHES[id], day = Math.floor((ms + 8 * 3600000) / 86400000);
   return served(slot, menu[day % menu.length], day);
 }
+/** The scene that stands for a step's kind: every dish is eaten at the table, 'meal' is the dogs' bowls. */
+export const sceneOf = (kind) => kind === 'meal' ? 'feed' : Object.hasOwn(DISHES, kind) ? 'eat' : kind;
 export const isHouse = (id) => Object.hasOwn(HOUSE, id);
 /** May he do it at this hour? The vacuum is silent from 21:00 to 7:00. */
 export const allowed = (id, hour) => !HOUSE[id]?.hours || hour >= HOUSE[id].hours[0] && hour < HOUSE[id].hours[1];

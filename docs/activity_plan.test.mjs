@@ -385,3 +385,14 @@ test('an order says whether it needs him or the dogs',()=>{
   globalThis.dispatchEvent=e=>{if(e.type==='home3d:order')heard.push(e.moves);return true;};
   try{h.say('開燈');h.say('喝水');assert.deepEqual(heard,[false,true]);}finally{globalThis.dispatchEvent=was;}
 });
+
+test('every dish is eaten at the table: the meal is not ticked before he has had it',()=>{
+  for(const [said,dish] of [['吃早餐然後看電視','breakfast'],['吃麵然後看書','noodles'],['吃水果然後看電視','fruit']]){
+    const h=house();
+    h.say(said);assert.equal(h.plans.items[0].step.kind,dish);
+    h.fpv.ownerScene='eat';h.live[0].t.done();h.run(5);
+    h.fpv.ownerActivity={id:'eat',t:9};h.run(5);assert.equal(h.live.length,1,said+': still eating');
+    h.fpv.ownerActivity={id:'eat',t:40.2};h.run(2);assert.equal(h.live.length,2,said);
+    assert.equal(h.states(),'done now',said);
+  }
+});

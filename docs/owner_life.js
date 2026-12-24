@@ -145,6 +145,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   let asked=null;   // a scene the owner asked for by name holds for a few minutes, then the schedule resumes
   let held=null;    // an everyday activity another one was put in front of: taken up again afterwards
   let fed=null;   // the meal he has had, so the clock does not sit him down to it again
+  // A dish asked for after a real meal must not make the day forget that meal.
+  const had=menu=>{if(menu?.key===mealOf(time()).key)fed=menu.key;};
   function pick(){
     if(asked)return asked;
     const row=replay===null&&wander?.row||select(time());
@@ -272,7 +274,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     toggle(){if(current||wander?.item)cancel();else start();},cancel,
     ask(id){
       // A dish asked for by name is a meal with that on the plate.
-      const dish=DISHES[id]&&dishOf(id,time());
+      const named=DISHES[id],dish=named&&dishOf(id,time());
       if(dish)id='eat';
       const rows=isDaily(id)?[[0,id,DAILY[id].label]]:storyDay.filter(row=>row[1]===id);
       if(!rows.length||!allowed(id,taipeiHour(time())))return false;
@@ -280,7 +282,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       const paused=current&&isDaily(current.id)&&current.id!=='towel'&&current.id!==id&&elapsed<lasts(current.id)?
         [0,current.id,DAILY[current.id].label]:held&&held[1]!==id?held:null;
       const timed=rows.findLast(row=>row[0]<=taipeiHour(time()))??rows[0];
-      const row=dish?[timed[0],id,timed[2],{menu:dish}]:timed;
+      const row=dish?[timed[0],id,named.label,{menu:dish}]:timed;
       // Asked for what he is already doing: he carries on.
       if(choreograph&&current?.id===id&&(!dish||current.menu?.food===dish.food)){replay=null;asked=row;return true;}
       const on=seatedOn();
@@ -325,10 +327,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         if(then&&elapsed>long){
           // He gets up and takes the dishes to the sink.
           const menu=current.menu,was=current.id,on=seatedOn();
-          fed=menu?.key??fed;wander?.done?.(was);
+          had(menu);wander?.done?.(was);
           halt();asked=[0,then,'洗碗 Washing up'];start(on);
           if(!current)asked=null;
-          else if(menu.coffee)held=[0,'coffee','喝咖啡 Coffee'];
+          else if(menu.coffee&&taipeiHour(time())<18)held=[0,'coffee','喝咖啡 Coffee'];
           return;
         }
         if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then on to the next one below
@@ -347,7 +349,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       if(arrived&&!align){
         if(!elapsed){last={...current,choreography:choreograph,replaying:extendedLife&&replay!==null};elapsed=current.from??0;}
         elapsed+=dt;last.t=elapsed;stay=false;
-        if(current.menu&&elapsed>MEAL)fed=current.menu.key;   // eaten, whatever follows (今天的安排)
+        if(current.menu&&elapsed>MEAL)had(current.menu);   // eaten, whatever follows (今天的安排)
         takeLeg(current,last,elapsed);
         if(last.id==='feed'&&getMealDogs)updateDining(last,getMealDogs());
       }
