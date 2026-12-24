@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createJourney} from './journey.js';
 import {shoeSurface,landingFootY} from './journey_stairs.js';
 import {createStairSteps} from './journey_stair_steps.js';
+const skip=!process.env.HOME3D_THREE_MODULE&&'needs HOME3D_THREE_MODULE';
 
 const surface=(x,z,y)=>shoeSurface(x,z,y)??landingFootY(x,z,y);
 const stairs=()=>createJourney({access:'stairs',route:{p:[[0,0],[1,1],[0,0]],total:10},toScene:(x,y,z)=>[x*100,y*100,z*100],ground:()=>0})
@@ -35,7 +36,7 @@ test('a planted shoe stays put and the moving one only goes on',()=>{
   }
 });
 
-test('on the flights the knees stay easy and each shoe comes down on its tread',async()=>{
+test('on the flights the knees stay easy and each shoe comes down on its tread',{skip},async()=>{
   const {load}=await import('../../tools/motion_fixture.mjs');
   const {THREE,avatar,bone}=await load();
   const at=n=>bone(n).getWorldPosition(new THREE.Vector3());

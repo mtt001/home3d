@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createJourney} from './journey.js';
 import {shoeSurface,landingFootY,createHeadingSmoother} from './journey_stairs.js';
 import {createStairSteps} from './journey_stair_steps.js';
+const skip=!process.env.HOME3D_THREE_MODULE&&'needs HOME3D_THREE_MODULE';
 
 const surface=(x,z,y)=>shoeSurface(x,z,y)??landingFootY(x,z,y);
 const make=()=>createJourney({access:'stairs',route:{p:[[0,0],[1,1],[0,0]],total:10},toScene:(x,y,z)=>[x*100,y*100,z*100],ground:()=>0});
@@ -16,7 +17,7 @@ test('the house floor at both ends carries a footfall',()=>{
 });
 
 // Across both ends of each flight segment, as the player drives him.
-test('walking on to and off the building stairs nothing jumps and the left shoe stays on the left',async()=>{
+test('walking on to and off the building stairs nothing jumps and the left shoe stays on the left',{skip},async()=>{
   const {load}=await import('../../tools/motion_fixture.mjs');
   const {THREE,avatar,bone}=await load();
   const at=n=>bone(n).getWorldPosition(new THREE.Vector3()),DT=1/60,SIDE=1.5,bad=[];
