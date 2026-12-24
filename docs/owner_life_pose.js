@@ -23,7 +23,7 @@ import {grasp} from './life_transition.js';
 import {isDaily,dailyRig} from './life_daily.js';
 import {nightProps,recliner} from './life_night.js';
 import {kitchen} from './life_kitchen.js';
-import {targets,extendedLife,pulse} from './life_story.js';
+import {targets,extendedLife,pulse,stir} from './life_story.js';
 import {expressive} from './motion_dynamics.js';
 // Raise the arms on an arc around the shoulders, so they stay long from wide to overhead.
 // A straight line between those two wrist points folded the elbows into a goalpost.
@@ -215,6 +215,13 @@ export function lifeRig(T,root,arms,model){
     const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root,head))(t,arms,weight,points);
     const cleaning=prop.brush&&prop.brush(t,points);
     update?.watch?.(t,arms,weight);
+    // At the stove the trunk goes a little with the spoon: round with each stroke, forward as he lifts the pan.
+    if(id==='cook'&&update?.watch&&spine){
+      const sweep=t*3.1;
+      arms.turn(spine,lean.setFromAxisAngle(target.set(0,1,0),.035*Math.sin(sweep)*weight));
+      arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),
+        -(.015*(1+Math.cos(sweep))+.03*stir(t).lift)*weight));
+    }
     const milk=update?.prepare?.(t,points,arms,weight,pose);
     const serving=update?.serve?.(t,points,arms,weight,pose.dining);
     const remote=prop.remote&&prop.remote(pose,points,arms);
@@ -277,7 +284,10 @@ export function lifeRig(T,root,arms,model){
     }
     if(prop.saucer&&!counter)base.rotation.y=0;
     if(extra==='dinner'){
-      base.visible=right.visible=weight>0;
+      // Barely there, the table is not drawn: a hand still resting from the last seat is not seen through it.
+      base.visible=right.visible=weight>.15;
+      // Getting up from it (the scene fading out), the bowl hand draws back over the near edge first.
+      if(weight!==prop.was){prop.leaving=weight<prop.was;prop.was=weight;}
       // Fade in at full height instead of growing through the knees.
       for(const part of base.children)part.material.opacity=weight;
     }else base.scale.setScalar(counter?1:weight);
@@ -315,7 +325,17 @@ export function lifeRig(T,root,arms,model){
       if(page&&i)prop.book(page,target);
       if(prop.pad&&i)prop.pad(t,target);
       const handReach=(!i&&support?.reach!=null)?support.reach:contact?.reach;
-      const reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(handReach??1));
+      let reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(handReach??1));
+      const tray=!i&&id==='eat'&&!motion&&arms.onFeet&&prop.leaving&&weight<1&&base.getObjectByName('life-dinner-top');
+      if(tray){
+        const near=prop.near??=new T.Vector3(), gone=Math.min(1,(1-weight)/.4), over=gone*gone*(3-2*gone);
+        tray.updateWorldMatrix(true,false);
+        tray.worldToLocal(near.copy(target)).set(near.x,11,24);
+        target.lerp(tray.localToWorld(near),over);
+        // It stays up until it is clear of the table, then comes down beside it.
+        const up=Math.min(1,weight/.6);
+        reach=(handReach??1)*up*up*(3-2*up);
+      }
       const holding=!i&&support&&support.weight>0;
       // What he eats with is rigid in the hand, so the hand goes to where its tip is wanted.
       if(i&&prop.bite){
@@ -363,7 +383,8 @@ export function lifeRig(T,root,arms,model){
       else if(cleaning)arms.grip(side,weight*(i?.82:.54)*(contact?.grip??1));
       else if(sleeper&&id==='wake')arms.grip(side,weight*.1);
       else if(tool?.close!=null)arms.grip(side,weight*(.94*tool.close+.18*(1-tool.weight)));
-      else if(palms)arms.grip(side,weight*(i ? (can ? .62 : .82)*(contact?.grip??1) : .13));
+      // The coffee's free hand lies loosely curled; it opens only as it goes under the cup.
+      else if(palms)arms.grip(side,weight*(i ? (can ? .62 : .82)*(contact?.grip??1) : id==='coffee'?.26-.13*(drink?.brace??1):.13));
       else arms.grip(side,finish?weight*(i?finish.grip:finish.left*.64):carrying?carrying.grip*.64:weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
       if(!i&&prop.bite&&bowlHold)cradleThumb(arms,pose,contact,target,lean,support?.transfer);
       if(tool){
