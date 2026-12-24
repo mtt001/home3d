@@ -95,3 +95,21 @@ test('a cabinet the lens passes behind is handed to the fade, then released',{sk
   cabinet.position.x=-400;
   assert.deepEqual(guard.crowding(chest),[]);
 });
+
+test('all three coach presets frame the full movement envelope on landscape iPad', async()=>{
+  const sets=await import('./avatar_exercise.js');
+  const movements=new Map(['FITNESS','WARMUP','STRETCH','MOBILITY','BADUANJIN','DYNAMIC','TAICHI','YOGA']
+    .flatMap(k=>sets[k]).map(m=>[m.id,m]));
+  movements.set('jog',{id:'jog',seconds:2});
+  const missed=[];
+  for(const [id,m] of movements)for(const mode of ['front','side','coach']){
+    const view=createFormView();
+    view.setMode(mode);
+    const state={active:true,move:id,pose:movePose(makePose(),m,0)};
+    const frame=view.frame(normal,{state,dt:1/60,point,origin,yaw,aspect,tan,
+      orbit:still,clip:()=>1,boxes:()=>[],dogs:[],still:true});
+    const score=rate(frame,id,[]);
+    if(score.out>0)missed.push(mode+'/'+id);
+  }
+  assert.equal(missed.length,0,missed.join(', '));
+});

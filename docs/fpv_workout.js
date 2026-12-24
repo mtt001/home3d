@@ -256,7 +256,10 @@ export function createFormView() {
   // Pick the furniture correction for this move from where the shot will settle.
   function choose(input,move,sides) {
     const {point,yaw,orbit,origin,boxes,dogs,tan,aspect}=input;
-    const {points,floor}=ViewChoice.envelope(move);
+    const {points,floor:support}=ViewChoice.envelope(move);
+    // Cat-cow includes both standing and kneeling in the same shot.
+    // Keep its centre stable so the chooser and the live pose agree.
+    const floor=move==='yoFloor' ? .4 : support;
     const fwd=forwardOf(yaw);
     const world=p=>({x:origin.x+p.f*fwd.x+p.s*fwd.y, y:p.u, z:origin.z+p.f*fwd.y-p.s*fwd.x});
     const scene={tan,aspect,boxes,dogs,body:points.map(world)};
@@ -314,7 +317,7 @@ export function createFormView() {
     if (active) {
       // Use the hands' support, not the rep phase, so breathing and
       // repeated bends of the knees never pump the lens up and down.
-      const floor=pose.hands.some(h=>h.floor>0) ? limit01((pose.pf+11)/82) : 0;
+      const floor=state.move==='yoFloor'? .4 : pose.hands.some(h=>h.floor>0) ? limit01((pose.pf+11)/82) : 0;
       flat=mix(flat,floor,rise);
       // The long split stance advances one shoe 70 cm. Reserve space for
       // its toe above the action bar, even on short landscape viewports.
