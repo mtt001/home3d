@@ -12,8 +12,8 @@ const FREE=[
   {id:'drink',label:'喝水 Drinking water',time:30},
   {id:'phone',label:'接電話 On the phone',time:40,from:9,to:21},
   {id:'music',label:'聽音樂 Listening to music',time:90,from:6,to:21},
-  {id:'meal',label:'吃早餐 Breakfast',time:80,from:7,to:9.5},
-  {id:'meal',label:'吃午餐 Lunch',time:80,from:11.5,to:14},
+  {id:'eat',label:'吃早餐 Breakfast',time:80,from:7,to:9.5},
+  {id:'eat',label:'吃午餐 Lunch',time:80,from:11.5,to:14},
   {id:'tidy',label:'整理客廳 Tidying up',time:240,from:7,to:21},
   {id:'vacuum',label:'吸地板 Vacuuming',time:240,from:9,to:21},
   {kind:'workout',id:'workout',time:180,from:7,to:21},
@@ -36,8 +36,8 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
     const row=select(clock());
     if(row[1]!==timetable)return fixed();
     const meal=Math.floor((clock()+8*3600000)/86400000)+(hour()<10.5?'早':'午');
-    const list=choices(hour()).filter(c=>c.id==='meal'?fed!==meal:c.kind?run[c.kind]:true);
-    const due=list.find(c=>c.id==='meal');
+    const list=choices(hour()).filter(c=>c.id==='eat'?fed!==meal:c.kind?run[c.kind]:true);
+    const due=list.find(c=>c.id==='eat');
     if(due){fed=meal;return due;}   // breakfast and lunch are not left to chance
     if(!list.length)return fixed();
     bag=bag.filter(c=>list.includes(c));

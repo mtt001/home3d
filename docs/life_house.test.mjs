@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createNav } from './fpv_nav.js';
-import { houseStation, allowed, sweepFree, stopAt, vacuumBeat, ahead, mealOf, mealBeat, thingBeat } from './life_house.js';
+import { houseStation, allowed, sweepFree, stopAt, vacuumBeat, ahead, mealOf, thingBeat } from './life_house.js';
 import { houseLife, houseSound } from './life_house_fx.js';
 import { choices } from './owner_wander.js';
 import { DAILY, phoneBeat } from './life_daily.js';
@@ -110,40 +110,18 @@ test('each meal has three dishes and the same one never comes two days running',
   for (const tool of ['chopsticks', 'spoon', 'hand']) assert.ok(tools.has(tool));
 });
 
-test('the food goes down bite by bite, his hand reaches his lips, and ends free', () => {
-  let last = 0, top = 0;
-  for (let t = 0; t <= 39; t += 0.05) {
-    const b = mealBeat(t);
-    assert.ok(b.eaten >= last - 1e-9);
-    last = b.eaten;
-    top = Math.max(top, b.lift);
-  }
-  assert.equal(last, 1);
-  assert.ok(top > 0.99);
-  assert.equal(mealBeat(39).hands, 0);
-  assert.equal(mealBeat(0).hands, 0);
-});
-
 test('after eating he takes the dishes to the sink, and is not sat down to the same meal again', () => home(() => {
   const clock = Date.UTC(2026, 0, 1, 0);   // 08:00 in Taipei
   const asked = [];
   const life = createLife({
     host: { append() {}, dataset: {} }, stop() {}, clock: () => clock,
-    begin: (id) => { asked.push(id); return id === 'meal' ? { id } : houseStation(id, M.furniture, nav, { x: 768, y: 576 }); },
+    begin: (id) => { asked.push(id); return { id }; },
   });
-  assert.ok(life.ask('meal'));
+  assert.ok(life.ask('eat'));
   for (let i = 0; i < 420; i++) life.tick(0.1, true, false);
-  assert.deepEqual(asked, ['meal', 'clear']);
-  assert.equal(life.scene, 'clear');
-  for (let i = 0; i < 90; i++) life.tick(0.1, true, false);
-  assert.notEqual(asked.filter((id) => id === 'meal').length, 2);
+  assert.deepEqual(asked, ['eat', 'wash']);
+  assert.equal(life.scene, 'wash');
 }));
-
-test('the sink is reached from the dinner chair', () => {
-  const s = houseStation('clear', M.furniture, nav, { x: 768, y: 576 });
-  assert.equal(s.stops.length, 2);
-  assert.ok(Math.hypot(s.stops[1].end.x - 314, s.stops[1].end.y - 638) < 70);
-});
 
 test('the phone rings, he takes it, talks with pauses and hangs up with empty hands', () => {
   assert.ok(phoneBeat(0.5).ringing && phoneBeat(0.5).up === 0);

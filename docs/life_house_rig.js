@@ -1,6 +1,6 @@
 // Home3D · What he holds during a house job (life_house.js). Built the first time it is needed.
 // Frame of the avatar: s to his right, f forward, h over the floor (cm).
-import { stopAt, vacuumBeat, mealBeat, thingBeat, BITES } from './life_house.js';
+import { stopAt, vacuumBeat, thingBeat } from './life_house.js';
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const smooth = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
@@ -114,162 +114,13 @@ export function houseRig(T, k) {
       right && hands > 0.99 ? right.distanceTo(a.set(GRIP_R + 2.6, 0, 0).applyQuaternion(tilt).add(handle)) : null];
   }
 
-  // ---- meals: a tray over his knees, the dishes of the day and what he eats with ----
   const ball = (parent, color, x, y, z, r, sx = 1, sy = 1, sz = 1) => {
     const m = part(parent, new T.SphereGeometry(r, 12, 8), color, x, y, z);
     m.scale.set(sx, sy, sz);
     return m;
   };
   const disc = (parent, color, x, y, z, r, h, r1 = r) => part(parent, new T.CylinderGeometry(r, r1, h, 24), color, x, y, z);
-  const around = (n, r, fn) => { for (let i = 0; i < n; i++) fn(r * Math.cos(i * 2.4) * Math.sqrt((i + 0.5) / n), r * Math.sin(i * 2.4) * Math.sqrt((i + 0.5) / n), i); };
-  const BOWL = new Set(['congee', 'noodles', 'beef']);
-  // Food local to the middle of the dish; returns what goes down as he eats.
-  function serve(dish, food) {
-    const left = new T.Group();
-    left.name = 'meal-food';
-    if (BOWL.has(food)) {
-      part(dish, new T.CylinderGeometry(9, 5.5, 6.5, 28, 1, true), 0xf6f1e4, 0, 3.4, 0, { side: T.DoubleSide });
-      disc(dish, 0xf6f1e4, 0, 0.4, 0, 5.5, 0.8);
-      part(dish, new T.TorusGeometry(9, 0.35, 8, 32), 0x2f6f95, 0, 6.6, 0).rotation.x = Math.PI / 2;
-    } else {
-      disc(dish, 0xf6f1e4, 0, 0.6, 0, 11.5, 1.2, 9);
-    }
-    if (food === 'toast') {
-      for (const x of [-5.5, -1.5]) {
-        part(left, new T.BoxGeometry(7.5, 1.4, 7.5), 0xa8661f, x, 2 + (x + 5.5) * 0.3, -1);
-        part(left, new T.BoxGeometry(6.3, 1.6, 6.3), 0xf0c773, x, 2 + (x + 5.5) * 0.3, -1);
-      }
-      disc(left, 0xfffdf4, 5, 1.6, 1.5, 4.6, 0.7);
-      ball(left, 0xf7a81b, 5, 2.2, 1.5, 1.8, 1, 0.6, 1);
-    } else if (food === 'fruit') {
-      around(16, 8, (x, z, i) => ball(left, [0xd8362f, 0xf59a23, 0x86b33c, 0xf4df6a][i % 4], x, 2.8, z, 1.8));
-    } else if (food === 'dumplings') {
-      around(8, 8, (x, z, i) => ball(left, 0xf3e4bd, x, 2.4, z, 2.6, 1.1, 0.55, 0.65).rotation.set(0, i, 0));
-    } else if (food === 'fried' || food === 'curry') {
-      ball(left, food === 'fried' ? 0xf1ca55 : 0xfbf8ee, food === 'fried' ? 0 : -3.5, 1.2, 0, 7, 1, 0.55, 1);
-      if (food === 'curry') {
-        ball(left, 0x9a5b12, 4, 1.2, 0, 6.5, 1, 0.3, 1.2);
-        around(5, 4, (x, z, i) => part(left, new T.BoxGeometry(1.8, 1.8, 1.8), i % 2 ? 0xe0781f : 0xd9b46a, x + 4, 3, z));
-      } else around(18, 5.5, (x, z, i) => ball(left, [0x4f8f3a, 0xe0661f, 0xfff0a6][i % 3], x, 1.2 + 3.9 * Math.sqrt(Math.max(0, 1 - (x * x + z * z) / 49)), z, 0.7));
-    } else {
-      disc(left, food === 'congee' ? 0xf7f4ea : food === 'beef' ? 0x8a3b12 : 0xd9a441, 0, 4.8, 0, 8.2, 0.5);
-      if (food !== 'congee') around(7, 4.5, (x, z, i) => {
-        const strand = part(left, new T.TorusGeometry(2.6 + (i % 3) * 0.5, 0.28, 5, 18, 4.6), 0xf2dc9a, x, 5.3, z);
-        strand.rotation.set(Math.PI / 2, 0, i * 1.7);
-      });
-      if (food === 'beef') around(5, 5, (x, z) => part(left, new T.BoxGeometry(2.6, 1.8, 2.2), 0x5a2a14, x, 5.9, z));
-      around(8, 6, (x, z) => ball(left, 0x4f8f3a, x, 5.6, z, 0.65, 1.4, 0.6, 1));
-      if (food === 'congee') {
-        disc(dish, 0xf6f1e4, 13, 0.6, 1, 4.6, 1.2, 3.6);
-        around(9, 3, (x, z, i) => ball(dish, i % 3 ? 0x5e7a2c : 0xb8442c, 13 + x, 1.8, z + 1, 0.9));
-      }
-    }
-    dish.add(left);
-    return left;
-  }
-  const BITE_COLOUR = { toast: 0xf0c773, fruit: 0xd8362f, dumplings: 0xf3e4bd, fried: 0xf1ca55, curry: 0xb9782a, noodles: 0xf2dc9a, beef: 0xf2dc9a, congee: 0xf7f4ea };
-  function buildMeal(group, pose) {
-    const { food, tool } = pose.menu ?? { food: 'fried', tool: 'spoon' };
-    const tray = new T.Group();
-    tray.name = 'meal-tray';
-    part(tray, new T.BoxGeometry(58, 3, 30), 0xb57842, 0, 76, -20);
-    for (const x of [-28, 28]) {
-      part(tray, new T.BoxGeometry(2.5, 75, 3), 0xb57842, x, 37.5, -30);
-      part(tray, new T.BoxGeometry(2.5, 2, 26), 0xb57842, x, 1, -20);
-    }
-    disc(tray, 0xcfe8f2, -19, 82.5, -24, 3.4, 10, 3);
-    const dish = new T.Group();
-    dish.name = 'meal-dish';
-    const left = serve(dish, food);
-    const stick = new T.Group();
-    stick.name = 'meal-' + tool;
-    if (tool === 'spoon') {
-      part(stick, new T.CylinderGeometry(0.55, 0.4, 13, 8), 0xc9ced3, 0, 2.5, 0, { metalness: 0.7 });
-      ball(stick, 0xc9ced3, 0, 9.6, 0, 2, 1, 1.5, 0.45);
-    } else if (tool === 'chopsticks') {
-      for (const x of [-0.7, 0.7]) part(stick, new T.CylinderGeometry(0.22, 0.42, 22, 8), 0x8a5a2b, x, 4, 0).rotation.z = x * 0.04;
-    }
-    const morsel = ball(stick, BITE_COLOUR[food], 0, tool === 'chopsticks' ? 15 : tool === 'spoon' ? 10 : 0, tool === 'spoon' ? 0.8 : 0, food === 'toast' ? 2 : 1.6, 1, 0.8, 1);
-    morsel.name = 'meal-bite';
-    group.add(tray, dish, stick);
-    return { group, tray, dish, left, stick, morsel, tool, food };
-  }
-  const place = v(), lip = v(), at = v(), rest = v(), tip = v(), aimed = Q();
-  function meal(prop, pose, weight) {
-    const beat = mealBeat(pose.t), { end, yaw, origin } = pose;
-    // Tray and dish stand in the frame of the place he sits, whatever his body does.
-    const station = (out, s, f, h) => planned(pose,
-      { x: end.x + s * Math.cos(yaw) + f * Math.sin(yaw), y: end.y + s * Math.sin(yaw) - f * Math.cos(yaw) }, h, out);
-    station(prop.tray.position, 0, 0, 0);
-    prop.tray.rotation.y = -yaw - root.rotation.y;
-    station(prop.dish.position, 0, 21, 77.5);
-    prop.dish.rotation.y = prop.tray.rotation.y;
-    const gone = beat.eaten;
-    prop.left.visible = gone < 0.99;
-    const shrink = 1 - 0.45 * gone;
-    prop.left.scale.set(shrink, 1 - 0.65 * gone, shrink);
-    if (BOWL.has(prop.food)) prop.left.position.y = 4.8 * (0.65 * gone);
-    if (prop.food === 'fruit' || prop.food === 'dumplings') {
-      prop.left.scale.setScalar(1);
-      const n = prop.left.children.length, each = prop.food === 'fruit' ? 2 : 1;
-      prop.left.children.forEach((m, i) => { m.visible = i >= Math.round(gone * BITES) * each && i < n; });
-    }
-    const on = weight * beat.hands;
-    const hand = prop.tool === 'hand';
-    // Where the tip of what he holds goes: into the dish, then to his lips.
-    station(rest, 2, 21, BOWL.has(prop.food) ? 84 : 81);
-    if (k.head) k.inHead(lip, 0, 0.0103, 0.256);
-    else station(lip, 0, 6, 120);
-    tip.copy(rest).lerp(lip, beat.lift);
-    tip.y += 2 * Math.sin(Math.PI * beat.lift);
-    const reach = prop.tool === 'chopsticks' ? 14 : prop.tool === 'spoon' ? 10.5 : 4;
-    // The palm sits behind the tip: to his right and, over the dish, above it.
-    at.set(0.75, 0.55 - 0.95 * beat.lift, 0.15 + 0.1 * beat.lift).normalize();
-    place.copy(tip).addScaledVector(at, reach);
-    k.turnBody(k.spine, v(1, 0, 0), -0.1 * on * (1 - beat.lift));
-    k.turnBody(k.head, v(1, 0, 0), -0.12 * on * (1 - beat.lift));
-    k.reach('R', place, k.wrapR, on, { relax: 0.35, tuck: 0.5 * on });
-    arms.grip('R', (hand ? 0.55 : 0.72) * on);
-    const held = palm('R', low);
-    if (held) {
-      at.subVectors(tip, held).normalize();
-      prop.stick.position.copy(held).addScaledVector(at, hand ? 4.5 : 0.5).y -= hand ? 0.5 : 0;
-      prop.stick.quaternion.setFromUnitVectors(UP, at);
-    }
-    prop.stick.visible = on > 0.5 && (!hand || beat.carrying);
-    prop.morsel.visible = beat.carrying;
-    // The other hand steadies the dish.
-    station(a, -20, 13, 78.5);
-    k.reach('L', a, k.wrapL, on, { relax: 0.4, tuck: 0.4 * on });
-    arms.grip('L', 0.3 * on);
-    prop.group.userData.off = [on > 0.99 && held ? held.distanceTo(place) : null, beat.eaten];
-  }
-
-  // The dishes, both hands, from the chair to the sink.
-  function buildClear(group, pose) {
-    const dish = new T.Group();
-    dish.name = 'meal-dish';
-    const food = pose.menu?.food ?? 'fried';
-    serve(dish, food).visible = false;
-    group.add(dish);
-    return { group, dish };
-  }
-  function clearing(prop, pose, weight) {
-    const { stop, t, i } = stopAt(pose);
-    const put = stop.kind === 'put' ? smooth((t - 0.6) / 1.4) : 0;
-    const up = weight * (i ? 1 : smooth(t / 0.8));
-    local(place, 0, 27, 101);
-    if (put > 0) place.lerp(planned(pose, stop.wall, 80, b), put);
-    prop.dish.position.copy(place);
-    const hands = up * (1 - smooth((t - 2.2) / 0.8) * (stop.kind === 'put' ? 1 : 0));
-    for (const [side, s] of [['L', -1], ['R', 1]]) {
-      at.set(s * 11.5, 1.5, 3).add(place);
-      k.reach(side, at, side === 'R' ? k.wrapR : k.wrapL, hands, { relax: 0.35, tuck: 0.4 * hands });
-      arms.grip(side, 0.35 * hands);
-    }
-    k.turnBody(k.spine, v(1, 0, 0), -0.25 * put * hands);
-    prop.dish.visible = up > 0.3 || put > 0;
-  }
+  const at = v();
 
   // ---- tidying: three loose things, each carried home ----
   const THINGS = ['cushion', 'magazine', 'cup'];
@@ -317,10 +168,10 @@ export function houseRig(T, k) {
     prop.group.userData.off = [off];
   }
 
-  const jobs = { tidy: [buildTidy, tidy], vacuum: [buildVacuum, vacuum], meal: [buildMeal, meal], clear: [buildClear, clearing] };
+  const jobs = { tidy: [buildTidy, tidy], vacuum: [buildVacuum, vacuum] };
   const props = new Map();
   return (pose, weight) => {
-    const job = jobs[pose.id], key = pose.id + (pose.menu?.food ?? '');
+    const job = jobs[pose.id], key = pose.id;
     if (!props.has(key)) {
       const group = new T.Group();
       group.name = 'house-' + pose.id;

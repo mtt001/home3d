@@ -42,13 +42,11 @@ const toward=(a,b)=>Math.atan2(b.x-a.x,a.y-b.y);
 // Bind to the edited layout on each departure. The scan has neither a dining
 // table nor a plant, so use a folding tray and a pot on the living-room table.
 export function station(id,items,nav,start){
-  // A meal of the day is eaten where dinner is, with its own dishes (life_house_rig.js).
-  if(id==='meal'){const s=station('eat',items,nav,start);return s&&{...s,id,extra:'meal'};}
   const visible=items.filter(i=>!i.hidden&&i.visible!==false);
   const byId=name=>visible.find(i=>i.id===name);
   const plant=visible.find(i=>i.category==='plant');
   const table=visible.find(i=>i.category==='table'&&/餐桌/.test(i.name));
-  if(isDaily(id)&&id!=='meal'&&id!=='music')return dailyStation(id,items,nav,start);
+  if(isDaily(id)&&id!=='music')return dailyStation(id,items,nav,start);
   const item=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId('廚房-7'),brew:byId(CORNER_ID),bowls:byId(CORNER_ID),cook:byId('廚房-6'),desk:byId('書桌-1'),
     water:plant||byId('客廳-4'),stretch:byId('客廳-4'),eat:table||byId('客廳掃描-5')})[id]
     || (['read','pad','tv','sleep','wake','music'].includes(id)&&byId('客廳-2'));
@@ -135,6 +133,7 @@ export function opensInLife(search='',hash=''){
   return !['view','camera','fpv','tower','street'].some(key=>query.has(key));
 }
 
+const MEAL=40;   // s: eight mouthfuls
 export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=scheduled,wander=null}){
   let replay=null;
   const time=()=>replay??clock();
@@ -145,10 +144,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   function pick(){
     if(asked)return asked;
     const row=replay===null&&wander?.row||select(time());
-    if(replay!==null||select!==storyAt||row[1]!=='eat'&&row[1]!=='meal')return row;
+    if(replay!==null||select!==storyAt||row[1]!=='eat')return row;
     const meal=mealOf(time());
     if(meal.key===fed)return [row[0],'tv','看電視 Watching TV'];
-    return meal.tool==='classic'?row:[row[0],'meal',DAILY.meal.label];
+    return row;
   }
   const choreograph=transitions&&select===storyAt;
   let depart=0,align=0;
@@ -213,7 +212,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     const [,id,label,options]=pick();
     current=begin(id);
     if(current&&options)Object.assign(current,options);
-    if(current?.id==='meal')current.menu=mealOf(time());
+    if(current?.id==='eat')current.menu=mealOf(time());
     if(current?.dawn&&taipeiHour(time())>=6)delete current.dawn;   // asked for by day: the lamps stay up
     if(!current){if(!asked)wander?.refused();return;}
     const continuous=choreograph&&last?.id==='sleep'&&id==='wake'&&last.seat&&
@@ -310,13 +309,14 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       }else if((check+=dt)>=1){
         check=0;
         if(!allowed(current.id,taipeiHour(time()))){asked=null;wander?.done?.(current.id);halt();return;}
-        const long=current.lasts??lasts(current.id),then=DAILY[current.id]?.then;
+        // A meal ends when the bowl is empty; the dishes then go to the sink.
+        const then=current.menu?'wash':null,long=then?MEAL:current.lasts??lasts(current.id);
         if(then&&elapsed>long){
           // He gets up and takes the dishes to the sink.
           const menu=current.menu,was=current.id,on=seatedOn();
           fed=menu?.key??fed;wander?.done?.(was);
-          halt();asked=[0,then,DAILY[then].label];start(on);
-          if(current)current.menu=menu;else asked=null;
+          halt();asked=[0,then,'洗碗 Washing up'];start(on);
+          if(!current)asked=null;
           return;
         }
         if(!asked&&isHouse(current.id)&&elapsed>long){wander?.done?.(current.id);return;}
