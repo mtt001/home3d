@@ -26,7 +26,7 @@ function whiskers(T,head,sara){
 function shade(mesh,kind,uniforms){
   if(!mesh?.material?.vertexColors)return;
   const mat=mesh.material,base=mat.onBeforeCompile;
-  mat.customProgramCacheKey=()=> 'terrier-v6-'+kind;
+  mat.customProgramCacheKey=()=> 'terrier-v7-'+kind;
   mat.onBeforeCompile=function(s,...args){
     base.call(this,s,...args);
     Object.assign(s.uniforms,uniforms);
@@ -50,7 +50,7 @@ function shade(mesh,kind,uniforms){
         transformed.xy=vec2(11.,mouthY)+mat2(cos(open),sin(open),-sin(open),cos(open))*chin;`);
       s.fragmentShader='uniform float gape;varying float vLower;\n'+s.fragmentShader.replace('#include <roughnessmap_fragment>',`
         // What is stretched between the lips is the inside of the mouth.
-        if(gape>.05&&vLower>.04&&vLower<.96)diffuseColor.rgb=vec3(.035,.012,.014);
+        if(gape>.05&&vLower>.04&&vLower<.96&&diffuseColor.r<.45)diffuseColor.rgb=vec3(.035,.012,.014);
         #include <roughnessmap_fragment>
         float dark=1.-smoothstep(.048,.092,max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b));
         float nose=dark*step(15.8,dogLocal.x)*step(.05,dogLocal.y);
