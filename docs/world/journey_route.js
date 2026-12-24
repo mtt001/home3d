@@ -1,5 +1,6 @@
 import {createOutdoorRoute} from '../walk3d/outdoor.js';
 import {createWalkSpace,repairWalkPath} from '../walk3d/dog_walk.js';
+import {pavementWalk} from './journey_pavement.js';
 
 // The journey uses uncentered plan centimetres, while the renderer uses
 // centered scene coordinates. Keep this boundary in one place.
@@ -14,12 +15,13 @@ export function journeyCoordinates(transform,cx,cy){
 }
 
 // Use the same sidewalk-adjusted points and clearance repair as walk3d.
-export function prepareJourneyRoutes(world,{smooth=true}={}){
+export function prepareJourneyRoutes(world,{smooth=true,pavement=true}={}){
   const space=createWalkSpace(world);
   return world.routes.map((route,id)=>{
     const source=id<2?createOutdoorRoute(world,id).points:route.p;
     const {points:repaired}=repairWalkPath(source,world,space);
-    const walked=edgeWalkPath(repaired,world,space),points=smooth?smoothRoutePath(walked):walked;
+    const edged=edgeWalkPath(repaired,world,space),walked=pavement?pavementWalk(edged,world):edged;
+    const points=smooth?smoothRoutePath(walked):walked;
     const total=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
     return {...route,p:points,total};
   });
