@@ -107,7 +107,7 @@ export function mountPortrait(T,root,source,perform){
   g.boundingSphere=source.boundingSphere.clone();
   const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()},capOn={value:0};
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
-  material.customProgramCacheKey=()=> 'owner-v7-r5-matte-cap-scalp-smile';
+  material.customProgramCacheKey=()=> 'owner-v7-r5-matte-cap-scalp-smile-parting';
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{life,glance,expression,capOn});
     const eyes=`#define EYE_RIGHT ${EYE_OPEN.right.toFixed(2)}\n#define EYE_LEFT ${EYE_OPEN.left.toFixed(2)}\n`;
@@ -584,6 +584,8 @@ const pores=`
 // brightness, then give the result the light of the room, or a dim room leaves a dark, blotchy face with
 // glowing eyes and ears (owner 12/22: 「臉黑黑的很難看」).
 const beauty=`
+// The front end of his parting: the hair caps do not quite meet there and a spot of bare skin showed.
+float partingGap(){return (1.-smoothstep(.85,1.25,length((detail.xy-vec2(.186,.552))/vec2(.046,.019))))*step(.25,detail.w)*smoothstep(.15,.2,detail.z);}
 // Freckles, stubble and small shadows fade; brows, lashes, nostrils and lips keep their strength.
 vec3 soften(vec3 bare,vec3 done){
   vec3 r=done/max(bare,vec3(.002));
@@ -598,6 +600,7 @@ if(detail.w>.25&&detail.w<1.5){
   float level=dot(diffuseColor.rgb,vec3(.3,.6,.1));
   vec3 healthy=vec3(.640,.392,.276)*pow(clamp(level/.27,.35,1.5),.45);
   diffuseColor.rgb=mix(diffuseColor.rgb*1.42,healthy,.68);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.012,.008,.006),partingGap());
 }`;
 const lighting=`
 // Strength and colour of the light on this spot, relative to the studio's.
@@ -615,6 +618,8 @@ if(detail.w>.25&&detail.w<1.5){
   // Scalp under the hair at the back: hair-coloured, so gaps between the locks don't show as pale holes.
   float scalp=(1.-smoothstep(-.20,-.12,place.z))*smoothstep(-.15,-.09,place.y);
   outgoingLight=mix(outgoingLight,vec3(.0165,.011,.0075)*exposure,scalp);
+  // The parting's front end: the hair caps do not quite meet there and a spot of bare skin showed.
+  outgoingLight=mix(outgoingLight,vec3(.006,.004,.003)*exposure,.985*partingGap());
 }
 if(detail.w< -1.5)outgoingLight=wetEye()*clamp(exposure*1.15,vec3(.12),vec3(1.1));else if(detail.w<-.5) {
        // Soft light only, evened out, so the lumps of a coarse cap do not show as patches.
