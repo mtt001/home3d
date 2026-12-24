@@ -522,7 +522,9 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
     busy:()=>!!play?.game?.phase||!!fpv.ownerActivity,hour:()=>wash.hour()},props);
   const wash=installBath({T,host,scene,groups,cx,cy,fpv,play,brain});
   // One thing at a time, and the page asks only whether any care is going on.
-  const any=Object.create(care,{active:{get:()=>care.active||wash.bath.active}});
+  // coming: the walk is over and the welcome has not started yet; a running list waits for it.
+  let coming=false;
+  const any=Object.create(care,{active:{get:()=>care.active||wash.bath.active},coming:{get:()=>coming}});
   const button=globalThis.document?.createElement('button');
   if(button){
     button.type='button';button.textContent='略過照護 ▸▸';button.hidden=true;button.className='care-skip';
@@ -553,9 +555,12 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
   }
   // He comes in at the door: the dogs run to him. After a finished walk the care follows.
   function comeIn(what,options){
+    // The welcome after a long time away is left out while a list runs: it would break the list off.
+    if(what==='greet'&&host.dataset?.homeList)return;
+    coming=what==='home';
     setTimeout(()=>{
       if(!fpv.active)fpv.openLife?.();
-      if(!fpv.active)return;
+      if(!fpv.active){coming=false;return;}
       let tries=0;
       const go=()=>{
         // From the walk's own page the dogs are still on their way in: wait for them.
@@ -563,6 +568,8 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
         // Coming back through the door he is to be seen: third person, once the walk has let go of the camera.
         if(what==='home'&&fpv.followOwner?.()===false&&tries++<300)return void setTimeout(go,100);
         fpv.placeOwner?.({x:905,y:560,yaw:-Math.PI/2});
+        coming=false;
+        if(what==='greet'&&host.dataset?.homeList)return;
         run(what,IDS,options);
       };
       go();

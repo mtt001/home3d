@@ -47,6 +47,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     stopEvery(timer);timer=null;current=null;ask=null;paused=away=false;
     const t=ticket;ticket=null;
     ctx.fpv.holdLife?.(false);
+    delete ctx.stage?.dataset?.homeList;
     if(t?.state==='running'){t.stop=()=>{};state==='done'?t.done():t.cancel();}
     paint();
   }
@@ -73,7 +74,8 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     if(!it)return finish('done');
     if(sceneLoading(ctx))return paint();   // the picture is not there yet: the tick asks again
     if(it.hold){it.hold=false;paused=true;return paint();}
-    const out=walking();
+    // After a walk the welcome and the paws come first (dog_care.js), or they would break the step off.
+    const out=walking()||!!ctx.care?.care?.coming||away&&!!ctx.care?.care?.active;
     if(out&&it.step.kind!=='walk'){   // nothing indoors can start: say so and wait, never skip
       if(!away){away=true;ticket.progress('散步結束後開始');}
       return paint();
@@ -115,7 +117,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
           return;
         }
         if(walking()){it.age=0;return;}   // 出發 tapped, still loading
-        if(ctx.care?.care?.active){it.seen=2;return;}
+        if(ctx.care?.care?.active||ctx.care?.care?.coming){it.seen=2;return;}
         // The care at the door starts a moment after the walk has ended.
         if(it.seen===2||it.age>(it.seen?8:20))settle('done');
         return;
@@ -186,6 +188,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     items=steps.map(item);paused=hold;ask=null;first=true;
     command('plan:'+ ++serial,'連續指令',t=>{
       ticket=t;handle=t;
+      if(ctx.stage?.dataset)ctx.stage.dataset.homeList='1';   // no welcome breaks in (dog_care.js)
       t.stop=()=>{ticket=null;drop();items=[];finish('cancel');};
       ctx.fpv.holdLife?.(true);last=now();
       timer=every(tick,200);

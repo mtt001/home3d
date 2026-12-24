@@ -15,7 +15,7 @@ export function blocked(ctx,doc=globalThis.document){
   if(body?.contains('journey-active')||body?.contains('journey-starting'))return '他在外面散步，回來或按「結束」之後再做';
   // ctx.care is installCare()'s result: .bath.bath is the bath, .care.active covers care and bath.
   if(ctx.care?.bath?.bath?.active)return '正在幫狗狗洗澡，洗完再做';
-  if(ctx.care?.care?.active)return '正在照顧狗狗，做完再做';
+  if(ctx.care?.care?.active||ctx.care?.care?.coming)return '正在照顧狗狗，做完再做';
   return '';
 }
 /** 現在做: the same way the activity buttons start it; the rest as the scene itself. Returns the ticket. */
