@@ -8,6 +8,8 @@ const ROADS=new Set(['primary','secondary','tertiary','residential','service','u
 const CELL=16,STEP=.1,SLACK=.02,WINDOW=7;
 
 export const BY_HIS_FEET=.35,BESIDE=.5,LAG=1.6,LEAD=1;
+export const STUCK=.5,ROOM=40;                      // seconds without gaining on him; centimetres between the dogs
+const apart=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
 export function createKerb(world){
   const cells=new Map(),key=(u,v)=>u+','+v;
   const add=(a,b,half,road)=>{
@@ -34,6 +36,7 @@ export function createKerb(world){
   }
   // The guard along one walked path: `path` in world metres, `lengths` the metres walked at each of its points.
   function along(path,lengths){
+  const memos=new WeakMap();                       // per dog, carried from each place to the next
   function pointAt(d){
     let lo=1,hi=path.length-1;
     while(lo<hi){const mid=lo+hi>>1;if(lengths[mid]<d)lo=mid+1;else hi=mid;}
@@ -90,16 +93,55 @@ export function createKerb(world){
     if(Math.abs(his-mine)<=LEAD)return to;
     return pointAt(mine+(his>mine?LEAD:-LEAD));
   }
-  // One frame of a dog on the walk (scene places [x,y,z]): from `prev` towards `target` at no more than `rate`,
-  // with `adjust` (the prop avoidance) before the last check against the road. Nothing here moves a dog faster than
-  // `rate`: a dog found out in the road walks back.
-  function step({prev,target,at,hold,seconds,rate,toWorld,toScene,adjust}){
+  // One frame of a dog on the walk (scene places [x,y,z], centimetres): from `prev` towards `target` at no more than
+  // `rate`, with `adjust` (the prop avoidance) and the other dog (`mate`) taken into account. Nothing here moves a dog
+  // faster than `rate`: a dog found out in the road walks back.
+  function step({prev,target,at,hold,seconds,rate,toWorld,toScene,adjust,mate}){
     const flat=p=>{const [x,,z]=toWorld(...p);return [x,z];};
     const moved=(p,[x,z])=>{const q=toScene(x,0,z);return [q[0],p[1],q[2]];};
     const eased=prev&&seconds>0&&seconds<=.5;       // not when scrubbing: then he is simply there
-    const want=moved(target,aim(eased?flat(prev):null,...flat(target),at,hold));
+    const owner=moved(target,pointAt(at));
+    const from=eased?flat(prev):null,left=!!from&&apart(prev,owner)>LAG*100;
+    const memo=(eased&&memos.get(prev))||{best:Infinity,since:0,out:0,through:false,side:0};
+    if(!left&&!memo.out){memo.best=Infinity;memo.since=0;memo.through=false;}
+    const clear=memo.through?null:adjust;           // no way round for a second: he squeezes past
+    let want=moved(target,aim(from,...flat(target),at,hold));
+    if(mate&&apart(want,mate)<ROOM){                 // the other dog has that spot: one along the path instead
+      // Of the spots round that dog where one may stand (and not at his feet), the nearest to where this one wants to be.
+      const [mx,mz]=flat(mate),[ox,oz]=pointAt(at),[tx,tz]=flat(target);let best=Infinity;
+      for(const r of [ROOM*1.15,ROOM*1.8])for(let k=0;k<12;k++){
+        const x=mx+Math.cos(k*Math.PI/6)*r/100,z=mz+Math.sin(k*Math.PI/6)*r/100,d=Math.hypot(x-tx,z-tz);
+        if(d>=best||Math.hypot(x-ox,z-oz)<BY_HIS_FEET)continue;
+        const to=keep(x,z,at,hold,true);
+        if(to[0]===x&&to[1]===z){best=d;want=moved(target,to);}
+      }
+    }
+    clear?.(want);                                   // where he heads is never inside a prop
     let next=[...(followStep(prev,want,seconds,rate)??want)];
-    adjust?.(next);
+    const free=p=>{const q=[...p];clear?.(q);return apart(p,q)<.1;};
+    const straight=[...next];
+    clear?.(next);
+    if(eased&&clear){
+      // Pushed back by a prop: try a step to one side of it, keeping to the side first chosen.
+      const pace=rate*seconds,gain=apart(prev,want)-apart(next,want);
+      if(apart(prev,want)>pace&&gain<pace*.5&&!free(straight)){
+        const heading=Math.atan2(want[2]-prev[2],want[0]-prev[0]);
+        const his=Math.sign((want[0]-prev[0])*(owner[2]-prev[2])-(want[2]-prev[2])*(owner[0]-prev[0]))||1;
+        const first=memo.side||his;
+        const astray=p=>{const q=flat(p),to=keep(q[0],q[1],at,hold,true);return Math.hypot(to[0]-q[0],to[1]-q[1]);};
+        search:for(const side of [first,-first])for(const turn of [.5,1,1.5,2]){
+          const a=heading+side*turn,p=[prev[0]+Math.cos(a)*pace,straight[1],prev[2]+Math.sin(a)*pace];
+          if(!free(p))continue;
+          if(astray(p)>astray(prev)+1e-3)continue;     // never farther out in the road than he already is
+          next=p;memo.side=side;break search;
+        }
+      }
+    }
+    if(left){
+      const d=apart(next,owner);
+      if(d<memo.best-15){memo.best=d;memo.since=0;}
+      else if((memo.since+=seconds)>STUCK)memo.through=true;
+    }
     const here=flat(next),legal=keep(here[0],here[1],at,hold,true);
     // (not when going back would take him away from where he is heading: round a corner he would never get away)
     const aimed=flat(want),far=p=>Math.hypot(p[0]-aimed[0],p[1]-aimed[1]);
@@ -107,6 +149,26 @@ export function createKerb(world){
       const back=moved(next,legal);
       next=eased?[...followStep(prev,back,seconds,rate)]:back;
     }
+    const stood=flat(next),should=keep(stood[0],stood[1],at,hold,true);
+    memo.out=Math.hypot(should[0]-stood[0],should[1]-stood[1])>.05?memo.out+seconds||0:0;
+    if(memo.out>STUCK)memo.through=true;            // something holds him out there: the way back comes first
+    // Two dogs never walk in one another: he gives way, still at his own pace.
+    if(mate&&apart(next,mate)<ROOM){
+      let dx=next[0]-mate[0],dz=next[2]-mate[2],d=Math.hypot(dx,dz);
+      if(d<1){const a=pointAt(at),b=pointAt(at+.5),[u,v]=flat(moved(target,a)),[p,q]=flat(moved(target,b));dx=-(q-v);dz=p-u;d=Math.hypot(dx,dz)||1;}
+      let turn=0;
+      if(eased){                                      // and works round him towards where he is going
+        const u=Math.atan2(dz,dx),v=Math.atan2(want[2]-mate[2],want[0]-mate[0]);
+        const diff=Math.atan2(Math.sin(v-u),Math.cos(v-u)),most=rate*seconds*.7/ROOM;
+        turn=Math.max(-most,Math.min(most,diff));
+      }
+      const c=Math.cos(turn),n=Math.sin(turn);
+      const room=[mate[0]+(dx*c-dz*n)/d*ROOM,next[1],mate[2]+(dx*n+dz*c)/d*ROOM];
+      next=eased?[...followStep(prev,room,seconds,rate)]:room;
+    }
+    // prop, way round and road together never move him more than a brisk trot in a frame
+    if(eased)next=[...followStep(prev,next,seconds,rate*1.8)];
+    memos.set(next,memo);
     return next;
   }
   return {keep,pointAt,aim,step};

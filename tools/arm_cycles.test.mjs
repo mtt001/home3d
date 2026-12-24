@@ -18,9 +18,10 @@ const baseline={
   "brush": {
     "rTurn": 35.41301
   },
-  // Batch I, without the wrist work: the same numbers.
+  // Batch I, without the wrist work: the same numbers. The peak depends on the idle phase he
+  // starts from, 3.39-3.61 for one and the same motion, so scenes added before it move it.
   "tidy": {
-    "lElbow": 3.46,
+    "lElbow": 3.62,
     "rElbow": 3.24
   }
 };

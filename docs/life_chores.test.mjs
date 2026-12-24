@@ -30,9 +30,10 @@ test('each chore has a way there over open floor', () => {
   }
 });
 
-test('no washing out in the rain; the bed is made any time', () => {
+test('no washing goes out in the rain, it may come in; the bed is made any time', () => {
+  assert.equal(allowed('takein', 10, true), true);
   for (const id of ['laundry', 'takein']) {
-    assert.equal(allowed(id, 10, true), false, id);
+    assert.equal(allowed(id, 10, true), id === 'takein', id);
     assert.equal(allowed(id, 10, false), true, id);
     assert.equal(allowed(id, 23, false), false, id);
   }

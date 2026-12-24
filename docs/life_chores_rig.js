@@ -90,6 +90,39 @@ const GARMENTS = [
 const WIRE = [[-1.8, -0.6], [0, 0.9], [2.1, -0.6], [0, -2.4], [0, -4.2], [15, -8.5], [-15, -8.5], [0, -4.2]];
 export const HANG = { half: 15, drop: 8.5 };
 
+/** Is the piece of furniture still where it stood when this was put on it? The editor may move
+ *  or hide it; what we left on it is hidden then, not left in the air. */
+function pin(top, id) {
+  let o = null, x, z, turn;
+  return () => {
+    if (!o?.parent) {   // first look, or the editor has rebuilt the piece
+      const had = !!o;
+      o = null;
+      top().traverse((n) => { if (!o && n.userData.id === id) o = n; });
+      if (!o) return !had && x === undefined;
+      if (x === undefined) { ({ x, z } = o.position); turn = o.rotation.y; }
+    }
+    return o.visible && o.position.x === x && o.position.z === z && o.rotation.y === turn;
+  };
+}
+
+/** The washing that is on the pole when the day begins, there before he sets out for it.
+ *  `station` is the take-in one. Returns a check to call each frame. */
+export function washOnPole(T, scene, station) {
+  const material = (color, more) => new T.MeshStandardMaterial({ color, roughness: 0.45, ...more });
+  const part = (parent, geometry, color, x, y, z, more) => {
+    const m = new T.Mesh(geometry, material(color, more));
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  };
+  const root = new T.Group();
+  scene.add(root);
+  const chores = houseChores(T, { root, v: (x, y, z) => new T.Vector3(x, y, z), part });
+  scene.remove(root);
+  return chores.hangOut(station, scene);
+}
+
 export function houseChores(T, k) {
   const { root, arms, v, part, local, planned } = k;
   const FORWARD = v(1, 0, 0);
@@ -149,18 +182,41 @@ export function houseChores(T, k) {
     return part(parent, geometryOf(T, out), GARMENTS[n].color, 0, 0, 0, { side: T.DoubleSide, roughness: 0.9 });
   }
   let line = null;   // left in the flat: three on the pole, three folded on the board
-  function washLine() {
+  function washLine(top = scene()) {
+    line ??= top.getObjectByName('house-wash')?.userData.line;
     if (line) return line;
     const group = new T.Group();
     group.name = 'house-wash';
-    scene().add(group);
+    top.add(group);
     const hung = [], pile = [];
     for (let n = 0; n < 3; n++) {
       hung.push(garment(group, n, true));
       pile.push(folded(group, n));
       hung[n].visible = pile[n].visible = false;
     }
-    return (line = { group, hung, pile });
+    return (line = group.userData.line = { group, hung, pile, rods: [], at: '', pin: null });
+  }
+  // The rod goes up with the first washing, and again if the pole has moved since.
+  function onLine(pose, stop, top) {
+    const left = washLine(top), s = pegSpot(pose, 1, 0), at = `${spot.x},${spot.y},${s.spot.h}`;
+    if (left.at !== at) {
+      for (const rod of left.rods) { left.group.remove(rod); rod.geometry.dispose(); rod.material.dispose(); }
+      left.rods = rail(pose, left.group, stop);
+      left.at = at;
+      left.pin = pin(() => top ?? scene(), '陽台-12');
+    }
+    left.group.visible = true;
+    return left;
+  }
+  function hangOut(station, top) {
+    if (top.getObjectByName('house-wash')) return null;
+    const stop = station.stops[0], left = onLine(station, stop, top);
+    for (let n = 0; n < 3; n++) {
+      left.hung[n].visible = true;
+      onPole(station, n, left.hung[n], stop);
+    }
+    left.pin();
+    return () => { left.group.visible = left.pin(); };
   }
   function buildWash(group) {
     return { group, held: [0, 1, 2].map((n) => garment(group, n, false)) };
@@ -186,13 +242,15 @@ export function houseChores(T, k) {
     const s = pegSpot(pose, n, RAIL);
     return planned(pose, spot, s.spot.h + 2, into);
   }
-  // The rod and its two arms to the pole, put up with the first washing.
+  // The rod and its two arms to the pole.
   function rail(pose, group, stop) {
+    const rods = [];
     const rod = (from, to) => {
       const length = from.distanceTo(to), m = part(group, new T.CylinderGeometry(0.8, 0.8, length, 8), 0xb9bec6,
         0, 0, 0, { metalness: 0.7 });
       m.position.addVectors(from, to).multiplyScalar(0.5);
       m.quaternion.setFromUnitVectors(v(0, 1, 0), to.clone().sub(from).normalize());
+      rods.push(m);
     };
     const ends = [0, 2].map((n) => {
       const at = (out) => {
@@ -204,6 +262,7 @@ export function houseChores(T, k) {
     });
     rod(ends[0][0], ends[1][0]);
     for (const [near, far] of ends) rod(near, far);
+    return rods;
   }
   const turnOf = (stop) => Math.atan2(-stop.along.y, stop.along.x);
   // Waiting their turn over his left shoulder, so both hands are free for the one he holds.
@@ -221,12 +280,8 @@ export function houseChores(T, k) {
   }
   const carry = (s, out) => local(out, s * 12, 25, 101);
   function wash(prop, pose, weight) {
-    const { i, stop, t } = stopAt(pose), left = washLine(), taking = pose.id === 'takein';
+    const { stop, t } = stopAt(pose), left = onLine(pose, stop), taking = pose.id === 'takein';
     const n = stop.n ?? 0, folding = stop.kind === 'fold', k3 = Math.min(2, Math.floor(t / 4)), u = t - 4 * k3;
-    if (!left.rail) {
-      left.rail = true;
-      rail(pose, left.group, stop);
-    }
     for (let p = 0; p < 3; p++) {
       const there = stop.kind === 'load' ? false : stop.kind === 'hang' ? p < n || p === n && t >= 3.5 :
         stop.kind === 'unpeg' ? p > n || p === n && t < 1.3 : false;
@@ -321,10 +376,16 @@ export function houseChores(T, k) {
     held.position.set(mid.x * laid + to.x * (1 - laid), mid.y + 6 * (1 - laid), mid.z - long + 1);
   }
   // ---- the bedding ----
-  const QUILT = { w: 92, d: 150, thick: 4.2 };
+  const QUILT = { w: 92, d: 150, thick: 4.2 }, FLAT = 0.12;
   let quilt = null;
   function makeQuilt(pose, bed) {
-    if (quilt) return quilt;
+    const at = `${bed.x},${bed.y},${bed.angle},${bed.h}`;
+    if (quilt?.at === at) return quilt;
+    if (quilt) {   // the mattress has been moved: a new one where it is now
+      quilt.mesh.removeFromParent();
+      quilt.mesh.geometry.dispose();
+      quilt.mesh.material.dispose();
+    }
     const out = { position: [], index: [] };
     const faces = sheet(out, 24, 36, (u, v2, p) => {
       p[0] = (u - 0.5) * QUILT.w; p[1] = 0; p[2] = (v2 - 0.5) * QUILT.d; p[3] = QUILT.thick / 2;
@@ -345,7 +406,8 @@ export function houseChores(T, k) {
     mesh.position.set(bed.x + bed.tail.x * k2 - (pose.origin?.x ?? 0), bed.h + 0.8,
       bed.y + bed.tail.y * k2 - (pose.origin?.y ?? 0));
     mesh.rotation.y = -bed.angle;
-    return (quilt = { mesh, rest, base: lieOn(mesh, rest), index: geometry.index.array, hand: { R: v(), L: v() } });
+    return (quilt = { mesh, rest, base: lieOn(mesh, rest), index: geometry.index.array, hand: { R: v(), L: v() },
+      at, pin: pin(scene, '和室-4'), live: false, dirty: false });
   }
   // What lies on the mattress (cushions are part of its mesh) lifts the quilt over it, once.
   function lieOn(mesh, rest) {
@@ -418,13 +480,17 @@ export function houseChores(T, k) {
   function bed(prop, pose, weight) {
     const { stop, t } = stopAt(pose), q = makeQuilt(pose, stop.bed), shaking = stop.kind === 'shake';
     q.mesh.visible = true;
+    q.pin();
+    q.live = q.dirty = true;
     const end = shaking ? 10 : 8;
     const hands = weight * ramp(t, 0.2, 1.2) * (1 - ramp(t, end - 0.9, end - 0.1));
     const hold = weight * ramp(t, 1.1, 1.6) * (1 - ramp(t, end - 1.7, end - 0.9));
     // Two shakes: up high and down, then a smaller one. Smoothing: pulled out and back.
-    const up = shaking ? 38 * (ramp(t, 1.9, 3.1) - ramp(t, 3.5, 4.5)) + 20 * (ramp(t, 5.2, 6) - ramp(t, 6.4, 7.3)) : 0;
-    const pull = shaking ? 0 : 7 * Math.sin((t - 1.6) * 2.2) * ramp(t, 1.6, 2.2) * (1 - ramp(t, 5.4, 6.2));
-    const rumple = shaking ? 1 - 0.4 * ramp(t, 3.5, 4.7) - 0.25 * ramp(t, 6.4, 7.5) : 0.35 - 0.23 * ramp(t, 1.6, 6);
+    // Everything that lifts it fades with the pose: stopped half way, it comes down flat.
+    const up = shaking ? weight * (38 * (ramp(t, 1.9, 3.1) - ramp(t, 3.5, 4.5)) + 20 * (ramp(t, 5.2, 6) - ramp(t, 6.4, 7.3))) : 0;
+    const pull = shaking ? 0 : weight * 7 * Math.sin((t - 1.6) * 2.2) * ramp(t, 1.6, 2.2) * (1 - ramp(t, 5.4, 6.2));
+    const folded = shaking ? 1 - 0.4 * ramp(t, 3.5, 4.7) - 0.25 * ramp(t, 6.4, 7.5) : 0.35 - 0.23 * ramp(t, 1.6, 6);
+    const rumple = FLAT + (folded - FLAT) * weight;
     const height = stop.spot.h + 30 + up;
     bend(height, hands);
     // Hand targets given on the quilt, then in his own frame.
@@ -444,5 +510,16 @@ export function houseChores(T, k) {
     shape(q, rumple, up * 0.55, hold, !shaking);
     prop.group.userData.off = [null];
   }
-  return { buildWash, wash, buildBed, bed };
+  // Every frame, chore or not: left alone the quilt lies flat, and nothing outlives its furniture.
+  function rest() {
+    if (line?.pin) line.group.visible = line.pin();
+    if (!quilt) return;
+    quilt.mesh.visible = quilt.pin();
+    if (quilt.dirty && !quilt.live) {
+      shape(quilt, FLAT, 0, 0, false);
+      quilt.dirty = false;
+    }
+    quilt.live = false;
+  }
+  return { buildWash, wash, buildBed, bed, rest, hangOut };
 }
