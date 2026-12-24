@@ -109,3 +109,20 @@ test('mapped trees mark their wood, so the near-crown gaps cut leaves only',{ski
     g.dispose();
   }
 });
+
+test('a season change repaints the cards while he stands still',{skip:!three},async()=>{
+  const T=await import(three),{createWeather}=await import('../weather.js');
+  const root=new T.Group(),tile=new T.Group();
+  const clump=color=>({x:8,y:5,z:0,rx:1.2,ry:1.4,rz:1.2,color});
+  tile.userData.foliage=[clump([.2,.4,.1])];
+  const layers=new Map([['trees',{loaded:new Map()}],['landmarks',{loaded:new Map([['hill',tile]])}]]);
+  const leaves=nearLeaves(T,{root,context:{journeyOutdoor:true,journeyActive:true},layers});
+  leaves.tick(0,0,1,0);
+  const [batch]=root.children,before=batch.instanceColor.array[0];
+  tile.userData.foliage=[clump([.6,.3,.1])];
+  leaves.tick(0,0,1,0);assert.equal(batch.instanceColor.array[0],before,'no gathering without a reason');
+  const weather=createWeather(T,{});
+  weather.setSeason('autumn');
+  leaves.tick(0,0,1,0);assert.notEqual(batch.instanceColor.array[0],before);
+  weather.setSeason('original');leaves.dispose();
+});

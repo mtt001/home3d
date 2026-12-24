@@ -328,7 +328,7 @@ function batch(T){
     }
     g.computeBoundingSphere();
     const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
-    return new T.Mesh(g,leaves?leafy(material,13):material);
+    return new T.Mesh(g,leaves?softClumps(leafy(material,13)):material);
   }
   // A rounded clump of foliage (20 triangles): two lumpy rings set half a step apart between a top and a bottom
   // point, so no side reads as a flat plate or an umbrella from above.
@@ -447,6 +447,25 @@ function trailPiece(b,f,ground,tops){
     b.quad(vr(r),vr(R),low(R,yr),low(r,yr),steep?SIDE:EDGE);
   }
 }
+// A clump is a few flat facets: near the walker their undersides read as dark plates. Lean the leaf normals toward
+// the sky and ripple them, and let the sky through in bunches. Shader only; wood keeps its colour test.
+export function softClumps(material){
+  const prior=material.onBeforeCompile,key=material.customProgramCacheKey;
+  material.customProgramCacheKey=()=>'soft-clumps-v1'+(key?.call(material)??'');
+  material.onBeforeCompile=(shader,...rest)=>{
+    prior?.call(material,shader,...rest);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+      // Green well above red: the clumps and leaves, not the olive bamboo canes.
+      if(diffuseColor.g>diffuseColor.b*1.35&&diffuseColor.g>diffuseColor.r*1.55){
+        float close=1.-smoothstep(2600.,3800.,length(vViewPosition));
+        vec3 c=sprigPos*7.;
+        normal=normalize(mix(normal,normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz),.45*close)
+          +.55*close*vec3(sin(c.x+2.*sin(c.y)),sin(c.y*1.2+2.*sin(c.z)),sin(c.z+2.*sin(c.x))));
+      }`);
+  };
+  return material;
+}
+
 function approach(b,f,ground,deck){
   const [a,d]=[f.a,f.b],len=dist(a,d);
   if(len<.1)return;
