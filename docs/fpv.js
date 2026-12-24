@@ -18,7 +18,7 @@ import {createChoiceView,createLeapGuard,cameraChoice} from './camera_choice.js'
 import {createCameraHint,whereText} from './camera_hint.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
-import {createAvoidance,createLensGuard,createPetClip} from './camera_occlusion.js';
+import {createAvoidance,createLensGuard,createPetClip,createPartitions} from './camera_occlusion.js';
 import {createOrbit, followPose, orbitButtons, createSightline} from './fpv_orbit.js';
 import { createHomeDogJourney, dogCamera, indoorDepartureTargets } from './home_dog_journey.js';
 import { createNav } from './fpv_nav.js';
@@ -367,7 +367,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   // The exercise camera also stays this side of the sliding doors: through their lattice he is hardly seen.
   const exerciseClip = (p,dx,dz,soft)=>OrbitGeometry.wallFraction?.(viewBarriers(M),p,dx,dz,soft)??1;
   const sightline = createSightline(THREE, camera, isVisibleObject);
-  const avoidance=createAvoidance(THREE,sightline);
+  const avoidance=createAvoidance(THREE,sightline), between=createPartitions(M,cx,cy);
   const petClip=createPetClip(formClip);
   const lensGuard=createLensGuard(THREE,camera,()=>cameraRoots?.()||scene.children);
   const seenDogs=[], dogMarks=[0,1].map(()=>({x:0,y:0,z:0,heading:0}));
@@ -444,11 +444,6 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const followDoors=M.openings.filter(o=>o.type==='door'),followFace=new THREE.Vector3();
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
   const lensRoom=(aim,dx,dz)=>OrbitGeometry.wallFraction?.(outerWalls,{x:aim.x+cx,y:aim.z+cy},dx,dz)??1;
-  const kitchen=rooms.find(r=>r.name==='廚房');
-  const slider=M.openings.find(o=>o.type==='slide'&&o.name?.startsWith('廚房'));
-  // Centre of the open leaf, 55 cm back inside the aisle.
-  const aisleX=slider&&(slider.x0+3*slider.x1)/4-cx, aisleZ=slider&&slider.y0+55-cy;
-  let kitchenExit=false;
   const lensState={weight:0,cut:false,clip:lensRoom};
   let lensOrbit='', viewSteered=false;
   // Standing or seated and left alone: a spot that holds his face and the dogs with him (camera_family.js).
@@ -1322,7 +1317,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const hold=!!(turned||raised||slid||lifted)||zoomed!==1;
       // A directed life shot eases the correction out rather than dropping it.
       const normal=smartCamera&&!seated
-        ?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes,{boxes:lensGuard.boxes(),dogs:seenDogs,hold,off:!!life.pose&&!walking&&!route.length}):pose(0);   // a shot fading as he walks off is no reason to stay behind a wall
+        ?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes,{boxes:lensGuard.boxes(),between,dogs:seenDogs,hold,off:!!life.pose&&!walking&&!route.length}):pose(0);   // a shot fading as he walks off is no reason to stay behind a wall
       // Once the viewer orbits, pans or zooms, ease from the directed shots to a plain
       // follow camera; ⟲ hands the camera back to the director (owner 12/22).
       const {yaw:lookYaw,pitch:lookPitch,scale:lookScale,panX:lookX=0,panY:lookY=0}=orbit.state;
@@ -1437,19 +1432,6 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       lensOrbit=orbitNow;
       if(cutTo)lensState.cut=true;
       lensState.weight=petView?1:life.pose&&!steering&&!family.on&&!follow?life.pose.weight:0;
-      // Look down the galley as he turns. Orbiting behind him here crosses
-      // the sliding screen before he has even reached the opening.
-      if(sceneId)kitchenExit=!!slider&&(sceneId==='coffee'||sceneId==='wash');
-      if(kitchenExit){
-        // Stay in the open leaf until he passes the pen on the other side.
-        const doorway=anchor.y<=slider.y0+10&&anchor.y>=slider.y0-125&&
-          anchor.x>=slider.x0&&anchor.x<=slider.x1+30;
-        if(chosen||steering||hold||petView||!smartCamera||(!doorway&&!inRoom(anchor.x,anchor.y,kitchen)))kitchenExit=false;
-      }
-      if(kitchenExit&&(!sceneId||sceneId!==life.scene)){
-        lensEye.set(Math.min(x+110,aisleX),174,Math.min(aisleZ,z+64));
-        lensAim.set(x,112,z);
-      }
       // Start a new boom on standing up. The shot blend and final speed
       // guard still ease from the previous eye, without a second long orbit.
       if(leavingFixedPose&&!seated&&!exState.active&&smartCamera&&!steering&&!hold)glide.reset();
