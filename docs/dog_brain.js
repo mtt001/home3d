@@ -1152,6 +1152,7 @@ export function makeDogBrain(model, items, options={}) {
       const next=visitPose(a.visit,dt,false,false,a.visit.phase==='crouch'&&inFlight);
       if(next){Object.assign(pose,next);return true;}
       a.item.angle=a.visit.landing+Math.PI;
+      if(a.visit.apart&&a.visit.phase==='downhill'){a.item.x=a.visit.from.x;a.item.y=a.visit.from.y;}
       a.visit=null;a.retry=a.clock+45;
       if(!a.play){a.state='idle';a.until=a.clock;}
       return false;
@@ -1202,6 +1203,7 @@ export function makeDogBrain(model, items, options={}) {
         return true;
       }
       a.item.angle=a.visit.landing+Math.PI;
+      if(a.visit.apart&&a.visit.phase==='downhill'){a.item.x=a.visit.from.x;a.item.y=a.visit.from.y;}
       // Let the second dog clear the landing zone before resuming a recall.
       if(a.visit.quickExit)a.settleUntil=a.clock+.42;
       if(!blocked&&tvOwner&&!a.visit.chair&&a.visit.phase==='downhill'){

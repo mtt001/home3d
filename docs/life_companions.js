@@ -135,7 +135,8 @@ export function companions(agents, move, end, bowlFor, bedOf) {
         // One jumps at a time.
         if (agents.some((b) => b !== a && b.visit && ['crouch', 'jump'].includes(b.visit.phase))) continue;
         a.visit = beginBedVisit(place, a.item, { token: slot.token, key: 'bed:' + a.index, itemId: bed.id });
-        a.visit.front = true;
+        // Both walk up to about one spot: coming down they land a step apart.
+        Object.assign(a.visit, { front: true, apart: a.index ? { x: 0, y: 8 } : { x: -26, y: -36 } });
         continue;
       }
       slot.age += dt;

@@ -180,6 +180,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   if(!v.street&&v.phase==='turn'&&v.age>=turning)enter(v.chair?'perch':v.watch?'watch':'sleep');
   if(!['crouch','jump','downhill'].includes(v.phase)&&(v.leaving||v.age>=v.duration)){
     v.exit=v.heading;enter('downhill');v.waiting=busy;
+    if(v.apart)v.from={x:v.from.x+v.apart.x,y:v.from.y+v.apart.y};
   }
   const downhill=v.phase==='downhill';
   // A second dog can prepare to leave, but stays planted until the runway clears.
