@@ -787,11 +787,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       previousDogs[i]=dogPositions[i]=next;
     });
     // Lateral avoidance can step onto a different tread from the centre line.
+    // The front gate counts too: the pavement is 12.5 cm above the slab, his hips sink to reach the lower foot, and
+    // handing that foot to the slab only when the gate segment began threw them back up in one frame.
     const outdoor=s.type==='outdoor-route'&&!!groundAt;
+    const onTreads=outdoor||!!groundAt&&s.position[1]<-900&&['gate','management','courtyard','indoor-walk'].includes(s.type);
     // Over steps and edges his hips and the camera follow an eased floor (walk_surface.bodyFloor); the shoes are put on
     // the real treads below. `y` already carries the path's own height above the ground.
     let ownerFloor=y;
-    if(outdoor){
+    if(onTreads){
       footing.offset=(y-footing.ground(px+cx,pz+cy))||0;
       footing.dx=Math.cos(bodyHeading);footing.dz=Math.sin(bodyHeading);
       ownerFloor=walkSurface.bodyFloor(footing.floor,px+cx,pz+cy,footing.dx,footing.dz,
@@ -875,7 +878,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // The rig takes the yaw as it is while the hands are on the leash clips, so the turn is limited here.
     ownerYaw=ownerTurn.step(ownerYaw,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump,14,OWNER_TURN);
     const ownerGait=avatar.update({x:px,z:pz,yaw:ownerYaw,play:leaveActs?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw})??play,holdLeash:entryDogs.map(d=>d.leash),
-      stairAt:s.type==='stairs'?stairFooting(journey.segments[s.segment],s.pathT,y,cx,cy):outdoor?footing.tread:null,
+      stairAt:s.type==='stairs'?stairFooting(journey.segments[s.segment],s.pathT,y,cx,cy):onTreads?footing.tread:null,
       walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     audio.update(s,ownerGait);
