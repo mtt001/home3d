@@ -3319,7 +3319,7 @@ function resize() {
 }
 addEventListener('resize', resizeBurst(resize)); resize();
 // ---------- E1 outdoor world hook ----------
-const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene);
+const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene,renderer);
 let localWeather;
 const homePerformance = performanceModule?.createHomePerformance?.({THREE,scene,openRoot,lowerFloors,furnitureRoot:furnRoot,
   rooms:new URLSearchParams(globalThis.location?.search).get('rooms')==='0'?null:M.rooms,cx,cy,

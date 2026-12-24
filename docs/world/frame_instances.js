@@ -1,7 +1,12 @@
 // Compact compatible, already-visible solids for a single camera pass. The
 // originals stay in their parents, so moving doors, picks and material fades
 // keep their identity. Restore masks even when a renderer throws.
-export function createFrameInstances(T,scene){
+// With a renderer, a new batch's shader is linked in the background first: a program built
+// inside the draw stopped the first walk for most of a second. Until then the originals are
+// drawn as they are, so the picture is the same.
+export function createFrameInstances(T,scene,renderer=null){
+  const link=!!renderer?.compileAsync,fresh=[];
+  let view=null,target=null;
   const cube=new T.BoxGeometry(),sizes=new WeakMap(),pool=new Map(),bounds=new T.Box3();
   // Lists are counted, not emptied: an emptied array is grown again every frame.
   const masked=[],masks=[];
@@ -132,16 +137,36 @@ export function createFrameInstances(T,scene){
   }
   function release(b){
     if(!b.mesh)return;
-    scene.remove(b.mesh);b.mesh.material.dispose();b.mesh.dispose();
+    scene.remove(b.mesh);
+    // three still polls a linking material: freeing it now would throw there.
+    if(b.mesh.userData.pending)b.mesh.userData.dead=true;
+    else free(b.mesh);
+    b.mesh=null;
+  }
+  function free(mesh){mesh.material.dispose();mesh.dispose();}
+  function compile(mesh){
+    const done=()=>{mesh.userData.pending=mesh.userData.linking=false;if(mesh.userData.dead)free(mesh);};
+    mesh.userData.pending=true;
+    renderer.compileAsync({traverse:visit=>visit(mesh),traverseVisible(){}},view,scene).then(done,done);
+  }
+  function linkFresh(){
+    if(!fresh.length)return;
+    const previous=renderer.getRenderTarget();
+    try{
+      renderer.setRenderTarget(target);   // the post pass draws another program variant
+      for(const mesh of fresh)if(!mesh.userData.dead)compile(mesh);
+    }finally{fresh.length=0;renderer.setRenderTarget(previous);}
   }
   function end(){
     for(let i=0;i<hidden;i++)masked[i].layers.mask=masks[i];
     hidden=0;
     for(const b of pool.values())if(b.mesh?.visible){b.mesh.visible=false;scene.remove(b.mesh);}
+    if(link)linkFresh();
   }
   function mask(o){masks[hidden]=o.layers.mask;masked[hidden++]=o;o.layers.mask=0;}
   function begin(camera,shadows=false){
     epoch++;
+    if(link){view=camera;target=renderer.getRenderTarget();}
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     scene.traverseVisible(o=>{
       if(!o.isMesh||o.isSkinnedMesh||o.morphTargetInfluences||o.customDepthMaterial||
@@ -179,8 +204,10 @@ export function createFrameInstances(T,scene){
           mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
           mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count*3),3);
           mesh.instanceColor.setUsage(T.DynamicDrawUsage);
+          if(link){mesh.userData.linking=true;mesh.visible=false;fresh.push(mesh);}
         }
         const mesh=b.mesh;
+        if(mesh.userData.linking){b.used=0;b.count=0;continue;}
         matrices.reset();colors.reset();
         let i=0;
         for(const o of b.items){
@@ -206,6 +233,6 @@ export function createFrameInstances(T,scene){
     }
   }
   const partColor=new T.Color();
-  function dispose(){end();masked.length=masks.length=0;for(const b of pool.values())release(b);pool.clear();cube.dispose();solid.dispose();}
+  function dispose(){fresh.length=0;end();masked.length=masks.length=0;for(const b of pool.values())release(b);pool.clear();cube.dispose();solid.dispose();}
   return {begin,end,dispose};
 }
