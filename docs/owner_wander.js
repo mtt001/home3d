@@ -21,6 +21,15 @@ const FREE=[
   {kind:'play',id:'play',time:120,from:7,to:21}
 ];
 const SCHEDULED=240;
+// A shared link opens in the living room (owner 12/24: 「從客廳開始,跟狗玩一下, 再按表操課」): a few throws for
+// the dogs, then the timetable. While the neighbours sleep, or when the dogs cannot play, he does something
+// quiet in the living room first; what already happens there, his sleep too, is kept.
+const LIVING=['read','pad','tv','music','stretch','eat','sleep','wake'];
+export function openingScene(row,hour){
+  if(LIVING.includes(row[1]))return null;
+  const id=hour<12?'read':hour<17?'pad':'tv';
+  return {...FREE.find(c=>c.id===id),time:150,opening:true};
+}
 export function choices(hour){
   if(inBed(hour))return [];
   return FREE.filter(c=>hour>=(c.from??0)&&hour<(c.to??24)&&!(c.kind&&quiet(hour)));
@@ -55,6 +64,14 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
     get row(){return on&&item&&!item.kind?item.row??[0,item.id,item.label]:null;},
     /** After a scene asked for by name (`after`) he goes on with something else, not back to the timetable. */
     begin(after){if(on)return;on=true;failed=0;timetable=null;take(fixed());if(after)take(next(after));},
+    /** The page has just been opened: in the living room first, then the timetable. */
+    open(){
+      if(on)return;
+      on=true;failed=0;take(fixed());
+      const play=run.play&&choices(hour()).find(c=>c.kind==='play');
+      const first=play?{...play,time:45,opening:true,tries:0}:openingScene(item.row,hour());
+      if(first){take(first);timetable=null;}
+    },
     stop(){on=false;item=null;},
     /** A job with its own end is finished: on to something else. */
     done(id){if(on&&item?.id===id)take(next(id));},
@@ -65,7 +82,7 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
       if(!on||!item)return;
       if(!item.kind){
         if(doing)failed=0;
-        if((left-=dt)<=0||select(clock())[1]!==timetable){
+        if((left-=dt)<=0||!item.opening&&select(clock())[1]!==timetable){
           const c=next();
           // Nothing else to do (asleep, or a single choice): carry on with the same thing.
           if(c.id===item.id&&!c.kind){item={...c};left=c.time;}else take(c);
@@ -75,8 +92,14 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
       const job=run[item.kind];
       if(!waiting){
         if(!ready)return;
+        // Just opened: the dogs may still be loading. Ask once a second, for a while.
+        if(item.opening&&(item.tries+=dt)<(item.asked??0)+1)return;
         waiting=1;
-        if(!job.start()){failed++;take(next());}
+        if(job.start())return;
+        if(item.opening&&item.tries<15){item.asked=item.tries;waiting=0;return;}
+        failed++;
+        const calm=item.opening&&openingScene(select(clock()),hour());
+        take(calm||next());
         return;
       }
       left-=dt;

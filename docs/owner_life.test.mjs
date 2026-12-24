@@ -63,7 +63,7 @@ test('idle activation and interruption during walking and seated activity',()=>{
   life.toggle();life.tick(.7,true,false);assert.ok(life.activity);
   handlers.pointerdown({});assert.equal(life.activity,null);
   life.tick(.8,true,false);assert.equal(life.pose,null);
-  life.toggle();handlers.keydown({});assert.equal(stops,3);
+  life.toggle();handlers.keydown({type:'keydown',key:'w'});assert.equal(stops,3);
   delete globalThis.window;delete globalThis.document;
 });
 test('GLB palm sockets and ankle clearance over all loops',{skip},async()=>{
@@ -124,7 +124,11 @@ test('looking around keeps the routine running, a button or key still stops it',
   handlers.pointermove({type:'pointermove',target:other});
   assert.ok(life.active);
   handlers.pointerdown({type:'pointerdown',target:other});assert.equal(life.active,false);
-  life.toggle();handlers.keydown({type:'keydown',target:other});assert.equal(life.active,false);
+  life.toggle();
+  for(const e of [{key:'Meta',metaKey:true},{key:'Shift',shiftKey:true},{key:'4',metaKey:true,shiftKey:true},{key:'a',metaKey:true},{key:'Tab'},{key:'x'}])handlers.keydown({type:'keydown',target:other,...e});
+  assert.ok(life.active,'a screenshot or a shortcut does not stop him');
+  handlers.pointerdown({type:'pointerdown',target:{isConnected:true,closest:()=>null}});assert.ok(life.active,'nor does the page around the 3D stage');
+  handlers.keydown({type:'keydown',key:'ArrowUp',target:other});assert.equal(life.active,false);
   life.tick(120,true,false);handlers.pointermove({type:'pointermove',target:other});life.tick(120,true,false);
   assert.equal(life.active,false,'hovering restarts the idle clock');
   assert.equal(looking(null),false);
