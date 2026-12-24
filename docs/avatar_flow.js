@@ -376,6 +376,7 @@ export function yogaPose(o, move, t) {
   const breath = Math.sin(time*2*Math.PI/6) * .3 * Math.max(0, Math.min(1, time/2, (move.seconds-time)/2));
   o.shift = b.shift; o.pf = b.pf; o.pu = b.pu + breath; o.trunk = b.trunk; o.headUp = b.headUp;
   o.spineBend = b.spineBend; o.kneeOut = b.kneeOut;
+  o.wind = move.id === 'yoWarrior' ? 1 : 0;   // palms turn up the anatomical way (avatar_rig windPalm)
   for (let i=0;i<2;i++) {
     const {pin, ...foot} = sample(set.feet[i], time, yogaFoot[i]);
     // On its toes the shoe rolls about the tip: height and place follow from the pitch alone.
