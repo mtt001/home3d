@@ -335,7 +335,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
   let stood=null,glanceAt=6,second=null,die=(523+seed*31)%2147483646+1;
   const chance=()=>(die=die*48271%2147483647)/2147483647;
   const canLook=(a,owner)=>!a.asked&&!a.visit&&!a.reserved&&!a.play&&!a.life&&!a.path.length&&a.item.visible!==false&&
-    (a.state==='idle'||a.state==='stand'||a.state==='sniff')&&dist(a.item,owner)>30&&dist(a.item,owner)<220&&roomForClip(a,'gaze');
+    (a.state==='idle'||a.state==='stand'||a.state==='sniff')&&dist(a.item,owner)>30&&dist(a.item,owner)<170&&roomForClip(a,'gaze');
   function glance(a,owner){
     rest(a,'gaze',...gazeClip,{x:owner.x,y:owner.y,height:155});
     a.life.quiet=true;a.life.facing=Math.atan2(owner.y-a.item.y,owner.x-a.item.x);a.state='stand';a.gazeAt=a.clock+45;

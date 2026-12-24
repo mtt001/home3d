@@ -768,10 +768,9 @@ export function makeDogBrain(model, items, options={}) {
     }
     // Don't repeatedly divert a companion to the bowl for a random snack.
     // Scheduled meals and actual hunger are handled first, above.
-    // A snack now and then, not every few turns: it was a fifth of 莎拉's day.
-    if (!routine && pick < 0.82 && agent.clock >= (agent.snackAt??45) && !(room?.life && room.needs && Traits.activity?.(room))) {
+    if (!routine && pick < 0.82 && !(room?.life && room.needs && Traits.activity?.(room))) {
       const food = chooseBowlApproach(agent);
-      if (food?.point && setRoute(agent, food.point, 'walk', food.face)) { agent.nextAction = 'eat'; agent.snackAt=agent.clock+150; return; }
+      if (food?.point && setRoute(agent, food.point, 'walk', food.face)) { agent.nextAction = 'eat'; return; }
     }
     const wander = chooseWander(agent);
     if (wander && setRoute(agent, wander, 'walk')) { agent.nextAction = 'wander'; return; }
