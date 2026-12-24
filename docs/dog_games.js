@@ -64,10 +64,11 @@ export function createGames(ctx,rig,things=null){
     head.updateWorldMatrix(false,true);
   }
 
+  let halt=null;            // stops his walk, while one is under way
   function end(state,reason){
     if(!run)return;
     const b=ctx.brain();
-    run=null;freeze=0;gazeAt=null;things?.light?.(null);after.length=0;poses.clear();gaps.length=0;things?.reset();ctx.say?.('');
+    run=null;halt?.();halt=null;freeze=0;gazeAt=null;things?.light?.(null);after.length=0;poses.clear();gaps.length=0;things?.reset();ctx.say?.('');
     for(const token of holds)b?.playEnd(token);holds.clear();
     const t=ticket;ticket=null;
     if(t&&t.state==='running'){t.stop=()=>{};if(state==='done')t.done();else if(state==='cancel')t.cancel();else t.fail(reason);}
@@ -119,7 +120,7 @@ export function createGames(ctx,rig,things=null){
   function* walk(goal){
     const owner=()=>ctx.fpv.playOwner;
     if(dist(owner(),goal)<9)return;
-    const halt=ctx.fpv.walkOwner?.(goal);
+    halt=ctx.fpv.walkOwner?.(goal);   // end() stops it, however the game ends
     if(!halt){fail('主人走不到那裡，請先移開通道上的東西');yield;return;}
     for(let t=0;t<45;){              // from the far end of the flat
       t+=yield;

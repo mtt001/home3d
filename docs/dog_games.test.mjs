@@ -21,10 +21,10 @@ function world({settling=0,holding={},state='stand'}={}){
     playHold(id,h,state,watchFetch,token){const d=poses.find(q=>q.id===id);d.token=token??{};d.heading=h;d.state=state;d.goal=null;d.playArrived=true;return true;},
     playEnd(t){for(const d of poses)if(d.token===t){d.token=null;d.state='stand';}},
     ownsMove:t=>poses.some(d=>d.token===t),isPlaying:id=>!!poses.find(d=>d.id===id).token};
-  const owner={x:905,y:560,yaw:0};let goal=null,gesture=null,wait=settling,released=0;
+  const owner={x:905,y:560,yaw:0};let goal=null,gesture=null,wait=settling,released=0,halted=0;
   const said=[];
   const fpv={get playOwner(){return {...owner};},get walkPath(){return goal?[goal]:null;},
-    walkOwner(p){goal=p;return ()=>{goal=null;};},releaseOwner(){released++;},
+    walkOwner(p){goal=p;return ()=>{goal=null;halted++;};},releaseOwner(){released++;},
     get ownerSettling(){return wait>0?'起身':null;},setPlayActor(a){gesture=a?.gesture??null;},get workoutState(){return holding.workout?'running':null;}};
   let shots=0;
   const rig={pawWorld(r,leg,out){const hip=r.getObjectByName(leg);hip.updateWorldMatrix(true,false);return hip.localToWorld(out.set(0,-16,0));},
@@ -47,7 +47,7 @@ function world({settling=0,holding={},state='stand'}={}){
     games.tick(dt);
     return false;
   };
-  return {games,groups,poses,owner,tick,said,things,get gesture(){return gesture;},get shots(){return shots;},get released(){return released;}};
+  return {games,groups,poses,owner,tick,said,things,get walking(){return !!goal;},get halted(){return halted;},get gesture(){return gesture;},get shots(){return shots;},get released(){return released;}};
 }
 function finish(w,each=null,limit=4000){
   for(let i=0;i<limit&&w.games.active;i++){const frozen=w.tick();each?.(frozen);}
@@ -180,4 +180,13 @@ test('「等一下」 with no name asks both dogs only when they are near and no
   for(const over of [{busy:true},{fpv:{playOwner:{x:100,y:150},workoutState:'running'}},{fpv:{playOwner:{x:100,y:150},ownerActivity:{}}},
     {brain:{poses:near.map(p=>({...p,x:900}))}},{brain:{poses:near,guiding:true}}])
     assert.equal(bareWait('等一下',state(over)),null);
+});
+
+test('cancelling a game while he is walking stops the walk',{skip},()=>{
+  const w=world(),t=ticket();
+  w.games.start('wait',{dogs:[IDS[0]],ticket:t});
+  for(let i=0;i<600&&!w.walking;i++)w.tick();
+  assert.ok(w.walking,'he set off');
+  w.games.cancel();
+  assert.ok(!w.walking&&w.halted>0,'still walking after the game was cancelled');
 });
