@@ -591,6 +591,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   }
   return {tick,render,game,attend,sync,
     roomFor:()=>!fpv.active||!!inside(player()),
+    /** Something nicer comes in between (the welcome at the door): the game is over, not failed. */
+    giveWay(){task?.done();cancel();},
     // Is this dog within his hand's reach now? (`who` narrows the next frame's search to her.)
     canTouch(id){who.value=id;return !touch.hidden&&touch.dataset.id===id;},
     runCommand(action,id){who.value=id;return commands.get(action)?.();},get needs(){return needs;}};

@@ -585,7 +585,7 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
         if((!fpv.playOwner||!brain()||brain().guiding||!fpv.playHand)&&tries++<300)return void setTimeout(go,100);
         // Coming back through the door he is to be seen: third person, once the walk has let go of the camera.
         if(what==='home'&&fpv.followOwner?.()===false&&tries++<300)return void setTimeout(go,100);
-        if(fpv.openingGame)play?.game?.stop?.();   // the page had just opened with a game
+        if(fpv.openingGame)play?.giveWay?.();   // the page had just opened with a game
         fpv.placeOwner?.({x:905,y:560,yaw:-Math.PI/2});
         leave();
         run(what,IDS,options);
