@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {planDressing,createJourneyDressing,CAPACITY,CLEAR,LAMP_OFFSET,POST_CLEAR,RADIUS,FADE,DOOR_SPACING} from './journey_dressing.js';
+import {planDressing,createJourneyDressing,CAPACITY,CLEAR,LAMP_OFFSET,POST_CLEAR,RADIUS,FADE,DOOR_SPACING,doorLight} from './journey_dressing.js';
 import {lampRegistry,DUSK} from './layers/dusk.js';
 import {groundCover} from './layers/vegetation.js';
 
@@ -46,14 +46,35 @@ test('lit lanes keep their own lamps, which get a draped pool; doors spill light
   assert.equal(plan.glows.length,14);
   assert.ok(plan.spills.length>6&&plan.spills.every(q=>q.z<9&&q.z>7));
 });
-test('a street with houses gets a lit entrance every 15 to 25 metres, on the wall and facing the walk',()=>{
-  const source={...street.source,buildings:[{p:[[0,9],[200,9],[200,14],[0,14]]}]};
-  const {doors}=run({...street,source});
-  assert.ok(doors.length>=7&&doors.length<=12,'found '+doors.length);
-  for(const [i,q] of doors.entries()){
-    assert.ok(Math.abs(q.z-8.86)<1e-6&&q.nz===-1,'just proud of the wall that faces the path');
-    if(i)assert.ok(q.x-doors[i-1].x>=DOOR_SPACING-1e-9&&q.x-doors[i-1].x<=25);
+test('a street gets a place to light every 16 to 22 metres, looking sideways from the walk',()=>{
+  const {doors}=run(street);
+  assert.ok(doors.length>=8&&doors.length<=13,'found '+doors.length);
+  for(const [i,d] of doors.entries()){
+    assert.ok(Math.abs(d.z-4.5)<1e-6&&Math.abs(Math.abs(d.dz)-1)<1e-9);
+    if(i){assert.equal(d.dz,-doors[i-1].dz,'the sides take turns');assert.ok(d.x-doors[i-1].x>=DOOR_SPACING-1e-9&&d.x-doors[i-1].x<=22);}
   }
+  assert.equal(run(trail).doors.length,0,'no doors on a trail');
+});
+test('a low garden wall takes a low panel; nothing hangs above it',()=>{
+  const at={wx:10,wz:8,nx:0,nz:-1},[pane,wash,ground]=doorLight({...at,tall:false},.7),[high]=doorLight({...at,tall:true},.7);
+  assert.ok(pane.high<=1&&wash.high<=1.25&&high.high>2);
+  assert.ok(pane.z<8&&pane.z>7.9,'just proud of the wall');assert.ok(ground.z<7,'light on the ground before it');
+});
+test('after dark the entrance is put on the wall that is drawn, not the mapped house behind it',{skip:!process.env.HOME3D_THREE_MODULE},async()=>{
+  const T=await import(process.env.HOME3D_THREE_MODULE);
+  const context={ground:()=>0,transform:{anchor:[0,0],worldToScene:(x,y,z)=>[x*100,y*100,z*100]}};
+  const scene=new T.Scene(),queue=[];
+  const d=createJourneyDressing({THREE:T,scene,context,source:street.source,cx:0,cy:0,path:street.path,idle:f=>queue.push(f)});
+  for(const z of [700,200]){
+    const wall=new T.Mesh(new T.BoxGeometry(30000,400,10),new T.MeshBasicMaterial());wall.position.set(0,200,z);wall.updateMatrixWorld();scene.add(wall);
+  }
+  d.update(20,4.5,1);while(queue.length)queue.shift()();
+  const was=DUSK.value;DUSK.value=1;
+  for(let i=0;i<30;i++)d.update(20,4.5,1);
+  const found=d.plan.doors.filter(q=>q.at);
+  assert.ok(found.length>=2);
+  for(const {at} of found)assert.ok((Math.abs(at.wz-6.95)<.01&&at.nz<0||Math.abs(at.wz-2.05)<.01&&at.nz>0)&&at.tall,JSON.stringify(at));
+  DUSK.value=was;d.dispose();
 });
 test('posts stand clear of the whole walk, further than the dogs go',()=>{
   const bend={path:[[0,0],[60,0],[60,40],[0,40],[0,3]],source:{roads:[],buildings:[],water:[]}};
@@ -97,8 +118,8 @@ test('nothing is built indoors; outdoors eight draws at most and lamps join the 
   // Day, then night, with no reload: the pools come on. Nothing may latch their material off by day.
   const pools=group.getObjectByName('lamp pools');
   assert.equal(pools.visible,false,'no pools by day');assert.equal(pools.material.visible,true);
-  const was=DUSK.value;DUSK.value=1;d.update(20,0,1);
-  assert.ok(pools.visible&&pools.material.visible&&pools.geometry.drawRange.count>0,'pools at night');
+  const was=DUSK.value;DUSK.value=1;d.update(100,0,1);
+  assert.deepEqual([pools.visible,pools.material.visible,pools.geometry.drawRange.count>0],[true,true,true],'pools at night');
   DUSK.value=was;
   d.update(20,0,0);assert.equal(group.visible,false);assert.equal(d.heads.length,0);
   d.dispose();

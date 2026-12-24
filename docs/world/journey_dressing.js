@@ -13,7 +13,18 @@ const HOME_REACH=75,HOME_LANE=2.4,CELL=12,VEHICLE=new Set(['motorway','trunk','p
 export const RADIUS={tufts:32,flowers:32,litter:27,covers:40,benches:60,lamps:90,pools:45};
 export const FADE={tufts:[19,27.5],flowers:[19,27.5],litter:[15,22.5]};
 export const CAPACITY={tufts:640,flowers:90,litter:420,covers:48,benches:8,lamps:40,pools:56};
-export const DOOR_SPACING=18;
+export const DOOR_SPACING=16;
+export const DOOR_REACH=12,DOOR_NEAR=1.3,DOOR_EYE=1.3,DOOR_TRIES=3;
+
+// The pool items of one entrance found on a wall: a lit pane, its wash up the wall and the light on the ground before
+// it. A low wall (a garden wall) takes a low lamp-lit panel, so nothing hangs in the air above it.
+export function doorLight({wx,wz,nx,nz,tall},seed){
+  const x=wx+nx*.07,z=wz+nz*.07,wall={ax:-nz,az:nx,nx,nz};
+  return [
+    {x,z,wall,half:.45+seed*.35,low:tall?(seed>.5?.9:.1):.3,high:tall?2.15:.95,pane:true},
+    {x:x+nx*.02,z:z+nz*.02,wall,half:tall?2.3:1.6,low:0,high:tall?3.4:1.2,power:1.15},
+    {x:x+nx*1.2,z:z+nz*1.2,rx:2.6,rz:2.6,yaw:0,power:1.3}];
+}
 
 function segmentDistance(x,z,a,b){
   const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
@@ -152,30 +163,11 @@ export function* planDressing({path,source,lamps=[],ground=null,home=null}){
           }
         }
       }
-      // Every so often a lit entrance or window on the nearest wall beside the street: the light by which a lane is seen
-      // at night. It lies on the mapped wall, in the same draw as the lamp pools.
-      if(next>=doorNext){
-        for(const s of [doorSide,-doorSide]){
-          let hit=null;
-          for(let d=1.6;d<=13&&!hit;d+=.4){
-            const p=at(s,d),h=houses.at(...p).find(h=>inside(...p,h));
-            if(h)hit=h;
-          }
-          if(!hit)continue;
-          let wall=null;
-          for(let k=0;k<hit.length;k++){
-            const u=hit[k],v=hit[(k+1)%hit.length],ex=v[0]-u[0],ez=v[1]-u[1],l=Math.hypot(ex,ez);
-            if(l<2)continue;
-            const f=Math.max(.8/l,Math.min(1-.8/l,((x-u[0])*ex+(z-u[1])*ez)/(l*l))),q=[u[0]+ex*f,u[1]+ez*f],gap=Math.hypot(q[0]-x,q[1]-z);
-            if(!wall||gap<wall.gap)wall={gap,q,ex:ex/l,ez:ez/l};
-          }
-          if(!wall||wall.gap>13)continue;
-          let nx=-wall.ez,nz=wall.ex;
-          if((x-wall.q[0])*nx+(z-wall.q[1])*nz<0){nx=-nx;nz=-nz;}
-          const q=[wall.q[0]+nx*.14,wall.q[1]+nz*.14];
-          out.doors.push({x:q[0],z:q[1],ax:wall.ex,az:wall.ez,nx,nz,seed:hash01(step,s,19)});
-          doorNext=next+DOOR_SPACING+hash01(step,20)*5;doorSide=-s;break;
-        }
+      // Every so often along a street, a place to light an entrance or a window: a look sideways from the walk. Where
+      // the light goes is measured on what is actually drawn there (garden walls stand in front of mapped houses).
+      if(next>=doorNext&&street){
+        out.doors.push({x,z,dx:-tz*doorSide,dz:tx*doorSide,seed:hash01(step,19)});
+        doorNext=next+DOOR_SPACING+hash01(step,20)*5;doorSide=-doorSide;
       }
       if(next>=benchNext&&!street){
         const s=hash01(step,10)<.5?-1:1,p=at(s,2.35);
@@ -356,6 +348,42 @@ export function createJourneyDressing({THREE:T,scene,context,source,cx,cy,path,
     pools=new T.Mesh(geo,material);pools.name='lamp pools';pools.frustumCulled=false;pools.renderOrder=10;pools.visible=false;
     group.add(pools);scene.add(group);
   }
+  // One look a frame, only after dark: the first upright surface from the walk, out to DOOR_REACH.
+  let ray=null;
+  const scenePoint=(x,y,z)=>new T.Vector3(...context.transform.worldToScene(x,y,z,cx,cy));
+  function look(d){
+    d.tries=(d.tries??0)+1;d.from=party.value.x+party.value.y;
+    const eye=floor(d.x,d.z)+DOOR_EYE,from=scenePoint(d.x,eye,d.z),to=scenePoint(d.x+d.dx,eye,d.z+d.dz),dir=to.sub(from);
+    const unit=dir.length();dir.normalize();
+    const targets=[];
+    scene.traverseVisible(o=>{
+      if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||o.parent===group||[].concat(o.material).some(m=>m.transparent))return;
+      targets.push(o);
+    });
+    ray??=new T.Raycaster();ray.set(from,dir);ray.near=DOOR_NEAR*unit;ray.far=DOOR_REACH*unit;
+    const hit=ray.intersectObjects(targets,false).find(h=>h.face);
+    if(!hit)return null;
+    const n=hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+    const axis=(x,z)=>scenePoint(x,0,z).sub(scenePoint(0,0,0)).normalize();
+    let nx=n.dot(axis(1,0)),nz=n.dot(axis(0,1));const up=Math.sqrt(Math.max(0,1-nx*nx-nz*nz)),l=Math.hypot(nx,nz);
+    if(up>.45||!l)return null;
+    nx/=l;nz/=l;if(nx*d.dx+nz*d.dz>0){nx=-nx;nz=-nz;}
+    const m=hit.distance/unit;
+    // Tall enough for a doorway? Look again above it.
+    ray.set(scenePoint(d.x,eye+.9,d.z),dir);ray.near=DOOR_NEAR*unit;ray.far=(m+.4)*unit;
+    return {wx:d.x+d.dx*m,wz:d.z+d.dz*m,nx,nz,tall:ray.intersectObjects(targets,false).length>0};
+  }
+  function findDoor(wx,wz){
+    if(DUSK.value<=.004||!scene.traverseVisible)return;
+    for(const d of plan.doors){
+      if(d.at||(d.x-wx)**2+(d.z-wz)**2>38**2||(d.tries??0)>=DOOR_TRIES)continue;
+      // A miss is looked at again only after the party has moved on: the street may still have been loading.
+      if(d.tries&&Math.abs(d.from-wx-wz)<6)continue;
+      d.at=look(d);
+      if(d.at)lastX=Infinity;
+      return;
+    }
+  }
   function start(){
     lift=createDeckLift(path,context.ground);
     const posts=(source.details?.derived??[]).filter(p=>p.class==='street_lamp').map(p=>p.placement??p.p);
@@ -417,12 +445,8 @@ export function createJourneyDressing({THREE:T,scene,context,source,cx,cy,path,
     // One draped mesh for every patch of light: path and lane lamps, existing street lamps and the spill from doors.
     pooled??=[...plan.lamps.map(q=>({q,x:q.x,z:q.z,rx:q.lane?4.8:POOL_RADIUS,rz:q.lane?4.8:POOL_RADIUS,yaw:0,power:q.lane?1.5:1.15})),
       ...plan.glows.map(q=>({x:q.x,z:q.z,rx:5,rz:5,yaw:0,power:1.45})),
-      ...plan.doors.flatMap(q=>[
-        {x:q.x,z:q.z,wall:q,half:.55+q.seed*.35,low:q.seed>.5?.9:.05,high:2.15,pane:true},
-        {x:q.x+q.nx*.02,z:q.z+q.nz*.02,wall:q,half:2.3,low:0,high:3.6,power:1.1},
-        {x:q.x+q.nx*1.3,z:q.z+q.nz*1.3,rx:2.6,rz:2.6,yaw:0,power:1.25}]),
       ...plan.spills.map(q=>({x:q.x,z:q.z,rx:1.25+q.seed*.5,rz:1.7+q.seed*1.1,yaw:q.yaw,power:.75+q.seed*.45}))];
-    const near=select('pools',pooled),position=pools.geometry.attributes.position,power=pools.geometry.attributes.power,n=POOL_STEPS+1;
+    const near=select('pools',[...pooled,...plan.doors.flatMap(d=>d.at?doorLight(d.at,d.seed):[])]),position=pools.geometry.attributes.position,power=pools.geometry.attributes.power,n=POOL_STEPS+1;
     const reach=pools.geometry.attributes.reach;
     near.forEach(({q},p)=>{
       const c=Math.cos(q.yaw),sn=Math.sin(q.yaw),base=q.wall?floor(q.x+q.wall.nx*.5,q.z+q.wall.nz*.5):0;
@@ -454,6 +478,7 @@ export function createJourneyDressing({THREE:T,scene,context,source,cx,cy,path,
       if(!plan)return;
       if(!built){build();return;}
       group.visible=true;pools.visible=DUSK.value>.004;party.value.set(wx,wz);
+      findDoor(wx,wz);
       if(Math.hypot(wx-lastX,wz-lastZ)>4){lastX=wx;lastZ=wz;fill(wx,wz);}
     },
     dispose(){
