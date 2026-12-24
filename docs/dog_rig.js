@@ -1173,7 +1173,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const quickSniff=state==='sniff'?.85+.15*Math.sin(elapsed*8):!isSara&&stillTime>1&&stillTime<4.2?Math.sin((stillTime-1)/3.2*Math.PI):0;
     const sniffAmt=pose.activity==='sniff'?sniff*(.85+.15*Math.sin(beat*8)):state==='sit'||pose.activity?0:Math.max(quickSniff,calmW*(cycle>6.5&&cycle<9?Math.sin((cycle-6.5)/2.5*Math.PI):0));
     // Idle breathing and a quiet wag continue when brain phase or movement stops.
-    const trotBounce=Math.abs(Math.sin(gait*2))*h*(.009+.035*stairsBlend)*moveBlend;
+    const trotBounce=Math.abs(Math.sin(gait*2))*h*(.009+.003*smoothstep(.8,1.6,Math.abs(turn))+.035*stairsBlend)*moveBlend;
     const climbPitch=clamp(climbRate/60,-1,1)*.12*stairsBlend;
     // Weight transfer: nose dips as the dog pushes off, rear squats and chest lifts as it brakes.
     if(dt>0){accel+=(clamp((speed*(moving?1:0)-prevSpeed)/dt,-400,400)-accel)*(1-Math.exp(-dt*6));prevSpeed=speed*(moving?1:0);}
