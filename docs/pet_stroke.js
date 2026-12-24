@@ -23,7 +23,7 @@ export const PET_LOOK=.35;
 export function createPetRelease(){
   const held={bend:0,weight:0,hand:0,age:0},out={releasing:true,phase:'pet',age:0,bend:0,weight:0,hand:0,target:null,normal:null};
   return {
-    keep(g,age){held.bend=g.bend;held.weight=g.weight;held.hand=g.hand;held.age=age;out.target=g.target;out.normal=g.normal;},
+    keep(g,age){held.bend=g.bend;held.weight=g.weight;held.hand=g.hand??0;held.age=age;out.target=g.target;out.normal=g.normal??null;},
     release(dt){
       if(held.bend<=0)return null;
       held.bend=Math.max(0,held.bend-dt*2);
