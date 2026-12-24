@@ -41,7 +41,7 @@ export function storyAt(ms=Date.now()){
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const ease=t=>t*t*(3-2*t);
 // Seconds he takes to get up from a seat before he walks off (avatar_rig.js SIT_TIME).
-const RISE=1.27;
+const RISE=.92;
 const offset=(p,s,f,yaw=p.yaw)=>({x:p.x+s*Math.cos(yaw)+f*Math.sin(yaw),y:p.y+s*Math.sin(yaw)-f*Math.cos(yaw)});
 const toward=(a,b)=>Math.atan2(b.x-a.x,a.y-b.y);
 

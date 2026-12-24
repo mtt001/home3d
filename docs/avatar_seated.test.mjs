@@ -208,7 +208,7 @@ test('R5 fist: each finger has its own bone chain and curls independently', { sk
 
 test('R4 rig wiring: eased sit, seated pass, resting hands, fist and bend gaze are in the rig', () => {
   const rig = readFileSync(new URL('./avatar_rig.js', import.meta.url), 'utf8');
-  assert.match(rig, /SIT_TIME = 0\.7/);
+  assert.match(rig, /SIT_TIME = 0\.9/);
   assert.match(rig, /gait\.sit\(sitE,/);
   assert.match(rig, /style: 'rest'/);
   assert.match(rig, /LEASH_FIST/);
