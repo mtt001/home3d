@@ -6,16 +6,16 @@ export function buildFloor4Units(THREE, scene, data, cx, cy, labels = []) {
   const wallMat = new THREE.MeshLambertMaterial({color:'#fbfaf7', transparent:true, opacity:0.18, depthWrite:false});
   const glassMat = new THREE.MeshLambertMaterial({color:'#9fd3f5', transparent:true, opacity:0.22, depthWrite:false});
   const edgeMat = new THREE.LineBasicMaterial({color:'#8d999f', transparent:true, opacity:0.65});
-  const walls = [];
+  // One mesh per material: every piece was its own draw (some thirty of them in most views).
+  const pieces = new Map([[wallMat, []], [glassMat, []]]);
   function piece(w, start, end, bottom, top, mat) {
     if (end-start < 0.01 || top-bottom < 0.01) return;
     const dx=w.b[0]-w.a[0], dz=w.b[1]-w.a[1], len=Math.hypot(dx,dz);
     const t=(start+end)/2/len;
-    const mesh=new THREE.Mesh(new THREE.BoxGeometry(end-start,1,w.t),mat);
-    mesh.position.set(w.a[0]+dx*t-cx,(bottom+top)/2,w.a[1]+dz*t-cy);
-    mesh.rotation.y=-Math.atan2(dz,dx);
-    mesh.userData.bounds=[bottom,top];
-    root.add(mesh); walls.push(mesh);
+    const box=new THREE.BoxGeometry(end-start,top-bottom,w.t).toNonIndexed();
+    box.rotateY(-Math.atan2(dz,dx));
+    box.translate(w.a[0]+dx*t-cx,(bottom+top)/2,w.a[1]+dz*t-cy);
+    pieces.get(mat).push(box);
   }
   for (const unit of data.units4) {
     const points=unit.outline.map(([x,z])=>new THREE.Vector3(x-cx,0.8,z-cy));
@@ -43,15 +43,27 @@ export function buildFloor4Units(THREE, scene, data, cx, cy, labels = []) {
       root.add(sp); labels.push(sp);
     }
   }
+  const walls = [];
+  for (const [mat, boxes] of pieces) {
+    if (!boxes.length) continue;
+    const geometry = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal']) {
+      const all = new Float32Array(boxes.reduce((n, g) => n + g.attributes[name].array.length, 0));
+      let at = 0;
+      for (const g of boxes) { all.set(g.attributes[name].array, at); at += g.attributes[name].array.length; }
+      geometry.setAttribute(name, new THREE.BufferAttribute(all, 3));
+    }
+    for (const g of boxes) g.dispose();
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.name = '4F 鄰戶 walls';
+    root.add(mesh); walls.push(mesh);
+  }
   return {
     root,
     setVisible(visible) { root.visible=visible; },
     setWallScale(f) {
-      for (const mesh of walls) {
-        const [bottom,top]=mesh.userData.bounds;
-        mesh.scale.y=(top-bottom)*f;
-        mesh.position.y=(top+bottom)*f/2;
-      }
+      // Every piece is measured from the floor, so the whole mesh scales with it.
+      for (const mesh of walls) mesh.scale.y = f;
     }
   };
 }
