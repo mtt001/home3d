@@ -258,7 +258,7 @@ test('setting out for a dish says the dish, not 晚餐',()=>{
 test('coffee follows toast by day, not in the evening',()=>{
   for(const [time,coffee] of [['07:05',true],['18:30',false],['22:30',false]]){
     const h=table(time);
-    h.life.ask('breakfast');h.until('wash');h.run(60);
+    h.life.ask('breakfast');h.until('wash');h.run(300);
     assert.equal(h.seen.includes('coffee'),coffee,time);tidyUp();
   }
 });

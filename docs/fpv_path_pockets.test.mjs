@@ -47,3 +47,9 @@ test('from anywhere he can stand there is a way back to the door',()=>{
     if(seen.has(at(x,y))&&nav.free(x,y)&&Math.hypot(x-spawn.x,y-spawn.y)>15&&!findPath(nav,{x,y},spawn).length)stuck.push([x,y]);
   assert.deepEqual(stuck,[]);
 });
+
+test('a goal halfway between two grid cells ends where it always did',()=>{
+  const open={free:()=>true};
+  // 188 is 23.5 cells: the point's own cell (192), not the other one, or the kitchen stations shift by 8 cm.
+  assert.equal(findPath(open,{x:400,y:600},{x:188,y:600}).at(-1).x,192);
+});

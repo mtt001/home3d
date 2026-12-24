@@ -12,7 +12,9 @@ function snap(nav, point, cell, walked) {
   const near = [];
   for (let y = gy - reach; y <= gy + reach; y++) for (let x = gx - reach; x <= gx + reach; x++) {
     const d = Math.hypot(x * cell - point.x, y * cell - point.y);
-    if (d <= 15 && nav.free(x * cell, y * cell)) near.push({ gx: x, gy: y, d });
+    // The point's own grid cell comes first, as it always has: on a tie (halfway between two cells)
+    // another choice moves where he stands by 8 cm, and with it the dogs and the camera.
+    if (d <= 15 && nav.free(x * cell, y * cell)) near.push({ gx: x, gy: y, d: x === gx && y === gy ? -1 : d });
   }
   near.sort((a, b) => a.d - b.d);
   const best = (walked && near.find(p => lineClear(nav, point, { x: p.gx * cell, y: p.gy * cell }))) || near[0];
