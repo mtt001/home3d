@@ -300,6 +300,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     get active(){return !!current;},
     get pose(){return fade>0||stay||last?.carryTime!=null?last:null;},
     get activity(){return current&&elapsed>0?current:null;},
+    get ate(){return fed!=null&&mealOf(time()).key===fed;},   // this meal is done
     get scene(){return current?.id??null;},   // also while he is still walking there
     get heading(){return current&&!(elapsed>0)?goal:null;},   // set out, not there yet
     tick(dt,available,walking){
@@ -340,6 +341,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       if(arrived&&!align){
         if(!elapsed){last={...current,choreography:choreograph,replaying:extendedLife&&replay!==null};elapsed=current.from??0;}
         elapsed+=dt;last.t=elapsed;stay=false;
+        if(current.menu&&elapsed>MEAL)fed=current.menu.key;   // eaten, whatever follows (今天的安排)
         takeLeg(current,last,elapsed);
         if(last.id==='feed'&&getMealDogs)updateDining(last,getMealDogs());
       }

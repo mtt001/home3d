@@ -1620,6 +1620,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     },
     get ownerScene(){return active&&life.active?life.scene:null;},
     get ownerHeading(){return active&&life.active?life.heading:null;},
+    get ownerAte(){return life.ate;},
     get stowingRemote(){return active&&life.pose?.remoteReturn!=null;},
     get ownerActivity(){
       // Manual TV uses the same seat and power/companion lifecycle as LIFE.
