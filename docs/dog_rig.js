@@ -819,7 +819,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const locks=legs.map(()=>new THREE.Vector3()),paw=new THREE.Vector3(),targetPaw=new THREE.Vector3();
   const toPlan=new THREE.Matrix4(),toBody=new THREE.Matrix4();
   const rollUp=new THREE.Vector3(),rollInverse=new THREE.Matrix4();
-  let gallop=0,trot=0,turn=0,previousYaw=null,wasFlying=false,impact=0;
+  let gallop=0,trot=0,turn=0,appendageTurn=0,previousYaw=null,wasFlying=false,impact=0;
   const LAND=.36;
   // Transverse gallop: fore pair, suspension, hind pair, suspension.
   // Same lead side front and rear. Interpolate unwrapped offsets so
@@ -832,7 +832,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // forward, so it never slides. In the other half it swings forward on a raised arc.
   const STRIDE_CM=F.strideCm;
   // Stance share of the cycle: walk (four-beat, mostly on the ground), trot, gallop.
-  const HIP_PLAY=5.5, WALK_DUTY=.62, TROT_DUTY=.50, GALLOP_DUTY=.29, SWING_EASE=.15;
+  const HIP_PLAY=5.5, WALK_DUTY=.62, TROT_DUTY=.48, GALLOP_DUTY=.29, SWING_EASE=.15;
   const gaitLength=v=>dogStride(v,isSara);
   let strideNow=gaitLength(0);
   // How far the toes hang below the pad point at each swing angle, per leg, so a planted paw
@@ -946,6 +946,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     body.position.y+=stairs.rise*w0/Math.max(.5,Math.cos(root.rotation.z));
     body.updateWorldMatrix(true,false);
     dxn=Math.cos(-root.rotation.y);dzn=Math.sin(-root.rotation.y);
+    // Keep the gaze closer to the horizon as the shoulders pitch up a flight.
+    head.rotation.z-=.54*root.rotation.z*w0;
     const exact=[false,false,false,false];
     for(let i=0;i<4;i++){
       const leg=legs[i].hip,px=w*(legs[i].front?.045:-.023),drop=soles[i].drop[6];
@@ -971,6 +973,18 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         const under=pose.pawFloor(solePoint.x,solePoint.z)-(solePoint.y-drop);
         if(!(under>1)||leg.scale.y<=.55)break;
         leg.scale.y=Math.max(.55,leg.scale.y-under/(len*Math.max(.5,Math.cos(leg.rotation.z+root.rotation.z+body.rotation.z))));
+      }
+      // Correct the residual toe offset in the pitched body frame. Fade out
+      // towards mid-swing so the paw can still clear the next riser.
+      if(pairs&&w0>.6){
+        const print=pairs[i<2?0:1],weight=smoothstep(.6,1,w0)*(1-print.lift);
+        leg.updateWorldMatrix(false,false);
+        solePoint.set(px,-len,0).applyMatrix4(leg.matrixWorld);
+        const along=clamp(print.q-solePoint.x*dxn-solePoint.z*dzn,-2,2)*weight;
+        const up=clamp(print.paw-minLegY(leg),-1.4,1.4)*weight;
+        const a=root.rotation.z+body.rotation.z;
+        leg.position.x+=along*Math.cos(a)+up*Math.sin(a);
+        leg.position.y+=up*Math.cos(a)-along*Math.sin(a);
       }
       // Footsteps and contact shadows follow: a paw is down while its pair stands on a tread.
       if(w0>.5){marked[i]=false;contacts[i]=!!pairs&&w0>.9&&pairs[i<2?0:1].lift===0&&exact[i];}
@@ -1050,9 +1064,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const turnRate=previousYaw===null||dt<=0?0:wrapAngle(root.rotation.y-previousYaw)/dt;
     previousYaw=root.rotation.y;
     turn+=(clamp(turnRate,-3,3)-turn)*(1-Math.exp(-dt*7));
+    // Soft tissue trails the spine before the existing ear and tail springs react.
+    appendageTurn+=(turn-appendageTurn)*(1-Math.exp(-dt*16));
     // Turning (nearly) on the spot: the paws step round instead of the whole dog swivelling on them.
-    const onSpot=(state==='stand'||state==='idle')&&!pose.sofa&&!pose.activity&&!pose.tug&&!pose.playMood&&Math.abs(turn)>.45;
-    stepTurn+=((onSpot?1:0)-stepTurn)*(dt>0?1-Math.exp(-dt*(onSpot?12:6)):0);
+    const onSpot=(state==='stand'||state==='idle')&&!pose.sofa&&!pose.activity&&!pose.tug&&!pose.playMood&&Math.abs(turn)>.19;
+    stepTurn+=((onSpot?1:0)-stepTurn)*(dt>0?1-Math.exp(-dt*(onSpot?19:9)):0);
     if(pose.standImmediate)stepTurn=0;
     if(stepTurn>.001)turned-=clamp(turnRate,-7,7)*dt;
     if(onSpot)standTime=0;
@@ -1196,7 +1212,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       tip.position.set(lip+.94*lick,.18+1.8*lick,.8*lick+.6*Math.sin(beat*6));
       tip.rotation.z=-.24*lick;
     }
-    head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.04*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
+    head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.028*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
     head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025+bob-h*.05*sniffAmt;
     head.rotation.z+=(.36-(state==='sit'?F.sitHeadZ:0))*yawnAmt;head.position.y+=h*.028*yawnAmt;
 
@@ -1283,7 +1299,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // Spring-damped follow-through: the tail lags the body, overshoots a little on a stop and settles.
     tail.rotation.z=Motion.stepSpring(tailZ,tailLift,dt,20,.5);
     tail.rotation.x=Math.sin(elapsed*2.55)*.17;
-    tail.rotation.y=Motion.stepSpring(tailY,wag*(1-curl)-turn*.12-spineFlex*1.5,dt,expressive?44-13*gallop:58,.5);
+    tail.rotation.y=Motion.stepSpring(tailY,wag*(1-curl)-appendageTurn*.12-spineFlex*1.5,dt,expressive?44-13*gallop:58,.5);
     body.rotation.y=-turn*.034*moveBlend+spineFlex;
     // The head leads into the turn and the shoulders lean in with speed.
     head.rotation.y+=clamp(turn*(.1*moveBlend+.09),-.34,.34)*(1-curl)-spineFlex*.8;
@@ -1619,7 +1635,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     root.userData.furStep?.(dt,pose);
     if(dt>0) {
       const twitch=curl*Math.pow(Math.max(0,Math.sin(elapsed*.79+seed)),110);
-      flopEars(dt,(bob+trotBounce-lastBob)/dt+28*twitch+gallop*14*Math.sin(gait-.7),(yaw-lastLook)/dt+turn,moving?clamp(speed/56,0,1.3)*moveBlend:0,(near&&calm?.6:0)+attention*.5+ear-(root.userData.petted||0)*2);
+      flopEars(dt,(bob+trotBounce-lastBob)/dt+28*twitch+gallop*14*Math.sin(gait-.7),(yaw-lastLook)/dt+appendageTurn,moving?clamp(speed/56,0,1.3)*moveBlend:0,(near&&calm?.6:0)+attention*.5+ear-(root.userData.petted||0)*2);
       lastBob=bob+trotBounce; lastLook=yaw;
     }
     // Last, when the hind paws have found the floor.
