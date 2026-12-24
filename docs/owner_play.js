@@ -106,7 +106,7 @@ export function createPlayPose(T,root,parts,legs=null){
   }
   function request(side,goal,weight){
     const s=slots[count++];
-    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.out=0;
+    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.idle=false;s.out=0;
     return s;
   }
   // Fingers towards a target, flattened and tilted down by `tilt` radians.
@@ -213,6 +213,7 @@ export function createPlayPose(T,root,parts,legs=null){
       if(count>=slots.length||!r?.target||!(r.weight>0))continue;
       ta.copy(r.target);floor(ta);
       const s=request(r.side==='L'?'L':'R',ta,r.weight);
+      s.idle=!!r.idle;                       // a hand only resting: it does not bend the body
       if(r.style==='grip'){
         // Window pull: palm faces the handle, fingers up, closing round it.
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
@@ -239,7 +240,7 @@ export function createPlayPose(T,root,parts,legs=null){
       // Crouch only as deep as the lowest target needs.
       const c=calibrate();
       let low=Infinity;
-      for(let i=0;i<count;i++)if(!slots[i].rest)low=Math.min(low,root.worldToLocal(ta.copy(slots[i].goal)).y);
+      for(let i=0;i<count;i++)if(!slots[i].rest&&!slots[i].idle)low=Math.min(low,root.worldToLocal(ta.copy(slots[i].goal)).y);
       // A ball returned at nose height needs a continuous knee bend.
       // Measuring the moving wrist instead delays the descent half a beat.
       if(play.underhand&&play.target)low=root.worldToLocal(ta.copy(play.target)).y-BALL_ABOVE;
@@ -252,7 +253,7 @@ export function createPlayPose(T,root,parts,legs=null){
       crouch(bend*depth,receive?.56*bend:0,true,receive||petting?1:0,petting);
       solve();
       // Still short of a low target: lean further over (at most ~25 degrees more).
-      let short=0;for(let i=0;i<count;i++)if(!slots[i].rest)short=Math.max(short,slots[i].error);
+      let short=0;for(let i=0;i<count;i++)if(!slots[i].rest&&!slots[i].idle)short=Math.max(short,slots[i].error);
       if(!receive&&short>1.5){pitch(parts.abdomen,-Math.min(.45,short/c.len*1.4)*bend);solve();}
     }else solve();
     for(let i=0;i<count;i++)if(slots[i].grip>0)arms.grip(slots[i].side,slots[i].grip*slots[i].weight);
