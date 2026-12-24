@@ -7,7 +7,7 @@ import {lasts} from './life_daily.js';
 export {MAX,split,read} from './activity_split.js';
 export const LINGER=150;   // seconds: what never ends by itself, when something follows
 // Scripted rounds of the household scenes (their poses repeat); anything not here runs LINGER.
-const ROUND={towel:7,wash:14,brew:14,fridge:14,brush:14,bowls:14,feed:22,balcony:20,coffee:40,cook:42,eat:60};
+const ROUND={towel:7,wash:14,brew:14,fridge:14,brush:14,bowls:14,feed:22,balcony:20,coffee:40,cook:42,eat:40};
 const SETS=['workout','stretch','baduanjin','taichi','yoga','area'];
 // Done beside whatever is running: they move neither him nor the dogs.
 const BESIDE=['camera','on','off','time','dim','bright','power','curtain','outfit','coach','idea','bark'];

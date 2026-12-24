@@ -130,3 +130,9 @@ test('the dogs stay where they are when the tree comes, after any dog job; one i
   assert.ok(Math.hypot(dogs[1].x-905,dogs[1].y-334)>29,'still inside the tree');
   setFestive(()=>false);
 });
+test('when the tree comes or goes the dogs still go round the small floor pieces',()=>{
+  let got=null;
+  const refit=refitDogs({brain:()=>({rebuild:l=>{got=l;}}),dogs:()=>[],items:()=>items,busy:()=>false});
+  refit();
+  for(const id of ['room-fan','room-stool'])assert.ok(got.some(f=>f.id===id),id);
+});
