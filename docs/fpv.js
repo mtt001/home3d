@@ -10,7 +10,7 @@ import {createAfterSet,lifeSteps} from './after_set.js';
 import {DAILY} from './life_daily.js';
 import {allowed,taipeiHour,whyNot,houseStation} from './life_house.js';
 import {houseLife} from './life_house_fx.js';
-import {FOLLOW_AFTER,createQuiet,createDogShots,settle} from './idle_camera.js';
+import {FOLLOW_AFTER,createQuiet,createDogShots,createCloseShots,closeAllowed,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
 import {createGlide} from './camera_glide.js';
 import {createFamilyView} from './camera_family.js';
@@ -440,6 +440,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     const gaze=(dog.heading??0),ex=eye.x-dog.x,ey=eye.y-dog.y,r=Math.hypot(ex,ey)||1;
     return cost-30*(ex*Math.cos(gaze)+ey*Math.sin(gaze))/r+20*(ex*(point.x-dog.x)+ey*(point.y-dog.y))/r/200;
   }});
+  // Now and then, a short close look at what a dog is doing (idle_camera.js). Walls here include the sliding screens.
+  const screenWalls=[...cameraWalls,...M.openings.filter(o=>o.type==='slide'||o.type==='cabinet')];
+  const closeShots=createCloseShots({cx,cy,solids:()=>lensGuard.solids(),
+    clear:(x,y,dx,dy)=>{familyPoint.x=x;familyPoint.y=y;return OrbitGeometry.wallFraction?.(screenWalls,familyPoint,dx,dy)??1;},
+    inside:(x,y)=>rooms.some(room=>inRoom(x,y,room))});
+  const closeLens={x:0,y:0};let closeShown=false, returning=false, returned=false;
   const chest=new THREE.Vector3(), toyEye=new THREE.Vector3();
   const followDoors=M.openings.filter(o=>o.type==='door'),followFace=new THREE.Vector3();
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
@@ -1437,9 +1443,21 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(leavingFixedPose&&!seated&&!exState.active&&smartCamera&&!steering&&!hold)glide.reset();
       leavingFixedPose=seated||exState.active;
       if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
+      // A dog does something worth seeing: go close for a few seconds. Any touch brings the lens back at once.
+      const playing=playActor?.gesture?.phase, opening=!!(wander?.item?.opening&&wander.item.kind==='play');
+      // The opening's ball has come back once: the moment after is the one to show.
+      if(opening&&playing==='receive')returning=true;else if(returning){returning=false;returned=true;}
+      closeLens.x=camera.position.x+cx;closeLens.y=camera.position.z+cy;closeLens.z=camera.position.y;
+      const owner={x:avatarPosition.x+cx,y:avatarPosition.z+cy};
+      const close=closeShots.tick(Math.max(0,dt),dogs,{owner,lens:closeLens,
+        give:opening&&returned&&dogs.length?dogs.reduce((a,b)=>Math.hypot(a.x-owner.x,a.y-owner.y)<=Math.hypot(b.x-owner.x,b.y-owner.y)?a:b):null,
+        allowed:closeAllowed({auto:picked==='auto'&&smartCamera&&!petView&&!cardboard?.isActive()&&!reducedMotion.matches,steered:hold||steering,
+          walking:walking||!!route.length,busyHands:!!playing&&!opening||showingToys||!!host.dataset.dogToys,exercising:exState.active||workout.phase!=='off',
+          guiding:guide.isGuiding||leashesEnabled,outing:journey.phase!=='idle',stillOpening:opening&&!returned,scene:life.scene,opening,quiet:quiet.seconds})});
       // Nothing touched for a minute and a dog is up to something: look at her for a moment.
       // Keep the sink and sofa shots. The dog orbit can cross a partition here.
-      const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&life.scene!=='tv'&&life.scene!=='wash'&&!HANDS_AT_WORK.includes(life.scene)&&!hold&&!steering&&!walking&&!route.length&&!petView&&
+      if(close)dogShots.end();
+      const shot=close??dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&life.scene!=='tv'&&life.scene!=='wash'&&!HANDS_AT_WORK.includes(life.scene)&&!hold&&!steering&&!walking&&!route.length&&!petView&&
         !exState.active&&!guide.isGuiding&&!leashesEnabled&&!showingToys&&!host.dataset.dogToys);
       if(shot){
         glide.reset();
@@ -1452,9 +1470,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         glide.reset();targets=undefined;
         lensEye.set(first.eye.x-cx,first.eye.z,first.eye.y-cy);lensAim.set(first.aim.x-cx,first.aim.z,first.aim.y-cy);
       }
+      if(closeShown&&!close&&(quiet.seconds<.5||steering||hold||chosen))thirdShown=false;
+      closeShown=!!close;
       // Every change of view is eased, the look at a dog and back included.
       const eased=thirdShown?Math.min(.1,Math.max(0,dt)):9;
-      choiceView.glide(eased,leaps.key(chosen?chosen.key:shot?'dog':opens?'open':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches),
+      choiceView.glide(eased,leaps.key(chosen?chosen.key:close?'close':shot?'dog':opens?'open':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches),
         lensEye,lensAim,camera.position,shownAim);
       const guardFollow=smartCamera&&!shot&&!opens&&!chosen&&!steering&&!hold&&!family.on&&!life.pose&&!exState.active&&
         !showingToys&&!seated&&!petView&&!lensState.cut;
