@@ -58,3 +58,12 @@ test('a saved zoom-out never puts the 客廳出發 camera outside the 4F façade
  const landing={target:[1000,75,500],camera:[1110,235,700]},far={target:landing.target,camera:[1220,395,900]};
  assert.equal(keepZoomInFlat(far,landing),far);
 });
+
+test('the reset button brings a far zoom back to the standard distance, also for the next visit',()=>{
+ const st=mem(),z=createJourneyZoom({storage:st});
+ for(let i=0;i<9;i++)z.by(1.25);
+ assert.ok(z.target('follow')>20);
+ z.reset();
+ assert.equal(z.target('follow'),ZOOM_DEFAULTS.follow);
+ assert.equal(createJourneyZoom({storage:st}).target('follow'),ZOOM_DEFAULTS.follow);
+});
