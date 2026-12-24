@@ -55,6 +55,7 @@ for (const fail of ['journey_player.js','world.js','frame_instances.js','home_pe
       setTimeout:fn=>fn(),xrSession:{isPresenting:()=>false},fpvCardboard:{render:()=>false},stageSeen:()=>true,
       xrPresenting:false,dt:.016,controls:{enabled:false},fpv:{active:false},
       lowerFloors:{userData:{solidExterior:false}},overviewSection:true,streetShell:false,syncEntryGlass(){},
+      roomsPhoto:{showWallThings(){},restQuilts(){}},
       THREE:{},M:{},cx:0,cy:0,openRoot:{userData:{}},furnRoot:{},
       sun:{},daylight:{},setShadowsEnabled(){},labels:[],
       async fetchModule(url){
