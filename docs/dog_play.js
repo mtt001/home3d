@@ -163,7 +163,7 @@ export function createDogPlay(){
       if(!brain.playMove(dog().id,goal,110)){pack=[];return false;}
       turn++;set('invite');return true;
     }
-    for(const [j,p] of pack.entries())if(!brain.playMove(p.id,seats[j],95,{polite:true})){stop();return false;}
+    for(const [j,p] of pack.entries())if(!brain.playMove(p.id,seats[j],95,{polite:true})){stop();brain.playEnd();return false;}
     set('come');
     if(mode==='fetch')turn++;
     if(mode==='pet')petTurn++;
