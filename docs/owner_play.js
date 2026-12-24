@@ -106,7 +106,7 @@ export function createPlayPose(T,root,parts,legs=null){
   }
   function request(side,goal,weight){
     const s=slots[count++];
-    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.out=0;
+    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.idle=false;s.out=0;
     return s;
   }
   // Fingers towards a target, flattened and tilted down by `tilt` radians.
@@ -213,6 +213,7 @@ export function createPlayPose(T,root,parts,legs=null){
       if(count>=slots.length||!r?.target||!(r.weight>0))continue;
       ta.copy(r.target);floor(ta);
       const s=request(r.side==='L'?'L':'R',ta,r.weight);
+      s.idle=!!r.idle;                       // a hand only resting: it does not bend the body
       if(r.style==='grip'){
         // Window pull: palm faces the handle, fingers up, closing round it.
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
@@ -239,21 +240,22 @@ export function createPlayPose(T,root,parts,legs=null){
       // Crouch only as deep as the lowest target needs.
       const c=calibrate();
       let low=Infinity;
-      for(let i=0;i<count;i++)if(!slots[i].rest)low=Math.min(low,root.worldToLocal(ta.copy(slots[i].goal)).y);
+      for(let i=0;i<count;i++)if(!slots[i].rest&&!slots[i].idle)low=Math.min(low,root.worldToLocal(ta.copy(slots[i].goal)).y);
       // A ball returned at nose height needs a continuous knee bend.
       // Measuring the moving wrist instead delays the descent half a beat.
       if(play.underhand&&play.target)low=root.worldToLocal(ta.copy(play.target)).y-BALL_ABOVE;
       // Petting he goes down with hips and knees and keeps his back, so the shoulder drops further.
       // So he does for a ball brought back to him: bent from the waist he lay flat in the air (owner 12/24).
       const petting=play.phase==='pet'||play.phase==='give'&&!play.underhand;
-      const depth=Math.max(.2,Math.min(1,(c.y0-(low+(petting?.55:.72)*c.len))/Math.max(1,c.y0-c.y1)));
+      const upright=petting||!!play.upright;   // a scene may ask him to keep his back up (握手)
+      const depth=Math.max(.2,Math.min(1,(c.y0-(low+(upright?.55:.72)*c.len))/Math.max(1,c.y0-c.y1)));
       // Move the shoulder in sync with the hips on a low hand-off.
       // A late corrective bend at the reach limit bobs the head abruptly.
       const receive=play.underhand&&!!legs?.kneel;
-      crouch(bend*depth,receive?.56*bend:0,true,receive||petting?1:0,petting);
+      crouch(bend*depth,receive?.56*bend:0,true,receive||petting?1:0,upright);
       solve();
       // Still short of a low target: lean further over (at most ~25 degrees more).
-      let short=0;for(let i=0;i<count;i++)if(!slots[i].rest)short=Math.max(short,slots[i].error*(play.phase==='give'||play.phase==='pet'?slots[i].weight:1));
+      let short=0;for(let i=0;i<count;i++)if(!slots[i].rest&&!slots[i].idle)short=Math.max(short,slots[i].error*(play.phase==='give'||play.phase==='pet'?slots[i].weight:1));
       if(!receive&&short>1.5){pitch(parts.abdomen,-Math.min(.45,short/c.len*1.4)*bend);solve();}
     }else solve();
     for(let i=0;i<count;i++)if(slots[i].grip>0)arms.grip(slots[i].side,slots[i].grip*slots[i].weight);

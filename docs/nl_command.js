@@ -52,7 +52,7 @@ export function install(ctx){
   function interpret(text,dog=choice){
     if(plans.active&&/^(?:跳過(?:這一?步)?|下一步)$/.test(text))return {steps:[{kind:'skip-step',label:'跳過'}]};
     if(speechGuard(text)==='meal')return {options:guardedSpeech([text]).choices,error:'誰要吃飯？'};
-    return replay?{steps:replay}:enabled?understand(text,dog,last):parse(text,dog);
+    return replay?{steps:replay}:ctx.games?.bare?.(text)??(enabled?understand(text,dog,last):parse(text,dog));
   }
   const whole=text=>!replay&&chain(text)||interpret(text);
   function answer(text,steps,ticket){

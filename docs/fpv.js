@@ -973,6 +973,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       nav.refresh();
       point = options.worldReturn && nav.free(910, 602)
         ? {x:910, y:602, yaw:-Math.PI/2} : nav.spawn();
+      // Asked for from the overview: he starts on the living-room rug, turned to the dogs, as at the opening.
+      if(options.avatar&&!options.worldReturn){
+        const rug=nav.nearestFree?.({x:840,y:340});
+        if(rug&&nav.free(rug.x,rug.y))point={...rug,yaw:Math.atan2(790-rug.x,rug.y-270)};
+      }
       if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) { host.classList.remove('fpv-stage-touch-fullscreen'); mobileStageStyle.remove(); return false; }
       saved = {
         position:camera.position.clone(), quaternion:camera.quaternion.clone(), up:camera.up.clone(),
@@ -1556,7 +1561,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       return approachSeat(item);
     },
     chooseExercise(id){
-      if(!active)setActive(true);
+      if(!active)setActive(true,{avatar:true});
       const ticket=this.runOwnerCommand('workout');
       // Keep the request on this approach. Cancelling replaces the workout object.
       if(workout.phase!=='off')workout.requested=id;

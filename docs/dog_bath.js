@@ -430,7 +430,7 @@ export function installBath({T,host,scene,groups,cx,cy,fpv,play,brain}){
     const id=IDS[dog===1?1:0],name=(what==='bath'?'洗澡':'吹毛');
     return command('bath',NAMES[id]+' → '+name,t=>{
       if(quietHour(hour()))return t.fail(QUIET);
-      if(!fpv.active)fpv.setActive(true);
+      if(!fpv.active)fpv.setActive(true,{avatar:true});
       if(!fpv.active)return t.fail('請先進入走動模式');
       let tries=0;
       const go=()=>{

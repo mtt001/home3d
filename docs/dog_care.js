@@ -540,7 +540,7 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
     const label=(dogs.length>1?'兩隻狗':NAMES[dogs[0]])+' → '+({brush:'梳毛',wipe:'擦腳',home:'回家照護',greet:'歡迎回家'})[what];
     return command('care',label,t=>{
       if(what!=='home'&&what!=='greet'&&quietHour(wash.hour()))return t.fail(QUIET_CARE);
-      if(!fpv.active)fpv.setActive(true);
+      if(!fpv.active)fpv.setActive(true,{avatar:true});
       if(!fpv.active)return t.fail('請先進入走動模式');
       // The first frames indoors have no owner yet.
       let tries=0;
