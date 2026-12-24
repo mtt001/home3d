@@ -58,7 +58,7 @@ const WRIST_LIMITED=new Set(['brew','fridge']);
 // Elbow shape per hand (12/23): only the elbow moves here, so the forearm lines up with the
 // hand without sending the elbow further back. [tuck, out, relax], fitted on the rig.
 const ELBOW=new URLSearchParams(globalThis.location?.search).get('lifeElbow')==='off'?{}:{
-  coffeeL:[.9,-.45,.38],coffeeR:[0,-.12,0],brushL:[.65,-.65,.8],fridgeR:[0,-.3,1],bowlsR:[1,0,.5],feedR:[.18,-.12,.27],
+  coffeeL:[.9,-.45,.38],coffeeR:[0,-.25,0],brushL:[.65,-.65,.8],fridgeR:[0,-.3,1],bowlsR:[1,0,.5],feedR:[.18,-.12,.27],
   feedL:[.2,-.25,.33],cookL:[.27,-.09,.48],cookR:[-.2,.05,.07],
 };
 
@@ -238,7 +238,7 @@ export function lifeRig(T,root,arms,model){
     // The dispenser waits low and a little beyond a straight arm: he stoops
     // for it, so the hand meets it wherever the idle sway has his shoulders.
     const low=grip||(id==='feed'&&grasp(pose,1,points[1]));
-    const bend=low ? (counter ? .55 : .17)*(1-low.lift)*low.reach : finish?.lean??motion?.lean;
+    const bend=low ? (counter ? .44 : .17)*(1-low.lift)*low.reach : finish?.lean??motion?.lean;
     if(spine&&bend){
       target.set(1,0,0).applyQuaternion(root.quaternion);
       arms.turn(spine,lean.setFromAxisAngle(target,-bend*weight));
@@ -320,7 +320,8 @@ export function lifeRig(T,root,arms,model){
       const braceCup=counter&&!i?drink.brace:1;
       const wristLimits=WRIST_LIMITED.has(id)?{flexion:74.5,extension:69.5,side:29.5}:
         id==='balcony'?{fixedGrip:true,swivel:i ? .72 : 1.1}:
-        id==='coffee'&&i?{flexion:46,extension:46,side:15}:
+        // Keep the pads opposed on the cup. Give the elbow extra swivel only during the sip.
+        id==='coffee'&&i?{fixedGrip:true,flexion:40,extension:40,side:28,swivel:.30+.32*pulse(coffeeBeat(pose),1.65,5.45,1.2)}:
         id==='coffee'?{fixedGrip:true,swivel:1.7}:
         id==='brush'&&i?{flexion:51.5,extension:69.5,side:48.5}:
         id==='brush'?{fixedGrip:true}:null;
