@@ -23,7 +23,7 @@ test('a failed load says so and is tried again at the next request',async()=>{
     for(let i=0;i<3;i++)await ask(need,'指令',t=>said.push(t),()=>ran.push(i));
   }finally{console.warn=warn;}
   assert.equal(loads,3);assert.deepEqual(ran,[2]);
-  assert.equal(said.filter(t=>t==='指令載入失敗，請檢查網路後再按一次').length,2);
+  assert.equal(said.filter(t=>t==='指令載入失敗，請檢查網路後再按一次；仍不行請按 ⟳ 重新載入').length,2);
 });
 
 test('the wait for the first picture ends when it is drawn, or at once if it already is',async()=>{

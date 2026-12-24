@@ -1,0 +1,281 @@
+// 離線也能開 (asset_sw.js): the worker is run against a pretend server and pretend caches.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync,existsSync,statSync} from 'node:fs';
+import {keepOffline} from './asset_stream.js';
+
+const source=readFileSync(new URL('asset_sw.js',import.meta.url),'utf8');
+const scope='https://example.test/home3d/';
+const lib='https://unpkg.com/three@0.160.0/';
+const V1='1'.repeat(40),V2='2'.repeat(40),V3='3'.repeat(40);
+const at=p=>new URL(p,scope).href;
+const bare=href=>href.split('?')[0];
+
+function site(sha,version){
+  const files={
+    './':`<script type="importmap">{}</script><link rel="manifest" href="manifest.webmanifest"><script type="module">
+      import {a} from './app.js?core=1';import {Orbit} from 'three/addons/controls/OrbitControls.js';
+      fetch('model.json');fetch('floor4_units.json')</script> ${version}`,
+    'app.js':`import './part.js';import * as T from 'three';const later=['./later_part.js','./gone.js'];
+      // see './old_name.js'
+      new URL('./assets/dogs/maji.glb',import.meta.url);const n='voice.mp3'; ${version}`,
+    'part.js':`part ${version}`,'later_part.js':`later ${version}`,
+    'packed_models.js':'export const packed={\n  "dogs/maji.opt.glb": "packed/abc.bin"\n};',
+    'model.json':`{"v":"${version}"}`,'floor4_units.json':'{}','manifest.webmanifest':'{}',
+    'assets/packed/abc.bin':'dog','assets/voice.mp3':'woof','walk/tile.json':`tile ${version}`,
+  };
+  return {sha,files};
+}
+/** One browser: a server that can be redeployed or unplugged, caches, and the worker. */
+function browser({quota=Infinity}={}){
+  const state={server:site(V1,'one'),online:true,log:[],down:null,after:null,open:[]};
+  const fetchFake=async(input,init={})=>{
+    const href=typeof input==='string'?input:input.url;
+    if(!state.online||state.down?.(href))throw TypeError('Failed to fetch');
+    state.log.push({href,cache:init.cache});
+    let response;
+    if(href.startsWith(lib))response=new Response('three '+href.slice(lib.length)+(href.endsWith('OrbitControls.js')?" from 'three'":''));
+    else{
+      let path=bare(href).slice(scope.length)||'./';
+      if(path==='index.html')path='./';
+      const body=path==='build.json'?JSON.stringify({sha:state.server.sha}):state.server.files[path];
+      response=body===undefined?new Response('<h1>404</h1>',{status:404,headers:{'content-type':'text/html'}})
+        :new Response(body,{headers:{'content-type':path==='./'?'text/html':'text/plain'}});
+    }
+    state.after?.(href);
+    return response;
+  };
+  const stores=new Map();
+  const size=()=>[...stores.values()].reduce((n,m)=>n+[...m.values()].reduce((a,v)=>a+v.body.length,0),0);
+  const caches={
+    async open(name){
+      if(!stores.has(name))stores.set(name,new Map());
+      const map=stores.get(name),url=k=>typeof k==='string'?k:k.url;
+      return {
+        async match(k){const v=map.get(url(k));return v&&new Response(v.body,{headers:v.headers});},
+        async put(k,response){
+          const body=await response.text();
+          if(size()+body.length>quota)throw Object.assign(Error('full'),{name:'QuotaExceededError'});
+          map.set(url(k),{body,headers:[...response.headers]});
+        },
+      };
+    },
+    async keys(){return [...stores.keys()];},
+    async delete(name){return stores.delete(name);},
+  };
+  let handlers;
+  function start(){   // the browser stops an idle worker: only the caches survive
+    handlers={};
+    vm.runInNewContext(source,{URL,Response,Request,Date,setTimeout,clearTimeout,console:{warn(){}},caches,fetch:fetchFake,
+      self:{registration:{scope},addEventListener:(k,v)=>handlers[k]=v,skipWaiting(){},
+        clients:{claim(){},matchAll:async()=>state.open.map(id=>({id}))}}});
+  }
+  start();
+  async function send(request,ids){
+    let answer;
+    handlers.fetch({request,...ids,respondWith:p=>answer=p});
+    return answer===undefined?fetchFake(request):answer;
+  }
+  let pages=0;
+  const tab={
+    stores,state,start,
+    /** A visit: the page and the id it is known by. */
+    async open(path=''){
+      const id='page'+(++pages);state.open.push(id);
+      const response=await send({url:at(path),method:'GET',mode:'navigate',headers:new Headers(),cache:'default'},
+        {clientId:'',resultingClientId:id});
+      const text=await response.text();
+      return {id,text,
+        async get(file,cache='default'){
+          const url=/^https:/.test(file)?file:at(file);
+          const r=await send({url,method:'GET',mode:'cors',headers:new Headers(),cache},{clientId:id,resultingClientId:''});
+          if(r.type==='error')throw TypeError('refused');
+          if(!r.ok)throw TypeError('status '+r.status);
+          return r.text();
+        }};
+    },
+    /** What the page sends once its picture is drawn. */
+    async keep(page,sha=state.server.sha){
+      let work;
+      handlers.message({data:{type:'home3d-keep',sha},source:{id:page.id},waitUntil:p=>work=p});
+      await work;
+    },
+    copies:()=>[...stores.keys()].filter(k=>k.startsWith('home3d-shell-')).map(k=>k.slice(13)),
+  };
+  return tab;
+}
+
+test('first visit saves the whole build: the page, what it names, the dog\'s packed model and three',async()=>{
+  const b=browser(),page=await b.open();
+  assert.match(page.text,/one/);
+  await b.keep(page);
+  const kept=[...b.stores.get('home3d-shell-'+V1).keys()];
+  for(const file of ['./','app.js','part.js','later_part.js','model.json','floor4_units.json','manifest.webmanifest',
+    'assets/packed/abc.bin','assets/voice.mp3','build.json','__complete__'])assert.ok(kept.includes(at(file)),file);
+  assert.ok(kept.includes(lib+'build/three.module.js'));
+  assert.ok(kept.includes(lib+'examples/jsm/controls/OrbitControls.js'));
+  assert.ok(!kept.includes(at('gone.js')),'a name that is not there is skipped');
+});
+
+test('second visit without a network opens home with its code, data and dogs',async()=>{
+  const b=browser();await b.keep(await b.open());
+  b.state.online=false;b.start();
+  for(const path of ['','index.html?v=abc','?device=ipad13']){
+    const page=await b.open(path);
+    assert.match(page.text,/one/);
+    assert.match(await page.get('app.js?core=1'),/one/);
+    assert.equal(await page.get('later_part.js?retry=5-1'),'later one');
+    assert.equal(await page.get('assets/packed/abc.bin?build='+V1),'dog');
+    assert.match(await page.get('build.json'),new RegExp(V1));
+    assert.match(await page.get(lib+'build/three.module.js'),/three/);
+  }
+});
+
+test('never saved and no network: the short offline page, not an error',async()=>{
+  const b=browser();b.state.online=false;
+  assert.match((await b.open()).text,/重新連線/);
+});
+
+test('new deploy while a tab is open: the tab keeps its build, and a reload is all new',async()=>{
+  const b=browser();await b.keep(await b.open());
+  const old=await b.open();
+  b.state.server=site(V2,'two');
+  assert.equal(await old.get('part.js'),'part one');
+  await assert.rejects(old.get('walk/tile.json'),'a file of another build is refused, never mixed in');
+  const fresh=await b.open();
+  assert.match(fresh.text,/two/);
+  assert.equal(await fresh.get('part.js'),'part two');
+  assert.equal(await fresh.get('walk/tile.json'),'tile two');
+});
+
+test('a first-visit tab is protected once its build is known, saved or not',async()=>{
+  const b=browser(),page=await b.open();
+  b.state.down=href=>href.endsWith('part.js')&&!href.endsWith('later_part.js');
+  await b.keep(page);                                   // the save fails half way
+  b.state.down=null;b.state.server=site(V2,'two');
+  await assert.rejects(page.get('part.js'));
+});
+
+test('new deploy between visits: the new one at once, never the saved old one',async()=>{
+  const b=browser();await b.keep(await b.open());
+  b.state.server=site(V2,'two');b.start();
+  const page=await b.open();
+  assert.match(page.text,/two/);
+  assert.equal(await page.get('part.js'),'part two');
+  // files are revalidated, so the browser's ten-minute HTTP cache cannot hand back the old ones
+  assert.equal(b.state.log.findLast(e=>e.href.endsWith('part.js')).cache,'no-cache');
+  await b.keep(page);
+  b.state.online=false;
+  assert.match((await b.open()).text,/two/);
+});
+
+test('only the newest build and one still open are stored',async()=>{
+  const b=browser();await b.keep(await b.open());
+  for(const [sha,name] of [[V2,'two'],[V3,'three']]){b.state.server=site(sha,name);await b.keep(await b.open());}
+  assert.deepEqual(b.copies().sort(),[V2,V3]);
+  b.stores.set('home3d-models-old',new Map());
+  b.state.open=[];b.state.server=site(V1,'one');await b.keep({id:'x'});
+  assert.ok(b.copies().length<=2);
+  assert.ok(!b.stores.has('home3d-models-old'));
+});
+
+test('an interrupted save is never used; the previous one still opens, and the next try finishes',async()=>{
+  const b=browser();await b.keep(await b.open());
+  b.state.server=site(V2,'two');
+  const page=await b.open();
+  b.state.down=href=>href.endsWith('later_part.js');
+  await b.keep(page);
+  assert.deepEqual(b.copies(),[V1]);
+  b.state.down=null;b.state.online=false;
+  assert.match((await b.open()).text,/one/);
+  b.state.online=true;await b.keep(await b.open());
+  b.state.online=false;
+  assert.match((await b.open()).text,/two/);
+});
+
+test('a save cut off with the worker (no completion mark) is not opened',async()=>{
+  const b=browser();
+  b.stores.set('home3d-shell-'+V1,new Map([[at('./'),{body:'half',headers:[]}]]));
+  assert.match((await b.open()).text,/one/);
+  b.state.online=false;
+  assert.match((await b.open()).text,/重新連線/);
+});
+
+test('a deploy in the middle of a save throws the save away',async()=>{
+  const b=browser(),page=await b.open();
+  b.state.after=href=>{if(href.endsWith('app.js?core=1')||href.endsWith('app.js'))b.state.server=site(V2,'two');};
+  await b.keep(page);
+  assert.deepEqual(b.copies(),[]);
+});
+
+test('storage full: the site still opens; an old copy is given up to make room for the new one',async()=>{
+  const none=browser({quota:100}),page=await none.open();
+  await none.keep(page);
+  assert.deepEqual(none.copies(),[]);
+  assert.match((await none.open()).text,/one/);
+  const measure=browser();await measure.keep(await measure.open());
+  const one=[...measure.stores.values()].reduce((n,m)=>n+[...m.values()].reduce((a,v)=>a+v.body.length,0),0);
+  const b=browser({quota:one*1.6});await b.keep(await b.open());
+  assert.deepEqual(b.copies(),[V1]);
+  b.state.server=site(V2,'two');await b.keep(await b.open());
+  assert.deepEqual(b.copies(),[V2]);
+});
+
+test('the ⟳ button: caches cleared and reload requests go to the network, which wins',async()=>{
+  const b=browser();await b.keep(await b.open());
+  const old=await b.open();
+  b.state.server=site(V2,'two');
+  assert.equal(await old.get('part.js','reload'),'part two');   // site_reload.js refreshing the HTTP cache
+  assert.match(await old.get('build.json?t=1'),new RegExp(V2));
+  for(const name of [...b.stores.keys()])b.stores.delete(name);
+  assert.match((await b.open('?v=2222222')).text,/two/);
+  // asking what is live must fail without a network, so the button keeps the saved copy
+  await b.keep(await b.open());b.state.online=false;
+  const offline=await b.open();
+  await assert.rejects(offline.get('build.json?t=2'));
+  assert.match(readFileSync(new URL('site_reload.js',import.meta.url),'utf8'),/if \(!sha\) \{ location\.reload\(\); return; \}/);
+});
+
+test('the page asks for the save only after its picture, with its build',async()=>{
+  const said=[];let draw;
+  const workers={register:async()=>{},ready:Promise.resolve({active:{postMessage:m=>said.push(m)}})};
+  const work=keepOffline({workers,drawn:()=>new Promise(r=>draw=r),build:async()=>({sha:V1})});
+  await new Promise(r=>setImmediate(r));
+  assert.equal(said.length,0);
+  draw();await work;
+  assert.deepEqual(said,[{type:'home3d-keep',sha:V1}]);
+});
+
+test('the real site: everything home, he and the dogs need is found, and the copy stays small',async()=>{
+  const root=new URL('./',import.meta.url);
+  let bytes=0;
+  const stored=new Set();
+  const fetchFake=async href=>{
+    href=String(typeof href==='string'?href:href.url);
+    if(href.startsWith(lib))return new Response('');
+    const path=bare(href).slice(scope.length)||'index.html',file=new URL(path,root);
+    if(path==='build.json')return new Response(JSON.stringify({sha:V1}));
+    if(!existsSync(file))return new Response('',{status:404});
+    return new Response(readFileSync(file),{headers:{'content-type':path==='index.html'?'text/html':'x'}});
+  };
+  const handlers={};
+  vm.runInNewContext(source,{URL,Response,Request,Date,setTimeout,clearTimeout,console,fetch:fetchFake,
+    caches:{keys:async()=>[],delete:async()=>true,open:async()=>({match:async k=>String(k).endsWith('build.json')
+      ?new Response(JSON.stringify({sha:V1})):undefined,put:async k=>{stored.add(String(k));}})},
+    self:{registration:{scope},addEventListener:(k,v)=>handlers[k]=v,clients:{matchAll:async()=>[]}}});
+  let work;
+  handlers.message({data:{type:'home3d-keep',sha:V1},source:{id:'p'},waitUntil:p=>work=p});
+  await work;
+  assert.ok(stored.has(at('__complete__')),'the save finished');
+  const {packed}=await import('./packed_models.js');
+  const later=JSON.parse(readFileSync(new URL('index.html',root),'utf8').match(/id="laterModules">(.*?)<\/script>/s)[1]);
+  for(const file of ['./','model.json','floor4_units.json','home_orientation.json','fpv.js','dog_rig.js','avatar_rig.js',
+    'asset_stream.js','nl_command.js','site_reload.js','world/world.js','walk3d/world.json','walk3d/stream250/base.json',
+    'assets/owner-v7-r5.bin','assets/owner-v7-r5-levels.bin','assets/dog_voices.mp3',
+    ...Object.values(packed).map(p=>'assets/'+p),...later.map(u=>bare(u))])assert.ok(stored.has(new URL(file,scope).href),file);
+  for(const key of stored)if(key.startsWith(scope)&&!key.endsWith('__complete__')&&!key.endsWith('__pins__')&&!key.endsWith('build.json'))
+    bytes+=statSync(new URL(key.slice(scope.length)||'index.html',root)).size;
+  console.log('offline copy:',stored.size,'files,',(bytes/1e6).toFixed(1),'MB without three');
+  assert.ok(bytes<20e6,String(bytes));
+});

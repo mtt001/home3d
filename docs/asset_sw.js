@@ -1,42 +1,253 @@
-// Home navigations are network-only. The worker itself carries a tiny offline shell.
-// Never cache a running app shell across deployments.
+// 離線也能開: one complete copy of the site per build (docs/build.json, written when Pages publishes).
+// - Online, a visit always asks for the live build first: the saved copy is used only when it IS that build.
+// - A page is tied to the build it opened with and never gets a file of another one: its saved copy, or
+//   the network after checking the live build is still the same (else the load fails and a reload fixes it).
+// - A copy counts only once every file is in and the build did not change meanwhile. Anything going wrong
+//   here falls back to the plain network.
+const SHELL='home3d-shell-',PINS='home3d-pins',OLD='home3d-models-';
+const scope=self.registration.scope;
+const THREE_URL='https://unpkg.com/three@0.160.0/';
+const at=path=>new URL(path,scope).href;
+const HOME=at('./'),BUILD=at('build.json'),DONE=at('__complete__'),PIN_KEY=at('__pins__');
+/** The one key a file is kept under: queries (?core=1, ?build=, ?retry=) name the same file of one build. */
+function keyOf(href){
+  const url=new URL(href);url.search='';url.hash='';
+  return url.href===at('index.html')?HOME:url.href;
+}
 const offline=`<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>3D Home ／ 離線</title><style>
+<title>3D Home・離線</title><style>
 body{background:#eff5f3;color:#143943;font:17px/1.6 system-ui;display:grid;place-items:center;min-height:90vh;margin:0}
 main{max-width:26rem;margin:24px;background:white;border-radius:24px;padding:28px}
 button{font:inherit;color:white;background:#08645d;border:0;border-radius:14px;min-height:48px;padding:8px 24px}
-</style><main><strong>3D Home　／　離線</strong><h1>等待網路連線</h1>
-<p>開啟 3D 場景需要網路。連線恢復後會自動重試。</p>
+</style><main><strong>3D Home・離線</strong><h1>等待網路連線</h1>
+<p>這台裝置還沒有存好離線版本。連線恢復後會自動重試。</p>
 <button onclick="location.reload()">重新連線</button></main>
 <script>addEventListener('online',()=>location.reload(),{once:true})</script></html>`;
-const prefix='home3d-models-';
+const offlinePage=()=>new Response(offline,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+
+// --- which build each open page belongs to (kept in a cache too: the worker is stopped between events)
+let pins;
+async function readPins(){
+  if(!pins)pins=(async()=>{
+    try{const hit=await (await caches.open(PINS)).match(PIN_KEY);if(hit)return await hit.json();}catch{}
+    return {};
+  })();
+  return pins;
+}
+async function savePins(){
+  try{await (await caches.open(PINS)).put(PIN_KEY,new Response(JSON.stringify(await readPins())));}catch{}
+}
+async function pin(id,sha){
+  if(!id||!sha)return;
+  (await readPins())[id]={sha,at:Date.now()};
+  await savePins();
+}
+
+// --- the live build
+const shaOf=async response=>{
+  try{const sha=String((await response.json()).sha||'');return /^[a-f0-9]{40}$/i.test(sha)?sha:'';}catch{return '';}
+};
+/** '' = the server answered without a build; null = no answer. */
+function ask(){
+  return fetch(BUILD+'?sw='+Date.now(),{cache:'no-store'}).then(r=>r.ok?shaOf(r):'',()=>null);
+}
+let asking;
+const liveNow=()=>asking??=ask().finally(()=>{asking=undefined;});
+const within=(promise,ms)=>new Promise(resolve=>{
+  const timer=setTimeout(()=>resolve(null),ms);
+  promise.then(value=>{clearTimeout(timer);resolve(value);});
+});
+
+// --- saved copies
+async function complete(sha){
+  try{
+    if(!sha||!(await caches.keys()).includes(SHELL+sha))return null;
+    const cache=await caches.open(SHELL+sha),done=await cache.match(DONE);
+    return done?{sha,cache,at:(await done.json()).at}:null;
+  }catch{return null;}
+}
+async function newest(){
+  let best=null;
+  try{
+    for(const name of await caches.keys())if(name.startsWith(SHELL)){
+      const copy=await complete(name.slice(SHELL.length));
+      if(copy&&(!best||copy.at>best.at))best=copy;
+    }
+  }catch{}
+  return best;
+}
+async function saved(copy,href){
+  try{return await copy?.cache.match(keyOf(href))||null;}catch{return null;}
+}
+/** Keeps the newest copy and at most one that an open page still uses. */
+async function prune(keep){
+  const all=await readPins();
+  let open=[];
+  try{open=(await self.clients.matchAll({type:'all',includeUncontrolled:true})).map(c=>c.id);}catch{}
+  for(const id of Object.keys(all))if(!open.includes(id)&&Date.now()-all[id].at>60000)delete all[id];
+  await savePins();
+  const used=Object.values(all).filter(p=>p.sha!==keep).sort((a,b)=>b.at-a.at)[0]?.sha;
+  for(const name of await caches.keys())
+    if(name.startsWith(OLD)||name.startsWith(SHELL)&&name!==SHELL+keep&&name!==SHELL+used)await caches.delete(name);
+}
+
+// --- making a copy: follow the page's own references, so no file list has to be kept by hand
+const LITERAL=/(["'`])([^"'`\s<>(){}$*]*[\w-]\.(?:m?js|json|css|webmanifest|png|svg|jpg|webp|bin|glb|mp3))(\?[^"'`\s${}]*)?\1/g;
+const IMPORTS=/(?:\bfrom|\bimport)\s*\(?\s*(["'])(three(?:\/addons\/[^"'\s]+)?|\.\.?\/[^"'\s]+)\1/g;
+/** The files a page or script names. `from` is its URL. */
+function references(text,from,packed){
+  const found=new Set();
+  const add=spec=>{
+    if(spec==='three')return found.add(THREE_URL+'build/three.module.js');
+    if(spec.startsWith('three/addons/'))return found.add(THREE_URL+'examples/jsm/'+spec.slice(13));
+    if(/^https?:/.test(spec)){if(spec.startsWith(THREE_URL))found.add(spec);return;}
+    if(/\.(test\.mjs|md|html)$/.test(spec)||spec.startsWith('references/')||spec.endsWith('build.json'))return;
+    let url;
+    if(/^\.\.?\//.test(spec))url=new URL(spec,from).href;
+    else if(!spec.includes('/')&&/\.(bin|mp3|webp)$/.test(spec))url=at('assets/'+spec);
+    else url=at(spec);
+    // The page loads the small form of a model (asset_stream.js), not the file named in the code.
+    if(url.endsWith('.glb')&&!url.endsWith('.opt.glb')){
+      const small=url.slice(0,-4)+'.opt.glb',pack=packed[small.slice(at('assets/').length)];
+      url=pack?at('assets/'+pack):small;
+    }
+    if(url.startsWith(scope)||url.startsWith(THREE_URL))found.add(url);
+  };
+  for(const m of text.matchAll(LITERAL))add(m[2]);
+  for(const m of text.matchAll(IMPORTS))add(m[2]);
+  return found;
+}
+async function fill(cache){
+  const get=url=>fetch(url,{cache:'no-cache'});
+  const packed={};
+  const table=await get(at('packed_models.js'));
+  if(table.ok)for(const m of (await table.text()).matchAll(/"([^"]+\.opt\.glb)":\s*"([^"]+\.bin)"/g))packed[m[1]]=m[2];
+  const needed=new Set([HOME,at('model.json'),at('floor4_units.json'),THREE_URL+'build/three.module.js']);
+  const queue=[...needed],seen=new Set(queue);
+  let failed;
+  async function one(url){
+    const response=await get(url);
+    if(response.status===404&&!needed.has(url))return;   // a name in a comment, or built from parts
+    const html=response.headers.get('content-type')?.includes('text/html');
+    if(response.status!==200||html&&url!==HOME)throw Error('offline copy: '+response.status+' '+url);
+    if(url===HOME||/\.m?js$/.test(url)){
+      for(const next of references(await response.clone().text(),url,packed)){
+        const key=keyOf(next);
+        if(!seen.has(key)){seen.add(key);queue.push(key);}
+      }
+    }
+    await cache.put(url,response);
+  }
+  // Four at a time, so the page being looked at keeps its share of the line.
+  let busy=0;
+  await new Promise(resolve=>{
+    const next=()=>{
+      if(!busy&&(failed||!queue.length))return resolve();
+      while(!failed&&busy<4&&queue.length){
+        busy++;
+        one(queue.shift()).catch(error=>{failed??=error;}).finally(()=>{busy--;next();});
+      }
+    };
+    next();
+  });
+  if(failed)throw failed;
+}
+async function install(){
+  const sha=await liveNow();
+  if(!sha)return false;
+  if(await complete(sha))return true;
+  const name=SHELL+sha;
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      await caches.delete(name);
+      const cache=await caches.open(name);
+      await fill(cache);
+      // The build changed while we were reading: these files may be of two versions.
+      if(await ask()!==sha)break;
+      await cache.put(BUILD,new Response(await (await fetch(BUILD+'?sw='+Date.now(),{cache:'no-store'})).text(),
+        {headers:{'Content-Type':'application/json'}}));
+      if((await (await cache.match(BUILD)).json()).sha!==sha)break;
+      await cache.put(DONE,new Response(JSON.stringify({at:Date.now()})));
+      await prune(sha);
+      return true;
+    }catch(error){
+      console.warn(error);
+      if(error?.name!=='QuotaExceededError')break;
+      // No room for two: drop the older copy and try once more.
+      try{for(const other of await caches.keys())if(other.startsWith(SHELL)||other.startsWith(OLD))await caches.delete(other);}catch{}
+    }
+  }
+  try{await caches.delete(name);}catch{}
+  return false;
+}
+let installing;
+const keep=()=>installing??=install().catch(()=>false).finally(()=>{installing=undefined;});
+
+// --- answering
+async function page(event){
+  const request=event.request;
+  // A slow line waits; only no line at all (or a very long silence) opens the saved copy.
+  const sha=await within(ask(),8000);
+  if(sha){
+    const copy=await complete(sha),hit=await saved(copy,HOME);
+    if(hit){await pin(event.resultingClientId,sha);return hit;}
+  }
+  try{
+    const response=await fetch(request,{cache:'no-cache'});
+    if(response.status<500){
+      if(sha)await pin(event.resultingClientId,sha);
+      return response;
+    }
+  }catch{}
+  const copy=await newest(),hit=await saved(copy,HOME);
+  if(!hit)return offlinePage();
+  await pin(event.resultingClientId,copy.sha);
+  return hit;
+}
+async function file(event){
+  const request=event.request;
+  let mine,copy;
+  try{
+    mine=(await readPins())[event.clientId]?.sha;
+    // A worker the page starts belongs to the page's build.
+    if(mine&&event.resultingClientId)await pin(event.resultingClientId,mine);
+    copy=mine?await complete(mine):null;
+  }catch{}
+  const hit=await saved(copy,request.url);
+  if(hit)return hit;
+  const library=request.url.startsWith(THREE_URL);   // its address carries its version
+  let response;
+  try{response=await (library?fetch(request):fetch(request,{cache:'no-cache'}));}
+  catch(error){
+    const spare=mine?null:await saved(await newest(),request.url);
+    if(spare)return spare;
+    throw error;
+  }
+  if(mine&&!library){
+    const live=await liveNow();
+    if(live&&live!==mine)return Response.error();   // a newer build: never mix it into this page
+  }
+  return response;
+}
+self.addEventListener('install',()=>self.skipWaiting?.());
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
+self.addEventListener('message',event=>{
+  if(event.data?.type!=='home3d-keep')return;
+  event.waitUntil((async()=>{
+    const id=event.source?.id,sha=event.data.sha;
+    if(id&&!(await readPins())[id])await pin(id,sha);   // the first visit: opened before this worker
+    await keep();
+  })());
+});
 self.addEventListener('fetch',event=>{
-  const request=event.request,url=new URL(request.url),sha=url.searchParams.get('build');
-  if(request.method==='GET'&&request.mode==='navigate'&&
-      ['./','index.html'].some(path=>new URL(path,self.registration.scope).href===url.origin+url.pathname)){
-    event.respondWith(fetch(request).catch(()=>new Response(offline,{headers:{
-      'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'
-    }})));
+  const request=event.request,url=new URL(request.url);
+  if(request.method!=='GET'||request.headers.has('range')||request.cache==='reload')return;
+  if(request.mode==='navigate'){
+    if(keyOf(request.url)===HOME)event.respondWith(page(event));
     return;
   }
-  if(request.method!=='GET'||request.headers.has('range')||!/^([a-f0-9]{40})$/i.test(sha)||
-     !url.href.startsWith(new URL('assets/',self.registration.scope).href)||!(url.pathname.endsWith('.opt.glb')||/\/packed\/[0-9a-f]{16}\.bin$/.test(url.pathname)))return;
-  event.respondWith((async()=>{
-    let cache;
-    try{
-      cache=await caches.open(prefix+sha);
-      const hit=await cache.match(request);
-      if(hit)return hit;
-    }catch{}
-    const response=await fetch(request);
-    if(cache&&response.status===200&&!response.headers.get('content-type')?.includes('text/html')){
-      try{
-        await cache.put(request,response.clone());
-        for(const key of await caches.keys())if(key.startsWith(prefix)&&key!==prefix+sha)await caches.delete(key);
-      }catch{/* quota or private browsing */}
-    }
-    return response;
-  })());
+  // build.json with a query asks what is live now (the ⟳ button): the network alone may answer.
+  if(!(url.href.startsWith(scope)||url.href.startsWith(THREE_URL))||keyOf(url.href)===BUILD&&url.search)return;
+  event.respondWith(file(event));
 });

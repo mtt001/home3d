@@ -16,8 +16,10 @@ if (inside) {
 const buttons = [button, inside].filter(Boolean);
 const readSha = () => fetch(`build.json?t=${Date.now()}`, { cache: 'no-store' })
   .then(r => (r.ok ? r.json() : null)).then(b => String(b?.sha || '').trim()).catch(() => '');
+// Without a query: the build of the page on screen (asset_sw.js answers from its saved copy).
 let loadedSha = '';
-readSha().then(sha => { loadedSha = sha; });
+fetch('build.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null))
+  .then(b => { loadedSha = String(b?.sha || '').trim(); }).catch(() => {});
 
 async function checkForUpdate() {
   const sha = await readSha();
@@ -34,6 +36,8 @@ async function reloadLatest() {
   reloadLatest.started = true;
   for (const b of buttons) b.classList.add('spinning');
   const sha = await readSha();
+  // No network: keep the saved copy, it is all there is.
+  if (!sha) { location.reload(); return; }
   const url = new URL(location.href);
   url.searchParams.set('v', sha ? sha.slice(0, 7) : String(Date.now()));
   if ('caches' in window) { try { for (const k of await caches.keys()) await caches.delete(k); } catch {} }
