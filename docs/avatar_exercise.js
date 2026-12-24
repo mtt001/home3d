@@ -741,10 +741,16 @@ export function movePose(out, move, t) {
       const middle = 1 - sm((Math.abs(hand.s - pose.shift) - 12) / 15);
       const height = sm((hand.u - pose.pu + 5) / 14) * (1 - sm((hand.u - pose.pu - 51) / 14));
       const clearance = Math.max(0, chestF + 15 - hand.f);
-      hand.f += clearance * middle * height;
+      // Neighbouring forms share a keyframe. Ease in and out at that
+      // boundary, and let the wrist follow the redirected forearm.
+      const flow=isFlow(move.id);
+      const fade=flow ? sm(Math.min(t,move.seconds-t)/.9) : 1;
+      const offset=clearance * middle * height * fade;
+      hand.f += offset;
+      if(flow)hand.turn *= 1-.5*middle*height*fade;
       const guide = move.id === 'yoWarrior'
         ? sm((hand.u - pose.pu - 28) / 24)
-        : middle * height;
+        : middle * height * fade;
       const old = (hand.ew ?? 0) * (1 - guide);
       const weight = old + guide;
       if (weight > 0) {
@@ -1134,7 +1140,9 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     // Half speed and back. The 180 beat of the slow jog is never slowed.
     else if ((command==='rate' || command==='slow' || command==='normal') && routine!==JOG) {
       const slow=command==='slow' || command==='rate' && playback.rate===1;
-      if (slow && playback.rate!==.5) {
+      // Legacy rate toggles in place, even when paused. Only a demo rewinds.
+      if (command==='slow' && playback.rate!==.5) {
+        playback.paused=false;
         const move=routine[stage], span=move.repTime || Math.min(4,moveLength(move));
         // Demonstrate one complete cycle from its start, then continue the
         // current set at normal speed. Holds get a four-second preview.
@@ -1147,7 +1155,8 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     }
     else if (command==='repeat' && course) {
       if (routine===JOG) return false;
-      resumeNormal(); t=0; prepare(routine[stage]);
+      if(slowUntil)resumeNormal();
+      playback.paused=false; t=0; prepare(routine[stage]);
     }
     else if (course) {
       if (command!=='next' || course.phase>=blocks.length-1) return false;
@@ -1191,7 +1200,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       return {label:`原地超慢跑・${elapsed}・${count} 步`,count,total:SPM,
         direction:count?(count%2?'左':'右'):'預備',tip:jogTips[Math.floor(seconds/8)%jogTips.length]};
     }
-    if(isStretch(routine)){
+    if(isStretch(routine)||routine===AREAS.stretch.moves){
       const {side,left,edge,remaining}=stretchPhase(move,time);
       const direction=move.paired?(side?'右側':'左側'):'';
       const reach=move.id==='triceps'?3.12:move.id==='adductor'?3.26:move.id==='hipFront'?2.74:2;
@@ -1240,7 +1249,8 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     if(programs.has(id)&&next===routine)return false;
     const index = next!==routine?0:routine.findIndex((m) => m.id === id);
     if (!running || ending || index < 0) return false;
-    resumeNormal();
+    playback.paused=false;
+    if(next!==routine||slowUntil)resumeNormal();
     routine=next; stage=index; t=0; jogRemainder=0; prepare(routine[stage]);
     return true;
   }
@@ -1338,7 +1348,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     if (passage && trans >= 1) passage.arrived = true;
     if (trans >= 1) {
       copyPose(pose,target);
-      const limit = (isStretch(routine) || (floor && move.id === 'rest')) && releaseAt.get(move.id);
+      const limit = (isStretch(routine) || routine===AREAS.stretch.moves || (floor && move.id === 'rest')) && releaseAt.get(move.id);
       if(limit) {
         const {side,edge}=stretchPhase(move,tm);
         recovery.source=edge>.08?move:null;

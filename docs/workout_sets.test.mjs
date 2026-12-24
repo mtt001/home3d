@@ -82,3 +82,17 @@ test('slow jog remains at 180 steps per minute',()=>{
   assert.equal(ex.state.total,180);
   assert.equal(workoutPulse(ex.state,ex.routine[0]),null);
 });
+
+test('a paused stretch can be demonstrated and retains its countdown',()=>{
+  const ex=start('stretch-area-set');
+  tick(ex,60);
+  assert.ok(ex.coach('pause'));
+  assert.ok(ex.coach('slow'));
+  let s=tick(ex,90);
+  assert.equal(s.playback.paused,false);
+  assert.equal(s.playback.rate,.5);
+  const remaining=s.count;
+  s=tick(ex,50);
+  assert.ok(s.count<remaining);
+  assert.equal(s.area,'stretch');
+});

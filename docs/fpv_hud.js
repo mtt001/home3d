@@ -526,7 +526,8 @@ export function createHUD({ host, getActions = () => ({}) }) {
     if(areas){
       areas.hidden=!!c || !['fitness','area'].includes(state.program);
       for(const b of areas.querySelectorAll('button'))
-        b.setAttribute('aria-pressed',String(b.dataset.move===(state.area==='stretch'?'stretch-area':state.area)+'-set'));
+        if(areas.dataset.choice!==(state.area||''))b.setAttribute('aria-pressed',String(b.dataset.move===(state.area==='stretch'?'stretch-area':state.area)+'-set'));
+      areas.dataset.choice=state.area||'';
     }
     const key = (c ? 'course-' + c.minutes + '-' : '') + moves.map(m => m.id).join();
     if (key !== wpKey) {
@@ -577,8 +578,11 @@ export function createHUD({ host, getActions = () => ({}) }) {
     const paused=!!playback?.paused, slow=playback?.rate===.5;
     const bpm=soundPanel?.querySelector('span');
     const currentMove=moves.find(m=>m.id===state.move);
-    if(bpm && currentMove) bpm.textContent=state.program==='jog'?'180 BPM':
-      Math.round(60*(playback?.rate||1)/(currentMove.repTime?currentMove.repTime/2:1))+' BPM';
+    if(bpm && currentMove && !soundPanel.hidden){
+      const label=state.program==='jog'?'180 BPM':
+        Math.round(60*(playback?.rate||1)/(currentMove.repTime?currentMove.repTime/2:1))+' BPM';
+      if(bpm.textContent!==label)bpm.textContent=label;
+    }
     const mode=playback ? state.program+'-'+paused+'-'+slow+'-'+!!c+'-'+(c?.phase??'') : 'off';
     if (mode!==playbackKey) {
       playbackKey=mode;
@@ -624,7 +628,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     const count = state.preparing ? '準備' : state.series==='warmup'
       ? state.move==='warmMarch' ? Math.floor(state.count/60)+':'+String(state.count%60).padStart(2,'0')
         : (state.direction||'')+' '+state.count+'/'+state.total
-      : state.program==='jog' ? state.direction : state.program==='stretch' ? `${state.direction||''} ${state.count}s` : state.move === 'plank' || state.move === 'rest' ? `${state.count}/${state.total} s` : `${state.count}/${state.total}`;
+      : state.program==='jog' ? state.direction : (state.program==='stretch'||state.area==='stretch') ? `${state.direction||''} ${state.count}s` : state.move === 'plank' || state.move === 'rest' ? `${state.count}/${state.total} s` : `${state.count}/${state.total}`;
     if (state.move !== wpCurrent) {
       for (const [id, row] of wpRows) {
         const on = id === state.move;

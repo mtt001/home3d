@@ -635,19 +635,19 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         return;
       }
       if (workout.phase==='on' && command==='finish' && exercise.state.course) return toggleWorkout();
+      if (command==='rate') command=exercise.state.playback?.rate===.5?'normal':'slow';
       if (workout.phase !== 'on' || !exercise.coach?.(command)) return;
       const s=exercise.state;
-      if (command==='slow' || command==='rate' && s.playback?.rate===.5) {
+      if (command==='slow') {
         wantsBeat=true;
         previewBeat=!s.area && s.program!=='jog' && !s.course;
         if (beat) beat.arm?.();
         else { if (!appMuted) unlockAudio(); prepareBeat(); }
       }
-      if (command==='repeat' || command==='next' || command==='pause' || command==='normal' || command==='rate' || command==='slow')
+      if (command==='repeat' || command==='next' || command==='pause' || command==='normal' || command==='slow')
         beat?.suspend?.();
       if (s.program==='jog') {
-        if (command==='repeat' || command==='next') beat?.suspend?.();
-        else if (command==='pause') {
+        if (command==='pause') {
           if (s.playback?.paused) beat?.suspend?.();
           else { beat?.arm?.(); beat?.update?.(s); }
         }
@@ -655,6 +655,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     },
     workoutGo:(id) => {
       if (workout.phase !== 'on' || !exercise.goTo(id)) return;
+      previewBeat=false; workoutPulseKey='';
       wantsBeat = id === 'jog-set' || id === 'jog' || !!exercise.state.course || /^(upper|core|legs|stretch-area)-set$/.test(id);
       if (wantsBeat) {
         // The context must be unlocked in the user gesture, even on a cold load.
@@ -798,7 +799,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     if (workout.phase === 'on' && exercise.state.course) workoutNotice();
     if (workout.phase === 'on') exercise.stop();
     else if (workout.phase !== 'off') exercise.reset();
-    wantsBeat = false; beat?.release?.();
+    wantsBeat = previewBeat = false; workoutPulseKey=''; beat?.release?.();
     if (!exercise.rising) lastWorkoutMove = null;
     workout = {phase:'off', spot:null};
     host.dataset.fpvWorkout = '';
@@ -1261,7 +1262,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     resumeFrame = false;
     if (wantsBeat && exState.program !== 'jog' && (!exState.course || exState.playback?.rate===.5)) {
       const move=exercise.routine.find(m=>m.id===exState.move);
-      const pulse=ExerciseSets.workoutPulse(exState,move);
+      const pulse=ExerciseSets.workoutPulse?.(exState,move);
       const key=pulse ? [exState.move,exState.playback?.rate].join('|') : '';
       if (key!==workoutPulseKey) { beat?.suspend?.(); workoutPulseKey=key; }
       if (pulse) beat?.update?.(pulse);
