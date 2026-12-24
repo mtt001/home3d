@@ -822,6 +822,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const landPads=legs.map(()=>new THREE.Vector3());
   const lastRoot={x:null,z:0};let inPlace=0,gaitWas=null;
   const locks=legs.map(()=>new THREE.Vector3()),paw=new THREE.Vector3(),targetPaw=new THREE.Vector3();
+  // Not travelling (turning on the spot, or just stopped): each paw stays where it is on the floor and is
+  // picked up and put down again, one at a time, when the body has turned or settled away from it.
+  const feet=legs.map(()=>({on:false,known:false,x:0,z:0,t:0,fx:0,fz:0,lx:0,lz:0,hx:0,hz:0})),STEP_S=.1,STEP_AT=1.4,STEP_MOST=13;
   const toPlan=new THREE.Matrix4(),toBody=new THREE.Matrix4();
   const rollUp=new THREE.Vector3(),rollInverse=new THREE.Matrix4();
   let gallop=0,trot=0,turn=0,appendageTurn=0,previousYaw=null,wasFlying=false,impact=0,jumping=false,kicked=0;
@@ -880,7 +883,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const cycleOut={x:0,lift:0,swing:0};
   const tailRest=tail.position.y,tailHome=tail.position.clone();
   const express=expression(isSara);
-  let streetLook=0,pairLean=0,pairYaw=0,pairPitch=0,pivotWeight=0,pivotAngle=0,stepTurn=0,turned=0;
+  let streetLook=0,pairLean=0,pairYaw=0,pairPitch=0,pivotWeight=0,pivotAngle=0,stepTurn=0;
   // Steps: a small terrier takes a flight in a two-beat bound, the fore pair onto a tread and the
   // hind pair after it. Everything is a function of where the dog is along the flight, so every
   // landing is a real tread, and the body is carried by the legs instead of the legs reaching for it.
@@ -1046,9 +1049,10 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(Number.isFinite(pose.heading)){
       // A dog swings round, it does not flip: a heading that changes all at once (at a bowl, a doorway) is
       // turned to over a few frames. Turning that is already gradual, a jump or a new place pass through.
-      const turnBy=wrapAngle(-pose.heading-root.rotation.y),most=7*dt;
+      const travels=(pose.state==='walk'||pose.state==='chase')&&pose.speed>=8;
+      const turnBy=wrapAngle(-pose.heading-root.rotation.y),most=(travels?7:3.6)*dt;
       if(!headingSet||dt<=0||jumped||pose.jump||pose.standImmediate||Math.abs(turnBy)<=most)swinging=false;
-      else if(Math.abs(turnBy)>.3)swinging=true;
+      else if(Math.abs(turnBy)>(travels?.3:most))swinging=true;
       root.rotation.y=swinging?root.rotation.y+Math.sign(turnBy)*most:-pose.heading;
       headingSet=true;
     }
@@ -1088,7 +1092,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const onSpot=(state==='stand'||state==='idle')&&!pose.sofa&&!pose.activity&&!pose.tug&&!pose.playMood&&Math.abs(turn)>.19;
     stepTurn+=((onSpot?1:0)-stepTurn)*(dt>0?1-Math.exp(-dt*(onSpot?19:9)):0);
     if(pose.standImmediate)stepTurn=0;
-    if(stepTurn>.001)turned-=clamp(turnRate,-7,7)*dt;
     if(onSpot)standTime=0;
     const descending=pose.sofa==='downhill'&&flying;
     const inAir=flying&&(!descending||flight<.9);
@@ -1364,12 +1367,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const pivoting=paired&&Number.isFinite(pose.pivot);
     if(pivoting)pivotAngle=pose.pivot;
     pivotWeight+=((pivoting?1:0)-pivotWeight)*(1-Math.exp(-dt*16));
-    if((nest&&beat<6)||pivotWeight>.001||stepTurn>.001){
+    if((nest&&beat<6)||pivotWeight>.001){
       // Alternate diagonal pairs. Counter-rotate around the plan anchor
       // through stance, then return the raised paw to its next footprint.
-      const own=!nest&&stepTurn>pivotWeight;
-      const angle=nest?nesting(beat):own?turned:pivotAngle,stride=Math.PI/8;
-      const strength=nest?1:own?stepTurn:pivotWeight;
+      const angle=nest?nesting(beat):pivotAngle,stride=Math.PI/8;
+      const strength=nest?1:pivotWeight;
       for(const [i,{hip}] of legs.entries()){
         const u=((angle/stride+(i===0||i===3?0:.5))%1+1)%1;
         const swing=Math.max(0,(u-.5)*2);
@@ -1397,12 +1399,27 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       for(let i=0;i<4;i++){locks[i].x-=bx;locks[i].z-=bz;recovery[i].from.x-=bx;recovery[i].from.z-=bz;}
     }
     gaitWas=gaitAcc;
+    const still=!(moving&&speed>=8)&&(moving||state==='stand'||state==='idle'||state==='eat'&&!!pose.mealBite)&&!pose.pawFloor&&
+      !flying&&!crouch&&folded<.01&&sitAmt<.02&&!pose.sofa&&!pose.activity&&!pose.tug&&!nest&&pivotWeight<.001&&!(impact>0)&&
+      !pose.standImmediate&&!jumped&&dt>0;
+    // Setting off: the gait takes each paw from where it stands.
+    if(!still)for(let i=0;i<4;i++){
+      const foot=feet[i],{hip,front}=legs[i];
+      if(!foot.on)continue;
+      foot.on=false;
+      hip.updateMatrix();
+      paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
+      if((foot.x-paw.x)**2+(foot.z-paw.z)**2<(STEP_MOST*2)**2&&!flying&&!jumped){
+        locks[i].set(foot.x,paw.y,foot.z);marked[i]=true;recovery[i].t=0;
+        recovery[i].offset.copy(targetPaw.copy(locks[i]).applyMatrix4(toBody)).sub(solePoint.copy(paw).applyMatrix4(toBody));
+      }
+    }
     for(let i=0;i<4;i++){
       const {hip,front,planted}=legs[i];
       const step=recovery[i];
       // Treads (`pawFloor`) keep their own, older handling; everything else here is for the ground.
       const flat=!pose.pawFloor;
-      const onFoot=moving&&stepTurn<.1&&moveBlend>(flat?.05:.3)&&!flying&&!crouch&&folded<.01;
+      const onFoot=moving&&!still&&moveBlend>(flat?.05:.3)&&!flying&&!crouch&&folded<.01;
       if(!onFoot){marked[i]=contacts[i]=false;step.t=step.carry=0;step.lifted=false;continue;}
       const drop=soleDrop(i,legs[i].swing);
       hip.updateMatrix();
@@ -1468,9 +1485,39 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       step.offset.copy(targetPaw).sub(paw.applyMatrix4(toBody)).clampLength(0,pose.pawFloor?11:14-8*smoothstep(100,150,speed));
       hip.position.add(step.offset);
     }
+    for(let i=0;i<4;i++){
+      const foot=feet[i],{hip,front}=legs[i];
+      if(!still)continue;
+      hip.updateMatrix();
+      paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
+      if(!foot.on){
+        const from=foot.known&&(foot.lx-paw.x)**2+(foot.lz-paw.z)**2<(STEP_MOST*2)**2;
+        foot.on=true;foot.t=0;foot.x=from?foot.lx:paw.x;foot.z=from?foot.lz:paw.z;foot.hx=paw.x;foot.hz=paw.z;
+      }
+      // Where the paw is wanted, and where that will be when a step taken now lands.
+      const aheadX=paw.x+(paw.x-foot.hx)/dt*STEP_S*.6,aheadZ=paw.z+(paw.z-foot.hz)/dt*STEP_S*.6;
+      foot.hx=paw.x;foot.hz=paw.z;
+      const off=Math.hypot(foot.x-paw.x,foot.z-paw.z);
+      // One paw at a time, or a diagonal pair when the other is being left behind.
+      const busy=feet.some((f,j)=>j!==i&&f.on&&f.t>0&&(i+j!==3||off<STEP_MOST*.5));
+      if(!(foot.t>0)&&off>STEP_AT&&!busy){foot.t=STEP_S;foot.fx=foot.x;foot.fz=foot.z;}
+      let lift=0;
+      if(foot.t>0){
+        foot.t=Math.max(0,foot.t-dt);
+        const k=1-foot.t/STEP_S,across=smoothstep(.15,.85,k);
+        foot.x=foot.fx+(aheadX-foot.fx)*across;foot.z=foot.fz+(aheadZ-foot.fz)*across;
+        lift=2.4*Math.sin(Math.PI*Math.min(1,k*.9+.05));
+      }
+      contacts[i]=!(foot.t>0);
+      // On the floor whatever the gait pose under it was doing.
+      rollUp.set(0,1,0).applyQuaternion(root.quaternion);
+      const floor=root.position.y+.1+clamp(-(rollUp.x*(foot.x-root.position.x)+rollUp.z*(foot.z-root.position.z))/rollUp.y,-10,10)+soleDrop(i,legs[i].swing);
+      targetPaw.set(foot.x,Math.min(paw.y,floor+.3)+lift,foot.z).applyMatrix4(toBody);
+      hip.position.add(targetPaw.sub(paw.applyMatrix4(toBody)));
+    }
     // A hip only slides a little, or the leg comes away from the body. The rest of the way to the
     // paw's place is taken by turning the leg (and lengthening it a little) from the joint.
-    if(!pose.pawFloor&&moving&&!flying&&!crouch&&folded<.01)for(let i=0;i<4;i++){
+    if(!pose.pawFloor&&(moving||still)&&!flying&&!crouch&&folded<.01)for(let i=0;i<4;i++){
       const leg=legs[i].hip,dx=leg.position.x-baseHip[i].x,dz=leg.position.z-baseHip[i].z,far=Math.hypot(dx,dz);
       if(far<=HIP_PLAY)continue;
       const over=1-HIP_PLAY/far,px=w*(legs[i].front?.045:-.023),long=h*.401*leg.scale.y;
@@ -1496,6 +1543,17 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       }
     }
     if(!flying&&!crouch&&folded<.01) bound(dt,pose,moving,speed);
+    body.updateWorldMatrix(true,true);
+    for(let i=0;i<4;i++){
+      paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(legs[i].hip.matrixWorld);
+      // A leg turned far to reach its print stops short of the floor: set the whole leg down onto it.
+      const high=paw.y-root.position.y-2.2,axis=body.matrixWorld.elements[5];
+      if(contacts[i]&&level&&!pose.pawFloor&&(speed<8||speed<45&&Math.abs(legs[i].hip.rotation.z)>.6)&&high>0&&axis>.5){
+        legs[i].hip.position.y-=Math.min(high+.5,3)/axis;legs[i].hip.updateWorldMatrix(false,true);
+        paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(legs[i].hip.matrixWorld);
+      }
+      feet[i].known=true;feet[i].lx=paw.x;feet[i].lz=paw.z;
+    }
     // The seat elevation is already on root. Keep the pads still as the
     // sleeping torso breathes and curls. Use world Y to include parent scaling.
     if(!moving&&(pose.activity==='backStretch'||pose.activity==='shake'||folded>.001||watching||crouch||flying||impact>0||state==='sit'||sitAmt>.02)){

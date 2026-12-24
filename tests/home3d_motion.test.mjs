@@ -84,6 +84,40 @@ test('dog foot slide: a planted paw stays put during stance (under 1 cm drift), 
   }
 });
 
+test('dog foot slide, turning: pivoting on the spot and cornering re-plant the paws instead of dragging them', { skip }, () => {
+  for (const dog of dogs) {
+    const rig = makeDogRig(THREE, dog);
+    const w = Number(dog.w) || 24, h = Number(dog.h) || 42;
+    const hips = ['front-near-hip', 'front-far-hip', 'rear-near-hip', 'rear-far-hip'].map(nm => rig.root.getObjectByName(nm));
+    let phase = 0, x = 0, y = 0, heading = 0, dragged = 0, drift = 0, lifts = 0;
+    const last = [], held = [];
+    for (let i = 0; i < 480; i++) {
+      // Walk, corner while walking, stop, turn right round on the spot (as the brain does before a reversal), stand.
+      const speed = i < 200 ? 56 : 0;
+      if (i >= 120 && i < 150) heading += Math.PI / 2 / 30;
+      if (i >= 240 && i < 280) heading += 4.8 * DT;
+      phase += speed * DT / STRIDE * Math.PI * 2; x += speed * DT * Math.cos(heading); y += speed * DT * Math.sin(heading);
+      rig.update(DT, { state: i < 200 || (i >= 240 && i < 280) ? 'chase' : 'stand', speed, phase, x, y, heading });
+      rig.root.updateMatrixWorld(true);
+      hips.forEach((hp, k) => {
+        const p = new THREE.Vector3(w * (k < 2 ? .045 : -.023), -h * .401, 0).applyMatrix4(hp.matrixWorld);
+        const planted = rig.root.userData.pawContacts[k];
+        if (i > 240 && i < 340) {
+          if (last[k] && p.y < .8 && last[k].y < .8) dragged = Math.max(dragged, Math.hypot(p.x - last[k].x, p.z - last[k].z));
+          if (p.y > 1.2 && last[k] && last[k].y <= 1.2) lifts++;
+        }
+        last[k] = p;
+        if (!planted) { held[k] = null; return; }
+        held[k] ??= p;
+        if (i > 120) drift = Math.max(drift, Math.hypot(p.x - held[k].x, p.z - held[k].z));
+      });
+    }
+    assert.ok(lifts >= 4, `${dog.name}: paws picked up while turning ${lifts}`);
+    assert.ok(dragged < 1.0, `${dog.name}: a paw on the floor moved ${dragged.toFixed(2)} cm in one frame`);
+    assert.ok(drift < 1.5, `${dog.name}: planted paw drift ${drift.toFixed(2)} cm`);
+  }
+});
+
 test('dog transitions are blended: stand to down is smooth, starts from rest and does not overshoot', { skip }, () => {
   const rig = makeDogRig(THREE, dogs[0]);
   const body = rig.root.getObjectByName('body');
