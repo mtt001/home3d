@@ -583,6 +583,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     down:{bodyY:-h*.20,bodyZ:-.025,front:1.25,rear:.92},
     sit:{bodyY:-h*.105,bodyZ:F.sitPitch,front:.05-F.sitPitch,rear:F.sitRear},
     stretch:{bodyY:-h*.15,bodyZ:-.42,front:1.36,rear:-.16},
+    eat:{bodyY:-h*.06,bodyZ:-.30,front:.34,rear:.04},
   };
   const setBodyPose=(y,z)=>{body.rotation.z=z;body.position.set(Math.sin(z)*pivotY,y+pivotY*(1-Math.cos(z)),0);};
   // Lowest world point of a part. Each geometry is cut into short runs of vertices with their own
@@ -661,7 +662,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const legLen=legs.map((_,i)=>Math.max(8,baseHip[i].y+floorOffsets.stand[i]-.25));
   // Where each paw's sole stands, in the dog's own space (the jump below plants them from here).
   const restPaw=legs.map(({front},i)=>({x:baseHip[i].x+w*(front?.045:-.023),y:baseHip[i].y+floorOffsets.stand[i]-h*.401}));
-  let poseBlend={bodyY:0,bodyZ:0,headZ:0,headY:h*F.headStand,front:0,rear:0};
+  let poseBlend={bodyY:0,bodyZ:0,headZ:0,headX:0,headY:h*F.headStand,front:0,rear:0};
   // Second-order (critically damped) pose follow: a state change eases in and out, no velocity pop.
   const poseSpring={};for(const key of Object.keys(poseBlend))poseSpring[key]=Motion.makeSpring(poseBlend[key]);
   // Secondary motion: tail follow-through, chest breathing, acceleration lean, yawn, head look pitch.
@@ -1092,12 +1093,13 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(pose.standImmediate) moveBlend=stairsBlend=0;
     const reach=strideNow*duty/2*(1+.25*stairsBlend);
     const stretchAmount=state==='stretch'?1:0;
-    const posed=poseTargets[state==='rest'?'down':state]||poseTargets.stand;
+    const posed=state==='eat'&&pose.mealBite?poseTargets.stand:poseTargets[state==='rest'?'down':state]||poseTargets.stand;
     const targets={
       bodyY:state==='stretch'?posed.bodyY*stretchAmount:posed.bodyY,
       bodyZ:state==='stretch'?posed.bodyZ*stretchAmount:posed.bodyZ,
-      headZ:state==='eat'?-.30:state==='down'?.08:state==='sit'?F.sitHeadZ:state==='stretch'?.30*stretchAmount:0,
+      headZ:state==='eat'?(pose.mealBite?-.30:-.55):state==='down'?.08:state==='sit'?F.sitHeadZ:state==='stretch'?.30*stretchAmount:0,
       headY:state==='eat'?h*.58:state==='down'?h*.67:state==='sit'?h*F.headSit:state==='stretch'?h*(.66+.08*stretchAmount):h*(moving?F.headWalk:F.headStand),
+      headX:state==='eat'&&!pose.mealBite?length*.06:0,
       front:state==='stretch'?posed.front*stretchAmount:posed.front,
       rear:state==='stretch'?posed.rear*stretchAmount:posed.rear,
     };
@@ -1120,7 +1122,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       targets.headZ=-targets.bodyZ*.65;}
     if(loaf){targets.headY-=h*.2;targets.headZ-=.22;}
     for(const key of poseKeys) poseBlend[key]=Motion.stepSpring(poseSpring[key],targets[key],dt,8,1);
-    if(pose.standImmediate){poseBlend.bodyY=poseBlend.bodyZ=poseBlend.headZ=poseBlend.front=poseBlend.rear=0;poseBlend.headY=h*F.headStand;footOffsets.forEach((_,i)=>footOffsets[i]=floorOffsets.stand[i]);
+    if(pose.standImmediate){poseBlend.bodyY=poseBlend.bodyZ=poseBlend.headZ=poseBlend.front=poseBlend.rear=0;poseBlend.headY=h*F.headStand;poseBlend.headX=0;footOffsets.forEach((_,i)=>footOffsets[i]=floorOffsets.stand[i]);
       for(const key of poseKeys){poseSpring[key].x=poseBlend[key];poseSpring[key].v=0;}}
     const floorState=state==='rest'?'down':state;
     const offsets=floorOffsets[floorState]||floorOffsets.stand;
@@ -1222,7 +1224,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.028*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
     head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025+bob-h*.05*sniffAmt;
-    head.rotation.z+=(.36-(state==='sit'?F.sitHeadZ:0))*yawnAmt;head.position.y+=h*.028*yawnAmt;
+    head.rotation.z+=.36*yawnAmt;head.position.y+=h*.028*yawnAmt;
 
     const weight=Math.min(1,beat*4);
     const game=pose.workout&&pose.activity;
@@ -1291,7 +1293,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const chest=Math.sin(breathPhase)*(.007+.01*yawnAmt+.008*breathRecovery)*(1-curl*.5);
     body.scale.set(1-.05*curl,1+chest,1+chest*.8);
     head.scale.set(1/body.scale.x,1/body.scale.y,1/body.scale.z);
-    head.position.x=length*(.235-.055*curl)+streetLook*h*.087;
+    head.position.x=poseBlend.headX*(1-curl)+length*(.235-.055*curl)+streetLook*h*.087;
     head.position.z=-side*w*.03*curl;
     head.position.y-=h*.16*curl;
     head.rotation.z-=.29*curl;
@@ -1655,7 +1657,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(pose.jump) jumpPose(pose.jump); else kicked=0;
     const ear=(pose.reply?.weight||0)*.35+confidence+.45*excite-.6*yawnAmt+.32*body.rotation.x;
     earFold+=(ear-earFold)*(1-Math.exp(-dt*13));
-    head.userData.flex?.(earFold,Math.max(yawnAmt,pant*(.12+.45*huff)),Math.max(curl,doze,Math.sin(blink*Math.PI/.18)));
+    head.userData.flex?.(earFold,Math.max(yawnAmt,pant*(.12+.45*huff)),Math.max(curl,doze,Math.sin(blink*Math.PI/.18)),
+      lick||pant?0:Math.max(curl,doze,Math.min(1,sniffAmt*2),state==='down'&&!pose.playMood?folded:0));
     root.userData.furStep?.(dt,pose);
     if(dt>0) {
       const twitch=curl*Math.pow(Math.max(0,Math.sin(elapsed*.79+seed)),110);
@@ -1748,6 +1751,12 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
       if(limb&&holder.children[0]?.geometry){
         const mesh=holder.children[0],geometry=mesh.geometry.clone();
         mesh.geometry=geometry;
+        // The rounded top of each leg stood proud of the flank, like a peg stuck on. Tuck it into the body.
+        const a=geometry.attributes.position.array,side=Math.sign(limb.hip.position.z);
+        for(let i=0;i<a.length;i+=3){
+          const t=Math.min(1,Math.max(0,(a[i+1]+5)/8)),top=t*t*(3-2*t);
+          if(top){a[i]*=1-.22*top;a[i+2]-=side*2.4*top;}
+        }
         limb.skin={geometry,swing:mesh.userData.swing={value:0},rest:geometry.attributes.position.array.slice(),last:0};
       }
       holder.scale.copy(s); parts.push([parent, holder]);

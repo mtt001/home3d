@@ -74,7 +74,7 @@ function fins(T,source,tail,tier,uniforms){
 
 export function dress(T,root,tier,sara=false){
   if(!tier)return;
-  const motion={flexion:{value:0},settle:{value:0},sideCurl:{value:0},sleep:{value:0}};
+  const motion={flexion:{value:0},settle:{value:0},sideCurl:{value:0},sleep:{value:0},neckDown:{value:0}};
   const uniforms={...motion,flutter:{value:0},wet:{value:0},span:{value:1}};
   const layers=[],surfaces=[];
   for(const name of ['body','tail','head','front-near-hip','front-far-hip','rear-near-hip','rear-far-hip']){
@@ -92,6 +92,8 @@ export function dress(T,root,tier,sara=false){
   let t=0,wet=0,flow=0;
   const step=(dt,pose)=>{
     face?.(dt,pose);
+    const low=pose.state==='eat'||pose.activity==='sniff'&&!pose.quietBlocked&&(pose.actionTime||0)<2.4?1:0;
+    motion.neckDown.value+=(low-motion.neckDown.value)*(1-Math.exp(-dt*7));
     t+=dt;
     const shake=pose.activity==='shake';
     // Bathed (dog_bath.js): soaked fur dries over three minutes, the dryer's air keeps it moving.
