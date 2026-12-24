@@ -227,6 +227,12 @@ export function seasonalCrowns({forms,far,canopy}){
     });
   });
 }
+function farCrownGeometry(T){
+  const crown=new T.IcosahedronGeometry(3,0).scale(1,1.1,1).translate(0,5.8,0);
+  const count=crown.attributes.position.count,result=paintedGeometry(T,[[crown,0x638747]]);
+  softenCrown(result,0,count);
+  crown.dispose();return result;
+}
 function farGeometry(T){
   const trunk=new T.CylinderGeometry(.18,.3,5,5).translate(0,2,0);
   const crown=new T.IcosahedronGeometry(3,0).scale(1,1.1,1).translate(0,5.8,0);
@@ -293,7 +299,7 @@ function acquireTrees(context){
   if(!r){
     const T=context.THREE;
     r={forms:[0,1,2,3,4].map(f=>treeGeometry(T,f)),
-      far:farGeometry(T),canopy:canopyGeometry(T),material:foliage(T),canopyMaterial:canopyFoliage(foliage(T)),refs:0};
+      far:farGeometry(T),farCrown:farCrownGeometry(T),canopy:canopyGeometry(T),material:foliage(T),canopyMaterial:canopyFoliage(foliage(T)),refs:0};
     r.stopSeason=seasonalCrowns(r);
     resources.set(context,r);
   }
@@ -301,7 +307,7 @@ function acquireTrees(context){
 }
 function releaseTrees(context,r){
   if(--r.refs)return;
-  for(const g of [...r.forms,r.far,r.canopy])g.dispose();
+  for(const g of [...r.forms,r.far,r.farCrown,r.canopy])g.dispose();
   r.stopSeason();r.material.dispose();r.canopyMaterial.dispose();resources.delete(context);
 }
 function makeTrees(context,tile,points){
@@ -347,7 +353,9 @@ function makeTrees(context,tile,points){
     mesh.computeBoundingSphere();return mesh;
   }
   r.forms.forEach((g,i)=>{const mesh=instances(g,valid.filter(v=>v.form===i));if(mesh)near.add(mesh);});
-  far.add(instances(r.far,valid,true));
+  const distant=instances(r.far,valid,true);
+  distant.userData.indoorGeometry=r.farCrown;   // from the window the thin trunk is under a pixel
+  far.add(distant);
   lod.addLevel(near,0);lod.addLevel(far,180*(context.sceneUnitsPerMeter??100),.1);
   function sync(){for(const {object} of lod.levels)object.traverse(m=>{if(m.isMesh)m.visible=object.visible;});}
   const update=lod.update;

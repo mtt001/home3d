@@ -45,15 +45,19 @@ const triangles=g=>(g.index?g.index.count:g.attributes.position.count)/3;
 function splitMesh(T,mesh){
   const g=mesh.geometry,position=g.attributes.position,index=g.index?.array,count=triangles(g)*3,cells=new Map();
   const p=new T.Vector3(),corner=[new T.Vector3(),new T.Vector3(),new T.Vector3()];
-  for(let t=0;t<count;t+=3){
-    for(let k=0;k<3;k++)corner[k].fromBufferAttribute(position,index?index[t+k]:t+k).applyMatrix4(mesh.matrixWorld);
-    p.copy(corner[0]).add(corner[1]).add(corner[2]).divideScalar(3);
-    const key=cellKey(p.x,p.y,p.z);
-    let cell=cells.get(key);
-    if(!cell)cells.set(key,cell={box:new T.Box3(),items:[]});
-    for(const c of corner)cell.box.expandByPoint(c);
-    for(let k=0;k<3;k++)cell.items.push(index?index[t+k]:t+k);
-  }
+  // A mesh with several materials keeps one run of indices for each of its groups.
+  const ranges=Array.isArray(mesh.material)?g.groups:[{start:0,count}];
+  ranges.forEach(({start,count:length},part)=>{
+    for(let t=start;t<Math.min(start+length,count);t+=3){
+      for(let k=0;k<3;k++)corner[k].fromBufferAttribute(position,index?index[t+k]:t+k).applyMatrix4(mesh.matrixWorld);
+      p.copy(corner[0]).add(corner[1]).add(corner[2]).divideScalar(3);
+      const key=cellKey(p.x,p.y,p.z);
+      let cell=cells.get(key);
+      if(!cell)cells.set(key,cell={box:new T.Box3(),items:ranges.map(()=>[])});
+      for(const c of corner)cell.box.expandByPoint(c);
+      for(let k=0;k<3;k++)cell.items[part].push(index?index[t+k]:t+k);
+    }
+  });
   const proxyGeometry=new T.BufferGeometry();
   for(const [name,attribute] of Object.entries(g.attributes))proxyGeometry.setAttribute(name,attribute);
   const out=new T.BufferAttribute(new Uint32Array(count),1);
@@ -62,7 +66,12 @@ function splitMesh(T,mesh){
   const proxy=new T.Mesh(proxyGeometry,mesh.material);
   const write=list=>{
     let n=0;
-    for(const cell of list)for(const i of cell.items)out.array[n++]=i;
+    proxyGeometry.clearGroups();
+    ranges.forEach(({materialIndex},part)=>{
+      const from=n;
+      for(const cell of list)for(const i of cell.items[part])out.array[n++]=i;
+      if(Array.isArray(mesh.material)&&n>from)proxyGeometry.addGroup(from,n-from,materialIndex);
+    });
     out.needsUpdate=true;proxyGeometry.setDrawRange(0,n);
   };
   const free=()=>proxyGeometry.dispose();
@@ -79,7 +88,8 @@ function splitInstances(T,mesh){
     if(!cell)cells.set(key,cell={box:new T.Box3(),items:[]});
     cell.box.union(box);cell.items.push(i);
   }
-  const proxy=new T.InstancedMesh(g,mesh.material,mesh.count);
+  // Indoors a builder's cheaper shape may stand in, at the same places.
+  const proxy=new T.InstancedMesh(mesh.userData.indoorGeometry??g,mesh.material,mesh.count);
   if(mesh.instanceColor)proxy.instanceColor=new T.InstancedBufferAttribute(new Float32Array(mesh.instanceColor.array.length),3);
   const write=list=>{
     let n=0;
@@ -171,7 +181,7 @@ export function createIndoorPortals(T,{model,cx,cy,root,enabled=()=>true,shell=(
   const grown=new T.Box3();
   // Draw only the visible cells of a heavy mesh, through its stand-in.
   function narrow(o){
-    if(!o.isMesh||o.isSkinnedMesh||o.userData.standIn||Array.isArray(o.material))return;
+    if(!o.isMesh||o.isSkinnedMesh||o.userData.standIn)return;
     const g=o.geometry,heavy=o.isInstancedMesh?triangles(g)*o.count>HEAVY.instanced:
       triangles(g)>HEAVY.mesh&&g.drawRange.start===0&&g.drawRange.count===Infinity&&!Object.keys(g.morphAttributes).length;
     if(!heavy)return;
@@ -188,7 +198,7 @@ export function createIndoorPortals(T,{model,cx,cy,root,enabled=()=>true,shell=(
       splits.set(o,split);added.push([o,proxy]);
     }
     const list=split.cells.filter(cell=>seen(grown.copy(cell.box).expandByScalar(REACH)));
-    if(list.length===split.cells.length)return;
+    if(list.length===split.cells.length&&!o.userData.indoorGeometry)return;
     const signature=list.map(cell=>split.cells.indexOf(cell)).join();
     if(signature!==split.signature){split.signature=signature;split.write(list);}
     shown.push([o,split.proxy]);
@@ -206,7 +216,8 @@ export function createIndoorPortals(T,{model,cx,cy,root,enabled=()=>true,shell=(
     }
   }
   function end(){
-    for(const [,proxy] of shown)proxy.layers.mask=0;
+    // Stand-ins exist only inside the pass: nothing else finds them in the scene.
+    for(const [,proxy] of shown){proxy.layers.mask=0;proxy.removeFromParent();}
     shown.length=0;
     for(const [level,distance] of lods)level.distance=distance;
     lods.length=0;
@@ -215,19 +226,21 @@ export function createIndoorPortals(T,{model,cx,cy,root,enabled=()=>true,shell=(
   }
   function begin(camera){
     end();                               // a render that threw left masks behind
-    const outdoor=root();
+    const outdoor=[root()].flat().filter(g=>g?.visible);
     const through=seeThrough();          // learn the opaque walls even while off
-    if(!outdoor?.visible||through||!enabled())return 0;
+    if(!outdoor.length||through||!enabled())return 0;
     camera.updateMatrixWorld();
     camera.getWorldPosition(eye);
     if(!(eye.y>0&&eye.y<height)||!rooms.some(r=>contains(r.points,eye.x+cx,eye.z+cy)))return 0;
     open=0;
     for(const box of openings)portal(box,camera);
     budget=2;
-    outdoor.traverse(o=>{
-      if(o.isLOD)for(const level of o.levels.slice(1))if(level.distance>INDOOR_DETAIL){lods.push([level,level.distance]);level.distance=INDOOR_DETAIL;}
-    });
-    outdoor.traverseVisible(hide);
+    for(const group of outdoor){
+      group.traverse(o=>{
+        if(o.isLOD)for(const level of o.levels.slice(1))if(level.distance>INDOOR_DETAIL){lods.push([level,level.distance]);level.distance=INDOOR_DETAIL;}
+      });
+      group.traverseVisible(hide);
+    }
     swap();
     return masked.length;
   }
