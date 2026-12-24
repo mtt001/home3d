@@ -31,3 +31,24 @@ test('single meal, cancel and missing bowls',()=>{
  b.rebuild(m.furniture.filter(f=>f.category!=='doggate'));
  assert.equal(g.start(b,null,'meal'),false);
 });
+test('each dog stops with its muzzle over its own gate bowl, having walked in by the open side',()=>{
+ const {b,m}=setup(),gate=m.furniture.find(f=>f.category==='doggate'),bowls=[];
+ const ids=b.poses.map(p=>p.id),spots=ids.map(id=>b.bowlFor(id));
+ ids.forEach((id,i)=>assert.ok(b.playMove(id,spots[i].point,94,{polite:true})));
+ const came=ids.map(()=>false),there=i=>Math.hypot(b.poses[i].x-spots[i].point.x,b.poses[i].y-spots[i].point.y)<1;
+ for(let n=0;n<900&&!ids.every((_,i)=>there(i));n++){
+   b.update(.05);
+   // The gate is turned a quarter: its open side faces -x, its closed front panel +x.
+   b.poses.forEach((p,i)=>{if(p.x>gate.x-26&&p.x<gate.x+26&&Math.abs(p.y-gate.y)<46)came[i]=true;
+     assert.ok(!(p.x>gate.x+26&&p.x<gate.x+39&&Math.abs(p.y-gate.y)<40),'never through the front panel');});
+ }
+ ids.forEach((_,i)=>{
+   assert.ok(there(i),'arrives');assert.ok(came[i]);
+   const {point,heading}=spots[i],// The drawn muzzle reaches 32 cm ahead of the dog's centre (measured on the sculpt in the page).
+   nose={x:point.x+32*Math.cos(heading),y:point.y+32*Math.sin(heading)};
+   bowls.push(nose);
+   // Inside the bowl itself (23 x 15, centres at x gate.x+12, y 13 above and 14 below gate.y).
+   assert.ok(Math.abs(nose.x-(gate.x+12))<7.5&&Math.abs(Math.abs(nose.y-gate.y)-13.5)<3,'muzzle at the bowl');
+ });
+ assert.ok(Math.hypot(spots[0].point.x-spots[1].point.x,spots[0].point.y-spots[1].point.y)>=36,'side by side');
+});

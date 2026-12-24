@@ -74,3 +74,30 @@ test(`4C poses · ${item.name}: belly-up, the back carries the weight; head and 
   }
   assert.ok(worst[0]<2.2&&worst[1]<.12&&worst[2]<.2,'frame jump '+worst.map(v=>v.toFixed(2)));
 });
+
+for(const item of DOGS)
+test(`4C poses · ${item.name}: the front paws stay down through a whole stretch, no drop at its end`,{skip},async()=>{
+  const T=await import(three),{makeDogRig}=await import('../docs/dog_rig.js');
+  const {root,update}=makeDogRig(T,item),v=new T.Vector3(),dt=1/60;
+  const low=()=>{root.updateMatrixWorld(true);let y=1e9;root.getObjectByName('front-near-hip').traverse(m=>{if(!m.isMesh)return;const p=m.geometry.attributes.position;
+    for(let i=0;i<p.count;i+=3)y=Math.min(y,v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld).y);});return y;};
+  let last=null,step=0,high=0;
+  for(let f=0;f<60*4;f++){
+    const on=f>=60&&f<60+2.4*60;
+    update(dt,{state:on?'stretch':'stand',speed:0,phase:0,x:0,y:0,heading:0,actionTime:on?(f-60)*dt:0});
+    if(f<58)continue;
+    const y=low();if(last!==null)step=Math.max(step,Math.abs(y-last));last=y;high=Math.max(high,y);
+  }
+  assert.ok(step<3.5,`one-frame step ${step.toFixed(1)} cm`);assert.ok(high<7,`paw ${high.toFixed(1)} cm up`);
+});
+for(const item of DOGS)
+test(`4C poses · ${item.name}: both hind paws stand through the bow; only the step out and back lifts one`,{skip},async()=>{
+  const T=await import(three),{makeDogRig}=await import('../docs/dog_rig.js');
+  const {root,update}=makeDogRig(T,item),v=new T.Vector3(),dt=1/60;
+  const low=name=>{root.updateMatrixWorld(true);let y=1e9;root.getObjectByName(name).traverse(m=>{if(!m.isMesh)return;const p=m.geometry.attributes.position;
+    for(let i=0;i<p.count;i++)y=Math.min(y,v.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld).y);});return y;};
+  for(let f=1;f<=1.3*60;f++){
+    update(dt,{state:'stretch',speed:0,phase:0,x:0,y:0,heading:0,actionTime:f*dt});
+    if(f>=30&&f%6===0)for(const n of ['rear-near-hip','rear-far-hip']){const y=low(n);assert.ok(y>-1&&y<1,`${n} ${y.toFixed(1)} cm at ${(f*dt).toFixed(1)} s`);}
+  }
+});

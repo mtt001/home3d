@@ -2,7 +2,6 @@ import {deskResponse} from './life_desk_pause.js';
 import {watchTogether} from './life_watch.js';
 import {pairRoutine} from './dog_pair.js';
 import {companions} from './life_companions.js';
-import {SAT_UP,EDGE} from './life_night.js';
 import {expressive} from './motion_dynamics.js';
 import * as lifeModule from './dog_life.js';
 /*
@@ -292,7 +291,7 @@ export function makeDogBrain(model, items, options={}) {
       const near=[-BODY,0,BODY].some(k=>Math.hypot(p.x-b.item.x-k*Math.cos(h),p.y-b.item.y-k*Math.sin(h))<SOLID+8);
       if(near&&dist2(p,a.item)>CELL**2)keepOut.add(id);
     }
-    const path=findPath(a.item,a.goal,keepOut);
+    const path=a.goal.entry?bowlPath(a,a.goal,keepOut):findPath(a.item,a.goal,keepOut);
     if(path.length){a.path=path;a.pathIndex=0;}
   }
   // Make room: `mover` leaves the way of `walker`, when it is only standing
@@ -544,7 +543,7 @@ export function makeDogBrain(model, items, options={}) {
     if(wayN&&onWay(a.item.x,a.item.y,a.item.angle||0,AHEAD+25)>=0){standFor(a,pose);return true;}
     a.dodge=null;
     if(d.walking&&a.goal){
-      const path=findPath(a.item,a.goal);
+      const path=a.goal.entry?bowlPath(a,a.goal):findPath(a.item,a.goal);
       if(path.length){a.path=path;a.pathIndex=0;}
     }else{a.path=[];a.pathIndex=0;a.until=Math.max(a.until,a.clock+2);}
     return false;
@@ -578,6 +577,9 @@ export function makeDogBrain(model, items, options={}) {
     const lead=a.play?.behind&&a.pathIndex<a.path.length&&agents.find(b=>b!==a&&b.item.id===a.play.behind);
     if(lead)return trail(a,lead,dt);
     a.ease=undefined;
+    // Going in beside a dog already at its bowl: the two lanes are 39 cm apart, so there is nothing to wait for.
+    if(a.goal?.entry&&a.pathIndex<a.path.length&&atGate(a.path[a.path.length-1])&&Math.hypot(a.item.x-a.goal.entry.x,a.item.y-a.goal.entry.y)<46&&
+       agents.some(b=>b!==a&&atGate(b.item))){a.blocked=0;return 1;}
     // Two dogs landed in one another can hold each other for ever: after three
     // seconds on the same spot a walking dog pushes through for two.
     if(!(a.clock-a.wayAt<.3)||Math.abs(a.item.x-a.stillX)+Math.abs(a.item.y-a.stillY)>30){a.stillX=a.item.x;a.stillY=a.item.y;a.stillAt=a.clock;}
@@ -648,10 +650,10 @@ export function makeDogBrain(model, items, options={}) {
     }
     return null;
   }
-  function chooseBowlApproach(agent) {
+  function chooseServing(agent) {
     const gate = nav.active.find(f => f.category === 'doggate');
     if (!gate) return null;
-    // Approach the bowls from the clear side of the U-shaped gate and face them.
+    // Where a dog stands for the meal he serves (life_companions.js): his bowls, outside the gate.
     const bowls = [itemPoint(gate, 5, gate.d / 2 - 15), itemPoint(gate, -16, gate.d / 2 - 15)];
     const bowl = bowls[agent.index % bowls.length];
     // The open side is local +y (the bowls sit along local +y), independent
@@ -660,15 +662,46 @@ export function makeDogBrain(model, items, options={}) {
     const approach = itemPoint(gate, bowlLocalX, gate.d / 2 + DOG_RADIUS + 12);
     return { point: nearestFree(approach), face: wrap(Math.atan2(bowl.y - approach.y, bowl.x - approach.x)) };
   }
+  function servingSpot(id){
+    const agent=agents.find(a=>a.item.id===id);
+    const spot=agent&&chooseServing(agent);
+    if(!spot?.point)return null;
+    return {point:spot.point,heading:spot.face};
+  }
+  // The gate's own two bowls (index.html draws them) sit just inside its front panel, and the gate is
+  // open on the other side. A dog walks in there and stops with its muzzle over its bowl: 瑪吉 and 莎拉
+  // side by side, angled a little apart. `entry` is the way in; the grid does not cover the inside.
+  // BOWL_CLEAR: how far before the open side the way in starts, and where a dog has backed to when it turns.
+  const BOWL_REACH=29,BOWL_SPLAY=6,BOWL_CLEAR=6;
   function bowlFor(id){
     const agent=agents.find(a=>a.item.id===id);
-    const spot=agent&&chooseBowlApproach(agent);
     const gate=nav.active.find(f=>f.category==='doggate');
-    if(!gate||!spot?.point)return null;
-    const bowl=itemPoint(gate,agent.index%2?-16:5,gate.d/2-15);
-    const p=spot.point;
-    if(Math.hypot(p.x-bowl.x,p.y-bowl.y)>85)return null;
-    return {point:p,heading:Math.atan2(bowl.y-p.y,bowl.x-p.x)};
+    if(!agent||!gate)return null;
+    const side=agent.index%2?1:-1,x=(side<0?-13:14)+side*BOWL_SPLAY,y=gate.d/2-14;
+    const bowl=itemPoint(gate,side<0?-13:14,y),deep=Math.sqrt(BOWL_REACH**2-BOWL_SPLAY**2);
+    const entry=itemPoint(gate,x,-gate.d/2-BOWL_CLEAR),point={...itemPoint(gate,x,y-deep),entry};
+    if(!findPath(agent.item,entry).length&&Math.hypot(agent.item.x-entry.x,agent.item.y-entry.y)>60)return null;
+    return {point,heading:Math.atan2(bowl.y-point.y,bowl.x-point.x)};
+  }
+  // Already inside (at its bowl), it only steps to the spot; otherwise round to the open side and in.
+  const atGate=p=>nav.active.some(f=>f.category==='doggate'&&pointInItem(p.x,p.y,f,0));
+  function backOut(a){
+    if(!atGate(a.item)){a.docked=false;return;}
+    // Only a dog that went in to its bowl is between the sides.
+    if(a.goal?.entry)a.docked=true;
+    if(!a.docked||!a.path[a.pathIndex]||a.path[a.pathIndex].back)return;
+    const last=a.path[a.path.length-1];
+    if(atGate(last))return;
+    const gate=nav.active.find(f=>f.category==='doggate'),in_=itemPoint(gate,0,1),dx=in_.x-gate.x,dy=in_.y-gate.y;
+    // Straight out along its own lane, to where the whole dog is clear.
+    const deep=(a.item.x-gate.x)*dx+(a.item.y-gate.y)*dy+gate.d/2+BOWL_CLEAR;
+    const out={x:a.item.x-dx*deep,y:a.item.y-dy*deep,back:true};
+    a.path=[out,...findPath(out,last).slice(1)];a.pathIndex=0;
+    if(a.path.length<2)a.path.push({x:last.x,y:last.y});
+  }
+  function bowlPath(agent,point,keepOut){
+    const inside=atGate(agent.item);
+    return inside?[{x:point.x,y:point.y}]:[...findPath(agent.item,point.entry,keepOut),point.entry,{x:point.x,y:point.y}];
   }
   // Nobody picks a place to stop on top of the other dog, or of where it is going.
   function apart(agent,point){
@@ -709,7 +742,7 @@ export function makeDogBrain(model, items, options={}) {
     if(routine&&!agent.guidePaused&&!agent.guideTarget&&!agent.guideRoute&&!agent.play&&!agent.chase){
       if(routine.phase==='meal'&&agent.lastMeal!==routine.slot){
         const spot=bowlFor(agent.item.id);
-        if(spot&&setRoute(agent,spot.point,'walk',spot.heading)){
+        if(spot&&setRoute(agent,spot.point,'walk',spot.heading,bowlPath(agent,spot.point))){
           agent.nextAction='eat';agent.mealSlot=routine.slot;return;
         }
       }
@@ -726,7 +759,7 @@ export function makeDogBrain(model, items, options={}) {
       }
       if(intent==='food'&&!routine){
         const bowl=bowlFor(agent.item.id);
-        if(bowl&&setRoute(agent,bowl.point,'walk',bowl.heading)){agent.nextAction='eat';return;}
+        if(bowl&&setRoute(agent,bowl.point,'walk',bowl.heading,bowlPath(agent,bowl.point))){agent.nextAction='eat';return;}
       }
       if(intent==='play'&&agent.nextAction!=='zoomies'){
         agent.state='stretch';agent.until=agent.clock+2.3;agent.nextAction='zoomies';return;
@@ -770,8 +803,8 @@ export function makeDogBrain(model, items, options={}) {
     // Don't repeatedly divert a companion to the bowl for a random snack.
     // Scheduled meals and actual hunger are handled first, above.
     if (!routine && pick < 0.82 && !(room?.life && room.needs && Traits.activity?.(room))) {
-      const food = chooseBowlApproach(agent);
-      if (food?.point && setRoute(agent, food.point, 'walk', food.face)) { agent.nextAction = 'eat'; return; }
+      const food = bowlFor(agent.item.id);
+      if (food && setRoute(agent, food.point, 'walk', food.heading, bowlPath(agent, food.point))) { agent.nextAction = 'eat'; return; }
     }
     const wander = chooseWander(agent);
     if (wander && setRoute(agent, wander, 'walk')) { agent.nextAction = 'wander'; return; }
@@ -879,29 +912,17 @@ export function makeDogBrain(model, items, options={}) {
       a.state='stand';a.until=a.clock+2;a.nextAction=null;
     }
   }
-  // Behind him while he lies there, the only way down is over him: she stays.
-  const behindHim=a=>{const his=room?.ownerActivity;return !!a.visit?.bed&&(his?.id==='sleep'||his?.id==='wake'&&his.t<SAT_UP);};
-  // Why this dog cannot answer now, in words for him; null when she can. Said at once: asking again will not help.
-  function refusal(id,what){
-    const a=agents.find(d=>d.item.id===id),his=room?.ownerActivity;if(!a)return null;
-    const name=id==='狗-1'?'瑪吉':'莎拉',later=room.hour>=21||room.hour<6?'早上六點後':'主人起來後';
-    if(behindHim(a))return name+'睡著了，'+later+'再叫牠';
-    // 上沙發 with him already lying on it: there is no way up that is not over him.
-    if(what==='sofa'&&his?.id==='sleep'&&his.t>EDGE&&!a.visit)return '主人躺下了，'+name+'上不去，'+later+'再叫牠';
-    return null;
-  }
   function playCommand(id){
     const a=agents.find(d=>d.item.id===id);
     if(!a||a.guidePaused||a.guideTarget||a.guideRoute)return null;
-    if(behindHim(a))return null;
     if(bout)endBout();
     a.chase=null;a.nextAction=null;a.role=null;
     a.asked=false;a.want=0;   // the newer command replaces a sofa request
     return a;
   }
   function playMove(id,point,speed=110,token={}){
-    const a=playCommand(id),target=point&&playPoint(point);
-    if(!a||!target||!setRoute(a,target,'chase'))return false;
+    const a=playCommand(id),target=point&&(point.entry?point:playPoint(point));
+    if(!a||!target||!setRoute(a,target,'chase',null,target.entry&&bowlPath(a,target)))return false;
     a.play=token;a.speedTarget=speed;return true;
   }
   function playHold(id,heading,state='stand',watchFetch=false){
@@ -1110,6 +1131,7 @@ export function makeDogBrain(model, items, options={}) {
     a.chase=null;
     if(a.play){a.play=null;a.path=[];a.pathIndex=0;a.goal=null;}
     a.asked=true;
+    if(room.ownerActivity?.id==='sleep')a.askedUp=true;   // he sits up for her to get up behind him
     // Off a chair first; on its way down but not yet off, turn back.
     if(a.reserved?.chair){a.reserved=null;a.path=[];a.goal=a.nextAction=null;a.state='idle';a.until=a.clock;}
     if(a.visit?.chair)a.visit.leaving=true;
@@ -1299,7 +1321,7 @@ export function makeDogBrain(model, items, options={}) {
     return true;
   });
   const daybed=id=>items.find(f=>f.id===id&&f.category==='daybed'&&f.visible!==false&&f.w>=90&&f.d>=180);
-  const family=companions(agents,playMove,playEnd,bowlFor,
+  const family=companions(agents,playMove,playEnd,servingSpot,
     daybed);
   // Night on the page (`room.tuckIn`): asleep from the first picture, and back to bed after being up.
   let tucked=false;
@@ -1408,9 +1430,12 @@ export function makeDogBrain(model, items, options={}) {
           a.acceleration=((a.speed>0?a.acceleration:0)||0)*Math.exp(-dt*13)+want*(1-Math.exp(-dt*13));
           a.speed=clamp(a.speed+a.acceleration*dt,0,Math.max(a.speed,a.speedTarget));
         }else a.speed += (a.speedTarget - a.speed) * Math.min(1, dt * 2.8);
+        // There is no room to turn round between the gate's sides: back straight out first.
+        backOut(a);
         // Pivot before a sharp reversal (especially after picking up the ball).
         const next=a.path[a.pathIndex];
-        if(a.play&&Math.hypot(next.x-a.item.x,next.y-a.item.y)>1){
+        if(next?.back)a.speed=Math.min(a.speed,26);
+        if(a.play&&!next?.back&&Math.hypot(next.x-a.item.x,next.y-a.item.y)>1){
           const angle=wrap(Math.atan2(next.y-a.item.y,next.x-a.item.x)-(a.item.angle||0));
           if(Math.abs(angle)>.82){
             a.item.angle=wrap((a.item.angle||0)+clamp(angle,-dt*6,dt*6));a.speed=0;
@@ -1434,7 +1459,7 @@ export function makeDogBrain(model, items, options={}) {
             const limit=Math.min(steering,(a.state==='chase'?4:3)*dt);
             const delta=clamp(expressive?turn*(1-Math.exp(-dt*14)):turn,-limit,limit);
             steering-=Math.abs(delta);
-            a.item.angle=wrap((a.item.angle||0)+delta);
+            if(!p?.back)a.item.angle=wrap((a.item.angle||0)+delta);
             a.item.x += (p.x - a.item.x) * step / d; a.item.y += (p.y - a.item.y) * step / d;
           }
           remaining -= step;
@@ -1454,8 +1479,10 @@ export function makeDogBrain(model, items, options={}) {
       }
       pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
       pose.playArrived=!!a.play && a.pathIndex>=a.path.length;
-      pose.speed = a.pathIndex < a.path.length ? a.speed*(a.stride??1) : 0; pose.state = a.blocked>.2&&a.pathIndex<a.path.length&&!a.speed?'stand':a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excitementOf(a, pose.speed); pose.standImmediate = false;
+      pose.speed = a.pathIndex < a.path.length ? a.speed*(a.stride??1) : 0; if(a.path[a.pathIndex]?.back)pose.speed=Math.min(pose.speed,6); pose.state = a.blocked>.2&&a.pathIndex<a.path.length&&!a.speed?'stand':a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excitementOf(a, pose.speed); pose.standImmediate = false;
       family.pose(a,pose,dt);
+      // The gate's bowls hang 15 cm up: the head stays at bowl height and nods into it, the feet stand.
+      if(pose.state==='eat'&&!a.play?.watchFetch&&atGate(a.item))pose.mealBite={pitch:-.4+.07*Math.sin(a.clock*5+a.index*2),drop:2+Math.sin(a.clock*10+a.index*2)*.8};
       if(a.play?.greet){pose.excitement=1;pose.focus=a.play.focus;}
       // Waiting on the way is not the activity it is walking to.
       if(a.stride===0&&a.pathIndex<a.path.length){pose.speed=0;pose.activity=undefined;pose.focus=null;}
@@ -1479,7 +1506,7 @@ export function makeDogBrain(model, items, options={}) {
   return { get ownerStride(){return stride;}, get ownerBlock(){return stuck;}, get needs(){return agents.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
     get respondingToOwner(){return !!(room?.life&&room.needs&&Traits.activity?.(room));},
     get pairing(){return agents.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
-    rememberInteraction(id,action){if(room?.hour>=21||room?.hour<6)return false;const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},
+    rememberInteraction(id,action){const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
-    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,refusal,playConsider,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
+    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,playConsider,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

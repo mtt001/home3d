@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,existsSync} from 'node:fs';
+import {readFileSync,existsSync,statSync} from 'node:fs';
 import {posix} from 'node:path';
 
 const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');
@@ -14,17 +14,53 @@ test('every local modulepreload names a file that exists, once',()=>{
   for(const url of preloads)assert.ok(existsSync(new URL(url.split('?')[0],import.meta.url)),url);
 });
 
-// A little slack, so a new import elsewhere does not block a release; add its link when this gets close.
-test('the static import graph of the page is preloaded, with the same query strings',()=>{
-  const graph=new Set(),queue=deps('index.html',html);
+// Static imports of `roots`, the roots included.
+function graph(roots){
+  const found=new Set(),queue=[...roots];
   while(queue.length){
-    const url=queue.shift();if(graph.has(url))continue;
-    graph.add(url);const file=url.split('?')[0];
+    const url=queue.shift();if(found.has(url))continue;
+    found.add(url);const file=url.split('?')[0];
     queue.push(...deps(file,read('./'+file)));
   }
-  assert.ok(graph.size>100);
-  const missing=[...graph].filter(url=>!preloads.includes(url));
-  assert.ok(missing.length<=graph.size*.05,'add modulepreload links for: '+missing.join(', '));
+  return found;
+}
+// The first picture: the page's own imports, and what it waits for before it draws.
+const AWAITED=['shower_detail.js','room_weave.js','indoor_light.js','wall_tile.js','world/home_overview.js','world/world.js',
+  'world/frame_instances.js','world/home_performance.js','home_weather.js','owner_camera.js'];
+const later=JSON.parse(html.match(/<script type="application\/json" id="laterModules">(.*?)<\/script>/s)[1]).map(u=>u.replace(/^\.\//,''));
+const bytes=urls=>[...urls].reduce((n,u)=>n+statSync(new URL(u.split('?')[0],import.meta.url)).size,0);
+// Deferred behind a request (later.js).
+const DEFERRED=['nl_command.js','cinema.js','world/journey_player.js'];
+
+// A little slack, so a new import elsewhere does not block a release; add its link when this gets close.
+test('the static import graph of the page is preloaded, with the same query strings',()=>{
+  const first=graph([...deps('index.html',html),...AWAITED]);
+  assert.ok(first.size>100);
+  const missing=[...first].filter(url=>!preloads.includes(url));
+  assert.ok(missing.length<=first.size*.05,'add modulepreload links for: '+missing.join(', '));
+});
+
+test('what comes after the first picture is listed for later, not preloaded, and nothing is left out',()=>{
+  const first=graph([...deps('index.html',html),...AWAITED]),after=graph(DEFERRED);
+  assert.equal(new Set(later).size,later.length,'listed twice');
+  for(const url of later){
+    assert.ok(existsSync(new URL(url.split('?')[0],import.meta.url)),url);
+    assert.ok(!preloads.includes(url),'preloaded and listed for later: '+url);
+    assert.ok(!first.has(url),'the first picture needs it: '+url);
+  }
+  const unlisted=[...after].filter(url=>!first.has(url)&&!later.includes(url));
+  assert.ok(unlisted.length<=later.length*.05,'add to laterModules: '+unlisted.join(', '));
+  for(const root of DEFERRED){
+    assert.ok(!first.has(root),root+' is back in the first picture');
+    assert.ok(!preloads.includes(root),root);
+  }
+});
+
+// Raise this only for code the first picture really needs; anything else belongs behind later.js.
+const BUDGET=2594175;
+test('the JavaScript preloaded for the first picture stays within its budget',()=>{
+  const total=bytes(preloads);
+  assert.ok(total<=BUDGET,total+' bytes preloaded, budget '+BUDGET);
 });
 
 test('the import map comes before the first modulepreload',()=>{

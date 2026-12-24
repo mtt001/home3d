@@ -1,5 +1,5 @@
 import {petContact} from './dog_fur_contact.js';
-import {bendCoat,posture} from './dog_fur_motion.js';
+import {bendCoat,neckFold,posture} from './dog_fur_motion.js';
 import {expressionLayer} from './dog_fur_face.js';
 // Local centimetres. One instanced triangle per guard hair, two draws per dog.
 // Sample the actual sculpt, including pigment transitions, without copying maps.
@@ -13,7 +13,10 @@ export function density(tier,distance){
 }
 
 function fins(T,source,tail,tier,uniforms){
-  const {position:p,color:c,normal:n}=source.geometry.attributes;
+  // Sample the standing shape: a lowered neck is turned again in the shader.
+  const {color:c}=source.geometry.attributes,{rest,restNormal}=source.geometry.userData;
+  const p=rest?new T.BufferAttribute(rest,3):source.geometry.attributes.position;
+  const n=restNormal?new T.BufferAttribute(restNormal,3):source.geometry.attributes.normal;
   const index=source.geometry.index;
   if(!c||!index||!n)return;
   const data={strand:[],axis:[],tint:[]};
@@ -48,7 +51,7 @@ function fins(T,source,tail,tier,uniforms){
   material.customProgramCacheKey=()=> 'dog-fin-v4-'+tail;
   material.onBeforeCompile=s=>{
     Object.assign(s.uniforms,uniforms);
-    s.vertexShader=bendCoat+'attribute vec4 strand; attribute vec3 axis,tint; varying vec3 coatTint; uniform float flutter,wet,span;\n'+s.vertexShader
+    s.vertexShader=bendCoat+neckFold+'attribute vec4 strand; attribute vec3 axis,tint; varying vec3 coatTint; uniform float flutter,wet,span;\n'+s.vertexShader
       .replace('#include <beginnormal_vertex>','vec3 objectNormal=axis;')
       .replace('#include <begin_vertex>',`
         float chest=smoothstep(5.,15.,strand.x);
@@ -60,7 +63,7 @@ function fins(T,source,tail,tier,uniforms){
         vec3 transformed=strand.xyz-axis*.065+span*(width*position.x*(1.-.35*wet)+position.y*len*lean);
         ${tail?'transformed=mix(transformed,strand.xyz,settle*.4);':`
           float press=settle*(1.-smoothstep(13.,23.,strand.y));
-          transformed=coatCurve(mix(transformed,strand.xyz,press*.94));
+          transformed=coatCurve(neckFold(mix(transformed,strand.xyz,press*.94)));
         `}
         coatTint=tint*(.76+.24*position.y)*(1.-.24*wet);`);
     s.fragmentShader='varying vec3 coatTint;\n'+s.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal*=faceDirection;').replace('#include <color_fragment>','diffuseColor.rgb*=coatTint;');
@@ -74,8 +77,9 @@ function fins(T,source,tail,tier,uniforms){
 
 export function dress(T,root,tier,sara=false){
   if(!tier)return;
-  const motion={flexion:{value:0},settle:{value:0},sideCurl:{value:0},sleep:{value:0},neckDown:{value:0}};
-  const uniforms={...motion,flutter:{value:0},wet:{value:0},span:{value:1}};
+  const motion={flexion:{value:0},settle:{value:0},sideCurl:{value:0},sleep:{value:0}};
+  const neck={value:0};
+  const uniforms={...motion,neck,flutter:{value:0},wet:{value:0},span:{value:1}};
   const layers=[],surfaces=[];
   for(const name of ['body','tail','head','front-near-hip','front-far-hip','rear-near-hip','rear-far-hip']){
     const part=root.getObjectByName('sculpt-'+name)?.children[0];
@@ -92,8 +96,7 @@ export function dress(T,root,tier,sara=false){
   let t=0,wet=0,flow=0;
   const step=(dt,pose)=>{
     face?.(dt,pose);
-    const low=pose.state==='eat'||pose.activity==='sniff'&&!pose.quietBlocked&&(pose.actionTime||0)<2.4?1:0;
-    motion.neckDown.value+=(low-motion.neckDown.value)*(1-Math.exp(-dt*7));
+    neck.value=root.userData.neck||0;
     t+=dt;
     const shake=pose.activity==='shake';
     // Bathed (dog_bath.js): soaked fur dries over three minutes, the dryer's air keeps it moving.

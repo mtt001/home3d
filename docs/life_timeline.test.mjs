@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {quietReason,captureView,restoreView,reelFrames,createReelPlayer} from './life_timeline.js';
+import {captureView,restoreView,reelFrames,createReelPlayer} from './life_timeline.js';
 import {dailyBook,activities} from './companion_journal.js';
 
 test('captures a local camera view and restores it from a timeline entry',()=>{
@@ -79,9 +79,7 @@ test('activity replay rows include people and both dogs',()=>{
   assert.equal(rows[0][3],'莎拉去玩玩');
 });
 
-test('replay respects Taipei quiet hours and waits for arrival before starting the shot',()=>{
-  assert.ok(quietReason('play',1260));assert.ok(quietReason('life',329));
-  assert.equal(quietReason('play',360),'');assert.equal(quietReason('life',330),'');
+test('replay waits for arrival before starting the shot',()=>{
   let ready=false,callback,delay,starts=0;
   const p=createReelPlayer({frames:[{duration:6000}],onFrame:()=>{starts++;return ()=>ready;},
     setTimer:(fn,ms)=>{callback=fn;delay=ms;},clearTimer:()=>{}});

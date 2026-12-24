@@ -1653,6 +1653,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let exW = 0;
   let placedAgo = 9;
   let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
+  // At the table the hands are busy with bowl and spoon: there he sits down and gets up a little quicker,
+  // with the trunk barely leaning. A slower, deeper sit moves the hands too fast or through the table top.
+  const TABLE_SIT_TIME = 0.8;
+  let atTable = false, turnedSeatT = 9;
   const seatTmp = new THREE.Vector3(), armRest = { half: 0, top: 0 };
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
   const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
@@ -1766,11 +1770,16 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     };
   };
 
-  const setAction = (name) => {
+  const setAction = (name, cut) => {
     const next = actions[name];
-    if (!next || next === activeAction) return;
+    if (!next) return;
+    // Cut: the sitting clip is not left fading out, or it would hold both shoes in the air.
+    if (cut && actions.sit && actions.sit !== next && actions.sit.isRunning()) {
+      actions.sit.stop(); activeAction?.stop(); next.reset().play(); activeAction = next; return;
+    }
+    if (next === activeAction) return;
     next.reset().play();
-    if (activeAction) next.crossFadeFrom(activeAction, (next===actions.sit||activeAction===actions.sit)?SIT_TIME:0.25, true);
+    if (activeAction) next.crossFadeFrom(activeAction, (next===actions.sit||activeAction===actions.sit)?(atTable?TABLE_SIT_TIME:SIT_TIME):0.25, true);
     activeAction = next;
   };
 
@@ -1827,7 +1836,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           cacheFootVertices(model);
           gait = createAvatarGait({ THREE, model, bones, root });
           if(gait.ready)playPose=createPlayPose(THREE,root,gait.parts,gait);
-          if(playPose?.arms)playPose.arms.stoop=gait.stoop;
+          if(playPose?.arms){playPose.arms.stoop=gait.stoop;}
           if (gltf.animations?.length) {
             mixer = new THREE.AnimationMixer(model);
             const named = gltf.animations.map((clip) => [clip.name.toLowerCase(), mixer.clipAction(clip)]);
@@ -1871,16 +1880,20 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const jx = root.position.x - x, jz = root.position.z - z;
         if (Math.hypot(jx, jz) > 1 && Math.hypot(jx, jz) < 150) { slide.x = jx; slide.z = jz; slideT = 0; }
       }
+      if (seatFlag !== null) turnedSeatT = 0;
       seatFlag = Boolean(seated);
     }
-    slideT = Math.min(1, slideT + smoothDt / SIT_TIME);
+    if (seated) atTable = life?.id === 'eat';
+    const sitTime = atTable ? TABLE_SIT_TIME : SIT_TIME;
+    slideT = Math.min(1, slideT + smoothDt / sitTime);
     const slideK = 1 - smoothStep(slideT);
     if (Number.isFinite(x)) root.position.x = x + slide.x * slideK;
     if (Number.isFinite(z)) root.position.z = z + slide.z * slideK;
     releaseAnkles();
     if (seated && Number.isFinite(seatOffset)) seatMemo = seatOffset;
     // Put somewhere else altogether: he is not seen getting up off a seat that is no longer there.
-    const sitStep = facing === null || !life && displacement > 150 ? 1 : smoothDt / SIT_TIME;
+    const elsewhere = !life && !seated && displacement > 150;
+    const sitStep = facing === null || elsewhere ? 1 : smoothDt / sitTime;
     sitT = clampNumber(sitT + (seated ? sitStep : -sitStep), 0, 1);
     const sitE = smoothStep(sitT);
     seatHeight = seatMemo * sitE;
@@ -1903,7 +1916,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (!loaded || !root.visible) { resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
 
     const poseName = seated && actions.sit ? 'sit' : crouched && actions.crouch ? 'crouch' : walking && (actions.walk || actions.run) ? (actions.walk ? 'walk' : 'run') : 'idle';
-    setAction(poseName);
+    setAction(poseName, elsewhere);
     if (gearMeshes.pack) gearMeshes.pack.visible = gearWanted.pack && !seated && sitE < 0.25;
     if (gearMeshes.cap) gearMeshes.cap.visible = gearWanted.cap;
     footwear?.(inBed(life) ? 'sock' : gearWanted.shoes || exercise?.pose || wardrobe?.worn === 'sport' ? 'sneaker' : 'slipper');
@@ -1922,7 +1935,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     if (dtStep > 0) { gaitState.lastRootY = rootYBefore; gaitState.lastDt = dtStep * Math.max(1, playback || 1); }
     // Placed feet take the flights by themselves: the last of one must not start the climbing clip on the floor.
-    if (stairAt?.feet) placedAgo = 0; else placedAgo += dtStep * Math.max(1, playback || 1);
+    // Nor must leaving a seat for another place: the change of height there is no climb.
+    if (stairAt?.feet || elsewhere) placedAgo = 0; else placedAgo += dtStep * Math.max(1, playback || 1);
     if (placedAgo < 0.4) gaitState.climb = 0;
     travel.cut = !wasVisible || displacement > 90;
     const walkingNow = poseName === 'walk' && activeAction === actions.walk;
@@ -2241,7 +2255,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     Motion.stepGaze(gaze, targetYaw, targetPitch, gazeDt);
     gazeYaw = gaze.head.x + gaze.neck.x; gazePitch = gaze.headP.x + gaze.neckP.x;
     // Sitting down / standing up: the trunk goes forward over the feet, most at half way, then comes upright.
-    const seatLean = Math.sin(Math.PI * sitT) * 0.5;
+    turnedSeatT += gazeDt;
+    const seatLean = atTable ? Math.sin(Math.PI * clampNumber(turnedSeatT, 0, 1)) * 0.2 : Math.sin(Math.PI * sitT) * 0.5;
     if (focusBone) {
       const changes = [];
       const addGaze = (bone, yawPart, pitchPart) => {
@@ -2304,6 +2319,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     // Before anything that needs the hands, so that it takes them over from here.
     if (ease.g > 0 && ease.k > 0 && ease.gesture !== 'window' && playPose?.arms) gesture(ease.gesture, ease.g * ease.k);
+    if(playPose?.arms)playPose.arms.onFeet=!seated;
     playPose?.apply(playNow);
     // Use the same support blend as the torso. The last 0.3 seconds
     // used to uncurl the fingers fully, then snap to the idle grip one
