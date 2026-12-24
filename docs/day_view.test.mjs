@@ -5,6 +5,7 @@ import {listing,asksForDay,nameOf,SAY} from './day_view.js';
 import {storyDay,storyAt} from './owner_life.js';
 import {understand} from './companion.js';
 import {createAfterSet} from './after_set.js';
+import {covers} from './activity_plan.js';
 
 const memory=()=>{const map=new Map();return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};};
 // 15:30 in Taipei on 12/24.
@@ -70,4 +71,15 @@ test('after a set he leaves to the list what the list does itself',()=>{
   assert.deepEqual(started,['pet']);
   planned.clear();after.cancel();after.begin();
   assert.deepEqual(started,['pet','towel']);
+});
+test('after a set nothing breaks off what the list does next',()=>{
+  const it=(kind,state)=>({step:{kind},state});
+  const only=[it('area','now')];
+  assert.deepEqual(['towel','drink','pet'].map(k=>covers(only,k)),[false,false,false]);
+  const water=[it('area','now'),it('drink','wait')];
+  assert.deepEqual(['towel','drink','pet'].map(k=>covers(water,k)),[false,true,true]);
+  // The list may already have started the next step when the after-set looks again.
+  assert.equal(covers([it('area','done'),it('tv','now')],'pet'),true);
+  assert.equal(covers([it('tv','done'),it('area','now'),it('yoga','wait')],'drink'),true);
+  assert.equal(covers([it('tv','done'),it('area','now')],'pet'),false);
 });

@@ -4,7 +4,7 @@ import {parse,suggest} from './nl_grammar.js';
 import {understand,idea,speak,createCompanion} from './companion.js';
 import {wanderPlay,afterPet} from './nl_actions.js';
 import {installActivities} from './activity_panel.js';
-import {read,createPlans,planCard} from './activity_plan.js';
+import {read,createPlans,planCard,covers} from './activity_plan.js';
 import {sense,elsewhere} from './voice_sense.js';
 import {examples,sayList} from './voice_examples.js';
 import {walkWord,onWalk,followWord,follow} from './say_more.js';
@@ -407,7 +407,7 @@ export function install(ctx){
   ctx.stage.append(hud);
   installDayView(ctx);
   // After a set he does not wipe or drink by himself what the running list does anyway.
-  ctx.fpv.setAfterPlanned?.(kind=>plans.active&&plans.items.some(i=>i.step.kind===kind&&i.state!=='skip'));
+  ctx.fpv.setAfterPlanned?.(kind=>plans.active&&covers(plans.items,kind));
   tips=sayList(ctx.stage,moment,text=>globalThis.__heard(text));
   window.addEventListener('home3d:say-list',()=>tips.toggle());
   dock.prepend(panel);

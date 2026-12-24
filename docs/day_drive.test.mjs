@@ -75,6 +75,9 @@ test('現在做 starts every row, says where he is going at once, and he gets th
 });
 test('it says why when nothing can start',()=>{
   assert.match(blocked({},{body:{classList:{contains:()=>true}}}),/散步/);
-  assert.match(blocked({care:{active:true}},null),/照顧/);
-  assert.equal(blocked({care:{active:false}},null),'');
+  // The shape installCare() returns (dog_care.js).
+  const care=(washing,kneeling)=>({care:{care:{active:washing||kneeling},bath:{bath:{active:washing}}}});
+  assert.match(blocked(care(false,true),null),/照顧/);
+  assert.match(blocked(care(true,false),null),/洗澡/);
+  assert.equal(blocked(care(false,false),null),'');
 });
