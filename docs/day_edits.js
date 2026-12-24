@@ -25,12 +25,20 @@ function write(data){
 /** Every episode of the day in order, the skipped ones too: what the list shows. */
 export function episodes(base,ms=Date.now()){
   const {changes,added}=read(ms);
-  return [...base.map(row=>({key:keyOf(row),row})),...added.map(a=>({key:a.key,row:[a.hour,a.id,a.label],added:true}))]
+  const all=[...base.map(row=>({key:keyOf(row),row})),...added.map(a=>({key:a.key,row:[a.hour,a.id,a.label],added:true}))]
     .map(e=>{
       const c=changes[e.key]??{};
-      return {...e,row:c.hour==null?e.row:[c.hour,...e.row.slice(1)],skip:!!c.skip,gone:!!c.gone};
+      return {...e,row:c.hour==null?e.row:[c.hour,...e.row.slice(1)],skip:!!c.skip,gone:!!c.gone,set:e.added||c.hour!=null};
     })
-    .filter(e=>!e.gone).sort((a,b)=>a.row[0]-b.row[0]);
+    .filter(e=>!e.gone);
+  // Once he has turned in for the evening no routine row gets him up again: the brushing comes before
+  // bed, anything else is left out. What the owner timed or added himself stays.
+  const bed=all.find(e=>e.row[1]==='sleep'&&e.row[0]>=18&&!e.skip)?.row[0];
+  if(bed!=null)for(const e of all){
+    if(e.set||e.row[1]==='sleep'||e.row[0]<bed)continue;
+    if(e.row[1]==='brush')e.row=[bed-.25,...e.row.slice(1)];else e.skip=true;
+  }
+  return all.sort((a,b)=>a.row[0]-b.row[0]);
 }
 
 /** The rows the life day follows. The same array until something changes: it is asked often. */

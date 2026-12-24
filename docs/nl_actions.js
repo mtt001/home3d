@@ -379,6 +379,8 @@ export function dispatch(step,ctx){
     command.cancelAll(t);fpv.stopOwner?.();
     const page=globalThis.document;
     if(page?.body?.classList?.contains('journey-active'))page.querySelector?.('.journey-transport button:last-child')?.click();
+    // Still loading: the loading panel's own 取消 (journey_player.js).
+    else if(page?.body?.classList?.contains('journey-starting'))page.querySelector?.('.journey-loading button')?.click();
     t.done();
   });
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');

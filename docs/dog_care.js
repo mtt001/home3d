@@ -560,21 +560,29 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
   };
   // He comes in at the door: the dogs run to him. After a finished walk the care follows.
   function comeIn(what,options){
-    // The welcome after a long time away is left out while a list runs: it would break the list off.
-    if(what==='greet'&&(host.dataset?.homeList||!atHome()))return;
+    // Nothing he was told is broken off: no welcome while a list, exercise, game or care runs, or once
+    // anything has been asked for while it was loading. (After a walk the list itself waits for it.)
+    let ordered=false;
+    const asked=()=>{ordered=true;};
+    globalThis.addEventListener?.('home3d:order',asked);
+    const busy=()=>ordered||!!fpv.workoutState||!!play?.game?.phase||care.active||wash.bath.active||
+      what==='greet'&&(!!host.dataset?.homeList||!atHome());
+    const leave=()=>{coming=false;globalThis.removeEventListener?.('home3d:order',asked);};
+    if(busy())return leave();
     coming=what==='home';
     setTimeout(()=>{
+      if(busy())return leave();
       if(!fpv.active)fpv.openLife?.();
-      if(!fpv.active){coming=false;return;}
+      if(!fpv.active)return leave();
       let tries=0;
       const go=()=>{
+        if(busy())return leave();
         // From the walk's own page the dogs are still on their way in: wait for them.
         if((!fpv.playOwner||!brain()||brain().guiding||!fpv.playHand)&&tries++<300)return void setTimeout(go,100);
         // Coming back through the door he is to be seen: third person, once the walk has let go of the camera.
         if(what==='home'&&fpv.followOwner?.()===false&&tries++<300)return void setTimeout(go,100);
         fpv.placeOwner?.({x:905,y:560,yaw:-Math.PI/2});
-        coming=false;
-        if(what==='greet'&&(host.dataset?.homeList||!atHome()))return;
+        leave();
         run(what,IDS,options);
       };
       go();

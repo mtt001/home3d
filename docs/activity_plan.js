@@ -34,7 +34,12 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
   // From the tap on 出發 (journey_player.js) until the walk ends or fails to start.
   const walking=()=>{const c=globalThis.document?.body?.classList;return !!c&&(c.contains('journey-active')||c.contains('journey-starting'));};
   // The walk's own 結束, and its 返回主畫面 once 「散步完成」 is up.
-  const endWalk=()=>globalThis.document?.querySelector?.('.journey-transport button:last-child')?.click();
+  // While it still loads, that is the loading panel's 取消.
+  const endWalk=()=>{
+    const page=globalThis.document,c=page?.body?.classList;
+    page?.querySelector?.(c?.contains('journey-starting')&&!c.contains('journey-active')?'.journey-loading button':
+      '.journey-transport button:last-child')?.click();
+  };
   function goIn(it,dt){
     // It is position:fixed, so it has no offsetParent: hidden is what says whether it is up.
     const done=globalThis.document.querySelector?.('.journey-complete');

@@ -34,7 +34,8 @@ export function storyAt(ms=Date.now()){
  if(preview){const choice=storyDay.find(row=>row[1]===preview&&!row[3]?.alone);if(choice)return choice;}
  const date=new Date(ms+8*3600000),hour=date.getUTCHours()+date.getUTCMinutes()/60;
  const today=edited(storyDay,ms);   // 今天的安排
- return today.findLast(row=>hour>=row[0])||today.at(-1);
+ // Before the first row it is still last night: today's edits do not reach back into it.
+ return today.findLast(row=>hour>=row[0])||storyDay.at(-1);
 }
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const ease=t=>t*t*(3-2*t);

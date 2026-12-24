@@ -87,7 +87,7 @@ export function follow(word,{last,plans,cancel,ctx,interpret}){
     if(!plans.active)stop();   // a plan puts its own running step down
     return {line:'等一下再做：'+name,cancel:plans.later(last,cancel)};
   }
-  if(step.kind==='walk'&&globalThis.document?.body?.classList.contains('journey-active')){plans.actions.endWalk();return {line:'好，不散步了'};}
+  if(step.kind==='walk'&&['journey-active','journey-starting'].some(c=>globalThis.document?.body?.classList.contains(c))){plans.actions.endWalk();return {line:'好，不散步了'};}
   const going=cancel?.ticket?.state==='running';
   if(stop()||going)return {line:'好，不做了：'+name};
   return UNDO[step.kind]?{line:'好，'+UNDO[step.kind],run:UNDO[step.kind]}:{line:'「'+step.label+'」已經做完了'};
