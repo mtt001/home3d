@@ -1,7 +1,7 @@
 // Moves the walked line onto the drawn pavement where one runs beside it (world metres, x east, z south).
 // Done once, when a route is built. The geometry is the one walk3d/pedestrian.js draws: per sidewalk span, one unit of
 // `v` either side of the mapped line, v pointing away from the road (s=-1 the kerb, s=+1 the far edge).
-export const BEND=3.5,REACH=2.5,INSIDE=.5,SPACING=1,RAMP=.35,HOME_KEEP=40,ZEBRA_KEEP=3,CLEAR=.3;
+export const BEND=3.5,REACH=2.5,INSIDE=.5,KERB_SIDE=.8,SPACING=1,RAMP=.35,HOME_KEEP=40,ZEBRA_KEEP=3,CLEAR=.3;
 const ROADS=new Set(['primary','secondary','tertiary','residential','service','unclassified','trunk']);
 const RADIUS={'street_lamp':.3,'highway=traffic_signals':.3,'emergency=fire_hydrant':.25,'natural=tree':.4,
   'highway=bus_stop':.5,'highway=trailhead':.32,bench:.8,'amenity=shelter':1,'amenity=drinking_water':.3,
@@ -78,7 +78,8 @@ export function pavementWalk(points,world){
     }
     if(!best||!(onRoad(p)||Math.abs(best.s)<=1.05)){side=null;return null;}
     side=best.road;
-    const {c,v,unit,s}=best,low=-1+INSIDE/unit,high=1-INSIDE/unit;
+    // further in on the kerb side than the far side, where there is room: the dog beside him needs it
+    const {c,v,unit,s}=best,low=-1+KERB_SIDE/unit,high=1-INSIDE/unit;
     const at=k=>[c[0]+v[0]*k,c[1]+v[1]*k];
     const prefer=Math.max(low,Math.min(high,s));
     let pick=null;

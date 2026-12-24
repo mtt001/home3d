@@ -57,13 +57,13 @@ for(const id of [0,1,2])
       last=off;
       const at=r=>[[x-tz*r,z+tx*r],[x+tz*r,z-tx*r]];
       if(!paved(x,z)&&onRoad(x,z)&&!zebra(x,z)&&[.5,1,1.5,2,2.5].some(r=>at(r).some(q=>paved(...q))))beside++;
-      if(paved(x,z)&&!zebra(x,z)&&at(.3).some(q=>!paved(...q)&&onRoad(...q)))edge++;
+      if(paved(x,z)&&!zebra(x,z)&&at(.6).some(q=>!paved(...q)&&onRoad(...q)))edge++;
       if(!home&&paved(x,z)&&lamps.some(p=>Math.hypot(x-p[0],z-p[1])<.5))lamp++;
       assert.ok(off<3,`moved ${off.toFixed(2)} m at ${d} m`);
     }
     assert.equal(steps,0,'sideways steps');
     assert.ok(beside<pts.length*.004,`${beside} samples in the road beside a pavement`);
-    assert.ok(edge<pts.length*.004,`${edge} samples on the kerb edge`);
+    assert.ok(edge<pts.length*.008,`${edge} samples on the kerb edge`);
     assert.ok(lamp<=2,`${lamp} samples through a lamp`);
     assert.ok(Math.abs(length(now)-length(old))<12,`length ${length(old).toFixed(0)} -> ${length(now).toFixed(0)}`);
   });
