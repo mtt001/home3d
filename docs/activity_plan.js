@@ -177,7 +177,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
       t.stop=()=>{ticket=null;drop();items=[];finish('cancel');};
       ctx.fpv.holdLife?.(true);last=now();
       timer=every(tick,200);
-      next();
+      if(hold)paint();else next();
     },'nlPlan');
     return Object.assign(()=>handle.cancel(),{ticket:handle});
   }

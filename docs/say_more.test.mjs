@@ -57,10 +57,11 @@ test('不要了 stops what is going on, or says it is done',()=>{
 });
 
 test('等一下再做 puts it in the list and waits',()=>{
-  const ctx={fpv:{holdLife(){}},stage:{dataset:{}}};
-  const plans=createPlans(ctx,{every:()=>1,stopEvery(){}});
+  const ctx={fpv:{holdLife(){}},stage:{dataset:{}}};let shown;
+  const plans=createPlans(ctx,{every:()=>1,stopEvery(){},card:p=>shown=p});
   plans.later(understand('泡咖啡').steps);
   assert.equal(plans.paused,true);
   assert.deepEqual(plans.items.map(i=>i.state),['wait']);
+  assert.equal(shown?.paused,true,'the list is on screen');
   plans.cancel();
 });

@@ -92,9 +92,14 @@ export function follow(word,{last,plans,cancel,ctx,interpret}){
   };
   if(word==='swap'){
     const choices=alternatives(step,interpret);
-    return choices.length?{line:'換哪一個？',choices,before:stop}:{line:'「'+step.label+'」沒有別的可以換'};
+    // In a chain only that step gives way; the rest stays.
+    const give=()=>{const it=plans.active&&plans.items.find(i=>i.state==='now');it?plans.actions.skip(it):stop();};
+    return choices.length?{line:'換哪一個？',choices,before:give}:{line:'「'+step.label+'」沒有別的可以換'};
   }
-  if(word==='later')return {line:'等一下再做：'+name,cancel:plans.later(last,cancel)};
+  if(word==='later'){
+    if(!plans.active)stop();   // a plan puts its own running step down
+    return {line:'等一下再做：'+name,cancel:plans.later(last,cancel)};
+  }
   if(step.kind==='walk'&&globalThis.document?.body?.classList.contains('journey-active')){plans.actions.endWalk();return {line:'好，不散步了'};}
   const going=cancel?.ticket?.state==='running';
   if(stop()||going)return {line:'好，不做了：'+name};
