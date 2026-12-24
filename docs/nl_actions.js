@@ -71,6 +71,8 @@ export function dogTrick(step,ctx,ticket){
   if(!ctx.brain()&&ctx.play?.game?.phase)ctx.play.game.stop();
   const b=ctx.brain();
   if(!b?.playTrick||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id)))return ticket.fail('狗狗不在場或正在互動');
+  const why=dogs.map(id=>b.refusal?.(id,step.kind)).find(Boolean);
+  if(why)return ticket.fail(why);
   const tokens=dogs.map(id=>b.playTrick(id,step.kind));
   if(tokens.some(t=>!t)){for(const t of tokens)if(t)b.playEnd(t);return ticket.fail('狗狗正在忙，請稍後再試');}
   for(const id of dogs)globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id,action:step.kind==='spin'?'invite':'call'}}));

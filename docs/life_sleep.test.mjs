@@ -1,3 +1,4 @@
+import {dogTrick} from './nl_actions.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -121,6 +122,10 @@ test('a dog that cannot answer says why at once, and never a word about barking'
   assert.ok(!s.brain.playMove('狗-2',{x:700,y:300},95));
   assert.equal(s.brain.refusal('狗-2'),'莎拉睡著了，早上六點後再叫牠');
   assert.equal(s.brain.refusal('狗-1','sofa'),'瑪吉睡著了，早上六點後再叫牠');
+  // 坐下 from the menu gives the same reason, not 「狗狗正在忙」 (owner's menu, 12/25).
+  let said='';
+  dogTrick({kind:'sit',dog:1,label:'坐下'},{brain:()=>s.brain},{fail:t=>said=t});
+  assert.equal(said,'莎拉睡著了，早上六點後再叫牠');
   s.scene(null);s.run(2);
   assert.equal(s.brain.refusal('狗-1'),null);
 });
