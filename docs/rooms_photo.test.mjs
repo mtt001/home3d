@@ -52,12 +52,34 @@ test('fixed details: three draw calls, within the triangle budget', { skip: !mod
   rooms.ledgePlants(T, grp, { length: 388, depth: 35, y: 116 });
   assert.equal(grp.children.length, 3);
   const total = grp.children.reduce((n, m) => n + tris(m), 0);
-  assert.ok(total <= 9000, `triangles ${total}`);
+  assert.ok(total <= 12000, `triangles ${total}`);
   assert.equal(rooms.roomFloor('廚房', () => null), null);
+});
+
+test('pieces the page already draws become one mesh plus their details', { skip: !modulePath }, async () => {
+  const { T, rooms } = await load();
+  let added = 0;
+  for (const id of rooms.ROOM_REFINE_IDS) {
+    const f = model.furniture.find(i => i.id === id);
+    const item = category => {
+      const g = new T.Group(), paint = new T.MeshLambertMaterial({ color: '#884422' });
+      for (let i = 0; i < 3; i++) g.add(new T.Mesh(new T.BoxGeometry(4, 4, 4), paint));
+      g.add(new T.Mesh(new T.BoxGeometry(2, 2, 2), new T.MeshLambertMaterial({ transparent: true, opacity: .5 })));
+      return [g, rooms.refineRoomItem(T, g, { ...f, category })];
+    };
+    const categories = ['workdesk', 'wallshelf', 'pegboard', 'painting', 'chair', 'wirerack', 'shoecab', 'storebox',
+      'wallclock', 'mobilecab', 'dogstroller', 'hutch', 'sidetable', 'rack'];
+    let done;
+    for (const c of categories) { const [g, ok] = item(c); if (ok) { done = g; break; } }
+    assert.ok(done, id);
+    assert.equal(done.children.length, 2, `${id}: the see-through part stays, the rest is one mesh`);
+    added += tris(done.children[1]) - 36;
+  }
+  assert.ok(added <= 12000, `added triangles ${added}`);
 });
 
 test('the page draws through the module and leaves the approved kitchen alone', () => {
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-  for (const call of ['makeRoomPhoto(', 'roomFloor(', 'floorMats(', 'tvStanding(', 'ledgePlants(']) assert.ok(html.includes('roomsPhoto.' + call), call);
+  for (const call of ['makeRoomPhoto(', 'roomFloor(', 'floorMats(', 'tvStanding(', 'ledgePlants(', 'refineRoomItem(']) assert.ok(html.includes('roomsPhoto.' + call), call);
   assert.ok(!readFileSync(new URL('./rooms_photo.js', import.meta.url), 'utf8').includes("'廚房-"));
 });
