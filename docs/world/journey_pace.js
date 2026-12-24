@@ -1,10 +1,10 @@
 // How fast he covers each piece of the route: by its grade, slow before the steep part begins, and easing into and out
 // of every halt. Distances are cm along the path, times seconds.
-export const FLAT_CM_S=135,STAIR_CM_S=55;
-const SPEED_BY_GRADE=[[-.45,50],[-.3,60],[-.2,85],[-.1,115],[-.03,135],[.03,135],[.1,105],[.2,80],[.3,60],[.45,50]];
+export const FLAT_CM_S=165,STAIR_CM_S=55;
+const SPEED_BY_GRADE=[[-.45,110],[-.3,128],[-.2,149],[-.1,165],[-.03,165],[.03,165],[.1,160],[.2,145],[.3,128],[.45,110]];
 const GRADE_EASE=68;          // cm/s2: from flat to stair pace in about 1.25 s
 const STOP_IN=123,STOP_OUT=170; // cm/s2: about 1.1 s to halt, 0.8 s to get going
-const LOOK_CM=60,STEP_CM=40,SPAN_CM=100;
+const LOOK_CM=60,STEP_CM=40,SPAN_CM=200; // grade read over 4 m, so bumps in the terrain do not brake him
 export function gradeSpeed(grade){
   const t=SPEED_BY_GRADE;
   if(grade<=t[0][0])return t[0][1];
@@ -12,8 +12,9 @@ export function gradeSpeed(grade){
   return t.at(-1)[1];
 }
 // `at(d)` is the point [x,y,z] (y up) at distance d; `halts` the distances where he stands; `from` and `to` the pace
-// he has to have at the two ends, where the next piece of the walk is a slower one (the stairs).
-export function createPace(length,at,halts=[],{from=Infinity,to=Infinity}={}){
+// he has to have at the two ends, where the next piece of the walk is a slower one (the stairs); `steps(point)` is
+// true where steps are drawn underfoot: those are taken at the stair pace.
+export function createPace(length,at,halts=[],{from=Infinity,to=Infinity,steps=null}={}){
   const knots=[];
   for(let d=0;d<length;d+=STEP_CM)knots.push(d);
   knots.push(length,...halts.filter(d=>d>=0&&d<=length));
@@ -21,7 +22,8 @@ export function createPace(length,at,halts=[],{from=Infinity,to=Infinity}={}){
   const d=knots.filter((v,i)=>!i||v-knots[i-1]>1e-6),n=d.length;
   const raw=d.map(s=>{
     const a=at(Math.max(0,s-SPAN_CM)),b=at(Math.min(length,s+SPAN_CM)),run=Math.hypot(b[0]-a[0],b[2]-a[2]),rise=b[1]-a[1];
-    return gradeSpeed(run>1?rise/run:Math.abs(rise)>1?1:0);
+    const pace=gradeSpeed(run>1?rise/run:Math.abs(rise)>1?1:0);
+    return steps?.(at(s))?Math.min(pace,STAIR_CM_S):pace;
   });
   const v=raw.map((s,i)=>{for(let k=i+1;k<n&&d[k]-d[i]<=LOOK_CM;k++)s=Math.min(s,raw[k]);return s;});
   const ease=(rate,i,j)=>{v[i]=Math.min(v[i],Math.sqrt(v[j]*v[j]+2*rate*Math.abs(d[i]-d[j])));};

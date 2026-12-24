@@ -412,7 +412,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       ...(sourceWorld.details?.derived??[]).filter(p=>p.class==='street_lamp')]
       .map(p=>coords.toScene(p.p[0],ground(...p.p),p.p[1]));
     journey=createJourney({route,access:access.value,crossings:routeCrossings(route,sourceWorld),
-      ...coords,ground,attractions,leave:{brief:leaveBrief()}});
+      ...coords,ground,attractions,steps:onStairsAt,leave:{brief:leaveBrief()}});
     hurry=false;
     // The party never leaves the pavement (crossings excepted): one guard per walked path.
     {const kerb=createKerb(sourceWorld),guards=new WeakMap();

@@ -12,7 +12,7 @@ import {pickupStop} from './journey_moments.js';
 import {createPace,STAIR_CM_S} from './journey_pace.js';
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
-export function createJourney({route,access='lift',toScene,toWorld,ground,crossings=[],attractions=[],handlers={},leave=null}){
+export function createJourney({route,access='lift',toScene,toWorld,ground,crossings=[],attractions=[],handlers={},leave=null,steps=null}){
   const segments=[];
   function path(type,points,duration,label){
     const lengths=[0];
@@ -174,7 +174,8 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     return groundOutdoor(mix(seg.points[i-1],seg.points[i],u),seg,i,u);
   }
   function paceSegment(seg){
-    seg.pace=createPace(seg.length,d=>pointAt(seg,d),(seg.stops??[]).map(v=>v.distance));
+    const drawn=seg.type==='outdoor-route'&&steps&&toWorld?p=>{const [x,,z]=toWorld(...p);return steps(x,z);}:null;
+    seg.pace=createPace(seg.length,d=>pointAt(seg,d),(seg.stops??[]).map(v=>v.distance),{steps:drawn});
     seg.moveDuration=Math.max(.000001,seg.pace.duration);
     seg.duration=seg.moveDuration+(seg.stops??[]).reduce((n,v)=>n+v.duration,0);
   }
