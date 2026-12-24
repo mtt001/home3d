@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createBath,createBathProps,plan,quietHour,QUIET,TUB,SPOT,WATCH,DOOR} from './dog_bath.js';
 import {makeDogBrain} from './dog_brain.js';
+import {createBus} from './command_feedback.js';
 import {createDogPlay} from './dog_play.js';
 import {createNav} from './fpv_nav.js';
 import {findMapPath} from './fpv_map_path.js';
@@ -205,4 +206,17 @@ test('lathering casts at her mesh a little at a time, then not at all',{skip:!pr
     assert.ok(Math.max(...frames)<=12,'most in one frame: '+Math.max(...frames));
     assert.equal(frames.slice(90).reduce((a,b)=>a+b,0),0);
   }finally{T.Raycaster.prototype.intersectObjects=real;}
+});
+
+test('洗澡 or 吹毛 tapped while the dogs walk out is a new command, not ignored',()=>{
+  for(const next of ['dry','bath']){
+    const w=world(),send=createBus();
+    const tap=(kind,id)=>send('bath',kind,t=>{assert.equal(w.bath.start(kind,{dog:id,ticket:t}),'');},'bath');
+    const first=tap('bath',ID[0]);
+    assert.equal(tap('bath',ID[0]),first,'tapped twice during the bath: the same one');
+    play(w);assert.equal(first.state,'running');assert.ok(w.bath.leaving);
+    const second=tap(next,ID[0]);
+    assert.notEqual(second,first);assert.ok(w.bath.active,next+' ignored');
+    play(w);run(w,40);assert.equal(second.state,'done',second.detail);bothOut(w,next);
+  }
 });
