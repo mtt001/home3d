@@ -1,3 +1,4 @@
+import * as weather from '../../weather.js';
 import {fadeObstruction} from '../walk_fade.js';
 
 // A cluster of pointed leaves with gaps between them, drawn once in code. Shades of grey: the card takes its
@@ -63,6 +64,8 @@ export function nearLeaves(T,world){
   m.name='Near crown edges';m.frustumCulled=false;m.count=0;world.root.add(m);
   const crowns=[],tree=new T.Matrix4(),card=new T.Matrix4(),tint=new T.Color(),leaf=new T.Color(),p=new T.Vector3();
   let revision,lastX=Infinity,lastZ=Infinity,lastFx=0,lastFz=0;
+  // A new season repaints the crowns; gather again at once so the cards follow even while he stands still.
+  const stopSeason=weather.observeSeason?.(()=>{lastX=Infinity;});
   // A crown is an ellipsoid {x,y,z,rx,ry,rz} in metres with a colour. Cards sit on its surface, lighter on top.
   function cover(o){
     const s=o.size??Math.max(.5,Math.min(1.7,.42*o.rx));
@@ -148,6 +151,6 @@ export function nearLeaves(T,world){
       m.instanceMatrix.needsUpdate=true;out.needsUpdate=true;
       if(m.instanceColor)m.instanceColor.needsUpdate=true;
     },
-    dispose(){world.root.remove(m);m.geometry.dispose();m.material.dispose();map.dispose();m.dispose();}
+    dispose(){stopSeason?.();world.root.remove(m);m.geometry.dispose();m.material.dispose();map.dispose();m.dispose();}
   };
 }

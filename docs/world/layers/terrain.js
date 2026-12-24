@@ -39,11 +39,15 @@ export function createTerrainContext(THREE,data,transform) {
   };
   const roadMaterial=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   // Dirt trails (roads.js trailUV.y = 1): a ragged border that shows the ground through, and a darker worn centre.
-  roadMaterial.customProgramCacheKey=()=>'road-trail-v5';
+  roadMaterial.customProgramCacheKey=()=>'road-trail-v6';
+  // Coverage from alpha (the renderer is multisampled): a trail's edge thins out into the ground without blending.
+  roadMaterial.alphaToCoverage=true;
   roadMaterial.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec2 trailUV;varying vec2 vTrail;varying vec2 trailXZ;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\n vTrail=trailUV;trailXZ=position.xz;');
-    shader.fragmentShader='varying vec2 vTrail;varying vec2 trailXZ;\n'+GROUND_NOISE+LAWN+shader.fragmentShader.replace(
+    // This three release writes alpha 1 for any opaque material, coverage or not: keep the trail's own alpha.
+    shader.fragmentShader='varying vec2 vTrail;varying vec2 trailXZ;\n'+GROUND_NOISE+LAWN+shader.fragmentShader
+      .replace('#include <opaque_fragment>','gl_FragColor=vec4(outgoingLight,diffuseColor.a);').replace(
       '#include <color_fragment>',`#include <color_fragment>
       // Antialias expansion joints in local slab space. World-space
       // aggregate stays fixed as the camera moves or a tile changes.
@@ -77,7 +81,11 @@ export function createTerrainContext(THREE,data,transform) {
         float side=abs(vTrail.x)*${TRAIL_SPREAD.toFixed(2)};
         float fine=1.0-smoothstep(.012,.05,pixel);
         float rag=side+groundValue(trailXZ*1.7)*.5+groundValue(trailXZ*6.0)*.3+groundValue(trailXZ*19.0)*.34*fine;
-        if(rag>1.0)discard;
+        // Grass thins the earth out over the last half metre. No fine noise in the cut itself (it punched lone dark
+        // holes), and nothing is left at the strip's own straight border.
+        float soft=side+groundValue(trailXZ*1.7)*.6+groundValue(trailXZ*6.0)*.22;
+        diffuseColor.a=(1.0-smoothstep(.5,1.08,soft))*(1.0-smoothstep(.98,1.18,side));
+        if(diffuseColor.a<.03)discard;
         float wear=1.0-smoothstep(.18,.76,side+groundValue(trailXZ*2.0)*.22);
         diffuseColor.rgb*=mottle*mix(vec3(.79,.83,.72),vec3(1.14,1.06,.96),wear)*(1.0+.32*grain);
         // Small stones in the worn earth, then grass creeping in over the edge instead of a dark rim.

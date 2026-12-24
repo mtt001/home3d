@@ -1,7 +1,7 @@
 import {fadeObstruction} from "../walk_fade.js";
 import * as seasons from '../../weather.js';
 import {streamRegions,streamedTile,disposeStreamedTile} from './stream.js';
-import {paintedGeometry,inPolygon,randomAt,polygonDistance,segmentDistance} from './vegetation.js';
+import {paintedGeometry,inPolygon,randomAt,polygonDistance,segmentDistance,lumpy} from './vegetation.js';
 import {gridHeight} from '../../walk3d/terrain_minimap.js';
 import {streetTreeCandidates} from './streetscape.js';
 
@@ -242,12 +242,23 @@ function farCrownGeometry(T){
   softenCrown(result,0,count);
   crown.dispose();return result;
 }
-function farGeometry(T){
+export function farGeometry(T){
   const trunk=new T.CylinderGeometry(.18,.3,5,5).translate(0,2,0);
-  const crown=new T.IcosahedronGeometry(3,0).scale(1,1.1,1).translate(0,5.8,0);
-  const start=trunk.index.count,count=crown.attributes.position.count;
-  const result=paintedGeometry(T,[[trunk,0x77593d],[crown,0x638747]]);
-  softenCrown(result,start,count);
+  const crown=lumpy(new T.IcosahedronGeometry(2.8,0).scale(1,1.05,1).translate(-.3,5.6,0),.24,.8);
+  const lobe=lumpy(new T.IcosahedronGeometry(1.9,0).rotateY(.7).translate(1.6,6.9,.8),.28,.8);
+  const start=trunk.index.count,count=crown.attributes.position.count,small=lobe.attributes.position.count;
+  const result=paintedGeometry(T,[[trunk,0x77593d],[crown,0x638747],[lobe,0x6f9450]]);
+  softenCrown(result,start,count);softenCrown(result,start+count,small);
+  const p=result.attributes.position,col=result.attributes.color,wood=new Float32Array(p.count);
+  wood.fill(1,0,start);
+  // Exactly as tall as the near model of the same tree, so nothing grows or drops at the level switch.
+  let top=0;for(let i=start;i<p.count;i++)top=Math.max(top,p.getY(i));
+  for(let i=start;i<p.count;i++)p.setY(i,3+(p.getY(i)-3)*(8.607147216796875-3)/(top-3));
+  for(let i=start;i<p.count;i++){
+    const shade=.58+.42*Math.max(0,Math.min(1,(p.getY(i)-3)/3.4));
+    col.setXYZ(i,col.getX(i)*shade,col.getY(i)*shade,col.getZ(i)*shade);
+  }
+  result.setAttribute('wood',new T.BufferAttribute(wood,1));
   return result;
 }
 // Near the camera a crown opens up: gaps let the sky and what is behind show between the leaf cards around it
@@ -275,7 +286,8 @@ function foliage(T,holes=4){
       '#include <color_fragment>',`#include <color_fragment>
       float detail=1.-smoothstep(.025,.14,length(fwidth(leafPos)));
       if(diffuseColor.g>diffuseColor.b*1.35 && diffuseColor.g>diffuseColor.r*.9 && detail>0.){
-        vec3 p=leafPos*vec3(9.,16.,11.);
+        // Warped by a slower wave, so the spots do not stand in even rows.
+        vec3 p=leafPos*vec3(6.,10.,7.)+2.6*sin(leafPos.yzx*2.3);
         vec3 mottling=sin(p+1.3*sin(p.yzx));
         float spots=dot(mottling,vec3(.12,.09,.12));
         float clump=sin(p.x*.43+p.z*.6)*sin(p.y*.54);
