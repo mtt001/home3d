@@ -154,6 +154,6 @@ export function nearLeaves(T,world){
       m.instanceMatrix.needsUpdate=true;out.needsUpdate=true;
       if(m.instanceColor)m.instanceColor.needsUpdate=true;
     },
-    dispose(){stopSeason?.();world.root.remove(m);m.geometry.dispose();m.material.dispose();map.dispose();m.dispose();}
+    dispose(){leafGaps.value=0;stopSeason?.();world.root.remove(m);m.geometry.dispose();m.material.dispose();map.dispose();m.dispose();}
   };
 }
