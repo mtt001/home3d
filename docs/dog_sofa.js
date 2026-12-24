@@ -216,20 +216,17 @@ export function visitPose(v,dt,wake,tv,busy=false){
     else state=v.phase==='street'?'sit':v.phase==='sleep'?'down':(v.phase==='watch'||v.phase==='perch')?'sit':'stand';
   }
   const travel=D>1?q/D:1;
-  // With him beside the way, or a tray to clear from the TV seat, the way down curves, in mattress
-  // coordinates. Otherwise it is the way up, straight, so planted paws never slide.
+  // Past him, or past the tray from the TV seat: step aside while still walking, drop along a straight
+  // line parallel to the way up, and come back to the cell when walking again. A curve through the drop
+  // would drag the planted paws.
   let bendX=0,bendY=0;
-  if(downhill&&v.bedAngle!=null&&(v.waitForRise!=null||v.swerve)){
-    const c=Math.cos(v.bedAngle),s=Math.sin(v.bedAngle);
-    const along=(v.seat.y-v.from.y)*c-(v.seat.x-v.from.x)*s;
-    const leavingTV=v.waitForRise!=null;
-    const bend=along*(1-smooth(leavingTV?(progress-.19)/.65:(progress-.6)/.4)-travel);
-    bendX=-s*bend;bendY=c*bend;
-    // Lead a diagonal jump with the nose while the tail swings clear
-    // of the opposite chair. Square up before the front paws take weight.
-    if(leavingTV){
-      const diagonal=along/Math.max(1,Math.hypot(v.seat.x-v.from.x,v.seat.y-v.from.y));
-      v.heading+=.16*diagonal*Math.sin(Math.PI*Math.min(1,progress/.9))**2;
+  if(downhill){
+    const aside=smooth(progress/.36)*(1-smooth((progress-.84)/.16));
+    if(v.swerve){bendX=v.swerve.x*aside;bendY=v.swerve.y*aside;}
+    if(v.bedAngle!=null&&v.waitForRise!=null){
+      const c=Math.cos(v.bedAngle),n=Math.sin(v.bedAngle);
+      const along=(v.seat.y-v.from.y)*c-(v.seat.x-v.from.x)*n;
+      bendX-=n*along*.25*aside;bendY+=c*along*.25*aside;
     }
   }
   return {seatKey:v.key,airborne,flight:Math.min(1,progress),

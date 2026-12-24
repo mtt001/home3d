@@ -1177,11 +1177,16 @@ export function makeDogBrain(model, items, options={}) {
           a.visit.leaving=true;
         }
       }
-      // He is close to the straight way down: go round him. Settled before the descent begins.
+      // He is close to the straight way down: take it a little further from him. Settled before it starts.
       if(a.visit.phase!=='downhill'){
-        const by=room?.ownerActivity||room?.owner,f=a.visit.from,t=a.visit.seat,vx=t.x-f.x,vy=t.y-f.y;
-        const k=by?Math.min(1,Math.max(0,((by.x-f.x)*vx+(by.y-f.y)*vy)/(vx*vx+vy*vy||1))):0;
-        a.visit.swerve=!!by&&Math.hypot(by.x-f.x-vx*k,by.y-f.y-vy*k)<55;
+        const by=room?.ownerActivity||room?.owner,f=a.visit.from,t=a.visit.seat,vx=t.x-f.x,vy=t.y-f.y,len=Math.hypot(vx,vy)||1;
+        a.visit.swerve=null;
+        if(by){
+          const k=Math.min(1,Math.max(0,((by.x-f.x)*vx+(by.y-f.y)*vy)/(len*len)));
+          const near=Math.min(24,52-Math.hypot(by.x-f.x-vx*k,by.y-f.y-vy*k));
+          const side=(by.x-f.x)*-vy+(by.y-f.y)*vx>0?-1:1;
+          if(near>0)a.visit.swerve={x:-vy/len*side*near,y:vx/len*side*near};
+        }
       }
       const next=visitPose(a.visit,dt,blocked||near(a.visit.seat)||occupied(a.visit),room?.tv,inFlight);
       if(next){
