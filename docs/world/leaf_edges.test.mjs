@@ -69,3 +69,13 @@ test('stationary camera sees streamed greenery and parked bikes leave with their
   world.update(30,30);check(false);
   leaves.dispose();parking.dispose();bike.geometry.dispose();bike.material.dispose();bike.dispose();
 });
+
+test('planting of the home-gate tile (the slope lattice and its bush) gets the same leaves',{skip:!three},async()=>{
+  const T=await import(three),root=new T.Group(),tile=new T.Group();
+  tile.userData.shrubs=[{x:2,y:.02,z:0,r:.6,h:.7,color:[.1,.2,.05]}];
+  const layers=new Map([['trees',{loaded:new Map()}],['home-gate',{loaded:new Map([['gate',tile]])}]]);
+  const leaves=nearLeaves(T,{root,context:{journeyOutdoor:true,journeyActive:true},layers});
+  leaves.tick(0,0,1,0);
+  assert.ok(root.children[0].count>=30);
+  leaves.dispose();
+});
