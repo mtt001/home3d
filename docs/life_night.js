@@ -10,16 +10,16 @@ export const mats = [
 // lies down, sits up and stands (owner 12/24), and still in sight past his blanket. `from` is the
 // floor cell each one jumps from, on the open room side; neither way crosses him.
 const bedSpots = [
-  { at: [34, -73], from: [-136, -30], height: 41, loaf: true },
-  { at: [34, -27], from: [4, 137], height: 40 },   // off the head end of the bed, behind his back
+  { at: [27, -73], from: [-136, -30], height: 41, loaf: true },
+  { at: [27, -27], from: [4, 137], height: 40 },   // off the head end of the bed, behind his back
 ];
 // He lies still on the pillow from this many seconds into the scene.
 export const SETTLED = 5.6;
-// The places behind him are reached across the open mattress, so they go up first: he sits on the edge
-// and waits for them, ten seconds at most. Once he is lying, the only way up that is not over him is
-// onto the foot of the mattress on his own side, clear of where his legs swing.
-const lateSpot = { at: [-38, -68], from: [-91, 2], height: 41, loaf: true };
+// The places behind him are reached across the open mattress, so the dogs go up first: he sits on the
+// edge and waits for them, ten seconds at most. Once he is lying every way up is over him or through
+// where his legs swing, so a later dog keeps to its mat.
 export const EDGE = 0.9;   // seconds into going to bed: sitting on the edge, legs still down
+export const SAT_UP = 3.6;  // seconds into waking: his legs are over the side, the foot of the bed is clear
 export const bedWait = { dogs: false, spent: 0 };
 export function heldAtEdge(elapsed, dt) {
   if (!(elapsed > 0)) bedWait.spent = 0;
@@ -27,14 +27,13 @@ export function heldAtEdge(elapsed, dt) {
   bedWait.spent += dt;
   return Math.max(elapsed, EDGE);
 }
-export function bedPlace(bed, index, front = false) {
-  const spot = front ? lateSpot : bedSpots[index % 2];
+export function bedPlace(bed, index) {
+  const spot = bedSpots[index % 2];
   return {
     seat: sofaPoint(bed, ...spot.at),
     takeoff: sofaPoint(bed, ...spot.from),
     height: spot.height + (bed.elev || 0),
     loaf: !!spot.loaf,
-    front,
     // Across the mattress from take-off to seat, and how much of that is floor (dog_sofa.js jumps by it).
     ...(Math.abs(spot.from[1]) > bed.d / 2
       ? { run: Math.abs(spot.at[1] - spot.from[1]), lip: Math.abs(spot.from[1]) - bed.d / 2 }

@@ -73,25 +73,23 @@ test('they get down when he wakes; no command takes one over him', () => {
   s.run(2);
   assert.equal(up(s.brain.poses), 2);
   s.change('wake');
-  s.run(1.4);
+  s.run(3.4);
+  assert.equal(up(s.brain.poses), 2, 'not across his feet while he is still lying');
+  s.run(4);
   assert.ok(offBed(s.brain.poses));
   assert.ok(s.step() < 14, `${s.step()}`);
 });
 
-test('once he is lying, a late dog comes up by his feet or keeps to its mat, never over him', () => {
-  // Both arrive after he has stopped waiting.
-  const held = scene();
-  let t = 3;
+test('once he is lying, a later dog keeps to its mat: never over him', () => {
+  const s = scene();
+  let t = 3;   // past waiting
   for (let i = 0; i < 900; i++) {
     t += 1 / 30;
-    held.brain.setLivingRoom({ life: true, needs: true, hour: 23, owner: held.seat,
-      ownerActivity: { ...held.seat, id: 'sleep', itemId: held.bed.id, t } });
-    held.brain.update(1 / 30);
+    s.brain.setLivingRoom({ life: true, needs: true, hour: 23, owner: s.seat,
+      ownerActivity: { ...s.seat, id: 'sleep', itemId: s.bed.id, t } });
+    s.brain.update(1 / 30);
+    assert.ok(s.brain.poses.every(p => p.elevation < 8), 'on the floor');
   }
-  const [a, b] = held.brain.poses;
-  const feet = bedPlace(held.bed, 0, true).seat;
-  assert.ok(Math.hypot(a.x - feet.x, a.y - feet.y) < 0.1, `${a.x},${a.y}`);
-  assert.ok(b.elevation < 8, 'the other stays on the floor');
 });
 
 test('「上沙發」 while he sleeps sends a dog to its own place, not onto him', () => {

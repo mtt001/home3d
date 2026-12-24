@@ -2,6 +2,7 @@ import {deskResponse} from './life_desk_pause.js';
 import {watchTogether} from './life_watch.js';
 import {pairRoutine} from './dog_pair.js';
 import {companions} from './life_companions.js';
+import {SAT_UP} from './life_night.js';
 import {expressive} from './motion_dynamics.js';
 import * as lifeModule from './dog_life.js';
 /*
@@ -882,7 +883,8 @@ export function makeDogBrain(model, items, options={}) {
     const a=agents.find(d=>d.item.id===id);
     if(!a||a.guidePaused||a.guideTarget||a.guideRoute)return null;
     // Behind him while he lies there, the only way down is over him: she stays.
-    if(a.visit?.bed&&!a.visit.front&&room?.ownerActivity?.id==='sleep')return null;
+    const his=room?.ownerActivity;
+    if(a.visit?.bed&&(his?.id==='sleep'||his?.id==='wake'&&his.t<SAT_UP))return null;
     if(bout)endBout();
     a.chase=null;a.nextAction=null;a.role=null;
     a.asked=false;a.want=0;   // the newer command replaces a sofa request
