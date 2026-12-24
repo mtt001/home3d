@@ -871,7 +871,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const hipsY=(leg[0].thigh.matrixWorld.elements[13]+leg[1].thigh.matrixWorld.elements[13])*.5;
       const legLength = (leg[0].thighLen + leg[0].shinLen) * unit;
       const dip = (1 - Math.cos(2 * TAU * (phase + .013))) * .5;
-      const arc = hipsY - floor - (legLength + .33 - (.76 + 3.78 * stepGain ** 2) * dip);
+      // Brisk walking (the longest step) dips a little deeper, or the pelvis was caught with a jolt at each landing.
+      const arc = hipsY - floor - (legLength + .33 - (.76 + 3.78 * stepGain ** 2 + 3 * clampNumber((stepGain - 1.12) / .03, 0, 1)) * dip);
       const blend=smooth01((level-.05)/.75);
       drop+=blend*.5*(arc-drop+Math.hypot(arc-drop,.77));
     }

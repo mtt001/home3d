@@ -1,6 +1,7 @@
 // Fixed-step, flat-ground companion to the 4C replay. Camera follows the
 // root only. All metrics use unprojected rig transforms, never preview pixels.
 import { load } from './motion_fixture.mjs';
+import { walkingCycle } from '../docs/fpv_stride.js';
 import { makeDogRig, dogStride } from '../docs/dog_rig.js';
 import { readFileSync } from 'node:fs';
 const dogs = JSON.parse(readFileSync(new URL('../docs/model.json', import.meta.url))).furniture.filter(
@@ -43,7 +44,7 @@ export async function naturalness(render) {
   // at the new cadence, independently of the contacts being measured.
   for (const baseline of [60, 36]) {
     const speed = (92 * 60) / baseline,
-      period = 60 * Math.sqrt(120 / speed),
+      period = 60 * walkingCycle(speed) / speed,
       hips = [],
       chest = [],
       height = [],
