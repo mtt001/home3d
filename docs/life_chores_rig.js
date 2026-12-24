@@ -151,16 +151,54 @@ export function houseChores(T, k) {
     return { group, held: [0, 1, 2].map((n) => garment(group, n, false)) };
   }
   const pegOf = (pose, n) => pose.stops.find((x) => x.spot && x.n === n && x.kind !== 'fold');
-  // Where piece n hangs: its hook over the pole, to the side he stands on, clear of the rest.
-  function pegPoint(pose, n, out, world) {
+  // Our wash has a second, thinner rod beside the pole, `RAIL` cm toward where he stands:
+  // hung there it clears what is already on the pole.
+  const RAIL = 15;
+  function pegSpot(pose, n, out) {
     const s = pegOf(pose, n), dx = s.end.x - s.spot.x, dy = s.end.y - s.spot.y, l = Math.hypot(dx, dy) || 1;
-    spot.x = s.spot.x + 11 * dx / l;
-    spot.y = s.spot.y + 11 * dy / l;
-    if (world) return out.set(spot.x - (pose.origin?.x ?? 0), s.spot.h + 2, spot.y - (pose.origin?.y ?? 0));
-    return planned(pose, spot, s.spot.h + 2, out);
+    spot.x = s.spot.x + out * dx / l;
+    spot.y = s.spot.y + out * dy / l;
+    return s;
+  }
+  // Where piece n hangs (flat coordinates).
+  function onPole(pose, n, mesh, stop) {
+    const s = pegSpot(pose, n, RAIL);
+    mesh.position.set(spot.x - (pose.origin?.x ?? 0), s.spot.h + 2, spot.y - (pose.origin?.y ?? 0));
+    mesh.rotation.set(0, turnOf(stop), 0);
+  }
+  // The same place in his frame.
+  function pegPoint(pose, n, into) {
+    const s = pegSpot(pose, n, RAIL);
+    return planned(pose, spot, s.spot.h + 2, into);
+  }
+  // The rod and its two arms to the pole, put up with the first washing.
+  function rail(pose, group, stop) {
+    const rod = (from, to) => {
+      const length = from.distanceTo(to), m = part(group, new T.CylinderGeometry(0.8, 0.8, length, 8), 0xb9bec6,
+        0, 0, 0, { metalness: 0.7 });
+      m.position.addVectors(from, to).multiplyScalar(0.5);
+      m.quaternion.setFromUnitVectors(v(0, 1, 0), to.clone().sub(from).normalize());
+    };
+    const ends = [0, 2].map((n) => {
+      const at = (out) => {
+        const s = pegSpot(pose, n, out), k4 = (n - 1) * 14;
+        return v(spot.x + stop.along.x * k4 - (pose.origin?.x ?? 0), s.spot.h + 2.5,
+          spot.y + stop.along.y * k4 - (pose.origin?.y ?? 0));
+      };
+      return [at(RAIL), at(0)];
+    });
+    rod(ends[0][0], ends[1][0]);
+    for (const [near, far] of ends) rod(near, far);
   }
   const turnOf = (stop) => Math.atan2(-stop.along.y, stop.along.x);
-  // The pieces still to hang (or already taken in), one on another in both arms.
+  // Waiting their turn over his left shoulder, so both hands are free for the one he holds.
+  function shoulder(mesh, order) {
+    local(mesh.position, -15 - order * 1.5, 7 - order * 1.5, 143 + order * 2.2);
+    mesh.rotation.set(0, Math.PI / 2 - 0.2, 0);
+    mesh.scale.set(0.55, 0.5, 1);
+    mesh.children[0].children[0].visible = false;
+  }
+  // All of them, one on another in both arms.
   function bundle(mesh, order) {
     mesh.position.set(mid.x + (order - 1), mid.y + 2.6 * order + 1, mid.z - 9);
     mesh.rotation.set(-1.45, 0, (order - 1) * 0.12);
@@ -170,14 +208,15 @@ export function houseChores(T, k) {
   function wash(prop, pose, weight) {
     const { i, stop, t } = stopAt(pose), left = washLine(), taking = pose.id === 'takein';
     const n = stop.n ?? 0, folding = stop.kind === 'fold', k3 = Math.min(2, Math.floor(t / 4)), u = t - 4 * k3;
+    if (!left.rail) {
+      left.rail = true;
+      rail(pose, left.group, stop);
+    }
     for (let p = 0; p < 3; p++) {
       const there = stop.kind === 'load' ? false : stop.kind === 'hang' ? p < n || p === n && t >= 3.5 :
         stop.kind === 'unpeg' ? p > n || p === n && t < 1.3 : false;
       left.hung[p].visible = there;
-      if (there) {
-        pegPoint(pose, p, left.hung[p].position, true);
-        left.hung[p].rotation.set(0, turnOf(stop), 0);
-      }
+      if (there) onPole(pose, p, left.hung[p], stop);
       left.pile[p].visible = folding && t >= 4 * p + 3.4;
       if (left.pile[p].visible) {
         // The stack on the board, a little to the side of where he folds.
@@ -205,8 +244,8 @@ export function houseChores(T, k) {
     if (stop.kind === 'hang' || stop.kind === 'unpeg') {
       const hanging = stop.kind === 'hang', held = prop.held[n];
       // 0 in his arms .. 1 at the pole.
-      const raised = hanging ? ramp(t, 0.9, 2.8) : ramp(t, 0, 1.2) * (1 - ramp(t, 1.4, 3));
-      pegPoint(pose, n, peg, false);
+      const raised = hanging ? ramp(t, 0.9, 2.8) * (1 - ramp(t, 3.8, 5.3)) : ramp(t, 0, 1.2) * (1 - ramp(t, 1.4, 3));
+      pegPoint(pose, n, peg);
       const yaw = turnOf(stop) - root.rotation.y;
       // The two ends of the hanger, his right one first.
       const sx = Math.cos(yaw) >= 0 ? HANG.half : -HANG.half;
@@ -214,20 +253,35 @@ export function houseChores(T, k) {
       carry(1, goal).lerp(to, raised);
       to.set(peg.x - sx * Math.cos(yaw), peg.y - HANG.drop, peg.z + sx * Math.sin(yaw));
       carry(-1, spot3).lerp(to, raised);
+      // Taken in, his right hand puts it over the other shoulder with the rest.
+      const away = hanging ? 0 : ramp(t, 2.8, 3.6);
+      if (away > 0) goal.lerp(local(to, -13, 8, 145), away);
       both(goal, spot3, weight, 0.55);
-      for (let p = 0; p < 3; p++) if (p !== n && prop.held[p].visible) bundle(prop.held[p], p);
+      for (let p = 0; p < 3; p++) if (p !== n && prop.held[p].visible) shoulder(prop.held[p], p);
       if (!held.visible) return;
       bundle(held, n);
       // Held by the two ends of its hanger.
-      const grab = hanging ? ramp(t, 0.6, 1.3) : ramp(t, 1.3, 1.5) * (1 - ramp(t, 2.7, 3.4));
       const turn = Math.atan2(-(R.z - L.z), R.x - L.x) + (sx < 0 ? Math.PI : 0);
-      held.position.lerp(to.set(mid.x, mid.y + HANG.drop, mid.z), grab);
-      held.rotation.set(held.rotation.x * (1 - grab), turn * grab, held.rotation.z * (1 - grab));
-      held.scale.set(0.8 + 0.2 * grab, 0.42 + 0.58 * grab, 1);
-      if (hanging && t > 2.9) {
-        const on = ramp(t, 2.9, 3.5);
-        held.position.lerp(peg, on);
-        held.rotation.y += Math.atan2(Math.sin(yaw - held.rotation.y), Math.cos(yaw - held.rotation.y)) * on;
+      if (hanging) {
+        const grab = ramp(t, 0.6, 1.3);
+        held.position.lerp(to.set(mid.x, mid.y + HANG.drop, mid.z), grab);
+        held.rotation.set(held.rotation.x * (1 - grab), turn * grab, held.rotation.z * (1 - grab));
+        held.scale.set(0.8 + 0.2 * grab, 0.42 + 0.58 * grab, 1);
+        if (t > 2.9) {
+          const on = ramp(t, 2.9, 3.5);
+          held.position.lerp(peg, on);
+          held.rotation.y += Math.atan2(Math.sin(yaw - held.rotation.y), Math.cos(yaw - held.rotation.y)) * on;
+        }
+      } else {
+        const off = ramp(t, 1.3, 1.8);
+        held.position.copy(peg).lerp(to.set(mid.x, mid.y + HANG.drop, mid.z), off);
+        held.rotation.set(0, yaw + Math.atan2(Math.sin(turn - yaw), Math.cos(turn - yaw)) * off, 0);
+        held.scale.set(1, 1, 1);
+        if (away > 0) {
+          held.position.lerp(R, away);
+          held.rotation.y += (Math.PI / 2 - 0.2 - held.rotation.y) * away;
+          held.scale.set(1 - 0.45 * away, 1 - 0.5 * away, 1);
+        }
       }
       return;
     }
@@ -276,7 +330,26 @@ export function houseChores(T, k) {
     mesh.position.set(bed.x + bed.tail.x * k2 - (pose.origin?.x ?? 0), bed.h + 0.8,
       bed.y + bed.tail.y * k2 - (pose.origin?.y ?? 0));
     mesh.rotation.y = -bed.angle;
-    return (quilt = { mesh, rest, index: geometry.index.array, hand: { R: v(), L: v() } });
+    return (quilt = { mesh, rest, base: lieOn(mesh, rest), index: geometry.index.array, hand: { R: v(), L: v() } });
+  }
+  // What lies on the mattress (cushions are part of its mesh) lifts the quilt over it, once.
+  function lieOn(mesh, rest) {
+    const base = new Float32Array(rest.length / 3);
+    let futon = null;
+    scene().traverse((o) => { if (o.userData.id === '和室-4' || o.name === '和室-4') futon ??= o; });
+    if (!futon) return base;
+    futon.updateWorldMatrix(true, true);
+    mesh.updateWorldMatrix(true, false);
+    const ray = new T.Raycaster(), from = v(), down = v(0, -1, 0);
+    for (let i = 0; i < base.length; i++) {
+      for (const [dx, dz] of [[0, 0], [-4, 0], [4, 0], [0, -4], [0, 4]]) {
+        mesh.localToWorld(from.set(rest[3 * i] + dx, 40, rest[3 * i + 2] + dz));
+        ray.set(from, down);
+        const hit = ray.intersectObject(futon, true)[0];
+        if (hit) base[i] = Math.max(base[i], mesh.worldToLocal(hit.point).y);
+      }
+    }
+    return base;
   }
   // Smooth normals by hand: nothing is made while it moves.
   function normals(geometry, index) {
@@ -305,8 +378,8 @@ export function houseChores(T, k) {
     const hemX = QUILT.w / 2, hemZ = QUILT.d / 2;
     for (let i = 0; i < position.count; i++) {
       let x = rest[3 * i];
-      const off = rest[3 * i + 1], z = rest[3 * i + 2];
-      let y = off + folds(x, z, rumple), dz = 0;
+      const off = rest[3 * i + 1], z = rest[3 * i + 2], floor = q.base[i] + off;
+      let y = floor + folds(x, z, rumple), dz = 0;
       const tail = clamp(z / hemZ);
       y += wave * tail * tail * (1 + 0.25 * Math.sin(z * 0.11 - x * 0.04));
       if (hold > 0) {
@@ -321,7 +394,7 @@ export function houseChores(T, k) {
           else dz = (b.z + (a.z - b.z) * s - hemZ) * e;
         }
       }
-      position.setXYZ(i, x, Math.max(off, y), z + dz);
+      position.setXYZ(i, x, Math.max(floor, y), z + dz);
     }
     position.needsUpdate = true;
     normals(q.mesh.geometry, q.index);

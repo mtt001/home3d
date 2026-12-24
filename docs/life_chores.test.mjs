@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createNav } from './fpv_nav.js';
-import { houseStation, allowed, stopAt, HOUSE } from './life_house.js';
+import { houseStation, allowed, stopAt, HOUSE, whyNot } from './life_house.js';
 import { direct } from './owner_life.js';
 import { additions } from './life_story.js';
 import { parse } from './nl_grammar.js';
@@ -38,6 +38,8 @@ test('no washing out in the rain; the bed is made any time', () => {
   assert.equal(allowed('bed', 6.2, true), true);
   globalThis.__homeRain = () => true;
   assert.equal(allowed('laundry', 10), false);
+  assert.match(whyNot('laundry'), /下雨/);
+  assert.match(whyNot('vacuum'), /不吸地板/);
   delete globalThis.__homeRain;
 });
 
@@ -114,7 +116,7 @@ test('both hands are within 3 cm of what they hold', { skip }, async () => {
   const held = (o) => inside(/^wash-\d/, o) && !inside(/^house-wash/, o);
   // [chore, stop, seconds there, what he holds]
   const moments = [['laundry', 0, 4.4, held], ['laundry', 1, 1.8, held], ['laundry', 2, 2.2, held], ['laundry', 3, 2.8, held],
-    ['takein', 0, 1.3, held], ['takein', 1, 3.5, held], ['takein', 3, 2.6, held], ['takein', 3, 6.6, held]];
+    ['takein', 0, 1.3, held], ['takein', 1, 2.2, held], ['takein', 3, 2.6, held], ['takein', 3, 6.6, held]];
   for (const t of [2, 2.6, 3.1, 4, 5.5, 6, 7.5]) moments.push(['bed', 0, t, (o) => o.name === 'house-quilt']);
   for (const t of [2, 3, 4, 5, 6]) moments.push(['bed', 1, t, (o) => o.name === 'house-quilt']);
   const worst = [];
