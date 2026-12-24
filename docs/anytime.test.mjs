@@ -42,3 +42,17 @@ test('a row the owner timed himself is marked asked; the timetable is not',()=>{
     assert.equal(episodes(storyDay,at(1)).filter(e=>e.set).length,1);
   }finally{delete globalThis.localStorage;}
 });
+
+test('a job timed for the night is done once, then he goes back to bed',()=>{
+  const data=new Map();
+  globalThis.localStorage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  try{
+    add('vacuum','吸地板',2,at(2));
+    let now=at(2.01);
+    const life=make(()=>now),seen=[];
+    for(let i=0;i<9000;i++){now+=100;life.tick(.1,true,false);if(seen.at(-1)!==life.scene)seen.push(life.scene);}
+    assert.ok(seen.includes('vacuum'),seen.join());
+    assert.equal(seen.at(-1),'sleep',seen.join());
+    assert.equal(seen.filter(id=>id==='vacuum').length,1,seen.join());
+  }finally{delete globalThis.localStorage;}
+});

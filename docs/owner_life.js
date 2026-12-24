@@ -151,13 +151,19 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   const dayOf=id=>Math.floor((time()+8*3600000)/86400000)+id;
   // A dish asked for after a real meal must not make the day forget that meal.
   const had=menu=>{if(menu?.key===mealOf(time()).key)fed=menu.key;};
+  const choreKey=row=>row[1]+(row.asked?'@'+row[0]:'');
   function pick(){
     if(asked)return asked;
     const row=replay===null&&wander?.row||select(time());
     if(replay!==null||select!==storyAt)return row;
     // A chore already done today, or washing in the rain: he does not set out on it.
-    const chore=HOUSE[row[1]]?.once;
-    if(chore&&(did.has(dayOf(row[1]))||(row.asked?refused(row[1]):!allowed(row[1],taipeiHour(time())))))return [row[0],'tv','看電視 Watching TV'];
+    const chore=HOUSE[row[1]]?.once||row.asked&&isHouse(row[1]);
+    if(chore){
+      // A job he was asked to put in is done once, then the day goes on as it was: at night, back to bed.
+      const done=did.has(dayOf(choreKey(row)));
+      if(done&&row.asked)return edited(storyDay,time()).findLast(r=>r[0]<row[0]&&!r.asked)??storyDay.at(-1);
+      if(done||(row.asked?refused(row[1]):!allowed(row[1],taipeiHour(time()))))return [row[0],'tv','看電視 Watching TV'];
+    }
     if(row[1]!=='eat')return row;
     const meal=mealOf(time());
     if(meal.key===fed)return [row[0],'tv','看電視 Watching TV'];
@@ -349,7 +355,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
           else if(menu.coffee&&taipeiHour(time())<18)held=[0,'coffee','喝咖啡 Coffee'];
           return;
         }
-        if(HOUSE[current.id]?.once&&elapsed>long)did.add(dayOf(current.id));
+        const row=!asked&&isHouse(current.id)?pick():null;
+        if(elapsed>long&&(row?.[1]===current.id&&(row.asked||HOUSE[current.id].once)||asked&&HOUSE[current.id]?.once))
+          did.add(dayOf(choreKey(row??asked)));
         if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then on to the next one below
         if(asked&&elapsed>(current.lasts??lasts(asked[1]))){
           if(held){const on=seatedOn(),next=held;held=null;halt();asked=next;start(on);return;}
