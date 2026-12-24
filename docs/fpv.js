@@ -1479,7 +1479,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     const position = playActor?.position || lastAvatarPoint || nav.spawn(); if (!position) return;
     lastAvatarPoint = position;
     const dogs = getDogBrain?.()?.poses ?? (getFurniture?.() || []).filter(item => item.category === 'dog');
-    avatar.update({x:position.x-cx,y:160,z:position.y-cy,yaw:position.yaw||0,walking:!!playActor?.walking,play:playActor?.gesture,holdLeash:false,crouched:false,seated:false,seatOffset:0,dogs,cx,cy,visible:true,dt});
+    avatar.update({x:position.x-cx,y:160,z:position.y-cy,yaw:position.yaw||0,walking:!!playActor?.walking,play:playActor?.gesture,holdLeash:false,crouched:false,seated:false,seatOffset:0,dogs,cx,cy,visible:true,dt,posed:true});
   }
   return {
     // 「泡咖啡」「洗碗」… start the matching household scene.
