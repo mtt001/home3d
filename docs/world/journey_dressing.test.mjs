@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {planDressing,createJourneyDressing,CAPACITY,CLEAR,LAMP_OFFSET,POST_CLEAR,RADIUS,FADE,DOOR_SPACING} from './journey_dressing.js';
-import {lampRegistry} from './layers/dusk.js';
+import {lampRegistry,DUSK} from './layers/dusk.js';
 import {groundCover} from './layers/vegetation.js';
 
 const run=options=>{const g=planDressing(options);let r;while(!(r=g.next()).done);return r.value;};
@@ -94,6 +94,12 @@ test('nothing is built indoors; outdoors eight draws at most and lamps join the 
   assert.ok(triangles<13000,'triangles near the party: '+triangles);
   assert.ok(d.heads.length>0&&d.heads.length<=CAPACITY.lamps);
   assert.equal([...lampRegistry(context).sources.values()][0].length,d.plan.lamps.length);
+  // Day, then night, with no reload: the pools come on. Nothing may latch their material off by day.
+  const pools=group.getObjectByName('lamp pools');
+  assert.equal(pools.visible,false,'no pools by day');assert.equal(pools.material.visible,true);
+  const was=DUSK.value;DUSK.value=1;d.update(20,0,1);
+  assert.ok(pools.visible&&pools.material.visible&&pools.geometry.drawRange.count>0,'pools at night');
+  DUSK.value=was;
   d.update(20,0,0);assert.equal(group.visible,false);assert.equal(d.heads.length,0);
   d.dispose();
   assert.equal(scene.children.length,0);assert.equal(lampRegistry(context).sources.size,0);

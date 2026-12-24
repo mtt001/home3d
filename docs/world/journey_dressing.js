@@ -2,7 +2,7 @@
 // leaf litter on bare verges, benches, and manhole covers and drain grates on the paving. Presentation only; nothing is
 // an obstacle (everything stands clear of the path) and nothing is built until the party is first outdoors.
 // Placement is world metres and deterministic; the meshes hold only what is near the party.
-import {DUSK,WET,eased,registerLamps,duskDrive,hash01} from './layers/dusk.js';
+import {DUSK,WET,registerLamps,duskDrive,hash01} from './layers/dusk.js';
 import {surface} from './walk_surface.js';
 import {createDeckLift} from './journey_deck.js';
 
@@ -354,7 +354,6 @@ export function createJourneyDressing({THREE:T,scene,context,source,cx,cy,path,
       polygonOffset:true,polygonOffsetFactor:-5,polygonOffsetUnits:-5,uniforms:{uDusk:DUSK,uWet:WET},
       vertexShader:POOL_VERTEX,fragmentShader:POOL_FRAGMENT}));
     pools=new T.Mesh(geo,material);pools.name='lamp pools';pools.frustumCulled=false;pools.renderOrder=10;pools.visible=false;
-    pools.onBeforeRender=()=>{material.visible=eased(DUSK.value)>.004;};
     group.add(pools);scene.add(group);
   }
   function start(){
