@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {demand,walkPanel} from '../docs/later.js';
 
 const html=await readFile(new URL('../docs/index.html',import.meta.url),'utf8');
 const baseURI='https://example.test/home3d/';
@@ -58,6 +59,7 @@ for (const fail of ['journey_player.js','world.js','frame_instances.js','home_pe
       roomsPhoto:{showWallThings(){},restQuilts(){}},
       THREE:{},M:{},cx:0,cy:0,openRoot:{userData:{}},furnRoot:{},
       sun:{},daylight:{},setShadowsEnabled(){},labels:[],
+      demand,walkPanel,afterFirstPicture:()=>Promise.resolve(),
       async fetchModule(url){
         if(fail==='all'||new URL(url,baseURI).pathname.endsWith('/'+fail)) throw Error('503');
         return {installWorld:()=>({}),installJourney:()=>{assert.notEqual(fail,'world.js');return {update(){}};}};
@@ -73,6 +75,8 @@ for (const fail of ['journey_player.js','world.js','frame_instances.js','home_pe
     ].join('\n');
     const run=Function(...Object.keys(context),'return (async()=>{'+code+'})()');
     await run(...Object.values(context));
+    // The walk is loaded after the first picture, on its own.
+    for(let i=0;i<20;i++)await new Promise(r=>setImmediate(r));
     assert.ok(notices.includes(message));
     assert.deepEqual(draws,[[scene,camera]]);
     assert.equal(context.document.documentElement.dataset.home3dDrawn,'true','the loading note leaves offline too');
