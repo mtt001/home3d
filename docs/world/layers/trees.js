@@ -193,6 +193,14 @@ export function treeGeometry(T,form){
   result.userData.rims=clumps.filter(([,n])=>n===84).map(([start])=>start);
   for(const [start,normals] of branches)result.attributes.normal.array.set(normals,start*3);
   for(const [start,n] of clumps)softenCrown(result,start,n);
+  const wood=new Float32Array(result.attributes.position.count);
+  let at=0;
+  for(const [part] of parts){
+    const n=part.index?.count??part.attributes.position.count;
+    if(part.type==='CylinderGeometry')wood.fill(1,at,at+n);
+    at+=n;
+  }
+  result.setAttribute('wood',new T.BufferAttribute(wood,1));
   if(crowns.length){
     const p=result.attributes.position,base=p.array.slice();
     result.userData.thin=season=>{
@@ -242,15 +250,28 @@ function farGeometry(T){
   softenCrown(result,start,count);
   return result;
 }
+// Near the camera a crown opens up: gaps let the sky and what is behind show between the leaf cards around it
+// (leaf_edges.js), the inside is darker, and what is just in front of the lens is screened away. All by distance.
+const NEAR_CROWN=`
+      // Trunks, branches and bamboo canes are marked as wood and left whole; colour cannot tell a cane from a leaf.
+      if(leafWood<.5){
+        float open=1.-smoothstep(2600.,3300.,length(vViewPosition));
+        vec3 h=leafPos*LEAF_HOLES;
+        float gap=sin(h.x+1.7*sin(h.z))*sin(h.y*1.2+1.5*sin(h.x))*sin(h.z+1.4*sin(h.y));
+        if(open>0.&&gap>mix(1.05,.1,open))discard;
+        diffuseColor.rgb*=1.-.26*open;
+      }
+      float lens=1.-smoothstep(300.,850.,vViewPosition.z);
+      if(lens>0.&&fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<lens)discard;`;
 // Dapple in object space, attenuated before the leaf clusters become
 // subpixel. Branches and trunks keep their smooth cylinder lighting.
-function foliage(T){
+function foliage(T,holes=4){
   const mat=new T.MeshLambertMaterial({vertexColors:true});
-  mat.customProgramCacheKey=()=>'tree-dapple-v1';
+  mat.customProgramCacheKey=()=>'tree-dapple-v2-'+holes;
   mat.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec3 leafPos;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\nleafPos=position;');
-    shader.fragmentShader='varying vec3 leafPos;\n'+shader.fragmentShader.replace(
+    shader.vertexShader='attribute float wood;\nvarying float leafWood;\nvarying vec3 leafPos;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nleafPos=position;leafWood=wood;');
+    shader.fragmentShader='#define LEAF_HOLES '+holes.toFixed(1)+'\nvarying float leafWood;\nvarying vec3 leafPos;\n'+shader.fragmentShader.replace(
       '#include <color_fragment>',`#include <color_fragment>
       float detail=1.-smoothstep(.025,.14,length(fwidth(leafPos)));
       if(diffuseColor.g>diffuseColor.b*1.35 && diffuseColor.g>diffuseColor.r*.9 && detail>0.){
@@ -259,7 +280,8 @@ function foliage(T){
         float spots=dot(mottling,vec3(.12,.09,.12));
         float clump=sin(p.x*.43+p.z*.6)*sin(p.y*.54);
         diffuseColor.rgb*=1.+detail*(spots+.17*clump);
-      }`);
+      }
+      ${NEAR_CROWN}`);
   };
   return fadeObstruction(mat);
 }
@@ -304,7 +326,7 @@ function acquireTrees(context){
   if(!r){
     const T=context.THREE;
     r={forms:[0,1,2,3,4].map(f=>treeGeometry(T,f)),
-      far:farGeometry(T),farCrown:farCrownGeometry(T),canopy:canopyGeometry(T),material:foliage(T),canopyMaterial:canopyFoliage(foliage(T)),refs:0};
+      far:farGeometry(T),farCrown:farCrownGeometry(T),canopy:canopyGeometry(T),material:foliage(T),canopyMaterial:canopyFoliage(foliage(T,11)),refs:0};
     r.stopSeason=seasonalCrowns(r);
     resources.set(context,r);
   }
@@ -342,7 +364,7 @@ function makeTrees(context,tile,points){
     if(!items.length)return null;
     const mesh=new T.InstancedMesh(geometry,r.material,items.length);
     items.forEach(({p:[x,z],form,scaleXZ,scaleY},i)=>{
-      if(!farLOD&&form!==3)edges.push({mesh,index:i,x,z,cx,cz});
+      if(!farLOD)edges.push({mesh,index:i,x,z,cx,cz});
       const seed=randomAt(x,z);
       // Three habits within the original clearance envelope: upright,
       // spreading, oblique. Seeded rotation and tint survive LOD changes.
@@ -401,6 +423,7 @@ export function canopyGeometry(T){
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
   g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  g.userData.base=rgb.slice();
   return g;
 }
 const forestIndexes=new WeakMap();

@@ -276,7 +276,7 @@ export function landmarkFeatures(data){
 
 // Small static batches use explicit vertices. This keeps each tile to one draw.
 function batch(T){
-  const rounds=[],pos=[],rgb=[],colors=new Map();
+  const rounds=[],clumps=[],pos=[],rgb=[],colors=new Map();
   function vertex(p,c){
     if(!colors.has(c))colors.set(c,new T.Color(c));
     const v=colors.get(c);pos.push(...p);rgb.push(v.r,v.g,v.b);
@@ -337,6 +337,7 @@ function batch(T){
       const a=phase+turn+TAU*i/5,k=rad*(1+.26*Math.sin(phase*7+turn*9+i*2.3));
       return [x+Math.cos(a)*r*k,y+height+h*.22*Math.sin(phase*3+turn*5+i*4.1),z+Math.sin(a)*r*k];
     });
+    clumps.push([x,y+h*.1,z,r,h,col]);
     const lo=ring(.86,-h*.2,0),hi=ring(.88,h*.34,TAU/10),from=pos.length/3;
     const top=[x+r*.2*Math.sin(phase*5),y+h*.8,z+r*.2*Math.cos(phase*4)],bottom=[x,y-h*.6,z];
     for(let i=0;i<5;i++){
@@ -345,7 +346,7 @@ function batch(T){
     }
     rounds.push([from,pos.length/3,x,y,z]);
   }
-  return {quad,tri,box,tube,crown,clump,finish};
+  return {quad,tri,box,tube,crown,clump,clumps,finish};
 }
 const WOOD=0x916547,EDGE=0x68513c,RAIL=0x56645c,STONE=0x98958a;
 function deckHeight(f,ground){
@@ -482,7 +483,13 @@ function plant(b,f,ground){
         const e=p(u*(.9+.8*t),h*t+.18,v*(.9+.8*t));
         const l=[(q[0]+e[0])/2-v*.17*s,(q[1]+e[1])/2+.18*s,(q[2]+e[2])/2+u*.17*s];
         const r=[(q[0]+e[0])/2+v*.17*s,(q[1]+e[1])/2,(q[2]+e[2])/2-u*.17*s];
-        b.quad(q,l,e,r, i%2?0x719547:0x567c39);
+        // Three slim leaves along the twig instead of one broad plate.
+        for(let k=0;k<3;k++){
+          const lift=(k-1)*.16*s,side=(k-1)*.3*s;
+          const from=mix(q,e,.12+.2*k),tip=[e[0]-v*side,e[1]+lift-.12*s*k,e[2]+u*side];
+          const mid=mix(from,tip,.45),w=.05*s;
+          b.quad(from,[mid[0]-v*w,mid[1]+w,mid[2]+u*w],tip,[mid[0]+v*w,mid[1]-w,mid[2]-u*w],(i+k)%2?0x719547:0x567c39);
+        }
       }
     }
   }
@@ -500,8 +507,9 @@ function distantPlant(b,f,ground){
       const u=Math.cos(a+i*TAU/3),v=Math.sin(a+i*TAU/3);
       b.tube(p(u*.25,-.15,v*.25),p(u*.9,4.7,v*.9),.07*s,.04*s,0x819447,3);
       const q=p(u*.7,3.5,v*.7),end=p(u*1.6,4.8,v*1.6);
-      b.quad(q,p(u*.95-v*.25,4.3,v*.95+u*.25),end,
-        p(u*.95+v*.25,4.3,v*.95-u*.25),0x64883e);
+      // Two narrow leaves: the distance is to the tile's middle, so this one can stand beside the walker.
+      for(const side of [-1,1])b.quad(q,p(u*.95-v*.25*side,4.3+.1*side,v*.95+u*.25*side),p(u*1.6-v*.45*side,4.8,v*1.6+u*.45*side),
+        p(u*1.05-v*.13*side,4.2,v*1.05+u*.13*side),0x64883e);
     }
   }
 }
@@ -720,6 +728,7 @@ export function landmarksLayer(context){
       if(plants.length){
         const near=batch(T),far=batch(T);
         for(const f of plants){plant(near,f,ground);distantPlant(far,f,ground);}
+        group.userData.foliage=near.clumps.map(([x,y,z,r,h,col])=>({x,y,z,rx:r,ry:h*.7,rz:r,color:new T.Color(col).toArray()}));
         const high=near.finish(true),low=far.finish(true),lod=new T.LOD();
         const [l,t,r,d]=tile.bounds,cx=(l+r)/2,cz=(t+d)/2;
         lod.position.set(cx,0,cz);

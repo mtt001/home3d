@@ -79,3 +79,33 @@ test('planting of the home-gate tile (the slope lattice and its bush) gets the s
   assert.ok(root.children[0].count>=30);
   leaves.dispose();
 });
+
+test('hill crowns and tile planting get leaf cards, only near the camera and never more than the batch holds',{skip:!three},async()=>{
+  const T=await import(three),{CARDS}=await import('./layers/leaf_edges.js');
+  const root=new T.Group(),tile=new T.Group();
+  const clump=x=>({x,y:5,z:0,rx:1.2,ry:1.4,rz:1.2,color:[.2,.4,.1]});
+  tile.userData.foliage=[clump(8)];
+  const layers=new Map([['trees',{loaded:new Map()}],['landmarks',{loaded:new Map([['hill',tile]])}]]);
+  const leaves=nearLeaves(T,{root,context:{journeyOutdoor:true,journeyActive:true},layers});
+  leaves.tick(0,0,1,0);
+  const [batch]=root.children;
+  assert.ok(batch.count>=8&&batch.material.alphaTest>0&&!batch.material.transparent);
+  // Gathered past the distance where the shader has shrunk a card to nothing (33 m), so none appears full size.
+  tile.userData.foliage=[clump(35)];leaves.tick(2,0,1,0);assert.ok(batch.count>0);
+  tile.userData.foliage=[clump(60)];leaves.tick(4,0,1,0);assert.equal(batch.count,0);
+  tile.userData.foliage=Array.from({length:900},(_,i)=>clump(5+i%20));
+  leaves.tick(0,0,1,0);assert.equal(batch.count,CARDS);
+  leaves.dispose();
+});
+
+test('mapped trees mark their wood, so the near-crown gaps cut leaves only',{skip:!three},async()=>{
+  const T=await import(three);
+  for(let form=0;form<5;form++){
+    const g=treeGeometry(T,form),wood=g.attributes.wood;
+    assert.equal(wood.count,g.attributes.position.count);
+    const marked=wood.array.reduce((n,v)=>n+v,0);
+    assert.ok(marked>0&&marked<wood.count,`form ${form}`);
+    for(const start of g.userData.rims)assert.equal(wood.array[start],0);
+    g.dispose();
+  }
+});
