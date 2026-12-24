@@ -370,6 +370,8 @@ export function createArmReach({ THREE, root, parts }) {
  * and the right foot at 0.75; legL = cos(2*pi*(phase-0.25)) is the left foot's
  * forward amount, so the arms follow -legL (opposite arm and leg).
  */
+// A man's walking step is about 67 cm at 1.2 m/s, some 107 steps a minute.
+const LONG_STEP = 1.13;
 export function createAvatarGait({ THREE, model, bones, root = model }) {
   const side = (base, s) => bones[`${base}${s}`] ?? bones[`${base}.${s}`] ?? null;
   const parts = {
@@ -426,6 +428,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   // correction would hold the ankle too far from the next step.
   const CONTACT_CM = .5, LOCK_CM = 6;
   const STANCE = 0.55;         // fraction of the cycle a foot is on the ground
+  const SWING_QUICK = .5, STRIKE_AHEAD = .21, SWING_AHEAD = .03;   // where the heel lands ahead of him (of a cycle), and how early the swinging foot gets there
   // Lengths below are in model units (the GLB's metres; the avatar is 4.84 of them tall, 170 cm in the 3D Home).
   const LIFT = 0.185;          // swing clearance of the ankle (about 6.5 cm)
   const STEP_AT = 0.256;       // a standing foot steps once it is this far (about 9 cm) from where it should be
@@ -565,22 +568,15 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     }
   }
 
-  // From toe-off to mid-swing the ankle passes under the hip and the knee used to straighten
-  // again (42 -> 25 -> 62 degrees at walking pace). Keep it folding: raise that ankle, only ever
-  // upwards and after the pelvis is set, so the standing foot and the floor are not touched.
-  const SWING_KNEE = 52 * Math.PI / 180;
-  const SWING_ANKLE = .44;   // highest the ankle goes over its planted height (model units, about 15.5 cm)
-  function foldSwingKnee(l, unit, share, floorY) {
-    const bend = SWING_KNEE * smooth01((l.q - .39) / .2) * (1 - smooth01((l.q - .72) / .16)) * share;
-    if (bend <= 0) return;
-    hipW.setFromMatrixPosition(l.thigh.matrixWorld);
-    const upper = l.thighLen * unit, fore = l.shinLen * unit;
-    const dx = l.target.x - hipW.x, dz = l.target.z - hipW.z;
-    const drop = upper * upper + fore * fore + 2 * upper * fore * Math.cos(bend) - dx * dx - dz * dz;
-    const raise = Math.min(hipW.y - Math.sqrt(Math.max(0, drop)), floorY + SWING_ANKLE * unit) - l.target.y;
-    if (drop <= 0 || raise <= 0) return;
-    l.target.y += raise;
-    l.stepLift += raise;
+  // The swinging ankle's height over its planted height (cm), by the share of the swing done: up behind him,
+  // down as it passes, and barely clear for the last of it. From `heel` at toe-off to 0 at contact.
+  const SWING_PATH = [[0, 0], [.06, 13.5], [.2, 15], [.34, 10.5], [.48, 4.5], [.66, 2.4], [.85, 1.8], [1, 0]];
+  function swingHeight(swing, heel, size) {
+    let i = 1;
+    while (i < SWING_PATH.length - 1 && SWING_PATH[i][0] < swing) i++;
+    const [a, low] = SWING_PATH[i - 1], [b, high] = SWING_PATH[i];
+    const t = (swing - a) / (b - a), from = i === 1 ? heel : low * size;
+    return Math.max(heel, from + (high * size - from) * (i === 1 ? t * (2 - t) : smooth01(t) * .5 + t * .5));
   }
 
   // Put both feet where the plant model says and solve the legs through them. `level` is the walk weight on level
@@ -712,19 +708,21 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
           // Keep the foot under the hip instead of walking on the wide
           // bind-pose tracks. Push through the trailing toes before lift-off.
           const swing = clampNumber((q - STANCE) / (1 - STANCE), 0, 1);
-          const roll = smooth01((q - .365) / .20) * (1 - smooth01(swing / .61));
-          const clearance = Math.sin(Math.PI * swing) ** 1.5;
+          const roll = smooth01((q - .36) / .22) * (1 - smooth01(swing / .61));
           heel = (5 + 4.9 * stepGain) * roll;
-          walkY = heel + lift * (.89 + .28 * stepGain) * clearance;
+          // The ankle is highest just after toe-off, still behind him; it then comes through low and the heel
+          // glides the last of the way down.
+          walkY = swing > 0 ? swingHeight(swing, heel, Math.min(1.05, .6 + .4 * stepGain)) : heel;
           // Carry ground velocity through both ends of the swing (C1).
-          const swingArc = swing + .054 * Math.sin(Math.PI * swing) ** 2;
-          pass = smooth01(swingArc);
-          rel = cycleW * (.21 - q + pass);
-          vOrigin.addScaledVector(vSide, -l.restX * unit * (.54 - .04 * clearance));
+          const swingArc = swing + SWING_AHEAD * Math.sin(Math.PI * swing ** 1.6) ** 2;
+          // The foot gets going as soon as the toe is off, which folds the knee without lifting the foot high.
+          pass = smooth01(swingArc) + SWING_QUICK * swingArc * (1 - swingArc) ** 2;
+          rel = cycleW * (STRIKE_AHEAD - q + pass);
+          vOrigin.addScaledVector(vSide, -l.restX * unit * (.54 - .04 * Math.sin(Math.PI * swing) ** 1.5));
           const strike = smooth01((q - .82) / .16) + (1 - smooth01(q / .11));
           l.roll = Math.asin(heel / (FOOT_ARM * unit)) - .31 * strike;
           // The ankle rolls forward around a stationary toe at push-off.
-          push = roll * (3.4 + 1.4 * stepGain);
+          push = roll * (9 + 1.4 * stepGain);
           rel += push;
         } else if (q < STANCE) {
           rel = cycleW * (STANCE / 2 - q);
@@ -756,7 +754,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
           // the hips down, or dropping the lock in a single frame.
           const rx = walkX - vOrigin.x, rz = walkZ - vOrigin.z;
           const reach = Math.hypot(rx, rz);
-          const limit = 31 + 1.17 * walkY;
+          const limit = 40 + 1.17 * walkY;
           if (reach > limit) {
             walkX = vOrigin.x + rx * limit / reach;
             walkZ = vOrigin.z + rz * limit / reach;
@@ -879,8 +877,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (level > 0.05 && drop < -raise) model.position.y += clampNumber((-raise - drop) * 0.25, 0, 0.6 * unit) / unit;
     drop = clampNumber(drop, -raise * (1 - seatedWeight), 1e3);
     if (bodyBone && drop !== 0) { bodyBone.position.y -= drop * w / unit; bodyBone.updateMatrixWorld(true); }
-    for (const l of leg) if (l.q >= 0) foldSwingKnee(l, unit, level / total, floorY + l.rise);
-    solveLegs(w, idle > 0.001 ? idle / total : 0, facing);
+        solveLegs(w, idle > 0.001 ? idle / total : 0, facing);
     // Remember this stance (pelvis correction, feet beside the root): sitting down starts from it.
     if (bodyBone && seatedWeight <= 0.001) {
       standShift.copy(bodyBone.position).sub(bodyStart);
@@ -1812,7 +1809,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           // Share changes in speed between stride length and cadence.
           // Integrate distance so changing pace never resets the leading leg.
           const flatStride = expressive
-            ? (Stride.walkingCycle?.(135 * gaitState.speed) ?? 92) * (1 - .36 * travel.turn)
+            ? (Stride.walkingCycle?.(135 * gaitState.speed) ?? 92) * LONG_STEP * (1 - .36 * travel.turn)
             : 92;
           gaitState.stride = flatStride + (198 - flatStride) * gaitState.stairsW;
           // Match each footfall to ground travel through 5×. Cap only the
