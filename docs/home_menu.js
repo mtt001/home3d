@@ -267,6 +267,7 @@ export function installMenu(ctx,controls,project){
     }
     if(tab==='more'){row('停止所有活動',stop);
       const now=homeSeasons();if(now)row('季節佈置：'+SEASONS.find(c=>c[0]===now.choice)[1],seasonList);}
+    if(tab==='more')row('可以這樣說',()=>{close();window.dispatchEvent(new Event('home3d:say-list'));});
     if(!item||item.owner)for(const [label,s] of links[tab]||[])shortcut(label,s);
     if(tab==='more'){
       row('室內平面圖',()=>{close();stage.toggleAttribute('data-map');}).setAttribute('aria-pressed',stage.hasAttribute('data-map'));

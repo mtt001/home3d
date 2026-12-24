@@ -12,7 +12,7 @@ function resolve(said){
   for(const t of said){const r=interpret(t);if(r.steps)return {result:r};}
   for(const t of said){const r=interpret(t);if(r.options)return {choices:r.options};}
   const m=match(said,interpret);
-  return m?.result?m:sense?.sense(said[0])||m||{};
+  return m?.result?m:sense?.elsewhere?.(said[0])?{}:sense?.sense(said[0])||m||{};
 }
 export function run(text){
   const many=read(text,{interpret,resolve});
