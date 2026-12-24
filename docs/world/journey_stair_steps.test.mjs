@@ -59,3 +59,10 @@ test('on the flights the knees stay easy and each shoe comes down on its tread',
     assert.ok(most<110,`${n?'up':'down'}: a knee bends ${most.toFixed(0)} degrees`);
   }
 });
+
+test('two halts a step apart are walked between, not waited out',async()=>{
+  const {createPace}=await import('./journey_pace.js');
+  const pace=createPace(1000,d=>[d,0,0],[400,430]);
+  const gap=pace.timeAt(430)-pace.timeAt(400);
+  assert.ok(gap>.4&&gap<2,`30 cm between two halts took ${gap.toFixed(1)} s`);
+});

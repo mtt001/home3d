@@ -18,6 +18,8 @@ export function createPace(length,at,halts=[],{from=Infinity,to=Infinity,steps=n
   const knots=[];
   for(let d=0;d<length;d+=STEP_CM)knots.push(d);
   knots.push(length,...halts.filter(d=>d>=0&&d<=length));
+  // Between two halts close together he still walks: a knot half way, or both ends stand still and it takes a minute.
+  halts.slice().sort((a,b)=>a-b).forEach((h,i,all)=>{const mid=(h+all[i-1])/2;if(mid>0&&mid<length)knots.push(mid);});
   knots.sort((a,b)=>a-b);
   const d=knots.filter((v,i)=>!i||v-knots[i-1]>1e-6),n=d.length;
   const raw=d.map(s=>{
