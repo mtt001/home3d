@@ -33,6 +33,7 @@ export function buildFloor4Units(THREE, scene, data, cx, cy, labels = []) {
       const mesh = new THREE.Mesh(geometry, mat);
       mesh.name = '4F 鄰戶 ' + id + ' walls';
       mesh.userData.pieces = boxes.pieces;
+      mesh.onBeforeRender = () => {};   // its visibility is set below: the render batchers must leave it alone
       root.add(mesh); walls.push(mesh);
     }
   }

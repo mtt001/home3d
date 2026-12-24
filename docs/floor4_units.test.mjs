@@ -12,6 +12,7 @@ test('the neighbours are one mesh per flat and material and follow the wall heig
   const scene=new T.Scene(),units=buildFloor4Units(T,scene,data,0,0,[]);
   const meshes=units.root.children.filter(o=>o.isMesh);
   assert.ok(meshes.length<=data.units4.length*2,`${meshes.length} meshes`);
+  assert.ok(meshes.every(m=>m.onBeforeRender!==T.Object3D.prototype.onBeforeRender),'never taken into a batch');
   const top=()=>{units.root.updateMatrixWorld(true);const b=new T.Box3();for(const m of meshes)b.expandByObject(m);return [b.min.y,b.max.y];};
   const tallest=Math.max(...data.units4.flatMap(u=>u.walls.map(w=>w.h)));
   assert.deepEqual(top().map(Math.round),[0,Math.round(tallest)]);
