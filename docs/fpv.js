@@ -1048,8 +1048,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
 
   function update(dt) {
     // Out on the street the walk owns the lens and its own figures. The household routine kept running
-    // unseen, spent the frame and moved the camera under the walk.
-    if (document.body?.classList?.contains('journey-active')) { life.cancel(); return; }
+    // unseen, spent the frame and moved the camera under the walk. He is out, so he is not also at his desk.
+    if (document.body?.classList?.contains('journey-active')) { life.cancel(); avatar.hide(); return; }
     if (!active) { updateDisplayAvatar(dt); return; }
     const {forward, right, turn, elevation} = input.read();
     if ((turn || elevation) && !exercise.rising && workout.phase!=='on') {
