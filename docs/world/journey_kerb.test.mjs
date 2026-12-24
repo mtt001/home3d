@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createKerb,KEEP} from './journey_kerb.js';
 import {createJourney} from './journey.js';
-import {prepareJourneyRoutes} from './journey_route.js';
+import {prepareJourneyRoutes,withSidewalkPath} from './journey_route.js';
 import {routeCrossings} from './journey_crossings.js';
 
 const world=JSON.parse(readFileSync(new URL('../walk3d/world.json',import.meta.url)));
@@ -23,8 +23,10 @@ function inRoad(x,z,near){
 const around=(x,z,list)=>list.filter(([a,b,half])=>gap(x,z,a,b)<half+12);
 
 const STEP=1;   // metres of path between places
-for(const [id,route] of prepareJourneyRoutes(world).entries())
+for(const [id,prepared] of prepareJourneyRoutes(world).entries())
   test(`route ${id}: sniffing forced everywhere never takes a walker off the pavement, crossings excepted`,()=>{
+    // the path the page walks: the sidewalk path, its ends joined along the gate
+    const route=withSidewalkPath(prepared,id,{sidewalkPath:()=>prepared.p.map(([x,z])=>[x,0,z])});
     const journey=createJourney({route,toScene:(x,y,z)=>[x*100,y*100,z*100],ground:()=>0,
       crossings:routeCrossings(route,world)});
     const leg=journey.segments.find(s=>s.type==='outdoor-route');
