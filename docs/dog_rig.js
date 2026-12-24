@@ -832,7 +832,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // forward, so it never slides. In the other half it swings forward on a raised arc.
   const STRIDE_CM=F.strideCm;
   // Stance share of the cycle: walk (four-beat, mostly on the ground), trot, gallop.
-  const HIP_PLAY=5.5, WALK_DUTY=.62, TROT_DUTY=.48, GALLOP_DUTY=.29, SWING_EASE=.15;
+  const HIP_PLAY=5.5, WALK_DUTY=.62, TROT_DUTY=.50, GALLOP_DUTY=.29, SWING_EASE=.15;
   const gaitLength=v=>dogStride(v,isSara);
   let strideNow=gaitLength(0);
   // How far the toes hang below the pad point at each swing angle, per leg, so a planted paw
@@ -1157,7 +1157,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const quickSniff=state==='sniff'?.85+.15*Math.sin(elapsed*8):!isSara&&stillTime>1&&stillTime<4.2?Math.sin((stillTime-1)/3.2*Math.PI):0;
     const sniffAmt=pose.activity==='sniff'?sniff*(.85+.15*Math.sin(beat*8)):state==='sit'||pose.activity?0:Math.max(quickSniff,calmW*(cycle>6.5&&cycle<9?Math.sin((cycle-6.5)/2.5*Math.PI):0));
     // Idle breathing and a quiet wag continue when brain phase or movement stops.
-    const trotBounce=Math.abs(Math.sin(gait*2))*h*(.012+.05*stairsBlend)*moveBlend;
+    const trotBounce=Math.abs(Math.sin(gait*2))*h*(.009+.035*stairsBlend)*moveBlend;
     const climbPitch=clamp(climbRate/60,-1,1)*.12*stairsBlend;
     // Weight transfer: nose dips as the dog pushes off, rear squats and chest lifts as it brakes.
     if(dt>0){accel+=(clamp((speed*(moving?1:0)-prevSpeed)/dt,-400,400)-accel)*(1-Math.exp(-dt*6));prevSpeed=speed*(moving?1:0);}
@@ -1196,7 +1196,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       tip.position.set(lip+.94*lick,.18+1.8*lick,.8*lick+.6*Math.sin(beat*6));
       tip.rotation.z=-.24*lick;
     }
-    head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.05*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
+    head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.04*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
     head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025+bob-h*.05*sniffAmt;
     head.rotation.z+=(.36-(state==='sit'?F.sitHeadZ:0))*yawnAmt;head.position.y+=h*.028*yawnAmt;
 
