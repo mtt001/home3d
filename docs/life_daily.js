@@ -382,7 +382,6 @@ export function dailyRig(T, root, arms, model) {
   let house;
   function animate(pose, x, z, yaw, seated) {
     const { id, t, weight } = pose;
-    currentId = id;
     if (isHouse(id)) {
       root.updateWorldMatrix(true, false);
       house ??= houseRig(T, { root, arms, v, part, local, reach, turnBody, inHead, head, spine, wrapR, wrapL, frame, other, stats });
