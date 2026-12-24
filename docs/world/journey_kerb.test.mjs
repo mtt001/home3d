@@ -66,9 +66,9 @@ test('a sniff across the kerb stops at the kerb; on a zebra the party goes where
   assert.ok(KEEP>.1);
 });
 
-test('the player applies the guard after every other move of the dogs and of him',()=>{
+test('the player moves the dogs with the guard’s step, and applies it to him after the props',()=>{
   const src=readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
-  const clear=src.indexOf('avoid.keepClear(dogAt)'),last=src.indexOf('stayIn(next,s,true)');
-  assert.ok(clear>0&&last>clear&&src.indexOf('previousDogs[i]=dogPositions[i]=next')>last);
+  assert.match(src,/kerbOf\(journey\.segments\[s\.segment\]\)\.step\(\{prev:previousDogs\[i\]/);
   assert.ok(src.indexOf('stayIn(s.position,s,false)')>src.indexOf('avoid.step('));
+  assert.ok(!src.includes('stayIn(next'),'no jump into place after the easing');
 });

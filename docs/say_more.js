@@ -41,7 +41,7 @@ export function onWalk(word,walk=walkControl.current){
   if(word==='route')return '散步途中不能換路線，回家後再選';
   if(word==='where')return '現在：'+(now?.stage||'散步中')+(now?.landmark?'（'+now.landmark+'）':'');
   const all=now?now.walkedMetres+now.leftMetres:0;
-  const minutes=Math.ceil((now?.leftSeconds??0)/60);
+  const minutes=Math.ceil((now?.leftSeconds??0)/(Number(now?.speed)||1)/60);   // on the clock, not in the story
   return all?'還有 '+formatDistance(now.leftMetres)+'（共 '+formatDistance(all)+'）'+(minutes?'，大約 '+minutes+' 分鐘':''):'還不知道距離';
 }
 

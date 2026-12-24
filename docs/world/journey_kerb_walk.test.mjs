@@ -1,0 +1,84 @@
+// All three routes, and the early way home, played at 60 frames a second through the guard's dog step.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,appendFileSync} from 'node:fs';
+import {createKerb} from './journey_kerb.js';
+import {createJourney} from './journey.js';
+import {prepareJourneyRoutes,withSidewalkPath} from './journey_route.js';
+import {routeCrossings} from './journey_crossings.js';
+import {pullAhead} from './journey_moments.js';
+import {singleFileSpot} from './journey_avoid.js';
+import {createTransform,homeFootprint} from './world.js';
+
+const json=name=>JSON.parse(readFileSync(new URL(name,import.meta.url)));
+const world=json('../walk3d/world.json'),base=json('../walk3d/stream250/base.json');
+const tr=createTransform(homeFootprint(base),base.grid,json('../model.json').buildingCore.lobby.grade);
+const toScene=(x,y,z)=>{const p=tr.worldToPlan(x,z);return [p[0],y*100,p[1]];};
+const toWorld=(x,y,z)=>{const p=tr.planToWorld(x,z);return [p[0],y/100,p[1]];};
+const attractions=[...(world.details?.points??[]).filter(p=>p.class==='natural=tree'),
+  ...(world.details?.derived??[]).filter(p=>p.class==='street_lamp')].map(p=>toScene(p.p[0],0,p.p[1]));
+const DOG_TROT=220,DT=1/60;
+
+function play(id,prepared,back){
+  const route=withSidewalkPath(prepared,id,{sidewalkPath:()=>prepared.p.map(([x,z])=>[x,0,z])});
+  const journey=createJourney({route,toScene,toWorld,attractions,ground:()=>0,crossings:routeCrossings(route,world)});
+  const kerb=createKerb(world),guards=new Map();
+  const out=journey.segments.find(s=>s.type==='outdoor-route');
+  if(back){journey.play();journey.seek(out.start+out.duration*.3);journey.returnHome();}
+  const legs=journey.segments.filter(s=>s.type==='outdoor-route'),leg=legs[back?1:0];
+  const prev=[null,null],squeeze=[0,0];
+  let worst=0,longest=0;const streak=[0,0];
+  let heel=0,move=0,leash=0,excess=0,out8=0,frames=0;
+  for(let t=leg.start+.02;t<leg.start+leg.duration-.1;t+=DT){
+    journey.seek(t);const s=journey.sample();if(s.type!=='outdoor-route')continue;
+    const seg=journey.segments[s.segment];let guard=guards.get(seg);
+    if(!guard)guards.set(seg,guard=kerb.along(seg.points.map(p=>{const q=toWorld(...p);return [q[0],q[2]];}),seg.lengths.map(d=>d/100)));
+    const at=s.legDistance/100,hold=!!s.crossing?.waiting&&!s.crossing.green,[x,,z]=s.position;
+    heel+=((s.crossing?1:0)-heel)*(1-Math.exp(-DT*3));
+    for(let i=0;i<2;i++){
+      // the dog's wish, as the player builds it (side, single file, sniff, pull-ahead)
+      const sniffing=s.sniff?.dog===i;let [dx,,dz]=journey.trail(sniffing?100:85);
+      const back1=journey.trail(105),a=Math.atan2(dz-back1[2],dx-back1[0]);
+      const side=(i?1:-1)*(sniffing?110:Math.hypot(x+94,z+1115)<4000?20:75-heel*31);
+      dx-=Math.sin(a)*side;dz+=Math.cos(a)*side;
+      const [wx,,wz]=toWorld(x,0,z),[tx,,tz]=toWorld(dx,0,dz);
+      const narrow=(wx>-9&&wx<-6&&wz<-6&&wz>-24)||(wx<-14&&wx>-38&&wz<-28&&wz>-31);
+      const beside=guard.keep(tx,tz,at,hold,true),target=!sniffing&&(narrow||beside[0]!==tx||beside[1]!==tz)?1:0;
+      squeeze[i]+=(target-squeeze[i])*(1-Math.exp(-DT*4));
+      if(squeeze[i]>.001){
+        const b=journey.trail(i?126:65),l=Math.hypot(s.direction[0],s.direction[2])||1;
+        const f=singleFileSpot(i,[b[0],b[2]],[s.direction[0]/l,s.direction[2]/l],[b[0],b[2]],{ahead:0,lateral:24});
+        dx+=(f[0]-dx)*squeeze[i];dz+=(f[1]-dz)*squeeze[i];
+      }
+      const ap=s.sniffApproach;
+      if(ap?.dog===i){
+        const vx=ap.point[0]-x,vz=ap.point[2]-z,len=Math.hypot(vx,vz)||1,r=Math.min(150,Math.max(50,len-25));
+        dx+=(x+vx/len*r-dx)*ap.weight;dz+=(z+vz/len*r-dz)*ap.weight;
+        const lead=pullAhead(ap,s.legDistance);dx+=Math.cos(a)*lead;dz+=Math.sin(a)*lead;
+      }
+      const next=guard.step({prev:prev[i],target:[dx,0,dz],at,hold,seconds:DT,rate:DOG_TROT,toWorld,toScene});
+      if(prev[i]){const m=Math.hypot(next[0]-prev[i][0],next[2]-prev[i][2]);move=Math.max(move,m);if(m>8)out8++;}
+      leash=Math.max(leash,Math.hypot(next[0]-x,next[2]-z));
+      // how far into the road beyond what the guard allows at that place
+      const [nx,,nz]=toWorld(next[0],0,next[2]),legal=guard.keep(nx,nz,at,hold,true);
+      const over=Math.hypot(legal[0]-nx,legal[1]-nz);worst=Math.max(worst,over);
+      streak[i]=over>.05?streak[i]+DT:0;longest=Math.max(longest,streak[i]);
+      frames++;if(over>.05)excess++;
+      prev[i]=next;
+    }
+  }
+  return {move,leash,out8,worst,longest,share:excess/frames,frames};
+}
+
+for(const [id,prepared] of prepareJourneyRoutes(world).entries())
+  for(const back of [false,true])
+    test(`route ${id} ${back?'home early':'out'}: no dog jumps, the lead stays short, the road stays clear`,()=>{
+      const r=play(id,prepared,back);
+      if(process.env.KERB_TABLE)appendFileSync(process.env.KERB_TABLE,`route ${id} ${back?'early':'out'}: ${r.frames} dog frames, step ${r.move.toFixed(1)} cm, jumps ${r.out8}, leash ${r.leash.toFixed(0)} cm, outside ${(r.share*100).toFixed(2)}%, worst ${(r.worst*100).toFixed(0)} cm, longest ${r.longest.toFixed(1)} s\n`);
+      assert.ok(r.frames>1000);
+      assert.equal(r.out8,0,`largest step ${r.move.toFixed(1)} cm`);
+      assert.ok(r.leash<220,`lead reached ${r.leash.toFixed(0)} cm`);
+      assert.ok(r.worst<.8,`${(r.worst*100).toFixed(0)} cm from where he may stand`);
+      assert.ok(r.longest<.6,`outside for ${r.longest.toFixed(1)} s`);
+      assert.ok(r.share<.02,`${(r.share*100).toFixed(2)}% of frames outside the rule`);
+    });

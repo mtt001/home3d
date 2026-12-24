@@ -1,11 +1,13 @@
 // Keeps the walking party off the carriageway, whatever the dogs do (world metres: x east, z south).
 // A walker may never stand farther into a road than the walked path does at that place: on a pavement that means
 // KEEP inside the kerb; on a zebra crossing, or a lane without a pavement, as far out as the path itself goes.
+import {followStep} from './journey_continuity.js';
+
 export const KEEP=.2;
 const ROADS=new Set(['primary','secondary','tertiary','residential','service','unclassified','trunk']);
 const CELL=16,STEP=.1,SLACK=.02,WINDOW=7;
 
-export const BY_HIS_FEET=.35,BESIDE=.5;
+export const BY_HIS_FEET=.35,BESIDE=.5,LAG=1.6,LEAD=1;
 export function createKerb(world){
   const cells=new Map(),key=(u,v)=>u+','+v;
   const add=(a,b,half,road)=>{
@@ -77,7 +79,37 @@ export function createKerb(world){
     }
     return [x,z];
   }
-  return {keep,pointAt};
+  // Where a dog at `from` should head for on the way to (x,z). A dog left far behind him is led along the path
+  // (round the corner, not across it).
+  function aim(from,x,z,at,hold=false){
+    const to=keep(x,z,at,hold,true);
+    if(!from)return to;
+    const owner=pointAt(at);
+    if(Math.hypot(from[0]-owner[0],from[1]-owner[1])<=LAG||Math.hypot(from[0]-to[0],from[1]-to[1])<=LAG)return to;
+    const mine=nearest(from[0],from[1],at),his=nearest(to[0],to[1],at);
+    if(Math.abs(his-mine)<=LEAD)return to;
+    return pointAt(mine+(his>mine?LEAD:-LEAD));
+  }
+  // One frame of a dog on the walk (scene places [x,y,z]): from `prev` towards `target` at no more than `rate`,
+  // with `adjust` (the prop avoidance) before the last check against the road. Nothing here moves a dog faster than
+  // `rate`: a dog found out in the road walks back.
+  function step({prev,target,at,hold,seconds,rate,toWorld,toScene,adjust}){
+    const flat=p=>{const [x,,z]=toWorld(...p);return [x,z];};
+    const moved=(p,[x,z])=>{const q=toScene(x,0,z);return [q[0],p[1],q[2]];};
+    const eased=prev&&seconds>0&&seconds<=.5;       // not when scrubbing: then he is simply there
+    const want=moved(target,aim(eased?flat(prev):null,...flat(target),at,hold));
+    let next=[...(followStep(prev,want,seconds,rate)??want)];
+    adjust?.(next);
+    const here=flat(next),legal=keep(here[0],here[1],at,hold,true);
+    // (not when going back would take him away from where he is heading: round a corner he would never get away)
+    const aimed=flat(want),far=p=>Math.hypot(p[0]-aimed[0],p[1]-aimed[1]);
+    if((legal[0]!==here[0]||legal[1]!==here[1])&&(!eased||far(legal)<=far(here)+.01)){
+      const back=moved(next,legal);
+      next=eased?[...followStep(prev,back,seconds,rate)]:back;
+    }
+    return next;
+  }
+  return {keep,pointAt,aim,step};
   }
   return {depth,along};
 }

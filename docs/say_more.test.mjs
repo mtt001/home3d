@@ -103,3 +103,7 @@ test('where and how far, the ways they are asked on a walk',()=>{
   const {control}=walk();
   assert.match(onWalk('far',control),/大約 \d+ 分鐘$/);
 });
+test('the minutes left are the minutes on the clock at the walking speed',()=>{
+  const at=speed=>onWalk('far',{status:()=>({walkedMetres:100,leftMetres:900,leftSeconds:1200,speed})});
+  for(const [speed,minutes] of [['1',20],['2',10],['8',3],[.5,40]])assert.match(at(speed),new RegExp('大約 '+minutes+' 分鐘$'),String(speed));
+});
