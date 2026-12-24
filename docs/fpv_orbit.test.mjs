@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createOrbit,followPose,createSightline,zoomedByHand} from './fpv_orbit.js';
+import {createOrbit,followPose,createSightline} from './fpv_orbit.js';
 
 class Canvas {
   listeners = {};
@@ -24,9 +24,9 @@ test('pinch and wheel zoom clamp, reset restores defaults, disabled input is ign
   canvas.fire('pointermove', pointer(2, 20, 0)); assert.equal(orbit.state.scale, 2);
   canvas.fire('wheel', {deltaY:-100000, preventDefault(){}}); assert.equal(orbit.state.scale, 2.4);
   orbit.zoom(0.001); assert.equal(orbit.state.scale, 0.5);
-  orbit.reset(); assert.deepEqual(orbit.state, {yaw:0,pitch:0,scale:1,panX:0,panY:0});
+  orbit.reset(); assert.deepEqual(orbit.state, {yaw:0,pitch:0,scale:1,panX:0,panY:0,kept:1});
   enabled = false; canvas.fire('pointerdown', pointer(3, 0, 0)); canvas.fire('pointermove', pointer(3, 100, 100));
-  assert.deepEqual(orbit.state, {yaw:0,pitch:0,scale:1,panX:0,panY:0}); assert.equal(canvas.captures.length, 2);
+  assert.deepEqual(orbit.state, {yaw:0,pitch:0,scale:1,panX:0,panY:0,kept:1}); assert.equal(canvas.captures.length, 2);
 });
 
 import {readFileSync} from 'node:fs';
@@ -139,10 +139,17 @@ test('a fixed shot is turned from where it stands, the same way round as the fol
   const turned=orbitShot({eye:{x:0,y:128,z:165},aim:shot.aim},{yaw:.2}).eye;
   assert.ok(Math.sign(Math.atan2(turned.x,turned.z))===Math.sign(follow(.2)-follow(0)));
 });
-test('a zoom kept from an earlier visit leaves the directed views on; a new pinch takes the camera',()=>{
-  assert.equal(zoomedByHand(1,1),false);
-  assert.equal(zoomedByHand(2.4,2.4),false);   // restored at the start
-  assert.equal(zoomedByHand(1,2.4),false);     // let go after a quiet minute
-  assert.equal(zoomedByHand(1.6,2.4),true);
-  assert.equal(zoomedByHand(1.3),true);
+test('the remembered zoom sizes the plain follow view only, never counts as a hand on the camera',()=>{
+  const canvas={addEventListener(){}},orbit=createOrbit({canvas}),at={point:{x:0,y:0},yaw:0,walls:[]};
+  const reach=()=>{const p=followPose({...at,orbit:orbit.state});return Math.hypot(p.dx,p.dz);};
+  const plain=reach();
+  orbit.keep(2);
+  assert.equal(orbit.state.scale,1,'no hand on the camera');
+  assert.ok(Math.abs(reach()-plain/2)<1e-6);assert.equal(orbit.total,2);
+  orbit.zoom(3);
+  assert.ok(Math.abs(orbit.total-2.4)<1e-9,'the limit holds for both together');
+  assert.notEqual(orbit.state.scale,1,'a pinch always counts, also at the limit');
+  orbit.letGo();assert.equal(orbit.total,2,'left alone it goes back to his size');
+  orbit.reset();assert.equal(orbit.total,1,'⟲ forgets it');
+  orbit.keep(NaN);assert.equal(orbit.total,1);
 });

@@ -7,7 +7,8 @@
 //           device rests soon, one with room to spare only after a while.
 //           A window left behind other work slows further: the Mac app once kept a
 //           whole core busy for 22 hours that way (12/24).
-export const load={strain:0};
+//   slow    the pacer itself holds the pictures back: frame times say nothing about the device.
+export const load={strain:0,slow:false};
 const EVENTS=['pointerdown','pointermove','pointerup','pointercancel','wheel','keydown','touchstart','touchmove'];
 
 const AWAY=15000,FORGOTTEN=300000;
@@ -16,7 +17,7 @@ export function createPacer({touch=false,target=null,clock=()=>performance.now()
   focused=()=>globalThis.document?.hasFocus?.()!==false}={}){
   let input=clock(),last=0,paced=false,settle=false,avg=0,over=0,under=0,cool=2500,falls=0,left=null;
   const down=new Set();
-  load.strain=0;
+  load.strain=0;load.slow=false;
   function note(event){
     // A mouse merely passing over the page is not a request; a drag is.
     if(event?.type==='pointermove'&&event.pointerType==='mouse'&&!event.buttons)return;
@@ -34,7 +35,8 @@ export function createPacer({touch=false,target=null,clock=()=>performance.now()
       if(focused()||down.size)left=null;else left??=clock();
       const away=left===null?0:Math.min(quiet,clock()-left);
       const rest=allowed&&(quiet>(load.strain?1500:touch?20000:60000)||away>AWAY);
-      const gap=away>FORGOTTEN?123:away>AWAY?65:29;   // 8, 15 or 30 pictures a second
+      const gap=away>FORGOTTEN?93:away>AWAY?65:29;   // 10, 15 or 30 pictures a second
+      load.slow=rest&&gap>29;
       if(rest!==paced){paced=rest;settle=true;}
       if(paced&&now-last<gap)return true;
       last=now;

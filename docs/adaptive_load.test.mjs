@@ -39,15 +39,15 @@ test('a desktop runs at full rate for a minute after the last input, then at 30;
   assert.ok(t.run(4)<32);
 });
 
-test('a window left behind other work slows to 15 and then 8, and is quick again when he comes back (12/24)',()=>{
+test('a window left behind other work slows to 15 and then 10, and is quick again when he comes back (12/24)',()=>{
   let here=true;const d=device(false,()=>here);
   d.run(600);here=false;
   const glance=d.run(5);assert.ok(glance>28,`${glance}: a short look elsewhere changes nothing`);
   d.run(15);
   const away=d.run(5);assert.ok(away>13&&away<16,`${away} beside other work`);
   d.run(300);
-  const forgotten=d.run(5);assert.ok(forgotten>6&&forgotten<9,`${forgotten} when forgotten`);
-  here=true;assert.ok(d.run(5)>28,'steady again as soon as he looks');
+  const forgotten=d.run(5);assert.equal(load.slow,true);assert.ok(forgotten>8&&forgotten<11,`${forgotten} when forgotten`);
+  here=true;assert.ok(d.run(5)>28,'steady again as soon as he looks');assert.equal(load.slow,false);
   d.page.fire({type:'pointerdown',pointerId:1,pointerType:'mouse'});
   assert.ok(d.run(3)>58);
 });

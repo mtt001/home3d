@@ -238,7 +238,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const orbit = createOrbit({canvas,enabled:orbitEnabled,onTap:tapScene});
   const orbitBar = orbitButtons(host,orbit,orbitEnabled);
   const cameraWalls = [...M.walls, ...M.openings.filter(o=>['window','pier','tvwall'].includes(o.type))];
-  let poseKey = '', lifeLook = 0, keptZoom = 1;
+  let poseKey = '', lifeLook = 0;
   const input = createInput({
     orbitEnabled,
     canvas, host,
@@ -1279,8 +1279,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         if(picked==='auto'&&!(mine.yaw||mine.pitch||mine.panX||mine.panY)){
           orbit.reset();
           if(host.dataset.six!==undefined){
-            try{orbit.zoom(Number(localStorage.getItem('home3d.ui.zoom'))||1);}catch{}
-            keptZoom=orbit.state.scale;
+            try{orbit.keep(Number(localStorage.getItem('home3d.ui.zoom')));}catch{}
           }
         }
         avoidance.reset();
@@ -1294,14 +1293,14 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         orbit:{...orbit.state,yaw:orbit.state.yaw+offset},walls:smartCamera&&!events.isSeated()&&!lifeSeat?outerWalls:cameraWalls});
       markDogs(dogs);
       const {yaw:turned,pitch:raised,scale:zoomed,panX:slid=0,panY:lifted=0}=orbit.state;
-      const hold=!!(turned||raised||slid||lifted)||OrbitGeometry.zoomedByHand(zoomed,keptZoom);
+      const hold=!!(turned||raised||slid||lifted)||zoomed!==1;
       // A directed life shot eases the correction out rather than dropping it.
       const normal=smartCamera&&!seated
         ?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes,{boxes:lensGuard.boxes(),dogs:seenDogs,hold,off:!!life.pose}):pose(0);
       // Once the viewer orbits, pans or zooms, ease from the directed shots to a plain
       // follow camera; ⟲ hands the camera back to the director (owner 12/22).
       const {yaw:lookYaw,pitch:lookPitch,scale:lookScale,panX:lookX=0,panY:lookY=0}=orbit.state;
-      const steering=!!(lookYaw||lookPitch||lookX||lookY)||OrbitGeometry.zoomedByHand(lookScale,keptZoom);
+      const steering=!!(lookYaw||lookPitch||lookX||lookY)||lookScale!==1;
       lifeLook=life.pose?clamp(lifeLook+(steering?1:-1)*Math.max(0,dt)*2.5,0,1):0;
       const directed=life.pose&&lifeLook?{...life.pose,weight:life.pose.weight*(1-lifeLook)}:life.pose;
       const standard=direct(normal,anchor,cameraWalls,directed,reducedMotion.matches);
@@ -1527,8 +1526,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     // A job that needs him kneeling (dog_care.js): put down what he holds and get up, then say when he is free.
     releaseOwner(){if(workout.phase!=='off')stopWorkout();life.cancel(true);events.manual();cancelMapNavigation();route=[];autoSeat=null;},
     get ownerSettling(){return !active?null:exercise.rising?'運動收操':life.holding?'收好手上的東西':life.pose?'起身':kneeling()?'起身':null;},
-    get menuZoom(){return orbit.state.scale;},
-    set menuZoom(value){orbit.zoom(value/orbit.state.scale);},
+    get menuZoom(){return orbit.total;},
+    set menuZoom(value){orbit.state.scale=1;orbit.keep(value);},
     resetBeatVolume(){beat?.setVolume?.(45);},
     roomOf(p){return roomAt(p.x,p.y);},
     get currentRoom(){return point&&active?roomAt(point.x,point.y):'全屋';},
