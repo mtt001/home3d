@@ -60,6 +60,7 @@ test('both dogs rest on the bedding while breathing: four paws sitting, the lowe
 });
 
 import * as dining from '../docs/dining_placement.js';
+import * as roomsPhoto from '../docs/rooms_photo.js';
 test('rendered dining furniture clears all four former contacts including stroller grip',{skip:!T},()=>{
   const html=readFileSync(new URL('../docs/index.html',import.meta.url),'utf8');
   const body=html.slice(html.indexOf('function makeFurniture(f)'),html.indexOf('const furnRoot ='));
@@ -68,8 +69,8 @@ test('rendered dining furniture clears all four former contacts including stroll
     const mesh=new T.Mesh(new T.BoxGeometry(w,h,d));
     mesh.position.set(x,y,z);return mesh;
   };
-  const build=new Function('THREE','M','FCOL','box','makeR1Shelf','makeWindowFurniture',
-    body+';return makeFurniture;')(T,{}, {},box,()=>null,()=>false);
+  const build=new Function('THREE','M','FCOL','box','makeR1Shelf','makeWindowFurniture','roomsPhoto',
+    body+';return makeFurniture;')(T,{}, {},box,()=>null,()=>false,{...roomsPhoto,refineRoomItem:(three,g,f)=>roomsPhoto.refineRoomItem(three,g,f,{merge:false})});
   const room=items.filter(f=>f.id.startsWith('餐廳-')||['書桌-1','客廳掃描-9'].includes(f.id)).map(f=>({...f}));
   const measure=()=>{
     const groups=new Map(room.map(f=>{

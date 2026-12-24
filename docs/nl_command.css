@@ -107,3 +107,20 @@
 #stage .say-list button{min-height:48px;padding:4px 8px;border:1px solid #789c9966;border-radius:12px;background:white;color:#08645d;font:600 15px/1.3 system-ui;cursor:pointer}
 .journey-active #stage .say-list{top:236px}
 #nlPanel .choices small{flex-basis:100%;font-weight:600;color:#08645d}
+
+/* 今天的安排 (day_view.js). iPad landscape first: every control at least 44px. */
+#stage .day-plan{position:absolute;z-index:80;top:70px;bottom:118px;left:50%;transform:translateX(-50%);width:min(760px,calc(100% - 24px));
+  display:flex;flex-direction:column;gap:8px;box-sizing:border-box;padding:14px 16px;border-radius:22px;background:#fffaf2f7;color:#29453e;
+  box-shadow:0 8px 34px #1b2b2455;font:600 17px/1.4 system-ui,"PingFang TC",sans-serif}
+#stage .day-plan[hidden]{display:none}
+.day-plan :is(header,footer){display:flex;gap:10px;align-items:center}
+.day-plan header b{flex:1;font-size:21px}
+.day-plan ol{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0;padding:0;list-style:none}
+.day-plan li{display:flex;gap:6px;align-items:center;padding:4px 6px;border-bottom:1px solid #e7ddc7;border-radius:10px}
+.day-plan li time{width:52px;font-variant-numeric:tabular-nums;color:#8a5a32}
+.day-plan li span{flex:1;min-width:0}
+.day-plan li small{margin-left:8px;padding:1px 8px;border-radius:9px;background:#e9f0e5;font-size:13px}
+.day-plan li:is([data-state=now],[data-state=due]){background:#dcefe9}
+.day-plan li[data-state=past] span{color:#7b8a84}
+.day-plan li[data-state=skip] span{color:#8d8377;text-decoration:line-through}
+.day-plan :is(button,select){min-height:44px;min-width:44px;padding:0 10px;border:1px solid #dbccac;border-radius:12px;background:#fff;color:#28584a;font:inherit;font-size:15px;touch-action:manipulation}

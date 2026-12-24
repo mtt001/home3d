@@ -14,7 +14,7 @@ const rooms=[
   ['和室','tatami room'],['走道','hallway','hall'],
   ['浴廁','浴室','廁所','bathroom'],['後陽台','陽台','balcony']
 ];
-export const scenes=['drink','phone','music','pad','read','sleep','desk','cook','eat','brush','stretch','baduanjin','taichi','yoga','fridge'];
+export const scenes=['towel','drink','phone','music','pad','read','sleep','desk','cook','eat','vacuum','tidy','brush','stretch','baduanjin','taichi','yoga','fridge'];
 // Each pattern is the bare command; polite and filler words around it are taken off by variants().
 // ─── New words go here (PLAY, HOUSE): [kind,'label',/^(?:…)$/] rows, tried after the ones below.
 // An activity of his own (no dog can be asked to do it) also lists its kind in OWN_MORE.
@@ -32,8 +32,11 @@ const actions=[
   ['balcony','澆花',/^(?:主人)?(?:去)?(?:(?:到)?陽台)?(?:(?:澆|幫花澆|給花澆)(?:花|水|植物)|(?:給|幫)?(?:植物|花)澆水|water (?:the )?plants)$/],
   ['pad','看 iPad',/^(?:主人)?(?:去)?(?:(?:看|滑|玩|用|拿)\s?(?:ipad|平板(?:電腦)?)|(?:use|read) (?:the )?(?:ipad|tablet))$/],
   ['read','看書',/^(?:主人)?(?:去)?(?:(?:看|讀)(?:一?本)?(?:書|報紙?)|閱讀|read(?: a book)?)$/],
+  ['towel','擦汗',/^(?:主人)?(?:去)?(?:(?:拿毛巾)?擦(?:一?下|個|一擦)?汗|把汗擦(?:一擦|掉|乾))$/],
   ['drink','喝水',/^(?:主人)?(?:去)?(?:喝(?:個|口|一?杯)?(?:溫|開|冰|熱)?水|倒(?:個|一?杯)?水(?:來?喝)?|(?:我)?(?:好|有點)?(?:口)?渴|drink (?:some )?water)$/],
   ['phone','接電話',/^(?:主人)?(?:去)?(?:(?:接|講|打)(?:個|一下|一通)?電話|(?:answer|take) (?:the )?(?:phone|call))$/],
+  ['vacuum','吸地板',/^(?:主人)?(?:去)?(?:(?:幫忙)?吸(?:一下)?地(?:板)?|用吸塵器|vacuum(?: the floor)?)$/],
+  ['tidy','整理客廳',/^(?:主人)?(?:去)?(?:整理|收拾|收)(?:一下)?客廳$|^tidy(?: up)?(?: the living room)?$/],
   ['music','聽音樂',/^(?:主人)?(?:去)?(?:(?:聽|放)(?:一下|點|些)?(?:音樂|歌)|listen to (?:some )?music)$/],
   // His other daily scenes (12/23). 「吃飯」 is his own meal; with a dog named it is feeding (below).
   ['break','休息一下',/^(?:主人)?(?:先)?休息(?:一?下下?|一會兒?)?$/],

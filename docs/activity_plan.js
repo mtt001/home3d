@@ -7,8 +7,12 @@ import {lasts} from './life_daily.js';
 export {MAX,split,read} from './activity_split.js';
 export const LINGER=150;   // seconds: what never ends by itself, when something follows
 // Scripted rounds of the household scenes (their poses repeat); anything not here runs LINGER.
-const ROUND={wash:14,brew:14,fridge:14,brush:14,bowls:14,feed:22,balcony:20,coffee:40,cook:42,eat:60};
+const ROUND={towel:7,wash:14,brew:14,fridge:14,brush:14,bowls:14,feed:22,balcony:20,coffee:40,cook:42,eat:60};
 const SETS=['workout','stretch','baduanjin','taichi','yoga','area'];
+/** Whether an after-set step (after_set.js) is left to the list: the list does it itself, or has more to do
+ * after the set. 擦汗 is waited for; a drink or a dog called over would break off the list's next step. */
+export const covers=(items,kind)=>items.some(i=>i.state!=='skip'&&(i.step.kind===kind||
+  kind!=='towel'&&i.state!=='done'&&!(i.state==='now'&&SETS.includes(i.step.kind))));
 // Done beside whatever is running: they move neither him nor the dogs.
 const BESIDE=['camera','on','off','time','dim','bright','power','curtain','outfit','coach','idea','bark'];
 const DOGS=['walk','meal','fetch','search','romp'];
@@ -74,7 +78,8 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
       return paint();
     }
     away=false;
-    if(night(now())&&needsDogs(it.step)){it.state='skip';it.why=NIGHT;paint();return next();}
+    const shown=ctx.care?.bath?.hour?.();   // the house clock (the time-of-day slider) counts too
+    if((night(now())||shown!=null&&(shown>=21||shown<6))&&needsDogs(it.step)){it.state='skip';it.why=NIGHT;paint();return next();}
     current=it;
     ticket.progress((items.indexOf(it)+1)+'/'+items.length+' '+it.label);
     if(it.step.unclear){it.state='ask';return paint();}

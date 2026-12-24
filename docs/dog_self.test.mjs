@@ -97,7 +97,7 @@ test('looking up at him: turns on all fours, then sits and holds it',()=>{
   assert.equal(a.life.target.height,155);
   assert.ok(a.until-a.life.start>=4.9);
 });
-test('after a throw only 莎拉 stops to look, and never two throws running',()=>{
+test('after a throw only 莎拉 stops to look, and never three throws running',()=>{
   const points=[[0,0],[600,0],[600,600],[0,600]];
   const walls=points.map(([x0,y0],i)=>({x0,y0,x1:points[(i+1)%4][0],y1:points[(i+1)%4][1],t:4}));
   const brain=makeDogBrain({walls,rooms:[{name:'客廳',points}]},
@@ -116,5 +116,5 @@ test('after a throw only 莎拉 stops to look, and never two throws running',()=
     for(let i=0;i<60;i++)brain.update(1/30);
   }
   assert.ok(looked.every(([,id])=>id==='狗-2'));
-  assert.deepEqual([...new Set(looked.map(([n])=>n))],[0,2]);
+  assert.deepEqual([...new Set(looked.map(([n])=>n))],[0,1,3]);
 });

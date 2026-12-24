@@ -203,6 +203,9 @@ export function installMenu(ctx,controls,project){
     if(key==='seat')return row('坐下',()=>execute(()=>{if(!indoors()||!fpv.sitAt(selected))stage.homeNotice?.('這裡無法入座');}));
     if(key==='desk')return row('用電腦',()=>send('用電腦'));
     if(key==='crouch')return shortcut('蹲下／站起','[data-act=crouch]');
+    if(key==='eat')return row('吃飯',()=>execute(()=>fpv.startScene('eat','主人吃飯')));
+    if(key==='tidy')return row('整理客廳',()=>execute(()=>fpv.startScene('tidy','整理客廳')));
+    if(key==='vacuum')return row('吸地板',()=>execute(()=>fpv.startScene('vacuum','吸地板')));
     const a=activity(key);
     row(a.zh,()=>send(a.text));
   }
@@ -223,8 +226,9 @@ export function installMenu(ctx,controls,project){
     if(nav.contains(document.activeElement))panel.querySelector('button').focus({preventScroll:true});
     if(tab==='life'){
       if(!item||item.owner)outfits();
+      if(!item||item.owner)row('今天的安排',()=>{close();window.dispatchEvent(new Event('home3d:open-day'));});
       if(!item||item.owner)row('今日生活回顧',()=>{close();window.dispatchEvent(new Event('home3d:open-timeline'));});
-      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','drink','desk','cook','fridge','balcony','phone','music','crouch','sleep'])life(key);
+      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','drink','desk','cook','fridge','balcony','phone','music','tidy','vacuum','crouch','sleep'])life(key);
       if(item?.owner)row('運動',()=>open('exercise'));
       if(item&&!item.owner)row('查看家具',()=>{close();ctx.inspect(item);});
     }
@@ -388,7 +392,9 @@ export function installMenu(ctx,controls,project){
     if(document.hidden)return;
     const scene=fpv.ownerActivity?.id;
     const dogAction=play.game.phase;
+    const heading=fpv.ownerHeading;   // 「正在過去：看 iPad」 the moment he sets out
     const doing=stage.dataset.fpvWorkout==='1'?'運動':dogAction?(play.game.petting?'正在摸':'陪')+(play.game.lead==='狗-2'?'莎拉':'瑪吉')+(play.game.petting?'':'玩'):
+      (heading?'正在過去：'+heading.replace(/\s+[A-Z].*$/,''):'')||
       activities.find(a=>a.scenes?.includes(scene))?.zh||(scene==='desk'?'用電腦':scene?'生活中':ticket?.state==='running'?ticket.label:'');
     const room=fpv.currentRoom;
     if(previous!==room+doing){

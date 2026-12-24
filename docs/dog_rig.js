@@ -1244,7 +1244,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const d=Math.hypot(target.x-root.position.x,target.z-root.position.z);
       wantPitch=clamp(Math.atan2(target.y-root.position.y-h*.7,Math.max(20,d)),-.3,.5)*.7*(1-smoothstep(150,320,d))*(1-curl)*(state==='eat'||sniffAmt>.2?0:1);
     }
-    head.rotation.z+=Motion.stepSpring(lookPitch,wantPitch,dt,9,.9);
+    // Looking up at him on purpose (dog_life.js): the whole head goes up to his face.
+    if(pose.activity==='gaze'&&target&&Number.isFinite(target.y))
+      wantPitch=clamp(Math.atan2(target.y-root.position.y-h*.7,Math.max(20,Math.hypot(target.x-root.position.x,target.z-root.position.z))),0,.85);
+    const up=Motion.stepSpring(lookPitch,wantPitch,dt,9,.9);
+    head.rotation.z+=up;
+    if(pose.activity==='gaze')head.position.y+=h*.07*clamp(up/.6,0,1);
     lookYaw+=(desired-lookYaw)*(1-Math.exp(-dt*4.5));
     const yaw=lookYaw+Math.sin(elapsed*.43)*.025+lookAround*(desired?.4:1);
     const side=isSara?-1:1;
@@ -1461,6 +1466,15 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           const gap=(low-root.matrixWorld.elements[13])/axis;
           body.position.y+=(.12-gap)*support;
         }
+      }
+      // The plain body (no sculpt yet) lets 瑪吉's rump through the floor when she sits: keep it under 2 cm.
+      if(state==='sit'&&!root.userData.sculpt){
+        body.updateWorldMatrix(true,false);
+        const axis=root.matrixWorld.elements[5];
+        let low=Infinity;
+        for(const mesh of body.children)if(mesh.isMesh&&mesh.layers.mask)low=Math.min(low,minLegY(mesh));
+        const sunk=(root.matrixWorld.elements[13]-low)/axis-1.9;
+        if(axis>1e-6&&Number.isFinite(sunk)&&sunk>0)body.position.y+=sunk;
       }
       body.updateWorldMatrix(true,false);
       const vertical=body.matrixWorld.elements[5];

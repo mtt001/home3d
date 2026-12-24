@@ -4,7 +4,7 @@ import {readerFocus} from './life_reader.js';
 import {balanceSquat,loweredPose} from './face_posture.js';
 import {handContacts} from './face_contacts.js';
 import {expressive, followThrough} from './motion_dynamics.js';
-import {createRelaxed} from './owner_relaxed.js';
+import {createRelaxed, sightsFrom} from './owner_relaxed.js';
 
 import {lifeRig} from './owner_life_pose.js';
 import {createPlayPose} from './owner_play.js';
@@ -25,7 +25,7 @@ import { inBed } from './life_rest.js';
 
 // Barks heard so far: every avatar looks round when the count moves.
 let barks=0;
-globalThis.addEventListener?.('home3d:dog-cue',e=>{if(['bark','invite','chase'].includes(e.detail?.action))barks++;});
+globalThis.addEventListener?.('home3d:dog-cue',e=>{if(['bark','invite','chase','gaze'].includes(e.detail?.action))barks++;});
 
 const TAU = Math.PI * 2;
 const clampNumber = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -133,7 +133,7 @@ export function createArmReach({ THREE, root, parts }) {
    * @param {'L'|'R'} side
    * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space), brace (0..1 floor support), run (0..1 jogging arm guide), elbowOut (lateral pole bias), relax (0..1 swivel the elbow round the shoulder–wrist line until the forearm meets the hand; the hand stays put), tuck (0..1 let the elbows hang by the ribs, not behind the back, for handwork close to the chest)
    */
-  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, wristLimits = null, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0, tuck = 0, bend = null, bendWeight = 0 } = {}) {
+  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0, tuck = 0, bend = null, bendWeight = 0 } = {}) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     result.error = 0; result.reachable = true;
     if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
@@ -196,53 +196,11 @@ export function createArmReach({ THREE, root, parts }) {
       }
       s.palm.updateMatrixWorld(true);
       if (relax > 0) straightenWrist(s, weight * clampNumber(relax, 0, 1));
-      if (wristLimits) limitWrist(s, wristLimits);
     }
     at(s.palm, result.wrist);
     result.reachable = !solved.clamped;
     result.error = result.wrist.distanceTo(goal) / rootScale;
     return result;
-  }
-  // Restrict the forearm direction in palm space while preserving the requested roll.
-  function limitWrist(s, limits) {
-    at(s.arm, shoulder); at(s.fore, elbow); at(s.palm, wrist);
-    s.palm.getWorldQuaternion(qd);
-    const local = vd.copy(wrist).sub(elbow).normalize().applyQuaternion(qc.copy(qd).invert());
-    const side = Math.atan2(local.x, local.y);
-    const flex = Math.atan2(local.z, local.y);
-    const maxSide = (limits.side ?? 30) * Math.PI / 180;
-    const flexMin = -(limits.extension ?? 70) * Math.PI / 180;
-    const flexMax = (limits.flexion ?? limits.flex ?? 75) * Math.PI / 180;
-    const nextSide = clampNumber(side, -maxSide, maxSide);
-    const nextFlex = clampNumber(flex, flexMin, flexMax);
-    if (Math.abs(nextSide - side) < 1e-6 && Math.abs(nextFlex - flex) < 1e-6) return;
-    // Keep the cup and fingers registered. Search only a bounded swivel
-    // about the shoulder-wrist line, holding both endpoints and palm fixed.
-    if(limits.fixedGrip){
-      const pivot=va.copy(wrist).sub(shoulder).normalize();
-      let best=Infinity,turnBy=0;
-      for(let i=-20;i<=20;i++){
-        const a=i*(limits.swivel??1.1)/20;
-        const dir=vb.copy(wrist).sub(elbow).applyAxisAngle(pivot,a).applyQuaternion(qc);
-        const lateral=Math.max(0,Math.abs(Math.atan2(dir.x,dir.y))-maxSide);
-        const bend=Math.atan2(dir.z,dir.y);
-        const loss=lateral*lateral+Math.max(0,bend-flexMax,flexMin-bend)**2+.0005*a*a;
-        if(loss<best){best=loss;turnBy=a;}
-      }
-      const excess=Math.max(Math.abs(nextSide-side),Math.abs(nextFlex-flex));
-      turn(s.arm,qc.setFromAxisAngle(pivot,turnBy*Math.min(1,excess/.38)));
-      s.palm.parent.getWorldQuaternion(qa);
-      s.palm.quaternion.copy(qa.invert().multiply(qd));
-      s.palm.updateMatrixWorld(true);
-      return;
-    }
-    va.set(Math.tan(nextSide), 1, Math.tan(nextFlex)).normalize();
-    vb.copy(local);
-    qb.setFromUnitVectors(va, vb);
-    qd.multiply(qb);
-    s.palm.parent.getWorldQuaternion(qa);
-    s.palm.quaternion.copy(qa.invert().multiply(qd));
-    s.palm.updateMatrixWorld(true);
   }
   // A wrist folds when the elbow sits on the wrong side of the hand. The elbow is free to
   // circle the shoulder–wrist line, so pick the point on it that lines the forearm up best.
@@ -346,7 +304,7 @@ export function createArmReach({ THREE, root, parts }) {
     turn(support.palm, qc, k * (.66 / Math.max(.66, va.angleTo(goal))));
     grip(cross > 0 ? 'R' : 'L', .3 * k);
   }
-  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist };
+  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve };
 }
 
 /**
@@ -1429,6 +1387,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const support = {hips:0,chest:0,neck:0,nod:0};
   const gaze = Motion.makeGaze();
   const relax = createRelaxed();
+  const sights = {window:null,windowPitch:0,tree:null,treePitch:0};
+  let xmas = null;
   let ease = null, heard = 0, lastFacing = 0, stillX = 0, stillZ = 0;
   const gestureAt = new THREE.Vector3(), gestureTo = new THREE.Vector3();
   let seatedBefore = null, seatLeanT = 9;
@@ -1816,6 +1776,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const px = (Number.isFinite(x) ? x : root.position.x) + (Number.isFinite(cx) ? cx : 0);
       const py = (Number.isFinite(z) ? z : root.position.z) + (Number.isFinite(cy) ? cy : 0);
       let best = heardNow ? 420 : 200;
+      xmas ??= scene.getObjectByName('christmas-tree') ?? null;
+      sightsFrom(px, py, heading, Boolean(xmas?.visible), sights);
       for (let i = 0; i < (dogs?.length || 0); i++) {
         const dx = dogs[i].x - px, dy = dogs[i].y - py, d = Math.hypot(dx, dy);
         if (!(d < best)) continue;
@@ -1830,7 +1792,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       }
     }
     ease = relax(dtStep, mode, dogTurn, dogDown, heardNow && dogTurn !== null, viewerTurn, viewerDown,
-      life ? 1 - clampNumber(life.weight, 0, 1) : 1);
+      life ? 1 - clampNumber(life.weight, 0, 1) : 1, sights);
     const dogList = play?.look ? [play.look] : Array.isArray(dogs) ? dogs : [];
     const avatarPlanX = (Number.isFinite(x) ? x : root.position.x) + (Number.isFinite(cx) ? cx : 0);
     const avatarPlanY = (Number.isFinite(z) ? z : root.position.z) + (Number.isFinite(cy) ? cy : 0);
