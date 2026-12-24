@@ -260,7 +260,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
       <button type="button" data-action="workoutGo" hidden></button>
     </div>
     <div class="wp-view" role="group" aria-label="健身鏡頭" hidden>
-      ${Object.entries({auto:'示範',side:'側面',coach:'45°',front:'正面',follow:'跟隨'}).map(([id,title])=>
+      ${Object.entries({auto:'示範',front:'正面',side:'側面',coach:'45°',follow:'跟隨'}).map(([id,title])=>
         `<button type="button" data-action="formView" data-move="${id}" aria-label="${title}視角">${title}</button>`).join('')}
     </div>
     <div class="wp-course" role="group" aria-label="定時跟練，選擇慢跑時間" hidden>

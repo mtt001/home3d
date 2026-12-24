@@ -62,6 +62,27 @@ test('the frame the chooser checks covers raised hands and the planted shoes',()
   assert.ok(Math.max(...plank.points.map(p=>p.f))-Math.min(...plank.points.map(p=>p.f))>130);
 });
 
+test('coach presets show front, side and diagonal, and dragging survives the preset',()=>{
+  const bearing=v=>Math.atan2(v.dx-v.targetX,v.dz-v.targetZ);
+  const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+  for (const [mode,expected] of [['front',Math.PI],['side',Math.PI/2],['coach',3*Math.PI/4]]) {
+    const view=createFormView(); view.setMode(mode);
+    const a=settle(view,'squat',{still:true},1);
+    assert.ok(Math.abs(angleDiff(bearing(a),expected-yaw))<.02,mode);
+    const b=settle(view,'squat',{still:true,orbit:{...still,yaw:.4}},1);
+    assert.ok(Math.abs(angleDiff(bearing(b),bearing(a))+.4)<.02,mode+' drag');
+    const c=settle(view,'squat',{still:true,orbit:{...still,yaw:.4}},1);
+    assert.deepEqual(b,c,mode+' retained');
+  }
+});
+
+test('follow returns to the supplied orbit even for floor exercises',()=>{
+  const view=createFormView(); view.setMode('front');
+  settle(view,'pushup',{still:true},1);
+  view.setMode('follow');
+  assert.deepEqual(settle(view,'pushup',{still:true},1),normal);
+});
+
 const lib=process.env.HOME3D_THREE_MODULE;
 test('a cabinet the lens passes behind is handed to the fade, then released',{skip:!lib&&'needs Three'},async()=>{
   const T=await import(lib), {createLensGuard}=await import('./camera_occlusion.js');

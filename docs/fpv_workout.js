@@ -284,9 +284,9 @@ export function createFormView() {
   }
   function frame(normal, {state,dt,point,yaw,orbit,clip,dislike,aspect=4/3,still=false,
       boxes,origin,dogs,tan=Math.tan(73*Math.PI/360)}) {
-    // Only reframe low poses when walls shorten the normal follow distance.
-    const floorSupported=!!state?.pose?.hands?.some(h=>h.floor>0);
-    const active=!!state?.active && (mode!=="follow"||(floorSupported&&Math.hypot(normal.dx,normal.dz)*Math.min(2.4,Math.max(.5,(orbit.kept??1)*orbit.scale))<260));
+    // Follow hands the lens back to the regular orbit, including for floor
+    // exercises. Let the existing blend finish the return smoothly.
+    const active=!!state?.active && mode!=="follow";
     if (!active && !blend) return normal;
     const elapsed=Math.max(0,Math.min(.1,dt));
     const pose=state?.pose, f=forwardOf(yaw);
