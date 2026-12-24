@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {hairpins,landingSteps,STEP_RISE} from './layers/landmarks.js';
+import {hairpins,landingSteps,STEP_RISE,treadWidths,TREAD_HALF,TREAD_NARROW} from './layers/landmarks.js';
 
 test('only a turn back within a couple of metres gets a landing',()=>{
   const hairpin=[[0,0],[10,0],[10.6,.6],[10.4,1.4],[2,6]];
@@ -32,4 +32,11 @@ test('on a steep slope it drops in small steps that stay at the walking height',
 test('across a sideways slope a step follows the ground at both ends',()=>{
   const [first]=landingSteps(hull,(x,z)=>x*.8+z*.3).steps;
   assert.ok(Math.abs(first.yb-first.ya-.6)<1e-9);
+});
+test('two flights side by side stop halfway between them; a lone flight keeps its width',()=>{
+  // Out 20 m, turn, back 20 m at 1.2 m to the side.
+  const at=s=>s<=20?[s,0]:s<=21.2?[20,s-20]:[41.2-s,1.2],half=treadWidths({at,length:41.2},0,41.2);
+  assert.ok(Math.abs(half(10)-.58)<.02&&Math.abs(half(31)-.58)<.02,'half the gap: '+half(10));
+  assert.equal(treadWidths({at:s=>[s,0],length:40},0,40)(20),TREAD_HALF);
+  assert.ok(half(20.6)>=TREAD_NARROW);
 });

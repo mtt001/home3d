@@ -308,7 +308,8 @@ function makeTrees(context,tile,points){
   const T=context.THREE,r=acquireTrees(context);
   const [l,t,right,bottom]=tile.bounds,cx=(l+right)/2,cz=(t+bottom)/2;
   const valid=points.map(p=>treePlacement(context.data,p)).filter(Boolean);
-  const crowns=forestCanopy(context.data,tile.bounds);
+  const crowns=clusterCrowns(forestCanopy(context.data,tile.bounds),
+    (context.data.roads??[]).filter(r=>r.n==='白鷺鷥山親山步道').map(r=>r.p));
   if(!valid.length&&!crowns.length){releaseTrees(context,r);return null;}
   const group=new T.Group();group.userData.treeResources=r;
   if(crowns.length){
@@ -436,6 +437,17 @@ export function forestCanopy(data,bounds,spacing=9.5){
       a:randomAt(x,z,79)*Math.PI*2,c,v:.88+randomAt(x,z,80)*.22});
   }
   return out;
+}
+// Beside the hill trail one big crown reads as a dark blob: there each is drawn as a cluster of three smaller ones
+// within the same footprint, at their own heights and shades.
+export const CLUSTER_REACH=40;
+export function clusterCrowns(crowns,trail){
+  const near=o=>trail.some(p=>p.some((b,i)=>i&&segmentDistance([o.x,o.z],p[i-1],b)<CLUSTER_REACH));
+  return crowns.flatMap(o=>!near(o)?[o]:[0,1,2].map(k=>{
+    const a=o.a+k*2.094;
+    return {...o,x:o.x+Math.cos(a)*o.sx*.42,z:o.z+Math.sin(a)*o.sx*.42,sx:o.sx*.64,sy:o.sy*(.62+k*.07),
+      lift:o.lift+[.9,-.5,.1][k],a:a*1.7,v:o.v*[1.16,.9,1.03][k]};
+  }));
 }
 export function roadsideTrees(data){
   const home=protectedSiteBounds(data);
