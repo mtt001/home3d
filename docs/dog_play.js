@@ -492,7 +492,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     if(task?.state==='running'){
       if(actor?.action)task.progress('走向客廳 '+distance(actor.position,home));
       else if(game.phase)task.progress(verbs[game.phase]);
-      else if(!placing)task.fail('互動中斷，請回到客廳');
+      else if(!placing&&!task.stepping)task.fail('互動中斷，請回到客廳');
     }
     const target=ok&&fpv.active&&(!game.phase||game.phase==='call')&&brain.poses.find(d=>visible(d.id)&&(!who.value||who.value===d.id)&&withinReach(player(),d,brain));
     touch.hidden=!target||!menu.hidden;
