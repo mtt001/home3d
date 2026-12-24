@@ -14,6 +14,33 @@ const NECK_LAG = .25;           // s the head follows the eyes
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const ease = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 
+// What there is to look at from where he stands (plan cm): a window of the room he is in, and the tree
+// while it is up (`christmas_tree.js` shows it by the season). `room` is that room's extent: x0, y0, x1, y1.
+export const WINDOWS = [
+  { x: 783, y: -7, z: 155, room: [578, -14, 945, 648] },   // 客廳臨街窗
+  { x: 163, y: -73, z: 150, room: [0, -74, 330, 365] },    // 臥室1凸窗
+  { x: 500, y: -7, z: 150, room: [330, -14, 578, 365] },   // 和室窗
+];
+export const TREE_AT = { x: 905, y: 334, z: 120, room: WINDOWS[0].room };
+const SIGHT_TURN = 1.0, SIGHT_FAR = 520, EYE = 160;
+
+/** Fill `out` with the head turn (rad, left positive) and nod to the window and the tree, or null. */
+export function sightsFrom(x, y, heading, tree, out) {
+  const sin = Math.sin(heading), cos = Math.cos(heading);
+  out.window = out.tree = null;
+  for (let i = 0; i <= WINDOWS.length; i++) {
+    const at = i < WINDOWS.length ? WINDOWS[i] : tree ? TREE_AT : null;
+    if (!at || x < at.room[0] || y < at.room[1] || x > at.room[2] || y > at.room[3]) continue;
+    const dx = at.x - x, dy = at.y - y, far = Math.hypot(dx, dy);
+    const turn = -Math.atan2(cos * dx + sin * dy, sin * dx - cos * dy);
+    if (far > SIGHT_FAR || far < 40 || Math.abs(turn) > SIGHT_TURN) continue;
+    const pitch = clamp(Math.atan2(EYE - at.z, far), -.2, .35);
+    if (i < WINDOWS.length) { out.window = turn; out.windowPitch = pitch; }
+    else { out.tree = turn; out.treePitch = pitch; }
+  }
+  return out;
+}
+
 export function createRelaxed(seed = 0x51ab) {
   let state = seed >>> 0;
   const random = () => {
@@ -55,7 +82,7 @@ export function createRelaxed(seed = 0x51ab) {
     else { out.turnL = SPLAY + FREE * (1 - t); out.liftR = turned < 1 ? lift : 0; out.liftL = 0; }
   }
 
-  function gestures(dt, free) {
+  function gestures(dt, free, sights) {
     if (out.gesture) {
       age += dt;
       const name = out.gesture, rise = RISE[name], end = rise * 2 + HOLD[name];
@@ -66,13 +93,15 @@ export function createRelaxed(seed = 0x51ab) {
     since += dt;
     if (free && since > GAP + bag) {
       out.gesture = GESTURES[(random() * GESTURES.length) | 0];
+      // No window in view: he does not gaze at a blank wall.
+      if (out.gesture === 'window' && sights && sights.window == null) out.gesture = 'pocket';
       windowSide = random() < .5 ? -1 : 1;
       age = 0; bag = between(0, 10);
     }
   }
 
   // Where he looks. `dog` / `viewer`: head turn (rad, left positive) from straight ahead, or null.
-  function gaze(dt, dog, dogPitch, barked, viewer, viewerPitch) {
+  function gaze(dt, dog, dogPitch, barked, viewer, viewerPitch, sights) {
     const near = dog != null;
     lookLeft -= dt;
     if (near && (!wasNear || barked)) { out.look = 'dog'; lookLeft = between(3, 6); }
@@ -80,12 +109,17 @@ export function createRelaxed(seed = 0x51ab) {
       const r = random(), was = out.look;
       if (was !== 'ahead') { out.look = 'ahead'; lookLeft = between(2, 5); }
       else if (near && r < .55) { out.look = 'dog'; lookLeft = between(2.5, 5); }
+      else if (sights?.tree != null && r < .7) { out.look = 'tree'; lookLeft = between(2.5, 5); }
       else if (viewer != null && r < .85) { out.look = 'viewer'; lookLeft = between(2.5, 4.5); }
       else { out.look = 'ahead'; lookLeft = between(2, 5); }
     }
     wasNear = near;
     let yaw = 0, pitch = 0, cheer = 0;
-    if (out.gesture === 'window') { yaw = .65 * windowSide * out.g; pitch = -.05 * out.g; }
+    if (out.gesture === 'window') {
+      yaw = (sights?.window ?? .65 * windowSide) * out.g;
+      pitch = (sights?.window != null ? sights.windowPitch : -.05) * out.g;
+    }
+    else if (out.look === 'tree' && sights?.tree != null) { yaw = sights.tree; pitch = sights.treePitch; cheer = .6; }
     else if (out.look === 'dog' && near) { yaw = dog; pitch = dogPitch; cheer = 1; }
     else if (out.look === 'viewer' && viewer != null) { yaw = viewer; pitch = viewerPitch; cheer = .75; }
     out.eyeYaw = yaw;
@@ -122,7 +156,7 @@ export function createRelaxed(seed = 0x51ab) {
    * `dog`, `viewer`: head turns towards them or null; `barked`: a dog near him has just barked.
    * `cap`: the most that may remain of it under a scene that is taking him over.
    */
-  return function relaxed(dt, mode, dog = null, dogPitch = 0, barked = false, viewer = null, viewerPitch = 0, cap = 1) {
+  return function relaxed(dt, mode, dog = null, dogPitch = 0, barked = false, viewer = null, viewerPitch = 0, cap = 1, sights = null) {
     if (!(dt > 0)) return out;
     rest = mode ? rest + dt : 0;
     const on = mode && rest > REST;
@@ -132,11 +166,11 @@ export function createRelaxed(seed = 0x51ab) {
     level = Math.min(level, cap); seatLevel = Math.min(seatLevel, cap);
     out.k = ease(level); out.seatK = ease(seatLevel);
     if (level > 0) standing(dt);
-    gestures(dt, mode === 'stand' && out.k >= 1);
+    gestures(dt, mode === 'stand' && out.k >= 1, sights);
     // Cut short: what is under way fades with `k`, and the next one waits its turn again.
     if (!out.k && out.gesture) { out.gesture = null; out.g = 0; since = 0; }
     if (seatLevel > 0) seated(dt);
-    if (mode) gaze(dt, dog, dogPitch, barked, viewer, viewerPitch);
+    if (mode) gaze(dt, dog, dogPitch, barked, viewer, viewerPitch, sights);
     else { wasNear = false; out.look = 'ahead'; lookLeft = 0; out.cheer *= Math.max(0, 1 - dt / FADE_OUT); }
     out.attention = Math.max(out.k, out.seatK);
     return out;
