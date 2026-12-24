@@ -397,7 +397,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const outerWalls=cameraWalls.filter(w=>w.type==='window'||beside(w,1)<7||beside(w,-1)<7);
   const quiet=createQuiet();
   const dogEye=new THREE.Vector3(), dogAim=new THREE.Vector3(), dogRay=new THREE.Ray(), dogHit=new THREE.Vector3();
-  let petYaw=null, petView;
+  let petYaw=null, petView, cutShown;
   // Score the automatic side only once, when she has settled. A manual
   // orbit still clips against walls but may move close to the furniture.
   function petClearance(aim,dx,dz){
@@ -1341,12 +1341,16 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       const x=anchor.x-cx,z=anchor.y-cy;
       // Behind him the hand and her head are hidden: look from the side while he pets her.
-      const pet=smartCamera&&!life.pose&&!seated&&!exState.active&&(playActor?.gesture?.phase==='pet'||!!playActor?.gesture?.view)&&playActor.gesture.look;
+      // A scene may ask to be cut to (the welcome at the door), even as he is still getting up.
+      const pet=smartCamera&&(!life.pose||!!playActor?.gesture?.view?.cut)&&!seated&&!exState.active&&(playActor?.gesture?.phase==='pet'||!!playActor?.gesture?.view)&&playActor.gesture.look;
       if(!pet)petView=undefined;
       else if(petView===undefined){
         // A view the viewer has already chosen stays.
         petView=steering||hold?null:playActor.gesture.view??petShot(anchor,pet,petClearance)??petShot(anchor,pet,petClip);
       }else if(petView&&playActor.gesture.view)petView=playActor.gesture.view;   // a scene's next shot
+      // Cut to it once; after that changes ease as always.
+      const cutTo=!!petView?.cut&&petView!==cutShown;cutShown=petView;
+      if(cutTo)family.reset();
       if(petView){
         const shot=OrbitGeometry.orbitShot?.(petView,orbit.state,petClip)??petView;
         view={...view,dx:shot.eye.x-anchor.x,y:shot.eye.y,dz:shot.eye.z-anchor.y,
@@ -1401,6 +1405,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const follow=sceneId==='pad'||sceneId==='desk'||sceneId==='wash'||life.scene==='tv'||(life.holding&&sceneId==='coffee');
       lensState.cut=orbitNow!==lensOrbit&&quiet.seconds<.5||view!==standard&&(exState.active||showingToys)||family.cut&&!follow||reducedMotion.matches;
       lensOrbit=orbitNow;
+      if(cutTo)lensState.cut=true;
       lensState.weight=petView?1:life.pose&&!steering&&!family.on&&!follow?life.pose.weight:0;
       // Look down the galley as he turns. Orbiting behind him here crosses
       // the sliding screen before he has even reached the opening.
@@ -1426,7 +1431,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       // Every change of view is eased, the look at a dog and back included.
       const eased=thirdShown?Math.min(.1,Math.max(0,dt)):9;
-      choiceView.glide(eased,leaps.key(chosen?chosen.key:shot?'dog':'auto',lensEye,lensAim,eased,steering||hold||reducedMotion.matches),
+      choiceView.glide(eased,leaps.key(chosen?chosen.key:shot?'dog':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches),
         lensEye,lensAim,camera.position,shownAim);
       thirdShown=true;
       const steered=orbit.state;

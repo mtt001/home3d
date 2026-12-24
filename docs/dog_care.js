@@ -25,6 +25,8 @@ const VIEW={aim:{dx:15,y:50,dy:-75},eye:{dx:-185,y:148,dy:-75}};
 // From beyond the bowls, high enough to see them drink and him by the door.
 const BOWLS={aim:{x:655,y:40,z:470},eye:{x:825,y:235,z:280}};
 const shot=at=>({aim:{x:at.x+VIEW.aim.dx,y:VIEW.aim.y,z:at.y+VIEW.aim.dy},eye:{x:at.x+VIEW.eye.dx,y:VIEW.eye.y,z:at.y+VIEW.eye.dy}});
+// The welcome is framed wide from its first moment (fpv.js cuts to it once).
+const WELCOME={...shot(KNEEL),cut:true};
 const WAIT={x:KNEEL.x+BEYOND.x,y:KNEEL.y+BEYOND.y};
 const clamp01=t=>Math.max(0,Math.min(1,t)),ramp=t=>{t=clamp01(t);return t*t*(3-2*t);};
 const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y),aim=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
@@ -132,7 +134,7 @@ export function createCare(ctx,props=null){
     const owner=ctx.fpv.playOwner;
     switch(s.id){
       case 'greetAt':{
-        greeted=true;ctx.door?.();out.view=shot(KNEEL);
+        greeted=true;ctx.door?.();out.view=kind==='greet'?WELCOME:shot(KNEEL);
         if(!walk(KNEEL))return end('fail','主人走不到玄關，請先移開通道上的東西');
         // They run; 瑪吉 sets off at once, 莎拉 a moment later.
         if(!(s.token=move(s.dog,{x:KNEEL.x,y:KNEEL.y-REACH},0,'stand',170)))return end('fail',NAMES[s.dog]+'走不過來，請清出通道');
@@ -241,7 +243,7 @@ export function createCare(ctx,props=null){
       if(g)ctx.fpv.setPlayActor({gesture:g});
       // The welcome is framed wide from its first moment: one cut, and his own choice of view still wins.
       else if(kind==='greet'){
-        Object.assign(out,{view:shot(KNEEL),phase:'',bend:0,weight:0,hand:0,target:null,normal:null});out.reaches.length=0;
+        Object.assign(out,{view:WELCOME,phase:'',bend:0,weight:0,hand:0,target:null,normal:null});out.reaches.length=0;
         out.look.x=KNEEL.x;out.look.y=KNEEL.y;out.face=owner.yaw;
         ctx.fpv.setPlayActor({gesture:out});
       }
@@ -558,6 +560,8 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
       const go=()=>{
         // From the walk's own page the dogs are still on their way in: wait for them.
         if((!fpv.playOwner||!brain()||brain().guiding||!fpv.playHand)&&tries++<300)return void setTimeout(go,100);
+        // Coming back through the door he is to be seen: third person, once the walk has let go of the camera.
+        if(what==='home'&&fpv.followOwner?.()===false&&tries++<300)return void setTimeout(go,100);
         fpv.placeOwner?.({x:905,y:560,yaw:-Math.PI/2});
         run(what,IDS,options);
       };
