@@ -36,7 +36,8 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
   }
   const accompanying=kind=>kind==='beg'||kind==='desk'||kind==='tvSide';
   // Waiting beside him, one dog at a time does a little something and settles back.
-  const FIDGETS={desk:['stretch','lick','yawn','scratch','belly'],tvSide:['yawn','lick','scratch','stretch','belly'],beg:['lie','scratch','lick','lie','yawn']};
+  // No stretch here: the model has no blend into it from lying or sitting, the hind legs would jump.
+  const FIDGETS={desk:['lick','yawn','scratch','belly'],tvSide:['yawn','lick','scratch','belly'],beg:['lie','scratch','lick','lie','yawn']};
   let whim=(77+seed*31)%2147483646+1;
   const fancy=()=>(whim=whim*48271%2147483647)/2147483647;
   function fidget(a,task){

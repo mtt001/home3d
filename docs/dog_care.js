@@ -512,7 +512,7 @@ export function createProps(T,scene,cx,cy){
 
 const SEEN='home3d-last-seen',AWAY=4*3600e3;   // this long away and coming back is coming home
 
-export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,door,cameHome}){
+export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,door,cameHome,elsewhere,clock=()=>new Date()}){
   const props=createProps(T,scene,cx,cy);
   const resume=()=>{
     const stage=host;
@@ -553,10 +553,15 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
       go();
     },'care');
   }
+  // Nobody is welcomed over a walk, a street view, the building view or AR, nor at night: the dogs sleep then.
+  const atHome=()=>{
+    const hour=(clock().getUTCHours()+8)%24;
+    return hour>=6&&hour<21&&!elsewhere?.()&&!globalThis.document?.body?.matches?.('.journey-active,.street-mode,.tower-mode');
+  };
   // He comes in at the door: the dogs run to him. After a finished walk the care follows.
   function comeIn(what,options){
     // The welcome after a long time away is left out while a list runs: it would break the list off.
-    if(what==='greet'&&host.dataset?.homeList)return;
+    if(what==='greet'&&(host.dataset?.homeList||!atHome()))return;
     coming=what==='home';
     setTimeout(()=>{
       if(!fpv.active)fpv.openLife?.();
@@ -569,7 +574,7 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
         if(what==='home'&&fpv.followOwner?.()===false&&tries++<300)return void setTimeout(go,100);
         fpv.placeOwner?.({x:905,y:560,yaw:-Math.PI/2});
         coming=false;
-        if(what==='greet'&&host.dataset?.homeList)return;
+        if(what==='greet'&&(host.dataset?.homeList||!atHome()))return;
         run(what,IDS,options);
       };
       go();

@@ -41,11 +41,20 @@ test('back after hours away the dogs welcome him at the door; a quick return doe
     const fpv={active:true,openLife(){},setActive(){},placeOwner:p=>placed.push(p),playOwner:{x:905,y:560,yaw:0},playHand:{},
       setPlayActor(){},stopOwner(){},walkOwner:()=>()=>{}};
     const brain={poses:[],playMove(){},playEnd(){}};
-    const open=()=>{installCare({T,host:{append(){},dataset:{},querySelector:()=>null},scene:new T.Scene(),groups:new Map(),cx:0,cy:0,fpv,play:null,brain:()=>brain});while(later.length)later.shift()();};
+    let hour=15,elsewhere=false,mode='';
+    globalThis.document.body.matches=list=>!!mode&&list.split(',').includes(mode);
+    const open=()=>{installCare({T,host:{append(){},dataset:{},querySelector:()=>null},scene:new T.Scene(),groups:new Map(),cx:0,cy:0,fpv,play:null,brain:()=>brain,
+      elsewhere:()=>elsewhere,clock:()=>new Date(Date.UTC(2026,11,24,hour-8))});while(later.length)later.shift()();};
     open();assert.equal(placed.length,0,'first visit');
     open();assert.equal(placed.length,0,'back at once');
     kept.set('home3d-last-seen',String(Date.now()-5*3600e3));
     open();assert.equal(placed.length,1,'after five hours');
+    const long=()=>kept.set('home3d-last-seen',String(Date.now()-5*3600e3));
+    for(const at of [23,21,8+24-4]){hour=at;long();open();assert.equal(placed.length,1,'the dogs sleep at '+at%24);}
+    hour=15;
+    for(const m of ['.journey-active','.street-mode']){mode=m;long();open();assert.equal(placed.length,1,'not over '+m);}
+    mode='';elsewhere=true;long();open();assert.equal(placed.length,1,'not over the building view or AR');
+    elsewhere=false;long();open();assert.equal(placed.length,2,'at home by day again');
   }finally{Object.assign(globalThis,{setTimeout:saved.timeout,localStorage:saved.store,document:saved.doc,setInterval:saved.interval});}
 });
 
