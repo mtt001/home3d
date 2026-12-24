@@ -330,12 +330,37 @@ function shoeCabinetEnd(T, p, {w, d, h}) {
   for (const z of [-1, 13]) p.box(1, 21, 1.6, '#2d4f8c', x - 1.6, h - 12, z, z < 6 ? .24 : -.24);
 }
 
+// Water heater: ribbed stainless exhaust, front dials and vents, a coiled hose above and the teal bag hung below.
+function heaterWall(T, p, {w, d, h, elev = 135}) {
+  for (let y = h + 6; y < 280 - elev - 4; y += 9) p.cyl(5.7, 5.7, 2.2, '#9aa3aa', 0, y, 2, 12);
+  for (let k = -3; k <= 3; k++) p.box(1.4, 5, .6, '#8d9294', k * 3.4, h * .72, -d / 2 - .4);
+  for (const x of [-w * .28, w * .28]) p.cyl(2.3, 2.3, 1.6, '#c9ced3', x, h * .17, -d / 2 - 1, 12, Math.PI / 2);
+  for (let k = 0; k < 2; k++) p.add(new T.TorusGeometry(8.4 - k * 1.6, .8, 6, 20), '#3b3f42', -w * .26, h + 24 - k, d / 2 - 1.5 - k);
+  p.soft(24, 17, 7, 3, '#57b7b0', 0, -23, -4.5);
+  p.box(24.4, 3, 7.4, '#e8e6df', 0, -20, -4.5);
+  for (const x of [-7, 7]) p.box(1.2, 13, 1.2, '#e8e6df', x, -9, -4.5, 0, 0, x * .03);
+}
+
+// The washitsu's upper cupboard: framed doors, round knobs and a moulding under the ceiling.
+function upperDoors(T, p, {w, d, h}) {
+  const nd = Math.max(1, Math.round(w / 50)), door = w / nd, z = -d / 2 - .55, trim = '#9a6232';
+  for (let k = 0; k < nd; k++) {
+    const x = -w / 2 + door * (k + .5);
+    for (const y of [7, h - 9]) p.box(door - 8, 2, .7, trim, x, y, z);
+    for (const sx of [-1, 1]) p.box(2, h - 14, .7, trim, x + sx * (door / 2 - 5), h / 2 - 1, z);
+    const knob = x + (k % 2 ? -door * .4 : door * .4);
+    p.cyl(2, 2, 1.2, '#b98d2c', knob, 8, -d / 2 - .9, 10, Math.PI / 2);
+  }
+  p.box(w, 3, 1.2, '#b07a42', 0, h - 1.6, -d / 2 - .4);
+}
+
 // id -> [category it must still have, what to add]
 const REFINE = {
   '書桌-1': ['workdesk', deskLamp], '書桌-2': ['wallshelf'], '書桌-3': ['pegboard'], '書桌-4': ['painting'],
   '玄關-2': ['wirerack'], '玄關-4': ['shoecab', shoeCabinetEnd], '玄關-5': ['storebox'],
   '餐廳-2': ['painting'], '餐廳-3': ['wallclock'], '餐廳-4': ['mobilecab'], '餐廳-5': ['dogstroller', strollerCloth],
   '餐廳-6': ['hutch', counterWater], '客廳-5': ['sidetable'], '臥室1-6': ['rack', cartClothes],
+  '陽台-6': ['heater', heaterWall], '和室-1': ['wallcab', upperDoors],
 };
 export const ROOM_REFINE_IDS = Object.freeze(Object.keys(REFINE));
 

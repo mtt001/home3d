@@ -68,7 +68,7 @@ test('pieces the page already draws become one mesh plus their details', { skip:
       return [g, rooms.refineRoomItem(T, g, { ...f, category })];
     };
     const categories = ['workdesk', 'wallshelf', 'pegboard', 'painting', 'chair', 'wirerack', 'shoecab', 'storebox',
-      'wallclock', 'mobilecab', 'dogstroller', 'hutch', 'sidetable', 'rack'];
+      'wallclock', 'mobilecab', 'dogstroller', 'hutch', 'sidetable', 'rack', 'heater', 'wallcab'];
     let done;
     for (const c of categories) { const [g, ok] = item(c); if (ok) { done = g; break; } }
     assert.ok(done, id);
@@ -82,4 +82,11 @@ test('the page draws through the module and leaves the approved kitchen alone', 
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
   for (const call of ['makeRoomPhoto(', 'roomFloor(', 'floorMats(', 'tvStanding(', 'ledgePlants(', 'refineRoomItem(']) assert.ok(html.includes('roomsPhoto.' + call), call);
   assert.ok(!readFileSync(new URL('./rooms_photo.js', import.meta.url), 'utf8').includes("'廚房-"));
+});
+
+test('nothing of the matched pieces stands on the wall behind the sofa bed, where the couplet hangs', () => {
+  for (const id of ['客廳掃描-5', '客廳掃描-9', '玄關-4', '陽台-6', '和室-1']) {
+    const f = model.furniture.find(i => i.id === id), reach = Math.hypot(f.w, f.d) / 2 + 5;
+    assert.ok(!(f.x + reach > 940 && f.y + reach > 218 && f.y - reach < 300), id);
+  }
 });
