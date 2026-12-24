@@ -18,7 +18,7 @@ test('guard constants sit inside the 管理室 footprint and clear of the journe
   assert.ok(x0>=10&&x1<=300&&z0>=-1610&&z1<=-1360,'inside the office plan footprint');
   assert.ok(GUARD.hips[0]>=x0&&GUARD.hips[0]<=x1&&GUARD.hips[2]>=z0&&GUARD.hips[2]<=z1);
   assert.ok(GUARD.lamp[0]<=184&&GUARD.lamp[1]>=-1410&&GUARD.lamp[1]<=-1378,'lamp on the counter top');
-  const j=createJourney({route:{p:[[0,0],[10,0]],total:10},access:'lift',toScene:(x,y,z)=>[x,y,z],toWorld:p=>p,ground:()=>0});
+  const j=createJourney({route:{p:[[0,0],[10,0]],total:10},access:'lift',toScene:(x,y,z)=>[x,y,z],toWorld:(x,y,z)=>[x,y,z],ground:()=>0});
   const pts=[];
   for(const s of j.segments)for(let i=0;i<s.points.length-1;i++){
     const a=s.points[i],b=s.points[i+1],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/5));
@@ -108,7 +108,7 @@ test('layer is registered after the lobby in world.js',async()=>{
 });
 
 test('line of sight from the path point nearest the window to the guard head is not blocked by the monitor',()=>{
-  const j=createJourney({route:{p:[[0,0],[10,0]],total:10},access:'lift',toScene:(x,y,z)=>[x,y,z],toWorld:p=>p,ground:()=>0});
+  const j=createJourney({route:{p:[[0,0],[10,0]],total:10},access:'lift',toScene:(x,y,z)=>[x,y,z],toWorld:(x,y,z)=>[x,y,z],ground:()=>0});
   const pts=[];
   for(const s of j.segments)for(let i=0;i<s.points.length-1;i++){
     const a=s.points[i],b=s.points[i+1],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/5));

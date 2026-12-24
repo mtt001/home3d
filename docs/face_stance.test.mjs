@@ -40,12 +40,19 @@ test('lumbar fabric is recessed between the thorax and hip', {skip},async()=>{
   const mesh=avatar.root.getObjectByName('outfit-baked');
   const p=mesh.userData.parts.find(x=>x.name==='outfit-smooth-shirt-torso');
   const pos=mesh.geometry.attributes.position;
+  // The back's depth at a height, between the two rows of cloth above and below it (the rows may move a little).
+  const rows=new Map();
+  for(let i=p.vertexStart;i<p.vertexStart+p.vertexCount;i++){
+    const y=Math.round(pos.getY(i)*100)/100;
+    if(y>-.6&&y<.65)rows.set(y,Math.min(rows.get(y)??Infinity,pos.getZ(i)));
+  }
+  const heights=[...rows.keys()].sort((a,b)=>a-b);
   const back=y=>{
-    let depth=Infinity;
-    for(let i=p.vertexStart;i<p.vertexStart+p.vertexCount;i++)
-      if(Math.abs(pos.getY(i)-y)<.01)depth=Math.min(depth,pos.getZ(i));
-    assert.ok(Number.isFinite(depth));
-    return depth;
+    const k=heights.findIndex(h=>h>=y-1e-6);
+    assert.ok(k>0||heights[0]===y,'cloth at '+y);
+    if(k===0)return rows.get(heights[0]);
+    const lo=heights[k-1],hi=heights[k],t=(y-lo)/(hi-lo);
+    return rows.get(lo)+(rows.get(hi)-rows.get(lo))*t;
   };
   assert.ok(back(-.10)>back(.44)+.14);
   assert.ok(back(-.10)>back(-.55)+.065);
