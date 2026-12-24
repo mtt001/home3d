@@ -311,7 +311,7 @@ export function installCarry({T,host,groups,cx,cy,fpv,play,brain,items,free}){
   function run(what,dog){
     const i=dog===1?1:0,name=NAMES[IDS[i]];
     const label=what==='hold'?'抱起'+name:what==='putdown'?'放下狗狗':'抱著坐沙發';
-    return command(what==='hold'?'carry':'carry-more',label,t=>{
+    return command(what==='hold'?'carry:'+i:'carry-more:'+what,label,t=>{
       if(what==='putdown'){const why=carry.down();return why?t.fail(why):t.done();}
       if(what==='lap'){const why=carry.sit();return why?t.fail(why):t.done();}
       if(!fpv.active)fpv.setActive(true,{avatar:true});
@@ -324,7 +324,7 @@ export function installCarry({T,host,groups,cx,cy,fpv,play,brain,items,free}){
         if(why)t.fail(why);else if(dog!==0&&dog!==1)host.homeNotice?.('一次抱一隻，先抱瑪吉');
       };
       go();
-    },'carry');
+    },what==='hold'?'carry':'carry-more');
   }
   return {carry,run,tick:dt=>carry.tick(dt),render:()=>carry.render()};
 }

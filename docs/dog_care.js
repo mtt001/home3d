@@ -6,6 +6,7 @@ import {createPetRelease} from './pet_stroke.js';
 import {outfitChoice} from './outfit_choice.js';
 import {installBath,quietHour} from './dog_bath.js';
 import {installCarry} from './dog_carry.js';
+const send=command;
 
 export const IDS=['狗-1','狗-2'];
 export const QUIET_CARE='晚上 9 點到早上 6 點不梳毛、不擦腳，讓狗狗睡覺';
@@ -544,6 +545,8 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
     button.onclick=()=>{care.skip();wash.bath.skip();};host.append(button);
   }
   function run(what,dogs,options={}){
+    // Another kind or another dog is another request, not the one already running shown again.
+    const command=(key,...rest)=>send(key+':'+what+':'+dogs.join(),...rest);
     wash.bath.cancel();hold.carry.cancel();
     const label=(dogs.length>1?'兩隻狗':NAMES[dogs[0]])+' → '+({brush:'梳毛',wipe:'擦腳',home:'回家照護',greet:'歡迎回家'})[what];
     return command('care',label,t=>{

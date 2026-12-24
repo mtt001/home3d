@@ -753,7 +753,7 @@ export function installGames({T,host,scene,groups,cx,cy,fpv,play,care,brain}){
     snap},care.props,things);
   function run(what,dogs){
     const label=(dogs.length>1?'兩隻狗':NAMES[dogs[0]])+' → '+GAMES[what];
-    return command('game',label,t=>{
+    return command('game:'+what+':'+dogs.join(),label,t=>{
       if(!fpv.active)fpv.setActive(true,{avatar:true});
       if(!fpv.active)return t.fail('請先進入走動模式');
       let tries=0;
