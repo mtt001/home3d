@@ -1879,7 +1879,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (Number.isFinite(z)) root.position.z = z + slide.z * slideK;
     releaseAnkles();
     if (seated && Number.isFinite(seatOffset)) seatMemo = seatOffset;
-    const sitStep = facing === null ? 1 : smoothDt / SIT_TIME;
+    // Put somewhere else altogether: he is not seen getting up off a seat that is no longer there.
+    const sitStep = facing === null || !life && displacement > 150 ? 1 : smoothDt / SIT_TIME;
     sitT = clampNumber(sitT + (seated ? sitStep : -sitStep), 0, 1);
     const sitE = smoothStep(sitT);
     seatHeight = seatMemo * sitE;
