@@ -174,7 +174,12 @@ export function install(ctx){
   let matcher,respell;
   const loadMatcher=()=>import('./voice_match.js').then(m=>{respell=m.respell;matcher=m.match;}).catch(()=>{});
   const texts=result=>Array.from(result,r=>r.transcript.trim()).filter(Boolean);
+  // Talk about something else gets no buttons from any reader; an order still runs.
   function resolve(said){
+    const found=readSaid(said);
+    return !found.result&&elsewhere(said[0])?{}:found;
+  }
+  function readSaid(said){
     const guarded=guardedSpeech(said,matcher,interpret);
     if(guarded)return guarded;
     for(const text of said){const result=interpret(text);if(result.steps)return {text,result};}
@@ -188,7 +193,7 @@ export function install(ctx){
     }
     const heardAs=matcher?.(said,interpret);
     // How things are, not an order: offer what one would do about it.
-    return heardAs?.result?heardAs:elsewhere(said[0])?{}:sense(said[0])||heardAs||{};
+    return heardAs?.result?heardAs:sense(said[0])||heardAs||{};
   }
   if(Speech&&(!enabled||'processLocally' in Speech.prototype)){
     if(enabled)voice.querySelector('summary').textContent='本機語音輸入・Voice';
@@ -269,12 +274,13 @@ export function install(ctx){
     if(!result){
       if(near?.length){
         hudShow('miss',why||'你是說…？',' ','聽到「'+text+'」・點一下或再說一次');
-        hudPlan.replaceChildren();for(const option of near)button(hudPlan,option,()=>heard(option));
+        hudPlan.replaceChildren();for(const option of near.slice(0,3))button(hudPlan,option,()=>heard(option));
       }else{
-        hudShow('miss','沒聽懂「'+text+'」',' ','你可以說');
-        hudPlan.replaceChildren();for(const option of suggest(text))button(hudPlan,option,()=>heard(option));
+        const hints=elsewhere(text)?[]:suggest(text);
+        hudShow('miss','沒聽懂「'+text+'」',hints.length?' ':'',hints.length?'你可以說':'');
+        hudPlan.replaceChildren();for(const option of hints)button(hudPlan,option,()=>heard(option));
       }
-      later(10000);return;
+      later(8000);return;
     }
     const plan='→ '+result.steps.map(s=>s.label).join(' › ');
     hudShow('got','聽到「'+text+'」',plan,STATE.running);
