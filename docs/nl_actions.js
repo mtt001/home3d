@@ -402,7 +402,7 @@ export function stopWalk(page=globalThis.document,later=globalThis.setTimeout){
   later(wait,100);
 }
 
-const DOG_GAMES=['sit','down','spin','call','fetch','search','meal','pet','romp'];
+const DOG_GAMES=['sit','down','spin','call','fetch','search','meal','pet','romp','shake','wait','hide','photo','toys'];
 export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
   // 停止 is never refused, and ends a walk too, whether or not a plan started it.
