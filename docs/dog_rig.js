@@ -582,7 +582,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     stand:{bodyY:0,bodyZ:0,front:0,rear:0},
     down:{bodyY:-h*.20,bodyZ:-.025,front:1.25,rear:.92},
     sit:{bodyY:-h*.105,bodyZ:F.sitPitch,front:.05-F.sitPitch,rear:F.sitRear},
-    stretch:{bodyY:-h*.07,bodyZ:-.24,front:1.18,rear:-.25},
+    stretch:{bodyY:-h*.15,bodyZ:-.42,front:1.36,rear:-.16},
   };
   const setBodyPose=(y,z)=>{body.rotation.z=z;body.position.set(Math.sin(z)*pivotY,y+pivotY*(1-Math.cos(z)),0);};
   // Lowest world point of a part. Each geometry is cut into short runs of vertices with their own
@@ -1094,7 +1094,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const targets={
       bodyY:state==='stretch'?posed.bodyY*stretchAmount:posed.bodyY,
       bodyZ:state==='stretch'?posed.bodyZ*stretchAmount:posed.bodyZ,
-      headZ:state==='eat'?-.30:state==='down'?.08:state==='sit'?F.sitHeadZ:state==='stretch'?.10*stretchAmount:0,
+      headZ:state==='eat'?-.30:state==='down'?.08:state==='sit'?F.sitHeadZ:state==='stretch'?.30*stretchAmount:0,
       headY:state==='eat'?h*.58:state==='down'?h*.67:state==='sit'?h*F.headSit:state==='stretch'?h*(.66+.08*stretchAmount):h*(moving?F.headWalk:F.headStand),
       front:state==='stretch'?posed.front*stretchAmount:posed.front,
       rear:state==='stretch'?posed.rear*stretchAmount:posed.rear,
@@ -1199,7 +1199,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       +anticipation*(.035+.018*Math.sin(elapsed*4.4+seed*5));
     // The tongue tip rides the existing fetch socket. No edits to either sculpt.
     const lick=pose.activity==='lick'&&!pose.quietBlocked&&!pose.playMood&&!pose.sound&&!pose.reply?
-      Math.sin(Math.PI*clamp((beat-.28)/.5,0,1))**2:0;
+      Math.sin(Math.PI*clamp((beat<.95?beat-.28:beat-1.05)/.55,0,1))**2:0;
     // Out of breath after a run: the jaw works on the sculpt's own tongue, in time with a quick breath.
     // "puff" builds up over a second or two of running (a walk never does) and fades in a few seconds.
     const running=moving?smoothstep(95,150,speed):0;
@@ -1211,10 +1211,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const tip=root.userData.lickTip;
     if(tip)tip.visible=lick>.001;
     if(tip?.visible){
-      tip.scale.set(.61, .35+1.85*lick,.9);
-      const lip=length*.065;
-      tip.position.set(lip+.94*lick,.18+1.8*lick,.8*lick+.6*Math.sin(beat*6));
-      tip.rotation.z=-.24*lick;
+      // A flat tongue from the lips to a point that climbs over the nose (fetch socket coordinates).
+      const lip=length*.065,mouth=isSara?3.3:1.9;
+      const ax=lip+.5,bx=ax+.3+2.1*lick,by=mouth+(isSara?3.2:2.9)*lick,side=.5*Math.sin(beat*7);
+      tip.scale.set(Math.max(.7,Math.hypot(bx-ax,by-mouth)/2+.35),.42,1.15);
+      tip.position.set((ax+bx)/2,(mouth+by)/2,side);
+      tip.rotation.z=Math.atan2(by-mouth,bx-ax);
     }
     head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.028*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
     head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025+bob-h*.05*sniffAmt;
@@ -1229,7 +1231,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     streetLook+=((pose.sofa==='street'?1:0)-streetLook)*(1-Math.exp(-dt*5));
     head.position.y+=streetLook*h*.052;
     head.rotation.z+=streetLook*.18;
-    head.rotation.x+=listenTilt;
     if(pose.activity==='shake'){
       const wave=Math.sin(Math.PI*clamp(beat/1.6,0,1))**2;
       const amp=isSara?.78:1;
@@ -1325,6 +1326,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       paw.position.z+=scratch*w*.13;
       paw.position.y+=scratch*h*(.06+.025*tap);
     }
+    root.userData.yawn=yawnAmt;
     // 瑪吉 reaches first. 莎拉 samples the other cheek on the second breath.
     const greeting=pose.activity==='pairSniff';
     const restTogether=pose.activity==='pairRest';
@@ -1357,6 +1359,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         hip.position.y+=strength*3*Math.sin(swing*Math.PI);
       }
     }
+    // Head on one side: a roll about her own muzzle, so it still reads with her nose up at him.
+    head.rotateX(listenTilt);
     // Keep the pad at touchdown in plan coordinates. Solve the small residual
     // in the moving body frame. Release on swing, a teleport or a tight turn.
     root.updateMatrix();body.updateMatrix();
