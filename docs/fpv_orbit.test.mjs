@@ -161,3 +161,10 @@ test('the 鏡頭 menu finds its zoom buttons by name, not by place',()=>{
     assert.ok(bar.includes(`'${name}',()=>orbit.zoom`));
   }
 });
+test('a two-finger pan moves by the zoom that is actually shown, which stops at its limit',()=>{
+  const canvas=new Canvas(),orbit=createOrbit({canvas});
+  orbit.keep(2);orbit.zoom(2);   // 4 asked for, 2.4 shown
+  orbit.pan(-48,0);
+  assert.equal(orbit.total,2.4);
+  assert.ok(Math.abs(orbit.state.panX-48*.9/2.4)<1e-9,String(orbit.state.panX));
+});

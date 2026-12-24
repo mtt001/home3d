@@ -553,6 +553,10 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
       go();
     },'care');
   }
+  // 吃飯, 整理客廳 and 吸地板 in the menu (and 今天的安排) start the scene itself, with no home3d:order.
+  let scenes=0;
+  const startScene=fpv.startScene;
+  if(startScene)fpv.startScene=function(...args){scenes++;return startScene.apply(this,args);};
   // Nobody is welcomed over a walk, a street view, the building view or AR, nor at night: the dogs sleep then.
   const atHome=()=>{
     const hour=(clock().getUTCHours()+8)%24;
@@ -562,10 +566,10 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
   function comeIn(what,options){
     // Nothing he was told is broken off: no welcome while a list, exercise, game or care runs, or once
     // anything has been asked for while it was loading. (After a walk the list itself waits for it.)
-    let ordered=false;
+    let ordered=false;const before=scenes;
     const asked=e=>{if(e?.moves!==false)ordered=true;};   // 開燈 does not need him or the dogs
     globalThis.addEventListener?.('home3d:order',asked);
-    const busy=()=>ordered||!!fpv.workoutState||!!play?.game?.phase||care.active||wash.bath.active||
+    const busy=()=>ordered||scenes!==before||!!fpv.workoutState||!!play?.game?.phase||care.active||wash.bath.active||
       what==='greet'&&(!!host.dataset?.homeList||!atHome());
     const leave=()=>{coming=false;globalThis.removeEventListener?.('home3d:order',asked);};
     if(busy())return leave();
