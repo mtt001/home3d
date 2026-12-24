@@ -89,7 +89,7 @@ test('an earlier bedtime is the end of the evening: the brushing comes before it
   const at=t=>Date.parse('2026-12-24T'+t+':00+08:00'),id=t=>storyAt(at(t))[1];
   move(keyOf(storyDay.find(r=>r[1]==='sleep')),21.5,at('21:20'));
   assert.deepEqual(['21:20','21:34','21:50','23:59'].map(id),['brush','sleep','sleep','sleep']);
-  assert.equal(listing(at('21:34'),'sleep').find(r=>r.id==='brush').hour,21.25);
+  assert.equal(listing(at('21:34'),'sleep').findLast(r=>r.id==='brush').hour,21.25);
   // Left to himself from then on he stays in bed, though the usual lights out is 21:45 or later.
   let now=at('21:20');
   const wander=createWander({select:storyAt,clock:()=>now});wander.begin();
