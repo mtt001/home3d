@@ -124,3 +124,17 @@ test('a busy owner can still call the dogs and throw: no 不在場 while they ar
   const fetch=dispatch({kind:'fetch',dog:2,label:'丟球'},ctx);
   assert.equal(walked.length,1,'he gets up first');fetch.cancel?.();
 });
+
+test('暫停 and a page put away do not count against the time he has to reach the rug',t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']});
+  const stage={dataset:{}};
+  const ticket=createBus()('fetch','丟球',x=>fetchAfterWalk({kind:'fetch',dog:2},
+    {stage,fpv:{walkOwner:()=>()=>{},playOwner:{x:600,y:470,yaw:0}},play:{runCommand(){}}},x));
+  const pass=(seconds,step=200)=>{for(let ms=0;ms<seconds*1000;ms+=step)t.mock.timers.tick(step);};
+  pass(10);stage.dataset.homePaused='';pass(120);
+  assert.equal(ticket.state,'running','paused');
+  delete stage.dataset.homePaused;pass(10);
+  globalThis.document={hidden:true};pass(120);assert.equal(ticket.state,'running','page away');
+  delete globalThis.document;pass(9);assert.equal(ticket.state,'running');
+  pass(3);assert.equal(ticket.state,'fail',ticket.detail);
+});
