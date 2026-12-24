@@ -50,6 +50,8 @@ export const PLACES={
 };
 export const GLIDE=1;            // s for a change of view
 const SAME=200;                  // cm: an aim that moved less than this is still on the same spot
+const ROUND=110;                   // cm: nearer the point looked at, a straight way goes over the top of him
+const ROUND_PACE=350;              // cm/s along that way round, on average
 const OVER=335;                  // cm: a change of rooms goes over the walls (280), not through them
 const AZ=[30,-30,55,-55,85,-85,115,-115,150,-150,180,0].map(d=>d*Math.PI/180);
 const BAD=110, PATIENCE=.75, REST=3;
@@ -77,6 +79,24 @@ export function createChoiceView({clear,inside,boxes,cx,cy,storage=local()}){
   const mates=[], chests=[];
   // The picture last shown, and the glide from it.
   const from={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
+  // Which way round him the glide goes (+1, -1), or 0: straight there.
+  let round=0, swept=0;   // swept: the turn still to make, kept unbroken while the spot aimed for drifts
+  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  // The two spots as bearings and distances from what each looks at.
+  function arc(eye,aim){
+    const ax=from.eye.x-from.aim.x,az=from.eye.z-from.aim.z,bx=eye.x-aim.x,bz=eye.z-aim.z,a=Math.atan2(az,ax);
+    return {a,turn:wrap(Math.atan2(bz,bx)-a),r0:Math.hypot(ax,az),r1:Math.hypot(bx,bz),ax,az,bx,bz};
+  }
+  const sweep=turn=>turn*round<0&&Math.abs(turn)>.3?turn+round*2*Math.PI:turn;
+  function way(eye,aim){
+    const {a,turn,r0,r1,ax,az,bx,bz}=arc(eye,aim), dx=bx-ax,dz=bz-az;
+    const near=Math.max(0,Math.min(1,-(ax*dx+az*dz)/(dx*dx+dz*dz||1)));
+    if(Math.hypot(ax+dx*near,az+dz*near)>=Math.min(ROUND,r0,r1))return 0;
+    // The short way round, unless a wall is in it and the long way is freer.
+    const blocked=sweep=>[.25,.5,.75].filter(s=>{const t=a+sweep*s,r=Math.max(ROUND,r0+(r1-r0)*s);return clear(aim.x,aim.z,Math.cos(t)*r,Math.sin(t)*r)<1;}).length;
+    const short=turn<0?-1:1;
+    return blocked(turn-short*2*Math.PI)<blocked(turn)?-short:short;
+  }
   let body=null, subject='', count=0, size=1, dist=200, rise=60, facing=0, bearing=null, bad=0, since=REST, check=0;
   let shots=0, shown='auto', t=1, length=GLIDE, lift=0, tan=1, aspect=1.33;
 
@@ -294,13 +314,22 @@ export function createChoiceView({clear,inside,boxes,cx,cy,storage=local()}){
         const swing=Math.acos(clamp((ax*bx+ay*by+az*bz)/(Math.hypot(ax,ay,az)*Math.hypot(bx,by,bz)||1),-1,1))*180/Math.PI;
         length=GLIDE*Math.max(1,swing/90);
         lift=!same&&clear(from.eye.x,from.eye.z,dx,dz)<1?Math.max(0,OVER-Math.min(from.eye.y,eye.y)):0;
+        round=same?way(eye,aim):0;
+        if(round){const b=arc(eye,aim);swept=sweep(b.turn);length=Math.max(length,Math.abs(swept)*Math.max(ROUND,(b.r0+b.r1)/2)/ROUND_PACE);}
       }
       if(t>=1)return false;
       t=Math.min(1,t+dt/length);
-      const s=ease(t);
+      const s=ease(t), bend=round?arc(eye,aim):null;
       eye.x=from.eye.x+(eye.x-from.eye.x)*s;eye.y=from.eye.y+(eye.y-from.eye.y)*s+lift*Math.sin(Math.PI*s);
       eye.z=from.eye.z+(eye.z-from.eye.z)*s;
       aim.x=from.aim.x+(aim.x-from.aim.x)*s;aim.y=from.aim.y+(aim.y-from.aim.y)*s;aim.z=from.aim.z+(aim.z-from.aim.z)*s;
+      if(bend){
+        // Round him: the bearing turns the chosen way and the distance never closes to less than ROUND.
+        swept+=wrap(bend.turn-swept);
+        const a=bend.a+swept*s, straight=bend.r0+(bend.r1-bend.r0)*s;
+        const r=straight+Math.max(0,ROUND-straight)*Math.min(1,s*4,(1-s)*4);
+        eye.x=aim.x+Math.cos(a)*r;eye.z=aim.z+Math.sin(a)*r;
+      }
       return true;
     },
     reset(){subject='';bearing=null;lifted=0;reach=1;shown='auto';t=1;}

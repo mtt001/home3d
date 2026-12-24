@@ -138,6 +138,27 @@ test('the automatic view going round him or into his activity never flies; a cha
   assert.ok(top('auto~1',700)>300,'another room');
   assert.ok(top('dog~1',260)>300,'a chosen subject');
 });
+test('from one side of him to the other the lens goes round him, not through him, and not through a wall',async()=>{
+  const sweep=(clear,toZ=8)=>{
+    const choice=createChoiceView({clear,inside:()=>true,boxes:()=>[],cx:0,cy:0,storage:null});
+    const lastEye={x:-250,y:180,z:0},lastAim={x:0,y:100,z:0},path=[];
+    for(let i=0;i<120;i++){const eye={x:230,y:180,z:toZ},aim={x:0,y:100,z:0};choice.glide(1/30,'auto~1',eye,aim,lastEye,lastAim);path.push({...eye});}
+    return path;
+  };
+  for(const toZ of [8,-8]){
+    const path=sweep(()=>1,toZ);
+    assert.ok(Math.min(...path.map(p=>Math.hypot(p.x,p.z)))>=109,'passed him close by');
+    assert.ok(Math.hypot(path.at(-1).x-230,path.at(-1).z-toZ)<1,'arrives');
+    assert.ok(Math.max(...path.slice(1).map((p,i)=>Math.hypot(p.x-path[i].x,p.z-path[i].z)))<25,'no jump');
+  }
+  // The spot aimed for drifting past the far side does not send the lens back round the whole way.
+  const choice=createChoiceView({clear:()=>1,inside:()=>true,boxes:()=>[],cx:0,cy:0,storage:null}), drift=[];
+  for(let i=0;i<120;i++){const eye={x:230,y:180,z:8-i*3},aim={x:0,y:100,z:0};choice.glide(1/30,'auto~1',eye,aim,{x:-250,y:180,z:0},{x:0,y:100,z:0});drift.push(eye);}
+  assert.ok(Math.max(...drift.slice(1).map((p,i)=>Math.hypot(p.x-drift[i].x,p.z-drift[i].z)))<30,'no leap when the far spot drifts');
+  // A wall on the +z side: round by the other.
+  const walled=sweep((x,z,dx,dz)=>dz>50?.5:1);
+  assert.ok(Math.max(...walled.map(p=>p.z))<=50);
+});
 test('a view the viewer has steered is left as they set it',{skip:!threePath},async()=>{
   const T=await import(pathToFileURL(threePath)),route=walks()['rug → desk'];
   const high=summary(film(T,route,{orbit:{yaw:0,pitch:.6,scale:1}}));
