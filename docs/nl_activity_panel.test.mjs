@@ -103,3 +103,14 @@ test('a word for the dogs from the overview takes him indoors first, then does i
     assert.ok(log.length>2,kind+' is then done');
   }
 });
+test('outside the living room 摸摸 walks there without first trying and refusing',async()=>{
+  let at={x:600,y:450,yaw:0};const log=[];
+  const fpv={get playOwner(){return at;},ownerActivity:null,playBlocked:false,walkOwner(p){log.push('walk');at={...p,yaw:0};return ()=>{};}};
+  const brain={poses:[{id:'狗-1',x:0,y:0,playArrived:true}],playMove:()=>({}),playPoint:p=>p,ownsMove:()=>true,playEnd(){},playTrick:()=>({done:true})};
+  const play={game:{},canTouch:()=>true,roomFor:()=>at.x>=640,runCommand:()=>{log.push('touch');return {state:'done'};}};
+  const ticket={state:'running',progress(){},fail(r){this.state='fail';this.why=r;},done(){this.state='done';}};
+  dogPet({kind:'pet',dog:0},{brain:()=>brain,fpv,play},ticket);
+  for(let i=0;i<60&&ticket.state==='running';i++)await new Promise(r=>setTimeout(r,100));
+  assert.equal(ticket.state,'done',ticket.why);
+  assert.deepEqual(log,['walk','touch']);
+});

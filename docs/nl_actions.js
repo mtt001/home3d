@@ -205,9 +205,12 @@ export function dogPet(step,ctx,ticket){
   const busy=()=>!!(fpv.ownerActivity||fpv.playBlocked);
   function pet(){
     if(!queue.length){ticket.stop=()=>{};ticket.done();return resume();}
-    const id=ids[queue[0]],until=Date.now()+1500;
+    const id=ids[queue[0]],until=Date.now()+1500,patience=Date.now()+8000;
     (function reach(){
       if(play.canTouch(id)){
+        // The petting game is a living-room one. Elsewhere walk there first, without trying and
+        // showing a refusal on the way.
+        if(!moved&&play.roomFor&&!play.roomFor())return roomier();
         again=false;
         const knelt=fpv.playOwner,game=play.runCommand('touch',id);
         child={stop(){if(game?.state==='running')game.cancel();}};
@@ -215,6 +218,8 @@ export function dogPet(step,ctx,ticket){
           if(game?.state==='running'){ticket.progress(game.detail||'摸摸中');return later(follow,200);}
           // No room to kneel here (the table beside him): go to the living room once, as when she
           // cannot reach him. A new command or a stop is not that.
+          // A dog still on her way (just called): wait for her instead of giving up.
+          if(game?.state==='fail'&&Date.now()<patience&&ctx.brain?.()?.poses?.some(p=>p.playArrived===false))return later(reach,700);
           if(game?.state==='fail'&&!moved)return roomier(game.detail);
           if(game?.state!=='done')return ticket.fail(game?.detail||'摸摸中斷了');
           // He walked off in the middle of it (a tap on the floor): leave him to it.
