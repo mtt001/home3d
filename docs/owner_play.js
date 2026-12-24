@@ -246,11 +246,12 @@ export function createPlayPose(T,root,parts,legs=null){
       if(play.underhand&&play.target)low=root.worldToLocal(ta.copy(play.target)).y-BALL_ABOVE;
       // Petting he goes down with hips and knees and keeps his back, so the shoulder drops further.
       const petting=play.phase==='pet';
-      const depth=Math.max(.2,Math.min(1,(c.y0-(low+(petting?.55:.72)*c.len))/Math.max(1,c.y0-c.y1)));
+      const upright=petting||!!play.upright;   // a scene may ask him to keep his back up (握手)
+      const depth=Math.max(.2,Math.min(1,(c.y0-(low+(upright?.55:.72)*c.len))/Math.max(1,c.y0-c.y1)));
       // Move the shoulder in sync with the hips on a low hand-off.
       // A late corrective bend at the reach limit bobs the head abruptly.
       const receive=play.underhand&&!!legs?.kneel;
-      crouch(bend*depth,receive?.56*bend:0,true,receive||petting?1:0,petting);
+      crouch(bend*depth,receive?.56*bend:0,true,receive||petting?1:0,upright);
       solve();
       // Still short of a low target: lean further over (at most ~25 degrees more).
       let short=0;for(let i=0;i<count;i++)if(!slots[i].rest&&!slots[i].idle)short=Math.max(short,slots[i].error);

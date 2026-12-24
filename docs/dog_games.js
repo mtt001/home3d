@@ -168,8 +168,9 @@ export function createGames(ctx,rig,things=null){
 
   // --- 握手 ---------------------------------------------------------------------------------
   function* shake(){
-    // One dog at a time straight before him; the other waits well back, out of the camera's line.
-    const near={x:KNEEL.x,y:KNEEL.y-57},park=id=>({x:KNEEL.x+(id===IDS[0]?-42:30),y:KNEEL.y-130});
+    // One dog at a time, before his free hand and far enough out that he keeps his face up and does
+    // not fold over it; the other waits well back, out of the camera's line.
+    const near={x:KNEEL.x-14,y:KNEEL.y-62},park=id=>({x:KNEEL.x+(id===IDS[0]?-42:30),y:KNEEL.y-130});
     for(const id of dogs){const at=id===dogs[0]?near:park(id);move(id,at,toHim(at));}
     yield* walk(KNEEL);
     face=0;lookAt=near;
@@ -189,8 +190,8 @@ export function createGames(ctx,rig,things=null){
       ticket?.progress(NAMES[id]+'，握手');ctx.say?.(NAMES[id]+'，握手');
       // He bows to it, as when wiping a paw (dog_care.js), or the arm stops short.
       const offer=amount=>{
-        out.lean=.88*ramp(amount);
-        rig.liftPaw(g,leg,amount);
+        out.lean=.62*ramp(amount);out.upright=true;
+        rig.liftPaw(g,leg,amount*1.45);   // high enough to meet his hand
         rig.pawWorld(g,leg,paw);
         under.copy(paw);under.y-=1.6;
       };
@@ -225,7 +226,7 @@ export function createGames(ctx,rig,things=null){
       if(!t)at.copy(m).add(to);
       at.lerp(m.clone().add(to),.3);
       const w=ramp(t/.6)*ramp((d-t)/.35);
-      out.lean=.45*w;reachTo(right,at,w,'clip');
+      out.lean=.45*w;out.upright=true;reachTo(right,at,w,'clip');
       meet(id,at,ramp((t-.3)/.45)*ramp((d-t)/.4));
       if(t>1.15){things?.treat(0,null);poses.set(id,{activity:'lick',actionTime:((t-1.15)%.8)});}
       else if(t>.8)touch('treat-mouth',right,at,w);
@@ -583,7 +584,7 @@ export function createGames(ctx,rig,things=null){
       for(const token of holds)if(!b.ownsMove(token)&&!b.isPlaying(token.game))return void fail(NAMES[token.game]+'跑開了');
       settle();
     }
-    out.reaches.length=0;gaps.length=0;out.lean=0;
+    out.reaches.length=0;gaps.length=0;out.lean=0;out.upright=false;
     if(kind!=='hide')natural=false;
     const now=run;
     if(now.next(dt).done){started=false;return end('done');}
