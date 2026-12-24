@@ -267,7 +267,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // A lean, untucked hiking shirt: the tail hangs over the hips, the waist is slim.
       // One thin turned edge, hanging just clear of the waist: no ribbing.
       [0,-0.86],[0.462,-0.836],[0.491,-0.852],[0.488,-0.824],[0.485,-0.79],[0.481,-0.72],[0.47,-0.55],[0.44,-0.32],
-      [0.42,-0.10],[0.452,0.13],[0.472,0.27],[0.485,0.40],[0.494,0.52],[0.494,0.62],[0.458,0.685],
+      [0.42,-0.10],[0.452,0.13],[0.472,0.27],[0.485,0.40],[0.494,0.52],[0.494,0.60],[0.458,0.685],
       [.424,.728],[.396,.748],[.364,.772],[.29,.821],[.213,.858],[0,.867]
     ].map(([radius,y]) => new THREE.Vector2(radius,y));
     shirtProfileRef = shirtProfile;
