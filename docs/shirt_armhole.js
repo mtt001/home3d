@@ -157,6 +157,8 @@ export function swingBone(THREE, torso, upper, lower, share, name, lift = 0) {
 export function sleeveWeights(ring, edge, under, along, swing, upper, lower, palm, weights) {
   const smooth = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
   if (ring < SWING_RINGS) {
+    // Full a ring before the sleeve proper, easing in: a step at either end creased the cloth.
+    along = smooth(0, .85, along);
     const nodes = [edge, [[swing[0], 1]], [[swing[1], 1]], [[swing[2], 1]]];
     const s = 3 * along, i = Math.min(2, Math.floor(s)), u = s - i, mix = new Map();
     // In the armpit, far below the joint, going round it flings cloth out: there it runs straight
