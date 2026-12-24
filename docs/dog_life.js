@@ -245,6 +245,8 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
       a.item.angle=angle+Math.sign(turn)*step;a.life.turned=a.clock;
       if(Math.abs(turn)-step<1e-6){
         a.life.facing=null;a.state='sit';
+        a.until=a.clock+4.2;   // hold the look
+        if(a.item.id==='狗-2'){a.life.consider=true;a.life.wait=a.clock+3.6;}   // her head on one side
         // He hears no sound; the page lets him look round (avatar_rig.js).
         if(globalThis.dispatchEvent&&globalThis.CustomEvent)
           globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:a.item.id,action:'gaze'}}));
@@ -264,7 +266,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
       }
       next=now+20;return;
     }
-    attend(owner,now,!!quiet&&!activity);
+    attend(owner,now,!!quiet&&!activity&&!room.busy);
     for(const a of agents){
       if(a.life?.kind==='follow'&&owner&&dist(a.life.target,owner)>72&&now>=(a.repath??0)){
         a.repath=now+1;
@@ -339,7 +341,6 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
   function glance(a,owner){
     rest(a,'gaze',...gazeClip,{x:owner.x,y:owner.y,height:155});
     a.life.quiet=true;a.life.facing=Math.atan2(owner.y-a.item.y,owner.x-a.item.x);a.state='stand';a.gazeAt=a.clock+45;
-    if(a.item.id==='狗-2'){a.life.consider=true;a.life.wait=a.clock+3;}   // the head tilt
   }
   function attend(owner,now,quiet){
     if(!owner||!quiet){stood=second=null;return;}

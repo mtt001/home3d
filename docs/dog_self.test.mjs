@@ -142,3 +142,22 @@ test('after eating she licks her nose, but not at night',()=>{
   assert.equal(life.afterMeal(a,{life:true,dogLife:true,hour:12}),true);
   assert.equal(a.life.kind,'lick');
 });
+
+test('looking up stays out of a game, a walk, feeding and the night, and lets go when one starts',()=>{
+  const make=()=>[0,1].map(index=>({index,item:{id:'狗-'+(index+1),x:index?60:-60,y:80,angle:0},state:'idle',clock:10,random:()=>.8,path:[],speed:0}));
+  const calm={hour:10,dogLife:true,life:true,owner:{x:0,y:0,yaw:0}};
+  const run=(dogs,life,room,blocked=false,from=0,to=100)=>{let seen=false;
+    for(let i=from;i<to;i++){for(const a of dogs)a.clock=10+i*.1;life.tick(room,blocked,'active');seen||=dogs.some(a=>a.life?.kind==='gaze');}return seen;};
+  for(const [name,change,blocked] of [['game',{busy:true}],['walk',{},true],['feeding',{ownerActivity:{id:'feed',x:0,y:0}}],
+    ['bedtime',{hour:21}],['small hours',{hour:5}]]){
+    const dogs=make(),life=household({},dogs,p=>p,()=>true);
+    assert.equal(run(dogs,life,{...calm,...change},blocked),false,name);
+    const later=make(),again=household({},later,p=>p,()=>true);
+    assert.equal(run(later,again,calm),true);
+    run(later,again,{...calm,...change},blocked,100,103);
+    if(name!=='game')assert.ok(later.every(a=>a.life?.kind!=='gaze'),name+' ends the look');
+  }
+  const dogs=make(),life=household({},dogs,p=>p,()=>true);
+  for(const a of dogs)a.play={};
+  assert.equal(run(dogs,life,calm),false,'a dog in a game is left alone');
+});
