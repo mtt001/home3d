@@ -430,6 +430,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     return cost-30*(ex*Math.cos(gaze)+ey*Math.sin(gaze))/r+20*(ex*(point.x-dog.x)+ey*(point.y-dog.y))/r/200;
   }});
   const chest=new THREE.Vector3(), toyEye=new THREE.Vector3();
+  const followDoors=M.openings.filter(o=>o.type==='door'),followFace=new THREE.Vector3();
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
   const lensRoom=(aim,dx,dz)=>OrbitGeometry.wallFraction?.(outerWalls,{x:aim.x+cx,y:aim.z+cy},dx,dz)??1;
   const kitchen=rooms.find(r=>r.name==='廚房');
@@ -457,6 +458,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   });
   const choiceOwner={x:0,z:0,head:familyNow.head,fx:0,fz:1};
   const choiceScene={owner:choiceOwner,dogs:null,tan:1,aspect:1};
+  let leavingFixedPose=false;
   let thirdShown=false;   // the last picture was the third-person one, so a change can glide from it
   const hint=createCameraHint(host,()=>orbit.reset());
   const leaps=createLeapGuard();
@@ -1421,6 +1423,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         lensEye.set(Math.min(x+110,aisleX),174,Math.min(aisleZ,z+64));
         lensAim.set(x,112,z);
       }
+      // Start a new boom on standing up. The shot blend and final speed
+      // guard still ease from the previous eye, without a second long orbit.
+      if(leavingFixedPose&&!seated&&!exState.active&&smartCamera&&!steering&&!hold)glide.reset();
+      leavingFixedPose=seated||exState.active;
       if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
       // Nothing touched for a minute and a dog is up to something: look at her for a moment.
       // Keep the sink and sofa shots. The dog orbit can cross a partition here.
@@ -1434,6 +1440,15 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const eased=thirdShown?Math.min(.1,Math.max(0,dt)):9;
       choiceView.glide(eased,leaps.key(chosen?chosen.key:shot?'dog':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches),
         lensEye,lensAim,camera.position,shownAim);
+      const guardFollow=smartCamera&&!shot&&!chosen&&!steering&&!hold&&!family.on&&!life.pose&&!exState.active&&
+        !showingToys&&!seated&&!petView&&!lensState.cut;
+      if(thirdShown&&guardFollow)
+        OrbitGeometry.clearFollowEye?.(lensEye,lensAim,camera.position,shownAim,outerWalls,cx,cy,dt);
+      const crossing=guardFollow&&OrbitGeometry.crossingDoor?.(lensEye,avatarPosition,followDoors,cx,cy);
+      if(crossing){
+        followFace.set(avatarPosition.x+10*Math.sin(yaw),165,avatarPosition.z-10*Math.cos(yaw));
+        targets=[...(targets||[]),followFace];
+      }
       thirdShown=true;
       const steered=orbit.state;
       hint.show(performance.now()<tapNote&&workout.phase!=='off'?'運動中，要停請按「結束」':workout.phase!=='off'||showingToys||!(picked==='auto'||picked==='family')?'':dogsApart(dogs,dt),
@@ -1456,7 +1471,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
             Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect)]:lensGuard,
         working:!!life.pose,
         dogs:smartCamera&&!exState.active?seenDogs:undefined, whole:lensGuard.whole,
-        seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
+        seated, targets, refresh:crossing,dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
       glide.reset();family.reset();choiceView.reset();hint.hide();leaps.reset();thirdShown=false;
