@@ -3387,7 +3387,8 @@ const journeyPlayer = worldModule && journeyModule?.installJourney?.({THREE,scen
   const visibility=facade.map(o=>o.visible);
   return {setFloor4(on){facade.forEach((o,i)=>{o.visible=on?false:visibility[i];});},
     restore(){neighbor.visible=visible;facade.forEach((o,i)=>{o.visible=visibility[i];});setExteriorWallsTransparent(exterior);setOverviewSection(resumeOverview);}};
-},getHomeDogs:()=>[...groups.values()].filter(g=>g.userData.isDog),officeGate:amount=>xrYard?.userData.setOfficeGateOpen?.(amount),entry:openRoot.userData.setJourneyEntry,core:lowerFloors.userData.core});
+},getHomeDogs:()=>[...groups.values()].filter(g=>g.userData.isDog),
+  leaveIndoors:()=>{if(!fpv.active)return null;fpv.setActive(false);return ()=>fpv.openLife?.();},officeGate:amount=>xrYard?.userData.setOfficeGateOpen?.(amount),entry:openRoot.userData.setJourneyEntry,core:lowerFloors.userData.core});
 if(new URLSearchParams(location.search).get('journey')==='1')document.getElementById('hikeToggle').click();
 // ---------- end E1 outdoor world hook ----------
 const initialView = overviewModule?.openingView?.(location.search,items) ?? 'overview';
