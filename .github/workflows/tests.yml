@@ -1,0 +1,52 @@
+# The full test suites on GitHub's machines, so the owner's Mac (a production host) does not carry them.
+# Every push to a review branch runs both modes: without the 3D library and with it. Timing budgets stay on the Mac.
+name: tests
+on:
+  push:
+    branches: ['review/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [plain, three]
+        shard: [1, 2, 3, 4, 5, 6]
+    env:
+      TZ: Asia/Taipei
+      HOME3D_XR_MODULES: ${{ github.workspace }}/../lib/node_modules
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '25.8.0'
+      - name: Test libraries (outside the checkout)
+        run: npm install --prefix ../lib --ignore-scripts --no-audit --no-fund three@0.160.0 iwer@2.9.2
+      - name: Run
+        shell: bash
+        run: |
+          if [ "${{ matrix.mode }}" = three ]; then
+            export HOME3D_THREE_MODULE="$HOME3D_XR_MODULES/three/build/three.module.js"
+            export THREE_MODULE="$HOME3D_THREE_MODULE"
+            test -f "$THREE_MODULE"
+          fi
+          set -o pipefail
+          node --test --test-concurrency=4 --test-shard=${{ matrix.shard }}/6 \
+            tools/*.test.mjs docs/*.test.mjs docs/world/*.test.mjs tests/*.test.mjs 2>&1 | tee run.log | grep -E '^ℹ (tests|pass|fail|skipped)|^ *✖' || true
+          grep -q '^ℹ fail 0' run.log || { grep -A40 'failing tests' run.log | head -200; exit 1; }
+  # one name to look at: green only when all shards of both modes are green
+  all:
+    needs: suite
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.suite.result }}" = success
