@@ -2,7 +2,7 @@
 // Reconstruct world position after skinning, so moving limbs use the same
 // window and lamp directions as the floor. No additional geometry or lights.
 // hours: hour_light.js's uniforms, for the rooms the probes do not cover.
-export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{value:0}}){
+export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{value:0},hourKey:{value:new T.Vector3()}}){
   const seen=new WeakSet(),origin={value:new T.Vector2(cx,cy)};
   const source={value:new T.Vector4(0,0,0,0)},point=new T.Vector3();
   function desk(group,dt){
@@ -40,8 +40,8 @@ export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{v
         ? 'step(abs(vRough-.9),.006)*smoothstep(.04,.19,diffuseColor.r-diffuseColor.b)'
         : 'smoothstep(.04,.23,diffuseColor.r-diffuseColor.b)';
       Object.assign(shader.uniforms,{portraitDesk:source,portraitOrigin:origin,portraitMap:{value:gi.map},portraitPower:gi.power,
-        portraitOn:hours.hourOn,portraitNight:hours.hourNight});
-      shader.fragmentShader='uniform float portraitOn,portraitNight; uniform vec4 portraitDesk; uniform vec2 portraitOrigin; uniform sampler2D portraitMap; uniform vec3 portraitPower;\n'+
+        portraitOn:hours.hourOn,portraitNight:hours.hourNight,portraitKey:hours.hourKey});
+      shader.fragmentShader='uniform float portraitOn,portraitNight; uniform vec3 portraitKey; uniform vec4 portraitDesk; uniform vec2 portraitOrigin; uniform sampler2D portraitMap; uniform vec3 portraitPower;\n'+
         shader.fragmentShader.replace('#include <opaque_fragment>',`
         if(portraitPower.x+portraitPower.y>.001){
           vec3 pos=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;
@@ -83,8 +83,8 @@ export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{v
           // neutral fill from the viewer's side.
           float evening=${dog?'0.':face}*clamp(bulb*1.6-day,0.,1.);
           float facing=max(0.,dot(normal,normalize(vViewPosition)));
-          vec3 shade=outgoingLight*(1.-strength*(.42-.34*evening+.31*low));
-          vec3 response=diffuseColor.rgb*(key*.51+bounce+transmission+vec3(.86,.8,.74)*.36*evening*(.4+.6*facing));
+          vec3 shade=outgoingLight*(1.-strength*(.42-.28*evening+.31*low));
+          vec3 response=diffuseColor.rgb*(key*.51+bounce+transmission+vec3(.84,.79,.75)*.22*evening*(.4+.6*facing)*(1.-.5*smoothstep(0.,.7,n.y)));
           outgoingLight=shade+room*(1.-.68*low)*(response+sheenGain*rim*(.36+.54*diffuseColor.rgb));
           // Three street-facing openings (centre, half-width, depth). Project to the closest point on
           // each opening, softening the direction across its width.
@@ -109,9 +109,20 @@ export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{v
           outgoingLight+=pool*vec3(1.,.41,.135)*side*(1.+.52*side)*sheenGain*
             (${dog?'3.1':'2.15'}*diffuseColor.rgb+.34+.88*fibre);
         }
-        // At night his face keeps a soft fill in every room, facing the viewer.
-        outgoingLight+=diffuseColor.rgb*vec3(.92,.8,.68)*portraitOn*portraitNight*
-          ${dog?'0.':face.replace('skin',skin)}*(.09+.17*max(0.,dot(normal,normalize(vViewPosition))));
+        // At night his face is lit from the side of his room's lamp and shaded on
+        // the other. Lamps hang above, so what tips upward (lids, forehead) is
+        // held back and never outshines his cheeks.
+        float nightFace=portraitOn*portraitNight*${dog?'0.':face.replace('skin',skin)};
+        if(nightFace>0.){
+          vec3 at=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;
+          vec3 world=normalize((vec4(normal,0.)*viewMatrix).xyz);
+          vec3 toLamp=portraitKey-vec3(at.x+portraitOrigin.x,at.y,at.z+portraitOrigin.y);
+          toLamp.y*=.25;
+          float side=smoothstep(-.55,.85,dot(world,normalize(toLamp)));
+          float up=smoothstep(-.1,.65,world.y);
+          outgoingLight*=1.-nightFace*(.2*(1.-side)+.24*up);
+          outgoingLight+=diffuseColor.rgb*vec3(.95,.8,.66)*nightFace*(.04+.2*side)*(1.-.75*up);
+        }
         #include <opaque_fragment>`);
     };
     material.needsUpdate=true;

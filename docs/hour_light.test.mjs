@@ -11,7 +11,7 @@ const warmth=s=>s.colour[0]/s.colour[2];
 
 test('morning is cool, noon neutral, dusk amber, night has no window patch',()=>{
   const [morning,noon,dusk,night]=hours.map(h=>state(h));
-  assert.ok(warmth(morning)<.85);
+  assert.ok(warmth(morning)<.85&&warmth(morning)>.72,'slightly cool, not blue');
   assert.ok(warmth(noon)>1&&warmth(noon)<1.15);
   assert.ok(warmth(dusk)>2.4);
   assert.ok(morning.gainLiving>.6&&noon.gainLiving>.6&&dusk.gainLiving>.4);
@@ -93,7 +93,8 @@ test('the lights get the hour only while it shows, and only his face takes the n
     const shader={uniforms:{},fragmentShader:'#include <opaque_fragment>'};
     material.onBeforeCompile(shader);
     assert.equal(shader.uniforms.portraitNight,light.uniforms.hourNight);
-    return shader.fragmentShader.match(/portraitOn\*portraitNight\*\s*([^*]+)\*/)[1];
+    assert.equal(shader.uniforms.portraitKey,light.uniforms.hourKey);
+    return shader.fragmentShader.match(/float nightFace=portraitOn\*portraitNight\*(.*);/)[1];
   };
   assert.match(fill(false),/smoothstep/);
   assert.equal(fill(true),'0.');

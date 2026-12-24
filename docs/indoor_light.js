@@ -506,6 +506,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
       c.r*=1+(hour.colour[0]-1)*tint;c.g*=1+(hour.colour[1]-1)*tint;c.b*=1+(hour.colour[2]-1)*tint;
       c.multiplyScalar(1-.5*night);
       if(evening)for(let i=0;i<evening.lights.length;i++)evening.lights[i].intensity*=1+.5*night;
+      hours.key(evening?.lamps.spots[evening.lamps.here]);
     }
   }
   function pane(mat){

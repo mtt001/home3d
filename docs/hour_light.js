@@ -23,7 +23,7 @@ export const skyOf=period=>{
   return {...p,vector:[Math.sin(a)*Math.cos(h),Math.sin(h),-Math.cos(a)*Math.cos(h)]};
 };
 
-const COOL=[.80,.93,1.20],NOON=[1.03,1,.95],AMBER=[1.34,.83,.42],GREY=[.92,.96,1.04];
+const COOL=[.88,.97,1.11],NOON=[1.03,1,.95],AMBER=[1.34,.83,.42],GREY=[.92,.96,1.04];
 const veil={rain:.14,overcast:.22,cloudy:.6};
 
 // sky: {elevation, azimuth, vector (x east, y up, z south), sky, wet}. curtain:
@@ -106,10 +106,13 @@ if(hourOn>0.){
     // The hour's colour over the whole room, then the spill itself.
     // Blue over red timber turns magenta, so a cool hour tints the floor less.
     float warm=step(1.,hourColour.r);
-    outgoingLight*=mix(vec3(1.),hourColour,.75*hourCast${floor?'*mix(.3,1.,warm)':''});
+    // A cool hour is only a touch cool on plaster too: clean white, not blue.
+    outgoingLight*=mix(vec3(1.),hourColour,.75*hourCast*mix(${floor?'.3':'.2'},1.,warm));
     outgoingLight*=1.-${floor?'.10':'.07'}*hourCast*(1.-min(1.,spill*2.));
-    outgoingLight*=mix(vec3(1.),hourColour,min(1.,spill))*(1.+spill*${floor?'1.8':'.65'});
-    vec3 beam=mix(mix(vec3(1.),hourColour,.5),hourColour*hourColour,warm);
+    // The morning's patch on the red floor leans to yellow, or it reads pink.
+    vec3 patchHue=${floor?'mix(vec3(1.03,1.,.82),hourColour,warm)':'hourColour'};
+    outgoingLight*=mix(vec3(1.),patchHue,min(1.,spill))*(1.+spill*${floor?'1.8':'.65'});
+    vec3 beam=patchHue*patchHue;
     outgoingLight+=beam*spill*${floor?'.11':'.04'};
     ${floor?'':`// Plaster falls off towards the floor and into the corner above it.
     outgoingLight*=mix(.84,1.,smoothstep(0.,95.,p.y));`}
@@ -132,7 +135,7 @@ if(hourOn>0.){
         window=hourGain.y*hourRect((p+r*t).zy,hourDoor,16.+.22*t)*exp(-t/600.);
       }
       float glint=hourGlint(p,r,hourLampA)+hourGlint(p,r,hourLampB)+hourGlint(p,r,hourLampC);
-      outgoingLight+=grazing*(hourColour*window*.34+vec3(1.,.74,.44)*glint*hourNight*.3);
+      outgoingLight+=grazing*(patchHue*window*.34+vec3(1.,.74,.44)*glint*hourNight*.3);
     }`:''}
     outgoingLight=mix(before,outgoingLight,hourOn);
   }
@@ -156,6 +159,7 @@ export function createHourLight(T,M,cx,cy,windows){
     hourPlane:{value:new T.Vector2(living?.y0??0,Math.max(door?.x0??0,67))},
     hourWin:{value:new T.Vector4(living?.x0??0,living?.x1??0,living?.sill??0,living?.top??0)},
     hourDoor:{value:new T.Vector4(Math.min(door?.y0??0,door?.y1??0),Math.max(door?.y0??0,door?.y1??0),0,door?.top??0)},
+    hourKey:{value:new T.Vector3()},
     hourLampA:{value:new T.Vector4()},hourLampB:{value:new T.Vector4()},hourLampC:{value:new T.Vector4()},
   };
   const spots=[u.hourLampA,u.hourLampB,u.hourLampC];
@@ -193,7 +197,12 @@ export function createHourLight(T,M,cx,cy,windows){
   }
   // The bedtime dimmer and a walk away from home take the whole effect with them.
   const share=(k,glass=k)=>{u.hourOn.value=on?k:0;paneShare.value=glass;};
+  // Where the light on his face comes from at night: the lamp of his room, else the living one.
+  const key=spot=>{
+    if(spot)u.hourKey.value.set(spot.x,M.wallHeight*spot.h,spot.y);
+    else u.hourKey.value.set(spots[0].value.x,spots[0].value.y,spots[0].value.z);
+  };
   // The hour's colour for the lights everything else in the room is lit by.
   const grade=()=>on?state:null;
-  return {attach,update,share,grade,pane,paneShare,uniforms:u,dispose(){globalThis.removeEventListener?.('home3d:solar',hear);}};
+  return {attach,update,share,grade,key,pane,paneShare,uniforms:u,dispose(){globalThis.removeEventListener?.('home3d:solar',hear);}};
 }
