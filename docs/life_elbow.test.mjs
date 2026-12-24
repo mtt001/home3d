@@ -58,3 +58,30 @@ test('4C cook: no joint pops from one 1/30 s step to the next', { skip }, async 
   avatar.update({ ...opts, life: null });
   assert.ok(jump < 4, `a joint moved ${jump.toFixed(1)} cm in one step`);
 });
+
+test('4C coffee and brushing: left elbow does not snap during repeated cycles', { skip }, async () => {
+  const { avatar, THREE: T, bone } = await load();
+  const elbow = bone('lowerarml');
+  const jumps = {};
+  for (const [id, seconds, limit] of [['brush', 13, 4], ['coffee', 20, 3.6]]) {
+    const spot = station(id, items, nav, nav.spawn());
+    const opts = { x: spot.end.x, z: spot.end.y, yaw: spot.yaw, visible: true, dt: 1 / 60 };
+    let last = null;
+    let jump = 0;
+    let at = 0;
+    for (let i = 0; i <= seconds * 60; i++) {
+      const t = i / 60;
+      avatar.update({ ...opts, life: { ...spot, id, choreography: true, weight: 1, t } });
+      const now = elbow.getWorldPosition(new T.Vector3());
+      if (last) {
+        const distance = now.distanceTo(last);
+        if (distance > jump) { jump = distance; at = t; }
+      }
+      last = now;
+    }
+    jumps[id] = { jump, at };
+    avatar.update({ ...opts, life: null });
+    assert.ok(jump < limit, `${id} left elbow moved ${jump.toFixed(2)} cm at ${at.toFixed(2)} s`);
+  }
+  console.log(jumps);
+});
