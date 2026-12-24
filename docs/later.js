@@ -59,7 +59,7 @@ export function walkPanel(need,doc=globalThis.document){
     }
     note.textContent='散步功能準備中…';
     need().then(value=>{
-      if(value){note.remove();note=null;return;}
+      if(value){note?.remove();note=null;return;}
       note.textContent='散步功能載入失敗，請檢查網路。';
       const again=doc.createElement('button');again.type='button';again.textContent='再試一次';
       again.style.cssText='min-height:44px;margin-left:10px';again.onclick=open;note.append(again);
@@ -74,7 +74,7 @@ export function walkPanel(need,doc=globalThis.document){
 export function commandStandIn({ctx,need,say,doc=document,win=window}){
   const nav=ctx.stage.querySelector('.home-dock nav');
   if(!nav||new URLSearchParams(win.location.search).get('commands')==='off')return ()=>{};
-  const real=()=>doc.querySelector('[aria-controls=nlPanel]');
+  const real=()=>doc.querySelector('[aria-controls=nlPanel]:not([aria-expanded=true])');   // tapped twice: opened once
   const open=()=>ask(need,'指令',say,()=>real()?.click());
   const button=doc.createElement('button');
   button.type='button';button.innerHTML='指令<small>Command</small>';button.title='指令 Command (⌘K)';
@@ -87,7 +87,21 @@ export function commandStandIn({ctx,need,say,doc=document,win=window}){
   const run=text=>{ask(need,'指令',say,()=>{if(ctx.runActivity!==run)ctx.runActivity?.(text);});};
   const heard=text=>ask(need,'指令',say,()=>{if(win.__heard!==heard)return win.__heard?.(text);});
   ctx.runActivity=run;win.__heard=heard;
-  return ()=>{button.remove();win.removeEventListener('keydown',key);};
+  // The menu asks for these pages by event; nobody listens yet.
+  const pages=['home3d:open-day','home3d:open-timeline','home3d:say-list'];
+  const page=e=>{ask(need,'指令',say,()=>{
+    let tries=0;
+    // 今日生活回顧 arrives a moment after the command box (nl_command.js puts its button there).
+    (function show(){
+      if(e.type==='home3d:open-timeline'&&!doc.querySelector('[data-journal]')&&tries++<100)return void setTimeout(show,100);
+      win.dispatchEvent(new Event(e.type));
+    })();
+  });};
+  for(const type of pages)win.addEventListener(type,page);
+  const petted=e=>run(e.detail);   // 摸摸 on a dog's own menu (indoor_gestures.js)
+  win.addEventListener('home3d:activity',petted);
+  return ()=>{button.remove();win.removeEventListener('keydown',key);
+    for(const type of pages)win.removeEventListener(type,page);win.removeEventListener('home3d:activity',petted);};
 }
 
 /** The same for 📷 攝影 and 導演模式. */

@@ -60,7 +60,7 @@ test('指令, a menu activity and a spoken line asked early are all done by nl_c
     return true;
   });
   away=commandStandIn({ctx,need,say:()=>{},doc:p.doc,win:p.win});
-  assert.equal(p.nodes.length,1);assert.equal(p.keys.size,1);
+  assert.equal(p.nodes.length,1);assert.equal(p.keys.size,3);
   p.nodes[0].click();ctx.runActivity('喝咖啡');p.win.__heard('開燈');
   await tick();assert.deepEqual(ran,[]);
   gate.release();await tick();await tick();
@@ -82,4 +82,11 @@ test('導演模式 asked before the studio has arrived opens it after',async()=>
   p.stage.openDirector('ctx');await tick();assert.deepEqual(opened,[]);
   gate.release();await tick();await tick();
   assert.deepEqual(opened,['ctx']);assert.equal(p.nodes.length,0);
+});
+
+test('「散步」 waits for the walk: the page never reads the late player once, at start',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+  assert.match(html,/walk:worldModule\?\(ticket,options\)=>needJourney\(\)\.then/);
+  assert.doesNotMatch(html,/walk:journeyPlayer\?\./);
 });
