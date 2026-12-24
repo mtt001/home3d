@@ -28,7 +28,8 @@ export function dressBowl(T, bowl, rice, food, mesh) {
     }
   };
   const pieces = food === 'toast' || food === 'fruit' || food === 'dumplings';
-  if (pieces) rice.visible = false;
+  // The caller shows and hides the rice every frame, so pieces shrink it away instead.
+  if (pieces) rice.scale.setScalar(1e-4);
   else rice.material.color?.setHex(RICE[food]);
   if (food === 'toast') {
     mesh(group, new T.BoxGeometry(6.5, 1.4, 5.5), 0xa8661f, -1.6, 1.2, -1).rotation.y = 0.3;
@@ -58,7 +59,7 @@ export function dressBowl(T, bowl, rice, food, mesh) {
   return function eaten(share) {
     if (pieces) group.children.forEach((m, i) => { m.visible = i >= Math.floor(share * group.children.length); });
     else {
-      group.position.y = -2 * share;
+      group.position.y = 0.4 - 2 * share;
       group.scale.setScalar(1 - 0.3 * share);
       group.visible = share < 0.99;
     }
