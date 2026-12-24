@@ -213,7 +213,7 @@ export function createFormView() {
   // Where the eye and the point it looks at end up, `lens` being the settled
   // values or the ones on the way there.
   function boom({point,yaw,orbit,clip,aspect},{a,tx,tz,targetY,flat,high,reach,rise,normal,weight}) {
-    const radius=Math.max(mix(208,174,flat),mix(123,187,flat)/Math.max(.38,aspect))*reach/orbit.scale;
+    const radius=Math.max(mix(208,mode==='front'?265:174,flat),mix(123,187,flat)/Math.max(.38,aspect))*reach/orbit.scale;
     const pitch=Math.max(.055,Math.min(1.1,mix(.17+.16*high,.35,flat)+orbit.pitch));
     const r=normal?mix(Math.hypot(normal.dx-normal.targetX,normal.dz-normal.targetZ),radius*Math.cos(pitch),weight):radius*Math.cos(pitch);
     const ray=offset(a,r), origin={x:point.x+tx,y:point.y+tz};
@@ -256,10 +256,9 @@ export function createFormView() {
   }
   function frame(normal, {state,dt,point,yaw,orbit,clip,dislike,aspect=4/3,still=false,
       boxes,origin,dogs,tan=Math.tan(73*Math.PI/360)}) {
-    // Follow keeps the regular camera for standing poses. Floor-supported
-    // moves need the same automatic wide framing as the other exercise views.
+    // Only reframe low poses when walls shorten the normal follow distance.
     const floorSupported=!!state?.pose?.hands?.some(h=>h.floor>0);
-    const active=!!state?.active && (mode!=='follow'||floorSupported);
+    const active=!!state?.active && (mode!=="follow"||(floorSupported&&Math.hypot(normal.dx,normal.dz)*orbit.scale<260));
     if (!active && !blend) return normal;
     const elapsed=Math.max(0,Math.min(.1,dt));
     const pose=state?.pose, f=forwardOf(yaw);

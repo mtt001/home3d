@@ -12,7 +12,7 @@ test('a viewer-controlled orbit keeps its angle, zoom and aim',()=>{
 
 test('all 15 activity shots keep their landmarks at iPad size',
   {skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},()=>{
-  const run=spawnSync(process.execPath,['tools/shot_check.mjs','--assert'],{encoding:'utf8'});
+  const run=spawnSync(process.execPath,['tools/shot_check.mjs','--legacy','--assert'],{encoding:'utf8'});
   assert.equal(run.status,0,run.stderr);
   const {summary,shots}=JSON.parse(run.stdout);
   assert.equal(summary.resolution,'1376x1032');
