@@ -10,11 +10,11 @@ const box=(a,from=0,count=a.count)=>{
   return {lo,hi};
 };
 
-test('each body type: near under 4000 triangles, far under 600, wheels inside the body, nothing under the ground',{skip:!three},async()=>{
+test('each body type: near about 2200 triangles at most, far under 600, wheels inside the body, nothing under the ground',{skip:!three},async()=>{
   const T=await import(three);
   for(const type of [...Object.keys(CAR_TYPES),'cover'])for(const level of ['near','far']){
     const g=carShape(T,type,level),a=g.attributes,triangles=a.position.count/3;
-    assert.ok(triangles>100&&triangles<=(level==='near'?4000:600),`${type} ${level}: ${triangles}`);
+    assert.ok(triangles>100&&triangles<=(level==='near'?2300:600),`${type} ${level}: ${triangles}`);
     assert.ok(a.position.array.every(Number.isFinite)&&a.normal.array.every(Number.isFinite));
     const {lo,hi}=box(a.position);
     assert.ok(lo[1]>-.01,`${type} ${level} below ground ${lo[1]}`);
@@ -23,6 +23,26 @@ test('each body type: near under 4000 triangles, far under 600, wheels inside th
     // tyres (the only geometry near the ground) stay within the body's width
     for(let i=0;i<a.position.count;i++)if(a.position.getY(i)<.2)assert.ok(Math.abs(a.position.getZ(i))<=k.W/2,`${type} wheel sticks out`);
     assert.equal(a.paint.array.includes(1),type!=='cover');
+  }
+});
+
+test('the near body is smooth and rounded: shared normals, bowed nose and tail, narrower corners',{skip:!three},async()=>{
+  const T=await import(three);
+  for(const type of Object.keys(CAR_TYPES)){
+    const g=carShape(T,type,'near'),p=g.attributes.position,n=g.attributes.normal,L=CAR_TYPES[type].L/2,W=CAR_TYPES[type].W/2;
+    let smooth=0,paint=0,nose=-9,corner=-9,side=0;
+    for(let i=0;i<p.count;i+=3){
+      const a=new T.Vector3().fromBufferAttribute(p,i),face=new T.Vector3().fromBufferAttribute(p,i+1).sub(a)
+        .cross(new T.Vector3().fromBufferAttribute(p,i+2).sub(a)).normalize();
+      for(let v=i;v<i+3;v++){
+        const x=p.getX(v),y=p.getY(v),z=Math.abs(p.getZ(v));
+        if(y>.4&&y<.7){side=Math.max(side,z);if(x>0&&z<.05)nose=Math.max(nose,x);if(x>0&&z>W-.2)corner=Math.max(corner,x);}
+        if(g.attributes.paint.getX(v)){paint++;if(new T.Vector3().fromBufferAttribute(n,v).angleTo(face)>.03)smooth++;}
+      }
+    }
+    assert.ok(smooth>paint*.6,`${type}: ${smooth} of ${paint} paint vertices are smoothed`);
+    assert.ok(nose-corner>.07&&nose<=L+.03,`${type}: nose ${nose} corner ${corner}`);
+    assert.ok(side<=W+.01);
   }
 });
 

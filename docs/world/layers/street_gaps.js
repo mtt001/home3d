@@ -153,9 +153,11 @@ export function streetGaps(context){
     kit.rbox('front',u,v,h+y0,h+y1,len*100,wid*100,yaw(o.tx,o.tz)+extraYaw,color);
     if(slope)kit.items.at(-1).slope=slope;
   };
-  const ball=(o,a,b,y,rx,ry,rz,color)=>{
-    const x=o.x+o.tx*a-o.tz*b,z=o.z+o.tz*a+o.tx*b,[u,v,h]=point(x,z);
-    kit.blob('front',u,h+y,v,rx*100,ry*100,rz*100,color);
+  // A clump of real leaves against the wall, facing the lane: centre y above the ground, half width and half height.
+  kit.vines=[];
+  const vine=(o,a,b,y,rx,ry,color,leaves=20)=>{
+    const x=o.x+o.tx*a-o.tz*b,z=o.z+o.tz*a+o.tx*b;
+    kit.vines.push({x,y:ground(x,z)+y/100,z,tx:o.tx,tz:o.tz,rx,ry,color,leaves});
   };
   // The planting that gets real leaves when he is near (leaf_edges.js reads these, as it does the lane hedges).
   kit.shrubs=[];
@@ -169,14 +171,18 @@ export function streetGaps(context){
     Object.assign(c,{y:(height(1.4)+height(-1.4))/2,pitch:Math.atan2(height(1.4)-height(-1.4),2.8),
       type:c.covered?'cover':carType(index)});
   }
-  // Lattice concrete wall: moss-dark panel, repeating diamond ribs, ferns on top.
+  // Lattice concrete wall: weathered concrete with damp streaks and moss at the foot, a dark frame, creepers in the cells.
   const H=GAPS.wallHigh*100;
   for(const w of plan.wall){
-    const dark=w.i%3===0?0x35452f:0x3f4e36;
-    part(w,0,0,0,H,w.len,.45,dark);
+    part(w,0,0,0,H,w.len,.45,[0x99988b,0x919287,0x9e9c90][w.i%3]);
+    part(w,0,-.232,0,34,w.len,.02,0x66705a);
+    for(let k=0;k<3;k++){
+      const a=(rnd(w.i,120+k)-.5)*w.len*.9,top=[H-12,H/2-6][k%2],fall=50+rnd(w.i,130+k)*90;
+      part(w,a,-.234,top-fall,top,.09+.16*rnd(w.i,140+k),.02,0x7c7e72);
+    }
     // Ribs stand proud of the panel on the lane side (+ b is the left normal = north; lane side is -b).
-    for(const f of [0,.5,1])part(w,-w.len/2+f*w.len,-.27,0,H,.2,.12,0x77786c);
-    for(const y of [0,H/2-6,H-12])part(w,0,-.27,y,y+12,w.len,.12,0x77786c);
+    for(const f of [0,.5,1])part(w,-w.len/2+f*w.len,-.27,0,H,.2,.12,0x55594f);
+    for(const y of [0,H/2-6,H-12])part(w,0,-.27,y,y+12,w.len,.12,0x55594f);
     for(const [a,y0,sgn] of [[-w.len/4,0,1],[w.len/4,0,-1],[-w.len/4,H/2,-1],[w.len/4,H/2,1]]){
       // Each brace spans half the 340 cm wall height, not a quarter.
       // Anchor at the panel centre so the slope does not shift individual ends.
@@ -184,28 +190,27 @@ export function streetGaps(context){
       const h=point(w.x,w.z)[2];
       const [u,v]=t.worldToPlan(w.x+w.tx*a+w.tz*.31,w.z+w.tz*a-w.tx*.31);
       const mid=h+y0+H/4;
-      kit.rbox('front',u,v,mid-4,mid+4,Math.hypot(run,rise)*100,8,yaw(w.tx,w.tz),0x6e6f64);
+      kit.rbox('front',u,v,mid-4,mid+4,Math.hypot(run,rise)*100,8,yaw(w.tx,w.tz),0x4d5149);
       kit.items.at(-1).slope=sgn*Math.atan2(rise,run);
     }
     // A slope lattice: plants root in its cells, more at the foot of each, some cells barer than others.
-    const greens=[0x46683a,0x567a3f,0x3a5a34,0x66853f,0x4d6f46];
+    const greens=[0x4a7038,0x5a833c,0x3e6436,0x6c8c40,0x517548];
     for(const [col,a] of [-w.len/4,w.len/4].entries())for(const [row,y0] of [0,H/2].entries()){
-      const seed=w.i*4+col*2+row,n=Math.floor(rnd(seed,31)*3);   // 0 to 2: the blobs are triangles on every frame
+      const seed=w.i*4+col*2+row,n=Math.floor(rnd(seed,31)*3);
       for(let k=0;k<n;k++){
         const u=rnd(seed,32+k)-.5,v=rnd(seed,40+k);
-        ball(w,a+u*w.len*.34,-.2-.04*rnd(seed,48+k),y0+16+v*v*H*.28,.18+.16*rnd(seed,56+k),.11+.12*v,.12,
-          greens[(seed+k)%greens.length]);
+        vine(w,a+u*w.len*.3,-.25,y0+22+v*v*H*.28,.2+.16*rnd(seed,56+k),.14+.14*v,greens[(seed+k)%greens.length]);
       }
     }
-    // The bush at the foot: two leafy domes of different heights over a few dark masses, not one smooth oval.
+    // The bush at the foot: two leafy domes of different heights.
     if(w.i%4===1)for(const [a,r,h] of [[-.42,.5,.55],[.4,.62,.72]]){
-      for(const [da,y,k] of [[-.2,.16,.55],[.22,.2,.5],[0,h*.55,.48]])ball(w,a+da*r,-.34,y,r*k,r*k*.8,r*k*.8,0x2c4a28);
+      vine(w,a,-.3,h*45,r,h*.55,0x2c4a28,44);
       shrub(w,a,-.34,.02,r,h,greens[(w.i+(a>0?1:3))%greens.length]);
     }
     else if(w.i%2===0)shrub(w,(rnd(w.i,110)-.5)*w.len*.6,-.24,.04,.32,.34,greens[w.i%greens.length]);
     if(w.i%2===0){
-      ball(w,-.5,.05,H+14,.5,.28,.45,0x3d7a35);
-      ball(w,.35,.05,H+18,.4,.32,.4,0x4f8c3a);
+      vine(w,-.5,.02,H+16,.55,.3,0x447f38,40);
+      vine(w,.35,.02,H+20,.45,.34,0x548f3e,36);
     }
   }
   // Median: a concrete cap with small yellow reflector studs (the west stretch widens the existing yellow-topped kerb).
@@ -241,4 +246,35 @@ export function streetGaps(context){
     part(p,0,0,164,221,.065,.74,0x1a4f90);
   }
   return kit;
+}
+
+// Every creeper of the wall as one mesh of folded leaves, in the coordinates of `group` (as buildParkedCars).
+export function buildVines(T,group,vines,{origin,scale,material}){
+  if(!vines.length)return null;
+  const pos=[],norm=[],rgb=[],tint=new T.Color(),a=new T.Vector3(),b=new T.Vector3(),n=new T.Vector3();
+  for(const [index,v] of vines.entries()){
+    // along the wall (t) and out from it towards the lane (o)
+    const ox=v.tz,oz=-v.tx;
+    for(let k=0;k<v.leaves;k++){
+      const q=i=>rnd(index*53+k,150+i),turn=k*2.4+q(0),spread=Math.sqrt((k+.5)/v.leaves);
+      const u=Math.cos(turn)*spread*v.rx,h=Math.sin(turn)*spread*v.ry,out=.03+(1-spread*spread)*v.rx*.5+q(1)*.05;
+      const at=(du,dy,dout)=>[v.x+v.tx*(u+du)+ox*(out+dout),v.y+h+dy,v.z+v.tz*(u+du)+oz*(out+dout)];
+      const lean=(q(2)-.5)*2.2,len=.1+.06*q(3),wide=len*.45,s=Math.sin(lean),c=Math.cos(lean);
+      // a leaf hangs from its stalk, tip down and a little out, folded along the middle
+      const stalk=at(0,0,0),tip=at(s*len,-c*len,.035),mid=(side)=>at(s*len*.5+side*c*wide,-c*len*.5+side*s*wide,.045);
+      tint.set(v.color).multiplyScalar(.75+.55*q(4)+.25*(h/v.ry));
+      for(const tri of [[stalk,mid(-1),tip],[stalk,tip,mid(1)]]){
+        a.set(...tri[1]).sub(n.set(...tri[0]));b.set(...tri[2]).sub(n);n.copy(a).cross(b).normalize();
+        if(n.x*ox+n.z*oz<0)n.negate();
+        for(const p of tri){
+          pos.push((p[0]-origin.x)*scale,(p[1]-origin.y)*scale,(p[2]-origin.z)*scale);
+          norm.push(n.x,n.y*.5+.5,n.z);rgb.push(tint.r,tint.g,tint.b);
+        }
+      }
+    }
+  }
+  const g=new T.BufferGeometry();
+  for(const [key,data] of [['position',pos],['normal',norm],['color',rgb]])g.setAttribute(key,new T.Float32BufferAttribute(data,3));
+  g.computeBoundingSphere();
+  const mesh=new T.Mesh(g,material);mesh.name='Wall creepers';group.add(mesh);return mesh;
 }

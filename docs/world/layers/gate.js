@@ -91,8 +91,10 @@ export function gateLayer() {
         it.c[1] = (context.ground(wx, wz) - t.altitude) * 100 + t.gradeCm + GATE.box.lift;
       }
       const bend = frontBend(context); layout.items.push(...bend.items); layout.blobs.push(...bend.blobs);
+      const vines=[];
       for (const part of [frontage.streetFront?.(context),hill.streetHill?.(context),district.streetDistrict?.(context),gaps.streetGaps?.(context),fact.streetFact?.(context),sv.streetSv?.(context)]) {
-        if(part){ layout.items.push(...part.items); layout.blobs.push(...part.blobs); if(part.shrubs)(group.userData.shrubs??=[]).push(...part.shrubs); }
+        if(part){ layout.items.push(...part.items); layout.blobs.push(...part.blobs); if(part.shrubs)(group.userData.shrubs??=[]).push(...part.shrubs);
+          if(part.vines)vines.push(...part.vines); }
       }
       // Split luminous lenses only when batching, retaining the shared frontage plan.
       for(const item of layout.items)if(item.lampHeight)item.finish='frontLamp';
@@ -115,6 +117,8 @@ export function gateLayer() {
       const made = buildMeshes(T, group, layout, palette);
       group.userData.parkedCars=buildParkedCars(T,group,bays,{origin:group.position,scale:100,
         material:fadeObstruction(new T.MeshLambertMaterial({vertexColors:true}))});
+      gaps.buildVines(T,group,vines,{origin:group.position,scale:100,
+        material:fadeObstruction(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))});
       for(const m of made)if(m.name==='detail paving')verge.wetVerge?.(m.material,t.gradeCm);
       // Evening: lamp heads glow, with a soft pool on the ground (shared sky draws).
       for (const m of made) if (m.name === 'detail lamp'||m.name === 'detail frontLamp') duskEmissive(m, m.material, m.material.emissiveIntensity, 3);
