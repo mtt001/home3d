@@ -339,7 +339,7 @@ export function lifeRig(T,root,arms,model){
         wristLimits.time=t;
         wristLimits.weight=weight;
       }
-      arms.reachTo(target,side,{hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
+      arms.reachTo(target,side,{wind:id==='eat'&&side==='L',hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);

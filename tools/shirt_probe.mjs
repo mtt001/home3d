@@ -49,7 +49,7 @@ export function shirtProbe({ THREE, avatar, bone }) {
       if (ratio > 2.2) over++;
       if (ratio > worst) { worst = ratio; where = [a, b]; }
     }
-    let gap = 0, girth = 9;
+    let gap = 0, girth = 9, cloth = 9;
     for (const sleeve of sleeves) {
       const ring = (k, f) => Array.from({ length: 18 }, (_, j) => f(sleeve.vertexStart + k * 18 + j));
       for (let j = 0; j < 18; j++) {
@@ -60,7 +60,11 @@ export function shirtProbe({ THREE, avatar, bone }) {
         gap = Math.max(gap, near);
       }
       const length = list => list.reduce((sum, p, j) => sum + p.distanceTo(list[(j + 1) % 18]), 0);
-      for (let k = 1; k <= 16; k++) girth = Math.min(girth, length(ring(k, at)) / length(ring(k, bind)));
+      // Rings 1-6 run from the armhole (wider than any sleeve, hugging the torso) into the sleeve.
+      for (let k = 1; k <= 16; k++) {
+        const ratio = length(ring(k, at)) / length(ring(k, bind));
+        if (k > 6) girth = Math.min(girth, ratio); else cloth = Math.min(cloth, ratio);
+      }
     }
     const name = v => {
       for (const [n, p] of [['shirt', shirt], ['L', sleeves[0]], ['R', sleeves[1]]]) if (inPart(p, v)) {
@@ -68,7 +72,7 @@ export function shirtProbe({ THREE, avatar, bone }) {
         return n === 'shirt' ? `${n} ${Math.floor(i / (p.vertexCount / 25))},${i % (p.vertexCount / 25)}` : `${n} r${Math.floor(i / 18)}:${i % 18}`;
       }
     };
-    return { worst, over, gap, girth, where: where?.map(name).join(' - ') };
+    return { worst, over, gap, girth, cloth, where: where?.map(name).join(' - ') };
   }
   return { raise, measure };
 }

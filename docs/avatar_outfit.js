@@ -1,6 +1,6 @@
 import {spineShares} from './avatar_spine.js';
 import { softenNape } from './face_nape.js';
-import { armpitShare, cutArmholes, stitchSleeve, swingBone, sleeveWeights, SHARES, LIFT, SWING_RINGS } from './shirt_armhole.js';
+import { cutArmholes, stitchSleeve, swingBone, sleeveWeights, LIFT, SHARES, SWING_RINGS } from './shirt_armhole.js';
 import { hairCards } from './face_strands.js';
 import { facePerformance } from './face_performance.js';
 /** Recolor the GLB outfit and attach limb-following clothing and a stylized face. */
@@ -267,7 +267,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // A lean, untucked hiking shirt: the tail hangs over the hips, the waist is slim.
       // One thin turned edge, hanging just clear of the waist: no ribbing.
       [0,-0.86],[0.462,-0.836],[0.491,-0.852],[0.488,-0.824],[0.485,-0.79],[0.481,-0.72],[0.47,-0.55],[0.44,-0.32],
-      [0.42,-0.10],[0.462,0.16],[0.49,0.44],[0.494,0.60],[0.458,0.685],
+      [0.42,-0.10],[0.452,0.13],[0.472,0.27],[0.485,0.40],[0.494,0.52],[0.494,0.60],[0.458,0.685],
       [.424,.728],[.396,.748],[.364,.772],[.29,.821],[.213,.858],[0,.867]
     ].map(([radius,y]) => new THREE.Vector2(radius,y));
     shirtProfileRef = shirtProfile;
@@ -1559,11 +1559,14 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     });
     // Skin weights of the torso cloth, which the armhole edge of each sleeve copies exactly.
     const panelWeights = (x, y) => {
-      const pull = .15 * THREE.MathUtils.smoothstep(Math.abs(x), .26, .53) * THREE.MathUtils.smoothstep(y, .07, .58);
+      // Only the yoke, above the armpit, moves with the shoulder: the side of the shirt stays put.
+      const pull = .15 * THREE.MathUtils.smoothstep(Math.abs(x), .26, .53) * THREE.MathUtils.smoothstep(y, .38, .68);
       const glide = yokes ? pull * 3.55 : 0, side = Number(x > 0);
-      const pit = swings && swings[side] ? Math.min(armpitShare(x, y), 1 - pull - glide) : 0;
-      return [[0, 1 - pull - glide - pit], [boneSlot(shoulders[side]), pull],
-        [yokes ? yokes[side] : 0, glide], [pit ? swings[side][3] : 0, pit]];
+      // Under a raised arm the ribs side of the shirt rides up a little, fading out ~18 cm below the armpit.
+      const rise = swings && swings[side] ? Math.min(1 - pull - glide, THREE.MathUtils.smoothstep(Math.abs(x), .24, .44)
+        * THREE.MathUtils.smoothstep(y, -.12, .36) * (1 - THREE.MathUtils.smoothstep(y, .45, .66))) : 0;
+      return [[0, 1 - pull - glide - rise], [boneSlot(shoulders[side]), pull], [yokes ? yokes[side] : 0, glide],
+        [rise ? swings[side][3] : 0, rise]];
     };
     let shirtBind;
     const sleeveAt = (geometry, v) => new THREE.Vector3().fromBufferAttribute(geometry.attributes.position, v);
@@ -1599,12 +1602,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             const ring = Math.floor(i/sleeveSides), v = mesh.userData.armhole?.[i % sleeveSides];
             if (v === undefined) return null;
             const edge = panelWeights(shirtBind.getX(v), shirtBind.getY(v)).filter(([,w]) => w > 0);
-            const under = 1 - THREE.MathUtils.smoothstep(shirtBind.getY(v), .2, .68);
-            // Distance from the joint at the sleeve's end over this vertex's own (torso bind space).
-            const lever = ring < SWING_RINGS ? Math.min(1,
-              sleeveAt(geometry, SWING_RINGS*sleeveSides + i%sleeveSides).distanceTo(joints[side])
-              / Math.max(.05, sleeveAt(geometry, i).distanceTo(joints[side]))) : 1;
-            return sleeveWeights(ring, edge, under, lever, swings[side], boneSlot(lookup[1]), boneSlot(lookup[ix[2]]), boneSlot(lookup[3]), wx);
+            // Rings lie evenly spaced along the cloth (stitchSleeve), so the ring number is the distance.
+            const under = 1 - THREE.MathUtils.smoothstep(shirtBind.getY(v), .42, .70);
+            return sleeveWeights(ring, edge, under, ring / SWING_RINGS, swings[side], boneSlot(lookup[1]), boneSlot(lookup[ix[2]]), boneSlot(lookup[3]), wx);
           })();
           if (fitted) {
             for (let k = 0; k < 4; k++) { skinIndices.push(fitted[k]?.[1] > 0 ? fitted[k][0] : 0); skinWeights.push(fitted[k]?.[1] || 0); }

@@ -4,23 +4,11 @@
 // two thirds and all of the arm's swing, so a raised arm never folds the cloth through its middle.
 // All points are in torso bind space; side +1 is the left sleeve.
 
-export const ARMHOLE = { columns: [4, 8], rows: [9, 14] };   // lathe cells of the 24-sided shirt
+export const ARMHOLE = { columns: [4, 8], rows: [11, 16] };   // lathe cells of the 24-sided shirt
 export const SWING_RINGS = 9, TWIST_RINGS = 7, SHARES = [1 / 3, 2 / 3, 1];
 
-const ramp = (x, stops) => {
-  if (x <= stops[0][0]) return stops[0][1];
-  for (let i = 1; i < stops.length; i++) if (x <= stops[i][0]) {
-    const [a, va] = stops[i - 1], [b, vb] = stops[i];
-    return va + (vb - va) * (x - a) / (b - a);
-  }
-  return stops.at(-1)[1];
-};
-
-// How much the side of the shirt is drawn up under a raised arm (straight up, so the side seam
-// stays straight instead of flaring out into a wing).
-export const LIFT = .2;
-export const armpitShare = (x, y) => ramp(Math.abs(x), [[.29, 0], [.45, 1]])
-  * ramp(y, [[-.5, 0], [-.2, .28], [.16, .8], [.45, .9], [.66, .2], [.8, 0], [.87, 0]]);
+// How far the side of the shirt rides up under an arm raised past about 120 degrees (~2.5 cm).
+export const LIFT = .075;
 
 // Vertex numbers (LatheGeometry order) around the hole on one side, and the cells to remove.
 export function armholeLoop(side, points) {
@@ -75,6 +63,20 @@ export function stitchSleeve(THREE, sleeve, shirt, side, sides) {
     if (!best || cost < best.cost) best = { cost, turn, offset };
   }
   const pairs = Array.from({ length: sides }, (_, j) => loop[((best.offset + best.turn * j) % sides + sides) % sides]);
+  // How far out the shirt reaches sideways at height y and depth z (torso space).
+  const skin = [], index = shirt.geometry.index.array, at = v => new THREE.Vector3()
+    .fromBufferAttribute(shirt.geometry.attributes.position, v).applyMatrix4(shirt.matrix);
+  for (let i = 0; i < index.length; i += 3) {
+    const tri = new THREE.Triangle(at(index[i]), at(index[i + 1]), at(index[i + 2]));
+    if (side * (tri.a.x + tri.b.x + tri.c.x) > 0) skin.push(tri);
+  }
+  const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(side, 0, 0)), struck = new THREE.Vector3();
+  const torsoAt = (y, z) => {
+    ray.origin.set(0, y, z);
+    let far = null;
+    for (const tri of skin) if (ray.intersectTriangle(tri.a, tri.b, tri.c, false, struck)) far = Math.max(far ?? 0, side * struck.x);
+    return far;
+  };
   for (let j = 0; j < sides; j++) {
     const from = pairs[j].p, to = end[j];
     const outward = Math.max(0, Math.min(1, side * (to.x - from.x) / .2 + .25));
@@ -86,6 +88,10 @@ export function stitchSleeve(THREE, sleeve, shirt, side, sides) {
     const curve = new THREE.CubicBezierCurve3(from, lead, tail, to);
     for (let k = 0; k < SWING_RINGS; k++) {
       const p = curve.getPointAt(k / SWING_RINGS);
+      // The cloth leaves the armhole on the curve of the torso and only then turns into the sleeve:
+      // never inside the torso near the seam, so no flat panel and no ledge show there.
+      const t = k / SWING_RINGS, outer = torsoAt(p.y, p.z);
+      if (outer !== null && side * p.x < outer) p.x = side * (outer + (side * p.x - outer) * t * t);
       position.setXYZ(k * sides + j, p.x, p.y, p.z);
     }
     for (let c = 0; c < 3; c++) {
@@ -129,7 +135,10 @@ export function swingBone(THREE, torso, upper, lower, share, name, lift = 0) {
     if (lateral.x * axis.z < 0 && angle > 3.1) axis.negate();
     // A shrug moves the joint: the cloth takes up the same share of that as of the swing.
     bone.position.copy(home).lerp(joint, share);
-    if (lift) bone.position.y += lift * (1 - Math.cos(angle)) / 2;
+    if (lift) {
+      const up = Math.max(0, Math.min(1, (angle - 2) / .9));
+      bone.position.y += lift * up * up * (3 - 2 * up);
+    }
     bone.quaternion.setFromAxisAngle(axis, angle * share);
   };
   update();
@@ -140,20 +149,22 @@ export function swingBone(THREE, torso, upper, lower, share, name, lift = 0) {
   return bone;
 }
 
-// Skin weights for one sleeve vertex as [slot, weight] pairs (at most four). `under` is 0 on top of
-// the shoulder and 1 in the armpit: the top goes round the joint in steps, while the underarm cloth
-// simply stretches from the body to the arm (going round would take far more cloth than there is).
-export function sleeveWeights(ring, edge, under, lever, swing, upper, lower, palm, weights) {
+// Skin weights for one sleeve vertex as [slot, weight] pairs (at most four). `along` is how far the
+// vertex lies along the cloth from the armhole (0) to the sleeve proper (1): the weights go from the
+// shirt's own, over bones turned by a third and two thirds of the arm's swing, to the whole of it, so
+// a raised arm pulls a slope of cloth from the ribs up to the sleeve. `under` is 0 on top of the
+// shoulder and 1 in the armpit.
+export function sleeveWeights(ring, edge, under, along, swing, upper, lower, palm, weights) {
   const smooth = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
   if (ring < SWING_RINGS) {
-    const nodes = [[0, edge], [.34, [[swing[0], 1]]], [.68, [[swing[1], 1]]], [1, [[swing[2], 1]]]];
-    const s = ring / SWING_RINGS, i = nodes.findIndex((n, k) => k && s <= n[0]);
-    const u = (s - nodes[i - 1][0]) / (nodes[i][0] - nodes[i - 1][0]);
-    // A point far below the joint is flung much further by the arm bone, so give it less of it.
-    const hang = s * lever;
-    const mix = new Map();
-    for (const [list, share] of [[nodes[i - 1][1], (1 - u) * (1 - under)], [nodes[i][1], u * (1 - under)],
-      [edge, (1 - hang) * under], [nodes[3][1], hang * under]])
+    // Easing in and out along the cloth: a step at either end creased it.
+    along = smooth(0, 1, along);
+    const nodes = [edge, [[swing[0], 1]], [[swing[1], 1]], [[swing[2], 1]]];
+    const s = 3 * along, i = Math.min(2, Math.floor(s)), u = s - i, mix = new Map();
+    // In the armpit, far below the joint, going round it flings cloth out: there it runs straight
+    // from the ribs (the shirt's weights) to the sleeve proper.
+    for (const [list, share] of [[nodes[i], (1 - u) * (1 - under)], [nodes[i + 1], u * (1 - under)],
+      [edge, (1 - along) * under], [nodes[3], along * under]])
       for (const [slot, w] of list) if (w * share > 0) mix.set(slot, (mix.get(slot) || 0) + w * share);
     const four = [...mix].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = four.reduce((a, [, w]) => a + w, 0);
     return four.map(([slot, w]) => [slot, w / sum]);
