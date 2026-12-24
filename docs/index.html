@@ -1732,18 +1732,8 @@ function makeFurniture(f) {
   } else if (f.category === 'dryrack') {          // laundry bar with hanging clothes
     g.add(box(w, 3, 3, c, 0, h, 0));
     for (const sx of [-1, 1]) g.add(box(2, 280-h, 2, c, sx*(w/2-5), h+(280-h)/2, 0));
-    const cl = ['#cbbd8a', '#d3d4d1', '#55575d', '#8298ab', '#aab8c4'];
-    for (let k = 0; k < 5; k++) {   // thin cloth in soft upright folds, shoulders sloping
-      const wide = w/6, long = 80+(k%2)*20, geo = new THREE.PlaneGeometry(wide, long, 12, 8), at = geo.attributes.position;
-      for (let i = 0; i < at.count; i++) {
-        const u = at.getX(i)/wide, v = 0.5 - at.getY(i)/long;
-        at.setZ(i, 1.1*Math.sin(u*13+k)*(0.25+0.75*v));
-        if (v < 0.01) at.setY(i, at.getY(i) - 10*Math.abs(u));
-      }
-      geo.computeVertexNormals();
-      const cloth = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({color: cl[k], side: THREE.DoubleSide}));
-      cloth.position.set(-w/2+w*(k+0.7)/5.4, h-45-(k%2)*10, 0); cloth.castShadow = true; g.add(cloth);
-    }
+    const cl = ['#fff176', '#eceff1', '#212121', '#90caf9', '#bbdefb'];
+    for (let k = 0; k < 5; k++) g.add(box(w/6, 80+(k%2)*20, 4, cl[k], -w/2+w*(k+0.7)/5.4, h-45-(k%2)*10, 0));
   } else if (f.category === 'studydesk') {      // wood desk: left door cabinet, 3 drawers, right pedestal; monitor + mirror; front = -z
     const wd = '#c99a5f', ln = '#8d6e63';
     g.add(box(w, 3, d, surface('wood','#b9874f'), 0, h-1.5, 0));

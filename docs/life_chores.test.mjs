@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createNav } from './fpv_nav.js';
 import { houseStation, allowed, stopAt, HOUSE, whyNot } from './life_house.js';
 import { direct } from './owner_life.js';
+import { makeRoomPhoto } from './rooms_photo.js';
 import { additions } from './life_story.js';
 import { parse } from './nl_grammar.js';
 import { load } from '../tools/motion_fixture.mjs';
@@ -163,4 +164,12 @@ test('the washing is thin cloth: each garment at most 4 cm front to back', { ski
     const size = cloth.geometry.boundingBox.getSize(new T.Vector3());
     assert.ok(size.z <= 4, `wash-${n} is ${size.z.toFixed(1)} cm thick`);
   }
+});
+
+test('the clothes already on the pole are thin and clear the wash hung in front of them', { skip }, async () => {
+  const { THREE: T } = await load();
+  const rack = model.furniture.find((f) => f.id === '陽台-12'), g = new T.Group();
+  assert.ok(makeRoomPhoto(T, g, rack));
+  const box = new T.Box3().setFromObject(g);
+  assert.ok(Math.max(-box.min.z, box.max.z) <= 13, `they reach ${box.max.z.toFixed(1)} cm out; the wash hangs at 15`);
 });
