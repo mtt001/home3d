@@ -549,6 +549,7 @@ export function createGames(ctx,rig,things=null){
     for(const k in worst)delete worst[k];
     ticket=options.ticket??null;
     if(ticket)ticket.stop=()=>{ticket=null;cancel();};
+    started=false;           // a game broken off inside tick() left it set, and ready() may still be waiting
     run=ready();run.next();
     return '';
   }

@@ -120,6 +120,18 @@ test('it first waits for a workout, the TV or bed to be put away, and ends on çµ
   w.tick();
 });
 
+test('broken off by a workout, the next game still waits for him to finish it',{skip},()=>{
+  const holding={},w=world({holding}),first=ticket();
+  w.games.start('shake',{dogs:IDS,ticket:first});
+  for(let i=0;i<60;i++)w.tick();
+  Object.assign(holding,{workout:true,for:3});w.tick();
+  assert.equal(first.state,'fail',first.detail);
+  const next=ticket();
+  assert.equal(w.games.start('shake',{dogs:IDS,ticket:next}),'');
+  finish(w);
+  assert.equal(next.state,'done',next.detail);
+});
+
 test('a reason is given when it cannot start, and nothing ever starts by itself (also at night)',{skip},()=>{
   const w=world();
   w.groups.get(IDS[1]).visible=false;
