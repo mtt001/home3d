@@ -302,7 +302,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           // The last term lifts the outer yoke to meet the sleeve cap without a dip.
           y+tail+trap*(.07-.126*Math.abs(x))+(tailored ? trap*(.080-.154*Math.abs(x))*(.28+.72*back) : 0)+(tailored ? .05*THREE.MathUtils.smoothstep(y,.58,.73)*Math.exp(-(((Math.abs(x)-.40)/.12)**2)) : 0),
           pos.getZ(i)*(1+drape*2-.035*seam-.043*waist)+chestDepth
-          - .059*back*Math.exp(-(((y-.57)/.27)**2))+shape);
+          // The second term takes the hump out from under the collar: deepest at the blades.
+          - .059*back*Math.exp(-(((y-.57)/.27)**2)) + .033*back*Math.exp(-(((y-.66)/.13)**2))+shape);
         const t = home ? 1.08 - .29 * belly - .18 * chest - .07 * hem : 1 - .085 * belly - .05 * chest - .08 * hem;
         const tone = t*(1-.28*seam)*(tailored ? 1+.092*fold-.065*back*lumbar : 1);
         cols.push(tone, tone, tone * 1.01);
@@ -337,19 +338,16 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const button = add(torso, new THREE.SphereGeometry(home ? .015 : .019, home ? 7 : 8, home ? 5 : 6), buttonMaterial, `shirt-button-${index}`);
       if (button) button.position.set(0, y, 0.035 + radiusAt(y) * 0.72 + 0.008);
     });
-    // Folded collar points and a small breast pocket sit just above the shirt.
-    // Collars are seen from both sides. Pockets and flaps are one-sided and face forward: a
+    // A small breast pocket sits just above the shirt. Pockets and flaps are one-sided and face forward: a
     // back copy lying on the shirt would cast striped self-shadow (acne) onto the pocket.
     const patch = (points, name, color) => {
       // Fit a small fabric panel to the actual triangulated chest, including
       // the chest relief. A flat quad cuts through when the shoulder widens.
       const g = new THREE.BufferGeometry(), vertices = [], faces = [];
-      const pocket = name !== 'collar';
       const chestPocket = home && /^breast-pocket/.test(name);
       // Concentrate samples along the edges. The flat centre needs
       // only two spans to follow the curve of the chest.
-      const fold = home && name === 'collar';
-      const panel=chestPocket ? [0,.08,.23,.5,.77,.92,1] : fold ? [0,.1,.35,.65,.9,1] : null;
+      const panel=chestPocket ? [0,.08,.23,.5,.77,.92,1] : null;
       const steps=panel ? panel.length-1 : 4, shading=[];
       const corners = points.map(p=>new THREE.Vector3(...p));
       const ray = new THREE.Ray(new THREE.Vector3(),new THREE.Vector3(0,0,-1));
@@ -368,17 +366,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             col===0 || col===steps || row===steps ? .70 : 1-.09*edge;
           shading.push(tone,tone,tone);
         }
-        // The free edges of a turned-down collar: a shaded fold and hem, or it reads as a bib.
-        if (fold) {
-          const tone = col===0 || row===steps ? .66 : col===1 || row===steps-1 ? .93 : col===steps ? 1.1 : 1;
-          shading.push(tone,tone,tone);
-        }
         ray.origin.set(p.x,p.y,1);
         for(let i=0;i<index.count;i+=3){
           if(!ray.intersectTriangle(a.fromBufferAttribute(pos,index.getX(i)),
             b.fromBufferAttribute(pos,index.getX(i+1)),c.fromBufferAttribute(pos,index.getX(i+2)),true,hit)) continue;
           const lift = chestPocket ? .010+.005*Math.sin(Math.PI*u)*(1-v)**3
-            : pocket ? .008 : home ? .015+.014*Math.sin(Math.PI*u) : .019;
+            : .008;
           vertices.push(hit.x,hit.y,.035+.72*hit.z+lift);
           break;
         }
@@ -391,30 +384,108 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       }
       g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
       g.setIndex(faces); g.computeVertexNormals();
-      const mat = sleeveMaterial.clone(); mat.side = pocket ? THREE.FrontSide : THREE.DoubleSide;
-      if (chestPocket || fold) {
+      const mat = sleeveMaterial.clone(); mat.side = THREE.FrontSide;
+      if (chestPocket) {
         g.setAttribute('color', new THREE.Float32BufferAttribute(shading,3));
         mat.vertexColors=true;
       }
       if (color !== undefined) mat.color.set(color);
       return add(torso, g, mat, name);
     };
-    // A stand-up collar band around the neck, dipping at the front, so the neck blends into the shirt.
+    // A camp-shirt collar: a low stand round the neck and, at home, a leaf folded down over it.
+    // Angle `a` runs round the neck in torso space; sin(a) > 0 is the front.
+    const standTop = a => 1.012 - .096*Math.max(0,Math.sin(a))**2.5;
+    const standRadius = a => .198 + .018*Math.cos(a)**2 + .016*Math.max(0,Math.sin(a))**2;
     {
       const bandMaterial = sleeveMaterial.clone(); bandMaterial.side = THREE.DoubleSide; bandMaterial.color.set(0xc9bda7);
       // Turn back into the opening so the edge has thickness even from above.
       add(torso, loft(4, 28, (t, a) => {
-        const front = Math.max(0,Math.sin(a));
-        const [r,y] = [[.282,.8],[.219,.944],[.217,.984],[.194,.988],[.177,.894]][4*t];
+        const front = Math.max(0,Math.sin(a)), k = 4*t;
+        let [r,y] = [[.282,.8],[.219,.944],[.217,.984],[.194,.988],[.177,.894]][k];
         // An oval opening hugs the sides while keeping room for the nape.
-        const inset=tailored ? [0,.011,.018,.018,.012][4*t] : 0;
-        return [(r-inset)*Math.cos(a), y-.086*front**3+(tailored ? .052*(1-.65*front**2) : 0), .022+r*Math.sin(a)];
+        r -= tailored ? [0,.011,.018,.018,.012][k] : 0;
+        y += -.086*front**3 + (tailored ? .052*(1-.65*front**2) : 0);
+        if (home && k>0 && k<4) [r,y] = [[standRadius(a)+.004,standTop(a)-.045],
+          [standRadius(a),standTop(a)],[standRadius(a)-.022,standTop(a)-.005]][k-1];
+        return [r*Math.cos(a), y, .022+r*Math.sin(a)];
       }), bandMaterial, 'collar');
     }
+    // One leaf from point to point: its lower edge stands about 6 mm off the shirt, round the back
+    // and into the two front points. It is fitted to the shirt's own triangles.
+    const collarLeaf = () => {
+      const index = shirtGeometry.index, pos = shirtGeometry.attributes.position;
+      const triangles = [];
+      for (let i = 0; i < index.count; i += 3) {
+        const [a,b,c] = [0,1,2].map(k => {
+          const v = new THREE.Vector3().fromBufferAttribute(pos, index.getX(i+k));
+          v.z = .035 + .72*v.z;
+          return v;
+        });
+        if (Math.max(a.y,b.y,c.y) > .5) triangles.push(new THREE.Triangle(a,b,c));
+      }
+      const hit = new THREE.Vector3(), near = new THREE.Vector3(), normal = new THREE.Vector3();
+      // Keep a point at least `gap` outside the shirt, or put it exactly there.
+      const offShirt = (p, gap, exact) => {
+        let best = Infinity, face;
+        for (const t of triangles) {
+          const d = t.closestPointToPoint(p, hit).distanceToSquared(p);
+          if (d < best) { best = d; near.copy(hit); face = t; }
+        }
+        face.getNormal(normal);
+        // Outward from the middle of the upper chest, whichever way the lathe winds.
+        if (normal.dot(hit.set(near.x, near.y-.5, near.z-.035)) < 0) normal.negate();
+        if (exact || hit.subVectors(p, near).dot(normal) < gap) p.copy(near).addScaledVector(normal, gap);
+        return p;
+      };
+      // Stations from the right point round the nape, mirrored for the left.
+      const stand = degrees => {
+        const a = THREE.MathUtils.degToRad(degrees), r = standRadius(a)+.004;
+        return [r*Math.cos(a), standTop(a)+.004, .022+r*Math.sin(a)];
+      };
+      // The shirt straight below a point `r` out from the neck: how deep the leaf falls.
+      const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0,-1,0));
+      const round = (degrees, r) => {
+        const a = THREE.MathUtils.degToRad(degrees);
+        ray.origin.set(r*Math.cos(a), 2, .022+r*Math.sin(a));
+        let y = .85;
+        for (const t of triangles) if (ray.intersectTriangle(t.a,t.b,t.c,false,hit)) y = Math.max(y, hit.y);
+        return [ray.origin.x, y, ray.origin.z];
+      };
+      const fold = [[.016,.845,.30],[.045,.906,.25],stand(58),stand(30),stand(4),stand(-26),stand(-58),stand(-90)];
+      const edge = [[.122,.676,.41],[.178,.762,.36],[.232,.85,.25],round(25,.282),round(2,.28),round(-28,.272),round(-60,.266),round(-90,.264)];
+      const curve = list => new THREE.CatmullRomCurve3([...list, ...list.slice(0,-1).reverse().map(([x,y,z]) => [-x,y,z])]
+        .map(p => new THREE.Vector3(...p)), false, 'centripetal');
+      const folds = curve(fold), edges = curve(edge), columns = 21, rows = 6;
+      // The outermost columns and the row above the edge sit close to it, so hem and piping stay thin.
+      const along = c => (c===1 ? .35 : c===columns-2 ? columns-1.35 : c)/(columns-1);
+      const vertices = [], shading = [], faces = [];
+      const grid = Array.from({length:columns}, (_, c) => {
+        const F = folds.getPoint(along(c)), E = offShirt(edges.getPoint(along(c)), .021, true);
+        const out = new THREE.Vector3(F.x, 0, F.z-.022).normalize();
+        const between = (v, bulge) => offShirt(F.clone().lerp(E, v).addScaledVector(out, bulge), .022);
+        // The last row lies on the shirt just past the edge: its shadow.
+        return [F, between(.18,.014), between(.55,.006), between(.85,.001), E, offShirt(E.clone().addScaledVector(out, .007), .003, true)];
+      });
+      for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) {
+        vertices.push(grid[c][r].x, grid[c][r].y, grid[c][r].z);
+        const end = Math.min(c, columns-1-c);
+        const tone = r===5 ? .52 : r===4 || (end===0 && r>0) ? .66 : r===0 ? 1.1 : end===1 || r>1 ? .96 : 1.04;
+        shading.push(tone,tone,tone);
+        if (r < rows-1 && c < columns-1) {
+          const k = r*columns+c;
+          faces.push(k,k+columns,k+1, k+1,k+columns,k+columns+1);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(vertices,3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(shading,3));
+      g.setIndex(faces); g.computeVertexNormals();
+      const mat = sleeveMaterial.clone(); mat.vertexColors = true; mat.color.set(0xc2b59d); // one-sided: the shirt hides its underside
+      add(torso, g, mat, 'collar-leaf');
+    };
     if (home) {
-      // Soft spread collar, pearl-button placket and ribbed waistband.
-      for (const side of [-1,1]) patch([[side*.014,.838,.30],[side*.040,.912,.237],
-        [side*.222,.852,.233],[side*.122,.676,.41]], 'collar', 0xc2b59d);
+      // Folded collar, pearl-button placket and ribbed waistband.
+      collarLeaf();
       patch([[-.034,.767,.32],[.034,.767,.32],[.034,.103,.368],[-.034,.103,.368]], 'placket', 0xb8ab92);
       // Wildland travel shirt: two flapped chest pockets.
       patch([[.151,.40,.393],[.32,.40,.331],[.305,.214,.302],[.162,.209,.37]], 'breast-pocket', 0xbbae95);
@@ -1539,7 +1610,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     };
     const positions = [], normals = [], colors = [], rough = [], glow = [], skinIndices = [], skinWeights = [], indices = [], parts = [];
     const tint = new THREE.Color(), portraitUV = [];
-    const shirtPanel = /^outfit-(smooth-shirt-torso|collar|breast-pocket.*|pocket-flap|placket)$/;
+    const shirtPanel = /^outfit-(smooth-shirt-torso|collar|collar-leaf|breast-pocket.*|pocket-flap|placket)$/;
     const shoulders = [bone(/^upperarm[._]?r$/i), bone(/^upperarm[._]?l$/i)];
     // A shoulder blade translates the fabric before the upper arm rotates.
     // Give only the outer yoke that translation, without twisting the collar.

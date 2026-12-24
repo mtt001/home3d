@@ -255,9 +255,9 @@ test('the shoulder yoke slopes from the neck without a ledge', { skip: !process.
 test('the turned-down collar has a shaded fold and hem instead of a flat bib', { skip: !process.env.THREE_MODULE }, async () => {
   const { bones } = await dressHomeOwner();
   const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
-  // The two collar points (the stand-up band is the first part with this name).
-  const points = baked.userData.parts.filter(part => /^outfit-collar/.test(part.name) && part.vertexCount === 36);
-  assert.ok(points.length >= 2, 'both points: ' + points.length);
+  // One leaf from point to point (the stand under it is 'outfit-collar').
+  const points = baked.userData.parts.filter(part => part.name === 'outfit-collar-leaf');
+  assert.equal(points.length, 1);
   const color = baked.geometry.attributes.color;
   for (const info of points) {
     let low = Infinity, high = 0;
@@ -314,7 +314,7 @@ test('the shirt ends in one thin curved hem, not a ribbed band', { skip: !proces
   assert.ok(bottom(6) - bottom(0) > .03 && bottom(6) - bottom(12) > .03, 'shirt tail longer front and back than at the hips');
 });
 
-test('the stand-up collar rises high enough at the nape that the neck is not a stalk', { skip: !process.env.THREE_MODULE }, async () => {
+test('the collar stand is low at the nape: the neck shows above it without reading as a stalk', { skip: !process.env.THREE_MODULE }, async () => {
   const { THREE, bones } = await dressHomeOwner();
   const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
   // The stand-up band is the first part with this name: its highest point is at the nape.
@@ -323,7 +323,7 @@ test('the stand-up collar rises high enough at the nape that the neck is not a s
   const point = new THREE.Vector3();
   for (let i = band.vertexStart; i < band.vertexStart + band.vertexCount; i++)
     top = Math.max(top, point.fromBufferAttribute(baked.geometry.attributes.position, i).y);
-  assert.ok(top > 1.03 && top < 1.055, `collar top ${top.toFixed(3)} in torso units`);
+  assert.ok(top > .995 && top < 1.03, `collar top ${top.toFixed(3)} in torso units`);
 });
 
 test('his body is drawn in this frame\'s pose and is never culled by the first one', { skip: !process.env.THREE_MODULE }, async () => {
@@ -349,4 +349,30 @@ test('his body is drawn in this frame\'s pose and is never culled by the first o
   normalized.position.x = 5; normalized.updateMatrixWorld(true);
   baked.onBeforeRender();
   assert.notDeepEqual([...baked.skeleton.boneMatrices], before);
+});
+
+test('the collar leaf stands off the shirt, and the back is deepest at the shoulder blades', { skip: !process.env.THREE_MODULE }, async () => {
+  const { THREE, bones } = await dressHomeOwner();
+  const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
+  const part = name => baked.userData.parts.find(item => item.name === name);
+  const position = baked.geometry.attributes.position, index = baked.geometry.index;
+  const point = i => new THREE.Vector3().fromBufferAttribute(position, i);
+  const shirt = part('outfit-smooth-shirt-torso'), triangles = [];
+  for (let i = shirt.indexStart; i < shirt.indexStart + shirt.indexCount; i += 3)
+    triangles.push(new THREE.Triangle(point(index.getX(i)), point(index.getX(i + 1)), point(index.getX(i + 2))));
+  const solid = triangles.filter(t => t.getArea() > 1e-7); // the lathe pinches shut at its top
+  // The lower edge is the fifth of six rows of 21 points; about 35 cm to one torso unit.
+  const leaf = part('outfit-collar-leaf'), near = new THREE.Vector3();
+  for (let column = 0; column < 21; column++) {
+    const at = point(leaf.vertexStart + 4 * 21 + column);
+    const gap = 35 * Math.min(...solid.map(t => t.closestPointToPoint(at, near).distanceTo(at)));
+    assert.ok(gap > .45 && gap < .85, `column ${column}: ${gap.toFixed(2)} cm`);
+  }
+  const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, 0, 1)), hit = new THREE.Vector3();
+  const depth = y => {
+    ray.origin.set(.005, y, -2);
+    return -Math.min(...triangles.filter(t => ray.intersectTriangle(t.a, t.b, t.c, false, hit))
+      .map(t => ray.intersectTriangle(t.a, t.b, t.c, false, hit).z));
+  };
+  assert.ok(depth(.5) - depth(.65) > .025, `blades ${depth(.5).toFixed(3)}, under the collar ${depth(.65).toFixed(3)}`);
 });
