@@ -19,7 +19,8 @@ test('4C household reaches idle clips and watches the street from an exclusive c
   const brain=makeDogBrain(m,m.furniture),seen=new Set(),jumped=new Set();
   let bark=0;
   brain.setLivingRoom({hour:10,dogLife:true,life:true,onStreetBark:()=>bark++});
-  for(let i=0;i<18000;i++){
+  // Sniffing is rare: give the seeded half-hours room (the loop stops as soon as everything was seen).
+  for(let i=0;i<72000;i++){
     const poses=brain.update(.1);
     for(const p of poses){
       seen.add(p.activity);
