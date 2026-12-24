@@ -100,6 +100,7 @@ export function carShape(T,type,level='near'){
     if(covered)return paint;
     if(j<=1)return TRIM;                                              // sill, arch lips and bumper bottoms
     if(j===2&&near&&arch)return TRIM;
+    if(x<0&&d<.15&&j===4)return TAIL;                                 // one band of the mesh, both rows end together
     if(x>0&&d<.24&&j===4)return HEAD;
     return paint;
   };
@@ -125,31 +126,9 @@ export function carShape(T,type,level='near'){
       for(let c=0;c<4;c++){
         const outer=c===0||c===3;
         let color=covered?paint:j<=1?TRIM:paint;
-        if(!covered&&e>0&&outer&&j===4)color=HEAD;
+        if(!covered&&outer&&j===4)color=e<0?TAIL:HEAD;
         if(!covered&&e>0&&!outer&&(j===2||j===3))color=DARK;          // air intake
         quad(cap[r-1][c],cap[r-1][c+1],cap[r][c+1],cap[r][c],color,[e,0,0],true);
-      }
-    }
-  }
-  // Tail lamps: one clean shape laid on the body, wrapping round the corner. Its points lie on the faces below it.
-  if(!covered){
-    const tail=(x,level,s)=>{
-      const i=Math.floor(level),j=rows.find(r=>r>=level),h=rows.filter(r=>r<=i).pop();
-      const a=at(x,h,s),b=at(x,j,s),f=j===h?0:(level-h)/(j-h);
-      return a.map((v,n)=>mix(v,b[n],f));
-    };
-    const low=2.6,high=4,out=.007;
-    for(const s of [-1,1]){
-      const side=(x,level)=>{const p=tail(x,level,s);p[2]+=s*out;p[0]-=out*.5;return p;};
-      const back=level=>{                                             // on the tail face, a little way in from the corner
-        const p=tail(-L,level,s),z=p[2]*.6;
-        return [bowed(-L+mix(TUCK[3],TUCK[4],Math.max(0,level-3)),Math.abs(z))-out,p[1],z];
-      };
-      quad(back(low+.1),side(-L,low),side(-L,high),back(high),TAIL,[-1,0,0]);
-      const path=near?[[-L,low,high],[-L+.06,low,high],[-L+.15,low+.2,high],[-L+.25,3.4,3.8]]:[[-L,low,high],[-L+.06,low,high],[-L+.2,3.2,3.9]];
-      for(let n=1;n<path.length;n++){
-        const [x0,l0,h0]=path[n-1],[x1,l1,h1]=path[n];
-        quad(side(x0,l0),side(x1,l1),side(x1,h1),side(x0,h0),TAIL,[-.4,0,s]);
       }
     }
   }

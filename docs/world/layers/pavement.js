@@ -131,13 +131,13 @@ export function pavementLayer(){
         const col=palette.get(color);
         // Follow the mapped sidewalk quads around corners. Negative V in
         // the shared road material marks slabs; leave kerbs and paint alone.
-        const slab=color===0xd5cbb8||color===0xded5c4,kerb=color===0xf4efe0;
+        const slab=color===0xd5cbb8||color===0xded5c4,kerb=color===0xf4efe0,gutter=color===0x8f8a80;
         // A whole number per quad, so that the shader can give every slab and kerb stone its own tone.
         const id=Math.abs(Math.round(a[0]*3.1+a[2]*7.7))%61;
         for(const p of [a,b,c,a,c,d]){
           pos.push(...p);colors.push(col.r,col.g,col.b);
           if(slab)uv.push(id+(p===b||p===c?1:0),p===c||p===d?-2:-1);
-          else if(kerb)uv.push(id+(p===b||p===c?.5:0),-1.75);
+          else if(kerb||gutter)uv.push(id+(p===b||p===c?.5:0),kerb?-1.75:-1.25);
           else uv.push(0,0);
         }
       }};

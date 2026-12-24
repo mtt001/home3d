@@ -28,7 +28,7 @@ export function createTerrainContext(THREE,data,transform) {
     shader.vertexShader='varying vec2 terrainXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n terrainXZ=position.xz;');
     shader.fragmentShader='varying vec2 terrainXZ;\n'+GROUND_NOISE+LAWN+shader.fragmentShader.replace('#include <color_fragment>',
-      '#include <color_fragment>\n diffuseColor.rgb*=groundMottle(terrainXZ)*lawnDetail(terrainXZ,vColor.g-vColor.r);');
+      '#include <color_fragment>\n diffuseColor.rgb*=groundMottle(terrainXZ)*lawnDetail(terrainXZ,(vColor.g-vColor.b)/max(vColor.r,.01)-.32);');
     // The site has a real sloped deck. Leave its rectangular opening clear
     // in the coarser DEM too, without making holes in adjacent grid cells.
     if(ramp){
@@ -81,9 +81,9 @@ export function createTerrainContext(THREE,data,transform) {
         float wear=1.0-smoothstep(.18,.76,side+groundValue(trailXZ*2.0)*.22);
         diffuseColor.rgb*=mottle*mix(vec3(.79,.83,.72),vec3(1.14,1.06,.96),wear)*(1.0+.32*grain);
         // Small stones in the worn earth, then grass creeping in over the edge instead of a dark rim.
-        float pebble=groundValue(trailXZ*14.0+9.0)*fine;
-        diffuseColor.rgb*=1.0+.7*smoothstep(.24,.34,pebble)-.3*smoothstep(.24,.34,-pebble);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.25,.34,.13)*mottle*lawnDetail(trailXZ,1.0),smoothstep(.5,.92,rag));
+        float pebble=groundValue(trailXZ*23.0+9.0)*fine;
+        diffuseColor.rgb*=1.0+.32*smoothstep(.26,.4,pebble)-.14*smoothstep(.26,.4,-pebble);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.25,.11)*mottle*lawnDetail(trailXZ,1.0),.85*smoothstep(.55,.95,rag));
       }`);
   };
   return {THREE,data,transform,grid:g,tiles,material,roadMaterial,ground:(x,z)=>gridHeight(g,x,z)};
@@ -107,21 +107,23 @@ vec3 groundMottle(vec2 xz){
 }
 `;
 
-// Grass where the ground is green (green above red in the vertex colour): lush and dry patches a metre or two
+// Grass where the ground is grassy (green well above blue for its red, which also holds in the winter and autumn tints
+// and not for bare soil): lush and dry patches a metre or two
 // across, blades crossing two ways and clusters of small clover leaves close by. Each fades before it can shimmer.
 export const LAWN=`
 vec3 lawnDetail(vec2 xz,float green){
-  float lawn=smoothstep(.0,.05,green);
+  float lawn=smoothstep(.0,.14,green);
   float px=max(fwidth(xz.x),fwidth(xz.y));
   float patchy=(groundValue(xz*.7+11.0)+.5*groundValue(xz*1.9))*(1.0-smoothstep(.25,.7,px));
   vec3 tone=mix(vec3(1.0),vec3(.72,1.04,.7),smoothstep(.0,.32,patchy));
   tone=mix(tone,vec3(1.3,1.1,.84),smoothstep(.04,.38,-patchy));
   vec2 a=vec2(xz.x*.8+xz.y*.6,xz.y*.8-xz.x*.6),b=vec2(xz.x*.5-xz.y*.87,xz.y*.5+xz.x*.87);
-  float blade=max(groundValue(a*vec2(48.0,11.0)),groundValue(b*vec2(44.0,10.0)+31.0));
-  tone*=1.0+(blade-.16)*.85*(1.0-smoothstep(.012,.045,px));
+  float blade=max(groundValue(a*vec2(52.0,19.0)),groundValue(b*vec2(47.0,18.0)+31.0));
+  float fleck=groundValue(xz*29.0+17.0);
+  tone*=1.0+((blade-.16)*.42+fleck*.45)*(1.0-smoothstep(.012,.045,px));
   float clover=smoothstep(.12,.24,groundValue(xz*1.3+5.0))*(1.0-smoothstep(.02,.06,px));
   float leaf=groundValue(xz*17.0+3.0);
-  tone=mix(tone,vec3(.62,1.02,.66)*(1.0+.9*smoothstep(.12,.3,leaf)-.5*smoothstep(.05,.3,-leaf)),clover*.8);
+  tone=mix(tone,vec3(.72,1.04,.72)*(1.0+.45*smoothstep(.1,.36,leaf)-.22*smoothstep(.05,.36,-leaf)),clover*.6);
   return mix(vec3(1.0),tone,lawn);
 }
 `;

@@ -59,15 +59,33 @@ export function buildPavement(world,batch,ground,nearest,finished=()=>{}){
           return [X,base+sw.rise*ramp,Z];
         });
       }
-      let A=row(0);
+      let A=row(0),laid=0;
+      // The kerb's two side faces: two rows share one piece where their top edges are in line (to 1.5 cm).
+      const held={0:null,3:null};
+      const face=(a,b)=>batch.quad(a,b,offset(b,.26),offset(a,.26),0xaaa294);
+      const inLine=(a,m,b)=>{
+        const d=b.map((v,n)=>v-a[n]),t=m.reduce((s,v,n)=>s+(v-a[n])*d[n],0)/(d.reduce((s,v)=>s+v*v,0)||1);
+        return Math.hypot(...m.map((v,n)=>v-a[n]-d[n]*t))<.015;
+      };
       for(let k=1;k<=n;k++){
         const B=row(k);
         for(let j=0;j<3;j++)
           top(A[j],B[j],B[j+1],A[j+1],j===0?0xf4efe0:(k%2?0xd5cbb8:0xded5c4));
-        for(const j of [0,3])
-          batch.quad(A[j],B[j],offset(B[j],.26),offset(A[j],.26),0xaaa294);
+        // A concrete gutter along the foot of the kerb, just proud of the carriageway (ground + .11).
+        // One piece for every two slab rows: it is narrow and nearly straight.
+        if(!road.br&&(k-laid===2||k===n)){
+          const edge=(k0,s)=>{const t=start+(end-start)*k0/n,[X,Z]=at(i,t,s);return [X,ground(X,Z)+.125,Z];};
+          batch.quad(edge(laid,-1.3),edge(k,-1.3),edge(k,-1),edge(laid,-1),0x8f8a80);
+          laid=k;
+        }
+        for(const j of [0,3]){
+          const h=held[j];
+          if(h&&inLine(h[0],h[1],B[j])){face(h[0],B[j]);held[j]=null;}
+          else{if(h)face(...h);held[j]=[A[j],B[j]];}
+        }
         A=B;
       }
+      for(const j of [0,3])if(held[j])face(...held[j]);
     }
   }
   // Wide asphalt triangles interpolate across DEM creases. Drape paint

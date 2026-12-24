@@ -220,15 +220,15 @@ function box(T,w,h,d,x,y,z,colour){
   const points=Array.from({length:p.count},(_,i)=>[p.getX(i),p.getY(i),p.getZ(i)]);
   g.dispose();return [points,colour];
 }
-// A low clump: five short blades that lean apart and three clover leaves lying between them (eight triangles).
+// A low clump: five short blades that lean apart and two clover leaves lying between them (seven triangles).
 function tuftGeometry(T){
   const parts=[];
   for(let i=0;i<5;i++){
     const a=i*2.39996,dx=Math.cos(a),dz=Math.sin(a),x=dx*.025,z=dz*.025,h=.045+(i%3)*.02,lean=.05+(i%2)*.03;
     parts.push([[[x-dz*.014,0,z+dx*.014],[x+dz*.014,0,z-dx*.014],[x+dx*lean,h,z+dz*lean]],[0x5e7f34,0x6d8c3a,0x87994a][i%3]]);
   }
-  for(let i=0;i<3;i++){
-    const a=i*2.0944+.6,x=Math.cos(a)*.085,z=Math.sin(a)*.085,c=Math.cos(a)*.036,s=Math.sin(a)*.036,y=.012+i*.004;
+  for(let i=0;i<2;i++){
+    const a=i*2.6+.6,x=Math.cos(a)*.085,z=Math.sin(a)*.085,c=Math.cos(a)*.036,s=Math.sin(a)*.036,y=.012+i*.004;
     parts.push([[[x-c,y*.4,z-s],[x-s,y,z+c],[x+c,y,z+s]],[0x4f7a32,0x5b8638,0x497030][i]]);
   }
   return geometry(T,parts);
