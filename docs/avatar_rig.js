@@ -135,7 +135,6 @@ export function createArmReach({ THREE, root, parts }) {
    */
   function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, wristLimits = null, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0, tuck = 0, bend = null, bendWeight = 0 } = {}) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
-    s.wristLimits = wristLimits;
     result.error = 0; result.reachable = true;
     if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
     root.updateMatrixWorld(true);
@@ -217,6 +216,26 @@ export function createArmReach({ THREE, root, parts }) {
     const nextSide = clampNumber(side, -maxSide, maxSide);
     const nextFlex = clampNumber(flex, flexMin, flexMax);
     if (Math.abs(nextSide - side) < 1e-6 && Math.abs(nextFlex - flex) < 1e-6) return;
+    // Keep the cup and fingers registered. Search only a bounded swivel
+    // about the shoulder-wrist line, holding both endpoints and palm fixed.
+    if(limits.fixedGrip){
+      const pivot=va.copy(wrist).sub(shoulder).normalize();
+      let best=Infinity,turnBy=0;
+      for(let i=-20;i<=20;i++){
+        const a=i*(limits.swivel??1.1)/20;
+        const dir=vb.copy(wrist).sub(elbow).applyAxisAngle(pivot,a).applyQuaternion(qc);
+        const lateral=Math.max(0,Math.abs(Math.atan2(dir.x,dir.y))-maxSide);
+        const bend=Math.atan2(dir.z,dir.y);
+        const loss=lateral*lateral+Math.max(0,bend-flexMax,flexMin-bend)**2+.0005*a*a;
+        if(loss<best){best=loss;turnBy=a;}
+      }
+      const excess=Math.max(Math.abs(nextSide-side),Math.abs(nextFlex-flex));
+      turn(s.arm,qc.setFromAxisAngle(pivot,turnBy*Math.min(1,excess/.38)));
+      s.palm.parent.getWorldQuaternion(qa);
+      s.palm.quaternion.copy(qa.invert().multiply(qd));
+      s.palm.updateMatrixWorld(true);
+      return;
+    }
     va.set(Math.tan(nextSide), 1, Math.tan(nextFlex)).normalize();
     vb.copy(local);
     qb.setFromUnitVectors(va, vb);
@@ -284,7 +303,6 @@ export function createArmReach({ THREE, root, parts }) {
         s.thumb.updateMatrixWorld(true);
       }
     }
-    if (s.wristLimits) limitWrist(s, s.wristLimits);
   }
   // Solve both arms before guiding the opposite hand to the actual
   // elbow. Fade out before unfolding, even on a mid-stretch interruption.
@@ -328,7 +346,7 @@ export function createArmReach({ THREE, root, parts }) {
     turn(support.palm, qc, k * (.66 / Math.max(.66, va.angleTo(goal))));
     grip(cross > 0 ? 'R' : 'L', .3 * k);
   }
-  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve };
+  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist };
 }
 
 /**

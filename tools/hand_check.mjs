@@ -1,7 +1,9 @@
 // Offline 4C hand/prop audit. Coordinates and distances are centimetres.
 import { readFileSync } from 'node:fs';
 import { load } from './motion_fixture.mjs';
-import { storyDay, station } from '../docs/owner_life.js';
+import { createHandProbe } from './hand_probe.mjs';
+import { choices } from '../docs/owner_wander.js';
+import { day, storyDay, station } from '../docs/owner_life.js';
 import { DAILY } from '../docs/life_daily.js';
 import { createNav } from '../docs/fpv_nav.js';
 import { applyKitchenPhoto } from '../docs/kitchen_photo.js';
@@ -14,14 +16,16 @@ const OWNED = new Set(['eat', 'feed', 'bowls', 'wash', 'phone', 'play', 'yoga', 
 const v = (T) => new T.Vector3();
 const xyz = (o, out) => o.getWorldPosition(out);
 
-export async function auditHands({ ids = [...new Set(storyDay.map((r) => r[1])), ...Object.keys(DAILY)], step = 0.1, seconds = 18 } = {}) {
+export async function auditHands({ ids = [...new Set([...day,...storyDay].map(r=>r[1]).concat(Object.keys(DAILY),
+  ...Array.from({length:24},(_,h)=>choices(h).filter(c=>!c.kind).map(c=>c.id))))], step = 0.1, seconds = 18 } = {}) {
   const { avatar, THREE: T, bone } = await load();
   const rows = [];
   for (const id of ids) {
     const place = station(id, model.furniture, nav, nav.spawn());
     if (!place) { rows.push({ id, status: 'unsupported: no real station', supportedSamples: 0 }); continue; }
     const pose = { ...place, id, weight: 1, choreography: true };
-    const row = { id, status: 'supported', samples: 0, frameSamples: 0, contactCm: null, wristFlexExtDeg: 0, wristFlexAt: null, wristSideDeg: 0, wristSideAt: null, elbowFlip: null, maxFrameJumpCm: 0, propPenetrationCm: null, contactDefinition: 'unavailable: scene has no explicit grip-point metadata', elbowFlipDefinition: 'unavailable: rig has no pose-specific intended elbow-side metadata' };
+    const sample=createHandProbe({THREE:T,avatar,bone,model,id,place});
+    const row = { id, status: 'supported', samples: 0, frameSamples: 0, contactCm: null, wristFlexExtDeg: 0, wristFlexAt: null, wristSideDeg: 0, wristSideAt: null, elbowFlip: null, maxFrameJumpCm: 0, propPenetrationCm: null, heldSamples:0, wristTwistDeg:null, flexion:0, extension:0 };
     const gripSkin = id === 'fridge' ? avatar.root.getObjectByName('outfit-baked') : null;
     const gripParts = gripSkin?.userData.parts.filter((p) =>
       ['outfit-thumb-r', ...[0, 1, 2, 3].map((i) => `outfit-finger-r-${i}-c`)].includes(p.name),
@@ -63,22 +67,34 @@ export async function auditHands({ ids = [...new Set(storyDay.map((r) => r[1])),
       now.forEach((p, i) => prev[i].copy(p)); havePrev = true;
       if (frame % Math.round(step * 60) !== 0) continue;
       row.samples++;
-      const group = avatar.root.getObjectByName(`daily-${id}`) || avatar.root.getObjectByName(`life-L`)?.parent;
-      if (!group) { row.status = 'unsupported: real prop group absent'; continue; }
+      const measurement=sample(pose);
+      row.wristTwistDeg=Math.max(row.wristTwistDeg??0,measurement.wristTwistDeg);
+      if(measurement.propName){
+        row.heldSamples++;
+        row.propName=measurement.propName;
+        for(const k of ['contactCm','propPenetrationCm']){
+          if(measurement[k]!=null)row[k]=Math.max(row[k]??0,measurement[k]);
+        }
+      }
+      if(measurement.elbowFlip!=null)row.elbowFlip=(row.elbowFlip??0)+Number(measurement.elbowFlip);
       for (let i = 0; i < SIDES.length; i++) {
         const fore = now[i].clone().sub(xyz(elbows[i], v(T))).normalize();
         const local = fore.clone().applyQuaternion(hands[i].getWorldQuaternion(new T.Quaternion()).invert());
         const flexExt = Math.atan2(local.z, local.y) * 180 / Math.PI;
+        row.flexion=Math.max(row.flexion,flexExt);
+        row.extension=Math.max(row.extension,-flexExt);
         if (Math.abs(flexExt) > row.wristFlexExtDeg) { row.wristFlexExtDeg = Math.abs(flexExt); row.wristFlexAt = { seconds: frame * frameDt, side: SIDES[i] }; }
         const sideBend = Math.abs(Math.atan2(local.x, local.y) * 180 / Math.PI);
         if (sideBend > row.wristSideDeg) { row.wristSideDeg = sideBend; row.wristSideAt = { seconds: frame * frameDt, side: SIDES[i] }; }
       }
     }
     row.eligibleForFix = !OWNED.has(id);
+    row.severity=Math.max(row.flexion/75,row.extension/70,row.wristSideDeg/30,row.maxFrameJumpCm/6);
     rows.push(row);
     // Restore rig state before the next independent scenario.
     avatar.update({ visible: true, dt: 0, x: place.end.x, z: place.end.y, yaw: place.yaw || 0 });
   }
+  rows.sort((a,b)=>b.severity-a.severity);
   return { units: 'cm, degrees, seconds', sampleIntervalSeconds: step, perFrameIntervalSeconds: 1 / 60, rows };
 }
 

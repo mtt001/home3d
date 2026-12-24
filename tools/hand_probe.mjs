@@ -1,12 +1,13 @@
+import {grasp} from '../docs/life_transition.js';
 // Read-only hand/prop probes for the real HOME3D rig. Distances are centimetres.
 // The activity rig already animates the prop groups; this module only reads their
 // transformed meshes and uses each life-L/life-R prop group's origin as its authored grip anchor.
 const SIDES = ['L', 'R'];
 const DAILY = {
   drink: [{ name: 'daily-glass', side: 'R', active: (t) => t >= 1.7 && t <= 13.6, offset: [7, 0, 0] },
-    { name: 'daily-bottle', side: 'L', active: (t) => t >= 1.7 && t <= 6.8, offset: [-5.8, 0, 0] }],
-  phone: [{ name: 'daily-phone', side: 'R', active: (t) => t >= 0.3 && t <= 23, offset: [0, -5, 1.7] }],
-  towel: [{ name: 'daily-towel', side: 'R', active: (t) => t >= 0.3 && t <= 6.4, offset: [6, .5, .5] }],
+    { name: 'daily-bottle', side: 'L', active: (t) => t >= 1.7 && t <= 5.6, offset: [-5.8, 0, 0] }],
+  phone: [{ name: 'daily-phone', side: 'R', active: (t) => t >= 1.6 && t <= 21.5, offset: [0, -5, 1.7] }],
+  towel: [{ name: 'daily-towel', side: 'R', active: (t) => t >= 1.5 && t <= 5.2, offset: [6, .5, .5] }],
 };
 // Life activity prop groups with purposeful hand contact. Their origins are moved
 // from the corresponding palm after the IK solve (owner_life_pose.js).
@@ -45,7 +46,8 @@ function boxDepth(a, b) { return Math.min(a[1] - b[0], b[1] - a[0]); }
 export function createHandProbe({ THREE: T, avatar, bone, model, id, place }) {
   const palms = Object.fromEntries(SIDES.map((s) => [s, bone(`palm${s.toLowerCase()}`)]));
   const elbows = Object.fromEntries(SIDES.map((s) => [s, bone(`lowerarm${s.toLowerCase()}`)]));
-  const axis = v(T), right = v(T), fore = v(T), temp = v(T);
+  const shoulders=Object.fromEntries(SIDES.map(s=>[s,bone('upperarm'+s.toLowerCase())]));
+  const torso=['abdomen','torso'].map(bone).filter(Boolean);
   const prevElbowSide = { L: null, R: null };
   const twistZero = { L: null, R: null };
   const root = avatar.root;
@@ -65,15 +67,12 @@ export function createHandProbe({ THREE: T, avatar, bone, model, id, place }) {
       // There are no held groups for owner_life_pose activities; only inspect the
       // activity group selected by the pose, avoiding unrelated cached props.
       for (const side of heldSides) {
+        const phase=grasp(pose,Number(side==='R'),[0,0,0]);
+        if(phase&&phase.hold<.999)continue;
         const prop = named(root, `life-${side}`);
         if (prop?.visible && meshesUnder(prop).length) candidates.push({ prop, side, offset: [0, 0, 0], name: prop.name });
       }
     }
-    if (!candidates.length) {
-      prevElbowSide.L = prevElbowSide.R = null;
-      return { contactCm: null, propPenetrationCm: null, elbowFlip: null, wristTwistDeg: null, propName: null };
-    }
-
     const contact = [];
     const activeMeshes = [];
     for (const c of candidates) {
@@ -92,7 +91,7 @@ export function createHandProbe({ THREE: T, avatar, bone, model, id, place }) {
       const corners = worldCorners(T, mesh);
       const py = [Math.min(...corners.map((p) => p.y)), Math.max(...corners.map((p) => p.y))];
       for (const f of model?.furniture || []) {
-        if (f.hidden || f.visible === false) continue;
+        if (f.category==='dog'||f.hidden || f.visible === false) continue;
         const a = f.angle || 0, c = Math.cos(a), s = Math.sin(a);
         const local = corners.map((p) => [(p.x - f.x) * c + (p.z - f.y) * s, -(p.x - f.x) * s + (p.z - f.y) * c]);
         const fx = [Math.min(...local.map((p) => p[0])), Math.max(...local.map((p) => p[0]))];
@@ -103,49 +102,36 @@ export function createHandProbe({ THREE: T, avatar, bone, model, id, place }) {
         if (dx > 0 && dz > 0 && dy > 0) penetration = Math.max(penetration, Math.min(dx, dz, dy));
       }
     }
-    // Core collision uses the actual torso/abdomen mesh world bounds. This is an
-    // intentionally conservative AABB check; it can overstate overlap on turns.
-    const coreMeshes = [];
-    root.traverse((o) => { if (o.isMesh && /torso|abdomen|shirt|body/i.test(o.name) && o.visible) coreMeshes.push(o); });
-    for (const propMesh of activeMeshes) for (const core of coreMeshes) {
-      const a = new T.Box3().setFromObject(propMesh), b = new T.Box3().setFromObject(core);
-      if (!a.intersectsBox(b)) continue;
-      const d = [boxDepth([a.min.x, a.max.x], [b.min.x, b.max.x]), boxDepth([a.min.y, a.max.y], [b.min.y, b.max.y]), boxDepth([a.min.z, a.max.z], [b.min.z, b.max.z])];
-      penetration = Math.max(penetration, Math.min(...d));
+    // The baked outfit is a single skinned mesh. Approximate the moving core
+    // by two 10 cm spheres at the abdomen and torso, never the whole outfit box.
+    for(const mesh of activeMeshes){
+      const box=new T.Box3().setFromObject(mesh);
+      for(const joint of torso)penetration=Math.max(penetration,10-box.distanceToPoint(world(joint,v(T))));
     }
-
-    let elbowFlip = false, twist = 0;
-    const sampledSides = new Set(candidates.map((c) => c.side));
-    for (const side of SIDES) if (!sampledSides.has(side)) prevElbowSide[side] = null;
-    for (const c of candidates) {
-      const side = c.side, palm = palms[side], elbow = elbows[side];
-      if (!palm || !elbow) continue;
-      const shoulderName = `upperarm${side.toLowerCase()}`;
-      const shoulder = bone(shoulderName);
-      if (shoulder) {
-        const sh = world(shoulder, v(T)), el = world(elbow, v(T)), ha = world(palm, v(T));
-        axis.copy(ha).sub(sh).normalize();
-        right.set(1, 0, 0).applyQuaternion(root.getWorldQuaternion(new T.Quaternion()));
-        const signed = axis.dot(v(T).crossVectors(v(T).subVectors(el, sh), right));
-        const old = prevElbowSide[side];
-        if (old != null && Math.abs(signed) > 1 && old * signed < 0) elbowFlip = true;
-        if (Math.abs(signed) > 1) prevElbowSide[side] = signed;
-        fore.copy(ha).sub(el).normalize();
-        const q = palm.getWorldQuaternion(new T.Quaternion());
-        const localFore = fore.clone().applyQuaternion(q.clone().invert());
-        // Wrist twist is the forearm direction's roll relative to the palm frame,
-        // zeroed on the first held sample for this side to remove rig bind bias.
-        temp.set(0, 1, 0).cross(localFore).normalize();
-        const raw = Math.atan2(temp.dot(new T.Vector3(1, 0, 0)), temp.dot(new T.Vector3(0, 0, 1))) * 180 / Math.PI;
-        twistZero[side] ??= raw;
-        twist = Math.max(twist, Math.abs((((raw - twistZero[side] + 540) % 360) - 180)));
-      }
+    let elbowFlip=false,twist=0;
+    for(const side of SIDES){
+      const palm=palms[side],elbow=elbows[side],shoulder=shoulders[side];
+      if(!palm||!elbow||!shoulder)continue;
+      const el=world(elbow,v(T)),sh=world(shoulder,v(T)),wr=world(palm,v(T));
+      const plane=el.sub(sh).normalize().cross(wr.sub(sh).normalize());
+      // A reversal beyond 120 degrees in one sample, excluding straight arms.
+      if(plane.length()>.12){
+        plane.normalize();
+        if(prevElbowSide[side]?.dot(plane)<-.5)elbowFlip=true;
+        prevElbowSide[side]=plane;
+      }else prevElbowSide[side]=null;
+      // Swing/twist decomposition about the local forearm (+Y), relative to entry.
+      const q=elbow.getWorldQuaternion(new T.Quaternion()).invert()
+        .multiply(palm.getWorldQuaternion(new T.Quaternion()));
+      twistZero[side]??=q.clone().invert();
+      q.multiply(twistZero[side]);
+      twist=Math.max(twist,2*Math.atan2(Math.abs(q.y),Math.abs(q.w))*180/Math.PI);
     }
     return {
       contactCm: contact.length ? Math.max(...contact) : null,
-      propPenetrationCm: penetration > 0 ? penetration : 0,
-      elbowFlip: candidates.length ? elbowFlip : null,
-      wristTwistDeg: candidates.length ? clamp(twist, 0, 180) : null,
+      propPenetrationCm: candidates.length ? penetration : null,
+      elbowFlip,
+      wristTwistDeg: clamp(twist, 0, 180),
       propName: candidates.map((c) => c.name).join('+') || null,
     };
   };
