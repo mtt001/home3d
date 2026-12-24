@@ -1,6 +1,6 @@
 import {spineShares} from './avatar_spine.js';
 import { softenNape } from './face_nape.js';
-import { cutArmholes, stitchSleeve, swingBone, sleeveWeights, DRAFT, SHARES, SWING_RINGS } from './shirt_armhole.js';
+import { cutArmholes, stitchSleeve, swingBone, sleeveWeights, LIFT, SHARES, SWING_RINGS } from './shirt_armhole.js';
 import { hairCards } from './face_strands.js';
 import { facePerformance } from './face_performance.js';
 /** Recolor the GLB outfit and attach limb-following clothing and a stylized face. */
@@ -315,8 +315,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     if (tailored && shirt) {
       for (const [name, side] of [['l', 1], ['r', -1]]) {
         const sleeve = torso.children.find(node => node.name === `outfit-continuous-sleeve-${name}`);
-        if (sleeve) stitchSleeve(THREE, sleeve, shirt, side, sleeveSides,
-          torso.worldToLocal(bone(new RegExp(`^upperarm[._]?${name}$`, 'i')).getWorldPosition(new THREE.Vector3())));
+        if (sleeve) stitchSleeve(THREE, sleeve, shirt, side, sleeveSides);
       }
     }
     const originalPants = material('Pants');
@@ -1555,28 +1554,21 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     // Right arm first, like the yokes: index 0 is the right side.
     const swings = tailored && ['r','l'].map(side => {
       const upper = bone(new RegExp(`^upperarm[._]?${side}$`, 'i')), lower = bone(new RegExp(`^lowerarm[._]?${side}$`, 'i'));
-      return upper && lower && SHARES.map((share, i) => boneSlot(swingBone(THREE, torso, upper, lower, share, `shirt-swing-${side}-${i}`)));
+      return upper && lower && [...SHARES.map((share, i) => boneSlot(swingBone(THREE, torso, upper, lower, share, `shirt-swing-${side}-${i}`))),
+        boneSlot(swingBone(THREE, torso, upper, lower, 0, `shirt-lift-${side}`, LIFT))];
     });
     // Skin weights of the torso cloth, which the armhole edge of each sleeve copies exactly.
     const panelWeights = (x, y) => {
       // Only the yoke, above the armpit, moves with the shoulder: the side of the shirt stays put.
       const pull = .15 * THREE.MathUtils.smoothstep(Math.abs(x), .26, .53) * THREE.MathUtils.smoothstep(y, .38, .68);
       const glide = yokes ? pull * 3.55 : 0, side = Number(x > 0);
-      return [[0, 1 - pull - glide], [boneSlot(shoulders[side]), pull], [yokes ? yokes[side] : 0, glide], [0, 0]];
+      // Under a raised arm the ribs side of the shirt rides up a little, fading out ~18 cm below the armpit.
+      const rise = swings && swings[side] ? Math.min(1 - pull - glide, THREE.MathUtils.smoothstep(Math.abs(x), .24, .44)
+        * THREE.MathUtils.smoothstep(y, -.12, .36) * (1 - THREE.MathUtils.smoothstep(y, .45, .66))) : 0;
+      return [[0, 1 - pull - glide - rise], [boneSlot(shoulders[side]), pull], [yokes ? yokes[side] : 0, glide],
+        [rise ? swings[side][3] : 0, rise]];
     };
     let shirtBind;
-    // The cloth between armhole and sleeve is cut with the arm part way out (see stitchSleeve):
-    // find where each point must lie at rest so that its weights carry it there.
-    const unpose = (fitted, swing, point, joint, side) => {
-      const sum = new THREE.Matrix3(), turn = new THREE.Matrix4(), part = new THREE.Matrix3();
-      sum.set(0,0,0,0,0,0,0,0,0);
-      for (const [slot, w] of fitted) {
-        const k = swing.indexOf(slot);
-        part.setFromMatrix4(turn.makeRotationZ((side ? 1 : -1) * DRAFT * (k < 0 ? 0 : SHARES[k])));
-        for (let e = 0; e < 9; e++) sum.elements[e] += w * part.elements[e];
-      }
-      return point.clone().sub(joint).applyMatrix3(sum.invert()).add(joint);
-    };
     const sleeveAt = (geometry, v) => new THREE.Vector3().fromBufferAttribute(geometry.attributes.position, v);
     const joints = shoulders.every(Boolean) && shoulders.map(joint => torso.worldToLocal(joint.getWorldPosition(new THREE.Vector3())));
     const push = (geometry, mesh, lookup, flip) => {
@@ -1610,18 +1602,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             const ring = Math.floor(i/sleeveSides), v = mesh.userData.armhole?.[i % sleeveSides];
             if (v === undefined) return null;
             const edge = panelWeights(shirtBind.getX(v), shirtBind.getY(v)).filter(([,w]) => w > 0);
+            // Rings lie evenly spaced along the cloth (stitchSleeve), so the ring number is the distance.
             const under = 1 - THREE.MathUtils.smoothstep(shirtBind.getY(v), .42, .70);
-            // Distance from the joint at the sleeve's end over this vertex's own (torso bind space).
-            const lever = ring < SWING_RINGS ? Math.min(1,
-              sleeveAt(geometry, SWING_RINGS*sleeveSides + i%sleeveSides).distanceTo(joints[side])
-              / Math.max(.05, sleeveAt(geometry, i).distanceTo(joints[side]))) : 1;
-            return sleeveWeights(ring, edge, under, lever, swings[side], boneSlot(lookup[1]), boneSlot(lookup[ix[2]]), boneSlot(lookup[3]), wx);
+            return sleeveWeights(ring, edge, under, ring / SWING_RINGS, swings[side], boneSlot(lookup[1]), boneSlot(lookup[ix[2]]), boneSlot(lookup[3]), wx);
           })();
           if (fitted) {
             for (let k = 0; k < 4; k++) { skinIndices.push(fitted[k]?.[1] > 0 ? fitted[k][0] : 0); skinWeights.push(fitted[k]?.[1] || 0); }
-            const ring = Math.floor(i/sleeveSides);
-            if (ring > 0 && ring < SWING_RINGS) unpose(fitted, swings[side], sleeveAt(geometry, i), joints[side], side)
-              .toArray(positions, (base + i) * 3);
           } else if (sleeve && wx[0] && !wx[3]) {
             const guide = yokes[Number(sleeve[1]==='l')];
             const share = wx[0] * THREE.MathUtils.smoothstep(Math.floor(i/sleeveSides), 1, 9);
