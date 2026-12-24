@@ -8,7 +8,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 // Places to watch from, the far one from where he is working is taken.
 const WATCH = [{ x: 890, y: 330 }, { x: 640, y: 90 }, { x: 560, y: 600 }, { x: 860, y: 520 }, { x: 620, y: 300 }];
 
-export function houseSound(win = globalThis.window, doc = globalThis.document) {
+export function houseSound(win = globalThis.window, doc = globalThis.document, host = null) {
   let ctx = null, hum = null;
   const quiet = () => !jrtVoiceOn(doc) || !!doc?.hidden;
   function context() {
@@ -22,8 +22,11 @@ export function houseSound(win = globalThis.window, doc = globalThis.document) {
     hum?.stop();
     hum = null;
   }
-  // A hidden page draws no frames, so nothing else would stop the motor.
-  doc?.addEventListener?.('visibilitychange', () => { if (doc.hidden) stop(); });
+  // A hidden page and the page's own 暫停 draw no new moments, so nothing else would stop the motor.
+  const hush = () => { if (doc?.hidden || host?.hasAttribute?.('data-home-paused')) stop(); };
+  doc?.addEventListener?.('visibilitychange', hush);
+  const Watch = win?.MutationObserver;
+  if (Watch && host?.nodeType) new Watch(hush).observe(host, { attributes: true, attributeFilter: ['data-home-paused'] });
   return {
     get humming() { return !!hum; },
     stop,
@@ -61,7 +64,7 @@ export function houseSound(win = globalThis.window, doc = globalThis.document) {
   };
 }
 
-export function houseLife({ sound = houseSound() } = {}) {
+export function houseLife({ host = null, sound = houseSound(undefined, undefined, host) } = {}) {
   let running = false, clock = 0, next = 0, side = 1;
   const tokens = new Map();   // dog id → the move or trick we own
   let brain = null;

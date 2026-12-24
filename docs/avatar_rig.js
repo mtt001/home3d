@@ -1388,7 +1388,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const gaze = Motion.makeGaze();
   const relax = createRelaxed();
   const sights = {window:null,windowPitch:0,tree:null,treePitch:0};
-  let xmas = null;
+  let xmas = null, xmasLook = 0;
   let ease = null, heard = 0, lastFacing = 0, stillX = 0, stillZ = 0;
   const gestureAt = new THREE.Vector3(), gestureTo = new THREE.Vector3();
   let seatedBefore = null, seatLeanT = 9;
@@ -1776,7 +1776,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const px = (Number.isFinite(x) ? x : root.position.x) + (Number.isFinite(cx) ? cx : 0);
       const py = (Number.isFinite(z) ? z : root.position.z) + (Number.isFinite(cy) ? cy : 0);
       let best = heardNow ? 420 : 200;
-      xmas ??= scene.getObjectByName('christmas-tree') ?? null;
+      // Finding the tree walks the whole scene, so while there is none look at most once a second.
+      if (!xmas && gaitState.clock >= xmasLook) { xmas = scene.getObjectByName('christmas-tree') ?? null; xmasLook = gaitState.clock + 1; }
       sightsFrom(px, py, heading, Boolean(xmas?.visible), sights);
       for (let i = 0; i < (dogs?.length || 0); i++) {
         const dx = dogs[i].x - px, dy = dogs[i].y - py, d = Math.hypot(dx, dy);

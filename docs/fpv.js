@@ -397,7 +397,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const outerWalls=cameraWalls.filter(w=>w.type==='window'||beside(w,1)<7||beside(w,-1)<7);
   const quiet=createQuiet();
   const dogEye=new THREE.Vector3(), dogAim=new THREE.Vector3(), dogRay=new THREE.Ray(), dogHit=new THREE.Vector3();
-  let petYaw=null, petView;
+  let petYaw=null, petView, cutShown;
   // Score the automatic side only once, when she has settled. A manual
   // orbit still clips against walls but may move close to the furniture.
   function petClearance(aim,dx,dz){
@@ -430,6 +430,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     return cost-30*(ex*Math.cos(gaze)+ey*Math.sin(gaze))/r+20*(ex*(point.x-dog.x)+ey*(point.y-dog.y))/r/200;
   }});
   const chest=new THREE.Vector3(), toyEye=new THREE.Vector3();
+  const followDoors=M.openings.filter(o=>o.type==='door'),followFace=new THREE.Vector3();
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
   const lensRoom=(aim,dx,dz)=>OrbitGeometry.wallFraction?.(outerWalls,{x:aim.x+cx,y:aim.z+cy},dx,dz)??1;
   const kitchen=rooms.find(r=>r.name==='廚房');
@@ -457,6 +458,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   });
   const choiceOwner={x:0,z:0,head:familyNow.head,fx:0,fz:1};
   const choiceScene={owner:choiceOwner,dogs:null,tan:1,aspect:1};
+  let leavingFixedPose=false;
   let thirdShown=false;   // the last picture was the third-person one, so a change can glide from it
   const hint=createCameraHint(host,()=>orbit.reset());
   const leaps=createLeapGuard();
@@ -668,7 +670,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       stop:()=>wanderPlay?.stop()
     }
   }});
-  const house=houseLife();
+  const house=houseLife({host});
   const life=createLife({host,select:storyAt,wander:wander&&{
     get row(){return wander.row;},get item(){return wander.item;},
     done:id=>wander.done(id),begin:after=>{if(!held)wander.begin(after);},refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
@@ -1055,8 +1057,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
 
   function update(dt) {
     // Out on the street the walk owns the lens and its own figures. The household routine kept running
-    // unseen, spent the frame and moved the camera under the walk.
-    if (document.body?.classList?.contains('journey-active')) { life.cancel(); house.tick(0); return; }
+    // unseen, spent the frame and moved the camera under the walk. He is out, so he is not also at his desk.
+    if (document.body?.classList?.contains('journey-active')) { life.cancel(); house.tick(0); avatar.hide(); return; }
     if (!active) { house.tick(0); updateDisplayAvatar(dt); return; }
     const {forward, right, turn, elevation} = input.read();
     if ((turn || elevation) && !exercise.rising && workout.phase!=='on') {
@@ -1342,12 +1344,16 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       const x=anchor.x-cx,z=anchor.y-cy;
       // Behind him the hand and her head are hidden: look from the side while he pets her.
-      const pet=smartCamera&&!life.pose&&!seated&&!exState.active&&(playActor?.gesture?.phase==='pet'||!!playActor?.gesture?.view)&&playActor.gesture.look;
+      // A scene may ask to be cut to (the welcome at the door), even as he is still getting up.
+      const pet=smartCamera&&(!life.pose||!!playActor?.gesture?.view?.cut)&&!seated&&!exState.active&&(playActor?.gesture?.phase==='pet'||!!playActor?.gesture?.view)&&playActor.gesture.look;
       if(!pet)petView=undefined;
       else if(petView===undefined){
         // A view the viewer has already chosen stays.
         petView=steering||hold?null:playActor.gesture.view??petShot(anchor,pet,petClearance)??petShot(anchor,pet,petClip);
       }else if(petView&&playActor.gesture.view)petView=playActor.gesture.view;   // a scene's next shot
+      // Cut to it once; after that changes ease as always.
+      const cutTo=!!petView?.cut&&petView!==cutShown;cutShown=petView;
+      if(cutTo)family.reset();
       if(petView){
         const shot=OrbitGeometry.orbitShot?.(petView,orbit.state,petClip)??petView;
         view={...view,dx:shot.eye.x-anchor.x,y:shot.eye.y,dz:shot.eye.z-anchor.y,
@@ -1402,6 +1408,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const follow=sceneId==='pad'||sceneId==='desk'||sceneId==='wash'||life.scene==='tv'||(life.holding&&sceneId==='coffee');
       lensState.cut=orbitNow!==lensOrbit&&quiet.seconds<.5||view!==standard&&(exState.active||showingToys)||family.cut&&!follow||reducedMotion.matches;
       lensOrbit=orbitNow;
+      if(cutTo)lensState.cut=true;
       lensState.weight=petView?1:life.pose&&!steering&&!family.on&&!follow?life.pose.weight:0;
       // Look down the galley as he turns. Orbiting behind him here crosses
       // the sliding screen before he has even reached the opening.
@@ -1416,6 +1423,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         lensEye.set(Math.min(x+110,aisleX),174,Math.min(aisleZ,z+64));
         lensAim.set(x,112,z);
       }
+      // Start a new boom on standing up. The shot blend and final speed
+      // guard still ease from the previous eye, without a second long orbit.
+      if(leavingFixedPose&&!seated&&!exState.active&&smartCamera&&!steering&&!hold)glide.reset();
+      leavingFixedPose=seated||exState.active;
       if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
       // Nothing touched for a minute and a dog is up to something: look at her for a moment.
       // Keep the sink and sofa shots. The dog orbit can cross a partition here.
@@ -1427,8 +1438,17 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       // Every change of view is eased, the look at a dog and back included.
       const eased=thirdShown?Math.min(.1,Math.max(0,dt)):9;
-      choiceView.glide(eased,leaps.key(chosen?chosen.key:shot?'dog':'auto',lensEye,lensAim,eased,steering||hold||reducedMotion.matches),
+      choiceView.glide(eased,leaps.key(chosen?chosen.key:shot?'dog':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches),
         lensEye,lensAim,camera.position,shownAim);
+      const guardFollow=smartCamera&&!shot&&!chosen&&!steering&&!hold&&!family.on&&!life.pose&&!exState.active&&
+        !showingToys&&!seated&&!petView&&!lensState.cut;
+      if(thirdShown&&guardFollow)
+        OrbitGeometry.clearFollowEye?.(lensEye,lensAim,camera.position,shownAim,outerWalls,cx,cy,dt);
+      const crossing=guardFollow&&OrbitGeometry.crossingDoor?.(lensEye,avatarPosition,followDoors,cx,cy);
+      if(crossing){
+        followFace.set(avatarPosition.x+10*Math.sin(yaw),165,avatarPosition.z-10*Math.cos(yaw));
+        targets=[...(targets||[]),followFace];
+      }
       thirdShown=true;
       const steered=orbit.state;
       hint.show(performance.now()<tapNote&&workout.phase!=='off'?'運動中，要停請按「結束」':workout.phase!=='off'||showingToys||!(picked==='auto'||picked==='family')?'':dogsApart(dogs,dt),
@@ -1451,7 +1471,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
             Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect)]:lensGuard,
         working:!!life.pose,
         dogs:smartCamera&&!exState.active?seenDogs:undefined, whole:lensGuard.whole,
-        seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
+        seated, targets, refresh:crossing,dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
       glide.reset();family.reset();choiceView.reset();hint.hide();leaps.reset();thirdShown=false;
@@ -1620,6 +1640,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     },
     get ownerScene(){return active&&life.active?life.scene:null;},
     get ownerHeading(){return active&&life.active?life.heading:null;},
+    get ownerAte(){return life.ate;},
     get stowingRemote(){return active&&life.pose?.remoteReturn!=null;},
     get ownerActivity(){
       // Manual TV uses the same seat and power/companion lifecycle as LIFE.

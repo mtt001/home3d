@@ -27,3 +27,42 @@ test('a finished walk brings him to the door and starts 回家照護; an unfinis
     assert.deepEqual(placed,[{x:905,y:560,yaw:-Math.PI/2}]);
   }finally{globalThis.addEventListener=saved.add;globalThis.setTimeout=saved.timeout;}
 });
+
+test('back after hours away the dogs welcome him at the door; a quick return does not',{skip},async()=>{
+  const T=await import(modulePath.startsWith('/')?'file://'+modulePath:modulePath);
+  const {installCare}=await import('./dog_care.js');
+  const saved={timeout:globalThis.setTimeout,store:globalThis.localStorage,doc:globalThis.document,interval:globalThis.setInterval};
+  let later=[];const kept=new Map();
+  globalThis.setTimeout=run=>(later.push(run),0);globalThis.setInterval=()=>0;
+  globalThis.localStorage={getItem:k=>kept.get(k)??null,setItem:(k,v)=>kept.set(k,v)};
+  globalThis.document={hidden:false,addEventListener(){},createElement:()=>({style:{},append(){}}),body:{classList:{contains:()=>false}}};
+  try{
+    const placed=[];
+    const fpv={active:true,openLife(){},setActive(){},placeOwner:p=>placed.push(p),playOwner:{x:905,y:560,yaw:0},playHand:{},
+      setPlayActor(){},stopOwner(){},walkOwner:()=>()=>{}};
+    const brain={poses:[],playMove(){},playEnd(){}};
+    const open=()=>{installCare({T,host:{append(){},dataset:{},querySelector:()=>null},scene:new T.Scene(),groups:new Map(),cx:0,cy:0,fpv,play:null,brain:()=>brain});while(later.length)later.shift()();};
+    open();assert.equal(placed.length,0,'first visit');
+    open();assert.equal(placed.length,0,'back at once');
+    kept.set('home3d-last-seen',String(Date.now()-5*3600e3));
+    open();assert.equal(placed.length,1,'after five hours');
+  }finally{Object.assign(globalThis,{setTimeout:saved.timeout,localStorage:saved.store,document:saved.doc,setInterval:saved.interval});}
+});
+
+test('home through the door: he is shown only once the walk has let go of the camera',{skip},async()=>{
+  const T=await import(modulePath.startsWith('/')?'file://'+modulePath:modulePath);
+  const {installCare}=await import('./dog_care.js');
+  const saved={timeout:globalThis.setTimeout,store:globalThis.localStorage,doc:globalThis.document,interval:globalThis.setInterval};
+  let later=[];globalThis.setTimeout=run=>(later.push(run),0);globalThis.setInterval=()=>0;
+  globalThis.localStorage={getItem:()=>null,setItem(){}};
+  globalThis.document={hidden:false,addEventListener(){},createElement:()=>({style:{},append(){}}),body:{classList:{contains:()=>false}}};
+  try{
+    const placed=[];let walking=3,asked=0;
+    const fpv={active:true,openLife(){},setActive(){},placeOwner:p=>placed.push(p),playOwner:{x:905,y:560,yaw:0},playHand:{},
+      followOwner:()=>(asked++,--walking<0),setPlayActor(){},stopOwner(){},walkOwner:()=>()=>{}};
+    installCare({T,host:{append(){},dataset:{},querySelector:()=>null},scene:new T.Scene(),groups:new Map(),cx:0,cy:0,fpv,play:null,
+      brain:()=>({poses:[],playMove(){},playEnd(){}}),cameHome:true});
+    for(let i=0;i<20&&later.length;i++)later.shift()();
+    assert.equal(asked,4);assert.equal(placed.length,1);
+  }finally{Object.assign(globalThis,{setTimeout:saved.timeout,localStorage:saved.store,document:saved.doc,setInterval:saved.interval});}
+});

@@ -11,10 +11,11 @@ export const SAY={brush:'刷牙',desk:'用電腦',read:'看書',brew:'泡咖啡'
 
 /** Why nothing can be started now, or ''. */
 export function blocked(ctx,doc=globalThis.document){
-  if(doc?.body?.classList?.contains('journey-active'))return '他在外面散步，回來或按「結束」之後再做';
+  const body=doc?.body?.classList;
+  if(body?.contains('journey-active')||body?.contains('journey-starting'))return '他在外面散步，回來或按「結束」之後再做';
   // ctx.care is installCare()'s result: .bath.bath is the bath, .care.active covers care and bath.
   if(ctx.care?.bath?.bath?.active)return '正在幫狗狗洗澡，洗完再做';
-  if(ctx.care?.care?.active)return '正在照顧狗狗，做完再做';
+  if(ctx.care?.care?.active||ctx.care?.care?.coming)return '正在照顧狗狗，做完再做';
   return '';
 }
 /** 現在做: the same way the activity buttons start it; the rest as the scene itself. Returns the ticket. */
@@ -27,13 +28,13 @@ export function startRow(ctx,e){
 export const OPEN_WORDS=/^(?:請|幫我)?(?:打開|開啟|看(?:一?下)?|給我看)?(?:一下)?(?:今天|今日)(?:的)?(?:安排|行程)(?:表)?(?:是什麼|有什麼)?$|^今天有(?:什麼|哪些)安排$/;
 export const asksForDay=text=>OPEN_WORDS.test(text.normalize('NFKC').replace(/[\s,，。.!！?？呢啊呀]+/g,''));
 
-/** What the list says about each episode at `ms`. `doing` is the scene he is in now. */
-export function listing(ms,doing){
+/** What the list says about each episode at `ms`. `doing` is the scene he is in now; `ate`: this meal is eaten. */
+export function listing(ms,doing,ate){
   const d=new Date(ms+8*3600000),hour=d.getUTCHours()+d.getUTCMinutes()/60;
   const all=episodes(storyDay,ms),live=all.filter(e=>!e.skip);
   const current=live.findLast(e=>e.row[0]<=hour),next=live.find(e=>e.row[0]>hour);
   return all.map(e=>({key:e.key,hour:e.row[0],id:e.row[1],label:nameOf(e.row[2]),
-    state:e.skip?'skip':e===current?(doing===e.row[1]?'now':'due'):e===next?'next':e.row[0]<=hour?'past':'later'}));
+    state:e.skip?'skip':e===current&&ate&&e.row[1]==='eat'?'past':e===current?(doing===e.row[1]?'now':'due'):e===next?'next':e.row[0]<=hour?'past':'later'}));
 }
 export const STATE_TEXT={skip:'已跳過',now:'進行中',due:'現在',next:'下一個',past:'已過',later:''};
 
@@ -55,7 +56,7 @@ export function installDayView(ctx,{clock=Date.now,doc=globalThis.document}={}){
     close();
   }
   function paint(force){
-    const ms=clock(),rows=listing(ms,ctx.fpv.ownerScene??ctx.fpv.ownerActivity?.id);
+    const ms=clock(),rows=listing(ms,ctx.fpv.ownerScene??ctx.fpv.ownerActivity?.id,ctx.fpv.ownerAte);
     const key=JSON.stringify([rows,note]);
     if(!force&&key===shown)return;
     shown=key;

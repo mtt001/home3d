@@ -151,3 +151,16 @@ test('tidying: each thing goes from where it lies to where it lives, one at a ti
   const end = { ...s, leg: 5, t: s.lasts };
   for (let k = 0; k < 3; k++) assert.deepEqual(thingBeat(end, k), { held: 0, home: true, hands: 0 });
 });
+test('暫停 silences the vacuum motor',()=>{
+  let hush=null,stopped=0;
+  const node=()=>({gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(){},cancelScheduledValues(){},value:0},frequency:{value:0,setValueAtTime(){}},Q:{value:0},playbackRate:{value:1},connect(n){return n;},disconnect(){},start(){},stop(){stopped++;}});
+  class Audio{constructor(){this.state='running';this.currentTime=0;this.sampleRate=8000;this.destination={};}
+    createOscillator(){return node();}createGain(){return node();}createBiquadFilter(){return node();}createBufferSource(){return node();}
+    createBuffer(c,n){return {getChannelData:()=>new Float32Array(n)};}}
+  class MutationObserver{constructor(f){hush=f;}observe(){}}
+  let paused=false;const host={nodeType:1,hasAttribute:()=>paused};
+  const doc={hidden:false,addEventListener(){},querySelector:()=>({getAttribute:()=>'true'})};
+  const s=houseSound({AudioContext:Audio,MutationObserver},doc,host);
+  s.motor(true);assert.equal(s.humming,true);
+  paused=true;hush();assert.equal(s.humming,false);assert.ok(stopped>0);
+});

@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {startRow,blocked,nameOf} from './day_view.js';
+import {startRow,blocked,nameOf,listing} from './day_view.js';
 import {storyDay,storyAt,station,createLife} from './owner_life.js';
 import {createNav} from './fpv_nav.js';
 import {travelSpeed} from './life_transition.js';
@@ -17,9 +17,9 @@ const nav=createNav(M,()=>M.furniture);
 const skip=!(process.env.THREE_MODULE||process.env.HOME3D_THREE_MODULE);
 const rows=[...new Map(storyDay.filter(r=>!r[3]?.alone).map(r=>[r[1],r])).values()];
 
-function home(){
+function home(clock){
   let point=nav.spawn(),route=[],speed=0;
-  const life=createLife({host:{append(){},dataset:{}},select:storyAt,stop(){route=[];},begin(id){
+  const life=createLife({host:{append(){},dataset:{}},select:storyAt,...(clock&&{clock}),stop(){route=[];},begin(id){
     const at=station(id,M.furniture,nav,point);
     if(at)route=at.path;   // the same list, eaten as he walks, as fpv.js does
     return at;
@@ -72,6 +72,21 @@ test('現在做 starts every row, says where he is going at once, and he gets th
     }
   }finally{delete globalThis.document;delete globalThis.window;}
   console.log('seconds to get there:',took.join(', '));
+});
+test('a meal that goes on to the washing-up is done in the list',{skip},()=>{
+  globalThis.document={createElement:()=>({style:{}})};
+  globalThis.window={addEventListener(){}};
+  const NOW=Date.parse('2026-12-24T11:10:00Z');   // 19:10 in Taipei, in the dinner row
+  try{
+    const h=home(()=>NOW),state=()=>listing(NOW,h.fpv.ownerScene,h.life.ate).find(r=>r.id==='eat').state;
+    assert.equal(state(),'due');
+    startRow(h.ctx,{id:'eat',label:'晚餐'});
+    h.walk();
+    assert.equal(state(),'now');
+    for(let t=0;t<90&&h.life.scene==='eat';t+=1/30)h.life.tick(1/30,true,false);
+    assert.equal(h.life.scene,'wash','the dishes go to the sink');
+    assert.equal(state(),'past');
+  }finally{delete globalThis.document;delete globalThis.window;}
 });
 test('it says why when nothing can start',()=>{
   assert.match(blocked({},{body:{classList:{contains:()=>true}}}),/散步/);

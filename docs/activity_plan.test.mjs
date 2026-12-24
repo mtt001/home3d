@@ -140,6 +140,14 @@ test('a household scene is finished after one round of its script',()=>{
   h.fpv.ownerActivity={id:'wash',t:14.2};h.run(2);assert.equal(h.live.length,2);
 });
 
+test('a meal that goes on to the washing-up is a finished meal',()=>{
+  const h=house();
+  h.say('先吃飯再看電視');
+  h.fpv.ownerScene='eat';h.live[0].t.done();h.run(1);
+  h.fpv.ownerActivity={id:'eat',t:39.8};h.run(1);
+  h.fpv.ownerScene='wash';h.fpv.ownerActivity={id:'wash',t:.1};h.run(3);
+  assert.equal(h.live.length,2,'television follows');
+});
 test('walk is one step up to the end of the care at the door',()=>{
   const h=house(),body=new Set();
   globalThis.document={body:{classList:{contains:c=>body.has(c)}},documentElement:{dataset:{home3dDrawn:'1'}}};
@@ -351,4 +359,23 @@ test('停止 ends a walk no plan started, even where other commands are refused'
     const ticket=dispatch({kind:'stop',label:'停止'},{fpv:{stopOwner(){}},allowed:()=>false});
     assert.equal(ticket.state,'done',ticket.detail);assert.equal(ended,1);
   }finally{globalThis.document=before;}
+});
+
+test('a list waits out the welcome at the door, and marks itself so no other welcome breaks in',()=>{
+  const h=house(),body=new Set();
+  globalThis.document={body:{classList:{contains:c=>body.has(c)}},documentElement:{dataset:{home3dDrawn:'1'}},querySelector:()=>null};
+  try{
+    h.say('喝水然後看書');
+    assert.equal(h.ctx.stage.dataset.homeList,'1');
+    body.add('journey-active');h.live[0].t.done();h.fpv.ownerScene=null;h.run(30);
+    // The walk ends: first nothing has started yet (coming), then the welcome and care (active).
+    body.delete('journey-active');h.ctx.care.care.coming=true;h.run(20);
+    const before=h.live.length;
+    h.ctx.care.care.coming=false;h.ctx.care.care.active=true;h.run(20);
+    assert.equal(h.live.length,before,'nothing starts over the welcome');
+    h.ctx.care.care.active=false;h.run(3);
+    assert.equal(h.live.length,before+1);
+    h.plans.actions.cancel();
+    assert.equal(h.ctx.stage.dataset.homeList,undefined);
+  }finally{delete globalThis.document;}
 });

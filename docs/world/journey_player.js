@@ -59,7 +59,7 @@ const OWNER_TURN=5,DOG_TURN=6;   // rad/s: the fastest either turns round on the
 const DOG_TROT=220;              // cm/s: the fastest a dog goes on the street
 const DOG_HALF_CM=24,SOLE_CM=8;  // a dog's eased floor reaches less far than his; half a sole
 const smoothRamp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
-export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,homePerformance,interiorView=()=>null,officeGate=()=>{},labels=[],getHomeDogs=()=>[],renderer,sun,daylight,setShadowsEnabled}){
+export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,core,entry,homePerformance,interiorView=()=>null,officeGate=()=>{},labels=[],getHomeDogs=()=>[],renderer,sun,daylight,setShadowsEnabled,leaveIndoors=()=>null}){
   const shadows=createJourneyShadows({THREE:T,scene,renderer,sun,setShadowsEnabled,
     isIPad:new URLSearchParams(location.search).get('device')==='ipad13'||
       /iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)});
@@ -330,7 +330,16 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   start.onclick=async()=>{
     if(!data||starting||active)return;
     starting=true;
-    try{await depart();}finally{starting=false;}
+    // From the tap until the walk is up (journey-active) or has failed: nothing indoors may start.
+    const mark=globalThis.document?.body?.classList;mark?.add?.('journey-starting');
+    // The indoor view covers the whole screen, the walk's own buttons too: leave it first, and go back
+    // when this walk ends or cannot start. (A spoken or tapped 開始散步 has already left it.)
+    const back=leaveIndoors();
+    try{await depart();}
+    finally{
+      starting=false;mark?.remove?.('journey-starting');
+      if(back){if(active)whenEnded=back;else back();}
+    }
   };
   async function depart(){
     remember({route:routes.value,access:access.value});
