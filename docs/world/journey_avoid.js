@@ -18,7 +18,8 @@ export const isLeashBlocker=o=>{
 };
 
 // Long barriers, and how far ahead (m) a dog's side of the owner is checked against them.
-const BARRIER=/hedge|rail|wall/,AHEAD=[0,2,3.2];
+// (gate_pier: a dog on the far side of a pier from him walked through it to come back)
+const BARRIER=/hedge|rail|wall|gate_pier/,AHEAD=[0,2,3.2];
 // World position of the home's front gate (building_core CORE_WAYPOINTS.frontGate through the world transform; a test checks it).
 export const HOME_GATE_WORLD=[-5.5,-4.65];
 // The gate-to-route link as segments: from the gate to the first point of route 0 (the player's walk leaves the gate this way).

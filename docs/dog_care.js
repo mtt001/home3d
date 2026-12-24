@@ -197,6 +197,7 @@ export function createCare(ctx,props=null){
     if(!fpv.playOwner||!b?.playMove||b.guiding)return '請先回到室內';
     const here=list.filter(id=>pose(id));
     if(!here.length)return '狗狗目前不在場';
+    const why=here.map(id=>b.refusal?.(id)).find(Boolean);if(why)return why;
     end('cancel');ctx.stopPlay?.();(fpv.releaseOwner??fpv.stopOwner)?.call(fpv);drinking=null;
     kind=what;wet=!!options.wet;dogs=here;knelt={x:fpv.playOwner.x,y:fpv.playOwner.y};kneel=0;total=0;
     afterLife=options.resume??true;out.view=null;

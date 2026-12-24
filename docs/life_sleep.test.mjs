@@ -116,6 +116,14 @@ test('a dog called at night leaves the bed, the other sleeps on',()=>{
   s.run(20);
   assert.ok(s.brain.poses[0].elevation<5);
 });
+test('a dog that cannot answer says why at once, and never a word about barking',()=>{
+  const s=home(23);s.scene('sleep');s.run(60);
+  assert.ok(!s.brain.playMove('狗-2',{x:700,y:300},95));
+  assert.equal(s.brain.refusal('狗-2'),'莎拉睡著了，早上六點後再叫牠');
+  assert.equal(s.brain.refusal('狗-1','sofa'),'瑪吉睡著了，早上六點後再叫牠');
+  s.scene(null);s.run(2);
+  assert.equal(s.brain.refusal('狗-1'),null);
+});
 test('by day a dog now and then naps by itself, never both, and wakes by itself or on a call',()=>{
   const s=home(10);
   let naps=0,was=[false,false],woke=0;

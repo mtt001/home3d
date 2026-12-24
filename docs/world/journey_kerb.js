@@ -188,9 +188,13 @@ export function createKerb(world){
       else if((memo.since+=seconds)>STUCK)memo.through=true;
     }
     const here=flat(next),legal=dogKeep(here[0],here[1],at,hold);
-    // (not when going back would take him away from where he is heading: round a corner he would never get away)
+    // (not when going back would take him away from where he is heading: round a corner he would never get away.
+    // One walking with him also goes back if that costs him no ground along the path: else a dog a step behind, whose
+    // spot is farther out than the place he is passing, stayed in the road for seconds.)
     const aimed=flat(want),far=p=>Math.hypot(p[0]-aimed[0],p[1]-aimed[1]);
-    if((legal[0]!==here[0]||legal[1]!==here[1])&&(!eased||far(legal)<=far(here)+.01)){
+    const shallow=p=>{const q=[...p];clear?.(q);return apart(p,q)<15;};   // (the edge of a hedge, not through it)
+    const goal=nearest(aimed[0],aimed[1],at),togo=p=>Math.abs(goal-nearest(p[0],p[1],at));
+    if((legal[0]!==here[0]||legal[1]!==here[1])&&(!eased||far(legal)<=far(here)+.01||!left&&togo(legal)<=togo(here)+.05&&shallow(moved(next,legal)))){
       const back=moved(next,legal);
       next=eased?[...followStep(prev,back,seconds,rate)]:back;
     }
