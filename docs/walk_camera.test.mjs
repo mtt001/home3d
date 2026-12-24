@@ -80,7 +80,7 @@ export function film(T,route,{width=1376,height=1032,orbit={yaw:0,pitch:0,scale:
     const eye=new T.Vector3(f.x+view.dx,view.y,f.y+view.dz),aim=new T.Vector3(f.x+view.targetX,view.targetY,f.y+view.targetZ);
     glide.tick(dt,eye,aim,{level:view.level?LEVEL:0,clip:(t,dx,dz)=>wallFraction(outerWalls,{x:t.x,y:t.z},dx,dz)});
     if(i)clearFollowEye(eye,aim,prev,look,outerWalls,0,0,dt);
-    choice.glide(i?dt:9,leaps.key('auto',eye,aim,i?dt:9),eye,aim,i?prev:eye,i?look:aim,!!view.level);
+    choice.glide(i?dt:9,leaps.key('auto',eye,aim,i?dt:9),eye,aim,i?prev:eye,i?look:aim);
     const jump=i?eye.distanceTo(prev):0,turn=i?look.clone().sub(prev).angleTo(aim.clone().sub(eye)):0;
     prev.copy(eye);look.copy(aim);
     camera.position.copy(eye);camera.lookAt(aim);camera.updateMatrixWorld(true);
@@ -126,6 +126,17 @@ test('walking, the lens never goes up over the walls, from the sink to the desk 
     const frames=film(T,route),high=Math.round(Math.max(...frames.map(f=>f.high))),s=summary(frames);
     assert.ok(high<=240&&s.pitchMax<=40,name+' '+JSON.stringify({high,...s}));
   }
+});
+test('the automatic view going round him or into his activity never flies; a change of room still does',async()=>{
+  const top=(key,aimX)=>{
+    const choice=createChoiceView({clear:()=>.5,inside:()=>true,boxes:()=>[],cx:0,cy:0,storage:null});
+    const lastEye={x:0,y:200,z:0},lastAim={x:200,y:100,z:0};let high=0;
+    for(let i=0;i<20;i++){const eye={x:400,y:180,z:100},aim={x:aimX,y:100,z:0};choice.glide(.05,key,eye,aim,lastEye,lastAim);high=Math.max(high,eye.y);}
+    return high;
+  };
+  assert.ok(top('auto~1',260)<=200,'round him or into the shot where he stopped');
+  assert.ok(top('auto~1',700)>300,'another room');
+  assert.ok(top('dog~1',260)>300,'a chosen subject');
 });
 test('a view the viewer has steered is left as they set it',{skip:!threePath},async()=>{
   const T=await import(pathToFileURL(threePath)),route=walks()['rug → desk'];
