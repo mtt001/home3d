@@ -466,19 +466,27 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     return (1-a1)*(1-a0);
   }
   // A bone at the hip joint, on the torso, that turns half as far as the thigh does.
-  function hipHinge(torso, upper, name) {
+  function hipHinge(torso, upper, lower, name) {
     const hinge = new THREE.Bone(); hinge.name = name;
-    const frame = new THREE.Matrix4(), place = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3();
-    const rest = new THREE.Quaternion(), still = new THREE.Quaternion();
+    const into = new THREE.Matrix4(), hip = new THREE.Vector3(), dir = new THREE.Vector3();
+    const still = new THREE.Quaternion(), swing = new THREE.Quaternion(), half = new THREE.Quaternion();
     const read = () => {
-      upper.updateWorldMatrix(true, false);
-      frame.copy(torso.matrixWorld).invert().multiply(upper.matrixWorld).decompose(place, turn, size);
+      upper.updateWorldMatrix(true, false); lower.updateWorldMatrix(false, false);
+      into.copy(torso.matrixWorld).invert();
+      hip.setFromMatrixPosition(upper.matrixWorld).applyMatrix4(into);
+      return dir.setFromMatrixPosition(lower.matrixWorld).applyMatrix4(into).sub(hip).normalize();
     };
-    torso.updateWorldMatrix(true, false); read(); rest.copy(turn).invert();
+    torso.updateWorldMatrix(true, false);
+    const rest = read().clone();
+    // Reckoned from a half raised thigh, which it never points straight away from. From the hanging
+    // thigh, child's pose (a half turn) snapped the seat to the other side for a frame.
+    const lifted = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -70 * Math.PI / 180);
+    const lead = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -35 * Math.PI / 180);
+    const middle = rest.clone().applyQuaternion(lifted);
     const update = () => {
-      read();
-      hinge.position.copy(place);
-      hinge.quaternion.copy(still).slerp(turn.multiply(rest), .5);
+      swing.setFromUnitVectors(middle, read());
+      hinge.position.copy(hip);
+      hinge.quaternion.copy(half.copy(still).slerp(swing, .5)).multiply(lead);
     };
     update();
     torso.add(hinge);
@@ -643,7 +651,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const leg = new THREE.SkinnedMesh(g, chino);
       leg.name = `outfit-continuous-trouser-${side}`; torso.add(leg);
       leg.castShadow = leg.receiveShadow = true; leg.updateWorldMatrix(true,false);
-      const legBones = tailored ? new THREE.Skeleton([upper, lower, foot, torso, kneecap, hipHinge(torso, upper, `trouser-hip-${side}`)]) : new THREE.Skeleton([upper,lower]);
+      const legBones = tailored ? new THREE.Skeleton([upper, lower, foot, torso, kneecap, hipHinge(torso, upper, lower, `trouser-hip-${side}`)]) : new THREE.Skeleton([upper,lower]);
       leg.bind(legBones, leg.matrixWorld);
       leg.frustumCulled = false;
     }
