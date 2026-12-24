@@ -257,7 +257,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   let leadView=null;
   const touch=installJourneyTouch(document.getElementById('view3d'),()=>active,()=>togglePlayback(),f=>zoom.by(f),()=>mode.value==='follow'&&journey?.sample().type==='outdoor-route'?leadView?.take():0);
   zoom.installWheel(document.getElementById('view3d'),()=>active);
-  hud.querySelector('[data-orbit-reset]').onclick=()=>{touch.resetOrbit();leadView?.release();};
+  hud.querySelector('[data-orbit-reset]').onclick=()=>{touch.resetOrbit();zoom.reset();leadView?.release();};
   // 操作說明: pauses the walk while open and resumes it on close.
   let helpPaused=false,firstHelp=false;
   const streetView=createJourneyStreetView({playing:()=>!!journey?.playing,toggle:togglePlayback});

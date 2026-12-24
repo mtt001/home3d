@@ -25,6 +25,8 @@ export function createJourneyZoom({storage=(()=>{try{return globalThis.localStor
       m='follow';
       target[m]=clampZoom(m,target[m]*factor);save();return target[m];
     },
+    // The ⟲ button: back to the standard distance, and remembered as such.
+    reset(m='follow'){target[m]=ZOOM_DEFAULTS[m];save();return target[m];},
     // Exponential smoothing toward the target, independent of frame rate.
     apply(view,m,dt=1/60,full=true){
       if(!['follow','wide','far'].includes(m))return view;
