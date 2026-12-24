@@ -162,6 +162,39 @@ export function packLevels(g){
   for(let i=0,v=0;i<mid[1]+far[1];i++){out[i+1]=ix[mid[0]+i]-v;v=ix[mid[0]+i];}
   return out;
 }
+// Thinning leaves the open edges of the hair caps in saw teeth (his parting and hairline). Each point of such
+// an edge on the upper head moves part of the way towards its two neighbours along it: no new triangles.
+export function smoothHairEdges(g,index,passes=4){
+  const p=g.attributes.position,d=g.attributes.aDetail,weld=new Map(),copies=new Map(),edges=new Map();
+  const key=i=>{
+    const k=Math.round(p.getX(i)*1e5)+','+Math.round(p.getY(i)*1e5)+','+Math.round(p.getZ(i)*1e5);
+    if(!weld.has(k)){weld.set(k,i);copies.set(i,[]);}
+    return weld.get(k);
+  };
+  const hair=i=>i<CAP&&d.getW(i)<-.5&&d.getW(i)>-1.5;
+  const same=new Int32Array(p.count).fill(-1);
+  for(let i=0;i<p.count&&i<CAP;i++)if(hair(i)){same[i]=key(i);copies.get(same[i]).push(i);}
+  for(let i=0;i<index.length;i+=3){
+    if(!hair(index[i])||!hair(index[i+1])||!hair(index[i+2]))continue;
+    for(let j=0;j<3;j++){
+      const a=same[index[i+j]],b=same[index[i+(j+1)%3]];
+      if(a===b)continue;
+      const e=Math.min(a,b)*p.count+Math.max(a,b);
+      edges.set(e,(edges.get(e)||0)+1);
+    }
+  }
+  const next=new Map(),of=v=>next.get(v)||next.set(v,[]).get(v);
+  for(const [e,uses] of edges)if(uses===1){const a=Math.floor(e/p.count),b=e%p.count;of(a).push(b);of(b).push(a);}
+  const moving=[...next.keys()].filter(v=>next.get(v).length===2&&p.getY(v)>.2);
+  for(let pass=0;pass<passes;pass++){
+    const to=moving.map(v=>{
+      const [a,b]=next.get(v);
+      return [0,1,2].map(k=>p.array[v*3+k]*.5+(p.array[a*3+k]+p.array[b*3+k])*.25);
+    });
+    moving.forEach((v,n)=>{for(const c of copies.get(v))p.setXYZ(c,...to[n]);});
+  }
+  return moving.length;
+}
 export function buildLevels(T,g,base,ready){
   const source=g.index.array;
   let split=base;
@@ -193,6 +226,7 @@ export function buildLevels(T,g,base,ready){
   let at=split;
   for(const [a,b] of kept){index.set(source.subarray(a,b),at);at+=b-a;}
   index.set(mid,at);index.set(far,at+mid.length);
+  smoothHairEdges(g,mid);
   g.setIndex(new T.BufferAttribute(index,1));
   g.userData.levels={near:[0,at],mid:[at,mid.length],far:[at+mid.length,far.length],strands:strands.length,kept:kept.length};
 }

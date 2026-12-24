@@ -1,5 +1,5 @@
 // How far lamp light wraps round skin: WRAP on the edge-on parts, TURN added towards the lamp.
-const WRAP='.32',TURN='.19';
+const WRAP='.32',TURN='.19',CALM='.26';
 // Layer room light over the model's own skin, markings and custom roughness.
 // Reconstruct world position after skinning, so moving limbs use the same
 // window and lamp directions as the floor. No additional geometry or lights.
@@ -21,7 +21,7 @@ export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{v
     seen.add(material);
     const previous=material.onBeforeCompile;
     const key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v3':'/room-owner-v7');
+    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v3':'/room-owner-v8');
     material.onBeforeCompile=function(shader,renderer){
       previous.call(this,shader,renderer);
       if(!shader.fragmentShader.includes('#include <opaque_fragment>'))return;
@@ -67,7 +67,18 @@ export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{v
           reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,wrapped*diffuseColor.rgb*RECIPROCAL_PI,softSkin);
           reflectedLight.directSpecular*=1.-.7*softSkin;
         }
-        #include <lights_fragment_end>`).replace('#include <opaque_fragment>',`
+        #include <lights_fragment_end>
+        // Evening lamps turned his skin orange. Where the light on him is that warm,
+        // bring its colour part of the way to white, at the same brightness.
+        if(softSkin>0.){
+          vec3 lit=(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(diffuseColor.rgb,vec3(.01));
+          float calm=${CALM}*softSkin*smoothstep(1.25,2.1,lit.r/max(lit.b,.001));
+          vec3 weights=vec3(.2126,.7152,.0722);
+          reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,
+            diffuseColor.rgb*dot(reflectedLight.directDiffuse/max(diffuseColor.rgb,vec3(.01)),weights),calm);
+          reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,
+            diffuseColor.rgb*dot(reflectedLight.indirectDiffuse/max(diffuseColor.rgb,vec3(.01)),weights),calm);
+        }`).replace('#include <opaque_fragment>',`
         if(portraitPower.x+portraitPower.y>.001){
           vec3 pos=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;
           vec3 n=normalize((vec4(normal,0.)*viewMatrix).xyz);
@@ -143,7 +154,7 @@ export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{v
           toLamp.y*=.25;
           float side=smoothstep(-.85,.85,dot(world,normalize(toLamp)));
           float up=smoothstep(.1,.75,world.y);
-          outgoingLight+=diffuseColor.rgb*vec3(.95,.82,.7)*nightFace*(.06+.06*side)*(1.-.7*up);
+          outgoingLight+=diffuseColor.rgb*vec3(.92,.84,.77)*nightFace*(.06+.06*side)*(1.-.7*up);
         }
         ${portrait?`// The light that evens out his skin also faded his brows: keep them dark.
         vec2 brow=vec2((abs(detail.x)-.17)/.092,(detail.y-.208+1.1*(abs(detail.x)-.17)*(abs(detail.x)-.17))/.022);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {gunzipSync, gzipSync} from 'node:zlib';
 import {decodePortrait, EYE_OPEN} from './owner_portrait.js';
-import {EYE, LOCKS, turned, onFace, packLevels, unpackLevels} from './portrait_lod.js';
+import {EYE, LOCKS, turned, onFace, packLevels, unpackLevels, smoothHairEdges} from './portrait_lod.js';
 
 const three=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
 const skip=!three;
@@ -74,4 +74,18 @@ test('the saved distant levels are what the thinning gives', {skip}, async()=>{
   const loaded=decodePortrait(T,bytes,unpackLevels(saved));
   assert.deepEqual(loaded.userData.levels,made.userData.levels);
   assert.deepEqual(loaded.index.array,made.index.array);
+});
+
+test('smoothing the parting moves only edge points of the hair caps and adds nothing', {skip}, async()=>{
+  const T=await import(three);
+  const bytes=gunzipSync(readFileSync(new URL('./assets/owner-v7-r5.bin',import.meta.url)));
+  const g=decodePortrait(T,Uint8Array.from(bytes).buffer), {mid}=g.userData.levels;
+  const index=g.index.array, p=g.attributes.position, d=g.attributes.aDetail;
+  const before=p.array.slice(), triangles=index.length;
+  assert.ok(smoothHairEdges(g,index.subarray(mid[0],mid[0]+mid[1]),1)>0);
+  assert.equal(g.index.array.length,triangles);
+  for(let i=0;i<p.count;i++){
+    if(!before.slice(i*3,i*3+3).some((v,k)=>v!==p.array[i*3+k]))continue;
+    assert.ok(d.getW(i)<-.5&&d.getW(i)>-1.5,`vertex ${i} is not hair`);
+  }
 });
