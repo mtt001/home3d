@@ -729,7 +729,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (tread?.feet && flat) { climbStairs(tread, w, unit, dt, clock); return; }
     climbHip = null; turnedRound = false;
     // Off the flights the floor is level again: what the shoes stood above it is left to the hand-over.
-    if (!tread && hand.mode && hand.mode !== 'clip') for (const l of leg) l.rise = 0;
+    if (!tread && (hand.mode === 'stairs' || hand.mode === 'back')) for (const l of leg) l.rise = 0;
     const footing = !moving && step.footing?.k > 0 ? step.footing : null;
     if (footing) placeFeet(footing, unit, Number.isFinite(floor) ? floor : floorY);
     const walkingBlend = smooth01(level / total);
@@ -1025,7 +1025,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     // Half on a seat, a shoe out of reach must not pull the pelvis down through it.
     if (drop > 0) drop *= 1 - smooth01(seatedWeight * 2);
     if (bodyBone && drop !== 0) { bodyBone.position.y -= drop * w / unit; bodyBone.updateMatrixWorld(true); }
-        handover('clip', w, unit, clock);
+        // 'loose': no floor given yet, the shoes follow the clip. Planting them eases in too.
+        handover(flat ? 'clip' : 'loose', w, unit, clock);
         solveLegs(w, idle > 0.001 ? idle / total : 0, facing);
     // Remember this stance (pelvis correction, feet beside the root): sitting down starts from it.
     if (bodyBone && seatedWeight <= 0.001) {

@@ -364,8 +364,10 @@ export function houseChores(T, k) {
     const rest = weight * (1 - ramp(t, 11, 12));
     bend(112, weight);
     // His hands on its near edge: they draw it back as it is halved, then in from the sides.
-    const nearZ = to.z + 9 - 8 * half, wide = 13 - 4 * narrow;
-    both(goal.set(to.x + wide, to.y, nearZ), spot3.set(to.x - wide, to.y, nearZ), rest, 0.4);
+    // The hem is picked up and carried over, not slid along the board.
+    const nearZ = to.z + 9 - 16 * half, wide = 13 - 4 * narrow;
+    const lift = to.y + 11 * Math.sin(Math.PI * half) + 6 * Math.sin(Math.PI * narrow);
+    both(goal.set(to.x + wide, lift, nearZ), spot3.set(to.x - wide, lift, nearZ), rest, 0.4);
     for (let p = 0; p < 3; p++) if (p !== k3 && prop.held[p].visible) {
       prop.held[p].position.set(to.x + 27, to.y + 1 + 3 * p, to.z - 4);
       prop.held[p].rotation.set(-Math.PI / 2 + 0.06, 0, 0);
