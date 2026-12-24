@@ -9,9 +9,10 @@ import {routeSlice,shortestRouteEnd,nearestRoutePoint} from './journey_return.js
 import {sniffStops,sniffApproach} from './journey_behavior.js';
 import {crossingStops} from './journey_crossings.js';
 import {pickupStop} from './journey_moments.js';
+import {createPace,STAIR_CM_S} from './journey_pace.js';
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
-export function createJourney({route,access='lift',toScene,toWorld,ground,crossings=[],attractions=[],handlers={},leave=null}){
+export function createJourney({route,access='lift',toScene,toWorld,ground,crossings=[],attractions=[],handlers={},leave=null,steps=null}){
   const segments=[];
   function path(type,points,duration,label){
     const lengths=[0];
@@ -85,7 +86,6 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     ...(pickup?[pickup]:[]),
     ...kerbs.map(s=>({...s,kind:'crossing'}))
   ].sort((a,b)=>a.distance-b.distance);
-  outdoorSegment.duration+=outdoorSegment.stops.reduce((n,s)=>n+s.duration,0);
   if(route.path3d)segments.at(-1).surfaceOffsets=[
     0,...route.path3d.map(([x,y,z])=>y-ground(x,z)),0
   ];
@@ -134,6 +134,21 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     if(i===outdoorIndex+1)s.label='回程';
     if(i<outdoorIndex&&s.type==='indoor-walk'&&segments[i-1]?.type==='lift-open')s.label='搭電梯';
   });
+  // Ramps on and off the raised footbridge decks, so the owner never pops 1 m in one frame (see journey_deck.js).
+  const deckLift=toWorld&&Array.isArray(route.p)?createDeckLift(route.p,ground):()=>0;
+  // The flights are taken at one unhurried pace; he has slowed to it before the first step and picks up after the last.
+  segments.forEach((s,i)=>{
+    if(s.type==='outdoor-route')paceSegment(s);
+    else if(s.type==='stairs')s.duration=s.length/STAIR_CM_S;
+    else{
+      // (Not on the way home: dawdling in the lobby by the stairs left the dogs under the journey panel too long.)
+      const home=i>segments.findIndex(v=>v.type==='outdoor-route');
+      const from=!home&&segments[i-1]?.type==='stairs'?STAIR_CM_S:Infinity,to=!home&&segments[i+1]?.type==='stairs'?STAIR_CM_S:Infinity;
+      if(s.length&&Math.min(from,to)<Infinity){
+        s.pace=createPace(s.length,d=>pointAt(s,d),[],{from,to});s.duration=s.moveDuration=s.pace.duration;
+      }
+    }
+  });
   let total=0;
   let walked=0;
   for(const s of segments){
@@ -141,8 +156,6 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     if(s.type!=='lift')walked+=s.length;
   }
   const original=segments.map(s=>({...s})),originalTotal=total;
-  // Ramps on and off the raised footbridge decks, so the owner never pops 1 m in one frame (see journey_deck.js).
-  const deckLift=toWorld&&Array.isArray(route.p)?createDeckLift(route.p,ground):()=>0;
   let time=0,playing=false,speed=1,returning=false,reverseHome=false,finished=false,reverseStart=0,reverseDistance=0;
   // Whether he has got out of the flat: 回家 before that is not a walk (no record, no coming-home care).
   const leftAt=departureEnd(segments);let departed=false;
@@ -154,15 +167,29 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     return toScene(x,ground(x,z)+offset+deckLift(x,z),z);
   }
   const outdoorIndexNow=()=>segments.findIndex(v=>v.type==='outdoor-route');
+  // Seconds of walking to reach distance d of a segment, and the other way round.
+  function pointAt(seg,d){
+    let i=1;while(i<seg.lengths.length-1&&seg.lengths[i]<d)i++;
+    const lo=seg.lengths[i-1],u=(d-lo)/(seg.lengths[i]-lo||1);
+    return groundOutdoor(mix(seg.points[i-1],seg.points[i],u),seg,i,u);
+  }
+  function paceSegment(seg){
+    const drawn=seg.type==='outdoor-route'&&steps&&toWorld?p=>{const [x,,z]=toWorld(...p);return steps(x,z);}:null;
+    seg.pace=createPace(seg.length,d=>pointAt(seg,d),(seg.stops??[]).map(v=>v.distance),{steps:drawn});
+    seg.moveDuration=Math.max(.000001,seg.pace.duration);
+    seg.duration=seg.moveDuration+(seg.stops??[]).reduce((n,v)=>n+v.duration,0);
+  }
+  const moveTime=(seg,d)=>seg.pace?seg.pace.timeAt(d):d/seg.length*seg.moveDuration;
+  const moveDist=(seg,t)=>seg.pace?seg.pace.distAt(t):Math.min(seg.length,t/seg.moveDuration*seg.length);
   function sample(){
     const s=segments.find(s=>time<s.start+s.duration)??segments.at(-1);
     const t=time>=total?1:Math.max(0,Math.min(1,(time-s.start)/s.duration));
-    let d=t*s.length,sniff=null,crossing=null,pickup=null;
+    let d=s.pace&&!s.stops?moveDist(s,time>=total?s.duration:time-s.start):t*s.length,sniff=null,crossing=null,pickup=null;
     if(s.stops){
       let elapsed=Math.max(0,time-s.start);
       let waiting=null;
       for(const stop of s.stops){
-        const arrival=stop.distance/s.length*s.moveDuration;
+        const arrival=moveTime(s,stop.distance);
         if(elapsed<arrival)break;
         if(elapsed<arrival+stop.duration){
           waiting=stop;d=stop.distance;
@@ -173,7 +200,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
         }
         elapsed-=stop.duration;
       }
-      if(!waiting)d=Math.min(s.length,elapsed/s.moveDuration*s.length);
+      if(!waiting)d=moveDist(s,elapsed);
       if(!crossing){
         const stop=s.stops.find(e=>e.kind==='crossing'&&d>=e.distance&&d<=e.end);
         if(stop)crossing={signal:stop.signal,green:true,waiting:false};
@@ -277,24 +304,25 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     }
     const d=s.pathT*seg.length,end=shortestRouteEnd(seg.length,d);
     const prefix=routeSlice(seg,0,d),back=routeSlice(seg,d,end);
-    const elapsed=time-seg.start,move=seg.moveDuration/seg.length;
+    const elapsed=time-seg.start;
     const prior=[];
     let used=0;
     for(const stop of seg.stops){
-      const arrival=stop.distance*move+used;
+      const arrival=moveTime(seg,stop.distance)+used;
       if(arrival>=elapsed)break;
       const duration=Math.min(stop.duration,elapsed-arrival);
       prior.push({...stop,duration});used+=duration;
     }
     Object.assign(prefix,{type:'outdoor-route',label:seg.label,start:seg.start,walkStart:seg.walkStart,
-      duration:Math.max(.000001,elapsed),moveDuration:Math.max(.000001,d*move),
+      duration:Math.max(.000001,elapsed),moveDuration:Math.max(.000001,moveTime(seg,d)),
+      pace:{duration:moveTime(seg,d),timeAt:v=>seg.pace.timeAt(Math.min(v,d)),distAt:v=>Math.min(d,seg.pace.distAt(v))},
       stops:prior,sniffs:seg.sniffs});
     const stops=seg.stops.filter(v=>v.kind==='crossing'&&
       (end===0?v.end<d:v.distance>d)).map(v=>end===0?
         {...v,distance:d-v.end,end:d-v.distance}:{...v,distance:v.distance-d,end:v.end-d})
       .sort((a,b)=>a.distance-b.distance);
-    Object.assign(back,{type:'outdoor-route',label:'回程',moveDuration:Math.max(.000001,back.length*move),stops});
-    back.duration=back.moveDuration+stops.reduce((n,v)=>n+v.duration,0);
+    Object.assign(back,{type:'outdoor-route',label:'回程',stops});
+    paceSegment(back);
     segments.splice(index,1,prefix,back);
     total=0;walked=0;
     for(const v of segments){
@@ -344,7 +372,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
       let i=1;while(i<lengths.length-1&&lengths[i]<hit.at)i++;
       const u=(hit.at-lengths[i-1])/(lengths[i]-lengths[i-1]||1);
       const d=s.lengths[i-1]+u*(s.lengths[i]-s.lengths[i-1]);
-      return s.start+d/s.length*s.moveDuration+(s.stops??[]).filter(v=>v.distance<d).reduce((n,v)=>n+v.duration,0);
+      return s.start+moveTime(s,d)+(s.stops??[]).filter(v=>v.distance<d).reduce((n,v)=>n+v.duration,0);
     },
     setSpeed(v){speed=Math.max(.25,Math.min(20,Number(v)||1));},get playing(){return playing;}};
 }

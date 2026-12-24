@@ -172,6 +172,7 @@ function keepApart(a,b,owner){
 // across the hairpins) and rises to a tread before its paws reach it.
 export const STAIR_WALK_TROT=215,STAIR_WALK_RUN=190;
 const PAW_AHEAD=14;
+const LEAF_ROOM=9;   // cm
 export function createIndoorDogs({plan=null,rate=20,cap=320,blockers=null}={}){
   let pos=null,lastTime=null;
   function step({segments,sample:s,trail,dt=1/60,held=null}){
@@ -194,7 +195,10 @@ export function createIndoorDogs({plan=null,rate=20,cap=320,blockers=null}={}){
     held?.forEach((h,i)=>{if(h.free){pos[i][0]=h.position[0];pos[i][1]=h.position[1];pos[i][2]=h.position[2];pos[i].catching=true;}});
     keepApart(pos[0],pos[1],s.position);
     // Never through a planter, post, wall or shut door: slide along it (`blockers` = the current collider list, plan cm).
-    const solid=typeof blockers==='function'?blockers(s):blockers;
+    let solid=typeof blockers==='function'?blockers(s):blockers;
+    // The open lobby door leaf is given more room than it takes: a dog trots past its free end, and the top speed below
+    // can leave a late push unfinished.
+    if(solid)solid=solid.map(b=>b.name==='lobby door leaf (open)'?{...b,lo:[b.lo[0]-LEAF_ROOM,b.lo[1],b.lo[2]-LEAF_ROOM],hi:[b.hi[0]+LEAF_ROOM,b.hi[1],b.hi[2]+LEAF_ROOM]}:b);
     if(solid)pos.forEach((p,k)=>pushOutOf(p,27,45,solid,targets[k].position[1]));
     // The nudges above are not allowed to make a dog sprint either.
     const ran=[0,0];

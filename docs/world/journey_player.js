@@ -47,6 +47,7 @@ import {isLeashBlocker,createJourneyAvoid,obstaclesNearPath,createAvoidDebug,dog
 import {createIndoorDogs,clampTowerCamera,liftLobbyCamera,roundOwner} from './journey_indoor.js';
 import {fitPartyToAspect,settleView,createFoyerGlide,glideFoyerCamera,inFoyer} from './journey_aspect.js';
 import {stairSectionView,STAIR_TRAIL,stairCutNear,stairCameraPoint,lobbyReturnPoint,frameStairParty,createHeadingSmoother} from './journey_stairs.js';
+import {createStairSteps} from './journey_stair_steps.js';
 import {createGaitFeed} from './journey_gait.js';
 import {createDisplayAvatarGuard} from './journey_owner_guard.js';
 import * as continuity from './journey_continuity.js';
@@ -412,7 +413,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       ...(sourceWorld.details?.derived??[]).filter(p=>p.class==='street_lamp')]
       .map(p=>coords.toScene(p.p[0],ground(...p.p),p.p[1]));
     journey=createJourney({route,access:access.value,crossings:routeCrossings(route,sourceWorld),
-      ...coords,ground,attractions,leave:{brief:leaveBrief()}});
+      ...coords,ground,attractions,steps:onStairsAt,leave:{brief:leaveBrief()}});
     hurry=false;
     // The party never leaves the pavement (crossings excepted): one guard per walked path.
     {const kerb=createKerb(sourceWorld),guards=new WeakMap();
@@ -558,6 +559,16 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   // Walk only while the dog really moves over the ground, stand when it does not (the owner may walk on while a dog waits).
   const gaitState=(state,gait)=>state==='walk'||state==='stand'?(gait.moving?'walk':'stand'):state;
   // Outdoor floor under the owner: built once, so a frame allocates nothing new of its own.
+  // The building's flights, in scene coordinates: where each shoe is along this stair.
+  const stairWays=new WeakMap();
+  function stairFooting(seg,pathT,y,cx,cy){
+    if(!stairWays.has(seg))stairWays.set(seg,createStairSteps(seg.points,seg.lengths,(x,z,h)=>steps.shoeSurface(x,z,h)??steps.landingFootY(x,z,h)));
+    const way=stairWays.get(seg),top=(sx,sz)=>{const h=steps.shoeSurface(sx+cx,sz+cy,y);return h==null?null:h-y;};
+    if(!way)return Object.assign(top,{y});
+    const now=way.sample(pathT*seg.length);
+    for(const f of now.feet){f.x-=cx;f.z-=cy;}
+    return Object.assign(top,{y,solve:true,most:0,feet:now});
+  }
   const dogFace=[1,0],footing={x:0,z:0,up:0,offset:0,dx:1,dz:0,at:null};
   // Scene cm under (sx,sz): the path's ground (with the footbridge ramps), or the real floor over it.
   footing.at=(sx,sz,offset,detail)=>{
@@ -863,10 +874,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // The rig takes the yaw as it is while the hands are on the leash clips, so the turn is limited here.
     ownerYaw=ownerTurn.step(ownerYaw,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump,14,OWNER_TURN);
     const ownerGait=avatar.update({x:px,z:pz,yaw:ownerYaw,play:leaveActs?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw})??play,holdLeash:entryDogs.map(d=>d.leash),
-      stairAt:s.type==='stairs'?Object.assign((sx,sz)=>{
-        const top=steps.shoeSurface?.(sx+cx,sz+cy,y);
-        return top==null?null:top-y;
-      },{y}):outdoor?footing.tread:null,
+      stairAt:s.type==='stairs'?stairFooting(journey.segments[s.segment],s.pathT,y,cx,cy):outdoor?footing.tread:null,
       walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     audio.update(s,ownerGait);

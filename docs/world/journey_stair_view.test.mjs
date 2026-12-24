@@ -63,8 +63,10 @@ test('stairs: indoors the dogs never go faster than a trot, and stay near him',(
 
 test('cut to the lobby before the slab covers the cap at the last landing',()=>{
   const j=make('stairs');
-  for(let t=30.2;t<30.55;t+=1/30){
-    const s=j.seek(t),view=stairSectionView(j,s);
+  // By place on the flights (86% to 88% of their length), whatever pace he takes them at.
+  const flights=j.segments.find(v=>v.type==='stairs');
+  for(let part=.861;part<.877;part+=.0015){
+    const s=j.seek(flights.start+part*flights.duration),view=stairSectionView(j,s);
     assert.equal(kind(view),'lobby');
     assert.ok(view.nearCm>240 && view.nearCm<s.position[0]-view.camera[0]-20);
   }

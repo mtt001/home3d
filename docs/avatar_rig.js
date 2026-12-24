@@ -1,5 +1,6 @@
 import {deskBreak} from './life_desk_pause.js';
 import {returnLook} from './life_watch.js';
+import { readGround, onTread, downhill } from './avatar_slope.js';
 import {readerFocus} from './life_reader.js';
 import {balanceSquat,loweredPose} from './face_posture.js';
 import {handContacts} from './face_contacts.js';
@@ -383,6 +384,7 @@ export function createArmReach({ THREE, root, parts }) {
  * and the right foot at 0.75; legL = cos(2*pi*(phase-0.25)) is the left foot's
  * forward amount, so the arms follow -legL (opposite arm and leg).
  */
+const STRIKE_AT = .21;   // a heel lands this far ahead of him, of a walk cycle
 export function createAvatarGait({ THREE, model, bones, root = model }) {
   const side = (base, s) => bones[`${base}${s}`] ?? bones[`${base}.${s}`] ?? null;
   const parts = {
@@ -439,7 +441,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   // correction would hold the ankle too far from the next step.
   const CONTACT_CM = .5, LOCK_CM = 6;
   const STANCE = 0.55;         // fraction of the cycle a foot is on the ground
-  const SWING_QUICK = .5, STRIKE_AHEAD = .21, SWING_AHEAD = .03;   // where the heel lands ahead of him (of a cycle), and how early the swinging foot gets there
+  const SWING_QUICK = .5, STRIKE_AHEAD = STRIKE_AT, SWING_AHEAD = .03;   // where the heel lands ahead of him (of a cycle), and how early the swinging foot gets there
   // Lengths below are in model units (the GLB's metres; the avatar is 4.84 of them tall, 170 cm in the 3D Home).
   const LIFT = 0.185;          // swing clearance of the ankle (about 6.5 cm)
   const STEP_AT = 0.256;       // a standing foot steps once it is this far (about 9 cm) from where it should be
@@ -451,6 +453,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const STANCE_WIDTH = .94;  // of the idle clip's 31 cm; narrower lets the feet come too close in a turn (home3d_motion_pivot)
   const IDLE_SOFT = 0.998, SEAT_SOFT = 0.985, STAND_RAISE = 1.8, TALL_TIME = 0.6;
   let tall = 1;   // 0 while getting out of a seat, then eases back to standing tall
+  const ANKLE_CM = 4.72;       // the ankle joint over the floor the shoe stands on
   const WALK_SOFT = 0.998, HEEL_OFF = 0.22, HEEL_OFF_AT = 0.4, SWING_LIFT = 1.5, SWING_RELIEF = 0.7;
   const STEP_TIME = 0.3;       // seconds a turning step takes
   const CM_PER_MODEL = 35.1;   // the 170 cm owner is 4.84 model units tall
@@ -593,6 +596,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   // Put both feet where the plant model says and solve the legs through them. `level` is the walk weight on level
   // ground, `idle` the standing weight; their sum is how much of the clip's own leg pose this replaces.
   const heelLift = [0, 0];
+  const landing = new THREE.Vector3();
   // Outdoor treads: how far above (or below) the body's floor each ankle is carried, for the grounding pass.
   const footRise = [0, 0];
   let kneeOut = 0.12;
@@ -635,7 +639,34 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     }
     if (k >= 1) holdSpots();
   }
-  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread) {
+  // The building's flights: both shoes are placed where the footfalls say (journey_stair_steps.js), and the hips ride
+  // the line of the stair, high enough that the leading leg lands nearly straight going down.
+  let climbHip = null;
+  function climbStairs(tread, w, unit, dt) {
+    const { feet, climb, ahead } = tread.feet, long = (leg[0].thighLen + leg[0].shinLen) * unit;
+    const riser = 7.3;     // how far the line of the stair is above the tread he steps down to
+    const want = climb < 0 ? Math.sqrt(Math.max(0, (.987 * long) ** 2 - 14 ** 2)) - riser : (climb > 0 ? .94 : .975) * long;
+    climbHip = climbHip == null ? want : climbHip + (want - climbHip) * (1 - Math.exp(-dt * 6));
+    hipW.setFromMatrixPosition(leg[0].thigh.matrixWorld).add(vTmp.setFromMatrixPosition(leg[1].thigh.matrixWorld)).multiplyScalar(.5);
+    // Relative to the root, which stands at the height of the path.
+    const rootY = root.position.y, drop = hipW.y - rootY - ANKLE_CM - climbHip;
+    if (bodyBone) { bodyBone.position.y -= drop * w / unit; bodyBone.updateMatrixWorld(true); }
+    for (let i = 0; i < 2; i++) {
+      const l = leg[i], f = feet[i], rise = f.y - tread.y;
+      l.target.set(f.x, rootY + ANKLE_CM + rise, f.z);
+      // Out of reach behind, the heel comes up: he pushes off from the toes.
+      hipW.setFromMatrixPosition(l.thigh.matrixWorld);
+      const reach = (l.thighLen + l.shinLen) * unit * .998, dx = l.target.x - hipW.x, dz = l.target.z - hipW.z;
+      const short = Math.max(0, hipW.y - Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz)) - l.target.y);
+      l.target.y += short;
+      l.heel = 0; l.turn = 0; l.toe = f.pitch + Math.min(.6, Math.asin(Math.min(1, short / (FOOT_ARM * unit))));
+      l.rise = footRise[i] = l.target.y - rootY - ANKLE_CM; heelLift[i] = 0;
+      l.plant.copy(l.target); l.strike.copy(l.target); l.lastPhase = -1; l.swing = -1; l.stepLift = l.pivotLift = 0; l.grounded = false;
+    }
+    solveLegs(w, 0, root.rotation.y);
+  }
+
+  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope) {
     const w = clampNumber(level + idle, 0, 1);
     if (w <= 0.001 || !legAxesReady) return;
     root.updateMatrixWorld(true);
@@ -662,6 +693,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const total = Math.max(1e-6, level + idle);
     const flat = expressive && Number.isFinite(floor);
     const stepGain = clampNumber(cycleW / 128, .5, 1.15);
+    if (tread?.feet && flat) { climbStairs(tread, w, unit, dt); return; }
+    climbHip = null;
     const footing = !moving && step.footing?.k > 0 ? step.footing : null;
     if (footing) placeFeet(footing, unit, Number.isFinite(floor) ? floor : floorY);
     const walkingBlend = smooth01(level / total);
@@ -675,7 +708,24 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const l = leg[i], other = leg[1 - i];
       // Rest column under the hip, in the world.
       vOrigin.set(l.restX * (settle ? STANCE_WIDTH : 1), 0, footZ).applyMatrix4(model.matrixWorld);
-      // Standing: stay planted; step to the rest column once the body has turned or drifted away from it.
+      // Halted where the ground differs between his shoes (a kerb, a cross slope), he brings this foot in beside the
+      // other, so that both knees can be straight.
+      let uneven = false;
+      if (tread && settle) {
+        const beside = tread(other.plant.x, other.plant.z), side = vSide.dot(vTmp.copy(other.plant).sub(vOrigin));
+        const off = Math.abs(tread(vOrigin.x, vOrigin.z) - beside);
+        if (off > 1.5) {
+          // Never nearer than the shoes are wide.
+          const most = Math.max(0, Math.abs(side) - 12 * unit / CM_PER_MODEL);
+          for (let step = 1; step <= 5; step++) {
+            const x = vOrigin.x + vSide.x * Math.sign(side) * most * step / 5, z = vOrigin.z + vSide.z * Math.sign(side) * most * step / 5;
+            const left = Math.abs(tread(x, z) - beside);
+            // On an even cross slope nearer is at least better; at a kerb that does not level them, stay put.
+            if (left <= 1.5 || (step === 5 && left < .7 * off)) { vOrigin.x = x; vOrigin.z = z; break; }
+          }
+        }
+        uneven = Math.abs(tread(l.plant.x, l.plant.z) - beside) > 1.5 && Math.hypot(l.plant.x - vOrigin.x, l.plant.z - vOrigin.z) > 3 * unit / CM_PER_MODEL;
+      }
       let idleY = 0;
       if (footing) idleY = l.stepArc;
       else if (idle > 0.001 && (!flat || settle)) {
@@ -683,7 +733,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         const airborne = settle && l.stepLift > .3;
         const mayStart = !settle || i === leading || other.stepLift <= .3;
         const turnStep = pivot?.wants?.(i);
-        if (mayStart && l.swing < 0 && other.swing < 0 && (airborne || turnStep || Math.hypot(dx, dz) > stepAt)) {
+        if (mayStart && l.swing < 0 && other.swing < 0 && (airborne || turnStep || uneven || Math.hypot(dx, dz) > stepAt)) {
           pivot?.start?.(l, airborne);
           l.swing = 0;
           l.from.copy(l.plant);
@@ -720,10 +770,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
           // bind-pose tracks. Push through the trailing toes before lift-off.
           const swing = clampNumber((q - STANCE) / (1 - STANCE), 0, 1);
           const roll = smooth01((q - .36) / .22) * (1 - smooth01(swing / .61));
-          heel = (5 + 4.9 * stepGain) * roll;
+          // Neither on a flight nor going down is the shoe kicked up behind him: less heel there.
+          heel = (5 + 4.9 * stepGain) * roll * (slope?.step ? .5 : 1 - .7 * downhill(slope?.g ?? 0));
           // The ankle is highest just after toe-off, still behind him; it then comes through low and the heel
           // glides the last of the way down.
           walkY = swing > 0 ? swingHeight(swing, heel, Math.min(1.05, .6 + .4 * stepGain)) : heel;
+          // On a slope the shoe swings through low: downhill the ground falls away from it anyway, and on a steep
+          // climb a high swing is a march.
+          walkY = heel + (walkY - heel) * (1 - .75 * downhill(slope?.g ?? 0)) * (1 - .6 * clampNumber(((slope?.g ?? 0) - .15) / .25, 0, 1));
           // Carry ground velocity through both ends of the swing (C1).
           const swingArc = swing + SWING_AHEAD * Math.sin(Math.PI * swing ** 1.6) ** 2;
           // The foot gets going as soon as the toe is off, which folds the knee without lifting the foot high.
@@ -731,7 +785,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
           rel = cycleW * (STRIKE_AHEAD - q + pass);
           vOrigin.addScaledVector(vSide, -l.restX * unit * (.54 - .04 * Math.sin(Math.PI * swing) ** 1.5));
           const strike = smooth01((q - .82) / .16) + (1 - smooth01(q / .11));
-          l.roll = Math.asin(heel / (FOOT_ARM * unit)) - .31 * strike;
+          // Heel first on the level; flat on the tread going up; toe first going down a flight.
+          l.roll = Math.asin(heel / (FOOT_ARM * unit)) + (slope?.step ? (slope.step.up ? 0 : .3) : -.31) * strike;
           // The ankle rolls forward around a stationary toe at push-off.
           push = roll * (9 + 1.4 * stepGain);
           rel += push;
@@ -750,13 +805,20 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
           const { ux, uz } = travel;
           const fromX = vOrigin.x + ux * (rel - push - pass * cycleW);
           const fromZ = vOrigin.z + uz * (rel - push - pass * cycleW);
-          if (l.lastPhase < 0 || q < l.lastPhase) l.strike.set(fromX, floorY, fromZ);
+          const flightStep = tread ? slope?.step : null;
+          if (flightStep) push *= .4;
+          if (l.lastPhase < 0 || q < l.lastPhase) {
+            l.strike.set(fromX, floorY, fromZ);
+            if (flightStep) onTread(flightStep, l.strike, ux, uz);
+          }
           l.lastPhase = q;
-          walkX = l.strike.x + pass * (fromX + ux * cycleW - l.strike.x) + ux * push;
-          walkZ = l.strike.z + pass * (fromZ + uz * cycleW - l.strike.z) + uz * push;
+          landing.set(fromX + ux * cycleW, floorY, fromZ + uz * cycleW);
+          if (flightStep) onTread(flightStep, landing, ux, uz);
+          walkX = l.strike.x + pass * (landing.x - l.strike.x) + ux * push;
+          walkZ = l.strike.z + pass * (landing.z - l.strike.z) + uz * push;
           if (tread) {
             // On steps the ankle leaves one tread and lands on the next, clearing the edge between them.
-            const up = tread(l.strike.x, l.strike.z), next = pass > 0 ? tread(fromX + ux * cycleW, fromZ + uz * cycleW) : up;
+            const up = tread(l.strike.x, l.strike.z), next = pass > 0 ? tread(landing.x, landing.z) : up;
             const swung = clampNumber((q - STANCE) / (1 - STANCE), 0, 1);
             // Extra clearance is for edges only: on a smooth slope the ground under the foot is already the straight
             // line from lift-off to landing, and lifting over that made him march uphill.
@@ -769,6 +831,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
               }
             const edge = clampNumber((rough - 1) / 4, 0, 1);
             walkRise = up + (next - up) * pass + Math.max(Math.abs(next - up) * .35 * edge, proud * 1.2) * Math.sin(Math.PI * swung);
+            if (flightStep) {
+              // Up: the shoe is at the next tread's height before it reaches the nose. Down: it stays up until it
+              // is past the nose. Little lift of its own either way.
+              const climbing = next > up + 3;
+              const h = climbing ? smooth01(swung * 1.7) : smooth01(swung * 1.15);
+              walkRise = up + (next - up) * h + (climbing ? 2 : 4) * Math.sin(Math.PI * swung);
+              walkY = heel + (walkY - heel) * .1;
+            }
           }
           // A hard U-turn can consume the leg's entire reach before
           // toe-off. Yield progressively near the limit instead of yanking
@@ -861,6 +931,12 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       }
       bodyBone.position.z += (along / sum) * level / total / unit; bodyBone.updateMatrixWorld(true);
     }
+    // What difference of level is left between his shoes at rest (a cross slope) the pelvis takes up, leaning with
+    // the ground, so that neither knee has to.
+    if (tread && !moving && bodyBone) {
+      const tilt = clampNumber(Math.atan((leg[0].rise - leg[1].rise) / 18), -.15, .15) * smooth01(idle);
+      if (tilt) { rotate(bodyBone, Z, tilt); rotate(parts.abdomen, Z, -tilt); bodyBone.updateMatrixWorld(true); }
+    }
     // Pelvis: the height at which the more demanding leg is just short of straight (a soft knee standing, a nearly
     // straight support knee walking), so both legs reach their feet. The hips dip at double support and rise over the
     // support leg; the clip's own height only matters when the legs have more slack than that.
@@ -892,6 +968,19 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const arc = hipsY - floor - (legLength + .33 - (.76 + 3.78 * stepGain ** 2 + 3 * clampNumber((stepGain - 1.12) / .03, 0, 1)) * dip);
       const blend=smooth01((level-.05)/.75);
       drop+=blend*.5*(arc-drop+Math.hypot(arc-drop,.77));
+    // On a flight the hips ride the line of the stair: they do not sink after the shoe left behind (its heel
+    // comes up instead, as it does pushing off).
+    if (flat && moving && slope?.step) {
+      drop = Math.min(drop, (slope.step.up ? 5 : 16) * walkingBlend + drop * (1 - walkingBlend));
+      leg.forEach((l, i) => {
+        hipW.setFromMatrixPosition(l.thigh.matrixWorld);
+        const reach = (l.thighLen + l.shinLen) * unit * soft, dx = l.target.x - hipW.x, dz = l.target.z - hipW.z;
+        const up = hipW.y - drop - Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz)) - l.target.y;
+        if (up > 0) { l.target.y += up; l.heel += up; heelLift[i] += up; }
+      });
+    }
+    // Downhill the knees stay softly bent.
+    if (flat && moving && slope) drop += 1 * downhill(slope.g) * walkingBlend;
     }
     // The grounding pass only ever follows the feet, so a pelvis that has sunk (a leg out of reach for a moment) would stay
     // low. Whatever raise the clip pose cannot give is handed back slowly to the model's own height.
@@ -1100,7 +1189,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
    * @param {object} [s.travel] ground contact, heading and position discontinuities
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, mayStand = true, scene = false, ease = null } = {}) {
+  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null } = {}) {
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
     if (!sitSaved) saveRest();
     const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
@@ -1132,10 +1221,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     rotate(parts.abdomen, Y, (0.095+.035*brisk) * legL * gain);
     rotate(parts.torso, Y, 0.05 * legL * gain);
     // The pelvis shifts over the stance leg (walking) and over the resting leg (standing), a couple of cm.
-    if (bodyBone) bodyBone.position.x += (flat ? .06 : .04) * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .11 * ease.side * loose : 0)) * idle;
+    if (bodyBone) bodyBone.position.x += (flat ? .06 : .04) * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .11 * ease.side * loose : 0)) * idle * (tread ? 0 : 1);
     rotate(parts.abdomen, Z, -(flat ? .009 : .037) * sway * gain + 0.016 * shift * idle);
     rotate(parts.torso, Z, -(flat ? .004 : .012) * sway * gain + 0.014 * shift * idle);
-    rotate(parts.abdomen, X, 0.12 * stairs * walk + 0.012 * breath * idle + .085*drive + .034*brisk*level + (flat ? .06 * level : 0));
+    rotate(parts.abdomen, X, 0.12 * stairs * walk + 0.012 * breath * idle + .085*drive + .034*brisk*level + (flat ? .06 * level * (1 - downhill(slope?.g ?? 0)) - .085 * downhill(slope?.g ?? 0) * level + .03 * level * clampNumber(((slope?.g ?? 0) - .25) / .2, 0, 1) : 0));
     rotate(parts.torso, X, 0.016 * breath * idle - 0.008 * shift * idle);
     // Standing weight shift: the hips settle over one leg and the other knee relaxes
     // (thigh forward, shin back, foot kept flat), swapping sides every few seconds.
@@ -1143,8 +1232,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (loose) settle += (ease.side - settle) * loose;
     rotate(parts.abdomen, Z, 0.022 * settle * idle);
     // The pelvis tilts: the loaded hip rises, the relaxed side drops, so that knee softens while the standing leg stays straight.
-    rotate(bodyBone, Z, (0.03 + .019 * loose) * settle * idle);
-    rotate(parts.abdomen, Z, -(0.03 + .022 * loose) * settle * idle);
+    // Halted on a walk (with the pack, a lead in each hand) he stands square: both knees all but straight.
+    const hipTilt = tread ? 0 : 1;
+    rotate(bodyBone, Z, (0.03 + .019 * loose) * settle * idle * hipTilt);
+    rotate(parts.abdomen, Z, -(0.03 + .022 * loose) * settle * idle * hipTilt);
     // Breathing shows in the chest and shoulders.
     if (loose) {
       rotate(parts.torso, X, -.018 * breath * loose * idle);
@@ -1185,7 +1276,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const toeUp = (expressive ? .24 : .2) * bump(p, 0.25, 0.08) - 0.32 * bump(p, 0.8, 0.09);
       rotate(left ? parts.footL : parts.footR, X, -toeUp * gain);
     }
-    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread);
+    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope);
     // Arms: opposite to the legs. The leash hands keep a bent elbow and swing less.
     root.updateMatrixWorld(true);
     const armWeight = Math.min(1, walk + idle);
@@ -1522,7 +1613,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const smoothStep = (v) => { const u = clampNumber(v, 0, 1); return u * u * (3 - 2 * u); };
   const travel = { ux: 0, uz: 0, turn: 0, onGround: false, cut: false };
   const leadCarry = { k: [0, 0], live: false, rain: 0 };
-  const gaitState = { cycle: 0, lastWalk: null, stride: 92, speed: 1, walkW: 0, stairsW: 0, clock: 0, lastRootY: null, lastDt: 1 / 60, climb: 0 };
+  const gaitState = { cycle: 0, lastWalk: null, stride: 92, speed: 1, walkW: 0, stairsW: 0, grade: 0, flight: null, clock: 0, lastRootY: null, lastDt: 1 / 60, climb: 0 };
 
   const resetFootTracking = () => {
     footState.left = footState.right = null;
@@ -1840,16 +1931,39 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           const flatStride = expressive
             ? (Stride.walkingCycle?.(135 * gaitState.speed) ?? 104) * (1 - .36 * travel.turn)
             : 92;
-          gaitState.stride = flatStride + (198 - flatStride) * gaitState.stairsW;
+          // On the building's flights the cycle shortens with the pace, or an unhurried climb plays in slow motion.
+          const climbStride = clampNumber(135 * gaitState.speed * 1.6, 90, 198);
+          gaitState.stride = flatStride + (climbStride - flatStride) * gaitState.stairsW;
+          // Read the drawn ground a little ahead: downhill he shortens his step, and on a flight takes one tread
+          // a step (a cycle is two treads), each footfall on a tread's middle.
+          let flight = null;
+          if (treads && !treads.feet && travel.onGround) {
+            const read = readGround(treads, root.position.x, root.position.z, travel.ux, travel.uz);
+            gaitState.grade += (read.g - gaitState.grade) * (dtStep > 0 ? 1 - Math.exp(-dtStep * 4 * motionRate) : 1);
+            flight = read.step;
+            // Steps shorten on a slope either way: a long stride uphill is a lunge.
+            if (!flight) gaitState.stride *= (1 - .16 * downhill(gaitState.grade)) * (1 - .35 * clampNumber((gaitState.grade - .08) / .3, 0, 1));
+          } else if (!treads) gaitState.grade = 0;
+          gaitState.flight = flight;
           // Match each footfall to ground travel through 5×. Cap only the
           // high-speed route previews so a step is still visible.
           const playbackGain = expressive ? motionRate / rate : 1;
-          gaitState.cycle = (gaitState.cycle + travelled * playbackGain / gaitState.stride) % 1;
+          if (flight) {
+            // Come into step with the treads within a stride, never going backwards.
+            const span = 2 * flight.run, advance = displacement * playbackGain / span;
+            const want = (root.position.x * travel.ux + root.position.z * travel.uz + STRIKE_AT * span - flight.mid) / span + .25;
+            // Either foot may take any tread, so only the place within one step matters.
+            const off = ((want - gaitState.cycle - advance) % .5 + .75) % .5 - .25;
+            gaitState.stride = span;
+            gaitState.cycle = (gaitState.cycle + advance + clampNumber(off, -.7 * advance, .7 * advance) + 1) % 1;
+          } else gaitState.cycle = (gaitState.cycle + travelled * playbackGain / gaitState.stride) % 1;
         }
         activeAction.time = gaitState.cycle * duration; mixer.update(0);
         cyclePhase = gaitState.cycle;
       } else if (duration > 0) cyclePhase = ((activeAction.time / duration) % 1 + 1) % 1;
     }
+    // On the flights the arms keep time with the footfalls.
+    if (treads?.feet) cyclePhase = gaitState.cycle = treads.feet.phase;
     gaitState.lastWalk = Number.isFinite(walkDistance) ? walkDistance : null;
     const walkTarget = walkingNow ? 1 : 0;
     gaitState.walkW += (walkTarget - gaitState.walkW) * smoothing;
@@ -1909,7 +2023,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
       gait.apply({ carried: leadCarry.k, shade: leadCarry.rain, mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
-        cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
+        cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
     // Bodyweight exercise: the pose comes from avatar_exercise.js; legs, trunk and head here, the arms right after.
     const exPose = exercise?.pose && !seated ? exercise.pose : null;

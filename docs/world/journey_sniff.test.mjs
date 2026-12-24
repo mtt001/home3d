@@ -13,7 +13,7 @@ test('outdoor sniff stops alternate dogs and hold the party in place',()=>{
     assert.equal(stop.dog,i%2);
     // every earlier stop (the other sniffs, and once a walk the pick-up) has held the party that long
     const delay=s.stops.filter(v=>v.distance<stop.distance).reduce((n,v)=>n+v.duration,0);
-    const start=s.start+stop.distance/s.length*s.moveDuration+delay;
+    const start=s.start+s.pace.timeAt(stop.distance)+delay;
     const a=j.seek(start+.2),b=j.seek(start+1.4);
     assert.equal(a.sniff.dog,i%2);
     assert.deepEqual(a.position,b.position);
