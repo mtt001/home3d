@@ -581,6 +581,9 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
       let tries=0;
       const go=()=>{
         if(busy())return leave();
+        // Just opened: nobody is welcomed before the room is on screen, or it all happens unseen.
+        const shown=globalThis.document?.documentElement?.dataset;
+        if(shown&&!shown.home3dDrawn&&tries++<300)return void setTimeout(go,100);
         // From the walk's own page the dogs are still on their way in: wait for them.
         if((!fpv.playOwner||!brain()||brain().guiding||!fpv.playHand)&&tries++<300)return void setTimeout(go,100);
         // Coming back through the door he is to be seen: third person, once the walk has let go of the camera.

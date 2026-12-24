@@ -70,8 +70,9 @@ html.home3d-wide #t3d .home3d-wide-controls{flex-wrap:wrap;flex-basis:auto}
 #stage.grouped .home-dock .tools #bcompare{width:auto!important;max-width:150px}
 #stage .command-stack .cycle{pointer-events:auto}
 #stage[data-immersive] .command-stack{visibility:visible}
-/* Before the first picture only the boot note speaks: the status pill shares its place. */
-html:not([data-home3d-drawn]) #stage .home-status{display:none}
+/* Before the first picture only the boot note speaks: the status pill and the command card share its
+   place (the welcome's card lay over the note, and all one saw was plain grey). */
+html:not([data-home3d-drawn]) #stage :is(.home-status,.command-stack){display:none}
 #stage .home-boot[data-failed]:after{display:none}
 #t3d .home3d-furniture-heading,#t3d .home3d-more>summary,#t3d .home3d-more-popup summary{min-height:44px;box-sizing:border-box}
 #t3d .home3d-furniture-count{color:#465969}

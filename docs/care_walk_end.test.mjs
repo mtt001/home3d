@@ -108,3 +108,32 @@ test('what is started while the welcome loads is not broken off by it',{skip},as
   }finally{Object.assign(globalThis,{setTimeout:saved.timeout,localStorage:saved.store,document:saved.doc,setInterval:saved.interval,
     addEventListener:saved.add,removeEventListener:saved.remove});}
 });
+
+test('nobody is welcomed before the room is on screen: it waits for the first picture',{skip},async()=>{
+  const T=await import(modulePath.startsWith('/')?'file://'+modulePath:modulePath);
+  const {installCare}=await import('./dog_care.js');
+  const saved={timeout:globalThis.setTimeout,store:globalThis.localStorage,doc:globalThis.document,interval:globalThis.setInterval};
+  const later=[];
+  globalThis.setTimeout=run=>(later.push(run),0);globalThis.setInterval=()=>0;
+  globalThis.localStorage={getItem:()=>String(Date.now()-5*3600e3),setItem(){}};
+  const shown={};
+  globalThis.document={hidden:false,addEventListener(){},createElement:()=>({style:{},append(){}}),documentElement:{dataset:shown},
+    body:{classList:{contains:()=>false},matches:()=>false}};
+  try{
+    const placed=[];
+    const fpv={active:true,openLife(){},setActive(){},placeOwner:p=>placed.push(p),playOwner:{x:905,y:560,yaw:0},playHand:{},
+      setPlayActor(){},stopOwner(){},walkOwner:()=>()=>{}};
+    installCare({T,host:{append(){},dataset:{},querySelector:()=>null},scene:new T.Scene(),groups:new Map(),cx:0,cy:0,fpv,play:null,
+      brain:()=>({poses:[],playMove(){},playEnd(){}}),clock:()=>new Date(Date.UTC(2026,11,24,7))});
+    for(let i=0;i<20&&later.length;i++)later.shift()();
+    assert.equal(placed.length,0,'still loading');
+    shown.home3dDrawn='true';
+    while(later.length)later.shift()();
+    assert.equal(placed.length,1,'once the room is seen');
+  }finally{Object.assign(globalThis,{setTimeout:saved.timeout,localStorage:saved.store,document:saved.doc,setInterval:saved.interval});}
+});
+test('before the first picture nothing but the status-free boot note is in its place',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const css=readFileSync(new URL('./indoor_ui.css',import.meta.url),'utf8');
+  assert.match(css,/html:not\(\[data-home3d-drawn\]\) #stage :is\(\.home-status,\.command-stack\)\{display:none\}/);
+});
