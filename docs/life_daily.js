@@ -252,7 +252,9 @@ export function dailyRig(T, root, arms, model) {
       palm.z -= 3 * Math.sin(Math.PI * beat.raise);
     }
     rot.copy(wrapR).premultiply(tilt);
-    reach('R', palm, rot, w, { relax: 0.35, tuck: 0.5 * weight });
+    // The wrist alignment axis reverses near the lips. Ease out the
+    // redundant elbow swivel before the rim gets there, keeping the grip.
+    reach('R', palm, rot, w, { relax: 0.35 * (1 - smooth(beat.raise * 1.4)), tuck: 0.5 * weight });
     arms.grip('R', 0.62 * w);
     frame.grasp(arms, w, w);
     const held = palmAt('R', a);

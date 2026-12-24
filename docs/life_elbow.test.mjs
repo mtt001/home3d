@@ -85,3 +85,20 @@ test('4C coffee and brushing: left elbow does not snap during repeated cycles', 
   }
   console.log(jumps);
 });
+
+test('drink: right elbow eases out of the final reach', { skip }, async t => {
+  const { avatar, THREE: T, bone } = await load();
+  const spot = station('drink', items, nav, nav.spawn());
+  const elbow = bone('lowerarmr'), now = new T.Vector3(), prior = new T.Vector3();
+  let max = 0, at = 0;
+  for (let frame = 0; frame <= 18 * 60; frame++) {
+    const seconds = frame / 60;
+    avatar.update({ x: spot.end.x, z: spot.end.y, yaw: spot.yaw, visible: true, dt: 1/60,
+      life: { ...spot, id:'drink', choreography:true, weight:1, t:seconds } });
+    elbow.getWorldPosition(now);
+    if (seconds >= 0.1 && now.distanceTo(prior) > max) { max = now.distanceTo(prior); at = seconds; }
+    prior.copy(now);
+  }
+  t.diagnostic('drink: '+max+' cm at '+at+' s');
+  assert.ok(max > 0 && max < 3);
+});
