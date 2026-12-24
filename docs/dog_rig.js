@@ -1591,7 +1591,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       body.updateWorldMatrix(true,true);
       // The bow takes the chest down to the floor, not through it.
       let chest=Infinity;
-      for(const mesh of body.children)if(mesh.isMesh&&mesh.layers.mask)chest=Math.min(chest,minLegY(mesh));
+      for(const mesh of body.children)if(mesh.name==='sculpt-body'||mesh.isMesh&&mesh.layers.mask)chest=Math.min(chest,minLegY(mesh));
       if(axis>0&&chest<floor-.6){body.position.y+=(floor-.6-chest)/axis;body.updateWorldMatrix(true,true);}
       for(const leg of legs){
         const weight=leg===trailing?smoothstep(0,.5,poseBlend.trail):smoothstep(0,.5,poseBlend.elbow);
