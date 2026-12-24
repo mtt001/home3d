@@ -149,3 +149,18 @@ test('the quilt never goes into the mattress', { skip }, async () => {
     }
   }
 });
+
+test('the washing is thin cloth: each garment at most 4 cm front to back', { skip }, async () => {
+  const { avatar, THREE: T } = await load();
+  await warm(avatar);
+  const s = station('laundry'), stop = s.stops[1], scene = avatar.root.parent;
+  avatar.update({ x: stop.end.x, z: stop.end.y, yaw: stop.yaw, visible: true, dt: 0.1,
+    life: { ...s, leg: 1, t: stop.at + 2, weight: 1, choreography: true } });
+  const line = scene.getObjectByName('house-wash');
+  for (let n = 0; n < 3; n++) {
+    const cloth = line.getObjectByName('wash-' + n).children[0].children[1];
+    cloth.geometry.computeBoundingBox();
+    const size = cloth.geometry.boundingBox.getSize(new T.Vector3());
+    assert.ok(size.z <= 4, `wash-${n} is ${size.z.toFixed(1)} cm thick`);
+  }
+});

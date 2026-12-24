@@ -10,9 +10,11 @@ const ramp = (t, a, b) => smooth((t - a) / (b - a));
 
 /** A padded piece of cloth: two faces joined round the edge, thin there and full inside.
  *  `at(u, v, p)` gives the middle surface and half thickness as [x, y, z, half]. */
-function sheet(out, nx, ny, at, flat = false) {
+function sheet(out, nx, ny, at, flat = false, tone = null) {
   const front = [], back = [], p = [0, 0, 0, 0];
+  let shade = 1;
   const push = (side) => {
+    if (tone !== null) out.color.push(shade, shade, shade);
     out.position.push(p[0], p[1] + (flat ? side * p[3] : 0), p[2] + (flat ? 0 : side * p[3]));
     return out.position.length / 3 - 1;
   };
@@ -20,10 +22,12 @@ function sheet(out, nx, ny, at, flat = false) {
     for (let i = 0; i <= nx; i++) {
       const edge = i === 0 || j === 0 || i === nx || j === ny;
       at(i / nx, j / ny, p);
-      // Rounded: full thickness a little way in from the hem.
-      p[3] *= Math.sqrt(Math.min(1, Math.min(i, nx - i, j, ny - j) / 1.6));
-      front.push(push(edge ? 0 : 1));
-      back.push(edge ? front.at(-1) : push(-1));
+      // Rounded: full thickness a little way in from the hem. A garment keeps its thin edge.
+      if (tone === null) p[3] *= Math.sqrt(Math.min(1, Math.min(i, nx - i, j, ny - j) / 1.6));
+      // The lowest row is the hem: a shade darker.
+      if (tone !== null) shade = tone * (j === ny ? 0.72 : 1);
+      front.push(push(edge && tone === null ? 0 : 1));
+      back.push(edge && tone === null ? front.at(-1) : push(-1));
     }
   }
   for (let j = 0; j < ny; j++) {
@@ -38,37 +42,48 @@ function sheet(out, nx, ny, at, flat = false) {
 function geometryOf(T, out) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(out.position, 3));
+  if (out.color?.length) g.setAttribute('color', new T.Float32BufferAttribute(out.color, 3));
   g.setIndex(out.index);
   g.computeVertexNormals();
   return g;
 }
 
-// Below the hanger (hook top at 0, shoulders at -8.5): a towel over the bar, a shirt, trousers.
+// Below the hanger (hook top at 0, shoulders at -8.5): a towel over the bar, a shirt with its
+// sleeves hanging and a collar, trousers by the waistband with daylight between the legs.
+// Thin cloth, about 1 cm, in soft upright folds: nowhere more than 3 cm front to back.
+// A panel: [nx, ny, at, tone].
+const folds = (u, v, n, at = 0) => 0.9 * Math.sin(u * n + at) * (0.25 + 0.75 * v);
 const GARMENTS = [
-  { color: 0x57a7a0, width: 28, length: 50, panels: [[14, 18, (u, v, p) => {
-    p[0] = (u - 0.5) * 28 * (1 + 0.05 * v); p[1] = -8 - 46 * v - 1.6 * Math.sin(u * 9) * v ** 6;
-    p[2] = 1.9 * Math.sin(u * 13) * v; p[3] = 1.3;
-  }]] },
-  { color: 0xd9664a, width: 30, length: 46, panels: [
-    [14, 18, (u, v, p) => {
+  { color: 0x86a39a, width: 28, length: 50, panels: [[16, 12, (u, v, p) => {
+    p[0] = (u - 0.5) * 28; p[1] = -8 - 46 * v; p[2] = folds(u, v, 13); p[3] = 0.55;
+  }, 1]] },
+  { color: 0xa9705e, width: 34, length: 46, panels: [
+    [14, 12, (u, v, p) => {
       const neck = 5 * Math.max(0, 1 - Math.abs(u - 0.5) / 0.2) * Math.max(0, 1 - v * 7);
-      p[0] = (u - 0.5) * (v < 0.14 ? 31 : 26 + 3 * v);
-      p[1] = -8 - neck - 2.5 * Math.abs(u - 0.5) * (1 - v) - 42 * v - 1.3 * Math.sin(u * 11) * v ** 5;
-      p[2] = 1.6 * Math.sin(u * 10 + 1) * v; p[3] = 1.5;
-    }],
-    ...[-1, 1].map((s) => [6, 8, (u, v, p) => {
-      const along = 19 * v, across = (u - 0.5) * (10 - 2.5 * v) * s;
-      p[0] = s * (13 + 0.52 * along) + across * 0.85; p[1] = -10.5 - 0.85 * along + across * 0.52 * s;
-      p[2] = 0.8 * Math.sin(v * 5); p[3] = 1.2;
-    }]),
+      p[0] = (u - 0.5) * (25 + 1.5 * v); p[1] = -8.5 - neck - 4 * Math.abs(u - 0.5) * Math.max(0, 1 - 3 * v) - 42 * v;
+      p[2] = folds(u, v, 10, 1); p[3] = 0.5;
+    }, 1],
+    // Sleeves straight down beside the body, a finger's width apart from it.
+    ...[-1, 1].map((s) => [4, 9, (u, v, p) => {
+      p[0] = s * (15.8 + 1.2 * v) + (u - 0.5) * (6.4 - 1.4 * v); p[1] = -10.5 - 25 * v - 1.5 * s * (u - 0.5) * (1 - v);
+      p[2] = folds(u, v, 3, s) - 0.3; p[3] = 0.5;
+    }, 0.93]),
+    // The collar: two turned-down points, lighter than the cloth.
+    ...[-1, 1].map((s) => [3, 2, (u, v, p) => {
+      p[0] = s * (1 + 6 * u); p[1] = -10.5 - 3.5 * (1 - u) - (4.2 - 2.6 * u) * v;
+      p[2] = 1.25 + folds(0.5, 0, 10, 1); p[3] = 0.25;
+    }, 1.28]),
   ] },
-  { color: 0x3f5578, width: 26, length: 56, panels: [
-    [12, 4, (u, v, p) => { p[0] = (u - 0.5) * 25; p[1] = -8 - 10 * v; p[2] = 0; p[3] = 1.7; }],
-    ...[-1, 1].map((s) => [6, 16, (u, v, p) => {
-      p[0] = s * (6.6 + 1.6 * v) + (u - 0.5) * (11.6 - 2.6 * v);
-      p[1] = -16 - 40 * v - 1.2 * Math.sin(u * 6 + s) * v ** 6;
-      p[2] = 1.3 * Math.sin(v * 7 + s) * v; p[3] = 1.4;
-    }]),
+  { color: 0x525d6e, width: 24, length: 56, panels: [
+    [10, 2, (u, v, p) => { p[0] = (u - 0.5) * 23; p[1] = -8.5 - 5 * v; p[2] = 0; p[3] = 0.8; }, 0.82],
+    [10, 3, (u, v, p) => {
+      p[0] = (u - 0.5) * (23 + v); p[1] = -13.5 - 6.5 * v * (1 - 0.6 * Math.max(0, 1 - Math.abs(u - 0.5) / 0.12));
+      p[2] = folds(u, v, 6) * 0.4; p[3] = 0.55;
+    }, 1],
+    ...[-1, 1].map((s) => [6, 14, (u, v, p) => {
+      p[0] = s * (6.3 + 1.9 * v) + (u - 0.5) * (10.4 - 2.6 * v); p[1] = -18 - 38 * v;
+      p[2] = folds(u, v, 4, s) + 0.25 * Math.sin(v * 9 + s); p[3] = 0.55;
+    }, 1]),
   ] },
 ];
 // The hanger: a hook, two shoulders and the bar, one bent wire.
@@ -115,11 +130,11 @@ export function houseChores(T, k) {
     });
     part(swing, wire, 0xb9bec6, 0, 0, 0, { metalness: 0.7 });
     const body = made(n, () => {
-      const out = { position: [], index: [] };
-      for (const [nx, ny, at] of spec.panels) sheet(out, nx, ny, at);
+      const out = { position: [], index: [], color: [] };
+      for (const [nx, ny, at, tone] of spec.panels) sheet(out, nx, ny, at, false, tone);
       return geometryOf(T, out);
     });
-    const mesh = part(swing, body, spec.color, 0, 0, 0, { side: T.DoubleSide, roughness: 0.9 });
+    const mesh = part(swing, body, spec.color, 0, 0, 0, { side: T.DoubleSide, roughness: 0.95, vertexColors: true });
     // A little sway on the pole, only while it is being drawn.
     if (sway) mesh.onBeforeRender = () => { swing.rotation.x = 0.06 * Math.sin(performance.now() * 0.0015 + n * 2.1); };
     g.userData.n = n;
