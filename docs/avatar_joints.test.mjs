@@ -81,3 +81,23 @@ test('no helper bone of the sleeves or trousers jumps in any activity', { skip }
   }
   assert.deepEqual(jumps, []);
 });
+
+test('the left sleeve does not roll over when eating is ended by another order', { skip }, async t => {
+  const { avatar, bone } = await load();
+  avatar.hide(); t.after(() => avatar.hide());
+  const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  applyKitchenPhoto(model.furniture);
+  const nav = createNav(model, () => model.furniture);
+  const p = station('eat', model.furniture, nav, nav.spawn());
+  const life = { ...p, id: 'eat', weight: 1, choreography: true, t: 0 };
+  const sleeve = bone('lowerarml').children.find(n => n.name === 'forearm-twist-l-3');
+  let time = 0, before, worst = 0;
+  const step = () => { avatar.update({ visible: true, dt: 1 / 30, time: time += 1 / 30, x: p.end.x, z: p.end.y, yaw: p.yaw || 0, seated: !!p.seat, life });
+    avatar.root.updateMatrixWorld(true); };
+  for (let i = 0; i < 75; i++) { life.t = 8 + i / 30; step(); }
+  for (let i = 1; i <= 12; i++) {
+    before = sleeve.quaternion.clone(); life.weight = 1 - i / 12; life.t += 1 / 30; step();
+    worst = Math.max(worst, sleeve.quaternion.angleTo(before) * 180 / Math.PI);
+  }
+  assert.ok(worst < 25, `the sleeve turned ${worst.toFixed(0)} degrees in one frame`);
+});
