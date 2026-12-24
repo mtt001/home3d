@@ -379,3 +379,9 @@ test('a list waits out the welcome at the door, and marks itself so no other wel
     assert.equal(h.ctx.stage.dataset.homeList,undefined);
   }finally{delete globalThis.document;}
 });
+
+test('an order says whether it needs him or the dogs',()=>{
+  const h=house(),heard=[],was=globalThis.dispatchEvent;
+  globalThis.dispatchEvent=e=>{if(e.type==='home3d:order')heard.push(e.moves);return true;};
+  try{h.say('開燈');h.say('喝水');assert.deepEqual(heard,[false,true]);}finally{globalThis.dispatchEvent=was;}
+});

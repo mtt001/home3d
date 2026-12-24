@@ -111,3 +111,29 @@ test('after midnight, edits to the coming day leave last night alone',()=>{
     assert.equal(storyAt(now+3.5*3600000)[1],'sleep');
   }
 });
+test('a later bedtime keeps the brushing just before bed; the quiet row before fills the gap',()=>{
+  fresh();
+  const at=t=>Date.parse('2026-12-24T'+t+':00+08:00'),id=t=>storyAt(at(t))[1];
+  move(keyOf(storyDay.find(r=>r[1]==='sleep')),22.5,at('21:00'));
+  assert.deepEqual(['21:50','22:10','22:20','22:40'].map(id),['tv','tv','brush','sleep']);
+});
+test('the earliest 熄燈 counts when one is added before the routine one',()=>{
+  fresh();
+  const at=t=>Date.parse('2026-12-24T'+t+':00+08:00'),id=t=>storyAt(at(t))[1];
+  add('sleep','熄燈',21.5,at('21:00'));
+  assert.deepEqual(['21:20','21:40','21:50','22:10'].map(id),['brush','sleep','sleep','sleep']);
+});
+test('恢復 on a row the bedtime leaves out brings it back',()=>{
+  fresh();
+  const now=Date.parse('2026-12-24T12:00:00+08:00'),tv=keyOf(storyDay.find(r=>r[1]==='tv'));
+  move(keyOf(storyDay.find(r=>r[1]==='sleep')),19.5,now);
+  const state=()=>listing(now,'').find(r=>r.key===tv).state;
+  assert.equal(state(),'skip');
+  skip(tv,false,now);
+  assert.notEqual(state(),'skip');
+  assert.equal(storyAt(now+8.2*3600000)[1],'tv');
+  // Skipped by him before the bedtime moved: one 恢復 is still enough.
+  fresh();
+  skip(tv,true,now);move(keyOf(storyDay.find(r=>r[1]==='sleep')),19.5,now);skip(tv,false,now);
+  assert.notEqual(state(),'skip');
+});

@@ -69,7 +69,7 @@ export function createOrbit({canvas, enabled = () => true, onTap}) {
     /** The remembered zoom, 1 for none. */
     keep(value) { state.kept = Number.isFinite(value) && value > 0 ? clamp(value, MIN_SCALE, MAX_SCALE) : 1; },
     get total() { return clamp(state.kept * state.scale, MIN_SCALE, MAX_SCALE); },
-    pan(dx, dy) { const k = 0.9 / (state.kept * state.scale); state.panX = clamp(state.panX - dx * k, -300, 300); state.panY = clamp(state.panY + dy * k, -80, 220); }, zoom(factor) { if (Number.isFinite(factor) && factor > 0) state.scale = clamp(state.scale * factor, MIN_SCALE, MAX_SCALE); }};
+    pan(dx, dy) { const k = 0.9 / orbit.total; state.panX = clamp(state.panX - dx * k, -300, 300); state.panY = clamp(state.panY + dy * k, -80, 220); }, zoom(factor) { if (Number.isFinite(factor) && factor > 0) state.scale = clamp(state.scale * factor, MIN_SCALE, MAX_SCALE); }};
   return orbit;
 }
 

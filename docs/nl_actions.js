@@ -372,15 +372,27 @@ export function pressButton({kind,value},ctx,ticket){
   ticket.done();
 }
 
+/** The walk's own 結束; while it still loads, the loading panel's 取消 (journey_player.js). After that
+ * panel has closed there is nothing to press, so 結束 is pressed as soon as the walk is up. */
+export function stopWalk(page=globalThis.document,later=globalThis.setTimeout){
+  const c=page?.body?.classList;
+  if(c?.contains('journey-active'))return page.querySelector?.('.journey-transport button:last-child')?.click();
+  if(!c?.contains('journey-starting'))return;
+  page.querySelector?.('.journey-loading button')?.click();
+  let left=600;   // a minute at most
+  const wait=()=>{
+    if(c.contains('journey-active'))page.querySelector?.('.journey-transport button:last-child')?.click();
+    else if(c.contains('journey-starting')&&--left>0)later(wait,100);
+  };
+  later(wait,100);
+}
+
 export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
   // 停止 is never refused, and ends a walk too, whether or not a plan started it.
   if(kind==='stop')return command('stop',label,t=>{
     command.cancelAll(t);fpv.stopOwner?.();
-    const page=globalThis.document;
-    if(page?.body?.classList?.contains('journey-active'))page.querySelector?.('.journey-transport button:last-child')?.click();
-    // Still loading: the loading panel's own 取消 (journey_player.js).
-    else if(page?.body?.classList?.contains('journey-starting'))page.querySelector?.('.journey-loading button')?.click();
+    stopWalk();
     t.done();
   });
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
