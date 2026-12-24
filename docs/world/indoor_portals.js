@@ -120,7 +120,7 @@ export function createIndoorPortals(T,{model,cx,cy,root,enabled=()=>true,shell=(
   const frusta=openings.map(()=>new T.Frustum());
   const masked=[],masks=[],stamps=new WeakMap(),solid=new WeakSet();
   let open=0,budget=0;
-  const splits=new WeakMap(),shown=[],added=[],lods=[];
+  const splits=new WeakMap(),shown=[],lods=[];
 
   // The screen rectangle of one opening, as a frustum narrowed to it.
   function portal(box,camera){
@@ -195,7 +195,7 @@ export function createIndoorPortals(T,{model,cx,cy,root,enabled=()=>true,shell=(
       split.made=split.version();split.geometry=g;split.signature=null;
       const proxy=split.proxy;
       proxy.userData.standIn=true;proxy.userData.of=o;proxy.layers.mask=0;proxy.frustumCulled=false;proxy.matrixAutoUpdate=false;
-      splits.set(o,split);added.push([o,proxy]);
+      splits.set(o,split);
     }
     const list=split.cells.filter(cell=>seen(grown.copy(cell.box).expandByScalar(REACH)));
     if(list.length===split.cells.length&&!o.userData.indoorGeometry)return;
@@ -203,14 +203,11 @@ export function createIndoorPortals(T,{model,cx,cy,root,enabled=()=>true,shell=(
     if(signature!==split.signature){split.signature=signature;split.write(list);}
     shown.push([o,split.proxy]);
   }
+  // The parents are changed after the walk over them, not during it.
   function swap(){
-    for(const [o,proxy] of added){
+    for(const [o,proxy] of shown){
       proxy.matrix.copy(o.matrix);proxy.renderOrder=o.renderOrder;proxy.receiveShadow=o.receiveShadow;
       proxy.onBeforeRender=o.onBeforeRender;o.parent.add(proxy);proxy.updateMatrixWorld(true);
-    }
-    added.length=0;
-    for(const [o,proxy] of shown){
-      if(!proxy.parent)continue;
       proxy.layers.mask=o.layers.mask;proxy.visible=true;
       masks.push(o.layers.mask);masked.push(o);o.layers.mask=0;
     }

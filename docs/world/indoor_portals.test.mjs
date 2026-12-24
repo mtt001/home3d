@@ -88,6 +88,8 @@ test('a heavy mesh and a heavy set of instances draw only the cells a window sho
   portals.end();
   assert.deepEqual([mesh.layers.mask,trees.layers.mask,trees.count,mesh.geometry],[1,1,20,g]);
   assert.ok(drawn.every(o=>o.layers.mask===0),'stand-ins never show outside the pass');
+  portals.begin(camera);                              // and they are back for every later frame
+  assert.equal(root.children.filter(o=>o.layers.mask!==0&&o.userData.standIn).length,2);portals.end();
   // Outside the flat nothing is narrowed.
   camera.position.set(783-cx,1000,190-cy);camera.updateMatrixWorld();
   assert.equal(portals.begin(camera),0);assert.equal(mesh.layers.mask,1);portals.end();
