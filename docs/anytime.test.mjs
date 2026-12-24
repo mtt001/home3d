@@ -1,13 +1,13 @@
 // Owner 12/25: 「如果是user點擊要求做的， 不受時間約束， 任何時間都可以」. Hours only decide what is done unasked.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createLife,storyDay} from './owner_life.js';
+import {createLife,storyDay,storyAt} from './owner_life.js';
 import {HOUSE,allowed,refused} from './life_house.js';
 import {episodes,add,edited} from './day_edits.js';
 
 const at=hour=>Date.UTC(2026,11,25)+(hour-8)*3600000;
 globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};
-const make=clock=>createLife({host:{append(){},dataset:{}},begin:()=>({}),stop(){},clock});
+const make=clock=>createLife({host:{append(){},dataset:{}},begin:id=>({id}),stop(){},clock,select:storyAt});
 const IDS=[...new Set([...storyDay.map(r=>r[1]),...Object.keys(HOUSE),'water','towel','drink'])];
 
 test('every scene he can be asked for starts at 22:30 and 02:00',()=>{
