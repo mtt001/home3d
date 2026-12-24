@@ -220,7 +220,7 @@ const yogaStarts = new Map();
 { let at = 0; for (const m of YOGA) { yogaStarts.set(m.id, at); at += m.seconds; } }
 export const isYoga = id => yogaStarts.has(id);
 // Floor work, in yoFloor's own seconds: going down from DOWN, coming back up from UP to STOOD.
-const DOWN = 1, UP = 45, STOOD = 53;
+const DOWN = 1, UP = 45, STOOD = 53, RESTING = 26;
 const KNEEL = {f:65, u:36};   // hip sockets over the knees on all fours
 
 function buildYoga() {
@@ -275,26 +275,31 @@ function buildYoga() {
   put(y.body,6,{trunk:1.38, pf:DIMS.hipF-14, pu:H-4, spineBend:-.2, headUp:.3}); both(y,6,13,17,46);
   put(y.body,9.5,{trunk:1.36, spineBend:-.22, headUp:.32}); both(y,9.5,13,17,46);
   put(y.body,11.5,{trunk:1.75, pu:H-7, spineBend:.7, headUp:-.1}); both(y,11.5,15,29,20);
+  put(y.body,12.75,{trunk:.9, pf:DIMS.hipF-9, pu:H-2.5, spineBend:.25}); both(y,12.75,24,38,70);
   put(y.body,14,{trunk:0, pf:DIMS.hipF, pu:H, spineBend:0, headUp:0}); hangAt(y,14);
 
   y = sets.yoWarrior;
+  // The stance: the front foot steps out and the other slides back onto its ball, the heel up.
+  const AHEAD = DIMS.feetF + 56, BACK = .55, BEHIND = DIMS.feetF - 30, backHome = toePlant(0);
+  const behind = {toe:BACK, pin:0, u:footU(BACK), f:BEHIND}, carried = {toe:BACK*.5, pin:0, u:footU(BACK*.5)+9, f:DIMS.feetF-13};
   for (const [i, t0] of [[0,0],[1,14]]) {
     const other = 1-i, side = i?-1:1;
-    // Weight onto the other leg, a long step forward, sink, arms up; then back the same way.
+    // Weight onto the other leg, a long step forward, the other foot back, sink, arms up; then home the same way.
     put(y.body,t0+1,{shift:-side*7, pu:H-2, pf:DIMS.hipF, trunk:0, spineBend:0, headUp:0});
-    feet(y,i,t0+1,{f:DIMS.feetF, u:A, pin:0}); feet(y,i,t0+2,{f:DIMS.feetF+30, u:A+10}); feet(y,i,t0+3.2,{f:DIMS.feetF+62, u:A});
-    feet(y,i,t0+10.5,{f:DIMS.feetF+62, u:A}); feet(y,i,t0+11.8,{f:DIMS.feetF+30, u:A+10}); feet(y,i,t0+13,{f:DIMS.feetF, u:A});
-    feet(y,other,t0+2.4,toePlant(0)); feet(y,other,t0+4.6,toePlant(.75));
-    feet(y,other,t0+9.6,toePlant(.75)); feet(y,other,t0+11.6,toePlant(0));
+    feet(y,i,t0+1,{f:DIMS.feetF, u:A, pin:0}); feet(y,i,t0+2,{f:DIMS.feetF+30, u:A+10}); feet(y,i,t0+3.2,{f:AHEAD, u:A});
+    feet(y,i,t0+10.8,{f:AHEAD, u:A}); feet(y,i,t0+11.2,{f:DIMS.feetF+48, u:A+8}); feet(y,i,t0+12,{f:DIMS.feetF+30, u:A+10}); feet(y,i,t0+13.2,{f:DIMS.feetF, u:A});
+    feet(y,other,t0+3.3,backHome); feet(y,other,t0+4,carried); feet(y,other,t0+4.8,behind);
+    feet(y,other,t0+9.4,behind); feet(y,other,t0+10.1,carried); feet(y,other,t0+10.8,backHome);
     hangAt(y,t0+1.5);
-    put(y.body,t0+3.4,{shift:0, pf:DIMS.hipF+24, pu:H-9, trunk:.08});
+    put(y.body,t0+3.4,{shift:0, pf:DIMS.hipF+20, pu:H-10, trunk:.08});
     both(y,t0+3.6,30,26,120);
-    put(y.body,t0+5.4,{pf:DIMS.hipF+32, pu:H-18, trunk:0, spineBend:-.12, headUp:.1});
-    both(y,t0+5.6,13,DIMS.hipF+40,170,reachUp);
-    put(y.body,t0+8.8,{pf:DIMS.hipF+33, pu:H-19, spineBend:-.16, headUp:.12});
-    both(y,t0+8.8,13,DIMS.hipF+40,170,reachUp);
-    both(y,t0+10.5,32,DIMS.hipF+36,118);
-    put(y.body,t0+10.5,{pf:DIMS.hipF+22, pu:H-9, spineBend:0, headUp:0});
+    put(y.body,t0+5.4,{pf:DIMS.hipF+25, pu:H-22, trunk:0, spineBend:-.12, headUp:.1});
+    both(y,t0+5.6,13,DIMS.hipF+33,166,reachUp);
+    put(y.body,t0+8.8,{pf:DIMS.hipF+26, pu:H-23, spineBend:-.16, headUp:.12});
+    both(y,t0+8.8,13,DIMS.hipF+33,166,reachUp);
+    both(y,t0+10.3,32,DIMS.hipF+28,116);
+    put(y.body,t0+10.3,{pf:DIMS.hipF+20, pu:H-10, spineBend:0, headUp:0});
+    put(y.body,t0+10.9,{pf:DIMS.hipF+20, pu:H-10});
     put(y.body,t0+12,{shift:-side*7, pf:DIMS.hipF+4, pu:H-3});
     hangAt(y,t0+12.6);
     put(y.body,t0+14,{shift:0, pf:DIMS.hipF, pu:H, trunk:0});
@@ -304,7 +309,7 @@ function buildYoga() {
   for (const [i, t0] of [[0,0],[1,14]]) {
     const side = i?-1:1;
     const home = {s:side*DIMS.feetS, f:DIMS.feetF, u:A, toe:0};
-    const perch = {s:-side*3, f:DIMS.feetF+3, u:30, toe:.55};
+    const perch = {s:-side*11, f:DIMS.feetF+3, u:30, toe:.55};   // against the inside of the standing calf
     put(y.body,t0+1.6,{shift:-side*12, pu:H-.5, kneeOut:.12});
     put(y.body,t0+4,{shift:-side*13, kneeOut:1.3});
     feet(y,i,t0+1.6,home); feet(y,i,t0+2.6,{s:side*9, f:DIMS.feetF+2, u:18, toe:.4});
@@ -383,18 +388,21 @@ export function yogaPose(o, move, t) {
   }
   return o;
 }
-/** Where to run the clock to get him off the floor from `t` seconds into `move`; null when he is on his feet. */
+/** The shortest natural way off the floor from `t` seconds into `move`; null when he is on his feet. Where the
+ *  clock itself leads straight up it is run there (`time`); from all fours or a rest he eases into the low crouch
+ *  and stands, without replaying the poses in between (`keys`: seconds taken, clock time of the pose reached). */
 export function yogaExit(move, t) {
   if (move.id !== 'yoFloor' || t <= DOWN || t >= STOOD) return null;
-  const to = t < UP ? DOWN : STOOD;
-  // On all fours or lower, first back to all fours; the rest of the way is the way he came.
-  const down = DOWN+7;
-  const path = to === DOWN && t > down ? [t, down, DOWN] : [t, to];
-  const length = path.length === 3 ? Math.min(1.5, (t-down)/6) + 4 : Math.abs(to-t)/1.6;
-  const first = path.length === 3 ? length - 4 : length;
-  return {duration:length, time:elapsed => path.length === 3
-    ? elapsed < first ? t + (down-t)*elapsed/first : down + (DOWN-down)*Math.min(1,(elapsed-first)/4)
-    : t + (to-t)*Math.min(1, elapsed/length)};
+  const run = (to, pace) => {
+    const duration = Math.max(1.5, Math.min(2.2, Math.abs(to-t)/pace));
+    return {duration, time:elapsed => t + (to-t)*Math.min(1, elapsed/duration)};
+  };
+  const crouch = DOWN+2.4;
+  if (t <= crouch) return run(DOWN, 1.6);
+  if (t >= UP+2.8) return run(STOOD, 3);
+  // Sitting back on his heels (child's pose) he comes forward to all fours first.
+  const keys = t > RESTING && t < UP ? [[.55, DOWN+7], [.9, crouch], [.85, DOWN]] : [[1, crouch], [.9, DOWN]];
+  return {duration:keys.reduce((n, [seconds]) => n+seconds, 0), keys};
 }
 
 const YOGA_CUES = {

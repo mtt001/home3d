@@ -418,3 +418,8 @@ No external assets.
 - Whines: "Sad Dog 1.wav" from "dog sounds" by pauliuw, OpenGameArt, https://opengameart.org/content/dog-sounds
 - License: CC0 for all three. Downloaded 2026-12-22 with the owner's approval.
 - Changes: trimmed, high-passed, noise-reduced (whines), peak-normalised, joined into one mono 64 kbps MP3. `jrt_voice.js` plays each clip by offset; 莎拉 plays at a higher rate.
+
+## `docs/assets/couplet_2027.webp` (2027 spring couplet 八方吉羊) · 2026-12-24
+- Source: picture supplied by the owner of the spring couplet given out by the Office of the President, Republic of China (Taiwan). Calligraphy, signatures and emblem belong to their makers; shown here unchanged as the owner's own wall decoration.
+- Changes: cropped to the couplet; plain red paper restored where envelopes covered it.
+- `docs/assets/card_2027.webp`: the 2027 New Year card with three sheep from the same picture, cropped and enlarged.

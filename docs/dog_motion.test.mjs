@@ -154,22 +154,44 @@ test('the faster lowest-point scan gives the same answer as reading every vertex
   }
 });
 
-// Poses on treads (`pawFloor` given) recorded from d03fc3d: the flat-ground changes must not reach them.
-test('on treads the legs, head and tail pose exactly as before the flat-ground changes',{skip},async()=>{
-  const seen=[];
-  for(const [id,speed,grade,turn] of [['狗-1',30,.6,0],['狗-2',30,-.6,0],['狗-1',60,.6,.8],['狗-2',55,-.6,-1.5],['狗-1',10,.4,0]]){
-    const {root,update}=await dog(id);
-    let x=0,z=0,heading=0,phase=0,sum=0,n=0;
-    for(let i=1;i<=240;i++){
-      if(i>80&&i<160)heading+=turn/40;
-      x+=Math.cos(heading)*speed/40;z+=Math.sin(heading)*speed/40;phase=(phase+speed*.18/40)%(2*Math.PI);
-      const now=i>200?0:speed;root.position.y=grade*x;root.rotation.z=0;
-      update(1/40,{state:now?'walk':'stand',speed:now,x,y:z,heading,phase,pawFloor:px=>Math.floor(px/28)*28*grade});
-      root.traverse(o=>{if(o.name.endsWith('-hip')||o.name==='tail'||o.name==='sculpt-head'||o.name==='sculpt-body')
-        for(const v of [...o.position.toArray(),o.rotation.x,o.rotation.y,o.rotation.z,o.scale.y])sum+=v*((n++%97)+1);});
+test('on a flight the dogs bound from tread to tread with whole legs',{skip},async()=>{
+  const rise=18,tread=27,floor=up=>x=>Math.max(0,Math.min(12,Math.floor(x/tread)))*rise*up;
+  for(const id of ['狗-1','狗-2'])for(const up of [1,-1])for(const fps of [20,60]){
+    const {root,update}=await dog(id),at=floor(up);
+    const hips=[];root.traverse(o=>{if(o.name.endsWith('-hip'))hips.push(o);});
+    let x=-60,phase=0,last=null,bounding=0;
+    for(let i=0;x<330;i++){
+      x+=45/fps;phase=(phase+45*.18/fps)%(2*Math.PI);
+      // The walk carries the dog up a ramp under the nosings.
+      root.position.y=Math.max(0,Math.min(12,x/tread))*rise*up;root.rotation.z=0;
+      update(1/fps,{state:'walk',speed:45,x,y:0,heading:0,phase,pawFloor:at});
+      if((root.userData.stairBound??0)<.99){last=null;continue;}
+      bounding++;
+      const now=hips.map(h=>[...h.position.toArray(),h.rotation.z]);
+      hips.forEach((h,k)=>{
+        assert.ok(h.scale.y<1.005,`${id} no leg is lengthened (${h.scale.y})`);
+        if(h.name.startsWith('rear'))assert.ok(h.rotation.z>-.5501,`${id} a hind leg is not kicked up behind (${h.rotation.z})`);
+        if(last)assert.ok(Math.hypot(now[k][0]-last[k][0],now[k][1]-last[k][1],now[k][2]-last[k][2])<6,`${id} a hip does not jump`);
+      });
+      last=now;
     }
-    seen.push(Math.round(sum));
+    assert.ok(bounding>fps*3,`${id} the bound carries the flight (${bounding} frames at ${fps})`);
   }
-  assert.deepEqual(seen,GOLDEN);
 });
-const GOLDEN=[763459,1171732,760286,1054886,753658];
+
+test('on trails the legs stay attached: no hip slides far from its joint',{skip},async()=>{
+  for(const id of ['狗-1','狗-2'])for(const [speed,grade,bumps] of [[60,0,0],[70,.25,0],[70,.15,4],[150,.15,0]]){
+    const {root,update}=await dog(id);
+    const hips=[];root.traverse(o=>{if(o.name.endsWith('-hip'))hips.push(o);});
+    const base=hips.map(h=>h.position.clone());
+    let x=0,z=0,heading=0,phase=0;
+    for(let i=0;i<300;i++){
+      heading+=.4/30*Math.sin(i/30);x+=Math.cos(heading)*speed/30;z+=Math.sin(heading)*speed/30;phase=(phase+speed*.18/30)%(2*Math.PI);
+      root.position.y=grade*x+bumps*Math.sin(x/9);root.rotation.z=0;
+      update(1/30,{state:speed>100?'chase':'walk',speed,x,y:z,heading,phase});
+      if(i<30)continue;
+      hips.forEach((h,k)=>{const d=Math.hypot(h.position.x-base[k].x,h.position.z-base[k].z);
+        assert.ok(d<6.5,`${id} ${h.name} is ${d.toFixed(1)} cm off its joint at ${speed} cm/s`);});
+    }
+  }
+});

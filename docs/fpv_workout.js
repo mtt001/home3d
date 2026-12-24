@@ -51,21 +51,152 @@ export function alignWorkout(yaw, body, target, dt) {
  * Open spots for a workout, nearest first: the current spot (facing as he is, then turned), then rings around it.
  * Returns up to `limit` { x, y, yaw, distance }; an empty list means no clear patch within `maxRadius`.
  */
-export function workoutSpots(free, x, y, yaw, { maxRadius = 420, ring = 30, limit = 12, space = SPACE } = {}) {
+export function workoutSpots(free, x, y, yaw, { maxRadius = 420, ring = 30, limit = 12, space = SPACE,
+  fits = (px, py, a) => areaClear(free, px, py, a, space), headings } = {}) {
   const out = [];
   if (!(ring > 0) || !Number.isFinite(maxRadius) || limit <= 0) return out;
-  const turns = [0, Math.PI / 2, -Math.PI / 2, Math.PI];
-  for (const turn of turns) if (areaClear(free, x, y, yaw + turn, space)) { out.push({ x, y, yaw: yaw + turn, distance: 0 }); return out; }
+  const turns = headings ?? [0, Math.PI / 2, -Math.PI / 2, Math.PI].map(turn => yaw + turn);
+  for (const a of turns) if (fits(x, y, a)) { out.push({ x, y, yaw: a, distance: 0 }); return out; }
   for (let radius = ring; radius <= maxRadius && out.length < limit; radius += ring) {
     const count = Math.max(8, Math.round(2 * Math.PI * radius / 40));
     for (let i = 0; i < count && out.length < limit; i++) {
       const angle = 2 * Math.PI * i / count, px = x + radius * Math.cos(angle), py = y + radius * Math.sin(angle);
       if (!free(px, py)) continue;
       // face along the longest clear run: try the four directions, keep the first that fits
-      for (const turn of turns) if (areaClear(free, px, py, yaw + turn, space)) { out.push({ x: px, y: py, yaw: yaw + turn, distance: radius }); break; }
+      for (const a of turns) if (fits(px, py, a)) { out.push({ x: px, y: py, yaw: a, distance: radius }); break; }
     }
   }
   return out;
+}
+
+// ---- The patch measured with what the moves really reach (owner 12/24: hands went into the mattress). ----
+const SETS = () => [Exercises.FITNESS, Exercises.WARMUP, Exercises.STRETCH, Exercises.MOBILITY,
+  Exercises.BADUANJIN, Exercises.DYNAMIC, Exercises.TAICHI, Exercises.YOGA];
+const clouds = new Map(), sampled = new Map(), spaces = new WeakMap();
+// Where the hips, head, hands and feet go over the floor through one whole move: [ahead, to his left] cm.
+// Looked at often: a dozen looks at twelve jumping jacks all land with the arms overhead.
+function over(move) {
+  let points = sampled.get(move.id);
+  if (points) return points;
+  points = [];
+  const length = Exercises.moveLength(move), span = Number.isFinite(length) ? length : 2;
+  const looks = Math.max(96, Math.min(480, Math.ceil(span*10)));
+  const pose = Exercises.makePose();
+  for (let i = 0; i <= looks; i++) {
+    const p = Exercises.movePose(pose, move, span*i/looks);
+    points.push([p.pf, 0], [p.pf + 92*Math.sin(p.trunk), 0]);
+    for (const h of p.hands) points.push([h.f, h.s]);
+    for (const foot of p.feet) points.push([foot.f + 17, foot.s], [foot.f - 7, foot.s]);
+  }
+  sampled.set(move.id, points);
+  return points;
+}
+// The limb between the body and its end counts too.
+function reach(cells, move) {
+  for (const [f, s] of over(move)) for (const k of [1/3, 2/3, 1])
+    cells.set(Math.round(f*k/4) + ',' + Math.round(s*k/4), [f*k, s*k]);
+}
+const farFirst = cells => [...cells.values()].sort((a, b) => Math.hypot(b[0], b[1]) - Math.hypot(a[0], a[1]));
+/** Where the body, hands and feet of `moves` are over the floor, on a 4 cm grid. */
+function reachCloud(key, moves) {
+  if (clouds.has(key)) return clouds.get(key);
+  const cells = new Map();
+  for (const move of moves()) reach(cells, move);
+  const cloud = farFirst(cells);
+  clouds.set(key, cloud);
+  return cloud;
+}
+/**
+ * Sampling every move takes up to a second, which froze the first 健身: do it beforehand, a move at a
+ * time, whenever `later` finds the page idle.
+ */
+export function warmReach(later) {
+  const all = new Map(), home = new Map(), queue = SETS().flat(), daily = new Set(Exercises.FITNESS);
+  const step = deadline => {
+    do {
+      const move = queue.shift();
+      if (!move) {
+        if (!clouds.has('all')) clouds.set('all', farFirst(all));
+        if (!clouds.has('home')) clouds.set('home', farFirst(home));
+        return;
+      }
+      reach(all, move);
+      if (daily.has(move)) reach(home, move);
+    } while (deadline?.timeRemaining?.() > 20);
+    later(step);
+  };
+  later(step);
+}
+if (globalThis.document) setTimeout(() => warmReach(step =>
+  globalThis.requestIdleCallback ? requestIdleCallback(step, {timeout: 500}) : setTimeout(step, 60)), 4000);
+/** The patch a set of moves covers, for the dogs to stay out of: fingers and toes end a little beyond the joints. */
+export function reachSpace(moves) {
+  let space = spaces.get(moves);
+  if (space) return space;
+  let ahead = 0, behind = 0, half = 0;
+  for (const move of moves) for (const [f, s] of over(move)) {
+    ahead = Math.max(ahead, f); behind = Math.max(behind, -f); half = Math.max(half, Math.abs(s));
+  }
+  spaces.set(moves, space = {ahead: Math.ceil(ahead) + 8, behind: Math.ceil(behind) + 8, half: Math.ceil(half) + 8});
+  return space;
+}
+// Too low to stop a walk (under 24 cm), yet no place for a palm or a knee.
+const LOW = new Set(['futon', 'petbed', 'shoes']);
+function onLow(furniture, x, y) {
+  return furniture.some(f => {
+    if (!LOW.has(f.category) || f.hidden === true || f.visible === false) return false;
+    const c = Math.cos(f.angle || 0), s = Math.sin(f.angle || 0), dx = x - f.x, dy = y - f.y;
+    return Math.abs(dx*c + dy*s) < f.w/2 + 4 && Math.abs(-dx*s + dy*c) < f.d/2 + 4;
+  });
+}
+/** Plan segments the workout camera cannot look through: walls, windows, the TV wall and every sliding door. */
+export function viewBarriers(M) {
+  return [...(M.walls ?? []), ...(M.openings ?? []).filter(o => ['window', 'pier', 'tvwall', 'cabinet', 'slide'].includes(o.type))];
+}
+function crosses(ax, ay, bx, by, w) {
+  const d = (w.x1 - w.x0)*(by - ay) - (w.y1 - w.y0)*(bx - ax);
+  if (!d) return false;
+  const t = ((w.x0 - ax)*(by - ay) - (w.y0 - ay)*(bx - ax))/d, u = ((w.x0 - ax)*(w.y1 - w.y0) - (w.y0 - ay)*(w.x1 - w.x0))/-d;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+}
+// From the side round to nearly the front, on one side of him, at the distance the demonstration is filmed from.
+function seen(barriers, x, y, yaw) {
+  const f = forwardOf(yaw), r = rightOf(yaw), fx = x + f.x*40, fy = y + f.y*40;
+  return [1, -1].some(side => [95, 100, 135, 155, 160].every(degrees => {
+    const a = degrees*Math.PI/180, ex = fx - f.x*180*Math.cos(a) + r.x*side*180*Math.sin(a), ey = fy - f.y*180*Math.cos(a) + r.y*side*180*Math.sin(a);
+    return barriers.every(w => !crosses(ex, ey, fx, fy, w) && !crosses(ex, ey, x, y, w));
+  }));
+}
+/**
+ * Open spots for exercising from (x, y): first where every set fits and he can be seen, else where the home routine does.
+ * Each spot carries `fits(x, y)`, to check it again on arrival.
+ */
+export function exerciseSpots(M, free, furniture, x, y, yaw) {
+  const barriers = viewBarriers(M), known = new Map();
+  // Thousands of patches overlap: ask once per corner of a 4 cm grid; a point counts when its four corners are clear.
+  const corner = (i, j) => {
+    const key = i*4096 + j;
+    let got = known.get(key);
+    if (got === undefined) known.set(key, got = free(i*4, j*4) && !onLow(furniture, i*4, j*4));
+    return got;
+  };
+  const floor = (px, py) => {
+    const i = Math.floor(px/4), j = Math.floor(py/4);
+    return corner(i, j) && corner(i + 1, j) && corner(i, j + 1) && corner(i + 1, j + 1);
+  };
+  const headings = [yaw, 0, Math.PI/2, Math.PI, -Math.PI/2];
+  const tiers = [['all', () => SETS().flat(), true], ['home', () => Exercises.FITNESS, true], ['home', () => Exercises.FITNESS, false]];
+  for (const [key, moves, view] of tiers) {
+    const cloud = reachCloud(key, moves);
+    const clear = (px, py, a) => {
+      const f = forwardOf(a), r = rightOf(a);
+      return cloud.every(([ahead, left]) => floor(px + f.x*ahead - r.x*left, py + f.y*ahead - r.y*left));
+    };
+    const spots = workoutSpots(floor, x, y, yaw, {maxRadius: 900, limit: 6, headings, fits: (px, py, a) => clear(px, py, a) && (!view || seen(barriers, px, py, a))});
+    // On arrival the floor is asked again: furniture may have been moved since the search.
+    if (spots.length) return spots.map(spot => ({...spot, fits: (px, py) => { known.clear(); return clear(px, py, spot.yaw); }}));
+  }
+  return [];
 }
 
 // Keep the demonstrator and all contact points in frame without moving the

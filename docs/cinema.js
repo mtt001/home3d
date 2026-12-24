@@ -1,3 +1,4 @@
+import {installDirector} from './director.js';
 import {createFlight} from './owner_camera.js';
 import {createSightline} from './camera_occlusion.js';
 import {portrait,tour} from './cinema_camera.js';
@@ -8,6 +9,7 @@ import {storyAt as scheduled} from './owner_life.js';
 export const dayTime=t=>Math.floor((360+t*2)%1440);
 export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize,solar,roots,dogs,reset,available,toast}){
   const canvas=renderer.domElement,host=canvas.parentElement;
+  const director=installDirector(host,available,toast);
   const open=document.createElement('button');
   open.textContent='📷 攝影';
   (host.querySelector('[data-section="camera"]')||host.querySelector('.tools')).append(open);
@@ -175,6 +177,7 @@ export function installCinema({T,camera,controls,renderer,scene,fpv,cx,cy,resize
     finally{encoding=false;}
   }
   function tick(dt){
+    if(director.playing)director.tick(dt);
     if(!film)return;
     if(film.day&&!fpv.active){stop(true);return;}
     film.t=Math.min(film.duration,film.t+dt);

@@ -25,9 +25,9 @@ export function routeFromQuery(params){
 }
 // The 操作說明 sheet opens by itself only on the first walk on this device.
 const HELP_KEY='home3d.journey.help.v1';
-export function journeyHelpSeen(storage=globalThis.localStorage){
+export function journeyHelpSeen(storage=(()=>{try{return globalThis.localStorage;}catch{return null;}})()){
   try{return storage?.getItem(HELP_KEY)==='1';}catch{return true;}
 }
-export function markJourneyHelpSeen(storage=globalThis.localStorage){
+export function markJourneyHelpSeen(storage=(()=>{try{return globalThis.localStorage;}catch{return null;}})()){
   try{storage?.setItem(HELP_KEY,'1');}catch{}
 }

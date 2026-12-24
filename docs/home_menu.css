@@ -24,7 +24,7 @@
 #stage .six .now span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #stage .six .now strong{white-space:nowrap}
 #stage .six :is(.now span,.transport button+button){border-left:1px solid #18342f36;border-radius:0;padding-left:16px;margin-left:5px}
-#stage .six .transport{right:0}
+#stage .six .transport{right:0;margin-right:64px}
 #stage .six .transport button:last-child{color:#93391d}
 #stage .six section{display:flex;flex-direction:column;right:0;top:74px;max-height:calc(100% - var(--btn) - 108px);width:min(355px,31%);padding:14px 18px;overflow:hidden}
 #stage .six section.left{left:0;right:auto}
@@ -44,7 +44,7 @@
   #stage .six nav button{flex-direction:column;gap:1px;font-size:14px}
   #stage .six section{width:clamp(162px,35%,245px);padding:8px;top:60px;max-height:calc(100% - var(--btn) - 80px)}
   #stage .six :is(.now,.transport){min-height:48px;gap:0;padding:2px 4px;font-size:14px}
-  #stage .six .now{max-width:45%;padding-inline:9px}
+  #stage .six .now{max-width:min(45%,calc(100% - 220px));padding-inline:9px}
   #stage .six .transport button,#stage .six :is(.now span,.transport button+button){padding:0 5px;margin:0}
   #stage .six .who{padding:2px}
 }
@@ -93,7 +93,7 @@ html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh -
   #stage[data-six] .six .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px;align-content:start}
   #stage[data-six] .six .who{grid-column:1/-1}
   #stage[data-six] .six .choices>button{min-height:46px;font-size:15px}
-  #stage[data-six] .fpv-hud .workout-panel{top:auto!important;height:auto;max-height:22%!important;right:6px!important;bottom:84px!important}
+  #stage[data-six] .fpv-hud .workout-panel{top:auto!important;height:auto;max-height:22%!important;right:6px!important;bottom:84px!important;width:254px!important;max-width:calc(100% - 12px)}
   #stage[data-six] :is(.command-stack,.home-status){top:68px!important;bottom:auto!important}
 }
 #stage .six .choices p{font-size:max(13px,.76em);grid-column:1/-1}

@@ -143,7 +143,7 @@ test('wiring: the HUD has a 健身 / 停止健身 button with aria-pressed, fpv.
   assert.match(fpv, /workoutGo:\(id\)/);
   assert.match(fpv, /events\.setAvatarEnabled\(true\)/, 'first person switches to third person');
   assert.match(fpv, /events\.setCrouched\(false\)/, 'stands up first');
-  assert.match(fpv, /workoutSpots\(/);
+  assert.match(fpv, /exerciseSpots\(/);
   assert.match(fpv, /events\.dogViewEnabled\(\)/);
   assert.match(fpv, /exercise:exState\.active/);
   assert.match(fpv, /hud\.update\(\{workout:workoutLabel/);
@@ -501,7 +501,7 @@ test('R7: the HUD workout list renders both names, highlights the running row, h
 test('R7: fpv.workoutState is null when idle and {active, move, x, y, yaw, space} while working; index passes it to the dogs', () => {
   const fpv = readFileSync(new URL('./fpv.js', import.meta.url), 'utf8');
   const index = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-  assert.match(fpv, /get workoutState\(\)\{return active&&point&&lastWorkoutMove\?\{active:true,move:lastWorkoutMove,x:point\.x,y:point\.y,yaw,space:WORKOUT_SPACE\}:null;\}/);
+  assert.match(fpv, /get workoutState\(\)\{return active&&point&&lastWorkoutMove\?\{active:true,move:lastWorkoutMove,x:point\.x,y:point\.y,yaw,space:reachSpace\(exercise\.routine\)\}:null;\}/);
   assert.match(fpv, /hud\.setWorkout\(workout\.phase === 'on' \? exState : null, exercise\.routine\)/);
   assert.match(index, /workout:\(\)=>fpv\.workoutState/);
   assert.deepEqual(Object.keys(SPACE).sort(), ['ahead', 'behind', 'half']);

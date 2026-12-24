@@ -815,6 +815,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const marked=[false,false,false,false];
   const contacts=root.userData.pawContacts=[false,false,false,false];
   const landPads=legs.map(()=>new THREE.Vector3());
+  const lastRoot={x:null,z:0};let inPlace=0,gaitWas=null;
   const locks=legs.map(()=>new THREE.Vector3()),paw=new THREE.Vector3(),targetPaw=new THREE.Vector3();
   const toPlan=new THREE.Matrix4(),toBody=new THREE.Matrix4();
   const rollUp=new THREE.Vector3(),rollInverse=new THREE.Matrix4();
@@ -831,7 +832,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // forward, so it never slides. In the other half it swings forward on a raised arc.
   const STRIDE_CM=F.strideCm;
   // Stance share of the cycle: walk (four-beat, mostly on the ground), trot, gallop.
-  const WALK_DUTY=.62, TROT_DUTY=.48, GALLOP_DUTY=.29, SWING_EASE=.15;
+  const HIP_PLAY=5.5, WALK_DUTY=.62, TROT_DUTY=.48, GALLOP_DUTY=.29, SWING_EASE=.15;
   const gaitLength=v=>dogStride(v,isSara);
   let strideNow=gaitLength(0);
   // How far the toes hang below the pad point at each swing angle, per leg, so a planted paw
@@ -875,6 +876,106 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const tailRest=tail.position.y,tailHome=tail.position.clone();
   const express=expression(isSara);
   let streetLook=0,pairLean=0,pairYaw=0,pairPitch=0,pivotWeight=0,pivotAngle=0,stepTurn=0,turned=0;
+  // Steps: a small terrier takes a flight in a two-beat bound, the fore pair onto a tread and the
+  // hind pair after it. Everything is a function of where the dog is along the flight, so every
+  // landing is a real tread, and the body is carried by the legs instead of the legs reaching for it.
+  const stairs={weight:0,tread:27,pitch:null,rise:0,angle:[0,0,0,0],size:[1,1,1,1]};
+  const BOUND_WINDOW=.45, BOUND_LAG=.12, STAIR_KICK=.55;
+  function treadLine(floor,x,z,dx,dz){
+    // Nosings along the way it is heading, in cm along that line.
+    const here=x*dx+z*dz,at=q=>floor(x+dx*(q-here),z+dz*(q-here)),edges=[];
+    let last=at(here-75);
+    for(let q=here-72;q<=here+75;q+=3){
+      const next=at(q);
+      if(Number.isFinite(next)&&Number.isFinite(last)&&Math.abs(next-last)>3){
+        let lo=q-3,hi=q;for(let k=0;k<5;k++){const mid=(lo+hi)/2;if(Math.abs(at(mid)-last)>3)hi=mid;else lo=mid;}
+        edges.push((lo+hi)/2);
+      }
+      last=next;
+    }
+    if(!edges.some(e=>Math.abs(e-here)<42))return null;
+    const gaps=edges.slice(1).map((e,i)=>e-edges[i]).filter(g=>g>18&&g<45).sort((a,b)=>a-b);
+    const tread=gaps.length?gaps[gaps.length>>1]:stairs.tread;stairs.tread=tread;
+    // A landing is walked as treads of the same depth, so the rhythm carries across it.
+    const all=[edges[0]];
+    for(const e of edges.slice(1)){
+      const from=all[all.length-1],n=Math.max(1,Math.round((e-from)/tread));
+      for(let k=1;k<=n;k++)all.push(from+(e-from)*k/n);
+    }
+    while(all[0]>here-75)all.unshift(all[0]-tread);
+    while(all[all.length-1]<here+75)all.push(all[all.length-1]+tread);
+    return {here,at,all,tread};
+  }
+  // Where a pair's paws are when its own mark along the flight is q: on a tread, or crossing to the next.
+  function printAt(line,q){
+    const {all,at,tread}=line,W=tread*BOUND_WINDOW;
+    let k=1;while(k<all.length-2&&Math.abs(all[k+1]-q)<Math.abs(all[k]-q))k++;
+    const u=clamp((q-all[k]+W/2)/W,0,1),a=(all[k-1]+all[k])/2,b=(all[k]+all[k+1])/2,from=at(a),to=at(b);
+    const move=smoothstep(0,1,u),up=to>from;
+    return {q:a+(b-a)*move,ground:from+(to-from)*move,
+      // Up rises before the nosing and down falls after it, so the paw goes over the edge.
+      paw:from+(to-from)*smoothstep(0,1,clamp(up?u*1.7:(u-.41)*1.7,0,1)),lift:Math.sin(Math.PI*u)};
+  }
+  function bound(dt,pose,moving,speed){
+    let line=null,dx=0,dz=0;
+    if(pose.pawFloor&&moving&&speed>5){
+      dx=Math.cos(-root.rotation.y);dz=Math.sin(-root.rotation.y);
+      line=treadLine(pose.pawFloor,root.position.x,root.position.z,dx,dz);
+    }
+    stairs.weight+=((line?1:0)-stairs.weight)*(dt>0?1-Math.exp(-dt*7):0);
+    const w0=stairs.weight,fresh=stairs.pitch===null;root.userData.stairBound=w0;
+    if(w0<.01||!pose.pawFloor||!line&&fresh){stairs.pitch=null;return;}
+    // Everything moves at a dog's pace toward what the flight asks; off the flight the last pose fades.
+    const toward=(from,to,rate)=>fresh?to:from+clamp(to-from,-rate*dt,rate*dt);
+    const len=h*.401,fore=baseHip[0].x,hind=baseHip[2].x;
+    let pairs=null,aim=stairs.pitch??0,dxn=0,dzn=0;
+    if(line){
+      const {here,tread}=line,lag=tread*BOUND_LAG;
+      pairs=[printAt(line,here+fore-lag),printAt(line,here+hind+lag)];
+      // The height each hip must have for a leg of its true length to stand on its print.
+      const hip=pairs.map((p,i)=>{const reach=clamp(p.q-(here+(i?hind:fore)),-len*.75,len*.75);
+        return {y:p.ground+soles[i*2].drop[6]+Math.sqrt(len*len-reach*reach),at:i?hind:fore,by:baseHip[i*2].y};});
+      aim=clamp(Math.atan2(hip[0].y-hip[1].y-(hip[0].by-hip[1].by),fore-hind),-.65,.65);
+      stairs.pitch=toward(stairs.pitch,aim,2.5);
+      const level=root.rotation.z;root.rotation.z+=(stairs.pitch-level)*w0;
+      root.updateMatrix();body.updateWorldMatrix(true,false);
+      let rise=0;
+      for(const one of hip){solePoint.set(one.at,one.by,0).applyMatrix4(body.matrixWorld);rise+=(one.y-solePoint.y)/2;}
+      stairs.rise=toward(stairs.rise,clamp(rise,-30,30),90);
+    } else root.rotation.z+=(stairs.pitch-root.rotation.z)*w0;
+    body.position.y+=stairs.rise*w0/Math.max(.5,Math.cos(root.rotation.z));
+    body.updateWorldMatrix(true,false);
+    dxn=Math.cos(-root.rotation.y);dzn=Math.sin(-root.rotation.y);
+    const exact=[false,false,false,false];
+    for(let i=0;i<4;i++){
+      const leg=legs[i].hip,px=w*(legs[i].front?.045:-.023),drop=soles[i].drop[6];
+      if(pairs){
+        const pair=pairs[i<2?0:1];
+        solePoint.copy(baseHip[i]).applyMatrix4(body.matrixWorld);
+        const along=pair.q-(solePoint.x*dxn+solePoint.z*dzn),down=solePoint.y-(pair.paw+drop+len*.28*pair.lift);
+        stairs.angle[i]=toward(stairs.angle[i],clamp(Math.atan2(along,Math.max(1,down))-root.rotation.z-body.rotation.z,legs[i].front?-.95:-STAIR_KICK,.95),9);
+        // The paw really is on its print when neither limit nor pace is holding the leg back.
+        exact[i]=Math.abs(stairs.angle[i]-(Math.atan2(along,Math.max(1,down))-root.rotation.z-body.rotation.z))<.2&&
+          Math.abs(stairs.size[i]-Math.hypot(along,down)/len)<.2;
+        // Legs keep their length: they only fold.
+        stairs.size[i]=toward(stairs.size[i],clamp(Math.hypot(along,down)/len,.55,1),4);
+      }
+      leg.position.lerp(baseHip[i],w0);
+      leg.rotation.x*=1-w0;
+      leg.rotation.z+=(stairs.angle[i]-leg.rotation.z)*w0;
+      leg.scale.y+=(stairs.size[i]-leg.scale.y)*w0;
+      // A paw about to clip a nosing folds its leg out of the way.
+      for(let k=0;k<3&&line&&w0>.6;k++){
+        leg.updateWorldMatrix(false,false);
+        solePoint.set(px,-len,0).applyMatrix4(leg.matrixWorld);
+        const under=pose.pawFloor(solePoint.x,solePoint.z)-(solePoint.y-drop);
+        if(!(under>1)||leg.scale.y<=.55)break;
+        leg.scale.y=Math.max(.55,leg.scale.y-under/(len*Math.max(.5,Math.cos(leg.rotation.z+root.rotation.z+body.rotation.z))));
+      }
+      // Footsteps and contact shadows follow: a paw is down while its pair stands on a tread.
+      if(w0>.5){marked[i]=false;contacts[i]=!!pairs&&w0>.9&&pairs[i<2?0:1].lift===0&&exact[i];}
+    }
+  }
   const update=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
     tail.position.copy(tailHome);tail.position.y=tailRest;
@@ -1235,6 +1336,17 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // in the moving body frame. Release on swing, a teleport or a tight turn.
     root.updateMatrix();body.updateMatrix();
     toPlan.multiplyMatrices(root.matrix,body.matrix);toBody.copy(toPlan).invert();
+    // Walking on the spot (held up by something, or a preview): the ground runs back under the
+    // dog, prints included. Otherwise the paws stick to old prints and snap when they let go.
+    const spotDt=Math.max(dt,1e-4),gone=lastRoot.x===null?speed*spotDt:Math.hypot(root.position.x-lastRoot.x,root.position.z-lastRoot.z);
+    lastRoot.x=root.position.x;lastRoot.z=root.position.z;
+    inPlace+=((moving&&speed>1?1-smoothstep(.25,.6,gone/(speed*spotDt)):0)-inPlace)*(1-Math.exp(-dt*30));
+    if(inPlace>.02&&!pose.pawFloor){
+      const paced=gaitWas===null?speed*dt:clamp((gaitAcc-gaitWas)/(Math.PI*2)*strideNow,0,speed*dt*1.5);   // what the steps cover
+      const back=inPlace*Math.max(0,paced-gone),bx=Math.cos(root.rotation.y)*back,bz=-Math.sin(root.rotation.y)*back;
+      for(let i=0;i<4;i++){locks[i].x-=bx;locks[i].z-=bz;recovery[i].from.x-=bx;recovery[i].from.z-=bz;}
+    }
+    gaitWas=gaitAcc;
     for(let i=0;i<4;i++){
       const {hip,front,planted}=legs[i];
       const step=recovery[i];
@@ -1275,7 +1387,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           const toX=root.position.x+fx*speed*wait+rx*c+rz*n,toZ=root.position.z+fz*speed*wait+rz*c-rx*n;
           const k=smoothstep(.12,.84,v),weight=moveBlend*(1-gallop);
           targetPaw.set(step.from.x+(toX-step.from.x)*k,paw.y,step.from.z+(toZ-step.from.z)*k).lerp(paw,1-weight).applyMatrix4(toBody);
-          step.offset.copy(targetPaw).sub(solePoint.copy(paw).applyMatrix4(toBody)).clampLength(0,14);
+          step.offset.copy(targetPaw).sub(solePoint.copy(paw).applyMatrix4(toBody)).clampLength(0,14-8*smoothstep(100,150,speed));
           hip.position.add(step.offset);
           hip.updateMatrix();paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
         }
@@ -1303,8 +1415,23 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       marked[i]=true;contacts[i]=planted;
       lock.y=floorY+drop+(legs[i].edge?1.5*legs[i].support:0);
       targetPaw.copy(lock).applyMatrix4(toBody);
-      step.offset.copy(targetPaw).sub(paw.applyMatrix4(toBody)).clampLength(0,pose.pawFloor?11:14);
+      step.offset.copy(targetPaw).sub(paw.applyMatrix4(toBody)).clampLength(0,pose.pawFloor?11:14-8*smoothstep(100,150,speed));
       hip.position.add(step.offset);
+    }
+    // A hip only slides a little, or the leg comes away from the body. The rest of the way to the
+    // paw's place is taken by turning the leg (and lengthening it a little) from the joint.
+    if(!pose.pawFloor&&moving&&!flying&&!crouch&&folded<.01)for(let i=0;i<4;i++){
+      const leg=legs[i].hip,dx=leg.position.x-baseHip[i].x,dz=leg.position.z-baseHip[i].z,far=Math.hypot(dx,dz);
+      if(far<=HIP_PLAY)continue;
+      const over=1-HIP_PLAY/far,px=w*(legs[i].front?.045:-.023),long=h*.401*leg.scale.y;
+      // Where the pad is from the joint now, plus what the slide loses (leg order: tilt x, then swing z).
+      const c=Math.cos(leg.rotation.z),n=Math.sin(leg.rotation.z),low=px*n-long*c;
+      const x=px*c+long*n+dx*over,y=low*Math.cos(leg.rotation.x),z=low*Math.sin(leg.rotation.x)+dz*over;
+      const down=-Math.hypot(y,z),length=Math.sqrt(Math.max(1,x*x+down*down-px*px));
+      leg.scale.y=Math.min(Math.max(1.2,leg.scale.y),length*leg.scale.y/long);
+      leg.rotation.x=Math.atan2(-z,-y);
+      leg.rotation.z=Math.atan2(down,x)-Math.atan2(-h*.401*leg.scale.y,px);
+      leg.position.x-=dx*over;leg.position.z-=dz*over;
     }
     // Starting, stopping and cornering blend the stride in and out; a tilted paw
     // hung its toes under the floor there. Lift only what dips (never drag it sideways).
@@ -1318,6 +1445,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         if(gap>0)hip.position.y+=gap;
       }
     }
+    if(!flying&&!crouch&&folded<.01) bound(dt,pose,moving,speed);
     // The seat elevation is already on root. Keep the pads still as the
     // sleeping torso breathes and curls. Use world Y to include parent scaling.
     if(!moving&&(pose.activity==='backStretch'||pose.activity==='shake'||folded>.001||watching||crouch||flying||impact>0||state==='sit'||sitAmt>.02)){

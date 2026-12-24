@@ -374,6 +374,13 @@ export function pressButton({kind,value},ctx,ticket){
 
 export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
+  // 停止 is never refused, and ends a walk too, whether or not a plan started it.
+  if(kind==='stop')return command('stop',label,t=>{
+    command.cancelAll(t);fpv.stopOwner?.();
+    const page=globalThis.document;
+    if(page?.body?.classList?.contains('journey-active'))page.querySelector?.('.journey-transport button:last-child')?.click();
+    t.done();
+  });
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
   const handled=ctx.companion?.handle(step,ctx);
   if(handled)return handled;
@@ -385,13 +392,13 @@ export function dispatch(step,ctx){
   if(kind==='crouch'||kind==='stand'||kind==='life'||kind==='window')return command(label,label,t=>pressButton(step,ctx,t),'pressButton');
   // 「休息一下」: the workout ends if one runs; otherwise he sits down.
   if(kind==='break')return dispatch({...step,kind:ctx.stage?.dataset.fpvWorkout==='1'?'rest':'tv'},ctx);
-  if(kind==='stop')return command('stop',label,t=>{command.cancelAll(t);fpv.stopOwner?.();t.done();});
   if(['room','sofa'].includes(kind))return command(label,label,t=>dogTrip(step,ctx,t),'dogTrip');
   if(['time','on','off'].includes(kind))return command(label,label,t=>{solar(step);t.done();});
   // Said during a set: half speed, normal speed, or the current item again from its start.
   if(kind==='coach')return command(label,label,t=>{
     if(fpv.coachWorkout?.(step.value))return t.done();
-    t.fail(ctx.stage?.dataset.fpvWorkout==='1'?'超慢跑的節拍維持每分鐘 180 步，不放慢':'現在沒有在運動');
+    t.fail(fpv.workoutProgram==='jog'?'超慢跑的節拍維持每分鐘 180 步，不放慢':
+      ctx.stage?.dataset.fpvWorkout==='1'?'還沒開始示範':'現在沒有在運動');
   },'coach');
   if(kind==='area'){
     if(!fpv.active)fpv.setActive(true);
@@ -418,7 +425,7 @@ export function dispatch(step,ctx){
   if(kind==='romp')return command(label,label,t=>dogRomp(step,ctx,t),'dogTrick');
   if(kind==='bark')return command(label,label,t=>dogBark(step,ctx,t),'dogBark');
   if(['shake','wait','hide','photo','tidy'].includes(kind))return ctx.games?ctx.games.command(kind,dog):explain(kind,label,'遊戲還沒載入，請稍後再試');
-  if(kind==='groom'||kind==='wipe')return ctx.care?ctx.care.command(kind,dog):explain(kind,label,'照護功能還沒載入，請稍後再試');
+  if(['groom','wipe','bath','dry'].includes(kind))return ctx.care?ctx.care.command(kind,dog):explain(kind,label,'照護功能還沒載入，請稍後再試');
   if(kind==='pet'&&fpv.active&&fpv.playOwner&&play.canTouch)return command(label,label,t=>dogPet(step,ctx,t),'dogPet');
   const busy=()=>!!(fpv.ownerActivity||fpv.playBlocked);
   if(kind==='call'&&fpv.active&&fpv.playOwner&&ctx.brain&&(!inLiving(fpv.playOwner)||busy()))
@@ -428,10 +435,12 @@ export function dispatch(step,ctx){
   return play.runCommand(kind,ids[dog]||'');
 }
 
-// Only the first seconds count as loading: the first picture is not on screen yet.
-// Anything refused after that is a real refusal and fails at once.
+// A command given before the first picture is kept until that picture is there, however slow the device
+// (owner 12/24). Anything refused after that is a real refusal and fails at once.
 export const WAITING='準備中，畫面好了就執行';
-const LOAD_LIMIT=20000;
+const LOAD_LIMIT=20000;   // after the picture, for a part that never arrives; before it, only the text changes
+export const STILL_WAITING='畫面還在準備，好了就執行';
+const failedToLoad=()=>!!globalThis.document?.querySelector?.('.home-boot[data-failed]');
 export function sceneLoading(ctx){
   const data=globalThis.document?.documentElement?.dataset;
   if(data&&!data.home3dDrawn)return true;
@@ -461,19 +470,26 @@ let waiting=null;
 function runWhenReady(steps,ctx,run){
   const label=steps.map(s=>s.label).join(' › ');
   const ticket=command(label,label,t=>{
-    const until=Date.now()+LOAD_LIMIT;
-    let timer;
+    const since=Date.now();
+    let timer,drawnAt=null,told=false;
     t.waiting=true;
     t.stop=()=>clearTimeout(timer);
     t.progress(WAITING);
     timer=setTimeout(function check(){
       if(t.state!=='running')return;
+      const now=Date.now(),data=globalThis.document?.documentElement?.dataset;
+      if(!data||data.home3dDrawn)drawnAt??=now;
       if(!sceneLoading(ctx)){
         t.waiting=false;
         t.stop=sequence(steps,run,setTimeout,t);
-      }else if(Date.now()>=until){
+      }else if(drawnAt===null&&failedToLoad()){
+        t.waiting=false;t.fail('畫面載入失敗，請重新整理頁面');
+      }else if(drawnAt!==null&&now-drawnAt>=LOAD_LIMIT){
         t.waiting=false;t.fail('畫面還沒準備好，請稍後再說一次');
-      }else timer=setTimeout(check,100);
+      }else{
+        if(!told&&now-since>=LOAD_LIMIT){told=true;t.progress(STILL_WAITING);}
+        timer=setTimeout(check,100);
+      }
     },100);
   },'nlWait');
   waiting=ticket;

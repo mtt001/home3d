@@ -228,6 +228,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
     geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
+    geometry.userData.rolled = home;
     geometry.computeVertexNormals();
     if (tailored) for (let j=0;j<sides;j++) {
       const n = wristNormal(2*Math.PI*j/sides).transformDirection(palmToTorso);
@@ -1517,7 +1518,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         name: mesh.name, bone: skinned ? 'skinned' : joint.name, skinned, vertexStart, vertexCount: count,
         indexStart, indexCount: indices.length - indexStart, doubleSided,
         color: mesh.material.color.getHex(), roughness: mesh.material.isMeshBasicMaterial ? 1 : mesh.material.roughness,
-        unlit: !!mesh.material.isMeshBasicMaterial,
+        unlit: !!mesh.material.isMeshBasicMaterial, rolled: !!mesh.geometry.userData.rolled,
         position: skinned ? null : mesh.position.toArray(), geometryType: mesh.geometry.type
       });
       geometry.dispose();
@@ -1534,6 +1535,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         if(offset<10)indices[i]=shared+offset;
       }
     }
+    addTwist(THREE, bone, parts, sleeveSides, skinIndices, skinWeights, boneList, boneSlot);
     addSpine(THREE, torso, positions, skinIndices, skinWeights, boneSlot);
     const merged = new THREE.BufferGeometry();
     merged.setAttribute('uv', new THREE.Float32BufferAttribute(portraitUV, 2));
@@ -1691,6 +1693,55 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
 // The cloth that hung rigidly on the chest bone, shared out by height between three frames so
 // the back can curve (avatar_spine.js): the pelvis, the small of the back and the chest. The two
 // new bones stay where the chest is until a spine bend is asked for, so nothing moves before that.
+// A turned hand twists the whole forearm a little at a time: each sleeve ring past the elbow
+// shares its forearm weight between bones that turn none, a third, two thirds and all of it.
+// All at the wrist, the sleeve pinched shut when the arms went up.
+function addTwist(THREE, bone, parts, sides, skinIndices, skinWeights, boneList, boneSlot) {
+  for (const part of parts) {
+    const side = /^outfit-continuous-sleeve-([lr])$/.exec(part.name)?.[1];
+    if (!side) continue;
+    const lower = bone(new RegExp(`^lowerarm[._]?${side}$`, 'i')), palm = bone(new RegExp(`^palm[._]?${side}$`, 'i'));
+    if (!lower || !palm) continue;
+    const slot = boneList.indexOf(lower);
+    const turned = [slot, ...twistBones(THREE, lower, palm, side).map(boneSlot)];
+    for (let i = 0; i < part.vertexCount; i++) {
+      // Rings of the sleeve from shoulder to wrist: the turn starts below the elbow. On a rolled sleeve it
+      // starts below the cuff (lip 19, skin 20): turning the cuff opens it or cuts the arm when the elbow bends.
+      const step = 3 * THREE.MathUtils.smoothstep(Math.floor(i / sides) / 26, part.rolled ? 20 / 26 : .6, .97);
+      if (!step) continue;
+      const k = (part.vertexStart + i) * 4, all = [0, 1, 2, 3];
+      const fore = all.find(j => skinIndices[k + j] === slot && skinWeights[k + j]), free = all.find(j => !skinWeights[k + j]);
+      if (fore === undefined || free === undefined) continue;
+      const low = Math.min(2, Math.floor(step)), next = step - low, weight = skinWeights[k + fore];
+      skinIndices[k + fore] = turned[low]; skinWeights[k + fore] = weight * (1 - next);
+      skinIndices[k + free] = turned[low + 1]; skinWeights[k + free] = weight * next;
+    }
+  }
+}
+// Three bones along a forearm that follow a third, two thirds and all of the hand's turn about it.
+// Each reads the hand as the matrices are updated, so no pose code has to know of them.
+function twistBones(THREE, lower, palm, side) {
+  const rest = palm.quaternion.clone().invert(), axis = palm.position.clone().normalize();
+  const turned = new THREE.Quaternion();
+  return [1, 2, 3].map((share) => {
+    const joint = new THREE.Bone();
+    joint.name = `forearm-twist-${side}-${share}`;
+    const update = joint.updateMatrixWorld;
+    joint.updateMatrixWorld = function (force) {
+      turned.copy(palm.quaternion).multiply(rest);
+      let angle = 2 * Math.atan2(turned.x * axis.x + turned.y * axis.y + turned.z * axis.z, turned.w);
+      // Arms overhead take the hand just past half a turn, inwards on each side: count on
+      // from there, so the forearm does not flip over on the way up.
+      const centre = side === 'l' ? -Math.PI / 2 : Math.PI / 2;
+      angle -= 2 * Math.PI * Math.round((angle - centre) / (2 * Math.PI));
+      this.quaternion.setFromAxisAngle(axis, angle * share / 3);
+      update.call(this, force);
+    };
+    lower.add(joint);
+    joint.updateWorldMatrix(true, false);
+    return joint;
+  });
+}
 function addSpine(THREE, torso, positions, skinIndices, skinWeights, boneSlot) {
   const slots = ['spine-base', 'spine-mid'].map(name => {
     const joint = new THREE.Bone(); joint.name = name; torso.add(joint); joint.updateWorldMatrix(true, false);

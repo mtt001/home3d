@@ -34,7 +34,10 @@ export function frameLater(f,ms,frame=globalThis.requestAnimationFrame){
 export function gather(args){
   const {brain,fpv,play,now,walking,visible=()=>true,later=frameLater,only=IDS,wanted=()=>true,tries=0}=args;
   const b=brain?.(), owner=fpv?.active&&fpv.displayPoint;
-  if(!b?.playMove||!owner||b.guiding||refusal({fpv,play,now,walking}))return [];
+  if(!b?.playMove||!owner||b.guiding||refusal({fpv,play,now,walking})){
+    for(const id of only)feeding.delete(id);   // nobody is coming after all: the hint must not say so
+    return [];
+  }
   const room=fpv.roomOf(owner), sent=[];
   if(!booked.has(b))booked.set(b,new Map());
   // Once more in a moment: she was at her bowl, no spot was free, or he has moved on to another room.

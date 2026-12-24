@@ -16,6 +16,11 @@ const rooms=[
 ];
 export const scenes=['drink','phone','music','pad','read','sleep','desk','cook','eat','brush','stretch','baduanjin','taichi','yoga','fridge'];
 // Each pattern is the bare command; polite and filler words around it are taken off by variants().
+// ─── New words go here (PLAY, HOUSE): [kind,'label',/^(?:…)$/] rows, tried after the ones below.
+// An activity of his own (no dog can be asked to do it) also lists its kind in OWN_MORE.
+const MORE=[];
+const OWN_MORE=[];
+// ───
 const actions=[
   ['tv','主人看電視',/^(?:主人|owner)?\s*(?:去)?(?:(?:看|看看)(?:個)?(?:電視(?:節目)?|tv|新聞|卡通)|watch (?:the )?(?:tv|television))$/],
   ['workout','主人開始健身',/^(?:主人|owner)?\s*(?:(?:開始|去)?(?:做(?:個)?)?(?:健身|運動|體操)|(?:去)?(?:練身體|鍛[鍊練](?:身體)?|超慢跑)|(?:start )?(?:a )?(?:work ?out|exercis(?:e|ing)))$/],
@@ -30,13 +35,13 @@ const actions=[
   ['drink','喝水',/^(?:主人)?(?:去)?(?:喝(?:個|口|一?杯)?(?:溫|開|冰|熱)?水|倒(?:個|一?杯)?水(?:來?喝)?|(?:我)?(?:好|有點)?(?:口)?渴|drink (?:some )?water)$/],
   ['phone','接電話',/^(?:主人)?(?:去)?(?:(?:接|講|打)(?:個|一下|一通)?電話|(?:answer|take) (?:the )?(?:phone|call))$/],
   ['music','聽音樂',/^(?:主人)?(?:去)?(?:(?:聽|放)(?:一下|點|些)?(?:音樂|歌)|listen to (?:some )?music)$/],
-  // His other daily scenes (12/23). 「吃飯」 alone still feeds the dogs; 「主人吃飯」 is his own dinner.
-  ['break','休息一下',/^(?:主人)?(?:先)?(?:喝(?:個|口)?水)?休息(?:一?下下?|一會兒?)?$/],
+  // His other daily scenes (12/23). 「吃飯」 is his own meal; with a dog named it is feeding (below).
+  ['break','休息一下',/^(?:主人)?(?:先)?休息(?:一?下下?|一會兒?)?$/],
   ['sleep','睡覺',/^(?:主人)?(?:(?:晚安)?(?:該)?(?:(?:去|上床)(?:睡覺覺?|睡午覺|睡|休息|就寢)|(?:躺下來?)?(?:睡覺覺?|睡午覺|睡)|洗睡|就寢)|(?:go to )?(?:bed|sleep))$/],
   ['desk','用電腦',/^(?:主人)?(?:去)?(?:(?:用|打|開|玩)電腦|(?:坐)?(?:到)?電腦前面?|工作|上班|辦公|打字|work at (?:the )?(?:desk|computer))$/],
   ['cook','煮飯',/^(?:主人)?(?:去)?(?:(?:煮|做|炒)(?:飯|菜|晚餐|晚飯|午餐|早餐)|下廚|cook(?:ing)?)$/],
   ['fridge','拿鮮奶',/^(?:主人)?(?:去)?(?:(?:打)?開冰箱|(?:拿|喝|倒)(?:一?杯)?(?:牛奶|鮮奶)|(?:open (?:the )?fridge|get (?:some )?milk))$/],
-  ['eat','主人吃飯',/^(?:主人(?:去)?(?:吃飯|吃晚餐|吃晚飯|吃午餐|吃早餐|用餐)|(?:去)?(?:吃晚餐|吃晚飯|吃午餐|吃早餐|用餐)|have dinner)$/],
+  ['eat','主人吃飯',/^(?:主人(?:去)?(?:吃飯|吃晚餐|吃晚飯|吃午餐|吃早餐|用餐)|(?:去)?(?:吃飯飯?|吃晚餐|吃晚飯|吃午餐|吃早餐|用餐)|have dinner)$/],
   ['brush','刷牙',/^(?:主人)?(?:去)?(?:刷(?:個|刷)?牙|brush (?:your |his )?teeth)$/],
   ['baduanjin','八段錦',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)八段錦$/],
   ['taichi','太極',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)太極(?:拳)?$/],
@@ -65,7 +70,7 @@ const actions=[
   ['romp','去玩玩',/^(?:去|出去|一起|自己|陪|跟)*(?:玩玩?|玩一玩|玩耍|跑跑|跑一跑)$|^(?:go )?play$/],
   ['fetch','丟球',/^(?:去)?(?:(?:陪|跟)(?:狗狗?|牠們)?)?(?:玩)?(?:丟球|丟球給|扔球|玩球|撿球|拋球)球?$|^(?:play )?fetch$|^throw (?:a |the )?ball$/],
   ['getdown','下來',/^(?:從沙發上?下來|下來)$/],
-  ['meal','開飯',/^(?:(?:吃|準備)早餐|開飯|吃飯飯?|吃飼料|放飯|餵食|餵飯|餵|給(?:狗狗?)?吃飯|準備(?:食|飯)|feed|dinner)$/],
+  ['meal','開飯',/^(?:(?:吃|準備)早餐|開飯|吃飼料|放飯|餵食|餵飯|餵|給(?:狗狗?)?吃飯|準備(?:食|飯)|feed|dinner)$/],
   ['call','叫過來',/^(?:過來|叫過來|過來這[裡邊]|來(?:我)?這[裡邊]|來主人這[裡邊]?|到(?:我|主人)這[裡邊]|回來|集合|come(?: here)?|call)$/],
   ['pet','摸摸頭',/^(?:(?:主人)?(?:去)?(?:摸|摸摸|摸一摸|拍拍)(?:牠|她)?(?:的)?頭?|pet)$/],
   ['groom','梳毛',/^(?:梳(?:梳)?(?:毛毛?)?|梳理毛髮|刷毛|brush)$/],
@@ -75,12 +80,15 @@ const actions=[
   ['photo','合照',/^(?:(?:跟|和|與)(?:狗狗?)?)?(?:(?:拍(?:一?張)?)?(?:合照|合影)|拍(?:一?張)?照片?|(?:take a )?(?:photo|picture))$/],
   ['tidy','收玩具',/^(?:收(?:拾|一收)?玩具|把?玩具收(?:好|起來|一收)|tidy (?:up )?(?:the )?toys)$/],
   ['wipe','擦腳',/^(?:擦(?:擦)?(?:腳腳?|腳掌|爪子?)|wipe (?:the )?paws?)$/],
+  ['bath','洗澡',/^(?:(?:去)?洗(?:個|一下|一洗)?澡|洗香香|洗白白|(?:take )?(?:a )?bath|wash)$/],
+  ['dry','吹毛',/^(?:吹(?:一?吹)?(?:毛毛?|乾|身體)|吹乾(?:毛毛?|身體)|(?:把)?毛(?:毛)?吹乾|blow ?dry|dry)$/],
   ['bark','叫一聲',/^(?:叫|叫一?[聲下]|叫[兩二三]聲|叫叫|叫給(?:我|主人)聽|汪+|吠|bark|speak)$/],
   ['sit','坐下',/^(?:坐下(?:來)?|坐好|坐|sit(?: down)?)$/],
   ['down','趴下',/^(?:趴下(?:來)?|趴好|趴|躺下(?:來)?|lie down|down)$/],
   ['spin','轉一圈',/^(?:蹦蹦|蹦)?(?:轉一?圈|轉圈圈?|轉個圈|轉一轉)$|^(?:spin|turn)(?: around)?$/],
   ['sofa','上沙發',/^(?:(?:跳?上(?:去|來)?|跳上去|去|坐|到)沙發(?:上)?(?:坐|休息|睡覺?)?|(?:jump |get |hop )?on(?:to)? (?:the )?(?:sofa|couch))$/]
 ];
+actions.push(...MORE);
 // Where to look (owner 12/23). Whole phrases only, checked before a dog's name is taken out.
 // 「看X」, 「鏡頭看X」, 「切到X」, 「跟著X」 or 「X鏡頭」.
 const see=(who,english)=>RegExp('^(?:(?:鏡頭)?(?:看看?|切到?|切換到|換到|轉到|跟著?)(?:鏡頭)?(?:'+who+')(?:鏡頭|視角)?|(?:'+who+')(?:鏡頭|視角))$'+(english?'|^(?:look at|watch|show) '+english+'$':''));
@@ -174,6 +182,7 @@ function read(clause){
       const place=v.replace(/^(?:帶著?|讓|請)?(?:走到|走去|前往|回到|進去|去|到|回|進)|^(?:(?:walk|take|bring|go|head) )?(?:the )?to (?:the )?/,'').replace(/(?<=.)去$/,'').trim();
       const room=rooms.find(row=>row.includes(place));
       let action=actions.find(([, ,r])=>r.test(v));
+      if(matches&&action?.[0]==='eat')action=actions.find(a=>a[0]==='meal');
       // Coming down is for a dog; without one only 「從沙發下來」 says who is meant.
       if(action?.[0]==='getdown'&&!matches&&!v.startsWith('從沙發'))action=undefined;
       // 「等一下」 said to a person runs nothing: waiting for a treat needs a dog named.
@@ -201,7 +210,7 @@ export function parse(text,choice){
     if(kind==='getdown'){kind='call';verb='下來';dog??=2;}        // calling her is what brings her down
     if(!matches&&kind==='sit'&&/^(?:爸爸|主人)/.test(clean(raw))){kind='tv';verb='主人坐下看電視';}
     if(kind==='stop'){steps.push({kind,label:verb});continue;}
-    if(['tv','workout','rest','stop','off','on','brew','wash','balcony','crouch','stand','window','outfit','life','break','coach','area',...scenes].includes(kind)){
+    if(['tv','workout','rest','stop','off','on','brew','wash','balcony','crouch','stand','window','outfit','life','break','coach','area',...scenes,...OWN_MORE].includes(kind)){
       if(matches)return {error:'這個動作不適用於狗狗'};
       steps.push(['window','outfit','coach','area'].includes(kind)?{kind,label:verb,value:action[3]}:{kind,label:verb});continue;
     }

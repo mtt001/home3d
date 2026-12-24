@@ -94,13 +94,17 @@ export function dress(T,root,tier,sara=false){
     face?.(dt,pose);
     t+=dt;
     const shake=pose.activity==='shake';
-    wet=shake?Math.min(1,wet+dt*1.4):Math.max(0,wet-dt/15);
+    // Bathed (dog_bath.js): soaked fur dries over three minutes, the dryer's air keeps it moving.
+    const bath=root.userData.bath;
+    if(bath)bath.wet=Math.max(0,bath.wet-dt/180);
+    wet=shake&&!bath?.wet?Math.min(1,wet+dt*1.4):Math.max(0,wet-dt/15);
     flow+=((shake?1:Math.min(.45,(pose.speed||0)/245))-flow)*(1-Math.exp(-dt*9));
-    uniforms.wet.value=wet;
-    uniforms.flutter.value=flow*.48*Math.sin(t*21);
+    const soaked=Math.max(wet,bath?.wet||0),wind=bath?.wind||0;
+    uniforms.wet.value=soaked;
+    uniforms.flutter.value=flow*.48*Math.sin(t*21)+wind*.6*Math.sin(t*37);
     const fraction=density(tier,pose.cameraDistance??Infinity)/density(tier,0);
     uniforms.span.value=Math.min(1,fraction*4);
-    for(const dampen of surfaces)dampen(wet);
+    for(const dampen of surfaces)dampen(soaked);
     for(const layer of layers){
       const g=layer.geometry;
       g.instanceCount=Math.round(g.attributes.strand.count*fraction);

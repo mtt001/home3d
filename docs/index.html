@@ -738,6 +738,8 @@
 <link rel="modulepreload" href="https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js">
 <link rel="modulepreload" href="./indoor_gestures.js">
 <link rel="modulepreload" href="./kitchen_photo.js">
+<link rel="modulepreload" href="./christmas_tree.js">
+<link rel="modulepreload" href="./wall_couplet.js">
 <link rel="modulepreload" href="./layout_lock.js">
 <link rel="modulepreload" href="./kitchen_coffee.js">
 <link rel="modulepreload" href="./indoor_ui.js">
@@ -758,6 +760,7 @@
 <link rel="modulepreload" href="./tv_scenery.js">
 <link rel="modulepreload" href="./dog_sofa.js">
 <link rel="modulepreload" href="./dog_brain.js">
+<link rel="modulepreload" href="./dog_memory.js">
 <link rel="modulepreload" href="./r1_shelf.js">
 <link rel="modulepreload" href="./furniture_categories.js">
 <link rel="modulepreload" href="./furniture_nudge.js">
@@ -797,6 +800,12 @@
 <link rel="modulepreload" href="./area_basis.js">
 <link rel="modulepreload" href="./ar_export.js">
 <link rel="modulepreload" href="./voice_tour.js">
+<link rel="modulepreload" href="./activity_plan.js">
+<link rel="modulepreload" href="./activity_split.js">
+<link rel="modulepreload" href="./voice_sense.js">
+<link rel="modulepreload" href="./voice_examples.js">
+<link rel="modulepreload" href="./say_more.js">
+<link rel="modulepreload" href="./home_answers.js">
 <link rel="modulepreload" href="./entry_fade.js">
 <link rel="modulepreload" href="./responsive_layout.js?core=1">
 <link rel="modulepreload" href="./input_schedule.js">
@@ -868,6 +877,8 @@
 <link rel="modulepreload" href="./world/layers/guardhouse.js">
 <link rel="modulepreload" href="./world/layers/gate_fence.js">
 <link rel="modulepreload" href="./season_clock.js">
+<link rel="modulepreload" href="./season_bloom.js">
+<link rel="modulepreload" href="./seasons_home.js">
 <link rel="modulepreload" href="./world/layers/night_clock.js">
 <link rel="modulepreload" href="./home_orientation.js">
 <link rel="modulepreload" href="./solar_compare.js">
@@ -969,6 +980,7 @@
 <link rel="modulepreload" href="./world/shelter.js">
 <link rel="modulepreload" href="./world/journey_puddles.js">
 <link rel="modulepreload" href="./world/journey_car_light.js">
+<link rel="modulepreload" href="./world/journey_dressing.js">
 <link rel="modulepreload" href="./world/mobility_paths.js">
 <link rel="modulepreload" href="./world/layers/park.js">
 <link rel="modulepreload" href="./world/layers/gate.js">
@@ -1032,6 +1044,8 @@
 <script type="module">
 import {installGestures} from './indoor_gestures.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
+import {installChristmasTree, setFestive, withTree} from './christmas_tree.js';
+import {installCouplet} from './wall_couplet.js';
 import {createLayoutLock,lockLabel} from './layout_lock.js';
 import {coffeeCorner,CORNER_ID} from './kitchen_coffee.js';
 import {installStatus} from './indoor_ui.js';
@@ -1084,6 +1098,7 @@ import { createToonMode } from './toon.js';
 import {installSolar} from './solar_preview.js';
 import {createRoomLamps} from './room_lamps.js';
 import { createDaylight } from './daylight.js';
+import {installSeasons} from './seasons_home.js';
 import {buildTrees} from './trees.js';
 import {createWeather} from './weather.js';
 import * as livingCurtainModule from './living_curtain.js';
@@ -1460,7 +1475,9 @@ try {
     const scanChairUnmoved = Math.abs(item.x-571.9)<1 && Math.abs(item.y-548.9)<1 && Math.abs(item.angle+1.2086)<0.01;
     if (item.visible !== false && scanChair && scanChairUnmoved) { item.x=scanChair.x; item.y=scanChair.y; }
   }
-  const seen = new Set(JSON.parse(localStorage.getItem('home3d-seen') || 'null') || items.map(i => i.id).concat(['客廳掃描-3','客廳掃描-8']));
+  // A full or damaged 'home3d-seen' must not throw the saved layout away with it.
+  let known = null; try { known = JSON.parse(localStorage.getItem('home3d-seen') || 'null'); } catch {}
+  const seen = new Set((Array.isArray(known) && known) || items.map(i => i.id).concat(['客廳掃描-3','客廳掃描-8']));
   for (const f of scanItems()) {
     if (seen.has(f.id) || items.some(i => i.id === f.id)) continue;
     if (f.id === '陽台-16') {
@@ -1469,7 +1486,7 @@ try {
       items.push({...f, x:washer.x, y:washer.y, angle:washer.angle ?? f.angle, elev:(washer.elev || 0) + washer.h + 1});
     } else items.push(f);
   }
-  localStorage.setItem('home3d-seen', JSON.stringify(scanItems().map(f => f.id).concat([...seen])));
+  try { localStorage.setItem('home3d-seen', JSON.stringify([...new Set(scanItems().map(f => f.id).concat([...seen]))])); } catch {}
 } catch (e) { items = scanItems(); }
 migrateBedroom1Legacy(items, M.furniture || []);
 const lockStorage = {getItem:key => window.localStorage.getItem(key), setItem:(key, value) => window.localStorage.setItem(key, value)};
@@ -1490,7 +1507,17 @@ function toggleFurnitureLock(id) {
   refresh();
 }
 const furnitureHistory = createFurnitureHistory();
-const save = () => { try { localStorage.setItem(STORE, JSON.stringify(items)); } catch (e) {} };
+// An edit that cannot be kept (storage full or blocked) is said once, not on every redraw.
+let persisted = null, saveWarned = false;
+const save = () => {
+  const json = JSON.stringify(items);
+  persisted ??= json;
+  try { localStorage.setItem(STORE, json); persisted = json; }
+  catch (e) {
+    if (json === persisted || saveWarned) return;
+    saveWarned = true; toast('這台裝置無法儲存配置，重新整理後這次的變更會消失');
+  }
+};
 
 function box(w, h, d, color, x, y, z, opts={}) {
   const mat = color?.isMaterial ? color : new THREE.MeshLambertMaterial({color, transparent:!!opts.opacity, opacity:opts.opacity ?? 1});
@@ -2236,7 +2263,7 @@ let dogActivityEnabled = true, dogBrain = null, travelBrain = null, dogRuntimeIt
 function rebuildDogBrain() {
   if (!dogActivityEnabled) return;
   dogRuntimeItems = items.filter(f => f.category === 'dog').map(f => ({...f}));
-  dogBrain = makeDogBrain(M, items.filter(f => f.category !== 'dog').concat(dogRuntimeItems));
+  dogBrain = makeDogBrain(M, withTree(items.filter(f => f.category !== 'dog')).concat(dogRuntimeItems));
 }
 function setDogActivity(enabled) {
   travelBrain = null;
@@ -3296,8 +3323,17 @@ function resize() {
 }
 addEventListener('resize', resizeBurst(resize)); resize();
 // ---------- E1 outdoor world hook ----------
-const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene);
+const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene,renderer);
 let localWeather;
+// Before the outdoor performance list, so the tree is hidden with the rest of the home on a walk.
+let christmasTree=null;
+try{
+  const couplet=installCouplet({T:THREE,scene,cx,cy,shown:()=>furnRoot.visible,ceiling:()=>M.wallHeight*(globalThis.__wallF??1)});
+  christmasTree=installChristmasTree({T:THREE,scene,getItems:()=>items,cx,cy,shown:()=>furnRoot.visible&&furnAll.checked,
+    ceiling:()=>M.wallHeight*(globalThis.__wallF??1),changed:()=>{if(christmasTree)rebuildDogBrain();}});
+  globalThis.__christmasTree=christmasTree;
+  setInterval(()=>{if(!document.body.classList.contains('journey-active')){christmasTree.refresh();couplet.refresh();}},1500);
+}catch(e){console.warn('christmas tree',e);}
 const homePerformance = performanceModule?.createHomePerformance?.({THREE,scene,openRoot,lowerFloors,furnitureRoot:furnRoot,
   rooms:new URLSearchParams(globalThis.location?.search).get('rooms')==='0'?null:M.rooms,cx,cy,
   homeObjects:scene.children.filter(o=>o!==openRoot&&o!==lowerFloors&&!o.isLight),
@@ -3458,6 +3494,7 @@ function loop(now=0, frame=null) {
   }
   care?.tick(dt);
   games?.tick(dt);
+  seasonsHome?.tick(dt);
   fpv?.update(dt);
   toys?.tick?.(dt);
   play.render(dt);
@@ -3659,6 +3696,10 @@ function setShadowsEnabled(enabled) {
   materials.forEach(material => { material.needsUpdate = true; });
 }
 const solarButton=document.getElementById("solarToggle");
+let seasonsHome=null;   // 四季生活
+try{seasonsHome=installSeasons({T:THREE,scene,groups,getItems:()=>items,cx,cy});globalThis.__seasons=seasonsHome;
+  // The big tree follows 季節佈置: 自動 in December or 聖誕 any day, gone with another choice.
+  setFestive(()=>seasonsHome.festive);christmasTree?.refresh();}catch(e){console.warn('seasons',e);}
 const runSolarCommand=installSolar({T:THREE,toon:toonMode,scene,renderer,sun,hemisphere,interiorFill,interiorLights,daylight,weather,openRoot,M,cx,cy,setShadowsEnabled});
 const cinemaSun=runSolarCommand;
 // The dogs keep the time of day on screen: 「晚上十一點」 sends them to bed. Barking stays on the real clock.
@@ -3950,7 +3991,7 @@ bauto.onclick = () => { controls.autoRotate = !controls.autoRotate; bauto.classL
 const stage = document.getElementById('stage');
 const homeControls=installControls(stage,ownerCamera,fpv);
 const replyPoint=new THREE.Vector3(), replyHand=new THREE.Vector3();
-const homeContext={get care(){return care;},inspect:item=>{if(fpv.active)fpv.setActive(false);select(item.id);},stage,fpv,play,connect:c=>companion=c,dogs:()=>dogBrain?.poses||[],tug:()=>dogBrain?.poses.some(p=>toys?.pose?.(p.id)?.tug),walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
+const homeContext={get care(){return care;},inspect:item=>{if(fpv.active)fpv.setActive(false);select(item.id);},stage,fpv,play,camera,controls,connect:c=>companion=c,dogs:()=>dogBrain?.poses||[],tug:()=>dogBrain?.poses.some(p=>toys?.pose?.(p.id)?.tug),walk:journeyPlayer?.walkTogether,solar:runSolarCommand,rooms:M.rooms,
   allowed:()=>!drag&&!towerMode&&!xrSession.isPresenting()&&!document.body.classList.contains("journey-active"),
   tv:livingTv,curtain:livingCurtain,windowBusy:()=>windowLean?.busy,
   projectDog:id=>{
@@ -3973,6 +4014,7 @@ const homeContext={get care(){return care;},inspect:item=>{if(fpv.active)fpv.set
     return v;
   },
   visible:id=>!!groups.get(id)?.visible,
+  memoryBrain:()=>dogBrain,
   brain:()=>!travelBrain&&!stage.dataset.dogToys&&!fpv.workoutState&&!play.game.phase&&furnRoot.visible&&dogBrain};
 loadOptional("./nl_command.js").then(m=>m?.install(homeContext));
 const menuPoint=new THREE.Vector3();

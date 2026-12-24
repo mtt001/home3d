@@ -6,6 +6,7 @@ import {FITNESS} from './avatar_exercise.js';
 import {OUTFITS,outfitChoice} from './outfit_choice.js';
 import {cardActions,placeCard,covers} from './tap_card.js';
 import {readFolded,saveFolded,forgetPrefs} from './menu_prefs.js';
+import {homeSeasons,CHOICES as SEASONS} from './seasons_home.js';
 
 const PLACE_ROWS=CHOICES.filter(c=>['living','kitchen','window'].includes(c[0]));
 /** The bottom button says which camera is on: 鏡頭：全家. */
@@ -147,13 +148,13 @@ export function installMenu(ctx,controls,project){
     if(smooth?.checked)smooth.click();
     const ceiling=q('.settings-sheet [name=ceiling]');
     if(ceiling){ceiling.value='auto';ceiling.onchange();}
-    forgetPrefs();
+    forgetPrefs();homeSeasons()?.set('auto');
     fold(false);stage.homeNotice('已恢復預設');
   }
   function confirmReset(){
     heading.textContent='恢復預設？';
     list.replaceChildren();
-    const note=document.createElement('p');note.textContent='鏡距、畫質、音量和選單收合會回到預設。家具、鏡頭位置和衣服不變。';list.append(note);
+    const note=document.createElement('p');note.textContent='鏡距、畫質、音量、選單收合和散步出門的完整版會回到預設。家具、鏡頭位置和衣服不變。';list.append(note);
     row('確定恢復',resetPreferences);
     row('取消',close);
   }
@@ -218,8 +219,11 @@ export function installMenu(ctx,controls,project){
     opener=nav.querySelector('[data-tab='+tab+']')||nav.firstElementChild;
     heading.textContent=item?.name||title[tab];
     list.replaceChildren();panel.hidden=false;panel.classList.toggle('left',project()>0);
+    // By keyboard or VoiceOver the focus was on the tab: take it into the panel. Closing gives it back.
+    if(nav.contains(document.activeElement))panel.querySelector('button').focus({preventScroll:true});
     if(tab==='life'){
       if(!item||item.owner)outfits();
+      if(!item||item.owner)row('今日生活回顧',()=>{close();window.dispatchEvent(new Event('home3d:open-timeline'));});
       for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','drink','desk','cook','fridge','balcony','phone','music','crouch','sleep'])life(key);
       if(item?.owner)row('運動',()=>open('exercise'));
       if(item&&!item.owner)row('查看家具',()=>{close();ctx.inspect(item);});
@@ -227,7 +231,11 @@ export function installMenu(ctx,controls,project){
     if(tab==='dogs'){
       const group=document.createElement('div');group.className='who';group.role='group';group.setAttribute('aria-label','選擇狗狗');list.append(group);
       dogs.forEach((name,i)=>row(name,()=>{remember(i);for(const b of group.children)b.setAttribute('aria-pressed',String(b.textContent===name));},group).setAttribute('aria-pressed',String(i===dog)));
-      for(const [key,label] of Object.entries(dogWords))row(label,()=>send(dogText(key,dog)));
+      for(const [key,label] of Object.entries(dogWords))row(label,()=>{
+        send(dogText(key,dog));
+      });
+      for(const [kind,label] of [['bath','洗澡'],['dry','吹毛']])row(label,()=>execute(()=>ctx.care?.command(kind,dog)));
+      row('狗狗記憶',()=>showDogMemory());
       row('帶路',()=>{if(indoors())original('people','.dog-guide .toggle');});
       row('玩具與聲音',()=>original('people','[aria-controls=dogActions]'));
     }
@@ -245,6 +253,10 @@ export function installMenu(ctx,controls,project){
       if(q('.journey-back:not([hidden])'))shortcut('回家','.journey-back');
     }
     if(tab==='camera'){
+      row('導演模式',()=>{
+        if(!stage.openDirector||!ctx.runActivity)return stage.homeNotice?.('功能尚未就緒');
+        resume();close();stage.openDirector?.(ctx);
+      });
       if(!fpv.active)shortcut('進入第一人稱','#bfpv');
       for(const [id,label] of CHOICES)row(label,()=>{
         const why=cameraChoice.pick(id);
@@ -256,7 +268,9 @@ export function installMenu(ctx,controls,project){
       });
       if(Object.keys(storedPlaces()).length)row('固定鏡頭還原預設',()=>{fpv.restoreViews();stage.homeNotice?.('固定鏡頭已還原');close();});
     }
-    if(tab==='more')row('停止所有活動',stop);
+    if(tab==='more'){row('停止所有活動',stop);
+      const now=homeSeasons();if(now)row('季節佈置：'+SEASONS.find(c=>c[0]===now.choice)[1],seasonList);}
+    if(tab==='more')row('可以這樣說',()=>{close();window.dispatchEvent(new Event('home3d:say-list'));});
     if(!item||item.owner)for(const [label,s] of links[tab]||[])shortcut(label,s);
     if(tab==='more'){
       row('室內平面圖',()=>{close();stage.toggleAttribute('data-map');}).setAttribute('aria-pressed',stage.hasAttribute('data-map'));
@@ -270,6 +284,26 @@ export function installMenu(ctx,controls,project){
     if(tab==='more')for(const [group,label] of [['scene','場景與家具'],['people','人物與活動'],['camera','完整鏡頭控制']])row(label,()=>original(group));
     list.scrollTop=0;
     panel.querySelector('button').focus({preventScroll:true});
+  }
+  function showDogMemory(){
+    const brain=ctx.memoryBrain?.()||ctx.brain?.();
+    heading.textContent='狗狗記憶';list.replaceChildren();
+    for(let i=0;i<2;i++){
+      const m=brain?.memory?.('狗-'+(i+1)),recent=(m?.latestInteractions||[]).slice(0,3).map(x=>dogWords[x.action]||x.action).filter(Boolean);
+      const p=document.createElement('p');
+      const at=m?.favoriteRestingPlace,place=at==='陽台-15'?'狗墊':at==='客廳-2'?'沙發床':at?'老位置':'';
+      const toy={球球:'最喜歡球球',藏起的玩具:'最喜歡找藏起來的玩具'}[m?.favoriteToy];
+      const known=[toy,place&&'常在'+place+'休息',recent.length&&'最近：'+recent.join('、')].filter(Boolean);
+      p.textContent=dogs[i]+'：'+(known.join('；')||'一起玩過、休息過之後，就會記在這裡');
+      list.append(p);
+    }
+    row('清除狗狗記憶',()=>{const cleared=brain?.clearMemory?.();showDogMemory();stage.homeNotice?.(cleared?'狗狗記憶已清除':'無法清除狗狗記憶，請檢查裝置儲存空間');});
+    row('返回狗狗',()=>open('dogs'));
+  }
+  function seasonList(){
+    heading.textContent='季節佈置';list.replaceChildren();
+    for(const [id,name] of SEASONS)row(name,()=>{homeSeasons().set(id);stage.homeNotice?.('季節佈置：'+name);close();})
+      .setAttribute('aria-pressed',String(homeSeasons().choice===id));
   }
   function outfits(){
     const group=document.createElement('div');group.className='who wear';group.role='group';group.setAttribute('aria-label','換衣服');

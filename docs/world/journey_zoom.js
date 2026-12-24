@@ -8,7 +8,7 @@ export const clampZoom=(mode,d)=>{
   const [a,b]=ZOOM_LIMITS[mode]??[1,1];
   return Number.isFinite(d)?Math.max(a,Math.min(b,d)):ZOOM_DEFAULTS[mode];
 };
-export function createJourneyZoom({storage=globalThis.localStorage}={}){
+export function createJourneyZoom({storage=(()=>{try{return globalThis.localStorage;}catch{return null;}})()}={}){
   let saved={};
   try{saved=JSON.parse(storage?.getItem(KEY)??'{}')||{};}catch{}
   const target={follow:clampZoom('follow',Number(saved.follow??saved.wide??ZOOM_DEFAULTS.follow))},current={...target};

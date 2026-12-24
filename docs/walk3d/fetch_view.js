@@ -3,7 +3,7 @@
 function forearmView(T,mesh){
   const source=mesh.geometry,{skinIndex:skin,skinWeight:weights,color}=source.attributes;
   if(!mesh.isSkinnedMesh||!skin||!weights||!source.index||!mesh.material.visible)return null;
-  const distal=mesh.skeleton.bones.map(b=>/^(lowerarm|palm|thumb|middlehand|fingers|fseg-)/i.test(b.name));
+  const distal=mesh.skeleton.bones.map(b=>/^(lowerarm|forearm-twist|palm|thumb|middlehand|fingers|fseg-)/i.test(b.name));
   const rgba=new T.Float32BufferAttribute(new Float32Array(skin.count*4),4);
   for(let i=0;i<skin.count;i++){
     // The sleeve stores torso first even when its influence is zero.

@@ -87,7 +87,10 @@ export function loadPortrait(T){
 // Weight of the scanned smile (mouth corners and cheeks). He rests with a slight one: the owner
 // asked for a kind, relaxed face, so effort takes only a little of it away.
 export const portraitExpression=(joy=0,smile=0,strain=0)=>
-  Math.max(0,Math.min(1,.66+.2*joy+.2*smile-.14*strain));
+  Math.max(0,Math.min(1,.74+.18*joy+.18*smile-.14*strain));
+
+// How far each upper and lower lid rests opened, in shares of a full blink (+x is his left).
+export const EYE_OPEN={right:.18,left:.26};
 
 export function mountPortrait(T,root,source,perform){
   const fit=root.getObjectByName('head-fit'), body=root.getObjectByName('outfit-baked');
@@ -101,10 +104,11 @@ export function mountPortrait(T,root,source,perform){
   g.boundingSphere=source.boundingSphere.clone();
   const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()},capOn={value:0};
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
-  material.customProgramCacheKey=()=> 'owner-v7-r5-silver-cap-scalp';
+  material.customProgramCacheKey=()=> 'owner-v7-r5-matte-cap-scalp';
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{life,glance,expression,capOn});
-    shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+    const eyes=`#define EYE_RIGHT ${EYE_OPEN.right.toFixed(2)}\n#define EYE_LEFT ${EYE_OPEN.left.toFixed(2)}\n`;
+    shader.vertexShader=eyes+shader.vertexShader.replace('#include <common>',`#include <common>
       uniform float expression, capOn;
       uniform vec4 life;
       attribute vec3 aBlink, aZone, aSmile;
@@ -118,8 +122,13 @@ export function mountPortrait(T,root,source,perform){
       zone=aZone;
       place=position;
       detail=aDetail;
-      transformed+=aSmile*expression+aBlink*life.y;
-      if(detail.w< -1.5) detail.y=mix(detail.y,.113,life.y);
+      // At rest the lids stand a little open, his left a touch more so the two eyes match; a blink
+      // still closes them completely.
+      float wider=position.x>0.?EYE_LEFT:EYE_RIGHT;
+      float shut=life.y*(1.+wider)-wider;
+      // The scanned smile lifts his left corner a quarter more than his right: evened here.
+      transformed+=aSmile*expression*(1.-.11*clamp(position.x/.05,-1.,1.))+aBlink*shut;
+      if(detail.w< -1.5) detail.y=mix(detail.y,.113,shut);
       if(capOn>.5){   // press the hair flat under the crown of the cap (ellipsoid and rim: avatar_outfit.js)
         vec3 q=(transformed-vec3(0.,.10,.045))/vec3(.4967,.575,.4773);
         float r=length(q),rim=1.36-.13*q.z/max(.001,length(q.xz));
@@ -177,32 +186,25 @@ float grain(vec2 p){
  return mix(mix(lattice(i),lattice(i+vec2(1.,0.)),f.x),
             mix(lattice(i+vec2(0.,1.)),lattice(i+vec2(1.)),f.x),f.y)-.5;
 }
+// His hair's own colour: matte dark brown-black with soft strands. No shine that follows the eye: it
+// read as wet blue plastic, and lit every turned triangle of the distant levels.
+// The direction field of the hair: a hair runs along a constant value of this.
+float hairSweep(){
+  float u=detail.x,v=detail.y;
+  return v+.0019*sin(13.*u+42.*v)+.0034*sin(6.*u+17.*v)+.0007*cos(23.*u+31.*v);
+}
 vec3 hairLight(vec3 light){
   float u=detail.x,v=detail.y;
-  if(detail.z<0.){
-   float intensity=-detail.z*(.84+.1*sin(12.*v)+.03*cos(26.*u));
-   float spec=exp(-pow(abs(u-.334-.121*sin(v*.838))/.112,2.));
-   float glimmer=.5+.5*sin(12.*u+2.6*v+.31*sin(49.*u+v));
-   float secondary=exp(-pow(abs(u-.56-.105*sin(v*.838))/.238,2.));
-   float noise=grain(vec2(v*16.,u*8.));
-   vec3 graphite=vec3(.0041,.0037,.0044)+light*.36;
-   float line=.002+.053*exp(-pow(abs(u-.458+.097*cos(v*8.9))/.164,2.))*smoothstep(.01,.47,noise)*glimmer;
-   return (graphite+line+vec3(.018,.016,.018)*spec*(.41+1.07*glimmer)+vec3(.011,.009,.010)*secondary*(.11+.91*glimmer))*intensity*(1.+noise*.44);
+  float tone;
+  if(detail.z<0.){                       // loose locks, drawn near only
+    tone=.9+.25*sin(12.*v+7.*u);
+  }else{
+    float sweep=hairSweep();
+    float strand=grain(vec2(4.*u,sweep*184.)),wisp=grain(vec2(5.*u,sweep*391.));
+    float fade=1.-smoothstep(.004,.016,fwidth(sweep));
+    tone=1.+.35*grain(vec2(3.*u,sweep*29.))+fade*(.7*strand+.5*wisp);
   }
-  float sweep=v+.0019*sin(13.*u+42.*v)+.0034*sin(6.*u+17.*v)+.0007*cos(23.*u+31.*v);
-  float g=grain(vec2(3.*u,sweep*29.));
-  float strand=grain(vec2(4.*u,sweep*184.));
-  float wisp=grain(vec2(5.*u,sweep*391.));
-  float fade=1.-smoothstep(.004,.016,fwidth(sweep));
-  float value=1.+.85*g+fade*(1.53*strand+1.23*wisp);
-  vec3 base=vec3(.007,.0061,.00617);
-  float crest=exp(-pow(abs(u-.30-.064*sin(14.*v))/.135,2.));
-  vec3 fiber=(light*.35+base*.51+vec3(.012,.011,.014)*crest)*value*min(detail.z,1.8);
-  float trim=smoothstep(1.97,4.83,detail.z);
-  float backlit=.5+.5*grain(vec2(1.6*u,sweep*16.));
-  float finehair=pow(abs(sin(391.*sweep+6.*g+1.04*wisp)),8.);
-  fiber+=vec3(.03,.032,.035)*finehair*crest*backlit*fade;
-  return mix(fiber,vec3(.106,.075,.054)*(.87+.7*strand),trim*.33);
+  return vec3(.0185,.0122,.0082)*clamp(tone,.6,1.7);
 }
 
 float bell(float d,float w){return exp(-d*d/(w*w));}
@@ -404,7 +406,7 @@ vec3 portrait(vec3 light){
  light+=vec3(.016,.012,.009)*bell(y-.23,.03)*bell(a-.181,.105);
  float l=(p.x-.006)/.158;
  float l0=abs(l);
- float lp=y+.216+.002*l*l-.0037*bell(ax-.043,.031)-.003*l;
+ float lp=y+.216+.002*l*l-.0037*bell(ax-.043,.031)-.001*l;
  float h=pow(max(0.,1.-l0*l0),.77);
  float top=(.030+.006*bell(ax-.046,.021))*h;
  float bottom=.053*h;
@@ -414,10 +416,10 @@ vec3 portrait(vec3 light){
  light*=mix(vec3(1.),lip,w);
  float seam=lp+.001*sin(47.*p.x)+.001*grain(vec2(94.*p.x,22.*lp));
  light=mix(light,vec3(.074,.018,.015),bell(seam,.0066)*.837*(1.-smoothstep(.83,1.075,l0)));
- float parted=bell(p.x-.052,.054);
+ float parted=bell(p.x-.006,.072);
  float smileGap=bell(seam-.0004,.0052)*parted;
  vec3 tooth=vec3(.69,.478,.383)*(.86+.14*cos(185.*p.x-.27));
- light=mix(light,tooth,.328*smileGap);
+ light=mix(light,tooth,.38*smileGap);
  light*=1.-.284*bell(ax-.155,.021)*bell(y+.216,.010);
  light*=1.-.105*bell(ax-.171,.013)*bell(y+.205,.024);
  light*=1.+.123*grain(p*vec2(236.,31.))*w;
@@ -478,7 +480,7 @@ vec3 portrait(vec3 light){
  light+=vec3(.014,.009,.009)*bell(y+.086,.016)*bell(ax-.006,.023);
  light+=vec3(.106,.094,.091)*bell(y+.058,.0046)*bell(ax-.001,.0072);
  light+=vec3(.024,.011,.009)*bell(y+.19,.027)*bell(ax,.050);
- light+=vec3(.077,.049,.029)*bell(lp-.0004,.005)*bell(p.x-.051,.046);
+ light+=vec3(.050,.032,.019)*bell(lp-.0004,.005)*bell(ax-.043,.046);
  light*=1.-.092*bell(ax-.141,.03)*bell(y+.260,.103);
  light*=1.-.044*bell(ax-.176,.075)*bell(y+.217,.035);
  light+=vec3(.033,.017,.012)*bell(y+.21,.045)*bell(ax-.135,.036);
@@ -488,16 +490,18 @@ vec3 portrait(vec3 light){
  light*=1.-.15*bell(ax-.1,.034)*bell(y+.261,.022);
  light*=mix(vec3(1.),vec3(1.,.905,.89),bell(a-.08,.121)*bell(y+.312,.033));
  light*=1.-.123*bell(y+.333,.11)*smoothstep(.07,.31,grain(uv*384.+sun*.3));
- light+=vec3(.073,.044,.037)*bell(lp+.003,.0034)*bell(p.x-.057,.038);
+ light+=vec3(.047,.029,.024)*bell(lp+.003,.0034)*bell(ax-.048,.038);
  light+=vec3(.031,.024,.026)*bell(ax,.06)*bell(lp+.03,.0061)*(.89+grain(uv*216.));
  float jaw=bell(y+.324,.107)*(.58+.22*bell(ax,.16))+.6*bell(y+.174,.031)*bell(ax,.142);
  light*=mix(vec3(1.),vec3(.927,.939,.947),jaw);
  light*=1.-.14*jaw*smoothstep(.15,.46,grain(uv*403.))*fine;
  light*=mix(vec3(1.),vec3(.975,.968,.975),.68*bell(a-.207,.254)*bell(y-.003,.32));
  // Cool shadow from the hair roots gently breaks up the hairline.
- float rootEdge=(p.x>0.?y+.94*p.x-.673:y-.53*p.x-.521);
+ // The two sides of the hairline meet in a soft turn under the parting, not in a step at the middle.
+ float parting=smoothstep(-.09,.09,p.x);
+ float rootEdge=mix(y-.53*p.x-.521,y+.94*p.x-.673,parting);
  float rootZone=smoothstep(.282,.476,y)*smoothstep(.129,.206,detail.z);
- float recede=p.x>0.?y+.930*p.x-.65:y-.531*p.x-.486;
+ float recede=mix(y-.531*p.x-.486,y+.930*p.x-.65,parting);
  light*=1.-.145*bell(recede,.043)*smoothstep(.247,.38,y);
  light*=mix(vec3(1.),vec3(.81,.818,.84),smoothstep(-.012,.029,recede+.006*grain(uv*71.))*smoothstep(.34,.476,y));
  light*=1.-.065*bell(p.x-.134,.042)*bell(y-.436,.08);
@@ -537,24 +541,20 @@ vec3 secondarySkin(vec3 light){
 const silver=`
 varying vec3 place;
 vec3 whiten(vec3 dark,vec3 exposure){
-  float side=smoothstep(.27,.37,abs(place.x))*(1.-smoothstep(.34,.54,place.y))*smoothstep(-.24,-.06,place.z);
+  // A little grey on top, more on the temples and most just above the ears.
+  float side=smoothstep(.27,.37,abs(place.x))*(1.-smoothstep(.22,.6,place.y))*smoothstep(-.24,-.06,place.z);
   float share=mix(.05,.34,side);
-  float white,shade,grey=share*mix(.6,1.25,side);   // grey: the same hair seen from across the room
-  if(detail.z<0.){                       // a loose lock: white or not, as a whole
-    float id=lattice(vec2(floor(-detail.z*8192.),17.));
-    // Thinner than a pixel from across the room, where single white hairs would sparkle.
-    white=mix(step(1.-share,id),grey,smoothstep(.006,.016,length(fwidth(place))));
-    shade=.8+.3*lattice(vec2(floor(-detail.z*8192.),41.));
-  }else{                                 // painted strands; far away they blend to their average
-    float sweep=detail.y+.0019*sin(13.*detail.x+42.*detail.y)+.0034*sin(6.*detail.x+17.*detail.y);
-    float row=sweep*210.,n=lattice(vec2(floor(row),23.)),across=fract(row)-.5;
-    float near=1.-smoothstep(.35,1.1,fwidth(row));
-    float line=step(1.-share,n)*(1.-smoothstep(.22,.5,abs(across)));
-    white=mix(grey,line,near);
-    white*=1.-.8*smoothstep(.2,.36,place.y)*smoothstep(.0,-.12,place.z);  // broad rows behind the crown
-    shade=.86+.22*grain(vec2(detail.x*7.,floor(row)));
-  }
-  return mix(dark,vec3(.47,.455,.43)*exposure*shade,.82*white);
+  // Single grey hairs lying with the dark ones, each row broken into hairs of its own length and place.
+  // Where a hair is thinner than a pixel they blend into a soft greying, never into lines.
+  float row=hairSweep()*220.+.6*sin(31.*detail.x+detail.y*97.);
+  float id=floor(row),across=fract(row)-.5;
+  float run=detail.x*(3.+4.*lattice(vec2(id,3.)))+7.*lattice(vec2(id,11.));
+  float n=lattice(vec2(id,floor(run)+23.)),along=fract(run),stop=.35+.65*lattice(vec2(floor(run)+5.,id));
+  float near=1.-smoothstep(.55,1.5,fwidth(row));
+  float line=step(1.-share,n)*(1.-smoothstep(.25,.5,abs(across)))
+    *smoothstep(0.,.15,along)*(1.-smoothstep(stop-.2,stop,along));
+  float white=detail.z<0.?share*.2:mix(share*.75,line,near);
+  return mix(dark,vec3(.25,.235,.22),.75*white)*exposure;
 }
 `;
 // Distant levels of detail (and lids and lips) hold a few turned-over triangles. Lit from their inner side
@@ -595,6 +595,9 @@ const lighting=`
 vec3 exposure=clamp((reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(diffuseColor.rgb,vec3(.01))/.85,vec3(.04),vec3(1.6));
 float bright=dot(exposure,vec3(.3,.6,.1));
 if(detail.w>.25&&detail.w<1.5){
+  // Seen edge on, a wet sheen drew a thin bright line round his jaw and ears: matte there.
+  float graze=1.-smoothstep(.1,.55,abs(dot(normal,normalize(vViewPosition))));
+  outgoingLight=max(outgoingLight-(reflectedLight.directSpecular+reflectedLight.indirectSpecular)*graze,vec3(0.));
   vec3 bare=outgoingLight/exposure,done=bare;
   if(detail.w>.5){if(detail.z>-.086)done=mix(bare,portrait(bare),smoothstep(-.080,.197,detail.z));}
   else done=secondarySkin(bare);
@@ -602,13 +605,13 @@ if(detail.w>.25&&detail.w<1.5){
   outgoingLight=soften(bare,done)*exposure*mix(1.38,1.,smoothstep(.12,.85,bright));
   // Scalp under the hair at the back: hair-coloured, so gaps between the locks don't show as pale holes.
   float scalp=(1.-smoothstep(-.20,-.12,place.z))*smoothstep(-.15,-.09,place.y);
-  outgoingLight=mix(outgoingLight,vec3(.0125,.0108,.0112)*exposure,scalp);
+  outgoingLight=mix(outgoingLight,vec3(.0165,.011,.0075)*exposure,scalp);
 }
 if(detail.w< -1.5)outgoingLight=wetEye()*clamp(exposure*1.15,vec3(.12),vec3(1.1));else if(detail.w<-.5) {
-       outgoingLight=whiten(hairLight(outgoingLight),exposure);
-       float root=clamp((detail.w+1.)*2.36,0.,1.);
-       float ridge=grain(vec2(detail.x*6.,detail.y*74.));
-       float through=pow(root,1.65)*(.81+.35*ridge);
-       outgoingLight+=through*vec3(.112,.067,.042)+(.013*root)*vec3(.92,.99,1.);
+       // Soft light only, evened out, so the lumps of a coarse cap do not show as patches.
+       vec3 soft=clamp(mix(vec3(.75),exposure,.5),vec3(.2),vec3(1.1));
+       outgoingLight=whiten(hairLight(outgoingLight),soft);
+       outgoingLight*=1.+.3*clamp((detail.w+1.)*2.36,0.,1.);   // a little lighter at the thin roots
+       outgoingLight*=.85+.5*smoothstep(.3,.72,place.y);        // and on the crown, for volume
      }
 `;

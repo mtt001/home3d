@@ -76,7 +76,7 @@ export function clothTransmission(width,rest,sun){
 }
 
 export function installLivingCurtain({T, groups, sun=null, id = '客廳-6', getItem = () => null, closedLeftX = null,
-  keep = .5, canvas = null, camera = null, fpv = null, toolbar = null, after = null, storage = globalThis.localStorage}) {
+  keep = .5, canvas = null, camera = null, fpv = null, toolbar = null, after = null, storage = (()=>{try{return globalThis.localStorage;}catch{return null;}})()}) {
   const saved=readStored(storage);
   const state = createCurtainState({open: saved !== 'closed'});
   if(saved==='half'){state.setFraction(.5);state.snap()}

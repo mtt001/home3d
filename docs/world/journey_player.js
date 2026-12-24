@@ -34,7 +34,7 @@ import {DUSK} from './layers/dusk.js';
 import {readJourneyPreferences,writeJourneyPreferences,routeFromQuery,journeyHelpSeen,markJourneyHelpSeen} from './journey_preferences.js';
 import {HUD_HTML,HUD_CSS,formatReadout,setText,walkedMetres,renderTicks,createJourneyHelp} from './journey_hud.js';
 import {createQualityGuard} from './journey_quality.js';
-import {landmarkSites,createLandmarkHints} from './journey_landmarks.js';
+import {planLandmarks,createLandmarkHints} from './journey_landmarks.js';
 import {createLeadView,leadClearance} from './journey_lead_view.js';
 import {createOutdoorCameraGuard} from './journey_outdoor_camera.js';
 import {createBuildingSight} from './journey_building_sight.js';
@@ -234,7 +234,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     routesLoading=fetchJson('./walk3d/world.json').then(w=>{
     sourceWorld=w;
     world.setMobilitySignals(w.details?.points??[]);
-    landmarks=createLandmarkHints(landmarkSites(w));
+    // The names are not waited for: they are not needed until the party is outdoors.
+    void planLandmarks(w,new URL('./walk3d/world.json',location.href).href)
+      .then(sites=>{landmarks=createLandmarkHints(sites);}).catch(console.error);
     // Only names are needed until departure. The world already repairs the routes.
     data=w.routes;
     data.forEach((r,i)=>routes.add(new Option(r.name.replace(/^路徑/,'路線'),String(i))));
@@ -259,7 +261,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   for(const b of hud.querySelectorAll('[data-zoom]'))b.onclick=()=>zoom.by(b.dataset.zoom==='in'?1/1.25:1.25,mode.value);
   function stopJourney(){
     // Finished walks only: coming home starts the care scene (dog_care.js).
-    const cameHome=active&&!!journey?.sample?.().finished,wet=document.getElementById('weatherRain')?.value==='rain';
+    const cameHome=active&&!!journey?.sample?.().finished&&journey.departed,wet=document.getElementById('weatherRain')?.value==='rain';
     touch.disable();leadView=null;
     active=false;help.close();hurry=false;skipLeave.hidden=true;leaveActs?.hide();leaveLens.reset();streetView.stop();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;transport.show(false);returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
@@ -456,7 +458,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     await nextTask();
     signals=createJourneySignals({THREE:T,scene,context:w.context,source:sourceWorld,cx,cy});
     contact?.dispose();contact=createContactShadows({THREE:T,scene});
-    lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy,
+    lighting=createJourneyLighting({THREE:T,scene,camera,sun,daylight,context:w.context,source:sourceWorld,cx,cy,path:route.p,
       resetShadows:()=>shadows.stop()});
     lighting.setTime(timeOfDay.value);
     previous=snapshot;recorded=false;departureFloor=parkedFloor;interior=interiorView();setFloor4(true);shadows.reset();resetQuality();
@@ -782,7 +784,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       // Solve pad contacts in the same tilted frame that is drawn.
       rig.root.rotation.z=stance?stance.pitch:0;rig.root.rotation.x=stance?stance.roll:0;
       const onSteps=onGround&&onStairsAt?.(footing.x+dx/100,footing.z+dz/100);
-      rig.update(dt,{heading:faceYaw,viewTarget,pawFloor:onSteps?pawFloor:null,
+      // The building's own flights: the dogs take them from the real treads and half landings too.
+      const inStairs=s.type==='stairs'&&!free.free,stairFloor=inStairs?(x,z)=>
+        steps.shoeSurface(x+cx,z+cy,footY)??steps.landingFootY(x+cx,z+cy,footY)??footY:null;
+      rig.update(dt,{heading:faceYaw,viewTarget,pawFloor:onSteps?pawFloor:stairFloor,
         state:gaitState(free.sit?'sit':free.place&&free.moving?'walk':free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':insideCabin?'sit':!s.moving?'stand':'walk',gait),
         speed:gait.speed,phase:gait.phase,stride:gait.stride});
       // The harness goes on under the owner's hands, just before the rope, and comes off with it.
@@ -1060,7 +1065,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     complete.hidden=!s.finished;
     if(!complete.hidden){
       const metres=journey.metres;
-      if(wasPlaying&&!recorded){
+      if(wasPlaying&&!recorded&&journey.departed){
         recorded=true;
         history.add({date:new Date().toISOString(),route:route.name,access:access.value,metres,seconds:journey.elapsed});
         renderHistory();

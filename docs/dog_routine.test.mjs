@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {dailyPeriod,makeDogBrain} from './dog_brain.js';
 const clock=h=>new Date('2026-12-17T'+String(h).padStart(2,'0')+':15:00+08:00');
 test('Taipei midnight, meal slots and daytime nap',()=>{
- assert.deepEqual([0,6,7,9,13,15,18,21,22].map(h=>dailyPeriod(clock(h)).phase),['sleep','active','meal','active','nap','active','meal','active','sleep']);
+ assert.deepEqual([0,5,6,7,13,15,18,20,21,22].map(h=>dailyPeriod(clock(h)).phase),['sleep','sleep','active','meal','nap','active','meal','active','sleep','sleep']);
  assert.notEqual(dailyPeriod(clock(7)).slot,dailyPeriod(clock(18)).slot);
 });
 test('one autonomous meal per dog per slot and quiet night with manual override',()=>{

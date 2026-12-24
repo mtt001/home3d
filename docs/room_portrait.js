@@ -18,7 +18,7 @@ export function portraitLighting(T,gi,cx,cy){
     seen.add(material);
     const previous=material.onBeforeCompile;
     const key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v3':'/room-owner-v4');
+    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v3':'/room-owner-v5');
     material.onBeforeCompile=function(shader,renderer){
       previous.call(this,shader,renderer);
       if(!shader.fragmentShader.includes('#include <opaque_fragment>'))return;
@@ -27,7 +27,10 @@ export function portraitLighting(T,gi,cx,cy){
       const merged=shader.fragmentShader.includes('varying float vRough;');
       // Detailed outfits tag the scalp and lock ribbons 2 and 3. The
       // compact outfit retains the original hair roughness instead.
-      const hair=dog?'0.':shader.fragmentShader.includes('varying vec4 vBody;')
+      // The head marks its own hair (detail.w); by roughness it was missed, and the full sheen made it
+      // look wet and blue and lit every turned triangle of the coarse distant cap white.
+      const portrait=material.userData.portraitShader&&shader.fragmentShader.includes('varying vec4 detail;');
+      const hair=portrait?'step(detail.w,-.5)':dog?'0.':shader.fragmentShader.includes('varying vec4 vBody;')
         ? 'step(1.5,vBody.w)' : merged?'step(abs(vRough-.64),.005)':'step(abs(roughness-.64),.005)';
       // The photographed head carries its own roughness, so the outfit's
       // test never finds it. Its evening lift goes by colour.
@@ -59,7 +62,8 @@ export function portraitLighting(T,gi,cx,cy){
           float low=1.-smoothstep(2.,${dog?'19.':'36.'},pos.y);
           float skin=${skin};
           // Preserve the painted temple gradient even at grazing angles.
-          float sheenGain=mix(1.,.018+.19*smoothstep(.035,.51,diffuseColor.g),${hair});
+          // His face takes a third of the sheen: the whole of it drew a bright line round the jaw.
+          float sheenGain=mix(${portrait?'.3':'1.'},.018+.19*smoothstep(.035,.51,diffuseColor.g),${hair});
           float velvet=${dog?'smoothstep(.44,.82,roughnessFactor)':'mix(.71,.89,skin)'};
           vec3 warm=vec3(1.,.64,.37),cool=vec3(.85,.94,1.);
           vec3 bounce=warm*(.14+.21*max(0.,-n.y))*(day*field.r+bulb*field.g);

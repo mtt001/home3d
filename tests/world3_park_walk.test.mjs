@@ -1835,6 +1835,16 @@ test('WORLD3 the returned ball stays on the paving until the right hand closes a
 });
 
 import {fetchArms,fetchEyes} from '../docs/walk3d/fetch_view.js';
+// The sleeve past the elbow hangs on helper bones that share the hand's turn (avatar_outfit.js):
+// they are the same forearm, so their weights are added to it.
+function limbWeights(mesh,i){
+  const {skinIndex,skinWeight}=mesh.geometry.attributes,sum={};
+  for(let j=0;j<4;j++){
+    const name=mesh.skeleton.bones[skinIndex.getComponent(i,j)].name.replace(/^forearm-twist-([lr])-\d$/,(_,s)=>'LowerArm'+s.toUpperCase());
+    sum[name]=(sum[name]||0)+skinWeight.getComponent(i,j);
+  }
+  return Object.entries(sum);
+}
 test('WORLD3 first-person fetch reuses the rig and restores the full body even on draw failure',{skip:!threePath},async()=>{
   const {load}=await import('../tools/motion_fixture.mjs');
   const {THREE:T,avatar}=await load();
@@ -1851,10 +1861,8 @@ test('WORLD3 first-person fetch reuses the rig and restores the full body even o
         const name=mesh.skeleton.bones[attributes.skinIndex.getX(i)].name;
         assert.notEqual(name,'Head');
         if(name.startsWith('fseg'))fingers++;
-        if(mesh.material.visible)for(let j=0;j<4;j++){
-          const bone=mesh.skeleton.bones[attributes.skinIndex.getComponent(i,j)];
-          if(bone.name.startsWith('LowerArm')&&attributes.skinWeight.getComponent(i,j)>.5)sleeve++;
-        }
+        if(mesh.material.visible)for(const [bone,w] of limbWeights(mesh,i))
+          if(bone.startsWith('LowerArm')&&w>.5)sleeve++;
       }
     }
     assert.ok(fingers>1000&&sleeve>100);
@@ -1933,12 +1941,10 @@ test('WORLD3 fetch hides shoulders and torso, fades both elbows and restores sha
   draw(true,()=>{
     assert.notEqual(body.material,material);
     assert.equal(body.material.transparent,true);
-    const {color,skinIndex,skinWeight}=body.geometry.attributes;
+    const {color}=body.geometry.attributes;
     for(const i of body.geometry.index.array){
       let weight=0;
-      for(let j=0;j<4;j++){
-        const name=body.skeleton.bones[skinIndex.getComponent(i,j)].name;
-        const w=skinWeight.getComponent(i,j);
+      for(const [name,w] of limbWeights(body,i)){
         if(/^(LowerArm|Palm|Thumb|MiddleHand|Fingers|fseg-)/i.test(name))weight+=w;
         if(w>.5&&name.startsWith('LowerArm')&&color.getW(i)>0&&color.getW(i)<1)seen.add(name);
         if(w>.5&&name.startsWith('Palm'))assert.equal(color.getW(i),1);
@@ -2376,12 +2382,10 @@ test('WORLD3 curb view keeps solid forearms and hands without shoes or torso',{s
     assert.equal(mesh.material,material);
     assert.equal(mesh.material.transparent,false);
     assert.equal(mesh.geometry.attributes.color.itemSize,3);
-    const {skinIndex,skinWeight}=mesh.geometry.attributes;
     const bones=new Set();
     for(const i of mesh.geometry.index.array){
-      for(let j=0;j<4;j++){
-        if(skinWeight.getComponent(i,j)<.5)continue;
-        const name=mesh.skeleton.bones[skinIndex.getComponent(i,j)].name;
+      for(const [name,w] of limbWeights(mesh,i)){
+        if(w<.5)continue;
         assert.doesNotMatch(name,/foot|leg|torso|abdomen|head/i);
         bones.add(name);
       }
