@@ -3463,18 +3463,23 @@ let xrWasPresenting = false;
 let lifePower=null;
 // Full rate while he touches the page, a steady 30 pictures while he only watches.
 const pacer=createPacer({touch:navigator.maxTouchPoints>1,target:window});
+// An error in the household must not stop the frame loop (the picture would freeze): said once each.
+const tickFailed=new Set();
+function household(name,run){
+  try{return run();}catch(error){if(!tickFailed.has(name)){tickFailed.add(name);console.error('[home3d] '+name,error);}}
+}
 function loop(now=0, frame=null) {
   if(pacer.skip(now,!!quality?.tier&&!cinema?.active&&!xrSession.isPresenting()&&!!document.documentElement.dataset.home3dDrawn))return;
   const dt = lastFrame ? Math.min(0.5, (now-lastFrame)/1000) : 0;
   lastFrame = now;
-  if(games?.frozen(dt)){renderFrame(false);return;}
+  if(household('games',()=>games?.frozen(dt))){renderFrame(false);return;}
   if(canvas.parentElement?.hasAttribute('data-home-paused')&&!document.body.classList.contains('journey-active')){
     renderFrame(false);return;
   }
   cinema?.tick(dt);
   tvProgram.update(now / 1000);
-  play.tick(dt);
-  windowLean?.tick(dt);
+  household('play',()=>play.tick(dt));
+  household('window',()=>windowLean?.tick(dt));
   livingCurtain?.tick?.(dt);
   const routine=fpv.ownerActivity?.id;
   if(livingTv && (routine==='tv'||routine==='sleep')){
@@ -3502,7 +3507,7 @@ function loop(now=0, frame=null) {
       ownerPath:fpv.walkPath,
       busy:!!play.game.phase||!!games?.active||document.body.classList.contains('journey-active')||towerMode
     }:null);
-    if(!cinema?.posing)runtimeBrain.update(dt);
+    if(!cinema?.posing)household('dogs',()=>runtimeBrain.update(dt));
     camera.getWorldPosition(dogViewTarget);
     const viewTarget = {x:dogViewTarget.x, z:dogViewTarget.z, y:dogViewTarget.y};
     const ownerTalking=dogLife&&window.speechSynthesis?.speaking&&!window.speechSynthesis.paused;
@@ -3533,16 +3538,16 @@ function loop(now=0, frame=null) {
       }
     }
   }
-  care?.tick(dt);
-  games?.tick(dt);
-  seasonsHome?.tick(dt);
+  household('care',()=>care?.tick(dt));
+  household('games',()=>games?.tick(dt));
+  household('seasons',()=>seasonsHome?.tick(dt));
   syncFestive();festiveCorner?.tree.see(camera.position);
-  fpv?.update(dt);
-  toys?.tick?.(dt);
-  play.render(dt);
-  care?.render();
-  games?.render();
-  windowLean?.render(dt);
+  household('walk',()=>fpv?.update(dt));
+  household('toys',()=>toys?.tick?.(dt));
+  household('play',()=>play.render(dt));
+  household('care',()=>care?.render());
+  household('games',()=>games?.render());
+  household('window',()=>windowLean?.render(dt));
   weather.update(dt);
   xrSession.update(dt, frame);
   const xrPresenting = xrSession.isPresenting();
