@@ -253,6 +253,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     return routesLoading;
   }
   document.getElementById('hikeToggle').addEventListener('click',loadRoutes);
+  // This file arrives after the first picture: the panel may already have been opened.
+  if(document.getElementById('hikePanel')?.hidden===false)loadRoutes();
   const zoom=createJourneyZoom();
   const reducedView=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   let leadView=null;
