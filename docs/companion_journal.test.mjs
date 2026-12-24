@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {dailyBook,activities} from './companion_journal.js';
+import {dailyBook,activities,showBook} from './companion_journal.js';
 const photo='data:image/jpeg;base64,YWJj';
 test('recording starts enabled and highlights stay in the local journal',()=>{
   let saved;
@@ -55,4 +55,13 @@ test('owner activities appear with their actor and are not logged every second',
   const book=dailyBook(()=>null);
   for(const owner of ['cook','cook','tv'])book.record(activities({owner}));
   assert.deepEqual(book.read().entries.map(e=>e.text),['主人煮飯','主人看電視']);
+});
+
+test('after a film with a walk the timeline comes back as a dialog, and can be opened again',()=>{
+  let modal=false;
+  // As the browser does it: showModal on a dialog left open and non-modal throws.
+  const page={open:true,matches:()=>modal,close(){this.open=false;modal=false;},
+    showModal(){if(this.open&&!modal)throw new Error('InvalidStateError');this.open=true;modal=true;}};
+  showBook(page);assert.equal(page.matches(),true);
+  showBook(page);assert.equal(page.open,true);
 });
