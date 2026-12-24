@@ -9,10 +9,11 @@ export function isSeatFurniture(item) {
 export function seatPose(item, originX = 0, originY = 0, from = null) {
   if (!isSeatFurniture(item)) return null;
   const a = Number(item.angle) || 0, w = Number(item.w), d = Number(item.d);
-  let lx = 0, lz = 0, localYaw = 0; // Chairs face local -Z; their backs are +Z.
+  let lx = 0, lz = 0, localYaw = 0; // Poses face local -Z unless a case turns them.
   let seatHeight = 46, arms = null;
   switch (item.category) {
-    case 'chair': seatHeight = Math.min(46, Number(item.h) * .5); break;
+    // The drawn plain chair has its back at local -Z, and its seat top 3 cm over half height.
+    case 'chair': seatHeight = Math.min(46, Number(item.h) * .5) + 3; localYaw = Math.PI; break;
     case 'woodchair': seatHeight = 50.5; break;
     case 'foldchair': seatHeight = 53.5; break;
     case 'armchair': seatHeight = 47; arms = { half: w / 2 - 3, top: 64.5 }; break; // arm rests are 5 x 4 cm boards, top at 64 cm (index.html)

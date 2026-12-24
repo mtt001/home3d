@@ -35,13 +35,15 @@ function candidates(item, start, pose) {
       add(-item.w / 2 - gap, 0); add(0, item.d / 2 + gap, 1);
       add(0, -item.d / 2 - gap, 1);
       break;
-    default:
-      // Chairs face local -Y; also approach from either rear corner when the
-      // front and sides are blocked. Derive the stations from furniture size.
-      add(0, -item.d / 2 - gap);
+    default: {
+      // Come from the front (+Y for a plain chair, -Y for the others), then the sides,
+      // then either rear corner. Derive the stations from furniture size.
+      const front = item.category === 'chair' ? 1 : -1;
+      add(0, front * (item.d / 2 + gap));
       add(-item.w / 2 - gap, 0, 1); add(item.w / 2 + gap, 0, 1);
-      add(-item.w / 2 - gap * 0.7, item.d / 2 + gap * 0.7, 1);
-      add(item.w / 2 + gap * 0.7, item.d / 2 + gap * 0.7, 1);
+      add(-item.w / 2 - gap * 0.7, -front * (item.d / 2 + gap * 0.7), 1);
+      add(item.w / 2 + gap * 0.7, -front * (item.d / 2 + gap * 0.7), 1);
+    }
   }
   return local.map(p => ({
     x: item.x + c * p.x - s * p.y,
