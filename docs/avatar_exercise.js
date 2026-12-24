@@ -755,7 +755,7 @@ export function movePose(out, move, t) {
       const weight = old + guide;
       if (weight > 0) {
         hand.es = ((hand.es ?? 0) * old + SIDE[i] * .65 * guide) / weight;
-        hand.ef = ((hand.ef ?? 0) * old + guide) / weight;
+        hand.ef = ((hand.ef ?? 0) * old + (move.id==='yoWarrior' ? .3 : 1) * guide) / weight;
         hand.eu = ((hand.eu ?? 0) * old - .65 * guide) / weight;
       }
       hand.ew = weight;
@@ -1134,6 +1134,16 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     playback.rate=1;
     slowUntil=null;
   }
+  // The demonstration owns a temporary transition and clock, even if
+  // started part-way through a floor transition.
+  function finishDemo(){
+    if (!slowUntil) return;
+    t=slowUntil.time;
+    passage=slowUntil.passage;
+    copyPose(from,slowUntil.from);
+    playback.rate=1;
+    slowUntil=null;
+  }
   function coach(command){
     if (!running || ending || !state.active) return false;
     if (command==='pause') playback.paused=!playback.paused;
@@ -1146,12 +1156,12 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
         const move=routine[stage], span=move.repTime || Math.min(4,moveLength(move));
         // Demonstrate one complete cycle from its start, then continue the
         // current set at normal speed. Holds get a four-second preview.
+        slowUntil={time:t, passage, from:copyPose(makePose(),from), at:span};
         t=0;
         prepare(move);
-        slowUntil={stage, at:span};
       }
       playback.rate=slow ? .5 : 1;
-      if (!slow) slowUntil=null;
+      if (!slow) finishDemo();
     }
     else if (command==='repeat' && course) {
       if (routine===JOG) return false;
@@ -1251,7 +1261,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     if (!running || ending || index < 0) return false;
     playback.paused=false;
     if(next!==routine||slowUntil)resumeNormal();
-    routine=next; stage=index; t=0; jogRemainder=0; prepare(routine[stage]);
+    routine=next; state.area=areaOf(next); stage=index; t=0; jogRemainder=0; prepare(routine[stage]);
     return true;
   }
   function reset() {
@@ -1301,6 +1311,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       jogRemainder=(next-t)-delta;
       t=next;
     } else t+=step;
+    if (slowUntil && t >= (passage?.duration??transition)+slowUntil.at) finishDemo();
     let move = routine[stage];
     // Each move starts with the transition: the body eases across to its first pose, then the reps begin.
     const lengthOf = (m) => (course && routine===JOG ? course.duration : moveLength(m)) + (passage?.duration??transition);
@@ -1337,10 +1348,6 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     }
     const duration=passage?.duration??transition;
     const tm = Math.max(0, t - duration);
-    if (slowUntil && (stage!==slowUntil.stage || tm>=slowUntil.at)) {
-      playback.rate=1;
-      slowUntil=null;
-    }
     movePose(target, move, tm);
     trans = duration ? Math.min(1, t/duration) : 1;
     // Visit the endpoint once, so the next instruction knows which support is planted.

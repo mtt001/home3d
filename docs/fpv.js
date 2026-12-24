@@ -656,7 +656,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     workoutGo:(id) => {
       if (workout.phase !== 'on' || !exercise.goTo(id)) return;
       previewBeat=false; workoutPulseKey='';
-      wantsBeat = id === 'jog-set' || id === 'jog' || !!exercise.state.course || /^(upper|core|legs|stretch-area)-set$/.test(id);
+      wantsBeat = id === 'jog-set' || id === 'jog' || !!exercise.state.course || !!exercise.state.area;
+      beat?.setStretch?.(exercise.state.area==='stretch');
       if (wantsBeat) {
         // The context must be unlocked in the user gesture, even on a cold load.
         if (beat) beat.arm?.();
@@ -765,6 +766,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     try {
       const module = await loadJogBeat();
       beat = module?.createJogBeat?.({unlock:unlockAudio, changed:view => hud.setBeat?.(view)});
+      beat?.setStretch?.(exercise.state.area==='stretch');
       beat?.mute?.(appMuted);
       beat?.visibility?.(document.hidden);
       if (workout.phase === 'on' && wantsBeat) beat?.arm?.();
@@ -1260,6 +1262,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       previewBeat=false; wantsBeat=false; beat?.release?.();
     }
     resumeFrame = false;
+    beat?.setStretch?.(exState.active && exState.area==='stretch');
     if (wantsBeat && exState.program !== 'jog' && (!exState.course || exState.playback?.rate===.5)) {
       const move=exercise.routine.find(m=>m.id===exState.move);
       const pulse=ExerciseSets.workoutPulse?.(exState,move);

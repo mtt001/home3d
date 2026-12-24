@@ -20,3 +20,27 @@ test('sample every exercise on the real rig', {skip}, async()=>{
   writeFileSync(process.env.FITNESS_EVIDENCE+'/clearance.json',JSON.stringify(measurements,null,2));
  }
 });
+
+test('both elbows follow continuous paths at 60 fps across all five corrected moves',{skip},async t=>{
+  const {load}=await import('./motion_fixture.mjs');
+  const {makePose,movePose,moveLength}=await import('../docs/avatar_exercise.js');
+  const {avatar,THREE,bone}=await load();
+  let time=0;
+  for(const id of ['yoWarrior','kneeTouch','bdjBow','tcCloud','tcMane']){
+    const move=actions.find(m=>m.id===id),pose=makePose();
+    let prev,max=0,frame=0;
+    for(let f=0;f<moveLength(move)*60;f++){
+      movePose(pose,move,f/60);
+      avatar.update({x:0,z:0,yaw:0,dt:1/60,time:time+=1/60,visible:true,exercise:{pose}});
+      avatar.root.updateMatrixWorld(true);
+      const elbows=['lowerarml','lowerarmr'].map(n=>bone(n).getWorldPosition(new THREE.Vector3()));
+      if(prev) for(const [i,p] of elbows.entries()){
+        const d=p.distanceTo(prev[i]);
+        if(d>max){max=d;frame=f;}
+      }
+      prev=elbows;
+    }
+    t.diagnostic(id+' max cm/frame '+max+' at '+frame);
+    assert.ok(max<2.5,id+' '+max+' cm at frame '+frame);
+  }
+});
