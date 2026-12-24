@@ -430,6 +430,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     return cost-30*(ex*Math.cos(gaze)+ey*Math.sin(gaze))/r+20*(ex*(point.x-dog.x)+ey*(point.y-dog.y))/r/200;
   }});
   const chest=new THREE.Vector3(), toyEye=new THREE.Vector3();
+  const followDoors=M.openings.filter(o=>o.type==='door'),followFace=new THREE.Vector3();
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
   const lensRoom=(aim,dx,dz)=>OrbitGeometry.wallFraction?.(outerWalls,{x:aim.x+cx,y:aim.z+cy},dx,dz)??1;
   const kitchen=rooms.find(r=>r.name==='廚房');
@@ -1428,6 +1429,15 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const eased=thirdShown?Math.min(.1,Math.max(0,dt)):9;
       choiceView.glide(eased,leaps.key(chosen?chosen.key:shot?'dog':'auto',lensEye,lensAim,eased,steering||hold||reducedMotion.matches),
         lensEye,lensAim,camera.position,shownAim);
+      const guardFollow=smartCamera&&!shot&&!chosen&&!steering&&!hold&&!family.on&&!life.pose&&!exState.active&&
+        !showingToys&&!seated&&!petView&&!lensState.cut;
+      if(thirdShown&&guardFollow)
+        OrbitGeometry.clearFollowEye?.(lensEye,lensAim,camera.position,shownAim,cameraWalls,cx,cy);
+      const crossing=guardFollow&&OrbitGeometry.crossingDoor?.(lensEye,avatarPosition,followDoors,cx,cy);
+      if(crossing){
+        followFace.set(avatarPosition.x+10*Math.sin(yaw),165,avatarPosition.z-10*Math.cos(yaw));
+        targets=[...(targets||[]),followFace];
+      }
       thirdShown=true;
       const steered=orbit.state;
       hint.show(performance.now()<tapNote&&workout.phase!=='off'?'運動中，要停請按「結束」':workout.phase!=='off'||showingToys||!(picked==='auto'||picked==='family')?'':dogsApart(dogs,dt),
@@ -1450,7 +1460,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
             Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect)]:lensGuard,
         working:!!life.pose,
         dogs:smartCamera&&!exState.active?seenDogs:undefined, whole:lensGuard.whole,
-        seated, targets, dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
+        seated, targets, dt:smartCamera&&!crossing?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
       glide.reset();family.reset();choiceView.reset();hint.hide();leaps.reset();thirdShown=false;

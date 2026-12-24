@@ -154,3 +154,49 @@ export function createSightline(T,camera,visible) {
   const {update,restore,obstructed}=createOcclusion(T,camera,visible,faded);
   return {update,restore,obstructed,has:object=>faded.has(object)};
 }
+
+// The boom is eased before the last shot blend. A delayed eye can still end up
+// inside a jamb. Resolve against the wall capsule in plan cm, on the incoming
+// side, without pinning the camera at the previous shot.
+export function clearFollowEye(eye,aim,prev,look,walls,cx=0,cy=0){
+  const limit=()=>{
+    const d=eye.distanceTo(prev);
+    if(d>24.9)eye.lerp(prev,1-24.9/d);
+  };
+  limit();
+  for(let pass=0;pass<3;pass++){
+    let moved=false;
+    for(const w of walls){
+      const dx=w.x1-w.x0,dz=w.y1-w.y0;
+      const x=eye.x+cx-w.x0,z=eye.z+cy-w.y0;
+      const t=Math.max(0,Math.min(1,(x*dx+z*dz)/(dx*dx+dz*dz||1)));
+      const u=x-t*dx,v=z-t*dz,r=(w.t||12)/2+4;
+      if(u*u+v*v>=r*r||eye.y>(w.h||250))continue;
+      const a=prev.x+cx-w.x0-t*dx,b=prev.z+cy-w.y0-t*dz;
+      const same=a*u+b*v>0,nx=same?u:a,nz=same?v:b,len=Math.hypot(nx,nz)||1;
+      eye.x+=nx*r/len-u;eye.z+=nz*r/len-v;
+      moved=true;
+    }
+    if(!moved)break;
+    limit();
+  }
+  const dir=aim.clone().sub(eye),old=look.clone().sub(prev);
+  const angle=old.angleTo(dir),cap=11.9*Math.PI/180;
+  if(angle>cap&&old.lengthSq()>0){
+    const axis=old.clone().cross(dir);
+    if(axis.lengthSq()<1e-10)axis.set(0,1,0);
+    aim.copy(old.applyAxisAngle(axis.normalize(),cap).setLength(dir.length())).add(eye);
+  }
+}
+
+// A moving leaf or a jamb can cross the face between the normal 100 ms
+// occlusion samples. Use the existing immediate sightline mode at a door.
+export function crossingDoor(eye,feet,doors,cx=0,cy=0){
+  const dx=eye.x-feet.x,dz=eye.z-feet.z;
+  for(const door of doors){
+    const x=(door.x0+door.x1)/2-cx-feet.x,z=(door.y0+door.y1)/2-cy-feet.z;
+    const t=Math.max(0,Math.min(1,(x*dx+z*dz)/(dx*dx+dz*dz||1)));
+    if(Math.hypot(x-dx*t,z-dz*t)<Math.hypot(door.x1-door.x0,door.y1-door.y0)+16)return true;
+  }
+  return false;
+}
