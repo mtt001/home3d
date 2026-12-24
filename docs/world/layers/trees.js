@@ -267,7 +267,7 @@ function foliage(T){
 // position, so no extra geometry or draws) and its rim is eaten into leaf clumps, so no two silhouettes are the same die.
 export function canopyFoliage(material){
   const prior=material.onBeforeCompile,key=material.customProgramCacheKey;
-  material.customProgramCacheKey=()=>'canopy-leafy-v1'+(key?.call(material)??'');
+  material.customProgramCacheKey=()=>'canopy-leafy-v2'+(key?.call(material)??'');
   material.onBeforeCompile=(shader,...rest)=>{
     prior?.call(material,shader,...rest);
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -278,7 +278,8 @@ export function canopyFoliage(material){
       #endif`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
       { float rim=1.-abs(dot(normal,normalize(vViewPosition)));
-        vec3 q=leafPos*21.;
+        // Bites the size of a bunch of leaves: finer ones only speckle the outline.
+        vec3 q=leafPos*13.;
         float leafNoise=sin(q.x+1.7*sin(q.z))*sin(q.y*1.3+1.4*sin(q.x))*sin(q.z+1.5*sin(q.y));
         float near=1.-smoothstep(.02,.09,length(fwidth(leafPos)));
         // Within some 60 m (scene units are centimetres) the outline is eaten deeper and the crown is mottled into
@@ -288,7 +289,10 @@ export function canopyFoliage(material){
         if(near>0.&&rim>edge&&leafNoise>mix(1.,-.2*close-.05,smoothstep(edge,.92,rim)*near))discard;
         vec3 b=leafPos*7.5;
         float blot=sin(b.x+1.6*sin(b.z))*sin(b.y*1.2+1.5*sin(b.x))*sin(b.z+1.4*sin(b.y));
-        diffuseColor.rgb*=1.+close*(.12+.75*blot);
+        // Bunches of leaves over the whole crown, the upper ones catching a warmer light.
+        float bunch=leafNoise*near;
+        diffuseColor.rgb*=1.+close*(.12+.6*blot)+.55*bunch;
+        diffuseColor.rgb*=1.+vec3(.3,.24,.02)*smoothstep(.05,.45,bunch+.3*blot)*near;
         // Light the one blob as a cluster of round clumps, so a crown near the camera is not a smooth slab.
         vec3 c=leafPos*6.5;
         normal=normalize(normal+.8*(1.-smoothstep(.03,.2,length(fwidth(leafPos))))*vec3(sin(c.x+2.*sin(c.y)),sin(c.y*1.2+2.*sin(c.z)),sin(c.z+2.*sin(c.x)))); }`);

@@ -23,12 +23,12 @@ export function createTerrainContext(THREE,data,transform) {
   // The DEM is coarse, so its vertex colours alone read as smooth painted plastic beside the trail. Two octaves of
   // value noise in the shader (no new geometry, draw call or texture) break it into tufts and patches.
   const ramp=transform.planToWorld?[...transform.planToWorld(910,-2525),...transform.planToWorld(1340,-1340)]:null;
-  material.customProgramCacheKey=()=>ramp?'terrain-ramp-v3':'terrain-v3';
+  material.customProgramCacheKey=()=>ramp?'terrain-ramp-v4':'terrain-v4';
   material.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec2 terrainXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n terrainXZ=position.xz;');
-    shader.fragmentShader='varying vec2 terrainXZ;\n'+GROUND_NOISE+shader.fragmentShader.replace('#include <color_fragment>',
-      '#include <color_fragment>\n diffuseColor.rgb*=groundMottle(terrainXZ);');
+    shader.fragmentShader='varying vec2 terrainXZ;\n'+GROUND_NOISE+LAWN+shader.fragmentShader.replace('#include <color_fragment>',
+      '#include <color_fragment>\n diffuseColor.rgb*=groundMottle(terrainXZ)*lawnDetail(terrainXZ,vColor.g-vColor.r);');
     // The site has a real sloped deck. Leave its rectangular opening clear
     // in the coarser DEM too, without making holes in adjacent grid cells.
     if(ramp){
@@ -39,11 +39,11 @@ export function createTerrainContext(THREE,data,transform) {
   };
   const roadMaterial=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   // Dirt trails (roads.js trailUV.y = 1): a ragged border that shows the ground through, and a darker worn centre.
-  roadMaterial.customProgramCacheKey=()=>'road-trail-v4';
+  roadMaterial.customProgramCacheKey=()=>'road-trail-v5';
   roadMaterial.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec2 trailUV;varying vec2 vTrail;varying vec2 trailXZ;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\n vTrail=trailUV;trailXZ=position.xz;');
-    shader.fragmentShader='varying vec2 vTrail;varying vec2 trailXZ;\n'+GROUND_NOISE+shader.fragmentShader.replace(
+    shader.fragmentShader='varying vec2 vTrail;varying vec2 trailXZ;\n'+GROUND_NOISE+LAWN+shader.fragmentShader.replace(
       '#include <color_fragment>',`#include <color_fragment>
       // Antialias expansion joints in local slab space. World-space
       // aggregate stays fixed as the camera moves or a tile changes.
@@ -65,15 +65,25 @@ export function createTerrainContext(THREE,data,transform) {
         vec2 edge=abs(fract(slab+.5)-.5);
         vec2 line=1.0-smoothstep(vec2(.004),vec2(.012)+width,edge);
         float joint=max(line.x,line.y)*(1.0-smoothstep(.025,.12,max(width.x,width.y)));
-        diffuseColor.rgb*=1.0-.42*joint+.13*grain+.10*groundValue(trailXZ*3.0);
+        // Slab by slab: a little lighter or darker and warmer or cooler, now and then a newer repair, and stains.
+        vec2 cell=floor(slab+.001);
+        float own=groundHash(cell*1.37+.21),warm=groundHash(cell.yx*2.11+7.3);
+        diffuseColor.rgb*=1.0+(own-.5)*.2+vec3(.035,.0,-.035)*(warm-.5)*2.0;
+        if(warm>.93)diffuseColor.rgb*=vec3(.8,.8,.82);
+        float stain=smoothstep(.2,.34,groundValue(trailXZ*.9+3.0))*(1.0-smoothstep(.1,.35,pixel));
+        diffuseColor.rgb*=1.0-.42*joint+.13*grain+.10*groundValue(trailXZ*3.0)-.13*stain;
       }else if(vTrail.y>.5){
         vec3 mottle=groundMottle(trailXZ);
         float side=abs(vTrail.x)*${TRAIL_SPREAD.toFixed(2)};
-        float rag=side+groundValue(trailXZ*1.7)*.5+groundValue(trailXZ*6.0)*.3;
+        float fine=1.0-smoothstep(.012,.05,pixel);
+        float rag=side+groundValue(trailXZ*1.7)*.5+groundValue(trailXZ*6.0)*.3+groundValue(trailXZ*19.0)*.34*fine;
         if(rag>1.0)discard;
         float wear=1.0-smoothstep(.18,.76,side+groundValue(trailXZ*2.0)*.22);
         diffuseColor.rgb*=mottle*mix(vec3(.79,.83,.72),vec3(1.14,1.06,.96),wear)*(1.0+.32*grain);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.21,.09)*mottle,smoothstep(.55,1.0,rag));
+        // Small stones in the worn earth, then grass creeping in over the edge instead of a dark rim.
+        float pebble=groundValue(trailXZ*14.0+9.0)*fine;
+        diffuseColor.rgb*=1.0+.7*smoothstep(.24,.34,pebble)-.3*smoothstep(.24,.34,-pebble);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.25,.34,.13)*mottle*lawnDetail(trailXZ,1.0),smoothstep(.5,.92,rag));
       }`);
   };
   return {THREE,data,transform,grid:g,tiles,material,roadMaterial,ground:(x,z)=>gridHeight(g,x,z)};
@@ -94,6 +104,25 @@ vec3 groundMottle(vec2 xz){
   // Low grass and scattered gravel resolve only within a few metres.
   float fleck=groundValue(xz*19.0)*(1.0-smoothstep(.014,.06,px));
   return vec3(1.0)+patchy*vec3(.34,.24,.16)+tuft*.38+fleck*vec3(.49,.42,.30);
+}
+`;
+
+// Grass where the ground is green (green above red in the vertex colour): lush and dry patches a metre or two
+// across, blades crossing two ways and clusters of small clover leaves close by. Each fades before it can shimmer.
+export const LAWN=`
+vec3 lawnDetail(vec2 xz,float green){
+  float lawn=smoothstep(.0,.05,green);
+  float px=max(fwidth(xz.x),fwidth(xz.y));
+  float patchy=(groundValue(xz*.7+11.0)+.5*groundValue(xz*1.9))*(1.0-smoothstep(.25,.7,px));
+  vec3 tone=mix(vec3(1.0),vec3(.72,1.04,.7),smoothstep(.0,.32,patchy));
+  tone=mix(tone,vec3(1.3,1.1,.84),smoothstep(.04,.38,-patchy));
+  vec2 a=vec2(xz.x*.8+xz.y*.6,xz.y*.8-xz.x*.6),b=vec2(xz.x*.5-xz.y*.87,xz.y*.5+xz.x*.87);
+  float blade=max(groundValue(a*vec2(48.0,11.0)),groundValue(b*vec2(44.0,10.0)+31.0));
+  tone*=1.0+(blade-.16)*.85*(1.0-smoothstep(.012,.045,px));
+  float clover=smoothstep(.12,.24,groundValue(xz*1.3+5.0))*(1.0-smoothstep(.02,.06,px));
+  float leaf=groundValue(xz*17.0+3.0);
+  tone=mix(tone,vec3(.62,1.02,.66)*(1.0+.9*smoothstep(.12,.3,leaf)-.5*smoothstep(.05,.3,-leaf)),clover*.8);
+  return mix(vec3(1.0),tone,lawn);
 }
 `;
 

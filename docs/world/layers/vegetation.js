@@ -196,13 +196,13 @@ export function groundCover(data){
 
 export function groundCoverMeshes(T,ground,items){
   const group=new T.Group(),material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
-  // Each tuft is seven bent, tapered blades.
-  const pos=[],rgb=[],green=new T.Color(0x729b43);
+  // Each tuft is seven bent, tapered blades, dark at the root and light at the tip.
+  const pos=[],rgb=[],root=new T.Color(0x47662a),tip=new T.Color(0x8aa84e);
   for(let i=0;i<7;i++){
-    const a=i*2.39996,dx=Math.cos(a),dz=Math.sin(a),x=dx*.12,z=dz*.12,h=.32+(i%3)*.12;
-    const points=[[x-dz*.035,0,z+dx*.035],[x+dz*.035,0,z-dx*.035],
-      [x+dx*.22,h,z+dz*.22]];
-    for(const p of points){pos.push(...p);rgb.push(green.r,green.g,green.b);}
+    const a=i*2.39996,dx=Math.cos(a),dz=Math.sin(a),x=dx*.08,z=dz*.08,h=.16+(i%3)*.07;
+    const points=[[x-dz*.045,0,z+dx*.045],[x+dz*.045,0,z-dx*.045],
+      [x+dx*.24,h,z+dz*.24]];
+    for(const [n,p] of points.entries()){const c=n<2?root:tip;pos.push(...p);rgb.push(c.r,c.g,c.b);}
   }
   const grass=new T.BufferGeometry();
   grass.setAttribute('position',new T.Float32BufferAttribute(pos,3));

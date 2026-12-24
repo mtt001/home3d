@@ -17,7 +17,13 @@ test('sidewalk joints follow whole slab faces and skip trim in the same batch',(
   assert.equal(trailUV.array.length*3,position.array.length*2);
   const uv=trailUV.array;
   assert.ok(uv.includes(-2)&&uv.includes(0));
+  // Each slab quad and kerb stone starts at its own whole number (its tone); within it the joints stay where they were.
+  const ids=new Set();
   for(let i=0;i<uv.length;i+=12){
-    assert.deepEqual(uv.slice(i,i+12),uv[i+1]===0?Array(12).fill(0):[0,-1,1,-1,1,-2,0,-1,1,-2,0,-2]);
+    const got=Array.from(uv.slice(i,i+12)),kind=got[1];
+    if(kind===0){assert.deepEqual(got,Array(12).fill(0));continue;}
+    const id=got[0];assert.ok(Number.isInteger(id)&&id>=0&&id<61);ids.add(id);
+    assert.deepEqual(got.map((v,k)=>k%2?v:v-id),kind===-1.75?[0,-1.75,.5,-1.75,.5,-1.75,0,-1.75,.5,-1.75,0,-1.75]:[0,-1,1,-1,1,-2,0,-1,1,-2,0,-2]);
   }
+  assert.ok(ids.size>1);
 });
