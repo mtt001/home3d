@@ -642,8 +642,40 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   // The building's flights: both shoes are placed where the footfalls say (journey_stair_steps.js), and the hips ride
   // the line of the stair, high enough that the leading leg lands nearly straight going down.
   let climbHip = null;
-  function climbStairs(tread, w, unit, dt) {
-    const { feet, climb, ahead } = tread.feet, long = (leg[0].thighLen + leg[0].shinLen) * unit;
+  // Passing between placed feet and the walking clip (and back, or turning round on the flights) is eased over
+  // HANDOVER s of story time: what was drawn minus what is wanted now, dying away. Kept in his own frame.
+  const HANDOVER = 0.35;
+  const hand = { mode: null, t: 1, clock: 0, story: 0, snap: true, last: new Float64Array(9), from: new Float64Array(9), now: new Float64Array(9) };
+  let turnedRound = false;
+  function handover(mode, w, unit, clock) {
+    const cos = Math.cos(root.rotation.y), sin = Math.sin(root.rotation.y), at = root.position, now = hand.now;
+    now[0] = (hipW.setFromMatrixPosition(leg[0].thigh.matrixWorld).y + vTmp.setFromMatrixPosition(leg[1].thigh.matrixWorld).y) / 2 - at.y;
+    leg.forEach((l, i) => {
+      const x = l.target.x - at.x, z = l.target.z - at.z, k = 1 + i * 4;
+      now[k] = x * cos - z * sin; now[k + 1] = l.target.y - at.y; now[k + 2] = x * sin + z * cos; now[k + 3] = l.toe;
+    });
+    if (hand.snap || Math.abs(clock - hand.clock) > 0.2) hand.t = 1;
+    else if (hand.mode !== null && mode !== hand.mode) { for (let n = 0; n < 9; n++) hand.from[n] = hand.last[n] - now[n]; hand.t = 0; }
+    else hand.t = Math.min(1, hand.t + hand.story / HANDOVER);
+    hand.mode = mode; hand.clock = clock;
+    const left = 1 - smooth01(hand.t);
+    for (let n = 0; n < 9; n++) hand.last[n] = now[n] + hand.from[n] * left;
+    if (left <= 0) return;
+    if (bodyBone) { bodyBone.position.y += hand.from[0] * left * w / unit; bodyBone.updateMatrixWorld(true); }
+    leg.forEach((l, i) => {
+      const k = 1 + i * 4, x = hand.from[k] * left, z = hand.from[k + 2] * left;
+      l.target.x += x * cos + z * sin; l.target.z += z * cos - x * sin;
+      l.target.y += hand.from[k + 1] * left; footRise[i] += hand.from[k + 1] * left;
+      l.toe += hand.from[k + 3] * left;
+    });
+  }
+  function climbStairs(tread, w, unit, dt, clock) {
+    const { feet, ahead } = tread.feet, long = (leg[0].thighLen + leg[0].shinLen) * unit;
+    // Walking the flights backwards in time (回家 pressed there) he faces the other way: the shoes change sides,
+    // what was a climb is a descent, and no toe points down.
+    const side = (feet[0].x - feet[1].x) * vSide.x + (feet[0].z - feet[1].z) * vSide.z;
+    if (side < -8 * unit / CM_PER_MODEL) turnedRound = true; else if (side > 8 * unit / CM_PER_MODEL) turnedRound = false;
+    const climb = turnedRound ? -tread.feet.climb : tread.feet.climb;
     const riser = 7.3;     // how far the line of the stair is above the tread he steps down to
     const want = climb < 0 ? Math.sqrt(Math.max(0, (.987 * long) ** 2 - 14 ** 2)) - riser : (climb > 0 ? .94 : .975) * long;
     climbHip = climbHip == null ? want : climbHip + (want - climbHip) * (1 - Math.exp(-dt * 6));
@@ -652,17 +684,18 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const rootY = root.position.y, drop = hipW.y - rootY - ANKLE_CM - climbHip;
     if (bodyBone) { bodyBone.position.y -= drop * w / unit; bodyBone.updateMatrixWorld(true); }
     for (let i = 0; i < 2; i++) {
-      const l = leg[i], f = feet[i], rise = f.y - tread.y;
+      const l = leg[i], f = feet[turnedRound ? 1 - i : i], rise = f.y - tread.y, pitch = turnedRound ? 0 : f.pitch;
       l.target.set(f.x, rootY + ANKLE_CM + rise, f.z);
       // Out of reach behind, the heel comes up: he pushes off from the toes.
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
       const reach = (l.thighLen + l.shinLen) * unit * .998, dx = l.target.x - hipW.x, dz = l.target.z - hipW.z;
       const short = Math.max(0, hipW.y - Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz)) - l.target.y);
       l.target.y += short;
-      l.heel = 0; l.turn = 0; l.toe = f.pitch + Math.min(.6, Math.asin(Math.min(1, short / (FOOT_ARM * unit))));
+      l.heel = 0; l.turn = 0; l.toe = pitch + Math.min(.6, Math.asin(Math.min(1, short / (FOOT_ARM * unit))));
       l.rise = footRise[i] = l.target.y - rootY - ANKLE_CM; heelLift[i] = 0;
       l.plant.copy(l.target); l.strike.copy(l.target); l.lastPhase = -1; l.swing = -1; l.stepLift = l.pivotLift = 0; l.grounded = false;
     }
+    handover(turnedRound ? 'back' : 'stairs', w, unit, clock);
     solveLegs(w, 0, root.rotation.y);
   }
 
@@ -693,8 +726,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const total = Math.max(1e-6, level + idle);
     const flat = expressive && Number.isFinite(floor);
     const stepGain = clampNumber(cycleW / 128, .5, 1.15);
-    if (tread?.feet && flat) { climbStairs(tread, w, unit, dt); return; }
-    climbHip = null;
+    if (tread?.feet && flat) { climbStairs(tread, w, unit, dt, clock); return; }
+    climbHip = null; turnedRound = false;
+    // Off the flights the floor is level again: what the shoes stood above it is left to the hand-over.
+    if (!tread && hand.mode && hand.mode !== 'clip') for (const l of leg) l.rise = 0;
     const footing = !moving && step.footing?.k > 0 ? step.footing : null;
     if (footing) placeFeet(footing, unit, Number.isFinite(floor) ? floor : floorY);
     const walkingBlend = smooth01(level / total);
@@ -988,6 +1023,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (level > 0.05 && drop < -raise) model.position.y += clampNumber((-raise - drop) * 0.25, 0, 0.6 * unit) / unit;
     drop = clampNumber(drop, -raise * (1 - seatedWeight), 1e3);
     if (bodyBone && drop !== 0) { bodyBone.position.y -= drop * w / unit; bodyBone.updateMatrixWorld(true); }
+        handover('clip', w, unit, clock);
         solveLegs(w, idle > 0.001 ? idle / total : 0, facing);
     // Remember this stance (pelvis correction, feet beside the root): sitting down starts from it.
     if (bodyBone && seatedWeight <= 0.001) {
@@ -1525,7 +1561,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     held.w = seatedWeight > 0.001 ? Math.max(0, held.w - dt * 5) : 0;
   }
 
-  return { apply, footing, restore, ready, firstPhase, parts, sit, thighTop, kneel, spine, get kneeling() { return knelt; }, turnLift: i => leg[i].pivotLift || 0, heelLift, footRise, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
+  return { apply, footing, restore, ready, firstPhase, parts, sit, thighTop, kneel, spine, get kneeling() { return knelt; }, turnLift: i => leg[i].pivotLift || 0, story: (seconds, snap) => { hand.story = seconds; hand.snap = snap; }, heelLift, footRise, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
 }
 
 /**
@@ -1602,6 +1638,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const handQ = new THREE.Quaternion(), exTmpX = new THREE.Vector3();
   const exX = new THREE.Vector3(), exY = new THREE.Vector3(), exZ = new THREE.Vector3(0, 1, 0);
   let exW = 0;
+  let placedAgo = 9;
   let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
   const seatTmp = new THREE.Vector3(), armRest = { half: 0, top: 0 };
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
@@ -1869,6 +1906,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       gaitState.climb += ((Math.abs(rate) < 160 ? Math.abs(rate) : 0) - gaitState.climb) * 0.35;
     }
     if (dtStep > 0) { gaitState.lastRootY = rootYBefore; gaitState.lastDt = dtStep * Math.max(1, playback || 1); }
+    // Placed feet take the flights by themselves: the last of one must not start the climbing clip on the floor.
+    if (stairAt?.feet) placedAgo = 0; else placedAgo += dtStep * Math.max(1, playback || 1);
+    if (placedAgo < 0.4) gaitState.climb = 0;
     travel.cut = !wasVisible || displacement > 90;
     const walkingNow = poseName === 'walk' && activeAction === actions.walk;
     // Both dogs on one side of him: both leads go into the hand on that side and the other arm is free; one dog
@@ -2021,6 +2061,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
+      gait.story(dtStep * Math.max(1, playback || 1), !wasVisible || displacement > 90);
       gait.apply({ carried: leadCarry.k, shade: leadCarry.rain, mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });

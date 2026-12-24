@@ -1,7 +1,7 @@
 // The owner's footfalls on the building's own flights: one tread a step, each shoe on a tread's middle, and on the
 // half landings short even steps. Everything follows from the path distance, so it holds when paused or scrubbed.
 // `points`/`lengths` are a stair segment's path; `surface(x,z,y)` the floor a shoe would stand on there (plan cm).
-const EVERY=1,MIN_RUN=8,LANDING_STEP=32,HALF_WIDTH=9,OFF_GROUND=.1;
+const EVERY=1,MIN_RUN=8,FLOOR=34,LANDING_STEP=32,HALF_WIDTH=9,OFF_GROUND=.1;
 const clamp=t=>Math.max(0,Math.min(1,t));
 const ease=t=>t*t*(3-2*t);
 export function createStairSteps(points,lengths,surface){
@@ -11,10 +11,19 @@ export function createStairSteps(points,lengths,surface){
     const u=clamp((d-lengths[i-1])/(lengths[i]-lengths[i-1]||1)),a=points[i-1],b=points[i];
     return a.map((v,k)=>v+(b[k]-v)*u);
   };
+  // Beyond both ends the house floor goes on: he steps down onto it, and starts the climb from it.
+  const beyond=d=>{
+    const end=d<0?0:length,into=d<0?1:-1;
+    let p=at(end),q=p;
+    for(let s=10;s<=length&&Math.hypot(q[0]-p[0],q[2]-p[2])<5;s+=10)q=at(end+into*s);
+    const run=Math.hypot(p[0]-q[0],p[2]-q[2])||1,over=Math.abs(d-end);
+    return [p[0]+(p[0]-q[0])/run*over,p[1],p[2]+(p[2]-q[2])/run*over];
+  };
+  const along=d=>d<0||d>length?beyond(d):at(d);
   // Runs of one height along the path are the treads (and, long ones, the landings).
   const runs=[];
-  for(let d=0;d<=length;d+=EVERY){
-    const p=at(d),h=surface(p[0],p[2],p[1])??p[1],last=runs.at(-1);
+  for(let d=-FLOOR;d<=length+FLOOR;d+=EVERY){
+    const p=along(d),h=d<0||d>length?p[1]:surface(p[0],p[2],p[1])??p[1],last=runs.at(-1);
     if(last&&Math.abs(h-last.h)<1.5)last.to=d;else runs.push({from:d,to:d,h});
   }
   const holds=[];
@@ -25,7 +34,7 @@ export function createStairSteps(points,lengths,surface){
   }
   if(holds.length<3)return null;
   holds.forEach((s,i)=>{
-    const a=at(Math.max(0,s.d-6)),b=at(Math.min(length,s.d+6)),l=Math.hypot(b[0]-a[0],b[2]-a[2]),p=at(s.d);
+    const a=along(s.d-6),b=along(s.d+6),l=Math.hypot(b[0]-a[0],b[2]-a[2]),p=along(s.d);
     const side=i%2?-1:1,f=l>.01?[(b[0]-a[0])/l,(b[2]-a[2])/l]:holds[i-1]?.f??[1,0];
     // Left shoe (even) to the left of the way he goes.
     Object.assign(s,{f,x:p[0]+f[1]*side*HALF_WIDTH,z:p[2]-f[0]*side*HALF_WIDTH});
