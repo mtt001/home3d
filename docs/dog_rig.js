@@ -1179,7 +1179,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         leg.hip.scale.y*=1-.39*tuck;
         leg.hip.rotation.z+=leg.front?.54*tuck:-.56*Math.sin(Math.PI*flight);
       }
-      footOffsets[i]+=(offsets[i]-footOffsets[i])*blend;
+      // The bow's hip height leaves with the bow: kept through the lean, it lifted both front paws 10 cm.
+      footOffsets[i]+=((state==='stretch'?floorOffsets.stand[i]+(offsets[i]-floorOffsets.stand[i])*bow:offsets[i])-footOffsets[i])*blend;
       leg.hip.position.y=baseHip[i].y+footOffsets[i]-Math.sin(elapsed*1.65)*h*.004;
       leg.swing=theta;leg.raised=c.lift;
       // Keep horizontal support through toe-off and just before touchdown.
@@ -1652,7 +1653,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       for(const mesh of body.children)if(mesh.name==='sculpt-body'||mesh.isMesh&&mesh.layers.mask)chest=Math.min(chest,minLegY(mesh));
       if(axis>0&&chest<floor-.6){body.position.y+=(floor-.6-chest)/axis;body.updateWorldMatrix(true,true);}
       for(const leg of legs){
-        const weight=leg===trailing?smoothstep(0,.5,poseBlend.trail):smoothstep(0,.5,poseBlend.elbow);
+        const weight=leg===trailing?smoothstep(0,.5,poseBlend.trail):smoothstep(0,.25,Math.max(poseBlend.elbow,poseBlend.trail));
         // Stepping out and back, the trailing toes clear the floor instead of dragging over it.
         const lift=leg===trailing?12*clamp(poseBlend.trail,0,1)*(1-clamp(poseBlend.trail,0,1)):0;
         const gap=weight?minLegY(leg.hip)-floor-lift:0;
