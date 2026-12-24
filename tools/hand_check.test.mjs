@@ -25,7 +25,8 @@ test('4C hands: deterministic real-rig samples track wrist improvement without l
   assert.ok(cup.wristSideDeg<50 && cup.contactCm!=null && cup.contactCm<.1);
   // Rigid props cannot follow a clamped palm without losing pad contact.
   // Keep the measured reduction vs 119.08 / 62.72 degrees during pickup.
-  for (const [id,side,flex] of [['brush',49,52],['balcony',57.1,80]]) {
+  // Brush: 48.4 was measured with a first grip that could flip his wrist 170 degrees in one frame; 56.8 without.
+  for (const [id,side,flex] of [['brush',57.5,52],['balcony',57.1,80]]) {
     const row=audit.rows.find(r=>r.id===id);
     assert.ok(row.wristSideDeg<side && row.flexion<flex && row.extension<70,id);
     assert.ok(row.contactCm!=null && row.contactCm<.1,id);
