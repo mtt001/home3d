@@ -1,13 +1,15 @@
 // Drive the visible coat and its instanced roots with the same curve.
 // Shoulder and pelvis stay aligned with the planted-leg solver at the ends.
 export const bendCoat=`
-  uniform float flexion,settle,sideCurl;
+  uniform float flexion,settle,sideCurl,neckDown;
   vec3 coatCurve(vec3 p){
     float waist=1.-smoothstep(1.,17.,abs(p.x+2.));
     float underside=1.-smoothstep(12.,24.,p.y);
     p.z+=waist*flexion+sideCurl*(1.-waist)*2.25;
     p.z*=1.+settle*.105*underside;
     p.y-=settle*.13*max(0.,p.y-12.);
+    // The sculpt's neck stub lies down with a lowered head; left standing it was a hump on the shoulders.
+    p.y-=neckDown*.88*smoothstep(1.,16.,p.x)*max(0.,p.y-30.5);
     return p;
   }`;
 

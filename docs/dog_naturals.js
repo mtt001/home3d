@@ -42,7 +42,7 @@ export function expression(sara){
 // Sculpt ears share the skull mesh. Weight only the outer folds, in author cm.
 export function sculptFace(mesh,sara){
   const g=mesh.geometry=mesh.geometry.clone(),p=g.attributes.position;
-  const rest=p.array.slice(),folds=[],jaw=[],eyes=[];
+  const rest=p.array.slice(),folds=[],jaw=[],eyes=[],tongue=[];
   // Local centres in the two authored sculpts. Select the dark shells and
   // both glints by pigment too, leaving the surrounding markings untouched.
   const eyeY=sara?6.93:5.15,c=g.attributes.color;
@@ -54,10 +54,12 @@ export function sculptFace(mesh,sara){
       if(glint||r<.14&&b<.04)eyes.push([i,glint]);
     }
     if(z>7&&x<8)folds.push([i,Math.min(1,(z-7)/3)]);
+    if(x>13&&y<1&&c&&c.getX(i/3)>.25&&c.getY(i/3)<c.getX(i/3)*.55&&c.getZ(i/3)>c.getY(i/3)*1.15)tongue.push([i,y<0?Math.min(1,(x-9)/5)*Math.min(1,-y/3):0]);
     if(x>9&&y<0)jaw.push([i,Math.min(1,(x-9)/5)*Math.min(1,-y/3)]);
   }
-  let last=0,open=0,lid=0;
-  return (ear,yawn,blink=0)=>{
+  let last=0,open=0,lid=0,closed=0;
+  // `shut` closes the mouth: the jaw comes up and the tongue goes in (asleep, or nose to the floor).
+  return (ear,yawn,blink=0,shut=0)=>{
     if(lid!==blink){
       lid=blink;
       for(const [i,glint] of eyes){
@@ -67,10 +69,15 @@ export function sculptFace(mesh,sara){
       }
       p.needsUpdate=true;
     }
-    if(Math.abs(ear-last)+Math.abs(yawn-open)<.012)return;
-    last=ear;open=yawn;
+    if(Math.abs(ear-last)+Math.abs(yawn-open)+Math.abs(shut-closed)<.012)return;
+    last=ear;open=yawn;closed=shut;
     for(const [i,w] of folds){p.array[i]=rest[i]+ear*w*1.8;p.array[i+1]=rest[i+1]+ear*w;}
-    for(const [i,w] of jaw)p.array[i+1]=rest[i+1]-2*w*yawn;
+    for(const [i,w] of jaw)p.array[i+1]=rest[i+1]-2*w*(yawn-.45*shut);
+    for(const [i,w] of tongue){
+      p.array[i]=rest[i]+(11.5-rest[i])*shut;
+      p.array[i+1]=rest[i+1]-2*w*yawn*(1-shut)+(.4-rest[i+1])*shut;
+      p.array[i+2]=rest[i+2]*(1-.8*shut);
+    }
     p.needsUpdate=true;
   };
 }
