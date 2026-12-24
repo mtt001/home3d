@@ -27,8 +27,6 @@ export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
   if(b.guiding||dogs.some(id=>(b.isHeld??b.isPlaying)(id))){
     ticket.fail('狗狗正在玩或帶路中，結束後再叫牠');return;
   }
-  const why=dogs.map(id=>b.refusal?.(id,step.kind)).find(Boolean);
-  if(why){ticket.fail(why);return;}
   const jobs=[];
   let timer;
   const stop=()=>{clearTimeout(timer);for(const job of jobs)job.cancel();};
@@ -84,8 +82,6 @@ export function dogTrick(step,ctx,ticket){
   if(!ctx.brain()&&ctx.play?.game?.phase)ctx.play.game.stop();
   const b=ctx.brain();
   if(!b?.playTrick||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id)))return ticket.fail('狗狗不在場或正在互動');
-  const why=dogs.map(id=>b.refusal?.(id,step.kind)).find(Boolean);
-  if(why)return ticket.fail(why);
   const tokens=dogs.map(id=>b.playTrick(id,step.kind));
   if(tokens.some(t=>!t)){for(const t of tokens)if(t)b.playEnd(t);return ticket.fail('狗狗正在忙，請稍後再試');}
   for(const id of dogs)globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id,action:step.kind==='spin'?'invite':'call'}}));
@@ -132,8 +128,6 @@ export function dogCome(step,ctx,ticket){
   if(ctx.play?.game?.phase)ctx.play.game.stop();
   const b=ctx.brain(),owner=ctx.fpv.playOwner;
   if(!owner||!b?.playMove||b.guiding||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id)))return ticket.fail('狗狗不在場或正在互動');
-  const why=dogs.map(id=>b.refusal?.(id)).find(Boolean);
-  if(why)return ticket.fail(why);
   // fpv yaw 0 faces -y, so the spot 55 cm ahead of the owner is at yaw - 90°; two dogs stand side by side.
   const ahead=owner.yaw-Math.PI/2;
   const goals=dogs.map((id,i)=>{
@@ -285,8 +279,6 @@ export function dogRomp(step,ctx,ticket,random=Math.random){
   if(ctx.play?.game?.phase)ctx.play.game.stop();
   const b=ctx.brain();
   if(!b?.playMove||b.guiding||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id)))return ticket.fail('狗狗不在場或正在互動');
-  const why=dogs.map(id=>b.refusal?.(id)).find(Boolean);
-  if(why)return ticket.fail(why);
   const pose=id=>b.poses.find(p=>p.id===id);
   const run=job=>{
     const at=pose(job.id),turn=random()*Math.PI*2;

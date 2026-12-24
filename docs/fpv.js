@@ -8,7 +8,7 @@ import {createLife,station,direct,storyAt,looking} from './owner_life.js';
 import {createWander} from './owner_wander.js';
 import {createAfterSet,lifeSteps} from './after_set.js';
 import {DAILY} from './life_daily.js';
-import {allowed,taipeiHour,whyNot,houseStation} from './life_house.js';
+import {refused,taipeiHour,whyNot,houseStation} from './life_house.js';
 import {houseLife} from './life_house_fx.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,createCloseShots,closeAllowed,createReturn,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
@@ -656,7 +656,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     workoutGo:(id) => {
       if (workout.phase !== 'on' || !exercise.goTo(id)) return;
       previewBeat=false; workoutPulseKey='';
-      wantsBeat = id === 'jog-set' || id === 'jog' || !!exercise.state.course || /^(upper|core|legs|stretch-area)-set$/.test(id);
+      wantsBeat = id === 'jog-set' || id === 'jog' || !!exercise.state.course || !!exercise.state.area;
+      beat?.setStretch?.(exercise.state.area==='stretch');
       if (wantsBeat) {
         // The context must be unlocked in the user gesture, even on a cold load.
         if (beat) beat.arm?.();
@@ -765,6 +766,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     try {
       const module = await loadJogBeat();
       beat = module?.createJogBeat?.({unlock:unlockAudio, changed:view => hud.setBeat?.(view)});
+      beat?.setStretch?.(exercise.state.area==='stretch');
       beat?.mute?.(appMuted);
       beat?.visibility?.(document.hidden);
       if (workout.phase === 'on' && wantsBeat) beat?.arm?.();
@@ -1260,6 +1262,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       previewBeat=false; wantsBeat=false; beat?.release?.();
     }
     resumeFrame = false;
+    beat?.setStretch?.(exState.active && exState.area==='stretch');
     if (wantsBeat && exState.program !== 'jog' && (!exState.course || exState.playback?.rate===.5)) {
       const move=exercise.routine.find(m=>m.id===exState.move);
       const pulse=ExerciseSets.workoutPulse?.(exState,move);
@@ -1574,7 +1577,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         if(!active)return t.fail('請先進入室內走動');
         if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();
         if(workout.phase!=='off')stopWorkout();
-        if(!allowed(id,taipeiHour(Date.now())))return t.fail(whyNot(id));
+        if(refused(id))return t.fail(whyNot());
         if(journey.phase!=='idle')return t.fail('主人正在外面，回家後再做');
         if(cardboard?.isActive())return t.fail('VR 觀看中，結束後再做家事');
         if(!life.ask(id))return t.fail('主人走不到那裡，請先移開通道上的東西');

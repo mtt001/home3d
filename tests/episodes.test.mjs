@@ -151,9 +151,9 @@ test('coming in one behind the other, the one ahead gets clear before the other 
   assert.ok(apart>=45,'after a second '+Math.round(apart)+' cm');
   h.plans.actions.cancel();
 });
-test('after 21:00 on the house clock the dog steps are left out and said why',()=>{
+// Owner 12/25: what the user asks for is not bound by the hour.
+test('asked for after 21:00 on the house clock, the dog steps are done as by day',()=>{
   const h=house({shown:21});h.plans.go(stepsOf(EPISODES.evening.said));done(h);
-  assert.deepEqual(h.items.map(i=>i.state),['done','done','skip','done']);
-  assert.match(h.items[2].why,/夜裡/);
-  assert.ok(!h.log.includes('meal')&&!h.log.includes('feed'),h.log.join(' '));
+  assert.deepEqual(h.items.map(i=>i.state),['done','done','done','done'],JSON.stringify(h.items.map(i=>i.why)));
+  assert.ok(h.log.includes('meal')||h.log.includes('feed'),h.log.join(' '));
 });

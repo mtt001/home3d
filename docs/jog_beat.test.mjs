@@ -267,3 +267,18 @@ test('measured rig landings, scheduled sound, and displayed count stay aligned t
     writeFileSync(path,JSON.stringify({captured:new Date().toISOString(),metrics},null,2)+'\n');
   }
 });
+
+test('stretch starts silent and its toggle leaves the other programmes alone',()=>{
+  for(const initial of [true,false]){
+    let view;
+    const beat=createJogBeat({changed:v=>view=v,storage:{getItem:()=>initial?'1':'0',
+      setItem:()=>assert.fail('stretch should not persist')}});
+    beat.setStretch(true);
+    assert.equal(view.enabled,false);
+    beat.toggle();
+    beat.setStretch(true);
+    assert.equal(view.enabled,true);
+    beat.setStretch(false);
+    assert.equal(view.enabled,initial);
+  }
+});

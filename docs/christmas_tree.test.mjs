@@ -144,7 +144,7 @@ test('the dogs stay where they are when the tree comes, after any dog job; one i
   assert.ok(brain.isPlaying(dogs[0].id),'the job goes on');
   busy=false;queue.shift()();
   const nav=createNav(M,()=>withTree(items));nav.refresh();
-  if(nav.free(was.x,was.y))assert.ok(Math.hypot(brain.poses[0].x-was.x,brain.poses[0].y-was.y)<20,'put back');
+  if(nav.free(was.x,was.y))assert.ok(Math.hypot(brain.poses[0].x-was.x,brain.poses[0].y-was.y)<29,'put back, at most one cell of the 20 cm grid away');
   assert.ok(Math.hypot(dogs[1].x-905,dogs[1].y-334)>29,'still inside the tree');
   setFestive(()=>false);
 });

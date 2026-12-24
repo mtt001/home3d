@@ -80,13 +80,11 @@ test('the washing is there before he sets out, and hides when the pole is moved 
   }
 });
 
-test('washing comes in while it rains, the early hour has its own words, and the other names work', () => {
+test('washing comes in while it rains, and the other names work', () => {
   globalThis.__homeRain = () => true;
   assert.ok(allowed('takein', 16));
   assert.ok(!allowed('laundry', 10));
   globalThis.__homeRain = undefined;
-  assert.match(whyNot('takein', 5), /天還沒亮/);
-  assert.match(whyNot('laundry', 19), /太晚了/);
   for (const [words, id] of [['疊被子', 'bed'], ['把被子摺好', 'bed'], ['衣服收進來', 'takein'], ['衣服晾一下', 'laundry']])
     assert.match(JSON.stringify(parse(words)), new RegExp('"' + id + '"'), words);
 });

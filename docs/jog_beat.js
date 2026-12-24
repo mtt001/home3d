@@ -32,10 +32,21 @@ export function createJogBeat({unlock, changed, storage} = {}) {
     }
     notify();
   }
+  // A quiet stretch session must never overwrite the saved jog preference.
+  let stretch=false, savedEnabled;
+  function setStretch(on) {
+    if (stretch===on) return;
+    silence();
+    if (on) savedEnabled=enabled;
+    enabled=on ? false : savedEnabled;
+    stretch=on;
+    blocked=false;
+    notify();
+  }
   function toggle() {
     if (blocked && enabled && !muted) { arm(); return; }
     enabled = !enabled;
-    write(ENABLED, enabled ? 1 : 0);
+    if (!stretch) write(ENABLED, enabled ? 1 : 0);
     if (enabled) arm();
     else { silence(); notify(); }
   }
@@ -122,5 +133,5 @@ export function createJogBeat({unlock, changed, storage} = {}) {
     }
   }
   notify();
-  return {arm, release, suspend:silence, toggle, setVolume, mute, visibility, update};
+  return {setStretch, arm, release, suspend:silence, toggle, setVolume, mute, visibility, update};
 }
