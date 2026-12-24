@@ -103,7 +103,7 @@ export function installSolar({T,toon,scene,renderer,sun,hemisphere,interiorFill,
     $('output').value=(live?'現在 ':'模擬 ')+hhmm;
     $('small').textContent='方位 '+azimuth.toFixed(1)+'°　仰角 '+elevation.toFixed(1)+'°'+(windowSun?'　朝向客廳窗':'　客廳窗無直射');
     $('small+small').textContent=!live?(record?.time?'記錄天候 '+record.time.replace('T',' '):'模擬天候'):reading?.time?'Open-Meteo　'+reading.time.replace('T',' ')+(reading.status==='cached'?'（快取）':'')+'　風速 '+reading.wind+' km/h':'示意天光　暫無即時資料';
-    const detail={...light,wet,live,season:name,minute:+time.value};
+    const detail={...light,sky:typeof sky.value==='string'?sky.value:undefined,wet,live,season:name,minute:+time.value};
     nightClock.setSolarClock?.(detail);
     window.dispatchEvent(new CustomEvent('home3d:solar',{detail}));
   }

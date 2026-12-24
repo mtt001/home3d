@@ -1,7 +1,10 @@
+// How far lamp light wraps round skin: WRAP on the edge-on parts, TURN added towards the lamp.
+const WRAP='.32',TURN='.19';
 // Layer room light over the model's own skin, markings and custom roughness.
 // Reconstruct world position after skinning, so moving limbs use the same
 // window and lamp directions as the floor. No additional geometry or lights.
-export function portraitLighting(T,gi,cx,cy){
+// hours: hour_light.js's uniforms, for the rooms the probes do not cover.
+export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{value:0},hourKey:{value:new T.Vector3()}}){
   const seen=new WeakSet(),origin={value:new T.Vector2(cx,cy)};
   const source={value:new T.Vector4(0,0,0,0)},point=new T.Vector3();
   function desk(group,dt){
@@ -18,7 +21,7 @@ export function portraitLighting(T,gi,cx,cy){
     seen.add(material);
     const previous=material.onBeforeCompile;
     const key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v3':'/room-owner-v5');
+    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v3':'/room-owner-v7');
     material.onBeforeCompile=function(shader,renderer){
       previous.call(this,shader,renderer);
       if(!shader.fragmentShader.includes('#include <opaque_fragment>'))return;
@@ -38,9 +41,33 @@ export function portraitLighting(T,gi,cx,cy){
       const skin=dog?'0.':merged
         ? 'step(abs(vRough-.9),.006)*smoothstep(.04,.19,diffuseColor.r-diffuseColor.b)'
         : 'smoothstep(.04,.23,diffuseColor.r-diffuseColor.b)';
-      Object.assign(shader.uniforms,{portraitDesk:source,portraitOrigin:origin,portraitMap:{value:gi.map},portraitPower:gi.power});
-      shader.fragmentShader='uniform vec4 portraitDesk; uniform vec2 portraitOrigin; uniform sampler2D portraitMap; uniform vec3 portraitPower;\n'+
-        shader.fragmentShader.replace('#include <opaque_fragment>',`
+      Object.assign(shader.uniforms,{portraitDesk:source,portraitOrigin:origin,portraitMap:{value:gi.map},portraitPower:gi.power,
+        portraitOn:hours.hourOn,portraitNight:hours.hourNight,portraitKey:hours.hourKey});
+      // A lamp close to one side lit half his face and left the rest brown, with
+      // a ragged edge along every bump of the scan. Skin takes the same lamps
+      // wrapped round it, so the far side stays at two thirds or more.
+      const soft=dog?'0.':material.userData.portraitShader?(portrait?'step(-.5,detail.w)':'0.'):skin;
+      shader.fragmentShader='uniform float portraitOn,portraitNight; uniform vec3 portraitKey; uniform vec4 portraitDesk; uniform vec2 portraitOrigin; uniform sampler2D portraitMap; uniform vec3 portraitPower;\n'+
+        shader.fragmentShader.replace('#include <lights_fragment_end>',`
+        float softSkin=portraitOn*(${soft});
+        if(softSkin>0.){
+          vec3 wrapped=vec3(0.);
+          #if NUM_DIR_LIGHTS>0
+            for(int i=0;i<NUM_DIR_LIGHTS;i++){
+              getDirectionalLightInfo(directionalLights[i],directLight);
+              wrapped+=directLight.color*(${WRAP}+${TURN}*dot(geometryNormal,directLight.direction));
+            }
+          #endif
+          #if NUM_POINT_LIGHTS>0
+            for(int i=0;i<NUM_POINT_LIGHTS;i++){
+              getPointLightInfo(pointLights[i],geometryPosition,directLight);
+              wrapped+=directLight.color*(${WRAP}+${TURN}*dot(geometryNormal,directLight.direction));
+            }
+          #endif
+          reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,wrapped*diffuseColor.rgb*RECIPROCAL_PI,softSkin);
+          reflectedLight.directSpecular*=1.-.7*softSkin;
+        }
+        #include <lights_fragment_end>`).replace('#include <opaque_fragment>',`
         if(portraitPower.x+portraitPower.y>.001){
           vec3 pos=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;
           vec3 n=normalize((vec4(normal,0.)*viewMatrix).xyz);
@@ -81,8 +108,8 @@ export function portraitLighting(T,gi,cx,cy){
           // neutral fill from the viewer's side.
           float evening=${dog?'0.':face}*clamp(bulb*1.6-day,0.,1.);
           float facing=max(0.,dot(normal,normalize(vViewPosition)));
-          vec3 shade=outgoingLight*(1.-strength*(.42-.24*evening+.31*low));
-          vec3 response=diffuseColor.rgb*(key*.51+bounce+transmission+vec3(.8,.78,.76)*.18*evening*(.4+.6*facing));
+          vec3 shade=outgoingLight*(1.-strength*(.42-.28*evening+.31*low));
+          vec3 response=diffuseColor.rgb*(key*.51+bounce+transmission+vec3(.84,.79,.75)*.14*evening*(.4+.6*facing)*(1.-.5*smoothstep(0.,.7,n.y)));
           outgoingLight=shade+room*(1.-.68*low)*(response+sheenGain*rim*(.36+.54*diffuseColor.rgb));
           // Three street-facing openings (centre, half-width, depth). Project to the closest point on
           // each opening, softening the direction across its width.
@@ -107,6 +134,20 @@ export function portraitLighting(T,gi,cx,cy){
           outgoingLight+=pool*vec3(1.,.41,.135)*side*(1.+.52*side)*sheenGain*
             (${dog?'3.1':'2.15'}*diffuseColor.rgb+.34+.88*fibre);
         }
+        // At night his face keeps a little warm fill, more on the lamp's side.
+        float nightFace=portraitOn*portraitNight*${dog?'0.':face.replace('skin',skin)};
+        if(nightFace>0.){
+          vec3 at=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;
+          vec3 world=normalize((vec4(normal,0.)*viewMatrix).xyz);
+          vec3 toLamp=portraitKey-vec3(at.x+portraitOrigin.x,at.y,at.z+portraitOrigin.y);
+          toLamp.y*=.25;
+          float side=smoothstep(-.85,.85,dot(world,normalize(toLamp)));
+          float up=smoothstep(.1,.75,world.y);
+          outgoingLight+=diffuseColor.rgb*vec3(.95,.82,.7)*nightFace*(.06+.06*side)*(1.-.7*up);
+        }
+        ${portrait?`// The light that evens out his skin also faded his brows: keep them dark.
+        vec2 brow=vec2((abs(detail.x)-.17)/.092,(detail.y-.208+1.1*(abs(detail.x)-.17)*(abs(detail.x)-.17))/.022);
+        outgoingLight*=1.-.36*softSkin*step(.25,detail.w)*step(detail.w,1.5)*exp(-brow.x*brow.x*brow.x*brow.x-brow.y*brow.y);`:''}
         #include <opaque_fragment>`);
     };
     material.needsUpdate=true;

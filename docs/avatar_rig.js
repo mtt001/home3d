@@ -1672,7 +1672,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     return loadPromise;
   };
 
-  function update({ life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, still = false } = {}) {
+  function update({ posed, life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, still = false } = {}) {
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
     normalized?.position.sub(carry);
@@ -2010,7 +2010,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     // Eyes lead the head; a dog or the viewer he looks at gets a wider smile.
     const expression=portrait?.(dtStep, !!play, exK, sat?.eyeYaw ?? (own > .5 ? ease.eyeYaw : closestDistance < 200 ? targetYaw : null),
-      idleW, expressive ? lookAhead : 0, life, own ? Math.min(closestDistance, 155-90*ease.cheer*own) : closestDistance, exPose)?.context;
+      idleW, expressive ? lookAhead : 0, life, posed ? 0 : own ? Math.min(closestDistance, 155-90*ease.cheer*own) : closestDistance, exPose)?.context;
     if(expression && expressive){targetYaw+=expression.turn; targetPitch+=expression.nod;}
     // Append cloth ranges after portrait has refreshed its eye ranges.
     secondary?.(dtStep,lookAhead,drive,Math.sin(TAU*gaitState.cycle)*gaitState.walkW);
