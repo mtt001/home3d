@@ -1432,7 +1432,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const guardFollow=smartCamera&&!shot&&!chosen&&!steering&&!hold&&!family.on&&!life.pose&&!exState.active&&
         !showingToys&&!seated&&!petView&&!lensState.cut;
       if(thirdShown&&guardFollow)
-        OrbitGeometry.clearFollowEye?.(lensEye,lensAim,camera.position,shownAim,cameraWalls,cx,cy);
+        OrbitGeometry.clearFollowEye?.(lensEye,lensAim,camera.position,shownAim,outerWalls,cx,cy,dt);
       const crossing=guardFollow&&OrbitGeometry.crossingDoor?.(lensEye,avatarPosition,followDoors,cx,cy);
       if(crossing){
         followFace.set(avatarPosition.x+10*Math.sin(yaw),165,avatarPosition.z-10*Math.cos(yaw));
@@ -1460,7 +1460,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
             Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect)]:lensGuard,
         working:!!life.pose,
         dogs:smartCamera&&!exState.active?seenDogs:undefined, whole:lensGuard.whole,
-        seated, targets, dt:smartCamera&&!crossing?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
+        seated, targets, refresh:crossing,dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
       glide.reset();family.reset();choiceView.reset();hint.hide();leaps.reset();thirdShown=false;
