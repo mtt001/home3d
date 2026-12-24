@@ -708,7 +708,7 @@ function conditioning(o,id,p,side,edge){
 }
 
 /** The pose of `move` (an entry of ROUTINE) `t` seconds into it. `rep` is the 0-based rep the time falls in. */
-export function movePose(out, move, t) {
+function baseMovePose(out, move, t) {
   const p = move.repTime ? (t / move.repTime) % 1 : 0;
   const rep = move.repTime ? Math.min(move.reps - 1, Math.floor(t / move.repTime)) : 0;
   switch (move.id) {
@@ -727,6 +727,35 @@ export function movePose(out, move, t) {
     case 'rest': return rest(out, t, move.seconds);
     default: return isForm(move.id) ? formPose(stand(out),move,t) : isFlow(move.id) ? flowPose(stand(out),move,t) : isYoga(move.id) ? yogaPose(stand(out),move,t) : stand(out);
   }
+}
+// Keep crossing forearms in front of the rib cage during these forms.
+// Ease the clearance in across the torso boundary so the hands retain a
+// continuous path through the approach and release.
+const crossingForms = new Set(['yoWarrior','kneeTouch','bdjBow','tcCloud','tcMane']);
+export function movePose(out, move, t) {
+  const pose = baseMovePose(out, move, t);
+  if (crossingForms.has(move.id)) {
+    for (const [i, hand] of pose.hands.entries()) {
+      const level = clamp((hand.u - pose.pu) / (DIMS.torso * Math.cos(pose.trunk) || 1), 0, 1);
+      const chestF = pose.pf + DIMS.torso * Math.sin(pose.trunk) * level;
+      const middle = 1 - sm((Math.abs(hand.s - pose.shift) - 12) / 15);
+      const height = sm((hand.u - pose.pu + 5) / 14) * (1 - sm((hand.u - pose.pu - 51) / 14));
+      const clearance = Math.max(0, chestF + 15 - hand.f);
+      hand.f += clearance * middle * height;
+      const guide = move.id === 'yoWarrior'
+        ? sm((hand.u - pose.pu - 28) / 24)
+        : middle * height;
+      const old = (hand.ew ?? 0) * (1 - guide);
+      const weight = old + guide;
+      if (weight > 0) {
+        hand.es = ((hand.es ?? 0) * old + SIDE[i] * .65 * guide) / weight;
+        hand.ef = ((hand.ef ?? 0) * old + guide) / weight;
+        hand.eu = ((hand.eu ?? 0) * old - .65 * guide) / weight;
+      }
+      hand.ew = weight;
+    }
+  }
+  return pose;
 }
 export const moveLength = (move) => move.seconds ?? move.reps * move.repTime;
 
