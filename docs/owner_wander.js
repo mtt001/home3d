@@ -26,7 +26,7 @@ const SCHEDULED=240;
 // quiet in the living room first; what already happens there, his sleep too, is kept.
 const LIVING=['read','pad','tv','music','stretch','eat','sleep','wake'];
 export function openingScene(row,hour){
-  if(LIVING.includes(row[1]))return null;
+  if(LIVING.includes(row[1])||hour>=21.75)return null;   // nor so late that he should be getting ready for bed
   const id=hour<12?'read':hour<17?'pad':'tv';
   return {...FREE.find(c=>c.id===id),time:150,opening:true};
 }
@@ -68,6 +68,7 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
     open(){
       if(on)return;
       on=true;failed=0;take(fixed());
+      if(item.row[1]==='sleep')return;                      // also when he goes to bed early today
       const play=run.play&&choices(hour()).find(c=>c.kind==='play');
       const first=play?{...play,time:45,opening:true,tries:0}:openingScene(item.row,hour());
       if(first){take(first);timetable=null;}
@@ -92,11 +93,10 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
       const job=run[item.kind];
       if(!waiting){
         if(!ready)return;
-        // Just opened: the dogs may still be loading. Ask once a second, for a while.
-        if(item.opening&&(item.tries+=dt)<(item.asked??0)+1)return;
+        // Just opened: he and the dogs may still be loading. Wait a while for them.
+        if(item.opening&&job.ready?.()===false&&(item.tries+=dt)<15)return;
         waiting=1;
         if(job.start())return;
-        if(item.opening&&item.tries<15){item.asked=item.tries;waiting=0;return;}
         failed++;
         const calm=item.opening&&openingScene(select(clock()),hour());
         take(calm||next());

@@ -667,6 +667,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       stop:()=>byHimself(stopWorkout)
     },
     play:{
+      ready:()=>!!wanderPlay&&!!avatar.playHand&&!!getDogBrain?.(),
       start:()=>!!wanderPlay&&byHimself(()=>wanderPlay.start()),
       busy:()=>byHimself(()=>!!wanderPlay?.busy()),
       stop:()=>wanderPlay?.stop()
@@ -1576,6 +1577,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     },
     setPlayActor(actor){playActor=actor;},
     get playHand(){return avatar.playHand;},
+    /** The game the page opens with: a welcome at the door may break it off. */
+    get openingGame(){return !!wander?.item?.opening&&wander.item.kind==='play';},
     get toyReady(){return active&&toyReady&&!!avatar.playHand;},
     setToyPose(gesture,look,face,director){
       if(smartCamera&&director)toyView=director;

@@ -135,28 +135,35 @@ test('an opened link finds him in the living room at any hour, then the timetabl
   for(let h=0;h<24;h+=.25){
     let now=at(0)+h*3600000;
     const w=createWander({select:storyAt,clock:()=>now});w.open();
-    assert.ok(living.includes(w.row[1]),h+' '+w.row[1]);
+    assert.ok(living.includes(w.row[1])||h>=21.75&&h<22,h+' '+w.row[1]);
     if(h>=22||h<5.5)assert.equal(w.row[1],'sleep');
   }
   assert.equal(openingScene([20,'tv','TV'],20),null);
 });
 test('by day he first plays with the dogs, then keeps to the timetable (owner 12/24)',()=>{
-  const now=at(17,5);let ok=false,busy=true,asks=0,stops=0;
-  const make=()=>{const w=createWander({select:storyAt,clock:()=>now,run:{play:{start(){asks++;return ok;},busy:()=>busy,stop(){stops++;busy=false;}}}});w.open();return w;};
+  const now=at(17,5);let loaded=false,ok=true,busy=true,asks=0,stops=0;
+  const make=()=>{const w=createWander({select:storyAt,clock:()=>now,run:{play:{ready:()=>loaded,start(){asks++;return ok;},busy:()=>busy,stop(){stops++;busy=false;}}}});w.open();return w;};
   let w=make();
   assert.equal(w.item.kind,'play');
-  for(let i=0;i<30;i++)w.tick(.1,{ready:true});
-  assert.ok(asks>=2&&asks<=4,'asked about once a second while the dogs load: '+asks);
-  ok=true;for(let i=0;i<12;i++)w.tick(.1,{ready:true});
-  const asked=asks;w.tick(20,{ready:false});assert.equal(w.item.kind,'play');assert.equal(asks,asked,'started once');
+  for(let i=0;i<60;i++)w.tick(.1,{ready:true});
+  assert.equal(asks,0,'waits while the dogs load');
+  loaded=true;w.tick(.1,{ready:true});assert.equal(asks,1);
+  w.tick(20,{ready:false});assert.equal(w.item.kind,'play');
   w.tick(30,{ready:false});assert.equal(stops,1);w.tick(.1,{ready:true});
-  assert.equal(w.row[1],'cook','then dinner is cooked');
-  // The dogs cannot play: something quiet in the living room, then the timetable.
-  ok=false;w=make();for(let i=0;i<200;i++)w.tick(.1,{ready:true,doing:true});
-  assert.equal(w.row[1],'tv');
-  w.tick(100,{ready:true,doing:true});assert.equal(w.row[1],'tv','not cut short by the timetable');
-  w.tick(60,{ready:true,doing:true});assert.equal(w.row[1],'cook');
-  // No ball games while the neighbours sleep.
-  const night=createWander({select:storyAt,clock:()=>at(21,10),run:{play:{start:()=>true,busy:()=>true,stop(){}}}});night.open();
+  assert.equal(asks,1,'started once');assert.equal(w.row[1],'cook','then dinner is cooked');
+  // No room to throw, or the dogs never come: something quiet in the living room, then the timetable.
+  for(const never of [false,true]){
+    asks=0;ok=false;loaded=!never;w=make();for(let i=0;i<200;i++)w.tick(.1,{ready:true,doing:true});
+    assert.equal(asks,1,'one refusal, not a row of them');
+    assert.equal(w.row[1],'tv');
+    w.tick(100,{ready:true,doing:true});assert.equal(w.row[1],'tv','not cut short by the timetable');
+    w.tick(60,{ready:true,doing:true});assert.equal(w.row[1],'cook');
+  }
+  // No ball games while the neighbours sleep, nor when he goes to bed early.
+  const play={start:()=>true,busy:()=>true,stop(){}};
+  const night=createWander({select:storyAt,clock:()=>at(21,10),run:{play}});night.open();
   assert.notEqual(night.item.kind,'play');
+  const early=createWander({select:()=>[20,'sleep','睡覺'],clock:()=>at(20,30),run:{play}});early.open();
+  assert.equal(early.row[1],'sleep');
+  assert.equal(openingScene([21.75,'brush','刷牙'],21.8),null);
 });

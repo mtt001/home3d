@@ -127,8 +127,8 @@ const clamp01=t=>Math.max(0,Math.min(1,t));
 const chrome='.six,.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.after-set,.plan-card,.say-list,.day-plan,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
 // So does anything outside the 3D stage: the page header, another tab of the page.
 export const looking=target=>target?.id==='view3d'||!!target?.closest?.(chrome)||!!target?.isConnected&&!!target.closest&&!target.closest('#stage');
-// Only the keys that walk him take over. ⌘⇧4 for a screenshot, or typing, leaves him be (owner 12/24).
-const walks=e=>!e.metaKey&&!e.ctrlKey&&!e.altKey&&/^(?:[wasd]|arrow(?:up|down|left|right))$/i.test(e.key??'')&&!e.target?.closest?.('input,textarea,select');
+// Only the keys that walk him, or change his stance or the view (C, V), take over. ⌘⇧4 for a screenshot, or typing, leaves him be (owner 12/24).
+const walks=e=>!e.metaKey&&!e.ctrlKey&&!e.altKey&&/^(?:[wasdcv]|arrow(?:up|down|left|right))$/i.test(e.key??'')&&!e.target?.closest?.('input,textarea,select');
 
 // Launch and reload open on the household routine (owner 12/22). Links that ask for a
 // particular place or layout keep their own view; ?start=overview opts out.
