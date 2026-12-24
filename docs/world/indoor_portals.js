@@ -184,7 +184,7 @@ export function createIndoorPortals(T,{model,cx,cy,root,enabled=()=>true,shell=(
       split=(o.isInstancedMesh?splitInstances:splitMesh)(T,o);
       split.made=split.version();split.geometry=g;split.signature=null;
       const proxy=split.proxy;
-      proxy.userData.standIn=true;proxy.layers.mask=0;proxy.frustumCulled=false;proxy.matrixAutoUpdate=false;
+      proxy.userData.standIn=true;proxy.userData.of=o;proxy.layers.mask=0;proxy.frustumCulled=false;proxy.matrixAutoUpdate=false;
       splits.set(o,split);added.push([o,proxy]);
     }
     const list=split.cells.filter(cell=>seen(grown.copy(cell.box).expandByScalar(REACH)));
