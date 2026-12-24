@@ -3685,7 +3685,6 @@ const needCinema=demand(async()=>{
       !windowLean?.busy&&!play.game.phase&&!document.body.matches('.journey-active,.street-mode')});
   return cinema;
 });
-studioAway=studioStandIn({stage:document.getElementById('stage'),need:needCinema,say:toast});
 
 let indoorShadows=true, outsideShadows=false;
 shadowToggleButton.onclick = () => {
@@ -4009,6 +4008,8 @@ installMenu(homeContext,homeControls,()=>{
   return menuPoint.project(camera).x;
 });
 commandsAway=commandStandIn({ctx:homeContext,need:needCommands,say:toast});
+// After installControls, so it stands in the camera section, where cinema.js puts the real one.
+studioAway=studioStandIn({stage:document.getElementById('stage'),need:needCinema,say:toast});
 afterFirstPicture().then(()=>{warmModules();return needCommands();}).then(needCinema);
 let headBone=null;
 const headPoint=new THREE.Vector3();
