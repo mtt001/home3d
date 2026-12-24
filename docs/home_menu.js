@@ -55,6 +55,8 @@ export const links={
 };
 // Native clicks still carry keyboard and assistive-technology activation (detail 0).
 // A pointer that left the target and came back must not turn a scroll into an action.
+// What he is busy with, for 暫停 and 結束: also while he is still walking there, or between two spots.
+export const ownerDoing=fpv=>fpv.ownerActivity?.id||fpv.ownerScene||null;
 export function guardClicks(root,events=window){
   const down=new Map();
   let accepted=false;
@@ -213,6 +215,9 @@ export function installMenu(ctx,controls,project){
     }
     if(key==='tidy')return row('整理客廳',()=>execute(()=>fpv.startScene('tidy','整理客廳')));
     if(key==='vacuum')return row('吸地板',()=>execute(()=>fpv.startScene('vacuum','吸地板')));
+    if(key==='laundry')return row('晾衣服',()=>execute(()=>fpv.startScene('laundry','晾衣服')));
+    if(key==='takein')return row('收衣服',()=>execute(()=>fpv.startScene('takein','收衣服')));
+    if(key==='bed')return row('整理床鋪',()=>execute(()=>fpv.startScene('bed','整理床鋪')));
     const a=activity(key);
     row(a.zh,()=>send(a.text));
   }
@@ -235,7 +240,7 @@ export function installMenu(ctx,controls,project){
       if(!item||item.owner)outfits();
       if(!item||item.owner)row('今天的安排',()=>{close();window.dispatchEvent(new Event('home3d:open-day'));});
       if(!item||item.owner)row('今日生活回顧',()=>{close();window.dispatchEvent(new Event('home3d:open-timeline'));});
-      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','drink','desk','cook','fridge','balcony','phone','music','tidy','vacuum','crouch','sleep'])life(key);
+      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','drink','desk','cook','fridge','balcony','phone','music','tidy','vacuum','laundry','takein','bed','crouch','sleep'])life(key);
       if(item?.owner)row('運動',()=>open('exercise'));
       if(item&&!item.owner)row('查看家具',()=>{close();ctx.inspect(item);});
     }
@@ -417,7 +422,7 @@ export function installMenu(ctx,controls,project){
   installGather(ctx);
   function sync(){
     if(document.hidden)return;
-    const scene=fpv.ownerActivity?.id;
+    const scene=ownerDoing(fpv);
     const dogAction=play.game.phase;
     const heading=fpv.ownerHeading;   // 「正在過去：看 iPad」 the moment he sets out
     const doing=stage.dataset.fpvWorkout==='1'?'運動':dogAction?(play.game.petting?'正在摸':'陪')+(play.game.lead==='狗-2'?'莎拉':'瑪吉')+(play.game.petting?'':'玩'):

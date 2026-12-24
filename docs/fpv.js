@@ -8,7 +8,7 @@ import {createLife,station,direct,storyAt,looking} from './owner_life.js';
 import {createWander} from './owner_wander.js';
 import {createAfterSet,lifeSteps} from './after_set.js';
 import {DAILY} from './life_daily.js';
-import {allowed,taipeiHour} from './life_house.js';
+import {allowed,taipeiHour,whyNot} from './life_house.js';
 import {houseLife} from './life_house_fx.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
@@ -443,7 +443,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const lensState={weight:0,cut:false,clip:lensRoom};
   let lensOrbit='', viewSteered=false;
   // Standing or seated and left alone: a spot that holds his face and the dogs with him (camera_family.js).
-  const OWN_SHOTS=['feed','sleep','wake','cook','wash','fridge','balcony'];   // composed already: round the dogs, or past a door, hood or rail
+  const HANDS_AT_WORK=['laundry','takein','bed'];   // a look at a dog would hide the chore
+  const OWN_SHOTS=['feed','sleep','wake','cook','wash','fridge','balcony','eat','laundry','takein','bed'];   // composed already: round the dogs, or past a door, hood or rail
   const familyPoint={x:0,y:0}, familyDogs=[{x:0,y:0,z:0},{x:0,y:0,z:0}], shownAim=new THREE.Vector3();
   const familyNow={head:new THREE.Vector3(),fx:0,fz:1,dogs:[],tan:1,aspect:1,
     lens:camera.position,lensAim:shownAim,base:lensEye,baseAim:lensAim};
@@ -1439,7 +1440,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
       // Nothing touched for a minute and a dog is up to something: look at her for a moment.
       // Keep the sink and sofa shots. The dog orbit can cross a partition here.
-      const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&life.scene!=='tv'&&life.scene!=='wash'&&!hold&&!steering&&!walking&&!route.length&&!petView&&
+      const shot=dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&life.scene!=='tv'&&life.scene!=='wash'&&!HANDS_AT_WORK.includes(life.scene)&&!hold&&!steering&&!walking&&!route.length&&!petView&&
         !exState.active&&!guide.isGuiding&&!leashesEnabled&&!showingToys&&!host.dataset.dogToys);
       if(shot){
         glide.reset();
@@ -1532,7 +1533,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         if(!active)return t.fail('請先進入室內走動');
         if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();
         if(workout.phase!=='off')stopWorkout();
-        if(!allowed(id,taipeiHour(Date.now())))return t.fail('晚上 9 點到早上 7 點不吸地板，怕吵到鄰居');
+        if(!allowed(id,taipeiHour(Date.now())))return t.fail(whyNot(id));
         if(!life.ask(id))return t.fail('主人走不到那裡，請先移開通道上的東西');
         t.done();
       });

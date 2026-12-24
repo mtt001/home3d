@@ -1,17 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {cannot} from './voice_sense.js';
 import {understand} from './companion.js';
 
-test('folding the washing is answered plainly, with two things he can do, before any sound-alike', () => {
-  for (const said of ['摺衣服', '折衣服。', '幫我把衣服摺一摺', '去摺棉被']) {
-    const no = cannot(said);
-    assert.ok(no, said);
-    assert.match(no.why, /還不會/);
-    assert.equal(no.choices.length, 2);
-    for (const choice of no.choices) assert.ok(understand(choice).steps, choice);
+test('the washing words start the real chores', () => {
+  for (const [said, kind] of [['摺衣服', 'takein'], ['折衣服。', 'takein'], ['收衣服', 'takein'], ['幫我把衣服摺一摺', 'takein'],
+    ['晾衣服', 'laundry'], ['洗衣服', 'laundry'], ['去摺棉被', 'bed']]) {
+    const steps = understand(said).steps;
+    assert.match(JSON.stringify(steps ?? null), new RegExp('"' + kind + '"'), said);
   }
-  for (const said of ['換衣服', '洗碗', '轉一圈', '瑪吉坐下']) assert.equal(cannot(said), null, said);
-  assert.match(readFileSync(new URL('./nl_command.js', import.meta.url), 'utf8'), /const no=cannot\(text\);\s*if\(no\)return \{options:no\.choices,error:no\.why\};/);
 });

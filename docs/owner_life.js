@@ -1,7 +1,7 @@
 import {updateDining} from './life_dining.js';
 import {edited} from './day_edits.js';
 import {DAILY,isDaily,lasts,dailyShots,dailyStation,takeLeg} from './life_daily.js';
-import {isHouse,allowed,mealOf,DISHES,dishOf} from './life_house.js';
+import {isHouse,allowed,mealOf,HOUSE,DISHES,dishOf} from './life_house.js';
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee} from './life_saucer.js';
@@ -148,12 +148,18 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   let asked=null;   // a scene the owner asked for by name holds for a few minutes, then the schedule resumes
   let held=null;    // an everyday activity another one was put in front of: taken up again afterwards
   let fed=null;   // the meal he has had, so the clock does not sit him down to it again
+  const did=new Set();   // chores done, by day
+  const dayOf=id=>Math.floor((time()+8*3600000)/86400000)+id;
   // A dish asked for after a real meal must not make the day forget that meal.
   const had=menu=>{if(menu?.key===mealOf(time()).key)fed=menu.key;};
   function pick(){
     if(asked)return asked;
     const row=replay===null&&wander?.row||select(time());
-    if(replay!==null||select!==storyAt||row[1]!=='eat')return row;
+    if(replay!==null||select!==storyAt)return row;
+    // A chore already done today, or washing in the rain: he does not set out on it.
+    const chore=HOUSE[row[1]]?.once;
+    if(chore&&(did.has(dayOf(row[1]))||!allowed(row[1],taipeiHour(time()))))return [row[0],'tv','看電視 Watching TV'];
+    if(row[1]!=='eat')return row;
     const meal=mealOf(time());
     if(meal.key===fed)return [row[0],'tv','看電視 Watching TV'];
     return row;
@@ -338,6 +344,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
           else if(menu.coffee&&taipeiHour(time())<18)held=[0,'coffee','喝咖啡 Coffee'];
           return;
         }
+        if(HOUSE[current.id]?.once&&elapsed>long)did.add(dayOf(current.id));
         if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then on to the next one below
         if(asked&&elapsed>(current.lasts??lasts(asked[1]))){
           if(held){const on=seatedOn(),next=held;held=null;halt();asked=next;start(on);return;}
@@ -427,6 +434,12 @@ const framing={...frames,
   coffee:[-1.15,119],read:[-.7,94],desk:[1.6,82],water:[1.2,99],
   pad:[-.7,94],stretch:[-.6,164],cook:[-1.62,107],eat:[1,92],tv:[.95,85],sleep:[-.8,80]
 };
+// At his meal the lens is across from him, a little to one side; the first with a clear line.
+const AT_POLE=new Set(['hang','unpeg']);
+// At the machine the lens stands to one side, where the floor is longest: from behind, his back hid the
+// work. Folding is seen from ahead of him; the drum is low under the board, so loading from his side.
+const WASHER_TURNS={fold:[1.1,-1.1,1.35,-1.35,.85,-.85,1.6,-1.6],load:[1.5,-1.5,1.9,-1.9,1.1,-1.1]}, WASHER_REACH=130;
+const EAT_TURNS=[.6,-.6,.3,-.3,.95,-.95], EAT_REACH=130;
 // The indoor camera is 73° tall; keep the top of his head within 33° of the aim.
 const headAngle=33*Math.PI/180, headTop=seated=>seated?146:174;
 export function direct(view,p,walls,pose,still=false){
@@ -477,12 +490,33 @@ export function direct(view,p,walls,pose,still=false){
     // Look diagonally through the kitchen doorway, clear of the south jamb.
     angle=yaw-.87;radius=111;y=176;focus=92;forward=-11;
   }else if(dailyShots[id]){
-    const [turn,far,high,aim,ahead]=dailyShots[id];
+    let [turn,far,high,aim,ahead]=dailyShots[id];
+    // At the pole the lens goes along the narrow balcony, a little ahead of him, clear of what hangs on it.
+    const at=pose.stops?.[pose.leg??0]?.kind;
+    if(AT_POLE.has(at))turn=1.3;
+    if(at in WASHER_TURNS){
+      let best=-1;
+      for(const t of WASHER_TURNS[at]){
+        const open=clearance(walls,p,WASHER_REACH*Math.sin(yaw+t),-WASHER_REACH*Math.cos(yaw+t));
+        if(open>best){best=open;turn=t;}
+        if(open>=1)break;
+      }
+      far=WASHER_REACH;high=188;aim=100;ahead=22;
+    }
     angle=yaw+turn+.1*Math.sin(time/44*Math.PI*2);
     radius=far;
     y=high;
     focus=aim;
     forward=ahead;
+  }else if(id==='eat'){
+    let turn=EAT_TURNS[0];
+    for(const t of EAT_TURNS)
+      if(clearance(walls,p,EAT_REACH*Math.sin(yaw+t),-EAT_REACH*Math.cos(yaw+t))>=1){turn=t;break;}
+    angle=yaw+turn;
+    radius=EAT_REACH;
+    y=162;
+    focus=92;
+    forward=20;
   }else if(id==='sleep'){
     // High from the room, past the foot of the bed: him, both dogs and nothing in between. The
     // folding chair by the pillow (客廳-3) stood across every view from that end. No reel cuts.

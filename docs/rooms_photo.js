@@ -164,12 +164,27 @@ function garmentrack(T, p, {w, d, h}) {
   for (let k = 0; k < 6; k++) p.box(.8, 22, 10, '#c9e6ea', w * .05 + k * 5, h - 12, -d * .2 + d * .36);
 }
 
+// A shirt on its hanger, seen face on: sloping shoulders, sleeves hanging straight down with a
+// gap to the body, a neck notch and a level hem.
+function hung(T, p, x, top, len, half, color) {
+  const s = new T.Shape(), right = [[2.6, -.5], [half, -7], [half, -len * .7], [half * .72, -len * .7],
+    [half * .66, -17], [half * .62, -23], [half * .66, -len]];
+  s.moveTo(0, -4);
+  for (const [a, b] of right) s.lineTo(a, b);
+  for (const [a, b] of right.reverse()) s.lineTo(-a, b);
+  s.closePath();
+  p.add(new T.ExtrudeGeometry(s, {depth: 1.2, bevelEnabled: false}), color, x - .6, top, 0, 0, Math.PI / 2, 0);
+  p.add(new T.TorusGeometry(2, .35, 5, 10, Math.PI * 1.5), '#9a9ea3', x, top + 4.4, 0, 0, Math.PI / 2, 0);   // hook
+  p.box(.5, 3, .5, '#9a9ea3', x, top + 1.4, 0);
+}
+
 function dryrack(T, p, {w, d, h, color}) {
   p.cyl(1.5, 1.5, w, color || '#b9bec3', 0, h, 0, 10, 0, 0, Math.PI / 2);
   for (const sx of [-1, 1]) p.cyl(1, 1, 280 - h, '#b9bec3', sx * (w / 2 - 5), h + (280 - h) / 2, 0, 8);
-  const tones = ['#f2dc6a', '#eceff1', '#2b2b30', '#90bde0', '#bbdefb'];
-  for (let k = 0; k < 5; k++)
-    shirt(T, p, -w / 2 + w * (k + .7) / 5.4, h - 6, 72 + (k % 2) * 18, Math.min(36, d * .9), 4, tones[k]);
+  // Thin cloth in muted colours, and narrow enough to clear the wash he hangs 15 cm in front.
+  const tones = ['#cbbd8a', '#d3d4d1', '#55575d', '#8298ab', '#aab8c4'];
+  const half = Math.min(24, d * .9) / 2;
+  for (let k = 0; k < 5; k++) hung(T, p, -w / 2 + w * (k + .7) / 5.4, h - 6, 56 + (k % 2) * 8, half, tones[k]);
 }
 
 function suitcase(T, p, {w, d, h}) {

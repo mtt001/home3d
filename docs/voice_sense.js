@@ -55,11 +55,6 @@ const SITUATIONS=[
 ];
 const DENIED=/(?:不|沒有?|別)(?:太|很|怎麼|會|覺得|那麼|這麼|一點)*$/;
 
-// A chore he has no motion for yet: say so, rather than offer whatever sounds closest (a dog trick).
-const FOLD=/(?:摺|折|疊)(?:一下|一摺|好)?(?:衣服|衣物|棉被|被子)|(?:衣服|衣物|棉被|被子).{0,3}(?:摺|折|疊(?!滿))/;
-export const cannot=text=>FOLD.test(text.normalize('NFKC').replace(/[\s,、。.!]+/g,''))
-  ?{choices:['洗碗','整理客廳'],why:'他還不會摺衣服，可以請他：'}:null;
-
 /** Talk about something else: no buttons for it, from here or from the readers before. */
 export const elsewhere=text=>TALK.test(text);
 /** text → {choices} of things to do about it, or null. */

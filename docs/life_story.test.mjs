@@ -1,3 +1,4 @@
+import { isDaily } from './life_daily.js';
 import { applyKitchenPhoto } from './kitchen_photo.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -91,7 +92,8 @@ test('real dog grid, lap jump, sit before eating and cancellation', () => {
 });
 test('real GLB wrists carry props and release on cancel', { skip }, async () => {
   const { avatar, bone, THREE: T } = await load();
-  for (const id of new Set(storyDay.map((r) => r[1]))) {
+  // The household chores carry their own things (life_chores.test.mjs), not life-L/R props.
+  for (const id of new Set(storyDay.map((r) => r[1]).filter((id) => !isDaily(id)))) {
     const a = station(id, M.furniture, nav, nav.spawn());
     const pose = { ...a, weight: 1 };
     for (let i = 0; i < 144; i++) {
