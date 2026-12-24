@@ -18,7 +18,7 @@ function world({settling=0,holding={},state='stand'}={}){
   });
   const brain={poses,playPoint:p=>({x:p.x,y:p.y}),
     playMove(id,p,v,token){const d=poses.find(q=>q.id===id);d.token=token;d.goal=p;d.playArrived=false;d.state='walk';return true;},
-    playHold(id,h,state){const d=poses.find(q=>q.id===id);d.token??={};d.heading=h;d.state=state;d.goal=null;d.playArrived=true;return true;},
+    playHold(id,h,state,watchFetch,token){const d=poses.find(q=>q.id===id);d.token=token??{};d.heading=h;d.state=state;d.goal=null;d.playArrived=true;return true;},
     playEnd(t){for(const d of poses)if(d.token===t){d.token=null;d.state='stand';}},
     ownsMove:t=>poses.some(d=>d.token===t),isPlaying:id=>!!poses.find(d=>d.id===id).token};
   const owner={x:905,y:560,yaw:0};let goal=null,gesture=null,wait=settling,released=0;

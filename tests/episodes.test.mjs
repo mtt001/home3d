@@ -31,7 +31,7 @@ function house({at='2026-12-24T03:00:00Z',shown=null,wet=true}={}){
   const dogs=IDS.map((id,i)=>({id,x:760,y:232-i*30,playArrived:true,token:null}));
   const brain={poses:dogs,playPoint:p=>({x:p.x,y:p.y}),
     playMove(id,p,v,token){const d=dogs.find(q=>q.id===id);d.token=token;d.goal=p;d.playArrived=false;return true;},
-    playHold(id,h,state){const d=dogs.find(q=>q.id===id);if(!d.token?.care)d.token={state};d.goal=null;d.playArrived=true;return true;},
+    playHold(id,h,state,watchFetch,token){const d=dogs.find(q=>q.id===id);d.token=token??{state};   // as the real brain: a new one unless givend.goal=null;d.playArrived=true;return true;},
     playEnd(t){for(const d of dogs)if(d.token===t){d.token=null;d.goal=null;}},
     ownsMove:t=>dogs.some(d=>d.token===t),isPlaying:id=>!!dogs.find(d=>d.id===id).token,
     bowlFor:id=>({point:{x:700+(id===IDS[0]?0:80),y:300},heading:0})};
@@ -88,6 +88,7 @@ function house({at='2026-12-24T03:00:00Z',shown=null,wet=true}={}){
     assert.equal(walking,false);
     assert.equal(held,false,'life mode is free again');
     assert.deepEqual(dogs.filter(d=>d.token?.care&&d.goal).map(d=>d.id),[],'no dog still being sent about');
+    assert.deepEqual(dogs.filter(d=>d.token?.care).map(d=>d.id),[],'no dog left held');
   };
   const current=()=>items.find(i=>i.state==='now');
   return {plans,log,dogs,care,fpv,stage,page,run,rest,current,get items(){return items;},

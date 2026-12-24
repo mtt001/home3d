@@ -82,7 +82,7 @@ export function createGames(ctx,rig,things=null){
     const token={game:id,spot,facing:heading,pose:state,arrived:false};
     if(dist(p,spot)<7){
       if(!b.playMove(id,spot,speed,token))return null;
-      token.arrived=true;b.playHold(id,heading,state);
+      token.arrived=true;b.playHold(id,heading,state,false,token);
     }else if(!b.playMove(id,spot,speed,token))return null;
     for(const old of holds)if(old.game===id)holds.delete(old);
     holds.add(token);return token;
@@ -90,7 +90,7 @@ export function createGames(ctx,rig,things=null){
   function hold(id,state,heading){
     const token=[...holds].find(t=>t.game===id),p=pose(id);
     const h=heading??token?.facing??p.heading??0;
-    if(!ctx.brain().playHold(id,h,state))return;
+    if(!ctx.brain().playHold(id,h,state,false,token))return;
     if(token){token.pose=state;token.facing=h;token.arrived=true;}
   }
   function settle(){
@@ -98,7 +98,7 @@ export function createGames(ctx,rig,things=null){
     for(const token of holds){
       if(token.arrived||!b.ownsMove(token))continue;
       const p=pose(token.game);
-      if(p?.playArrived){token.arrived=true;b.playHold(token.game,token.facing,token.pose);}
+      if(p?.playArrived){token.arrived=true;b.playHold(token.game,token.facing,token.pose,false,token);}
     }
   }
   /** Send one dog and wait until it is there. A sleeping or sitting-up dog needs a moment first. */

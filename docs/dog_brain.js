@@ -938,12 +938,13 @@ export function makeDogBrain(model, items, options={}) {
     if(!a||!target||!setRoute(a,target,'chase',null,target.entry&&bowlPath(a,target)))return false;
     a.play=token;a.speedTarget=speed;return true;
   }
-  function playHold(id,heading,state='stand',watchFetch=false){
+  // `token`: a caller that sent her with its own token keeps it, so its playEnd still finds her.
+  function playHold(id,heading,state='stand',watchFetch=false,token){
     const a=playCommand(id);if(!a)return false;
     a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
     if(state==='eat'&&routine?.phase==='meal')a.lastMeal=routine.slot;
     // 'drink' is the same head-in-the-bowl pose, and no meal.
-    a.play={heading,watchFetch,drink:state==='drink'};a.state=state==='drink'?'eat':state;a.until=Infinity;return true;
+    a.play=Object.assign(token??{},{heading,watchFetch,drink:state==='drink'});a.state=state==='drink'?'eat':state;a.until=Infinity;return true;
   }
   // Standing still, head on one side, watching before joining in.
   function playConsider(id,heading){

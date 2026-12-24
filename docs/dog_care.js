@@ -101,7 +101,7 @@ export function createCare(ctx,props=null){
     const spot=point.entry?point:b.playPoint(point);if(!spot)return null;   // a bowl dock is exact (dog_brain.js bowlFor)
     // Not `heading`: the brain would turn her to it while she is still walking, and she would never get there.
     const token={care:id,spot,facing:heading,pose:state,arrived:false};
-    if(dist(p,spot)<7){token.arrived=true;b.playHold(id,heading,state);}
+    if(dist(p,spot)<7){token.arrived=true;b.playHold(id,heading,state,false,token);}
     else if(!b.playMove(id,spot,speed,token))return null;
     holds.add(token);return token;
   }
@@ -110,7 +110,7 @@ export function createCare(ctx,props=null){
     for(const token of holds){
       if(token.arrived||!b.ownsMove(token))continue;
       const p=pose(token.care);
-      if(p?.playArrived){token.arrived=true;b.playHold(token.care,token.facing,token.pose);}
+      if(p?.playArrived){token.arrived=true;b.playHold(token.care,token.facing,token.pose,false,token);}
     }
   }
   const spotFor=()=>({x:knelt.x,y:knelt.y-REACH});
