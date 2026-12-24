@@ -219,6 +219,8 @@ export function game(brain,random=Math.random,cue=()=>{}){
       }
       const waiting=d=>d.id===careful?.id&&careful.how!=='hang'&&
         age<(careful.how==='cut'?Traits.manners.cutSeconds:Traits.manners.ballWatchSeconds);
+      // Not for ever: if the other one cannot get to it, she does.
+      const hanging=d=>d.id===careful?.id&&careful.how==='hang'&&age<8;
       if(next<=0){
         // Whoever is clearly nearer runs in front; the other does not run through.
         const nearer=[...dogs].sort((a,b)=>dist(a,toy)-dist(b,toy))[0];
@@ -237,7 +239,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
             if(ahead&&dist(ahead,toy)<120)goal=ahead;
           }
           // Leaving it to the other one for a while: stop a length short of the ball.
-          if(d.id===careful?.id&&careful.how==='hang'&&dist(d,toy)<80){
+          if(hanging(d)&&dist(d,toy)<80){
             brain.playHold(d.id,angle(d,toy));continue;
           }
           brain.playMove(d.id,goal,115+Traits.personality?.(d.id).energy*52,{behind:d.id===front?null:front});
@@ -245,7 +247,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
         next=.36;
       }
       // A dog hanging back leaves this one to the other, however it rolls.
-      const winner=dogs.filter(d=>!(d.id===careful?.id&&careful.how==='hang'))
+      const winner=dogs.filter(d=>!hanging(d))
         .sort((a,b)=>dist(a,toy)-dist(b,toy))[0];
       if(!winner||dist(winner,toy)>38||toy.h>42||Math.hypot(toy.vx,toy.vy)>155)return;
       carrier=winner.id;
