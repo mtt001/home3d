@@ -1048,7 +1048,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       // turned to over a few frames. Turning that is already gradual, a jump or a new place pass through.
       const turnBy=wrapAngle(-pose.heading-root.rotation.y),most=7*dt;
       if(!headingSet||dt<=0||jumped||pose.jump||pose.standImmediate||Math.abs(turnBy)<=most)swinging=false;
-      else if(Math.abs(turnBy)>.5)swinging=true;
+      else if(Math.abs(turnBy)>.3)swinging=true;
       root.rotation.y=swinging?root.rotation.y+Math.sign(turnBy)*most:-pose.heading;
       headingSet=true;
     }
