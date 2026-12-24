@@ -1681,7 +1681,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         if(offset<10)indices[i]=shared+offset;
       }
     }
-    addTwist(THREE, bone, parts, sleeveSides, skinIndices, skinWeights, boneList, boneSlot);
+    normalized.userData.twists = addTwist(THREE, bone, parts, sleeveSides, skinIndices, skinWeights, boneList, boneSlot);
     // The pack straps are weighted as the shirt under them, so they are skinned along with it here.
     const clothCount = positions.length / 3, packAt = gear.pack?.geometry.attributes.position;
     for (let i = 0; i < (packAt?.count || 0); i++) {
@@ -1869,13 +1869,16 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
 // shares its forearm weight between bones that turn none, a third, two thirds and all of it.
 // All at the wrist, the sleeve pinched shut when the arms went up.
 function addTwist(THREE, bone, parts, sides, skinIndices, skinWeights, boneList, boneSlot) {
+  const settles = [];
   for (const part of parts) {
     const side = /^outfit-continuous-sleeve-([lr])$/.exec(part.name)?.[1];
     if (!side) continue;
     const lower = bone(new RegExp(`^lowerarm[._]?${side}$`, 'i')), palm = bone(new RegExp(`^palm[._]?${side}$`, 'i'));
     if (!lower || !palm) continue;
     const slot = boneList.indexOf(lower);
-    const turned = [slot, ...twistBones(THREE, lower, palm, side).map(boneSlot)];
+    const twist = twistBones(THREE, lower, palm, side);
+    settles.push(twist.settle);
+    const turned = [slot, ...twist.joints.map(boneSlot)];
     for (let i = 0; i < part.vertexCount; i++) {
       // Rings of the sleeve from shoulder to wrist: the turn starts below the elbow. On a rolled sleeve it
       // starts below the cuff (lip 19, skin 20): turning the cuff opens it or cuts the arm when the elbow bends.
@@ -1889,13 +1892,20 @@ function addTwist(THREE, bone, parts, sides, skinIndices, skinWeights, boneList,
       skinIndices[k + free] = turned[low + 1]; skinWeights[k + free] = weight * next;
     }
   }
+  return settles;
 }
 // Three bones along a forearm that follow a third, two thirds and all of the hand's turn about it.
 // Each reads the hand as the matrices are updated, so no pose code has to know of them.
 function twistBones(THREE, lower, palm, side) {
   const rest = palm.quaternion.clone().invert(), axis = palm.position.clone().normalize();
   const turned = new THREE.Quaternion();
-  return [1, 2, 3].map((share) => {
+  // The turn the sleeve had on the last frame. This frame counts on from it, so it cannot
+  // jump when the hand crosses half a turn (brushing teeth, getting up: 120 degrees at once).
+  // The rig moves the hand about while posing, so only `settle`, between frames, takes it over.
+  const held = new THREE.Quaternion();
+  let last = null, next = null;
+  const settle = (keep) => { last = keep ? next : null; held.copy(palm.quaternion); };
+  const joints = [1, 2, 3].map((share) => {
     const joint = new THREE.Bone();
     joint.name = `forearm-twist-${side}-${share}`;
     const update = joint.updateMatrixWorld;
@@ -1910,7 +1920,14 @@ function twistBones(THREE, lower, palm, side) {
       const lift = (m[1] * v.x + m[5] * v.y + m[9] * v.z + m[13] - lower.parent.matrixWorld.elements[13])
         / (2 * v.length() * Math.hypot(m[0], m[1], m[2]));
       const centre = (side === 'l' ? -Math.PI / 2 : Math.PI / 2) * THREE.MathUtils.smoothstep(lift, 0, .5);
-      angle -= 2 * Math.PI * Math.round((angle - centre) / (2 * Math.PI));
+      const nearest = to => angle - 2 * Math.PI * Math.round((angle - to) / (2 * Math.PI));
+      // From the pose alone after a scene change or a long frame (the hand is somewhere else
+      // entirely), and once it has gone most of the way round.
+      next = last === null || held.angleTo(palm.quaternion) > 1 ? nearest(centre) : nearest(last);
+      if (Math.abs(next - centre) > 1.4 * Math.PI) next = nearest(centre);
+      // A quick turn of the hand reaches the sleeve a frame later: 24 degrees at most.
+      else if (last !== null && held.angleTo(palm.quaternion) <= 1) next = THREE.MathUtils.clamp(next, last - .42, last + .42);
+      angle = next;
       this.quaternion.setFromAxisAngle(axis, angle * share / 3);
       update.call(this, force);
     };
@@ -1918,6 +1935,7 @@ function twistBones(THREE, lower, palm, side) {
     joint.updateWorldMatrix(true, false);
     return joint;
   });
+  return { joints, settle };
 }
 // The bone the pack body rides: on the chest, a little behind it in time, so it settles with each step.
 function packBone(THREE, torso) {

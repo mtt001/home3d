@@ -1686,6 +1686,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   function update({ posed, life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, still = false } = {}) {
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
+    normalized?.userData.twists?.forEach(settle => settle(lastPose?.visible !== false));   // the frame just shown
     normalized?.position.sub(carry);
     carry.set(0, 0, 0);
     lifePose?.restore();
