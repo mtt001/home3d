@@ -34,7 +34,7 @@ export function sniffStops(segment,attractions=[]){
       c.at<=(stops.at(-1)?.distance??0)+25000&&Math.abs(c.at-d)<6000&&c.at<segment.length-10000);
     eligible.sort((a,b)=>Math.abs(a.at-d)-Math.abs(b.at-d)||a.distance-b.distance);
     const chosen=eligible[0],distance=chosen?.at??d;
-    stops.push({distance,dog:i%2,duration:1.6,point:chosen?.point});
+    stops.push({distance,dog:i%2,duration:i%2?3.2:1.6,point:chosen?.point});
     d=distance+[22000,16500,23500,18000][i%4];
   }
   return stops;

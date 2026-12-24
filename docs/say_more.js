@@ -16,8 +16,9 @@ const WALK=[
   ['route',/^(?:換(?:一?條)?(?:路|路線)(?:走)?|走(?:別的|另一)(?:條)?路)$/],
   ['view',/^(?:(?:我)?(?:想)?看(?:看)?(?:風景|街景|前面)|(?:換)?第一人稱)$/],
   ['follow',/^(?:看(?:看)?(?:主人|我們|狗狗)|跟著(?:走|他|主人)|鏡頭跟著)$/],
-  ['where',/^(?:(?:這裡|現在|這)(?:是)?(?:在)?(?:哪裡|哪兒|哪邊|什麼地方)|(?:走)?到哪(?:裡|兒)?了)$/],
-  ['far',/^(?:(?:離家)?還(?:有|要走?)?(?:多遠|多久)|(?:快)?到(?:家)?了(?:沒|嗎)|走多遠了)$/]
+  // bare() has already taken a leading 我們: 「我們在哪」 arrives as 「在哪」.
+  ['where',/^(?:我)?(?:現在|目前)?(?:(?:這裡|這邊|這)(?:是)?)?(?:(?:走到|走|在|到)(?:了)?)?(?:哪裡|哪兒|哪邊|哪|什麼地方)(?:了)?$/],
+  ['far',/^(?:(?:離家)?還(?:有|要|要走|得走|剩)?(?:多遠|多久|多長|幾公里|多少公里|多少路)(?:才)?(?:到家|會到|能到)?|(?:還)?(?:多久|多遠)(?:才)?(?:到家|會到|能到)(?:家)?|(?:快)?到(?:家)?了(?:沒有|沒|嗎|沒啊)|走(?:了)?多(?:遠|久)了|離家(?:還)?(?:有)?多遠)$/]
 ];
 export const walkWord=text=>{const s=bare(text);return WALK.find(([,re])=>re.test(s))?.[0]??null;};
 
@@ -39,7 +40,8 @@ export function onWalk(word,walk=walkControl.current){
   if(word==='route')return '散步途中不能換路線，回家後再選';
   if(word==='where')return '現在：'+(now?.stage||'散步中')+(now?.landmark?'（'+now.landmark+'）':'');
   const all=now?now.walkedMetres+now.leftMetres:0;
-  return all?'還有 '+formatDistance(now.leftMetres)+'（共 '+formatDistance(all)+'）':'還不知道距離';
+  const minutes=Math.ceil((now?.leftSeconds??0)/60);
+  return all?'還有 '+formatDistance(now.leftMetres)+'（共 '+formatDistance(all)+'）'+(minutes?'，大約 '+minutes+' 分鐘':''):'還不知道距離';
 }
 
 const FOLLOW=[

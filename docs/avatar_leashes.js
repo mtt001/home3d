@@ -32,15 +32,17 @@ export function matchLeashHands(hands, dogs) {
 
 // Which hand holds which lead on a walk: each the lead of the dog on its side of him. He changes hands only after
 // the dogs have stayed swapped for a moment, and then in one move that passes in front of him.
-export const SWAP_MARGIN=20,SWAP_WAIT=.35,SWAP_SECONDS=.7,SWAP_FRONT=18;   // cm, s, s, cm
+export const SWAP_JUMP=60,SWAP_MARGIN=20,SWAP_WAIT=.35,SWAP_SECONDS=.7,SWAP_FRONT=18;   // cm, s, s, cm
 export function createLeashSides(THREE,scale=1){
-  let crossed=null,blend=1,wait=0;
+  let crossed=null,blend=1,wait=0,last=0;
   const starts=[new THREE.Vector3(),new THREE.Vector3()];
   function step(hands,tips,yaw,dt,fixed=false){
     const rx=Math.cos(yaw),rz=Math.sin(yaw);
     // How far 瑪吉 is to the right of 莎拉: above zero, the left hand (hands[0]) should hold 莎拉's lead.
     const right=(tips[0].x-tips[1].x)*rx+(tips[0].z-tips[1].z)*rz;
-    if(crossed===null){crossed=!fixed&&right>0?1:0;blend=1;wait=0;}
+    // No dog swaps sides that far in one frame: the walk cut to another place, so take the right hands at once.
+    if(crossed===null||Math.abs(right-last)>SWAP_JUMP*scale){crossed=!fixed&&right>0?1:0;blend=1;wait=0;}
+    last=right;
     if(blend<1)blend=Math.min(1,blend+Math.max(0,dt)/SWAP_SECONDS);
     else{
       const wrong=fixed?crossed===1:(crossed?-right:right)>SWAP_MARGIN*scale;

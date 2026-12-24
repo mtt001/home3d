@@ -35,7 +35,7 @@ test('walk words are asked of the walk player',()=>{
   onWalk('view',w);assert.equal(at.camera,'first');
   assert.equal(onWalk('where',w),'現在：'+journey.sample().label);
   at.landmark='錦帶橋';assert.match(onWalk('where',w),/（錦帶橋）$/);
-  assert.match(onWalk('far',w),/^還有 .+（共 .+）$/);
+  assert.match(onWalk('far',w),/^還有 .+（共 .+）(，大約 \d+ 分鐘)?$/);
   assert.equal(onWalk('home',w),'掉頭回家');
   assert.equal(onWalk('home',w),'已經在回家的路上');
 });
@@ -43,7 +43,7 @@ test('walk words are asked of the walk player',()=>{
 test('status() tells the walk, and nothing when nobody is out',()=>{
   const {at,journey,control:w}=walk();
   const now=w.status();
-  assert.deepEqual(Object.keys(now),['stage','landmark','walkedMetres','leftMetres','paused','speed','camera']);
+  assert.deepEqual(Object.keys(now),['stage','landmark','walkedMetres','leftMetres','paused','leftSeconds','speed','camera']);
   assert.equal(now.paused,false);
   assert.ok(Math.abs(now.walkedMetres+now.leftMetres-journey.metres)<1e-9);
   assert.equal(w.setSpeed(3),false);assert.equal(w.setCamera('wide'),false);
@@ -86,4 +86,14 @@ test('等一下再做 puts it in the list and waits',()=>{
   assert.deepEqual(plans.items.map(i=>i.state),['wait']);
   assert.equal(shown?.paused,true,'the list is on screen');
   plans.cancel();
+});
+
+test('where and how far, the ways they are asked on a walk',()=>{
+  for(const text of ['現在到哪了','我們在哪','我們走到哪了','現在在哪裡','這是哪裡','到哪了','這裡是什麼地方','我們現在在哪裡'])
+    assert.equal(walkWord(text),'where',text);
+  for(const text of ['還有多遠','還要多久','還有多久','還要走多遠','多久到家','還要多久才到家','快到了嗎','到家了沒','還有幾公里','走多遠了','離家多遠'])
+    assert.equal(walkWord(text),'far',text);
+  for(const text of ['哪裡有咖啡','狗狗在哪','瑪吉在哪裡','多久餵一次','還有牛奶嗎'])assert.equal(walkWord(text),null,text);
+  const {control}=walk();
+  assert.match(onWalk('far',control),/大約 \d+ 分鐘$/);
 });

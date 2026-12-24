@@ -32,9 +32,10 @@ test('when the dogs change sides he changes hands once, smoothly; not for every 
   const r=rig();r.step();
   for(let i=0;i<300;i++){r.tips[0].x=8*Math.sin(i/9);r.tips[1].x=-8*Math.sin(i/9);
     assert.deepEqual(holds(r.step(),r.hands),['left','right'],'level dogs, frame '+i);}
-  r.tips[0].x=40;r.tips[1].x=-40;
+  // They walk across each other; no frame moves a dog by more than a step.
   let last=r.step(),changes=0,most=0,was='left';
   for(let i=0;i<240;i++){
+    r.tips[0].x=Math.min(40,-8+i);r.tips[1].x=-r.tips[0].x;
     const now=r.step(),side=holds(now,r.hands)[0];
     most=Math.max(most,Math.abs(now[0].x-last[0].x));last=now;
     if(side!=='between'&&side!==was){changes++;was=side;}
@@ -52,4 +53,10 @@ test('the avatar\'s palml is on his left for the yaw the walk gives it',{skip},a
     bone('palml').getWorldPosition(a);bone('palmr').getWorldPosition(b);
     assert.ok((b.x-a.x)*Math.cos(yaw)+(b.z-a.z)*Math.sin(yaw)>10,'yaw '+yaw);
   }
+});
+
+test('when the walk cuts to another place the hands are right at once',{skip},()=>{
+  const r=rig();r.step();r.step();
+  r.tips[0].x=80;r.tips[1].x=-80;   // the dogs are put down the other way round
+  assert.deepEqual(holds(r.step(),r.hands),['right','left']);
 });
