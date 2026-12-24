@@ -26,7 +26,7 @@ test('at the stove the shoulders turn with the stirring', { skip }, async () => 
   const turns = [];
   await play('cook', 7, 11, (bone, T) => {
     const a = bone('upperarml').getWorldPosition(new T.Vector3()), b = bone('upperarmr').getWorldPosition(new T.Vector3());
-    turns.push(Math.atan2(b.z - a.z, b.x - a.x) * 180 / Math.PI);
+    turns.push((Math.atan2(b.z - a.z, b.x - a.x) * 180 / Math.PI + 360) % 360);
   });
   const range = Math.max(...turns) - Math.min(...turns);
   assert.ok(range > 2 && range < 12, `shoulders turn ${range.toFixed(1)} degrees`);

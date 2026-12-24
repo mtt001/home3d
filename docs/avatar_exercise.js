@@ -1140,11 +1140,11 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   // started part-way through a floor transition.
   function finishDemo(){
     if (!slowUntil) return;
-    t=slowUntil.time;
-    passage=slowUntil.passage;
-    copyPose(from,slowUntil.from);
+    const at=slowUntil.time;
     playback.rate=1;
     slowUntil=null;
+    // Back over the usual transition to where the set was, not in one frame.
+    t=0; prepare(routine[stage],at);
   }
   function coach(command){
     if (!running || ending || !state.active) return false;
@@ -1158,7 +1158,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
         const move=routine[stage], span=move.repTime || Math.min(4,moveLength(move));
         // Demonstrate one complete cycle from its start, then continue the
         // current set at normal speed. Holds get a four-second preview.
-        slowUntil={time:t, passage, from:copyPose(makePose(),from), at:span};
+        slowUntil={time:resume+Math.max(0,t-(passage?.duration??transition)), at:span};
         t=0;
         prepare(move);
       }
@@ -1180,17 +1180,18 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     else return false;
     return true;
   }
-  let passage=null;
+  let passage=null, resume=0;   // `resume`: seconds of the move already done before a demonstration
   const recovery={source:null,side:0,edge:0};
   const floorPose={move:null,time:0};
   const upright=standPose();
-  function prepare(move) {
+  function prepare(move, at=0) {
+    resume=at;
     copyPose(from,pose);
     // Stopping 瑜伽, 太極 or 八段錦 he lowers his arms and brings his feet in without hurry.
     const calm = !move && (isYoga(state.move) || isFlow(state.move) || isForm(state.move));
     const seconds = calm ? EXIT : transition;
     if (floor || from.armArc || recovery.source || floorPose.move) {
-      const ready = move ? movePose(makePose(), move, 0) : upright;
+      const ready = move ? movePose(makePose(), move, at) : upright;
       const up = floorPose.move ? releaseYoga(floorPose, floor, from, move, ready, transition) : null;
       passage = up ? up : recovery.source ? releaseStretch(recovery,floor,from,move,ready,transition)
         : from.armArc ? lowerArms(floor,from,move,ready,transition)
@@ -1316,7 +1317,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     if (slowUntil && t >= (passage?.duration??transition)+slowUntil.at) finishDemo();
     let move = routine[stage];
     // Each move starts with the transition: the body eases across to its first pose, then the reps begin.
-    const lengthOf = (m) => (course && routine===JOG ? course.duration : moveLength(m)) + (passage?.duration??transition);
+    const lengthOf = (m) => (course && routine===JOG ? course.duration : moveLength(m)) - resume + (passage?.duration??transition);
     // Publish the last landing before changing blocks, even on a late frame.
     // Preserve the excess time rather than drifting every time we cross a boundary.
     if (course && routine===JOG && t>=lengthOf(move) && course.steps<course.target) {
@@ -1343,13 +1344,13 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
         stage = (stage+1)%routine.length;
         if (stage===0) loops++;
         // 太極 runs on without a pause: its next form starts where this one ended.
-        if (flowsOn(move,routine[stage])) passage={duration:0,arrived:true,poseAt:()=>''};
+        if (flowsOn(move,routine[stage])) { passage={duration:0,arrived:true,poseAt:()=>''}; resume=0; }
         else prepare(routine[stage]);
       }
       move=routine[stage];
     }
     const duration=passage?.duration??transition;
-    const tm = Math.max(0, t - duration);
+    const tm = resume + Math.max(0, t - duration);
     movePose(target, move, tm);
     trans = duration ? Math.min(1, t/duration) : 1;
     // Visit the endpoint once, so the next instruction knows which support is planted.
