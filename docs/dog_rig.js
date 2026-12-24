@@ -1509,7 +1509,10 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         lift=2.4*Math.sin(Math.PI*Math.min(1,k*.9+.05));
       }
       contacts[i]=!(foot.t>0);
-      targetPaw.set(foot.x,paw.y+lift,foot.z).applyMatrix4(toBody);
+      // On the floor whatever the gait pose under it was doing.
+      rollUp.set(0,1,0).applyQuaternion(root.quaternion);
+      const floor=root.position.y+.1+clamp(-(rollUp.x*(foot.x-root.position.x)+rollUp.z*(foot.z-root.position.z))/rollUp.y,-10,10)+soleDrop(i,legs[i].swing);
+      targetPaw.set(foot.x,Math.min(paw.y,floor+.3)+lift,foot.z).applyMatrix4(toBody);
       hip.position.add(targetPaw.sub(paw.applyMatrix4(toBody)));
     }
     // A hip only slides a little, or the leg comes away from the body. The rest of the way to the
@@ -1543,6 +1546,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     body.updateWorldMatrix(true,true);
     for(let i=0;i<4;i++){
       paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(legs[i].hip.matrixWorld);
+      // A leg turned far to reach its print stops short of the floor: set the whole leg down onto it.
+      const high=paw.y-root.position.y-2.2,axis=body.matrixWorld.elements[5];
+      if(contacts[i]&&level&&!pose.pawFloor&&(speed<8||speed<45&&Math.abs(legs[i].hip.rotation.z)>.6)&&high>0&&axis>.5){
+        legs[i].hip.position.y-=Math.min(high+.5,3)/axis;legs[i].hip.updateWorldMatrix(false,true);
+        paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(legs[i].hip.matrixWorld);
+      }
       feet[i].known=true;feet[i].lx=paw.x;feet[i].lz=paw.z;
     }
     // The seat elevation is already on root. Keep the pads still as the
