@@ -747,7 +747,13 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
             // On steps the ankle leaves one tread and lands on the next, clearing the edge between them.
             const up = tread(l.strike.x, l.strike.z), next = pass > 0 ? tread(fromX + ux * cycleW, fromZ + uz * cycleW) : up;
             const swung = clampNumber((q - STANCE) / (1 - STANCE), 0, 1);
-            walkRise = up + (next - up) * pass + Math.abs(next - up) * .35 * Math.sin(Math.PI * swung);
+            // Extra clearance is for edges only: on a smooth slope the ground under the foot is already the straight
+            // line from lift-off to landing, and lifting over that made him march uphill.
+            let rough = 0;
+            if (swung > 0 && Math.abs(next - up) > 2)
+              for (let k = .25; k < 1; k += .25)
+                rough = Math.max(rough, Math.abs(tread(l.strike.x + ux * cycleW * k, l.strike.z + uz * cycleW * k) - up - (next - up) * k));
+            walkRise = up + (next - up) * pass + Math.abs(next - up) * .35 * clampNumber((rough - 1) / 4, 0, 1) * Math.sin(Math.PI * swung);
           }
           // A hard U-turn can consume the leg's entire reach before
           // toe-off. Yield progressively near the limit instead of yanking
