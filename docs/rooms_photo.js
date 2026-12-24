@@ -378,12 +378,142 @@ function upperDoors(T, p, {w, d, h}) {
   p.box(w, 3, 1.2, '#b07a42', 0, h - 1.6, -d / 2 - .4);
 }
 
+/* ---------- the study corner: shelf, peg board, wire rack, backpack (front = -z) ---------- */
+
+// The board over the desk: a box with its lid, jars, books of different heights, things hung under it.
+function deskShelf(T, p, {w, d}) {
+  p.box(w, 3, d, '#b07a45', 0, 1.5, 0);
+  for (const s of [-1, 1]) {
+    p.box(2.4, 12, 1.6, '#8c9095', s * w * .38, -6, d / 2 - 1);
+    p.box(2.4, 1.6, d * .7, '#8c9095', s * w * .38, -.8, d * .12);
+    p.box(1.4, 1.4, 19, '#8c9095', s * w * .38, -6, d * .1, -.66);
+  }
+  for (let k = 0; k < 4; k++) {                                  // glass jars with metal lids
+    const x = -w * .42 + k * 9.6, h = 8 + (k % 3) * 1.6;
+    p.cyl(3.9, 3.9, h, '#cfe0e4', x, 3 + h / 2, k % 2 * 2 - 1, 12);
+    p.cyl(3.2, 3.2, 1.6, '#a9a49a', x, 3.8 + h, k % 2 * 2 - 1, 12);
+  }
+  const bx = w * .03;                                            // green box, lid and hand hole
+  p.box(34, 25, d * .72, '#69b545', bx, 15.5, 1);
+  p.box(35.2, 5, d * .76, '#5aa339', bx, 29, 1);
+  p.box(10, 2.4, .6, '#2f5a20', bx, 29, 1 - d * .38);
+  p.box(22, 3, .5, '#f1f3ee', bx - 2, 16, 1 - d * .36);
+  [[w * .2, 32, 3.6, '#33415c', 0], [w * .235, 35, 3.2, '#b08a3a', 0], [w * .265, 27, 2.6, '#8d3b34', 0],
+    [w * .292, 29, 2.8, '#d8d2c4', .12]].forEach(([x, h, t, c, lean]) => {
+    p.box(t, h, d * .62, c, x + lean * h / 2, 3 + h / 2, 1, 0, 0, -lean);
+    p.box(t + .2, 1.6, d * .63, '#e8dfc8', x + lean * h * .72, 3 + h * .74, 1, 0, 0, -lean);
+  });
+  [['#c9463d', 26, 0], ['#f3f1ea', 23, 2.4], ['#3f6d8e', 24, 4.8]].forEach(([c, len, y]) =>
+    p.box(len - 3, 2.2, d * .66, c, w * .4, 4.1 + y, 0, 0, y * .012));
+  p.add(new T.TorusGeometry(6.5, 1.1, 6, 18, Math.PI), '#1d1f22', -w * .24, -9, -d * .2);   // headphones
+  for (const s of [-1, 1]) p.cyl(2.8, 2.8, 2.6, '#2b2e33', -w * .24 + s * 6.5, -10.5, -d * .2, 10, 0, 0, Math.PI / 2);
+  p.box(1.2, 6, 1.2, '#1d1f22', -w * .24, -1.5, -d * .2);
+  p.box(.8, 9, .8, '#2a2a2c', w * .3, -4.5, -d * .28);           // a small round charm on a cord
+  p.cyl(2.6, 2.6, 1.2, '#7cb342', w * .3, -10.5, -d * .28, 14, Math.PI / 2);
+}
+
+// The white framed board of keys and small tools.
+function keyBoard(T, p, {w, d, h}) {
+  const face = -d / 2 - .2;
+  p.box(w - 3, h - 3, d * .6, '#eef0ee', 0, h / 2, .2);
+  for (const s of [-1, 1]) {
+    p.box(2, h, d, '#d9d4c8', s * (w / 2 - 1), h / 2, 0);
+    p.box(w - 4, 2, d, '#d9d4c8', 0, h / 2 + s * (h / 2 - 1), 0);
+  }
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 7; j++)         // peg holes
+    p.box(.9, .9, .3, '#b9bdba', -w * .36 + i * w * .18, 6 + j * (h - 12) / 6, face + .5);
+  const ring = (x, y, r, c) => p.add(new T.TorusGeometry(r, .45, 5, 14), c, x, y, face - .6);
+  [[-.3, .83, '#c9a227'], [-.06, .8, '#9aa0a6'], [.19, .84, '#9aa0a6'], [.33, .62, '#c9a227']].forEach(([u, v, c], k) => {
+    const x = u * w, y = v * h;                                  // bunches of keys
+    ring(x, y, 1.9, '#8a8f95');
+    for (const [dx, a] of [[-1.1, -.22], [1.2, .26]]) {
+      p.box(.9, 6 + k % 2 * 2, .5, c, x + dx, y - 5, face - .8, 0, 0, a);
+      p.cyl(1.3, 1.3, .6, c, x + dx * .55, y - 2.4, face - .8, 10, Math.PI / 2);
+    }
+  });
+  for (const s of [-1, 1]) {                                     // scissors
+    ring(-w * .25 + s * 2.2, h * .4, 2.1, '#d96b2b');
+    p.box(.8, 12, .5, '#8a8f95', -w * .25 - s * .2, h * .4 + 7.5, face - .8, 0, 0, s * .26);
+  }
+  p.cyl(1.5, 1.5, 9, '#b9342c', -w * .03, h * .42, face - 1.2);  // screwdriver
+  p.cyl(.5, .5, 9, '#8a8f95', -w * .03, h * .42 + 9, face - 1.2, 8);
+  p.add(new T.TorusGeometry(5.5, .9, 5, 20), '#202226', w * .19, h * .33, face - .8, 0, 0, 0, .7, 1.5);   // strap
+  p.box(3.2, 4, 1.2, '#3a3d42', w * .19, h * .19, face - .8);
+  [[-.33, .2, '#dfe6e8'], [.0, .18, '#e9e2cf'], [.36, .28, '#dfe6e8']].forEach(([u, v, c]) => {   // small bags
+    p.box(6.5, 8, .7, c, u * w, v * h, face - .5, 0, 0, u * .2);
+    p.box(3, 3, .5, '#4a4d52', u * w, v * h - 1, face - 1.1, 0, 0, .5);
+    p.box(6.5, 1.1, .9, '#c4cbce', u * w, v * h + 4, face - .5, 0, 0, u * .2);
+  });
+}
+
+// An egg shape, for helmets, caps and soft bags.
+const blob = (T, p, rx, ry, rz, color, x, y, z, ax = 0, ay = 0, az = 0, seg = 14) =>
+  p.add(new T.SphereGeometry(1, seg, Math.ceil(seg * .65)), color, x, y, z, ax, ay, az, rx, ry, rz);
+
+// The black wire rack by the door with what is kept on it.
+function entryRack(T, p, {w, d, h}) {
+  const gap = (h - 14) / 4, level = k => 10 + k * gap;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.cyl(1.25, 1.25, h, '#1e1e1e', sx * (w / 2 - 1.5), h / 2, sz * (d / 2 - 1.5), 10);
+  for (let k = 0; k < 5; k++) {
+    const y = level(k);
+    for (const s of [-1, 1]) {
+      p.box(w - 3, 2, .8, '#2c2c2c', 0, y, s * (d / 2 - 1.5));
+      p.box(.8, 2, d - 3, '#2c2c2c', s * (w / 2 - 1.5), y, 0);
+    }
+    for (let j = 0; j < 13; j++) p.box(.6, .6, d - 3, '#3a3a3a', -w / 2 + 3 + j * (w - 6) / 12, y + .6, 0);
+  }
+  // Top: the black helmet with its visor, a cream box, a dark case.
+  blob(T, p, 14, 12, 15, '#141416', w * .24, h + 9, 0, 0, 0, 0, 18);
+  blob(T, p, 11, 4.2, 6, '#3d4650', w * .24, h + 9, -11.5);
+  p.box(17, 3, 18, '#202024', w * .24, h - .2, 0);
+  p.box(w * .28, 17, d * .66, '#e7e1d3', -w * .07, h + 9, 1);
+  p.box(w * .285, 1, d * .67, '#bdb6a5', -w * .07, h + 13.5, 1);
+  blob(T, p, 7, 11, 9, '#2c363c', -w * .36, h + 10, 0);
+  // Fourth shelf: books, standing at their own heights, the last one leaning.
+  const colours = ['#e6e8ea', '#7fa8c9', '#d8a86a', '#b9423c', '#d9cf82', '#98a4ab'];
+  let x = -w / 2 + 5;
+  for (let k = 0; k < 10; k++) {
+    const t = 1.9 + (k * 7 % 4) * .35, tall = 19 + (k * 5 % 6) * 1.4, lean = k === 9 ? .2 : 0;
+    p.box(t, tall, d * .52, colours[k % 6], x + t / 2 + lean * tall / 2, level(3) + 1 + tall / 2, -d * .08, 0, 0, -lean);
+    x += t + .35;
+  }
+  // Two flat white device boxes with their lids.
+  for (const [y, bw] of [[4, w * .46], [11, w * .5]]) {
+    p.box(bw, 5.4, d * .82, '#f4f4f2', w * .2, level(3) + y, -1);
+    p.box(bw + .2, .6, d * .83, '#c9cacb', w * .2, level(3) + y + 1.2, -1);
+  }
+  // Third: a black cap and a white case.
+  blob(T, p, 10, 7.5, 11, '#1b1b1d', -w * .08, level(2) + 7, 2);
+  p.box(12, 1.2, 9, '#1b1b1d', -w * .08, level(2) + 4, -9, .12);
+  p.box(w * .3, 15, d * .6, '#e4e4e1', w * .24, level(2) + 8.5, 0);
+  p.box(6, 2, 1, '#8d9094', w * .24, level(2) + 16, 0);
+  // Second: a small three-drawer unit and a soft grey bag.
+  for (let k = 0; k < 3; k++) {
+    p.box(w * .32, 8.6, d * .62, '#d8c29c', -w * .25, level(0) + 5.6 + k * 9.4, 0);
+    p.box(7, 1.4, 1, '#8b6f4a', -w * .25, level(0) + 7 + k * 9.4, -d * .32);
+  }
+  blob(T, p, 14, 12, 13, '#8b9095', w * .2, level(1) + 11, 1);
+  blob(T, p, 10, 9, 12, '#5d6e86', w * .2, level(0) + 10, 0);
+  // A black bag hanging from the side by its strap.
+  blob(T, p, 10, 13, 3.6, '#1a1a1c', w / 2 - 12, level(1) + 14, -d / 2 - .5);
+  p.add(new T.TorusGeometry(7, .8, 5, 16, Math.PI), '#232326', w / 2 - 12, level(1) + 25, -d / 2 - .5, 0, 0, 0, 1, 1.5);
+}
+
+// The black backpack that lies on the wooden trolley beside the desk.
+function backpack(T, p, {w, d, h}) {
+  blob(T, p, w * .4, 9, d * .38, '#1c1e22', 0, h + 8.5, 1, 0, .12, .05, 18);
+  blob(T, p, w * .26, 6, d * .27, '#2a2d33', -w * .08, h + 13.5, -1, 0, .12, 0);
+  p.box(w * .42, .7, .9, '#777c84', -w * .08, h + 19.2, -d * .06, 0, .12);      // zip
+  p.add(new T.TorusGeometry(9, 1.1, 5, 20), '#121316', w * .2, h + 16, 2, Math.PI / 2, 0, .1, 1.25, .8, 1);
+  p.add(new T.TorusGeometry(4, .9, 5, 12, Math.PI), '#121316', -w * .39, h + 9, 1, 0, Math.PI / 2);
+}
+
 // id -> [category it must still have, what to add]
 const REFINE = {
   '客廳掃描-5': ['chair', deskChair, true], '客廳掃描-9': ['chair', foldingChair, true],   // true: replaces the block chair
-  '書桌-1': ['workdesk', deskLamp], '書桌-2': ['wallshelf'], '書桌-3': ['pegboard'], '書桌-4': ['painting'],
-  '玄關-2': ['wirerack'], '玄關-4': ['shoecab', shoeCabinetEnd], '玄關-5': ['storebox'],
-  '餐廳-2': ['painting'], '餐廳-3': ['wallclock'], '餐廳-4': ['mobilecab'], '餐廳-5': ['dogstroller', strollerCloth],
+  '書桌-1': ['workdesk', deskLamp], '書桌-2': ['wallshelf', deskShelf, f => f.load === 'waveshare'], '書桌-3': ['pegboard', keyBoard, true], '書桌-4': ['painting'],
+  '玄關-2': ['wirerack', entryRack, f => f.load === 'entry'], '玄關-4': ['shoecab', shoeCabinetEnd], '玄關-5': ['storebox'],
+  '餐廳-2': ['painting'], '餐廳-3': ['wallclock'], '餐廳-4': ['mobilecab', backpack], '餐廳-5': ['dogstroller', strollerCloth],
   '餐廳-6': ['hutch', counterWater], '客廳-5': ['sidetable'], '臥室1-6': ['rack', cartClothes],
   '陽台-6': ['heater', heaterWall], '和室-1': ['wallcab', upperDoors],
 };
@@ -399,7 +529,9 @@ const plain = m => m.isMesh && !m.children.length && !Array.isArray(m.material) 
 export function refineRoomItem(T, g, f, {merge = true} = {}) {
   const spec = REFINE[f.id];
   if (!spec || spec[0] !== f.category) return false;
-  const replaces = spec[2];
+  // true or a test on the record: this drawing takes the place of the page's blocks.
+  const replaces = typeof spec[2] === 'function' ? spec[2](f) : spec[2];
+  if (typeof spec[2] === 'function' && !replaces) return false;
   if (!merge) {
     if (replaces) {                         // one mesh per shape, so the audit measures what is drawn
       for (const m of g.children.filter(plain)) { g.remove(m); m.geometry.dispose(); }
