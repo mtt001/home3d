@@ -92,10 +92,19 @@ test('the lights get the hour only while it shows, and only his face takes the n
     portraitLighting(T,{map:{},power:{value:new V()}},0,0,light.uniforms).apply(material,dog);
     const shader={uniforms:{},fragmentShader:'#include <opaque_fragment>'};
     material.onBeforeCompile(shader);
-    assert.equal(shader.uniforms.portraitNight,light.uniforms.hourNight);
+    assert.equal(shader.uniforms.portraitNight,light.uniforms.hourFace);
     assert.equal(shader.uniforms.portraitKey,light.uniforms.hourKey);
     return shader.fragmentShader.match(/float nightFace=portraitOn\*portraitNight\*(.*);/)[1];
   };
   assert.match(fill(false),/smoothstep/);
   assert.equal(fill(true),'0.');
+});
+
+test('the night fill on his face goes out with the lamps',()=>{
+  const M=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  const light=createHourLight({Vector2:V,Vector3:V,Vector4:V},M,450,340,apertures(M));
+  light.update({active:true,period:'night',power:1});assert.equal(light.uniforms.hourFace.value,1);
+  light.update({active:true,period:'night',power:0});assert.equal(light.uniforms.hourFace.value,0);
+  assert.equal(light.uniforms.hourNight.value,1);
+  light.dispose();
 });

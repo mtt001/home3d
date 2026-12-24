@@ -208,8 +208,9 @@ export function treeGeometry(T,form){
 
 // Repaint shared vertex buffers on season changes only. Preserve brown branches,
 // per-instance shading and the original colours for exact round trips.
-export function seasonalCrowns({forms,far,canopy}){
-  const buffers=[...forms,far,canopy].map(g=>g.attributes.color);
+export function seasonalCrowns({forms,far,canopy,farCrown}){
+  // farCrown last: the canopy keeps its place (6) below.
+  const buffers=[...forms,far,canopy,...farCrown?[farCrown]:[]].map(g=>g.attributes.color);
   const originals=buffers.map(a=>a.array.slice());
   const tones={spring:[1.14,1.21,1.03],summer:[.81,1.04,.89],autumn:[2.05,.86,.64],winter:[1.09,.73,.91]};
   if(!seasons.observeSeason)return ()=>{};
@@ -217,7 +218,7 @@ export function seasonalCrowns({forms,far,canopy}){
     forms[1]?.userData?.thin?.(season);
     const tone=tones[season];
     buffers.forEach((attr,i)=>{
-      const rgb=originals[i],strength=[.24,1,.75,.18,.38,.57,.52][i];
+      const rgb=originals[i],strength=[.24,1,.75,.18,.38,.57,.52,.57][i];
       attr.array.set(rgb);
       if(tone)for(let j=0;j<rgb.length;j+=3){
         if(i!==6&&rgb[j+1]<=rgb[j])continue;

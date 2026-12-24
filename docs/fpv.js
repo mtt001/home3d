@@ -1004,6 +1004,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       events.setActive(true);
       hud.setActive(true);
       mode2EyeOffset = 0;
+      if(options.avatar)events.setAvatarEnabled(true);   // asked for from the overview: he and the dogs are in the picture
       guide.setActive(true);
       aim();
       camera.position.set(point.x - cx, 160, point.y - cy);

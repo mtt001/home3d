@@ -42,7 +42,7 @@ export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{v
         ? 'step(abs(vRough-.9),.006)*smoothstep(.04,.19,diffuseColor.r-diffuseColor.b)'
         : 'smoothstep(.04,.23,diffuseColor.r-diffuseColor.b)';
       Object.assign(shader.uniforms,{portraitDesk:source,portraitOrigin:origin,portraitMap:{value:gi.map},portraitPower:gi.power,
-        portraitOn:hours.hourOn,portraitNight:hours.hourNight,portraitKey:hours.hourKey});
+        portraitOn:hours.hourOn,portraitNight:hours.hourFace??hours.hourNight,portraitKey:hours.hourKey});
       // A lamp close to one side lit half his face and left the rest brown, with
       // a ragged edge along every bump of the scan. Skin takes the same lamps
       // wrapped round it, so the far side stays at two thirds or more.

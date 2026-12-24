@@ -152,7 +152,7 @@ export function createHourLight(T,M,cx,cy,windows){
   // Where the three lamps hang (room_lamps.js).
   const lamps=[['living',centre('客廳'),.72],['dining',centre('餐廳'),.72],['kitchen',[285,590],.9]];
   const u={
-    hourOn:{value:0},hourNight:{value:0},hourCast:{value:0},
+    hourOn:{value:0},hourNight:{value:0},hourFace:{value:0},hourCast:{value:0},
     hourColour:{value:new T.Vector3(1,1,1)},
     hourRayL:{value:new T.Vector3(0,.7,-.7)},hourRayK:{value:new T.Vector3(-.7,.7,0)},
     hourGain:{value:new T.Vector2()},
@@ -191,6 +191,7 @@ export function createHourLight(T,M,cx,cy,windows){
       u.hourGain.value.set(state.gainLiving,state.gainKitchen);
       u.hourCast.value=state.cast;u.hourNight.value=state.night;
     }
+    u.hourFace.value=state.night*power;   // his face glows only while lamps are lit
     for(let i=0;i<3;i++)spots[i].value.w=power*(level?level(lamps[i][0]):1);
     const r=state.colour[0],g=state.colour[1],b=state.colour[2],day=Math.max(glow,.3*state.cast)*(.4+.6*state.cast),night=state.night;
     pane.value.set(.5*r*day+.035*night,.74*g*day+.11*night,b*day+.32*night);

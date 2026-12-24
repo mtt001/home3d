@@ -376,7 +376,7 @@ export function afterPet(ctx,random=Math.random){
 // 蹲下・站起來・生活模式・開窗 are the page's own buttons: press the one that gets there, if not already there.
 export function pressButton({kind,value},ctx,ticket){
   const {fpv,stage}=ctx;
-  if(!fpv.active)fpv.setActive(true);
+  if(!fpv.active)fpv.setActive(true,{avatar:true});
   if(!fpv.active)return ticket.fail('請先進入走動模式');
   const [selector,on,wanted]=kind==='window'?['.window-lean button',b=>b.getAttribute('aria-pressed')==='true',!!value]
     :kind==='life'?['.quick [data-action="life"]',()=>stage.dataset.fpvLife==='1',true]
@@ -417,7 +417,7 @@ export function dispatch(step,ctx){
   // A word for the dogs said from the overview: he goes indoors by himself, as for every activity.
   // Not during a walk, which has its own dogs.
   if(DOG_GAMES.includes(kind)&&!fpv.active&&fpv.setActive&&!globalThis.document?.body?.classList?.contains('journey-active')){
-    fpv.setActive(true);
+    fpv.setActive(true,{avatar:true});
     if(!fpv.active)return explain(kind,label,'請先進入走動模式');
     play?.sync?.();   // or its next frame would take the change of view as an end and drop the game
   }
@@ -438,24 +438,24 @@ export function dispatch(step,ctx){
       ctx.stage?.dataset.fpvWorkout==='1'?'還沒開始示範':'現在沒有在運動');
   },'coach');
   if(kind==='area'){
-    if(!fpv.active)fpv.setActive(true);
+    if(!fpv.active)fpv.setActive(true,{avatar:true});
     if(!fpv.active)return explain(kind,label,'請先進入走動模式');
     return fpv.chooseExercise(step.value+'-set');
   }
   // Both are sets of the indoor workout, not a scene at a piece of furniture.
   if(kind==='stretch'||kind==='baduanjin'||kind==='taichi'||kind==='yoga'){
-    if(!fpv.active)fpv.setActive(true);
+    if(!fpv.active)fpv.setActive(true,{avatar:true});
     if(!fpv.active)return explain(kind,label,'請先進入走動模式');
     return fpv.chooseExercise((kind==='stretch'?'dynamic':kind)+'-set');
   }
   if(['tv','workout','rest'].includes(kind)){
-    if(!fpv.active&&kind!=='rest')fpv.setActive(true);
+    if(!fpv.active&&kind!=='rest')fpv.setActive(true,{avatar:true});
     if(!fpv.active)return explain(kind,label,'請先進入走動模式');
     return fpv.runOwnerCommand(kind);
   }
   if(['sit','down','spin'].includes(kind))return command(label,label,t=>dogTrick(step,ctx,t),'dogTrick');
   if(['brew','wash','balcony',...scenes].includes(kind)||kind==='meal'&&fpv.active&&fpv.playOwner&&!inLiving(fpv.playOwner)){
-    if(!fpv.active)fpv.setActive(true);
+    if(!fpv.active)fpv.setActive(true,{avatar:true});
     if(!fpv.active)return explain(kind,label,'請先進入走動模式');
     return fpv.startScene(kind==='meal'?'feed':kind,kind==='meal'?'準備狗狗的飯':label);
   }
