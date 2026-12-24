@@ -71,3 +71,29 @@ test('a running plan and 今天的安排 wait from the tap on 出發 until the w
     }
   }finally{globalThis.document=was;}
 });
+
+test('停 while the walk loads presses the loading panel\'s own 取消, spoken or as a list step',async()=>{
+  const {createPlans}=await import('../activity_plan.js');
+  const {dispatch}=await import('../nl_actions.js');
+  const marks=new Set(),pressed=[],was=globalThis.document;
+  globalThis.document={documentElement:{dataset:{home3dDrawn:'1'}},body:{classList:{contains:c=>marks.has(c)}},
+    querySelector:s=>({click:()=>pressed.push(s)})};
+  try{
+    const fpv={holdLife(){},stopOwner(){}};
+    let walkTicket;
+    const ctx={fpv,allowed:()=>true,stage:{dataset:{}},play:{game:{}},
+      companion:{handle:step=>step.kind==='walk'?{state:'running',cancel(){},then(){}}:{state:'done',cancel(){}}}};
+    marks.add('journey-starting');
+    dispatch({kind:'stop',label:'停'},ctx);
+    assert.deepEqual(pressed,['.journey-loading button']);
+    pressed.length=0;
+    const plans=createPlans(ctx,{every:()=>1,stopEvery(){},now:()=>Date.parse('2026-12-24T04:00:00Z')});
+    plans.go([{kind:'walk',label:'散步'},{kind:'drink',label:'喝水'}]);
+    plans.actions.cancel();
+    assert.deepEqual(pressed,['.journey-loading button']);
+    // Under way, it is the walk's own 結束 as before.
+    pressed.length=0;marks.add('journey-active');
+    dispatch({kind:'stop',label:'停'},ctx);
+    assert.deepEqual(pressed,['.journey-transport button:last-child']);
+  }finally{globalThis.document=was;}
+});

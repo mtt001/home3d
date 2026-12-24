@@ -34,7 +34,8 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
   const fixed=()=>{const row=select(clock());timetable=row[1];return {id:row[1],label:row[2],row,time:SCHEDULED};};
   function next(avoid=item?.id){
     const row=select(clock());
-    if(row[1]!==timetable)return fixed();
+    // Turned in for the evening (今天的安排 may bring it forward): nothing else gets him up.
+    if(row[1]!==timetable||row[1]==='sleep'&&row[0]>=18)return fixed();
     const meal=Math.floor((clock()+8*3600000)/86400000)+(hour()<10.5?'早':'午');
     const list=choices(hour()).filter(c=>c.id==='eat'?fed!==meal:c.kind?run[c.kind]:true);
     const due=list.find(c=>c.id==='eat');

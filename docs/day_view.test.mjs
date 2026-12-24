@@ -6,6 +6,7 @@ import {storyDay,storyAt} from './owner_life.js';
 import {understand} from './companion.js';
 import {createAfterSet} from './after_set.js';
 import {covers} from './activity_plan.js';
+import {createWander} from './owner_wander.js';
 
 const memory=()=>{const map=new Map();return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};};
 // 15:30 in Taipei on 12/24.
@@ -82,4 +83,31 @@ test('after a set nothing breaks off what the list does next',()=>{
   assert.equal(covers([it('area','done'),it('tv','now')],'pet'),true);
   assert.equal(covers([it('tv','done'),it('area','now'),it('yoga','wait')],'drink'),true);
   assert.equal(covers([it('tv','done'),it('area','now')],'pet'),false);
+});
+test('an earlier bedtime is the end of the evening: the brushing comes before it, nothing gets him up',()=>{
+  fresh();
+  const at=t=>Date.parse('2026-12-24T'+t+':00+08:00'),id=t=>storyAt(at(t))[1];
+  move(keyOf(storyDay.find(r=>r[1]==='sleep')),21.5,at('21:20'));
+  assert.deepEqual(['21:20','21:34','21:50','23:59'].map(id),['brush','sleep','sleep','sleep']);
+  assert.equal(listing(at('21:34'),'sleep').find(r=>r.id==='brush').hour,21.25);
+  // Left to himself from then on he stays in bed, though the usual lights out is 21:45 or later.
+  let now=at('21:20');
+  const wander=createWander({select:storyAt,clock:()=>now});wander.begin();
+  const did=[];
+  for(let i=0;i<3600;i+=5){now+=5000;wander.tick(5,{ready:true,doing:true});if(wander.item.id!==did.at(-1))did.push(wander.item.id);}
+  assert.equal(did.at(-1),'sleep');assert.equal(did.filter(d=>d==='sleep').length,1,did.join(' '));
+  // Bed before the evening television: it is left out rather than getting him up.
+  move(keyOf(storyDay.find(r=>r[1]==='sleep')),19.75,at('12:00'));
+  assert.deepEqual(['19:40','20:30','22:00'].map(id),['brush','sleep','sleep']);
+  // What the owner adds himself after bedtime stays.
+  add('tv','看電視',23,at('12:00'));
+  assert.equal(id('23:10'),'tv');
+});
+test('after midnight, edits to the coming day leave last night alone',()=>{
+  const now=Date.parse('2026-12-24T00:30:00+08:00'),sleep=keyOf(storyDay.find(r=>r[1]==='sleep'));
+  for(const edit of [()=>add('tv','看電視',23.5,now),()=>skip(sleep,true,now),()=>move(sleep,20,now)]){
+    fresh();edit();
+    assert.equal(storyAt(now)[1],'sleep');
+    assert.equal(storyAt(now+3.5*3600000)[1],'sleep');
+  }
 });
