@@ -3,157 +3,220 @@
 // merged mesh; the few beside it are instanced per type (near_vehicles.js), which hides their part of that mesh.
 
 export const CAR_TYPES={
-  //      length width roof  belt  nose  axle wheel arch   windscreen foot/top, rear window foot/top, door posts
-  hatch:{L:3.85,W:1.68,H:1.48,belt:.93,nose:.77,axle:1.2,R:.3,arch:.37,front:[.95,.2],rear:[-1.86,-1.6],posts:[-.38]},
-  suv:{L:4.35,W:1.72,H:1.68,belt:1.03,nose:.9,axle:1.37,R:.33,arch:.41,front:[1.05,.4],rear:[-2.13,-1.98],posts:[-.3,-1.35]},
-  van:{L:4.38,W:1.7,H:1.92,belt:1.1,nose:.98,axle:1.4,R:.31,arch:.38,front:[1.6,.95],rear:[-2.17,-2.13],posts:[.3,-.85]}
+  // length, width, roof, belt line, nose height, axle, wheel radius, arch radius; windscreen foot and top, rear window
+  // foot and top, door posts (x, metres from the middle)
+  hatch:{L:3.85,W:1.68,H:1.5,belt:.93,nose:.72,axle:1.22,R:.31,arch:.38,front:[.98,.22],rear:[-1.86,-1.45],posts:[-.3]},
+  suv:{L:4.35,W:1.72,H:1.68,belt:1.03,nose:.84,axle:1.38,R:.34,arch:.42,front:[1.08,.36],rear:[-2.08,-1.65],posts:[-.26,-1.2]},
+  van:{L:4.38,W:1.7,H:1.88,belt:1.08,nose:.9,axle:1.42,R:.32,arch:.39,front:[1.62,.85],rear:[-2.09,-1.93],posts:[.28,-.86]}
 };
 export const carType=index=>['hatch','suv','van'][index%3];
 
-const GLASS=0x2b3b49,TYRE=0x1b1d20,RIM=0xaab2ba,HUB=0x596066,TRIM=0x2b2f33,DARK=0x121416,HEAD=0xf3eed6,TAIL=0x9e2b25,
+const GLASS=0x3c5266,TYRE=0x1b1d20,RIM=0xb6bec6,HUB=0x596066,TRIM=0x2b2f33,DARK=0x121416,HEAD=0xf3eed6,TAIL=0xa82a24,
   PLATE=0xd8d7cf,COVER=0xaeb4b8;
+const NOSE_BOW=.1,CORNER=.3,CORNER_IN=.17,CREASE=Math.cos(52*Math.PI/180);
 
-// paint=null marks the vertices that take the car's own colour.
+// paint=null marks the vertices that take the car's own colour. Faces added with `soft` share their normals with their
+// neighbours, unless the two meet at more than the crease angle.
 function mesher(T){
-  const pos=[],norm=[],rgb=[],mask=[],color=new T.Color();
-  const tri=(a,b,c,paint,hint)=>{
+  const faces=[],color=new T.Color();
+  const tri=(a,b,c,paint,hint,soft=false)=>{
     const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
     let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
     const l=Math.hypot(...n);
-    if(l<1e-9)return;
+    if(l<1e-7)return;
     if(n[0]*hint[0]+n[1]*hint[1]+n[2]*hint[2]<0){[b,c]=[c,b];n=n.map(x=>-x);}
-    color.set(paint??0xffffff);
-    for(const p of [a,b,c]){
-      pos.push(...p);norm.push(n[0]/l,n[1]/l,n[2]/l);rgb.push(color.r,color.g,color.b);mask.push(paint==null?1:0);
-    }
+    faces.push({p:[a,b,c],n:[n[0]/l,n[1]/l,n[2]/l],area:l,paint,soft});
   };
-  const quad=(a,b,c,d,paint,hint)=>{tri(a,b,c,paint,hint);tri(a,c,d,paint,hint);};
-  return {tri,quad,pos,norm,rgb,mask};
+  const quad=(a,b,c,d,paint,hint,soft)=>{tri(a,b,c,paint,hint,soft);tri(a,c,d,paint,hint,soft);};
+  const finish=()=>{
+    const at=new Map(),key=p=>`${Math.round(p[0]*1000)},${Math.round(p[1]*1000)},${Math.round(p[2]*1000)}`;
+    for(const f of faces)if(f.soft)for(const p of f.p){const k=key(p);(at.get(k)??at.set(k,[]).get(k)).push(f);}
+    const pos=[],norm=[],rgb=[],mask=[];
+    for(const f of faces){
+      color.set(f.paint??0xffffff);
+      for(const p of f.p){
+        let [x,y,z]=f.n;
+        if(f.soft){
+          x=y=z=0;
+          for(const o of at.get(key(p)))if(o.n[0]*f.n[0]+o.n[1]*f.n[1]+o.n[2]*f.n[2]>CREASE){x+=o.n[0]*o.area;y+=o.n[1]*o.area;z+=o.n[2]*o.area;}
+          const l=Math.hypot(x,y,z)||1;x/=l;y/=l;z/=l;
+        }
+        pos.push(...p);norm.push(x,y,z);rgb.push(color.r,color.g,color.b);mask.push(f.paint==null?1:0);
+      }
+    }
+    const g=new T.BufferGeometry();
+    for(const [name,data,n] of [['position',pos,3],['normal',norm,3],['color',rgb,3],['paint',mask,1]])
+      g.setAttribute(name,new T.Float32BufferAttribute(data,n));
+    return g;
+  };
+  return {tri,quad,finish};
 }
+const mix=(a,b,t)=>a+(b-a)*t;
+// The height of a polyline of [x,y] (x rising) at x.
+function along(line,x){
+  let i=1;
+  while(i<line.length-1&&line[i][0]<x)i++;
+  const [a,b]=[line[i-1],line[i]];
+  return mix(a[1],b[1],Math.max(0,Math.min(1,(x-a[0])/(b[0]-a[0]||1))));
+}
+const stations=list=>[...list].sort((a,b)=>a-b).filter((x,i,all)=>!i||x-all[i-1]>.02);
 
 export function carShape(T,type,level='near'){
   const covered=type==='cover',k=CAR_TYPES[covered?'hatch':type],near=level==='near'&&!covered;
-  const m=mesher(T),{tri,quad}=m,L=k.L/2,w=k.W/2,c=near?.05:0;
-  const paint=covered?COVER:null;
-  // Side outline of the body below the windows, counter-clockwise, with the wheel arches cut out of it.
-  const outline=[[-L+.06,.26]],arched=new Set();
-  for(const x of [-k.axle,k.axle]){
-    const n=near?8:4;
-    for(let i=0;i<=n;i++){
-      const a=Math.PI*(1-i/n);
-      arched.add(outline.length);
-      outline.push([x+k.arch*Math.cos(a),Math.max(.26,k.R+k.arch*Math.sin(a))]);
-    }
-  }
-  outline.push([L-.07,.27],[L,.45],[L-.02,k.nose-.13],[L-.13,k.nose],[k.front[0],k.belt],
-    [-L+.06,k.belt+.02],[-L,k.belt-.14],[-L,.4]);
-  const count=outline.length;
-  // Outward normal of edge i and the outline pulled in by the chamfer.
-  const out=outline.map((p,i)=>{
-    const q=outline[(i+1)%count],l=Math.hypot(q[0]-p[0],q[1]-p[1])||1;
-    return [(q[1]-p[1])/l,-(q[0]-p[0])/l];
-  });
-  const inset=outline.map((p,i)=>{
-    const a=out[(i+count-1)%count],b=out[i],x=a[0]+b[0],y=a[1]+b[1],d=Math.max(.6,1+a[0]*b[0]+a[1]*b[1]);
-    return [p[0]-c*x/d,p[1]-c*y/d];
-  });
-  const faces=T.ShapeUtils.triangulateShape(inset.map(p=>new T.Vector2(...p)),[]);
-  for(const s of [-1,1]){
-    for(const f of faces)tri(...f.map(i=>[...inset[i],s*w]),paint,[0,0,s]);
-    if(c)for(let i=0;i<count;i++){
-      const j=(i+1)%count;
-      quad([...inset[i],s*w],[...inset[j],s*w],[...outline[j],s*(w-c)],[...outline[i],s*(w-c)],paint,[...out[i],s]);
-    }
-  }
-  for(let i=0;i<count;i++){
-    const j=(i+1)%count,inner=arched.has(i)&&arched.has(j);
-    quad([...outline[i],w-c],[...outline[j],w-c],[...outline[j],c-w],[...outline[i],c-w],inner?DARK:paint,[...out[i],0]);
-  }
-  // Glasshouse: painted roof and pillars, narrower at the top, with the glass set on each face.
-  const lo=w-.06,hi=w-.19,rise=k.H-k.belt;
-  const zAt=y=>lo+(hi-lo)*(y-k.belt)/rise;
-  const foot=[[k.rear[0],k.belt],[k.front[0]-.04,k.belt-.01]],top=[[k.rear[1],k.H],[k.front[1],k.H]];
-  const at=(p,s,off=0)=>[p[0],p[1],s*(zAt(p[1])+off)];
-  for(const s of [-1,1])quad(at(foot[0],s),at(foot[1],s),at(top[1],s),at(top[0],s),paint,[0,.2,s]);
-  quad(at(top[0],-1),at(top[1],-1),at(top[1],1),at(top[0],1),paint,[0,1,0]);
-  const end=(i,glass)=>{
-    const a=foot[i],b=top[i],sign=i?1:-1,n=[sign*(b[1]-a[1]),-sign*(b[0]-a[0])],l=Math.hypot(...n)||1;
-    n[0]/=l;n[1]/=l;
-    quad(at(a,-1),at(a,1),at(b,1),at(b,-1),paint,[...n,0]);
-    if(!glass)return;
-    const p=(t,s)=>{const x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t;return [x+n[0]*.008,y+n[1]*.008,s*(zAt(y)-.07)];};
-    quad(p(.08,-1),p(.08,1),p(.9,1),p(.9,-1),GLASS,[...n,0]);
+  const m=mesher(T),{tri,quad}=m,L=k.L/2,w=k.W/2,paint=covered?COVER:null,body=k.axle;
+  // Seen from above the corners are rounded and the nose and the tail bow.
+  const fromEnd=x=>Math.max(0,L-Math.abs(x));
+  const half=x=>{const t=Math.max(0,CORNER-fromEnd(x))/CORNER;return w-CORNER_IN*(1-Math.sqrt(1-t*t*.96));};
+  const bowed=(x,z)=>{const f=Math.max(0,1-fromEnd(x)/.45);return x-Math.sign(x)*NOSE_BOW*f*Math.min(1,(z/w)**2);};
+  const P=(x,y,z)=>[bowed(x,z),y,z];
+  // Bonnet, shoulder and boot line, and the lower edge with the wheel arches.
+  const top=[[-L,k.belt-.14],[-L+.1,k.belt],[k.rear[1],k.belt+.015],[0,k.belt],[k.front[0],k.belt-.01],
+    [(k.front[0]+L)/2+.1,mix(k.belt,k.nose,.6)],[L-.14,k.nose],[L,k.nose-.13]];
+  const bottom=x=>{
+    let y=fromEnd(x)<.16?.3+(.16-fromEnd(x))*.5:.27;
+    for(const a of [-body,body]){const d=Math.abs(x-a);if(d<k.arch)y=Math.max(y,k.R+Math.sqrt(k.arch*k.arch-d*d));}
+    return y;
   };
-  end(1,!covered);end(0,!covered);
-  if(!covered){
-    const y0=k.belt+.035,y1=k.H-.09;
-    const edge=(i,y,d)=>foot[i][0]+(top[i][0]-foot[i][0])*(y-k.belt)/rise+d;
-    for(const s of [-1,1]){
-      const posts=near?[...k.posts].reverse():[];
-      let from=[edge(0,y0,.09),edge(0,y1,.09)];
-      for(const x of [...posts,null]){
-        const to=x===null?[edge(1,y0,-.09),edge(1,y1,-.09)]:[x-.045,x-.045];
-        const a0=Math.max(from[0],edge(0,y0,.09)),a1=Math.max(from[1],edge(0,y1,.09));
-        const b0=Math.min(to[0],edge(1,y0,-.09)),b1=Math.min(to[1],edge(1,y1,-.09));
-        if(b0>a0+.05&&b1>a1+.02)
-          quad(at([a0,y0],s,.007),at([b0,y0],s,.007),at([b1,y1],s,.007),at([a1,y1],s,.007),GLASS,[0,.2,s]);
-        if(x!==null)from=[x+.045,x+.045];
+  // The cross-section at x, from the sill up to the middle of the bonnet: [y, half width].
+  const section=x=>{
+    const b=bottom(x),t=along(top,x),h=half(x);
+    const y1=b+.07,y2=Math.max(.6,y1+.04),y4=Math.max(t,y2+.04),y3=Math.max(y2+.02,y4-.1);
+    return [[b,h-.08],[y1,h-.012],[Math.min(y2,y3),h],[y3,h-.012],[y4,h-.075],[y4+.028,(h-.075)*.6],[y4+.04,0]];
+  };
+  // End tuck per level, so bumpers and the top of the tail are rounded.
+  const TUCK=[.06,.005,0,.012,.07,.09,.1];
+  const at=(x,i,side)=>{
+    // spread over 30 cm, so that no station passes its neighbour
+    const [y,z]=section(x)[i],end=Math.max(0,1-fromEnd(x)/.3);
+    return P(x-Math.sign(x)*TUCK[i]*end,y,side*z);
+  };
+  const xs=stations([-L,L,-L+.06,L-.06,-L+.15,L-.15,-L+.3,L-.3,k.front[0],k.rear[1],0,
+    ...(near?[-L+.02,L-.02,(k.front[0]+L)/2+.1,-.55,.55]:[]),
+    ...[-body,body].flatMap(a=>(near?[-1,-.87,-.6,-.3,0,.3,.6,.87,1]:[-1,-.55,.55,1]).map(f=>a+f*k.arch))]
+    .filter(x=>Math.abs(x)<=L));
+  const rows=near?[0,1,2,3,4,5,6]:[0,2,4,5,6];
+  const skin=(x,i,j)=>{
+    const d=fromEnd(x),arch=Math.min(Math.abs(x-body),Math.abs(x+body))<k.arch;
+    if(covered)return paint;
+    if(j<=1)return TRIM;                                              // sill, arch lips and bumper bottoms
+    if(j===2&&near&&arch)return TRIM;
+    if(x<0&&d<(j===4?.26:.17)&&i>=2&&j<=4)return TAIL;                // tail lamps, round the corner
+    if(x>0&&d<.24&&j===4)return HEAD;
+    return paint;
+  };
+  for(let n=1;n<xs.length;n++){
+    const a=xs[n-1],b=xs[n],mid=(a+b)/2;
+    for(let r=1;r<rows.length;r++){
+      const i=rows[r-1],j=rows[r];
+      for(const s of [-1,1])quad(at(a,i,s),at(b,i,s),at(b,j,s),at(a,j,s),skin(mid,i,j),[0,j>4?1:.15,j>4?s*.2:s],true);
+    }
+  }
+  // Nose and tail faces: the section closed across, in strips so that they bow.
+  for(const e of [-1,1]){
+    const x=e*L,sec=section(x),z4=sec[4][1];
+    const row=i=>[-1,-sec[5][1]/z4,0,sec[5][1]/z4,1].map(f=>{const p=at(x,i,Math.sign(f)||1);return P(x-e*TUCK[i],p[1],f*sec[i][1]);});
+    const cap=rows.filter(i=>i<=4).map(row);
+    cap.push([at(x,4,-1),at(x,5,-1),at(x,6,1),at(x,5,1),at(x,4,1)]);
+    const levels=[...rows.filter(i=>i<=4),6];
+    for(let r=1;r<cap.length;r++){
+      const i=levels[r-1],j=levels[r];
+      for(let c=0;c<4;c++){
+        const outer=c===0||c===3;
+        let color=covered?paint:j<=1?TRIM:paint;
+        if(!covered&&e<0&&outer&&j>=3&&j<=4)color=TAIL;
+        if(!covered&&e>0&&outer&&j===4)color=HEAD;
+        if(!covered&&e>0&&!outer&&(j===2||j===3))color=DARK;          // air intake
+        quad(cap[r-1][c],cap[r-1][c+1],cap[r][c+1],cap[r][c],color,[e,0,0],true);
       }
     }
   }
-  // Wheels, inside the arches: tread, tyre wall, rim and hub. A dark wall behind each arch closes the see-through.
-  const sides=near?14:8,outer=w-.035;
+  // Glasshouse: a raked and curved screen, an arched roof and a curved rear window, leaning in towards the top.
+  const rf=k.rear[0],rt=k.rear[1],ft=k.front[1],ff=k.front[0],rise=k.H-k.belt;
+  const roof=[[rf,along(top,rf)-.01],[mix(rf,rt,.45),k.belt+rise*.64],[rt,k.H-.09],[mix(rt,ft,.25),k.H-.022],[mix(rt,ft,.6),k.H],
+    [ft,k.H-.055],[mix(ft,ff,.45),k.belt+rise*.6],[ff,along(top,ff)-.01]];
+  const gx=stations([...roof.map(p=>p[0]),...(near?[mix(rf,rt,.72),mix(rt,ft,.92),mix(ft,ff,.18),mix(ft,ff,.74),
+    ...k.posts.flatMap(x=>[x-.045,x+.045])]:[])]);
+  const lo=w-.075,house=x=>{
+    const h=along(roof,x),base=along(top,x)-.01,tall=Math.max(0,h-base);
+    const zb=Math.min(lo,half(x)-.075),lean=y=>zb-(y-base)*.2;
+    const y1=base+Math.min(.04,tall*.3),y2=Math.max(y1,h-.095),y3=Math.max(y2,h-.03);
+    return [[base,zb],[y1,lean(y1)],[y2,lean(y2)],[y3,lean(y3)-.045],[Math.max(y3,h)+.012,(lean(y3)-.045)*.6],[Math.max(y3,h)+.022,0]];
+  };
+  const hr=near?[0,1,2,3,4,5]:[0,2,3,5];
+  for(let n=1;n<gx.length;n++){
+    const a=gx[n-1],b=gx[n],mid=(a+b)/2,A=house(a),B=house(b);
+    const screen=mid>ft||mid<rt,post=k.posts.some(x=>Math.abs(mid-x)<.05);
+    for(let r=1;r<hr.length;r++){
+      const i=hr[r-1],j=hr[r];
+      let color=paint;
+      if(!covered&&j===2&&!post&&mid>rf+.12&&mid<ff-.1)color=GLASS;
+      if(!covered&&screen&&j>3&&Math.min(A[5][0],B[5][0])>k.belt+.08)color=GLASS;
+      for(const s of [-1,1])quad(P(a,A[i][0],s*A[i][1]),P(b,B[i][0],s*B[i][1]),P(b,B[j][0],s*B[j][1]),P(a,A[j][0],s*A[j][1]),
+        color,[screen?Math.sign(mid)*.3:0,j>3?1:.2,j>3?0:s],true);
+    }
+  }
+  // Wheels inside the arches: tread, shoulder and side wall of the tyre, then the rim with five spokes. A dark wall
+  // behind each arch closes the see-through.
+  const sides=near?20:8,outer=w-.045;
   for(const x of [-k.axle,k.axle])for(const s of [-1,1]){
     const p=(i,r,z)=>[x+r*Math.cos(i*2*Math.PI/sides),k.R+r*Math.sin(i*2*Math.PI/sides),s*z];
+    const rings=near?[[k.R,outer-.19],[k.R,outer-.035],[k.R-.03,outer],[k.R*.74,outer+.012],[k.R*.66,outer-.008]]
+      :[[k.R,outer-.19],[k.R,outer],[k.R*.66,outer]];
     for(let i=0;i<sides;i++){
       const a=(i+.5)*2*Math.PI/sides,n=[Math.cos(a),Math.sin(a),0],face=[0,0,s];
-      if(!covered)quad(p(i,k.R,outer),p(i+1,k.R,outer),p(i+1,k.R,outer-.2),p(i,k.R,outer-.2),TYRE,n);
-      quad(p(i,k.R,outer),p(i+1,k.R,outer),p(i+1,k.R*.66,outer),p(i,k.R*.66,outer),TYRE,face);
-      tri([x,k.R,s*(outer-.015)],p(i,k.R*.66,outer),p(i+1,k.R*.66,outer),covered?TYRE:RIM,face);
-      if(near)tri([x,k.R,s*(outer+.008)],p(i,k.R*.2,outer-.008),p(i+1,k.R*.2,outer-.008),HUB,face);
+      if(!covered)for(let r=1;r<rings.length;r++){
+        const [r0,z0]=rings[r-1],[r1,z1]=rings[r];
+        quad(p(i,r0,z0),p(i+1,r0,z0),p(i+1,r1,z1),p(i,r1,z1),TYRE,r<2?n:[n[0]*.3,n[1]*.3,s],true);
+      }
+      if(!near){tri([x,k.R,s*(outer-.01)],p(i,k.R*.66,outer),p(i+1,k.R*.66,outer),covered?TYRE:RIM,face);continue;}
+      quad(p(i,k.R*.66,outer-.008),p(i+1,k.R*.66,outer-.008),p(i+1,k.R*.55,outer-.004),p(i,k.R*.55,outer-.004),RIM,face);
+      tri([x,k.R,s*(outer-.05)],p(i,k.R*.55,outer-.045),p(i+1,k.R*.55,outer-.045),DARK,face);
     }
-    const z=s*(w-.26),r=k.arch-.01;
-    quad([x-r,.26,z],[x+r,.26,z],[x+r,k.R+r*.8,z],[x-r,k.R+r*.8,z],DARK,[0,0,s]);
+    if(near){
+      for(let i=0;i<5;i++){
+        const a=Math.PI/2+i*2*Math.PI/5,q=(r,d,z)=>[x+r*Math.cos(a+d),k.R+r*Math.sin(a+d),s*z];
+        quad(q(k.R*.12,-.7,outer),q(k.R*.57,-.16,outer-.008),q(k.R*.57,.16,outer-.008),q(k.R*.12,.7,outer),RIM,[0,0,s]);
+      }
+      for(let i=0;i<10;i++){
+        const q=j=>[x+k.R*.16*Math.cos(j*Math.PI/5),k.R+k.R*.16*Math.sin(j*Math.PI/5),s*(outer+.002)];
+        tri([x,k.R,s*(outer+.012)],q(i),q(i+1),HUB,[0,0,s]);
+      }
+    }
+    const z=s*(w-.27),r=k.arch-.01;
+    quad([x-r,.27,z],[x+r,.27,z],[x+r,k.R+r*.8,z],[x-r,k.R+r*.8,z],DARK,[0,0,s]);
   }
-  if(covered)return finish(T,m);
-  // Lamps set in a dark surround, bumpers, blank plates.
-  const end2=(s,z0,z1,y0,y1,off,color)=>quad([s*(L+off),y0,z0],[s*(L+off),y0,z1],[s*(L+off),y1,z1],[s*(L+off),y1,z0],color,[s,0,0]);
+  if(covered)return m.finish();
+  // Blank plates.
+  for(const e of [-1,1]){
+    const x=e*(L+.008),y0=e>0?.36:.6,y1=y0+.13;
+    quad([x,y0,-.18],[x,y0,.18],[x,y1,.18],[x,y1,-.18],PLATE,[e,0,0]);
+  }
+  if(!near)return m.finish();
+  // Door gaps, handles, the trim under the windows and the mirrors.
   for(const s of [-1,1]){
-    end2(s,-(w-.07),w-.07,.29,.46,.006,TRIM);
-    end2(s,-.19,.19,s>0?.32:.52,s>0?.43:.63,.016,PLATE);
-    for(const side of [-1,1]){
-      const y=s>0?k.nose-.22:k.belt-.3,h=s>0?.11:.15;
-      if(near)end2(s,side*(w-.42),side*(w-.08),y-.02,y+h+.02,.004,DARK);
-      end2(s,side*(w-.4),side*(w-.1),y,y+h,.009,s>0?HEAD:TAIL);
+    const face=(x,y)=>{
+      const sec=section(x);let i=1;
+      while(i<4&&sec[i][0]<y)i++;
+      const [a,b]=[sec[i-1],sec[i]];
+      return s*(mix(a[1],b[1],Math.max(0,Math.min(1,(y-a[0])/(b[0]-a[0]||1))))+.004);
+    };
+    const flat=(x0,x1,y0,y1,color)=>quad([x0,y0,face(x0,y0)],[x1,y0,face(x1,y0)],[x1,y1,face(x1,y1)],[x0,y1,face(x0,y1)],color,[0,0,s]);
+    const front=k.axle-k.arch-.04,rear=-k.axle+k.arch+.04;
+    for(const x of [front,k.posts[0],rear]){
+      const cuts=section(x).map(p=>p[0]).filter(y=>y>.4&&y<k.belt-.06),ys=[.4,...cuts,k.belt-.04];
+      for(let i=1;i<ys.length;i++)flat(x-.006,x+.006,ys[i-1],ys[i],DARK);
     }
-  }
-  if(!near)return finish(T,m);
-  end2(1,-.32,.32,k.nose-.27,k.nose-.14,.005,DARK);
-  // Sill and bumper lines, door gaps, handles and mirrors.
-  for(const s of [-1,1]){
-    const z=s*(w+.004);
-    const flat=(x0,x1,y0,y1,color)=>quad([x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z],color,[0,0,s]);
-    flat(-k.axle+k.arch,k.axle-k.arch,.27+c,.38,TRIM);
-    const front=k.axle-k.arch-.04,rear=-k.axle+k.arch+.04,posts=[front,k.posts[0],rear];
-    for(const x of posts)flat(x-.007,x+.007,.38,k.belt-.04,DARK);
-    for(const x of [k.posts[0],rear])flat(x+.1,x+.27,k.belt-.19,k.belt-.15,TRIM);
-    flat(-k.axle+k.arch,k.axle-k.arch,k.belt-.055,k.belt-.043,DARK);
-    const mx=k.front[0]-.2,my=k.belt+.03,za=s*(w-.03),zb=s*(w+.1);
-    const box=[[mx-.06,my],[mx+.07,my],[mx+.04,my+.13],[mx-.06,my+.13]];
-    for(let i=0;i<4;i++){
-      const a=box[i],b=box[(i+1)%4];
-      quad([...a,za],[...b,za],[...b,zb],[...a,zb],paint,[b[1]-a[1],a[0]-b[0],0]);
+    for(const x of [k.posts[0],rear])flat(x+.1,x+.26,k.belt-.19,k.belt-.15,TRIM);
+    const mx=ff-.2,my=k.belt+.03,za=s*(w-.09),zb=s*(w+.09);
+    const shell=[[mx-.06,my],[mx+.04,my-.01],[mx+.085,my+.05],[mx+.05,my+.12],[mx-.03,my+.135],[mx-.065,my+.09]];
+    for(let i=0;i<shell.length;i++){
+      const a=shell[i],b=shell[(i+1)%shell.length];
+      quad([...a,za],[...b,za],[...b,zb],[...a,zb],paint,[b[1]-a[1],a[0]-b[0],0],true);
+      tri([mx,my+.06,zb+s*.012],[...a,zb],[...b,zb],paint,[0,0,s],true);
     }
-    quad([...box[0],zb],[...box[1],zb],[...box[2],zb],[...box[3],zb],paint,[0,0,s]);
-    quad([mx-.062,my+.015,za],[mx-.062,my+.015,zb],[mx-.062,my+.115,zb],[mx-.062,my+.115,za],GLASS,[-1,0,0]);
+    quad([mx-.067,my+.015,za],[mx-.067,my+.015,zb],[mx-.067,my+.095,zb],[mx-.067,my+.095,za],GLASS,[-1,0,0]);
   }
-  return finish(T,m);
-}
-function finish(T,m){
-  const g=new T.BufferGeometry();
-  for(const [key,data,n] of [['position',m.pos,3],['normal',m.norm,3],['color',m.rgb,3],['paint',m.mask,1]])
-    g.setAttribute(key,new T.Float32BufferAttribute(data,n));
-  return g;
+  return m.finish();
 }
 
 // The far meshes of the whole row, in the coordinates of `group` (origin in world metres, `scale` units per metre):
