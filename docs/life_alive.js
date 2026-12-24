@@ -5,7 +5,7 @@ import { solveTwoBone } from './avatar_rig.js';
 
 // Scenes that otherwise hold the trunk still for more than a few seconds. `from`: scene seconds
 // before which the choreography still owns him. `breath`: only breathing here; life_seated handles seated gestures.
-export const ALIVE = { wake: { from: 5 }, pad: { breath: true }, read: { breath: true }, desk: { breath: true }, tv: { breath: true }, sleep: { breath: true, from: 6 } };
+export const ALIVE = { wake: { from: 5 }, pad: { breath: true, look: true }, read: { breath: true, look: true }, desk: { breath: true, look: true }, tv: { breath: true }, sleep: { breath: true, from: 6 } };
 
 const ease = (x) => { const k = x < 0 ? 0 : x > 1 ? 1 : x; return k * k * (3 - 2 * k); };
 const clamp = (x, a) => Math.max(-a, Math.min(a, x));
@@ -90,9 +90,11 @@ export function createAlive(T, root, arms, bones, seed = 0x5eed) {
     turn(abdomen, x, pose * now[1]);
     turn(torso, up, pose * now[2]);
     turn(torso, x, lift);
-    turn(neck, up, pose * (.4 * now[3] - .5 * now[2]));
-    turn(head, up, pose * (.6 * now[3] - .5 * now[2]));
-    turn(head, x, pose * now[4] - .5 * lift);
+    // Sitting over a book or a screen for minutes, he still lifts and turns his head.
+    const glance = kind.look ? 2 * gain : pose;
+    turn(neck, up, .4 * glance * now[3] - .5 * pose * now[2]);
+    turn(head, up, .6 * glance * now[3] - .5 * pose * now[2]);
+    turn(head, x, glance * now[4] - .5 * lift);
     turn(shoulders[0], front, -pose * now[5] + shoulder);
     turn(shoulders[1], front, pose * now[6] - shoulder);
 

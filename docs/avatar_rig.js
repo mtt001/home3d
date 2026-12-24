@@ -1567,7 +1567,6 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let xmas = null, xmasLook = 0;
   let ease = null, heard = 0, lastFacing = 0, stillX = 0, stillZ = 0;
   const gestureAt = new THREE.Vector3(), gestureTo = new THREE.Vector3();
-  let seatedBefore = null, seatLeanT = 9;
   const footState = { left: null, right: null };
   let footVertices = { left: [], right: [] };
   // Optional gear from the outfit (a cap on the head, a day pack on the back). The pack comes off while seated.
@@ -1593,7 +1592,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   }
   // Sitting down and standing up ease over SIT_TIME seconds: the hips, the clip crossfade, the leg and hand
   // poses and the slide from where he stood onto the seat all follow the same eased 0..1 weight.
-  const SIT_TIME = 0.7, ANKLE_Y = 4.72, LEASH_FIST = 3.6, EXERCISE_FADE = 0.3;
+  const SIT_TIME = 1.25, ANKLE_Y = 4.72, LEASH_FIST = 3.6, EXERCISE_FADE = 0.3;
   // Bodyweight exercise (R6): last pose asked for, and how much of it is applied (fades in and out over EXERCISE_FADE).
   const exLast = makePose(), exTarget = new THREE.Vector3(), exHandQ = new THREE.Quaternion(), exHandM = new THREE.Matrix4();
   const exSide = new THREE.Vector3(), exD = new THREE.Vector3(), exN = new THREE.Vector3(), exBend = new THREE.Vector3(), exThigh = new THREE.Vector3();
@@ -2184,11 +2183,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     secondary?.(dtStep,lookAhead,drive,Math.sin(TAU*gaitState.cycle)*gaitState.walkW);
     Motion.stepGaze(gaze, targetYaw, targetPitch, gazeDt);
     gazeYaw = gaze.head.x + gaze.neck.x; gazePitch = gaze.headP.x + gaze.neckP.x;
-    // Sitting down / standing up: the torso leans into the move (weight transfer) before the hips follow.
-    if (seatedBefore !== null && Boolean(seated) !== seatedBefore) seatLeanT = 0;
-    seatedBefore = Boolean(seated);
-    seatLeanT += gazeDt;
-    const seatLean = Math.sin(Math.PI * clampNumber(seatLeanT / 1.0, 0, 1)) * 0.2;
+    // Sitting down / standing up: the trunk goes forward over the feet, most at half way, then comes upright.
+    const seatLean = Math.sin(Math.PI * sitT) * 0.5;
     if (focusBone) {
       const changes = [];
       const addGaze = (bone, yawPart, pitchPart) => {
