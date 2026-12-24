@@ -218,9 +218,9 @@ export function lifeRig(T,root,arms,model){
     // At the stove the trunk goes a little with the spoon: round with each stroke, forward as he lifts the pan.
     if(id==='cook'&&update?.watch&&spine){
       const sweep=t*3.1;
-      arms.turn(spine,lean.setFromAxisAngle(target.set(0,1,0),.035*Math.sin(sweep)*weight));
+      arms.turn(spine,lean.setFromAxisAngle(target.set(0,1,0),.018*Math.sin(sweep)*weight));
       arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),
-        -(.015*(1+Math.cos(sweep))+.03*stir(t).lift)*weight));
+        -(.011*(1+Math.cos(sweep))+.022*stir(t).lift)*weight));
     }
     const milk=update?.prepare?.(t,points,arms,weight,pose);
     const serving=update?.serve?.(t,points,arms,weight,pose.dining);

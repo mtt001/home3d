@@ -289,7 +289,7 @@ export function createFormView() {
       boxes,origin,dogs,tan=Math.tan(73*Math.PI/360)}) {
     // A wall-shortened automatic orbit can miss the entire floor pose.
     // Always yield to an explicit orbit, pan or zoom.
-    const steered=orbit.yaw||orbit.pitch||orbit.panX||orbit.panY||orbit.scale!==1;
+    const steered=!!orbit&&(orbit.yaw||orbit.pitch||orbit.panX||orbit.panY||orbit.scale!==1);
     const low=state?.pose?.hands?.some(h=>h.floor>0);
     const cramped=low && !steered && Math.hypot(normal.dx,normal.dz)<260;
     const active=!!state?.active && (mode!=='follow'||cramped);
