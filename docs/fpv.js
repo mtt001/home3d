@@ -637,6 +637,14 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if (workout.phase==='on' && command==='finish' && exercise.state.course) return toggleWorkout();
       if (workout.phase !== 'on' || !exercise.coach?.(command)) return;
       const s=exercise.state;
+      if (command==='slow' || command==='rate' && s.playback?.rate===.5) {
+        wantsBeat=true;
+        previewBeat=!s.area && s.program!=='jog' && !s.course;
+        if (beat) beat.arm?.();
+        else { if (!appMuted) unlockAudio(); prepareBeat(); }
+      }
+      if (command==='repeat' || command==='next' || command==='pause' || command==='normal' || command==='rate' || command==='slow')
+        beat?.suspend?.();
       if (s.program==='jog') {
         if (command==='repeat' || command==='next') beat?.suspend?.();
         else if (command==='pause') {
@@ -647,7 +655,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     },
     workoutGo:(id) => {
       if (workout.phase !== 'on' || !exercise.goTo(id)) return;
-      wantsBeat = id === 'jog-set' || id === 'jog' || !!exercise.state.course;
+      wantsBeat = id === 'jog-set' || id === 'jog' || !!exercise.state.course || /^(upper|core|legs|stretch-area)-set$/.test(id);
       if (wantsBeat) {
         // The context must be unlocked in the user gesture, even on a cold load.
         if (beat) beat.arm?.();
@@ -749,7 +757,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     workoutNoticeTime=0; workoutRecap=null;
     delete host.dataset.fpvRecap;
   }
-  let workoutTask, beat, wantsBeat = false, loadingBeat = false, appMuted = false, resumeFrame = false;
+  let workoutTask, beat, wantsBeat = false, loadingBeat = false, appMuted = false, resumeFrame = false, workoutPulseKey='', previewBeat=false;
   async function prepareBeat() {
     if (beat || loadingBeat || !loadJogBeat) return;
     loadingBeat = true;
@@ -1247,8 +1255,20 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if (exercise.goTo('course-'+replay)) { wantsBeat=true; beat?.arm?.(); }
     }
     const exState = exercise.update(document.hidden || resumeFrame ? 0 : dt, !!leaving);
+    if (previewBeat && exState.playback?.rate!==.5) {
+      previewBeat=false; wantsBeat=false; beat?.release?.();
+    }
     resumeFrame = false;
-    beat?.update?.(exState);
+    if (wantsBeat && exState.program !== 'jog' && (!exState.course || exState.playback?.rate===.5)) {
+      const move=exercise.routine.find(m=>m.id===exState.move);
+      const pulse=ExerciseSets.workoutPulse(exState,move);
+      const key=pulse ? [exState.move,exState.playback?.rate].join('|') : '';
+      if (key!==workoutPulseKey) { beat?.suspend?.(); workoutPulseKey=key; }
+      if (pulse) beat?.update?.(pulse);
+    } else {
+      workoutPulseKey='';
+      beat?.update?.(exState);
+    }
     if (workout.phase === 'on' && !exercise.running) {
       if (exState.summary) {
         const {skipped,steps}=exState.summary;
