@@ -1,9 +1,11 @@
 // The 2027 spring couplet 八方吉羊 on the white pier between the glass cabinet
 // and the street window, where the owner circled it (2026-12-24).
 // A flat sheet with the owner's picture of it; not furniture, nothing is saved.
-export const COUPLET={x:633.8,y:61.7,w:38,h:101.8,mid:188};
+// The glass cabinet stands proud to x 622, so the face one sees runs from 623 to 668: hang on its middle.
+export const PIER={left:622.5,right:668.5};
+export const COUPLET={x:645.5,y:62.7,w:33,h:88.4,mid:191};
 // The New Year card with the three sheep, taped up under it.
-export const CARD={x:633.8,y:61.7,w:27,h:20,mid:123.5};
+export const CARD={x:645.5,y:62.7,w:24,h:17.8,mid:131.5};
 export function installCouplet({T,scene,cx,cy,load,shown=()=>true,ceiling=()=>280,url='./assets/couplet_2027.webp'}){
   const hang=(at,file,name,cut)=>{
     const texture=(load??(u=>new T.TextureLoader().load(u)))(file);

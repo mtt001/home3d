@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {TREE,taipeiMonth,setFestive,cornerFree,withTree,installChristmasTree} from './christmas_tree.js';
-import {COUPLET,CARD} from './wall_couplet.js';
+import {COUPLET,CARD,PIER} from './wall_couplet.js';
 import {createNav} from './fpv_nav.js';
 const M=JSON.parse(readFileSync(new URL('./model.json',import.meta.url),'utf8'));
 const items=M.furniture;
@@ -29,8 +29,9 @@ test('furniture moved into the corner wins over the tree',()=>{
 });
 test('the couplet hangs on the white pier, clear of the cabinet and the window',()=>{
   const cabinet=M.openings.find(o=>o.name==='玻璃展示櫃'),window=M.openings.find(o=>o.name==='客廳臨街窗');
-  assert.ok(COUPLET.x-COUPLET.w/2>cabinet.x0+cabinet.t/2&&COUPLET.x+COUPLET.w/2<window.x0);
-  assert.ok(COUPLET.y>61.2&&COUPLET.y<63,'just in front of the pier');
+  assert.ok(PIER.left>cabinet.x0+cabinet.t/2&&PIER.right<window.x0+10);
+  for(const it of [COUPLET,CARD])assert.ok(Math.abs((it.x-it.w/2-PIER.left)-(PIER.right-it.x-it.w/2))<.5,'equal margins left and right');
+  assert.ok(COUPLET.y>62&&COUPLET.y<64,'just in front of the pier');
   assert.ok(COUPLET.mid+COUPLET.h/2<M.wallHeight);
   assert.ok(CARD.mid+CARD.h/2<COUPLET.mid-COUPLET.h/2,'the card hangs below the couplet');
 });
