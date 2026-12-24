@@ -117,3 +117,16 @@ test('several roots, material groups, and a cheaper indoor shape that stays when
   portals.end();
   assert.deepEqual([root.children.length,below.children.length,trees.layers.mask,mesh.layers.mask],[1,1,1,1]);
 });
+
+test('an unculled batch beside the home stays without a window; the same in the world root does not',{skip},()=>{
+  const scene=new T.Scene(),root=new T.Group(),below=new T.Group();scene.add(root,below);
+  const batch=group=>{const m=new T.Mesh(new T.BoxGeometry(15,280,500),new T.MeshBasicMaterial());
+    m.position.set(948-cx,140,200-cy);m.frustumCulled=false;group.add(m);return m;};
+  const sky=batch(root),wall=batch(below);scene.updateMatrixWorld();
+  const camera=new T.PerspectiveCamera(45,4/3,10,30000);
+  camera.position.set(783-cx,160,200-cy);camera.lookAt(2000-cx,160,200-cy);camera.updateMatrixWorld();
+  const portals=createIndoorPortals(T,{model,cx,cy,root:()=>[root,below]});
+  portals.begin(camera);
+  assert.equal(sky.layers.mask,0);assert.equal(wall.layers.mask,1);
+  portals.end();
+});

@@ -119,7 +119,7 @@ export function createIndoorPortals(T,{model,cx,cy,root,enabled=()=>true,shell=(
   const corners=Array.from({length:8},()=>new T.Vector3()),cut=new T.Vector3(),projected=new T.Vector3();
   const frusta=openings.map(()=>new T.Frustum());
   const masked=[],masks=[],stamps=new WeakMap(),solid=new WeakSet();
-  let open=0,budget=0;
+  let open=0,budget=0,street=true;   // street: walking the first root, the world itself
   const splits=new WeakMap(),shown=[],lods=[];
 
   // The screen rectangle of one opening, as a frustum narrowed to it.
@@ -168,8 +168,9 @@ export function createIndoorPortals(T,{model,cx,cy,root,enabled=()=>true,shell=(
   }
   function hide(o){
     if(!(o.isMesh||o.isLine||o.isPoints)||!o.geometry.attributes.position)return;
-    // Unculled objects (sky, rain, pools) have no trustworthy bounds.
-    if(!o.frustumCulled||o.isSkinnedMesh){if(open)return;}
+    // Unculled objects in the world (sky, rain, pools) have no trustworthy bounds. The floors below and the
+    // courtyard also hold unculled batches that stand still and show without a window, so their bounds decide.
+    if(o.isSkinnedMesh||street&&!o.frustumCulled){if(open)return;}
     else{
       const box=worldBox(o);
       if(interiors.some(room=>room.intersectsBox(box)))return narrow(o);   // a tile around the home: its cells decide
@@ -236,6 +237,7 @@ export function createIndoorPortals(T,{model,cx,cy,root,enabled=()=>true,shell=(
       group.traverse(o=>{
         if(o.isLOD)for(const level of o.levels.slice(1))if(level.distance>INDOOR_DETAIL){lods.push([level,level.distance]);level.distance=INDOOR_DETAIL;}
       });
+      street=group===outdoor[0];
       group.traverseVisible(hide);
     }
     swap();
