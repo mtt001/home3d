@@ -4,6 +4,7 @@
 // Plan cm; dog rigs sit at (x-cx, y up, y-cy).
 import {PALM_FACE} from './owner_play.js';
 import {command} from './command_feedback.js';
+import {quietHours} from './jrt_voice.js';
 
 export const IDS=['狗-1','狗-2'],NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
 export const HOLD={reach:30,half:13,chest:10,stand:32,lick:6.5};
@@ -17,7 +18,7 @@ const fwd=yaw=>({x:Math.sin(yaw),y:-Math.cos(yaw)});
 export function createCarry(ctx){
   const T=ctx.T,{fpv,cx,cy}=ctx;
   let phase='idle',age=0,clock=0,id='狗-1',token=null,other=null,ticket=null,halt=null,goal=null,spot=null,yaw=0;
-  let lap=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,lowerAsked=false;
+  let lap=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,lowerAsked=false,stepped=false;
   const L=new T.Vector3(),R=new T.Vector3(),cl=new T.Vector3(),cr=new T.Vector3(),tmp=new T.Vector3(),mid=new T.Vector3(),sr=new T.Vector3(),sl=new T.Vector3();
   const left={side:'L',target:L,weight:0,style:'cup'},right={side:'R',target:R,weight:0,style:'cup'};
   const gesture={carrying:true,phase:'',age:0,bend:0,weight:0,hand:0,target:null,normal:null,lean:0,upright:false,reaches:[],look:{x:0,y:0},face:undefined,view:null};
@@ -58,17 +59,24 @@ export function createCarry(ctx){
     if(b().isPlaying?.(dogId)&&b().guiding)return NAMES[dogId]+'正在帶路';
     ctx.stopPlay?.();
     (fpv.releaseOwner??fpv.stopOwner)?.call(fpv);
-    id=dogId;shownYaw=null;token={mood:'watch'};other=null;ticket=options.ticket||null;view=viewAt=null;drop=null;lap=0;sofa=null;
+    id=dogId;shownYaw=null;token={mood:'watch'};other=null;ticket=options.ticket||null;view=viewAt=null;lap=0;sofa=null;
     if(!b().playGo(id,null,[],0,token))return NAMES[id]+'現在不方便';
     b().playPose(token,{state:'stand'});
-    const stand=standPoint(owner,d);
-    spot={x:d.x,y:d.y};goal=stand.at;yaw=stand.yaw;
-    Object.assign(dog,{x:d.x,y:0,z:d.y,heading:d.heading,pitch:0});
-    halt=fpv.walkOwner?.(goal)||null;
-    set('walk');
+    Object.assign(dog,{y:0,pitch:0,k:0});
     if(ticket)ticket.stop=()=>cancel();
-    ticket?.progress?.('走向'+NAMES[id]);
+    if(!aim()){set('getdown');ticket?.progress?.('等'+NAMES[id]+'下來');}
     return null;
+  }
+  // Where she stands now decides where he kneels. False while she is up on a seat: she gets down first.
+  function aim(){
+    const d=b().poses.find(p=>p.id===id);
+    if(d.sofa||d.elevation>1)return false;
+    const stand=standPoint(fpv.playOwner,d);
+    spot={x:d.x,y:d.y};goal=stand.at;yaw=stand.yaw;
+    Object.assign(dog,{x:d.x,z:d.y,heading:d.heading});
+    halt=fpv.walkOwner?.(goal)||null;
+    set('walk');ticket?.progress?.('走向'+NAMES[id]);
+    return true;
   }
   // A place to kneel from, with her exactly in front of him; the side he is coming from first.
   function standPoint(owner,d){
@@ -82,8 +90,8 @@ export function createCarry(ctx){
   /** Put her down, at whatever stage this is. */
   function down(){
     if(phase==='idle')return '沒有抱著狗狗';
-    lowerAsked=true;
-    if(phase==='walk'||phase==='face')finish('cancel','取消了');
+    lowerAsked=true;stepped=false;
+    if(phase==='getdown'||phase==='walk'||phase==='face')finish('cancel','取消了');
     else if(phase==='kneel'){from={k:gesture.bend};set('abort');}
     return null;
   }
@@ -118,7 +126,7 @@ export function createCarry(ctx){
   }
   function watcher(){
     const o=IDS.find(x=>x!==id),d=b().poses.find(p=>p.id===o);
-    if(!d||b().isPlaying?.(o))return;
+    if(!d||b().isPlaying?.(o)||d.sofa||d.state==='rest'||quietHours())return;   // asleep or resting: left alone
     const f=fwd(yaw),p=b().playPoint({x:goal.x+f.x*8+f.y*55,y:goal.y+f.y*8-f.x*55});
     const t={};
     if(p&&b().playMove(o,p,80,t))other={id:o,token:t,sat:false};
@@ -152,6 +160,10 @@ export function createCarry(ctx){
     if(other&&!other.sat&&b().ownsMove(other.token)){
       const d=b().poses.find(p=>p.id===other.id);
       if(d.playArrived){other.sat=true;b().playPose(other.token,{state:'sit',heading:Math.atan2(here.y-d.y,here.x-d.x)});}
+    }
+    if(phase==='getdown'){
+      if(!aim()&&age>20)cancel(NAMES[id]+'下不來');
+      return;
     }
     if(phase==='walk'){
       const far=Math.hypot(owner.x-goal.x,owner.y-goal.y);
@@ -206,11 +218,14 @@ export function createCarry(ctx){
     else if(lowerAsked&&phase==='held'&&!fpv.seated){
       // Only where the floor in front of him is free; else turn until it is.
       const from0=Math.atan2(here.f.x,-here.f.y);
-      const turn=[0,.8,-.8,1.6,-1.6,2.4,-2.4,Math.PI].find(a=>{const g=fwd(from0+a);return ctx.free({x:owner.x+g.x*HOLD.reach,y:owner.y+g.y*HOLD.reach});});
+      const turn=roomAt(owner,from0);
       if(turn!==undefined){
         halt?.();halt=null;fpv.placeOwner({x:owner.x,y:owner.y,yaw:from0+turn});yaw=from0+turn;goal={x:owner.x,y:owner.y};
         lowerAsked=false;set('lower');ticket?.progress?.('放下'+NAMES[id]);
-      }else{lowerAsked=false;ctx.notice?.('這裡放不下，往空地走一步');}
+      }else if(!stepped){
+        // Hemmed in (just up from the sofa, say): he steps to the nearest place with room, then lowers.
+        stepped=true;const to=clearSpot(owner);if(to)halt=fpv.walkOwner?.(to)||null;
+      }else if(!fpv.walkPath){lowerAsked=false;ctx.notice?.('這裡放不下，往空地走一步');}
     }
 
     // His hands: under her belly, chest on his left and rump on his right.
@@ -226,8 +241,9 @@ export function createCarry(ctx){
       R.set(c.x+here.r.x*HOLD.half-cx,y,c.y+here.r.y*HOLD.half-cy);
       if(lapK>0){
         const s=rig(),p=lapPoint(s,mid);
-        L.lerp(tmp.set(p.x-here.r.x*8,p.y+BACK,p.z-here.r.y*8),lapK);
-        R.lerp(tmp.set(p.x+here.r.x*HOLD.half,p.y+1,p.z+here.r.y*HOLD.half),lapK);
+        // lapPoint is in plan cm; the hand targets are scene cm like L and R above.
+        L.lerp(tmp.set(p.x-here.r.x*8-cx,p.y+BACK,p.z-here.r.y*8-cy),lapK);
+        R.lerp(tmp.set(p.x+here.r.x*HOLD.half-cx,p.y+1,p.z+here.r.y*HOLD.half-cy),lapK);
       }
       left.style=lapK>.5?'rest':'cup';left.weight=right.weight=hands;
       gesture.reaches.push(left,right);
@@ -252,6 +268,17 @@ export function createCarry(ctx){
     gesture.upright=false;
     fpv.setPlayActor({gesture});
   }
+  // How far he must turn (from a0) for the floor in front of him to be free; undefined if nowhere is.
+  function roomAt(o,a0){
+    return [0,.8,-.8,1.6,-1.6,2.4,-2.4,Math.PI].find(a=>{const g=fwd(a0+a);return ctx.free({x:o.x+g.x*HOLD.reach,y:o.y+g.y*HOLD.reach});});
+  }
+  function clearSpot(o){
+    for(const r of [30,60,90,130])for(let i=0;i<12;i++){
+      const g=fwd(i*Math.PI/6),p={x:o.x+g.x*r,y:o.y+g.y*r};
+      if(ctx.free(p)&&roomAt(p,0)!==undefined)return p;
+    }
+    return null;
+  }
   function lapPoint(s,out){
     out.set(0,0,0);
     for(const n of ['upperlegl','upperlegr','lowerlegl','lowerlegr'])out.add(at(s[n],tmp));
@@ -265,7 +292,7 @@ export function createCarry(ctx){
       if(drop.visual){const r=ctx.groups.get(drop.id),u=ramp(drop.age/DROP);if(r){r.position.y=drop.y*(1-u*u);r.updateMatrixWorld?.(true);}return;}
       place(drop.id,drop.now);return;
     }
-    if(phase==='idle'||phase==='walk'||!token)return;
+    if(phase==='idle'||phase==='getdown'||phase==='walk'||!token)return;
     const s=rig();if(!s)return;
     const k=dog.k||0;
     if(k>0){
@@ -296,7 +323,11 @@ export function createCarry(ctx){
     if(d.visual){if(d.age>=DROP)drop=null;return;}
     const u=ramp(d.age/DROP);
     d.now={x:lerp(d.x,d.to.x,u),y:d.y*(1-u*u),z:lerp(d.z,d.to.y,u),heading:d.heading,pitch:-.25*Math.sin(Math.PI*u)};
-    if(!b()?.ownsMove(d.token)){drop=null;return;}
+    if(!b()?.ownsMove(d.token)){
+      // Her new command moves her; she still comes down over half a second, level again.
+      const r=ctx.groups.get(d.id);if(r)r.rotation.z=0;
+      drop={visual:true,age:0,id:d.id,y:d.now.y};return;
+    }
     b().playCarry?.(d.token,{x:d.now.x,y:d.now.z});
     if(d.age>=DROP){const r=ctx.groups.get(d.id);if(r){r.position.y=0;r.rotation.z=0;}b().playEnd(d.token);drop=null;}
   }

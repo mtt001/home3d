@@ -744,7 +744,7 @@ export function installGames({T,host,scene,groups,cx,cy,fpv,play,care,brain}){
   };
   const games=createGames({T,fpv,brain,groups,cx,cy,
     // His own ball game (the one the page opens with) just ends, with no failure note.
-    stopOthers:()=>{if(fpv.openingGame)play?.giveWay?.();else play?.dropOwn?.();play?.game?.stop();care?.care.cancel();},
+    stopOthers:()=>{if(fpv.openingGame)play?.giveWay?.();else play?.dropOwn?.();play?.game?.stop();care?.care.cancel();care?.carry?.cancel();},
     busy:()=>play?.game?.phase?'陪狗玩':care?.care.active?'照護':fpv.ownerActivity?'生活':'',
     resume:()=>{},
     say:text=>{words.textContent=text;words.hidden=!text;},

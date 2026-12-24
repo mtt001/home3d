@@ -6,10 +6,13 @@ import {cardActions} from './tap_card.js';
 import {makeDogBrain} from './dog_brain.js';
 import {makeDogRig} from './dog_rig.js';
 import {createBus} from './command_feedback.js';
+import {seatPose} from './fpv_seats.js';
 
 const skip=!process.env.HOME3D_THREE_MODULE&&'Set HOME3D_THREE_MODULE to a Three.js module path';
 const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
 const ID=['狗-1','狗-2'];
+// The page draws around the middle of the plan: scene = plan - (CX, CY).
+const CX=600,CY=280;
 let loaded;
 async function assets(){
   if(loaded)return loaded;
@@ -24,7 +27,7 @@ async function assets(){
   return loaded={T,avatar,glb};
 }
 // The real brain, dog rigs and owner; he walks at 100 cm/s. Frames run as on the page.
-async function world(){
+async function world(seats='daybed'){
   const {T,avatar,glb}=await assets();
   const brain=makeDogBrain(model,model.furniture.map(f=>({...f})));brain.setLivingRoom({hour:10});
   const groups=new Map(),rigs=new Map();
@@ -37,22 +40,25 @@ async function world(){
   const fpv={active:true,get playOwner(){return {...owner};},get walkPath(){return goal?[goal]:null;},get avatarRoot(){return avatar.root;},
     get ownerActivity(){return activity;},get seated(){return seated;},ownerSettling:null,
     walkOwner(p){goal={...p};return ()=>{goal=null;};},placeOwner(p){Object.assign(owner,p);goal=null;},
-    releaseOwner(){seated=false;sitting=null;},setPlayActor(a){gesture=a?.gesture??null;},
-    sitAt(item){goal={x:item.x-item.w/2-20,y:item.y};sitting=item;return true;}};
+    // Standing up puts him back where he was before he sat (fpv_events standUp).
+    releaseOwner(){if(seated&&sitting)Object.assign(owner,sitting.safe);seated=false;sitting=null;},setPlayActor(a){gesture=a?.gesture??null;},
+    sitAt(item){
+      // Where the page sits him (fpv_seats.js), after walking there.
+      const at=seatPose(item,0,0,owner);goal={x:at.x,y:at.y};sitting={...at,safe:{x:item.x-item.w/2-20,y:item.y}};return true;}};
   const free=p=>{const q=brain.playPoint(p);return !!q&&Math.hypot(q.x-p.x,q.y-p.y)<22;};
-  const carry=createCarry({T,fpv,brain:()=>brain,groups,cx:0,cy:0,free,sofa:()=>model.furniture.find(f=>f.category==='daybed')});
+  const carry=createCarry({T,fpv,brain:()=>brain,groups,cx:CX,cy:CY,free,sofa:()=>model.furniture.find(f=>f.category===seats)});
   let walked=0;
   const tick=(dt=1/30)=>{
     brain.update(dt);
-    for(const p of brain.poses){const r=groups.get(p.id);r.position.y=p.elevation||0;rigs.get(p.id).update(dt,{...p});}
+    for(const p of brain.poses){rigs.get(p.id).update(dt,{...p});groups.get(p.id).position.set(p.x-CX,p.elevation||0,p.y-CY);}
     carry.tick(dt);
     walking=false;
     if(goal){
       const dx=goal.x-owner.x,dy=goal.y-owner.y,n=Math.hypot(dx,dy);
-      if(n<100*dt){Object.assign(owner,goal);goal=null;if(sitting)seated=true;}
+      if(n<100*dt){Object.assign(owner,goal);goal=null;if(sitting){seated=true;owner.yaw=sitting.yaw;}}
       else{owner.x+=dx/n*100*dt;owner.y+=dy/n*100*dt;owner.yaw=Math.atan2(dx,-dy);walked+=100*dt;walking=true;}
     }
-    avatar.update({x:owner.x,y:seated?40:0,z:owner.y,yaw:gesture?.turn?.(owner.yaw,dt)??owner.yaw,visible:true,dt,dogs:[],play:gesture,walking,walkDistance:walked,seated});
+    avatar.update({x:owner.x-CX,y:seated?sitting.seatOffset+40:0,seatOffset:seated?sitting.seatOffset:0,z:owner.y-CY,yaw:gesture?.turn?.(owner.yaw,dt)??owner.yaw,visible:true,dt,dogs:[],play:gesture,walking,walkDistance:walked,seated});
     carry.render();
   };
   tick();
@@ -103,12 +109,16 @@ test('pick up, hold, walk, sit on the sofa with her and put her down: both dogs'
     // He walks a few steps with her.
     w.walk({x:w.owner.x-60,y:w.owner.y+40});run(w,1.2,watch);
     assert.equal(w.carry.phase,'held');
-    assert.ok(Math.hypot(dogAt(w,id).x-w.owner.x,dogAt(w,id).z-w.owner.y)<50,'she comes with him');
+    assert.ok(Math.hypot(dogAt(w,id).x+CX-w.owner.x,dogAt(w,id).z+CY-w.owner.y)<50,'she comes with him');
     for(const g of Object.values(gap(w,id)))assert.ok(g<3,'walking, hand '+g.toFixed(1)+' cm off');
     run(w,1);
     last.copy(dogAt(w,id));
     assert.equal(w.carry.sit(),null);
-    until(w,'lap',watch);run(w,2,watch);
+    // Both hands stay on her all the way down and for as long as he sits.
+    let frame=0;
+    const onHer=()=>{watch();if(frame++%6)return;
+      for(const [side,g] of Object.entries(gap(w,id)))assert.ok(g<4,id+' '+w.carry.phase+', '+side+' hand '+g.toFixed(1)+' cm off');};
+    until(w,'lap',onHer);run(w,15,onHer);
     const lap=dogAt(w,id).y;
     assert.ok(lap>35&&lap<80,'on his lap: '+lap);
     assert.equal(w.carry.down(),null);
@@ -149,4 +159,44 @@ test('one dog at a time, and the tap card offers 抱起 or 放下',()=>{
   const dog={category:'dog'};
   assert.equal(cardActions(dog)[0][0],'抱起');
   assert.equal(cardActions(dog,{holding:true})[0][0],'放下');
+});
+
+// Follows one dog frame by frame: the largest step she takes, and the largest step up or down.
+function follow(w,id){
+  const last=dogAt(w,id).clone(),most={step:0,up:0};
+  return {most,each(){const p=dogAt(w,id);most.step=Math.max(most.step,p.distanceTo(last));most.up=Math.max(most.up,Math.abs(p.y-last.y));last.copy(p);}};
+}
+
+test('a dog on a seat gets down first and does not jump back to it',{skip},async()=>{
+  const w=await world(),id='狗-1';
+  w.brain.requestSofa(id);
+  const her=()=>w.brain.poses.find(p=>p.id===id);
+  for(let i=0;i<1800&&!(her().elevation>20);i++)w.tick();
+  assert.ok(her().elevation>20,'she got on the seat');
+  run(w,1);
+  const f=follow(w,id);
+  assert.equal(w.carry.start(id),null);
+  assert.equal(w.carry.phase,'getdown');
+  until(w,'held',f.each);run(w,1,f.each);
+  // Her own hop off the seat is about 10 cm a frame; going back up to it would be the whole 40.
+  assert.ok(f.most.up<12&&f.most.step<14,'jumped '+f.most.step.toFixed(1)+' ('+f.most.up.toFixed(1)+' up)');
+});
+
+test('another command while he holds her: she comes down, she is not dropped a metre at once',{skip},async()=>{
+  const w=await world(),id='狗-1';
+  w.carry.start(id);until(w,'held');run(w,1);
+  const f=follow(w,id);
+  w.carry.cancel();
+  const d=w.brain.poses.find(p=>p.id===id);
+  w.brain.playMove(id,w.brain.playPoint({x:d.x-80,y:d.y}),90);
+  run(w,1.5,f.each);
+  assert.ok(f.most.up<14,'dropped '+f.most.up.toFixed(1)+' cm in one frame');
+  assert.ok(Math.abs(dogAt(w,id).y)<.5,'left at height '+dogAt(w,id).y.toFixed(1));
+});
+
+test('picking one up at night leaves the other alone',{skip},async t=>{
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-25T23:00:00+08:00')});
+  const w=await world();
+  w.carry.start('狗-1');until(w,'held');run(w,3);
+  assert.ok(!w.brain.isPlaying('狗-2'),'莎拉 was woken');
 });
