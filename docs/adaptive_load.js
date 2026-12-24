@@ -5,11 +5,16 @@
 //   pacing  While a finger, mouse or key is active every frame runs. When he only
 //           watches, a steady 30 pictures a second keep the device cool. A tight
 //           device rests soon, one with room to spare only after a while.
+//           A window left behind other work slows further: the Mac app once kept a
+//           whole core busy for 22 hours that way (12/24).
 export const load={strain:0};
 const EVENTS=['pointerdown','pointermove','pointerup','pointercancel','wheel','keydown','touchstart','touchmove'];
 
-export function createPacer({touch=false,target=null,clock=()=>performance.now()}={}){
-  let input=clock(),last=0,paced=false,settle=false,avg=0,over=0,under=0,cool=2500,falls=0;
+const AWAY=15000,FORGOTTEN=300000;
+
+export function createPacer({touch=false,target=null,clock=()=>performance.now(),
+  focused=()=>globalThis.document?.hasFocus?.()!==false}={}){
+  let input=clock(),last=0,paced=false,settle=false,avg=0,over=0,under=0,cool=2500,falls=0,left=null;
   const down=new Set();
   load.strain=0;
   function note(event){
@@ -26,9 +31,12 @@ export function createPacer({touch=false,target=null,clock=()=>performance.now()
     /** True: leave the last picture up and do no work this time. */
     skip(now,allowed=true){
       const quiet=down.size?0:clock()-input;
-      const rest=allowed&&quiet>(load.strain?1500:touch?20000:Infinity);
+      if(focused()||down.size)left=null;else left??=clock();
+      const away=left===null?0:Math.min(quiet,clock()-left);
+      const rest=allowed&&(quiet>(load.strain?1500:touch?20000:60000)||away>AWAY);
+      const gap=away>FORGOTTEN?123:away>AWAY?65:29;   // 8, 15 or 30 pictures a second
       if(rest!==paced){paced=rest;settle=true;}
-      if(paced&&now-last<29)return true;
+      if(paced&&now-last<gap)return true;
       last=now;
       return false;
     },
