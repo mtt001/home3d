@@ -1,3 +1,5 @@
+// How far lamp light wraps round skin: WRAP on the edge-on parts, TURN added towards the lamp.
+const WRAP='.42',TURN='.165';
 // Layer room light over the model's own skin, markings and custom roughness.
 // Reconstruct world position after skinning, so moving limbs use the same
 // window and lamp directions as the floor. No additional geometry or lights.
@@ -19,7 +21,7 @@ export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{v
     seen.add(material);
     const previous=material.onBeforeCompile;
     const key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v3':'/room-owner-v5');
+    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v3':'/room-owner-v6');
     material.onBeforeCompile=function(shader,renderer){
       previous.call(this,shader,renderer);
       if(!shader.fragmentShader.includes('#include <opaque_fragment>'))return;
@@ -41,8 +43,31 @@ export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{v
         : 'smoothstep(.04,.23,diffuseColor.r-diffuseColor.b)';
       Object.assign(shader.uniforms,{portraitDesk:source,portraitOrigin:origin,portraitMap:{value:gi.map},portraitPower:gi.power,
         portraitOn:hours.hourOn,portraitNight:hours.hourNight,portraitKey:hours.hourKey});
+      // A lamp close to one side lit half his face and left the rest brown, with
+      // a ragged edge along every bump of the scan. Skin takes the same lamps
+      // wrapped round it, so the far side stays at two thirds or more.
+      const soft=dog?'0.':material.userData.portraitShader?(portrait?'step(-.5,detail.w)':'0.'):skin;
       shader.fragmentShader='uniform float portraitOn,portraitNight; uniform vec3 portraitKey; uniform vec4 portraitDesk; uniform vec2 portraitOrigin; uniform sampler2D portraitMap; uniform vec3 portraitPower;\n'+
-        shader.fragmentShader.replace('#include <opaque_fragment>',`
+        shader.fragmentShader.replace('#include <lights_fragment_end>',`
+        float softSkin=portraitOn*(${soft});
+        if(softSkin>0.){
+          vec3 wrapped=vec3(0.);
+          #if NUM_DIR_LIGHTS>0
+            for(int i=0;i<NUM_DIR_LIGHTS;i++){
+              getDirectionalLightInfo(directionalLights[i],directLight);
+              wrapped+=directLight.color*(${WRAP}+${TURN}*dot(geometryNormal,directLight.direction));
+            }
+          #endif
+          #if NUM_POINT_LIGHTS>0
+            for(int i=0;i<NUM_POINT_LIGHTS;i++){
+              getPointLightInfo(pointLights[i],geometryPosition,directLight);
+              wrapped+=directLight.color*(${WRAP}+${TURN}*dot(geometryNormal,directLight.direction));
+            }
+          #endif
+          reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,wrapped*diffuseColor.rgb*RECIPROCAL_PI,softSkin);
+          reflectedLight.directSpecular*=1.-.7*softSkin;
+        }
+        #include <lights_fragment_end>`).replace('#include <opaque_fragment>',`
         if(portraitPower.x+portraitPower.y>.001){
           vec3 pos=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;
           vec3 n=normalize((vec4(normal,0.)*viewMatrix).xyz);
@@ -109,19 +134,16 @@ export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{v
           outgoingLight+=pool*vec3(1.,.41,.135)*side*(1.+.52*side)*sheenGain*
             (${dog?'3.1':'2.15'}*diffuseColor.rgb+.34+.88*fibre);
         }
-        // At night his face is lit from the side of his room's lamp and shaded on
-        // the other. Lamps hang above, so what tips upward (lids, forehead) is
-        // held back and never outshines his cheeks.
+        // At night his face keeps a little warm fill, more on the lamp's side.
         float nightFace=portraitOn*portraitNight*${dog?'0.':face.replace('skin',skin)};
         if(nightFace>0.){
           vec3 at=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;
           vec3 world=normalize((vec4(normal,0.)*viewMatrix).xyz);
           vec3 toLamp=portraitKey-vec3(at.x+portraitOrigin.x,at.y,at.z+portraitOrigin.y);
           toLamp.y*=.25;
-          float side=smoothstep(-.55,.85,dot(world,normalize(toLamp)));
-          float up=smoothstep(-.1,.65,world.y);
-          outgoingLight*=1.-nightFace*(.16*(1.-side)+.2*up);
-          outgoingLight+=diffuseColor.rgb*vec3(.95,.8,.66)*nightFace*(.1+.3*side)*(1.-.55*up);
+          float side=smoothstep(-.85,.85,dot(world,normalize(toLamp)));
+          float up=smoothstep(.1,.75,world.y);
+          outgoingLight+=diffuseColor.rgb*vec3(.95,.82,.7)*nightFace*(.06+.06*side)*(1.-.7*up);
         }
         #include <opaque_fragment>`);
     };
