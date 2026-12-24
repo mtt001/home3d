@@ -1536,10 +1536,19 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       if(age>=0){
         const clearance=age<.8?3.6*Math.sin(Math.PI*Math.sqrt(age/.8)):0;
         for(const {hip,front} of legs){
-          if(pose.activity==='stretch'&&!front){
-            hip.position.x-=legLen[2]*Math.sin(hip.rotation.z)*(1-smoothstep(.5,1.1,age));
-          }else if(!front||pose.activity!=='scratch')hip.position.y+=clearance;
+          if(pose.activity==='stretch'&&!front)continue;
+          if(!front||pose.activity!=='scratch')hip.position.y+=clearance;
         }
+        // The bow keeps the hind paws where they stood: the body tips and the hips go up and
+        // forward over them, instead of the pads skating back (2.3 cm in a tenth of a second).
+        if(pose.activity==='stretch')legs.forEach((leg,i)=>{
+          if(leg.front)return;
+          const {hip}=leg,rest=restPaw[i];
+          hip.updateMatrix();body.updateMatrix();
+          paw.set(rest.x-baseHip[i].x,-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(body.matrix);
+          const x=rest.x-paw.x,y=rest.y-paw.y,c=Math.cos(body.rotation.z),n=Math.sin(body.rotation.z);
+          hip.position.x+=x*c+y*n;hip.position.y+=y*c-x*n;
+        });
       }
       if(pose.activity==='scratch'){
         const gap=root.matrixWorld.elements[13]-minLegY(body);
