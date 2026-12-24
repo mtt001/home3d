@@ -1,8 +1,6 @@
 // 「可以這樣說」: eight things worth saying right now (the room, the hour, the dogs asleep or not,
 // out on a walk). One tap says it. Shown by nl_command.js in the voice box and the command panel.
-import {night} from './activity_plan.js';
 
-const DOG=/瑪吉|莎拉|狗|牠|丟球|餵/;
 const ROOM={'廚房':['煮飯','泡咖啡'],'客廳':['看電視','丟球'],'後陽台':['澆花'],'陽台':['澆花'],'浴廁':['刷牙'],
   '和室':['打太極','拉上窗簾'],'臥室':['睡覺','關燈'],'餐廳':['主人吃飯','洗碗']};
 // Whole sentences that run as they stand; one of each hour shows that several go in one breath.
@@ -21,7 +19,7 @@ export function examples({now=Date.now(),room='',walking=false}={}){
   const hour=new Date(now+8*3600000).getUTCHours();
   const usual=(HOURS.findLast(([from])=>hour>=from)??HOURS.at(-1))[1];
   return [...new Set([...ROOM[room]??[],...usual,...HOURS.at(-1)[1]])]
-    .filter(text=>!night(now)||!DOG.test(text)).slice(0,8);
+    .slice(0,8);
 }
 
 /** The list beside the voice box: a small card, closed by any choice. */

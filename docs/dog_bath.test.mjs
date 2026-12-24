@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createBath,createBathProps,plan,quietHour,QUIET,TUB,SPOT,WATCH,DOOR} from './dog_bath.js';
+import {createBath,createBathProps,plan,quietHour,TUB,SPOT,WATCH,DOOR} from './dog_bath.js';
 import {makeDogBrain} from './dog_brain.js';
 import {createBus} from './command_feedback.js';
 import {createDogPlay} from './dog_play.js';
@@ -102,23 +102,21 @@ test('walking him away breaks it off',()=>{
   assert.ok(!w.bath.active);assertOut(w);
 });
 
-test('quiet hours 21:00-06:00: no bath, no dryer, and it says why',()=>{
+test('asked for at night a bath and a blow-dry are done (owner 12/25)',()=>{
   for(let h=0;h<24;h++)assert.equal(quietHour(h),h>=21||h<6,'hour '+h);
-  for(const kind of ['bath','dry']){
-    const w=world({hour:22});
-    assert.equal(w.bath.start(kind,{dog:ID[0]}),QUIET);
-    assert.ok(!w.bath.active&&!w.brain.isPlaying(ID[0]));
+  for(const hour of [22,2])for(const kind of ['bath','dry']){
+    const w=world({hour});
+    assert.equal(w.bath.start(kind,{dog:ID[0]}),'',kind+' at '+hour);
+    assert.ok(w.bath.active);
   }
 });
 
-test('21:00 passing in the middle of a bath stops it: the water and the dryer are put away',()=>{
+test('21:00 passing in the middle of a bath does not stop it',()=>{
   for(const [kind,step] of [['bath','lather'],['dry','blow'],['bath','lead']]){
     const w=world({hour:20,was:'read'});
     assert.equal(w.bath.start(kind,{dog:ID[0]}),'');
     until(w,step);w.clock(21);w.tick();
-    assert.ok(!w.bath.active,kind+' still running at 21:00 in '+step);
-    assert.equal(w.shown.on,false);assert.deepEqual(w.resumed,[]);
-    assertOut(w);
+    assert.ok(w.bath.active,kind+' stopped at 21:00 in '+step);
   }
 });
 

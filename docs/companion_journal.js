@@ -1,4 +1,4 @@
-import {captureView,quietReason,reelFrames,createReelPlayer} from './life_timeline.js';
+import {captureView,reelFrames,createReelPlayer} from './life_timeline.js';
 import {cameraChoice} from './camera_choice.js';
 
 const key='home3d.companion.today.v1';
@@ -144,9 +144,6 @@ export function createEnactor(ctx,{camera=cameraChoice,doc=globalThis.document,n
     stop(){endOwnWalk();restore();},
     /** Returns null, or a function that says when the picture is the one asked for. */
     enact(e,notice){
-      const local=new Date(now()+8*3600000);
-      const reason=quietReason(e.kind,local.getUTCHours()*60+local.getUTCMinutes());
-      if(reason){notice(reason);return null;}
       if(!e.command){notice('這筆舊記錄沒有可重演的活動');return null;}
       if(e.kind==='walk'||!walking()){if(e.kind!=='walk')endOwnWalk();return begin(e,notice);}
       // Out on a walk nothing indoors can start: come home first.

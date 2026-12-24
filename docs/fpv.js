@@ -8,7 +8,7 @@ import {createLife,station,direct,storyAt,looking} from './owner_life.js';
 import {createWander} from './owner_wander.js';
 import {createAfterSet,lifeSteps} from './after_set.js';
 import {DAILY} from './life_daily.js';
-import {allowed,taipeiHour,whyNot,houseStation} from './life_house.js';
+import {refused,taipeiHour,whyNot,houseStation} from './life_house.js';
 import {houseLife} from './life_house_fx.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,createCloseShots,closeAllowed,createReturn,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
@@ -1553,7 +1553,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         if(!active)return t.fail('請先進入室內走動');
         if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();
         if(workout.phase!=='off')stopWorkout();
-        if(!allowed(id,taipeiHour(Date.now())))return t.fail(whyNot(id));
+        if(refused(id))return t.fail(whyNot());
         if(journey.phase!=='idle')return t.fail('主人正在外面，回家後再做');
         if(cardboard?.isActive())return t.fail('VR 觀看中，結束後再做家事');
         if(!life.ask(id))return t.fail('主人走不到那裡，請先移開通道上的東西');

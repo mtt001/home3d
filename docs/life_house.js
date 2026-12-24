@@ -45,13 +45,12 @@ export const sceneOf = (kind) => kind === 'meal' ? 'feed' : Object.hasOwn(DISHES
 export const isHouse = (id) => Object.hasOwn(HOUSE, id);
 /** Is it raining on the balcony? index.html answers from the weather; no weather, no rain. */
 export const raining = () => !!globalThis.__homeRain?.();
-/** May he do it now? The vacuum is silent from 21:00 to 7:00; no washing goes out in the rain (it may come in). */
+/** Would he do it of his own accord now? Not the vacuum from 21:00 to 7:00; no washing goes out in the rain. */
 export const allowed = (id, hour, wet = raining()) => !(HOUSE[id]?.dry && wet) &&
   (!HOUSE[id]?.hours || hour >= HOUSE[id].hours[0] && hour < HOUSE[id].hours[1]);
-/** Why not, in the words he is told. */
-export const whyNot = (id, hour = taipeiHour(Date.now())) => HOUSE[id]?.dry && raining() ? '下雨了，衣服先不晾' :
-  id === 'vacuum' ? '晚上 9 點到早上 7 點不吸地板，怕吵到鄰居' :
-  hour < HOUSE[id]?.hours?.[0] ? '天還沒亮，衣服 6 點以後再說' : '太晚了，衣服明天再說';
+/** What still stops a job the owner asks for (at any hour): washing does not go out in the rain. */
+export const refused = (id, wet = raining()) => !!HOUSE[id]?.dry && wet;
+export const whyNot = () => '下雨了，衣服先不晾';
 export const taipeiHour = (ms) => { const d = new Date(ms + 8 * 3600000); return d.getUTCHours() + d.getUTCMinutes() / 60; };
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);

@@ -7,7 +7,6 @@ import {outfitChoice} from './outfit_choice.js';
 import {installBath,quietHour} from './dog_bath.js';
 
 export const IDS=['狗-1','狗-2'];
-export const QUIET_CARE='晚上 9 點到早上 6 點不梳毛、不擦腳，讓狗狗睡覺';
 const NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
 export const ROOM=60;                        // cm between two dogs, middle to middle
 export const REACH=64;                       // cm from his knees to the middle of the dog
@@ -193,11 +192,9 @@ export function createCare(ctx,props=null){
 
   function start(what,options={}){
     const b=ctx.brain(),fpv=ctx.fpv,list=options.dogs??IDS;
-    if(what!=='home'&&what!=='greet'&&quiet())return QUIET_CARE;
     if(!fpv.playOwner||!b?.playMove||b.guiding)return '請先回到室內';
     const here=list.filter(id=>pose(id));
     if(!here.length)return '狗狗目前不在場';
-    const why=here.map(id=>b.refusal?.(id)).find(Boolean);if(why)return why;
     end('cancel');ctx.stopPlay?.();(fpv.releaseOwner??fpv.stopOwner)?.call(fpv);drinking=null;
     kind=what;wet=!!options.wet;dogs=here;knelt={x:fpv.playOwner.x,y:fpv.playOwner.y};kneel=0;total=0;
     afterLife=options.resume??true;out.view=null;
@@ -252,8 +249,6 @@ export function createCare(ctx,props=null){
       else if(age>25)end('fail','主人還在'+holding+'，請稍後再試');
       return;
     }
-    // The wipe on coming home from a late walk is short and quiet; grooming on request waits for morning.
-    if(kind!=='home'&&kind!=='greet'&&quiet())return end('fail',QUIET_CARE);
     total+=dt;
     if(total>120)return end('fail','花太久了，先到這裡');
     // Someone else took him or a dog: give way at once.
@@ -545,7 +540,6 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
     wash.bath.cancel();
     const label=(dogs.length>1?'兩隻狗':NAMES[dogs[0]])+' → '+({brush:'梳毛',wipe:'擦腳',home:'回家照護',greet:'歡迎回家'})[what];
     return command('care',label,t=>{
-      if(what!=='home'&&what!=='greet'&&quietHour(wash.hour()))return t.fail(QUIET_CARE);
       if(!fpv.active)fpv.setActive(true,{avatar:true});
       if(!fpv.active)return t.fail('請先進入走動模式');
       // The first frames indoors have no owner yet.

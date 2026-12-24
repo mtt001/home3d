@@ -1,0 +1,44 @@
+// Owner 12/25: 「如果是user點擊要求做的， 不受時間約束， 任何時間都可以」. Hours only decide what is done unasked.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createLife,storyDay} from './owner_life.js';
+import {HOUSE,allowed,refused} from './life_house.js';
+import {episodes,add,edited} from './day_edits.js';
+
+const at=hour=>Date.UTC(2026,11,25)+(hour-8)*3600000;
+globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};
+const make=clock=>createLife({host:{append(){},dataset:{}},begin:()=>({}),stop(){},clock});
+const IDS=[...new Set([...storyDay.map(r=>r[1]),...Object.keys(HOUSE),'water','towel','drink'])];
+
+test('every scene he can be asked for starts at 22:30 and 02:00',()=>{
+  for(const hour of [22.5,2])for(const id of IDS){
+    const life=make(()=>at(hour));
+    assert.equal(life.ask(id),!refused(id,false),id+' at '+hour);
+  }
+});
+
+test('only rain still stops a job that is asked for, whatever the hour',()=>{
+  for(const id of Object.keys(HOUSE)){
+    assert.equal(refused(id,false),false,id);
+    assert.equal(refused(id,true),!!HOUSE[id].dry,id);
+  }
+});
+
+test('of his own accord nothing has changed: no vacuuming or washing out at night',()=>{
+  for(const hour of [22,2]){
+    assert.equal(allowed('vacuum',hour,false),false);
+    assert.equal(allowed('laundry',hour,false),false);
+    assert.equal(allowed('takein',hour,false),false);
+  }
+});
+
+test('a row the owner timed himself is marked asked; the timetable is not',()=>{
+  const data=new Map();
+  globalThis.localStorage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  try{
+    add('vacuum','吸地板',2,at(1));
+    const rows=edited(storyDay,at(1));
+    assert.deepEqual(rows.filter(r=>r.asked).map(r=>[r[0],r[1]]),[[2,'vacuum']]);
+    assert.equal(episodes(storyDay,at(1)).filter(e=>e.set).length,1);
+  }finally{delete globalThis.localStorage;}
+});

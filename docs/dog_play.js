@@ -431,6 +431,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         if(!context().enabled)return t.fail('現在不能玩：主人正在忙或畫面不在室內，請等一下再試');
         if(action==='touch'&&touch.dataset.id!==id)return t.fail('請先靠近狗狗');
         if(action!=='touch')who.value=id;
+        // Asked while he is in bed: he gets up for it (a call leaves him lying).
+        if(action!=='stop'&&action!=='call'&&/^(?:sleep|wake)$/.test(fpv.ownerActivity?.id))fpv.releaseOwner?.();
         // Too tight to throw from here (beside the desk): he steps into the open first.
         if(action==='fetch'&&context().enabled&&stepThenThrow({brain:context().brain,fpv,canFetch:game.canFetch,task:t,then:()=>run(action)}))return;
         run(action);

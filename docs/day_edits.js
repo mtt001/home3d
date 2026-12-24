@@ -54,7 +54,8 @@ export function edited(base,ms=Date.now()){
   const {changes,added}=read(ms);
   let rows=base;
   if(added.length||Object.keys(changes).length){
-    rows=episodes(base,ms).filter(e=>!e.skip).map(e=>e.row);
+    // `asked`: he put it there or timed it himself, so it runs at any hour.
+    rows=episodes(base,ms).filter(e=>!e.skip).map(e=>e.set?Object.assign([...e.row],{asked:true}):e.row);
     if(!rows.length)rows=base;
   }
   cache={day,version,base,rows};

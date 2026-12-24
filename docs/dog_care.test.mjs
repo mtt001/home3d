@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createCare,plan,timings,IDS,REACH,KNEEL,QUIET_CARE} from './dog_care.js';
+import {createCare,plan,timings,IDS,REACH,KNEEL} from './dog_care.js';
 import {parse} from './nl_grammar.js';
 import {intent} from './voice_intent.js';
 
@@ -161,19 +161,17 @@ test('drinking after care in a meal window does not use up the meal',()=>{
   assert.deepEqual([...fed].sort(),IDS,'a dog was counted as fed by drinking');
 });
 
-test('梳毛 and 擦腳 wait for morning; the wipe after a late walk is still done',()=>{
+test('梳毛 and 擦腳 asked for at night are done, and 21:00 does not stop them (owner 12/25)',()=>{
   for(const kind of ['brush','wipe']){
-    for(const hour of [21,23,5]){
+    for(const hour of [21,23,2,5]){
       const w=world({hour});
-      assert.equal(w.care.start(kind),QUIET_CARE,kind+' at '+hour);assert.ok(!w.care.active);
+      assert.equal(w.care.start(kind),'',kind+' at '+hour);assert.ok(w.care.active);
     }
-    // 21:00 passes in the middle of it.
     const w=world({hour:20});
     assert.equal(w.care.start(kind),'');
     for(let i=0;i<60;i++)w.tick();
     assert.ok(w.care.active);w.clock(21);w.tick();
-    assert.ok(!w.care.active,kind+' went on past 21:00');
-    for(const d of w.poses)assert.equal(d.token,null);
+    assert.ok(w.care.active,kind+' stopped at 21:00');
   }
   const home=world({hour:22});
   assert.equal(home.care.start('home'),'');
