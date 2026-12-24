@@ -1294,6 +1294,8 @@ floorFinishByRoom.forEach((finish,index)=>{
   strip.name='牆下補縫';strip.receiveShadow=true;strip.raycast=()=>{};scene.add(strip);
 });
 const wallMat = indoorLight?.wall ?? new THREE.MeshLambertMaterial({color:'#fbfaf7'});
+const wallTileLayer = await loadOptional('./wall_tile.js');
+const wallTileMaterials = wallTileLayer?.createWallTileMaterials?.(THREE, wallMat, M.rooms, cx, cy);
 const lowMat = new THREE.MeshLambertMaterial({color:'#c9ced6'});
 const wallMeshes = [];
 let neighborUnits;
@@ -1329,7 +1331,9 @@ function isExteriorWall(w) {
 for (const w of M.walls) {
   const dx=w.x1-w.x0, dy=w.y1-w.y0, L=Math.hypot(dx,dy); if (L < 1) continue;
   const geo = new THREE.BoxGeometry(L + w.t*0.0, 1, w.t);
-  const mesh = new THREE.Mesh(geo, w.h < 200 ? lowMat : wallMat);
+  const wallTile = wallTileMaterials?.forWall?.(w,w.h < 200 ? lowMat : wallMat);
+  const mesh = new THREE.Mesh(geo, wallTile?.material ?? (w.h < 200 ? lowMat : wallMat));
+  if (wallTile) mesh.onBeforeRender = wallTile.keepLocalTransform;
   mesh.position.set((w.x0+w.x1)/2-cx, 0, (w.y0+w.y1)/2-cy);
   mesh.rotation.y = -Math.atan2(dy, dx);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -3733,6 +3737,7 @@ const exteriorWallMaterials = new Map();
 for (const mesh of [...wallMeshes.filter(mesh => mesh.userData.exterior && !entryMeshes.includes(mesh)), ...exteriorOpeningHeaders]) {
   const original = mesh.material;
   const isolated = original.clone();
+  wallTileMaterials?.copyFinish?.(original,isolated);
   mesh.material = isolated;
   exteriorWallMaterials.set(mesh, {original, isolated, castShadow:mesh.castShadow});
 }
