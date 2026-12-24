@@ -1773,8 +1773,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const setAction = (name, cut) => {
     const next = actions[name];
     if (!next) return;
-    // Cut: no clip is left fading out, least of all the sitting one, which would hold both shoes in the air.
-    if (cut) { mixer.stopAllAction(); activeAction = null; }
+    // Cut: the sitting clip is not left fading out, or it would hold both shoes in the air.
+    if (cut && actions.sit && actions.sit !== next && actions.sit.isRunning()) {
+      actions.sit.stop(); activeAction?.stop(); next.reset().play(); activeAction = next; return;
+    }
     if (next === activeAction) return;
     next.reset().play();
     if (activeAction) next.crossFadeFrom(activeAction, (next===actions.sit||activeAction===actions.sit)?(atTable?TABLE_SIT_TIME:SIT_TIME):0.25, true);
@@ -1834,7 +1836,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           cacheFootVertices(model);
           gait = createAvatarGait({ THREE, model, bones, root });
           if(gait.ready)playPose=createPlayPose(THREE,root,gait.parts,gait);
-          if(playPose?.arms)playPose.arms.stoop=gait.stoop;
+          if(playPose?.arms){playPose.arms.stoop=gait.stoop;}
           if (gltf.animations?.length) {
             mixer = new THREE.AnimationMixer(model);
             const named = gltf.animations.map((clip) => [clip.name.toLowerCase(), mixer.clipAction(clip)]);
@@ -2317,6 +2319,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     // Before anything that needs the hands, so that it takes them over from here.
     if (ease.g > 0 && ease.k > 0 && ease.gesture !== 'window' && playPose?.arms) gesture(ease.gesture, ease.g * ease.k);
+    if(playPose?.arms)playPose.arms.onFeet=!seated;
     playPose?.apply(playNow);
     // Use the same support blend as the torso. The last 0.3 seconds
     // used to uncurl the fingers fully, then snap to the idle grip one
