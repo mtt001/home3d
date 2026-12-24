@@ -96,3 +96,35 @@ test('a paused stretch can be demonstrated and retains its countdown',()=>{
   assert.ok(s.count<remaining);
   assert.equal(s.area,'stretch');
 });
+
+test('demo restores the current rep and timed countdown on exit or completion',()=>{
+  for(const [set,id,seconds] of [['core-set','kneeTouch',30],['warmup-set','warmMarch',150],['stretch-area-set',null,20]]){
+    for(const manual of [true,false]){
+      const ex=start(set);
+      if(id && ex.routine[0].id!==id) assert.ok(ex.goTo(id));
+      const {count,move,seconds:at}=tick(ex,seconds*20);
+      assert.ok(at>10);
+      assert.ok(ex.coach('slow'));
+      tick(ex,10);
+      if(manual) assert.ok(ex.coach('normal'));
+      else for(let i=0;i<800 && ex.state.playback.rate===.5;i++) ex.update(.05);
+      const s=ex.update(0);
+      assert.equal(s.playback.rate,1);
+      assert.equal(s.move,move);
+      assert.equal(s.count,count);
+      assert.equal(s.seconds,at);
+    }
+  }
+});
+
+test('area is available to sound controls immediately on selection and reselection',()=>{
+  const ex=start();
+  for(const key of TRAINING_AREAS){
+    assert.ok(ex.goTo(key==='stretch'?'stretch-area-set':key+'-set'));
+    assert.equal(ex.state.area,key);
+    assert.ok(ex.goTo(AREAS[key].moves[1].id));
+    assert.equal(ex.state.area,key);
+  }
+  ex.goTo('fitness-set');
+  assert.equal(ex.state.area,null);
+});
