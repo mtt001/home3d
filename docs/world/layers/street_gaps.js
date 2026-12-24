@@ -155,6 +155,12 @@ export function streetGaps(context){
     const x=o.x+o.tx*a-o.tz*b,z=o.z+o.tz*a+o.tx*b,[u,v,h]=point(x,z);
     kit.blob('front',u,h+y,v,rx*100,ry*100,rz*100,color);
   };
+  // The planting that gets real leaves when he is near (leaf_edges.js reads these, as it does the lane hedges).
+  kit.shrubs=[];
+  const shrub=(o,a,b,y,r,h,color)=>{
+    const x=o.x+o.tx*a-o.tz*b,z=o.z+o.tz*a+o.tx*b;
+    kit.shrubs.push({x,y:ground(x,z)+y,z,r,h,color:[16,8,0].map(s=>(((color>>s&255)/255+.055)/1.055)**2.4)});
+  };
   // All panels share the existing front InstancedMesh. Use one grade per
   // chassis so the roof, lights and windows stay aligned on the uphill bend.
   let slot=0;
@@ -247,12 +253,12 @@ export function streetGaps(context){
           greens[(seed+k)%greens.length]);
       }
     }
-    // The bush at the foot: a clump of small leaf masses, not one smooth oval.
-    if(w.i%4===1)for(let k=0;k<11;k++){
-      const u=k/10-.5,r=rnd(w.i,60+k);
-      ball(w,u*1.7+(r-.5)*.2,-.34-.12*rnd(w.i,72+k),18+34*rnd(w.i,84+k)*(1-u*u*2),.2+.14*r,.16+.12*rnd(w.i,96+k),.17+.08*r,
-        greens[(w.i+k*2)%greens.length]);
+    // The bush at the foot: two leafy domes of different heights over a few dark masses, not one smooth oval.
+    if(w.i%4===1)for(const [a,r,h] of [[-.42,.5,.55],[.4,.62,.72]]){
+      for(const [da,y,k] of [[-.2,.16,.55],[.22,.2,.5],[0,h*.55,.48]])ball(w,a+da*r,-.34,y,r*k,r*k*.8,r*k*.8,0x2c4a28);
+      shrub(w,a,-.34,.02,r,h,greens[(w.i+(a>0?1:3))%greens.length]);
     }
+    else if(w.i%2===0)shrub(w,(rnd(w.i,110)-.5)*w.len*.6,-.24,.04,.32,.34,greens[w.i%greens.length]);
     if(w.i%2===0){
       ball(w,-.5,.05,H+14,.5,.28,.45,0x3d7a35);
       ball(w,.35,.05,H+18,.4,.32,.4,0x4f8c3a);

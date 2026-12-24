@@ -125,3 +125,10 @@ test('nothing is built indoors; outdoors eight draws at most and lamps join the 
   d.dispose();
   assert.equal(scene.children.length,0);assert.equal(lampRegistry(context).sources.size,0);
 });
+
+test('on the concrete apron grass stands only in the joint and at the foot of the wall',()=>{
+  const at=id=>({path:[[-90,-2],[-220,-2]],source:{roads:[{id,p:[[-80,0],[-230,0]],w:6,k:'residential'}],buildings:[],water:[]}});
+  const bare=p=>p.tufts.filter(q=>q.x<-96&&q.x>-215&&((-q.z>3.01&&-q.z<3.09)||(-q.z>3.29&&-q.z<4.65))).length;
+  assert.ok(bare(run(at('road:other')))>20,'the case is exercised');
+  assert.equal(bare(run(at('road:439390361'))),0);
+});

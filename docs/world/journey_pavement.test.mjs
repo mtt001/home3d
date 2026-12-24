@@ -77,3 +77,13 @@ test('a turn mapped on a road’s centre line does not take him to the middle of
     assert.ok(count(after[id].p)<=count(before[id].p)-10,`route ${id}: ${count(before[id].p)} -> ${count(after[id].p)} samples`);
   }
 });
+
+test('west of the parked cars he walks on the concrete apron, not in the road',()=>{
+  const road=world.roads.find(r=>r.id==='road:439390361').p;
+  const offset=(x,z)=>Math.min(...road.slice(1).map((b,i)=>near(x,z,road[i],b)[0]));
+  for(const id of [0,1,2]){
+    const west=samples(after[id].p).filter(({x,z})=>x<-175&&x>-205&&offset(x,z)<6);
+    assert.ok(west.length>20,'route '+id);
+    for(const {x,z} of west)assert.ok(offset(x,z)>3.2&&offset(x,z)<5,`route ${id} at ${x.toFixed(0)},${z.toFixed(0)}: ${offset(x,z).toFixed(2)} m`);
+  }
+});

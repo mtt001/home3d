@@ -88,3 +88,10 @@ test('scooter has two tyre contacts, a raised seat and handlebars within one ins
   assert.ok(points.some(([x,y,z])=>x<0&&y>.75&&Math.abs(z)>.15));
   assert.ok(points.some(([x,y,z])=>x>0&&y>1&&Math.abs(z)>=.3));
 });
+
+test('the slope lattice has planting and a leafy bush of several masses, not one smooth oval',()=>{
+  assert.ok(layout.shrubs.length>=20,'shrubs '+layout.shrubs.length);
+  assert.ok(layout.shrubs.every(s=>[s.x,s.y,s.z,s.r,s.h,...s.color].every(Number.isFinite)&&s.color.every(c=>c>=0&&c<=1)));
+  // the oval was one ball 2.2 m long and 0.7 m through
+  assert.ok(!layout.blobs.some(b=>b.s[0]>100&&b.s[1]<40));
+});
