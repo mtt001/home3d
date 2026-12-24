@@ -14,7 +14,7 @@ test('every area is 4-6 existing moves, 4-6 minutes, done once',()=>{
   for(const [key,{moves}] of Object.entries(AREAS)){
     assert.ok(moves.length>=4&&moves.length<=6,key);
     assert.equal(new Set(moves.map(m=>m.id)).size,moves.length,key);
-    const ex=begin(key+'-set');
+    const ex=begin(key==='stretch'?'stretch-area-set':key+'-set');
     let t=0,done=null;
     while(ex.running&&t<420){done=ex.update(.05).done??done;t+=.05;}
     assert.equal(done,key);

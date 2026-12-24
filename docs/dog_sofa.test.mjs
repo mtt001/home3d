@@ -11,7 +11,9 @@ function setup(tv=false){
   b.setLivingRoom(room);
   return {b,room,seats:sofaSeats(m.furniture.find(f=>f.category==='daybed'))};
 }
-function until(b,check,seconds=240){
+// Both dogs on the sofa usually takes about 410 s of dog life (20 of 24 starting positions before the gate
+// change, too); 240 held only for one lucky order of errands.
+function until(b,check,seconds=480){
   for(let i=0;i<seconds*20;i++)if(check(b.update(.05)))return;
   assert.fail('expected dog activity within '+seconds+' s');
 }

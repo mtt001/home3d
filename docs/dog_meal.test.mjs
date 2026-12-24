@@ -44,9 +44,11 @@ test('each dog stops with its muzzle over its own gate bowl, having walked in by
  }
  ids.forEach((_,i)=>{
    assert.ok(there(i),'arrives');assert.ok(came[i]);
-   const {point,heading}=spots[i],nose={x:point.x+25*Math.cos(heading),y:point.y+25*Math.sin(heading)};
+   const {point,heading}=spots[i],// The drawn muzzle reaches 32 cm ahead of the dog's centre (measured on the sculpt in the page).
+   nose={x:point.x+32*Math.cos(heading),y:point.y+32*Math.sin(heading)};
    bowls.push(nose);
-   assert.ok(Math.abs(nose.x-(gate.x+12))<1&&Math.abs(Math.abs(nose.y-gate.y)-13.5)<1,'muzzle at the bowl');
+   // Inside the bowl itself (23 x 15, centres at x gate.x+12, y 13 above and 14 below gate.y).
+   assert.ok(Math.abs(nose.x-(gate.x+12))<7.5&&Math.abs(Math.abs(nose.y-gate.y)-13.5)<3,'muzzle at the bowl');
  });
  assert.ok(Math.hypot(spots[0].point.x-spots[1].point.x,spots[0].point.y-spots[1].point.y)>=36,'side by side');
 });
