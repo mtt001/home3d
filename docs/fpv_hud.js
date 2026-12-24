@@ -242,17 +242,17 @@ export function createHUD({ host, getActions = () => ({}) }) {
     <button type="button" data-action="coach" data-move="dismiss">結束</button></div>
   </div><div class="wp-board" aria-hidden="true" hidden><div class="wp-name"></div><div class="wp-count"></div><div class="wp-next"></div></div><div class="workout-panel" role="group" aria-label="健身項目 Workout" hidden><div class="wp-head">健身 Workout</div><div class="wp-playback">
       <div class="wp-coach"><span class="wp-current"></span><span class="wp-tip"></span></div>
-      <button type="button" data-action="coach" data-move="pause" aria-label="暫停示範 Pause" aria-pressed="false" hidden>暫停 · Pause</button>
+      <button type="button" data-action="coach" data-move="pause" aria-label="暫停示範 Pause" aria-pressed="false" hidden>暫停・Pause</button>
     </div>
     <div class="wp-block" role="group" aria-label="跟練控制" hidden>
       <button type="button" data-action="coach" data-move="next">下一段</button>
       <button type="button" data-action="coach" data-move="finish">結束跟練</button>
     </div>
     <div class="wp-review" role="group" aria-label="複習動作" hidden>
-      <button type="button" data-action="coach" data-move="rate" aria-label="半速示範 Slow motion" aria-pressed="false">慢動作 · 0.5×</button>
-      <button type="button" data-action="coach" data-move="repeat" aria-label="重播這一組 Replay current set">再看一次 · Replay</button>
-      <button type="button" data-action="coach" data-move="prev" aria-label="上一個動作 Previous">上一式 · Prev</button>
-      <button type="button" data-action="coach" data-move="skip" aria-label="下一個動作 Next">下一式 · Next</button>
+      <button type="button" data-action="coach" data-move="rate" aria-label="半速示範 Slow motion" aria-pressed="false">慢動作・0.5×</button>
+      <button type="button" data-action="coach" data-move="repeat" aria-label="重播這一組 Replay current set">再看一次・Replay</button>
+      <button type="button" data-action="coach" data-move="prev" aria-label="上一個動作 Previous">上一式・Prev</button>
+      <button type="button" data-action="coach" data-move="skip" aria-label="下一個動作 Next">下一式・Next</button>
     </div>
     <div class="wp-series" role="group" aria-label="拉筋課程" hidden>
       <button type="button" data-action="workoutGo" data-move="stretch-set" aria-label="全身拉筋，六式">全身 6 式</button>
@@ -554,7 +554,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
         series.hidden=!!c || !fitness && state.program!=='stretch' && state.program!=='calm';
         series.setAttribute?.('aria-label',fitness?'健身課程':state.program==='calm'?'舒緩課程':'拉筋課程');
         const choices=state.program==='calm' ? [['baduanjin','八段錦 8 式','八段錦，八式'],['taichi','太極 6 式','太極，六式'],['yoga','瑜伽 6 式','瑜伽，六式'],['dynamic','動態伸展 7 式','動態伸展，七式']]
-          : fitness ? [['warmup','暖身 5 式 · Warm-up','暖身五式，約六分鐘'],['fitness','訓練 8 式 · Fitness','肌力和有氧八式']]
+          : fitness ? [['warmup','暖身 5 式・Warm-up','暖身五式，約六分鐘'],['fitness','訓練 8 式・Fitness','肌力和有氧八式']]
           : [['stretch','全身 6 式','全身拉筋，六式'],['mobility','肩髖 4 式','肩髖拉筋，四式']];
         let i=0;
         for(const btn of series.querySelectorAll('button')){
@@ -588,7 +588,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
       playbackKey=mode;
       if (pauseKey) {
         pauseKey.hidden=!playback;
-        pauseKey.textContent=paused?'繼續 · Resume':'暫停 · Pause';
+        pauseKey.textContent=paused?'繼續・Resume':'暫停・Pause';
         pauseKey.setAttribute?.('aria-label',paused?'繼續示範':'暫停示範');
         pauseKey.setAttribute?.('aria-pressed',String(paused));
       }
@@ -602,7 +602,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
       }
       slowKey?.setAttribute?.('aria-pressed',String(slow));
       if(slowKey){
-        slowKey.textContent=slow?'正常速度 · 1×':'慢動作 · 0.5×';
+        slowKey.textContent=slow?'正常速度・1×':'慢動作・0.5×';
         slowKey.setAttribute?.('aria-label',slow?'正常速度 Normal speed':'半速示範 Slow motion');
       }
     }
