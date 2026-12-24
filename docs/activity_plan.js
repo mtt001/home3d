@@ -1,6 +1,6 @@
 // One sentence, several activities (Living Home 2.0, 自然語言連續指令): cut the sentence at its joints,
 // show the steps (cut by activity_split.js), and start each one only when the one before has finished.
-import {runPlan,dispatch,sceneLoading} from './nl_actions.js';
+import {runPlan,dispatch,sceneLoading,stopWalk} from './nl_actions.js';
 import {command} from './command_feedback.js';
 import {lasts} from './life_daily.js';
 
@@ -34,12 +34,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
   // From the tap on 出發 (journey_player.js) until the walk ends or fails to start.
   const walking=()=>{const c=globalThis.document?.body?.classList;return !!c&&(c.contains('journey-active')||c.contains('journey-starting'));};
   // The walk's own 結束, and its 返回主畫面 once 「散步完成」 is up.
-  // While it still loads, that is the loading panel's 取消.
-  const endWalk=()=>{
-    const page=globalThis.document,c=page?.body?.classList;
-    page?.querySelector?.(c?.contains('journey-starting')&&!c.contains('journey-active')?'.journey-loading button':
-      '.journey-transport button:last-child')?.click();
-  };
+  const endWalk=()=>stopWalk();
   function goIn(it,dt){
     // It is position:fixed, so it has no offsetParent: hidden is what says whether it is up.
     const done=globalThis.document.querySelector?.('.journey-complete');
@@ -251,7 +246,9 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
 
   // Every new command comes through here. previous: the cancel of the command before it.
   function go(steps,previous){
-    globalThis.dispatchEvent?.(new Event('home3d:order'));   // director.js gives way
+    const order=new Event('home3d:order');
+    order.moves=steps.some(s=>!BESIDE.includes(s.kind));   // false: lights, camera…, nobody is needed
+    globalThis.dispatchEvent?.(order);   // director.js gives way
     const chain=steps.length>1||steps[0].unclear;
     if(!active()){
       previous?.();

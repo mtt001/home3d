@@ -6,7 +6,7 @@ export const dayOf=ms=>new Date(ms+8*3600000).toISOString().slice(0,10);
 export const keyOf=row=>row[1]+'@'+row[0];
 
 const device=()=>{try{return globalThis.localStorage??null;}catch{return null;}};
-let store=device,memory=null,version=0,cache={};
+let store=device,memory=null,version=0,cache={},routine=[];
 /** Tests give their own storage; without any, the edit lasts as long as the page. */
 export function useStorage(get){store=get;memory=null;cache={};version++;}
 
@@ -24,19 +24,25 @@ function write(data){
 
 /** Every episode of the day in order, the skipped ones too: what the list shows. */
 export function episodes(base,ms=Date.now()){
+  routine=base;
   const {changes,added}=read(ms);
   const all=[...base.map(row=>({key:keyOf(row),row})),...added.map(a=>({key:a.key,row:[a.hour,a.id,a.label],added:true}))]
     .map(e=>{
       const c=changes[e.key]??{};
-      return {...e,row:c.hour==null?e.row:[c.hour,...e.row.slice(1)],skip:!!c.skip,gone:!!c.gone,set:e.added||c.hour!=null};
+      return {...e,row:c.hour==null?e.row:[c.hour,...e.row.slice(1)],skip:!!c.skip,gone:!!c.gone,set:e.added||c.hour!=null||!!c.keep};
     })
     .filter(e=>!e.gone);
-  // Once he has turned in for the evening no routine row gets him up again: the brushing comes before
-  // bed, anything else is left out. What the owner timed or added himself stays.
-  const bed=all.find(e=>e.row[1]==='sleep'&&e.row[0]>=18&&!e.skip)?.row[0];
-  if(bed!=null)for(const e of all){
-    if(e.set||e.row[1]==='sleep'||e.row[0]<bed)continue;
-    if(e.row[1]==='brush')e.row=[bed-.25,...e.row.slice(1)];else e.skip=true;
+  // Once he has turned in for the evening (the earliest 熄燈) no routine row gets him up again. The
+  // brushing keeps its quarter hour just before bed, early or late; other routine rows after bed are
+  // left out. What the owner timed or added himself stays.
+  const beds=all.filter(e=>e.row[1]==='sleep'&&e.row[0]>=18&&!e.skip).map(e=>e.row[0]);
+  if(beds.length){
+    const bed=Math.min(...beds);
+    for(const e of all){
+      if(e.set||e.row[1]==='sleep'||e.row[0]<18)continue;
+      if(e.row[1]==='brush')e.row=[bed-.25,...e.row.slice(1)];
+      else if(e.row[0]>=bed&&!e.skip)e.skip=e.late=true;
+    }
   }
   return all.sort((a,b)=>a.row[0]-b.row[0]);
 }
@@ -62,7 +68,11 @@ function change(key,patch,ms){
   if(Object.keys(next).length)data.changes[key]=next;else delete data.changes[key];
   write(data);
 }
-export const skip=(key,on=true,ms=Date.now())=>change(key,{skip:on},ms);
+export function skip(key,on=true,ms=Date.now()){
+  change(key,{skip:on},ms);
+  // 恢復 on a row the bedtime leaves out: he wants it all the same, so it stays.
+  if(!on&&episodes(routine,ms).find(e=>e.key===key)?.late)change(key,{keep:true},ms);
+}
 export const remove=(key,ms=Date.now())=>change(key,{gone:true},ms);
 export const move=(key,hour,ms=Date.now())=>change(key,{hour:Math.max(0,Math.min(23.5,hour))},ms);
 export function add(id,label,hour,ms=Date.now()){

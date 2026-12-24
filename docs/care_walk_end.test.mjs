@@ -88,7 +88,7 @@ test('what is started while the welcome loads is not broken off by it',{skip},as
   globalThis.document={hidden:false,addEventListener(){},createElement:()=>({style:{},append(){}}),body:{classList:{contains:()=>false},matches:()=>false}};
   try{
     const cases={nothing:()=>{},workout:w=>{w.fpv.workoutState={active:true};},list:w=>{w.host.dataset.homeList='1';},
-      command:()=>heard.get('home3d:order')()};
+      command:()=>heard.get('home3d:order')({moves:true}),lights:()=>heard.get('home3d:order')({moves:false})};
     for(const [name,start] of Object.entries(cases)){
       later=[];heard.clear();
       const placed=[],host={append(){},dataset:{},querySelector:()=>null};
@@ -101,7 +101,7 @@ test('what is started while the welcome loads is not broken off by it',{skip},as
       start({fpv,host});
       brain={poses:[],playMove(){},playEnd(){}};
       for(let i=0;i<5&&later.length;i++)later.shift()();
-      assert.equal(placed.length,name==='nothing'?1:0,name);
+      assert.equal(placed.length,name==='nothing'||name==='lights'?1:0,name);
     }
   }finally{Object.assign(globalThis,{setTimeout:saved.timeout,localStorage:saved.store,document:saved.doc,setInterval:saved.interval,
     addEventListener:saved.add,removeEventListener:saved.remove});}

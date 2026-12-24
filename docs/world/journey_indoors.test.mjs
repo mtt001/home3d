@@ -97,3 +97,20 @@ test('停 while the walk loads presses the loading panel\'s own 取消, spoken o
     assert.deepEqual(pressed,['.journey-transport button:last-child']);
   }finally{globalThis.document=was;}
 });
+
+test('停 after the loading panel has closed still ends the walk as soon as it is up',async()=>{
+  const {stopWalk}=await import('../nl_actions.js');
+  const marks=new Set(['journey-starting']),pressed=[],later=[];
+  const page={body:{classList:{contains:c=>marks.has(c)}},querySelector:s=>({click:()=>pressed.push(s)})};
+  const run=()=>later.splice(0).forEach(f=>f());
+  stopWalk(page,f=>later.push(f));
+  run();run();   // nothing to cancel any more, and the walk is not up yet
+  assert.deepEqual(pressed,['.journey-loading button']);
+  marks.add('journey-active');run();
+  assert.deepEqual(pressed.slice(1),['.journey-transport button:last-child']);
+  assert.equal(later.length,0);
+  // Cancelled in time: nothing further.
+  marks.delete('journey-active');pressed.length=0;
+  stopWalk(page,f=>later.push(f));marks.delete('journey-starting');run();
+  assert.deepEqual(pressed,['.journey-loading button']);assert.equal(later.length,0);
+});

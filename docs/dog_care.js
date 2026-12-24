@@ -563,7 +563,7 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
     // Nothing he was told is broken off: no welcome while a list, exercise, game or care runs, or once
     // anything has been asked for while it was loading. (After a walk the list itself waits for it.)
     let ordered=false;
-    const asked=()=>{ordered=true;};
+    const asked=e=>{if(e?.moves!==false)ordered=true;};   // 開燈 does not need him or the dogs
     globalThis.addEventListener?.('home3d:order',asked);
     const busy=()=>ordered||!!fpv.workoutState||!!play?.game?.phase||care.active||wash.bath.active||
       what==='greet'&&(!!host.dataset?.homeList||!atHome());
