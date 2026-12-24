@@ -1072,6 +1072,7 @@ import { renderDogView } from './dog_view_camera.js';
 import { gateView } from './life_gate_view.js';
 import { createFPV } from './fpv.js';
 import { opensInLife } from './owner_life.js';
+import { quietHours } from './jrt_voice.js';
 import { installIdleLife } from './owner_wander.js';
 import { createFPVCardboard } from './fpv_cardboard.js';
 import { makeR1WoodWardrobe } from './r1_wood.js';
@@ -4237,7 +4238,7 @@ if (new URLSearchParams(location.search).get('worldReturn') === '1') {
 }
 // Launch and reload start indoors in 生活模式, with the owner and both dogs busy (owner 12/22).
 else if (opensInLife(location.search, location.hash)) {
-  try { fpv.openLife(); } catch (error) { console.warn('Life mode start', error); }
+  try { if (fpv.openLife() && !quietHours()) dogBrain?.exploreLounge?.(); } catch (error) { console.warn('Life mode start', error); }
 }
 // Three minutes in the overview without a touch or command: the owner starts his day by himself (owner 12/23).
 if (new URLSearchParams(location.search).get('wander') !== 'off') installIdleLife({

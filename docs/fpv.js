@@ -673,7 +673,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const house=houseLife({host});
   const life=createLife({host,select:storyAt,wander:wander&&{
     get row(){return wander.row;},get item(){return wander.item;},
-    done:id=>wander.done(id),begin:after=>{if(!held)wander.begin(after);},refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
+    done:id=>wander.done(id),begin:after=>{if(!held)wander.begin(after);},open(){if(!held)wander[new URLSearchParams(globalThis.location?.search).has('lifeScene')?'begin':'open']();},refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
   },getMealDogs:()=>getDogBrain?.()?.poses??[],begin(id){
     if(!active||!point||cardboard?.isActive()||journey.phase!=='idle')return null;
     const sat=events.isSeated()&&{x:point.x,y:point.y,yaw};
@@ -1578,7 +1578,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     openLife(){
       if (active || !setActive(true,{cinema:true})) return false;
       events.setAvatarEnabled(true);
-      if (!life.active&&!held) life.toggle();
+      if (!life.active&&!held) life.open();
       const spot=life.settle();
       if(spot){point=spot;yaw=spot.yaw;route=[];}
       return life.active;

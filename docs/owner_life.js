@@ -125,7 +125,10 @@ const clamp01=t=>Math.max(0,Math.min(1,t));
 // The 3D canvas and its zoom / auto-view buttons only move the camera. Opening or closing
 // a panel, the map header or a sheet only changes what is on screen: none of these stops him.
 const chrome='.six,.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.after-set,.plan-card,.say-list,.day-plan,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
-export const looking=target=>target?.id==='view3d'||!!target?.closest?.(chrome);
+// So does anything outside the 3D stage: the page header, another tab of the page.
+export const looking=target=>target?.id==='view3d'||!!target?.closest?.(chrome)||!!target?.isConnected&&!!target.closest&&!target.closest('#stage');
+// Only the keys that walk him take over. ⌘⇧4 for a screenshot, or typing, leaves him be (owner 12/24).
+const walks=e=>!e.metaKey&&!e.ctrlKey&&!e.altKey&&/^(?:[wasd]|arrow(?:up|down|left|right))$/i.test(e.key??'')&&!e.target?.closest?.('input,textarea,select');
 
 // Launch and reload open on the household routine (owner 12/22). Links that ask for a
 // particular place or layout keep their own view; ?start=overview opts out.
@@ -255,7 +258,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     if(replay!==null)return;
     // Looking around is not an interruption (owner 12/22): hovering, orbiting, panning and
     // zooming only restart the idle clock. A tap on the scene moves him and cancels in fpv.js.
-    if(e?.type==='pointermove'||looking(e?.target)){idle=0;return;}
+    if(e?.type==='pointermove'||(e?.type==='keydown'?!walks(e):looking(e?.target))){idle=0;return;}
     if((e.type==='pointerdown'||e.type==='touchstart'||e.type==='keydown')&&e?.target?.closest?.('[data-action="life"]')){idle=0;return;}
     cancel();
   }
@@ -270,6 +273,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       if(before===null||select(before)[1]!==select(ms)[1]){const on=seatedOn();cancel();start(on);}
     },
     toggle(){if(current||wander?.item)cancel();else start();},cancel,
+    /** The page was opened: he is found in the living room. */
+    open(){if(current||wander?.item)return;wander?.open?.();start();},
     ask(id){
       const rows=isDaily(id)?[[0,id,DAILY[id].label]]:storyDay.filter(row=>row[1]===id);
       if(!rows.length||!allowed(id,taipeiHour(time())))return false;

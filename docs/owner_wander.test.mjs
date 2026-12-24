@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWander,choices,installIdleLife,IDLE_START} from './owner_wander.js';
+import {createWander,choices,openingScene,installIdleLife,IDLE_START} from './owner_wander.js';
 import {returnTime} from './life_remote.js';
 import {createLife,storyAt} from './owner_life.js';
 
@@ -128,4 +128,20 @@ test('beside a seat means open floor in front of it, never behind',async()=>{
   const front=standBeside((x,y)=>y<-45||y>5,seat);
   assert.ok(front.y<-45&&Math.hypot(front.x,front.y)<80,JSON.stringify(front));
   assert.equal(standBeside((x,y)=>y>5,seat),null);
+});
+
+test('an opened link finds him in the living room at any hour, then the timetable goes on (owner 12/24)',()=>{
+  const living=['read','pad','tv','music','stretch','eat','sleep','wake'];
+  for(let h=0;h<24;h+=.25){
+    let now=at(0)+h*3600000;
+    const w=createWander({select:storyAt,clock:()=>now});w.open();
+    assert.ok(living.includes(w.row[1]),h+' '+w.row[1]);
+    if(h>=22||h<5.5)assert.equal(w.row[1],'sleep');
+  }
+  let now=at(17,5);
+  const w=createWander({select:storyAt,clock:()=>now});w.open();
+  assert.equal(w.row[1],'tv');
+  w.tick(100,{ready:true,doing:true});assert.equal(w.row[1],'tv','not cut short by the timetable');
+  w.tick(60,{ready:true,doing:true});assert.equal(w.row[1],'cook','then dinner is cooked');
+  assert.equal(openingScene([20,'tv','TV'],20),null);
 });

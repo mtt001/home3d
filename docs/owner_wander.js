@@ -21,6 +21,14 @@ const FREE=[
   {kind:'play',id:'play',time:120,from:7,to:21}
 ];
 const SCHEDULED=240;
+// A shared link opens in the living room (owner 12/24), whatever the timetable has him do elsewhere: cooking,
+// watering and the like come after this. What already happens in the living room, his sleep too, is kept.
+const LIVING=['read','pad','tv','music','stretch','eat','sleep','wake'];
+export function openingScene(row,hour){
+  if(LIVING.includes(row[1]))return null;
+  const id=hour<12?'read':hour<17?'pad':'tv';
+  return {...FREE.find(c=>c.id===id),time:150,opening:true};
+}
 export function choices(hour){
   if(inBed(hour))return [];
   return FREE.filter(c=>hour>=(c.from??0)&&hour<(c.to??24)&&!(c.kind&&quiet(hour)));
@@ -55,6 +63,13 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
     get row(){return on&&item&&!item.kind?item.row??[0,item.id,item.label]:null;},
     /** After a scene asked for by name (`after`) he goes on with something else, not back to the timetable. */
     begin(after){if(on)return;on=true;failed=0;timetable=null;take(fixed());if(after)take(next(after));},
+    /** The page has just been opened: in the living room first, then the timetable. */
+    open(){
+      if(on)return;
+      on=true;failed=0;take(fixed());
+      const first=openingScene(item.row,hour());
+      if(first){take(first);timetable=null;}
+    },
     stop(){on=false;item=null;},
     /** A job with its own end is finished: on to something else. */
     done(id){if(on&&item?.id===id)take(next(id));},
@@ -65,7 +80,7 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
       if(!on||!item)return;
       if(!item.kind){
         if(doing)failed=0;
-        if((left-=dt)<=0||select(clock())[1]!==timetable){
+        if((left-=dt)<=0||!item.opening&&select(clock())[1]!==timetable){
           const c=next();
           // Nothing else to do (asleep, or a single choice): carry on with the same thing.
           if(c.id===item.id&&!c.kind){item={...c};left=c.time;}else take(c);
