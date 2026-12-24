@@ -1,5 +1,5 @@
 // How far lamp light wraps round skin: WRAP on the edge-on parts, TURN added towards the lamp.
-const WRAP='.42',TURN='.165';
+const WRAP='.32',TURN='.19';
 // Layer room light over the model's own skin, markings and custom roughness.
 // Reconstruct world position after skinning, so moving limbs use the same
 // window and lamp directions as the floor. No additional geometry or lights.
@@ -21,7 +21,7 @@ export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{v
     seen.add(material);
     const previous=material.onBeforeCompile;
     const key=material.customProgramCacheKey();
-    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v3':'/room-owner-v6');
+    material.customProgramCacheKey=()=>key+(dog?'/room-fur-v3':'/room-owner-v7');
     material.onBeforeCompile=function(shader,renderer){
       previous.call(this,shader,renderer);
       if(!shader.fragmentShader.includes('#include <opaque_fragment>'))return;
@@ -145,6 +145,9 @@ export function portraitLighting(T,gi,cx,cy,hours={hourOn:{value:0},hourNight:{v
           float up=smoothstep(.1,.75,world.y);
           outgoingLight+=diffuseColor.rgb*vec3(.95,.82,.7)*nightFace*(.06+.06*side)*(1.-.7*up);
         }
+        ${portrait?`// The light that evens out his skin also faded his brows: keep them dark.
+        vec2 brow=vec2((abs(detail.x)-.17)/.092,(detail.y-.208+1.1*(abs(detail.x)-.17)*(abs(detail.x)-.17))/.022);
+        outgoingLight*=1.-.36*softSkin*step(.25,detail.w)*step(detail.w,1.5)*exp(-brow.x*brow.x*brow.x*brow.x-brow.y*brow.y);`:''}
         #include <opaque_fragment>`);
     };
     material.needsUpdate=true;
