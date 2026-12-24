@@ -1045,7 +1045,7 @@
 <script type="module">
 import {installGestures} from './indoor_gestures.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
-import {installFestiveCorner, setFestive, withTree} from './christmas_tree.js';
+import {installFestiveCorner, setFestive, withTree, refitDogs} from './christmas_tree.js';
 import {installCouplet} from './wall_couplet.js';
 import {createLayoutLock,lockLabel} from './layout_lock.js';
 import {coffeeCorner,CORNER_ID} from './kitchen_coffee.js';
@@ -3344,11 +3344,13 @@ let localWeather;
 let festiveCorner=null, seasonsHome=null;
 try{
   festiveCorner=installFestiveCorner({T:THREE,scene,getItems:()=>items,cx,cy,installCouplet,
-    changed:()=>{if(festiveCorner){fpv.refresh?.();rebuildDogBrain();}}});
+    changed:()=>{if(festiveCorner){fpv.unstick?.();refitFestive();}}});
   globalThis.__christmasTree=festiveCorner.tree;
   // Recheck moved furniture without scanning all items on each frame.
   setInterval(()=>syncFestive(true),1500);
 }catch(e){console.warn('christmas tree',e);}
+const refitFestive=refitDogs({brain:()=>dogBrain,dogs:()=>dogRuntimeItems,items:()=>items,
+  busy:b=>!!(care?.care.active||care?.bath.bath.leaving||play.game.phase||travelBrain||b.onSofa||b.guiding||b.poses.some(p=>b.isPlaying(p.id)))});
 function syncFestive(force=false){
   if(!festiveCorner || homePerformance.outside)return;
   festiveCorner.group.visible=furnRoot.visible;

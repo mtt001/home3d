@@ -1588,6 +1588,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     get seatItemId(){return active?(life.sitting?life.sitting.itemId:events?.seatItemId?.()):null;},
     get displayMoving(){return !!(playActor?.walking||playActor?.gesture);},
     get displayPoint(){return lastAvatarPoint||nav.spawn();},
+    // Something appeared where he stands: he steps off it (a seat is meant to hold him).
+    unstick(){nav.refresh();if(!point||events.isSeated())return;const p=nav.nearestFree(point);if(p!==point){point={x:p.x,y:p.y};route=[];autoSeat=null;}},
     planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
     // Home from a walk he is at the front door, wherever he stood before it (dog_care.js).
     placeOwner(p){if(!active||!point)return false;life.cancel();events.manual();route=[];autoSeat=null;point={x:p.x,y:p.y};yaw=p.yaw;return true;},

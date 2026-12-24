@@ -130,5 +130,14 @@ export function createNav(M, getFurniture = () => []) {
     return { x, y };
   }
   refresh();
-  return { spawn, move, free, refresh, clearsFurniture };
+  // Something now stands where he is (the Christmas tree): the closest free point, or `p` if it is free.
+  function nearestFree(p, reach = 160) {
+    if (free(p.x, p.y)) return p;
+    for (let r = 4; r <= reach; r += 4) for (let k = 0; k < 32; k++) {
+      const a = k * Math.PI / 16, x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r;
+      if (free(x, y)) return { x, y };
+    }
+    return p;
+  }
+  return { spawn, move, free, refresh, clearsFurniture, nearestFree };
 }

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {TREE,taipeiMonth,setFestive,cornerFree,withTree,installChristmasTree} from './christmas_tree.js';
+import {TREE,taipeiMonth,setFestive,cornerFree,withTree,installChristmasTree,refitDogs} from './christmas_tree.js';
 import {COUPLET,CARD,PIER} from './wall_couplet.js';
 import {createNav} from './fpv_nav.js';
+import {makeDogBrain} from './dog_brain.js';
 const M=JSON.parse(readFileSync(new URL('./model.json',import.meta.url),'utf8'));
 const items=M.furniture;
 
@@ -95,4 +96,37 @@ test('a failed sheet retries once, never paints a blank panel or hides the other
   assert.equal(pair.mesh.visible,false);
   top=280;pair.refresh();
   assert.ok(pair.mesh.visible&&!pair.card.visible);
+});
+
+test('the tree appearing on top of him: the nearest free point, and he can walk again',()=>{
+  setFestive(()=>true);
+  const nav=createNav(M,()=>withTree(items));nav.refresh();
+  const at={x:905,y:334},p=nav.nearestFree(at);
+  assert.ok(nav.free(p.x,p.y)&&Math.hypot(p.x-at.x,p.y-at.y)<90);
+  assert.ok([[-20,0],[0,-20],[0,20],[20,0]].some(([x,y])=>{const q=nav.move(p,x,y);return Math.hypot(q.x-p.x,q.y-p.y)>10;}));
+  const open={x:700,y:320};assert.equal(nav.nearestFree(open),open);
+  setFestive(()=>false);
+  const page=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+  assert.match(page,/changed:\(\)=>\{if\(festiveCorner\)\{fpv\.unstick\?\.\(\);refitFestive\(\);\}\}/);
+});
+
+test('the dogs stay where they are when the tree comes, after any dog job; one inside it moves off',()=>{
+  setFestive(()=>false);
+  const dogs=items.filter(f=>f.category==='dog').map(f=>({...f}));
+  const brain=makeDogBrain(M,items.filter(f=>f.category!=='dog').concat(dogs));
+  for(let i=0;i<60*40;i++)brain.update(1/30);
+  Object.assign(dogs[1],{x:905,y:334});
+  const was={x:dogs[0].x,y:dogs[0].y};
+  assert.ok(Math.hypot(was.x-items.find(f=>f.id===dogs[0].id).x,was.y-items.find(f=>f.id===dogs[0].id).y)>10,'she has moved from her start');
+  let busy=true;const queue=[];
+  const refit=refitDogs({brain:()=>brain,dogs:()=>dogs,items:()=>items,busy:()=>busy,later:fn=>queue.push(fn)});
+  assert.ok(brain.playHold(dogs[0].id,0,'sit'));
+  setFestive(()=>true);refit();refit();
+  assert.equal(queue.length,1,'waits, once');
+  assert.ok(brain.isPlaying(dogs[0].id),'the job goes on');
+  busy=false;queue.shift()();
+  const nav=createNav(M,()=>withTree(items));nav.refresh();
+  if(nav.free(was.x,was.y))assert.ok(Math.hypot(brain.poses[0].x-was.x,brain.poses[0].y-was.y)<20,'put back');
+  assert.ok(Math.hypot(dogs[1].x-905,dogs[1].y-334)>29,'still inside the tree');
+  setFestive(()=>false);
 });
