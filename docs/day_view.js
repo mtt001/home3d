@@ -11,7 +11,8 @@ export const SAY={brush:'刷牙',desk:'用電腦',read:'看書',brew:'泡咖啡'
 
 /** Why nothing can be started now, or ''. */
 export function blocked(ctx,doc=globalThis.document){
-  if(doc?.body?.classList?.contains('journey-active'))return '他在外面散步，回來或按「結束」之後再做';
+  const body=doc?.body?.classList;
+  if(body?.contains('journey-active')||body?.contains('journey-starting'))return '他在外面散步，回來或按「結束」之後再做';
   // ctx.care is installCare()'s result: .bath.bath is the bath, .care.active covers care and bath.
   if(ctx.care?.bath?.bath?.active)return '正在幫狗狗洗澡，洗完再做';
   if(ctx.care?.care?.active)return '正在照顧狗狗，做完再做';

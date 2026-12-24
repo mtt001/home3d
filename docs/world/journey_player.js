@@ -330,12 +330,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   start.onclick=async()=>{
     if(!data||starting||active)return;
     starting=true;
+    // From the tap until the walk is up (journey-active) or has failed: nothing indoors may start.
+    const mark=globalThis.document?.body?.classList;mark?.add?.('journey-starting');
     // The indoor view covers the whole screen, the walk's own buttons too: leave it first, and go back
     // when this walk ends or cannot start. (A spoken or tapped 開始散步 has already left it.)
     const back=leaveIndoors();
     try{await depart();}
     finally{
-      starting=false;
+      starting=false;mark?.remove?.('journey-starting');
       if(back){if(active)whenEnded=back;else back();}
     }
   };

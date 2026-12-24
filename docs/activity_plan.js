@@ -31,7 +31,8 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
   const waiting=()=>items.filter(i=>i.state==='wait'||i.state==='ask').length;
   const item=step=>({step,label:step.label,state:'wait',why:''});
   const paint=()=>card?.({items,paused,ask,away,active:active()},actions);
-  const walking=()=>!!globalThis.document?.body?.classList.contains('journey-active');
+  // From the tap on 出發 (journey_player.js) until the walk ends or fails to start.
+  const walking=()=>{const c=globalThis.document?.body?.classList;return !!c&&(c.contains('journey-active')||c.contains('journey-starting'));};
   // The walk's own 結束, and its 返回主畫面 once 「散步完成」 is up.
   const endWalk=()=>globalThis.document?.querySelector?.('.journey-transport button:last-child')?.click();
   function goIn(it,dt){
@@ -113,6 +114,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
           if(!final||it.label.includes('擦腳'))goIn(it,dt);
           return;
         }
+        if(walking()){it.age=0;return;}   // 出發 tapped, still loading
         if(ctx.care?.care?.active){it.seen=2;return;}
         // The care at the door starts a moment after the walk has ended.
         if(it.seen===2||it.age>(it.seen?8:20))settle('done');
