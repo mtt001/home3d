@@ -40,6 +40,10 @@ export function furnitureActions(name){
   if(/植栽|盆栽/.test(name))return ['balcony'];
   return [];
 }
+// [row name (else the button's own), which button, it only switches something]
+export const TOYS=[['藏玩具','[data-play=place]'],['休息','[data-play=stop]'],
+  ['','[aria-label$="狗叫聲"]',true],['測試叫聲','.bark-test',true],['','.needs-toggle',true],['','.routine-toggle',true]];
+const plain=text=>text.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu,'').trim();
 export const links={
   more:[['指令','[aria-controls=nlPanel]'],
     ['全螢幕','#bfs'],['設定與聲音','.settings-key'],['配置鎖定','#layoutLock'],['復原配置','#layoutUndo'],
@@ -239,7 +243,7 @@ export function installMenu(ctx,controls,project){
       for(const [kind,label] of [['bath','洗澡'],['dry','吹毛']])row(label,()=>execute(()=>ctx.care?.command(kind,dog)));
       row('狗狗記憶',()=>showDogMemory());
       row('帶路',()=>{if(indoors())original('people','.dog-guide .toggle');});
-      row('玩具與聲音',()=>original('people','[aria-controls=dogActions]'));
+      row('玩具與聲音',()=>toys());
     }
     if(tab==='exercise'){
       row('健身',()=>send('開始健身'));
@@ -287,6 +291,25 @@ export function installMenu(ctx,controls,project){
     if(tab==='more')for(const [group,label] of [['scene','場景與家具'],['people','人物與活動'],['camera','完整鏡頭控制']])row(label,()=>original(group));
     list.scrollTop=0;
     panel.querySelector('button').focus({preventScroll:true});
+  }
+  // The play panel's own buttons, as a page of the dock like the others (the games and commands
+  // it also had are on the 狗狗 tab). Each row presses the original.
+  function toys(focus=0){
+    heading.textContent='玩具與聲音';list.replaceChildren();
+    for(const [label,key,stays] of TOYS){
+      const target=q('#dogActions '+key);
+      if(!target)continue;
+      const at=list.children.length;
+      const b=row(label||plain(target.textContent),()=>{
+        if(stays){target.click();toys(at);return;}
+        if(!indoors())return;
+        play.sync?.();   // the change of view is seen now, not after the game has started
+        remember(dog);close();target.click();
+      });
+      if(stays&&target.hasAttribute('aria-pressed'))b.setAttribute('aria-pressed',target.getAttribute('aria-pressed'));
+    }
+    list.scrollTop=0;
+    (list.children[focus]||panel.querySelector('button')).focus({preventScroll:true});
   }
   function showDogMemory(){
     const brain=ctx.memoryBrain?.()||ctx.brain?.();

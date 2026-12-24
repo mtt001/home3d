@@ -343,7 +343,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   installVoice(menu);
   let needs=true;
   const individual=document.createElement('button');
-  individual.type='button';
+  individual.type='button';individual.className='needs-toggle';
   function setNeeds(value){
     needs=value;individual.setAttribute('aria-pressed',String(value));
     individual.textContent=value?'個性開':'個性關';
@@ -352,7 +352,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   individual.onclick=()=>setNeeds(!needs);
   menu.append(individual);
   const routine=document.createElement('button');
-  routine.type='button';routine.textContent='作息關';
+  routine.type='button';routine.className='routine-toggle';routine.textContent='作息關';
   routine.setAttribute('aria-pressed','false');
   menu.append(routine);
   let daily=false,lastMinute=-1,currentBrain;
