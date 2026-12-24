@@ -3,6 +3,7 @@ import {probes} from './room_probes.js';
 import {apertures} from './solar_math.js';
 export {createQuality} from './render_quality.js';
 import {blockers,shafts} from './window_light.js';
+import {createHourLight} from './hour_light.js';
 // Interior dimensions are in cm. Three r160 prefilters this linear panorama
 // into a cached PMREM. Broad, dim surfaces leave room for the daylight rig.
 function panorama(T) {
@@ -68,9 +69,12 @@ const large=new Set('storage basecab stove sink fridge pantry washer platform st
 export function casts(f){
   return large.has(f.category)&&!f.elev&&f.visible!==false&&f.w*f.d>=1200;
 }
+// Legged things too light for the depth batch still sit on the floor: a paler patch.
+const legged=new Set('foldchair sidetable dogstroller garmentrack chair'.split(' '));
+export function stands(f){return legged.has(f.category)&&!f.elev&&f.visible!==false;}
 
 // Bake floor contacts only when the layout changes. No screen-space pass.
-function bake(T,M,cx,cy,glow,ray,gi){
+function bake(T,M,cx,cy,glow,ray,gi,hours){
   const canvas=document.createElement('canvas');
   canvas.width=512;canvas.height=384;
   const ctx=canvas.getContext('2d');
@@ -79,8 +83,8 @@ function bake(T,M,cx,cy,glow,ray,gi){
   map.minFilter=T.LinearFilter;
   const uv=new T.Vector2(cx+64,cy+48);
   let last;
-  function draw(list){
-    const key=list.map(f=>[f.x,f.y,f.angle,f.w,f.d,f.h].join(',')).join('|');
+  function draw(list,light=[]){
+    const key=[...list,...light].map(f=>[f.x,f.y,f.angle,f.w,f.d,f.h].join(',')).join('|');
     if(key===last)return;
     last=key;
     ctx.fillStyle='white';ctx.fillRect(0,0,512,384);
@@ -99,6 +103,11 @@ function bake(T,M,cx,cy,glow,ray,gi){
     for(const f of list){
       ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle||0);
       ctx.fillRect(-f.w*.5,-f.d*.5,f.w,f.d);ctx.restore();
+    }
+    ctx.shadowBlur=11;ctx.fillStyle='rgba(22,15,9,.24)';
+    for(const f of light){
+      ctx.save();ctx.translate(f.x,f.y);ctx.rotate(f.angle||0);
+      ctx.fillRect(-f.w*.42,-f.d*.42,f.w*.84,f.d*.84);ctx.restore();
     }
     ctx.restore();map.needsUpdate=true;
   }
@@ -134,6 +143,7 @@ function bake(T,M,cx,cy,glow,ray,gi){
         diffuseColor.rgb*=max(.24,contact*contact)*bounce;
       `);
       gi.attach(s,true);
+      hours.attach(s,true);
     };
   }
   return {floor,draw};
@@ -235,12 +245,13 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
   const windows=apertures(M),shell=blockers(M,windows),rays=shafts(T,scene,M,windows,cx,cy);
   const ray={value:new T.Vector3()};
   const gi=probes(T,M,cx,cy),portrait=portraitLighting(T,gi,cx,cy);
-  const glow={value:0},ao=bake(T,M,cx,cy,glow,ray,gi),env=panorama(T);
+  const hours=createHourLight(T,M,cx,cy,windows);
+  const glow={value:0},ao=bake(T,M,cx,cy,glow,ray,gi,hours),env=panorama(T);
   // Flat paint, no noise map: an unfiltered 64 px grain showed on white walls as
   // hatching that crawled with the camera (owner 12/23).
   const wall=new T.MeshStandardMaterial({color:'#fbfaf7',roughness:.98});
   wall.userData.indoorPlaster=true;
-  wall.onBeforeCompile=s=>gi.attach(s,false);
+  wall.onBeforeCompile=s=>{gi.attach(s,false);hours.attach(s,false);};
   // One depth-only batch. Never toggle castShadow on shared assets or
   // render the outside neighbourhood into the interior directional map.
   const depthScene=new T.Scene();
@@ -385,7 +396,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
       for(const i of [-10,10])put(shapes,x+i*Math.cos(a),y+41,z-i*Math.sin(a),14,82,16,a);
     }
   }
-  function update({inside,items,groups,furniture,day,solar=false,beams=true,tier,dt=.016,lamps=0,walkOutdoor=0}){
+  function update({inside,items,groups,furniture,day,solar=false,beams=true,tier,dt=.016,lamps=0,walkOutdoor=0,period,curtain=1}){
     rainy=inside&&!walking?rainyDay(day,hemisphere.userData?.overcast):walking?rainy:0;
     outdoor=walkOutdoor;away=walking&&flat<.5;
     if(active!==inside){
@@ -421,22 +432,26 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
       if(active&&tier&&tier.name!=='Low')gi.update(furniture?items:[],day,lamps,tier,dt);
       else gi.disable();
     }else if(away)rays(false,sun);
+    // On a walk the room keeps the hour it had, like the rest of its light.
+    if(!walking)hours.update({active,period:solar?undefined:period,curtain,overcast:hemisphere.userData?.overcast??0,
+      glow:glow.value,power:Math.min(1,lamps),level:evening?.lamps.level});
     if(!active)return;
     portrait.desk(furniture&&groups.get('臥室1-2'),dt);
     age+=dt;
     ray.value.copy(walking?home.sunPosition:sun.position).normalize();
     shapes.count=soft.count=0;
     if(solar)for(const b of shell)put(shapes,b[0]-cx,b[1],b[2]-cy,b[3],b[4],b[5],0);
-    const solids=[];
+    const solids=[],light=[];
     if(furniture)for(const f of items){
       const g=groups.get(f.id);
       if(f.category==='dog'){actor(g,true);continue;}
+      if(g&&stands(f))light.push(f);
       if(!g||!casts(f))continue;
       solids.push(f);
       const h=f.h*g.scale.y;
       put(shapes,g.position.x,h/2,g.position.z,.94*f.w,h,.94*f.d,g.rotation.y);
     }
-    actor(owner,false);ao.draw(solids);
+    actor(owner,false);ao.draw(solids,light);
     soft.visible=soft.count>0&&!away;
     profiles.needsUpdate=shapes.instanceMatrix.needsUpdate=soft.instanceMatrix.needsUpdate=true;
   }
@@ -448,6 +463,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
     gi.power.value.x=unscaled.x*share*(1-.94*dark);
     gi.power.value.y=unscaled.y*share*(1-dark);
     glow.value=savedGlow*share*(1-.94*dark);
+    hours.share(share*(1-dark),share*(1-.94*dark));
   }
   // For one picture of a walk: the home's sun and sky in the flat, a warm lit
   // corridor and lift outside it. The walk's own values come back afterwards.
@@ -489,18 +505,17 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
     mat.userData.windowGlow=true;
     mat.emissive.set(0);
     mat.onBeforeCompile=s=>{
-      s.uniforms.windowGlow=glow;
+      s.uniforms.paneLight=hours.pane;s.uniforms.paneShare=hours.paneShare;
       s.vertexShader='varying float paneHeight;\n'+s.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\npaneHeight=(modelMatrix*vec4(transformed,1.)).y;');
-      s.fragmentShader='uniform float windowGlow; varying float paneHeight;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.5,.74,1.)*windowGlow*(.18+1.6*smoothstep(68.,205.,paneHeight));');
+      s.fragmentShader='uniform vec3 paneLight;uniform float paneShare; varying float paneHeight;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=paneLight*paneShare*(.18+1.6*smoothstep(68.,205.,paneHeight));');
     };
-
   }
   return {balance,dim,
     // Room lamps for the next pictures; restoreLamps runs after the bedtime dimmer is undone.
     evening(state){evening=state},restoreLamps(){evening?.lamps.restore()},restoreBalance(){
-      hemisphere.color.copy(white);gi.power.value.copy(unscaled);glow.value=savedGlow;
+      hemisphere.color.copy(white);gi.power.value.copy(unscaled);glow.value=savedGlow;hours.share(active?1:0,1);
       if(!lit)return;
       lit=false;
       sun.intensity=real.sun;sun.color.copy(real.sunColor);sun.position.copy(real.sunPosition);

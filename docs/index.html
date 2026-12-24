@@ -727,6 +727,7 @@
 
 <link rel="modulepreload" href="./room_weave.js">
 <link rel="modulepreload" href="./indoor_light.js">
+<link rel="modulepreload" href="./hour_light.js">
 <link rel="modulepreload" href="./world/home_overview.js">
 <link rel="modulepreload" href="./world/world.js">
 <link rel="modulepreload" href="./world/indoor_portals.js">
@@ -3567,7 +3568,7 @@ function loop(now=0, frame=null) {
     const telling=effects&&drawing&&!compileHeld&&pacer.sample(dt*1000);
     const beams=quality.update(effects,dt*1000,performancePanel,telling);
     if(weave?.detail)weave.detail.value+=((effects&&beams?1:0)-weave.detail.value)*(1-Math.exp(-dt*7));
-    indoorLight.update?.({inside,beams,tier:quality.tier,dt,walkOutdoor:homeWorld.world?.context.journeyOutdoor??0,lamps:lampsOn,items,groups,furniture:furnRoot.visible,day:sun.intensity,solar:solarButton.getAttribute('aria-pressed')==='true'});
+    indoorLight.update?.({inside,beams,tier:quality.tier,dt,walkOutdoor:homeWorld.world?.context.journeyOutdoor??0,lamps:lampsOn,items,groups,furniture:furnRoot.visible,day:sun.intensity,solar:solarButton.getAttribute('aria-pressed')==='true',period:daylight.period,curtain:livingCurtain?.state?.value});
   }
   if(streetShell){
     for(const objects of [interiorObjects,openRootInteriorObjects]){
