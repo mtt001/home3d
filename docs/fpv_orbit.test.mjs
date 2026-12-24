@@ -154,3 +154,10 @@ test('the remembered zoom sizes the plain follow view only, never counts as a ha
   orbit.reset();assert.equal(orbit.total,1,'⟲ forgets it');
   orbit.keep(NaN);assert.equal(orbit.total,1);
 });
+test('the 鏡頭 menu finds its zoom buttons by name, not by place',()=>{
+  const menu=readFileSync(new URL('./home_menu.js',import.meta.url),'utf8'),bar=readFileSync(new URL('./fpv_orbit.js',import.meta.url),'utf8');
+  for(const name of ['拉近','拉遠']){
+    assert.ok(menu.includes(`['${name}','.fpv-orbit button[aria-label="${name}"]']`));
+    assert.ok(bar.includes(`'${name}',()=>orbit.zoom`));
+  }
+});

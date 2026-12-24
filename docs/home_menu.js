@@ -44,7 +44,7 @@ export const links={
   more:[['指令','[aria-controls=nlPanel]'],
     ['全螢幕','#bfs'],['設定與聲音','.settings-key'],['配置鎖定','#layoutLock'],['復原配置','#layoutUndo'],
     ['還原預設配置','#layoutReset'],['AR 檢視','#bar'],['重新載入','#siteReload'],['操作說明','[data-do=help]']],
-  camera:[['⟲ 自動視角','.fpv-orbit button:last-child'],['拉近','.fpv-orbit button:first-child'],['拉遠','.fpv-orbit button:nth-child(2)'],
+  camera:[['⟲ 自動視角','.fpv-orbit button:last-child'],['拉近','.fpv-orbit button[aria-label="拉近"]'],['拉遠','.fpv-orbit button[aria-label="拉遠"]'],
     ['切換人稱','.fpv-events .avatar'],['狗狗視角','.fpv-events .dog-view'],['退出走動','[data-action=exit]']],
   life:[['生活模式','[data-action=life]'],['窗外景觀','.window-lean button'],['腳步聲','[data-action=footstep]']],
   dogs:[['雙牽繩','.fpv-events .leashes'],['狗狗活動','#bdogs']]

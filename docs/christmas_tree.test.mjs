@@ -54,6 +54,17 @@ test('the tree is a few draws and one install',{skip:!lib},async()=>{
   setFestive(()=>false);tree.refresh();assert.equal(tree.root.visible,false);
 });
 
+test('the tree steps aside while the camera stands in it',{skip:!lib},async()=>{
+  const T=await import(lib);let on=true;setFestive(()=>on);
+  const tree=installChristmasTree({T,scene:new T.Scene(),getItems:()=>items,cx:480,cy:300,changed(){}});
+  const at=(dx,h)=>tree.see({x:TREE.x+dx-480,y:h,z:TREE.y-300});
+  at(200,120);assert.equal(tree.root.visible,true);
+  at(20,90);assert.equal(tree.root.visible,false,'inside: nothing but needles');
+  tree.refresh();assert.equal(tree.root.visible,false,'the season check does not bring it back');
+  at(120,90);assert.equal(tree.root.visible,true);
+  at(0,240);assert.equal(tree.root.visible,true,'from above it is just a tree');
+  setFestive(()=>taipeiMonth()===12);
+});
 test('season switch, late-built tree, cutaway and return from outdoors stay in sync',{skip:!lib},async()=>{
   const T=await import(lib);
   const {installFestiveCorner}=await import('./christmas_tree.js');

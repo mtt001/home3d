@@ -3523,7 +3523,7 @@ function loop(now=0, frame=null) {
   }
   care?.tick(dt);
   seasonsHome?.tick(dt);
-  syncFestive();
+  syncFestive();festiveCorner?.tree.see(camera.position);
   fpv?.update(dt);
   toys?.tick?.(dt);
   play.render(dt);

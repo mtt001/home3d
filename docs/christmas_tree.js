@@ -36,6 +36,12 @@ const LOW=20,TOP=166;
 /** Outline of the tree: radius in cm at a height. */
 export const outline=y=>y>=TOP?0:2+32*Math.pow(1-(Math.max(LOW,y)-LOW)/(TOP-LOW),.92);
 
+/** The lens is in the tree or right at its needles (floor cm, height cm): it would see nothing else. */
+export function lensInTree(x,y,height,was=false){
+  if(height>TREE.h+(was?26:14))return false;
+  return Math.hypot(x-TREE.x,y-TREE.y)<outline(height)+(was?34:22);
+}
+
 // Merge parts into one geometry; `paint` gives each corner its colour.
 function merge(T,parts){
   const pos=[],nor=[],col=[],c=new T.Color();
@@ -157,15 +163,22 @@ export function makeTree(T){
 }
 
 export function installChristmasTree({T,scene,getItems,cx,cy,shown=()=>true,ceiling=()=>280,changed=()=>{}}){
-  let root=null,standing=false;
+  let root=null,standing=false,within=false;
   function refresh(){
     const next=treeStands(getItems());
     if(next&&!root){root=makeTree(T);root.position.set(TREE.x-cx,0,TREE.y-cy);scene.add(root);}
-    if(root){root.visible=next&&shown();root.scale.y=Math.min(1,Math.max(.05,ceiling()/184));}
+    if(root){root.visible=next&&shown()&&!within;root.scale.y=Math.min(1,Math.max(.05,ceiling()/184));}
     if(next!==standing){standing=next;changed();}
   }
   refresh();
-  return {refresh,get root(){return root;},get standing(){return standing;}};
+  /** Every frame, with the camera in scene cm: the tree steps aside while the lens stands in it. */
+  function see(eye){
+    const now=standing&&lensInTree(eye.x+cx,eye.z+cy,eye.y,within);
+    if(now===within)return;
+    within=now;
+    if(root)root.visible=standing&&shown()&&!within;
+  }
+  return {refresh,see,get root(){return root;},get standing(){return standing;}};
 }
 
 // Register a stable parent before the home captures its list of indoor objects.
