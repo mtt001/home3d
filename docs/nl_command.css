@@ -109,7 +109,7 @@
 #nlPanel .choices small{flex-basis:100%;font-weight:600;color:#08645d}
 
 /* 今天的安排 (day_view.js). iPad landscape first: every control at least 44px. */
-#stage .day-plan{position:absolute;z-index:80;top:70px;bottom:20px;left:50%;transform:translateX(-50%);width:min(760px,calc(100% - 24px));
+#stage .day-plan{position:absolute;z-index:80;top:70px;bottom:118px;left:50%;transform:translateX(-50%);width:min(760px,calc(100% - 24px));
   display:flex;flex-direction:column;gap:8px;box-sizing:border-box;padding:14px 16px;border-radius:22px;background:#fffaf2f7;color:#29453e;
   box-shadow:0 8px 34px #1b2b2455;font:600 17px/1.4 system-ui,"PingFang TC",sans-serif}
 #stage .day-plan[hidden]{display:none}
