@@ -287,9 +287,12 @@ export function createFormView() {
   }
   function frame(normal, {state,dt,point,yaw,orbit,clip,dislike,aspect=4/3,still=false,
       boxes,origin,dogs,tan=Math.tan(73*Math.PI/360)}) {
-    // Follow hands the lens back to the regular orbit, including for floor
-    // exercises. Let the existing blend finish the return smoothly.
-    const active=!!state?.active && mode!=="follow";
+    // A wall-shortened automatic orbit can miss the entire floor pose.
+    // Always yield to an explicit orbit, pan or zoom.
+    const steered=orbit.yaw||orbit.pitch||orbit.panX||orbit.panY||orbit.scale!==1;
+    const low=state?.pose?.hands?.some(h=>h.floor>0);
+    const cramped=low && !steered && Math.hypot(normal.dx,normal.dz)<260;
+    const active=!!state?.active && (mode!=='follow'||cramped);
     if (!active && !blend) return normal;
     const elapsed=Math.max(0,Math.min(.1,dt));
     const pose=state?.pose, f=forwardOf(yaw);
@@ -298,7 +301,6 @@ export function createFormView() {
     if (fresh) side=framing(point,yaw,clip,dislike);
     // Choose again only when the move or view changes, and never while the
     // viewer has moved the camera: their adjustment stays on the same shot.
-    const steered=orbit.yaw||orbit.pitch||orbit.panX||orbit.panY||orbit.scale!==1;
     const key=state?.move+':'+mode;
     if (active && boxes && state.move && key!==chosen && !steered) {
       const found=choose({point,yaw,orbit,clip,aspect,origin,boxes:boxes(),dogs,tan},state.move,
