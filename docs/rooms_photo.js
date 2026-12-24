@@ -252,7 +252,6 @@ function foldingChair(T, p, {w, d, h}) {
 }
 
 const BY_ID = {
-  '客廳掃描-5': deskChair, '客廳掃描-9': foldingChair,
   '和室-4': futon, '和室-3': platform, '和室-5': laptray,
   '浴廁-2': toilet, '臥室1-8': suitcase, '臥室1-11': garmentrack, '臥室1-14': dehumid,
   '陽台-12': dryrack, '玄關-3': shoes,
@@ -262,7 +261,6 @@ const BY_ID = {
     top: x => x > f.w * .42 ? Math.min(89, f.h) : f.h}),
 };
 const CATEGORY = {
-  '客廳掃描-5': 'chair', '客廳掃描-9': 'chair',
   '和室-4': 'futon', '和室-3': 'platform', '和室-5': 'laptray', '和室-6': 'curtain',
   '浴廁-2': 'toilet', '臥室1-4': 'curtain', '臥室1-5': 'curtain', '臥室1-8': 'suitcase',
   '臥室1-11': 'garmentrack', '臥室1-14': 'dehumid', '陽台-12': 'dryrack', '玄關-3': 'shoes',
@@ -356,6 +354,7 @@ function upperDoors(T, p, {w, d, h}) {
 
 // id -> [category it must still have, what to add]
 const REFINE = {
+  '客廳掃描-5': ['chair', deskChair, true], '客廳掃描-9': ['chair', foldingChair, true],   // true: replaces the block chair
   '書桌-1': ['workdesk', deskLamp], '書桌-2': ['wallshelf'], '書桌-3': ['pegboard'], '書桌-4': ['painting'],
   '玄關-2': ['wirerack'], '玄關-4': ['shoecab', shoeCabinetEnd], '玄關-5': ['storebox'],
   '餐廳-2': ['painting'], '餐廳-3': ['wallclock'], '餐廳-4': ['mobilecab'], '餐廳-5': ['dogstroller', strollerCloth],
@@ -374,7 +373,9 @@ const plain = m => m.isMesh && !m.children.length && !Array.isArray(m.material) 
 export function refineRoomItem(T, g, f, {merge = true} = {}) {
   const spec = REFINE[f.id];
   if (!spec || spec[0] !== f.category) return false;
+  const replaces = spec[2];
   if (!merge) {
+    if (replaces) return true;              // the audit keeps measuring the page's roomier block pieces
     if (spec[1]) { const p = parts(T); spec[1](T, p, f); g.add(meshOf(T, p.geometry())); }
     return true;
   }
@@ -385,7 +386,7 @@ export function refineRoomItem(T, g, f, {merge = true} = {}) {
   if (!entry || entry.key !== key || entry.T !== T) {
     entry?.geo.dispose();
     const p = parts(T);
-    for (const m of meshes) {
+    for (const m of replaces ? [] : meshes) {
       m.updateMatrix();
       p.add(m.geometry.clone().applyMatrix4(m.matrix), '#' + m.material.color.getHexString());
     }

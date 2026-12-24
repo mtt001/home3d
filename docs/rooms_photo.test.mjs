@@ -14,7 +14,7 @@ test('matched furniture stays inside its record and costs one mesh each', { skip
   for (const id of rooms.ROOM_PHOTO_IDS) {
     const f = model.furniture.find(i => i.id === id), g = new T.Group();
     // Ask the module which category it expects for this id.
-    const category = ['fan', 'chair', 'futon', 'platform', 'laptray', 'curtain', 'toilet', 'suitcase', 'garmentrack', 'dehumid', 'dryrack', 'shoes']
+    const category = ['fan', 'futon', 'platform', 'laptray', 'curtain', 'toilet', 'suitcase', 'garmentrack', 'dehumid', 'dryrack', 'shoes']
       .find(c => rooms.makeRoomPhoto(T, g, { ...f, category: c }));
     assert.ok(category, id);
     assert.equal(g.children.length, 1, id);
@@ -88,5 +88,19 @@ test('nothing of the matched pieces stands on the wall behind the sofa bed, wher
   for (const id of ['客廳掃描-5', '客廳掃描-9', '玄關-4', '陽台-6', '和室-1']) {
     const f = model.furniture.find(i => i.id === id), reach = Math.hypot(f.w, f.d) / 2 + 5;
     assert.ok(!(f.x + reach > 940 && f.y + reach > 218 && f.y - reach < 300), id);
+  }
+});
+
+test('the two chairs replace the block chair and stay inside their footprint', { skip: !modulePath }, async () => {
+  const { T, rooms } = await load();
+  for (const id of ['客廳掃描-5', '客廳掃描-9']) {
+    const f = model.furniture.find(i => i.id === id), g = new T.Group();
+    g.add(new T.Mesh(new T.BoxGeometry(f.w, 6, f.d), new T.MeshLambertMaterial({ color: '#884422' })));
+    assert.ok(rooms.refineRoomItem(T, g, f));
+    assert.equal(g.children.length, 1);
+    const b = new T.Box3().setFromObject(g);
+    assert.ok(b.min.x >= -f.w / 2 - 1.5 && b.max.x <= f.w / 2 + 1.5, `${id} width ${b.min.x} ${b.max.x}`);
+    assert.ok(b.min.z >= -f.d / 2 - 1.5 && b.max.z <= f.d / 2 + 1.5, `${id} depth ${b.min.z} ${b.max.z}`);
+    assert.ok(b.min.y >= -1 && b.max.y <= f.h + 3, `${id} height ${b.min.y} ${b.max.y}`);
   }
 });
