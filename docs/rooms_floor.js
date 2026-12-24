@@ -2,7 +2,7 @@
 // go round them through `withRoomPieces`; model.json and saved layouts are untouched. Each one belongs to a
 // real record nearby: hide or remove that record and the piece goes too. Plan cm.
 const piece = (id, anchor, x, y, w, d, h) =>
-  Object.freeze({id, anchor, name: '擺設', category: 'roomfixture', x, y, w, d, h, elev: 0, angle: 0, visible: true, solid: true});
+  Object.freeze({id, anchor, name: '小物件', category: 'roomfixture', x, y, w, d, h, elev: 0, angle: 0, visible: true, solid: true});
 export const FLOOR_ITEMS = Object.freeze([
   piece('room-corner', '客廳-5', 689, 19, 38, 30, 98),     // cabinet, stool, bowl and clip lamp left of the street window
   piece('room-fan', '狗食-1', 320, 505, 22, 20, 34),       // small floor fan by the fixed kitchen panel
