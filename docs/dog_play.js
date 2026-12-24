@@ -1,5 +1,5 @@
 import {command,distance} from './command_feedback.js';
-import {dogCome} from './nl_actions.js';
+import {dogCome} from './dog_come.js';
 import {scentTrail,placeToy} from './dog_search.js';
 import {installVoice} from './jrt_voice.js';
 import {createPetStroke,createPetRelease,petHandWeight,PET_TIME,PET_LOOK} from './pet_stroke.js';
