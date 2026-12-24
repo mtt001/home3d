@@ -21,7 +21,7 @@ export const tabs=[
 ];
 const dogs=['瑪吉','莎拉','一起'];
 export const dogWords={call:'叫過來',pet:'摸摸頭',fetch:'丟球',search:'找玩具',meal:'開飯',sit:'坐下',romp:'去玩玩',spin:'轉一圈',groom:'梳毛',wipe:'擦腳',
-  shake:'握手',wait:'等一下',hide:'藏零食',photo:'合照',tidy:'收玩具'};
+  shake:'握手',wait:'等一下',hide:'藏零食',photo:'合照',toys:'收玩具'};
 const activity=key=>activities.find(a=>a.key===key);
 export function dogText(key,i){
   const verb=key==='pet'?'摸摸頭':activity(key)?.text||dogWords[key];

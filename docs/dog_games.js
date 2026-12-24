@@ -9,7 +9,7 @@ import {TREE} from './christmas_tree.js';
 
 export const IDS=['狗-1','狗-2'];
 const NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
-export const GAMES={shake:'握手',wait:'等一下',hide:'藏零食',photo:'合照',tidy:'收玩具'};
+export const GAMES={shake:'握手',wait:'等一下',hide:'藏零食',photo:'合照',toys:'收玩具'};
 export const KNEEL={x:850,y:500};             // dining side of the front door, clear floor (plan cm)
 // For the picture: living room floor, he looks towards the television so the corner with the
 // December tree is behind him, a little to one side.
@@ -417,12 +417,15 @@ export function createGames(ctx,rig,things=null){
     yield* during(1,()=>{look(1);rest(1);});
     yield* during(.5,t=>{look(1-t/.5);rest(1-ramp(t/.5));});
     poses.clear();gazeAt=null;gazeW=0;
+    // Back off before he stands, or his head leaves the picture.
+    shot=view(k.x-5,82,k.y+(dogs.length>1?0:18), k.x-250,140,k.y+(dogs.length>1?0:18));
+    yield* during(.7,()=>rest(0));
     yield* up();
     things?.light(null);
   }
 
   // --- 收玩具 -------------------------------------------------------------------------------
-  function* tidy(){
+  function* toys(){
     const k=KNEEL,maji=dogs.includes(IDS[0]),sara=dogs.includes(IDS[1]);
     const restAt={[IDS[0]]:{x:k.x-55,y:k.y-105},[IDS[1]]:{x:k.x+55,y:k.y-105}};
     const basket={x:k.x+38,y:k.y-20};
@@ -529,7 +532,7 @@ export function createGames(ctx,rig,things=null){
     yield* up();
   }
 
-  const SCRIPTS={shake,wait,hide,photo,tidy};
+  const SCRIPTS={shake,wait,hide,photo,toys};
 
   function start(what,options={}){
     const b=ctx.brain(),fpv=ctx.fpv,list=(options.dogs??IDS);

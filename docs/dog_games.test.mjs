@@ -135,11 +135,12 @@ test('hiding places are inside the living room',()=>{
 
 test('voice: each game for one named dog, both, and 結束 ends it',()=>{
   for(const [said,kind,dog] of [['瑪吉握手','shake',0],['莎拉握個手','shake',1],['瑪吉等一下','wait',0],['兩隻狗等待','wait',2],
-    ['藏零食','hide',2],['瑪吉藏零食','hide',0],['合照','photo',2],['跟莎拉拍張照','photo',1],['收玩具','tidy',2]]){
+    ['藏零食','hide',2],['瑪吉藏零食','hide',0],['合照','photo',2],['跟莎拉拍張照','photo',1],['收玩具','toys',2]]){
     const step=parse(said).steps?.[0];
     assert.ok(step,said);assert.equal(step.kind,kind,said);assert.equal(step.dog,dog,said);
   }
   assert.equal(parse('結束').steps[0].kind,'stop');
+  assert.equal(parse('整理客廳').steps[0].kind,'tidy','the house chore keeps its own word');
   assert.ok(!parse('等一下').steps,'said to a person it runs nothing');
 });
 
