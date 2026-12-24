@@ -7,8 +7,10 @@ export const KEEP=.2;
 const ROADS=new Set(['primary','secondary','tertiary','residential','service','unclassified','trunk']);
 const CELL=16,STEP=.1,SLACK=.02,WINDOW=7;
 
-export const BY_HIS_FEET=.35,BESIDE=.5,LAG=1.6,LEAD=1;
-export const STUCK=.5,ROOM=40;                      // seconds without gaining on him; centimetres between the dogs
+export const BY_HIS_FEET=.35,BESIDE=.5,LAG=1.6,NEAR=1.2,LEAD=1;
+export const STUCK=.5,ROOM=40;
+export const SLIGHT=.1;                             // metres past the rule still counted as inside (the margin is .2)
+export const SQUEEZE=1;                             // seconds he ignores the props once stuck
 const apart=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
 export function createKerb(world){
   const cells=new Map(),key=(u,v)=>u+','+v;
@@ -102,8 +104,8 @@ export function createKerb(world){
     const eased=prev&&seconds>0&&seconds<=.5;       // not when scrubbing: then he is simply there
     const owner=moved(target,pointAt(at));
     const from=eased?flat(prev):null,left=!!from&&apart(prev,owner)>LAG*100;
-    const memo=(eased&&memos.get(prev))||{best:Infinity,since:0,out:0,through:false,side:0};
-    if(!left&&!memo.out){memo.best=Infinity;memo.since=0;memo.through=false;}
+    const memo=(eased&&memos.get(prev))||{best:Infinity,since:0,out:0,through:false,passing:0,side:0};
+    if(!memo.out&&!(from&&apart(prev,owner)>NEAR*100)){memo.best=Infinity;memo.since=0;memo.through=false;}
     const clear=memo.through?null:adjust;           // no way round for a second: he squeezes past
     let want=moved(target,aim(from,...flat(target),at,hold));
     if(mate&&apart(want,mate)<ROOM){                 // the other dog has that spot: one along the path instead
@@ -137,7 +139,8 @@ export function createKerb(world){
         }
       }
     }
-    if(left){
+    // (held by a prop counts from nearer in, so that he starts round it before he is far behind)
+    if(left||!!from&&apart(prev,owner)>NEAR*100&&!free(straight)){
       const d=apart(next,owner);
       if(d<memo.best-15){memo.best=d;memo.since=0;}
       else if((memo.since+=seconds)>STUCK)memo.through=true;
@@ -150,7 +153,7 @@ export function createKerb(world){
       next=eased?[...followStep(prev,back,seconds,rate)]:back;
     }
     const stood=flat(next),should=keep(stood[0],stood[1],at,hold,true);
-    memo.out=Math.hypot(should[0]-stood[0],should[1]-stood[1])>.05?memo.out+seconds||0:0;
+    memo.out=Math.hypot(should[0]-stood[0],should[1]-stood[1])>SLIGHT?memo.out+seconds||0:0;
     if(memo.out>STUCK)memo.through=true;            // something holds him out there: the way back comes first
     // Two dogs never walk in one another: he gives way, still at his own pace.
     if(mate&&apart(next,mate)<ROOM){
@@ -166,12 +169,16 @@ export function createKerb(world){
       const room=[mate[0]+(dx*c-dz*n)/d*ROOM,next[1],mate[2]+(dx*n+dz*c)/d*ROOM];
       next=eased?[...followStep(prev,room,seconds,rate)]:room;
     }
-    // prop, way round and road together never move him more than a brisk trot in a frame
-    if(eased)next=[...followStep(prev,next,seconds,rate*1.8)];
+    // Squeezing past lasts a second, no more; if he is still held up it starts again.
+    if(memo.through&&(memo.passing+=seconds||0)>=SQUEEZE){
+      memo.through=false;memo.passing=0;memo.since=0;memo.out=0;memo.best=Infinity;
+    }
+    // prop, way round and road together never move him faster than a trot, whatever the frame rate
+    if(eased)next=[...followStep(prev,next,seconds,rate)];
     memos.set(next,memo);
     return next;
   }
-  return {keep,pointAt,aim,step};
+  return {keep,pointAt,aim,step,squeezing:dog=>!!memos.get(dog)?.through};
   }
   return {depth,along};
 }
