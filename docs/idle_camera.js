@@ -100,9 +100,10 @@ const CHARM=[...READ,'scratch','shake','belly','sniff'];
 const LOW={stretch:22,backStretch:24,sniff:16,belly:14};
 // His own moments: what he does with his hands or his body is not to be cut away from.
 const KEY_SCENES=['eat','feed','bowls','cook','brew','wash','fridge','laundry','takein','bed','brush','shower','stretch','taichi'];
+// `night`: 21:00–06:00, the dogs' own hours — no close shot at all.
 /** May the camera leave him for a moment? `opening`: the ball game on a page just opened has had its first return. */
 export function closeAllowed(s){
-  if(!s.auto||s.steered||s.walking||s.busyHands||s.exercising||s.guiding||s.outing||s.stillOpening)return false;
+  if(!s.auto||s.night||s.steered||s.walking||s.busyHands||s.exercising||s.guiding||s.outing||s.stillOpening)return false;
   if(KEY_SCENES.includes(s.scene))return false;
   return s.opening?s.quiet>=OPEN_QUIET:s.quiet>=FOLLOW_AFTER;
 }
@@ -175,7 +176,8 @@ export function createCloseShots({clear,inside,solids,cx=0,cy=0}){
     return best<Infinity;
   }
   // Which dog has just begun something worth a look?
-  function begun(dogs){
+  // Resting dogs seldom do the small things alone, so after twice the wait anything charming will do.
+  function begun(dogs,dry){
     let best=null;
     for(const dog of dogs){
       // Looking up begins with the turn to him: the face is worth seeing once that is done.
@@ -184,7 +186,7 @@ export function createCloseShots({clear,inside,solids,cx=0,cy=0}){
       if(!kind||kind===was)continue;
       const other=dogs.find(d=>d.id!==dog.id);
       const together=other&&(other.consider||CHARM.includes(other.activity))&&Math.hypot(other.x-dog.x,other.y-dog.y)<130;
-      if(kind==='tilt'||READ.includes(kind)||together)best??=dog;
+      if(kind==='tilt'||READ.includes(kind)||together||dry)best??=dog;
     }
     return best;
   }
@@ -195,7 +197,7 @@ export function createCloseShots({clear,inside,solids,cx=0,cy=0}){
     /** `give`: this dog now, whatever she does (the opening's return); `lens`: where the camera is, plan cm. */
     tick(dt,dogs,{allowed,owner,lens,give}={}){
       since+=dt;
-      const fresh=begun(dogs);
+      const fresh=begun(dogs,since>=CLOSE.rest*2);
       if(id===null){
         const gift=give&&!opened&&(again-=dt)<=0?give:null;
         const dog=gift??(since>=CLOSE.rest?fresh:null);

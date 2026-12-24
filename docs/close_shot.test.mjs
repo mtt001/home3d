@@ -85,7 +85,7 @@ test('any input hands the camera back at once, and his own moments are never cut
   on.pointerdown({type:'pointerdown'});
   assert.equal(close.tick(1/30,dogs,{allowed:allowed(),owner}),null);
   assert.equal(close.active,false);
-  for(const key of ['steered','walking','busyHands','exercising','guiding','outing','stillOpening'])
+  for(const key of ['steered','walking','busyHands','exercising','guiding','outing','stillOpening','night'])
     assert.equal(closeAllowed({auto:true,quiet:999,[key]:true}),false,key);
   for(const scene of ['eat','feed','cook','wash','brew','laundry'])assert.equal(closeAllowed({auto:true,quiet:999,scene}),false,scene);
   assert.equal(closeAllowed({auto:false,quiet:999}),false,'a chosen view wins');
@@ -99,4 +99,14 @@ test('the opening has one shot of the dog that brought the ball, and only one',(
   let shots=0,was=false;
   for(let i=0;i<300*10;i++){const s=close.tick(.1,[dog],{allowed:true,owner,give:dog});if(s&&!was)shots++;was=!!s;}
   assert.equal(shots,1);
+});
+
+test('a dog alone rolling on her back is worth a look only after a long while without a shot',()=>{
+  const close=createCloseShots({clear:()=>1,inside:()=>true,solids:()=>[]});
+  const dog={id:'a',x:800,y:400,heading:0,activity:''};
+  const roll=()=>{dog.activity='belly';const s=close.tick(.1,[dog],{allowed:true,owner});dog.activity='';return s;};
+  close.tick(.1,[dog],{allowed:true,owner});
+  assert.equal(roll(),null,'not yet');
+  for(let i=0;i<CLOSE.rest*11;i++)close.tick(.1,[dog],{allowed:true,owner});
+  assert.ok(roll());
 });

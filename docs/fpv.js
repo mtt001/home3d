@@ -1451,7 +1451,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const owner={x:avatarPosition.x+cx,y:avatarPosition.z+cy};
       const close=closeShots.tick(Math.max(0,dt),dogs,{owner,lens:closeLens,
         give:opening&&returned&&dogs.length?dogs.reduce((a,b)=>Math.hypot(a.x-owner.x,a.y-owner.y)<=Math.hypot(b.x-owner.x,b.y-owner.y)?a:b):null,
-        allowed:closeAllowed({auto:picked==='auto'&&smartCamera&&!petView&&!cardboard?.isActive()&&!reducedMotion.matches,steered:hold||steering,
+        allowed:closeAllowed({auto:picked==='auto'&&smartCamera&&!petView&&!cardboard?.isActive()&&!reducedMotion.matches,night:(new Date(Date.now()+8*36e5).getUTCHours()+3)%24<9,steered:hold||steering,
           walking:walking||!!route.length,busyHands:!!playing&&!opening||showingToys||!!host.dataset.dogToys,exercising:exState.active||workout.phase!=='off',
           guiding:guide.isGuiding||leashesEnabled,outing:journey.phase!=='idle',stillOpening:opening&&!returned,scene:life.scene,opening,quiet:quiet.seconds})});
       // Nothing touched for a minute and a dog is up to something: look at her for a moment.
