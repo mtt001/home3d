@@ -119,15 +119,20 @@ test('dog tail follows with a lag and stays bounded; ears stay finite; yawn happ
   const tail = rig.root.getObjectByName('tail');
   let maxTail = 0, yawned = false, ended = false;
   const head = rig.root.getObjectByName('head');
-  let lastZ = head.rotation.z;
+  const lifts = [];
   for (let i = 0; i < 60 * 80; i++) {
     rig.update(DT, { state: 'stand', excitement: 0.8 });
     maxTail = Math.max(maxTail, Math.abs(tail.rotation.y));
     assert.ok(Number.isFinite(tail.rotation.y) && Number.isFinite(tail.rotation.z));
-    const lift = head.rotation.z;
+    if (i > 60 * 15) lifts.push(head.rotation.z);   // she has sat down by then
+  }
+  // A yawn lifts the nose over the pose she sits in, not to the ceiling.
+  const settled = lifts.toSorted((a, b) => a - b)[lifts.length >> 1];
+  for (const z of lifts) {
+    const lift = z - settled;
+    assert.ok(lift < 0.6, `nose to the ceiling ${lift.toFixed(2)}`);
     if (lift > 0.3) yawned = true;
     if (yawned && lift < 0.15) ended = true;
-    lastZ = lift;
   }
   assert.ok(maxTail > 0.2 && maxTail < 1.0, `tail wag amplitude ${maxTail.toFixed(2)}`);
   assert.ok(yawned && ended, 'a calm dog yawns within 80 s and relaxes again');
