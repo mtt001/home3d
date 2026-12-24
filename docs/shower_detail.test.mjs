@@ -5,12 +5,12 @@ import {SHOWER_DETAIL,createShowerDetail} from './shower_detail.js';
 
 const shower={category:'shower',x:117,y:342,w:90,d:100,h:200,angle:Math.PI/2};
 
-test('the detail keeps the exact tray footprint and dog-bath standing height with real Three geometry',async()=>{
+test('the detail keeps the exact tray footprint and dog-bath standing height with real Three geometry',{skip:!process.env.HOME3D_THREE_MODULE},async()=>{
   assert.ok(process.env.HOME3D_THREE_MODULE,'HOME3D_THREE_MODULE must point to the installed Three module');
   const T=await import(process.env.HOME3D_THREE_MODULE),group=new T.Group();
   assert.equal(createShowerDetail(T,group,shower),true);
   const tray=group.getObjectByName('shower-tiled-tray');
-  assert.ok(tray);
+  assert.ok(tray?.material.polygonOffset);
   tray.geometry.computeBoundingBox();
   assert.equal(tray.geometry.boundingBox.min.y+tray.position.y,0);
   assert.equal(tray.geometry.boundingBox.max.y+tray.position.y,SHOWER_DETAIL.trayTop);

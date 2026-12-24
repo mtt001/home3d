@@ -16,6 +16,8 @@ export function createShowerDetail(T,group,f){
   };
   // This slab retains the original width and depth with its top at exactly 3 cm.
   const tray=make(new T.BoxGeometry(w,top,d),C.tray,'shower-tiled-tray');
+  // Offset only the depth buffer; grout and drain stay flush with the tray.
+  Object.assign(tray.material,{polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:2});
   tray.position.y=top/2;
   tray.userData.top=top;
 
