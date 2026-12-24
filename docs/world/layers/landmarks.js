@@ -111,6 +111,19 @@ export function hairpins(line,reach=1.2){
   }
   return out;
 }
+// Where another leg of the same path runs close by (both sides of a hairpin) the treads stop halfway between them:
+// full width, the two flights crossed each other and read as a jumble.
+export const TREAD_HALF=.86,TREAD_NARROW=.42;
+export function treadWidths(path,first,last){
+  const samples=[];
+  for(let s=Math.max(0,first-20);s<=Math.min(path.length,last+20);s+=.25)samples.push([s,path.at(s)]);
+  return s=>{
+    const p=path.at(s);let gap=Infinity;
+    // A point further along the path than it is away in a straight line is another leg, not this one going on.
+    for(const [t,q] of samples){const d=dist(p,q);if(Math.abs(t-s)>Math.max(3,d*1.6))gap=Math.min(gap,d);}
+    return Math.max(TREAD_NARROW,Math.min(TREAD_HALF,gap/2-.02));
+  };
+}
 // The turn is square to its flight. On a steep hillside it falls in steps like the flight's own (about 16 cm), with
 // one deeper tread at the turn, and like a flight's treads each step follows its own ground at both ends: one level,
 // or steps level across, stood proud of the slope on one side and hid him and the dogs from the camera.
@@ -169,6 +182,7 @@ export function landmarkFeatures(data){
       return {from,to,hull};
     });
     const first=Math.max(0,path.along-145),last=Math.min(path.length,path.along+165);
+    const half=treadWidths(path,first,last);
     const clear=p=>clearFeature(p,2.1)&&dist(p,LOOKOUT)>=7;
     const built=landings.filter(l=>l.from>=first&&l.to<=last&&clear(path.at((l.from+l.to)/2)));
     for(const l of built)add('landing',path.at((l.from+l.to)/2),{hull:l.hull,source:trail.id});
@@ -178,9 +192,10 @@ export function landmarkFeatures(data){
       for(const l of built)spans=spans.flatMap(([u,v])=>v<=l.from||u>=l.to?[[u,v]]:[[u,l.from],[l.to,v]].filter(([x,y])=>y-x>.02));
       for(const [u,v] of spans){
         if(!clear(path.at((u+v)/2)))continue;
+        if(built.some(l=>touches(path.at((u+v)/2),l.hull,0)))continue;
         const near=built.some(l=>Math.max(l.from-v,u-l.to,0)<2);
-        add('trail',path.at((u+v)/2),{a:path.at(u),b:path.at(v),left:[path.edge(u,-.86),path.edge(v,-.86)],
-          right:[path.edge(u,.86),path.edge(v,.86)],source:trail.id,nearTurn:near});
+        add('trail',path.at((u+v)/2),{a:path.at(u),b:path.at(v),left:[path.edge(u,-half(u)),path.edge(v,-half(v))],
+          right:[path.edge(u,half(u)),path.edge(v,half(v))],source:trail.id,nearTurn:near});
       }
     }
     // The short approach is deliberately separate from the existing trail.

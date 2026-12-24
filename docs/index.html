@@ -3690,7 +3690,8 @@ renderer.compileGate=createCompileGate(THREE,renderer,{onHold:held=>{compileHeld
 // Indoors, draw only the part of the street a window or outside door can show.
 renderer.portals=createIndoorPortals(THREE,{model:M,cx,cy,
   shell:()=>[...wallMeshes,...openRoot.children],
-  root:()=>homeWorld.world?.root,
+  // The courtyard, its trees and the floors below are outdoors too, seen from the fourth floor.
+  root:()=>[homeWorld.world?.root,lowerFloors,...openRoot.children.filter(o=>o.name==='Site · shared plan coordinates'||o.name==='Window view trees')],
   enabled:()=>fpv.active&&roomCeiling.visible&&openRoot.visible&&!towerMode&&!streetShell&&
     !homeWorld.world?.context.journeyActive&&(!renderer.shadowMap.enabled||!!indoorLight?.active)});
 installStream(renderer,camera,scene);

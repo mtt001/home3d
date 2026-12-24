@@ -227,6 +227,12 @@ export function seasonalCrowns({forms,far,canopy}){
     });
   });
 }
+function farCrownGeometry(T){
+  const crown=new T.IcosahedronGeometry(3,0).scale(1,1.1,1).translate(0,5.8,0);
+  const count=crown.attributes.position.count,result=paintedGeometry(T,[[crown,0x638747]]);
+  softenCrown(result,0,count);
+  crown.dispose();return result;
+}
 function farGeometry(T){
   const trunk=new T.CylinderGeometry(.18,.3,5,5).translate(0,2,0);
   const crown=new T.IcosahedronGeometry(3,0).scale(1,1.1,1).translate(0,5.8,0);
@@ -293,7 +299,7 @@ function acquireTrees(context){
   if(!r){
     const T=context.THREE;
     r={forms:[0,1,2,3,4].map(f=>treeGeometry(T,f)),
-      far:farGeometry(T),canopy:canopyGeometry(T),material:foliage(T),canopyMaterial:canopyFoliage(foliage(T)),refs:0};
+      far:farGeometry(T),farCrown:farCrownGeometry(T),canopy:canopyGeometry(T),material:foliage(T),canopyMaterial:canopyFoliage(foliage(T)),refs:0};
     r.stopSeason=seasonalCrowns(r);
     resources.set(context,r);
   }
@@ -301,14 +307,15 @@ function acquireTrees(context){
 }
 function releaseTrees(context,r){
   if(--r.refs)return;
-  for(const g of [...r.forms,r.far,r.canopy])g.dispose();
+  for(const g of [...r.forms,r.far,r.farCrown,r.canopy])g.dispose();
   r.stopSeason();r.material.dispose();r.canopyMaterial.dispose();resources.delete(context);
 }
 function makeTrees(context,tile,points){
   const T=context.THREE,r=acquireTrees(context);
   const [l,t,right,bottom]=tile.bounds,cx=(l+right)/2,cz=(t+bottom)/2;
   const valid=points.map(p=>treePlacement(context.data,p)).filter(Boolean);
-  const crowns=forestCanopy(context.data,tile.bounds);
+  const crowns=clusterCrowns(forestCanopy(context.data,tile.bounds),
+    (context.data.roads??[]).filter(r=>r.n==='白鷺鷥山親山步道').map(r=>r.p));
   if(!valid.length&&!crowns.length){releaseTrees(context,r);return null;}
   const group=new T.Group();group.userData.treeResources=r;
   if(crowns.length){
@@ -346,7 +353,9 @@ function makeTrees(context,tile,points){
     mesh.computeBoundingSphere();return mesh;
   }
   r.forms.forEach((g,i)=>{const mesh=instances(g,valid.filter(v=>v.form===i));if(mesh)near.add(mesh);});
-  far.add(instances(r.far,valid,true));
+  const distant=instances(r.far,valid,true);
+  distant.userData.indoorGeometry=r.farCrown;   // from the window the thin trunk is under a pixel
+  far.add(distant);
   lod.addLevel(near,0);lod.addLevel(far,180*(context.sceneUnitsPerMeter??100),.1);
   function sync(){for(const {object} of lod.levels)object.traverse(m=>{if(m.isMesh)m.visible=object.visible;});}
   const update=lod.update;
@@ -436,6 +445,17 @@ export function forestCanopy(data,bounds,spacing=9.5){
       a:randomAt(x,z,79)*Math.PI*2,c,v:.88+randomAt(x,z,80)*.22});
   }
   return out;
+}
+// Beside the hill trail one big crown reads as a dark blob: there each is drawn as a cluster of three smaller ones
+// within the same footprint, at their own heights and shades.
+export const CLUSTER_REACH=40;
+export function clusterCrowns(crowns,trail){
+  const near=o=>trail.some(p=>p.some((b,i)=>i&&segmentDistance([o.x,o.z],p[i-1],b)<CLUSTER_REACH));
+  return crowns.flatMap(o=>!near(o)?[o]:[0,1,2].map(k=>{
+    const a=o.a+k*2.094;
+    return {...o,x:o.x+Math.cos(a)*o.sx*.42,z:o.z+Math.sin(a)*o.sx*.42,sx:o.sx*.64,sy:o.sy*(.62+k*.07),
+      lift:o.lift+[.9,-.5,.1][k],a:a*1.7,v:o.v*[1.16,.9,1.03][k]};
+  }));
 }
 export function roadsideTrees(data){
   const home=protectedSiteBounds(data);
