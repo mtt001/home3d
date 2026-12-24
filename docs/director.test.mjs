@@ -68,7 +68,7 @@ test('停 or 取消 ends the playback instead of going on to the next shot',()=>
 
 test('a command during the playback ends it and says so; its own cue does not',()=>{
   const src=readFileSync(new URL('./director.js',import.meta.url),'utf8');
-  assert.match(src,/cueing=true;[\s\S]{0,80}ctx\.runActivity[\s\S]{0,40}finally\{cueing=false;\}/);
+  assert.match(src,/cueing=true;[\s\S]{0,40}cue=cueShot\(action,ctx\);\}finally\{cueing=false;\}/);
   assert.match(src,/addEventListener\?\.\('home3d:order',\(\)=>\{if\(!cueing&&[^\n]*ended\('收到你的指令，導演播放已結束'\)/);
   assert.match(readFileSync(new URL('./activity_plan.js',import.meta.url),'utf8'),/function go\(steps,previous\)\{\n\s*globalThis\.dispatchEvent\?\.\(new Event\('home3d:order'\)\)/);
 });

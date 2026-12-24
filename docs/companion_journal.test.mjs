@@ -30,7 +30,7 @@ test('actual activity edges only, not repeated frames or idle dogs',()=>{
 });
 test('only bounded local JPEG thumbnails, pause, clear and midnight rollover',()=>{
   let day=1;
-  const b=dailyBook(()=>null,()=>new Date(2026,11,day,12,3));
+  const b=dailyBook(()=>null,()=>new Date(Date.UTC(2026,11,day,4,3)));
   assert.equal(b.read().enabled,true);
   b.photo('https://invalid/');b.photo('data:image/svg+xml,abc');
   assert.equal(b.read().photos.length,0);
@@ -46,7 +46,7 @@ test('only bounded local JPEG thumbnails, pause, clear and midnight rollover',()
 });
 test('bad storage, quotas and caps do not block interaction',()=>{
   let minute=0;
-  const b=dailyBook(()=>({getItem:()=>'{',setItem(){throw Error();}}),()=>new Date(2026,11,24,12,minute));
+  const b=dailyBook(()=>({getItem:()=>'{',setItem(){throw Error();}}),()=>new Date(Date.UTC(2026,11,24,4,minute)));
   for(let i=0;i<100;i++){minute+=3;b.record(activities({toy:true}));b.record([]);}
   assert.equal(b.read().entries.length,80);assert.equal(b.read().persistent,false);
 });

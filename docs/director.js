@@ -2,6 +2,18 @@ import {createDirectorState,DIRECTOR_KEY,validateDirectorList} from './director_
 import {activities} from './activity_panel.js';
 import {cameraChoice,CHOICES} from './camera_choice.js';
 
+/** Start a shot's activity. `waitFor`: every name that activity goes by once it is on. */
+export function cueShot(action,ctx){
+  // Sitting or busy, the meal is refused as a command; as a scene he gets up and serves it.
+  const serve=action.key==='meal'&&ctx.fpv?.startScene&&(ctx.fpv.ownerActivity||ctx.fpv.playBlocked||ctx.fpv.seatItemId);
+  const ticket=serve?ctx.fpv.startScene('feed','準備狗狗的飯'):ctx.runActivity?.(action.text);
+  return {ticket,waitFor:[action.key,...(action.scenes??[])]};
+}
+/** What is going on now, by the name a shot waits for. */
+export function shotActivity(ctx){
+  const phase=ctx?.play?.game?.phase;
+  return ['supper','meal','full'].includes(phase)?{id:'meal'}:phase==='pet'?{id:'pet'}:ctx?.fpv?.ownerActivity;
+}
 export function installDirector(host,available,toast){
   let dialog,ctx,prior,player;
   // cueing: the order now passing through is the director's own.
@@ -60,22 +72,25 @@ export function installDirector(host,available,toast){
         li.append(remove);q('list').append(li);
       });
     }
-    let error='',caption='',stored=[],lastTicket=null;
+    let error='',caption='',stored=[],lastTicket=null,refused='',note='';
+    const named=i=>note+(i+1)+' / '+player.cues.length+'　'+player.cues[i].label;
     try{const raw=localStorage.getItem(DIRECTOR_KEY);if(raw){const parsed=JSON.parse(raw);stored=validateDirectorList(parsed,actions,shotIds);
       if(!Array.isArray(parsed)||parsed.length!==stored.length)localStorage.removeItem(DIRECTOR_KEY);}}
     catch{try{localStorage.removeItem(DIRECTOR_KEY);}catch{}}
     function saveList(){try{localStorage.setItem(DIRECTOR_KEY,JSON.stringify(player.cues));}catch{error='無法儲存鏡頭清單';}}
     player=createDirectorState((item,i)=>{
+      const skip=why=>{error=why;refused=why;return 'skip';};
       const why=cameraChoice.pick?.(item.shot);
-      if(why){error=why;return false;}
-      cueing=true;
-      let ticket;
-      try{ticket=ctx.runActivity?.(item.text);}finally{cueing=false;}
-      lastTicket=ticket;
-      if(!ticket||ticket.state==='fail'){error=ticket?.detail||'目前無法開始活動';return false;}
+      if(why)return skip(why);
       const action=actions.find(a=>a.text===item.text);
-      caption=(i+1)+' / '+player.cues.length+'　'+item.label;
-      const waitFor=action.group==='dogs'?[action.key]:action.scenes;
+      cueing=true;
+      let cue;
+      try{cue=cueShot(action,ctx);}finally{cueing=false;}
+      const {ticket,waitFor}=cue;
+      lastTicket=ticket;
+      if(!ticket||ticket.state==='fail')return skip(ticket?.detail||'目前無法開始活動');
+      note=refused?refused+'，已跳過・':'';refused='';
+      caption=named(i);
       return {waitFor,ticket};
     },{cues:stored});
     function release(){
@@ -100,6 +115,7 @@ export function installDirector(host,available,toast){
       clearTimeout(closing);
       release();error='';
       prior??=cameraChoice.id;
+      refused=note='';
       if(replay?player.replay():player.play())paint(caption);
       else{reset();paint(error||'請先加入鏡頭');}
     }
@@ -126,14 +142,13 @@ export function installDirector(host,available,toast){
       open(){clearTimeout(closing);paint(player.cues.length?'共 '+player.cues.length+' 個鏡頭':'選擇活動、鏡頭和停留時間');dialog.showModal();},
       tick(dt){
         if(lastTicket?.state==='fail')error=lastTicket.detail||'活動未能開始';
-        const phase=ctx?.play?.game?.phase;
-        const result=player.tick(dt,phase==='meal'||phase==='pet'?{id:phase}:ctx?.fpv?.ownerActivity);
+        const result=player.tick(dt,shotActivity(ctx));
         if(result==='waiting'&&!q('progress').textContent.startsWith('正在前往'))paint('正在前往活動位置，最多等候 45 秒・'+caption);
         if(result==='timeout-next'){
-          const item=player.cues[player.index];caption=(player.index+1)+' / '+player.cues.length+'　'+item.label;
+          note='';caption=named(player.index);
           paint((error||'活動等候逾時')+'，已跳過並繼續：'+caption);
         }
-        if(result==='started'){const item=player.cues[player.index];caption=(player.index+1)+' / '+player.cues.length+'　'+item.label;paint(caption);}
+        if(result==='started'){caption=named(player.index);paint(caption);}
         if(result==='next')paint(caption);
         if(result==='cancelled')ended('已停止播放');
         if(result==='finished'||result==='failed'||result==='timeout'){reset();paint(result==='finished'?'播放完成':result==='timeout'?(error||'活動等候逾時，序列已結束'):error);}
