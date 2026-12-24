@@ -766,7 +766,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       if(s.type==='outdoor-route'&&!indoorOut&&!entryDogs[i].free)
         next=kerbOf(journey.segments[s.segment]).step({prev:previousDogs[i],target:p,at:s.legDistance/100,
           hold:!!s.crossing?.waiting&&!s.crossing.green,seconds:elapsed,rate:DOG_TROT,
-          toWorld:kerbCoords.toWorld,toScene:kerbCoords.toScene,adjust:clear});
+          toWorld:kerbCoords.toWorld,toScene:kerbCoords.toScene,adjust:clear,
+          mate:i?dogPositions[0]:previousDogs[1]});
       else{
         next=blend ? continuity.followStep?.(previousDogs[i],p,elapsed,trot?DOG_TROT:420)??p : p;
         clear?.(next);
