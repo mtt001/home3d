@@ -306,6 +306,26 @@ export function windowMoves(items, spec, geometry, locked) {
   return moves;
 }
 
+/**
+ * The way from where he stands to the window. Pushing the armchair aside can shut him in (just up
+ * from the daybed or the folding chair): then he steps out first, with the furniture as it stands.
+ */
+export function approachPath(movedNav, homeNav, start, goal, M) {
+  const arrives = path => !!path?.length && Math.hypot(path.at(-1).x - goal.x, path.at(-1).y - goal.y) <= 45;
+  const direct = findMapPath(movedNav, start, goal, M);
+  if (arrives(direct)) return direct;
+  const from = homeNav.nearestFree(start);
+  for (let r = 20; r <= 200; r += 20) for (let k = 0; k < 16; k++) {
+    const p = {x: from.x + Math.cos(k * Math.PI / 8) * r, y: from.y + Math.sin(k * Math.PI / 8) * r};
+    if (!homeNav.free(p.x, p.y) || !movedNav.free(p.x, p.y)) continue;
+    const rest = findMapPath(movedNav, p, goal, M);
+    if (!arrives(rest)) continue;
+    const out = findMapPath(homeNav, from, p, M);
+    if (out?.length && Math.hypot(out.at(-1).x - p.x, out.at(-1).y - p.y) < 12) return [...out, ...rest];
+  }
+  return null;
+}
+
 const LABEL_OPEN = '🪟 開窗看外面', LABEL_CLOSE = '關窗';
 
 /**
@@ -424,6 +444,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     if (seq.busy || chairShown) return;
     together = withDogs;
     const wasFPV = fpv.active;
+    if (wasFPV) fpv.releaseOwner?.();   // up from whatever seat he is on, to where he sat down from
     const from = wasFPV ? fpv.playOwner : null;
     if (wasFPV) fpv.setActive(false);
     const box = document.getElementById('showAvatar');
@@ -436,13 +457,11 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     asideById = windowMoves(items, spec, g, isFurnitureLocked);
     const movedNav = createNav(M, () => items.map(moved));
     movedNav.refresh();
-    const path = startPoint && findMapPath(movedNav, startPoint, goal, M);
-    if (!path?.length || Math.hypot(path.at(-1).x - goal.x, path.at(-1).y - goal.y) > 45) {
-      toast('主人走不到客廳窗邊，請先移開障礙物'); return;
-    }
+    const homeNav = createNav(M, () => items); homeNav.refresh();
+    const path = startPoint && approachPath(movedNav, homeNav, startPoint, goal, M);
+    if (!path) { toast('主人走不到客廳窗邊，請先移開障礙物'); return; }
     path.push(stand);
     // Way back: retrace the path to the first point that is clear with the furniture in place.
-    const homeNav = createNav(M, () => items); homeNav.refresh();
     const back = [];
     for (let i = path.length - 1; i >= 0; i--) {
       back.push(path[i]);

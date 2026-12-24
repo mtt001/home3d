@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createCarry} from './dog_carry.js';
+import {createCarry,installCarry} from './dog_carry.js';
 import {cardActions} from './tap_card.js';
 import {makeDogBrain} from './dog_brain.js';
 import {makeDogRig} from './dog_rig.js';
@@ -199,4 +199,18 @@ test('picking one up at night leaves the other alone',{skip},async t=>{
   const w=await world();
   w.carry.start('狗-1');until(w,'held');run(w,3);
   assert.ok(!w.brain.isPlaying('狗-2'),'莎拉 was woken');
+});
+
+test('asked to pick her up while his own game is starting: the game ends and she is carried',{skip},async()=>{
+  const w=await world(),id='狗-1';
+  // His own throw, as it starts: on the way (nothing thrown yet), then both dogs in the game.
+  let task=true,dropped=0;
+  const play={game:{phase:'',stop(){if(this.phase)w.brain.playEnd();this.phase='';}},giveWay(){task=false;this.game.stop();}};
+  w.fpv.dropOwnPlay=()=>{dropped++;};
+  const carry=installCarry({T:w.T,host:{},groups:w.groups,cx:CX,cy:CY,fpv:w.fpv,play,brain:()=>w.brain,items:()=>model.furniture,free:w.free}).carry;
+  play.game.phase='come';w.brain.playMove(id,w.brain.playPoint({x:800,y:300}),90);
+  assert.equal(carry.start(id),null);
+  assert.ok(dropped&&!task&&!play.game.phase,'his game gave way');
+  for(let i=0;i<900&&carry.phase!=='held';i++){w.tick();if(task)play.game.stop();carry.tick(1/30);carry.render();}
+  assert.equal(carry.phase,'held');
 });

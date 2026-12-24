@@ -337,7 +337,8 @@ export function createCarry(ctx){
 }
 
 export function installCarry({T,host,groups,cx,cy,fpv,play,brain,items,free}){
-  const carry=createCarry({T,fpv,brain,groups,cx,cy,free,stopPlay:()=>play?.game?.stop(),busy:()=>!!play?.game?.phase,
+  const carry=createCarry({T,fpv,brain,groups,cx,cy,free,// Asked to pick her up: whatever game is on, his own or an earlier request, gives way at once.
+    stopPlay:()=>{fpv.dropOwnPlay?.();play?.giveWay?.();play?.game?.stop();},busy:()=>!!play?.game?.phase,
     sofa:()=>items?.().find(f=>f.category==='daybed'),notice:text=>host.homeNotice?.(text)});
   function run(what,dog){
     const i=dog===1?1:0,name=NAMES[IDS[i]];

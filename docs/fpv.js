@@ -1119,7 +1119,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     if(length)wanderPlay?.drop();
     if(length||turn||elevation||cardboard?.isActive()||journey.phase!=='idle')life.cancel(length>0);
     // Seated or crouched counts as left alone too.
-    if(!held)wander?.tick(Math.min(.1,dt),{doing:!!life.activity,ready:!life.active&&!life.holding&&!life.pose&&!route.length&&!rising});
+    if(!held)wander?.tick(Math.min(.1,dt),{doing:!!life.activity,ready:!life.active&&!life.holding&&!life.pose&&!route.length&&!rising&&!playActor?.gesture?.carrying});
     life.tick(Math.min(.1,dt),!document.hidden&&!reducedMotion.matches&&
       !events.dogViewEnabled()&&!guide.isGuiding&&
       workout.phase==='off'&&!leashesEnabled&&!host.dataset.dogToys&&!cardboard?.isActive()&&!length&&!turn&&
@@ -1629,6 +1629,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
     },
     setPlayActor(actor){playActor=actor;},
+    /** A game he began by himself is over at once: the user wants him for something else. */
+    dropOwnPlay(){wanderPlay?.drop();},
     get playHand(){return avatar.playHand;},
     get seated(){return !!(active&&events?.isSeated());},
     /** The game the page opens with: a welcome at the door may break it off. */

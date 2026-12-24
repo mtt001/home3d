@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createWindowTogether,PLACES,STROKE} from './window_together.js';
-import {windowGeometry,WINDOW_SPECS} from './window_lean.js';
+import {windowGeometry,WINDOW_SPECS,windowMoves,approachPath} from './window_lean.js';
+import {createNav} from './fpv_nav.js';
+import {seatPose} from './fpv_seats.js';
 import {makeDogBrain} from './dog_brain.js';
 
 const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
@@ -58,5 +60,23 @@ test('cancel at five moments hands both dogs back on open floor',{skip},async()=
       assert.ok(!w.brain.isPlaying(id),id+' still held after '+phase+' '+s);
       assert.ok(Math.hypot(d.x-q.x,d.y-q.y)<30,id+' off the floor at '+Math.round(d.x)+','+Math.round(d.y));
     }
+  }
+});
+
+test('the window is reachable from every seat, just up from it, and from the floor',()=>{
+  const items=model.furniture.map(f=>({...f}));
+  const aside=windowMoves(items,spec,g,()=>false);
+  const moved=f=>{const m=aside.get(f.id);return m?{...f,angle:m.angle??f.angle,x:f.x+(m.dx||0),y:f.y+(m.dy||0)}:f;};
+  const movedNav=createNav(model,()=>items.map(moved)),homeNav=createNav(model,()=>items);
+  movedNav.refresh();homeNav.refresh();
+  const goal=g.plan(spec.approach.along,spec.approach.inset);
+  const seat=id=>seatPose(items.find(f=>f.id===id),0,0,{x:760,y:330});
+  // 827,163 is where he stands up beside the daybed: pushing the armchair aside shuts him in there.
+  const starts={'by the daybed':{x:827,y:163},daybed:seat('客廳-2'),armchair:seat('客廳-1'),
+    'folding chair':seat('客廳-3'),floor:{x:760,y:330},dining:{x:700,y:520}};
+  for(const [name,start] of Object.entries(starts)){
+    const path=approachPath(movedNav,homeNav,start,goal,model);
+    assert.ok(path,'no way from '+name);
+    assert.ok(Math.hypot(path.at(-1).x-goal.x,path.at(-1).y-goal.y)<=45,name+' stops short');
   }
 });
