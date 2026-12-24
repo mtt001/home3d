@@ -43,7 +43,7 @@ test('the note stays until a frame is drawn and nothing else covers it',()=>{
   const css=read('./indoor_ui.css');
   assert.doesNotMatch(css,/data-home3d-ready\] \.home-boot/);
   assert.doesNotMatch(css,/data-status=loading\] \.home-boot/);
-  assert.match(css,/html:not\(\[data-home3d-drawn\]\) #stage \.home-status\{display:none\}/);
+  assert.match(css,/html:not\(\[data-home3d-drawn\]\) #stage :is\(\.home-status,\.command-stack\)\{display:none\}/);
   assert.match(read('./index.html'),/class="home-boot"[^\n]*\n\s*<script src="boot_note\.js">/);
 });
 
