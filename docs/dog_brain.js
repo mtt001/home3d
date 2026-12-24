@@ -920,17 +920,32 @@ export function makeDogBrain(model, items, options={}) {
     return true;
   }
   // 迎接 (dog_care.js): a held or running dog wags hard and looks up at him; release lets her go.
-  function playGreet(id,focus){const p=agents.find(d=>d.item.id===id)?.play;if(p){p.greet=true;p.focus=focus;}}
+  function playGreet(id,focus,act){
+    const a=agents.find(d=>d.item.id===id),p=a?.play;if(!p)return;
+    p.greet=true;p.focus=focus;
+    if(act!==undefined&&p.act!==act){p.act=act;p.since=a.clock;}
+  }
   function playRelease(id){const p=agents.find(d=>d.item.id===id)?.play;if(p?.greet)playEnd(p);}
   // Voice tricks: sit / down hold in place, spin = two little hops 「蹦蹦」 while turning one full circle.
-  function playTrick(id,kind){
+  function playTrick(id,kind,more){
     const a=playCommand(id);if(!a)return null;
     a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
-    const from=a.item.angle||0,token={heading:from,trick:kind,start:a.clock,from,done:false};
+    const from=a.item.angle||0,token={heading:from,trick:kind,start:a.clock,from,done:false,...more};
     a.play=token;a.state=kind==='spin'?'stand':kind;a.until=Infinity;
     return token;
   }
+  // A high leap: gather, up and half round, land on bent legs; twice.
+  function leapStep(a,pose){
+    const t=a.play,age=a.clock-t.start,ONE=1.2,n=Math.min(1,Math.floor(age/ONE)),s=age-n*ONE;
+    const u=clamp((s-.35)/.5,0,1),air=age<2*ONE&&u>0&&u<1,down=age<2*ONE&&!air;
+    a.item.angle=wrap(t.from+TAU*(n+u*u*(3-2*u))/2);t.heading=a.item.angle;
+    pose.elevation=air?t.leap*Math.sin(Math.PI*u):0;
+    pose.airborne=air;pose.flight=air?u:0;
+    pose.sofa=down?'crouch':null;pose.load=down?(u<1?Math.min(1,s/.25):1-(s-.85)/.35):0;
+    if(age>=2*ONE&&!t.done){t.done=true;pose.flight=0;}
+  }
   function trickStep(a,pose){
+    if(a.play.leap)return leapStep(a,pose);
     const t=a.play,age=a.clock-t.start,SPIN=1.6;
     const f=Math.min(1,age/SPIN),turn=f*f*(3-2*f);
     a.item.angle=wrap(t.from+TAU*turn);t.heading=a.item.angle;
