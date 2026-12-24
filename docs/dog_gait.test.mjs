@@ -105,3 +105,32 @@ test('both production paws and procedural fallback stay within gait motion gates
     else assert.ok(m.slide<.015,label+' stance slide '+m.slide);
   }
 });
+
+test('landing: the final tread does not release the hip offset in one frame',{skip},async t=>{
+  const T=await import(pathToFileURL(modulePath).href);
+  const {makeDogRig,DOG_SCULPT}=await import('./dog_rig.js');
+  const peaks=[];
+  for(const id of ['狗-1','狗-2']){
+    const {root,update}=makeDogRig(T,{id});
+    const {GLTFLoader}=await import(pathToFileURL(path.join(path.dirname(path.dirname(modulePath)),'examples/jsm/loaders/GLTFLoader.js')).href);
+    const bytes=await fs.readFile(new URL('./'+DOG_SCULPT[id==='狗-1'?'maji':'sara'].url,import.meta.url));
+    root.userData.mountSculpt(await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),''));
+    assert.ok(root.userData.sculpt);
+    const legs=LEGS.map(name=>root.getObjectByName(name+'-hip'));
+    const previous=legs.map(leg=>leg.position.clone());
+    let peak=0;
+    for(let frame=0;frame<300;frame++){
+      const x=frame*.5-90;
+      root.position.y=Math.min(0,x*12/25-6);
+      update(1/60,{state:'walk',x,y:0,speed:30,phase:frame*.09,heading:0,
+        pawFloor:q=>Math.min(0,Math.floor(q/25)*12)});
+      legs.forEach((leg,i)=>{
+        if(x>=40&&x<=44)peak=Math.max(peak,previous[i].distanceTo(leg.position));
+        previous[i].copy(leg.position);
+      });
+    }
+    t.diagnostic(id+' hip step '+peak+' cm');
+    peaks.push(peak);
+  }
+  assert.ok(peaks.every(step=>step<.25));
+});

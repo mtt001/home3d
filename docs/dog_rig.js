@@ -893,7 +893,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       }
       last=next;
     }
-    if(!edges.some(e=>Math.abs(e-here)<42))return null;
+    const nearest=edges.reduce((d,e)=>Math.min(d,Math.abs(e-here)),Infinity);
+    if(nearest>=42)return null;
+    // Synthetic treads extend the rhythm onto a landing, but their last
+    // positional correction must reach zero before the sampler lets go.
+    const printWeight=1-smoothstep(24,42,nearest);
     const gaps=edges.slice(1).map((e,i)=>e-edges[i]).filter(g=>g>18&&g<45).sort((a,b)=>a-b);
     const tread=gaps.length?gaps[gaps.length>>1]:stairs.tread;stairs.tread=tread;
     // A landing is walked as treads of the same depth, so the rhythm carries across it.
@@ -904,7 +908,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     while(all[0]>here-75)all.unshift(all[0]-tread);
     while(all[all.length-1]<here+75)all.push(all[all.length-1]+tread);
-    return {here,at,all,tread};
+    return {here,at,all,tread,printWeight};
   }
   // Where a pair's paws are when its own mark along the flight is q: on a tread, or crossing to the next.
   function printAt(line,q){
@@ -977,7 +981,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       // Correct the residual toe offset in the pitched body frame. Fade out
       // towards mid-swing so the paw can still clear the next riser.
       if(pairs&&w0>.6){
-        const print=pairs[i<2?0:1],weight=smoothstep(.6,1,w0)*(1-print.lift);
+        const print=pairs[i<2?0:1],weight=line.printWeight*smoothstep(.6,1,w0)*(1-print.lift);
         leg.updateWorldMatrix(false,false);
         solePoint.set(px,-len,0).applyMatrix4(leg.matrixWorld);
         const along=clamp(print.q-solePoint.x*dxn-solePoint.z*dzn,-2,2)*weight;
