@@ -33,7 +33,7 @@ function makeHUD() {
     '.wp-tip': new Element() };
   root.querySelector = selector => selector === '.workout-panel' ? panel : null;
   const previous = globalThis.document;
-  globalThis.document = { createElement: tag => tag === 'div' ? root : new Element() };
+  globalThis.document = { documentElement:{classList:{contains:()=>false}}, createElement: tag => tag === 'div' ? root : new Element() };
   try {
     const hud = createHUD({ host });
     return { hud, root, panel, head, choices, series, current };
@@ -59,14 +59,16 @@ test('stretch and area changes refresh the panel even with identical move IDs', 
     hud.setWorkout(state, moves);
     assert.equal(choices[0].textContent, '全身 6 式');
     assert.match(head.innerHTML, /aria-pressed="true">拉筋/);
-    assert.equal(current.textContent, '伸展 12/20');
+    assert.equal(current.textContent, '伸展 12s');
     hud.setWorkout({ ...state, program: 'area', area: 'stretch', series: undefined }, moves);
     assert.match(head.innerHTML, /aria-pressed="false">拉筋/);
+    assert.equal(panel.querySelector('.wp-series').hidden,true);
+    assert.equal(panel.querySelectorAll('.wp-row')[0].attrs['aria-current'],'true');
     assert.equal(panel.querySelectorAll('.wp-row').length, 1);
     assert.equal(current.textContent, '伸展 12s');
     hud.setWorkout({ ...state, program: 'stretch', series: 'mobility' }, moves);
     assert.equal(choices[1].getAttribute('aria-pressed'), 'true');
-    assert.equal(current.textContent, '伸展 12/20');
+    assert.equal(current.textContent, '伸展 12s');
   } finally {
     globalThis.document = previous;
   }

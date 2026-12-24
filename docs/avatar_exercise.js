@@ -731,6 +731,8 @@ function baseMovePose(out, move, t) {
 // Keep crossing forearms in front of the rib cage during these forms.
 // Ease the clearance in across the torso boundary so the hands retain a
 // continuous path through the approach and release.
+// Keep the elbow pole away from the arm axis as the wrist crosses the torso.
+const forwardGuide = {yoWarrior:.3, kneeTouch:.6, bdjBow:.75};
 const crossingForms = new Set(['yoWarrior','kneeTouch','bdjBow','tcCloud','tcMane']);
 export function movePose(out, move, t) {
   const pose = baseMovePose(out, move, t);
@@ -755,7 +757,7 @@ export function movePose(out, move, t) {
       const weight = old + guide;
       if (weight > 0) {
         hand.es = ((hand.es ?? 0) * old + SIDE[i] * .65 * guide) / weight;
-        hand.ef = ((hand.ef ?? 0) * old + (move.id==='yoWarrior' ? .3 : 1) * guide) / weight;
+        hand.ef = ((hand.ef ?? 0) * old + (forwardGuide[move.id] ?? 1) * guide) / weight;
         hand.eu = ((hand.eu ?? 0) * old - .65 * guide) / weight;
       }
       hand.ew = weight;

@@ -250,7 +250,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     </div>
     <div class="wp-review" role="group" aria-label="複習動作" hidden>
       <button type="button" data-action="coach" data-move="rate" aria-label="半速示範 Slow motion" aria-pressed="false">慢動作・0.5×</button>
-      <button type="button" data-action="coach" data-move="repeat" aria-label="重播這個動作 Replay current movement">再看一次・Replay</button>
+      <button type="button" data-action="coach" data-move="repeat" aria-label="重播這個動作 Replay current movement">再看一次</button>
       <button type="button" data-action="coach" data-move="prev" aria-label="上一個動作 Previous">上一式・Prev</button>
       <button type="button" data-action="coach" data-move="skip" aria-label="下一個動作 Next">下一式・Next</button>
     </div>
@@ -628,7 +628,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     const count = state.preparing ? '準備' : state.series==='warmup'
       ? state.move==='warmMarch' ? Math.floor(state.count/60)+':'+String(state.count%60).padStart(2,'0')
         : (state.direction||'')+' '+state.count+'/'+state.total
-      : state.program==='jog' ? state.direction : (state.program==='stretch'||state.area==='stretch') ? `${state.direction||''} ${state.count}s` : state.move === 'plank' || state.move === 'rest' ? `${state.count}/${state.total} s` : `${state.count}/${state.total}`;
+      : state.program==='jog' ? state.direction : (state.program==='stretch'||state.area==='stretch') ? `${state.direction||''} ${state.count}s`.trim() : state.move === 'plank' || state.move === 'rest' ? `${state.count}/${state.total} s` : `${state.count}/${state.total}`;
     if (state.move !== wpCurrent) {
       for (const [id, row] of wpRows) {
         const on = id === state.move;
