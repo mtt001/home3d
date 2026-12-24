@@ -185,3 +185,10 @@ test('略過照護 shows for a bath too and skips it',()=>{
   assert.match(src,/button\.onclick=\(\)=>\{care\.skip\(\);wash\.bath\.skip\(\);\}/);
   assert.match(src,/button\.hidden=!any\.active/);
 });
+
+test('略過照護 sits above the mic on touch screens and stays put elsewhere',()=>{
+  const src=readFileSync(new URL('./dog_care.js',import.meta.url),'utf8');
+  assert.match(src,/\.care-skip\{position:absolute;right:14px;bottom:96px/);
+  assert.match(src,/html\.as-touch \.care-skip\{bottom:116px\}@media\(any-pointer:coarse\)\{\.care-skip\{bottom:116px\}\}/);
+  assert.match(src,/\.care-skip\[hidden\]\{display:none\}/);
+});

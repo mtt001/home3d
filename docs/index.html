@@ -1502,7 +1502,17 @@ function toggleFurnitureLock(id) {
   refresh();
 }
 const furnitureHistory = createFurnitureHistory();
-const save = () => { try { localStorage.setItem(STORE, JSON.stringify(items)); } catch (e) {} };
+// An edit that cannot be kept (storage full or blocked) is said once, not on every redraw.
+let persisted = null, saveWarned = false;
+const save = () => {
+  const json = JSON.stringify(items);
+  persisted ??= json;
+  try { localStorage.setItem(STORE, json); persisted = json; }
+  catch (e) {
+    if (json === persisted || saveWarned) return;
+    saveWarned = true; toast('這台裝置無法儲存配置，重新整理後這次的變更會消失');
+  }
+};
 
 function box(w, h, d, color, x, y, z, opts={}) {
   const mat = color?.isMaterial ? color : new THREE.MeshLambertMaterial({color, transparent:!!opts.opacity, opacity:opts.opacity ?? 1});

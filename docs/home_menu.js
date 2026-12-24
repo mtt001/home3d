@@ -218,6 +218,8 @@ export function installMenu(ctx,controls,project){
     opener=nav.querySelector('[data-tab='+tab+']')||nav.firstElementChild;
     heading.textContent=item?.name||title[tab];
     list.replaceChildren();panel.hidden=false;panel.classList.toggle('left',project()>0);
+    // By keyboard or VoiceOver the focus was on the tab: take it into the panel. Closing gives it back.
+    if(nav.contains(document.activeElement))panel.querySelector('button').focus({preventScroll:true});
     if(tab==='life'){
       if(!item||item.owner)outfits();
       if(!item||item.owner)row('今日生活回顧',()=>{close();window.dispatchEvent(new Event('home3d:open-timeline'));});

@@ -33,6 +33,11 @@ export function sayList(host,moment,run){
     const b=document.createElement('button');
     b.type='button';b.textContent=text;b.onclick=click;box.append(b);
   };
+  // Escape closes it before anything underneath hears the key.
+  globalThis.addEventListener?.('keydown',e=>{
+    if(e.key!=='Escape'||box.hidden||e.isComposing)return;
+    e.preventDefault();e.stopImmediatePropagation();box.hidden=true;
+  },true);
   return {
     hide(){box.hidden=true;},
     toggle(){
@@ -42,6 +47,7 @@ export function sayList(host,moment,run){
       button('收起',()=>{box.hidden=true;});
       for(const text of examples(moment()))button(text,()=>{box.hidden=true;run(text);});
       box.hidden=false;
+      box.querySelector?.('button')?.focus?.();
     }
   };
 }

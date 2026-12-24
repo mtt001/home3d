@@ -27,3 +27,12 @@ test('a full or damaged seen list leaves the saved layout alone',()=>{
   assert.match(page,/try \{ known = JSON\.parse\(localStorage\.getItem\('home3d-seen'\)[^\n]*catch \{\}/);
   assert.match(page,/try \{ localStorage\.setItem\('home3d-seen'[^\n]*catch \{\}/);
 });
+
+test('a furniture edit that cannot be saved is said once; the first draw says nothing',()=>{
+  const code=src('index.html').match(/let persisted = null[\s\S]*?\n};\n/)[0];
+  const said=[];let fail=true;
+  const run=new Function('localStorage','STORE','toast','let items=[1];'+code+'return next=>{items=next;save();};')
+    ({setItem(){if(fail)throw new Error('QuotaExceededError');}},'k',m=>said.push(m));
+  run([1]);run([1]);assert.deepEqual(said,[]);
+  run([1,2]);run([1,2,3]);assert.equal(said.length,1);assert.match(said[0],/無法儲存配置/);
+});
