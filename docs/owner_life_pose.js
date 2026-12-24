@@ -58,7 +58,7 @@ const WRIST_LIMITED=new Set(['brew','fridge']);
 // Elbow shape per hand (12/23): only the elbow moves here, so the forearm lines up with the
 // hand without sending the elbow further back. [tuck, out, relax], fitted on the rig.
 const ELBOW=new URLSearchParams(globalThis.location?.search).get('lifeElbow')==='off'?{}:{
-  coffeeL:[.9,-.45,.38],coffeeR:[0,-.25,0],brushL:[.65,-.65,.8],fridgeR:[0,-.3,1],bowlsR:[1,0,.5],feedR:[.18,-.12,.27],
+  coffeeL:[.9,-.45,.38],coffeeR:[.12,-.25,0],brushL:[.65,-.65,.8],fridgeR:[0,-.3,1],bowlsR:[1,0,.5],feedR:[.18,-.12,.27],
   feedL:[.2,-.25,.33],cookL:[.27,-.09,.48],cookR:[-.2,.05,.07],
 };
 
@@ -162,7 +162,10 @@ export function lifeRig(T,root,arms,model){
   let previous,dinner,parked,departure,canGrip;
   const counterWorld=new T.Matrix4();
   const slippers=slipperPair(T,root),blanket=makeBlanket(T,root);
+  // Per rig and arm: neither hand inherits the other hand's last swivel.
+  const cupTurns=[{},{}];
   function animate(pose,x,z,yaw,seated){
+    if(pose?.id!=='coffee')for(const turn of cupTurns)turn.t=null;
     // He leaves them on the floor as his feet go up, and steps back into them on waking.
     slippers.visible=inBed(pose);
     slippers.position.y=-root.position.y;
@@ -205,7 +208,7 @@ export function lifeRig(T,root,arms,model){
     }
     // Meet the rising cup halfway, before solving the rim from the lip.
     if(counter&&spine&&ELBOW.coffeeR){
-      const nod=.26*weight*pulse(coffeeBeat(pose),1.65,5.45,1.2);
+      const nod=.34*weight*pulse(coffeeBeat(pose),1.65,5.45,1.2);
       arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-nod));
     }
     const drink=prop.mug&&sip?sip(counter?Math.min(6.3,coffeeBeat(pose)):t,points):null;
@@ -318,14 +321,20 @@ export function lifeRig(T,root,arms,model){
       const elbow=ELBOW[i?id+'R':id+'L'];
       // Keep the free elbow in until the palm rotates to support the cup.
       const braceCup=counter&&!i?drink.brace:1;
+      const settle=counter&&!i?Math.min(1,Math.max(0,(t-.65)/1.25)):1;
       const wristLimits=WRIST_LIMITED.has(id)?{flexion:74.5,extension:69.5,side:29.5}:
         id==='balcony'?{fixedGrip:true,swivel:i ? .72 : 1.1}:
         // Keep the pads opposed on the cup. Give the elbow extra swivel only during the sip.
-        id==='coffee'&&i?{fixedGrip:true,flexion:40,extension:40,side:28,swivel:.30+.32*pulse(coffeeBeat(pose),1.65,5.45,1.2)}:
-        id==='coffee'?{fixedGrip:true,swivel:1.7}:
+        id==='coffee'&&i?{fixedGrip:true,rate:5.2,flexion:40,extension:40,side:28,swivel:.30+.26*pulse(coffeeBeat(pose),1.65,5.45,1.2)}:
+        id==='coffee'?{fixedGrip:true,rate:1.2,swivel:1.7}:
         id==='brush'&&i?{flexion:51.5,extension:69.5,side:48.5}:
         id==='brush'?{fixedGrip:true}:null;
-      arms.reachTo(target,side,{hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*(elbow[1]-.16*(1-braceCup)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup:i?0:(milk?.relaxL??0)});
+      if(id==='coffee'&&wristLimits?.fixedGrip){
+        wristLimits.history=cupTurns[i];
+        wristLimits.time=t;
+        wristLimits.weight=weight;
+      }
+      arms.reachTo(target,side,{hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);

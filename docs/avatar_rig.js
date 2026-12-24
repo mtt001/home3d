@@ -215,7 +215,7 @@ export function createArmReach({ THREE, root, parts }) {
     const flexMax = (limits.flexion ?? limits.flex ?? 75) * Math.PI / 180;
     const nextSide = clampNumber(side, -maxSide, maxSide);
     const nextFlex = clampNumber(flex, flexMin, flexMax);
-    if (Math.abs(nextSide - side) < 1e-6 && Math.abs(nextFlex - flex) < 1e-6) return;
+    if (!limits.history && Math.abs(nextSide - side) < 1e-6 && Math.abs(nextFlex - flex) < 1e-6) return;
     // Keep the cup and fingers registered. Search only a bounded swivel
     // about the shoulder-wrist line, holding both endpoints and palm fixed.
     if(limits.fixedGrip){
@@ -230,7 +230,17 @@ export function createArmReach({ THREE, root, parts }) {
         if(loss<best){best=loss;turnBy=a;}
       }
       const excess=Math.max(Math.abs(nextSide-side),Math.abs(nextFlex-flex));
-      turn(s.arm,qc.setFromAxisAngle(pivot,turnBy*Math.min(1,excess/.38)));
+      let swivel=turnBy*Math.min(1,excess/.38);
+      const past=limits.history;
+      if(past){
+        const dt=limits.time-past.t;
+        const maxStep=(limits.rate??2.4)*Math.max(0,dt);
+        swivel*=limits.weight;
+        if(past.t!=null&&dt>=0&&dt<.12)
+          swivel=past.angle+clampNumber(swivel-past.angle,-maxStep,maxStep);
+        past.angle=swivel;past.t=limits.time;
+      }
+      turn(s.arm,qc.setFromAxisAngle(pivot,swivel));
       s.palm.parent.getWorldQuaternion(qa);
       s.palm.quaternion.copy(qa.invert().multiply(qd));
       s.palm.updateMatrixWorld(true);

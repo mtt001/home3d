@@ -135,7 +135,7 @@ test('restarting the toothbrush reach does not flip the right wrist', { skip }, 
   for (let i = 1; i < starts.length; i++)
     assert.ok(angle(starts[i - 1], starts[i]) < 45,
       `restart ${i}: right wrist rotated ${angle(starts[i - 1], starts[i]).toFixed(1)} degrees`);
-  assert.ok(maxTurn < 120, `right wrist flipped ${maxTurn.toFixed(1)} degrees in one frame`);
+  assert.ok(maxTurn < 40, `right wrist flipped ${maxTurn.toFixed(1)} degrees in one frame`);
   assert.ok(maxBend < 90, `right wrist bent ${maxBend.toFixed(1)} degrees during restart`);
   avatar.update({ ...options, life: null });
 });
