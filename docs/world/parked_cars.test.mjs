@@ -62,3 +62,17 @@ test('the far row is one mesh with one shadow, and only the cars beside the lens
   assert.deepEqual(at.array,original);
   lod.dispose();assert.equal(root.children.length,0);
 });
+
+test('nobody sees through the wheel arch, and the tail lamps are there on both sides',{skip:!three},async()=>{
+  const T=await import(three);
+  for(const type of Object.keys(CAR_TYPES))for(const level of ['near','far']){
+    const k=CAR_TYPES[type],g=carShape(T,type,level),mesh=new T.Mesh(g,new T.MeshBasicMaterial({side:T.DoubleSide})),ray=new T.Raycaster();
+    for(const x of [-k.axle,k.axle])for(const dx of [-.15,0,.15]){
+      ray.set(new T.Vector3(x+dx,k.R+Math.sqrt(k.arch**2-dx**2)-.03,3),new T.Vector3(0,0,-1));
+      assert.ok(ray.intersectObject(mesh).length,`${type} ${level}: hole above the wheel at ${x+dx}`);
+    }
+    const red=new T.Color(0xa82a24),c=g.attributes.color,p=g.attributes.position,sides=new Set();
+    for(let i=0;i<c.count;i++)if(Math.abs(c.getX(i)-red.r)<.01&&Math.abs(c.getY(i)-red.g)<.01&&p.getX(i)<-k.L/2+.3)sides.add(Math.sign(p.getZ(i)));
+    assert.deepEqual([...sides].sort(),[-1,1],`${type} ${level}`);
+  }
+});
