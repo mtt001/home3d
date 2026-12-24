@@ -155,6 +155,9 @@ export function createLensGuard(T,camera,roots) {
         near=false;
         for (const part of e.parts) if (part.distanceToPoint(eye)<reach) {near=true;break;}
       }
+      // A tall piece just under the lens (the coffee cabinet beside the fridge) is not in it, but
+      // its upper shelves fill the foot of the picture. A counter and its tap stay solid.
+      near||=box.max.y>150 && eye.y-box.max.y<40 && eye.x>box.min.x && eye.x<box.max.x && eye.z>box.min.z && eye.z<box.max.z;
       e.held=near;
       if (e.held) for (const mesh of e.meshes) found.push(mesh);
     }

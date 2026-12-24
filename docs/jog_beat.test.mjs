@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createExercise, FITNESS } from './avatar_exercise.js';
 import { createJogBeat } from './jog_beat.js';
+import { dirname } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
 
 function fixture(storage = {getItem:()=>null,setItem:()=>{}}) {
   const notes = [], views = [];
@@ -179,5 +181,89 @@ test('a slow page or a hitch drops no beat and none drifts from its footfall',()
     const at=f.notes.map(n=>n.startAt).filter(t=>t<=zero+60+1e-6).sort((a,b)=>a-b);
     assert.equal(at.length,180);
     at.forEach((t,k)=>assert.ok(Math.abs(t-zero-(k+1)/3)<.02,'beat '+(k+1)));
+  }
+});
+
+test('measured rig landings, scheduled sound, and displayed count stay aligned through uneven frames, pause, and a hidden gap', {skip: !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE)}, async t => {
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {THREE,avatar,feet}=await load();
+  const f=fixture();
+  const pos=bone=>bone.getWorldPosition(new THREE.Vector3());
+  const runMinute=(nextDt,interrupt)=>{
+    f.ex.reset();f.beat.release();
+    f.start();
+    const countFrames=[];
+    const sound0=f.notes.length;
+    avatar.update({x:0,z:0,yaw:0,visible:true,dt:0,exercise:f.ex.state});avatar.root.updateMatrixWorld(true);
+    const air=[false,false], landings=[];
+    let prevY=feet.map(foot=>pos(foot).y), elapsed=0, frame=0, interrupted=false;
+    while(elapsed<60-1e-9){
+      if(interrupt&&!interrupted&&elapsed>=30){
+        interrupted=true;
+        const count=f.ex.state.count, n=f.notes.length;
+        if(interrupt==='pause'){
+          f.ex.coach('pause');
+          for(let i=0;i<500;i++)f.tick(.01);
+          assert.equal(f.ex.state.count,count);
+          assert.equal(f.notes.length,n);
+          f.ex.coach('pause');f.beat.arm();f.beat.update(f.ex.state);
+        } else {
+          f.beat.visibility(true);
+          for(let i=0;i<3000;i++){
+            f.ctx.currentTime+=.01;
+            const s=f.ex.update(0);f.beat.update(s);
+          }
+          assert.equal(f.ex.state.count,count);
+          f.beat.visibility(false);f.beat.update(f.ex.state);
+        }
+      }
+      const dt=Math.min(nextDt(frame++),60-elapsed);
+      const before=f.ex.state.count, s=f.tick(dt); elapsed+=dt;
+      avatar.update({x:0,z:0,yaw:0,visible:true,dt,exercise:s});avatar.root.updateMatrixWorld(true);
+      const nowY=feet.map(foot=>pos(foot).y);
+      for(let k=0;k<2;k++){
+        // Ankle rest height is 4.75 cm; detect descent into the last 1.5 mm.
+        if(nowY[k]>6)air[k]=true;
+        if(air[k]&&nowY[k]<4.9){
+          air[k]=false;
+          const u=(prevY[k]-4.9)/(prevY[k]-nowY[k]);
+          landings.push(f.ctx.currentTime-dt+Math.max(0,Math.min(1,u))*dt);
+        }
+      }
+      if(s.count!==before){
+        assert.ok(s.label.includes(s.count+' 步'));
+        countFrames.push([f.ctx.currentTime-dt,f.ctx.currentTime]);
+      }
+      prevY=nowY;
+      assert.ok(s.count>=before && s.count-before<=1,`displayed count ${before} -> ${s.count}`);
+    }
+    const end=f.ctx.currentTime;
+    const sounds=f.notes.slice(sound0).filter(note=>note.stopAt>=note.startAt&&note.startAt<=end+1e-6).map(note=>note.startAt);
+    // A rendered count can change only on a frame. Its first new frame must
+    // contain the corresponding onset, even after the audio clock jumped.
+    assert.equal(countFrames.length,180);
+    countFrames.forEach(([from,to],i)=>{
+      assert.ok(sounds[i]>=from-1e-6&&sounds[i]<=to+1e-6,
+        'step '+(i+1)+' outside counter frame '+[from,to]+' at '+sounds[i]);
+    });
+    const drift=landings.map((at,i)=>Math.abs(at-sounds[i]));
+    return {landings:landings.length,sounds:sounds.length,count:f.ex.state.count,maxDriftMs:Math.max(0,...drift)*1000};
+  };
+  const regular=runMinute(()=>1/60,null);
+  const uneven=runMinute(i=>[.011,.024,.016,.029,.02][i%5],null);
+  const paused=runMinute(()=>1/60,'pause');
+  const hidden=runMinute(()=>1/60,'hidden');
+  const metrics={regular,uneven,paused,hidden};
+  t.diagnostic(JSON.stringify(metrics));
+  for(const [name,result] of Object.entries(metrics)){
+    assert.equal(result.landings,180,`${name} measured footfalls`);
+    assert.equal(result.sounds,180,`${name} Web Audio events`);
+    assert.equal(result.count,180,`${name} displayed step counter`);
+    assert.ok(result.maxDriftMs<20,`${name} maximum sound-to-footfall drift ${result.maxDriftMs.toFixed(2)} ms`);
+  }
+  if(process.env.JOG180_METRICS_FILE){
+    const path=process.env.JOG180_METRICS_FILE;
+    mkdirSync(dirname(path),{recursive:true});
+    writeFileSync(path,JSON.stringify({captured:new Date().toISOString(),metrics},null,2)+'\n');
   }
 });

@@ -92,3 +92,9 @@ test('the one-tap mic is the live speech control even when installed late',()=>{
   assert.equal(clicks,1);
   assert.equal(button['aria-pressed'],'true');
 });
+
+test('a panel opened from its tab takes the focus, and closing gives it back',()=>{
+  const src=readFileSync(new URL('./home_menu.js',import.meta.url),'utf8');
+  assert.match(src,/panel\.hidden=false;[^\n]*\n[^\n]*\n\s*if\(nav\.contains\(document\.activeElement\)\)panel\.querySelector\('button'\)\.focus/);
+  assert.match(src,/if\(panel\.contains\(document\.activeElement\)\)opener\?\.focus/);
+});

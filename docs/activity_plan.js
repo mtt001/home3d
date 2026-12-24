@@ -67,6 +67,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     const it=items.find(i=>i.state==='wait'||i.state==='ask');
     if(!it)return finish('done');
     if(sceneLoading(ctx))return paint();   // the picture is not there yet: the tick asks again
+    if(it.hold){it.hold=false;paused=true;return paint();}
     const out=walking();
     if(out&&it.step.kind!=='walk'){   // nothing indoors can start: say so and wait, never skip
       if(!away){away=true;ticket.progress('散步結束後開始');}
@@ -146,10 +147,15 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
   function interrupt(){
     paused=true;Object.assign(current,{state:'wait',why:'被打斷了'});current=null;paint();
   }
+  // 暫停, on the home or on the set he is doing.
+  const frozen=()=>ctx.stage?.dataset?.homePaused!==undefined||ctx.stage?.dataset?.fpvWorkout==='1'&&
+    ctx.stage.querySelector?.('.workout-panel [data-move="pause"]')?.getAttribute('aria-pressed')==='true';
   function tick(){
     if(!active())return;
+    if(frozen()){last=now();return;}
     const at=now(),dt=globalThis.document?.hidden?0:Math.min(1,(at-last)/1000);last=at;
-    ctx.fpv.holdLife?.(true);
+    // Only while something runs: waiting for 繼續 or an answer, he lives on and still goes to bed.
+    ctx.fpv.holdLife?.(!paused&&current?.state!=='ask');
     const it=current;
     if(!it){
       if(away&&walking())goIn(items.find(i=>i.state==='wait')??{},dt);
@@ -168,17 +174,38 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     watch(it,dt);
   }
 
-  function begin(steps){
+  function begin(steps,hold=false){
     let handle;
-    items=steps.map(item);paused=false;ask=null;first=true;
+    items=steps.map(item);paused=hold;ask=null;first=true;
     command('plan:'+ ++serial,'連續指令',t=>{
       ticket=t;handle=t;
       t.stop=()=>{ticket=null;drop();items=[];finish('cancel');};
       ctx.fpv.holdLife?.(true);last=now();
       timer=every(tick,200);
-      next();
+      if(hold)paint();else next();
     },'nlPlan');
     return Object.assign(()=>handle.cancel(),{ticket:handle});
+  }
+
+  // A button, the director or 看這一刻 holds the ticket of what it asked for, not of the whole list:
+  // a second tap puts that down and the rest goes on.
+  function own(list){
+    const open=i=>['wait','now','ask'].includes(i.state);
+    const ticket={follow:null,progress(){},
+      get state(){
+        if(ticket.follow)return ticket.follow.state;
+        if(active()&&(list.some(i=>items.includes(i)&&open(i))||ask?.list===list))return 'running';
+        if(list.every(i=>i.state==='done'))return 'done';
+        return list.some(i=>i.state==='skip'&&i.why!=='已跳過')?'fail':'cancel';
+      },
+      get detail(){return ticket.follow?.detail??list.find(i=>i.why)?.why??'';},
+      cancel(){
+        if(ticket.follow)return ticket.follow.cancel();
+        if(ask?.list===list){ask=null;paint();return;}
+        for(const i of list)if(items.includes(i))actions.skip(i);
+      }
+    };
+    return Object.assign(()=>ticket.cancel(),{ticket});
   }
 
   const actions={
@@ -202,13 +229,14 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     answer(replace){
       const q=ask;ask=null;
       if(!q)return;
-      if(replace){cancel();go(q.steps);}
-      else{items.push(...q.steps.map(item));paused=false;paint();next();}
+      if(replace){cancel();q.handle.ticket.follow=go(q.steps).ticket;}
+      else{items.push(...q.list);paint();next();}
     }
   };
 
   // Every new command comes through here. previous: the cancel of the command before it.
   function go(steps,previous){
+    globalThis.dispatchEvent?.(new Event('home3d:order'));   // director.js gives way
     const chain=steps.length>1||steps[0].unclear;
     if(!active()){
       previous?.();
@@ -221,8 +249,9 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     if(!chain&&BESIDE.includes(steps[0].kind))return runPlan(steps,ctx);
     if(chain||current?.step.kind==='walk'||['walk','sleep','life'].includes(steps[0].kind)){
       if(!waiting()){cancel();return chain?begin(steps):runPlan(steps,ctx);}
-      ask={steps,count:waiting()};paint();
-      return handle;
+      const list=steps.map(item),asked=own(list);
+      ask={steps,list,handle:asked,count:waiting()};paint();
+      return asked;
     }
     // Put in front: what is running and not yet done comes back after it.
     const it=current;
@@ -235,11 +264,24 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     }
     // Asked for now what was waiting anyway: once is enough.
     items=items.filter((i,n)=>n<at||i.state!=='wait'||i.step.kind!==steps[0].kind||i.step.dog!==steps[0].dog);
-    items.splice(at,0,...steps.map(item));
+    const list=steps.map(item),held=paused&&items.slice(at).find(i=>i.state==='wait');
+    items.splice(at,0,...list);
+    if(held)held.hold=true;
     paused=false;first=false;next();paint();
-    return handle;
+    return own(list);
   }
-  return {go,cancel,tick,actions,get active(){return active();},get items(){return items;},get paused(){return paused;},get ask(){return ask;}};
+  // 「等一下再做」: into the list, after whatever else is there; alone, it waits for 繼續.
+  function later(steps,previous){
+    if(!active()){previous?.();return begin(steps,true);}
+    const it=current;
+    if(it){drop();items.splice(items.indexOf(it),1);items.push(Object.assign(it,{state:'wait',why:''}));}
+    else{const held=items.find(i=>i.state==='wait'||i.state==='ask');if(held)items.push(...items.splice(items.indexOf(held),1));}
+    if(waiting()<2)paused=true;
+    else next();
+    paint();
+    return Object.assign(()=>cancel(),{ticket});
+  }
+  return {go,later,cancel,tick,actions,get active(){return active();},get items(){return items;},get paused(){return paused;},get ask(){return ask;}};
 }
 
 const MARK={wait:'○',now:'▶',ask:'？',done:'✓',skip:'－'};

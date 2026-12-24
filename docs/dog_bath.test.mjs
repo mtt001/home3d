@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createBath,plan,quietHour,QUIET,TUB,SPOT,WATCH,DOOR} from './dog_bath.js';
+import {createBath,createBathProps,plan,quietHour,QUIET,TUB,SPOT,WATCH,DOOR} from './dog_bath.js';
 import {makeDogBrain} from './dog_brain.js';
+import {createDogPlay} from './dog_play.js';
 import {createNav} from './fpv_nav.js';
 import {findMapPath} from './fpv_map_path.js';
 
@@ -24,7 +25,7 @@ function world({hour=10,was=null}={}){
   const tick=(dt=.1)=>{gesture=null;brain.update(dt);if(goal){Object.assign(owner,goal);goal=null;}bath.tick(dt);};
   const dog=id=>brain.poses.find(p=>p.id===id);
   tick();
-  return {bath,brain,owner,tick,dog,rigs,shown,resumed,fpv,get gesture(){return gesture;}};
+  return {clock(h){hour=h;},bath,brain,owner,tick,dog,rigs,shown,resumed,fpv,get gesture(){return gesture;}};
 }
 function play(w,each,limit=1500){
   const seen=[];
@@ -107,4 +108,101 @@ test('quiet hours 21:00-06:00: no bath, no dryer, and it says why',()=>{
     assert.equal(w.bath.start(kind,{dog:ID[0]}),QUIET);
     assert.ok(!w.bath.active&&!w.brain.isPlaying(ID[0]));
   }
+});
+
+test('21:00 passing in the middle of a bath stops it: the water and the dryer are put away',()=>{
+  for(const [kind,step] of [['bath','lather'],['dry','blow'],['bath','lead']]){
+    const w=world({hour:20,was:'read'});
+    assert.equal(w.bath.start(kind,{dog:ID[0]}),'');
+    until(w,step);w.clock(21);w.tick();
+    assert.ok(!w.bath.active,kind+' still running at 21:00 in '+step);
+    assert.equal(w.shown.on,false);assert.deepEqual(w.resumed,[]);
+    assertOut(w);
+  }
+});
+
+test('skipping a bath puts the things away, frees her and goes back to what he did',()=>{
+  const w=world({was:'read'});
+  w.bath.start('bath',{dog:ID[0]});until(w,'lather');
+  w.bath.skip();
+  assert.ok(!w.bath.active);assert.equal(w.shown.on,false);assert.deepEqual(w.resumed,['read']);
+  assertOut(w);
+});
+
+// Gate findings (12/24): a dog let go inside the bathroom is off the walking grid and stayed for ever.
+const inside=d=>d.x>60&&d.x<232&&d.y>290&&d.y<516;
+const bothOut=(w,why)=>{for(const id of ID){const d=w.dog(id);assert.ok(!inside(d),why+': '+id+' left in the bathroom at '+Math.round(d.x)+','+Math.round(d.y));}};
+const run=(w,seconds,each)=>{for(let i=0;i<seconds*10;i++){w.tick();each?.();}};
+const ticket=()=>({state:'running',progress(){},done(){this.state='done';},fail(r){this.state='fail';this.reason=r;},cancel(){this.state='cancel';}});
+const bathed=()=>{const w=world(),t=ticket();assert.equal(w.bath.start('bath',{dog:ID[0],ticket:t}),'');play(w);return {w,t};};
+const owner={x:720,y:320,yaw:Math.PI/2};
+
+test('a second bath or drying right after, or during, one leaves nobody inside',()=>{
+  for(const wait of [0,.5,1,2])for(const kind of ['dry','bath'])for(const id of ID){
+    const {w}=bathed();run(w,wait);
+    const t=ticket();assert.equal(w.bath.start(kind,{dog:id,ticket:t}),'');play(w);run(w,40);
+    assert.equal(t.state,'done',kind+' after '+wait+' s: '+t.reason);bothOut(w,kind+' after '+wait);
+  }
+  for(const step of ['wet','towel']){
+    const w=world(),t=ticket();w.bath.start('bath',{dog:ID[0]});until(w,step);
+    assert.equal(w.bath.start('bath',{dog:ID[0],ticket:t}),'');play(w);run(w,40);
+    assert.equal(t.state,'done',t.reason);bothOut(w,'bath again at '+step);
+  }
+});
+
+test('the ticket is done only once both are out of the bathroom',()=>{
+  const {w,t}=bathed();assert.equal(t.state,'running');
+  for(let i=0;i<300&&t.state==='running';i++)w.tick();
+  assert.equal(t.state,'done');bothOut(w,'done');
+});
+
+test('坐下 during a bath, then released without a token: she walks out by herself',()=>{
+  const w=world();w.bath.start('bath',{dog:ID[0]});until(w,'lather');
+  assert.ok(w.brain.playHold(ID[0],0,'sit'));run(w,15);assert.ok(!w.bath.active);
+  w.brain.playEnd();run(w,30);bothOut(w,'sit released');
+});
+
+test('every command 0, 1, 2 and 4 s after a bath is taken and nobody stays inside',()=>{
+  for(const action of ['call','pet','fetch','search','meal','invite','sit'])for(const wait of [0,1,2,4]){
+    const {w,t}=bathed();
+    for(let i=0;i<300&&t.state==='running';i++)w.tick();
+    run(w,wait);
+    const game=createDogPlay(),why=action+' after '+wait+' s';
+    if(action==='sit')assert.ok(w.brain.playHold(ID[0],0,'sit'),why);
+    else assert.ok(game.start(w.brain,owner,action),why+' refused');
+    run(w,6,()=>{if(action!=='sit')game.tick(.1,w.brain,owner,true);});
+    if(action==='sit')w.brain.playEnd();else game.stop();
+    run(w,30);bothOut(w,why);
+  }
+});
+
+test('丟球 while they are still on their way out, then stopped: nobody stays inside',()=>{
+  for(const wait of [0,1,2,4]){
+    const {w}=bathed();run(w,wait);
+    const game=createDogPlay();game.start(w.brain,owner,'fetch');run(w,6,()=>game.tick(.1,w.brain,owner,true));
+    game.stop();w.brain.playEnd();run(w,30);bothOut(w,'fetch at '+wait);
+  }
+});
+
+test('lathering casts at her mesh a little at a time, then not at all',{skip:!process.env.HOME3D_THREE_MODULE},async()=>{
+  const T=await import(process.env.HOME3D_THREE_MODULE),props=createBathProps(T,new T.Scene(),0,0);
+  const rig=new T.Group(),body=new T.Mesh(new T.CapsuleGeometry(9,30,8,16).rotateZ(Math.PI/2),new T.MeshBasicMaterial());
+  body.position.y=28;body.name='sculpt-body';rig.add(body);
+  const real=T.Raycaster.prototype.intersectObjects;let casts=0;
+  T.Raycaster.prototype.intersectObjects=function(...a){casts++;return real.apply(this,a);};
+  try{
+    const left=new T.Vector3(),right=new T.Vector3(),n=new T.Vector3(),frames=[];
+    props.step();
+    for(let i=0;i<270;i++){
+      const t=i/30;casts=0;
+      props.top(rig,-4+9*Math.sin(t*3.1),left);
+      props.side(rig,3+8*Math.sin(t*4.3),0,120,3*Math.sin(t*7),right,n);
+      props.frame(rig,'lather',t/9,1/30);
+      frames.push(casts);
+      assert.ok(Math.abs(Math.hypot(left.y-28.6,left.z)-9)<1.5,'left hand off her back');
+      assert.ok(Math.abs(Math.hypot(right.y-28,right.z)-9)<2,'right hand off her flank');
+    }
+    assert.ok(Math.max(...frames)<=12,'most in one frame: '+Math.max(...frames));
+    assert.equal(frames.slice(90).reduce((a,b)=>a+b,0),0);
+  }finally{T.Raycaster.prototype.intersectObjects=real;}
 });

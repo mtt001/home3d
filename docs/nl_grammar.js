@@ -16,6 +16,11 @@ const rooms=[
 ];
 export const scenes=['drink','phone','music','pad','read','sleep','desk','cook','eat','vacuum','tidy','brush','stretch','baduanjin','taichi','yoga','fridge'];
 // Each pattern is the bare command; polite and filler words around it are taken off by variants().
+// ─── New words go here (PLAY, HOUSE): [kind,'label',/^(?:…)$/] rows, tried after the ones below.
+// An activity of his own (no dog can be asked to do it) also lists its kind in OWN_MORE.
+const MORE=[];
+const OWN_MORE=[];
+// ───
 const actions=[
   ['tv','主人看電視',/^(?:主人|owner)?\s*(?:去)?(?:(?:看|看看)(?:個)?(?:電視(?:節目)?|tv|新聞|卡通)|watch (?:the )?(?:tv|television))$/],
   ['workout','主人開始健身',/^(?:主人|owner)?\s*(?:(?:開始|去)?(?:做(?:個)?)?(?:健身|運動|體操)|(?:去)?(?:練身體|鍛[鍊練](?:身體)?|超慢跑)|(?:start )?(?:a )?(?:work ?out|exercis(?:e|ing)))$/],
@@ -33,7 +38,7 @@ const actions=[
   ['tidy','整理客廳',/^(?:主人)?(?:去)?(?:整理|收拾|收)(?:一下)?客廳$|^tidy(?: up)?(?: the living room)?$/],
   ['music','聽音樂',/^(?:主人)?(?:去)?(?:(?:聽|放)(?:一下|點|些)?(?:音樂|歌)|listen to (?:some )?music)$/],
   // His other daily scenes (12/23). 「吃飯」 is his own meal; with a dog named it is feeding (below).
-  ['break','休息一下',/^(?:主人)?(?:先)?(?:喝(?:個|口)?水)?休息(?:一?下下?|一會兒?)?$/],
+  ['break','休息一下',/^(?:主人)?(?:先)?休息(?:一?下下?|一會兒?)?$/],
   ['sleep','睡覺',/^(?:主人)?(?:(?:晚安)?(?:該)?(?:(?:去|上床)(?:睡覺覺?|睡午覺|睡|休息|就寢)|(?:躺下來?)?(?:睡覺覺?|睡午覺|睡)|洗睡|就寢)|(?:go to )?(?:bed|sleep))$/],
   ['desk','用電腦',/^(?:主人)?(?:去)?(?:(?:用|打|開|玩)電腦|(?:坐)?(?:到)?電腦前面?|工作|上班|辦公|打字|work at (?:the )?(?:desk|computer))$/],
   ['cook','煮飯',/^(?:主人)?(?:去)?(?:(?:煮|做|炒)(?:飯|菜|晚餐|晚飯|午餐|早餐)|下廚|cook(?:ing)?)$/],
@@ -80,6 +85,7 @@ const actions=[
   ['spin','轉一圈',/^(?:蹦蹦|蹦)?(?:轉一?圈|轉圈圈?|轉個圈|轉一轉)$|^(?:spin|turn)(?: around)?$/],
   ['sofa','上沙發',/^(?:(?:跳?上(?:去|來)?|跳上去|去|坐|到)沙發(?:上)?(?:坐|休息|睡覺?)?|(?:jump |get |hop )?on(?:to)? (?:the )?(?:sofa|couch))$/]
 ];
+actions.push(...MORE);
 // Where to look (owner 12/23). Whole phrases only, checked before a dog's name is taken out.
 // 「看X」, 「鏡頭看X」, 「切到X」, 「跟著X」 or 「X鏡頭」.
 const see=(who,english)=>RegExp('^(?:(?:鏡頭)?(?:看看?|切到?|切換到|換到|轉到|跟著?)(?:鏡頭)?(?:'+who+')(?:鏡頭|視角)?|(?:'+who+')(?:鏡頭|視角))$'+(english?'|^(?:look at|watch|show) '+english+'$':''));
@@ -199,7 +205,7 @@ export function parse(text,choice){
     if(kind==='getdown'){kind='call';verb='下來';dog??=2;}        // calling her is what brings her down
     if(!matches&&kind==='sit'&&/^(?:爸爸|主人)/.test(clean(raw))){kind='tv';verb='主人坐下看電視';}
     if(kind==='stop'){steps.push({kind,label:verb});continue;}
-    if(['tv','workout','rest','stop','off','on','brew','wash','balcony','crouch','stand','window','outfit','life','break','coach','area',...scenes].includes(kind)){
+    if(['tv','workout','rest','stop','off','on','brew','wash','balcony','crouch','stand','window','outfit','life','break','coach','area',...scenes,...OWN_MORE].includes(kind)){
       if(matches)return {error:'這個動作不適用於狗狗'};
       steps.push(['window','outfit','coach','area'].includes(kind)?{kind,label:verb,value:action[3]}:{kind,label:verb});continue;
     }

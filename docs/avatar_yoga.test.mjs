@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {YOGA,FITNESS,DIMS,createExercise,makePose,movePose,copyPose,footU} from './avatar_exercise.js';
+import {TAICHI,BADUANJIN,moveLength,YOGA,FITNESS,DIMS,createExercise,makePose,movePose,copyPose,footU} from './avatar_exercise.js';
 import {yogaExit} from './avatar_flow.js';
 import {intent} from './voice_intent.js';
 
@@ -103,5 +103,52 @@ test('a turned hand turns the forearm a third at a time, not all at the wrist',{
     const turns=[1,2,3].map(n=>2*Math.acos(Math.min(1,Math.abs(bone(`forearm-twist-${s}-${n}`).quaternion.w))));
     assert.ok(turns[2]>2,'the hand is turned right over with arms up '+turns[2]);
     assert.ok(turns[0]<turns[1]&&turns[0]<1.3,'shared along the forearm '+turns);
+  }
+});
+
+// Run one move of a slow set to `at` seconds into it.
+function running(set,move,at){
+  const e=createExercise({routine:FITNESS,coached:true});e.start();assert.ok(e.goTo(set.id));
+  if(move!==set.list[0])assert.ok(e.goTo(move.id));
+  for(let n=0;n<4000;n++){const s=e.update(1/30);if(s.move===move.id&&!s.preparing&&s.seconds>=at)break;}
+  return e;
+}
+const SLOW=[{id:'yoga-set',list:YOGA},{id:'taichi-set',list:TAICHI},{id:'baduanjin-set',list:BADUANJIN}];
+// Seconds taken to stand, the pelvis's fastest step and how often the back changes its mind.
+function wayOut(e){
+  let last=copyPose(makePose(),e.state.pose),seconds=0,step=0,turns=0,way=0;
+  while(e.running&&seconds<9){
+    e.update(1/30);seconds+=1/30;
+    const p=copyPose(makePose(),e.state.pose),d=p.spineBend-last.spineBend;
+    step=Math.max(step,Math.abs(p.pu-last.pu));
+    if(Math.abs(d)>.004){if(way&&Math.sign(d)!==way)turns++;way=Math.sign(d);}
+    last=p;
+  }
+  return {seconds,step,turns,last};
+}
+
+test('stopping any pose of 瑜伽, 太極 or 八段錦 he stands within 1.5 to 2.5 seconds, the short way',()=>{
+  for(const set of SLOW)for(const move of set.list){
+    const length=moveLength(move),gap=move.id==='yoFloor'?.5:length/8;
+    for(let at=.5;at<length;at+=gap){
+      const e=running(set,move,at);e.stop();
+      const w=wayOut(e),name=move.id+' '+at.toFixed(1);
+      assert.ok(w.seconds>1.45&&w.seconds<2.55,name+' took '+w.seconds);
+      assert.ok(w.step<3,name+' pelvis '+w.step);
+      // Forward to all fours, round into the crouch, upright: he does not replay the cats and cows.
+      assert.ok(w.turns<=2,name+' back '+w.turns);
+      assert.ok(Math.abs(w.last.pu-DIMS.hipU)<1&&Math.abs(w.last.spineBend)<.01,name);
+    }
+  }
+});
+
+test('starting again while he is getting up carries on from where he is',()=>{
+  const set=SLOW[0],move=YOGA.at(-1);
+  for(const at of [6,14,36]){
+    const e=running(set,move,at);e.stop();
+    for(let n=0;n<24;n++)e.update(1/30);
+    let last=copyPose(makePose(),e.state.pose);e.start();
+    for(let n=0;n<120;n++){e.update(1/30);const p=copyPose(makePose(),e.state.pose);
+      assert.ok(Math.abs(p.pu-last.pu)<3,'jump '+at+' '+last.pu+' '+p.pu);last=p;}
   }
 });

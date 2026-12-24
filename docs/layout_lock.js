@@ -3,7 +3,7 @@
 // and the panel buttons still edit. 「編輯配置」 turns dragging back on and is remembered per device.
 export const LAYOUT_LOCK_KEY = 'home3d.layoutLock.v1';
 
-export function createLayoutLock(storage = globalThis.localStorage) {
+export function createLayoutLock(storage = (()=>{try{return globalThis.localStorage;}catch{return null;}})()) {
   let locked = true;
   try { locked = storage?.getItem(LAYOUT_LOCK_KEY) !== 'edit'; } catch {}
   const listeners = new Set();

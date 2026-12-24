@@ -147,7 +147,7 @@ const denied=(text,m)=>!!m&&DENIED.test(text.slice(0,m.index));
 export function need(text,act){
   if(text.length>30||STORY.test(text)||/^(?:你們?)?.{0,2}叫他(?!們)/.test(text))return null;
   states||=rows(STATES);acts||=rows(ACTS);
-  const s=text.replace(/爸爸|爸比|把拔|老爸|伯伯|^爸/g,'主人');
+  const s=text.replace(/爸爸|爸比|把拔|老爸|伯伯|^爸/g,'主人').replace(/([暗黑])摸摸/g,'$1');
   const named=[...new Set(s.match(/瑪吉|莎拉/g))], group=/兩[隻之個]|毛小孩|毛孩|寶貝|狗狗們|牠們/.test(s);
   const dog=named.length===1&&!group?named[0]:'兩隻狗';
   const say=t=>t==='看$'&&dog==='兩隻狗'?'看全家':t.replace('$',dog);

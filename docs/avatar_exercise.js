@@ -10,6 +10,8 @@ import { BADUANJIN, DYNAMIC, formPose, formCue, isForm } from './avatar_forms.js
 import { TAICHI, flowPose, flowCue, isFlow, flowsOn, YOGA, isYoga, yogaPose, yogaCue, yogaExit } from './avatar_flow.js';
 export { BADUANJIN, DYNAMIC, TAICHI, YOGA };
 export const TRANSITION = 0.7;
+// Seconds to come out of a slow set when it is stopped.
+const EXIT = 1.5;
 export const ROUTINE = [
   { id: 'squat', name: '深蹲', en: 'Squat', reps: 10, repTime: 2.6 },
   { id: 'pushup', name: '伏地挺身', en: 'Push-up', reps: 8, repTime: 2.8 },
@@ -1006,21 +1008,38 @@ function floorPassage() {
 }
 
 // Stopped or skipped on the floor in yoga: he comes up the way he went down, never straight across.
-function releaseYoga(cursor, floor, move, ready, seconds) {
-  const exit=yogaExit(cursor.move,cursor.time);
-  if(!exit) return null;
+function releaseYoga(cursor, floor, from, move, ready, seconds) {
+  // A second command while he is getting up carries the same way on from where he has reached.
+  if(!cursor.run) {
+    const exit=yogaExit(cursor.move,cursor.time);
+    if(!exit) return null;
+    cursor.run={...exit, from:copyPose(makePose(),from), at:0};
+  }
+  const way=cursor.run, done=way.at, left=way.duration-done;
   const centre=standPose(), after=move?floor?.begin(centre,move,ready,seconds):null;
+  const a=makePose(), b=makePose();
+  const poseOnWay=(out,at)=>{
+    if(way.time) { cursor.time=way.time(at); return movePose(out,cursor.move,cursor.time); }
+    let start=0, i=0;
+    while(i<way.keys.length-1 && at>=start+way.keys[i][0]) start+=way.keys[i++][0];
+    if(i) movePose(a,cursor.move,way.keys[i-1][1]); else copyPose(a,way.from);
+    movePose(b,cursor.move,way.keys[i][1]);
+    lerpPose(out,a,b,sm((at-start)/way.keys[i][0]));
+    // His shoes stay where they are: each rolls about its toe tip.
+    for(const f of out.feet) { f.u=footU(f.toe); f.f=DIMS.feetF+19*(1-Math.cos(f.toe))+6.3*Math.sin(f.toe); }
+    return out;
+  };
   return {
-    duration:exit.duration+(after?.duration??(move?seconds:0)),
+    duration:left+(after?.duration??(move?seconds:0)),
     poseAt(out,elapsed,target) {
-      if(elapsed<exit.duration) {
-        cursor.time=exit.time(elapsed);
-        movePose(out,cursor.move,cursor.time);
+      if(elapsed<left) {
+        way.at=done+elapsed;
+        poseOnWay(out,way.at);
         return '慢慢起身';
       }
-      cursor.move=null;
-      if(after) return after.poseAt(out,elapsed-exit.duration,target);
-      transferPose(out,centre,target,move?sm((elapsed-exit.duration)/seconds):1);
+      cursor.move=null; cursor.run=null;
+      if(after) return after.poseAt(out,elapsed-left,target);
+      transferPose(out,centre,target,move?sm((elapsed-left)/seconds):1);
       return '調整站姿';
     }
   };
@@ -1084,13 +1103,17 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   const upright=standPose();
   function prepare(move) {
     copyPose(from,pose);
+    // Stopping 瑜伽, 太極 or 八段錦 he lowers his arms and brings his feet in without hurry.
+    const calm = !move && (isYoga(state.move) || isFlow(state.move) || isForm(state.move));
+    const seconds = calm ? EXIT : transition;
     if (floor || from.armArc || recovery.source || floorPose.move) {
       const ready = move ? movePose(makePose(), move, 0) : upright;
-      const up = floorPose.move ? releaseYoga(floorPose, floor, move, ready, transition) : null;
+      const up = floorPose.move ? releaseYoga(floorPose, floor, from, move, ready, transition) : null;
       passage = up ? up : recovery.source ? releaseStretch(recovery,floor,from,move,ready,transition)
         : from.armArc ? lowerArms(floor,from,move,ready,transition)
-        : prepareSwitch(floor, from, move, ready, transition, passage?.jumpingAt ?? state.seconds % 1);
+        : prepareSwitch(floor, from, move, ready, seconds, passage?.jumpingAt ?? state.seconds % 1);
     } else passage=null;
+    if (calm && !passage) passage={duration:EXIT, poseAt(out,t){ transferPose(out,from,upright,sm(t/EXIT)); return '調整站姿'; }};
     trans=0;
   }
   const stageLabel = (move, time) => {
@@ -1163,7 +1186,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   function reset() {
     course=state.course=state.summary=state.done=state.exitRemaining=finished=null;
     recovery.source=null;
-    floorPose.move=null;
+    floorPose.move=floorPose.run=null;
     resumeNormal();
     floor?.reset();
     passage=null;
@@ -1257,7 +1280,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
         recovery.side=side;
         recovery.edge=Math.min(edge,limit);
       } else recovery.source=null;
-      floorPose.move = isYoga(move.id) ? move : null; floorPose.time = tm;
+      floorPose.move = isYoga(move.id) ? move : null; floorPose.time = tm; floorPose.run = null;
     } else if (!passage) transferPose(pose,from,target,sm(trans));
     const info = stageLabel(move, tm);
     state.exitRemaining = null; state.active = true; state.ending = false; state.move = move.id; state.label = info.label; state.count = info.count; state.total = info.total;
