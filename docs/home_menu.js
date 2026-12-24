@@ -252,6 +252,9 @@ export function installMenu(ctx,controls,project){
         send(dogText(key,dog));
       });
       for(const [kind,label] of [['bath','洗澡'],['dry','吹毛']])row(label,()=>execute(()=>ctx.care?.command(kind,dog)));
+      for(const [kind,label] of ctx.care?.holding?[['putdown','放下'],['lap','抱著坐沙發']]:[['hold','抱起']])
+        row(label,()=>execute(()=>ctx.care?.command(kind,dog)));
+      row('一起看窗外',()=>execute(()=>ctx.care?.command('together')));
       row('狗狗記憶',()=>showDogMemory());
       row('帶路',()=>{if(indoors())original('people','.dog-guide .toggle');});
       row('玩具與聲音',()=>toys());
@@ -354,6 +357,7 @@ export function installMenu(ctx,controls,project){
     if(kind==='panel')return open(arg,arg==='life'?item:undefined);
     close();
     if(kind==='dog')return send(dogText(arg,dog));
+    if(kind==='care')return execute(()=>ctx.care?.command(arg,dog));
     if(kind==='tvPower')return q('#btvpower')?.click();
     if(kind==='window')return q('.window-lean button')?.click();
     if(kind==='inspect')return ctx.inspect(item);
@@ -374,7 +378,7 @@ export function installMenu(ctx,controls,project){
     const labels={seat:'坐下',desk:'用電腦'};
     for(const a of activities)labels[a.key]=a.zh;
     const choices=cardActions(item,{furniture:furnitureActions(item.name),labels,
-      tvOn:q('#btvpower')?.getAttribute('aria-pressed')==='true',windowOpen:q('.window-lean button')?.getAttribute('aria-pressed')==='true'});
+      holding:ctx.care?.holding,tvOn:q('#btvpower')?.getAttribute('aria-pressed')==='true',windowOpen:q('.window-lean button')?.getAttribute('aria-pressed')==='true'});
     for(const choice of choices)row(choice[0],()=>act(choice,item),acts);
     const box=stage.getBoundingClientRect();
     tapped=at||{x:box.left+box.width/2,y:box.top+box.height/2};

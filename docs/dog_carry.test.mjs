@@ -1,0 +1,152 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createCarry} from './dog_carry.js';
+import {cardActions} from './tap_card.js';
+import {makeDogBrain} from './dog_brain.js';
+import {makeDogRig} from './dog_rig.js';
+import {createBus} from './command_feedback.js';
+
+const skip=!process.env.HOME3D_THREE_MODULE&&'Set HOME3D_THREE_MODULE to a Three.js module path';
+const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+const ID=['狗-1','狗-2'];
+let loaded;
+async function assets(){
+  if(loaded)return loaded;
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {avatar,THREE:T}=await load();
+  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+  const glb={};
+  for(const [id,name] of [['狗-1','maji'],['狗-2','sara']]){
+    const data=readFileSync(new URL('./assets/dogs/'+name+'-sculpt-v3.glb',import.meta.url));
+    glb[id]=()=>new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');
+  }
+  return loaded={T,avatar,glb};
+}
+// The real brain, dog rigs and owner; he walks at 100 cm/s. Frames run as on the page.
+async function world(){
+  const {T,avatar,glb}=await assets();
+  const brain=makeDogBrain(model,model.furniture.map(f=>({...f})));brain.setLivingRoom({hour:10});
+  const groups=new Map(),rigs=new Map();
+  for(const id of ID){
+    const d=makeDogRig(T,{id});d.root.userData.mountSculpt(await glb[id]());
+    groups.set(id,d.root);rigs.set(id,d);
+  }
+  const owner={x:760,y:330,yaw:0};
+  let goal=null,gesture=null,seated=false,sitting=null,activity=null,walking=false;
+  const fpv={active:true,get playOwner(){return {...owner};},get walkPath(){return goal?[goal]:null;},get avatarRoot(){return avatar.root;},
+    get ownerActivity(){return activity;},get seated(){return seated;},ownerSettling:null,
+    walkOwner(p){goal={...p};return ()=>{goal=null;};},placeOwner(p){Object.assign(owner,p);goal=null;},
+    releaseOwner(){seated=false;sitting=null;},setPlayActor(a){gesture=a?.gesture??null;},
+    sitAt(item){goal={x:item.x-item.w/2-20,y:item.y};sitting=item;return true;}};
+  const free=p=>{const q=brain.playPoint(p);return !!q&&Math.hypot(q.x-p.x,q.y-p.y)<22;};
+  const carry=createCarry({T,fpv,brain:()=>brain,groups,cx:0,cy:0,free,sofa:()=>model.furniture.find(f=>f.category==='daybed')});
+  let walked=0;
+  const tick=(dt=1/30)=>{
+    brain.update(dt);
+    for(const p of brain.poses){const r=groups.get(p.id);r.position.y=p.elevation||0;rigs.get(p.id).update(dt,{...p});}
+    carry.tick(dt);
+    walking=false;
+    if(goal){
+      const dx=goal.x-owner.x,dy=goal.y-owner.y,n=Math.hypot(dx,dy);
+      if(n<100*dt){Object.assign(owner,goal);goal=null;if(sitting)seated=true;}
+      else{owner.x+=dx/n*100*dt;owner.y+=dy/n*100*dt;owner.yaw=Math.atan2(dx,-dy);walked+=100*dt;walking=true;}
+    }
+    avatar.update({x:owner.x,y:seated?40:0,z:owner.y,yaw:gesture?.turn?.(owner.yaw,dt)??owner.yaw,visible:true,dt,dogs:[],play:gesture,walking,walkDistance:walked,seated});
+    carry.render();
+  };
+  tick();
+  return {T,carry,brain,owner,tick,groups,fpv,free,get gesture(){return gesture;},get seated(){return seated;},
+    walk(p){goal={...p};},act(a){activity=a;}};
+}
+const until=(w,phase,each)=>{for(let i=0;i<900&&w.carry.phase!==phase;i++){w.tick();each?.();}assert.equal(w.carry.phase,phase);};
+const run=(w,s,each)=>{for(let i=0;i<s*30;i++){w.tick();each?.();}};
+const dogAt=(w,id)=>w.groups.get(id).position;
+function onFloor(w,id){
+  const d=w.brain.poses.find(p=>p.id===id);
+  assert.ok(!w.brain.isPlaying(id),id+' still held');
+  assert.ok(w.free(d),id+' off open floor at '+Math.round(d.x)+','+Math.round(d.y));
+  assert.ok(Math.abs(dogAt(w,id).y)<.5,id+' left at height '+dogAt(w,id).y.toFixed(1));
+  assert.ok(Math.abs(w.groups.get(id).rotation.z)<.01,'left tipped');
+}
+// Distance from each palm's contact point to the nearest point of her coat.
+function gap(w,id){
+  const T=w.T,v=new T.Vector3(),c=w.carry.contacts(),best={left:1e9,right:1e9};
+  w.groups.get(id).updateMatrixWorld(true);
+  w.groups.get(id).traverse(m=>{
+    if(!m.isMesh||m.isInstancedMesh||!m.visible||!m.layers.mask)return;
+    const p=m.geometry.attributes.position,index=m.geometry.index,n=index?index.count:p.count;
+    const tri=new T.Triangle(),near=new T.Vector3();
+    for(let i=0;i<n;i+=3){
+      for(const [j,q] of [tri.a,tri.b,tri.c].entries())q.fromBufferAttribute(p,index?index.getX(i+j):i+j).applyMatrix4(m.matrixWorld);
+      for(const side of ['left','right']){
+        v.copy(c[side]);
+        if(tri.a.distanceToSquared(v)>900)continue;
+        const d=tri.closestPointToPoint(v,near).distanceTo(v);if(d<best[side])best[side]=d;
+      }
+    }
+  });
+  return best;
+}
+
+test('pick up, hold, walk, sit on the sofa with her and put her down: both dogs',{skip},async()=>{
+  for(const id of ID){
+    const w=await world(),last=dogAt(w,id).clone();
+    let jump=0,dy=0,high=0;
+    const watch=()=>{const p=dogAt(w,id);jump=Math.max(jump,p.distanceTo(last));dy=Math.max(dy,Math.abs(p.y-last.y));last.copy(p);};
+    last.copy(dogAt(w,id));
+    assert.equal(w.carry.start(id),null);
+    until(w,'held',watch);run(w,1.5,watch);
+    high=dogAt(w,id).y;
+    assert.ok(high>85&&high<125,'held at his chest: '+high);
+    for(const [side,g] of Object.entries(gap(w,id)))assert.ok(g<3,id+' held, '+side+' hand '+g.toFixed(1)+' cm off');
+    // He walks a few steps with her.
+    w.walk({x:w.owner.x-60,y:w.owner.y+40});run(w,1.2,watch);
+    assert.equal(w.carry.phase,'held');
+    assert.ok(Math.hypot(dogAt(w,id).x-w.owner.x,dogAt(w,id).z-w.owner.y)<50,'she comes with him');
+    for(const g of Object.values(gap(w,id)))assert.ok(g<3,'walking, hand '+g.toFixed(1)+' cm off');
+    run(w,1);
+    last.copy(dogAt(w,id));
+    assert.equal(w.carry.sit(),null);
+    until(w,'lap',watch);run(w,2,watch);
+    const lap=dogAt(w,id).y;
+    assert.ok(lap>35&&lap<80,'on his lap: '+lap);
+    assert.equal(w.carry.down(),null);
+    until(w,'idle',watch);
+    assert.ok(dy<9&&jump<14,id+' jumped '+jump.toFixed(1)+' ('+dy.toFixed(1)+' up)');
+    run(w,.3);
+    onFloor(w,id);
+    assert.equal(w.gesture,null);
+  }
+});
+
+test('cancel at five moments leaves her on open floor and him free',{skip},async()=>{
+  for(const [moment,id] of [['walk','狗-1'],['kneel','狗-2'],['rise','狗-1'],['held','狗-2'],['lower','狗-1'],['lap','狗-2']]){
+    const w=await world();
+    assert.equal(w.carry.start(id),null);
+    if(moment==='walk')run(w,.2);
+    else if(moment==='lower'){until(w,'held');assert.equal(w.carry.down(),null);until(w,'lower');run(w,.5);}
+    else if(moment==='lap'){until(w,'held');w.carry.sit();until(w,'lap');run(w,.5);}
+    else{until(w,moment);run(w,.4);}
+    w.carry.cancel();
+    assert.equal(w.carry.active,false,moment);
+    run(w,1);
+    onFloor(w,id);
+    assert.equal(w.gesture,null,moment);
+  }
+});
+
+test('放下 while he is still on his way, and another command, both let her go',{skip},async()=>{
+  const w=await world();
+  w.carry.start('狗-1');run(w,.3);assert.equal(w.carry.down(),null);run(w,1);onFloor(w,'狗-1');
+  w.carry.start('狗-1');until(w,'held');w.act({id:'coffee'});run(w,1);
+  assert.equal(w.carry.active,false);onFloor(w,'狗-1');
+  w.act(null);w.carry.start('狗-2');until(w,'held');w.brain.playMove('狗-2',{x:700,y:300});run(w,.1);
+  assert.equal(w.carry.active,false,'the other command keeps her');
+});
+
+test('one dog at a time, and the tap card offers 抱起 or 放下',()=>{
+  const dog={category:'dog'};
+  assert.equal(cardActions(dog)[0][0],'抱起');
+  assert.equal(cardActions(dog,{holding:true})[0][0],'放下');
+});

@@ -558,7 +558,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   }});
   let tvWalk, pendingOffer;
   // Down on one knee over a dog: he gets up before he goes to sit anywhere.
-  const kneeling=()=>{const g=playActor?.gesture;return !!g&&(g.releasing||g.phase==='pet'&&g.bend>.05);};
+  const kneeling=()=>{const g=playActor?.gesture;return !!g&&(g.releasing||(g.phase==='pet'||g.carrying)&&g.bend>.05);};
   function watchTV(){
     const exiting=events.isSeated()&&!events.isFurnitureSeated();
     return command(exiting?'leaveTV':'watchTV',exiting?'主人 → 退出電視':'主人 → 坐下看電視',t=>{
@@ -1296,7 +1296,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         return {...item, ...pose, harnessTip:getDogHarnessTip(pose.id,item)};
       }) : dogs;
       avatar.setOutfit?.(outfitChoice.wanted({exercising:workout.phase!=='off'||!!exercise.rising,scene:life.scene}));
-      avatarState = avatar.update({automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:bodyYaw,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
+      avatarState = avatar.update({automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       const poseChanged=key!==poseKey;
@@ -1606,6 +1606,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     },
     setPlayActor(actor){playActor=actor;},
     get playHand(){return avatar.playHand;},
+    get seated(){return !!(active&&events?.isSeated());},
     /** The game the page opens with: a welcome at the door may break it off. */
     get openingGame(){return !!wander?.item?.opening&&wander.item.kind==='play';},
     get toyReady(){return active&&toyReady&&!!avatar.playHand;},

@@ -3,9 +3,9 @@
 export const MAX_CARD=5;
 
 /** [label, kind, arg] for the thing that was tapped. `furniture` lists the activity keys of a piece. */
-export function cardActions(item,{furniture=[],labels={},tvOn=false,windowOpen=false}={}){
+export function cardActions(item,{furniture=[],labels={},tvOn=false,windowOpen=false,holding=false}={}){
   if(item.owner)return [['看電視','life','tv'],['喝咖啡','life','coffee'],['看書','life','read'],['運動','panel','exercise'],['更多活動','panel','life']];
-  if(item.category==='dog')return [['摸摸頭','dog','pet'],['叫過來','dog','call'],['丟球','dog','fetch'],['開飯','dog','meal'],['更多','panel','dogs']];
+  if(item.category==='dog')return [holding?['放下','care','putdown']:['抱起','care','hold'],['摸摸頭','dog','pet'],['叫過來','dog','call'],['丟球','dog','fetch'],['更多','panel','dogs']];
   if(item.category==='tv')return [['看電視','life','tv'],[tvOn?'關電視':'開電視','tvPower']];
   if(item.category==='window')return [[windowOpen?'關窗':'開窗看外面','window']];
   const keys=furniture.includes('fridge')||furniture.includes('coffee')&&!furniture.includes('read')?[...furniture,'drink']:furniture;

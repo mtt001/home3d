@@ -20,7 +20,8 @@ const clamp01=t=>Math.max(0,Math.min(1,t));
 const ramp=t=>{t=clamp01(t);return t*t*(3-2*t);};
 
 // Palm-bone points (Palm space: +Y to the fingertips, -Z out of the palm face).
-const PALM_FACE=[0,.2,-.075],FINGER_PINCH=[0,.36,-.03],BALL_GRIP=[0,.24,0];
+export const PALM_FACE=[0,.2,-.075];
+const FINGER_PINCH=[0,.36,-.03],BALL_GRIP=[0,.24,0];
 // dog_play.js holds the ball 5.5 world units above BALL_GRIP; the catching hand meets it there.
 const BALL_ABOVE=5.5;
 

@@ -5,6 +5,7 @@ import {command} from './command_feedback.js';
 import {createPetRelease} from './pet_stroke.js';
 import {outfitChoice} from './outfit_choice.js';
 import {installBath,quietHour} from './dog_bath.js';
+import {installCarry} from './dog_carry.js';
 
 export const IDS=['狗-1','狗-2'];
 export const QUIET_CARE='晚上 9 點到早上 6 點不梳毛、不擦腳，讓狗狗睡覺';
@@ -518,7 +519,7 @@ export function createProps(T,scene,cx,cy){
 
 const SEEN='home3d-last-seen',AWAY=4*3600e3;   // this long away and coming back is coming home
 
-export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,door,cameHome,elsewhere,clock=()=>new Date()}){
+export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,door,cameHome,elsewhere,items,clock=()=>new Date()}){
   const props=createProps(T,scene,cx,cy);
   const resume=()=>{
     const stage=host;
@@ -527,6 +528,7 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
   const care=createCare({T,fpv,brain,groups,cx,cy,resume,door,stopPlay:()=>play?.game?.stop(),
     busy:()=>!!play?.game?.phase||!!fpv.ownerActivity,hour:()=>wash.hour()},props);
   const wash=installBath({T,host,scene,groups,cx,cy,fpv,play,brain});
+  const hold=installCarry({T,host,groups,cx,cy,fpv,play,brain,items,free:p=>{const q=brain()?.playPoint(p);return !!q&&Math.hypot(q.x-p.x,q.y-p.y)<22;}});
   // One thing at a time, and the page asks only whether any care is going on.
   // coming: the walk is over and the welcome has not started yet; a running list waits for it.
   let coming=false;
@@ -542,7 +544,7 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
     button.onclick=()=>{care.skip();wash.bath.skip();};host.append(button);
   }
   function run(what,dogs,options={}){
-    wash.bath.cancel();
+    wash.bath.cancel();hold.carry.cancel();
     const label=(dogs.length>1?'兩隻狗':NAMES[dogs[0]])+' → '+({brush:'梳毛',wipe:'擦腳',home:'回家照護',greet:'歡迎回家'})[what];
     return command('care',label,t=>{
       if(what!=='home'&&what!=='greet'&&quietHour(wash.hour()))return t.fail(QUIET_CARE);
@@ -617,20 +619,27 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
     globalThis.setInterval?.(()=>{if(!page.hidden)stamp();},60000);
   }
   return {
-    care:any,props,run,bath:wash,
+    care:any,props,run,bath:wash,carry:hold.carry,
+    get holding(){return hold.carry.active;},
     /** kind: groom, wipe, bath (洗澡) or dry (吹毛); dog: 0 瑪吉, 1 莎拉, anything else both. */
     command:(kind,dog)=>{
+      if(kind==='hold'||kind==='putdown'||kind==='lap'){
+        if(kind==='hold'){care.cancel();wash.bath.cancel();}
+        return hold.run(kind,dog);
+      }
+      hold.carry.cancel();
+      if(kind==='together'){care.cancel();wash.bath.cancel();return host.homeTogether?.();}
       if(kind==='bath'||kind==='dry'){care.cancel();return wash.run(kind,dog);}
       return run(kind==='groom'?'brush':kind,dog===0||dog===1?[IDS[dog]]:IDS);
     },
     tick(dt){
-      care.tick(dt);wash.tick(dt);
+      care.tick(dt);wash.tick(dt);hold.tick(dt);
       if(button&&button.hidden===any.active)button.hidden=!any.active;
     },
     render(){
       // Out on a walk the leads are on the dogs, not on the rail.
       if(!care.active)props.hang(!globalThis.document?.body.classList.contains('journey-active'));
-      props.follow(fpv.playHand);wash.render();
+      hold.render();props.follow(fpv.playHand);wash.render();
     },
   };
 }

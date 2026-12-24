@@ -5,6 +5,7 @@ import {command,distance,afterReceipt} from './command_feedback.js';
 import {advanceOwner} from './owner_play.js';
 import {createNav} from './fpv_nav.js';
 import {findMapPath} from './fpv_map_path.js';
+import {createWindowTogether,CAMERA as TOGETHER} from './window_together.js';
 
 export const WINDOW_SPECS = {
   // Owner photo 2026-12-17 (living window): dark-bronze aluminium, left sash frosted, right sash clear,
@@ -335,6 +336,9 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   const reachL = {side: 'L', target: sillL, weight: 0, style: 'rest'}, reachR = {side: 'R', target: sillR, weight: 0, style: 'rest'};
   const pullReach = {side: 'R', target: handle, weight: 0, style: 'grip', grip: 0};
   const gesture = {reaches: [], lean: 0};
+  // 一起看窗外: the dogs come to his feet; he stands rather than leans, and the camera stays outside his head.
+  const beside = createWindowTogether({T, g, brain: () => getBrain?.(), groups, cx, cy});
+  let together = false;
   const world = (along, inset, h, out) => { const p = g.plan(along, inset); return out.set(p.x - cx, h, p.y - cy); };
   const planOf = (along, inset) => g.plan(along, inset);
 
@@ -383,7 +387,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     return headBone;
   }
   function frameThirdPerson() {
-    const c = spec.camera, p = planOf(c.along, c.inset), q = planOf(c.target.along, c.target.inset);
+    const c = together ? TOGETHER : spec.camera, p = planOf(c.along, c.inset), q = planOf(c.target.along, c.target.inset);
     camera.position.set(p.x - cx, c.height, p.y - cy); controls.target.set(q.x - cx, c.target.height, q.y - cy); controls.update();
   }
   function enterEye() {
@@ -416,8 +420,9 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     return true;
   }
 
-  function start() {
+  function start(withDogs = false) {
     if (seq.busy || chairShown) return;
+    together = withDogs;
     const wasFPV = fpv.active;
     const from = wasFPV ? fpv.playOwner : null;
     if (wasFPV) fpv.setActive(false);
@@ -445,6 +450,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     }
     actor = {position: {yaw: startPoint.yaw || 0, x: startPoint.x, y: startPoint.y}, path, walking: true, trail: [{...startPoint}], back};
     seq.start(); seatsSent = false;
+    if (together) beside.begin();
     controls.autoRotate = false;
     if (!saved) saved = {};
     frameThirdPerson();
@@ -453,7 +459,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   function close() { if (seq.close()) sync(); }
   function cancel() {
     if (!seq.busy) return;
-    task?.fail("窗邊動作中斷"); reopen=false; leaveEye(); seq.cancel(); built.setSash(0); curtainSet(0); releaseDogs(); actor = null; fpv.setPlayActor(null); sync();
+    task?.fail("窗邊動作中斷"); reopen=false; beside.end(true); leaveEye(); seq.cancel(); built.setSash(0); curtainSet(0); releaseDogs(); actor = null; fpv.setPlayActor(null); sync();
   }
   function sync() {
     const busy = seq.busy;
@@ -465,6 +471,12 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   }
   let last = -Infinity;
   let task, reopen=false;
+  // host.homeTogether is how 「一起看窗外」 reaches the window from the menu and from what he is told.
+  host.homeTogether = () => command('together','主人和狗狗 → 窗邊',t=>afterReceipt(t,()=>{
+    if(seq.busy){if(together&&!seq.closing)return t.done();return t.fail('先把窗關好再一起看');}
+    task=t;t.stop=()=>{reopen=false;close();};start(true);
+    if(!seq.busy)t.fail(chairShown?'家具復位中，請稍候':'主人走不到窗邊，請移開障礙物');
+  }),'window');
   function openWindow(t) {
     task=t;
     t.stop=()=>{reopen=false;close();};
@@ -525,6 +537,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     const blocked = document.body.classList.contains('journey-active');
     const hide = blocked || (fpv.active && !nearWindow());
     if (ui.hidden !== hide) ui.hidden = hide;
+    beside.tick(dt);
     if (!seq.busy) {
       if (chairShown) chairStep(dt);
       else if(reopen){reopen=false;openWindow(task);}
@@ -559,9 +572,9 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     }
     built.setSash(s.sash * Math.sign(g.moving?.slide || -1));
     curtainSet(s.curtain);
-    if (s.phase === 'look' && !seatsSent) sendDogs();
+    if (s.phase === 'look' && !seatsSent && !together) sendDogs();
     if (seatsSent) holdDogs();
-    if (s.phase === 'idle') { releaseDogs(); actor = null; fpv.setPlayActor(null); sync(); return; }
+    if (s.phase === 'idle') { releaseDogs(); beside.end(); actor = null; fpv.setPlayActor(null); sync(); return; }
     // Hand targets: the pull on the moving sash, then both palms on the sill either side of the body.
     if (built.pull) built.pull.getWorldPosition(handle);
     const leanAlong = s.along;
@@ -572,9 +585,11 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     gesture.reaches.length = 0;
     if (s.hand > 0) gesture.reaches.push(pullReach);
     if (s.rest > 0) gesture.reaches.push(reachL, reachR);
-    gesture.lean = s.lean;
+    gesture.lean = together ? s.lean * .2 : s.lean;
+    if (together) { if (seq.closing) beside.end(); else beside.update(dt, s, gesture, actor.position); }
+    else gesture.bend = 0;
     fpv.setPlayActor({position: actor.position, walking: actor.walking, gesture});
-    if (s.eye && eyeWanted) enterEye(); else if (eyeOn) leaveEye();
+    if (s.eye && eyeWanted && !together) enterEye(); else if (eyeOn) leaveEye();
     sync();
   }
   function render() {
@@ -588,6 +603,6 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     dir.normalize();
     if (placeEye()) controls.target.copy(camera.position).add(dir);
   }
-  return {tick, render, start, close, cancel, built,
+  return {tick, render, start, close, cancel, built, beside, get together() { return together && seq.busy; },
     get eyeView() { return eyeWanted; }, set eyeView(on) { eyeWanted = !!on; }, get busy() { return seq.busy; }, get phase() { return seq.phase; }, sequence: seq};
 }
