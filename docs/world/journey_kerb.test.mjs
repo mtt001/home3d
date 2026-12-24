@@ -35,7 +35,7 @@ for(const [id,route] of prepareJourneyRoutes(world).entries())
       const [x,z]=guard.pointAt(at),near={roads:around(x,z,roads),walks:around(x,z,walks)};
       // the path's own reach into the road around here (a crossing, or a lane without a pavement)
       let own=0;
-      for(let d=Math.max(0,at-7.5);d<=Math.min(lengths.at(-1),at+7.5);d+=.25)own=Math.max(own,inRoad(...guard.pointAt(d),near));
+      for(let d=Math.max(0,at-7.5);d<=Math.min(lengths.at(-1),at+7.5);d+=.05)own=Math.max(own,inRoad(...guard.pointAt(d),near));
       places++;if(!own)onPavement++;
       // a sniff at every bearing, out to the farthest a dog is ever sent (150 cm reach + 80 ahead + 110 aside), and beyond
       for(let turn=0;turn<12;turn++)for(const r of [.75,1.5,3,4.5]){

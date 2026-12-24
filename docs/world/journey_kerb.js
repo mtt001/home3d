@@ -49,7 +49,7 @@ export function createKerb(world){
       const d=Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);
       if(d<best){best=d;along=lengths[i-1]+(lengths[i]-lengths[i-1])*t;}
     }
-    return along;
+    return Math.max(at-WINDOW,Math.min(at+WINDOW,along));   // (path legs can be long)
   }
   // (x,z) if a walker may stand there, else the farthest allowed spot on the way to it from the path. `at` is how far
   // the party has walked; with `hold` (waiting at a red light) nobody goes farther out than where the owner stands.
