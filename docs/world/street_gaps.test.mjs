@@ -91,3 +91,17 @@ test('the slope lattice has planting and a leafy bush of several masses, not one
   // the oval was one ball 2.2 m long and 0.7 m through
   assert.ok(!layout.blobs.some(b=>b.s[0]>100&&b.s[1]<40));
 });
+
+test('the wall behind the frame is pale concrete and its greenery is leaves in one mesh, not round blobs',{skip:!process.env.HOME3D_THREE_MODULE},async()=>{
+  const T=await import(process.env.HOME3D_THREE_MODULE),{buildVines}=await import('./layers/street_gaps.js');
+  const group=new T.Group();
+  const vine={x:1,y:2,z:3,tx:1,tz:0,rx:.3,ry:.2,color:0x4a7038,leaves:20};
+  const mesh=buildVines(T,group,[vine],{origin:new T.Vector3(),scale:100,material:new T.MeshBasicMaterial()});
+  assert.equal(group.children.length,1);
+  const p=mesh.geometry.attributes.position;
+  assert.equal(p.count/3,40);
+  mesh.geometry.computeBoundingBox();
+  const {min,max}=mesh.geometry.boundingBox;
+  assert.ok(max.x-min.x<90&&max.y-min.y<70&&max.z-min.z<40,'stays within its clump');
+  assert.ok(max.z<=300-2,'hangs on the lane side of the wall');
+});

@@ -192,7 +192,8 @@ test('every fixed shot returns to auto without sticking on short partitions', {s
       leap.key(key,prev,look,dt);
       // All four exits now start a fresh boom. The final shot blend stays live.
       const glide=createGlide(),eye=V(),aim=V();
-      for(let frame=0;frame<2*fps;frame++){
+      // From the far side of him the lens now goes round him (12/24), up to 2.5 s instead of through him.
+      for(let frame=0;frame<2.5*fps;frame++){
         eye.copy(goal);aim.copy(target);
         glide.tick(dt,eye,aim,{clip});
         choice.glide(dt,leap.key('auto',eye,aim,dt),eye,aim,prev,look);

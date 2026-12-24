@@ -49,3 +49,35 @@ test('the sleeve keeps its shape at a bent elbow and a turned wrist, and the sea
   const third = bone('lowerarmr').children.find(n => n.name === 'forearm-twist-r-3');
   assert.ok(2 * Math.acos(Math.abs(third.quaternion.w)) < Math.PI * .8, 'forearm turned the long way round');
 });
+
+test('no helper bone of the sleeves or trousers jumps in any activity', { skip }, async t => {
+  const { avatar } = await load();
+  avatar.hide(); t.after(() => avatar.hide());
+  const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+  applyKitchenPhoto(model.furniture);
+  const nav = createNav(model, () => model.furniture);
+  const helpers = [];
+  avatar.root.traverse(n => { if (n.isBone && /forearm-twist|sleeve-elbow|trouser-knee|trouser-hip/.test(n.name)) helpers.push(n); });
+  assert.equal(helpers.length, 12);
+  let time = 0;
+  const jumps = [];
+  // Brushing turns the left hand past half a turn after 26 s, getting up the right one after 6 s.
+  for (const id of 'brush fridge wash balcony feed coffee brew bowls water stretch eat desk cook read pad tv sleep wake music'.split(' ')) {
+    avatar.hide();
+    const p = station(id, model.furniture, nav, nav.spawn());
+    const life = { ...p, id, weight: 1, choreography: true, t: 0 };
+    let before;
+    for (let f = -30; f <= 30 * 30; f++) {
+      life.t = Math.max(0, f / 30);
+      avatar.update({ visible: true, dt: 1 / 30, time: time += 1 / 30, x: p.end.x, z: p.end.y, yaw: p.yaw || 0, seated: !!p.seat, life });
+      avatar.root.updateMatrixWorld(true);
+      const now = helpers.map(b => b.quaternion.clone());
+      if (f > 0) helpers.forEach((b, i) => {
+        const turned = now[i].angleTo(before[i]) * 180 / Math.PI;
+        if (turned > 25) jumps.push(`${id} ${b.name} ${turned.toFixed(0)} at ${(f / 30).toFixed(2)} s`);
+      });
+      before = now;
+    }
+  }
+  assert.deepEqual(jumps, []);
+});

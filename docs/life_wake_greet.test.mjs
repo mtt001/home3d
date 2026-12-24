@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { station } from './owner_life.js';
 import { createNav } from './fpv_nav.js';
 import { makeDogBrain } from './dog_brain.js';
+import { heldAtEdge } from './life_night.js';
 
 const m = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
 const DT = 1 / 30;
@@ -26,8 +27,9 @@ for (const entry of ['sleep', 'wake'])
     const chair = furniture.find((f) => f.id === '客廳-3');
     const brain = makeDogBrain(m, furniture);
     const run = (id, from, to, each = () => {}) => {
+      let held = from;
       for (let i = Math.round(from * 30); i < to * 30; i++) {
-        const t = i * DT;
+        const t = id === 'sleep' ? (held = heldAtEdge(held, DT)) : i * DT;   // as owner_life does
         brain.setLivingRoom({ life: true, needs: true, hour: 6, owner: life.seat,
           ownerActivity: { ...life.seat, id, itemId: life.itemId, t } });
         brain.update(DT);
