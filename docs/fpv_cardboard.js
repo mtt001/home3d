@@ -19,7 +19,7 @@ export function createFPVCardboard({THREE, renderer, scene, camera, host, isFPVA
   const touch = matchMedia(coarseMediaQuery('(any-pointer: coarse)', document.documentElement.classList.contains('as-touch')));
   const landscape = matchMedia('(orientation: landscape)');
   let active = false, saved = null;
-  const hiddenTargets = () => [...host.querySelectorAll('.fpv-hud,.fpv-mini-map,.fpv-events,.fpv-input')];
+  const hiddenTargets = () => [...host.querySelectorAll('.fpv-hud,.fpv-mini-map,.fpv-events,.fpv-input,.home-dock,.six')];
   function available() { return !!isFPVActive() && touch.matches && landscape.matches && !isXRPresenting(); }
   function setActive(value) {
     value = !!value && available();
