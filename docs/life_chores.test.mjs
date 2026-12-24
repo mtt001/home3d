@@ -8,6 +8,7 @@ import { direct } from './owner_life.js';
 import { additions } from './life_story.js';
 import { parse } from './nl_grammar.js';
 import { load } from '../tools/motion_fixture.mjs';
+import { handMeter, surface } from '../tools/hand_contact.mjs';
 
 const skip = !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE);
 const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
@@ -59,8 +60,17 @@ test('at his meal the lens is in front of him', () => {
   }
 });
 
+// The chore rig is fetched on first use: start one and let it arrive.
+async function warm(avatar) {
+  const s = station('bed');
+  avatar.update({ x: s.end.x, z: s.end.y, yaw: s.yaw, visible: true, dt: 0.1, life: { ...s, leg: 0, t: 0, weight: 1, choreography: true } });
+  await import('./life_chores_rig.js');
+  await new Promise((done) => setTimeout(done, 100));
+}
+
 test('the chores on the real rig: hands on the thing, empty after a cancel', { skip }, async () => {
   const { avatar, THREE: T, bone } = await load();
+  await warm(avatar);
   const scene = avatar.root.parent;
   const shown = (object) => { for (let o = object; o; o = o.parent) if (!o.visible) return false; return true; };
   const named = (pattern) => { const list = []; scene.traverse((o) => { if (pattern.test(o.name) && shown(o)) list.push(o); }); return list; };
@@ -78,6 +88,62 @@ test('the chores on the real rig: hands on the thing, empty after a cancel', { s
         scene.updateMatrixWorld(true);
         for (const thing of named(/^wash-\d/)) assert.equal(thing.parent.name, 'house-wash', `${id} ${leg} ${time}`);
       }
+    }
+  }
+});
+
+// His hands are on the cloth: surface of the hand to surface of the cloth, on the posed figure.
+test('both hands are within 3 cm of what they hold', { skip }, async () => {
+  const { avatar, THREE: T } = await load();
+  await warm(avatar);
+  const scene = avatar.root.parent;
+  const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+  const meters = ['r', 'l'].map((side) => handMeter(T, avatar.root, side));
+  const at = (s, leg, time) => {
+    const stop = s.stops[leg];
+    const opts = { x: stop.end.x, z: stop.end.y, yaw: stop.yaw, visible: true, dt: 0.1 };
+    for (let i = 0; i < 6; i++) avatar.update({ ...opts, life: { ...s, leg, t: stop.at + time, weight: 1, choreography: true } });
+    scene.updateMatrixWorld(true);
+  };
+  const cloth = (pick) => {
+    const points = [];
+    scene.traverse((o) => { if (o.isMesh && shown(o) && pick(o)) for (const p of surface(T, o, o.name === 'house-quilt' ? 1.4 : 0.8)) points.push(p); });
+    return points;
+  };
+  const inside = (name, o) => { for (; o; o = o.parent) if (name.test(o.name)) return true; return false; };
+  const held = (o) => inside(/^wash-\d/, o) && !inside(/^house-wash/, o);
+  // [chore, stop, seconds there, what he holds]
+  const moments = [['laundry', 0, 4.4, held], ['laundry', 1, 1.8, held], ['laundry', 2, 2.2, held], ['laundry', 3, 2.8, held],
+    ['takein', 0, 1.3, held], ['takein', 1, 3.5, held], ['takein', 3, 2.6, held], ['takein', 3, 6.6, held]];
+  for (const t of [2, 2.6, 3.1, 4, 5.5, 6, 7.5]) moments.push(['bed', 0, t, (o) => o.name === 'house-quilt']);
+  for (const t of [2, 3, 4, 5, 6]) moments.push(['bed', 1, t, (o) => o.name === 'house-quilt']);
+  const worst = [];
+  for (const [id, leg, time, pick] of moments) {
+    const s = station(id);
+    at(s, leg, time);
+    at(s, leg, time);
+    const points = cloth(pick);
+    assert.ok(points.length, `${id} ${leg} ${time}: nothing to hold`);
+    const gaps = meters.map((meter) => { meter.pose(); return meter.measure(points).gap; });
+    worst.push([id, leg, time, ...gaps.map((g) => +g.toFixed(1))]);
+  }
+  console.log(JSON.stringify(worst));
+  for (const [id, leg, time, ...gaps] of worst) assert.ok(Math.max(...gaps) <= 3, `${id} ${leg} ${time}: ${gaps}`);
+});
+
+test('the quilt never goes into the mattress', { skip }, async () => {
+  const { avatar, THREE: T } = await load();
+  await warm(avatar);
+  const s = station('bed'), scene = avatar.root.parent, futon = model.furniture.find((f) => f.id === '和室-4');
+  for (const [leg, stop] of s.stops.entries()) {
+    for (let time = 0; time <= 10; time += 0.25) {
+      avatar.update({ x: stop.end.x, z: stop.end.y, yaw: stop.yaw, visible: true, dt: 0.1,
+        life: { ...s, leg, t: stop.at + time, weight: 1, choreography: true } });
+      scene.updateMatrixWorld(true);
+      const quilt = scene.getObjectByName('house-quilt'), position = quilt?.geometry.attributes.position;
+      if (!quilt) continue;
+      for (let i = 0; i < position.count; i++) assert.ok(position.getY(i) >= 0, `${leg} ${time}`);
+      assert.ok(quilt.position.y >= futon.elev + futon.h);
     }
   }
 });

@@ -1,211 +1,359 @@
-// Home3D · The wash and the bedding (life_house.js stations). What is in his hands hangs from
-// the house prop group and goes when he stops; what he leaves behind (washing on the pole, the
-// folded pile, the quilt) stays in the flat. Everything is made once, the first time.
+// Home3D · The wash and the bedding (life_house.js stations). Loaded when a chore first starts
+// (life_house_rig.js). What is in his hands hangs from the house prop group and goes when he
+// stops; what he leaves behind (washing on the pole, the folded pile, the quilt) stays in the flat.
+// Cloth goes where his palms really are, so a hand never floats beside what it holds.
 import { stopAt } from './life_house.js';
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const smooth = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
 const ramp = (t, a, b) => smooth((t - a) / (b - a));
-// A towel, a shirt and a pair of trousers, hanging from their top edge (cm): [w, h, x, y, turn].
-const CLOTHES = [
-  { color: 0x6fa8b8, width: 26, length: 46, parts: [[26, 46, 0, -23, 0]] },
-  { color: 0xd9745b, width: 28, length: 42, parts: [[26, 42, 0, -21, 0], [9, 19, -15, -10, -0.6], [9, 19, 15, -10, 0.6]] },
-  { color: 0x4a5a78, width: 24, length: 52, parts: [[24, 10, 0, -5, 0], [10.5, 44, -6.5, -30, 0], [10.5, 44, 6.5, -30, 0]] },
+
+/** A padded piece of cloth: two faces joined round the edge, thin there and full inside.
+ *  `at(u, v, p)` gives the middle surface and half thickness as [x, y, z, half]. */
+function sheet(out, nx, ny, at, flat = false) {
+  const front = [], back = [], p = [0, 0, 0, 0];
+  const push = (side) => {
+    out.position.push(p[0], p[1] + (flat ? side * p[3] : 0), p[2] + (flat ? 0 : side * p[3]));
+    return out.position.length / 3 - 1;
+  };
+  for (let j = 0; j <= ny; j++) {
+    for (let i = 0; i <= nx; i++) {
+      const edge = i === 0 || j === 0 || i === nx || j === ny;
+      at(i / nx, j / ny, p);
+      // Rounded: full thickness a little way in from the hem.
+      p[3] *= Math.sqrt(Math.min(1, Math.min(i, nx - i, j, ny - j) / 1.6));
+      front.push(push(edge ? 0 : 1));
+      back.push(edge ? front.at(-1) : push(-1));
+    }
+  }
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const a = j * (nx + 1) + i, b = a + 1, d = a + nx + 1, c = d + 1;
+      out.index.push(front[a], front[d], front[b], front[b], front[d], front[c]);
+      out.index.push(back[a], back[b], back[d], back[b], back[c], back[d]);
+    }
+  }
+  return { front, back };
+}
+function geometryOf(T, out) {
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(out.position, 3));
+  g.setIndex(out.index);
+  g.computeVertexNormals();
+  return g;
+}
+
+// Below the hanger (hook top at 0, shoulders at -8.5): a towel over the bar, a shirt, trousers.
+const GARMENTS = [
+  { color: 0x57a7a0, width: 28, length: 50, panels: [[14, 18, (u, v, p) => {
+    p[0] = (u - 0.5) * 28 * (1 + 0.05 * v); p[1] = -8 - 46 * v - 1.6 * Math.sin(u * 9) * v ** 6;
+    p[2] = 1.9 * Math.sin(u * 13) * v; p[3] = 1.3;
+  }]] },
+  { color: 0xd9664a, width: 30, length: 46, panels: [
+    [14, 18, (u, v, p) => {
+      const neck = 5 * Math.max(0, 1 - Math.abs(u - 0.5) / 0.2) * Math.max(0, 1 - v * 7);
+      p[0] = (u - 0.5) * (v < 0.14 ? 31 : 26 + 3 * v);
+      p[1] = -8 - neck - 2.5 * Math.abs(u - 0.5) * (1 - v) - 42 * v - 1.3 * Math.sin(u * 11) * v ** 5;
+      p[2] = 1.6 * Math.sin(u * 10 + 1) * v; p[3] = 1.5;
+    }],
+    ...[-1, 1].map((s) => [6, 8, (u, v, p) => {
+      const along = 19 * v, across = (u - 0.5) * (10 - 2.5 * v) * s;
+      p[0] = s * (13 + 0.52 * along) + across * 0.85; p[1] = -10.5 - 0.85 * along + across * 0.52 * s;
+      p[2] = 0.8 * Math.sin(v * 5); p[3] = 1.2;
+    }]),
+  ] },
+  { color: 0x3f5578, width: 26, length: 56, panels: [
+    [12, 4, (u, v, p) => { p[0] = (u - 0.5) * 25; p[1] = -8 - 10 * v; p[2] = 0; p[3] = 1.7; }],
+    ...[-1, 1].map((s) => [6, 16, (u, v, p) => {
+      p[0] = s * (6.6 + 1.6 * v) + (u - 0.5) * (11.6 - 2.6 * v);
+      p[1] = -16 - 40 * v - 1.2 * Math.sin(u * 6 + s) * v ** 6;
+      p[2] = 1.3 * Math.sin(v * 7 + s) * v; p[3] = 1.4;
+    }]),
+  ] },
 ];
+// The hanger: a hook, two shoulders and the bar, one bent wire.
+const WIRE = [[-1.8, -0.6], [0, 0.9], [2.1, -0.6], [0, -2.4], [0, -4.2], [15, -8.5], [-15, -8.5], [0, -4.2]];
+export const HANG = { half: 15, drop: 8.5 };
 
 export function houseChores(T, k) {
   const { root, arms, v, part, local, planned } = k;
-  const UP = v(0, 1, 0), FORWARD = v(1, 0, 0);
-  const carry = v(), at = v(), to = v(), hand = v(), edge = v();
-  const SOFT = { relax: 0.35, tuck: 0.15 };
+  const FORWARD = v(1, 0, 0);
+  const R = v(), L = v(), mid = v(), goal = v(), to = v(), peg = v(), spot = v(), spot3 = v();
+  const SOFT = { relax: 0.35, tuck: 0.12 };
   const scene = () => { let top = root; while (top.parent) top = top.parent; return top; };
-  // A point of the plan in the flat's own coordinates.
-  const world = (pose, p, h, out) => out.set(p.x - (pose.origin?.x ?? 0), h, p.y - (pose.origin?.y ?? 0));
-  function cloth(parent, n) {
-    const g = new T.Group();
-    g.name = 'wash-' + n;
-    for (const [w, h, x, y, turn] of CLOTHES[n].parts)
-      part(g, new T.BoxGeometry(w, h, 1.2), CLOTHES[n].color, x, y, 0).rotation.z = turn;
-    parent.add(g);
-    return g;
-  }
-  // Both hands on a thing: `point(side)` fills `hand` with where that hand goes.
-  function both(point, weight, curl) {
-    for (let i = 0; i < 2; i++) {
-      const side = i ? 'L' : 'R';
-      point(i ? -1 : 1);
-      k.reach(side, hand, side === 'R' ? k.wrapR : k.wrapL, weight, SOFT);
-      arms.grip(side, curl * weight);
+  const palm = (side, out) => root.worldToLocal(arms.sides[side].palm.getWorldPosition(out));
+  // Both hands reach (R to +x of him); R, L and mid then hold where the palms really are.
+  function both(right, left, weight, curl) {
+    if (weight > 0) {
+      k.reach('R', right, k.wrapR, weight, SOFT);
+      arms.grip('R', curl * weight);
+      k.reach('L', left, k.wrapL, weight, SOFT);
+      arms.grip('L', curl * weight);
     }
+    root.updateWorldMatrix(true, true);
+    palm('R', R);
+    palm('L', L);
+    mid.addVectors(R, L).multiplyScalar(0.5);
   }
-  // Bend to what is low.
   function bend(height, weight) {
-    const low = clamp((95 - height) / 60) * weight;
-    if (low > 0) k.turnBody(k.spine, FORWARD, -0.85 * low);
+    const low = clamp((118 - height) / 70) * weight;
+    if (low > 0) k.turnBody(k.spine, FORWARD, -0.95 * low);
   }
 
   // ---- the wash ----
+  const cloth = new Map();
+  const made = (key, make) => cloth.get(key) ?? cloth.set(key, make()).get(key);
+  function garment(parent, n, sway) {
+    const spec = GARMENTS[n], g = new T.Group(), swing = new T.Group();
+    g.name = 'wash-' + n;
+    g.add(swing);
+    const wire = made('wire', () => {
+      const path = new T.CurvePath();
+      for (let i = 1; i < WIRE.length; i++)
+        path.add(new T.LineCurve3(v(...WIRE[i - 1], 0), v(...WIRE[i], 0)));
+      return new T.TubeGeometry(path, 90, 0.55, 6);
+    });
+    part(swing, wire, 0xb9bec6, 0, 0, 0, { metalness: 0.7 });
+    const body = made(n, () => {
+      const out = { position: [], index: [] };
+      for (const [nx, ny, at] of spec.panels) sheet(out, nx, ny, at);
+      return geometryOf(T, out);
+    });
+    const mesh = part(swing, body, spec.color, 0, 0, 0, { side: T.DoubleSide, roughness: 0.9 });
+    // A little sway on the pole, only while it is being drawn.
+    if (sway) mesh.onBeforeRender = () => { swing.rotation.x = 0.06 * Math.sin(performance.now() * 0.0015 + n * 2.1); };
+    g.userData.n = n;
+    parent.add(g);
+    return g;
+  }
+  function folded(parent, n) {
+    const out = { position: [], index: [] };
+    sheet(out, 10, 10, (u, v2, p) => {
+      p[0] = (u - 0.5) * GARMENTS[n].width * 0.75; p[1] = 0; p[2] = (v2 - 0.5) * 20; p[3] = 1.5;
+    }, true);
+    return part(parent, geometryOf(T, out), GARMENTS[n].color, 0, 0, 0, { side: T.DoubleSide, roughness: 0.9 });
+  }
   let line = null;   // left in the flat: three on the pole, three folded on the board
   function washLine() {
     if (line) return line;
     const group = new T.Group();
     group.name = 'house-wash';
     scene().add(group);
-    const hung = [], folded = [];
+    const hung = [], pile = [];
     for (let n = 0; n < 3; n++) {
-      hung.push(cloth(group, n));
-      folded.push(part(group, new T.BoxGeometry(CLOTHES[n].width * 0.7, 2.4, CLOTHES[n].length * 0.45), CLOTHES[n].color));
-      hung[n].visible = folded[n].visible = false;
+      hung.push(garment(group, n, true));
+      pile.push(folded(group, n));
+      hung[n].visible = pile[n].visible = false;
     }
-    return (line = { group, hung, folded });
+    return (line = { group, hung, pile });
   }
   function buildWash(group) {
-    return { group, held: [0, 1, 2].map((n) => cloth(group, n)) };
+    return { group, held: [0, 1, 2].map((n) => garment(group, n, false)) };
   }
-  // Where piece n hangs: on the pole, a little to the side he stands on, so it clears the rest.
-  function onPole(pose, stop, mesh) {
-    const s = pose.stops.find((x) => x.spot && x.n === mesh.userData.n && x.kind !== 'fold');
-    const dx = s.end.x - s.spot.x, dy = s.end.y - s.spot.y, l = Math.hypot(dx, dy) || 1;
-    world(pose, s.spot, s.spot.h - 1, mesh.position);
-    mesh.position.x += 7 * dx / l;
-    mesh.position.z += 7 * dy / l;
-    mesh.rotation.set(0, Math.atan2(-stop.along.y, stop.along.x), 0);
+  const pegOf = (pose, n) => pose.stops.find((x) => x.spot && x.n === n && x.kind !== 'fold');
+  // Where piece n hangs: its hook over the pole, to the side he stands on, clear of the rest.
+  function pegPoint(pose, n, out, world) {
+    const s = pegOf(pose, n), dx = s.end.x - s.spot.x, dy = s.end.y - s.spot.y, l = Math.hypot(dx, dy) || 1;
+    spot.x = s.spot.x + 11 * dx / l;
+    spot.y = s.spot.y + 11 * dy / l;
+    if (world) return out.set(spot.x - (pose.origin?.x ?? 0), s.spot.h + 2, spot.y - (pose.origin?.y ?? 0));
+    return planned(pose, spot, s.spot.h + 2, out);
   }
-  // The stack on the board: one on another, a little to the side of where he folds.
-  function onStack(pose, stop, mesh, n) {
-    world(pose, stop.spot, stop.spot.h + 1.4 + n * 2.6, mesh.position);
-    mesh.position.x += stop.along.x * 24;
-    mesh.position.z += stop.along.y * 24;
-    mesh.rotation.set(0, root.rotation.y, 0);
+  const turnOf = (stop) => Math.atan2(-stop.along.y, stop.along.x);
+  // The pieces still to hang (or already taken in), one on another in both arms.
+  function bundle(mesh, order) {
+    mesh.position.set(mid.x + (order - 1), mid.y + 2.6 * order + 1, mid.z - 9);
+    mesh.rotation.set(-1.45, 0, (order - 1) * 0.12);
+    mesh.scale.set(0.8, 0.42, 1);
   }
-  // In a bundle in front of him.
-  function bundle(mesh, n) {
-    mesh.position.copy(carry);
-    mesh.position.x += (n - 1) * 3;
-    mesh.position.y += 8 + n * 2.5;
-    mesh.rotation.set(-1.25, 0, (n - 1) * 0.3);
-    mesh.scale.set(0.75, 0.38, 3);
-  }
-  const corner = (mesh, s, down) => {
-    mesh.updateMatrix();
-    hand.set(s * 11, down, 0).applyMatrix4(mesh.matrix);
-  };
+  const carry = (s, out) => local(out, s * 12, 25, 101);
   function wash(prop, pose, weight) {
-    const { i, stop, t } = stopAt(pose), left = washLine();
-    const taking = pose.id === 'takein';
-    local(carry, 0, 25, 100);
-    for (let n = 0; n < 3; n++) left.hung[n].userData.n = n;
-    // Which pieces are still out on the pole, and which are folded away.
-    for (let n = 0; n < 3; n++) {
-      const here = stop.kind === 'hang' && (n < stop.n || n === stop.n && t >= 3.6);
-      const there = stop.kind === 'unpeg' && (n > stop.n || n === stop.n && t < 1.3);
-      left.hung[n].visible = here || there || taking && stop.kind === 'unpeg' && i === 0 && t === 0;
-      if (left.hung[n].visible) onPole(pose, stop, left.hung[n]);
-      left.folded[n].visible = stop.kind === 'fold' && t >= 4 * n + 3.4;
-      if (left.folded[n].visible) onStack(pose, stop, left.folded[n], n);
-    }
-    let hands = weight, active = null, down = 0;
-    for (let n = 0; n < 3; n++) {
-      const held = prop.held[n];
+    const { i, stop, t } = stopAt(pose), left = washLine(), taking = pose.id === 'takein';
+    const n = stop.n ?? 0, folding = stop.kind === 'fold', k3 = Math.min(2, Math.floor(t / 4)), u = t - 4 * k3;
+    for (let p = 0; p < 3; p++) {
+      const there = stop.kind === 'load' ? false : stop.kind === 'hang' ? p < n || p === n && t >= 3.5 :
+        stop.kind === 'unpeg' ? p > n || p === n && t < 1.3 : false;
+      left.hung[p].visible = there;
+      if (there) {
+        pegPoint(pose, p, left.hung[p].position, true);
+        left.hung[p].rotation.set(0, turnOf(stop), 0);
+      }
+      left.pile[p].visible = folding && t >= 4 * p + 3.4;
+      if (left.pile[p].visible) {
+        // The stack on the board, a little to the side of where he folds.
+        left.pile[p].position.set(stop.spot.x + stop.along.x * 25 - (pose.origin?.x ?? 0),
+          stop.spot.h + 2 + p * 3, stop.spot.y + stop.along.y * 25 - (pose.origin?.y ?? 0));
+        left.pile[p].rotation.y = root.rotation.y;
+      }
+      const held = prop.held[p];
+      held.visible = stop.kind === 'load' ? t >= 2.2 : stop.kind === 'hang' ? p > n || p === n && t < 3.5 :
+        stop.kind === 'unpeg' ? p < n || p === n && t >= 1.3 : t < 4 * p + 3.4;
       held.scale.set(1, 1, 1);
-      const inArms = stop.kind === 'load' ? t >= 2.2 : stop.kind === 'hang' ? n > stop.n || n === stop.n && t < 3.6 :
-        stop.kind === 'unpeg' ? n < stop.n || n === stop.n && t >= 1.3 : t < 4 * n + 3.4;
-      held.visible = inArms;
-      if (inArms) bundle(held, n);
+      held.children[0].children[0].visible = !folding;   // the hanger comes off to fold
     }
     if (stop.kind === 'load') {
       // Down to the door, then up with the wash in both arms.
-      planned(pose, stop.spot, stop.spot.h, to);
+      planned(pose, stop.spot, stop.spot.h + 14, to);
       const up = ramp(t, 2.3, 3.8), out = ramp(t, 0.6, 1.8);
-      at.copy(carry).lerp(to, out * (1 - up));
-      bend(at.y + root.position.y, weight);
-      for (const held of prop.held) if (held.visible) held.position.lerp(at, 1 - up);
-      hands = weight * ramp(t, 0.2, 1);
-      both((s) => hand.copy(at).setX(at.x + s * 12), hands, 0.4);
+      const reach = out * (1 - up);
+      bend(101 + (to.y + root.position.y - 101) * reach, weight);
+      both(carry(1, goal).lerp(peg.copy(to).setX(to.x + 12), reach),
+        carry(-1, spot3).lerp(peg.copy(to).setX(to.x - 12), reach), weight * ramp(t, 0.1, 1), 0.45);
+      for (let p = 0; p < 3; p++) if (prop.held[p].visible) bundle(prop.held[p], p);
       return;
     }
     if (stop.kind === 'hang' || stop.kind === 'unpeg') {
-      const n = stop.n, held = prop.held[n], hanging = stop.kind === 'hang';
-      // 0 in the bundle .. 1 on the pole.
-      const raised = hanging ? ramp(t, 1, 3) : 1 - ramp(t, 1.3, 2.8);
-      planned(pose, stop.spot, stop.spot.h - 2, to);
-      to.z += 6;
-      if (held.visible && t > 0) {
-        bundle(held, n);
-        held.position.lerp(to, raised);
-        held.rotation.set(-1.25 * (1 - raised), (Math.atan2(-stop.along.y, stop.along.x) - root.rotation.y) * raised, 0);
-        held.scale.set(0.75 + 0.25 * raised, 0.38 + 0.62 * raised, 3 - 2 * raised);
+      const hanging = stop.kind === 'hang', held = prop.held[n];
+      // 0 in his arms .. 1 at the pole.
+      const raised = hanging ? ramp(t, 0.9, 2.8) : ramp(t, 0, 1.2) * (1 - ramp(t, 1.4, 3));
+      pegPoint(pose, n, peg, false);
+      const yaw = turnOf(stop) - root.rotation.y;
+      // The two ends of the hanger, his right one first.
+      const sx = Math.cos(yaw) >= 0 ? HANG.half : -HANG.half;
+      to.set(peg.x + sx * Math.cos(yaw), peg.y - HANG.drop, peg.z - sx * Math.sin(yaw));
+      carry(1, goal).lerp(to, raised);
+      to.set(peg.x - sx * Math.cos(yaw), peg.y - HANG.drop, peg.z + sx * Math.sin(yaw));
+      carry(-1, spot3).lerp(to, raised);
+      both(goal, spot3, weight, 0.55);
+      for (let p = 0; p < 3; p++) if (p !== n && prop.held[p].visible) bundle(prop.held[p], p);
+      if (!held.visible) return;
+      bundle(held, n);
+      // Held by the two ends of its hanger.
+      const grab = hanging ? ramp(t, 0.6, 1.3) : ramp(t, 1.3, 1.5) * (1 - ramp(t, 2.7, 3.4));
+      const turn = Math.atan2(-(R.z - L.z), R.x - L.x) + (sx < 0 ? Math.PI : 0);
+      held.position.lerp(to.set(mid.x, mid.y + HANG.drop, mid.z), grab);
+      held.rotation.set(held.rotation.x * (1 - grab), turn * grab, held.rotation.z * (1 - grab));
+      held.scale.set(0.8 + 0.2 * grab, 0.42 + 0.58 * grab, 1);
+      if (hanging && t > 2.9) {
+        const on = ramp(t, 2.9, 3.5);
+        held.position.lerp(peg, on);
+        held.rotation.y += Math.atan2(Math.sin(yaw - held.rotation.y), Math.cos(yaw - held.rotation.y)) * on;
       }
-      // The hands go with the top of the piece, and come back empty of it.
-      at.copy(carry).lerp(to, hanging ? raised * (1 - ramp(t, 4.4, 5.6)) : ramp(t, 0, 1.2) * (1 - ramp(t, 1.3, 2.8)));
-      both((s) => hand.copy(at).setX(at.x + s * 12), weight, 0.55);
       return;
     }
-    // Folding: each piece is laid flat on the board, halved, halved again and put on the pile.
-    const n = Math.min(2, Math.floor(t / 4)), u = t - 4 * n, held = prop.held[n];
-    planned(pose, stop.spot, stop.spot.h + 1, to);
-    const laid = ramp(u, 0, 1), half = ramp(u, 1.2, 2), narrow = ramp(u, 2.2, 2.9);
-    if (held.visible) {
-      down = 1;
-      bundle(held, n);
-      at.copy(to);
-      at.z -= 30 - 12 * half;
-      held.position.lerp(at, laid);
-      held.rotation.set(-1.25 - 0.32 * laid, 0, (n - 1) * 0.3 * (1 - laid));
-      held.scale.set(0.75 + 0.25 * laid - 0.35 * narrow, 0.38 + 0.62 * laid - 0.5 * half, 3 - 2 * laid);
-      active = held;
+    // Folding: each piece is laid flat on the board, halved, narrowed and put on the pile.
+    const held = prop.held[k3], laid = ramp(u, 0, 1), half = ramp(u, 1.2, 2.2), narrow = ramp(u, 2.3, 3);
+    planned(pose, stop.spot, stop.spot.h + 2, to);
+    const rest = weight * (1 - ramp(t, 11, 12));
+    bend(112, weight);
+    // His hands on its near edge: they draw it back as it is halved, then in from the sides.
+    const nearZ = to.z + 9 - 8 * half, wide = 13 - 4 * narrow;
+    both(goal.set(to.x + wide, to.y, nearZ), spot3.set(to.x - wide, to.y, nearZ), rest, 0.4);
+    for (let p = 0; p < 3; p++) if (p !== k3 && prop.held[p].visible) {
+      prop.held[p].position.set(to.x + 27, to.y + 1 + 3 * p, to.z - 4);
+      prop.held[p].rotation.set(-Math.PI / 2 + 0.06, 0, 0);
+      prop.held[p].scale.set(0.6, 0.35, 1);
     }
-    bend(105, weight);
-    if (active && down) both((s) => corner(active, s, -CLOTHES[n].length), weight, 0.35);
-    else both((s) => hand.copy(carry).setX(s * 14), weight * (1 - ramp(t, 11, 12)), 0.2);
+    if (!held.visible) return;
+    const long = (GARMENTS[k3].length) * (1 - 0.5 * half);
+    held.scale.set(1 - 0.35 * narrow, 1 - 0.5 * half, 1);
+    // Flat on the board with its hanger away from him, the lower hem in his hands.
+    held.rotation.set(-Math.PI / 2 * (0.9 + 0.1 * laid), 0, 0);
+    held.position.set(mid.x * laid + to.x * (1 - laid), mid.y + 6 * (1 - laid), mid.z - long + 1);
   }
-
   // ---- the bedding ----
-  const QUILT = { w: 92, d: 150 };
+  const QUILT = { w: 92, d: 150, thick: 4.2 };
   let quilt = null;
-  function bedding(pose, bed) {
+  function makeQuilt(pose, bed) {
     if (quilt) return quilt;
-    const geometry = new T.PlaneGeometry(QUILT.w, QUILT.d, 10, 18);
-    geometry.rotateX(-Math.PI / 2);
-    const mesh = part(scene(), geometry, 0x8aa9c9, 0, 0, 0, { flatShading: true, side: T.DoubleSide });
+    const out = { position: [], index: [] };
+    const faces = sheet(out, 24, 36, (u, v2, p) => {
+      p[0] = (u - 0.5) * QUILT.w; p[1] = 0; p[2] = (v2 - 0.5) * QUILT.d; p[3] = QUILT.thick / 2;
+    }, true);
+    const geometry = geometryOf(T, out), position = geometry.attributes.position;
+    // Per vertex: where it lies, and how far it stands off the lower face.
+    const rest = new Float32Array(3 * position.count), top = new Set(faces.front);
+    for (let i = 0; i < position.count; i++) {
+      rest[3 * i] = position.getX(i);
+      rest[3 * i + 1] = top.has(i) ? 2 * Math.max(0, position.getY(i)) : 0;
+      rest[3 * i + 2] = position.getZ(i);
+    }
+    geometry.attributes.normal.needsUpdate = true;
+    const mesh = part(scene(), geometry, 0x8fb0d4, 0, 0, 0, { side: T.DoubleSide, roughness: 0.95 });
     mesh.name = 'house-quilt';
     mesh.frustumCulled = false;
     const k2 = bed.d / 2 - QUILT.d / 2 + 2;
-    world(pose, { x: bed.x + bed.tail.x * k2, y: bed.y + bed.tail.y * k2 }, bed.h + 1.6, mesh.position);
+    mesh.position.set(bed.x + bed.tail.x * k2 - (pose.origin?.x ?? 0), bed.h + 0.8,
+      bed.y + bed.tail.y * k2 - (pose.origin?.y ?? 0));
     mesh.rotation.y = -bed.angle;
-    const rest = Float32Array.from(geometry.attributes.position.array);
-    return (quilt = { mesh, rest, rumple: -1, lift: -1 });
+    return (quilt = { mesh, rest, index: geometry.index.array, hand: { R: v(), L: v() } });
   }
-  // rumple 0..1: how creased; lift (cm): how far the foot end is raised in the shake.
-  function shape(q, rumple, lift) {
-    if (Math.abs(q.rumple - rumple) < 1e-3 && Math.abs(q.lift - lift) < 0.05) return;
-    q.rumple = rumple;
-    q.lift = lift;
-    const position = q.mesh.geometry.attributes.position, rest = q.rest;
+  // Smooth normals by hand: nothing is made while it moves.
+  function normals(geometry, index) {
+    const p = geometry.attributes.position.array, n = geometry.attributes.normal.array;
+    n.fill(0);
+    for (let i = 0; i < index.length; i += 3) {
+      const a = 3 * index[i], b = 3 * index[i + 1], c = 3 * index[i + 2];
+      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+      const wx = p[c] - p[a], wy = p[c + 1] - p[a + 1], wz = p[c + 2] - p[a + 2];
+      const x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx;
+      n[a] += x; n[a + 1] += y; n[a + 2] += z; n[b] += x; n[b + 1] += y; n[b + 2] += z;
+      n[c] += x; n[c + 1] += y; n[c + 2] += z;
+    }
+    for (let i = 0; i < n.length; i += 3) {
+      const l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1;
+      n[i] /= l; n[i + 1] /= l; n[i + 2] /= l;
+    }
+    geometry.attributes.normal.needsUpdate = true;
+  }
+  // Soft folds, never below the lower face.
+  const folds = (x, z, rumple) => rumple * (2.6 * (1 + Math.sin(x * 0.12 + z * 0.055)) +
+    2 * (1 + Math.sin(z * 0.13 - x * 0.07 + 1.7)) + 1.1 * (1 + Math.sin(x * 0.24 + z * 0.19)));
+  // `hold` 0..1: the hem he has (`side` true: the long edge; false: the foot) goes through his palms.
+  function shape(q, rumple, wave, hold, side) {
+    const position = q.mesh.geometry.attributes.position, rest = q.rest, { R: a, L: b } = q.hand;
+    const hemX = QUILT.w / 2, hemZ = QUILT.d / 2;
     for (let i = 0; i < position.count; i++) {
-      const x = rest[3 * i], z = rest[3 * i + 2], tail = clamp(z / (QUILT.d / 2));
-      const crease = 3.5 + 3.5 * Math.sin(x * 0.17 + z * 0.09) + 2.5 * Math.sin(z * 0.21 - x * 0.05);
-      position.setXYZ(i, x + rumple * 5 * Math.sin(z * 0.08),
-        rumple * Math.max(0, crease) + lift * tail * tail, z - rumple * 16 * tail);
+      let x = rest[3 * i];
+      const off = rest[3 * i + 1], z = rest[3 * i + 2];
+      let y = off + folds(x, z, rumple), dz = 0;
+      const tail = clamp(z / hemZ);
+      y += wave * tail * tail * (1 + 0.25 * Math.sin(z * 0.11 - x * 0.04));
+      if (hold > 0) {
+        const near = side ? clamp((x - (hemX - 62)) / 62) : clamp((z - (hemZ - 105)) / 105);
+        const e = near * near * (3 - 2 * near) * hold;
+        if (e > 0) {
+          const along = side ? z : x, from = side ? b.z : b.x, span = (side ? a.z : a.x) - from;
+          const s = clamp((along - from) / (Math.abs(span) < 1 ? 1 : span));
+          const handY = b.y + (a.y - b.y) * s;
+          y += (handY + off - y) * e;
+          if (side) x += (b.x + (a.x - b.x) * s - hemX) * e;
+          else dz = (b.z + (a.z - b.z) * s - hemZ) * e;
+        }
+      }
+      position.setXYZ(i, x, Math.max(off, y), z + dz);
     }
     position.needsUpdate = true;
+    normals(q.mesh.geometry, q.index);
   }
   function buildBed(group) { return { group }; }
   function bed(prop, pose, weight) {
-    const { stop, t } = stopAt(pose), q = bedding(pose, stop.bed);
+    const { stop, t } = stopAt(pose), q = makeQuilt(pose, stop.bed), shaking = stop.kind === 'shake';
     q.mesh.visible = true;
-    const shaking = stop.kind === 'shake';
-    const hands = weight * ramp(t, 0.3, 1.3) * (1 - ramp(t, stop.kind === 'shake' ? 8.4 : 6.4, stop.kind === 'shake' ? 9.6 : 7.6));
-    const lift = shaking ? (46 * (ramp(t, 1.8, 3) - ramp(t, 3.4, 4.4)) + 24 * (ramp(t, 5.2, 6) - ramp(t, 6.3, 7.2))) * weight : 0;
-    const rumple = shaking ? 1 - 0.45 * ramp(t, 3.4, 4.6) - 0.25 * ramp(t, 6.3, 7.4) : 0.3 * (1 - ramp(t, 1.6, 5.8));
-    shape(q, rumple, lift);
-    planned(pose, stop.spot, stop.spot.h + 5 + lift, to);
-    // Smoothing: the hands push out along the quilt and draw back, twice.
-    const glide = shaking ? 0 : Math.sin((t - 1.3) * 2.4) * ramp(t, 1.3, 2) * (1 - ramp(t, 5.6, 6.4));
-    bend(stop.spot.h + 5 + lift, hands);
-    edge.copy(to);
-    edge.z -= 12 * glide;
-    if (hands > 0) both((s) => hand.copy(edge).setX(edge.x + s * (shaking ? 22 : 14)), hands, shaking ? 0.6 : 0.12);
+    const end = shaking ? 10 : 8;
+    const hands = weight * ramp(t, 0.2, 1.2) * (1 - ramp(t, end - 0.9, end - 0.1));
+    const hold = weight * ramp(t, 1.1, 1.6) * (1 - ramp(t, end - 1.7, end - 0.9));
+    // Two shakes: up high and down, then a smaller one. Smoothing: pulled out and back.
+    const up = shaking ? 38 * (ramp(t, 1.9, 3.1) - ramp(t, 3.5, 4.5)) + 20 * (ramp(t, 5.2, 6) - ramp(t, 6.4, 7.3)) : 0;
+    const pull = shaking ? 0 : 7 * Math.sin((t - 1.6) * 2.2) * ramp(t, 1.6, 2.2) * (1 - ramp(t, 5.4, 6.2));
+    const rumple = shaking ? 1 - 0.4 * ramp(t, 3.5, 4.7) - 0.25 * ramp(t, 6.4, 7.5) : 0.35 - 0.23 * ramp(t, 1.6, 6);
+    const height = stop.spot.h + 30 + up;
+    bend(height, hands);
+    // Hand targets given on the quilt, then in his own frame.
+    q.mesh.updateWorldMatrix(true, false);
+    for (let i = 0; i < 2; i++) {
+      const out = i ? spot3 : goal, s = i ? -1 : 1;
+      if (shaking) out.set(s * 21, 0, QUILT.d / 2);
+      // From the side he looks back across the bed: his right is toward the foot.
+      else out.set(QUILT.w / 2 + pull, 0, s * 17 - (stop.bed.d / 2 - QUILT.d / 2 + 2));
+      q.mesh.localToWorld(out).setY(height);
+      root.worldToLocal(out);
+    }
+    if (goal.x < spot3.x) { to.copy(goal); goal.copy(spot3); spot3.copy(to); }
+    both(goal, spot3, hands, 0.6);
+    q.mesh.worldToLocal(root.localToWorld(q.hand.R.copy(R)));
+    q.mesh.worldToLocal(root.localToWorld(q.hand.L.copy(L)));
+    shape(q, rumple, up * 0.55, hold, !shaking);
     prop.group.userData.off = [null];
   }
   return { buildWash, wash, buildBed, bed };
