@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {placeMic,tabs,dogWords,dogText,guardClicks,furnitureActions,links} from './home_menu.js';
+import {placeMic,tabs,dogWords,dogText,guardClicks,furnitureActions,links,ownerDoing} from './home_menu.js';
 import {isTap,installGestures} from './indoor_gestures.js';
 import {looking} from './owner_life.js';
 import {understand} from './companion.js';
@@ -97,4 +97,13 @@ test('a panel opened from its tab takes the focus, and closing gives it back',()
   const src=readFileSync(new URL('./home_menu.js',import.meta.url),'utf8');
   assert.match(src,/panel\.hidden=false;[^\n]*\n[^\n]*\n\s*if\(nav\.contains\(document\.activeElement\)\)panel\.querySelector\('button'\)\.focus/);
   assert.match(src,/if\(panel\.contains\(document\.activeElement\)\)opener\?\.focus/);
+});
+test('暫停 and 結束 stay while he walks to an activity or between two spots of it',()=>{
+  for(const id of ['laundry','takein','bed','tidy','read','vacuum','meal','phone']){
+    assert.equal(ownerDoing({ownerActivity:null,ownerScene:id}),id);
+    assert.equal(ownerDoing({ownerActivity:{id},ownerScene:id}),id);
+  }
+  assert.equal(ownerDoing({ownerActivity:{id:'tv'},ownerScene:null}),'tv');
+  assert.equal(ownerDoing({ownerActivity:null,ownerScene:null}),null);
+  assert.match(read('home_menu.js'),/const scene=ownerDoing\(fpv\);[\s\S]*pause\.hidden=end\.hidden=!doing;/);
 });

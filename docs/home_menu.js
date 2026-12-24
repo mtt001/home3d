@@ -51,6 +51,8 @@ export const links={
 };
 // Native clicks still carry keyboard and assistive-technology activation (detail 0).
 // A pointer that left the target and came back must not turn a scroll into an action.
+// What he is busy with, for 暫停 and 結束: also while he is still walking there, or between two spots.
+export const ownerDoing=fpv=>fpv.ownerActivity?.id||fpv.ownerScene||null;
 export function guardClicks(root,events=window){
   const down=new Map();
   let accepted=false;
@@ -391,7 +393,7 @@ export function installMenu(ctx,controls,project){
   installGather(ctx);
   function sync(){
     if(document.hidden)return;
-    const scene=fpv.ownerActivity?.id;
+    const scene=ownerDoing(fpv);
     const dogAction=play.game.phase;
     const doing=stage.dataset.fpvWorkout==='1'?'運動':dogAction?(play.game.petting?'正在摸':'陪')+(play.game.lead==='狗-2'?'莎拉':'瑪吉')+(play.game.petting?'':'玩'):
       activities.find(a=>a.scenes?.includes(scene))?.zh||(scene==='desk'?'用電腦':scene?'生活中':ticket?.state==='running'?ticket.label:'');
