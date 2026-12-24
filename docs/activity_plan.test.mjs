@@ -132,6 +132,19 @@ test('the next step waits for the one before; a scene lingers only when somethin
   assert.equal(h.plans.active,false);assert.equal(h.fpv.held,false);assert.equal(h.states(),'done done');
 });
 
+test('a light or a camera command leaves the command under way alone',()=>{
+  const h=house();let cancelled=0;
+  const before=()=>cancelled++;
+  for(const kind of ['dim','camera','curtain']){
+    const handle=h.plans.go([{kind,label:kind}],before);
+    assert.equal(cancelled,0,kind+' cancelled the command before it');
+    assert.ok(handle.ticket,kind);
+    handle();assert.equal(cancelled,1,'停 still ends the earlier one');cancelled=0;
+  }
+  h.plans.go([{kind:'read',label:'看書'}],before);
+  assert.equal(cancelled,1,'a command for him replaces it');
+});
+
 test('a household scene is finished after one round of its script',()=>{
   const h=house();
   h.say('洗碗然後關燈');

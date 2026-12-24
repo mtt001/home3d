@@ -252,6 +252,12 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     globalThis.dispatchEvent?.(order);   // director.js gives way
     const chain=steps.length>1||steps[0].unclear;
     if(!active()){
+      // A light or the camera runs beside what is under way: that goes on, and stays what 停 and
+      // the next command end.
+      if(!chain&&BESIDE.includes(steps[0].kind)){
+        const beside=runPlan(steps,ctx);
+        return previous?Object.assign(()=>{previous();beside();},{ticket:beside.ticket}):beside;
+      }
       previous?.();
       return chain?begin(steps):runPlan(steps,ctx);
     }
