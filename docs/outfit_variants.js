@@ -182,10 +182,10 @@ export function makeWardrobe(root){
       else if(name==='smooth-shirt-torso')dye(part,look.top,.6);
       else if(kind==='sport'){
         if(part===band)crew(part);
-        else if(name==='collar'||name==='placket'||name==='pocket-flap'||name.startsWith('breast-pocket')||name.startsWith('shirt-button-'))tuckAway(part);
+        else if(name==='collar'||name==='collar-leaf'||name==='placket'||name==='pocket-flap'||name.startsWith('breast-pocket')||name.startsWith('shirt-button-'))tuckAway(part);
       }else{
         if(part===band)dye(part,look.top,.3);
-        else if(name==='collar')piped(part,tone=>tone<.8);
+        else if(name==='collar-leaf')piped(part,tone=>tone<.8);
         else if(name==='breast-pocket-left')piped(part,tone=>tone>1.15);
         else if(name==='breast-pocket'||name==='pocket-flap')tuckAway(part);
         else if(name==='placket')dye(part,look.top,0);
