@@ -253,7 +253,7 @@ export function createPlayPose(T,root,parts,legs=null){
       crouch(bend*depth,receive?.56*bend:0,true,receive||petting?1:0,petting);
       solve();
       // Still short of a low target: lean further over (at most ~25 degrees more).
-      let short=0;for(let i=0;i<count;i++)if(!slots[i].rest)short=Math.max(short,slots[i].error*(play.phase==='give'?slots[i].weight:1));
+      let short=0;for(let i=0;i<count;i++)if(!slots[i].rest)short=Math.max(short,slots[i].error*(play.phase==='give'||play.phase==='pet'?slots[i].weight:1));
       if(!receive&&short>1.5){pitch(parts.abdomen,-Math.min(.45,short/c.len*1.4)*bend);solve();}
     }else solve();
     for(let i=0;i<count;i++)if(slots[i].grip>0)arms.grip(slots[i].side,slots[i].grip*slots[i].weight);

@@ -447,6 +447,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const ramp=t=>ease(Math.min(1,Math.max(0,t)));
   const release=new T.Vector3(),grip=new T.Vector3(),shoulder=new T.Vector3();
   const stroke=createPetStroke(T),petAt=new T.Vector3(),petUp=new T.Vector3();
+  const taken=new T.Vector3();
   const released=createPetRelease();
   let stroked='',lookAge=0,calling=null;
   // Calling her by name, before any game: a beckon, his eyes to her at once, the feet a moment later.
@@ -535,6 +536,9 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         const target=node?.getWorldPosition(new T.Vector3());
         let hand;
         let normal=null;
+        // From the ball to her head without a jolt.
+        if(give&&target)taken.copy(target);
+        else if(target&&pet&&game.knelt)target.lerpVectors(taken,target,ramp(age/.38));
         if(target&&pet&&rig){
           hand=petHandWeight(age);
           if(stroked!==lead&&age>.4){
