@@ -29,66 +29,66 @@ export function wallRoomSide(wall, rooms) {
   return { room: target, face: plus === target ? 4 : 5 };
 }
 
-function installTileShader(THREE, material, kind) {
-  if (!material || typeof material.onBeforeCompile !== 'function') return null;
-  const tileFace = { value: new THREE.Vector3() };
-  material.userData ??= {};
-  material.userData.wallTileFace = tileFace;
-  const tileSize = kind === 'bath' ? 20 : 13;
-  const grout = kind === 'bath' ? 'vec3(0.70, 0.72, 0.71)' : 'vec3(0.31, 0.20, 0.13)';
-  const tile = kind === 'bath' ? 'vec3(0.94, 0.95, 0.93)' : 'vec3(0.48, 0.30, 0.19)';
-  material.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <common>',
-      '#include <common>\nvarying vec3 vTileWorld;\nvarying vec3 vTileNormal;'
-    ).replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\nvec4 tileWorld = modelMatrix * vec4(transformed, 1.0);\nvTileWorld = tileWorld.xyz;\nvTileNormal = normalize(mat3(modelMatrix) * objectNormal);'
-    );
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <common>',
-      '#include <common>\nvarying vec3 vTileWorld;\nvarying vec3 vTileNormal;\nuniform vec3 uTileFace;'
-    ).replace(
-      '#include <color_fragment>',
-      `#include <color_fragment>
-if (dot(normalize(vTileNormal), normalize(uTileFace)) > 0.9) {
-float tileAlong = abs(vTileNormal.x) > abs(vTileNormal.z) ? vTileWorld.z : vTileWorld.x;
-vec2 tileCell = vec2(tileAlong, vTileWorld.y) / ${tileSize.toFixed(1)};
-vec2 tileEdge = min(fract(tileCell), 1.0 - fract(tileCell));
-float tileGrout = 1.0 - smoothstep(0.035, 0.075, min(tileEdge.x, tileEdge.y));
-vec3 tileColor = mix(${tile}, ${grout}, tileGrout);
-${kind === 'bath' ? `
-float band = smoothstep(91.0, 93.0, vTileWorld.y) * (1.0 - smoothstep(111.0, 113.0, vTileWorld.y));
-float bandLine = smoothstep(90.0, 91.0, vTileWorld.y) * (1.0 - smoothstep(92.0, 93.0, vTileWorld.y))
-  + smoothstep(111.0, 112.0, vTileWorld.y) * (1.0 - smoothstep(113.0, 114.0, vTileWorld.y));
-tileColor = mix(tileColor, vec3(0.12), band);
-tileColor = mix(tileColor, vec3(0.94), bandLine);` : ''}
-diffuseColor.rgb *= tileColor;`
-      + '\n}'
-    );
-    shader.uniforms.uTileFace = tileFace;
+// The bathroom and balcony share a partition. The north wall even spans
+// both finishes on the same face. Classify each surface point, not the wall.
+export function createWallTileMaterials(T,base,rooms,cx=0,cy=0){
+  if(!base?.clone||!T?.Vector4)return null;
+  const limits=name=>{
+    const pts=rooms.find(r=>r.name===name)?.points;
+    if(pts?.length!==4)return null;
+    const x=pts.map(p=>p[0]-cx),z=pts.map(p=>p[1]-cy);
+    if(new Set(x).size!==2||new Set(z).size!==2)return null;
+    return new T.Vector4(Math.min(...x),Math.min(...z),Math.max(...x),Math.max(...z));
   };
-  material.customProgramCacheKey = () => `home-wall-tile-${kind}-v1`;
-  material.needsUpdate = true;
-  return material;
-}
-
-export function createWallTileMaterials(THREE, baseMaterial, rooms) {
-  if (!THREE?.MeshLambertMaterial || !baseMaterial?.clone) return null;
-  if (typeof THREE.Vector3 !== 'function') return null;
-  const bath = installTileShader(THREE, baseMaterial.clone(), 'bath');
-  const balcony = installTileShader(THREE, baseMaterial.clone(), 'balcony');
-  if (!bath || !balcony) return null;
+  const bath=limits('浴廁'),balcony=limits('後陽台');
+  if(!bath||!balcony)return null;
+  const finishes=new Map();
+  function decorate(source){
+    const material=source.clone();
+    material.onBeforeCompile=(shader,renderer)=>{
+      source.onBeforeCompile?.call(source,shader,renderer);
+      shader.uniforms.tileBath={value:bath};
+      shader.uniforms.tileBalcony={value:balcony};
+      const vars='\nvarying vec3 vTileWorld;\nvarying vec3 vTileNormal;\n';
+      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>'+vars)
+        .replace('#include <begin_vertex>',`#include <begin_vertex>
+          vTileWorld=(modelMatrix*vec4(transformed,1.0)).xyz;
+          vTileNormal=normalize(mat3(modelMatrix)*objectNormal);`);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>'+vars+`
+        uniform vec4 tileBath, tileBalcony;
+        bool insideTileRoom(vec2 p,vec4 box){
+          return all(greaterThanEqual(p,box.xy)) && all(lessThanEqual(p,box.zw));
+        }`).replace('#include <color_fragment>',`#include <color_fragment>
+        {
+          vec2 sampleAt=vTileWorld.xz+vTileNormal.xz*0.5;
+          bool bathFace=insideTileRoom(sampleAt,tileBath);
+          if(abs(vTileNormal.y)<0.1 && (bathFace||insideTileRoom(sampleAt,tileBalcony))){
+            float along=abs(vTileNormal.x)>abs(vTileNormal.z)?vTileWorld.z:vTileWorld.x;
+            vec2 cell=vec2(along,vTileWorld.y)/(bathFace?20.0:13.0);
+            vec2 edge=abs(fract(cell+0.5)-0.5);
+            float gap=1.0-smoothstep(0.003,0.016,min(edge.x,edge.y));
+            vec3 tile=bathFace?vec3(0.94,0.95,0.93):vec3(0.48,0.30,0.19);
+            if(bathFace && abs(vTileWorld.y-102.0)<10.0)
+              tile=abs(vTileWorld.y-102.0)<8.0?vec3(0.065):vec3(1.0);
+            diffuseColor.rgb*=mix(tile,bathFace?vec3(0.68):vec3(0.26,0.18,0.12),gap);
+          }
+        }`);
+    };
+    material.customProgramCacheKey=()=>source.customProgramCacheKey()+'-room-face-tiles-v2';
+    return material;
+  }
+  // Exclude these few walls from static batching: their shader uses modelMatrix.
+  const keepLocalTransform=()=>{};
   return {
-    forWall(wall) {
-      const side = wallRoomSide(wall, rooms);
-      if (!side) return null;
-      const dx = wall.x1 - wall.x0, dz = wall.y1 - wall.y0, length = Math.hypot(dx, dz);
-      const sign = side.face === 4 ? 1 : -1;
-      return {
-        material: side.room === '浴廁' ? bath : balcony,
-        normal: { x: sign * -dz / length, y: 0, z: sign * dx / length }
-      };
+    forWall(wall,source=base){
+      if(!wallRoomSide(wall,rooms))return null;
+      if(!finishes.has(source))finishes.set(source,decorate(source));
+      return {material:finishes.get(source),keepLocalTransform};
+    },
+    copyFinish(from,to){
+      if(![...finishes.values()].includes(from))return;
+      to.onBeforeCompile=from.onBeforeCompile;
+      to.customProgramCacheKey=from.customProgramCacheKey;
     }
   };
 }
