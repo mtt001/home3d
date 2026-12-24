@@ -958,6 +958,11 @@ export function makeDogBrain(model, items, options={}) {
     const pose=poses[a.index];pose.x=at.x;pose.y=at.y;
     return true;
   }
+  // Taken from his arms by another command: she starts it from open floor.
+  function playGround(id){
+    const a=agents.find(d=>d.item.id===id),q=a&&playPoint(a.item);
+    if(q&&Math.hypot(a.item.x-q.x,a.item.y-q.y)>22){a.item.x=q.x;a.item.y=q.y;}
+  }
   // 迎接 (dog_care.js): a held or running dog wags hard and looks up at him; release lets her go.
   function playGreet(id,focus,act){
     const a=agents.find(d=>d.item.id===id),p=a?.play;if(!p)return;
@@ -1510,5 +1515,5 @@ export function makeDogBrain(model, items, options={}) {
     get pairing(){return agents.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
     rememberInteraction(id,action){if(room?.hour>=21||room?.hour<6)return false;const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
-    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,refusal,playConsider,playCarry, ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
+    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,refusal,playConsider,playCarry, playGround, ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

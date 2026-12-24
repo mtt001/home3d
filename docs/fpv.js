@@ -1099,7 +1099,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     // Do not translate or swivel the planted hands. Preserve a new tap or
     // route until he has walked his hands back, even when stop was manual.
     // Also while he straightens up from a petting that was broken off: he walks once he is up.
-    const rising = exercise.rising || !!playActor?.gesture?.releasing;
+    const rising = exercise.rising || !!playActor?.gesture?.releasing || !!playActor?.gesture?.carrying&&playActor.gesture.bend>.05;
     if (pendingOffer) {
       if (turn || length || route.length || tvWalk || workout.phase!=='off') pendingOffer = null;
       else if (!rising) { events.offerSeat(pendingOffer); pendingOffer = null; }

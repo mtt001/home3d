@@ -34,7 +34,7 @@ export function createWindowTogether({T,g,brain,groups,cx,cy}){
       // A dog still on its way there is on the grid and can simply be let go.
       const at=b.poses.find(x=>x.id===d.place.id),inCorner=g.local(at).inset<130;
       if(!now&&inCorner&&b.playGo(d.place.id,null,[spot(d.place.from),d.entry],80,d.token))leaving.push({d,age:0});
-      else{if(inCorner)Object.assign(at,d.entry),b.playCarry(d.token,d.entry);b.playEnd(d.token);}
+      else{if(inCorner)b.playCarry(d.token,d.entry);b.playEnd(d.token);}
     }
     if(now)for(const {d} of leaving.splice(0))if(b?.ownsMove(d.token)){b.playCarry(d.token,d.entry);b.playEnd(d.token);}
   }

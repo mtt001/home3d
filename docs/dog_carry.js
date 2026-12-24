@@ -83,7 +83,7 @@ export function createCarry(ctx){
   function down(){
     if(phase==='idle')return '沒有抱著狗狗';
     lowerAsked=true;
-    if(phase==='walk'||phase==='face')finish('idle','取消了');
+    if(phase==='walk'||phase==='face')finish('cancel','取消了');
     else if(phase==='kneel'){from={k:gesture.bend};set('abort');}
     return null;
   }
@@ -140,7 +140,11 @@ export function createCarry(ctx){
     clock+=dt;
     if(drop)fall(dt);
     if(phase==='idle')return;
-    if(!b()?.ownsMove(token)){token=null;return finish('cancel','換了別的指令');}
+    if(!b()?.ownsMove(token)){
+      if(dog.y>1)drop={age:0,visual:true,id,y:dog.y};
+      const r=ctx.groups.get(id);if(r)r.rotation.z=0;
+      token=null;b()?.playGround?.(id);return finish('cancel','換了別的指令');
+    }
     if(!fpv.active||fpv.ownerActivity||fpv.workoutState||ctx.busy?.())return cancel();
     const here=body(),owner=fpv.playOwner;
     if(!here||!owner)return cancel();
@@ -173,16 +177,15 @@ export function createCarry(ctx){
       if(age>=KNEEL+.15){set('rise');from={x:dog.x,z:dog.z};ticket?.progress?.('抱起'+NAMES[id]);}
     }else if(phase==='abort'){
       bend=from.k*(1-ramp(age/UP));hands=bend;
-      if(age>=UP)return finish('idle','取消了');
+      if(age>=UP)return finish('cancel','取消了');
     }else if(phase==='rise'){
       bend=1-ramp(age/RISE);hands=1;k=ramp(age/RISE);state='down';
       if(age>=RISE){set('held');still=0;nextLick=clock+2;ticket?.done?.();ticket=null;}
     }else if(phase==='held'||phase==='toSofa'){
       hands=1;k=1;state='down';
-      if(phase==='toSofa'){
-        if(fpv.seated){set('lap');}
-        else if(age>.6&&!fpv.walkPath&&age>8)set('held');
-      }
+      // However he came to sit down (the menu, or a tap on a seat), she is on his lap.
+      if(fpv.seated)set('lap');
+      else if(phase==='toSofa'&&age>8)set('held');
     }else if(phase==='lap'){
       hands=1;k=1;state='down';lap=Math.min(1,lap+dt/.9);
       if(!fpv.seated&&!lowerAsked)set('held');
@@ -257,7 +260,11 @@ export function createCarry(ctx){
   }
   /** After his body is posed: her own body goes where his hands are. */
   function render(){
-    if(drop){place(drop.id,drop.now);return;}
+    if(drop){
+      // Visual only: her new command moves her, this just lets her down.
+      if(drop.visual){const r=ctx.groups.get(drop.id),u=ramp(drop.age/DROP);if(r){r.position.y=drop.y*(1-u*u);r.updateMatrixWorld?.(true);}return;}
+      place(drop.id,drop.now);return;
+    }
     if(phase==='idle'||phase==='walk'||!token)return;
     const s=rig();if(!s)return;
     const k=dog.k||0;
@@ -286,6 +293,7 @@ export function createCarry(ctx){
   // Let go of in a hurry: she drops to free floor on her own, front first.
   function fall(dt){
     const d=drop;d.age+=dt;
+    if(d.visual){if(d.age>=DROP)drop=null;return;}
     const u=ramp(d.age/DROP);
     d.now={x:lerp(d.x,d.to.x,u),y:d.y*(1-u*u),z:lerp(d.z,d.to.y,u),heading:d.heading,pitch:-.25*Math.sin(Math.PI*u)};
     if(!b()?.ownsMove(d.token)){drop=null;return;}

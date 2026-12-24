@@ -628,7 +628,7 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
         return hold.run(kind,dog);
       }
       hold.carry.cancel();
-      if(kind==='together'){care.cancel();wash.bath.cancel();return host.homeTogether?.();}
+      if(kind==='together'){care.cancel();wash.bath.cancel();return host.homeTogether?host.homeTogether():command('together','一起看窗外',t=>t.fail('這裡看不到窗邊'),'care');}
       if(kind==='bath'||kind==='dry'){care.cancel();return wash.run(kind,dog);}
       return run(kind==='groom'?'brush':kind,dog===0||dog===1?[IDS[dog]]:IDS);
     },
