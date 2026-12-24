@@ -66,3 +66,29 @@ test('a wall faded out of the way draws the whole street again',{skip},()=>{
   wall.material={transparent:true};
   assert.equal(drawn().behind,true);
 });
+
+test('a heavy mesh and a heavy set of instances draw only the cells a window shows, and are whole again after',{skip},()=>{
+  const scene=new T.Scene(),root=new T.Group();scene.add(root);
+  // One merged buffer: a patch out beyond the living-room window and a patch behind the south wall.
+  const patch=(x,z)=>new T.PlaneGeometry(200,200,30,30).rotateX(-Math.PI/2).translate(x-cx,100,z-cy).toNonIndexed();
+  const a=patch(783,-900),b=patch(783,3000),g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute([...a.attributes.position.array,...b.attributes.position.array],3));
+  const mesh=new T.Mesh(g,new T.MeshBasicMaterial());root.add(mesh);
+  const trees=new T.InstancedMesh(new T.SphereGeometry(40,16,12),new T.MeshBasicMaterial(),20);
+  for(let i=0;i<20;i++)trees.setMatrixAt(i,new T.Matrix4().setPosition(783-cx+i,100,(i<8?-900:3000)-cy));
+  root.add(trees);scene.updateMatrixWorld();
+  const camera=new T.PerspectiveCamera(45,4/3,10,30000);
+  camera.position.set(783-cx,160,190-cy);camera.lookAt(783-cx,100,-900-cy);camera.updateMatrixWorld();
+  const portals=createIndoorPortals(T,{model,cx,cy,root:()=>root});
+  portals.begin(camera);
+  const drawn=root.children.filter(o=>o.layers.mask!==0);
+  assert.equal(drawn.length,2);assert.ok(drawn.every(o=>o.userData.standIn));
+  assert.equal(drawn.find(o=>o.isInstancedMesh).count,8);
+  assert.equal(drawn.find(o=>!o.isInstancedMesh).geometry.drawRange.count,a.attributes.position.count);
+  portals.end();
+  assert.deepEqual([mesh.layers.mask,trees.layers.mask,trees.count,mesh.geometry],[1,1,20,g]);
+  assert.ok(drawn.every(o=>o.layers.mask===0),'stand-ins never show outside the pass');
+  // Outside the flat nothing is narrowed.
+  camera.position.set(783-cx,1000,190-cy);camera.updateMatrixWorld();
+  assert.equal(portals.begin(camera),0);assert.equal(mesh.layers.mask,1);portals.end();
+});
