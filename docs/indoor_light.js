@@ -244,8 +244,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
     'vec3 CustomToneMapping( vec3 color ) { return color; }',neutral);
   const windows=apertures(M),shell=blockers(M,windows),rays=shafts(T,scene,M,windows,cx,cy);
   const ray={value:new T.Vector3()};
-  const gi=probes(T,M,cx,cy),portrait=portraitLighting(T,gi,cx,cy);
-  const hours=createHourLight(T,M,cx,cy,windows);
+  const gi=probes(T,M,cx,cy),hours=createHourLight(T,M,cx,cy,windows),portrait=portraitLighting(T,gi,cx,cy,hours.uniforms);
   const glow={value:0},ao=bake(T,M,cx,cy,glow,ray,gi,hours),env=panorama(T);
   // Flat paint, no noise map: an unfiltered 64 px grain showed on white walls as
   // hatching that crawled with the camera (owner 12/23).
@@ -498,6 +497,15 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
       lamps.apply(lights,{cx,cy,height:M.wallHeight,power});
       // The blue of the night sky stays outside a lit room.
       hemisphere.color.lerp(warmAir,.75*power*lamps.level(lamps.here)*(walking?flat:1));
+    }
+    // Furniture and people take the hour too. Only the sky light's colour is
+    // scaled, which restoreBalance puts back; lamps are put back by restoreLamps.
+    const hour=active&&hours.grade();
+    if(hour){
+      const k=walking?flat:1,tint=.95*hour.cast*k,c=hemisphere.color,night=hour.night*k;
+      c.r*=1+(hour.colour[0]-1)*tint;c.g*=1+(hour.colour[1]-1)*tint;c.b*=1+(hour.colour[2]-1)*tint;
+      c.multiplyScalar(1-.5*night);
+      if(evening)for(let i=0;i<evening.lights.length;i++)evening.lights[i].intensity*=1+.5*night;
     }
   }
   function pane(mat){

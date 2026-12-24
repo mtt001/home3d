@@ -78,3 +78,23 @@ test('only uniforms change with the hour, and nothing shows without a sky',()=>{
   light.update({active:false,period:'night'});assert.equal(shader.uniforms.hourOn.value,0);
   light.dispose();
 });
+
+test('the lights get the hour only while it shows, and only his face takes the night fill',async()=>{
+  const M=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  const T={Vector2:V,Vector3:V,Vector4:V};
+  const light=createHourLight(T,M,450,340,apertures(M));
+  light.update({active:true,period:'default'});assert.equal(light.grade(),null);
+  light.update({active:true,period:'dusk'});assert.ok(light.grade().colour[0]>light.grade().colour[2]);
+  light.dispose();
+  const {portraitLighting}=await import('./room_portrait.js');
+  const fill=dog=>{
+    const material={isMeshStandardMaterial:true,metalness:0,userData:{portraitShader:true},onBeforeCompile(){},customProgramCacheKey:()=>'k'};
+    portraitLighting(T,{map:{},power:{value:new V()}},0,0,light.uniforms).apply(material,dog);
+    const shader={uniforms:{},fragmentShader:'#include <opaque_fragment>'};
+    material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.portraitNight,light.uniforms.hourNight);
+    return shader.fragmentShader.match(/portraitOn\*portraitNight\*\s*([^*]+)\*/)[1];
+  };
+  assert.match(fill(false),/smoothstep/);
+  assert.equal(fill(true),'0.');
+});

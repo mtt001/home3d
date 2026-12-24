@@ -42,7 +42,7 @@ export function hourState(sky,{curtain=1,overcast=0}={},out={colour:[1,1,1],livi
   // The sky is brighter on the sun's side, so the patch leans away from it.
   const flat=Math.hypot(vector[0],vector[2])||1;
   const east=clamp(vector[0]/flat,-1,1),south=clamp(vector[2]/flat,-1,1);
-  const rise=Math.tan(clamp(elevation*.5+18,22,37)*RAD);
+  const rise=Math.tan(clamp(elevation*.45+24,27,38)*RAD);
   // Real sun through an opening: north for the living window, west for the door.
   const sunNorth=ramp(.12,.35,-vector[2])*ramp(1,5,elevation)*clear;
   const sunWest=ramp(.12,.45,-vector[0])*ramp(-6,4,elevation)*clear;
@@ -71,8 +71,8 @@ float hourRect(vec2 at,vec4 r,float blur){
 }
 // xyz of a lamp: plan x, height, plan y; w: how bright it is now.
 float hourPool(vec3 p,vec4 lamp){
-  vec3 d=p-lamp.xyz;d.y*=.55;
-  return lamp.w*exp(-dot(d,d)/20000.);
+  vec3 d=p-lamp.xyz;d.y*=.3;
+  return lamp.w*exp(-dot(d,d)/15000.);
 }
 float hourGlint(vec3 p,vec3 r,vec4 lamp){
   vec3 d=lamp.xyz-p;
@@ -104,18 +104,21 @@ if(hourOn>0.){
       spill=hourGain.y*hourRect(h.zy,hourDoor,blur)*smoothstep(0.,.45,dot(n,hourRayK))*exp(-t/420.);
     }
     // The hour's colour over the whole room, then the spill itself.
-    outgoingLight*=mix(vec3(1.),hourColour,.75*hourCast);
+    // Blue over red timber turns magenta, so a cool hour tints the floor less.
+    float warm=step(1.,hourColour.r);
+    outgoingLight*=mix(vec3(1.),hourColour,.75*hourCast${floor?'*mix(.3,1.,warm)':''});
     outgoingLight*=1.-${floor?'.10':'.07'}*hourCast*(1.-min(1.,spill*2.));
-    outgoingLight*=mix(vec3(1.),hourColour,min(1.,spill))*(1.+spill*${floor?'1.5':'.55'});
-    outgoingLight+=hourColour*hourColour*spill*${floor?'.085':'.03'};
+    outgoingLight*=mix(vec3(1.),hourColour,min(1.,spill))*(1.+spill*${floor?'1.8':'.65'});
+    vec3 beam=mix(mix(vec3(1.),hourColour,.5),hourColour*hourColour,warm);
+    outgoingLight+=beam*spill*${floor?'.11':'.04'};
     ${floor?'':`// Plaster falls off towards the floor and into the corner above it.
     outgoingLight*=mix(.84,1.,smoothstep(0.,95.,p.y));`}
     // Night: warm round the lamps, dim and cooler away from them.
     float pool=min(1.,hourPool(p,hourLampA)+hourPool(p,hourLampB)+hourPool(p,hourLampC));
-    outgoingLight*=mix(vec3(1.),mix(vec3(.43,.42,.49),vec3(1.30,1.07,.78),pool),hourNight);
-    outgoingLight+=diffuseColor.rgb*vec3(1.,.62,.30)*pool*hourNight*${floor?'.42':'.12'};
+    outgoingLight*=mix(vec3(1.),mix(vec3(.38,.36,.38),vec3(1.42,1.13,.78),pool),hourNight);
+    outgoingLight+=diffuseColor.rgb*vec3(1.,.62,.30)*pool*hourNight*${floor?'.55':'.16'};
     float pane=liv>0.?length(vec2(p.x-.5*(hourWin.x+hourWin.y),p.z-hourPlane.x)):length(vec2(p.x-hourPlane.y,p.z-.5*(hourDoor.x+hourDoor.y)));
-    outgoingLight+=diffuseColor.rgb*vec3(.008,.022,.06)*hourNight*exp(-pane*pane/20000.);
+    outgoingLight+=diffuseColor.rgb*vec3(.006,.012,.028)*hourNight*exp(-pane*pane/20000.);
     ${floor?`// A soft, rough reflection of the opening and of the lamps, not a mirror.
     vec3 r=reflect(normalize(probeWorld-cameraPosition),vec3(0.,1.,0.));
     if(r.y>0.){
@@ -186,9 +189,11 @@ export function createHourLight(T,M,cx,cy,windows){
     }
     for(let i=0;i<3;i++)spots[i].value.w=power*(level?level(lamps[i][0]):1);
     const r=state.colour[0],g=state.colour[1],b=state.colour[2],day=Math.max(glow,.3*state.cast)*(.4+.6*state.cast),night=state.night;
-    pane.value.set(.5*r*day+.030*night,.74*g*day+.065*night,b*day+.17*night);
+    pane.value.set(.5*r*day+.035*night,.74*g*day+.11*night,b*day+.32*night);
   }
   // The bedtime dimmer and a walk away from home take the whole effect with them.
   const share=(k,glass=k)=>{u.hourOn.value=on?k:0;paneShare.value=glass;};
-  return {attach,update,share,pane,paneShare,uniforms:u,dispose(){globalThis.removeEventListener?.('home3d:solar',hear);}};
+  // The hour's colour for the lights everything else in the room is lit by.
+  const grade=()=>on?state:null;
+  return {attach,update,share,grade,pane,paneShare,uniforms:u,dispose(){globalThis.removeEventListener?.('home3d:solar',hear);}};
 }
