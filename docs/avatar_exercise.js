@@ -304,15 +304,34 @@ export const AREAS={
   legs:{name:'腿部',moves:[pick('squat',{reps:20}),pick('lunge',{reps:20,perSide:10}),pick('heelRaise',{reps:20}),pick('march',legReps),pick('calf'),pick('adductor')]},
   core:{name:'核心',moves:[pick('plank',{seconds:30}),pick('kneeTouch',{reps:40}),pick('march',legReps),pick('dynTwist',{reps:16}),pick('dynKnees',{reps:12}),pick('dynSide',{reps:8})]},
   upper:{name:'上半身',moves:[pick('pushup',{reps:12}),pick('dynCircles',{reps:16}),pick('dynChest',{reps:16}),pick('bdjPunch',{reps:8}),pick('upperBack',{seconds:30}),pick('triceps')]},
-  neck:{name:'肩頸',moves:[pick('shoulderRoll'),pick('bdjGaze',{reps:6}),pick('bdjSky'),pick('upperBack',{seconds:30}),pick('shoulder',{seconds:32}),pick('chest',{seconds:30})]}
+  neck:{name:'肩頸',en:'Neck & shoulders',moves:[pick('shoulderRoll'),pick('bdjGaze',{reps:6}),pick('bdjSky'),pick('upperBack',{seconds:30}),pick('shoulder',{seconds:32}),pick('chest',{seconds:30})]},
+  stretch:{name:'伸展',en:'Stretch',moves:[pick('reach',{seconds:36}),pick('sideReach',{seconds:56}),pick('shoulder',{seconds:56}),pick('chest',{seconds:36}),pick('hinge',{seconds:44}),pick('calf',{seconds:56})]}
 };
+Object.assign(AREAS.upper,{en:'Upper body'});
+Object.assign(AREAS.core,{en:'Core'});
+Object.assign(AREAS.legs,{en:'Lower body'});
+// The four training choices shown in the workout panel. Keep neck available
+// to existing voice commands and saved selections.
+export const TRAINING_AREAS=['upper','core','legs','stretch'];
+/** Map the demonstrated phase to the audio scheduler's beat clock.
+ * A repetition has a lowering and a rising cue. Timed holds use a steady
+ * one-second cue. Playback rate changes the wall-clock interval as well.
+ */
+export function workoutPulse(state, move) {
+  if (!state?.active || state.ending || state.preparing || state.playback?.paused ||
+      state.program==='jog' || !move || !Number.isFinite(state.seconds) || state.seconds<=0) return null;
+  const rate=state.playback?.rate || 1;
+  const interval=(move.repTime ? move.repTime/2 : 1)/rate;
+  const total=60/interval, seconds=state.seconds/rate;
+  return {program:'jog',active:true,seconds,total,count:Math.floor(seconds/interval+1e-9)};
+}
 const areaOf=plan=>Object.keys(AREAS).find(key=>AREAS[key].moves===plan)??null;
 const isCalm=plan=>plan===BADUANJIN||plan===DYNAMIC||plan===TAICHI||plan===YOGA;
 // One beat is one footfall, not a complete left/right stride. After the
 // stand-in transition the first swing is left, landing at t=1/3 s.
 const SPM=180;
 const JOG=[{id:'jog',name:'原地超慢跑',en:'180 steps/min',seconds:Infinity}];
-const programs=new Map([['baduanjin-set',BADUANJIN],['dynamic-set',DYNAMIC],['taichi-set',TAICHI],['yoga-set',YOGA],['fitness-set',FITNESS],['warmup-set',WARMUP],['stretch-set',STRETCH],['mobility-set',MOBILITY],['jog-set',JOG],...Object.entries(AREAS).map(([key,a])=>[key+'-set',a.moves])]);
+const programs=new Map([['baduanjin-set',BADUANJIN],['dynamic-set',DYNAMIC],['taichi-set',TAICHI],['yoga-set',YOGA],['fitness-set',FITNESS],['warmup-set',WARMUP],['stretch-set',STRETCH],['mobility-set',MOBILITY],['jog-set',JOG],...Object.entries(AREAS).map(([key,a])=>[key==='stretch'?'stretch-area-set':key+'-set',a.moves])]);
 // The timed option is independent of the open-ended jog and manual sets.
 const COOL=[{id:'easeMarch',name:'緩和踏步',en:'Cool down',reps:450,repTime:2/3}];
 const blocks=[WARMUP,JOG,COOL,STRETCH];
@@ -689,7 +708,7 @@ function conditioning(o,id,p,side,edge){
 }
 
 /** The pose of `move` (an entry of ROUTINE) `t` seconds into it. `rep` is the 0-based rep the time falls in. */
-export function movePose(out, move, t) {
+function baseMovePose(out, move, t) {
   const p = move.repTime ? (t / move.repTime) % 1 : 0;
   const rep = move.repTime ? Math.min(move.reps - 1, Math.floor(t / move.repTime)) : 0;
   switch (move.id) {
@@ -708,6 +727,43 @@ export function movePose(out, move, t) {
     case 'rest': return rest(out, t, move.seconds);
     default: return isForm(move.id) ? formPose(stand(out),move,t) : isFlow(move.id) ? flowPose(stand(out),move,t) : isYoga(move.id) ? yogaPose(stand(out),move,t) : stand(out);
   }
+}
+// Keep crossing forearms in front of the rib cage during these forms.
+// Ease the clearance in across the torso boundary so the hands retain a
+// continuous path through the approach and release.
+// Keep the elbow pole away from the arm axis as the wrist crosses the torso.
+const forwardGuide = {yoWarrior:.3, kneeTouch:.6, bdjBow:.75};
+const crossingForms = new Set(['yoWarrior','kneeTouch','bdjBow','tcCloud','tcMane']);
+export function movePose(out, move, t) {
+  const pose = baseMovePose(out, move, t);
+  if (crossingForms.has(move.id)) {
+    for (const [i, hand] of pose.hands.entries()) {
+      const level = clamp((hand.u - pose.pu) / (DIMS.torso * Math.cos(pose.trunk) || 1), 0, 1);
+      const chestF = pose.pf + DIMS.torso * Math.sin(pose.trunk) * level;
+      const middle = 1 - sm((Math.abs(hand.s - pose.shift) - 12) / 15);
+      const height = sm((hand.u - pose.pu + 5) / 14) * (1 - sm((hand.u - pose.pu - 51) / 14));
+      const clearance = Math.max(0, chestF + 15 - hand.f);
+      // Neighbouring forms share a keyframe. Ease in and out at that
+      // boundary, and let the wrist follow the redirected forearm.
+      const flow=isFlow(move.id);
+      const fade=flow ? sm(Math.min(t,move.seconds-t)/.9) : 1;
+      const offset=clearance * middle * height * fade;
+      hand.f += offset;
+      if(flow)hand.turn *= 1-.5*middle*height*fade;
+      const guide = move.id === 'yoWarrior'
+        ? sm((hand.u - pose.pu - 28) / 24)
+        : middle * height * fade;
+      const old = (hand.ew ?? 0) * (1 - guide);
+      const weight = old + guide;
+      if (weight > 0) {
+        hand.es = ((hand.es ?? 0) * old + SIDE[i] * .65 * guide) / weight;
+        hand.ef = ((hand.ef ?? 0) * old + (forwardGuide[move.id] ?? 1) * guide) / weight;
+        hand.eu = ((hand.eu ?? 0) * old - .65 * guide) / weight;
+      }
+      hand.ew = weight;
+    }
+  }
+  return pose;
 }
 export const moveLength = (move) => move.seconds ?? move.reps * move.repTime;
 
@@ -1059,7 +1115,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   // Training controls freeze the exercise clock only. Keep camera controls,
   // companions and the room running. Never scale the 180 spm clock.
   const playback = state.playback = {paused:false, rate:1};
-  let jogRemainder=0, course=null, finished=null;
+  let jogRemainder=0, course=null, finished=null, slowUntil=null;
   const blockLength=block=>block===JOG ? course.minutes*60 : block.reduce((s,m)=>s+moveLength(m),0);
   function advanceBlock(carry, skipped) {
     // Only count demonstrated movement. Transitions, pauses and the unused
@@ -1078,15 +1134,40 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   function resumeNormal(){
     playback.paused=false;
     playback.rate=1;
+    slowUntil=null;
+  }
+  // The demonstration owns a temporary transition and clock, even if
+  // started part-way through a floor transition.
+  function finishDemo(){
+    if (!slowUntil) return;
+    const at=slowUntil.time;
+    playback.rate=1;
+    slowUntil=null;
+    // Back over the usual transition to where the set was, not in one frame.
+    t=0; prepare(routine[stage],at);
   }
   function coach(command){
     if (!running || ending || !state.active) return false;
     if (command==='pause') playback.paused=!playback.paused;
     // Half speed and back. The 180 beat of the slow jog is never slowed.
-    else if ((command==='rate' || command==='slow' || command==='normal') && routine!==JOG)
-      playback.rate=command==='slow' || command==='rate' && playback.rate===1 ? .5 : 1;
+    else if ((command==='rate' || command==='slow' || command==='normal') && routine!==JOG) {
+      const slow=command==='slow' || command==='rate' && playback.rate===1;
+      // Legacy rate toggles in place, even when paused. Only a demo rewinds.
+      if (command==='slow' && playback.rate!==.5) {
+        playback.paused=false;
+        const move=routine[stage], span=move.repTime || Math.min(4,moveLength(move));
+        // Demonstrate one complete cycle from its start, then continue the
+        // current set at normal speed. Holds get a four-second preview.
+        slowUntil={time:resume+Math.max(0,t-(passage?.duration??transition)), at:span};
+        t=0;
+        prepare(move);
+      }
+      playback.rate=slow ? .5 : 1;
+      if (!slow) finishDemo();
+    }
     else if (command==='repeat' && course) {
       if (routine===JOG) return false;
+      if(slowUntil)resumeNormal();
       playback.paused=false; t=0; prepare(routine[stage]);
     }
     else if (course) {
@@ -1099,17 +1180,18 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     else return false;
     return true;
   }
-  let passage=null;
+  let passage=null, resume=0;   // `resume`: seconds of the move already done before a demonstration
   const recovery={source:null,side:0,edge:0};
   const floorPose={move:null,time:0};
   const upright=standPose();
-  function prepare(move) {
+  function prepare(move, at=0) {
+    resume=at;
     copyPose(from,pose);
     // Stopping 瑜伽, 太極 or 八段錦 he lowers his arms and brings his feet in without hurry.
     const calm = !move && (isYoga(state.move) || isFlow(state.move) || isForm(state.move));
     const seconds = calm ? EXIT : transition;
     if (floor || from.armArc || recovery.source || floorPose.move) {
-      const ready = move ? movePose(makePose(), move, 0) : upright;
+      const ready = move ? movePose(makePose(), move, at) : upright;
       const up = floorPose.move ? releaseYoga(floorPose, floor, from, move, ready, transition) : null;
       passage = up ? up : recovery.source ? releaseStretch(recovery,floor,from,move,ready,transition)
         : from.armArc ? lowerArms(floor,from,move,ready,transition)
@@ -1131,7 +1213,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       return {label:`原地超慢跑・${elapsed}・${count} 步`,count,total:SPM,
         direction:count?(count%2?'左':'右'):'預備',tip:jogTips[Math.floor(seconds/8)%jogTips.length]};
     }
-    if(isStretch(routine)){
+    if(isStretch(routine)||routine===AREAS.stretch.moves){
       const {side,left,edge,remaining}=stretchPhase(move,time);
       const direction=move.paired?(side?'右側':'左側'):'';
       const reach=move.id==='triceps'?3.12:move.id==='adductor'?3.26:move.id==='hipFront'?2.74:2;
@@ -1181,8 +1263,8 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     const index = next!==routine?0:routine.findIndex((m) => m.id === id);
     if (!running || ending || index < 0) return false;
     playback.paused=false;
-    if (next!==routine) playback.rate=1;
-    routine=next; stage=index; t=0; jogRemainder=0; prepare(routine[stage]);
+    if(next!==routine||slowUntil)resumeNormal();
+    routine=next; state.area=areaOf(next); stage=index; t=0; jogRemainder=0; prepare(routine[stage]);
     return true;
   }
   function reset() {
@@ -1232,9 +1314,10 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       jogRemainder=(next-t)-delta;
       t=next;
     } else t+=step;
+    if (slowUntil && t >= (passage?.duration??transition)+slowUntil.at) finishDemo();
     let move = routine[stage];
     // Each move starts with the transition: the body eases across to its first pose, then the reps begin.
-    const lengthOf = (m) => (course && routine===JOG ? course.duration : moveLength(m)) + (passage?.duration??transition);
+    const lengthOf = (m) => (course && routine===JOG ? course.duration : moveLength(m)) - resume + (passage?.duration??transition);
     // Publish the last landing before changing blocks, even on a late frame.
     // Preserve the excess time rather than drifting every time we cross a boundary.
     if (course && routine===JOG && t>=lengthOf(move) && course.steps<course.target) {
@@ -1261,13 +1344,13 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
         stage = (stage+1)%routine.length;
         if (stage===0) loops++;
         // 太極 runs on without a pause: its next form starts where this one ended.
-        if (flowsOn(move,routine[stage])) passage={duration:0,arrived:true,poseAt:()=>''};
+        if (flowsOn(move,routine[stage])) { passage={duration:0,arrived:true,poseAt:()=>''}; resume=0; }
         else prepare(routine[stage]);
       }
       move=routine[stage];
     }
     const duration=passage?.duration??transition;
-    const tm = Math.max(0, t - duration);
+    const tm = resume + Math.max(0, t - duration);
     movePose(target, move, tm);
     trans = duration ? Math.min(1, t/duration) : 1;
     // Visit the endpoint once, so the next instruction knows which support is planted.
@@ -1275,7 +1358,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     if (passage && trans >= 1) passage.arrived = true;
     if (trans >= 1) {
       copyPose(pose,target);
-      const limit = (isStretch(routine) || (floor && move.id === 'rest')) && releaseAt.get(move.id);
+      const limit = (isStretch(routine) || routine===AREAS.stretch.moves || (floor && move.id === 'rest')) && releaseAt.get(move.id);
       if(limit) {
         const {side,edge}=stretchPhase(move,tm);
         recovery.source=edge>.08?move:null;

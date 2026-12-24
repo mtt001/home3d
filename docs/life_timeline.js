@@ -57,8 +57,3 @@ export function createReelPlayer({frames,onFrame=()=>{},onEnd=()=>{},setTimer=se
   return {play,pause,replay(){close();return play();},close,get index(){return index},get playing(){return playing}};
 }
 
-export function quietReason(kind,minute){
-  if(['play','walk'].includes(kind)&&(minute>=1260||minute<360))return '狗狗在睡覺，早上六點後再一起玩';
-  if(kind!=='nap'&&(minute>=1320||minute<330))return '主人在睡覺，早上五點半後再重看';
-  return '';
-}

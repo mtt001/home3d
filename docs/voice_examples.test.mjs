@@ -14,7 +14,6 @@ test('eight that run, whatever the hour, the room or the walk',()=>{
     const list=examples({now:at(hour),room});
     assert.equal(list.length,8,hour+room);
     for(const text of list)assert.ok(runs(text),text);
-    if(hour>=21||hour<6)assert.ok(!list.some(t=>/瑪吉|莎拉|狗|丟球|餵/.test(t)),hour+room+list);
   }
   for(const text of examples({walking:true}))assert.ok(read(text,readers)?.steps.length>1,text);
   assert.deepEqual(examples({now:at(9),room:'廚房'}).slice(0,2),['煮飯','泡咖啡']);

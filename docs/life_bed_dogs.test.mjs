@@ -31,7 +31,7 @@ function scene(hour = 23) {
     return brain.poses;
   }
   const bed = furniture.find(f => f.id === life.itemId);
-  return { brain, bed, seat: life.seat, run, change: next => { id = next; t = 0; }, time: () => t, step: () => step };
+  return { brain, bed, seat: life.seat, run, change: (next, at = 0) => { id = next; t = at; }, time: () => t, step: () => step };
 }
 const up = poses => poses.filter(p => p.sofa === 'sleep' && p.elevation > 20).length;
 const offBed = poses => poses.every(p => !p.sofa && p.elevation < 5);
@@ -64,19 +64,36 @@ test('dogs already on the sofa get down before he lies down', () => {
   assert.equal(up(s.brain.poses), 2);
 });
 
-test('they get down when he wakes; no command takes one over him', () => {
+test('they get down when he wakes', () => {
   const s = scene(14);
   s.run(30, p => up(p) === 2);
-  const token = {};
-  // Behind him while he lies there, the only way down is over him: it stays.
-  assert.ok(!s.brain.playMove('狗-2', { x: 700, y: 300 }, 110, token));
   s.run(2);
-  assert.equal(up(s.brain.poses), 2);
   s.change('wake');
   s.run(3.4);
   assert.equal(up(s.brain.poses), 2, 'not across his feet while he is still lying');
   s.run(4);
   assert.ok(offBed(s.brain.poses));
+  assert.ok(s.step() < 14, `${s.step()}`);
+});
+
+for (const hour of [22.5, 2]) test(`asked for at ${hour}: he sits up, she gets down behind him, does it and comes back`, () => {
+  const s = scene(Math.floor(hour));
+  s.run(30, p => up(p) === 2);
+  s.run(10);
+  assert.ok(s.time() > 4, 'lying');
+  const token = {}, sara = () => s.brain.poses.find(p => p.id === '狗-2');
+  assert.ok(s.brain.playMove('狗-2', { x: 700, y: 300 }, 110, token), 'no refusal by the clock');
+  let started = null;
+  s.run(30, () => { if (started == null && sara().sofa !== 'sleep') started = s.time(); return !!token.arrived || !sara().sofa && Math.hypot(sara().x - 700, sara().y - 300) < 15; });
+  assert.ok(started != null && started <= EDGE + 0.1, `she moved with him lying: ${started}`);
+  assert.ok(!sara().sofa && Math.hypot(sara().x - 700, sara().y - 300) < 15, 'where she was asked to go');
+  s.run(8);
+  assert.ok(s.time() > 3, 'he lies down again while she is busy');
+  s.brain.playEnd(token);
+  s.run(90, p => up(p) === 2);
+  assert.equal(up(s.brain.poses), 2, 'back to bed');
+  s.run(10);
+  assert.ok(s.time() > 4, 'and he is asleep again');
   assert.ok(s.step() < 14, `${s.step()}`);
 });
 
@@ -101,4 +118,22 @@ test('「上沙發」 while he sleeps sends a dog to its own place, not onto him
   assert.equal(job.state, 'done');
   const place = bedPlace(s.bed, 0), p = s.brain.poses[0];
   assert.ok(Math.hypot(p.x - place.seat.x, p.y - place.seat.y) < 0.1);
+});
+
+for (const hour of [22.5, 2]) test(`「上沙發」 at ${hour} while he lies: he sits up, she gets up behind him, he lies down again`, () => {
+  const s = scene(Math.floor(hour));
+  s.change('sleep', 20);   // long asleep: they are on their mats
+  s.run(20);
+  assert.equal(up(s.brain.poses), 0);
+  const job = s.brain.requestSofa('狗-2');
+  assert.ok(job);
+  let jumped = null;
+  s.run(30, p => { if (jumped == null && p[1].elevation > 5) jumped = s.time(); return job.state !== 'running'; });
+  assert.equal(job.state, 'done', job.reason);
+  assert.ok(jumped != null && jumped <= EDGE + 0.1, `she jumped with him lying: ${jumped}`);
+  const place = bedPlace(s.bed, 1), p = s.brain.poses[1];
+  assert.ok(Math.hypot(p.x - place.seat.x, p.y - place.seat.y) < 0.1);
+  s.run(15);
+  assert.ok(s.time() > 4, 'asleep again');
+  assert.ok(s.step() < 14, `${s.step()}`);
 });

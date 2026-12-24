@@ -63,9 +63,18 @@ function exchange(a, other, slot, peer) {
 
 export function companions(agents, move, end, bowlFor, bedOf) {
   const slots = new Map();
+  let rising = 0, stirred = 0;
+  // Asked for by the owner: not a household scene's own token.
+  const asked = (a) => !!a.play && !a.play.life && a.play !== a.visit?.token;
+  const settled = (a) => !!a.visit?.bed && !['crouch', 'jump'].includes(a.visit.phase);
   function step(owner, dt, asleepTime = false) {
     const id = extendedLife && Number.isFinite(owner?.t) ? owner.id : null;
     const bed = id === 'sleep' ? bedOf?.(owner.itemId) : null;
+    // While he lies there the only ways off the places behind him are over him: she goes once he has sat
+    // up, or a moment after he has got up.
+    const sitting = id === 'sleep' && owner.t <= EDGE + 0.05;
+    const lying = (id === 'sleep' && !sitting) || (id === 'wake' && owner.t < SAT_UP);
+    rising = lying ? 2 : Math.max(0, rising - dt);
     for (const a of agents) {
       const key = a.item.id;
       // Off the bed when he gets up in the day, and for a newer spoken command. From 21:00 to
@@ -73,7 +82,10 @@ export function companions(agents, move, end, bowlFor, bedOf) {
       const sleepOn = asleepTime && id !== 'feed';   // their places are behind him, he may sit there
       // At 06:00 they stay until he has sat up: before that the way down is across his feet.
       const stirring = id === 'wake' && owner.t < SAT_UP;
-      if (a.visit?.bed && ((!bed && !sleepOn && !stirring) || (a.play && a.play !== a.visit.token))) a.visit.leaving = true;
+      if (a.visit?.bed && asked(a)) a.askedUp = true;   // back up when she has done what he asked
+      else if (a.askedUp && settled(a) && !a.play) a.askedUp = false;
+      if (a.visit?.bed && ((!bed && !sleepOn && !stirring) ||
+        (a.play && a.play !== a.visit.token && (a.play.life || !(lying || rising > 0))))) a.visit.leaving = true;
       // 06:00: a dog still asleep elsewhere on the sofa gets down to greet him too.
       if (id === 'wake' && !owner.alone && a.visit && !a.visit.bed && !a.visit.chair && !a.asked) a.visit.leaving = true;
       // Anyone else up there, or on the way, makes room before he lies down.
@@ -95,8 +107,10 @@ export function companions(agents, move, end, bowlFor, bedOf) {
       if (!requested || (a.asked && !bed) || a.visit || a.reserved || a.guidePaused || a.guideRoute || (a.play && !slot)) continue;
       // Straight into the morning both set off from the floor: 瑪吉 goes first, so they do not meet.
       if (!slot && id === 'wake' && a.index === 1 && owner.t < 1.2) continue;
+      // Asked for in the night: she waits on the floor until he has sat up for her.
+      if (!slot && bed && a.askedUp && !sitting) continue;
       // He is past waiting: a later dog has its mat on the floor.
-      const up = !!bed && !(owner.t > EDGE);
+      const up = !!bed && !(owner.t > EDGE + 0.05);
       if (!slot) {
         const goal = up
           ? { point: bedPlace(bed, a.index).takeoff, owner }
@@ -126,7 +140,7 @@ export function companions(agents, move, end, bowlFor, bedOf) {
       if (bed && slot.waits) {
         const place = bedPlace(bed, a.index);
         // He lay down while this one was still on the way: not over him.
-        if (owner.t > EDGE) {
+        if (owner.t > EDGE + 0.05) {
           delete slot.token.heading;
           const goal = rendezvous(owner, a.index);
           const { want } = a;
@@ -187,6 +201,12 @@ export function companions(agents, move, end, bowlFor, bedOf) {
         }
       }
     }
+    // Does he sit up (or stay up) for a dog that was asked for?
+    const stir = !!bed && agents.some((a) => a.item.visible !== false &&
+      (a.visit?.bed && asked(a) || a.askedUp && !settled(a) && (!a.play || a.play.life)));
+    stirred = stir ? stirred + dt : 0;
+    if (stirred > 25) for (const a of agents) a.askedUp = false;   // she cannot get there: he does not sit all night
+    bedWait.stir = stir && stirred <= 25;
     // Is he still to wait at the edge of the bed for one of them?
     bedWait.dogs = !!bed && agents.some((a) => a.item.visible !== false &&
       !(a.visit?.bed && !['crouch', 'jump'].includes(a.visit.phase)));

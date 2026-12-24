@@ -2,7 +2,6 @@ import {deskResponse} from './life_desk_pause.js';
 import {watchTogether} from './life_watch.js';
 import {pairRoutine} from './dog_pair.js';
 import {companions} from './life_companions.js';
-import {SAT_UP,EDGE} from './life_night.js';
 import {expressive} from './motion_dynamics.js';
 import * as lifeModule from './dog_life.js';
 /*
@@ -913,21 +912,9 @@ export function makeDogBrain(model, items, options={}) {
       a.state='stand';a.until=a.clock+2;a.nextAction=null;
     }
   }
-  // Behind him while he lies there, the only way down is over him: she stays.
-  const behindHim=a=>{const his=room?.ownerActivity;return !!a.visit?.bed&&(his?.id==='sleep'||his?.id==='wake'&&his.t<SAT_UP);};
-  // Why this dog cannot answer now, in words for him; null when she can. Said at once: asking again will not help.
-  function refusal(id,what){
-    const a=agents.find(d=>d.item.id===id),his=room?.ownerActivity;if(!a)return null;
-    const name=id==='狗-1'?'瑪吉':'莎拉',later=room.hour>=21||room.hour<6?'早上六點後':'主人起來後';
-    if(behindHim(a))return name+'睡著了，'+later+'再叫牠';
-    // 上沙發 with him already lying on it: there is no way up that is not over him.
-    if(what==='sofa'&&his?.id==='sleep'&&his.t>EDGE&&!a.visit)return '主人躺下了，'+name+'上不去，'+later+'再叫牠';
-    return null;
-  }
   function playCommand(id){
     const a=agents.find(d=>d.item.id===id);
     if(!a||a.guidePaused||a.guideTarget||a.guideRoute)return null;
-    if(behindHim(a))return null;
     if(bout)endBout();
     a.chase=null;a.nextAction=null;a.role=null;
     a.asked=false;a.want=0;   // the newer command replaces a sofa request
@@ -1144,6 +1131,7 @@ export function makeDogBrain(model, items, options={}) {
     a.chase=null;
     if(a.play){a.play=null;a.path=[];a.pathIndex=0;a.goal=null;}
     a.asked=true;
+    if(room.ownerActivity?.id==='sleep')a.askedUp=true;   // he sits up for her to get up behind him
     // Off a chair first; on its way down but not yet off, turn back.
     if(a.reserved?.chair){a.reserved=null;a.path=[];a.goal=a.nextAction=null;a.state='idle';a.until=a.clock;}
     if(a.visit?.chair)a.visit.leaving=true;
@@ -1518,9 +1506,9 @@ export function makeDogBrain(model, items, options={}) {
   return { get ownerStride(){return stride;}, get ownerBlock(){return stuck;}, get needs(){return agents.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
     get respondingToOwner(){return !!(room?.life&&room.needs&&Traits.activity?.(room));},
     get pairing(){return agents.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
-    rememberInteraction(id,action){if(room?.hour>=21||room?.hour<6)return false;const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},
+    rememberInteraction(id,action){const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
     // A meal under way (on the way to the bowl or eating): nothing that starts by itself takes a dog from it.
     get dining(){return agents.some(a=>a.play?.meal||!a.play&&a.meal&&(a.state==='eat'||a.nextAction==='eat'&&a.pathIndex<a.path.length));},
-    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,refusal,playConsider,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
+    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,playConsider,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

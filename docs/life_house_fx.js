@@ -1,6 +1,7 @@
 // Home3D · What a house job sounds like and how the dogs take it. Sound only with the site's
 // sound setting on (設定「狗叫與雨聲」). Nothing runs while no house job is under way.
 import { jrtVoiceOn } from './room_rain_audio.js';
+import { quietHours } from './jrt_voice.js';
 import { ahead, vacuumBeat, stopAt } from './life_house.js';
 
 const MAGGIE = '狗-1', SARA = '狗-2';
@@ -10,7 +11,7 @@ const WATCH = [{ x: 890, y: 330 }, { x: 640, y: 90 }, { x: 560, y: 600 }, { x: 8
 
 export function houseSound(win = globalThis.window, doc = globalThis.document, host = null) {
   let ctx = null, hum = null;
-  const quiet = () => !jrtVoiceOn(doc) || !!doc?.hidden;
+  const quiet = () => quietHours() || !jrtVoiceOn(doc) || !!doc?.hidden;   // silent 21:00 to 06:00
   function context() {
     const Audio = win?.AudioContext || win?.webkitAudioContext;
     if (!Audio) return null;

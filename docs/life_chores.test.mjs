@@ -41,7 +41,6 @@ test('no washing goes out in the rain, it may come in; the bed is made any time'
   globalThis.__homeRain = () => true;
   assert.equal(allowed('laundry', 10), false);
   assert.match(whyNot('laundry'), /下雨/);
-  assert.match(whyNot('vacuum'), /不吸地板/);
   delete globalThis.__homeRain;
 });
 

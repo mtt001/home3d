@@ -62,6 +62,27 @@ test('the frame the chooser checks covers raised hands and the planted shoes',()
   assert.ok(Math.max(...plank.points.map(p=>p.f))-Math.min(...plank.points.map(p=>p.f))>130);
 });
 
+test('coach presets show front, side and diagonal, and dragging survives the preset',()=>{
+  const bearing=v=>Math.atan2(v.dx-v.targetX,v.dz-v.targetZ);
+  const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+  for (const [mode,expected] of [['front',Math.PI],['side',Math.PI/2],['coach',3*Math.PI/4]]) {
+    const view=createFormView(); view.setMode(mode);
+    const a=settle(view,'squat',{still:true},1);
+    assert.ok(Math.abs(angleDiff(bearing(a),expected-yaw))<.02,mode);
+    const b=settle(view,'squat',{still:true,orbit:{...still,yaw:.4}},1);
+    assert.ok(Math.abs(angleDiff(bearing(b),bearing(a))+.4)<.02,mode+' drag');
+    const c=settle(view,'squat',{still:true,orbit:{...still,yaw:.4}},1);
+    assert.deepEqual(b,c,mode+' retained');
+  }
+});
+
+test('follow returns to the supplied orbit even for floor exercises',()=>{
+  const view=createFormView(); view.setMode('front');
+  settle(view,'pushup',{still:true},1);
+  view.setMode('follow');
+  assert.deepEqual(settle(view,'pushup',{still:true},1),normal);
+});
+
 const lib=process.env.HOME3D_THREE_MODULE;
 test('a cabinet the lens passes behind is handed to the fade, then released',{skip:!lib&&'needs Three'},async()=>{
   const T=await import(lib), {createLensGuard}=await import('./camera_occlusion.js');
@@ -73,4 +94,35 @@ test('a cabinet the lens passes behind is handed to the fade, then released',{sk
   assert.deepEqual(guard.crowding(chest),[panel]);
   cabinet.position.x=-400;
   assert.deepEqual(guard.crowding(chest),[]);
+});
+
+test('all three coach presets frame the full movement envelope on landscape iPad', async()=>{
+  const sets=await import('./avatar_exercise.js');
+  const movements=new Map(['FITNESS','WARMUP','STRETCH','MOBILITY','BADUANJIN','DYNAMIC','TAICHI','YOGA']
+    .flatMap(k=>sets[k]).map(m=>[m.id,m]));
+  movements.set('jog',{id:'jog',seconds:2});
+  const missed=[];
+  for(const [id,m] of movements)for(const mode of ['front','side','coach']){
+    const view=createFormView();
+    view.setMode(mode);
+    const state={active:true,move:id,pose:movePose(makePose(),m,0)};
+    const frame=view.frame(normal,{state,dt:1/60,point,origin,yaw,aspect,tan,
+      orbit:still,clip:()=>1,boxes:()=>[],dogs:[],still:true});
+    const score=rate(frame,id,[]);
+    if(score.out>0)missed.push(mode+'/'+id);
+  }
+  assert.equal(missed.length,0,missed.join(', '));
+});
+
+test('cramped floor follow reframes only the untouched orbit',()=>{
+  const close={...normal,dz:-145};
+  const frame=orbit=>{
+    const view=createFormView();
+    view.setMode('follow');
+    return view.frame(close,{state:move('pushup',1),dt:.1,point,origin,yaw,aspect,tan,
+      orbit,clip:()=>1,still:true});
+  };
+  assert.notDeepEqual(frame(still),close);
+  for(const change of [{yaw:.1},{pitch:.1},{scale:1.1},{panX:2}])
+    assert.deepEqual(frame({...still,...change}),close);
 });

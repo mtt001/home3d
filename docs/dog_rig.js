@@ -583,7 +583,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     stand:{bodyY:0,bodyZ:0,front:0,rear:0},
     down:{bodyY:-h*.20,bodyZ:-.025,front:1.25,rear:.92},
     sit:{bodyY:-h*.105,bodyZ:F.sitPitch,front:.05-F.sitPitch,rear:F.sitRear},
-    stretch:{bodyY:-h*.26,bodyZ:-.54,front:.14,rear:-.16},
+    stretch:{bodyY:-h*.26,bodyZ:-.54,front:1.5,rear:-.16},
     eat:{bodyY:-h*.06,bodyZ:-.30,front:.34,rear:.04},
   };
   const setBodyPose=(y,z)=>{body.rotation.z=z;body.position.set(Math.sin(z)*pivotY,y+pivotY*(1-Math.cos(z)),0);};
@@ -691,17 +691,17 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // a second dog using the cached GLB can remain upright independently.
   // `sit` folds a hind leg into a seat (knee up, paw flat on the floor in front of the rump);
   // `limp` is the belly-up foreleg: elbow folded, wrist hanging loose.
-  // `bow` is the play bow's foreleg: elbow on the floor, forearm laid forward, the paw flat at its end.
+  // `bow` is the play bow's foreleg: laid out forward and low, a little bent at the elbow, the paw flat at its end.
   function bend(leg,amount,sit=0,limp=0,bow=0){
     const skin=leg.skin,key=amount+sit*10+limp*100+bow*1000;
     if(!skin||Math.abs(key-skin.last)<.001)return;
     const {geometry,rest}=skin,p=geometry.attributes.position;
     for(let i=0;i<p.count;i++){
       const x=rest[3*i],y=rest[3*i+1],joint=leg.front?6:7;
-      const a=((leg.front?.32:-1.12)*amount-1.25*sit+1.3*limp+2.05*bow)*smoothstep(joint-2.5,joint+2.5,-y);
+      const a=((leg.front?.32:-1.12)*amount-1.25*sit+1.3*limp+.45*bow)*smoothstep(joint-2.5,joint+2.5,-y);
       const c=Math.cos(a),s=Math.sin(a);
       // Counter-rotate the toes so the pads, not the knuckles, meet the floor.
-      const toe=(leg.front?-1.42*Math.min(amount,1.2)-2.5*limp-1.5*bow:-.5*sit)*smoothstep(10.5,14,-y);
+      const toe=(leg.front?-1.42*Math.min(amount,1.2)-2.5*limp-1.35*bow:-.5*sit)*smoothstep(10.5,14,-y);
       const u=Math.cos(toe)*x-Math.sin(toe)*(y+13);
       const v=Math.sin(toe)*x+Math.cos(toe)*(y+13)-13;
       p.setXYZ(i,c*u-s*(v+joint),s*u+c*(v+joint)-joint,rest[3*i+2]);
@@ -1207,7 +1207,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         leg.hip.scale.y*=1-.39*tuck;
         leg.hip.rotation.z+=leg.front?.54*tuck:-.56*Math.sin(Math.PI*flight);
       }
-      footOffsets[i]+=(offsets[i]-footOffsets[i])*blend;
+      // The bow's hip height leaves with the bow: kept through the lean, it lifted both front paws 10 cm.
+      footOffsets[i]+=((state==='stretch'?floorOffsets.stand[i]+(offsets[i]-floorOffsets.stand[i])*bow:offsets[i])-footOffsets[i])*blend;
       leg.hip.position.y=baseHip[i].y+footOffsets[i]-Math.sin(elapsed*1.65)*h*.004;
       leg.swing=theta;leg.raised=c.lift;
       // Keep horizontal support through toe-off and just before touchdown.
@@ -1685,9 +1686,10 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       for(const mesh of body.children)if(mesh.name==='sculpt-body'||mesh.isMesh&&mesh.layers.mask)chest=Math.min(chest,minLegY(mesh));
       if(axis>0&&chest<floor-.6){body.position.y+=(floor-.6-chest)/axis;body.updateWorldMatrix(true,true);}
       for(const leg of legs){
-        const weight=leg===trailing?smoothstep(0,.5,poseBlend.trail):smoothstep(0,.5,poseBlend.elbow);
-        // Stepping out and back, the trailing toes clear the floor instead of dragging over it.
-        const lift=leg===trailing?12*clamp(poseBlend.trail,0,1)*(1-clamp(poseBlend.trail,0,1)):0;
+        // All four: the hind leg that trails out later also stands through the bow before it.
+        const weight=smoothstep(0,.25,Math.max(poseBlend.elbow,poseBlend.trail));
+        // Stepping out and back, the trailing toes and the forepaws clear the floor instead of dragging over it.
+        const out=clamp(leg===trailing?poseBlend.trail:leg.front?poseBlend.elbow:0,0,1),lift=12*out*(1-out);
         const gap=weight?minLegY(leg.hip)-floor-lift:0;
         if(!weight||!(axis>0)||!Number.isFinite(gap))continue;
         const d=gap*weight/axis;
