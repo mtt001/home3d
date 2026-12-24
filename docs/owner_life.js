@@ -435,7 +435,7 @@ const AT_POLE=new Set(['hang','unpeg']);
 // At the machine the lens stands to one side, where the floor is longest: from behind, his back hid the
 // work. Folding is seen from ahead of him; the drum is low under the board, so loading from his side.
 const WASHER_TURNS={fold:[1.1,-1.1,1.35,-1.35,.85,-.85,1.6,-1.6],load:[1.5,-1.5,1.9,-1.9,1.1,-1.1]}, WASHER_REACH=130;
-const EAT_TURNS=[.6,-.6,.3,-.3,.95,-.95], EAT_REACH=130;
+const EAT_TURNS=[-.95,.95,-.6,.6,-.3,.3], EAT_REACH=130;
 // The indoor camera is 73° tall; keep the top of his head within 33° of the aim.
 const headAngle=33*Math.PI/180, headTop=seated=>seated?146:174;
 export function direct(view,p,walls,pose,still=false){
@@ -510,8 +510,8 @@ export function direct(view,p,walls,pose,still=false){
       if(clearance(walls,p,EAT_REACH*Math.sin(yaw+t),-EAT_REACH*Math.cos(yaw+t))>=1){turn=t;break;}
     angle=yaw+turn;
     radius=EAT_REACH;
-    y=162;
-    focus=92;
+    y=140;
+    focus=50;
     forward=20;
   }else if(id==='sleep'){
     // High from the room, past the foot of the bed: him, both dogs and nothing in between. The
