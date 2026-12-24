@@ -1335,9 +1335,10 @@ export function makeDogBrain(model, items, options={}) {
       pose.consider=!!a.play?.consider||!!a.life?.consider&&a.life.wait>a.clock;
       pose.household=!!room?.dogLife;
       pose.quietBlocked=!!(blocked||a.asked||a.visit||a.reserved||routine&&routine.phase!=='active'||room&&(room.hour>=21||room.hour<6));
-      pose.activity=a.life?.kind;
+      const fidget=a.life?.fidget?.kind==='lie'?null:a.life?.fidget;   // a small thing done while waiting by him
+      pose.activity=fidget?.kind??a.life?.kind;
       pose.focus=a.notice&&a.clock<a.notice.until?a.notice.at:a.life?.target;
-      pose.actionTime=a.life?.start==null?0:a.clock-a.life.start;
+      pose.actionTime=fidget?a.clock-fidget.start:a.life?.start==null?0:a.clock-a.life.start;
       if(a.play?.act){pose.activity=a.play.act;pose.actionTime=a.clock-a.play.since;}
       if(!exercise&&workout?.land?.(pose,dt))continue;
       if(a.asked&&!(a.clock<a.want)&&!a.visit&&!a.reserved)a.asked=false;
