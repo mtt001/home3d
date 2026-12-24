@@ -10,11 +10,23 @@ export const mats = [
 // lies down, sits up and stands (owner 12/24), and still in sight past his blanket. `from` is the
 // floor cell each one jumps from, on the open room side; neither way crosses him.
 const bedSpots = [
-  { at: [34, -73], from: [-136, -30], height: 41, loaf: true },
-  { at: [34, -27], from: [4, 137], height: 40 },   // off the head end of the bed, behind his back
+  { at: [27, -73], from: [-136, -30], height: 41, loaf: true },
+  { at: [27, -27], from: [4, 137], height: 40 },   // off the head end of the bed, behind his back
 ];
 // He lies still on the pillow from this many seconds into the scene.
 export const SETTLED = 5.6;
+// The places behind him are reached across the open mattress, so the dogs go up first: he sits on the
+// edge and waits for them, ten seconds at most. Once he is lying every way up is over him or through
+// where his legs swing, so a later dog keeps to its mat.
+export const EDGE = 0.9;   // seconds into going to bed: sitting on the edge, legs still down
+export const SAT_UP = 3.6;  // seconds into waking: his legs are over the side, the foot of the bed is clear
+export const bedWait = { dogs: false, spent: 0 };
+export function heldAtEdge(elapsed, dt) {
+  if (!(elapsed > 0)) bedWait.spent = 0;
+  if (!bedWait.dogs || elapsed + dt <= EDGE || bedWait.spent >= 10) return elapsed + dt;
+  bedWait.spent += dt;
+  return Math.max(elapsed, EDGE);
+}
 export function bedPlace(bed, index) {
   const spot = bedSpots[index % 2];
   return {

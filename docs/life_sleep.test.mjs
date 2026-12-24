@@ -5,7 +5,7 @@ import {station,createLife,storyAt,scheduled} from './owner_life.js';
 import {createWander,choices} from './owner_wander.js';
 import {createNav} from './fpv_nav.js';
 import {makeDogBrain} from './dog_brain.js';
-import {dim} from './life_night.js';
+import {dim,heldAtEdge} from './life_night.js';
 import {quietHours} from './jrt_voice.js';
 
 const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
@@ -85,8 +85,8 @@ function home(hour){
   s.scene=(id,extra)=>{s.activity=id&&{...sofa.seat,id,itemId:sofa.itemId,...extra};s.t=0;};
   s.run=(seconds,each)=>{
     for(let i=0;i<seconds*10;i++){
-      s.t+=.1;
-      brain.setLivingRoom({life:true,dogLife:true,needs:true,hour:s.hour,owner:s.owner,ownerActivity:s.activity&&{...s.activity,t:s.t}});
+      s.t=s.activity?.id==='sleep'?heldAtEdge(s.t,.1):s.t+.1;   // as owner_life does
+      brain.setLivingRoom({life:true,dogLife:true,tuckIn:s.tuckIn,needs:true,hour:s.hour,owner:s.owner,ownerActivity:s.activity&&{...s.activity,t:s.t}});
       brain.update(.1);
       each?.(brain.poses);
     }
@@ -96,7 +96,8 @@ function home(hour){
 const onBed=s=>s.brain.poses.filter(p=>p.sofa==='sleep'&&p.elevation>20).length;
 
 test('he gets up alone at 05:30, the dogs sleep on until 06:00 (12/24)',()=>{
-  const s=home(23);s.scene('sleep');s.run(60);
+  // The page was opened by day, so they walk and jump up at bedtime.
+  const s=home(20);s.tuckIn=true;s.run(1);s.hour=23;s.scene('sleep');s.run(60);
   assert.equal(onBed(s),2);
   s.hour=5;
   for(const [id,extra,seconds] of [['wake',{alone:true},40],[null,null,20],['brush',{x:500,y:100,itemId:'浴廁-1'},30],

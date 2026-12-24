@@ -2,6 +2,7 @@ import {deskResponse} from './life_desk_pause.js';
 import {watchTogether} from './life_watch.js';
 import {pairRoutine} from './dog_pair.js';
 import {companions} from './life_companions.js';
+import {SAT_UP} from './life_night.js';
 import {expressive} from './motion_dynamics.js';
 import * as lifeModule from './dog_life.js';
 /*
@@ -881,6 +882,9 @@ export function makeDogBrain(model, items, options={}) {
   function playCommand(id){
     const a=agents.find(d=>d.item.id===id);
     if(!a||a.guidePaused||a.guideTarget||a.guideRoute)return null;
+    // Behind him while he lies there, the only way down is over him: she stays.
+    const his=room?.ownerActivity;
+    if(a.visit?.bed&&(his?.id==='sleep'||his?.id==='wake'&&his.t<SAT_UP))return null;
     if(bout)endBout();
     a.chase=null;a.nextAction=null;a.role=null;
     a.asked=false;a.want=0;   // the newer command replaces a sofa request
@@ -1179,7 +1183,7 @@ export function makeDogBrain(model, items, options={}) {
       }
       // He is close to the straight way down: take it a little further from him. Settled before it starts.
       if(a.visit.phase!=='downhill'){
-        const by=room?.ownerActivity||room?.owner,f=a.visit.from,t=a.visit.seat,vx=t.x-f.x,vy=t.y-f.y,len=Math.hypot(vx,vy)||1;
+        const by=room?.ownerActivity?.id==='sleep'?null:room?.ownerActivity||room?.owner,f=a.visit.from,t=a.visit.seat,vx=t.x-f.x,vy=t.y-f.y,len=Math.hypot(vx,vy)||1;
         a.visit.swerve=null;
         if(by){
           const k=Math.min(1,Math.max(0,((by.x-f.x)*vx+(by.y-f.y)*vy)/(len*len)));

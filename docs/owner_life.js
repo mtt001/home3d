@@ -14,6 +14,7 @@ import {CORNER_ID,STAND} from './kitchen_coffee.js';
 import {seatPose} from './fpv_seats.js';
 import {wallFraction} from './fpv_orbit.js';
 import {IDLE_START} from './owner_wander.js';
+import {heldAtEdge} from './life_night.js';
 
 export const day = [
   [5.5,'read','晨讀 Quiet reading'], [6,'coffee','沖咖啡 Making coffee'], [8,'read','讀早報 Morning news'],
@@ -359,7 +360,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
       if(arrived&&align>0)align=Math.max(0,align-dt);
       if(arrived&&!align){
         if(!elapsed){last={...current,choreography:choreograph,replaying:extendedLife&&replay!==null};elapsed=current.from??0;}
-        elapsed+=dt;last.t=elapsed;stay=false;
+        elapsed=current.id==='sleep'?heldAtEdge(elapsed,dt):elapsed+dt;last.t=elapsed;stay=false;   // the dogs go up first
         if(current.menu&&elapsed>MEAL)had(current.menu);   // eaten, whatever follows (今天的安排)
         takeLeg(current,last,elapsed);
         if(last.id==='feed'&&getMealDogs)updateDining(last,getMealDogs());

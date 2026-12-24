@@ -2,7 +2,7 @@
 // the simulation keeps the free takeoff cell for the dog's return.
 import { morningPets } from './life_morning.js';
 import { reading, pageTurns } from './life_read.js';
-import { rendezvous, wakeAside, MAKE_WAY, bedPlace, SETTLED } from './life_night.js';
+import { rendezvous, wakeAside, MAKE_WAY, bedPlace, bedWait, EDGE, SAT_UP } from './life_night.js';
 import { beginBedVisit } from './dog_sofa.js';
 import { watchBowls } from './life_feed_gaze.js';
 import { dispenser, release, flight, eatenFraction, bitePortions } from './life_portions.js';
@@ -71,7 +71,9 @@ export function companions(agents, move, end, bowlFor, bedOf) {
       // Off the bed when he gets up in the day, and for a newer spoken command. From 21:00 to
       // 06:00 they sleep on, unless he comes to sit on that very seat or fills their bowls.
       const sleepOn = asleepTime && id !== 'feed';   // their places are behind him, he may sit there
-      if (a.visit?.bed && ((!bed && !sleepOn) || (a.play && a.play !== a.visit.token))) a.visit.leaving = true;
+      // At 06:00 they stay until he has sat up: before that the way down is across his feet.
+      const stirring = id === 'wake' && owner.t < SAT_UP;
+      if (a.visit?.bed && ((!bed && !sleepOn && !stirring) || (a.play && a.play !== a.visit.token))) a.visit.leaving = true;
       // 06:00: a dog still asleep elsewhere on the sofa gets down to greet him too.
       if (id === 'wake' && !owner.alone && a.visit && !a.visit.bed && !a.visit.chair && !a.asked) a.visit.leaving = true;
       // Anyone else up there, or on the way, makes room before he lies down.
@@ -93,8 +95,12 @@ export function companions(agents, move, end, bowlFor, bedOf) {
       if (!requested || (a.asked && !bed) || a.visit || a.reserved || a.guidePaused || a.guideRoute || (a.play && !slot)) continue;
       // Straight into the morning both set off from the floor: 瑪吉 goes first, so they do not meet.
       if (!slot && id === 'wake' && a.index === 1 && owner.t < 1.2) continue;
+      // He is past waiting: a later dog has its mat on the floor.
+      const up = !!bed && !(owner.t > EDGE);
       if (!slot) {
-        const goal = night
+        const goal = up
+          ? { point: bedPlace(bed, a.index).takeoff, owner }
+          : night
           ? rendezvous(owner, a.index)
           : id === 'feed'
             ? bowlFor(key)
@@ -106,7 +112,7 @@ export function companions(agents, move, end, bowlFor, bedOf) {
         const { want } = a; // a sofa request made in his sleep stays open until the dog is up
         if (!goal || !move(key, goal.point, 92, token)) continue;
         a.want = want;
-        slot = { id, goal, token, age: 0, waits: !!bed };
+        slot = { id, goal, token, age: 0, waits: up };
         slots.set(key, slot);
       }
       if (id === 'wake' && a.index === 1 && owner.t >= MAKE_WAY && !slot.aside) {
@@ -117,8 +123,17 @@ export function companions(agents, move, end, bowlFor, bedOf) {
         a.want = want;
       }
       if (a.pathIndex < a.path.length) continue;
-      if (bed && owner.t >= SETTLED) {
+      if (bed && slot.waits) {
         const place = bedPlace(bed, a.index);
+        // He lay down while this one was still on the way: not over him.
+        if (owner.t > EDGE) {
+          delete slot.token.heading;
+          const goal = rendezvous(owner, a.index);
+          const { want } = a;
+          if (move(key, goal.point, 92, slot.token)) Object.assign(slot, { goal, waits: false });
+          a.want = want;
+          continue;
+        }
         if (!slot.atBed) {
           delete slot.token.heading; // left over from waiting: it would fight the walk
           const { want } = a;
@@ -172,6 +187,9 @@ export function companions(agents, move, end, bowlFor, bedOf) {
         }
       }
     }
+    // Is he still to wait at the edge of the bed for one of them?
+    bedWait.dogs = !!bed && agents.some((a) => a.item.visible !== false &&
+      !(a.visit?.bed && !['crouch', 'jump'].includes(a.visit.phase)));
   }
   // 21:00 to 06:00 a dog's place is on the daybed, whether or not he is in it (owner 12/24).
   function onto(a, bed, token, asleep) {
@@ -192,7 +210,8 @@ export function companions(agents, move, end, bowlFor, bedOf) {
   // A dog that was up in the night walks back and jumps to her place.
   function home(owner, bed) {
     // Morning, his own bedtime and feeding take over from a walk that is still under way.
-    const off = !bed || owner?.id === 'sleep' || owner?.id === 'feed';
+    // While he lies there or is getting up, nobody jumps to the places behind him: that is over him.
+    const off = !bed || owner?.id === 'sleep' || owner?.id === 'wake' || owner?.id === 'feed';
     for (const a of agents) {
       if (off) {
         if (a.homing && a.play === a.homing) end(a.homing);

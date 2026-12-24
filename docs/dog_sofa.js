@@ -185,7 +185,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   // A second dog can prepare to leave, but stays planted until the runway clears.
   if(downhill&&v.waiting){v.age=0;v.waiting=busy;}
   // Further to go takes longer.
-  const descent=v.quickExit?.42:Math.min(1.35,(v.careful?1.25:1.05)*Math.max(1,D/115));
+  const descent=v.quickExit?.47:Math.min(1.35,(v.careful?1.25:v.front?1.2:1.05)*Math.max(1,D/115));
   if(downhill&&v.age>=descent)return null;
   const progress=v.phase==='jump'?v.age/RISE:downhill?v.age/descent:0;
   if(v.phase==='jump')v.heading=v.landing+jumped*smooth((v.age-PUSH)/F);
