@@ -99,12 +99,14 @@ async function sample({ speed = 135, held = false, playback = 1, inPlace = false
 test('steady walk keeps knees near extension in support, head stable and hands opposite the feet', { skip }, async () => {
   const { frames, cadence } = await sample({});
   const stance = frames.filter(f => f.left.y < 5.02);
-  assert.ok(cadence > 124 && cadence < 130, cadence);
+  // 127 before the step grew by 1.13 to a man's usual length (owner: he seemed to march in place).
+  assert.ok(cadence > 109 && cadence < 116, cadence);
   assert.ok(stance.length > 60 && stance.every(f => f.angle > 157 && f.angle < 179));
   assert.ok(Math.min(...frames.map(f => f.angle)) < 130, 'the return leg must flex');
   assert.ok(frames.every(f => f.width > 11 && f.width < 18), 'two narrow and distinct foot tracks');
   assert.ok(span(frames.map(f => f.head)) < 2, 'no head thrust at each stride');
-  assert.ok(span(frames.map(f => f.arm)) > 30 && span(frames.map(f => f.arm)) < 46);
+  // The free arm swings both ways now (shoulder to wrist about -19 to 36 degrees; owner: 走路的姿態), not only forward.
+  assert.ok(span(frames.map(f => f.arm)) > 30 && span(frames.map(f => f.arm)) < 62);
   const reach = frames.filter(f => f.fore < -18);
   assert.ok(reach.length > 10 && reach.every(f => f.arm > f.otherArm), 'opposite arm leads');
   const { frames: dogWalk } = await sample({ held: [1, 0] });
@@ -113,8 +115,8 @@ test('steady walk keeps knees near extension in support, head stable and hands o
 
 test('free play, FPV, in-place walk3d and 5x route playback preserve walking pace', { skip }, async () => {
   for (const [options, expected] of [
-    [{ speed: 70, positionOnly: true }, 92], [{ speed: 150 }, 134],
-    [{ inPlace: true }, 127], [{ playback: 5 }, 127],
+    [{ speed: 70, positionOnly: true }, 81], [{ speed: 150 }, 119],
+    [{ inPlace: true }, 112], [{ playback: 5 }, 112],
   ]) {
     const { frames, cadence } = await sample(options);
     assert.ok(Math.abs(cadence - expected) < 3, JSON.stringify({ options, cadence }));
