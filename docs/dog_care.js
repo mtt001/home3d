@@ -9,6 +9,7 @@ import {installBath,quietHour} from './dog_bath.js';
 export const IDS=['狗-1','狗-2'];
 export const QUIET_CARE='晚上 9 點到早上 6 點不梳毛、不擦腳，讓狗狗睡覺';
 const NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
+export const ROOM=60;                        // cm between two dogs, middle to middle
 export const REACH=64;                       // cm from his knees to the middle of the dog
 // Wiping a paw he bends further over (owner_play's lean) and she raises the leg well up: with these
 // both palms come to the paw with the arms not locked straight.
@@ -118,12 +119,17 @@ export function createCare(ctx,props=null){
     const owner=ctx.fpv.playOwner;
     switch(s.id){
       case 'put':if(kind==='home')drinking=toBowls();break;
-      case 'arrive':
+      case 'arrive':{
         if(!walk(AT_HOOKS))return end('fail','主人走不到玄關，請先移開通道上的東西');
-        // The dogs make their own way to where they will be looked after.
+        // The dogs make their own way to where they will be looked after. Coming in one behind the
+        // other, the one ahead goes first and farther, and the other sets off once there is room.
+        const [a,b]=dogs.map(pose),close=a&&b&&dist(a,b)<ROOM;
+        if(close&&dist(b,KNEEL)<dist(a,KNEEL)){dogs=[dogs[1],dogs[0]];steps=[...steps.slice(0,index),...plan(kind,dogs,wet)];}
         move(dogs[0],{x:KNEEL.x,y:KNEEL.y-REACH-20},Math.PI/2);
-        if(dogs[1])move(dogs[1],WAIT,aim(WAIT,KNEEL));
+        if(close)step().follow=dogs[1];
+        else if(dogs[1])move(dogs[1],WAIT,aim(WAIT,KNEEL));
         break;
+      }
       case 'hang':face=yawTo(owner,HOOKS);out.view=shot(KNEEL);props?.hang(false);break;
       case 'kneelAt':
         if(!walk(KNEEL))return end('fail','主人走不到那裡，請先移開通道上的東西');
@@ -235,6 +241,7 @@ export function createCare(ctx,props=null){
           if(age>20&&dist(owner,walking.goal)>40)return end('fail','主人走不到那裡，請先移開通道上的東西');
           halt=null;done=true;
         }
+        if(s.follow&&(done||age>3||dist(pose(dogs[0]),pose(s.follow))>=ROOM)){move(s.follow,WAIT,aim(WAIT,KNEEL));s.follow=null;}
         break;
       case 'hang':{
         // Reach up to the rail, hang them, and the hand comes back.
