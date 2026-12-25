@@ -154,7 +154,7 @@ function dropPose(v,u,D){
   const hindDown=s>.85;
   return {q,elevation,walk:qa?clamp01(q/qa):1,fall,jump:{w:smooth(s/.1)*(1-smooth((s-.88)/.12)),
     pitch:curve(s,[[0,0],[.15,-.42],[.45,-.46],[.78,-.34],[.9,-.1],[1,0]]),
-    rise:curve(s,[[0,0],[.15,-1],[.72,-1.2],[.9,0],[1,0]]),
+    rise:curve(s,[[0,0],[.15,-1],[.72,-1.2],[.9,-5.5],[.96,-3],[1,0]]),
     head:curve(s,[[0,0],[.15,.06],[.85,.3],[1,0]]),
     look:-.18*Math.sin(Math.PI*s)**2,
     tail:curve(s,[[0,0],[.15,.25],[.7,-.2],[.9,.35],[1,0]]),

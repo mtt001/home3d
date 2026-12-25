@@ -188,3 +188,28 @@ test('bedtime with the TV on: nobody sits up to watch, and a watcher lies down',
   late.room.hour=21;
   assert.ok(late.b.update(.05).every(p=>p.sofa!=='watch'));
 });
+
+test('sleep, busy and chase clear visit targets before the next rig frame',{skip:!process.env.HOME3D_THREE_MODULE},async()=>{
+  const {makeDogRig}=await import('./dog_rig.js');
+  const T=await import(process.env.HOME3D_THREE_MODULE);
+  const {b,room}=setup();
+  until(b,asleep);
+  const rigs=b.poses.map(p=>makeDogRig(T,{id:p.id})),previous=[];
+  const feed=ps=>ps.forEach((p,i)=>{
+    const rig=rigs[i];rig.root.position.y=p.elevation||0;rig.update(1/60,p);
+    rig.root.updateMatrixWorld(true);
+    const hip=rig.root.getObjectByName('front-near-hip').getWorldPosition(new T.Vector3());
+    if(previous[i])assert.ok(hip.distanceTo(previous[i])<10,'hip displacement '+hip.distanceTo(previous[i]));
+    previous[i]=hip;
+  });
+  feed(b.poses);
+  room.busy=true;
+  feed(b.update(1/60));
+  for(const p of b.poses)b.setChaseTarget(p.id,{x:300,y:300});
+  for(let i=0;i<120;i++){
+    const ps=b.update(1/60);feed(ps);
+    for(const p of ps)if(!p.sofa){
+      assert.ok(!p.feet&&!p.steps&&!p.surface&&!p.jump,JSON.stringify(p));
+    }
+  }
+});

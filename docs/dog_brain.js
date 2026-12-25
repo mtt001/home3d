@@ -1374,6 +1374,8 @@ export function makeDogBrain(model, items, options={}) {
     if(!room.busy)family.home(room.ownerActivity,bed);
   }
   function advance(dt) {
+    // Poses are reused even when a routine returns before the per-dog loop.
+    for(const pose of poses)pose.feet=pose.steps=pose.surface=pose.jump=null;
     night();
     const cue=room?.workout?.();
     const exercise=workout&&cue?.active&&[cue.x,cue.y,cue.yaw].every(Number.isFinite);
