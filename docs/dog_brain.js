@@ -211,7 +211,7 @@ export function makeDogBrain(model, items, options={}) {
   }
   function recoverInvalidAgents(supported=new Set()) {
     for (const a of agents) {
-      if(supported.has(a))continue;
+      if(supported.has(a)||a.item.visible===false)continue;
       const cell = cellOf(a.item);
       if (free(cell) && nav.componentOf.get(cell.id) === 0) continue;
       const safe = nearestNavigable(a.item);
@@ -843,12 +843,12 @@ export function makeDogBrain(model, items, options={}) {
   // footprint; a stretch needs the front paws and nose clear ahead.
   function roomForClip(a,kind){
     const {x,y,angle=0}=a.item;
-    if(kind==='nest')return !agents.some(b=>b!==a&&!b.visit&&dist2(a.item,b.item)<60**2)&&
+    if(kind==='nest')return !agents.some(b=>b!==a&&b.item.visible!==false&&!b.visit&&dist2(a.item,b.item)<60**2)&&
       !nav.active.some(f=>pointInItem(x,y,f,39));
     if(kind!=='sniff'&&kind!=='stretch'&&kind!=='backStretch')return true;
     const reach=kind==='backStretch'?-30:34;
     const noseX=x+reach*Math.cos(angle),noseY=y+reach*Math.sin(angle);
-    return !agents.some(b=>b!==a&&!b.visit&&Math.hypot(noseX-b.item.x,noseY-b.item.y)<30)&&
+    return !agents.some(b=>b!==a&&b.item.visible!==false&&!b.visit&&Math.hypot(noseX-b.item.x,noseY-b.item.y)<30)&&
       free(cellOf({x:noseX,y:noseY}))&&!nav.active.some(f=>pointInItem(noseX,noseY,f,10));
   }
   const life=lifeModule.household?.(model,agents,playPoint,setRoute,restingCell,roomForClip,options.seed||0);
@@ -917,6 +917,7 @@ export function makeDogBrain(model, items, options={}) {
   function playCommand(id){
     const a=agents.find(d=>d.item.id===id);
     if(!a||a.guidePaused||a.guideTarget||a.guideRoute)return null;
+    if(a.visit)a.visit.userExit=true;
     if(bout)endBout();
     a.chase=null;a.nextAction=null;a.role=null;
     a.asked=false;a.want=0;   // the newer command replaces a sofa request
@@ -1025,7 +1026,7 @@ export function makeDogBrain(model, items, options={}) {
     pose.airborne=air;pose.flight=air?u/.6:0;
     if(f>=1&&!t.done){t.done=true;pose.flight=0;}
   }
-  function rebuild(nextItems) {
+  function rebuild(nextItems,moved=new Set()) {
     const oldPoses=new Map(poses.map(p=>[p.id,{...p}]));
     duet.cancel();
     workout?.stop?.(poses);
@@ -1051,6 +1052,10 @@ export function makeDogBrain(model, items, options={}) {
     };
     const preserved=new Set();
     for(const a of agents){
+      if(moved.has(a.item.id)||a.item.visible===false){
+        a.visit=a.reserved=null;a.path=[];a.pathIndex=0;a.goal=null;
+        continue;
+      }
       if(a.visit&&supported(a,a.visit)){preserved.add(a);continue;}
       a.visit=null;
       if(a.reserved&&supported(a,a.reserved)){preserved.add(a);continue;}
@@ -1095,6 +1100,7 @@ export function makeDogBrain(model, items, options={}) {
   function setGuideRoute(dogId, route, progress=0) {
     const a=agents.find(x=>x.item.id===dogId); if(!a)return false;
     if(!Array.isArray(route)||!route.length){a.guideRoute=null;a.guideProgress=0;a.guideDistance=0;a.speed=0;a.speedTarget=0;return true;}
+    if(a.visit)a.visit.userExit=true;
     if(bout)endBout();
     playEnd();
     a.guideRoute=route.map(p=>({x:p.x,y:p.y}));
@@ -1251,6 +1257,7 @@ export function makeDogBrain(model, items, options={}) {
       return false;
     }
     if(a.visit){
+      if(a.visit.leaving&&(a.asked||a.play||a.guideRoute||a.guideTarget))a.visit.userExit=true;
       if(blocked&&agents.some(b=>b!==a&&b.visit))a.visit.quickExit=true;
       // No sitting up for TV at bedtime: a watcher lies down where it is.
       if(bedtime&&a.visit.watch){a.visit.watch=false;if(a.visit.phase==='watch'){a.visit.phase='sleep';a.visit.age=0;}}
@@ -1440,6 +1447,7 @@ export function makeDogBrain(model, items, options={}) {
     if(walker){traceWay(walker,room.ownerPath,dt);if(wayN>1)firstStep();ownerPace(walker,dt);}else{wayN=0;stride=1;lastX=NaN;}
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i], pose = poses[i]; a.clock += dt;
+      if(a.item.visible===false){pose.activity=null;pose.sofa=null;pose.elevation=0;pose.speed=0;continue;}
       pose.playArrived=false;
       pose.playMood=a.play?.mood||undefined;
       pose.consider=!!a.play?.consider||!!a.life?.consider&&a.life.wait>a.clock;
@@ -1565,7 +1573,7 @@ export function makeDogBrain(model, items, options={}) {
     return poses;
   }
 
-  return { get ownerStride(){return stride;}, get ownerBlock(){return stuck;}, get needs(){return agents.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
+  return { getDogItems:()=>agents.map(a=>a.item), get ownerStride(){return stride;}, get ownerBlock(){return stuck;}, get needs(){return agents.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
     get respondingToOwner(){return !!(room?.life&&room.needs&&Traits.activity?.(room));},
     get pairing(){return agents.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
     rememberInteraction(id,action){const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},

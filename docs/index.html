@@ -1003,7 +1003,7 @@ import { makeTVScenery } from './tv_scenery.js';
 import {blankets,blanketThickness} from './dog_sofa.js';
 import { makeDogRig } from './dog_rig.js';
 import { makeDogBrain } from './dog_brain.js';
-import { updateDogRuntime } from './dog_runtime.js';
+import { updateDogRuntime, adoptDogRuntime } from './dog_runtime.js';
 import {makeR1Shelf} from './r1_shelf.js';
 import * as roomsPhoto from './rooms_photo.js';   // rooms matched to the owner's photos
 import {withRoomPieces} from './rooms_floor.js';
@@ -2216,7 +2216,7 @@ function rebuildDogBrain() {
 function setDogActivity(enabled) {
   travelBrain = null;
   dogActivityEnabled = !!enabled;
-  if (dogActivityEnabled) rebuildDogBrain(); else dogBrain = null;
+  if (dogActivityEnabled) rebuildDogBrain(); else {dogBrain = null;dogRuntimeItems=[];}
   for (const f of items.filter(f => f.category === 'dog')) place(f);
   drawPlan();
   const button = document.getElementById('bdogs');
@@ -3122,7 +3122,7 @@ const fpv = createFPV({THREE, cameraRoots, cameraRevision:()=>homePerformance.vi
   if (returning) {
     entryCueUntil=performance.now()+900;
     // Keep the same brain and its runtime positions when resuming activity.
-    if (dogActivityEnabled) dogBrain = travelBrain;
+    if (dogActivityEnabled) {dogBrain = travelBrain;dogRuntimeItems=adoptDogRuntime(travelBrain,items.filter(f=>f.category==='dog'));}
     else for (const p of travelBrain.poses) travelBrain.pauseDog(p.id);
     if (dogActivityEnabled) travelBrain = null;
   } else if (!dogActivityEnabled) {

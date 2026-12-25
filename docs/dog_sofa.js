@@ -188,14 +188,15 @@ export function visitPose(v,dt,wake,tv,busy=false){
   if(v.phase==='settle'&&v.age>=.72)enter('sleep');
   if(!['crouch','jump','downhill'].includes(v.phase)&&(v.leaving||v.age>=v.duration)){
     v.prep=v.phase==='sleep'?.25:v.phase==='watch'||v.phase==='perch'?.25:.18;
-    v.exit=v.heading;enter('downhill');v.waiting=busy;
+    v.exit=v.heading;v.fastDescent=!!v.userExit;enter('downhill');v.waiting=busy;
   }
   const downhill=v.phase==='downhill';
   if(downhill)v.prep??=0;
   // A second dog can prepare to leave, but stays planted until the runway clears.
   if(downhill&&v.waiting){v.age=0;v.waiting=busy;}
   // Further to go takes longer.
-  const descent=Math.min(1.375,(v.careful?1.375:v.front?1.3:1.25)*Math.max(1,D/115));
+  const descent=v.fastDescent?Math.min(1.1,Math.max(.95,D/150)):
+    Math.min(1.375,(v.careful?1.375:v.front?1.3:1.25)*Math.max(1,D/115));
   if(downhill&&v.age>=descent)return null;
   const progress=v.phase==='jump'?v.age/RISE:downhill?clamp01((v.age-v.prep)/(descent-v.prep)):0;
   if(v.phase==='jump')v.heading=v.landing+jumped*smooth((v.age-PUSH*LAUNCH_RATE)/F);
