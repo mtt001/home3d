@@ -248,6 +248,7 @@ export function createPlayPose(T,root,parts,legs=null){
         s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
       }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&legs?.thighTop){
         s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
+        if(r.surfaceEligible)s.goal.y+=2;
         tb.copy(forward);tb.y=.22+1.58*r.weight**8;
         handFrame(s.hand,tb,tc.set(0,-1,0));
         s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=r.wrist||.5;s.out=0;s.thigh=true;
