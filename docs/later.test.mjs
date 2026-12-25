@@ -90,3 +90,18 @@ test('「散步」 waits for the walk: the page never reads the late player once
   assert.match(html,/walk:worldModule\?\(ticket,options\)=>needJourney\(\)\.then/);
   assert.doesNotMatch(html,/walk:journeyPlayer\?\./);
 });
+
+test('two early taps on 📷 攝影 start the studio once; a tap after a failed load tries again',async()=>{
+  const p=page(),gate=held();let away,fails=true,started=0;
+  const need=demand(async()=>{
+    if(fails){fails=false;return null;}
+    await gate.promise;away();
+    const real=p.node();real.textContent='📷 攝影';real.onclick=()=>started++;p.nodes.push(real);
+    return true;
+  });
+  away=studioStandIn({stage:p.stage,need,say:()=>{},doc:p.doc});
+  const stand=p.nodes[0];
+  stand.click();await tick();await tick();assert.equal(started,0);
+  stand.click();stand.click();gate.release();await tick();await tick();
+  assert.equal(started,1);
+});

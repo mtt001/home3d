@@ -291,7 +291,8 @@ export function createFormView() {
     // Always yield to an explicit orbit, pan or zoom.
     const steered=!!orbit&&(orbit.yaw||orbit.pitch||orbit.panX||orbit.panY||orbit.scale!==1);
     const low=state?.pose?.hands?.some(h=>h.floor>0);
-    const cramped=low && !steered && Math.hypot(normal.dx,normal.dz)<260;
+    // A boom that is short only by the zoom the viewer chose earlier (orbit.kept) is their choice too.
+    const cramped=low && !steered && Math.hypot(normal.dx,normal.dz)*Math.max(1,orbit?.kept??1)<260;
     const active=!!state?.active && (mode!=='follow'||cramped);
     if (!active && !blend) return normal;
     const elapsed=Math.max(0,Math.min(.1,dt));

@@ -139,6 +139,7 @@ export function opensInLife(search='',hash=''){
 }
 
 const MEAL=40;   // s: eight mouthfuls
+const PASTIME=new Set(['sleep','wake','read','pad','tv','desk','music']);
 export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=scheduled,wander=null}){
   let replay=null;
   const time=()=>replay??clock();
@@ -148,25 +149,32 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   let held=null;    // an everyday activity another one was put in front of: taken up again afterwards
   let fed=null;   // the meal he has had, so the clock does not sit him down to it again
   const did=new Set();   // chores done, by day
-  const dayOf=id=>Math.floor((time()+8*3600000)/86400000)+id;
   // A dish asked for after a real meal must not make the day forget that meal.
   const had=menu=>{if(menu?.key===mealOf(time()).key)fed=menu.key;};
-  const choreKey=row=>row[1]+(row.asked?'@'+row[0]:'');
+  // By the day the row began on, not the calendar day: one done before midnight is still done at 00:00.
+  const choreKey=row=>Math.floor((time()+(8-row[0])*3600000)/86400000)+row[1]+(row.asked?'@'+row[0]:'');
+  // What the day has him at underneath a row of the owner's: the last one he did not put in (熄燈 always counts,
+  // also at the very same time: 22:00 is the hour the list offers in the evening).
+  const under=row=>edited(storyDay,time()).findLast(r=>r[0]<row[0]&&!r.asked||r[1]==='sleep'&&r[0]<=row[0])??storyDay.at(-1);
+  // Done once and over: the day's one-off jobs, a job the owner timed, and anything with an end that he timed
+  // into the night. Sitting over a book or a screen has none, so that stays until the next row.
+  const once=row=>HOUSE[row[1]]?.once||row.asked&&(isHouse(row[1])||!PASTIME.has(row[1])&&under(row)[1]==='sleep');
   function pick(){
     if(asked)return asked;
     const row=replay===null&&wander?.row||select(time());
     if(replay!==null||select!==storyAt)return row;
     // A chore already done today, or washing in the rain: he does not set out on it.
-    const chore=HOUSE[row[1]]?.once||row.asked&&isHouse(row[1]);
+    const chore=once(row);
     if(chore){
       // A job he was asked to put in is done once, then the day goes on as it was: at night, back to bed.
-      const done=did.has(dayOf(choreKey(row)));
-      if(done&&row.asked)return edited(storyDay,time()).findLast(r=>r[0]<row[0]&&!r.asked)??storyDay.at(-1);
+      const done=did.has(choreKey(row));
+      if(done&&row.asked)return under(row);
       if(done||(row.asked?refused(row[1]):!allowed(row[1],taipeiHour(time()))))return [row[0],'tv','看電視 Watching TV'];
     }
     if(row[1]!=='eat')return row;
     const meal=mealOf(time());
-    if(meal.key===fed)return [row[0],'tv','看電視 Watching TV'];
+    // A meal he timed into the night is eaten although he has had dinner.
+    if(meal.key===fed&&!(row.asked&&under(row)[1]==='sleep'))return [row[0],'tv','看電視 Watching TV'];
     return row;
   }
   const choreograph=transitions&&select===storyAt;
@@ -349,15 +357,17 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         if(then&&elapsed>long){
           // He gets up and takes the dishes to the sink.
           const menu=current.menu,was=current.id,on=seatedOn();
+          const due=wander?.row||select(time());
+          if(due.asked&&due[1]===was)did.add(choreKey(due));   // a meal he timed is over too
           had(menu);wander?.done?.(was);
           halt();asked=[0,then,'洗碗 Washing up'];start(on);
           if(!current)asked=null;
           else if(menu.coffee&&taipeiHour(time())<18)held=[0,'coffee','喝咖啡 Coffee'];
           return;
         }
-        const row=!asked&&isHouse(current.id)?pick():null;
-        if(elapsed>long&&(row?.[1]===current.id&&(row.asked||HOUSE[current.id].once)||asked&&HOUSE[current.id]?.once))
-          did.add(dayOf(choreKey(row??asked)));
+        const row=asked?null:pick();
+        if(elapsed>long&&(row?.[1]===current.id&&(row.asked||HOUSE[current.id]?.once)||asked&&HOUSE[current.id]?.once))
+          did.add(choreKey(row??asked));
         if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then on to the next one below
         if(asked&&elapsed>(current.lasts??lasts(asked[1]))){
           if(held){const on=seatedOn(),next=held;held=null;halt();asked=next;start(on);return;}
