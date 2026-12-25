@@ -153,8 +153,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   const had=menu=>{if(menu?.key===mealOf(time()).key)fed=menu.key;};
   // By the day the row began on, not the calendar day: one done before midnight is still done at 00:00.
   const choreKey=row=>Math.floor((time()+(8-row[0])*3600000)/86400000)+row[1]+(row.asked?'@'+row[0]:'');
-  // What the day has him at underneath a row of the owner's: the last one he did not put in (熄燈 always counts).
-  const under=row=>edited(storyDay,time()).findLast(r=>r[0]<row[0]&&(!r.asked||r[1]==='sleep'))??storyDay.at(-1);
+  // What the day has him at underneath a row of the owner's: the last one he did not put in (熄燈 always counts,
+  // also at the very same time: 22:00 is the hour the list offers in the evening).
+  const under=row=>edited(storyDay,time()).findLast(r=>r[0]<row[0]&&!r.asked||r[1]==='sleep'&&r[0]<=row[0])??storyDay.at(-1);
   // Done once and over: the day's one-off jobs, a job the owner timed, and anything with an end that he timed
   // into the night. Sitting over a book or a screen has none, so that stays until the next row.
   const once=row=>HOUSE[row[1]]?.once||row.asked&&(isHouse(row[1])||!PASTIME.has(row[1])&&under(row)[1]==='sleep');

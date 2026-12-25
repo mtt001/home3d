@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createLife,storyDay,storyAt} from './owner_life.js';
 import {HOUSE,allowed,refused} from './life_house.js';
-import {episodes,add,edited} from './day_edits.js';
+import {episodes,add,edited,reset} from './day_edits.js';
 
 const at=hour=>Date.UTC(2026,11,25)+(hour-8)*3600000;
 globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};
@@ -61,14 +61,14 @@ test('煮飯 and 洗碗 he timed for the night end once done and he goes back to
   const data=new Map();
   globalThis.localStorage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
   const run=(id,hour)=>{
-    data.clear();add(id,id,hour,at(hour));
+    reset(at(12));add(id,id,hour,at(hour));
     let now=at(hour+.01);
     const life=make(()=>now),seen=[];
     for(let i=0;i<9000;i++){now+=100;life.tick(.1,true,false);if(seen.at(-1)!==life.scene)seen.push(life.scene);}
     return seen;
   };
   try{
-    for(const id of ['cook','wash'])for(const hour of [2,23]){
+    for(const id of ['cook','wash'])for(const hour of [2,22,23]){   // 22:00 is 熄燈 itself
       const seen=run(id,hour);
       assert.ok(seen.includes(id),seen.join());
       assert.equal(seen.at(-1),'sleep',id+' at '+hour+': '+seen.join());
@@ -83,12 +83,15 @@ test('吃飯 he timed for the night is eaten although he had dinner, then he goe
   const data=new Map();
   globalThis.localStorage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
   try{
-    add('eat','吃飯',23,at(19));
-    let now=at(18.99);
-    const life=make(()=>now),seen=[];
-    for(let i=0;i<20000;i++){now+=1000;life.tick(1,true,false);if(now>=at(23)&&seen.at(-1)!==life.scene)seen.push(life.scene);}
-    assert.ok(seen.includes('eat'),seen.join());
-    assert.equal(seen.at(-1),'sleep',seen.join());
+    for(const hour of [22,23]){
+      reset(at(12));add('eat','吃飯',hour,at(19));
+      let now=at(18.99),bed=0;
+      const life=make(()=>now),seen=[];
+      while(now<at(hour+1)){now+=1000;life.tick(1,true,false);if(now>=at(hour)&&seen.at(-1)!==life.scene)seen.push(life.scene);if(seen.includes('eat')&&life.scene==='sleep')bed||=now;}
+      assert.ok(seen.includes('eat'),hour+': '+seen.join());
+      assert.equal(seen.at(-1),'sleep',hour+': '+seen.join());
+      assert.ok(bed,'eaten and back in bed within the hour, not at 00:00');
+    }
   }finally{delete globalThis.localStorage;}
 });
 
