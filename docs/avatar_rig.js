@@ -2414,6 +2414,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
         // Activity poses retain the original seated support beneath their own reaches.
         reach.legacySeat=legacySeat;
+        reach.surfaceEligible=!life&&!sat&&!play;
         gait.thighTop(i, reach.target, reach.legacySeat ? 6.8 : 9.5, SEAT_HAND);
         reach.weight = k; reach.wrist = .5;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);

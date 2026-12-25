@@ -80,7 +80,7 @@ for(const [name,input] of Object.entries(inputs)){
     assert.equal(result.nonmanifold,0);
     for(const [side,{crossings,min}] of Object.entries(result.hands)){
       assert.equal(crossings,0,side+' crosses cloth');
-      assert.ok(min<(name==='give'?2.5:name==='pet'?8:5),side+' lacks cloth support '+min);
+      assert.ok(min<(name==='give'?2.5:name==='pet'?3:5),side+' lacks cloth support '+min);
     }
   });
 }
