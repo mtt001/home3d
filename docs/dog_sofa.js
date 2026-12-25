@@ -169,15 +169,15 @@ function dropPose(v,u,D){
 // articulated pose drives the shoulders, hocks and spine throughout the leap.
 function calledDrop(v,u,D){
   const H=v.height,lip=D-edgeAt(v,D),qa=Math.max(0,lip-15);
-  const u1=.28,u2=.43,u3=.68,u4=.84,qL=Math.min(D,Math.max(lip+28,D-40));
-  const q=u<u1?qa*smooth(u/u1):u<u4?curve(u,[[u1,qa],[u2,qa+7],[u3,qL-7],[u4,qL]]):qL+(D-qL)*smooth((u-u4)/(1-u4));
-  const elevation=u<u2?H:u<u3?H+(3-H)*((u-u2)/(u3-u2))**1.6:curve(u,[[u3,3],[.76,-2.5],[u4,0]]);
+  const u1=.16,u2=.29,u3=.58,u4=.76,qL=Math.min(D,Math.max(lip+28,D-12));
+  const q=curve(u,[[0,0],[u1,qa],[u2,qa+7],[u3,qL-7],[u4,qL],[1,D]]);
+  const elevation=u<u2?H:u<u3?H+(3-H)*((u-u2)/(u3-u2))**1.6:curve(u,[[u3,3],[.68,-2.5],[u4,0]]);
   const landed=u>(u2+u3)/2,foreFree=smooth((u-u1-.02)/.08)*(1-smooth((u-u3+.07)/.07));
   const hindFree=smooth((u-u3+.14)/.14)*(1-smooth((u-u3-.02)/(u4-u3+.04)));
   const hindDown=u>u3+.01;
   return {q,elevation,walk:qa?clamp01(q/qa):1,fall:clamp01((q-qa)/Math.max(1,D-qa)),jump:{
     w:smooth((u-u1+.06)/.08)*(1-smooth((u-u4-.02)/.1)),
-    pitch:curve(u,[[u1,0],[u2,-.42],[.55,-.46],[u3,-.34],[.78,-.1],[u4+.04,0]]),
+    pitch:curve(u,[[u1,0],[u2,-.42],[.48,-.4],[u3,-.18],[.70,0],[1,0]]),
     rise:curve(u,[[u1,0],[u2,-1.5],[u3,0],[.76,-2.5],[u4+.04,0]]),
     head:curve(u,[[u1,0],[u2,.06],[u3,.3],[u4,0]]),
     look:-.18*smooth((u-.14)/.2)*(1-smooth((u-u3)/.2)),
@@ -210,7 +210,7 @@ const dropDuration=(v,D)=>{
     last=p;
   }
   v.dropArc=arc;
-  return v.safeDropDuration=Math.max(.72,(v.prep||0)+length/175);
+  return v.safeDropDuration=Math.max(.72,(v.prep||0)+length/170);
 };
 function dropProgress(v,t){
   if(!v.dropArc)return t;
@@ -224,6 +224,15 @@ function dropProgress(v,t){
 export function canOverlapDrop(v,other){
   if(other.phase!=='downhill'||other.waiting)return false;
   const distance=w=>Math.hypot(w.seat.x-w.from.x,w.seat.y-w.from.y);
+  // Separate swept corridors can overlap in time regardless of clock retiming.
+  let separate=true;
+  for(let i=0;i<=24&&separate;i++)for(let j=0;j<=24;j++){
+    const a=i/24,b=j/24;
+    const ax=v.seat.x+(v.from.x-v.seat.x)*a,ay=v.seat.y+(v.from.y-v.seat.y)*a;
+    const bx=other.seat.x+(other.from.x-other.seat.x)*b,by=other.seat.y+(other.from.y-other.seat.y)*b;
+    if(Math.hypot(ax-bx,ay-by)<50+(v.swerve?24:0)+(other.swerve?24:0)){separate=false;break;}
+  }
+  if(separate)return true;
   const D=distance(v),E=distance(other),duration=dropDuration(v,D),end=dropDuration(other,E)-other.age;
   const point=(w,d,t,total)=>{
     const u=clamp01((t-(w.prep||0))/(total-(w.prep||0)));
@@ -261,7 +270,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   if(!['crouch','jump','downhill'].includes(v.phase)&&(v.leaving||v.age>=v.duration)){
     v.fastDescent=!!(v.userExit||v.quickExit);
     v.waking=v.phase==='sleep';
-    v.prep=v.fastDescent&&v.userExit?.20:v.fastDescent?.20:v.phase==='sleep'?.25:v.phase==='watch'||v.phase==='perch'?.25:.18;
+    v.prep=v.fastDescent?.12:v.phase==='sleep'?.25:v.phase==='watch'||v.phase==='perch'?.25:.18;
     v.exit=v.heading;enter('downhill');v.waiting=false;
   }
   const downhill=v.phase==='downhill';
@@ -274,7 +283,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   }
   // Further to go takes longer.
   const descent=dropDuration(v,D);
-  if(downhill&&v.age>=descent)return null;
+  if(downhill&&v.age>=descent&&(!v.fastDescent||v.motionClock.complete!==false))return null;
   const progress=v.phase==='jump'?v.age/RISE:downhill?clamp01((v.age-v.prep)/(descent-v.prep)):0;
   if(v.phase==='jump')v.heading=v.landing+jumped*smooth((v.age-PUSH*LAUNCH_RATE)/F);
   if(v.phase==='turn'&&!v.street)v.heading=v.landing+jumped+rest*steady(v.age/turning);
@@ -320,7 +329,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   }
   const pivot=v.phase==='turn'?v.heading:null;
   const surface={x:v.from.x,y:v.from.y,dx:(v.seat.x-v.from.x)/(D||1),
-    dy:(v.seat.y-v.from.y)/(D||1),edge:edgeAt(v,D),height:v.height};
+    dy:(v.seat.y-v.from.y)/(D||1),edge:edgeAt(v,D),height:v.height,support:v.support};
   let feet=null;
   if(v.phase==='jump'){
     feet={from:{...v.from,height:0,heading:v.landing},

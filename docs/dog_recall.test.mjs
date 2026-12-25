@@ -15,7 +15,16 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
   assert.ok(b.poses.every(p=>p.sofa==='sleep'));
   const dogs=m.furniture.filter(f=>f.category==='dog'),rigs=dogs.map(d=>makeDogRig(T,d));
   const pads=rigs.map(r=>['front-near','front-far','rear-near','rear-far'].map(n=>r.root.getObjectByName(n+'-hip')));
-  const replay=[],prev=[],priorHeading=[],priorPhase=[],lengths=[],worst={},centers=[],measure={paw:0,body:0,torso:0,center:0,reach:0,seconds:[],exits:[],
+  const soleY=root=>{
+    let low=Infinity;
+    root.traverse(m=>{
+      if(!m.isMesh||!m.layers.mask)return;
+      const a=m.geometry.attributes.position,e=m.matrixWorld.elements;
+      for(let k=0;k<a.count;k++)low=Math.min(low,a.getX(k)*e[1]+a.getY(k)*e[5]+a.getZ(k)*e[9]+e[13]);
+    });
+    return low;
+  };
+  const replay=[],prev=[],priorHeading=[],priorPhase=[],lengths=[],worst={},centers=[],measure={ground:[],paw:0,body:0,torso:0,center:0,reach:0,seconds:[],exits:[],
     translationFloor:b.poses.map(p=>Math.hypot(p.x-p.surface.x,p.y-p.surface.y)/180)};
   let frame=-60;
   function feed(ps){
@@ -26,6 +35,11 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
       if(centers[i])measure.center=Math.max(measure.center,Math.hypot(...c.map((v,j)=>v-centers[i][j])));
       centers[i]=c;
       const r=rigs[i];r.root.position.y=p.elevation||0;r.update(DT,p);r.root.updateMatrixWorld(true);
+      if(frame===0&&p.sofa==='sleep')assert.ok(Math.abs(soleY(r.root)-(p.elevation||0))<=1.5,'sleep contact');
+      if(frame>0&&priorPhase[i]==='downhill'&&!p.sofa){
+        measure.ground[i]=soleY(r.root)-(p.elevation||0);
+        assert.ok(Math.abs(measure.ground[i])<=1.5,'landing contact '+JSON.stringify(measure.ground));
+      }
       const body=r.root.getObjectByName('body'),h=dogs[i].h,w=dogs[i].w;
       const points=[body.localToWorld(new T.Vector3(0,h*.52,0)),
         ...[-.3,.3].map(x=>body.localToWorld(new T.Vector3(x*h,h*.52,0))),

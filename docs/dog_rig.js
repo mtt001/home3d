@@ -1912,6 +1912,10 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     root.updateWorldMatrix(true,true);
     if(pose.surface&&(pose.jump||pose.steps||pose.calledDrop)){
       const s=localMark(pose.surface,pose.rigOrigin),base=root.matrixWorld.elements[13]-(pose.elevation||0);
+      const support=pose.surface.support;
+      const supportX=support? support.x-(pose.rigOrigin?.x||0):0;
+      const supportY=support? support.y-(pose.rigOrigin?.y||0):0;
+      const ca=Math.cos(support?.angle||0),sa=Math.sin(support?.angle||0);
       let lift=0;
       hips.forEach(hip=>hip.traverse(m=>{
         if(!m.isMesh||!m.layers.mask)return;
@@ -1921,7 +1925,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           const wx=x*e[0]+y*e[4]+z*e[8]+e[12],wy=x*e[1]+y*e[5]+z*e[9]+e[13],
             wz=x*e[2]+y*e[6]+z*e[10]+e[14];
           const along=(wx-s.x)*s.dx+(wz-s.y)*s.dy;
-          const floor=base+s.height*smoothstep(s.edge-60,s.edge-8,along);
+          const sx=(wx-supportX)*ca+(wz-supportY)*sa,sz=-(wx-supportX)*sa+(wz-supportY)*ca;
+          const inside=support?Math.min(support.w/2-Math.abs(sx),support.d/2-Math.abs(sz)):0;
+          const floor=base+s.height*(support?smoothstep(-3,0,inside):smoothstep(s.edge-60,s.edge-8,along));
           lift=Math.max(lift,floor-wy);
         }
       }));
@@ -1984,7 +1990,15 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           const y=point.x*e[1]+point.y*e[5]+point.z*e[9]+e[13];
           const z=point.x*e[2]+point.y*e[6]+point.z*e[10]+e[14];
           const along=(x-s.x)*s.dx+(z-s.y)*s.dy;
-          const floor=contactBase+s.height*smoothstep(s.edge-60,s.edge-8,along);
+          const support=pose.surface.support;
+          let height=smoothstep(s.edge-60,s.edge-8,along);
+          if(support){
+            const dx=x-support.x+(pose.rigOrigin?.x||0),dz=z-support.y+(pose.rigOrigin?.y||0);
+            const c=Math.cos(support.angle||0),n=Math.sin(support.angle||0);
+            const inside=Math.min(support.w/2-Math.abs(dx*c+dz*n),support.d/2-Math.abs(-dx*n+dz*c));
+            height=smoothstep(-3,0,inside);
+          }
+          const floor=contactBase+s.height*height;
           lift=Math.max(lift,floor+.2-y);
         }
       });
@@ -2010,18 +2024,32 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         if(coordinatedRecall)l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,1.25);
       });
       clearContact(r);
+      if(coordinatedRecall){
+        const world=new THREE.Matrix4().compose(r.p,r.q,r.s),inv=world.clone().invert();
+        hips.forEach((hip,i)=>{
+          const l=r.locals[parts.indexOf(hip)-1],px=restPaw[i].x-baseHip[i].x,py=h*.401;
+          const pad=new THREE.Vector3(px,-py,0).applyMatrix4(new THREE.Matrix4().compose(l.p,l.q,l.s)).applyMatrix4(world);
+          const dx=pad.x-root.position.x,dz=pad.z-root.position.z,reach=Math.hypot(dx,dz);
+          if(reach<=34.5)return;
+          pad.x=root.position.x+dx*34.5/reach;pad.z=root.position.z+dz*34.5/reach;
+          const goal=pad.applyMatrix4(inv).sub(baseHip[i]);
+          l.p.copy(baseHip[i]);
+          l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,1.25);
+          l.q.setFromUnitVectors(new THREE.Vector3(px,-py*l.s.y,0).normalize(),goal.normalize());
+        });
+      }
       return r;
     };
-    let result=target,full=true,advance=1;
+    let result=target,full=true;
     if(old&&dt>0){
       const prior=pointsAt(old.p,old.q,old.s,old.locals),limit=(coordinatedRecall?180:174)*dt;
       const fits=r=>pointsAt(r.p,r.q,r.s,r.locals).every((p,i)=>p.distanceTo(prior[i])<=limit)&&
-        r.locals.every((l,i)=>l.q.angleTo(old.locals[i].q)<=12*dt);
+        r.locals.every((l,i)=>l.q.angleTo(old.locals[i].q)<= (coordinatedRecall?18:12)*dt);
       result=blend(1);
       if(!fits(result)){
         let lo=0,hi=1;
         for(let i=0;i<14;i++){const t=(lo+hi)/2;if(fits(blend(t)))lo=t;else hi=t;}
-        result=blend(lo);full=false;advance=lo;
+        result=blend(lo);full=false;
       }
     }
     const inv=root.matrixWorld.clone().invert(),parentQ=root.getWorldQuaternion(new THREE.Quaternion()).invert();
@@ -2032,7 +2060,28 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     parts.slice(1).forEach((o,i)=>{
       const l=result.locals[i];o.position.copy(l.p);o.quaternion.copy(l.q);o.scale.copy(l.s);
     });
-    if(pose.motionClock&&(coordinatedRecall||pose.calledDrop))pose.motionClock.advance=advance;
+    if(pose.motionClock&&(coordinatedRecall||pose.calledDrop)){
+      pose.motionClock.advance=1;
+      const actual=pointsAt(result.p,result.q,result.s,result.locals);
+      const goal=pointsAt(target.p,target.q,target.s,target.locals);
+      // Verify the visible sole against the floor as well as the target
+      // skeleton before handing off to walking.
+      body.updateWorldMatrix(true,true);
+      const sole=Math.min(...hips.map(hip=>minLegY(hip)));
+      pose.motionClock.complete=actual.every((p,i)=>p.distanceTo(goal[i])<=3 &&
+        Math.abs(p.y-goal[i].y)<=1.5) &&
+        sole<=root.matrixWorld.elements[13]+1.5;
+    }
+    if(pose.sofa==='sleep'&&pose.surface&&!coordinatedRecall){
+      body.updateWorldMatrix(true,true);
+      const low=minLegY(body),axis=root.matrixWorld.elements[5];
+      const floor=root.matrixWorld.elements[13]+.1;
+      if(axis>1e-6&&Number.isFinite(low)){
+        const dy=floor-low;
+        body.position.y+=dy/axis;
+        result.p.y+=dy;
+      }
+    }
     coordinatedPose=(!coordinatedRecall&&(pose.surface||pose.sofa))||pose.calledDrop||coordinatedRelease>0||!full?result:null;
   }
   function finishPosture(pose,dt,canFold){

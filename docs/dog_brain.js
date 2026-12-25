@@ -1278,11 +1278,12 @@ export function makeDogBrain(model, items, options={}) {
       if(a.visit.phase!=='downhill'&&!a.visit.exitChecked&&(a.visit.userExit||a.visit.quickExit)){
         const v=a.visit,f=items.find(f=>f.id===v.itemId);
         v.exitChecked=true;
+        if(f)v.support={x:f.x,y:f.y,w:f.w,d:f.d,angle:f.angle||0};
         if(f&&['daybed','sofa'].includes(f.category)){
           let best=null,score=Math.hypot(v.from.x-v.seat.x,v.from.y-v.seat.y);
           for(let x=v.seat.x-120;x<=v.seat.x+120;x+=5)for(let y=v.seat.y-120;y<=v.seat.y+120;y+=5){
             const p=playPoint({x,y});
-            if(!p||pointInItem(p.x,p.y,f,20))continue;
+            if(!p||pointInItem(p.x,p.y,f,32))continue;
             const d=Math.hypot(p.x-v.seat.x,p.y-v.seat.y);
             if(d>=score||d<35||agents.some(b=>b!==a&&b.visit&&dist2(p,b.visit.from)<45**2))continue;
             let lip=null,clear=true;
@@ -1294,6 +1295,15 @@ export function makeDogBrain(model, items, options={}) {
             if(clear&&lip!==null){best={p,d,lip};score=d;}
           }
                     if(best){
+            // The grid cell is only a navigation anchor. Move the landing
+            // along the same clear line to the nearest supported stance.
+            for(let trim=8;trim>=2;trim-=2){
+              const p={x:best.p.x+(v.seat.x-best.p.x)*trim/best.d,
+                y:best.p.y+(v.seat.y-best.p.y)*trim/best.d};
+              if(clearFloor(p.x,p.y)&&!pointInItem(p.x,p.y,f,32)){
+                best.p=p;best.d-=trim;best.lip=Math.max(0,best.lip-trim);break;
+              }
+            }
             v.from=best.p;v.run=best.d;v.lip=best.lip;
             v.landing=Math.atan2(v.seat.y-v.from.y,v.seat.x-v.from.x);
             v.newExit=true;
