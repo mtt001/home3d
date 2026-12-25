@@ -45,3 +45,21 @@ test('called descent completes sooner than an ordinary descent',async()=>{
  console.log({normal,called});
  assert.ok(called<normal&&called<=1.1);
 });
+
+test('unrelated layout refresh retains an active user ticket and route',()=>{
+ const s=setup(),d=s.dogs[0],token={user:true};
+ const goal=s.brain.playPoint({x:d.x+30,y:d.y});
+ assert.ok(goal&&s.brain.playMove(d.id,goal,80,token));
+ const chair=s.obs.find(f=>f.category==='chair'||f.category==='armchair');chair.visible=false;
+ const r=updateDogRuntime(s.m,s.brain,s.dogs.map(d=>s.brain.getDogItems().find(x=>x.id===d.id)),s.dogs,s.obs);
+ assert.ok(r.brain.ownsMove(token));assert.ok(r.brain.isPlaying(d.id));
+});
+test('hidden guided dog cannot block another sofa request',()=>{
+ const s=setup();s.brain.setLivingRoom({hour:14,life:true});
+ const [a,b]=s.dogs;
+ s.brain.setGuideRoute(a.id,[{x:a.x,y:a.y},{x:a.x+30,y:a.y}]);
+ a.visible=false;
+ updateDogRuntime(s.m,s.brain,s.brain.getDogItems(),s.dogs,s.obs);
+ assert.ok(s.brain.requestSofa(b.id));
+ assert.equal(s.brain.guiding,false);
+});

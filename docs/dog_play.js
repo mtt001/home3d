@@ -125,7 +125,7 @@ export function createDogPlay(){
     if(action==='search'){
       const d=dogs[turn%dogs.length];
       trail=scentTrail(brain,d.id,requested);
-      if(!trail||!brain.playMove(d.id,trail[0],91))return false;
+      if(!trail||!brain.playMove(d.id,trail[0],91,{layoutSensitive:true}))return false;
       pack=[d];turn++;set('search');return true;
     }
     if(action==='touch'){

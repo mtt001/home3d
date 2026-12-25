@@ -1030,7 +1030,7 @@ export function makeDogBrain(model, items, options={}) {
     const oldPoses=new Map(poses.map(p=>[p.id,{...p}]));
     duet.cancel();
     workout?.stop?.(poses);
-    playEnd(); // Layout edits invalidate interactive play targets.
+    for(const a of agents)if(a.play?.layoutSensitive)playEnd(a.play);
     items = nextItems || [];
     const dogsNow = items.filter(f => f.category === 'dog');
     const byId = new Map(agents.map(a => [a.item.id, a]));
@@ -1054,9 +1054,21 @@ export function makeDogBrain(model, items, options={}) {
     for(const a of agents){
       if(moved.has(a.item.id)||a.item.visible===false){
         a.visit=a.reserved=null;a.path=[];a.pathIndex=0;a.goal=null;
+        if(a.item.visible===false){
+          if(a.play)playEnd(a.play);
+          a.guidePaused=false;a.guideTarget=a.guideRoute=a.chase=null;
+        }
         continue;
       }
       if(a.visit&&supported(a,a.visit)){preserved.add(a);continue;}
+      if(a.visit){
+        a.visit=a.reserved=null;a.path=[];a.pathIndex=0;a.goal=null;
+        if(a.play)playEnd(a.play);
+        continue;
+      }
+      if(!a.visit&&a.play&&(!a.path.length||a.path.slice(a.pathIndex).every(p=>free(cellOf(p))))&&
+        free(cellOf(a.item))){preserved.add(a);continue;}
+      if(a.play)playEnd(a.play);
       a.visit=null;
       if(a.reserved&&supported(a,a.reserved)){preserved.add(a);continue;}
       a.reserved=null;
@@ -1190,7 +1202,7 @@ export function makeDogBrain(model, items, options={}) {
   function requestSofa(id){
     const a=agents.find(d=>d.item.id===id);
     if(a?.nextAction==='pair')duet.cancel();
-    if(!a||!room||room.busy||a.life?.kind==='shelter'||agents.some(d=>held(d)||d.guidePaused||d.guideTarget||d.guideRoute))return;
+    if(!a||!room||room.busy||a.life?.kind==='shelter'||agents.some(d=>d.item.visible!==false&&(held(d)||d.guidePaused||d.guideTarget||d.guideRoute)))return;
     if(a.life)life?.release?.(a);   // he asked: stop keeping him company at the desk, or grooming
     if(bout)endBout();   // a request also ends their own game
     a.chase=null;
@@ -1426,7 +1438,7 @@ export function makeDogBrain(model, items, options={}) {
     }
     family.step(!exercise&&!room?.busy?room?.ownerActivity:null,dt,!!room&&(room.hour>=21||room.hour<6));
     const blocked=exercise||!room||room.busy||bout||routine?.phase==='meal'||
-      agents.some(b=>b.play||b.guidePaused||b.guideTarget||b.guideRoute||b.chase);
+      agents.some(b=>b.item.visible!==false&&(b.play||b.guidePaused||b.guideTarget||b.guideRoute||b.chase));
     if(room?.needs)for(const a of agents){
       a.needs??=Traits.newNeeds?.(a.item.id);
       const near=room.owner&&dist2(room.owner,a.item)<95**2;
@@ -1460,7 +1472,7 @@ export function makeDogBrain(model, items, options={}) {
       if(a.play?.act){pose.activity=a.play.act;pose.actionTime=a.clock-a.play.since;}
       if(!exercise&&workout?.land?.(pose,dt))continue;
       if(a.asked&&!(a.clock<a.want)&&!a.visit&&!a.reserved)a.asked=false;
-      const sofaBlocked=a.asked?exercise||!room||room.busy||bout||agents.some(b=>held(b)||b.guidePaused||b.guideTarget||b.guideRoute):blocked;
+      const sofaBlocked=a.asked?exercise||!room||room.busy||bout||agents.some(b=>b.item.visible!==false&&(held(b)||b.guidePaused||b.guideTarget||b.guideRoute)):blocked;
       if(!a.life&&sofaStep(a,pose,dt,sofaBlocked))continue;
       if(exercise){a.dodge=null;workout.update?.(a,pose,cue,dt,room.onWorkoutBark);continue;}
       if(yieldStep(a,pose,dt))continue;
