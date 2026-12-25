@@ -169,3 +169,33 @@ test('rotation excludes the last clip across dogs even with constant randomness 
     assert.ok(h.stops.length>0);
   } finally {Math.random=random;h.cleanup()}
 });
+
+test('partial decode rotates only available clips and never repeats across dogs', async () => {
+  const h=setup(), random=Math.random;
+  Math.random=()=>.5;
+  try {
+    h.fail('pant-2.mp3'); await h.unlock();
+    let last;
+    for(let i=0;i<24;i++){
+      assert.equal(h.cue('pant',i%2?'狗-1':'狗-2').played,true);
+      const file=h.plays.at(-1).file;
+      assert.notEqual(file,'pant-2.mp3'); assert.notEqual(file,last); last=file;
+    }
+  } finally {Math.random=random;h.cleanup()}
+});
+
+test('all scheduled cues respect the Taipei quiet boundary including delayed third bark', async () => {
+  const h=setup();
+  try {
+    await h.unlock();
+    setClock(()=>new Date('2026-12-21T12:59:59.800Z'));
+    for(const action of ['bark','call','pant','squeak','tug','pet','ready']){
+      const result=h.cue(action);
+      assert.equal(result.played,false,action); assert.match(result.reason,/安靜時間/);
+    }
+    assert.equal(h.plays.length,0);
+    setClock(()=>new Date('2026-12-21T12:59:59.400Z'));
+    assert.equal(h.cue('bark','狗-1',1).played,true);
+    assert.equal(h.cue('bark','狗-1',3).played,false);
+  } finally {h.cleanup()}
+});

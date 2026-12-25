@@ -36,10 +36,18 @@ export function installVoice(ui) {
   };
   const previous = {};
   const choose = (action) => {
-    const options = EXTRA[action].filter(file => file !== previous[action]);
+    const options = EXTRA[action].filter(file => buffers.has(file) && file !== previous[action]);
+    if (!options.length) return null;
     return options[Math.min(options.length - 1, Math.floor(Math.random() * options.length))];
   };
   const BARK_LEVEL = { 'maji-single.mp3': .72, 'maji-double-1.mp3': .55, 'maji-double-2.mp3': .42, 'sara-single.mp3': .65, 'sara-double.mp3': .85 };
+  // Attenuation from decoded mean levels, measured without playback. Never boost.
+  const EXTRA_LEVEL = {
+    'pant.mp3': .50, 'pant-2.mp3': .22, 'pant-3.mp3': .22,
+    'squeak.mp3': .44, 'squeak-41.mp3': .66, 'squeak-42.mp3': .14,
+    'squeak-43.mp3': .89, 'squeak-44.mp3': .70, 'squeak-45.mp3': .86,
+    'squeak-46.mp3': .73, 'squeak-48.mp3': .72
+  };
   const VOICES = { tug: [[0, .62]], pet: [[.74, .6]], ready: [[1.46, .75], [2.33, .99]] };
   const LEVEL = { tug: .7, pet: .55, ready: .5 };
   const buffers = new Map();
@@ -131,17 +139,28 @@ export function installVoice(ui) {
     const double = second ? barkFiles[1] : barkFiles[1 + majiDouble % 2];
     const count = action === 'bark' ? Math.max(1, Math.min(3, Math.trunc(times) || 1))
       : action === 'invite' || action === 'chase' ? (turn % 2 ? 1 : 2) : 1;
+    const extra = EXTRA[action] ? choose(action) : null;
+    if (EXTRA[action] && !extra) return answer(false, '沒有可用且不同於上一段的錄音');
     const required = VOICES[action] ? ['dog_voices.mp3']
-      : EXTRA[action] ? EXTRA[action]
+      : EXTRA[action] ? [extra]
       : count === 1 ? [single] : count === 2 ? [double] : [double, single];
     if (required.some(file => !buffers.has(file))) return answer(false, '聲音錄音尚未載入');
+    // Include the scheduling offset, playback rate and the gap before a third bark.
+    const duration = VOICES[action] ? VOICES[action][whine % VOICES[action].length][1] / (second ? 1.15 : 1)
+      : EXTRA[action] ? Math.min(buffers.get(extra).duration, action === 'pant' ? 1.55 : Infinity)
+      : count === 3 ? buffers.get(double).duration + .12 + buffers.get(single).duration
+      : buffers.get(count === 2 ? double : single).duration;
+    const wall = +clock() + 8 * 3600000;
+    const end = new Date(wall);
+    end.setUTCHours(21, 0, 0, 0);
+    if (wall + (duration + .01) * 1000 >= +end) return answer(false, '🌙 聲音將跨越 21:00 安靜時間');
     const now = performance.now(); if (action !== 'bark' && now - last < 420) return answer(false, '剛叫過'); last = now;
     if (VOICES[action]) {
       const clips = VOICES[action];
       play(buffers.get('dog_voices.mp3'), context.currentTime + .01, clips[whine++ % clips.length], second ? 1.15 : 1, LEVEL[action]);
     } else if (EXTRA[action]) {
-      const file = choose(action);
-      whole(file, context.currentTime + .01, action === 'pant' ? .5 : .7, action === 'pant' ? 1.55 : Infinity);
+      const file = extra;
+      whole(file, context.currentTime + .01, EXTRA_LEVEL[file], action === 'pant' ? 1.55 : Infinity);
       previous[action] = file;
     } else {
       const start = context.currentTime + .01;
