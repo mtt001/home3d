@@ -253,7 +253,7 @@ export function createPlayPose(T,root,parts,legs=null){
         s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=r.wrist||.5;s.out=0;s.thigh=true;
       }else if(r.style==='rest'&&r.thigh&&r.surfaceEligible&&legs?.thighTop){
         s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
-        s.goal.y+=r.legacySeat?4.5:4;
+        s.goal.y+=r.legacySeat?3.3:4;
         // Follow the top of the thigh rather than the hanging forearm.
         legs.thighTop(r.side==='L'?0:1,tb,0,1);
         legs.thighTop(r.side==='L'?0:1,tc,0,.65);
@@ -428,7 +428,7 @@ export function createPlayPose(T,root,parts,legs=null){
         // Preserve the actual pad position through the entire sit/stand blend.
         const scale=limb.palm.getWorldScale(new T.Vector3()).x;
         const actual=limb.palm.getWorldQuaternion(new T.Quaternion());
-        const contact=s.give?contacts.ball:s.rest && (giving || stroking)?null:contacts.face;
+        const contact=s.give?contacts.ball:s.rest&&stroking&&petSupport>0?contacts.face:s.rest && (giving || stroking)?null:contacts.face;
         const anchor=limb.palm.getWorldPosition(new T.Vector3())
           .addScaledVector(contact?contact.clone().applyQuaternion(actual):new T.Vector3(),scale);
         if(s.give)anchor.lerp(s.goal,s.weight**4);
@@ -438,7 +438,7 @@ export function createPlayPose(T,root,parts,legs=null){
           at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
           digits.set(0,1,0).applyQuaternion(s.hand);
           const angle=digits.angleTo(line);
-          const limit=s.thigh?s.limit:s.rest&&giving?Math.PI:s.rest&&stroking?.5+(Math.PI-.5)*petSupport:.5;
+          const limit=s.thigh?s.limit:s.rest&&giving?Math.PI:s.rest&&stroking?.67:.5;
           if(angle<=limit)break;
           wristQ.setFromUnitVectors(digits,line);
           const blend=Math.min(1,s.weight/.02);
