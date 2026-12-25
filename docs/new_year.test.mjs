@@ -404,6 +404,14 @@ test('the fireworks may sound on New Year’s night; the quiet hours stand for e
     assert.ok(!quiet.sound.boom());assert.equal(quiet.started.length,0);
   }
 });
+test('requested daytime preview is audible only until quiet hours',()=>{
+  const day=speaker({ms:at('2026-12-25T14:00:00')});
+  assert.equal(day.sound.launch(),false);
+  day.sound.setPreview(true);assert.equal(day.sound.launch(),true);
+  day.sound.setPreview(false);assert.equal(day.sound.launch(),false);
+  const night=speaker({ms:at('2026-12-25T22:00:00')});
+  night.sound.setPreview(true);assert.equal(night.sound.launch(),false);
+});
 test('many bursts at once are limited',()=>{
   const {sound,started}=speaker({ms:first('00:01:00')});
   for(let i=0;i<50;i++)sound.boom();

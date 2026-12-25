@@ -85,7 +85,7 @@ export function createNewYearGate({load,make,clock=()=>Date.now()+shift}){
       if(ticket&&['cancel','fail','done'].includes(ticket.state))return;
       if(!s)ticket?.fail?.('煙火載入失敗，請再試一次');else s.play(ticket);
     }),
-    stop(){stoppedDay=Math.floor((clock()+2*3600000)/86400000);
+    stop(){if(show?.mode==='live')stoppedDay=Math.floor((clock()+2*3600000)/86400000);
       show?.stop();},
     get show(){return show;},
     get awake(){return !!show?.awake;},

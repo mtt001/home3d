@@ -31,7 +31,7 @@ export const closeShot=t=>t>=8&&Math.floor(t/8)%2===1;
 export const fireworksMaySound=ms=>newYearNight(ms)&&sinceMidnight(ms)>=0&&sinceMidnight(ms)<LIVE.length;
 
 export function createFireworkSound({win=globalThis.window,doc=globalThis.document,now=()=>Date.now()}={}){
-  let ctx=null,out=null,noise=null,muted=false;
+  let ctx=null,out=null,noise=null,preview=false;
   const live=new Set();
   const unlock=()=>{
     const AC=win?.AudioContext||win?.webkitAudioContext;if(!AC)return;
@@ -53,14 +53,14 @@ export function createFireworkSound({win=globalThis.window,doc=globalThis.docume
   const silence=()=>{for(const node of live){try{node.stop();}catch{}}live.clear();};
   const gestures=['pointerup','touchend','click','keydown'];
   const hidden=()=>{if(doc?.hidden)silence();};
-  const onMute=()=>{muted=true;silence();};
+  const onMute=()=>silence();
   const checkSound=()=>{if(!jrtVoiceOn(doc))silence();};
   for(const type of gestures)doc?.addEventListener?.(type,unlock,true);
   doc?.addEventListener?.('visibilitychange',hidden);
   doc?.addEventListener?.('click',checkSound);
   win?.addEventListener?.('mute',onMute);
   if(win?.navigator?.userActivation?.hasBeenActive)unlock();
-  const allowed=()=>!muted&&!doc?.hidden&&jrtVoiceOn(doc)&&fireworksMaySound(now())&&ctx?.state==='running';
+  const allowed=()=>!doc?.hidden&&jrtVoiceOn(doc)&&(fireworksMaySound(now())||preview&&!quietHours(new Date(now())))&&ctx?.state==='running';
   function voice(source,at,peak,attack,length,filter){
     const gain=ctx.createGain(),t=ctx.currentTime+at;
     gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(peak,t+attack);
@@ -83,6 +83,8 @@ export function createFireworkSound({win=globalThis.window,doc=globalThis.docume
   const play=fn=>{if(!allowed()||live.size>24)return false;fn();return true;};
   return {
     silence,
+    setPreview(v){preview=v;},
+    release(){silence();ctx?.close?.();ctx=null;out=null;noise=null;},
     tick:()=>false,
     launch:()=>play(()=>tone('sine',520,1500,0,.035,.25,RISE)),
     // The bang arrives after the light, as from across the valley; then the crackle.
@@ -156,7 +158,7 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
     const side=(close?1385:0)+((k%4)-1.5)*(close?1700:1100)+(rand(k,2)-.5)*250,depth=(rand(k,3)-.5)*500,
       height=(close?14200:9100)+rand(k,4)*(close?250:300);
     s.on=true;s.burst=false;s.t=age;s.c=Math.floor(rand(k,5)*COLOURS.length);
-    s.r=(close?1300:1000)+rand(k,6)*(close?350:400);s.n=perBurst(load.strain);
+    s.r=(close?1300:1500)+rand(k,6)*(close?350:450);s.n=perBurst(load.strain);
     s.x=ux*side+out.x*depth;s.z=uz*side+out.z*depth;s.y=height-9300;
   }
   function step(dt,onBurst){
@@ -213,7 +215,7 @@ function createSign(host,doc){
   return {
     say(text){
       if(text===shown)return;
-      shown=text;el.textContent=text;el.style.fontSize=text.length<3?'clamp(48px, 8vmin, 110px)':'clamp(24px, 4vmin, 44px)';
+      shown=text;el.textContent=text;el.style.top=text.length<3?'32%':'8%';el.style.fontSize=text.length<3?'clamp(48px, 8vmin, 110px)':'clamp(24px, 4vmin, 44px)';
     },
     remove(){el.remove();},
   };
@@ -240,7 +242,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   let gathered=false,arrived=false,request=null,waited=0,tookOver=false,retry=0,ending=null,pendingPlay=null,touched=-1e9,clock=0;
   let approachScene=null;
   let phaseSecond=NaN,phase=null;
-  const note=e=>{if(e?.type==='pointermove'&&!e.buttons&&e.pointerType==='mouse')return;touched=clock;if(mode)cameraReleased=true;};
+  const note=e=>{if(e?.type!=='pointermove'||!e.buttons)return;touched=clock;if(mode)cameraReleased=true;};
   for(const type of ['pointerdown','pointermove','keydown'])win?.addEventListener?.(type,note,{capture:true,passive:true});
   let cameraReleased=false;
   const lean=()=>ctx.windowLean?.();
@@ -268,6 +270,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     if(oldFov!==null){ctx.camera.fov=oldFov;ctx.camera.updateProjectionMatrix?.();oldFov=null;}
   }
   function render(){
+    if(cameraReleased&&clock-touched>20)cameraReleased=false;
     if(!mode||!gathered||tookOver||cameraReleased||!lean()?.together){unframe();return;}
     // During the walk the owner shot can intersect his body and the curtain.
     // Use the sky view until the sill pose is ready.
@@ -283,8 +286,8 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     unframe();ctx.setFestivalNight?.(false);ctx.setFestivalDry?.(false);
     ctx.setShowCurtain?.(false);
     if(blind&&blindVisible!==null){blind.visible=blindVisible;blindVisible=null;}
-    works?.dispose();works=null;sign?.remove();sign=null;sound.silence();
-    if(period!==null){ctx.daylight?.setPeriod(period);period=null;}
+    works?.dispose();works=null;sign?.remove();sign=null;sound.silence();sound.release?.();sound.setPreview?.(false);
+    if(period!==null){if(ctx.daylight?.period==='night')ctx.daylight.setPeriod(period);period=null;}
   }
   // The page's own 關窗, once he is at the sill: pressed any earlier the button would open it again.
   const closeWindow=()=>{if(lean()?.phase==='look')host.querySelector('.window-lean button')?.click();};
@@ -302,6 +305,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   function restore({was,before:b}){
     ending=null;
     if(was==='live'){
+      if(ownerRequestActive(host)||ctx.busy?.()||cameraReleased||!fpv.active)return;
       fpv.setActive(true,{avatar:true});fpv.startScene?.('sleep','主人 → 熄燈睡覺');return;
     }
     if(!b)return;
@@ -311,7 +315,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   }
 
   function play(request){
-    if(mode){request?.done?.();return;}
+    if(mode){cameraReleased=false;touched=-1e9;request?.done?.();return;}
     if(doc?.body?.classList?.contains('journey-active')){request?.fail?.('主人正在外面，回家後再放煙火');return;}
     if(ending){
       if(pendingPlay){pendingPlay.cancel?.();}
@@ -322,6 +326,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     before={active:fpv.active,scene:fpv.ownerScene,eye:ctx.camera.position.clone(),
       target:ctx.controls.target.clone(),turning:ctx.controls.autoRotate};
     begin('demo');t=-DEMO.countdown;ticket=request??null;
+    sound.setPreview?.(true);
     if(blind){blindVisible=blind.visible;blind.visible=false;}
     ctx.setFestivalNight?.(true);ctx.setFestivalDry?.(true);
     if(ticket)ticket.stop=()=>{if(mode==='demo')finish();};
@@ -389,10 +394,10 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     if(!works){
       works=createFireworks({T:ctx.T,scene:ctx.scene,g:ctx.g,cx:ctx.cx,cy:ctx.cy,calm:still});
       // Opened part way through: from the next shell on, none of the missed ones.
-      k=0;while(launchAt(k,length(),still)<t-RISE)k++;
+      k=0;while(launchAt(k,length(),still)<t-RISE-1)k++;
     }
     // A jump of the clock is skipped over, never fired off all at once.
-    while(launchAt(k,length(),still)<t-1)k++;
+    while(launchAt(k,length(),still)<t-1&&!(k===0&&t<1))k++;
     const due=launchAt(k,length(),still);
     if(due<=t&&due<=lastLaunch(length())){works.launch(k++,Math.max(0,t-due),lean()?.phase!=='look'||closeShot(t));sound.launch();}
     works.step(Math.min(dt,.1),sound.boom);
@@ -400,7 +405,10 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
 
   return {
     tick,play,render,
-    stop(){if(mode)finish();},
+    stop(){
+      if(mode==='live'){gathered=false;tookOver=true;}
+      if(mode)finish();
+    },
     /** The dogs stay up: they are not called back to bed. */
     get awake(){return !!mode&&gathered;},
     get needsTick(){return !!mode||!!ending;},
