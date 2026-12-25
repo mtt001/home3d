@@ -119,32 +119,34 @@ export function createArmReach({ THREE, root, parts }) {
     touched.clear();
   }
   // Apply a world-space rotation `q` to `bone` about its own joint, blended by weight.
-  function turn(bone, q, weight = 1) {
+  function turn(bone, q, weight = 1, local = false) {
     if (weight <= 0) return;
     keep(bone);
     bone.parent.getWorldQuaternion(qa);
     qb.copy(qa).invert().multiply(q).multiply(qa).multiply(bone.quaternion);
     if (weight >= 1) bone.quaternion.copy(qb); else bone.quaternion.slerp(qb, weight);
-    bone.updateMatrixWorld(true);
+    if(local)bone.updateWorldMatrix(true,false);
+    else bone.updateMatrixWorld(true);
   }
   // Swing `bone` so its child joint `end` points at world `target`.
-  function aim(bone, end, target, weight) {
+  function aim(bone, end, target, weight, local) {
     at(bone, va); at(end, vb);
     vb.sub(va); vc.copy(target).sub(va);
     if (vb.lengthSq() < 1e-12 || vc.lengthSq() < 1e-12) return;
     qc.setFromUnitVectors(vb.normalize(), vc.normalize());
-    turn(bone, qc, weight);
+    turn(bone, qc, weight, local);
   }
   /**
    * @param {THREE.Vector3} target world point
    * @param {'L'|'R'} side
    * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space), brace (0..1 floor support), run (0..1 jogging arm guide), elbowOut (lateral pole bias), relax (0..1 swivel the elbow round the shoulder–wrist line until the forearm meets the hand; the hand stays put), tuck (0..1 let the elbows hang by the ribs, not behind the back, for handwork close to the chest)
    */
-  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, wristLimits = null, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0, tuck = 0, bend = null, bendWeight = 0, wind = false } = {}) {
+  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, wristLimits = null, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0, tuck = 0, bend = null, bendWeight = 0, wind = false, localSolve = false } = {}) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     result.error = 0; result.reachable = true;
     if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
-    root.updateMatrixWorld(true);
+    if(localSolve)root.updateWorldMatrix(true,false);
+    else root.updateMatrixWorld(true);
     const rootScale = root.getWorldScale(scaleV).x || 1;
     goal.copy(target);
     // Only the supporting palm carries weight through the heel of the
@@ -178,8 +180,8 @@ export function createArmReach({ THREE, root, parts }) {
     solveTwoBone(shoulder, upper, fore, goal, pole, solved, .995 + .004 * brace);
     elbow.set(solved.elbow.x, solved.elbow.y, solved.elbow.z);
     wrist.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);
-    aim(s.arm, s.fore, elbow, weight);
-    aim(s.fore, s.palm, wrist, weight);
+    aim(s.arm, s.fore, elbow, weight, localSolve);
+    aim(s.fore, s.palm, wrist, weight, localSolve);
     if (hand) {
       keep(s.palm);
       s.palm.parent.getWorldQuaternion(qa);
@@ -202,8 +204,9 @@ export function createArmReach({ THREE, root, parts }) {
           }
         }
       }
-      s.palm.updateMatrixWorld(true);
-      if (relax > 0) straightenWrist(s, weight * clampNumber(relax, 0, 1));
+      if(localSolve)s.palm.updateWorldMatrix(true,false);
+      else s.palm.updateMatrixWorld(true);
+      if (relax > 0) straightenWrist(s, weight * clampNumber(relax, 0, 1),localSolve);
       if (wristLimits) limitWrist(s, wristLimits);
     }
     at(s.palm, result.wrist);
@@ -277,7 +280,7 @@ export function createArmReach({ THREE, root, parts }) {
   }
   // A wrist folds when the elbow sits on the wrong side of the hand. The elbow is free to
   // circle the shoulder–wrist line, so pick the point on it that lines the forearm up best.
-  function straightenWrist(s, weight) {
+  function straightenWrist(s, weight, local = false) {
     at(s.arm, shoulder); at(s.fore, elbow); at(s.palm, wrist);
     s.palm.getWorldQuaternion(qd);
     const fingers = vd.set(0, 1, 0).applyQuaternion(qd);
@@ -286,10 +289,11 @@ export function createArmReach({ THREE, root, parts }) {
     out.addScaledVector(axis, -out.dot(axis)).normalize();
     const side = vc.crossVectors(axis, out);
     const angle = Math.atan2(-side.dot(fingers), -out.dot(fingers));
-    turn(s.arm, qc.setFromAxisAngle(axis, clampNumber(angle, -1.4, 1.4) * weight));
+    turn(s.arm, qc.setFromAxisAngle(axis, clampNumber(angle, -1.4, 1.4) * weight),1,local);
     s.palm.parent.getWorldQuaternion(qa);
     s.palm.quaternion.copy(qa.invert().multiply(qd));
-    s.palm.updateMatrixWorld(true);
+    if(local)s.palm.updateWorldMatrix(true,false);
+    else s.palm.updateMatrixWorld(true);
   }
   /** Curl the mitten fingers (MiddleHand) towards the palm face and swing the thumb in. */
   function grip(side, amount, curl = 2.5, roll = 0, opposition = 0, rest = 0, restPulse = 0, restScale = 1) {
@@ -528,13 +532,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const CM_PER_MODEL = 35.1;   // the 170 cm owner is 4.84 model units tall
 
   // Swing `bone` so that its local `axis` points along world direction `dir`.
-  function aimAxis(bone, axis, dir) {
+  function aimAxis(bone, axis, dir, local = false) {
     bone.getWorldQuaternion(qWorld);
     vTmp.copy(axis).applyQuaternion(qWorld);
     qAim.setFromUnitVectors(vTmp, dir);
     bone.parent.getWorldQuaternion(qPar);
     bone.quaternion.copy(qPar).invert().multiply(qAim).multiply(qWorld);
-    bone.updateMatrixWorld(true);
+    if(local)bone.updateWorldMatrix(true,false);
+    else bone.updateMatrixWorld(true);
   }
   // Fit the pitch to each rounded outsole. A fixed ankle-to-toe radius
   // sinks one shoe in plank and lifts the other when raising the heels.
@@ -623,7 +628,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
 
   // Two-bone IK for both legs towards leg[i].target. `w` blends the result over the clip's own legs; a planted
   // foot keeps its heading (`yawK` of the way) while the body turns above it.
-  function solveLegs(w, yawK, facing) {
+  function solveLegs(w, yawK, facing, local = false) {
     const unit = model.matrixWorld.getMaxScaleOnAxis() || 1;
     for (const l of leg) {
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
@@ -635,12 +640,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       solveTwoBone(hipW, upper, fore, l.target, poleW, solved, 0.9995);
       kneeW.set(solved.elbow.x, solved.elbow.y, solved.elbow.z); ankleW.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);
       // aimAxis works in vTmp, so the target directions live in their own vector.
-      aimAxis(l.thigh, l.thighAxis, vDir.copy(kneeW).sub(hipW).normalize());
-      aimAxis(l.shin, l.shinAxis, vDir.copy(ankleW).sub(vTmp2.setFromMatrixPosition(l.shin.matrixWorld)).normalize());
+      aimAxis(l.thigh, l.thighAxis, vDir.copy(kneeW).sub(hipW).normalize(),local);
+      if(local)l.shin.updateWorldMatrix(true,false);
+      aimAxis(l.shin, l.shinAxis, vDir.copy(ankleW).sub(vTmp2.setFromMatrixPosition(l.shin.matrixWorld)).normalize(),local);
       if (w < 0.999) {
         qAim.copy(l.thigh.quaternion); l.thigh.quaternion.copy(l.oldThigh).slerp(qAim, w);
         qAim.copy(l.shin.quaternion); l.shin.quaternion.copy(l.oldShin).slerp(qAim, w);
-        l.thigh.updateMatrixWorld(true);
+        if(local)l.shin.updateWorldMatrix(true,false);
+        else l.thigh.updateMatrixWorld(true);
         ankleW.lerp(l.clip, 1 - w);
       }
       l.foot.position.copy(l.foot.parent.worldToLocal(vTmp.copy(ankleW)));
@@ -1143,13 +1150,22 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (bodyBone) { bodyRest.copy(bodyBone.position); bodyQuatRest.copy(bodyBone.quaternion); }
     if (hipsBone) hipsRest.copy(hipsBone.quaternion);
   }
-  function sit(weight, seatTop, floorY, clock = 0, legs = true, ease = null, own = null) {
+  // Foot controls are independent of the pelvis. Capture their world
+  // positions before moving the body, then refresh them after solving.
+  function refreshLegControls(){
+    for(const l of leg){
+      l.shin.updateWorldMatrix(true,false);
+      l.foot.updateWorldMatrix(true,false);
+    }
+  }
+  function sit(weight, seatTop, floorY, clock = 0, legs = true, ease = null, own = null, local = false) {
     const w = clampNumber(weight, 0, 1);
     if (!ready || !legAxesReady || !bodyBone || w <= 0.001) return false;
     saveRest(); sitSaved = true;
     const planted = sitLast === 1 && w === 1;
     const down = hasStood && w >= sitLast; sitLast = w;
-    root.updateMatrixWorld(true);
+    if(local)refreshLegControls();
+    else root.updateMatrixWorld(true);
     inverseModel.copy(model.matrixWorld).invert();
     vForward.set(0, 0, 1).transformDirection(model.matrixWorld);
     vSide.set(1, 0, 0).transformDirection(model.matrixWorld);
@@ -1160,8 +1176,11 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     bodyBone.position.y += sitLift * w / unit;
     // Going down, leave the standing pelvis and feet gradually, not in one frame.
     if (legs && down) bodyBone.position.addScaledVector(standShift, 1 - w);
-    bodyBone.updateMatrixWorld(true);
-    if (!legs) { root.updateMatrixWorld(true); return true; }
+    if(local){
+      bodyBone.updateWorldMatrix(true,false);
+      for(const l of leg)l.shin.updateWorldMatrix(true,false);
+    }else bodyBone.updateMatrixWorld(true);
+    if (!legs) { if(!local)root.updateMatrixWorld(true); return true; }
     for (const l of leg) {
       l.clip.setFromMatrixPosition(l.foot.matrixWorld);
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
@@ -1203,16 +1222,21 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       }
       // vSide points to his left.
       vTmp.setFromMatrixPosition(bodyBone.matrixWorld).addScaledVector(vSide, -own.hip * cm);
-      bodyBone.position.copy(bodyBone.parent.worldToLocal(vTmp)); bodyBone.updateMatrixWorld(true);
+      bodyBone.position.copy(bodyBone.parent.worldToLocal(vTmp));
+      if(local){
+        bodyBone.updateWorldMatrix(true,false);
+        for(const l of leg)l.shin.updateWorldMatrix(true,false);
+      }else bodyBone.updateMatrixWorld(true);
     }
-    solveLegs(w + (1 - w) * held.w, 0, 0);
+    solveLegs(w + (1 - w) * held.w, 0, 0,local);
     if (down) leg.forEach((l, i) => {
       l.thigh.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][0], (1 - w) * (1 - held.w)));
       l.shin.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][1], (1 - w) * (1 - held.w)));
     });
     for (const l of leg) { l.grounded = false; l.plant.copy(l.target); l.plantYaw = root.rotation.y; l.swing = -1; l.pivotLift = 0; }
     plantReady = true; lastClock = clock;
-    root.updateMatrixWorld(true);
+    if(local)refreshLegControls();
+    else root.updateMatrixWorld(true);
     return true;
   }
   // ---- One knee down (R5). For a low target (a dog's head) the pelvis settles to about 34 cm, the front foot stays where
@@ -1225,7 +1249,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (!ready || !legAxesReady || !bodyBone || w <= 0.001) return false;
     if (!touched) saveRest();
     knelt = side;
-    root.updateMatrixWorld(true);
+    refreshLegControls();
     inverseModel.copy(model.matrixWorld).invert();
     vForward.set(0, 0, 1).transformDirection(model.matrixWorld);
     vSide.set(1, 0, 0).transformDirection(model.matrixWorld);
@@ -1236,12 +1260,15 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     // Initiate the fold at the hip sockets, then solve both legs
     // against their world targets. Body is restored with the gait.
     if (expressive) rotate(bodyBone, X, .17*w);
-    bodyBone.position.y -= lower / unit + (forwardShift ? .18*w : 0); bodyBone.updateMatrixWorld(true);
+    bodyBone.position.y -= lower / unit + (forwardShift ? .18*w : 0);
+    bodyBone.updateWorldMatrix(true,false);
+    for(const l of leg)l.shin.updateWorldMatrix(true,false);
     // Shift the pelvis toward the muzzle while both foot targets remain planted.
     if(forwardShift){
       bodyBone.getWorldPosition(hipW).addScaledVector(vForward,forwardShift*.01*w*unit);
       bodyBone.position.copy(bodyBone.parent.worldToLocal(hipW));
-      bodyBone.updateMatrixWorld(true);
+      bodyBone.updateWorldMatrix(true,false);
+      for(const l of leg)l.shin.updateWorldMatrix(true,false);
     }
     for (let i = 0; i < 2; i++) {
       const l = leg[i];
@@ -1253,12 +1280,12 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         l.target.y += 5 * Math.sin(Math.PI * w);   // he steps back, the shoe does not drag
       }
     }
-    solveLegs(1, 0, 0);
+    solveLegs(1, 0, 0,true);
     // the trailing foot points its toes down
     // The rear ankle rises only ~3.4 cm. Match toe roll to that rise
     // over the 19 cm sole instead of rotating the shoe through the floor.
     rotate(leg[side].foot, X, 0.18 * w);
-    root.updateMatrixWorld(true);
+    refreshLegControls();
     return true;
   }
   // The top of a seated thigh, where a resting hand lies (world point, `lift` cm above the thigh's centre line).
@@ -1420,9 +1447,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const walkFlex = (1 - grip) * (.30 + .16 * Math.max(0, swing) - .05 * Math.max(0, -swing)) + grip * (.26 + .16 * one) + .9 * high;
       const lag = .045 * side * (flat
         ? Math.cos(TAU * phase) * gain : -brisk * level * Math.sin(TAU * phase));
+      // Combine the shoulder's lateral adjustments before updating its subtree.
       const soft = loose * (1 - grip) * idle;
-      const hangClear = expressive ? (.20-.18*figureIdle)*idle*(1-seatedWeight) : 0;
-      const lateral = side*(hangClear-(flat && level > .001 ? .064*level : 0)-.075*soft);
+      const hangClear = expressive ? (.20-.18*figureIdle) * idle * (1 - seatedWeight) : 0;
+      const lateral = side * (hangClear - (flat && level > .001 ? .064 * level : 0) - .075 * soft);
       if (lateral) {
         rotate(upper, Z, lateral);
         upper.updateMatrixWorld(true);
@@ -1657,6 +1685,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
  */
 export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}) {
   const petWrists=[null,null];
+  const petHands=[null,null];
   const root = new THREE.Group();
   root.name = 'avatar-rig';
   root.userData.isAvatar = true;
@@ -1727,6 +1756,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const exX = new THREE.Vector3(), exY = new THREE.Vector3(), exZ = new THREE.Vector3(0, 1, 0);
   let exW = 0;
   let placedAgo = 9;
+  let figureBlend=1, hasLifePose=false;
   let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
   // At the table the hands are busy with bowl and spoon: there he sits down and gets up a little quicker,
   // with the trunk barely leaning. A slower, deeper sit moves the hands too fast or through the table top.
@@ -1737,7 +1767,6 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
   const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
   let legacySeat=false, wasSeated=false;
-  let figureBlend=1, hasLifePose=false;
   const seatPlay = { reaches: [
     { side: 'L', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true },
     { side: 'R', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true }
@@ -1807,6 +1836,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (typeof onError === 'function') onError(error);
   };
 
+  let focusBones=null;
   const findBone = (patterns) => {
     const entries = Object.entries(bones);
     for (const pattern of patterns) {
@@ -1898,6 +1928,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           model.traverse((node) => {
             if (node.isBone) bones[node.name.toLowerCase()] = node;
           });
+          focusBones=null;
           portrait = attachAvatarOutfit({ THREE, normalized, bones, home, cmPerUnit: avatarScale });
           const portraitAsset=await face;
           if(portraitAsset){
@@ -2176,7 +2207,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (home && life?.seat && gait) seatedLife ??= createSeated(THREE, root);
     const sat = seatedLife?.plan(life, dogList, avatarPlanX, avatarPlanY,
       Number.isFinite(yaw) ? yaw : -root.rotation.y, still);
-    if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated), ease, sat?.on ? sat : null);
+    if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated), ease, sat?.on ? sat : null,!life&&!sat?.on&&!play);
     if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
@@ -2249,8 +2280,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if ((crouchT > 0 || seated) && !seatedAnimation) {
       applyFallbackPose({ seated: Boolean(seated), crouched: crouchT > 0, weight: seated ? 1 : smoothStep(crouchT) });
     }
-    const neck = findBone([/^neck$/i, /neck/i]);
-    const head = findBone([/^head$/i, /head/i]);
+    const {neck,head}=focusBones??={neck:findBone([/^neck$/i, /neck/i]),head:findBone([/^head$/i, /head/i])};
     const focusBone = head ?? neck;
     let targetYaw = 0;
     let targetPitch = 0;
@@ -2414,8 +2444,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
 
         // Activity poses retain the original seated support beneath their own reaches.
-        reach.legacySeat=legacySeat;
-        reach.surfaceEligible=(!life&&!sat&&!play)||Math.abs(seatMemo)<20;
+        reach.legacySeat=legacySeat && (seated || !!life || !!sat?.on);
+        reach.surfaceEligible=!life&&!sat?.on&&!play;
+        reach.neutral=Math.abs(seatMemo)<20&&!life&&!sat?.on&&!play;
         gait.thighTop(i, reach.target, reach.legacySeat ? 6.8 : 9.5, SEAT_HAND);
         reach.weight = k; reach.wrist = .5;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
@@ -2431,9 +2462,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Before anything that needs the hands, so that it takes them over from here.
     if (ease.g > 0 && ease.k > 0 && ease.gesture !== 'window' && playPose?.arms) gesture(ease.gesture, ease.g * ease.k);
     if(playPose?.arms)playPose.arms.onFeet=!seated;
-    const risingChair=!seated && !life && !sat?.on && !play;
-    const chairSupport=playNow===seatPlay && Math.abs(seatMemo)<20;
-    playPose?.apply(playNow,chairSupport?(risingChair?'rising':'chair'):'activity');
+    const risingChair=!seated && Math.abs(seatMemo)>0.001 && !life && !sat?.on && !play;
+    const chairSupport = playNow===seatPlay && (risingChair || (!life && !sat?.on && !play && (Math.abs(seatMemo)>0.001 || !!seatArms || legacySeat || Math.abs(seatMemo)<0.001)));
+    playPose?.apply(playNow,chairSupport?(risingChair?'rising':'chair'):'activity',!life&&!sat?.on&&!play&&playNow===seatPlay);
     // Use the same support blend as the torso. The last 0.3 seconds
     // used to uncurl the fingers fully, then snap to the idle grip one
     // frame after exercise vanished. There is only one grip per free hand.
@@ -2462,7 +2493,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     // Ground the animated feet after each moving or lowered pose.
     if (normalized) {
-      root.updateMatrixWorld(true);
+      if((life||sat||play)&&play?.phase!=='give')root.updateMatrixWorld(true);
       const left=footBone('left'),right=footBone('right');
       if (left&&right) {
         const down=gait.kneeling??-1;
@@ -2549,8 +2580,17 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           root.worldToLocal(limb.palm.getWorldPosition(local));
         }
         petWrists[i]=local;
+        const rotation=limb.palm.getWorldQuaternion(new THREE.Quaternion());
+        const last=petHands[i], limit=24*Math.PI/180*smoothDt*60;
+        if(last && last.angleTo(rotation)>limit){
+          rotation.copy(last).slerp(limb.palm.getWorldQuaternion(new THREE.Quaternion()),limit/last.angleTo(limb.palm.getWorldQuaternion(new THREE.Quaternion())));
+          const parent=limb.palm.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+          limb.palm.quaternion.copy(parent.multiply(rotation));
+        }
+        petHands[i]=limb.palm.getWorldQuaternion(new THREE.Quaternion());
       }
-    }else petWrists.fill(null);
+      root.updateMatrixWorld(true);
+    }else {petWrists.fill(null);petHands.fill(null);}
     neckEase ??= Pivot.createNeckEase?.(THREE, head, bones.torso);
     neckEase?.apply(smoothDt, !wasVisible || displacement > 90, Math.max(1, playback || 1));
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
