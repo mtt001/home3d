@@ -144,7 +144,8 @@ export function createArmReach({ THREE, root, parts }) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     result.error = 0; result.reachable = true;
     if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
-    root.updateMatrixWorld(true);
+    // World positions below update their own ancestors. Avoid traversing the entire avatar per solve.
+    root.updateWorldMatrix(true, false);
     const rootScale = root.getWorldScale(scaleV).x || 1;
     goal.copy(target);
     // Only the supporting palm carries weight through the heel of the
