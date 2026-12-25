@@ -54,7 +54,7 @@ export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
     if(ticket.state!=='running')return stop();
     const lost=jobs.find(j=>j.state==='fail');
     if(brain()!==b||dogs.some(id=>!visible(id))||lost)return fail(lost?.reason||'動作中斷，請確認狗狗與家具位置');
-    if(Date.now()>deadline)return fail('等待逾時，請清出通道');
+    if(deadline())return fail('等待逾時，請清出通道');
     const count=jobs.filter(j=>j.state==='done').length;
     if(count===dogs.length){
       if(step.kind==='room'){
@@ -166,7 +166,7 @@ export function dogPet(step,ctx,ticket){
           // No room to kneel here (the table beside him): go to the living room once, as when she
           // cannot reach him. A new command or a stop is not that.
           // A dog still on her way (just called): wait for her instead of giving up.
-          if(game?.state==='fail'&&Date.now()<patience&&ctx.brain?.()?.poses?.some(p=>p.playArrived===false))return later(reach,700);
+          if(game?.state==='fail'&&!patience()&&ctx.brain?.()?.poses?.some(p=>p.playArrived===false))return later(reach,700);
           if(game?.state==='fail'&&!moved)return roomier(game.detail);
           if(game?.state!=='done')return ticket.fail(game?.detail||'摸摸中斷了');
           // He walked off in the middle of it (a tap on the floor): leave him to it.
@@ -175,7 +175,7 @@ export function dogPet(step,ctx,ticket){
           queue.shift();later(pet);
         })();
       }
-      if(Date.now()<until)return later(reach);
+      if(!until())return later(reach);
       if(again)return roomier();
       again=true;come(queue[0],()=>later(pet));
     })();
@@ -192,7 +192,7 @@ export function dogPet(step,ctx,ticket){
       const at=fpv.playOwner;
       if(!at)return ticket.fail('已離開室內');
       if(inLiving(at)&&!busy())return come(queue.length>1?2:queue[0],()=>later(pet));
-      if(Date.now()>limit){halt();return ticket.fail('主人走不到客廳，請先移開通道上的東西');}
+      if(limit()){halt();return ticket.fail('主人走不到客廳，請先移開通道上的東西');}
       later(arrive,200);
     },300);
   }
@@ -202,7 +202,7 @@ export function dogPet(step,ctx,ticket){
   ticket.progress('主人先放下手邊的事');
   (function free(){
     if(!busy())return start();
-    if(Date.now()>limit)return ticket.fail('主人正在忙，請等一下再試');
+    if(limit())return ticket.fail('主人正在忙，請等一下再試');
     later(free,200);
   })();
 }
@@ -276,8 +276,8 @@ export function fetchAfterWalk(step,ctx,ticket){
         if(game.state==='done')ticket.done();else ticket.fail(game.detail||'找球中斷了');
       })();
     }
-    if(Date.now()>deadline)halt();
-    if(Date.now()>deadline)return ticket.fail('主人走不到客廳，請先移開通道上的東西');
+    if(deadline())halt();
+    if(deadline())return ticket.fail('主人走不到客廳，請先移開通道上的東西');
     timer=setTimeout(check,200);
   })();
 }
