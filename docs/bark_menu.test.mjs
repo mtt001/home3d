@@ -198,6 +198,8 @@ test('the page leaves the normal rotation alone', async () => {
     const bark = () => { const result = {}; h.win.dispatchEvent({ type: 'home3d:dog-cue', detail: { id: '狗-1', action: 'bark', times: 1, result } }); return result; };
     bark();
     for (let i = 0; i < 5; i++) { h.tap('叫一聲'); h.run(); }
+    assert.equal(bark().reason, '正在試聽叫聲');   // the dogs' own sounds stay out of a test
+    h.win.dispatchEvent({ type: 'home3d:dog-clip-stop' });   // by itself this ends with the recording
     await new Promise(ok => setTimeout(ok, 430));
     assert.equal(bark().played, true);
     assert.deepEqual([h.plays[0].file, h.plays.at(-1).file], dogVoiceCuts.single.slice(0, 2));
