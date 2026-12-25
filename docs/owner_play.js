@@ -289,8 +289,10 @@ export function createPlayPose(T,root,parts,legs=null){
         s.supportWrist=1-(r.armRest||0);
         // The two forearms approach their thighs at different angles.
         // Tilt about the palm's lateral axis while keeping its pad target.
-        const tilt=(r.side==='L'?13:23)*Math.PI/180;
-        s.hand.multiply(q.setFromAxisAngle(tc.set(1,0,0),-tilt*s.supportWrist));
+        const tilt=(r.side==='L'?13:23.25)*Math.PI/180;
+        s.hand.multiply(q.setFromAxisAngle(tc.set(1,0,0),-tilt*s.supportWrist*r.weight**3));
+        s.goal.y+= (r.side==='R'?.34:0)*s.supportWrist*r.weight**3;
+        s.goal.y+= 6*clearance*s.supportWrist;
       }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&legs?.thighTop){
         if(chairMode){
           s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
