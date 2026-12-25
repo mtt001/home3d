@@ -266,7 +266,10 @@ export function createFormView() {
     // A shortened boom must come down with its distance. Keeping the
     // original height puts the lens over his head in a narrow room.
     const horizontal=radius*Math.cos(pitch)*fraction;
-    const height=Math.min(radius*Math.sin(pitch)+rise, horizontal*mix(.48,.72,flat));
+    // Shoulder rolls need the higher view of the hands and shoulders.
+    const rollLift=high*Math.min(105,(1-fraction)*radius*.85);
+    const height=high ? radius*Math.sin(pitch)+rise+rollLift :
+      Math.min(radius*Math.sin(pitch)+rise, horizontal*mix(.48,.72,flat));
     return {dx:tx+ray.dx*fraction, dz:tz+ray.dz*fraction, y:Math.min(246,targetY+height)};
   }
   // Pick the furniture correction for this move from where the shot will settle.
