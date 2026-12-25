@@ -287,9 +287,10 @@ export function createPlayPose(T,root,parts,legs=null){
         // Swivel the elbow around the shoulder–wrist line to align the
         // forearm with the supported palm. Keep the pad fixed on the thigh.
         s.supportWrist=1-(r.armRest||0);
+        // The two forearms approach their thighs at different angles.
+        // Tilt about the palm's lateral axis while keeping its pad target.
         const tilt=(r.side==='L'?13:23)*Math.PI/180;
         s.hand.multiply(q.setFromAxisAngle(tc.set(1,0,0),-tilt*s.supportWrist));
-        
       }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&legs?.thighTop){
         if(chairMode){
           s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
