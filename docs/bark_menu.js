@@ -81,17 +81,17 @@ export function createWatch(win, say, later = setTimeout, clear = clearTimeout) 
       let heard = false, why = '', open = true;
       const cue = ({ detail }) => {
         if (!detail || !s.want.includes(detail.action || detail.kind)) return;
-        const result = detail.result ??= { played: false, reason: '' };
-        // jrt_voice.js answers after this listener, in the same turn.
+        // jrt_voice.js writes its answer on the cue, in the same turn: read it after that.
         later(() => {
-          if (!open) return;
+          const result = detail.result;
+          if (!open || !result) return;
           if (result.played) { heard = true; say(s, '🔊 聽到：' + heardText(detail)); }
           else if (result.reason && result.reason !== '剛叫過') { why = result.reason; if (!heard) say(s, '🔇 ' + why); }
           if (s.last ? s.last(detail) : result.played) stop();
         }, 0);
       };
-      win.addEventListener('home3d:dog-cue', cue, true);
-      win.addEventListener('home3d:dog-meal-voice', cue, true);
+      win.addEventListener('home3d:dog-cue', cue);
+      win.addEventListener('home3d:dog-meal-voice', cue);
       const timer = later(() => {
         const t = ticket();
         stop();
@@ -99,8 +99,8 @@ export function createWatch(win, say, later = setTimeout, clear = clearTimeout) 
       }, s.wait * 1000);
       stop = () => {
         open = false; clear(timer); stop = () => {};
-        win.removeEventListener('home3d:dog-cue', cue, true);
-        win.removeEventListener('home3d:dog-meal-voice', cue, true);
+        win.removeEventListener('home3d:dog-cue', cue);
+        win.removeEventListener('home3d:dog-meal-voice', cue);
       };
     }
   };

@@ -178,8 +178,11 @@ export function installVoice(ui) {
     wanted = enabled = true; paint(); remember();
   };
   const cue = (event) => {
-    const { id, action, result, times = 3 } = event.detail || {};
-    const answer = (played, reason = '') => { if (result) Object.assign(result, { played, reason }); };
+    const detail = event.detail || {};
+    const { id, action, times = 3 } = detail;
+    // The answer goes on the cue itself, so that any listener (the 「狗叫」 page) can read what happened.
+    const result = detail.result ||= { played: false, reason: '' };
+    const answer = (played, reason = '') => { Object.assign(result, { played, reason }); };
     if (quietHours()) return answer(false, '🌙 21:00–06:00 安靜時間，狗狗不叫');
     if (!wanted) return answer(false, '叫聲已關閉：到「狗狗互動」打開 🔊 叫聲');
     if (!enabled || !context) return answer(false, '聲音還沒開：先點一下畫面，再說一次');
@@ -230,8 +233,7 @@ export function installVoice(ui) {
     // Every phase change or interruption stops all previously scheduled meal sources.
     stopMeal();
     if (!['hungry', 'whine'].includes(detail.kind)) return;
-    // Only a listener that asks (the 「狗叫」 page) is told why nothing sounded.
-    const answer = (played, reason = '') => { if (detail.result) Object.assign(detail.result, { played, reason }); };
+    const answer = (played, reason = '') => { Object.assign(detail.result ||= {}, { played, reason }); };
     if (quietHours()) return answer(false, '🌙 21:00–06:00 安靜時間，狗狗不叫');
     if (!wanted) return answer(false, '叫聲已關閉');
     if (!enabled || context?.state !== 'running' || document.hidden) return answer(false, '聲音還沒開：先點一下畫面');

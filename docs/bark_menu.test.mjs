@@ -23,15 +23,15 @@ function element(tag = 'div') {
   };
   return el;
 }
-// A window with real capture order, a clock that is stepped by hand, and jrt_voice.js on it.
+// A window with listeners in the order they were added, a clock that is stepped by hand, and jrt_voice.js on it.
 async function setup({ dog = 0, clock = DAY, muted = false } = {}) {
   const saved = new Map(['window', 'document', 'fetch', 'localStorage'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
   const listeners = [], docEvents = {}, plays = [], notices = [], sent = [], pressed = [], timers = [];
   let now = 0, id = 0, choice = dog, stored = muted ? 'off' : 'on';
   const win = {
-    addEventListener(type, f, capture = false) { listeners.push({ type, f, capture }); },
+    addEventListener(type, f) { listeners.push({ type, f }); },
     removeEventListener(type, f) { const i = listeners.findIndex(l => l.type === type && l.f === f); if (i >= 0) listeners.splice(i, 1); },
-    dispatchEvent(e) { for (const l of listeners.filter(l => l.type === e.type).sort((a, b) => b.capture - a.capture)) l.f(e); },
+    dispatchEvent(e) { for (const l of listeners.filter(l => l.type === e.type)) l.f(e); },
     AudioContext: class {
       state = 'suspended'; currentTime = 0; destination = {};
       async resume() { this.state = 'running'; }
