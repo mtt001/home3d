@@ -303,6 +303,7 @@ export function createFormView() {
   function frame(normal, {state,dt,point,yaw,orbit,clip,dislike,aspect=4/3,still=false,
       boxes,origin,dogs,tan=Math.tan(73*Math.PI/360)}) {
     cut=false;
+    let solid;const standing=()=>solid??=boxes();   // read once a frame at most
     // A wall-shortened automatic orbit can miss the entire floor pose.
     // Always yield to an explicit orbit, pan or zoom.
     const steered=!!orbit&&(orbit.yaw||orbit.pitch||orbit.panX||orbit.panY||orbit.scale!==1);
@@ -319,7 +320,7 @@ export function createFormView() {
     // viewer has moved the camera: their adjustment stays on the same shot.
     const key=state?.move+':'+mode;
     if (active && boxes && state.move && key!==chosen && !steered) {
-      const found=choose({point,yaw,orbit,clip,aspect,origin,boxes:boxes(),dogs,tan},state.move,
+      const found=choose({point,yaw,orbit,clip,aspect,origin,boxes:standing(),dogs,tan},state.move,
         fresh?[side,-side]:[side]);
       chosen=key; side=found.side; goal={turn:found.turn,reach:found.reach,rise:found.rise};
       // Nothing is on screen yet: the way in eases by itself.
@@ -334,7 +335,7 @@ export function createFormView() {
       const floor=state.move==='yoFloor'? .4 : pose.hands.some(h=>h.floor>0) ? limit01((pose.pf+11)/82) : 0;
       const depth=mix(state.move==='hipFront'?(mode==='front'?61:37):state.move==='lunge'?29:state.move==='heelDig'?20:8,79,floor);
       const want=mode==='side'?Math.PI/2:mode==='coach'?3*Math.PI/4:mode==='front'?Math.PI:mix(profile.has(state.move)?1.69:frontal.has(state.move)?2.70:2.10,1.59,floor);
-      jump=!still&&crowded({point,yaw,orbit,clip,aspect,boxes,origin},original,shortest(side*want-yaw-orbit.yaw-original),f.x*depth,f.y*depth,floor,normal);
+      jump=!still&&!steered&&crowded({point,yaw,orbit,clip,aspect,boxes:boxes&&standing,origin},original,shortest(side*want-yaw-orbit.yaw-original),f.x*depth,f.y*depth,floor,normal);
       if (jump) { flat=floor; ahead=depth; angle=turning=side*want; blend=1; now={...goal}; mid={...goal}; }
     }
     cut=jump;
