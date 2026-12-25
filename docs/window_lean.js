@@ -5,7 +5,7 @@ import {command,distance,afterReceipt} from './command_feedback.js';
 import {advanceOwner} from './owner_play.js';
 import {createNav} from './fpv_nav.js';
 import {findMapPath} from './fpv_map_path.js';
-import {createWindowTogether,CAMERA as TOGETHER} from './window_together.js';
+import {createWindowTogether,CAMERA as TOGETHER,OUT_OF_SHOT} from './window_together.js';
 
 export const WINDOW_SPECS = {
   // Owner photo 2026-12-17 (living window): dark-bronze aluminium, left sash frosted, right sash clear,
@@ -358,7 +358,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   const gesture = {reaches: [], lean: 0};
   // 一起看窗外: the dogs come to his feet; he stands rather than leans, and the camera stays outside his head.
   const beside = createWindowTogether({T, g, brain: () => getBrain?.(), groups, cx, cy});
-  let together = false, walkingView = false, composed = false;
+  let together = false, walkingView = false, composed = false, inShot = false;
   // Once the viewer steers, leave the view in their hands for this visit.
   const steer = () => { composed = false; };
   canvas?.addEventListener?.('pointerdown', steer);
@@ -460,7 +460,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     const goal = planOf(spec.approach.along, spec.approach.inset), stand = planOf(spec.reachAt.along, spec.reachAt.inset);
     // Plan with the furniture the owner moves aside (see spec.moveAside).
     const items = getItems() || [];
-    asideById = withDogs ? new Map() : windowMoves(items, spec, g, isFurnitureLocked);
+    asideById = windowMoves(items, spec, g, isFurnitureLocked);
     const movedNav = createNav(M, () => items.map(moved));
     movedNav.refresh();
     const homeNav = createNav(M, () => items); homeNav.refresh();
@@ -506,7 +506,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   function openWindow(t) {
     task=t;
     t.stop=()=>{reopen=false;close();};
-    if(seq.busy){reopen=true;close();return;}
+    if(seq.busy){reopen=!(together&&!seq.closing);close();return;}   // 關窗 on the way to 一起看窗外 only closes
     start();
     if(!seq.busy)t.fail(chairShown?'家具復位中，請稍候':'主人走不到窗邊，請移開障礙物');
   }
@@ -615,14 +615,20 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     gesture.lean = together ? s.lean * .2 : s.lean;
     if (together) { if (seq.closing) beside.end(); else beside.update(dt, s, gesture, actor.position); }
     else gesture.bend = 0;
-    fpv.setPlayActor({position: actor.position, walking: actor.walking, gesture});
+    fpv.setPlayActor({position: actor.position, walking: actor.walking, gesture, ownShot: inShot});
     if (s.eye && eyeWanted && !together) enterEye(); else if (eyeOn) leaveEye();
     sync();
   }
   function render() {
     // The walk camera updates earlier in the frame. Keep the walk HUD and owner
     // position while showing the composed third-person picture until steered.
-    if (walkingView && composed && together && seq.busy && !eyeOn) {
+    // While he walks there or away the walk camera goes with him.
+    const shot = walkingView && composed && together && seq.busy && !eyeOn && !['walk','leave'].includes(seq.phase);
+    if (shot !== inShot) {
+      inShot = shot;
+      for (const id of OUT_OF_SHOT) { const chair = groups.get(id); if (chair) chair.visible = !shot; }
+    }
+    if (shot) {
       const c=TOGETHER,p=planOf(c.along,c.inset),q=planOf(c.target.along,c.target.inset);
       camera.position.set(p.x-cx,c.height,p.y-cy);
       camera.lookAt(q.x-cx,c.target.height,q.y-cy);

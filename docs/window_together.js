@@ -4,9 +4,11 @@
 const IDS=['狗-1','狗-2'];
 // Either side of the lean spot (along 150), close to the wall. `from` leads past the two sides of the
 // armchair moved aside for the window; the grid still has that corner as furniture.
-export const PLACES=[{id:'狗-1',along:137,inset:45,from:{along:130,inset:82}},{id:'狗-2',along:166,inset:30,from:{along:170,inset:82}}];
+export const PLACES=[{id:'狗-1',along:119,inset:52,from:{along:76,inset:82}},{id:'狗-2',along:179,inset:52,from:{along:177,inset:82}}];
 export const STROKE={every:7,time:4};
-export const CAMERA={along:-15,inset:103,height:100,target:{along:150,inset:27,height:95}};
+// From over the table. The two chairs are left out of this shot (window_lean.js): their backs would hide both dogs.
+export const CAMERA={along:45,inset:200,height:140,target:{along:152,inset:20,height:88}};
+export const OUT_OF_SHOT=['客廳-1','客廳-3'];
 const ramp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 
 /** g: windowGeometry. brain(): the dog brain. groups: id → dog rig. */
@@ -22,12 +24,12 @@ export function createWindowTogether({T,g,brain,groups,cx,cy}){
     end(true);on=true;clock=0;next=3;turn=0;stroke=null;
     for(const place of PLACES){
       const token={},entry=b.playPoint(spot({along:place.from.along,inset:150}));
-      const way=[spot(place.from),spot(place)];
-      // Reach the corridor on the clearance grid before taking the last steps to the sill.
-      if(entry&&b.playEnter(place.id,entry,way,85,token))dogs.push({place,token,entry,sat:false});
+      if(send(b,place,entry,token))dogs.push({place,token,entry,sat:false});
     }
     return dogs.length>0;
   }
+  // Reach the corridor on the clearance grid before taking the last steps to the sill.
+  const send=(b,place,entry,token)=>!!entry&&b.playEnter(place.id,entry,[spot(place.from),spot(place)],85,token);
   // Back to open floor on their own feet; `now` hands them straight back to the brain.
   function end(now=false){
     const b=brain();on=false;stroke=null;
@@ -66,6 +68,8 @@ export function createWindowTogether({T,g,brain,groups,cx,cy}){
     if(!on||!b)return;
     clock+=dt;
     for(const d of dogs){
+      // The game he was in when this was asked lets go of both dogs as it ends: call them again.
+      if(!d.sat&&clock<2.5&&!b.ownsMove(d.token)&&!b.isPlaying(d.place.id))send(b,d.place,d.entry,d.token={});
       if(d.sat||!b.ownsMove(d.token))continue;
       const p=b.poses.find(x=>x.id===d.place.id),to=spot(d.place);
       if(p.playArrived&&Math.hypot(p.x-to.x,p.y-to.y)<12){d.sat=true;b.playPose(d.token,{state:'sit',heading:outward});}
