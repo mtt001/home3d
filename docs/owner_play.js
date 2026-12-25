@@ -51,7 +51,7 @@ export function createPlayPose(T,root,parts,legs=null){
   const contacts={face:new T.Vector3(...PALM_FACE),pinch:new T.Vector3(...FINGER_PINCH),ball:new T.Vector3(...BALL_GRIP)};
   // At most one request per hand; reused every frame.
   const slots=[0,1].map(()=>({goal:new T.Vector3(),hand:new T.Quaternion(),side:'R',weight:0,contact:null,oriented:false,grip:0,rest:false,out:0}));
-  const thighResult=new T.Quaternion();
+  const thighResult=new T.Quaternion(),chairPole=new T.Vector3();
   const thighBases={L:Array.from({length:3},()=>new T.Quaternion()),R:Array.from({length:3},()=>new T.Quaternion())};
   function resetThigh(limb,base){
     limb.arm.quaternion.copy(base[0]);
@@ -286,7 +286,10 @@ export function createPlayPose(T,root,parts,legs=null){
         s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=Math.PI;s.out=0;s.thigh=true;s.surface=true;
         // Swivel the elbow around the shoulder–wrist line to align the
         // forearm with the supported palm. Keep the pad fixed on the thigh.
-        s.supportWrist=true;
+        s.supportWrist=1-(r.armRest||0);
+        const tilt=(r.side==='L'?13:23)*Math.PI/180;
+        s.hand.multiply(q.setFromAxisAngle(tc.set(1,0,0),-tilt*s.supportWrist));
+        
       }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&legs?.thighTop){
         if(chairMode){
           s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
@@ -437,10 +440,13 @@ export function createPlayPose(T,root,parts,legs=null){
         limb.palm.getWorldQuaternion(restQ).slerp(s.hand,s.weight);
         s.hand.copy(restQ);opts.weight=1;opts.contact=contacts.face;
       }
-      opts.relax=s.thigh?(s.supportWrist?s.weight:s.surface?0:s.weight):s.rest&&giving?0:stroking?.48*(s.rest?1-petSupport:1):0;
+      opts.relax=s.thigh?(s.supportWrist?0:s.surface?0:s.weight):s.rest&&giving?0:stroking?.48*(s.rest?1-petSupport:1):0;
       // Keep the free elbow below the shoulder and slightly outside the thigh.
       // A fixed world-space pole avoids changing sides near full reach.
-      if(s.rest && giving){
+      if(s.supportWrist){
+        chairPole.set(0,-1,0).applyQuaternion(s.hand);
+        opts.bend=chairPole;opts.bendWeight=s.supportWrist;
+      }else if(s.rest && giving){
         tc.copy(right).multiplyScalar(-.32).addScaledVector(up,-1).addScaledVector(forward,-.18);
         opts.bend=tc;opts.bendWeight=.8;
       }else if(s.rest && stroking){
@@ -497,33 +503,6 @@ export function createPlayPose(T,root,parts,legs=null){
           s.hand.premultiply(q);
           if(thighLimb)resetThigh(thighLimb,thighBase);
           s.error=arms.reachTo(anchor,s.side,opts).error;
-        }
-        if(s.supportWrist){
-          // After the elbow has swivelled, swing the palm only by the
-          // remaining wrist excess. Rotate about the contact pad and lift
-          // enough to keep the distal pads above the thigh tangent.
-          at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
-          digits.set(0,1,0).applyQuaternion(s.hand);
-          const angle=digits.angleTo(line), limit=.5;
-          if(angle>limit){
-            const swing=new T.Quaternion().setFromUnitVectors(digits,line);
-            const amount=(1-limit/angle)*s.weight;
-            const turn=new T.Quaternion().identity().slerp(swing,amount);
-            legs.thighTop(s.side==='L'?0:1,tb,0,1);
-            legs.thighTop(s.side==='L'?0:1,tc,0,.65);
-            tb.sub(tc).normalize();
-            const normal=new T.Vector3(0,1,0).addScaledVector(tb,-tb.y).normalize();
-            let lift=0;
-            for(const chain of limb.fingers){
-              if(!chain[2])continue;
-              const offset=chain[2].getWorldPosition(new T.Vector3()).sub(anchor);
-              lift=Math.max(lift,offset.dot(normal)-offset.clone().applyQuaternion(turn).dot(normal));
-            }
-            anchor.addScaledVector(normal,lift);
-            s.hand.premultiply(turn);
-            if(thighLimb)resetThigh(thighLimb,thighBase);
-            s.error=arms.reachTo(anchor,s.side,opts).error;
-          }
         }
         if(s.thigh&&!s.surface){
           for(let n=0;n<4;n++){
