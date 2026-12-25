@@ -2398,17 +2398,20 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (!play && playPose && gait && sitE > 0.02 && !crouched && exK < 0.001) {
       // Hands rest on the thighs while seated; they let go early when he stands up.
       // Brace on thighs or arm rests before landing and hold through push-off.
-      const k = sitE;
+      const k = life ? (expressive ? smoothStep((sitE-.22)/.68) : smoothStep((sitE-.3)/.7)) : sitE;
       // A chair with arm rests (seatArms = { half, top } in cm): the hands move from the thighs onto the rests, elbows down.
       if (seatArms && Number.isFinite(seatArms.half) && Number.isFinite(seatArms.top)) { armRest.half = seatArms.half; armRest.top = seatArms.top; }
       armsT += ((seated && seatArms && Number.isFinite(seatArms.half) && Number.isFinite(seatArms.top) ? 1 : 0) - armsT) * (1 - Math.exp(-smoothDt * 6));
       for (let i = 0; i < 2; i++) {
         const reach = seatPlay.reaches[i];
         // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
-        gait.thighTop(i, reach.target, 13.3, SEAT_HAND);
-        seatTmp.set(i ? 1 : -1, 0, 0).applyQuaternion(root.quaternion);
-        reach.target.addScaledVector(seatTmp, .5);
-        reach.weight = k; reach.wrist = .55;
+        reach.thigh = !life;
+        gait.thighTop(i, reach.target, life ? 6.8 : 13.3, SEAT_HAND);
+        if (!life) {
+          seatTmp.set(i ? 1 : -1, 0, 0).applyQuaternion(root.quaternion);
+          reach.target.addScaledVector(seatTmp, .5);
+        }
+        reach.weight = k; reach.wrist = life ? .5 : .55;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
         if (armsT > 0.01) {
           root.worldToLocal(seatTmp.copy(reach.target));
