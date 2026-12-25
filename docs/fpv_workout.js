@@ -516,8 +516,19 @@ export function createFormView() {
       const start={x:(origin?.x??0)+base.dx,y:base.y,z:(origin?.z??0)+base.dz};
       const blocked=boxes&&origin&&travel>0&&cachedBoxes.some(box=>
         ViewChoice.boxEntry(box,start,dx/travel,dy/travel,dz/travel)<travel);
-      if(wall<1||blocked) {
+      if(buttonPending && !viewerTaken){
         blockedTime+=elapsed;
+        const dx=desired.dx-base.dx,dy=desired.y-base.y,dz=desired.dz-base.dz;
+        const length=Math.hypot(dx,dy,dz);
+        const crosses=length>1 && cachedBoxes.some(b=>
+          ViewChoice.boxEntry(b,start,dx/length,dy/length,dz/length)<length);
+        const end={x:desired.dx+(origin?.x??0),y:desired.y,z:desired.dz+(origin?.z??0)};
+        const inside=cachedBoxes.some(b=>end.x>b.min.x&&end.x<b.max.x&&end.y>b.min.y&&end.y<b.max.y&&end.z>b.min.z&&end.z<b.max.z);
+        if(blockedTime>=.3 && crosses && !inside){
+          Object.assign(result,desired);cut=true;buttonPending=false;blockedTime=0;
+        }
+      }
+      if(!cut && (wall<1||blocked)) {
         // An explicit view change may cut to a clear endpoint after a stalled
         // route. Never cut once the viewer has steered this move.
         if(blockedTime>=.3 && buttonPending && !viewerTaken &&
@@ -526,8 +537,7 @@ export function createFormView() {
           Object.assign(result,desired);cut=true;blockedTime=0;buttonPending=false;
         } else Object.assign(result,base);
       } else {
-        blockedTime=0;
-        if(Math.hypot(desired.dx-result.dx,desired.y-result.y,desired.dz-result.dz)<1) buttonPending=false;
+        if(blockedTime>=3) { buttonPending=false; blockedTime=0; }
       }
     }
     // When a cabinet hides the mat during an automatic move, try a nearby
