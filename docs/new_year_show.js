@@ -269,7 +269,10 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   }
   function render(){
     if(!mode||!gathered||tookOver||cameraReleased||!lean()?.together){unframe();return;}
-    const close=lean()?.phase==='look'&&closeShot(t),{camera,cx,cy}=ctx,eye=close?closeEye:shotEye,aim=close?closeAim:shotAim;
+    // During the walk the owner shot can intersect his body and the curtain.
+    // Use the sky view until the sill pose is ready.
+    const approaching=lean()?.phase!=='look';
+    const close=approaching||closeShot(t),{camera,cx,cy}=ctx,eye=close?closeEye:shotEye,aim=close?closeAim:shotAim;
     const fov=close?20:65;
     if(oldFov===null)oldFov=camera.fov??45;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix?.();}
@@ -391,7 +394,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     // A jump of the clock is skipped over, never fired off all at once.
     while(launchAt(k,length(),still)<t-1)k++;
     const due=launchAt(k,length(),still);
-    if(due<=t&&due<=lastLaunch(length())){works.launch(k++,Math.max(0,t-due),lean()?.phase==='look'&&closeShot(t));sound.launch();}
+    if(due<=t&&due<=lastLaunch(length())){works.launch(k++,Math.max(0,t-due),lean()?.phase!=='look'||closeShot(t));sound.launch();}
     works.step(Math.min(dt,.1),sound.boom);
   }
 

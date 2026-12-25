@@ -36,6 +36,18 @@ test('stop suppresses automatic retries across midnight until morning',async()=>
   assert.equal(stops,1);assert.equal(ticks,2);
   ms=at('2027-12-31T23:55:00');gate.tick(1);assert.equal(ticks,3);
 });
+test('night key remains stopped through 05:59 Taipei and resets at 06:00',async()=>{
+  let ms=eve('21:59:00'),ticks=0;
+  const show={needsTick:false,tick(){ticks++;},stop(){}};
+  const gate=createNewYearGate({clock:()=>ms,load:async()=>({}),make:()=>show});
+  gate.stop();
+  for(const time of [eve('22:00:00'),eve('23:50:00'),first('00:05:00')]){
+    ms=time;gate.tick(1);
+  }
+  assert.equal(ticks,0);
+  assert.equal(Math.floor((first('06:00:00')+7200000)/86400000),
+    Math.floor((first('05:59:00')+7200000)/86400000)+1);
+});
 
 // ---------- clock and timetable ----------
 test('phases at the opening times, the same in any time zone',()=>{

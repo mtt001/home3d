@@ -62,6 +62,7 @@ export function nightRow(ms,row,offset=shift){
  * `load` imports new_year_show.js, `make(module)` builds the show.
  */
 export function createNewYearGate({load,make,clock=()=>Date.now()+shift}){
+  // UTC + 2 hours reaches midnight at 06:00 Taipei (UTC + 8).
   let show=null,age=1,first=false,stoppedDay=null;
   const need=demand(async()=>{const m=await load();if(!m)return null;show=make(m);first=!!show;return show;});
   return {
