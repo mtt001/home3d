@@ -22,6 +22,18 @@ function beside(b,first,second){
   return second;
 }
 
+// A time limit that counts only while the household moves: not through 暫停, nor while the page is away
+// (timers there are held back, so one late check counts as a second at most). Returns true once it is up.
+export function limit(ms,ctx){
+  let left=ms,last=Date.now();
+  return ()=>{
+    const now=Date.now();
+    if(!globalThis.document?.hidden&&ctx.stage?.dataset?.homePaused===undefined)left-=Math.min(1000,now-last);
+    last=now;
+    return left<0;
+  };
+}
+
 export function dogCome(step,ctx,ticket){
   const {visible=()=>true}=ctx,dogs=step.dog===2?ids:[ids[step.dog]];
   if(ctx.play?.game?.phase)ctx.play.game.stop();
@@ -46,7 +58,7 @@ export function dogCome(step,ctx,ticket){
   ticket.stop=()=>{clearTimeout(timer);release();};
   const fail=reason=>{ticket.stop();ticket.fail(reason);};
   if(jobs.some(j=>!j))return fail('找不到安全路線，請確認通道');
-  const deadline=Date.now()+30000;
+  const late=limit(30000,ctx);
   function check(){
     if(ticket.state!=='running')return;
     for(const j of jobs){
@@ -63,7 +75,7 @@ export function dogCome(step,ctx,ticket){
       setTimeout(release,9000);
       return;
     }
-    if(Date.now()>deadline)return fail('等待逾時，請清出通道');
+    if(late())return fail('等待逾時，請清出通道');
     ticket.progress('走向主人');
     timer=setTimeout(check,100);
   }

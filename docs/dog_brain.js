@@ -925,12 +925,13 @@ export function makeDogBrain(model, items, options={}) {
     if(!a||!target||!setRoute(a,target,'chase',null,target.entry&&bowlPath(a,target)))return false;
     a.play=token;a.speedTarget=speed;return true;
   }
-  function playHold(id,heading,state='stand',watchFetch=false){
+  // `token`: a caller that sent her with its own token keeps it, so its playEnd still finds her.
+  function playHold(id,heading,state='stand',watchFetch=false,token){
     const a=playCommand(id);if(!a)return false;
     a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
     if(state==='eat'&&routine?.phase==='meal')a.lastMeal=routine.slot;
     // 'drink' is the same head-in-the-bowl pose, and no meal.
-    a.play={heading,watchFetch,drink:state==='drink'};a.state=state==='drink'?'eat':state;a.until=Infinity;return true;
+    a.play=Object.assign(token??{},{heading,watchFetch,drink:state==='drink'});a.state=state==='drink'?'eat':state;a.until=Infinity;return true;
   }
   // Standing still, head on one side, watching before joining in.
   function playConsider(id,heading){
@@ -945,6 +946,27 @@ export function makeDogBrain(model, items, options={}) {
     a.path=[...first,...then.map(p=>({x:p.x,y:p.y}))];a.pathIndex=0;a.goal=null;
     a.speed=0;a.speedTarget=speed;a.state='walk';a.until=Infinity;a.play=token;return true;
   }
+  // A seat can leave a dog in a disconnected pocket of the coarse grid.
+  // Move her to the closest point with a route before starting the walk.
+  function playEnter(id,entry,then,speed,token={}){
+    if(playGo(id,entry,then,speed,token))return true;
+    const a=agents.find(d=>d.item.id===id),to=entry&&playPoint(entry);
+    if(!a||!to)return false;
+    let best=null,dist=Infinity;
+    for(const radius of [25,50,75,100,150,200]){
+      for(let i=0;i<16;i++){
+        const angle=i*Math.PI/8,p=playPoint({x:a.item.x+radius*Math.cos(angle),y:a.item.y+radius*Math.sin(angle)});
+        if(!p)continue;
+        const d=Math.hypot(p.x-a.item.x,p.y-a.item.y);
+        if(d>=dist||(!findPath(p,to).length&&Math.hypot(p.x-to.x,p.y-to.y)>30))continue;
+        best=p;dist=d;
+      }
+      if(best)break;
+    }
+    if(!best||!playHold(id,undefined,'stand',false,token))return false;
+    playCarry(token,best);
+    return playGo(id,to,then,speed,token);
+  }
   // Change how a held dog waits, keeping the caller's token. `act` is a clip such as 'shake', timed from now.
   function playPose(token,{state,heading,act}){
     const a=agents.find(d=>d.play===token);if(!a)return false;
@@ -952,6 +974,19 @@ export function makeDogBrain(model, items, options={}) {
     if(heading!==undefined)token.heading=heading;
     if(act!==undefined){token.act=act;token.since=a.clock;}
     return true;
+  }
+  // In his arms (dog_carry.js): she is wherever he holds her, and the night's call home does not take her.
+  function playCarry(token,at){
+    const a=agents.find(d=>d.play===token);if(!a)return false;
+    a.path=[];a.pathIndex=0;a.calm=null;a.item.x=at.x;a.item.y=at.y;
+    if(at.heading!==undefined)a.item.angle=token.heading=at.heading;
+    const pose=poses[a.index];pose.x=at.x;pose.y=at.y;
+    return true;
+  }
+  // Taken from his arms by another command: she starts it from open floor.
+  function playGround(id){
+    const a=agents.find(d=>d.item.id===id),q=a&&playPoint(a.item);
+    if(q&&Math.hypot(a.item.x-q.x,a.item.y-q.y)>22){a.item.x=q.x;a.item.y=q.y;}
   }
   // 迎接 (dog_care.js): a held or running dog wags hard and looks up at him; release lets her go.
   function playGreet(id,focus,act){
@@ -1380,6 +1415,7 @@ export function makeDogBrain(model, items, options={}) {
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i], pose = poses[i]; a.clock += dt;
       pose.playArrived=false;
+      pose.playMood=a.play?.mood||undefined;
       pose.consider=!!a.play?.consider||!!a.life?.consider&&a.life.wait>a.clock;
       pose.household=!!room?.dogLife;
       pose.quietBlocked=!!(blocked||a.asked||a.visit||a.reserved||routine&&routine.phase!=='active'||room&&(room.hour>=21||room.hour<6));
@@ -1508,5 +1544,5 @@ export function makeDogBrain(model, items, options={}) {
     get pairing(){return agents.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
     rememberInteraction(id,action){const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
-    get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,playConsider,ownsMove:token=>agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
+    isSofaRequested:id=>agents.some(a=>a.item.id===id&&(a.asked||a.want>a.clock||a.reserved||a.visit)), get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,playConsider,playCarry, playGround, ownsMove:token=>!!token&&agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playEnter,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

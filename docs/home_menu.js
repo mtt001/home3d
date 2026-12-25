@@ -252,11 +252,20 @@ export function installMenu(ctx,controls,project){
         send(dogText(key,dog));
       });
       for(const [kind,label] of [['bath','洗澡'],['dry','吹毛']])row(label,()=>execute(()=>ctx.care?.command(kind,dog)));
+      for(const [kind,label] of ctx.care?.holding?[['putdown','放下'],['lap','抱著坐沙發']]:[['hold','抱起']])
+        row(label,()=>execute(()=>ctx.care?.command(kind,dog)));
+      row('一起看窗外',()=>execute(()=>ctx.care?.command('together')));
       row('狗狗記憶',()=>showDogMemory());
       row('帶路',()=>{if(indoors())original('people','.dog-guide .toggle');});
       row('玩具與聲音',()=>toys());
     }
     if(tab==='exercise'){
+      row('運動紀錄・Workout history',()=>{
+        close();
+        import('./workout_history.js').then(({openWorkoutHistory})=>{
+          openWorkoutHistory({onReplay:id=>execute(()=>fpv.chooseExercise(id,{replay:true}))});
+        }).catch(()=>stage.homeNotice?.('運動紀錄載入失敗，請再試一次'));
+      });
       row('健身',()=>send('開始健身'));
       const sets=list=>{for(const [id,label] of list)row(label,()=>execute(()=>fpv.chooseExercise(id+'-set')));};
       sets([['baduanjin','八段錦'],['taichi','太極'],['yoga','瑜伽'],['dynamic','動態伸展']]);
@@ -354,6 +363,7 @@ export function installMenu(ctx,controls,project){
     if(kind==='panel')return open(arg,arg==='life'?item:undefined);
     close();
     if(kind==='dog')return send(dogText(arg,dog));
+    if(kind==='care')return execute(()=>ctx.care?.command(arg,dog));
     if(kind==='tvPower')return q('#btvpower')?.click();
     if(kind==='window')return q('.window-lean button')?.click();
     if(kind==='inspect')return ctx.inspect(item);
@@ -374,7 +384,7 @@ export function installMenu(ctx,controls,project){
     const labels={seat:'坐下',desk:'用電腦'};
     for(const a of activities)labels[a.key]=a.zh;
     const choices=cardActions(item,{furniture:furnitureActions(item.name),labels,
-      tvOn:q('#btvpower')?.getAttribute('aria-pressed')==='true',windowOpen:q('.window-lean button')?.getAttribute('aria-pressed')==='true'});
+      holding:ctx.care?.holding,tvOn:q('#btvpower')?.getAttribute('aria-pressed')==='true',windowOpen:q('.window-lean button')?.getAttribute('aria-pressed')==='true'});
     for(const choice of choices)row(choice[0],()=>act(choice,item),acts);
     const box=stage.getBoundingClientRect();
     tapped=at||{x:box.left+box.width/2,y:box.top+box.height/2};

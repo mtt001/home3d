@@ -64,10 +64,11 @@ export function createGames(ctx,rig,things=null){
     head.updateWorldMatrix(false,true);
   }
 
+  let halt=null;            // stops his walk, while one is under way
   function end(state,reason){
     if(!run)return;
     const b=ctx.brain();
-    run=null;freeze=0;gazeAt=null;things?.light?.(null);after.length=0;poses.clear();gaps.length=0;things?.reset();ctx.say?.('');
+    run=null;halt?.();halt=null;freeze=0;gazeAt=null;things?.light?.(null);after.length=0;poses.clear();gaps.length=0;things?.reset();ctx.say?.('');
     for(const token of holds)b?.playEnd(token);holds.clear();
     const t=ticket;ticket=null;
     if(t&&t.state==='running'){t.stop=()=>{};if(state==='done')t.done();else if(state==='cancel')t.cancel();else t.fail(reason);}
@@ -82,7 +83,7 @@ export function createGames(ctx,rig,things=null){
     const token={game:id,spot,facing:heading,pose:state,arrived:false};
     if(dist(p,spot)<7){
       if(!b.playMove(id,spot,speed,token))return null;
-      token.arrived=true;b.playHold(id,heading,state);
+      token.arrived=true;b.playHold(id,heading,state,false,token);
     }else if(!b.playMove(id,spot,speed,token))return null;
     for(const old of holds)if(old.game===id)holds.delete(old);
     holds.add(token);return token;
@@ -90,7 +91,7 @@ export function createGames(ctx,rig,things=null){
   function hold(id,state,heading){
     const token=[...holds].find(t=>t.game===id),p=pose(id);
     const h=heading??token?.facing??p.heading??0;
-    if(!ctx.brain().playHold(id,h,state))return;
+    if(!ctx.brain().playHold(id,h,state,false,token))return;
     if(token){token.pose=state;token.facing=h;token.arrived=true;}
   }
   function settle(){
@@ -98,7 +99,7 @@ export function createGames(ctx,rig,things=null){
     for(const token of holds){
       if(token.arrived||!b.ownsMove(token))continue;
       const p=pose(token.game);
-      if(p?.playArrived){token.arrived=true;b.playHold(token.game,token.facing,token.pose);}
+      if(p?.playArrived){token.arrived=true;b.playHold(token.game,token.facing,token.pose,false,token);}
     }
   }
   /** Send one dog and wait until it is there. A sleeping or sitting-up dog needs a moment first. */
@@ -117,7 +118,7 @@ export function createGames(ctx,rig,things=null){
   function* walk(goal){
     const owner=()=>ctx.fpv.playOwner;
     if(dist(owner(),goal)<9)return;
-    const halt=ctx.fpv.walkOwner?.(goal);
+    halt=ctx.fpv.walkOwner?.(goal);   // end() stops it, however the game ends
     if(!halt){fail('主人走不到那裡，請先移開通道上的東西');yield;return;}
     for(let t=0;t<45;){              // from the far end of the flat
       t+=yield;
@@ -743,14 +744,14 @@ export function installGames({T,host,scene,groups,cx,cy,fpv,play,care,brain}){
   };
   const games=createGames({T,fpv,brain,groups,cx,cy,
     // His own ball game (the one the page opens with) just ends, with no failure note.
-    stopOthers:()=>{if(fpv.openingGame)play?.giveWay?.();else play?.dropOwn?.();play?.game?.stop();care?.care.cancel();},
+    stopOthers:()=>{if(fpv.openingGame)play?.giveWay?.();else play?.dropOwn?.();play?.game?.stop();care?.care.cancel();care?.carry?.cancel();},
     busy:()=>play?.game?.phase?'陪狗玩':care?.care.active?'照護':fpv.ownerActivity?'生活':'',
     resume:()=>{},
     say:text=>{words.textContent=text;words.hidden=!text;},
     snap},care.props,things);
   function run(what,dogs){
     const label=(dogs.length>1?'兩隻狗':NAMES[dogs[0]])+' → '+GAMES[what];
-    return command('game',label,t=>{
+    return command('game:'+what+':'+dogs.join(),label,t=>{
       if(!fpv.active)fpv.setActive(true,{avatar:true});
       if(!fpv.active)return t.fail('請先進入走動模式');
       let tries=0;

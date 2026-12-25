@@ -1,4 +1,4 @@
-import {followFocus,fadeObstruction,keepWhole} from './walk_fade.js';
+import {followFocus,sectionFocus,fadeObstruction,keepWhole} from './walk_fade.js';
 import * as walkSurface from './walk_surface.js';
 import * as steps from './journey_stairs.js';
 import {fetchJson} from './fetch_retry.js';
@@ -577,6 +577,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   footing.at=(sx,sz,offset,detail)=>{
     const wx=footing.x+sx/100,wz=footing.z+sz/100,base=groundAt(wx,wz)+journey.deckLift(wx,wz);
     if(!detail)return base*100+footing.up;
+    // Inside the gate he walks on the yard's own floor: the 12.5 cm walking allowance is for the pavement outside.
+    if(footing.yard&&sx>CORE_WAYPOINTS.frontGate[0])return base*100+footing.up+offset;
     const top=walkSurface.surface?.(world.world.context,wx,wz,base)??base;
     return Math.max(top*100+footing.up,base*100+footing.up+offset);
   };
@@ -789,22 +791,19 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       previousDogs[i]=dogPositions[i]=next;
     });
     // Lateral avoidance can step onto a different tread from the centre line.
+    // The front gate counts too: the pavement is 12.5 cm above the slab, his hips sink to reach the lower foot, and
+    // handing that foot to the slab only when the gate segment began threw them back up in one frame.
     const outdoor=s.type==='outdoor-route'&&!!groundAt;
+    const onTreads=outdoor||!!groundAt&&s.position[1]<-900&&['gate','management','courtyard','indoor-walk'].includes(s.type);
     // Over steps and edges his hips and the camera follow an eased floor (walk_surface.bodyFloor); the shoes are put on
     // the real treads below. `y` already carries the path's own height above the ground.
     let ownerFloor=y;
-    if(outdoor){
+    footing.yard=onTreads&&!outdoor;
+    if(onTreads){
       footing.offset=(y-footing.ground(px+cx,pz+cy))||0;
       footing.dx=Math.cos(bodyHeading);footing.dz=Math.sin(bodyHeading);
       ownerFloor=walkSurface.bodyFloor(footing.floor,px+cx,pz+cy,footing.dx,footing.dz,
         walkSurface.BODY_HALF_CM);
-      // The pavement mesh at the gate sits above the fixed indoor slab.
-      // Only blend at actual gate ends (a mid-walk reversal also splits the path).
-      const leg=journey.segments[s.segment];
-      const edge=s.pathT<.5?leg.points[0]:leg.points.at(-1);
-      const gate=CORE_WAYPOINTS.frontGate;
-      if(edge[0]===gate[0]-160&&edge[2]===gate[2])
-        ownerFloor=continuity.gateFloor(ownerFloor,leg.length*Math.min(s.pathT,1-s.pathT),gate[1]);
       footing.tread.y=ownerFloor;
       s.position[1]=ownerFloor;
     }
@@ -877,7 +876,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // The rig takes the yaw as it is while the hands are on the leash clips, so the turn is limited here.
     ownerYaw=ownerTurn.step(ownerYaw,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump,14,OWNER_TURN);
     const ownerGait=avatar.update({x:px,z:pz,yaw:ownerYaw,play:leaveActs?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw})??play,holdLeash:entryDogs.map(d=>d.leash),
-      stairAt:s.type==='stairs'?stairFooting(journey.segments[s.segment],s.pathT,y,cx,cy):outdoor?footing.tread:null,
+      stairAt:s.type==='stairs'?stairFooting(journey.segments[s.segment],s.pathT,y,cx,cy):onTreads?footing.tread:null,
       walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     audio.update(s,ownerGait);
@@ -1097,8 +1096,15 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       stairSoft=true;
       // Rails, treads and the lower-floor walls and doors right beside the party go see-through near the sight line.
       const shell=core.parent??core;
-      shell.traverse(o=>{if(o.isMesh&&!Array.isArray(o.material)&&(o.parent===shell||/^Core detail|樓梯 (tread|slab)/.test(o.name+' '+(o.parent?.name??'')))&&!o.material.userData.walkFade){
-        o.material.userData.walkFade=true;fadeObstruction(o.material,{smooth:true});o.material.needsUpdate=true;}});
+      const soft=o=>o.parent===shell||/^Core detail|樓梯 (tread|slab)/.test(o.name+' '+(o.parent?.name??''));
+      const wrap=(o,smooth)=>{if(o.isMesh&&!Array.isArray(o.material)&&!o.material.userData.walkFade){
+          const floor=/樓梯 (tread|nosing|slab)|slab/.test(o.name);o.material.userData.walkFade=true;o.material.userData.walkFloor=floor;
+          fadeObstruction(o.material,{smooth,clear:!floor});o.material.needsUpdate=true;}
+        // A step wholly in front of the cut would be dropped before its shader runs.
+        if(o.isMesh&&o.material.userData?.walkFloor)o.frustumCulled=false;};
+      shell.traverse(o=>{if(soft(o))wrap(o,true);});
+      // The rest of the building stays solid until a section view needs it out of the party's way.
+      shell.traverse(o=>wrap(o,false));
       renderer.compileAsync?.(shell,camera,scene)?.catch(()=>{});
     }
     // Back in from the courtyard the rails at the foot of the stairs cross the owner's chest: soften them too.
@@ -1106,6 +1112,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     followFocus(byStairs||leaving?{x:px,y:ownerFloor+95,z:pz}:outdoor&&mode.value==='follow'&&!quality.reduced?
       {x:px,y:ownerFloor+85,z:pz}:null,byStairs?80:leaving?130:100,
       leaving?stairCutNear(eased.camera,eased.target,partyPositions,0):0);
+    sectionFocus(section?partyPositions.map(([a,b,c])=>[a-cx,b,c-cy]):null);
     const east=controls.target.x-camera.position.x,south=controls.target.z-camera.position.z;
     const overhead=Math.hypot(east,south)<1;
     streetView.update(viewMode==='outdoor'?sourceWorld:null,wx,wz,

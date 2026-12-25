@@ -126,3 +126,15 @@ test('cramped floor follow reframes only the untouched orbit',()=>{
   for(const change of [{yaw:.1},{pitch:.1},{scale:1.1},{panX:2}])
     assert.deepEqual(frame({...still,...change}),close);
 });
+
+test('a boom short by the remembered zoom is the viewer’s choice; the room’s own short boom still reframes',()=>{
+  const view=(dz,kept)=>{
+    const form=createFormView();
+    form.setMode('follow');
+    const from={...normal,dz};
+    return {from,to:form.frame(from,{state:move('pushup',1),dt:.1,point,origin,yaw,aspect,tan,
+      orbit:{...still,kept},clip:()=>1,still:true})};
+  };
+  for(const [dz,kept] of [[-250,1.2],[-145,2]]){const v=view(dz,kept);assert.deepEqual(v.to,v.from,dz+' at '+kept);}
+  for(const [dz,kept] of [[-145,1],[-100,1.2],[-145,.8]]){const v=view(dz,kept);assert.notDeepEqual(v.to,v.from,dz+' at '+kept);}
+});

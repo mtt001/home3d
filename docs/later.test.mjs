@@ -23,7 +23,7 @@ test('a failed load says so and is tried again at the next request',async()=>{
     for(let i=0;i<3;i++)await ask(need,'指令',t=>said.push(t),()=>ran.push(i));
   }finally{console.warn=warn;}
   assert.equal(loads,3);assert.deepEqual(ran,[2]);
-  assert.equal(said.filter(t=>t==='指令載入失敗，請檢查網路後再按一次').length,2);
+  assert.equal(said.filter(t=>t==='指令載入失敗，請檢查網路後再按一次；仍不行請按 ⟳ 重新載入').length,2);
 });
 
 test('the wait for the first picture ends when it is drawn, or at once if it already is',async()=>{
@@ -89,4 +89,19 @@ test('「散步」 waits for the walk: the page never reads the late player once
   const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
   assert.match(html,/walk:worldModule\?\(ticket,options\)=>needJourney\(\)\.then/);
   assert.doesNotMatch(html,/walk:journeyPlayer\?\./);
+});
+
+test('two early taps on 📷 攝影 start the studio once; a tap after a failed load tries again',async()=>{
+  const p=page(),gate=held();let away,fails=true,started=0;
+  const need=demand(async()=>{
+    if(fails){fails=false;return null;}
+    await gate.promise;away();
+    const real=p.node();real.textContent='📷 攝影';real.onclick=()=>started++;p.nodes.push(real);
+    return true;
+  });
+  away=studioStandIn({stage:p.stage,need,say:()=>{},doc:p.doc});
+  const stand=p.nodes[0];
+  stand.click();await tick();await tick();assert.equal(started,0);
+  stand.click();stand.click();gate.release();await tick();await tick();
+  assert.equal(started,1);
 });

@@ -11,11 +11,14 @@ let store=device,memory=null,version=0,cache={},routine=[];
 export function useStorage(get){store=get;memory=null;cache={};version++;}
 
 const blank=day=>({day,changes:{},added:[]});
+// What is kept may be old or half written: an entry that cannot be a row is left out, never thrown on.
+const usable=a=>!!a&&typeof a.key==='string'&&Number.isFinite(a.hour)&&typeof a.id==='string';
 export function read(ms=Date.now()){
   const day=dayOf(ms);
   let saved=memory;
   try{saved=JSON.parse(store()?.getItem(KEY))??memory;}catch{}
-  return saved?.day===day&&saved.changes&&Array.isArray(saved.added)?saved:blank(day);
+  return saved?.day===day&&saved.changes&&Array.isArray(saved.added)?
+    saved.added.every(usable)?saved:{...saved,added:saved.added.filter(usable)}:blank(day);
 }
 function write(data){
   memory=data;version++;

@@ -5,6 +5,8 @@ import {command} from './command_feedback.js';
 import {createPetRelease} from './pet_stroke.js';
 import {outfitChoice} from './outfit_choice.js';
 import {installBath,quietHour} from './dog_bath.js';
+import {installCarry} from './dog_carry.js';
+const send=command;
 
 export const IDS=['狗-1','狗-2'];
 const NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
@@ -99,7 +101,7 @@ export function createCare(ctx,props=null){
     const spot=point.entry?point:b.playPoint(point);if(!spot)return null;   // a bowl dock is exact (dog_brain.js bowlFor)
     // Not `heading`: the brain would turn her to it while she is still walking, and she would never get there.
     const token={care:id,spot,facing:heading,pose:state,arrived:false};
-    if(dist(p,spot)<7){token.arrived=true;b.playHold(id,heading,state);}
+    if(dist(p,spot)<7){token.arrived=true;b.playHold(id,heading,state,false,token);}
     else if(!b.playMove(id,spot,speed,token))return null;
     holds.add(token);return token;
   }
@@ -108,7 +110,7 @@ export function createCare(ctx,props=null){
     for(const token of holds){
       if(token.arrived||!b.ownsMove(token))continue;
       const p=pose(token.care);
-      if(p?.playArrived){token.arrived=true;b.playHold(token.care,token.facing,token.pose);}
+      if(p?.playArrived){token.arrived=true;b.playHold(token.care,token.facing,token.pose,false,token);}
     }
   }
   const spotFor=()=>({x:knelt.x,y:knelt.y-REACH});
@@ -513,7 +515,7 @@ export function createProps(T,scene,cx,cy){
 
 const SEEN='home3d-last-seen',AWAY=4*3600e3;   // this long away and coming back is coming home
 
-export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,door,cameHome,elsewhere,clock=()=>new Date()}){
+export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,door,cameHome,elsewhere,items,clock=()=>new Date()}){
   const props=createProps(T,scene,cx,cy);
   const resume=()=>{
     const stage=host;
@@ -522,6 +524,7 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
   const care=createCare({T,fpv,brain,groups,cx,cy,resume,door,stopPlay:()=>play?.game?.stop(),
     busy:()=>!!play?.game?.phase||!!fpv.ownerActivity,hour:()=>wash.hour()},props);
   const wash=installBath({T,host,scene,groups,cx,cy,fpv,play,brain});
+  const hold=installCarry({T,host,groups,cx,cy,fpv,play,brain,items,free:p=>{const q=brain()?.playPoint(p);return !!q&&Math.hypot(q.x-p.x,q.y-p.y)<22;}});
   // One thing at a time, and the page asks only whether any care is going on.
   // coming: the walk is over and the welcome has not started yet; a running list waits for it.
   let coming=false;
@@ -537,7 +540,9 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
     button.onclick=()=>{care.skip();wash.bath.skip();};host.append(button);
   }
   function run(what,dogs,options={}){
-    wash.bath.cancel();
+    // Another kind or another dog is another request, not the one already running shown again.
+    const command=(key,...rest)=>send(key+':'+what+':'+dogs.join(),...rest);
+    wash.bath.cancel();hold.carry.cancel();
     const label=(dogs.length>1?'兩隻狗':NAMES[dogs[0]])+' → '+({brush:'梳毛',wipe:'擦腳',home:'回家照護',greet:'歡迎回家'})[what];
     return command('care',label,t=>{
       if(!fpv.active)fpv.setActive(true,{avatar:true});
@@ -611,20 +616,27 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
     globalThis.setInterval?.(()=>{if(!page.hidden)stamp();},60000);
   }
   return {
-    care:any,props,run,bath:wash,
+    care:any,props,run,bath:wash,carry:hold.carry,
+    get holding(){return hold.carry.active;},
     /** kind: groom, wipe, bath (洗澡) or dry (吹毛); dog: 0 瑪吉, 1 莎拉, anything else both. */
     command:(kind,dog)=>{
+      if(kind==='hold'||kind==='putdown'||kind==='lap'){
+        if(kind==='hold'){care.cancel();wash.bath.cancel();}
+        return hold.run(kind,dog);
+      }
+      hold.carry.cancel();
+      if(kind==='together'){care.cancel();wash.bath.cancel();return host.homeTogether?host.homeTogether():command('together','一起看窗外',t=>t.fail('這裡看不到窗邊'),'care');}
       if(kind==='bath'||kind==='dry'){care.cancel();return wash.run(kind,dog);}
       return run(kind==='groom'?'brush':kind,dog===0||dog===1?[IDS[dog]]:IDS);
     },
     tick(dt){
-      care.tick(dt);wash.tick(dt);
+      care.tick(dt);wash.tick(dt);hold.tick(dt);
       if(button&&button.hidden===any.active)button.hidden=!any.active;
     },
     render(){
       // Out on a walk the leads are on the dogs, not on the rail.
       if(!care.active)props.hang(!globalThis.document?.body.classList.contains('journey-active'));
-      props.follow(fpv.playHand);wash.render();
+      hold.render();props.follow(fpv.playHand);wash.render();
     },
   };
 }

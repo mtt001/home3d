@@ -1,0 +1,52 @@
+.workout-history {
+  box-sizing:border-box; width:min(720px,calc(100vw - 24px)); max-width:none;
+  max-height:min(850px,calc(100dvh - 24px)); padding:0; border:1px solid #d6dfd3;
+  border-radius:24px; background:#fffdf5; color:#193f38;
+  font:500 clamp(15px,1.5vw,19px)/1.45 system-ui,"PingFang TC",sans-serif;
+  box-shadow:0 16px 60px #102b2855; overflow:hidden;
+}
+.workout-history[open]{display:flex;flex-direction:column}
+.workout-history::backdrop{background:#142b2866}
+.workout-history [hidden]{display:none!important}
+.workout-history :is(header,footer){display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px}
+.workout-history header{border-bottom:1px solid #d6dfd3}
+.workout-history header small,.workout-history .wh-muted,.workout-history .wh-status{color:#51665e}
+.workout-history :is(h2,h3,p){margin:0}
+.workout-history h2{font-size:1.35em;line-height:1.25}
+.workout-history h3{font-size:1.05em;margin-bottom:10px}
+.workout-history button{font:inherit;min-height:44px;min-width:44px;border:1px solid #b6c8bc;border-radius:14px;
+  padding:8px 14px;background:#f1f5ec;color:#193f38;cursor:pointer;touch-action:manipulation}
+.workout-history button:focus-visible,.workout-history summary:focus-visible{outline:3px solid #b46a25;outline-offset:2px}
+.workout-history button:disabled{opacity:.5;cursor:default}
+.workout-history .wh-scroll{overflow:auto;overscroll-behavior:contain;padding:16px 20px;display:grid;gap:18px}
+/* The page hides every bare section (its own tabs), so the sheet shows its own. */
+.workout-history section{display:block;min-width:0;padding:0}
+.workout-history .wh-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.workout-history .wh-stat{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;background:#e6f0e7;border-radius:14px;padding:10px 14px}
+.workout-history .wh-stat strong{font-size:1.7em;color:#096456;font-variant-numeric:tabular-nums}
+.workout-history .wh-chart{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:12px}
+.workout-history .wh-col{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;font-size:.85em;font-variant-numeric:tabular-nums}
+.workout-history .wh-track{height:92px;width:clamp(14px,60%,44px);background:#e8eae0;border-radius:8px;display:flex;align-items:flex-end;overflow:hidden}
+.workout-history .wh-bar{width:100%;background:#198474;border-radius:8px}
+.workout-history .wh-last,.workout-history .wh-record{border:1px solid #d6dfd3;border-radius:16px;padding:12px}
+.workout-history .wh-entry{display:grid;gap:5px}
+.workout-history .wh-moves{display:flex;gap:6px;flex-wrap:wrap;list-style:none;padding:0;margin:4px 0}
+.workout-history .wh-moves li{border-radius:10px;background:#e6f0e7;padding:4px 9px;font-size:.9em}
+.workout-history .wh-replay{margin-top:10px;background:#096456;color:white;border-color:#096456}
+.workout-history .wh-records{display:grid;gap:8px}
+.workout-history summary{cursor:pointer;min-height:44px;align-content:center}
+.workout-history footer{border-top:1px solid #d6dfd3;flex-wrap:wrap}
+.workout-history .wh-status{font-size:.85em;flex:1 1 160px}
+.workout-history .wh-confirm{padding:12px 20px;background:#f9ebd9;border-top:1px solid #d6c5aa}
+.workout-history .wh-confirm p{margin-bottom:8px}
+@media(max-width:480px){
+  .workout-history{border-radius:18px;width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}
+  .workout-history :is(header,footer),.workout-history .wh-scroll,.workout-history .wh-confirm{padding:10px 12px}
+  .workout-history .wh-stat{padding:8px}
+  .workout-history .wh-chart{gap:3px}
+  .workout-history .wh-col{font-size:.75em}
+}
+@media(max-height:480px){
+  .workout-history :is(header,footer){padding-block:5px}
+  .workout-history .wh-track{height:54px}
+}
