@@ -71,12 +71,12 @@ export function installVoice(ui) {
     if (!AC) return false;
     // Keep the mic's play-and-record session while voice commands listen.
     try { const session = globalThis.navigator?.audioSession; if (session && session.type !== 'play-and-record') session.type = 'playback'; } catch {}
-    try { context ||= new AC(); await context.resume(); } catch { return false; }
+    try { context ||= new AC(); if (context.state !== 'running') await context.resume(); } catch { return false; }
     loadSample();
     return true;
   };
   const onGesture = async () => {
-    if (enabled && context?.state === 'running') return;
+    if (enabled && context?.state === 'running') { loadSample(); return; }
     if (await unlock() && wanted && context?.state === 'running') enabled = true;
   };
   // A tap is a user activation, so this always unlocks audio first, then barks.
@@ -116,7 +116,7 @@ export function installVoice(ui) {
       const bursts = action === 'bark' ? times : action === 'invite' ? 2 : action === 'chase' ? 1 : second ? 2 : 1;
       for (let i = 0; i < bursts; i++) {
         const gap = action === 'bark' ? .3 : action === 'invite' ? .2 : .16;
-        yap(context.currentTime + .01 + i * (gap + Math.random() * .04), (second ? 1.18 : 1), action === 'bark' ? 1 : .8);
+        yap(context.currentTime + .01 + i * (gap + Math.random() * .04), (second ? 1.18 : 1) * (1 - .04 * i), action === 'bark' ? 1 : .8);
       }
     }
     answer(true);
