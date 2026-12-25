@@ -302,16 +302,7 @@ export function createFormView() {
         return {eye:{x:origin.x+v.dx,y:v.y,z:origin.z+v.dz},target:{x:origin.x+tx,y:targetY,z:origin.z+tz}};
       };
       // An explicit side or front view only gets a small correction.
-      // Leave an unobstructed directed view alone. Furniture elsewhere in
-      // the room is not a reason to change the viewer's shot.
-      const base=place(0,1,0);
-      const clear=points.every(p=>{
-        const x=origin.x+fwd.x*p.f+fwd.y*p.s-base.eye.x;
-        const y=p.u-base.eye.y, z=origin.z+fwd.y*p.f-fwd.x*p.s-base.eye.z;
-        const d=Math.hypot(x,y,z)||1;
-        return !boxes.some(b=>ViewChoice.boxEntry(b,base.eye,x/d,y/d,z/d)<d-6);
-      }) && (!boxes.length || ViewChoice.rateView({...scene,...base}).near<=.07);
-      const found=clear?{turn:0,reach:1,rise:0,cost:0}:ViewChoice.chooseView(place,scene,{turns:mode==='auto'?undefined:[0,-20,20],
+      const found=ViewChoice.chooseView(place,scene,{turns:mode==='auto'?undefined:[0,-20,20],
         from:sides.length>1?null:goal});
       // The side chosen for the open floor keeps a small preference.
       const cost=found.cost+(candidate===sides[0]?0:12);
@@ -500,7 +491,7 @@ export function createFormView() {
     }
     // When a cabinet hides the mat during an automatic move, try a nearby
     // lens position within the same travel budget. Leave steered shots alone.
-    if(!steered && !still && !jump && lastView && origin && cachedBoxes.length &&
+    if(mode==='auto' && low && !steered && !still && !jump && lastView && origin && cachedBoxes.length &&
        input===lastOrbit && state?.move) {
       const points=ViewChoice.envelope(state.move).points;
       const hidden=v=>{
@@ -513,6 +504,20 @@ export function createFormView() {
         }
         return count;
       };
+      const outside=v=>{
+        const dx=v.targetX-v.dx, dy=v.targetY-v.y, dz=v.targetZ-v.dz;
+        const len=Math.hypot(dx,dy,dz)||1, h=Math.hypot(dx,dz)||1;
+        const rx=-dz/h, rz=dx/h, ux=-rz*dy/len, uy=h/len, uz=rx*dy/len;
+        let count=0;
+        for(const p of points){
+          const x=f.x*p.f+f.y*p.s-v.dx, y=p.u-v.y, z=f.y*p.f-f.x*p.s-v.dz;
+          const depth=(x*dx+y*dy+z*dz)/len;
+          if(depth<=0 || Math.abs(x*rx+z*rz)>depth*tan*aspect ||
+             Math.abs(x*ux+y*uy+z*uz)>depth*tan) count++;
+        }
+        return count;
+      };
+      const limit=outside(result);
       let best=hidden(result), candidate=null;
       const step=300*elapsed;
       if(best) for(const [x,y,z] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){
@@ -523,9 +528,39 @@ export function createFormView() {
         const start={x:origin.x+lastView.dx,y:lastView.y,z:origin.z+lastView.dz};
         if(d && cachedBoxes.some(b=>ViewChoice.boxEntry(b,start,dx/d,dy/d,dz/d)<d)) continue;
         const count=hidden(v);
-        if(count<best){best=count;candidate=v;}
+        if(count<best && outside(v)<=limit){best=count;candidate=v;}
       }
       if(candidate) Object.assign(result,candidate);
+    }
+    // Recenter only clipped automatic shots. This changes the aim without
+    // moving the lens or overriding a viewer's orbit.
+    if(active && !steered && cachedBoxes.length && state?.move) {
+      const points=ViewChoice.envelope(state.move).points;
+      const loss=v=>{
+        const dx=v.targetX-v.dx, dy=v.targetY-v.y, dz=v.targetZ-v.dz;
+        const l=Math.hypot(dx,dy,dz)||1, h=Math.hypot(dx,dz)||1;
+        const rx=-dz/h, rz=dx/h, ux=-rz*dy/l, uy=h/l, uz=rx*dy/l;
+        let cost=0;
+        for(const p of points){
+          const x=f.x*p.f+f.y*p.s-v.dx, y=p.u-v.y, z=f.y*p.f-f.x*p.s-v.dz;
+          const d=(x*dx+y*dy+z*dz)/l;
+          const excess=Math.max(0,Math.abs(x*rx+z*rz)-d*tan*aspect,
+            Math.abs(x*ux+y*uy+z*uz)-d*tan);
+          cost+=excess*excess;
+        }
+        return cost;
+      };
+      const dx=result.targetX-result.dx, dz=result.targetZ-result.dz, h=Math.hypot(dx,dz)||1;
+      let best=loss(result), selected=result;
+      for(const n of [-40,-20,-10,10,20,40]){
+        for(const vertical of [false,true]){
+          const v=vertical?{...result,targetY:result.targetY+n}:
+            {...result,targetX:result.targetX-dz/h*n,targetZ:result.targetZ+dx/h*n};
+          const cost=loss(v)+Math.abs(n)*.05;
+          if(cost<best){best=cost;selected=v;}
+        }
+      }
+      Object.assign(result,selected);
     }
     lastView={...result};lastOrbit=input;
     return result;
