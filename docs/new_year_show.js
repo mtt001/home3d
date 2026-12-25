@@ -302,10 +302,19 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     before=null;
     const done=ticket;ticket=null;done?.done?.();
   }
+  function snapshot(){
+    return {active:fpv.active,scene:fpv.ownerScene,eye:ctx.camera.position.clone(),
+      target:ctx.controls.target.clone(),turning:ctx.controls.autoRotate};
+  }
   function restore({was,before:b}){
     ending=null;
     if(was==='live'){
-      if(ownerRequestActive(host)||ctx.busy?.()||cameraReleased||!fpv.active)return;
+      if(ownerRequestActive(host)||ctx.busy?.()||cameraReleased)return;
+      if(b&&!b.active){
+        fpv.setActive(false);ctx.camera.position.copy(b.eye);ctx.controls.target.copy(b.target);
+        ctx.controls.autoRotate=b.turning;ctx.controls.update();return;
+      }
+      if(!b)return;
       fpv.setActive(true,{avatar:true});fpv.startScene?.('sleep','主人 → 熄燈睡覺');return;
     }
     if(!b)return;
@@ -323,8 +332,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
       if(request)request.stop=()=>{if(pendingPlay===request)pendingPlay=null;};
       return;
     }
-    before={active:fpv.active,scene:fpv.ownerScene,eye:ctx.camera.position.clone(),
-      target:ctx.controls.target.clone(),turning:ctx.controls.autoRotate};
+    before=snapshot();
     begin('demo');t=-DEMO.countdown;ticket=request??null;
     sound.setPreview?.(true);
     if(blind){blindVisible=blind.visible;blind.visible=false;}
@@ -360,7 +368,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
       if(sec!==phaseSecond){phaseSecond=sec;phase=phaseOf(ms);}
       const on=phase==='gather'||phase==='count'||phase==='fireworks';
       if(on&&mode!=='live'){
-        begin('live');before=null;
+        const previous=snapshot();begin('live');before=previous;
         if(blind){blindVisible=blind.visible;blind.visible=false;}
         ctx.setFestivalNight?.(true);ctx.setFestivalDry?.(true);
         if(ctx.daylight){period=ctx.daylight.period;ctx.daylight.setPeriod('night');}

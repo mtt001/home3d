@@ -147,6 +147,18 @@ function world({active=true,scene='tv',busy=false,now=eve('12:00:00'),calm=false
   return {show,log,drawn,lean,fpv,daylight,camera,controls,signs,sounds,host};
 }
 /** Runs the show from `from` for `seconds`, half a tenth at a time. */
+test('live gathering returns to the original overview after the window closes',()=>{
+  const w=world({active:false,scene:null});
+  const together=w.host.homeTogether;
+  w.host.homeTogether=()=>{w.fpv.active=true;return together();};
+  w.show.tick(.05,eve('23:50:00'));
+  w.show.tick(.05,first('00:05:00'));
+  w.lean.busy=false;
+  w.show.tick(.05,first('00:05:01'));
+  assert.equal(w.fpv.active,false);
+  assert.ok(w.log.includes('active:false'));
+  assert.deepEqual(w.camera.position,new V(4,5,6));
+});
 function run(w,from,seconds,each){
   for(let i=0;i<=seconds*20;i++){const ms=from+i*50;w.show.tick(.05,ms);each?.(ms);}
 }
