@@ -157,11 +157,21 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
   function launch(k,age=0,close=false,wideScale=1){
     const s=slots[next++%SLOTS];
     // The strip of sky between the roofs and the top of the window, seen from render()'s camera: 21 to 27 degrees up.
-    const side=(close?1385:1000)+((k%4)-1.5)*(close?1700:950)+(rand(k,2)-.5)*250,depth=(rand(k,3)-.5)*500,
-      height=(close?14200:9400)+rand(k,4)*(close?250:350);
+    const landscape=wideScale>1;
+    const side=(close?1385:landscape?650:1000)+((k%4)-1.5)*(close?1700:landscape?420:950)+(rand(k,2)-.5)*250,depth=(rand(k,3)-.5)*500,
+      height=(close?14200:landscape?5100:9400)+rand(k,4)*(close?250:350);
     s.on=true;s.burst=false;s.t=age;s.c=Math.floor(rand(k,5)*COLOURS.length);
-    s.r=((close?1300:2500)+rand(k,6)*(close?350:450))*wideScale;s.n=perBurst(load.strain);
+    s.r=landscape?950+rand(k,6)*200:((close?1300:2500)+rand(k,6)*(close?350:450))*wideScale;s.n=perBurst(load.strain);
     s.x=ux*side+out.x*depth;s.z=uz*side+out.z*depth;s.y=height-9300;
+    s.projected=landscape&&!close;
+    material.size=s.projected?3:calm?6:7;
+    if(s.projected){
+      // Project the wide burst onto the clear upper pane, just outside the
+      // sash. The distant roofs otherwise occlude the centre of the burst.
+      const p=g.plan(153+(k%4-1.5)*4,-20);
+      s.x=p.x-cx-points.position.x;s.z=p.y-cy-points.position.z;
+      s.y=198+rand(k,4)*3-points.position.y;s.r=15+rand(k,6)*2;
+    }
   }
   function step(dt,onBurst){
     glowAge+=dt;
@@ -172,7 +182,7 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
       const a=s.t-RISE,col=COLOURS[s.c],r=col[0],gr=col[1],b=col[2];
       if(a<0){
         const u=s.t/RISE,k=calm?0:.55*u;
-        at[shell*3]=s.x;at[shell*3+1]=s.y-3500*(1-u)*(1-u);at[shell*3+2]=s.z;
+        at[shell*3]=s.x;at[shell*3+1]=s.y-(s.projected?12:3500)*(1-u)*(1-u);at[shell*3+2]=s.z;
         colour[shell*3]=k;colour[shell*3+1]=k*.8;colour[shell*3+2]=k*.55;
         continue;
       }
@@ -191,7 +201,7 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
           const p=((j*SPARKS+i)*3+trail)*3,prev=Math.max(0,a-trail*.06);
           const radius=trail?s.r*(calm?.55+.45*prev/LIFE:1-Math.exp(-3.2*prev)):spread;
           const v=i<s.n?bright*(1-trail*.35)*(a<trail*.06?0:1):0;
-          at[p]=s.x+dirs[d]*radius;at[p+1]=s.y+dirs[d+1]*radius-(calm?0:220*prev*prev);at[p+2]=s.z+dirs[d+2]*radius;
+          at[p]=s.x+dirs[d]*radius;at[p+1]=s.y+dirs[d+1]*radius-(calm?0:(s.projected?1:220)*prev*prev);at[p+2]=s.z+dirs[d+2]*radius;
           colour[p]=r*v;colour[p+1]=gr*v;colour[p+2]=b*v;
         }
       }

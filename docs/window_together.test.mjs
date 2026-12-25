@@ -41,6 +41,18 @@ test('New Year wakes unclaimed production daybed sleepers and walks them to the 
   }
 });
 
+test('a command during daybed descent retains the dog',{skip},async()=>{
+  const w=await world();
+  w.brain.setLivingRoom({hour:23,tuckIn:true,life:true,dogLife:true,needs:true});
+  run(w,'walk',1);
+  w.view.begin({newYearGather:true});
+  run(w,'look',.2);
+  const command={};
+  assert.equal(w.brain.playHold(ID[0],0,'stand',false,command),true);
+  run(w,'look',20);
+  assert.equal(w.brain.ownsMove(command),true);
+});
+
 test('both dogs sit at his sides looking out, and he strokes each in turn',{skip},async()=>{
   const w=await world();
   assert.equal(w.view.begin(),true);assert.equal(w.view.count,2);
