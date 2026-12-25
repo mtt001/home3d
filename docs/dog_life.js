@@ -55,8 +55,17 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     a.state=state;
   }
   function go(a,kind,destination,target,speed,planned){
-    const point=free(destination);
-    if(!point||dist(point,destination)>88||!route(a,point,'walk',accompanying(kind)?null:kind==='beside'?target.angle:Math.atan2(target.y-point.y,target.x-point.x),planned))return false;
+    const candidates=kind==='window'?[destination,...[-60,60,-100,100].map(dx=>({x:destination.x+dx,y:destination.y}))]:[destination];
+    let point=null;
+    for(const candidate of candidates){
+      const q=free(candidate);
+      if(!q||dist(q,destination)>88)continue;
+      if(kind==='window'&&agents.some(b=>b!==a&&!b.visit&&dist(q,b.goal??b.item)<58))continue;
+      if(route(a,q,'walk',accompanying(kind)?null:kind==='beside'?target.angle:Math.atan2(target.y-q.y,target.x-q.x),planned)){
+        point=q;break;
+      }
+    }
+    if(!point)return false;
     a.nextAction='life';a.life={kind,target,walking:true};a.speedTarget=speed;return true;
   }
   function arrive(a){

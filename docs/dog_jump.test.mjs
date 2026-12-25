@@ -7,7 +7,7 @@ import {bedPlace} from './life_night.js';
 
 // The jump on and off the furniture (owner 12/24: 「跳到沙發上的動作姿態要再改善，更自然些」), with the real rigs.
 const modulePath=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE,skip=!modulePath&&'no Three.js';
-const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url))),DT=1/30;
+const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url))),DT=1/60;
 const item=id=>model.furniture.find(f=>f.id===id),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
 async function film(dog,kind,dir){
@@ -27,12 +27,12 @@ async function film(dog,kind,dir){
   let p={x:from.x,y:from.y,heading:v.landing,state:'stand',elevation:0,speed:0};
   const feed=()=>{root.position.y=p.elevation||0;root.userData.airborne=!!p.airborne;update(DT,{...p});root.updateMatrixWorld(true);};
   for(let i=0;i<60;i++)feed();
-  if(dir==='down'){for(let i=0;i<400;i++){p=visitPose(v,DT,false,false);feed();}v.leaving=true;}
+  if(dir==='down'){for(let i=0;i<900&& !['sleep','perch','watch'].includes(v.phase);i++){p=visitPose(v,DT,false,false);feed();}v.leaving=true;}
   const hips=['front-near','front-far','rear-near','rear-far'].map(n=>root.getObjectByName(n+'-hip'));
   assert.ok(hips.every(Boolean));
-  const point=new T.Vector3(),last=[],r={under:0,slide:0,turn:0,rate:0,settle:0,pitch:[0,0],lead:[],rise:0};
+  const point=new T.Vector3(),last=[],previous=[],r={under:0,slide:0,delta:0,turn:0,rate:0,settle:0,pitch:[0,0],lead:[],rise:0};
   let before=null,yaw=null;
-  for(let k=0;k<300;k++){
+  for(let k=0;k<900;k++){
     const next=visitPose(v,DT,false,false);
     if(next)p=next;else p={...p,sofa:undefined,state:'stand',airborne:false,elevation:0,jump:null,speed:0};
     feed();r.settle=(k+1)*DT;r.rise=Math.max(r.rise,p.elevation);
@@ -53,7 +53,9 @@ async function film(dog,kind,dir){
           const along=(point.x-from.x)*dx+(point.z-from.y)*dy;
           r.under=Math.max(r.under,along>edge+4&&point.y<height?height-point.y:along<edge-4?-point.y:0);}});
       const planted=j&&j.w>.99&&(i<2?j.fore:j.hind).free<.01;
-      const pad=new T.Vector3((dog.id==='狗-1'?24:23)*(i<2?.045:-.023),-42*.401,0).applyMatrix4(hip.matrixWorld);
+      const pad=new T.Vector3((dog.id==='狗-1'?24:23)*(i<2?.045:-.023),-dog.h*.401,0).applyMatrix4(hip.matrixWorld);
+      if(previous[i])r.delta=Math.max(r.delta,pad.distanceTo(previous[i]));
+      previous[i]=pad;
       if(planted&&last[i])r.slide=Math.max(r.slide,Math.hypot(pad.x-last[i].x,pad.z-last[i].z));
       last[i]=planted?pad:null;
     });
@@ -66,6 +68,7 @@ for(const id of ['狗-1','狗-2'])for(const kind of ['sofa','bed','chair'])for(c
   test(`${id} ${dir} ${kind}: paws on the surfaces, no spinning, no snapping`,{skip},async()=>{
     const r=await film(item(id),kind==='sofa'?'sofa':kind,dir),say=JSON.stringify(r);
     assert.ok(r.under<=1,'paws through floor or seat '+say);
+    assert.ok(r.delta<=3,'paw moves over 3 cm at 60 fps '+say);
     assert.ok(r.slide<=2,'planted paw slides '+say);
     if(kind!=='chair')assert.ok(r.turn<=Math.PI/4,'turns in the air '+say);
     assert.ok(r.rate<=14,'a joint snaps '+say);
@@ -76,7 +79,7 @@ for(const id of ['狗-1','狗-2'])for(const kind of ['sofa','bed','chair'])for(c
     // Forepaws leave first and come down first.
     assert.equal(r.lead[0],'fore off',say);
     assert.ok(r.lead.indexOf('fore down')<r.lead.indexOf('hind down'),say);
-    assert.ok(r.settle<=(dir==='up'?5:1.4),say);
+    assert.ok(r.settle<=(dir==='up'?12:5.5),say);
   });
 }
 

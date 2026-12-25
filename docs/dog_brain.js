@@ -1172,7 +1172,7 @@ export function makeDogBrain(model, items, options={}) {
     if(a.visit?.chair)a.visit.leaving=true;
     else if(a.visit?.leaving&&a.visit.phase!=='downhill'){a.visit.leaving=a.visit.quickExit=false;a.visit.duration+=60;}
     // A place may only come free in a moment (a dog landing, him shifting): keep trying.
-    a.want=a.clock+25;
+    a.want=a.clock+50;
     const seek=()=>{if(!a.visit&&!a.reserved)sofaStep(a,{},0,false,true);};
     seek();
     const up=()=>a.visit&&!a.visit.chair&&!a.visit.leaving,settled=()=>up()&&['sleep','watch'].includes(a.visit.phase);

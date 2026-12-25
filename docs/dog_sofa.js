@@ -57,7 +57,7 @@ export function beginVisit(slot,from,random,tv,screen){
   }
   const facing=watch?angle(slot.seat,screen):landing+Math.PI+(slot.key.endsWith(':0')?-.65:.65);
   return {...slot,from:{x:from.x,y:from.y},landing,watch,phase:'crouch',age:0,
-    duration:slot.chair?15+random()*25:60+random()*120,spin:slot.chair?Math.PI:Math.PI*2+((facing-landing)%(2*Math.PI)+2*Math.PI)%(2*Math.PI),heading:landing};
+    duration:slot.chair?15+random()*25:60+random()*120,spin:slot.chair?Math.PI:wrap(facing-landing),heading:landing};
 }
 // Eases only at the two ends, so a turn made on the spot never whirls in the middle.
 const steady=t=>{const e=.18;t=Math.min(1,Math.max(0,t));return (t<e?t*t/(2*e):t>1-e?1-e-(1-t)*(1-t)/(2*e):t-e/2)/(1-e);};
@@ -82,10 +82,12 @@ function curve(t,keys){
 // How far along the line from the take-off cell to the seat the furniture's edge is.
 const edgeAt=(v,D)=>v.run?D*(v.lip??42)/v.run:D*.5;
 // Where the forepaws come down: on the seat, with a step or two left on a wide one.
-const landAt=(v,D)=>v.chair||v.street?D:Math.min(D,Math.max(edgeAt(v,D)+28,D-16));
+const landAt=(v,D)=>D;
 // A longer leap is longer in the air.
-const times=(v,D)=>{const flight=Math.min(.62,Math.max(.40,(landAt(v,D)-14)/190));
-  return {flight,take:PUSH+flight,rise:PUSH+flight+ABSORB+SETTLE};};
+const LAUNCH_RATE=2.6;
+const times=(v,D)=>{const raw=Math.min(.62,Math.max(.40,(landAt(v,D)-14)/190));
+  const flight=raw*LAUNCH_RATE,take=PUSH*LAUNCH_RATE+flight;
+  return {flight,take,rise:take+(ABSORB+SETTLE)*LAUNCH_RATE};};
 // A leg is planted at a mark (along the line, height of the surface) or free in the air (angle, length, knee).
 const limb=(q,elevation,mark,surface,free,angle,len,bend)=>({ds:mark-q,dh:surface-elevation,free:clamp01(free),angle,len,bend});
 function gatherPose(v,age){
@@ -98,7 +100,11 @@ function gatherPose(v,age){
     fore:limb(0,0,0,0,0,0,1,0),hind:limb(0,0,0,0,0,0,1,0)};
 }
 function leapPose(v,t,D){
-  const H=v.height,L=landAt(v,D),s0=0,u=clamp01(t/PUSH),{flight:F,take:TAKE}=times(v,D),p=clamp01((t-PUSH)/F);
+  const timing=times(v,D),rawTake=timing.take/LAUNCH_RATE;
+  // Time the whole leap by the distance the paws travel. The push and flight
+  // share a clock, so the feet leave continuously as the spine extends.
+  t=t<timing.take?t/LAUNCH_RATE:rawTake+(t-timing.take)/LAUNCH_RATE;
+  const H=v.height,L=landAt(v,D),s0=0,u=clamp01(t/PUSH),TAKE=rawTake,F=TAKE-PUSH,p=clamp01((t-PUSH)/F);
   let q,elevation;
   if(t<PUSH){q=s0+11*u*u;elevation=5*u*u;}
   else if(t<TAKE){
@@ -136,20 +142,20 @@ function leapPose(v,t,D){
 }
 // Down: walk to the edge looking down, let the forepaws over and reach, take it on the shoulders.
 function dropPose(v,u,D){
-  const H=v.height,lip=D-edgeAt(v,D),qa=Math.max(0,lip-15),qL=Math.min(D,Math.max(lip+28,D-40));
-  const u1=.38,u2=.54,u3=.70,u4=.84;
+  const H=v.height,lip=D-edgeAt(v,D),qa=Math.max(0,lip-15),qL=D;
+  const u1=.35,u2=.39,u3=.79,u4=.91;
   const q=u<u1?qa*smooth(u/u1):u<u4?curve(u,[[u1,qa],[u2,qa+7],[u3,qL-7],[u4,qL]]):qL+(D-qL)*smooth((u-u4)/(1-u4));
-  const elevation=u<u2?H:u<u3?H+(3-H)*((u-u2)/(u3-u2))**1.6:curve(u,[[u3,3],[.76,-2.5],[u4,0]]);
+  const elevation=u<.48?H:u<.84?H+(3-H)*smooth((u-.48)/.36):curve(u,[[.84,3],[.88,-2.5],[.95,0]]);
   const landed=u>(u2+u3)/2;
   const foreFree=smooth((u-u1-.02)/.08)*(1-smooth((u-u3+.07)/.07));
-  const hindFree=smooth((u-u3+.14)/.14)*(1-smooth((u-u3-.02)/(u4-u3+.04)));
-  const hindDown=u>u3+.01;
-  return {q,elevation,jump:{w:smooth((u-u1+.06)/.08)*(1-smooth((u-u4-.02)/.1)),
-    pitch:curve(u,[[u1,0],[u2,-.42],[.62,-.46],[u3,-.34],[.78,-.1],[u4+.04,0]]),
-    rise:curve(u,[[u1,0],[u2,-1.5],[u3,0],[.76,-2.5],[u4+.04,0]]),
+  const hindFree=smooth((u-u2-.02)/.14)*(1-smooth((u-u3-.03)/.13));
+  const hindDown=u>.72;
+  return {q,elevation,jump:{w:smooth((u-u1+.06)/.08)*(1-smooth((u-u4)/.09)),
+    pitch:curve(u,[[u1,0],[u2,-.42],[.62,-.46],[.78,-.34],[u3,-.1],[u4+.04,0]]),
+    rise:curve(u,[[u1,0],[u2,-1.5],[.76,-5.5],[u3,0],[u4+.04,0]]),
     head:curve(u,[[u1,0],[u2,.06],[u3,.3],[u4,0]]),
     look:-.18*smooth((u-.14)/.2)*(1-smooth((u-u3)/.2)),
-    tail:curve(u,[[u1,0],[u2,.25],[u3,-.2],[.78,.35],[1,0]]),
+    tail:curve(u,[[u1,0],[u2,.25],[.78,-.2],[u3,.35],[1,0]]),
     kick:u>=u3?2:u>=u2?1:0,
     fore:limb(q,elevation,landed?qL:qa,landed?0:H,foreFree,
       curve(u,[[u1,.1],[u2,.6],[u3,.45]]),curve(u,[[u1,1],[u2,1.12],[u3,1.05]]),
@@ -172,30 +178,34 @@ export function visitPose(v,dt,wake,tv,busy=false){
   }
   const D=Math.hypot(v.seat.x-v.from.x,v.seat.y-v.from.y);
   // A turn is made mostly on the seat, in small steps; in the air only as much as looks like a jump.
-  const jumped=v.street?0:v.chair?Math.PI/2:v.bed?Math.max(-.6,Math.min(.6,v.spin)):0;
-  const rest=v.spin-jumped,turning=v.street?.85:Math.abs(rest)/3.1;
+  const jumped=v.street||v.chair?0:v.bed?Math.max(-.6,Math.min(.6,v.spin)):0;
+  const rest=v.spin-jumped,turning=v.street?1.15:Math.abs(rest)/2.4;
   const {flight:F,take:TAKE,rise:RISE}=times(v,D);
-  if(v.phase==='jump'&&v.age>=RISE)enter(v.bed&&Math.abs(rest)<.08?'sleep':'turn');
-  if(v.street&&v.phase==='turn'&&v.age>=.85)enter('street');
-  if(!v.street&&v.phase==='turn'&&v.age>=turning)enter(v.chair?'perch':v.watch?'watch':'sleep');
+  if(v.phase==='jump'&&v.age>=RISE)enter(v.bed&&Math.abs(rest)<.08?'settle':'turn');
+  if(v.street&&v.phase==='turn'&&v.age>=1.15)enter('street');
+  if(!v.street&&v.phase==='turn'&&v.age>=turning)enter(v.chair?'perch':v.watch?'watch':'settle');
+  if(v.phase==='settle'&&v.age>=.72)enter('sleep');
   if(!['crouch','jump','downhill'].includes(v.phase)&&(v.leaving||v.age>=v.duration)){
+    v.prep=v.phase==='sleep'?1.4:v.phase==='watch'||v.phase==='perch'?1.3:.55;
     v.exit=v.heading;enter('downhill');v.waiting=busy;
   }
   const downhill=v.phase==='downhill';
+  if(downhill)v.prep??=0;
   // A second dog can prepare to leave, but stays planted until the runway clears.
   if(downhill&&v.waiting){v.age=0;v.waiting=busy;}
   // Further to go takes longer.
-  const descent=v.quickExit?.47:Math.min(1.35,(v.careful?1.25:v.front?1.2:1.05)*Math.max(1,D/115));
+  const descent=Math.max(v.quickExit?2.9:v.careful?3.3:3.1,D/48+.7);
   if(downhill&&v.age>=descent)return null;
-  const progress=v.phase==='jump'?v.age/RISE:downhill?v.age/descent:0;
-  if(v.phase==='jump')v.heading=v.landing+jumped*smooth((v.age-PUSH)/F);
+  const progress=v.phase==='jump'?v.age/RISE:downhill?clamp01((v.age-v.prep)/(descent-v.prep)):0;
+  if(v.phase==='jump')v.heading=v.landing+jumped*smooth((v.age-PUSH*LAUNCH_RATE)/F);
   if(v.phase==='turn'&&!v.street)v.heading=v.landing+jumped+rest*steady(v.age/turning);
   if(v.street&&v.phase==='turn'){
-    const u=v.age/.85;
+    const u=v.age/1.15;
     v.heading=v.landing+v.spin*u*u*(3-2*u);
   }
-  if(v.phase==='street'||v.phase==='sleep'||v.phase==='watch'||v.phase==='perch')v.heading=v.landing+v.spin;
-  if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*smooth(progress/.34);
+  if(v.phase==='street'||v.phase==='settle'||v.phase==='sleep'||v.phase==='watch'||v.phase==='perch')v.heading=v.landing+v.spin;
+  const rising=downhill&&v.age<v.prep;
+  if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*smooth((v.age-v.prep+.55)/.55);
   let q=0,elevation=0,jump=null,airborne=false,speed=0,state='stand';
   if(v.phase==='crouch'){
     jump=gatherPose(v,v.age);
@@ -206,13 +216,13 @@ export function visitPose(v,dt,wake,tv,busy=false){
   }else if(downhill){
     const drop=dropPose(v,progress,D);
     q=D-drop.q;elevation=drop.elevation;
-    jump=v.waiting?null:drop.jump;
+    jump=v.waiting||rising||progress<.35?null:drop.jump;
     airborne=!v.waiting&&progress>=.38&&progress<.9;
-    if(!v.waiting&&progress<.38||progress>=.9){speed=45;state='walk';}
+    if(!rising&&progress>=.9&&progress<.95){speed=45;state='walk';}
   }else{
     q=D;elevation=v.height;
     // Coming round on the seat is done in small steps, never pivoting on planted paws.
-    if(v.phase==='turn'&&!v.street&&Math.abs(rest)>.3&&v.age<turning-.15){speed=22;state='walk';}
+    if(v.phase==='turn')state='stand';
     else state=v.phase==='street'?'sit':v.phase==='sleep'?'down':(v.phase==='watch'||v.phase==='perch')?'sit':'stand';
   }
   const travel=D>1?q/D:1;
@@ -229,7 +239,42 @@ export function visitPose(v,dt,wake,tv,busy=false){
       bendX-=n*along*.25*aside;bendY+=c*along*.25*aside;
     }
   }
-  return {seatKey:v.key,airborne,flight:Math.min(1,progress),
+  const pivot=v.phase==='turn'?v.heading:null;
+  const surface={x:v.from.x,y:v.from.y,dx:(v.seat.x-v.from.x)/(D||1),
+    dy:(v.seat.y-v.from.y)/(D||1),edge:edgeAt(v,D),height:v.height};
+  let feet=null;
+  if(v.phase==='jump'){
+    feet={from:{...v.from,height:0,heading:v.landing},
+      to:{...v.seat,height:v.height,heading:v.landing+jumped},
+      progress:clamp01(q/D),down:false};
+  }else if(downhill&&!rising&&progress>=.35){
+    const qa=Math.max(0,D-edgeAt(v,D)-15);
+    const start={x:v.seat.x-surface.dx*qa,y:v.seat.y-surface.dy*qa,height:v.height,heading:v.landing+Math.PI};
+    feet={from:start,to:{...v.from,height:0,heading:v.landing+Math.PI},
+      progress:clamp01((D-q-qa)/(D-qa||1)),down:true};
+  }
+  if(feet&&jump){
+    const u=feet.progress;
+    feet.fore=clamp01(u/(feet.down?.87:.94));
+    feet.hind=clamp01((u-.06)/.94);
+    const free=t=>smooth(t/.10)*(1-smooth((t-.90)/.10));
+    jump.fore.free=free(feet.fore);jump.hind.free=free(feet.hind);
+  }
+  let steps=null;
+  if(v.phase==='turn')steps={from:{...v.seat,height:v.height,heading:v.landing+jumped},
+    to:{...v.seat,height:v.height,heading:v.landing+v.spin},progress:steady(v.age/turning)};
+  else if(downhill&&rising&&v.age>v.prep-.55&&Math.abs(wrap(v.landing+Math.PI-v.exit))>.01)steps={
+    from:{...v.seat,height:v.height,heading:v.exit},
+    to:{...v.seat,height:v.height,heading:v.exit+wrap(v.landing+Math.PI-v.exit)},
+    progress:smooth((v.age-v.prep+.55)/.55)};
+  else if(downhill&&!rising&&progress<.35){
+    const qa=Math.max(0,D-edgeAt(v,D)-15),a=v.landing+Math.PI;
+    const end={x:v.seat.x-surface.dx*qa,y:v.seat.y-surface.dy*qa};
+    steps={from:{...v.seat,height:v.height,heading:a},to:{...end,height:v.height,heading:a},
+      progress:qa?clamp01((D-q)/qa):1};
+  }
+  const glance=v.phase==='settle'?Math.sin(Math.PI*clamp01(v.age/.72))**2:0;
+  return {seatKey:v.key,airborne,pivot,surface,feet,steps,glance,rising,flight:Math.min(1,progress),
     load:v.phase==='crouch'?smooth((v.age-lookTime(v))/.14):0,jump,
     x:v.from.x+(v.seat.x-v.from.x)*travel+bendX,y:v.from.y+(v.seat.y-v.from.y)*travel+bendY,
     elevation,sofa:v.phase,loaf:!!v.loaf,heading:v.heading,
