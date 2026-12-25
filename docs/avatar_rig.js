@@ -75,12 +75,16 @@ export function solveTwoBone(shoulder, upper, fore, goal, pole, out = { elbow: {
  * All changes are overlays: `restore()` puts every touched bone back.
  */
 const FINGER_STAGGER = [0.9, 1, 1.06, 1.12], SEGMENT_SHARE = [0.36, 0.4, 0.24];
+const REST_MCP = [20, 25, 32, 40].map(d => d * Math.PI / 180);
+const FINGER_RATE = 396 * Math.PI / 180;
 export function createArmReach({ THREE, root, parts }) {
   const sides = {
     L: { arm: parts.armL, fore: parts.foreL, palm: parts.palmL, sign: -1 },
     R: { arm: parts.armR, fore: parts.foreR, palm: parts.palmR, sign: 1 }
   };
   const hands = Object.values(sides);
+  const previousFingers = hands.map(s => Array.from({length: 12}, () => new THREE.Quaternion()));
+  let fingersReady = false;
   for (const s of hands) {
     s.middle = s.palm?.children.find((b) => b.isBone && /^middlehand/i.test(b.name)) ?? null;
     // Finger segment bones fseg-<side>-<finger>-a|b|c from the outfit (none on older builds: the whole MiddleHand curls).
@@ -286,9 +290,9 @@ export function createArmReach({ THREE, root, parts }) {
     s.palm.updateMatrixWorld(true);
   }
   /** Curl the mitten fingers (MiddleHand) towards the palm face and swing the thumb in. */
-  function grip(side, amount, curl = 2.5, roll = 0, opposition = 0) {
+  function grip(side, amount, curl = 2.5, roll = 0, opposition = 0, rest = 0, restPulse = 0) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
-    if (!s.palm || !(amount > 0)) return;
+    if (!s.palm || !(amount > 0 || rest > 0)) return;
     const k = clampNumber(amount, 0, 1);
     // Rotate about the long axis of a free hand. Leave the wrist point
     // where the arm solver put it, including on the first and final beat.
@@ -304,13 +308,15 @@ export function createArmReach({ THREE, root, parts }) {
       axis.set(1, 0, 0).applyQuaternion(qa);
       for (let f = 0; f < s.fingers.length; f++) {
         const stagger = FINGER_STAGGER[f] ?? 1;
-        for (let j = 0; j < 3; j++) if (s.fingers[f]?.[j]) turn(s.fingers[f][j], qc.setFromAxisAngle(axis, -curl * k * stagger * SEGMENT_SHARE[j]));
+        const relaxed = (REST_MCP[f] ?? REST_MCP[3]) + restPulse + (s.sign > 0 ? .025 : 0);
+        const total = curl * k * stagger * (1-rest) + relaxed / SEGMENT_SHARE[0] * rest;
+        for (let j = 0; j < 3; j++) if (s.fingers[f]?.[j]) turn(s.fingers[f][j], qc.setFromAxisAngle(axis, -total * SEGMENT_SHARE[j]));
       }
     } else if (s.middle) {
       turn(s.middle, qc.setFromAxisAngle(axis.set(1, 0, 0).applyQuaternion(qa), -curl * 0.5 * k));
     }
     if (s.thumb) {
-      turn(s.thumb, qc.setFromAxisAngle(axis.set(0, 1, 0).applyQuaternion(qa), -s.sign * .7 * k * (1-opposition)));
+      turn(s.thumb, qc.setFromAxisAngle(axis.set(0, 1, 0).applyQuaternion(qa), -s.sign * (.7*k*(1-opposition) + .22*rest)));
       if (opposition && s.fingers.length) {
         // The GLB thumb origins differ between hands. Fold from the
         // web of the fitted thumb, keeping that point planted in the palm.
@@ -328,6 +334,28 @@ export function createArmReach({ THREE, root, parts }) {
         s.thumb.updateMatrixWorld(true);
       }
     }
+  }
+  // Cap the sum of the three joint rotations of each finger. Local rotations
+  // remain overlays, so interrupted gestures can return to the mixer pose.
+  function settleFingers(dt, reset = false, limit = true) {
+    const max = FINGER_RATE * Math.max(0, dt) / 3;
+    for (let h = 0; h < 2; h++) for (let f = 0; f < hands[h].fingers.length; f++) {
+      const chain = hands[h].fingers[f];
+      for (let j = 0; j < 3; j++) {
+        const bone = chain?.[j], prev = previousFingers[h][f*3+j];
+        if (!bone || !prev) continue;
+        if (fingersReady && !reset && limit) {
+          const angle = prev.angleTo(bone.quaternion);
+          if (angle > max && angle > 1e-8) {
+            keep(bone);
+            qc.copy(bone.quaternion);
+            bone.quaternion.copy(prev).slerp(qc, max / angle);
+          }
+        }
+        prev.copy(bone.quaternion);
+      }
+    }
+    fingersReady = true;
   }
   // Solve both arms before guiding the opposite hand to the actual
   // elbow. Fade out before unfolding, even on a mid-stretch interruption.
@@ -371,7 +399,7 @@ export function createArmReach({ THREE, root, parts }) {
     turn(support.palm, qc, k * (.66 / Math.max(.66, va.angleTo(goal))));
     grip(cross > 0 ? 'R' : 'L', .3 * k);
   }
-  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist };
+  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, settleFingers };
 }
 
 /**
@@ -1661,8 +1689,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
   const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
   const seatPlay = { reaches: [
-    { side: 'L', target: new THREE.Vector3(), weight: 0, style: 'rest' },
-    { side: 'R', target: new THREE.Vector3(), weight: 0, style: 'rest' }
+    { side: 'L', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true },
+    { side: 'R', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true }
   ] };
   const smoothStep = (v) => { const u = clampNumber(v, 0, 1); return u * u * (3 - 2 * u); };
   const travel = { ux: 0, uz: 0, turn: 0, onGround: false, cut: false };
@@ -2306,7 +2334,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       for (let i = 0; i < 2; i++) {
         const reach = seatPlay.reaches[i];
         // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
-        gait.thighTop(i, reach.target, 6.8, SEAT_HAND); reach.weight = k; reach.wrist = .5;
+        gait.thighTop(i, reach.target, 9.6, SEAT_HAND); reach.weight = k; reach.wrist = .60;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
         if (armsT > 0.01) {
           root.worldToLocal(seatTmp.copy(reach.target));
@@ -2342,7 +2370,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const leading=i ? -pump : pump;
         const loose=relaxed+.029*sideSwing+running*(.516+.032*leading)+tapContact*(.34*2.5/LEASH_FIST);
         const roll=(.056*sideSwing+running*(-.269+.056*leading))*(1-held);
-        if (held || loose) playPose.arms.grip(side, loose+(1-loose)*held, LEASH_FIST, roll, running*(.93+.065*leading)*(1-held));
+        const rest = stroll * (1-held) * (1-running);
+        if (held || loose || rest) playPose.arms.grip(side, loose+(1-loose)*held, LEASH_FIST, roll,
+          running*(.93+.065*leading)*(1-held) + .88*held, rest, .025*Math.sin(gaitState.clock*.93+i*.7));
       }
     }
     // Ground the animated feet after each moving or lowered pose.
@@ -2414,6 +2444,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       alive?.(dtStep,life,dogYaw);
     }
     if (sat?.look > 0 && playPose?.arms) seatedLife.aim(playPose.arms, neck, head, life);
+    // Rigid props retain their fitted grip. Free hands and the quick
+    // feeding, fridge and throw transitions use the bounded finger motion.
+    const limitDigits = (!life && !play) || life?.id === 'feed' || play?.phase === 'throw';
+    playPose?.arms.settleFingers(dtStep, travel.cut, limitDigits);
     steady(wasVisible, smoothDt);
     neckEase ??= Pivot.createNeckEase?.(THREE, head, bones.torso);
     neckEase?.apply(smoothDt, !wasVisible || displacement > 90, Math.max(1, playback || 1));

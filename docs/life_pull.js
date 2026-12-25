@@ -44,7 +44,8 @@ export function fridgePull(T, door, root, cup, box) {
     const free = 1 - frame.close;
     const spread = Math.sin(Math.PI * free);
     const k = open(t);
-    frame.curl = 0.38 + 0.56 * frame.close - (0.1 + 0.24 * k) * spread;
+    frame.curl = 0.38 + 0.56 * frame.close - (0.1 + 0.24 * k) * spread
+      + (milk.curl - 0.38) * (1 - frame.close);
     point[0] -= ((-2.4 + 4 * k * (1 - free) ** 6) * free + k * free ** 1.65 * spread) * (1 - pick);
     point[1] -= ((2.2 + 1.8 * k * free) * free + 0.65 * spread) * (1 - pick);
     milk.handle = t < 2.05 || t > 10.53 ? frame : null;

@@ -326,7 +326,8 @@ export function dailyRig(T, root, arms, model) {
     // His right ear, in Head bind units; the phone lies flat against it.
     const ear = head ? inHead(v(), -0.21, 0.1, 0.06) : local(v(), 10, 0, 155);
     rot.copy(atEar).premultiply(tilt.setFromAxisAngle(X, 0.45));
-    const center = v(2.2, -2.5, -1.5).add(ear);
+    // The phone and the fingers sit outside the ear, with the screen facing it.
+    const center = v(4.2, -2.5, -1.5).add(ear);
     const palm = v().copy(center).sub(at.set(0, 5, -1.7).applyQuaternion(rot));
     const pocket = local(v(), 22, 3, 80);
     const from = v().copy(pocket).lerp(palm, beat.up);
@@ -334,7 +335,7 @@ export function dailyRig(T, root, arms, model) {
     const hand = Q().copy(wrapR).slerp(rot, beat.up);
     const on = weight * smooth(beat.up * 3);
     reach('R', from, hand, on, { relax: 0.6 * beat.up, tuck: 0.9 * on, elbowOut: -0.15 * (1 - beat.up), palmWeight: smooth(beat.up * 1.4) });
-    arms.grip('R', 0.5 * on);
+    arms.grip('R', 0.36 * on, 2.5, 0, 0.75 * on);
     const held = palmAt('R', a);
     if (held) {
       // The phone follows the hand that is drawn, which lags the asked turn near the pocket.
@@ -352,6 +353,7 @@ export function dailyRig(T, root, arms, model) {
       reach('L', to, open, speak, { relax: 0.5, tuck: 0.6 * speak });
       arms.grip('L', 0.18 * speak);
     }
+    arms.grip('L', 0, 2.5, 0, 0, weight * (1 - smooth(beat.talk)));
   }
 
   function towel(prop, t, weight) {
