@@ -4,9 +4,9 @@
 const IDS=['狗-1','狗-2'];
 // Either side of the lean spot (along 150), close to the wall. `from` leads past the two sides of the
 // armchair moved aside for the window; the grid still has that corner as furniture.
-export const PLACES=[{id:'狗-1',along:112,inset:40,from:{along:76,inset:82}},{id:'狗-2',along:188,inset:40,from:{along:177,inset:82}}];
+export const PLACES=[{id:'狗-1',along:137,inset:45,from:{along:130,inset:82}},{id:'狗-2',along:166,inset:30,from:{along:170,inset:82}}];
 export const STROKE={every:7,time:4};
-export const CAMERA={along:262,inset:215,height:172,target:{along:146,inset:0,height:82}};
+export const CAMERA={along:-15,inset:103,height:100,target:{along:150,inset:27,height:95}};
 const ramp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 
 /** g: windowGeometry. brain(): the dog brain. groups: id → dog rig. */

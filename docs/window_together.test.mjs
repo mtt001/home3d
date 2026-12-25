@@ -103,3 +103,31 @@ test('a missing route never falls back to a straight walk through furniture',{sk
   assert.equal(view.begin(),false,'no dog has a safe route');
   assert.equal(straight,0,'no direct path through the chair');
 });
+
+test('composed window picture fits at 4:3 with clear dog sightlines',{skip},async()=>{
+  const {CAMERA:c}=await import('./window_together.js');
+  const T=await import('file://'+process.env.HOME3D_THREE_MODULE);
+  const point=(a,i,h)=>{const p=g.plan(a,i);return new T.Vector3(p.x,h,p.y);};
+  const cam=new T.PerspectiveCamera(45,4/3,1,5000);
+  cam.position.copy(point(c.along,c.inset,c.height));
+  cam.lookAt(point(c.target.along,c.target.inset,c.target.height));cam.updateMatrixWorld();
+  const heads=PLACES.map(p=>point(p.along,p.inset,45));
+  for(const p of [point(spec.lean.along,spec.lean.inset,155),...heads,point(146,0,135)]){
+    const v=p.clone().project(cam);
+    assert.ok(Math.abs(v.x)<=.84&&Math.abs(v.y)<=.84,'outside margin '+v.toArray());
+  }
+  function inside(p,f,margin=0){
+    const a=f.angle||0,x=p.x-f.x,y=p.z-f.y;
+    return Math.abs(x*Math.cos(a)+y*Math.sin(a))<f.w/2+margin&&
+      Math.abs(-x*Math.sin(a)+y*Math.cos(a))<f.d/2+margin&&p.y<f.h;
+  }
+  for(const head of heads){
+    for(const f of model.furniture.filter(f=>f.visible!==false&&f.category!=='dog'&&f.h>0)){
+      for(let i=0;i<=100;i++){
+        const p=cam.position.clone().lerp(head,i/100);
+        assert.ok(!inside(p,f),'blocked by '+f.id);
+      }
+      assert.ok(!inside(new T.Vector3(head.x,1,head.z),f,12),'dog place in '+f.id);
+    }
+  }
+});

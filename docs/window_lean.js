@@ -358,7 +358,11 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   const gesture = {reaches: [], lean: 0};
   // 一起看窗外: the dogs come to his feet; he stands rather than leans, and the camera stays outside his head.
   const beside = createWindowTogether({T, g, brain: () => getBrain?.(), groups, cx, cy});
-  let together = false;
+  let together = false, walkingView = false, composed = false;
+  // Once the viewer steers, leave the view in their hands for this visit.
+  const steer = () => { composed = false; };
+  canvas?.addEventListener?.('pointerdown', steer);
+  canvas?.addEventListener?.('wheel', steer, {passive:true});
   const world = (along, inset, h, out) => { const p = g.plan(along, inset); return out.set(p.x - cx, h, p.y - cy); };
   const planOf = (along, inset) => g.plan(along, inset);
 
@@ -446,7 +450,9 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     const wasFPV = fpv.active;
     if (wasFPV) fpv.releaseOwner?.();   // up from whatever seat he is on, to where he sat down from
     const from = wasFPV ? fpv.playOwner : null;
-    if (wasFPV) fpv.setActive(false);
+    walkingView = withDogs && wasFPV;
+    composed = withDogs;
+    if (wasFPV && !walkingView) fpv.setActive(false);
     const box = document.getElementById('showAvatar');
     if (box && !box.checked) box.checked = true;
     fpv.setDisplayAvatar(true);
@@ -454,7 +460,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     const goal = planOf(spec.approach.along, spec.approach.inset), stand = planOf(spec.reachAt.along, spec.reachAt.inset);
     // Plan with the furniture the owner moves aside (see spec.moveAside).
     const items = getItems() || [];
-    asideById = windowMoves(items, spec, g, isFurnitureLocked);
+    asideById = withDogs ? new Map() : windowMoves(items, spec, g, isFurnitureLocked);
     const movedNav = createNav(M, () => items.map(moved));
     movedNav.refresh();
     const homeNav = createNav(M, () => items); homeNav.refresh();
@@ -472,7 +478,8 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     if (together) beside.begin();
     controls.autoRotate = false;
     if (!saved) saved = {};
-    frameThirdPerson();
+    if (!walkingView) frameThirdPerson();
+    else fpv.placeOwner(actor.position);
     sync();
   }
   function close() { if (seq.close()) sync(); }
@@ -563,7 +570,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
       return;
     }
     if (blocked) { cancel(); return; }
-    if (fpv.active) { cancel(); return; }
+    if (fpv.active && !walkingView) { cancel(); return; }
     if (seq.phase === 'walk') {
       const before = actor.path.length;
       actor.walking = advanceOwner(actor.position, actor.path, dt, null) > 0;
@@ -577,6 +584,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
       actor.walking = advanceOwner(actor.position, actor.leaving, dt, null) > 0;
       if (!actor.leaving.length) { actor.walking = false; seq.arrived(); }
     }
+    if (walkingView && actor.walking) fpv.placeOwner(actor.position);
     chairStep(dt);
     const s = seq.tick(dt);
     if(task?.state==='running'){
@@ -612,6 +620,13 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     sync();
   }
   function render() {
+    // The walk camera updates earlier in the frame. Keep the walk HUD and owner
+    // position while showing the composed third-person picture until steered.
+    if (walkingView && composed && together && seq.busy && !eyeOn) {
+      const c=TOGETHER,p=planOf(c.along,c.inset),q=planOf(c.target.along,c.target.inset);
+      camera.position.set(p.x-cx,c.height,p.y-cy);
+      camera.lookAt(q.x-cx,c.target.height,q.y-cy);
+    }
     if (!eyeOn) { if (headHidden) { headHidden.scale.setScalar(1); headHidden = null; } return; }
     // Seen from inside the head: fold the head (face and hair) away while the camera is there.
     const head = findHead();
