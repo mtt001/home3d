@@ -3383,6 +3383,7 @@ globalThis.__windowLean=windowLean;   // debug / screenshot hook
 if(livingSlider){
   newYear=createNewYearGate({load:()=>import('./new_year_show.js'),make:m=>m.createNewYearShow({T:THREE,scene,camera,controls,cx,cy,
     g:livingSlider.geometry,host:document.getElementById('stage'),fpv,windowLean:()=>windowLean,daylight,setFestivalNight,
+    setFestivalDry:v=>{weather.setFestivalDry(v);localWeather?.setFestivalDry(v);},
     busy:()=>!!(care?.care.active||care?.bath.bath.leaving||games?.active||play.game.phase||fpv.workoutState||travelBrain||towerMode||cinema?.active||
       xrSession.isPresenting()||document.getElementById('stage').dataset.dogToys||document.body.matches('.journey-active,.street-mode'))})});
   document.getElementById('stage').homeFireworks=()=>command('fireworks','放煙火',ticket=>newYear.play(ticket),'fireworks');

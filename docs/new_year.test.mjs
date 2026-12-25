@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {phaseOf,sinceMidnight,newYearNight,nightRow,previewShift,createNewYearGate} from './new_year_clock.js';
-import {createNewYearShow,createFireworks,createFireworkSound,fireworksMaySound,launchAt,lastLaunch,perBurst,
+import {createNewYearShow,createFireworks,createFireworkSound,fireworksMaySound,launchAt,lastLaunch,perBurst,closeShot,
   LIVE,DEMO,RISE,POOL,SPARKS} from './new_year_show.js';
 import {storyAt} from './owner_life.js';
 import {quietHours} from './jrt_voice.js';
@@ -227,6 +227,10 @@ test('taken back indoors during the show, he is left alone',()=>{
 });
 
 // ---------- limits ----------
+test('the wide countdown gives way to alternating eight-second pictures',()=>{
+  for(const t of [-10,-1,0,7.99,16,23.99,32])assert.equal(closeShot(t),false);
+  for(const t of [8,15.99,24,31.99])assert.equal(closeShot(t),true);
+});
 test('at most three flashes in any second, live, short and calm',()=>{
   for(const [length,calm] of [[LIVE.length,false],[DEMO.length,false],[LIVE.length,true]]){
     const bursts=[];

@@ -8,7 +8,7 @@ import {jrtVoiceOn} from './room_rain_audio.js';
 import {load} from './adaptive_load.js';
 
 export const DEMO={countdown:10,length:65};
-export const RISE=1.2,SLOTS=6,SPARKS=120,POOL=SLOTS*SPARKS+SLOTS;   // the sparks, then one point per rising shell
+export const RISE=1.2,SLOTS=8,SPARKS=120,POOL=SLOTS*SPARKS*3+SLOTS;
 export const perBurst=strain=>[SPARKS,80,48][strain]??48;
 const COLOURS=[[1,.82,.38],[1,.36,.3],[.42,.72,1],[.55,1,.6],[.86,.52,1],[1,.96,.9]];
 const rand=(k,n)=>{const v=Math.sin(k*127.1+n*311.7)*43758.5453;return v-Math.floor(v);};
@@ -19,11 +19,12 @@ const rand=(k,n)=>{const v=Math.sin(k*127.1+n*311.7)*43758.5453;return v-Math.fl
  */
 export function launchAt(k,length,calm=false){
   if(calm)return -RISE+k*1.8;
-  const finale=length-15,gap=.95,n=Math.floor(finale/gap);
+  const finale=length-45,gap=.95,n=Math.floor(finale/gap);
   if(k<n)return -RISE+k*gap+(k?rand(k,1)*.3:0);
   return -RISE+n*gap+.3+(k-n)*.6;
 }
 export const lastLaunch=length=>length-3-RISE;
+export const closeShot=t=>t>=8&&Math.floor(t/8)%2===1;
 
 /** The one place the quiet hours give way (owner 12/25): the fireworks, on New Year's night. */
 export const fireworksMaySound=ms=>!quietHours(new Date(ms))||newYearNight(ms);
@@ -111,7 +112,7 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
     dot.set([255,255,255,Math.round(255*Math.min(1,v*2))],(y*16+x)*4);
   }
   const map=new T.DataTexture(dot,16,16);map.needsUpdate=true;
-  const material=new T.PointsMaterial({size:calm?5:6,sizeAttenuation:false,vertexColors:true,map,
+  const material=new T.PointsMaterial({size:calm?9:11,sizeAttenuation:false,vertexColors:true,map,
     transparent:true,depthWrite:false,blending:T.AdditiveBlending,fog:false});
   const points=new T.Points(geometry,material);
   points.name='new-year-fireworks';points.frustumCulled=false;points.renderOrder=-1;
@@ -145,21 +146,22 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
     dirs.set([r*Math.cos(a),y,r*Math.sin(a)],i*3);
   }
   const slots=Array.from({length:SLOTS},()=>({on:false,t:0,x:0,y:0,z:0,c:0,r:0,n:0,burst:false}));
-  const LIFE=calm?3.6:2.1;
+  const LIFE=calm?3.6:2.7;
   let next=0,glowAge=9;
   at.fill(0);
-  function launch(k,age=0){
+  function launch(k,age=0,close=false){
     const s=slots[next++%SLOTS];
     // The strip of sky between the roofs and the top of the window, seen from render()'s camera: 21 to 27 degrees up.
-    const side=-8800+rand(k,2)*11000,depth=(rand(k,3)-.5)*1800,height=8600+rand(k,4)*1500;
+    const side=close?((k%3)-1)*3700:-8800+rand(k,2)*11000,depth=(rand(k,3)-.5)*1800,
+      height=(close?15100:8600)+rand(k,4)*(close?500:1500);
     s.on=true;s.burst=false;s.t=age;s.c=Math.floor(rand(k,5)*COLOURS.length);
-    s.r=1000+rand(k,6)*400;s.n=perBurst(load.strain);
+    s.r=(close?2400:1000)+rand(k,6)*(close?450:400);s.n=perBurst(load.strain);
     s.x=ux*side+out.x*depth;s.z=uz*side+out.z*depth;s.y=height-9300;
   }
   function step(dt,onBurst){
     glowAge+=dt;
     for(let j=0;j<SLOTS;j++){
-      const s=slots[j],shell=SLOTS*SPARKS+j;
+      const s=slots[j],shell=SLOTS*SPARKS*3+j;
       if(!s.on)continue;
       s.t+=dt;
       const a=s.t-RISE,col=COLOURS[s.c],r=col[0],gr=col[1],b=col[2];
@@ -170,14 +172,23 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
         continue;
       }
       colour[shell*3]=colour[shell*3+1]=colour[shell*3+2]=0;
+      if(!calm&&a<.15){
+        at[shell*3]=s.x;at[shell*3+1]=s.y;at[shell*3+2]=s.z;
+        colour[shell*3]=colour[shell*3+1]=colour[shell*3+2]=2*(1-a/.15);
+      }
       if(!s.burst){s.burst=true;glowAge=0;if(glow)glow.material.color.setRGB(r,gr,b);onBurst?.();}
       const done=a>=LIFE;
       const spread=s.r*(calm?.55+.45*a/LIFE:1-Math.exp(-3.2*a)),fall=calm?0:220*a*a;
-      const bright=done?0:Math.min(1,a/(calm?.9:.08))*(1-a/LIFE)**(calm?1:1.6);
+      const bright=done?0:Math.min(1,a/(calm?.9:.08))*(1-a/LIFE)**(calm?1:.9);
       for(let i=0;i<SPARKS;i++){
-        const p=(j*SPARKS+i)*3,v=i<s.n?bright:0,d=i*3;
-        at[p]=s.x+dirs[d]*spread;at[p+1]=s.y+dirs[d+1]*spread-fall;at[p+2]=s.z+dirs[d+2]*spread;
-        colour[p]=r*v;colour[p+1]=gr*v;colour[p+2]=b*v;
+        const d=i*3;
+        for(let trail=0;trail<3;trail++){
+          const p=((j*SPARKS+i)*3+trail)*3,prev=Math.max(0,a-trail*.06);
+          const radius=trail?s.r*(calm?.55+.45*prev/LIFE:1-Math.exp(-3.2*prev)):spread;
+          const v=i<s.n?bright*(1-trail*.35)*(a<trail*.06?0:1):0;
+          at[p]=s.x+dirs[d]*radius;at[p+1]=s.y+dirs[d+1]*radius-(calm?0:220*prev*prev);at[p+2]=s.z+dirs[d+2]*radius;
+          colour[p]=r*v;colour[p+1]=gr*v;colour[p+2]=b*v;
+        }
       }
       if(done)s.on=false;
     }
@@ -221,18 +232,20 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   const reduced=!!new URLSearchParams(win?.location?.search).has('nyeCalm');
   const motion=win?.matchMedia?.('(prefers-reduced-motion: reduce)');
   const shotEye=ctx.g.plan(145,245),shotAim=ctx.g.plan(145,-400);
+  const closeEye=ctx.g.plan(110,95),closeAim=ctx.g.plan(145,-400);
   const blind=ctx.scene.getObjectByName?.('venetian blind');
   let blindVisible=null;
   let mode=null,t=0,k=0,works=null,sign=null,ticket=null,before=null,period=null,second=null;
   let gathered=false,arrived=false,request=null,waited=0,tookOver=false,retry=0,ending=null,touched=-1e9,clock=0;
   let phaseSecond=NaN,phase=null;
-  const note=()=>{touched=clock;};
-  for(const type of ['pointerdown','keydown'])win?.addEventListener?.(type,note,{capture:true,passive:true});
+  const note=e=>{if(e?.type==='pointermove'&&!e.buttons&&e.pointerType==='mouse')return;touched=clock;if(mode)cameraReleased=true;};
+  for(const type of ['pointerdown','pointermove','keydown'])win?.addEventListener?.(type,note,{capture:true,passive:true});
+  let cameraReleased=false;
   const lean=()=>ctx.windowLean?.();
   const length=()=>mode==='live'?LIVE.length:DEMO.length;
 
   function begin(next){
-    mode=next;k=0;second=null;gathered=arrived=tookOver=false;retry=0;ending=null;
+    mode=next;k=0;second=null;gathered=arrived=tookOver=cameraReleased=false;retry=0;ending=null;
     sign??=createSign(host,doc);
   }
   // He goes to the window and the dogs come to his feet: the page's own 一起看窗外.
@@ -246,13 +259,15 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     if(oldFov!==null){ctx.camera.fov=oldFov;ctx.camera.updateProjectionMatrix?.();oldFov=null;}
   }
   function render(){
-    if(!mode||!gathered||tookOver||lean()?.phase!=='look'){unframe();return;}
-    const {camera,cx,cy}=ctx,eye=shotEye,aim=shotAim;
-    if(oldFov===null){oldFov=camera.fov??45;camera.fov=65;camera.updateProjectionMatrix?.();}
-    camera.position.set(eye.x-cx,90,eye.y-cy);camera.lookAt?.(aim.x-cx,260,aim.y-cy);
+    if(!mode||!gathered||tookOver||cameraReleased||lean()?.phase!=='look'){unframe();return;}
+    const close=closeShot(t),{camera,cx,cy}=ctx,eye=close?closeEye:shotEye,aim=close?closeAim:shotAim;
+    const fov=close?42:65;
+    if(oldFov===null)oldFov=camera.fov??45;
+    if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix?.();}
+    camera.position.set(eye.x-cx,close?125:90,eye.y-cy);camera.lookAt?.(aim.x-cx,close?472:260,aim.y-cy);
   }
   function quietPicture(){
-    unframe();ctx.setFestivalNight?.(false);
+    unframe();ctx.setFestivalNight?.(false);ctx.setFestivalDry?.(false);
     if(blind&&blindVisible!==null){blind.visible=blindVisible;blindVisible=null;}
     works?.dispose();works=null;sign?.remove();sign=null;sound.silence();
     if(period!==null){ctx.daylight?.setPeriod(period);period=null;}
@@ -289,7 +304,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
       target:ctx.controls.target.clone(),turning:ctx.controls.autoRotate};
     begin('demo');t=-DEMO.countdown;ticket=request??null;
     if(blind){blindVisible=blind.visible;blind.visible=false;}
-    ctx.setFestivalNight?.(true);
+    ctx.setFestivalNight?.(true);ctx.setFestivalDry?.(true);
     if(ticket)ticket.stop=()=>{if(mode==='demo')finish();};
     // By day the page's own night light, for the length of the show.
     if(!quietHours(new Date(now()))&&ctx.daylight){period=ctx.daylight.period;ctx.daylight.setPeriod('night');}
@@ -310,7 +325,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
       if(on&&mode!=='live'){
         begin('live');before=null;
         if(blind){blindVisible=blind.visible;blind.visible=false;}
-        ctx.setFestivalNight?.(true);
+        ctx.setFestivalNight?.(true);ctx.setFestivalDry?.(true);
         if(ctx.daylight){period=ctx.daylight.period;ctx.daylight.setPeriod('night');}
       }
       else if(!on&&mode==='live'){finish();return;}
@@ -346,7 +361,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     // A jump of the clock is skipped over, never fired off all at once.
     while(launchAt(k,length(),still)<t-1)k++;
     const due=launchAt(k,length(),still);
-    if(due<=t&&due<=lastLaunch(length())){works.launch(k++,Math.max(0,t-due));sound.launch();}
+    if(due<=t&&due<=lastLaunch(length())){works.launch(k++,Math.max(0,t-due),closeShot(due+RISE));sound.launch();}
     works.step(Math.min(dt,.1),sound.boom);
   }
 
@@ -361,7 +376,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     get works(){return works;},
     dispose(){
       quietPicture();mode=null;sound.dispose();
-      for(const type of ['pointerdown','keydown'])win?.removeEventListener?.(type,note,{capture:true});
+      for(const type of ['pointerdown','pointermove','keydown'])win?.removeEventListener?.(type,note,{capture:true});
     },
   };
 }
