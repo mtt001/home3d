@@ -342,6 +342,7 @@ export function createFormView() {
     const original=lastOriginal===null ? bearingNow : lastOriginal+shortest(bearingNow-lastOriginal);
     lastOriginal=original;
     const fresh=!side && active;
+    if(fresh) { buttonPending=false; blockedTime=0; }
     if (fresh) side=framing(point,yaw,clip,dislike);
     // Choose again only when the move or view changes, and never while the
     // viewer has moved the camera: their adjustment stays on the same shot.
