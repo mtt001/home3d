@@ -196,7 +196,7 @@ export function createPlayPose(T,root,parts,legs=null){
         s.grip=.18+.15*round+.025*Math.sin(age*5.3);
       }else{ s.goal.y+=2.75; handFrame(s.hand,toward(ta,target,-.58),tb.set(0,-1,0));s.grip=.1; }
       s.contact=contacts.face;s.oriented=true;
-      if(play.normal&&legs?.thighTop&&count<slots.length&&!play.reaches?.length){
+      if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // The free hand rests on the knee-down thigh (goal is set from the legs once they are posed).
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
         tb.copy(forward).addScaledVector(right,-.55);tb.y=.55;
@@ -234,6 +234,7 @@ export function createPlayPose(T,root,parts,legs=null){
     right.set(1,0,0).applyQuaternion(rootQ);
     forward.set(0,0,-1).applyQuaternion(rootQ);
     if(play.lean>0)leanOut(Math.min(1,play.lean));
+    playPhasePet=play.phase==='pet'&&!play.normal;
     stroking=play.phase==='pet'&&!!play.normal;
     petSupport=stroking?1-ramp((play.normal.y-.55)/.4):0;
     if(play.phase)dogPlay(play);
@@ -333,7 +334,7 @@ export function createPlayPose(T,root,parts,legs=null){
   const opts={weight:1,hand:null,contact:null,elbowOut:0,relax:0};
   const wristQ=new T.Quaternion(),restQ=new T.Quaternion(),line=new T.Vector3(),digits=new T.Vector3(),restAt=new T.Vector3();
   const supportQ=new T.Quaternion(),supportGoal=new T.Vector3(),supportDir=new T.Vector3();
-  let stroking=false,petSupport=0;
+  let stroking=false,petSupport=0,playPhasePet=false;
   function limitRestWrist(limb,limit,weight){
     at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
     digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
@@ -348,12 +349,12 @@ export function createPlayPose(T,root,parts,legs=null){
       if(s.rest)legs.thighTop(0,s.goal,10,giving?.88:1).addScaledVector(right,giving?-10:-12);
       if(s.rest && stroking)s.goal.addScaledVector(forward,3);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.rest && stroking?null:s.contact;opts.elbowOut=s.out;
-      if(s.rest && (giving || stroking) && s.weight>0){
-        if(giving||petSupport>0){
+      if(s.rest && (giving || stroking || playPhasePet) && s.weight>0){
+        if(giving||petSupport>0||playPhasePet){
           legs.thighTop(0,tb,0,1);
           legs.thighTop(0,tc,0,.65);
           handFrame(supportQ,tb.sub(tc),tc.set(0,-1,0));
-          legs.thighTop(0,supportGoal,giving?11:10,.8).addScaledVector(right,-2);
+          legs.thighTop(0,supportGoal,giving?11:playPhasePet?5:10,.8).addScaledVector(right,-2);
           const scale=arms.sides[s.side].palm.getWorldScale(supportDir).x;
           supportGoal.addScaledVector(supportDir.copy(contacts.face).applyQuaternion(supportQ),-scale);
         }
@@ -363,8 +364,8 @@ export function createPlayPose(T,root,parts,legs=null){
         s.goal.y+=6*Math.sin(Math.PI*k)**2;
         handFrame(restQ,tc.copy(up).negate().addScaledVector(forward,.12),right);
         restQ.slerp(s.hand,k);s.hand.copy(restQ);
-        if(giving||petSupport>0){
-          const blend=k**4*(giving?1:petSupport);
+        if(giving||petSupport>0||playPhasePet){
+          const blend=k**4*(giving||playPhasePet?1:petSupport);
           s.goal.lerp(supportGoal,blend);
           s.hand.slerp(supportQ,blend);
         }

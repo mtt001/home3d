@@ -1,0 +1,489 @@
+import {expressive} from './motion_dynamics.js';
+import {createArmReach} from './avatar_rig.js';
+
+// Plan coordinates in cm. Keep the normal-view actor on the same nav mesh as FPV.
+export function advanceOwner(p,path,dt,focus){
+  const q=path[0]||focus;
+  if(!q)return 0;
+  const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy);
+  if(d<.01){path.shift();return 0;}
+  const a=Math.atan2(dx,-dy)-p.yaw;
+  p.yaw+=Math.atan2(Math.sin(a),Math.cos(a))*(1-Math.exp(-10*dt));
+  if(!path.length)return 0;
+  const step=Math.min(d,106*dt);
+  p.x+=dx*step/d;p.y+=dy*step/d;
+  if(step>=d)path.shift();
+  return step;
+}
+
+const clamp01=t=>Math.max(0,Math.min(1,t));
+const ramp=t=>{t=clamp01(t);return t*t*(3-2*t);};
+
+// Palm-bone points (Palm space: +Y to the fingertips, -Z out of the palm face).
+export const PALM_FACE=[0,.2,-.075];
+const FINGER_PINCH=[0,.36,-.03],BALL_GRIP=[0,.24,0];
+// dog_play.js holds the ball 5.5 world units above BALL_GRIP; the catching hand meets it there.
+const BALL_ABOVE=5.5;
+// The contact frame sits above the fur, allowing for the curled finger pads.
+export function petHandSurface(point, normal) {
+  return point.addScaledVector(normal, 3.7);
+}
+
+/**
+ * Contact poses on the avatar skeleton, overlaid on the animated clip and restored
+ * before the next mixer step (also when play is cancelled).
+ *
+ * play (from dog_play.js): {phase, age, weight, bend, target} - the right hand beckons,
+ *   throws underarm, takes the ball from the dog's mouth (target = fetch socket) or
+ *   strokes the dog's head (target = top of the head). `bend` (0..1) is the crouch
+ *   envelope; how deep the owner actually goes follows the target height.
+ * play.reaches (journey leash clip): [{side:'L'|'R', target, weight, style:'clip'}].
+ * All targets are world points; the hand never goes below 2.5 cm above the owner's floor.
+ */
+export function createPlayPose(T,root,parts,legs=null){
+  const arms=createArmReach({THREE:T,root,parts});
+  const palm=parts.palmR,body=parts.thighR.parent;
+  const restBody=new T.Vector3();let moved=false,calib=null;
+  const spread=new T.Quaternion(),right=new T.Vector3(),up=new T.Vector3(0,1,0),forward=new T.Vector3(),q=new T.Quaternion(),rootQ=new T.Quaternion();
+  const ta=new T.Vector3(),tb=new T.Vector3(),tc=new T.Vector3(),correction=new T.Vector3(),m=new T.Matrix4();
+  const bx=new T.Vector3(),by=new T.Vector3(),bz=new T.Vector3(),tr=new T.Vector3();
+  const restContact=new T.Vector3(0,.08,-.12), restPad=new T.Vector3(0,.24,-.06);
+  const contacts={face:new T.Vector3(...PALM_FACE),pinch:new T.Vector3(...FINGER_PINCH),ball:new T.Vector3(...BALL_GRIP)};
+  // At most one request per hand; reused every frame.
+  const slots=[0,1].map(()=>({goal:new T.Vector3(),hand:new T.Quaternion(),side:'R',weight:0,contact:null,oriented:false,grip:0,rest:false,out:0}));
+  const thighResult=new T.Quaternion();
+  const thighBases={L:Array.from({length:3},()=>new T.Quaternion()),R:Array.from({length:3},()=>new T.Quaternion())};
+  function resetThigh(limb,base){
+    limb.arm.quaternion.copy(base[0]);
+    limb.fore.quaternion.copy(base[1]);
+    limb.palm.quaternion.copy(base[2]);
+    root.updateMatrixWorld(true);
+  }
+  let count=0;
+  const at=(b,v)=>b.getWorldPosition(v);
+  // Neck and head for the window lean (optional: older rigs just bend the trunk).
+  let neck=null,head=null;
+  parts.torso?.traverse(n=>{if(!n.isBone)return;if(!neck&&/^neck/i.test(n.name))neck=n;if(!head&&/^head$/i.test(n.name))head=n;});
+  function restore(){
+    arms.restore();
+    if(moved){body.position.copy(restBody);body.updateMatrixWorld(true);moved=false;}
+  }
+  const pitch=(bone,a)=>{if(bone&&a)arms.turn(bone,q.setFromAxisAngle(right,a));};
+  // Squat with both shoes planted (this GLB has independent foot controls): lower Body
+  // by the ankle displacement the bent legs cause, then lean the trunk forward.
+  function crouch(bend,lean=0,kneel=true,side=0,upright=false,shift=0){
+    if(bend>0&&kneel&&legs?.kneel){
+      // Lower the catching-side knee for a low pass so the ball clears it.
+      // Other interactions keep their established left-knee stance.
+      legs.kneel(bend,side,shift);
+      pitch(parts.abdomen,-(upright?.17:expressive?.25:.42)*bend-lean);
+      pitch(parts.torso,upright?0:-.08*bend);
+      // His back rounds a little as he reaches down to take or clip something; the arms are solved after.
+      // Not while petting (the elbow flips) nor on the low catch in the park (the hand must meet the ball).
+      if(!upright&&!lean)legs.spine?.set(.3*bend);
+      return;
+    }
+    if(bend>0){
+      if(!moved){restBody.copy(body.position);moved=true;}
+      correction.set(0,0,0);
+      for(const side of ['L','R']){
+        const shin=parts['shin'+side];
+        at(parts['foot'+side],ta);
+        tb.copy(ta);shin.worldToLocal(tb);
+        pitch(parts['thigh'+side],.88*bend);
+        pitch(shin,-1.79*bend);
+        shin.localToWorld(tb);
+        correction.addScaledVector(ta.sub(tb),.5);
+      }
+      at(body,ta).add(correction);
+      body.position.copy(body.parent.worldToLocal(ta));
+      body.updateMatrixWorld(true);
+    }
+    pitch(parts.abdomen,-.74*bend-lean);
+    pitch(parts.torso,-.18*bend);
+  }
+  const height=b=>root.worldToLocal(at(b,ta)).y;
+  // Shoulder height standing and fully crouched, and the arm length, all in root units.
+  function calibrate(){
+    if(calib)return calib;
+    const y0=height(parts.armR);
+    const len=(at(parts.armR,ta).distanceTo(at(parts.foreR,tb))+tb.distanceTo(at(palm,tc)))/(root.getWorldScale(bx).x||1);
+    crouch(1,0,false);const y1=height(parts.armR);restore();
+    return calib={y0,y1,len};
+  }
+  // World quaternion for a palm whose fingers point along `fingers` and whose face looks along `face`.
+  function handFrame(out,fingers,face){
+    by.copy(fingers).normalize();
+    bz.copy(face).addScaledVector(by,-face.dot(by)).normalize().negate();
+    bx.crossVectors(by,bz);
+    return out.setFromRotationMatrix(m.makeBasis(bx,by,bz));
+  }
+  function request(side,goal,weight){
+    const s=slots[count++];
+    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.thigh=false;s.surface=false;s.give=false;s.idle=false;s.out=0;
+    return s;
+  }
+  // Fingers towards a target, flattened and tilted down by `tilt` radians.
+  function toward(out,target,tilt){
+    out.copy(target).sub(root.getWorldPosition(tr));out.y=0;
+    if(out.lengthSq()<1e-6)out.copy(forward);
+    out.normalize().multiplyScalar(Math.cos(tilt));out.y=-Math.sin(tilt);
+    return out;
+  }
+  // Lean out over a window sill: the trunk bends at the waist, feet stay planted (the legs
+  // are untouched), the head tips further down to look below the sill.
+  function leanOut(k){
+    const duck=Math.sqrt(k); // the head tips down first, then the trunk follows
+    pitch(parts.abdomen,-.5*k);pitch(parts.torso,-.42*k);
+    pitch(neck,-.16*duck);pitch(head,-.32*duck);
+  }
+  function floor(goal){
+    root.worldToLocal(goal);goal.y=Math.max(goal.y,2.5);root.localToWorld(goal);
+  }
+  function dogPlay(play){
+    const {phase,age,target}=play,bend=play.bend||0;
+    // Underarm throw, beckon, or the dog's head / mouth.
+    const local=tc.set(24,109+12*Math.sin(age*9),-40);
+    if(phase==='ready'||phase==='throw'){
+      const t=play.swing??(phase==='ready'?Math.max(0,(age-.48)/.47):1);
+      const side=play.aim??0;
+      local.set(23+side*24*t,84+39*t-(expressive?7*Math.sin(Math.PI*t):0),22-(76-9*side*side)*t);
+      // The beckoning hand travels back to the swing; it used to be there in one frame.
+      if(phase==='ready'&&play.swing==null&&age<.45)local.lerpVectors(ta.set(24,109,-40),tb.copy(local),ramp(age/.45));
+    }
+    if(play.underhand){
+      const lift=ramp((age-.98)/.68);
+      local.set(23,82+18*lift,-18-16*lift);
+    }
+    const petting=phase==='pet'&&target;
+    let weight=play.weight;
+    if(petting){
+      // Its own envelope: the hand follows him down and leaves her before he stands.
+      const hand=play.hand??play.weight,wave=play.wave||0;
+      weight=Math.max(hand,wave);
+      if(wave>hand)local.set(24,109+12*Math.sin((play.waveAge||0)*9),-40);
+    }
+    // Start the offer near the hanging hand, before travelling to the muzzle.
+    if(phase==='give')local.set(24,82,-22);
+    const goal=root.localToWorld(local);
+    if(petting){
+      const hand=play.hand??bend,wave=play.wave||0;
+      // Not beckoning: the reach weight alone brings the hand in, straight from where it hangs.
+      if(wave>hand)goal.lerp(target,hand/weight);else { goal.copy(target); if(play.normal)goal.y+=5.2*clamp01((target.y-40)/6); }
+    }else if(target&&bend){
+      ta.copy(target);
+      if(phase==='give')ta.y-=BALL_ABOVE;
+      goal.lerp(ta,bend);
+      if(expressive){
+        const arc=4*bend*(1-bend);
+        goal.y+=arc*(phase==='give'?5:8);
+        goal.addScaledVector(right,arc*4);
+      }
+    }
+    floor(goal);
+    const s=request('R',goal,weight);
+    if(phase==='pet'&&target){
+      // Palm on the coat: facing into her wherever the stroke is, fingers carrying on from the
+      // forearm and curled a little over her.
+      if(play.normal){
+        petHandSurface(s.goal, play.normal);
+        tb.copy(play.normal).negate();
+        at(parts.armR,tc);ta.copy(target).sub(tc);ta.addScaledVector(tb,-ta.dot(tb));
+        if(ta.lengthSq()<1)toward(ta,target,.35);
+        // Down her cheek and neck the hand closes more, to lie round the curve.
+        const round=clamp01(.6-play.normal.y);
+        handFrame(s.hand,ta.normalize().addScaledVector(tb,.12+.2*round),tb);
+        s.grip=.18+.15*round+.025*Math.sin(age*5.3);
+      }else{ s.goal.y+=2.75; handFrame(s.hand,toward(ta,target,-.58),tb.set(0,-1,0));s.grip=.1; }
+      s.contact=contacts.face;s.oriented=true;
+      if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
+        // The free hand rests on the knee-down thigh (goal is set from the legs once they are posed).
+        const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
+        tb.copy(forward).addScaledVector(right,-.55);tb.y=.55;
+        handFrame(r.hand,tb,tc.copy(right).multiplyScalar(-.35).addScaledVector(up,-1));
+        r.contact=contacts.face;r.oriented=true;r.grip=.05;r.rest=true;r.out=.25;
+      }
+    }else if(phase==='give'&&target){
+      // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
+      handFrame(s.hand,toward(ta,target,legs?.thighTop?.95:.15),up);
+      s.contact=contacts.ball;s.oriented=true;s.out=legs?.thighTop?.65:0;s.give=!!legs?.thighTop;
+      if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
+        // Support the free arm on the raised thigh during the hand-off.
+        const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
+        tb.copy(forward).addScaledVector(right,-.25).addScaledVector(up,-.7);
+        handFrame(r.hand,tb,tc.copy(right).multiplyScalar(.8).addScaledVector(up,-.6));
+        r.contact=null;r.oriented=true;r.grip=.05;r.rest=true;r.out=.25;
+      }
+      s.grip=play.underhand?.85*ramp((age-.56)/.26)*ramp((2.08-age)/.35)
+        :.85*ramp((age-.32)/.26)*ramp((1.15-age)/.4);
+    }else if(phase==='ready'||phase==='throw'){
+      // Underarm: palm up and a little forward, fingers wrapped round the ball until release.
+      ta.copy(forward);ta.y=-.15;
+      handFrame(s.hand,ta,tb.copy(up).addScaledVector(forward,.35));
+      s.oriented=true;
+      s.grip=phase==='ready'?.85:.85*ramp(1-age/.12);
+    }
+  }
+  let giving=false;
+  function apply(play){
+    if(!play||!palm||!parts.armR||!parts.foreR)return;
+    count=0;
+    giving=play.phase==='give';
+    root.updateMatrixWorld(true);
+    root.getWorldQuaternion(rootQ);
+    right.set(1,0,0).applyQuaternion(rootQ);
+    forward.set(0,0,-1).applyQuaternion(rootQ);
+    if(play.lean>0)leanOut(Math.min(1,play.lean));
+    stroking=play.phase==='pet'&&!!play.normal;
+    petSupport=stroking?1-ramp((play.normal.y-.55)/.4):0;
+    if(play.phase)dogPlay(play);
+    for(const r of play.reaches||[]){
+      if(count>=slots.length||!r?.target||!(r.weight>0))continue;
+      ta.copy(r.target);floor(ta);
+      const s=request(r.side==='L'?'L':'R',ta,r.weight);
+      s.idle=!!r.idle;                       // a hand only resting: it does not bend the body
+      if(r.style==='grip'){
+        // Window pull: palm faces the handle, fingers up, closing round it.
+        handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
+        s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
+      }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&legs?.thighTop){
+        s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
+        tb.copy(forward);tb.y=.22+1.58*r.weight**8;
+        handFrame(s.hand,tb,tc.set(0,-1,0));
+        s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=r.wrist||.5;s.out=0;s.thigh=true;
+      }else if(r.style==='rest'&&r.thigh&&r.surfaceEligible&&legs?.thighTop){
+        s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
+        s.goal.y+=r.legacySeat?3.3:4;
+        // Follow the top of the thigh rather than the hanging forearm.
+        legs.thighTop(r.side==='L'?0:1,tb,0,1);
+        legs.thighTop(r.side==='L'?0:1,tc,0,.65);
+        tb.sub(tc).normalize();
+        handFrame(s.hand,tb,tc.set(0,-1,0));
+        s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=Math.PI;s.out=0;s.thigh=true;s.surface=true;
+      }else if(r.style==='rest'){
+        // Palm flat on a ledge (window sill) or his own thigh, fingers forward.
+        s.limit=r.wrist||0;
+        tb.copy(forward);tb.y=-.12;
+        handFrame(s.hand,tb,tc.set(0,-1,0));
+        s.contact=contacts.face;s.oriented=true;s.grip=.15;
+      }else if(r.style==='cup'){
+        // Palm up under a lifted paw, fingers curled a little round it.
+        tb.copy(forward);tb.y=-.1;
+        handFrame(s.hand,tb,up);
+        s.contact=contacts.face;s.oriented=true;s.grip=.35;
+      }else{
+        // Leash clip: fingertips pinch the harness buckle, palm down, fingers towards the dog.
+        handFrame(s.hand,toward(tb.copy(r.target),r.target,.75),tc.set(0,-1,0));
+        s.contact=contacts.pinch;s.oriented=true;s.grip=.5*r.weight;
+      }
+    }
+    const bend=play.bend||0;
+    if(bend>0&&count){
+      // Crouch only as deep as the lowest target needs.
+      const c=calibrate();
+      let low=Infinity;
+      for(let i=0;i<count;i++)if(!slots[i].rest&&!slots[i].idle)low=Math.min(low,root.worldToLocal(ta.copy(slots[i].goal)).y);
+      // A ball returned at nose height needs a continuous knee bend.
+      // Measuring the moving wrist instead delays the descent half a beat.
+      if(play.underhand&&play.target)low=root.worldToLocal(ta.copy(play.target)).y-BALL_ABOVE;
+      // Petting he goes down with hips and knees and keeps his back, so the shoulder drops further.
+      // So he does for a ball brought back to him: bent from the waist he lay flat in the air (owner 12/24).
+      const petting=play.phase==='pet'||play.phase==='give'&&!play.underhand;
+      const upright=petting||!!play.upright;   // a scene may ask him to keep his back up (握手)
+      const depth=Math.max(.2,Math.min(1,(c.y0-(low+(upright?.55:.72)*c.len))/Math.max(1,c.y0-c.y1)));
+      // Move the shoulder in sync with the hips on a low hand-off.
+      // A late corrective bend at the reach limit bobs the head abruptly.
+      const receive=play.underhand&&!!legs?.kneel;
+      crouch(bend*depth,receive?.56*bend:play.phase==='give'?.12*bend:0,true,receive||petting?1:0,upright,play.phase==='give'?1:0);
+      if(play.phase==='give'&&play.target){
+        const lateral=root.worldToLocal(ta.copy(play.target)).x;
+        arms.turn(parts.torso,q.setFromAxisAngle(up,-Math.max(-.22,Math.min(.22,lateral/120))*bend));
+      }
+      solve();
+      // Still short of a low target: lean further over (at most ~25 degrees more).
+      let short=0;for(let i=0;i<count;i++)if(!slots[i].rest&&!slots[i].idle)short=Math.max(short,slots[i].error*(play.phase==='give'||play.phase==='pet'?slots[i].weight:1));
+      if(!receive&&short>1.5){pitch(parts.abdomen,-Math.min(play.phase==='give'?.17:.45,short/c.len*1.4)*bend);solve();}
+    }else solve();
+    if(play.phase==='give'&&play.target&&head&&bend>0){
+      // Aim from the posed head, after the kneeling hips and shoulders moved.
+      // Limit the correction so the neck never snaps around to the muzzle.
+      head.getWorldQuaternion(q);
+      ta.set(0,0,1).applyQuaternion(q);
+      tb.copy(play.target).sub(head.getWorldPosition(tc)).normalize();
+      const angle=ta.angleTo(tb);
+      if(angle>1e-5){
+        spread.setFromUnitVectors(ta,tb);
+        q.identity().slerp(spread,Math.min(1,.22/angle)*bend);
+        arms.turn(head,q);
+      }
+    }
+    for(let i=0;i<count;i++)if(slots[i].grip>0)arms.grip(slots[i].side,slots[i].grip*slots[i].weight);
+    for(let i=0;i<count;i++)if(slots[i].thigh){
+      const s=slots[i],limb=arms.sides[s.side];
+      const axis=ta.set(1,0,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
+      for(const finger of limb.fingers)if(finger[0])
+        arms.turn(finger[0],wristQ.setFromAxisAngle(axis,(s.surface?.35:.75)*s.weight));
+    }
+    if((play.phase==='ready'||play.phase==='throw')&&!play.reaches?.length)
+      arms.grip('L',0,2.5,0,0,Math.min(1,play.weight));
+    // Stroking, the fingers part a little and each one finds the coat on its own, not one mitten.
+    if(play.phase==='pet'&&play.normal&&count){
+      const fingers=arms.sides.R.fingers,k=slots[0].weight;
+      tc.set(0,0,1).applyQuaternion(palm.getWorldQuaternion(q));
+      for(let f=0;f<fingers.length;f++){
+        const chain=fingers[f];if(!chain?.[0])continue;
+        arms.turn(chain[0],spread.setFromAxisAngle(tc,-(f-1.5)*.11*k));
+        bx.set(1,0,0).applyQuaternion(palm.getWorldQuaternion(q));
+        if(chain[1])arms.turn(chain[1],spread.setFromAxisAngle(bx,-(.12*Math.sin(play.age*4.1+f*1.7)+.05*f)*k));
+      }
+    }
+  }
+  const opts={weight:1,hand:null,contact:null,elbowOut:0,relax:0};
+  const wristQ=new T.Quaternion(),restQ=new T.Quaternion(),line=new T.Vector3(),digits=new T.Vector3(),restAt=new T.Vector3();
+  const supportQ=new T.Quaternion(),supportGoal=new T.Vector3(),supportDir=new T.Vector3();
+  let stroking=false,petSupport=0;
+  function limitRestWrist(limb,limit,weight){
+    at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
+    digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
+    const angle=digits.angleTo(line);
+    if(angle>limit)arms.turn(limb.palm,q.identity().slerp(wristQ.setFromUnitVectors(digits,line),1-limit/angle),weight);
+  }
+  function solve(){
+    for(let i=0;i<count;i++){
+      const s=slots[i];
+      // Near the knee and to the outside of the thigh, elbow well out: nearer the hip the
+      // forearm runs through the bent-over waist.
+      if(s.rest)legs.thighTop(0,s.goal,10,giving?.98:1).addScaledVector(right,giving?-10:-12);
+      if(s.rest && stroking)s.goal.addScaledVector(forward,3);
+      opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.rest && stroking?null:s.contact;opts.elbowOut=s.out;
+      if(s.rest && (giving || stroking) && s.weight>0){
+        if(giving||petSupport>0){
+          legs.thighTop(0,tb,0,1);
+          legs.thighTop(0,tc,0,.65);
+          handFrame(supportQ,tb.sub(tc),tc.set(0,-1,0));
+          legs.thighTop(0,supportGoal,giving?11:10,.8).addScaledVector(right,-2);
+          const scale=arms.sides[s.side].palm.getWorldScale(supportDir).x;
+          supportGoal.addScaledVector(supportDir.copy(contacts.face).applyQuaternion(supportQ),-scale);
+        }
+        const w=s.weight, k=w;
+        at(parts.armL,restAt).addScaledVector(up,-51).addScaledVector(right,-5).addScaledVector(forward,-4);
+        s.goal.lerpVectors(restAt,s.goal,k).addScaledVector(right,-12*Math.sin(Math.PI*k)**2);
+        s.goal.y+=6*Math.sin(Math.PI*k)**2;
+        handFrame(restQ,tc.copy(up).negate().addScaledVector(forward,.12),right);
+        restQ.slerp(s.hand,k);s.hand.copy(restQ);
+        if(giving||petSupport>0){
+          const blend=k**4*(giving?1:petSupport);
+          s.goal.lerp(supportGoal,blend);
+          s.hand.slerp(supportQ,blend);
+        }
+        opts.weight=1;opts.contact=null;
+      }else if(s.rest && s.weight>0 && s.weight<1){
+        const limb=arms.sides[s.side];
+        restAt.copy(contacts.face);limb.palm.localToWorld(restAt);
+        const clearance=4*s.weight*(1-s.weight);
+        s.goal.lerpVectors(restAt,s.goal,s.weight).addScaledVector(right,-(giving?20:5)*clearance);
+        s.goal.y+=(giving?12:4)*clearance;
+        if(stroking)s.goal.y+=8*clearance;
+        limb.palm.getWorldQuaternion(restQ).slerp(s.hand,s.weight);
+        s.hand.copy(restQ);opts.weight=1;opts.contact=contacts.face;
+      }
+      opts.relax=s.thigh?(s.surface?0:s.weight):s.rest&&giving?0:stroking?.48*(s.rest?1-petSupport:1):0;
+      // Keep the free elbow below the shoulder and slightly outside the thigh.
+      // A fixed world-space pole avoids changing sides near full reach.
+      if(s.rest && giving){
+        tc.copy(right).multiplyScalar(-.32).addScaledVector(up,-1).addScaledVector(forward,-.18);
+        opts.bend=tc;opts.bendWeight=.8;
+      }else if(s.rest && stroking){
+        tc.copy(up).negate().addScaledVector(right,-.25);
+        opts.bend=tc;opts.bendWeight=.8;
+      }else{opts.bend=null;opts.bendWeight=0;}
+      const fadeLimb=s.rest && giving && s.weight<.1?arms.sides[s.side]:null;
+      const fadeBones=fadeLimb?[fadeLimb.arm,fadeLimb.fore,fadeLimb.palm]:null;
+      const fadePose=fadeBones?.map(b=>b.quaternion.clone());
+      const seatedPalmY=s.thigh&&!s.surface?s.goal.y+4.1:0;
+      const thighLimb=s.thigh?arms.sides[s.side]:null;
+      const thighBase=thighLimb?thighBases[s.side]:null;
+      if(thighLimb){
+        thighBase[0].copy(thighLimb.arm.quaternion);
+        thighBase[1].copy(thighLimb.fore.quaternion);
+        thighBase[2].copy(thighLimb.palm.quaternion);
+      }
+      s.error=arms.reachTo(s.goal,s.side,opts).error;
+      if(stroking&&(!s.rest||petSupport<1)&&s.weight>0&&s.oriented){
+        // Fit the hand to the actual crouched forearm. Rotate about the
+        // contact point, solving again for the displaced wrist.
+        const limb=arms.sides[s.side];
+        at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
+        digits.set(0,1,0).applyQuaternion(s.hand);
+        const angle=digits.angleTo(line),limit=.52;
+        if(angle>limit){
+          wristQ.setFromUnitVectors(digits,line);
+          q.identity().slerp(wristQ,(1-limit/angle)*(s.rest?1-petSupport:1));
+          s.hand.premultiply(q);
+          s.error=arms.reachTo(s.goal,s.side,opts).error;
+        }
+      }
+      if((s.give || s.rest || s.thigh) && s.weight > 0) {
+        const limb=arms.sides[s.side];
+        // Preserve the actual pad position through the entire sit/stand blend.
+        const scale=limb.palm.getWorldScale(new T.Vector3()).x;
+        const actual=limb.palm.getWorldQuaternion(new T.Quaternion());
+        const contact=s.give?contacts.ball:s.rest&&stroking&&petSupport>0?contacts.face:s.rest && (giving || stroking)?null:contacts.face;
+        const anchor=limb.palm.getWorldPosition(new T.Vector3())
+          .addScaledVector(contact?contact.clone().applyQuaternion(actual):new T.Vector3(),scale);
+        if(s.give)anchor.lerp(s.goal,s.weight**4);
+        s.hand.copy(actual);
+        opts.weight=1;opts.contact=contact;
+        for(let n=0;n<3;n++){
+          at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
+          digits.set(0,1,0).applyQuaternion(s.hand);
+          const angle=digits.angleTo(line);
+          const limit=s.thigh?s.limit:s.rest&&giving?Math.PI:s.rest&&stroking?.67:.5;
+          if(angle<=limit)break;
+          wristQ.setFromUnitVectors(digits,line);
+          const blend=Math.min(1,s.weight/.02);
+          q.identity().slerp(wristQ,(1-limit/angle)*blend*blend*(3-2*blend));
+          s.hand.premultiply(q);
+          if(thighLimb)resetThigh(thighLimb,thighBase);
+          s.error=arms.reachTo(anchor,s.side,opts).error;
+        }
+        if(s.thigh&&!s.surface){
+          for(let n=0;n<4;n++){
+            const delta=seatedPalmY-at(limb.palm,line).y;
+            if(Math.abs(delta)<.1)break;
+            anchor.y+=delta*s.weight**3;
+            if(thighLimb)resetThigh(thighLimb,thighBase);
+            s.error=arms.reachTo(anchor,s.side,opts).error;
+          }
+        }
+      } else if(s.limit&&s.weight>0){
+        const limb=arms.sides[s.side];
+        at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
+        digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
+        const angle=digits.angleTo(line);
+        if(angle>s.limit)arms.turn(limb.palm,q.identity().slerp(wristQ.setFromUnitVectors(digits,line),1-s.limit/angle),s.weight);
+      }
+      if(thighLimb){
+        const u=Math.min(1,s.weight/.3), k=u*u*(3-2*u);
+        thighLimb.arm.quaternion.copy(thighResult.copy(thighBase[0]).slerp(thighLimb.arm.quaternion,k));
+        thighLimb.fore.quaternion.copy(thighResult.copy(thighBase[1]).slerp(thighLimb.fore.quaternion,k));
+        thighLimb.palm.quaternion.copy(thighResult.copy(thighBase[2]).slerp(thighLimb.palm.quaternion,k));
+        root.updateMatrixWorld(true);
+      }
+      if(fadeBones){
+        const u=Math.min(1,s.weight/.1), k=u*u*(3-2*u);
+        fadeBones.forEach((b,j)=>b.quaternion.copy(fadePose[j].slerp(b.quaternion.clone(),k)));
+        root.updateMatrixWorld(true);
+      }
+    }
+  }
+  // Measure reach once in the standing bind pose. The first pet or
+  // leash clip may arrive mid-squat, before the training pose fades.
+  // Its shoulder height must never become the reference for later pets.
+  if(palm && parts.armR && parts.foreR){
+    root.updateMatrixWorld(true);
+    right.set(1,0,0).applyQuaternion(root.getWorldQuaternion(rootQ));
+    calibrate();
+  }
+  return {restore,apply,palm,arms};
+}

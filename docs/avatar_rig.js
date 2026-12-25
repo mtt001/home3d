@@ -9,6 +9,7 @@ import {createRelaxed, sightsFrom} from './owner_relaxed.js';
 
 import {lifeRig} from './owner_life_pose.js';
 import {createPlayPose} from './owner_play.js';
+import {createPlayPose as createChairPose} from './owner_play_parent.js';
 import { attachAvatarOutfit } from './avatar_outfit.js';
 import {createSpine} from './avatar_spine.js';
 import { createAvatarLeashes } from './avatar_leashes.js';
@@ -1422,8 +1423,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         ? Math.cos(TAU * phase) * gain : -brisk * level * Math.sin(TAU * phase));
       // Combine the shoulder's lateral adjustments before updating its subtree.
       const soft = loose * (1 - grip) * idle;
-      const hangClear = expressive ? .20 * idle * (1 - seatedWeight) : 0;
-      const lateral = side * (hangClear - (flat && level > .001 ? .064 * level : 0) - .075 * soft);
+      const lateral = -side * ((flat && level > .001 ? .064 * level : 0) + .075 * soft);
       if (lateral) {
         rotate(upper, Z, lateral);
         upper.updateMatrixWorld(true);
@@ -1431,6 +1431,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const aimed = target + (walkTarget - target) * stroll;
       aimPitch(upper, fore, aimed - .03 * soft, armWeight);
       aimPitch(fore, palm, aimed + flex + (walkFlex - flex) * stroll + lag + (soft ? .19 - .05 * side * ease.side : 0) * soft, armWeight);
+      if(expressive && idle>0)rotate(fore,Z,side*.24*idle*(1-seatedWeight));
     }
     return { legL, sway };
   }
@@ -1737,6 +1738,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
   const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
   let legacySeat=false, wasSeated=false;
+  let chairPose=null;
   const seatPlay = { reaches: [
     { side: 'L', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true },
     { side: 'R', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true }
@@ -1912,7 +1914,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
           gait = createAvatarGait({ THREE, model, bones, root });
-          if(gait.ready)playPose=createPlayPose(THREE,root,gait.parts,gait);
+          if(gait.ready){playPose=createPlayPose(THREE,root,gait.parts,gait);chairPose=createChairPose(THREE,root,gait.parts,gait);}
           if(playPose?.arms){playPose.arms.stoop=gait.stoop;}
           if (gltf.animations?.length) {
             mixer = new THREE.AnimationMixer(model);
@@ -2412,6 +2414,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
         // Activity poses retain the original seated support beneath their own reaches.
         reach.legacySeat=legacySeat;
+        reach.surfaceEligible=!life&&!sat&&!play;
         gait.thighTop(i, reach.target, reach.legacySeat ? 6.8 : 9.5, SEAT_HAND);
         reach.weight = k; reach.wrist = .5;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
@@ -2427,7 +2430,11 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Before anything that needs the hands, so that it takes them over from here.
     if (ease.g > 0 && ease.k > 0 && ease.gesture !== 'window' && playPose?.arms) gesture(ease.gesture, ease.g * ease.k);
     if(playPose?.arms)playPose.arms.onFeet=!seated;
-    playPose?.apply(playNow);
+    const chairSupport = (!play && playNow===seatPlay && (Math.abs(seatMemo)>0.001 || !!seatArms || legacySeat));
+    if(chairSupport && playPose){
+      if(!chairPose)chairPose=createChairPose(THREE,root,gait.parts,gait);
+      chairPose.apply(playNow);
+    }else playPose?.apply(playNow);
     // Use the same support blend as the torso. The last 0.3 seconds
     // used to uncurl the fingers fully, then snap to the idle grip one
     // frame after exercise vanished. There is only one grip per free hand.
