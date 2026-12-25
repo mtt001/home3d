@@ -51,6 +51,14 @@ export function createPlayPose(T,root,parts,legs=null){
   const contacts={face:new T.Vector3(...PALM_FACE),pinch:new T.Vector3(...FINGER_PINCH),ball:new T.Vector3(...BALL_GRIP)};
   // At most one request per hand; reused every frame.
   const slots=[0,1].map(()=>({goal:new T.Vector3(),hand:new T.Quaternion(),side:'R',weight:0,contact:null,oriented:false,grip:0,rest:false,out:0}));
+  const thighResult=new T.Quaternion();
+  const thighBases={L:Array.from({length:3},()=>new T.Quaternion()),R:Array.from({length:3},()=>new T.Quaternion())};
+  function resetThigh(limb,base){
+    limb.arm.quaternion.copy(base[0]);
+    limb.fore.quaternion.copy(base[1]);
+    limb.palm.quaternion.copy(base[2]);
+    root.updateMatrixWorld(true);
+  }
   let count=0;
   const at=(b,v)=>b.getWorldPosition(v);
   // Neck and head for the window lean (optional: older rigs just bend the trunk).
@@ -237,7 +245,7 @@ export function createPlayPose(T,root,parts,legs=null){
         // Window pull: palm faces the handle, fingers up, closing round it.
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
         s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
-      }else if(r.style==='rest'&&r.thigh&&legs?.thighTop){
+      }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&legs?.thighTop){
         s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
         tb.copy(forward);tb.y=.22+1.58*r.weight**8;
         handFrame(s.hand,tb,tc.set(0,-1,0));
@@ -371,13 +379,12 @@ export function createPlayPose(T,root,parts,legs=null){
       const fadePose=fadeBones?.map(b=>b.quaternion.clone());
       const seatedPalmY=s.thigh?s.goal.y+4.1:0;
       const thighLimb=s.thigh?arms.sides[s.side]:null;
-      const thighBones=thighLimb?[thighLimb.arm,thighLimb.fore,thighLimb.palm]:null;
-      const thighBase=thighBones?.map(b=>b.quaternion.clone());
-      const resetThigh=()=>{
-        if(!thighBones)return;
-        thighBones.forEach((b,j)=>b.quaternion.copy(thighBase[j]));
-        root.updateMatrixWorld(true);
-      };
+      const thighBase=thighLimb?thighBases[s.side]:null;
+      if(thighLimb){
+        thighBase[0].copy(thighLimb.arm.quaternion);
+        thighBase[1].copy(thighLimb.fore.quaternion);
+        thighBase[2].copy(thighLimb.palm.quaternion);
+      }
       s.error=arms.reachTo(s.goal,s.side,opts).error;
       if(stroking&&s.weight>0&&s.oriented){
         // Fit the hand to the actual crouched forearm. Rotate about the
@@ -414,7 +421,7 @@ export function createPlayPose(T,root,parts,legs=null){
           const blend=Math.min(1,s.weight/.02);
           q.identity().slerp(wristQ,(1-limit/angle)*blend*blend*(3-2*blend));
           s.hand.premultiply(q);
-          resetThigh();
+          if(thighLimb)resetThigh(thighLimb,thighBase);
           s.error=arms.reachTo(anchor,s.side,opts).error;
         }
         if(s.thigh){
@@ -422,7 +429,7 @@ export function createPlayPose(T,root,parts,legs=null){
             const delta=seatedPalmY-at(limb.palm,line).y;
             if(Math.abs(delta)<.1)break;
             anchor.y+=delta*s.weight**3;
-            resetThigh();
+            if(thighLimb)resetThigh(thighLimb,thighBase);
             s.error=arms.reachTo(anchor,s.side,opts).error;
           }
         }
@@ -433,9 +440,11 @@ export function createPlayPose(T,root,parts,legs=null){
         const angle=digits.angleTo(line);
         if(angle>s.limit)arms.turn(limb.palm,q.identity().slerp(wristQ.setFromUnitVectors(digits,line),1-s.limit/angle),s.weight);
       }
-      if(thighBones){
+      if(thighLimb){
         const u=Math.min(1,s.weight/.3), k=u*u*(3-2*u);
-        thighBones.forEach((b,j)=>b.quaternion.copy(thighBase[j].clone().slerp(b.quaternion,k)));
+        thighLimb.arm.quaternion.copy(thighResult.copy(thighBase[0]).slerp(thighLimb.arm.quaternion,k));
+        thighLimb.fore.quaternion.copy(thighResult.copy(thighBase[1]).slerp(thighLimb.fore.quaternion,k));
+        thighLimb.palm.quaternion.copy(thighResult.copy(thighBase[2]).slerp(thighLimb.palm.quaternion,k));
         root.updateMatrixWorld(true);
       }
       if(fadeBones){

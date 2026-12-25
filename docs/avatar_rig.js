@@ -1738,6 +1738,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const seatTmp = new THREE.Vector3(), armRest = { half: 0, top: 0 };
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
   const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
+  let legacySeat=false, wasSeated=false;
   const seatPlay = { reaches: [
     { side: 'L', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true },
     { side: 'R', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true }
@@ -2395,6 +2396,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         clearGazePose = () => {};
       };
     }
+    if(!seated)legacySeat=false;
+    else if(!wasSeated)legacySeat=!!(life||sat||play);
+    if(life||sat||play)legacySeat=true;
+    wasSeated=!!seated;
     let playNow = play;
     if (!play && playPose && gait && sitE > 0.02 && !crouched && exK < 0.001) {
       // Hands rest on the thighs while seated; they let go early when he stands up.
@@ -2407,7 +2412,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const reach = seatPlay.reaches[i];
         // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
 
-        gait.thighTop(i, reach.target, 9.5, SEAT_HAND);
+        // Activity poses retain the original seated support beneath their own reaches.
+        reach.legacySeat=legacySeat;
+        gait.thighTop(i, reach.target, reach.legacySeat ? 6.8 : 9.5, SEAT_HAND);
         reach.weight = k; reach.wrist = .5;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
         if (armsT > 0.01) {
