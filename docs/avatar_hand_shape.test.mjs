@@ -77,7 +77,7 @@ test('wrist contours meet under flexion and twist; hand budget stays bounded',{s
     triangles+=part('nail-'+s+'-thumb').indexCount/3;
   }
   // Baseline tailored hands: 4,404 triangles, including all nails.
-  assert.equal(triangles,4404,'hand triangles, including nails');
+  assert.equal(triangles,4916,'hand triangles, including nails');
 });
 
 test('thumb nail follows the thumb surface through opposition',{skip},async()=>{
@@ -99,5 +99,50 @@ test('thumb nail follows the thumb surface through opposition',{skip},async()=>{
       assert.ok(distance<.004,s+' thumb nail gap '+distance);
     }
     thumb.quaternion.copy(q);refresh();
+  }
+});
+
+test('palm outline rounds into the outer knuckles',{skip},async t=>{
+  const {bone,part,point,refresh,T,mesh}=await fixture();
+  for(const s of ['l','r']){
+    const palm=bone('palm'+s), p=part('smooth-hand-'+s);
+    const sides=18, rings=p.vertexCount/sides;
+    const at=(r,j)=>point(p.vertexStart+r*sides+j);
+    const scale=palm.localToWorld(new T.Vector3(0,1,0)).distanceTo(palm.localToWorld(new T.Vector3()));
+    const surfaces=[p,part('hand-fingers-'+s),...[0,1,2,3].map(f=>part('finger-'+s+'-'+f+'-a'))];
+    const triangles=[];
+    for(const surface of surfaces){
+      const idx=mesh.geometry.index.array;
+      for(let j=surface.indexStart;j<surface.indexStart+surface.indexCount;j+=3)
+        triangles.push([0,1,2].map(k=>palm.worldToLocal(point(idx[j+k]))));
+    }
+    let step=0;
+    // Intersect the actual skin in transverse slices through the finger roots.
+    for(const y of [.215,.225,.235]){
+      let last=null;
+      for(let x=-.078;x<=.078;x+=.05/scale){
+        let high=-Infinity,low=Infinity;
+        for(const [a,b,c] of triangles){
+          const d=(b.y-c.y)*(a.x-c.x)+(c.x-b.x)*(a.y-c.y);
+          if(Math.abs(d)<1e-12)continue;
+          const u=((b.y-c.y)*(x-c.x)+(c.x-b.x)*(y-c.y))/d;
+          const v=((c.y-a.y)*(x-c.x)+(a.x-c.x)*(y-c.y))/d;
+          if(u<0||v<0||u+v>1)continue;
+          const z=u*a.z+v*b.z+(1-u-v)*c.z;
+          high=Math.max(high,z);low=Math.min(low,z);
+        }
+        if(!Number.isFinite(high)){last=null;continue;}
+        if(last)step=Math.max(step,Math.abs(high-last[0])*scale,Math.abs(low-last[1])*scale);
+        last=[high,low];
+      }
+    }
+    assert.ok(step<=.15,s+' outline step '+step);
+    for(const j of [0,9]){
+      const a=at(rings-3,j), b=at(rings-2,j), c=at(rings-1,j);
+      const area=b.clone().sub(a).cross(c.clone().sub(a)).length();
+      const radius=a.distanceTo(b)*b.distanceTo(c)*c.distanceTo(a)/(2*area);
+      t.diagnostic(s+' corner radius '+radius.toFixed(2)+' cm');
+      assert.ok(radius>=.6,s+' corner radius '+radius);
+    }
   }
 });
