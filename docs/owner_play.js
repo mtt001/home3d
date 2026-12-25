@@ -194,7 +194,13 @@ export function createPlayPose(T,root,parts,legs=null){
     }else if(phase==='give'&&target){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
       handFrame(s.hand,toward(ta,target,.15),up);
-      s.contact=contacts.ball;s.oriented=true;
+      s.contact=contacts.ball;s.oriented=true;s.out=.65;
+      if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
+        // Support the free arm on the raised thigh during the hand-off.
+        const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
+        tb.copy(forward);tb.y=-.25;handFrame(r.hand,tb,tc.set(0,-1,0));
+        r.contact=contacts.face;r.oriented=true;r.grip=.2;r.rest=true;r.out=.25;
+      }
       s.grip=play.underhand?.85*ramp((age-.56)/.26)*ramp((2.08-age)/.35)
         :.85*ramp((age-.32)/.26)*ramp((1.15-age)/.4);
     }else if(phase==='ready'||phase==='throw'){
@@ -266,7 +272,7 @@ export function createPlayPose(T,root,parts,legs=null){
       solve();
       // Still short of a low target: lean further over (at most ~25 degrees more).
       let short=0;for(let i=0;i<count;i++)if(!slots[i].rest&&!slots[i].idle)short=Math.max(short,slots[i].error*(play.phase==='give'||play.phase==='pet'?slots[i].weight:1));
-      if(!receive&&short>1.5){pitch(parts.abdomen,-Math.min(.45,short/c.len*1.4)*bend);solve();}
+      if(!receive&&short>1.5){pitch(parts.abdomen,-Math.min(play.phase==='give'?.10:.45,short/c.len*1.4)*bend);solve();}
     }else solve();
     for(let i=0;i<count;i++)if(slots[i].grip>0)arms.grip(slots[i].side,slots[i].grip*slots[i].weight);
     if((play.phase==='ready'||play.phase==='throw')&&!play.reaches?.length)

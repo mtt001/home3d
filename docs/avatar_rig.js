@@ -1713,6 +1713,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   // with the trunk barely leaning. A slower, deeper sit moves the hands too fast or through the table top.
   const TABLE_SIT_TIME = 0.8;
   let atTable = false, turnedSeatT = 9;
+  const offerTarget = new THREE.Vector3(), offerHead = new THREE.Vector3();
   const seatTmp = new THREE.Vector3(), armRest = { half: 0, top: 0 };
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
   const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
@@ -2259,7 +2260,17 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     // Bent over a dog (petting, taking the ball): the trunk already tips the head down to it, so the dog gaze only adds a nod.
     const bendK = play && Number.isFinite(play.bend) ? clampNumber(play.bend, 0, 1) : 0;
-    if (bendK > 0) targetPitch += (0.12 - targetPitch) * bendK;
+    if (bendK > 0 && play?.phase !== 'give') targetPitch += (0.12 - targetPitch) * bendK;
+    // During a hand-off follow the muzzle as the hips descend.
+    if (bendK > 0 && play?.phase === 'give' && play.target && focusBone) {
+      root.worldToLocal(offerTarget.copy(play.target));
+      root.worldToLocal(focusBone.getWorldPosition(offerHead));
+      offerTarget.sub(offerHead);
+      const yaw = clampNumber(-Math.atan2(offerTarget.x, -offerTarget.z), -.75, .75);
+      const pitch = clampNumber(Math.atan2(-offerTarget.y, Math.hypot(offerTarget.x, offerTarget.z)) - .17, 0, .70);
+      targetYaw += (yaw - targetYaw) * bendK;
+      targetPitch += (pitch - targetPitch) * bendK;
+    }
     if(greet)targetPitch+=Math.max(0,Math.sin(time*7))*.22;
     // Waiting (e.g. at a crossing): now and then glance up the road and back.
     if (!watchingToy && !walking && !crouched && !seated) {
