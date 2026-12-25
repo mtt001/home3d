@@ -10,6 +10,22 @@ import {storyAt,createLife,ownerRequestActive} from './owner_life.js';
 import {quietHours} from './jrt_voice.js';
 import {parse} from './nl_grammar.js';
 import {autonomousDogPlay} from './dog_play.js';
+
+test('wide projection is confined to directed views and leaves close sparks unchanged',()=>{
+  const T=fakeT(),scene={add(){},remove(){}};
+  const g={plan:(a,b)=>({x:a,y:b})};
+  const works=createFireworks({T,scene,g,cx:0,cy:0});
+  works.launch(0,1.5,false,1.2);
+  works.launch(1,1.5,true,1);
+  works.step(.01,null,true);
+  const pos=works.points.geometry.attributes.position.array.slice();
+  works.step(.01,null,false);
+  const world=works.points.geometry.attributes.position.array;
+  assert.ok(Math.abs(pos[0]-world[0])>100);
+  const close=SPARKS*3*3;
+  assert.ok(Math.abs(pos[close]-world[close])<100);
+  assert.equal(works.points.material.size,7);
+});
 import {createBus} from './command_feedback.js';
 import {wanderPlay} from './nl_actions.js';
 

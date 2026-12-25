@@ -111,6 +111,8 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
   const geometry=new T.BufferGeometry();
   const positions=new T.BufferAttribute(at,3),colours=new T.BufferAttribute(colour,3);
   geometry.setAttribute('position',positions);geometry.setAttribute('color',colours);
+  const sizes=new Float32Array(POOL).fill(calm?6:7),sizeAttr=new T.BufferAttribute(sizes,1);
+  geometry.setAttribute('sparkSize',sizeAttr);
   const dot=new Uint8Array(16*16*4);
   for(let y=0;y<16;y++)for(let x=0;x<16;x++){
     const v=Math.max(0,1-Math.hypot(x-7.5,y-7.5)/7.5);
@@ -119,6 +121,9 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
   const map=new T.DataTexture(dot,16,16);map.needsUpdate=true;
   const material=new T.PointsMaterial({size:calm?6:7,sizeAttenuation:false,vertexColors:true,map,
     transparent:true,depthWrite:false,blending:T.AdditiveBlending,fog:false});
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute float sparkSize;\n'+shader.vertexShader.replace('gl_PointSize = size;','gl_PointSize = sparkSize;');
+  };
   const points=new T.Points(geometry,material);
   points.name='new-year-fireworks';points.frustumCulled=false;points.renderOrder=-1;
   points.userData.excludeFromAR=true;points.raycast=()=>{};
@@ -157,51 +162,54 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
   function launch(k,age=0,close=false,wideScale=1){
     const s=slots[next++%SLOTS];
     // The strip of sky between the roofs and the top of the window, seen from render()'s camera: 21 to 27 degrees up.
-    const landscape=wideScale>1;
-    const side=(close?1385:landscape?650:1000)+((k%4)-1.5)*(close?1700:landscape?420:950)+(rand(k,2)-.5)*250,depth=(rand(k,3)-.5)*500,
-      height=(close?14200:landscape?5100:9400)+rand(k,4)*(close?250:350);
+    const wide=wideScale>1;
+    const side=(close?1385:1000)+((k%4)-1.5)*(close?1700:950)+(rand(k,2)-.5)*250,depth=(rand(k,3)-.5)*500,
+      height=(close?14200:9400)+rand(k,4)*(close?250:350);
     s.on=true;s.burst=false;s.t=age;s.c=Math.floor(rand(k,5)*COLOURS.length);
-    s.r=landscape?950+rand(k,6)*200:((close?1300:2500)+rand(k,6)*(close?350:450))*wideScale;s.n=perBurst(load.strain);
+    s.r=(close?1300:2500)+rand(k,6)*(close?350:450);s.n=perBurst(load.strain);
     s.x=ux*side+out.x*depth;s.z=uz*side+out.z*depth;s.y=height-9300;
-    s.projected=landscape&&!close;
-    material.size=s.projected?3:calm?6:7;
-    if(s.projected){
+    s.wide=wide&&!close;
+    if(s.wide){
       // Project the wide burst onto the clear upper pane, just outside the
       // sash. The distant roofs otherwise occlude the centre of the burst.
       const p=g.plan(153+(k%4-1.5)*4,-20);
-      s.x=p.x-cx-points.position.x;s.z=p.y-cy-points.position.z;
-      s.y=198+rand(k,4)*3-points.position.y;s.r=15+rand(k,6)*2;
+      s.px=p.x-cx-points.position.x;s.pz=p.y-cy-points.position.z;
+      s.py=198+rand(k,4)*3-points.position.y;s.pr=15+rand(k,6)*2;
     }
   }
-  function step(dt,onBurst){
+  function step(dt,onBurst,directed=false){
     glowAge+=dt;
     for(let j=0;j<SLOTS;j++){
       const s=slots[j],shell=SLOTS*SPARKS*3+j;
       if(!s.on)continue;
+      const projected=directed&&s.wide;
+      const x=projected?s.px:s.x,y=projected?s.py:s.y,z=projected?s.pz:s.z,radiusBase=projected?s.pr:s.r;
       s.t+=dt;
       const a=s.t-RISE,col=COLOURS[s.c],r=col[0],gr=col[1],b=col[2];
       if(a<0){
         const u=s.t/RISE,k=calm?0:.55*u;
-        at[shell*3]=s.x;at[shell*3+1]=s.y-(s.projected?12:3500)*(1-u)*(1-u);at[shell*3+2]=s.z;
+        sizes[shell]=projected?3:calm?6:7;
+        at[shell*3]=x;at[shell*3+1]=y-(projected?12:3500)*(1-u)*(1-u);at[shell*3+2]=z;
         colour[shell*3]=k;colour[shell*3+1]=k*.8;colour[shell*3+2]=k*.55;
         continue;
       }
       colour[shell*3]=colour[shell*3+1]=colour[shell*3+2]=0;
       if(!calm&&a<.15){
-        at[shell*3]=s.x;at[shell*3+1]=s.y;at[shell*3+2]=s.z;
+        at[shell*3]=x;at[shell*3+1]=y;at[shell*3+2]=z;
         colour[shell*3]=colour[shell*3+1]=colour[shell*3+2]=2*(1-a/.15);
       }
       if(!s.burst){s.burst=true;glowAge=0;if(glow)glow.material.color.setRGB(r,gr,b);onBurst?.();}
       const done=a>=LIFE;
-      const spread=s.r*(calm?.55+.45*a/LIFE:1-Math.exp(-3.2*a)),fall=calm?0:220*a*a;
+      const spread=radiusBase*(calm?.55+.45*a/LIFE:1-Math.exp(-3.2*a));
       const bright=done?0:Math.min(1,a/(calm?.9:.08))*(1-a/LIFE)**(calm?1:.9);
       for(let i=0;i<SPARKS;i++){
         const d=i*3;
         for(let trail=0;trail<3;trail++){
           const p=((j*SPARKS+i)*3+trail)*3,prev=Math.max(0,a-trail*.06);
-          const radius=trail?s.r*(calm?.55+.45*prev/LIFE:1-Math.exp(-3.2*prev)):spread;
+          const radius=trail?radiusBase*(calm?.55+.45*prev/LIFE:1-Math.exp(-3.2*prev)):spread;
           const v=i<s.n?bright*(1-trail*.35)*(a<trail*.06?0:1):0;
-          at[p]=s.x+dirs[d]*radius;at[p+1]=s.y+dirs[d+1]*radius-(calm?0:(s.projected?1:220)*prev*prev);at[p+2]=s.z+dirs[d+2]*radius;
+          sizes[p/3]=projected?3:calm?6:7;
+          at[p]=x+dirs[d]*radius;at[p+1]=y+dirs[d+1]*radius-(calm?0:(projected?1:220)*prev*prev);at[p+2]=z+dirs[d+2]*radius;
           colour[p]=r*v;colour[p+1]=gr*v;colour[p+2]=b*v;
         }
       }
@@ -209,7 +217,7 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
     }
     // Up over a quarter second and slowly out: a tint on the floor, never a flash of the screen.
     if(glow)glow.material.opacity=.2*Math.min(1,glowAge/.25)*Math.max(0,1-glowAge/1.6);
-    positions.needsUpdate=colours.needsUpdate=true;
+    positions.needsUpdate=colours.needsUpdate=sizeAttr.needsUpdate=true;
   }
   return {points,glow,slots,colour,launch,step,
     dispose(){
@@ -519,9 +527,10 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     const due=launchAt(k,length(),still);
     if(due<=t&&due<=lastLaunch(length())){
       const close=lean()?.phase!=='look'||closeShot(t);
-      works.launch(k++,Math.max(0,t-due),close,!close&&mode==='live'&&ctx.camera.aspect>1?1.2:1);sound.launch();
+      works.launch(k++,Math.max(0,t-due),close,!close?1.2:1);sound.launch();
     }
-    works.step(Math.min(dt,.1),sound.boom);
+    works.step(Math.min(dt,.1),sound.boom,
+      gathered&&!cameraReleased&&!tookOver&&lean()?.phase==='look'&&shotBlend<.01&&frameFov>86);
   }
 
   return {
