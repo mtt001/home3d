@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as W from './window_lean.js';
 import {createOrbit} from './fpv_orbit.js';
+import {stickKind,mapMode2Sticks} from './fpv_input.js';
 import {makeDogBrain} from './dog_brain.js';
 const skip=!process.env.HOME3D_THREE_MODULE&&'Set HOME3D_THREE_MODULE';
 const T=process.env.HOME3D_THREE_MODULE?await import(process.env.HOME3D_THREE_MODULE):null;
@@ -121,4 +122,20 @@ test('plain window switches to overview camera and keeps its target',{skip},()=>
 test('new walk or scene ends visit without replacing its route',{skip},()=>{
  const w=world();w.lean.start(true);w.step(14);
  w.fpv.playBlocked=true;w.step(.1);assert.equal(w.lean.busy,false);
+});
+
+test('each stick is named for what it does, upright and sideways',()=>{
+ assert.deepEqual([stickKind(true,false),stickKind(false,false)],['move','look']);
+ for(const left of [true,false]){
+  const push={x:0,y:1},rest={x:0,y:0},axes=mapMode2Sticks(left?push:rest,left?rest:push);
+  assert.equal(stickKind(left,true),axes.forward?'move':'look');
+ }
+});
+test('walked away while the dogs are still coming, he is not brought back; dogs that never come do not hold him',{skip},()=>{
+ const w=world();w.lean.start(true);w.step(.1);
+ w.fpv.placeOwner({x:w.pt.x+30,y:w.pt.y,yaw:0});const at={...w.pt};w.step(.2);
+ assert.equal(w.lean.busy,false);assert.deepEqual([w.pt.x,w.pt.y],[at.x,at.y]);
+ const v=world();v.lean.start(true);const from={...v.pt};
+ for(let i=0;i<14*30;i++){v.lean.tick(1/30);v.lean.render();}   // the dogs' brain stands still
+ assert.ok(Math.hypot(v.pt.x-from.x,v.pt.y-from.y)>20);
 });

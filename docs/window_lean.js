@@ -505,7 +505,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     controls.autoRotate = false;
     if (!saved) saved = {};
     if (!walkingView) frameThirdPerson();
-    else fpv.placeOwner(actor.position);
+    else { fpv.placeOwner(actor.position); lastPlaced = {...actor.position}; }   // walked away from here, the visit ends
     sync();
   }
   function close() { if (seq.close()) sync(); }
@@ -601,7 +601,8 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     if (fpv.active !== walkingView || (walkingView && fpv.playBlocked)) { cancel(); return; }
     const current=walkingView && fpv.playOwner;
     if(current && lastPlaced && Math.hypot(current.x-lastPlaced.x,current.y-lastPlaced.y)>1) { cancel(); return; }
-    if (seq.phase === 'walk' && together && !beside.ready()) return;
+    // The dogs first step out of his way; he does not wait for ever.
+    if (seq.phase === 'walk' && together && !beside.ready() && (actor.waited = (actor.waited || 0) + dt) < 12) { task?.progress('等狗狗過來'); return; }
     if (seq.phase === 'walk') {
       const before = actor.path.length;
       actor.walking = advanceOwner(actor.position, actor.path, dt, null) > 0;
