@@ -47,6 +47,7 @@ export function createPlayPose(T,root,parts,legs=null){
   const spread=new T.Quaternion(),right=new T.Vector3(),up=new T.Vector3(0,1,0),forward=new T.Vector3(),q=new T.Quaternion(),rootQ=new T.Quaternion();
   const ta=new T.Vector3(),tb=new T.Vector3(),tc=new T.Vector3(),correction=new T.Vector3(),m=new T.Matrix4();
   const bx=new T.Vector3(),by=new T.Vector3(),bz=new T.Vector3(),tr=new T.Vector3();
+  const restContact=new T.Vector3(0,.08,-.12);
   const contacts={face:new T.Vector3(...PALM_FACE),pinch:new T.Vector3(...FINGER_PINCH),ball:new T.Vector3(...BALL_GRIP)};
   // At most one request per hand; reused every frame.
   const slots=[0,1].map(()=>({goal:new T.Vector3(),hand:new T.Quaternion(),side:'R',weight:0,contact:null,oriented:false,grip:0,rest:false,out:0}));
@@ -111,7 +112,7 @@ export function createPlayPose(T,root,parts,legs=null){
   }
   function request(side,goal,weight){
     const s=slots[count++];
-    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.idle=false;s.out=0;
+    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.thigh=false;s.idle=false;s.out=0;
     return s;
   }
   // Fingers towards a target, flattened and tilted down by `tilt` radians.
@@ -158,7 +159,7 @@ export function createPlayPose(T,root,parts,legs=null){
     if(petting){
       const hand=play.hand??bend,wave=play.wave||0;
       // Not beckoning: the reach weight alone brings the hand in, straight from where it hangs.
-      if(wave>hand)goal.lerp(target,hand/weight);else goal.copy(target);
+      if(wave>hand)goal.lerp(target,hand/weight);else { goal.copy(target); goal.y+=5.2*clamp01((target.y-40)/6); }
     }else if(target&&bend){
       ta.copy(target);
       if(phase==='give')ta.y-=BALL_ABOVE;
@@ -188,9 +189,9 @@ export function createPlayPose(T,root,parts,legs=null){
       if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // The free hand rests on the knee-down thigh (goal is set from the legs once they are posed).
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
-        tb.copy(forward).addScaledVector(right,-.55);tb.y=-.12;
+        tb.copy(forward).addScaledVector(right,-.55);tb.y=.55;
         handFrame(r.hand,tb,tc.copy(right).multiplyScalar(-.35).addScaledVector(up,-1));
-        r.contact=contacts.face;r.oriented=true;r.grip=.2;r.rest=true;r.out=.25;
+        r.contact=restContact;r.oriented=true;r.grip=.05;r.rest=true;r.out=.25;
       }
     }else if(phase==='give'&&target){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
@@ -199,9 +200,9 @@ export function createPlayPose(T,root,parts,legs=null){
       if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // Support the free arm on the raised thigh during the hand-off.
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
-        tb.copy(forward).addScaledVector(right,-.55);tb.y=-.12;
+        tb.copy(forward).addScaledVector(right,-.55);tb.y=.55;
         handFrame(r.hand,tb,tc.copy(right).multiplyScalar(-.35).addScaledVector(up,-1));
-        r.contact=contacts.face;r.oriented=true;r.grip=.2;r.rest=true;r.out=.25;
+        r.contact=restContact;r.oriented=true;r.grip=.05;r.rest=true;r.out=.25;
       }
       s.grip=play.underhand?.85*ramp((age-.56)/.26)*ramp((2.08-age)/.35)
         :.85*ramp((age-.32)/.26)*ramp((1.15-age)/.4);
@@ -233,9 +234,9 @@ export function createPlayPose(T,root,parts,legs=null){
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
         s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
       }else if(r.style==='rest'&&r.thigh&&legs?.thighTop){
-        tb.copy(forward).addScaledVector(right,s.side==='L'?-.25:.25);tb.y=.08;
+        tb.copy(forward).addScaledVector(right,s.side==='L'?-.85:.85);tb.y=.55;
         handFrame(s.hand,tb,tc.copy(right).multiplyScalar(s.side==='L'?-.2:.2).addScaledVector(up,-1));
-        s.contact=contacts.face;s.oriented=true;s.grip=.15;s.limit=r.wrist||.5;s.out=-.5;
+        s.contact=null;s.oriented=true;s.grip=.01;s.limit=r.wrist||1.2;s.out=-.5;s.thigh=true;
       }else if(r.style==='rest'){
         // Palm flat on a ledge (window sill) or his own thigh, fingers forward.
         s.limit=r.wrist||0;
@@ -318,12 +319,12 @@ export function createPlayPose(T,root,parts,legs=null){
       const s=slots[i];
       // Near the knee and to the outside of the thigh, elbow well out: nearer the hip the
       // forearm runs through the bent-over waist.
-      if(s.rest)legs.thighTop(0,s.goal,8,.86).addScaledVector(right,-14);
+      if(s.rest)legs.thighTop(0,s.goal,9.1,1).addScaledVector(right,-9.7);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.contact;opts.elbowOut=s.out;
       if(s.rest && s.weight>0 && s.weight<1){
         const limb=arms.sides[s.side];
         restAt.copy(contacts.face);limb.palm.localToWorld(restAt);
-        s.goal.lerpVectors(restAt,s.goal,s.weight).addScaledVector(right,-6*4*s.weight*(1-s.weight));
+        s.goal.lerpVectors(restAt,s.goal,s.weight).addScaledVector(right,-22*4*s.weight*(1-s.weight));
         limb.palm.getWorldQuaternion(restQ).slerp(s.hand,s.weight);
         s.hand.copy(restQ);opts.weight=1;
       }
@@ -344,9 +345,17 @@ export function createPlayPose(T,root,parts,legs=null){
         }
       }
       if(s.limit&&s.weight>0){
-        // A hand lying on his thigh bends at the wrist only so far. The arm stays where it is.
         const limb=arms.sides[s.side];
-        limitRestWrist(limb,s.limit,s.weight);
+        // Rotate around the contact point, then solve the arm again.
+        at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
+        digits.set(0,1,0).applyQuaternion(s.hand);
+        const angle=digits.angleTo(line);
+        if(angle>s.limit){
+          wristQ.setFromUnitVectors(digits,line);
+          q.identity().slerp(wristQ,(1-s.limit/angle)*s.weight**3);
+          s.hand.premultiply(q);
+          s.error=arms.reachTo(s.goal,s.side,opts).error;
+        }
       }
     }
   }

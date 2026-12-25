@@ -1,3 +1,4 @@
+import { fitBowlThumb } from './life_bowl_hold.js';
 import {bowlHold,bowlPickup,bowlSupport,cradleThumb} from './life_bowl_hold.js';
 import {typing,keyboard} from './life_typing.js';
 import {remoteEnabled,makeRemote} from './life_remote.js';
@@ -159,13 +160,14 @@ export function lifeRig(T,root,arms,model){
   const spine=model?.getObjectByName('Abdomen'),lean=new T.Quaternion();
   const head=model?.getObjectByName('Head');
   const sip=sipping&&head&&sipPose(T,root,head);
-  let handGrip,panGrip,daily;
+  let handGrip,panGrip,daily,thumbFit;
   let previous,dinner,parked,departure,canGrip;
   const counterWorld=new T.Matrix4();
   const slippers=slipperPair(T,root),blanket=makeBlanket(T,root);
   // Per rig and arm: neither hand inherits the other hand's last swivel.
   const cupTurns=[{},{}];
   function animate(pose,x,z,yaw,seated){
+    thumbFit=null;
     if(pose?.id!=='coffee')for(const turn of cupTurns)turn.t=null;
     // He leaves them on the floor as his feet go up, and steps back into them on waking.
     slippers.visible=inBed(pose);
@@ -212,7 +214,7 @@ export function lifeRig(T,root,arms,model){
       const nod=.34*weight*pulse(coffeeBeat(pose),1.65,5.45,1.2);
       arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-nod));
     }
-    const drink=prop.mug&&sip?sip(counter?Math.min(6.3,coffeeBeat(pose)):t,points):null;
+    const drink=prop.mug&&sip?sip(counter?Math.min(6.3,coffeeBeat(pose)):t,points,!!counter):null;
     const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root,head))(t,arms,weight,points);
     const cleaning=prop.brush&&prop.brush(t,points);
     update?.watch?.(t,arms,weight);
@@ -439,6 +441,8 @@ export function lifeRig(T,root,arms,model){
       }
     }
     if(support&&!pickup&&dinner.bowl.parent===left)dinner.bowl.position.lerp(support.offset,support.hold);
+    if(support && dinner && (!pose.washBowl || pose.t <= 13.6))
+      thumbFit=()=>fitBowlThumb(T,root,arms,dinner.bowl,support.grip,pickup);
     if(keys)keys.anchor(pose,x,z,yaw);
     if(remote)remote.settle(pose,x,z,yaw);
     if(prop.reader)prop.reader(pose,arms);
@@ -455,6 +459,7 @@ export function lifeRig(T,root,arms,model){
       }
     }
   }
+  animate.fitThumb=()=>thumbFit?.();
   animate.restore=()=>{slippers.visible=blanket.mesh.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;daily?.restore();rest.restore();sleeper?.restore();};
   return animate;
 }

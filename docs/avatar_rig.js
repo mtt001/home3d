@@ -366,6 +366,16 @@ export function createArmReach({ THREE, root, parts }) {
     thumb.quaternion.premultiply(thumbTurn);
     thumb.updateMatrixWorld(true);
   }
+  function shiftThumb(side, delta) {
+    const s=sides[side], thumb=s?.thumb;
+    if (!thumb) return;
+    if (!s.thumbMoved) s.thumbRest.copy(thumb.position);
+    s.thumbMoved=true;
+    const a=thumb.parent.worldToLocal(thumb.getWorldPosition(new THREE.Vector3()));
+    const b=thumb.parent.worldToLocal(thumb.getWorldPosition(new THREE.Vector3()).add(delta));
+    thumb.position.add(b.sub(a));
+    thumb.updateMatrixWorld(true);
+  }
   // Cap the sum of the three joint rotations of each finger. Local rotations
   // remain overlays, so interrupted gestures can return to the mixer pose.
   function settleFingers(dt, reset = false, limit = true) {
@@ -430,7 +440,7 @@ export function createArmReach({ THREE, root, parts }) {
     turn(support.palm, qc, k * (.66 / Math.max(.66, va.angleTo(goal))));
     grip(cross > 0 ? 'R' : 'L', .3 * k);
   }
-  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, settleFingers, aimThumb };
+  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, settleFingers, aimThumb, shiftThumb };
 }
 
 /**
@@ -2388,17 +2398,17 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (!play && playPose && gait && sitE > 0.02 && !crouched && exK < 0.001) {
       // Hands rest on the thighs while seated; they let go early when he stands up.
       // Brace on thighs or arm rests before landing and hold through push-off.
-      const k = expressive ? smoothStep((sitE-.22)/.68) : smoothStep((sitE - 0.3) / 0.7);
+      const k = sitE;
       // A chair with arm rests (seatArms = { half, top } in cm): the hands move from the thighs onto the rests, elbows down.
       if (seatArms && Number.isFinite(seatArms.half) && Number.isFinite(seatArms.top)) { armRest.half = seatArms.half; armRest.top = seatArms.top; }
       armsT += ((seated && seatArms && Number.isFinite(seatArms.half) && Number.isFinite(seatArms.top) ? 1 : 0) - armsT) * (1 - Math.exp(-smoothDt * 6));
       for (let i = 0; i < 2; i++) {
         const reach = seatPlay.reaches[i];
         // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
-        gait.thighTop(i, reach.target, 17, SEAT_HAND);
+        gait.thighTop(i, reach.target, 13.3, SEAT_HAND);
         seatTmp.set(i ? 1 : -1, 0, 0).applyQuaternion(root.quaternion);
-        reach.target.addScaledVector(seatTmp, 10);
-        reach.weight = k; reach.wrist = .60;
+        reach.target.addScaledVector(seatTmp, .5);
+        reach.weight = k; reach.wrist = .55;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
         if (armsT > 0.01) {
           root.worldToLocal(seatTmp.copy(reach.target));
@@ -2511,6 +2521,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Keep fitted prop contacts exact. Bound the free-hand motion.
     const limitDigits = (!life && !play) || !!play || life?.id === 'phone';
     playPose?.arms.settleFingers(dtStep, travel.cut, limitDigits);
+    lifePose?.fitThumb();
     steady(wasVisible, smoothDt);
     neckEase ??= Pivot.createNeckEase?.(THREE, head, bones.torso);
     neckEase?.apply(smoothDt, !wasVisible || displacement > 90, Math.max(1, playback || 1));
