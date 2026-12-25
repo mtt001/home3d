@@ -38,16 +38,18 @@ export function fridgePull(T, door, root, cup, box) {
     frame.hands[1].copy(root.quaternion).multiply(turn).multiply(swivel).multiply(hand);
     milk.hands[1].slerp(frame.hands[1], 1 - pick);
     milk.wrist = pulse(t, 0, 12.65, 0.45);
-    frame.close = pulse(t, 0.47, 2.04, 0.24) + pulse(t, 10.54, 12.05, 0.24);
+    // Begin wrapping before the wrist arrives at the shaft.
+    frame.close = smooth(t / .75) * smooth((2.60 - t) / .78)
+      + smooth((t - 9.85) / .90) * smooth((12.60 - t) / .78);
     // Uncurl first, clear the shaft sideways and pass around the free
     // edge of the open door. Reverse this path after replacing the milk.
     const free = 1 - frame.close;
     const spread = Math.sin(Math.PI * free);
     const k = open(t);
-    frame.curl = 0.38 + 0.56 * frame.close - (0.1 + 0.24 * k) * spread;
+    frame.curl = milk.curl + (0.94 - milk.curl) * frame.close - (0.1 + 0.24 * k) * spread;
     point[0] -= ((-2.4 + 4 * k * (1 - free) ** 6) * free + k * free ** 1.65 * spread) * (1 - pick);
     point[1] -= ((2.2 + 1.8 * k * free) * free + 0.65 * spread) * (1 - pick);
-    milk.handle = t < 2.05 || t > 10.53 ? frame : null;
+    milk.handle = t < 2.60 || t > 10.00 ? frame : null;
   }
   return { open, aim, pose, angle };
 }

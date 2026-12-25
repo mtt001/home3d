@@ -23,6 +23,10 @@ const ramp=t=>{t=clamp01(t);return t*t*(3-2*t);};
 const PALM_FACE=[0,.2,-.075],FINGER_PINCH=[0,.36,-.03],BALL_GRIP=[0,.24,0];
 // dog_play.js holds the ball 5.5 world units above BALL_GRIP; the catching hand meets it there.
 const BALL_ABOVE=5.5;
+// The contact frame sits above the fur, allowing for the curled finger pads.
+export function petHandSurface(point, normal) {
+  return point.addScaledVector(normal, 3.7);
+}
 
 /**
  * Contact poses on the avatar skeleton, overlaid on the animated clip and restored
@@ -170,13 +174,14 @@ export function createPlayPose(T,root,parts,legs=null){
       // Palm on the coat: facing into her wherever the stroke is, fingers carrying on from the
       // forearm and curled a little over her.
       if(play.normal){
+        petHandSurface(s.goal, play.normal);
         tb.copy(play.normal).negate();
         at(parts.armR,tc);ta.copy(target).sub(tc);ta.addScaledVector(tb,-ta.dot(tb));
         if(ta.lengthSq()<1)toward(ta,target,.35);
         // Down her cheek and neck the hand closes more, to lie round the curve.
         const round=clamp01(.6-play.normal.y);
         handFrame(s.hand,ta.normalize().addScaledVector(tb,.12+.2*round),tb);
-        s.grip=.34+.30*round+.055*Math.sin(age*5.3);
+        s.grip=.18+.15*round+.025*Math.sin(age*5.3);
       }else{handFrame(s.hand,toward(ta,target,.35),tb.set(0,-1,0));s.grip=.25;}
       s.contact=contacts.face;s.oriented=true;
       if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
@@ -218,6 +223,10 @@ export function createPlayPose(T,root,parts,legs=null){
         // Window pull: palm faces the handle, fingers up, closing round it.
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
         s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
+      }else if(r.style==='rest'&&r.thigh&&legs?.thighTop){
+        tb.copy(forward);tb.y=-.12;
+        handFrame(s.hand,tb,tc.set(0,-1,0));
+        s.contact=contacts.face;s.oriented=true;s.grip=.15;s.limit=r.wrist||.5;s.out=-.5;
       }else if(r.style==='rest'){
         // Palm flat on a ledge (window sill) or his own thigh, fingers forward.
         s.limit=r.wrist||0;
@@ -259,6 +268,8 @@ export function createPlayPose(T,root,parts,legs=null){
       if(!receive&&short>1.5){pitch(parts.abdomen,-Math.min(.45,short/c.len*1.4)*bend);solve();}
     }else solve();
     for(let i=0;i<count;i++)if(slots[i].grip>0)arms.grip(slots[i].side,slots[i].grip*slots[i].weight);
+    if((play.phase==='ready'||play.phase==='throw')&&!play.reaches?.length)
+      arms.grip('L',0,2.5,0,0,Math.min(1,play.weight));
     // Stroking, the fingers part a little and each one finds the coat on its own, not one mitten.
     if(play.phase==='pet'&&play.normal&&count){
       const fingers=arms.sides.R.fingers,k=slots[0].weight;
@@ -274,6 +285,12 @@ export function createPlayPose(T,root,parts,legs=null){
   const opts={weight:1,hand:null,contact:null,elbowOut:0,relax:0};
   const wristQ=new T.Quaternion(),line=new T.Vector3(),digits=new T.Vector3();
   let stroking=false;
+  function limitRestWrist(limb,limit,weight){
+    at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
+    digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
+    const angle=digits.angleTo(line);
+    if(angle>limit)arms.turn(limb.palm,q.identity().slerp(wristQ.setFromUnitVectors(digits,line),1-limit/angle),weight);
+  }
   function solve(){
     for(let i=0;i<count;i++){
       const s=slots[i];
@@ -289,7 +306,7 @@ export function createPlayPose(T,root,parts,legs=null){
         const limb=arms.sides[s.side];
         at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
         digits.set(0,1,0).applyQuaternion(s.hand);
-        const angle=digits.angleTo(line),limit=s.rest?.43:.52;
+        const angle=digits.angleTo(line),limit=.52;
         if(angle>limit){
           wristQ.setFromUnitVectors(digits,line);
           q.identity().slerp(wristQ,1-limit/angle);
@@ -300,10 +317,7 @@ export function createPlayPose(T,root,parts,legs=null){
       if(s.limit&&s.weight>0){
         // A hand lying on his thigh bends at the wrist only so far. The arm stays where it is.
         const limb=arms.sides[s.side];
-        at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
-        digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
-        const angle=digits.angleTo(line);
-        if(angle>s.limit)arms.turn(limb.palm,q.identity().slerp(wristQ.setFromUnitVectors(digits,line),1-s.limit/angle),s.weight);
+        limitRestWrist(limb,s.limit,s.weight);
       }
     }
   }

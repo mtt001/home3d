@@ -148,7 +148,9 @@ export function grasp(pose, side, goal) {
     lift = smooth((t - 0.83) / 0.72);
   const aim = start.map((v, i) => v + (goal[i] - v) * lift);
   aim[2] += 3.5 * Math.sin(Math.PI * lift);
-  return { start, aim, reach, hold, lift, grip: smooth((t - 0.45) / 0.32) };
+  // The wrist turns after the arm starts. The gaze already leads the reach
+  // through the activity's head target.
+  return { start, aim, reach, hold, lift, wrist: smooth((t - .09) / .62), grip: smooth((t - 0.45) / 0.32) };
 }
 
 // A tap used to offer an immediate sit anywhere inside a 240 cm radius,
