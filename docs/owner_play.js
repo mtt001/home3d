@@ -356,7 +356,7 @@ export function createPlayPose(T,root,parts,legs=null){
         limb.palm.getWorldQuaternion(restQ).slerp(s.hand,s.weight);
         s.hand.copy(restQ);opts.weight=1;opts.contact=contacts.face;
       }
-      opts.relax=s.thigh?1:stroking?.48:0;
+      opts.relax=s.thigh?s.weight:stroking?.48:0;
       // Keep the free elbow below the shoulder and slightly outside the thigh.
       // A fixed world-space pole avoids changing sides near full reach.
       if(s.rest && giving){
@@ -370,6 +370,14 @@ export function createPlayPose(T,root,parts,legs=null){
       const fadeBones=fadeLimb?[fadeLimb.arm,fadeLimb.fore,fadeLimb.palm]:null;
       const fadePose=fadeBones?.map(b=>b.quaternion.clone());
       const seatedPalmY=s.thigh?s.goal.y+4.1:0;
+      const thighLimb=s.thigh?arms.sides[s.side]:null;
+      const thighBones=thighLimb?[thighLimb.arm,thighLimb.fore,thighLimb.palm]:null;
+      const thighBase=thighBones?.map(b=>b.quaternion.clone());
+      const resetThigh=()=>{
+        if(!thighBones)return;
+        thighBones.forEach((b,j)=>b.quaternion.copy(thighBase[j]));
+        root.updateMatrixWorld(true);
+      };
       s.error=arms.reachTo(s.goal,s.side,opts).error;
       if(stroking&&s.weight>0&&s.oriented){
         // Fit the hand to the actual crouched forearm. Rotate about the
@@ -406,6 +414,7 @@ export function createPlayPose(T,root,parts,legs=null){
           const blend=Math.min(1,s.weight/.02);
           q.identity().slerp(wristQ,(1-limit/angle)*blend*blend*(3-2*blend));
           s.hand.premultiply(q);
+          resetThigh();
           s.error=arms.reachTo(anchor,s.side,opts).error;
         }
         if(s.thigh){
@@ -413,6 +422,7 @@ export function createPlayPose(T,root,parts,legs=null){
             const delta=seatedPalmY-at(limb.palm,line).y;
             if(Math.abs(delta)<.1)break;
             anchor.y+=delta*s.weight**3;
+            resetThigh();
             s.error=arms.reachTo(anchor,s.side,opts).error;
           }
         }
@@ -422,6 +432,11 @@ export function createPlayPose(T,root,parts,legs=null){
         digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
         const angle=digits.angleTo(line);
         if(angle>s.limit)arms.turn(limb.palm,q.identity().slerp(wristQ.setFromUnitVectors(digits,line),1-s.limit/angle),s.weight);
+      }
+      if(thighBones){
+        const u=Math.min(1,s.weight/.3), k=u*u*(3-2*u);
+        thighBones.forEach((b,j)=>b.quaternion.copy(thighBase[j].clone().slerp(b.quaternion,k)));
+        root.updateMatrixWorld(true);
       }
       if(fadeBones){
         const u=Math.min(1,s.weight/.1), k=u*u*(3-2*u);
