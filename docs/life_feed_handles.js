@@ -34,7 +34,7 @@ export function feedHandles(T, root, right, jar, mesh) {
   pivot.name = 'life-feed-jar';
   right.add(pivot);
   const grips = [-1, 1].map((sign, i) => {
-    const wrap = shaftGrip(T, false, i, i ? 0.002 : -0.090);
+    const wrap = shaftGrip(T, false, i, i ? 0.002 : -0.098);
     const yaw = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), -1.28 * sign);
     wrap.hand.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), -handYaw * sign));
     const at = new T.Vector3(-2.93 * sign, 0, -6.53).applyQuaternion(yaw);

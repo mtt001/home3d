@@ -447,6 +447,7 @@ export function lifeRig(T,root,arms,model){
     if(id==='coffee'){
       right.rotation.y=counter?base.rotation.y*(1-grip.lift):0;
       right.rotation.x=drink?.angle??.55*(.5-.5*Math.cos(t*1.35))**3;
+      if(!counter&&drink)right.position.add(target.set(-1,.6,.6).applyQuaternion(right.quaternion));
       prop.mug?.(t,right.rotation.x,weight);
       if(counter&&pose.coffeeExit?.remaining===0){
         group.updateWorldMatrix(true,false);

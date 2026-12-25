@@ -100,6 +100,7 @@ export function createArmReach({ THREE, root, parts }) {
   const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), vd = new THREE.Vector3();
   const shoulder = new THREE.Vector3(), elbow = new THREE.Vector3(), wrist = new THREE.Vector3(), goal = new THREE.Vector3();
   const pole = new THREE.Vector3(), scaleV = new THREE.Vector3(), axis = new THREE.Vector3();
+  const palmFrame = new THREE.Quaternion();
   const solved = { elbow: { x: 0, y: 0, z: 0 }, wrist: { x: 0, y: 0, z: 0 } };
   const result = { error: 0, reachable: true, wrist: new THREE.Vector3() };
   const at = (bone, v) => bone.getWorldPosition(v);
@@ -303,11 +304,13 @@ export function createArmReach({ THREE, root, parts }) {
       s.palm.updateMatrixWorld(true);
     }
     s.palm.getWorldQuaternion(qa);
+    if(rest)palmFrame.copy(qa);
     // Palm space: +Y runs to the fingertips, -Z is the palm face. `curl` is the angle summed over a finger's three
     // joints at k = 1; the little finger closes a little more than the index.
     if (s.fingers.length) {
       axis.set(1, 0, 0).applyQuaternion(qa);
       for (let f = 0; f < s.fingers.length; f++) {
+        if(rest)axis.set(1, 0, 0).applyQuaternion(palmFrame);
         const stagger = FINGER_STAGGER[f] ?? 1;
         const relaxed = (REST_MCP[f] ?? REST_MCP[3]) + restPulse + (s.sign > 0 ? .025 : 0);
         const total = curl * k * stagger * (1-rest) + (relaxed / SEGMENT_SHARE[0] * restScale + restPulse * (1-restScale)) * rest;
@@ -322,7 +325,7 @@ export function createArmReach({ THREE, root, parts }) {
       turn(s.middle, qc.setFromAxisAngle(axis.set(1, 0, 0).applyQuaternion(qa), -curl * 0.5 * k));
     }
     if (s.thumb) {
-      turn(s.thumb, qc.setFromAxisAngle(axis.set(0, 1, 0).applyQuaternion(qa), -s.sign * (.7*k*(1-opposition) + .22*rest)));
+      turn(s.thumb, qc.setFromAxisAngle(axis.set(0, 1, 0).applyQuaternion(rest?palmFrame:qa), -s.sign * (.7*k*(1-opposition) + .22*rest)));
       if (opposition && s.fingers.length) {
         // The GLB thumb origins differ between hands. Fold from the
         // web of the fitted thumb, keeping that point planted in the palm.

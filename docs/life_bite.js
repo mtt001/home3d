@@ -66,6 +66,9 @@ export function dinnerBite(T, { root, head, right, left, mesh }, menu) {
   // Grip and tip in the palm's axes; the wrist is placed so that the tip arrives.
   const line = GRIP[tool];
   const starts = (tool === 'chopsticks' ? line.at : [line.at]).map((p) => new T.Vector3(...p));
+  // The classic supper turns the first shaft across the index pad. Keep its
+  // grip just outside the pad while preserving the eating tip.
+  if (menu?.tool === 'classic') starts[0].add(new T.Vector3(-.04, .15, -.03));
   const way = tool === 'chopsticks' ? null : new T.Vector3(...line.dir).normalize();
   const point = way ? starts[0].clone().addScaledVector(way, line.length) : new T.Vector3(...line.tip);
   const across = new T.Vector3(...(line.across ?? [0, 0, 1])).normalize();
