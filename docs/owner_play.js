@@ -186,14 +186,14 @@ export function createPlayPose(T,root,parts,legs=null){
         const round=clamp01(.6-play.normal.y);
         handFrame(s.hand,ta.normalize().addScaledVector(tb,.12+.2*round),tb);
         s.grip=.18+.15*round+.025*Math.sin(age*5.3);
-      }else{handFrame(s.hand,toward(ta,target,.35),tb.set(0,-1,0));s.grip=.25;}
+      }else{ s.goal.y+=2.75; handFrame(s.hand,toward(ta,target,-.58),tb.set(0,-1,0));s.grip=.1; }
       s.contact=contacts.face;s.oriented=true;
       if(play.normal&&legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // The free hand rests on the knee-down thigh (goal is set from the legs once they are posed).
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
         tb.copy(forward).addScaledVector(right,-.55);tb.y=.55;
         handFrame(r.hand,tb,tc.copy(right).multiplyScalar(-.35).addScaledVector(up,-1));
-        r.contact=restContact;r.oriented=true;r.grip=.05;r.rest=true;r.out=.25;
+        r.contact=contacts.face;r.oriented=true;r.grip=.05;r.rest=true;r.out=.25;
       }
     }else if(phase==='give'&&target){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
@@ -238,9 +238,9 @@ export function createPlayPose(T,root,parts,legs=null){
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
         s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
       }else if(r.style==='rest'&&r.thigh&&legs?.thighTop){
-        tb.copy(forward);tb.y=-.12;
+        tb.copy(forward);tb.y=.22;
         handFrame(s.hand,tb,tc.set(0,-1,0));
-        s.contact=contacts.face;s.oriented=true;s.grip=.15;s.limit=r.wrist||.5;s.out=0;
+        s.contact=contacts.face;s.oriented=true;s.grip=.15;s.out=-.55;
       }else if(r.style==='rest'){
         // Palm flat on a ledge (window sill) or his own thigh, fingers forward.
         s.limit=r.wrist||0;
@@ -327,14 +327,16 @@ export function createPlayPose(T,root,parts,legs=null){
       const s=slots[i];
       // Near the knee and to the outside of the thigh, elbow well out: nearer the hip the
       // forearm runs through the bent-over waist.
-      if(s.rest)legs.thighTop(0,s.goal,giving?8:9.1,giving?.65:1).addScaledVector(right,giving?-5:-9.7);
+      if(s.rest)legs.thighTop(0,s.goal,giving?13:14,giving?.65:1).addScaledVector(right,giving?-10:-12);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.contact;opts.elbowOut=s.out;
-      if(s.rest && !giving && s.weight>0 && s.weight<1){
+      if(s.rest && s.weight>0 && s.weight<1){
         const limb=arms.sides[s.side];
         restAt.copy(contacts.face);limb.palm.localToWorld(restAt);
-        s.goal.lerpVectors(restAt,s.goal,s.weight).addScaledVector(right,-22*4*s.weight*(1-s.weight));
+        const clearance=4*s.weight*(1-s.weight);
+        s.goal.lerpVectors(restAt,s.goal,s.weight).addScaledVector(right,-(giving?18:5)*clearance);
+        s.goal.y+=(giving?12:4)*clearance;
         limb.palm.getWorldQuaternion(restQ).slerp(s.hand,s.weight);
-        s.hand.copy(restQ);opts.weight=1;
+        s.hand.copy(restQ);opts.weight=1;opts.contact=contacts.face;
       }
       opts.relax=stroking?.48:0;
       s.error=arms.reachTo(s.goal,s.side,opts).error;
@@ -352,12 +354,12 @@ export function createPlayPose(T,root,parts,legs=null){
           s.error=arms.reachTo(s.goal,s.side,opts).error;
         }
       }
-      if((s.give || (s.rest && giving)) && s.weight > 0) {
+      if((s.give || s.rest && !giving) && s.weight > 0) {
         const limb=arms.sides[s.side];
         // Preserve the actual pad position through the entire sit/stand blend.
         const scale=limb.palm.getWorldScale(new T.Vector3()).x;
         const actual=limb.palm.getWorldQuaternion(new T.Quaternion());
-        const contact=s.give?contacts.ball:new T.Vector3();
+        const contact=s.give?contacts.ball:contacts.face;
         const anchor=limb.palm.getWorldPosition(new T.Vector3())
           .addScaledVector(contact.clone().applyQuaternion(actual),scale);
         if(s.give)anchor.lerp(s.goal,s.weight**4);
