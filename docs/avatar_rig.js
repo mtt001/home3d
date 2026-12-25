@@ -1330,7 +1330,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
    * @param {object} [s.travel] ground contact, heading and position discontinuities
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null } = {}) {
+  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false } = {}) {
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
     if (!sitSaved) saveRest();
     const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
@@ -1449,7 +1449,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         ? Math.cos(TAU * phase) * gain : -brisk * level * Math.sin(TAU * phase));
       // Combine the shoulder's lateral adjustments before updating its subtree.
       const soft = loose * (1 - grip) * idle;
-      const hangClear = expressive ? .02 * idle * (1 - seatedWeight) : 0;
+      const hangClear = expressive ? (figureIdle ? .02 : .20) * idle * (1 - seatedWeight) : 0;
       const lateral = side * (hangClear - (flat && level > .001 ? .064 * level : 0) - .075 * soft);
       if (lateral) {
         rotate(upper, Z, lateral);
@@ -1458,7 +1458,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const aimed = target + (walkTarget - target) * stroll;
       aimPitch(upper, fore, aimed - .03 * soft, armWeight);
       aimPitch(fore, palm, aimed + flex + (walkFlex - flex) * stroll + lag + (soft ? .19 - .05 * side * ease.side : 0) * soft, armWeight);
-      if(expressive&&!scene)rotate(fore,Z,side*.20*idle*(1-seatedWeight));
+      if(expressive&&figureIdle)rotate(fore,Z,side*.20*idle*(1-seatedWeight));
     }
     return { legL, sway };
   }
@@ -1755,6 +1755,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const exX = new THREE.Vector3(), exY = new THREE.Vector3(), exZ = new THREE.Vector3(0, 1, 0);
   let exW = 0;
   let placedAgo = 9;
+  let hasLifePose=false;
   let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
   // At the table the hands are busy with bowl and spoon: there he sits down and gets up a little quicker,
   // with the trunk barely leaning. A slower, deeper sit moves the hands too fast or through the table top.
@@ -2210,7 +2211,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
       gait.story(dtStep * Math.max(1, playback || 1), !wasVisible || displacement > 90);
-      gait.apply({ carried: leadCarry.k, shade: leadCarry.rain, mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      if(life)hasLifePose=true;
+      gait.apply({ figureIdle:!hasLifePose&&!life&&!play, carried: leadCarry.k, shade: leadCarry.rain, mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }

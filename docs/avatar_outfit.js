@@ -169,7 +169,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const contour = 1 - .12*muscle(.65,.055)
         + .19*muscle(.77,.075) - .21*smooth(.8,.99,t);
       const rollRadius = tailored ? [.146,.149,.142][ring-17] : .158;
-      const radius = contour * (roll ? rollRadius : home && ring > 19 ? .104 : 0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
+      const upperMass = tailored ? 1 + .035*muscle(.40,.13) - .02*muscle(.61,.06)
+          + .035*muscle(.77,.09) - .025*muscle(.92,.055) : 1;
+      const radius = upperMass * contour * (roll ? rollRadius : home && ring > 19 ? .104 : 0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
         (1 - 0.1 * (1 - smooth(0.12, 0.5, t))) * Math.sin(Math.PI / 2 * Math.min(1, t / 0.4)) *
         Math.sqrt(Math.max(0, 1 - cuffT * cuffT));
       // Keep the normal arm transfer but pin the inner yoke through full flexion.
@@ -307,12 +309,14 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const yoke = THREE.MathUtils.smoothstep(y,.22,.65);
         const waist = Math.exp(-(((y+.19)/.29)**2));
         const trap = THREE.MathUtils.smoothstep(y,.67,.861);
-        const chestDepth = .032*blade*Math.max(0,Math.cos(a));
+        const pec = Math.exp(-(((Math.abs(x)-.22)/.19)**2 + ((y-.37)/.24)**2));
+        const chestDepth = (.032*blade+(tailored ? .038*pec : 0))*Math.max(0,Math.cos(a));
         const seam = back*Math.exp(-(((y-.754)/.006)**2)) + Math.exp(-(((y+.824)/.007)**2));
-        pos.setXYZ(i,x*(1+drape+.05*yoke-(tailored ? .094 : .055)*waist),
+        pos.setXYZ(i,x*(1+drape+.05*yoke-(tailored ? .125 : .055)*waist),
           // The last term lifts the outer yoke to meet the sleeve cap without a dip.
-          y+tail+trap*(.07-.126*Math.abs(x))+(tailored ? trap*(.080-.154*Math.abs(x))*(.28+.72*back) : 0)+(tailored ? .05*THREE.MathUtils.smoothstep(y,.58,.73)*Math.exp(-(((Math.abs(x)-.40)/.12)**2)) : 0),
-          pos.getZ(i)*(1+drape*2-.035*seam-.043*waist)+chestDepth
+          y+tail+trap*(.07-.126*Math.abs(x))+(tailored ? trap*(.080-.154*Math.abs(x))*(.28+.72*back) : 0)+(tailored ? .065*THREE.MathUtils.smoothstep(y,.58,.73)*Math.exp(-(((Math.abs(x)-.40)/.12)**2)) : 0),
+          pos.getZ(i)*(1+drape*2-.035*seam-(tailored ? .075 : .043)*waist)+chestDepth
+          + (tailored ? .025*Math.max(0,Math.cos(a))*rib : 0)
           // The second term takes the hump out from under the collar: deepest at the blades.
           - .059*back*Math.exp(-(((y-.57)/.27)**2)) + .033*back*Math.exp(-(((y-.66)/.13)**2))+shape);
         const t = home ? 1.08 - .29 * belly - .18 * chest - .07 * hem : 1 - .085 * belly - .05 * chest - .08 * hem;
