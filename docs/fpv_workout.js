@@ -534,7 +534,7 @@ export function createFormView() {
     }
     // Recenter only clipped automatic shots. This changes the aim without
     // moving the lens or overriding a viewer's orbit.
-    if(active && !steered && cachedBoxes.length && state?.move) {
+    if(active && cachedBoxes.length && state?.move) {
       const points=ViewChoice.envelope(state.move).points;
       const loss=v=>{
         const dx=v.targetX-v.dx, dy=v.targetY-v.y, dz=v.targetZ-v.dz;
@@ -556,7 +556,9 @@ export function createFormView() {
         for(const vertical of [false,true]){
           const v=vertical?{...result,targetY:result.targetY+n}:
             {...result,targetX:result.targetX-dz/h*n,targetZ:result.targetZ+dx/h*n};
-          const cost=loss(v)+Math.abs(n)*.05;
+          // A steered orbit keeps the lens and bearing. Only correct a
+          // clipped envelope, and prefer the smallest change of aim.
+          const cost=loss(v)+Math.abs(n)*(steered?1:.05);
           if(cost<best){best=cost;selected=v;}
         }
       }
