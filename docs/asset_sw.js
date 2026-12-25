@@ -119,8 +119,15 @@ function references(text,from,packed){
   for(const m of text.matchAll(IMPORTS))add(m[2]);
   return found;
 }
-async function fill(cache){
-  const get=url=>fetch(url,{cache:'no-cache'});
+async function fill(cache,modified){
+  const get=async url=>{
+    const response=await fetch(url,{cache:'no-cache'});
+    const stamp=Date.parse(response.headers.get('last-modified')||'');
+    // Pages caches each file separately. An edge can still serve the previous deployment.
+    if(url.startsWith(scope)&&Number.isFinite(modified)&&Number.isFinite(stamp)&&Math.abs(stamp-modified)>20000)
+      throw Error('offline copy: stale edge '+url);
+    return response;
+  };
   const packed={};
   const table=await get(at('packed_models.js'));
   if(table.ok)for(const m of (await table.text()).matchAll(/"([^"]+\.opt\.glb)":\s*"([^"]+\.bin)"/g))packed[m[1]]=m[2];
@@ -155,7 +162,10 @@ async function fill(cache){
   if(failed)throw failed;
 }
 async function install(){
-  const sha=await liveNow();
+  let build;
+  try{build=await fetch(BUILD+'?sw='+Date.now(),{cache:'no-store'});}catch{return false;}
+  const modified=Date.parse(build.headers.get('last-modified')||'');
+  const sha=build.ok?await shaOf(build):'';
   if(!sha)return false;
   if(await complete(sha)){await prune(sha);return true;}   // closed pages leave the list
   const name=SHELL+sha;
@@ -163,7 +173,7 @@ async function install(){
     try{
       await caches.delete(name);
       const cache=await caches.open(name);
-      await fill(cache);
+      await fill(cache,modified);
       // The build changed while we were reading: these files may be of two versions.
       if(await ask()!==sha)break;
       await cache.put(BUILD,new Response(await (await fetch(BUILD+'?sw='+Date.now(),{cache:'no-store'})).text(),

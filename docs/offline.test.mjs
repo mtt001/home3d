@@ -29,7 +29,7 @@ function site(sha,version){
 }
 /** One browser: a server that can be redeployed or unplugged, caches, and the worker. */
 function browser({quota=Infinity}={}){
-  const state={server:site(V1,'one'),online:true,log:[],down:null,after:null,open:[],dead:false,later:0};
+  const state={stale:null,server:site(V1,'one'),online:true,log:[],down:null,after:null,open:[],dead:false,later:0};
   const fetchFake=async(input,init={})=>{
     const href=typeof input==='string'?input:input.url;
     if(state.dead)return new Promise(()=>{});   // connected, never answers
@@ -40,9 +40,10 @@ function browser({quota=Infinity}={}){
     else{
       let path=bare(href).slice(scope.length)||'./';
       if(path==='index.html')path='./';
-      const body=path==='build.json'?JSON.stringify({sha:state.server.sha}):state.server.files[path];
+      const srv=state.stale?.(path)??state.server;
+      const body=path==='build.json'?JSON.stringify({sha:srv.sha}):srv.files[path];
       response=body===undefined?new Response('<h1>404</h1>',{status:404,headers:{'content-type':'text/html'}})
-        :new Response(body,{headers:{'content-type':path==='./'?'text/html':'text/plain'}});
+        :new Response(body,{headers:{'content-type':path==='./'?'text/html':'text/plain',...(srv.modified?{'last-modified':srv.modified}:{})}});
     }
     state.after?.(href);
     return response;
@@ -70,7 +71,7 @@ function browser({quota=Infinity}={}){
     handlers={};
     vm.runInNewContext(source,{URL,Response,Request,console:{warn(){}},caches,fetch:fetchFake,
       // the worker's waits run a hundred times faster, and its clock can be moved on
-      Date:{now:()=>Date.now()+state.later},setTimeout:(f,ms)=>setTimeout(f,ms/100),clearTimeout,
+      Date:{now:()=>Date.now()+state.later,parse:Date.parse},setTimeout:(f,ms)=>setTimeout(f,ms/100),clearTimeout,
       self:{registration:{scope},addEventListener:(k,v)=>handlers[k]=v,skipWaiting(){},
         clients:{claim(){},matchAll:async()=>state.open.map(id=>({id}))}}});
   }
@@ -338,4 +339,17 @@ test('the real site: everything home, he and the dogs need is found, and the cop
     bytes+=statSync(new URL(key.slice(scope.length)||'index.html',root)).size;
   console.log('offline copy:',stored.size,'files,',(bytes/1e6).toFixed(1),'MB without three');
   assert.ok(bytes<20e6,String(bytes));
+});
+
+test('independent edge entries cannot seal a mixed copy, including stale HTML',async()=>{
+  for(const path of ['part.js','./','packed_models.js']){
+    const b=browser(),old=b.state.server;
+    old.modified='Fri, 25 Dec 2026 01:00:00 GMT';
+    b.state.server={...site(V2,'two'),modified:'Fri, 25 Dec 2026 01:02:00 GMT'};
+    b.state.stale=p=>p===path?old:null;
+    const page=await b.open();await b.keep(page);
+    assert.ok(!b.copies().includes(V2),path);
+    b.state.stale=null;await b.keep(page);
+    assert.ok(b.copies().includes(V2),path+' fresh retry');
+  }
 });
