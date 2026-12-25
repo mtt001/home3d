@@ -780,41 +780,51 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     }
     const palm = joint('palm');
     if (palm) {
-      // Low-poly hand in Palm-bone space (+Y to the fingertips, -Z out of the palm face, thumb on the +sign side):
-      // a flat palm that narrows to the wrist, four slightly curled fingers that hang from MiddleHand (so a grip
-      // in owner_play.js can close them round a ball or the leash) and a two-part thumb from Thumb1.
+      // Palm space: +Y points to the fingers, -Z is the palm face.
       const sign = side === 'l' ? 1 : -1, knuckleY = .241;
       const middle = palm.children.find((b) => b.isBone && /^middlehand/i.test(b.name));
+      const smooth = (a,b,x) => THREE.MathUtils.smoothstep(x,a,b);
       const palmLoft = loft(tailored ? 6 : 9, tailored ? sleeveSides : 12, (t, a) => {
         if (tailored && t===0) return wristEdge(a);
-        if (tailored) t = .17+.83*t;
-        const [u, v] = squircle(-a, 2.6), e = rounded(t, .12, .05);
-        const smooth = Math.min(1, t / .65);
-        const width = (.065 + .04 * smooth * smooth * (3 - 2 * smooth)) * e;
-        return [width * u, -.035 + (.303-.023*u*u) * t, (.038 + .015 * Math.sin(Math.PI * t)-(tailored ? .017 : .01)*t**4) * e * v];
+        const h=tailored ? .17+.83*t : t;
+        const [u,v] = squircle(-a, 2.35), e=rounded(h,.12,.05);
+        const width=(.065+.04*smooth(0,.65,h))*e;
+        const depth=(.038+.015*Math.sin(Math.PI*h)-.017*h**4)*e;
+        const thenar=Math.max(0,-v)*Math.exp(-(((sign*u-.52)/.48)**2))*Math.sin(Math.PI*h)*.001;
+        return [width*u, -.035+(.303-.023*u*u)*h, depth*v*.98-thenar];
       });
       if (tailored) for (let j=0;j<sleeveSides;j++) {
         const n = wristNormal(2*Math.PI*j/sleeveSides);
         palmLoft.attributes.normal.setXYZ(j,n.x,n.y,n.z);
       }
       add(palm, palmLoft, faceMaterial, `smooth-hand-${side}`);
-      // [x offset toward the thumb, length, radius, rest curl toward the palm]: index, middle, ring, little finger.
-      // Each finger is three rigid segments on its own bones (fseg-<side>-<finger>-a|b|c, children of MiddleHand) so a
-      // grip can curl every finger on its own; `hand-fingers` is the short knuckle block that closes the palm's edge.
       const fingerSpec = [[.069, .218, .025, .065], [.024, .244, .026, .082], [-.023, .227, .024, .096], [-.067, .18, .021, .115]];
       const white = new THREE.Color(1, 1, 1);
-      const fingerGeometries = fingerSpec.map(([x, length, radius, curl]) => ({
+      const fingerGeometries = fingerSpec.map(([x, length, radius]) => ({
         color: white,
         geometry: loft(8, 7, (t, a) => {
           const r = radius * (1+.055*Math.exp(-(((t-.78)/.19)**2))) * Math.sqrt(Math.min(1, (1 - t) / .13));
-          return [sign * x + sign * .006 * (x / .068) + r * Math.cos(a), knuckleY - .09 + (.09 + .02) * t, (tailored ? .003 : .011)*Math.sin(Math.PI*t) - r * Math.sin(a)];
+          return [sign * x + sign * .006 * (x / .068) + r * Math.cos(a), knuckleY - .09 + (.09 + .02) * t, .003*Math.sin(Math.PI*t) - r * Math.sin(a)];
         })
       }));
       const nail = new THREE.MeshStandardMaterial({color:0xe5b8a2, roughness:.61});
-      const thumbGeometry = loft(8, 8, (t, a) => {
-        // Base on the palm's thumb side, angled out and forward, with a small bend at the knuckle.
-        const r = .035 * (1 - .15 * t) * rounded(t, .1, .14);
-        return [sign * (.063 + .081 * t) + r * Math.cos(a), .0 + .21 * t, -.007 - .027 * t * t - r * Math.sin(a)];
+      // The thumb begins inside the thenar pad. Its dorsal frame is rotated
+      // toward the radial side so the pad faces the index finger.
+      const thumbFrame = t => {
+        const y=.065+.145*t, u=y/.21, web=1-smooth(0,.45,t);
+        const center=new THREE.Vector3(sign*(.063+.081*u-.045*web),y,
+          -.007-.027*u*u+.004*web);
+        const tangent=new THREE.Vector3(0,1,0);
+        const dorsal=new THREE.Vector3(sign*.819152,0,.573576);
+        const across=new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),dorsal).normalize();
+        return {center,tangent,dorsal,across};
+      };
+      const thumbGeometry = loft(8, 8, (t,a) => {
+        const {center,dorsal,across}=thumbFrame(t);
+        const u=(.065+.145*t)/.21;
+        const width=.035*(1-.15*u)*rounded(u,.1,.14)*(.48+.52*smooth(0,.32,t));
+        return center.addScaledVector(across,width*Math.cos(a))
+          .addScaledVector(dorsal,-width*Math.sin(a)*(Math.sin(a)<0 ? .90 : 1)).toArray();
       });
       const fingers = add(palm, mergeColored(fingerGeometries), faceMaterial, `hand-fingers-${side}`);
       const thumb = add(palm, thumbGeometry, faceMaterial, `thumb-${side}`);
@@ -847,8 +857,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             }), faceMaterial, `finger-${side}-${finger}-${'abc'[k]}`);
             if (k===2) {
               const plate = add(bone,new THREE.SphereGeometry(1,7,4),nail,'nail-'+side+'-'+finger);
-              plate.scale.set(.66*r,.26*segment,(tailored ? .08 : .16)*r);
-              plate.position.set(0,(tailored ? .39 : .51)*segment,(tailored ? .985 : .897)*r);
+              plate.scale.set(.60*r,.25*segment,.12*r);
+              plate.position.set(0,.54*segment,.80*r);
               plate.rotation.x=-.08;
             }
             parentBone = bone;
@@ -858,10 +868,20 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const thumbBone = [...palm.children, ...middle.children].find((b) => b.isBone && /^thumb1/i.test(b.name));
         if (thumbBone && thumb) {
           thumbBone.attach(thumb);
-          const plate = add(thumb, new THREE.SphereGeometry(1,7,4),nail,'nail-'+side+'-thumb');
-          plate.scale.set(.018,.027,.005);
-          plate.position.set(sign*.129,.172,.004);
-          plate.rotation.set(-.46,0,-sign*.38);
+          // Fit the nail to the curved dorsal surface of the distal thumb.
+          const nailGeometry=new THREE.SphereGeometry(1,7,4);
+          const np=nailGeometry.attributes.position;
+          for(let i=0;i<np.count;i++){
+            const x=np.getX(i), y=np.getY(i), z=np.getZ(i);
+            const t=.72+.115*y, angle=-sign*.36+.46*x;
+            const {center,dorsal,across}=thumbFrame(t);
+            const u=(.065+.145*t)/.21, r=.035*(1-.15*u)*rounded(u,.1,.14);
+            center.addScaledVector(across,r*Math.sin(angle))
+              .addScaledVector(dorsal,r*.90*Math.cos(angle)*.97+.0006+.0006*z);
+            np.setXYZ(i,center.x,center.y,center.z);
+          }
+          nailGeometry.computeVertexNormals();
+          const plate = add(thumb,nailGeometry,nail,'nail-'+side+'-thumb');
           thumbBone.attach(plate);
         }
       }
@@ -1729,6 +1749,36 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const lookup = skinned ? mesh.skeleton.bones : joint;
       const vertexStart = positions.length / 3, indexStart = indices.length;
       const count = push(geometry, mesh, lookup, false);
+      // Blend across the finger joints over a short length of shaft. The
+      // stitched ring is shared and has equal weight on either side.
+      const fingerPart = /^outfit-finger-([lr]-[0-3])-([abc])$/.exec(mesh.name);
+      const thumbPart = /^outfit-thumb-([lr])$/.exec(mesh.name);
+      const blendHandVertex = (i, a, b, w) => {
+        const at = (vertexStart+i)*4;
+        skinIndices[at] = boneSlot(a); skinIndices[at+1] = boneSlot(b);
+        skinIndices[at+2] = 0; skinIndices[at+3] = 0;
+        skinWeights[at] = 1-w; skinWeights[at+1] = w;
+        skinWeights[at+2] = 0; skinWeights[at+3] = 0;
+      };
+      if (fingerPart) {
+        const joint = mesh.parent, next = joint.children.find(b => b.isBone && /^fseg-/.test(b.name));
+        const pos = mesh.geometry.attributes.position;
+        let length = 0;
+        for (let i=0;i<count;i++) length = Math.max(length,pos.getY(i));
+        for (let i=0;i<count;i++) {
+          const t = pos.getY(i)/length;
+          const start = 1-THREE.MathUtils.smoothstep(t,0,.32);
+          const end = next ? THREE.MathUtils.smoothstep(t,.68,1) : 0;
+          if (start>0) blendHandVertex(i,joint.parent,joint,1-.5*start);
+          else if (end>0) blendHandVertex(i,joint,next,.5*end);
+        }
+      } else if (thumbPart) {
+        const side=thumbPart[1], palm=bone(new RegExp(`^palm[._]?${side}$`,'i'));
+        for (let i=0;i<count;i++) {
+          const t=Math.floor(i/8)/8;
+          blendHandVertex(i,palm,mesh.parent,THREE.MathUtils.smoothstep(t,.05,.48));
+        }
+      }
       const doubleSided = mesh.material.side === THREE.DoubleSide;
       if (doubleSided) push(geometry, mesh, lookup, true);
       parts.push({
