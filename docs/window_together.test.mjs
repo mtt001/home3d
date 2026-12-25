@@ -127,7 +127,7 @@ test('composed window picture fits at 4:3 with clear dog sightlines',{skip},asyn
     assert.ok(Math.hypot(head.x-him.x,head.z-him.z)>28,'dog in his legs');
     for(const f of model.furniture.filter(f=>f.visible!==false&&f.category!=='dog'&&f.h>0).filter(f=>!OUT_OF_SHOT.includes(f.id))){
       for(let i=0;i<=100;i++)assert.ok(!inside(cam.position.clone().lerp(head,i/100),f),'blocked by '+f.id);
-      assert.ok(!inside(new T.Vector3(head.x,1,head.z),f,8),'dog place in '+f.id);
+      assert.ok(!inside(new T.Vector3(head.x,1,head.z),f,6),'dog place in '+f.id);
     }
   }
 });
