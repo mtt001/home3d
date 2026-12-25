@@ -1756,6 +1756,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let exW = 0;
   let placedAgo = 9;
   let figureBlend=1, hasLifePose=false;
+  const giveJoints=[]; let giveRelease=false;
   let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
   // At the table the hands are busy with bowl and spoon: there he sits down and gets up a little quicker,
   // with the trunk barely leaning. A slower, deeper sit moves the hands too fast or through the table top.
@@ -2563,6 +2564,28 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     playPose?.arms.settleFingers(dtStep, travel.cut, limitDigits);
     lifePose?.fitThumb();
     steady(wasVisible, smoothDt);
+    // The hand-off can cross an IK pole as the weight falls. Follow the
+    // previous local rotations through the release, including cancellation.
+    if(gait?.parts){
+      const parts=gait.parts;
+      if(!giveJoints.length)for(const key of ['armL','foreL','palmL','armR','foreR','palmR']){
+        const bone=parts[key]; if(bone)giveJoints.push({bone,last:bone.quaternion.clone()});
+      }
+      const givingNow=play?.phase==='give';
+      if(givingNow)giveRelease=true;
+      let settled=true;
+      for(const {bone,last} of giveJoints){
+        const angle=last.angleTo(bone.quaternion);
+        const max=24*Math.PI/180*Math.max(0,dtStep)*60;
+        if(wasVisible && giveRelease && angle>max && max>0){
+          bone.quaternion.copy(last.clone().slerp(bone.quaternion,max/angle));
+          settled=false;
+        }
+        last.copy(bone.quaternion);
+      }
+      if(!givingNow&&settled)giveRelease=false;
+      if(giveRelease)root.updateMatrixWorld(true);
+    }
     if(play?.phase==='pet' && play.normal && playPose && smoothDt>0){
       // Limit the travel of each wrist in the avatar frame during a stroke.
       root.updateMatrixWorld(true);
