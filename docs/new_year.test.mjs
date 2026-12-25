@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {spawnSync} from 'node:child_process';
 import {phaseOf,sinceMidnight,newYearNight,nightRow,previewShift,createNewYearGate} from './new_year_clock.js';
 import {createNewYearShow,createFireworks,createFireworkSound,fireworksMaySound,launchAt,lastLaunch,perBurst,
   LIVE,DEMO,RISE,POOL,SPARKS} from './new_year_show.js';
@@ -44,6 +46,9 @@ test('the preview address names a moment of the night',()=>{
   assert.equal(now+previewShift('?nye=23:59:50',now),eve('23:59:50'));
   assert.equal(now+previewShift('?a=1&nye=00:02',now),first('00:02:00'));
   assert.equal(previewShift('?fpv=1',now),0);
+  const later=at('2028-12-25T15:00:00');
+  assert.equal(later+previewShift('?nye=00:02',later),at('2029-01-01T00:02:00'));
+  assert.equal(previewShift('?nye=25:99',now),0);
 });
 test('放煙火 and 跨年 are commands',()=>{
   for(const text of ['放煙火','跨年','看煙火'])assert.equal(parse(text).steps?.[0].kind,'fireworks',text);
@@ -60,7 +65,8 @@ test('on an ordinary day nothing is loaded',async()=>{
   assert.equal(loads,0);assert.equal(gate.awake,false);
   assert.ok(!/from '\.\/new_year_show/.test(readFileSync(new URL('./index.html',import.meta.url),'utf8')));
 });
-for(const [name,ms] of [['at 23:50',eve('23:50:00')],['at 23:59:55',eve('23:59:55')],['at 00:02',first('00:02:00')]])
+for(const [name,ms] of [['at 23:50',eve('23:50:00')],['at 23:59:55',eve('23:59:55')],
+  ['at 23:59:58',eve('23:59:58')],['at 00:02',first('00:02:00')],['at 00:03',first('00:03:00')]])
   test('opened '+name+': the show is fetched once',async()=>{
     let loads=0,ticks=0;
     const gate=createNewYearGate({load:()=>(loads++,{}),make:()=>({tick(){ticks++;}}),clock:()=>ms});
@@ -84,7 +90,7 @@ function fakeT(){
   };
 }
 const geometry={plan:(along,inset=0)=>({x:along,y:inset})};
-function world({active=true,scene='tv',busy=false,now=eve('12:00:00'),calm=false}={}){
+function world({active=true,scene='tv',busy=false,requested=false,now=eve('12:00:00'),calm=false}={}){
   const log=[],drawn=new Set();
   const lean={busy:false,phase:'idle'};
   const signs=[];
@@ -92,7 +98,7 @@ function world({active=true,scene='tv',busy=false,now=eve('12:00:00'),calm=false
     createElement:()=>{const el={style:{},setAttribute(){},remove(){signs.splice(signs.indexOf(el),1);}};signs.push(el);return el;}};
   const host={append(){},querySelector:()=>({click(){log.push('close');lean.busy=false;lean.phase='idle';}}),
     homeTogether(){log.push('together');lean.busy=true;lean.phase='look';fpv.active=false;return {state:'running'};}};
-  const fpv={active,ownerScene:scene,
+  const fpv={active,ownerScene:scene,ownerRequested:requested,
     setActive(v){fpv.active=v;log.push('active:'+v);},startScene(id){log.push('scene:'+id);}};
   const daylight={period:'day',setPeriod(p){this.period=p;log.push('light:'+p);}};
   const controls={target:new V(1,2,3),autoRotate:false,update(){}};
@@ -132,11 +138,69 @@ test('opened at 00:02 the fireworks are already going, with no backlog; at 00:30
   assert.equal(late.show.mode,null);assert.deepEqual(late.log,[]);assert.equal(late.drawn.size,0);
 });
 test('what the user asked for is not interrupted: the sky still shows, he stays where he is',()=>{
-  for(const opts of [{scene:'read'},{busy:true}]){
+  for(const opts of [{scene:'read'},{busy:true},{requested:true,scene:'tv'}]){
     const w=world(opts);
     run(w,eve('23:59:55'),15);
     assert.deepEqual(w.log,[]);assert.equal(w.drawn.size,2);assert.equal(w.show.awake,false);
   }
+});
+test('a requested show leaves an ongoing activity alone',()=>{
+  const w=world({requested:true,scene:'desk',busy:true});
+  w.show.play({done(){}});
+  run(w,at('2026-12-25T14:00:00'),80);
+  assert.deepEqual(w.log,['light:night','light:day']);
+  assert.equal(w.drawn.size,0);
+});
+test('jumping over midnight skips missed launches and a late opening does not gather',()=>{
+  const w=world({busy:true});
+  w.show.tick(.05,eve('23:59:58'));
+  w.show.tick(.05,first('00:03:00'));
+  assert.equal(w.show.mode,'live');
+  assert.ok(w.show.works.slots.filter(s=>s.on).length<=1);
+  w.show.tick(.05,first('00:10:00'));
+  assert.equal(w.show.mode,null);assert.equal(w.drawn.size,0);
+  assert.deepEqual(w.log,[]);
+});
+test('a cancelled command cannot start after its module arrives',async()=>{
+  let resolve,plays=0;
+  const gate=createNewYearGate({load:()=>new Promise(r=>resolve=r),make:()=>({play(){plays++;}})});
+  const ticket={state:'running'},pending=gate.play(ticket);
+  await Promise.resolve();ticket.state='cancel';resolve({});
+  await pending;assert.equal(plays,0);
+});
+test('a failed load can be retried',async()=>{
+  let attempts=0,failed=0,plays=0;
+  const gate=createNewYearGate({load:()=>++attempts===1?null:{},make:()=>({play(){plays++;}})});
+  await gate.play({fail(){failed++;}});await gate.play({});
+  assert.deepEqual([attempts,failed,plays],[2,1,1]);
+});
+test('after a show, an ordinary day does no show work',async()=>{
+  let ms=eve('23:50:00'),ticks=0;
+  const gate=createNewYearGate({clock:()=>ms,load:()=>({}),make:()=>({needsTick:false,tick(){ticks++;}})});
+  gate.tick(1);await new Promise(r=>setImmediate(r));gate.tick(.05);
+  ms=at('2027-01-02T12:00:00');
+  for(let i=0;i<300;i++)gate.tick(.05);
+  assert.equal(ticks,1);
+});
+test('the preview clock also drives the owner’s timetable',()=>{
+  const url=new URL('./owner_life.js',import.meta.url).href;
+  const code=`globalThis.location={search:'?nye=23:59:50'};
+    const {storyAt}=await import(${JSON.stringify(url)});console.log(storyAt(Date.now())[1]);`;
+  const result=spawnSync(process.execPath,['--input-type=module','-e',code],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);assert.equal(result.stdout.trim(),'tv');
+});
+test('the deferred show is cached on use and can be read offline',async()=>{
+  const handlers={},saved=new Map();let offline=false;
+  const scope='https://example.test/home/';
+  const self={registration:{scope},addEventListener:(type,fn)=>handlers[type]=fn};
+  const caches={open:async()=>({put:async(req,res)=>saved.set(req.url,res),match:async req=>saved.get(req.url)})};
+  const fetch=async()=>{if(offline)throw Error('offline');return new Response('show',{headers:{'content-type':'text/javascript'}});};
+  runInNewContext(readFileSync(new URL('./asset_sw.js',import.meta.url),'utf8'),{self,caches,fetch,URL});
+  const request={method:'GET',url:scope+'new_year_show.js',headers:new Headers()};
+  let response;
+  const event={request,respondWith:p=>response=p};
+  handlers.fetch(event);assert.equal(await (await response).text(),'show');
+  offline=true;handlers.fetch(event);assert.equal(await (await response).text(),'show');
 });
 test('played by day: a short night version that gives back what was there',()=>{
   const w=world({scene:'desk'});
@@ -208,9 +272,9 @@ function audio(){
 function speaker({ms,on=true,hidden=false,tap=true}){
   const {AC,started}=audio(),listeners={};
   const doc={hidden,querySelector:()=>on?{getAttribute:()=>'true'}:{getAttribute:()=>'false'},
-    addEventListener:(type,fn)=>{listeners[type]=fn;},removeEventListener(){}};
+    addEventListener:(type,fn)=>{(listeners[type]??=[]).push(fn);},removeEventListener(){}};
   const sound=createFireworkSound({win:{AudioContext:AC},doc,now:()=>ms});
-  if(tap)listeners.click();
+  if(tap)for(const fn of listeners.click)fn();
   return {sound,started,doc};
 }
 test('the fireworks may sound on New Year’s night; the quiet hours stand for everything else',()=>{

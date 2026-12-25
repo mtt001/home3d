@@ -1749,6 +1749,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     get lightsOut(){
       return dim(life.pose);
     },
+    get ownerRequested(){return !!life.requested;},
     get ownerScene(){return active&&life.active?life.scene:null;},
     get ownerHeading(){return active&&life.active?life.heading:null;},
     get ownerAte(){return life.ate;},

@@ -1,12 +1,17 @@
 // 跨年守夜 (owner 12/25): what New Year's Eve in Taipei changes. Small and always loaded: the timetable's
 // few different rows and the gate that fetches new_year_show.js only on that night or when asked.
 // `?nye=23:59:50` (or 21:50, 00:02, 00:30 …) previews that moment of the night on any day.
+import {demand} from './later.js';
 
-/** The next such moment of the night 31 Dec → 1 Jan 2027, as an offset from `now`; 0 without a preview. */
+/** The next such moment of the night 31 Dec → 1 Jan, as an offset from `now`; 0 without a preview. */
 export function previewShift(search=globalThis.location?.search??'',now=Date.now()){
   const m=/[?&]nye=(\d{1,2})(?::|%3A)(\d\d)(?:(?::|%3A)(\d\d))?(?:&|$)/i.exec(search);
   if(!m)return 0;
-  const at=Date.UTC(2026,11,+m[1]<12?32:31,+m[1],+m[2],+(m[3]??0))-8*3600000;
+  const hour=+m[1],minute=+m[2],second=+(m[3]??0);
+  if(hour>23||minute>59||second>59)return 0;
+  const today=new Date(now+8*3600000),year=today.getUTCFullYear()-
+    (today.getUTCMonth()===0&&today.getUTCDate()===1?1:0);
+  const at=Date.UTC(year,11,hour<12?32:31,hour,minute,second)-8*3600000;
   return at-now;
 }
 export const shift=previewShift();
@@ -54,19 +59,23 @@ export function nightRow(ms,row,offset=shift){
  * `load` imports new_year_show.js, `make(module)` builds the show.
  */
 export function createNewYearGate({load,make,clock=()=>Date.now()+shift}){
-  let show=null,pending=null,age=1;
-  const need=()=>pending??=Promise.resolve().then(load).then(m=>show=make(m),
-    error=>{console.warn('跨年',error);pending=null;return null;});
+  let show=null,age=1,first=false;
+  const need=demand(async()=>{const m=await load();if(!m)return null;show=make(m);first=!!show;return show;});
   return {
     tick(dt){
-      if(show){show.tick(dt,clock());return;}
+      if(show&&(first||show.needsTick)){first=false;show.tick(dt,clock());return;}
       if((age+=dt)<1)return;
       age=0;
       const phase=phaseOf(clock());
-      if(phase==='gather'||phase==='count'||phase==='fireworks')need();
+      if(phase==='gather'||phase==='count'||phase==='fireworks'){
+        if(show)show.tick(dt,clock());else need();
+      }
     },
     /** 「放煙火」: at any hour. */
-    play:ticket=>need().then(s=>{if(!s)ticket?.fail?.('煙火載入失敗，請再試一次');else s.play(ticket);}),
+    play:ticket=>need().then(s=>{
+      if(ticket&&['cancel','fail','done'].includes(ticket.state))return;
+      if(!s)ticket?.fail?.('煙火載入失敗，請再試一次');else s.play(ticket);
+    }),
     get show(){return show;},
     get awake(){return !!show?.awake;},
   };

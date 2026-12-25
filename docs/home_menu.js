@@ -295,8 +295,7 @@ export function installMenu(ctx,controls,project){
       if(Object.keys(storedPlaces()).length)row('固定鏡頭還原預設',()=>{fpv.restoreViews();stage.homeNotice?.('固定鏡頭已還原');close();});
     }
     if(tab==='more'){row('停止所有活動',stop);
-      const now=homeSeasons();if(now)row('季節佈置：'+SEASONS.find(c=>c[0]===now.choice)[1],seasonList);
-      row('放煙火',()=>{close();send('放煙火');});}
+      const now=homeSeasons();if(now)row('季節佈置：'+SEASONS.find(c=>c[0]===now.choice)[1],seasonList);}
     if(tab==='more')row('可以這樣說',()=>{close();window.dispatchEvent(new Event('home3d:say-list'));});
     if(!item||item.owner)for(const [label,s] of links[tab]||[])shortcut(label,s);
     if(tab==='more'){
@@ -351,6 +350,7 @@ export function installMenu(ctx,controls,project){
     heading.textContent='季節佈置';list.replaceChildren();
     for(const [id,name] of SEASONS)row(name,()=>{homeSeasons().set(id);stage.homeNotice?.('季節佈置：'+name);close();})
       .setAttribute('aria-pressed',String(homeSeasons().choice===id));
+    row('放煙火',()=>{close();send('放煙火');});
   }
   function outfits(){
     const group=document.createElement('div');group.className='who wear';group.role='group';group.setAttribute('aria-label','換衣服');

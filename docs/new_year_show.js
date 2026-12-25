@@ -1,7 +1,8 @@
 // 跨年守夜: fireworks seen through the living-room window, their sound, and what the household does.
 // Fetched only on New Year's Eve or after 「放煙火」. Plan cm; scene = (x-cx, height, y-cy).
 // He and the dogs are moved only through the page's own public functions (一起看窗外, startScene).
-import {LIVE,phaseOf,sinceMidnight,newYearNight} from './new_year_clock.js';
+import {LIVE,phaseOf,sinceMidnight,newYearNight,shift} from './new_year_clock.js';
+export {LIVE};
 import {quietHours} from './jrt_voice.js';
 import {jrtVoiceOn} from './room_rain_audio.js';
 import {load} from './adaptive_load.js';
@@ -51,8 +52,10 @@ export function createFireworkSound({win=globalThis.window,doc=globalThis.docume
   const gestures=['pointerup','touchend','click','keydown'];
   const hidden=()=>{if(doc?.hidden)silence();};
   const onMute=()=>{muted=true;silence();};
+  const checkSound=()=>{if(!jrtVoiceOn(doc))silence();};
   for(const type of gestures)doc?.addEventListener?.(type,unlock,true);
   doc?.addEventListener?.('visibilitychange',hidden);
+  doc?.addEventListener?.('click',checkSound);
   win?.addEventListener?.('mute',onMute);
   if(win?.navigator?.userActivation?.hasBeenActive)unlock();
   const allowed=()=>!muted&&!doc?.hidden&&jrtVoiceOn(doc)&&fireworksMaySound(now())&&ctx?.state==='running';
@@ -89,6 +92,7 @@ export function createFireworkSound({win=globalThis.window,doc=globalThis.docume
       silence();
       for(const type of gestures)doc?.removeEventListener?.(type,unlock,true);
       doc?.removeEventListener?.('visibilitychange',hidden);
+      doc?.removeEventListener?.('click',checkSound);
       win?.removeEventListener?.('mute',onMute);
       ctx?.close?.();ctx=null;
     },
@@ -157,7 +161,7 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
       const s=slots[j],shell=SLOTS*SPARKS+j;
       if(!s.on)continue;
       s.t+=dt;
-      const a=s.t-RISE,[r,gr,b]=COLOURS[s.c];
+      const a=s.t-RISE,col=COLOURS[s.c],r=col[0],gr=col[1],b=col[2];
       if(a<0){
         const u=s.t/RISE,k=calm?0:.55*u;
         at[shell*3]=s.x;at[shell*3+1]=s.y-650*(1-u)*(1-u);at[shell*3+2]=s.z;
@@ -215,6 +219,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   const {fpv,host}=ctx;
   let mode=null,t=0,k=0,works=null,sign=null,ticket=null,before=null,period=null,second=null;
   let gathered=false,arrived=false,request=null,waited=0,tookOver=false,framed=false,retry=0,ending=null,touched=-1e9,clock=0;
+  let phaseSecond=NaN,phase=null;
   const note=()=>{touched=clock;};
   for(const type of ['pointerdown','keydown'])win?.addEventListener?.(type,note,{capture:true,passive:true});
   const lean=()=>ctx.windowLean?.();
@@ -226,7 +231,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   }
   // He goes to the window and the dogs come to his feet: the page's own 一起看窗外.
   function gather(){
-    if(!lean()||lean().busy||!host.homeTogether)return;
+    if(fpv.ownerRequested||ctx.busy?.()||!lean()||lean().busy||!host.homeTogether)return;
     request=host.homeTogether();
     gathered=request?.state!=='fail';arrived=false;waited=0;
   }
@@ -284,8 +289,13 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
       else closeWindow();   // still on his way when it ended: asked again once he is there
     }
     if(mode!=='demo'){
-      const phase=phaseOf(ms),on=phase==='gather'||phase==='count'||phase==='fireworks';
-      if(on&&mode!=='live'){begin('live');before=null;}
+      const sec=Math.floor(ms/1000);
+      if(sec!==phaseSecond){phaseSecond=sec;phase=phaseOf(ms);}
+      const on=phase==='gather'||phase==='count'||phase==='fireworks';
+      if(on&&mode!=='live'){
+        begin('live');before=null;
+        if(shift&&ctx.daylight){period=ctx.daylight.period;ctx.daylight.setPeriod('night');}
+      }
       else if(!on&&mode==='live'){finish();return;}
       if(mode!=='live')return;
       t=sinceMidnight(ms);
@@ -300,7 +310,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     else if(gathered&&!arrived&&(waited+=dt)>5)gathered=false;
     if(mode==='live'&&!gathered&&!tookOver&&(retry-=dt)<=0){
       retry=2;
-      if(clock-touched>15&&HIS_OWN.includes(fpv.ownerScene)&&!ctx.busy?.())gather();
+      if(clock-touched>15&&HIS_OWN.includes(fpv.ownerScene)&&!fpv.ownerRequested&&!ctx.busy?.())gather();
     }
     if(gathered&&!framed&&lean()?.phase==='look')frame();
     const whole=Math.floor(t);
@@ -329,6 +339,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     stop(){if(mode)finish();},
     /** The dogs stay up: they are not called back to bed. */
     get awake(){return !!mode&&gathered;},
+    get needsTick(){return !!mode||!!ending;},
     get mode(){return mode;},
     get time(){return t;},
     get works(){return works;},

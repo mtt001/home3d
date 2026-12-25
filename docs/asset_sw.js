@@ -11,9 +11,30 @@ button{font:inherit;color:white;background:#08645d;border:0;border-radius:14px;m
 <button onclick="location.reload()">重新連線</button></main>
 <script>addEventListener('online',()=>location.reload(),{once:true})</script></html>`;
 const prefix='home3d-models-';
+// Deferred scene modules are cached only after use. Prefer the network so a new release wins.
+const sceneCache='home3d-deferred-scenes-v1';
+const deferredScenes=['new_year_show.js'].map(path=>new URL(path,self.registration.scope).href);
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',event=>{
   const request=event.request,url=new URL(request.url),sha=url.searchParams.get('build');
+  if(request.method==='GET'&&deferredScenes.includes(url.href)){
+    event.respondWith((async()=>{
+      let cache;
+      try{cache=await caches.open(sceneCache);}catch{}
+      try{
+        const response=await fetch(request);
+        if(cache&&response.ok&&!response.headers.get('content-type')?.includes('text/html')){
+          try{await cache.put(request,response.clone());}catch{}
+        }
+        return response;
+      }catch(error){
+        const saved=await cache?.match(request);
+        if(saved)return saved;
+        throw error;
+      }
+    })());
+    return;
+  }
   if(request.method==='GET'&&request.mode==='navigate'&&
       ['./','index.html'].some(path=>new URL(path,self.registration.scope).href===url.origin+url.pathname)){
     event.respondWith(fetch(request).catch(()=>new Response(offline,{headers:{

@@ -3278,6 +3278,7 @@ const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene,renderer);
 let localWeather;
 // Before the outdoor performance list, so the tree is hidden with the rest of the home on a walk.
 let festiveCorner=null, seasonsHome=null, newYear=null;
+const tickNewYear=dt=>newYear?.tick(dt);
 try{
   const refitFestive=refitDogs({brain:()=>dogBrain,dogs:()=>dogRuntimeItems,items:()=>items,
     busy:b=>!!(care?.care.active||care?.bath.bath.leaving||play.game.phase||travelBrain||b.onSofa||b.guiding||b.poses.some(p=>b.isPlaying(p.id)))});
@@ -3402,8 +3403,8 @@ let lifePower=null;
 const pacer=createPacer({touch:navigator.maxTouchPoints>1,target:window});
 // An error in the household must not stop the frame loop (the picture would freeze): said once each.
 const tickFailed=new Set();
-function household(name,run){
-  try{return run();}catch(error){if(!tickFailed.has(name)){tickFailed.add(name);console.error('[home3d] '+name,error);}}
+function household(name,run,dt){
+  try{return run(dt);}catch(error){if(!tickFailed.has(name)){tickFailed.add(name);console.error('[home3d] '+name,error);}}
 }
 function loop(now=0, frame=null) {
   if(pacer.skip(now,!!quality?.tier&&!cinema?.active&&!xrSession.isPresenting()&&!!document.documentElement.dataset.home3dDrawn))return;
@@ -3478,7 +3479,7 @@ function loop(now=0, frame=null) {
   household('care',()=>care?.tick(dt));
   household('games',()=>games?.tick(dt));
   household('seasons',()=>seasonsHome?.tick(dt));
-  household('newyear',()=>newYear?.tick(dt));
+  if(newYear)household('newyear',tickNewYear,dt);
   syncFestive();festiveCorner?.tree.see(camera.position);
   household('walk',()=>fpv?.update(dt));
   household('toys',()=>toys?.tick?.(dt));
