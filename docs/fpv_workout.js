@@ -228,7 +228,7 @@ function framing(point,yaw,clip,dislike) {
 export function createFormView() {
   let mode='auto', side=0, blend=0, angle=0, turning=0, flat=0, ahead=0;
   let arc=0, split=0, high=0, chosen='', cut=false;
-  let lastView=null, lastOrbit='';
+  let lastView=null, lastOrbit='', cachedBoxes=[];
   // The furniture correction: chosen, then eased twice so it starts and ends gently.
   const none=()=>({turn:0,reach:1,rise:0});
   let goal=none(), mid=none(), now=none();
@@ -250,7 +250,7 @@ export function createFormView() {
   function reset(){
     side=blend=flat=ahead=split=high=0;
     chosen=''; goal=none(); mid=none(); now=none();
-    lastView=null; lastOrbit='';
+    lastView=null; lastOrbit=''; cachedBoxes=[];
   }
   function setMode(value) {
     if (['auto','side','coach','front','follow'].includes(value)) mode=value;
@@ -330,7 +330,8 @@ export function createFormView() {
     // viewer has moved the camera: their adjustment stays on the same shot.
     const key=state?.move+':'+mode;
     if (active && boxes && state.move && key!==chosen && !steered) {
-      const found=choose({point,yaw,orbit,clip,aspect,origin,boxes:standing(),dogs,tan},state.move,
+      cachedBoxes=standing();
+      const found=choose({point,yaw,orbit,clip,aspect,origin,boxes:cachedBoxes,dogs,tan},state.move,
         fresh?[side,-side]:[side]);
       chosen=key; side=found.side; goal={turn:found.turn,reach:found.reach,rise:found.rise};
       // Nothing is on screen yet: the way in eases by itself.
@@ -398,6 +399,33 @@ export function createFormView() {
     const targetY=mix(normal.targetY,mix(91-9*split,34,flat),weight);
     const eye=boom({point,yaw,orbit,clip,aspect},{a,tx,tz,targetY,flat,high,
       reach:mix(1,now.reach,weight),rise:now.rise,normal,weight});
+    // Fit the complete move, including toes and hands, at the current
+    // orientation. Keep the viewer's bearing and pitch when backing out.
+    if(active && state.move && weight>.7){
+      const points=ViewChoice.envelope(state.move).points;
+      const ex=eye.dx-tx, ey=eye.y-targetY, ez=eye.dz-tz;
+      const len=Math.hypot(ex,ey,ez)||1;
+      const vx=-ex/len, vy=-ey/len, vz=-ez/len;
+      const flatLen=Math.hypot(vx,vz)||1;
+      const rx=-vz/flatLen, rz=vx/flatLen;
+      const ux=-rz*vy, uy=rz*vx-rx*vz, uz=rx*vy;
+      const vertical=tan*.95, horizontal=vertical*aspect;
+      let needed=len;
+      for(const p of points){
+        const x=f.x*p.f-Math.cos(yaw)*p.s-tx;
+        const y=p.u-targetY, z=f.y*p.f-Math.sin(yaw)*p.s-tz;
+        const depth=x*vx+y*vy+z*vz;
+        needed=Math.max(needed,Math.abs(x*rx+z*rz)/horizontal-depth,
+          Math.abs(x*ux+y*uy+z*uz)/vertical-depth);
+      }
+      const k=Math.min(1.8,needed/len);
+      if(k>1){
+        const fraction=clip({x:point.x+tx,y:point.y+tz},ex*k,ez*k,true);
+        const expansion=Math.max(1,k*fraction);
+        eye.dx=tx+ex*expansion;eye.dz=tz+ez*expansion;
+        eye.y=targetY+ey*expansion;
+      }
+    }
     // While it swings round, the lens stays about chest high; only the settled shot may stand higher.
     const level=mix(mix(normal.y,150,Math.min(1,weight*3)),eye.y,ease(limit01((weight-.7)/.3)));
     const {dx,dz}=eye, y=Math.min(mix(normal.y,eye.y,weight),level);
@@ -408,6 +436,14 @@ export function createFormView() {
       const distance=Math.hypot(result.dx-lastView.dx,result.y-lastView.y,result.dz-lastView.dz);
       const k=distance?Math.min(1,300*elapsed/distance):1;
       for(const key of Object.keys(result)) result[key]=mix(lastView[key],result[key],k);
+      // Interpolating two safe eyes can still cross a wall or cabinet.
+      const dx=result.dx-lastView.dx, dy=result.y-lastView.y, dz=result.dz-lastView.dz;
+      const travel=Math.hypot(dx,dy,dz);
+      const wall=clip({x:point.x+lastView.dx,y:point.y+lastView.dz},dx,dz);
+      const eye={x:(origin?.x??0)+lastView.dx,y:lastView.y,z:(origin?.z??0)+lastView.dz};
+      const blocked=boxes&&origin&&travel>0&&cachedBoxes.some(box=>
+        ViewChoice.boxEntry(box,eye,dx/travel,dy/travel,dz/travel)<travel);
+      if(wall<1||blocked) Object.assign(result,lastView);
     }
     lastView={...result};lastOrbit=input;
     return result;

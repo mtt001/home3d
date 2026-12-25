@@ -4,20 +4,24 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import { createFormView } from './fpv_workout.js';
 import { envelope, rateView } from './fpv_workout_view.js';
-import { FITNESS, movePose, makePose } from './avatar_exercise.js';
+import { FITNESS, WARMUP, movePose, makePose } from './avatar_exercise.js';
+import {wallFraction} from './fpv_orbit.js';
 
 const point={x:0,y:0}, origin={x:0,z:0}, yaw=Math.PI, tan=Math.tan(73*Math.PI/360), aspect=4/3;
 const normal={dx:0,dz:-300,y:200,targetX:0,targetY:90,targetZ:0};
 const still={yaw:0,pitch:0,scale:1};
-const move=(id,time=0)=>({active:true,move:id,pose:movePose(makePose(),FITNESS.find(m=>m.id===id),time)});
+const move=(id,time=0)=>({active:true,move:id,pose:movePose(makePose(),[...FITNESS,...WARMUP].find(m=>m.id===id),time)});
 const shoot=(view,id,extra={})=>view.frame(normal,{state:move(id),dt:1/60,point,origin,yaw,aspect,tan,
   orbit:still,clip:()=>1,...extra});
 
 test('automatic movement stays within 5 cm per frame after touch and across moves',()=>{
-  const probe=fileURLToPath(new URL('./fpv_framing_probe.mjs',import.meta.url));
+  const probe=fileURLToPath(new URL('../tools/fpv_framing_probe.mjs',import.meta.url));
   const run=spawnSync(process.execPath,[probe],{encoding:'utf8'});
   assert.equal(run.status,0,run.stderr);
-  for(const row of JSON.parse(run.stdout)) assert.ok(row.maxJump<=5.000001,JSON.stringify(row));
+  for(const row of JSON.parse(run.stdout)){
+    assert.ok(row.maxJump<=5.000001,JSON.stringify(row));
+    assert.deepEqual(row.clips,[],JSON.stringify(row));
+  }
 });
 const settle=(view,id,extra,frames=300)=>{let v;for(let i=0;i<frames;i++)v=shoot(view,id,extra);return v;};
 const rate=(v,id,boxes)=>{
@@ -108,6 +112,20 @@ test('viewer pitch remains available when the automatic height is capped',()=>{
     return Math.atan2(v.y-v.targetY,r);
   };
   assert.ok(measure(.6)>measure(0)+.25);
+});
+
+test('automatic interpolation does not cross a wall on the way between moves',()=>{
+  const walls=[{x0:-500,y0:-350,x1:500,y1:-350,t:12}];
+  const clip=(p,x,z,soft)=>wallFraction(walls,p,x,z,soft);
+  const view=createFormView();
+  let last=normal;
+  for(const id of ['squat','pushup','shoulderRoll','plank','squat']){
+    for(let i=0;i<120;i++){
+      const v=shoot(view,id,{clip});
+      if(!view.cut) assert.equal(clip({x:last.dx,y:last.dz},v.dx-last.dx,v.dz-last.dz),1);
+      last=v;
+    }
+  }
 });
 
 test('touch rotates the current shot without reselecting it, then cancel and repeat settle',()=>{
