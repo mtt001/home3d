@@ -77,7 +77,8 @@ export function createHomePerformance({THREE:T,scene,rooms,cx=0,cy=0,homeObjects
     // id so the reticle and seat picking still resolve it) and the static yard
     // merge. Walls, windows and every door stay real meshes: FPV moves doors,
     // raycasts them by name and fades walls that block the avatar.
-    const movable=o=>{const u=o.userData;return !!u&&(u.doorName||u.walkDoor||u.setGateOpen||u.setOfficeGateOpen||u.setJourneyEntry);};
+    // The two chairs stand aside, or out of the picture, at the living-room window (window_lean.js).
+    const movable=o=>{const u=o.userData;return !!u&&(u.id==='客廳-1'||u.id==='客廳-3'||u.doorName||u.walkDoor||u.setGateOpen||u.setOfficeGateOpen||u.setJourneyEntry);};
     // Outdoor walk: the yard stays still except door leaves and gate pivots
     // (the office gate opens as the party passes). A gate that tags its
     // pivots (gatePivotsTagged) merges its fixed frame and building; an
