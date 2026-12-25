@@ -41,7 +41,7 @@ export function warmModules(doc=globalThis.document){
 export function ask(need,name,say,then){
   if(!need.ready)say(name+'準備中…');
   return need().then(value=>{
-    if(!value){say(name+'載入失敗，請檢查網路後再按一次');return;}
+    if(!value){say(name+'載入失敗，請檢查網路後再按一次；仍不行請按 ⟳ 重新載入');return;}
     return then(value);
   });
 }
@@ -60,7 +60,7 @@ export function walkPanel(need,doc=globalThis.document){
     note.textContent='散步功能準備中…';
     need().then(value=>{
       if(value){note?.remove();note=null;return;}
-      note.textContent='散步功能載入失敗，請檢查網路。';
+      note.textContent='散步功能載入失敗，請檢查網路；仍不行請按 ⟳ 重新載入。';
       const again=doc.createElement('button');again.type='button';again.textContent='再試一次';
       again.style.cssText='min-height:44px;margin-left:10px';again.onclick=open;note.append(again);
     });
