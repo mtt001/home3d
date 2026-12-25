@@ -583,6 +583,21 @@ export function createFormView() {
       }
       Object.assign(result,selected);
     }
+    // Bound automatic changes of the viewing direction. Touch deltas remain
+    // immediate. Preserve the aim distance while interpolating the direction.
+    if(lastView&&!still&&!jump&&input===lastOrbit&&!cachedBoxes.length){
+      const a=[lastView.targetX-lastView.dx,lastView.targetY-lastView.y,lastView.targetZ-lastView.dz];
+      const b=[result.targetX-result.dx,result.targetY-result.y,result.targetZ-result.dz];
+      const al=Math.hypot(...a)||1, bl=Math.hypot(...b)||1;
+      const dot=Math.max(-1,Math.min(1,a.reduce((sum,x,i)=>sum+x*b[i],0)/(al*bl)));
+      const theta=Math.acos(dot), limit=108*Math.PI/180*elapsed;
+      if(theta>limit && theta<Math.PI-.001){
+        const t=limit/theta, sa=Math.sin((1-t)*theta)/Math.sin(theta), sb=Math.sin(t*theta)/Math.sin(theta);
+        result.targetX=result.dx+bl*(sa*a[0]/al+sb*b[0]/bl);
+        result.targetY=result.y+bl*(sa*a[1]/al+sb*b[1]/bl);
+        result.targetZ=result.dz+bl*(sa*a[2]/al+sb*b[2]/bl);
+      }
+    }
     lastView={...result};lastOrbit=input;lastInput={...orbit};
     return result;
   }
