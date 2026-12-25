@@ -85,6 +85,7 @@ export function installVoice(ui) {
     }
     return null;
   };
+  let clipUntil = 0;   // while he listens on the 「狗叫」 page, the dogs' own sounds stay out of it
   const mealNodes = new Set();
   const stopMeal = () => { for (const node of mealNodes) { try { node.stop(); } catch {} } mealNodes.clear(); };
   const buffers = new Map();
@@ -189,6 +190,7 @@ export function installVoice(ui) {
     if (context.state !== 'running') { context.resume?.().catch(() => {}); return answer(false, '聲音被系統暫停：點一下畫面後再試'); }
     if (document.hidden || !CUES.has(action) || !/[12]$/.test(String(id))) return answer(false, '這個動作沒有叫聲');
     if (action === 'bow') return answer(false, '這個動作沒有錄音');
+    if (performance.now() < clipUntil) return answer(false, '正在試聽叫聲');
     const second = /2$/.test(String(id));
     const count = action === 'bark' ? Math.max(1, Math.min(3, Math.trunc(times) || 1))
       : action === 'invite' || action === 'chase' ? (turn % 2 ? 1 : 2) : 1;
@@ -237,6 +239,7 @@ export function installVoice(ui) {
     if (quietHours()) return answer(false, '🌙 21:00–06:00 安靜時間，狗狗不叫');
     if (!wanted) return answer(false, '叫聲已關閉');
     if (!enabled || context?.state !== 'running' || document.hidden) return answer(false, '聲音還沒開：先點一下畫面');
+    if (performance.now() < clipUntil) return answer(false, '正在試聽叫聲');
     const key = detail.kind === 'hungry' && detail.double ? 'hungryDouble' : detail.kind;
     const file = rotate(key, mealCuts[key]);
     if (!file) return answer(false, '聲音錄音尚未載入');
@@ -250,7 +253,7 @@ export function installVoice(ui) {
   };
   // One recording chosen on the 「狗叫」 page. The rotation and the pause between barks are not touched.
   const clipNodes = new Set();
-  const stopClip = () => { for (const node of clipNodes) { try { node.stop(); } catch {} } clipNodes.clear(); };
+  const stopClip = () => { for (const node of clipNodes) { try { node.stop(); } catch {} } clipNodes.clear(); clipUntil = 0; };
   const clipCue = ({detail = {}}) => {
     const { parts, result } = detail;
     const answer = (played, reason = '', duration = 0) => { if (result) Object.assign(result, { played, reason, duration }); };
@@ -272,6 +275,7 @@ export function installVoice(ui) {
       clipNodes.add(play(buffers.get(p.file), start, [p.at ?? 0, lengths[i]], tone(p), p.level, p.fade));
       start += lengths[i] / tone(p) + .12;
     });
+    clipUntil = performance.now() + duration * 1000 + 500;
     answer(true, '', duration);
   };
   window.addEventListener('home3d:dog-clip', clipCue); window.addEventListener('home3d:dog-clip-stop', stopClip);

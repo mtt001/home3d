@@ -241,3 +241,9 @@ test('every situation has a way in or a line on how to hear it; the menu row fol
   assert.match(menu, /import\('\.\/bark_menu\.js'\)/);
   assert.doesNotMatch(menu, /^import .*bark_menu/m);
 });
+
+test('the page stays open when a life activity starts by itself', () => {
+  const menu = readFileSync(new URL('./home_menu.js', import.meta.url), 'utf8');
+  assert.match(menu, /if\('barks' in panel\.dataset\)openedDuring=currentAction\(\);\s*else if/);
+  assert.match(menu, /leaveBarks\(\)\{barkPage\+\+;delete panel\.dataset\.barks;/);
+});

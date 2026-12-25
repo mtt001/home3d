@@ -142,14 +142,14 @@ export function installMenu(ctx,controls,project){
   function closeCard(){card.hidden=true;tapped=null;}
   // The 「狗叫」 page (bark_menu.js) comes on its first opening; leaving it stops what it was playing.
   let barks,barkPage=0;
-  function leaveBarks(){barkPage++;barks?.leave();}
+  function leaveBarks(){barkPage++;delete panel.dataset.barks;barks?.leave();}
   function showBarks(){
     const at=++barkPage;
     import('./bark_menu.js').then(m=>{
       if(at!==barkPage||panel.hidden)return;
       barks??=m.createBarkPage({ctx,list,heading,row,close,execute,send:key=>send(dogText(key,dog)),
         dog:()=>dog,remember,back:()=>open('dogs')});
-      barks.show();
+      barks.show();panel.dataset.barks='';
     }).catch(()=>stage.homeNotice?.('狗叫頁面載入失敗，請再試一次'));
   }
   function close(){
@@ -485,7 +485,9 @@ export function installMenu(ctx,controls,project){
     if(pause.getAttribute('aria-pressed')!==String(held)){
       pause.textContent=held?'繼續':'暫停';pause.setAttribute('aria-pressed',String(held));
     }
-    if((!panel.hidden||!card.hidden)&&currentAction()!==openedDuring&&currentAction())close();
+    // He is listening on the 「狗叫」 page: a life activity that starts by itself does not take it away.
+    if('barks' in panel.dataset)openedDuring=currentAction();
+    else if((!panel.hidden||!card.hidden)&&currentAction()!==openedDuring&&currentAction())close();
     if(!card.hidden){
       // The picture can turn under an open card; it moves off his face.
       const box=card.getBoundingClientRect();
