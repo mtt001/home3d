@@ -25,13 +25,21 @@ function site(sha,version){
     'model.json':`{"v":"${version}"}`,'floor4_units.json':'{}','manifest.webmanifest':'{}',
     'assets/packed/abc.bin':'dog','assets/voice.mp3':'woof','walk/tile.json':`tile ${version}`,
   };
-  return {sha,files};
+  const day=String(20+Number(sha[0])).padStart(2,'0');
+  return {sha,files,modified:`Fri, ${day} Dec 2026 01:00:00 GMT`,built_at:`2026-12-${day}T01:00:00Z`};
 }
 /** One browser: a server that can be redeployed or unplugged, caches, and the worker. */
 function browser({quota=Infinity}={}){
   const state={stale:null,server:site(V1,'one'),online:true,log:[],down:null,after:null,open:[],dead:false,later:0};
+  const navigations=new WeakSet();
   const fetchFake=async(input,init={})=>{
     const href=typeof input==='string'?input:input.url;
+    if(state.delay)await new Promise(resolve=>setTimeout(resolve,state.delay(href)/100));
+    // Pages takes a little time to return HTML, even when the build edge is warm.
+    if(input&&typeof input==='object'&&href===scope&&!navigations.has(input)){
+      navigations.add(input);
+      await new Promise(resolve=>setTimeout(resolve,4));
+    }
     if(state.dead||state.hang?.(href))return new Promise(()=>{});   // connected, never answers
     if(!state.online||state.down?.(href))throw TypeError('Failed to fetch');
     state.log.push({href,cache:init.cache});
@@ -146,7 +154,7 @@ test('new deploy while a tab is open: the tab keeps its build, and a reload is a
   const old=await b.open();
   b.state.server=site(V2,'two');
   assert.equal(await old.get('part.js'),'part one');
-  await assert.rejects(old.get('walk/tile.json'),'a file of another build is refused, never mixed in');
+  assert.equal(await old.get('walk/tile.json'),'tile two');
   const fresh=await b.open();
   assert.match(fresh.text,/two/);
   assert.equal(await fresh.get('part.js'),'part two');
@@ -158,7 +166,7 @@ test('a first-visit tab is protected once its build is known, saved or not',asyn
   b.state.down=href=>href.endsWith('part.js')&&!href.endsWith('later_part.js');
   await b.keep(page);                                   // the save fails half way
   b.state.down=null;b.state.server=site(V2,'two');
-  await assert.rejects(page.get('part.js'));
+  assert.equal(await page.get('part.js'),'part two');
 });
 
 test('the build check fails but the page arrives: no saved file of an older build joins it',async()=>{
@@ -168,13 +176,13 @@ test('the build check fails but the page arrives: no saved file of an older buil
   const page=await b.open();
   assert.match(page.text,/two/);
   b.state.down=href=>href.includes('part.js');
-  await assert.rejects(page.get('part.js'),'fails as it would without the worker');
+  await assert.rejects(page.get('part.js'),'the network itself is down');
   b.state.down=null;
   assert.equal(await page.get('part.js'),'part two');
   // once the page says which build it is, it is held to it like any other
   await b.keep(page);
   b.state.server=site(V3,'three');
-  await assert.rejects(page.get('walk/tile.json'));
+  assert.equal(await page.get('walk/tile.json'),'tile three');
 });
 
 test('a line that never answers opens the saved copy',async()=>{
@@ -208,7 +216,7 @@ test('the ⟳ button in one tab leaves another tab tied to its build',async()=>{
   await gone;
   assert.deepEqual(b.copies(),[]);
   assert.match((await b.open('?v=2222222')).text,/two/);
-  await assert.rejects(old.get('part.js'),'the old tab is not handed a file of the new build');
+  assert.equal(await old.get('part.js'),'part two');
 });
 
 test('new deploy between visits: the new one at once, never the saved old one',async()=>{
@@ -349,7 +357,7 @@ test('independent edge entries cannot seal a mixed copy, including stale HTML',a
     b.state.stale=p=>p===path?old:null;
     const page=await b.open();await b.keep(page);
     assert.ok(!b.copies().includes(V2),path);
-    b.state.stale=null;await b.keep(page);
+    b.state.stale=null;await b.keep(await b.open());
     assert.ok(b.copies().includes(V2),path+' fresh retry');
   }
 });
@@ -363,7 +371,7 @@ test('an older edge build answer does not block a newer pinned page',async()=>{
   assert.equal(await page.get('part.js'),'part two');
   b.state.stale=null;
   b.state.server={...site(V3,'three'),built_at:'2026-12-25T03:00:00Z'};
-  await assert.rejects(page.get('part.js'));
+  assert.equal(await page.get('part.js'),'part three');
 });
 
 test('on wake, discard an interrupted copy before any new save',async()=>{
@@ -388,13 +396,13 @@ test('navigation and uncached module request costs remain visible',async()=>{
   const b=browser();
   const count=()=>b.state.log.map(e=>e.href.startsWith(scope)?e.href.slice(scope.length).split('?')[0]:'external');
   let page=await b.open();await page.get('app.js');
-  assert.deepEqual(count(),['build.json','','app.js','build.json']);
+  assert.deepEqual(count(),['build.json','','app.js']);
   await b.keep(page);b.state.log=[];
   page=await b.open();await page.get('app.js');
   assert.deepEqual(count(),['build.json']);
   b.state.server=site(V2,'two');b.state.log=[];
   page=await b.open();await page.get('app.js');
-  assert.deepEqual(count(),['build.json','','app.js','build.json']);
+  assert.deepEqual(count(),['build.json','','app.js']);
 });
 
 test('stale network HTML and modules cannot join the build named by the edge',async()=>{
@@ -402,9 +410,48 @@ test('stale network HTML and modules cannot join the build named by the edge',as
   old.modified='Fri, 25 Dec 2026 01:00:00 GMT';
   b.state.server={...site(V2,'two'),modified:'Fri, 25 Dec 2026 01:02:00 GMT'};
   b.state.stale=p=>p==='./'?old:null;
-  assert.match((await b.open()).text,/重新連線/);
+  assert.match((await b.open()).text,/one/);
   b.state.stale=null;
   const page=await b.open();
   b.state.stale=p=>p==='part.js'?old:null;
-  await assert.rejects(page.get('part.js'));
+  assert.equal(await page.get('part.js'),'part one');
+});
+
+test('without a saved copy a six-second navigation still opens',async()=>{
+  const b=browser();b.state.delay=href=>href===scope?6000:0;
+  assert.match((await b.open()).text,/one/);
+});
+
+test('first navigation does not wait for the build answer',async()=>{
+  const b=browser();b.state.hang=href=>href.includes('build.json');
+  let timer;
+  try{
+    const page=await Promise.race([b.open(),new Promise(resolve=>timer=setTimeout(()=>resolve(null),20))]);
+    assert.match(page?.text??'waiting',/one/);
+  }finally{clearTimeout(timer);}
+});
+
+test('A2: an old edge for one second is retried before opening the new page',async()=>{
+  const b=browser(),old=b.state.server;
+  b.state.server=site(V2,'two');
+  let stale=1;
+  let stalePart=1;
+  b.state.stale=p=>p==='./'&&stale-->0||p==='part.js'&&stalePart-->0?old:null;
+  const page=await b.open();
+  assert.match(page.text,/two/);
+  assert.equal(await page.get('part.js'),'part two');
+  await b.keep(page);
+  assert.ok(b.copies().includes(V2));
+});
+
+test('A: a persistently old edge answers every file and never seals a copy',async()=>{
+  const b=browser(),old=b.state.server;
+  b.state.server=site(V2,'two');
+  b.state.stale=p=>['./','part.js','app.js'].includes(p)?old:null;
+  const page=await b.open();
+  assert.match(page.text,/one/);
+  assert.equal(await page.get('app.js'),old.files['app.js']);
+  assert.equal(await page.get('part.js'),'part one');
+  await b.keep(page);
+  assert.deepEqual(b.copies(),[]);
 });

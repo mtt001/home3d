@@ -1,7 +1,6 @@
 // 離線也能開: one complete copy of the site per build (docs/build.json, written when Pages publishes).
 // - Online, a visit always asks for the live build first: the saved copy is used only when it IS that build.
-// - A page is tied to the build it opened with and never gets a file of another one: its saved copy, or
-//   the network after checking the live build is still the same (else the load fails and a reload fixes it).
+// - A known page uses its copy. If the edge stays stale, the page uses the network alone.
 // - A copy counts only once every file is in and the build did not change meanwhile. Anything going wrong
 //   here falls back to the plain network.
 const SHELL='home3d-shell-',PINS='home3d-pins',OLD='home3d-models-';
@@ -60,8 +59,6 @@ const buildOf=async response=>{
 function ask(){
   return fetch(BUILD+'?sw='+Date.now(),{cache:'no-store'}).then(r=>r.ok?buildOf(r):null,()=>null);
 }
-let asking;
-const liveNow=()=>asking??=ask().finally(()=>{asking=undefined;});
 const within=(promise,ms)=>new Promise(resolve=>{
   const timer=setTimeout(()=>resolve(null),ms);
   const done=value=>{clearTimeout(timer);resolve(value);};
@@ -215,60 +212,96 @@ let installing;
 const keep=()=>installing??=install().catch(()=>false).finally(()=>{installing=undefined;});
 
 // --- answering
-async function page(event){
-  await started;
-  const request=event.request;
-  // A slow line waits; only no line at all (or a very long silence) opens the saved copy.
-  const spare=await newest();
-  // Share the five-second budget between the build check and the navigation.
-  const info=await within(ask(),2500),sha=info?.sha;
-  if(sha){
-    const copy=await complete(sha),hit=await saved(copy,HOME);
-    if(hit){await pin(event.resultingClientId,sha,info.builtAt,info.modified);return hit;}
+const pending=new Map(),uncertain=new Set();
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function unknown(id){
+  if(!id)return;
+  uncertain.add(id);
+  await pin(id,'?');
+}
+// Retry a stale edge without withholding its answer forever. Only retry after a successful response.
+async function retryEdge(request,response,modified){
+  for(let n=0;n<3&&farApart(modified,stampOf(response));n++){
+    await pause(750);
+    try{
+      const next=await within(fetch(request,{cache:'no-cache'}),250);
+      if(next?.ok)response=next;
+    }catch{}
   }
-  // No word on the build and a copy to fall back on: a connected but dead line must not leave the page blank.
-
+  return response;
+}
+async function page(event){
+  const request=event.request;
+  const spare=await newest();
+  let info;
+  const question=ask().then(value=>{info=value;return value;});
+  if(spare){
+    await within(question,2500);
+    if(info){
+      const copy=await complete(info.sha),hit=await saved(copy,HOME);
+      if(hit){await pin(event.resultingClientId,info.sha,info.builtAt,info.modified);return hit;}
+    }
+  }
   try{
     const asked=fetch(request,{cache:'no-cache'});
-    const response=await within(asked,2500);
-    if(response&&response.status<500&&!farApart(info?.modified,stampOf(response))){
-      // '?' = from the network, build unknown: such a page is never given a saved file.
-      await pin(event.resultingClientId,sha||'?',info?.builtAt,info?.modified);
+    let response=spare?await within(asked,2500):await asked;
+    if(response&&(!spare||response.status<500)){
+      if(farApart(info?.modified,stampOf(response))){
+        // A saved copy can open immediately. Without one, let the edge catch up.
+        if(spare)throw Error('stale edge');
+        response=await retryEdge(request,response,info.modified);
+      }
+      const id=event.resultingClientId;
+      if(farApart(info?.modified,stampOf(response))){
+        await unknown(id);
+      }else if(info){
+        await pin(id,info.sha,info.builtAt,info.modified);
+      }else{
+        await pin(id,'?');
+        // The navigation never waits for the build answer. Pin only if its timestamp agrees.
+        const settle=question.then(async build=>{
+          if(!build||uncertain.has(id)||!build.modified||!stampOf(response)||farApart(build.modified,stampOf(response)))return;
+          if((await readPins())[id]?.sha==='?')await pin(id,build.sha,build.builtAt,build.modified);
+        }).finally(()=>pending.delete(id));
+        pending.set(id,settle);
+        event.waitUntil?.(settle);
+      }
       return response;
     }
   }catch{}
-  const copy=spare||await newest(),hit=await saved(copy,HOME);
+  if(!spare)return offlinePage();
+  const hit=await saved(spare,HOME);
   if(!hit)return offlinePage();
-  const savedBuild=await buildOf(await copy.cache.match(BUILD));
-  await pin(event.resultingClientId,copy.sha,savedBuild?.builtAt,savedBuild?.modified);
+  const build=await buildOf(await spare.cache.match(BUILD));
+  await pin(event.resultingClientId,spare.sha,build?.builtAt,build?.modified);
   return hit;
 }
 async function file(event){
   await started;
-  const request=event.request;
-  let mine,copy,entry;
+  const request=event.request,id=event.clientId;
+  let entry,copy;
   try{
-    entry=(await readPins())[event.clientId];mine=entry?.sha;
-    // A worker the page starts belongs to the page's build.
-    if(mine&&event.resultingClientId)await pin(event.resultingClientId,mine,entry.builtAt,entry.modified);
-    copy=mine?await complete(mine):null;
+    entry=(await readPins())[id];
+    if(entry?.sha&&event.resultingClientId)
+      await pin(event.resultingClientId,entry.sha,entry.builtAt,entry.modified);
+    copy=entry?.sha!=='?'?await complete(entry?.sha):null;
   }catch{}
+  if(entry?.sha==='?')uncertain.add(id);
   const hit=await saved(copy,request.url);
   if(hit)return hit;
-  const library=request.url.startsWith(THREE_URL);   // its address carries its version
+  const library=request.url.startsWith(THREE_URL);
   let response;
   try{response=await (library?fetch(request):fetch(request,{cache:'no-cache'}));}
   catch(error){
-    const spare=mine?null:await saved(await newest(),request.url);
+    const spare=entry?null:await saved(await newest(),request.url);
     if(spare)return spare;
     throw error;
   }
-  if(!library&&farApart(entry?.modified,stampOf(response)))return Response.error();
-  if(mine&&mine!=='?'&&!library){
-    const live=await liveNow();
-    if(live&&live.sha!==mine&&(!live.builtAt||!entry.builtAt||live.builtAt>entry.builtAt))
-      return Response.error();   // unknown or newer build: never mix it into this page
+  if(!library&&entry&&entry.sha!=='?'&&farApart(entry.modified,stampOf(response))){
+    response=await retryEdge(request,response,entry.modified);
+    if(farApart(entry.modified,stampOf(response)))await unknown(id);
   }
+  // No response is refused merely because another edge reports a different build.
   return response;
 }
 self.addEventListener('install',()=>self.skipWaiting?.());
@@ -278,8 +311,12 @@ self.addEventListener('message',event=>{
   event.waitUntil((async()=>{
     await started;
     const id=event.source?.id,sha=event.data.sha;
-    // The first visit (opened before this worker), or one that opened without hearing which build is live.
-    if(id&&((await readPins())[id]?.sha??'?')==='?')await pin(id,sha,Date.parse(event.data.built_at||'')||0);
+    // A page explicitly marked unknown must never authorize a saved copy.
+    if(pending.has(id))await within(pending.get(id),2500);
+    const entry=(await readPins())[id];
+    if(entry?.sha==='?'||uncertain.has(id)||entry&&entry.sha!==sha)return;
+    // The first visit can precede worker registration.
+    if(id&&!entry)await pin(id,sha,Date.parse(event.data.built_at||'')||0);
     await keep();
   })());
 });
