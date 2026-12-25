@@ -321,6 +321,7 @@ export function installMenu(ctx,controls,project){
       const target=q('#dogActions '+b.dataset.voiceTarget);
       if(!target)continue;
       b.textContent=target.textContent;
+      if(b.dataset.voiceTarget==='.bark-test')b.setAttribute('aria-label','測試叫聲');
       if(target.hasAttribute('aria-pressed'))b.setAttribute('aria-pressed',target.getAttribute('aria-pressed'));
     }
   }
@@ -341,7 +342,7 @@ export function installMenu(ctx,controls,project){
         play.sync?.();   // the change of view is seen now, not after the game has started
         remember(dog);close();target.click();
       });
-      if(key==='.bark-test'||key.includes('狗叫聲')){b.dataset.voiceTarget=key;b.textContent=target.textContent;}
+      if(key==='.bark-test'||key.includes('狗叫聲')){b.dataset.voiceTarget=key;b.textContent=target.textContent;if(key==='.bark-test')b.setAttribute('aria-label','測試叫聲');}
       if(stays&&target.hasAttribute('aria-pressed'))b.setAttribute('aria-pressed',target.getAttribute('aria-pressed'));
     }
     list.scrollTop=0;

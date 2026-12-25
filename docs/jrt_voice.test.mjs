@@ -199,3 +199,16 @@ test('all scheduled cues respect the Taipei quiet boundary including delayed thi
     assert.equal(h.cue('bark','狗-1',3).played,false);
   } finally {h.cleanup()}
 });
+
+test('muting resets actual test feedback immediately and re-enable does not revive it', async () => {
+  const h=setup();
+  try {
+    await h.unlock();
+    await h.buttons[1].events.click();
+    assert.match(h.buttons[1].textContent,/汪汪汪/);
+    await h.buttons[0].events.click();
+    assert.match(h.buttons[1].textContent,/測試叫聲/);
+    await h.buttons[0].events.click();
+    assert.match(h.buttons[1].textContent,/測試叫聲/);
+  } finally {h.cleanup()}
+});

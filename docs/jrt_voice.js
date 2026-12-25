@@ -14,7 +14,7 @@ export function installVoice(ui) {
   const button = document.createElement('button');
   button.type = 'button';
   const test = document.createElement('button');
-  test.type = 'button'; test.textContent = '🐶 測試叫聲'; test.className = 'bark-test';
+  test.type = 'button'; test.textContent = '🐶 測試叫聲'; test.className = 'bark-test'; test.setAttribute('aria-label', '測試叫聲');
   ui.append(button, test);
   // On by default (owner 12/21). Browsers only allow sound after a tap, so the
   // first tap anywhere on the page unlocks audio; nothing plays before that.
@@ -94,7 +94,11 @@ export function installVoice(ui) {
     notify();
   };
   const remember = () => { try { globalThis.localStorage?.setItem('home3d.bark', wanted ? 'on' : 'off'); } catch {} };
-  const disable = () => { enabled = false; wanted = false; cancel(); paint(); remember(); };
+  let testRevision = 0;
+  const resetTest = () => {
+    testRevision++; clearTimeout(test.timer); test.textContent = '🐶 測試叫聲'; notify();
+  };
+  const disable = () => { resetTest(); enabled = false; wanted = false; cancel(); paint(); remember(); };
   paint();
   // iPad: Web Audio follows the ringer switch unless the page asks for playback.
   const unlock = async () => {
@@ -112,12 +116,15 @@ export function installVoice(ui) {
   };
   // A tap is a user activation, so this always unlocks audio first, then barks.
   const onTest = async () => {
+    const revision = ++testRevision;
     if (!wanted) {
       test.textContent = '🔇 叫聲已關閉：請先開啟叫聲'; notify();
       clearTimeout(test.timer); test.timer = setTimeout(() => { test.textContent = '🐶 測試叫聲'; notify(); }, 2500);
       return;
     }
-    if (await unlock() && context?.state === 'running') enabled = true;
+    const unlocked = await unlock();
+    if (revision !== testRevision || !wanted) return;
+    if (unlocked && context?.state === 'running') enabled = true;
     const detail = { id: '狗-1', action: 'bark', manual: true, result: { played: false, reason: '' } };
     cue({ detail });
     test.textContent = detail.result.played ? '🐶 汪汪汪！' : '🔇 ' + (detail.result.reason || '沒有聲音');
@@ -128,6 +135,7 @@ export function installVoice(ui) {
   const onMute = () => { if (enabled) cancel(); };
   const onClick = async () => {
     if (enabled || wanted && context?.state === 'running') { disable(); return; }
+    resetTest();
     if (!await unlock()) return;
     wanted = enabled = true; paint(); remember();
   };
@@ -183,5 +191,5 @@ export function installVoice(ui) {
   };
   button.addEventListener('click', onClick); test.addEventListener('click', onTest); window.addEventListener('home3d:dog-cue', cue);
   for (const type of GESTURES) document.addEventListener(type, onGesture, true); document.addEventListener('visibilitychange', onVisibility); window.addEventListener('mute', onMute);
-  return () => { clearTimeout(test.timer); enabled = false; cancel(); button.removeEventListener('click', onClick); window.removeEventListener('home3d:dog-cue', cue); for (const type of GESTURES) document.removeEventListener(type, onGesture, true); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('mute', onMute); test.removeEventListener('click', onTest); test.remove(); button.remove(); context?.close(); };
+  return () => { testRevision++; clearTimeout(test.timer); enabled = false; cancel(); button.removeEventListener('click', onClick); window.removeEventListener('home3d:dog-cue', cue); for (const type of GESTURES) document.removeEventListener(type, onGesture, true); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('mute', onMute); test.removeEventListener('click', onTest); test.remove(); button.remove(); context?.close(); };
 }
