@@ -27,6 +27,16 @@ test('the preview also keeps dog voices quiet at midnight',()=>{
 const at=text=>Date.parse(text+'+08:00');
 const eve=hms=>at('2026-12-31T'+hms),first=hms=>at('2027-01-01T'+hms);
 
+test('stop suppresses automatic retries across midnight until morning',async()=>{
+  let ms=eve('23:59:55'),ticks=0,stops=0;
+  const show={needsTick:true,tick(){ticks++;},stop(){stops++;}};
+  const gate=createNewYearGate({clock:()=>ms,load:async()=>({}),make:()=>show});
+  gate.tick(1);await new Promise(r=>setImmediate(r));gate.tick(1);
+  gate.stop();ms=first('00:02:00');gate.tick(1);
+  assert.equal(stops,1);assert.equal(ticks,2);
+  ms=at('2027-12-31T23:55:00');gate.tick(1);assert.equal(ticks,3);
+});
+
 // ---------- clock and timetable ----------
 test('phases at the opening times, the same in any time zone',()=>{
   for(const [ms,phase] of [[eve('21:00:00'),null],[eve('22:30:00'),'vigil'],[eve('23:50:00'),'gather'],
@@ -225,9 +235,11 @@ test('a second show waits for the closing window and preserves the original rest
   assert.equal(w.show.mode,null);
   w.lean.busy=false;w.lean.phase='idle';
   w.show.tick(.05,eve('12:00:00'));
-  assert.ok(w.log.indexOf('scene:desk')>=0);
+  assert.ok(!w.log.includes('scene:desk')); // do not send him away between shows
   assert.equal(w.show.mode,'demo');
   w.show.stop();assert.equal(completed,1);
+  w.lean.busy=false;w.show.tick(.05,eve('12:00:01'));
+  assert.ok(w.log.includes('scene:desk'));
 });
 test('active FPV navigation is never released by initial load or later retries',()=>{
   const w=world({active:true,scene:null});w.fpv.walkPath=[{x:1,y:2}];

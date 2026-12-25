@@ -206,14 +206,14 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
 
 function createSign(host,doc){
   const el=doc.createElement('div');el.className='new-year-sign';el.setAttribute('role','status');
-  el.style.cssText='position:absolute;left:50%;top:13%;transform:translateX(-50%);z-index:72;pointer-events:none;'+
+  el.style.cssText='position:absolute;left:50%;top:32%;transform:translateX(-50%);z-index:72;pointer-events:none;'+
     'white-space:nowrap;text-align:center;font-weight:700;font-family:system-ui;color:#fff3d6;text-shadow:0 2px 14px #000c';
   host.append(el);
   let shown='';
   return {
     say(text){
       if(text===shown)return;
-      shown=text;el.textContent=text;el.style.fontSize=text.length<3?'110px':'44px';
+      shown=text;el.textContent=text;el.style.fontSize=text.length<3?'clamp(48px, 8vmin, 110px)':'clamp(24px, 4vmin, 44px)';
     },
     remove(){el.remove();},
   };
@@ -238,6 +238,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   let blindVisible=null;
   let mode=null,t=0,k=0,works=null,sign=null,ticket=null,before=null,period=null,second=null;
   let gathered=false,arrived=false,request=null,waited=0,tookOver=false,retry=0,ending=null,pendingPlay=null,touched=-1e9,clock=0;
+  let approachScene=null;
   let phaseSecond=NaN,phase=null;
   const note=e=>{if(e?.type==='pointermove'&&!e.buttons&&e.pointerType==='mouse')return;touched=clock;if(mode)cameraReleased=true;};
   for(const type of ['pointerdown','pointermove','keydown'])win?.addEventListener?.(type,note,{capture:true,passive:true});
@@ -256,7 +257,10 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     // remains busy, as do care, workouts and navigation.
     if(ctx.autonomousPlay?.())ctx.yieldAutonomousPlay?.();
     if(ctx.busy?.())return;
+    approachScene=fpv.ownerScene;
     request=host.homeTogether();
+    if(request?.state==='fail'&&approachScene&&!ownerRequestActive(host)&&!fpv.ownerScene)
+      fpv.startScene?.(approachScene,BACK_LABEL);
     gathered=request?.state!=='fail';arrived=false;waited=0;
   }
   let oldFov=null;
@@ -269,7 +273,8 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     const fov=close?20:65;
     if(oldFov===null)oldFov=camera.fov??45;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix?.();}
-    camera.position.set(eye.x-cx,close?125:90,eye.y-cy);camera.lookAt?.(aim.x-cx,close?472:260,aim.y-cy);
+    camera.position.set(eye.x-cx,close?125:90,eye.y-cy);
+    camera.lookAt?.(aim.x-cx,close?472:260,aim.y-cy);
   }
   function quietPicture(){
     unframe();ctx.setFestivalNight?.(false);ctx.setFestivalDry?.(false);
@@ -287,7 +292,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     // Not yet begun or still on his way: that request is taken back.
     if(request?.state==='running')request.cancel?.();
     request=null;
-    if(gathered&&!tookOver&&!fpv.walkPath){ending={was,before,age:0};closeWindow();}
+    if((gathered||was==='demo'&&before?.inherited)&&!tookOver&&!fpv.walkPath){ending={was,before,age:0};closeWindow();}
     before=null;
     const done=ticket;ticket=null;done?.done?.();
   }
@@ -306,7 +311,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     if(mode){request?.done?.();return;}
     if(doc?.body?.classList?.contains('journey-active')){request?.fail?.('主人正在外面，回家後再放煙火');return;}
     if(ending){
-      if(pendingPlay){request?.done?.();return;}
+      if(pendingPlay){pendingPlay.cancel?.();}
       pendingPlay=request;
       if(request)request.stop=()=>{if(pendingPlay===request)pendingPlay=null;};
       return;
@@ -322,16 +327,26 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     gather();
   }
 
-  function tick(dt,ms){
+  function tick(dt,ms,suppressed=false){
     clock+=dt;
+    if(request?.state==='fail'&&gathered){
+      gathered=false;
+      if(approachScene&&!ownerRequestActive(host)&&!fpv.walkPath&&!fpv.ownerScene)
+        fpv.startScene?.(approachScene,BACK_LABEL);
+    }
     if(ending){
       if(!lean()?.busy){
-        restore(ending);
-        if(pendingPlay){const next=pendingPlay;pendingPlay=null;play(next);}
+        const saved=ending.before;
+        if(pendingPlay){
+          ending=null;
+          const next=pendingPlay;pendingPlay=null;play(next);
+          if(mode==='demo')before=saved?{...saved,inherited:true}:null;
+        }else if(!ownerRequestActive(host)&&!fpv.walkPath)restore(ending);else ending=null;
       }
       else if((ending.age+=dt)>40){ending=null;pendingPlay?.fail?.('窗邊動作尚未結束，請稍後再試');pendingPlay=null;}
       else closeWindow();   // still on his way when it ended: asked again once he is there
     }
+    if(suppressed&&mode!=='demo')return;
     if(mode!=='demo'){
       const sec=Math.floor(ms/1000);
       if(sec!==phaseSecond){phaseSecond=sec;phase=phaseOf(ms);}

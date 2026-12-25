@@ -3389,6 +3389,7 @@ if(livingSlider){
     busy:()=>!!(care?.care.active||care?.bath.bath.leaving||games?.active||(play.game.phase&&!play.autonomous)||fpv.workoutState||travelBrain||towerMode||cinema?.active||
       xrSession.isPresenting()||document.getElementById('stage').dataset.dogToys||document.body.matches('.journey-active,.street-mode'))})});
   document.getElementById('stage').homeFireworks=()=>command('fireworks','放煙火',ticket=>newYear.play(ticket),'fireworks');
+  document.getElementById('stage').homeStopFireworks=()=>newYear.stop();
   globalThis.__newYear=newYear;
 }
 if(new URLSearchParams(location.search).get('ownerCamera')!=='0'){

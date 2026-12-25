@@ -341,7 +341,7 @@ export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
   // 停止 is never refused, and ends a walk too, whether or not a plan started it.
   if(kind==='stop')return command('stop',label,t=>{
-    command.cancelAll(t);fpv.stopOwner?.();
+    ctx.stage?.homeStopFireworks?.();command.cancelAll(t);fpv.stopOwner?.();
     if(ctx.care?.holding)ctx.care.carry.down();   // her ticket is done: he puts her down
     stopWalk();
     t.done();

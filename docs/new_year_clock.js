@@ -62,11 +62,15 @@ export function nightRow(ms,row,offset=shift){
  * `load` imports new_year_show.js, `make(module)` builds the show.
  */
 export function createNewYearGate({load,make,clock=()=>Date.now()+shift}){
-  let show=null,age=1,first=false;
+  let show=null,age=1,first=false,stoppedDay=null;
   const need=demand(async()=>{const m=await load();if(!m)return null;show=make(m);first=!!show;return show;});
   return {
     render(){show?.render?.();},
     tick(dt){
+      if(stoppedDay===Math.floor((clock()+2*3600000)/86400000)){
+        if(show?.needsTick)show.tick(dt,clock(),true);
+        return;
+      }
       if(show&&(first||show.needsTick)){first=false;show.tick(dt,clock());return;}
       if((age+=dt)<1)return;
       age=0;
@@ -80,6 +84,8 @@ export function createNewYearGate({load,make,clock=()=>Date.now()+shift}){
       if(ticket&&['cancel','fail','done'].includes(ticket.state))return;
       if(!s)ticket?.fail?.('煙火載入失敗，請再試一次');else s.play(ticket);
     }),
+    stop(){stoppedDay=Math.floor((clock()+2*3600000)/86400000);
+      show?.stop();},
     get show(){return show;},
     get awake(){return !!show?.awake;},
   };
