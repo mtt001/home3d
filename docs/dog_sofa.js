@@ -165,8 +165,26 @@ function dropPose(v,u,D){
       curve(s,[[0,-.45],[.55,.05],[1,.45]]),curve(s,[[0,.95],[.55,.66],[.8,.62],[1,.95]]),
       curve(s,[[0,.3],[.55,.9],[.8,1],[1,.2]]))}};
 }
-const dropDuration=(v,D)=>v.fastDescent?Math.min(1.1,Math.max(.92,D/160)):
-  Math.min(1.375,(v.careful?1.375:v.front?1.3:1.25)*Math.max(1,D/115));
+const dropDuration=(v,D)=>{
+  if(!v.fastDescent)return Math.min(1.375,(v.careful?1.375:v.front?1.3:1.25)*Math.max(1,D/115));
+  if(v.safeDropDuration)return v.safeDropDuration;
+  // Bound the actual three-dimensional centre displacement along the drop.
+  let length=0,last=dropPose(v,0,D),arc=[0];
+  for(let i=1;i<=240;i++){
+    const p=dropPose(v,i/240,D);
+    length+=Math.hypot(p.q-last.q,p.elevation-last.elevation);arc.push(length);
+    last=p;
+  }
+  v.dropArc=arc;
+  return v.safeDropDuration=Math.max(.72,(v.prep||0)+length/160);
+};
+function dropProgress(v,t){
+  if(!v.dropArc)return t;
+  const a=v.dropArc,target=clamp01(t)*a[240];
+  let lo=0,hi=240;
+  while(hi-lo>1){const m=(lo+hi)>>1;if(a[m]<target)lo=m;else hi=m;}
+  return (lo+(target-a[lo])/(a[hi]-a[lo]||1))/240;
+}
 // Check the moving centres through the shared time interval. The extra clearance
 // covers the dogs' width and the small sideways adjustment around the owner.
 export function canOverlapDrop(v,other){
@@ -175,7 +193,7 @@ export function canOverlapDrop(v,other){
   const D=distance(v),E=distance(other),duration=dropDuration(v,D),end=dropDuration(other,E)-other.age;
   const point=(w,d,t,total)=>{
     const u=clamp01((t-(w.prep||0))/(total-(w.prep||0)));
-    const q=dropPose(w,u,d).q/(d||1);
+    const q=dropPose(w,dropProgress(w,u),d).q/(d||1);
     return {x:w.seat.x+(w.from.x-w.seat.x)*q,y:w.seat.y+(w.from.y-w.seat.y)*q};
   };
   for(let t=0;t<Math.min(duration,end);t+=1/60){
@@ -232,7 +250,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   const rising=downhill&&v.age<v.prep;
   if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*smooth(v.age/v.prep);
   let q=0,elevation=0,jump=null,airborne=false,speed=0,state='stand';
-  const drop=downhill?dropPose(v,progress,D):null;
+  const drop=downhill?dropPose(v,dropProgress(v,progress),D):null;
   if(v.phase==='crouch'){
     jump=gatherPose(v,v.age);
   }else if(v.phase==='jump'){

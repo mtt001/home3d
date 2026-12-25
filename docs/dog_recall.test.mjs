@@ -6,7 +6,7 @@ import {makeDogBrain} from './dog_brain.js';
 import {createDogPlay} from './dog_play.js';
 
 const DT=1/60, modulePath=process.env.HOME3D_THREE_MODULE;
-for(const mode of ['both','guide','live'])test('sleep recall '+mode+' at 60 Hz with real rigs',{skip:!modulePath},async()=>{
+for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+' at 60 Hz with real rigs',{skip:!modulePath},async()=>{
   const T=await import(pathToFileURL(modulePath).href),{makeDogRig}=await import('./dog_rig.js');
   const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
   const b=makeDogBrain(m,m.furniture),room={hour:14};b.setLivingRoom(room);
@@ -14,10 +14,14 @@ for(const mode of ['both','guide','live'])test('sleep recall '+mode+' at 60 Hz w
   assert.ok(b.poses.every(p=>p.sofa==='sleep'));
   const dogs=m.furniture.filter(f=>f.category==='dog'),rigs=dogs.map(d=>makeDogRig(T,d));
   const pads=rigs.map(r=>['front-near','front-far','rear-near','rear-far'].map(n=>r.root.getObjectByName(n+'-hip')));
-  const prev=[],measure={paw:0,body:0,torso:0,seconds:[],
+  const prev=[],centers=[],measure={paw:0,body:0,torso:0,center:0,seconds:[],exits:[],
     translationFloor:b.poses.map(p=>Math.hypot(p.x-p.surface.x,p.y-p.surface.y)/180)};
   function feed(ps){
     ps.forEach((p,i)=>{
+      if(p.sofa==='downhill'&&p.surface&&!measure.exits[i])measure.exits[i]=[p.surface.x,p.surface.y];
+      const c=[p.x,p.y,p.elevation||0];
+      if(centers[i])measure.center=Math.max(measure.center,Math.hypot(...c.map((v,j)=>v-centers[i][j])));
+      centers[i]=c;
       const r=rigs[i];r.root.position.y=p.elevation||0;r.update(DT,p);r.root.updateMatrixWorld(true);
       const body=r.root.getObjectByName('body'),h=dogs[i].h,w=dogs[i].w;
       const points=[body.localToWorld(new T.Vector3(0,h*.52,0)),
@@ -35,8 +39,9 @@ for(const mode of ['both','guide','live'])test('sleep recall '+mode+' at 60 Hz w
   if(mode==='guide'){
     const p=b.poses[0];assert.ok(b.setGuideRoute(p.id,[{x:p.x,y:p.y},{x:780,y:240}],60));
   }
+  if(mode==='original')assert.ok(b.setGuideRoute(b.poses[0].id,[{x:780,y:180},{x:780,y:240}],60));
   if(mode==='live')room.busy=true;
-  const count=mode==='guide'?1:2;
+  const count=['guide','original'].includes(mode)?1:2;
   for(let i=0;i<105;i++){
     const ps=b.update(DT);feed(ps);
     if(mode==='live'&&i===0)for(const p of ps)b.setChaseTarget(p.id,{x:300,y:300});
@@ -44,6 +49,6 @@ for(const mode of ['both','guide','live'])test('sleep recall '+mode+' at 60 Hz w
   }
   console.log(mode,JSON.stringify(measure));
   assert.equal(measure.seconds.filter(x=>x!==undefined).length,count);
-  assert.ok(measure.seconds.every(t=>t<=(mode==='guide'?1.1:1.15)),JSON.stringify(measure));
-  for(const key of ['paw','body','torso'])assert.ok(measure[key]<=3,key+' '+JSON.stringify(measure));
+  assert.ok(measure.seconds.every(t=>t<=(['guide','original'].includes(mode)?1.1:1.15)),JSON.stringify(measure));
+  for(const key of ['center','paw','body','torso'])assert.ok(measure[key]<=3,key+' '+JSON.stringify(measure));
 });

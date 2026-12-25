@@ -1880,7 +1880,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         releaseLag=new THREE.Vector3(px,-h*.401,0).applyMatrix4(hip.matrixWorld).distanceTo(lastSofaPads[i])>2.5;
       }
     }
-    if(pose.sofa||lastSofaPads[0]&&(releaseLag||sofaRelease<1.2&&speed<8)){
+    if(pose.sofa||lastSofaPads[0]&&(releaseLag||sofaRelease<2)){
       if(sofaDt>0&&lastSofaPitch!==null){
         const z=body.rotation.z,limited=lastSofaPitch+clamp(z-lastSofaPitch,-12*dt,12*dt);
         body.position.x+=(Math.sin(limited)-Math.sin(z))*pivotY;
@@ -1956,6 +1956,14 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
             hip.position.add(new THREE.Vector3(0,lift,0).applyMatrix4(inv).sub(new THREE.Vector3().applyMatrix4(inv)));
             hip.updateWorldMatrix(false,true);
           }
+        }
+        if(lastSofaPads[i]&&dt>0){
+          hip.updateWorldMatrix(false,true);
+          const actual=new THREE.Vector3(px,-h*.401,0).applyMatrix4(hip.matrixWorld);
+          const limited=actual.clone().sub(lastSofaPads[i]).clampLength(0,2.95*dt*60).add(lastSofaPads[i]);
+          const inv=body.matrixWorld.clone().invert();
+          hip.position.add(limited.applyMatrix4(inv).sub(actual.applyMatrix4(inv)));
+          hip.updateWorldMatrix(false,true);
         }
         lastSofaPads[i]=new THREE.Vector3(px,-h*.401,0).applyMatrix4(hip.matrixWorld);
         lastSofaRotations[i]=legs[i].hip.quaternion.clone();

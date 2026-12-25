@@ -1275,6 +1275,31 @@ export function makeDogBrain(model, items, options={}) {
     if(a.visit){
       if(a.visit.leaving&&(a.asked||a.play||a.guideRoute||a.guideTarget))a.visit.userExit=true;
       if(blocked&&agents.some(b=>b!==a&&b.visit))a.visit.quickExit=true;
+      if(a.visit.phase!=='downhill'&&!a.visit.exitChecked&&(a.visit.userExit||a.visit.quickExit)){
+        const v=a.visit,f=items.find(f=>f.id===v.itemId);
+        v.exitChecked=true;
+        if(f&&['daybed','sofa'].includes(f.category)){
+          let best=null,score=Math.hypot(v.from.x-v.seat.x,v.from.y-v.seat.y);
+          for(let x=v.seat.x-120;x<=v.seat.x+120;x+=10)for(let y=v.seat.y-120;y<=v.seat.y+120;y+=10){
+            const p=playPoint({x,y});
+            if(!p||pointInItem(p.x,p.y,f,20))continue;
+            const d=Math.hypot(p.x-v.seat.x,p.y-v.seat.y);
+            if(d>=score||d<35||agents.some(b=>b!==a&&b.visit&&dist2(p,b.visit.from)<45**2))continue;
+            let lip=null,clear=true;
+            for(let t=0;t<=20;t++){
+              const u=t/20,xx=p.x+(v.seat.x-p.x)*u,yy=p.y+(v.seat.y-p.y)*u;
+              if(lip===null&&pointInItem(xx,yy,f,0))lip=d*u;
+              if(nav.active.some(o=>o!==f&&pointInItem(xx,yy,o,18))){clear=false;break;}
+            }
+            if(clear&&lip!==null){best={p,d,lip};score=d;}
+          }
+                    if(best){
+            v.from=best.p;v.run=best.d;v.lip=best.lip;
+            v.landing=Math.atan2(v.seat.y-v.from.y,v.seat.x-v.from.x);
+            v.newExit=true;
+          }
+        }
+      }
       // No sitting up for TV at bedtime: a watcher lies down where it is.
       if(bedtime&&a.visit.watch){a.visit.watch=false;if(a.visit.phase==='watch'){a.visit.phase='sleep';a.visit.age=0;}}
       if(bedtime&&!a.visit.chair&&a.visit.phase==='sleep')a.visit.duration=Math.max(a.visit.duration,a.visit.age+60);
@@ -1321,6 +1346,10 @@ export function makeDogBrain(model, items, options={}) {
           }
         }
         return true;
+      }
+      if(a.visit.newExit){
+        a.item.x=a.visit.from.x;a.item.y=a.visit.from.y;a.turnFromExit=true;
+        if(a.goal){const goal=a.goal;setRoute(a,goal,goal.state||'chase',goal.face);}
       }
       a.item.angle=a.visit.landing+Math.PI;
       // Let the second dog clear the landing zone before resuming a recall.
@@ -1495,7 +1524,7 @@ export function makeDogBrain(model, items, options={}) {
       }
       if(a.guideRoute){
         const delta=Math.max(0,a.guideProgress-a.guideDistance),step=Math.min(delta,75*dt),target=pointOnGuide(a,a.guideDistance+step);
-        if(target&&step>0){const dx=target.x-a.item.x,dy=target.y-a.item.y,d=Math.hypot(dx,dy);if(d>0){a.item.angle=wrap(Math.atan2(dy,dx));a.item.x+=dx*Math.min(1,step/d);a.item.y+=dy*Math.min(1,step/d);}a.guideDistance+=step;a.phase=(a.phase+dt*75*.18)%TAU;}
+        if(target&&step>0){const dx=target.x-a.item.x,dy=target.y-a.item.y,d=Math.hypot(dx,dy);if(d>0){const h=Math.atan2(dy,dx);a.item.angle=a.turnFromExit?wrap((a.item.angle||0)+clamp(wrap(h-(a.item.angle||0)),-3*dt,3*dt)):h;if(Math.abs(wrap(h-a.item.angle))<.02)a.turnFromExit=false;a.item.x+=dx*Math.min(1,step/d);a.item.y+=dy*Math.min(1,step/d);}a.guideDistance+=step;a.phase=(a.phase+dt*75*.18)%TAU;}
         a.speed=delta>0?75:0;a.state=delta>0?'walk':'stand';
         pose.id=a.item.id;pose.x=a.item.x;pose.y=a.item.y;pose.heading=a.item.angle||0;pose.speed=a.speed;pose.state=a.state;pose.phase=a.phase;pose.role=null;pose.excitement=excitementOf(a);pose.standImmediate=delta<=0;continue;
       }
