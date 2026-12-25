@@ -888,7 +888,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
               const f = Math.min(1,i/4);
               const y = k===2 ? (segment-r)*f+r*Math.sin(theta) : segment*f;
               const u = (k===0 ? 0 : k===1 ? .42 : .75) + fraction*f;
-              const jointBulge=1+.045*Math.cos(2*Math.PI*f);
+              const jointBulge=1+.043*Math.cos(2*Math.PI*f);
               const rr = radius*(1-.20*u)*jointBulge*Math.cos(theta);
               return [rr*Math.cos(a),y,rr*Math.sin(a)*.95];
             }), faceMaterial, `finger-${side}-${finger}-${'abc'[k]}`);

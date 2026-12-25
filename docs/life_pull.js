@@ -15,6 +15,15 @@ export function fridgePull(T, door, root, cup, box) {
     turn = new T.Quaternion(),
     swivel = new T.Quaternion(),
     p = new T.Vector3();
+  const wrap = frame.grasp, padAxis = new T.Vector3(), padPalm = new T.Quaternion(), padTurn = new T.Quaternion();
+  frame.grasp = (arms, k) => {
+    wrap(arms, k);
+    const { palm, fingers } = arms.sides.R;
+    if (k && palm && fingers[3]?.[2]) {
+      padAxis.set(1, 0, 0).applyQuaternion(palm.getWorldQuaternion(padPalm));
+      arms.turn(fingers[3][2], padTurn.setFromAxisAngle(padAxis, .10 * k));
+    }
+  };
   const angle = 1.62;
   const open = (time) => pulse(time % 14, 0.77, 11.81, 1.0);
   function handClock(t) {
@@ -71,6 +80,7 @@ export function fridgePull(T, door, root, cup, box) {
     point[0] -= ((-2.4 + 4 * k * (1 - free) ** 6) * free + k * free ** 1.65 * spread) * (1 - handPick);
     point[1] -= ((2.2 + 1.8 * k * free) * free + 0.65 * spread) * (1 - handPick);
     point[0] += .2 * pulse(t, 10.15, 10.81, .2);
+    point[0] -= .03 * pulse(t, 9.7, 10.5, .2);
     milk.handle = t < 2.55 || t > 10 ? frame : null;
   }
   return { open, aim, pose, angle, closeAt, handPickAt };

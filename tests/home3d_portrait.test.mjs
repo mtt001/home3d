@@ -85,7 +85,7 @@ test('real outfit morphs ease through play, workout, blink and camera distance a
       if(o.material[group.materialIndex].visible)triangles+=group.count/3;
     } else if(o.material.visible)triangles+=(g.index?.count??g.attributes.position.count)/3;
   });
-  assert.ok(triangles<=27000);
+  assert.ok(triangles<25000);
   assert.ok(meshTriangles<=27000,'budget includes hidden material groups on visible meshes');
   for(let frame=0;frame<280;frame++){
     const s=step(1/60,frame<80,frame>=150?1:0,frame<90 ? .6 : null,1);

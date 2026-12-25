@@ -152,6 +152,7 @@ function build(T,id,extra,root,head,menu){
 }
 
 export function lifeRig(T,root,arms,model){
+  const washAxis=new T.Vector3(),washPalm=new T.Quaternion(),washTurn=new T.Quaternion();
   const greet=morningGreeting(T,root,model,arms);
   const rest=recliner(T,model),sleeper=sideSleeper(T,root,model,arms);
   const cache=new Map(),target=new T.Vector3(),restAt=new T.Vector3();
@@ -387,6 +388,13 @@ export function lifeRig(T,root,arms,model){
       // The coffee's free hand lies loosely curled; it opens only as it goes under the cup.
       else if(palms)arms.grip(side,weight*(i ? (can ? .62 : .82)*(contact?.grip??1) : id==='coffee'?.26-.13*(drink?.brace??1):.13));
       else arms.grip(side,finish?weight*(i?finish.grip:finish.left*.64):carrying?carrying.grip*.64:weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
+      if(id==='wash'&&!pose.washBowl&&!i){
+        const {palm,fingers}=arms.sides.L, joint=fingers[2]?.[2];
+        if(palm&&joint){
+          washAxis.set(1,0,0).applyQuaternion(palm.getWorldQuaternion(washPalm));
+          arms.turn(joint,washTurn.setFromAxisAngle(washAxis,.025*weight));
+        }
+      }
       if(!i&&prop.bite&&bowlHold)cradleThumb(arms,pose,contact,target,lean,support?.transfer);
       if(tool){
         tool.grasp(arms,weight*(tool.close??tool.weight));
