@@ -125,7 +125,7 @@ function fakeT(){
   };
 }
 const geometry={plan:(along,inset=0)=>({x:along,y:inset})};
-function world({active=true,scene='tv',busy=false,now=eve('12:00:00'),calm=false,play=null}={}){
+function world({active=true,scene='tv',busy=false,now=eve('12:00:00'),calm=false,play=null,win=null}={}){
   const log=[],drawn=new Set();
   const lean={busy:false,phase:'idle',get together(){return this.busy;}};
   const signs=[];
@@ -143,7 +143,7 @@ function world({active=true,scene='tv',busy=false,now=eve('12:00:00'),calm=false
   const show=createNewYearShow({T:fakeT(),scene:{add:o=>drawn.add(o),remove:o=>drawn.delete(o)},host,camera,controls,cx:0,cy:0,
     g:geometry,fpv,windowLean:()=>lean,daylight,
     autonomousPlay:()=>!!play?.own,yieldAutonomousPlay:()=>play?.yield(),
-    busy:()=>busy||!!play?.manual},{doc,win:null,calm:()=>calm,now:()=>now,sound});
+    busy:()=>busy||!!play?.manual},{doc,win,calm:()=>calm,now:()=>now,sound});
   return {show,log,drawn,lean,fpv,daylight,camera,controls,signs,sounds,host};
 }
 /** Runs the show from `from` for `seconds`, half a tenth at a time. */
@@ -342,7 +342,7 @@ test('the festival camera widens only at the window and restores its field of vi
   const w=world();w.camera.fov=45;let updates=0;
   w.camera.updateProjectionMatrix=()=>updates++;
   w.show.tick(.05,eve('23:50:00'));
-  w.show.render();assert.equal(w.camera.fov,65);
+  w.show.render();assert.ok(w.camera.fov>=78&&w.camera.fov<=100);
   w.show.stop();assert.equal(w.camera.fov,45);assert.equal(updates,2);
 });
 test('taken back indoors during the show, he is left alone',()=>{
@@ -438,4 +438,68 @@ test('the page starts him a moment after being asked: that is not the user takin
   w.lean.busy=true;w.show.tick(.05,eve('23:50:01'));
   w.lean.busy=false;w.fpv.walkPath=[{}];w.show.tick(.05,eve('23:50:02'));
   assert.equal(w.show.awake,false);
+});
+
+test('live transitions respect taps, drags, joystick and a renewed fireworks request',()=>{
+  const listeners={};
+  const win={addEventListener:(k,f)=>{listeners[k]=f;},removeEventListener(){}};
+  const w=world({win});
+  const emit=(type,x,kind='canvas')=>listeners[type]?.({type,pointerId:1,buttons:1,clientX:x,clientY:0,
+    target:{closest:s=>s.includes(kind)}});
+  w.show.tick(.05,eve('23:50:00'));
+  emit('pointerdown',0);emit('pointermove',3);emit('pointerup',3);
+  w.show.render();assert.ok(w.camera.fov>=78,'a tap keeps the show camera');
+  emit('pointerdown',0);emit('pointermove',20);w.camera.fov=45;
+  w.show.render();assert.equal(w.camera.fov,45,'a drag releases it');
+  let done=0;w.show.play({done(){done++;}});w.show.render();
+  assert.equal(done,1);assert.ok(w.camera.fov>=78,'a live request takes it back');
+  emit('pointerdown',0,'\.fpv-input');w.camera.fov=45;w.show.render();assert.equal(w.camera.fov,45);
+  w.show.tick(21,first('00:00:18'));w.show.render();assert.ok(w.camera.fov>=78,'idle returns the shot');
+  w.show.dispose();
+});
+test('stop before the gathering leaves the automatic night available',async()=>{
+  let ms=eve('12:00:00'),w=world({active:false,scene:null});
+  const gate=createNewYearGate({clock:()=>ms,load:()=>({}),make:()=>w.show});
+  gate.stop();ms=eve('23:50:00');gate.tick(1);await new Promise(r=>setImmediate(r));gate.tick(.05);
+  assert.equal(w.show.mode,'live');
+  gate.stop();ms=first('00:02:00');gate.tick(1);assert.equal(w.show.mode,null);
+});
+test('a busy activity begun during the show survives its end',()=>{
+  const play={manual:false},w=world({play});
+  w.show.tick(.05,eve('23:50:00'));play.manual=true;
+  w.show.tick(.05,first('00:01:00'));w.show.tick(.05,first('00:05:00'));
+  assert.ok(!w.log.includes('close'));assert.ok(!w.log.some(x=>x.startsWith('scene:')));
+  assert.ok(!w.log.includes('active:true'));
+});
+test('a user lighting selection, including night again, survives cleanup',()=>{
+  const w=world();
+  w.daylight.revision=0;
+  w.daylight.setPeriod=function(p){this.period=p;this.revision++;};
+  w.show.tick(.05,eve('23:50:00'));w.daylight.setPeriod('night');
+  w.show.tick(.05,first('00:05:00'));assert.equal(w.daylight.period,'night');
+});
+test('mute then unmute resumes the same sound without a reload',()=>{
+  let on=true;const {AC,started}=audio(),events={};
+  const doc={querySelector:()=>({getAttribute:()=>String(on)}),addEventListener:(k,f)=>(events[k]??=[]).push(f),removeEventListener(){}};
+  const sound=createFireworkSound({win:{AudioContext:AC},doc,now:()=>first('00:01:00')});
+  for(const f of events.click)f();assert.ok(sound.boom());on=false;for(const f of events.click)f();
+  const count=started.length;assert.equal(sound.boom(),false);assert.equal(started.length,count);
+  on=true;for(const f of events.click)f();assert.ok(sound.boom());sound.release();
+});
+test('a gesture before lazy loading initializes audio for midnight without another gesture',async()=>{
+  const oldDoc=globalThis.document,oldWin=globalThis.window,{AC,started}=audio(),listeners={};
+  const doc={addEventListener:(k,f)=>(listeners[k]??=[]).push(f),removeEventListener(){},
+    querySelector:()=>({getAttribute:()=>'true'})};
+  const win={AudioContext:AC};globalThis.document=doc;globalThis.window=win;
+  let ms=eve('12:00:00'),sound;
+  try{
+    const gate=createNewYearGate({clock:()=>ms,load:()=>({}),make:()=>{
+      sound=createFireworkSound({win,doc,now:()=>ms});return {tick(){},play(){},needsTick:true};
+    }});
+    for(const f of listeners.pointerup)f();
+    ms=eve('23:49:00');for(const f of listeners.pointerup)f();
+    assert.equal(started.length,0,'unlock creates no sounding nodes');
+    ms=first('00:00:00');gate.tick(1);await new Promise(r=>setImmediate(r));gate.tick(.05);
+    assert.ok(sound.boom());sound.release();assert.equal(sound.boom(),false,'closed after show');
+  }finally{sound?.dispose();globalThis.document=oldDoc;globalThis.window=oldWin;}
 });

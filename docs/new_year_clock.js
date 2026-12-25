@@ -2,7 +2,8 @@
 // few different rows and the gate that fetches new_year_show.js only on that night or when asked.
 // `?nye=23:59:50` (or 21:50, 00:02, 00:30 …) previews that moment of the night on any day.
 import {demand} from './later.js';
-import {setClock} from './jrt_voice.js';
+import {setClock,quietHours} from './jrt_voice.js';
+import {unlockFireworks,closeFireworks,hasFireworksContext} from './new_year_audio.js';
 
 /** The next such moment of the night 31 Dec → 1 Jan, as an offset from `now`; 0 without a preview. */
 export function previewShift(search=globalThis.location?.search??'',now=Date.now()){
@@ -64,6 +65,10 @@ export function nightRow(ms,row,offset=shift){
 export function createNewYearGate({load,make,clock=()=>Date.now()+shift}){
   // UTC + 2 hours reaches midnight at 06:00 Taipei (UTC + 8).
   let show=null,age=1,first=false,stoppedDay=null;
+  // iPadOS requires a gesture before the lazy show starts. No nodes are kept running.
+  const gesture=()=>{const p=phaseOf(clock());const d=new Date(clock()+8*3600000);if(d.getUTCMonth()===11&&d.getUTCDate()===31||p==='fireworks')unlockFireworks();};
+  for(const type of ['pointerup','keydown'])globalThis.document?.addEventListener?.(type,gesture,true);
+  globalThis.window?.addEventListener?.('pagehide',closeFireworks);
   const need=demand(async()=>{const m=await load();if(!m)return null;show=make(m);first=!!show;return show;});
   return {
     render(){show?.render?.();},
@@ -76,15 +81,16 @@ export function createNewYearGate({load,make,clock=()=>Date.now()+shift}){
       if((age+=dt)<1)return;
       age=0;
       const phase=phaseOf(clock());
+      if(phase==='sleepin'&&hasFireworksContext(globalThis.window))closeFireworks();
       if(phase==='gather'||phase==='count'||phase==='fireworks'){
         if(show)show.tick(dt,clock());else need();
       }
     },
     /** 「放煙火」: at any hour. */
-    play:ticket=>need().then(s=>{
+    play:ticket=>{if(!quietHours(new Date(clock()))||newYearNight(clock())&&sinceMidnight(clock())>=0&&sinceMidnight(clock())<LIVE.length)unlockFireworks();return need().then(s=>{
       if(ticket&&['cancel','fail','done'].includes(ticket.state))return;
       if(!s)ticket?.fail?.('煙火載入失敗，請再試一次');else s.play(ticket);
-    }),
+    });},
     stop(){if(show?.mode==='live')stoppedDay=Math.floor((clock()+2*3600000)/86400000);
       show?.stop();},
     get show(){return show;},
