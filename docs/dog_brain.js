@@ -1207,6 +1207,16 @@ export function makeDogBrain(model, items, options={}) {
   // The household scenes hold the dogs at their bowls or beside him; a request comes first.
   // A voice sit / come that is only lingering (`soft`) gives way to the next command.
   const held=a=>!!a.play&&!a.play.life&&!a.play.soft;
+  // A festival invitation may wake an unclaimed sleeper. Let the normal
+  // visit descent finish before the caller requests a floor route.
+  function wakeForGather(id){
+    const a=agents.find(d=>d.item.id===id);
+    if(!a?.visit || a.visit.phase!=='sleep' || a.asked || a.reserved || a.play ||
+      a.life || a.guidePaused || a.guideTarget || a.guideRoute || room?.busy) return false;
+    a.visit.userExit=true;
+    a.visit.leaving=true;
+    return true;
+  }
   function requestSofa(id){
     const a=agents.find(d=>d.item.id===id);
     if(a?.nextAction==='pair')duet.cancel();
@@ -1677,5 +1687,5 @@ export function makeDogBrain(model, items, options={}) {
     get onSofa(){return agents.some(a=>a.visit||a.reserved);},
     // A meal under way (on the way to the bowl or eating): nothing that starts by itself takes a dog from it.
     get dining(){return agents.some(a=>a.play?.meal||!a.play&&a.meal&&(a.state==='eat'||a.nextAction==='eat'&&a.pathIndex<a.path.length));},
-    isSofaRequested:id=>agents.some(a=>a.item.id===id&&(a.asked||a.want>a.clock||a.reserved||a.visit)), get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,playConsider,playCarry, playGround, ownsMove:token=>!!token&&agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playEnter,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
+    wakeForGather, isSofaRequested:id=>agents.some(a=>a.item.id===id&&(a.asked||a.want>a.clock||a.reserved||a.visit)), get guiding(){return agents.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,playConsider,playCarry, playGround, ownsMove:token=>!!token&&agents.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playEnter,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>agents.some(a=>a.item.id===id&&a.play),isHeld:id=>agents.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; } };
 }

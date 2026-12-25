@@ -348,7 +348,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   host.append(ui);
   const btn = ui.querySelector('button');
   const seated = new Set(), seats = new Map();
-  let headHidden = null, eyeWanted = true, standOnly = false;
+  let headHidden = null, eyeWanted = true, standOnly = false, newYearGather = false;
   let actor = null, saved = null, headBone = null, seatsSent = false, eyeOn = false, ownerYaw = g.yawIn;
   const curtain = {group: null, base: null, axis: new T.Vector3(), width: 0};
   const handle = new T.Vector3(), eye = new T.Vector3(), dir = new T.Vector3(), fwd = new T.Vector3(), tmp = new T.Vector3();
@@ -471,6 +471,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
 
   function start(withDogs = false, options = {}) {
     standOnly = !!options.standOnly;
+    newYearGather = !!options.newYearGather;
     if (seq.busy || chairShown) return;
     together = withDogs;
     const wasFPV = fpv.active;
@@ -649,7 +650,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     if (s.hand > 0) gesture.reaches.push(pullReach);
     if (s.rest > 0) gesture.reaches.push(reachL, reachR);
     gesture.lean = together ? s.lean * .2 : s.lean;
-    if (together) { if(s.phase==='look'&&!dogsStarted){beside.begin();dogsStarted=true;} if (seq.closing) beside.end(); else if(dogsStarted) beside.update(dt, s, gesture, actor.position, {standOnly}); }
+    if (together) { if(s.phase==='look'&&!dogsStarted){beside.begin({newYearGather});dogsStarted=true;} if (seq.closing) beside.end(); else if(dogsStarted) beside.update(dt, s, gesture, actor.position, {standOnly}); }
     else gesture.bend = 0;
     fpv.setPlayActor({position: actor.position, walking: actor.walking, gesture, ownShot: inShot});
     if (s.eye && eyeWanted && !together) enterEye(); else if (eyeOn) leaveEye();

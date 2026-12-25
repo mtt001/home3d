@@ -28,6 +28,19 @@ async function world(){
 const run=(w,phase,s,each)=>{for(let i=0;i<s*30;i++){w.tick(phase);each?.();}};
 const dog=(w,id)=>w.brain.poses.find(p=>p.id===id);
 
+test('New Year wakes unclaimed production daybed sleepers and walks them to the window',{skip},async()=>{
+  const w=await world();
+  w.brain.setLivingRoom({hour:23,tuckIn:true,life:true,dogLife:true,needs:true});
+  run(w,'walk',1);
+  assert.equal(ID.filter(id=>dog(w,id).sofa==='sleep').length,2);
+  assert.equal(w.view.begin({newYearGather:true}),true);
+  run(w,'look',45);
+  for(const p of PLACES){
+    const d=dog(w,p.id),to=g.plan(p.along,p.inset);
+    assert.ok(Math.hypot(d.x-to.x,d.y-to.y)<12,p.id+' reached window');
+  }
+});
+
 test('both dogs sit at his sides looking out, and he strokes each in turn',{skip},async()=>{
   const w=await world();
   assert.equal(w.view.begin(),true);assert.equal(w.view.count,2);

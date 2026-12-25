@@ -288,7 +288,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     if(ctx.autonomousPlay?.())ctx.yieldAutonomousPlay?.();
     if(ctx.busy?.())return;
     approachScene=fpv.ownerScene;
-    request=host.homeTogether({standOnly:true});
+    request=host.homeTogether({standOnly:true,newYearGather:true});
     if(request?.state==='fail'&&approachScene&&!ownerRequestActive(host)&&!fpv.ownerScene)
       fpv.startScene?.(approachScene,BACK_LABEL);
     gathered=request?.state!=='fail';arrived=false;waited=0;
