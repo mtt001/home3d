@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { dogVoiceCuts } from './dog_voice_cuts.js';
 import { installVoice, setClock, quietHours } from './jrt_voice.js';
 
 const day = () => new Date('2026-12-21T04:00:00Z');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const durations = {
-  'maji-single.mp3': .46, 'maji-double-1.mp3': .86, 'maji-double-2.mp3': .84,
+  ...Object.fromEntries(Object.values(dogVoiceCuts).flat().map(f=>[f, .46])),
   'sara-single.mp3': .42, 'sara-double.mp3': .74, 'pant.mp3': 5, 'squeak.mp3': .75, 'dog_voices.mp3': 3.5,
   'pant-2.mp3': 1.5, 'pant-3.mp3': 1.5, 'squeak-41.mp3': .78, 'squeak-42.mp3': .22,
   'squeak-43.mp3': .78, 'squeak-44.mp3': .6, 'squeak-45.mp3': .6, 'squeak-46.mp3': .78, 'squeak-48.mp3': .78
@@ -80,8 +81,8 @@ test('one, two and three barks use the selected whole recordings, with fades and
   try {
     await h.unlock();
     for(const [id,times,expected] of [
-      ['狗-1',1,['maji-single.mp3']],['狗-1',2,['maji-double-1.mp3']],
-      ['狗-1',3,['maji-double-2.mp3','maji-single.mp3']],
+      ['狗-1',1,['a-single-01.mp3']],['狗-1',2,['a-double-01.mp3']],
+      ['狗-1',3,['a-double-02.mp3','a-single-02.mp3']],
       ['狗-2',1,['sara-single.mp3']],['狗-2',2,['sara-double.mp3']],
       ['狗-2',3,['sara-double.mp3','sara-single.mp3']]
     ]) {
@@ -123,15 +124,14 @@ test('actions use selected extras and original voices; bow stays silent', async 
 test('decode failure is silent, truthful manual test and retry only missing files', async () => {
   const h=setup();
   try {
-    h.fail('maji-single.mp3'); await h.unlock();
-    assert.equal(h.cue('bark','狗-1',1).played,false);
-    assert.match(h.cue('bark','狗-1',1).reason,/尚未載入/);
-    await h.buttons[1].events.click(); assert.match(h.buttons[1].textContent,/尚未載入/);
+    h.fail('sara-single.mp3'); await h.unlock();
+    assert.equal(h.cue('bark','狗-2',1).played,false);
+    assert.match(h.cue('bark','狗-2',1).reason,/尚未載入/);
     assert.equal(h.plays.length,0);
     await flush();
     const loaded = h.requests.length;
     h.fail(''); await h.doc.touchend(); await flush();
-    assert.deepEqual(h.requests.slice(loaded),['maji-single.mp3']);
+    assert.deepEqual(h.requests.slice(loaded),['sara-single.mp3']);
     assert.equal(h.resumes,1);
     await h.buttons[1].events.click(); assert.match(h.buttons[1].textContent,/汪汪汪/);
     assert.equal(h.plays.length,2);
@@ -210,5 +210,31 @@ test('muting resets actual test feedback immediately and re-enable does not revi
     assert.match(h.buttons[1].textContent,/測試叫聲/);
     await h.buttons[0].events.click();
     assert.match(h.buttons[1].textContent,/測試叫聲/);
+  } finally {h.cleanup()}
+});
+
+test('meal sources stop on phase changes and mute; rotations use only approved cuts',async()=>{
+  const h=setup();
+  try {
+    await h.unlock();
+    const cue=detail=>h.win['home3d:dog-meal-voice']({detail});
+    for(const [kind,key] of [['hungry','hungry'],['whine','whine']]){
+      let last;
+      for(let i=0;i<12;i++){
+        cue({kind});
+        const file=h.plays.at(-1).file;
+        assert.ok(dogVoiceCuts[key].includes(file));
+        assert.notEqual(file,last);last=file;
+      }
+    }
+    const n=h.stops.length;
+    cue({kind:'stop'});assert.ok(h.stops.length>n);
+    cue({kind:'whine'});
+    await h.buttons[0].events.click();
+    const plays=h.plays.length;
+    cue({kind:'hungry'});assert.equal(h.plays.length,plays);
+    setClock(()=>new Date('2026-12-21T14:00:00Z'));
+    await h.buttons[0].events.click();
+    cue({kind:'whine'});assert.equal(h.plays.length,plays);
   } finally {h.cleanup()}
 });
