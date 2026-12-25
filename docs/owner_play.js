@@ -155,6 +155,8 @@ export function createPlayPose(T,root,parts,legs=null){
       weight=Math.max(hand,wave);
       if(wave>hand)local.set(24,109+12*Math.sin((play.waveAge||0)*9),-40);
     }
+    // Start the offer near the hanging hand, before travelling to the muzzle.
+    if(phase==='give')local.set(24,82,-22);
     const goal=root.localToWorld(local);
     if(petting){
       const hand=play.hand??bend,wave=play.wave||0;
@@ -202,7 +204,7 @@ export function createPlayPose(T,root,parts,legs=null){
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
         tb.copy(forward).addScaledVector(right,-.55);tb.y=.55;
         handFrame(r.hand,tb,tc.copy(right).multiplyScalar(-.35).addScaledVector(up,-1));
-        r.contact=restContact;r.oriented=true;r.grip=.05;r.rest=true;r.out=.25;
+        r.contact=null;r.oriented=true;r.grip=.05;r.rest=true;r.out=.25;
       }
       s.grip=play.underhand?.85*ramp((age-.56)/.26)*ramp((2.08-age)/.35)
         :.85*ramp((age-.32)/.26)*ramp((1.15-age)/.4);
@@ -274,10 +276,14 @@ export function createPlayPose(T,root,parts,legs=null){
       // A late corrective bend at the reach limit bobs the head abruptly.
       const receive=play.underhand&&!!legs?.kneel;
       crouch(bend*depth,receive?.56*bend:play.phase==='give'?.12*bend:0,true,receive||petting?1:0,upright,play.phase==='give'?1:0);
+      if(play.phase==='give'&&play.target){
+        const lateral=root.worldToLocal(ta.copy(play.target)).x;
+        arms.turn(parts.torso,q.setFromAxisAngle(up,-Math.max(-.22,Math.min(.22,lateral/120))*bend));
+      }
       solve();
       // Still short of a low target: lean further over (at most ~25 degrees more).
       let short=0;for(let i=0;i<count;i++)if(!slots[i].rest&&!slots[i].idle)short=Math.max(short,slots[i].error*(play.phase==='give'||play.phase==='pet'?slots[i].weight:1));
-      if(!receive&&short>1.5){pitch(parts.abdomen,-Math.min(play.phase==='give'?.10:.45,short/c.len*1.4)*bend);solve();}
+      if(!receive&&short>1.5){pitch(parts.abdomen,-Math.min(play.phase==='give'?.17:.45,short/c.len*1.4)*bend);solve();}
     }else solve();
     if(play.phase==='give'&&play.target&&head&&bend>0){
       // Aim from the posed head, after the kneeling hips and shoulders moved.
@@ -321,7 +327,7 @@ export function createPlayPose(T,root,parts,legs=null){
       const s=slots[i];
       // Near the knee and to the outside of the thigh, elbow well out: nearer the hip the
       // forearm runs through the bent-over waist.
-      if(s.rest)legs.thighTop(0,s.goal,9.1,1).addScaledVector(right,-9.7);
+      if(s.rest)legs.thighTop(0,s.goal,giving?8:9.1,giving?.65:1).addScaledVector(right,giving?-5:-9.7);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.contact;opts.elbowOut=s.out;
       if(s.rest && !giving && s.weight>0 && s.weight<1){
         const limb=arms.sides[s.side];
@@ -346,7 +352,29 @@ export function createPlayPose(T,root,parts,legs=null){
           s.error=arms.reachTo(s.goal,s.side,opts).error;
         }
       }
-      if(s.limit&&s.weight>0){
+      if((s.give || (s.rest && giving)) && s.weight > 0) {
+        const limb=arms.sides[s.side];
+        // Preserve the actual pad position through the entire sit/stand blend.
+        const scale=limb.palm.getWorldScale(new T.Vector3()).x;
+        const actual=limb.palm.getWorldQuaternion(new T.Quaternion());
+        const contact=s.give?contacts.ball:new T.Vector3();
+        const anchor=limb.palm.getWorldPosition(new T.Vector3())
+          .addScaledVector(contact.clone().applyQuaternion(actual),scale);
+        if(s.give)anchor.lerp(s.goal,s.weight**4);
+        s.hand.copy(actual);
+        opts.weight=1;opts.contact=contact;
+        for(let n=0;n<3;n++){
+          at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
+          digits.set(0,1,0).applyQuaternion(s.hand);
+          const angle=digits.angleTo(line);
+          if(angle<=.5)break;
+          wristQ.setFromUnitVectors(digits,line);
+          const blend=Math.min(1,s.weight/.2);
+          q.identity().slerp(wristQ,(1-.5/angle)*blend*blend*(3-2*blend));
+          s.hand.premultiply(q);
+          s.error=arms.reachTo(anchor,s.side,opts).error;
+        }
+      } else if(s.limit&&s.weight>0){
         const limb=arms.sides[s.side];
         at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
         digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
