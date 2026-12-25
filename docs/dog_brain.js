@@ -19,6 +19,7 @@ import * as lifeModule from './dog_life.js';
 import * as Traits from './dog_traits.js';
 import * as Workout from './dog_workout.js';
 import {sofaSeats,beginVisit,visitPose} from './dog_sofa.js';
+import {bedPlace} from './life_night.js';
 import {createDogMemory} from './dog_memory.js';
 
 const CELL = 20;
@@ -208,8 +209,9 @@ export function makeDogBrain(model, items, options={}) {
     }
     return best;
   }
-  function recoverInvalidAgents() {
+  function recoverInvalidAgents(supported=new Set()) {
     for (const a of agents) {
+      if(supported.has(a))continue;
       const cell = cellOf(a.item);
       if (free(cell) && nav.componentOf.get(cell.id) === 0) continue;
       const safe = nearestNavigable(a.item);
@@ -1024,10 +1026,10 @@ export function makeDogBrain(model, items, options={}) {
     if(f>=1&&!t.done){t.done=true;pose.flight=0;}
   }
   function rebuild(nextItems) {
+    const oldPoses=new Map(poses.map(p=>[p.id,{...p}]));
     duet.cancel();
     workout?.stop?.(poses);
-    playEnd();
-    for(const a of agents)a.visit=a.reserved=null;
+    playEnd(); // Layout edits invalidate interactive play targets.
     items = nextItems || [];
     const dogsNow = items.filter(f => f.category === 'dog');
     const byId = new Map(agents.map(a => [a.item.id, a]));
@@ -1039,10 +1041,32 @@ export function makeDogBrain(model, items, options={}) {
     nextBoutAt = Math.max(nextBoutAt, ...agents.map(a => a.clock + 15));
     const obstacleKey = JSON.stringify(items.filter(f => f.category !== 'dog').map(f => [f.id, f.category, f.x, f.y, f.w, f.d, f.angle, f.elev, f.visible]));
     if (!nav || obstacleKey !== gridKey) { gridKey = obstacleKey; buildGrid(items); }
-    recoverInvalidAgents();
-    for (const a of agents) { a.path = []; a.goal = null; a.speed = 0; a.speedTarget = 0; startCycle(a, a.index === 0); }
+    const supported = (a,visit) => {
+      const item=items.find(f=>f.id===visit?.itemId&&f.visible!==false);
+      if(!item||!visit.seat)return false;
+      const spot=visit.bed?bedPlace(item,a.index):
+        sofaSeats(item,model.version).find(s=>s.key===visit.key);
+      return !!spot&&Math.hypot(spot.seat.x-visit.seat.x,spot.seat.y-visit.seat.y)<.01&&
+        Math.abs(spot.height-visit.height)<.01;
+    };
+    const preserved=new Set();
+    for(const a of agents){
+      if(a.visit&&supported(a,a.visit)){preserved.add(a);continue;}
+      a.visit=null;
+      if(a.reserved&&supported(a,a.reserved)){preserved.add(a);continue;}
+      a.reserved=null;
+      const here=cellOf(a.item);
+      if(a.pathIndex<a.path.length&&free(here)&&nav.componentOf.get(here.id)===0&&
+        a.path.slice(a.pathIndex).every(p=>free(cellOf(p))))preserved.add(a);
+    }
+    recoverInvalidAgents(preserved);
+    for (const a of agents) {
+      if(preserved.has(a))continue;
+      a.path = []; a.goal = null; a.speed = 0; a.speedTarget = 0; startCycle(a, a.index === 0);
+    }
     poses.length = 0;
-    for (const a of agents) poses.push({ id: a.item.id, x: a.item.x, y: a.item.y, heading: a.item.angle || 0, speed: 0, state: a.state, phase: a.phase });
+    for (const a of agents) poses.push(preserved.has(a)&&oldPoses.has(a.item.id)?oldPoses.get(a.item.id):
+      { id: a.item.id, x: a.item.x, y: a.item.y, heading: a.item.angle || 0, speed: 0, state: a.state, phase: a.phase });
   }
   function setChaseTarget(dogId, target) {
     const a = agents.find(x => x.item.id === dogId); if (!a) return false;

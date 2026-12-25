@@ -31,7 +31,7 @@ function scene(hour = 23) {
     return brain.poses;
   }
   const bed = furniture.find(f => f.id === life.itemId);
-  return { brain, bed, seat: life.seat, run, change: (next, at = 0) => { id = next; t = at; }, time: () => t, step: () => step };
+  return { brain, bed, furniture, seat: life.seat, run, change: (next, at = 0) => { id = next; t = at; }, time: () => t, step: () => step };
 }
 const up = poses => poses.filter(p => p.sofa === 'sleep' && p.elevation > 20).length;
 const offBed = poses => poses.every(p => !p.sofa && p.elevation < 5);
@@ -136,4 +136,25 @@ for (const hour of [22.5, 2]) test(`「上沙發」 at ${hour} while he lies: he
   s.run(15);
   assert.ok(s.time() > 4, 'asleep again');
   assert.ok(s.step() < 14, `${s.step()}`);
+});
+
+test('rebuilding unrelated furniture preserves sleeping support; hiding the bed releases it',()=>{
+  const s=scene();
+  s.run(90,ps=>up(ps)===2&&ps.every(p=>p.sofa==='sleep'));
+  assert.equal(up(s.brain.poses),2);
+  const before=s.brain.poses.map(p=>({...p}));
+  const chair=s.furniture.find(f=>f.category==='chair'||f.category==='armchair');
+  assert.ok(chair);chair.visible=false;
+  s.brain.rebuild(s.furniture);
+  for(const p of s.brain.poses){
+    const q=before.find(q=>q.id===p.id);
+    assert.equal(p.elevation,q.elevation);
+    assert.ok(Math.hypot(p.x-q.x,p.y-q.y)<.01);
+  }
+  s.run(.1);
+  assert.equal(up(s.brain.poses),2);
+  s.bed.visible=false;s.brain.rebuild(s.furniture);
+  assert.ok(s.brain.poses.every(p=>!p.sofa&&!(p.elevation>20)));
+  s.run(.1);
+  assert.ok(s.brain.poses.every(p=>!(p.elevation>20)));
 });
