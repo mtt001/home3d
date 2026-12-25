@@ -431,7 +431,7 @@ export function createFormView() {
       reach:mix(1,now.reach,weight),rise:now.rise,normal,weight});
     // Fit the complete move, including toes and hands, at the current
     // orientation. Keep the viewer's bearing and pitch when backing out.
-    if(active && state.move && weight>.7){
+    if(active && state.move && weight>0){
       const points=ViewChoice.envelope(state.move).points;
       const ex=eye.dx-tx, ey=eye.y-targetY, ez=eye.dz-tz;
       const len=Math.hypot(ex,ey,ez)||1;
@@ -452,7 +452,7 @@ export function createFormView() {
       const k=Math.min(1.8,needed/len);
       if(k>1){
         const fraction=clip({x:point.x+tx,y:point.y+tz},ex*k,ez*k,true);
-        const expansion=Math.max(1,k*fraction);
+        const expansion=1+(Math.max(1,k*fraction)-1)*ease(limit01(weight/.7));
         const occluded=scale=>{
           let count=0;
           for(const p of points){
@@ -553,7 +553,7 @@ export function createFormView() {
     }
     // Recenter clipped shots without moving the lens. Prefer the viewer's
     // aim when the orbit is steered.
-    if(active && cachedBoxes.length && state?.move) {
+    if((active || (mode==='follow' && blend>0)) && (cachedBoxes.length || mode==='follow') && state?.move) {
       const points=ViewChoice.envelope(state.move).points;
       const loss=v=>{
         const dx=v.targetX-v.dx, dy=v.targetY-v.y, dz=v.targetZ-v.dz;
@@ -571,13 +571,13 @@ export function createFormView() {
       };
       const dx=result.targetX-result.dx, dz=result.targetZ-result.dz, h=Math.hypot(dx,dz)||1;
       let best=loss(result), selected=result;
-      for(const n of [-40,-20,-10,10,20,40]){
+      for(const n of [-40,-20,-10,-5,-2,-1,1,2,5,10,20,40]){
         for(const vertical of [false,true]){
           const v=vertical?{...result,targetY:result.targetY+n}:
             {...result,targetX:result.targetX-dz/h*n,targetZ:result.targetZ+dx/h*n};
           // A steered orbit keeps the lens and bearing. Only correct a
           // clipped envelope, and prefer the smallest change of aim.
-          const cost=loss(v)+Math.abs(n)*(steered?1:.05);
+          const cost=loss(v)+Math.abs(n)*(mode==='front'||mode==='follow'?0:steered?1:.05);
           if(cost<best){best=cost;selected=v;}
         }
       }

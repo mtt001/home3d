@@ -215,6 +215,18 @@ test('automatic floor views stay low while a viewer can still tilt them',()=>{
   }
 });
 
+function outsideCount(v,id,aspect) {
+  const dx=v.targetX-v.dx,dy=v.targetY-v.y,dz=v.targetZ-v.dz;
+  const l=Math.hypot(dx,dy,dz)||1,h=Math.hypot(dx,dz)||1;
+  const rx=-dz/h,rz=dx/h,ux=-rz*dy/l,uy=h/l,uz=rx*dy/l;
+  let count=0;
+  for(const p of envelope(id).points){
+    const x=p.s-v.dx,y=p.u-v.y,z=p.f-v.dz,depth=(x*dx+y*dy+z*dz)/l;
+    if(depth<=0||Math.abs(x*rx+z*rz)>depth*tan*aspect||Math.abs(x*ux+y*uy+z*uz)>depth*tan) count++;
+  }
+  return count;
+}
+
 test('front transition clears the cabinet and keeps touch within the baseline travel',async()=>{
   const E=await import('./avatar_exercise.js');
   const {followPose}=await import('./fpv_orbit.js');
@@ -227,13 +239,14 @@ test('front transition clears the cabinet and keeps touch within the baseline tr
   for(const [input,baseline] of [[{},10.02],[{yaw:.3},48.83],[{scale:1.2},27.65],[{pitch:.6},100.71]]){
     const view=createFormView();view.setMode('front');
     const orbit={...still,panX:0,panY:0,kept:1};
-    let last=null,travel=0,hidden=0;
+    let last=null,travel=0,hidden=0;const outside={};
     for(const [index,move] of sequence.entries())for(let i=0;i<240;i++){
       if(index===0&&i===60)Object.assign(orbit,input);
       const normal=followPose({point,yaw,orbit,walls,smartCamera:true});
       const pose=E.movePose(E.makePose(),move,i/60);
       const v=view.frame(normal,{state:{active:true,move:move.id,pose},dt:1/60,point,origin,yaw,
         orbit,clip,aspect,tan,boxes:()=>i<120?[box]:[]});
+      outside[move.id]=(outside[move.id]||0)+outsideCount(v,move.id,aspect);
       const eye={x:v.dx,y:v.y,z:v.dz};
       if(last)travel=Math.max(travel,Math.hypot(eye.x-last.x,eye.y-last.y,eye.z-last.z));
       if(i<120)for(const p of envelope(move.id).points){
@@ -244,5 +257,30 @@ test('front transition clears the cabinet and keeps touch within the baseline tr
     }
     assert.ok(travel<=baseline+.01,JSON.stringify({input,travel,baseline}));
     assert.ok(hidden<=1498,JSON.stringify({input,hidden}));
+    const limits=!Object.keys(input).length?{pushup:120,lunge:72}:
+      input.yaw?{pushup:96,lunge:48}:input.scale?{pushup:272,lunge:2988}:{pushup:124};
+    for(const [id,n] of Object.entries(outside))
+      assert.ok(n<=(limits[id]||0),JSON.stringify({input,id,n,limit:limits[id]||0}));
   }
+});
+
+test('follow shoulder roll has no more outside landmarks than main',async()=>{
+  const E=await import('./avatar_exercise.js'),{followPose}=await import('./fpv_orbit.js');
+  const moves=new Map(['FITNESS','WARMUP','STRETCH','MOBILITY','BADUANJIN','DYNAMIC','TAICHI','YOGA']
+    .flatMap(k=>E[k]).map(m=>[m.id,m]));
+  const walls=[{x0:-500,y0:-180,x1:500,y1:-180,t:12,h:250}];
+  const box={min:{x:-45,y:0,z:-135},max:{x:45,y:145,z:-85}};
+  const clip=(p,x,z,s)=>wallFraction(walls,p,x,z,s);
+  const view=createFormView();view.setMode('follow');
+  const orbit={...still,panX:0,panY:0,kept:1};
+  const outside={};
+  for(const id of ['squat','pushup','plank','shoulderRoll','lunge','squat'])for(let i=0;i<240;i++){
+    const normal=followPose({point,yaw,orbit,walls,smartCamera:true});
+    const pose=E.movePose(E.makePose(),moves.get(id),i/60);
+    const v=view.frame(normal,{state:{active:true,move:id,pose},dt:1/60,point,origin,yaw,
+      orbit,clip,aspect,tan,boxes:()=>i<120?[box]:[]});
+    outside[id]=(outside[id]||0)+outsideCount(v,id,aspect);
+  }
+  for(const [id,n] of Object.entries(outside))
+    assert.ok(n<=(id==='shoulderRoll'?516:0),JSON.stringify({id,n}));
 });
