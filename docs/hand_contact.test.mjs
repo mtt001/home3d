@@ -98,3 +98,19 @@ test('neutral sitting at 3.5 seconds keeps both hands outside trousers',{skip},a
     assert.ok(result.hands[side].min<5,side+' lacks cloth support');
   }
 });
+
+test('plain chair at 48.2 cm supports both hands after activity',{skip},async()=>{
+  const {avatar,THREE:T}=await load();
+  const base={x:0,y:0,z:0,yaw:0,visible:true,dt:1/30,seatOffset:48.2-40};
+  avatar.hide();
+  for(let i=0;i<60;i++)avatar.update({...base,life:{id:'coffee',t:0,weight:0}});
+  for(let f=0;f<=183;f++){
+    avatar.update({...base,seated:f<165});
+    if(![45,105,183].includes(f))continue;
+    const {hands}=inspect(T,avatar.root,['l','r']);
+    for(const side of ['l','r']){
+      assert.equal(hands[side].crossings,0,side+' crosses cloth at '+f);
+      if(f!==183)assert.ok(hands[side].min>=.3&&hands[side].min<=1,side+' gap '+hands[side].min+' at '+f);
+    }
+  }
+});

@@ -252,7 +252,7 @@ export function createPlayPose(T,root,parts,legs=null){
         handFrame(s.hand,tb,tc.set(0,-1,0));
         s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=r.wrist||.5;s.out=0;s.thigh=true;
       }else if((mode==='chair'||mode==='rising')&&r.style==='rest'&&r.thigh&&r.surfaceEligible&&legs?.thighTop){
-        s.goal.y+=r.legacySeat?5.3:(r.side==='L'?.4:-1);
+        s.goal.y+=r.legacySeat?2.2:(r.side==='L'?.4:-1);
         s.goal.addScaledVector(right,r.legacySeat?(r.side==='L'?4:-4):(r.side==='L'?-1.1:.6));
         if(r.weight>0&&r.weight<1){
           const clearance=Math.sin(Math.PI*r.weight);
