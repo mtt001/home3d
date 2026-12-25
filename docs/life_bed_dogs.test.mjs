@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { station } from './owner_life.js';
 import { createNav } from './fpv_nav.js';
 import { makeDogBrain } from './dog_brain.js';
+import { updateDogRuntime } from './dog_runtime.js';
 import { bedPlace, heldAtEdge, EDGE } from './life_night.js';
 
 const m = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
@@ -145,7 +146,9 @@ test('rebuilding unrelated furniture preserves sleeping support; hiding the bed 
   const before=s.brain.poses.map(p=>({...p}));
   const chair=s.furniture.find(f=>f.category==='chair'||f.category==='armchair');
   assert.ok(chair);chair.visible=false;
-  s.brain.rebuild(s.furniture);
+  const dogs=s.furniture.filter(f=>f.category==='dog');
+  const refresh=()=>updateDogRuntime({},s.brain,dogs,dogs,s.furniture.filter(f=>f.category!=='dog'));
+  assert.equal(refresh().brain,s.brain,'UI must retain the live brain');
   for(const p of s.brain.poses){
     const q=before.find(q=>q.id===p.id);
     assert.equal(p.elevation,q.elevation);
@@ -153,7 +156,7 @@ test('rebuilding unrelated furniture preserves sleeping support; hiding the bed 
   }
   s.run(.1);
   assert.equal(up(s.brain.poses),2);
-  s.bed.visible=false;s.brain.rebuild(s.furniture);
+  s.bed.visible=false;refresh();
   assert.ok(s.brain.poses.every(p=>!p.sofa&&!(p.elevation>20)));
   s.run(.1);
   assert.ok(s.brain.poses.every(p=>!(p.elevation>20)));

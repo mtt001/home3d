@@ -1003,6 +1003,7 @@ import { makeTVScenery } from './tv_scenery.js';
 import {blankets,blanketThickness} from './dog_sofa.js';
 import { makeDogRig } from './dog_rig.js';
 import { makeDogBrain } from './dog_brain.js';
+import { updateDogRuntime } from './dog_runtime.js';
 import {makeR1Shelf} from './r1_shelf.js';
 import * as roomsPhoto from './rooms_photo.js';   // rooms matched to the owner's photos
 import {withRoomPieces} from './rooms_floor.js';
@@ -2208,8 +2209,9 @@ window.addEventListener('home3d:dog-cue',({detail})=>{
 let dogActivityEnabled = true, dogBrain = null, travelBrain = null, dogRuntimeItems = [];
 function rebuildDogBrain() {
   if (!dogActivityEnabled) return;
-  dogRuntimeItems = items.filter(f => f.category === 'dog').map(f => ({...f}));
-  dogBrain = makeDogBrain(M, withTree(withRoomPieces(items).filter(f => f.category !== 'dog')).concat(dogRuntimeItems));
+  const runtime=updateDogRuntime(M,dogBrain,dogRuntimeItems,items.filter(f=>f.category==='dog'),
+    withTree(withRoomPieces(items).filter(f=>f.category!=='dog')));
+  dogBrain=runtime.brain;dogRuntimeItems=runtime.dogs;
 }
 function setDogActivity(enabled) {
   travelBrain = null;
