@@ -41,7 +41,7 @@ test('two dogs turn, sleep on distinct blanket tops with TV off and wake on reca
   const game=createDogPlay();
   assert.ok(game.start(b,null,'meal'));
   b.update(.1);assert.ok(b.poses.every(p=>p.sofa==='downhill'&&p.elevation>0));
-  until(b,ps=>ps.every(p=>!p.sofa&&p.elevation===0),10);
+  until(b,ps=>ps.every(p=>!p.sofa&&p.elevation===0),1.15);
   assert.ok(Math.hypot(b.poses[0].x-b.poses[1].x,b.poses[0].y-b.poses[1].y)>30);
   until(b,()=>{game.tick(.05,b,null,true);return game.phase==='meal';},30);
 });
@@ -65,14 +65,16 @@ test('owner proximity wakes the dogs, descent ends on the grid',()=>{
   const {b,room}=setup();until(b,asleep);
   room.owner={x:b.poses[0].x,y:b.poses[0].y};
   assert.equal(b.update(.05)[0].sofa,'downhill');
-  until(b,ps=>!ps[0].sofa&&ps[0].elevation===0,6);
+  until(b,ps=>!ps[0].sofa&&ps[0].elevation===0,1.4);
 });
 test('a guide command interrupts sleep before following the route',()=>{
   const {b}=setup();until(b,asleep);
   const id=b.poses[0].id;
-  b.setGuideRoute(id,[{x:780,y:180},{x:780,y:240}],60);
+  const start=b.poses[0];
+  b.setGuideRoute(id,[{x:start.x,y:start.y},{x:start.x-60,y:start.y+60}],60);
   assert.equal(b.update(.05)[0].sofa,'downhill');
-  until(b,ps=>!ps[0].sofa&&ps[0].state==='walk',10);
+  b.setGuideProgress(id,200);
+  until(b,ps=>!ps[0].sofa&&ps[0].state==='walk',1.15);
   assert.equal(b.poses[0].elevation,0);
 });
 test('flight clears the front edge and the two resting phases last 60–180 game seconds',()=>{
@@ -159,15 +161,21 @@ test('a seated person and an elevated object exclude the two available chairs',(
   b.rebuild(m.furniture);
   for(let i=0;i<4000;i++)assert.ok(b.update(.05).every(p=>!['客廳-1:0','客廳-3:0'].includes(p.seatKey)));
 });
-test('simultaneous recall sequences the two flights',()=>{
+test('simultaneous recall staggers descents on separated paths',()=>{
   const {b,room}=setup();until(b,asleep);room.busy=true;
-  const jumped=new Set();
-  for(let i=0;i<550;i++){
-    const air=b.update(.02).filter(p=>p.airborne);
-    assert.ok(air.length<=1);
+  const jumped=new Set();let overlap=false;
+  for(let i=0;i<60*1.15;i++){
+    const ps=b.update(1/60),air=ps.filter(p=>p.airborne);
+    if(air.length>1){
+      overlap=true;
+      assert.ok(air.every(p=>p.sofa==='downhill'));
+      const clearance=Math.hypot(air[0].x-air[1].x,air[0].y-air[1].y);
+      assert.ok(clearance>=55,'clearance '+clearance+' frame '+i+' '+JSON.stringify(air.map(p=>[p.x,p.y,p.elevation])));
+    }
     if(air.length)jumped.add(air[0].id);
+    for(const p of air)jumped.add(p.id);
   }
-  assert.equal(jumped.size,2);
+  assert.equal(jumped.size,2);assert.ok(overlap,'safe stagger overlaps the airborne intervals');
 });
 test('bedtime 21:00–06:00: both dogs go to the sofa soon and stay asleep until morning (owner 12/21)',()=>{
   const {b,room}=setup();room.hour=22;room.dogLife=true;
@@ -199,10 +207,10 @@ test('sleep, busy and chase clear visit targets before the next rig frame',{skip
     const rig=rigs[i];rig.root.position.y=p.elevation||0;rig.update(1/60,p);
     rig.root.updateMatrixWorld(true);
     const hip=rig.root.getObjectByName('front-near-hip').getWorldPosition(new T.Vector3());
-    if(previous[i])assert.ok(hip.distanceTo(previous[i])<10,'hip displacement '+hip.distanceTo(previous[i]));
+    if(previous[i])assert.ok(hip.distanceTo(previous[i])<10,'hip displacement '+hip.distanceTo(previous[i])+' '+JSON.stringify([i,p.sofa,p.x,p.y,p.elevation,hip.toArray(),previous[i].toArray()]));
     previous[i]=hip;
   });
-  feed(b.poses);
+  for(let i=0;i<60;i++)feed(b.poses);
   room.busy=true;
   feed(b.update(1/60));
   for(const p of b.poses)b.setChaseTarget(p.id,{x:300,y:300});

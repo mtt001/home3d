@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+import {makeDogBrain} from './dog_brain.js';
+import {createDogPlay} from './dog_play.js';
+
+const DT=1/60, modulePath=process.env.HOME3D_THREE_MODULE;
+for(const mode of ['both','guide','live'])test('sleep recall '+mode+' at 60 Hz with real rigs',{skip:!modulePath},async()=>{
+  const T=await import(pathToFileURL(modulePath).href),{makeDogRig}=await import('./dog_rig.js');
+  const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  const b=makeDogBrain(m,m.furniture),room={hour:14};b.setLivingRoom(room);
+  for(let i=0;i<9600&&!b.poses.every(p=>p.sofa==='sleep');i++)b.update(.05);
+  assert.ok(b.poses.every(p=>p.sofa==='sleep'));
+  const dogs=m.furniture.filter(f=>f.category==='dog'),rigs=dogs.map(d=>makeDogRig(T,d));
+  const pads=rigs.map(r=>['front-near','front-far','rear-near','rear-far'].map(n=>r.root.getObjectByName(n+'-hip')));
+  const prev=[],measure={paw:0,body:0,torso:0,seconds:[],
+    translationFloor:b.poses.map(p=>Math.hypot(p.x-p.surface.x,p.y-p.surface.y)/180)};
+  function feed(ps){
+    ps.forEach((p,i)=>{
+      const r=rigs[i];r.root.position.y=p.elevation||0;r.update(DT,p);r.root.updateMatrixWorld(true);
+      const body=r.root.getObjectByName('body'),h=dogs[i].h,w=dogs[i].w;
+      const points=[body.localToWorld(new T.Vector3(0,h*.52,0)),
+        ...[-.3,.3].map(x=>body.localToWorld(new T.Vector3(x*h,h*.52,0))),
+        ...pads[i].map((hip,j)=>new T.Vector3(w*(j<2?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld))];
+      if(prev[i])points.forEach((p,j)=>{
+        const delta=p.distanceTo(prev[i][j]),key=j===0?'body':j<3?'torso':'paw';
+        measure[key]=Math.max(measure[key],delta);
+      });
+      prev[i]=points;
+    });
+  }
+  for(let i=0;i<60;i++)feed(b.poses);
+  if(mode==='both')assert.ok(createDogPlay().start(b,{x:840,y:340,yaw:0},'call'));
+  if(mode==='guide'){
+    const p=b.poses[0];assert.ok(b.setGuideRoute(p.id,[{x:p.x,y:p.y},{x:780,y:240}],60));
+  }
+  if(mode==='live')room.busy=true;
+  const count=mode==='guide'?1:2;
+  for(let i=0;i<105;i++){
+    const ps=b.update(DT);feed(ps);
+    if(mode==='live'&&i===0)for(const p of ps)b.setChaseTarget(p.id,{x:300,y:300});
+    for(let j=0;j<count;j++)if(measure.seconds[j]===undefined&&!ps[j].sofa)measure.seconds[j]=(i+1)*DT;
+  }
+  console.log(mode,JSON.stringify(measure));
+  assert.equal(measure.seconds.filter(x=>x!==undefined).length,count);
+  assert.ok(measure.seconds.every(t=>t<=(mode==='guide'?1.1:1.15)),JSON.stringify(measure));
+  for(const key of ['paw','body','torso'])assert.ok(measure[key]<=3,key+' '+JSON.stringify(measure));
+});

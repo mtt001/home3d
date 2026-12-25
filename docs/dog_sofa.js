@@ -143,7 +143,7 @@ function leapPose(v,t,D){
 // Down: walk to the edge looking down, let the forepaws over and reach, take it on the shoulders.
 function dropPose(v,u,D){
   const H=v.height,lip=D-edgeAt(v,D),qa=Math.max(0,lip-15),qL=D;
-  const e=.08,t=clamp01(u);
+  const e=v.fastDescent?.035:.08,t=clamp01(u);
   const ease=(t<e?t*t/(2*e):t>1-e?1-e-(1-t)*(1-t)/(2*e):t-e/2)/(1-e);
   const q=D*ease;
   const fall=clamp01((q-qa)/Math.max(1,D-qa));
@@ -164,6 +164,25 @@ function dropPose(v,u,D){
     hind:limb(q,elevation,hindDown?qL:qa,hindDown?0:H,hindFree,
       curve(s,[[0,-.45],[.55,.05],[1,.45]]),curve(s,[[0,.95],[.55,.66],[.8,.62],[1,.95]]),
       curve(s,[[0,.3],[.55,.9],[.8,1],[1,.2]]))}};
+}
+const dropDuration=(v,D)=>v.fastDescent?Math.min(1.1,Math.max(.92,D/160)):
+  Math.min(1.375,(v.careful?1.375:v.front?1.3:1.25)*Math.max(1,D/115));
+// Check the moving centres through the shared time interval. The extra clearance
+// covers the dogs' width and the small sideways adjustment around the owner.
+export function canOverlapDrop(v,other){
+  if(other.phase!=='downhill'||other.waiting)return false;
+  const distance=w=>Math.hypot(w.seat.x-w.from.x,w.seat.y-w.from.y);
+  const D=distance(v),E=distance(other),duration=dropDuration(v,D),end=dropDuration(other,E)-other.age;
+  const point=(w,d,t,total)=>{
+    const u=clamp01((t-(w.prep||0))/(total-(w.prep||0)));
+    const q=dropPose(w,u,d).q/(d||1);
+    return {x:w.seat.x+(w.from.x-w.seat.x)*q,y:w.seat.y+(w.from.y-w.seat.y)*q};
+  };
+  for(let t=0;t<Math.min(duration,end);t+=1/60){
+    const a=point(v,D,t,duration),b=point(other,E,other.age+t,dropDuration(other,E));
+    if(Math.hypot(a.x-b.x,a.y-b.y)<60+(v.swerve?24:0)+(other.swerve?24:0))return false;
+  }
+  return true;
 }
 // Navigation stays anchored to the free take-off cell. Preserve commands queued
 // while airborne and hand them back to the grid only when all paws are down.
@@ -187,16 +206,20 @@ export function visitPose(v,dt,wake,tv,busy=false){
   if(!v.street&&v.phase==='turn'&&v.age>=turning)enter(v.chair?'perch':v.watch?'watch':'settle');
   if(v.phase==='settle'&&v.age>=.72)enter('sleep');
   if(!['crouch','jump','downhill'].includes(v.phase)&&(v.leaving||v.age>=v.duration)){
-    v.prep=v.phase==='sleep'?.25:v.phase==='watch'||v.phase==='perch'?.25:.18;
-    v.exit=v.heading;v.fastDescent=!!v.userExit;enter('downhill');v.waiting=busy;
+    v.fastDescent=!!(v.userExit||v.quickExit);
+    v.prep=v.fastDescent?.20:v.phase==='sleep'?.25:v.phase==='watch'||v.phase==='perch'?.25:.18;
+    v.exit=v.heading;enter('downhill');v.waiting=false;
   }
   const downhill=v.phase==='downhill';
   if(downhill)v.prep??=0;
   // A second dog can prepare to leave, but stays planted until the runway clears.
-  if(downhill&&v.waiting){v.age=0;v.waiting=busy;}
+  if(downhill){
+    const blocked=typeof busy==='function'?busy(v):busy;
+    if(!v.startedDrop&&!blocked){v.startedDrop=true;v.waiting=false;}
+    else if(!v.startedDrop){v.age=0;v.waiting=true;}
+  }
   // Further to go takes longer.
-  const descent=v.fastDescent?Math.min(1.1,Math.max(.95,D/150)):
-    Math.min(1.375,(v.careful?1.375:v.front?1.3:1.25)*Math.max(1,D/115));
+  const descent=dropDuration(v,D);
   if(downhill&&v.age>=descent)return null;
   const progress=v.phase==='jump'?v.age/RISE:downhill?clamp01((v.age-v.prep)/(descent-v.prep)):0;
   if(v.phase==='jump')v.heading=v.landing+jumped*smooth((v.age-PUSH*LAUNCH_RATE)/F);

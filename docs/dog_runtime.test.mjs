@@ -38,12 +38,12 @@ test('called descent completes sooner than an ordinary descent',async()=>{
  const duration=fast=>{
    const v=beginVisit(slot,slot.approach,()=>.5,false,null);
    Object.assign(v,{phase:'sleep',age:0,leaving:true,userExit:fast});
-   let frames=0;while(visitPose(v,1/60,false,false)&&frames<200)frames++;
+   let frames=0;while(visitPose(v,1/60,false,false)&&frames<70)frames++;
    return frames/60;
  };
  const normal=duration(false),called=duration(true);
  console.log({normal,called});
- assert.ok(called<normal&&called<=1.1);
+ assert.ok(called<normal&&called<=.95);
 });
 
 test('unrelated layout refresh retains an active user ticket and route',()=>{

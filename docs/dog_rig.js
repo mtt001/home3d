@@ -1868,8 +1868,19 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       lastSofaSurface={...pose.surface,base:root.matrixWorld.elements[13]-(pose.elevation||0)};
     }
     if(pose.sofa)sofaRelease=0;
-    else if(lastSofaPads[0]&&speed<8)sofaRelease+=dt;
-    if(pose.sofa||lastSofaPads[0]&&sofaRelease<1.2&&speed<8){
+    else if(lastSofaPads[0])sofaRelease+=dt;
+    // A fast recall can finish before the limited spine and paws reach their
+    // standing targets. Release only once those targets have caught up.
+    let releaseLag=false;
+    if(!pose.sofa&&lastSofaPads[0]&&lastSofaSpine){
+      root.updateWorldMatrix(true,true);
+      releaseLag=body.localToWorld(new THREE.Vector3(0,pivotY,0)).distanceTo(lastSofaSpine)>2.5;
+      for(let i=0;i<4&&!releaseLag;i++){
+        const hip=legs[i].hip,px=restPaw[i].x-baseHip[i].x;
+        releaseLag=new THREE.Vector3(px,-h*.401,0).applyMatrix4(hip.matrixWorld).distanceTo(lastSofaPads[i])>2.5;
+      }
+    }
+    if(pose.sofa||lastSofaPads[0]&&(releaseLag||sofaRelease<1.2&&speed<8)){
       if(sofaDt>0&&lastSofaPitch!==null){
         const z=body.rotation.z,limited=lastSofaPitch+clamp(z-lastSofaPitch,-12*dt,12*dt);
         body.position.x+=(Math.sin(limited)-Math.sin(z))*pivotY;

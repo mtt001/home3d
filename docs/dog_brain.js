@@ -18,7 +18,7 @@ import * as lifeModule from './dog_life.js';
 
 import * as Traits from './dog_traits.js';
 import * as Workout from './dog_workout.js';
-import {sofaSeats,beginVisit,visitPose} from './dog_sofa.js';
+import {sofaSeats,beginVisit,visitPose,canOverlapDrop} from './dog_sofa.js';
 import {bedPlace} from './life_night.js';
 import {createDogMemory} from './dog_memory.js';
 
@@ -1252,10 +1252,11 @@ export function makeDogBrain(model, items, options={}) {
       pointInItem(slot.seat.x,slot.seat.y,o,13));
     if(!room&&!a.visit&&!a.reserved)return false;
     const near=seat=>him?dist2(him,seat)<40**2:tvOwner?dist2(tvOwner,seat)<54**2:room?.owner&&dist2(room.owner,seat)<95**2;
-    if(a.settleUntil>a.clock){
+    if(a.settleUntil>a.clock||a.waitForDrop&&agents.some(b=>b!==a&&b.visit?.phase==='downhill')){
       Object.assign(pose,{state:'stand',x:a.item.x,y:a.item.y,speed:0,heading:a.item.angle});
       return true;
     }
+    a.waitForDrop=false;
     // Bedtime 21:00–06:00 (owner 12/21): the dogs go to the sofa and sleep there until morning.
     const bedtime=!!room&&(room.hour>=21||room.hour<6);
     if(a.visit)a.visit.careful??=a.item.id==='狗-2';   // 莎拉 weighs a jump first
@@ -1301,7 +1302,11 @@ export function makeDogBrain(model, items, options={}) {
           if(near>0)a.visit.swerve={x:-vy/len*side*near,y:vx/len*side*near};
         }
       }
-      const next=visitPose(a.visit,dt,blocked||near(a.visit.seat)||occupied(a.visit),room?.tv,inFlight);
+      const dropBusy=v=>agents.some(b=>b!==a&&b.visit&&!b.visit.waiting&&
+        (b.visit.phase==='jump'||b.visit.phase==='downhill'&&
+          (!(v.fastDescent&&b.visit.fastDescent)||!canOverlapDrop(v,b.visit))));
+      const next=visitPose(a.visit,dt,blocked||near(a.visit.seat)||occupied(a.visit),room?.tv,
+        a.visit.phase==='downhill'||a.visit.leaving||a.visit.age>=a.visit.duration?dropBusy:inFlight);
       if(next){
         Object.assign(pose,next);
         if(next.sofa==='sleep')watchTV(room,pose,a.visit);
@@ -1316,7 +1321,7 @@ export function makeDogBrain(model, items, options={}) {
       }
       a.item.angle=a.visit.landing+Math.PI;
       // Let the second dog clear the landing zone before resuming a recall.
-      if(a.visit.quickExit)a.settleUntil=a.clock+.42;
+      if(a.visit.quickExit)a.waitForDrop=true;
       if(!blocked&&tvOwner&&!a.visit.chair&&a.visit.phase==='downhill'){
         a.leaveSeat={from:a.visit.from,seat:a.visit.seat,itemId:a.visit.itemId,until:a.clock+8};
       }
