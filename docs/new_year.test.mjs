@@ -579,3 +579,28 @@ test('a failed approach resumes autonomous life without issuing an owner command
   assert.ok(!w.log.some(x=>x.startsWith('scene:')));
   w.show.dispose();
 });
+
+for(const scenario of ['window','finished activity','joystick','route','reading','unavailable']){
+  test('live fireworks request: '+scenario,()=>{
+    const play={manual:false},w=world({scene:null,play});
+    w.show.tick(.05,eve('23:52:00'));
+    if(scenario!=='window'){
+      w.lean.busy=false;w.lean.phase='idle';
+      w.fpv.ownerScene=scenario==='reading'?'read':null;
+      if(scenario==='route')w.fpv.walkPath=[{}];
+      if(scenario==='joystick')w.fpv.active=true;
+      if(scenario==='unavailable')play.manual=true;
+    }
+    let done=0,failed='';
+    w.show.play({done(){done++;},fail(reason){failed=reason;}});
+    if(scenario==='unavailable'){assert.ok(failed);assert.equal(done,0);}
+    else{
+      if(scenario!=='window')assert.equal(done,0);
+      w.fpv.walkPath=null;
+      for(let i=0;i<600;i++)w.show.tick(.05,first('00:01:00')+i*50);
+      assert.equal(w.lean.phase,'look');
+      assert.equal(done,1);
+    }
+    w.show.dispose();
+  });
+}
