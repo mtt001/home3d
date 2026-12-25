@@ -323,7 +323,7 @@ export function createPlayPose(T,root,parts,legs=null){
       // forearm runs through the bent-over waist.
       if(s.rest)legs.thighTop(0,s.goal,9.1,1).addScaledVector(right,-9.7);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.contact;opts.elbowOut=s.out;
-      if(s.rest && s.weight>0 && s.weight<1){
+      if(s.rest && !giving && s.weight>0 && s.weight<1){
         const limb=arms.sides[s.side];
         restAt.copy(contacts.face);limb.palm.localToWorld(restAt);
         s.goal.lerpVectors(restAt,s.goal,s.weight).addScaledVector(right,-22*4*s.weight*(1-s.weight));

@@ -206,7 +206,7 @@ export function sideSleeper(T, root, model, arms) {
     if (curl > 0 && applied) for (let i = 0; i < 2; i++) sleepLeg(i, i ? smooth((u - 0.76) / 0.24) * pose.weight : curl);
     if (pose.id !== 'wake') return;
     const time = pose.t;
-    const reach = smooth(time / 0.67) * (1 - smooth((time - 1.05) / 0.93)) * pose.weight;
+    const reach = smooth(time / 0.77) * (1 - smooth((time - 1.05) / 0.93)) * pose.weight;
     if (reach > 0) {
       const sweep = smooth((time - 0.62) / 0.43);
       target.set(-53 - 13 * sweep, 76 - root.position.y, 44 + 4 * sweep);
