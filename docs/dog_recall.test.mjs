@@ -14,7 +14,7 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
   assert.ok(b.poses.every(p=>p.sofa==='sleep'));
   const dogs=m.furniture.filter(f=>f.category==='dog'),rigs=dogs.map(d=>makeDogRig(T,d));
   const pads=rigs.map(r=>['front-near','front-far','rear-near','rear-far'].map(n=>r.root.getObjectByName(n+'-hip')));
-  const prev=[],centers=[],measure={paw:0,body:0,torso:0,center:0,seconds:[],exits:[],
+  const prev=[],centers=[],measure={paw:0,body:0,torso:0,center:0,reach:0,seconds:[],exits:[],
     translationFloor:b.poses.map(p=>Math.hypot(p.x-p.surface.x,p.y-p.surface.y)/180)};
   function feed(ps){
     ps.forEach((p,i)=>{
@@ -27,6 +27,7 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
       const points=[body.localToWorld(new T.Vector3(0,h*.52,0)),
         ...[-.3,.3].map(x=>body.localToWorld(new T.Vector3(x*h,h*.52,0))),
         ...pads[i].map((hip,j)=>new T.Vector3(w*(j<2?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld))];
+      measure.reach=Math.max(measure.reach,...points.slice(3).map(v=>Math.hypot(v.x-p.x,v.z-p.y)));
       if(prev[i])points.forEach((p,j)=>{
         const delta=p.distanceTo(prev[i][j]),key=j===0?'body':j<3?'torso':'paw';
         measure[key]=Math.max(measure[key],delta);
@@ -50,5 +51,6 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
   console.log(mode,JSON.stringify(measure));
   assert.equal(measure.seconds.filter(x=>x!==undefined).length,count);
   assert.ok(measure.seconds.every(t=>t<=(['guide','original'].includes(mode)?1.1:1.15)),JSON.stringify(measure));
+  assert.ok(measure.reach<=35,'anatomical reach '+JSON.stringify(measure));
   for(const key of ['center','paw','body','torso'])assert.ok(measure[key]<=3,key+' '+JSON.stringify(measure));
 });

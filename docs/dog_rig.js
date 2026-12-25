@@ -1867,111 +1867,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }else if(pose.surface){
       lastSofaSurface={...pose.surface,base:root.matrixWorld.elements[13]-(pose.elevation||0)};
     }
-    if(pose.sofa)sofaRelease=0;
-    else if(lastSofaPads[0])sofaRelease+=dt;
-    // A fast recall can finish before the limited spine and paws reach their
-    // standing targets. Release only once those targets have caught up.
-    let releaseLag=false;
-    if(!pose.sofa&&lastSofaPads[0]&&lastSofaSpine){
-      root.updateWorldMatrix(true,true);
-      releaseLag=body.localToWorld(new THREE.Vector3(0,pivotY,0)).distanceTo(lastSofaSpine)>2.5;
-      for(let i=0;i<4&&!releaseLag;i++){
-        const hip=legs[i].hip,px=restPaw[i].x-baseHip[i].x;
-        releaseLag=new THREE.Vector3(px,-h*.401,0).applyMatrix4(hip.matrixWorld).distanceTo(lastSofaPads[i])>2.5;
-      }
-    }
-    if(pose.sofa||lastSofaPads[0]&&(releaseLag||sofaRelease<2)){
-      if(sofaDt>0&&lastSofaPitch!==null){
-        const z=body.rotation.z,limited=lastSofaPitch+clamp(z-lastSofaPitch,-12*dt,12*dt);
-        body.position.x+=(Math.sin(limited)-Math.sin(z))*pivotY;
-        body.position.y+=(Math.cos(z)-Math.cos(limited))*pivotY;
-        body.rotation.z=limited;
-        head.rotation.z=lastSofaHead+clamp(head.rotation.z-lastSofaHead,-12*dt,12*dt);
-      }
-      root.updateWorldMatrix(true,true);
-      const spine=body.localToWorld(new THREE.Vector3(0,pivotY,0));
-      if(lastSofaSpine&&dt>0){
-        const limited=spine.clone().sub(lastSofaSpine).clampLength(0,2.95*dt*60).add(lastSofaSpine);
-        const inv=root.matrixWorld.clone().invert();
-        body.position.add(limited.applyMatrix4(inv).sub(spine.clone().applyMatrix4(inv)));
-        // Limit the travel of both ends of the torso as it pitches. A
-        // centre-only limit lets the shoulders or rump move much faster.
-        body.updateWorldMatrix(true,false);
-        const centre=body.localToWorld(new THREE.Vector3(0,pivotY,0));
-        const orientation=body.getWorldQuaternion(new THREE.Quaternion());
-        const ends=[-1,1].map(sign=>new THREE.Vector3(sign*h*.3,0,0));
-        const prior=ends.map(v=>v.clone().applyQuaternion(lastSofaOrientation).add(lastSofaSpine));
-        const fits=t=>ends.every((v,i)=>v.clone().applyQuaternion(
-          lastSofaOrientation.clone().slerp(orientation,t))
-          .add(lastSofaSpine.clone().lerp(centre,t)).distanceTo(prior[i])<=2.95*dt*60);
-        if(lastSofaOrientation&&!fits(1)){
-          let lo=0,hi=1;
-          for(let n=0;n<12;n++){const t=(lo+hi)/2;if(fits(t))lo=t;else hi=t;}
-          const world=lastSofaOrientation.clone().slerp(orientation,lo);
-          const parent=body.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
-          body.quaternion.copy(parent.multiply(world));
-          body.updateWorldMatrix(true,false);
-          const now=body.localToWorld(new THREE.Vector3(0,pivotY,0));
-          const goal=lastSofaSpine.clone().lerp(centre,lo),inverse=body.parent.matrixWorld.clone().invert();
-          body.position.add(goal.applyMatrix4(inverse).sub(now.applyMatrix4(inverse)));
-        }
-      }
-      root.updateWorldMatrix(true,true);
-      for(let i=0;i<4;i++){
-        const hip=legs[i].hip,px=restPaw[i].x-baseHip[i].x;
-        if(lastSofaRotations[i]&&dt>0)hip.quaternion.copy(lastSofaRotations[i].clone().rotateTowards(hip.quaternion,10*dt));
-        hip.updateWorldMatrix(false,true);
-        const pad=new THREE.Vector3(px,-h*.401,0).applyMatrix4(hip.matrixWorld);
-        if(lastSofaPads[i]&&dt>0){
-          const free=(legs[i].front?pose.jump?.fore:pose.jump?.hind)?.free;
-          if(pose.feet&&free<.01){
-            const lock=pad.clone();
-            lock.x=lastSofaPads[i].x;lock.z=lastSofaPads[i].z;
-            const inv=body.matrixWorld.clone().invert();
-            hip.position.add(lock.clone().applyMatrix4(inv).sub(pad.applyMatrix4(inv)));
-            pad.copy(lock);hip.updateWorldMatrix(false,true);
-          }
-          const correction=pad.clone().sub(lastSofaPads[i]).clampLength(0,2.95*dt*60).add(lastSofaPads[i]).sub(pad);
-          const inv=body.matrixWorld.clone().invert();
-          hip.position.add(correction.add(pad).applyMatrix4(inv).sub(pad.clone().applyMatrix4(inv)));
-          hip.updateWorldMatrix(false,true);
-        }
-        // The room pose can finish while a trailing leg still overlaps a
-        // mattress edge. Keep its clearance until that leg has stepped away.
-        if(lastSofaSurface&&(!pose.sofa||pose.feet?.down)){
-          const s=lastSofaSurface,point=new THREE.Vector3();
-          let lift=0;
-          hip.traverse(m=>{
-            if(!m.isMesh)return;
-            const a=m.geometry.attributes.position;
-            for(let n=0;n<a.count;n++){
-              point.fromBufferAttribute(a,n).applyMatrix4(m.matrixWorld);
-              const along=(point.x-s.x)*s.dx+(point.z-s.y)*s.dy;
-              const top=s.base+s.height*smoothstep(s.edge-18,s.edge-4,along);
-              lift=Math.max(lift,top-point.y);
-            }
-          });
-          if(lift>0){
-            const inv=body.matrixWorld.clone().invert();
-            hip.position.add(new THREE.Vector3(0,lift,0).applyMatrix4(inv).sub(new THREE.Vector3().applyMatrix4(inv)));
-            hip.updateWorldMatrix(false,true);
-          }
-        }
-        if(lastSofaPads[i]&&dt>0){
-          hip.updateWorldMatrix(false,true);
-          const actual=new THREE.Vector3(px,-h*.401,0).applyMatrix4(hip.matrixWorld);
-          const limited=actual.clone().sub(lastSofaPads[i]).clampLength(0,2.95*dt*60).add(lastSofaPads[i]);
-          const inv=body.matrixWorld.clone().invert();
-          hip.position.add(limited.applyMatrix4(inv).sub(actual.applyMatrix4(inv)));
-          hip.updateWorldMatrix(false,true);
-        }
-        lastSofaPads[i]=new THREE.Vector3(px,-h*.401,0).applyMatrix4(hip.matrixWorld);
-        lastSofaRotations[i]=legs[i].hip.quaternion.clone();
-      }
-      lastSofaSpine=body.localToWorld(new THREE.Vector3(0,pivotY,0));
-      lastSofaOrientation=body.getWorldQuaternion(new THREE.Quaternion());
-      lastSofaPitch=body.rotation.z;lastSofaHead=head.rotation.z;
-    }else {lastSofaPads.fill(null);lastSofaRotations.fill(null);lastSofaSpine=lastSofaOrientation=lastSofaPitch=lastSofaHead=lastSofaSurface=null;}
+
   };
   function finishPosture(pose,dt,canFold){
     if(!canFold||pose.standImmediate||curl>.03){
@@ -2033,17 +1929,14 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     hip.quaternion.setFromUnitVectors(new THREE.Vector3(px,-py*len,0).normalize(),local.clone().normalize()).slerp(new THREE.Quaternion(),.65);
     if(lastSofaRotations[i]&&sofaDt>0)hip.quaternion.copy(lastSofaRotations[i].clone().rotateTowards(hip.quaternion,10*sofaDt));
     hip.updateWorldMatrix(false,true);
-    const actual=new THREE.Vector3(px,-py,0).applyMatrix4(hip.matrixWorld);
-    hip.position.add(target.clone().applyMatrix4(inv).sub(actual.applyMatrix4(inv)));
-    hip.updateWorldMatrix(false,true);
-    const gap=(typeof floor==='function'?floor(target):floor)-minLegY(hip);
-    if(gap>0)hip.position.add(new THREE.Vector3(0,gap,0).applyMatrix4(inv).sub(new THREE.Vector3().applyMatrix4(inv)));
-    if(lastSofaPads[i]&&sofaDt>0){
-      hip.updateWorldMatrix(true,true);
-      const pad=new THREE.Vector3(px,-py,0).applyMatrix4(hip.matrixWorld);
-      const limited=pad.clone().sub(lastSofaPads[i]).clampLength(0,2.95*sofaDt*60).add(lastSofaPads[i]);
-      hip.position.add(limited.applyMatrix4(inv).sub(pad.applyMatrix4(inv)));
+    // Solve within the limb's reach. Never translate the hip away from
+    // its attachment to satisfy a world-space target.
+    const floorY=typeof floor==='function'?floor(target):floor;
+    for(let n=0;n<6&&minLegY(hip)<floorY;n++){
+      hip.scale.y=Math.max(.6,hip.scale.y-.05);
+      hip.updateWorldMatrix(false,true);
     }
+
   }
   // Brain marks use the floor plan's coordinates. The rendered room may be
   // centred elsewhere, so convert every mark into the rig's parent space.
