@@ -193,7 +193,7 @@ export function createPlayPose(T,root,parts,legs=null){
       }
     }else if(phase==='give'&&target){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
-      handFrame(s.hand,toward(ta,target,.95),up);
+      handFrame(s.hand,toward(ta,target,legs?.thighTop?.95:.15),up);
       s.contact=contacts.ball;s.oriented=true;s.out=.65;
       if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // Support the free arm on the raised thigh during the hand-off.
@@ -316,7 +316,7 @@ export function createPlayPose(T,root,parts,legs=null){
       const s=slots[i];
       // Near the knee and to the outside of the thigh, elbow well out: nearer the hip the
       // forearm runs through the bent-over waist.
-      if(s.rest)legs.thighTop(0,s.goal,7.2,.86).addScaledVector(right,-2);
+      if(s.rest)legs.thighTop(0,s.goal,8,.86).addScaledVector(right,-8);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.contact;opts.elbowOut=s.out;
       opts.relax=stroking?.48:0;
       s.error=arms.reachTo(s.goal,s.side,opts).error;

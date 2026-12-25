@@ -25,3 +25,19 @@ test('phone thumb and fingertips meet opposite long edges', { skip }, async () =
   console.log(JSON.stringify({gaps}));
   for(const [name,distance] of gaps) assert.ok(distance < 1.3, name + ' edge gap ' + distance.toFixed(2) + ' cm');
 });
+
+test('idle to full-weight phone changes fingers gradually', { skip }, async () => {
+  const { avatar, bone } = await load();
+  const digits = ['l','r'].flatMap(s => [0,1,2,3].flatMap(f =>
+    ['a','b','c'].map(j => bone('fseg-'+s+'-'+f+'-'+j))));
+  const opts = {x:0,z:0,yaw:0,visible:true,dt:1/60};
+  for(let i=0;i<90;i++) avatar.update(opts);
+  const prev=digits.map(b=>b.quaternion.clone());
+  for(let i=0;i<120;i++){
+    avatar.update({...opts,life:{id:'phone',t:4+i/60,weight:1}});
+    for(let j=0;j<digits.length;j++){
+      assert.ok(prev[j].angleTo(digits[j].quaternion)<.06,'finger jump '+j);
+      prev[j].copy(digits[j].quaternion);
+    }
+  }
+});

@@ -1982,6 +1982,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (typeof visible === 'boolean') root.visible = visible && loaded;
     if (!loaded || !root.visible) { resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
 
+    // Restore the unmodified heading even when yaw is omitted on subsequent frames.
+    if (!Number.isFinite(yaw)) root.rotation.y = facing ?? 0;
     // Face the muzzle with the whole stance before reaching across the knee.
     // The caller's yaw is restored at the start of each update.
     let wantedOfferTurn=0;
@@ -2393,7 +2395,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       for (let i = 0; i < 2; i++) {
         const reach = seatPlay.reaches[i];
         // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
-        gait.thighTop(i, reach.target, 9.6, SEAT_HAND); reach.weight = k; reach.wrist = .60;
+        gait.thighTop(i, reach.target, 11, SEAT_HAND); reach.weight = k; reach.wrist = .60;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
         if (armsT > 0.01) {
           root.worldToLocal(seatTmp.copy(reach.target));
@@ -2504,7 +2506,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     if (sat?.look > 0 && playPose?.arms) seatedLife.aim(playPose.arms, neck, head, life);
     // Keep fitted prop contacts exact. Bound the free-hand motion.
-    const limitDigits = !life && !play;
+    const limitDigits = (!life && !play) || !!play || life?.id === 'phone';
     playPose?.arms.settleFingers(dtStep, travel.cut, limitDigits);
     steady(wasVisible, smoothDt);
     neckEase ??= Pivot.createNeckEase?.(THREE, head, bones.torso);

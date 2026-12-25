@@ -51,3 +51,12 @@ test('both dogs receive a forward offer with a supported free hand', {skip}, asy
     assert.ok(support<17,'free hand rests on the raised thigh');
   }
 });
+
+test('omitting yaw during a give does not accumulate the offer turn', {skip}, async()=>{
+  const {avatar,THREE:T}=await load();
+  const target=new T.Vector3(-33,25.56,.23);
+  const opts={x:0,z:0,visible:true,dt:1/60,play:{phase:'give',age:1,weight:1,bend:1,target}};
+  avatar.update({...opts,yaw:0});
+  for(let i=0;i<60;i++) avatar.update(opts);
+  assert.ok(Math.abs(avatar.root.rotation.y)<1.6,'offer remains within turn limit');
+});
