@@ -411,8 +411,9 @@ export function createPlayPose(T,root,parts,legs=null){
           legs.thighTop(0,tb,0,1);
           legs.thighTop(0,tc,0,.65);
           handFrame(supportQ,tb.sub(tc),tc.set(0,-1,0));
-          legs.thighTop(0,supportGoal,giving?11:playPhasePet?5:10.2,.8).addScaledVector(right,-2);
-          if(unkneltPet && s.side==='L')supportGoal.y+=5;
+          // Bent over without kneeling, the hand rests at the knee: further up the thigh the elbow is pushed out to the side.
+          legs.thighTop(0,supportGoal,giving?11:playPhasePet?5:10.2,unkneltPet?1:.8).addScaledVector(right,-2);
+          if(unkneltPet && s.side==='L')supportGoal.y+=2.5;
 
           if(!giving && legs.kneeling===-1){
             supportGoal.addScaledVector(right,-8);
