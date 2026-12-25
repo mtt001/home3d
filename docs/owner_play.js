@@ -120,7 +120,7 @@ export function createPlayPose(T,root,parts,legs=null){
   }
   function request(side,goal,weight){
     const s=slots[count++];
-    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.thigh=false;s.surface=false;s.give=false;s.idle=false;s.out=0;
+    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.thigh=false;s.surface=false;s.chair=false;s.give=false;s.idle=false;s.out=0;
     return s;
   }
   // Fingers towards a target, flattened and tilted down by `tilt` radians.
@@ -225,7 +225,7 @@ export function createPlayPose(T,root,parts,legs=null){
     }
   }
   let giving=false;
-  function apply(play){
+  function apply(play,mode='activity'){
     if(!play||!palm||!parts.armR||!parts.foreR)return;
     count=0;
     giving=play.phase==='give';
@@ -246,11 +246,28 @@ export function createPlayPose(T,root,parts,legs=null){
         // Window pull: palm faces the handle, fingers up, closing round it.
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
         s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
-      }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&legs?.thighTop){
+      }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&mode==='activity'&&legs?.thighTop){
         s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
         tb.copy(forward);tb.y=.22+1.58*r.weight**8;
         handFrame(s.hand,tb,tc.set(0,-1,0));
         s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=r.wrist||.5;s.out=0;s.thigh=true;
+      }else if((mode==='chair'||mode==='rising')&&r.style==='rest'&&r.thigh&&r.surfaceEligible&&legs?.thighTop){
+        s.goal.y+=r.legacySeat?5.3:(r.side==='L'?.4:-1);
+        s.goal.addScaledVector(right,r.legacySeat?(r.side==='L'?4:-4):(r.side==='L'?-1.1:.6));
+        if(r.weight>0&&r.weight<1){
+          const clearance=Math.sin(Math.PI*r.weight);
+          s.goal.addScaledVector(right,(r.side==='L'?-20:20)*clearance);
+          s.goal.y+=10*clearance;
+        }
+        legs.thighTop(r.side==='L'?0:1,tb,0,1);
+        legs.thighTop(r.side==='L'?0:1,tc,0,.65);
+        handFrame(s.hand,tb.sub(tc).normalize(),tc.set(0,-1,0));
+        s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=Math.PI;s.out=0;s.thigh=true;s.surface=true;s.chair=true;
+      }else if(mode!=='activity'&&r.style==='rest'&&r.thigh&&r.legacySeat){
+        s.limit=r.wrist||0;
+        tb.copy(forward);tb.y=-.12;
+        handFrame(s.hand,tb,tc.set(0,-1,0));
+        s.contact=contacts.face;s.oriented=true;s.grip=.15;
       }else if(r.style==='rest'&&r.thigh&&r.surfaceEligible&&legs?.thighTop){
         s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
         s.goal.y+=r.legacySeat?3.3:4;
@@ -390,7 +407,11 @@ export function createPlayPose(T,root,parts,legs=null){
       opts.relax=s.thigh?(s.surface?0:s.weight):s.rest&&giving?0:stroking?.48*(s.rest?1-petSupport:1):0;
       // Keep the free elbow below the shoulder and slightly outside the thigh.
       // A fixed world-space pole avoids changing sides near full reach.
-      if(s.rest && giving){
+      if(s.chair && s.weight>.8){
+        tc.copy(up).negate().addScaledVector(right,s.side==='L'?.12:-.12).addScaledVector(forward,-.18);
+        const u=Math.min(1,(s.weight-.8)/.2);
+        opts.bend=tc;opts.bendWeight=.8*u*u*(3-2*u);
+      }else if(s.rest && giving){
         tc.copy(right).multiplyScalar(-.32).addScaledVector(up,-1).addScaledVector(forward,-.18);
         opts.bend=tc;opts.bendWeight=.8;
       }else if(s.rest && stroking){
