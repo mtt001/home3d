@@ -1686,7 +1686,6 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let standing = 0;
   const lower = balanced && !new URLSearchParams(globalThis.location?.search).has('legacyBend');
   const support = {hips:0,chest:0,neck:0,nod:0};
-  let offerTurn=0;
   const gaze = Motion.makeGaze();
   const relax = createRelaxed();
   const sights = {window:null,windowPitch:0,tree:null,treePitch:0};
@@ -1992,18 +1991,6 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (typeof visible === 'boolean') root.visible = visible && loaded;
     if (!loaded || !root.visible) { resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
 
-    // Restore the unmodified heading even when yaw is omitted on subsequent frames.
-    if (!Number.isFinite(yaw)) root.rotation.y = facing ?? 0;
-    // Face the muzzle with the whole stance before reaching across the knee.
-    // The caller's yaw is restored at the start of each update.
-    let wantedOfferTurn=0;
-    if(play?.phase==='give'&&play.target){
-      root.worldToLocal(offerTarget.copy(play.target));
-      wantedOfferTurn=clampNumber(Math.atan2(offerTarget.x,-offerTarget.z),-1.48,1.48);
-    }
-    const offerStep=5*smoothDt;
-    offerTurn+=clampNumber((wantedOfferTurn-offerTurn)*(1-Math.exp(-10*smoothDt)),-offerStep,offerStep);
-    if(Math.abs(offerTurn)>1e-5){root.rotation.y-=offerTurn;root.updateMatrixWorld(true);}
     const poseName = seated && actions.sit ? 'sit' : crouched && actions.crouch ? 'crouch' : walking && (actions.walk || actions.run) ? (actions.walk ? 'walk' : 'run') : 'idle';
     setAction(poseName, elsewhere);
     if (gearMeshes.pack) gearMeshes.pack.visible = gearWanted.pack && !seated && sitE < 0.25;

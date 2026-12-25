@@ -47,7 +47,7 @@ export function createPlayPose(T,root,parts,legs=null){
   const spread=new T.Quaternion(),right=new T.Vector3(),up=new T.Vector3(0,1,0),forward=new T.Vector3(),q=new T.Quaternion(),rootQ=new T.Quaternion();
   const ta=new T.Vector3(),tb=new T.Vector3(),tc=new T.Vector3(),correction=new T.Vector3(),m=new T.Matrix4();
   const bx=new T.Vector3(),by=new T.Vector3(),bz=new T.Vector3(),tr=new T.Vector3();
-  const restContact=new T.Vector3(0,.08,-.12);
+  const restContact=new T.Vector3(0,.08,-.12), restPad=new T.Vector3(0,.24,-.06);
   const contacts={face:new T.Vector3(...PALM_FACE),pinch:new T.Vector3(...FINGER_PINCH),ball:new T.Vector3(...BALL_GRIP)};
   // At most one request per hand; reused every frame.
   const slots=[0,1].map(()=>({goal:new T.Vector3(),hand:new T.Quaternion(),side:'R',weight:0,contact:null,oriented:false,grip:0,rest:false,out:0}));
@@ -112,7 +112,7 @@ export function createPlayPose(T,root,parts,legs=null){
   }
   function request(side,goal,weight){
     const s=slots[count++];
-    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.thigh=false;s.idle=false;s.out=0;
+    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.thigh=false;s.give=false;s.idle=false;s.out=0;
     return s;
   }
   // Fingers towards a target, flattened and tilted down by `tilt` radians.
@@ -186,7 +186,7 @@ export function createPlayPose(T,root,parts,legs=null){
         s.grip=.18+.15*round+.025*Math.sin(age*5.3);
       }else{handFrame(s.hand,toward(ta,target,.35),tb.set(0,-1,0));s.grip=.25;}
       s.contact=contacts.face;s.oriented=true;
-      if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
+      if(play.normal&&legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // The free hand rests on the knee-down thigh (goal is set from the legs once they are posed).
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
         tb.copy(forward).addScaledVector(right,-.55);tb.y=.55;
@@ -195,8 +195,8 @@ export function createPlayPose(T,root,parts,legs=null){
       }
     }else if(phase==='give'&&target){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
-      handFrame(s.hand,toward(ta,target,legs?.thighTop?.95:.15),up);
-      s.contact=contacts.ball;s.oriented=true;s.out=.65;
+      handFrame(s.hand,toward(ta,target,.15),up);
+      s.contact=contacts.ball;s.oriented=true;s.out=0;s.give=true;
       if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // Support the free arm on the raised thigh during the hand-off.
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
@@ -214,9 +214,11 @@ export function createPlayPose(T,root,parts,legs=null){
       s.grip=phase==='ready'?.85:.85*ramp(1-age/.12);
     }
   }
+  let giving=false;
   function apply(play){
     if(!play||!palm||!parts.armR||!parts.foreR)return;
     count=0;
+    giving=play.phase==='give';
     root.updateMatrixWorld(true);
     root.getWorldQuaternion(rootQ);
     right.set(1,0,0).applyQuaternion(rootQ);
@@ -236,7 +238,7 @@ export function createPlayPose(T,root,parts,legs=null){
       }else if(r.style==='rest'&&r.thigh&&legs?.thighTop){
         tb.copy(forward).addScaledVector(right,s.side==='L'?-.85:.85);tb.y=.55;
         handFrame(s.hand,tb,tc.copy(right).multiplyScalar(s.side==='L'?-.2:.2).addScaledVector(up,-1));
-        s.contact=null;s.oriented=true;s.grip=.01;s.limit=r.wrist||1.2;s.out=-.5;s.thigh=true;
+        s.contact=null;s.oriented=true;s.grip=.01;s.out=-.5;s.thigh=true;
       }else if(r.style==='rest'){
         // Palm flat on a ledge (window sill) or his own thigh, fingers forward.
         s.limit=r.wrist||0;
@@ -344,7 +346,28 @@ export function createPlayPose(T,root,parts,legs=null){
           s.error=arms.reachTo(s.goal,s.side,opts).error;
         }
       }
-      if(s.limit&&s.weight>0){
+      if((s.thigh || s.give || (s.rest && giving)) && s.weight > 0) {
+        const limb=arms.sides[s.side];
+        // Preserve the actual pad position through the entire sit/stand blend.
+        const scale=limb.palm.getWorldScale(new T.Vector3()).x;
+        const actual=limb.palm.getWorldQuaternion(new T.Quaternion());
+        const contact=s.give?contacts.ball:s.rest?restPad:contacts.face;
+        const anchor=limb.palm.getWorldPosition(new T.Vector3())
+          .addScaledVector(contact.clone().applyQuaternion(actual),scale);
+        s.hand.copy(actual);
+        opts.weight=1;opts.contact=contact;
+        for(let n=0;n<3;n++){
+          at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
+          digits.set(0,1,0).applyQuaternion(s.hand);
+          const angle=digits.angleTo(line);
+          if(angle<=.5)break;
+          wristQ.setFromUnitVectors(digits,line);
+          const blend=Math.min(1,s.weight/.2);
+          q.identity().slerp(wristQ,(1-.5/angle)*blend*blend*(3-2*blend));
+          s.hand.premultiply(q);
+          s.error=arms.reachTo(anchor,s.side,opts).error;
+        }
+      } else if(s.limit&&s.weight>0){
         const limb=arms.sides[s.side];
         // Rotate around the contact point, then solve the arm again.
         at(limb.palm,line).sub(at(limb.fore,ta)).normalize();

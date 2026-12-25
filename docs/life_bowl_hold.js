@@ -46,7 +46,6 @@ export function bowlSupport(T, root) {
       const open = pickup ? 1 - contact.reach : smooth((t - .43) / .28) - smooth((t - .78) / .29);
       const arc = Math.sin(Math.PI * side);
       hand.slerp(seated, 1 - side);
-      if (pickup) hand.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0), .12 + .18 * (1-smooth((contact.grip-.1)/.9))));
       offset.set(5 + 3.2 * side + (5.6 - 1.6 * side) * arc + 5 * open,
         7 - 4.75 * side, -7 * side - 3 * open);
       if (pickup) {
@@ -57,7 +56,6 @@ export function bowlSupport(T, root) {
         offset.y -= (1.55 + 5 * open) * edge;
         // Draw the fingertips in as the thumb yields support to the palm.
         offset.x -= 1.55 * side * arc;
-        offset.x -= .15 * smooth((contact.grip - .8) / .2);
         offset.y -= .54 * arc;
       }
       for (let i = 0; i < 3; i++) aim[i] = contact.aim[i];
@@ -74,9 +72,7 @@ export function bowlSupport(T, root) {
     // unchanged while moving the wrist to the outside of the porcelain.
     if (pickup) {
       // Lift the pads over the tray while leaving the bowl on its support.
-      const liftOverTray = 4.5 * edge;
-      aim[2] += liftOverTray;
-      shift.set(offset.x - 5, offset.y - 7 * contact.lift - liftOverTray, offset.z);
+      shift.set(offset.x - 5, offset.y - 7 * contact.lift, offset.z);
     }
     const fitGrip = (arms, grip) => grasp(arms, grip,
       pickup ? .425 - .065 * smooth((contact.grip - .58) / .225) + .035 * smooth((contact.grip - .88) / .12) : .37);
