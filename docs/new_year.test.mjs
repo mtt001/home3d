@@ -162,6 +162,15 @@ function world({active=true,scene='tv',busy=false,now=eve('12:00:00'),calm=false
     busy:()=>busy||!!play?.manual},{doc,win,calm:()=>calm,now:()=>now,sound});
   return {show,log,drawn,lean,fpv,daylight,camera,controls,signs,sounds,host};
 }
+test('daytime preview retries a deferred autonomous reading entry',()=>{
+  const w=world({scene:'read'}),enter=w.host.homeTogether;
+  let attempts=0;
+  w.host.homeTogether=(...args)=>++attempts===1?{state:'fail'}:enter(...args);
+  w.show.play({done(){}});
+  for(let i=0;i<100;i++)w.show.tick(.05,eve('14:00:00'));
+  assert.ok(attempts>=2);
+  assert.equal(w.lean.phase,'look');
+});
 /** Runs the show from `from` for `seconds`, half a tenth at a time. */
 test('live gathering returns to the original overview after the window closes',()=>{
   const w=world({active:false,scene:null});

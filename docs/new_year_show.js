@@ -242,6 +242,7 @@ function createSign(host,doc){
 }
 
 const HIS_OWN=[null,undefined,'tv','coffee','sleep','brush'];   // what the timetable has him doing
+const DEMO_IDLE=[...HIS_OWN,'read','pad','music','desk'];
 const BACK_LABEL='主人 → 回到剛才的事';
 
 /**
@@ -500,11 +501,13 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     if(gathered&&lean()?.busy)arrived=true;
     else if(gathered&&arrived&&(fpv.walkPath||fpv.ownerScene||ownerRequestActive(host)||doc?.body?.classList?.contains('journey-active'))){gathered=false;tookOver=true;}
     else if(gathered&&!arrived&&(waited+=dt)>5)gathered=false;
-    if(mode==='live'&&!gathered&&!tookOver&&(retry-=dt)<=0){
+    if(mode&&!gathered&&!tookOver&&!cameraReleased&&(retry-=dt)<=0){
       retry=2;
-      if(clock-touched>15&&HIS_OWN.includes(fpv.ownerScene))gather();
+      if((mode==='demo'||clock-touched>15)&&(mode==='demo'?DEMO_IDLE:HIS_OWN).includes(fpv.ownerScene))gather();
     }
-    const closeTarget=lean()?.phase==='look'&&closeShot(t)?1:0;
+    // Give the daytime invitation time for both dogs to arrive before
+    // changing to the close picture.
+    const closeTarget=lean()?.phase==='look'&&closeShot(mode==='demo'?t-8:t)?1:0;
     const rate=Math.min(1,dt/1.5);
     shotBlend+=Math.max(-rate,Math.min(rate,closeTarget-shotBlend));
     ctx.setShowCurtain?.(gathered&&!cameraReleased&&!tookOver);
@@ -526,7 +529,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     while(launchAt(k,length(),still)<t-1&&!(k===0&&t<1))k++;
     const due=launchAt(k,length(),still);
     if(due<=t&&due<=lastLaunch(length())){
-      const close=lean()?.phase!=='look'||closeShot(t);
+      const close=lean()?.phase!=='look'||closeShot(mode==='demo'?t-8:t);
       works.launch(k++,Math.max(0,t-due),close,!close?1.2:1);sound.launch();
     }
     works.step(Math.min(dt,.1),sound.boom,
