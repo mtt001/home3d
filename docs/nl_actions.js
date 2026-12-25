@@ -2,25 +2,13 @@ import {outfitChoice} from './outfit_choice.js';
 import {scenes} from './nl_grammar.js';
 import {cameraChoice} from './camera_choice.js';
 import {command,explain} from './command_feedback.js';
-import {dogCome,ids,inLiving} from './dog_come.js';
+import {dogCome,ids,inLiving,limit} from './dog_come.js';
 export {dogCome};
-
-/** Has `ms` of picture passed? Counted by frames: a hidden or 暫停 page moves nobody, so it must not
- * time anybody out. Without frames (Node) it is the clock. */
-export function pictureDeadline(ms,frame=globalThis.requestAnimationFrame){
-  if(!frame){const end=Date.now()+ms;return ()=>Date.now()>end;}
-  let left=ms,last;
-  const tick=t=>{
-    if(last!==undefined&&!globalThis.document?.getElementById?.('stage')?.hasAttribute?.('data-home-paused'))left-=Math.min(100,Math.max(0,t-last));
-    last=t;if(left>0)frame(tick);
-  };
-  frame(tick);
-  return ()=>left<=0;
-}
 
 // How long a dog stays in the room it was sent to before the household takes it back.
 const STAY=15000;
-export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
+export function dogTrip(step,ctx,ticket){
+  const {brain,rooms,visible=()=>true}=ctx;
   const b=brain(), dogs=step.dog===2?ids:[ids[step.dog]];
   if(!b||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id))){
     ticket.fail('狗狗不在場或正在互動');return;
@@ -49,12 +37,12 @@ export function dogTrip(step,{brain,rooms,visible=()=>true},ticket){
       }});
     }
   }
-  const deadline=pictureDeadline(60000);
+  const late=limit(60000,ctx);
   function check(){
     if(ticket.state!=='running')return stop();
     const lost=jobs.find(j=>j.state==='fail');
     if(brain()!==b||dogs.some(id=>!visible(id))||lost)return fail(lost?.reason||'動作中斷，請確認狗狗與家具位置');
-    if(deadline())return fail('等待逾時，請清出通道');
+    if(late())return fail('等待逾時，請清出通道');
     const count=jobs.filter(j=>j.state==='done').length;
     if(count===dogs.length){
       if(step.kind==='room'){
@@ -152,7 +140,7 @@ export function dogPet(step,ctx,ticket){
   const busy=()=>!!(fpv.ownerActivity||fpv.playBlocked);
   function pet(){
     if(!queue.length){ticket.stop=()=>{};ticket.done();return resume();}
-    const id=ids[queue[0]],until=pictureDeadline(1500),patience=pictureDeadline(8000);
+    const id=ids[queue[0]],until=limit(1500,ctx),patience=limit(8000,ctx);
     (function reach(){
       if(play.canTouch(id)){
         // The petting game is a living-room one. Elsewhere walk there first, without trying and
@@ -186,23 +174,23 @@ export function dogPet(step,ctx,ticket){
     const halt=!moved&&fpv.walkOwner?.({x:840,y:340});
     if(!halt)return ticket.fail(why);
     moved=true;again=retried=false;child={stop:halt};
-    const limit=pictureDeadline(30000);
+    const late=limit(30000,ctx);
     ticket.progress('這裡太窄，走到客廳再摸');
     later(function arrive(){
       const at=fpv.playOwner;
       if(!at)return ticket.fail('已離開室內');
       if(inLiving(at)&&!busy())return come(queue.length>1?2:queue[0],()=>later(pet));
-      if(limit()){halt();return ticket.fail('主人走不到客廳，請先移開通道上的東西');}
+      if(late()){halt();return ticket.fail('主人走不到客廳，請先移開通道上的東西');}
       later(arrive,200);
     },300);
   }
   if(!busy())return start();
-  const at=fpv.playOwner,limit=pictureDeadline(12000);
+  const at=fpv.playOwner,waited=limit(12000,ctx);
   if(at)fpv.walkOwner?.({x:at.x,y:at.y});   // ends what he is doing; he need not go anywhere
   ticket.progress('主人先放下手邊的事');
   (function free(){
     if(!busy())return start();
-    if(limit())return ticket.fail('主人正在忙，請等一下再試');
+    if(waited())return ticket.fail('主人正在忙，請等一下再試');
     later(free,200);
   })();
 }
@@ -257,7 +245,7 @@ export function fetchAfterWalk(step,ctx,ticket){
   if(!halt)return ticket.fail('玩球要在客廳，主人走不過去，請先移開通道上的東西');
   let timer;
   ticket.stop=()=>{clearTimeout(timer);halt();};
-  const deadline=pictureDeadline(30000);
+  const late=limit(30000,ctx);
   ticket.progress('主人先走到客廳');
   (function check(){
     if(ticket.state!=='running')return;
@@ -276,8 +264,7 @@ export function fetchAfterWalk(step,ctx,ticket){
         if(game.state==='done')ticket.done();else ticket.fail(game.detail||'找球中斷了');
       })();
     }
-    if(deadline())halt();
-    if(deadline())return ticket.fail('主人走不到客廳，請先移開通道上的東西');
+    if(late()){halt();return ticket.fail('主人走不到客廳，請先移開通道上的東西');}
     timer=setTimeout(check,200);
   })();
 }

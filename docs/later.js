@@ -110,7 +110,12 @@ export function studioStandIn({stage,need,say,doc=document}){
   if(!place)return ()=>{};
   const label='📷 攝影';
   const button=doc.createElement('button');button.textContent=label;
-  button.onclick=()=>ask(need,'攝影功能',say,()=>[...place.querySelectorAll('button')].find(b=>b.textContent===label)?.click());
+  let tapped=false;   // tapped twice before it arrived: started once
+  button.onclick=()=>{
+    if(tapped)return;tapped=true;
+    ask(need,'攝影功能',say,()=>[...place.querySelectorAll('button')].find(b=>b.textContent===label)?.click())
+      .finally(()=>{tapped=false;});
+  };
   place.append(button);
   const director=context=>ask(need,'攝影功能',say,()=>{if(stage.openDirector!==director)stage.openDirector?.(context);});
   stage.openDirector=director;

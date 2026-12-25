@@ -637,6 +637,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if (workout.phase==='on' && command==='finish' && exercise.state.course) return toggleWorkout();
       if (command==='rate') command=exercise.state.playback?.rate===.5?'normal':'slow';
       if (workout.phase !== 'on' || !exercise.coach?.(command)) return;
+      trackingCut=['next','prev','skip','repeat'].includes(command)||trackingCut;
       const s=exercise.state;
       if (command==='slow') {
         wantsBeat=true;
@@ -655,6 +656,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     },
     workoutGo:(id) => {
       if (workout.phase !== 'on' || !exercise.goTo(id)) return;
+      trackSelect(id);
       previewBeat=false; workoutPulseKey='';
       wantsBeat = id === 'jog-set' || id === 'jog' || !!exercise.state.course || !!exercise.state.area;
       beat?.setStretch?.(exercise.state.area==='stretch');
@@ -747,6 +749,29 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   // Bodyweight workout (R6): the HUD button walks to a clear patch of floor if needed, then loops the routine.
   const exercise = createExercise({routine:ExerciseSets.FITNESS,coached:true});
   let workoutNote='', workoutNoticeTime=0, workoutRecap=null;
+  // The log and its storage are fetched only after a workout is requested.
+  let trackerModule, tracker, trackerSnapshot, trackingOpen=false, trackingId='fitness-set', trackingCut=false;
+  const trackingSets=new Set(['fitness-set','warmup-set','stretch-set','mobility-set','baduanjin-set',
+    'dynamic-set','taichi-set','yoga-set','jog-set','upper-set','core-set','legs-set','neck-set','stretch-area-set']);
+  const needTracker=()=>trackerModule??=import('./workout_tracker.js').catch(()=>{trackerModule=null;return null;});
+  function trackStart(){
+    trackingOpen=true; trackingId='fitness-set'; trackingCut=true;
+    needTracker().then(mod=>{
+      if(!mod||!trackingOpen||tracker)return;
+      trackerSnapshot=mod.workoutSnapshot; tracker=mod.createWorkoutTracker(); tracker.select(trackingId);
+    });
+  }
+  function trackSelect(id){
+    if(!trackingOpen)return;
+    trackingCut=true;
+    if(trackingSets.has(id)||/^course-(1|3|5)$/.test(id)||
+      (trackingId==='fitness-set'||ExerciseSets.FITNESS.some(m=>m.id===trackingId))&&ExerciseSets.FITNESS.some(m=>m.id===id)){
+      trackingId=id; tracker?.select(id);
+    }
+  }
+  function trackFinish(){
+    trackingOpen=false; tracker?.finish(); tracker=null;
+  }
   // Keep the top notice rail clear of the actor for the last standing
   // blend and completion message on compact landscape screens.
   function workoutNotice(message='', summary=null) {
@@ -799,7 +824,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if (marker) marker.visible=false;
     }
     if (workout.phase === 'on' && exercise.state.course) workoutNotice();
-    if (workout.phase === 'on') exercise.stop();
+    if (workout.phase === 'on') { trackFinish(); exercise.stop(); }
     else if (workout.phase !== 'off') exercise.reset();
     wantsBeat = previewBeat = false; workoutPulseKey=''; beat?.release?.();
     if (!exercise.rising) lastWorkoutMove = null;
@@ -810,12 +835,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     afterSet.cancel();
     clearWorkoutNotice();
     if (!active || !point) return;
+    needTracker(); // Use the walk to the mat to load the local recorder.
     if (exercise.rising) {
       // Restart in place, continuing from the exact current support phase.
       guide.cancel(); cancelMapNavigation(); route=[]; autoSeat=null;
       if (marker) marker.visible=false; miniMap.setRoute?.([]);
       workout={phase:'on',spot:null}; host.dataset.fpvWorkout='1';
-      exercise.start(); return;
+      exercise.start(); trackStart(); return;
     }
     prepareBeat();
     life.cancel(true);   // the TV remote goes back first; walking waits for him
@@ -885,7 +911,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       stopWorkout(); task?.fail('運動空間已改變，請重新選位'); return null;
     }
     yaw = spot.yaw;
-    workout.phase='on'; exercise.start(); task?.done();
+    workout.phase='on'; exercise.start(); trackStart(); task?.done();
     return yaw;
   }
   let mode2EyeOffset = 0;
@@ -1255,9 +1281,17 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     if (workout.phase==='on' && workout.replay) {
       const replay=workout.replay;
       workout.replay=0;
-      if (exercise.goTo('course-'+replay)) { wantsBeat=true; beat?.arm?.(); }
+      if (exercise.goTo('course-'+replay)) { trackSelect('course-'+replay); wantsBeat=true; beat?.arm?.(); }
     }
-    const exState = exercise.update(document.hidden || resumeFrame ? 0 : dt, !!leaving);
+    const exerciseDt=document.hidden || resumeFrame ? 0 : dt;
+    const snapshot=trackingOpen&&trackerModule&&tracker?trackerSnapshot?.(exercise.state,exercise.routine):null;
+    const exState = exercise.update(exerciseDt, !!leaving);
+    if(snapshot&&!trackingCut&&tracker){
+      const after=trackerSnapshot(exState,exercise.routine);
+      tracker.tick(snapshot,after,exerciseDt,Date.now());
+    }
+    trackingCut=false;
+    if(trackingOpen&&exState.ending)trackFinish();
     if (previewBeat && exState.playback?.rate!==.5) {
       previewBeat=false; wantsBeat=false; beat?.release?.();
     }
@@ -1274,6 +1308,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       beat?.update?.(exState);
     }
     if (workout.phase === 'on' && !exercise.running) {
+      if(trackingOpen)trackFinish();
       if (exState.summary) {
         const {skipped,steps}=exState.summary;
         workoutNotice((skipped?'跟練結束・略過 '+skipped+' 段':'全程完成')+'・慢跑示範 '+steps+' 步',exState.summary);
@@ -1602,7 +1637,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(Math.hypot(point.x-seat.x,point.y-seat.y)<=72){events.sit(item);return true;}
       return approachSeat(item);
     },
-    chooseExercise(id){
+    chooseExercise(id,{replay=false}={}){
+      if(replay&&workout.phase!=='off')stopWorkout();
       if(!active)setActive(true,{avatar:true});
       const ticket=this.runOwnerCommand('workout');
       // Keep the request on this approach. Cancelling replaces the workout object.
@@ -1683,6 +1719,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     get workoutProgram(){return workout.phase==='on'?exercise.state.program:null;},
     coachWorkout(value){
       if(workout.phase!=='on'||!exercise.coach?.(value))return false;
+      if(['next','prev','skip','repeat'].includes(value))trackingCut=true;
       if(value==='repeat'&&exercise.state.program==='jog')beat?.suspend?.();
       return true;
     },
