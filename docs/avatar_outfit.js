@@ -169,7 +169,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const contour = 1 - .12*muscle(.65,.055)
         + .19*muscle(.77,.075) - .21*smooth(.8,.99,t);
       const rollRadius = tailored ? [.146,.149,.142][ring-17] : .158;
-        const upperMass = tailored ? 1 + .075*muscle(.40,.13) - .035*muscle(.61,.06) : 1;
+        const upperMass = tailored ? 1 + .10*muscle(.40,.13) - .035*muscle(.61,.06)
+          + .07*muscle(.77,.09) - .045*muscle(.92,.055) : 1;
         const radius = upperMass * contour * (roll ? rollRadius : home && ring > 19 ? .104 : 0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
         (1 - 0.1 * (1 - smooth(0.12, 0.5, t))) * Math.sin(Math.PI / 2 * Math.min(1, t / 0.4)) *
         Math.sqrt(Math.max(0, 1 - cuffT * cuffT));
@@ -193,6 +194,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           const dome = smooth(.10,.37,t) * (1-smooth(.37,.55,t));
           const top = Math.max(0, point.y-center.y);
           point.y -= dome * (0.037 + 0.16*top);
+          point.x += (side==='l'?1:-1)*.12*dome;
         }
         // Flatten the wrist into the dorsal plane instead of ending in a bulb.
         if (tailored && t>.86) {
@@ -655,7 +657,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           // Cut to the leg even when it is straight: drawn in just under the knee, so the joint and
           // the shin below it show as two forms. (A raised kneecap was tried: fingers caught in it.)
           const waist = tailored && !cuff ? .09 * Math.exp(-(((t-.575)/.04)**2)) : 0;
-          const calf = tailored && !cuff ? .12*Math.exp(-(((t-.63)/.085)**2)) : 0;
+          const calf = tailored && !cuff ? .12*Math.exp(-(((t-.73)/.045)**2)) : 0;
           const p = center.clone().addScaledVector(right, radius*(1-waist+calf)*Math.cos(angle))
             .addScaledVector(front, radius*((1-waist+calf)*1.07*Math.sin(angle)-.22*calf));
           // Both sides index the centre seam from back (-6) to front

@@ -1420,14 +1420,12 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const walkFlex = (1 - grip) * (.30 + .16 * Math.max(0, swing) - .05 * Math.max(0, -swing)) + grip * (.26 + .16 * one) + .9 * high;
       const lag = .045 * side * (flat
         ? Math.cos(TAU * phase) * gain : -brisk * level * Math.sin(TAU * phase));
-      if (flat && level > .001) {
-        rotate(upper, Z, -side * .064 * level);
-        upper.updateMatrixWorld(true);
-      }
-      // Arms close to the body and elbows soft, the one over the free leg a little more.
+      // Combine the shoulder's lateral adjustments before updating its subtree.
       const soft = loose * (1 - grip) * idle;
-      if (soft) {
-        rotate(upper, Z, -side * .075 * soft);
+      const hangClear = expressive ? .20 * idle * (1 - seatedWeight) : 0;
+      const lateral = side * (hangClear - (flat && level > .001 ? .064 * level : 0) - .075 * soft);
+      if (lateral) {
+        rotate(upper, Z, lateral);
         upper.updateMatrixWorld(true);
       }
       const aimed = target + (walkTarget - target) * stroll;
@@ -1491,15 +1489,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       reorient(parts.torso, qAim.setFromAxisAngle(tip, .42 * lateral));
     }
     // Turning at the waist (八段錦, trunk rotations): the two spine bones share it.
-    if (spec.twist && spec.run && parts.torso?.parent) {
-      // Jog rotation is small and stays above the pelvis. Convert the world
-      // axis once and refresh the chest once for the following IK targets.
-      parts.torso.parent.getWorldQuaternion(qPar);
-      qInverse.copy(qPar).invert();
-      qDelta.setFromAxisAngle(Y, spec.twist * w).premultiply(qInverse).multiply(qPar);
-      parts.torso.quaternion.premultiply(qDelta);
-      parts.torso.updateMatrixWorld(true);
-    } else if (spec.twist) {
+    if (spec.twist) {
       reorient(parts.abdomen, qAim.setFromAxisAngle(Y, .5 * spec.twist * w));
       reorient(parts.torso, qAim.setFromAxisAngle(Y, .5 * spec.twist * w));
     }
@@ -2422,7 +2412,6 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
         // Activity poses retain the original seated support beneath their own reaches.
         reach.legacySeat=legacySeat;
-        reach.surfaceEligible=!life&&!sat&&!play;
         gait.thighTop(i, reach.target, reach.legacySeat ? 6.8 : 9.5, SEAT_HAND);
         reach.weight = k; reach.wrist = .5;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);

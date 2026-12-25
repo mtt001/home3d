@@ -120,7 +120,7 @@ export function createPlayPose(T,root,parts,legs=null){
   }
   function request(side,goal,weight){
     const s=slots[count++];
-    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.thigh=false;s.surface=false;s.give=false;s.idle=false;s.out=0;
+    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.thigh=false;s.give=false;s.idle=false;s.out=0;
     return s;
   }
   // Fingers towards a target, flattened and tilted down by `tilt` radians.
@@ -246,20 +246,12 @@ export function createPlayPose(T,root,parts,legs=null){
         // Window pull: palm faces the handle, fingers up, closing round it.
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
         s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
-      }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&!r.surfaceEligible&&legs?.thighTop){
-        s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
+      }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&legs?.thighTop){
+        s.goal.addScaledVector(right,r.side==='L'?-6:6);
+        s.goal.y+=2;
         tb.copy(forward);tb.y=.22+1.58*r.weight**8;
         handFrame(s.hand,tb,tc.set(0,-1,0));
         s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=r.wrist||.5;s.out=0;s.thigh=true;
-      }else if(r.style==='rest'&&r.thigh&&r.surfaceEligible&&legs?.thighTop){
-        s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
-        s.goal.y+=r.legacySeat?3.3:0;
-        // Follow the top of the thigh rather than the hanging forearm.
-        legs.thighTop(r.side==='L'?0:1,tb,0,1);
-        legs.thighTop(r.side==='L'?0:1,tc,0,.65);
-        tb.sub(tc).normalize();
-        handFrame(s.hand,tb,tc.set(0,-1,0));
-        s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=Math.PI;s.out=0;s.thigh=true;s.surface=true;
       }else if(r.style==='rest'){
         // Palm flat on a ledge (window sill) or his own thigh, fingers forward.
         s.limit=r.wrist||0;
@@ -322,7 +314,7 @@ export function createPlayPose(T,root,parts,legs=null){
       const s=slots[i],limb=arms.sides[s.side];
       const axis=ta.set(1,0,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
       for(const finger of limb.fingers)if(finger[0])
-        arms.turn(finger[0],wristQ.setFromAxisAngle(axis,(s.surface?.35:.75)*s.weight));
+        arms.turn(finger[0],wristQ.setFromAxisAngle(axis,.75*s.weight));
     }
     if((play.phase==='ready'||play.phase==='throw')&&!play.reaches?.length)
       arms.grip('L',0,2.5,0,0,Math.min(1,play.weight));
@@ -353,15 +345,15 @@ export function createPlayPose(T,root,parts,legs=null){
       const s=slots[i];
       // Near the knee and to the outside of the thigh, elbow well out: nearer the hip the
       // forearm runs through the bent-over waist.
-      if(s.rest)legs.thighTop(giving?1:0,s.goal,10,giving?.88:1).addScaledVector(right,giving?8:-12);
+      if(s.rest)legs.thighTop(0,s.goal,10,giving?.88:1).addScaledVector(right,giving?-10:-12);
       if(s.rest && stroking)s.goal.addScaledVector(forward,3);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.rest && stroking?null:s.contact;opts.elbowOut=s.out;
       if(s.rest && (giving || stroking) && s.weight>0){
         if(giving||petSupport>0){
-          legs.thighTop(giving?1:0,tb,0,1);
-          legs.thighTop(giving?1:0,tc,0,.65);
+          legs.thighTop(0,tb,0,1);
+          legs.thighTop(0,tc,0,.65);
           handFrame(supportQ,tb.sub(tc),tc.set(0,-1,0));
-          legs.thighTop(giving?1:0,supportGoal,giving?11:10,.8).addScaledVector(right,giving?2:-2);
+          legs.thighTop(0,supportGoal,giving?11:10,.8).addScaledVector(right,-2);
           const scale=arms.sides[s.side].palm.getWorldScale(supportDir).x;
           supportGoal.addScaledVector(supportDir.copy(contacts.face).applyQuaternion(supportQ),-scale);
         }
@@ -387,24 +379,12 @@ export function createPlayPose(T,root,parts,legs=null){
         limb.palm.getWorldQuaternion(restQ).slerp(s.hand,s.weight);
         s.hand.copy(restQ);opts.weight=1;opts.contact=contacts.face;
       }
-      if(s.surface && s.weight>0 && s.weight<1){
-        const limb=arms.sides[s.side], w=s.weight, clearance=Math.sin(Math.PI*w)**2;
-        restAt.copy(contacts.face);limb.palm.localToWorld(restAt);
-        s.goal.lerpVectors(restAt,s.goal,w);
-        s.goal.y+=5*clearance;
-        s.goal.addScaledVector(right,(s.side==='L'?1:-1)*5*clearance);
-        limb.palm.getWorldQuaternion(restQ).slerp(s.hand,w);
-        s.hand.copy(restQ);opts.weight=1;opts.contact=contacts.face;
-      }
-      opts.relax=s.thigh?(s.surface?0:s.weight):s.rest&&giving?0:stroking?.48*(s.rest?1-petSupport:1):0;
+      opts.relax=s.thigh?s.weight:s.rest&&giving?0:stroking?.48*(s.rest?1-petSupport:1):0;
       // Keep the free elbow below the shoulder and slightly outside the thigh.
       // A fixed world-space pole avoids changing sides near full reach.
       if(s.rest && giving){
         tc.copy(right).multiplyScalar(-.32).addScaledVector(up,-1).addScaledVector(forward,-.18);
         opts.bend=tc;opts.bendWeight=.8;
-      }else if(s.surface){
-        tc.copy(up).negate().addScaledVector(right,(s.side==='L'?1:-1)*.08).addScaledVector(forward,-.15);
-        opts.bend=tc;opts.bendWeight=.85;
       }else if(s.rest && stroking){
         tc.copy(up).negate().addScaledVector(right,-.25);
         opts.bend=tc;opts.bendWeight=.8;
@@ -412,7 +392,7 @@ export function createPlayPose(T,root,parts,legs=null){
       const fadeLimb=s.rest && giving && s.weight<.1?arms.sides[s.side]:null;
       const fadeBones=fadeLimb?[fadeLimb.arm,fadeLimb.fore,fadeLimb.palm]:null;
       const fadePose=fadeBones?.map(b=>b.quaternion.clone());
-      const seatedPalmY=s.thigh&&!s.surface?s.goal.y+4.1:0;
+      const seatedPalmY=s.thigh?s.goal.y+4.1:0;
       const thighLimb=s.thigh?arms.sides[s.side]:null;
       const thighBase=thighLimb?thighBases[s.side]:null;
       if(thighLimb){
@@ -459,7 +439,7 @@ export function createPlayPose(T,root,parts,legs=null){
           if(thighLimb)resetThigh(thighLimb,thighBase);
           s.error=arms.reachTo(anchor,s.side,opts).error;
         }
-        if(s.thigh&&!s.surface){
+        if(s.thigh){
           for(let n=0;n<4;n++){
             const delta=seatedPalmY-at(limb.palm,line).y;
             if(Math.abs(delta)<.1)break;

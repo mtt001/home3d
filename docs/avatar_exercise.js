@@ -347,26 +347,28 @@ function jog(o,t){
   const breath=Math.sin(t*1.85);
   const back=Math.sin(stride-.24);
   o.run=1;
-  o.pu+=.92-DIMS.rise-1.30*rise;
+  // Extend the supporting leg. The pelvis rises slightly with the
+  // heel roll, keeping the knee soft while the ball stays planted.
+  o.pu+=1.30-DIMS.rise-1.93*rise;
   o.shift=-2.35*Math.sin(stride);
-  o.trunk=.065+.005*rise;
-  o.twist=.085*back;
+  o.trunk=.075+.003*rise;
   o.headUp=-.022;
   o.kneeOut=.035;
   shoulderOf(o,sh);
   for(let i=0;i<2;i++){
     const foot=o.feet[i],hand=o.hands[i];
     foot.s=SIDE[i]*10;
+    foot.f-=1.5;
     if(i===swing){
       // Lift the heel first, pass under the hip and settle on the
       // beat. Never move the grounded shoe to fake a faster cadence.
-      foot.toe=.125*rise*(1.13-phase);
-      foot.u=footU(foot.toe)+3.85*rise;
+      foot.toe=.20*rise*(1.13-phase);
+      foot.u=footU(foot.toe)+5.5*rise;
       foot.f-=4*Math.sin(2*Math.PI*phase)*rise;
     }
     // Arc about the shoulder rather than pumping the wrists in a
     // straight line. The leading knee and opposite arm travel together.
-    const arc=-SIDE[i]*(.46+.015*breath)*back;
+    const arc=-SIDE[i]*(.326+.015*breath)*back;
     const fore=arc+.045*SIDE[i]*Math.cos(stride-.24);
     hand.s=SIDE[i]*(18.6-4.9*arc)+o.shift*.7;
     hand.f=sh.f+25.5*Math.sin(arc)+28.1*Math.cos(fore);
