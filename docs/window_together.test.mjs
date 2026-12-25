@@ -80,3 +80,13 @@ test('the window is reachable from every seat, just up from it, and from the flo
     assert.ok(Math.hypot(path.at(-1).x-goal.x,path.at(-1).y-goal.y)<=45,name+' stops short');
   }
 });
+
+test('a dog put down in the nook by the daybed still comes to the window',{skip},async()=>{
+  const w=await world();
+  for(const [id,x,y] of [['狗-1',827,190],['狗-2',835,300]]){
+    const t={};w.brain.playHold(id,0,'stand',false,t);w.brain.playCarry(t,{x,y});w.brain.playEnd(t);
+  }
+  w.view.begin();assert.equal(w.view.count,2);
+  run(w,'walk',10);
+  for(const p of PLACES){const d=dog(w,p.id),to=g.plan(p.along,p.inset);assert.ok(Math.hypot(d.x-to.x,d.y-to.y)<12,p.id+' at '+Math.round(d.x)+','+Math.round(d.y));}
+});
