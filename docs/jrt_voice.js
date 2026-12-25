@@ -14,7 +14,7 @@ export function installVoice(ui) {
   const button = document.createElement('button');
   button.type = 'button';
   const test = document.createElement('button');
-  test.type = 'button'; test.textContent = '🐶 測試叫聲'; test.className = 'bark-test';
+  test.type = 'button'; test.textContent = '🐶 測試叫聲'; test.className = 'bark-test'; test.setAttribute('aria-label', '測試叫聲');
   ui.append(button, test);
   // On by default (owner 12/21). Browsers only allow sound after a tap, so the
   // first tap anywhere on the page unlocks audio; nothing plays before that.
@@ -25,80 +25,80 @@ export function installVoice(ui) {
   let active = new Set();
   let last = -Infinity;
   const cancel = () => { for (const node of active) { try { node.stop(); } catch {} } active.clear(); };
-  let roughCurve = null;
-  // A real recording (owner 12/21: the synthesised bark sounded strange). CC0 "dog barking mono"
-  // by Brandon Morris, OpenGameArt; four separate barks, trimmed by offset. Synth is the fallback.
-  const BARKS = [[0, .215], [.505, .235], [1.105, .19], [1.67, .27]];
-  // More voices (owner 12/21: 「there should be different kind of dog bark」), CC0, see LICENSES.md:
-  // a play growl for tug, a contented grunt when petted, an eager whine while waiting for the throw.
+  // Owner-selected recordings. Each bark file contains one or two complete barks.
+  const BARK = {
+    maji: ['maji-single.mp3', 'maji-double-1.mp3', 'maji-double-2.mp3'],
+    sara: ['sara-single.mp3', 'sara-double.mp3']
+  };
+  const EXTRA = {
+    pant: ['pant.mp3', 'pant-2.mp3', 'pant-3.mp3'],
+    squeak: ['squeak.mp3', 'squeak-41.mp3', 'squeak-42.mp3', 'squeak-43.mp3', 'squeak-44.mp3', 'squeak-45.mp3', 'squeak-46.mp3', 'squeak-48.mp3']
+  };
+  const previous = {};
+  const choose = (action) => {
+    const options = EXTRA[action].filter(file => buffers.has(file) && file !== previous[action]);
+    if (!options.length) return null;
+    return options[Math.min(options.length - 1, Math.floor(Math.random() * options.length))];
+  };
+  const BARK_LEVEL = { 'maji-single.mp3': .72, 'maji-double-1.mp3': .55, 'maji-double-2.mp3': .42, 'sara-single.mp3': .65, 'sara-double.mp3': .85 };
+  // Attenuation from decoded mean levels, measured without playback. Never boost.
+  const EXTRA_LEVEL = {
+    'pant.mp3': .50, 'pant-2.mp3': .22, 'pant-3.mp3': .22,
+    'squeak.mp3': .44, 'squeak-41.mp3': .66, 'squeak-42.mp3': .14,
+    'squeak-43.mp3': .89, 'squeak-44.mp3': .70, 'squeak-45.mp3': .86,
+    'squeak-46.mp3': .73, 'squeak-48.mp3': .72
+  };
   const VOICES = { tug: [[0, .62]], pet: [[.74, .6]], ready: [[1.46, .75], [2.33, .99]] };
   const LEVEL = { tug: .7, pet: .55, ready: .5 };
-  let sample = null, voices = null, take = 0, whine = 0;
+  const buffers = new Map();
+  let whine = 0, majiDouble = 0, turn = 0;
   const loading = new Set();
-  const load = (file, done) => {
-    if (loading.has(file) || !context?.decodeAudioData || typeof fetch !== 'function') return;
+  const load = (file) => {
+    if (buffers.has(file) || loading.has(file) || !context?.decodeAudioData || typeof fetch !== 'function') return;
     loading.add(file);
     let url = './assets/' + file;
     try { url = new URL('./assets/' + file, import.meta.url).href; } catch {}
     fetch(url).then((r) => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
       .then((data) => new Promise((ok, no) => { const p = context.decodeAudioData(data, ok, no); p?.then?.(ok, no); }))
-      .then(done).catch(() => loading.delete(file));
+      .then((buffer) => buffers.set(file, buffer)).catch(() => {}).finally(() => loading.delete(file));
   };
   const loadSample = () => {
-    load('dog_bark.mp3', (buffer) => { sample = buffer; });
-    load('dog_voices.mp3', (buffer) => { voices = buffer; });
+    for (const file of [...BARK.maji, ...BARK.sara, 'dog_voices.mp3', ...Object.values(EXTRA).flat()]) load(file);
   };
-  const play = (buffer, start, [at, length], tone, level) => {
+  const play = (buffer, start, [at, length], tone, level, fade = false) => {
     const src = context.createBufferSource(), gain = context.createGain();
-    src.buffer = buffer; src.playbackRate.value = tone; gain.gain.value = level;
+    src.buffer = buffer; src.playbackRate.value = tone;
+    if (fade) {
+      // Fade within the decoded audio, including the short pant excerpt.
+      const duration = length / tone;
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(level, start + Math.min(.012, duration / 4));
+      gain.gain.setValueAtTime(level, start + Math.max(duration / 2, duration - .04));
+      gain.gain.linearRampToValueAtTime(0, start + duration);
+    } else gain.gain.value = level;
     src.connect(gain); gain.connect(context.destination);
     src.onended = () => active.delete(src); active.add(src);
     src.start(start, at, length);
   };
-  const yap = (start, tone = 1, loud = 1) => {
-    const ctx = context, dur = .15 + Math.random() * .03;
-    if (sample) {
-      play(sample, start, BARKS[take++ % BARKS.length], tone, .95 * loud);
-      return;
-    }
-    roughCurve ||= (() => { const c = new Float32Array(1024); for (let n = 0; n < 1024; n++) { const x = n / 511.5 - 1; c[n] = Math.tanh(3.2 * x); } return c; })();
-    const voice = ctx.createOscillator(), sub = ctx.createOscillator(), subGain = ctx.createGain();
-    const shaper = ctx.createWaveShaper(), f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), f1g = ctx.createGain(), f2g = ctx.createGain();
-    const air = ctx.createBufferSource(), airGain = ctx.createGain(), airBand = ctx.createBiquadFilter(), out = ctx.createGain(), low = ctx.createBiquadFilter();
-    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * .2), ctx.sampleRate), data = buffer.getChannelData(0);
-    for (let n = 0; n < data.length; n++) data[n] = Math.random() * 2 - 1;
-    const base = 560 * tone * (.95 + Math.random() * .1);
-    voice.type = 'sawtooth'; sub.type = 'square';
-    // 「ar-f」: quick rise, short hold, then a falling tail.
-    voice.frequency.setValueAtTime(base * .78, start);
-    voice.frequency.exponentialRampToValueAtTime(base * 1.28, start + .035);
-    voice.frequency.exponentialRampToValueAtTime(base * .72, start + dur);
-    sub.frequency.setValueAtTime(base * .39, start);
-    sub.frequency.exponentialRampToValueAtTime(base * .64, start + .035);
-    sub.frequency.exponentialRampToValueAtTime(base * .36, start + dur);
-    subGain.gain.value = .35;
-    shaper.curve = roughCurve;
-    f1.type = 'bandpass'; f1.frequency.value = 1050 * tone; f1.Q.value = 2.2; f1g.gain.value = 1;
-    f2.type = 'bandpass'; f2.frequency.value = 2500 * tone; f2.Q.value = 3; f2g.gain.value = .55;
-    low.type = 'lowpass'; low.frequency.value = 5200;
-    air.buffer = buffer; airBand.type = 'bandpass'; airBand.frequency.value = 1800; airBand.Q.value = .9; airGain.gain.value = .22;
-    out.gain.setValueAtTime(.0001, start);
-    out.gain.exponentialRampToValueAtTime(.55 * loud, start + .008);
-    out.gain.setValueAtTime(.55 * loud, start + .05);
-    out.gain.exponentialRampToValueAtTime(.0001, start + dur);
-    voice.connect(shaper); sub.connect(subGain).connect(shaper);
-    shaper.connect(f1).connect(f1g).connect(low); shaper.connect(f2).connect(f2g).connect(low);
-    air.connect(airBand).connect(airGain).connect(low);
-    low.connect(out).connect(ctx.destination);
-    for (const node of [voice, sub, air]) { active.add(node); node.onended = () => active.delete(node); node.start(start); node.stop(start + dur + .02); }
+  const whole = (file, start, level, limit = Infinity) => {
+    const buffer = buffers.get(file);
+    const length = Math.min(buffer.duration, limit);
+    play(buffer, start, [0, length], 1, level, true);
+    return length;
   };
+  const notify = () => window.dispatchEvent?.(new Event('home3d:voice-status'));
   const paint = () => {
     button.textContent = wanted ? '🔊 叫聲開' : '🔇 叫聲關';
     button.setAttribute('aria-pressed', String(wanted));
     button.setAttribute('aria-label', wanted ? '關閉狗叫聲' : '開啟狗叫聲');
+    notify();
   };
   const remember = () => { try { globalThis.localStorage?.setItem('home3d.bark', wanted ? 'on' : 'off'); } catch {} };
-  const disable = () => { enabled = false; wanted = false; cancel(); paint(); remember(); };
+  let testRevision = 0;
+  const resetTest = () => {
+    testRevision++; clearTimeout(test.timer); test.textContent = '🐶 測試叫聲'; notify();
+  };
+  const disable = () => { resetTest(); enabled = false; wanted = false; cancel(); paint(); remember(); };
   paint();
   // iPad: Web Audio follows the ringer switch unless the page asks for playback.
   const unlock = async () => {
@@ -106,27 +106,36 @@ export function installVoice(ui) {
     if (!AC) return false;
     // Keep the mic's play-and-record session while voice commands listen.
     try { const session = globalThis.navigator?.audioSession; if (session && session.type !== 'play-and-record') session.type = 'playback'; } catch {}
-    try { context ||= new AC(); await context.resume(); } catch { return false; }
+    try { context ||= new AC(); if (context.state !== 'running') await context.resume(); } catch { return false; }
     loadSample();
     return true;
   };
   const onGesture = async () => {
-    if (!wanted || enabled && context?.state === 'running') return;
+    if (enabled && context?.state === 'running') { loadSample(); return; }
     if (await unlock() && wanted && context?.state === 'running') enabled = true;
   };
   // A tap is a user activation, so this always unlocks audio first, then barks.
   const onTest = async () => {
-    if (!wanted) { wanted = true; paint(); remember(); }
-    if (await unlock() && context?.state === 'running') enabled = true;
+    const revision = ++testRevision;
+    if (!wanted) {
+      test.textContent = '🔇 叫聲已關閉：請先開啟叫聲'; notify();
+      clearTimeout(test.timer); test.timer = setTimeout(() => { test.textContent = '🐶 測試叫聲'; notify(); }, 2500);
+      return;
+    }
+    const unlocked = await unlock();
+    if (revision !== testRevision || !wanted) return;
+    if (unlocked && context?.state === 'running') enabled = true;
     const detail = { id: '狗-1', action: 'bark', manual: true, result: { played: false, reason: '' } };
     cue({ detail });
     test.textContent = detail.result.played ? '🐶 汪汪汪！' : '🔇 ' + (detail.result.reason || '沒有聲音');
-    clearTimeout(test.timer); test.timer = setTimeout(() => { test.textContent = '🐶 測試叫聲'; }, 2500);
+    notify();
+    clearTimeout(test.timer); test.timer = setTimeout(() => { test.textContent = '🐶 測試叫聲'; notify(); }, 2500);
   };
   const onVisibility = () => { if (document.hidden) cancel(); };
   const onMute = () => { if (enabled) cancel(); };
   const onClick = async () => {
     if (enabled || wanted && context?.state === 'running') { disable(); return; }
+    resetTest();
     if (!await unlock()) return;
     wanted = enabled = true; paint(); remember();
   };
@@ -138,47 +147,49 @@ export function installVoice(ui) {
     if (!enabled || !context) return answer(false, '聲音還沒開：先點一下畫面，再說一次');
     if (context.state !== 'running') { context.resume?.().catch(() => {}); return answer(false, '聲音被系統暫停：點一下畫面後再試'); }
     if (document.hidden || !CUES.has(action) || !/[12]$/.test(String(id))) return answer(false, '這個動作沒有叫聲');
-    const now = performance.now(); if (action !== 'bark' && now - last < 420) return answer(false, '剛叫過'); last = now;
-    answer(true);
+    if (action === 'bow') return answer(false, '這個動作沒有錄音');
     const second = /2$/.test(String(id));
-    if (voices && VOICES[action]) {
+    const barkFiles = second ? BARK.sara : BARK.maji;
+    const single = barkFiles[0];
+    const double = second ? barkFiles[1] : barkFiles[1 + majiDouble % 2];
+    const count = action === 'bark' ? Math.max(1, Math.min(3, Math.trunc(times) || 1))
+      : action === 'invite' || action === 'chase' ? (turn % 2 ? 1 : 2) : 1;
+    const extra = EXTRA[action] ? choose(action) : null;
+    if (EXTRA[action] && !extra) return answer(false, '沒有可用且不同於上一段的錄音');
+    const required = VOICES[action] ? ['dog_voices.mp3']
+      : EXTRA[action] ? [extra]
+      : count === 1 ? [single] : count === 2 ? [double] : [double, single];
+    if (required.some(file => !buffers.has(file))) return answer(false, '聲音錄音尚未載入');
+    // Include the scheduling offset, playback rate and the gap before a third bark.
+    const duration = VOICES[action] ? VOICES[action][whine % VOICES[action].length][1] / (second ? 1.15 : 1)
+      : EXTRA[action] ? Math.min(buffers.get(extra).duration, action === 'pant' ? 1.55 : Infinity)
+      : count === 3 ? buffers.get(double).duration + .12 + buffers.get(single).duration
+      : buffers.get(count === 2 ? double : single).duration;
+    const wall = +clock() + 8 * 3600000;
+    const end = new Date(wall);
+    end.setUTCHours(21, 0, 0, 0);
+    if (wall + (duration + .01) * 1000 >= +end) return answer(false, '🌙 聲音將跨越 21:00 安靜時間');
+    const now = performance.now(); if (action !== 'bark' && now - last < 420) return answer(false, '剛叫過'); last = now;
+    if (VOICES[action]) {
       const clips = VOICES[action];
-      play(voices, context.currentTime + .01, clips[whine++ % clips.length], second ? 1.15 : 1, LEVEL[action]);
-      return;
-    }
-    const squeak=action==='squeak', pant=action==='pant';
-    const huff = pant || action === 'bow' || action === 'pet';
-    const bursts = action==='bark'?3:squeak?1:pant?2:action==='invite' ? 2 : action==='chase' ? 1 : second && !huff ? 2 : 1;
-    const pitch = action==='bark'?225:squeak?810:action==='invite' ? 235 : action==='chase' ? 265 : action==='call' ? 210 : 165;
-    // Real barks: a Jack Russell 「汪」 is a short, bright, rough burst around 550–750 Hz with
-    // vocal formants near 1 and 2.4 kHz (owner 12/21: the old low sawtooth sounded strange).
-    if (!huff && !squeak) {
-      const count = action === 'bark' ? times : bursts;
-      for (let i = 0; i < count; i++) {
-        const gap = action === 'bark' ? .3 : action === 'invite' ? .2 : .16;
-        yap(context.currentTime + .01 + i * (gap + Math.random() * .04), (second ? 1.18 : 1) * (1 - .04 * i), action === 'bark' ? 1 : .8);
+      play(buffers.get('dog_voices.mp3'), context.currentTime + .01, clips[whine++ % clips.length], second ? 1.15 : 1, LEVEL[action]);
+    } else if (EXTRA[action]) {
+      const file = extra;
+      whole(file, context.currentTime + .01, EXTRA_LEVEL[file], action === 'pant' ? 1.55 : Infinity);
+      previous[action] = file;
+    } else {
+      const start = context.currentTime + .01;
+      if (count === 1) whole(single, start, BARK_LEVEL[single]);
+      else {
+        const length = whole(double, start, BARK_LEVEL[double]);
+        if (!second) majiDouble++;
+        if (count === 3) whole(single, start + length + .12, BARK_LEVEL[single]);
       }
-      return;
+      if (action === 'invite' || action === 'chase') turn++;
     }
-    for (let i = 0; i < bursts; i++) {
-      const start = context.currentTime + i * (action==='invite' ? .19 : action==='bark' ? .24 : .13);
-      const osc = context.createOscillator(), gain = context.createGain(), filter = context.createBiquadFilter();
-      const noise = context.createBufferSource(), noiseGain = context.createGain();
-      const buffer = context.createBuffer(1, Math.floor(context.sampleRate * 0.15), context.sampleRate);
-      const data = buffer.getChannelData(0); for (let n = 0; n < data.length; n++) data[n] = Math.random() * 2 - 1;
-      noise.buffer = buffer; filter.type = 'lowpass'; filter.frequency.value = squeak?2900:pant?1080:huff?750:1500;
-      osc.type = squeak?'sine':huff?'sine':'sawtooth'; osc.frequency.setValueAtTime((huff ? 95 : pitch*(1-.12*i)) * (second ? 1.32 : 1), start);
-      osc.frequency.exponentialRampToValueAtTime(squeak?1560:(second?430:320)*(huff?.45:.94+Math.random()*.12),start+.022);
-      osc.frequency.exponentialRampToValueAtTime(squeak?640:second?155:110, start + 0.15);
-      // Loud enough to hear over the room on an iPad speaker (was 0.065 peak, 0.1 s).
-      gain.gain.setValueAtTime(0.0001, start); gain.gain.exponentialRampToValueAtTime(pant?.05:squeak?.11:huff?.12:.34, start + 0.012); gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
-      noiseGain.gain.value = squeak?.04:pant?2.6:huff?1.7:.52;
-      osc.connect(filter).connect(gain).connect(context.destination); noise.connect(noiseGain).connect(filter);
-      active.add(osc); active.add(noise); osc.onended = () => active.delete(osc); noise.onended = () => active.delete(noise);
-      osc.start(start); osc.stop(start + 0.165); noise.start(start); noise.stop(start + 0.14);
-    }
+    answer(true);
   };
   button.addEventListener('click', onClick); test.addEventListener('click', onTest); window.addEventListener('home3d:dog-cue', cue);
   for (const type of GESTURES) document.addEventListener(type, onGesture, true); document.addEventListener('visibilitychange', onVisibility); window.addEventListener('mute', onMute);
-  return () => { enabled = false; cancel(); button.removeEventListener('click', onClick); window.removeEventListener('home3d:dog-cue', cue); for (const type of GESTURES) document.removeEventListener(type, onGesture, true); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('mute', onMute); button.remove(); context?.close(); };
+  return () => { testRevision++; clearTimeout(test.timer); enabled = false; cancel(); button.removeEventListener('click', onClick); window.removeEventListener('home3d:dog-cue', cue); for (const type of GESTURES) document.removeEventListener(type, onGesture, true); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('mute', onMute); test.removeEventListener('click', onTest); test.remove(); button.remove(); context?.close(); };
 }
