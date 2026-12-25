@@ -228,6 +228,7 @@ function framing(point,yaw,clip,dislike) {
 export function createFormView() {
   let mode='auto', side=0, blend=0, angle=0, turning=0, flat=0, ahead=0;
   let arc=0, split=0, high=0, chosen='', cut=false;
+  let rendered=null, renderedZoom=1;
   let lastView=null, lastOrbit='', lastOriginal=null, lastInput=null, blockedTime=0, buttonPending=false, viewerMove='', viewerTaken=false, cachedBoxes=[], boxSource=null;
   // The furniture correction: chosen, then eased twice so it starts and ends gently.
   const none=()=>({turn:0,reach:1,rise:0});
@@ -250,7 +251,7 @@ export function createFormView() {
   function reset(){
     side=blend=flat=ahead=split=high=0;
     chosen=''; goal=none(); mid=none(); now=none();
-    lastView=null; lastOrbit=''; lastOriginal=null; lastInput=null; blockedTime=0; viewerMove=''; viewerTaken=false; cachedBoxes=[]; boxSource=null;
+    rendered=null; renderedZoom=1; lastView=null; lastOrbit=''; lastOriginal=null; lastInput=null; blockedTime=0; buttonPending=false; viewerMove=''; viewerTaken=false; cachedBoxes=[]; boxSource=null;
   }
   function setMode(value) {
     if (['auto','side','coach','front','follow'].includes(value) && value!==mode) { mode=value; buttonPending=true; blockedTime=0; }
@@ -321,7 +322,7 @@ export function createFormView() {
     // Always yield to an explicit orbit, pan or zoom.
     const steered=!!orbit&&(orbit.yaw||orbit.pitch||orbit.panX||orbit.panY||orbit.scale!==1);
     if (viewerMove!==state?.move) { viewerMove=state?.move; viewerTaken=false; }
-    if (steered) viewerTaken=true;
+    if (steered) { viewerTaken=true; buttonPending=false; blockedTime=0; }
     const low=state?.pose?.hands?.some(h=>h.floor>0);
     // A boom that is short only by the zoom the viewer chose earlier (orbit.kept) is their choice too.
     const cramped=low && !steered && Math.hypot(normal.dx,normal.dz)*Math.max(1,orbit?.kept??1)<260;
@@ -524,7 +525,10 @@ export function createFormView() {
              desired.y>b.min.y && desired.y<b.max.y && desired.dz+(origin?.z??0)>b.min.z && desired.dz+(origin?.z??0)<b.max.z)){
           Object.assign(result,desired);cut=true;blockedTime=0;buttonPending=false;
         } else Object.assign(result,base);
-      } else blockedTime=0;
+      } else {
+        blockedTime=0;
+        if(Math.hypot(desired.dx-result.dx,desired.y-result.y,desired.dz-result.dz)<1) buttonPending=false;
+      }
     }
     // When a cabinet hides the mat during an automatic move, try a nearby
     // lens position within the same travel budget. Leave steered shots alone.
@@ -617,13 +621,21 @@ export function createFormView() {
       }
     }
     lastView={...result};lastOrbit=input;lastInput={...orbit};
+    let output=result;
     if(zoom!==1){
       const dx=(result.dx-result.targetX)/zoom, dz=(result.dz-result.targetZ)/zoom;
       const share=clip({x:point.x+result.targetX,y:point.y+result.targetZ},dx,dz,true);
-      return {...result,dx:result.targetX+dx*share,dz:result.targetZ+dz*share,
+      output={...result,dx:result.targetX+dx*share,dz:result.targetZ+dz*share,
         y:result.targetY+(result.y-result.targetY)/zoom};
     }
-    return result;
+    // Enforce the travel budget in rendered centimetres after zoom.
+    if(zoom!==1 && rendered && !still && !cut && zoom===renderedZoom){
+      const dx=output.dx-rendered.dx,dy=output.y-rendered.y,dz=output.dz-rendered.dz;
+      const d=Math.hypot(dx,dy,dz), k=d?Math.min(1,300*elapsed/d):1;
+      output.dx=rendered.dx+dx*k;output.y=rendered.y+dy*k;output.dz=rendered.dz+dz*k;
+    }
+    rendered={...output};renderedZoom=zoom;
+    return output;
   }
   return {frame,reset,setMode,get mode(){return mode;},get cut(){return cut;}};
 }

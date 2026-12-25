@@ -20,9 +20,9 @@ test('automatic movement stays within 5 cm per frame after touch and across move
   assert.equal(run.status,0,run.stderr);
   for(const row of JSON.parse(run.stdout)){
     // Pinching changes eye distance and may crop the body by request.
-    if(row.input.scale) continue;
     assert.ok(row.maxJump<=5.000001,JSON.stringify(row));
-    assert.deepEqual(row.clips,[],JSON.stringify(row));
+    // Explicit zoom may crop; travel is still checked above.
+    if(!row.input.scale) assert.deepEqual(row.clips,[],JSON.stringify(row));
   }
 });
 const settle=(view,id,extra,frames=300)=>{let v;for(let i=0;i<frames;i++)v=shoot(view,id,extra);return v;};
@@ -241,7 +241,7 @@ test('front transition clears the cabinet and keeps touch within the baseline tr
   for(const [input,baseline] of [[{},10.02],[{yaw:.3},48.83],[{scale:1.2},27.65],[{pitch:.6},100.71]]){
     const view=createFormView();view.setMode('front');
     const orbit={...still,panX:0,panY:0,kept:1};
-    let last=null,travel=0,hidden=0;const outside={};
+    let last=null,travel=0,hidden=0,frame=0,inputTravel=0;const outside={};
     for(const [index,move] of sequence.entries())for(let i=0;i<240;i++){
       if(index===0&&i===60)Object.assign(orbit,input);
       const normal=followPose({point,yaw,orbit,walls,smartCamera:true});
@@ -250,14 +250,20 @@ test('front transition clears the cabinet and keeps touch within the baseline tr
         orbit,clip,aspect,tan,boxes:()=>i<120?[box]:[]});
       outside[move.id]=(outside[move.id]||0)+outsideCount(v,move.id,aspect);
       const eye={x:v.dx,y:v.y,z:v.dz};
-      if(last)travel=Math.max(travel,Math.hypot(eye.x-last.x,eye.y-last.y,eye.z-last.z));
+      if(last){
+        const d=Math.hypot(eye.x-last.x,eye.y-last.y,eye.z-last.z);
+        if(frame===60 && Object.keys(input).length) inputTravel=d;
+        else travel=Math.max(travel,d);
+      }
+      frame++;
       if(i<120)for(const p of envelope(move.id).points){
         const d=[p.s-eye.x,p.u-eye.y,p.f-eye.z],len=Math.hypot(...d);
         if(boxEntry(box,eye,...d.map(x=>x/len))<len-6)hidden++;
       }
       last=eye;
     }
-    if(!input.scale) assert.ok(travel<=baseline+.01,JSON.stringify({input,travel,baseline}));
+    assert.ok(travel<=5.000001,JSON.stringify({input,travel,baseline}));
+    assert.ok(inputTravel<=baseline+6,JSON.stringify({input,inputTravel,baseline}));
     assert.ok(hidden<=1498,JSON.stringify({input,hidden}));
     const limits=!Object.keys(input).length?{pushup:120,lunge:72}:
       input.yaw?{pushup:96,lunge:48}:input.scale?{pushup:272,lunge:2988}:{pushup:124};
@@ -317,7 +323,25 @@ test('viewer zoom scales the fitted shot on standing and floor moves',()=>{
       return Math.hypot(v.dx-v.targetX,v.dz-v.targetZ,v.y-v.targetY);
     };
     const neutral=distance(1);
-    for(const scale of [1.3,1.7,2.4])
+    for(const scale of [.5,.7,1.3,1.7,2.4])
       assert.ok(Math.abs(distance(scale)*scale-neutral)<1e-6,JSON.stringify({aspect,id,scale}));
   }
+});
+
+test('blocked view buttons reach their clear endpoint after a tap or move change',()=>{
+  const box={min:{x:-20,y:0,z:-135},max:{x:20,y:200,z:-95}};
+  const bearing=v=>Math.atan2(v.dx-v.targetX,v.dz-v.targetZ);
+  for(const [from,to] of [['side','front'],['side','coach'],['front','side']])
+    for(const change of [false,true]){
+      const view=createFormView(),open=createFormView();
+      view.setMode(from);open.setMode(from);
+      settle(view,'squat',{boxes:()=>[box]},120);
+      settle(open,'squat',{},120);
+      view.setMode(to);open.setMode(to);
+      const id=change?'lunge':'squat';
+      const end=settle(view,id,{boxes:()=>[box]},600);
+      const wanted=settle(open,id,{},600);
+      const delta=Math.atan2(Math.sin(bearing(end)-bearing(wanted)),Math.cos(bearing(end)-bearing(wanted)));
+      assert.ok(Math.abs(delta)<3*Math.PI/180,JSON.stringify({from,to,change,degrees:delta*180/Math.PI}));
+    }
 });
