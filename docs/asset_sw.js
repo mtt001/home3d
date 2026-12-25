@@ -130,7 +130,9 @@ function references(text,from,packed){
     }
     if(url.startsWith(scope)||url.startsWith(THREE_URL))found.add(url);
   };
-  for(const m of text.matchAll(LITERAL))add(m[2]);
+  // In the library only imports count: its comments name files that do not exist ('textures/texture.png'),
+  // and unpkg answers those without CORS, which looks like a broken line and would drop the whole copy.
+  if(!from.startsWith(THREE_URL))for(const m of text.matchAll(LITERAL))add(m[2]);
   for(const m of text.matchAll(IMPORTS))add(m[2]);
   return found;
 }
@@ -221,7 +223,8 @@ async function unknown(id){
 }
 // Retry a stale edge without withholding its answer forever. Only retry after a successful response.
 async function retryEdge(request,response,modified){
-  for(let n=0;n<3&&farApart(modified,stampOf(response));n++){
+  // Asking again helps only against an older file; a newer one will not turn old.
+  for(let n=0;n<3&&farApart(modified,stampOf(response))&&stampOf(response)<modified;n++){
     await pause(750);
     try{
       const next=await within(fetch(request,{cache:'no-cache'}),250);
@@ -286,7 +289,7 @@ async function file(event){
       await pin(event.resultingClientId,entry.sha,entry.builtAt,entry.modified);
     copy=entry?.sha!=='?'?await complete(entry?.sha):null;
   }catch{}
-  if(entry?.sha==='?')uncertain.add(id);
+  if(entry?.sha==='?'&&!pending.has(id))uncertain.add(id);   // pending: its build is about to be known
   const hit=await saved(copy,request.url);
   if(hit)return hit;
   const library=request.url.startsWith(THREE_URL);
@@ -299,7 +302,7 @@ async function file(event){
   }
   if(!library&&entry&&entry.sha!=='?'&&farApart(entry.modified,stampOf(response))){
     response=await retryEdge(request,response,entry.modified);
-    if(farApart(entry.modified,stampOf(response)))await unknown(id);
+    if(!copy&&farApart(entry.modified,stampOf(response)))await unknown(id);
   }
   // No response is refused merely because another edge reports a different build.
   return response;

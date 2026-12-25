@@ -44,7 +44,11 @@ function browser({quota=Infinity}={}){
     if(!state.online||state.down?.(href))throw TypeError('Failed to fetch');
     state.log.push({href,cache:init.cache});
     let response;
-    if(href.startsWith(lib))response=new Response('three '+href.slice(lib.length)+(href.endsWith('OrbitControls.js')?" from 'three'":''));
+    if(href.startsWith(lib)){
+      // unpkg answers a missing file without CORS: the browser reports a failed fetch, not a 404.
+      if(!/\.js$/.test(href))throw TypeError('Failed to fetch');
+      response=new Response('three '+href.slice(lib.length)+(href.endsWith('OrbitControls.js')?" from 'three'; // e.g. '../textures/texture.png'":''));
+    }
     else{
       let path=bare(href).slice(scope.length)||'./';
       if(path==='index.html')path='./';
