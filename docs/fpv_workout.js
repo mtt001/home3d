@@ -356,7 +356,7 @@ export function createFormView() {
       cachedBoxes=standing();
       const found=choose({point,yaw,orbit,clip,aspect,origin,boxes:cachedBoxes,dogs,tan},state.move,
         fresh?[side,-side]:[side]);
-      chosen=key; side=found.side; goal={turn:found.turn,reach:found.reach,rise:found.rise};
+      chosen=key; side=found.side; goal=buttonPending ? none() : {turn:found.turn,reach:found.reach,rise:found.rise};
       // Nothing is on screen yet: the way in eases by itself.
       if (fresh) { mid={...goal}; now={...goal}; }
     }
@@ -524,7 +524,7 @@ export function createFormView() {
           ViewChoice.boxEntry(b,start,dx/length,dy/length,dz/length)<length);
         const end={x:desired.dx+(origin?.x??0),y:desired.y,z:desired.dz+(origin?.z??0)};
         const inside=cachedBoxes.some(b=>end.x>b.min.x&&end.x<b.max.x&&end.y>b.min.y&&end.y<b.max.y&&end.z>b.min.z&&end.z<b.max.z);
-        if(blockedTime>=.3 && crosses && !inside){
+        if(blockedTime>=2 && crosses && !inside){
           Object.assign(result,desired);cut=true;buttonPending=false;blockedTime=0;
         }
       }
