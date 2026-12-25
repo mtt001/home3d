@@ -542,3 +542,40 @@ test('a gesture before lazy loading initializes audio for midnight without anoth
     assert.ok(sound.boom());sound.release();assert.equal(sound.boom(),false,'closed after show');
   }finally{sound?.dispose();globalThis.document=oldDoc;globalThis.window=oldWin;}
 });
+
+test('explicit fireworks gathers from autonomous life and an unoccupied first-person view',()=>{
+  for(const scene of [null,undefined,'tv','sleep','read','eat','wash','balcony','desk']){
+    const w=world({active:true,scene});
+    w.show.play({done(){}});
+    for(let i=0;i<100;i++)w.show.tick(.05,eve('14:00:00'));
+    assert.equal(w.log.filter(x=>x==='together').length,1,String(scene));
+    assert.equal(w.lean.phase,'look',String(scene));
+    w.show.dispose();
+  }
+});
+test('a new busy activity interrupts fireworks gathering without a retry',()=>{
+  const play={manual:false},w=world({scene:null,play});
+  w.show.play({done(){}});
+  play.manual=true;
+  for(let i=0;i<100;i++)w.show.tick(.05,eve('14:00:00'));
+  play.manual=false;
+  for(let i=0;i<100;i++)w.show.tick(.05,eve('14:00:00'));
+  assert.equal(w.log.filter(x=>x==='together').length,1);
+  w.show.stop();
+  assert.ok(!w.log.includes('close'));
+});
+test('a failed approach resumes autonomous life without issuing an owner command',()=>{
+  const w=world({scene:'read'}),enter=w.host.homeTogether;
+  let attempts=0,resumes=0,failed;
+  w.fpv.resumeAutonomous=()=>{resumes++;w.fpv.ownerScene='read';};
+  w.host.homeTogether=()=>{
+    if(++attempts===1){w.fpv.ownerScene=null;return failed={state:'running'};}
+    return enter();
+  };
+  w.show.play({done(){}});
+  failed.state='fail';
+  for(let i=0;i<100;i++)w.show.tick(.05,eve('14:00:00'));
+  assert.equal(resumes,1);assert.ok(attempts>=2);
+  assert.ok(!w.log.some(x=>x.startsWith('scene:')));
+  w.show.dispose();
+});

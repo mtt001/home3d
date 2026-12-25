@@ -241,8 +241,8 @@ function createSign(host,doc){
   };
 }
 
-const HIS_OWN=[null,undefined,'tv','coffee','sleep','brush'];   // what the timetable has him doing
-const DEMO_IDLE=[...HIS_OWN,'read','pad','music','desk'];
+// Automatic night entry yields to ongoing activities. A daytime menu request explicitly asks for the show.
+const LIVE_RESTING=[null,undefined,'tv','coffee','sleep','brush'];
 const BACK_LABEL='主人 → 回到剛才的事';
 
 /**
@@ -301,7 +301,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   }
   // He goes to the window and the dogs come to his feet: the page's own 一起看窗外.
   function gather(){
-    if(ownerRequestActive(host)||fpv.walkPath||(fpv.active&&!fpv.ownerScene&&!ctx.autonomousPlay?.())||(mode==='live'&&clock-touched<=15)||ctx.busy?.()||!lean()||lean().busy||!host.homeTogether)return;
+    if(ownerRequestActive(host)||fpv.walkPath||(mode==='live'&&fpv.active&&!fpv.ownerScene&&!ctx.autonomousPlay?.())||(mode==='live'&&clock-touched<=15)||ctx.busy?.()||!lean()||lean().busy||!host.homeTogether)return;
     // A game the dogs invited themselves to can give way. A ticketed game
     // remains busy, as do care, workouts and navigation.
     if(ctx.autonomousPlay?.())ctx.yieldAutonomousPlay?.();
@@ -309,7 +309,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     approachScene=fpv.ownerScene;
     request=host.homeTogether({standOnly:true,newYearGather:true});
     if(request?.state==='fail'&&approachScene&&!ownerRequestActive(host)&&!fpv.ownerScene)
-      fpv.startScene?.(approachScene,BACK_LABEL);
+      fpv.resumeAutonomous?.();
     gathered=request?.state!=='fail';arrived=false;waited=0;
   }
   let oldFov=null,frameEye=null,frameAim=null,frameFov=null,frameAt=null;
@@ -461,7 +461,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     if(request?.state==='fail'&&gathered){
       gathered=false;
       if(approachScene&&!ownerRequestActive(host)&&!fpv.walkPath&&!fpv.ownerScene)
-        fpv.startScene?.(approachScene,BACK_LABEL);
+        fpv.resumeAutonomous?.();
     }
     if(ending){
       if(!lean()?.busy){
@@ -503,7 +503,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     else if(gathered&&!arrived&&(waited+=dt)>5)gathered=false;
     if(mode&&!gathered&&!tookOver&&!cameraReleased&&(retry-=dt)<=0){
       retry=2;
-      if((mode==='demo'||clock-touched>15)&&(mode==='demo'?DEMO_IDLE:HIS_OWN).includes(fpv.ownerScene))gather();
+      if(mode==='demo'||clock-touched>15&&LIVE_RESTING.includes(fpv.ownerScene))gather();
     }
     // Give the daytime invitation time for both dogs to arrive before
     // changing to the close picture.
