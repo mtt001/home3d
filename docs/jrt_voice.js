@@ -86,10 +86,12 @@ export function installVoice(ui) {
     play(buffer, start, [0, length], 1, level, true);
     return length;
   };
+  const notify = () => window.dispatchEvent?.(new Event('home3d:voice-status'));
   const paint = () => {
     button.textContent = wanted ? '🔊 叫聲開' : '🔇 叫聲關';
     button.setAttribute('aria-pressed', String(wanted));
     button.setAttribute('aria-label', wanted ? '關閉狗叫聲' : '開啟狗叫聲');
+    notify();
   };
   const remember = () => { try { globalThis.localStorage?.setItem('home3d.bark', wanted ? 'on' : 'off'); } catch {} };
   const disable = () => { enabled = false; wanted = false; cancel(); paint(); remember(); };
@@ -110,12 +112,17 @@ export function installVoice(ui) {
   };
   // A tap is a user activation, so this always unlocks audio first, then barks.
   const onTest = async () => {
-    if (!wanted) { wanted = true; paint(); remember(); }
+    if (!wanted) {
+      test.textContent = '🔇 叫聲已關閉：請先開啟叫聲'; notify();
+      clearTimeout(test.timer); test.timer = setTimeout(() => { test.textContent = '🐶 測試叫聲'; notify(); }, 2500);
+      return;
+    }
     if (await unlock() && context?.state === 'running') enabled = true;
     const detail = { id: '狗-1', action: 'bark', manual: true, result: { played: false, reason: '' } };
     cue({ detail });
     test.textContent = detail.result.played ? '🐶 汪汪汪！' : '🔇 ' + (detail.result.reason || '沒有聲音');
-    clearTimeout(test.timer); test.timer = setTimeout(() => { test.textContent = '🐶 測試叫聲'; }, 2500);
+    notify();
+    clearTimeout(test.timer); test.timer = setTimeout(() => { test.textContent = '🐶 測試叫聲'; notify(); }, 2500);
   };
   const onVisibility = () => { if (document.hidden) cancel(); };
   const onMute = () => { if (enabled) cancel(); };
@@ -176,5 +183,5 @@ export function installVoice(ui) {
   };
   button.addEventListener('click', onClick); test.addEventListener('click', onTest); window.addEventListener('home3d:dog-cue', cue);
   for (const type of GESTURES) document.addEventListener(type, onGesture, true); document.addEventListener('visibilitychange', onVisibility); window.addEventListener('mute', onMute);
-  return () => { enabled = false; cancel(); button.removeEventListener('click', onClick); window.removeEventListener('home3d:dog-cue', cue); for (const type of GESTURES) document.removeEventListener(type, onGesture, true); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('mute', onMute); test.removeEventListener('click', onTest); test.remove(); button.remove(); context?.close(); };
+  return () => { clearTimeout(test.timer); enabled = false; cancel(); button.removeEventListener('click', onClick); window.removeEventListener('home3d:dog-cue', cue); for (const type of GESTURES) document.removeEventListener(type, onGesture, true); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('mute', onMute); test.removeEventListener('click', onTest); test.remove(); button.remove(); context?.close(); };
 }

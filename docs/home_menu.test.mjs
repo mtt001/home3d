@@ -120,3 +120,12 @@ test('玩具與聲音 is a page of the dock: no row opens the old panel',()=>{
     else assert.ok(play.includes('狗叫聲'),key);
   }
 });
+
+test('voice proxy follows asynchronous status without rebuilding the active row', () => {
+  const menu=read('./home_menu.js'), voice=read('./jrt_voice.js');
+  assert.match(menu,/home3d:voice-status/);
+  assert.match(menu,/syncVoiceRows/);
+  assert.match(menu,/b.textContent=target.textContent/);
+  assert.match(menu,/b.dataset.voiceTarget=key/);
+  assert.match(voice,/test.textContent = detail.result.played/);
+});
