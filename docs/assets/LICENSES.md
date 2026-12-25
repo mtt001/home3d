@@ -81,8 +81,8 @@ stool and folding table use Three.js primitives without external assets.
 
 ### FPV toys and dog voices
 Original Home3D work. The tennis ball, seam, striped tug rope and knots are generated
-at runtime from Three.js primitives. Dog voices and squeaks are synthesized locally
-with Web Audio. No external meshes, textures or sound recordings are used.
+at runtime from Three.js primitives. Dog recordings are listed below. No external
+meshes or textures are used for the toys.
 
 ### owner-wash.webp · Home3D original (2026-12-20)
 
@@ -407,10 +407,21 @@ No external assets.
 
 [owner-v7-r5.bin](owner-v7-r5.bin) contains a modified, subdivided [MediaPipe canonical face mesh](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj) © The MediaPipe Authors, under [Apache 2.0](owner-v7-Apache-2.0.txt). The head shape, skull, vertex colours, eyelid and smile morphs were modified for this avatar. Hair and shading are procedural. The binary contains no photographs.
 
-## `docs/assets/dog_bark.mp3` (dog barks) · 2026-12-21
-- Source: "dog barking mono" by Brandon Morris (submitted by HaelDB), OpenGameArt, https://opengameart.org/content/dog-barking-mono
-- License: CC0 (dual-listed OGA-BY 3.0 / CC0; used under CC0). Downloaded 2026-12-21 with the owner's approval.
-- Changes: 180 Hz high-pass, loudness normalised to -16 LUFS, mono 64 kbps MP3 (2.0 s, four barks). `jrt_voice.js` plays each bark by offset; 莎拉 plays at a higher rate.
+## Owner-selected dog recordings · 2026-12-25
+
+The owner approved these recordings and selected the final clips on 2026-12-25.
+All sources are CC0. The supplied MP3s are included unchanged. Playback applies
+short gain fades and level adjustment. Panting uses a faded 1.55-second excerpt.
+Barks use the complete single or double clips, with a gap before the third bark.
+
+| Files | Source | Author | License |
+|---|---|---|---|
+| maji-single.mp3 | [Single bark](https://freesound.org/people/haulaway/sounds/630648/) | haulaway | CC0 |
+| maji-double-1.mp3 | [Dog Double Bark](https://freesound.org/people/Jace/sounds/155309/) | Jace | CC0 |
+| maji-double-2.mp3 | [Barking Dog 1](https://freesound.org/people/SpaceJoe/sounds/483183/) | SpaceJoe | CC0 |
+| sara-single.mp3, sara-double.mp3 | [Jack Russell Dog pack](https://freesound.org/people/SpaceJoe/packs/27290/) | SpaceJoe | CC0 |
+| pant.mp3 | [Small Dog Panting](https://freesound.org/people/RavenWolfProds/sounds/476900/) | RavenWolfProds | CC0 |
+| squeak.mp3 | [Squeaky Toy #4](https://freesound.org/people/Breviceps/sounds/483922/) | Breviceps | CC0 |
 
 ## `docs/assets/dog_voices.mp3` (growl, grunt, whines) · 2026-12-22
 - Growl: "dog growl" by bonebrah, OpenGameArt, https://opengameart.org/content/dog-growl

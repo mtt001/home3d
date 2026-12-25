@@ -25,37 +25,50 @@ export function installVoice(ui) {
   let active = new Set();
   let last = -Infinity;
   const cancel = () => { for (const node of active) { try { node.stop(); } catch {} } active.clear(); };
-  // A real recording (owner 12/21: the synthesised bark sounded strange). CC0 "dog barking mono"
-  // by Brandon Morris, OpenGameArt; four separate barks, trimmed by offset.
-  const BARKS = [[0, .215], [.505, .235], [1.105, .19], [1.67, .27]];
-  // More voices (owner 12/21: 「there should be different kind of dog bark」), CC0, see LICENSES.md:
-  // a play growl for tug, a contented grunt when petted, an eager whine while waiting for the throw.
+  // Owner-selected recordings. Each bark file contains one or two complete barks.
+  const BARK = {
+    maji: ['maji-single.mp3', 'maji-double-1.mp3', 'maji-double-2.mp3'],
+    sara: ['sara-single.mp3', 'sara-double.mp3']
+  };
+  const EXTRA = { pant: 'pant.mp3', squeak: 'squeak.mp3' };
+  const BARK_LEVEL = { 'maji-single.mp3': .72, 'maji-double-1.mp3': .55, 'maji-double-2.mp3': .42, 'sara-single.mp3': .65, 'sara-double.mp3': .85 };
   const VOICES = { tug: [[0, .62]], pet: [[.74, .6]], ready: [[1.46, .75], [2.33, .99]] };
   const LEVEL = { tug: .7, pet: .55, ready: .5 };
-  let sample = null, voices = null, take = 0, whine = 0;
+  const buffers = new Map();
+  let whine = 0, majiDouble = 0, turn = 0;
   const loading = new Set();
-  const load = (file, done) => {
-    if (loading.has(file) || !context?.decodeAudioData || typeof fetch !== 'function') return;
+  const load = (file) => {
+    if (buffers.has(file) || loading.has(file) || !context?.decodeAudioData || typeof fetch !== 'function') return;
     loading.add(file);
     let url = './assets/' + file;
     try { url = new URL('./assets/' + file, import.meta.url).href; } catch {}
     fetch(url).then((r) => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
       .then((data) => new Promise((ok, no) => { const p = context.decodeAudioData(data, ok, no); p?.then?.(ok, no); }))
-      .then(done).catch(() => loading.delete(file));
+      .then((buffer) => buffers.set(file, buffer)).catch(() => {}).finally(() => loading.delete(file));
   };
   const loadSample = () => {
-    load('dog_bark.mp3', (buffer) => { sample = buffer; });
-    load('dog_voices.mp3', (buffer) => { voices = buffer; });
+    for (const file of [...BARK.maji, ...BARK.sara, 'dog_voices.mp3', ...Object.values(EXTRA)]) load(file);
   };
-  const play = (buffer, start, [at, length], tone, level) => {
+  const play = (buffer, start, [at, length], tone, level, fade = false) => {
     const src = context.createBufferSource(), gain = context.createGain();
-    src.buffer = buffer; src.playbackRate.value = tone; gain.gain.value = level;
+    src.buffer = buffer; src.playbackRate.value = tone;
+    if (fade) {
+      // Fade within the decoded audio, including the short pant excerpt.
+      const duration = length / tone;
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(level, start + Math.min(.012, duration / 4));
+      gain.gain.setValueAtTime(level, start + Math.max(duration / 2, duration - .04));
+      gain.gain.linearRampToValueAtTime(0, start + duration);
+    } else gain.gain.value = level;
     src.connect(gain); gain.connect(context.destination);
     src.onended = () => active.delete(src); active.add(src);
     src.start(start, at, length);
   };
-  const yap = (start, tone = 1, loud = 1) => {
-    play(sample, start, BARKS[take++ % BARKS.length], tone, .95 * loud);
+  const whole = (file, start, level, limit = Infinity) => {
+    const buffer = buffers.get(file);
+    const length = Math.min(buffer.duration, limit);
+    play(buffer, start, [0, length], 1, level, true);
+    return length;
   };
   const paint = () => {
     button.textContent = wanted ? '🔊 叫聲開' : '🔇 叫聲關';
@@ -103,21 +116,32 @@ export function installVoice(ui) {
     if (!enabled || !context) return answer(false, '聲音還沒開：先點一下畫面，再說一次');
     if (context.state !== 'running') { context.resume?.().catch(() => {}); return answer(false, '聲音被系統暫停：點一下畫面後再試'); }
     if (document.hidden || !CUES.has(action) || !/[12]$/.test(String(id))) return answer(false, '這個動作沒有叫聲');
-    const recordedBark = ['bark', 'call', 'pick', 'find', 'invite', 'chase'].includes(action);
-    if (recordedBark ? !sample : VOICES[action] ? !voices : true) {
-      return answer(false, recordedBark ? '叫聲錄音尚未載入' : VOICES[action] ? '聲音錄音尚未載入' : '這個動作沒有錄音');
-    }
-    const now = performance.now(); if (action !== 'bark' && now - last < 420) return answer(false, '剛叫過'); last = now;
+    if (action === 'bow') return answer(false, '這個動作沒有錄音');
     const second = /2$/.test(String(id));
+    const barkFiles = second ? BARK.sara : BARK.maji;
+    const single = barkFiles[0];
+    const double = second ? barkFiles[1] : barkFiles[1 + majiDouble % 2];
+    const count = action === 'bark' ? Math.max(1, Math.min(3, Math.trunc(times) || 1))
+      : action === 'invite' || action === 'chase' ? (turn % 2 ? 1 : 2) : 1;
+    const required = VOICES[action] ? ['dog_voices.mp3']
+      : EXTRA[action] ? [EXTRA[action]]
+      : count === 1 ? [single] : count === 2 ? [double] : [double, single];
+    if (required.some(file => !buffers.has(file))) return answer(false, '聲音錄音尚未載入');
+    const now = performance.now(); if (action !== 'bark' && now - last < 420) return answer(false, '剛叫過'); last = now;
     if (VOICES[action]) {
       const clips = VOICES[action];
-      play(voices, context.currentTime + .01, clips[whine++ % clips.length], second ? 1.15 : 1, LEVEL[action]);
+      play(buffers.get('dog_voices.mp3'), context.currentTime + .01, clips[whine++ % clips.length], second ? 1.15 : 1, LEVEL[action]);
+    } else if (EXTRA[action]) {
+      whole(EXTRA[action], context.currentTime + .01, action === 'pant' ? .5 : .7, action === 'pant' ? 1.55 : Infinity);
     } else {
-      const bursts = action === 'bark' ? times : action === 'invite' ? 2 : action === 'chase' ? 1 : second ? 2 : 1;
-      for (let i = 0; i < bursts; i++) {
-        const gap = action === 'bark' ? .3 : action === 'invite' ? .2 : .16;
-        yap(context.currentTime + .01 + i * (gap + Math.random() * .04), (second ? 1.18 : 1) * (1 - .04 * i), action === 'bark' ? 1 : .8);
+      const start = context.currentTime + .01;
+      if (count === 1) whole(single, start, BARK_LEVEL[single]);
+      else {
+        const length = whole(double, start, BARK_LEVEL[double]);
+        if (!second) majiDouble++;
+        if (count === 3) whole(single, start + length + .12, BARK_LEVEL[single]);
       }
+      if (action === 'invite' || action === 'chase') turn++;
     }
     answer(true);
   };

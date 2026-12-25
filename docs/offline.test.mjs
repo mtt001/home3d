@@ -346,6 +346,7 @@ test('the real site: everything home, he and the dogs need is found, and the cop
   for(const file of ['./','model.json','floor4_units.json','home_orientation.json','fpv.js','dog_rig.js','avatar_rig.js',
     'asset_stream.js','nl_command.js','site_reload.js','world/world.js','walk3d/world.json','walk3d/stream250/base.json',
     'assets/owner-v7-r5.bin','assets/owner-v7-r5-levels.bin','assets/dog_voices.mp3',
+    ...['maji-single','maji-double-1','maji-double-2','sara-single','sara-double','pant','squeak'].map(n=>'assets/'+n+'.mp3'),
     ...Object.values(packed).map(p=>'assets/'+p),...later.map(u=>bare(u))])assert.ok(stored.has(new URL(file,scope).href),file);
   for(const key of stored)if(key.startsWith(scope)&&!key.endsWith('__complete__')&&!key.endsWith('__pins__')&&!key.endsWith('build.json'))
     bytes+=statSync(new URL(key.slice(scope.length)||'index.html',root)).size;
