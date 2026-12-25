@@ -113,6 +113,14 @@ export function makeRemote(T, { right, root, head, box, cup, mesh, base }) {
     arms.turn(thumb, q.setFromAxisAngle(around, (0.38 - 0.24 * frame.press) * frame.pick));
     around.set(0, 0, 1).applyQuaternion(right.quaternion).applyQuaternion(root.quaternion);
     arms.turn(thumb, q.setFromAxisAngle(around, (-0.25 + 0.38 * frame.press) * frame.pick));
+    if (thumb.userData.handTip && frame.press > 0) {
+      const pad=thumb.localToWorld(new T.Vector3(...thumb.userData.handTip));
+      const local=key.worldToLocal(pad.clone());
+      const radius=Math.hypot(local.x,local.z)||1;
+      const onKey=key.localToWorld(new T.Vector3(local.x*Math.min(1,1.04/radius),.29,local.z*Math.min(1,1.04/radius)));
+      const delta=onKey.sub(pad), distance=delta.length();
+      if(distance>.06)arms.shiftThumb('R',delta.multiplyScalar(Math.min(.05,distance-.06)/distance*frame.press));
+    }
   };
   return (pose, points, arms) => {
     const { t, weight } = pose,
