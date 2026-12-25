@@ -457,8 +457,8 @@ export function createPlayPose(T,root,parts,legs=null){
         tc.copy(up).negate().addScaledVector(right,-.25);
         opts.bend=tc;opts.bendWeight=.8;
       }else{opts.bend=null;opts.bendWeight=0;}
-      const fadeRange=playPhasePet?.15:.1;
-      const fadeLimb=s.rest && (giving||playPhasePet) && s.weight<fadeRange?arms.sides[s.side]:null;
+      const fadeRange=playPhasePet||stroking?.15:.1;
+      const fadeLimb=s.rest && (giving||playPhasePet||stroking) && s.weight<fadeRange?arms.sides[s.side]:null;
       const fadeBones=fadeLimb?[fadeLimb.arm,fadeLimb.fore,fadeLimb.palm]:null;
       const fadePose=fadeBones?.map(b=>b.quaternion.clone());
       const seatedPalmY=s.thigh&&!s.surface?s.goal.y+4.1:0;
