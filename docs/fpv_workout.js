@@ -275,8 +275,14 @@ export function createFormView() {
     const capped=Math.min(radius*Math.sin(autoPitch)+rise,horizontal*mix(.48,.72,flat));
     const automatic=mix(capped,radius*Math.sin(autoPitch)+rise+rollLift,high);
     const height=automatic+radius*(Math.sin(pitch)-Math.sin(autoPitch));
+    // On an untouched automatic floor shot, a furniture rise or a shortened
+    // boom can leave the lens over his head. Ease down with the floor pose.
+    const manual=orbit.yaw||orbit.pitch||orbit.panX||orbit.panY||orbit.scale!==1;
+    const floorHeight=radius*Math.cos(autoPitch)*fraction*.48;
+    const floorBlend=ease(limit01(flat/.75));
+    const levelHeight=mode==='auto'&&!manual ? mix(height,Math.min(height,floorHeight),floorBlend*(1-high)) : height;
     return {dx:tx+ray.dx*fraction, dz:tz+ray.dz*fraction,
-      y:Math.min(246,targetY+height)};
+      y:Math.min(246,targetY+levelHeight)};
   }
   // Pick the furniture correction for this move from where the shot will settle.
   function choose(input,move,sides) {
@@ -302,7 +308,8 @@ export function createFormView() {
         return {eye:{x:origin.x+v.dx,y:v.y,z:origin.z+v.dz},target:{x:origin.x+tx,y:targetY,z:origin.z+tz}};
       };
       // An explicit side or front view only gets a small correction.
-      const found=ViewChoice.chooseView(place,scene,{turns:mode==='auto'?undefined:[0,-20,20],
+      const turns=mode==='auto' && floor>.7 ? [0,-20,20,40,60] : mode==='auto'?undefined:[0,-20,20];
+      const found=ViewChoice.chooseView(place,scene,{turns,
         from:sides.length>1?null:goal});
       // The side chosen for the open floor keeps a small preference.
       const cost=found.cost+(candidate===sides[0]?0:12);
@@ -532,8 +539,8 @@ export function createFormView() {
       }
       if(candidate) Object.assign(result,candidate);
     }
-    // Recenter only clipped automatic shots. This changes the aim without
-    // moving the lens or overriding a viewer's orbit.
+    // Recenter clipped shots without moving the lens. Prefer the viewer's
+    // aim when the orbit is steered.
     if(active && cachedBoxes.length && state?.move) {
       const points=ViewChoice.envelope(state.move).points;
       const loss=v=>{

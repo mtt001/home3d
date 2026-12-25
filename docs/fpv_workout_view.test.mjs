@@ -203,3 +203,14 @@ test('a boom short by the remembered zoom is the viewer’s choice; the room’s
   for(const [dz,kept] of [[-250,1.2],[-145,2]]){const v=view(dz,kept);assert.deepEqual(v.to,v.from,dz+' at '+kept);}
   for(const [dz,kept] of [[-145,1],[-100,1.2],[-145,.8]]){const v=view(dz,kept);assert.notDeepEqual(v.to,v.from,dz+' at '+kept);}
 });
+
+test('automatic floor views stay low while a viewer can still tilt them',()=>{
+  for(const aspect of [4/3,3/4]) for(const id of ['pushup','plank']){
+    const view=createFormView();
+    const v=shoot(view,id,{aspect,clip:()=>.5,still:true});
+    const slope=v=>(v.y-v.targetY)/Math.hypot(v.dx-v.targetX,v.dz-v.targetZ);
+    assert.ok(slope(v)<=.60,id+' automatic slope '+slope(v));
+    const tilted=shoot(view,id,{aspect,clip:()=>.5,still:true,orbit:{...still,pitch:.6}});
+    assert.ok(slope(tilted)>slope(v)+.2,id+' viewer tilt');
+  }
+});
