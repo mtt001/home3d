@@ -149,10 +149,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   let held=null;    // an everyday activity another one was put in front of: taken up again afterwards
   let fed=null;   // the meal he has had, so the clock does not sit him down to it again
   const did=new Set();   // chores done, by day
-  const dayOf=id=>Math.floor((time()+8*3600000)/86400000)+id;
   // A dish asked for after a real meal must not make the day forget that meal.
   const had=menu=>{if(menu?.key===mealOf(time()).key)fed=menu.key;};
-  const choreKey=row=>row[1]+(row.asked?'@'+row[0]:'');
+  // By the day the row began on, not the calendar day: one done before midnight is still done at 00:00.
+  const choreKey=row=>Math.floor((time()+(8-row[0])*3600000)/86400000)+row[1]+(row.asked?'@'+row[0]:'');
   // What the day has him at underneath a row of the owner's: the last one he did not put in (熄燈 always counts).
   const under=row=>edited(storyDay,time()).findLast(r=>r[0]<row[0]&&(!r.asked||r[1]==='sleep'))??storyDay.at(-1);
   // Done once and over: the day's one-off jobs, a job the owner timed, and anything with an end that he timed
@@ -166,13 +166,14 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     const chore=once(row);
     if(chore){
       // A job he was asked to put in is done once, then the day goes on as it was: at night, back to bed.
-      const done=did.has(dayOf(choreKey(row)));
+      const done=did.has(choreKey(row));
       if(done&&row.asked)return under(row);
       if(done||(row.asked?refused(row[1]):!allowed(row[1],taipeiHour(time()))))return [row[0],'tv','看電視 Watching TV'];
     }
     if(row[1]!=='eat')return row;
     const meal=mealOf(time());
-    if(meal.key===fed)return [row[0],'tv','看電視 Watching TV'];
+    // A meal he timed into the night is eaten although he has had dinner.
+    if(meal.key===fed&&!(row.asked&&under(row)[1]==='sleep'))return [row[0],'tv','看電視 Watching TV'];
     return row;
   }
   const choreograph=transitions&&select===storyAt;
@@ -356,7 +357,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
           // He gets up and takes the dishes to the sink.
           const menu=current.menu,was=current.id,on=seatedOn();
           const due=wander?.row||select(time());
-          if(due.asked&&due[1]===was)did.add(dayOf(choreKey(due)));   // a meal he timed is over too
+          if(due.asked&&due[1]===was)did.add(choreKey(due));   // a meal he timed is over too
           had(menu);wander?.done?.(was);
           halt();asked=[0,then,'洗碗 Washing up'];start(on);
           if(!current)asked=null;
@@ -365,7 +366,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
         }
         const row=asked?null:pick();
         if(elapsed>long&&(row?.[1]===current.id&&(row.asked||HOUSE[current.id]?.once)||asked&&HOUSE[current.id]?.once))
-          did.add(dayOf(choreKey(row??asked)));
+          did.add(choreKey(row??asked));
         if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then on to the next one below
         if(asked&&elapsed>(current.lasts??lasts(asked[1]))){
           if(held){const on=seatedOn(),next=held;held=null;halt();asked=next;start(on);return;}

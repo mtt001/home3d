@@ -78,3 +78,33 @@ test('煮飯 and 洗碗 he timed for the night end once done and he goes back to
     assert.equal(run('cook',11).at(-1),'cook','by day it runs to the next row, as before');
   }finally{delete globalThis.localStorage;}
 });
+
+test('吃飯 he timed for the night is eaten although he had dinner, then he goes back to bed',()=>{
+  const data=new Map();
+  globalThis.localStorage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  try{
+    add('eat','吃飯',23,at(19));
+    let now=at(18.99);
+    const life=make(()=>now),seen=[];
+    for(let i=0;i<20000;i++){now+=1000;life.tick(1,true,false);if(now>=at(23)&&seen.at(-1)!==life.scene)seen.push(life.scene);}
+    assert.ok(seen.includes('eat'),seen.join());
+    assert.equal(seen.at(-1),'sleep',seen.join());
+  }finally{delete globalThis.localStorage;}
+});
+
+test('洗碗 done just before midnight is not begun again at 00:00',async()=>{
+  const {createWander}=await import('./owner_wander.js');
+  const data=new Map();
+  globalThis.localStorage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  try{
+    add('wash','洗碗',23.5,at(18));
+    let now=at(22.9);
+    const clock=()=>now,wander=createWander({select:storyAt,clock,random:()=>.4});
+    const life=createLife({host:{append(){},dataset:{}},begin:id=>({id}),stop(){},clock,select:storyAt,wander});
+    life.toggle();
+    const seen=[];
+    for(let i=0;i<72000;i++){now+=100;life.tick(.1,true,false);wander.tick(.1,{ready:true,doing:!!life.activity});if(now>=at(23.5)&&seen.at(-1)!==life.scene)seen.push(life.scene);}
+    assert.equal(seen.filter(s=>s==='wash').length,1,seen.join());
+    assert.equal(seen.at(-1),'sleep',seen.join());
+  }finally{delete globalThis.localStorage;}
+});
