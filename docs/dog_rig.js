@@ -667,7 +667,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const posturePads=legs.map(()=>null);
   const lastSofaPads=legs.map(()=>null);
   const lastSofaRotations=legs.map(()=>null);
-  let sofaDt=0;
+  let lastSofaSpine=null,lastSofaOrientation=null,lastSofaPitch=null,lastSofaHead=null,lastSofaSurface=null;
+  let sofaDt=0,sofaRelease=0;
   let poseBlend={bodyY:0,bodyZ:0,headZ:0,headX:0,headY:h*F.headStand,front:0,rear:0,elbow:0,trail:0};
   // Second-order (critically damped) pose follow: a state change eases in and out, no velocity pop.
   const poseSpring={};for(const key of Object.keys(poseBlend))poseSpring[key]=Motion.makeSpring(poseBlend[key]);
@@ -1175,19 +1176,20 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const canFold=['stand','idle','sit','down'].includes(restingState)&&!pose.jump&&!pose.steps&&!pose.feet&&!moving&&!pose.activity;
     if(canFold&&postureState!==restingState&&postureTargets&&!pose.standImmediate){
       const frontFirst=restingState==='sit'?false:restingState==='down'?isSara:postureState==='down'?!isSara:true;
-      postureMove={from:{...postureTargets},age:0,frontFirst};
+      postureMove={from:{...postureTargets},age:0,frontFirst,quick:postureState==='sit'&&restingState!=='sit'};
       if(posturePads.every(Boolean))postureFeet={age:0,frontFirst,from:posturePads.map(p=>p.clone()),marks:[]};
     }
     if(!canFold||pose.standImmediate){postureMove=null;postureFeet=null;}
     if(postureMove){
       const m=postureMove;m.age+=dt;
-      const a=smoothstep(0,.48,m.age),b=smoothstep(.16,.68,m.age);
+      const age=m.age*(m.quick?2.4:1);
+      const a=smoothstep(0,.48,age),b=smoothstep(.16,.68,age);
       const front=m.frontFirst?a:b,rear=m.frontFirst?b:a;
       for(const key of ['bodyY','bodyZ','headY','headZ','headX','front','rear']){
         const t=key==='front'?front:key==='rear'?rear:(front+rear)*.5;
         targets[key]=m.from[key]+(targets[key]-m.from[key])*t;
       }
-      if(m.age>=.68)postureMove=null;
+      if(age>=.68)postureMove=null;
     }
     postureState=canFold?restingState:null;postureTargets=canFold?{...targets}:null;
     for(const key of poseKeys) poseBlend[key]=Motion.stepSpring(poseSpring[key],targets[key],dt,8,1);
@@ -1374,6 +1376,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     head.position.x=poseBlend.headX*(1-curl)+length*(.235-.055*curl)+streetLook*h*.087;
     head.position.z=-side*w*(.03*curl+.09*doze*(1-round)*(isSara?1:0));
     head.position.y-=h*.16*curl;
+    head.position.y-=1.5*doze*(1-curl);
     head.rotation.z-=.29*curl;
     const alertCurl=smoothstep(.45,.75,excite);   // an alert dog (莎拉) carries her tail curled forward over her back
     const wag=Math.sin(wagPhase)*(F.wagAmp0+F.wagAmp1*excite)*(state==='eat'?.4:1);
@@ -1851,13 +1854,98 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     for(const leg of legs)if(!leg.front)tuckHaunch(leg,folded*(1-roll)*(1-curl)*(1-moveBlend));
     if(pose.steps)plantSteps(pose);
     finishPosture(pose,dt,canFold);
-    if(pose.sofa){
+    if(pose.surface&&pose.rigOrigin!==undefined){
+      lastSofaSurface={...localMark(pose.surface,pose.rigOrigin),
+        base:root.matrixWorld.elements[13]-(pose.elevation||0)};
+    }else if(pose.surface){
+      lastSofaSurface={...pose.surface,base:root.matrixWorld.elements[13]-(pose.elevation||0)};
+    }
+    if(pose.sofa)sofaRelease=0;
+    else if(lastSofaPads[0]&&speed<8)sofaRelease+=dt;
+    if(pose.sofa||lastSofaPads[0]&&sofaRelease<1.2&&speed<8){
+      if(sofaDt>0&&lastSofaPitch!==null){
+        const z=body.rotation.z,limited=lastSofaPitch+clamp(z-lastSofaPitch,-12*dt,12*dt);
+        body.position.x+=(Math.sin(limited)-Math.sin(z))*pivotY;
+        body.position.y+=(Math.cos(z)-Math.cos(limited))*pivotY;
+        body.rotation.z=limited;
+        head.rotation.z=lastSofaHead+clamp(head.rotation.z-lastSofaHead,-12*dt,12*dt);
+      }
+      root.updateWorldMatrix(true,true);
+      const spine=body.localToWorld(new THREE.Vector3(0,pivotY,0));
+      if(lastSofaSpine&&dt>0){
+        const limited=spine.clone().sub(lastSofaSpine).clampLength(0,2.95*dt*60).add(lastSofaSpine);
+        const inv=root.matrixWorld.clone().invert();
+        body.position.add(limited.applyMatrix4(inv).sub(spine.clone().applyMatrix4(inv)));
+        // Limit the travel of both ends of the torso as it pitches. A
+        // centre-only limit lets the shoulders or rump move much faster.
+        body.updateWorldMatrix(true,false);
+        const centre=body.localToWorld(new THREE.Vector3(0,pivotY,0));
+        const orientation=body.getWorldQuaternion(new THREE.Quaternion());
+        const ends=[-1,1].map(sign=>new THREE.Vector3(sign*h*.3,0,0));
+        const prior=ends.map(v=>v.clone().applyQuaternion(lastSofaOrientation).add(lastSofaSpine));
+        const fits=t=>ends.every((v,i)=>v.clone().applyQuaternion(
+          lastSofaOrientation.clone().slerp(orientation,t))
+          .add(lastSofaSpine.clone().lerp(centre,t)).distanceTo(prior[i])<=2.95*dt*60);
+        if(lastSofaOrientation&&!fits(1)){
+          let lo=0,hi=1;
+          for(let n=0;n<12;n++){const t=(lo+hi)/2;if(fits(t))lo=t;else hi=t;}
+          const world=lastSofaOrientation.clone().slerp(orientation,lo);
+          const parent=body.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+          body.quaternion.copy(parent.multiply(world));
+          body.updateWorldMatrix(true,false);
+          const now=body.localToWorld(new THREE.Vector3(0,pivotY,0));
+          const goal=lastSofaSpine.clone().lerp(centre,lo),inverse=body.parent.matrixWorld.clone().invert();
+          body.position.add(goal.applyMatrix4(inverse).sub(now.applyMatrix4(inverse)));
+        }
+      }
       root.updateWorldMatrix(true,true);
       for(let i=0;i<4;i++){
-        lastSofaPads[i]=new THREE.Vector3(restPaw[i].x-baseHip[i].x,-h*.401,0).applyMatrix4(legs[i].hip.matrixWorld);
+        const hip=legs[i].hip,px=restPaw[i].x-baseHip[i].x;
+        if(lastSofaRotations[i]&&dt>0)hip.quaternion.copy(lastSofaRotations[i].clone().rotateTowards(hip.quaternion,10*dt));
+        hip.updateWorldMatrix(false,true);
+        const pad=new THREE.Vector3(px,-h*.401,0).applyMatrix4(hip.matrixWorld);
+        if(lastSofaPads[i]&&dt>0){
+          const free=(legs[i].front?pose.jump?.fore:pose.jump?.hind)?.free;
+          if(pose.feet&&free<.01){
+            const lock=pad.clone();
+            lock.x=lastSofaPads[i].x;lock.z=lastSofaPads[i].z;
+            const inv=body.matrixWorld.clone().invert();
+            hip.position.add(lock.clone().applyMatrix4(inv).sub(pad.applyMatrix4(inv)));
+            pad.copy(lock);hip.updateWorldMatrix(false,true);
+          }
+          const correction=pad.clone().sub(lastSofaPads[i]).clampLength(0,2.95*dt*60).add(lastSofaPads[i]).sub(pad);
+          const inv=body.matrixWorld.clone().invert();
+          hip.position.add(correction.add(pad).applyMatrix4(inv).sub(pad.clone().applyMatrix4(inv)));
+          hip.updateWorldMatrix(false,true);
+        }
+        // The room pose can finish while a trailing leg still overlaps a
+        // mattress edge. Keep its clearance until that leg has stepped away.
+        if(lastSofaSurface&&(!pose.sofa||pose.feet?.down)){
+          const s=lastSofaSurface,point=new THREE.Vector3();
+          let lift=0;
+          hip.traverse(m=>{
+            if(!m.isMesh)return;
+            const a=m.geometry.attributes.position;
+            for(let n=0;n<a.count;n++){
+              point.fromBufferAttribute(a,n).applyMatrix4(m.matrixWorld);
+              const along=(point.x-s.x)*s.dx+(point.z-s.y)*s.dy;
+              const top=s.base+s.height*smoothstep(s.edge-18,s.edge-4,along);
+              lift=Math.max(lift,top-point.y);
+            }
+          });
+          if(lift>0){
+            const inv=body.matrixWorld.clone().invert();
+            hip.position.add(new THREE.Vector3(0,lift,0).applyMatrix4(inv).sub(new THREE.Vector3().applyMatrix4(inv)));
+            hip.updateWorldMatrix(false,true);
+          }
+        }
+        lastSofaPads[i]=new THREE.Vector3(px,-h*.401,0).applyMatrix4(hip.matrixWorld);
         lastSofaRotations[i]=legs[i].hip.quaternion.clone();
       }
-    }else {lastSofaPads.fill(null);lastSofaRotations.fill(null);}
+      lastSofaSpine=body.localToWorld(new THREE.Vector3(0,pivotY,0));
+      lastSofaOrientation=body.getWorldQuaternion(new THREE.Quaternion());
+      lastSofaPitch=body.rotation.z;lastSofaHead=head.rotation.z;
+    }else {lastSofaPads.fill(null);lastSofaRotations.fill(null);lastSofaSpine=lastSofaOrientation=lastSofaPitch=lastSofaHead=lastSofaSurface=null;}
   };
   function finishPosture(pose,dt,canFold){
     if(!canFold||pose.standImmediate||curl>.03){
@@ -1905,8 +1993,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     if(postureFeet&&postureFeet.age>=1.05&&pose.sofa!=='downhill')postureFeet=null;
   }
-  function placeSofaFoot(i,target,inv,floor){
+  function placeSofaFoot(i,target,inv,floor,planted=false){
     const hip=legs[i].hip,px=restPaw[i].x-baseHip[i].x,py=h*.401;
+    if(planted&&lastSofaPads[i]){
+      target.x=lastSofaPads[i].x;target.z=lastSofaPads[i].z;
+    }
     if(lastSofaPads[i]&&sofaDt>0){
       target.sub(lastSofaPads[i]).clampLength(0,2.55*sofaDt*60).add(lastSofaPads[i]);
     }
@@ -1928,8 +2019,13 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       hip.position.add(limited.applyMatrix4(inv).sub(pad.applyMatrix4(inv)));
     }
   }
+  // Brain marks use the floor plan's coordinates. The rendered room may be
+  // centred elsewhere, so convert every mark into the rig's parent space.
+  function localMark(mark,origin){
+    return origin?{...mark,x:mark.x-origin.x,y:mark.y-origin.y}:mark;
+  }
   function plantSteps(pose){
-    const {from,to,progress}=pose.steps;
+    const {progress}=pose.steps,from=localMark(pose.steps.from,pose.rigOrigin),to=localMark(pose.steps.to,pose.rigOrigin);
     root.updateWorldMatrix(true,false);body.updateWorldMatrix(true,false);
     const inv=body.matrixWorld.clone().invert(),base=root.matrixWorld.elements[13]-(pose.elevation||0);
     const count=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)/14),
@@ -1942,11 +2038,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const x=restPaw[i].x,z=baseHip[i].z,floor=base+from.height+(to.height-from.height)*u;
       const target=new THREE.Vector3(from.x+(to.x-from.x)*u+x*c-z*n,
         floor+restPaw[i].y+2.5*Math.sin(Math.PI*t),from.y+(to.y-from.y)*u+x*n+z*c);
-      placeSofaFoot(i,target,inv,floor+.2);
+      placeSofaFoot(i,target,inv,floor+.2,t===0||t===1);
     }
   }
   function plantJumpFeet(pose){
-    const {from,to}=pose.feet,s=pose.surface;
+    const from=localMark(pose.feet.from,pose.rigOrigin),to=localMark(pose.feet.to,pose.rigOrigin);
+    const s=localMark(pose.surface,pose.rigOrigin);
     root.updateWorldMatrix(true,false);body.updateWorldMatrix(true,false);
     const inv=body.matrixWorld.clone().invert(),base=root.matrixWorld.elements[13]-(pose.elevation||0);
     const footprint=(mark,i)=>{
@@ -1959,17 +2056,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const height=target.y,blend=smoothstep(0,.16,Math.min(t,1-t));
       target.y+=(base+pose.elevation+restPaw[i].y+(leg.front===pose.feet.down?-6:6)*arc-height)*blend;
       const width=Math.min(35,Math.max(3,s.edge-18));
-      const topAt=p=>s.height*smoothstep(s.edge-width,s.edge-1,(p.x-s.x)*s.dx+(p.z-s.y)*s.dy);
+      const topAt=p=>s.height*smoothstep(s.edge-width-8,s.edge-9,(p.x-s.x)*s.dx+(p.z-s.y)*s.dy);
       const top=topAt(target);
       target.y=Math.max(target.y,base+top+restPaw[i].y);
-      placeSofaFoot(i,target,inv,p=>base+topAt(p)+.2);
-      if(pose.feet.down&&leg.front&&t>.96){
-        // Let the forepads take the load as they arrive, before the hind pads.
-        const hip=leg.hip,low=minLegY(hip),floor=base+topAt(target)+.2;
-        const give=clamp(floor-low,-1.5,0)*smoothstep(.96,1,t);
-        const origin=new THREE.Vector3().applyMatrix4(inv);
-        hip.position.add(new THREE.Vector3(0,give,0).applyMatrix4(inv).sub(origin));
-      }
+      const free=(leg.front?pose.jump?.fore:pose.jump?.hind)?.free;
+      placeSofaFoot(i,target,inv,p=>base+topAt(p)+.2,free<.01);
       // At contact, the visible sole takes the load. In flight it only
       // needs clearance from the floor and the lip.
     }

@@ -84,7 +84,7 @@ const edgeAt=(v,D)=>v.run?D*(v.lip??42)/v.run:D*.5;
 // Where the forepaws come down: on the seat, with a step or two left on a wide one.
 const landAt=(v,D)=>D;
 // A longer leap is longer in the air.
-const LAUNCH_RATE=2.6;
+const LAUNCH_RATE=2.05;
 const times=(v,D)=>{const raw=Math.min(.62,Math.max(.40,(landAt(v,D)-14)/190));
   const flight=raw*LAUNCH_RATE,take=PUSH*LAUNCH_RATE+flight;
   return {flight,take,rise:take+(ABSORB+SETTLE)*LAUNCH_RATE};};
@@ -143,26 +143,27 @@ function leapPose(v,t,D){
 // Down: walk to the edge looking down, let the forepaws over and reach, take it on the shoulders.
 function dropPose(v,u,D){
   const H=v.height,lip=D-edgeAt(v,D),qa=Math.max(0,lip-15),qL=D;
-  const u1=.35,u2=.39,u3=.79,u4=.91;
-  const q=u<u1?qa*smooth(u/u1):u<u4?curve(u,[[u1,qa],[u2,qa+7],[u3,qL-7],[u4,qL]]):qL+(D-qL)*smooth((u-u4)/(1-u4));
-  const elevation=u<.48?H:u<.84?H+(3-H)*smooth((u-.48)/.36):curve(u,[[.84,3],[.88,-2.5],[.95,0]]);
-  const landed=u>(u2+u3)/2;
-  const foreFree=smooth((u-u1-.02)/.08)*(1-smooth((u-u3+.07)/.07));
-  const hindFree=smooth((u-u2-.02)/.14)*(1-smooth((u-u3-.03)/.13));
-  const hindDown=u>.72;
-  return {q,elevation,jump:{w:smooth((u-u1+.06)/.08)*(1-smooth((u-u4)/.09)),
-    pitch:curve(u,[[u1,0],[u2,-.42],[.62,-.46],[.78,-.34],[u3,-.1],[u4+.04,0]]),
-    rise:curve(u,[[u1,0],[u2,-1.5],[.76,-5.5],[u3,0],[u4+.04,0]]),
-    head:curve(u,[[u1,0],[u2,.06],[u3,.3],[u4,0]]),
-    look:-.18*smooth((u-.14)/.2)*(1-smooth((u-u3)/.2)),
-    tail:curve(u,[[u1,0],[u2,.25],[.78,-.2],[u3,.35],[1,0]]),
-    kick:u>=u3?2:u>=u2?1:0,
+  const e=.08,t=clamp01(u);
+  const ease=(t<e?t*t/(2*e):t>1-e?1-e-(1-t)*(1-t)/(2*e):t-e/2)/(1-e);
+  const q=D*ease;
+  const fall=clamp01((q-qa)/Math.max(1,D-qa));
+  const easeFall=(fall<.18?fall*fall/.36:fall>.82?.82-(1-fall)**2/.36:fall-.09)/.82;
+  const elevation=H*(1-easeFall) - 2.5*Math.sin(Math.PI*clamp01((fall-.82)/.18))**2;
+  const s=fall,landed=s>.5,foreFree=smooth(s/.18)*(1-smooth((s-.78)/.18));
+  const hindFree=smooth((s-.12)/.2)*(1-smooth((s-.9)/.1));
+  const hindDown=s>.85;
+  return {q,elevation,walk:qa?clamp01(q/qa):1,fall,jump:{w:smooth(s/.1)*(1-smooth((s-.88)/.12)),
+    pitch:curve(s,[[0,0],[.15,-.42],[.45,-.46],[.78,-.34],[.9,-.1],[1,0]]),
+    rise:curve(s,[[0,0],[.15,-1],[.72,-1.2],[.9,0],[1,0]]),
+    head:curve(s,[[0,0],[.15,.06],[.85,.3],[1,0]]),
+    look:-.18*Math.sin(Math.PI*s)**2,
+    tail:curve(s,[[0,0],[.15,.25],[.7,-.2],[.9,.35],[1,0]]),
+    kick:s>=.85?2:s>=.15?1:0,
     fore:limb(q,elevation,landed?qL:qa,landed?0:H,foreFree,
-      curve(u,[[u1,.1],[u2,.6],[u3,.45]]),curve(u,[[u1,1],[u2,1.12],[u3,1.05]]),
-      curve(u,[[u1,0],[u2,0],[u3,0]])),
+      curve(s,[[0,.1],[.2,.6],[.9,.45]]),curve(s,[[0,1],[.2,1.12],[.9,1.05]]),0),
     hind:limb(q,elevation,hindDown?qL:qa,hindDown?0:H,hindFree,
-      curve(u,[[u2-.02,-.45],[.66,.05],[u4+.03,.45]]),curve(u,[[u2,.95],[.64,.66],[.76,.62],[u4,.95]]),
-      curve(u,[[u2,.3],[.64,.9],[.76,1],[u4,.2]]))}};
+      curve(s,[[0,-.45],[.55,.05],[1,.45]]),curve(s,[[0,.95],[.55,.66],[.8,.62],[1,.95]]),
+      curve(s,[[0,.3],[.55,.9],[.8,1],[1,.2]]))}};
 }
 // Navigation stays anchored to the free take-off cell. Preserve commands queued
 // while airborne and hand them back to the grid only when all paws are down.
@@ -186,7 +187,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   if(!v.street&&v.phase==='turn'&&v.age>=turning)enter(v.chair?'perch':v.watch?'watch':'settle');
   if(v.phase==='settle'&&v.age>=.72)enter('sleep');
   if(!['crouch','jump','downhill'].includes(v.phase)&&(v.leaving||v.age>=v.duration)){
-    v.prep=v.phase==='sleep'?1.4:v.phase==='watch'||v.phase==='perch'?1.3:.55;
+    v.prep=v.phase==='sleep'?.25:v.phase==='watch'||v.phase==='perch'?.25:.18;
     v.exit=v.heading;enter('downhill');v.waiting=busy;
   }
   const downhill=v.phase==='downhill';
@@ -194,7 +195,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   // A second dog can prepare to leave, but stays planted until the runway clears.
   if(downhill&&v.waiting){v.age=0;v.waiting=busy;}
   // Further to go takes longer.
-  const descent=Math.max(v.quickExit?2.9:v.careful?3.3:3.1,D/48+.7);
+  const descent=Math.min(1.375,(v.careful?1.375:v.front?1.3:1.25)*Math.max(1,D/115));
   if(downhill&&v.age>=descent)return null;
   const progress=v.phase==='jump'?v.age/RISE:downhill?clamp01((v.age-v.prep)/(descent-v.prep)):0;
   if(v.phase==='jump')v.heading=v.landing+jumped*smooth((v.age-PUSH*LAUNCH_RATE)/F);
@@ -205,8 +206,9 @@ export function visitPose(v,dt,wake,tv,busy=false){
   }
   if(v.phase==='street'||v.phase==='settle'||v.phase==='sleep'||v.phase==='watch'||v.phase==='perch')v.heading=v.landing+v.spin;
   const rising=downhill&&v.age<v.prep;
-  if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*smooth((v.age-v.prep+.55)/.55);
+  if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*smooth(v.age/v.prep);
   let q=0,elevation=0,jump=null,airborne=false,speed=0,state='stand';
+  const drop=downhill?dropPose(v,progress,D):null;
   if(v.phase==='crouch'){
     jump=gatherPose(v,v.age);
   }else if(v.phase==='jump'){
@@ -214,11 +216,10 @@ export function visitPose(v,dt,wake,tv,busy=false){
     ({q,elevation,jump}=leap);airborne=!v.waiting;
     if(v.age>TAKE+ABSORB&&D-landAt(v,D)>3){speed=34;state='walk';airborne=false;}
   }else if(downhill){
-    const drop=dropPose(v,progress,D);
     q=D-drop.q;elevation=drop.elevation;
-    jump=v.waiting||rising||progress<.35?null:drop.jump;
-    airborne=!v.waiting&&progress>=.38&&progress<.9;
-    if(!rising&&progress>=.9&&progress<.95){speed=45;state='walk';}
+    jump=v.waiting||rising||drop.fall<=0?null:drop.jump;
+    airborne=!v.waiting&&drop.fall>.05&&drop.fall<.9;
+    if(!rising&&!jump&&drop.walk>0){speed=45;state='walk';}
   }else{
     q=D;elevation=v.height;
     // Coming round on the seat is done in small steps, never pivoting on planted paws.
@@ -231,12 +232,12 @@ export function visitPose(v,dt,wake,tv,busy=false){
   // would drag the planted paws.
   let bendX=0,bendY=0;
   if(downhill){
-    const aside=smooth(progress/.36)*(1-smooth((progress-.84)/.16));
+    const aside=Math.sin(Math.PI*clamp01(progress))**2;
     if(v.swerve){bendX=v.swerve.x*aside;bendY=v.swerve.y*aside;}
     if(v.bedAngle!=null&&v.waitForRise!=null){
       const c=Math.cos(v.bedAngle),n=Math.sin(v.bedAngle);
       const along=(v.seat.y-v.from.y)*c-(v.seat.x-v.from.x)*n;
-      bendX-=n*along*.25*aside;bendY+=c*along*.25*aside;
+      bendX-=n*along*.06*aside;bendY+=c*along*.06*aside;
     }
   }
   const pivot=v.phase==='turn'?v.heading:null;
@@ -247,7 +248,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
     feet={from:{...v.from,height:0,heading:v.landing},
       to:{...v.seat,height:v.height,heading:v.landing+jumped},
       progress:clamp01(q/D),down:false};
-  }else if(downhill&&!rising&&progress>=.35){
+  }else if(downhill&&!rising&&drop.fall>0){
     const qa=Math.max(0,D-edgeAt(v,D)-15);
     const start={x:v.seat.x-surface.dx*qa,y:v.seat.y-surface.dy*qa,height:v.height,heading:v.landing+Math.PI};
     feet={from:start,to:{...v.from,height:0,heading:v.landing+Math.PI},
@@ -255,23 +256,23 @@ export function visitPose(v,dt,wake,tv,busy=false){
   }
   if(feet&&jump){
     const u=feet.progress;
-    feet.fore=clamp01(u/(feet.down?.87:.94));
-    feet.hind=clamp01((u-.06)/.94);
+    feet.fore=clamp01(u/(feet.down?.75:.94));
+    feet.hind=feet.down?clamp01((u-.12)/.85):clamp01((u-.06)/.94);
     const free=t=>smooth(t/.10)*(1-smooth((t-.90)/.10));
     jump.fore.free=free(feet.fore);jump.hind.free=free(feet.hind);
   }
   let steps=null;
   if(v.phase==='turn')steps={from:{...v.seat,height:v.height,heading:v.landing+jumped},
     to:{...v.seat,height:v.height,heading:v.landing+v.spin},progress:steady(v.age/turning)};
-  else if(downhill&&rising&&v.age>v.prep-.55&&Math.abs(wrap(v.landing+Math.PI-v.exit))>.01)steps={
+  else if(downhill&&rising&&Math.abs(wrap(v.landing+Math.PI-v.exit))>.01)steps={
     from:{...v.seat,height:v.height,heading:v.exit},
     to:{...v.seat,height:v.height,heading:v.exit+wrap(v.landing+Math.PI-v.exit)},
-    progress:smooth((v.age-v.prep+.55)/.55)};
-  else if(downhill&&!rising&&progress<.35){
+    progress:smooth(v.age/v.prep)};
+  else if(downhill&&!rising&&drop.fall<=0){
     const qa=Math.max(0,D-edgeAt(v,D)-15),a=v.landing+Math.PI;
     const end={x:v.seat.x-surface.dx*qa,y:v.seat.y-surface.dy*qa};
     steps={from:{...v.seat,height:v.height,heading:a},to:{...end,height:v.height,heading:a},
-      progress:qa?clamp01((D-q)/qa):1};
+      progress:drop.walk};
   }
   const glance=v.phase==='settle'?Math.sin(Math.PI*clamp01(v.age/.72))**2:0;
   return {seatKey:v.key,airborne,pivot,surface,feet,steps,glance,rising,flight:Math.min(1,progress),

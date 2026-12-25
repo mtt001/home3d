@@ -11,11 +11,11 @@ const SLEEPS={
   nest:{state:'stand',activity:'nest',nap:0,x:0,y:0,heading:0,speed:0},
 };
 
-async function sleeper(item,kind){
+async function sleeper(item,kind,nap=0){
   const T=await import(three),{makeDogRig}=await import('../docs/dog_rig.js');
   const {root,update}=makeDogRig(T,item),body=root.children.find(c=>c.name==='body');
   for(let t=0;t<14;t+=.05){
-    update(.05,{...SLEEPS[kind],actionTime:kind==='nest'?t:0,viewTarget:{x:150,z:-60,y:145}});
+    update(.05,{...SLEEPS[kind],nap,actionTime:kind==='nest'?t:0,viewTarget:{x:150,z:-60,y:145}});
   }
   root.updateMatrixWorld(true);
   const box=(object,skip=()=>false)=>{
@@ -68,6 +68,16 @@ test(`4C sleep · ${item.name} sleeps side-lying (${kind}): limbs sideways, rest
   // Footprint: an 80 x 70 cm cushion area centred under the dog (the tail runs behind the rump).
   assert.ok(Math.max(-s.all.min.x,s.all.max.x)<=40&&Math.max(-s.all.min.z,s.all.max.z)<=35,'leaves the cushion footprint');
   for(const b of [s.torso,s.head,...s.legs,s.tail])assert.ok(Number.isFinite(b.min.x+b.max.y+b.min.z));
+});
+
+for(const kind of Object.keys(SLEEPS))for(const item of DOGS)for(const nap of [1,2])
+test(`sleep ${item.name} ${kind} pose ${nap}: supported and finite`,{skip},async()=>{
+  const s=await sleeper(item,kind,nap);
+  assert.ok(s.all.min.y>=-1, `sinks ${s.all.min.y}`);
+  assert.ok(s.all.min.y<=1, `floats ${s.all.min.y}`);
+  assert.ok(Number.isFinite(s.head.min.y+s.torso.max.y));
+  assert.ok(s.head.min.y<=5, `chin unsupported ${s.head.min.y}`);
+  assert.ok(Math.max(-s.all.min.x,s.all.max.x)<=40&&Math.max(-s.all.min.z,s.all.max.z)<=35,'leaves the cushion footprint');
 });
 
 test('4C sniff · a sniffing dog without an explicit excitement stays finite',{skip},async()=>{
