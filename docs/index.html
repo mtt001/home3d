@@ -880,6 +880,7 @@
 <link rel="modulepreload" href="./season_clock.js">
 <link rel="modulepreload" href="./season_bloom.js">
 <link rel="modulepreload" href="./seasons_home.js">
+<link rel="modulepreload" href="./new_year_clock.js">
 <link rel="modulepreload" href="./world/layers/night_clock.js">
 <link rel="modulepreload" href="./home_orientation.js">
 <link rel="modulepreload" href="./solar_compare.js">
@@ -982,7 +983,7 @@ import {installStatus} from './indoor_ui.js';
 import {installMenu} from './home_menu.js';
 import {installControls} from './home_controls.js';
 import {slitStrips} from './floor_slits.js';
-import {observeControls,installFeedback} from './command_feedback.js';
+import {observeControls,installFeedback,command} from './command_feedback.js';
 installFeedback(document.getElementById('stage'));
 observeControls(document);
 installStatus(document.getElementById('stage'));
@@ -1031,7 +1032,9 @@ import { createToonMode } from './toon.js';
 import {installSolar} from './solar_preview.js';
 import {createRoomLamps} from './room_lamps.js';
 import { createDaylight } from './daylight.js';
+import {setFestivalNight} from './world/layers/night_clock.js';
 import {installSeasons} from './seasons_home.js';
+import {createNewYearGate} from './new_year_clock.js';
 import {buildTrees} from './trees.js';
 import {createWeather} from './weather.js';
 import * as livingCurtainModule from './living_curtain.js';
@@ -3277,7 +3280,8 @@ addEventListener('resize', resizeBurst(resize)); resize();
 const frameBoxes=frameModule?.createFrameInstances?.(THREE,scene,renderer);
 let localWeather;
 // Before the outdoor performance list, so the tree is hidden with the rest of the home on a walk.
-let festiveCorner=null, seasonsHome=null;
+let festiveCorner=null, seasonsHome=null, newYear=null;
+const tickNewYear=dt=>newYear?.tick(dt);
 try{
   const refitFestive=refitDogs({brain:()=>dogBrain,dogs:()=>dogRuntimeItems,items:()=>items,
     busy:b=>!!(care?.care.active||care?.bath.bath.leaving||play.game.phase||travelBrain||b.onSofa||b.guiding||b.poses.some(p=>b.isPlaying(p.id)))});
@@ -3377,6 +3381,19 @@ try{if(typeof roomRainModule.installRoomRainAudio==='function'){
       return {walls:!lean&&p&&windowMid&&rainSelect?.value==='rain'?roomRainModule.wallCount?.(M.walls,p,windowMid):0,leaning:lean,yaw:p?.yaw,dx:windowMid?.x-p?.x,dy:windowMid?.y-p?.y,dist:p&&windowMid?Math.hypot(p.x-windowMid.x,p.y-windowMid.y):null};}});}}catch(e){console.warn('room rain',e);}
 globalThis.__livingE={curtain:livingCurtain,tv:livingTv,rain:roomRain};   // debug / screenshot hook
 globalThis.__windowLean=windowLean;   // debug / screenshot hook
+// 跨年守夜: nothing is fetched or drawn except on New Year's Eve, or after 「放煙火」.
+if(livingSlider){
+  newYear=createNewYearGate({load:()=>import('./new_year_show.js'),make:m=>m.createNewYearShow({T:THREE,scene,camera,controls,cx,cy,
+    g:livingSlider.geometry,host:document.getElementById('stage'),fpv,windowLean:()=>windowLean,daylight,setFestivalNight,
+    setFestivalDry:v=>{weather.setFestivalDry(v);localWeather?.setFestivalDry(v);},
+    autonomousPlay:()=>play.autonomous,yieldAutonomousPlay:()=>fpv.dropOwnPlay(),
+    setShowCurtain:on=>{if(on)livingCurtain?.setLeanPull(1);else if(!windowLean?.busy)livingCurtain?.setLeanPull(0);},
+    busy:()=>!!(care?.care.active||care?.bath.bath.leaving||games?.active||(play.game.phase&&!play.autonomous)||fpv.workoutState||travelBrain||towerMode||cinema?.active||
+      xrSession.isPresenting()||document.getElementById('stage').dataset.dogToys||document.body.matches('.journey-active,.street-mode'))})});
+  document.getElementById('stage').homeFireworks=()=>command('fireworks','放煙火',ticket=>newYear.play(ticket),'fireworks');
+  document.getElementById('stage').homeStopFireworks=()=>newYear.stop();
+  globalThis.__newYear=newYear;
+}
 if(new URLSearchParams(location.search).get('ownerCamera')!=='0'){
   try {
     const {installOwnerCamera}=await import('./owner_camera.js');
@@ -3393,8 +3410,8 @@ let lifePower=null;
 const pacer=createPacer({touch:navigator.maxTouchPoints>1,target:window});
 // An error in the household must not stop the frame loop (the picture would freeze): said once each.
 const tickFailed=new Set();
-function household(name,run){
-  try{return run();}catch(error){if(!tickFailed.has(name)){tickFailed.add(name);console.error('[home3d] '+name,error);}}
+function household(name,run,dt){
+  try{return run(dt);}catch(error){if(!tickFailed.has(name)){tickFailed.add(name);console.error('[home3d] '+name,error);}}
 }
 function loop(now=0, frame=null) {
   if(pacer.skip(now,!!quality?.tier&&!cinema?.active&&!xrSession.isPresenting()&&!!document.documentElement.dataset.home3dDrawn))return;
@@ -3424,7 +3441,7 @@ function loop(now=0, frame=null) {
   if (runtimeBrain && (travelBrain || !document.body.classList.contains('journey-active'))) {
     runtimeBrain.setLivingRoom?.(runtimeBrain===dogBrain&&!travelBrain?{
       raining:localWeather?.raining,thunder:localWeather?.thunder,
-      life:true,tuckIn:true,dogLife,dogPair:dogLife&&dogOptions.get('dogPair')!=='0',seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
+      life:true,tuckIn:true,awake:!!newYear?.awake,dogLife,dogPair:dogLife&&dogOptions.get('dogPair')!=='0',seatItemId:fpv.seatItemId,doorSound:performance.now()<entryCueUntil,
       hour:cinema?.hour??shownHour??(new Date().getUTCHours()+8)%24,tv:!!livingTv?.on,
       needs:play.needs,ownerActivity:fpv.ownerActivity??null,stowingRemote:fpv.stowingRemote,
       onStreetBark:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'chase'}})),
@@ -3469,6 +3486,7 @@ function loop(now=0, frame=null) {
   household('care',()=>care?.tick(dt));
   household('games',()=>games?.tick(dt));
   household('seasons',()=>seasonsHome?.tick(dt));
+  if(newYear)household('newyear',tickNewYear,dt);
   syncFestive();festiveCorner?.tree.see(camera.position);
   household('walk',()=>fpv?.update(dt));
   household('toys',()=>toys?.tick?.(dt));
@@ -3511,6 +3529,7 @@ function loop(now=0, frame=null) {
   syncEntryGlass();
   if(!cinema?.active)ownerCamera?.update(dt);
   if (!fpv?.active && !xrSession.isPresenting() && controls.enabled) controls.update();
+  newYear?.render();
   if(cinema?.active)cinema.frame(dt);else ownerCamera?.project(dt);
   // Programmatic camera moves do not fire OrbitControls.start. Keep the
   // opening 4F orbit a cutaway even after a small drag or pinch.

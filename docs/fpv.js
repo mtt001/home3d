@@ -1622,6 +1622,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         t.done();
       });
     },
+    // Resume the timetable after an interrupted autonomous approach without creating an owner request.
+    resumeAutonomous(){if(active&&!life.active&&!life.requested)life.open();},
     // 「停止」: he puts down what he is doing and stays where he is.
     stopOwner(){afterSet.cancel();if(workout.phase!=='off')stopWorkout();life.cancel();cancelMapNavigation();route=[];autoSeat=null;},
     // A job that needs him kneeling (dog_care.js): put down what he holds and get up, then say when he is free.

@@ -13,7 +13,7 @@ const ramp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 
 /** g: windowGeometry. brain(): the dog brain. groups: id → dog rig. */
 export function createWindowTogether({T,g,brain,groups,cx,cy}){
-  const dogs=[],leaving=[],waiting=[];
+  const dogs=[],leaving=[],waiting=[],waking=[];
   let clock=0,next=3,turn=0,stroke=null,on=false;
   const top=new T.Vector3(),target=new T.Vector3(),box=new T.Box3();
   const hand={side:'R',target,weight:0,style:'rest'};
@@ -29,21 +29,24 @@ export function createWindowTogether({T,g,brain,groups,cx,cy}){
   }
   function ready(){const b=brain();return waiting.every(({id,token})=>!b?.ownsMove(token)||b.poses.some(p=>p.id===id&&p.playArrived&&p.speed<1));}
   function clearWaiting(){const b=brain();for(const {token} of waiting.splice(0))b?.playEnd(token);}
-  function begin(){
+  function begin({newYearGather=false}={}){
     const b=brain();if(!b)return false;
     clearWaiting();end(true);on=true;clock=0;next=3;turn=0;stroke=null;
     for(const place of PLACES){
-      if(b.isSofaRequested?.(place.id))continue;
+      if(b.isSofaRequested?.(place.id)){
+        if(newYearGather&&b.wakeForGather?.(place.id))waking.push(place);
+        continue;
+      }
       const token={soft:true},entry=b.playPoint(spot({along:place.from.along,inset:150}));
       if(send(b,place,entry,token))dogs.push({place,token,entry,sat:false});
     }
-    return dogs.length>0;
+    return dogs.length>0||waking.length>0;
   }
   // Reach the corridor on the clearance grid before taking the last steps to the sill.
   const send=(b,place,entry,token)=>!!entry&&b.playEnter(place.id,entry,[spot(place.from),spot(place)],85,token);
   // Back to open floor on their own feet; `now` hands them straight back to the brain.
   function end(now=false){
-    clearWaiting();const b=brain();on=false;stroke=null;
+    clearWaiting();waking.length=0;const b=brain();on=false;stroke=null;
     for(const d of dogs.splice(0)){
       if(!b?.ownsMove(d.token))continue;
       // A dog still on its way there is on the grid and can simply be let go.
@@ -74,10 +77,19 @@ export function createWindowTogether({T,g,brain,groups,cx,cy}){
    * s: the window sequence's snapshot. `gesture` is the owner's (his hands on the sill); while he strokes,
    * it is changed in place. standing: where he is, plan cm.
    */
-  function update(dt,s,gesture,standing){
+  function update(dt,s,gesture,standing,{standOnly=false}={}){
     const b=brain();gesture.bend=0;gesture.look=undefined;
     if(!on||!b)return;
     clock+=dt;
+    for(let i=waking.length-1;i>=0;i--){
+      const place=waking[i];
+      if(b.isPlaying(place.id)){waking.splice(i,1);continue;}
+      if(b.isSofaRequested?.(place.id))continue;
+      const token={soft:true},entry=b.playPoint(spot({along:place.from.along,inset:150}));
+      if(entry&&b.playGo(place.id,entry,[spot(place.from),spot(place)],85,token)){
+        dogs.push({place,entry,token,sat:false});waking.splice(i,1);
+      }
+    }
     for(const d of dogs){
       // Resume after a game releases the dogs, unless a newer sofa request owns them.
       if(!d.sat&&clock<2.5&&!b.ownsMove(d.token)&&!b.isPlaying(d.place.id)&&!b.isSofaRequested?.(d.place.id))
@@ -85,6 +97,12 @@ export function createWindowTogether({T,g,brain,groups,cx,cy}){
       if(d.sat||!b.ownsMove(d.token))continue;
       const p=b.poses.find(x=>x.id===d.place.id),to=spot(d.place);
       if(p.playArrived&&Math.hypot(p.x-to.x,p.y-to.y)<12){d.sat=true;b.playPose(d.token,{state:'sit',heading:outward});}
+    }
+    if(standOnly){
+      stroke=null;
+      // Look out past the window rather than down at the nearby dogs.
+      gesture.look=g.plan(150,-1000);
+      return;
     }
     if(s.phase!=='look'){stroke=null;return;}
     const ready=dogs.filter(d=>d.sat&&b.ownsMove(d.token));

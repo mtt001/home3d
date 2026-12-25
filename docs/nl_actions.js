@@ -341,7 +341,7 @@ export function dispatch(step,ctx){
   const {kind,dog,label}=step,{fpv,play,solar,allowed}=ctx;
   // 停止 is never refused, and ends a walk too, whether or not a plan started it.
   if(kind==='stop')return command('stop',label,t=>{
-    command.cancelAll(t);fpv.stopOwner?.();
+    ctx.stage?.homeStopFireworks?.();command.cancelAll(t);fpv.stopOwner?.();
     if(ctx.care?.holding)ctx.care.carry.down();   // her ticket is done: he puts her down
     stopWalk();
     t.done();
@@ -397,6 +397,7 @@ export function dispatch(step,ctx){
   if(kind==='romp')return command(label,label,t=>dogRomp(step,ctx,t),'dogTrick');
   if(kind==='bark')return command(label,label,t=>dogBark(step,ctx,t),'dogBark');
   if(['shake','wait','hide','photo','toys'].includes(kind))return ctx.games?ctx.games.command(kind,dog):explain(kind,label,'遊戲還沒載入，請稍後再試');
+  if(kind==='fireworks')return ctx.stage?.homeFireworks?ctx.stage.homeFireworks():explain(kind,label,'這裡看不到煙火');
   if(['groom','wipe','bath','dry','hold','putdown','lap','together'].includes(kind))return ctx.care?ctx.care.command(kind,dog):explain(kind,label,'照護功能還沒載入，請稍後再試');
   if(kind==='pet'&&fpv.active&&fpv.playOwner&&play.canTouch)return command(label,label,t=>dogPet(step,ctx,t),'dogPet');
   const busy=()=>!!(fpv.ownerActivity||fpv.playBlocked);

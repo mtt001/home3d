@@ -45,7 +45,7 @@ export function createWeather(THREE, { garden, trees, reducedMotion = false, mot
     }
   });
 
-  let season = 'original', rainy = false, rain = null;
+  let season = 'original', rainy = false, rain = null, festivalDry=false;
   function paint() {
     trees?.traverse?.(o=>o.userData?.setLeafSeason?.(season));
     for (const [material, original] of foliage) {
@@ -72,9 +72,10 @@ export function createWeather(THREE, { garden, trees, reducedMotion = false, mot
     setSeason(value) { season = SEASON_TINTS[value] ? value : 'original'; paint();
       selectedSeason=season;
       for(const paintTrees of listeners)paintTrees(season); },
-    setRain(value) { rainy = Boolean(value); if (rainy) makeRain(); if (rain) rain.visible = rainy; },
+    setRain(value) { rainy = Boolean(value); if (rainy) makeRain(); if (rain) rain.visible = rainy&&!festivalDry; },
+    setFestivalDry(value){festivalDry=!!value;if(rain)rain.visible=rainy&&!festivalDry;},
     update(dt) {
-      if (!rainy || reducedMotion || motionQuery?.matches || !rain) return;
+      if (!rainy || festivalDry || reducedMotion || motionQuery?.matches || !rain) return;
       const attr = rain.geometry.attributes.position, p = attr.array;
       for (let i = 0; i < p.length; i += 6) {
         p[i + 1] -= Math.min(0.5, Math.max(0, dt)) * 520;

@@ -367,6 +367,7 @@ export function installMenu(ctx,controls,project){
     heading.textContent='季節佈置';list.replaceChildren();
     for(const [id,name] of SEASONS)row(name,()=>{homeSeasons().set(id);stage.homeNotice?.('季節佈置：'+name);close();})
       .setAttribute('aria-pressed',String(homeSeasons().choice===id));
+    row('放煙火',()=>{close();send('放煙火');});
   }
   function outfits(){
     const group=document.createElement('div');group.className='who wear';group.role='group';group.setAttribute('aria-label','換衣服');

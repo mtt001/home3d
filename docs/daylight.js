@@ -16,11 +16,11 @@ export function createDaylight({ THREE, scene, hemisphere, sun, fill, interiorLi
     dusk: { hemisphere: 1.05, sun: 0.65, fill: 0.12, sunPosition: [760, 430, 650], color: 0xff762f, background: 0xf0a06a, indoor: 0 },
     night: { hemisphere: 0.5625, sun: 0.035, fill: 0.04, sunPosition: [300, 900, -500], color: 0x8fa9df, background: 0x07142f, indoor: 42000 }
   };
-  let period = 'default';
+  let period = 'default', revision = 0;
 
   function setPeriod(next) {
     if (!PERIODS.includes(next)) return false;
-    period = next;
+    period = next; revision++;
     const preset = presets[next];
     if (preset) {
       hemisphere.intensity = preset.hemisphere;
@@ -57,5 +57,5 @@ export function createDaylight({ THREE, scene, hemisphere, sun, fill, interiorLi
   }
   globalThis.addEventListener('home3d:daylight', onDaylight);
   button?.addEventListener('click', () => setPeriod(PERIODS[(PERIODS.indexOf(period) + 1) % PERIODS.length]));
-  return { setPeriod, get period() { return period; }, dispose() { globalThis.removeEventListener('home3d:daylight', onDaylight); } };
+  return { setPeriod, get period() { return period; }, get revision() { return revision; }, dispose() { globalThis.removeEventListener('home3d:daylight', onDaylight); } };
 }
