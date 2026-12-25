@@ -10,8 +10,8 @@ export const mats = [
 // lies down, sits up and stands (owner 12/24), and still in sight past his blanket. `from` is the
 // floor cell each one jumps from, on the open room side; neither way crosses him.
 const bedSpots = [
-  { at: [27, -73], from: [-136, -30], height: 41, loaf: true },
-  { at: [27, -27], from: [4, 137], height: 40 },   // off the head end of the bed, behind his back
+  { at: [-35, -73], from: [-136, -30], height: 41, loaf: true },
+  { at: [19, -27], from: [4, 137], height: 40 },   // off the head end of the bed, behind his back
 ];
 // He lies still on the pillow from this many seconds into the scene.
 export const SETTLED = 5.6;
