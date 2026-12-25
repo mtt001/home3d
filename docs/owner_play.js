@@ -202,8 +202,8 @@ export function createPlayPose(T,root,parts,legs=null){
       if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // Support the free arm on the raised thigh during the hand-off.
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
-        tb.copy(forward).addScaledVector(right,-.55);tb.y=.55;
-        handFrame(r.hand,tb,tc.copy(right).multiplyScalar(-.35).addScaledVector(up,-1));
+        tb.copy(forward).addScaledVector(right,-.25).addScaledVector(up,-.7);
+        handFrame(r.hand,tb,tc.copy(right).multiplyScalar(.8).addScaledVector(up,-.6));
         r.contact=null;r.oriented=true;r.grip=.05;r.rest=true;r.out=.25;
       }
       s.grip=play.underhand?.85*ramp((age-.56)/.26)*ramp((2.08-age)/.35)
@@ -334,18 +334,32 @@ export function createPlayPose(T,root,parts,legs=null){
       const s=slots[i];
       // Near the knee and to the outside of the thigh, elbow well out: nearer the hip the
       // forearm runs through the bent-over waist.
-      if(s.rest)legs.thighTop(0,s.goal,giving?13:14,giving?.65:1).addScaledVector(right,giving?-10:-12);
+      if(s.rest)legs.thighTop(0,s.goal,giving?10:14,giving?.98:1).addScaledVector(right,giving?-10:-12);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.contact;opts.elbowOut=s.out;
-      if(s.rest && s.weight>0 && s.weight<1){
+      if(s.rest && giving && s.weight>0){
+        const w=s.weight, k=w;
+        at(parts.armL,restAt).addScaledVector(up,-51).addScaledVector(right,-5).addScaledVector(forward,-4);
+        s.goal.lerpVectors(restAt,s.goal,k).addScaledVector(right,-12*Math.sin(Math.PI*k)**2);
+        s.goal.y+=6*Math.sin(Math.PI*k)**2;
+        handFrame(restQ,tc.copy(up).negate().addScaledVector(forward,.12),right);
+        restQ.slerp(s.hand,k);s.hand.copy(restQ);
+        opts.weight=1;opts.contact=null;
+      }else if(s.rest && s.weight>0 && s.weight<1){
         const limb=arms.sides[s.side];
         restAt.copy(contacts.face);limb.palm.localToWorld(restAt);
         const clearance=4*s.weight*(1-s.weight);
-        s.goal.lerpVectors(restAt,s.goal,s.weight).addScaledVector(right,-(giving?18:5)*clearance);
+        s.goal.lerpVectors(restAt,s.goal,s.weight).addScaledVector(right,-(giving?20:5)*clearance);
         s.goal.y+=(giving?12:4)*clearance;
         limb.palm.getWorldQuaternion(restQ).slerp(s.hand,s.weight);
         s.hand.copy(restQ);opts.weight=1;opts.contact=contacts.face;
       }
       opts.relax=s.thigh?1:stroking?.48:0;
+      // Keep the free elbow below the shoulder and slightly outside the thigh.
+      // A fixed world-space pole avoids changing sides near full reach.
+      if(s.rest && giving){
+        tc.copy(right).multiplyScalar(-.32).addScaledVector(up,-1).addScaledVector(forward,-.18);
+        opts.bend=tc;opts.bendWeight=.8;
+      }else{opts.bend=null;opts.bendWeight=0;}
       const seatedPalmY=s.thigh?s.goal.y+4.1:0;
       s.error=arms.reachTo(s.goal,s.side,opts).error;
       if(stroking&&s.weight>0&&s.oriented){
@@ -362,14 +376,14 @@ export function createPlayPose(T,root,parts,legs=null){
           s.error=arms.reachTo(s.goal,s.side,opts).error;
         }
       }
-      if((s.give || s.rest && !giving || s.thigh) && s.weight > 0) {
+      if((s.give || s.rest || s.thigh) && s.weight > 0) {
         const limb=arms.sides[s.side];
         // Preserve the actual pad position through the entire sit/stand blend.
         const scale=limb.palm.getWorldScale(new T.Vector3()).x;
         const actual=limb.palm.getWorldQuaternion(new T.Quaternion());
-        const contact=s.give?contacts.ball:contacts.face;
+        const contact=s.give?contacts.ball:s.rest && giving?null:contacts.face;
         const anchor=limb.palm.getWorldPosition(new T.Vector3())
-          .addScaledVector(contact.clone().applyQuaternion(actual),scale);
+          .addScaledVector(contact?contact.clone().applyQuaternion(actual):new T.Vector3(),scale);
         if(s.give)anchor.lerp(s.goal,s.weight**4);
         s.hand.copy(actual);
         opts.weight=1;opts.contact=contact;
@@ -380,7 +394,7 @@ export function createPlayPose(T,root,parts,legs=null){
           const limit=s.thigh?s.limit:.5;
           if(angle<=limit)break;
           wristQ.setFromUnitVectors(digits,line);
-          const blend=Math.min(1,s.weight/.2);
+          const blend=Math.min(1,s.weight/.02);
           q.identity().slerp(wristQ,(1-limit/angle)*blend*blend*(3-2*blend));
           s.hand.premultiply(q);
           s.error=arms.reachTo(anchor,s.side,opts).error;
