@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import { createFormView } from './fpv_workout.js';
-import { envelope, rateView } from './fpv_workout_view.js';
+import { envelope, rateView, boxEntry } from './fpv_workout_view.js';
 import { FITNESS, WARMUP, movePose, makePose } from './avatar_exercise.js';
 import {wallFraction} from './fpv_orbit.js';
 
@@ -212,5 +212,37 @@ test('automatic floor views stay low while a viewer can still tilt them',()=>{
     assert.ok(slope(v)<=.60,id+' automatic slope '+slope(v));
     const tilted=shoot(view,id,{aspect,clip:()=>.5,still:true,orbit:{...still,pitch:.6}});
     assert.ok(slope(tilted)>slope(v)+.2,id+' viewer tilt');
+  }
+});
+
+test('front transition clears the cabinet and keeps touch within the baseline travel',async()=>{
+  const E=await import('./avatar_exercise.js');
+  const {followPose}=await import('./fpv_orbit.js');
+  const moves=new Map(['FITNESS','WARMUP','STRETCH','MOBILITY','BADUANJIN','DYNAMIC','TAICHI','YOGA']
+    .flatMap(k=>E[k]).map(m=>[m.id,m]));
+  const sequence=['squat','pushup','plank','shoulderRoll','lunge','squat'].map(id=>moves.get(id));
+  const box={min:{x:-45,y:0,z:-135},max:{x:45,y:145,z:-85}};
+  const walls=[{x0:-500,y0:-180,x1:500,y1:-180,t:12,h:250}];
+  const clip=(p,x,z,s)=>wallFraction(walls,p,x,z,s);
+  for(const [input,baseline] of [[{},10.02],[{yaw:.3},48.83],[{scale:1.2},27.65],[{pitch:.6},100.71]]){
+    const view=createFormView();view.setMode('front');
+    const orbit={...still,panX:0,panY:0,kept:1};
+    let last=null,travel=0,hidden=0;
+    for(const [index,move] of sequence.entries())for(let i=0;i<240;i++){
+      if(index===0&&i===60)Object.assign(orbit,input);
+      const normal=followPose({point,yaw,orbit,walls,smartCamera:true});
+      const pose=E.movePose(E.makePose(),move,i/60);
+      const v=view.frame(normal,{state:{active:true,move:move.id,pose},dt:1/60,point,origin,yaw,
+        orbit,clip,aspect,tan,boxes:()=>i<120?[box]:[]});
+      const eye={x:v.dx,y:v.y,z:v.dz};
+      if(last)travel=Math.max(travel,Math.hypot(eye.x-last.x,eye.y-last.y,eye.z-last.z));
+      if(i<120)for(const p of envelope(move.id).points){
+        const d=[p.s-eye.x,p.u-eye.y,p.f-eye.z],len=Math.hypot(...d);
+        if(boxEntry(box,eye,...d.map(x=>x/len))<len-6)hidden++;
+      }
+      last=eye;
+    }
+    assert.ok(travel<=baseline+.01,JSON.stringify({input,travel,baseline}));
+    assert.ok(hidden<=1498,JSON.stringify({input,hidden}));
   }
 });

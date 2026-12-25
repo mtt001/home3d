@@ -228,7 +228,7 @@ function framing(point,yaw,clip,dislike) {
 export function createFormView() {
   let mode='auto', side=0, blend=0, angle=0, turning=0, flat=0, ahead=0;
   let arc=0, split=0, high=0, chosen='', cut=false;
-  let lastView=null, lastOrbit='', cachedBoxes=[], boxSource=null;
+  let lastView=null, lastOrbit='', lastOriginal=null, lastInput=null, viewerMove='', viewerTaken=false, cachedBoxes=[], boxSource=null;
   // The furniture correction: chosen, then eased twice so it starts and ends gently.
   const none=()=>({turn:0,reach:1,rise:0});
   let goal=none(), mid=none(), now=none();
@@ -250,7 +250,7 @@ export function createFormView() {
   function reset(){
     side=blend=flat=ahead=split=high=0;
     chosen=''; goal=none(); mid=none(); now=none();
-    lastView=null; lastOrbit=''; cachedBoxes=[]; boxSource=null;
+    lastView=null; lastOrbit=''; lastOriginal=null; lastInput=null; viewerMove=''; viewerTaken=false; cachedBoxes=[]; boxSource=null;
   }
   function setMode(value) {
     if (['auto','side','coach','front','follow'].includes(value)) mode=value;
@@ -266,23 +266,19 @@ export function createFormView() {
     const direct=clip(origin,ray.dx,ray.dz);
     const margin=clip(origin,ray.dx,ray.dz,true);
     const fraction=mix(direct,margin,ease(limit01(weight*6)));
-    // A shortened boom must come down with its distance. Keeping the
-    // original height puts the lens over his head in a narrow room.
-    // Shoulder rolls need the higher view of the hands and shoulders.
+    // Retain the original directed shot except for the automatic floor view.
+    // Cap its automatic elevation before adding the viewer's own tilt.
     const autoPitch=mix(.17+.16*high,.35,flat);
-    const horizontal=radius*Math.cos(autoPitch)*fraction;
-    const rollLift=Math.min(105,(1-fraction)*radius*.85);
-    const capped=Math.min(radius*Math.sin(autoPitch)+rise,horizontal*mix(.48,.72,flat));
-    const automatic=mix(capped,radius*Math.sin(autoPitch)+rise+rollLift,high);
-    const height=automatic+radius*(Math.sin(pitch)-Math.sin(autoPitch));
-    // On an untouched automatic floor shot, a furniture rise or a shortened
-    // boom can leave the lens over his head. Ease down with the floor pose.
-    const manual=orbit.yaw||orbit.pitch||orbit.panX||orbit.panY||orbit.scale!==1;
+    const lift=Math.min(105,(1-fraction)*radius*.85);
+    const original=radius*Math.sin(pitch)+lift+rise;
     const floorHeight=radius*Math.cos(autoPitch)*fraction*.48;
-    const floorBlend=ease(limit01(flat/.75));
-    const levelHeight=mode==='auto'&&!manual ? mix(height,Math.min(height,floorHeight),floorBlend*(1-high)) : height;
+    const autoHeight=radius*Math.sin(autoPitch)+lift+rise;
+    const capped=Math.min(autoHeight,floorHeight);
+    const height=mode==='auto'
+      ? original+(capped-autoHeight)*ease(limit01(weight))*(1-high)
+      : original;
     return {dx:tx+ray.dx*fraction, dz:tz+ray.dz*fraction,
-      y:Math.min(246,targetY+levelHeight)};
+      y:Math.min(246,targetY+height)};
   }
   // Pick the furniture correction for this move from where the shot will settle.
   function choose(input,move,sides) {
@@ -324,6 +320,8 @@ export function createFormView() {
     // A wall-shortened automatic orbit can miss the entire floor pose.
     // Always yield to an explicit orbit, pan or zoom.
     const steered=!!orbit&&(orbit.yaw||orbit.pitch||orbit.panX||orbit.panY||orbit.scale!==1);
+    if (viewerMove!==state?.move) { viewerMove=state?.move; viewerTaken=false; }
+    if (steered) viewerTaken=true;
     const low=state?.pose?.hands?.some(h=>h.floor>0);
     // A boom that is short only by the zoom the viewer chose earlier (orbit.kept) is their choice too.
     const cramped=low && !steered && Math.hypot(normal.dx,normal.dz)*Math.max(1,orbit?.kept??1)<260;
@@ -331,7 +329,9 @@ export function createFormView() {
     if (!active && !blend) { lastView={...normal}; return normal; }
     const elapsed=Math.max(0,Math.min(.1,dt));
     const pose=state?.pose, f=forwardOf(yaw);
-    const original=Math.atan2(normal.dx,normal.dz);
+    const bearingNow=Math.atan2(normal.dx,normal.dz);
+    const original=lastOriginal===null ? bearingNow : lastOriginal+shortest(bearingNow-lastOriginal);
+    lastOriginal=original;
     const fresh=!side && active;
     if (fresh) side=framing(point,yaw,clip,dislike);
     // Choose again only when the move or view changes, and never while the
@@ -343,7 +343,7 @@ export function createFormView() {
       changedBoxes=next.length!==cachedBoxes.length||next.some((b,i)=>b!==cachedBoxes[i]);
       cachedBoxes=next;boxSource=boxes;
     }
-    if (active && boxes && state.move && !steered && (key!==chosen||changedBoxes)) {
+    if (active && boxes && state.move && !viewerTaken && (key!==chosen||changedBoxes)) {
       cachedBoxes=standing();
       const found=choose({point,yaw,orbit,clip,aspect,origin,boxes:cachedBoxes,dogs,tan},state.move,
         fresh?[side,-side]:[side]);
@@ -351,9 +351,8 @@ export function createFormView() {
       // Nothing is on screen yet: the way in eases by itself.
       if (fresh) { mid={...goal}; now={...goal}; }
     }
-    // Once the viewer takes the orbit, discard the automatic furniture
-    // adjustment smoothly and do not select another while that input persists.
-    if (steered) goal=none();
+    // Do not select another furniture correction while the viewer steers.
+
     if (fresh) {
       arc=shortest(side*2.08-yaw-orbit.yaw-original);
       angle=turning=side*2.08;
@@ -366,7 +365,7 @@ export function createFormView() {
       const path={point,yaw,orbit,clip,aspect,boxes:boxes&&standing,origin};
       const turn=shortest(side*want-yaw-orbit.yaw-original);
       const other=turn-Math.sign(turn||1)*2*Math.PI;
-      if (!still&&!steered&&crowded(path,original,turn,f.x*depth,f.y*depth,floor,normal)) {
+      if (!still&&!viewerTaken&&crowded(path,original,turn,f.x*depth,f.y*depth,floor,normal)) {
         jump=crowded(path,original,other,f.x*depth,f.y*depth,floor,normal);
         if (!jump) arc=other;
       }
@@ -395,7 +394,7 @@ export function createFormView() {
       const profileAngle=profile.has(state.move)?1.69:frontal.has(state.move)?2.70:2.10;
       const want=mode==='side'?Math.PI/2:mode==='coach'?3*Math.PI/4:mode==='front'?Math.PI:mix(profileAngle,1.59,floor);
       // Eased twice: a new move never starts the lens at full speed.
-      const sweep=still?1:1-Math.exp(-elapsed*3.5);
+      const sweep=still?1:1-Math.exp(-elapsed*(mode==='side'?3.5:5));
       turning=mix(turning,side*want,sweep);
       angle=mix(angle,turning,sweep);
     }
@@ -422,7 +421,7 @@ export function createFormView() {
     // Retain the direction across the ±π boundary during a transition.
     // At full weight, pick the shortest path for the next return.
     const difference=bearing-original;
-    if (blend===1) arc=shortest(difference);
+    if(still) arc=shortest(difference);
     else arc+=shortest(difference-arc);
     const a=original+arc*weight+side*now.turn*weight;
     const tx=mix(normal.targetX,f.x*ahead,weight);
@@ -472,29 +471,42 @@ export function createFormView() {
         }
       }
     }
-    // While it swings round, the lens stays about chest high; only the settled shot may stand higher.
-    const level=mix(mix(normal.y,150,Math.min(1,weight*3)),eye.y,ease(limit01((weight-.7)/.3)));
-    const {dx,dz}=eye, y=Math.min(mix(normal.y,eye.y,weight),level);
+    const {dx,dz}=eye, y=mix(normal.y,eye.y,weight);
     const result={dx,dz,y,targetX:tx,targetY,targetZ:tz};
     const input=[orbit.yaw,orbit.pitch,orbit.scale,orbit.panX,orbit.panY].join();
-    // Limit automatic movement between frames. A changed touch input wins immediately.
-    if(lastView&&!still&&!jump&&input===lastOrbit){
-      const distance=Math.hypot(result.dx-lastView.dx,result.y-lastView.y,result.dz-lastView.dz);
-      const k=distance?Math.min(1,300*elapsed/distance):1;
-      for(const key of Object.keys(result)) {
-        // The lens has a travel limit. Its aim can follow the new move
-        // independently while the lens travels around the obstruction.
-        const aim=key.startsWith('target');
-        result[key]=mix(lastView[key],result[key],aim?Math.max(k,1-Math.exp(-elapsed*12)):k);
+    // Apply the viewer's orbit delta to the previous eye first. Only the
+    // remaining automatic correction is subject to the travel limit.
+    if(lastView&&!still&&!jump){
+      let base={...lastView};
+      if(lastInput && input!==lastOrbit){
+        // Evaluate the same shot with the previous input. The difference
+        // includes the wall clip and the current transition weight.
+        const previous={...orbit,...lastInput};
+        const scaleRatio=orbit.scale/previous.scale;
+        const elevationRatio=Math.cos(.32+previous.pitch)/Math.cos(.32+orbit.pitch);
+        const oldNormal={...normal,dx:normal.dx*scaleRatio*elevationRatio,
+          dz:normal.dz*scaleRatio*elevationRatio};
+        const oldEye=boom({point,yaw,orbit:previous,clip,aspect},{
+          a:a+orbit.yaw-previous.yaw,tx,tz,targetY,flat,high,
+          reach:mix(1,now.reach,weight),rise:now.rise,normal:oldNormal,weight});
+        base.dx+=(eye.dx-oldEye.dx)*weight;
+        base.dz+=(eye.dz-oldEye.dz)*weight;
+        base.y+=(eye.y-oldEye.y)*weight;
       }
-      // Interpolating two safe eyes can still cross a wall or cabinet.
-      const dx=result.dx-lastView.dx, dy=result.y-lastView.y, dz=result.dz-lastView.dz;
+      const distance=Math.hypot(result.dx-base.dx,result.y-base.y,result.dz-base.dz);
+      const k=distance?Math.min(1,300*elapsed/distance):1;
+      for(const key of Object.keys(result)){
+        const aim=key.startsWith('target');
+        result[key]=mix(base[key],result[key],aim?Math.max(k,1-Math.exp(-elapsed*12)):k);
+      }
+      // Automatic travel may not cross a solid even when both ends are clear.
+      const dx=result.dx-base.dx, dy=result.y-base.y, dz=result.dz-base.dz;
       const travel=Math.hypot(dx,dy,dz);
-      const wall=clip({x:point.x+lastView.dx,y:point.y+lastView.dz},dx,dz);
-      const eye={x:(origin?.x??0)+lastView.dx,y:lastView.y,z:(origin?.z??0)+lastView.dz};
+      const wall=clip({x:point.x+base.dx,y:point.y+base.dz},dx,dz);
+      const start={x:(origin?.x??0)+base.dx,y:base.y,z:(origin?.z??0)+base.dz};
       const blocked=boxes&&origin&&travel>0&&cachedBoxes.some(box=>
-        ViewChoice.boxEntry(box,eye,dx/travel,dy/travel,dz/travel)<travel);
-      if(wall<1||blocked) Object.assign(result,lastView);
+        ViewChoice.boxEntry(box,start,dx/travel,dy/travel,dz/travel)<travel);
+      if(wall<1||blocked) Object.assign(result,base);
     }
     // When a cabinet hides the mat during an automatic move, try a nearby
     // lens position within the same travel budget. Leave steered shots alone.
@@ -571,7 +583,7 @@ export function createFormView() {
       }
       Object.assign(result,selected);
     }
-    lastView={...result};lastOrbit=input;
+    lastView={...result};lastOrbit=input;lastInput={...orbit};
     return result;
   }
   return {frame,reset,setMode,get mode(){return mode;},get cut(){return cut;}};
