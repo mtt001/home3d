@@ -260,7 +260,7 @@ export function installMenu(ctx,controls,project){
       row('運動紀錄・Workout history',()=>{
         close();
         import('./workout_history.js').then(({openWorkoutHistory})=>{
-          openWorkoutHistory({onReplay:id=>execute(()=>fpv.chooseExercise(id))});
+          openWorkoutHistory({onReplay:id=>execute(()=>fpv.chooseExercise(id,{replay:true}))});
         }).catch(()=>stage.homeNotice?.('運動紀錄載入失敗，請再試一次'));
       });
       row('健身',()=>send('開始健身'));

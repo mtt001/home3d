@@ -20,7 +20,7 @@ export function workoutSnapshot(state,routine){
   const move=routine.find(m=>m.id===state.move);
   return {move:state.move,seconds:state.seconds,loops:state.loops,phase:state.course?.phase,
     preparing:state.preparing,ending:state.ending,paused:state.playback?.paused,
-    rate:state.playback?.rate||1,active:state.active,length:move?moveLength(move):Infinity};
+    rate:state.playback?.rate||1,active:state.active,length:state.move==='jog'&&state.course?state.course.duration:move?moveLength(move):Infinity};
 }
 
 export function createWorkoutTracker(save=saveWorkout){
@@ -60,21 +60,15 @@ export function createWorkoutTracker(save=saveWorkout){
     const limit=Math.min(dt,before.move==='jog'?.5:.1);
     const eligible=before.active&&!before.preparing&&!!before.move&&before.move!=='rest';
     const remaining=Math.max(0,before.length-before.seconds);
-    let used=0;
-    if(eligible){
-      used=changed||after.ending?Math.min(limit,remaining/before.rate):
-        Math.min(limit,Math.max(0,after.seconds-before.seconds)/before.rate);
-      add(used,end-(changed&&!after.ending?Math.max(0,limit-used-Math.min(limit-used,after.seconds/after.rate))*1000:0));
-      if((changed||after.ending)&&(remaining<=limit*before.rate+1e-7||
-        before.move==='jog'&&before.phase===1&&after.phase===2)&&used>0)
-        session.moves.push(before.move);
-    } else if(after.active&&!after.preparing&&!after.ending&&!after.paused&&after.move&&after.move!=='rest'){
-      add(Math.min(limit,after.seconds/after.rate),end);
-    }
-    if(changed&&!after.ending&&after.active&&!after.preparing&&after.move&&after.move!=='rest'){
-      const next=Math.min(Math.max(0,limit-used),Math.max(0,after.seconds/after.rate));
-      add(next,end);
-    }
+    // A timed jog publishes its last landing before the next block. Its final
+    // frame can have zero remaining time, but the move still completed.
+    const boundary=changed||after.ending;
+    const used=!eligible?0:Math.min(limit,Math.max(0,boundary?remaining:after.seconds-before.seconds)/before.rate);
+    const next=(!eligible||changed)&&after.active&&!after.ending&&!after.preparing&&
+      after.move&&after.move!=='rest'?Math.min(limit-used,Math.max(0,after.seconds/after.rate)):0;
+    add(used,boundary?end-(limit-used)*1000:end);
+    if(eligible&&boundary&&remaining<=limit*before.rate+1e-7)session.moves.push(before.move);
+    add(next,end);
   }
   return {select,tick,finish};
 }

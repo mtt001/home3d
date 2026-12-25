@@ -2,7 +2,7 @@ import {workoutSummary,clearWorkouts} from './workout_log.js';
 import {FITNESS,WARMUP,STRETCH,MOBILITY,BADUANJIN,DYNAMIC,TAICHI,YOGA} from './avatar_exercise.js';
 
 const moves=new Map([...FITNESS,...WARMUP,...STRETCH,...MOBILITY,...BADUANJIN,...DYNAMIC,...TAICHI,...YOGA,
-  {id:'jog',name:'原地超慢跑',en:'Slow jogging'}].map(m=>[m.id,m]));
+  {id:'easeMarch',name:'緩和踏步',en:'Cool down'},{id:'jog',name:'原地超慢跑',en:'Slow jogging'}].map(m=>[m.id,m]));
 const programs={
   'baduanjin-set':'八段錦・Baduanjin','taichi-set':'太極・Tai chi','yoga-set':'瑜伽・Yoga',
   'dynamic-set':'動態伸展・Dynamic stretch','legs-set':'腿部・Legs','core-set':'核心・Core',
@@ -23,7 +23,7 @@ function programName(r){
   if(r.label&&typeof r.label==='object')return [r.label.zh,r.label.en].filter(Boolean).join('・');
   return '運動・Workout';
 }
-const minutes=s=>Math.round(Math.max(0,Number(s)||0)/60*10)/10;
+const minutes=s=>s>0&&s<3?'<0.1':Math.round(Math.max(0,Number(s)||0)/60*10)/10;
 const dateText=key=>{
   const d=new Date(key+'T12:00:00Z');
   return Number.isNaN(d.getTime())?key:d.getUTCMonth()+1+'/'+d.getUTCDate();
@@ -47,7 +47,7 @@ export function openWorkoutHistory({onReplay=()=>{}}={}){
     <div class="wh-scroll"><section aria-label="最近七天・Last seven days">
     <h3>最近七天・Last 7 days</h3><div class="wh-stats"></div><div class="wh-chart" role="list" aria-label="每日分鐘・Daily minutes"></div>
     </section><section class="wh-last"><h3>最近一次・Last workout</h3><div class="wh-detail"></div></section>
-    <section><h3>本週紀錄・This week</h3><div class="wh-records"></div></section></div>
+    <section><h3>近七天紀錄・Last 7 days</h3><div class="wh-records"></div></section></div>
     <footer><span class="wh-status" role="status" aria-live="polite"></span>
     <button type="button" data-wh-clear>清除紀錄・Clear</button></footer>
     <div class="wh-confirm" hidden role="group" aria-label="確認清除・Confirm clear">
@@ -111,11 +111,16 @@ export function openWorkoutHistory({onReplay=()=>{}}={}){
     q('[data-wh-close]').focus();
   };
   const refresh=()=>{if(page.open)render();};
-  const timer=setInterval(refresh,60000);
-  window.addEventListener('storage',refresh);
+  let currentDate=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+  const timer=setInterval(()=>{
+    const day=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+    if(day!==currentDate){currentDate=day;refresh();}
+  },60000);
+  const changed=e=>{if(!e.key||e.key.startsWith('home3d.workout.'))refresh();};
+  window.addEventListener('storage',changed);
   document.addEventListener('visibilitychange',refresh);
   page.addEventListener('close',()=>{
-    clearInterval(timer);window.removeEventListener('storage',refresh);
+    clearInterval(timer);window.removeEventListener('storage',changed);
     document.removeEventListener('visibilitychange',refresh);page.remove();sheet=null;
   },{once:true});
   render();page.showModal();return page;

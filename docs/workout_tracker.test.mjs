@@ -59,3 +59,24 @@ test('snapshot copies mutable exercise state',()=>{
   assert.equal(snap.seconds,1);assert.equal(snap.phase,1);assert.equal(snap.rate,.5);
   assert.equal(snap.length,4);
 });
+
+import {createExercise,FITNESS,WARMUP,STRETCH} from './avatar_exercise.js';
+test('the real course logs exactly the end card and replays its timed programme',()=>{
+  const player=createExercise({routine:FITNESS,coached:true});
+  player.start();player.update(.02);
+  const rows=[],log=createWorkoutTracker(row=>rows.push(row));
+  assert.ok(player.goTo('course-1'));
+  log.select('course-1');
+  const snap=()=>workoutSnapshot(player.state,player.routine);
+  for(let i=0;player.running&&i<10000;i++){
+    const before=snap();
+    player.update(.1);
+    log.tick(before,snap(),.1,midnight+i*100);
+    if(player.state.ending)log.finish();
+  }
+  assert.equal(player.running,false);
+  assert.equal(rows.length,1);
+  near(rows[0].seconds,player.state.summary.seconds);
+  assert.deepEqual(rows[0].moves,[...WARMUP.map(m=>m.id),'jog','easeMarch',...STRETCH.map(m=>m.id)]);
+  player.start();assert.ok(player.goTo(rows[0].id));assert.equal(player.state.course.minutes,1);
+});
