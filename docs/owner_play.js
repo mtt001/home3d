@@ -360,6 +360,9 @@ export function createPlayPose(T,root,parts,legs=null){
         tc.copy(right).multiplyScalar(-.32).addScaledVector(up,-1).addScaledVector(forward,-.18);
         opts.bend=tc;opts.bendWeight=.8;
       }else{opts.bend=null;opts.bendWeight=0;}
+      const fadeLimb=s.rest && giving && s.weight<.1?arms.sides[s.side]:null;
+      const fadeBones=fadeLimb?[fadeLimb.arm,fadeLimb.fore,fadeLimb.palm]:null;
+      const fadePose=fadeBones?.map(b=>b.quaternion.clone());
       const seatedPalmY=s.thigh?s.goal.y+4.1:0;
       s.error=arms.reachTo(s.goal,s.side,opts).error;
       if(stroking&&s.weight>0&&s.oriented){
@@ -413,6 +416,11 @@ export function createPlayPose(T,root,parts,legs=null){
         digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
         const angle=digits.angleTo(line);
         if(angle>s.limit)arms.turn(limb.palm,q.identity().slerp(wristQ.setFromUnitVectors(digits,line),1-s.limit/angle),s.weight);
+      }
+      if(fadeBones){
+        const u=Math.min(1,s.weight/.1), k=u*u*(3-2*u);
+        fadeBones.forEach((b,j)=>b.quaternion.copy(fadePose[j].slerp(b.quaternion.clone(),k)));
+        root.updateMatrixWorld(true);
       }
     }
   }
