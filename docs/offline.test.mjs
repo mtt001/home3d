@@ -377,9 +377,34 @@ test('on wake, discard an interrupted copy before any new save',async()=>{
 test('a silent navigation or build check shares a five-second fallback budget',async()=>{
   const b=browser();await b.keep(await b.open());
   b.state.server=site(V2,'two');
-  for(const hang of [href=>href.includes('build.json'),href=>href===scope]){
+  for(const hang of [()=>true,href=>href===scope]){
     b.state.waits=[];b.state.hang=hang;
     assert.match((await b.open()).text,/one/);
     assert.ok(b.state.waits.reduce((a,n)=>a+n,0)<=5000,String(b.state.waits));
   }
+});
+
+test('navigation and uncached module request costs remain visible',async()=>{
+  const b=browser();
+  const count=()=>b.state.log.map(e=>e.href.startsWith(scope)?e.href.slice(scope.length).split('?')[0]:'external');
+  let page=await b.open();await page.get('app.js');
+  assert.deepEqual(count(),['build.json','','app.js','build.json']);
+  await b.keep(page);b.state.log=[];
+  page=await b.open();await page.get('app.js');
+  assert.deepEqual(count(),['build.json']);
+  b.state.server=site(V2,'two');b.state.log=[];
+  page=await b.open();await page.get('app.js');
+  assert.deepEqual(count(),['build.json','','app.js','build.json']);
+});
+
+test('stale network HTML and modules cannot join the build named by the edge',async()=>{
+  const b=browser(),old=b.state.server;
+  old.modified='Fri, 25 Dec 2026 01:00:00 GMT';
+  b.state.server={...site(V2,'two'),modified:'Fri, 25 Dec 2026 01:02:00 GMT'};
+  b.state.stale=p=>p==='./'?old:null;
+  assert.match((await b.open()).text,/重新連線/);
+  b.state.stale=null;
+  const page=await b.open();
+  b.state.stale=p=>p==='part.js'?old:null;
+  await assert.rejects(page.get('part.js'));
 });

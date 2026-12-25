@@ -38,20 +38,22 @@ async function readPins(){
 async function savePins(){
   try{await (await caches.open(PINS)).put(PIN_KEY,new Response(JSON.stringify(await readPins())));}catch{}
 }
-async function pin(id,sha,builtAt){
+async function pin(id,sha,builtAt,modified){
   if(!id||!sha)return;
   const all=await readPins(),previous=all[id];
-  all[id]={sha,at:Date.now(),builtAt:builtAt||(previous?.sha===sha?previous.builtAt:0)||0};
+  all[id]={sha,at:Date.now(),builtAt:builtAt||(previous?.sha===sha?previous.builtAt:0)||0,modified:modified||(previous?.sha===sha?previous.modified:0)||0};
   await savePins();
 }
 
 // --- the live build
+const stampOf=response=>Date.parse(response.headers.get('last-modified')||'')||0;
+const farApart=(a,b)=>!!(a&&b&&Math.abs(a-b)>20000);
 const buildOf=async response=>{
   try{
     const data=await response.json(),sha=String(data.sha||'');
     if(!/^[a-f0-9]{40}$/i.test(sha))return null;
     const stamp=Date.parse(data.built_at||'');
-    return {sha,builtAt:Number.isFinite(stamp)?stamp:0};
+    return {sha,builtAt:Number.isFinite(stamp)?stamp:0,modified:stampOf(response)};
   }catch{return null;}
 };
 /** null means the build could not be read. */
@@ -181,7 +183,7 @@ async function install(){
   await started;
   let build;
   try{build=await fetch(BUILD+'?sw='+Date.now(),{cache:'no-store'});}catch{return false;}
-  const modified=Date.parse(build.headers.get('last-modified')||'');
+  const modifiedHeader=build.headers.get('last-modified'),modified=Date.parse(modifiedHeader||'');
   const info=build.ok?await buildOf(build):null,sha=info?.sha;
   if(!sha)return false;
   if(await complete(sha)){await prune(sha);return true;}   // closed pages leave the list
@@ -194,7 +196,7 @@ async function install(){
       // The build changed while we were reading: these files may be of two versions.
       if((await ask())?.sha!==sha)break;
       await cache.put(BUILD,new Response(await (await fetch(BUILD+'?sw='+Date.now(),{cache:'no-store'})).text(),
-        {headers:{'Content-Type':'application/json'}}));
+        {headers:{'Content-Type':'application/json',...(modifiedHeader?{'Last-Modified':modifiedHeader}:{})}}));
       if((await (await cache.match(BUILD)).json()).sha!==sha)break;
       await cache.put(DONE,new Response(JSON.stringify({at:Date.now()})));
       await prune(sha);
@@ -222,22 +224,23 @@ async function page(event){
   const info=await within(ask(),2500),sha=info?.sha;
   if(sha){
     const copy=await complete(sha),hit=await saved(copy,HOME);
-    if(hit){await pin(event.resultingClientId,sha,info.builtAt);return hit;}
+    if(hit){await pin(event.resultingClientId,sha,info.builtAt,info.modified);return hit;}
   }
   // No word on the build and a copy to fall back on: a connected but dead line must not leave the page blank.
 
   try{
     const asked=fetch(request,{cache:'no-cache'});
     const response=await within(asked,2500);
-    if(response&&response.status<500){
+    if(response&&response.status<500&&!farApart(info?.modified,stampOf(response))){
       // '?' = from the network, build unknown: such a page is never given a saved file.
-      await pin(event.resultingClientId,sha||'?',info?.builtAt);
+      await pin(event.resultingClientId,sha||'?',info?.builtAt,info?.modified);
       return response;
     }
   }catch{}
   const copy=spare||await newest(),hit=await saved(copy,HOME);
   if(!hit)return offlinePage();
-  await pin(event.resultingClientId,copy.sha,(await buildOf(await copy.cache.match(BUILD)))?.builtAt);
+  const savedBuild=await buildOf(await copy.cache.match(BUILD));
+  await pin(event.resultingClientId,copy.sha,savedBuild?.builtAt,savedBuild?.modified);
   return hit;
 }
 async function file(event){
@@ -247,7 +250,7 @@ async function file(event){
   try{
     entry=(await readPins())[event.clientId];mine=entry?.sha;
     // A worker the page starts belongs to the page's build.
-    if(mine&&event.resultingClientId)await pin(event.resultingClientId,mine,entry.builtAt);
+    if(mine&&event.resultingClientId)await pin(event.resultingClientId,mine,entry.builtAt,entry.modified);
     copy=mine?await complete(mine):null;
   }catch{}
   const hit=await saved(copy,request.url);
@@ -260,6 +263,7 @@ async function file(event){
     if(spare)return spare;
     throw error;
   }
+  if(!library&&farApart(entry?.modified,stampOf(response)))return Response.error();
   if(mine&&mine!=='?'&&!library){
     const live=await liveNow();
     if(live&&live.sha!==mine&&(!live.builtAt||!entry.builtAt||live.builtAt>entry.builtAt))
