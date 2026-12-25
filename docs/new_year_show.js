@@ -243,6 +243,23 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   let mode=null,t=0,k=0,works=null,sign=null,ticket=null,before=null,period=null,second=null;
   let gathered=false,arrived=false,request=null,waited=0,tookOver=false,retry=0,ending=null,pendingPlay=null,touched=-1e9,clock=0;
   let approachScene=null;
+  let besideUpdate=null,besideOwner=null;
+  function keepStanding(){
+    const beside=lean()?.beside;
+    if(!beside||besideOwner===beside)return;
+    besideOwner=beside;besideUpdate=beside.update;
+    beside.update=function(dt,sequence,gesture,...rest){
+      const result=besideUpdate.call(this,dt,sequence,gesture,...rest);
+      // The gathering keeps his hands on the sill. Petting bends his head below it.
+      if(mode&&gathered&&gesture.bend){
+        gesture.bend=0;gesture.lean=sequence.lean*.2;gesture.reaches.length=0;gesture.look=undefined;
+      }
+      return result;
+    };
+  }
+  function releaseStanding(){
+    if(besideOwner){besideOwner.update=besideUpdate;besideOwner=besideUpdate=null;}
+  }
   let phaseSecond=NaN,phase=null;
   const pointers=new Map();
   const note=e=>{
@@ -280,6 +297,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     // remains busy, as do care, workouts and navigation.
     if(ctx.autonomousPlay?.())ctx.yieldAutonomousPlay?.();
     if(ctx.busy?.())return;
+    keepStanding();
     approachScene=fpv.ownerScene;
     request=host.homeTogether();
     if(request?.state==='fail'&&approachScene&&!ownerRequestActive(host)&&!fpv.ownerScene)
@@ -317,7 +335,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   const closeWindow=()=>{if(lean()?.phase==='look')host.querySelector('.window-lean button')?.click();};
   /** The show is over or stopped: the lights as they were, the window shut, then back to before (or to bed). */
   function finish(){
-    const was=mode;mode=null;
+    const was=mode;mode=null;releaseStanding();
     quietPicture();
     // Not yet begun or still on his way: that request is taken back.
     if(request?.state==='running')request.cancel?.();
@@ -407,7 +425,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     // Indoors again, or out of the door: the user wants him elsewhere, and he is left there.
     // The page starts him a picture or two after it is asked, so wait to see him set off first.
     if(gathered&&(ctx.busy?.()||ownerRequestActive(host))){
-      gathered=false;tookOver=true;
+      gathered=false;tookOver=true;releaseStanding();
     }
     if(gathered&&lean()?.busy)arrived=true;
     else if(gathered&&arrived&&(fpv.walkPath||fpv.ownerScene||ownerRequestActive(host)||doc?.body?.classList?.contains('journey-active'))){gathered=false;tookOver=true;}
@@ -455,7 +473,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     get time(){return t;},
     get works(){return works;},
     dispose(){
-      quietPicture();mode=null;sound.dispose();
+      quietPicture();mode=null;releaseStanding();sound.dispose();
       for(const type of inputTypes)win?.removeEventListener?.(type,note,{capture:true});
     },
   };
