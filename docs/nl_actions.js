@@ -2,23 +2,11 @@ import {outfitChoice} from './outfit_choice.js';
 import {scenes} from './nl_grammar.js';
 import {cameraChoice} from './camera_choice.js';
 import {command,explain} from './command_feedback.js';
-import {dogCome,ids,inLiving} from './dog_come.js';
+import {dogCome,ids,inLiving,limit} from './dog_come.js';
 export {dogCome};
 
 // How long a dog stays in the room it was sent to before the household takes it back.
 const STAY=15000;
-// A time limit that counts only while the household moves: not through 暫停, nor while the page is away
-// (timers there are held back, so one late check counts as a second at most). Returns true once it is up.
-function limit(ms,ctx){
-  let left=ms,last=Date.now();
-  return ()=>{
-    const now=Date.now();
-    if(!globalThis.document?.hidden&&ctx.stage?.dataset?.homePaused===undefined)left-=Math.min(1000,now-last);
-    last=now;
-    return left<0;
-  };
-}
-
 export function dogTrip(step,ctx,ticket){
   const {brain,rooms,visible=()=>true}=ctx;
   const b=brain(), dogs=step.dog===2?ids:[ids[step.dog]];

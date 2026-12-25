@@ -138,3 +138,16 @@ test('暫停 and a page put away do not count against the time he has to reach t
   delete globalThis.document;pass(9);assert.equal(ticket.state,'running');
   pass(3);assert.equal(ticket.state,'fail',ticket.detail);
 });
+
+test('過來: 暫停 does not use up the time a dog has to reach him',t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']});
+  const stage={dataset:{}};
+  const brain={playMove:()=>true,ownsMove:()=>true,poses:[{id:'狗-1'}],playEnd(){}};
+  const ticket=createBus()('come','瑪吉過來',x=>dogCome({kind:'call',dog:0},
+    {stage,brain:()=>brain,fpv:{playOwner:{x:840,y:180,yaw:0}}},x));
+  const pass=seconds=>{for(let ms=0;ms<seconds*1000;ms+=100)t.mock.timers.tick(100);};
+  pass(10);stage.dataset.homePaused='';pass(120);
+  assert.equal(ticket.state,'running','paused: '+ticket.detail);
+  delete stage.dataset.homePaused;pass(15);assert.equal(ticket.state,'running',ticket.detail);
+  pass(7);assert.equal(ticket.state,'fail',ticket.detail);
+});
