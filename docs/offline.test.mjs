@@ -346,7 +346,8 @@ test('the real site: everything home, he and the dogs need is found, and the cop
   for(const file of ['./','model.json','floor4_units.json','home_orientation.json','fpv.js','dog_rig.js','avatar_rig.js',
     'asset_stream.js','nl_command.js','site_reload.js','world/world.js','walk3d/world.json','walk3d/stream250/base.json',
     'assets/owner-v7-r5.bin','assets/owner-v7-r5-levels.bin','assets/dog_voices.mp3',
-    ...['maji-single','maji-double-1','maji-double-2','sara-single','sara-double','pant','squeak','pant-2','pant-3','squeak-41','squeak-42','squeak-43','squeak-44','squeak-45','squeak-46','squeak-48'].map(n=>'assets/'+n+'.mp3'),
+    ...['sara-single','sara-double','pant','squeak','pant-2','pant-3','squeak-41','squeak-42','squeak-43','squeak-44','squeak-45','squeak-46','squeak-48'].map(n=>'assets/'+n+'.mp3'),
+    ...['single','double','hungry','hungryDouble','whine'].flatMap((k,i)=>Array.from({length:[11,4,8,2,4][i]},(_,j)=>'assets/'+['a-single','a-double','a-hungry-single','a-hungry-double','a-whine'][i]+'-'+String(j+1).padStart(2,'0')+'.mp3')),
     ...Object.values(packed).map(p=>'assets/'+p),...later.map(u=>bare(u))])assert.ok(stored.has(new URL(file,scope).href),file);
   for(const key of stored)if(key.startsWith(scope)&&!key.endsWith('__complete__')&&!key.endsWith('__pins__')&&!key.endsWith('build.json'))
     bytes+=statSync(new URL(key.slice(scope.length)||'index.html',root)).size;

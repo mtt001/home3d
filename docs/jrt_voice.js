@@ -1,3 +1,4 @@
+import { dogVoiceCuts } from './dog_voice_cuts.js';
 const CUES = new Set(['bark', 'call', 'ready', 'pick', 'pet', 'find', 'bow', 'invite', 'chase', 'pant', 'squeak', 'tug']);
 
 // iPad Safari only treats touchend / pointerup / click as a user activation, not a touch's pointerdown.
@@ -24,10 +25,11 @@ export function installVoice(ui) {
   let context = null;
   let active = new Set();
   let last = -Infinity;
-  const cancel = () => { for (const node of active) { try { node.stop(); } catch {} } active.clear(); };
+  const cancel = () => { for (const node of active) { try { node.stop(); } catch {} } active.clear(); mealNodes.clear(); };
   // Owner-selected recordings. Each bark file contains one or two complete barks.
+  const mealCuts = dogVoiceCuts;
   const BARK = {
-    maji: ['maji-single.mp3', 'maji-double-1.mp3', 'maji-double-2.mp3'],
+    maji: { single: dogVoiceCuts.single, double: dogVoiceCuts.double },
     sara: ['sara-single.mp3', 'sara-double.mp3']
   };
   const EXTRA = {
@@ -40,7 +42,18 @@ export function installVoice(ui) {
     if (!options.length) return null;
     return options[Math.min(options.length - 1, Math.floor(Math.random() * options.length))];
   };
-  const BARK_LEVEL = { 'maji-single.mp3': .72, 'maji-double-1.mp3': .55, 'maji-double-2.mp3': .42, 'sara-single.mp3': .65, 'sara-double.mp3': .85 };
+  const BARK_LEVEL = { 'sara-single.mp3': .65, 'sara-double.mp3': .85 };
+  const rotation = {};
+  const rotate = (key, files) => {
+    const start = rotation[key] ?? 0;
+    for (let n = 0; n < files.length; n++) {
+      const i = (start + n) % files.length;
+      if (buffers.has(files[i])) { rotation[key] = (i + 1) % files.length; return files[i]; }
+    }
+    return null;
+  };
+  const mealNodes = new Set();
+  const stopMeal = () => { for (const node of mealNodes) { try { node.stop(); } catch {} } mealNodes.clear(); };
   // Attenuation from decoded mean levels, measured without playback. Never boost.
   const EXTRA_LEVEL = {
     'pant.mp3': .50, 'pant-2.mp3': .22, 'pant-3.mp3': .22,
@@ -63,7 +76,7 @@ export function installVoice(ui) {
       .then((buffer) => buffers.set(file, buffer)).catch(() => {}).finally(() => loading.delete(file));
   };
   const loadSample = () => {
-    for (const file of [...BARK.maji, ...BARK.sara, 'dog_voices.mp3', ...Object.values(EXTRA).flat()]) load(file);
+    for (const file of [...BARK.maji.single, ...BARK.maji.double, ...mealCuts.hungry, ...mealCuts.hungryDouble, ...mealCuts.whine, ...BARK.sara, 'dog_voices.mp3', ...Object.values(EXTRA).flat()]) load(file);
   };
   const play = (buffer, start, [at, length], tone, level, fade = false) => {
     const src = context.createBufferSource(), gain = context.createGain();
@@ -79,6 +92,7 @@ export function installVoice(ui) {
     src.connect(gain); gain.connect(context.destination);
     src.onended = () => active.delete(src); active.add(src);
     src.start(start, at, length);
+    return src;
   };
   const whole = (file, start, level, limit = Infinity) => {
     const buffer = buffers.get(file);
@@ -149,11 +163,10 @@ export function installVoice(ui) {
     if (document.hidden || !CUES.has(action) || !/[12]$/.test(String(id))) return answer(false, '這個動作沒有叫聲');
     if (action === 'bow') return answer(false, '這個動作沒有錄音');
     const second = /2$/.test(String(id));
-    const barkFiles = second ? BARK.sara : BARK.maji;
-    const single = barkFiles[0];
-    const double = second ? barkFiles[1] : barkFiles[1 + majiDouble % 2];
     const count = action === 'bark' ? Math.max(1, Math.min(3, Math.trunc(times) || 1))
       : action === 'invite' || action === 'chase' ? (turn % 2 ? 1 : 2) : 1;
+    const single = second ? BARK.sara[0] : (count === 1 || count === 3 ? rotate('single', BARK.maji.single) : null);
+    const double = second ? BARK.sara[1] : (count >= 2 ? rotate('double', BARK.maji.double) : null);
     const extra = EXTRA[action] ? choose(action) : null;
     if (EXTRA[action] && !extra) return answer(false, '沒有可用且不同於上一段的錄音');
     const required = VOICES[action] ? ['dog_voices.mp3']
@@ -179,17 +192,33 @@ export function installVoice(ui) {
       previous[action] = file;
     } else {
       const start = context.currentTime + .01;
-      if (count === 1) whole(single, start, BARK_LEVEL[single]);
+      if (count === 1) whole(single, start, (BARK_LEVEL[single] ?? .72));
       else {
-        const length = whole(double, start, BARK_LEVEL[double]);
-        if (!second) majiDouble++;
-        if (count === 3) whole(single, start + length + .12, BARK_LEVEL[single]);
+        const length = whole(double, start, (BARK_LEVEL[double] ?? .55));
+
+        if (count === 3) whole(single, start + length + .12, (BARK_LEVEL[single] ?? .72));
       }
       if (action === 'invite' || action === 'chase') turn++;
     }
     answer(true);
   };
+  const mealCue = ({detail = {}}) => {
+    // Every phase change or interruption stops all previously scheduled meal sources.
+    stopMeal();
+    if (!['hungry', 'whine'].includes(detail.kind) || quietHours() || !wanted || !enabled ||
+        context?.state !== 'running' || document.hidden) return;
+    const key = detail.kind === 'hungry' && detail.double ? 'hungryDouble' : detail.kind;
+    const file = rotate(key, mealCuts[key]);
+    if (!file) return;
+    const duration = buffers.get(file).duration, wall = +clock() + 8 * 3600000;
+    const end = new Date(wall); end.setUTCHours(21, 0, 0, 0);
+    if (wall + (duration + .02) * 1000 >= +end) return;
+    const node = play(buffers.get(file), context.currentTime + .01, [0, duration], 1,
+      detail.kind === 'whine' ? .35 : .65, true);
+    mealNodes.add(node);
+  };
+  window.addEventListener('home3d:dog-meal-voice', mealCue);
   button.addEventListener('click', onClick); test.addEventListener('click', onTest); window.addEventListener('home3d:dog-cue', cue);
   for (const type of GESTURES) document.addEventListener(type, onGesture, true); document.addEventListener('visibilitychange', onVisibility); window.addEventListener('mute', onMute);
-  return () => { testRevision++; clearTimeout(test.timer); enabled = false; cancel(); button.removeEventListener('click', onClick); window.removeEventListener('home3d:dog-cue', cue); for (const type of GESTURES) document.removeEventListener(type, onGesture, true); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('mute', onMute); test.removeEventListener('click', onTest); test.remove(); button.remove(); context?.close(); };
+  return () => { testRevision++; clearTimeout(test.timer); enabled = false; cancel(); window.removeEventListener('home3d:dog-meal-voice', mealCue); button.removeEventListener('click', onClick); window.removeEventListener('home3d:dog-cue', cue); for (const type of GESTURES) document.removeEventListener(type, onGesture, true); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('mute', onMute); test.removeEventListener('click', onTest); test.remove(); button.remove(); context?.close(); };
 }
