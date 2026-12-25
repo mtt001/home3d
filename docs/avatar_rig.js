@@ -1491,7 +1491,15 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       reorient(parts.torso, qAim.setFromAxisAngle(tip, .42 * lateral));
     }
     // Turning at the waist (八段錦, trunk rotations): the two spine bones share it.
-    if (spec.twist) {
+    if (spec.twist && spec.run && parts.torso?.parent) {
+      // Jog rotation is small and stays above the pelvis. Convert the world
+      // axis once and refresh the chest once for the following IK targets.
+      parts.torso.parent.getWorldQuaternion(qPar);
+      qInverse.copy(qPar).invert();
+      qDelta.setFromAxisAngle(Y, spec.twist * w).premultiply(qInverse).multiply(qPar);
+      parts.torso.quaternion.premultiply(qDelta);
+      parts.torso.updateMatrixWorld(true);
+    } else if (spec.twist) {
       reorient(parts.abdomen, qAim.setFromAxisAngle(Y, .5 * spec.twist * w));
       reorient(parts.torso, qAim.setFromAxisAngle(Y, .5 * spec.twist * w));
     }

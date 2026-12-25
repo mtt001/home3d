@@ -347,9 +347,10 @@ function jog(o,t){
   const breath=Math.sin(t*1.85);
   const back=Math.sin(stride-.24);
   o.run=1;
-  o.pu+=.52-DIMS.rise-1.93*rise;
+  o.pu+=.92-DIMS.rise-1.30*rise;
   o.shift=-2.35*Math.sin(stride);
-  o.trunk=.045+.005*rise;
+  o.trunk=.065+.005*rise;
+  o.twist=.085*back;
   o.headUp=-.022;
   o.kneeOut=.035;
   shoulderOf(o,sh);
@@ -365,7 +366,7 @@ function jog(o,t){
     }
     // Arc about the shoulder rather than pumping the wrists in a
     // straight line. The leading knee and opposite arm travel together.
-    const arc=-SIDE[i]*(.326+.015*breath)*back;
+    const arc=-SIDE[i]*(.46+.015*breath)*back;
     const fore=arc+.045*SIDE[i]*Math.cos(stride-.24);
     hand.s=SIDE[i]*(18.6-4.9*arc)+o.shift*.7;
     hand.f=sh.f+25.5*Math.sin(arc)+28.1*Math.cos(fore);
