@@ -51,7 +51,48 @@ export function createPlayPose(T,root,parts,legs=null){
   const contacts={face:new T.Vector3(...PALM_FACE),pinch:new T.Vector3(...FINGER_PINCH),ball:new T.Vector3(...BALL_GRIP)};
   // At most one request per hand; reused every frame.
   const slots=[0,1].map(()=>({goal:new T.Vector3(),hand:new T.Quaternion(),side:'R',weight:0,contact:null,oriented:false,grip:0,rest:false,out:0}));
-  const thighResult=new T.Quaternion();
+  let padAnchors=null;
+  function handPads(){
+    if(padAnchors)return padAnchors;
+    const mesh=root.getObjectByName('outfit-baked');
+    if(!mesh?.skeleton||!mesh.userData.parts)return null;
+    const geo=mesh.geometry, idx=geo.index, si=geo.getAttribute('skinIndex'), sw=geo.getAttribute('skinWeight');
+    if(!si||!sw)return null;
+    mesh.updateWorldMatrix(true,false);
+    const result={};
+    for(const side of ['l','r']){
+      const palm=arms.sides[side.toUpperCase()].palm;
+      palm.updateWorldMatrix(true,true);
+      const inv=palm.matrixWorld.clone().invert(), groups=new Map(), seen=new Set();
+      const pattern=new RegExp('^outfit-(smooth-hand|hand-fingers|thumb|finger)-'+side+'(?:-|$)');
+      for(const part of mesh.userData.parts)if(pattern.test(part.name)){
+        for(let j=part.indexStart;j<part.indexStart+part.indexCount;j++){
+          const i=idx.getX(j);if(seen.has(i))continue;seen.add(i);
+          let best=0;
+          for(let k=1;k<4;k++)if(sw.getComponent(i,k)>sw.getComponent(i,best))best=k;
+          const bone=mesh.skeleton.bones[si.getComponent(i,best)];
+          if(!bone)continue;
+          const world=mesh.getVertexPosition(i,new T.Vector3()).applyMatrix4(mesh.matrixWorld);
+          const local=world.clone().applyMatrix4(inv);
+          let group=groups.get(bone);
+          if(!group){group=Array(5).fill(null);groups.set(bone,group);}
+          // Palm-facing extreme, plus the distal and lateral edges of each pad.
+          const scores=[-local.z,local.y,local.x,-local.x,-local.y];
+          for(let k=0;k<scores.length;k++)if(!group[k]||scores[k]>group[k].score)
+            group[k]={score:scores[k],world};
+        }
+      }
+      result[side]=[];
+      for(const [bone,group] of groups){
+        const inverse=bone.matrixWorld.clone().invert(), unique=new Set();
+        for(const sample of group)if(sample&&!unique.has(sample)){
+          unique.add(sample);result[side].push({bone,local:sample.world.clone().applyMatrix4(inverse)});
+        }
+      }
+    }
+    return padAnchors=result;
+  }
+  const thighResult=new T.Quaternion(), chairPole=new T.Vector3();
   const thighBases={L:Array.from({length:3},()=>new T.Quaternion()),R:Array.from({length:3},()=>new T.Quaternion())};
   function resetThigh(limb,base){
     limb.arm.quaternion.copy(base[0]);
@@ -121,7 +162,7 @@ export function createPlayPose(T,root,parts,legs=null){
   }
   function request(side,goal,weight){
     const s=slots[count++];
-    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.thigh=false;s.surface=false;s.give=false;s.idle=false;s.out=0;
+    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.thigh=false;s.surface=false;s.give=false;s.idle=false;s.legacySeat=false;s.fit=1;s.out=0;
     return s;
   }
   // Fingers towards a target, flattened and tilted down by `tilt` radians.
@@ -268,7 +309,7 @@ export function createPlayPose(T,root,parts,legs=null){
         legs.thighTop(r.side==='L'?0:1,tb,0,1);
         legs.thighTop(r.side==='L'?0:1,tc,0,.65);
         handFrame(s.hand,tb.sub(tc).normalize(),tc.set(0,-1,0));
-        s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=Math.PI;s.out=0;s.thigh=true;s.surface=true;
+        s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=Math.PI;s.out=0;s.thigh=true;s.surface=true;s.legacySeat=true;
       }else if(chairMode&&r.style==='rest'&&r.thigh&&r.legacySeat){
         s.limit=r.wrist||0;
         tb.copy(forward);tb.y=-.12;
@@ -280,20 +321,12 @@ export function createPlayPose(T,root,parts,legs=null){
         const clearance=Math.sin(Math.PI*r.weight);
         s.goal.addScaledVector(right,(r.side==='L'?-20:20)*clearance);
         s.goal.y+=10*clearance;
+        // Follow the thigh tangent. The wrist and pad are fitted below.
         legs.thighTop(r.side==='L'?0:1,tb,0,1);
         legs.thighTop(r.side==='L'?0:1,tc,0,.65);
         handFrame(s.hand,tb.sub(tc).normalize(),tc.set(0,-1,0));
-        s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=Math.PI;s.out=0;s.thigh=true;s.surface=true;
-        const h=Math.abs(r.levelSeat||0), u=Math.min(1,h), v=Math.min(1,Math.max(0,(h-5)/3));
-        const k=u*u*(3-2*u)*(1-v*v*(3-2*v));
-        if(k>0){
-          tb.copy(forward);tb.y=.22+1.58*r.weight**8;
-          handFrame(restQ,tb,tc.set(0,-1,0));
-          s.hand.slerp(restQ,k);
-          s.goal.y-=2.2*k;
-          s.limit=Math.PI+(.5-Math.PI)*k;
-          if(k>.999)s.surface=false;
-        }
+        s.fit=1-(r.armRest||0);
+        s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=Math.PI+((r.wrist||.5)-Math.PI)*s.fit;s.out=0;s.thigh=true;s.surface=true;
       }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&legs?.thighTop){
         if(chairMode){
           s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
@@ -447,7 +480,10 @@ export function createPlayPose(T,root,parts,legs=null){
       opts.relax=s.thigh?(s.surface?0:s.weight):s.rest&&giving?0:stroking?.48*(s.rest?1-petSupport:1):0;
       // Keep the free elbow below the shoulder and slightly outside the thigh.
       // A fixed world-space pole avoids changing sides near full reach.
-      if(s.rest && giving){
+      if(s.thigh && chairMode && !s.legacySeat){
+        chairPole.copy(up).negate().addScaledVector(right,s.side==='L'?-.12:.12).addScaledVector(forward,-.18);
+        opts.bend=chairPole;opts.bendWeight=s.fit;
+      }else if(s.rest && giving){
         tc.copy(right).multiplyScalar(-.32).addScaledVector(up,-1).addScaledVector(forward,-.18);
         opts.bend=tc;opts.bendWeight=.8;
       }else if(s.rest && stroking){
@@ -504,6 +540,30 @@ export function createPlayPose(T,root,parts,legs=null){
           s.hand.premultiply(q);
           if(thighLimb)resetThigh(thighLimb,thighBase);
           s.error=arms.reachTo(anchor,s.side,opts).error;
+        }
+        if(s.thigh&&s.surface&&!s.legacySeat&&s.weight>0){
+          // Fit representative palm and fingertip pads to the thigh tangent plane.
+          // The wrist correction can lower a fingertip below the pad.
+          const normal=new T.Vector3();
+          legs.thighTop(s.side==='L'?0:1,tb,0,1);
+          legs.thighTop(s.side==='L'?0:1,tc,0,.65);
+          tb.sub(tc).normalize();
+          normal.copy(up).addScaledVector(tb,-tb.y).normalize();
+          const pads=handPads()?.[s.side.toLowerCase()];
+          if(pads)for(let n=0;n<2;n++){
+            limb.palm.updateWorldMatrix(true,true);
+            let low=Infinity;
+            for(const pad of pads){
+              const p=tc.copy(pad.local).applyMatrix4(pad.bone.matrixWorld);
+              low=Math.min(low,p.sub(s.goal).dot(normal));
+            }
+            if(!Number.isFinite(low))break;
+            const delta=(.1-low)*Math.min(1,s.weight**3)*s.fit;
+            if(Math.abs(delta)<.04)break;
+            anchor.addScaledVector(normal,delta);
+            if(thighLimb)resetThigh(thighLimb,thighBase);
+            s.error=arms.reachTo(anchor,s.side,opts).error;
+          }
         }
         if(s.thigh&&!s.surface){
           for(let n=0;n<4;n++){
