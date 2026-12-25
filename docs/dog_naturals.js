@@ -2,14 +2,14 @@
 export const idleClips = {
   sniff:['sniff',2.6], lick:['stand',1.8],
   shake:['stand',1.6], scratch:['sit',3.1], stretch:['stretch',2.4],
-  backStretch:['stand',3], yawn:['stand',2.4], belly:['down',6], nest:['stand',15]
+  backStretch:['stand',3], yawn:['stand',2.4], belly:['down',6], nest:['stand',15], groom:['stand',5]
 };
 // Not one of the rota: only when he is near (dog_life.js).
 export const gazeClip=['sit',7];   // the turn, then about four seconds of looking
 export function chooseIdle(a){
   const sequence=a.index
     ? ['yawn','nest','scratch','backStretch','stretch','shake','nest','belly','lick','sniff']
-    : ['shake','sniff','stretch','belly','lick','scratch','backStretch','nest','yawn','sniff'];
+    : ['shake','sniff','stretch','belly','lick','scratch','backStretch','nest','yawn','groom','sniff'];
   a.idleIndex=((a.idleIndex??-1)+1)%sequence.length;
   return sequence[a.idleIndex];
 }

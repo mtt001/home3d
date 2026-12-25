@@ -130,17 +130,22 @@ test('daybed descent loads the forepaws before the rear and holds the landing', 
   for(const id of ['狗-1','狗-2']){
     const {root,update}=makeDogRig(T,{id});
     const v={seat:{x:889,y:115.25},from:{x:780,y:180},height:42,bedAngle:0,phase:'downhill',age:0,exit:2.6,landing:2.6-Math.PI};
-    const pad=(front)=>new T.Vector3((id==='狗-1'?24:23)*(front?.045:-.023),-42*.401,0)
+    const pad=(front)=>new T.Vector3((id==='狗-1'?24:23)*(front?.045:-.023),-(id==='狗-1'?42:40)*.401,0)
       .applyMatrix4(root.getObjectByName((front?'front':'rear')+'-near-hip').matrixWorld);
-    let mark,raised,rest;
-    for(let k=0;k<78;k++){
+    let mark,raised,rest,held=0;
+    for(let k=0;k<230;k++){
       const p=visitPose(v,1/60,false,false)??{...v.from,state:'stand',heading:2.6};
       root.position.y=p.elevation||0;
       update(1/60,p);root.updateMatrixWorld(true);
-      if(k===49){mark=pad(true);raised=pad(false).y;}
-      if(k>49&&k<53)assert.ok(mark.distanceTo(new T.Vector3(pad(true).x,mark.y,pad(true).z))<.6,id+' forepaw holds '+k);
-      if(k===68)rest=pad(false).y;
+      if(p.feet?.fore===1&&p.feet.hind<1&&held<3){
+        const now=pad(true);
+        if(mark)assert.ok(Math.hypot(mark.x-now.x,mark.z-now.z)<.6,id+' forepaw holds');
+        else {mark=now;raised=pad(false).y;}
+        held++;
+      }
+      if(p.feet?.hind===1)rest=pad(false).y;
     }
+    assert.equal(held,3,id+' forepaw contact');
     assert.ok(raised>rest+2,id+' rear feet should still be raised');
   }
 });

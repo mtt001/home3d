@@ -7,7 +7,7 @@ import {bedPlace} from './life_night.js';
 
 // The jump on and off the furniture (owner 12/24: 「跳到沙發上的動作姿態要再改善，更自然些」), with the real rigs.
 const modulePath=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE,skip=!modulePath&&'no Three.js';
-const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url))),DT=1/30;
+const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url))),DT=1/60;
 const item=id=>model.furniture.find(f=>f.id===id),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
 async function film(dog,kind,dir){
@@ -24,19 +24,40 @@ async function film(dog,kind,dir){
   v.careful=dog.id==='狗-2';
   const D=Math.hypot(seat.x-from.x,seat.y-from.y),dx=(seat.x-from.x)/D,dy=(seat.y-from.y)/D;
   const edge=D*lip/v.run;
+  // The live room is centred in the renderer, while the brain uses floor-plan coordinates.
+  const rigOrigin={x:731,y:147};
   let p={x:from.x,y:from.y,heading:v.landing,state:'stand',elevation:0,speed:0};
-  const feed=()=>{root.position.y=p.elevation||0;root.userData.airborne=!!p.airborne;update(DT,{...p});root.updateMatrixWorld(true);};
+  const feed=()=>{root.position.y=p.elevation||0;root.userData.airborne=!!p.airborne;update(DT,{...p,x:p.x-rigOrigin.x,y:p.y-rigOrigin.y,rigOrigin});root.updateMatrixWorld(true);};
   for(let i=0;i<60;i++)feed();
-  if(dir==='down'){for(let i=0;i<400;i++){p=visitPose(v,DT,false,false);feed();}v.leaving=true;}
+  if(dir==='down'){for(let i=0;i<900&& !['sleep','perch','watch'].includes(v.phase);i++){p=visitPose(v,DT,false,false);feed();}
+    for(let i=0;i<120;i++){p=visitPose(v,DT,false,false);feed();}v.leaving=true;}
   const hips=['front-near','front-far','rear-near','rear-far'].map(n=>root.getObjectByName(n+'-hip'));
   assert.ok(hips.every(Boolean));
-  const point=new T.Vector3(),last=[],r={under:0,slide:0,turn:0,rate:0,settle:0,pitch:[0,0],lead:[],rise:0};
-  let before=null,yaw=null;
-  for(let k=0;k<300;k++){
+  // The hip joints must stay attached to the torso throughout each leap.
+  const hipAnchors=hips.map(hip=>hip.position.clone());
+  const point=new T.Vector3(),last=[],stepLast=[],previous=[],r={under:0,slide:0,stepSlide:0,delta:0,bodyDelta:0,turn:0,rate:0,settle:0,pitch:[0,0],lead:[],rise:0};
+  let before=null,yaw=null,bodyBefore=null,torsoBefore=null,finished=null;
+  for(let k=0;k<400;k++){
     const next=visitPose(v,DT,false,false);
-    if(next)p=next;else p={...p,sofa:undefined,state:'stand',airborne:false,elevation:0,jump:null,speed:0};
-    feed();r.settle=(k+1)*DT;r.rise=Math.max(r.rise,p.elevation);
+    if(next)p=next;else p={...p,sofa:undefined,state:'stand',airborne:false,elevation:0,jump:null,feet:null,steps:null,speed:0};
+    if(finished===null&&(!next||['perch','sleep','watch'].includes(p.sofa)))finished=(k+1)*DT;
+    feed();r.settle=finished??(k+1)*DT;r.rise=Math.max(r.rise,p.elevation);
+    // The body group is anchored at the floor. Measure the spine centre,
+    // the pivot about which the torso pitches.
+    const bodyPoint=body.localToWorld(new T.Vector3(0,dog.h*.52,0));
+    if(bodyBefore&&bodyPoint.distanceTo(bodyBefore)>r.bodyDelta){r.bodyDelta=bodyPoint.distanceTo(bodyBefore);r.bodyFrame=[k,p.sofa,p.x,p.y,p.elevation,bodyPoint.toArray(),bodyBefore.toArray()];}
+    bodyBefore=bodyPoint;
+    const torso=[-.3,.3].map(x=>body.localToWorld(new T.Vector3(x*dog.h,dog.h*.52,0)));
+    if(torsoBefore)for(let i=0;i<torso.length;i++){
+      const delta=torso[i].distanceTo(torsoBefore[i]);
+      if(delta>r.torsoDelta||r.torsoDelta===undefined){r.torsoDelta=delta;r.torsoFrame=[k,i,p.sofa];}
+    }
+    torsoBefore=torso;
     const j=p.jump;
+    if(j||p.feet)hips.forEach((hip,i)=>{
+      assert.ok(hip.position.distanceTo(hipAnchors[i])<=8.5+1e-6,
+        'hip detached from torso at frame '+k+' leg '+i);
+    });
     if(j&&j.fore.free>.5&&j.hind.free>.5){if(yaw!==null)r.turn+=Math.abs(wrap(p.heading-yaw));yaw=p.heading;}else yaw=null;
     if(j){r.pitch=[Math.min(r.pitch[0],body.rotation.z),Math.max(r.pitch[1],body.rotation.z)];
       // which pair comes off, and which comes down, first
@@ -44,20 +65,36 @@ async function film(dog,kind,dir){
         if(leg.free>.5&&!r.lead.includes(n+' off'))r.lead.push(n+' off');
         if(leg.free<.01&&r.lead.includes(n+' off')&&!r.lead.includes(n+' down'))r.lead.push(n+' down');}}
     const joints=[body.rotation.z,...hips.map(h=>h.rotation.z),head.rotation.z];
-    if(before)joints.forEach((a,i)=>r.rate=Math.max(r.rate,Math.abs(a-before[i])/DT));
+    if(before)joints.forEach((a,i)=>{const rate=Math.abs(a-before[i])/DT;if(rate>r.rate){r.rate=rate;r.rateFrame=[k,i,p.sofa,a,before[i]];}});
     before=joints;
     hips.forEach((hip,i)=>{
       // Every vertex of the leg: never under the floor, nor inside the seat past its edge.
-      if(next)hip.traverse(m=>{if(!m.isMesh)return;const at=m.geometry.attributes.position;
+      hip.traverse(m=>{if(!m.isMesh)return;const at=m.geometry.attributes.position;
         for(let n=0;n<at.count;n++){point.fromBufferAttribute(at,n).applyMatrix4(m.matrixWorld);
-          const along=(point.x-from.x)*dx+(point.z-from.y)*dy;
-          r.under=Math.max(r.under,along>edge+4&&point.y<height?height-point.y:along<edge-4?-point.y:0);}});
+          const along=(point.x+rigOrigin.x-from.x)*dx+(point.z+rigOrigin.y-from.y)*dy;
+          const under=along>edge+4&&point.y<height?height-point.y:along<edge-4?-point.y:0;
+          if(under>r.under){r.under=under;r.underFrame=[k,i,p.sofa,along,edge,point.y,height];}}});
       const planted=j&&j.w>.99&&(i<2?j.fore:j.hind).free<.01;
-      const pad=new T.Vector3((dog.id==='狗-1'?24:23)*(i<2?.045:-.023),-42*.401,0).applyMatrix4(hip.matrixWorld);
+      const pad=new T.Vector3((dog.id==='狗-1'?24:23)*(i<2?.045:-.023),-dog.h*.401,0).applyMatrix4(hip.matrixWorld);
+      let stepPlanted=false;
+      if(p.steps){
+        const {from,to,progress}=p.steps;
+        const count=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)/14),
+          Math.ceil(Math.abs(to.heading-from.heading)/(Math.PI/6)));
+        const phase=Math.min(1,Math.max(0,progress))*count,whole=Math.min(count-1,Math.floor(phase));
+        const start=i===0||i===3?0:.5,t=Math.min(1,Math.max(0,(phase-whole-start)*2));
+        stepPlanted=t===0||t===1;
+      }
+      if(stepPlanted&&stepLast[i])r.stepSlide=Math.max(r.stepSlide,Math.hypot(pad.x-stepLast[i].x,pad.z-stepLast[i].z));
+      stepLast[i]=stepPlanted?pad:null;
+      if(previous[i]&&pad.distanceTo(previous[i])>r.delta){
+        r.delta=pad.distanceTo(previous[i]);r.padFrame=[k,i,p.sofa,!!p.feet,!!p.steps,j?.w,(i<2?j?.fore:j?.hind)?.free];
+      }
+      previous[i]=pad;
       if(planted&&last[i])r.slide=Math.max(r.slide,Math.hypot(pad.x-last[i].x,pad.z-last[i].z));
       last[i]=planted?pad:null;
     });
-    if(!next||['perch','sleep','watch'].includes(p.sofa))return {...r,height};
+    if(finished!==null&&(k+1)*DT>=finished+1.5)return {...r,height};
   }
   assert.fail(kind+' '+dir+' never settled');
 }
@@ -66,7 +103,11 @@ for(const id of ['狗-1','狗-2'])for(const kind of ['sofa','bed','chair'])for(c
   test(`${id} ${dir} ${kind}: paws on the surfaces, no spinning, no snapping`,{skip},async()=>{
     const r=await film(item(id),kind==='sofa'?'sofa':kind,dir),say=JSON.stringify(r);
     assert.ok(r.under<=1,'paws through floor or seat '+say);
+    assert.ok(r.delta<=3,'paw moves over 3 cm at 60 fps '+say);
+    assert.ok(r.bodyDelta<=3,'body moves over 3 cm at 60 fps '+say);
+    assert.ok(r.torsoDelta<=3,'torso ends move over 3 cm at 60 fps '+say);
     assert.ok(r.slide<=2,'planted paw slides '+say);
+    assert.ok(r.stepSlide<=2,'planted turning paw slides '+say);
     if(kind!=='chair')assert.ok(r.turn<=Math.PI/4,'turns in the air '+say);
     assert.ok(r.rate<=14,'a joint snaps '+say);
     // The body really tips: nose up to leave the floor, nose down to come onto it.
