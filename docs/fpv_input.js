@@ -5,6 +5,10 @@ export function mapMode2Sticks(left = {x:0,y:0}, right = {x:0,y:0}) {
   return { forward:right.y, right:right.x, turn:left.x, elevation:left.y };
 }
 
+/** What a stick does: held sideways on a tablet the right one walks and the left one looks, else the other way round. */
+export const stickKind = (left, mode2) => left !== mode2 ? 'move' : 'look';
+const sideways = () => !!isCoarseQuery('(orientation: landscape) and (any-pointer: coarse)');
+
 export function createInput({ canvas, host, orbitEnabled, onExit, onLook, onTap, onManual, onFootstepToggle }) {
   if (!canvas || !host) throw new TypeError('需要 canvas 與 host');
   const keys = new Set(), pointers = new Map();
@@ -42,7 +46,7 @@ export function createInput({ canvas, host, orbitEnabled, onExit, onLook, onTap,
   function update() {
     const keyForward = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
     const keyRight = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-    const mode2 = isCoarseQuery('(orientation: landscape) and (any-pointer: coarse)');
+    const mode2 = sideways();
     if (mode2) {
       const axes = mapMode2Sticks(joy, lookJoy);
       forward = Math.max(-1, Math.min(1, keyForward + axes.forward));
@@ -59,7 +63,7 @@ export function createInput({ canvas, host, orbitEnabled, onExit, onLook, onTap,
     const k = e.key.toLowerCase();
     if (k === 'escape') { prevent(e); onExit?.(); return; }
     if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) {
-      prevent(e); keys.add(k); update(); onManual?.();
+      prevent(e); keys.add(k); update(); onManual?.('move');
     }
   }
   function keyup(e) { keys.delete(e.key.toLowerCase()); update(); }
@@ -78,7 +82,7 @@ export function createInput({ canvas, host, orbitEnabled, onExit, onLook, onTap,
       if (isJoy) joyId = e.pointerId; else lookJoyId = e.pointerId;
       const r = area.getBoundingClientRect(), center = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       if (isJoy) joyCenter = center; else lookJoyCenter = center;
-      onManual?.();
+      onManual?.(stickKind(isJoy, sideways()));
       pointers.set(e.pointerId, { type: isJoy ? 'joy' : 'movejoy', x:e.clientX, y:e.clientY }); setJoy(e.clientX, e.clientY, isJoy); return;
     }
     if (!isJoy) { pointers.set(e.pointerId, { type: 'look', x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY }); }
@@ -89,7 +93,7 @@ export function createInput({ canvas, host, orbitEnabled, onExit, onLook, onTap,
     const dx = x - center.x, dy = y - center.y, max = Math.min(43, Math.max(1, (area.clientWidth - activeKnob.clientWidth) / 2)), len = Math.hypot(dx, dy), scale = len > max ? max / len : 1, value={x:dx*scale/max,y:-dy*scale/max};
     if (left) { joy=value; knob.style.transform = `translate(${dx * scale}px,${dy * scale}px)`; }
     else { lookJoy=value; lookKnob.style.transform = `translate(${dx * scale}px,${dy * scale}px)`; }
-    update(); if (Math.abs(value.x) + Math.abs(value.y) > .12) onManual?.();
+    update(); if (Math.abs(value.x) + Math.abs(value.y) > .12) onManual?.(stickKind(left, sideways()));
   }
   function pointermove(e) {
     const p = pointers.get(e.pointerId); if (!active || !p) return;

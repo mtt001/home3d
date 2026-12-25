@@ -262,7 +262,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       events.manual({yaw, pitch});
     },
     onTap:tapScene,
-    onManual:() => { guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null; events.manual(); if (marker) marker.visible = false; miniMap.setRoute?.([]); },
+    onManual:(kind) => { window.dispatchEvent(new Event(kind==='move'?'home3d:walk-manual':'home3d:walk-look')); guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null; events.manual(); if (marker) marker.visible = false; miniMap.setRoute?.([]); },
     onFootstepToggle: enabled => { footOn = enabled; if (enabled) unlockAudio(); }
   });
   const gyro = createXRGyro({host, onLook:(deltaYaw, deltaPitch) => {
@@ -1751,7 +1751,6 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     get lightsOut(){
       return dim(life.pose);
     },
-    get ownerRequested(){return !!life.requested;},
     get ownerScene(){return active&&life.active?life.scene:null;},
     get ownerHeading(){return active&&life.active?life.heading:null;},
     get ownerAte(){return life.ate;},

@@ -52,7 +52,11 @@ export function createCarry(ctx){
   const palm=(bone,out)=>{bone.updateWorldMatrix(true,false);return bone.localToWorld(out.set(...PALM_FACE));};
 
   function start(dogId,options={}){
-    if(phase!=='idle')return dogId===id?null:'一次抱一隻，先把'+NAMES[id]+'放下';
+    if(phase!=='idle'){
+      if(dogId!==id)return '一次抱一隻，先把'+NAMES[id]+'放下';
+      if(options.ticket&&options.ticket!==ticket)options.ticket.done?.();   // she is in his arms already
+      return null;
+    }
     settleDrop();
     if(!b())return '狗狗還沒準備好，請稍後再試';
     const owner=fpv.playOwner,d=b().poses.find(p=>p.id===dogId);
@@ -213,7 +217,7 @@ export function createCarry(ctx){
       else if(phase==='toSofa'&&age>8)set('held');
     }else if(phase==='lap'){
       hands=1;k=1;state='down';lap=Math.min(1,lap+dt/.9);
-      if(!fpv.seated&&!lowerAsked)set('held');
+      if(!fpv.seated&&!lowerAsked)set('standing');   // from his lap up into his arms
     }else if(phase==='standing'){
       hands=1;k=1;state='down';lap=Math.max(0,lap-dt/.6);
       if(!fpv.seated&&!fpv.ownerSettling&&age>.8){set('held');lap=0;}
