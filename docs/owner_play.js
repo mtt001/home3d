@@ -238,9 +238,10 @@ export function createPlayPose(T,root,parts,legs=null){
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
         s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
       }else if(r.style==='rest'&&r.thigh&&legs?.thighTop){
-        tb.copy(forward);tb.y=.22;
+        s.goal.addScaledVector(right,r.side==='L'?-.6:.6);
+        tb.copy(forward);tb.y=.22+1.58*r.weight**8;
         handFrame(s.hand,tb,tc.set(0,-1,0));
-        s.contact=contacts.face;s.oriented=true;s.grip=.15;s.out=-.55;
+        s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=r.wrist||.5;s.out=0;s.thigh=true;
       }else if(r.style==='rest'){
         // Palm flat on a ledge (window sill) or his own thigh, fingers forward.
         s.limit=r.wrist||0;
@@ -299,6 +300,12 @@ export function createPlayPose(T,root,parts,legs=null){
       }
     }
     for(let i=0;i<count;i++)if(slots[i].grip>0)arms.grip(slots[i].side,slots[i].grip*slots[i].weight);
+    for(let i=0;i<count;i++)if(slots[i].thigh){
+      const s=slots[i],limb=arms.sides[s.side];
+      const axis=ta.set(1,0,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
+      for(const finger of limb.fingers)if(finger[0])
+        arms.turn(finger[0],wristQ.setFromAxisAngle(axis,.75*s.weight));
+    }
     if((play.phase==='ready'||play.phase==='throw')&&!play.reaches?.length)
       arms.grip('L',0,2.5,0,0,Math.min(1,play.weight));
     // Stroking, the fingers part a little and each one finds the coat on its own, not one mitten.
@@ -338,7 +345,8 @@ export function createPlayPose(T,root,parts,legs=null){
         limb.palm.getWorldQuaternion(restQ).slerp(s.hand,s.weight);
         s.hand.copy(restQ);opts.weight=1;opts.contact=contacts.face;
       }
-      opts.relax=stroking?.48:0;
+      opts.relax=s.thigh?1:stroking?.48:0;
+      const seatedPalmY=s.thigh?s.goal.y+4.1:0;
       s.error=arms.reachTo(s.goal,s.side,opts).error;
       if(stroking&&s.weight>0&&s.oriented){
         // Fit the hand to the actual crouched forearm. Rotate about the
@@ -354,7 +362,7 @@ export function createPlayPose(T,root,parts,legs=null){
           s.error=arms.reachTo(s.goal,s.side,opts).error;
         }
       }
-      if((s.give || s.rest && !giving) && s.weight > 0) {
+      if((s.give || s.rest && !giving || s.thigh) && s.weight > 0) {
         const limb=arms.sides[s.side];
         // Preserve the actual pad position through the entire sit/stand blend.
         const scale=limb.palm.getWorldScale(new T.Vector3()).x;
@@ -369,12 +377,21 @@ export function createPlayPose(T,root,parts,legs=null){
           at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
           digits.set(0,1,0).applyQuaternion(s.hand);
           const angle=digits.angleTo(line);
-          if(angle<=.5)break;
+          const limit=s.thigh?s.limit:.5;
+          if(angle<=limit)break;
           wristQ.setFromUnitVectors(digits,line);
           const blend=Math.min(1,s.weight/.2);
-          q.identity().slerp(wristQ,(1-.5/angle)*blend*blend*(3-2*blend));
+          q.identity().slerp(wristQ,(1-limit/angle)*blend*blend*(3-2*blend));
           s.hand.premultiply(q);
           s.error=arms.reachTo(anchor,s.side,opts).error;
+        }
+        if(s.thigh){
+          for(let n=0;n<4;n++){
+            const delta=seatedPalmY-at(limb.palm,line).y;
+            if(Math.abs(delta)<.1)break;
+            anchor.y+=delta*s.weight**3;
+            s.error=arms.reachTo(anchor,s.side,opts).error;
+          }
         }
       } else if(s.limit&&s.weight>0){
         const limb=arms.sides[s.side];
