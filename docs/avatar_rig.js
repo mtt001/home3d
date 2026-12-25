@@ -1207,7 +1207,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   // same two-bone IK; `weight` eases the pose in and out, and everything is undone by restore() on the next frame.
   const KNEEL_SOCKET = 0.97, KNEEL_BACK = 1.08, KNEEL_ANKLE = 0.23;
   let knelt = -1;   // the leg whose knee kneel() put down this frame, or -1
-  function kneel(weight, side = 0) {
+  function kneel(weight, side = 0, forwardShift = 0) {
     const w = clampNumber(weight, 0, 1);
     if (!ready || !legAxesReady || !bodyBone || w <= 0.001) return false;
     if (!touched) saveRest();
@@ -1223,13 +1223,19 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     // Initiate the fold at the hip sockets, then solve both legs
     // against their world targets. Body is restored with the gait.
     if (expressive) rotate(bodyBone, X, .17*w);
-    bodyBone.position.y -= lower / unit; bodyBone.updateMatrixWorld(true);
+    bodyBone.position.y -= lower / unit + (forwardShift ? .18*w : 0); bodyBone.updateMatrixWorld(true);
+    // Shift the pelvis toward the muzzle while both foot targets remain planted.
+    if(forwardShift){
+      bodyBone.getWorldPosition(hipW).addScaledVector(vForward,forwardShift*.01*w*unit);
+      bodyBone.position.copy(bodyBone.parent.worldToLocal(hipW));
+      bodyBone.updateMatrixWorld(true);
+    }
     for (let i = 0; i < 2; i++) {
       const l = leg[i];
       l.target.copy(l.clip);
       if (i === side) {
         hipW.setFromMatrixPosition(l.thigh.matrixWorld);
-        vTmp.copy(hipW).addScaledVector(vForward, -KNEEL_BACK * unit); vTmp.y = KNEEL_ANKLE * unit;
+        vTmp.copy(hipW).addScaledVector(vForward, -(KNEEL_BACK+(forwardShift?.4:0)) * unit); vTmp.y = KNEEL_ANKLE * unit;
         l.target.lerp(vTmp, w);
         l.target.y += 5 * Math.sin(Math.PI * w);   // he steps back, the shoe does not drag
       }
@@ -1667,6 +1673,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let standing = 0;
   const lower = balanced && !new URLSearchParams(globalThis.location?.search).has('legacyBend');
   const support = {hips:0,chest:0,neck:0,nod:0};
+  let offerTurn=0;
   const gaze = Motion.makeGaze();
   const relax = createRelaxed();
   const sights = {window:null,windowPitch:0,tree:null,treePitch:0};
@@ -1972,6 +1979,16 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (typeof visible === 'boolean') root.visible = visible && loaded;
     if (!loaded || !root.visible) { resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
 
+    // Face the muzzle with the whole stance before reaching across the knee.
+    // The caller's yaw is restored at the start of each update.
+    let wantedOfferTurn=0;
+    if(play?.phase==='give'&&play.target){
+      root.worldToLocal(offerTarget.copy(play.target));
+      wantedOfferTurn=clampNumber(Math.atan2(offerTarget.x,-offerTarget.z),-1.48,1.48);
+    }
+    const offerStep=5*smoothDt;
+    offerTurn+=clampNumber((wantedOfferTurn-offerTurn)*(1-Math.exp(-10*smoothDt)),-offerStep,offerStep);
+    if(Math.abs(offerTurn)>1e-5){root.rotation.y-=offerTurn;root.updateMatrixWorld(true);}
     const poseName = seated && actions.sit ? 'sit' : crouched && actions.crouch ? 'crouch' : walking && (actions.walk || actions.run) ? (actions.walk ? 'walk' : 'run') : 'idle';
     setAction(poseName, elsewhere);
     if (gearMeshes.pack) gearMeshes.pack.visible = gearWanted.pack && !seated && sitE < 0.25;
@@ -2267,7 +2284,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       root.worldToLocal(focusBone.getWorldPosition(offerHead));
       offerTarget.sub(offerHead);
       const yaw = clampNumber(-Math.atan2(offerTarget.x, -offerTarget.z), -.75, .75);
-      const pitch = clampNumber(Math.atan2(-offerTarget.y, Math.hypot(offerTarget.x, offerTarget.z)) - .17, 0, .70);
+      const pitch = clampNumber(Math.atan2(-offerTarget.y, Math.hypot(offerTarget.x, offerTarget.z)) - .06, 0, .95);
       targetYaw += (yaw - targetYaw) * bendK;
       targetPitch += (pitch - targetPitch) * bendK;
     }

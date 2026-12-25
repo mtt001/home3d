@@ -62,11 +62,11 @@ export function createPlayPose(T,root,parts,legs=null){
   const pitch=(bone,a)=>{if(bone&&a)arms.turn(bone,q.setFromAxisAngle(right,a));};
   // Squat with both shoes planted (this GLB has independent foot controls): lower Body
   // by the ankle displacement the bent legs cause, then lean the trunk forward.
-  function crouch(bend,lean=0,kneel=true,side=0,upright=false){
+  function crouch(bend,lean=0,kneel=true,side=0,upright=false,shift=0){
     if(bend>0&&kneel&&legs?.kneel){
       // Lower the catching-side knee for a low pass so the ball clears it.
       // Other interactions keep their established left-knee stance.
-      legs.kneel(bend,side);
+      legs.kneel(bend,side,shift);
       pitch(parts.abdomen,-(upright?.17:expressive?.25:.42)*bend-lean);
       pitch(parts.torso,upright?0:-.08*bend);
       // His back rounds a little as he reaches down to take or clip something; the arms are solved after.
@@ -193,7 +193,7 @@ export function createPlayPose(T,root,parts,legs=null){
       }
     }else if(phase==='give'&&target){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
-      handFrame(s.hand,toward(ta,target,.15),up);
+      handFrame(s.hand,toward(ta,target,.95),up);
       s.contact=contacts.ball;s.oriented=true;s.out=.65;
       if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // Support the free arm on the raised thigh during the hand-off.
@@ -268,12 +268,25 @@ export function createPlayPose(T,root,parts,legs=null){
       // Move the shoulder in sync with the hips on a low hand-off.
       // A late corrective bend at the reach limit bobs the head abruptly.
       const receive=play.underhand&&!!legs?.kneel;
-      crouch(bend*depth,receive?.56*bend:0,true,receive||petting?1:0,upright);
+      crouch(bend*depth,receive?.56*bend:play.phase==='give'?.12*bend:0,true,receive||petting?1:0,upright,play.phase==='give'?1:0);
       solve();
       // Still short of a low target: lean further over (at most ~25 degrees more).
       let short=0;for(let i=0;i<count;i++)if(!slots[i].rest&&!slots[i].idle)short=Math.max(short,slots[i].error*(play.phase==='give'||play.phase==='pet'?slots[i].weight:1));
       if(!receive&&short>1.5){pitch(parts.abdomen,-Math.min(play.phase==='give'?.10:.45,short/c.len*1.4)*bend);solve();}
     }else solve();
+    if(play.phase==='give'&&play.target&&head&&bend>0){
+      // Aim from the posed head, after the kneeling hips and shoulders moved.
+      // Limit the correction so the neck never snaps around to the muzzle.
+      head.getWorldQuaternion(q);
+      ta.set(0,0,1).applyQuaternion(q);
+      tb.copy(play.target).sub(head.getWorldPosition(tc)).normalize();
+      const angle=ta.angleTo(tb);
+      if(angle>1e-5){
+        spread.setFromUnitVectors(ta,tb);
+        q.identity().slerp(spread,Math.min(1,.22/angle)*bend);
+        arms.turn(head,q);
+      }
+    }
     for(let i=0;i<count;i++)if(slots[i].grip>0)arms.grip(slots[i].side,slots[i].grip*slots[i].weight);
     if((play.phase==='ready'||play.phase==='throw')&&!play.reaches?.length)
       arms.grip('L',0,2.5,0,0,Math.min(1,play.weight));
