@@ -52,3 +52,16 @@ test('each dog stops with its muzzle over its own gate bowl, having walked in by
  });
  assert.ok(Math.hypot(spots[0].point.x-spots[1].point.x,spots[0].point.y-spots[1].point.y)>=36,'side by side');
 });
+test('the household left to itself does not take a dog from a meal it started; a command still does',()=>{
+ const {b}=setup(),game=createDogPlay();
+ b.setLivingRoom({hour:7,tv:false,dogLife:true,life:true,dogPair:true});b.setRoutine(new Date(2026,11,25,7,10));
+ const ate=new Set();let dined=0;
+ for(let i=0;i<20*120;i++){
+   b.update(.05);game.tick(.05,b,null,true);
+   if(b.dining){dined++;assert.equal(game.phase,'','no game starts by itself during a meal');}
+   for(const p of b.poses)if(p.state==='eat')ate.add(p.id);
+ }
+ assert.ok(dined>0,'a meal happens');assert.equal(ate.size,2,'both get to eat');
+ for(let i=0;i<20*600&&!b.dining;i++)b.update(.05);
+ if(b.dining)assert.ok(game.start(b,null,'invite'),'an explicit command may interrupt');
+});

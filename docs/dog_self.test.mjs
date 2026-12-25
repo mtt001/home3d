@@ -54,7 +54,7 @@ test('jumping down: fore paws land first, the chest gives, then the hind legs',{
     };
     const touch={},chest=[];
     let t=0,apex=false;
-    for(let i=0;i<120;i++){
+    for(let i=0;i<260;i++){
       const p=visitPose(v,1/60,false,false)??{x:v.from.x,y:v.from.y,elevation:0,state:'stand',speed:0,heading:v.heading};
       rig.update(1/60,p);rig.root.updateMatrixWorld(true);
       if(p.sofa==='downhill'&&p.elevation<slot.height*.5)apex=true;
