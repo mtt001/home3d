@@ -106,7 +106,7 @@ function trips(seeds){
 test('both dogs sent to a room arrive without passing through each other',()=>{
   const r=trips([...Array(18).keys()]);
   assert.ok(r.arrived>=12,`only ${r.arrived} trips`);
-  assert.ok(r.overlapping<=2,`${r.overlapping} of ${r.arrived} trips overlapped`);
+  assert.ok(r.overlapping===0,`${r.overlapping} of ${r.arrived} trips overlapped`);
 });
 
 // Share of a toy game, over several serves, in which the bodies are together.

@@ -378,9 +378,12 @@ export function makeDogBrain(model, items, options={}) {
       const g=swap?[goals[1],goals[0]]:goals,follow=1-lead;
       const paths=dogs.map((d,i)=>findPath(d.item,g[i]));
       const length=(path,from)=>path.reduce((n,p,i)=>n+Math.hypot(p.x-(i?path[i-1].x:from.x),p.y-(i?path[i-1].y:from.y)),0);
-      const crosses=(path,at)=>path.some(p=>Math.hypot(p.x-at.x,p.y-at.y)<SOLID+12);
+      const crosses=(path,at,from)=>path.some((p,i)=>{
+        const q=path[i-1]??from;
+        return pointSegmentDistance(at.x,at.y,q.x,q.y,p.x,p.y)<SOLID+25;
+      });
       const score=length(paths[lead],dogs[lead].item)+
-        (crosses(paths[follow],g[lead])?600:0)+(crosses(paths[lead],dogs[follow].item)?300:0)+
+        (crosses(paths[follow],g[lead],dogs[follow].item)?600:0)+(crosses(paths[lead],dogs[follow].item,dogs[lead].item)?1000:0)+
         .2*length(paths[follow],dogs[follow].item);
       if(!best||score<best.score)best={score,list:[lead,follow].map(i=>({id:ids[i],goal:g[i],behind:i===follow?ids[lead]:null}))};
     }
@@ -586,11 +589,11 @@ export function makeDogBrain(model, items, options={}) {
     // seconds on the same spot a walking dog pushes through for two.
     if(!(a.clock-a.wayAt<.3)||Math.abs(a.item.x-a.stillX)+Math.abs(a.item.y-a.stillY)>30){a.stillX=a.item.x;a.stillY=a.item.y;a.stillAt=a.clock;}
     a.wayAt=a.clock;
-    if(a.play&&a.clock-a.stillAt>3&&agents.some(b=>b!==a&&bodyGap(a.item,a.item.angle||0,b.item,b.item.angle||0)<12)){if(a.clock-a.stillAt>5)a.stillAt=a.clock;a.blocked=0;return 1;}
+    if(!a.play?.trip&&a.play&&a.clock-a.stillAt>3&&agents.some(b=>b!==a&&bodyGap(a.item,a.item.angle||0,b.item,b.item.angle||0)<12)){if(a.clock-a.stillAt>5)a.stillAt=a.clock;a.blocked=0;return 1;}
     // Once it has decided to squeeze past, it goes all the way through.
     if(a.clock<a.squeezeUntil){a.blocked=0;return 1;}
     const solid=keep(a);
-    const other=(!a.play||a.play.polite)&&!a.guideRoute&&a.pathIndex<a.path.length&&inTheWay(a);
+    const other=(!a.play||a.play.polite||a.play.trip)&&!a.guideRoute&&a.pathIndex<a.path.length&&inTheWay(a);
     if(!other||other.gap>=solid){
       a.blocked=Math.max(0,(a.blocked||0)-dt);
       // A wait left over from strolling does not hold back a game or a command.
@@ -618,7 +621,7 @@ export function makeDogBrain(model, items, options={}) {
     // waits, the owner's next step moves it on.
     // A ball chase can time out, but must never tunnel through a seated dog.
     const last=a.play?LAST_RESORT/2:LAST_RESORT;
-    if(!a.play?.waitForLane&&!a.chase&&a.blocked>last){a.squeezeUntil=a.clock+1.5;return 1;}
+    if(!a.play?.trip&&!a.play?.waitForLane&&!a.chase&&a.blocked>last){a.squeezeUntil=a.clock+1.5;return 1;}
     if(a.goal&&a.blocked>.4+a.index*.3&&a.clock>(a.detourAt||0)){a.detourAt=a.clock+1;detour(a,other.dog);}
     return 0;
   }
@@ -1525,7 +1528,15 @@ export function makeDogBrain(model, items, options={}) {
         if(a.play&&!next?.back&&Math.hypot(next.x-a.item.x,next.y-a.item.y)>1){
           const angle=wrap(Math.atan2(next.y-a.item.y,next.x-a.item.x)-(a.item.angle||0));
           if(Math.abs(angle)>.82){
-            a.item.angle=wrap((a.item.angle||0)+clamp(angle,-dt*6,dt*6));a.speed=0;
+            const h=a.item.angle||0,turn=clamp(angle,-dt*6,dt*6);
+            const safe=t=>!a.play.trip||agents.every(b=>{
+              if(b===a||b.visit)return true;
+              const q=poses[b.index],j=q.heading??b.item.angle??0;
+              const before=bodyGap(a.item,h,q,j),after=bodyGap(a.item,h+t,q,j);
+              return after>=24||after>=before;
+            });
+            if(safe(turn)){a.item.angle=wrap(h+turn);a.speed=0;}
+            // If turning would sweep the other dog, step away first.
           }
         }
         if(a.play&&a.pathIndex===a.path.length-1){
@@ -1540,6 +1551,26 @@ export function makeDogBrain(model, items, options={}) {
         while (remaining > 0 && a.pathIndex < a.path.length) {
           const p = a.path[a.pathIndex], d = Math.hypot(p.x - a.item.x, p.y - a.item.y);
           const step = Math.min(d, remaining);
+          if(a.play?.trip&&d>0){
+            const next={x:a.item.x+(p.x-a.item.x)*step/d,y:a.item.y+(p.y-a.item.y)*step/d};
+            const hit=agents.find(b=>{
+              if(b===a||b.item.visible===false)return false;
+              const q=poses[b.index],h=a.item.angle||0,j=q.heading??b.item.angle??0;
+              if(q.sofa&&q.elevation>15)return false;
+              const turn=wrap(Math.atan2(p.y-a.item.y,p.x-a.item.x)-h);
+              const heading=h+clamp(turn*(expressive?1-Math.exp(-dt*14):1),-3*dt,3*dt);
+              const before=bodyGap(a.item,h,q,j),after=bodyGap(next,heading,q,j);
+              return after<24&&after<before-.001;
+            });
+            if(hit){
+              a.speed=0;a.stride=0;a.tripBlocked=(a.tripBlocked||0)+dt;
+              if(a.tripBlocked>1&&a.clock>(a.detourAt||0)){
+                a.detourAt=a.clock+1.5;detour(a,hit);
+              }
+              break;
+            }
+            a.tripBlocked=0;
+          }
           if (d > 0) {
             const heading = Math.atan2(p.y - a.item.y, p.x - a.item.x);
             const turn = wrap(heading - (a.item.angle || 0));
