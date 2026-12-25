@@ -359,10 +359,33 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   // 一起看窗外: the dogs come to his feet; he stands rather than leans, and the camera stays outside his head.
   const beside = createWindowTogether({T, g, brain: () => getBrain?.(), groups, cx, cy});
   let together = false, walkingView = false, composed = false, inShot = false;
+  let previousCamera=null;
   // Once the viewer steers, leave the view in their hands for this visit.
-  const steer = () => { composed = false; };
-  canvas?.addEventListener?.('pointerdown', steer);
-  canvas?.addEventListener?.('wheel', steer, {passive:true});
+  const hiddenChairs = new Map();
+  const steer = () => { if (seq.busy && together) cancel(); };
+  const pointers = new Map();
+  canvas?.addEventListener?.('pointerdown', e => {
+    pointers.set(e.pointerId, {x:e.clientX,y:e.clientY});
+    if (pointers.size > 1) steer();
+  }, true);
+  canvas?.addEventListener?.('pointermove', e => {
+    const p=pointers.get(e.pointerId);
+    if(p && Math.hypot(e.clientX-p.x,e.clientY-p.y)>8) steer();
+  }, true);
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])
+    canvas?.addEventListener?.(type,e=>pointers.delete(e.pointerId),true);
+  canvas?.addEventListener?.('wheel', steer, {capture:true,passive:true});
+  window.addEventListener('home3d:walk-manual',steer);
+  function chairVisibility(hide) {
+    const items=getItems() || [];
+    for(const id of OUT_OF_SHOT) {
+      const old=hiddenChairs.get(id), group=groups.get(id);
+      if(old && old!==group) { old.visible=items.find(f=>f.id===id)?.visible ?? true; hiddenChairs.delete(id); }
+      if(!group) continue;
+      if(hide) { group.visible=false; hiddenChairs.set(id,group); }
+      else if(hiddenChairs.has(id)) { group.visible=items.find(f=>f.id===id)?.visible ?? true; hiddenChairs.delete(id); }
+    }
+  }
   const world = (along, inset, h, out) => { const p = g.plan(along, inset); return out.set(p.x - cx, h, p.y - cy); };
   const planOf = (along, inset) => g.plan(along, inset);
 
@@ -446,6 +469,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
 
   function start(withDogs = false) {
     if (seq.busy || chairShown) return;
+    previousCamera={position:camera.position.clone(), target:controls.target.clone()};
     together = withDogs;
     const wasFPV = fpv.active;
     if (wasFPV) fpv.releaseOwner?.();   // up from whatever seat he is on, to where he sat down from
@@ -485,7 +509,10 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   function close() { if (seq.close()) sync(); }
   function cancel() {
     if (!seq.busy) return;
-    task?.fail("窗邊動作中斷"); reopen=false; beside.end(true); leaveEye(); seq.cancel(); built.setSash(0); curtainSet(0); releaseDogs(); actor = null; fpv.setPlayActor(null); sync();
+    task?.fail("窗邊動作中斷"); reopen=false; beside.end(true); leaveEye(); seq.cancel(); built.setSash(0); curtainSet(0); releaseDogs(); actor = null; fpv.setPlayActor(null);
+    composed=false; inShot=false; chairStep(1); chairVisibility(false); fpv.restoreOcclusion?.();
+    if(previousCamera && !walkingView) { camera.position.copy(previousCamera.position); controls.target.copy(previousCamera.target); controls.update(); }
+    sync();
   }
   function sync() {
     const busy = seq.busy;
@@ -570,7 +597,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
       return;
     }
     if (blocked) { cancel(); return; }
-    if (fpv.active && !walkingView) { cancel(); return; }
+    if (fpv.active !== walkingView) { cancel(); return; }
     if (seq.phase === 'walk') {
       const before = actor.path.length;
       actor.walking = advanceOwner(actor.position, actor.path, dt, null) > 0;
@@ -584,7 +611,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
       actor.walking = advanceOwner(actor.position, actor.leaving, dt, null) > 0;
       if (!actor.leaving.length) { actor.walking = false; seq.arrived(); }
     }
-    if (walkingView && actor.walking) fpv.placeOwner(actor.position);
+
     chairStep(dt);
     const s = seq.tick(dt);
     if(task?.state==='running'){
@@ -594,14 +621,15 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     if (s.phase !== 'walk' && s.phase !== 'idle' && s.phase !== 'leave') {
       const p = planOf(s.along, s.inset);
       actor.position.x = p.x; actor.position.y = p.y;
-      advanceOwner(actor.position, [], dt, planOf(s.along, -200)); // turn to face out
+      actor.position.yaw = g.yawIn; // turn to face out
       ownerYaw = actor.position.yaw;
     }
+    if (walkingView) fpv.placeOwner(actor.position);
     built.setSash(s.sash * Math.sign(g.moving?.slide || -1));
     curtainSet(s.curtain);
     if (s.phase === 'look' && !seatsSent && !together) sendDogs();
     if (seatsSent) holdDogs();
-    if (s.phase === 'idle') { releaseDogs(); beside.end(); actor = null; fpv.setPlayActor(null); sync(); return; }
+    if (s.phase === 'idle') { composed=false; inShot=false; chairVisibility(false); if(previousCamera && !walkingView) { camera.position.copy(previousCamera.position); controls.target.copy(previousCamera.target); controls.update(); } releaseDogs(); beside.end(); actor = null; fpv.setPlayActor(null); sync(); return; }
     // Hand targets: the pull on the moving sash, then both palms on the sill either side of the body.
     if (built.pull) built.pull.getWorldPosition(handle);
     const leanAlong = s.along;
@@ -623,11 +651,9 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     // The walk camera updates earlier in the frame. Keep the walk HUD and owner
     // position while showing the composed third-person picture until steered.
     // While he walks there or away the walk camera goes with him.
-    const shot = walkingView && composed && together && seq.busy && !eyeOn && !['walk','leave'].includes(seq.phase);
-    if (shot !== inShot) {
-      inShot = shot;
-      for (const id of OUT_OF_SHOT) { const chair = groups.get(id); if (chair) chair.visible = !shot; }
-    }
+    const shot = composed && together && seq.busy && !eyeOn && !['walk','leave'].includes(seq.phase);
+    inShot = shot;
+    chairVisibility(shot);
     if (shot) {
       const c=TOGETHER,p=planOf(c.along,c.inset),q=planOf(c.target.along,c.target.inset);
       camera.position.set(p.x-cx,c.height,p.y-cy);

@@ -23,7 +23,7 @@ export function createWindowTogether({T,g,brain,groups,cx,cy}){
     const b=brain();if(!b)return false;
     end(true);on=true;clock=0;next=3;turn=0;stroke=null;
     for(const place of PLACES){
-      const token={},entry=b.playPoint(spot({along:place.from.along,inset:150}));
+      const token={soft:true},entry=b.playPoint(spot({along:place.from.along,inset:150}));
       if(send(b,place,entry,token))dogs.push({place,token,entry,sat:false});
     }
     return dogs.length>0;
@@ -68,8 +68,9 @@ export function createWindowTogether({T,g,brain,groups,cx,cy}){
     if(!on||!b)return;
     clock+=dt;
     for(const d of dogs){
-      // The game he was in when this was asked lets go of both dogs as it ends: call them again.
-      if(!d.sat&&clock<2.5&&!b.ownsMove(d.token)&&!b.isPlaying(d.place.id))send(b,d.place,d.entry,d.token={});
+      // Resume after a game releases the dogs, unless a newer sofa request owns them.
+      if(!d.sat&&clock<2.5&&!b.ownsMove(d.token)&&!b.isPlaying(d.place.id)&&!b.isSofaRequested?.(d.place.id))
+        send(b,d.place,d.entry,d.token={soft:true});
       if(d.sat||!b.ownsMove(d.token))continue;
       const p=b.poses.find(x=>x.id===d.place.id),to=spot(d.place);
       if(p.playArrived&&Math.hypot(p.x-to.x,p.y-to.y)<12){d.sat=true;b.playPose(d.token,{state:'sit',heading:outward});}
