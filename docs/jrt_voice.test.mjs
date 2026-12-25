@@ -238,3 +238,17 @@ test('meal sources stop on phase changes and mute; rotations use only approved c
     cue({kind:'whine'});assert.equal(h.plays.length,plays);
   } finally {h.cleanup()}
 });
+
+test('meal audio stops on hidden and mute and cannot start in quiet hours',async()=>{
+  const h=setup();
+  try {
+    await h.unlock();
+    const cue=()=>h.win['home3d:dog-meal-voice']({detail:{kind:'whine'}});
+    cue();let n=h.stops.length;
+    document.hidden=true;h.doc.visibilitychange();assert.ok(h.stops.length>n);
+    const plays=h.plays.length;cue();assert.equal(h.plays.length,plays);
+    document.hidden=false;cue();n=h.stops.length;h.win.mute();assert.ok(h.stops.length>n);
+    setClock(()=>new Date('2026-12-21T14:00:00Z'));
+    const before=h.plays.length;cue();assert.equal(h.plays.length,before);
+  } finally {h.cleanup()}
+});

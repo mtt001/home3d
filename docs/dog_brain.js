@@ -1653,6 +1653,7 @@ export function makeDogBrain(model, items, options={}) {
     }
     const first = agents.find(a => a.item.id === '狗-1');
     const voiceDog = first && {...poses[first.index], visible: first.item.visible,
+      mealWaiting: !!first.play?.meal && first.pathIndex >= first.path.length,
       interrupted: !!(first.asked || first.play && !first.play.life || first.guidePaused || first.guideTarget || first.guideRoute || exercise || room?.busy)};
     mealVoice(dt, !exercise && !room?.busy ? room?.ownerActivity : null, voiceDog);
     if(!exercise)makeRoom(dt);
