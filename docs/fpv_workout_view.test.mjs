@@ -285,14 +285,15 @@ test('follow shoulder roll has no more outside landmarks than main',async()=>{
     assert.ok(n<=(id==='shoulderRoll'?516:0),JSON.stringify({id,n}));
 });
 
-test('open-room automatic aim changes remain continuous after a turn',async()=>{
+test('open-room automatic aim changes remain continuous for each input',async()=>{
   const E=await import('./avatar_exercise.js'),{followPose}=await import('./fpv_orbit.js');
   const moves=[...new Map(['FITNESS','WARMUP','STRETCH','MOBILITY','BADUANJIN','DYNAMIC','TAICHI','YOGA']
     .flatMap(k=>E[k]).map(m=>[m.id,m])).values()];
+  for(const [input,limit] of [[{},1.8752],[{yaw:.3},1.8752],[{scale:1.2},1.8741],[{pitch:.28},1.7041],[{pitch:.6},1.5987],[{pitch:.73},1.5987]]){
   const orbit={...still,panX:0,panY:0,kept:1},view=createFormView();
   let last=null;
   for(const [mi,m] of moves.entries())for(let i=0;i<90;i++){
-    if(mi===0&&i===30)orbit.yaw=.3;
+    if(mi===0&&i===30)Object.assign(orbit,input);
     const pose=E.movePose(E.makePose(),m,i/60);
     const normal=followPose({point,yaw:0,orbit,walls:[],smartCamera:true});
     const v=view.frame(normal,{state:{active:true,move:m.id,pose},dt:1/60,point,origin,yaw:0,
@@ -300,8 +301,9 @@ test('open-room automatic aim changes remain continuous after a turn',async()=>{
     const dir=[v.targetX-v.dx,v.targetY-v.y,v.targetZ-v.dz];
     if(last&&!(mi===0&&i===30)){
       const dot=dir.reduce((s,x,j)=>s+x*last[j],0)/(Math.hypot(...dir)*Math.hypot(...last));
-      assert.ok(Math.acos(Math.min(1,Math.max(-1,dot)))*180/Math.PI<=1.880001,m.id+'/'+i);
+      assert.ok(Math.acos(Math.min(1,Math.max(-1,dot)))*180/Math.PI<=limit+.0001,m.id+'/'+i);
     }
     last=dir;
+  }
   }
 });

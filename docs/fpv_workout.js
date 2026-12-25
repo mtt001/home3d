@@ -590,7 +590,7 @@ export function createFormView() {
       const b=[result.targetX-result.dx,result.targetY-result.y,result.targetZ-result.dz];
       const al=Math.hypot(...a)||1, bl=Math.hypot(...b)||1;
       const dot=Math.max(-1,Math.min(1,a.reduce((sum,x,i)=>sum+x*b[i],0)/(al*bl)));
-      const theta=Math.acos(dot), limit=108*Math.PI/180*elapsed;
+      const theta=Math.acos(dot), limit=95.4*Math.PI/180*elapsed;
       if(theta>limit && theta<Math.PI-.001){
         const t=limit/theta, sa=Math.sin((1-t)*theta)/Math.sin(theta), sb=Math.sin(t*theta)/Math.sin(theta);
         result.targetX=result.dx+bl*(sa*a[0]/al+sb*b[0]/bl);
