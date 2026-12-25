@@ -20,6 +20,8 @@ import IOKit.ps
             try? handle.write(contentsOf:data)
         } else {try? data.write(to:file,options:.withoutOverwriting)}
     }
+    private var policy = AmbientPolicy()
+    private var automatic = false
     private var pending = false
     private var generation = 0
     private var nextCheck = 0.0
@@ -98,24 +100,43 @@ import IOKit.ps
         let t=Timer(timeInterval:seconds,target:self,selector:#selector(check),userInfo:nil,repeats:true)
         RunLoop.main.add(t,forMode:.common);timer=t
     }
+    private func displayBlocked() -> Bool {
+        policy.observe(DisplayAssertions.read(), ownPID: ProcessInfo.processInfo.processIdentifier, now: now)
+    }
     @objc private func check(){
+        // While visible the timer also checks pointer movement at 20 Hz.
+        // Query power assertions only once per second.
         if overlay != nil {
             if NSEvent.mouseLocation != anchor || idle + 0.01 < now-started { stop(); return }
-            if now>=nextCheck { nextCheck=now+1; if !safe { stop() } }
-        } else if !pending && defaults.bool(forKey:key) && now>=max(nextCheck,rearmAt) && idle>=180 {
-            start(manual:false)
+            if now>=nextCheck {
+                nextCheck=now+1
+                let blocked = displayBlocked()
+                if !safe || (automatic && blocked) { stop() }
+            }
+        } else {
+            let blocked = displayBlocked()
+            if !pending && defaults.bool(forKey:key) && now>=max(nextCheck,rearmAt)
+                && policy.allow(manual:false, idle:idle, now:now, blocked:blocked) {
+                start(manual:false)
+            }
         }
     }
     private func start(manual:Bool){
         guard overlay==nil, !pending, safe, let url=web.url,
               url.scheme=="https",url.host=="mtt001.github.io",["/home3d","/home3d/","/home3d/index.html"].contains(url.path) else { return }
+        let blocked = displayBlocked()
+        guard policy.allow(manual:manual, idle:idle, now:now, blocked:blocked) else { return }
         verify("trigger manual=\(manual) idle=\(idle) background=\(!NSApp.isActive)")
         pending=true
         let token=generation
         web.evaluateJavaScript("!!(document.documentElement.dataset.home3dDrawn && document.querySelector('#view3d')?.clientWidth && !document.querySelector('dialog[open]'))") { [weak self] value,_ in
             guard let self=self, self.generation==token else { return }
             self.pending=false; self.nextCheck=self.now+10
-            guard value as? Bool==true, self.safe, manual || self.idle>=180,
+            // Playback can begin during the asynchronous WebKit check.
+            let blocked = self.displayBlocked()
+            guard value as? Bool==true, self.safe,
+                  self.policy.allow(manual:manual, idle:self.idle, now:self.now, blocked:blocked),
+                  manual || (self.defaults.bool(forKey:self.key) && self.now>=self.rearmAt),
                   let screen=NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main,let root=self.home.contentView else {return}
             let panel=NSPanel(contentRect:screen.frame,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
             panel.isReleasedWhenClosed=false; panel.hidesOnDeactivate=false
@@ -124,6 +145,7 @@ import IOKit.ps
             panel.backgroundColor = .black
             panel.hasShadow=false
             panel.setFrame(screen.frame,display:false)
+            self.automatic = !manual
             self.overlay=panel
             self.home.contentView=nil
             panel.contentView=root
