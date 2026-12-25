@@ -244,7 +244,7 @@ export function dailyRig(T, root, arms, model) {
     frame.hands[side === 'R' ? 1 : 0].copy(q);
     arms.reachTo(root.localToWorld(target.copy(point)), side, {
       weight, hand: q,
-      wristLimits: currentId === 'drink' ? { flexion: 74.5, extension: 69.5, side: 29.5 } : currentId === 'phone' ? { flexion: 74.5, extension: 69.5, side: 55 } : null,
+      wristLimits: currentId === 'drink' ? { flexion: 74.5, extension: 69.5, side: 29.5 } : currentId === 'phone' ? { flexion: 74.5, extension: 69.5, side: 21.2 } : null,
       ...options,
     });
   }
@@ -357,9 +357,7 @@ export function dailyRig(T, root, arms, model) {
       // The phone follows the hand that is drawn, which lags the asked turn near the pocket.
       arms.sides.R.palm.getWorldQuaternion(hand).premultiply(root.getWorldQuaternion(q).invert());
       prop.phone.position.copy(at.set(-1, 12, -3.7).applyQuaternion(hand).add(held));
-      prop.phone.position.lerp(center, beat.up * beat.up);
-      prop.phone.quaternion.copy(hand)
-        .slerp(tilt.copy(rot), beat.up * beat.up);
+      prop.phone.quaternion.copy(hand);
     }
     prop.phone.visible = on > 0.5;
     if (held && w > 0.99) stats.R = prop.phone.position.distanceTo(center);

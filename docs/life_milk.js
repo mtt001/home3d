@@ -81,7 +81,8 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head, pull) 
   let capPalm, down = 0;
   function prepare(time, hands, arms, weight) {
     const t = time % 14;
-    const pick = pull ? pulse(t, 1.86, 10.72, 1.07) : pulse(t, 2.14, 10.35, 0.74),
+    // Give the return a little more time while preserving the fitted grasp.
+    const pick = pull ? pulse(t, 1.86, 10.72, t > 9.5 ? 1.14 : 1.07) : pulse(t, 2.14, 10.35, 0.74),
       lift = pulse(t, 3.08, 9.54, 1.16);
     const reach = pulse(t, 3.32, 9.42, 0.94);
     const open = pulse(t, 4.7, 8.1, 0.62);

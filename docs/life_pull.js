@@ -54,7 +54,13 @@ export function fridgePull(T, door, root, cup, box) {
     // follow the forearm, so the wrist stays straight as the door swings.
     swivel.setFromAxisAngle(axis, -(angle + 0.55) * k + 0.05);
     p.set(2.93, 0, 6.53).applyQuaternion(swivel).add(bar.position).applyQuaternion(turn).add(door.position).add(door.parent.position);
-    const reach = pulse(handClock(t), 0, 12.58, 0.63);
+    // Ease into and out of the initial pull with a flatter peak speed.
+    const clock = handClock(t);
+    const u = Math.max(0, Math.min(1, clock / .63));
+    const approach = (u < .2 ? u * u / .4 : u > .8 ? .8 - (1-u)*(1-u)/.4 : u-.1) / .8;
+    const reach = t < .77 ? approach : pulse(clock, 0, 12.58, 0.63);
+    // Pass just in front of the door as the fingers approach the bar.
+    if (t < .77) p.z -= .3 * Math.sin(Math.PI * t / .77);
     point[0] = 24 + (p.x - 24) * reach;
     point[1] = 14 + (-p.z - 14) * reach;
     point[2] = 87 + (p.y - 87) * reach;
