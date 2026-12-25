@@ -1458,7 +1458,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const aimed = target + (walkTarget - target) * stroll;
       aimPitch(upper, fore, aimed - .03 * soft, armWeight);
       aimPitch(fore, palm, aimed + flex + (walkFlex - flex) * stroll + lag + (soft ? .19 - .05 * side * ease.side : 0) * soft, armWeight);
-      if(expressive)rotate(fore,Z,side*.20*idle*(1-seatedWeight));
+      if(expressive&&!scene)rotate(fore,Z,side*.20*idle*(1-seatedWeight));
     }
     return { legL, sway };
   }
@@ -2205,7 +2205,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (home && life?.seat && gait) seatedLife ??= createSeated(THREE, root);
     const sat = seatedLife?.plan(life, dogList, avatarPlanX, avatarPlanY,
       Number.isFinite(yaw) ? yaw : -root.rotation.y, still);
-    if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated), ease, sat?.on ? sat : null,!life&&!sat?.on&&!play&&sitE===1&&seated);
+    if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated), ease, sat?.on ? sat : null,!life&&!sat?.on&&!play);
     if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
@@ -2440,7 +2440,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
 
         // Activity poses retain the original seated support beneath their own reaches.
-        reach.legacySeat=legacySeat && seated;
+        reach.legacySeat=legacySeat && (seated || !!life || !!sat?.on);
         reach.surfaceEligible=!life&&!sat?.on&&!play;
         gait.thighTop(i, reach.target, reach.legacySeat ? 6.8 : 9.5, SEAT_HAND);
         reach.weight = k; reach.wrist = .5;
@@ -2457,10 +2457,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Before anything that needs the hands, so that it takes them over from here.
     if (ease.g > 0 && ease.k > 0 && ease.gesture !== 'window' && playPose?.arms) gesture(ease.gesture, ease.g * ease.k);
     if(playPose?.arms)playPose.arms.onFeet=!seated;
-    const risingChair=!seated && Math.abs(seatMemo)>0.001 && !play;
-    const chairSupport = playNow===seatPlay && (risingChair ||
-      (!life && !sat?.on && !play && (Math.abs(seatMemo)>0.001 || !!seatArms || legacySeat)));
-    playPose?.apply(playNow,chairSupport?(risingChair?'rising':'chair'):'activity',!life&&!sat?.on&&!play&&playNow===seatPlay&&seated&&sitE===1);
+    const risingChair=!seated && Math.abs(seatMemo)>0.001 && !life && !sat?.on && !play;
+    const chairSupport = playNow===seatPlay && (risingChair || (!life && !sat?.on && !play && (Math.abs(seatMemo)>0.001 || !!seatArms || legacySeat)));
+    playPose?.apply(playNow,chairSupport?(risingChair?'rising':'chair'):'activity',!life&&!sat?.on&&!play&&playNow===seatPlay);
     // Use the same support blend as the torso. The last 0.3 seconds
     // used to uncurl the fingers fully, then snap to the idle grip one
     // frame after exercise vanished. There is only one grip per free hand.
@@ -2489,7 +2488,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     // Ground the animated feet after each moving or lowered pose.
     if (normalized) {
-      if(play?.phase!=='give')root.updateMatrixWorld(true);
+      if((life||sat||play)&&play?.phase!=='give')root.updateMatrixWorld(true);
       const left=footBone('left'),right=footBone('right');
       if (left&&right) {
         const down=gait.kneeling??-1;
