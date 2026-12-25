@@ -94,3 +94,14 @@ test('front camera during floor work sees through the late-batched chair and res
       assert.equal(material.opacity,1);
     }
   });
+
+// createFPV needs a whole page; the two exits that leave him standing are checked in its source.
+test('停 and 讓開 both end a walk that is under way',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const source=readFileSync(new URL('./fpv.js',import.meta.url),'utf8');
+  for(const name of ['stopOwner','releaseOwner']){
+    const body=source.match(new RegExp('\\n\\s*'+name+'\\(\\)\\{(.*)\\},?\\n'))?.[1];
+    assert.ok(body,name);
+    for(const part of ['cancelMapNavigation()','route=[]','autoSeat=null'])assert.ok(body.includes(part),name+' leaves '+part);
+  }
+});

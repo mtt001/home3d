@@ -1,3 +1,4 @@
+import {afterFirstPicture} from './later.js';
 // Demand loads (avatar) bypass the idle queue. Procedural dogs are available immediately.
 const fast=new URLSearchParams(globalThis.location?.search).get('stream')!=='0';
 let pending=0,chip;
@@ -31,10 +32,22 @@ export async function unpack(response){
   if(!response.ok||!response.body)throw Error('Packed transfer unavailable');
   return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
+/** Registers the worker and, once the picture is up, has it save this build for opening without a network. */
+export function keepOffline({workers=globalThis.navigator?.serviceWorker,drawn=afterFirstPicture,
+  build=()=>fetch('build.json',{cache:'no-store'}).then(r=>r.json())}={}){
+  if(!workers?.register)return;
+  // Read now: after the picture a newer build may be live, and this page is not of that one.
+  const opened=Promise.resolve().then(build).catch(()=>null);
+  return workers.register(new URL('./asset_sw.js',import.meta.url),{updateViaCache:'none'}).then(async()=>{
+    const [registration]=await Promise.all([workers.ready,drawn()]);
+    const {sha,built_at}=await opened||{};
+    registration.active?.postMessage({type:'home3d-keep',sha,...(built_at?{built_at}:{})});
+  }).catch(()=>{});
+}
 let compile;
 export function installStream(renderer,camera,scene){
   if(!fast)return;
-  if(navigator.serviceWorker?.register)navigator.serviceWorker.register(new URL('./asset_sw.js',import.meta.url),{updateViaCache:'none'}).catch(()=>{});
+  keepOffline();
   compile=root=>idle(()=>{
     if(!root.parent||renderer.xr?.isPresenting)return;
     try{renderer.compileAsync?.(root,camera,scene)?.catch(()=>{});}catch{}

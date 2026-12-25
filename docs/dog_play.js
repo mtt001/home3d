@@ -164,7 +164,7 @@ export function createDogPlay(){
       if(!brain.playMove(dog().id,goal,110)){pack=[];return false;}
       turn++;set('invite');return true;
     }
-    for(const [j,p] of pack.entries())if(!brain.playMove(p.id,seats[j],95,{polite:true})){stop();return false;}
+    for(const [j,p] of pack.entries())if(!brain.playMove(p.id,seats[j],95,{polite:true})){stop();brain.playEnd();return false;}
     set('come');
     if(mode==='fetch')turn++;
     if(mode==='pet')petTurn++;
@@ -366,6 +366,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const who=menu.querySelector('select'),touch=ui.querySelector('[data-play=touch]');
   installVoice(menu);
   let needs=true;
+  // The dog he was just told to stroke. Not the menu's choice: that stays as he left it.
+  let voiced=null;
   const individual=document.createElement('button');
   individual.type='button';individual.className='needs-toggle';
   function setNeeds(value){
@@ -521,7 +523,9 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       else if(game.phase)task.progress(verbs[game.phase]);
       else if(!placing&&!task.stepping)brokenOff('互動中斷，請回到客廳');
     }
-    const target=ok&&fpv.active&&(!game.phase||game.phase==='call')&&brain.poses.find(d=>visible(d.id)&&(!who.value||who.value===d.id)&&withinReach(player(),d,brain));
+    if(voiced&&(voiced.left-=dt)<0)voiced=null;
+    const wanted=voiced?.id||who.value;
+    const target=ok&&fpv.active&&(!game.phase||game.phase==='call')&&brain.poses.find(d=>visible(d.id)&&(!wanted||wanted===d.id)&&withinReach(player(),d,brain));
     touch.hidden=!target||!menu.hidden;
     menu.querySelector('[data-play=pet]').hidden=fpv.active;
     if(target&&touch.dataset.id!==target.id){
@@ -615,7 +619,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     giveWay(){task?.done();cancel();},
     /** He is sent elsewhere: his own game gives way, one that was asked for is left to end as before. */
     dropOwn(){if(task?.own&&task.state==='running')this.giveWay();},
-    // Is this dog within his hand's reach now? (`who` narrows the next frame's search to her.)
-    canTouch(id){who.value=id;return !touch.hidden&&touch.dataset.id===id;},
-    runCommand(action,id){who.value=id;return commands.get(action)?.();},get needs(){return needs;}};
+    // Is this dog within his hand's reach now? (the next frames' search is narrowed to her for a second)
+    canTouch(id){voiced={id,left:1};return !touch.hidden&&touch.dataset.id===id;},
+    runCommand(action,id){if(action==='touch')voiced={id,left:1};else who.value=id;return commands.get(action)?.();},get needs(){return needs;}};
 }

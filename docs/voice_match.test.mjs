@@ -52,3 +52,8 @@ test('做運動 starts a workout and 停止 ends everything (12/23)',()=>{
   assert.equal(run('停止運動'),'rest');
   for(const said of ['不要停','不要停止','聽'])assert.notEqual(run(said),'stop',said);
 });
+test('寶寶過來 is a call, not 抱起',()=>{
+  for(const [said,want] of [['寶寶過來','call'],['瑪吉寶寶過來','call0'],['寶寶瑪吉過來','call0']])assert.ok(run(said).startsWith(want),said+' -> '+run(said));
+  for(const said of ['抱抱瑪吉','抱瑪吉','抱麻吉','抱起瑪吉','瑪吉抱抱'])assert.equal(run(said),'hold0',said);
+  assert.equal(run('抱莎拉'),'hold1');assert.equal(run('摸摸瑪吉'),'pet0');
+});

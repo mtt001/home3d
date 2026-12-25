@@ -124,3 +124,48 @@ test('a busy owner can still call the dogs and throw: no 不在場 while they ar
   const fetch=dispatch({kind:'fetch',dog:2,label:'丟球'},ctx);
   assert.equal(walked.length,1,'he gets up first');fetch.cancel?.();
 });
+
+test('暫停 and a page put away do not count against the time he has to reach the rug',t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']});
+  const stage={dataset:{}};
+  const ticket=createBus()('fetch','丟球',x=>fetchAfterWalk({kind:'fetch',dog:2},
+    {stage,fpv:{walkOwner:()=>()=>{},playOwner:{x:600,y:470,yaw:0}},play:{runCommand(){}}},x));
+  const pass=(seconds,step=200)=>{for(let ms=0;ms<seconds*1000;ms+=step)t.mock.timers.tick(step);};
+  pass(10);stage.dataset.homePaused='';pass(120);
+  assert.equal(ticket.state,'running','paused');
+  delete stage.dataset.homePaused;pass(10);
+  globalThis.document={hidden:true};pass(120);assert.equal(ticket.state,'running','page away');
+  delete globalThis.document;pass(9);assert.equal(ticket.state,'running');
+  pass(3);assert.equal(ticket.state,'fail',ticket.detail);
+});
+
+test('過來: 暫停 does not use up the time a dog has to reach him',t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']});
+  const stage={dataset:{}};
+  const brain={playMove:()=>true,ownsMove:()=>true,poses:[{id:'狗-1'}],playEnd(){}};
+  const ticket=createBus()('come','瑪吉過來',x=>dogCome({kind:'call',dog:0},
+    {stage,brain:()=>brain,fpv:{playOwner:{x:840,y:180,yaw:0}}},x));
+  const pass=seconds=>{for(let ms=0;ms<seconds*1000;ms+=100)t.mock.timers.tick(100);};
+  pass(10);stage.dataset.homePaused='';pass(120);
+  assert.equal(ticket.state,'running','paused: '+ticket.detail);
+  delete stage.dataset.homePaused;pass(15);assert.equal(ticket.state,'running',ticket.detail);
+  pass(7);assert.equal(ticket.state,'fail',ticket.detail);
+});
+
+test('every word for carrying a dog and for the window reaches the household',()=>{
+  const asked=[];
+  const ctx={allowed:()=>true,fpv:{active:true},play:{runCommand:()=>null},care:{command:(kind,dog)=>{asked.push(kind+dog);return {state:'running'};}}};
+  for(const [text,want] of [['抱瑪吉','hold0'],['抱起莎拉','hold1'],['放下','putdown'],['抱著坐沙發','lap'],['一起看窗外','together']]){
+    const steps=understand(text).steps??understand(text);
+    asked.length=0;
+    assert.ok(dispatch(steps[0],ctx),text+' does nothing');
+    assert.ok(asked[0]?.startsWith(want),text+' -> '+asked[0]);
+  }
+});
+
+test('停止 puts a held dog down',()=>{
+  let down=0;
+  const ctx={allowed:()=>true,fpv:{active:true,stopOwner(){}},play:{},care:{holding:true,carry:{down(){down++;}}}};
+  dispatch({kind:'stop',label:'停止'},ctx);
+  assert.equal(down,1);
+});

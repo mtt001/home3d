@@ -155,3 +155,12 @@ test('after taking the ball he is already down to stroke her; a stroke asked for
   assert.ok(give>1.6,'time to go down on a knee before the ball is let go');
   assert.equal(knelt,true);assert.equal(game.knelt,false,'forgotten once the game is over');
 });
+
+test('when the second dog cannot be sent, the first is let go too',()=>{
+  const {brain,game}=setup();let sent=0;
+  // The real brain, with no way for the second one.
+  const stuck=Object.create(brain,{playMove:{value:(...args)=>++sent<2&&brain.playMove(...args)},poses:{get:()=>brain.poses}});
+  assert.equal(game.start(stuck,{x:840,y:340,yaw:0},'pet'),false);
+  assert.equal(sent,2);
+  for(const id of ['狗-1','狗-2'])assert.ok(!brain.isPlaying(id),id+' left held');
+});

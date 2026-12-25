@@ -99,7 +99,7 @@ test('real road, path and bridge geometry retain counts and walking surfaces',as
   const original=build(false),partitioned=build(true);
   assert.deepEqual(partitioned.counts,original.counts);
   assert.ok(original.counts.every(n=>n>0));
-  assert.equal(original.counts[2],47200);
+  assert.equal(original.counts[2],52990);   // with the dark front edge of each hillside step
   assert.equal(partitioned.surfaces.length,original.surfaces.length);
   for(let i=0;i<original.surfaces.length;i++){
     const a=original.surfaces[i],b=partitioned.surfaces[i];

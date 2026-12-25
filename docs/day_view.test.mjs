@@ -137,3 +137,24 @@ test('恢復 on a row the bedtime leaves out brings it back',()=>{
   skip(tv,true,now);move(keyOf(storyDay.find(r=>r[1]==='sleep')),19.5,now);skip(tv,false,now);
   assert.notEqual(state(),'skip');
 });
+
+test('a damaged day plan is read without the bad entries, never thrown on',()=>{
+  const s=fresh();
+  const day=new Date(NOW+8*3600000).toISOString().slice(0,10);
+  add('tv','看電視',15.5,NOW);
+  const saved=JSON.parse(s.getItem(KEY));
+  saved.added.push(null,{},{key:'x',hour:'noon',id:'tv'});
+  s.setItem(KEY,JSON.stringify(saved));
+  useStorage(()=>s);   // a reload
+  assert.ok(episodes(storyDay,NOW).some(e=>e.added));
+  assert.equal(episodes(storyDay,NOW).filter(e=>e.added).length,1,day);
+  assert.doesNotThrow(()=>edited(storyDay,NOW));
+});
+
+test('the frame loop goes on past an error in the household',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const page=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+  const loop=page.slice(page.indexOf('function loop(now=0'),page.indexOf('setAnimationLoop(loop)'));
+  for(const call of ['play.tick(dt)','runtimeBrain.update(dt)','care?.tick(dt)','games?.tick(dt)','fpv?.update(dt)','care?.render()'])
+    assert.ok(loop.includes('()=>'+call),call+' is not guarded');
+});

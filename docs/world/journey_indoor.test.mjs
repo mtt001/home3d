@@ -152,3 +152,15 @@ test('return guard stop clears the south gate leaf for both dogs',async()=>{
   assert.ok(!segmentBlocked(raised,dog,0,leaf));
   assert.equal(guardStopCamera(camera,[900,-1065,-200]),camera);
 });
+test('stairs: the two dogs are a dog apart, not nose in tail, on flights and landings',()=>{
+  let n=0,close=0;
+  sampleAll('stairs',({s,dogs})=>{
+    if(s.type!=='stairs')return;
+    n++;
+    const [a,b]=dogs.map(d=>d.position);
+    if(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<60)close++;
+  });
+  assert.ok(n>100);
+  // 38 % of them before; what is left is the tight corners.
+  assert.ok(close<n*.1,`dogs closer than 60 cm in ${close} of ${n} stair frames`);
+});

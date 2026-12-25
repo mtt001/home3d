@@ -844,6 +844,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // Not travelling (turning on the spot, or just stopped): each paw stays where it is on the floor and is
   // picked up and put down again, one at a time, when the body has turned or settled away from it.
   const feet=legs.map(()=>({on:false,known:false,x:0,z:0,t:0,fx:0,fz:0,lx:0,lz:0,hx:0,hz:0})),STEP_S=.1,STEP_AT=1.4,STEP_MOST=13;
+  let afterStretch=0;
   const toPlan=new THREE.Matrix4(),toBody=new THREE.Matrix4();
   const rollUp=new THREE.Vector3(),rollInverse=new THREE.Matrix4();
   let gallop=0,trot=0,turn=0,appendageTurn=0,previousYaw=null,wasFlying=false,impact=0,jumping=false,kicked=0;
@@ -1131,6 +1132,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(pose.standImmediate) moveBlend=stairsBlend=0;
     const reach=strideNow*duty/2*(1+.25*stairsBlend);
     const stretchAmount=state==='stretch'?1:0;
+    afterStretch=stretchAmount?.9:Math.max(0,afterStretch-dt);
     // A play bow first (elbows down, rump up), then the weight goes forward and one hind leg trails out.
     const bowBeat=pose.actionTime||0;
     const bow=stretchAmount*(1-smoothstep(1.25,1.65,bowBeat)),lunge=stretchAmount*smoothstep(1.35,1.8,bowBeat)*(1-smoothstep(2.15,2.4,bowBeat));
@@ -1551,9 +1553,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     // A hip only slides a little, or the leg comes away from the body. The rest of the way to the
     // paw's place is taken by turning the leg (and lengthening it a little) from the joint.
-    if(!pose.pawFloor&&(moving||still)&&!flying&&!crouch&&folded<.01)for(let i=0;i<4;i++){
+    const fromJoint=i=>{
       const leg=legs[i].hip,dx=leg.position.x-baseHip[i].x,dz=leg.position.z-baseHip[i].z,far=Math.hypot(dx,dz);
-      if(far<=HIP_PLAY)continue;
+      if(far<=HIP_PLAY)return;
       const over=1-HIP_PLAY/far,px=w*(legs[i].front?.045:-.023),long=h*.401*leg.scale.y;
       // Where the pad is from the joint now, plus what the slide loses (leg order: tilt x, then swing z).
       const c=Math.cos(leg.rotation.z),n=Math.sin(leg.rotation.z),low=px*n-long*c;
@@ -1563,7 +1565,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       leg.rotation.x=Math.atan2(-z,-y);
       leg.rotation.z=Math.atan2(down,x)-Math.atan2(-h*.401*leg.scale.y,px);
       leg.position.x-=dx*over;leg.position.z-=dz*over;
-    }
+    };
+    if(!pose.pawFloor&&(moving||still)&&!flying&&!crouch&&folded<.01)for(let i=0;i<4;i++)fromJoint(i);
     // Starting, stopping and cornering blend the stride in and out; a tilted paw
     // hung its toes under the floor there. Lift only what dips (never drag it sideways).
     // Level ground only: on a slope or stairs one flat height would be wrong.
@@ -1585,6 +1588,13 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       if(contacts[i]&&level&&!pose.pawFloor&&(speed<8||speed<45&&Math.abs(legs[i].hip.rotation.z)>.6)&&high>0&&axis>.5){
         legs[i].hip.position.y-=Math.min(high+.5,3)/axis;legs[i].hip.updateWorldMatrix(false,true);
         paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(legs[i].hip.matrixWorld);
+      }
+      // Walking out of a stretch a hind paw starts far behind: it comes up at a paw's pace (3.6 cm a frame), not in one bound.
+      const far=Math.hypot(paw.x-feet[i].lx,paw.z-feet[i].lz),most=216*dt;
+      if(moving&&afterStretch>0&&!stretchAmount&&!legs[i].front&&far>most&&far<40){
+        const k=most/far;toBody.copy(body.matrixWorld).invert();solePoint.copy(paw).applyMatrix4(toBody);
+        paw.x=feet[i].lx+(paw.x-feet[i].lx)*k;paw.z=feet[i].lz+(paw.z-feet[i].lz)*k;
+        legs[i].hip.position.add(targetPaw.copy(paw).applyMatrix4(toBody).sub(solePoint));fromJoint(i);legs[i].hip.updateWorldMatrix(false,true);
       }
       feet[i].known=true;feet[i].lx=paw.x;feet[i].lz=paw.z;
     }

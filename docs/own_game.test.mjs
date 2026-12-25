@@ -28,7 +28,7 @@ async function playing(){
   const host=element();host.querySelector=()=>null;
   const play=installDogPlay({T,host,scene:{add(){}},groups:new Map([['狗-1',{visible:true}],['狗-2',{visible:true}]]),
     cx:0,cy:0,fpv,context:()=>({brain,enabled:true}),toast(){}});
-  return {play,fpv};
+  return {play,fpv,brain,who:ui.querySelector('section').querySelector('select')};
 }
 const done=()=>{delete globalThis.document;delete globalThis.window;};
 
@@ -58,4 +58,11 @@ test('the wander play marks its own game, drops it and does not throw again',()=
   // Broken off by something else (叫過來 ends the game): no new throw over it either.
   game.state='running';assert.ok(w.start());game.state='done';game.interrupted=true;
   assert.equal(w.busy(),false);assert.equal(thrown,2);
+});
+
+test('told to stroke one dog, the menu\'s own choice of dog stays',{skip:!three},async()=>{
+  const h=await playing();
+  h.play.canTouch('狗-1');assert.equal(h.who.value,'');
+  h.play.runCommand('touch','狗-1');assert.equal(h.who.value,'');
+  done();
 });
