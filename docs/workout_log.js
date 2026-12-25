@@ -39,50 +39,78 @@ export function createWorkoutLog(getStorage=device,clock=()=>Date.now()){
     for(let i=0;i<s.length;i++){const k=s.key(i);if(k?.startsWith(ROW))out.push(k);}
     return out;
   }
-  function read(){
+  // Programme IDs identify the replay target. The timestamps identify a completed
+  // session, including retries of the same payload in another tab.
+  const identity=r=>encodeURIComponent(JSON.stringify([r.id,r.start,r.end]));
+  function retained(r,cutoff){
+    if(!r)return null;
+    const days=Object.fromEntries(Object.entries(r.days).filter(([d])=>dayNumber(d)>=cutoff));
+    if(!Object.keys(days).length)return null;
+    return {...r,days,seconds:Object.values(days).reduce((a,b)=>a+b,0)};
+  }
+  const cutoffAt=now=>dayNumber(keyDay(now))-89*DAY;
+  function pruneMemory(cutoff){
+    for(const [id,r] of memory){
+      const kept=retained(r,cutoff);
+      if(kept)memory.set(id,kept);else memory.delete(id);
+    }
+  }
+  function scan(s,g,cutoff,prune=false){
     const rows=new Map();
+    for(const k of keys(s)){
+      if(!k.startsWith(prefix(g)))continue;
+      try{
+        const original=clean(JSON.parse(s.getItem(k)));
+        if(!original)continue;
+        const id=identity(original);
+        // Accept old programme-keyed records as well as session-keyed records.
+        if(k!==prefix(g)+id&&k!==prefix(g)+encodeURIComponent(original.id))continue;
+        const r=retained(original,cutoff);
+        if(r)rows.set(id,r);
+        if(prune&&(!r||r.seconds!==original.seconds)){
+          try{if(r)s.setItem(k,JSON.stringify(r));else s.removeItem(k);}catch{}
+        }
+      }catch{}
+    }
+    return rows;
+  }
+  function read(){
+    const cutoff=cutoffAt(clock()), rows=new Map();
     try{
       const {s,g}=open();
-      if(!hidden)for(const k of keys(s)){
-        if(!k.startsWith(prefix(g)))continue;
-        try{
-          const r=clean(JSON.parse(s.getItem(k)));
-          if(r&&k===prefix(g)+encodeURIComponent(r.id))rows.set(r.id,r);
-        }catch{}
-      }
+      if(!hidden)for(const [id,r] of scan(s,g,cutoff,true))rows.set(id,r);
+      pruneMemory(cutoff);
       for(const [id,r] of memory)rows.set(id,r);
       persistent=memory.size===0&&!hidden;
     }catch{
+      pruneMemory(cutoff);
       persistent=false;
       for(const [id,r] of memory)rows.set(id,r);
     }
     return [...rows.values()];
   }
   function saveWorkout(input){
-    const r=clean(input);
+    const cutoff=cutoffAt(clock());
+    pruneMemory(cutoff);
+    const r=retained(clean(input),cutoff);
     if(!r)return false;
-    const now=clock();
-    const cutoff=dayNumber(keyDay(now))-89*DAY;
-    // Keep future dates during clock rollback. Prune by recorded dates.
-    r.days=Object.fromEntries(Object.entries(r.days).filter(([d])=>dayNumber(d)>=cutoff));
-    if(!Object.keys(r.days).length)return false;
-    r.seconds=Object.values(r.days).reduce((a,b)=>a+b,0);
-    if(hidden){memory.set(r.id,r);persistent=false;return false;}
+    const id=identity(r);
     try{
       const {s,g}=open();
-      s.setItem(prefix(g)+encodeURIComponent(r.id),JSON.stringify(r));
-      memory.delete(r.id);persistent=true;
-      // Pruning is best effort and only touches this generation.
-      for(const k of keys(s)){
-        if(!k.startsWith(prefix(g)))continue;
-        try{
-          const old=clean(JSON.parse(s.getItem(k)));
-          if(old&&Object.keys(old.days).every(d=>dayNumber(d)<cutoff))s.removeItem(k);
-        }catch{}
-      }
+      if(hidden){memory.set(id,r);persistent=false;return false;}
+      // Free expired space before attempting the write, including on quota failure.
+      scan(s,g,cutoff,true);
+      s.setItem(prefix(g)+id,JSON.stringify(r));
+      memory.delete(id);persistent=memory.size===0;
+      // Remove the legacy copy only when it represents this same session.
+      const legacy=prefix(g)+encodeURIComponent(r.id);
+      try{
+        const old=clean(JSON.parse(s.getItem(legacy)));
+        if(old&&identity(old)===id)s.removeItem(legacy);
+      }catch{}
       return true;
     }catch{
-      memory.set(r.id,r);persistent=false;return false;
+      memory.set(id,r);persistent=false;return false;
     }
   }
   function workoutSummary(now=clock()){
@@ -95,7 +123,9 @@ export function createWorkoutLog(getStorage=device,clock=()=>Date.now()){
     while(active.has(new Date(cursor).toISOString().slice(0,10))&&streak<90){streak++;cursor-=DAY;}
     const records=rows.filter(r=>Object.keys(r.days).some(d=>dayNumber(d)>=first&&dayNumber(d)<=today))
       .sort((a,b)=>b.end-a.end||b.start-a.start||a.id.localeCompare(b.id));
-    return {days,seconds:days.reduce((n,d)=>n+d.seconds,0),streak,last:records[0]??null,records,persistent};
+    const last=rows.filter(r=>Object.keys(r.days).some(d=>dayNumber(d)<=today))
+      .sort((a,b)=>b.end-a.end||b.start-a.start||a.id.localeCompare(b.id))[0]??null;
+    return {days,seconds:days.reduce((n,d)=>n+d.seconds,0),streak,last,records,persistent};
   }
   function clearWorkouts(){
     try{
