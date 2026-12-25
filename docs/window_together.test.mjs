@@ -90,3 +90,16 @@ test('a dog put down in the nook by the daybed still comes to the window',{skip}
   run(w,'walk',10);
   for(const p of PLACES){const d=dog(w,p.id),to=g.plan(p.along,p.inset);assert.ok(Math.hypot(d.x-to.x,d.y-to.y)<12,p.id+' at '+Math.round(d.x)+','+Math.round(d.y));}
 });
+
+test('a missing route never falls back to a straight walk through furniture',{skip},async()=>{
+  const T=await import('file://'+process.env.HOME3D_THREE_MODULE);
+  let straight=0;
+  const brain={
+    playPoint:p=>p,
+    playEnter:()=>false,
+    playGo:()=>{straight++;return true;}
+  };
+  const view=createWindowTogether({T,g,brain:()=>brain,groups:new Map(),cx:0,cy:0});
+  assert.equal(view.begin(),false,'no dog has a safe route');
+  assert.equal(straight,0,'no direct path through the chair');
+});
