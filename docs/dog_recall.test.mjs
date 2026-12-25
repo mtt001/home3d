@@ -15,6 +15,7 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
   assert.ok(b.poses.every(p=>p.sofa==='sleep'));
   const dogs=m.furniture.filter(f=>f.category==='dog'),rigs=dogs.map(d=>makeDogRig(T,d));
   const pads=rigs.map(r=>['front-near','front-far','rear-near','rear-far'].map(n=>r.root.getObjectByName(n+'-hip')));
+  const attachments=pads.map(legs=>legs.map(hip=>hip.position.clone()));
   const soleY=root=>{
     let low=Infinity;
     root.traverse(m=>{
@@ -24,7 +25,7 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
     });
     return low;
   };
-  const replay=[],prev=[],priorHeading=[],priorPhase=[],lengths=[],worst={},centers=[],measure={ground:[],paw:0,body:0,torso:0,center:0,reach:0,seconds:[],exits:[],
+  const replay=[],prev=[],priorHeading=[],priorPhase=[],lengths=[],worst={},centers=[],firstBody=[],firstCenter=[],measure={ground:[],paw:0,body:0,torso:0,center:0,reach:0,seconds:[],exits:[],
     translationFloor:b.poses.map(p=>Math.hypot(p.x-p.surface.x,p.y-p.surface.y)/180)};
   let frame=-60;
   function feed(ps){
@@ -32,9 +33,15 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
     ps.forEach((p,i)=>{
       if(p.sofa==='downhill'&&p.surface&&!measure.exits[i])measure.exits[i]=[p.surface.x,p.surface.y];
       const c=[p.x,p.y,p.elevation||0];
-      if(centers[i])measure.center=Math.max(measure.center,Math.hypot(...c.map((v,j)=>v-centers[i][j])));
+      if(centers[i]){
+        const delta=Math.hypot(...c.map((v,j)=>v-centers[i][j]));
+        measure.center=Math.max(measure.center,delta);
+        if(frame>0&&p.sofa==='downhill'&&delta>.1&&firstCenter[i]===undefined)firstCenter[i]=frame;
+      }
       centers[i]=c;
       const r=rigs[i];r.root.position.y=p.elevation||0;r.update(DT,p);r.root.updateMatrixWorld(true);
+      if(p.calledDrop)for(const [j,hip] of pads[i].entries())
+        assert.ok(hip.position.distanceTo(attachments[i][j])<=8.5+1e-6,'detached hip '+i+'/'+j);
       if(frame===0&&p.sofa==='sleep')assert.ok(Math.abs(soleY(r.root)-(p.elevation||0))<=1.5,'sleep contact');
       if(frame>0&&priorPhase[i]==='downhill'&&!p.sofa){
         measure.ground[i]=soleY(r.root)-(p.elevation||0);
@@ -51,6 +58,7 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
       measure.reach=Math.max(measure.reach,...points.slice(3).map(v=>Math.hypot(v.x-p.x,v.z-p.y)));
       if(prev[i])points.forEach((p,j)=>{
         const delta=p.distanceTo(prev[i][j]),key=j===0?'body':j<3?'torso':'paw';
+        if(frame>0&&ps[i].sofa==='downhill'&&j===0&&delta>.1&&firstBody[i]===undefined)firstBody[i]=frame;
         if(delta>measure[key]){
           measure[key]=delta;
           worst[key]={frame,dog:i,point:j,phase:ps[i].sofa||'floor',
@@ -78,7 +86,7 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
     if(mode==='live'&&i===0)for(const p of ps)b.setChaseTarget(p.id,{x:300,y:300});
     for(let j=0;j<count;j++)if(measure.seconds[j]===undefined&&!ps[j].sofa)measure.seconds[j]=(i+1)*DT;
   }
-  console.log(mode,JSON.stringify({...measure,worst,
+  console.log(mode,JSON.stringify({...measure,worst,firstBody,firstCenter,
     pointPathLowerBoundSeconds:lengths.map(a=>Math.max(...a)/180)}));
   if(process.env.HOME3D_RECALL_REPLAY_DIR){
     writeFileSync(join(process.env.HOME3D_RECALL_REPLAY_DIR,mode+'.jsonl'),replay.map(r=>JSON.stringify(r)).join('\n')+'\n');
@@ -86,6 +94,8 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
       JSON.stringify({...measure,worst,pointPathLowerBoundSeconds:lengths.map(a=>Math.max(...a)/180)},null,2));
   }
   assert.equal(measure.seconds.filter(x=>x!==undefined).length,count);
+  assert.ok(Math.min(...firstBody)<=1,'first body response '+JSON.stringify(firstBody));
+  assert.ok(Math.min(...firstCenter)<=2,'first center response '+JSON.stringify(firstCenter));
   assert.ok(measure.seconds.every(t=>t<=(['guide','original'].includes(mode)?1.1:1.15)),JSON.stringify(measure));
   assert.ok(measure.reach<=35,'anatomical reach '+JSON.stringify(measure));
   for(const key of ['center','paw','body','torso'])assert.ok(measure[key]<=3,key+' '+JSON.stringify(measure));

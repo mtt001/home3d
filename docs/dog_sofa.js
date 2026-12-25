@@ -34,7 +34,9 @@ export function sofaSeats(f,version){
       Math.abs(z-bz)<=Math.min(d,f.d/3)/2&&Math.abs(x-bx)<=w/2)
       .map(([, ,bz])=>38+blanketThickness(bz)/2)):f.h*.5;
     const approach=bed?sofaPoint(f,-f.w/2-42,along*.12):sofaPoint(f,x,f.d/2+42);
-    return {itemId:f.id,key:f.id+':'+i,seat:sofaPoint(f,x,z),height:top+(f.elev||0),bedAngle:bed?f.angle||0:null,approach,run:bed?f.w/2+42+x:f.d*.375+42};
+    return {itemId:f.id,key:f.id+':'+i,seat:sofaPoint(f,x,z),height:top+(f.elev||0),
+      support:{x:f.x,y:f.y,w:f.w,d:f.d,angle:f.angle||0},
+      bedAngle:bed?f.angle||0:null,approach,run:bed?f.w/2+42+x:f.d*.375+42};
   });
 }
 const angle=(p,q)=>Math.atan2(q.y-p.y,q.x-p.x);
@@ -170,7 +172,8 @@ function dropPose(v,u,D){
 function calledDrop(v,u,D){
   const H=v.height,lip=D-edgeAt(v,D),qa=Math.max(0,lip-15);
   const u1=.16,u2=.29,u3=.58,u4=.76,qL=Math.min(D,Math.max(lip+28,D-12));
-  const q=curve(u,[[0,0],[u1,qa],[u2,qa+7],[u3,qL-7],[u4,qL],[1,D]]);
+  const q=curve(u,[[0,0],[u1,qa],[u2,qa+7],[u3,qL-7],[u4,qL],[1,D]])+
+    .12*qa*u*(1-u)**8;
   const elevation=u<u2?H:u<u3?H+(3-H)*((u-u2)/(u3-u2))**1.6:curve(u,[[u3,3],[.68,-2.5],[u4,0]]);
   const landed=u>(u2+u3)/2,foreFree=smooth((u-u1-.02)/.08)*(1-smooth((u-u3+.07)/.07));
   const hindFree=smooth((u-u3+.14)/.14)*(1-smooth((u-u3-.02)/(u4-u3+.04)));
@@ -270,7 +273,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   if(!['crouch','jump','downhill'].includes(v.phase)&&(v.leaving||v.age>=v.duration)){
     v.fastDescent=!!(v.userExit||v.quickExit);
     v.waking=v.phase==='sleep';
-    v.prep=v.fastDescent?.12:v.phase==='sleep'?.25:v.phase==='watch'||v.phase==='perch'?.25:.18;
+    v.prep=v.fastDescent?0:v.phase==='sleep'?.25:v.phase==='watch'||v.phase==='perch'?.25:.18;
     v.exit=v.heading;enter('downhill');v.waiting=false;
   }
   const downhill=v.phase==='downhill';
@@ -293,7 +296,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   }
   if(v.phase==='street'||v.phase==='settle'||v.phase==='sleep'||v.phase==='watch'||v.phase==='perch')v.heading=v.landing+v.spin;
   const rising=downhill&&v.age<v.prep;
-  if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*smooth(v.age/v.prep);
+  if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*smooth(v.age/(v.prep||.16));
   let q=0,elevation=0,jump=null,airborne=false,speed=0,state='stand';
   const drop=downhill?(v.fastDescent?calledDrop:dropPose)(v,dropProgress(v,progress),D):null;
   if(v.phase==='crouch'){
@@ -363,7 +366,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   }
   const glance=v.phase==='settle'?Math.sin(Math.PI*clamp01(v.age/.72))**2:0;
   return {seatKey:v.key,airborne,pivot,surface,feet,steps,glance,rising,motionClock:v.motionClock,
-    wake:downhill&&v.waking&&v.fastDescent?smooth(v.age/.16):null,
+    wake:downhill&&v.waking&&v.fastDescent?Math.max(.06,smooth(v.age/.06)):null,
     calledDrop:downhill&&v.fastDescent,flight:Math.min(1,progress),
     load:v.phase==='crouch'?smooth((v.age-lookTime(v))/.14):0,jump,
     x:v.from.x+(v.seat.x-v.from.x)*travel+bendX,y:v.from.y+(v.seat.y-v.from.y)*travel+bendY,

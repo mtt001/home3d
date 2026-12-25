@@ -1889,7 +1889,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(!pose.sofa&&!pose.surface&&!pose.calledDrop&&!coordinatedPose)coordinatedRecall=false;
     if(pose.calledDrop||!coordinatedRecall&&(pose.sofa||pose.jump||pose.feet))coordinatedRelease=coordinatedRecall?.3:.5;
     else coordinatedRelease=Math.max(0,coordinatedRelease-dt);
-    if(pose.calledDrop||coordinatedPose||!coordinatedRecall&&(pose.surface||pose.sofa||pose.jump||pose.feet))advanceCoordinatedPose(pose,dt);
+    if(pose.calledDrop||coordinatedPose||!coordinatedRecall&&(pose.surface||pose.jump||pose.feet))advanceCoordinatedPose(pose,dt);
   };
   // Advance along one FK segment for the entire skeleton. The body is
   // interpolated in world space and every child in its parent's space.
@@ -1927,7 +1927,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           const along=(wx-s.x)*s.dx+(wz-s.y)*s.dy;
           const sx=(wx-supportX)*ca+(wz-supportY)*sa,sz=-(wx-supportX)*sa+(wz-supportY)*ca;
           const inside=support?Math.min(support.w/2-Math.abs(sx),support.d/2-Math.abs(sz)):0;
-          const floor=base+s.height*(support?smoothstep(-3,0,inside):smoothstep(s.edge-60,s.edge-8,along));
+          const floor=base+s.height*(support?smoothstep(-3,0,inside):smoothstep(s.edge-3,s.edge,along));
           lift=Math.max(lift,floor-wy);
         }
       }));
@@ -1936,6 +1936,18 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           b=new THREE.Vector3().applyMatrix4(inv);
         body.position.add(a.sub(b));
         root.updateWorldMatrix(true,true);
+      }
+    }
+    if(pose.sofa==='downhill'&&!coordinatedRecall&&!pose.calledDrop&&pose.jump&&pose.elevation<3){
+      const dip=7*(1-smoothstep(0,3,pose.elevation||0))*smoothstep(0,2,-pose.jump.rise);
+      body.position.y-=dip;
+      root.updateWorldMatrix(true,true);
+      const floor=root.matrixWorld.elements[13]-(pose.elevation||0)+.2;
+      for(const hip of hips){
+        for(let n=0;n<12&&minLegY(hip)<floor;n++){
+          hip.scale.y=Math.max(.6,hip.scale.y-.025);
+          hip.updateWorldMatrix(false,true);
+        }
       }
     }
     const bp=body.getWorldPosition(new THREE.Vector3()),bq=body.getWorldQuaternion(new THREE.Quaternion()),
@@ -1991,7 +2003,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           const z=point.x*e[2]+point.y*e[6]+point.z*e[10]+e[14];
           const along=(x-s.x)*s.dx+(z-s.y)*s.dy;
           const support=pose.surface.support;
-          let height=smoothstep(s.edge-60,s.edge-8,along);
+          let height=smoothstep(s.edge-3,s.edge,along);
           if(support){
             const dx=x-support.x+(pose.rigOrigin?.x||0),dz=z-support.y+(pose.rigOrigin?.y||0);
             const c=Math.cos(support.angle||0),n=Math.sin(support.angle||0);
@@ -2030,12 +2042,13 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           const l=r.locals[parts.indexOf(hip)-1],px=restPaw[i].x-baseHip[i].x,py=h*.401;
           const pad=new THREE.Vector3(px,-py,0).applyMatrix4(new THREE.Matrix4().compose(l.p,l.q,l.s)).applyMatrix4(world);
           const dx=pad.x-root.position.x,dz=pad.z-root.position.z,reach=Math.hypot(dx,dz);
-          if(reach<=34.5)return;
-          pad.x=root.position.x+dx*34.5/reach;pad.z=root.position.z+dz*34.5/reach;
+          if(reach<=31)return;
+          pad.x=root.position.x+dx*31/reach;pad.z=root.position.z+dz*31/reach;
           const goal=pad.applyMatrix4(inv).sub(baseHip[i]);
           l.p.copy(baseHip[i]);
           l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,1.25);
-          l.q.setFromUnitVectors(new THREE.Vector3(px,-py*l.s.y,0).normalize(),goal.normalize());
+          const source=new THREE.Vector3(px,-py*l.s.y,0).applyQuaternion(l.q).normalize();
+          l.q.premultiply(new THREE.Quaternion().setFromUnitVectors(source,goal.normalize()));
         });
       }
       return r;

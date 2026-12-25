@@ -1297,7 +1297,7 @@ export function makeDogBrain(model, items, options={}) {
                     if(best){
             // The grid cell is only a navigation anchor. Move the landing
             // along the same clear line to the nearest supported stance.
-            for(let trim=8;trim>=2;trim-=2){
+            for(let trim=12;trim>=.5;trim-=.5){
               const p={x:best.p.x+(v.seat.x-best.p.x)*trim/best.d,
                 y:best.p.y+(v.seat.y-best.p.y)*trim/best.d};
               if(clearFloor(p.x,p.y)&&!pointInItem(p.x,p.y,f,32)){
