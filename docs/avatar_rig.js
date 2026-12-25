@@ -1303,7 +1303,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
    * @param {object} [s.travel] ground contact, heading and position discontinuities
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = 1, neutralHands = false } = {}) {
+  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false } = {}) {
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
     if (!sitSaved) saveRest();
     const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
@@ -1421,7 +1421,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const lag = .045 * side * (flat
         ? Math.cos(TAU * phase) * gain : -brisk * level * Math.sin(TAU * phase));
       const soft = loose * (1 - grip) * idle;
-      const hangClear = expressive && neutralHands ? .02*figureIdle*idle*(1-seatedWeight) : 0;
+      const hangClear = expressive ? (.20-.18*figureIdle)*idle*(1-seatedWeight) : 0;
       const lateral = side*(hangClear-(flat && level > .001 ? .064*level : 0)-.075*soft);
       if (lateral) {
         rotate(upper, Z, lateral);
@@ -1430,7 +1430,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const aimed = target + (walkTarget - target) * stroll;
       aimPitch(upper, fore, aimed - .03 * soft, armWeight);
       aimPitch(fore, palm, aimed + flex + (walkFlex - flex) * stroll + lag + (soft ? .19 - .05 * side * ease.side : 0) * soft, armWeight);
-      if(expressive&&neutralHands&&figureIdle)rotate(fore,Z,side*.20*figureIdle*idle*(1-seatedWeight));
+      if(expressive&&figureIdle)rotate(fore,Z,side*.20*figureIdle*idle*(1-seatedWeight));
     }
     return { legL, sway };
   }
@@ -1737,7 +1737,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
   const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
   let legacySeat=false, wasSeated=false;
-  let figureBlend=1;
+  let figureBlend=1, hasLifePose=false;
   const seatPlay = { reaches: [
     { side: 'L', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true },
     { side: 'R', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true }
@@ -2181,8 +2181,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
       gait.story(dtStep * Math.max(1, playback || 1), !wasVisible || displacement > 90);
-      figureBlend=clampNumber(figureBlend+((life||play||sat?.on||exW>.001)?-1:1)*dtStep/0.8,0,1);
-      gait.apply({ figureIdle:figureBlend, neutralHands:!life&&!play&&!sat?.on&&exW<.001, carried: leadCarry.k, shade: leadCarry.rain, mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      if(life)hasLifePose=true;
+      figureBlend=clampNumber(figureBlend+((hasLifePose||life||play)?-1:1)*dtStep/0.8,0,1);
+      gait.apply({ figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
@@ -2414,7 +2415,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
         // Activity poses retain the original seated support beneath their own reaches.
         reach.legacySeat=legacySeat;
-        reach.surfaceEligible=!life&&!sat&&!play;
+        reach.surfaceEligible=(!life&&!sat&&!play)||Math.abs(seatMemo)<20;
         gait.thighTop(i, reach.target, reach.legacySeat ? 6.8 : 9.5, SEAT_HAND);
         reach.weight = k; reach.wrist = .5;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
@@ -2431,7 +2432,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (ease.g > 0 && ease.k > 0 && ease.gesture !== 'window' && playPose?.arms) gesture(ease.gesture, ease.g * ease.k);
     if(playPose?.arms)playPose.arms.onFeet=!seated;
     const risingChair=!seated && !life && !sat?.on && !play;
-    const chairSupport=playNow===seatPlay && !life && !sat?.on && !play && Math.abs(seatMemo)<0.001;
+    const chairSupport=playNow===seatPlay && Math.abs(seatMemo)<20;
     playPose?.apply(playNow,chairSupport?(risingChair?'rising':'chair'):'activity');
     // Use the same support blend as the torso. The last 0.3 seconds
     // used to uncurl the fingers fully, then snap to the idle grip one
