@@ -365,3 +365,11 @@ test('an older edge build answer does not block a newer pinned page',async()=>{
   b.state.server={...site(V3,'three'),built_at:'2026-12-25T03:00:00Z'};
   await assert.rejects(page.get('part.js'));
 });
+
+test('on wake, discard an interrupted copy before any new save',async()=>{
+  const b=browser();await b.keep(await b.open());
+  b.stores.set('home3d-shell-'+V2,new Map([[at('./'),{body:'partial',headers:[]}]]));
+  b.start();
+  await b.open();
+  assert.deepEqual(b.copies(),[V1]);
+});

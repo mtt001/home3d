@@ -67,6 +67,16 @@ const within=(promise,ms)=>new Promise(resolve=>{
 });
 
 // --- saved copies
+// A stopped worker can leave a cache without its completion marker. Remove it on wake.
+const started=(async()=>{
+  try{
+    for(const name of await caches.keys()){
+      if(!name.startsWith(SHELL))continue;
+      const cache=await caches.open(name);
+      if(!await cache.match(DONE))await caches.delete(name);
+    }
+  }catch{}
+})();
 async function complete(sha){
   try{
     if(!sha||!(await caches.keys()).includes(SHELL+sha))return null;
@@ -94,7 +104,7 @@ async function prune(keep){
   try{open=(await self.clients.matchAll({type:'all',includeUncontrolled:true})).map(c=>c.id);}catch{}
   for(const id of Object.keys(all))if(!open.includes(id)&&Date.now()-all[id].at>60000)delete all[id];
   await savePins();
-  const used=Object.values(all).filter(p=>p.sha!==keep&&p.sha!=='?').sort((a,b)=>b.at-a.at)[0]?.sha;
+  const used=Object.values(all).reverse().filter(p=>p.sha!==keep&&p.sha!=='?').sort((a,b)=>b.at-a.at)[0]?.sha;
   for(const name of await caches.keys())
     if(name.startsWith(OLD)||name.startsWith(SHELL)&&name!==SHELL+keep&&name!==SHELL+used)await caches.delete(name);
 }
@@ -168,6 +178,7 @@ async function fill(cache,modified){
   if(failed)throw failed;
 }
 async function install(){
+  await started;
   let build;
   try{build=await fetch(BUILD+'?sw='+Date.now(),{cache:'no-store'});}catch{return false;}
   const modified=Date.parse(build.headers.get('last-modified')||'');
@@ -203,6 +214,7 @@ const keep=()=>installing??=install().catch(()=>false).finally(()=>{installing=u
 
 // --- answering
 async function page(event){
+  await started;
   const request=event.request;
   // A slow line waits; only no line at all (or a very long silence) opens the saved copy.
   const info=await within(ask(),8000),sha=info?.sha;
@@ -227,6 +239,7 @@ async function page(event){
   return hit;
 }
 async function file(event){
+  await started;
   const request=event.request;
   let mine,copy,entry;
   try{
@@ -257,6 +270,7 @@ self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('message',event=>{
   if(event.data?.type!=='home3d-keep')return;
   event.waitUntil((async()=>{
+    await started;
     const id=event.source?.id,sha=event.data.sha;
     // The first visit (opened before this worker), or one that opened without hearing which build is live.
     if(id&&((await readPins())[id]?.sha??'?')==='?')await pin(id,sha,Date.parse(event.data.built_at||'')||0);
