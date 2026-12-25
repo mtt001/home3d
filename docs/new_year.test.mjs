@@ -9,6 +9,20 @@ import {createNewYearShow,createFireworks,createFireworkSound,fireworksMaySound,
 import {storyAt,createLife,ownerRequestActive} from './owner_life.js';
 import {quietHours} from './jrt_voice.js';
 import {parse} from './nl_grammar.js';
+import {autonomousDogPlay} from './dog_play.js';
+import {createBus} from './command_feedback.js';
+import {wanderPlay} from './nl_actions.js';
+
+test('the preview also keeps dog voices quiet at midnight',()=>{
+  const clock=new URL('./new_year_clock.js',import.meta.url).href;
+  const voice=new URL('./jrt_voice.js',import.meta.url).href;
+  for(const [time,quiet] of [['00:02',true],['23:59',true],['07:00',false]]){
+    const script=`globalThis.location={search:'?nye=${time}'};await import(${JSON.stringify(clock)});
+      const {quietHours}=await import(${JSON.stringify(voice)});console.log(quietHours());`;
+    const child=spawnSync(process.execPath,['--input-type=module','-e',script],{encoding:'utf8'});
+    assert.equal(child.status,0,child.stderr);assert.equal(child.stdout.trim(),String(quiet));
+  }
+});
 
 const at=text=>Date.parse(text+'+08:00');
 const eve=hms=>at('2026-12-31T'+hms),first=hms=>at('2027-01-01T'+hms);
@@ -89,9 +103,9 @@ function fakeT(){
   };
 }
 const geometry={plan:(along,inset=0)=>({x:along,y:inset})};
-function world({active=true,scene='tv',busy=false,now=eve('12:00:00'),calm=false}={}){
+function world({active=true,scene='tv',busy=false,now=eve('12:00:00'),calm=false,play=null}={}){
   const log=[],drawn=new Set();
-  const lean={busy:false,phase:'idle'};
+  const lean={busy:false,phase:'idle',get together(){return this.busy;}};
   const signs=[];
   const doc={hidden:false,body:{classList:{contains:()=>false}},
     createElement:()=>{const el={style:{},setAttribute(){},remove(){signs.splice(signs.indexOf(el),1);}};signs.push(el);return el;}};
@@ -105,7 +119,9 @@ function world({active=true,scene='tv',busy=false,now=eve('12:00:00'),calm=false
   const sounds=[];
   const sound={tick:()=>sounds.push('tick'),launch:()=>sounds.push('launch'),boom:()=>sounds.push('boom'),silence(){},dispose(){}};
   const show=createNewYearShow({T:fakeT(),scene:{add:o=>drawn.add(o),remove:o=>drawn.delete(o)},host,camera,controls,cx:0,cy:0,
-    g:geometry,fpv,windowLean:()=>lean,daylight,busy:()=>busy},{doc,win:null,calm:()=>calm,now:()=>now,sound});
+    g:geometry,fpv,windowLean:()=>lean,daylight,
+    autonomousPlay:()=>!!play?.own,yieldAutonomousPlay:()=>play?.yield(),
+    busy:()=>busy||!!play?.manual},{doc,win:null,calm:()=>calm,now:()=>now,sound});
   return {show,log,drawn,lean,fpv,daylight,camera,controls,signs,sounds,host};
 }
 /** Runs the show from `from` for `seconds`, half a tenth at a time. */
@@ -142,6 +158,41 @@ test('what the user asked for is not interrupted: the sky still shows, he stays 
     run(w,eve('23:59:55'),15);
     assert.deepEqual(w.log,['light:night']);assert.equal(w.drawn.size,2);assert.equal(w.show.awake,false);
   }
+});
+test('cold start during a wandering fetch yields to the show, but a menu fetch stays running',()=>{
+  for(const automatic of [true,false]){
+    const bus=createBus();
+    let ticket=null,phase='carry',drops=0;
+    const dogPlay={
+      game:{get phase(){return phase;}},
+      runCommand(){return ticket=bus('fetch','玩球',t=>{t.stop=()=>{phase='';};},'play');},
+      dropOwn(){if(ticket?.own&&ticket.state==='running'){drops++;ticket.done();phase='';}},
+    };
+    const fpv={playOwner:{x:840,y:340},playBlocked:false,ownerActivity:null};
+    const wander=wanderPlay({fpv,play:dogPlay,allowed:()=>true});
+    if(automatic)assert.equal(wander.start(),true);else dogPlay.runCommand();
+    const play={
+      get own(){return autonomousDogPlay(phase,false,ticket);},
+      get manual(){return !!phase&&!this.own;},
+      yield(){wander.drop();},
+    };
+    const w=world({scene:null,play});
+    w.show.tick(.05,first('00:02:00'));
+    assert.equal(w.show.awake,automatic);
+    assert.equal(drops,automatic?1:0);
+    assert.equal(ticket.state,automatic?'done':'running');
+    assert.ok(w.show.works);
+  }
+});
+test('a later retry yields autonomous play after a manual activity ends',()=>{
+  const play={own:false,manual:true,yield(){this.own=false;}};
+  const w=world({scene:null,play});
+  w.show.tick(.05,first('00:02:00'));
+  assert.equal(w.show.awake,false);
+  play.manual=false;play.own=true;
+  run(w,first('00:02:01'),3);
+  assert.equal(w.show.awake,true);
+  assert.equal(play.own,false);
 });
 test('a requested show leaves an ongoing activity alone',()=>{
   const w=world({scene:'desk',busy:true});

@@ -153,8 +153,8 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
   function launch(k,age=0,close=false){
     const s=slots[next++%SLOTS];
     // The strip of sky between the roofs and the top of the window, seen from render()'s camera: 21 to 27 degrees up.
-    const side=close?((k%3)-1)*3700:-8800+rand(k,2)*11000,depth=(rand(k,3)-.5)*1800,
-      height=(close?15100:8600)+rand(k,4)*(close?500:1500);
+    const side=(close?1385:0)+((k%4)-1.5)*(close?1700:1100)+(rand(k,2)-.5)*250,depth=(rand(k,3)-.5)*500,
+      height=(close?14200:9100)+rand(k,4)*(close?250:300);
     s.on=true;s.burst=false;s.t=age;s.c=Math.floor(rand(k,5)*COLOURS.length);
     s.r=(close?1300:1000)+rand(k,6)*(close?350:400);s.n=perBurst(load.strain);
     s.x=ux*side+out.x*depth;s.z=uz*side+out.z*depth;s.y=height-9300;
@@ -251,7 +251,11 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   }
   // He goes to the window and the dogs come to his feet: the page's own 一起看窗外.
   function gather(){
-    if(ownerRequestActive(host)||fpv.walkPath||(fpv.active&&!fpv.ownerScene)||ctx.busy?.()||!lean()||lean().busy||!host.homeTogether)return;
+    if(ownerRequestActive(host)||fpv.walkPath||(fpv.active&&!fpv.ownerScene&&!ctx.autonomousPlay?.())||(mode==='live'&&clock-touched<=15)||ctx.busy?.()||!lean()||lean().busy||!host.homeTogether)return;
+    // A game the dogs invited themselves to can give way. A ticketed game
+    // remains busy, as do care, workouts and navigation.
+    if(ctx.autonomousPlay?.())ctx.yieldAutonomousPlay?.();
+    if(ctx.busy?.())return;
     request=host.homeTogether();
     gathered=request?.state!=='fail';arrived=false;waited=0;
   }
@@ -260,8 +264,8 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     if(oldFov!==null){ctx.camera.fov=oldFov;ctx.camera.updateProjectionMatrix?.();oldFov=null;}
   }
   function render(){
-    if(!mode||!gathered||tookOver||cameraReleased||lean()?.phase!=='look'){unframe();return;}
-    const close=closeShot(t),{camera,cx,cy}=ctx,eye=close?closeEye:shotEye,aim=close?closeAim:shotAim;
+    if(!mode||!gathered||tookOver||cameraReleased||!lean()?.together){unframe();return;}
+    const close=lean()?.phase==='look'&&closeShot(t),{camera,cx,cy}=ctx,eye=close?closeEye:shotEye,aim=close?closeAim:shotAim;
     const fov=close?20:65;
     if(oldFov===null)oldFov=camera.fov??45;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix?.();}
@@ -269,6 +273,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   }
   function quietPicture(){
     unframe();ctx.setFestivalNight?.(false);ctx.setFestivalDry?.(false);
+    ctx.setShowCurtain?.(false);
     if(blind&&blindVisible!==null){blind.visible=blindVisible;blindVisible=null;}
     works?.dispose();works=null;sign?.remove();sign=null;sound.silence();
     if(period!==null){ctx.daylight?.setPeriod(period);period=null;}
@@ -351,8 +356,9 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     else if(gathered&&!arrived&&(waited+=dt)>5)gathered=false;
     if(mode==='live'&&!gathered&&!tookOver&&(retry-=dt)<=0){
       retry=2;
-      if(clock-touched>15&&HIS_OWN.includes(fpv.ownerScene)&&!ownerRequestActive(host)&&!ctx.busy?.())gather();
+      if(clock-touched>15&&HIS_OWN.includes(fpv.ownerScene))gather();
     }
+    ctx.setShowCurtain?.(gathered&&!cameraReleased&&!tookOver);
     const whole=Math.floor(t);
     if(t<-LIVE.countdown){sign.say('');return;}
     if(t<0){
@@ -370,7 +376,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     // A jump of the clock is skipped over, never fired off all at once.
     while(launchAt(k,length(),still)<t-1)k++;
     const due=launchAt(k,length(),still);
-    if(due<=t&&due<=lastLaunch(length())){works.launch(k++,Math.max(0,t-due),closeShot(due+RISE));sound.launch();}
+    if(due<=t&&due<=lastLaunch(length())){works.launch(k++,Math.max(0,t-due),lean()?.phase==='look'&&closeShot(t));sound.launch();}
     works.step(Math.min(dt,.1),sound.boom);
   }
 

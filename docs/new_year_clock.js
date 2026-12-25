@@ -2,6 +2,7 @@
 // few different rows and the gate that fetches new_year_show.js only on that night or when asked.
 // `?nye=23:59:50` (or 21:50, 00:02, 00:30 …) previews that moment of the night on any day.
 import {demand} from './later.js';
+import {setClock} from './jrt_voice.js';
 
 /** The next such moment of the night 31 Dec → 1 Jan, as an offset from `now`; 0 without a preview. */
 export function previewShift(search=globalThis.location?.search??'',now=Date.now()){
@@ -15,6 +16,8 @@ export function previewShift(search=globalThis.location?.search??'',now=Date.now
   return at-now;
 }
 export const shift=previewShift();
+// The preview's household hears the same quiet hours as its timetable.
+if(shift)setClock(()=>new Date(Date.now()+shift));
 
 export const LIVE={countdown:10,length:300};
 /** null | 'vigil' | 'gather' | 'count' | 'fireworks' | 'sleepin'. `ms` is epoch time, so any time zone works. */
