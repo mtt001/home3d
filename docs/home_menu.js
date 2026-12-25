@@ -257,6 +257,12 @@ export function installMenu(ctx,controls,project){
       row('玩具與聲音',()=>toys());
     }
     if(tab==='exercise'){
+      row('運動紀錄・Workout history',()=>{
+        close();
+        import('./workout_history.js').then(({openWorkoutHistory})=>{
+          openWorkoutHistory({onReplay:id=>execute(()=>fpv.chooseExercise(id,{replay:true}))});
+        }).catch(()=>stage.homeNotice?.('運動紀錄載入失敗，請再試一次'));
+      });
       row('健身',()=>send('開始健身'));
       const sets=list=>{for(const [id,label] of list)row(label,()=>execute(()=>fpv.chooseExercise(id+'-set')));};
       sets([['baduanjin','八段錦'],['taichi','太極'],['yoga','瑜伽'],['dynamic','動態伸展']]);
