@@ -54,14 +54,14 @@ export const SITUATIONS = [
   { id: 'call', name: '叫過來', note: '聽到叫牠先應一聲，出發時再叫', command: 'call', want: ['call', 'bark'], wait: 20 },
   { id: 'heard', name: '聽懂指令（汪一聲）', note: '下「握手」指令，聽懂時汪一聲', command: 'shake', want: ['bark'], wait: 10 },
   { id: 'search', name: '找到球叼回來', note: '聞到、叼回來坐好後叫兩聲，約半分鐘', command: 'search', want: ['find', 'pick', 'bark'], last: d => d.action === 'bark' && d.times === 2, wait: 60 },
-  { id: 'invite', name: '邀玩（轉一圈）', note: '轉圈時邀你玩地叫', command: 'spin', want: ['invite'], wait: 15 },
+  { id: 'invite', name: '蹦蹦轉一圈', note: '聽懂時汪一聲，接著轉圈', command: 'spin', want: ['bark', 'invite'], wait: 15 },
   { id: 'fetch', name: '等你丟球', note: '跑到面前嗚嗚等你丟，幾秒後；撿到球再叫一聲', command: 'fetch', want: ['ready', 'pick'], last: d => d.action === 'pick', wait: 45 },
   { id: 'tug', name: '拔河', note: '丟出拔河繩，狗狗咬住時低吼', toy: '🪢 拔河', want: ['tug'], wait: 30 },
   { id: 'squeak', name: '拋啾啾球', note: '拋球，狗狗咬到時啾啾叫', toy: '🎾 拋球', want: ['squeak'], wait: 30 },
   { id: 'pet', name: '摸摸頭', note: '手摸到時發出滿足聲', command: 'pet', want: ['pet'], wait: 60 },
-  { id: 'hungry', name: '準備狗飯催促', note: '主人準備狗飯，瑪吉看著時約 8 秒後催叫', scene: true, maji: true, want: ['hungry'], wait: 90 },
-  { id: 'whine', name: '等不到飯嗚咽', note: '主人開始準備狗飯，瑪吉看到就嗚咽', scene: true, maji: true, want: ['whine'], wait: 90 },
-  { id: 'workout', name: '運動時在旁邊叫', note: '開始開合跳，狗狗跟著跳起來時叫，約半分鐘內', move: 'jacks', want: ['invite'], wait: 90 },
+  { id: 'hungry', name: '準備狗飯催促', note: '主人走去準備狗飯，瑪吉在旁邊看，約 40 秒後催叫', scene: true, maji: true, want: ['hungry'], wait: 90 },
+  { id: 'whine', name: '等不到飯嗚咽', note: '主人走去準備狗飯，瑪吉看到就嗚咽，約半分鐘後', scene: true, maji: true, want: ['whine'], wait: 90 },
+  { id: 'workout', name: '運動時在旁邊叫', note: '開始開合跳，狗狗跟著跳起來時發出邀玩叫，約半分鐘內', move: 'jacks', want: ['invite'], wait: 90 },
   { id: 'pant', name: '跑一跑喘氣', note: '讓牠們去玩玩，跑快時喘氣（需「個性開」，不一定每次）', command: 'romp', want: ['pant'], wait: 30 },
   { id: 'chase', name: '追逐', how: '狗狗自己追著玩時後面那隻會叫。這裡不能指定，讓牠們在家自由活動就會遇到。' },
   { id: 'street', name: '趴窗邊看街上叫', how: '白天電視關著，狗狗自己上椅子看窗外時偶爾叫一聲。' },
@@ -198,6 +198,8 @@ export function createBarkPage(env, { win = window, doc = document, later = setT
     let ticket = null;
     env.close();
     if (!s.toy) putToysAway();
+    // A dog that is still in a game does not watch him fill the bowls or train beside him.
+    if (s.scene || s.move) ctx.play?.game?.stop?.();
     watch.start(s, () => ticket);
     if (quietHours()) notice('🌙 ' + QUIET + '，動作照做');
     if (s.command) ticket = env.send(s.command);
