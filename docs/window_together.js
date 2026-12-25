@@ -23,8 +23,8 @@ export function createWindowTogether({T,g,brain,groups,cx,cy}){
     for(const place of PLACES){
       const token={},entry=b.playPoint(spot({along:place.from.along,inset:150}));
       const way=[spot(place.from),spot(place)];
-      // Put down in the nook by the daybed she has no route on the dogs' map: she walks straight out, under the chair.
-      if(entry&&(b.playGo(place.id,entry,way,85,token)||b.playGo(place.id,null,[entry,...way],85,token)))dogs.push({place,token,entry,sat:false});
+      // Reach the corridor on the clearance grid before taking the last steps to the sill.
+      if(entry&&b.playEnter(place.id,entry,way,85,token))dogs.push({place,token,entry,sat:false});
     }
     return dogs.length>0;
   }

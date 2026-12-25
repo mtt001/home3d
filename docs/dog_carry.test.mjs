@@ -259,3 +259,30 @@ test('the lap requests a front view even while seated',{skip},async()=>{
     w.carry.suspend();
   }
 });
+
+test('after sitting on the sofa and putting her down both dogs reach the window without crossing the folding chair',{skip},async()=>{
+  const {createWindowTogether,PLACES}=await import('./window_together.js');
+  const {windowGeometry,WINDOW_SPECS}=await import('./window_lean.js');
+  const spec=WINDOW_SPECS['客廳臨街窗'],g=windowGeometry(model.openings.find(o=>o.name==='客廳臨街窗'),spec);
+  const chair=model.furniture.find(f=>f.id==='客廳-3');
+  function under(p,f){
+    const a=f.angle||0,dx=p.x-f.x,dy=p.y-f.y;
+    return Math.abs(dx*Math.cos(a)+dy*Math.sin(a))<f.w/2-2&&Math.abs(-dx*Math.sin(a)+dy*Math.cos(a))<f.d/2-2;
+  }
+  for(const id of ID){
+    const w=await world();w.carry.start(id);until(w,'held');w.carry.sit();until(w,'lap');
+    w.carry.down();until(w,'idle');run(w,1);
+    const view=createWindowTogether({T:w.T,g,brain:()=>w.brain,groups:w.groups,cx:CX,cy:CY});
+    assert.equal(view.begin(),true);assert.equal(view.count,2);
+    for(let i=0;i<450;i++){
+      w.tick();view.tick(1/30);view.update(1/30,{phase:'look'},{reaches:[]},w.owner);
+      for(const p of w.brain.poses)assert.ok(!under(p,chair),p.id+' crossed folding chair');
+    }
+    for(const p of PLACES){
+      const d=w.brain.poses.find(q=>q.id===p.id),to=g.plan(p.along,p.inset);
+      assert.ok(Math.hypot(d.x-to.x,d.y-to.y)<12,p.id+' did not arrive');
+      assert.equal(d.state,'sit');
+    }
+    view.end(true);
+  }
+});
