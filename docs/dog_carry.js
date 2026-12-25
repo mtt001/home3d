@@ -53,6 +53,7 @@ export function createCarry(ctx){
 
   function start(dogId,options={}){
     if(phase!=='idle')return dogId===id?null:'一次抱一隻，先把'+NAMES[id]+'放下';
+    settleDrop();
     if(!b())return '狗狗還沒準備好，請稍後再試';
     const owner=fpv.playOwner,d=b().poses.find(p=>p.id===dogId);
     if(!owner||!d||!rig())return '請先進入走動模式';
@@ -111,6 +112,19 @@ export function createCarry(ctx){
     }
     finish('cancel',reason);
   }
+  // A paused page has no frames to finish a drop. Hand the dog back immediately
+  // before another pickup or whenever the picture stops advancing.
+  function settleDrop(){
+    if(!drop)return;
+    const d=drop;drop=null;
+    const r=ctx.groups.get(d.id);
+    if(d.token&&b()?.ownsMove(d.token)){
+      b().playCarry(d.token,{x:d.to.x,y:d.to.y,heading:d.heading});
+      b().playEnd(d.token);
+    }
+    if(r){r.position.y=0;r.rotation.z=0;}
+  }
+  function suspend(){cancel();settleDrop();}
   function finish(state,reason){
     halt?.();halt=null;
     if(token&&b()){
@@ -138,6 +152,7 @@ export function createCarry(ctx){
       const f=fwd(Math.atan2(here.f.x,-here.f.y)+turn),eye={x:here.x+f.x*165,y:150,z:here.y+f.y*165};
       const clear=[.35,.65,1].every(k=>ctx.free({x:here.x+f.x*165*k,y:here.y+f.y*165*k}));
       const v={aim:{x:here.x+here.f.x*22,y:88,z:here.y+here.f.y*22},eye};
+      if(phase==='lap')v.cut=true;
       if(clear)return v;
       best??=v;
     }
@@ -145,6 +160,7 @@ export function createCarry(ctx){
   }
 
   function tick(dt){
+    if(dt>1){cancel();settleDrop();return;}
     clock+=dt;
     if(drop)fall(dt);
     if(phase==='idle')return;
@@ -196,7 +212,7 @@ export function createCarry(ctx){
     }else if(phase==='held'||phase==='toSofa'){
       hands=1;k=1;state='down';
       // However he came to sit down (the menu, or a tap on a seat), she is on his lap.
-      if(fpv.seated)set('lap');
+      if(fpv.seated){set('lap');view=viewAt=null;}
       else if(phase==='toSofa'&&age>8)set('held');
     }else if(phase==='lap'){
       hands=1;k=1;state='down';lap=Math.min(1,lap+dt/.9);
@@ -331,7 +347,7 @@ export function createCarry(ctx){
     b().playCarry?.(d.token,{x:d.now.x,y:d.now.z});
     if(d.age>=DROP){const r=ctx.groups.get(d.id);if(r){r.position.y=0;r.rotation.z=0;}b().playEnd(d.token);drop=null;}
   }
-  return {start,down,sit,cancel,tick,render,
+  return {start,down,sit,cancel,suspend,settleDrop,tick,render,
     get active(){return phase!=='idle';},get phase(){return phase;},get dog(){return phase==='idle'?null:id;},
     get at(){return dog;},contacts:()=>({left:cl,right:cr})};
 }
@@ -340,6 +356,14 @@ export function installCarry({T,host,groups,cx,cy,fpv,play,brain,items,free}){
   const carry=createCarry({T,fpv,brain,groups,cx,cy,free,// Asked to pick her up: whatever game is on, his own or an earlier request, gives way at once.
     stopPlay:()=>{fpv.dropOwnPlay?.();play?.giveWay?.();play?.game?.stop();},busy:()=>!!play?.game?.phase,
     sofa:()=>items?.().find(f=>f.category==='daybed'),notice:text=>host.homeNotice?.(text)});
+  const suspend=()=>carry.suspend();
+  const doc=host.ownerDocument??globalThis.document;
+  doc?.addEventListener?.('visibilitychange',()=>{if(doc.hidden)suspend();});
+  if(doc&&globalThis.MutationObserver){
+    const stage=doc.getElementById('stage');
+    if(stage)new MutationObserver(()=>{if(stage.hasAttribute('data-home-paused'))suspend();})
+      .observe(stage,{attributes:true,attributeFilter:['data-home-paused']});
+  }
   function run(what,dog){
     const i=dog===1?1:0,name=NAMES[IDS[i]];
     const label=what==='hold'?'抱起'+name:what==='putdown'?'放下狗狗':'抱著坐沙發';

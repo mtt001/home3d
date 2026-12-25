@@ -214,3 +214,48 @@ test('asked to pick her up while his own game is starting: the game ends and she
   for(let i=0;i<900&&carry.phase!=='held';i++){w.tick();if(task)play.game.stop();carry.tick(1/30);carry.render();}
   assert.equal(carry.phase,'held');
 });
+
+test('every carry phase releases both dogs on cancel, stop, replacement, pause, hide and clock jump',{skip},async()=>{
+  const phases=['getdown','walk','face','kneel','abort','rise','held','toSofa','lap','standing','lower','release'];
+  const actions=['cancel','stop','replace','pause','hidden','jump'];
+  for(const id of ID)for(const phase of phases)for(const action of actions){
+    const w=await world();
+    if(phase==='getdown'){
+      w.brain.requestSofa(id);
+      for(let i=0;i<1800&&!w.brain.poses.find(p=>p.id===id).sofa;i++)w.tick();
+    }
+    assert.equal(w.carry.start(id),null);
+    if(phase==='abort'){until(w,'kneel');w.carry.down();}
+    else if(phase==='toSofa'||phase==='lap'||phase==='standing'){
+      until(w,'held');w.carry.sit();
+      if(phase!=='toSofa')until(w,'lap');
+      if(phase==='standing'){w.carry.down();until(w,'standing');}
+    }else if(phase==='lower'||phase==='release'){
+      until(w,'held');w.carry.down();until(w,phase);
+    }else until(w,phase);
+    if(action==='cancel')w.carry.cancel();
+    if(action==='stop')w.carry.suspend();
+    if(action==='replace'){w.carry.cancel();assert.equal(w.carry.start(id),null);w.carry.suspend();}
+    if(action==='pause'||action==='hidden')w.carry.suspend();
+    if(action==='jump')w.carry.tick(3600);
+    run(w,1);
+    assert.equal(w.carry.active,false,id+' '+phase+' '+action);
+    assert.ok(!w.brain.isPlaying(id),id+' still owned: '+phase+' '+action);
+    const p=dogAt(w,id);
+    assert.ok(p.y<.5||w.brain.poses.find(d=>d.id===id).sofa,id+' suspended: '+phase+' '+action+' '+p.y);
+    assert.equal(w.carry.start(id),null,id+' retry '+phase+' '+action);
+    w.carry.suspend();
+  }
+});
+
+test('the lap requests a front view even while seated',{skip},async()=>{
+  for(const id of ID){
+    const w=await world();w.carry.start(id);until(w,'held');w.carry.sit();until(w,'lap');run(w,1);
+    const v=w.gesture.view,forward={x:Math.sin(w.owner.yaw),y:-Math.cos(w.owner.yaw)};
+    assert.ok(v?.cut,'seated view takes over');
+    const dot=(v.eye.x-w.owner.x)*forward.x+(v.eye.z-w.owner.y)*forward.y;
+    assert.ok(dot>0,'camera behind the owner: '+dot);
+    assert.equal(w.gesture.reaches.length,2,'both hands visible on her');
+    w.carry.suspend();
+  }
+});

@@ -1397,7 +1397,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       const x=anchor.x-cx,z=anchor.y-cy;
       // Behind him the hand and her head are hidden: look from the side while he pets her.
       // A scene may ask to be cut to (the welcome at the door), even as he is still getting up.
-      const pet=smartCamera&&(!life.pose||!!playActor?.gesture?.view?.cut)&&!seated&&!exState.active&&(playActor?.gesture?.phase==='pet'||!!playActor?.gesture?.view)&&playActor.gesture.look;
+      const lapView=seated&&playActor?.gesture?.carrying&&playActor.gesture.view?.cut;
+      const pet=smartCamera&&(!life.pose||!!playActor?.gesture?.view?.cut)&&(!seated||lapView)&&!exState.active&&(playActor?.gesture?.phase==='pet'||!!playActor?.gesture?.view)&&playActor.gesture.look;
       if(!pet)petView=undefined;
       else if(petView===undefined){
         // A view the viewer has already chosen stays.
