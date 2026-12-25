@@ -40,8 +40,8 @@ export function keepOffline({workers=globalThis.navigator?.serviceWorker,drawn=a
   const opened=Promise.resolve().then(build).catch(()=>null);
   return workers.register(new URL('./asset_sw.js',import.meta.url),{updateViaCache:'none'}).then(async()=>{
     const [registration]=await Promise.all([workers.ready,drawn()]);
-    const sha=(await opened)?.sha;
-    registration.active?.postMessage({type:'home3d-keep',sha});
+    const {sha,built_at}=await opened||{};
+    registration.active?.postMessage({type:'home3d-keep',sha,...(built_at?{built_at}:{})});
   }).catch(()=>{});
 }
 let compile;

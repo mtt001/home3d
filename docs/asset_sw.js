@@ -38,19 +38,25 @@ async function readPins(){
 async function savePins(){
   try{await (await caches.open(PINS)).put(PIN_KEY,new Response(JSON.stringify(await readPins())));}catch{}
 }
-async function pin(id,sha){
+async function pin(id,sha,builtAt){
   if(!id||!sha)return;
-  (await readPins())[id]={sha,at:Date.now()};
+  const all=await readPins(),previous=all[id];
+  all[id]={sha,at:Date.now(),builtAt:builtAt||(previous?.sha===sha?previous.builtAt:0)||0};
   await savePins();
 }
 
 // --- the live build
-const shaOf=async response=>{
-  try{const sha=String((await response.json()).sha||'');return /^[a-f0-9]{40}$/i.test(sha)?sha:'';}catch{return '';}
+const buildOf=async response=>{
+  try{
+    const data=await response.json(),sha=String(data.sha||'');
+    if(!/^[a-f0-9]{40}$/i.test(sha))return null;
+    const stamp=Date.parse(data.built_at||'');
+    return {sha,builtAt:Number.isFinite(stamp)?stamp:0};
+  }catch{return null;}
 };
-/** '' = the server answered without a build; null = no answer. */
+/** null means the build could not be read. */
 function ask(){
-  return fetch(BUILD+'?sw='+Date.now(),{cache:'no-store'}).then(r=>r.ok?shaOf(r):'',()=>null);
+  return fetch(BUILD+'?sw='+Date.now(),{cache:'no-store'}).then(r=>r.ok?buildOf(r):null,()=>null);
 }
 let asking;
 const liveNow=()=>asking??=ask().finally(()=>{asking=undefined;});
@@ -165,7 +171,7 @@ async function install(){
   let build;
   try{build=await fetch(BUILD+'?sw='+Date.now(),{cache:'no-store'});}catch{return false;}
   const modified=Date.parse(build.headers.get('last-modified')||'');
-  const sha=build.ok?await shaOf(build):'';
+  const info=build.ok?await buildOf(build):null,sha=info?.sha;
   if(!sha)return false;
   if(await complete(sha)){await prune(sha);return true;}   // closed pages leave the list
   const name=SHELL+sha;
@@ -175,7 +181,7 @@ async function install(){
       const cache=await caches.open(name);
       await fill(cache,modified);
       // The build changed while we were reading: these files may be of two versions.
-      if(await ask()!==sha)break;
+      if((await ask())?.sha!==sha)break;
       await cache.put(BUILD,new Response(await (await fetch(BUILD+'?sw='+Date.now(),{cache:'no-store'})).text(),
         {headers:{'Content-Type':'application/json'}}));
       if((await (await cache.match(BUILD)).json()).sha!==sha)break;
@@ -199,10 +205,10 @@ const keep=()=>installing??=install().catch(()=>false).finally(()=>{installing=u
 async function page(event){
   const request=event.request;
   // A slow line waits; only no line at all (or a very long silence) opens the saved copy.
-  const sha=await within(ask(),8000);
+  const info=await within(ask(),8000),sha=info?.sha;
   if(sha){
     const copy=await complete(sha),hit=await saved(copy,HOME);
-    if(hit){await pin(event.resultingClientId,sha);return hit;}
+    if(hit){await pin(event.resultingClientId,sha,info.builtAt);return hit;}
   }
   // No word on the build and a copy to fall back on: a connected but dead line must not leave the page blank.
   const spare=sha===null?await newest():null;
@@ -211,22 +217,22 @@ async function page(event){
     const response=spare?await within(asked,8000):await asked;
     if(response&&response.status<500){
       // '?' = from the network, build unknown: such a page is never given a saved file.
-      await pin(event.resultingClientId,sha||'?');
+      await pin(event.resultingClientId,sha||'?',info?.builtAt);
       return response;
     }
   }catch{}
   const copy=spare||await newest(),hit=await saved(copy,HOME);
   if(!hit)return offlinePage();
-  await pin(event.resultingClientId,copy.sha);
+  await pin(event.resultingClientId,copy.sha,(await buildOf(await copy.cache.match(BUILD)))?.builtAt);
   return hit;
 }
 async function file(event){
   const request=event.request;
-  let mine,copy;
+  let mine,copy,entry;
   try{
-    mine=(await readPins())[event.clientId]?.sha;
+    entry=(await readPins())[event.clientId];mine=entry?.sha;
     // A worker the page starts belongs to the page's build.
-    if(mine&&event.resultingClientId)await pin(event.resultingClientId,mine);
+    if(mine&&event.resultingClientId)await pin(event.resultingClientId,mine,entry.builtAt);
     copy=mine?await complete(mine):null;
   }catch{}
   const hit=await saved(copy,request.url);
@@ -241,7 +247,8 @@ async function file(event){
   }
   if(mine&&mine!=='?'&&!library){
     const live=await liveNow();
-    if(live&&live!==mine)return Response.error();   // a newer build: never mix it into this page
+    if(live&&live.sha!==mine&&(!live.builtAt||!entry.builtAt||live.builtAt>entry.builtAt))
+      return Response.error();   // unknown or newer build: never mix it into this page
   }
   return response;
 }
@@ -252,7 +259,7 @@ self.addEventListener('message',event=>{
   event.waitUntil((async()=>{
     const id=event.source?.id,sha=event.data.sha;
     // The first visit (opened before this worker), or one that opened without hearing which build is live.
-    if(id&&((await readPins())[id]?.sha??'?')==='?')await pin(id,sha);
+    if(id&&((await readPins())[id]?.sha??'?')==='?')await pin(id,sha,Date.parse(event.data.built_at||'')||0);
     await keep();
   })());
 });

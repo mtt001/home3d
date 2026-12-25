@@ -41,7 +41,7 @@ function browser({quota=Infinity}={}){
       let path=bare(href).slice(scope.length)||'./';
       if(path==='index.html')path='./';
       const srv=state.stale?.(path)??state.server;
-      const body=path==='build.json'?JSON.stringify({sha:srv.sha}):srv.files[path];
+      const body=path==='build.json'?JSON.stringify({sha:srv.sha,built_at:srv.built_at}):srv.files[path];
       response=body===undefined?new Response('<h1>404</h1>',{status:404,headers:{'content-type':'text/html'}})
         :new Response(body,{headers:{'content-type':path==='./'?'text/html':'text/plain',...(srv.modified?{'last-modified':srv.modified}:{})}});
     }
@@ -352,4 +352,16 @@ test('independent edge entries cannot seal a mixed copy, including stale HTML',a
     b.state.stale=null;await b.keep(page);
     assert.ok(b.copies().includes(V2),path+' fresh retry');
   }
+});
+
+test('an older edge build answer does not block a newer pinned page',async()=>{
+  const b=browser(),old=b.state.server;
+  old.built_at='2026-12-25T01:00:00Z';
+  b.state.server={...site(V2,'two'),built_at:'2026-12-25T02:00:00Z'};
+  const page=await b.open();
+  b.state.stale=p=>p==='build.json'?old:null;
+  assert.equal(await page.get('part.js'),'part two');
+  b.state.stale=null;
+  b.state.server={...site(V3,'three'),built_at:'2026-12-25T03:00:00Z'};
+  await assert.rejects(page.get('part.js'));
 });
