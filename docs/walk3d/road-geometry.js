@@ -49,7 +49,8 @@ export function buildRoadGeometry(world,{streets,paths,surfaces,ground,beam}){
           const A=point(t,0,y),B=point(u,0,Y);
           beam(A,B,width,arch ? .52:bridge ? .28:.42,steps?(k%2?0xb09b81:0xc8b89e):arch?0xcb412c:0xa77651);
           // Walking down, the risers face away from the lens: a dark front edge is what separates one tread from the next.
-          if(steps){
+          // Level stretches of a stepped path get no edge: a line without a drop reads as a stripe.
+          if(steps&&Math.abs(ground(...at(u))-ground(...at(t)))>.02){
             const low=stair(Math.min(n-1,k+1))<=stair(Math.max(0,k-1))?u:t, back=low===u?Math.max(t,u-.07/L):Math.min(u,t+.07/L);
             beam(point(back,0,y+.008),point(low,0,y+.008),width,.02,0x6f604d);
           }

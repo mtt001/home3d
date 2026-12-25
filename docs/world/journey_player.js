@@ -577,6 +577,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   footing.at=(sx,sz,offset,detail)=>{
     const wx=footing.x+sx/100,wz=footing.z+sz/100,base=groundAt(wx,wz)+journey.deckLift(wx,wz);
     if(!detail)return base*100+footing.up;
+    // Inside the gate he walks on the yard's own floor: the 12.5 cm walking allowance is for the pavement outside.
+    if(footing.yard&&sx>CORE_WAYPOINTS.frontGate[0])return base*100+footing.up+offset;
     const top=walkSurface.surface?.(world.world.context,wx,wz,base)??base;
     return Math.max(top*100+footing.up,base*100+footing.up+offset);
   };
@@ -796,18 +798,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // Over steps and edges his hips and the camera follow an eased floor (walk_surface.bodyFloor); the shoes are put on
     // the real treads below. `y` already carries the path's own height above the ground.
     let ownerFloor=y;
+    footing.yard=onTreads&&!outdoor;
     if(onTreads){
       footing.offset=(y-footing.ground(px+cx,pz+cy))||0;
       footing.dx=Math.cos(bodyHeading);footing.dz=Math.sin(bodyHeading);
       ownerFloor=walkSurface.bodyFloor(footing.floor,px+cx,pz+cy,footing.dx,footing.dz,
         walkSurface.BODY_HALF_CM);
-      // The pavement mesh at the gate sits above the fixed indoor slab.
-      // Only blend at actual gate ends (a mid-walk reversal also splits the path).
-      const leg=journey.segments[s.segment];
-      const edge=s.pathT<.5?leg.points[0]:leg.points.at(-1);
-      const gate=CORE_WAYPOINTS.frontGate;
-      if(edge[0]===gate[0]-160&&edge[2]===gate[2])
-        ownerFloor=continuity.gateFloor(ownerFloor,leg.length*Math.min(s.pathT,1-s.pathT),gate[1]);
       footing.tread.y=ownerFloor;
       s.position[1]=ownerFloor;
     }
