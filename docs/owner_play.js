@@ -57,7 +57,8 @@ export function createPlayPose(T,root,parts,legs=null){
     limb.arm.quaternion.copy(base[0]);
     limb.fore.quaternion.copy(base[1]);
     limb.palm.quaternion.copy(base[2]);
-    root.updateMatrixWorld(true);
+    if(giving||fastNeutral)limb.arm.updateWorldMatrix(true,false);
+    else root.updateMatrixWorld(true);
   }
   let count=0;
   const at=(b,v)=>b.getWorldPosition(v);
@@ -225,13 +226,20 @@ export function createPlayPose(T,root,parts,legs=null){
     }
   }
   let giving=false;
-  let chairMode=false;
-  function apply(play,mode='activity'){
+  let chairMode=false,fastNeutral=false;
+  function apply(play,mode='activity',neutral=false){
     chairMode=mode==='chair';
+    fastNeutral=neutral;
     if(!play||!palm||!parts.armR||!parts.foreR)return;
     count=0;
     giving=play.phase==='give';
-    root.updateMatrixWorld(true);
+    if(giving||fastNeutral){
+      root.updateWorldMatrix(true,false);
+      for(const side of ['L','R']){
+        parts['thigh'+side].updateWorldMatrix(true,false);
+        parts['shin'+side].updateWorldMatrix(true,false);
+      }
+    }else root.updateMatrixWorld(true);
     root.getWorldQuaternion(rootQ);
     right.set(1,0,0).applyQuaternion(rootQ);
     forward.set(0,0,-1).applyQuaternion(rootQ);
@@ -367,6 +375,7 @@ export function createPlayPose(T,root,parts,legs=null){
       if(s.rest)legs.thighTop(0,s.goal,10,giving?.88:1).addScaledVector(right,giving?-10:-12);
       if(s.rest && stroking)s.goal.addScaledVector(forward,3);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.rest && stroking?null:s.contact;opts.elbowOut=s.out;
+      opts.localSolve=fastNeutral || giving;
       if(s.rest && (giving || stroking || playPhasePet) && s.weight>0){
         if(giving||petSupport>0||playPhasePet){
           legs.thighTop(0,tb,0,1);
@@ -408,7 +417,8 @@ export function createPlayPose(T,root,parts,legs=null){
         tc.copy(up).negate().addScaledVector(right,-.25);
         opts.bend=tc;opts.bendWeight=.8;
       }else{opts.bend=null;opts.bendWeight=0;}
-      const fadeLimb=s.rest && giving && s.weight<.1?arms.sides[s.side]:null;
+      const fadeRange=playPhasePet?.15:.1;
+      const fadeLimb=s.rest && (giving||playPhasePet) && s.weight<fadeRange?arms.sides[s.side]:null;
       const fadeBones=fadeLimb?[fadeLimb.arm,fadeLimb.fore,fadeLimb.palm]:null;
       const fadePose=fadeBones?.map(b=>b.quaternion.clone());
       const seatedPalmY=s.thigh&&!s.surface?s.goal.y+4.1:0;
@@ -474,17 +484,19 @@ export function createPlayPose(T,root,parts,legs=null){
         const angle=digits.angleTo(line);
         if(angle>s.limit)arms.turn(limb.palm,q.identity().slerp(wristQ.setFromUnitVectors(digits,line),1-s.limit/angle),s.weight);
       }
-      if(thighLimb){
+      if(thighLimb && (!fastNeutral || s.weight<.3)){
         const u=Math.min(1,s.weight/.3), k=u*u*(3-2*u);
         thighLimb.arm.quaternion.copy(thighResult.copy(thighBase[0]).slerp(thighLimb.arm.quaternion,k));
         thighLimb.fore.quaternion.copy(thighResult.copy(thighBase[1]).slerp(thighLimb.fore.quaternion,k));
         thighLimb.palm.quaternion.copy(thighResult.copy(thighBase[2]).slerp(thighLimb.palm.quaternion,k));
-        root.updateMatrixWorld(true);
+        if(fastNeutral||giving)thighLimb.arm.updateWorldMatrix(true,true);
+        else root.updateMatrixWorld(true);
       }
       if(fadeBones){
-        const u=Math.min(1,s.weight/.1), k=u*u*(3-2*u);
+        const u=Math.min(1,s.weight/fadeRange), k=u*u*(3-2*u);
         fadeBones.forEach((b,j)=>b.quaternion.copy(fadePose[j].slerp(b.quaternion.clone(),k)));
-        root.updateMatrixWorld(true);
+        if(giving||fastNeutral)fadeBones[0].updateWorldMatrix(true,true);
+        else root.updateMatrixWorld(true);
       }
     }
   }
