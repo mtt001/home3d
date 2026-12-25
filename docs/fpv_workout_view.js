@@ -126,7 +126,10 @@ export function chooseView(place, scene, {turns = TURNS, from} = {}) {
     const extra = .2*Math.abs(degrees) + 40*Math.abs(reach-1) + .15*rise +
       (from ? 12*Math.abs(turn-from.turn) + 15*Math.abs(reach-from.reach) + .05*Math.abs(rise-from.rise) : 0);
     if (best && extra >= best.cost) continue;
-    const cost = extra + rateView({...scene, ...place(turn, reach, rise)}).cost;
+    const rating=rateView({...scene, ...place(turn, reach, rise)});
+    // A visible hand or foot behind a cabinet is less useful than a
+    // slightly wider shot. Prefer an unobstructed line to the body.
+    const cost = extra + rating.cost + 1200*rating.covered;
     if (!best || cost < best.cost) best = {turn, reach, rise, cost};
   }
   return best;

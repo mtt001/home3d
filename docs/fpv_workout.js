@@ -228,7 +228,7 @@ function framing(point,yaw,clip,dislike) {
 export function createFormView() {
   let mode='auto', side=0, blend=0, angle=0, turning=0, flat=0, ahead=0;
   let arc=0, split=0, high=0, chosen='', cut=false;
-  let lastView=null, lastOrbit='', cachedBoxes=[];
+  let lastView=null, lastOrbit='', cachedBoxes=[], boxSource=null;
   // The furniture correction: chosen, then eased twice so it starts and ends gently.
   const none=()=>({turn:0,reach:1,rise:0});
   let goal=none(), mid=none(), now=none();
@@ -250,7 +250,7 @@ export function createFormView() {
   function reset(){
     side=blend=flat=ahead=split=high=0;
     chosen=''; goal=none(); mid=none(); now=none();
-    lastView=null; lastOrbit=''; cachedBoxes=[];
+    lastView=null; lastOrbit=''; cachedBoxes=[]; boxSource=null;
   }
   function setMode(value) {
     if (['auto','side','coach','front','follow'].includes(value)) mode=value;
@@ -329,7 +329,13 @@ export function createFormView() {
     // Choose again only when the move or view changes, and never while the
     // viewer has moved the camera: their adjustment stays on the same shot.
     const key=state?.move+':'+mode;
-    if (active && boxes && state.move && key!==chosen && !steered) {
+    let changedBoxes=false;
+    if(active && boxes && (!steered||boxSource) && boxes!==boxSource){
+      const next=standing();
+      changedBoxes=next.length!==cachedBoxes.length||next.some((b,i)=>b!==cachedBoxes[i]);
+      cachedBoxes=next;boxSource=boxes;
+    }
+    if (active && boxes && state.move && ((!steered&&key!==chosen)||changedBoxes)) {
       cachedBoxes=standing();
       const found=choose({point,yaw,orbit,clip,aspect,origin,boxes:cachedBoxes,dogs,tan},state.move,
         fresh?[side,-side]:[side]);
@@ -383,7 +389,21 @@ export function createFormView() {
       angle=mix(angle,turning,sweep);
     }
     blend=still?Number(active):limit01(blend+elapsed*(active?1/1.55:-1/1.55));
-    if (!blend) {reset();return normal;}
+    if (!blend) {
+      if(mode==='follow'){reset();return normal;}
+      // Finish the return to follow before discarding the last directed eye.
+      if(!still&&lastView){
+        const d=Math.hypot(normal.dx-lastView.dx,normal.y-lastView.y,normal.dz-lastView.dz);
+        const k=d?Math.min(1,300*elapsed/d):1;
+        if(k<1){
+          const v={};for(const key of Object.keys(normal)) v[key]=typeof normal[key]==='number'&&typeof lastView[key]==='number'?mix(lastView[key],normal[key],k):normal[key];
+          const safe=clip({x:point.x+v.targetX,y:point.y+v.targetZ},v.dx-v.targetX,v.dz-v.targetZ);
+          if(safe<1){v.dx=v.targetX+(v.dx-v.targetX)*safe;v.dz=v.targetZ+(v.dz-v.targetZ)*safe;}
+          lastView={...v};blend=Number.EPSILON;return v;
+        }
+      }
+      reset();return normal;
+    }
     const weight=ease(blend);
     // Orbit along the arc. Linearly interpolating camera positions can
     // fly the lens straight through the head when the two views oppose.
@@ -409,21 +429,36 @@ export function createFormView() {
       const flatLen=Math.hypot(vx,vz)||1;
       const rx=-vz/flatLen, rz=vx/flatLen;
       const ux=-rz*vy, uy=rz*vx-rx*vz, uz=rx*vy;
-      const vertical=tan*.95, horizontal=vertical*aspect;
+      const horizontal=tan*.90*aspect;
       let needed=len;
       for(const p of points){
         const x=f.x*p.f-Math.cos(yaw)*p.s-tx;
         const y=p.u-targetY, z=f.y*p.f-Math.sin(yaw)*p.s-tz;
         const depth=x*vx+y*vy+z*vz;
+        const up=x*ux+y*uy+z*uz;
         needed=Math.max(needed,Math.abs(x*rx+z*rz)/horizontal-depth,
-          Math.abs(x*ux+y*uy+z*uz)/vertical-depth);
+          Math.abs(up)/(tan*(up<0?.78:.88))-depth);
       }
       const k=Math.min(1.8,needed/len);
       if(k>1){
         const fraction=clip({x:point.x+tx,y:point.y+tz},ex*k,ez*k,true);
         const expansion=Math.max(1,k*fraction);
-        eye.dx=tx+ex*expansion;eye.dz=tz+ez*expansion;
-        eye.y=targetY+ey*expansion;
+        const occluded=scale=>{
+          let count=0;
+          for(const p of points){
+            const x=f.x*p.f-Math.cos(yaw)*p.s-(tx+ex*scale);
+            const y=p.u-(targetY+ey*scale);
+            const z=f.y*p.f-Math.sin(yaw)*p.s-(tz+ez*scale);
+            const len=Math.hypot(x,y,z)||1;
+            const start={x:(origin?.x??0)+tx+ex*scale,y:targetY+ey*scale,z:(origin?.z??0)+tz+ez*scale};
+            if(cachedBoxes.some(b=>ViewChoice.boxEntry(b,start,x/len,y/len,z/len)<len-6))count++;
+          }
+          return count;
+        };
+        if(!origin||!cachedBoxes.length||occluded(expansion)<=occluded(1)){
+          eye.dx=tx+ex*expansion;eye.dz=tz+ez*expansion;
+          eye.y=targetY+ey*expansion;
+        }
       }
     }
     // While it swings round, the lens stays about chest high; only the settled shot may stand higher.
