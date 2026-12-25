@@ -40,9 +40,23 @@ jobs:
             test -f "$THREE_MODULE"
           fi
           set -o pipefail
-          node --test --test-concurrency=4 --test-shard=${{ matrix.shard }}/6 \
-            tools/*.test.mjs docs/*.test.mjs docs/world/*.test.mjs tests/*.test.mjs 2>&1 | tee run.log | grep -E '^ℹ (tests|pass|fail|skipped)|^ *✖' || true
-          grep -q '^ℹ fail 0' run.log || { grep -A40 'failing tests' run.log | head -200; exit 1; }
+          node tools/ci_shards.check.mjs
+          node tools/ci_shards.mjs ${{ matrix.mode }} ${{ matrix.shard }} \
+            tools/*.test.mjs docs/*.test.mjs docs/world/*.test.mjs tests/*.test.mjs > selected.txt
+          mapfile -t files < selected.txt
+          test "${#files[@]}" -gt 0
+          export HOME3D_FILE_TIMES="$RUNNER_TEMP/times.log"
+          status=0
+          node --import ./tools/ci_duration.mjs --test --test-concurrency=4 "${files[@]}" \
+            >run.log 2>&1 || status=$?
+          grep -E '^ℹ (tests|pass|fail|skipped|duration_ms)|^ *✖' run.log || true
+          if (( status != 0 )) || ! grep -qx 'ℹ fail 0' run.log; then
+            tail -200 run.log
+            exit 1
+          fi
+          cat "$HOME3D_FILE_TIMES"
+          # Compare multisets, so even a duplicated or lost child fails the job.
+          diff -u <(sort selected.txt) <(cut -d' ' -f3- "$HOME3D_FILE_TIMES" | sort)
   # one name to look at: green only when all shards of both modes are green
   all:
     needs: suite

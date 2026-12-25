@@ -10,12 +10,19 @@ export function handMeter(T, root, side) {
   let tris = [];
   function pose() {
     root.updateMatrixWorld(true);
+    const vertices = new Map();
     tris = parts.map((p) => {
       const list = [], box = new T.Box3();
       for (let i = p.indexStart; i < p.indexStart + p.indexCount; i += 3) {
         const tri = new T.Triangle();
         for (const [k, key] of [[0, 'a'], [1, 'b'], [2, 'c']]) {
-          mesh.localToWorld(mesh.getVertexPosition(index.getX(i + k), tri[key]));
+          const vertexIndex = index.getX(i + k);
+          let vertex = vertices.get(vertexIndex);
+          if (!vertex) {
+            vertex = mesh.localToWorld(mesh.getVertexPosition(vertexIndex, new T.Vector3()));
+            vertices.set(vertexIndex, vertex);
+          }
+          tri[key].copy(vertex);
           box.expandByPoint(tri[key]);
         }
         if (tri.getArea() > 1e-5) list.push(tri);

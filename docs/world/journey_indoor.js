@@ -10,7 +10,7 @@ import {pushOutOf} from './journey_colliders.js';
 // Blends between the layouts are smooth weights, never switches.
 export const MIN_GAP=48;           // cm, dog-dog and dog-owner (>= 0.45 m)
 const OPEN_BACK=85,OPEN_SIDE=75;   // open-room formation
-const FILE_NEAR=70,FILE_FAR=140;   // single-file trail distances
+const FILE_NEAR=70,FILE_FAR=165;   // single-file trail distances: a dog is about 60 long, so 70 apart met nose to tail on the turns
 const CABIN_SPOT=[34,35];          // [x offset, half spread] relative to the owner in the car: beside and just behind him, so the rear camera sees both
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
