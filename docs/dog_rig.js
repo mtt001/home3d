@@ -1084,7 +1084,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       if(!root.userData.sculpt&&blinkRanges.length)blinkRanges[0].pos.needsUpdate=true;
     }
     attention+=((mood==='pet'?1:mood==='watch'?.55:0)-attention)*(1-Math.exp(-dt*5));
-    const jumped=Number.isFinite(pose.x)&&Math.hypot(pose.x-root.position.x,pose.y-root.position.z)>30;
+    const jumped=Number.isFinite(pose.x)&&(Math.hypot(pose.x-root.position.x,pose.y-root.position.z)>30||
+      lastRootY!==null&&Math.abs(root.position.y-lastRootY)>30);
+    // An edited or hidden support can relocate a sleeping dog discontinuously.
+    // Discard the old world-space interpolation anchor at that boundary.
+    if(jumped){coordinatedPose=null;coordinatedRelease=0;coordinatedRecall=false;}
     if(Number.isFinite(pose.x)) root.position.x=pose.x;
     if(Number.isFinite(pose.y)) root.position.z=pose.y;
     if(Number.isFinite(pose.heading)){
@@ -1865,7 +1869,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     finishPosture(pose,dt,canFold);
     if(asleep&&(curl>.9||doze>.9)&&!pose.jump&&!pose.feet){
       const axis=root.matrixWorld.elements[5],floor=root.matrixWorld.elements[13];
-      const low=new THREE.Box3().setFromObject(root,true).min.y;
+      const low=minLegY(root);
       if(axis>1e-6&&Number.isFinite(low)&&low<floor+.2){
         body.position.y+=(floor+.2-low)/axis;
       }
@@ -1895,6 +1899,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // interpolated in world space and every child in its parent's space.
   // A single arc-length fraction controls all joints, including the handoff
   // to walking. No paw or hip is moved independently in world space.
+  const contactCache=new WeakMap();
   function advanceCoordinatedPose(pose,dt){
     const parts=wakeParts,hips=legs.map(l=>l.hip);
     root.updateWorldMatrix(true,true);
@@ -1983,7 +1988,14 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       hip.traverse(m=>{
         if(!m.isMesh||!m.layers.mask)return;
         const a=m.geometry.attributes.position,mat=inverse.clone().multiply(m.matrixWorld);
-        for(let n=0;n<a.count;n++)points.push(new THREE.Vector3().fromBufferAttribute(a,n).applyMatrix4(mat));
+        let entry=contactCache.get(m);
+        if(!entry||entry.attribute!==a||entry.version!==a.version||!entry.matrix.equals(mat)){
+          if(!entry||entry.points.length!==a.count)entry={points:Array.from({length:a.count},()=>new THREE.Vector3()),matrix:new THREE.Matrix4()};
+          entry.attribute=a;entry.version=a.version;entry.matrix.copy(mat);
+          for(let n=0;n<a.count;n++)entry.points[n].fromBufferAttribute(a,n).applyMatrix4(mat);
+          contactCache.set(m,entry);
+        }
+        points.push(...entry.points);
       });
       return points;
     }):null;
@@ -2036,7 +2048,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         if(coordinatedRecall)l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,1.25);
       });
       clearContact(r);
-      if(coordinatedRecall){
+      if(coordinatedRecall&&!(pose.ascentRecall&&pose.surface)){
         const world=new THREE.Matrix4().compose(r.p,r.q,r.s),inv=world.clone().invert();
         hips.forEach((hip,i)=>{
           const l=r.locals[parts.indexOf(hip)-1],px=restPaw[i].x-baseHip[i].x,py=h*.401;

@@ -252,7 +252,9 @@ export function canOverlapDrop(v,other){
 // while airborne and hand them back to the grid only when all paws are down.
 export function visitPose(v,dt,wake,tv,busy=false){
   v.motionClock??={advance:1};
-  v.age+=dt*v.motionClock.advance;
+  // Once called, finish the already committed leap promptly. The normal
+  // landing and absorption curves still run in order.
+  v.age+=dt*v.motionClock.advance*(v.phase==='jump'&&v.userExit?2.8:1);
   const enter=phase=>{v.phase=phase;v.age=0;};
   if(wake||v.watch&&!tv)v.leaving=true;
   if(v.phase==='crouch'){
@@ -266,7 +268,12 @@ export function visitPose(v,dt,wake,tv,busy=false){
   const jumped=v.street||v.chair?0:v.bed?Math.max(-.6,Math.min(.6,v.spin)):0;
   const rest=v.spin-jumped,turning=v.street?1.15:Math.abs(rest)/2.4;
   const {flight:F,take:TAKE,rise:RISE}=times(v,D);
-  if(v.phase==='jump'&&v.age>=RISE)enter(v.bed&&Math.abs(rest)<.08?'settle':'turn');
+  // A request during ascent must finish the landing and absorption. Once
+  // planted, skip the optional turn and settling animation before leaving.
+  if(v.phase==='jump'&&v.age>=(v.userExit?Math.min(RISE,TAKE+ABSORB*LAUNCH_RATE):RISE)){
+    if(v.userExit){v.ascentRecall=true;v.leaving=true;v.spin=wrap(v.heading-v.landing);enter('settle');}
+    else enter(v.bed&&Math.abs(rest)<.08?'settle':'turn');
+  }
   if(v.street&&v.phase==='turn'&&v.age>=1.15)enter('street');
   if(!v.street&&v.phase==='turn'&&v.age>=turning)enter(v.chair?'perch':v.watch?'watch':'settle');
   if(v.phase==='settle'&&v.age>=.72)enter('sleep');
@@ -367,7 +374,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   const glance=v.phase==='settle'?Math.sin(Math.PI*clamp01(v.age/.72))**2:0;
   return {seatKey:v.key,airborne,pivot,surface,feet,steps,glance,rising,motionClock:v.motionClock,
     wake:downhill&&v.waking&&v.fastDescent?Math.max(.06,smooth(v.age/.06)):null,
-    calledDrop:downhill&&v.fastDescent,flight:Math.min(1,progress),
+    calledDrop:downhill&&v.fastDescent,ascentRecall:!!v.ascentRecall,flight:Math.min(1,progress),
     load:v.phase==='crouch'?smooth((v.age-lookTime(v))/.14):0,jump,
     x:v.from.x+(v.seat.x-v.from.x)*travel+bendX,y:v.from.y+(v.seat.y-v.from.y)*travel+bendY,
     elevation,sofa:v.phase,loaf:!!v.loaf,heading:v.heading,

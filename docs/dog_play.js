@@ -329,11 +329,18 @@ export function createDogPlay(){
 export function fromBed(action,id,ctx,task,go,later=setTimeout){
   const {fpv}=ctx;
   if(action==='stop'||!/^(?:sleep|wake)$/.test(fpv.ownerActivity?.id))return false;
-  if(action==='call'){dogCome({kind:'call',dog:id==='狗-1'?0:id==='狗-2'?1:2,label:'叫過來'},{...ctx,brain:()=>ctx.brain},task);return true;}
+  if(action==='call'){
+    // dogCome owns this ticket until its arrival check finishes.
+    task.external=true;
+    dogCome({kind:'call',dog:id==='狗-1'?0:id==='狗-2'?1:2,label:'叫過來'},{...ctx,brain:()=>ctx.brain},task);
+    return true;
+  }
   fpv.releaseOwner?.();
+  task.stepping=true;
   (function up(){
-    if(task.state!=='running')return;
+    if(task.state!=='running'){task.stepping=false;return;}
     if(fpv.ownerSettling){task.progress('起身');return later(up,100);}
+    task.stepping=false;
     go();
   })();
   return true;
@@ -526,7 +533,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     if(task?.state==='running'){
       if(actor?.action)task.progress('走向客廳 '+distance(actor.position,home));
       else if(game.phase)task.progress(verbs[game.phase]);
-      else if(!placing&&!task.stepping)brokenOff('互動中斷，請回到客廳');
+      else if(!placing&&!task.stepping&&!task.external)brokenOff('互動中斷，請回到客廳');
     }
     if(voiced&&(voiced.left-=dt)<0)voiced=null;
     const wanted=voiced?.id||who.value;
