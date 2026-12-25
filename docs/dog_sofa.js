@@ -165,8 +165,33 @@ function dropPose(v,u,D){
       curve(s,[[0,-.45],[.55,.05],[1,.45]]),curve(s,[[0,.95],[.55,.66],[.8,.62],[1,.95]]),
       curve(s,[[0,.3],[.55,.9],[.8,1],[1,.2]]))}};
 }
+// A called dog pushes off the lip and lands on the forefeet. The same
+// articulated pose drives the shoulders, hocks and spine throughout the leap.
+function calledDrop(v,u,D){
+  const H=v.height,lip=D-edgeAt(v,D),qa=Math.max(0,lip-15);
+  const u1=.28,u2=.43,u3=.68,u4=.84,qL=Math.min(D,Math.max(lip+28,D-40));
+  const q=u<u1?qa*smooth(u/u1):u<u4?curve(u,[[u1,qa],[u2,qa+7],[u3,qL-7],[u4,qL]]):qL+(D-qL)*smooth((u-u4)/(1-u4));
+  const elevation=u<u2?H:u<u3?H+(3-H)*((u-u2)/(u3-u2))**1.6:curve(u,[[u3,3],[.76,-2.5],[u4,0]]);
+  const landed=u>(u2+u3)/2,foreFree=smooth((u-u1-.02)/.08)*(1-smooth((u-u3+.07)/.07));
+  const hindFree=smooth((u-u3+.14)/.14)*(1-smooth((u-u3-.02)/(u4-u3+.04)));
+  const hindDown=u>u3+.01;
+  return {q,elevation,walk:qa?clamp01(q/qa):1,fall:clamp01((q-qa)/Math.max(1,D-qa)),jump:{
+    w:smooth((u-u1+.06)/.08)*(1-smooth((u-u4-.02)/.1)),
+    pitch:curve(u,[[u1,0],[u2,-.42],[.55,-.46],[u3,-.34],[.78,-.1],[u4+.04,0]]),
+    rise:curve(u,[[u1,0],[u2,-1.5],[u3,0],[.76,-2.5],[u4+.04,0]]),
+    head:curve(u,[[u1,0],[u2,.06],[u3,.3],[u4,0]]),
+    look:-.18*smooth((u-.14)/.2)*(1-smooth((u-u3)/.2)),
+    tail:curve(u,[[u1,0],[u2,.25],[u3,-.2],[.78,.35],[1,0]]),
+    kick:u>=u3?2:u>=u2?1:0,
+    fore:limb(q,elevation,landed?qL:qa,landed?0:H,foreFree,
+      curve(u,[[u1,.1],[u2,.6],[u3,.45]]),curve(u,[[u1,1],[u2,1.12],[u3,1.05]]),0),
+    hind:limb(q,elevation,hindDown?qL:qa,hindDown?0:H,hindFree,
+      curve(u,[[u2-.02,-.45],[.58,.05],[u4+.03,.45]]),curve(u,[[u2,.95],[.58,.66],[.76,.62],[u4,.95]]),
+      curve(u,[[u2,.3],[.58,.9],[.76,1],[u4,.2]]))}};
+}
 const dropDuration=(v,D)=>{
   if(!v.fastDescent)return Math.min(1.375,(v.careful?1.375:v.front?1.3:1.25)*Math.max(1,D/115));
+  if(v.userExit)return (v.prep||0)+Math.max(.50,D/210);
   if(v.safeDropDuration)return v.safeDropDuration;
   // Bound the actual three-dimensional centre displacement along the drop.
   let length=0,last=dropPose(v,0,D),arc=[0];
@@ -225,7 +250,8 @@ export function visitPose(v,dt,wake,tv,busy=false){
   if(v.phase==='settle'&&v.age>=.72)enter('sleep');
   if(!['crouch','jump','downhill'].includes(v.phase)&&(v.leaving||v.age>=v.duration)){
     v.fastDescent=!!(v.userExit||v.quickExit);
-    v.prep=v.fastDescent?.20:v.phase==='sleep'?.25:v.phase==='watch'||v.phase==='perch'?.25:.18;
+    v.waking=v.phase==='sleep';
+    v.prep=v.fastDescent&&v.userExit?.42:v.fastDescent?.20:v.phase==='sleep'?.25:v.phase==='watch'||v.phase==='perch'?.25:.18;
     v.exit=v.heading;enter('downhill');v.waiting=false;
   }
   const downhill=v.phase==='downhill';
@@ -250,7 +276,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   const rising=downhill&&v.age<v.prep;
   if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*smooth(v.age/v.prep);
   let q=0,elevation=0,jump=null,airborne=false,speed=0,state='stand';
-  const drop=downhill?dropPose(v,dropProgress(v,progress),D):null;
+  const drop=downhill?(v.fastDescent?calledDrop(v,progress,D):dropPose(v,dropProgress(v,progress),D)):null;
   if(v.phase==='crouch'){
     jump=gatherPose(v,v.age);
   }else if(v.phase==='jump'){
@@ -290,7 +316,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
     feet={from:{...v.from,height:0,heading:v.landing},
       to:{...v.seat,height:v.height,heading:v.landing+jumped},
       progress:clamp01(q/D),down:false};
-  }else if(downhill&&!rising&&drop.fall>0){
+  }else if(downhill&&!rising&&drop.fall>0&&!v.fastDescent){
     const qa=Math.max(0,D-edgeAt(v,D)-15);
     const start={x:v.seat.x-surface.dx*qa,y:v.seat.y-surface.dy*qa,height:v.height,heading:v.landing+Math.PI};
     feet={from:start,to:{...v.from,height:0,heading:v.landing+Math.PI},
@@ -317,7 +343,9 @@ export function visitPose(v,dt,wake,tv,busy=false){
       progress:drop.walk};
   }
   const glance=v.phase==='settle'?Math.sin(Math.PI*clamp01(v.age/.72))**2:0;
-  return {seatKey:v.key,airborne,pivot,surface,feet,steps,glance,rising,flight:Math.min(1,progress),
+  return {seatKey:v.key,airborne,pivot,surface,feet,steps,glance,rising,
+    wake:downhill&&v.waking&&v.fastDescent?smooth(v.age/.16):null,
+    calledDrop:downhill&&v.fastDescent,flight:Math.min(1,progress),
     load:v.phase==='crouch'?smooth((v.age-lookTime(v))/.14):0,jump,
     x:v.from.x+(v.seat.x-v.from.x)*travel+bendX,y:v.from.y+(v.seat.y-v.from.y)*travel+bendY,
     elevation,sofa:v.phase,loaf:!!v.loaf,heading:v.heading,

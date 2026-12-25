@@ -669,6 +669,10 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const lastSofaRotations=legs.map(()=>null);
   let lastSofaSpine=null,lastSofaOrientation=null,lastSofaPitch=null,lastSofaHead=null,lastSofaSurface=null;
   let sofaDt=0,sofaRelease=0;
+  let wakePose=null;
+  const wakeParts=[body,head,tail,...legs.flatMap(({hip})=>{
+    const parts=[];hip.traverse(o=>{if(!o.isMesh)parts.push(o);});return parts;
+  })];
   let poseBlend={bodyY:0,bodyZ:0,headZ:0,headX:0,headY:h*F.headStand,front:0,rear:0,elbow:0,trail:0};
   // Second-order (critically damped) pose follow: a state change eases in and out, no velocity pop.
   const poseSpring={};for(const key of Object.keys(poseBlend))poseSpring[key]=Motion.makeSpring(poseBlend[key]);
@@ -1030,6 +1034,10 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   }
   const update=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
+    if(pose.wake!=null&&!wakePose)wakePose=wakeParts.map(o=>({
+      p:o.position.clone(),q:o.quaternion.clone(),s:o.scale.clone()
+    }));
+    if(pose.wake==null)wakePose=null;
     sofaDt=dt;
     tail.position.copy(tailHome);tail.position.y=tailRest;
     const {confidence,tilt:listenTilt,roll,reach:scratch}=express(dt,pose);
@@ -1867,6 +1875,15 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }else if(pose.surface){
       lastSofaSurface={...pose.surface,base:root.matrixWorld.elements[13]-(pose.elevation||0)};
     }
+    if(wakePose&&pose.wake<1){
+      const u=clamp(pose.wake,0,1);
+      wakeParts.forEach((o,i)=>{
+        const s=wakePose[i];
+        o.position.lerpVectors(s.p,o.position.clone(),u);
+        o.quaternion.slerpQuaternions(s.q,o.quaternion.clone(),u);
+        o.scale.lerpVectors(s.s,o.scale.clone(),u);
+      });
+    }
 
   };
   function finishPosture(pose,dt,canFold){
@@ -2017,7 +2034,13 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const ground=pose.surface?root.matrixWorld.elements[13]-(pose.elevation||0)+.2:0;
       const contact=(floor-low)*(1-smoothstep(0,.1,o.free));
       const gap=Math.max(ground-low,contact);
-      if(up>1e-6&&Number.isFinite(gap)){
+      if(pose.calledDrop){
+        // Keep the hip attached. Shorten the folded leg to clear the floor.
+        for(let n=0;n<6&&minLegY(hip)<ground;n++){
+          hip.scale.y=Math.max(.6,hip.scale.y-.05);
+          hip.updateWorldMatrix(true,true);
+        }
+      }else if(up>1e-6&&Number.isFinite(gap)){
         // Translate along world up, even while the spine is pitched.
         toBody.copy(body.matrixWorld).invert();
         targetPaw.set(0,gap*k,0);

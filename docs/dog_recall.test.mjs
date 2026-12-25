@@ -14,9 +14,11 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
   assert.ok(b.poses.every(p=>p.sofa==='sleep'));
   const dogs=m.furniture.filter(f=>f.category==='dog'),rigs=dogs.map(d=>makeDogRig(T,d));
   const pads=rigs.map(r=>['front-near','front-far','rear-near','rear-far'].map(n=>r.root.getObjectByName(n+'-hip')));
-  const prev=[],centers=[],measure={paw:0,body:0,torso:0,center:0,reach:0,seconds:[],exits:[],
+  const prev=[],priorHeading=[],priorPhase=[],lengths=[],worst={},centers=[],measure={paw:0,body:0,torso:0,center:0,reach:0,seconds:[],exits:[],
     translationFloor:b.poses.map(p=>Math.hypot(p.x-p.surface.x,p.y-p.surface.y)/180)};
+  let frame=-60;
   function feed(ps){
+    frame++;
     ps.forEach((p,i)=>{
       if(p.sofa==='downhill'&&p.surface&&!measure.exits[i])measure.exits[i]=[p.surface.x,p.surface.y];
       const c=[p.x,p.y,p.elevation||0];
@@ -30,9 +32,18 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
       measure.reach=Math.max(measure.reach,...points.slice(3).map(v=>Math.hypot(v.x-p.x,v.z-p.y)));
       if(prev[i])points.forEach((p,j)=>{
         const delta=p.distanceTo(prev[i][j]),key=j===0?'body':j<3?'torso':'paw';
-        measure[key]=Math.max(measure[key],delta);
+        if(delta>measure[key]){
+          measure[key]=delta;
+          worst[key]={frame,dog:i,point:j,phase:ps[i].sofa||'floor',
+            heading:ps[i].heading,previousHeading:priorHeading[i]};
+        }
+        if(frame>0&&(ps[i].sofa==='downhill'||priorPhase[i]==='downhill')){
+          lengths[i]??=points.map(()=>0);lengths[i][j]+=delta;
+        }
       });
       prev[i]=points;
+      priorHeading[i]=p.heading;
+      priorPhase[i]=p.sofa;
     });
   }
   for(let i=0;i<60;i++)feed(b.poses);
@@ -48,7 +59,8 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
     if(mode==='live'&&i===0)for(const p of ps)b.setChaseTarget(p.id,{x:300,y:300});
     for(let j=0;j<count;j++)if(measure.seconds[j]===undefined&&!ps[j].sofa)measure.seconds[j]=(i+1)*DT;
   }
-  console.log(mode,JSON.stringify(measure));
+  console.log(mode,JSON.stringify({...measure,worst,
+    pointPathLowerBoundSeconds:lengths.map(a=>Math.max(...a)/180)}));
   assert.equal(measure.seconds.filter(x=>x!==undefined).length,count);
   assert.ok(measure.seconds.every(t=>t<=(['guide','original'].includes(mode)?1.1:1.15)),JSON.stringify(measure));
   assert.ok(measure.reach<=35,'anatomical reach '+JSON.stringify(measure));

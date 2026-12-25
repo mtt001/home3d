@@ -1280,7 +1280,7 @@ export function makeDogBrain(model, items, options={}) {
         v.exitChecked=true;
         if(f&&['daybed','sofa'].includes(f.category)){
           let best=null,score=Math.hypot(v.from.x-v.seat.x,v.from.y-v.seat.y);
-          for(let x=v.seat.x-120;x<=v.seat.x+120;x+=10)for(let y=v.seat.y-120;y<=v.seat.y+120;y+=10){
+          for(let x=v.seat.x-120;x<=v.seat.x+120;x+=5)for(let y=v.seat.y-120;y<=v.seat.y+120;y+=5){
             const p=playPoint({x,y});
             if(!p||pointInItem(p.x,p.y,f,20))continue;
             const d=Math.hypot(p.x-v.seat.x,p.y-v.seat.y);
