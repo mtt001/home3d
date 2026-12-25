@@ -159,7 +159,7 @@ export function createPlayPose(T,root,parts,legs=null){
     if(petting){
       const hand=play.hand??bend,wave=play.wave||0;
       // Not beckoning: the reach weight alone brings the hand in, straight from where it hangs.
-      if(wave>hand)goal.lerp(target,hand/weight);else { goal.copy(target); goal.y+=5.2*clamp01((target.y-40)/6); }
+      if(wave>hand)goal.lerp(target,hand/weight);else { goal.copy(target); if(play.normal)goal.y+=5.2*clamp01((target.y-40)/6); }
     }else if(target&&bend){
       ta.copy(target);
       if(phase==='give')ta.y-=BALL_ABOVE;
@@ -195,8 +195,8 @@ export function createPlayPose(T,root,parts,legs=null){
       }
     }else if(phase==='give'&&target){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
-      handFrame(s.hand,toward(ta,target,.15),up);
-      s.contact=contacts.ball;s.oriented=true;s.out=0;s.give=true;
+      handFrame(s.hand,toward(ta,target,legs?.thighTop?.95:.15),up);
+      s.contact=contacts.ball;s.oriented=true;s.out=legs?.thighTop?.65:0;
       if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // Support the free arm on the raised thigh during the hand-off.
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
@@ -236,9 +236,9 @@ export function createPlayPose(T,root,parts,legs=null){
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
         s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
       }else if(r.style==='rest'&&r.thigh&&legs?.thighTop){
-        tb.copy(forward).addScaledVector(right,s.side==='L'?-.85:.85);tb.y=.55;
-        handFrame(s.hand,tb,tc.copy(right).multiplyScalar(s.side==='L'?-.2:.2).addScaledVector(up,-1));
-        s.contact=null;s.oriented=true;s.grip=.01;s.out=-.5;s.thigh=true;
+        tb.copy(forward);tb.y=-.12;
+        handFrame(s.hand,tb,tc.set(0,-1,0));
+        s.contact=contacts.face;s.oriented=true;s.grip=.15;s.limit=r.wrist||.5;s.out=0;
       }else if(r.style==='rest'){
         // Palm flat on a ledge (window sill) or his own thigh, fingers forward.
         s.limit=r.wrist||0;
@@ -346,39 +346,12 @@ export function createPlayPose(T,root,parts,legs=null){
           s.error=arms.reachTo(s.goal,s.side,opts).error;
         }
       }
-      if((s.thigh || s.give || (s.rest && giving)) && s.weight > 0) {
+      if(s.limit&&s.weight>0){
         const limb=arms.sides[s.side];
-        // Preserve the actual pad position through the entire sit/stand blend.
-        const scale=limb.palm.getWorldScale(new T.Vector3()).x;
-        const actual=limb.palm.getWorldQuaternion(new T.Quaternion());
-        const contact=s.give?contacts.ball:s.rest?restPad:contacts.face;
-        const anchor=limb.palm.getWorldPosition(new T.Vector3())
-          .addScaledVector(contact.clone().applyQuaternion(actual),scale);
-        s.hand.copy(actual);
-        opts.weight=1;opts.contact=contact;
-        for(let n=0;n<3;n++){
-          at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
-          digits.set(0,1,0).applyQuaternion(s.hand);
-          const angle=digits.angleTo(line);
-          if(angle<=.5)break;
-          wristQ.setFromUnitVectors(digits,line);
-          const blend=Math.min(1,s.weight/.2);
-          q.identity().slerp(wristQ,(1-.5/angle)*blend*blend*(3-2*blend));
-          s.hand.premultiply(q);
-          s.error=arms.reachTo(anchor,s.side,opts).error;
-        }
-      } else if(s.limit&&s.weight>0){
-        const limb=arms.sides[s.side];
-        // Rotate around the contact point, then solve the arm again.
         at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
-        digits.set(0,1,0).applyQuaternion(s.hand);
+        digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
         const angle=digits.angleTo(line);
-        if(angle>s.limit){
-          wristQ.setFromUnitVectors(digits,line);
-          q.identity().slerp(wristQ,(1-s.limit/angle)*s.weight**3);
-          s.hand.premultiply(q);
-          s.error=arms.reachTo(s.goal,s.side,opts).error;
-        }
+        if(angle>s.limit)arms.turn(limb.palm,q.identity().slerp(wristQ.setFromUnitVectors(digits,line),1-s.limit/angle),s.weight);
       }
     }
   }
