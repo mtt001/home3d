@@ -582,22 +582,40 @@ test('a failed approach resumes autonomous life without issuing an owner command
 
 for(const scenario of ['window','finished activity','joystick','route','reading','unavailable']){
   test('live fireworks request: '+scenario,()=>{
-    const play={manual:false},w=world({scene:null,play});
-    w.show.tick(.05,eve('23:52:00'));
+    const play={manual:false},w=world({scene:'tv',play});
+    const tick=(ms)=>w.show.tick(.05,ms);
+    tick(eve('23:52:00'));
+    assert.equal(w.lean.phase,'look');
+    tick(eve('23:52:01'));
     if(scenario!=='window'){
+      play.manual=true;tick(eve('23:53:00')); // A real takeover interrupts gathering.
       w.lean.busy=false;w.lean.phase='idle';
       w.fpv.ownerScene=scenario==='reading'?'read':null;
-      if(scenario==='route')w.fpv.walkPath=[{}];
       if(scenario==='joystick')w.fpv.active=true;
-      if(scenario==='unavailable')play.manual=true;
+      if(scenario!=='unavailable')play.manual=false;
+      tick(first('00:01:00'));
+      if(scenario==='route'){
+        w.fpv.walkPath=[{}];
+        w.fpv.releaseOwner=()=>{w.fpv.walkPath=null;};
+      }
     }
     let done=0,failed='';
     w.show.play({done(){done++;},fail(reason){failed=reason;}});
     if(scenario==='unavailable'){assert.ok(failed);assert.equal(done,0);}
     else{
       if(scenario!=='window')assert.equal(done,0);
-      w.fpv.walkPath=null;
-      for(let i=0;i<600;i++)w.show.tick(.05,first('00:01:00')+i*50);
+      if(scenario==='route')assert.equal(w.fpv.walkPath,null);
+      if(scenario!=='window'){
+        // Hold the approach in walk until the next simulated frame.
+        w.host.homeTogether=()=>{w.log.push('together');w.lean.busy=true;w.lean.phase='walk';w.fpv.ownerScene=null;return {state:'running'};};
+        w.lean.phase='walk';
+        tick(first('00:01:01'));
+        assert.equal(done,0);
+        assert.equal(w.lean.phase,'walk');
+        assert.ok(w.log.includes('together'));
+        w.lean.phase='look';
+      }
+      for(let i=0;i<40;i++)tick(first('00:01:02')+i*50);
       assert.equal(w.lean.phase,'look');
       assert.equal(done,1);
     }

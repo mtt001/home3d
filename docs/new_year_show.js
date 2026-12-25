@@ -435,7 +435,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
       if(!b)return;
       fpv.setActive(true,{avatar:true});fpv.startScene?.('sleep','主人 → 熄燈睡覺');return;
     }
-    if(!b)return;
+    if(ctx.busy?.()||ownerRequestActive(host)||fpv.walkPath||!b)return;
     if(b.active){fpv.setActive(true,{avatar:true});if(b.scene)fpv.startScene?.(b.scene,BACK_LABEL);return;}
     ctx.camera.position.copy(b.eye);ctx.controls.target.copy(b.target);
     ctx.controls.autoRotate=b.turning;ctx.controls.update();
@@ -578,6 +578,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     get time(){return t;},
     get works(){return works;},
     dispose(){
+      const pending=liveTicket;liveTicket=null;pending?.fail?.('窗邊邀請已結束');
       quietPicture();mode=null;sound.dispose();
       for(const type of inputTypes)win?.removeEventListener?.(type,note,{capture:true});
     },
