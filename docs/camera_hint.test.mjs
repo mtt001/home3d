@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {whereText,createCameraHint} from './camera_hint.js';
+import {whereText,createCameraHint,otherRoomLabel} from './camera_hint.js';
+
+test('room zero and room one both appear by name in the actual hint resolver',()=>{
+  const rooms=['客廳','廚房','臥室'],roomAt=x=>rooms[x];
+  for(const index of [0,1]){
+    const owner={x:2,y:0},dog={id:'狗-1',x:index,y:0};
+    assert.equal(whereText([dog],d=>otherRoomLabel(roomAt,owner,d)),'瑪吉在'+rooms[index]);
+    assert.equal(otherRoomLabel(roomAt,dog,dog),'');
+  }
+});
 
 test('the hint names each missing dog and her room, 瑪吉 first',()=>{
   const dogs=[{id:'狗-2'},{id:'狗-1'}];

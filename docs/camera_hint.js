@@ -5,6 +5,11 @@ const NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
 export const coming=new Set();   // dogs on their way to him after a tap on 全家 (family_gather.js)
 export const feeding=new Set();  // called, but finishing at the bowl first
 export const cannot=new Map();   // called and not coming: id -> why
+/** Resolve a dog's room for the hint using the same names as the owner. */
+export function otherRoomLabel(roomAt,owner,dog){
+  const name=roomAt(dog.x,dog.y);
+  return name===roomAt(owner.x,owner.y)?'':name;
+}
 /** 瑪吉在廚房　莎拉過來中. `dogs`: the ones not with him; `room(dog)`: the room's name. */
 export function whereText(dogs,room){
   return dogs.filter(d=>NAMES[d.id]).sort((a,b)=>a.id<b.id?-1:1).map(d=>{if(coming.has(d.id))return NAMES[d.id]+'過來中';if(feeding.has(d.id))return NAMES[d.id]+'吃完就來';const at=room(d);return cannot.has(d.id)?NAMES[d.id]+cannot.get(d.id):at?NAMES[d.id]+'在'+at:'';}).filter(Boolean).join('　');

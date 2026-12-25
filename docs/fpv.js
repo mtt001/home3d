@@ -16,7 +16,7 @@ import {createGlide} from './camera_glide.js';
 import {createFamilyView} from './camera_family.js';
 import {createSubjectKeeper} from './camera_subjects.js';
 import {createChoiceView,createLeapGuard,cameraChoice} from './camera_choice.js';
-import {createCameraHint,whereText} from './camera_hint.js';
+import {createCameraHint,whereText,otherRoomLabel} from './camera_hint.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
 import {createAvoidance,createLensGuard,createPetClip,createPartitions} from './camera_occlusion.js';
@@ -510,7 +510,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     return apart=whereText(dogs.filter(d=>{
       const dx=d.x-familyPoint.x,dz=d.y-familyPoint.y;
       return Math.hypot(dx,dz)>=450||(OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1)<1;
-    }),d=>{const at=roomIndexAt(d.x,d.y);return at===roomIndexAt(familyPoint.x,familyPoint.y)?'':at;});
+    }),d=>otherRoomLabel(roomAt,familyPoint,d));
   }
   cameraChoice.on(()=>{if(active)orbit.reset();});
   /** Why a subject cannot be picked just now, in his words; '' when it can. */
