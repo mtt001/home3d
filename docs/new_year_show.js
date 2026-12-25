@@ -236,7 +236,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   const {fpv,host}=ctx;
   const reduced=!!new URLSearchParams(win?.location?.search).has('nyeCalm');
   const motion=win?.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const shotEye=ctx.g.plan(90,215),shotAim=ctx.g.plan(145,0);
+  const shotEye=ctx.g.plan(145,250),shotAim=ctx.g.plan(145,0);
   const closeEye=ctx.g.plan(110,95),closeAim=ctx.g.plan(145,-400);
   const blind=ctx.scene.getObjectByName?.('venetian blind');
   let blindVisible=null,lightRevision=null;
@@ -286,9 +286,8 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
       fpv.startScene?.(approachScene,BACK_LABEL);
     gathered=request?.state!=='fail';arrived=false;waited=0;
   }
-  let oldFov=null,portraitLight=null;
+  let oldFov=null;
   function unframe(){
-    if(portraitLight)portraitLight.visible=false;
     if(oldFov!==null){ctx.camera.fov=oldFov;ctx.camera.updateProjectionMatrix?.();oldFov=null;}
   }
   function render(){
@@ -306,19 +305,6 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix?.();}
     camera.position.set(lerp(shotEye.x,closeEye.x)-cx,85,lerp(shotEye.y,closeEye.y)-cy);
     camera.lookAt?.(lerp(shotAim.x,closeAim.x)-cx,lerp(105,472),lerp(shotAim.y,closeAim.y)-cy);
-    // Lift the dark hair against the unlit window frame in this shot only.
-    // Keep the light local to his head and remove it when the viewer takes over.
-    const head=fpv.avatarRoot?.getObjectByName('Head');
-    if(head&&ctx.T.PointLight&&ctx.T.Vector3&&lean()?.phase==='look'){
-      if(!portraitLight){
-        portraitLight=new ctx.T.PointLight(0xffe3bd,3200,125,2);
-        ctx.scene.add(portraitLight);
-      }
-      const p=head.getWorldPosition(new ctx.T.Vector3());
-      const toward=camera.position.clone().sub(p).normalize();
-      portraitLight.position.copy(p).addScaledVector(toward,60);
-      portraitLight.position.y+=25;portraitLight.visible=true;
-    }else if(portraitLight)portraitLight.visible=false;
 
   }
   function quietPicture(){
@@ -471,7 +457,6 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     get works(){return works;},
     dispose(){
       quietPicture();mode=null;sound.dispose();
-      if(portraitLight){ctx.scene.remove(portraitLight);portraitLight.dispose?.();portraitLight=null;}
       for(const type of inputTypes)win?.removeEventListener?.(type,note,{capture:true});
     },
   };
