@@ -75,7 +75,7 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head, pull) 
   if (wrap) vesselGrip(T, frame, [0.212, 0.123, -0.013, -0.19], 0.592, 1.268);
   // While he drinks, the cap hand hangs by his side and takes the cap with it.
   // Where the cap sits in that hand (cm and turn in palm space) stays as it was held.
-  const capInHand = new T.Vector3(8, -3, 1.8).applyQuaternion(leftGrip.clone().invert()),
+  const capInHand = new T.Vector3(8, -3, 1.8).multiplyScalar(1.004).applyQuaternion(leftGrip.clone().invert()),
     capTurnInHand = leftGrip.clone().invert().multiply(tilt.clone().setFromAxisAngle(y, -0.3 * wrap)),
     palmAt = new T.Vector3(), palmQ = new T.Quaternion(), baseQ = new T.Quaternion();
   let capPalm, down = 0;
@@ -111,18 +111,19 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head, pull) 
       v.y -= 2 * Math.sin(Math.PI * lift);
     }
     if (pull) pull.aim(t, hands[1]);
+    const handPick = pull ? pull.handPickAt(t, pick) : pick;
     for (const [i, n] of [v.x, -v.z, v.y].entries()) {
-      const h = hands[1][i], u = 1 - pick;
+      const h = hands[1][i], u = 1 - handPick;
       // With the door open the hand draws back beside him first, then goes in
       // past the door's free edge, instead of cutting through the panel.
-      hands[1][i] = pull ? u ** 3 * h + 3 * u * pick * (u * CLEAR[i] + pick * ENTER[i]) + pick ** 3 * n : h + (n - h) * pick;
+      hands[1][i] = pull ? u ** 3 * h + 3 * u * handPick * (u * CLEAR[i] + handPick * ENTER[i]) + handPick ** 3 * n : h + (n - h) * pick;
     }
     if (wrap && !pull) hands[1][0] += 4.6 * Math.sin(Math.PI * pick);
     // Lift the released cap clear of the neck, then hold it low and close.
     // The cap hand may sit anywhere round the cap: turn it in line with the
     // forearm, about the cap, without turning the cap itself.
     const capTurn = wrap ? 0.3 : 0;
-    offset.set(8, -3, 1.8).applyQuaternion(twist).applyAxisAngle(y, capTurn);
+    offset.set(8, -3, 1.8).multiplyScalar(1.004).applyQuaternion(twist).applyAxisAngle(y, capTurn);
     v.set(
       3.4 - 11 * smooth(open),
       127.25 + 6 * Math.sin(Math.PI * open) - 18 * open,
@@ -144,6 +145,7 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head, pull) 
     frame.close = pull ? pulse(t, 2.55, 10.03, 0.33) : pulse(t, 2.25, 10.25, 0.52);
     frame.hold = pulse(t, 2.88, 9.78, 0.19);
     frame.cap = pulse(t, 4.26, 8.54, 0.22);
+    frame.capGrip = pulse(t, 4.08, 8.72, 0.4);
     return frame;
   }
   function update(time) {

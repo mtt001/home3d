@@ -45,7 +45,7 @@ export function makeRemote(T, { right, root, head, box, cup, mesh, base }) {
   box(body, shell, 0, 0, 0, 4.6, 1.8, 14);
   for (const s of [-1, 1]) cup(body, shell, 0, 0, s * 7, 2.3, 1.8);
   cup(body, 0x90aabb, 0.78, 1, -1.5, 1.37, 0.28);
-  const key = cup(body, 0xff8648, 0.85, 1.34, -1.5, 1.04, 0.58);
+  const key = cup(body, 0xff8648, 0.72, 1.34, -1.5, 1.04, 0.58);
   key.name = 'life-remote-key';
   const led = box(body, 0x607586, 0, 0.94, -8, 1.3, 0.28, 0.51);
   led.name = 'life-remote-led';
@@ -95,14 +95,24 @@ export function makeRemote(T, { right, root, head, box, cup, mesh, base }) {
   const front = new T.Vector3(0, 0, -1);
   const around = new T.Vector3();
   frame.thumb = (arms) => {
-    const thumb = arms.sides.R.thumb;
+    const side = arms.sides.R;
+    const thumb = side.thumb;
     if (!thumb) return;
+    // The pad rides on the key while the thumb clears the case lip.
+    if (!side.thumbMoved) side.thumbRest.copy(thumb.position);
+    side.thumbMoved = true;
+    thumb.getWorldPosition(dir);
+    around.set(0.085 * frame.pick, 0, 0)
+      .applyQuaternion(right.quaternion).applyQuaternion(root.quaternion);
+    thumb.parent.worldToLocal(dir.add(around));
+    thumb.position.copy(dir);
+    thumb.updateMatrixWorld(true);
     around.set(0, 1, 0).applyQuaternion(right.quaternion).applyQuaternion(root.quaternion);
     arms.turn(thumb, q.setFromAxisAngle(around, 0.58 * frame.pick));
     around.copy(axis).applyQuaternion(right.quaternion).applyQuaternion(root.quaternion);
-    arms.turn(thumb, q.setFromAxisAngle(around, (0.4 - 0.24 * frame.press) * frame.pick));
+    arms.turn(thumb, q.setFromAxisAngle(around, (0.38 - 0.24 * frame.press) * frame.pick));
     around.set(0, 0, 1).applyQuaternion(right.quaternion).applyQuaternion(root.quaternion);
-    arms.turn(thumb, q.setFromAxisAngle(around, (-0.28 + 0.38 * frame.press) * frame.pick));
+    arms.turn(thumb, q.setFromAxisAngle(around, (-0.25 + 0.38 * frame.press) * frame.pick));
   };
   return (pose, points, arms) => {
     const { t, weight } = pose,

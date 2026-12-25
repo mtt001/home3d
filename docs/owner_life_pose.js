@@ -342,8 +342,8 @@ export function lifeRig(T,root,arms,model){
         const lift=contact?.lift??1;
         if(lift>0)target.lerp(prop.bite.wrist(lift,weight,dinner.bowl,prop.wrist??=new T.Vector3()),lift);
       }
-      // The fridge pull is rigid from first contact; its handle fixes the wrist.
-      const palmWeight=(holding?support.weight:prop.bite?(contact?.grip??1):palms&&!i?palms.brace:remote?.pick??milk?.wrist??milk?.pick??1)*(!palms&&!holding&&!tool&&id!=='fridge'?contact?.wrist??1:1);
+      const palmWeight=(holding?support.weight:prop.bite?(contact?.grip??1):palms&&!i?palms.brace:remote?.pick??milk?.wrist??milk?.pick??1)
+        * ((['tv','feed','coffee','fridge'].includes(id)||id==='wash'&&!pose.washBowl)||palms||holding||tool||id==='fridge'?1:contact?.wrist??1);
       const elbow=ELBOW[i?id+'R':id+'L'];
       // Keep the free elbow in until the palm rotates to support the cup.
       const braceCup=counter&&!i?drink.brace:1;
@@ -372,7 +372,7 @@ export function lifeRig(T,root,arms,model){
         handGrip=milk.handle;
       }
       else if(milk){
-        arms.grip(side,weight*(i?(milk.curl??.592):.12+.51*milk.cap));
+        arms.grip(side,weight*(i?(milk.curl??.592):.12+.51*(id==='fridge'?milk.capGrip:milk.cap)));
         if(i&&milk.grasp){
           const close=weight*milk.close;
           milk.grasp(arms,close,close,Math.sin(Math.PI*milk.pick));

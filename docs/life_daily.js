@@ -166,13 +166,15 @@ export function dailyRig(T, root, arms, model) {
   // Fingers forward, palms facing each other; the phone hand has its fingers up.
   const wrapR = basis([0, -1, 0], [0, 0, -1], [1, 0, 0]);
   const wrapL = basis([0, 1, 0], [0, 0, -1], [-1, 0, 0]);
+  const phoneGoal = v(), phoneAxis = v(), phoneQ = Q(), phonePalm = Q(), phoneTurn = Q();
+  const phoneFan = [-1.40, -1.00, -0.52, -0.08];
   const atEar = basis([0, 0, -1], [0, 1, 0], [1, 0, 0]);
   wrapR.premultiply(Q().setFromAxisAngle(v(0, 1, 0), 0.4));
   wrapL.premultiply(Q().setFromAxisAngle(v(0, 1, 0), -0.4));
   const frame = { hands: [Q(), Q()] };
   const other = { hands: frame.hands };
-  vesselGrip(T, frame, [0.346, 0.181, 0.13, 0.266], 0.82, 2.455, -0.75);
-  vesselGrip(T, other, [0.346, 0.181, 0.13, 0.266], 0.82, 2.455, 0.75, 0);
+  vesselGrip(T, frame, [0.346, 0.181, 0.13, 0.271], 0.82, 2.44, -0.75);
+  vesselGrip(T, other, [0.346, 0.181, 0.13, 0.271], 0.82, 2.44, 0.75, 0);
   const material = (color, more) => new T.MeshStandardMaterial({ color, roughness: 0.45, ...more });
   const part = (parent, geometry, color, x = 0, y = 0, z = 0, more) => {
     const m = new T.Mesh(geometry, material(color, more));
@@ -328,20 +330,36 @@ export function dailyRig(T, root, arms, model) {
     rot.copy(atEar).premultiply(tilt.setFromAxisAngle(X, 0.45));
     // The phone and the fingers sit outside the ear, with the screen facing it.
     const center = v(4.2, -2.5, -1.5).add(ear);
-    const palm = v().copy(center).sub(at.set(0, 5, -1.7).applyQuaternion(rot));
+    const palm = v().copy(center).sub(at.set(-1, 12, -3.7).applyQuaternion(rot));
     const pocket = local(v(), 22, 3, 80);
     const from = v().copy(pocket).lerp(palm, beat.up);
     from.z -= 14 * Math.sin(Math.PI * beat.up);
     const hand = Q().copy(wrapR).slerp(rot, beat.up);
     const on = weight * smooth(beat.up * 3);
     reach('R', from, hand, on, { relax: 0.6 * beat.up, tuck: 0.9 * on, elbowOut: -0.15 * (1 - beat.up), palmWeight: smooth(beat.up * 1.4) });
-    arms.grip('R', 0.36 * on, 2.5, 0, 0.75 * on);
+    arms.grip('R', 0.60 * on, 2.0, 0, 0.7 * on);
+    const palmBone = arms.sides.R.palm;
+    if (palmBone && on > 0) {
+      phoneAxis.set(0, 0, 1).applyQuaternion(palmBone.getWorldQuaternion(phonePalm));
+      for (let f = 0; f < 4; f++) {
+        const rootJoint = arms.sides.R.fingers[f]?.[0];
+        if (rootJoint) arms.turn(rootJoint, phoneTurn.setFromAxisAngle(phoneAxis, phoneFan[f] * on));
+      }
+    }
+    if (on > 0) {
+      // Follow the opposite edge with the thumb, pivoting at its web.
+      phoneQ.copy(rot);
+      root.localToWorld(phoneGoal.set(-3.8, 0, -0.7).applyQuaternion(phoneQ).add(center));
+      arms.aimThumb('R', phoneGoal, on);
+    }
     const held = palmAt('R', a);
     if (held) {
       // The phone follows the hand that is drawn, which lags the asked turn near the pocket.
       arms.sides.R.palm.getWorldQuaternion(hand).premultiply(root.getWorldQuaternion(q).invert());
-      prop.phone.position.copy(at.set(0, 5, -1.7).applyQuaternion(hand).add(held));
-      prop.phone.quaternion.copy(hand);
+      prop.phone.position.copy(at.set(-1, 12, -3.7).applyQuaternion(hand).add(held));
+      prop.phone.position.lerp(center, beat.up * beat.up);
+      prop.phone.quaternion.copy(hand)
+        .slerp(tilt.copy(rot), beat.up * beat.up);
     }
     prop.phone.visible = on > 0.5;
     if (held && w > 0.99) stats.R = prop.phone.position.distanceTo(center);

@@ -210,7 +210,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const crease = (0.07 * Math.exp(-(((t - 0.56) / 0.045) ** 2)) * (0.5 + 0.5 * Math.cos(angle)) + 0.035 * Math.max(0, Math.sin(angle * 4 + t * 20)) * smooth(0.5, 0.8, t));   // elbow crook and forearm wrinkles
         const tone = 1 - .19*muscle(.31,.014) - crease - 0.09 * cuffBand - 0.05 * Math.max(0, Math.cos(angle)) * smooth(0, 0.3, t) * (1 - smooth(0.3, 0.5, t));
         if (home && ring > 19) {
-          const skinTone = ring === 20 ? .76 : .98 + (tailored ? .02*cuffT : 0);
+          const skinTone =  .98 + (tailored ? .02*cuffT : 0);
           shade.push(skinTint[0]*skinTone, skinTint[1]*skinTone, skinTint[2]*skinTone);
         } else {
           const fold = turn ? [.88,1.22,.76][ring-17] : roll ? (ring === 18 ? 1.38 : .85) : home ? 1 - 2 * crease : 1;
@@ -821,9 +821,28 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const arch=.009-.025*((sign*u-.12)/1.12)**2;
         const y=.153+.11*t+arch*t**3;
         const knuckles=[.069,.024,-.023,-.067].reduce((n,c)=>n+Math.exp(-(((sx-c)/.019)**2)),0);
+        const valley=1-Math.min(1,knuckles);
+        // The web falls between the knuckles and ends below their crests.
+        const webY=y-.006*valley*t**5;
         const depth=(.039-.018*t)*(1-.88*end);
-        return [x,y,depth*v+Math.max(0,v)*.003*knuckles*t];
+        return [x,webY,depth*v+Math.max(0,v)*.003*knuckles*t];
       });
+      // Both overlapping surfaces use the same field over the knuckles.
+      // This keeps the lighting continuous as the palm rolls into the web.
+      const blendKnuckles = (geometry) => {
+        const p=geometry.attributes.position, n=geometry.attributes.normal;
+        const normal=new THREE.Vector3(), shared=new THREE.Vector3();
+        for(let i=0;i<p.count;i++){
+          const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+          const blend=smooth(.145,.19,y)*(1-smooth(.252,.272,y))*smooth(.002,.014,Math.abs(z));
+          if(!blend) continue;
+          shared.set(x*2.8, .08, Math.sign(z)).normalize();
+          normal.fromBufferAttribute(n,i).lerp(shared,blend*.85).normalize();
+          n.setXYZ(i,normal.x,normal.y,normal.z);
+        }
+      };
+      blendKnuckles(palmLoft);
+      blendKnuckles(webGeometry);
       const nail = new THREE.MeshStandardMaterial({color:0xe5b8a2, roughness:.61});
       // The thumb begins inside the thenar pad. Its dorsal frame is rotated
       // toward the radial side so the pad faces the index finger.
@@ -856,7 +875,6 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             const segment = length * fraction;
             if (k === 0) { bone.position.set(sign * x + sign * .006 * (x / .068), knuckleY, 0); palm.add(bone); palm.updateWorldMatrix(true, true); middle.attach(bone); }
             else { bone.position.set(0, length * FRACTIONS[k - 1], 0); parentBone.add(bone); }
-            // a slight resting curl, more towards the tip (matches the old single curved finger)
             if(k===0) bone.rotateZ(-sign * [0.045,0,-.035,-.065][finger]);
             bone.rotateX(-Math.min(.5, curl * 1.92 * (k === 0 ? .6 : 1)));
             bone.updateMatrix();
@@ -886,6 +904,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         palm.updateWorldMatrix(true, true);
         const thumbBone = [...palm.children, ...middle.children].find((b) => b.isBone && /^thumb1/i.test(b.name));
         if (thumbBone && thumb) {
+          thumbBone.userData.handTip=thumbBone.worldToLocal(palm.localToWorld(thumbFrame(1).center)).toArray();
           thumbBone.attach(thumb);
           // Fit the nail to the curved dorsal surface of the distal thumb.
           const nailGeometry=new THREE.SphereGeometry(1,7,4);
@@ -1693,9 +1712,6 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         positions.push(p.getX(i), p.getY(i), p.getZ(i));
         normals.push(flip ? -n.getX(i) : n.getX(i), flip ? -n.getY(i) : n.getY(i), flip ? -n.getZ(i) : n.getZ(i));
         if (source.vertexColors && c) tint.setRGB(c.getX(i), c.getY(i), c.getZ(i)).multiply(source.color); else tint.copy(source.color);
-        // Shallow crease bands across the dorsal side of each moving joint.
-        if (mesh.name.startsWith('outfit-finger-') && i>=p.count-20 && i<p.count-10)
-          tint.multiplyScalar(tailored ? .982 : .92);
         if (/^outfit-(ear|ear-lobe|nose)$/.test(mesh.name)) {
           tint.g*=.94; tint.b*=.92;
         }
