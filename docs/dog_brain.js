@@ -20,6 +20,7 @@ import * as Traits from './dog_traits.js';
 import * as Workout from './dog_workout.js';
 import {sofaSeats,beginVisit,visitPose,canOverlapDrop} from './dog_sofa.js';
 import {bedPlace} from './life_night.js';
+import {createMealVoice} from './dog_meal_voice.js';
 import {createDogMemory} from './dog_memory.js';
 
 const CELL = 20;
@@ -93,6 +94,10 @@ export function rememberedToy(history, fallback=null){
   return ball>hidden?'球球':hidden>ball?'藏起的玩具':fallback;
 }
 export function makeDogBrain(model, items, options={}) {
+  const mealVoice = createMealVoice(detail => {
+    if (globalThis.CustomEvent && globalThis.dispatchEvent)
+      globalThis.dispatchEvent(new CustomEvent('home3d:dog-meal-voice', {detail}));
+  });
   const memory=options.memory||createDogMemory(options.storage);
   const workout=Workout.createWorkout?.(CELL);
   let room=null;
@@ -1646,6 +1651,11 @@ export function makeDogBrain(model, items, options={}) {
       if(pose.activity==='tvSide')watchTV(room,pose);
       if(pose.activity==='desk')deskResponse(room,pose);
     }
+    const first = agents.find(a => a.item.id === '狗-1');
+    const voiceDog = first && {...poses[first.index], visible: first.item.visible,
+      mealWaiting: !!first.play?.meal && first.pathIndex >= first.path.length,
+      interrupted: !!(first.asked || first.play && !first.play.life || first.guidePaused || first.guideTarget || first.guideRoute || exercise || room?.busy)};
+    mealVoice(dt, !exercise && !room?.busy ? room?.ownerActivity : null, voiceDog);
     if(!exercise)makeRoom(dt);
       return poses;
   }

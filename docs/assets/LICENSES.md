@@ -416,9 +416,6 @@ Barks use the complete single or double clips, with a gap before the third bark.
 
 | Files | Source | Author | License |
 |---|---|---|---|
-| maji-single.mp3 | [Single bark](https://freesound.org/people/haulaway/sounds/630648/) | haulaway | CC0 |
-| maji-double-1.mp3 | [Dog Double Bark](https://freesound.org/people/Jace/sounds/155309/) | Jace | CC0 |
-| maji-double-2.mp3 | [Barking Dog 1](https://freesound.org/people/SpaceJoe/sounds/483183/) | SpaceJoe | CC0 |
 | sara-single.mp3, sara-double.mp3 | [Barking Dog 2](https://freesound.org/people/SpaceJoe/sounds/483182/) | SpaceJoe | CC0 |
 | pant.mp3 | [Small Dog Panting](https://freesound.org/people/RavenWolfProds/sounds/476900/) | RavenWolfProds | CC0 |
 | squeak.mp3 | [Squeaky Toy #4](https://freesound.org/people/Breviceps/sounds/483922/) | Breviceps | CC0 |
@@ -443,3 +440,7 @@ rotates without immediate repeats. Original selected recordings remain included.
 - Source: picture supplied by the owner of the spring couplet given out by the Office of the President, Republic of China (Taiwan). Calligraphy, signatures and emblem belong to their makers; shown here unchanged as the owner's own wall decoration.
 - Changes: cropped to the couplet; plain red paper restored where envelopes covered it.
 - `docs/assets/card_2027.webp`: the 2027 New Year card with three sheep from the same picture, cropped and enlarged.
+
+### Dog voice cuts · 2026-12-25
+
+The 29 a-single, a-double, a-hungry-single, a-hungry-double and a-whine cuts are the owner’s own recording, 2026-12-25.
