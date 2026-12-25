@@ -228,6 +228,9 @@ export function createPlayPose(T,root,parts,legs=null){
   let giving=false;
   let chairMode=false,fastNeutral=false,rising=false;
   function apply(play,mode='activity',neutral=false){
+    // The game can stroke without requesting a kneel even when the rig's
+    // crouch solver has a supporting knee. Keep that free palm above the cloth.
+    unkneltPet=play?.phase==='pet' && play.knelt===false;
     chairMode=mode==='chair'||mode==='rising';
     rising=mode==='rising';
     fastNeutral=neutral;
@@ -247,7 +250,7 @@ export function createPlayPose(T,root,parts,legs=null){
     if(play.lean>0)leanOut(Math.min(1,play.lean));
     playPhasePet=play.phase==='pet'&&!play.normal;
     stroking=play.phase==='pet'&&!!play.normal;
-    petSupport=stroking?1-ramp((play.normal.y-.55)/.4):0;
+    petSupport=stroking?(play.knelt===false?1:1-ramp((play.normal.y-.55)/.4)):0;
     if(play.phase)dogPlay(play);
     for(const r of play.reaches||[]){
       if(count>=slots.length||!r?.target||!(r.weight>0))continue;
@@ -378,7 +381,7 @@ export function createPlayPose(T,root,parts,legs=null){
   const opts={weight:1,hand:null,contact:null,elbowOut:0,relax:0};
   const wristQ=new T.Quaternion(),restQ=new T.Quaternion(),line=new T.Vector3(),digits=new T.Vector3(),restAt=new T.Vector3();
   const supportQ=new T.Quaternion(),supportGoal=new T.Vector3(),supportDir=new T.Vector3();
-  let stroking=false,petSupport=0,playPhasePet=false;
+  let stroking=false,petSupport=0,playPhasePet=false,unkneltPet=false;
   function limitRestWrist(limb,limit,weight){
     at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
     digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
@@ -400,6 +403,7 @@ export function createPlayPose(T,root,parts,legs=null){
           legs.thighTop(0,tc,0,.65);
           handFrame(supportQ,tb.sub(tc),tc.set(0,-1,0));
           legs.thighTop(0,supportGoal,giving?11:playPhasePet?5:10.2,.8).addScaledVector(right,-2);
+          if(unkneltPet && s.side==='L')supportGoal.y+=5;
 
           if(!giving && legs.kneeling===-1){
             supportGoal.addScaledVector(right,-8);
