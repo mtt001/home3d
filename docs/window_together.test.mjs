@@ -103,3 +103,37 @@ test('a missing route never falls back to a straight walk through furniture',{sk
   assert.equal(view.begin(),false,'no dog has a safe route');
   assert.equal(straight,0,'no direct path through the chair');
 });
+
+test('composed window picture fits at 4:3 with clear dog sightlines',{skip},async()=>{
+  const {CAMERA:c,OUT_OF_SHOT}=await import('./window_together.js');
+  const T=await import('file://'+process.env.HOME3D_THREE_MODULE);
+  const point=(a,i,h)=>{const p=g.plan(a,i);return new T.Vector3(p.x,h,p.y);};
+  const cam=new T.PerspectiveCamera(45,4/3,1,5000);
+  cam.position.copy(point(c.along,c.inset,c.height));
+  cam.lookAt(point(c.target.along,c.target.inset,c.target.height));cam.updateMatrixWorld();
+  const heads=PLACES.map(p=>point(p.along,p.inset,45));
+  for(const p of [point(spec.lean.along,spec.lean.inset,155),...heads,point(146,0,135)]){
+    const v=p.clone().project(cam);
+    assert.ok(Math.abs(v.x)<=.84&&Math.abs(v.y)<=.84,'outside margin '+v.toArray());
+  }
+  function inside(p,f,margin=0){
+    const a=f.angle||0,x=p.x-f.x,y=p.z-f.y;
+    return Math.abs(x*Math.cos(a)+y*Math.sin(a))<f.w/2+margin&&
+      Math.abs(-x*Math.sin(a)+y*Math.cos(a))<f.d/2+margin&&p.y<f.h;
+  }
+  // Beside him, not in his legs, and nothing in the shot between them and the camera.
+  const him=point(spec.lean.along,spec.lean.inset,0);
+  for(const head of heads){
+    assert.ok(Math.hypot(head.x-him.x,head.z-him.z)>28,'dog in his legs');
+    for(const f of model.furniture.filter(f=>f.visible!==false&&f.category!=='dog'&&f.h>0).filter(f=>!OUT_OF_SHOT.includes(f.id))){
+      for(let i=0;i<=100;i++)assert.ok(!inside(cam.position.clone().lerp(head,i/100),f),'blocked by '+f.id);
+      assert.ok(!inside(new T.Vector3(head.x,1,head.z),f,6),'dog place in '+f.id);
+    }
+  }
+});
+
+test('a game that lets go of the dogs just after the call does not lose them',{skip},async()=>{
+  const w=await world();
+  w.view.begin();run(w,'walk',.3);w.brain.playEnd();run(w,'walk',9);run(w,'look',4);
+  for(const p of PLACES){const d=dog(w,p.id),at=g.plan(p.along,p.inset);assert.ok(Math.hypot(d.x-at.x,d.y-at.y)<15,p.id+' went elsewhere');}
+});

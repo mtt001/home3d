@@ -262,7 +262,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       events.manual({yaw, pitch});
     },
     onTap:tapScene,
-    onManual:() => { guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null; events.manual(); if (marker) marker.visible = false; miniMap.setRoute?.([]); },
+    onManual:(kind) => { window.dispatchEvent(new Event(kind==='move'?'home3d:walk-manual':'home3d:walk-look')); guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null; events.manual(); if (marker) marker.visible = false; miniMap.setRoute?.([]); },
     onFootstepToggle: enabled => { footOn = enabled; if (enabled) unlockAudio(); }
   });
   const gyro = createXRGyro({host, onLook:(deltaYaw, deltaPitch) => {
@@ -1556,7 +1556,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(shot)dogAim.set(shot.dog.x-cx,26+(shot.dog.elevation||0),shot.dog.y-cy);
       const veiled=smartCamera&&!exState.active&&(shot||family.on||chosen||!seated&&(!life.pose||lifeLook>.5));
       // A dog or a room is looked at, not him: clear the way to the aim.
-      if(chosen&&chosen.who!=='owner'&&chosen.who!=='family')sightline.update(occlusionMeshes,null,{dt,targets:[lensAim],
+      // Another camera takes this picture (window_lean.js): nothing is in the way of ours.
+      if(playActor?.ownShot)restoreOcclusion();
+      else if(chosen&&chosen.who!=='owner'&&chosen.who!=='family')sightline.update(occlusionMeshes,null,{dt,targets:[lensAim],
         lens:()=>[...lensGuard(),...lensGuard.veil(camera.position,lensAim,Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect)]});
       else if(shot)sightline.update(occlusionMeshes,null,{dt,targets:[dogAim],lens:()=>[...lensGuard(),
         ...lensGuard.veil(camera.position,dogAim,Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect)]});
