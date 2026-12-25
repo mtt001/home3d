@@ -19,7 +19,8 @@
 .workout-history button:focus-visible,.workout-history summary:focus-visible{outline:3px solid #b46a25;outline-offset:2px}
 .workout-history button:disabled{opacity:.5;cursor:default}
 .workout-history .wh-scroll{overflow:auto;overscroll-behavior:contain;padding:16px 20px;display:grid;gap:18px}
-.workout-history section{min-width:0}
+/* The page hides every bare section (its own tabs), so the sheet shows its own. */
+.workout-history section{display:block;min-width:0;padding:0}
 .workout-history .wh-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .workout-history .wh-stat{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;background:#e6f0e7;border-radius:14px;padding:10px 14px}
 .workout-history .wh-stat strong{font-size:1.7em;color:#096456;font-variant-numeric:tabular-nums}

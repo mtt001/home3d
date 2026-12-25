@@ -12,6 +12,7 @@ const names={
   'neck-set':'肩頸・Neck & shoulders','stretch-area-set':'伸展・Stretch'
 };
 const moves=[...FITNESS,...WARMUP,...STRETCH,...MOBILITY,...BADUANJIN,...DYNAMIC,...TAICHI,...YOGA,...Object.values(AREAS).flatMap(a=>a.moves)];
+export const MIN_SECONDS=10;
 const dayMs=86400000, offset=8*3600000;
 const dayKey=ms=>new Date(ms+offset).toISOString().slice(0,10);
 
@@ -28,7 +29,8 @@ export function createWorkoutTracker(save=saveWorkout){
   function finish(){
     if(!session)return;
     const s=session;session=null;
-    if(s.seconds>0)save({id:s.id,label:s.label,start:s.start,end:s.end,seconds:s.seconds,moves:s.moves,days:s.days});
+    // Opened and closed again: no workout, so no row and no day in the streak.
+    if(s.seconds>=MIN_SECONDS||s.moves.length)save({id:s.id,label:s.label,start:s.start,end:s.end,seconds:s.seconds,moves:s.moves,days:s.days});
   }
   function select(id){
     // Changing programmes starts a new record. Moving within one keeps the programme identity.

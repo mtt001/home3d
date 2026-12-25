@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWorkoutLog} from './workout_log.js';
@@ -136,4 +137,11 @@ test('expired memory is pruned and failed clear cannot resurrect old storage',()
   blocked=false;
   log.saveWorkout(rec('after','2026-12-25'));
   assert.deepEqual(log.workoutSummary().records.map(r=>r.id),['after']);
+});
+
+test('the sheet shows its sections although the page hides bare ones',()=>{
+  const page=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+  const css=readFileSync(new URL('./workout_history.css',import.meta.url),'utf8');
+  assert.match(page,/section\s*\{[^}]*display:\s*none/);
+  assert.match(css,/\.workout-history section\{[^}]*display:block/);
 });
