@@ -27,7 +27,7 @@ async function assets(){
   return loaded={T,avatar,glb};
 }
 // The real brain, dog rigs and owner; he walks at 100 cm/s. Frames run as on the page.
-async function world(seats='daybed'){
+async function world(seats='daybed',crowded=false){
   const {T,avatar,glb}=await assets();
   const brain=makeDogBrain(model,model.furniture.map(f=>({...f})));brain.setLivingRoom({hour:10});
   const groups=new Map(),rigs=new Map();
@@ -46,7 +46,7 @@ async function world(seats='daybed'){
       // Where the page sits him (fpv_seats.js), after walking there.
       const at=seatPose(item,0,0,owner);goal={x:at.x,y:at.y};sitting={...at,safe:{x:item.x-item.w/2-20,y:item.y}};return true;}};
   const free=p=>{const q=brain.playPoint(p);return !!q&&Math.hypot(q.x-p.x,q.y-p.y)<22;};
-  const carry=createCarry({T,fpv,brain:()=>brain,groups,cx:CX,cy:CY,free,sofa:()=>model.furniture.find(f=>f.category===seats)});
+  const carry=createCarry({T,fpv,brain:()=>brain,groups,cx:CX,cy:CY,free:p=>free(p)&&!(crowded&&Math.hypot(p.x-owner.x,p.y-owner.y)>90),sofa:()=>model.furniture.find(f=>f.category===seats)});
   let walked=0;
   const tick=(dt=1/30)=>{
     brain.update(dt);
@@ -246,8 +246,8 @@ test('every carry phase releases both dogs on cancel and replacement, also with 
 });
 
 test('the lap requests a front view even while seated',{skip},async()=>{
-  for(const id of ID){
-    const w=await world();w.carry.start(id);until(w,'held');w.carry.sit();until(w,'lap');run(w,1);
+  for(const id of ID)for(const crowded of [false,true]){   // the chair and the tree stand before the sofa
+    const w=await world('daybed',crowded);w.carry.start(id);until(w,'held');w.carry.sit();until(w,'lap');run(w,1);
     const v=w.gesture.view,forward={x:Math.sin(w.owner.yaw),y:-Math.cos(w.owner.yaw)};
     assert.ok(v?.cut,'seated view takes over');
     const dot=(v.eye.x-w.owner.x)*forward.x+(v.eye.z-w.owner.y)*forward.y;

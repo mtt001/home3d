@@ -145,15 +145,14 @@ export function createCarry(ctx){
   }
   function pickView(here){
     // From ahead of him and to one side: behind him she is hidden by his back.
-    let best=null;
-    for(const turn of [.75,-.75,1.25,-1.25,.25,Math.PI*.75,-Math.PI*.75]){
+    // Never from behind: furniture in between fades, his back does not. The clearest of the front ones.
+    let best=null,most=-1;
+    for(const turn of [.75,-.75,.25,-.25,1.25,-1.25]){
       const f=fwd(Math.atan2(here.f.x,-here.f.y)+turn),eye={x:here.x+f.x*165,y:150,z:here.y+f.y*165};
-      const clear=[.35,.65,1].every(k=>ctx.free({x:here.x+f.x*165*k,y:here.y+f.y*165*k}));
-      const v={aim:{x:here.x+here.f.x*22,y:88,z:here.y+here.f.y*22},eye};
-      if(phase==='lap')v.cut=true;
-      if(clear)return v;
-      best??=v;
+      const clear=[.35,.65,1].filter(k=>ctx.free({x:here.x+f.x*165*k,y:here.y+f.y*165*k})).length;
+      if(clear>most){most=clear;best={aim:{x:here.x+here.f.x*22,y:88,z:here.y+here.f.y*22},eye};}
     }
+    if(phase==='lap')best.cut=true;
     return best;
   }
 
