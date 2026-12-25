@@ -9,7 +9,6 @@ import {createRelaxed, sightsFrom} from './owner_relaxed.js';
 
 import {lifeRig} from './owner_life_pose.js';
 import {createPlayPose} from './owner_play.js';
-import {createPlayPose as createChairPose} from './owner_play_parent.js';
 import { attachAvatarOutfit } from './avatar_outfit.js';
 import {createSpine} from './avatar_spine.js';
 import { createAvatarLeashes } from './avatar_leashes.js';
@@ -1738,7 +1737,6 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
   const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
   let legacySeat=false, wasSeated=false;
-  let chairPose=null;
   const seatPlay = { reaches: [
     { side: 'L', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true },
     { side: 'R', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true }
@@ -1914,7 +1912,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
           gait = createAvatarGait({ THREE, model, bones, root });
-          if(gait.ready){playPose=createPlayPose(THREE,root,gait.parts,gait);chairPose=createChairPose(THREE,root,gait.parts,gait);}
+          if(gait.ready)playPose=createPlayPose(THREE,root,gait.parts,gait);
           if(playPose?.arms){playPose.arms.stoop=gait.stoop;}
           if (gltf.animations?.length) {
             mixer = new THREE.AnimationMixer(model);
@@ -2414,7 +2412,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
         // Activity poses retain the original seated support beneath their own reaches.
         reach.legacySeat=legacySeat;
-        reach.surfaceEligible=!life&&!sat&&!play;
+        reach.surfaceEligible=!play;
         gait.thighTop(i, reach.target, reach.legacySeat ? 6.8 : 9.5, SEAT_HAND);
         reach.weight = k; reach.wrist = .5;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
@@ -2431,10 +2429,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (ease.g > 0 && ease.k > 0 && ease.gesture !== 'window' && playPose?.arms) gesture(ease.gesture, ease.g * ease.k);
     if(playPose?.arms)playPose.arms.onFeet=!seated;
     const chairSupport = (!play && playNow===seatPlay && (Math.abs(seatMemo)>0.001 || !!seatArms || legacySeat));
-    if(chairSupport && playPose){
-      if(!chairPose)chairPose=createChairPose(THREE,root,gait.parts,gait);
-      chairPose.apply(playNow);
-    }else playPose?.apply(playNow);
+    playPose?.apply(playNow,chairSupport?'chair':'activity');
     // Use the same support blend as the torso. The last 0.3 seconds
     // used to uncurl the fingers fully, then snap to the idle grip one
     // frame after exercise vanished. There is only one grip per free hand.
