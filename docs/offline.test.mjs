@@ -32,7 +32,7 @@ function browser({quota=Infinity}={}){
   const state={stale:null,server:site(V1,'one'),online:true,log:[],down:null,after:null,open:[],dead:false,later:0};
   const fetchFake=async(input,init={})=>{
     const href=typeof input==='string'?input:input.url;
-    if(state.dead)return new Promise(()=>{});   // connected, never answers
+    if(state.dead||state.hang?.(href))return new Promise(()=>{});   // connected, never answers
     if(!state.online||state.down?.(href))throw TypeError('Failed to fetch');
     state.log.push({href,cache:init.cache});
     let response;
@@ -71,7 +71,7 @@ function browser({quota=Infinity}={}){
     handlers={};
     vm.runInNewContext(source,{URL,Response,Request,console:{warn(){}},caches,fetch:fetchFake,
       // the worker's waits run a hundred times faster, and its clock can be moved on
-      Date:{now:()=>Date.now()+state.later,parse:Date.parse},setTimeout:(f,ms)=>setTimeout(f,ms/100),clearTimeout,
+      Date:{now:()=>Date.now()+state.later,parse:Date.parse},setTimeout:(f,ms)=>{(state.waits??=[]).push(ms);return setTimeout(f,ms/100);},clearTimeout,
       self:{registration:{scope},addEventListener:(k,v)=>handlers[k]=v,skipWaiting(){},
         clients:{claim(){},matchAll:async()=>state.open.map(id=>({id}))}}});
   }
@@ -372,4 +372,14 @@ test('on wake, discard an interrupted copy before any new save',async()=>{
   b.start();
   await b.open();
   assert.deepEqual(b.copies(),[V1]);
+});
+
+test('a silent navigation or build check shares a five-second fallback budget',async()=>{
+  const b=browser();await b.keep(await b.open());
+  b.state.server=site(V2,'two');
+  for(const hang of [href=>href.includes('build.json'),href=>href===scope]){
+    b.state.waits=[];b.state.hang=hang;
+    assert.match((await b.open()).text,/one/);
+    assert.ok(b.state.waits.reduce((a,n)=>a+n,0)<=5000,String(b.state.waits));
+  }
 });

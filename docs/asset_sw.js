@@ -217,16 +217,18 @@ async function page(event){
   await started;
   const request=event.request;
   // A slow line waits; only no line at all (or a very long silence) opens the saved copy.
-  const info=await within(ask(),8000),sha=info?.sha;
+  const spare=await newest();
+  // Share the five-second budget between the build check and the navigation.
+  const info=await within(ask(),2500),sha=info?.sha;
   if(sha){
     const copy=await complete(sha),hit=await saved(copy,HOME);
     if(hit){await pin(event.resultingClientId,sha,info.builtAt);return hit;}
   }
   // No word on the build and a copy to fall back on: a connected but dead line must not leave the page blank.
-  const spare=sha===null?await newest():null;
+
   try{
     const asked=fetch(request,{cache:'no-cache'});
-    const response=spare?await within(asked,8000):await asked;
+    const response=await within(asked,2500);
     if(response&&response.status<500){
       // '?' = from the network, build unknown: such a page is never given a saved file.
       await pin(event.resultingClientId,sha||'?',info?.builtAt);
