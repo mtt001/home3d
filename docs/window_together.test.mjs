@@ -28,6 +28,31 @@ async function world(){
 const run=(w,phase,s,each)=>{for(let i=0;i<s*30;i++){w.tick(phase);each?.();}};
 const dog=(w,id)=>w.brain.poses.find(p=>p.id===id);
 
+test('New Year wakes unclaimed production daybed sleepers and walks them to the window',{skip},async()=>{
+  const w=await world();
+  w.brain.setLivingRoom({hour:23,tuckIn:true,life:true,dogLife:true,needs:true});
+  run(w,'walk',1);
+  assert.equal(ID.filter(id=>dog(w,id).sofa==='sleep').length,2);
+  assert.equal(w.view.begin({newYearGather:true}),true);
+  run(w,'look',45);
+  for(const p of PLACES){
+    const d=dog(w,p.id),to=g.plan(p.along,p.inset);
+    assert.ok(Math.hypot(d.x-to.x,d.y-to.y)<12,p.id+' reached window');
+  }
+});
+
+test('a command during daybed descent retains the dog',{skip},async()=>{
+  const w=await world();
+  w.brain.setLivingRoom({hour:23,tuckIn:true,life:true,dogLife:true,needs:true});
+  run(w,'walk',1);
+  w.view.begin({newYearGather:true});
+  run(w,'look',.2);
+  const command={};
+  assert.equal(w.brain.playHold(ID[0],0,'stand',false,command),true);
+  run(w,'look',20);
+  assert.equal(w.brain.ownsMove(command),true);
+});
+
 test('both dogs sit at his sides looking out, and he strokes each in turn',{skip},async()=>{
   const w=await world();
   assert.equal(w.view.begin(),true);assert.equal(w.view.count,2);
@@ -136,4 +161,16 @@ test('a game that lets go of the dogs just after the call does not lose them',{s
   const w=await world();
   w.view.begin();run(w,'walk',.3);w.brain.playEnd();run(w,'walk',9);run(w,'look',4);
   for(const p of PLACES){const d=dog(w,p.id),at=g.plan(p.along,p.inset);assert.ok(Math.hypot(d.x-at.x,d.y-at.y)<15,p.id+' went elsewhere');}
+});
+
+
+test('standing gatherings seat both dogs without starting a stroke',{skip},async()=>{
+  const w=await world();w.view.begin();
+  for(let i=0;i<600;i++){
+    const dt=1/30;w.tick('look',dt);
+    w.gesture.reaches.length=0;
+    w.view.update(0,{phase:'look'},w.gesture,w.him,{standOnly:true});
+    assert.equal(w.gesture.bend,0);assert.equal(w.view.stroking,null);
+  }
+  for(const id of ID)assert.equal(dog(w,id).state,'sit');
 });

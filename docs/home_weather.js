@@ -193,11 +193,12 @@ export function installHomeWeather({T,scene,camera,cx,cy,slider,balcony,weather,
   old.addEventListener('change',()=>{select.value=old.value==='rain'?'rain':'clear';apply()});
   addEventListener('home3d:solar',e=>{simulation=e.detail;apply()});
   apply();districtFeed(v=>{reading=v;apply()});
-  let period=daylight.period;
+  let period=daylight.period,festivalDry=false;
   let time=0,rain=0,wind=0,shade=0,fog=0,dark=0,countdown=2,thunder=0;
   const haze=new T.Fog(0xbac8d1,240,1900),sky=new T.Color(),grey=new T.Color(0xbac8d1);
   let priorFog,background,solarActive;
   return {
+    setFestivalDry(value){festivalDry=!!value;},
     get raining(){return wet},get audible(){return sound.checked},get thunder(){return thunder},
     tick(dt,audio){
       if(daylight.period!==period){period=daylight.period;apply()}
@@ -214,7 +215,7 @@ export function installHomeWeather({T,scene,camera,cx,cy,slider,balcony,weather,
       }
     },
     begin(active,world,restore){
-      glass(time,active?rain:0,wind*(.84+.16*Math.sin(time*1.9)));
+      glass(time,active&&!festivalDry?rain:0,wind*(.84+.16*Math.sin(time*1.9)));
       night(camera,active?dark:0,time,world,shade);
       if(balcony){
         balcony.color.copy(dry).multiplyScalar(1-.48*rain);
