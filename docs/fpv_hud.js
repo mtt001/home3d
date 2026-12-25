@@ -167,7 +167,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .wp-course button{background:#ffd8b0;color:#3d2516}
     .fpv-hud .wp-course button span{display:block;font:650 14px system-ui;color:#67422a}
     .fpv-hud .workout-panel :is(.wp-block,.wp-course,.wp-block button)[hidden]{display:none}
-    .fpv-hud .workout-panel[data-course=true] .wp-head .wp-menu{flex:0 0 58px;min-height:44px;display:grid;place-items:center;padding:0}
+    .fpv-hud .workout-panel .wp-head .wp-menu{flex:0 0 44px;min-height:44px;place-items:center;padding:0}
     .fpv-hud .wp-head .wp-stage{display:grid;flex:1;align-content:center;gap:6px;padding:4px 6px;font:650 14px system-ui;color:#fff;letter-spacing:0;font-variant-numeric:tabular-nums}
     .fpv-hud .wp-stage small{justify-self:start;border-radius:5px;padding:1px 6px;background:#a3e9cf;color:#19342d;font-size:13px}
     .fpv-hud .wp-recap{position:absolute;left:50%;transform:translateX(-50%);top:max(82px,11%);width:294px;padding:15px;box-sizing:border-box;pointer-events:auto;touch-action:manipulation;border-radius:18px;background:#21353bf7;color:#fff;text-align:center;box-shadow:0 5px 18px #17202633;font:500 16px/1.5 system-ui}
@@ -194,6 +194,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .workout-panel[data-course=true] .wp-current{display:block;color:#fff;font-weight:650}
     /* On small screens keep only the program selector and the current
        coaching cue open. The control rail to the right stays reachable. */
+    @media(orientation:portrait){ .fpv-hud .workout-panel{min-width:268px;box-sizing:border-box} }
     @media(max-width:920px),(max-height:610px){
       .fpv-hud .workout-panel{width:228px;max-height:calc(100% - 226px);right:max(68px,calc(env(safe-area-inset-right) + 58px));top:max(70px,calc(env(safe-area-inset-top) + 52px));bottom:auto;padding:6px;gap:4px}
       .fpv-hud .wp-menu{display:block;color:#ffdbb8;background:#fff1}
@@ -207,6 +208,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
        Stop workout. Give only the open action sheet priority over it. */
     #stage.grouped[data-fpv-recap="1"] .home-dock:has(.dock-sheet:not([hidden])),
     #stage.grouped[data-fpv-workout="1"] .home-dock:has(.dock-sheet:not([hidden])){z-index:90}
+    @media(orientation:portrait){ .fpv-hud .workout-panel{min-width:268px;box-sizing:border-box} }
     @media(max-width:920px),(max-height:610px){
       /* Keep the radar, zoom buttons and the completion notice off the
          instructor's face. Only the active workout changes these rails. */
