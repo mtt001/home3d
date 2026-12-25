@@ -228,7 +228,7 @@ function framing(point,yaw,clip,dislike) {
 export function createFormView() {
   let mode='auto', side=0, blend=0, angle=0, turning=0, flat=0, ahead=0;
   let arc=0, split=0, high=0, chosen='', cut=false;
-  let lastView=null, lastOrbit='', lastOriginal=null, lastInput=null, viewerMove='', viewerTaken=false, cachedBoxes=[], boxSource=null;
+  let lastView=null, lastOrbit='', lastOriginal=null, lastInput=null, blockedTime=0, buttonPending=false, viewerMove='', viewerTaken=false, cachedBoxes=[], boxSource=null;
   // The furniture correction: chosen, then eased twice so it starts and ends gently.
   const none=()=>({turn:0,reach:1,rise:0});
   let goal=none(), mid=none(), now=none();
@@ -250,10 +250,10 @@ export function createFormView() {
   function reset(){
     side=blend=flat=ahead=split=high=0;
     chosen=''; goal=none(); mid=none(); now=none();
-    lastView=null; lastOrbit=''; lastOriginal=null; lastInput=null; viewerMove=''; viewerTaken=false; cachedBoxes=[]; boxSource=null;
+    lastView=null; lastOrbit=''; lastOriginal=null; lastInput=null; blockedTime=0; viewerMove=''; viewerTaken=false; cachedBoxes=[]; boxSource=null;
   }
   function setMode(value) {
-    if (['auto','side','coach','front','follow'].includes(value)) mode=value;
+    if (['auto','side','coach','front','follow'].includes(value) && value!==mode) { mode=value; buttonPending=true; blockedTime=0; }
   }
   // Where the eye and the point it looks at end up, `lens` being the settled
   // values or the ones on the way there.
@@ -327,6 +327,14 @@ export function createFormView() {
     const cramped=low && !steered && Math.hypot(normal.dx,normal.dz)*Math.max(1,orbit?.kept??1)<260;
     const active=!!state?.active && (mode!=='follow'||cramped);
     if (!active && !blend) { lastView={...normal}; return normal; }
+    // Fit the neutral zoom shot. Apply the user's zoom only after framing.
+    const zoom=orbit.scale;
+    if(zoom!==1){
+      orbit={...orbit,scale:1};
+      normal={...normal,dx:normal.targetX+(normal.dx-normal.targetX)*zoom,
+        dz:normal.targetZ+(normal.dz-normal.targetZ)*zoom,
+        y:normal.targetY+(normal.y-normal.targetY)*zoom};
+    }
     const elapsed=Math.max(0,Math.min(.1,dt));
     const pose=state?.pose, f=forwardOf(yaw);
     const bearingNow=Math.atan2(normal.dx,normal.dz);
@@ -474,6 +482,7 @@ export function createFormView() {
     const {dx,dz}=eye, y=mix(normal.y,eye.y,weight);
     const result={dx,dz,y,targetX:tx,targetY,targetZ:tz};
     const input=[orbit.yaw,orbit.pitch,orbit.scale,orbit.panX,orbit.panY].join();
+    const desired={...result};
     // Apply the viewer's orbit delta to the previous eye first. Only the
     // remaining automatic correction is subject to the travel limit.
     if(lastView&&!still&&!jump){
@@ -506,7 +515,16 @@ export function createFormView() {
       const start={x:(origin?.x??0)+base.dx,y:base.y,z:(origin?.z??0)+base.dz};
       const blocked=boxes&&origin&&travel>0&&cachedBoxes.some(box=>
         ViewChoice.boxEntry(box,start,dx/travel,dy/travel,dz/travel)<travel);
-      if(wall<1||blocked) Object.assign(result,base);
+      if(wall<1||blocked) {
+        blockedTime+=elapsed;
+        // An explicit view change may cut to a clear endpoint after a stalled
+        // route. Never cut once the viewer has steered this move.
+        if(blockedTime>=.3 && buttonPending && !viewerTaken &&
+           !cachedBoxes.some(b=>desired.dx+(origin?.x??0)>b.min.x && desired.dx+(origin?.x??0)<b.max.x &&
+             desired.y>b.min.y && desired.y<b.max.y && desired.dz+(origin?.z??0)>b.min.z && desired.dz+(origin?.z??0)<b.max.z)){
+          Object.assign(result,desired);cut=true;blockedTime=0;buttonPending=false;
+        } else Object.assign(result,base);
+      } else blockedTime=0;
     }
     // When a cabinet hides the mat during an automatic move, try a nearby
     // lens position within the same travel budget. Leave steered shots alone.
@@ -599,6 +617,12 @@ export function createFormView() {
       }
     }
     lastView={...result};lastOrbit=input;lastInput={...orbit};
+    if(zoom!==1){
+      const dx=(result.dx-result.targetX)/zoom, dz=(result.dz-result.targetZ)/zoom;
+      const share=clip({x:point.x+result.targetX,y:point.y+result.targetZ},dx,dz,true);
+      return {...result,dx:result.targetX+dx*share,dz:result.targetZ+dz*share,
+        y:result.targetY+(result.y-result.targetY)/zoom};
+    }
     return result;
   }
   return {frame,reset,setMode,get mode(){return mode;},get cut(){return cut;}};

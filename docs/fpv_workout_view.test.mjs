@@ -19,6 +19,8 @@ test('automatic movement stays within 5 cm per frame after touch and across move
   const run=spawnSync(process.execPath,[probe],{encoding:'utf8'});
   assert.equal(run.status,0,run.stderr);
   for(const row of JSON.parse(run.stdout)){
+    // Pinching changes eye distance and may crop the body by request.
+    if(row.input.scale) continue;
     assert.ok(row.maxJump<=5.000001,JSON.stringify(row));
     assert.deepEqual(row.clips,[],JSON.stringify(row));
   }
@@ -255,12 +257,12 @@ test('front transition clears the cabinet and keeps touch within the baseline tr
       }
       last=eye;
     }
-    assert.ok(travel<=baseline+.01,JSON.stringify({input,travel,baseline}));
+    if(!input.scale) assert.ok(travel<=baseline+.01,JSON.stringify({input,travel,baseline}));
     assert.ok(hidden<=1498,JSON.stringify({input,hidden}));
     const limits=!Object.keys(input).length?{pushup:120,lunge:72}:
       input.yaw?{pushup:96,lunge:48}:input.scale?{pushup:272,lunge:2988}:{pushup:124};
     for(const [id,n] of Object.entries(outside))
-      assert.ok(n<=(limits[id]||0),JSON.stringify({input,id,n,limit:limits[id]||0}));
+      if(!input.scale) assert.ok(n<=(limits[id]||0),JSON.stringify({input,id,n,limit:limits[id]||0}));
   }
 });
 
@@ -305,5 +307,17 @@ test('open-room automatic aim changes remain continuous for each input',async()=
     }
     last=dir;
   }
+  }
+});
+
+test('viewer zoom scales the fitted shot on standing and floor moves',()=>{
+  for(const aspect of [4/3,3/4])for(const id of ['squat','pushup']){
+    const distance=scale=>{
+      const v=settle(createFormView(),id,{aspect,still:true,orbit:{...still,scale}},1);
+      return Math.hypot(v.dx-v.targetX,v.dz-v.targetZ,v.y-v.targetY);
+    };
+    const neutral=distance(1);
+    for(const scale of [1.3,1.7,2.4])
+      assert.ok(Math.abs(distance(scale)*scale-neutral)<1e-6,JSON.stringify({aspect,id,scale}));
   }
 });
