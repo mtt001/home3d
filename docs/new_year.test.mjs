@@ -342,8 +342,9 @@ test('the festival camera widens only at the window and restores its field of vi
   const w=world();w.camera.fov=45;let updates=0;
   w.camera.updateProjectionMatrix=()=>updates++;
   w.show.tick(.05,eve('23:50:00'));
-  w.show.render();assert.ok(w.camera.fov>=78&&w.camera.fov<=100);
-  w.show.stop();assert.equal(w.camera.fov,45);assert.equal(updates,2);
+  for(let i=0;i<60;i++){w.show.tick(.05,eve('23:50:00'));w.show.render();}
+  assert.ok(w.camera.fov>=78&&w.camera.fov<=100);
+  w.show.stop();assert.equal(w.camera.fov,45);assert.ok(updates>=2);
 });
 test('taken back indoors during the show, he is left alone',()=>{
   const w=world({scene:'desk'});
@@ -448,13 +449,13 @@ test('live transitions respect taps, drags, joystick and a renewed fireworks req
     target:{closest:s=>s.includes(kind)}});
   w.show.tick(.05,eve('23:50:00'));
   emit('pointerdown',0);emit('pointermove',3);emit('pointerup',3);
-  w.show.render();assert.ok(w.camera.fov>=78,'a tap keeps the show camera');
+  w.show.render();assert.ok(w.camera.fov>45,'a tap keeps the show camera');
   emit('pointerdown',0);emit('pointermove',20);w.camera.fov=45;
   w.show.render();assert.equal(w.camera.fov,45,'a drag releases it');
   let done=0;w.show.play({done(){done++;}});w.show.render();
-  assert.equal(done,1);assert.ok(w.camera.fov>=78,'a live request takes it back');
+  assert.equal(done,1);assert.ok(w.camera.fov>45,'a live request takes it back');
   emit('pointerdown',0,'\.fpv-input');w.camera.fov=45;w.show.render();assert.equal(w.camera.fov,45);
-  w.show.tick(21,first('00:00:18'));w.show.render();assert.ok(w.camera.fov>=78,'idle returns the shot');
+  w.show.tick(21,first('00:00:18'));w.show.render();assert.ok(w.camera.fov>45,'idle returns the shot');
   w.show.dispose();
 });
 test('stop before the gathering leaves the automatic night available',async()=>{

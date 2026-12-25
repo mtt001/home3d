@@ -245,23 +245,30 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   let approachScene=null;
   let phaseSecond=NaN,phase=null;
   const pointers=new Map();
+  function releaseCamera(){
+    if(frameAim&&ctx.controls?.target){
+      ctx.controls.target.copy(frameAim);
+      ctx.controls.update?.();
+    }
+    cameraReleased=true;
+  }
   const note=e=>{
     if(e.type==='keydown'){
       if(mode&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(e.key)){
-        touched=clock;cameraReleased=true;
+        touched=clock;releaseCamera();
       }
       return;
     }
     if(e.type==='pointerdown'){
       if(!e.target?.closest?.('canvas,.fpv-input'))return;
       pointers.set(e.pointerId,[e.clientX,e.clientY]);
-      if(mode&&e.target?.closest?.('.fpv-input')){touched=clock;cameraReleased=true;}
+      if(mode&&e.target?.closest?.('.fpv-input')){touched=clock;releaseCamera();}
       return;
     }
     if(e.type==='pointerup'||e.type==='pointercancel'){pointers.delete(e.pointerId);return;}
     const p=pointers.get(e.pointerId);
     if(!p||!e.buttons||Math.hypot(e.clientX-p[0],e.clientY-p[1])<10)return;
-    touched=clock;if(mode)cameraReleased=true;
+    touched=clock;if(mode)releaseCamera();
   };
   const inputTypes=['pointerdown','pointermove','pointerup','pointercancel','keydown'];
   for(const type of inputTypes)win?.addEventListener?.(type,note,{capture:true,passive:true});
@@ -286,25 +293,50 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
       fpv.startScene?.(approachScene,BACK_LABEL);
     gathered=request?.state!=='fail';arrived=false;waited=0;
   }
-  let oldFov=null;
+  let oldFov=null,frameEye=null,frameAim=null,frameFov=null,frameAt=null;
   function unframe(){
+    frameEye=frameAim=frameFov=frameAt=null;
     if(oldFov!==null){ctx.camera.fov=oldFov;ctx.camera.updateProjectionMatrix?.();oldFov=null;}
   }
   function render(){
     if(cameraReleased&&clock-touched>20)cameraReleased=false;
     if(!mode||!gathered||tookOver||cameraReleased||!lean()?.together){unframe();return;}
-    // During the walk the owner shot can intersect his body and the curtain.
-    // Use the sky view until the sill pose is ready.
+    // Let the ordinary window camera follow the walk. A fixed window shot
+    // cannot keep the moving owner in frame.
     const approaching=lean()?.phase!=='look';
+
     const {camera,cx,cy}=ctx;
     const mix=approaching?0:shotBlend*shotBlend*(3-2*shotBlend);
     const lerp=(a,b)=>a+(b-a)*mix;
     const wideFov=Math.min(100,2*Math.atan(Math.tan(88*Math.PI/360)*Math.max(1,1.15/(camera.aspect||1)))*180/Math.PI);
     const fov=lerp(wideFov,20);
     if(oldFov===null)oldFov=camera.fov??45;
-    if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix?.();}
-    camera.position.set(lerp(shotEye.x,closeEye.x)-cx,85,lerp(shotEye.y,closeEye.y)-cy);
-    camera.lookAt?.(lerp(shotAim.x,closeAim.x)-cx,lerp(105,472),lerp(shotAim.y,closeAim.y)-cy);
+    // The ordinary camera runs earlier in the frame. Keep the rendered shot
+    // independently so that its starting point is the last displayed pose.
+    const now=clock;
+    const dt=frameAt===null?1/60:Math.min(.05,Math.max(0,now-frameAt));
+    frameAt=now;
+    const eye=camera.position.clone();
+    const aim=camera.position.clone();
+    if(!frameEye){
+      frameEye=camera.position.clone();
+      frameAim=ctx.controls?.target?.clone?.()??aim.clone();
+      frameFov=camera.fov??45;
+    }
+    if(approaching){
+      eye.copy(camera.position);
+      aim.copy(ctx.controls.target);
+    }else{
+      eye.set(lerp(shotEye.x,closeEye.x)-cx,85,lerp(shotEye.y,closeEye.y)-cy);
+      aim.set(lerp(shotAim.x,closeAim.x)-cx,lerp(105,472),lerp(shotAim.y,closeAim.y)-cy);
+    }
+    const ease=1-Math.exp(-dt*3);
+    const blend=(v,to)=>v.set(v.x+(to.x-v.x)*ease,v.y+(to.y-v.y)*ease,v.z+(to.z-v.z)*ease);
+    blend(frameEye,eye);blend(frameAim,aim);
+    frameFov+=((approaching?(camera.fov??45):fov)-frameFov)*ease;
+    camera.position.copy(frameEye);
+    if(camera.fov!==frameFov){camera.fov=frameFov;camera.updateProjectionMatrix?.();}
+    camera.lookAt?.(frameAim.x,frameAim.y,frameAim.z);
 
   }
   function quietPicture(){
