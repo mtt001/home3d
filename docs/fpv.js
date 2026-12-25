@@ -262,7 +262,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       events.manual({yaw, pitch});
     },
     onTap:tapScene,
-    onManual:() => { window.dispatchEvent(new Event('home3d:walk-manual')); guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null; events.manual(); if (marker) marker.visible = false; miniMap.setRoute?.([]); },
+    onManual:(kind) => { window.dispatchEvent(new Event(kind==='move'?'home3d:walk-manual':'home3d:walk-look')); guide.cancel(); cancelMapNavigation(); route = []; autoSeat = null; events.manual(); if (marker) marker.visible = false; miniMap.setRoute?.([]); },
     onFootstepToggle: enabled => { footOn = enabled; if (enabled) unlockAudio(); }
   });
   const gyro = createXRGyro({host, onLook:(deltaYaw, deltaPitch) => {

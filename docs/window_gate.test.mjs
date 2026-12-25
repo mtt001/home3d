@@ -1,25 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 import * as W from './window_lean.js';
 import {createOrbit} from './fpv_orbit.js';
 import {makeDogBrain} from './dog_brain.js';
-const require=createRequire('/Users/mengtatsai/.hermes/hermes-agent/package.json');
-const {JSDOM}=require('jsdom');
-const T=await import(process.env.HOME3D_THREE_MODULE);
+const skip=!process.env.HOME3D_THREE_MODULE&&'Set HOME3D_THREE_MODULE';
+const T=process.env.HOME3D_THREE_MODULE?await import(process.env.HOME3D_THREE_MODULE):null;
+class Surface {
+ constructor(){this.listeners=new Map();this.classList={contains:()=>false};this.hidden=false;this.children=[];}
+ addEventListener(t,f){if(!this.listeners.has(t))this.listeners.set(t,[]);this.listeners.get(t).push(f);}
+ dispatchEvent(e){if(!e.target)e.target=this;for(const f of this.listeners.get(e.type)||[])f(e);return true;}
+ append(x){this.children.push(x);}
+ querySelector(){return this.button??=new Surface();}
+ setAttribute(){}
+}
 const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
 const spec=W.WINDOW_SPECS['客廳臨街窗'];
 const g=W.windowGeometry(model.openings.find(o=>o.name==='客廳臨街窗'),spec);
 function world(active=true){
- const dom=new JSDOM('<div id=host><canvas></canvas></div>');
- globalThis.window=dom.window;globalThis.document=dom.window.document;
- globalThis.CustomEvent=dom.window.CustomEvent;
- const host=document.querySelector('#host'),canvas=document.querySelector('canvas');
+ const win=new Surface(),host=new Surface(),canvas=new Surface();
+ globalThis.window=win;
+ globalThis.document={body:new Surface(),createElement:()=>new Surface(),getElementById:()=>null};
+ const dispatch=e=>{win.dispatchEvent(e);canvas.dispatchEvent(e);};
  const items=model.furniture.map(f=>({visible:true,...f}));
  const groups=new Map(items.map(f=>[f.id,new T.Group()]));
  const brain=makeDogBrain(model,items);brain.setLivingRoom({hour:10});
- let pt={x:840,y:340,yaw:0};
+ let pt={x:760,y:400,yaw:0};
  const fpv={active,get playOwner(){return this.active?{...pt}:null},displayPoint:pt,
  placeOwner(p){if(!this.active)return false;pt={...p};return true},
  setActive(v){this.active=v},setDisplayAvatar(){},setPlayActor(a){this.actor=a}};
@@ -28,11 +34,10 @@ function world(active=true){
  const lean=W.installWindowLean({T,host,canvas,camera,controls,fpv,groups,cx:0,cy:0,M:model,getItems:()=>items,
  built:{geometry:g,setSash(){},meshes:[],sashes:[]},spec,getBrain:()=>brain,toast(){}});
  const step=s=>{for(let i=0;i<Math.ceil(s*30);i++){brain.update(1/30);lean.tick(1/30);lean.render();}};
- function pointer(type,id,x,y,primary=true){const e=new dom.window.MouseEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,button:0});
- Object.defineProperties(e,{pointerId:{value:id},isPrimary:{value:primary},pointerType:{value:'touch'}});canvas.dispatchEvent(e);}
- return {lean,fpv,brain,groups,items,step,pointer,canvas,camera,orbit,get pt(){return pt}};
+ function pointer(type,id,x,y,primary=true){dispatch({type,pointerId:id,clientX:x,clientY:y,isPrimary:primary,button:0,preventDefault(){},stopPropagation(){}});}
+ return {lean,fpv,brain,groups,items,step,pointer,canvas,camera,controls,window:win,orbit,get pt(){return pt}};
 }
-test('chair visibility follows furniture settings and replacement groups in both views',()=>{
+test('chair visibility follows furniture settings and replacement groups in both views',{skip},()=>{
  for(const active of [true,false]){
  const w=world(active);w.items.find(f=>f.id==='客廳-3').visible=false;
  w.lean.start(true);w.step(14);
@@ -44,19 +49,19 @@ test('chair visibility follows furniture settings and replacement groups in both
  assert.equal(w.groups.get('客廳-1').visible,false);
  }
 });
-test('drag wheel and manual movement release camera without teleporting',()=>{
+test('drag wheel and manual movement release camera without teleporting',{skip},()=>{
  for(const mode of ['mouse','two','wheel','keys']){
  const w=world();w.lean.start(true);w.step(14);
  if(mode==='mouse'){w.pointer('pointerdown',1,20,20);w.pointer('pointermove',1,60,20);}
  if(mode==='two'){w.pointer('pointerdown',1,20,20);w.pointer('pointerdown',2,60,20,false);}
- if(mode==='wheel')w.canvas.dispatchEvent(new window.WheelEvent('wheel',{bubbles:true}));
- if(mode==='keys')window.dispatchEvent(new window.Event('home3d:walk-manual'));
- assert.equal(w.lean.busy,false,mode);const p={...w.pt};
+ if(mode==='wheel')w.window.dispatchEvent({type:'wheel',target:w.canvas});
+ if(mode==='keys')window.dispatchEvent({type:'home3d:walk-manual'});
+ assert.equal(w.lean.busy,mode!=='keys',mode); if(mode!=='keys')w.lean.cancel();const p={...w.pt};
  w.fpv.placeOwner({x:p.x+30,y:p.y,yaw:1});w.step(10);
  assert.equal(w.pt.x,p.x+30);assert.equal(w.groups.get('客廳-1').visible,true);
  }
 });
-test('drawn owner follows sequence and dogs keep clearance',()=>{
+test('drawn owner follows sequence and dogs keep clearance',{skip},()=>{
  const w=world();w.lean.start(true);
  for(let i=0;i<600;i++){
  w.step(1/30);
@@ -68,15 +73,52 @@ test('drawn owner follows sequence and dogs keep clearance',()=>{
  assert.ok(Math.hypot(d.x-p.x,d.y-p.y)>=28,d.id+' clearance');
  }
 });
-test('exit walk mode immediately releases shot and chairs',()=>{
+test('exit walk mode immediately releases shot and chairs',{skip},()=>{
  const w=world();w.lean.start(true);w.step(14);w.fpv.setActive(false);w.step(1/30);
  assert.equal(w.lean.busy,false);assert.equal(w.groups.get('客廳-1').visible,true);
  assert.equal(w.groups.get('客廳-3').visible,true);
 });
-test('sofa request takes priority during the first 2.5 seconds',()=>{
+test('sofa request takes priority during the first 2.5 seconds',{skip},()=>{
  const w=world();w.lean.start(true);w.step(.5);
  const request=w.brain.requestSofa('狗-2');assert.ok(request);
  w.step(2);assert.equal(w.brain.ownsMove?.(null),false);
  assert.notEqual(w.brain.poses.find(p=>p.id==='狗-2').state,'sit');
  w.lean.cancel();
+});
+test('camera steering keeps the visit and releases only the picture',{skip},()=>{
+ for(const active of [true,false]){
+ const w=world(active);w.lean.start(true);w.step(14);
+ w.window.dispatchEvent({type:'pointerdown',target:w.canvas,pointerId:1,clientX:10,clientY:10});
+ w.window.dispatchEvent({type:'pointermove',target:w.canvas,pointerId:1,clientX:40,clientY:10});
+ w.step(.1);assert.equal(w.lean.busy,true);
+ assert.equal(w.fpv.actor.ownShot,false);assert.equal(w.groups.get('客廳-1').visible,true);
+ }
+});
+test('drawn clearance through opening and closing',{skip},()=>{
+ const w=world();
+ for(const [id,along] of [['狗-1',60],['狗-2',240]]){
+ const token={soft:true};w.brain.playHold(id,0,'stand',false,token);
+ w.brain.playCarry(token,g.plan(along,400));
+ }
+ w.lean.start(true);
+ for(let i=0;i<1000;i++){
+ if(i===500)w.lean.close();
+ w.step(1/30);
+ if(!w.lean.busy)break;
+ const p=w.pt;
+ for(const d of w.brain.poses)assert.ok(Math.hypot(d.x-p.x,d.y-p.y)>=28,w.lean.phase+' '+d.id+' '+JSON.stringify({p,d}));
+ }
+});
+test('plain window switches to overview camera and keeps its target',{skip},()=>{
+ const w=world();w.camera.position.set(700,170,500);w.controls.target.set(0,0,0);
+ w.lean.start(false);assert.equal(w.fpv.active,false);
+ const c=w.camera.position.clone(),t=w.controls.target.clone();
+ assert.notDeepEqual(c.toArray(),[700,170,500]);
+ w.step(14);w.lean.close();w.step(20);
+ assert.deepEqual(w.camera.position.toArray(),c.toArray());
+ assert.deepEqual(w.controls.target.toArray(),t.toArray());
+});
+test('new walk or scene ends visit without replacing its route',{skip},()=>{
+ const w=world();w.lean.start(true);w.step(14);
+ w.fpv.playBlocked=true;w.step(.1);assert.equal(w.lean.busy,false);
 });

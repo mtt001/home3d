@@ -13,16 +13,27 @@ const ramp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 
 /** g: windowGeometry. brain(): the dog brain. groups: id → dog rig. */
 export function createWindowTogether({T,g,brain,groups,cx,cy}){
-  const dogs=[],leaving=[];
+  const dogs=[],leaving=[],waiting=[];
   let clock=0,next=3,turn=0,stroke=null,on=false;
   const top=new T.Vector3(),target=new T.Vector3(),box=new T.Box3();
   const hand={side:'R',target,weight:0,style:'rest'};
   const spot=p=>g.plan(p.along,p.inset);
   const outward=Math.atan2(-g.ny,-g.nx);
+  function stage(){
+    const b=brain();if(!b)return;
+    for(const [id,along] of [['狗-1',-50],['狗-2',330]]){
+      if(b.isSofaRequested?.(id))continue;
+      const at=b.playPoint(spot({along,inset:185})),token={soft:true};
+      if(at&&b.playMove(id,at,85,token))waiting.push({id,token});
+    }
+  }
+  function ready(){const b=brain();return waiting.every(({id,token})=>!b?.ownsMove(token)||b.poses.some(p=>p.id===id&&p.playArrived&&p.speed<1));}
+  function clearWaiting(){const b=brain();for(const {token} of waiting.splice(0))b?.playEnd(token);}
   function begin(){
     const b=brain();if(!b)return false;
-    end(true);on=true;clock=0;next=3;turn=0;stroke=null;
+    clearWaiting();end(true);on=true;clock=0;next=3;turn=0;stroke=null;
     for(const place of PLACES){
+      if(b.isSofaRequested?.(place.id))continue;
       const token={soft:true},entry=b.playPoint(spot({along:place.from.along,inset:150}));
       if(send(b,place,entry,token))dogs.push({place,token,entry,sat:false});
     }
@@ -32,7 +43,7 @@ export function createWindowTogether({T,g,brain,groups,cx,cy}){
   const send=(b,place,entry,token)=>!!entry&&b.playEnter(place.id,entry,[spot(place.from),spot(place)],85,token);
   // Back to open floor on their own feet; `now` hands them straight back to the brain.
   function end(now=false){
-    const b=brain();on=false;stroke=null;
+    clearWaiting();const b=brain();on=false;stroke=null;
     for(const d of dogs.splice(0)){
       if(!b?.ownsMove(d.token))continue;
       // A dog still on its way there is on the grid and can simply be let go.
@@ -96,7 +107,7 @@ export function createWindowTogether({T,g,brain,groups,cx,cy}){
     gesture.bend=w;gesture.lean=0;gesture.look={x:p.x,y:p.y};
     b.playGreet?.(id,{x:standing.x,y:standing.y,height:150});
   }
-  return {begin,end,tick,update,
+  return {stage,ready,begin,end,tick,update,
     get stroking(){return stroke?.d.place.id||null;},get count(){return dogs.length;},get leaving(){return leaving.length;},
     contact:()=>stroke?{id:stroke.d.place.id,target,side:hand.side}:null};
 }

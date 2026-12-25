@@ -59,7 +59,7 @@ export function createInput({ canvas, host, orbitEnabled, onExit, onLook, onTap,
     const k = e.key.toLowerCase();
     if (k === 'escape') { prevent(e); onExit?.(); return; }
     if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) {
-      prevent(e); keys.add(k); update(); onManual?.();
+      prevent(e); keys.add(k); update(); onManual?.('move');
     }
   }
   function keyup(e) { keys.delete(e.key.toLowerCase()); update(); }
@@ -78,7 +78,7 @@ export function createInput({ canvas, host, orbitEnabled, onExit, onLook, onTap,
       if (isJoy) joyId = e.pointerId; else lookJoyId = e.pointerId;
       const r = area.getBoundingClientRect(), center = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       if (isJoy) joyCenter = center; else lookJoyCenter = center;
-      onManual?.();
+      onManual?.(isJoy ? 'move' : 'look');
       pointers.set(e.pointerId, { type: isJoy ? 'joy' : 'movejoy', x:e.clientX, y:e.clientY }); setJoy(e.clientX, e.clientY, isJoy); return;
     }
     if (!isJoy) { pointers.set(e.pointerId, { type: 'look', x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY }); }
@@ -89,7 +89,7 @@ export function createInput({ canvas, host, orbitEnabled, onExit, onLook, onTap,
     const dx = x - center.x, dy = y - center.y, max = Math.min(43, Math.max(1, (area.clientWidth - activeKnob.clientWidth) / 2)), len = Math.hypot(dx, dy), scale = len > max ? max / len : 1, value={x:dx*scale/max,y:-dy*scale/max};
     if (left) { joy=value; knob.style.transform = `translate(${dx * scale}px,${dy * scale}px)`; }
     else { lookJoy=value; lookKnob.style.transform = `translate(${dx * scale}px,${dy * scale}px)`; }
-    update(); if (Math.abs(value.x) + Math.abs(value.y) > .12) onManual?.();
+    update(); if (Math.abs(value.x) + Math.abs(value.y) > .12) onManual?.(left ? 'move' : 'look');
   }
   function pointermove(e) {
     const p = pointers.get(e.pointerId); if (!active || !p) return;
