@@ -116,7 +116,7 @@ function run(w,from,seconds,each){
 test('the night: to the window, ten seconds counted, fireworks, then bed',()=>{
   const w=world(),said=[];
   w.show.tick(.05,eve('23:50:00'));
-  assert.deepEqual(w.log,['together']);assert.equal(w.show.awake,true);
+  assert.deepEqual(w.log,['light:night','together']);assert.equal(w.show.awake,true);
   assert.equal(w.drawn.size,0,'nothing drawn before midnight');
   run(w,eve('23:59:49'),12,()=>{const t=w.signs[0]?.textContent;if(t&&said.at(-1)!==t)said.push(t);});
   assert.deepEqual(said,['10','9','8','7','6','5','4','3','2','1','新年快樂']);
@@ -124,7 +124,7 @@ test('the night: to the window, ten seconds counted, fireworks, then bed',()=>{
   assert.equal(w.drawn.size,2,'two draw calls at most');
   run(w,first('00:04:58'),4);
   assert.equal(w.show.mode,null);assert.equal(w.drawn.size,0);assert.equal(w.signs.length,0);
-  assert.deepEqual(w.log,['together','close','active:true','scene:sleep']);
+  assert.deepEqual(w.log,['light:night','together','light:day','close','active:true','scene:sleep']);
   assert.equal(w.daylight.period,'day');
 });
 test('opened at 00:02 the fireworks are already going, with no backlog; at 00:30 there is nothing',()=>{
@@ -140,7 +140,7 @@ test('what the user asked for is not interrupted: the sky still shows, he stays 
   for(const opts of [{scene:'read'},{busy:true},{requested:true,scene:'tv'}]){
     const w=world(opts);
     run(w,eve('23:59:55'),15);
-    assert.deepEqual(w.log,[]);assert.equal(w.drawn.size,2);assert.equal(w.show.awake,false);
+    assert.deepEqual(w.log,['light:night']);assert.equal(w.drawn.size,2);assert.equal(w.show.awake,false);
   }
 });
 test('a requested show leaves an ongoing activity alone',()=>{
@@ -158,7 +158,7 @@ test('jumping over midnight skips missed launches and a late opening does not ga
   assert.ok(w.show.works.slots.filter(s=>s.on).length<=1);
   w.show.tick(.05,first('00:10:00'));
   assert.equal(w.show.mode,null);assert.equal(w.drawn.size,0);
-  assert.deepEqual(w.log,[]);
+  assert.deepEqual(w.log,['light:night','light:day']);
 });
 test('a cancelled command cannot start after its module arrives',async()=>{
   let resolve,plays=0;
@@ -209,6 +209,13 @@ test('停止 restores at once; from the overview the camera goes back',()=>{
   assert.equal(w.drawn.size,0);
   assert.deepEqual([w.camera.position,w.controls.target],[new V(4,5,6),new V(1,2,3)]);
   assert.equal(w.daylight.period,'day');
+});
+test('the festival camera widens only at the window and restores its field of view',()=>{
+  const w=world();w.camera.fov=45;let updates=0;
+  w.camera.updateProjectionMatrix=()=>updates++;
+  w.show.tick(.05,eve('23:50:00'));
+  w.show.render();assert.equal(w.camera.fov,65);
+  w.show.stop();assert.equal(w.camera.fov,45);assert.equal(updates,2);
 });
 test('taken back indoors during the show, he is left alone',()=>{
   const w=world({scene:'desk'});

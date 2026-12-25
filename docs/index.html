@@ -1031,6 +1031,7 @@ import { createToonMode } from './toon.js';
 import {installSolar} from './solar_preview.js';
 import {createRoomLamps} from './room_lamps.js';
 import { createDaylight } from './daylight.js';
+import {setFestivalNight} from './world/layers/night_clock.js';
 import {installSeasons} from './seasons_home.js';
 import {createNewYearGate} from './new_year_clock.js';
 import {buildTrees} from './trees.js';
@@ -3381,7 +3382,7 @@ globalThis.__windowLean=windowLean;   // debug / screenshot hook
 // 跨年守夜: nothing is fetched or drawn except on New Year's Eve, or after 「放煙火」.
 if(livingSlider){
   newYear=createNewYearGate({load:()=>import('./new_year_show.js'),make:m=>m.createNewYearShow({T:THREE,scene,camera,controls,cx,cy,
-    g:livingSlider.geometry,host:document.getElementById('stage'),fpv,windowLean:()=>windowLean,daylight,
+    g:livingSlider.geometry,host:document.getElementById('stage'),fpv,windowLean:()=>windowLean,daylight,setFestivalNight,
     busy:()=>!!(care?.care.active||care?.bath.bath.leaving||games?.active||play.game.phase||fpv.workoutState||travelBrain||towerMode||cinema?.active||
       xrSession.isPresenting()||document.getElementById('stage').dataset.dogToys||document.body.matches('.journey-active,.street-mode'))})});
   document.getElementById('stage').homeFireworks=()=>command('fireworks','放煙火',ticket=>newYear.play(ticket),'fireworks');
@@ -3522,6 +3523,7 @@ function loop(now=0, frame=null) {
   syncEntryGlass();
   if(!cinema?.active)ownerCamera?.update(dt);
   if (!fpv?.active && !xrSession.isPresenting() && controls.enabled) controls.update();
+  newYear?.render();
   if(cinema?.active)cinema.frame(dt);else ownerCamera?.project(dt);
   // Programmatic camera moves do not fire OrbitControls.start. Keep the
   // opening 4F orbit a cutaway even after a small drag or pinch.

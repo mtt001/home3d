@@ -62,6 +62,7 @@ export function createNewYearGate({load,make,clock=()=>Date.now()+shift}){
   let show=null,age=1,first=false;
   const need=demand(async()=>{const m=await load();if(!m)return null;show=make(m);first=!!show;return show;});
   return {
+    render(){show?.render?.();},
     tick(dt){
       if(show&&(first||show.needsTick)){first=false;show.tick(dt,clock());return;}
       if((age+=dt)<1)return;

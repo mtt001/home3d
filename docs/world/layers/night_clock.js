@@ -2,7 +2,7 @@
 import * as dusk from './dusk.js';
 export const windowCoverage={value:0}, signPower={value:0};
 const listeners=new Set();
-let journey=null,preview=null, preset='default', current;
+let journey=null,preview=null, override=null, preset='default', current;
 export function nightSchedule(period,minute){
   const evening=period==='dusk'||period==='night';
   const hour=minute/60+(minute<720?24:0);
@@ -13,8 +13,8 @@ export function nightSchedule(period,minute){
     lit:(building,face,floor,pane)=>(dusk.hash01?.(building,face,floor,pane)??1)<coverage});
 }
 function update(){
-  const period=journey??preview?.period??preset;
-  const minute=(journey?null:preview?.minute)??({morning:420,day:720,dusk:1080,night:1260}[period]??720);
+  const period=journey??override??preview?.period??preset;
+  const minute=override&&!journey?0:(journey?null:preview?.minute)??({morning:420,day:720,dusk:1080,night:1260}[period]??720);
   if(current?.period===period&&current.minute===minute)return;
   current=nightSchedule(period,minute);
   windowCoverage.value=current.coverage;
@@ -25,9 +25,15 @@ update();
 export function onWindowLights(fn){
   listeners.add(fn);fn(current);return ()=>listeners.delete(fn);
 }
+let savedSolar=null;
 export let solarSky=null;
+export function setFestivalNight(on){
+  if(on&&!override){savedSolar=solarSky;solarSky=null;override='night';}
+  else if(!on&&override){override=null;solarSky=savedSolar;savedSolar=null;}
+  update();
+}
 export function setSolarClock(light){
-  solarSky=light;
+  if(override)savedSolar=light;else solarSky=light;
   preview=light?{minute:light.minute,period:light.elevation<-6?'night':
     light.elevation<4?(light.minute<720?'morning':'dusk'):'day'}:null;
   update();
