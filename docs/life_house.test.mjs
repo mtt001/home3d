@@ -11,7 +11,10 @@ import { createLife } from './owner_life.js';
 
 const M = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
 const nav = createNav(M, () => M.furniture);
-const job = () => houseStation('vacuum', M.furniture, nav, { x: 700, y: 300 });
+// The station search is expensive. Each consumer gets its own scene because
+// life can mutate it (including splicing the path when moving the owner).
+const vacuumStation = houseStation('vacuum', M.furniture, nav, { x: 700, y: 300 });
+const job = () => structuredClone(vacuumStation);
 
 test('the vacuum comes off the balcony wall, sweeps open floor only, and goes back', () => {
   const s = job();
