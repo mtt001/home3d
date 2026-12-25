@@ -92,6 +92,7 @@ const actions=[
   ['putdown','放下',/^(?:把)?(?:(?:牠|她)?放(?:下|下來)|放(?:牠|她)下來?|put (?:her |him )?down)$/],
   ['lap','抱著坐沙發',/^抱著?(?:去)?坐(?:沙發|下來?)$/],
   ['together','一起看窗外',/^(?:一起|(?:陪|跟|和)(?:狗狗?|牠們))(?:去)?看(?:看)?(?:窗外(?:面)?|外面)(?:的?風景)?$/],
+  ['fireworks','放煙火',/^(?:(?:來)?(?:放(?:一?下)?|看)?煙火|放煙火|跨年(?:倒數|煙火)?|倒數跨年|fireworks)$/],
   ['wipe','擦腳',/^(?:擦(?:擦)?(?:腳腳?|腳掌|爪子?)|wipe (?:the )?paws?)$/],
   ['bath','洗澡',/^(?:(?:去)?洗(?:個|一下|一洗)?澡|洗香香|洗白白|(?:take )?(?:a )?bath|wash)$/],
   ['dry','吹毛',/^(?:吹(?:一?吹)?(?:毛毛?|乾|身體)|吹乾(?:毛毛?|身體)|(?:把)?毛(?:毛)?吹乾|blow ?dry|dry)$/],
@@ -223,7 +224,7 @@ export function parse(text,choice){
     if(kind==='getdown'){kind='call';verb='下來';dog??=2;}        // calling her is what brings her down
     if(!matches&&kind==='sit'&&/^(?:爸爸|主人)/.test(clean(raw))){kind='tv';verb='主人坐下看電視';}
     if(kind==='stop'){steps.push({kind,label:verb});continue;}
-    if(['tv','workout','rest','stop','off','on','brew','wash','balcony','crouch','stand','window','outfit','life','break','coach','area',...scenes,...OWN_MORE].includes(kind)){
+    if(['tv','workout','rest','stop','off','on','brew','wash','balcony','crouch','stand','window','outfit','life','break','coach','area','fireworks',...scenes,...OWN_MORE].includes(kind)){
       if(matches)return {error:'這個動作不適用於狗狗'};
       steps.push(['window','outfit','coach','area'].includes(kind)?{kind,label:verb,value:action[3]}:{kind,label:verb});continue;
     }

@@ -295,7 +295,8 @@ export function installMenu(ctx,controls,project){
       if(Object.keys(storedPlaces()).length)row('固定鏡頭還原預設',()=>{fpv.restoreViews();stage.homeNotice?.('固定鏡頭已還原');close();});
     }
     if(tab==='more'){row('停止所有活動',stop);
-      const now=homeSeasons();if(now)row('季節佈置：'+SEASONS.find(c=>c[0]===now.choice)[1],seasonList);}
+      const now=homeSeasons();if(now)row('季節佈置：'+SEASONS.find(c=>c[0]===now.choice)[1],seasonList);
+      row('放煙火',()=>{close();send('放煙火');});}
     if(tab==='more')row('可以這樣說',()=>{close();window.dispatchEvent(new Event('home3d:say-list'));});
     if(!item||item.owner)for(const [label,s] of links[tab]||[])shortcut(label,s);
     if(tab==='more'){

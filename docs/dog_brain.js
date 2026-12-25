@@ -1367,7 +1367,7 @@ export function makeDogBrain(model, items, options={}) {
     if(!dark){family.home(null,null);return;}
     // Called over and then left alone for about a minute: she goes back to bed by herself.
     for(const a of agents){
-      if(!a.play||a.play.life||room.busy||a.pathIndex<a.path.length){a.calm=null;continue;}
+      if(!a.play||a.play.life||room.busy||room.awake||a.pathIndex<a.path.length){a.calm=null;continue;}
       if(a.calm?.play!==a.play)a.calm={play:a.play,at:a.clock};
       else if(a.clock-a.calm.at>60)playEnd(a.play);
     }

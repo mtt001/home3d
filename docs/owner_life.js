@@ -15,6 +15,7 @@ import {seatPose} from './fpv_seats.js';
 import {wallFraction} from './fpv_orbit.js';
 import {IDLE_START} from './owner_wander.js';
 import {heldAtEdge} from './life_night.js';
+import {nightRow,phaseOf,shift} from './new_year_clock.js';
 
 export const day = [
   [5.5,'read','晨讀 Quiet reading'], [6,'coffee','沖咖啡 Making coffee'], [8,'read','讀早報 Morning news'],
@@ -36,7 +37,7 @@ export function storyAt(ms=Date.now()){
  const date=new Date(ms+8*3600000),hour=date.getUTCHours()+date.getUTCMinutes()/60;
  const today=edited(storyDay,ms);   // 今天的安排
  // Before the first row it is still last night: today's edits do not reach back into it.
- return today.findLast(row=>hour>=row[0])||storyDay.at(-1);
+ return nightRow(ms,today.findLast(row=>hour>=row[0])||storyDay.at(-1));   // 跨年守夜: up past midnight
 }
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const ease=t=>t*t*(3-2*t);
@@ -161,7 +162,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   const once=row=>HOUSE[row[1]]?.once||row.asked&&(isHouse(row[1])||!PASTIME.has(row[1])&&under(row)[1]==='sleep');
   function pick(){
     if(asked)return asked;
-    const row=replay===null&&wander?.row||select(time());
+    // On New Year's Eve night the timetable comes before anything of his own.
+    const own=replay===null&&wander?.row;
+    const row=own&&!(select===storyAt&&phaseOf(time()+shift))?own:select(time());
     if(replay!==null||select!==storyAt)return row;
     // A chore already done today, or washing in the rain: he does not set out on it.
     const chore=once(row);

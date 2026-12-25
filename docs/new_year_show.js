@@ -1,0 +1,340 @@
+// 跨年守夜: fireworks seen through the living-room window, their sound, and what the household does.
+// Fetched only on New Year's Eve or after 「放煙火」. Plan cm; scene = (x-cx, height, y-cy).
+// He and the dogs are moved only through the page's own public functions (一起看窗外, startScene).
+import {LIVE,phaseOf,sinceMidnight,newYearNight} from './new_year_clock.js';
+import {quietHours} from './jrt_voice.js';
+import {jrtVoiceOn} from './room_rain_audio.js';
+import {load} from './adaptive_load.js';
+
+export const DEMO={countdown:10,length:65};
+export const RISE=1.2,SLOTS=6,SPARKS=120,POOL=SLOTS*SPARKS+SLOTS;   // the sparks, then one point per rising shell
+export const perBurst=strain=>[SPARKS,80,48][strain]??48;
+const COLOURS=[[1,.82,.38],[1,.36,.3],[.42,.72,1],[.55,1,.6],[.86,.52,1],[1,.96,.9]];
+const rand=(k,n)=>{const v=Math.sin(k*127.1+n*311.7)*43758.5453;return v-Math.floor(v);};
+
+/**
+ * Launch time (s from midnight) of shell k; its burst is RISE later, the first one at 00:00.
+ * Bursts are never closer than .5 s, so no second holds more than three flashes.
+ */
+export function launchAt(k,length,calm=false){
+  if(calm)return -RISE+k*1.8;
+  const finale=length-15,gap=.95,n=Math.floor(finale/gap);
+  if(k<n)return -RISE+k*gap+(k?rand(k,1)*.3:0);
+  return -RISE+n*gap+.3+(k-n)*.6;
+}
+export const lastLaunch=length=>length-3-RISE;
+
+/** The one place the quiet hours give way (owner 12/25): the fireworks, on New Year's night. */
+export const fireworksMaySound=ms=>!quietHours(new Date(ms))||newYearNight(ms);
+
+export function createFireworkSound({win=globalThis.window,doc=globalThis.document,now=()=>Date.now()}={}){
+  let ctx=null,out=null,noise=null,muted=false;
+  const live=new Set();
+  const unlock=()=>{
+    const AC=win?.AudioContext||win?.webkitAudioContext;if(!AC)return;
+    try{
+      if(!ctx){
+        ctx=new AC();
+        out=ctx.createGain();out.gain.value=.5;
+        // Many bursts at once are held under full scale.
+        const press=ctx.createDynamicsCompressor();
+        press.threshold.value=-18;press.ratio.value=12;press.attack.value=.003;
+        out.connect(press).connect(ctx.destination);
+        noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
+        const d=noise.getChannelData(0);
+        for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+      }
+      if(ctx.state!=='running')ctx.resume?.()?.catch?.(()=>{});
+    }catch{ctx=null;}
+  };
+  const silence=()=>{for(const node of live){try{node.stop();}catch{}}live.clear();};
+  const gestures=['pointerup','touchend','click','keydown'];
+  const hidden=()=>{if(doc?.hidden)silence();};
+  const onMute=()=>{muted=true;silence();};
+  for(const type of gestures)doc?.addEventListener?.(type,unlock,true);
+  doc?.addEventListener?.('visibilitychange',hidden);
+  win?.addEventListener?.('mute',onMute);
+  if(win?.navigator?.userActivation?.hasBeenActive)unlock();
+  const allowed=()=>!muted&&!doc?.hidden&&jrtVoiceOn(doc)&&fireworksMaySound(now())&&ctx?.state==='running';
+  function voice(source,at,peak,attack,length,filter){
+    const gain=ctx.createGain(),t=ctx.currentTime+at;
+    gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(peak,t+attack);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+length);
+    if(filter)source.connect(filter).connect(gain);else source.connect(gain);
+    gain.connect(out);
+    live.add(source);source.onended=()=>live.delete(source);
+    source.start(t);source.stop(t+length+.02);
+  }
+  function tone(type,from,to,at,peak,attack,length){
+    const o=ctx.createOscillator(),t=ctx.currentTime+at;o.type=type;
+    o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+length);
+    voice(o,at,peak,attack,length);
+  }
+  function hiss(type,frequency,at,peak,attack,length){
+    const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter();
+    source.buffer=noise;filter.type=type;filter.frequency.value=frequency;
+    voice(source,at,peak,attack,length,filter);
+  }
+  const play=fn=>{if(!allowed()||live.size>24)return false;fn();return true;};
+  return {
+    silence,
+    tick:()=>play(()=>tone('sine',880,880,0,.07,.01,.09)),
+    launch:()=>play(()=>tone('sine',520,1500,0,.035,.25,RISE)),
+    // The bang arrives after the light, as from across the valley; then the crackle.
+    boom:()=>play(()=>{
+      hiss('lowpass',420,.35,.45,.012,.9);tone('sine',90,38,.35,.3,.01,.6);
+      for(let i=0;i<7;i++)hiss('highpass',3500,.8+i*.07+Math.random()*.04,.06,.003,.035);
+    }),
+    dispose(){
+      silence();
+      for(const type of gestures)doc?.removeEventListener?.(type,unlock,true);
+      doc?.removeEventListener?.('visibilitychange',hidden);
+      win?.removeEventListener?.('mute',onMute);
+      ctx?.close?.();ctx=null;
+    },
+  };
+}
+
+/** Two draw calls at most: one fixed set of points outside, one soft patch of light inside the window. */
+export function createFireworks({T,scene,g,cx,cy,calm=false}){
+  const at=new Float32Array(POOL*3),colour=new Float32Array(POOL*3);
+  const geometry=new T.BufferGeometry();
+  const positions=new T.BufferAttribute(at,3),colours=new T.BufferAttribute(colour,3);
+  geometry.setAttribute('position',positions);geometry.setAttribute('color',colours);
+  const dot=new Uint8Array(16*16*4);
+  for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+    const v=Math.max(0,1-Math.hypot(x-7.5,y-7.5)/7.5);
+    dot.set([255,255,255,Math.round(255*Math.min(1,v*2))],(y*16+x)*4);
+  }
+  const map=new T.DataTexture(dot,16,16);map.needsUpdate=true;
+  const material=new T.PointsMaterial({size:calm?5:6,sizeAttenuation:false,vertexColors:true,map,
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,fog:false});
+  const points=new T.Points(geometry,material);
+  points.name='new-year-fireworks';points.frustumCulled=false;points.renderOrder=-1;
+  points.userData.excludeFromAR=true;points.raycast=()=>{};
+  // Out of the window and across the roofs. The object sits out there, so glass is drawn over it.
+  const origin=g.plan(146,0),away=g.plan(146,-3500),ux=(g.plan(246,0).x-origin.x)/100,uz=(g.plan(246,0).y-origin.y)/100;
+  const out={x:(away.x-origin.x)/3500,z:(away.y-origin.y)/3500};
+  points.position.set(away.x-cx,500,away.y-cy);
+  scene.add(points);
+  let glow=null,glowMap=null;
+  if(!calm){
+    const soft=new Uint8Array(32*32*4);
+    for(let y=0;y<32;y++)for(let x=0;x<32;x++){
+      const v=Math.max(0,1-Math.abs(x-15.5)/15.5)*Math.max(0,1-Math.abs(y-15.5)/15.5);
+      soft.set([255,255,255,Math.round(255*v)],(y*32+x)*4);
+    }
+    glowMap=new T.DataTexture(soft,32,32);glowMap.needsUpdate=true;
+    glow=new T.Mesh(new T.PlaneGeometry(260,200),new T.MeshBasicMaterial({map:glowMap,transparent:true,opacity:0,
+      depthWrite:false,blending:T.AdditiveBlending,fog:false}));
+    const spot=g.plan(130,80);
+    glow.position.set(spot.x-cx,3,spot.y-cy);
+    glow.rotation.set(-Math.PI/2,0,-Math.atan2(uz,ux));
+    glow.name='new-year-glow';glow.userData.excludeFromAR=true;glow.raycast=()=>{};
+    scene.add(glow);
+  }
+  // Fixed directions, spread evenly over a ball.
+  const dirs=new Float32Array(SPARKS*3);
+  for(let i=0;i<SPARKS;i++){
+    // Scrambled, so that the first 48 of them are still a whole ball.
+    const j=(i*47)%SPARKS,y=1-2*(j+.5)/SPARKS,r=Math.sqrt(1-y*y),a=j*2.399963;
+    dirs.set([r*Math.cos(a),y,r*Math.sin(a)],i*3);
+  }
+  const slots=Array.from({length:SLOTS},()=>({on:false,t:0,x:0,y:0,z:0,c:0,r:0,n:0,burst:false}));
+  const LIFE=calm?3.6:2.1;
+  let next=0,glowAge=9;
+  at.fill(0);
+  function launch(k,age=0){
+    const s=slots[next++%SLOTS];
+    const side=(rand(k,2)-.5)*1900,depth=(rand(k,3)-.5)*900,height=420+rand(k,4)*520;
+    s.on=true;s.burst=false;s.t=age;s.c=Math.floor(rand(k,5)*COLOURS.length);
+    s.r=(calm?190:210)+rand(k,6)*130;s.n=perBurst(load.strain);
+    s.x=ux*side+out.x*depth;s.z=uz*side+out.z*depth;s.y=height-500;
+  }
+  function step(dt,onBurst){
+    glowAge+=dt;
+    for(let j=0;j<SLOTS;j++){
+      const s=slots[j],shell=SLOTS*SPARKS+j;
+      if(!s.on)continue;
+      s.t+=dt;
+      const a=s.t-RISE,[r,gr,b]=COLOURS[s.c];
+      if(a<0){
+        const u=s.t/RISE,k=calm?0:.55*u;
+        at[shell*3]=s.x;at[shell*3+1]=s.y-650*(1-u)*(1-u);at[shell*3+2]=s.z;
+        colour[shell*3]=k;colour[shell*3+1]=k*.8;colour[shell*3+2]=k*.55;
+        continue;
+      }
+      colour[shell*3]=colour[shell*3+1]=colour[shell*3+2]=0;
+      if(!s.burst){s.burst=true;glowAge=0;if(glow)glow.material.color.setRGB(r,gr,b);onBurst?.();}
+      const done=a>=LIFE;
+      const spread=s.r*(calm?.55+.45*a/LIFE:1-Math.exp(-3.2*a)),fall=calm?0:38*a*a;
+      const bright=done?0:Math.min(1,a/(calm?.9:.08))*(1-a/LIFE)**(calm?1:1.6);
+      for(let i=0;i<SPARKS;i++){
+        const p=(j*SPARKS+i)*3,v=i<s.n?bright:0,d=i*3;
+        at[p]=s.x+dirs[d]*spread;at[p+1]=s.y+dirs[d+1]*spread-fall;at[p+2]=s.z+dirs[d+2]*spread;
+        colour[p]=r*v;colour[p+1]=gr*v;colour[p+2]=b*v;
+      }
+      if(done)s.on=false;
+    }
+    // Up over a quarter second and slowly out: a tint on the floor, never a flash of the screen.
+    if(glow)glow.material.opacity=.2*Math.min(1,glowAge/.25)*Math.max(0,1-glowAge/1.6);
+    positions.needsUpdate=colours.needsUpdate=true;
+  }
+  return {points,glow,slots,colour,launch,step,
+    dispose(){
+      scene.remove(points);geometry.dispose();material.dispose();map.dispose();
+      if(glow){scene.remove(glow);glow.geometry.dispose();glow.material.dispose();glowMap.dispose();}
+    }};
+}
+
+function createSign(host,doc){
+  const el=doc.createElement('div');el.className='new-year-sign';el.setAttribute('role','status');
+  el.style.cssText='position:absolute;left:50%;top:13%;transform:translateX(-50%);z-index:72;pointer-events:none;'+
+    'white-space:nowrap;text-align:center;font-weight:700;font-family:system-ui;color:#fff3d6;text-shadow:0 2px 14px #000c';
+  host.append(el);
+  let shown='';
+  return {
+    say(text){
+      if(text===shown)return;
+      shown=text;el.textContent=text;el.style.fontSize=text.length<3?'110px':'44px';
+    },
+    remove(){el.remove();},
+  };
+}
+
+const HIS_OWN=[null,undefined,'tv','coffee','sleep','brush'];   // what the timetable has him doing
+const BACK_LABEL='主人 → 回到剛才的事';
+
+/**
+ * ctx: T, scene, host, camera, controls, cx, cy, g (window geometry), fpv, windowLean(), daylight,
+ * busy() → the user has something of their own going (a walk, a game, care, a workout …).
+ */
+export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.window,
+  calm=()=>!!win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,now=()=>Date.now(),
+  sound=createFireworkSound({win,doc,now})}={}){
+  const {fpv,host}=ctx;
+  let mode=null,t=0,k=0,works=null,sign=null,ticket=null,before=null,period=null,second=null;
+  let gathered=false,arrived=false,request=null,waited=0,tookOver=false,framed=false,retry=0,ending=null,touched=-1e9,clock=0;
+  const note=()=>{touched=clock;};
+  for(const type of ['pointerdown','keydown'])win?.addEventListener?.(type,note,{capture:true,passive:true});
+  const lean=()=>ctx.windowLean?.();
+  const length=()=>mode==='live'?LIVE.length:DEMO.length;
+
+  function begin(next){
+    mode=next;k=0;second=null;framed=gathered=arrived=tookOver=false;retry=0;ending=null;
+    sign??=createSign(host,doc);
+  }
+  // He goes to the window and the dogs come to his feet: the page's own 一起看窗外.
+  function gather(){
+    if(!lean()||lean().busy||!host.homeTogether)return;
+    request=host.homeTogether();
+    gathered=request?.state!=='fail';arrived=false;waited=0;
+  }
+  function frame(){
+    const {g,camera,controls,cx,cy}=ctx,eye=g.plan(268,235),aim=g.plan(140,0);
+    camera.position.set(eye.x-cx,185,eye.y-cy);controls.target.set(aim.x-cx,168,aim.y-cy);controls.update();
+    framed=true;
+  }
+  function quietPicture(){
+    works?.dispose();works=null;sign?.remove();sign=null;sound.silence();
+    if(period!==null){ctx.daylight?.setPeriod(period);period=null;}
+  }
+  // The page's own 關窗, once he is at the sill: pressed any earlier the button would open it again.
+  const closeWindow=()=>{if(lean()?.phase==='look')host.querySelector('.window-lean button')?.click();};
+  /** The show is over or stopped: the lights as they were, the window shut, then back to before (or to bed). */
+  function finish(){
+    const was=mode;mode=null;
+    quietPicture();
+    // Not yet begun or still on his way: that request is taken back.
+    if(request?.state==='running')request.cancel?.();
+    request=null;
+    if(gathered&&!tookOver&&!fpv.active){ending={was,before,age:0};closeWindow();}
+    before=null;
+    const done=ticket;ticket=null;done?.done?.();
+  }
+  function restore({was,before:b}){
+    ending=null;
+    if(was==='live'){
+      fpv.setActive(true,{avatar:true});fpv.startScene?.('sleep','主人 → 熄燈睡覺');return;
+    }
+    if(!b)return;
+    if(b.active){fpv.setActive(true,{avatar:true});if(b.scene)fpv.startScene?.(b.scene,BACK_LABEL);return;}
+    ctx.camera.position.copy(b.eye);ctx.controls.target.copy(b.target);
+    ctx.controls.autoRotate=b.turning;ctx.controls.update();
+  }
+
+  function play(request){
+    if(mode){request?.done?.();return;}
+    if(doc?.body?.classList?.contains('journey-active')){request?.fail?.('主人正在外面，回家後再放煙火');return;}
+    ending=null;
+    before={active:fpv.active,scene:fpv.ownerScene,eye:ctx.camera.position.clone(),
+      target:ctx.controls.target.clone(),turning:ctx.controls.autoRotate};
+    begin('demo');t=-DEMO.countdown;ticket=request??null;
+    if(ticket)ticket.stop=()=>{if(mode==='demo')finish();};
+    // By day the page's own night light, for the length of the show.
+    if(!quietHours(new Date(now()))&&ctx.daylight){period=ctx.daylight.period;ctx.daylight.setPeriod('night');}
+    gather();
+  }
+
+  function tick(dt,ms){
+    clock+=dt;
+    if(ending){
+      if(!lean()?.busy)restore(ending);
+      else if((ending.age+=dt)>40)ending=null;
+      else closeWindow();   // still on his way when it ended: asked again once he is there
+    }
+    if(mode!=='demo'){
+      const phase=phaseOf(ms),on=phase==='gather'||phase==='count'||phase==='fireworks';
+      if(on&&mode!=='live'){begin('live');before=null;}
+      else if(!on&&mode==='live'){finish();return;}
+      if(mode!=='live')return;
+      t=sinceMidnight(ms);
+    }else{
+      t+=Math.min(dt,.5);
+      if(t>=DEMO.length){finish();return;}
+    }
+    // Indoors again, or out of the door: the user wants him elsewhere, and he is left there.
+    // The page starts him a picture or two after it is asked, so wait to see him set off first.
+    if(gathered&&lean()?.busy)arrived=true;
+    else if(gathered&&arrived&&(fpv.active||doc?.body?.classList?.contains('journey-active'))){gathered=false;tookOver=true;}
+    else if(gathered&&!arrived&&(waited+=dt)>5)gathered=false;
+    if(mode==='live'&&!gathered&&!tookOver&&(retry-=dt)<=0){
+      retry=2;
+      if(clock-touched>15&&HIS_OWN.includes(fpv.ownerScene)&&!ctx.busy?.())gather();
+    }
+    if(gathered&&!framed&&lean()?.phase==='look')frame();
+    const whole=Math.floor(t);
+    if(t<-LIVE.countdown){sign.say('');return;}
+    if(t<0){
+      sign.say(String(-whole));
+      if(whole!==second){second=whole;sound.tick();}
+      return;
+    }
+    sign.say(mode==='live'||t<DEMO.length-5?'新年快樂':'');
+    const still=calm();
+    if(!works){
+      works=createFireworks({T:ctx.T,scene:ctx.scene,g:ctx.g,cx:ctx.cx,cy:ctx.cy,calm:still});
+      // Opened part way through: from the next shell on, none of the missed ones.
+      k=0;while(launchAt(k,length(),still)<t-RISE)k++;
+    }
+    // A jump of the clock is skipped over, never fired off all at once.
+    while(launchAt(k,length(),still)<t-1)k++;
+    const due=launchAt(k,length(),still);
+    if(due<=t&&due<=lastLaunch(length())){works.launch(k++,Math.max(0,t-due));sound.launch();}
+    works.step(Math.min(dt,.1),sound.boom);
+  }
+
+  return {
+    tick,play,
+    stop(){if(mode)finish();},
+    /** The dogs stay up: they are not called back to bed. */
+    get awake(){return !!mode&&gathered;},
+    get mode(){return mode;},
+    get time(){return t;},
+    get works(){return works;},
+    dispose(){
+      quietPicture();mode=null;sound.dispose();
+      for(const type of ['pointerdown','keydown'])win?.removeEventListener?.(type,note,{capture:true});
+    },
+  };
+}
