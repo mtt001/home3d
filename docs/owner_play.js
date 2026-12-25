@@ -498,6 +498,33 @@ export function createPlayPose(T,root,parts,legs=null){
           if(thighLimb)resetThigh(thighLimb,thighBase);
           s.error=arms.reachTo(anchor,s.side,opts).error;
         }
+        if(s.supportWrist){
+          // After the elbow has swivelled, swing the palm only by the
+          // remaining wrist excess. Rotate about the contact pad and lift
+          // enough to keep the distal pads above the thigh tangent.
+          at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
+          digits.set(0,1,0).applyQuaternion(s.hand);
+          const angle=digits.angleTo(line), limit=.5;
+          if(angle>limit){
+            const swing=new T.Quaternion().setFromUnitVectors(digits,line);
+            const amount=(1-limit/angle)*s.weight;
+            const turn=new T.Quaternion().identity().slerp(swing,amount);
+            legs.thighTop(s.side==='L'?0:1,tb,0,1);
+            legs.thighTop(s.side==='L'?0:1,tc,0,.65);
+            tb.sub(tc).normalize();
+            const normal=new T.Vector3(0,1,0).addScaledVector(tb,-tb.y).normalize();
+            let lift=0;
+            for(const chain of limb.fingers){
+              if(!chain[2])continue;
+              const offset=chain[2].getWorldPosition(new T.Vector3()).sub(anchor);
+              lift=Math.max(lift,offset.dot(normal)-offset.clone().applyQuaternion(turn).dot(normal));
+            }
+            anchor.addScaledVector(normal,lift);
+            s.hand.premultiply(turn);
+            if(thighLimb)resetThigh(thighLimb,thighBase);
+            s.error=arms.reachTo(anchor,s.side,opts).error;
+          }
+        }
         if(s.thigh&&!s.surface){
           for(let n=0;n<4;n++){
             const delta=seatedPalmY-at(limb.palm,line).y;
