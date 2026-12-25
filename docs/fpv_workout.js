@@ -228,6 +228,7 @@ function framing(point,yaw,clip,dislike) {
 export function createFormView() {
   let mode='auto', side=0, blend=0, angle=0, turning=0, flat=0, ahead=0;
   let arc=0, split=0, high=0, chosen='', cut=false;
+  let lastView=null, lastOrbit='';
   // The furniture correction: chosen, then eased twice so it starts and ends gently.
   const none=()=>({turn:0,reach:1,rise:0});
   let goal=none(), mid=none(), now=none();
@@ -249,6 +250,7 @@ export function createFormView() {
   function reset(){
     side=blend=flat=ahead=split=high=0;
     chosen=''; goal=none(); mid=none(); now=none();
+    lastView=null; lastOrbit='';
   }
   function setMode(value) {
     if (['auto','side','coach','front','follow'].includes(value)) mode=value;
@@ -256,7 +258,8 @@ export function createFormView() {
   // Where the eye and the point it looks at end up, `lens` being the settled
   // values or the ones on the way there.
   function boom({point,yaw,orbit,clip,aspect},{a,tx,tz,targetY,flat,high,reach,rise,normal,weight}) {
-    const radius=Math.max(mix(208,mode==='front'?265:174,flat),mix(123,187,flat)/Math.max(.38,aspect))*reach/orbit.scale;
+    const radius=Math.max(mix(208,mode==='front'?265:174,flat),mix(123,187,flat)/Math.max(.38,aspect))*reach*
+      mix(1,Math.max(1,orbit.scale),flat)/orbit.scale;
     const pitch=Math.max(.055,Math.min(1.1,mix(.17+.16*high,.35,flat)+orbit.pitch));
     const r=normal?mix(Math.hypot(normal.dx-normal.targetX,normal.dz-normal.targetZ),radius*Math.cos(pitch),weight):radius*Math.cos(pitch);
     const ray=offset(a,r), origin={x:point.x+tx,y:point.y+tz};
@@ -265,11 +268,13 @@ export function createFormView() {
     const fraction=mix(direct,margin,ease(limit01(weight*6)));
     // A shortened boom must come down with its distance. Keeping the
     // original height puts the lens over his head in a narrow room.
-    const horizontal=radius*Math.cos(pitch)*fraction;
     // Shoulder rolls need the higher view of the hands and shoulders.
-    const rollLift=high*Math.min(105,(1-fraction)*radius*.85);
-    const height=high ? radius*Math.sin(pitch)+rise+rollLift :
-      Math.min(radius*Math.sin(pitch)+rise, horizontal*mix(.48,.72,flat));
+    const autoPitch=mix(.17+.16*high,.35,flat);
+    const horizontal=radius*Math.cos(autoPitch)*fraction;
+    const rollLift=Math.min(105,(1-fraction)*radius*.85);
+    const capped=Math.min(radius*Math.sin(autoPitch)+rise,horizontal*mix(.48,.72,flat));
+    const automatic=mix(capped,radius*Math.sin(autoPitch)+rise+rollLift,high);
+    const height=automatic+radius*(Math.sin(pitch)-Math.sin(autoPitch));
     return {dx:tx+ray.dx*fraction, dz:tz+ray.dz*fraction, y:Math.min(246,targetY+height)};
   }
   // Pick the furniture correction for this move from where the shot will settle.
@@ -315,7 +320,7 @@ export function createFormView() {
     // A boom that is short only by the zoom the viewer chose earlier (orbit.kept) is their choice too.
     const cramped=low && !steered && Math.hypot(normal.dx,normal.dz)*Math.max(1,orbit?.kept??1)<260;
     const active=!!state?.active && (mode!=='follow'||cramped);
-    if (!active && !blend) return normal;
+    if (!active && !blend) { lastView={...normal}; return normal; }
     const elapsed=Math.max(0,Math.min(.1,dt));
     const pose=state?.pose, f=forwardOf(yaw);
     const original=Math.atan2(normal.dx,normal.dz);
@@ -340,7 +345,13 @@ export function createFormView() {
       const floor=state.move==='yoFloor'? .4 : pose.hands.some(h=>h.floor>0) ? limit01((pose.pf+11)/82) : 0;
       const depth=mix(state.move==='hipFront'?(mode==='front'?61:37):state.move==='lunge'?29:state.move==='heelDig'?20:8,79,floor);
       const want=mode==='side'?Math.PI/2:mode==='coach'?3*Math.PI/4:mode==='front'?Math.PI:mix(profile.has(state.move)?1.69:frontal.has(state.move)?2.70:2.10,1.59,floor);
-      jump=!still&&!steered&&crowded({point,yaw,orbit,clip,aspect,boxes:boxes&&standing,origin},original,shortest(side*want-yaw-orbit.yaw-original),f.x*depth,f.y*depth,floor,normal);
+      const path={point,yaw,orbit,clip,aspect,boxes:boxes&&standing,origin};
+      const turn=shortest(side*want-yaw-orbit.yaw-original);
+      const other=turn-Math.sign(turn||1)*2*Math.PI;
+      if (!still&&!steered&&crowded(path,original,turn,f.x*depth,f.y*depth,floor,normal)) {
+        jump=crowded(path,original,other,f.x*depth,f.y*depth,floor,normal);
+        if (!jump) arc=other;
+      }
       if (jump) { flat=floor; ahead=depth; angle=turning=side*want; blend=1; now={...goal}; mid={...goal}; }
     }
     cut=jump;
@@ -351,7 +362,7 @@ export function createFormView() {
       // Use the hands' support, not the rep phase, so breathing and
       // repeated bends of the knees never pump the lens up and down.
       const floor=state.move==='yoFloor'? .4 : pose.hands.some(h=>h.floor>0) ? limit01((pose.pf+11)/82) : 0;
-      if (!steered || fresh) flat=mix(flat,floor,rise);
+      flat=mix(flat,floor,rise);
       // The long split stance advances one shoe 70 cm. Reserve space for
       // its toe above the action bar, even on short landscape viewports.
       // Keep the lens steady through the hold, breath and change of side.
@@ -362,15 +373,13 @@ export function createFormView() {
       const room=longStep ? (mode==='front' ? 61 : 37) : state.move==='lunge' ? 29 : state.move==='heelDig' ? 20 : 8;
       const depth=mix(room,79,floor);
       split=mix(split,longStep&&mode==='front'?1:0,rise);
-      if (!steered || fresh) ahead=mix(ahead,depth,rise);
+      ahead=mix(ahead,depth,rise);
       const profileAngle=profile.has(state.move)?1.69:frontal.has(state.move)?2.70:2.10;
       const want=mode==='side'?Math.PI/2:mode==='coach'?3*Math.PI/4:mode==='front'?Math.PI:mix(profileAngle,1.59,floor);
       // Eased twice: a new move never starts the lens at full speed.
       const sweep=still?1:1-Math.exp(-elapsed*3.5);
-      if (!steered || fresh) {
-        turning=mix(turning,side*want,sweep);
-        angle=mix(angle,turning,sweep);
-      }
+      turning=mix(turning,side*want,sweep);
+      angle=mix(angle,turning,sweep);
     }
     blend=still?Number(active):limit01(blend+elapsed*(active?1/1.55:-1/1.55));
     if (!blend) {reset();return normal;}
@@ -392,7 +401,16 @@ export function createFormView() {
     // While it swings round, the lens stays about chest high; only the settled shot may stand higher.
     const level=mix(mix(normal.y,150,Math.min(1,weight*3)),eye.y,ease(limit01((weight-.7)/.3)));
     const {dx,dz}=eye, y=Math.min(mix(normal.y,eye.y,weight),level);
-    return {dx,dz,y,targetX:tx,targetY,targetZ:tz};
+    const result={dx,dz,y,targetX:tx,targetY,targetZ:tz};
+    const input=[orbit.yaw,orbit.pitch,orbit.scale,orbit.panX,orbit.panY].join();
+    // Limit automatic movement between frames. A changed touch input wins immediately.
+    if(lastView&&!still&&!jump&&input===lastOrbit){
+      const distance=Math.hypot(result.dx-lastView.dx,result.y-lastView.y,result.dz-lastView.dz);
+      const k=distance?Math.min(1,300*elapsed/distance):1;
+      for(const key of Object.keys(result)) result[key]=mix(lastView[key],result[key],k);
+    }
+    lastView={...result};lastOrbit=input;
+    return result;
   }
   return {frame,reset,setMode,get mode(){return mode;},get cut(){return cut;}};
 }

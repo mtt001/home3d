@@ -229,6 +229,12 @@ export function createHUD({ host, getActions = () => ({}) }) {
       #stage[data-fpv-recap="1"]:has(.fpv-hud:not([hidden])) :is(.home-status,.command-stack),
       #stage[data-fpv-workout="1"]:has(.fpv-hud:not([hidden])) :is(.home-status,.command-stack){top:auto;bottom:calc(88px + env(safe-area-inset-bottom));max-width:calc(100% - 206px)}
     }
+    @media(orientation:portrait){
+      #stage[data-fpv-workout="1"] .workout-panel{
+        top:calc(112px + env(safe-area-inset-top));bottom:auto;
+        max-height:calc(100% - 310px - env(safe-area-inset-top));
+      }
+    }
     @media(orientation:landscape) and (max-height:610px){
       #stage[data-fpv-workout="1"] .workout-panel{max-height:calc(100% - 150px - env(safe-area-inset-bottom))}
       #stage[data-fpv-workout="1"] .fpv-orbit{display:flex;top:42%;transform:none;right:max(16px,env(safe-area-inset-right))}

@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import { createFormView } from './fpv_workout.js';
 import { envelope, rateView } from './fpv_workout_view.js';
 import { FITNESS, movePose, makePose } from './avatar_exercise.js';
@@ -10,6 +12,13 @@ const still={yaw:0,pitch:0,scale:1};
 const move=(id,time=0)=>({active:true,move:id,pose:movePose(makePose(),FITNESS.find(m=>m.id===id),time)});
 const shoot=(view,id,extra={})=>view.frame(normal,{state:move(id),dt:1/60,point,origin,yaw,aspect,tan,
   orbit:still,clip:()=>1,...extra});
+
+test('automatic movement stays within 5 cm per frame after touch and across moves',()=>{
+  const probe=fileURLToPath(new URL('./fpv_framing_probe.mjs',import.meta.url));
+  const run=spawnSync(process.execPath,[probe],{encoding:'utf8'});
+  assert.equal(run.status,0,run.stderr);
+  for(const row of JSON.parse(run.stdout)) assert.ok(row.maxJump<=5.000001,JSON.stringify(row));
+});
 const settle=(view,id,extra,frames=300)=>{let v;for(let i=0;i<frames;i++)v=shoot(view,id,extra);return v;};
 const rate=(v,id,boxes)=>{
   const body=envelope(id).points.map(p=>({x:-p.s*Math.cos(yaw)+p.f*Math.sin(yaw),y:p.u,z:-p.s*Math.sin(yaw)-p.f*Math.cos(yaw)}));
@@ -90,6 +99,15 @@ test('a wall-shortened standing shot stays below a steep overhead angle on iPad'
     const distance=Math.hypot(v.dx-v.targetX,v.dz-v.targetZ);
     assert.ok(v.y-v.targetY<=distance*.48+1e-6, 'height over boom '+aspect);
   }
+});
+
+test('viewer pitch remains available when the automatic height is capped',()=>{
+  const measure=pitch=>{
+    const v=settle(createFormView(),'squat',{still:true,clip:()=>.5,orbit:{...still,pitch}},1);
+    const r=Math.hypot(v.dx-v.targetX,v.dz-v.targetZ);
+    return Math.atan2(v.y-v.targetY,r);
+  };
+  assert.ok(measure(.6)>measure(0)+.25);
 });
 
 test('touch rotates the current shot without reselecting it, then cancel and repeat settle',()=>{
