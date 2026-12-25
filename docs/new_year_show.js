@@ -308,7 +308,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     const {camera,cx,cy}=ctx;
     const mix=approaching?0:shotBlend*shotBlend*(3-2*shotBlend);
     const lerp=(a,b)=>a+(b-a)*mix;
-    const wideFov=Math.min(100,2*Math.atan(Math.tan(88*Math.PI/360)*Math.max(1,1.15/(camera.aspect||1)))*180/Math.PI);
+    const wideFov=Math.min(125,2*Math.atan(Math.tan(88*Math.PI/360)*Math.max(1,1.15/(camera.aspect||1)))*180/Math.PI);
     const fov=lerp(wideFov,20);
     if(oldFov===null)oldFov=camera.fov??45;
     // The ordinary camera runs earlier in the frame. Keep the rendered shot
