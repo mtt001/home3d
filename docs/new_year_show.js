@@ -27,7 +27,7 @@ export const lastLaunch=length=>length-3-RISE;
 export const closeShot=t=>t>=8&&Math.floor(t/8)%2===1;
 
 /** The one place the quiet hours give way (owner 12/25): the fireworks, on New Year's night. */
-export const fireworksMaySound=ms=>!quietHours(new Date(ms))||newYearNight(ms);
+export const fireworksMaySound=ms=>newYearNight(ms)&&sinceMidnight(ms)>=0&&sinceMidnight(ms)<LIVE.length;
 
 export function createFireworkSound({win=globalThis.window,doc=globalThis.document,now=()=>Date.now()}={}){
   let ctx=null,out=null,noise=null,muted=false;
@@ -82,7 +82,7 @@ export function createFireworkSound({win=globalThis.window,doc=globalThis.docume
   const play=fn=>{if(!allowed()||live.size>24)return false;fn();return true;};
   return {
     silence,
-    tick:()=>play(()=>tone('sine',880,880,0,.07,.01,.09)),
+    tick:()=>false,
     launch:()=>play(()=>tone('sine',520,1500,0,.035,.25,RISE)),
     // The bang arrives after the light, as from across the valley; then the crackle.
     boom:()=>play(()=>{
@@ -155,7 +155,7 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
     const side=close?((k%3)-1)*3700:-8800+rand(k,2)*11000,depth=(rand(k,3)-.5)*1800,
       height=(close?15100:8600)+rand(k,4)*(close?500:1500);
     s.on=true;s.burst=false;s.t=age;s.c=Math.floor(rand(k,5)*COLOURS.length);
-    s.r=(close?2400:1000)+rand(k,6)*(close?450:400);s.n=perBurst(load.strain);
+    s.r=(close?1300:1000)+rand(k,6)*(close?350:400);s.n=perBurst(load.strain);
     s.x=ux*side+out.x*depth;s.z=uz*side+out.z*depth;s.y=height-9300;
   }
   function step(dt,onBurst){
@@ -261,7 +261,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   function render(){
     if(!mode||!gathered||tookOver||cameraReleased||lean()?.phase!=='look'){unframe();return;}
     const close=closeShot(t),{camera,cx,cy}=ctx,eye=close?closeEye:shotEye,aim=close?closeAim:shotAim;
-    const fov=close?42:65;
+    const fov=close?20:65;
     if(oldFov===null)oldFov=camera.fov??45;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix?.();}
     camera.position.set(eye.x-cx,close?125:90,eye.y-cy);camera.lookAt?.(aim.x-cx,close?472:260,aim.y-cy);
@@ -348,7 +348,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     if(t<-LIVE.countdown){sign.say('');return;}
     if(t<0){
       sign.say(String(-whole));
-      if(whole!==second){second=whole;sound.tick();}
+      if(whole!==second)second=whole;
       return;
     }
     sign.say(mode==='live'||t<DEMO.length-5?'新年快樂':'');

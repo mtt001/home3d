@@ -120,7 +120,7 @@ test('the night: to the window, ten seconds counted, fireworks, then bed',()=>{
   assert.equal(w.drawn.size,0,'nothing drawn before midnight');
   run(w,eve('23:59:49'),12,()=>{const t=w.signs[0]?.textContent;if(t&&said.at(-1)!==t)said.push(t);});
   assert.deepEqual(said,['10','9','8','7','6','5','4','3','2','1','新年快樂']);
-  assert.equal(w.sounds.filter(s=>s==='tick').length,10);
+  assert.equal(w.sounds.filter(s=>s==='tick').length,0);
   assert.equal(w.drawn.size,2,'two draw calls at most');
   run(w,first('00:04:58'),4);
   assert.equal(w.show.mode,null);assert.equal(w.drawn.size,0);assert.equal(w.signs.length,0);
@@ -276,12 +276,13 @@ function speaker({ms,on=true,hidden=false,tap=true}){
 }
 test('the fireworks may sound on New Year’s night; the quiet hours stand for everything else',()=>{
   assert.ok(quietHours(new Date(first('00:01:00'))),'the rule itself is untouched: no barking');
-  assert.ok(newYearNight(first('00:01:00'))&&fireworksMaySound(eve('23:59:55')));
+  assert.ok(newYearNight(first('00:01:00'))&&fireworksMaySound(first('00:01:00')));
+  assert.ok(!fireworksMaySound(eve('23:59:55'))&&!fireworksMaySound(first('00:05:00')));
   assert.ok(!fireworksMaySound(at('2026-12-25T22:00:00')));
   assert.ok(!fireworksMaySound(at('2027-01-01T22:00:00')));
-  assert.ok(fireworksMaySound(at('2026-12-25T14:00:00')));
+  assert.ok(!fireworksMaySound(at('2026-12-25T14:00:00')));
   const loud=speaker({ms:first('00:01:00')});
-  assert.ok(loud.sound.tick()&&loud.sound.launch()&&loud.sound.boom());
+  assert.ok(!loud.sound.tick()&&loud.sound.launch()&&loud.sound.boom());
   for(const quiet of [speaker({ms:at('2026-12-25T22:00:00')}),speaker({ms:first('00:01:00'),on:false}),
     speaker({ms:first('00:01:00'),hidden:true}),speaker({ms:first('00:01:00'),tap:false})]){
     assert.ok(!quiet.sound.boom());assert.equal(quiet.started.length,0);
