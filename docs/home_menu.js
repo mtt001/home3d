@@ -314,18 +314,35 @@ export function installMenu(ctx,controls,project){
   }
   // The play panel's own buttons, as a page of the dock like the others (the games and commands
   // it also had are on the 狗狗 tab). Each row presses the original.
+  // One listener for the dock lifetime. Only update rows belonging to the current page.
+  function syncVoiceRows(){
+    for(const b of list.children){
+      if(!b.dataset.voiceTarget)continue;
+      const target=q('#dogActions '+b.dataset.voiceTarget);
+      if(!target)continue;
+      b.textContent=target.textContent;
+      if(b.dataset.voiceTarget==='.bark-test')b.setAttribute('aria-label','測試叫聲');
+      if(target.hasAttribute('aria-pressed'))b.setAttribute('aria-pressed',target.getAttribute('aria-pressed'));
+    }
+  }
+  window.addEventListener('home3d:voice-status',syncVoiceRows);
   function toys(focus=0){
+    const test=q('#dogActions .bark-test');
+    if(test){clearTimeout(test.timer);test.textContent='🐶 測試叫聲';}
     heading.textContent='玩具與聲音';list.replaceChildren();
     for(const [label,key,stays] of TOYS){
       const target=q('#dogActions '+key);
       if(!target)continue;
       const at=list.children.length;
       const b=row(label||plain(target.textContent),()=>{
-        if(stays){target.click();toys(at);return;}
+        if(stays){target.click();
+          if(key==='.bark-test'||key.includes('狗叫聲')){syncVoiceRows();return;}
+          toys(at);return;}
         if(!indoors())return;
         play.sync?.();   // the change of view is seen now, not after the game has started
         remember(dog);close();target.click();
       });
+      if(key==='.bark-test'||key.includes('狗叫聲')){b.dataset.voiceTarget=key;b.textContent=target.textContent;if(key==='.bark-test')b.setAttribute('aria-label','測試叫聲');}
       if(stays&&target.hasAttribute('aria-pressed'))b.setAttribute('aria-pressed',target.getAttribute('aria-pressed'));
     }
     list.scrollTop=0;
