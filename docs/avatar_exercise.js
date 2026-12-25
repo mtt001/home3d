@@ -349,9 +349,9 @@ function jog(o,t){
   o.run=1;
   // Extend the supporting leg. The pelvis rises slightly with the
   // heel roll, keeping the knee soft while the ball stays planted.
-  o.pu+=1.30-DIMS.rise-1.93*rise;
+  o.pu+=1.30-DIMS.rise-.95*rise;
   o.shift=-2.35*Math.sin(stride);
-  o.trunk=.075+.003*rise;
+  o.trunk=.085+.003*rise;
   o.headUp=-.022;
   o.kneeOut=.035;
   shoulderOf(o,sh);

@@ -226,9 +226,10 @@ export function createPlayPose(T,root,parts,legs=null){
     }
   }
   let giving=false;
-  let chairMode=false,fastNeutral=false;
+  let chairMode=false,fastNeutral=false,rising=false;
   function apply(play,mode='activity',neutral=false){
-    chairMode=mode==='chair';
+    chairMode=mode==='chair'||mode==='rising';
+    rising=mode==='rising';
     fastNeutral=neutral;
     if(!play||!palm||!parts.armR||!parts.foreR)return;
     count=0;
@@ -271,7 +272,14 @@ export function createPlayPose(T,root,parts,legs=null){
         handFrame(s.hand,tb,tc.set(0,-1,0));
         s.contact=contacts.face;s.oriented=true;s.grip=.15;
       }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&legs?.thighTop){
-        if(chairMode)s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
+        if(chairMode){
+          s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
+          if(rising){
+            const clearance=Math.sin(Math.PI*r.weight);
+            s.goal.addScaledVector(right,(r.side==='L'?-20:20)*clearance);
+            s.goal.y+=10*clearance;
+          }
+        }
         else{
           s.goal.addScaledVector(right,r.side==='L'?-6:6);
           s.goal.y+=2;
