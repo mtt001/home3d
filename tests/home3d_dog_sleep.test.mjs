@@ -5,16 +5,17 @@ const three=process.env.HOME3D_THREE_MODULE;
 const skip=!three&&'Set HOME3D_THREE_MODULE to a Three.js module path';
 const DOGS=[{id:'狗-1',name:'瑪吉',w:24,d:58,h:42},{id:'狗-2',name:'莎拉',w:23,d:55,h:40}];
 const SLEEPS={
+  // nap:0 is the side-lying one of the three sleeping poses (dog_rig.js).
   // Sofa nap (brain pose from dog_sofa.js) and the floor nest after the 6.4 s turning ritual (clip state stays 'stand').
-  sofa:{state:'down',sofa:'sleep',elevation:0,x:0,y:0,heading:0,speed:0,actionTime:0},
-  nest:{state:'stand',activity:'nest',x:0,y:0,heading:0,speed:0},
+  sofa:{state:'down',sofa:'sleep',nap:0,elevation:0,x:0,y:0,heading:0,speed:0,actionTime:0},
+  nest:{state:'stand',activity:'nest',nap:0,x:0,y:0,heading:0,speed:0},
 };
 
-async function sleeper(item,kind){
+async function sleeper(item,kind,nap=0){
   const T=await import(three),{makeDogRig}=await import('../docs/dog_rig.js');
   const {root,update}=makeDogRig(T,item),body=root.children.find(c=>c.name==='body');
   for(let t=0;t<14;t+=.05){
-    update(.05,{...SLEEPS[kind],actionTime:kind==='nest'?t:0,viewTarget:{x:150,z:-60,y:145}});
+    update(.05,{...SLEEPS[kind],nap,actionTime:kind==='nest'?t:0,viewTarget:{x:150,z:-60,y:145}});
   }
   root.updateMatrixWorld(true);
   const box=(object,skip=()=>false)=>{
@@ -67,6 +68,16 @@ test(`4C sleep · ${item.name} sleeps side-lying (${kind}): limbs sideways, rest
   // Footprint: an 80 x 70 cm cushion area centred under the dog (the tail runs behind the rump).
   assert.ok(Math.max(-s.all.min.x,s.all.max.x)<=40&&Math.max(-s.all.min.z,s.all.max.z)<=35,'leaves the cushion footprint');
   for(const b of [s.torso,s.head,...s.legs,s.tail])assert.ok(Number.isFinite(b.min.x+b.max.y+b.min.z));
+});
+
+for(const kind of Object.keys(SLEEPS))for(const item of DOGS)for(const nap of [1,2])
+test(`sleep ${item.name} ${kind} pose ${nap}: supported and finite`,{skip},async()=>{
+  const s=await sleeper(item,kind,nap);
+  assert.ok(s.all.min.y>=-1, `sinks ${s.all.min.y}`);
+  assert.ok(s.all.min.y<=1, `floats ${s.all.min.y}`);
+  assert.ok(Number.isFinite(s.head.min.y+s.torso.max.y));
+  assert.ok(s.head.min.y<=5, `chin unsupported ${s.head.min.y}`);
+  assert.ok(Math.max(-s.all.min.x,s.all.max.x)<=40&&Math.max(-s.all.min.z,s.all.max.z)<=35,'leaves the cushion footprint');
 });
 
 test('4C sniff · a sniffing dog without an explicit excitement stays finite',{skip},async()=>{

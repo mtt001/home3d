@@ -125,7 +125,7 @@ export function createDogPlay(){
     if(action==='search'){
       const d=dogs[turn%dogs.length];
       trail=scentTrail(brain,d.id,requested);
-      if(!trail||!brain.playMove(d.id,trail[0],91))return false;
+      if(!trail||!brain.playMove(d.id,trail[0],91,{layoutSensitive:true}))return false;
       pack=[d];turn++;set('search');return true;
     }
     if(action==='touch'){
@@ -174,7 +174,7 @@ export function createDogPlay(){
   function tick(dt,b,player,enabled,visible=()=>true){
     if(!enabled||!b||b.guiding||b!==brain&&phase||player&&!inside(player)){if(phase)stop();idle=0;return;}
     if(!phase){
-      if(b.pairing){idle=0;return;}
+      if(b.pairing||b.dining){idle=0;return;}
       // A dog carrying out a command (called, told to sit) is not taken away for a game of her own.
       for(const p of b.poses)if(b.isPlaying?.(p.id)){idle=Math.min(idle,0);return;}
       idle+=dt;
@@ -502,7 +502,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     if(!ok){if(actor||game.phase||placing)cancel();else game.tick(dt,brain,null,false);wait=0;wave=0;}
     else if(placing){status.hidden=false;status.textContent='點地板藏玩具';return;}
     else if(shown&&!actor){
-      if(!brain.pairing&&!brain.onSofa&&game.automatic&&menu.hidden&&(wait+=dt)>3)run('invite');
+      if(!brain.pairing&&!brain.onSofa&&!brain.dining&&game.automatic&&menu.hidden&&(wait+=dt)>3)run('invite');
     }else if(actor?.action){
       actor.walking=advanceOwner(actor.position,actor.path,dt,home)>0;
       if(!actor.path.length&&fpv.playHand){

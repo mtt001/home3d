@@ -36,13 +36,13 @@ export const neckFold=`
 
 export function posture(sara,uniforms){
   const sign=sara?-1:1;
-  return (head,tail,gait,trot,travel,folded,curl,roll,h,bendTurn=0)=>{
+  return (head,tail,gait,trot,travel,folded,curl,roll,h,bendTurn=0,round=0)=>{
     const stride=trot*travel*(sara?.84:1);
     const rest=folded*(1-roll);
     const sleep=curl*(1-roll);
     uniforms.flexion.value=bendTurn+1.35*stride*Math.sin(gait+.28);
     uniforms.settle.value=rest;
-    uniforms.sideCurl.value=0;   // the side-lying sleep rolls the whole dog; no C-curl
+    uniforms.sideCurl.value=sign*round*6.5;   // curled up asleep; the side-lying sleep rolls the whole dog instead
     uniforms.sleep.value=sleep;
     // The head lags the shoulders by a fraction of a stride. Counterbalance
     // with the tail, then lay the muzzle across the tucked paws at rest.
