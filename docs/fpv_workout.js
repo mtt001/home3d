@@ -263,10 +263,11 @@ export function createFormView() {
     const direct=clip(origin,ray.dx,ray.dz);
     const margin=clip(origin,ray.dx,ray.dz,true);
     const fraction=mix(direct,margin,ease(limit01(weight*6)));
-    // In a tight corner gain a little height rather than cutting the
-    // owner's shoes out of the view or sending the camera through plaster.
-    const lift=Math.min(105,(1-fraction)*radius*.85);
-    return {dx:tx+ray.dx*fraction, dz:tz+ray.dz*fraction, y:Math.min(246,targetY+radius*Math.sin(pitch)+lift+rise)};
+    // A shortened boom must come down with its distance. Keeping the
+    // original height puts the lens over his head in a narrow room.
+    const horizontal=radius*Math.cos(pitch)*fraction;
+    const height=Math.min(radius*Math.sin(pitch)+rise, horizontal*mix(.48,.72,flat));
+    return {dx:tx+ray.dx*fraction, dz:tz+ray.dz*fraction, y:Math.min(246,targetY+height)};
   }
   // Pick the furniture correction for this move from where the shot will settle.
   function choose(input,move,sides) {
@@ -347,7 +348,7 @@ export function createFormView() {
       // Use the hands' support, not the rep phase, so breathing and
       // repeated bends of the knees never pump the lens up and down.
       const floor=state.move==='yoFloor'? .4 : pose.hands.some(h=>h.floor>0) ? limit01((pose.pf+11)/82) : 0;
-      flat=mix(flat,floor,rise);
+      if (!steered || fresh) flat=mix(flat,floor,rise);
       // The long split stance advances one shoe 70 cm. Reserve space for
       // its toe above the action bar, even on short landscape viewports.
       // Keep the lens steady through the hold, breath and change of side.
@@ -358,13 +359,15 @@ export function createFormView() {
       const room=longStep ? (mode==='front' ? 61 : 37) : state.move==='lunge' ? 29 : state.move==='heelDig' ? 20 : 8;
       const depth=mix(room,79,floor);
       split=mix(split,longStep&&mode==='front'?1:0,rise);
-      ahead=mix(ahead,depth,rise);
+      if (!steered || fresh) ahead=mix(ahead,depth,rise);
       const profileAngle=profile.has(state.move)?1.69:frontal.has(state.move)?2.70:2.10;
       const want=mode==='side'?Math.PI/2:mode==='coach'?3*Math.PI/4:mode==='front'?Math.PI:mix(profileAngle,1.59,floor);
       // Eased twice: a new move never starts the lens at full speed.
       const sweep=still?1:1-Math.exp(-elapsed*3.5);
-      turning=mix(turning,side*want,sweep);
-      angle=mix(angle,turning,sweep);
+      if (!steered || fresh) {
+        turning=mix(turning,side*want,sweep);
+        angle=mix(angle,turning,sweep);
+      }
     }
     blend=still?Number(active):limit01(blend+elapsed*(active?1/1.55:-1/1.55));
     if (!blend) {reset();return normal;}

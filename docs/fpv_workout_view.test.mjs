@@ -83,6 +83,35 @@ test('follow returns to the supplied orbit even for floor exercises',()=>{
   assert.deepEqual(settle(view,'pushup',{still:true},1),normal);
 });
 
+test('a wall-shortened standing shot stays below a steep overhead angle on iPad',()=>{
+  for(const aspect of [4/3,3/4]){
+    const view=createFormView();
+    const v=settle(view,'squat',{aspect,still:true,clip:()=>.25},1);
+    const distance=Math.hypot(v.dx-v.targetX,v.dz-v.targetZ);
+    assert.ok(v.y-v.targetY<=distance*.48+1e-6, 'height over boom '+aspect);
+  }
+});
+
+test('touch rotates the current shot without reselecting it, then cancel and repeat settle',()=>{
+  const bearing=v=>Math.atan2(v.dx-v.targetX,v.dz-v.targetZ);
+  const diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+  for(const aspect of [4/3,3/4]){
+    const view=createFormView();let reads=0;
+    const boxes=()=>{reads++;return [];};
+    const a=settle(view,'squat',{aspect,boxes},120);
+    const b=shoot(view,'squat',{aspect,boxes,orbit:{...still,yaw:.3}});
+    assert.ok(Math.abs(diff(bearing(b),bearing(a))+.3)<.03);
+    assert.equal(reads,1);
+    let v=b;
+    for(let i=0;i<120;i++)v=view.frame(normal,{state:{active:false},dt:1/60,point,origin,yaw,
+      aspect,tan,orbit:still,clip:()=>1,boxes});
+    assert.deepEqual(v,normal);
+    const again=settle(view,'squat',{aspect,boxes,still:true},1);
+    assert.ok(Number.isFinite(again.y));
+    assert.equal(reads,2);
+  }
+});
+
 const lib=process.env.HOME3D_THREE_MODULE;
 test('a cabinet the lens passes behind is handed to the fade, then released',{skip:!lib&&'needs Three'},async()=>{
   const T=await import(lib), {createLensGuard}=await import('./camera_occlusion.js');

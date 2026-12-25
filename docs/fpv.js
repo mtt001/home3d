@@ -473,15 +473,15 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   });
   const subjects={head:new THREE.Vector3(),hands:[],dogs:[],tan:1,aspect:1}, faces=[{x:0,y:0,z:0},{x:0,y:0,z:0}], facePlan={x:0,y:0,z:0};
   const handSpots=[new THREE.Vector3(),new THREE.Vector3()];let bones=null;
-  const roomAt=(x,y)=>rooms.findIndex(room=>inRoom(x,y,room));
+  const roomIndexAt=(x,y)=>rooms.findIndex(room=>inRoom(x,y,room));
   function subjectsNow(dogs){
     if(!bones){const found=['Head','MiddleHandL','MiddleHandR'].map(n=>avatar?.root?.getObjectByName?.(n));if(found.every(Boolean))bones=found;}
     if(!bones)return null;
     bones[0].getWorldPosition(subjects.head);subjects.head.y+=7;
     subjects.hands.length=0;
     for(let i=0;i<2;i++){bones[i+1].getWorldPosition(handSpots[i]);subjects.hands.push(handSpots[i]);}
-    const here=roomAt(avatarPosition.x+cx,avatarPosition.z+cy);subjects.dogs.length=0;
-    for(let i=0;i<Math.min(dogs.length,2);i++)if(roomAt(dogs[i].x,dogs[i].y)===here){
+    const here=roomIndexAt(avatarPosition.x+cx,avatarPosition.z+cy);subjects.dogs.length=0;
+    for(let i=0;i<Math.min(dogs.length,2);i++)if(roomIndexAt(dogs[i].x,dogs[i].y)===here){
       const f=dogFace(dogs[i],facePlan),spot=faces[i];spot.x=f.x-cx;spot.y=f.z;spot.z=f.y-cy;subjects.dogs.push(spot);
     }
     subjects.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;subjects.aspect=camera.aspect;
@@ -510,7 +510,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     return apart=whereText(dogs.filter(d=>{
       const dx=d.x-familyPoint.x,dz=d.y-familyPoint.y;
       return Math.hypot(dx,dz)>=450||(OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1)<1;
-    }),d=>{const at=roomAt(d.x,d.y);return at===roomAt(familyPoint.x,familyPoint.y)?'':at;});
+    }),d=>{const at=roomIndexAt(d.x,d.y);return at===roomIndexAt(familyPoint.x,familyPoint.y)?'':at;});
   }
   cameraChoice.on(()=>{if(active)orbit.reset();});
   /** Why a subject cannot be picked just now, in his words; '' when it can. */
