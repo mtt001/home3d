@@ -119,7 +119,7 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
   // Out of the window and across the roofs. The object sits out there, so glass is drawn over it.
   const distance=20000,origin=g.plan(146,0),away=g.plan(146,-distance),ux=(g.plan(246,0).x-origin.x)/100,uz=(g.plan(246,0).y-origin.y)/100;
   const out={x:(away.x-origin.x)/distance,z:(away.y-origin.y)/distance};
-  points.position.set(away.x-cx,13000,away.y-cy);
+  points.position.set(away.x-cx,9300,away.y-cy);
   scene.add(points);
   let glow=null,glowMap=null;
   if(!calm){
@@ -150,10 +150,11 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
   at.fill(0);
   function launch(k,age=0){
     const s=slots[next++%SLOTS];
-    const side=(rand(k,2)-.5)*10500,depth=(rand(k,3)-.5)*1800,height=11500+rand(k,4)*3500;
+    // The strip of sky between the roofs and the top of the window, seen from render()'s camera: 21 to 27 degrees up.
+    const side=-8800+rand(k,2)*11000,depth=(rand(k,3)-.5)*1800,height=8600+rand(k,4)*1500;
     s.on=true;s.burst=false;s.t=age;s.c=Math.floor(rand(k,5)*COLOURS.length);
-    s.r=1350+rand(k,6)*400;s.n=perBurst(load.strain);
-    s.x=ux*side+out.x*depth;s.z=uz*side+out.z*depth;s.y=height-13000;
+    s.r=1000+rand(k,6)*400;s.n=perBurst(load.strain);
+    s.x=ux*side+out.x*depth;s.z=uz*side+out.z*depth;s.y=height-9300;
   }
   function step(dt,onBurst){
     glowAge+=dt;
