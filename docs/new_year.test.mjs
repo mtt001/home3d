@@ -96,7 +96,7 @@ function world({active=true,scene='tv',busy=false,now=eve('12:00:00'),calm=false
   const doc={hidden:false,body:{classList:{contains:()=>false}},
     createElement:()=>{const el={style:{},setAttribute(){},remove(){signs.splice(signs.indexOf(el),1);}};signs.push(el);return el;}};
   const host={append(){},querySelector:()=>({click(){log.push('close');lean.busy=false;lean.phase='idle';}}),
-    homeTogether(){log.push('together');lean.busy=true;lean.phase='look';fpv.active=false;return {state:'running'};}};
+    homeTogether(){log.push('together');lean.busy=true;lean.phase='look';fpv.ownerScene=null;return {state:'running'};}};
   const fpv={active,ownerScene:scene,
     setActive(v){fpv.active=v;log.push('active:'+v);},startScene(id){log.push('scene:'+id);}};
   const daylight={period:'day',setPeriod(p){this.period=p;log.push('light:'+p);}};
@@ -178,6 +178,19 @@ test('a second show waits for the closing window and preserves the original rest
   assert.equal(w.show.mode,'demo');
   w.show.stop();assert.equal(completed,1);
 });
+test('active FPV navigation is never released by initial load or later retries',()=>{
+  const w=world({active:true,scene:null});w.fpv.walkPath=[{x:1,y:2}];
+  run(w,eve('23:50:00'),20);
+  assert.ok(!w.log.includes('together'));assert.equal(w.fpv.active,true);
+});
+test('a show started in active FPV closes and restores the original scene',()=>{
+  const w=world({active:true,scene:'tv'});
+  w.show.play({done(){}});
+  w.show.tick(.05,eve('12:00:00'));
+  assert.equal(w.fpv.active,true);
+  w.show.stop();w.show.tick(.05,eve('12:00:00'));
+  assert.ok(w.log.includes('close'));assert.ok(w.log.includes('scene:tv'));
+});
 test('jumping over midnight skips missed launches and a late opening does not gather',()=>{
   const w=world({busy:true});
   w.show.tick(.05,eve('23:59:58'));
@@ -249,7 +262,7 @@ test('taken back indoors during the show, he is left alone',()=>{
   const w=world({scene:'desk'});
   w.show.play({done(){}});
   run(w,at('2026-12-25T14:00:00'),1);
-  w.fpv.active=true;w.lean.busy=false;
+  w.fpv.walkPath=[{x:1,y:2}];w.lean.busy=false;
   run(w,at('2026-12-25T14:00:02'),90);
   assert.equal(w.log.filter(x=>x.startsWith('scene')).length,0);
 });
@@ -324,10 +337,10 @@ test('many bursts at once are limited',()=>{
 test('the page starts him a moment after being asked: that is not the user taking him back',()=>{
   const w=world();
   w.show.tick(.05,eve('23:50:00'));
-  w.lean.busy=false;w.fpv.active=true;   // not yet begun
+  w.lean.busy=false;   // not yet begun
   w.show.tick(.05,eve('23:50:00'));
   assert.equal(w.show.awake,true);
-  w.lean.busy=true;w.fpv.active=false;w.show.tick(.05,eve('23:50:01'));
-  w.lean.busy=false;w.fpv.active=true;w.show.tick(.05,eve('23:50:02'));
+  w.lean.busy=true;w.show.tick(.05,eve('23:50:01'));
+  w.lean.busy=false;w.fpv.walkPath=[{}];w.show.tick(.05,eve('23:50:02'));
   assert.equal(w.show.awake,false);
 });

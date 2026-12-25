@@ -251,7 +251,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   }
   // He goes to the window and the dogs come to his feet: the page's own 一起看窗外.
   function gather(){
-    if(ownerRequestActive(host)||ctx.busy?.()||!lean()||lean().busy||!host.homeTogether)return;
+    if(ownerRequestActive(host)||fpv.walkPath||(fpv.active&&!fpv.ownerScene)||ctx.busy?.()||!lean()||lean().busy||!host.homeTogether)return;
     request=host.homeTogether();
     gathered=request?.state!=='fail';arrived=false;waited=0;
   }
@@ -282,7 +282,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     // Not yet begun or still on his way: that request is taken back.
     if(request?.state==='running')request.cancel?.();
     request=null;
-    if(gathered&&!tookOver&&!fpv.active){ending={was,before,age:0};closeWindow();}
+    if(gathered&&!tookOver&&!fpv.walkPath){ending={was,before,age:0};closeWindow();}
     before=null;
     const done=ticket;ticket=null;done?.done?.();
   }
@@ -301,6 +301,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     if(mode){request?.done?.();return;}
     if(doc?.body?.classList?.contains('journey-active')){request?.fail?.('主人正在外面，回家後再放煙火');return;}
     if(ending){
+      if(pendingPlay){request?.done?.();return;}
       pendingPlay=request;
       if(request)request.stop=()=>{if(pendingPlay===request)pendingPlay=null;};
       return;
@@ -323,7 +324,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
         restore(ending);
         if(pendingPlay){const next=pendingPlay;pendingPlay=null;play(next);}
       }
-      else if((ending.age+=dt)>40)ending=null;
+      else if((ending.age+=dt)>40){ending=null;pendingPlay?.fail?.('窗邊動作尚未結束，請稍後再試');pendingPlay=null;}
       else closeWindow();   // still on his way when it ended: asked again once he is there
     }
     if(mode!=='demo'){
@@ -346,7 +347,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     // Indoors again, or out of the door: the user wants him elsewhere, and he is left there.
     // The page starts him a picture or two after it is asked, so wait to see him set off first.
     if(gathered&&lean()?.busy)arrived=true;
-    else if(gathered&&arrived&&(fpv.active||doc?.body?.classList?.contains('journey-active'))){gathered=false;tookOver=true;}
+    else if(gathered&&arrived&&(fpv.walkPath||fpv.ownerScene||ownerRequestActive(host)||doc?.body?.classList?.contains('journey-active'))){gathered=false;tookOver=true;}
     else if(gathered&&!arrived&&(waited+=dt)>5)gathered=false;
     if(mode==='live'&&!gathered&&!tookOver&&(retry-=dt)<=0){
       retry=2;
