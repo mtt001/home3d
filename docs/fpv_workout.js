@@ -275,7 +275,8 @@ export function createFormView() {
     const capped=Math.min(radius*Math.sin(autoPitch)+rise,horizontal*mix(.48,.72,flat));
     const automatic=mix(capped,radius*Math.sin(autoPitch)+rise+rollLift,high);
     const height=automatic+radius*(Math.sin(pitch)-Math.sin(autoPitch));
-    return {dx:tx+ray.dx*fraction, dz:tz+ray.dz*fraction, y:Math.min(246,targetY+height)};
+    return {dx:tx+ray.dx*fraction, dz:tz+ray.dz*fraction,
+      y:Math.min(246,targetY+height)};
   }
   // Pick the furniture correction for this move from where the shot will settle.
   function choose(input,move,sides) {
@@ -301,7 +302,16 @@ export function createFormView() {
         return {eye:{x:origin.x+v.dx,y:v.y,z:origin.z+v.dz},target:{x:origin.x+tx,y:targetY,z:origin.z+tz}};
       };
       // An explicit side or front view only gets a small correction.
-      const found=ViewChoice.chooseView(place,scene,{turns:mode==='auto'?undefined:[0,-20,20],
+      // Leave an unobstructed directed view alone. Furniture elsewhere in
+      // the room is not a reason to change the viewer's shot.
+      const base=place(0,1,0);
+      const clear=points.every(p=>{
+        const x=origin.x+fwd.x*p.f+fwd.y*p.s-base.eye.x;
+        const y=p.u-base.eye.y, z=origin.z+fwd.y*p.f-fwd.x*p.s-base.eye.z;
+        const d=Math.hypot(x,y,z)||1;
+        return !boxes.some(b=>ViewChoice.boxEntry(b,base.eye,x/d,y/d,z/d)<d-6);
+      }) && (!boxes.length || ViewChoice.rateView({...scene,...base}).near<=.07);
+      const found=clear?{turn:0,reach:1,rise:0,cost:0}:ViewChoice.chooseView(place,scene,{turns:mode==='auto'?undefined:[0,-20,20],
         from:sides.length>1?null:goal});
       // The side chosen for the open floor keeps a small preference.
       const cost=found.cost+(candidate===sides[0]?0:12);
@@ -330,12 +340,12 @@ export function createFormView() {
     // viewer has moved the camera: their adjustment stays on the same shot.
     const key=state?.move+':'+mode;
     let changedBoxes=false;
-    if(active && boxes && (!steered||boxSource) && boxes!==boxSource){
+    if(active && boxes && !steered && boxes!==boxSource){
       const next=standing();
       changedBoxes=next.length!==cachedBoxes.length||next.some((b,i)=>b!==cachedBoxes[i]);
       cachedBoxes=next;boxSource=boxes;
     }
-    if (active && boxes && state.move && ((!steered&&key!==chosen)||changedBoxes)) {
+    if (active && boxes && state.move && !steered && (key!==chosen||changedBoxes)) {
       cachedBoxes=standing();
       const found=choose({point,yaw,orbit,clip,aspect,origin,boxes:cachedBoxes,dogs,tan},state.move,
         fresh?[side,-side]:[side]);
@@ -343,6 +353,9 @@ export function createFormView() {
       // Nothing is on screen yet: the way in eases by itself.
       if (fresh) { mid={...goal}; now={...goal}; }
     }
+    // Once the viewer takes the orbit, discard the automatic furniture
+    // adjustment smoothly and do not select another while that input persists.
+    if (steered) goal=none();
     if (fresh) {
       arc=shortest(side*2.08-yaw-orbit.yaw-original);
       angle=turning=side*2.08;
@@ -470,7 +483,12 @@ export function createFormView() {
     if(lastView&&!still&&!jump&&input===lastOrbit){
       const distance=Math.hypot(result.dx-lastView.dx,result.y-lastView.y,result.dz-lastView.dz);
       const k=distance?Math.min(1,300*elapsed/distance):1;
-      for(const key of Object.keys(result)) result[key]=mix(lastView[key],result[key],k);
+      for(const key of Object.keys(result)) {
+        // The lens has a travel limit. Its aim can follow the new move
+        // independently while the lens travels around the obstruction.
+        const aim=key.startsWith('target');
+        result[key]=mix(lastView[key],result[key],aim?Math.max(k,1-Math.exp(-elapsed*12)):k);
+      }
       // Interpolating two safe eyes can still cross a wall or cabinet.
       const dx=result.dx-lastView.dx, dy=result.y-lastView.y, dz=result.dz-lastView.dz;
       const travel=Math.hypot(dx,dy,dz);
@@ -479,6 +497,35 @@ export function createFormView() {
       const blocked=boxes&&origin&&travel>0&&cachedBoxes.some(box=>
         ViewChoice.boxEntry(box,eye,dx/travel,dy/travel,dz/travel)<travel);
       if(wall<1||blocked) Object.assign(result,lastView);
+    }
+    // When a cabinet hides the mat during an automatic move, try a nearby
+    // lens position within the same travel budget. Leave steered shots alone.
+    if(!steered && !still && !jump && lastView && origin && cachedBoxes.length &&
+       input===lastOrbit && state?.move) {
+      const points=ViewChoice.envelope(state.move).points;
+      const hidden=v=>{
+        const eye={x:origin.x+v.dx,y:v.y,z:origin.z+v.dz};
+        let count=0;
+        for(const p of points){
+          const x=origin.x+f.x*p.f+f.y*p.s-eye.x, y=p.u-eye.y;
+          const z=origin.z+f.y*p.f-f.x*p.s-eye.z, d=Math.hypot(x,y,z)||1;
+          if(cachedBoxes.some(b=>ViewChoice.boxEntry(b,eye,x/d,y/d,z/d)<d-6)) count++;
+        }
+        return count;
+      };
+      let best=hidden(result), candidate=null;
+      const step=300*elapsed;
+      if(best) for(const [x,y,z] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){
+        const v={...result,dx:lastView.dx+x*step,y:lastView.y+y*step,dz:lastView.dz+z*step};
+        if(Math.hypot(v.dx-result.dx,v.y-result.y,v.dz-result.dz)>10) continue;
+        const dx=v.dx-lastView.dx, dy=v.y-lastView.y, dz=v.dz-lastView.dz, d=Math.hypot(dx,dy,dz);
+        if(d>step+1e-6 || clip({x:point.x+lastView.dx,y:point.y+lastView.dz},dx,dz)<1) continue;
+        const start={x:origin.x+lastView.dx,y:lastView.y,z:origin.z+lastView.dz};
+        if(d && cachedBoxes.some(b=>ViewChoice.boxEntry(b,start,dx/d,dy/d,dz/d)<d)) continue;
+        const count=hidden(v);
+        if(count<best){best=count;candidate=v;}
+      }
+      if(candidate) Object.assign(result,candidate);
     }
     lastView={...result};lastOrbit=input;
     return result;
