@@ -66,3 +66,18 @@ test('the play menu in bed: a call leaves him lying, what needs him gets him up 
     }finally{mock.timers.reset();}
   }
 });
+
+test('bed call retains its external ticket through arrival',()=>{
+  mock.timers.enable({apis:['setTimeout']});
+  try {
+    const poses=[{id:'狗-1',playArrived:false},{id:'狗-2',playArrived:false}];
+    const brain={poses,playMove:()=>true,ownsMove:()=>true,playTrick:()=>({}),playEnd(){}};
+    const fpv={ownerActivity:{id:'sleep'},playOwner:{x:800,y:300,yaw:0}};
+    const bus=createBus();
+    const t=bus('call','叫過來',ticket=>fromBed('call','',{fpv,brain,visible:()=>true},ticket,()=>{}));
+    assert.equal(t.external,true);
+    mock.timers.tick(250);assert.equal(t.state,'running');
+    poses.forEach(p=>p.playArrived=true);
+    mock.timers.tick(100);assert.equal(t.state,'done');
+  } finally {mock.timers.reset();}
+});
