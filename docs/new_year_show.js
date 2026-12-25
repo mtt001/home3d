@@ -154,13 +154,13 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
   const LIFE=calm?3.6:2.7;
   let next=0,glowAge=9;
   at.fill(0);
-  function launch(k,age=0,close=false){
+  function launch(k,age=0,close=false,wideScale=1){
     const s=slots[next++%SLOTS];
     // The strip of sky between the roofs and the top of the window, seen from render()'s camera: 21 to 27 degrees up.
     const side=(close?1385:1000)+((k%4)-1.5)*(close?1700:950)+(rand(k,2)-.5)*250,depth=(rand(k,3)-.5)*500,
       height=(close?14200:9400)+rand(k,4)*(close?250:350);
     s.on=true;s.burst=false;s.t=age;s.c=Math.floor(rand(k,5)*COLOURS.length);
-    s.r=(close?1300:2500)+rand(k,6)*(close?350:450);s.n=perBurst(load.strain);
+    s.r=((close?1300:2500)+rand(k,6)*(close?350:450))*wideScale;s.n=perBurst(load.strain);
     s.x=ux*side+out.x*depth;s.z=uz*side+out.z*depth;s.y=height-9300;
   }
   function step(dt,onBurst){
@@ -339,7 +339,8 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     // Preserve the horizontal coverage on narrow screens by backing up.
     // A very wide vertical lens stretches the people at the edges.
     const wideFov=88;
-    const dolly=Math.min(1.6,Math.max(1,1.15/(camera.aspect||1)));
+    const landscapeWide=mode==='live' && (camera.aspect||1)>1;
+    const dolly=landscapeWide?1.28:Math.min(1.6,Math.max(1,1.15/(camera.aspect||1)));
     const fov=lerp(wideFov,20);
     if(oldFov===null)oldFov=camera.fov??45;
     // The ordinary camera runs earlier in the frame. Keep the rendered shot
@@ -359,10 +360,11 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
       aim.copy(ctx.controls.target);
     }else{
       eye.set(lerp(shotEye.x,closeEye.x)-cx,85,lerp(shotEye.y,closeEye.y)-cy);
-      aim.set(lerp(shotAim.x,closeAim.x)-cx,lerp(105,472),lerp(shotAim.y,closeAim.y)-cy);
+      aim.set(lerp(shotAim.x,closeAim.x)-cx,lerp(landscapeWide?90:105,472),lerp(shotAim.y,closeAim.y)-cy);
       eye.set(aim.x+(eye.x-aim.x)*(1+(dolly-1)*(1-mix)),
         aim.y+(eye.y-aim.y)*(1+(dolly-1)*(1-mix)),
         aim.z+(eye.z-aim.z)*(1+(dolly-1)*(1-mix)));
+      if(landscapeWide)eye.y+=20*(1-mix);
     }
     const distance=Math.hypot(eye.x-frameEye.x,eye.y-frameEye.y,eye.z-frameEye.z);
     const ease=Math.min(1-Math.exp(-dt*3),12.5/Math.max(1,distance));
@@ -505,7 +507,10 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     // A jump of the clock is skipped over, never fired off all at once.
     while(launchAt(k,length(),still)<t-1&&!(k===0&&t<1))k++;
     const due=launchAt(k,length(),still);
-    if(due<=t&&due<=lastLaunch(length())){works.launch(k++,Math.max(0,t-due),lean()?.phase!=='look'||closeShot(t));sound.launch();}
+    if(due<=t&&due<=lastLaunch(length())){
+      const close=lean()?.phase!=='look'||closeShot(t);
+      works.launch(k++,Math.max(0,t-due),close,!close&&mode==='live'&&ctx.camera.aspect>1?1.2:1);sound.launch();
+    }
     works.step(Math.min(dt,.1),sound.boom);
   }
 
