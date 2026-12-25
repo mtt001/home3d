@@ -10,6 +10,50 @@ let clock = () => new Date();
 export const setClock = (fn) => { clock = fn || (() => new Date()); };
 export const quietHours = (d = clock()) => { const h = new Date(+d + 8 * 3600000).getUTCHours(); return h >= 21 || h < 6; };
 
+// Owner-selected recordings. Each bark file contains one or two complete barks.
+const mealCuts = dogVoiceCuts;
+const BARK = {
+  maji: { single: dogVoiceCuts.single, double: dogVoiceCuts.double },
+  sara: ['sara-single.mp3', 'sara-double.mp3']
+};
+const EXTRA = {
+  pant: ['pant.mp3', 'pant-2.mp3', 'pant-3.mp3'],
+  squeak: ['squeak.mp3', 'squeak-41.mp3', 'squeak-42.mp3', 'squeak-43.mp3', 'squeak-44.mp3', 'squeak-45.mp3', 'squeak-46.mp3', 'squeak-48.mp3']
+};
+const BARK_LEVEL = { 'sara-single.mp3': .65, 'sara-double.mp3': .85 };
+// Attenuation from decoded mean levels, measured without playback. Never boost.
+const EXTRA_LEVEL = {
+  'pant.mp3': .50, 'pant-2.mp3': .22, 'pant-3.mp3': .22,
+  'squeak.mp3': .44, 'squeak-41.mp3': .66, 'squeak-42.mp3': .14,
+  'squeak-43.mp3': .89, 'squeak-44.mp3': .70, 'squeak-45.mp3': .86,
+  'squeak-46.mp3': .73, 'squeak-48.mp3': .72
+};
+const VOICES = { tug: [[0, .62]], pet: [[.74, .6]], ready: [[1.46, .75], [2.33, .99]] };
+const LEVEL = { tug: .7, pet: .55, ready: .5 };
+const PANT_LIMIT = 1.55;
+
+/** Every recording of one dog by kind, for the 「狗叫」 page: each clip is a list of parts played in
+ * a row, with the same level and pitch as in play. A kind she has no recording for is not listed. */
+export function voiceClips(second) {
+  const part = (file, level, more) => ({ file, level, fade: true, ...more });
+  const bark = (file, level) => part(file, BARK_LEVEL[file] ?? level);
+  const singles = second ? [BARK.sara[0]] : BARK.maji.single;
+  const doubles = second ? [BARK.sara[1]] : BARK.maji.double;
+  const cut = (action) => VOICES[action].map(([at, length]) =>
+    [{ file: 'dog_voices.mp3', at, length, tone: second ? 1.15 : 1, level: LEVEL[action] }]);
+  const meal = (files, level) => files.map(file => [part(file, level)]);
+  return {
+    single: singles.map(f => [bark(f, .72)]),
+    double: doubles.map(f => [bark(f, .55)]),
+    triple: Array.from({ length: Math.max(singles.length, doubles.length) },
+      (_, i) => [bark(doubles[i % doubles.length], .55), bark(singles[i % singles.length], .72)]),
+    ...(second ? {} : { hungry: meal([...mealCuts.hungry, ...mealCuts.hungryDouble], .65), whine: meal(mealCuts.whine, .35) }),
+    ready: cut('ready'), tug: cut('tug'), pet: cut('pet'),
+    pant: EXTRA.pant.map(f => [part(f, EXTRA_LEVEL[f], { limit: PANT_LIMIT })]),
+    squeak: EXTRA.squeak.map(f => [part(f, EXTRA_LEVEL[f])])
+  };
+}
+
 export function installVoice(ui) {
   if (!ui || typeof ui.append !== 'function') throw new TypeError('A dog-play menu element is required');
   const button = document.createElement('button');
@@ -26,23 +70,12 @@ export function installVoice(ui) {
   let active = new Set();
   let last = -Infinity;
   const cancel = () => { for (const node of active) { try { node.stop(); } catch {} } active.clear(); mealNodes.clear(); };
-  // Owner-selected recordings. Each bark file contains one or two complete barks.
-  const mealCuts = dogVoiceCuts;
-  const BARK = {
-    maji: { single: dogVoiceCuts.single, double: dogVoiceCuts.double },
-    sara: ['sara-single.mp3', 'sara-double.mp3']
-  };
-  const EXTRA = {
-    pant: ['pant.mp3', 'pant-2.mp3', 'pant-3.mp3'],
-    squeak: ['squeak.mp3', 'squeak-41.mp3', 'squeak-42.mp3', 'squeak-43.mp3', 'squeak-44.mp3', 'squeak-45.mp3', 'squeak-46.mp3', 'squeak-48.mp3']
-  };
   const previous = {};
   const choose = (action) => {
     const options = EXTRA[action].filter(file => buffers.has(file) && file !== previous[action]);
     if (!options.length) return null;
     return options[Math.min(options.length - 1, Math.floor(Math.random() * options.length))];
   };
-  const BARK_LEVEL = { 'sara-single.mp3': .65, 'sara-double.mp3': .85 };
   const rotation = {};
   const rotate = (key, files) => {
     const start = rotation[key] ?? 0;
@@ -54,15 +87,6 @@ export function installVoice(ui) {
   };
   const mealNodes = new Set();
   const stopMeal = () => { for (const node of mealNodes) { try { node.stop(); } catch {} } mealNodes.clear(); };
-  // Attenuation from decoded mean levels, measured without playback. Never boost.
-  const EXTRA_LEVEL = {
-    'pant.mp3': .50, 'pant-2.mp3': .22, 'pant-3.mp3': .22,
-    'squeak.mp3': .44, 'squeak-41.mp3': .66, 'squeak-42.mp3': .14,
-    'squeak-43.mp3': .89, 'squeak-44.mp3': .70, 'squeak-45.mp3': .86,
-    'squeak-46.mp3': .73, 'squeak-48.mp3': .72
-  };
-  const VOICES = { tug: [[0, .62]], pet: [[.74, .6]], ready: [[1.46, .75], [2.33, .99]] };
-  const LEVEL = { tug: .7, pet: .55, ready: .5 };
   const buffers = new Map();
   let whine = 0, majiDouble = 0, turn = 0;
   const loading = new Set();
@@ -175,7 +199,7 @@ export function installVoice(ui) {
     if (required.some(file => !buffers.has(file))) return answer(false, '聲音錄音尚未載入');
     // Include the scheduling offset, playback rate and the gap before a third bark.
     const duration = VOICES[action] ? VOICES[action][whine % VOICES[action].length][1] / (second ? 1.15 : 1)
-      : EXTRA[action] ? Math.min(buffers.get(extra).duration, action === 'pant' ? 1.55 : Infinity)
+      : EXTRA[action] ? Math.min(buffers.get(extra).duration, action === 'pant' ? PANT_LIMIT : Infinity)
       : count === 3 ? buffers.get(double).duration + .12 + buffers.get(single).duration
       : buffers.get(count === 2 ? double : single).duration;
     const wall = +clock() + 8 * 3600000;
@@ -188,7 +212,7 @@ export function installVoice(ui) {
       play(buffers.get('dog_voices.mp3'), context.currentTime + .01, clips[whine++ % clips.length], second ? 1.15 : 1, LEVEL[action]);
     } else if (EXTRA[action]) {
       const file = extra;
-      whole(file, context.currentTime + .01, EXTRA_LEVEL[file], action === 'pant' ? 1.55 : Infinity);
+      whole(file, context.currentTime + .01, EXTRA_LEVEL[file], action === 'pant' ? PANT_LIMIT : Infinity);
       previous[action] = file;
     } else {
       const start = context.currentTime + .01;
@@ -205,20 +229,52 @@ export function installVoice(ui) {
   const mealCue = ({detail = {}}) => {
     // Every phase change or interruption stops all previously scheduled meal sources.
     stopMeal();
-    if (!['hungry', 'whine'].includes(detail.kind) || quietHours() || !wanted || !enabled ||
-        context?.state !== 'running' || document.hidden) return;
+    if (!['hungry', 'whine'].includes(detail.kind)) return;
+    // Only a listener that asks (the 「狗叫」 page) is told why nothing sounded.
+    const answer = (played, reason = '') => { if (detail.result) Object.assign(detail.result, { played, reason }); };
+    if (quietHours()) return answer(false, '🌙 21:00–06:00 安靜時間，狗狗不叫');
+    if (!wanted) return answer(false, '叫聲已關閉');
+    if (!enabled || context?.state !== 'running' || document.hidden) return answer(false, '聲音還沒開：先點一下畫面');
     const key = detail.kind === 'hungry' && detail.double ? 'hungryDouble' : detail.kind;
     const file = rotate(key, mealCuts[key]);
-    if (!file) return;
+    if (!file) return answer(false, '聲音錄音尚未載入');
     const duration = buffers.get(file).duration, wall = +clock() + 8 * 3600000;
     const end = new Date(wall); end.setUTCHours(21, 0, 0, 0);
-    if (wall + (duration + .02) * 1000 >= +end) return;
+    if (wall + (duration + .02) * 1000 >= +end) return answer(false, '🌙 聲音將跨越 21:00 安靜時間');
     const node = play(buffers.get(file), context.currentTime + .01, [0, duration], 1,
       detail.kind === 'whine' ? .35 : .65, true);
     mealNodes.add(node);
+    answer(true);
   };
+  // One recording chosen on the 「狗叫」 page. The rotation and the pause between barks are not touched.
+  const clipNodes = new Set();
+  const stopClip = () => { for (const node of clipNodes) { try { node.stop(); } catch {} } clipNodes.clear(); };
+  const clipCue = ({detail = {}}) => {
+    const { parts, result } = detail;
+    const answer = (played, reason = '', duration = 0) => { if (result) Object.assign(result, { played, reason, duration }); };
+    stopClip();
+    if (quietHours()) return answer(false, '🌙 21:00–06:00 安靜時間，狗狗不叫');
+    if (!wanted) return answer(false, '叫聲已關閉');
+    if (!enabled || !context) return answer(false, '聲音還沒開：先點一下畫面，再點一次');
+    if (context.state !== 'running') { context.resume?.().catch(() => {}); return answer(false, '聲音被系統暫停：點一下畫面後再試'); }
+    if (document.hidden || !parts?.length) return answer(false, '現在無法播放');
+    if (parts.some(p => !buffers.has(p.file))) { parts.forEach(p => load(p.file)); return answer(false, '聲音還沒載入'); }
+    const lengths = parts.map(p => p.length ?? Math.min(buffers.get(p.file).duration, p.limit ?? Infinity));
+    const tone = (p) => p.tone ?? 1;
+    const duration = parts.reduce((n, p, i) => n + lengths[i] / tone(p), .12 * (parts.length - 1));
+    const wall = +clock() + 8 * 3600000;
+    const end = new Date(wall); end.setUTCHours(21, 0, 0, 0);
+    if (wall + (duration + .01) * 1000 >= +end) return answer(false, '🌙 聲音將跨越 21:00 安靜時間');
+    let start = context.currentTime + .01;
+    parts.forEach((p, i) => {
+      clipNodes.add(play(buffers.get(p.file), start, [p.at ?? 0, lengths[i]], tone(p), p.level, p.fade));
+      start += lengths[i] / tone(p) + .12;
+    });
+    answer(true, '', duration);
+  };
+  window.addEventListener('home3d:dog-clip', clipCue); window.addEventListener('home3d:dog-clip-stop', stopClip);
   window.addEventListener('home3d:dog-meal-voice', mealCue);
   button.addEventListener('click', onClick); test.addEventListener('click', onTest); window.addEventListener('home3d:dog-cue', cue);
   for (const type of GESTURES) document.addEventListener(type, onGesture, true); document.addEventListener('visibilitychange', onVisibility); window.addEventListener('mute', onMute);
-  return () => { testRevision++; clearTimeout(test.timer); enabled = false; cancel(); window.removeEventListener('home3d:dog-meal-voice', mealCue); button.removeEventListener('click', onClick); window.removeEventListener('home3d:dog-cue', cue); for (const type of GESTURES) document.removeEventListener(type, onGesture, true); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('mute', onMute); test.removeEventListener('click', onTest); test.remove(); button.remove(); context?.close(); };
+  return () => { testRevision++; clearTimeout(test.timer); enabled = false; cancel(); window.removeEventListener('home3d:dog-meal-voice', mealCue); window.removeEventListener('home3d:dog-clip', clipCue); window.removeEventListener('home3d:dog-clip-stop', stopClip); button.removeEventListener('click', onClick); window.removeEventListener('home3d:dog-cue', cue); for (const type of GESTURES) document.removeEventListener(type, onGesture, true); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('mute', onMute); test.removeEventListener('click', onTest); test.remove(); button.remove(); context?.close(); };
 }

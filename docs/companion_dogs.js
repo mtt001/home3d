@@ -72,6 +72,8 @@ export function installDogs(ctx,panel,tools,button){
     }
     frame(start);
   }
+  // A bark chosen on the 「狗叫」 page nods as an answer does: head and tail only, nothing else moves.
+  window.addEventListener('home3d:dog-reply',({detail})=>answer(detail?.id));
   window.addEventListener('home3d:dog-cue',({detail})=>{
     if(detail?.action!=='call'||!detail.recall)return;
     answer(detail.id);

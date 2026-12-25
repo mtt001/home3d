@@ -140,8 +140,20 @@ export function installMenu(ctx,controls,project){
     const who=q('#dogActions select');if(who)who.value=i===2?'':'狗-'+(i+1);
   }
   function closeCard(){card.hidden=true;tapped=null;}
+  // The 「狗叫」 page (bark_menu.js) comes on its first opening; leaving it stops what it was playing.
+  let barks,barkPage=0;
+  function leaveBarks(){barkPage++;barks?.leave();}
+  function showBarks(){
+    const at=++barkPage;
+    import('./bark_menu.js').then(m=>{
+      if(at!==barkPage||panel.hidden)return;
+      barks??=m.createBarkPage({ctx,list,heading,row,close,execute,send:key=>send(dogText(key,dog)),
+        dog:()=>dog,remember,back:()=>open('dogs')});
+      barks.show();
+    }).catch(()=>stage.homeNotice?.('狗叫頁面載入失敗，請再試一次'));
+  }
   function close(){
-    closeCard();
+    closeCard();leaveBarks();
     panel.hidden=true;delete stage.dataset.menuPanel;
     for(const b of nav.querySelectorAll('[data-tab]'))b.setAttribute('aria-expanded','false');
     if(panel.contains(document.activeElement))opener?.focus({preventScroll:true});
@@ -165,7 +177,7 @@ export function installMenu(ctx,controls,project){
     row('取消',close);
   }
   function stop(){
-    resume();close();
+    resume();close();barks?.cancel();
     if(fpv.ownerActivity?.id==='tv'&&!fpv.ownerScene)q('[data-action=tv]')?.click();
     ctx.runActivity?.('停止');
     if(play.game.phase)q('[data-play=stop]')?.click();
@@ -174,13 +186,14 @@ export function installMenu(ctx,controls,project){
   function execute(fn){
     resume();
     const t=fn();
-    if(t?.state==='fail'){stage.homeNotice?.(t.detail);return;}
+    if(t?.state==='fail'){stage.homeNotice?.(t.detail);return t;}
     if(t?.state)ticket=t;
     close();
+    return t;
   }
   function send(text){
     if(!ctx.runActivity){stage.homeNotice?.('指令尚未就緒');return;}
-    execute(()=>ctx.runActivity(text));
+    return execute(()=>ctx.runActivity(text));
   }
   function row(label,fn,parent=list){
     const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;parent.append(b);return b;
@@ -226,7 +239,7 @@ export function installMenu(ctx,controls,project){
     return stage.dataset.fpvWorkout==='1'?'workout':play.game.phase?'dog':fpv.ownerActivity?.id;
   }
   function open(tab,item){
-    closeCard();
+    closeCard();leaveBarks();
     openedDuring=currentAction();
     show('');selected=item;
     if(q('#nlPanel:not([hidden])'))q('[aria-controls=nlPanel]').click();
@@ -248,9 +261,10 @@ export function installMenu(ctx,controls,project){
     if(tab==='dogs'){
       const group=document.createElement('div');group.className='who';group.role='group';group.setAttribute('aria-label','選擇狗狗');list.append(group);
       dogs.forEach((name,i)=>row(name,()=>{remember(i);for(const b of group.children)b.setAttribute('aria-pressed',String(b.textContent===name));},group).setAttribute('aria-pressed',String(i===dog)));
-      for(const [key,label] of Object.entries(dogWords))row(label,()=>{
-        send(dogText(key,dog));
-      });
+      for(const [key,label] of Object.entries(dogWords)){
+        row(label,()=>{send(dogText(key,dog));});
+        if(key==='call')row('狗叫',showBarks);
+      }
       for(const [kind,label] of [['bath','洗澡'],['dry','吹毛']])row(label,()=>execute(()=>ctx.care?.command(kind,dog)));
       for(const [kind,label] of ctx.care?.holding?[['putdown','放下'],['lap','抱著坐沙發']]:[['hold','抱起']])
         row(label,()=>execute(()=>ctx.care?.command(kind,dog)));
