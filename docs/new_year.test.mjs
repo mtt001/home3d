@@ -346,6 +346,19 @@ test('the festival camera widens only at the window and restores its field of vi
   assert.ok(w.camera.fov>=78&&w.camera.fov<=100);
   w.show.stop();assert.equal(w.camera.fov,45);assert.ok(updates>=2);
 });
+test('the approach leaves the moving camera untouched and narrow shots use distance',()=>{
+  const w=world();
+  w.camera.fov=45;w.camera.aspect=768/1032;
+  w.show.tick(.05,eve('23:50:00'));
+  w.lean.phase='walk';
+  w.camera.position.set(30,40,50);
+  w.show.render();
+  assert.deepEqual(w.camera.position,new V(30,40,50));
+  assert.equal(w.camera.fov,45);
+  w.lean.phase='look';
+  for(let i=0;i<100;i++){w.show.tick(.05,eve('23:50:00'));w.show.render();}
+  assert.ok(w.camera.fov<=88,'avoid a distorted ultra-wide portrait lens');
+});
 test('taken back indoors during the show, he is left alone',()=>{
   const w=world({scene:'desk'});
   w.show.play({done(){}});

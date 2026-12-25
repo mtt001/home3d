@@ -304,11 +304,42 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     // Let the ordinary window camera follow the walk. A fixed window shot
     // cannot keep the moving owner in frame.
     const approaching=lean()?.phase!=='look';
+    if(approaching){
+      // Follow the walk directly. At the window the sequencer changes to a
+      // fixed composition in one frame; travel to that pose at a bounded rate.
+      const {camera}=ctx;
+      const direction=camera.position.clone();
+      if(camera.getWorldDirection){
+        camera.getWorldDirection(direction);
+        direction.multiplyScalar(200).add(camera.position);
+      }else direction.copy(ctx.controls.target);
+      if(frameEye){
+        const dt=Math.min(.05,Math.max(0,clock-frameAt));
+        const dx=camera.position.x-frameEye.x,dy=camera.position.y-frameEye.y,dz=camera.position.z-frameEye.z;
+        const distance=Math.hypot(dx,dy,dz);
+        const follow=lean()?.phase==='walk'?1:1-Math.exp(-dt*5);
+        const a=Math.min(follow,12.5/Math.max(1,distance),700*dt/Math.max(1,distance));
+        frameEye.set(frameEye.x+dx*a,frameEye.y+dy*a,frameEye.z+dz*a);
+        frameAim.set(frameAim.x+(direction.x-frameAim.x)*a,
+          frameAim.y+(direction.y-frameAim.y)*a,frameAim.z+(direction.z-frameAim.z)*a);
+        camera.position.copy(frameEye);
+        camera.lookAt?.(frameAim.x,frameAim.y,frameAim.z);
+      }else{
+        frameEye=camera.position.clone();
+        frameAim=direction;
+      }
+      frameFov=camera.fov??45;
+      frameAt=clock;
+      return;
+    }
 
     const {camera,cx,cy}=ctx;
     const mix=approaching?0:shotBlend*shotBlend*(3-2*shotBlend);
     const lerp=(a,b)=>a+(b-a)*mix;
-    const wideFov=Math.min(125,2*Math.atan(Math.tan(88*Math.PI/360)*Math.max(1,1.15/(camera.aspect||1)))*180/Math.PI);
+    // Preserve the horizontal coverage on narrow screens by backing up.
+    // A very wide vertical lens stretches the people at the edges.
+    const wideFov=88;
+    const dolly=Math.min(1.6,Math.max(1,1.15/(camera.aspect||1)));
     const fov=lerp(wideFov,20);
     if(oldFov===null)oldFov=camera.fov??45;
     // The ordinary camera runs earlier in the frame. Keep the rendered shot
@@ -329,8 +360,12 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     }else{
       eye.set(lerp(shotEye.x,closeEye.x)-cx,85,lerp(shotEye.y,closeEye.y)-cy);
       aim.set(lerp(shotAim.x,closeAim.x)-cx,lerp(105,472),lerp(shotAim.y,closeAim.y)-cy);
+      eye.set(aim.x+(eye.x-aim.x)*(1+(dolly-1)*(1-mix)),
+        aim.y+(eye.y-aim.y)*(1+(dolly-1)*(1-mix)),
+        aim.z+(eye.z-aim.z)*(1+(dolly-1)*(1-mix)));
     }
-    const ease=1-Math.exp(-dt*3);
+    const distance=Math.hypot(eye.x-frameEye.x,eye.y-frameEye.y,eye.z-frameEye.z);
+    const ease=Math.min(1-Math.exp(-dt*3),12.5/Math.max(1,distance));
     const blend=(v,to)=>v.set(v.x+(to.x-v.x)*ease,v.y+(to.y-v.y)*ease,v.z+(to.z-v.z)*ease);
     blend(frameEye,eye);blend(frameAim,aim);
     frameFov+=((approaching?(camera.fov??45):fov)-frameFov)*ease;
