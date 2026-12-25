@@ -56,7 +56,8 @@ let asking;
 const liveNow=()=>asking??=ask().finally(()=>{asking=undefined;});
 const within=(promise,ms)=>new Promise(resolve=>{
   const timer=setTimeout(()=>resolve(null),ms);
-  promise.then(value=>{clearTimeout(timer);resolve(value);});
+  const done=value=>{clearTimeout(timer);resolve(value);};
+  promise.then(done,()=>done(null));
 });
 
 // --- saved copies
@@ -87,7 +88,7 @@ async function prune(keep){
   try{open=(await self.clients.matchAll({type:'all',includeUncontrolled:true})).map(c=>c.id);}catch{}
   for(const id of Object.keys(all))if(!open.includes(id)&&Date.now()-all[id].at>60000)delete all[id];
   await savePins();
-  const used=Object.values(all).filter(p=>p.sha!==keep).sort((a,b)=>b.at-a.at)[0]?.sha;
+  const used=Object.values(all).filter(p=>p.sha!==keep&&p.sha!=='?').sort((a,b)=>b.at-a.at)[0]?.sha;
   for(const name of await caches.keys())
     if(name.startsWith(OLD)||name.startsWith(SHELL)&&name!==SHELL+keep&&name!==SHELL+used)await caches.delete(name);
 }
@@ -156,7 +157,7 @@ async function fill(cache){
 async function install(){
   const sha=await liveNow();
   if(!sha)return false;
-  if(await complete(sha))return true;
+  if(await complete(sha)){await prune(sha);return true;}   // closed pages leave the list
   const name=SHELL+sha;
   for(let attempt=0;attempt<2;attempt++){
     try{
@@ -193,14 +194,18 @@ async function page(event){
     const copy=await complete(sha),hit=await saved(copy,HOME);
     if(hit){await pin(event.resultingClientId,sha);return hit;}
   }
+  // No word on the build and a copy to fall back on: a connected but dead line must not leave the page blank.
+  const spare=sha===null?await newest():null;
   try{
-    const response=await fetch(request,{cache:'no-cache'});
-    if(response.status<500){
-      if(sha)await pin(event.resultingClientId,sha);
+    const asked=fetch(request,{cache:'no-cache'});
+    const response=spare?await within(asked,8000):await asked;
+    if(response&&response.status<500){
+      // '?' = from the network, build unknown: such a page is never given a saved file.
+      await pin(event.resultingClientId,sha||'?');
       return response;
     }
   }catch{}
-  const copy=await newest(),hit=await saved(copy,HOME);
+  const copy=spare||await newest(),hit=await saved(copy,HOME);
   if(!hit)return offlinePage();
   await pin(event.resultingClientId,copy.sha);
   return hit;
@@ -224,7 +229,7 @@ async function file(event){
     if(spare)return spare;
     throw error;
   }
-  if(mine&&!library){
+  if(mine&&mine!=='?'&&!library){
     const live=await liveNow();
     if(live&&live!==mine)return Response.error();   // a newer build: never mix it into this page
   }
@@ -236,7 +241,8 @@ self.addEventListener('message',event=>{
   if(event.data?.type!=='home3d-keep')return;
   event.waitUntil((async()=>{
     const id=event.source?.id,sha=event.data.sha;
-    if(id&&!(await readPins())[id])await pin(id,sha);   // the first visit: opened before this worker
+    // The first visit (opened before this worker), or one that opened without hearing which build is live.
+    if(id&&((await readPins())[id]?.sha??'?')==='?')await pin(id,sha);
     await keep();
   })());
 });

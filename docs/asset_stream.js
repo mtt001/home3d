@@ -36,9 +36,11 @@ export async function unpack(response){
 export function keepOffline({workers=globalThis.navigator?.serviceWorker,drawn=afterFirstPicture,
   build=()=>fetch('build.json',{cache:'no-store'}).then(r=>r.json())}={}){
   if(!workers?.register)return;
+  // Read now: after the picture a newer build may be live, and this page is not of that one.
+  const opened=Promise.resolve().then(build).catch(()=>null);
   return workers.register(new URL('./asset_sw.js',import.meta.url),{updateViaCache:'none'}).then(async()=>{
     const [registration]=await Promise.all([workers.ready,drawn()]);
-    const sha=(await build()).sha;
+    const sha=(await opened)?.sha;
     registration.active?.postMessage({type:'home3d-keep',sha});
   }).catch(()=>{});
 }

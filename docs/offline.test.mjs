@@ -29,9 +29,10 @@ function site(sha,version){
 }
 /** One browser: a server that can be redeployed or unplugged, caches, and the worker. */
 function browser({quota=Infinity}={}){
-  const state={server:site(V1,'one'),online:true,log:[],down:null,after:null,open:[]};
+  const state={server:site(V1,'one'),online:true,log:[],down:null,after:null,open:[],dead:false,later:0};
   const fetchFake=async(input,init={})=>{
     const href=typeof input==='string'?input:input.url;
+    if(state.dead)return new Promise(()=>{});   // connected, never answers
     if(!state.online||state.down?.(href))throw TypeError('Failed to fetch');
     state.log.push({href,cache:init.cache});
     let response;
@@ -67,7 +68,9 @@ function browser({quota=Infinity}={}){
   let handlers;
   function start(){   // the browser stops an idle worker: only the caches survive
     handlers={};
-    vm.runInNewContext(source,{URL,Response,Request,Date,setTimeout,clearTimeout,console:{warn(){}},caches,fetch:fetchFake,
+    vm.runInNewContext(source,{URL,Response,Request,console:{warn(){}},caches,fetch:fetchFake,
+      // the worker's waits run a hundred times faster, and its clock can be moved on
+      Date:{now:()=>Date.now()+state.later},setTimeout:(f,ms)=>setTimeout(f,ms/100),clearTimeout,
       self:{registration:{scope},addEventListener:(k,v)=>handlers[k]=v,skipWaiting(){},
         clients:{claim(){},matchAll:async()=>state.open.map(id=>({id}))}}});
   }
@@ -155,6 +158,56 @@ test('a first-visit tab is protected once its build is known, saved or not',asyn
   await b.keep(page);                                   // the save fails half way
   b.state.down=null;b.state.server=site(V2,'two');
   await assert.rejects(page.get('part.js'));
+});
+
+test('the build check fails but the page arrives: no saved file of an older build joins it',async()=>{
+  const b=browser();await b.keep(await b.open());
+  b.state.server=site(V2,'two');b.start();
+  b.state.down=href=>href.includes('build.json');
+  const page=await b.open();
+  assert.match(page.text,/two/);
+  b.state.down=href=>href.includes('part.js');
+  await assert.rejects(page.get('part.js'),'fails as it would without the worker');
+  b.state.down=null;
+  assert.equal(await page.get('part.js'),'part two');
+  // once the page says which build it is, it is held to it like any other
+  await b.keep(page);
+  b.state.server=site(V3,'three');
+  await assert.rejects(page.get('walk/tile.json'));
+});
+
+test('a line that never answers opens the saved copy',async()=>{
+  const b=browser();await b.keep(await b.open());
+  b.state.dead=true;b.start();
+  let timer;
+  const page=await Promise.race([b.open(),new Promise(r=>timer=setTimeout(r,2000,null))]);
+  clearTimeout(timer);
+  assert.match(page?.text??'still waiting',/one/);
+  assert.equal(await page.get('part.js'),'part one');
+});
+
+test('closed pages leave the list even when there is no new build to save',async()=>{
+  const b=browser();
+  for(let i=0;i<5;i++){b.state.later+=120000;const page=await b.open();b.state.open=[page.id];await b.keep(page);}
+  const list=[...b.stores.get('home3d-pins').values()][0].body;
+  assert.deepEqual(Object.keys(JSON.parse(list)),['page5']);
+});
+
+test('the ⟳ button in one tab leaves another tab tied to its build',async()=>{
+  const b=browser();await b.keep(await b.open());
+  const old=await b.open();
+  b.state.server=site(V2,'two');b.start();
+  let click;
+  const gone=new Promise(resolve=>vm.runInNewContext(readFileSync(new URL('site_reload.js',import.meta.url),'utf8'),{
+    document:{getElementById:id=>id==='siteReload'?{classList:{add(){}},addEventListener:(k,f)=>click=f}:null,addEventListener(){}},
+    window:{caches:true},caches:{keys:async()=>[...b.stores.keys()],delete:async k=>b.stores.delete(k)},
+    URL,setInterval(){},performance:{getEntriesByType:()=>[]},
+    location:{href:scope,replace:resolve},fetch:async()=>({ok:true,json:async()=>({sha:V2})})}));
+  click({preventDefault(){},stopPropagation(){}});
+  await gone;
+  assert.deepEqual(b.copies(),[]);
+  assert.match((await b.open('?v=2222222')).text,/two/);
+  await assert.rejects(old.get('part.js'),'the old tab is not handed a file of the new build');
 });
 
 test('new deploy between visits: the new one at once, never the saved old one',async()=>{
@@ -245,6 +298,13 @@ test('the page asks for the save only after its picture, with its build',async()
   assert.equal(said.length,0);
   draw();await work;
   assert.deepEqual(said,[{type:'home3d-keep',sha:V1}]);
+});
+
+test('the build told to the worker is the one the page opened with, not one deployed before its picture',async()=>{
+  const said=[];let live=V1;
+  await keepOffline({workers:{register:async()=>{},ready:Promise.resolve({active:{postMessage:m=>said.push(m.sha)}})},
+    drawn:async()=>{live=V2;},build:async()=>({sha:live})});
+  assert.deepEqual(said,[V1]);
 });
 
 test('the real site: everything home, he and the dogs need is found, and the copy stays small',async()=>{

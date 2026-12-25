@@ -40,7 +40,8 @@ async function reloadLatest() {
   if (!sha) { location.reload(); return; }
   const url = new URL(location.href);
   url.searchParams.set('v', sha ? sha.slice(0, 7) : String(Date.now()));
-  if ('caches' in window) { try { for (const k of await caches.keys()) await caches.delete(k); } catch {} }
+  // All but the list of which build each open tab belongs to (asset_sw.js): the other tabs still need it.
+  if ('caches' in window) { try { for (const k of await caches.keys()) if (k !== 'home3d-pins') await caches.delete(k); } catch {} }
   // Refresh every same-origin script/style in the HTTP cache too; ?v= only busts the HTML.
   const assets = new Set(performance.getEntriesByType('resource').map(r => r.name)
     .filter(n => n.startsWith(location.origin) && /\.(m?js|css)(\?|$)/.test(n)));
