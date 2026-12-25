@@ -246,14 +246,14 @@ export function createPlayPose(T,root,parts,legs=null){
         // Window pull: palm faces the handle, fingers up, closing round it.
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
         s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
-      }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&legs?.thighTop){
+      }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&!r.surfaceEligible&&legs?.thighTop){
         s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
         tb.copy(forward);tb.y=.22+1.58*r.weight**8;
         handFrame(s.hand,tb,tc.set(0,-1,0));
         s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=r.wrist||.5;s.out=0;s.thigh=true;
       }else if(r.style==='rest'&&r.thigh&&r.surfaceEligible&&legs?.thighTop){
         s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
-        s.goal.y+=r.legacySeat?3.3:4;
+        s.goal.y+=r.legacySeat?3.3:0;
         // Follow the top of the thigh rather than the hanging forearm.
         legs.thighTop(r.side==='L'?0:1,tb,0,1);
         legs.thighTop(r.side==='L'?0:1,tc,0,.65);
@@ -294,10 +294,10 @@ export function createPlayPose(T,root,parts,legs=null){
       // Move the shoulder in sync with the hips on a low hand-off.
       // A late corrective bend at the reach limit bobs the head abruptly.
       const receive=play.underhand&&!!legs?.kneel;
-      crouch(bend*depth,receive?.56*bend:play.phase==='give'?.12*bend:0,true,receive||petting?1:0,upright,play.phase==='give'?1:0);
+      crouch(bend*depth,receive?.56*bend:play.phase==='give'?.22*bend:0,true,receive||petting?1:0,upright,play.phase==='give'?1:0);
       if(play.phase==='give'&&play.target){
         const lateral=root.worldToLocal(ta.copy(play.target)).x;
-        arms.turn(parts.torso,q.setFromAxisAngle(up,-Math.max(-.22,Math.min(.22,lateral/120))*bend));
+        arms.turn(parts.torso,q.setFromAxisAngle(up,-Math.max(-.10,Math.min(.10,lateral/180))*bend));
       }
       solve();
       // Still short of a low target: lean further over (at most ~25 degrees more).
@@ -313,7 +313,7 @@ export function createPlayPose(T,root,parts,legs=null){
       const angle=ta.angleTo(tb);
       if(angle>1e-5){
         spread.setFromUnitVectors(ta,tb);
-        q.identity().slerp(spread,Math.min(1,.22/angle)*bend);
+        q.identity().slerp(spread,Math.min(1,.65/angle)*bend);
         arms.turn(head,q);
       }
     }
@@ -353,15 +353,15 @@ export function createPlayPose(T,root,parts,legs=null){
       const s=slots[i];
       // Near the knee and to the outside of the thigh, elbow well out: nearer the hip the
       // forearm runs through the bent-over waist.
-      if(s.rest)legs.thighTop(0,s.goal,10,giving?.98:1).addScaledVector(right,giving?-10:-12);
+      if(s.rest)legs.thighTop(giving?1:0,s.goal,10,giving?.88:1).addScaledVector(right,giving?8:-12);
       if(s.rest && stroking)s.goal.addScaledVector(forward,3);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.rest && stroking?null:s.contact;opts.elbowOut=s.out;
       if(s.rest && (giving || stroking) && s.weight>0){
         if(giving||petSupport>0){
-          legs.thighTop(0,tb,0,1);
-          legs.thighTop(0,tc,0,.65);
+          legs.thighTop(giving?1:0,tb,0,1);
+          legs.thighTop(giving?1:0,tc,0,.65);
           handFrame(supportQ,tb.sub(tc),tc.set(0,-1,0));
-          legs.thighTop(0,supportGoal,giving?11:10,.8).addScaledVector(right,-2);
+          legs.thighTop(giving?1:0,supportGoal,giving?11:10,.8).addScaledVector(right,giving?2:-2);
           const scale=arms.sides[s.side].palm.getWorldScale(supportDir).x;
           supportGoal.addScaledVector(supportDir.copy(contacts.face).applyQuaternion(supportQ),-scale);
         }
@@ -387,12 +387,24 @@ export function createPlayPose(T,root,parts,legs=null){
         limb.palm.getWorldQuaternion(restQ).slerp(s.hand,s.weight);
         s.hand.copy(restQ);opts.weight=1;opts.contact=contacts.face;
       }
+      if(s.surface && s.weight>0 && s.weight<1){
+        const limb=arms.sides[s.side], w=s.weight, clearance=Math.sin(Math.PI*w)**2;
+        restAt.copy(contacts.face);limb.palm.localToWorld(restAt);
+        s.goal.lerpVectors(restAt,s.goal,w);
+        s.goal.y+=5*clearance;
+        s.goal.addScaledVector(right,(s.side==='L'?1:-1)*5*clearance);
+        limb.palm.getWorldQuaternion(restQ).slerp(s.hand,w);
+        s.hand.copy(restQ);opts.weight=1;opts.contact=contacts.face;
+      }
       opts.relax=s.thigh?(s.surface?0:s.weight):s.rest&&giving?0:stroking?.48*(s.rest?1-petSupport:1):0;
       // Keep the free elbow below the shoulder and slightly outside the thigh.
       // A fixed world-space pole avoids changing sides near full reach.
       if(s.rest && giving){
         tc.copy(right).multiplyScalar(-.32).addScaledVector(up,-1).addScaledVector(forward,-.18);
         opts.bend=tc;opts.bendWeight=.8;
+      }else if(s.surface){
+        tc.copy(up).negate().addScaledVector(right,(s.side==='L'?1:-1)*.08).addScaledVector(forward,-.15);
+        opts.bend=tc;opts.bendWeight=.85;
       }else if(s.rest && stroking){
         tc.copy(up).negate().addScaledVector(right,-.25);
         opts.bend=tc;opts.bendWeight=.8;

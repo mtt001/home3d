@@ -84,3 +84,17 @@ for(const [name,input] of Object.entries(inputs)){
     }
   });
 }
+
+test('neutral sitting at 3.5 seconds keeps both hands outside trousers',{skip},async()=>{
+  const {avatar,THREE:T}=await load();
+  const base={x:0,y:0,z:0,yaw:0,walking:false,crouched:false,seatOffset:0,visible:true,dt:1/30,cx:0,cy:0};
+  avatar.hide();
+  for(let i=0;i<60;i++)avatar.update(base);
+  for(let f=0;f<=105;f++)avatar.update({...base,seated:f/30>=1});
+  const result=inspect(T,avatar.root,['l','r']);
+  console.log('neutral sit',JSON.stringify(result));
+  for(const side of ['l','r']){
+    assert.equal(result.hands[side].crossings,0,side+' crosses cloth');
+    assert.ok(result.hands[side].min<5,side+' lacks cloth support');
+  }
+});
