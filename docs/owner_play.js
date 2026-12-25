@@ -238,7 +238,7 @@ export function createPlayPose(T,root,parts,legs=null){
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
         s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
       }else if(r.style==='rest'&&r.thigh&&legs?.thighTop){
-        s.goal.addScaledVector(right,r.side==='L'?-.6:.6);
+        s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
         tb.copy(forward);tb.y=.22+1.58*r.weight**8;
         handFrame(s.hand,tb,tc.set(0,-1,0));
         s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=r.wrist||.5;s.out=0;s.thigh=true;
@@ -350,6 +350,7 @@ export function createPlayPose(T,root,parts,legs=null){
         const clearance=4*s.weight*(1-s.weight);
         s.goal.lerpVectors(restAt,s.goal,s.weight).addScaledVector(right,-(giving?20:5)*clearance);
         s.goal.y+=(giving?12:4)*clearance;
+        if(stroking)s.goal.y+=8*clearance;
         limb.palm.getWorldQuaternion(restQ).slerp(s.hand,s.weight);
         s.hand.copy(restQ);opts.weight=1;opts.contact=contacts.face;
       }
@@ -358,6 +359,9 @@ export function createPlayPose(T,root,parts,legs=null){
       // A fixed world-space pole avoids changing sides near full reach.
       if(s.rest && giving){
         tc.copy(right).multiplyScalar(-.32).addScaledVector(up,-1).addScaledVector(forward,-.18);
+        opts.bend=tc;opts.bendWeight=.8;
+      }else if(s.rest && stroking){
+        tc.copy(up).negate().addScaledVector(right,-.25);
         opts.bend=tc;opts.bendWeight=.8;
       }else{opts.bend=null;opts.bendWeight=0;}
       const fadeLimb=s.rest && giving && s.weight<.1?arms.sides[s.side]:null;
