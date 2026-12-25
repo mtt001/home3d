@@ -188,7 +188,8 @@ export function createPlayPose(T,root,parts,legs=null){
       if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // The free hand rests on the knee-down thigh (goal is set from the legs once they are posed).
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
-        tb.copy(forward);tb.y=-.25;handFrame(r.hand,tb,tc.set(0,-1,0));
+        tb.copy(forward).addScaledVector(right,-.55);tb.y=-.12;
+        handFrame(r.hand,tb,tc.copy(right).multiplyScalar(-.35).addScaledVector(up,-1));
         r.contact=contacts.face;r.oriented=true;r.grip=.2;r.rest=true;r.out=.25;
       }
     }else if(phase==='give'&&target){
@@ -198,7 +199,8 @@ export function createPlayPose(T,root,parts,legs=null){
       if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // Support the free arm on the raised thigh during the hand-off.
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
-        tb.copy(forward);tb.y=-.25;handFrame(r.hand,tb,tc.set(0,-1,0));
+        tb.copy(forward).addScaledVector(right,-.55);tb.y=-.12;
+        handFrame(r.hand,tb,tc.copy(right).multiplyScalar(-.35).addScaledVector(up,-1));
         r.contact=contacts.face;r.oriented=true;r.grip=.2;r.rest=true;r.out=.25;
       }
       s.grip=play.underhand?.85*ramp((age-.56)/.26)*ramp((2.08-age)/.35)
@@ -231,8 +233,8 @@ export function createPlayPose(T,root,parts,legs=null){
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
         s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
       }else if(r.style==='rest'&&r.thigh&&legs?.thighTop){
-        tb.copy(forward);tb.y=-.12;
-        handFrame(s.hand,tb,tc.set(0,-1,0));
+        tb.copy(forward).addScaledVector(right,s.side==='L'?-.25:.25);tb.y=.08;
+        handFrame(s.hand,tb,tc.copy(right).multiplyScalar(s.side==='L'?-.2:.2).addScaledVector(up,-1));
         s.contact=contacts.face;s.oriented=true;s.grip=.15;s.limit=r.wrist||.5;s.out=-.5;
       }else if(r.style==='rest'){
         // Palm flat on a ledge (window sill) or his own thigh, fingers forward.
@@ -303,7 +305,7 @@ export function createPlayPose(T,root,parts,legs=null){
     }
   }
   const opts={weight:1,hand:null,contact:null,elbowOut:0,relax:0};
-  const wristQ=new T.Quaternion(),line=new T.Vector3(),digits=new T.Vector3();
+  const wristQ=new T.Quaternion(),restQ=new T.Quaternion(),line=new T.Vector3(),digits=new T.Vector3(),restAt=new T.Vector3();
   let stroking=false;
   function limitRestWrist(limb,limit,weight){
     at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
@@ -316,8 +318,15 @@ export function createPlayPose(T,root,parts,legs=null){
       const s=slots[i];
       // Near the knee and to the outside of the thigh, elbow well out: nearer the hip the
       // forearm runs through the bent-over waist.
-      if(s.rest)legs.thighTop(0,s.goal,8,.86).addScaledVector(right,-8);
+      if(s.rest)legs.thighTop(0,s.goal,8,.86).addScaledVector(right,-14);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.contact;opts.elbowOut=s.out;
+      if(s.rest && s.weight>0 && s.weight<1){
+        const limb=arms.sides[s.side];
+        restAt.copy(contacts.face);limb.palm.localToWorld(restAt);
+        s.goal.lerpVectors(restAt,s.goal,s.weight).addScaledVector(right,-6*4*s.weight*(1-s.weight));
+        limb.palm.getWorldQuaternion(restQ).slerp(s.hand,s.weight);
+        s.hand.copy(restQ);opts.weight=1;
+      }
       opts.relax=stroking?.48:0;
       s.error=arms.reachTo(s.goal,s.side,opts).error;
       if(stroking&&s.weight>0&&s.oriented){

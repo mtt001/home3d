@@ -2395,7 +2395,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       for (let i = 0; i < 2; i++) {
         const reach = seatPlay.reaches[i];
         // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
-        gait.thighTop(i, reach.target, 11, SEAT_HAND); reach.weight = k; reach.wrist = .60;
+        gait.thighTop(i, reach.target, 19, SEAT_HAND);
+        seatTmp.set(i ? 1 : -1, 0, 0).applyQuaternion(root.quaternion);
+        reach.target.addScaledVector(seatTmp, 10);
+        reach.weight = k; reach.wrist = .60;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
         if (armsT > 0.01) {
           root.worldToLocal(seatTmp.copy(reach.target));
