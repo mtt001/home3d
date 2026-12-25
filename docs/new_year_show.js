@@ -303,7 +303,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     const fov=lerp(wideFov,20);
     if(oldFov===null)oldFov=camera.fov??45;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix?.();}
-    camera.position.set(lerp(shotEye.x,closeEye.x)-cx,lerp(100,125),lerp(shotEye.y,closeEye.y)-cy);
+    camera.position.set(lerp(shotEye.x,closeEye.x)-cx,lerp(65,125),lerp(shotEye.y,closeEye.y)-cy);
     camera.lookAt?.(lerp(shotAim.x,closeAim.x)-cx,lerp(95,472),lerp(shotAim.y,closeAim.y)-cy);
   }
   function quietPicture(){
@@ -443,6 +443,44 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
 
   return {
     tick,play,render,
+    inspectPose(){
+      const T=ctx.T,root=fpv.avatarRoot, bones={};
+      root?.updateWorldMatrix(true,true);ctx.scene.updateMatrixWorld(true);
+      root?.traverse(n=>{if(n.isBone&&/^(head|neck)$/i.test(n.name)){
+        const v=n.getWorldPosition(new T.Vector3());bones[n.name]=v.toArray();
+      }});
+      const eye=ctx.camera.position.clone(),head=bones.Head||bones.head;
+      const hits=[];
+      if(head){
+        const dir=new T.Vector3(...head).sub(eye),distance=dir.length();
+        const ray=new T.Raycaster(eye,dir.normalize(),0,distance);
+        const intersections=[];
+        ctx.scene.traverse(o=>{if(!o.isMesh||!o.geometry)return;
+          try{ray.intersectObject(o,false,intersections);}catch{}
+        });
+        intersections.sort((a,b)=>a.distance-b.distance);
+        for(const hit of intersections){
+          let n=hit.object,owned=false,visible=true;
+          while(n){if(n===root)owned=true;if(!n.visible)visible=false;n=n.parent;}
+          if(!owned&&visible)hits.push({name:hit.object.name||hit.object.parent?.name,distance:hit.distance});
+        }
+      }
+      const nearby=[];
+      if(head){
+        const point=new T.Vector3(...head);
+        ctx.scene.traverse(o=>{
+          if(!o.isMesh||!o.geometry)return;
+          let n=o;while(n&&n!==root)n=n.parent;if(n===root)return;
+          n=o;while(n&&n.visible)n=n.parent;if(n)return;
+          if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+          const box=o.geometry.boundingBox?.clone().applyMatrix4(o.matrixWorld);
+          if(!box)return;
+          const distance=box.distanceToPoint(point);
+          if(distance<100)nearby.push({name:o.name||o.parent?.name,distance, min:box.min.toArray(),max:box.max.toArray()});
+        });
+      }
+      return {bones,eye:eye.toArray(),hits:hits.slice(0,12),nearby:nearby.sort((a,b)=>a.distance-b.distance).slice(0,12),phase:lean()?.phase};
+    },
     stop(){
       if(mode==='live'){gathered=false;tookOver=true;}
       if(mode)finish();
