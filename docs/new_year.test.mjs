@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {phaseOf,sinceMidnight,newYearNight,nightRow,previewShift,createNewYearGate} from './new_year_clock.js';
 import {createNewYearShow,createFireworks,createFireworkSound,fireworksMaySound,launchAt,lastLaunch,perBurst,closeShot,
   LIVE,DEMO,RISE,POOL,SPARKS} from './new_year_show.js';
-import {storyAt} from './owner_life.js';
+import {storyAt,createLife,ownerRequestActive} from './owner_life.js';
 import {quietHours} from './jrt_voice.js';
 import {parse} from './nl_grammar.js';
 
@@ -89,7 +89,7 @@ function fakeT(){
   };
 }
 const geometry={plan:(along,inset=0)=>({x:along,y:inset})};
-function world({active=true,scene='tv',busy=false,requested=false,now=eve('12:00:00'),calm=false}={}){
+function world({active=true,scene='tv',busy=false,now=eve('12:00:00'),calm=false}={}){
   const log=[],drawn=new Set();
   const lean={busy:false,phase:'idle'};
   const signs=[];
@@ -97,7 +97,7 @@ function world({active=true,scene='tv',busy=false,requested=false,now=eve('12:00
     createElement:()=>{const el={style:{},setAttribute(){},remove(){signs.splice(signs.indexOf(el),1);}};signs.push(el);return el;}};
   const host={append(){},querySelector:()=>({click(){log.push('close');lean.busy=false;lean.phase='idle';}}),
     homeTogether(){log.push('together');lean.busy=true;lean.phase='look';fpv.active=false;return {state:'running'};}};
-  const fpv={active,ownerScene:scene,ownerRequested:requested,
+  const fpv={active,ownerScene:scene,
     setActive(v){fpv.active=v;log.push('active:'+v);},startScene(id){log.push('scene:'+id);}};
   const daylight={period:'day',setPeriod(p){this.period=p;log.push('light:'+p);}};
   const controls={target:new V(1,2,3),autoRotate:false,update(){}};
@@ -106,7 +106,7 @@ function world({active=true,scene='tv',busy=false,requested=false,now=eve('12:00
   const sound={tick:()=>sounds.push('tick'),launch:()=>sounds.push('launch'),boom:()=>sounds.push('boom'),silence(){},dispose(){}};
   const show=createNewYearShow({T:fakeT(),scene:{add:o=>drawn.add(o),remove:o=>drawn.delete(o)},host,camera,controls,cx:0,cy:0,
     g:geometry,fpv,windowLean:()=>lean,daylight,busy:()=>busy},{doc,win:null,calm:()=>calm,now:()=>now,sound});
-  return {show,log,drawn,lean,fpv,daylight,camera,controls,signs,sounds};
+  return {show,log,drawn,lean,fpv,daylight,camera,controls,signs,sounds,host};
 }
 /** Runs the show from `from` for `seconds`, half a tenth at a time. */
 function run(w,from,seconds,each){
@@ -137,18 +137,46 @@ test('opened at 00:02 the fireworks are already going, with no backlog; at 00:30
   assert.equal(late.show.mode,null);assert.deepEqual(late.log,[]);assert.equal(late.drawn.size,0);
 });
 test('what the user asked for is not interrupted: the sky still shows, he stays where he is',()=>{
-  for(const opts of [{scene:'read'},{busy:true},{requested:true,scene:'tv'}]){
+  for(const opts of [{scene:'read'},{busy:true}]){
     const w=world(opts);
     run(w,eve('23:59:55'),15);
     assert.deepEqual(w.log,['light:night']);assert.equal(w.drawn.size,2);assert.equal(w.show.awake,false);
   }
 });
 test('a requested show leaves an ongoing activity alone',()=>{
-  const w=world({requested:true,scene:'desk',busy:true});
+  const w=world({scene:'desk',busy:true});
   w.show.play({done(){}});
   run(w,at('2026-12-25T14:00:00'),80);
   assert.deepEqual(w.log,['light:night','light:day']);
   assert.equal(w.drawn.size,0);
+});
+test('a real life TV request survives the live show and its retries',()=>{
+  const oldWindow=globalThis.window,oldDocument=globalThis.document;
+  globalThis.window={addEventListener(){}};
+  globalThis.document={createElement:()=>({style:{}})};
+  const w=world({scene:'tv'});w.host.dataset={};
+  const life=createLife({host:w.host,begin:id=>({id}),stop(){},clock:()=>eve('23:50:00'),select:storyAt});
+  try{
+    assert.equal(life.ask('tv'),true);assert.equal(ownerRequestActive(w.host),true);
+    assert.equal(ownerRequestActive({}),false);
+    run(w,eve('23:50:00'),20);
+    assert.ok(!w.log.includes('together'));
+    assert.equal(life.scene,'tv');
+  }finally{life.cancel();globalThis.window=oldWindow;globalThis.document=oldDocument;}
+});
+test('a second show waits for the closing window and preserves the original restoration',()=>{
+  const w=world({scene:'desk'});
+  w.host.querySelector=()=>({click(){w.lean.phase='closing';}});
+  w.show.play({done(){}});
+  w.show.stop();
+  let completed=0;
+  w.show.play({done(){completed++;}});
+  assert.equal(w.show.mode,null);
+  w.lean.busy=false;w.lean.phase='idle';
+  w.show.tick(.05,eve('12:00:00'));
+  assert.ok(w.log.indexOf('scene:desk')>=0);
+  assert.equal(w.show.mode,'demo');
+  w.show.stop();assert.equal(completed,1);
 });
 test('jumping over midnight skips missed launches and a late opening does not gather',()=>{
   const w=world({busy:true});

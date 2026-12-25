@@ -6,6 +6,7 @@ export {LIVE};
 import {quietHours} from './jrt_voice.js';
 import {jrtVoiceOn} from './room_rain_audio.js';
 import {load} from './adaptive_load.js';
+import {ownerRequestActive} from './owner_life.js';
 
 export const DEMO={countdown:10,length:65};
 export const RISE=1.2,SLOTS=8,SPARKS=120,POOL=SLOTS*SPARKS*3+SLOTS;
@@ -236,7 +237,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   const blind=ctx.scene.getObjectByName?.('venetian blind');
   let blindVisible=null;
   let mode=null,t=0,k=0,works=null,sign=null,ticket=null,before=null,period=null,second=null;
-  let gathered=false,arrived=false,request=null,waited=0,tookOver=false,retry=0,ending=null,touched=-1e9,clock=0;
+  let gathered=false,arrived=false,request=null,waited=0,tookOver=false,retry=0,ending=null,pendingPlay=null,touched=-1e9,clock=0;
   let phaseSecond=NaN,phase=null;
   const note=e=>{if(e?.type==='pointermove'&&!e.buttons&&e.pointerType==='mouse')return;touched=clock;if(mode)cameraReleased=true;};
   for(const type of ['pointerdown','pointermove','keydown'])win?.addEventListener?.(type,note,{capture:true,passive:true});
@@ -250,7 +251,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   }
   // He goes to the window and the dogs come to his feet: the page's own 一起看窗外.
   function gather(){
-    if(fpv.ownerRequested||ctx.busy?.()||!lean()||lean().busy||!host.homeTogether)return;
+    if(ownerRequestActive(host)||ctx.busy?.()||!lean()||lean().busy||!host.homeTogether)return;
     request=host.homeTogether();
     gathered=request?.state!=='fail';arrived=false;waited=0;
   }
@@ -299,7 +300,11 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   function play(request){
     if(mode){request?.done?.();return;}
     if(doc?.body?.classList?.contains('journey-active')){request?.fail?.('主人正在外面，回家後再放煙火');return;}
-    ending=null;
+    if(ending){
+      pendingPlay=request;
+      if(request)request.stop=()=>{if(pendingPlay===request)pendingPlay=null;};
+      return;
+    }
     before={active:fpv.active,scene:fpv.ownerScene,eye:ctx.camera.position.clone(),
       target:ctx.controls.target.clone(),turning:ctx.controls.autoRotate};
     begin('demo');t=-DEMO.countdown;ticket=request??null;
@@ -314,7 +319,10 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   function tick(dt,ms){
     clock+=dt;
     if(ending){
-      if(!lean()?.busy)restore(ending);
+      if(!lean()?.busy){
+        restore(ending);
+        if(pendingPlay){const next=pendingPlay;pendingPlay=null;play(next);}
+      }
       else if((ending.age+=dt)>40)ending=null;
       else closeWindow();   // still on his way when it ended: asked again once he is there
     }
@@ -342,7 +350,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     else if(gathered&&!arrived&&(waited+=dt)>5)gathered=false;
     if(mode==='live'&&!gathered&&!tookOver&&(retry-=dt)<=0){
       retry=2;
-      if(clock-touched>15&&HIS_OWN.includes(fpv.ownerScene)&&!fpv.ownerRequested&&!ctx.busy?.())gather();
+      if(clock-touched>15&&HIS_OWN.includes(fpv.ownerScene)&&!ownerRequestActive(host)&&!ctx.busy?.())gather();
     }
     const whole=Math.floor(t);
     if(t<-LIVE.countdown){sign.say('');return;}
