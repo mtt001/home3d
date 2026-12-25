@@ -74,7 +74,7 @@ export function createWindowTogether({T,g,brain,groups,cx,cy}){
    * s: the window sequence's snapshot. `gesture` is the owner's (his hands on the sill); while he strokes,
    * it is changed in place. standing: where he is, plan cm.
    */
-  function update(dt,s,gesture,standing){
+  function update(dt,s,gesture,standing,{standOnly=false}={}){
     const b=brain();gesture.bend=0;gesture.look=undefined;
     if(!on||!b)return;
     clock+=dt;
@@ -85,6 +85,12 @@ export function createWindowTogether({T,g,brain,groups,cx,cy}){
       if(d.sat||!b.ownsMove(d.token))continue;
       const p=b.poses.find(x=>x.id===d.place.id),to=spot(d.place);
       if(p.playArrived&&Math.hypot(p.x-to.x,p.y-to.y)<12){d.sat=true;b.playPose(d.token,{state:'sit',heading:outward});}
+    }
+    if(standOnly){
+      stroke=null;
+      // Look out past the window rather than down at the nearby dogs.
+      gesture.look=g.plan(150,-1000);
+      return;
     }
     if(s.phase!=='look'){stroke=null;return;}
     const ready=dogs.filter(d=>d.sat&&b.ownsMove(d.token));

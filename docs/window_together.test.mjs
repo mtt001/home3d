@@ -137,3 +137,15 @@ test('a game that lets go of the dogs just after the call does not lose them',{s
   w.view.begin();run(w,'walk',.3);w.brain.playEnd();run(w,'walk',9);run(w,'look',4);
   for(const p of PLACES){const d=dog(w,p.id),at=g.plan(p.along,p.inset);assert.ok(Math.hypot(d.x-at.x,d.y-at.y)<15,p.id+' went elsewhere');}
 });
+
+
+test('standing gatherings seat both dogs without starting a stroke',{skip},async()=>{
+  const w=await world();w.view.begin();
+  for(let i=0;i<600;i++){
+    const dt=1/30;w.tick('look',dt);
+    w.gesture.reaches.length=0;
+    w.view.update(0,{phase:'look'},w.gesture,w.him,{standOnly:true});
+    assert.equal(w.gesture.bend,0);assert.equal(w.view.stroking,null);
+  }
+  for(const id of ID)assert.equal(dog(w,id).state,'sit');
+});

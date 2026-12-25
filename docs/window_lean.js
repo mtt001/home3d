@@ -348,7 +348,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   host.append(ui);
   const btn = ui.querySelector('button');
   const seated = new Set(), seats = new Map();
-  let headHidden = null, eyeWanted = true;
+  let headHidden = null, eyeWanted = true, standOnly = false;
   let actor = null, saved = null, headBone = null, seatsSent = false, eyeOn = false, ownerYaw = g.yawIn;
   const curtain = {group: null, base: null, axis: new T.Vector3(), width: 0};
   const handle = new T.Vector3(), eye = new T.Vector3(), dir = new T.Vector3(), fwd = new T.Vector3(), tmp = new T.Vector3();
@@ -469,7 +469,8 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     return true;
   }
 
-  function start(withDogs = false) {
+  function start(withDogs = false, options = {}) {
+    standOnly = !!options.standOnly;
     if (seq.busy || chairShown) return;
     together = withDogs;
     const wasFPV = fpv.active;
@@ -526,9 +527,9 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   let last = -Infinity;
   let task, reopen=false;
   // host.homeTogether is how 「一起看窗外」 reaches the window from the menu and from what he is told.
-  host.homeTogether = () => command('together','主人和狗狗 → 窗邊',t=>afterReceipt(t,()=>{
+  host.homeTogether = (options = {}) => command('together','主人和狗狗 → 窗邊',t=>afterReceipt(t,()=>{
     if(seq.busy){if(together&&!seq.closing)return t.done();return t.fail('先把窗關好再一起看');}
-    task=t;t.stop=()=>{reopen=false;close();};start(true);
+    task=t;t.stop=()=>{reopen=false;close();};start(true, options);
     if(!seq.busy)t.fail(chairShown?'家具復位中，請稍候':'主人走不到窗邊，請移開障礙物');
   }),'window');
   function openWindow(t) {
@@ -648,7 +649,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     if (s.hand > 0) gesture.reaches.push(pullReach);
     if (s.rest > 0) gesture.reaches.push(reachL, reachR);
     gesture.lean = together ? s.lean * .2 : s.lean;
-    if (together) { if(s.phase==='look'&&!dogsStarted){beside.begin();dogsStarted=true;} if (seq.closing) beside.end(); else if(dogsStarted) beside.update(dt, s, gesture, actor.position); }
+    if (together) { if(s.phase==='look'&&!dogsStarted){beside.begin();dogsStarted=true;} if (seq.closing) beside.end(); else if(dogsStarted) beside.update(dt, s, gesture, actor.position, {standOnly}); }
     else gesture.bend = 0;
     fpv.setPlayActor({position: actor.position, walking: actor.walking, gesture, ownShot: inShot});
     if (s.eye && eyeWanted && !together) enterEye(); else if (eyeOn) leaveEye();

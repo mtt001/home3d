@@ -157,10 +157,10 @@ export function createFireworks({T,scene,g,cx,cy,calm=false}){
   function launch(k,age=0,close=false){
     const s=slots[next++%SLOTS];
     // The strip of sky between the roofs and the top of the window, seen from render()'s camera: 21 to 27 degrees up.
-    const side=(close?1385:-1600)+((k%4)-1.5)*(close?1700:1800)+(rand(k,2)-.5)*250,depth=(rand(k,3)-.5)*500,
-      height=(close?14200:7200)+rand(k,4)*(close?250:350);
+    const side=(close?1385:1000)+((k%4)-1.5)*(close?1700:950)+(rand(k,2)-.5)*250,depth=(rand(k,3)-.5)*500,
+      height=(close?14200:9400)+rand(k,4)*(close?250:350);
     s.on=true;s.burst=false;s.t=age;s.c=Math.floor(rand(k,5)*COLOURS.length);
-    s.r=(close?1300:2200)+rand(k,6)*(close?350:450);s.n=perBurst(load.strain);
+    s.r=(close?1300:2500)+rand(k,6)*(close?350:450);s.n=perBurst(load.strain);
     s.x=ux*side+out.x*depth;s.z=uz*side+out.z*depth;s.y=height-9300;
   }
   function step(dt,onBurst){
@@ -243,23 +243,6 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   let mode=null,t=0,k=0,works=null,sign=null,ticket=null,before=null,period=null,second=null;
   let gathered=false,arrived=false,request=null,waited=0,tookOver=false,retry=0,ending=null,pendingPlay=null,touched=-1e9,clock=0;
   let approachScene=null;
-  let besideUpdate=null,besideOwner=null;
-  function keepStanding(){
-    const beside=lean()?.beside;
-    if(!beside||besideOwner===beside)return;
-    besideOwner=beside;besideUpdate=beside.update;
-    beside.update=function(dt,sequence,gesture,...rest){
-      const result=besideUpdate.call(this,dt,sequence,gesture,...rest);
-      // The gathering keeps his hands on the sill. Petting bends his head below it.
-      if(mode&&gathered&&gesture.bend){
-        gesture.bend=0;gesture.lean=sequence.lean*.2;gesture.reaches.length=0;gesture.look=undefined;
-      }
-      return result;
-    };
-  }
-  function releaseStanding(){
-    if(besideOwner){besideOwner.update=besideUpdate;besideOwner=besideUpdate=null;}
-  }
   let phaseSecond=NaN,phase=null;
   const pointers=new Map();
   const note=e=>{
@@ -297,15 +280,15 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     // remains busy, as do care, workouts and navigation.
     if(ctx.autonomousPlay?.())ctx.yieldAutonomousPlay?.();
     if(ctx.busy?.())return;
-    keepStanding();
     approachScene=fpv.ownerScene;
-    request=host.homeTogether();
+    request=host.homeTogether({standOnly:true});
     if(request?.state==='fail'&&approachScene&&!ownerRequestActive(host)&&!fpv.ownerScene)
       fpv.startScene?.(approachScene,BACK_LABEL);
     gathered=request?.state!=='fail';arrived=false;waited=0;
   }
-  let oldFov=null;
+  let oldFov=null,portraitLight=null;
   function unframe(){
+    if(portraitLight)portraitLight.visible=false;
     if(oldFov!==null){ctx.camera.fov=oldFov;ctx.camera.updateProjectionMatrix?.();oldFov=null;}
   }
   function render(){
@@ -321,8 +304,22 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     const fov=lerp(wideFov,20);
     if(oldFov===null)oldFov=camera.fov??45;
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix?.();}
-    camera.position.set(lerp(shotEye.x,closeEye.x)-cx,lerp(65,125),lerp(shotEye.y,closeEye.y)-cy);
-    camera.lookAt?.(lerp(shotAim.x,closeAim.x)-cx,lerp(95,472),lerp(shotAim.y,closeAim.y)-cy);
+    camera.position.set(lerp(shotEye.x,closeEye.x)-cx,85,lerp(shotEye.y,closeEye.y)-cy);
+    camera.lookAt?.(lerp(shotAim.x,closeAim.x)-cx,lerp(105,472),lerp(shotAim.y,closeAim.y)-cy);
+    // Lift the dark hair against the unlit window frame in this shot only.
+    // Keep the light local to his head and remove it when the viewer takes over.
+    const head=fpv.avatarRoot?.getObjectByName('Head');
+    if(head&&ctx.T.PointLight&&ctx.T.Vector3&&lean()?.phase==='look'){
+      if(!portraitLight){
+        portraitLight=new ctx.T.PointLight(0xffe3bd,3200,125,2);
+        ctx.scene.add(portraitLight);
+      }
+      const p=head.getWorldPosition(new ctx.T.Vector3());
+      const toward=camera.position.clone().sub(p).normalize();
+      portraitLight.position.copy(p).addScaledVector(toward,60);
+      portraitLight.position.y+=25;portraitLight.visible=true;
+    }else if(portraitLight)portraitLight.visible=false;
+
   }
   function quietPicture(){
     unframe();ctx.setFestivalNight?.(false);ctx.setFestivalDry?.(false);
@@ -335,7 +332,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
   const closeWindow=()=>{if(lean()?.phase==='look')host.querySelector('.window-lean button')?.click();};
   /** The show is over or stopped: the lights as they were, the window shut, then back to before (or to bed). */
   function finish(){
-    const was=mode;mode=null;releaseStanding();
+    const was=mode;mode=null;
     quietPicture();
     // Not yet begun or still on his way: that request is taken back.
     if(request?.state==='running')request.cancel?.();
@@ -425,7 +422,7 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     // Indoors again, or out of the door: the user wants him elsewhere, and he is left there.
     // The page starts him a picture or two after it is asked, so wait to see him set off first.
     if(gathered&&(ctx.busy?.()||ownerRequestActive(host))){
-      gathered=false;tookOver=true;releaseStanding();
+      gathered=false;tookOver=true;
     }
     if(gathered&&lean()?.busy)arrived=true;
     else if(gathered&&arrived&&(fpv.walkPath||fpv.ownerScene||ownerRequestActive(host)||doc?.body?.classList?.contains('journey-active'))){gathered=false;tookOver=true;}
@@ -473,7 +470,8 @@ export function createNewYearShow(ctx,{doc=globalThis.document,win=globalThis.wi
     get time(){return t;},
     get works(){return works;},
     dispose(){
-      quietPicture();mode=null;releaseStanding();sound.dispose();
+      quietPicture();mode=null;sound.dispose();
+      if(portraitLight){ctx.scene.remove(portraitLight);portraitLight.dispose?.();portraitLight=null;}
       for(const type of inputTypes)win?.removeEventListener?.(type,note,{capture:true});
     },
   };

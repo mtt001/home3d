@@ -503,14 +503,3 @@ test('a gesture before lazy loading initializes audio for midnight without anoth
     assert.ok(sound.boom());sound.release();assert.equal(sound.boom(),false,'closed after show');
   }finally{sound?.dispose();globalThis.document=oldDoc;globalThis.window=oldWin;}
 });
-
-test('the gathering keeps the owner upright and releases petting when stopped',()=>{
-  const w=world();
-  const original=(dt,sequence,gesture)=>{gesture.bend=1;gesture.reaches.push({});};
-  w.lean.beside={update:original};
-  w.show.tick(.05,eve('23:50:00'));
-  const gesture={bend:0,reaches:[]};
-  w.lean.beside.update(.05,{lean:1},gesture);
-  assert.equal(gesture.bend,0);assert.equal(gesture.reaches.length,0);
-  w.show.stop();assert.equal(w.lean.beside.update,original);
-});
