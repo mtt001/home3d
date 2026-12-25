@@ -670,7 +670,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   let lastSofaSpine=null,lastSofaOrientation=null,lastSofaPitch=null,lastSofaHead=null,lastSofaSurface=null;
   let sofaDt=0,sofaRelease=0;
   let wakePose=null;
-  let coordinatedPose=null,coordinatedRelease=0;
+  let coordinatedPose=null,coordinatedRelease=0,coordinatedRecall=false;
   const wakeParts=[body,head,tail,...legs.flatMap(({hip})=>{
     const parts=[];hip.traverse(o=>{if(!o.isMesh)parts.push(o);});return parts;
   })];
@@ -1885,9 +1885,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         o.scale.lerpVectors(s.s,o.scale.clone(),u);
       });
     }
-    if(pose.calledDrop)coordinatedRelease=.3;
+    if(pose.calledDrop)coordinatedRecall=true;
+    if(!pose.sofa&&!pose.surface&&!pose.calledDrop&&!coordinatedPose)coordinatedRecall=false;
+    if(pose.calledDrop||!coordinatedRecall&&(pose.sofa||pose.jump||pose.feet))coordinatedRelease=coordinatedRecall?.3:.5;
     else coordinatedRelease=Math.max(0,coordinatedRelease-dt);
-    if(pose.calledDrop||coordinatedPose)advanceCoordinatedPose(pose,dt);
+    if(pose.calledDrop||coordinatedPose||!coordinatedRecall&&(pose.surface||pose.sofa||pose.jump||pose.feet))advanceCoordinatedPose(pose,dt);
   };
   // Advance along one FK segment for the entire skeleton. The body is
   // interpolated in world space and every child in its parent's space.
@@ -1946,6 +1948,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     };
     const old=coordinatedPose;
     const contacts=hips.map((hip,i)=>{
+      if(!coordinatedRecall&&pose.sofa==='crouch')return true;
       if(pose.feet)return ((i<2?pose.jump?.fore:pose.jump?.hind)?.free??1)<.01;
       if(!pose.steps)return false;
       const {from,to,progress}=pose.steps;
@@ -1956,6 +1959,37 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       return t===0||t===1;
     });
     target.contacts=contacts;
+    // Cache visible limb vertices in hip space for the contact constraint.
+    const contactVertices=pose.surface&&!coordinatedRecall?hips.map(hip=>{
+      const inverse=hip.matrixWorld.clone().invert(),points=[];
+      hip.traverse(m=>{
+        if(!m.isMesh||!m.layers.mask)return;
+        const a=m.geometry.attributes.position,mat=inverse.clone().multiply(m.matrixWorld);
+        for(let n=0;n<a.count;n++)points.push(new THREE.Vector3().fromBufferAttribute(a,n).applyMatrix4(mat));
+      });
+      return points;
+    }):null;
+    const contactSurface=contactVertices&&localMark(pose.surface,pose.rigOrigin);
+    const contactBase=root.matrixWorld.elements[13]-(pose.elevation||0);
+    const clearContact=r=>{
+      if(!contactVertices)return;
+      const world=new THREE.Matrix4().compose(r.p,r.q,r.s),m=new THREE.Matrix4();
+      let lift=0;
+      hips.forEach((hip,i)=>{
+        const l=r.locals[parts.indexOf(hip)-1];
+        m.compose(l.p,l.q,l.s).premultiply(world);
+        const e=m.elements,s=contactSurface;
+        for(const point of contactVertices[i]){
+          const x=point.x*e[0]+point.y*e[4]+point.z*e[8]+e[12];
+          const y=point.x*e[1]+point.y*e[5]+point.z*e[9]+e[13];
+          const z=point.x*e[2]+point.y*e[6]+point.z*e[10]+e[14];
+          const along=(x-s.x)*s.dx+(z-s.y)*s.dy;
+          const floor=contactBase+s.height*smoothstep(s.edge-60,s.edge-8,along);
+          lift=Math.max(lift,floor+.2-y);
+        }
+      });
+      r.p.y+=lift;
+    };
     const blend=t=>{
       const r={p:old.p.clone().lerp(target.p,t),q:old.q.clone().slerp(target.q,t),
       s:old.s.clone().lerp(target.s,t),locals:locals.map((l,i)=>({
@@ -1969,16 +2003,18 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         if(!contacts[i]||!old.contacts?.[i])return;
         const l=r.locals[parts.indexOf(hip)-1],px=restPaw[i].x-baseHip[i].x,py=h*.401;
         const goal=prior[i+3].clone().applyMatrix4(inv).sub(baseHip[i]);
+        if(!coordinatedRecall)l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,1.25);
         const source=new THREE.Vector3(px,-py*l.s.y,0).applyQuaternion(l.q);
         const turn=new THREE.Quaternion().setFromUnitVectors(source.clone().normalize(),goal.clone().normalize());
         l.q.premultiply(turn);
-        l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,1.25);
+        if(coordinatedRecall)l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,1.25);
       });
+      clearContact(r);
       return r;
     };
     let result=target,full=true,advance=1;
     if(old&&dt>0){
-      const prior=pointsAt(old.p,old.q,old.s,old.locals),limit=180*dt;
+      const prior=pointsAt(old.p,old.q,old.s,old.locals),limit=(coordinatedRecall?180:174)*dt;
       const fits=r=>pointsAt(r.p,r.q,r.s,r.locals).every((p,i)=>p.distanceTo(prior[i])<=limit)&&
         r.locals.every((l,i)=>l.q.angleTo(old.locals[i].q)<=12*dt);
       result=blend(1);
@@ -1996,8 +2032,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     parts.slice(1).forEach((o,i)=>{
       const l=result.locals[i];o.position.copy(l.p);o.quaternion.copy(l.q);o.scale.copy(l.s);
     });
-    if(pose.motionClock)pose.motionClock.advance=advance;
-    coordinatedPose=pose.calledDrop||coordinatedRelease>0||!full?result:null;
+    if(pose.motionClock&&(coordinatedRecall||pose.calledDrop))pose.motionClock.advance=advance;
+    coordinatedPose=(!coordinatedRecall&&(pose.surface||pose.sofa))||pose.calledDrop||coordinatedRelease>0||!full?result:null;
   }
   function finishPosture(pose,dt,canFold){
     if(!canFold||pose.standImmediate||curl>.03){
@@ -2147,7 +2183,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const ground=pose.surface?root.matrixWorld.elements[13]-(pose.elevation||0)+.2:0;
       const contact=(floor-low)*(1-smoothstep(0,.1,o.free));
       const gap=Math.max(ground-low,contact);
-      if(pose.calledDrop){
+      if(pose.calledDrop||pose.feet){
         // Keep the hip attached. Shorten the folded leg to clear the floor.
         for(let n=0;n<6&&minLegY(hip)<ground;n++){
           hip.scale.y=Math.max(.6,hip.scale.y-.05);

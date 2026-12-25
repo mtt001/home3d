@@ -33,6 +33,8 @@ async function film(dog,kind,dir){
     for(let i=0;i<120;i++){p=visitPose(v,DT,false,false);feed();}v.leaving=true;}
   const hips=['front-near','front-far','rear-near','rear-far'].map(n=>root.getObjectByName(n+'-hip'));
   assert.ok(hips.every(Boolean));
+  // The hip joints must stay attached to the torso throughout each leap.
+  const hipAnchors=hips.map(hip=>hip.position.clone());
   const point=new T.Vector3(),last=[],stepLast=[],previous=[],r={under:0,slide:0,stepSlide:0,delta:0,bodyDelta:0,turn:0,rate:0,settle:0,pitch:[0,0],lead:[],rise:0};
   let before=null,yaw=null,bodyBefore=null,torsoBefore=null,finished=null;
   for(let k=0;k<400;k++){
@@ -52,6 +54,10 @@ async function film(dog,kind,dir){
     }
     torsoBefore=torso;
     const j=p.jump;
+    if(j||p.feet)hips.forEach((hip,i)=>{
+      assert.ok(hip.position.distanceTo(hipAnchors[i])<=8.5+1e-6,
+        'hip detached from torso at frame '+k+' leg '+i);
+    });
     if(j&&j.fore.free>.5&&j.hind.free>.5){if(yaw!==null)r.turn+=Math.abs(wrap(p.heading-yaw));yaw=p.heading;}else yaw=null;
     if(j){r.pitch=[Math.min(r.pitch[0],body.rotation.z),Math.max(r.pitch[1],body.rotation.z)];
       // which pair comes off, and which comes down, first
