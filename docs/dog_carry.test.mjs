@@ -295,3 +295,23 @@ test('after a long pause he still holds her',{skip},async()=>{
     run(w,3);assert.ok(['held','lap'].includes(w.carry.phase),at+' -> '+w.carry.phase);
   }
 });
+
+test('asked for again while she is held: that request ends too, and 放下 leaves nothing running',{skip},async()=>{
+  const w=await world(),ticket=()=>({state:'running',progress(){},done(){this.state='done';},cancel(){this.state='cancel';}});
+  const first=ticket(),second=ticket();
+  w.carry.start('狗-1',{ticket:first});until(w,'held');
+  assert.equal(w.carry.start('狗-1',{ticket:second}),null);
+  assert.deepEqual([first.state,second.state],['done','done']);
+  assert.equal(w.carry.phase,'held');
+});
+
+test('up from the sofa and away: she comes from his lap back into his arms',{skip},async()=>{
+  for(const id of ID){
+    const w=await world();
+    w.carry.start(id);until(w,'held');w.carry.sit();until(w,'lap');run(w,2);
+    const low=dogAt(w,id).y;
+    w.fpv.releaseOwner();until(w,'held');run(w,1);
+    assert.ok(dogAt(w,id).y>low+20,id+' still at his thighs: '+dogAt(w,id).y.toFixed(1));
+    for(const g of Object.values(gap(w,id)))assert.ok(g<4,'hand '+g.toFixed(1)+' cm off');
+  }
+});

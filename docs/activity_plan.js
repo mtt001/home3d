@@ -215,7 +215,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
 
   const actions={
     endWalk,
-    cancel(){command.cancelAll();ctx.fpv.stopOwner?.();cancel();},
+    cancel(){command.cancelAll();ctx.fpv.stopOwner?.();if(ctx.care?.holding)ctx.care.carry.down();cancel();},
     skip(it){
       if(!active()||!['wait','now','ask'].includes(it.state))return;
       if(it===current)drop();

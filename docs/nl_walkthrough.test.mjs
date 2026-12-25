@@ -162,3 +162,10 @@ test('every word for carrying a dog and for the window reaches the household',()
     assert.ok(asked[0]?.startsWith(want),text+' -> '+asked[0]);
   }
 });
+
+test('停止 puts a held dog down',()=>{
+  let down=0;
+  const ctx={allowed:()=>true,fpv:{active:true,stopOwner(){}},play:{},care:{holding:true,carry:{down(){down++;}}}};
+  dispatch({kind:'stop',label:'停止'},ctx);
+  assert.equal(down,1);
+});
