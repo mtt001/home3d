@@ -5,6 +5,11 @@ import {installVoice} from './jrt_voice.js';
 import {createPetStroke,createPetRelease,petHandWeight,PET_TIME,PET_LOOK} from './pet_stroke.js';
 import {advanceOwner} from './owner_play.js';
 import {stepThenThrow} from './fetch_step.js';
+
+// Wander uses the same command bus as the menu. Its ticket is marked own
+// before the next frame; a running unmarked ticket belongs to the user.
+export const autonomousDogPlay=(phase,placing,ticket)=>
+  !!phase&&!placing&&(ticket?.state!=='running'||!!ticket.own);
 // Taking the ball back: he goes down on a knee first, then the dog lets go of it.
 const GIVE_TIME=1.75,GIVE_LATER=.6;
 // Plan coordinates are centimetres. Only the brain writes dog positions.
@@ -619,6 +624,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     giveWay(){task?.done();cancel();},
     /** He is sent elsewhere: his own game gives way, one that was asked for is left to end as before. */
     dropOwn(){if(task?.own&&task.state==='running')this.giveWay();},
+    // Wander tickets are marked own; menu games and toy placement stay busy.
+    get autonomous(){return autonomousDogPlay(game.phase,placing,task);},
     // Is this dog within his hand's reach now? (the next frames' search is narrowed to her for a second)
     canTouch(id){voiced={id,left:1};return !touch.hidden&&touch.dataset.id===id;},
     runCommand(action,id){if(action==='touch')voiced={id,left:1};else who.value=id;return commands.get(action)?.();},get needs(){return needs;}};

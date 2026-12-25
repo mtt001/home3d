@@ -15,6 +15,7 @@ import {seatPose} from './fpv_seats.js';
 import {wallFraction} from './fpv_orbit.js';
 import {IDLE_START} from './owner_wander.js';
 import {heldAtEdge} from './life_night.js';
+import {nightRow,shift} from './new_year_clock.js';
 
 export const day = [
   [5.5,'read','晨讀 Quiet reading'], [6,'coffee','沖咖啡 Making coffee'], [8,'read','讀早報 Morning news'],
@@ -29,14 +30,15 @@ export function scheduled(ms=Date.now()){
   return day.at(-1);
 }
 export const storyDay=[...additions,...day.filter(row=>!additions.some(a=>a[0]===row[0]))].sort((a,b)=>a[0]-b[0]);
-export function storyAt(ms=Date.now()){
+export function storyAt(ms=Date.now(),{holiday=true}={}){
  if(!extendedLife)return scheduled(ms);
  const preview=new URLSearchParams(globalThis.location?.search).get('lifeScene');
  if(preview){const choice=storyDay.find(row=>row[1]===preview&&!row[3]?.alone);if(choice)return choice;}
- const date=new Date(ms+8*3600000),hour=date.getUTCHours()+date.getUTCMinutes()/60;
- const today=edited(storyDay,ms);   // 今天的安排
+ const at=ms+shift,date=new Date(at+8*3600000),hour=date.getUTCHours()+date.getUTCMinutes()/60;
+ const today=edited(storyDay,at);   // 今天的安排
  // Before the first row it is still last night: today's edits do not reach back into it.
- return today.findLast(row=>hour>=row[0])||storyDay.at(-1);
+ const row=today.findLast(row=>hour>=row[0])||storyDay.at(-1);
+ return holiday?nightRow(at,row,0):row;
 }
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const ease=t=>t*t*(3-2*t);
@@ -140,12 +142,16 @@ export function opensInLife(search='',hash=''){
 
 const MEAL=40;   // s: eight mouthfuls
 const PASTIME=new Set(['sleep','wake','read','pad','tv','desk','music']);
-export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=scheduled,wander=null}){
+const requestsByHost=new WeakMap();
+export const ownerRequestActive=host=>requestsByHost.get(host)?.()??false;
+export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:selectRow=scheduled,wander=null}){
   let replay=null;
+  const select=ms=>selectRow(ms,{holiday:replay===null});
   const time=()=>replay??clock();
   let goal='';   // the label of what he set out to do
   let current=null,idle=0,elapsed=0,check=0,fade=0,last=null;
   let asked=null;   // a scene the owner asked for by name holds for a few minutes, then the schedule resumes
+  requestsByHost.set(host,()=>!!asked||!!wander?.row?.asked);
   let held=null;    // an everyday activity another one was put in front of: taken up again afterwards
   let fed=null;   // the meal he has had, so the clock does not sit him down to it again
   const did=new Set();   // chores done, by day
@@ -161,8 +167,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
   const once=row=>HOUSE[row[1]]?.once||row.asked&&(isHouse(row[1])||!PASTIME.has(row[1])&&under(row)[1]==='sleep');
   function pick(){
     if(asked)return asked;
-    const row=replay===null&&wander?.row||select(time());
-    if(replay!==null||select!==storyAt)return row;
+    // A row the owner put in takes precedence over the holiday timetable.
+    const own=replay===null&&wander?.row;
+    const row=own||select(time());
+    if(replay!==null||selectRow!==storyAt)return row;
     // A chore already done today, or washing in the rain: he does not set out on it.
     const chore=once(row);
     if(chore){
@@ -177,7 +185,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     if(meal.key===fed&&!(row.asked&&under(row)[1]==='sleep'))return [row[0],'tv','看電視 Watching TV'];
     return row;
   }
-  const choreograph=transitions&&select===storyAt;
+  const choreograph=transitions&&selectRow===storyAt;
   let depart=0,align=0;
   // His body offset from the walking point: stepping back to a seat, or what is left of
   // that step after something else took over. `stay`: same seat, so he does not get up.
@@ -335,7 +343,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select=sc
     get active(){return !!current;},
     get pose(){return fade>0||stay||last?.carryTime!=null?last:null;},
     get activity(){return current&&elapsed>0?current:null;},
-    get ate(){return fed!=null&&mealOf(time()).key===fed;},   // this meal is done
+  get requested(){return !!asked||!!wander?.row?.asked;},
+  get ate(){return fed!=null&&mealOf(time()).key===fed;},   // this meal is done
     get scene(){return current?.id??null;},   // also while he is still walking there
     get heading(){return current&&!(elapsed>0)?goal:null;},   // set out, not there yet
     tick(dt,available,walking){
