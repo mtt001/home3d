@@ -2,180 +2,213 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installVoice, setClock, quietHours } from './jrt_voice.js';
 
-// Daytime unless a test says otherwise: barks are silent 21:00–06:00 (owner 12/21).
-setClock(() => new Date(Date.UTC(2026, 11, 21, 12 - 8, 0)));
+const day = () => new Date('2026-12-21T04:00:00Z');
+const flush = () => new Promise(resolve => setImmediate(resolve));
+const durations = {
+  'maji-single.mp3': .46, 'maji-double-1.mp3': .86, 'maji-double-2.mp3': .84,
+  'sara-single.mp3': .42, 'sara-double.mp3': .74, 'pant.mp3': 5, 'squeak.mp3': .75, 'dog_voices.mp3': 3.5,
+  'pant-2.mp3': 1.5, 'pant-3.mp3': 1.5, 'squeak-41.mp3': .78, 'squeak-42.mp3': .22,
+  'squeak-43.mp3': .78, 'squeak-44.mp3': .6, 'squeak-45.mp3': .6, 'squeak-46.mp3': .78, 'squeak-48.mp3': .78
+};
 
-test('adds a default-on toggle and dispose removes it and listeners', () => {
-  const listeners = new Map();
-  const buttonListeners = new Map();
-  const button = { attrs: {}, setAttribute(k,v){this.attrs[k]=v}, addEventListener(k,v){buttonListeners.set(k,v)}, removeEventListener(){} , remove(){this.removed=true} };
-  globalThis.document = { hidden:false, createElement(){return button}, addEventListener(k,v){listeners.set(`d:${k}`,v)}, removeEventListener(k){listeners.delete(`d:${k}`)} };
-  globalThis.window = { addEventListener(k,v){listeners.set(k,v)}, removeEventListener(k){listeners.delete(k)} };
-  const menu = { append(el){this.child=el} };
-  const dispose = installVoice(menu);
-  assert.equal(menu.child, button);
-  assert.equal(button.attrs['aria-pressed'], 'true');
-  assert.ok(listeners.has('home3d:dog-cue'));
-  dispose();
-  assert.equal(button.removed, true);
-  assert.equal(listeners.size, 0);
-  delete globalThis.document; delete globalThis.window;
+function setup() {
+  const saved = new Map(['window','document','fetch','localStorage'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+  const doc = {}, win = {}, buttons = [], requests = [], plays = [], stops = [];
+  let resumes = 0, fail = '', time = 0;
+  const target = events => ({
+    addEventListener(k,f){ events[k]=f }, removeEventListener(k){ delete events[k] }
+  });
+  const button = () => {
+    const events = {};
+    return { ...target(events), events, setAttribute(k,v){this[k]=v}, remove(){this.removed=true} };
+  };
+  class AudioContext {
+    constructor(){this.state='suspended';this.currentTime=2;this.destination={}}
+    async resume(){resumes++;this.state='running'}
+    close(){this.state='closed'}
+    createGain(){return {gain:{value:1, events:[], setValueAtTime(v,t){this.events.push([v,t])},
+      linearRampToValueAtTime(v,t){this.events.push([v,t])}},connect(){}}}
+    createBufferSource(){return {playbackRate:{value:1},connect(g){this.gain=g.gain},
+      start(t,at,len){plays.push({file:this.buffer.file,t,at,len,rate:this.playbackRate.value,gain:this.gain})},
+      stop(){stops.push(this)}}}
+    decodeAudioData(data,ok,no){if(data===fail) no(Error('decode')); else ok({file:data,duration:durations[data]})}
+  }
+  globalThis.document = {...target(doc),hidden:false,createElement:button};
+  globalThis.window = {...target(win),AudioContext};
+  globalThis.localStorage = {getItem(){return null},setItem(){}};
+  globalThis.fetch = async url => {
+    const file=String(url).split('/').pop(); requests.push(file);
+    return {ok:true,arrayBuffer:async()=>file};
+  };
+  setClock(day);
+  const originalNow = performance.now;
+  performance.now = () => time += 1000;
+  const dispose = installVoice({append(...els){buttons.push(...els)}});
+  const cue = (action, id='狗-1', times=3) => {
+    const result={}; win['home3d:dog-cue']({detail:{action,id,times,result}}); return result;
+  };
+  return {doc,win,buttons,requests,plays,stops,cue,dispose,
+    get resumes(){return resumes}, fail(file){fail=file},
+    async unlock(){await doc.pointerup();await flush()},
+    cleanup(){dispose();setClock();performance.now=originalNow;
+      for(const [k,d] of saved){if(d) Object.defineProperty(globalThis,k,d);else delete globalThis[k]}}
+  };
+}
+
+test('first touch predecodes all recordings, no autoplay, toggle and visibility stop playback', async () => {
+  const h=setup();
+  try {
+    assert.equal(h.buttons[0]['aria-pressed'],'true');
+    assert.equal(h.requests.length,0);
+    assert.equal(h.cue('bark').played,false);
+    await h.unlock();
+    assert.deepEqual([...h.requests].sort(),Object.keys(durations).sort());
+    assert.equal(h.plays.length,0);
+    assert.equal(h.cue('bark').played,true);
+    document.hidden=true; h.doc.visibilitychange(); assert.equal(h.stops.length,2);
+    document.hidden=false;
+    await h.buttons[0].events.click();
+    assert.equal(h.cue('bark').played,false);
+    await h.buttons[0].events.click();
+    assert.equal(h.cue('bark', '狗-2', 1).played,true);
+    h.dispose(); assert.equal(h.buttons[0].removed,true);
+  } finally {h.cleanup()}
 });
 
-test('no autoplay, individual bark bursts and visibility cut-off',async()=>{
-  const events={},pitch=[],starts=[],stops=[];
-  const button={setAttribute(){},addEventListener:(k,v)=>events[k]=v,removeEventListener(){},remove(){}};
-  const target={addEventListener:(k,v)=>events[k]=v,removeEventListener(){}};
-  const param={setValueAtTime:v=>pitch.push(v),exponentialRampToValueAtTime(){}};
-  const node=()=>({frequency:param,gain:param,Q:param,connect:dest=>dest,start:t=>starts.push(t),stop:t=>stops.push(t)});
-  globalThis.document={...target,hidden:false,createElement:()=>button};
-  globalThis.window={...target,AudioContext:class{
-    constructor(){this.state='running';this.sampleRate=44100;this.currentTime=0}
-    resume(){} close(){} createGain(){return node()} createBiquadFilter(){return node()}
-    createOscillator(){return node()} createBufferSource(){return node()} createWaveShaper(){return node()}
-    createBuffer(_,n){return {getChannelData:()=>new Float32Array(n)}}
-  }};
-  try{
-    for(const [action,hz,count] of [['invite',[400,480],6],['chase',[400,480],3],['squeak',[810,810],2],['pant',[95,95],4]]){
-      const dispose=installVoice({append(){}});
-      document.hidden=false;await events.click();
-      events['home3d:dog-cue']({detail:{id:'狗-1',action}});
-      assert.equal(starts.length,count,action);assert.ok(pitch[0]>=hz[0]&&pitch[0]<=hz[1],action+' '+pitch[0]);
-      dispose();starts.length=0;pitch.length=0;
+test('one, two and three barks use the selected whole recordings, with fades and no pitch shift', async () => {
+  const h=setup();
+  try {
+    await h.unlock();
+    for(const [id,times,expected] of [
+      ['狗-1',1,['maji-single.mp3']],['狗-1',2,['maji-double-1.mp3']],
+      ['狗-1',3,['maji-double-2.mp3','maji-single.mp3']],
+      ['狗-2',1,['sara-single.mp3']],['狗-2',2,['sara-double.mp3']],
+      ['狗-2',3,['sara-double.mp3','sara-single.mp3']]
+    ]) {
+      const start=h.plays.length;
+      assert.equal(h.cue('bark',id,times).played,true);
+      const plays=h.plays.slice(start);
+      assert.deepEqual(plays.map(p=>p.file),expected);
+      for(const p of plays){
+        assert.equal(p.rate,1); assert.equal(p.len,durations[p.file]);
+        assert.equal(p.gain.events[0][0],0); assert.equal(p.gain.events.at(-1)[0],0);
+      }
+      if(plays.length===2) assert.ok(Math.abs(plays[1].t-plays[0].t-plays[0].len-.12)<1e-8);
     }
-    for(const i of [1,2]){
-      const dispose=installVoice({append(){}});
-      starts.length=0;pitch.length=0;
-      const bark=()=>events['home3d:dog-cue']({detail:{id:'狗-'+i,action:'call'}});
-      document.hidden=false;bark();assert.equal(starts.length,0);
-      await events.click();bark();bark();
-      assert.equal(starts.length,3*i);
-      const lo=560*.78*.95*(i===2?1.18:1),hi=560*.78*1.05*(i===2?1.18:1);
-      assert.ok(pitch[0]>=lo-.01&&pitch[0]<=hi+.01,String(pitch[0]));
-      document.hidden=true;events.visibilitychange();assert.equal(stops.at(-1),undefined);
-      dispose();
+  } finally {h.cleanup()}
+});
+
+test('actions use selected extras and original voices; bow stays silent', async () => {
+  const h=setup();
+  try {
+    await h.unlock();
+    for(const action of ['call','pick','find','invite','chase','invite','chase','pant','squeak','tug','pet','ready','ready']){
+      assert.equal(h.cue(action,'狗-2').played,true,action);
     }
-  }finally{delete globalThis.window;delete globalThis.document}
+    assert.deepEqual(h.plays.slice(0,7).map(p=>p.file),[
+      'sara-single.mp3','sara-single.mp3','sara-single.mp3','sara-double.mp3',
+      'sara-single.mp3','sara-double.mp3','sara-single.mp3'
+    ]);
+    assert.ok(h.plays[7].file.startsWith('pant')); assert.ok(h.plays[7].len <= 1.55);
+    assert.ok(h.plays[8].file.startsWith('squeak'));
+    assert.deepEqual(h.plays.slice(9).map(p=>[p.file,p.at,p.len,p.rate]),[
+      ['dog_voices.mp3',0,.62,1.15],['dog_voices.mp3',.74,.6,1.15],
+      ['dog_voices.mp3',1.46,.75,1.15],['dog_voices.mp3',2.33,.99,1.15]
+    ]);
+    const n=h.plays.length;
+    assert.match(h.cue('bow').reason,/沒有錄音/); assert.equal(h.plays.length,n);
+  } finally {h.cleanup()}
 });
 
-test('瑪吉叫 plays three yaps and reports why when it cannot', async () => {
-  const events = {}, starts = [];
-  const button = { setAttribute(){}, addEventListener:(k,v)=>events['b:'+k]=v, removeEventListener(){}, remove(){} };
-  const target = { addEventListener:(k,v)=>events[k]=v, removeEventListener(){} };
-  const param = { setValueAtTime(){}, exponentialRampToValueAtTime(){} };
-  const node = () => ({ frequency:param, gain:param, Q:param, connect:d=>d, start:t=>starts.push(t), stop(){} });
-  globalThis.document = { ...target, hidden:false, createElement:()=>({ ...button }) };
-  globalThis.window = { ...target, AudioContext:class {
-    constructor(){ this.state='running'; this.sampleRate=44100; this.currentTime=0; }
-    resume(){} close(){} createGain(){return node()} createBiquadFilter(){return node()} createOscillator(){return node()}
-    createBufferSource(){return node()} createWaveShaper(){return node()} createBuffer(_,n){return {getChannelData:()=>new Float32Array(n)}}
-  }};
+test('decode failure is silent, truthful manual test and retry only missing files', async () => {
+  const h=setup();
   try {
-    const dispose = installVoice({ append(){} });
-    const before = { played:true, reason:'' };
-    events['home3d:dog-cue']({ detail:{ id:'狗-1', action:'bark', result:before } });
-    assert.equal(before.played, false); assert.match(before.reason, /點一下畫面/);
-    await events.pointerup();
-    const after = { played:false, reason:'' };
-    events['home3d:dog-cue']({ detail:{ id:'狗-1', action:'bark', result:after } });
-    assert.equal(after.played, true); assert.equal(starts.length, 9);
-    dispose();
-  } finally { delete globalThis.window; delete globalThis.document; }
+    h.fail('maji-single.mp3'); await h.unlock();
+    assert.equal(h.cue('bark','狗-1',1).played,false);
+    assert.match(h.cue('bark','狗-1',1).reason,/尚未載入/);
+    await h.buttons[1].events.click(); assert.match(h.buttons[1].textContent,/尚未載入/);
+    assert.equal(h.plays.length,0);
+    await flush();
+    const loaded = h.requests.length;
+    h.fail(''); await h.doc.touchend(); await flush();
+    assert.deepEqual(h.requests.slice(loaded),['maji-single.mp3']);
+    assert.equal(h.resumes,1);
+    await h.buttons[1].events.click(); assert.match(h.buttons[1].textContent,/汪汪汪/);
+    assert.equal(h.plays.length,2);
+  } finally {h.cleanup()}
 });
 
-test('a loaded CC0 recording plays as separate barks, pitched up for 莎拉 (owner 12/21)', async () => {
-  const events = {}, plays = [], fetched = [];
-  const button = { setAttribute(){}, addEventListener:(k,v)=>events['b:'+k]=v, removeEventListener(){}, remove(){} };
-  const target = { addEventListener:(k,v)=>events[k]=v, removeEventListener(){} };
-  const param = { value:1, setValueAtTime(){}, exponentialRampToValueAtTime(){}, linearRampToValueAtTime(){} };
-  const node = () => ({ frequency:param, gain:{...param}, Q:param, playbackRate:{ value:1 }, connect:d=>d, start(t, at, len){ plays.push({ t, at, len, rate:this.playbackRate.value, buffer:this.buffer }); }, stop(){} });
-  const decoded = { duration:2.04 };
-  globalThis.document = { ...target, hidden:false, createElement:()=>button };
-  globalThis.window = { ...target, AudioContext:class {
-    constructor(){ this.state='running'; this.sampleRate=44100; this.currentTime=0; this.destination={}; }
-    resume(){} close(){} createGain(){return node()} createBiquadFilter(){return node()} createOscillator(){return node()}
-    createBufferSource(){return node()} createWaveShaper(){return node()} createBuffer(_,n){return {getChannelData:()=>new Float32Array(n)}}
-    decodeAudioData(data, ok){ ok(decoded); }
-  } };
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = async (url) => { fetched.push(String(url)); return { ok:true, arrayBuffer: async () => new ArrayBuffer(8) }; };
+test('quiet hours cover every cue and manual test', async () => {
+  assert.equal(quietHours(new Date('2026-12-21T12:59:00Z')),false);
+  assert.equal(quietHours(new Date('2026-12-21T13:00:00Z')),true);
+  assert.equal(quietHours(new Date('2026-12-21T21:59:00Z')),true);
+  assert.equal(quietHours(new Date('2026-12-21T22:00:00Z')),false);
+  const h=setup();
   try {
-    const dispose = installVoice({ append(){} });
-    await events.pointerup?.(); await events.click?.();
-    await new Promise((r) => setTimeout(r, 0));
-    assert.match(fetched[0], /assets\/dog_bark\.mp3$/);
-    events['home3d:dog-cue']({ detail:{ id:'狗-1', action:'bark' } });
-    assert.equal(plays.length, 3);
-    assert.ok(plays.every((p) => p.buffer === decoded && p.len > .15 && p.len < .3 && p.rate <= 1 && p.rate > .85));
-    assert.equal(new Set(plays.map((p) => p.at)).size, 3, 'three different barks');
-    plays.length = 0;
-    events['home3d:dog-cue']({ detail:{ id:'狗-2', action:'bark' } });
-    assert.ok(plays[0].rate > 1.1, '莎拉 is higher');
-    dispose();
-  } finally { globalThis.fetch = realFetch; delete globalThis.window; delete globalThis.document; }
+    await h.unlock(); setClock(()=>new Date('2026-12-21T14:00:00Z'));
+    for(const a of ['bark','call','pant','squeak','tug','pet','ready','bow']) assert.match(h.cue(a).reason,/安靜時間/);
+    await h.buttons[1].events.click(); assert.match(h.buttons[1].textContent,/安靜時間/);
+    assert.equal(h.plays.length,0);
+  } finally {h.cleanup()}
 });
 
-test('quiet hours 21:00–06:00: every bark stays silent with a reason, test button included (owner 12/21)', async () => {
-  assert.equal(quietHours(new Date(Date.UTC(2026, 11, 21, 20 - 8, 59))), false);
-  assert.equal(quietHours(new Date(Date.UTC(2026, 11, 21, 21 - 8, 0))), true);
-  assert.equal(quietHours(new Date(Date.UTC(2026, 11, 22, 3 - 8, 0))), true);
-  assert.equal(quietHours(new Date(Date.UTC(2026, 11, 22, 6 - 8, 0))), false);
-  const events = {}, starts = [];
-  const button = { setAttribute(){}, addEventListener:(k,v)=>events['b:'+k]=v, removeEventListener(){}, remove(){}, textContent:'' };
-  const target = { addEventListener:(k,v)=>events[k]=v, removeEventListener(){} };
-  const param = { value:1, setValueAtTime(){}, exponentialRampToValueAtTime(){}, linearRampToValueAtTime(){} };
-  const node = () => ({ frequency:param, gain:{...param}, Q:param, playbackRate:{value:1}, connect:d=>d, start:t=>starts.push(t), stop(){} });
-  globalThis.document = { ...target, hidden:false, createElement:()=>({...button}) };
-  globalThis.window = { ...target, AudioContext:class {
-    constructor(){ this.state='running'; this.sampleRate=44100; this.currentTime=0; this.destination={}; }
-    resume(){} close(){} createGain(){return node()} createBiquadFilter(){return node()} createOscillator(){return node()}
-    createBufferSource(){return node()} createWaveShaper(){return node()} createBuffer(_,n){return {getChannelData:()=>new Float32Array(n)}}
-  } };
-  setClock(() => new Date(Date.UTC(2026, 11, 21, 22 - 8, 30)));
+test('rotation excludes the last clip across dogs even with constant randomness and cancellation', async () => {
+  const h=setup(), random=Math.random;
+  Math.random=()=>0;
   try {
-    const dispose = installVoice({ append(){} });
-    await events.click();
-    const detail = { id:'狗-1', action:'bark', result:{} };
-    events['home3d:dog-cue']({ detail });
-    assert.equal(detail.result.played, false); assert.match(detail.result.reason, /安靜時間/);
-    assert.equal(starts.length, 0);
-    const manual = { id:'狗-1', action:'bark', manual:true, result:{} };
-    events['home3d:dog-cue']({ detail:manual });
-    assert.equal(manual.result.played, false, 'even the test button stays quiet'); assert.equal(starts.length, 0);
-    dispose();
-  } finally { setClock(() => new Date(Date.UTC(2026, 11, 21, 12 - 8, 0))); delete globalThis.window; delete globalThis.document; }
+    await h.unlock();
+    for(const action of ['pant','squeak']) {
+      let last;
+      for(let i=0;i<12;i++){
+        assert.equal(h.cue(action, i<3?'狗-1':'狗-2').played,true);
+        const file=h.plays.at(-1).file;
+        assert.notEqual(file,last); last=file;
+        if(i===3){h.win.mute(); document.hidden=true; h.doc.visibilitychange(); document.hidden=false}
+      }
+    }
+    assert.ok(h.stops.length>0);
+  } finally {Math.random=random;h.cleanup()}
 });
 
-test('growl, grunt and whine clips play for tug, petting and waiting; 莎拉 is higher (owner 12/21)', async () => {
-  const events = {}, plays = [];
-  const button = { setAttribute(){}, addEventListener:(k,v)=>events['b:'+k]=v, removeEventListener(){}, remove(){} };
-  const target = { addEventListener:(k,v)=>events[k]=v, removeEventListener(){} };
-  const node = () => ({ gain:{ value:1 }, playbackRate:{ value:1 }, connect:d=>d, stop(){}, start(t, at, len){ plays.push({ at, len, rate:this.playbackRate.value, buffer:this.buffer }); } });
-  globalThis.document = { ...target, hidden:false, createElement:()=>({...button}) };
-  globalThis.window = { ...target, AudioContext:class {
-    constructor(){ this.state='running'; this.currentTime=0; this.destination={}; }
-    resume(){} close(){} createGain(){return node()} createBufferSource(){return node()}
-    decodeAudioData(data, ok){ ok(data.file); }
-  } };
-  const realFetch = globalThis.fetch, realNow = performance.now;
-  let now = 0; performance.now = () => now += 1000;
-  globalThis.fetch = async (url) => ({ ok:true, arrayBuffer: async () => ({ file:String(url).split('/').pop() }) });
+test('partial decode rotates only available clips and never repeats across dogs', async () => {
+  const h=setup(), random=Math.random;
+  Math.random=()=>.5;
   try {
-    const dispose = installVoice({ append(){} });
-    await events.click();
-    await new Promise((r) => setTimeout(r, 5));
-    const cue = (id, action) => events['home3d:dog-cue']({ detail:{ id, action } });
-    for (const action of ['tug', 'pet', 'ready']) cue('狗-1', action);
-    cue('狗-2', 'tug');
-    assert.equal(plays.length, 4, 'one clip per cue');
-    assert.ok(plays.every((p) => p.buffer === 'dog_voices.mp3' && p.at + p.len <= 3.5));
-    assert.equal(new Set(plays.slice(0, 3).map((p) => p.at)).size, 3, 'three different sounds');
-    assert.ok(plays[3].rate > plays[0].rate);
-    plays.length = 0; cue('狗-1', 'bark');
-    assert.ok(plays.length === 3 && plays.every((p) => p.buffer === 'dog_bark.mp3'), 'barks keep the bark recording');
-    plays.length = 0; setClock(() => new Date(Date.UTC(2026, 11, 21, 23 - 8, 0)));
-    for (const action of ['tug', 'pet', 'ready']) cue('狗-1', action);
-    assert.equal(plays.length, 0, 'quiet hours cover the new sounds');
-    dispose();
-  } finally { setClock(() => new Date(Date.UTC(2026, 11, 21, 12 - 8, 0))); performance.now = realNow; globalThis.fetch = realFetch; delete globalThis.window; delete globalThis.document; }
+    h.fail('pant-2.mp3'); await h.unlock();
+    let last;
+    for(let i=0;i<24;i++){
+      assert.equal(h.cue('pant',i%2?'狗-1':'狗-2').played,true);
+      const file=h.plays.at(-1).file;
+      assert.notEqual(file,'pant-2.mp3'); assert.notEqual(file,last); last=file;
+    }
+  } finally {Math.random=random;h.cleanup()}
+});
+
+test('all scheduled cues respect the Taipei quiet boundary including delayed third bark', async () => {
+  const h=setup();
+  try {
+    await h.unlock();
+    setClock(()=>new Date('2026-12-21T12:59:59.800Z'));
+    for(const action of ['bark','call','pant','squeak','tug','pet','ready']){
+      const result=h.cue(action);
+      assert.equal(result.played,false,action); assert.match(result.reason,/安靜時間/);
+    }
+    assert.equal(h.plays.length,0);
+    setClock(()=>new Date('2026-12-21T12:59:59.400Z'));
+    assert.equal(h.cue('bark','狗-1',1).played,true);
+    assert.equal(h.cue('bark','狗-1',3).played,false);
+  } finally {h.cleanup()}
+});
+
+test('muting resets actual test feedback immediately and re-enable does not revive it', async () => {
+  const h=setup();
+  try {
+    await h.unlock();
+    await h.buttons[1].events.click();
+    assert.match(h.buttons[1].textContent,/汪汪汪/);
+    await h.buttons[0].events.click();
+    assert.match(h.buttons[1].textContent,/測試叫聲/);
+    await h.buttons[0].events.click();
+    assert.match(h.buttons[1].textContent,/測試叫聲/);
+  } finally {h.cleanup()}
 });
