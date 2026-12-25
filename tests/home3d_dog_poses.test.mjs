@@ -112,6 +112,8 @@ test(`4C poses · ${item.name}: walking out of the forward lean, no hind paw bou
       const low=all.reduce((y,v)=>Math.min(y,v.y),1e9),pad=all.filter(v=>v.y<low+2);
       return pad.reduce((s,v)=>s.add(v),new T.Vector3()).divideScalar(pad.length);});};
     for(let f=1;f<=lean*60;f++)update(dt,{state:'stretch',speed:0,phase:0,x:0,y:0,heading:0,actionTime:f*dt});
+    const hips=['rear-near-hip','rear-far-hip'].map(n=>root.getObjectByName(n)),rest=makeDogRig(T,item).root;
+    const home=['rear-near-hip','rear-far-hip'].map(n=>rest.getObjectByName(n).position);
     let x=0,phase=0,last;
     for(let f=1;f<=45;f++){
       const speed=Math.min(60,f*3);x+=speed*dt;phase+=speed*dt/30*Math.PI*2;
@@ -119,6 +121,9 @@ test(`4C poses · ${item.name}: walking out of the forward lean, no hind paw bou
       const now=pads();   // from the second frame: on the first the leg only turns out of its trailing shape
       if(last)now.forEach((p,i)=>assert.ok(p.distanceTo(last[i])<=4,`${p.distanceTo(last[i]).toFixed(1)} cm at frame ${f}, lean ${lean} s`));
       last=now;
+      // The paw is held back by turning the leg: its root stays on the body.
+      hips.forEach((h,i)=>{const off=Math.hypot(h.position.x-home[i].x,h.position.z-home[i].z);
+        assert.ok(off<=6,`hip ${off.toFixed(1)} cm off at frame ${f}, lean ${lean} s`);});
     }
   }
 });

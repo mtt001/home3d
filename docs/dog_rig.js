@@ -1520,9 +1520,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     // A hip only slides a little, or the leg comes away from the body. The rest of the way to the
     // paw's place is taken by turning the leg (and lengthening it a little) from the joint.
-    if(!pose.pawFloor&&(moving||still)&&!flying&&!crouch&&folded<.01)for(let i=0;i<4;i++){
+    const fromJoint=i=>{
       const leg=legs[i].hip,dx=leg.position.x-baseHip[i].x,dz=leg.position.z-baseHip[i].z,far=Math.hypot(dx,dz);
-      if(far<=HIP_PLAY)continue;
+      if(far<=HIP_PLAY)return;
       const over=1-HIP_PLAY/far,px=w*(legs[i].front?.045:-.023),long=h*.401*leg.scale.y;
       // Where the pad is from the joint now, plus what the slide loses (leg order: tilt x, then swing z).
       const c=Math.cos(leg.rotation.z),n=Math.sin(leg.rotation.z),low=px*n-long*c;
@@ -1532,7 +1532,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       leg.rotation.x=Math.atan2(-z,-y);
       leg.rotation.z=Math.atan2(down,x)-Math.atan2(-h*.401*leg.scale.y,px);
       leg.position.x-=dx*over;leg.position.z-=dz*over;
-    }
+    };
+    if(!pose.pawFloor&&(moving||still)&&!flying&&!crouch&&folded<.01)for(let i=0;i<4;i++)fromJoint(i);
     // Starting, stopping and cornering blend the stride in and out; a tilted paw
     // hung its toes under the floor there. Lift only what dips (never drag it sideways).
     // Level ground only: on a slope or stairs one flat height would be wrong.
@@ -1560,7 +1561,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       if(moving&&afterStretch>0&&!stretchAmount&&!legs[i].front&&far>most&&far<40){
         const k=most/far;toBody.copy(body.matrixWorld).invert();solePoint.copy(paw).applyMatrix4(toBody);
         paw.x=feet[i].lx+(paw.x-feet[i].lx)*k;paw.z=feet[i].lz+(paw.z-feet[i].lz)*k;
-        legs[i].hip.position.add(targetPaw.copy(paw).applyMatrix4(toBody).sub(solePoint));legs[i].hip.updateWorldMatrix(false,true);
+        legs[i].hip.position.add(targetPaw.copy(paw).applyMatrix4(toBody).sub(solePoint));fromJoint(i);legs[i].hip.updateWorldMatrix(false,true);
       }
       feet[i].known=true;feet[i].lx=paw.x;feet[i].lz=paw.z;
     }
