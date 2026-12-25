@@ -30,7 +30,15 @@ export function installVoice(ui) {
     maji: ['maji-single.mp3', 'maji-double-1.mp3', 'maji-double-2.mp3'],
     sara: ['sara-single.mp3', 'sara-double.mp3']
   };
-  const EXTRA = { pant: 'pant.mp3', squeak: 'squeak.mp3' };
+  const EXTRA = {
+    pant: ['pant.mp3', 'pant-2.mp3', 'pant-3.mp3'],
+    squeak: ['squeak.mp3', 'squeak-41.mp3', 'squeak-42.mp3', 'squeak-43.mp3', 'squeak-44.mp3', 'squeak-45.mp3', 'squeak-46.mp3', 'squeak-48.mp3']
+  };
+  const previous = {};
+  const choose = (action) => {
+    const options = EXTRA[action].filter(file => file !== previous[action]);
+    return options[Math.min(options.length - 1, Math.floor(Math.random() * options.length))];
+  };
   const BARK_LEVEL = { 'maji-single.mp3': .72, 'maji-double-1.mp3': .55, 'maji-double-2.mp3': .42, 'sara-single.mp3': .65, 'sara-double.mp3': .85 };
   const VOICES = { tug: [[0, .62]], pet: [[.74, .6]], ready: [[1.46, .75], [2.33, .99]] };
   const LEVEL = { tug: .7, pet: .55, ready: .5 };
@@ -47,7 +55,7 @@ export function installVoice(ui) {
       .then((buffer) => buffers.set(file, buffer)).catch(() => {}).finally(() => loading.delete(file));
   };
   const loadSample = () => {
-    for (const file of [...BARK.maji, ...BARK.sara, 'dog_voices.mp3', ...Object.values(EXTRA)]) load(file);
+    for (const file of [...BARK.maji, ...BARK.sara, 'dog_voices.mp3', ...Object.values(EXTRA).flat()]) load(file);
   };
   const play = (buffer, start, [at, length], tone, level, fade = false) => {
     const src = context.createBufferSource(), gain = context.createGain();
@@ -124,7 +132,7 @@ export function installVoice(ui) {
     const count = action === 'bark' ? Math.max(1, Math.min(3, Math.trunc(times) || 1))
       : action === 'invite' || action === 'chase' ? (turn % 2 ? 1 : 2) : 1;
     const required = VOICES[action] ? ['dog_voices.mp3']
-      : EXTRA[action] ? [EXTRA[action]]
+      : EXTRA[action] ? EXTRA[action]
       : count === 1 ? [single] : count === 2 ? [double] : [double, single];
     if (required.some(file => !buffers.has(file))) return answer(false, '聲音錄音尚未載入');
     const now = performance.now(); if (action !== 'bark' && now - last < 420) return answer(false, '剛叫過'); last = now;
@@ -132,7 +140,9 @@ export function installVoice(ui) {
       const clips = VOICES[action];
       play(buffers.get('dog_voices.mp3'), context.currentTime + .01, clips[whine++ % clips.length], second ? 1.15 : 1, LEVEL[action]);
     } else if (EXTRA[action]) {
-      whole(EXTRA[action], context.currentTime + .01, action === 'pant' ? .5 : .7, action === 'pant' ? 1.55 : Infinity);
+      const file = choose(action);
+      whole(file, context.currentTime + .01, action === 'pant' ? .5 : .7, action === 'pant' ? 1.55 : Infinity);
+      previous[action] = file;
     } else {
       const start = context.currentTime + .01;
       if (count === 1) whole(single, start, BARK_LEVEL[single]);

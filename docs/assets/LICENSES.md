@@ -419,9 +419,18 @@ Barks use the complete single or double clips, with a gap before the third bark.
 | maji-single.mp3 | [Single bark](https://freesound.org/people/haulaway/sounds/630648/) | haulaway | CC0 |
 | maji-double-1.mp3 | [Dog Double Bark](https://freesound.org/people/Jace/sounds/155309/) | Jace | CC0 |
 | maji-double-2.mp3 | [Barking Dog 1](https://freesound.org/people/SpaceJoe/sounds/483183/) | SpaceJoe | CC0 |
-| sara-single.mp3, sara-double.mp3 | [Jack Russell Dog pack](https://freesound.org/people/SpaceJoe/packs/27290/) | SpaceJoe | CC0 |
+| sara-single.mp3, sara-double.mp3 | [Barking Dog 2](https://freesound.org/people/SpaceJoe/sounds/483182/) | SpaceJoe | CC0 |
 | pant.mp3 | [Small Dog Panting](https://freesound.org/people/RavenWolfProds/sounds/476900/) | RavenWolfProds | CC0 |
 | squeak.mp3 | [Squeaky Toy #4](https://freesound.org/people/Breviceps/sounds/483922/) | Breviceps | CC0 |
+
+### Additional pant and toy recordings · 2026-12-25
+
+Owner approved rotation on 2026-12-25. Credit **Joseph SARDIN - BigSoundBank.com**.
+Sources are BigSoundBank recordings 1547, 0879, 0427, 3331, 3332, 3333,
+3334 and 3336, available at https://bigsoundbank.com/ under terms permitting
+use, sharing and adaptation. Two pant excerpts and six toy excerpts were
+converted to mono MP3, leveled and faded. Playback adds short fades and
+rotates without immediate repeats. Original selected recordings remain included.
 
 ## `docs/assets/dog_voices.mp3` (growl, grunt, whines) · 2026-12-22
 - Growl: "dog growl" by bonebrah, OpenGameArt, https://opengameart.org/content/dog-growl

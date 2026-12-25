@@ -6,7 +6,9 @@ const day = () => new Date('2026-12-21T04:00:00Z');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const durations = {
   'maji-single.mp3': .46, 'maji-double-1.mp3': .86, 'maji-double-2.mp3': .84,
-  'sara-single.mp3': .42, 'sara-double.mp3': .74, 'pant.mp3': 5, 'squeak.mp3': .75, 'dog_voices.mp3': 3.5
+  'sara-single.mp3': .42, 'sara-double.mp3': .74, 'pant.mp3': 5, 'squeak.mp3': .75, 'dog_voices.mp3': 3.5,
+  'pant-2.mp3': 1.5, 'pant-3.mp3': 1.5, 'squeak-41.mp3': .78, 'squeak-42.mp3': .22,
+  'squeak-43.mp3': .78, 'squeak-44.mp3': .6, 'squeak-45.mp3': .6, 'squeak-46.mp3': .78, 'squeak-48.mp3': .78
 };
 
 function setup() {
@@ -107,8 +109,8 @@ test('actions use selected extras and original voices; bow stays silent', async 
       'sara-single.mp3','sara-single.mp3','sara-single.mp3','sara-double.mp3',
       'sara-single.mp3','sara-double.mp3','sara-single.mp3'
     ]);
-    assert.equal(h.plays[7].file,'pant.mp3'); assert.equal(h.plays[7].len,1.55);
-    assert.equal(h.plays[8].file,'squeak.mp3');
+    assert.ok(h.plays[7].file.startsWith('pant')); assert.ok(h.plays[7].len <= 1.55);
+    assert.ok(h.plays[8].file.startsWith('squeak'));
     assert.deepEqual(h.plays.slice(9).map(p=>[p.file,p.at,p.len,p.rate]),[
       ['dog_voices.mp3',0,.62,1.15],['dog_voices.mp3',.74,.6,1.15],
       ['dog_voices.mp3',1.46,.75,1.15],['dog_voices.mp3',2.33,.99,1.15]
@@ -126,8 +128,10 @@ test('decode failure is silent, truthful manual test and retry only missing file
     assert.match(h.cue('bark','狗-1',1).reason,/尚未載入/);
     await h.buttons[1].events.click(); assert.match(h.buttons[1].textContent,/尚未載入/);
     assert.equal(h.plays.length,0);
+    await flush();
+    const loaded = h.requests.length;
     h.fail(''); await h.doc.touchend(); await flush();
-    assert.deepEqual(h.requests.slice(8),['maji-single.mp3']);
+    assert.deepEqual(h.requests.slice(loaded),['maji-single.mp3']);
     assert.equal(h.resumes,1);
     await h.buttons[1].events.click(); assert.match(h.buttons[1].textContent,/汪汪汪/);
     assert.equal(h.plays.length,2);
@@ -146,4 +150,22 @@ test('quiet hours cover every cue and manual test', async () => {
     await h.buttons[1].events.click(); assert.match(h.buttons[1].textContent,/安靜時間/);
     assert.equal(h.plays.length,0);
   } finally {h.cleanup()}
+});
+
+test('rotation excludes the last clip across dogs even with constant randomness and cancellation', async () => {
+  const h=setup(), random=Math.random;
+  Math.random=()=>0;
+  try {
+    await h.unlock();
+    for(const action of ['pant','squeak']) {
+      let last;
+      for(let i=0;i<12;i++){
+        assert.equal(h.cue(action, i<3?'狗-1':'狗-2').played,true);
+        const file=h.plays.at(-1).file;
+        assert.notEqual(file,last); last=file;
+        if(i===3){h.win.mute(); document.hidden=true; h.doc.visibilitychange(); document.hidden=false}
+      }
+    }
+    assert.ok(h.stops.length>0);
+  } finally {Math.random=random;h.cleanup()}
 });
