@@ -244,7 +244,7 @@ export function dailyRig(T, root, arms, model) {
     frame.hands[side === 'R' ? 1 : 0].copy(q);
     arms.reachTo(root.localToWorld(target.copy(point)), side, {
       weight, hand: q,
-      wristLimits: currentId === 'drink' ? { flexion: 74.5, extension: 69.5, side: 29.5 } : null,
+      wristLimits: currentId === 'drink' ? { flexion: 74.5, extension: 69.5, side: 29.5 } : currentId === 'phone' ? { flexion: 74.5, extension: 69.5, side: 55 } : null,
       ...options,
     });
   }

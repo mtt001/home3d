@@ -2405,7 +2405,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       for (let i = 0; i < 2; i++) {
         const reach = seatPlay.reaches[i];
         // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
-        
+
         gait.thighTop(i, reach.target, 6.8, SEAT_HAND);
         reach.weight = k; reach.wrist = .5;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);

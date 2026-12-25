@@ -196,7 +196,7 @@ export function createPlayPose(T,root,parts,legs=null){
     }else if(phase==='give'&&target){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
       handFrame(s.hand,toward(ta,target,legs?.thighTop?.95:.15),up);
-      s.contact=contacts.ball;s.oriented=true;s.out=legs?.thighTop?.65:0;
+      s.contact=contacts.ball;s.oriented=true;s.out=legs?.thighTop?.65:0;s.give=!!legs?.thighTop;
       if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // Support the free arm on the raised thigh during the hand-off.
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
