@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {makeDogBrain} from './dog_brain.js';
 import {createDogPlay} from './dog_play.js';
@@ -14,7 +15,7 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
   assert.ok(b.poses.every(p=>p.sofa==='sleep'));
   const dogs=m.furniture.filter(f=>f.category==='dog'),rigs=dogs.map(d=>makeDogRig(T,d));
   const pads=rigs.map(r=>['front-near','front-far','rear-near','rear-far'].map(n=>r.root.getObjectByName(n+'-hip')));
-  const prev=[],priorHeading=[],priorPhase=[],lengths=[],worst={},centers=[],measure={paw:0,body:0,torso:0,center:0,reach:0,seconds:[],exits:[],
+  const replay=[],prev=[],priorHeading=[],priorPhase=[],lengths=[],worst={},centers=[],measure={paw:0,body:0,torso:0,center:0,reach:0,seconds:[],exits:[],
     translationFloor:b.poses.map(p=>Math.hypot(p.x-p.surface.x,p.y-p.surface.y)/180)};
   let frame=-60;
   function feed(ps){
@@ -29,6 +30,10 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
       const points=[body.localToWorld(new T.Vector3(0,h*.52,0)),
         ...[-.3,.3].map(x=>body.localToWorld(new T.Vector3(x*h,h*.52,0))),
         ...pads[i].map((hip,j)=>new T.Vector3(w*(j<2?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld))];
+      if(process.env.HOME3D_RECALL_REPLAY_DIR&&frame>0)replay.push({
+        frame,dog:i,phase:p.sofa||'floor',heading:p.heading,center:c,
+        points:points.map(v=>v.toArray()),delta:prev[i]&&points.map((v,j)=>v.distanceTo(prev[i][j]))
+      });
       measure.reach=Math.max(measure.reach,...points.slice(3).map(v=>Math.hypot(v.x-p.x,v.z-p.y)));
       if(prev[i])points.forEach((p,j)=>{
         const delta=p.distanceTo(prev[i][j]),key=j===0?'body':j<3?'torso':'paw';
@@ -61,6 +66,11 @@ for(const mode of ['both','guide','original','live'])test('sleep recall '+mode+'
   }
   console.log(mode,JSON.stringify({...measure,worst,
     pointPathLowerBoundSeconds:lengths.map(a=>Math.max(...a)/180)}));
+  if(process.env.HOME3D_RECALL_REPLAY_DIR){
+    writeFileSync(join(process.env.HOME3D_RECALL_REPLAY_DIR,mode+'.jsonl'),replay.map(r=>JSON.stringify(r)).join('\n')+'\n');
+    writeFileSync(join(process.env.HOME3D_RECALL_REPLAY_DIR,mode+'-summary.json'),
+      JSON.stringify({...measure,worst,pointPathLowerBoundSeconds:lengths.map(a=>Math.max(...a)/180)},null,2));
+  }
   assert.equal(measure.seconds.filter(x=>x!==undefined).length,count);
   assert.ok(measure.seconds.every(t=>t<=(['guide','original'].includes(mode)?1.1:1.15)),JSON.stringify(measure));
   assert.ok(measure.reach<=35,'anatomical reach '+JSON.stringify(measure));

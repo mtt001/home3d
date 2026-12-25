@@ -191,17 +191,26 @@ function calledDrop(v,u,D){
 }
 const dropDuration=(v,D)=>{
   if(!v.fastDescent)return Math.min(1.375,(v.careful?1.375:v.front?1.3:1.25)*Math.max(1,D/115));
-  if(v.userExit)return (v.prep||0)+Math.max(.50,D/210);
   if(v.safeDropDuration)return v.safeDropDuration;
   // Bound the actual three-dimensional centre displacement along the drop.
-  let length=0,last=dropPose(v,0,D),arc=[0];
+  const sample=v.fastDescent?calledDrop:dropPose;
+  const at=u=>{
+    const p=sample(v,u,D),aside=Math.sin(Math.PI*u)**2;
+    const dx=(v.from.x-v.seat.x)/(D||1),dy=(v.from.y-v.seat.y)/(D||1);
+    const c=Math.cos(v.bedAngle||0),n=Math.sin(v.bedAngle||0);
+    const along=v.bedAngle!=null&&v.waitForRise!=null?
+      ((v.seat.y-v.from.y)*c-(v.seat.x-v.from.x)*n)*.06:0;
+    return {x:dx*p.q+((v.swerve?.x||0)-n*along)*aside,
+      y:dy*p.q+((v.swerve?.y||0)+c*along)*aside,elevation:p.elevation};
+  };
+  let length=0,last=at(0),arc=[0];
   for(let i=1;i<=240;i++){
-    const p=dropPose(v,i/240,D);
-    length+=Math.hypot(p.q-last.q,p.elevation-last.elevation);arc.push(length);
+    const p=at(i/240);
+    length+=Math.hypot(p.x-last.x,p.y-last.y,p.elevation-last.elevation);arc.push(length);
     last=p;
   }
   v.dropArc=arc;
-  return v.safeDropDuration=Math.max(.72,(v.prep||0)+length/160);
+  return v.safeDropDuration=Math.max(.72,(v.prep||0)+length/175);
 };
 function dropProgress(v,t){
   if(!v.dropArc)return t;
@@ -218,7 +227,7 @@ export function canOverlapDrop(v,other){
   const D=distance(v),E=distance(other),duration=dropDuration(v,D),end=dropDuration(other,E)-other.age;
   const point=(w,d,t,total)=>{
     const u=clamp01((t-(w.prep||0))/(total-(w.prep||0)));
-    const q=dropPose(w,dropProgress(w,u),d).q/(d||1);
+    const q=(w.fastDescent?calledDrop:dropPose)(w,dropProgress(w,u),d).q/(d||1);
     return {x:w.seat.x+(w.from.x-w.seat.x)*q,y:w.seat.y+(w.from.y-w.seat.y)*q};
   };
   for(let t=0;t<Math.min(duration,end);t+=1/60){
@@ -230,7 +239,8 @@ export function canOverlapDrop(v,other){
 // Navigation stays anchored to the free take-off cell. Preserve commands queued
 // while airborne and hand them back to the grid only when all paws are down.
 export function visitPose(v,dt,wake,tv,busy=false){
-  v.age+=dt;
+  v.motionClock??={advance:1};
+  v.age+=dt*v.motionClock.advance;
   const enter=phase=>{v.phase=phase;v.age=0;};
   if(wake||v.watch&&!tv)v.leaving=true;
   if(v.phase==='crouch'){
@@ -251,7 +261,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   if(!['crouch','jump','downhill'].includes(v.phase)&&(v.leaving||v.age>=v.duration)){
     v.fastDescent=!!(v.userExit||v.quickExit);
     v.waking=v.phase==='sleep';
-    v.prep=v.fastDescent&&v.userExit?.42:v.fastDescent?.20:v.phase==='sleep'?.25:v.phase==='watch'||v.phase==='perch'?.25:.18;
+    v.prep=v.fastDescent&&v.userExit?.20:v.fastDescent?.20:v.phase==='sleep'?.25:v.phase==='watch'||v.phase==='perch'?.25:.18;
     v.exit=v.heading;enter('downhill');v.waiting=false;
   }
   const downhill=v.phase==='downhill';
@@ -276,7 +286,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   const rising=downhill&&v.age<v.prep;
   if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*smooth(v.age/v.prep);
   let q=0,elevation=0,jump=null,airborne=false,speed=0,state='stand';
-  const drop=downhill?(v.fastDescent?calledDrop(v,progress,D):dropPose(v,dropProgress(v,progress),D)):null;
+  const drop=downhill?(v.fastDescent?calledDrop:dropPose)(v,dropProgress(v,progress),D):null;
   if(v.phase==='crouch'){
     jump=gatherPose(v,v.age);
   }else if(v.phase==='jump'){
@@ -300,7 +310,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   // would drag the planted paws.
   let bendX=0,bendY=0;
   if(downhill){
-    const aside=Math.sin(Math.PI*clamp01(progress))**2;
+    const aside=Math.sin(Math.PI*clamp01(dropProgress(v,progress)))**2;
     if(v.swerve){bendX=v.swerve.x*aside;bendY=v.swerve.y*aside;}
     if(v.bedAngle!=null&&v.waitForRise!=null){
       const c=Math.cos(v.bedAngle),n=Math.sin(v.bedAngle);
@@ -343,7 +353,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
       progress:drop.walk};
   }
   const glance=v.phase==='settle'?Math.sin(Math.PI*clamp01(v.age/.72))**2:0;
-  return {seatKey:v.key,airborne,pivot,surface,feet,steps,glance,rising,
+  return {seatKey:v.key,airborne,pivot,surface,feet,steps,glance,rising,motionClock:v.motionClock,
     wake:downhill&&v.waking&&v.fastDescent?smooth(v.age/.16):null,
     calledDrop:downhill&&v.fastDescent,flight:Math.min(1,progress),
     load:v.phase==='crouch'?smooth((v.age-lookTime(v))/.14):0,jump,

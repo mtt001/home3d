@@ -670,6 +670,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   let lastSofaSpine=null,lastSofaOrientation=null,lastSofaPitch=null,lastSofaHead=null,lastSofaSurface=null;
   let sofaDt=0,sofaRelease=0;
   let wakePose=null;
+  let coordinatedPose=null,coordinatedRelease=0;
   const wakeParts=[body,head,tail,...legs.flatMap(({hip})=>{
     const parts=[];hip.traverse(o=>{if(!o.isMesh)parts.push(o);});return parts;
   })];
@@ -1884,8 +1885,120 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         o.scale.lerpVectors(s.s,o.scale.clone(),u);
       });
     }
-
+    if(pose.calledDrop)coordinatedRelease=.3;
+    else coordinatedRelease=Math.max(0,coordinatedRelease-dt);
+    if(pose.calledDrop||coordinatedPose)advanceCoordinatedPose(pose,dt);
   };
+  // Advance along one FK segment for the entire skeleton. The body is
+  // interpolated in world space and every child in its parent's space.
+  // A single arc-length fraction controls all joints, including the handoff
+  // to walking. No paw or hip is moved independently in world space.
+  function advanceCoordinatedPose(pose,dt){
+    const parts=wakeParts,hips=legs.map(l=>l.hip);
+    root.updateWorldMatrix(true,true);
+    // Express the old contact correction as rotation and bounded leg length
+    // around the shoulder attachment.
+    hips.forEach((hip,i)=>{
+      const offset=hip.position.clone().sub(baseHip[i]);
+      if(offset.lengthSq()<1e-8)return;
+      const px=restPaw[i].x-baseHip[i].x,py=h*.401;
+      const goal=new THREE.Vector3(px,-py*hip.scale.y,0).applyQuaternion(hip.quaternion).add(offset);
+      hip.position.copy(baseHip[i]);
+      hip.scale.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,1.25);
+      hip.quaternion.setFromUnitVectors(new THREE.Vector3(px,-py*hip.scale.y,0).normalize(),goal.normalize());
+    });
+    root.updateWorldMatrix(true,true);
+    if(pose.surface&&(pose.jump||pose.steps||pose.calledDrop)){
+      const s=localMark(pose.surface,pose.rigOrigin),base=root.matrixWorld.elements[13]-(pose.elevation||0);
+      let lift=0;
+      hips.forEach(hip=>hip.traverse(m=>{
+        if(!m.isMesh||!m.layers.mask)return;
+        const a=m.geometry.attributes.position,e=m.matrixWorld.elements;
+        for(let n=0;n<a.count;n++){
+          const x=a.getX(n),y=a.getY(n),z=a.getZ(n);
+          const wx=x*e[0]+y*e[4]+z*e[8]+e[12],wy=x*e[1]+y*e[5]+z*e[9]+e[13],
+            wz=x*e[2]+y*e[6]+z*e[10]+e[14];
+          const along=(wx-s.x)*s.dx+(wz-s.y)*s.dy;
+          const floor=base+s.height*smoothstep(s.edge-60,s.edge-8,along);
+          lift=Math.max(lift,floor-wy);
+        }
+      }));
+      if(lift>0){
+        const inv=root.matrixWorld.clone().invert(),a=new THREE.Vector3(0,lift+.2,0).applyMatrix4(inv),
+          b=new THREE.Vector3().applyMatrix4(inv);
+        body.position.add(a.sub(b));
+        root.updateWorldMatrix(true,true);
+      }
+    }
+    const bp=body.getWorldPosition(new THREE.Vector3()),bq=body.getWorldQuaternion(new THREE.Quaternion()),
+      bs=body.getWorldScale(new THREE.Vector3());
+    const locals=parts.slice(1).map(o=>({p:o.position.clone(),q:o.quaternion.clone(),s:o.scale.clone()}));
+    const target={p:bp,q:bq,s:bs,locals};
+    const pointsAt=(p,q,s,ls)=>{
+      const mat=new THREE.Matrix4().compose(p,q,s);
+      const pts=[new THREE.Vector3(0,pivotY,0),new THREE.Vector3(-.3*h,pivotY,0),
+        new THREE.Vector3(.3*h,pivotY,0)].map(v=>v.applyMatrix4(mat));
+      hips.forEach((hip,i)=>{
+        const l=ls[parts.indexOf(hip)-1],m=new THREE.Matrix4().compose(l.p,l.q,l.s);
+        pts.push(new THREE.Vector3(restPaw[i].x-baseHip[i].x,-h*.401,0).applyMatrix4(m).applyMatrix4(mat));
+      });
+      return pts;
+    };
+    const old=coordinatedPose;
+    const contacts=hips.map((hip,i)=>{
+      if(pose.feet)return ((i<2?pose.jump?.fore:pose.jump?.hind)?.free??1)<.01;
+      if(!pose.steps)return false;
+      const {from,to,progress}=pose.steps;
+      const count=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)/14),
+        Math.ceil(Math.abs(to.heading-from.heading)/(Math.PI/6)));
+      const phase=clamp(progress,0,1)*count,part=phase-Math.min(count-1,Math.floor(phase));
+      const t=clamp((part-(i===0||i===3?0:.5))*2,0,1);
+      return t===0||t===1;
+    });
+    target.contacts=contacts;
+    const blend=t=>{
+      const r={p:old.p.clone().lerp(target.p,t),q:old.q.clone().slerp(target.q,t),
+      s:old.s.clone().lerp(target.s,t),locals:locals.map((l,i)=>({
+        p:old.locals[i].p.clone().lerp(l.p,t),q:old.locals[i].q.clone().slerp(l.q,t),
+        s:old.locals[i].s.clone().lerp(l.s,t)})),contacts};
+      // A planted pad is an IK constraint on the attached leg, with the
+      // previous contact as its mark. The shared clock still controls travel.
+      const inv=new THREE.Matrix4().compose(r.p,r.q,r.s).invert();
+      const prior=pointsAt(old.p,old.q,old.s,old.locals);
+      hips.forEach((hip,i)=>{
+        if(!contacts[i]||!old.contacts?.[i])return;
+        const l=r.locals[parts.indexOf(hip)-1],px=restPaw[i].x-baseHip[i].x,py=h*.401;
+        const goal=prior[i+3].clone().applyMatrix4(inv).sub(baseHip[i]);
+        const source=new THREE.Vector3(px,-py*l.s.y,0).applyQuaternion(l.q);
+        const turn=new THREE.Quaternion().setFromUnitVectors(source.clone().normalize(),goal.clone().normalize());
+        l.q.premultiply(turn);
+        l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,1.25);
+      });
+      return r;
+    };
+    let result=target,full=true,advance=1;
+    if(old&&dt>0){
+      const prior=pointsAt(old.p,old.q,old.s,old.locals),limit=180*dt;
+      const fits=r=>pointsAt(r.p,r.q,r.s,r.locals).every((p,i)=>p.distanceTo(prior[i])<=limit)&&
+        r.locals.every((l,i)=>l.q.angleTo(old.locals[i].q)<=12*dt);
+      result=blend(1);
+      if(!fits(result)){
+        let lo=0,hi=1;
+        for(let i=0;i<14;i++){const t=(lo+hi)/2;if(fits(blend(t)))lo=t;else hi=t;}
+        result=blend(lo);full=false;advance=lo;
+      }
+    }
+    const inv=root.matrixWorld.clone().invert(),parentQ=root.getWorldQuaternion(new THREE.Quaternion()).invert();
+    body.position.copy(result.p).applyMatrix4(inv);
+    body.quaternion.copy(parentQ.multiply(result.q));
+    const parentS=root.getWorldScale(new THREE.Vector3());
+    body.scale.copy(result.s).divide(parentS);
+    parts.slice(1).forEach((o,i)=>{
+      const l=result.locals[i];o.position.copy(l.p);o.quaternion.copy(l.q);o.scale.copy(l.s);
+    });
+    if(pose.motionClock)pose.motionClock.advance=advance;
+    coordinatedPose=pose.calledDrop||coordinatedRelease>0||!full?result:null;
+  }
   function finishPosture(pose,dt,canFold){
     if(!canFold||pose.standImmediate||curl>.03){
       posturePads.fill(null);postureFeet=null;return;
