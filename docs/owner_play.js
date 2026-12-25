@@ -284,6 +284,16 @@ export function createPlayPose(T,root,parts,legs=null){
         legs.thighTop(r.side==='L'?0:1,tc,0,.65);
         handFrame(s.hand,tb.sub(tc).normalize(),tc.set(0,-1,0));
         s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=Math.PI;s.out=0;s.thigh=true;s.surface=true;
+        const h=Math.abs(r.levelSeat||0), u=Math.min(1,h), v=Math.min(1,Math.max(0,(h-5)/3));
+        const k=u*u*(3-2*u)*(1-v*v*(3-2*v));
+        if(k>0){
+          tb.copy(forward);tb.y=.22+1.58*r.weight**8;
+          handFrame(restQ,tb,tc.set(0,-1,0));
+          s.hand.slerp(restQ,k);
+          s.goal.y-=2.2*k;
+          s.limit=Math.PI+(.5-Math.PI)*k;
+          if(k>.999)s.surface=false;
+        }
       }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&legs?.thighTop){
         if(chairMode){
           s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);

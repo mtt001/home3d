@@ -2447,6 +2447,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         reach.legacySeat=legacySeat && (seated || !!life || !!sat?.on);
         reach.surfaceEligible=!life&&!sat?.on&&!play;
         reach.neutral=Math.abs(seatMemo)<20&&!life&&!sat?.on&&!play;
+        reach.levelSeat=seatOffset;
         gait.thighTop(i, reach.target, reach.legacySeat ? 6.8 : 9.5, SEAT_HAND);
         reach.weight = k; reach.wrist = .5;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
