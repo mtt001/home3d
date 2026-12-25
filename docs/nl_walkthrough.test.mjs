@@ -151,3 +151,14 @@ test('過來: 暫停 does not use up the time a dog has to reach him',t=>{
   delete stage.dataset.homePaused;pass(15);assert.equal(ticket.state,'running',ticket.detail);
   pass(7);assert.equal(ticket.state,'fail',ticket.detail);
 });
+
+test('every word for carrying a dog and for the window reaches the household',()=>{
+  const asked=[];
+  const ctx={allowed:()=>true,fpv:{active:true},play:{runCommand:()=>null},care:{command:(kind,dog)=>{asked.push(kind+dog);return {state:'running'};}}};
+  for(const [text,want] of [['抱瑪吉','hold0'],['抱起莎拉','hold1'],['放下','putdown'],['抱著坐沙發','lap'],['一起看窗外','together']]){
+    const steps=understand(text).steps??understand(text);
+    asked.length=0;
+    assert.ok(dispatch(steps[0],ctx),text+' does nothing');
+    assert.ok(asked[0]?.startsWith(want),text+' -> '+asked[0]);
+  }
+});

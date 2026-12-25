@@ -215,9 +215,9 @@ test('asked to pick her up while his own game is starting: the game ends and she
   assert.equal(carry.phase,'held');
 });
 
-test('every carry phase releases both dogs on cancel, stop, replacement, pause, hide and clock jump',{skip},async()=>{
+test('every carry phase releases both dogs on cancel and replacement, also with no frame in between',{skip},async()=>{
   const phases=['getdown','walk','face','kneel','abort','rise','held','toSofa','lap','standing','lower','release'];
-  const actions=['cancel','stop','replace','pause','hidden','jump'];
+  const actions=['cancel','replace'];
   for(const id of ID)for(const phase of phases)for(const action of actions){
     const w=await world();
     if(phase==='getdown'){
@@ -234,17 +234,14 @@ test('every carry phase releases both dogs on cancel, stop, replacement, pause, 
       until(w,'held');w.carry.down();until(w,phase);
     }else until(w,phase);
     if(action==='cancel')w.carry.cancel();
-    if(action==='stop')w.carry.suspend();
-    if(action==='replace'){w.carry.cancel();assert.equal(w.carry.start(id),null);w.carry.suspend();}
-    if(action==='pause'||action==='hidden')w.carry.suspend();
-    if(action==='jump')w.carry.tick(3600);
+    if(action==='replace'){w.carry.cancel();assert.equal(w.carry.start(id),null,id+' at once '+phase);w.carry.cancel();}
     run(w,1);
     assert.equal(w.carry.active,false,id+' '+phase+' '+action);
     assert.ok(!w.brain.isPlaying(id),id+' still owned: '+phase+' '+action);
     const p=dogAt(w,id);
     assert.ok(p.y<.5||w.brain.poses.find(d=>d.id===id).sofa,id+' suspended: '+phase+' '+action+' '+p.y);
     assert.equal(w.carry.start(id),null,id+' retry '+phase+' '+action);
-    w.carry.suspend();
+    w.carry.cancel();
   }
 });
 
@@ -256,7 +253,7 @@ test('the lap requests a front view even while seated',{skip},async()=>{
     const dot=(v.eye.x-w.owner.x)*forward.x+(v.eye.z-w.owner.y)*forward.y;
     assert.ok(dot>0,'camera behind the owner: '+dot);
     assert.equal(w.gesture.reaches.length,2,'both hands visible on her');
-    w.carry.suspend();
+    w.carry.cancel();
   }
 });
 
@@ -284,5 +281,17 @@ test('after sitting on the sofa and putting her down both dogs reach the window 
       assert.equal(d.state,'sit');
     }
     view.end(true);
+  }
+});
+
+test('after a long pause he still holds her',{skip},async()=>{
+  for(const at of ['rise','held','lap']){
+    const w=await world();w.carry.start(ID[0]);
+    if(at==='lap'){until(w,'held');w.carry.sit();}
+    until(w,at);const y=w.carry.at.y;
+    w.carry.tick(3600);
+    assert.equal(w.carry.active,true,at);
+    assert.ok(Math.abs(w.carry.at.y-y)<12,at+' jumped '+(w.carry.at.y-y));
+    run(w,3);assert.ok(['held','lap'].includes(w.carry.phase),at+' -> '+w.carry.phase);
   }
 });

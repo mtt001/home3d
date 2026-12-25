@@ -112,8 +112,7 @@ export function createCarry(ctx){
     }
     finish('cancel',reason);
   }
-  // A paused page has no frames to finish a drop. Hand the dog back immediately
-  // before another pickup or whenever the picture stops advancing.
+  // A drop still under way (it needs frames, and a paused page has none) ends here before another pickup.
   function settleDrop(){
     if(!drop)return;
     const d=drop;drop=null;
@@ -124,7 +123,6 @@ export function createCarry(ctx){
     }
     if(r){r.position.y=0;r.rotation.z=0;}
   }
-  function suspend(){cancel();settleDrop();}
   function finish(state,reason){
     halt?.();halt=null;
     if(token&&b()){
@@ -160,7 +158,7 @@ export function createCarry(ctx){
   }
 
   function tick(dt){
-    if(dt>1){cancel();settleDrop();return;}
+    dt=Math.min(dt,.1);   // back from 暫停 or another app: he goes on holding her, nothing jumps
     clock+=dt;
     if(drop)fall(dt);
     if(phase==='idle')return;
@@ -347,7 +345,7 @@ export function createCarry(ctx){
     b().playCarry?.(d.token,{x:d.now.x,y:d.now.z});
     if(d.age>=DROP){const r=ctx.groups.get(d.id);if(r){r.position.y=0;r.rotation.z=0;}b().playEnd(d.token);drop=null;}
   }
-  return {start,down,sit,cancel,suspend,settleDrop,tick,render,
+  return {start,down,sit,cancel,settleDrop,tick,render,
     get active(){return phase!=='idle';},get phase(){return phase;},get dog(){return phase==='idle'?null:id;},
     get at(){return dog;},contacts:()=>({left:cl,right:cr})};
 }
@@ -356,14 +354,6 @@ export function installCarry({T,host,groups,cx,cy,fpv,play,brain,items,free}){
   const carry=createCarry({T,fpv,brain,groups,cx,cy,free,// Asked to pick her up: whatever game is on, his own or an earlier request, gives way at once.
     stopPlay:()=>{fpv.dropOwnPlay?.();play?.giveWay?.();play?.game?.stop();},busy:()=>!!play?.game?.phase,
     sofa:()=>items?.().find(f=>f.category==='daybed'),notice:text=>host.homeNotice?.(text)});
-  const suspend=()=>carry.suspend();
-  const doc=host.ownerDocument??globalThis.document;
-  doc?.addEventListener?.('visibilitychange',()=>{if(doc.hidden)suspend();});
-  if(doc&&globalThis.MutationObserver){
-    const stage=doc.getElementById('stage');
-    if(stage)new MutationObserver(()=>{if(stage.hasAttribute('data-home-paused'))suspend();})
-      .observe(stage,{attributes:true,attributeFilter:['data-home-paused']});
-  }
   function run(what,dog){
     const i=dog===1?1:0,name=NAMES[IDS[i]];
     const label=what==='hold'?'抱起'+name:what==='putdown'?'放下狗狗':'抱著坐沙發';
