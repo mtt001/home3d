@@ -1854,6 +1854,13 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     for(const leg of legs)if(!leg.front)tuckHaunch(leg,folded*(1-roll)*(1-curl)*(1-moveBlend));
     if(pose.steps)plantSteps(pose);
     finishPosture(pose,dt,canFold);
+    if(asleep&&(curl>.9||doze>.9)&&!pose.jump&&!pose.feet){
+      const axis=root.matrixWorld.elements[5],floor=root.matrixWorld.elements[13];
+      const low=new THREE.Box3().setFromObject(root,true).min.y;
+      if(axis>1e-6&&Number.isFinite(low)&&low<floor+.2){
+        body.position.y+=(floor+.2-low)/axis;
+      }
+    }
     if(pose.surface&&pose.rigOrigin!==undefined){
       lastSofaSurface={...localMark(pose.surface,pose.rigOrigin),
         base:root.matrixWorld.elements[13]-(pose.elevation||0)};

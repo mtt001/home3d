@@ -337,7 +337,8 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
       if(kind==='gaze'){a.life.facing=Math.atan2(owner.y-a.item.y,owner.x-a.item.x);a.state='stand';}
       return;
     }
-    if(pick<.64)rest(a,'stretch','stretch',2.4);
+    if(turn%7===0)rest(a,'groom','sit',5);
+    else if(pick<.64)rest(a,'stretch','stretch',2.4);
     else if(pick<.83)rest(a,'scratch','sit',3.1);
     else rest(a,'shake','stand',1.6);
   }
