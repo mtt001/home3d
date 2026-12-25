@@ -334,9 +334,11 @@ export function createPlayPose(T,root,parts,legs=null){
       const s=slots[i];
       // Near the knee and to the outside of the thigh, elbow well out: nearer the hip the
       // forearm runs through the bent-over waist.
-      if(s.rest)legs.thighTop(0,s.goal,giving?10:14,giving?.98:1).addScaledVector(right,giving?-10:-12);
-      opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.contact;opts.elbowOut=s.out;
-      if(s.rest && giving && s.weight>0){
+      if(s.rest)legs.thighTop(0,s.goal,giving||stroking?10:14,giving?.98:1).addScaledVector(right,giving?-10:-12);
+      // Rest the petting hand nearer the front of the raised knee.
+      if(s.rest && stroking)s.goal.addScaledVector(forward,3);
+      opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.rest && stroking?null:s.contact;opts.elbowOut=s.out;
+      if(s.rest && (giving || stroking) && s.weight>0){
         const w=s.weight, k=w;
         at(parts.armL,restAt).addScaledVector(up,-51).addScaledVector(right,-5).addScaledVector(forward,-4);
         s.goal.lerpVectors(restAt,s.goal,k).addScaledVector(right,-12*Math.sin(Math.PI*k)**2);
@@ -388,7 +390,7 @@ export function createPlayPose(T,root,parts,legs=null){
         // Preserve the actual pad position through the entire sit/stand blend.
         const scale=limb.palm.getWorldScale(new T.Vector3()).x;
         const actual=limb.palm.getWorldQuaternion(new T.Quaternion());
-        const contact=s.give?contacts.ball:s.rest && giving?null:contacts.face;
+        const contact=s.give?contacts.ball:s.rest && (giving || stroking)?null:contacts.face;
         const anchor=limb.palm.getWorldPosition(new T.Vector3())
           .addScaledVector(contact?contact.clone().applyQuaternion(actual):new T.Vector3(),scale);
         if(s.give)anchor.lerp(s.goal,s.weight**4);

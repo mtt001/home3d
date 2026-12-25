@@ -1658,6 +1658,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
  * Coordinates are centimetres, +Y is up, and yaw zero faces local -Z.
  */
 export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}) {
+  const petWrists=[null,null];
   const root = new THREE.Group();
   root.name = 'avatar-rig';
   root.userData.isAvatar = true;
@@ -1990,7 +1991,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       root.rotation.y=facing;
     }
     if (typeof visible === 'boolean') root.visible = visible && loaded;
-    if (!loaded || !root.visible) { resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
+    if (!loaded || !root.visible) { petWrists.fill(null); resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
 
     // Restore the unmodified heading even when yaw is omitted on subsequent frames.
     if (!Number.isFinite(yaw)) root.rotation.y = facing ?? 0;
@@ -2522,6 +2523,23 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     playPose?.arms.settleFingers(dtStep, travel.cut, limitDigits);
     lifePose?.fitThumb();
     steady(wasVisible, smoothDt);
+    if(play?.phase==='pet' && play.normal && playPose && smoothDt>0){
+      // Limit the travel of each wrist in the avatar frame during a stroke.
+      root.updateMatrixWorld(true);
+      for(const [i,side] of ['L','R'].entries()){
+        const limb=playPose.arms.sides[side];
+        const local=root.worldToLocal(limb.palm.getWorldPosition(new THREE.Vector3()));
+        const previous=petWrists[i];
+        const distance=previous ? local.distanceTo(previous) : 0;
+        if(distance>118*smoothDt){
+          local.lerpVectors(previous,local,118*smoothDt/distance);
+          const hand=limb.palm.getWorldQuaternion(new THREE.Quaternion());
+          playPose.arms.reachTo(root.localToWorld(local.clone()),side,{hand});
+          root.worldToLocal(limb.palm.getWorldPosition(local));
+        }
+        petWrists[i]=local;
+      }
+    }else petWrists.fill(null);
     neckEase ??= Pivot.createNeckEase?.(THREE, head, bones.torso);
     neckEase?.apply(smoothDt, !wasVisible || displacement > 90, Math.max(1, playback || 1));
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
@@ -2594,6 +2612,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   }
 
   function hide() {
+    petWrists.fill(null);
     lastPose = { ...lastPose, visible: false };
     root.visible = false;
     leashRig?.hide();
