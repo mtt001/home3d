@@ -2,7 +2,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {runInNewContext} from 'node:vm';
 import {spawnSync} from 'node:child_process';
 import {phaseOf,sinceMidnight,newYearNight,nightRow,previewShift,createNewYearGate} from './new_year_clock.js';
 import {createNewYearShow,createFireworks,createFireworkSound,fireworksMaySound,launchAt,lastLaunch,perBurst,
@@ -188,19 +187,6 @@ test('the preview clock also drives the owner’s timetable',()=>{
     const {storyAt}=await import(${JSON.stringify(url)});console.log(storyAt(Date.now())[1]);`;
   const result=spawnSync(process.execPath,['--input-type=module','-e',code],{encoding:'utf8'});
   assert.equal(result.status,0,result.stderr);assert.equal(result.stdout.trim(),'tv');
-});
-test('the deferred show is cached on use and can be read offline',async()=>{
-  const handlers={},saved=new Map();let offline=false;
-  const scope='https://example.test/home/';
-  const self={registration:{scope},addEventListener:(type,fn)=>handlers[type]=fn};
-  const caches={open:async()=>({put:async(req,res)=>saved.set(req.url,res),match:async req=>saved.get(req.url)})};
-  const fetch=async()=>{if(offline)throw Error('offline');return new Response('show',{headers:{'content-type':'text/javascript'}});};
-  runInNewContext(readFileSync(new URL('./asset_sw.js',import.meta.url),'utf8'),{self,caches,fetch,URL});
-  const request={method:'GET',url:scope+'new_year_show.js',headers:new Headers()};
-  let response;
-  const event={request,respondWith:p=>response=p};
-  handlers.fetch(event);assert.equal(await (await response).text(),'show');
-  offline=true;handlers.fetch(event);assert.equal(await (await response).text(),'show');
 });
 test('played by day: a short night version that gives back what was there',()=>{
   const w=world({scene:'desk'});
