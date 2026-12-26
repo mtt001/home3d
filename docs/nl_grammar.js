@@ -207,7 +207,7 @@ function read(clause){
   }
 }
 // 「抱瑪吉睡覺」: he picks her up and takes her to the sofa, on his lap. There is no pose that lays her there asleep.
-export const HUG_SLEEP=/^(?:把)?(?:抱著?(瑪吉|莎拉)|(瑪吉|莎拉)抱(?:抱|著|起來?)?)(?:去|到|上)?(?:沙發上?)?睡(?:覺覺?|午覺)?$/;
+export const HUG_SLEEP=/^(?!(?:瑪吉|莎拉)抱著坐)(?:把)?(?:抱著?(瑪吉|莎拉)|(瑪吉|莎拉)抱(?:抱|著|起來?)?)(?:去|到|上)?(?:(?:沙發上?)?睡(?:覺覺?|午覺)?|坐(?:在)?沙發上?)$/;
 export function parse(text,choice){
   if(text.length>200)return {error:'指令過長，請分次輸入'};
   // Voice has no punctuation: 「瑪吉過來坐下」 is two steps, split after 過來 and at commas.

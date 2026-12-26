@@ -141,7 +141,7 @@ const sure=list=>list.length&&!list[0].left&&(!list[1]||list[1].left||list[0].si
 export function intent(text){
   const s=fold(text).replace(WHY,'');
   // 「停止抱」 is not 停止 everything, nor 「抱她睡覺」 two loose commands: the grammar reads both.
-  if(s.length>20||/(?:停止|停下|不要|別|不用)(?:再)?抱|抱.*睡|抱著?坐/.test(s))return {near:[]};
+  if(s.length>20||/(?:停止|停下|不要|別|不用)(?:再)?抱|抱.*睡|抱.*坐/.test(s))return {near:[]};
   const report=REPORT.test(s.replace(/小說/g,'').replace(/太(?=亮|暗|刺|[極集級])|在(?=做什麼|幹嘛)|做什麼|幹嘛/g,''));
   const list=one(s), near=()=>[...new Set(list.filter(f=>f.left<4).map(f=>f.say))].slice(0,3);
   if(report)return {near:[]};

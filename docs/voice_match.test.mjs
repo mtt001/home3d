@@ -82,7 +82,7 @@ test('抱歉 lifts nobody, 跑起來 is a run; 過來 still calls',()=>{
 });
 
 test('「抱瑪吉睡覺」 picks her up and takes her to the sofa on his lap',()=>{
-  for(const [t,dog] of [['抱瑪吉睡覺',0],['抱瑪吉去睡覺',0],['抱著瑪吉睡覺',0],['把瑪吉抱去睡覺',0],['瑪吉抱起來睡覺',0],['抱莎拉去沙發睡覺',1]]){
+  for(const [t,dog] of [['抱瑪吉睡覺',0],['抱瑪吉去睡覺',0],['抱著瑪吉睡覺',0],['把瑪吉抱去睡覺',0],['瑪吉抱起來睡覺',0],['抱莎拉去沙發睡覺',1],['抱著莎拉坐沙發',1],['抱瑪吉坐沙發',0]]){
     const want='hold'+dog+' lap'+dog;
     assert.equal(run(t),want,t);
     assert.equal(understand(t).steps?.map(s=>s.kind+s.dog).join(' '),want,t);
