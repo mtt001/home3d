@@ -1959,8 +1959,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           secondary = followThrough(normalized);
           blendHands = handContacts(THREE,root,normalized.getObjectByName('outfit-baked'));
           // The former hands stay in view until the sculpted pair is ready.
-          sculpt?.then(asset=>{if(asset)sculptedHands=asset[0].mountHands(THREE,normalized,asset[1])})
+          // They are far smaller than the portrait and normally here already; a slow line does not hold him up.
+          const handsReady=sculpt?.then(asset=>{if(asset){sculptedHands=asset[0].mountHands(THREE,normalized,asset[1]);root.userData.sculptedHands=sculptedHands?.mesh}})
             .catch(error=>console.warn('Sculpted hands unavailable',error));
+          if(handsReady)await Promise.race([handsReady,new Promise(done=>setTimeout(done,2500))]);
           gearMeshes = normalized.userData.gear ?? {};
           footwear = makeFootwear(root);
           wardrobe = makeWardrobe(root); dresser = createDresser(wardrobe);

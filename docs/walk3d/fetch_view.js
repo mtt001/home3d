@@ -3,7 +3,7 @@
 function forearmView(T,mesh){
   const source=mesh.geometry,{skinIndex:skin,skinWeight:weights,color}=source.attributes;
   if(!mesh.isSkinnedMesh||!skin||!weights||!source.index||!mesh.material.visible)return null;
-  const distal=mesh.skeleton.bones.map(b=>/^(lowerarm|forearm-twist|palm|thumb|middlehand|fingers|fseg-)/i.test(b.name));
+  const distal=mesh.skeleton.bones.map(b=>/^(lowerarm|forearm-twist|palm|thumb|hand-thumb|middlehand|fingers|fseg-)/i.test(b.name));
   const rgba=new T.Float32BufferAttribute(new Float32Array(skin.count*4),4);
   for(let i=0;i<skin.count;i++){
     // The sleeve stores torso first even when its influence is zero.
@@ -38,11 +38,17 @@ function forearmView(T,mesh){
 
 export function fetchArms(T,root){
   const views=[];
-  root.traverse(mesh=>{
-    if(mesh.isMesh)views.push({mesh,arms:forearmView(T,mesh)});
-  });
+  let hands;
+  const collect=()=>{
+    views.length=0;hands=root.userData.sculptedHands;
+    root.traverse(mesh=>{
+      if(mesh.isMesh)views.push({mesh,arms:forearmView(T,mesh)});
+    });
+  };
+  collect();
   return (active,draw,curb=false)=>{
     if(!active)return draw();
+    if(hands!==root.userData.sculptedHands)collect();   // the sculpted hands arrived after this view was made
     try{
       for(const view of views){
         const {mesh,arms}=view;

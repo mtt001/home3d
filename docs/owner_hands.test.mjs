@@ -86,3 +86,19 @@ test('what he holds touches his hands without sinking into them',{skip},async()=
   const joint=s.avatar.root.getObjectByName('fseg-l-1-b');
   assert.ok(-2*Math.atan2(joint.quaternion.x,joint.quaternion.w)>.25,'the free hand is not flat');
 });
+
+test('the first-person arm view shows whole hands, thumbs included',{skip},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs'), {sculptedHands}=await import('../tools/hands_fixture.mjs');
+  const {fetchArms}=await import('./walk3d/fetch_view.js');
+  const {THREE:T,avatar}=await load(), root=avatar.root, view=fetchArms(T,root);
+  // They may arrive after the view was made.
+  const hands=await sculptedHands(T,root), all=hands.mesh.geometry.index.count;
+  root.userData.sculptedHands=hands.mesh;
+  for(const curb of [false,true])view(true,()=>{
+    const g=hands.mesh.geometry, alpha=g.attributes.color;
+    assert.ok(hands.mesh.visible);
+    assert.equal(g.index.count,all,'every triangle of the hands');
+    if(!curb)for(let i=0;i<alpha.count;i++)assert.ok(alpha.getW(i)>.9,'vertex '+i+' fades');
+  },curb);
+  assert.equal(hands.mesh.geometry.attributes.color,undefined,'and leaves the hands as they were');
+});
