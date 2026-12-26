@@ -11,12 +11,13 @@ const base={dt:DT,x:0,z:0,head:172,walking:false,key:null,compose:null,others:[]
 const from=(angle,at)=>t=>({eye:{x:at.x+Math.sin(angle)*220,y:170,z:at.z+Math.cos(angle)*220},aim:{x:at.x,y:110,z:at.z}});
 
 test('a shot is held: no cut within the minimum shot length of another, and none while he stays put',()=>{
-  const operator=createOperator({boxes:()=>[]});
+  // A wall on every way across, so each change of place has to be a cut.
+  const operator=createOperator({boxes:()=>[],between:()=>1});
   const cuts=[];
-  // A new activity on the far side of him every 2 s.
+  // He turns round to something else every 2 s.
   for(let i=0;i<60*30;i++){
     const n=Math.floor(i/120);
-    if(operator.tick({...base,key:'a'+n,compose:from(n%2?Math.PI:0,base)})==='cut')cuts.push(i*DT);
+    if(operator.tick({...base,key:'a'+n,yaw:n%2?Math.PI:0})==='cut')cuts.push(i*DT);
   }
   assert.ok(cuts.length>1);
   for(let i=1;i<cuts.length;i++)assert.ok(cuts[i]-cuts[i-1]>=MIN_SHOT-DT,cuts.join(' '));
@@ -82,4 +83,21 @@ test('what blocks the view of him clears within half a second, does not flicker,
   wall.position.x=900;wall.updateMatrixWorld();
   for(let i=0;i<90;i++)step();
   assert.equal(wall.material,solid);
+});
+
+test('the chosen set-up shows his face with a level lens at a fair size, from a side that is free',()=>{
+  // A cupboard stands where the first three-quarter view would be.
+  const cupboard={min:{x:40,y:0,z:-200},max:{x:200,y:240,z:-60}};
+  for(const [aspect,boxes] of [[1.33,[]],[.83,[]],[1.33,[cupboard]]]){
+    const operator=createOperator({boxes:()=>boxes});
+    for(let i=0;i<60*4;i++)operator.tick({...base,aspect,key:'desk:0',yaw:0});   // he faces -z
+    const {eye:e,aim:a}=operator.shot,flat=Math.hypot(e.x,e.z);
+    const off=Math.acos(-e.z/flat)*180/Math.PI;
+    assert.ok(off>=25&&off<=75,'off his face by '+off.toFixed(0));
+    assert.ok(e.y>=110&&e.y<=165,'lens height '+e.y);
+    assert.ok(Math.atan2(e.y-a.y,Math.hypot(a.x-e.x,a.z-e.z))<=15.1*Math.PI/180,'pitch');
+    const size=172/(2*.74*flat);
+    assert.ok(size>.4&&size<.82,'size '+size.toFixed(2));
+    if(boxes.length)assert.ok(e.x<0,'round to the free side');
+  }
 });

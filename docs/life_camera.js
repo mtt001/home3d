@@ -7,12 +7,16 @@ import {boxEntry} from './fpv_workout_view.js';
 export const MIN_SHOT=6;                 // s a shot is held, unless he is out of it
 const TURN=45*Math.PI/180;               // rad/s the lens may go round him
 const DEAD=8;                            // cm he may sway before the camera cares
-const AHEAD=45, FAR=240, HIGH=200, CHEST=110;
+const AHEAD=45, FAR=240, HIGH=165, CHEST=110;
+const DEG=180/Math.PI;
+// Lens directions tried, in degrees off the way he faces; three-quarter front first.
+const SIDES=[45,-45,60,-60,30,-30,75,-75,0,100,-100,130,-130,180];
+const WALK=[55,-55,90,-90,140,-140];     // walking: leading him if there is room, else from his shoulder
+const UNDER=-.76;                        // the menu covers the foot of the picture: nothing that matters lower
 const SWING=110*Math.PI/180, REACH=380;  // a bigger change of place is a cut
 const AZ=[1,-1,2,-2,3,-3,4,-4,5,-5,6].map(k=>k*Math.PI/6);
 const OUT=[1,.75,.55,.4];                 // boom lengths tried while he walks, of FAR
 const REEL=[6,17.5,27,37], REEL_COST=[0,12,35,24];   // the director's four set-ups, the wide one first
-const HEAD=13, NEAR=110;                  // cm round a dog's head kept in the picture; closest the lens comes
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
 /** The director's set-up at reel time `t`, as a lens and an aim in scene centimetres (plan less cx, cy). */
@@ -29,7 +33,7 @@ export function shotOf({direct,frame},pose,anchor,walls,clip,t,cx=0,cy=0){
  * Fills `out` (reused, scene cm) and returns it. `dogs`: plan cm with heading. */
 export function companions(out,pose,dogs,cx=0,cy=0){
   let n=0;
-  const add=(x,y,z)=>{const p=out[n]||(out[n]={x:0,y:0,z:0});p.x=x;p.y=y;p.z=z;n++;};
+  const add=(x,y,z,heading)=>{const p=out[n]||(out[n]={x:0,y:0,z:0});p.x=x;p.y=y;p.z=z;p.heading=heading;n++;};
   if(pose?.id==='feed'&&pose.end&&Number.isFinite(pose.yaw)){
     const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
     for(let i=0;i<2;i++){
@@ -39,7 +43,7 @@ export function companions(out,pose,dogs,cx=0,cy=0){
   }
   if(pose?.id==='feed'||pose?.id==='wake')for(const d of dogs||[]){
     if(Math.hypot(d.x-pose.end?.x,d.y-pose.end?.y)<130)
-      add(d.x+Math.cos(d.heading||0)*22-cx,36+(d.elevation||0),d.y+Math.sin(d.heading||0)*22-cy);
+      add(d.x+Math.cos(d.heading||0)*22-cx,36+(d.elevation||0),d.y+Math.sin(d.heading||0)*22-cy,d.heading||0);
   }
   out.length=n;
   return out;
@@ -55,8 +59,9 @@ const axis=()=>({p:0,v:0});
 
 /**
  * `boxes()`: furniture and walls as boxes. `between(ex,ey,ez,x,z)`: walls and doors on the way to a spot.
+ * `inside(x,z)`: a spot within the flat.
  */
-export function createOperator({boxes,between=()=>0}){
+export function createOperator({boxes,between=()=>0,inside=()=>true}){
   const shot={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   // The lens stands at centre + (az, rad) at height `high` and looks at `aim`.
   const cx=axis(),cz=axis(),az=axis(),rad=axis(),high=axis(),ax=axis(),ay=axis(),az2=axis();
@@ -75,11 +80,12 @@ export function createOperator({boxes,between=()=>0}){
     }
     return false;
   }
-  function crowded(eye){
+  // Is the lens within `gap` of a wall or a piece of furniture?
+  function crowded(eye,gap=30){
     for(let i=0;i<solid.length;i++){
       const b=solid[i];
       if(Math.hypot(Math.max(b.min.x-eye.x,0,eye.x-b.max.x),Math.max(b.min.y-eye.y,0,eye.y-b.max.y),
-        Math.max(b.min.z-eye.z,0,eye.z-b.max.z))<30)return true;
+        Math.max(b.min.z-eye.z,0,eye.z-b.max.z))<gap)return true;
     }
     return false;
   }
@@ -99,33 +105,68 @@ export function createOperator({boxes,between=()=>0}){
     const side=(px*-fz+pz*fx)/flat, up=(px*-fx*fy+py*flat*flat+pz*-fz*fy)/flat;
     return ahead<30||Math.abs(side)+r>ahead*wide*.7||Math.abs(up)+r>ahead*tall*.7;
   }
-  // Bowls and dogs' heads: whole, and not behind a wire gate or a cupboard.
-  function company(eye,aim){
-    let c=0;
-    if(others)for(const p of others){
-      if(outside(eye,aim,p.x,p.y,p.z,HEAD))c+=170;
-      else if(covered(eye,p.x,p.y,p.z,5))c+=70;
-    }
-    return c;
-  }
   // Is a bowl or a dog's head out of the picture? No rays, and no closure: it is asked every frame.
   function strayed(){
     for(let i=0;i<others.length;i++){
       const p=others[i];
-      if(outside(shot.eye,shot.aim,p.x,p.y,p.z,HEAD))return true;
+      if(missed(project(shot.eye,shot.aim,p.x,p.y,p.z),.97))return true;
     }
     return false;
   }
-  function cost(eye,aim,x,z,head){
-    let c=blocked(eye,x,z,head)*120+between(eye.x,eye.y,eye.z,x,z)*90+company(eye,aim);
-    if(crowded(eye))c+=160;
-    // Not so near that he is only legs.
-    c+=Math.max(0,NEAR-Math.hypot(eye.x-x,eye.z-z))*4;
-    if(outside(eye,aim,x,head-10,z,10))c+=200;
-    if(outside(eye,aim,x,head*.6,z))c+=80;
+  // Where a spot falls in the picture: -1..1 both ways, written into `seen`.
+  const seen={x:0,y:0};
+  function project(eye,aim,x,y,z){
+    let fx=aim.x-eye.x,fy=aim.y-eye.y,fz=aim.z-eye.z;
+    const l=Math.hypot(fx,fy,fz)||1;fx/=l;fy/=l;fz/=l;
+    const flat=Math.hypot(fx,fz)||1,px=x-eye.x,py=y-eye.y,pz=z-eye.z,ahead=Math.max(1,px*fx+py*fy+pz*fz);
+    seen.x=(px*-fz+pz*fx)/flat/(ahead*wide);
+    seen.y=(px*-fx*fy+py*flat*flat+pz*-fz*fy)/flat/(ahead*tall);
+    return seen;
+  }
+  const missed=(p,top=.92)=>Math.abs(p.x)>.88||p.y>top||p.y<UNDER;
+  // What a set-up lacks, as film practice sees it: his face, his hands, the dogs' faces, a level lens,
+  // a figure of the right size. Lower is better.
+  function score(eye,aim,now){
+    const {x,z,head}=now,fx=Math.sin(now.yaw||0),fz=-Math.cos(now.yaw||0);
+    const dx=eye.x-x,dz=eye.z-z,flat=Math.hypot(dx,dz)||1;
+    const off=Math.acos(Math.max(-1,Math.min(1,(dx*fx+dz*fz)/flat)))*DEG;
+    let c=off<25?(25-off)*1.5:off<=70?0:off<=90?(off-70)*4:160+(off-90)*3;
+    // Faded walls are no obstacle; furniture that stays solid is.
+    const walls=between(eye.x,eye.y,eye.z,x,z),each=walls?35:110;
+    c+=walls>1?90:walls*20;
+    const work=now.work??(head<160?75:100), hx=x+fx*32, hz=z+fz*32;
+    if(covered(eye,x,head-12,z))c+=each*1.5;
+    if(covered(eye,x,head*.65,z))c+=each;
+    if(covered(eye,hx,work,hz,5))c+=each*.7;
+    if(off>105)c+=60;                                    // his own back hides his hands
+    if(crowded(eye,10))c+=500;else if(crowded(eye))c+=60;
+    if(!inside(eye.x,eye.z))c+=600;                      // never out in the street
+    if(missed(project(eye,aim,x,head,z),.97))c+=200;
+    const top=seen.y,feet=project(eye,aim,x,0,z).y,size=(top-feet)/2;
+    const low=wide>=tall?.55:.45;
+    c+=Math.max(0,low-size,size-low-.2)*350;
+    if(missed(project(eye,aim,x+fx*8,head-12,z+fz*8)))c+=200;
+    if(missed(project(eye,aim,hx,work,hz)))c+=90;
+    const flatAim=Math.hypot(aim.x-eye.x,aim.z-eye.z)||1,pitch=Math.atan2(eye.y-aim.y,flatAim)*DEG;
+    c+=Math.max(0,pitch-(others?.length?25:15),-pitch-5)*12;
     if(others?.length){
-      if(covered(eye,x,head*.3,z))c+=120;
-      if(outside(eye,aim,x,head*.3,z))c+=60;
+      let left=project(eye,aim,x,head*.6,z).x-.08,right=seen.x+.08;
+      for(const p of others){
+        project(eye,aim,p.x,p.y,p.z);
+        left=Math.min(left,seen.x);right=Math.max(right,seen.x);
+        if(missed(seen))c+=170;
+        else if(covered(eye,p.x,p.y,p.z,5))c+=70;
+        // Behind his legs.
+        const px=p.x-eye.x,pz=p.z-eye.z,t=((x-eye.x)*px+(z-eye.z)*pz)/(px*px+pz*pz||1);
+        if(t>0&&t<.93&&Math.hypot(eye.x+px*t-x,eye.z+pz*t-z)<18)c+=90;
+        // A dog's face, not its rear.
+        if(p.heading!==undefined){
+          const towards=(Math.cos(p.heading)*-px+Math.sin(p.heading)*-pz)/(Math.hypot(px,pz)||1);
+          if(towards<0)c+=50-towards*40;
+        }
+      }
+      const span=(right-left)/2;
+      c+=Math.max(0,.6-span,span-.8)*80;
     }
     return c;
   }
@@ -162,33 +203,40 @@ export function createOperator({boxes,between=()=>0}){
     goal.turn=angle;
     on=true;since=MIN_SHOT;check=lost=hidden=0;composed.key=null;wait=null;following=false;
   }
-  // The best set-up for what he is doing: the director's own first, then any clear side of him.
+  // The set-up for a figure standing or sitting: the lens `turn` radians off his face, `d` out, `h` up.
+  // His eyes go near the upper third, with room on the side he looks to.
+  function setUp(now,turn,d,h){
+    const {x,z,head}=now,fx=Math.sin(now.yaw||0),fz=-Math.cos(now.yaw||0);
+    let mx=x,mz=z,lowest=now.work??(head<160?75:100);
+    if(others?.length){
+      let ox=0,oz=0;
+      for(const p of others){ox+=p.x;oz+=p.z;lowest=Math.min(lowest,p.y-6);}
+      mx=(x+ox/others.length)/2;mz=(z+oz/others.length)/2;
+    }
+    const a=Math.atan2(fx,fz)+turn,sin=Math.sin(a),cos=Math.cos(a);
+    const eye={x:mx+sin*d,y:h,z:mz+cos*d};
+    const most=Math.tan((others?.length?25:15)/DEG)*d;
+    const y=Math.max(h-most,Math.min(h+d*.08,head-12-.3*tall*d,lowest-UNDER*tall*d));
+    const lead=(fx*cos-fz*sin)*.14*wide*d;
+    return {eye,aim:{x:mx+cos*lead,y,z:mz-sin*lead}};
+  }
+  // The best set-up for what he is doing, all of them scored.
   function choose(now){
     const {x,z,head,compose}=now;
     let best=null,low=Infinity;
     const offer=(v,extra)=>{
       // The same side of him as before, when there is a choice.
       const side=Math.abs(wrap(Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z)-az.p));
-      const c=extra+side*12+cost(v.eye,v.aim,x,z,head);
+      const c=extra+side*8+score(v.eye,v.aim,now);
       if(c<low){low=c;best=v;}
-      return c;
     };
-    // The same set-up from further back, for a narrow screen or for the dogs.
-    const back=(v,k)=>({aim:v.aim,eye:{x:v.aim.x+(v.eye.x-v.aim.x)*k,y:Math.min(235,v.aim.y+(v.eye.y-v.aim.y)*k),z:v.aim.z+(v.eye.z-v.aim.z)*k}});
-    for(let i=0;i<REEL.length;i++){
-      const v=compose(REEL[i]);
-      if(offer(v,REEL_COST[i])>=100)for(const k of [1.3,1.65])offer(back(v,k),REEL_COST[i]+k*20);
-    }
-    if(low>=100){
-      const wideShot=compose(REEL[0]),base=Math.atan2(wideShot.eye.x-x,wideShot.eye.z-z);
-      let mx=x,mz=z;
-      if(others?.length){
-        for(const p of others){mx+=p.x;mz+=p.z;}
-        mx=(x+mx/(others.length+1))/2;mz=(z+mz/(others.length+1))/2;
-      }
-      for(const turn of [0,...AZ])for(const [out,up] of [[190,190],[130,215],[280,215]])
-        offer({eye:{x:x+Math.sin(base+turn)*out,y:up,z:z+Math.cos(base+turn)*out},aim:{x:mx,y:others?.length?head*.45:head*.6,z:mz}},
-          80+Math.abs(turn)*15+(out>200?20:0));
+    // Lying in bed he has no upright figure to frame: the director's high set-ups serve.
+    if(now.key?.startsWith('sleep'))for(let i=0;i<REEL.length;i++)offer(compose(REEL[i]),REEL_COST[i]);
+    else{
+      // How far out his height fills the wished share of the picture.
+      const d=head/(2*tall*(wide>=tall?.65:.55)),seatedLow=head<160;
+      for(const turn of SIDES)for(const k of [.7,.85,1,1.25])for(const h of seatedLow?[105,128]:[135,162])
+        offer(setUp(now,turn/DEG,d*k,h),Math.abs(k-1)*20);
     }
     best.cost=low;
     return best;
@@ -236,7 +284,7 @@ export function createOperator({boxes,between=()=>0}){
       if(missing>1.5&&since>=MIN_SHOT&&check<=0){
         check=.5;missing=0;solid=boxes();
         const v=choose(now);
-        if(v.cost<cost(shot.eye,shot.aim,x,z,head)-100)wait=v,composed.key=null;
+        if(v.cost<score(shot.eye,shot.aim,now)-100)wait=v,composed.key=null;
       }
       const recompose=key!==null&&!walking&&(key!==composed.key||Math.hypot(x-composed.x,z-composed.z)>60||Math.abs(head-composed.head)>30);
       if(recompose){
@@ -254,12 +302,28 @@ export function createOperator({boxes,between=()=>0}){
         wait=null;composed.key=null;
         const speed=Math.hypot(way.x,way.z),lead=speed>15?Math.min(AHEAD,speed*.45)/speed:0;
         goal.x=held.x;goal.z=held.z;goal.ax=held.x+way.x*lead;goal.az=held.z+way.z*lead;goal.ay=CHEST;
-        if(!following){following=true;goal.turn=az.p;}
+        // Lead him three-quarters from the front or go beside him; never straight behind his neck.
+        const heading=speed>40?Math.atan2(way.x,way.z):null;
+        const neck=heading!==null&&Math.abs(wrap(goal.turn-heading-Math.PI))<Math.PI/6;
+        const fresh=heading!==null&&!following;
+        if(fresh)following=true;
+        if(!following)goal.turn=az.p;
+        if(fresh||neck&&check<=0){
+          solid=boxes();
+          let turn=goal.turn,low=Infinity;
+          for(const t of WALK){
+            const a=heading+t/DEG,far=reach(x,z,a),eye=around(x,z,a,far);
+            const c=blocked(eye,x,z,head)*100+(1-far)*300+(crowded(eye)?80:0)+Math.max(0,Math.abs(t)-90)+
+              Math.abs(wrap(a-az.p))*30;
+            if(c<low){low=c;turn=a;}
+          }
+          goal.turn=wrap(turn);
+        }
         if(check<=0){
           check=.25;solid=boxes();
           // As far out as stays on his side of the walls: the lens goes through the doors with him.
           const want=reach(x,z,goal.turn);
-          goal.rad=FAR*want;goal.high=HIGH-(1-want)*40;
+          goal.rad=FAR*want;goal.high=HIGH-(1-want)*30;
           hidden=want<.6||blocked(shot.eye,x,z,head)>1?hidden+.25:0;
           if(hidden>=.75){
             // Another side of him, the nearest clear one. It is swung to, not cut to.

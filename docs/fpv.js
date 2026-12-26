@@ -454,7 +454,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const followDoors=M.openings.filter(o=>o.type==='door'),followFace=new THREE.Vector3();
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
   // Life mode has its own camera operator (life_camera.js); these are reused every frame.
-  const operator=createOperator({boxes:()=>lensGuard.boxes(),between});
+  const operator=createOperator({boxes:()=>lensGuard.boxes(),between,inside:(x,z)=>rooms.some(room=>inRoom(x+cx,z+cy,room))});
   const filmAt={dt:0,x:0,z:0,head:172,walking:false,key:null,compose:null,others:[],eye:null,aim:null,still:false,tan:.74,aspect:1};
   let film=null;   // what the operator composes from this frame: {pose, anchor}
   filmAt.compose=t=>shotOf({direct,frame:Company.frame},film.pose,film.anchor,cameraWalls,formClip,t,cx,cy);
@@ -1508,7 +1508,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         film={pose:life.pose,anchor};
         filmAt.dt=Math.min(.1,Math.max(0,dt));
         filmAt.x=avatarPosition.x;filmAt.z=avatarPosition.z;filmAt.head=seated?140:172;
-        filmAt.walking=walking;filmAt.key=at?at.id+':'+(at.leg??0):null;
+        filmAt.walking=walking;filmAt.yaw=at?.yaw??yaw;filmAt.key=at?at.id+':'+(at.leg??0):null;
         companions(filmAt.others,at,dogs,cx,cy);
         filmAt.eye=camera.position;filmAt.aim=shownAim;filmAt.still=reducedMotion.matches;
         filmAt.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;filmAt.aspect=camera.aspect;
