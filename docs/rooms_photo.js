@@ -560,7 +560,7 @@ const REFINE = {
   '餐廳-6': ['hutch', counterWater], '客廳-5': ['sidetable'], '臥室1-6': ['rack', cartClothes],
   '陽台-6': ['heater', heaterWall], '和室-1': ['wallcab', upperDoors],
   // Kitchen: nothing here stands where a scene puts its cups, pans or bowls.
-  '廚房-7': ['basecab', toolRail, false, 'outside'], '廚房-8': ['sink', drainShelf, false, 'outside'],
+  '廚房-7': ['basecab', toolRail, false, 'outside'], '廚房-8': ['sink'],
   '廚房-12': ['rack', kitchenRack, true], '廚房-13': ['pantry', pantryCabinet, true], '廚房-14': ['fridge', fridgeFront],
   '臥室1-2': ['studydesk', dressingThings], '陽台-11': ['toolshelf', laundryShelf, true],
 };

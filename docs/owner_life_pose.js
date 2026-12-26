@@ -1,3 +1,4 @@
+import {setKitchenActivity} from './kitchen_static.js';
 import { fitBowlThumb } from './life_bowl_hold.js';
 import {bowlHold,bowlPickup,bowlSupport,cradleThumb} from './life_bowl_hold.js';
 import {typing,keyboard} from './life_typing.js';
@@ -167,6 +168,7 @@ export function lifeRig(T,root,arms,model){
   // Per rig and arm: neither hand inherits the other hand's last swivel.
   const cupTurns=[{},{}];
   function animate(pose,x,z,yaw,seated){
+    setKitchenActivity(pose?.id,root);
     thumbFit=null;
     if(pose?.id!=='coffee')for(const turn of cupTurns)turn.t=null;
     // He leaves them on the floor as his feet go up, and steps back into them on waking.
@@ -462,6 +464,6 @@ export function lifeRig(T,root,arms,model){
     }
   }
   animate.fitThumb=()=>thumbFit?.();
-  animate.restore=()=>{slippers.visible=blanket.mesh.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;daily?.restore();rest.restore();sleeper?.restore();};
+  animate.restore=()=>{setKitchenActivity(null,root);slippers.visible=blanket.mesh.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;daily?.restore();rest.restore();sleeper?.restore();};
   return animate;
 }

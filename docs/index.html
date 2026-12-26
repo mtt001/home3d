@@ -746,6 +746,7 @@
 <link rel="modulepreload" href="./wall_couplet.js">
 <link rel="modulepreload" href="./layout_lock.js">
 <link rel="modulepreload" href="./kitchen_coffee.js">
+<link rel="modulepreload" href="./kitchen_static.js">
 <link rel="modulepreload" href="./indoor_ui.js">
 <link rel="modulepreload" href="./home_controls.js">
 <link rel="modulepreload" href="./home_menu.js">
@@ -982,6 +983,7 @@ import {applyKitchenPhoto} from './kitchen_photo.js';
 import {installFestiveCorner, setFestive, withTree, refitDogs} from './christmas_tree.js';
 import {installCouplet} from './wall_couplet.js';
 import {createLayoutLock,lockLabel} from './layout_lock.js';
+import {kitchenSink} from './kitchen_static.js';
 import {coffeeCorner,CORNER_ID} from './kitchen_coffee.js';
 import {installStatus} from './indoor_ui.js';
 import {installMenu} from './home_menu.js';
@@ -1587,9 +1589,15 @@ function makeFurniture(f) {
     g.add(box(70, 15, 45, '#cfd8dc', -w*0.36, h+60, d/2-22));
   } else if (['basecab', 'sink', 'stove'].includes(f.category)) {     // front = -z, back (+z) against the wall
     if (f.id === CORNER_ID && f.category === 'basecab') { const corner = coffeeCorner(THREE, d); corner.position.y = h; g.add(corner); }   // owner's coffee corner (kitchen_coffee.js)
-    g.add(box(w-1, h-14, d-4, surface('wood',c), 0, 10+(h-14)/2, 2));
+    const recessedSink = f.id === '廚房-8' && f.category === 'sink';
+    const bodyHeight = recessedSink ? h-29 : h-14;
+    g.add(box(w-1, bodyHeight, d-4, surface('wood',c), 0, 10+bodyHeight/2, 2));
     g.add(box(w-1, 10, d-10, '#3e2723', 0, 5, 5));                                 // plinth
-    g.add(box(w, 4, d, '#2b2b2b', 0, h-2, 0));                                     // dark worktop
+    if (recessedSink) {
+      g.add(kitchenSink(THREE,w,d,h));
+      g.add(box(w-1,16,3,surface('wood',c),0,h-12,-d/2+2.5));
+    }
+    else g.add(box(w, 4, d, f.id.startsWith('廚房-') ? '#585a5b' : '#2b2b2b', 0, h-2, 0));                                     // dark worktop
     g.add(box(1, h-20, 1, '#8d6e63', 0, 10+(h-20)/2, -d/2+0.5));                  // door split
     if (['v10','v11'].includes(M.version) && f.category !== 'stove') {
       const count = f.category === 'sink' ? 2 : Math.max(1, Math.round(w/45));
@@ -1604,7 +1612,7 @@ function makeFurniture(f) {
         } else g.add(box(Math.min(16,fw*0.4),2,1.5,'#aeb6ba',fx,h*0.56,-d/2-1.5));
       }
     }
-    if (f.category === 'sink') {
+    if (f.category === 'sink' && !recessedSink) {
       g.add(box(w*0.65, 2, d*0.6, surface('basin','#b0bec5'), 0, h+0.5, -2));
       if (M.version === 'v11') {
         const basin = new THREE.Mesh(new THREE.BoxGeometry(w*0.4, 2, d*0.38), new THREE.MeshLambertMaterial({color:'#727d82'}));
