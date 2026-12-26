@@ -348,10 +348,11 @@ function jog(o,t){
   const back=Math.sin(stride-.24);
   o.run=1;
   // Soft supporting knee; the planted ball of the foot does not move.
-  o.pu+=1.30-DIMS.rise-1.93*rise;
+  o.pu+=1.30-DIMS.rise-1.7*rise;
+  // Hips over the toes: lean from the ankles.
+  o.pf+=4.2;
   o.shift=-2.35*Math.sin(stride);
-  o.trunk=.075+.003*rise;
-  o.headUp=-.022;
+  o.trunk=.085+.003*rise;
   o.kneeOut=.035;
   shoulderOf(o,sh);
   for(let i=0;i<2;i++){
@@ -360,15 +361,14 @@ function jog(o,t){
     foot.f-=1.5;
     if(i===swing){
       // Heel first, under the hip, down on the beat. Never slide the grounded shoe.
-      foot.toe=.20*rise*(1.13-phase);
-      foot.u=footU(foot.toe)+5.5*rise;
-      foot.f-=4*Math.sin(2*Math.PI*phase)*rise;
+      foot.toe=.34*rise*(1.13-phase);
+      foot.u=footU(foot.toe)+5*rise;
+      foot.f-=(5+4*Math.sin(2*Math.PI*phase))*rise;
     }
-    // Arc about the shoulder rather than pumping the wrists in a
-    // straight line. The leading knee and opposite arm travel together.
-    const arc=-SIDE[i]*(.326+.015*breath)*back;
-    const fore=arc+.045*SIDE[i]*Math.cos(stride-.24);
-    hand.s=SIDE[i]*(18.6-4.9*arc)+o.shift*.7;
+    // Arc about the shoulder, with the opposite knee; elbows drawn back past the ribs.
+    const swingArm=-SIDE[i]*(.42+.015*breath)*back, arc=swingArm-.46;
+    const fore=arc+.33+.045*SIDE[i]*Math.cos(stride-.24);
+    hand.s=SIDE[i]*(18.8-4.9*swingArm)+o.shift*.7;
     hand.f=sh.f+25.5*Math.sin(arc)+28.1*Math.cos(fore);
     hand.u=sh.u-25.5*Math.cos(arc)+28.1*Math.sin(fore)+.48*breath;
   }
