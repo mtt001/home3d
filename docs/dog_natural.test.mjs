@@ -65,6 +65,19 @@ test('scratching, the hind paw reaches the ear and digs quickly',{skip},async()=
   }
 });
 
+test('scratching, the head stays above the shoulders: no hump stands on the neck',{skip},async()=>{
+  for(const [id,file] of DOGS){
+    const rig=await load(id,file),v=new rig.T.Vector3();
+    const top=name=>{const m=rig.part(name).children[0],a=m.geometry.attributes.position;let y=-Infinity;
+      for(let i=0;i<a.count;i++)y=Math.max(y,v.fromBufferAttribute(a,i).applyMatrix4(m.matrixWorld).y);return y;};
+    let over=-Infinity;
+    drive(rig,3,t=>t<1?{}:{state:'sit',activity:'scratch',actionTime:t-1},t=>{
+      if(t>1.9&&Math.round(t*60)%6===0)over=Math.max(over,top('sculpt-body')-top('sculpt-head'));
+    });
+    assert.ok(over<-1.5,`${id} shoulders ${over.toFixed(1)} cm over the head`);
+  }
+});
+
 test('a tug is braced: forepaws set out in front, chest down, paws on the floor',{skip},async()=>{
   for(const [id,file,w] of DOGS){
     const rig=await load(id,file),body=rig.part('body');

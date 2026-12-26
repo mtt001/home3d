@@ -1408,13 +1408,18 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     root.userData.furStep?.posture?.(head,tail,gait,trot,moveBlend*(1-gallop),folded,curl,roll,h,dt,pose,bendTurn,round);
     if(scratch){
-      // The head comes down and back to meet the paw; the leg itself is aimed once the body has settled (below).
-      head.rotation.x+=scratch*.42;
-      head.rotation.y-=scratch*.62;
-      head.rotation.z-=scratch*.3;
-      head.position.x-=scratch*length*.13;
-      head.position.y-=scratch*h*.13;
+      // The ear comes out and down to the paw while the head stays up: a lowered head sank into the shoulders
+      // and left a dome. Chest and shoulders lean off the working side; the leg itself is aimed below.
+      head.rotation.x+=scratch*.55;
+      head.rotation.y-=scratch*.5;
+      head.rotation.z-=scratch*.05;
+      head.position.x-=scratch*length*.05;
+      head.position.z+=scratch*w*.15;
+      body.rotation.x-=scratch*.1;body.rotation.y-=scratch*.05;body.position.z+=scratch*h*.0405;
+      for(const {hip,front} of legs)if(front)hip.rotation.x+=scratch*.1;
       const paw=legs[3].hip;
+      // The working hip rolls out from under the rump so the leg passes outside the flank.
+      paw.position.x+=scratch*length*.08;paw.position.y+=scratch*h*.05;paw.position.z+=scratch*w*.3;
       paw.children[0].rotation.z*=1-scratch;
       const hockScale=paw.children[0].scale;
       hockScale.x+=(1-hockScale.x)*scratch;
@@ -2174,8 +2179,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     body.worldToLocal(scratchAim).sub(hip.position);
     const size=clamp(Math.sqrt(Math.max(1,scratchAim.lengthSq()-px*px))/long,.75,1.42);
     scratchTurn.setFromUnitVectors(scratchRest.set(px,-long*size,0).normalize(),scratchAim.normalize());
-    hip.quaternion.slerp(scratchTurn,amount);
-    hip.scale.y+=(size-hip.scale.y)*amount;
+    const aim=Math.min(1,amount*1.08);   // the paw arrives a little ahead of the lean
+    hip.quaternion.slerp(scratchTurn,aim);
+    hip.scale.y+=(size-hip.scale.y)*aim;
     hip.updateWorldMatrix(false,true);
   }
   // Brain marks use the floor plan's coordinates. The rendered room may be
