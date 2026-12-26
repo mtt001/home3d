@@ -27,7 +27,6 @@ test('report construction timings and geometry', {skip:!T||process.env.HOME3D_TI
  for(let i=0;i<20;i++) groups=build();
  console.log('stage A geometry',JSON.stringify({coffee:stats(groups[0]),sink:stats(groups[1]),buildMs:(performance.now()-t)/20}));
 });
-const kettleMaterialOf=g=>g.getObjectByName('kitchen-parked-kettle').children[0].material;
 test('timer clears the bowl and scale in plan',()=>{
  const [x,z]=TIMER, [bx,,bz]=SPOT.bowlB;
  const dx=Math.max(0,Math.abs(x-bx)-2.75), dz=Math.max(0,Math.abs(z-bz)-2.25);
@@ -35,11 +34,11 @@ test('timer clears the bowl and scale in plan',()=>{
  assert.ok(x-2.75 > SPOT.scale[0]+6,'timer clears scale');
 });
 test('parked kettle follows rebuilds and hidden furniture without retaining groups', {skip:!T},()=>{
- const old=kitchenSink(T,72,60,82), material=kettleMaterialOf(old);
+ const old=kitchenSink(T,72,60,82), material=old.getObjectByName('kitchen-parked-kettle');
  assert.ok(material.visible);
  setKitchenActivity('brew');assert.equal(material.visible,false);
  const rebuilt=kitchenSink(T,72,60,82);rebuilt.visible=false;
- assert.equal(kettleMaterialOf(rebuilt),material);
+ assert.equal(rebuilt.getObjectByName('kitchen-parked-kettle').visible,false);
  assert.equal(material.visible,false);
  setKitchenActivity('bowls');rebuilt.visible=true;
  assert.equal(material.visible,true);
@@ -47,7 +46,7 @@ test('parked kettle follows rebuilds and hidden furniture without retaining grou
 test('real avatar restore and animate preserve kettle state across frames and cancellation', {skip:!T},async()=>{
  const {load}=await import('../tools/motion_fixture.mjs');
  const {avatar,THREE}=await load();
- const sink=kitchenSink(THREE,72,60,82), material=kettleMaterialOf(sink);
+ const sink=kitchenSink(THREE,72,60,82), material=sink.getObjectByName('kitchen-parked-kettle');
  avatar.root.parent.add(sink);
  const scene=avatar.root.parent, traverse=scene.traverse;let sceneWalks=0;
  scene.traverse=function(...args){sceneWalks++;return traverse.apply(this,args);};

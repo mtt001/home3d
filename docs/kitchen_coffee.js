@@ -5,7 +5,7 @@
 //
 // Cabinet-local coordinates in cm: x along the cabinet front (+ = east, the owner's left when facing it),
 // z into the counter (+ = toward the back wall), y above the worktop.
-import { mergeKitchen } from './kitchen_static.js';
+import { mergeKitchen,parkKitchen } from './kitchen_static.js';
 import { shaftGrip } from './life_tool_grip.js';
 export const CORNER_ID = '廚房-9';
 export const STAND = 15;                 // the owner stands this far in front of the worktop edge
@@ -50,7 +50,11 @@ export function coffeeCorner(T, d = 60) {
   cyl(4.1,4.1,1,steel,gx,28.4,gz+1);
   cyl(4,2.8,3,steel,gx,30,gz+1);
   box(4,3,5,black,gx,15,gz-3);
+  const doseStart=g.children.length;
   cyl(2.4,2,5,'#555b60',gx,4.5,gz-3);
+  const dose=new T.Group();
+  for(const m of g.children.slice(doseStart))dose.add(m);
+  mergeKitchen(T,dose);parkKitchen(dose,['brew']);
   // Red-lidded transparent jars, including a small low kibble jar.
   const jars=[[-5,21,10],[2,21,10],[9,21,10],[-5,21,10,11.15],[2,21,10,11.15],[0,10,6]];
   jars.forEach(([x,z,h,base=0],i)=>{
@@ -129,7 +133,7 @@ export function coffeeCorner(T, d = 60) {
       }
     }
   }
-  return mergeKitchen(T,g);
+  mergeKitchen(T,g);g.add(dose);return g;
 }
 
 // ---------- coordinates ----------
@@ -228,8 +232,8 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) 
     const [tx, ty, tz] = KETTLE.tip;
     const neck = new T.CatmullRomCurve3([[hx, -6, bz - 4.8], [hx, -1, bz - 7], [tx, 0.6, tz + 3], [tx, -1.6, tz + 0.8], [tx, ty, tz]].map((p) => new T.Vector3(...p)));
     mesh(kettle, new T.TubeGeometry(neck, 18, 0.55, 6, false), 0xaab4b8, 0, 0, 0);
-    const bar = cup(kettle, 0x1a1a1a, hx, -0.8, hz, 1.25, 10.4); bar.name = 'life-kettle-handle';
-    for (const y of [4, -5.6]) box(kettle, 0x1a1a1a, hx, y, hz - 1.6, 1.6, 1.2, 3.8);
+    const bar = cup(kettle, 0xaab4b8, hx, -0.8, hz, 1.25, 10.4); bar.name = 'life-kettle-handle';
+    for (const y of [4, -5.6]) box(kettle, 0xaab4b8, hx, y, hz - 1.6, 1.6, 1.2, 3.8);
     const grip = root && shaftGrip(T), wrapHand = grip && new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), KETTLE.grip).multiply(grip.hand);
     if (grip) { grip.frame.weight = 1; grip.frame.close = 1; }
     const dose = new T.Group(); left.add(dose); dose.position.set(6, 0, 0);
@@ -238,13 +242,13 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) 
     const grounds = cup(dose, 0x4a2a17, 0, -2.6, 0, 2.4, 0.4);
     const fall = crumbs(0x5a3420, 8);
     const water = tube(base, 0xd9eef5, 0.32); water.material.transparent = true; water.material.opacity = 0.75;
-    const brewed = cup(base, 0x3b1a0b, 0, 0, 0, 4.2, 1);
+    const brewed = cup(base, 0x3b1a0b, 0, 0, 0, 3.8, 1);
     const drips = crumbs(0x3b1a0b, 3);
     kettle.name = 'life-kettle';
     const update = (time, weight, _m, pose) => {
       if (!pose?.anchor) return;
       const b = brewBeat(time);
-      const spout = spotBase(pose, 'spout'), top = spotBase(pose, 'dripperTop'), carafe = spotBase(pose, 'dripper', 0.6);
+      const spout = spotBase(pose, 'spout'), top = spotBase(pose, 'dripperTop'), carafe = spotBase(pose, 'dripper', 2.2);
       dose.rotation.z = 2.1 * b.tip;
       const fill = clamp01((b.t - 0.9) / 3.5) * (1 - clamp01((b.t - 5.6) / 0.7));
       grounds.scale.set(1, 1 + 7 * fill, 1); grounds.position.y = -2.6 + 1.4 * fill; grounds.visible = fill > 0.02;
@@ -274,11 +278,11 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) 
   }
   if (id === 'bowls') {
     const jar = new T.Group(); left.add(jar); jar.position.set(...JAR);
-    cup(jar, 0xd8a35a, 0, 0, 0, 3, 7);
-    cup(jar, 0xf4f0e6, 0, 4.1, 0, 3.1, 1.3);
+    cup(jar, 0xd8a35a, 0, 0, 0, 2.1, 5);
+    cup(jar, 0xf4f0e6, 0, 3, 0, 2.2, 1);
     jar.name = 'life-powder-jar';
     const spoon = new T.Group(); right.add(spoon); spoon.position.set(...SPOON); spoon.rotation.set(SPOON_PITCH,SPOON_TURN,0,"YXZ");
-    cup(spoon, 0xb47b48, 0, -3, 0, 1.2, 13).name = 'life-spoon-shaft';
+    cup(spoon, 0xb47b48, 0, -5, 0, 1.0, 9).name = 'life-spoon-shaft';
     const bowlOfSpoon = mesh(spoon, new T.SphereGeometry(2, 10, 6), 0xb47b48, 0, -10.5, 0);
     bowlOfSpoon.scale.set(1, 1.1, 0.45);
     const grip = root && shaftGrip(T);
@@ -293,7 +297,7 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) 
       const b = bowlBeat(time);
       const [yaw, up] = jarAim(b);
       jar.rotation.set(up, -yaw, jarTilt(b), 'YXZ');
-      jar.position.set(...inJarHand(JAR, b));
+      jar.position.set(...inJarHand([JAR[0]+2.45*b.stirB,JAR[1],JAR[2]], b));
       const mouth = local(jar, [0, 4.6, 0]);
       dust.forEach((m, i) => {
         const k = (time * 1.9 + i / dust.length) % 1, on = Math.max(b.dustA, b.dustB) > 0.5;

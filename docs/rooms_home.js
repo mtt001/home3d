@@ -156,15 +156,13 @@ export function toolRail(T, p, {w, d, h}) {
 
 // The draining shelf over the sink: plates on edge, two cups and a bottle of washing liquid.
 export function drainShelf(T, p, {w, d, h}) {
-  const z = d / 2 - 7, y = h + 46;
-  p.box(w * .8, 1, 12, '#8d969b', 0, y, z);
-  p.box(w * .8, 1, 1, '#c4cacd', 0, y + 7, z - 6);
-  for (let k = 0; k <= 8; k++) p.box(.6, 7, .6, '#c4cacd', -w * .4 + k * w * .1, y + 3.5, z - 6);
-  for (const s of [-1, 1]) p.box(1.4, 1.4, 13, '#8a9095', s * w * .38, y - 1, z + .5);
-  for (let k = 0; k < 4; k++)
-    p.cyl(6.5, 6.5, 1.1, k % 2 ? '#eef1f0' : '#dfe8ee', -w * .3 + k * 4.4, y + 8.2, z, 16, 0, 0, Math.PI / 2 - .12);
-  for (const [x, c] of [[w * .06, '#e9e2cf'], [w * .17, '#7f9bb5']]) p.cyl(3.6, 3, 8, c, x, y + 4.5, z, 12);
-  bottle(p, w * .31, y + .5, z, 3.2, 10, '#8fbf6a', '#f2f2ef');
+  const z=d/2-7,y=h+46,x=-15;
+  p.box(38,1,12,'#8d969b',x,y,z);
+  p.box(38,1,1,'#c4cacd',x,y+7,z-6);
+  for(let k=0;k<=8;k++)p.box(.6,7,.6,'#c4cacd',x-19+k*4.75,y+3.5,z-6);
+  for(const s of [-1,1])p.box(1.4,1.4,13,'#8a9095',x+s*17,y-1,z+.5);
+  for(let k=0;k<4;k++)p.cyl(6.5,6.5,1.1,k%2?'#eef1f0':'#dfe8ee',x-14+k*4.4,y+8.2,z,16,0,0,Math.PI/2-.12);
+  for(const [dx,c] of [[5,'#e9e2cf'],[13,'#f1eee4']])p.cyl(3.2,2.8,7,c,x+dx,y+4,z,12);
 }
 
 /* ---------- 和室 and bedroom ---------- */

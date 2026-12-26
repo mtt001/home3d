@@ -34,17 +34,22 @@ export function mergeKitchen(T, group) {
     geo.setAttribute('position',new T.BufferAttribute(pos,3));
     geo.setAttribute('normal',new T.BufferAttribute(norm,3));
     geo.setAttribute('color',new T.BufferAttribute(colors,3));
-    group.add(new T.Mesh(geo,mat));
+    const mesh=new T.Mesh(geo,mat);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
   }
   return group;
 }
 // The parked kettle is replaced by the held kettle during the existing brew scene.
-let kettleInUse=false, kettleMaterial=null;
+let activity=null;
+const parked=new Set();
+export function parkKitchen(group,hiddenDuring){
+  group.visible=!hiddenDuring.includes(activity);
+  parked.add({ref:new WeakRef(group),hiddenDuring});
+  return group;
+}
 export function setKitchenActivity(id){
-  const active=id==='brew';
-  if(active===kettleInUse)return;
-  kettleInUse=active;
-  if(kettleMaterial)kettleMaterial.visible=!kettleInUse;
+  if(id===activity)return;
+  activity=id;
+  for(const entry of parked){const g=entry.ref.deref();if(g)g.visible=!entry.hiddenDuring.includes(id);else parked.delete(entry);}
 }
 function rounded(T,w,d,r) {
   const s=new T.Shape(), x=-w/2, y=-d/2;
@@ -93,20 +98,20 @@ export function kitchenSink(T,w,d,h){
   box(5.6,.3,36,steel,-w/2+3,h+.15,-2,.5);
   for(let i=0;i<6;i++) box(4,.12,.35,'#626e73',-w/2+3,h+.34,-16+i*5,.4);
   // Low single-lever mixer, bent spout faces the basin.
-  const z=d/2-5, x=-6;
+  const z=d/2-5, x=0;
   cyl(3.3,3.3,1.1,bright,x,h+.55,z,.6);
   cyl(2.1,2.5,12,steel,x,h+6.5,z,.6);
-  tube([[x,h+8,z],[x,h+14,z-1],[x,h+17,z-8],[x,h+16,z-16],[x,h+14,z-19]],1.45,bright,.6);
-  cyl(1.6,1.6,1.5,dark,x,h+13.5,z-19,.5);
+  tube([[x,h+8,z],[x,h+17,z-1],[x,h+22,z-8],[x,h+21,z-16],[x,h+20,z-16]],1.45,bright,.6);
+  cyl(1.6,1.6,1.5,dark,x,h+19.75,z-16,.5);
   box(1.6,1.5,9,bright,x+2.2,h+13,z-2,.6);
   // Gooseneck kettle on the narrow dry strip beside the sink.
   const kettleStart=g.children.length;
   const kx=28,kz=-12;
   cyl(4.6,4.2,10,steel,kx,h+5,kz,.65);
-  cyl(4.65,4.65,.55,bright,kx,h+10,kz,.65);
-  cyl(1,1,.9,dark,kx,h+10.5,kz,.25);
+  cyl(4.65,4.65,.55,bright,kx,h+10,kz,.65,24,true);
+  cyl(4.2,4.2,.3,dark,kx,h+8.5,kz,.25);
   tube([[kx+3,h+2,kz],[kx+6,h+3,kz],[kx+8,h+9,kz],[kx+10,h+11,kz]],.65,bright,.6);
-  tube([[kx-4,h+8,kz],[kx-7,h+8,kz],[kx-7,h+2,kz],[kx-4,h+2,kz]],.9,dark,.3);
+  tube([[kx-4,h+8,kz],[kx-7,h+8,kz],[kx-7,h+2,kz],[kx-4,h+2,kz]],.9,bright,.6);
   // The thermometer rises from the edge of the pot and faces the cook.
   box(.35,3,.35,steel,kx-1,h+10.8,kz-1,.5);
   const dial=cyl(1.8,1.8,.7,bright,kx-1,h+12,kz-1,.5);
@@ -131,11 +136,7 @@ export function kitchenSink(T,w,d,h){
   cyl(3.05,3.05,.45,steel,bx,h+15,bz-1,.65,20,true);
   for(let i=0;i<4;i++){const a=i*Math.PI/2;box(.6,1.8,.6,dark,bx+2.3*Math.cos(a),h+16,bz-1+2.3*Math.sin(a));}
   mergeKitchen(T,g);
-  // A shared material controls visibility without retaining furniture groups or walking the scene.
-  kettleMaterial??=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,metalness:.5,roughness:.3,side:T.DoubleSide});
-  kettleMaterial.visible=!kettleInUse;
-  kettle.traverse(o=>{if(o.isMesh)o.material=kettleMaterial;});
-  kettle.name='kitchen-parked-kettle';
+  kettle.name='kitchen-parked-kettle';parkKitchen(kettle,['brew','wash']);
   g.add(kettle);
   return g;
 }

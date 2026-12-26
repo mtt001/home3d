@@ -1596,6 +1596,8 @@ function makeFurniture(f) {
     if (recessedSink) {
       g.add(kitchenSink(THREE,w,d,h));
       g.add(box(w-1,16,3,surface('wood',c),0,h-12,-d/2+2.5));
+      for(const side of [-1,1])g.add(box(2,16,d-4,surface('wood',c),side*(w/2-1.5),h-12,2));
+      g.add(box(w-4,16,2,surface('wood',c),0,h-12,d/2-1));
     }
     else g.add(box(w, 4, d, f.id.startsWith('廚房-') ? '#585a5b' : '#2b2b2b', 0, h-2, 0));                                     // dark worktop
     g.add(box(1, h-20, 1, '#8d6e63', 0, 10+(h-20)/2, -d/2+0.5));                  // door split
