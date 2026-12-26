@@ -228,12 +228,13 @@ function framing(point,yaw,clip,dislike) {
 export function createFormView() {
   let mode='auto', side=0, blend=0, angle=0, turning=0, flat=0, ahead=0;
   let arc=0, split=0, high=0, chosen='', slowWide=0;
+  let orbitWas=null, heldOn='';
   // The furniture correction: chosen, then eased twice so it starts and ends gently.
   const none=()=>({turn:0,reach:1,rise:0});
   let goal=none(), mid=none(), now=none();
   function reset(){
     side=blend=flat=ahead=split=high=slowWide=0;
-    chosen=''; goal=none(); mid=none(); now=none();
+    chosen=''; goal=none(); mid=none(); now=none(); orbitWas=null; heldOn='';
   }
   function setMode(value) {
     if (['auto','side','coach','front','follow'].includes(value)) mode=value;
@@ -292,16 +293,21 @@ export function createFormView() {
     const cramped=low && !steered && Math.hypot(normal.dx,normal.dz)*Math.max(1,orbit?.kept??1)<260;
     const active=!!state?.active && (mode!=='follow'||cramped);
     if (!active && !blend) return normal;
-    const elapsed=Math.max(0,Math.min(.1,dt));
+    // Once the viewer drags, pinches or pans, every easing stops where it is,
+    // until the automatic view is asked for again or the move changes.
+    const key=state?.move+':'+mode, orbitNow=String([orbit?.yaw,orbit?.pitch,orbit?.panX,orbit?.panY,orbit?.scale]);
+    if (!steered) heldOn=''; else if (orbitWas!==null && orbitNow!==orbitWas) heldOn=key;
+    orbitWas=orbitNow;
+    const held=!!state?.active && heldOn===key;
+    if (held) still=false;
+    const elapsed=held?0:Math.max(0,Math.min(.1,dt));
     // Half-speed demonstrations leave room above the head and below the shoes.
-    // A viewer's orbit or zoom remains authoritative.
-    const slowShot=state?.playback?.rate===.5 && !steered && mode==='auto';
-    slowWide=mix(slowWide,Number(slowShot),still?1:1-Math.exp(-elapsed*4));
+    // The wide shot only starts or ends while the viewer is not steering.
+    if (!steered) slowWide=mix(slowWide,Number(state?.playback?.rate===.5 && mode==='auto'),still?1:1-Math.exp(-elapsed*4));
     const pose=state?.pose, f=forwardOf(yaw);
     const original=Math.atan2(normal.dx,normal.dz);
     const fresh=!side && active;
     if (fresh) side=framing(point,yaw,clip,dislike);
-    const key=state?.move+':'+mode;
     if (active && boxes && state.move && key!==chosen && !steered) {
       const found=choose({point,yaw,orbit,clip,aspect,origin,boxes:boxes(),dogs,tan},state.move,
         fresh?[side,-side]:[side]);

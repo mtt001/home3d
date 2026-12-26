@@ -167,3 +167,32 @@ test('drag after pinch remains direct and 0.9 zoom-out does not crop the automat
   const end=settle(view,'squat',{orbit});
   assert.ok(Math.hypot(last.dx-end.dx,last.y-end.y,last.dz-end.dz)<.1);
 });
+
+test('after the viewer steers nothing eases: slow motion, speed change and a drag mid-transition',()=>{
+  const gestures=[{yaw:.4},{pitch:.2},{scale:1.3},{panX:30,panY:10}];
+  const still60=(view,id,state,orbit,label)=>{
+    const first=shoot(view,id,{state,orbit});
+    for(let i=0;i<120;i++)assert.deepEqual(shoot(view,id,{state,orbit}),first,label);
+    return first;
+  };
+  // Settled in slow motion, and 0.2 s into starting or leaving it.
+  for(const [from,to,frames] of [[.5,.5,0],[1,.5,12],[.5,1,12]]) for(const gesture of gestures){
+    const view=createFormView(), state={...move('squat'),playback:{rate:from}}, orbit={...still,panX:0,panY:0};
+    settle(view,'squat',{state,orbit});
+    state.playback.rate=to;
+    for(let i=0;i<frames;i++)shoot(view,'squat',{state,orbit});
+    Object.assign(orbit,gesture);
+    const label=JSON.stringify(gesture)+' '+from+'>'+to;
+    const left=still60(view,'squat',state,orbit,label);
+    state.playback.rate=to===.5?1:.5;
+    assert.deepEqual(still60(view,'squat',state,orbit,label+' speed'),left,label+' speed');
+  }
+  // Right after a move change, then back to the automatic view.
+  const view=createFormView(), orbit={...still};
+  settle(view,'squat',{orbit});
+  for(let i=0;i<12;i++)shoot(view,'pushup',{orbit});
+  orbit.yaw=.4;
+  still60(view,'pushup',move('pushup'),orbit,'move change');
+  const auto=settle(view,'pushup',{orbit:still}), want=settle(createFormView(),'pushup');
+  assert.ok(Math.hypot(auto.dx-want.dx,auto.y-want.y,auto.dz-want.dz)<.1);
+});
