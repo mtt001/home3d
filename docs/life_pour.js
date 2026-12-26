@@ -58,7 +58,7 @@ const soilHeight = 65.55;
 // across) about the patch that carries the base, so that stays under the can.
 const supportTurn = 1.1,
   supportPalm = 11,
-  supportLift = -0.1;
+  supportLift = 0;
 const flight = longSpout ? 0.204 : 0.24;
 function motion(time) {
   const t = time % 14;
