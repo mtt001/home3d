@@ -1180,9 +1180,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const restingState=state==='rest'?'down':state;
     const canFold=['stand','idle','sit','down'].includes(restingState)&&!pose.jump&&!pose.steps&&!pose.feet&&!moving&&!pose.activity;
     if(canFold&&postureState!==restingState&&postureTargets&&!pose.standImmediate){
-      const frontFirst=restingState==='sit'?false:restingState==='down'?isSara:postureState==='down'?!isSara:true;
+      const frontFirst=restingState==='sit'?false:restingState==='down'?isSara:true;   // getting up, the forepaws come back under the chest first
       postureMove={from:{...postureTargets},age:0,frontFirst,quick:postureState==='sit'&&restingState!=='sit'};
-      if(posturePads.every(Boolean))postureFeet={swing:postureState==='stand'||postureState==='idle'||restingState==='stand'||restingState==='idle',age:0,frontFirst,from:posturePads.map(p=>p.clone()),marks:[]};
+      if(posturePads.every(Boolean))postureFeet={rise:postureState==='down'&&(restingState==='stand'||restingState==='idle'),lower:restingState==='down',swing:postureState==='stand'||postureState==='idle'||restingState==='stand'||restingState==='idle',age:0,frontFirst,from:posturePads.map(p=>p.clone()),marks:[]};
     }
     if(!canFold||pose.standImmediate){postureMove=null;postureFeet=null;}
     if(postureMove){
@@ -2153,9 +2153,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const point=()=>new THREE.Vector3(px,-h*.401,0).applyMatrix4(hip.matrixWorld);
       let natural=point();
       if(postureFeet){
-        const m=postureFeet,first=legs[i].front===m.frontFirst,start=(first?0:m.swing?.4:.16)+(i%2)*(m.swing?.16:.025);
-        const t=clamp((m.age-start)/(m.swing?.7:.48),0,1),u=t*t*(3-2*t);
-        const lift=(m.swing?4:3)*Math.sin(Math.PI*t);
+        const m=postureFeet,first=legs[i].front===m.frontFirst,start=m.rise&&!pose.sofa?(first?0:.1)+(i%2)*.13:(first?0:m.swing?.4:.16)+(i%2)*(m.swing?.16:.025);
+        const t=clamp((m.age-start)/(m.rise&&!pose.sofa?.42:m.swing?.7:.48),0,1),u=t*t*(3-2*t);
+        const lift=m.lower&&!pose.sofa&&legs[i].front?4.5*Math.sin(Math.PI*t)**.5:(m.swing?4:3)*Math.sin(Math.PI*t);
         if(pose.sofa==='downhill'){
           if(!m.marks[i]&&t>=1)m.marks[i]=natural.clone();
           const target=m.marks[i]?m.marks[i].clone():m.from[i].clone().lerp(natural,u);
@@ -2167,6 +2167,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         }else if(t<1){
           // The leg swings from the shoulder or haunch, so the paw waits on its old mark and then steps.
           const target=m.from[i].clone().lerp(natural,u);
+          // The leg may still point forwards as the chest comes up: its paw walks on the floor, not in the air.
+          if(m.rise&&!pose.sofa)target.y=Math.min(target.y,m.from[i].y);
           target.y+=lift;
           const a=natural.applyMatrix4(inv).sub(hip.position),b=target.applyMatrix4(inv).sub(hip.position);
           const reach=b.length()/a.length();
@@ -2175,14 +2177,19 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         }
         if(pose.sofa!=='downhill'){
           // Keep the shoulder and haunch attached while the elbows and hocks fold.
-          hip.position.sub(baseHip[i]).clampLength(0,8.5).add(baseHip[i]);
+          hip.position.sub(baseHip[i]).clampLength(0,8.5);
+          // Going down, the elbow folds into the chest instead of the shoulder rising out of the back.
+          if(m.lower&&!pose.sofa&&legs[i].front)hip.position.y=Math.min(hip.position.y,2);
+          hip.position.add(baseHip[i]);
           hip.updateWorldMatrix(false,true);
-          if(minLegY(hip)<floor-.3){
+          // A stepping forepaw keeps its lift while the elbow folds.
+          const ground=floor-.3+(m.lower&&!pose.sofa&&legs[i].front?lift:0);
+          if(minLegY(hip)<ground){
             const original=hip.scale.y;
-            let lo=original*.55,hi=original;
+            let lo=original*(m.lower&&!pose.sofa&&legs[i].front?.3:.55),hi=original;
             for(let n=0;n<5;n++){
               hip.scale.y=(lo+hi)*.5;
-              if(minLegY(hip)<floor-.3)hi=hip.scale.y;else lo=hip.scale.y;
+              if(minLegY(hip)<ground)hi=hip.scale.y;else lo=hip.scale.y;
             }
             hip.scale.y=lo;
           }
