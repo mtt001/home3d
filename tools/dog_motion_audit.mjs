@@ -60,12 +60,17 @@ for(const dog of dogs){
     }
    }
   }
+  // Establish a real down pose before measuring a rise. Starting in down
+  // on frame zero includes the preceding, unanchored fold in the result.
+  if(activity==='get up'){
+   for(let n=0;n<120;n++)update(dt,{state:n<30?'stand':'down',speed:0,x:0,y:0,heading:0});
+   brain.playPose(token,{state:'stand'});
+  }
   for(let i=0;i<240;i++){
    const t=i*dt;
    // Advance the real brain as well as exercising deterministic rig commands.
    if(held&&i===30&&(activity==='sit'||activity==='lie'||activity==='beg'))
      brain.playPose(token,{state:activity==='lie'?'down':'sit'});
-   if(activity==='get up'&&i===90)brain.playPose(token,{state:'stand'});
    const brainPose=brain.update(dt).find(q=>q.id===dog.id);
    let speed=activity==='walk'?30:activity==='trot'?75:activity==='run'?150:activity==='start'?Math.min(60,Math.max(0,t-.5)*180):activity==='stop'?Math.max(0,60-Math.max(0,t-.5)*180):activity==='walking turn'?45:0;
    if(activity==='turn'||activity==='walking turn')heading+=dt*1.6;

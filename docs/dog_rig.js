@@ -655,6 +655,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const restPaw=legs.map(({front},i)=>({x:baseHip[i].x+w*(front?.045:-.023),y:baseHip[i].y+floorOffsets.stand[i]-h*.401}));
   let postureMove=null,postureState=null,postureTargets=null,postureFeet=null;
   const posturePads=legs.map(()=>null),aim=new THREE.Quaternion();
+  const postureMarks=legs.map(()=>new THREE.Vector3()),postureDone=[false,false,false,false];
+  const postureHeights=new Float64Array(4),postureQ=legs.map(()=>new THREE.Quaternion());
+  const postureSwing=root.userData.postureSwing=[false,false,false,false];
+  const postureShift=root.userData.postureHipShift=[0,0,0,0];
+  const postureHipBefore=new THREE.Vector3();
+  const postureTarget=new THREE.Vector3(),postureSource=new THREE.Vector3(),postureGoal=new THREE.Vector3(),postureWorld=new THREE.Vector3();
   const lastSofaPads=legs.map(()=>null);
   const lastSofaRotations=legs.map(()=>null);
   let lastSofaSpine=null,lastSofaOrientation=null,lastSofaPitch=null,lastSofaHead=null,lastSofaSurface=null;
@@ -673,7 +679,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   let shaking=0,shakeTurn=0;const shakeAt=lag=>shaking*(isSara?.93:1)*Math.sin(shakeTurn-lag);
   const workoutTilt=Motion.makeSpring(),workoutNod=Motion.makeSpring();
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
-  let headingSet=false,swinging=false,prevSpeed=0,accel=0,breathPhase=isSara?2.1:0,poise=0,heed=1,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
+  let headingSet=false,swinging=false,prevSpeed=0,accel=0,stopAge=-1,stopAmp=0,breathPhase=isSara?2.1:0,poise=0,heed=1,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
   const footOffsets=legs.map(()=>0);
   const blinkRanges=[];
   {
@@ -1182,7 +1188,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(canFold&&postureState!==restingState&&postureTargets&&!pose.standImmediate){
       const frontFirst=restingState==='sit'?false:restingState==='down'?isSara:postureState==='down'?!isSara:true;
       postureMove={from:{...postureTargets},age:0,frontFirst,quick:postureState==='sit'&&restingState!=='sit'};
-      if(posturePads.every(Boolean))postureFeet={swing:postureState==='stand'||postureState==='idle'||restingState==='stand'||restingState==='idle',age:0,frontFirst,from:posturePads.map(p=>p.clone()),marks:[]};
+      postureHeights.fill(NaN);
+      if(posturePads.every(Boolean))postureFeet={swing:postureState==='stand'||postureState==='idle'||restingState==='stand'||restingState==='idle',age:0,frontFirst,from:posturePads.map(p=>p.clone()),marks:pose.sofa?[]:postureMarks,done:postureDone.fill(false)};
     }
     if(!canFold||pose.standImmediate){postureMove=null;postureFeet=null;}
     if(postureMove){
@@ -1267,19 +1274,31 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const trotBounce=Math.abs(Math.sin(gait*2))*h*(.009+.003*smoothstep(.8,1.6,Math.abs(turn))+.035*stairsBlend)*moveBlend;
     const climbPitch=clamp(climbRate/60,-1,1)*.12*stairsBlend;
     // Weight transfer: nose dips as the dog pushes off, rear squats and chest lifts as it brakes.
-    if(dt>0){accel+=(clamp((speed*(moving?1:0)-prevSpeed)/dt,-400,400)-accel)*(1-Math.exp(-dt*6));prevSpeed=speed*(moving?1:0);}
+    const actualSpeed=moving?speed:0;
+    if(dt>0){
+      if(prevSpeed>8&&actualSpeed<=8){stopAge=0;stopAmp=clamp(prevSpeed/60,0,1);}
+      else if(stopAge>=0)stopAge+=dt;
+      if(stopAge>.3)stopAge=-1;
+      if(actualSpeed>8)stopAge=-1;
+      accel+=(clamp((actualSpeed-prevSpeed)/dt,-400,400)-accel)*(1-Math.exp(-dt*6));
+      prevSpeed=actualSpeed;
+    }
     const lean=Motion.stepSpring(leanSpring,clamp(-accel*.00031,-.085,.085)*(1-curl),dt,13,.85);
     // Positive yaw turns towards -Z. The waist bows outside the shoulder-haunch chord.
     const bendTurn=clamp(turn*1.45,-2.65,2.65)*(moveBlend+.3*stepTurn*(1-moveBlend))*(1-folded);
     root.userData.turnBend=bendTurn;
     root.userData.pitchLean=lean;
-    const bodyZ=poseBlend.bodyZ+(Math.sin(gait*2)*.022+.068*gallop*Math.sin(gait-.4)-poseBlend.bodyZ)*moveBlend+climbPitch+lean;
+    const bodyZ=poseBlend.bodyZ+(Math.sin(gait*2)*.022+.068*gallop*Math.sin(gait-.4)-poseBlend.bodyZ)*moveBlend+climbPitch+(actualSpeed>8?lean:0);
     // The chest dips first (nose down), then the rear catches up and the back settles.
     setBodyPose(poseBlend.bodyY-.95*curl+Math.sin(elapsed*1.65)*h*(.004+curl*.01)+trotBounce-(foreGive+hindGive+cushion*.7)*h*.045,
       bodyZ+(hindGive-foreGive-cushion*.5)*.09);
     // Transfer the centre of mass against acceleration before the stride
     // catches up. The existing contact solver keeps the loaded pads anchored.
-    if(Math.abs(accel)>.01)body.position.x+=clamp(-accel*.009,-3.2,3.2)*(1-curl)*(1-folded);
+    const prepare=pose.prep||0;
+    const settle=stopAge>=0?Math.sin(Math.PI*stopAge/.3)**2*stopAmp:0;
+    if(actualSpeed>8&&Math.abs(accel)>.01&&stopAge<0&&!prepare)body.position.x+=clamp(-accel*.009,-3.2,3.2)*(1-curl)*(1-folded);
+    body.position.x+=(-1.8*prepare+2*settle)*(1-curl)*(1-folded);
+    body.rotation.z-=.04*settle*(1-curl)*(1-folded);
     body.rotation.x=Math.sin(gait)*.03*moveBlend;
     const spineFlex=Math.sin(gait+.9)*(.03+.025*trot)*moveBlend;   // lateral spine flex: shoulders and pelvis counter-rotate in a trot
     // A walk nods gently twice per cycle. Diagonal support in a trot
@@ -2128,6 +2147,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     coordinatedPose=(!coordinatedRecall&&(pose.surface||pose.sofa))||pose.calledDrop||coordinatedRelease>0||!full?result:null;
   }
   function finishPosture(pose,dt,canFold){
+    postureSwing.fill(false);postureShift.fill(0);
     if(!canFold||pose.standImmediate||curl>.03||root.position.y>1&&!pose.sofa){
       posturePads.fill(null);postureFeet=null;return;
     }
@@ -2140,13 +2160,62 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const point=()=>new THREE.Vector3(px,-h*.401,0).applyMatrix4(hip.matrixWorld);
       let natural=point();
       if(postureFeet){
-        const m=postureFeet,first=legs[i].front===m.frontFirst,start=(first?0:m.swing?.4:.16)+(i%2)*(m.swing?.16:.025);
-        const t=clamp((m.age-start)/(m.swing?.7:.48),0,1),u=t*t*(3-2*t);
+        const m=postureFeet;
+        const first=legs[i].front===m.frontFirst;
+        const start=pose.sofa?(first?0:m.swing?.4:.16)+(i%2)*(m.swing?.16:.025):
+          ((i===0||i===3)===m.frontFirst?0:.5);
+        const duration=pose.sofa?(m.swing?.7:.48):.5;
+        const t=clamp((m.age-start)/duration,0,1),u=t*t*(3-2*t);
+        postureHipBefore.copy(hip.position);
+        postureSwing[i]=m.age>start&&m.age<=start+duration+1e-6;
+        if(!pose.sofa){
+          // A print stays fixed until its turn to swing. Solve from the
+          // attached hip; rotating and scaling the leg avoids moving its joint.
+          if(t>=1&&!m.done[i]){m.marks[i].copy(natural);m.done[i]=true;}
+          const goal=m.done[i]?m.marks[i]:natural;
+          postureWorld.copy(m.from[i]).lerp(goal,u);
+          const lift=2.7*Math.sin(Math.PI*t);
+          if(!Number.isFinite(postureHeights[i]))postureHeights[i]=natural.y-minLegY(hip);
+          postureWorld.y=floor-.2+postureHeights[i]+lift;
+          // Correct the sole height by changing reach, never the hip position.
+          let lowY=postureWorld.y-15,highY=postureWorld.y+15;
+          const settled=m.age>1.5;
+          for(let n=0;n<(settled?1:10);n++){
+            postureTarget.copy(postureWorld).applyMatrix4(inv).sub(hip.position);
+            const sy=clamp(Math.sqrt(Math.max(0,postureTarget.lengthSq()-px*px))/(h*.401),.1,2.5);
+            hip.scale.y=sy;
+            postureSource.set(px,-h*.401*sy,0).normalize();
+            postureGoal.copy(postureTarget).normalize();
+            hip.quaternion.copy(aim.setFromUnitVectors(postureSource,postureGoal));
+            if(settled)break;
+            hip.updateWorldMatrix(false,true);
+            const error=floor-.2+lift-minLegY(hip);
+            if(Math.abs(error)<.2)break;
+            if(error>0)lowY=postureWorld.y;else highY=postureWorld.y;
+            postureWorld.y=(lowY+highY)*.5;
+          }
+          postureHeights[i]=postureWorld.y-(floor-.2+lift);
+          if(dt>0){
+            postureQ[i].rotateTowards(hip.quaternion,40*dt);
+            hip.quaternion.copy(postureQ[i]);
+          }
+          // Limit sole clearance even while the angular rate is catching up.
+          if(postureSwing[i]){
+            for(let n=0;n<4;n++){
+              hip.updateWorldMatrix(false,true);
+              const excess=minLegY(hip)-(floor-.2+3.8);
+              if(excess<.05)break;
+              postureSource.set(0,-h*.401,0).applyQuaternion(hip.quaternion);
+              const e=body.matrixWorld.elements;
+              const down=-(postureSource.x*e[1]+postureSource.y*e[5]+postureSource.z*e[9]);
+              if(down<=3)break;
+              hip.scale.y=clamp(hip.scale.y+excess/down,.1,2.5);
+            }
+          }
+        }else{
         // Lift the paws that change position during a sit or lie before
         // moving them across the floor.
-        const lift=(legs[i].front&&isSara&&postureState==='down'||
-          !legs[i].front&&postureState==='sit'?8:m.swing?4:3)*Math.pow(Math.sin(Math.PI*t),
-            !legs[i].front&&postureState==='sit'?.55:1);
+        const lift=(m.swing?4:3)*Math.sin(Math.PI*t);
         if(pose.sofa==='downhill'){
           if(!m.marks[i]&&t>=1)m.marks[i]=natural.clone();
           const target=m.marks[i]?m.marks[i].clone():m.from[i].clone().lerp(natural,u);
@@ -2169,7 +2238,14 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           hip.quaternion.premultiply(aim.setFromUnitVectors(a.normalize(),b.normalize()));
           hip.scale.y*=clamp(reach,.6,1.4);
         }
-        if(pose.sofa!=='downhill'){
+        }
+        if(!pose.sofa&&!legs[i].front&&postureState==='sit'){
+          // Keep the toes folded under the haunch as the hip turns.
+          const hock=hip.children[0],angle=hip.rotation.z+body.rotation.z+hock.rotation.z;
+          if(angle>.74)hock.rotation.z-=angle-.74;
+        }
+        postureShift[i]=hip.position.distanceTo(postureHipBefore);
+        if(pose.sofa&&pose.sofa!=='downhill'){
           // Keep the shoulder and haunch attached while the elbows and hocks fold.
           hip.position.sub(baseHip[i]).clampLength(0,8.5).add(baseHip[i]);
           hip.updateWorldMatrix(false,true);
@@ -2186,8 +2262,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         hip.updateWorldMatrix(false,true);natural=point();
       }
       posturePads[i]=natural;
+      postureQ[i].copy(hip.quaternion);
     }
-    if(postureFeet&&postureFeet.age>=(postureFeet.swing?1.6:1.05)&&pose.sofa!=='downhill')postureFeet=null;
+    if(postureFeet&&pose.sofa&&postureFeet.age>=(postureFeet.swing?1.6:1.05)&&pose.sofa!=='downhill')postureFeet=null;
   }
   function placeSofaFoot(i,target,inv,floor,planted=false){
     const hip=legs[i].hip,px=restPaw[i].x-baseHip[i].x,py=h*.401;
