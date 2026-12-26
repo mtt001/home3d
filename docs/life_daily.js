@@ -329,7 +329,7 @@ export function dailyRig(T, root, arms, model) {
     const ear = head ? inHead(v(), -0.21, 0.1, 0.06) : local(v(), 10, 0, 155);
     rot.copy(atEar).premultiply(tilt.setFromAxisAngle(X, 0.45));
     // The phone and the fingers sit outside the ear, with the screen facing it.
-    const center = v(4.2, -2.5, -1.5).add(ear);
+    const center = v(4.2, -2.5, 0).add(ear);
     const palm = v().copy(center).sub(at.set(-1, 12, -3.7).applyQuaternion(rot));
     const pocket = local(v(), 22, 3, 80);
     const from = v().copy(pocket).lerp(palm, beat.up);

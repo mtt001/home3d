@@ -377,7 +377,7 @@ export function createPlayPose(T,root,parts,legs=null){
       const s=slots[i],limb=arms.sides[s.side];
       const axis=ta.set(1,0,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
       for(const finger of limb.fingers)if(finger[0])
-        arms.turn(finger[0],wristQ.setFromAxisAngle(axis,(s.surface?.35:.75)*s.weight));
+        arms.turn(finger[0],wristQ.setFromAxisAngle(axis,(s.surface?(chairMode?.40:.35):.75)*s.weight));
     }
     if((play.phase==='ready'||play.phase==='throw')&&!play.reaches?.length)
       arms.grip('L',0,2.5,0,0,Math.min(1,play.weight));

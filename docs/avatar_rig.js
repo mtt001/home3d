@@ -1767,7 +1767,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const exX = new THREE.Vector3(), exY = new THREE.Vector3(), exZ = new THREE.Vector3(0, 1, 0);
   let exW = 0;
   let placedAgo = 9;
-  let figureBlend=1, hasLifePose=false;
+  let figureBlend=1;
   const giveJoints=[]; let giveRelease=false;
   let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
   // At the table the hands are busy with bowl and spoon: there he sits down and gets up a little quicker,
@@ -2229,8 +2229,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
       gait.story(dtStep * Math.max(1, playback || 1), !wasVisible || displacement > 90);
-      if(life)hasLifePose=true;
-      figureBlend=clampNumber(figureBlend+((hasLifePose||life||play)?-1:1)*dtStep/0.8,0,1);
+      figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
       gait.apply({ figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
