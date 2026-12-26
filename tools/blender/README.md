@@ -31,3 +31,7 @@ The left preview transfers the right skin matrices onto mirrored left bind verti
 ## Diagnostic mug
 
 Set `DIAGNOSTIC_MUG=1` for production_preview.mjs to replace the right coffee thumb with the reflected left thumb in preview data only. This is an illustrative opposition pose, not production animation. Cup and ball outlines are screen-space guides. The unmodified production sample is retained in the checks folder as actual-production-sheet.png and actual-production.json. The production right thumb falls below the wrist in that coffee frame. The WebGL viewer uses indexed smooth normals. Runtime rig code is unchanged.
+
+For the published matched diagnostic previews use
+`DIAGNOSTIC_MUG=1 node tools/blender/production_preview.mjs unused /tmp/poses.json "$PWD/tools/blender/sim.mjs"`.
+Without this environment variable the output retains actual unmirrored production hands.

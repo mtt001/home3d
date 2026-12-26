@@ -14,7 +14,6 @@ const poses=[
  ['張開手掌','idle',3,'open'],['握杯','coffee',2],['拿球給狗','give',.9],
  ['摸狗','pet',3],['伏地挺身支撐','pushup',4.2]
 ];
-const original=new Map(JSON.parse(readFileSync(process.env.HAND_SOURCE || '/tmp/HOME3D-BLENDERHAND-20261226.json')).vertices.map(v=>[v.i,v.xyz]));
 const sk=m.skeleton;
 const boneIndex=new Map(sk.bones.map((b,i)=>[b.name.toLowerCase(),i]));
 function rightIndex(i){
@@ -40,7 +39,7 @@ function mirroredVertex(i){
  return reflect(out);
 }
 const outHands=[{side:'l',frames:[]},{side:'r',frames:[]}];
-for(const [,id,t,mode] of poses){
+for(const [poseIndex,[,id,t,mode]] of poses.entries()){
  const action=sim.list.find(a=>a.id===id);if(!action)throw Error(id);
  sim.run(action,t);
  if(mode)for(const s of ['l','r']){
@@ -62,10 +61,13 @@ for(const [,id,t,mode] of poses){
   for(const p of cleanParts)for(let i=p.vertexStart;i<p.vertexStart+p.vertexCount;i++){
    const orig=new T.Vector3().fromBufferAttribute(g.attributes.position,i);
    if(h===1&&rows.has(i))g.attributes.position.setXYZ(i,...rows.get(i));
-   const v=m.getVertexPosition(i,new T.Vector3()).applyMatrix4(m.matrixWorld).applyMatrix4(inv);
+   const diagnostic=process.env.DIAGNOSTIC_MUG==='1';
+   const actualThumb=poseIndex===4 && p.name.includes('thumb');
+   const v=h===0 && diagnostic && !actualThumb ? mirroredVertex(i) :
+     m.getVertexPosition(i,new T.Vector3()).applyMatrix4(m.matrixWorld).applyMatrix4(inv);
    if(h===1){
     const saved=g.attributes.position; const actual=new T.Vector3().fromBufferAttribute(saved,i);
-    if(rows.has(i))saved.setXYZ(i,...new T.Vector3().fromArray(original.get(i)).applyMatrix4(fromR).toArray());
+    if(rows.has(i))saved.setXYZ(i,...orig.clone().toArray());
     const p=new T.Vector3().fromBufferAttribute(g.attributes.position,i).applyMatrix4(toR),q=new T.Vector3();
     for(let k=0;k<4;k++){const w=g.attributes.skinWeight.getComponent(i,k);if(w)q.addScaledVector(p.clone().applyMatrix4(matrices[g.attributes.skinIndex.getComponent(i,k)]),w)}
     const reference=m.getVertexPosition(i,new T.Vector3()).applyMatrix4(m.matrixWorld).applyMatrix4(inv);
