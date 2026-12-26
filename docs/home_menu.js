@@ -43,7 +43,7 @@ export function furnitureActions(name){
 }
 // [row name (else the button's own), which button, it only switches something]
 export const TOYS=[['藏玩具','[data-play=place]'],['休息','[data-play=stop]'],
-  ['','[aria-label$="狗叫聲"]',true],['測試叫聲','.bark-test',true],['','.needs-toggle',true],['','.routine-toggle',true]];
+  ['','[aria-label$="狗叫聲"]',true],['測試聲音','.bark-test',true],['','.needs-toggle',true],['','.routine-toggle',true]];
 const plain=text=>text.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu,'').trim();
 export const links={
   more:[['指令','[aria-controls=nlPanel]'],
@@ -140,9 +140,10 @@ export function installMenu(ctx,controls,project){
     const who=q('#dogActions select');if(who)who.value=i===2?'':'狗-'+(i+1);
   }
   function closeCard(){card.hidden=true;tapped=null;}
-  // The 「狗叫」 page (bark_menu.js) comes on its first opening; leaving it stops what it was playing.
-  let barks,barkPage=0;
-  function leaveBarks(){barkPage++;delete panel.dataset.barks;barks?.leave();}
+  // The 「狗叫」 page (bark_menu.js) and the 「測試聲音」 page (sound_menu.js) come on their first
+  // opening; leaving one stops what it was playing.
+  let barks,sounds,barkPage=0;
+  function leaveBarks(){barkPage++;delete panel.dataset.barks;barks?.leave();sounds?.leave();}
   function showBarks(){
     const at=++barkPage;
     import('./bark_menu.js').then(m=>{
@@ -151,6 +152,16 @@ export function installMenu(ctx,controls,project){
         dog:()=>dog,remember,back:()=>open('dogs')});
       barks.show();panel.dataset.barks='';
     }).catch(()=>stage.homeNotice?.('狗叫頁面載入失敗，請再試一次'));
+  }
+  function showSounds(){
+    leaveBarks();
+    const at=barkPage;
+    import('./sound_menu.js').then(m=>{
+      if(at!==barkPage||panel.hidden)return;
+      sounds??=m.createSoundPage({list,heading,row,back:()=>{leaveBarks();toys();},
+        barks:()=>{leaveBarks();showBarks();}});
+      sounds.show();panel.dataset.barks='';
+    }).catch(()=>stage.homeNotice?.('測試聲音頁面載入失敗，請再試一次'));
   }
   function close(){
     closeCard();leaveBarks();
@@ -335,28 +346,26 @@ export function installMenu(ctx,controls,project){
       const target=q('#dogActions '+b.dataset.voiceTarget);
       if(!target)continue;
       b.textContent=target.textContent;
-      if(b.dataset.voiceTarget==='.bark-test')b.setAttribute('aria-label','測試叫聲');
       if(target.hasAttribute('aria-pressed'))b.setAttribute('aria-pressed',target.getAttribute('aria-pressed'));
     }
   }
   window.addEventListener('home3d:voice-status',syncVoiceRows);
   function toys(focus=0){
-    const test=q('#dogActions .bark-test');
-    if(test){clearTimeout(test.timer);test.textContent='🐶 測試叫聲';}
     heading.textContent='玩具與聲音';list.replaceChildren();
     for(const [label,key,stays] of TOYS){
       const target=q('#dogActions '+key);
       if(!target)continue;
       const at=list.children.length;
       const b=row(label||plain(target.textContent),()=>{
+        if(key==='.bark-test'){showSounds();return;}
         if(stays){target.click();
-          if(key==='.bark-test'||key.includes('狗叫聲')){syncVoiceRows();return;}
+          if(key.includes('狗叫聲')){syncVoiceRows();return;}
           toys(at);return;}
         if(!indoors())return;
         play.sync?.();   // the change of view is seen now, not after the game has started
         remember(dog);close();target.click();
       });
-      if(key==='.bark-test'||key.includes('狗叫聲')){b.dataset.voiceTarget=key;b.textContent=target.textContent;if(key==='.bark-test')b.setAttribute('aria-label','測試叫聲');}
+      if(key.includes('狗叫聲')){b.dataset.voiceTarget=key;b.textContent=target.textContent;}
       if(stays&&target.hasAttribute('aria-pressed'))b.setAttribute('aria-pressed',target.getAttribute('aria-pressed'));
     }
     list.scrollTop=0;

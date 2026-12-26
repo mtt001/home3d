@@ -4,6 +4,7 @@
 import {LIVE,phaseOf,sinceMidnight,newYearNight} from './new_year_clock.js';
 export {LIVE};
 import {quietHours} from './jrt_voice.js';
+import {heard} from './sound_log.js';
 import {jrtVoiceOn} from './room_rain_audio.js';
 import {load} from './adaptive_load.js';
 import {unlockFireworks,closeFireworks,hasFireworksContext} from './new_year_audio.js';
@@ -28,41 +29,17 @@ export function launchAt(k,length,calm=false){
 export const lastLaunch=length=>length-3-RISE;
 export const closeShot=t=>t>=8&&Math.floor(t/8)%2===1;
 
-/** The one place the quiet hours give way (owner 12/25): the fireworks, on New Year's night. */
-export const fireworksMaySound=ms=>newYearNight(ms)&&sinceMidnight(ms)>=0&&sinceMidnight(ms)<LIVE.length;
-
-export function createFireworkSound({win=globalThis.window,doc=globalThis.document,now=()=>Date.now()}={}){
-  let ctx=null,out=null,noise=null,preview=false;
+/** The rocket and the bang, into `dest`. */
+export function fireworkSynth(ctx,dest=ctx.destination){
+  const out=ctx.createGain();out.gain.value=.5;
+  // Many bursts at once are held under full scale.
+  const press=ctx.createDynamicsCompressor();
+  press.threshold.value=-18;press.ratio.value=12;press.attack.value=.003;
+  out.connect(press).connect(dest);
+  const noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
+  const d=noise.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
   const live=new Set();
-  const unlock=()=>{
-    const AC=win?.AudioContext||win?.webkitAudioContext;if(!AC)return;
-    try{
-      if(!ctx){
-        ctx=unlockFireworks(win);
-        out=ctx.createGain();out.gain.value=.5;
-        // Many bursts at once are held under full scale.
-        const press=ctx.createDynamicsCompressor();
-        press.threshold.value=-18;press.ratio.value=12;press.attack.value=.003;
-        out.connect(press).connect(ctx.destination);
-        noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
-        const d=noise.getChannelData(0);
-        for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-      }
-      if(ctx.state!=='running')ctx.resume?.()?.catch?.(()=>{});
-    }catch{ctx=null;}
-  };
-  const silence=()=>{for(const node of live){try{node.stop();}catch{}}live.clear();};
-  const gestures=['pointerup','touchend','click','keydown'];
-  const hidden=()=>{if(doc?.hidden)silence();};
-  const onMute=()=>silence();
-  const checkSound=()=>{if(!jrtVoiceOn(doc))silence();};
-  for(const type of gestures)doc?.addEventListener?.(type,unlock,true);
-  doc?.addEventListener?.('visibilitychange',hidden);
-  doc?.addEventListener?.('click',checkSound);
-  win?.addEventListener?.('mute',onMute);
-  if(win?.navigator?.userActivation?.hasBeenActive)unlock();
-  else if(hasFireworksContext(win))unlock();
-  const allowed=()=>!doc?.hidden&&jrtVoiceOn(doc)&&(fireworksMaySound(now())||preview&&!quietHours(new Date(now())))&&ctx?.state==='running';
   function voice(source,at,peak,attack,length,filter){
     const gain=ctx.createGain(),t=ctx.currentTime+at;
     gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(peak,t+attack);
@@ -82,18 +59,53 @@ export function createFireworkSound({win=globalThis.window,doc=globalThis.docume
     source.buffer=noise;filter.type=type;filter.frequency.value=frequency;
     voice(source,at,peak,attack,length,filter);
   }
-  const play=fn=>{if(!ctx&&hasFireworksContext(win))unlock();if(!allowed()||live.size>24)return false;fn();return true;};
+  return {
+    live,
+    silence(){for(const node of live){try{node.stop();}catch{}}live.clear();},
+    launch:()=>tone('sine',520,1500,0,.035,.25,RISE),
+    // The bang arrives after the light, as from across the valley; then the crackle.
+    boom(){
+      hiss('lowpass',420,.35,.45,.012,.9);tone('sine',90,38,.35,.3,.01,.6);
+      for(let i=0;i<7;i++)hiss('highpass',3500,.8+i*.07+Math.random()*.04,.06,.003,.035);
+    },
+  };
+}
+
+/** The one place the quiet hours give way (owner 12/25): the fireworks, on New Year's night. */
+export const fireworksMaySound=ms=>newYearNight(ms)&&sinceMidnight(ms)>=0&&sinceMidnight(ms)<LIVE.length;
+
+export function createFireworkSound({win=globalThis.window,doc=globalThis.document,now=()=>Date.now()}={}){
+  let ctx=null,synth=null,preview=false;
+  const unlock=()=>{
+    const AC=win?.AudioContext||win?.webkitAudioContext;if(!AC)return;
+    try{
+      if(!ctx){
+        ctx=unlockFireworks(win);
+        synth=fireworkSynth(ctx);
+      }
+      if(ctx.state!=='running')ctx.resume?.()?.catch?.(()=>{});
+    }catch{ctx=null;}
+  };
+  const silence=()=>synth?.silence();
+  const gestures=['pointerup','touchend','click','keydown'];
+  const hidden=()=>{if(doc?.hidden)silence();};
+  const onMute=()=>silence();
+  const checkSound=()=>{if(!jrtVoiceOn(doc))silence();};
+  for(const type of gestures)doc?.addEventListener?.(type,unlock,true);
+  doc?.addEventListener?.('visibilitychange',hidden);
+  doc?.addEventListener?.('click',checkSound);
+  win?.addEventListener?.('mute',onMute);
+  if(win?.navigator?.userActivation?.hasBeenActive)unlock();
+  else if(hasFireworksContext(win))unlock();
+  const allowed=()=>!doc?.hidden&&jrtVoiceOn(doc)&&(fireworksMaySound(now())||preview&&!quietHours(new Date(now())))&&ctx?.state==='running';
+  const play=(name,key)=>{if(!ctx&&hasFireworksContext(win))unlock();if(!allowed()||synth.live.size>24)return false;synth[name]();heard(key);return true;};
   return {
     silence,
     setPreview(v){preview=v;},
-    release(){silence();closeFireworks();ctx=null;out=null;noise=null;for(const type of gestures)doc?.removeEventListener?.(type,unlock,true);},
+    release(){silence();closeFireworks();ctx=null;synth=null;for(const type of gestures)doc?.removeEventListener?.(type,unlock,true);},
     tick:()=>false,
-    launch:()=>play(()=>tone('sine',520,1500,0,.035,.25,RISE)),
-    // The bang arrives after the light, as from across the valley; then the crackle.
-    boom:()=>play(()=>{
-      hiss('lowpass',420,.35,.45,.012,.9);tone('sine',90,38,.35,.3,.01,.6);
-      for(let i=0;i<7;i++)hiss('highpass',3500,.8+i*.07+Math.random()*.04,.06,.003,.035);
-    }),
+    launch:()=>play('launch','fw-launch'),
+    boom:()=>play('boom','fw-boom'),
     dispose(){
       silence();
       for(const type of gestures)doc?.removeEventListener?.(type,unlock,true);

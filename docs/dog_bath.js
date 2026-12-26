@@ -1,11 +1,20 @@
 // 回家照護: bathing one dog in the bathroom and drying her there, while the other waits by and looks on.
 // Uses the petting kneel and the dogs' play holds, like dog_care.js. Nothing here costs a frame when idle.
 import {quietHours} from './jrt_voice.js';
+import {heard} from './sound_log.js';
 import {command} from './command_feedback.js';
 import {createPetRelease} from './pet_stroke.js';
 
 const IDS=['狗-1','狗-2'],NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
 // Plan cm, from the model's 浴廁: she stands in the shower tray facing the room, he kneels beside her.
+/** The hair dryer's noise, looping until stopped. */
+export function dryerSound(ctx,dest=ctx.destination){
+  const buf=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const src=ctx.createBufferSource(),band=ctx.createBiquadFilter(),gain=ctx.createGain();
+  src.buffer=buf;src.loop=true;band.type='bandpass';band.frequency.value=900;band.Q.value=.6;gain.gain.value=.05;
+  src.connect(band).connect(gain).connect(dest);src.start();return src;
+}
 export const TUB={x:122,y:352},SPOT={x:178,y:352},DOOR={x:262,y:466},WATCH={x:190,y:408};
 export const TRAY=3;                       // the shower tray's top
 const WAY=[TUB,{x:158,y:398},{x:200,y:466},DOOR],SIDE=[WATCH,{x:200,y:466},DOOR];
@@ -287,11 +296,7 @@ export function createBathProps(T,scene,cx,cy){
     if(!on||quietHours()){try{sound?.stop();}catch{}sound=null;return;}
     if(sound)return;
     ctxAudio??=new AC();ctxAudio.resume?.();
-    const buf=ctxAudio.createBuffer(1,ctxAudio.sampleRate,ctxAudio.sampleRate),d=buf.getChannelData(0);
-    for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    const src=ctxAudio.createBufferSource(),band=ctxAudio.createBiquadFilter(),gain=ctxAudio.createGain();
-    src.buffer=buf;src.loop=true;band.type='bandpass';band.frequency.value=900;band.Q.value=.6;gain.gain.value=.05;
-    src.connect(band).connect(gain).connect(ctxAudio.destination);src.start();sound=src;
+    sound=dryerSound(ctxAudio);heard('dryer');
   }
   // A ray against her mesh costs milliseconds: her back and flank are sampled once per step, every
   // 3 cm along her, kept in her own space and read in between.

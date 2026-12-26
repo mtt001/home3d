@@ -1,4 +1,5 @@
 import { dogVoiceCuts } from './dog_voice_cuts.js';
+import { heard } from './sound_log.js';
 const CUES = new Set(['bark', 'call', 'ready', 'pick', 'pet', 'find', 'bow', 'invite', 'chase', 'pant', 'squeak', 'tug']);
 
 // iPad Safari only treats touchend / pointerup / click as a user activation, not a touch's pointerdown.
@@ -31,6 +32,9 @@ const EXTRA_LEVEL = {
 const VOICES = { tug: [[0, .62]], pet: [[.74, .6]], ready: [[1.46, .75], [2.33, .99]] };
 const LEVEL = { tug: .7, pet: .55, ready: .5 };
 const PANT_LIMIT = 1.55;
+
+/** One recording of one dog, as the 「測試聲音」 page and its log name it. */
+export const soundKey = (second, file, at) => 'd' + (second ? 1 : 0) + ':' + file + (at ? '@' + at : '');
 
 /** Every recording of one dog by kind, for the 「狗叫」 page: each clip is a list of parts played in
  * a row, with the same level and pitch as in play. A kind she has no recording for is not listed. */
@@ -214,11 +218,14 @@ export function installVoice(ui) {
     const now = performance.now(); if (action !== 'bark' && now - last < 420) return answer(false, '剛叫過'); last = now;
     if (VOICES[action]) {
       const clips = VOICES[action];
-      play(buffers.get('dog_voices.mp3'), context.currentTime + .01, clips[whine++ % clips.length], second ? 1.15 : 1, LEVEL[action]);
+      const clip = clips[whine++ % clips.length];
+      play(buffers.get('dog_voices.mp3'), context.currentTime + .01, clip, second ? 1.15 : 1, LEVEL[action]);
+      heard(soundKey(second, 'dog_voices.mp3', clip[0]));
     } else if (EXTRA[action]) {
       const file = extra;
       whole(file, context.currentTime + .01, EXTRA_LEVEL[file], action === 'pant' ? PANT_LIMIT : Infinity);
       previous[action] = file;
+      heard(soundKey(second, file));
     } else {
       const start = context.currentTime + .01;
       if (count === 1) whole(single, start, (BARK_LEVEL[single] ?? .72));
@@ -227,6 +234,7 @@ export function installVoice(ui) {
 
         if (count === 3) whole(single, start + length + .12, (BARK_LEVEL[single] ?? .72));
       }
+      for (const file of count === 1 ? [single] : count === 2 ? [double] : [double, single]) heard(soundKey(second, file));
       if (action === 'invite' || action === 'chase') turn++;
     }
     answer(true);
@@ -249,6 +257,7 @@ export function installVoice(ui) {
     const node = play(buffers.get(file), context.currentTime + .01, [0, duration], 1,
       detail.kind === 'whine' ? .35 : .65, true);
     mealNodes.add(node);
+    heard(soundKey(false, file));
     answer(true);
   };
   // One recording chosen on the 「狗叫」 page. The rotation and the pause between barks are not touched.

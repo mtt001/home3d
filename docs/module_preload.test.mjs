@@ -57,7 +57,7 @@ test('what comes after the first picture is listed for later, not preloaded, and
 });
 
 // Raise this only for code the first picture really needs; anything else belongs behind later.js.
-const BUDGET=2604800;   // +0.7 KB: a data file that fails for a moment is asked for again (12/26).
+const BUDGET=2607700;   // +2.9 KB: the sound log, and sound recipes shared with 測試聲音 (12/26).
 test('the JavaScript preloaded for the first picture stays within its budget',()=>{
   const total=bytes(preloads);
   assert.ok(total<=BUDGET,total+' bytes preloaded, budget '+BUDGET);

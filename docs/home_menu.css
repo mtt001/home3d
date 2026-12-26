@@ -202,3 +202,11 @@ html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh -
 #stage .six .choices small{display:block;font-size:13px;line-height:1.35;opacity:.75;font-weight:400}
 #stage .six .choices>.bark-how{grid-column:1/-1;padding:10px 5px;border-bottom:1px solid #1e43351a}
 #stage .six .choices>.bark-head{grid-column:1/-1;margin:12px 0 2px;font-weight:700}
+
+/* 測試聲音 page (sound_menu.js): a sound to hear, and the button that marks it as the odd one. */
+#stage .six .choices>.sound-line{grid-column:1/-1;display:flex;gap:8px;align-items:center;border-bottom:1px solid #1e43351a}
+#stage .six .choices>.sound-line[hidden]{display:none}
+#stage .six .sound-line>button.bark-row{flex:1;min-width:0;min-height:52px;text-align:left;border-radius:0;padding:4px 5px}
+#stage .six .sound-line>button.bark-row[aria-pressed=true]{background:#1e433526;font-weight:700}
+#stage .six .sound-line>button.sound-odd{flex:none;min-width:68px;min-height:44px}
+#stage .six .sound-line>button.sound-odd[aria-pressed=true]{background:#b4541f;color:#fff}

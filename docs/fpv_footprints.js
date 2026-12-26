@@ -1,4 +1,15 @@
 // Reusable, non-shadowing FPV shoe prints in shared plan/world centimetres.
+/** The footstep thud: low on the wooden floor, sharper on tiles. */
+export function footstepSound(ctx, tile, dest = ctx.destination) {
+  const osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.type = tile?'triangle':'sine';
+  osc.frequency.setValueAtTime(tile?260:105, ctx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(tile?96:48, ctx.currentTime + (tile ? .035:.07));
+  gain.gain.setValueAtTime(.0001, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(.035, ctx.currentTime + .008); gain.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + .09);
+  osc.connect(gain).connect(dest); osc.start(); osc.stop(ctx.currentTime + .1);
+  return osc;
+}
+
 const POOL_SIZE = 12;
 const LIFETIME = 2.6;
 const SOLE = [
