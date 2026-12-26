@@ -5,7 +5,7 @@ from hand3 import *
 out,names_file=sys.argv[sys.argv.index('--')+1:]
 names=json.load(open(names_file))['names']
 bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
-hi=mesh(.0016,True,'high'); lo=mesh(.0032,False,'low')
+hi=mesh(.0016,True,'high'); lo=mesh(.0022,False,'low')
 def active(o):
     bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
 active(lo)
@@ -35,7 +35,7 @@ at=nt.nodes.new('ShaderNodeAttribute');at.attribute_name='tint';em=nt.nodes.new(
 nt.links.new(at.outputs['Color'],em.inputs['Color']);nt.links.new(em.outputs[0],mo.inputs[0]);hi.data.materials.append(hm)
 lm=bpy.data.materials.new('l');lm.use_nodes=True;lo.data.materials.append(lm);node=lm.node_tree.nodes.new('ShaderNodeTexImage')
 s=bpy.context.scene;s.render.engine='CYCLES';s.cycles.samples=24;s.render.threads_mode='FIXED';s.render.threads=6
-b=s.render.bake;b.use_selected_to_active=True;b.cage_extrusion=.006;b.max_ray_distance=.014;b.margin=6
+b=s.render.bake;b.use_selected_to_active=True;b.cage_extrusion=.0024;b.max_ray_distance=.006;b.margin=6
 hi.select_set(True);lo.select_set(True);bpy.context.view_layer.objects.active=lo
 px={}
 for name,typ in (('normal','NORMAL'),('tint','EMIT'),('ao','AO')):
