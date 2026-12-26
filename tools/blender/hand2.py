@@ -14,33 +14,54 @@ ell((0,.105,0),(.103,.155,.041))
 ell((0,-.035,0),(.064,.10,.039))
 ell((-.055,.115,-.018),(.047,.087,.033),.24)
 ell((.062,.12,-.012),(.04,.086,.028),-.1)
-for x,length,r in [(-.069,.218,.025),(-.024,.244,.026),(.023,.227,.024),(.067,.18,.021)]:
- ell((x,.224,.004),(r*1.16,.052,r*1.3))
- for k,(a,b) in enumerate([(0,.42),(.42,.75),(.75,1)]):
-  y=.24+length*(a+b)/2
-  ell((x*(1+.09*(a+b)/2),y,-.012*((a+b)/2)**2),(r*(1-.20*a),length*(b-a)/2+r*.68,r*(.95-.16*a)))
-# Thumb runs obliquely from thenar pad toward index.
-ell((-.092,.137,-.024),(.033,.069,.032),.58)
-ell((-.119,.182,-.040),(.026,.049,.025),.70)
-ell((-.135,.207,-.050),(.022,.030,.022),.65)
+def digit(start,end,r,bend):
+ verts=[];faces=[];N=32;M=64
+ start=Vector(start);end=Vector(end)
+ for j in range(M+1):
+  t=j/M
+  c=start.lerp(end,t)+Vector((0,0,-bend*t*t))
+  cap=math.sqrt(max(.00001,1-((max(0,t-.86))/.14)**2))
+  joint=1+.035*math.cos(4*math.pi*t)
+  rad=r*(1-.22*t)*cap*joint
+  for k in range(N):
+   a=2*math.pi*k/N
+   verts.append(tuple(c+Vector((rad*math.cos(a),0,rad*.88*math.sin(a)))))
+ for j in range(M):
+  for k in range(N):
+   a=j*N+k;b=j*N+(k+1)%N
+   faces.append((a,b,b+N,a+N))
+ faces.extend([tuple(range(N-1,-1,-1)),tuple(M*N+k for k in range(N))])
+ me=bpy.data.meshes.new('Swept digit');me.from_pydata(verts,[],faces);me.update()
+ o=bpy.data.objects.new('Digit',me);bpy.context.collection.objects.link(o);parts.append(o)
+for x,length,r in [(-.069,.218,.022),(-.024,.244,.022),(.023,.227,.021),(.067,.18,.019)]:
+ digit((x,.205,.002),(x*1.16,.24+length,.002),r,.014)
+digit((-.065,.095,-.018),(-.153,.235,-.058),.029,.008)
+# Longer forearm transition
+ell((0,-.13,0),(.067,.17,.041))
 bpy.ops.object.select_all(action='DESELECT')
 for o in parts:o.select_set(True)
 bpy.context.view_layer.objects.active=parts[0];bpy.ops.object.join()
 skin=bpy.context.object;skin.name='Independent high skin'
 skin.data.remesh_voxel_size=.002
 bpy.ops.object.voxel_remesh()
-sm=skin.modifiers.new('Organic union','SMOOTH');sm.factor=1.1;sm.iterations=12
+sm=skin.modifiers.new('Organic union','SMOOTH');sm.factor=1.1;sm.iterations=24
 bpy.ops.object.modifier_apply(modifier=sm.name)
 for p in skin.data.polygons:p.use_smooth=True
 mat=bpy.data.materials.new('Skin');mat.diffuse_color=(.69,.40,.26,1);mat.use_nodes=True;mat.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(.69,.40,.26,1);skin.data.materials.append(mat)
+import bmesh,json
+bm=bmesh.new();bm.from_mesh(skin.data)
+print('TOPOLOGY',json.dumps({'vertices':len(bm.verts),'edges':len(bm.edges),'faces':len(bm.faces),'nonmanifold':sum(not e.is_manifold for e in bm.edges),'euler':len(bm.verts)-len(bm.edges)+len(bm.faces)}))
+bm.free()
 # Orthographic diagnostic renders from each side.
 scene=bpy.context.scene;scene.render.engine='CYCLES';scene.cycles.samples=8;scene.cycles.use_denoising=True
 scene.render.threads_mode='FIXED';scene.render.threads=2
 scene.render.resolution_x=600;scene.render.resolution_y=700;scene.render.resolution_percentage=100
-bpy.ops.object.camera_add();cam=bpy.context.object;scene.camera=cam;cam.data.type='ORTHO';cam.data.ortho_scale=.68
+bpy.ops.object.camera_add();cam=bpy.context.object;scene.camera=cam;cam.data.type='ORTHO';cam.data.ortho_scale=.88
 for loc,power in [((-.5,.4,-.7),35),((.5,.2,.7),45)]:
  bpy.ops.object.light_add(type='AREA',location=loc);o=bpy.context.object;o.data.energy=power;o.data.shape='DISK';o.data.size=.8;o.rotation_euler=(Vector((0,.15,0))-o.location).to_track_quat('-Z','Y').to_euler()
-for label,z in [('palm',-1),('back',1)]:
+for label,z in [('palm',-1),('back',1),('oblique',1)]:
  cam.location=(0,.14,z);cam.rotation_euler=(0,math.pi if z<0 else 0,0)
+ if label=='oblique':
+  cam.location=(.45,.14,1);cam.rotation_euler=(Vector((0,.14,0))-cam.location).to_track_quat('-Z','Y').to_euler()
  scene.render.filepath=out+'/'+label+'.png';bpy.ops.render.render(write_still=True)
 bpy.ops.wm.save_as_mainfile(filepath=out+'/high.blend')
