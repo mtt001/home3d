@@ -2044,16 +2044,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     outfit.bind(new THREE.Skeleton(boneList), outfit.matrixWorld);
     // Comparison only. The default path never requests the sculpt data.
     if (tailored && new URLSearchParams(globalThis.location?.search).get('hand') === 'blender') {
-      import('./blender_hand_data.js').then(({ rows }) => {
-        const pos = merged.attributes.position, norm = merged.attributes.normal;
-        // Reject a different outfit layout before touching any vertices.
-        if (!rows.every(([i, p]) => i < pos.count &&
-          Math.abs(pos.getX(i)-p[0])+Math.abs(pos.getY(i)-p[1])+Math.abs(pos.getZ(i)-p[2]) < 0.00002)) return;
-        for (const [i, , p, n] of rows) {
-          pos.setXYZ(i, ...p); norm.setXYZ(i, ...n);
-        }
-        pos.needsUpdate = norm.needsUpdate = true;
-      });
+      import('./blender_hand_runtime.js').then(({ attach }) => attach(THREE, outfit, parts))
+        .catch(error => console.warn('Blender hand unavailable', error));
+
     }
     // Cull by a generous pose-independent sphere (the bind pose can undersell a swinging arm or leg) so the baked
     // outfit (about 22k triangles) is skipped when the walker is outside the view; the old unconditional draw never was.

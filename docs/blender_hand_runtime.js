@@ -1,0 +1,24 @@
+// Comparison-only loader. Keep the original hand visible until attachment succeeds.
+export async function attach(T,outfit,parts){
+ const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+ const gltf=await new GLTFLoader().loadAsync(new URL('./assets/blender-hand.glb',import.meta.url).href);
+ let source;gltf.scene.traverse(o=>{if(o.isSkinnedMesh)source=o});
+ if(!source)throw Error('Missing hand skin');
+ const sk=outfit.skeleton, pi=sk.bones.findIndex(b=>b.name==='PalmR');
+ if(pi<0)throw Error('Missing palm');
+ const map=source.skeleton.bones.map(b=>sk.bones.findIndex(x=>x.name===b.name));
+ if(map.some(i=>i<0))throw Error('Unknown joint');
+ const geo=source.geometry.clone();
+ const from=sk.boneInverses[pi].clone().multiply(outfit.bindMatrix).invert();
+ geo.applyMatrix4(from);
+ const indices=geo.attributes.skinIndex;
+ for(let i=0;i<indices.count;i++)for(let k=0;k<4;k++)indices.setComponent(i,k,map[indices.getComponent(i,k)]);
+ const mat=source.material.clone();
+ const skin=new T.SkinnedMesh(geo,mat);skin.name='blender-hand-right';
+ outfit.parent.add(skin);skin.bind(sk,outfit.bindMatrix);
+ const hide=parts.filter(p=>/^outfit-(smooth-hand-r|hand-fingers-r|thumb-r|finger-r-|nail-r-)/.test(p.name));
+ const old=outfit.geometry.index.array,keep=new Uint8Array(old.length);keep.fill(1);
+ for(const p of hide)keep.fill(0,p.indexStart,p.indexStart+p.indexCount);
+ outfit.geometry.setIndex(Array.from(old).filter((_,i)=>keep[i]));
+ return skin;
+}
