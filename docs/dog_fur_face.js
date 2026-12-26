@@ -26,14 +26,13 @@ function whiskers(T,head,sara){
 function shade(mesh,kind,uniforms){
   if(!mesh?.material?.vertexColors)return;
   const mat=mesh.material,base=mat.onBeforeCompile;
-  mat.customProgramCacheKey=()=> 'terrier-v7-'+kind;
+  mat.customProgramCacheKey=()=> 'terrier-v9-'+kind;
   mat.onBeforeCompile=function(s,...args){
     base.call(this,s,...args);
     Object.assign(s.uniforms,uniforms);
     if(kind==='face'){
-      s.vertexShader='uniform float fold,sleep,eyeY,gape,mouthY;varying float vLower;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      s.vertexShader='uniform float fold,sleep,eyeY,gape,mouthY;varying float vLower,vLip;\n'+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
-        // Sculpt eye shells include the iris, sclera and two glints.
         float glint=1.-step(.022,min(distance(color.rgb,vec3(.965,.947,.888)),distance(color.rgb,vec3(.597,.651,.753))));
         float lid=step(8.,position.x)*step(position.x,12.)*step(abs(position.y-eyeY),1.6)*max(glint,step(max(color.r,color.g),.14));
         transformed.x-=sleep*lid*(.32+.7*glint);
@@ -41,20 +40,19 @@ function shade(mesh,kind,uniforms){
         float pinna=smoothstep(7.1,10.5,abs(position.z))*(1.-smoothstep(5.,8.,position.x));
         transformed.xy+=pinna*vec2(fold,-abs(fold)*.6);
         // A yawn: the lower jaw swings down about its hinge.
+        vLip=smoothstep(13.2,14.4,position.x)*(1.-smoothstep(2.5,3.25,abs(position.z)))*(1.-smoothstep(-.85,-.45,normal.y))*(1.-smoothstep(mouthY+.65,mouthY+1.,position.y))*smoothstep(mouthY-.5,mouthY-.1,position.y);
         vLower=step(11.,position.x)*(1.-smoothstep(mouthY-.2,mouthY+.2,position.y));
         float open=-.42*gape*vLower*smoothstep(11.,13.,position.x);
         vec2 chin=transformed.xy-vec2(11.,mouthY);
         transformed.xy=vec2(11.,mouthY)+mat2(cos(open),sin(open),-sin(open),cos(open))*chin;`);
-      s.fragmentShader='uniform float gape,eyeY;varying float vLower;\n'+s.fragmentShader.replace('#include <roughnessmap_fragment>',`
-        // What is stretched between the lips is the inside of the mouth.
+      s.fragmentShader='uniform float gape,eyeY,eyeBlink,mouthShut;varying float vLower,vLip;\n'+s.fragmentShader.replace('#include <roughnessmap_fragment>',`
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.10,.07),.85*vLip*(1.-mouthShut));
         if(gape>.05&&vLower>.04&&vLower<.96&&diffuseColor.r<.45)diffuseColor.rgb=vec3(.035,.012,.014);
         #include <roughnessmap_fragment>
         float dark=1.-smoothstep(.048,.092,max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b));
         float nose=dark*step(14.4,dogLocal.x)*step(.05,dogLocal.y);
-        // The painted glint is part of the iris. Use its position so the
-        // roughness and sheen remain continuous across the bright centre.
         vec3 orbit=(dogLocal-vec3(11.46,eyeY,sign(dogLocal.z)*3.30))/vec3(1.35,1.0,1.15);
-        float eye=1.-smoothstep(.88,1.24,length(orbit));
+        float eye=(1.-smoothstep(.88,1.24,length(orbit)))*(1.-eyeBlink);
         roughnessFactor=mix(roughnessFactor,.52,nose);
         roughnessFactor=mix(roughnessFactor,.38,eye);`)
         .replace('#include <opaque_fragment>',`
@@ -93,7 +91,8 @@ export function expressionLayer(T,root,tier,sara,motion){
   if(!head)return;
   const whisk=tier===2?whiskers(T,head,sara):null;
   const fold={value:0},effort={value:0},beat={value:0},gape={value:0};
-  shade(head,'face',{fold,gape,sleep:head.userData.eyeFlex?{value:0}:motion.sleep,eyeY:{value:sara?6.93:5.15},mouthY:{value:sara?.4:-1.3}});
+  const eyeShade=head.userData.eyeShade={value:0};
+  shade(head,'face',{fold,gape,mouthShut:head.userData.mouthShade,eyeBlink:eyeShade,sleep:head.userData.eyeFlex?{value:0}:motion.sleep,eyeY:{value:sara?6.93:5.15},mouthY:{value:sara?.4:-1.3}});
   shade(part('body'),'rib',{effort,beat,...motion});
   const pads=legs.map(name=>{
     const pressure={value:0};

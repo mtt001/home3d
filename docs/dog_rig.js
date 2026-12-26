@@ -2441,7 +2441,7 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
       });
       if (src.isMesh) { const m = new THREE.Mesh(src.geometry, src.material); m.castShadow = true; holder.add(m); }
       const mesh=holder.children[0];
-      if(mesh?.isMesh&&name==='head'){if(browser&&mesh.geometry.attributes.color&&mesh.geometry.attributes.uv)refineFace(THREE,mesh,isSara,looks?.tintInnerLip);const flex=sculptFace(mesh,isSara);head.userData.flex=bindFaceExpression(mesh,flex,head);}
+      if(mesh?.isMesh&&name==='head'){if(browser&&mesh.geometry.attributes.color&&mesh.geometry.attributes.uv)refineFace(THREE,mesh,isSara);const flex=sculptFace(mesh,isSara);head.userData.flex=bindFaceExpression(mesh,flex,head);}
       if(mesh?.isMesh)looks?.dressPart(THREE,mesh,name,isSara);
       if(mesh?.isMesh&&root.userData.softCoat)coat(mesh);
       if(mesh?.isMesh&&name==='body'){
@@ -2451,7 +2451,22 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
         g.userData.rest=read(a.position);g.userData.restNormal=a.normal&&read(a.normal);
         root.userData.neckSkin={geometry:g,at:0};
       }
-      if(mesh?.isMesh&&name==='body'){const harness=harnessMesh(THREE,mesh);if(harness){holder.add(harness);root.userData.harness=harness;}}
+      if(mesh?.isMesh&&name==='body'){
+        // Harness extraction changes the coat index offsets. Preserve the
+        // appended lock count and resolve its start against the split coat.
+        const lockCount=mesh.userData.forecoatStart==null?0:
+          mesh.geometry.index.count-mesh.userData.forecoatStart;
+        const harness=harnessMesh(THREE,mesh);
+        if(harness){holder.add(harness);root.userData.harness=harness;}
+        if(lockCount&&harness){
+          const start=mesh.geometry.index.count-lockCount;
+          const range=()=>mesh.geometry.setDrawRange(0,harness.visible?start:Infinity);
+          const set=root.userData.setHarness,refresh=root.userData.refreshHarness;
+          root.userData.setHarness=value=>{set?.(value);range();};
+          root.userData.refreshHarness=()=>{refresh?.();range();};
+          root.userData.refreshHarness();
+        }
+      }
       const limb=legs.find(l=>l.hip.name===name);
       if(limb&&holder.children[0]?.geometry){
         const mesh=holder.children[0],geometry=mesh.geometry.clone();

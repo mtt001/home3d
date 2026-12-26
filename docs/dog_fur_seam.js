@@ -81,4 +81,6 @@ export function blendForecoat(T,mesh,name,sara){
   const out=new T.BufferGeometry();
   for(const key of Object.keys(a))out.setAttribute(key,new T.Float32BufferAttribute(a[key],key==='uv'?2:3));
   out.setIndex(indices);out.computeBoundingSphere();mesh.geometry=out;
+  // The locks follow the coat indices. Keep the blended normals with either range.
+  mesh.userData.forecoatStart=ix.count;
 }

@@ -1,9 +1,8 @@
 // Shape the loaded sculpt in author centimetres. Keep the rig pivots and the
 // cached source untouched. The same deformation is applied to skin and coat.
-export function refineFace(T,mesh,sara,tintInnerLip){
+export function refineFace(T,mesh,sara){
   const g=mesh.geometry=mesh.geometry.clone(),p=g.attributes.position,c=g.attributes.color,uv=g.attributes.uv,ix=g.index;
-  // The sculpt contains separate connected shells for nose, lids, eyes and
-  // lips. Identify whole shells before changing any vertices.
+  // Identify connected shells before deformation.
   const parent=Array.from({length:p.count},(_,i)=>i);
   const find=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
   const join=(a,b)=>{parent[find(a)]=find(b);};
@@ -92,8 +91,7 @@ export function refineFace(T,mesh,sara,tintInnerLip){
       const r=c.getX(i),gr=c.getY(i),b=c.getZ(i);
       c.setXYZ(i,r*(1-patch)+.39*patch,gr*(1-patch)+.23*patch,b*(1-patch)+.13*patch);
     }
-    // The folded lower cheek retains upward normals from the source sculpt.
-    // Turn them toward the underside of the jaw after the muzzle deformation.
+      // Turn the lower cheek normals toward the jaw.
     if(!sara){
       const w=1-ease(.30,2.15,Math.hypot(p.getX(i)-11.6,p.getY(i)+1.25,Math.abs(p.getZ(i))-4.4));
       if(w>0){
@@ -107,7 +105,6 @@ export function refineFace(T,mesh,sara,tintInnerLip){
       c.setXYZ(i,c.getX(i)*(1-a)+.85*a,c.getY(i)*(1-a)+.76*a,c.getZ(i)*(1-a)+.61*a);
     }
   }
-  tintInnerLip?.(g,skinIds,sara,ease);
   addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFaces,skinIds,mesh);
   p.needsUpdate=true;c.needsUpdate=true;g.computeBoundingSphere();
 }
@@ -156,7 +153,6 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     put(q.clone().addScaledVector(dir,len).addScaledVector(n,.10).toArray(),n.toArray(),col);
     ix.push(base,base+1,base+3,base,base+3,base+2,base+2,base+3,base+4);base+=5;
   }
-  // Short hairs soften the folded ear rims. Sample the authored ear surface.
   for(let k=0;k<100&&earRoots.length;k++){
     const i=earRoots[Math.floor(rand()*earRoots.length)];
     const q=new T.Vector3(p.getX(i),p.getY(i),p.getZ(i));
@@ -207,26 +203,25 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
   const mouthStart=base;
   for(let j=0;j<=32;j++){
     const t=j/16-1, a=Math.abs(t), z=3.0*t;
-    const x=16.05-3.65*a*a, y=(sara?.40:-1.18)+.82*a*a;
+    const x=16.55-4.15*a*a, y=(sara?.40:-1.18)+.82*a*a;
     const h=.52*Math.sqrt(Math.max(0,1-t*t));
-    const fringe=sara?.13*Math.sin(t*31)*Math.sin(t*17)*(1-a):0;
+    const fringe=0;
     const n=[.85,.08,t*.45];
-    put([x-.55,y+.72+fringe,z],n,[.47,.32,.23]);
+    put([x-1.45,y+1.35+fringe,z],n,[.25,.14,.10]);
     put([x,y+.10+fringe,z],n,[.058,.026,.020]);
     put([x+.025,y-h*.42,z],n,[.10,.037,.029]);
     const tongue=1-Math.min(1,Math.abs(t)*2.4);
     put([x-.015,y-h*.78,z],n,[.16+.18*tongue,.065+.07*tongue,.052+.06*tongue]);
-    put([x-.85,y-h-.75,z],n,[.32,.22,.16]);
+    put([x-1.65,y-h-1.20,z],n,[.32,.22,.16]);
     if(j)for(let k=0;k<4;k++){
       const a=mouthStart+(j-1)*5+k,b=mouthStart+j*5+k;
       ix.push(a,b,a+1,b,b+1,a+1);
     }
     base+=5;
   }
-  // Keep the replacement lip attached when the existing jaw controls open.
-  // sculptFace clones the geometry after refinement, so resolve it at update time.
   mesh.userData.mouthSample=mouthStart+16*5+3;
   const mouthRest=arrays.position.slice(mouthStart*3,base*3);
+  const easeShut=s=>{const t=Math.max(0,Math.min(1,(s-.55)/.45));return t*t*(3-2*t);};
   let prevOpen=0,prevShut=0,prevOut=0;
   mesh.userData.mouthFlex=(open=0,shut=0,out=0)=>{
     if(open===prevOpen&&shut===prevShut&&out===prevOut)return;
@@ -234,12 +229,13 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     if(!open&&!shut&&!out&&!mesh.userData.mouthActive)return;
     mesh.userData.mouthActive=!!(open||shut||out);
     const pos=mesh.geometry.attributes.position;
+    const tuck=easeShut(shut);
     for(let j=0;j<33;j++)for(let k=0;k<5;k++){
       const i=mouthStart+j*5+k, r=(j*5+k)*3;
       const lower=[0,0,.28,.78,1][k], mid=1-Math.abs(j/16-1);
-      pos.setXYZ(i,mouthRest[r]+.30*out*mid*lower,
-        mouthRest[r+1]+lower*(.32*shut-1.35*open),
-        mouthRest[r+2]);
+      const x=mouthRest[r]+.30*out*mid*lower;
+      const y=mouthRest[r+1]+lower*(.32*shut-1.35*open);
+      pos.setXYZ(i,x*(1-tuck)+10*tuck,y*(1-tuck),mouthRest[r+2]*(1-tuck));
     }
     pos.needsUpdate=true;
   };
@@ -366,8 +362,7 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     eyeRanges.push({start,rings,slices,side,center:center.toArray(),n:n.toArray(),u:u.toArray(),v:v.toArray()});
     base+=(rings+1)*(slices+1);
   }
-  // Cache displacement vectors once. Blinks update only the indexed eye
-  // vertices without allocating per-vertex arrays on the animation path.
+  // Cache blink displacements.
   const eyeMoves=[];
   for(const e of eyeRanges)for(let j=0;j<=e.rings;j++)for(let k=0;k<=e.slices;k++){
       const i=e.start+j*(e.slices+1)+k,rad=j/e.rings*1.23,a=2*Math.PI*k/e.slices;
@@ -379,8 +374,6 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
   }
   const moves=Float32Array.from(eyeMoves);
   let previousBlink=0,captured=false;
-  // The coat finishing pass runs after refinement. Capture its final colours
-  // on first use so a blink returns to the same rim.
   function captureColours(){
     const col=mesh.geometry.attributes.color;
     let m=0;
@@ -399,6 +392,7 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     const t=Math.max(0,Math.min(1,blink));
     if(Math.abs(t-previousBlink)<.001&&!(t===0&&previousBlink!==0))return;
     previousBlink=t;
+    if(mesh.userData.eyeShade)mesh.userData.eyeShade.value=t;
     const pos=mesh.geometry.attributes.position,col=mesh.geometry.attributes.color;
     const pa=pos.array,ca=col.array;
     for(let m=0;m<moves.length;m+=10){
@@ -420,7 +414,9 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
 
 // Compose the authored expression with the indexed replacement surfaces.
 export function bindFaceExpression(mesh,flex,head){
+  const mouthShade=mesh.userData.mouthShade={value:0};
   return (ear=0,open=0,blink=0,shut=0,out=0)=>{
+    mouthShade.value=shut;
     flex(ear,open,mesh.userData.eyeFlex?0:blink,shut,out);
     mesh.userData.mouthFlex?.(open,shut,out);
     mesh.userData.eyeFlex?.(Math.max(blink,mesh.userData.sleepEye||0));
