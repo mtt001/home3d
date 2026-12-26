@@ -176,7 +176,7 @@ export function makeRemote(T, { right, root, head, box, cup, mesh, base }) {
         const yaw = Math.atan2(-around.x, -around.z);
         arms.turn(head.parent, q.setFromAxisAngle(face.set(0, 1, 0), yaw * 0.46 * companion.glance * weight));
       }
-      head.localToWorld(dir.set(0, 0.211, 0.256));
+      head.localToWorld(dir.set(0, 0.175, 0.256));
       root.localToWorld(eye.copy(screen)).sub(dir).normalize();
       around.copy(body.position).add(key.position).applyQuaternion(right.quaternion).add(wrist);
       if (parked) around.lerp(wrist.set(remoteRest[0] - 4.45, remoteRest[2] - root.position.y, -2), 1 - lifted);

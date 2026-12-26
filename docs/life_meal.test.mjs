@@ -54,7 +54,7 @@ for (const [name, tool, food] of new Map([...Object.values(MEALS).flat().map((m)
         worst.depth = Math.max(worst.depth, m.depth);
       }
       if (cycle > 2.1 && cycle < 2.5) {
-        const lip = bone('head').localToWorld(new T.Vector3(0, 0.0103, 0.254));
+        const lip = bone('head').localToWorld(new T.Vector3(0, -0.0257, 0.254));
         const end = parts[0].isMesh ? parts[0].localToWorld(new T.Vector3(0, 0, -12))
           : parts[0].localToWorld(new T.Vector3(0, menu.tool === 'spoon' ? 12.8 : 7, 0));
         worst.mouth = Math.min(worst.mouth, end.distanceTo(lip));

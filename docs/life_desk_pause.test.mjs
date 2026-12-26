@@ -68,7 +68,7 @@ test(
         }
       }
       if (i >= 798 && i <= 876 && dog.state === 'sit') {
-        head.localToWorld(eye.set(0, 0.211, 0.256));
+        head.localToWorld(eye.set(0, 0.175, 0.256));
         gaze = Math.max(gaze, (forward.angleTo(v.set(dog.x, 37, dog.y).sub(eye)) * 180) / Math.PI);
         const forearm = last.clone().sub(bone('lowerarmr').getWorldPosition(v));
         const hand = new T.Vector3(0, 1, 0).transformDirection(palm.matrixWorld);

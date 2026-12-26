@@ -67,7 +67,7 @@ test('4C TV: lift from cushion, point at screen, press and lower', { skip }, asy
     last.copy(forward);
     prev.copy(tip);
     if (t > 4.9 && t < 5.6) {
-      head.localToWorld(eye.set(0, 0.211, 0.256));
+      head.localToWorld(eye.set(0, 0.175, 0.256));
       look = Math.max(look, (forward.angleTo(v.copy(screen.position).sub(eye)) * 180) / Math.PI);
       const elbow = bone('lowerarmr').getWorldPosition(v);
       const palm = bone('palmr').getWorldPosition(eye);
@@ -171,7 +171,7 @@ test('4C TV: acknowledge the seated companion and turn back smoothly', { skip },
     dog.state = i >= 348 && i < 478 ? 'sit' : 'down';
     avatar.update({ visible: true, x: a.seat.x - cx, z: a.seat.y - cy, cx, cy, yaw: a.yaw,
       seated: true, seatOffset: a.seat.seatOffset, dogs: [dog], life, dt: 1 / 60 });
-    head.localToWorld(eye.set(0, 0.211, 0.256));
+    head.localToWorld(eye.set(0, 0.175, 0.256));
     dir.set(0, 0, 1).transformDirection(head.matrixWorld);
     if (i > 330) maxStep = Math.max(maxStep, dir.angleTo(prev) * 180 / Math.PI);
     if (i === 420) tilt = Math.abs(Math.asin(new T.Vector3(1, 0, 0).transformDirection(head.matrixWorld).y)) * 180 / Math.PI;

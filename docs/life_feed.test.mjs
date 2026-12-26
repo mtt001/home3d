@@ -64,7 +64,7 @@ test(
         grains = find('feed-grains'),
         spout = find('feed-spout');
       // Match the wide preview at first, second and both dogs eating.
-      head.localToWorld(eye.set(0, 0.211, 0.256));
+      head.localToWorld(eye.set(0, 0.175, 0.256));
       forward.set(0, -Math.sin(0.37), Math.cos(0.37)).transformDirection(head.matrixWorld);
       if (i > 90) step = Math.max(step, (previousRay.angleTo(forward) * 180) / Math.PI);
       previousRay.copy(forward);

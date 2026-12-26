@@ -100,7 +100,7 @@ export function deskWave(T, root, head) {
       .applyQuaternion(root.quaternion)
       .applyAxisAngle(up, -turn * look);
     arms.turn(head, q.setFromAxisAngle(side, -0.58 * look));
-    head.localToWorld(eye.set(0, 0.211, 0.256));
+    head.localToWorld(eye.set(0, 0.175, 0.256));
     target
       .set(root.position.x + pose.pause.dx, 37, root.position.z + pose.pause.dz)
       .sub(eye)
