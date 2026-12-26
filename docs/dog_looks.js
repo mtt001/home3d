@@ -8,7 +8,7 @@ export function dressPart(THREE, mesh, name, isSara) {
     finishBrokenCoat(THREE, mesh, name, isSara);
   if(name==='body'||/^(front|rear)-(near|far)-hip$/.test(name)) coatLocks(THREE,mesh,name,isSara);
   if (name === 'body' || name.startsWith('front-')) blendForecoat(THREE, mesh, name, isSara);
-  if (name === 'tail') plumeSurface(THREE, mesh, isSara);
+  if (name === 'tail') finishPlume(mesh);
   if (name === 'head' && !isSara) deepenTan(mesh);
 }
 
@@ -23,7 +23,7 @@ function finishBrokenCoat(T,mesh,name,sara){
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
     if(body){
-      const w=(1-smooth(-14,-9,x))*smooth(24,31,y);
+      const w=(1-smooth(-4,0,x))*smooth(24,31,y);
       const wave=w*.55*Math.sin(x*1.1+z*.6)*Math.cos(z*.85-y*.45);
       const hair=uv&&uv.getX(i)<.8 ? w*uv.getY(i)**2*1.25:0;
       p.setXYZ(i,x-wave*.4-hair*.8,y+wave-hair*.25,z+Math.sign(z)*(wave*.65+hair*.25));
@@ -40,15 +40,15 @@ function coatLocks(T,mesh,name,sara){
   if(thinCoat())return;
   const g=mesh.geometry=mesh.geometry.clone(),{position:p,normal:n,color:c,uv}=g.attributes,ix=g.index;
   if(!p||!n||!c||!uv||!ix)return;
-  const body=name==='body',faces=[],paws=[];
+  const body=name==='body',faces=[],paws=[],upper=[];
   for(let j=0;j<ix.count;j+=3){
     const ids=[ix.getX(j),ix.getX(j+1),ix.getX(j+2)];
     if(ids.some(i=>uv.getX(i)<.8||uv.getY(i)>.5))continue;
     const avg=(a,k)=>ids.reduce((v,i)=>v+a[k](i),0)/3;
     const x=avg(p,'getX'),y=avg(p,'getY'),z=avg(p,'getZ');
     if(avg(c,'getX')<.35)continue;
-    if(body ? x< -10&&x> -23&&y>16 : y> -15.5&&y< -3&&x<.7)
-      faces.push(ids);
+    if(body ? x<0&&x> -23&&y>16&&(x< -7||y>30) : y> -15.5&&y< -3&&x<.7)
+      {faces.push(ids);if(body&&y>30)upper.push(ids);}
     else if(!body&&y> -16&&y< -11&&Math.abs(z)>1.3) paws.push(ids);
   }
   if(!faces.length)return;
@@ -60,9 +60,9 @@ function coatLocks(T,mesh,name,sara){
     data[key]=v;
   }
   const indices=Array.from(ix.array);let base=p.count;
-  for(let k=0;k<(body?80:46);k++){
+  for(let k=0;k<(body?60:85);k++){
     const onPaw=!body&&k%2===0&&paws.length;
-    const pool=onPaw?paws:faces,ids=pool[Math.floor(rand()*pool.length)];
+    const pool=onPaw?paws:body&&k<38&&upper.length?upper:faces,ids=pool[Math.floor(rand()*pool.length)];
     let u=rand(),v=rand();if(u+v>1){u=1-u;v=1-v;}
     const weights=[1-u-v,u,v],q=new T.Vector3(),nn=new T.Vector3(),col=new T.Vector3(),tex=new T.Vector2();
     ids.forEach((i,j)=>{q.addScaledVector(new T.Vector3().fromBufferAttribute(p,i),weights[j]);
@@ -73,8 +73,8 @@ function coatLocks(T,mesh,name,sara){
     const dir=body?new T.Vector3(-1,-.6,Math.sign(q.z)*.2):new T.Vector3(-.6,-1,Math.sign(q.z)*.18);
     dir.addScaledVector(nn,-dir.dot(nn)).normalize();
     const side=new T.Vector3().crossVectors(dir,nn).normalize();
-    const len=onPaw?.55+rand()*.55:.8+rand()*.85;
-    const width=onPaw?.25+rand()*.23:.32+rand()*.32,lift=.28+rand()*.4;
+    const len=onPaw?1.15+rand()*.95:body?1.8+rand()*1.4:1.7+rand()*1.3;
+    const width=onPaw?.32+rand()*.28:body?.24+rand()*.26:.32+rand()*.34,lift=body?.80+rand()*.48:.42+rand()*.42;
     const mid=q.clone().addScaledVector(dir,len*.5).addScaledVector(nn,lift);
     const points=[q.clone().addScaledVector(side,-width).addScaledVector(nn,-.08),
       q.clone().addScaledVector(side,width).addScaledVector(nn,-.08),
@@ -82,7 +82,7 @@ function coatLocks(T,mesh,name,sara){
       q.clone().addScaledVector(dir,len).addScaledVector(nn,lift*.7)];
     const strandUV=[[.012,.03],[.175,.03],[.045,.49],[.145,.49],[.093,.96]];
     points.forEach((pt,j)=>{data.position.push(...pt.toArray());data.normal.push(...nn.toArray());
-      data.color.push(...col.toArray());data.uv.push(...(k%3? [.91,.35]:strandUV[j]));});
+      data.color.push(...col.clone().multiplyScalar(j<2?.82:j<4?.94:1).toArray());data.uv.push(...strandUV[j]);});
     indices.push(base,base+1,base+3,base,base+3,base+2,base+2,base+3,base+4);base+=5;
   }
   const out=new T.BufferGeometry();
@@ -103,61 +103,16 @@ function deepenTan(mesh) {
   }
 }
 
-// Keep the sculpt's connected skin and hair topology. Recess the cap into
-// the rump and narrow each section about the original curved centre line.
-function plumeSurface(T,mesh,sara){
-  const g=mesh.geometry=mesh.geometry.clone(),p=g.attributes.position,c=g.attributes.color;
-  // The atlas locks have six vertices each. Pull their ends back toward
-  // their roots, keeping the skin and shared roots welded.
-  const uv=g.attributes.uv,ix=g.index,parent=Array.from({length:p.count},(_,i)=>i);
-  const find=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
-  const key=i=>[p.getX(i),p.getY(i),p.getZ(i)].map(v=>v.toFixed(2)).join(',');
-  const skin=new Set();
-  for(let j=0;j<ix.count;j+=3){
-    const ids=[ix.getX(j),ix.getX(j+1),ix.getX(j+2)];
-    if(ids.every(i=>uv.getX(i)<.8)){for(const i of ids)parent[find(i)]=find(ids[0]);}
-    else for(const i of ids)skin.add(key(i));
-  }
-  const roots=new Map(),adjust=new Map();
-  for(let i=0;i<p.count;i++)if(uv.getX(i)<.8&&uv.getY(i)<.1){
-    const id=find(i),r=roots.get(id)||{v:new T.Vector3(),n:0};
-    r.v.add(new T.Vector3().fromBufferAttribute(p,i));r.n++;roots.set(id,r);
-  }
-  for(const r of roots.values())r.v.divideScalar(r.n);
-  for(let i=0;i<p.count;i++)if(uv.getX(i)<.8&&!skin.has(key(i))){
-    const r=roots.get(find(i));if(!r)continue;
-    const w=uv.getY(i)**2,delta=r.v.clone().sub(new T.Vector3().fromBufferAttribute(p,i)).multiplyScalar(.68*w);
-    const angle=find(i)*2.39996;delta.x+=Math.cos(angle)*.55*w;delta.z+=Math.sin(angle)*.7*w;
-    adjust.set(key(i),delta);
-  }
-  const centers=[[3,-5,0],[1.7,-1,0],[0,.9,0],[-1,3,.5],[-2,5,1.5],
-    [0,7,4],[2.4,9,5.8],[2.6,11,6.6],[2.4,13,6.7],[2,16,7]];
-  const target=[[3,-5,0],[1,-1,0],[-.3,.9,0],[-1,3,.5],[-1.4,5,1.8],
-    [-1.5,7,3.3],[-1.1,9,4.6],[-.2,11,5.8],[1.4,13,6.8],[3.5,16,7.6]];
-  const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+// Sweep the sculpted plume gently toward its trailing edge. A spatial field
+// keeps coincident vertices together, including the atlas seams.
+function finishPlume(mesh){
+  const g=mesh.geometry=mesh.geometry.clone(),p=g.attributes.position;
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-    let j=0;while(j<centers.length-2&&y>centers[j+1][1])j++;
-    const a=centers[j],b=centers[j+1],t=Math.max(0,Math.min(1,(y-a[1])/(b[1]-a[1])));
-    const cx=a[0]+(b[0]-a[0])*t,cz=a[2]+(b[2]-a[2])*t;
-    const tx=target[j][0]+(target[j+1][0]-target[j][0])*t;
-    const tz=target[j][2]+(target[j+1][2]-target[j][2])*t;
-    const root=1-smooth(-4,4,y),rad=Math.hypot(x-cx,z-cz);
-    const shrink=.12+.40*root-.28*smooth(3,9,y)+.45*smooth(3.8,6,rad);
-    const delta=adjust.get(key(i));
-    const dx=-(x-cx)*shrink+(tx-cx)+root*2.0+(delta?.x||0);
-    const dy=-root*.65+(delta?.y||0);
-    const dz=-(z-cz)*shrink+(tz-cz)+(delta?.z||0);
-    // Limit displacement to the skin's original support envelope.
-    const d=Math.hypot(dx,dy,dz),k=d>3.05?3.05/d:1;
-    p.setXYZ(i,x+dx*k,y+dy*k,z+dz*k);
-    if(c&&c.getX(i)>.25){
-      const w=smooth(1,5,y);
-      c.setXYZ(i,c.getX(i)*(1-w)+.86*w,c.getY(i)*(1-w)+.81*w,c.getZ(i)*(1-w)+.72*w);
-    }
+    const t=Math.max(0,Math.min(1,(y+4)/18)),w=t*t*(3-2*t);
+    p.setXYZ(i,x-.88*w,y+.16*w,z+.20*w);
   }
-  p.needsUpdate=true;if(c)c.needsUpdate=true;
-  g.computeBoundingSphere();
+  p.needsUpdate=true;g.computeBoundingSphere();
 }
 
 // The sculpts (tools/blender/dog_coat.py) carry hair lying on a smooth skin. Where u > .8 the vertex is not a
