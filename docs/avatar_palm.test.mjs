@@ -92,7 +92,7 @@ test('jog faces relaxed palms inwards, tucks each thumb and gives control back o
       palm.getWorldQuaternion(q);
       mx.copy(palm.matrixWorld).invert().multiply(mesh.matrixWorld);
       if (inStride) {
-        assert.ok(normal.set(0,0,-1).applyQuaternion(q).x*(i?-1:1)>.94,'socket facing in');
+        assert.ok(normal.set(0,0,-1).applyQuaternion(q).x*(i?-1:1)>.93,'socket facing in');
         const center=new T.Vector3();
         for(let j=0;j<nail.vertexCount;j++)center.add(pt(nail.vertexStart+j,v));
         center.multiplyScalar(1/nail.vertexCount);

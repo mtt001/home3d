@@ -68,6 +68,46 @@ async function world(seats='daybed',crowded=false){
 const until=(w,phase,each)=>{for(let i=0;i<900&&w.carry.phase!==phase;i++){w.tick();each?.();}assert.equal(w.carry.phase,phase);};
 const run=(w,s,each)=>{for(let i=0;i<s*30;i++){w.tick();each?.();}};
 const dogAt=(w,id)=>w.groups.get(id).position;
+
+test('carry uses inward support and height-aware attention through repeated putdown requests',{skip},async()=>{
+  for(const id of ID){
+    const w=await world();
+    for(let cycle=0;cycle<2;cycle++){
+      assert.equal(w.carry.start(id),null);
+      until(w,'held');
+      const g=w.gesture, p=dogAt(w,id);
+      assert.equal(g.reaches.length,2);
+      assert.ok(g.reaches.every(r=>r.style==='carry'&&r.weight===1));
+      assert.ok(Math.abs(g.look.height-(p.y+16))<2,'attention follows the lifted head');
+      assert.ok(Math.abs(g.gazeWeight-1)<1e-6);
+      const f=follow(w,id);
+      assert.equal(w.carry.down(),null);
+      assert.equal(w.carry.down(),null);
+      until(w,'idle',f.each);
+      assert.ok(f.most.up<9&&f.most.step<14,'putdown must remain continuous');
+      onFloor(w,id);
+    }
+  }
+});
+
+test('carry keeps both wrist joints within the anatomical bound during lift and release',{skip},async()=>{
+  for(const id of ID){
+    const w=await world(),bones={};
+    w.fpv.avatarRoot.traverse(n=>{if(n.isBone)bones[n.name.toLowerCase()]??=n;});
+    const refs=['l','r'].map(s=>bones['palm'+s].quaternion.clone());
+    let checked=0;
+    const check=()=>{
+      if(!['rise','held','lower','release'].includes(w.carry.phase))return;
+      checked++;
+      for(const [j,s] of ['l','r'].entries()){
+        const angle=bones['palm'+s].quaternion.angleTo(refs[j])*180/Math.PI;
+        assert.ok(angle<62,id+' '+w.carry.phase+' '+s+' wrist '+angle.toFixed(1));
+      }
+    };
+    w.carry.start(id);until(w,'held',check);w.carry.down();until(w,'idle',check);
+    assert.ok(checked>20);
+  }
+});
 function onFloor(w,id){
   const d=w.brain.poses.find(p=>p.id===id);
   assert.ok(!w.brain.isPlaying(id),id+' still held');

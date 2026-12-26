@@ -1,10 +1,26 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>Home3D-技術文件</title><style>
 :root{color-scheme:light;--ink:#203a46;--muted:#58727a;--blue:#dcecf1;--mint:#e3f1ec;--line:#c8d9d8;--paper:#fbfdfb;--accent:#167b76}
-*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:1rem}body{margin:0;background:linear-gradient(140deg,#edf5f5,#f7f4ed 55%,#e8f2ef);color:var(--ink);font:16px/1.82 system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif}
+*{box-sizing:border-box}html{scroll-behavior:auto;scroll-padding-top:68px}body{margin:0;background:linear-gradient(140deg,#edf5f5,#f7f4ed 55%,#e8f2ef);color:var(--ink);font:16px/1.82 system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif}
 .shell{width:min(1040px,calc(100% - 32px));margin:32px auto 64px}.hero,.panel{background:var(--paper);border:1px solid #d5e3e0;border-radius:22px;box-shadow:0 14px 45px #26475912}.hero{padding:clamp(24px,6vw,64px);background:linear-gradient(125deg,#e5f1f5,#eff7f1 72%,#f8f5ec)}h1,h2,h3{line-height:1.35;color:#1f4653}h1{font-size:clamp(2rem,6vw,3.4rem);margin:.25em 0}h2{font-size:clamp(1.45rem,4vw,2rem);border-bottom:1px solid var(--line);padding-bottom:.4em;margin-top:2.2em}h3{font-size:1.22rem;margin-top:1.7em}p,li{max-width:78ch}a{color:#146d70;text-underline-offset:3px}.meta{color:var(--muted)}.panel{padding:clamp(20px,4vw,42px);margin-top:22px}.one-page{background:linear-gradient(125deg,#edf5fa,#edf6ef)}nav ul{columns:2;column-gap:2rem;padding-left:1.5rem}nav li{break-inside:avoid}blockquote{margin:1.5em 0;padding:.8em 1.2em;border-left:4px solid #73aaa0;background:#eff7f3;border-radius:0 12px 12px 0}table{border-collapse:collapse;min-width:600px;width:100%;font-size:.95rem}th,td{border:1px solid var(--line);padding:.65em .8em;text-align:left;vertical-align:top}th{background:#e8f1f2}.table-scroll{max-width:100%;overflow-x:auto;border-radius:10px}pre{overflow:auto;max-width:100%;padding:1rem;border-radius:12px;background:#edf2f3;color:#17323e;line-height:1.55;white-space:pre}.code-fold{margin:1.3em 0}.code-fold summary{cursor:pointer;color:#176d6b;padding:.35em}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9em}p code,li code{overflow-wrap:anywhere;word-break:break-word}svg{max-width:100%;height:auto}#lab{margin:1.5rem 0;padding:1rem;border:1px solid #b9d7ce;border-radius:16px;background:#f0f7f2}#lab label{display:grid;grid-template-columns:1fr auto;gap:.25rem .75rem;margin:.8rem 0}#lab input{grid-column:1/-1;width:100%;accent-color:var(--accent)}button{border:0;border-radius:999px;padding:.55rem 1rem;background:#286e72;color:white;font:inherit;cursor:pointer}input[type=checkbox]{accent-color:var(--accent)}img,iframe,video{max-width:100%}footer{text-align:center;padding:2rem;color:var(--muted)}
 @media(max-width:520px){.shell{width:min(100% - 20px,1040px);margin:10px auto 32px}.hero,.panel{border-radius:15px}nav ul{columns:1;padding-left:1.2rem}body{font-size:15px}pre{font-size:12px;white-space:pre;overflow-x:auto}table{min-width:560px}}
 .one-page table{min-width:0;width:100%;table-layout:fixed}.one-page th:first-child,.one-page td:first-child{width:28%}.one-page td,.one-page th{overflow-wrap:anywhere}td a,th a{overflow-wrap:anywhere;word-break:break-word}
 @media print{body{background:white;font-size:11pt}.shell{width:100%;margin:0}.hero,.panel{box-shadow:none;border:0;padding:1rem}.code-fold>summary{display:none}.code-fold>pre{display:block!important}details:not([open])>*:not(summary){display:block!important}nav{break-after:page}h2{break-before:page}a{color:inherit;text-decoration:none}#lab{break-inside:avoid}pre,.table-scroll{overflow:visible;white-space:pre-wrap;word-break:break-word}table{min-width:0}}
+
+.routes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:10px;margin:1.25rem 0}
+.routes>div,.stool-demo{display:flex;flex-direction:column;gap:8px;padding:16px;border-radius:16px;background:#eaf5ef;border:1px solid #c4ded1;overflow-wrap:anywhere}
+.routes>div:nth-child(2){background:#f9efe2;border-color:#ebd6bc}
+.routes>div:nth-child(3){background:#e8eff9;border-color:#cad9eb}
+.routes b,.stool-demo label{color:#15635e;font-weight:700}
+.routes strong{font-size:1.16em}.routes span{font-size:.94em}
+.routes>p{grid-column:1/-1;max-width:none;background:#174651;color:white;padding:16px;border-radius:14px;margin:0}
+.routes>p b{display:block;color:#b3f3df}
+.routes svg{width:100%;max-width:360px;align-self:center;fill:#234753;font:15px system-ui}
+.stool-demo svg{width:100%;max-width:440px;align-self:center}
+.stool-demo input{width:100%;min-height:44px;accent-color:#126b66}
+.stool-demo output{font-weight:bold}.stool-demo button{min-height:44px;align-self:start}
+.hero{padding-top:64px}.panel{min-width:0;overflow-wrap:anywhere}
+@media(max-width:650px){nav ul{columns:1}.table-scroll{border-right:2px solid #bfd9d5}}
+@media print{#docClose,.stool-demo button{display:none}}
 
 .doc-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 24px}.doc-shortcuts a{padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;text-decoration:none}
 </style></head><body><div class="shell"><header class="hero" id="top"><p class="meta">Home3D・技術文件</p><h1>Home3D-技術文件</h1><p class="meta">離線可讀・繁體中文</p></header><main><article class="panel">
@@ -27,12 +43,14 @@
 </tr>
 <tr>
 <td>文件版本</td>
-<td>第 3 版 · 繁體中文 · 技術導讀與 FPV 教學</td>
+<td>第 4 版 · 2026-12-26 · 程式基準 9428fc2</td>
 </tr>
 </tbody>
 </table></div>
-<p>先看 00 技術導讀，再依興趣閱讀 01–10 教學練習；11 是開發計畫，12 是願望清單，13 是技術資訊。程式片段、數值與操作流程是說明用途，正式站狀態以表列版本和明確記載為準。</p>
-</section><nav class="doc-shortcuts" aria-label="快速前往"><a href="#_1">一頁看懂</a><a href="#11-roadmap">Roadmap</a><a href="#12-wish-list">Wish list</a><a href="#13-tech-info">Tech info</a></nav><nav aria-label="目錄"><h2>目錄</h2><ul><li><a href="#_1">一頁看懂</a></li><li><a href="#00-3d">00　技術導讀｜人怎麼走進 3D 的家？</a></li><li><a href="#01">01　先看終點</a></li><li><a href="#02">02　認識現有工具箱</a></li><li><a href="#03-176">03　先讓 176 公分的人站對位置</a></li><li><a href="#04">04　把鏡頭交給使用者</a></li><li><a href="#05">05　從手指落點找到地板</a></li><li><a href="#06">06　先判斷能不能走，再找怎麼走</a></li><li><a href="#07">07　讓走路自然，退出後一切如常</a></li><li><a href="#08">08　動手做一個最小版本</a></li><li><a href="#09">09　進階開發怎麼選</a></li><li><a href="#10">10　驗收與交付</a></li><li><a href="#11-roadmap">11　開發計畫 Roadmap</a></li><li><a href="#12-wish-list">12　願望清單 Wish list</a></li><li><a href="#13-tech-info">13　技術資訊 Tech info</a></li></ul></nav><h2 id="00-3d">00　技術導讀｜人怎麼走進 3D 的家？</h2>
+<p><strong>第一次來？</strong> 從一張凳子學會模型如何進入家裡。只想操作 App，先讀第 01 章。想追查功能，翻第 13 章檔案地圖。</p>
+<p><a href="#house-now">① 看懂現行架構</a>　<a href="#house-next">② Blender 實作與未來規劃</a>　<a href="#stool-lab">③ 拉滑桿量椅腳</a></p>
+<p><strong>閱讀提示</strong>　文件基準是編寫時核對的程式版本，上方「正式站版本」會隨部署更新。00–10 是教學與簡化範例，11–13 區分歷史交付、待驗收與規劃。原始圖面與私人照片均不收錄。</p>
+</section><nav class="doc-shortcuts" aria-label="快速前往"><a href="#_1">一頁看懂</a><a href="#11-roadmap">Roadmap</a><a href="#12-wish-list">Wish list</a><a href="#13-tech-info">Tech info</a></nav><nav aria-label="目錄"><h2>目錄</h2><ul><li><a href="#_1">一頁看懂</a></li><li><a href="#00-3d">00　技術導讀｜人怎麼走進 3D 的家？</a></li><li><a href="#01">01　先看終點</a></li><li><a href="#02">02　認識現有工具箱</a></li><li><a href="#03-176">03　先讓 176 公分的人站對位置</a></li><li><a href="#04">04　把鏡頭交給使用者</a></li><li><a href="#05">05　從手指落點找到地板</a></li><li><a href="#06">06　先判斷能不能走，再找怎麼走</a></li><li><a href="#07">07　讓走路自然，退出後一切如常</a></li><li><a href="#08">08　動手做一個最小版本</a></li><li><a href="#09">09　進階開發怎麼選</a></li><li><a href="#10">10　驗收與交付</a></li><li><a href="#11-roadmap">11　開發計畫 Roadmap</a></li><li><a href="#12-wish-list">12　願望清單 Wish list</a></li><li><a href="#13-tech-info">13　技術資訊 Tech info</a></li><li><a href="#house-now">14　現在的家｜從平面圖到會動的客廳</a></li><li><a href="#house-next">15　未來的家｜從 Blender 到 Three.js</a></li><li><a href="#_43">大環境</a></li><li><a href="#_44">梯廳與核心筒依據</a></li><li><a href="#issue-1">方位與窗戶（日照校核，Issue #1）</a></li></ul></nav><h2 id="00-3d">00　技術導讀｜人怎麼走進 3D 的家？</h2>
 <p>你點一下窗邊，畫面裡的人就走過去。這段短短的動作牽涉三個問題。人長什麼樣子？雙腳怎麼動？房間裡哪裡能走？先把工作分開，就能知道有問題時該改哪一段。</p>
 <div class="table-scroll"><table>
 <thead>
@@ -65,8 +83,8 @@
 </tr>
 <tr>
 <td>人物造型與動畫風</td>
-<td>淺色襯衫、灰褲、帽子，以及可切換的動畫風場景</td>
-<td>已上線 <code>c2c68f3</code></td>
+<td>目前有 V7 頭像與 Wildland 衣褲，保留動畫風切換</td>
+<td>現行程式 <code>9428fc2</code></td>
 </tr>
 <tr>
 <td>遠距家具點擊坐下</td>
@@ -91,7 +109,7 @@
 <tr>
 <td>季節與天氣</td>
 <td>改變庭園植栽色調並切換晴雨</td>
-<td>已上線 <code>3ef1ab7</code>；限庭園外觀，行動裝置未實測</td>
+<td>初版 <code>3ef1ab7</code>；現有戶外天候與時段變化，實機表現另驗</td>
 </tr>
 <tr>
 <td>語音導覽</td>
@@ -103,6 +121,11 @@
 <blockquote>
 <p>先記住這條分工　glTF 規定資料怎麼描述，GLB 負責封裝，Three.js 把資料畫出來。骨架動畫改變姿勢，導航改變位置。WebXR 則讓裝置提供觀看方式。人物能走路，並不表示已支援 VR。</p>
 </blockquote>
+<p>上表保留各功能當時的上線紀錄。現行程式以本次核對的 <code>9428fc2</code> 為準，正式站與實機狀態須另行核對。</p>
+<h3 id="_2">從漫遊到生活與大環境</h3>
+<p>目前程式已把主人活動、兩狗行為與鏡頭接在同一個場景。進入首頁可從「生活」「狗狗」「運動」「散步」「鏡頭」「更多」操作。點選活動後，角色會先走到合適位置；可暫停或結束。生活模式依時間安排活動，也可在「今天的安排」調整。個別活動與自主生活會協調切換。</p>
+<p>「運動」可選健身、暖身、伸展、八段錦、太極、瑜伽等跟練項目，並查看本機運動紀錄。狗狗可分別或一起互動。在「狗狗」選「狗叫」可播放錄音或測試情境，頁面會回報實際聽到的聲音；21:00–06:00 為安靜時間。測試情境會結束衝突的遊戲，部分自主情境無法指定。</p>
+<p>大環境包含基地、大樓、街道與散步路線。首頁可從電梯或樓梯入口進入共用核心；「散步」可開啟 3D 路線。各入口的鏡頭與座標需對接，跨場景的地面高度及動線仍須逐段驗收。macOS App 的「生活展示」可設定接電閒置展示及時鐘，使用者回來操作時會退出展示。</p>
 <h3 id="1-threejs-webgl">1　Three.js 與 WebGL｜從資料到畫面</h3>
 <p>想像把房間、茶几和人放到攝影棚。Scene 存放它們，Camera 決定從哪裡看，Renderer 將畫面繪製到網頁。Home3D 以公分描述住宅，平面圖上的 x、y 對應立體世界的 X、Z，垂直方向才是 Y。</p>
 <p>開發方向　先確保編輯家具與漫遊分開處理手勢，再做光影與細節。驗收時站在同一扇門旁切換兩種視角，門和椅子都不應跟著相機移動。想追程式可從 docs/index.html 找到 createFPV，再讀 docs/fpv.js。頭戴裝置流程已接線上線，裝置實機驗證另列於驗收清單。</p>
@@ -150,7 +173,7 @@ checkVR().then(console.log);
 <h3 id="7-recast-detour">7　Recast 與 Detour｜該走茶几的哪一側？</h3>
 <p>Recast 把可通行地面整理成彼此相連的多邊形，稱為導航網格。Detour 在網格上查詢路線。可把這想成先畫出能走的區域，再選出從玄關到窗邊會經過哪些區域。走路時仍需檢查桌椅是否移動。</p>
 <p>開發方向　目前 fpv_path.js 使用 8 cm 格網、八方向鄰格和直線檢查。保留這個版本做比較。將同一張椅子移到門口，看新舊方案能否及時判斷堵塞、重算和恢復。人物和狗的體寬不同，測試時要各自設定。</p>
-<h3 id="_2">第一個實作練習｜自己讀一次人物檔</h3>
+<h3 id="_3">第一個實作練習｜自己讀一次人物檔</h3>
 <p>在本機測試頁 Console 執行以下教學示例。它只讀取 GLB 開頭的 JSON 資料，不修改畫面；完整解析仍應使用 GLTFLoader。</p>
 <details class="code-fold"><summary>展開程式碼（14 行）</summary><pre><code class="language-js">(async () =&gt; {
   const res = await fetch('./assets/avatar.glb');
@@ -171,9 +194,9 @@ checkVR().then(console.log);
 <blockquote>
 <p>程式目前將人物模型縮放至 170 cm；本文 176 cm 身高、165 cm 眼高與 22 cm 半徑是教學假設，不能當成線上參數或實測人體尺寸。</p>
 </blockquote>
-<h3 id="_3">推薦開發順序</h3>
+<h3 id="_4">推薦開發順序</h3>
 <p>先把身高、眼高和穿門測試校正好，再讓走路和停步自然，接著用一件家具驗證資產流程。Rapier 與 Recast／Detour 離線評估均已完成，目前保留現有導航；Recast 評估未接入正式漫遊，也未測真實戶型或手機/iPad 成本。WebXR 程式已上線；相容裝置實機驗證仍待執行，普通手機入口繼續保留。</p>
-<h3 id="_4">延伸閱讀｜官方技術資料</h3>
+<h3 id="_5">延伸閱讀｜官方技術資料</h3>
 <p><a href="https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html">Khronos｜glTF 2.0 與 GLB 容器規格</a></p>
 <p><a href="https://threejs.org/docs/pages/GLTFLoader.html">Three.js｜GLTFLoader 載入器</a></p>
 <p><a href="https://threejs.org/docs/pages/SkinnedMesh.html">Three.js｜SkinnedMesh 蒙皮與骨架</a></p>
@@ -192,7 +215,7 @@ checkVR().then(console.log);
 <blockquote>
 <p>學習路線　第一次讀，先完成第 3、5、6 節的練習。要接進現有網站，再讀第 4、7、8 節。第 9、10 節供後續規劃和驗收。</p>
 </blockquote>
-<h3 id="_5">開發順序</h3>
+<h3 id="_6">開發順序</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -287,7 +310,7 @@ checkVR().then(console.log);
 <blockquote>
 <p>版本提醒　下列程式片段是教學示例，用來說明概念；不代表正式站採用相同參數、檔名或完整行為。線上程式地圖見第 13 節。</p>
 </blockquote>
-<h3 id="_6">第一次開啟專案</h3>
+<h3 id="_7">第一次開啟專案</h3>
 <p>在自己的測試副本中開啟終端機，切到網頁專案根目錄。以下指令只在你執行時啟動本機網站。第一次載入 Three.js 需要網路。</p>
 <pre><code class="language-sh">cd ~/3D建模/網頁-home3d
 python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
@@ -298,7 +321,15 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
 <li>用 Git 的 git status 和 git diff 核對自己改了什麼。新功能留在獨立分支，保留可回復的基準版本。</li>
 <li>手機模擬可先測版面。實機上的 127.0.0.1 指向手機本身，需另用有存取限制的私人預覽。不要把整個住家資料夾對外公開。</li>
 </ul>
-<h3 id="_7">狗狗帶路、光線與家具版面</h3>
+<h3 id="_8">生活、運動與散步操作</h3>
+<ul>
+<li><strong>生活：</strong> 選「生活模式」讓主人與狗狗自行活動。從「今天的安排」調整時段、跳過或立即執行；「今日生活回顧」可查看活動。長按人物、狗狗或家具也可開啟相關操作。</li>
+<li><strong>運動：</strong> 從「運動」選課程或動作，可查看「運動紀錄」及重播課程。紀錄保存在目前瀏覽器，清除前會再確認。</li>
+<li><strong>狗狗：</strong> 選瑪吉、莎拉或一起，再選互動。「狗叫」可逐段或全部播放，也可執行情境測試。自主行為與安靜時段可能影響聲音。</li>
+<li><strong>散步與鏡頭：</strong> 從「散步」出門，使用方向控制沿路前進；可從鏡頭選單選擇跟隨對象。散步中依畫面提示結束或回家。</li>
+<li><strong>天氣：</strong> 庭園外觀有季節與晴雨設定；日照與即時天氣另有資料來源。網路失敗時可能使用快取或預設值，請留意畫面狀態。</li>
+</ul>
+<h3 id="_9">狗狗帶路、光線與家具版面</h3>
 <ul>
 <li><strong>狗狗帶路：</strong> 進入「第一人稱」，按「🐕 帶路」，選瑪吉或莎拉及目標房間。沿安全路徑跟隨；狗到達或遇阻時會停下等候會合，若重新規劃仍失敗便安全停止，可取消後重選。</li>
 <li><strong>日夜光線：</strong> 按「光線：原始」依序切換晨、日、昏、夜，再回到原始場景光線。</li>
@@ -318,7 +349,7 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
 </ul>
 <h2 id="03-176">03　先讓 176 公分的人站對位置</h2>
 <p>開始建模前，先把平面圖、世界座標、人物尺寸和走道寬度對齊。</p>
-<h3 id="_8">平面紙張怎麼變成立體房間？</h3>
+<h3 id="_10">平面紙張怎麼變成立體房間？</h3>
 <p>平面圖的 x 往右、y 往下。Three.js 場景的 Y 軸朝上，地面改用 X 與 Z。Home3D 再把平面中心移到世界原點，讓攝影機方便旋轉。cx 和 cy 是程式依平面範圍算出的中心，勿直接假設為名義屋寬、屋深的一半。</p>
 <details class="code-fold"><summary>展開程式碼（7 行）</summary><pre><code class="language-js">// 教學函式。這裡全用 cm；height 是離地高度。
 function toWorld(x, y, height, cx, cy) {
@@ -329,7 +360,7 @@ function toPlan(point, cx, cy) {
 }
 </code></pre></details>
 <p>練習　假設中心為 (470, 340)，人在平面 (600, 400)。腳底是 (130, 0, 60)，眼睛是 (130, 165, 60)。向平面上方走 80 cm，新的世界 Z 為 −20。若人物反而飛起來，通常是把平面 y 當成世界 Y。</p>
-<h3 id="_9">身高、眼高、體寬分開量</h3>
+<h3 id="_11">身高、眼高、體寬分開量</h3>
 <ul>
 <li>身高 176 cm 是你給的數字，模型站直時從腳底量到頭頂。若另加厚鞋或髮型，要先約定量到哪裡。</li>
 <li>眼高暫用 165 cm。可以自然站直，請人量地面到瞳孔中心，再替換參數。不要為了修正鏡頭高度縮放整個房間。</li>
@@ -340,7 +371,7 @@ function toPlan(point, cx, cy) {
 <h2 id="04">04　把鏡頭交給使用者</h2>
 <p>編輯家具和第一人稱漫遊共用畫面時，鏡頭與手勢如何避免互相搶用？</p>
 <p>在鳥瞰模式，手指繞著目標旋轉，像拿著相機拍桌上的模型。走進屋內後，位置先固定，手指只改變頭的方向。兩模式共用同一個畫布，一次只讓一組控制器接收手勢。</p>
-<h3 id="_10">一張狀態表</h3>
+<h3 id="_12">一張狀態表</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -392,7 +423,7 @@ function resizeWalk() {
 }
 </code></pre></details>
 <p>65 是垂直視角的起始值。3 是近裁切距離，代表鏡頭前 3 cm 內不畫。走近牆時若突然看穿牆面，要同時檢查近裁切與人物離牆距離。進入模式時及畫布尺寸改變時呼叫 resizeWalk。</p>
-<h3 id="_11">手機手勢怎麼分？</h3>
+<h3 id="_13">手機手勢怎麼分？</h3>
 <ol>
 <li>pointerdown 記下 pointerId、按下座標和時間，用 setPointerCapture 追蹤同一根手指。</li>
 <li>pointermove 記錄離起點的最大距離。超過 8 個 CSS 像素即進入轉頭，使用每次位移量更新角度。不要每次重複加上從起點累計的位移。</li>
@@ -405,7 +436,7 @@ function resizeWalk() {
 <h2 id="05">05　從手指落點找到地板</h2>
 <p>點下螢幕某處時，程式如何判定那個位置落在地板上？</p>
 <p>用手電筒照房間，光束先撞到沙發，就不能把後面的地板當作這次點擊的位置。Raycaster 做的是同一件事。它從攝影機出發，穿過你點的螢幕位置，回傳沿途碰到的表面。</p>
-<h3 id="_12">先換算畫布內的座標</h3>
+<h3 id="_14">先換算畫布內的座標</h3>
 <p>畫布可能只佔手機的一部分。先扣除畫布左上角，再把左右換成 −1 到 +1，上下換成 +1 到 −1。這組數值稱為 NDC。你點畫布正中央時，結果應為 (0, 0)。</p>
 <details class="code-fold"><summary>展開程式碼（14 行）</summary><pre><code class="language-js">// pickMeshes 是可以走的地板與會擋住視線的牆、門、家具。
 // 建立時在每個可走地板 mesh 設 userData.walkFloor = true。
@@ -437,11 +468,11 @@ function pickFloor(event, canvas, camera, pickMeshes, ray) {
 <label>人物半徑 <output id="ro"></output><input type="range" min="15" max="35" value="22" id="radius"></label>
 <p id="answer" aria-live="polite"></p><button id="go">試走一次</button> <button id="narrow">試試窄門</button> <button id="reset">重設</button>
 <p>試將門調到 48 cm，半徑維持 22 cm。此時恰好相切，本例採保守規則，判定無法通過。這個實驗只驗證正對門的直線通行。</p></aside>
-<h3 id="_13">人物有寬度</h3>
+<h3 id="_15">人物有寬度</h3>
 <p>從上往下看，把人簡化成圓。圓心如果太靠牆，肩膀就會穿過去。最容易理解的做法是把牆向外加厚一個人物半徑及餘量，然後只檢查圓心。</p>
 <p>可供圓心移動的橫向寬度 ＝ 門洞淨寬 − 2 ×（半徑 ＋ 每側餘量）。以 78.4 cm、22 cm、2 cm 為例，還有 30.4 cm。走在門洞中央時，左右各有 15.2 cm 的額外偏移空間。這是模型練習，實際通道還要扣掉門框、門扇和旁邊的物品。</p>
 <p><strong>動手實驗</strong>　配套 HTML 第 6 節可以操作。紙上試算：門寬 78.4、48、42 cm，半徑 22 cm、餘量 2 cm。分別得到 30.4、0、−6 cm。只有第一個能通過。</p>
-<h3 id="_14">做出一張可走地圖</h3>
+<h3 id="_16">做出一張可走地圖</h3>
 <ol>
 <li>用房間多邊形與門檻連接區定義允許範圍。房間中間可能有一段牆厚的空隙，門檻也要連起來。室外和沒有地板的洞都排除。</li>
 <li>把牆線段加上半牆厚、人物半徑及餘量。模型已斷開的門洞不要重複挖空。窗下有牆，不能拿所有 openings 一律當門。</li>
@@ -462,7 +493,7 @@ console.assert(!clearWall({x: 50, y: 29}, wall));
 console.assert(clearWall({x: 50, y: 31}, wall));
 </code></pre></details>
 <p>這兩個測試都通過時，Console 不會印出斷言失敗。試把第二個 31 改成 30。範例把剛好相切視為阻擋，所以這次應該看到失敗。</p>
-<h3 id="_15">繞過茶几的演算法</h3>
+<h3 id="_17">繞過茶几的演算法</h3>
 <p>把 A* 想成每走一步都問「已經走多遠？離目標估計還有多遠？」。先探索兩者相加最小的候選格。入門先走上下左右四個方向，每一步成本為 1，估計距離取橫向格數差與縱向格數差的絕對值之和。</p>
 <details class="code-fold"><summary>展開程式碼（7 行）</summary><pre><code class="language-text">從起點開始，已走成本記為 0，把起點放入候選集合
 只要集合還有格子：
@@ -492,7 +523,7 @@ function advance(pos, goal, dt, safeSegment) {
 }
 </code></pre></details>
 <p>110 cm/s 和 0.05 秒都是可調起點。最多一次走 5.5 cm；大幅掉幀時會變慢，以避免突然跳遠。回傳 arrived 才取下一個路點。blocked 就停在上一個安全位置，最多重算一次，仍失敗便請使用者重新選點。</p>
-<h3 id="_16">接到同一條更新迴圈</h3>
+<h3 id="_18">接到同一條更新迴圈</h3>
 <details class="code-fold"><summary>展開程式碼（10 行）</summary><pre><code class="language-js">// 示意：替換原本 controls.update() 和 renderer.render() 那一段。
 // 沿用原先的狗狗、電視更新與唯一一個 requestAnimationFrame。
 if (mode === 'walk') {
@@ -505,7 +536,7 @@ if (mode === 'walk') {
 }
 </code></pre></details>
 <p>不要另開第二個動畫迴圈。移動方向與視線分開，經過轉角也不強迫扭頭。可在畫面上緣放一條短方向指示，標示朝客廳、窗或玄關；若沒有真北校正，就用平面方向。保留「停止」及「返回鳥瞰」兩個操作。</p>
-<h3 id="_17">退出檢查</h3>
+<h3 id="_19">退出檢查</h3>
 <ul>
 <li>進場先記錄 controls.target、原攝影機姿態、視角、牆高、外牆透明、家具顯示與自動旋轉狀態。使用另一台相機時仍需保留原控制器狀態。</li>
 <li>暫停自動旋轉，漫遊時以完整牆高與正常室內遮擋觀看。碰撞依據實際平面，與透明度滑桿分離。</li>
@@ -553,7 +584,7 @@ if (mode === 'walk') {
 <p><strong>正式站功能：遠距家具點擊坐下</strong></p>
 <p>點擊座位時，程式先以射線確認最先命中的室內表面；被牆遮住的座位不會被選中。距目前位置超過 240 cm 時，<code>fpv_approach.js</code> 依家具類型產生接近點，最多嘗試三個通行位置，並交由既有格網尋路計算。找到路徑後人物沿路前進，到達後自動坐下；若沒有安全路徑，會提示目前走不到。近距座位則提供「坐下」按鈕，讓使用者自行確認。</p>
 <p>這是正式站已上線行為。教學中的 <code>walk_*.js</code> 是拆解概念用的練習檔名，並非正式程式檔名；實際接線可從 <code>docs/fpv.js</code>、<code>docs/fpv_approach.js</code>、<code>docs/fpv_seats.js</code> 與 <code>docs/fpv_events.js</code> 追讀。</p>
-<h3 id="_18">課後實作　先用下列程式找出大門中心</h3>
+<h3 id="_20">課後實作　先用下列程式找出大門中心</h3>
 <p>在自己的本機測試頁 Console 執行。這是唯讀教學示例，不會改寫版面，也不會連接正式站。</p>
 <details class="code-fold"><summary>展開程式碼（11 行）</summary><pre><code class="language-js">(async () =&gt; {
   const response = await fetch('./model.json');
@@ -568,7 +599,7 @@ if (mode === 'walk') {
 })();
 </code></pre></details>
 <p>預期門洞寬約 78.4、頂高 210。再問自己，若把這個中心直接當出生點，會遇到第 6 節提過的哪個問題？</p>
-<h3 id="_19">常見問題排查</h3>
+<h3 id="_21">常見問題排查</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -612,7 +643,7 @@ if (mode === 'walk') {
 </table></div>
 <h2 id="09">09　進階開發怎麼選</h2>
 <p>需求和測量結果到手後，哪些問題值得交給新技術處理？</p>
-<p>先用目前的 Three.js 做能驗收的小版本。每加入一個套件，都先定義它解決哪個已經量到的問題。以下為候選技術及對應的實驗，尚未當作已整合的功能。</p>
+<p>先用目前的 Three.js 做能驗收的小版本。每加入一個套件，都先定義它解決哪個已經量到的問題。以下區分現有實作、離線評估與後續實驗。</p>
 <h3 id="a">A　人物外觀與動作</h3>
 <p>想讓人物像本人，先補肩寬、腿長、髮型和穿著參考。簡化版可用基本幾何體組合。需要自然走姿時，用 Blender 製作骨架，將網格和動作匯出為 GLB，在 Three.js 用 GLTFLoader 載入並用 AnimationMixer 播放。若資產以公尺製作，先用一個 1 公尺的校正物確認載入後對應 100 cm，再量人物。</p>
 <p>進一步把實際步速與步態週期連動。原地踏步動畫由程式移動人物；若動畫本身帶有根節點位移，就要只採用一個位移來源。攝影機放在穩定的眼高節點，避免跟著頭骨上下晃動。外觀檔、臉部參考和住家掃描分開保存。</p>
@@ -648,7 +679,7 @@ if (mode === 'walk') {
 <p>狗狗有自己的路徑與動畫。可固定間距記錄狗走過的平面位置，人物選取稍落後的路點，再用人的通行範圍重算。狗能鑽過的縫，人未必過得去。若狗跑進窄縫，人物停在可達處，提示重新會合。切到狗眼視角時，取實際狗模型眼睛位置，避免把人的眼高按比例猜成固定值。</p>
 <p>轉向可用 Quaternion 的球面插值平順過渡，保留玩家主動轉頭的優先權。測試狗突然掉頭或兩隻狗交錯時，攝影機是否誤追另一隻。用穩定的狗 ID 綁定跟隨對象。</p>
 <h3 id="d">D　網格模型整合方向</h3>
-<p>後續實景整合以網格模型為方向，優先評估 GLB／USDZ 與烘焙貼圖。貼圖可保存顏色與光照細節，網格則提供可校正的表面；仍須檢查尺度、位置、座標方向與可用於碰撞的幾何。World Model 是未來可評估的方向，尚未排入目前實作。</p>
+<p>後續實景整合以網格模型為方向，優先評估 GLB／USDZ 與烘焙貼圖。貼圖可保存顏色與光照細節，網格則提供可校正的表面；仍須檢查尺度、位置、座標方向與可用於碰撞的幾何。大環境已採用地形與道路分塊及座標轉換；實景掃描網格仍需獨立校正，World Model 可作後續研究。</p>
 <ol>
 <li>在兩邊選相同的固定地標，例如門框底角、窗台端點、柱角。至少三個不共線對應點，實作時多取幾個，分散在不同房間與高度。</li>
 <li>先確認地面朝上、座標單位與左右方向，再求統一縮放 s、旋轉 R 和平移 t。模型點轉掃描點的關係是 p掃描 ＝ s × R × p模型 ＋ t。</li>
@@ -661,7 +692,7 @@ if (mode === 'walk') {
 <p>WebXR 頭戴裝置入口、頭部追蹤與控制器移動已上線 <code>c2c68f3</code>。仍需在相容頭戴裝置上驗證進入、移動、選取、退出與回到手機模式；一般手機入口繼續保留。以真實頭部追蹤取代手勢轉頭，不能再把固定眼高額外疊加在已追蹤的頭部位置上。</p>
 <h2 id="10">10　驗收與交付</h2>
 <p>交付前要記下哪些操作、結果和版本，別人才重現得出來？</p>
-<h3 id="_20">先寫測試，再開始走</h3>
+<h3 id="_22">先寫測試，再開始走</h3>
 <p>以下是待執行的驗收表。以手機直向從真實網站入口開始，記錄裝置、版本與結果。桌面縮窄視窗只能說明排版，不代表 iPhone Safari 的觸控、記憶體或效能。</p>
 <ul>
 <li>[ ] 直向進入玄關，按鍵沒被遮住，人物沒有出生在門板裡。</li>
@@ -673,7 +704,7 @@ if (mode === 'walk') {
 <li>[ ] 返回後比對家具位置、朝向、顯示狀態和原視角。</li>
 <li>[ ] 再開平面圖、街角、店面與狗狗活動，確認原功能正常。</li>
 </ul>
-<h3 id="_21">一份可以交給別人重測的紀錄</h3>
+<h3 id="_23">一份可以交給別人重測的紀錄</h3>
 <pre><code class="language-text">版本 SHA ／ 私人預覽位置 ／ 測試日期
 裝置型號 ／ 系統與瀏覽器 ／ 模擬或實機 ／ 直向長寬
 人物身高 ／ 實測或估計眼高 ／ 半徑 ／ 步速
@@ -682,7 +713,7 @@ if (mode === 'walk') {
 已知限制 ／ 下一步 ／ 驗收人
 </code></pre>
 <p>建議保留一段連續錄影，從點入口開始，經過門洞、繞桌、刻意撞牆、到窗邊，最後退出並確認家具。再補一張前後版面比對圖。私人預覽只給指定驗收者，分享教材時移除住址、室內原始掃描及人物照片。</p>
-<h3 id="_22">自我檢核</h3>
+<h3 id="_24">自我檢核</h3>
 <ol>
 <li>相機抬到 176 cm，為何門框看起來比預期低？因為鏡頭到了頭頂，應改用實際眼高。</li>
 <li>70 cm 的門容得下直徑 44 cm 的人物，為何仍可能走不通？門扇、家具、安全餘量、格子對齊或門檻缺口都可能改變結果。</li>
@@ -834,7 +865,7 @@ if (mode === 'walk') {
 <td>已完成</td>
 <td>季節與天氣</td>
 <td>庭園植栽可切換春、夏、秋、冬色調，並切換晴雨</td>
-<td>正式站已驗 <code>3ef1ab7</code>；限庭園外觀，手機/iPad 實機及效能未驗</td>
+<td>初版 <code>3ef1ab7</code> 僅含庭園；新版另見戶外天候，實機效能待驗</td>
 </tr>
 <tr>
 <td>已完成</td>
@@ -998,14 +1029,52 @@ if (mode === 'walk') {
 <td>狗狗在前方帶路，人物自動跟隨，雷達顯示路線與目的地。</td>
 <td>已上線 <code>54430b7</code></td>
 </tr>
+<tr>
+<td>已實作</td>
+<td>生活與活動安排</td>
+<td>依時段活動，可調整安排、立即執行及查看回顧</td>
+<td>基準版程式已接線；跨裝置體驗另驗</td>
+</tr>
+<tr>
+<td>已實作</td>
+<td>運動與紀錄</td>
+<td>選擇課程、跟練並查看本機紀錄</td>
+<td>基準版程式已接線；實際動作需視覺驗收</td>
+</tr>
+<tr>
+<td>已實作</td>
+<td>狗叫頁</td>
+<td>逐段播放錄音，測試情境並回報聲音</td>
+<td>基準版含情境中止與播放處理；安靜時段限制仍適用</td>
+</tr>
+<tr>
+<td>已實作</td>
+<td>整合大環境</td>
+<td>共用核心、街道與散步路線可由入口切換</td>
+<td>基準版已接線；完整旅程需另驗</td>
+</tr>
+<tr>
+<td>已實作</td>
+<td>macOS 生活展示</td>
+<td>接電且閒置三分鐘後展示，可選時鐘，操作後退出</td>
+<td>僅 macOS App；電源與鎖定狀態會影響啟動</td>
+</tr>
 </tbody>
 </table></div>
-<p>「已上線 <commit>」表示該功能列於對應正式站版本快照；教學範例不因此視為正式功能。「程式已完成／待實機」不代表裝置驗收已通過。iPad 家具微調、試擺方案、方案差異預覽、新手引導與效能資訊已列入正式站版本；iPad 實機操作仍待驗收。效能 FPS 是近期繪圖提交估算，不代表實機基準。季節天氣限庭園外觀，手機/iPad 實測尚缺；語音能力依裝置與瀏覽器，尚未完成跨裝置實測。NOSPZ 一期清理不代表 mesh 已完成；Rapier 與 Recast 離線評估均不代表已接入正式導航。</p>
+<p>「已上線 <commit>」表示該功能列於對應正式站版本快照；教學範例不因此視為正式功能。「程式已完成／待實機」不代表裝置驗收已通過。iPad 家具微調、試擺方案、方案差異預覽、新手引導與效能資訊已列入正式站版本；iPad 實機操作仍待驗收。效能 FPS 是近期繪圖提交估算，不代表實機基準。早期季節天氣功能限庭園外觀；現行另有日照與區域天氣資料，手機/iPad 實測尚缺；語音能力依裝置與瀏覽器，尚未完成跨裝置實測。NOSPZ 一期清理不代表 mesh 已完成；Rapier 與 Recast 離線評估均不代表已接入正式導航。</p>
 <h2 id="12-wish-list">12　願望清單 Wish list</h2>
 <p>本章提案供評估參考，非業主承諾；未標示已上線者均非正式站功能。</p>
-<h3 id="_23">業主提過的選配功能</h3>
+<h3 id="_25">建模與動作優先順序</h3>
+<p><a href="#house-next">第 15 章</a>列出驗收方式。P1 先比較手部，再看主人的身形與衣褲、兩狗的關節。P2 先處理近景家具及固定物件的柔影。P3 待骨架穩定再試動作捕捉與表情。這些試驗不等於正式版已換模型。</p>
+<h3 id="_26">業主提過的選配功能</h3>
 <p>Cardboard 左右分屏已列於 Roadmap 的正式站上線項目。頭戴裝置相容性與完整操作仍需實機驗收；可用<a href="https://github.com/mtt001/home3d/blob/fd1075e/tools/xr-field-notes.html">離線現場驗收表</a>記錄，頭顯項目目前保持未測。</p>
-<h3 id="_24">技術項目</h3>
+<h3 id="_27">後續驗收</h3>
+<ul>
+<li>以實機走完室內、電梯或樓梯、街道與返家，核對鏡頭、人物及兩狗的位置。</li>
+<li>分別檢查兩狗的叫聲時機、安靜時段與情境切換；運動需核對動作、暫停及紀錄回讀。</li>
+<li>在接電的 Mac 驗證閒置展示與操作退出；手機和平板另測效能。</li>
+</ul>
+<h3 id="_28">技術項目</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -1025,13 +1094,27 @@ if (mode === 'walk') {
 </tbody>
 </table></div>
 <h3 id="ipad">iPad 試擺已上線項目</h3>
-<ul>
-<li>家具鎖定已上線 <code>a8fd32b</code>，詳見<a href="#11-roadmap">第11節 Roadmap</a></li>
-<li>平面圖量距已上線 <code>8ef10b6</code>，詳見<a href="#11-roadmap">第11節 Roadmap</a></li>
-</ul>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>狀態</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>家具鎖定</td>
+<td>已上線 <code>a8fd32b</code>，詳見<a href="#11-roadmap">第11節 Roadmap</a></td>
+</tr>
+<tr>
+<td>平面圖量距</td>
+<td>已上線 <code>8ef10b6</code>，詳見<a href="#11-roadmap">第11節 Roadmap</a></td>
+</tr>
+</tbody>
+</table></div>
 <h2 id="13-tech-info">13　技術資訊 Tech info</h2>
 <p>需要追查功能時，可先依檔案地圖找到入口；版本、座標和送審部署順序列在後面。</p>
-<h3 id="_25">檔案地圖</h3>
+<h3 id="_29">檔案地圖</h3>
 <div class="table-scroll"><table>
 <thead>
 <tr>
@@ -1202,7 +1285,7 @@ if (mode === 'walk') {
 </tr>
 <tr>
 <td><code>docs/avatar_outfit.js</code></td>
-<td>人物服裝材質、袖口與帽子配件。</td>
+<td>人物服裝材質、袖口與 Wildland 衣褲細節。</td>
 </tr>
 <tr>
 <td><code>docs/toon.js</code></td>
@@ -1270,25 +1353,701 @@ if (mode === 'walk') {
 </tr>
 </tbody>
 </table></div>
+<h3 id="_30">生活、運動與大環境檔案</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>檔案</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>docs/home_menu.js</code>、<code>docs/home_controls.js</code></td>
+<td>首頁分類選單、操作入口與控制說明。</td>
+</tr>
+<tr>
+<td><code>docs/life_story.js</code>、<code>docs/life_daily.js</code>、<code>docs/life_timeline.js</code></td>
+<td>生活時程、日常動作與回顧。</td>
+</tr>
+<tr>
+<td><code>docs/owner_life.js</code>、<code>docs/day_edits.js</code>、<code>docs/day_view.js</code></td>
+<td>生活活動安排、編輯與介面。</td>
+</tr>
+<tr>
+<td><code>docs/avatar_exercise.js</code>、<code>docs/workout_tracker.js</code>、<code>docs/workout_log.js</code>、<code>docs/workout_history.js</code></td>
+<td>運動動作、計時、紀錄儲存與回顧。</td>
+</tr>
+<tr>
+<td><code>docs/dog_life.js</code>、<code>docs/dog_games.js</code>、<code>docs/dog_workout.js</code></td>
+<td>狗狗自主生活、遊戲及運動互動。</td>
+</tr>
+<tr>
+<td><code>docs/bark_menu.js</code>、<code>docs/jrt_voice.js</code>、<code>docs/dog_voice_cuts.js</code></td>
+<td>狗叫頁、錄音選擇與播放。</td>
+</tr>
+<tr>
+<td><code>docs/world_core.html</code>、<code>docs/world_core.js</code>、<code>docs/world_core_nav.js</code></td>
+<td>大樓核心獨立入口、樓梯與電梯通行。</td>
+</tr>
+<tr>
+<td><code>docs/world/</code>、<code>docs/walk3d/</code></td>
+<td>大環境圖層、旅程與 3D 散步；詳見 world/README.md。</td>
+</tr>
+<tr>
+<td><code>docs/home_weather.js</code>、<code>docs/solar_weather.js</code></td>
+<td>區域天氣與日照資料、快取及降級。</td>
+</tr>
+<tr>
+<td><code>macos/Ambient.swift</code>、<code>macos/AmbientPolicy.swift</code></td>
+<td>macOS 閒置生活展示、電源與顯示休眠條件。</td>
+</tr>
+</tbody>
+</table></div>
 <p>人物模型與第三方素材授權請見<a href="assets/LICENSES.md">素材授權說明</a>。</p>
-<h3 id="_26">版本與座標</h3>
+<h3 id="_31">版本與座標</h3>
 <ul>
 <li>Three.js 與 <code>three/addons/</code> 由 <code>docs/index.html</code> 的 import map 固定至 r160（<code>0.160.0</code>）；GLTFLoader 與 OrbitControls 使用同版 addons。程式在需要載入人物時動態匯入 GLTFLoader。</li>
 <li>平面座標長度以公分（cm）記錄。平面 x 向右對應世界 X；平面 y 向下對應世界 +Z；立體世界 Y 軸向上。座標轉換、原點偏移依各模組實作，不可把教學中的中心值直接套用為線上常數。</li>
 <li>GLTF 2.0 的模型尺寸慣例以公尺描述；載入後需按程式正規化比例。人物目前程式的成人目標高度為 170 cm；這不等於教學題目的 176 cm 假設。</li>
 </ul>
-<h3 id="_27">送審、部署與正式站驗證</h3>
+<h3 id="_32">送審、部署與正式站驗證</h3>
 <ol>
 <li>開發者在 review 分支提出變更與可重現驗收方式。</li>
 <li>Lead 審查 review 分支並明確給出 PASS；PASS 的範圍以審查所見 SHA 和檔案為準。</li>
 <li>授權的部署流程將核准版本由 review 分支整合後部署至 GitHub Pages。</li>
 <li>部署後讀取正式站實際提供的版本／檔案並核對 SHA，再做指定 live 行為驗證。原始碼已提交或 Pages 顯示建置完成，都不能單獨代表 live 行為已通過。</li>
 </ol>
-<p>本文件首頁列出的 SHA、時間是本次提供的 GitHub Pages 實測紀錄。本文的程式片段和驗收表屬教材，不是該次 live 行為測試的逐項證據。</p>
+<p>首頁的 SHA 與時間由網站建置資訊提供，離線時可查文件版本欄的核對基準。本文的程式片段和驗收表屬教材，不是該次 live 行為測試的逐項證據。</p>
 <h3 id="github-pages">GitHub Pages 快取</h3>
-<p>GitHub Pages 內容與瀏覽器快取更新時間可能不同；內容更新可能需要約 10 分鐘才在各端一致。檢查前可先等待快取更新，再對網頁執行強制重整（macOS 常用 <code>Command + Shift + R</code>；Windows 常用 <code>Ctrl + Shift + R</code>）。若仍看到舊內容，需以實際回應檔案與部署 SHA 核對，不要只憑畫面或時間推定版本。</p><h3 id="journey-interior">散步旅程的室內畫面與電梯樓層</h3>
+<p>GitHub Pages 內容與瀏覽器快取更新時間可能不同；內容更新可能需要約 10 分鐘才在各端一致。檢查前可先等待快取更新，再對網頁執行強制重整（macOS 常用 <code>Command + Shift + R</code>；Windows 常用 <code>Ctrl + Shift + R</code>）。若仍看到舊內容，需以實際回應檔案與部署 SHA 核對，不要只憑畫面或時間推定版本。</p>
+<h3 id="4f">4F 鄰戶格局</h3>
+<p>依工程圖 P1-30 第 10 頁〈肆、伍、陸、玖層平面圖〉（1/100）描繪 4A、4B。圖上另有 4C 與共用樓梯間，未見 4D。4B 參照既有 B 戶重繪資料，與 4C 共用分戶牆。座標使用 model.json 的 cm 平面座標，平面 y 對應世界 Z。鄰戶牆面預設透明，控制列可關閉。FPV 僅顯示牆面，尚無鄰戶碰撞。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>戶別</th>
+<th>圖面尺寸與面積</th>
+<th>建模說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4B</td>
+<td>945 × 683 cm；室內 63.67 m²，陽台 5.45 m²</td>
+<td>與 4C 鏡射配置，凸窗 162 × 66 cm</td>
+</tr>
+<tr>
+<td>4A</td>
+<td>圖面橫向 414 + 675 cm；右側深度 958 cm；陽台 7.52 m²</td>
+<td>不規則外框，依圖面描繪</td>
+</tr>
+</tbody>
+</table></div>
+<p>隔間位置、牆厚、開口高度及房間面積帶有推估值，資料以 <code>est: true</code> 標記。後續可依量測逐步修正。資料與產生器分別位於 <code>floor4_units.json</code>、<code>floor4_units.js</code>。</p>
+<h2 id="house-now">14　現在的家｜從平面圖到會動的客廳</h2>
+<p><strong>讀完能回答</strong>　為什麼挪動椅子不用重畫房子？為什麼換狗毛不必重寫睡眠時間？先在 ⓘ 的「Home3D 技術文件」選「另開分頁」，回到 3D 畫面轉動視角，再切回這裡對照。下圖三條路最後會合在同一個畫面。</p>
+<div class="routes" role="group" aria-label="現行架構，三種輸入會合到 Three.js 場景">
+<div><b>01　空間</b><strong>牆線與家具尺寸</strong><code>model.json</code><span>↓ 沿牆線建立立體形狀</span>牆、地板、家具</div>
+<div><b>02　角色</b><strong>人物與兩隻狗</strong><code>GLB → asset_stream.js</code><span>↓ 載入外形、組裝關節</span>主人、瑪吉、莎拉</div>
+<div><b>03　戶外</b><strong>地形與街廓資料</strong><code>world/world.js</code><span>↓ 依距離管理圖層</span>路面、建築、湖泊</div>
+<p><b>↓　Three.js r160 的場景 Scene</b>每幀更新位置與動作 → 相機選取視野 → WebGLRenderer 交給 GPU 繪製 → 螢幕</p>
+</div>
+
+<h3 id="_33">用半小時看懂「行為」與「畫面」的差別</h3>
+<p>在生活模式下，主人和兩隻狗各有作息。看台北時間 05:30 這一刻，先猜畫面裡誰應該醒著。下表呈現預設作息，手動召喚或指定活動可能改變當下的行為。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>角色</th>
+<th>21:00–22:00</th>
+<th>22:00–翌日 05:30</th>
+<th>05:30–06:00</th>
+<th>06:00 後</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主人</td>
+<td>準備就寢</td>
+<td>🌙 睡眠</td>
+<td>☀ 已起床</td>
+<td>日常活動</td>
+</tr>
+<tr>
+<td>瑪吉、莎拉</td>
+<td>🌙 睡眠</td>
+<td>🌙 睡眠</td>
+<td>🌙 繼續睡</td>
+<td>日常活動，偶爾午睡</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>為什麼會這樣？</strong> 先看 <code>owner_life.js</code> 的時段選擇，再看 <code>dog_brain.js</code> 如何回應。半夜 00:00 跨了日期，睡眠卻沒有結束。把時間換成午夜後的分鐘數，主人的判斷便是「大於等於 1320 <strong>或</strong> 小於 330」。在 <code>docs/life_sleep.test.mjs</code> 找 05:29、05:30 與 06:00 的案例。若作息判斷正確但狗像站著睡，再追 <code>dog_rig.js</code> 的姿勢。</p>
+<h3 id="_34">先認識五個零件</h3>
+<p>想像你要拍一張客廳照。<strong>Scene</strong> 是攝影棚，<strong>Geometry</strong> 是物體的形狀，<strong>Material</strong> 決定它如何反光。把形狀和材質組成 <strong>Mesh</strong>，放進場景，打上燈光。<strong>Camera</strong> 選擇取景範圍，最後由渲染器把場景算成像素。換鏡位只改相機；換木色只改材質；椅腳太細才需要改形狀。</p>
+<p><strong>試一試</strong>　在鳥瞰畫面轉動鏡頭，觀察桌面變窄、桌腳露出。桌子的實際寬度不變。再切換時間看陰影，這次保持鏡位不動。每次只動一個條件，才分得出是相機、材質還是光線造成的差別。</p>
+<h3 id="_35">平面上的一點，如何放到地板？</h3>
+<p>室內用公分。紙上的 x 向右、y 向下，進到 Three.js 要把垂直高度留給 Y。以平面中心 (cx, cy) 作基準，室內位置就是 <strong>(x − cx, 離地高度, y − cy)</strong>。例如向右 80 cm、向下 50 cm，放在高 45 cm 的座面上，結果是 (80, 45, 50)。戶外資料用公尺，跨場景還要用專案的原點轉換，別直接把公分當公尺。</p>
+<div class="routes pair"><div><b>平面圖　俯視</b><svg viewBox="0 0 270 154" role="img" aria-label="從平面中心往右八十、向下五十公分"><path d="M36 132V22H246 M230 15L246 22L230 29 M29 116L36 132L43 116" stroke="#236b70" fill="none" stroke-width="2"/><path d="M36 22H196V122" stroke="#b05a28" stroke-width="3" stroke-dasharray="6 4" fill="none"/><circle cx="196" cy="122" r="6" fill="#b05a28"/><text x="92" y="44">80 cm</text><text x="204" y="83">50 cm</text><text x="8" y="145">+y</text><text x="244" y="46">+x</text><text x="44" y="80">中心 (cx, cy)</text></svg></div>
+<div><b>室內　側視</b><svg viewBox="0 0 270 154" role="img" aria-label="地面為零，座面頂部四十五公分"><path d="M12 132H258" stroke="#236b70" stroke-width="3"/><path d="M64 132V50H169V132" stroke="#986342" stroke-width="12" fill="none"/><path d="M42 42H191" stroke="#ce9666" stroke-width="10"/><path d="M200 37H216V132H200" stroke="#b05a28" fill="none" stroke-width="2"/><text x="88" y="25">+Y 高度</text><text x="223" y="87">45</text><text x="223" y="105">cm</text><text x="14" y="151">地板 Y = 0</text></svg></div></div>
+
+<h3 id="_36">跟著一幀走，找出要改的檔案</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>你看到的事</th>
+<th>先找哪裡</th>
+<th>下一步怎麼查</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>打開家，牆與沙發出現</td>
+<td>在 <code>docs/index.html</code> 搜尋 <code>window.homePlan</code>、<code>M.walls</code></td>
+<td>看牆段兩端如何決定長度和中心，再找 <code>BoxGeometry</code>。畫面的方盒預設以中心定位，底面落地要補半個高度。</td>
+</tr>
+<tr>
+<td>角色從檔案變成畫面上的模型</td>
+<td>在 <code>docs/asset_stream.js</code> 搜尋 <code>GLTFLoader</code></td>
+<td>加速路徑可先讀壓縮資料，再試 <code>.opt.glb</code>，最後回到一般 GLB。解碼失敗和檔案不存在要分開查。</td>
+</tr>
+<tr>
+<td>主人走路</td>
+<td>在 <code>avatar_rig.js</code> 找 <code>AnimationMixer</code></td>
+<td>骨架像提線木偶，動畫片段記下每個關節在不同時間的姿勢。混合器負責播放，程式再處理需要對準的動作。</td>
+</tr>
+<tr>
+<td>狗決定去沙發睡，接著跳上去</td>
+<td>依序讀 <code>dog_brain.js</code> → <code>dog_sofa.js</code> → <code>dog_rig.js</code></td>
+<td>沒去沙發先看行為條件，跳錯位置看座墊與落點，腳陷進去才看姿勢。</td>
+</tr>
+<tr>
+<td>畫面一直更新</td>
+<td>在 <code>index.html</code> 找 <code>renderer.setAnimationLoop(loop)</code></td>
+<td>由迴圈往上找相機與角色更新，往下找實際繪製分支。時間差用秒，速度乘時間差才是每幀位移。</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>例子</strong>　以每秒 90 cm 前進，60 fps 時一幀走 1.5 cm，30 fps 時走 3 cm。一秒後都應走 90 cm。若每幀硬加 1.5，較慢的機器一秒只走 45 cm。這也是測動作時要同時看速度與腳掌著地的原因。</p>
+<h3 id="_37">人與狗的模型從哪裡來？</h3>
+<ul>
+<li>主人的基礎人體源自 Quaternius 的 CC0 資產，第三方資料集記載曾用 Blender 把 FBX 轉成 GLB。專案另有 V7 頭像、造型與動作程式。這段轉檔紀錄不能證明整個家都在 Blender 製作。</li>
+<li>瑪吉和莎拉各自有原創 v3 模型。製作時在本機用 Python 建立表面、簡化三角面、寫入頂點顏色。遊戲內 <code>attachSculpt</code> 將身體、頭、尾和四條腿共七個部件掛到控制點，再由程式調整毛髮與姿勢。可對照 <a href="assets/LICENSES.md">素材清單</a>。</li>
+<li><strong>分清兩種「關節」</strong>　剛性部件像玩具門繞鉸鏈旋轉；蒙皮則讓一片網格按權重受多根骨頭影響。假設手肘一點受上臂 30%、前臂 70% 影響，彎曲會比整塊轉動柔和，但要檢查彎到底時會不會凹陷。</li>
+</ul>
+<h2 id="house-next">15　未來的家｜從 Blender 到 Three.js</h2>
+<p><strong>讀完能動手做</strong>　把一張高 45 cm 的小凳子從 Blender 送進 Three.js，確認大小和落地。這是獨立練習，正式站不用安裝 Blender，也不會改動家中家具。</p>
+<div class="routes pair"><div><b>製作時 · Mac 本機</b><strong>Blender ＋ Python（bpy）</strong>建形狀 → 整理原點 → 調材質與骨架 → 匯出 GLB<span>驗收　比例、朝向、關節、檔案大小</span></div><div><b>使用時 · iPad 或 Mac</b><strong>Three.js ＋ JavaScript</strong>讀 GLB → 接行為與相機 → 更新動作 → 即時繪製<span>驗收　觸控、穿模、載入與每幀耗時</span></div><p><b>交接點　.glb</b>可包裝網格、材質、骨架與動畫。何時睡覺、如何繞路、按鈕怎麼操作，仍由 App 決定。</p></div>
+
+<h3 id="_38">練習一　先預測尺寸，再拉滑桿</h3>
+<p>一張小凳子由四支高 41 cm 的腳和厚 4 cm 的座板組成。腳中心在 20.5 cm，板中心在 43 cm。<strong>先猜</strong>　若把板的中心設成 45 cm，會發生什麼？板底會在 43 cm，與椅腳之間有 2 cm 的縫。</p>
+<div id="stool-lab"><section class="stool-demo" aria-label="凳子接縫練習">
+<svg viewBox="0 0 340 225" role="img" aria-label="凳腳固定高四十一公分，調整座板高度觀察接縫">
+<path d="M16 202H323" stroke="#30615c" stroke-width="2"/>
+<path d="M52 38H68V202H52Z M180 38H196V202H180Z" fill="#946142"/>
+<path d="M26 38H312" stroke="#17695f" stroke-dasharray="4 3"/>
+<rect id="board" x="28" y="22" width="192" height="16" rx="2" fill="#ce8e54"/>
+<text x="228" y="60" font-size="14" fill="#235c56">腳頂 41 cm</text>
+<text x="225" y="193" font-size="14" fill="#235c56">地板 0 cm</text>
+</svg>
+<label for="seatHeight">座板中心高度（cm）</label>
+<input id="seatHeight" type="range" min="39" max="47" step=".5" value="45">
+<output for="seatHeight" id="seatAnswer" aria-live="polite">45 cm · 懸空 2 cm</output>
+<button id="fitSeat" type="button">對齊椅腳</button></section>
+<script>
+(()=>{
+ const slider=document.getElementById('seatHeight');
+ function measure(){
+   const h=Number(slider.value),gap=h-43;
+   document.getElementById('board').setAttribute('y',202-4*(h+2));
+   document.getElementById('seatAnswer').textContent=h+' cm · 板底 '+(h-2)+' cm · '+
+      (gap===0?'剛好接觸':(gap>0?'懸空 ':'穿入 ')+Math.abs(gap)+' cm');
+ }
+ slider.addEventListener('input',measure);
+ document.getElementById('fitSeat').onclick=()=>{slider.value=43;measure()};
+ measure();
+})();
+</script></div>
+<p><strong>紙上驗算</strong>　板底高度 = 中心高度 − 2。中心設為 41、43、45 cm 時，依序為穿入 2 cm、剛好接觸、懸空 2 cm。HTML 版可動手調整。</p>
+<h3 id="blender">練習二　用 Blender 做一張檢查用的小凳子</h3>
+<ol>
+<li>開啟空白練習檔，場景單位設為公制，Unit Scale 設 1。切到 Scripting，新增文字，貼上下方程式。程式只匯出新建的五塊，不刪原場景物件。每次練習請用新檔。</li>
+<li>按 Run Script。Blender 用 Z 表示向上，這裡以公尺輸入。匯出器把它轉成 glTF 的 Y 向上。程式會在暫存目錄建立獨立資料夾，最後印出檔案路徑。也可選這五塊，用 File → Export → glTF 2.0，格式選 GLB，勾選 Selected Objects。</li>
+<li>將輸出的 <code>stool.glb</code> 放進一個全新的練習資料夾。保留原始練習檔，日後需要改形狀就從這裡重新匯出。</li>
+</ol>
+<details class="code-fold"><summary>展開程式碼（23 行）</summary><pre><code class="language-python">import bpy, tempfile
+from pathlib import Path
+
+parts = []
+def block(name, xyz, size):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=xyz)
+    obj = bpy.context.object
+    obj.name = name
+    obj.dimensions = size
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    parts.append(obj)
+
+block(&quot;Seat&quot;, (0, 0, .43), (.40, .34, .04))
+for x in (-.16, .16):
+    for y in (-.13, .13):
+        block(&quot;Leg&quot;, (x, y, .205), (.04, .04, .41))
+bpy.ops.object.select_all(action='DESELECT')
+for part in parts:
+    part.select_set(True)
+out = Path(tempfile.mkdtemp()) / &quot;stool.glb&quot;
+bpy.ops.export_scene.gltf(filepath=str(out), export_format='GLB',
+                          use_selection=True, export_yup=True)
+print(out)
+</code></pre></details>
+<h3 id="_39">練習三　在瀏覽器回載，量給自己看</h3>
+<p>把下面完整內容存成同資料夾的 <code>index.html</code>。在該資料夾開啟終端機，執行 <code>python3 -m http.server 8080 --bind 127.0.0.1</code>，瀏覽器開啟 <code>http://127.0.0.1:8080/</code>。第一次需要網路下載與專案同版的 Three.js。結束時在終端機按 Control+C。練習只在本機讀取模型。</p>
+<details class="code-fold"><summary>展開程式碼（33 行）</summary><pre><code class="language-html">&lt;!doctype html&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;title&gt;小凳子尺寸測試&lt;/title&gt;
+&lt;p id=&quot;result&quot;&gt;正在讀取 stool.glb…&lt;/p&gt;
+&lt;script type=&quot;importmap&quot;&gt;
+{&quot;imports&quot;:{&quot;three&quot;:&quot;https://unpkg.com/three@0.160.0/build/three.module.js&quot;,
+&quot;three/addons/&quot;:&quot;https://unpkg.com/three@0.160.0/examples/jsm/&quot;}}
+&lt;/script&gt;
+&lt;script type=&quot;module&quot;&gt;
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const result = document.querySelector('#result');
+try {
+  const {scene: stool} = await new GLTFLoader().loadAsync('./stool.glb');
+  stool.scale.setScalar(100); // 只有這個以公尺匯出的練習需要此換算
+  const bounds = new T.Box3().setFromObject(stool);
+  const size = bounds.getSize(new T.Vector3());
+  result.textContent = `高度 ${size.y.toFixed(1)} cm，底部 ${bounds.min.y.toFixed(1)} cm`;
+  const scene = new T.Scene();
+  scene.background = new T.Color(0xe6efed);
+  scene.add(stool, new T.GridHelper(120, 12), new T.HemisphereLight(0xffffff, 0x786554, 2));
+  const camera = new T.PerspectiveCamera(40, 1, 1, 500);
+  camera.position.set(75, 75, 95);
+  camera.lookAt(0, 22, 0);
+  const renderer = new T.WebGLRenderer({antialias:true});
+  renderer.setSize(480, 480);
+  renderer.domElement.style.cssText = 'max-width:100%;height:auto';
+  document.body.append(renderer.domElement);
+  renderer.render(scene, camera);
+} catch (err) {
+  result.textContent = '讀取失敗，請檢查檔名、伺服器和網路。' + err.message;
+}
+&lt;/script&gt;
+</code></pre></details>
+<p><strong>實作核對</strong>　用 Blender 5.3.1 匯出，再由 Three.js r160 的 GLTFLoader 回載，量得寬 40、高 45、深 34 cm，四腳最低點皆為 0 cm。這是幾何檢查，和 iPad 效能驗收分開。</p>
+<p><strong>預期結果</strong>　模型由五個方塊組成，格線每格 10 cm，座面寬四格。高度約 45.0 cm、底部約 0.0 cm。這裡只畫一幀，轉動物體後需再畫一次。把 <code>camera.position.set(75, 75, 95)</code> 的第二個值改成 24，再重新整理，就能從低處看椅腳。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>觀察到的結果</th>
+<th>最先查哪裡</th>
+<th>如何驗證</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>高 0.45 或 4500 cm</td>
+<td>換算漏做或做兩次</td>
+<td>先量原始包圍盒，已有目標高度換算的載入器不可再乘 100。</td>
+</tr>
+<tr>
+<td>底部是負值</td>
+<td>原點或模型偏移</td>
+<td>記下最小 Y，將整組向上平移相同距離，再量一次。</td>
+</tr>
+<tr>
+<td>腳朝前伸</td>
+<td>匯出時軸向轉了兩次</td>
+<td>用原始 GLB 重測，先拿掉額外的旋轉。</td>
+</tr>
+<tr>
+<td>看得見模型但不動</td>
+<td>檔案可能沒有動畫片段</td>
+<td>小凳子本來就是靜態；角色才要檢查 animations、骨架和時間更新。</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="_40">從練習走到正式資產，還差哪些步驟？</h3>
+<div class="routes"><div><b>形狀 · Geometry</b><strong>輪廓有沒有變？</strong>把直角修出小圓邊，近看邊緣會接住亮光。先看側影，再決定是否值得加三角面。</div>
+<div><b>表面 · Material</b><strong>高光有多寬？</strong>同一盞燈下，粗糙度低的烤漆高光集中，布料較分散。法線貼圖能做細紋，不能改外輪廓。</div>
+<div><b>光影 · Lighting</b><strong>椅子移走之後呢？</strong>把陰影預先寫進貼圖叫烘焙。若椅子搬走還有一塊黑影，代表把可移動物件也烘進地面了。</div></div>
+
+<p><strong>試著改材質</strong>　在練習三的 <code>scene.add</code> 前加入以下程式，重新整理。先觀察座面從灰白變成木色，再把粗糙度從 0.7 改成 0.2。依前一步修改相機位置，比較高光；只改顏色不會讓方塊長出木紋。</p>
+<details class="code-fold"><summary>展開程式碼（7 行）</summary><pre><code class="language-js">const seat = stool.getObjectByName('Seat');
+if (seat) {
+  seat.material = new T.MeshStandardMaterial({color:0xb47746, roughness:0.7});
+}
+const sun = new T.DirectionalLight(0xffffff, 2);
+sun.position.set(-75, 100, -95);
+scene.add(sun);
+</code></pre></details>
+<p><strong>實際整合</strong>　保留家具的識別碼、尺寸和碰撞盒，只替換可見模型。先檢查 GLB 的包圍盒，再試著走過、坐下、移動和復原。重要的兩個量是三角面數和繪製呼叫次數（draw calls）。一張椅子拆成許多網格，即使每塊面數不多，也可能增加 GPU 提交次數。靜態重複物件可評估共用幾何和材質，用 InstancedMesh 一批畫出。</p>
+<h3 id="_41">第一個試點　同一隻手，怎樣算改善？</h3>
+<p><strong>評估中，尚未替換正式角色。</strong> 先用現有左手和 Blender 右手做八組姿勢對照。畫面採相同光線、視距和投影；比輪廓時把左右手鏡像對齊。可用張掌、握拳、捏取、指向、持杯、握遙控器、握繩、撐地作練習。放大看指縫、虎口和掌根，再回到正常遊戲距離。握杯時若杯子穿進掌心，先檢查握點與手指彎曲角度。</p>
+<ol>
+<li><strong>能沿用</strong>　保留骨架名、順序、局部軸向和綁定姿勢。用現有動作試播，檢查手腕裂縫和穿模。</li>
+<li><strong>值得換</strong>　在 iPad 13 吋橫向 1376 × 1032 旋轉檢視，讓使用者比較八組畫面。計入整個主人，三角面預算 27,000，記錄 GLB 大小，維持壓縮和遠近細節切換。</li>
+<li><strong>跑得動</strong>　固定場景、鏡位、解析度和光線，暖機後各跑相同長度。記錄每幀耗時中位數和第 95 百分位（最慢那批畫面的門檻），與原版比較，兩者都不應變慢。60 fps 約每幀 16.7 ms。電腦模擬視窗只能檢查版面，仍須實機驗收。</li>
+</ol>
+<h3 id="_42">改善順序與原因</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>階段</th>
+<th>下一個可觀察結果</th>
+<th>為什麼這樣排</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P1 · 手部試點</td>
+<td>右手對照圖和可旋轉樣品，走通製作、匯出、回載</td>
+<td>先讓一個小部位證明效果，通過後再擴大。</td>
+</tr>
+<tr>
+<td>P1 · 主人</td>
+<td>保留 V7 頭像，改善雙手、身形、衣褲</td>
+<td>檢查屈肘、蹲下、持物時的接縫和布料。</td>
+</tr>
+<tr>
+<td>P1 · 兩隻狗</td>
+<td>瑪吉、莎拉的肩胛、脊椎與後腿變形</td>
+<td>先保留程式毛髮，逐隻量著地滑動、跳躍與趴下。</td>
+</tr>
+<tr>
+<td>P2 · 家具與光影</td>
+<td>優先替換近看的家具，固定牆角和固定櫃體試做柔影</td>
+<td>沿用家具 ID、位置和碰撞尺寸。可移動家具、會淡出的牆和日夜光照不能全烘死。</td>
+</tr>
+<tr>
+<td>P3 · 動捕及表情</td>
+<td>身體定案後再把動作對到骨架，測眨眼與嘴角</td>
+<td>骨架先穩定，可減少重做動作對位。</td>
+</tr>
+</tbody>
+</table></div>
+<p>以上是改善提案。完成小凳子練習只驗證資產能往返，無法證明人物已通過驗收。</p>
+<h2 id="_43">大環境</h2>
+<p>座標轉換、圖層生命週期與新增圖層方式請見 <a href="world/README.md">World 架構</a>。</p>
+<h2 id="_44">梯廳與核心筒依據</h2>
+<p>資料來源為建築圖 PDF 的檔內頁數。P1-30 第 7 頁為壹層平面，第 8–10 頁為標準層平面，第 22–23 頁為剖面。P30-78 第 2、6–8 頁為樓梯剖面及詳圖，第 14–15 頁為電梯詳圖。圖面只供核對，網站不附原圖。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>模型尺寸（cm）</th>
+<th>依據</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>核心筒</td>
+<td>寬 394，中心 x=1142</td>
+<td>標準層平面，寬度分段 122＋150＋122</td>
+</tr>
+<tr>
+<td>樓梯間</td>
+<td>394 × 262</td>
+<td>平面標註約 261–262</td>
+</tr>
+<tr>
+<td>樓高</td>
+<td>1F 至 2F 420，其餘 300</td>
+<td>剖面與既有模型高程</td>
+</tr>
+<tr>
+<td>級高與級數</td>
+<td>17.5 × 24；18.75 × 16</td>
+<td>依樓高分配，每段兩跑；轉向配置推估</td>
+</tr>
+<tr>
+<td>踏面</td>
+<td>一般 24；1F 18</td>
+<td>24 參考樓梯剖面；1F 18 為推估</td>
+</tr>
+<tr>
+<td>平台</td>
+<td>120</td>
+<td>樓梯詳圖；模型淨空隨牆厚調整</td>
+</tr>
+<tr>
+<td>1F 樓梯（東側條帶）</td>
+<td>寬 182（x=1157–1339），由北往南 16 級，平台 z=−35–85，再往西 8 級到 2F 平台 x=1031</td>
+<td>壹層平面 P1-30 第 7 頁：梯在東側 182 寬條帶，北端緊鄰門廳，電梯在其正南；16＋8 的分段、平台深與 18 cm 踏面為推估</td>
+</tr>
+<tr>
+<td>1F 門廳／梯廳</td>
+<td>寬 212（x=945–1157），自北門 z=−340 起，長 840 至南牆 z=500；圖面另標 603（約 z=−103 至 500，起點為推估）</td>
+<td>壹層平面標註 212、840、603；z=500 為 −340＋840。西牆移到 x=930–945，使 212 為淨寬；舊模型延伸到 z=739 已取消（上層 2F–4F 仍為 212×527）</td>
+</tr>
+<tr>
+<td>1F 管理室</td>
+<td>內淨 619.5（z=70–689.5）× 約 281（x=649–930），牆厚 15；東牆即梯廳西牆，窗口 z=150–330、窗台 100、窗頂 220，門在南牆 x=670–760</td>
+<td>壹層平面標註 619.5（南北）；東西寬以圖面比例量得約 281（推估）。圖上另有直排數字 451，視為內部標註而非東西寬，與委派單所列 451×619.5 不同，待確認；窗口、門位置與牆厚為推估</td>
+</tr>
+<tr>
+<td>1F 茶水間</td>
+<td>x=945–1145，深 168.5（z=500–668.5），北牆門 x=975–1055</td>
+<td>壹層平面標註 168.5；門寬位置為推估</td>
+</tr>
+<tr>
+<td>1F 電梯南側廁所</td>
+<td>內淨 154 × 176（x=1160–1314，z=500–676），東側 48 厚實牆柱（x=1314–1362）；門在西側通往茶水間（z=585–665）；第二間廁所在牆柱東側 x=1362–1516、z=370–595，門在南牆 x=1400–1480</td>
+<td>壹層平面標註 154＋48、176；第二間的範圍與門位置為推估，只做牆與門，無衛浴設備</td>
+</tr>
+<tr>
+<td>電梯南側實牆</td>
+<td>x=1157–1339，z=382–500</td>
+<td>圖面電梯南緣與梯廳南牆間距約 35，但模型電梯 z=212–382 沿用標準層，故以實牆填補約 118（推估）</td>
+</tr>
+<tr>
+<td>梯廳</td>
+<td>212 × 527，淨寬約 200</td>
+<td>平面標註，深度分段 205＋32＋290</td>
+</tr>
+<tr>
+<td>電梯井</td>
+<td>180 × 170，機坑深 180</td>
+<td>電梯詳圖</td>
+</tr>
+<tr>
+<td>電梯門</td>
+<td>80 × 210</td>
+<td>電梯詳圖</td>
+</tr>
+<tr>
+<td>車廂</td>
+<td>140 × 108 × 220</td>
+<td>推估</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>building_core.js</code> 以公分為單位，分別產生樓梯、梯廳、電梯井與門、車廂及 1F 走道。主畫面與第一人稱共用幾何，重複踏階及欄杆採實例繪製。點選「核心筒」可聚焦，俯視與鳥瞰會保留聚焦。輕點樓梯或電梯可進入 4F 第一人稱，拖曳仍用於旋轉視角。</p>
+<p>壹層（P1-30 第 7 頁，1/100）與標準層不同：核心為一條南北向長條，西側是門廳與梯廳（212 寬），東側 182 寬是樓梯，電梯井在樓梯正南並朝西開向梯廳。因此 1F 至 2F 這一組樓梯不再橫跨整個 394 寬，而是 <code>CORE.stair1F</code>：第一跑 A 由北往南，半平台之後第二跑 B 轉向西，在 x=1031 到達 2F 西側平台，且避開從 z=90 起的 2F 樓梯。2F 至 4F 維持原有尺寸。<code>coreFlights(0)</code> 的跑道改由 <code>axis</code>、<code>s0</code>、<code>dir</code>、<code>c0</code>、<code>c1</code> 描述，<code>coreLanding(f)</code> 給出半平台與需設欄杆的邊，<code>stairRoute(f)</code> 給出由下往上的行走路線（旅程可直接採用，反向即下樓）。1F 的 16＋8 級分段、半平台位置、18 cm 踏面、東牆壁厚、南端梯廳長度皆為推估。</p>
+<p><code>CORE_WAYPOINTS</code> 提供 <code>lift4F</code>、<code>stair4F</code>、<code>lift1F</code>、<code>stair1F</code>、<code>courtyard</code>、<code>guardroom</code>、<code>frontGate</code>。座標順序為 x、y、z，分別向東、向上、向南。<code>stair1F</code> 現位於 1F 樓梯底端 [1248, −1020, −305]（舊值 [1000, −1020, 212] 對應舊的橫向樓梯）。1F 從梯廳沿西側通道到庭院，經管理室前至西側大門，再到街道。門扇與通道的細部位置為推估。</p>
+<h3 id="_45">散步旅程的室內畫面與電梯樓層</h3>
 <p>旅程跟隨鏡頭會檢查攝影機到主人與兩隻狗之間的家具。遮擋的家具暫時使用 25% 不透明度，移開後還原。玄關扣繩與解繩時，鏡頭以三者的位置計算取景中心。旅程期間隱藏鄰戶背景，四樓室內暫時隱藏大樓外觀與低樓層外殼，並將住宅外牆設為不透明。結束時還原原來的顯示設定。</p>
-<p>電梯樓層來自 <code>docs/building_core.js</code> 的 <code>CORE.floorHeights</code>，依序為 1F、2F、3F、4F。這些公分高度與 <code>docs/model.json</code> 的 <code>buildingCore.floorHeights</code> 一致。旅程記住電梯最後停靠的樓層，按鈕後依各樓層高度移動車廂，樓層顯示由該序列的索引加一產生，最高為 4F。首次使用預設停在 1F。時間軸倒退時會依出發時的停靠樓層重新計算。</p></article></main><footer><a href="#top">↑ 回到文件開頭</a></footer></div><script>(()=>{
+<p>電梯樓層來自 <code>docs/building_core.js</code> 的 <code>CORE.floorHeights</code>，依序為 1F、2F、3F、4F。這些公分高度與 <code>docs/model.json</code> 的 <code>buildingCore.floorHeights</code> 一致。旅程記住電梯最後停靠的樓層，按鈕後依各樓層高度移動車廂，樓層顯示由該序列的索引加一產生，最高為 4F。首次使用預設停在 1F。時間軸倒退時會依出發時的停靠樓層重新計算。</p>
+<h3 id="1f-p1-30-7-2026-12-15">1F 核心平面對照（P1-30 第 7 頁，2026-12-15）</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>圖面</th>
+<th>圖面值</th>
+<th>模型值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>梯廳南端</td>
+<td>840（自 z=−340）</td>
+<td>z=500（<code>CORE.plan1F.lobbyZ1</code>）</td>
+</tr>
+<tr>
+<td>門廳／梯廳寬</td>
+<td>212</td>
+<td>945–1157，西牆在 930–945（牆外側），淨寬 212</td>
+</tr>
+<tr>
+<td>管理室</td>
+<td>619.5 × 451（圖上 451 為直排標註）</td>
+<td>619.5（南北）× 281（東西，由比例量測，推估）</td>
+</tr>
+<tr>
+<td>茶水間</td>
+<td>168.5</td>
+<td>168.5</td>
+</tr>
+<tr>
+<td>廁所</td>
+<td>154＋48、176</td>
+<td>154、48、176</td>
+</tr>
+<tr>
+<td>梯寬</td>
+<td>182</td>
+<td>182（不變）</td>
+</tr>
+<tr>
+<td>梯跑長度</td>
+<td>圖面可量約 420 的梯跑加平台，Lead 估 520</td>
+<td>維持第一跑 16×18＝288、平台 120、第二跑 8×18＝144（路徑長約 550）；圖面無明確 520 標註，因此未更動，亦保住 2F 連接（推估）</td>
+</tr>
+</tbody>
+</table></div>
+<p>圖面比例 1/100，量測自照片（約 0.68 px/cm 放大圖），誤差約 ±10 cm，凡以圖像量測者視為推估。<code>plan1FSolids()</code> 給出所有 1F 房間牆體（門為門楣下的缺口，窗口含窗台與窗頂），建模、導覽碰撞（<code>world_core_nav.js</code>）與第一人稱共用同一份。<code>lobby.js</code> 的郵箱、公佈欄、燈與地磚隨梯廳南端縮短：郵箱移到西牆（z=392–485），公佈欄在東牆 z=390–498，並在管理室窗口加上櫃檯台面。庭院的「管理室」（x=0–220，z=−950…−760）是庭院崗亭，非此圖的管理室，位置不變。<code>CORE_WAYPOINTS</code> 的名稱與數值未變。1F 門廳原先通往西側走道的開口（z=480–680）已封閉，改為只經北門出入；西側原 820–945 的走道縮為 x=820–930、z=−340–55 的陽台區。</p>
+<h3 id="1f-home3d-core-1f-fit2026-12-15">1F 樓梯踏面高度與電梯位置核對（HOME3D-CORE-1F-FIT，2026-12-15）</h3>
+<p><strong>樓梯踏面高度（已修正）。</strong> 壹層層高 420，剖面（P30-78 第 2 頁）可見 24 級，每級 17.5；2F–4F 層高 300、16 級，每級 18.75。幾何本來就是每級 17.5，問題在行走路線：舊 <code>stairRoute(0)</code> 由 z=−305 一條直線升到 z=25（平台中點），但實際踏面到 z=−35 就結束，所以走到第 15 級時腳高與踏面差約 25–40 cm，出現浮空或下陷。現在每一跑的路線都穿過各踏面中心、高度等於該級踏面頂（斜率＝級高／踏深），兩端各用一個 8.75 cm 的垂直半級接到地板與平台。平面路徑不變。<code>flightTreadTop(flight,s)</code> 給出踏面頂，測試逐級驗證 1F–4F、上樓與下樓每一級的腳高與踏面差不超過 2 cm（實際為 0）。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>圖面值</th>
+<th>舊模型</th>
+<th>新模型</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1F 每級高</td>
+<td>420／24＝17.5（剖面）</td>
+<td>17.5（幾何）；路線平均斜率 0.85 cm/cm，約等於每級 15.3</td>
+<td>17.5，路線逐級吻合</td>
+</tr>
+<tr>
+<td>1F 平台高</td>
+<td>−740（第 16 級頂）</td>
+<td>−740，但路線在 z=25 才到達</td>
+<td>−740，路線在 z=−35 到達</td>
+</tr>
+<tr>
+<td>2F–4F 每級高</td>
+<td>300／16＝18.75</td>
+<td>18.75，路線在級緣有最多 8.75 的偏差</td>
+<td>18.75，逐級吻合</td>
+</tr>
+</tbody>
+</table></div>
+<p>為了讓頭部與 2F 北牆（z=−50…−35，底 −600）的碰撞測試保持有意義，路線樓梯測試在 1F 跑道採 140 cm 頭高（1F 跑道頂端走在 2F 北牆正下方）；相機模擬把 1F 樓梯旁的相機高度限制在 2F 樓板下，並容許人在牆邊 8 cm 內的擦邊（與既有可淡出的牆相同）。</p>
+<p><strong>電梯位置（已搬移 +45 cm）。</strong> 量測自壹層平面（P1-30 第 7 頁）與 4F 平面（第 10 頁），1/100，以 394＝122＋150＋122、梯廳 840／527 與第二間廁所 z=370–595 作比例核對（吻合約 ±5 cm）。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>圖面值（推估，±15）</th>
+<th>舊模型</th>
+<th>建議新值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>電梯井外緣 z（1F 圖）</td>
+<td>248–461，中心 354</td>
+<td>212–382，中心 297（偏北 57）</td>
+<td>—</td>
+</tr>
+<tr>
+<td>電梯井外緣 z（4F 圖）</td>
+<td>約 220–435，中心約 328</td>
+<td>同上（偏北約 31）</td>
+<td>—</td>
+</tr>
+<tr>
+<td>採用中心</td>
+<td>342（兩圖平均）</td>
+<td>297（偏北 45，超過 20 cm 門檻）</td>
+<td><code>CORE.lift</code>：z0=257、z1=427、doorZ0=302、doorZ1=382，其餘 x 向尺寸不變</td>
+</tr>
+<tr>
+<td>電梯井深（外緣含牆）</td>
+<td>約 213</td>
+<td>170（淨）</td>
+<td>維持 170</td>
+</tr>
+</tbody>
+</table></div>
+<p>搬移後 <code>CORE.lift</code> 為 z0=257、z1=427、doorZ0=302、doorZ1=382（井中心 342，與圖面推估差 0），x 向尺寸不變，車廂、門、呼叫鈕、樓層指示、導覽碰撞與相機、車廂燈一併 +45。<code>CORE.plan1F.block</code>（電梯南側實牆）改為 z=427–500。各層 z=212–257（梯間南端與電梯井北緣之間）補樓板與地磚。<code>layers/landing.js</code>：1F 電梯石框 z=302–382、指示器 z=326–358、呼叫鈕 bezel z=390–408、井南面的緊急出口燈 z=427–431，東翼地磚改為 z=435 起並補 z=212–257。<code>layers/lobby.js</code>：東牆木牆、飾條、邊框由 z=390 改為 435 起（避開呼叫鈕），公佈欄改為 z=435–498，釘紙按比例縮放；郵箱在西牆不變。4C 牆與 model.json 未動，4C 防護測試維持綠燈；4F 電梯門（x=1157）離 4C 單元（x&lt;945）仍有梯廳 212 寬的距離，無碰撞。<code>building_core.test.mjs</code> 的「電梯井中心與圖面位置差 ≤ 20 cm」測試已啟用。</p>
+<h2 id="issue-1">方位與窗戶（日照校核，Issue #1）</h2>
+<p><code>home_orientation.json</code> 記錄 4C 模型的真北方位與所有對外窗。<code>northBearingDeg</code> 是模型 −z（平面 −y）軸的羅盤方位，順時針為正；目前採 <strong>0°</strong>，不確定度 ±1.5°，即模型 −z＝真北、+x＝真東。日照引擎可用 <code>home_orientation.js</code> 的 <code>windowNormalsWorld()</code> 取得各窗的外法線（世界座標 x 東、y 上、z 南）與窗洞中心。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>來源</th>
+<th>讀到的 −z 方位</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>建築圖 P1-30 PDF 第 3 頁「現況圖 1/1000」北向箭頭</td>
+<td>約 −1.3°</td>
+<td>400 dpi 擬合箭桿，北向比圖紙垂直線順時針約 1.3°（已扣圖框傾斜 0.1°）；手繪箭頭加翻拍，±1°</td>
+</tr>
+<tr>
+<td>建築圖 P1-30 第 10 頁標準層平面、第 7 頁壹層平面</td>
+<td>方向一致</td>
+<td>C 戶 330／270／345 寬度與模型臥室1／和室／客廳相同，圖面上方＝模型 −z；壹層 20M 計畫道路在圖下方</td>
+</tr>
+<tr>
+<td>OSM 建物外框 building 480862188（<code>world.json</code>，<code>planToWorld</code>）</td>
+<td>約 +1.2°</td>
+<td>三條長邊加權（全部七邊 +1.7°）；南側金湖路 +1.4–1.9°，西側巷道 0.0°</td>
+</tr>
+</tbody>
+</table></div>
+<p>兩個來源分別落在 0° 兩側，相差約 2.5°，平均約 0°；<code>planToWorld</code> 也未旋轉模型，因此維持 0°，讓室內、戶外世界與太陽同一座標。1.5° 的誤差使 1 m 外的窗影邊緣約偏 2.6 cm。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>窗</th>
+<th>房間</th>
+<th>朝向</th>
+<th>寬 × 窗台／窗頂（cm）</th>
+<th>遮擋</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>客廳臨街窗</td>
+<td>客廳</td>
+<td>北 0°</td>
+<td>248.2 × 90／220</td>
+<td>原陽台已併入室內；東側核心筒約外凸 0.3 m；東北約 7 m 外有鄰棟，高度未查核</td>
+</tr>
+<tr>
+<td>臥室1凸窗</td>
+<td>臥室1</td>
+<td>北 0°</td>
+<td>162 × 78／220</td>
+<td>凸窗外突 66 cm，正面開闊</td>
+</tr>
+<tr>
+<td>凸窗西側窗</td>
+<td>臥室1</td>
+<td>西 270°</td>
+<td>66 × 78／220</td>
+<td>沿北立面，無陽台</td>
+</tr>
+<tr>
+<td>凸窗東側窗</td>
+<td>臥室1</td>
+<td>東 90°</td>
+<td>66 × 78／220</td>
+<td>沿北立面，客廳轉角牆柱只擋極低角度光</td>
+</tr>
+<tr>
+<td>和室窗（推估）</td>
+<td>和室</td>
+<td>北 0°</td>
+<td>120 × 90／210</td>
+<td>西側凸窗擋低角度西北光；位置由照片推估</td>
+</tr>
+<tr>
+<td>後陽台外推窗＋採光罩</td>
+<td>後陽台</td>
+<td>西 270°</td>
+<td>388 × 110／220</td>
+<td>窗頂採光罩外推 35 cm；隔巷約 10.4 m 有鄰棟，高度未查核</td>
+</tr>
+<tr>
+<td>浴廁窗</td>
+<td>浴廁</td>
+<td>西 270°（經後陽台）</td>
+<td>84 × 168／242</td>
+<td>開向封閉後陽台，非直接對外</td>
+</tr>
+<tr>
+<td>廚房後門（次要採光）</td>
+<td>廚房</td>
+<td>西 270°（經後陽台）</td>
+<td>75 × 0／205</td>
+<td>約六成灰霧玻璃鋁門</td>
+</tr>
+</tbody>
+</table></div>
+<p>窗位與尺寸取自 <code>model.json</code>；朝向由房間多邊形判斷外側後計算。OSM 鄰棟高度多為預設值，需要實地或照片查核後再用於遮擋計算。圖面只在本機核對，網站不附原圖。</p></article></main><footer><a href="#top">↑ 回到文件開頭</a></footer></div><script>(()=>{
 const $=id=>document.getElementById(id);let frame;
 function draw(run=false){cancelAnimationFrame(frame);const w=Number($('width').value),r=Number($('radius').value),R=r+2;
 const free=Math.round((w-2*R)*10)/10,ok=free>0;$('wo').textContent=w.toFixed(1)+' cm';$('ro').textContent=r+' cm';

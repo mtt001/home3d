@@ -1,0 +1,192 @@
+{
+  "sit5": {
+    "x": 290.29426169543217,
+    "z": 271.2432695423299,
+    "yaw": 2.981192653589793,
+    "dt": 0.033299999999999275,
+    "visible": true,
+    "seated": true,
+    "seatOffset": 8.200000000000003,
+    "play": null,
+    "precedingLife": {
+      "x": 287.1,
+      "z": 305.45000000000005,
+      "yaw": 0,
+      "dt": 0.01669999999999982,
+      "visible": true,
+      "seated": false,
+      "seatOffset": 0,
+      "life": {
+        "id": "feed",
+        "itemId": "狗食-1",
+        "anchor": {
+          "x": 510,
+          "y": 470,
+          "angle": -1.5708
+        },
+        "path": [],
+        "yaw": -1.5437758776076318,
+        "end": {
+          "x": 584,
+          "y": 472
+        },
+        "focus": {
+          "id": "狗食-1",
+          "category": "doggate",
+          "name": "白色U形圍網＋雙琺瑯碗",
+          "x": 510,
+          "y": 470,
+          "w": 92,
+          "d": 52,
+          "h": 80,
+          "angle": -1.5708,
+          "source": "照片",
+          "visible": true
+        },
+        "height": 80,
+        "origin": {
+          "x": 435.1,
+          "y": 308.5
+        },
+        "choreography": true,
+        "replaying": false,
+        "t": 3.116599999999999,
+        "dining": {
+          "cycle": 0,
+          "time": 3.116599999999999,
+          "eaten": [
+            0,
+            0
+          ],
+          "pair": false,
+          "remaining": null,
+          "reloaded": true,
+          "loaded": 172
+        },
+        "weight": 0.997896278736896
+      }
+    }
+  },
+  "sit9": {
+    "x": 220.60241715299185,
+    "z": 246.58657834469318,
+    "yaw": 1.9329926535897932,
+    "dt": 0.03319999999999982,
+    "visible": true,
+    "seated": true,
+    "seatOffset": 6.75,
+    "play": null,
+    "precedingLife": {
+      "x": 201.89999999999998,
+      "z": 290.79999999999995,
+      "yaw": 0,
+      "dt": 0.016799999999999274,
+      "visible": true,
+      "seated": false,
+      "seatOffset": 0,
+      "life": {
+        "id": "feed",
+        "itemId": "狗食-1",
+        "anchor": {
+          "x": 510,
+          "y": 470,
+          "angle": -1.5708
+        },
+        "path": [],
+        "yaw": -1.5437758776076318,
+        "end": {
+          "x": 584,
+          "y": 472
+        },
+        "focus": {
+          "id": "狗食-1",
+          "category": "doggate",
+          "name": "白色U形圍網＋雙琺瑯碗",
+          "x": 510,
+          "y": 470,
+          "w": 92,
+          "d": 52,
+          "h": 80,
+          "angle": -1.5708,
+          "source": "照片",
+          "visible": true
+        },
+        "height": 80,
+        "origin": {
+          "x": 435.1,
+          "y": 308.5
+        },
+        "choreography": true,
+        "replaying": false,
+        "t": 3.3164999999999987,
+        "dining": {
+          "cycle": 0,
+          "time": 3.3164999999999987,
+          "eaten": [
+            0,
+            0
+          ],
+          "pair": false,
+          "remaining": null,
+          "reloaded": true,
+          "loaded": 172
+        },
+        "weight": 0.9978712402493441
+      }
+    }
+  },
+  "pet": {
+    "x": 404.9,
+    "z": 31.5,
+    "yaw": 0,
+    "dt": 0.06660000000000219,
+    "visible": true,
+    "seated": false,
+    "seatOffset": 0,
+    "play": {
+      "phase": "pet",
+      "age": 3.2664999999999993,
+      "bend": 1,
+      "weight": 1,
+      "target": {
+        "__type": "Vector3",
+        "x": 342.81279111787404,
+        "y": 39.86162528398744,
+        "z": 8.123286888291107
+      },
+      "normal": {
+        "__type": "Vector3",
+        "x": -0.6984301833769344,
+        "y": 0.2965185471299546,
+        "z": -0.6513613962533736
+      },
+      "hand": 1,
+      "wave": 0,
+      "waveAge": 0
+    }
+  },
+  "give": {
+    "x": 404.9,
+    "z": 31.5,
+    "yaw": 0,
+    "dt": 0.03330000000000109,
+    "visible": true,
+    "seated": false,
+    "seatOffset": 0,
+    "play": {
+      "phase": "give",
+      "age": 0.5332000000000005,
+      "bend": 1,
+      "weight": 1,
+      "target": {
+        "__type": "Vector3",
+        "x": 371.2772432707571,
+        "y": 28.956979454095464,
+        "z": 20.074511057804934
+      },
+      "normal": null,
+      "wave": 0,
+      "waveAge": 0
+    }
+  }
+}

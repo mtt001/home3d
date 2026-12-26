@@ -14,11 +14,11 @@ export function bowlSupport(T, root) {
   // Remove any residual seated finger curl before closing on the ceramic.
   const thumbPose = new T.Quaternion(.50,.815,-.137,.261).normalize();
   const inverse = new T.Quaternion(), q = new T.Quaternion();
-  function grasp(arms, grip) {
+  function grasp(arms, grip, curl) {
     const { thumb, fingers } = arms.sides.L;
     const knuckle = fingers[1]?.[0];
     const extra = knuckle ? Math.max(0, -2 * knuckle.quaternion.x - 0.16) : 0;
-    arms.grip('L', grip * Math.max(0, .33 - extra));
+    arms.grip('L', grip * Math.max(0, curl - extra));
     if (thumb && grip) {
       thumb.getWorldQuaternion(inverse).invert();
       thumb.parent.getWorldQuaternion(q).multiply(thumbPose).multiply(inverse);
@@ -70,8 +70,13 @@ export function bowlSupport(T, root) {
     motion.tilt = tilt;
     // The dinner group also anchors the chopstick targets. Keep its origin
     // unchanged while moving the wrist to the outside of the porcelain.
-    if (pickup) shift.set(offset.x - 5, offset.y - 7 * contact.lift, offset.z);
-    return { aim, hand, grasp, offset, grip: motion.grip, transfer: t, weight: k,
+    if (pickup) {
+      // Lift the pads over the tray while leaving the bowl on its support.
+      shift.set(offset.x - 5, offset.y - 7 * contact.lift, offset.z);
+    }
+    const fitGrip = (arms, grip) => grasp(arms, grip,
+      pickup ? .425 - .065 * smooth((contact.grip - .58) / .225) + .035 * smooth((contact.grip - .88) / .12) : .37);
+    return { aim, hand, grasp:fitGrip, offset, grip: motion.grip, transfer: t, weight: k,
       shift: pickup ? shift : null, reach: pickup ? smooth(contact.reach / .45) : null,
       hold: carry ? Math.max(motion.hold, contact?.hold ?? 0) : motion.hold };
   };
@@ -93,4 +98,80 @@ export function cradleThumb(arms, pose, contact, axis, q, t = pose.carryTime) {
   const angle = axis.length() * amount;
   axis.normalize().applyQuaternion(palm.getWorldQuaternion(q));
   arms.turn(thumb, q.setFromAxisAngle(axis, angle));
+}
+
+// Oppose the thumb pad to the ceramic after the wrist has reached the bowl.
+export function fitBowlThumb(T, root, arms, bowl, grip, pickup) {
+  const thumb=arms.sides.L.thumb;
+  if (!thumb?.userData.handTip || !bowl?.geometry?.parameters?.points) return;
+  root.updateMatrixWorld(true);
+  const tip=bowl.worldToLocal(thumb.localToWorld(new T.Vector3(...thumb.userData.handTip)));
+  const y=Math.max(-4.5,Math.min(4.5,tip.y)), wall=bowl.geometry.parameters.points.slice(4,14);
+  let k=1;while(y>wall[k].y)k++;
+  const a=wall[k-1],b=wall[k],radius=a.x+(b.x-a.x)*(y-a.y)/(b.y-a.y);
+  const r=Math.hypot(tip.x,tip.z)||1;
+  tip.x*= (radius+(pickup?1.28:1.48))/r;tip.z*= (radius+(pickup?1.28:1.48))/r;tip.y=y;
+  arms.aimThumb('L',bowl.localToWorld(tip),smooth((grip-.35)/.5));
+  root.updateMatrixWorld(true);
+  const skin=root.getObjectByName('outfit-baked'), part=skin?.userData.parts.find(p=>p.name==='outfit-thumb-l');
+  if(part){
+    const inv=bowl.matrixWorld.clone().invert(), local=new T.Matrix4().multiplyMatrices(inv,skin.matrixWorld);
+    const v=new T.Vector3(), best=new T.Vector3();
+    let gap=Infinity;
+    for(let j=0;j<part.vertexCount;j++){
+      skin.getVertexPosition(part.vertexStart+j,v).applyMatrix4(local);
+      const y=Math.max(-4.5,Math.min(4.5,v.y));
+      let k=1;while(y>wall[k].y)k++;
+      const a=wall[k-1],b=wall[k],r=a.x+(b.x-a.x)*(y-a.y)/(b.y-a.y);
+      const d=Math.max(Math.abs(v.y)-4.5,Math.hypot(v.x,v.z)-r);
+      if(d<gap){gap=d;best.copy(v);}
+    }
+    const want=gap<.06?.10:grip>.9&&gap>.28?.16:gap;
+    if(want!==gap&&Number.isFinite(gap)){
+      const r=Math.hypot(best.x,best.z)||1;
+      const delta=new T.Vector3(best.x/r,0,best.z/r).multiplyScalar(Math.max(-.6,Math.min(.6,want-gap)));
+      const origin=bowl.localToWorld(new T.Vector3());
+      delta.applyQuaternion(bowl.getWorldQuaternion(new T.Quaternion()));
+      arms.shiftThumb('L',delta);
+    }
+  }
+  fitBowlFingers(T,root,arms,bowl,grip>.9);
+}
+
+// Flex only the finger joints whose pads cross or miss the ceramic wall.
+function fitBowlFingers(T, root, arms, bowl, closed) {
+  const skin=root.getObjectByName('outfit-baked'), {palm,fingers}=arms.sides.L;
+  if(!skin||!palm||!bowl?.geometry?.parameters?.points)return;
+  root.updateMatrixWorld(true);
+  const local=new T.Matrix4().copy(bowl.matrixWorld).invert().multiply(skin.matrixWorld);
+  const wall=bowl.geometry.parameters.points.slice(4,14), v=new T.Vector3();
+  const axis=new T.Vector3(1,0,0).applyQuaternion(palm.getWorldQuaternion(new T.Quaternion()));
+  const q=new T.Quaternion();
+  function gap(f) {
+    let result=Infinity;
+    for(const p of skin.userData.parts) {
+      if(!p.name.startsWith('outfit-finger-l-'+f+'-') && p.name!=='outfit-nail-l-'+f)continue;
+      for(let j=0;j<p.vertexCount;j++){
+        skin.getVertexPosition(p.vertexStart+j,v).applyMatrix4(local);
+        const y=Math.max(-4.5,Math.min(4.5,v.y));
+        let k=1;while(y>wall[k].y)k++;
+        const a=wall[k-1],b=wall[k],r=a.x+(b.x-a.x)*(y-a.y)/(b.y-a.y);
+        result=Math.min(result,Math.max(Math.abs(v.y)-4.5,Math.hypot(v.x,v.z)-r));
+      }
+    }
+    return result;
+  }
+  const gaps=fingers.map((_,f)=>gap(f));
+  const nearest=gaps.indexOf(Math.min(...gaps));
+  for(let f=0;f<fingers.length;f++){
+    const joint=fingers[f]?.[1], g=gaps[f];
+    if(!joint||!Number.isFinite(g))continue;
+    const goal=g<.025?.12:closed&&f===nearest&&g>.28?.18:g;
+    if(goal===g)continue;
+    arms.turn(joint,q.setFromAxisAngle(axis,.02));
+    const plus=gap(f);
+    arms.turn(joint,q.setFromAxisAngle(axis,-.02));
+    const rate=(plus-g)/.02;
+    if(Math.abs(rate)>.2)arms.turn(joint,q.setFromAxisAngle(axis,Math.max(-.4,Math.min(.4,(goal-g)/rate))));
+  }
 }

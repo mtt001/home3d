@@ -23,9 +23,16 @@ export function sipPose(T, root, head) {
   // Angle the fingers around the far wall of the handleless cup.
   rest[1].premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), .40));
   const frame = { hands: handsFrame };
-  if (new URLSearchParams(globalThis.location?.search).get('lifeCupGrip') !== 'off')
-    vesselGrip(T, frame, [0.346, 0.181, 0.13, 0.266], 0.82, 2.455, -0.75);
-  return (t, hands) => {
+  const free = { hands: handsFrame };
+  if (new URLSearchParams(globalThis.location?.search).get('lifeCupGrip') !== 'off') {
+    vesselGrip(T, frame, [0.346, 0.181, 0.136, 0.29], 0.82, 2.44, -0.75);
+    vesselGrip(T, free, [0.346, 0.181, 0.136, 0.29], 0.82, 2.3, 1.5, 1, [0, 0, .012]);
+  }
+  frame.counterGrasp = frame.grasp;
+  const restoreCounter = frame.restore;
+  frame.restore = () => { restoreCounter?.(); free.restore?.(); };
+  return (t, hands, counter = false) => {
+    frame.grasp = counter ? frame.counterGrasp : free.grasp;
     const beat = t % 7;
     const lift = pulse(beat, 1.55, 5.55, 1.35);
     // Tip gradually on the way up so the wrist need not fold at the lip.
