@@ -143,3 +143,39 @@ test('a held film shot decides once: an edge piece stays faded as he sways, a wa
   }
   assert.ok(frames>12&&frames<40,`back in ${frames} frames`);
 });
+
+test('a view the viewer has turned only goes with him: no cut, no swing, then composed afresh',()=>{
+  const operator=createOperator({boxes:()=>[],between:()=>1});   // every change of place would be a cut
+  const him={x:0,z:0};
+  const tick=extra=>operator.tick({...base,x:him.x,z:him.z,compose:from(extra.yaw??0,{x:him.x,z:him.z}),...extra});
+  for(let i=0;i<60*8;i++)tick({key:'coffee:0'});
+  let last={x:operator.shot.eye.x-him.x,z:operator.shot.eye.z-him.z};
+  const start={...last},step=(extra,dx=0)=>{
+    him.x+=dx;
+    assert.notEqual(tick({steered:true,...extra}),'cut');
+    const rel={x:operator.shot.eye.x-him.x,z:operator.shot.eye.z-him.z};
+    assert.ok(Math.hypot(rel.x-last.x,rel.z-last.z)<5,`jumped ${Math.hypot(rel.x-last.x,rel.z-last.z)}`);
+    last=rel;
+  };
+  for(let i=0;i<60*8;i++)step({key:'coffee:1',yaw:Math.PI});          // a new leg
+  for(let i=0;i<60*8;i++)step({key:'bed:0',yaw:-Math.PI/2});          // a new activity
+  for(let i=0;i<60*6;i++)step({key:null,walking:true},2.5);           // a walk to another room
+  for(let i=0;i<60*8;i++)step({key:'balcony:0',yaw:Math.PI/2});
+  assert.ok(Math.hypot(last.x-start.x,last.z-start.z)<12,'the same side of him, the same distance');
+  // Handed back: composed for what he is doing now.
+  assert.equal(tick({key:'balcony:0',yaw:Math.PI/2}),'cut');
+});
+
+test('taking over from another camera is a cut; a turned screen composes the held shot again',()=>{
+  const operator=createOperator({boxes:()=>[]});
+  assert.equal(operator.tick({...base,key:'a',fresh:true,compose:from(0,base),eye:{x:900,y:400,z:900},aim:{x:800,y:0,z:0}}),'cut');
+  assert.ok(Math.hypot(operator.shot.aim.x,operator.shot.aim.z)<200,'no sweep from the old aim');
+  for(let i=0;i<60*8;i++)operator.tick({...base,key:'a',compose:from(0,base)});
+  assert.equal(operator.tick({...base,key:'a',compose:from(0,base),aspect:1.6}),'cut');
+  assert.notEqual(operator.tick({...base,key:'a',compose:from(0,base),aspect:1.6}),'cut');
+});
+
+test('a choice with no score keeps the shot there is',()=>{
+  const operator=createOperator({boxes:()=>[]});
+  for(let i=0;i<10;i++)operator.tick({...base,key:'a',head:NaN,compose:from(0,base)});
+});

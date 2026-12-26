@@ -57,7 +57,7 @@ test('what comes after the first picture is listed for later, not preloaded, and
 });
 
 // Raise this only for code the first picture really needs; anything else belongs behind later.js.
-const BUDGET=2640000;   // +30 KB: the life-mode camera operator (12/26).
+const BUDGET=2620000;   // +10 KB: life-mode camera wiring (12/26); the operator itself comes later.
 test('the JavaScript preloaded for the first picture stays within its budget',()=>{
   const total=bytes(preloads);
   assert.ok(total<=BUDGET,total+' bytes preloaded, budget '+BUDGET);

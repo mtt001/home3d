@@ -13,7 +13,6 @@ import {houseLife} from './life_house_fx.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,createCloseShots,closeAllowed,createReturn,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
 import {createGlide} from './camera_glide.js';
-import {createOperator,shotOf,companions,hangingBoxes,HANGING} from './life_camera.js';
 import {createFamilyView} from './camera_family.js';
 import {createChoiceView,createLeapGuard,cameraChoice} from './camera_choice.js';
 import {createCameraHint,whereText} from './camera_hint.js';
@@ -83,7 +82,7 @@ function routeProgress(point, path) {
 }
 function routeLength(path) { let length=0;for(let i=1;i<path.length;i++)length+=Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y);return length; }
 
-export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, getDogHarnessTip = () => null, beginDogTravel = () => {}, endDogTravel = () => {}, walkDoors, onWorldEntry, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
+export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, loadLifeCamera, M, cx, cy, scene, camera, controls, canvas, host, getFurniture, getDogBrain, getDogHarnessTip = () => null, beginDogTravel = () => {}, endDogTravel = () => {}, walkDoors, onWorldEntry, onActiveChange = () => {}, onAvatarError = () => {}, onAvatarLoaded = () => {}}) {
   const nav = createNav(M, () => withTree(withRoomPieces(getFurniture())));
   const worldEntry = document.createElement('button');
   worldEntry.className = 'world-entry-action';
@@ -374,7 +373,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const avoidance=createAvoidance(THREE,sightline), between=createPartitions(M,cx,cy);
   const petClip=createPetClip(formClip);
   // With what is hung up while the page runs (the washing, the tree), so it is seen through like furniture.
-  const viewRoots=()=>cameraRoots?[...cameraRoots(),...scene.children.filter(o=>HANGING.includes(o.name))]:scene.children;
+  let hung=false;   // only while life mode films: other views keep the tree and the door papers as they are
+  const viewRoots=()=>!cameraRoots?scene.children:hung?[...cameraRoots(),...scene.children.filter(o=>lifeCam.HANGING.includes(o.name))]:cameraRoots();
   const lensGuard=createLensGuard(THREE,camera,viewRoots);
   const seenDogs=[], dogMarks=[0,1].map(()=>({x:0,y:0,z:0,heading:0}));
   // The dogs in scene coordinates, reused every frame.
@@ -457,11 +457,20 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const followDoors=M.openings.filter(o=>o.type==='door'),followFace=new THREE.Vector3();
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
   // Life mode has its own camera operator (life_camera.js); these are reused every frame.
-  const operator=createOperator({boxes:()=>lensGuard.boxes(),between,inside:(x,z)=>rooms.some(room=>inRoom(x+cx,z+cy,room)),
-    hanging:()=>hangingBoxes(THREE,getFurniture?.()||[],scene,cx,cy)});
+  // It is fetched after the first picture; until then, or if that fails, the other cameras film.
+  let lifeCam=null, operator=null, askedLifeCam=false, filmReach=null;
+  function loadLifeCam(){
+    if(askedLifeCam||!loadLifeCamera)return;
+    askedLifeCam=true;
+    loadLifeCamera().then(m=>{
+      lifeCam=m;
+      operator=m.createOperator({boxes:()=>lensGuard.boxes(),between,inside:(x,z)=>rooms.some(room=>inRoom(x+cx,z+cy,room)),
+        hanging:()=>m.hangingBoxes(THREE,getFurniture?.()||[],scene,cx,cy)});
+    }).catch(e=>console.warn('life camera',e));
+  }
   const filmAt={dt:0,x:0,z:0,head:172,walking:false,key:null,compose:null,others:[],eye:null,aim:null,still:false,tan:.74,aspect:1};
   let film=null;   // what the operator composes from this frame: {pose, anchor}
-  filmAt.compose=t=>shotOf({direct,frame:Company.frame},film.pose,film.anchor,cameraWalls,formClip,t,cx,cy);
+  filmAt.compose=t=>lifeCam.shotOf({direct,frame:Company.frame},film.pose,film.anchor,cameraWalls,formClip,t,cx,cy);
   let dip=null;
   // A short dip on a cut, so it reads as one.
   function softCut(){
@@ -522,6 +531,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     return '';
   }
   const familyClip=(aim,dx,dz)=>OrbitGeometry.wallFraction?.(outerWalls,{x:aim.x+cx,y:aim.z+cy},dx,dz)??1;
+  // A turned view that follows him through a door draws in and out gently, not in one frame.
+  const filmClip=(aim,dx,dz)=>{
+    const want=familyClip(aim,dx,dz);
+    return filmReach=filmReach===null?want:filmReach+(want-filmReach)*(1-Math.exp(-6*filmAt.dt));
+  };
   let headBone=null;
   const isHead=o=>o.isBone&&/^head$/i.test(o.name);
   function faceOwner(){
@@ -1381,7 +1395,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         poseKey=key;
         // A view the viewer has turned or slid is theirs until 恢復自動 or the quiet minute.
         const mine=orbit.state;
-        if(picked==='auto'&&!(mine.yaw||mine.pitch||mine.panX||mine.panY)){
+        if(picked==='auto'&&!(mine.yaw||mine.pitch||mine.panX||mine.panY||operator?.on&&mine.scale!==1)){
           orbit.reset();
           if(host.dataset.six!==undefined){
             try{orbit.keep(Number(localStorage.getItem('home3d.ui.zoom')));}catch{}
@@ -1468,9 +1482,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       lensEye.set(x+view.dx,view.y,z+view.dz);
       lensAim.set(x+view.targetX,view.targetY,z+view.targetZ);
       // He goes about his day by himself: one operator films it, and the other automatic cameras stand by.
-      const filming=picked==='auto'&&smartCamera&&!petView&&!showingToys&&!exState.active&&!exercise.rising&&workout.phase==='off'&&
+      loadLifeCam();
+      const filming=!!operator&&picked==='auto'&&smartCamera&&!petView&&!showingToys&&!exState.active&&!exercise.rising&&workout.phase==='off'&&
         !guide.isGuiding&&!leashesEnabled&&!host.dataset.dogToys&&journey.phase==='idle'&&!cardboard?.isActive()&&!events.isCrouched()&&
         !(wander?.item?.opening&&wander.item.kind==='play')&&(life.active||life.holding||!!life.pose);
+      if(filming!==hung){hung=filming;syncOccluders(true);}
       const free=!filming&&picked==='auto'&&smartCamera&&!petView&&!showingToys&&!exState.active&&!exercise.rising&&workout.phase==='off'&&
         !guide.isGuiding&&journey.phase==='idle'&&!cardboard?.isActive()&&!events.isCrouched()&&
         !OWN_SHOTS.includes(life.pose?.id)&&faceOwner();
@@ -1509,15 +1525,20 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         filmAt.dt=Math.min(.1,Math.max(0,dt));
         filmAt.x=avatarPosition.x;filmAt.z=avatarPosition.z;filmAt.head=seated?140:172;
         filmAt.walking=walking;filmAt.yaw=at?.yaw??yaw;filmAt.key=at?at.id+':'+(at.leg??0):null;
-        companions(filmAt.others,at,dogs,cx,cy);
+        lifeCam.companions(filmAt.others,at,dogs,cx,cy);
         filmAt.eye=camera.position;filmAt.aim=shownAim;filmAt.still=reducedMotion.matches;
         filmAt.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;filmAt.aspect=camera.aspect;
+        filmAt.fresh=!thirdShown;filmAt.steered=steering||hold;
+        // Taking over a view that is already turned: start from it as it was before the turn.
+        if(filmAt.steered&&!operator.on&&thirdShown)
+          filmAt.eye=OrbitGeometry.orbitShot?.({eye:camera.position,aim:shownAim},{yaw:-turned,pitch:-raised,scale:1/zoomed}).eye??camera.position;
         if(operator.tick(filmAt)==='cut'&&!reducedMotion.matches)softCut();
         // The viewer turns and zooms round the shot that is running; ⟲ goes back to it.
-        const held=steering||hold?OrbitGeometry.orbitShot?.(operator.shot,orbit.state,familyClip)??operator.shot:operator.shot;
+        if(!filmAt.steered)filmReach=null;
+        const held=filmAt.steered?OrbitGeometry.orbitShot?.(operator.shot,orbit.state,filmClip)??operator.shot:operator.shot;
         lensEye.copy(held.eye);lensAim.copy(held.aim);
         targets=undefined;family.reset();
-      }else operator.reset();
+      }else operator?.reset();
       // Two-finger pan slides the camera sideways / up without turning it.
       const {panX=0,panY=0}=orbit.state;
       if(panX||panY){
@@ -1613,7 +1634,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         seated, targets, refresh:crossing,dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
-      glide.reset();operator.reset();family.reset();choiceView.reset();hint.hide();leaps.reset();thirdShown=false;
+      glide.reset();operator?.reset();family.reset();
+      if(hung){hung=false;syncOccluders(true);}
+      choiceView.reset();hint.hide();leaps.reset();thirdShown=false;
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
       const pose=selectedDog || (events.dogViewEnabled() && dogs[0]);
       const view=dogCamera(pose,cx,cy);

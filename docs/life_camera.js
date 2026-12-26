@@ -96,8 +96,8 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
   // The lens stands at centre + (az, rad) at height `high` and looks at `aim`.
   const cx=axis(),cz=axis(),az=axis(),rad=axis(),high=axis(),ax=axis(),ay=axis(),az2=axis();
   const goal={x:0,z:0,turn:0,rad:FAR,high:HIGH,ax:0,ay:CHEST,az:0};
-  const held={x:0,z:0}, way={x:0,z:0}, composed={x:0,z:0,key:null,head:160};
-  let on=false,since=0,check=0,hidden=0,lost=0,missing=0,wait=null,solid=null,following=false,tall=.74,wide=.98,others=null,hung=[];
+  const held={x:0,z:0}, way={x:0,z:0}, composed={x:0,z:0,key:null,head:160,aspect:0};
+  let on=false,since=0,check=0,hidden=0,lost=0,missing=0,wait=null,solid=null,following=false,jump=false,none=false,theirs=null,tall=.74,wide=.98,others=null,hung=[];
 
   // Furniture or wall on the line from `eye` to a point of his body? What he touches does not count.
   function covered(eye,x,y,z,touch=25,list=solid){
@@ -283,6 +283,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
       // A tight room with nothing good from there: come closer.
       if(low>=130&&!brush)for(const turn of SIDES)for(const h of seatedLow?[105,128]:[135,162])offer(setUp(now,turn/DEG,d*.55,h),9);
     }
+    if(!best)return null;                               // nothing could be scored: keep the shot there is
     best.cost=low;
     return best;
   }
@@ -296,9 +297,9 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     const swing=Math.abs(wrap(Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z)-az.p));
     const far=Math.hypot(v.eye.x-shot.eye.x,v.eye.z-shot.eye.z);
     const open=swing<=SWING&&far<=REACH&&!between(shot.eye.x,shot.eye.y,shot.eye.z,v.eye.x,v.eye.z);
-    if(!open&&since<MIN_SHOT&&!urgent)return false;
+    if(!open&&since<MIN_SHOT&&!urgent&&!jump)return false;
     aimFor(v);
-    if(!open){cut();return 'cut';}
+    if(!open||jump){cut();return 'cut';}
     return 'move';
   }
 
@@ -308,13 +309,23 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     reset(){on=false;},
     /**
      * `now`: {dt, x, z (him), head (height of his head), walking, key (the activity once he is at it),
-     * compose(t) → {eye,aim}, eye, aim (where the camera is), still (reduced motion)}. Returns 'cut' on a cut.
+     * compose(t) → {eye,aim}, eye, aim (where the camera is), still (reduced motion), fresh (the last
+     * picture was another camera's: start with a cut), steered (the viewer has turned or slid the view)}.
+     * Returns 'cut' on a cut.
      */
     tick(now){
       const {dt,x,z,head,walking,key,still}=now;
       if(now.tan){tall=now.tan;wide=now.tan*now.aspect;}
       others=now.others||null;
-      if(!on){begin(now.eye,now.aim);held.x=x;held.z=z;way.x=way.z=0;place();}
+      let did=false;
+      jump=!on&&!!now.fresh;
+      if(jump){
+        // The aim left behind by another camera would sweep across the room: cut to him instead.
+        solid=boxes();
+        const a=Math.atan2(Math.sin(now.yaw||0),-Math.cos(now.yaw||0))+55/DEG;
+        begin(around(x,z,a,reach(x,z,a)),{x,y:CHEST,z});did='cut';
+      }else if(!on)begin(now.eye,now.aim);
+      if(since===MIN_SHOT&&composed.key===null&&!following){held.x=x;held.z=z;way.x=way.z=0;place();}
       since+=dt;check-=dt;
       // The dead zone: the point followed moves only when he has really moved.
       const gap=Math.hypot(x-held.x,z-held.z),px=held.x,pz=held.z;
@@ -323,26 +334,45 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
         const k=1-Math.exp(-3*dt);
         way.x+=((held.x-px)/dt-way.x)*k;way.z+=((held.z-pz)/dt-way.z)*k;
       }
-      let did=false;
+      if(now.steered){
+        // A view the viewer has turned is theirs: nothing is chosen, cut or swung. It only goes with him.
+        if(!theirs){
+          theirs={x:cx.p-held.x,z:cz.p-held.z,ax:ax.p-held.x,az:az2.p-held.z};
+          az.v=rad.v=high.v=ay.v=0;wait=null;
+        }
+        goal.x=held.x+theirs.x;goal.z=held.z+theirs.z;goal.ax=held.x+theirs.ax;goal.az=held.z+theirs.az;
+        goal.turn=az.p;goal.rad=rad.p;goal.high=high.p;goal.ay=ay.p;
+        lost=hidden=missing=0;
+        for(const [s,k] of [[cx,'x'],[cz,'z'],[ax,'ax'],[az2,'az']]){
+          if(still){s.p=goal[k];s.v=0;}else if(dt>0)spring(s,goal[k],5,dt);
+        }
+        place();
+        return did;
+      }
+      // Handed back (恢復自動): compose afresh, at once.
+      if(theirs){theirs=null;composed.key=null;wait=null;following=false;since=MIN_SHOT;check=0;}
+      // The screen was turned or clearly reshaped: the held shot is composed again for it.
+      if(key!==null&&!walking&&key===composed.key&&now.aspect&&composed.aspect&&Math.abs(now.aspect/composed.aspect-1)>.15&&since>=1){
+        solid=boxes();
+        const v=choose(now);
+        if(v){aimFor(v);cut();did='cut';composed.aspect=now.aspect;}
+      }
       // A dog has walked out of the picture, or come into the meal: compose again once the shot has had its time.
       missing=key!==null&&key===composed.key&&others?.length&&strayed()?missing+dt:0;
       if(missing>1.5&&since>=MIN_SHOT&&check<=0){
         check=.5;missing=0;solid=boxes();
         const v=choose(now);
-        if(v.cost<score(shot.eye,shot.aim,now)-100)wait=v,composed.key=null;
+        if(v&&v.cost<score(shot.eye,shot.aim,now)-100)wait=v,composed.key=null;
       }
       const recompose=key!==null&&!walking&&(key!==composed.key||Math.hypot(x-composed.x,z-composed.z)>60||Math.abs(head-composed.head)>30);
       if(recompose){
-        if(!wait){
-          check=.25;solid=boxes();
-          wait=choose(now);
-        }else if(check<=0){
-          // Held back by the minimum shot length: keep the choice current.
-          check=.5;solid=boxes();
-          wait=choose(now);
+        // Held back by the minimum shot length, the choice is kept current.
+        if(!wait&&!none||check<=0){
+          check=wait?.5:.25;solid=boxes();
+          wait=choose(now);none=!wait;
         }
         const done=wait&&go(wait,lost>.5);
-        if(done){composed.key=key;composed.x=x;composed.z=z;composed.head=head;wait=null;following=false;did=done==='cut'&&'cut';}
+        if(done){composed.key=key;composed.x=x;composed.z=z;composed.head=head;composed.aspect=now.aspect;wait=null;following=false;did=done==='cut'&&'cut';}
       }else if(walking||key===null){
         wait=null;composed.key=null;
         const speed=Math.hypot(way.x,way.z),lead=speed>15?Math.min(AHEAD,speed*.45)/speed:0;
