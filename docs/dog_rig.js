@@ -2461,6 +2461,16 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
         for(let i=0;i<a.length;i+=3){
           const t=Math.min(1,Math.max(0,(a[i+1]+5)/8)),top=t*t*(3-2*t);
           if(top){a[i]*=1-.22*top;a[i+2]-=side*2.4*top;}
+          if(limb.front){
+            // Blend the shoulder into the upper forearm. Uneven, tapered
+            // ridges follow the coat down from the chest into this leg.
+            const x=a[i],y=a[i+1],z=a[i+2];
+            const ease=(lo,hi,v)=>{const u=Math.max(0,Math.min(1,(v-lo)/(hi-lo)));return u*u*(3-2*u);};
+            const wave=.55*Math.sin(x*2.1+z*.8)+.3*Math.sin(x*3.7-z*1.4);
+            const fall=ease(-11+wave,-5+wave,y)*(1-ease(-1,3,y));
+            a[i]=x+(x-.4)*.18*fall;
+            a[i+2]=z+side*.62*fall;
+          }
         }
         limb.skin={geometry,swing:mesh.userData.swing={value:0},rest:geometry.attributes.position.array.slice(),last:0};
       }

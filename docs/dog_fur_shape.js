@@ -82,9 +82,9 @@ export function refineFace(T,mesh,sara){
       nn.lerp(new T.Vector3(.25,.70,Math.sign(z)*.67).normalize(),.32*browLift).normalize();
       normal.setXYZ(i,nn.x,nn.y,nn.z);
     }
-    const brow=(1-ease(.7,3.6,Math.hypot((x-10.6)*.75,y-eyeY-1.5,Math.abs(z)-4.5)))*.94;
+    const brow=(1-ease(.7,sara?4.5:3.6,Math.hypot((x-10.6)*.75,y-eyeY-1.5,Math.abs(z)-4.5)))*(sara?.65:.94);
     if(brow&&c.getX(i)>.12){
-      const r=c.getX(i),gr=c.getY(i),b=c.getZ(i),target=sara?[.78,.55,.36]:[.88,.80,.68];
+      const r=c.getX(i),gr=c.getY(i),b=c.getZ(i),target=sara?[.66,.47,.32]:[.88,.80,.68];
       c.setXYZ(i,r*(1-brow)+target[0]*brow,gr*(1-brow)+target[1]*brow,b*(1-brow)+target[2]*brow);
     }
     const patch=(1-ease(.65,1.65,Math.hypot((p.getX(i)-11.55)*.65,y-eyeY,Math.abs(p.getZ(i))-3.3)))*.52;
