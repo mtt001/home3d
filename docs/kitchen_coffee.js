@@ -169,9 +169,9 @@ export const SPOON = rotY([-2.93, 6.53*Math.sin(SPOON_PITCH), -6.53*Math.cos(SPO
 // The powder jar in the left hand (cm from the wrist), and how far it is tipped.
 const JAR = [4.5, 0, -7];
 const jarTilt = (b) => -1.9 * Math.max(b.dustA, b.dustB);
-// The hand points along its forearm: [across, up] in radians while resting, over each bowl, and waiting beside each.
-const JAR_AIM = { rest: [0.6, -0.3], dustA: [0.87, -0.39], dustB: [1.25, -0.23], stirA: [0.47, -0.3], stirB: [1.12, -0.3] };
-const jarAim = (b) => ['dustA', 'dustB', 'stirA', 'stirB'].reduce((v, k) => mix(v, JAR_AIM[k], b[k] ?? 0), JAR_AIM.rest);
+// The hand points along its forearm: [across, up] in radians while resting and over each bowl.
+const JAR_AIM = { rest: [0.6, -0.3], dustA: [0.87, -0.39], dustB: [1.25, -0.23] };
+const jarAim = (b) => ['dustA', 'dustB'].reduce((v, k) => mix(v, JAR_AIM[k], b[k] ?? 0), JAR_AIM.rest);
 // A point of the jar hand (cm from the wrist) once it is turned and tipped: [right, up, back].
 const inJarHand = ([x, y, z], b) => {
   const a = jarTilt(b), [yaw, up] = jarAim(b), u = x * Math.cos(a) - y * Math.sin(a), v = x * Math.sin(a) + y * Math.cos(a);
@@ -186,7 +186,7 @@ export function brewBeat(time) {
 }
 export function bowlBeat(time) {
   const t = time % 14;
-  return { t, dustA: pulse(t, 0.6, 3, 0.45), dustB: pulse(t, 2.9, 5.2, 0.45), stirA: pulse(t, 5.5, 9.7, 0.5), stirB: pulse(t, 9.7, 13.7, 0.5) };
+  return { t, dustA: pulse(t, 0.6, 3, 0.45), dustB: pulse(t, 2.9, 5.2, 0.45), stirA: pulse(t, 5.5, 9.7, 0.5), stirB: pulse(t, 9.7, 13.7, 0.5), wait: pulse(t, 5.5, 13.7, 0.5) };
 }
 export function coffeeTargets(id, time) {
   if (id === 'brew') {
@@ -202,8 +202,8 @@ export function coffeeTargets(id, time) {
     const b = bowlBeat(time);
     // The wrist goes where the tipped jar's mouth comes over the middle of the bowl.
     const over = (key, side) => { const m = inJarHand([JAR[0], JAR[1] + 4.6, JAR[2]], { dustA: 0, dustB: 0, [side]: 1 }), p = at(key, 14); return [p[0] - m[0], p[1] + m[2], p[2] - m[1]]; };
-    const left = mix(mix(mix(mix([-17, 18, 93], over('bowlA', 'dustA'), b.dustA), over('bowlB', 'dustB'), b.dustB),
-      [-19, at('bowlA')[1] + 8, 103], b.stirA), [-20, 18, 104], b.stirB);   // while he stirs, the jar waits above the rims
+    const left = mix(mix(mix([-17, 18, 93], over('bowlA', 'dustA'), b.dustA), over('bowlB', 'dustB'), b.dustB),
+      [-24, 18, 106], b.wait);   // while he stirs, the jar waits on his side of the bowls, clear of the grinder
     const [sx, , sz] = SPOON;   // the wrist sits behind and beside the spoon it holds
     const swirl = (key) => { const p = at(key, 14 - SPOON[1]); return [p[0] - sx + 2.5 * Math.cos(time * 5), p[1] + sz + 2.5 * Math.sin(time * 5), p[2]]; };
     return [left, mix(mix([24, 28, 104 - SPOON[1]], swirl('bowlA'), b.stirA), swirl('bowlB'), b.stirB)];

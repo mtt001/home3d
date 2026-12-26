@@ -75,9 +75,15 @@ test('both hands replace the former ones, fit the sleeves and follow every activ
 });
 
 test('what he holds touches his hands without sinking into them',{skip},async()=>{
-  const {stage,touches}=await import('../tools/blender/touch.mjs'), s=await stage();
-  for(const [id,...times] of [['balcony',3.4,7],['water',6],['vacuum',7],['vacuum-sweep',3,5],['bowls',2,4.3,6.8,8,9.2,10.8,12]])for(const t of times){
-    s.at(id,t);
+  const {stage,touches}=await import('../tools/blender/touch.mjs'), s=await stage(), {SPOT,STAND}=await import('./kitchen_coffee.js');
+  // The grinder's solid parts at the counter: width or radius, height, depth, and where they stand.
+  const grinder=new s.T.Group(), [gx,,gz]=SPOT.grinder;
+  for(const [w,h,d,y,z] of [[8.5,2,11,1,0],[6,20,5,12,2],[4,3,5,15,-3],[4,10,0,23,1]]){
+    const m=new s.T.Mesh(d?new s.T.BoxGeometry(w,h,d):new s.T.CylinderGeometry(w,w,h),new s.T.MeshBasicMaterial());
+    m.name='grinder';m.position.set(-gx,85+y,-(gz+z+30+STAND));grinder.add(m);
+  }
+  for(const [id,...times] of [['balcony',3.4,7],['water',6],['vacuum',7],['vacuum-sweep',3,5],['bowls',1.4,2,4.3,6.2,6.8,8,9.2,10.8,12]])for(const t of times){
+    s.at(id,t);if(id==='bowls')s.avatar.root.add(grinder);
     // Falling powder is not held.
     for(const r of touches(s.T,s.avatar.root,s.hands).filter(r=>r.size>.6))assert.ok(r.depth<=.2,`${id} ${t} s: ${r.hand} hand ${r.depth} cm into ${r.prop}`);
     // The jar stays in the left hand all the way, also while he stirs the second bowl.
