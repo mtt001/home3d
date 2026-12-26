@@ -4,14 +4,14 @@ import {bendCoat} from './dog_fur_motion.js';
 const legs=['front-near-hip','front-far-hip','rear-near-hip','rear-far-hip'];
 function whiskers(T,head,sara){
   const points=[];
-  for(const sign of [-1,1])for(let i=0;i<6;i++){
+  for(const sign of [-1,1])for(let i=1;i<6;i++){
     const x=12.7+i*.57,y=(sara?1.37:-.12)+.43*(i%3),z=sign*(3.52-i*.12);
     const end=[x+1.4+i*.36,y-.9+i*.33,z+sign*(1.8-i*.18)];
     const middle=[x+1+i*.18,y+.22+i*.12,z+sign*1.1];
     const [a,b,c]=middle;
-    points.push(x,y-.078,z,x,y+.078,z,a,b+.043,c,
-      x,y-.078,z,a,b+.043,c,a,b-.043,c,
-      a,b-.043,c,a,b+.043,c,...end);
+    points.push(x,y-.035,z,x,y+.035,z,a,b+.020,c,
+      x,y-.035,z,a,b+.020,c,a,b-.020,c,
+      a,b-.020,c,a,b+.020,c,...end);
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(points,3));
@@ -90,7 +90,7 @@ export function expressionLayer(T,root,tier,sara,motion){
   if(!head)return;
   const whisk=tier===2?whiskers(T,head,sara):null;
   const fold={value:0},effort={value:0},beat={value:0},gape={value:0};
-  shade(head,'face',{fold,gape,sleep:motion.sleep,eyeY:{value:sara?6.93:5.15},mouthY:{value:sara?.4:-1.3}});
+  shade(head,'face',{fold,gape,sleep:head.userData.eyeFlex?{value:0}:motion.sleep,eyeY:{value:sara?6.93:5.15},mouthY:{value:sara?.4:-1.3}});
   shade(part('body'),'rib',{effort,beat,...motion});
   const pads=legs.map(name=>{
     const pressure={value:0};
@@ -100,6 +100,7 @@ export function expressionLayer(T,root,tier,sara,motion){
   });
   let age=0;
   return (dt,pose)=>{
+    head.userData.sleepEye=Math.max(motion.sleep.value,pose.activity==='sleep'&&pose.nap>=2?1:0);
     const speed=pose.speed||0,run=Math.min(1,speed/95);
     age+=dt;
     const blend=1-Math.exp(-dt*9);
@@ -113,7 +114,7 @@ export function expressionLayer(T,root,tier,sara,motion){
     }
     if(whisk){
       const fade=Math.max(0,Math.min(1,(190-(pose.cameraDistance??Infinity))/90));
-      whisk.visible=fade>0;whisk.material.opacity=.87*fade;
+      whisk.visible=fade>0;whisk.material.opacity=.45*fade;
     }
   };
 }
