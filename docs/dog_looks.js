@@ -4,9 +4,99 @@ export function dressPart(THREE, mesh, name, isSara) {
   if (thinCoat()) dropHair(mesh);
   furMaterial(THREE, mesh.material);
   noHairShadow(THREE, mesh);
+  if (name === 'body' || name === 'tail' || /^(front|rear)-(near|far)-hip$/.test(name))
+    finishBrokenCoat(THREE, mesh, name, isSara);
   if (name === 'body' || name.startsWith('front-')) blendForecoat(THREE, mesh, name, isSara);
   if (name === 'tail') featherTail(THREE, mesh, isSara);
   if (name === 'head' && !isSara) deepenTan(mesh);
+}
+
+// Small, surface-rooted locks. All share the sculpt's draw and skin carrier.
+// Solid atlas coordinates keep the locks independent of the sculpt's hair UVs.
+function finishBrokenCoat(T, mesh, name, sara) {
+  const g = mesh.geometry = mesh.geometry.clone();
+  const {position:p, normal:n, color:c, uv} = g.attributes, ix = g.index;
+  if (!p || !n || !c || !uv || !ix) return;
+  const body = name === 'body', tail = name === 'tail';
+  const smooth = (a,b,x) => {const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+  // Ease the rear contour into the mobile tail and the tail into the rump.
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    if(body){
+      const w=(1-smooth(-21,-14,x))*smooth(12,17,y)*(1-smooth(24,29,y));
+      p.setX(i,x+.65*w);p.setZ(i,z*(1-.045*w));
+      const tan=(1-smooth(-21,-15,x))*smooth(25,30,y)*(1-smooth(2,6,Math.abs(z)))*.65;
+      if(c.getX(i)>.25&&tan>0)c.setXYZ(i,c.getX(i)*(1-tan)+.40*tan,c.getY(i)*(1-tan)+.23*tan,c.getZ(i)*(1-tan)+.12*tan);
+    }else if(!tail){
+      const w=smooth(-15,-11,y)*(1-smooth(-6,-3.5,y))*(1-smooth(-3,1,x));
+      const ripple=Math.sin(y*2.2+z*1.4)*Math.sin(z*2.1-y*.7);
+      p.setXYZ(i,x-.20*w*(1+ripple),y,z*(1+.035*w*(1+ripple)));
+    }else if(tail){
+      const w=1-smooth(1,6,y);
+      p.setX(i,x*(1-.10*w));p.setZ(i,z*(1-.14*w));
+      // A small tan saddle meets the rump at the base of each white plume.
+      // Recess the mobile root into the rump; keep the free plume white.
+      p.setX(i,p.getX(i)+1.15*w);
+      if(c.getX(i)>.22){
+        const white=smooth(1,5,y);
+        c.setXYZ(i,c.getX(i)*(1-white)+.86*white,c.getY(i)*(1-white)+.81*white,c.getZ(i)*(1-white)+.72*white);
+      }
+    }
+  }
+  const faces=[];
+  for(let j=0;j<ix.count;j+=3){
+    const ids=[ix.getX(j),ix.getX(j+1),ix.getX(j+2)];
+    if(ids.some(i=>uv.getX(i)<.8||uv.getY(i)>.5))continue;
+    const avg=(a,k)=>ids.reduce((s,i)=>s+a[k](i),0)/3;
+    const x=avg(p,'getX'),y=avg(p,'getY'),z=avg(p,'getZ');
+    if(avg(c,'getX')<.35)continue;
+    if(body ? x>-21&&x<2&&y>16&&y<37 : tail ? y>2&&y<14 :
+      y> -11&&y< -3.5&&x<1.2) faces.push(ids);
+  }
+  if(!faces.length)return;
+  let seed=(sara?834:217)+(body?3:tail?7:name.includes('near')?13:19);
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const arrays={};
+  for(const key of ['position','normal','color','uv']){
+    const a=g.attributes[key],v=[];
+    for(let i=0;i<a.count;i++){v.push(a.getX(i),a.getY(i));if(key!=='uv')v.push(a.getZ(i));}
+    arrays[key]=v;
+  }
+  const indices=Array.from(ix.array);let base=p.count;
+  const count=body?125:tail?0:18;
+  for(let k=0;k<count;k++){
+    const ids=faces[Math.floor(rand()*faces.length)];
+    let u=rand(),v=rand();if(u+v>1){u=1-u;v=1-v;}
+    const weights=[1-u-v,u,v],q=new T.Vector3(),nn=new T.Vector3(),col=new T.Vector3();
+    ids.forEach((i,j)=>{
+      q.addScaledVector(new T.Vector3().fromBufferAttribute(p,i),weights[j]);
+      nn.addScaledVector(new T.Vector3().fromBufferAttribute(n,i),weights[j]);
+      col.addScaledVector(new T.Vector3().fromBufferAttribute(c,i),weights[j]);
+    });
+    nn.normalize();
+    const dir=body?new T.Vector3(-1,-.5-rand()*.6,Math.sign(q.z)*.2):
+      tail?new T.Vector3(-.3,1,Math.sign(q.z)*.25):new T.Vector3(-.4,-1,Math.sign(q.z)*.16);
+    dir.addScaledVector(nn,-dir.dot(nn)).normalize();
+    const across=new T.Vector3().crossVectors(dir,nn).normalize();
+    const len=(body?1.0:1.0)+rand()*(body?1.8:1.2);
+    const width=.17+rand()*.22, rise=.16+rand()*.22;
+    const mid=q.clone().addScaledVector(dir,len*.48).addScaledVector(nn,rise);
+    const points=[
+      q.clone().addScaledVector(across,-width).addScaledVector(nn,-.06),
+      q.clone().addScaledVector(across,width).addScaledVector(nn,-.06),
+      mid.clone().addScaledVector(across,-width*.55),
+      mid.clone().addScaledVector(across,width*.55),
+      q.clone().addScaledVector(dir,len).addScaledVector(nn,.08)
+    ];
+    const shade=.92+rand()*.14;
+    for(const pt of points){
+      arrays.position.push(...pt.toArray());arrays.normal.push(...nn.toArray());
+      arrays.color.push(col.x*shade,col.y*shade,col.z*shade);arrays.uv.push(.91,.65);
+    }
+    indices.push(base,base+1,base+3,base,base+3,base+2,base+2,base+3,base+4);base+=5;
+  }
+  for(const key of Object.keys(arrays))g.setAttribute(key,new T.Float32BufferAttribute(arrays[key],key==='uv'?2:3));
+  g.setIndex(indices);g.computeBoundingSphere();
 }
 
 // 瑪吉's tan is clear in the photos and cream in the sculpt: deepen only what already carries some.
