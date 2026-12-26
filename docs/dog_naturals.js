@@ -39,6 +39,40 @@ export function expression(sara){
   };
 }
 
+// A standing dog is never quite still: weight from leg to leg, a look round, a short sniff, an ear.
+// Irregular timing, and each dog draws its own numbers. One record, filled in place every frame.
+export function standing(sara){
+  let dice=sara?91733:40127,shift=sara?2.6:1.1,look=sara?1.7:3.4,sniffAt=sara?13:8,flick=sara?4.2:2.3,sniff=-1,side=sara?1:-1,looks=0,way=side;
+  const roll=()=>(dice=dice*48271%2147483647)/2147483647;
+  const aim={x:0,z:0,yaw:0,pitch:0,mate:0},out={x:0,z:0,roll:0,yaw:0,pitch:0,mate:0,sniff:0,flick:0};
+  const mid={x:0,z:0,yaw:0,pitch:0,mate:0};
+  return (dt,free,quiet)=>{
+    out.flick=0;
+    if(!free)sniff=-1;
+    else{
+      if((shift-=dt)<=0){
+        shift=2.6+roll()*4;side=roll()<.75?-side:side;
+        aim.x=(roll()-.5)*2.6;aim.z=side*(.6+roll()*.9);
+      }
+      if((look-=dt)<=0){
+        look=1.8+roll()*4.5;
+        const kind=looks++<2?.4:roll();   // first one way, then the other
+        aim.mate=kind<.25?1:0;
+        aim.yaw=kind<.25||kind>.62?0:(way=-way)*(.3+roll()*.35);
+        aim.pitch=aim.yaw||aim.mate?(roll()-.35)*.2:0;
+      }
+      if((flick-=dt)<=0){flick=2.5+roll()*6;out.flick=roll()<.5?-1:1;}
+      if(sniff<0&&(sniffAt-=dt)<=0&&!quiet)sniff=0;
+      if(sniff>=0&&(sniff+=dt)>1.5){sniff=-1;sniffAt=9+roll()*14;}
+    }
+    const k=1-Math.exp(-dt*4);
+    for(const key in mid){mid[key]+=(aim[key]-mid[key])*k;out[key]+=(mid[key]-out[key])*k;}
+    out.roll=-out.z*.022;
+    out.sniff=sniff<0?0:Math.sin(Math.PI*sniff/1.5)**2;
+    return out;
+  };
+}
+
 // Sculpt ears share the skull mesh. Weight only the outer folds, in author cm.
 export function sculptFace(mesh,sara){
   const g=mesh.geometry=mesh.geometry.clone(),p=g.attributes.position;

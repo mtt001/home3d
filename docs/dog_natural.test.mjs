@@ -78,6 +78,30 @@ test('scratching, the head stays above the shoulders: no hump stands on the neck
   }
 });
 
+test('standing and waiting, a dog shifts, breathes and looks about on planted paws, each in its own time',{skip},async()=>{
+  const turns=[];
+  for(const [id,file,w] of DOGS){
+    const rig=await load(id,file),body=rig.part('body'),head=rig.part('head'),yaw=[],x=[],z=[],ribs=[];
+    const paws=()=>['front-near','front-far','rear-near','rear-far'].map(n=>new rig.T.Vector3(w*(n.startsWith('front')?.045:-.023),-42*.401,0).applyMatrix4(rig.part(n+'-hip').matrixWorld));
+    let start,slide=0;
+    drive(rig,40,t=>({activity:'desk',actionTime:t}),t=>{
+      if(t<3)return;
+      const now=paws();start??=now;
+      now.forEach((p,k)=>slide=Math.max(slide,p.distanceTo(start[k])));
+      const c=body.localToWorld(new rig.T.Vector3(0,25,0));
+      x.push(c.x);z.push(c.z);ribs.push(body.localToWorld(new rig.T.Vector3(8,25,10)).z-c.z);yaw.push(head.rotation.y);
+    });
+    const range=a=>Math.max(...a)-Math.min(...a);
+    assert.ok(range(x)>1&&range(z)>1,`${id} trunk moves ${range(x)} by ${range(z)} cm`);
+    assert.ok(range(ribs)>.35,`${id} ribs ${range(ribs)} cm`);
+    assert.ok(range(yaw)>.4,`${id} head ${range(yaw)}`);
+    assert.ok(slide<1,`${id} paw slide ${slide} cm`);
+    turns.push(yaw);
+  }
+  const [a,b]=turns.map(v=>{const m=v.reduce((s,n)=>s+n,0)/v.length,d=v.map(n=>n-m),len=Math.hypot(...d);return d.map(n=>n/len);});
+  assert.ok(Math.abs(a.reduce((s,n,i)=>s+n*b[i],0))<.6,'the two dogs move in step');
+});
+
 test('a tug is braced: forepaws set out in front, chest down, paws on the floor',{skip},async()=>{
   for(const [id,file,w] of DOGS){
     const rig=await load(id,file),body=rig.part('body');

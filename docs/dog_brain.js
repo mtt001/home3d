@@ -1525,6 +1525,8 @@ export function makeDogBrain(model, items, options={}) {
       const a = agents[i], pose = poses[i]; a.clock += dt;
       if(a.item.visible===false){pose.activity=null;pose.sofa=null;pose.elevation=0;pose.speed=0;continue;}
       pose.playArrived=false;
+      const mate=agents[1-i];
+      if(mate&&mate.item.visible!==false){a.mateAt??={x:0,y:0};a.mateAt.x=mate.item.x;a.mateAt.y=mate.item.y;pose.mate=a.mateAt;}else pose.mate=null;
       pose.playMood=a.play?.mood||undefined;
       pose.consider=!!a.play?.consider||!!a.life?.consider&&a.life.wait>a.clock;
       pose.household=!!room?.dogLife;

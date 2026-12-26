@@ -4,7 +4,7 @@
  * The head faces local +X; pose.x/y are plan coordinates and heading is radians.
  * update(dt, pose) accepts an optional world-space viewTarget {x,z}.
  */
-import {expression,sculptFace,coat,nesting} from './dog_naturals.js';
+import {expression,sculptFace,coat,nesting,standing} from './dog_naturals.js';
 import {harnessMesh,wearable} from './dog_harness.js';
 import {bendNeck} from './dog_fur_motion.js';
 import * as Motion from './motion_polish.js';
@@ -673,7 +673,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   let shaking=0,shakeTurn=0;const shakeAt=lag=>shaking*(isSara?.93:1)*Math.sin(shakeTurn-lag);
   const workoutTilt=Motion.makeSpring(),workoutNod=Motion.makeSpring();
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
-  let headingSet=false,swinging=false,prevSpeed=0,accel=0,breathPhase=0,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
+  let headingSet=false,swinging=false,prevSpeed=0,accel=0,breathPhase=isSara?2.1:0,poise=0,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
   const footOffsets=legs.map(()=>0);
   const blinkRanges=[];
   {
@@ -1010,6 +1010,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       if(w0>.5){marked[i]=false;contacts[i]=!!pairs&&w0>.9&&pairs[i<2?0:1].lift===0&&exact[i];}
     }
   }
+  const fidgets=standing(isSara),BUSY=new Set(['shake','scratch','stretch','backStretch','yawn','belly','nest','sniff','lick','groom','gaze','pairSniff','pairRest']);
   const update=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
     if(pose.wake!=null&&!wakePose)wakePose=wakeParts.map(o=>({
@@ -1128,6 +1129,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     moveBlend+=((moving?1:0)-moveBlend)*(dt>0?1-Math.exp(-dt*8):0);
     if(pose.standImmediate) moveBlend=stairsBlend=0;
     const reach=strideNow*duty/2*(1+.25*stairsBlend);
+    // Free to shift about: on its feet with nothing else to do.
+    const free=!moving&&(state==='stand'||state==='idle')&&!pose.sofa&&!pose.jump&&!pose.tug&&!pose.playMood&&!pose.petHand&&
+      !pose.mealBite&&!pose.workout&&!pose.steps&&!pose.feet&&!pose.standImmediate&&!BUSY.has(pose.activity)&&yawnT<0;
+    poise+=((free?1:0)-poise)*(1-Math.exp(-dt*(free?1.6:7)));
+    const alive=fidgets(dt,free,!!pose.quietBlocked);
     const stretchAmount=state==='stretch'?1:0;
     afterStretch=stretchAmount?.9:Math.max(0,afterStretch-dt);
     // A play bow first (elbows down, rump up), then the weight goes forward and one hind leg trails out.
@@ -1251,10 +1257,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // Idle character: after a moment standing still the dog looks around, then sniffs the floor.
     const calm=calmNow&&!yawnAmt;
     stillTime=calm?stillTime+dt:0;
-    const cycle=(stillTime+seed*11)%11, calmW=calm?smoothstep(1,2,stillTime):0;
-    const lookAround=paired||pose.consider?0:calmW*(cycle>1.2&&cycle<5.5?Math.sin((cycle-1.2)/4.3*Math.PI*2)*.5:0);
+    const lookAround=paired||pose.consider?0:alive.yaw*poise;
     const quickSniff=state==='sniff'?.85+.15*Math.sin(elapsed*8):!isSara&&stillTime>1&&stillTime<4.2?Math.sin((stillTime-1)/3.2*Math.PI):0;
-    const sniffAmt=pose.activity==='sniff'?sniff*(.85+.15*Math.sin(beat*8)):state==='sit'||pose.activity?0:Math.max(quickSniff,calmW*(cycle>6.5&&cycle<9?Math.sin((cycle-6.5)/2.5*Math.PI):0));
+    const sniffAmt=pose.activity==='sniff'?sniff*(.85+.15*Math.sin(beat*8)):state==='sit'||pose.activity?alive.sniff*poise:Math.max(quickSniff,alive.sniff*poise);
     // Idle breathing and a quiet wag continue when brain phase or movement stops.
     const trotBounce=Math.abs(Math.sin(gait*2))*h*(.009+.003*smoothstep(.8,1.6,Math.abs(turn))+.035*stairsBlend)*moveBlend;
     const climbPitch=clamp(climbRate/60,-1,1)*.12*stairsBlend;
@@ -1353,10 +1358,16 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(pose.activity==='gaze'&&target&&Number.isFinite(target.y))
       wantPitch=clamp(Math.atan2(target.y-root.position.y-h*.7,Math.max(20,Math.hypot(target.x-root.position.x,target.z-root.position.z))),0,.85);
     const up=Motion.stepSpring(lookPitch,wantPitch,dt,9,.9);
-    head.rotation.z+=up;
+    head.rotation.z+=up+alive.pitch*poise;
+    if(alive.flick&&poise>.5)for(const ear of earFlop)if(ear.side===alive.flick)ear.az.v-=2.6;
     if(pose.activity==='gaze')head.position.y+=h*.07*clamp(up/.6,0,1);
     lookYaw+=(desired-lookYaw)*(1-Math.exp(-dt*4.5));
-    const yaw=lookYaw+Math.sin(elapsed*.43)*.025+lookAround*(desired?.4:1);
+    let yaw=lookYaw+Math.sin(elapsed*.43)*.025+lookAround*(desired?.4:1);
+    // A glance across at the other dog.
+    if(pose.mate&&alive.mate*poise>.001){
+      const dx=pose.mate.x-root.position.x,dz=pose.mate.y-root.position.z;
+      if(dx*dx+dz*dz<300*300)yaw+=(clamp(wrapAngle(Math.atan2(-dz,dx)-root.rotation.y),-.75,.75)-yaw)*alive.mate*poise;
+    }
     const side=isSara?-1:1;
     head.rotation.y=watching&&!pose.ownerTalking?.17*Math.sin(elapsed*1.1+seed)+.06*Math.sin(elapsed*2.1):
       yaw*(1-curl)+side*.08*curl;
@@ -1374,7 +1385,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const breathRecovery=winded*(1-moveBlend)*(1-curl);
     breathPhase+=dt*(1.6+2.4*excite+1.6*moveBlend+2.2*yawnAmt+1.5*breathRecovery)*Math.PI*2*.5;
     const chest=Math.sin(breathPhase)*(.007+.01*yawnAmt+.008*breathRecovery)*(1-curl*.5);
-    body.scale.set(1-.05*curl,1+chest,1+chest*.8);
+    // Standing, the ribs are seen to fill.
+    const ribs=Math.sin(breathPhase)*poise;
+    body.scale.set(1-.05*curl,1+chest,1+chest*.8+.026*ribs);
     head.scale.set(1/body.scale.x,1/body.scale.y,1/body.scale.z);
     head.position.x=poseBlend.headX*(1-curl)+length*(.235-.055*curl)+streetLook*h*.087;
     head.position.z=-side*w*(.03*curl+.09*doze*(1-round)*(isSara?1:0));
@@ -1860,6 +1873,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(scratch>.001)scratchEar(scratch);
     if(pose.steps)plantSteps(pose);
     finishPosture(pose,dt,canFold);
+    if(poise>.001){
+      // The trunk moves over the paws; each leg is taken back by as much, so no paw moves.
+      const x=alive.x*poise,z=alive.z*poise,r=alive.roll*poise;
+      body.position.x+=x;body.position.z+=z-h*.405*r;body.rotation.x+=r;
+      for(const {hip} of legs){hip.position.x-=x;hip.position.z-=z;hip.rotation.x-=r;}
+    }
     if(asleep&&(curl>.9||doze>.9)&&!pose.jump&&!pose.feet){
       const axis=root.matrixWorld.elements[5],floor=root.matrixWorld.elements[13];
       const low=minLegY(root);
