@@ -669,7 +669,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const poseSpring={};for(const key of Object.keys(poseBlend))poseSpring[key]=Motion.makeSpring(poseBlend[key]);
   // Secondary motion: tail follow-through, chest breathing, acceleration lean, yawn, head look pitch.
   const tailY=Motion.makeSpring(),tailZ=Motion.makeSpring(),tailX=Motion.makeSpring();
-  const tugShake=Motion.makeSpring();
+  const tugShake=Motion.makeSpring(),brace=Motion.makeSpring();
+  let shaking=0,shakeTurn=0;const shakeAt=lag=>shaking*(isSara?.93:1)*Math.sin(shakeTurn-lag);
   const workoutTilt=Motion.makeSpring(),workoutNod=Motion.makeSpring();
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
   let headingSet=false,swinging=false,prevSpeed=0,accel=0,breathPhase=0,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
@@ -1021,7 +1022,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const nest=pose.activity==='nest';
     const asked=['walk','rest','sit','down','stretch','eat','chase','idle','stand','sniff'].includes(pose.state)?pose.state:'stand';
     // A long wait standing (e.g. at a crossing) ends with the dog sitting down; Sara settles first.
-    standTime=asked==='stand'&&!pose.standImmediate?standTime+dt:0;
+    standTime=asked==='stand'&&!pose.standImmediate&&!pose.tug?standTime+dt:0;
     const state0=!pose.activity&&!pose.sofa&&asked==='stand'&&standTime>sitAfter?'sit':asked;
     // A dog asleep in its floor nest (clip state 'stand') lies down with folded legs like any other sleeper;
     // left standing, the curl squashed a standing frame into a twisted, stiff-legged pose.
@@ -1161,6 +1162,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(flying&&!pose.jump){targets.bodyZ=.27*Math.cos(Math.PI*flight)-(pose.sofa==='downhill'?.15:0);
       targets.headZ=-targets.bodyZ*.65;}
     if(loaf){targets.headY-=h*.32;targets.headZ-=.22;}
+    // Tug of war is pulled with the whole dog: forepaws set out in front, chest down, weight back.
+    const braced=clamp(Motion.stepSpring(brace,!moving&&!pose.sofa&&(state==='stand'||state==='idle')?clamp(pose.tug||0,0,1):0,dt,9,1),0,1);
+    if(braced>0){
+      targets.bodyZ-=.28*braced;targets.bodyY-=h*.07*braced;targets.headY-=h*.06*braced;targets.headZ+=.2*braced;
+      targets.front+=.8*braced;targets.rear+=.26*braced;
+    }
     const restingState=state==='rest'?'down':state;
     const canFold=['stand','idle','sit','down'].includes(restingState)&&!pose.jump&&!pose.steps&&!pose.feet&&!moving&&!pose.activity;
     if(canFold&&postureState!==restingState&&postureTargets&&!pose.standImmediate){
@@ -1212,13 +1219,14 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       leg.hip.scale.y=1+((1-lift)/Math.cos(theta)-1)*moveBlend;
       // Tuck paws beneath the chest as the spine curls.
       leg.hip.scale.y*=1+(sitStretch[i]-1)*sitAmt;
+      if(leg.front)leg.hip.scale.y*=1+.1*braced;
       if(leg.front)leg.hip.scale.y*=1+.16*poseBlend.elbow;   // the bow's forearms reach out past the chin
       // Lying on the chest the forearms stretch out in front, past the chin.
       if(leg.front)leg.hip.scale.y*=1+(pose.sofa?.12:.3)*folded*(1-roll)*(1-curl)*(1-round);
       // Sitting, the elbows stay close to the ribs.
       if(leg.front)leg.hip.position.z*=1-.16*sitAmt;
       // Belly-up: bend the elbows (paws curled toward the chest) and the hind knees/hocks instead of stiff straight legs.
-      bend(leg,leg.front?folded*(1-roll)+foreGive*.45:folded+roll*1.3+hindGive*.25,leg.front?0:sitAmt,leg.front?roll:0,leg.front?poseBlend.elbow:0);
+      bend(leg,leg.front?folded*(1-roll)+foreGive*.45:folded+roll*1.3+hindGive*.25,leg.front?0:sitAmt*(i===3?1-scratch:1),leg.front?roll:0,leg.front?poseBlend.elbow:0);
       if(crouch)leg.hip.scale.y-=h*.106*load/legLen[i];
       if(flying&&!pose.jump){
         const tuck=smoothstep(.04,.39,flight)*(1-smoothstep(leg.front?.52:.73,leg.front?.86:1,flight));
@@ -1302,14 +1310,19 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     streetLook+=((pose.sofa==='street'?1:0)-streetLook)*(1-Math.exp(-dt*5));
     head.position.y+=streetLook*h*.052;
     head.rotation.z+=streetLook*.18;
-    if(pose.activity==='shake'){
-      const wave=Math.sin(Math.PI*clamp(beat/1.6,0,1))**2;
-      const amp=isSara?.78:1;
-      body.rotation.x+=wave*.15*amp*Math.sin(beat*23-.9);
-      head.rotation.x+=wave*.38*amp*Math.sin(beat*23);
+    // A dog shakes from the nose back: head first, then the shoulders and ribs, the tail and ears last,
+    // three or four times a second with the eyes screwed up.
+    shaking=pose.activity==='shake'?smoothstep(0,.22,beat)*(1-smoothstep(1.1,1.6,beat)):0;
+    shakeTurn=beat*(isSara?23.5:22.5);
+    if(shaking>0){
+      body.rotation.x+=.27*shakeAt(1.15);
+      head.rotation.x+=.54*shakeAt(0);head.rotation.y+=.08*shakeAt(1.6);
+      head.position.y-=h*.045*shaking;
       body.position.z-=h*.405*body.rotation.x;
       for(const {hip} of legs)hip.rotation.x=-body.rotation.x;
-    }else if(pose.activity==='backStretch'){
+      for(const ear of earFlop)ear.ax.v+=dt*260*shakeAt(.9)*ear.side;
+    }
+    if(pose.activity==='backStretch'){
       const arch=Math.sin(Math.PI*clamp(beat/3,0,1))**2;
       body.rotation.z+=.17*arch;
       body.position.y-=h*.048*arch;
@@ -1352,7 +1365,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const tug=Motion.stepSpring(tugShake,pose.tug||0,dt,14,1);
     head.rotation.y+=tug*.38*Math.sin(elapsed*16);
     head.rotation.z+=tug*(.19+.10*Math.sin(elapsed*10));
-    body.position.x-=tug*(2+Math.sin(elapsed*10));
+    // The haul comes in jerks, a little quicker from 瑪吉.
+    body.position.x-=braced*(3+2.2*Math.max(0,Math.sin(elapsed*(isSara?9:10.5))));
     // Chest breathing: the rate rises with excitement, effort and a yawn; the ribcage widens a touch.
     // Keep breathing elevated for a few seconds after a sprint, not a stroll.
     const effort=moving?smoothstep(130,200,speed):0;
@@ -1375,11 +1389,15 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     tailLift-=.38*confidence;
     // Side-lying sleep: the tail extends straight back along the cushion.
     tailLift+=curl*(1.5-tailLift)-lean*1.6-yawnAmt*.12;
+    // Dozing on the chest, the tail goes down too, round beside the flank.
+    tailLift+=doze*(1-round)*(1.5-tailLift);
     // Spring-damped follow-through: the tail lags the body, overshoots a little on a stop and settles.
     tail.rotation.z=Motion.stepSpring(tailZ,tailLift,dt,20,.5);
     tail.rotation.x=Math.sin(elapsed*2.55)*.17;
-    tail.rotation.y=Motion.stepSpring(tailY,wag*(1-curl)-appendageTurn*.12-spineFlex*1.5,dt,expressive?44-13*gallop:58,.5);
+    tail.rotation.y=Motion.stepSpring(tailY,wag*(1-curl)*(1-doze)-appendageTurn*.12-spineFlex*1.5,dt,expressive?44-13*gallop:58,.5);
     body.rotation.y=-turn*.034*moveBlend+spineFlex;
+    tail.rotation.y+=(isSara?-1:1)*1.15*clamp(doze-round,0,1);
+    if(shaking>0){tail.rotation.y+=.62*shakeAt(2.4);tail.rotation.x+=.45*shakeAt(2.9);}
     // The head leads into the turn and the shoulders lean in with speed.
     head.rotation.y+=clamp(turn*(.1*moveBlend+.09),-.34,.34)*(1-curl)-spineFlex*.8;
     body.rotation.x-=turn*.022*clamp(speed/75,0,1)*moveBlend;
@@ -1390,20 +1408,17 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     root.userData.furStep?.posture?.(head,tail,gait,trot,moveBlend*(1-gallop),folded,curl,roll,h,dt,pose,bendTurn,round);
     if(scratch){
-      const tap=Math.sin(elapsed*19);
-      head.rotation.x+=scratch*.32;
-      head.rotation.y-=scratch*.58;
-      head.rotation.z-=scratch*.38;
+      // The head comes down and back to meet the paw; the leg itself is aimed once the body has settled (below).
+      head.rotation.x+=scratch*.42;
+      head.rotation.y-=scratch*.62;
+      head.rotation.z-=scratch*.3;
+      head.position.x-=scratch*length*.13;
+      head.position.y-=scratch*h*.13;
       const paw=legs[3].hip;
-      head.position.x-=scratch*length*.104;
-      head.position.y-=scratch*h*.095;
-      paw.rotation.z+=scratch*(.51+.10*tap);
       paw.children[0].rotation.z*=1-scratch;
       const hockScale=paw.children[0].scale;
       hockScale.x+=(1-hockScale.x)*scratch;
-      hockScale.y+=(1.22-hockScale.y)*scratch;
-      paw.position.z+=scratch*w*.13;
-      paw.position.y+=scratch*h*(.06+.025*tap);
+      hockScale.y+=(1-hockScale.y)*scratch;
     }
     root.userData.yawn=yawnAmt;
     // 瑪吉 reaches first. 莎拉 samples the other cheek on the second breath.
@@ -1617,7 +1632,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     // The seat elevation is already on root. Keep the pads still as the
     // sleeping torso breathes and curls. Use world Y to include parent scaling.
-    if(!moving&&(pose.activity==='backStretch'||pose.activity==='shake'||folded>.001||watching||crouch||flying||impact>0||state==='sit'||sitAmt>.02)){
+    if(!moving&&(braced>.01||pose.activity==='backStretch'||pose.activity==='shake'||folded>.001||watching||crouch||flying||impact>0||state==='sit'||sitAmt>.02)){
       // Settle the chest using only the visible torso, excluding head and legs.
       const support=state==='sit'&&root.userData.sculpt?Math.max(folded*folded,sitAmt):folded*folded;
       if(support>.001){
@@ -1817,7 +1832,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const ear=(pose.reply?.weight||0)*.35+confidence+.45*excite-.6*yawnAmt+.32*body.rotation.x;
     earFold+=(ear-earFold)*(1-Math.exp(-dt*13));
     // The neck turns down with a lowered head, so the shoulders never keep a hump.
-    const neck=clamp((h*(F.headStand-.03)-head.position.y)/(h*.11),0,1)*(1-curl)*(1-roll);
+    const neck=clamp((h*(F.headStand-.03)-head.position.y)/(h*.11),0,1)*(1-curl)*(1-roll)*(1-.55*scratch);
     root.userData.neck=neck;
     const skin=root.userData.neckSkin;
     if(skin&&Math.abs(neck-skin.at)>(neck?.01:0)){bendNeck(skin.geometry,neck);skin.at=neck;}
@@ -1827,7 +1842,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const shut=lick||pant?0:Math.max(curl,doze,Math.min(1,sniffAmt*2),state==='eat'?1:0,state==='down'&&!pose.playMood?folded:0);
     const tongue=Math.max(smoothstep(.3,.7,warm),pant,yawnAmt*.8,lick)*(1-shut);
     root.userData.tongue=tongue;
-    head.userData.flex?.(earFold,Math.max(yawnAmt,pant*(.12+.45*huff),tongue*.16),Math.max(curl,doze,Math.sin(blink*Math.PI/.18)),shut,tongue);
+    head.userData.flex?.(earFold,Math.max(yawnAmt,pant*(.12+.45*huff),tongue*.16),Math.max(curl,doze,shaking,Math.sin(blink*Math.PI/.18)),shut,tongue);
     root.userData.furStep?.(dt,pose);
     if(dt>0) {
       const twitch=curl*Math.pow(Math.max(0,Math.sin(elapsed*.79+seed)),110);
@@ -1837,6 +1852,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // Last, when the hind paws have found the floor.
     for(const leg of legs)if(leg.front)shoulder(leg,sitAmt);
     for(const leg of legs)if(!leg.front)tuckHaunch(leg,folded*(1-roll)*(1-curl)*(1-moveBlend));
+    if(scratch>.001)scratchEar(scratch);
     if(pose.steps)plantSteps(pose);
     finishPosture(pose,dt,canFold);
     if(asleep&&(curl>.9||doze>.9)&&!pose.jump&&!pose.feet){
@@ -2147,6 +2163,21 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
 
   }
+  // The hind paw goes up under the ear on the same side and digs there, five times a second.
+  const scratchAim=new THREE.Vector3(),scratchRest=new THREE.Vector3(),scratchTurn=new THREE.Quaternion();
+  function scratchEar(amount){
+    const {hip}=legs[3],px=w*-.023,long=h*.401;
+    root.updateWorldMatrix(true,false);body.updateWorldMatrix(true,false);head.updateWorldMatrix(false,false);
+    const tap=elapsed*(isSara?31:34);
+    // Under the ear and behind the jaw, in the head's own space.
+    scratchAim.set(length*.045+1.1*Math.sin(tap),h*.02+1.5*Math.cos(tap),w*.3).applyMatrix4(head.matrixWorld);
+    body.worldToLocal(scratchAim).sub(hip.position);
+    const size=clamp(Math.sqrt(Math.max(1,scratchAim.lengthSq()-px*px))/long,.75,1.42);
+    scratchTurn.setFromUnitVectors(scratchRest.set(px,-long*size,0).normalize(),scratchAim.normalize());
+    hip.quaternion.slerp(scratchTurn,amount);
+    hip.scale.y+=(size-hip.scale.y)*amount;
+    hip.updateWorldMatrix(false,true);
+  }
   // Brain marks use the floor plan's coordinates. The rendered room may be
   // centred elsewhere, so convert every mark into the rig's parent space.
   function localMark(mark,origin){
@@ -2257,6 +2288,53 @@ export const DOG_SCULPT = {
   maji: { url: 'assets/dogs/maji-sculpt-v3.glb', length: 59.16, h: 42, w: 24 },
   sara: { url: 'assets/dogs/sara-sculpt-v3.glb', length: 57.75, h: 42, w: 23 },
 };
+// 瑪吉's ears and eye patches are a clear tan in the photos; the sculpt has them almost cream. Only
+// vertices that already carry some tan change, by how much they carry, so the white stays white.
+function deepenTan(mesh) {
+  const g = mesh.geometry, c = g.attributes.color;
+  if (!c) return;
+  const color = g.attributes.color = c.clone();
+  for (let i = 0; i < c.count; i++) {
+    const r = c.getX(i), gr = c.getY(i), b = c.getZ(i);
+    if (r < .2 || gr >= r) continue;   // eyes, nose, mouth and white
+    const t = Math.min(1, Math.max(0, (1 - b / r - .12) / .3));
+    if (t) color.setXYZ(i, r * (1 - .08 * t), gr * (1 - .22 * t), b * (1 - .34 * t));
+  }
+}
+
+// Their tails are full plumes (reference photos), not the smooth tube of the sculpt. Push the surface out
+// along its normals, most in the middle and little at the root and tip, ragged like long hair. The same
+// triangles; vertices split along a seam move together, so no crack opens.
+function featherTail(THREE, mesh, isSara) {
+  if (!mesh.geometry.attributes.normal) return;
+  const g = mesh.geometry = mesh.geometry.clone(), p = g.attributes.position, n = g.attributes.normal;
+  const key = i => `${p.getX(i).toFixed(2)},${p.getY(i).toFixed(2)},${p.getZ(i).toFixed(2)}`, normals = new Map();
+  let long = 1, ahead = 1, high = 1;
+  for (let i = 0; i < p.count; i++) {
+    const k = key(i), sum = normals.get(k) || normals.set(k, new THREE.Vector3()).get(k);
+    sum.x += n.getX(i); sum.y += n.getY(i); sum.z += n.getZ(i);
+    long = Math.max(long, Math.hypot(p.getX(i), p.getY(i), p.getZ(i)));
+    ahead = Math.max(ahead, p.getX(i)); high = Math.max(high, p.getY(i));
+  }
+  // The plume curls forward over the back, so its end is the part furthest ahead.
+  const end = new THREE.Vector3(); let ends = 0;
+  for (let i = 0; i < p.count; i++) if (p.getX(i) > ahead - 1.2 && p.getY(i) > high * .35) {
+    end.x += p.getX(i); end.y += p.getY(i); end.z += p.getZ(i); ends++;
+  }
+  end.divideScalar(ends || 1);
+  const full = isSara ? 1.15 : 1.2, out = new Float32Array(p.count * 3);
+  const ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), s = Math.hypot(x, y, z) / long, d = normals.get(key(i)).normalize();
+    const ragged = Math.sin(x * 2.3 + y * 1.3) * Math.sin(y * 2.1 - z * 1.9);
+    // Full in the middle, then a long even taper to a wisp at the end.
+    const far = Math.hypot(x - end.x, y - end.y, z - end.z), tip = 1 - ease(0, 7, far);
+    const push = full * ease(.08, .42, s) * ease(3, 13, far) * (1 + .5 * ragged) - 1.3 * tip;
+    out.set([x + d.x * push, y + d.y * push, z + d.z * push], 3 * i);
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(out, 3));
+  g.computeBoundingSphere();
+}
 const sculptCache = new Map();
 function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs}) {
   const spec = DOG_SCULPT[isSara ? 'sara' : 'maji'];
@@ -2285,6 +2363,8 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
       if (src.isMesh) { const m = new THREE.Mesh(src.geometry, src.material); m.castShadow = true; holder.add(m); }
       const mesh=holder.children[0];
       if(mesh?.isMesh&&name==='head')head.userData.flex=sculptFace(mesh,isSara);
+      if(mesh?.isMesh&&name==='tail')featherTail(THREE,mesh,isSara);
+      if(mesh?.isMesh&&name==='head'&&!isSara)deepenTan(mesh);
       if(mesh?.isMesh&&root.userData.softCoat)coat(mesh);
       if(mesh?.isMesh&&name==='body'){
         const g=mesh.geometry=mesh.geometry.clone(),a=g.attributes;
