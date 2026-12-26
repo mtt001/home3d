@@ -1,12 +1,13 @@
-// Finishing touches on the sculpted dogs, loaded with their models (dog_rig.js).
+// Finishing touches on the sculpted dogs (dog_rig.js).
 export function dressPart(THREE, mesh, name, isSara) {
+  if (thinCoat()) dropHair(mesh);
   furMaterial(THREE, mesh.material);
+  noHairShadow(THREE, mesh);
   if (name === 'tail') featherTail(THREE, mesh, isSara);
   if (name === 'head' && !isSara) deepenTan(mesh);
 }
 
-// 瑪吉's ears and eye patches are a clear tan in the photos; the sculpt has them almost cream. Only
-// vertices that already carry some tan change, by how much they carry, so the white stays white.
+// 瑪吉's tan is clear in the photos and cream in the sculpt: deepen only what already carries some.
 function deepenTan(mesh) {
   const g = mesh.geometry, c = g.attributes.color;
   if (!c) return;
@@ -53,38 +54,78 @@ function featherTail(THREE, mesh, isSara) {
   g.computeBoundingSphere();
 }
 
-// Strand fur (tools/blender/dog_coat.py): the sculpts carry cards whose texture coordinates fall in four
-// tufts across the left of this atlas; the skin maps to the solid strip on the right. Drawn once, shared.
-let atlas;
-export function strandPixels(width = 320, height = 128) {
-  const alpha = new Float32Array(width * height), shade = new Float32Array(width * height).fill(1);
+// The sculpts (tools/blender/dog_coat.py) carry hair lying on a smooth skin. Where u > .8 the vertex is not a
+// tuft of the atlas, and v says what it is: skin with the lie head to tail (< .25), skin with the lie downward
+// (< .5), plain (< .75: harness, eyes, nose, mouth), single hair.
+
+// A slow device (the same bounds as index.html's softCoat, or ?dogFur=0) draws the skin alone.
+export function thinCoat(win = globalThis.window) {
+  if (!win) return false;
+  const fur = new URLSearchParams(win.location?.search).get('dogFur'), device = win.navigator || {};
+  return fur === '0' || fur === 'low' || (device.hardwareConcurrency || 2) < 6 || (device.deviceMemory ?? 4) < 4;
+}
+export function dropHair(mesh) {
+  const g = mesh.geometry, uv = g.attributes.uv, index = g.index;
+  if (!uv || !index) return;
+  const keep = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i);
+    if (uv.getX(a) > .8 && uv.getY(a) < .75) keep.push(a, index.getX(i + 1), index.getX(i + 2));
+  }
+  mesh.geometry = g.clone();
+  mesh.geometry.setIndex(keep);
+}
+
+// The strand atlas: four tufts across the left three quarters, solid on the right. Drawn once, shared.
+let atlas, lie, depth;
+export function strandPixels(width = 256, height = 128) {
+  const alpha = new Float32Array(width * height);
   let seed = 9;
   const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
-  const tile = width / 5;
-  for (let t = 0; t < 4; t++) for (let k = 0; k < 22; k++) {
+  const tile = width * .1875;
+  for (let t = 0; t < 4; t++) for (let k = 0; k < 20; k++) {
     // Locks of hair: roots spread, ends drawn together and bent, none the same length.
-    const from = tile * (.08 + .84 * random()), drift = tile * (.5 - from / tile) * .55 + tile * .5 * (random() - .5);
+    const from = tile * (.08 + .84 * random()), drift = (tile * .5 - from) * .55 + tile * .5 * (random() - .5);
     const long = .35 + .65 * random(), start = height * .2 * random() * random();
-    const thick = 2.2 + 2.2 * random(), tone = k % 3 ? .95 + .05 * random() : .85 + .08 * random();
+    const thick = 2 + 2 * random();
     for (let y = Math.floor(start); y < height * long; y++) {
-      const u = (y - start) / (height * long - start), half = thick * (1 - .8 * u) / 2 + .25;
+      const u = (y - start) / (height * long - start), half = thick * (1 - .85 * u) / 2 + .2;
       const x = tile * t + from + drift * u * u;
       for (let px = Math.floor(x - half - 1); px <= x + half + 1; px++) {
         const local = px - tile * t;
         if (local < 1 || local > tile - 2) continue;
         const cover = Math.min(1, Math.max(0, half + .5 - Math.abs(px + .5 - x))) * Math.min(1, .25 + (y - start) / 8);
         const i = y * width + px;
-        if (cover > alpha[i]) { alpha[i] = cover; shade[i] = tone * (.91 + .09 * Math.min(1, u * 1.5)); }
+        alpha[i] = Math.max(alpha[i], cover);
       }
     }
   }
-  for (let y = 0; y < height; y++) for (let x = Math.floor(tile * 4); x < width; x++) alpha[y * width + x] = 1;
-  const data = new Uint8Array(width * height * 4);
-  for (let i = 0; i < alpha.length; i++) {
-    const c = Math.round(shade[i] * 255);
-    data.set([c, c, c, Math.round(alpha[i] * 255)], 4 * i);
-  }
+  for (let y = 0; y < height; y++) for (let x = Math.floor(width * .78); x < width; x++) alpha[y * width + x] = 1;
+  // Colour comes from the vertices alone: a card is the colour of the coat under it.
+  const data = new Uint8Array(width * height * 4).fill(255);
+  for (let i = 0; i < alpha.length; i++) data[4 * i + 3] = Math.round(alpha[i] * 255);
   return { data, width, height };
+}
+
+// The lie of the coat: short strokes along u, light and dark around the middle grey, tiling both ways.
+export function liePixels(size = 256) {
+  const value = new Float32Array(size * size).fill(.5);
+  let seed = 31;
+  const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+  for (let k = 0; k < 1500; k++) {
+    const x = random() * size, y = random() * size, long = 26 + 50 * random(), tone = k % 2 ? 1 : 0;
+    const slope = (random() - .5) * .25, thick = 1.5 + 2 * random();
+    for (let s = 0; s < long; s++) {
+      const u = s / long, half = thick * Math.sin(Math.PI * (.08 + .84 * u)) / 2, cy = y + slope * s;
+      for (let py = Math.floor(cy - half); py <= cy + half; py++) {
+        const i = ((py % size + size) % size) * size + (Math.floor(x + s) % size);
+        value[i] += (tone - value[i]) * .75;
+      }
+    }
+  }
+  const data = new Uint8Array(size * size * 4).fill(255);
+  for (let i = 0; i < value.length; i++) data.fill(Math.round(value[i] * 255), 4 * i, 4 * i + 3);
+  return { data, width: size, height: size };
 }
 
 // Plain mipmaps thin the strands away with distance; each level keeps the share of pixels that pass.
@@ -115,27 +156,73 @@ function mipmaps(base, cut) {
   return levels;
 }
 
+function textures(THREE) {
+  if (atlas) return;
+  const base = strandPixels();
+  atlas = new THREE.DataTexture(base.data, base.width, base.height);
+  atlas.mipmaps = mipmaps(base, .4);
+  atlas.generateMipmaps = false;
+  const grain = liePixels();
+  lie = new THREE.DataTexture(grain.data, grain.width, grain.height);
+  lie.wrapS = lie.wrapT = THREE.RepeatWrapping;
+  lie.generateMipmaps = true;
+  for (const texture of [atlas, lie]) {
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.anisotropy = 4;
+    texture.needsUpdate = true;
+  }
+}
+
 function furMaterial(THREE, material) {
   if (!material?.isMeshStandardMaterial || material.map) return;
-  if (!atlas) {
-    const base = strandPixels();
-    atlas = new THREE.DataTexture(base.data, base.width, base.height);
-    atlas.mipmaps = mipmaps(base, .4);
-    atlas.generateMipmaps = false;
-    atlas.magFilter = THREE.LinearFilter;
-    atlas.minFilter = THREE.LinearMipmapLinearFilter;
-    atlas.anisotropy = 4;
-    atlas.needsUpdate = true;
-  }
+  textures(THREE);
   material.map = atlas;
   material.alphaTest = .4;
   material.alphaToCoverage = true;   // soft edges under multisampling, nothing sorted
   material.side = THREE.DoubleSide;
-  // A card seen from behind is lit like the coat it lies on, not like the underside of a sheet.
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
-      '#include <normal_fragment_begin>\nnormal *= faceDirection;');
+    shader.uniforms.dogLie = { value: lie };
+    shader.vertexShader = 'varying vec3 dogAt, dogOut;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\ndogAt = position; dogOut = objectNormal;');
+    shader.fragmentShader = 'uniform sampler2D dogLie; varying vec3 dogAt, dogOut;\n' + shader.fragmentShader
+      // About 8 cm to a tile, streaks running head to tail on body and head, downward on legs and tail.
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float dogGrain = .5;
+        if (vMapUv.x > .8 && vMapUv.y < .5) {
+          vec3 w = dogOut * dogOut / max(dot(dogOut, dogOut), 1e-4), q = dogAt * .125;
+          dogGrain = vMapUv.y < .25
+            ? texture2D(dogLie, q.xy).r * w.z + texture2D(dogLie, q.xz).r * w.y + texture2D(dogLie, q.yz).r * w.x
+            : texture2D(dogLie, q.yx).r * w.z + texture2D(dogLie, q.yz).r * w.x + texture2D(dogLie, q.xz).r * w.y;
+          diffuseColor.rgb *= 1. + (dogGrain - .5) * .12;
+        }`)
+      // A card seen from behind is lit like the coat it lies on, not like the underside of a sheet.
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+          vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+          float det = dot(sx, r1);
+          vec3 grad = sign(det) * (dFdx(dogGrain) * r1 + dFdy(dogGrain) * r2) * .045;
+          normal = normalize(abs(det) * normal - grad);
+        }`);
   };
   material.customProgramCacheKey = () => 'dog-strand-fur';
   material.needsUpdate = true;
+}
+
+// Hair lies on the coat and would only speckle it with its own shadow.
+function noHairShadow(THREE, mesh) {
+  if (!mesh.geometry.attributes.uv) return;
+  if (!depth) {
+    depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+    depth.onBeforeCompile = shader => {
+      shader.vertexShader = 'varying vec2 dogKind;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\ndogKind = uv;');
+      shader.fragmentShader = 'varying vec2 dogKind;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>',
+        '#include <clipping_planes_fragment>\nif (dogKind.x < .8 || dogKind.y > .75) discard;');
+    };
+    depth.customProgramCacheKey = () => 'dog-hairless-shadow';
+  }
+  mesh.customDepthMaterial = depth;
 }

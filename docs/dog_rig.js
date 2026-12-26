@@ -2170,7 +2170,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     root.updateWorldMatrix(true,false);body.updateWorldMatrix(true,false);head.updateWorldMatrix(false,false);
     const tap=elapsed*(isSara?31:34);
     // Under the ear and behind the jaw, in the head's own space.
-    scratchAim.set(length*.045+1.1*Math.sin(tap),h*.02+(isSara?1.25:1.5)*Math.cos(tap),w*.3).applyMatrix4(head.matrixWorld);
+    scratchAim.set(length*.045+1.1*Math.sin(tap),h*.02+(isSara?1.15:1.5)*Math.cos(tap),w*.3).applyMatrix4(head.matrixWorld);
     body.worldToLocal(scratchAim).sub(hip.position);
     const size=clamp(Math.sqrt(Math.max(1,scratchAim.lengthSq()-px*px))/long,.75,1.42);
     scratchTurn.setFromUnitVectors(scratchRest.set(px,-long*size,0).normalize(),scratchAim.normalize());

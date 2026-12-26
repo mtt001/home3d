@@ -6,7 +6,7 @@
 # strip. Cards carry the surface normal, so they light like the coat under them. Names and origins are kept.
 # Coordinates here are Blender's: x forward, y sideways, z up, centimetres.
 import bpy, sys, math, random
-from mathutils import Vector, noise, kdtree
+from mathutils import Vector, Matrix, noise, kdtree
 
 SRC, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 # Triangles per dog. v3 drew 17,088 / 17,608 with the runtime fins that these cards replace; 578 of the
@@ -218,51 +218,83 @@ def surface_samples(shells, weight, count, rng, spacing):
         out.append((p, nn, col))
     return out
 
-# The strand atlas: four tufts across 0..0.8 of u; the skin takes the solid strip beyond.
-SOLID = (.93, .5)
+# The atlas: four tufts across 0..0.75 of u; u = .9 is solid. There v says what the vertex is, for the
+# shader in docs/dog_looks.js: skin with the lie head to tail, skin with the lie downward, harness, hair.
+ALONG, DOWN, HARNESS, HAIR = (.9, .125), (.9, .375), (.9, .625), (.9, .875)
 
 class Cards:
-    """Two-quad strips that lie along the coat: root, a slightly lifted middle and the hair ends."""
+    """Hair lying on the coat. Every vertex takes the skin's normal and colour under the root, so only the
+    edges of the strands show against it."""
     def __init__(s):
         s.v, s.c, s.f, s.nn, s.uv = [], [], [], [], []
+    def _put(s, points, n, col, tip, uvs, tris):
+        base = len(s.v)
+        s.v += points
+        s.c += [col] * (len(points) - tip[0]) + [tip[1]] * tip[0]
+        s.nn += [n] * len(points)
+        s.uv += uvs
+        for t in tris:
+            a, b, c = (points[i] for i in t)
+            if (b - a).cross(c - a).dot(n) < 0:
+                t = [t[0], t[2], t[1]]
+            s.f.append([base + i for i in t])
     def add(s, p, n, flow, col, length, width, lift, rng, floor=None):
+        """Two quads carrying a tuft of the atlas."""
         f = (flow + V((rng.uniform(-.2, .2), rng.uniform(-.2, .2), rng.uniform(-.15, .15)))).normalized()
         side = n.cross(f)
         if side.length < 1e-4:
             side = f.orthogonal()
         side.normalize()
-        tone = rng.uniform(.9, 1.05)
-        col = tuple(min(1, x * tone) for x in col)
-        u = rng.randrange(4) * .2
-        base = len(s.v)
-        for k, (along, up, wide) in enumerate(((0, -.06, 1.0), (.55, lift, 1.0), (1, lift * 1.15, .8))):
+        length *= rng.uniform(.75, 1.25)
+        tone = rng.uniform(.94, 1.06)
+        u = rng.randrange(4) * .1875
+        points, uvs = [], []
+        for k, (along, up, wide) in enumerate(((0, .03, 1.0), (.55, lift, 1.0), (1, lift * 1.15, .85))):
             q = p + f * length * along + n * (up * length if k else up)
-            for e, du in ((-1, .004), (1, .196)):
+            for e, du in ((-1, .004), (1, .184)):
                 c = q + side * e * width * wide * .5
                 if floor is not None and c.z < floor:
                     c.z = floor
-                s.v.append(c)
-                s.c.append(col)
-                s.nn.append(n)
-                s.uv.append((u + du, along * .996 + .002))
-        for tri in ([0, 1, 3], [0, 3, 2], [2, 3, 5], [2, 5, 4]):
-            s.f.append([base + i for i in tri])
+                points.append(c)
+                uvs.append((u + du, along * .996 + .002))
+        s._put(points, n, col, (2, tuple(min(1, x * tone) for x in col)), uvs,
+               ([0, 1, 3], [0, 3, 2], [2, 3, 5], [2, 5, 4]))
+    def strand(s, p, n, d, col, length, width, lift, rng):
+        """One pointed hair that stands clear of the skin and hangs a little at its end."""
+        side = d.cross(n)
+        if side.length < 1e-4:
+            side = d.orthogonal()
+        side.normalize()
+        root = p + n * .03
+        m = root + d * length * .5 + n * length * lift
+        end = root + d * length + n * length * lift * .9 - V((0, 0, .08 * length))
+        s._put([root - side * width * .5, root + side * width * .5, m - side * width * .34, m + side * width * .34, end],
+               n, col, (1, tuple(min(1, x * rng.uniform(.95, 1.06)) for x in col)), [HAIR] * 5,
+               ([0, 1, 3], [0, 3, 2], [2, 3, 4]))
+    def clump(s, p, n, d, col, length, rng, lift=.12, width=.3):
+        """Three hairs from nearly one root: lengths differ by 40 %, directions by 20 degrees."""
+        for i in range(3):
+            turn = Matrix.Rotation(math.radians(rng.uniform(-20, 20)), 3, n)
+            dd = turn @ d
+            q = p + V((rng.uniform(-.25, .25), rng.uniform(-.25, .25), rng.uniform(-.2, .2)))
+            s.strand(q, n, dd.normalized(), col, length * rng.uniform(.6, 1.4), width * rng.uniform(.8, 1.15), lift, rng)
 
-def build(obj, shells, cards):
-    verts, cols, faces, normals = [], [], [], []
-    for s in shells:
+def build(obj, shells, kinds, cards):
+    verts, cols, faces, normals, uvs = [], [], [], [], []
+    for s, kind in zip(shells, kinds):
         base = len(verts)
         n = s.normals()
         verts += s.v
         cols += s.c
         normals += n
+        uvs += [kind] * len(s.v)
         faces += [[base + i for i in f] for f in s.f]
     base = len(verts)
     verts += cards.v
     cols += cards.c
     normals += cards.nn
+    uvs += cards.uv
     faces += [[base + i for i in f] for f in cards.f]
-    uvs = [SOLID] * (len(verts) - len(cards.v)) + cards.uv
     old = obj.data
     me = bpy.data.meshes.new(obj.name)
     me.from_pydata(verts, [], faces)
@@ -382,6 +414,9 @@ def run(who):
     subdivide(body)
     body = decimate(body, 2200)
     relief('body', body, origin['body'], free)
+    # Decimating drew the flanks in; put them back where a hand holding her expects them.
+    n = body.normals()
+    body.v = [p + n[i] * .3 * free(p + origin['body']) * smooth(.3, .8, abs(n[i].y)) for i, p in enumerate(body.v)]
 
     # ---- tail
     tail = data['tail'][0]
@@ -406,6 +441,10 @@ def run(who):
         shape_leg(name, s)
         s = decimate(s, 800)
         relief(name, s, origin[name], lambda w: smooth(2.5, 6, w.z))
+        if name.startswith('front'):
+            # A full forearm: a hand holding her on his lap rests against it.
+            n = s.normals()
+            s.v = [p + n[i] * .45 * smooth(3, 6, (p + origin[name]).z) for i, p in enumerate(s.v)]
         legs[name] = s
 
     # ---- head: no thin plates or shards (every 12 and 18 triangle piece), a shorter, broader muzzle,
@@ -495,46 +534,34 @@ def run(who):
     headskin = Skin([(head_o, s) for s in [skin] + ears])
     bodyskin = Skin([(origin['body'], body)])
 
-    def draped(shell_skin, w, f, col):
-        """Hair is rooted a little upstream of where it shows: patch borders turn into hairs over white."""
-        q = shell_skin.near(w - f * rng.uniform(0, 1.3))
-        return q[2] if rng.random() < .7 else col
-
     hk = cards['head']
     skin.normals()
     local = Skin([(V((0, 0, 0)), skin)])
     def on_skin(q):
         p, n, c, _ = local.near(q)
         return p, n, c
-    white = (.93, .91, .86)
+    def unit(x, y, z):
+        return V((x, y, z)).normalized()
     for sy in (-1, 1):
         # Shaggy brows.
-        for j in range(16):
-            t = j / 15
-            p, n, col = on_skin(V((10.8 - 1.7 * t, sy * (2.3 + 3.6 * t), eye_z + 2.0 + .4 * math.sin(t * 3.1) + rng.uniform(-.3, .3))))
-            hk.add(p, n, V((.7, sy * (.2 + .7 * t), -.05)), mix(col, (.85, .74, .56) if not sara else (.6, .42, .26), .35),
-                   rng.uniform(1.5, 2.3), .9, .16, rng)
-        # A thick front to the moustache: it hangs over the lip line under the nose.
-        for j in range(34):
-            p, n, col = on_skin(V((rng.uniform(13.2, 15.8), sy * rng.uniform(.2, 2.8), mouth + rng.uniform(.5, 1.8))))
-            hk.add(p + n * .35, V((1, sy * .35, .1)).normalized(), V((-.12, sy * .25, -1)), mix(col, white, .7),
-                   rng.uniform(2.0, 2.9), 1.35, .1, rng)
-        # Moustache: from the bridge and the sides of the muzzle down past the lips.
-        for j in range(46):
-            t = rng.random()
-            x = 11.6 + 3.9 * t
-            p, n, col = on_skin(V((x, sy * rng.uniform(.9, 3.6), mouth + rng.uniform(.5, 2.2))))
-            hk.add(p + n * .15, n, V((.05 - .45 * (1 - t), sy * .45, -1)), mix(col, white, .65),
-                   rng.uniform(2.0, 3.3), 1.25, .14, rng)
-        # Over the front of the lower lip too, so the chin is hair and not a smooth roll.
-        for j in range(14):
-            p, n, col = on_skin(V((rng.uniform(13.2, 16), sy * rng.uniform(.2, 2.4), mouth - rng.uniform(.6, 1.4))))
-            hk.add(p + n * .2, n, V((.1, sy * .2, -1)), mix(col, white, .7), rng.uniform(1.4, 2.3), 1.2, .1, rng)
-        # Beard under the chin.
+        for j in range(11):
+            t = j / 10
+            p, n, col = on_skin(V((10.8 - 1.7 * t, sy * (2.3 + 3.6 * t), eye_z + 1.9 + .4 * math.sin(t * 3.1) + rng.uniform(-.3, .3))))
+            hk.clump(p, n, unit(.75, sy * (.25 + .7 * t), -.15), col, 1.6, rng, lift=.14)
+        # Short layer: all over the sides of the muzzle, from well above the lip.
+        for j in range(38):
+            x = rng.uniform(11.2, 16.2)
+            p, n, col = on_skin(V((x, sy * rng.uniform(.8, 3.8), mouth + rng.uniform(.5, 2.6))))
+            hk.clump(p, n, unit(-.45, sy * .35, -.8), col, 1.5, rng, lift=.1, width=.26)
+        # The moustache over the lip line, under the nose and along the sides.
         for j in range(30):
-            t = rng.random()
-            p, n, col = on_skin(V((10.8 + 4.2 * t, sy * rng.uniform(.2, 2.8), mouth - 3)))
-            hk.add(p, n, V((-.25, sy * .2, -1)), mix(col, white, .7), rng.uniform(1.8, 3.0), 1.2, .08, rng)
+            x = rng.uniform(12.0, 16.4)
+            p, n, col = on_skin(V((x, sy * rng.uniform(.2, 3.2), mouth + rng.uniform(.2, 1.2))))
+            hk.clump(p + n * .2, n, unit(-.15, sy * .4, -1), col, 2.5, rng, lift=.2, width=.32)
+        # Long layer below the chin.
+        for j in range(24):
+            p, n, col = on_skin(V((rng.uniform(11, 15.6), sy * rng.uniform(.2, 2.6), mouth - rng.uniform(1.2, 3))))
+            hk.clump(p, n, unit(-.3, sy * .2, -1), col, 2.7, rng, lift=.1, width=.32)
 
     def head_weight(w, n):
         q = w - head_o
@@ -561,21 +588,27 @@ def run(who):
         p = w - origin['body']
         cards['body'].add(p, n, flow_at('body', p, n), col, rng.uniform(2.2, 3.2), 1.15, .1, rng)
 
-    ear_cards = 75
-    for p, n, col in surface_samples([(head_o, e) for e in ears], lambda w, n: 1.0, ear_cards, rng, .4):
-        hk.add(p, n, V((.25, 0, -1)), col, rng.uniform(1.0, 1.9), .8, .1, rng)
-    for p, n, col in surface_samples([(head_o, skin)], head_weight, 420, rng, .48):
+    # The ears: soft along the lower edge and over the fold.
+    for e in ears:
+        lo, hi = e.span()
+        def ear_weight(w, n, low=(lo + head_o).z, high=(hi + head_o).z):
+            h = (w.z - low) / (high - low)
+            return (1 - smooth(.15, .45, h)) * 1.6 + smooth(.72, .9, h) + .04
+        for p, n, col in surface_samples([(head_o, e)], ear_weight, 42, rng, .3):
+            low = (p.z - lo.z) / (hi.z - lo.z) < .55
+            f = V((.2, 0, -1)) if low else V((.7, 0, -.5))
+            f = (f - n * f.dot(n)).normalized()
+            hk.add(p, n, f, col, rng.uniform(.9, 1.6), .65, .14, rng)
+    for p, n, col in surface_samples([(head_o, skin)], head_weight, 330, rng, .5):
         muzzle = p.x > 10.5
-        f = head_flow(p, n)
-        tone = draped(headskin, p + head_o, f, col)
-        hk.add(p, n, f, tone, rng.uniform(1.0, 1.5) if muzzle else rng.uniform(1.2, 2.0), .85 if muzzle else 1.0,
-               rng.uniform(.04, .12), rng)
+        hk.add(p, n, head_flow(p, n), col, rng.uniform(1.0, 1.5) if muzzle else rng.uniform(1.2, 2.0),
+               .8 if muzzle else .95, rng.uniform(.05, .13), rng)
 
     # ---- body, legs and tail take what is left of the budget.
     fixed = len(body.f) + sum(len(s.f) for s in harness) + len(tail.f) + sum(len(s.f) for s in legs.values()) \
         + sum(len(s.f) for s in head)
     used = sum(len(c.f) for c in cards.values())
-    room = (BUDGET[who] - fixed - used) // 4
+    room = max(0, BUDGET[who] - fixed - used) // 4
     n_legs, n_tail = int(room * .28), int(room * .12)
     n_body = room - n_legs - n_tail
 
@@ -585,13 +618,18 @@ def run(who):
         belly = smooth(.15, .7, -n.z)
         return max(chest, rump, belly)
 
-    bshell = [(origin['body'], body)]
-    for p, n, col in surface_samples(bshell, lambda w, n: (.8 + 1.2 * long_at(w, n)) if free(w) > .6 else 0, n_body, rng, .7):
-        w = p + origin['body']
-        long = long_at(w, n)
-        f = flow_at('body', p, n)
-        cards['body'].add(p, n, f, draped(bodyskin, w, f, col), rng.uniform(1.8, 2.6) + 1.4 * long, 1.25,
-                          rng.uniform(.1, .2) + .07 * long, rng)
+    def outline(w, n):
+        """Chest, belly line, rump and the backs of the thighs: where hair breaks the silhouette."""
+        chest = smooth(6, 14, w.x) * (1 - smooth(29, 33, w.z))
+        belly = smooth(.2, .65, -n.z)
+        rump = smooth(12, 18, -w.x)
+        ridge = smooth(.85, .97, n.z) * .25
+        return .08 + 2.2 * max(chest, belly, rump) + ridge
+    for p, n, col in surface_samples([(origin['body'], body)], lambda w, n: outline(w, n) if free(w) > .6 else 0,
+                                     n_body, rng, .55):
+        long = long_at(p + origin['body'], n)
+        cards['body'].add(p, n, flow_at('body', p, n), col, rng.uniform(1.6, 2.4) + 1.3 * long, 1.1,
+                          rng.uniform(.14, .24) + .08 * long, rng)
 
     for name, s in legs.items():
         rear = name.startswith('rear')
@@ -599,28 +637,40 @@ def run(who):
             q = w - o
             if q.z > 1 or q.z < -15.8:
                 return 0
+            behind = smooth(.35, .85, -n.x)
             if q.z < -12.5:
-                return 2.6   # feathered feet
-            return 1.0 + (1.2 * smooth(.1, .8, -n.x) if rear else 0)
-        for p, n, col in surface_samples([(origin[name], s)], leg_weight, n_legs // 4, rng, .55):
+                return 1.0 + 1.6 * smooth(.3, .8, max(abs(n.x), abs(n.y)))   # the edges of the feet
+            if rear:
+                return .15 + 2.4 * behind * smooth(-11, -6, q.z)
+            return .15 + 2.4 * behind * smooth(-9, -4, q.z)                  # elbows
+        for p, n, col in surface_samples([(origin[name], s)], leg_weight, n_legs // 4, rng, .5):
             foot = p.z < -12.5
-            back = rear and n.x < -.25 and p.z > -10
-            f = V((.55, 0, -1)) if foot else V((-.12 if rear else 0, 0, -1))
+            back = not foot and n.x < -.25
+            f = V((.55, 0, -1)) if foot else V((-.35 if back else 0, 0, -1))
             f = (f - n * f.dot(n)).normalized()
-            cards[name].add(p, n, f, col, rng.uniform(1.0, 1.5) if foot else rng.uniform(1.5, 2.3) + (1.0 if back else 0),
-                            1.0 if foot else .95, rng.uniform(.1, .18), rng, floor=-16.6)
+            cards[name].add(p, n, f, col, rng.uniform(.9, 1.4) if foot else rng.uniform(1.5, 2.3) + (.8 if back else 0),
+                            .95, rng.uniform(.12, .22), rng, floor=-15.9)
 
     for p, n, col in surface_samples([(origin['tail'], tail)], lambda w, n: .6 + 1.6 * smooth(0, .7, -n.x), n_tail, rng, .5):
-        cards['tail'].add(p, n, flow_at('tail', p, n), col, rng.uniform(2.3, 3.9), 1.15, rng.uniform(.14, .3), rng)
+        cards['tail'].add(p, n, flow_at('tail', p, n), col, rng.uniform(2.3, 3.9), 1.1, rng.uniform(.14, .3), rng)
 
     total = 0
     out = {'body': [body] + harness, 'head': head, 'tail': [tail]}
     for name in PARTS:
-        total += build(objs[name], out.get(name) or [legs[name]], cards[name])
+        shells = out.get(name) or [legs[name]]
+        if name == 'body':
+            kinds = [ALONG] + [HARNESS] * len(harness)
+        elif name == 'head':
+            # Eyes, nose, mouth and tongue are not coat.
+            kinds = [ALONG if s is skin or s in ears else HARNESS for s in shells]
+        else:
+            kinds = [DOWN] * len(shells)
+        total += build(objs[name], shells, kinds, cards[name])
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/{who}-sculpt-v4.glb', export_format='GLB', export_yup=True,
                               export_normals=True, export_texcoords=True, export_animations=False,
-                              export_vertex_color='ACTIVE', export_all_vertex_colors=False)
-    print('COUNT', who, 'triangles', total, 'cards', sum(len(c.f) for c in cards.values()) // 4)
+                              export_vertex_color='MATERIAL', export_all_vertex_colors=False)
+    hair = sum(len(c.f) for c in cards.values())
+    print('COUNT', who, 'triangles', total, 'hair', hair, 'skin and harness', total - hair)
 
 for who in ('maji', 'sara'):
     run(who)

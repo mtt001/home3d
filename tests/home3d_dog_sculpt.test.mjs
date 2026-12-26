@@ -30,7 +30,8 @@ for (const [dog, spec] of Object.entries(DOG_SCULPT)) {
       const acc = g.accessors[pr.indices ?? pr.attributes.POSITION];
       tris += acc.count / 3;
     }
-    assert.ok(tris <= 14000, `${dog} sculpt has ${tris} triangles (cap 14000)`);
+    // The hair that was 4,750 runtime fin triangles is in the file now; a slow device drops it (dog_looks.js).
+    assert.ok(tris <= 19500, `${dog} sculpt has ${tris} triangles (cap 19500)`);
     assert.ok((g.materials || []).length <= 4, 'at most 4 materials');
     assert.ok(!(g.skins || []).length, 'rigid parts only: the procedural rig drives the motion');
     for (const im of g.images || []) assert.ok(im.bufferView !== undefined, 'textures embedded, no external files');

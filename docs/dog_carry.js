@@ -317,7 +317,7 @@ export function createCarry(ctx){
     if(k>0){
       palm(s.palml,cl);palm(s.palmr,cr);
       mid.addVectors(cl,cr).multiplyScalar(.5);
-      const hx=mid.x+cx,hz=mid.z+cy,hy=Math.max(0,mid.y+.6);
+      const hx=mid.x+cx,hz=mid.z+cy,hy=Math.max(0,mid.y+.3);
       // From the floor into his hands over the first part of the lift, and back at the end.
       const w=ramp(k*4);
       dog.x=lerp(phase==='rise'?from.x:dog.x,hx,w);dog.z=lerp(phase==='rise'?from.z:dog.z,hz,w);dog.y=hy*w;
