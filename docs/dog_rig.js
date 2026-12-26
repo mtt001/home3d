@@ -2142,22 +2142,28 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   }
   // A change of posture may solve the legs differently from one frame to the next (a move ends, or is
   // interrupted). The difference is carried over and fades out, so that no leg jumps.
-  const legCarry=legs.map(()=>({p:new THREE.Vector3(),s:0,q:new THREE.Quaternion(),lp:new THREE.Vector3(),ls:1,lq:new THREE.Quaternion(),t:1}));
+  const legCarry=legs.map(()=>({p:new THREE.Vector3(),s:0,q:new THREE.Quaternion(),lp:new THREE.Vector3(),ls:1,raw:0,lq:new THREE.Quaternion(),t:1}));
   let carryKey=null,carryReady=false;
   const noTurn=new THREE.Quaternion(),turnBack=new THREE.Quaternion();
   function carryLeg(i,changed,dt){
     const c=legCarry[i],hip=legs[i].hip;
+    // The elbow folds and stretches at a dog's pace, counted without what is carried over.
+    if(postureFeet?.lower&&!changed&&c.raw&&legs[i].front)hip.scale.y=clamp(hip.scale.y,c.raw-7*dt,c.raw+5.5*dt);
+    c.raw=hip.scale.y;
     if(changed){
       c.p.copy(c.lp).sub(hip.position);c.s=c.ls-hip.scale.y;
       c.q.copy(c.lq).multiply(turnBack.copy(hip.quaternion).invert());c.t=0;
     }
-    // The elbow folds and stretches at a dog's pace.
-    if(postureFeet?.lower&&!changed&&legs[i].front)hip.scale.y=clamp(hip.scale.y,c.ls-7*dt,c.ls+5.5*dt);
     if(c.t<1){
       c.t=Math.min(1,c.t+dt/.3);
       const k=1-c.t*c.t*(3-2*c.t);
       hip.position.addScaledVector(c.p,k);hip.scale.y+=c.s*k;
       hip.quaternion.premultiply(turnBack.copy(noTurn).slerp(c.q,k));
+    }
+    if(c.t<1){
+      hip.updateWorldMatrix(true,true);
+      const under=root.matrixWorld.elements[13]-.1-minLegY(hip);
+      if(under>0)hip.position.y+=under;
     }
     c.lp.copy(hip.position);c.ls=hip.scale.y;c.lq.copy(hip.quaternion);
   }
@@ -2166,7 +2172,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const changed=carryReady&&key!==undefined&&key!==carryKey&&!!(key||carryKey);
     const broken=!!carryKey;   // set off walking in the middle of a move
     carryReady=key!==undefined;carryKey=key;
-    if(!carryReady)for(const c of legCarry)c.t=1;
+    if(!carryReady)for(const c of legCarry){c.t=1;c.raw=0;}
     else if(!canFold)for(let i=0;i<4;i++){if(!changed||broken&&legs[i].front)carryLeg(i,changed,dt);else legCarry[i].t=1;}
     if(!canFold||pose.standImmediate||curl>.03||root.position.y>1&&!pose.sofa){
       posturePads.fill(null);postureFeet=null;return;
@@ -2224,8 +2230,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       }
       if(carryReady){
         carryLeg(i,changed,dt);hip.updateWorldMatrix(false,true);
-        const under=legCarry[i].t<1?floor-.3-minLegY(hip):0;
-        if(under>0){hip.position.y+=under;hip.updateWorldMatrix(false,true);}
         natural=point();
       }
       else if(postureFeet){hip.updateWorldMatrix(false,true);natural=point();}

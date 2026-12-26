@@ -212,7 +212,8 @@ test('瑪吉 has clear tan markings; white, eyes and 莎拉 are as sculpted',{sk
 test('lying down and getting up, also interrupted, no foreleg jumps from one frame to the next',{skip},async()=>{
   // [postures with the seconds each is held, limit in cm per frame]; before the carry-over: up to 7.9
   const plans=[[['stand',2],['down',2.2]],[['sit',2],['down',2.2]],[['down',2],['stand',2]],[['stand',2],['down',.3],['stand',1.5]],
-    [['stand',2],['down',.8],['stand',1.5]],[['down',2],['stand',.2],['down',2.2]],[['stand',2],['down',.5],['sit',1.5]]];
+    [['stand',2],['down',.8],['stand',1.5]],[['down',2],['stand',.2],['down',2.2]],[['stand',2],['down',.5],['sit',1.5]],
+    [['down',2],['sit',.03],['down',1.5]],[['down',2],['sit',.05],['down',1.5]],[['down',2],['sit',.1],['down',1.5]]];
   for(const [id,file] of DOGS)for(const plan of plans){
     const rig=await load(id,file),v=new rig.T.Vector3();let last=null,most=0;
     for(const [k,[state,seconds]] of plan.entries())for(let i=0;i<Math.round(seconds*60);i++){
@@ -223,6 +224,8 @@ test('lying down and getting up, also interrupted, no foreleg jumps from one fra
       if(k&&last)for(let j=0;j<now.length;j+=3)most=Math.max(most,Math.hypot(now[j]-last[j],now[j+1]-last[j+1],now[j+2]-last[j+2]));
       last=now;
     }
+    const scale=rig.part('front-near-hip').scale.y;for(let i=0;i<60;i++)rig.update(0,{state:'down',x:0,y:0,heading:0,speed:0,actionTime:1});
+    assert.ok(Math.abs(rig.part('front-near-hip').scale.y-scale)<.6,`${id} the leg keeps its length while the clock stands still`);
     assert.ok(most<2.8,`${id} ${plan.map(p=>p.join(' ')).join(' > ')}: ${most.toFixed(1)} cm in a frame`);
   }
 });
