@@ -207,7 +207,7 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     const h=.52*Math.sqrt(Math.max(0,1-t*t));
     const fringe=0;
     const n=[.85,.08,t*.45];
-    put([x-1.45,y+1.35+fringe,z],n,[.25,.14,.10]);
+    put([x-1.45,y+1.35+fringe,z],n,[.18,.09,.065]);
     put([x,y+.10+fringe,z],n,[.058,.026,.020]);
     put([x+.025,y-h*.42,z],n,[.10,.037,.029]);
     const tongue=1-Math.min(1,Math.abs(t)*2.4);
@@ -233,8 +233,8 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     for(let j=0;j<33;j++)for(let k=0;k<5;k++){
       const i=mouthStart+j*5+k, r=(j*5+k)*3;
       const lower=[0,0,.28,.78,1][k], mid=1-Math.abs(j/16-1);
-      const x=mouthRest[r]+.30*out*mid*lower;
-      const y=mouthRest[r+1]+lower*(.32*shut-1.35*open);
+      const x=mouthRest[r]+out*mid*(.30*lower-.65*(1-lower));
+      const y=mouthRest[r+1]+lower*(.32*shut-1.35*open)+(sara?.22:0)*out*mid*lower;
       pos.setXYZ(i,x*(1-tuck)+10*tuck,y*(1-tuck),mouthRest[r+2]*(1-tuck));
     }
     pos.needsUpdate=true;

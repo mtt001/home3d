@@ -46,7 +46,7 @@ function shade(mesh,kind,uniforms){
         vec2 chin=transformed.xy-vec2(11.,mouthY);
         transformed.xy=vec2(11.,mouthY)+mat2(cos(open),sin(open),-sin(open),cos(open))*chin;`);
       s.fragmentShader='uniform float gape,eyeY,eyeBlink,mouthShut;varying float vLower,vLip;\n'+s.fragmentShader.replace('#include <roughnessmap_fragment>',`
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.10,.07),.85*vLip*(1.-mouthShut));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.10,.07),vLip*(.85-.55*mouthShut));
         if(gape>.05&&vLower>.04&&vLower<.96&&diffuseColor.r<.45)diffuseColor.rgb=vec3(.035,.012,.014);
         #include <roughnessmap_fragment>
         float dark=1.-smoothstep(.048,.092,max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b));
