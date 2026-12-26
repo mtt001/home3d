@@ -20,7 +20,7 @@ export function createCarry(ctx){
   let phase='idle',age=0,clock=0,id='狗-1',token=null,other=null,ticket=null,halt=null,goal=null,spot=null,yaw=0;
   let lap=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,lowerAsked=false,stepped=false;
   const L=new T.Vector3(),R=new T.Vector3(),cl=new T.Vector3(),cr=new T.Vector3(),tmp=new T.Vector3(),mid=new T.Vector3(),sr=new T.Vector3(),sl=new T.Vector3();
-  const left={side:'L',target:L,weight:0,style:'cup'},right={side:'R',target:R,weight:0,style:'cup'};
+  const left={side:'L',target:L,weight:0,style:'carry'},right={side:'R',target:R,weight:0,style:'carry'};
   const gesture={carrying:true,phase:'',age:0,bend:0,weight:0,hand:0,target:null,normal:null,lean:0,upright:false,reaches:[],look:{x:0,y:0},face:undefined,view:null};
   const b=()=>ctx.brain();
   // With her in his arms his body turns over a few frames (fpv.js asks), so she never swings round him.
@@ -253,7 +253,7 @@ export function createCarry(ctx){
       const high=here.h-10,y=carried&&phase!=='rise'?high:lerp(FLOOR,high,k);
       // Kneeling he reaches to her; held, to a place just before his chest.
       const onFloor=phase==='kneel'||phase==='abort'||phase==='release';
-      const c=onFloor?{x:dog.x,y:dog.z}:{x:lerp(front.x,here.x+here.f.x*24,k),y:lerp(front.y,here.y+here.f.y*24,k)};
+      const c=onFloor?{x:dog.x,y:dog.z}:{x:lerp(front.x,here.x+here.f.x*17,k),y:lerp(front.y,here.y+here.f.y*17,k)};
       L.set(c.x-here.r.x*HOLD.half-cx,y,c.y-here.r.y*HOLD.half-cy);
       R.set(c.x+here.r.x*HOLD.half-cx,y,c.y+here.r.y*HOLD.half-cy);
       if(lapK>0){
@@ -262,7 +262,7 @@ export function createCarry(ctx){
         L.lerp(tmp.set(p.x-here.r.x*8-cx,p.y+BACK,p.z-here.r.y*8-cy),lapK);
         R.lerp(tmp.set(p.x+here.r.x*HOLD.half-cx,p.y+1,p.z+here.r.y*HOLD.half-cy),lapK);
       }
-      left.style=lapK>.5?'rest':'cup';left.weight=right.weight=hands;
+      left.style=lapK>.5?'rest':'carry';left.weight=right.weight=hands;
       gesture.reaches.push(left,right);
     }
     // Her state: looking up at him, now and then a lick.
@@ -281,6 +281,8 @@ export function createCarry(ctx){
     else if(!viewAt||Math.hypot(viewAt.x-owner.x,viewAt.y-owner.y)>30){view=pickView(here);viewAt={x:owner.x,y:owner.y};}
     gesture.view=view;
     gesture.age+=dt;gesture.bend=bend;gesture.look.x=dog.x;gesture.look.y=dog.z;
+    gesture.look.height=dog.y+16;
+    gesture.gazeWeight=hands;
     gesture.face=['kneel','abort','lower','release','rise'].includes(phase)?yaw:undefined;
     gesture.upright=false;
     fpv.setPlayActor({gesture});

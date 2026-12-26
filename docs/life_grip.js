@@ -1,7 +1,8 @@
 // Life applies this after the standard grip. Match the four pads to the
 // grip profile, then oppose the thumb around the web of the fitted hand.
-export function vesselGrip(T, frame, curl, grip, oppose, roll = 0, index = 1) {
+export function vesselGrip(T, frame, curl, grip, oppose, roll = 0, index = 1, webOffset = null) {
   const web = new T.Vector3(index ? -0.045 : 0.045, 0.038, -0.002);
+  if (webOffset) web.add(new T.Vector3(...webOffset));
   const axis = new T.Vector3(),
     rotation = new T.Quaternion(),
     anchor = new T.Vector3();

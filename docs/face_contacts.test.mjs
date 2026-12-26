@@ -43,6 +43,8 @@ test('posed hand pads clear the cup, handle, ball, pat dome and leash socket', {
 
 test('all finger joints share a full indexed ring and tips round off', {skip},async()=>{
   const {avatar,THREE:T,bone}=await load();
+  // Start in the bind pose so the preceding contact test cannot leave a releasing grip.
+  avatar.hide();
   avatar.update({visible:true,x:0,z:0,yaw:0,dt:1/60});
   avatar.root.updateMatrixWorld(true);
   const m=avatar.root.getObjectByName('outfit-baked');
@@ -57,7 +59,8 @@ test('all finger joints share a full indexed ring and tips round off', {skip},as
     }
     const width=(p,j)=>point(p,j).distanceTo(point(p,j+5));
     const ratio=width(c,30)/width(a,40);
-    assert.ok(Math.abs(ratio-.85)<.01);
+    // The fitted phalanges taper by 20% from base to distal ring.
+    assert.ok(Math.abs(ratio-.80)<.01);
     assert.ok(width(c,10)>.45*width(c,30) && width(c,0)<1e-5);
     if(f===1){
       const palm=bone('palm'+side);

@@ -6,12 +6,12 @@ export const mats = [
   [36, 107],
   [-64, 87],
 ];
-// Where each dog sleeps on the daybed (item frame): at the back and the foot end, clear of where he
-// lies down, sits up and stands (owner 12/24), and still in sight past his blanket. `from` is the
+// Where each dog sleeps: open side of the daybed, clear of the backrest. `from` is the
 // floor cell each one jumps from, on the open room side; neither way crosses him.
 const bedSpots = [
-  { at: [27, -73], from: [-136, -30], height: 41, loaf: true },
-  { at: [27, -27], from: [4, 137], height: 40 },   // off the head end of the bed, behind his back
+  { at: [-35, -55], from: [-136, -30], height: 41, loaf: true },
+  // Past the foot of where he sits and lies, so neither pose puts her inside him.
+  { at: [-35, 68], from: [4, 137], height: 36 },
 ];
 // He lies still on the pillow from this many seconds into the scene.
 export const SETTLED = 5.6;
@@ -41,8 +41,8 @@ export function bedPlace(bed, index) {
     ...(Math.abs(spot.from[1]) > bed.d / 2
       ? { run: Math.abs(spot.at[1] - spot.from[1]), lip: Math.abs(spot.from[1]) - bed.d / 2 }
       : { run: Math.abs(spot.at[0] - spot.from[0]), lip: Math.max(12, Math.abs(spot.from[0]) - bed.w / 2) }),
-    // Both lie with their noses towards his head.
-    facing: (bed.angle || 0) + Math.PI / 2,
+    // Sara faces the other way, tail clear of the quilt.
+    facing: (bed.angle || 0) + (index % 2 ? -Math.PI / 2 : Math.PI / 2),
   };
 }
 // Waking, both stand where his hands reach them: one each side of his knees, the second clear of the

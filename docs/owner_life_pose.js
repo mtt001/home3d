@@ -1,3 +1,4 @@
+import { fitBowlThumb } from './life_bowl_hold.js';
 import {bowlHold,bowlPickup,bowlSupport,cradleThumb} from './life_bowl_hold.js';
 import {typing,keyboard} from './life_typing.js';
 import {remoteEnabled,makeRemote} from './life_remote.js';
@@ -152,19 +153,21 @@ function build(T,id,extra,root,head,menu){
 }
 
 export function lifeRig(T,root,arms,model){
+  const washAxis=new T.Vector3(),washPalm=new T.Quaternion(),washTurn=new T.Quaternion();
   const greet=morningGreeting(T,root,model,arms);
   const rest=recliner(T,model),sleeper=sideSleeper(T,root,model,arms);
   const cache=new Map(),target=new T.Vector3(),restAt=new T.Vector3();
   const spine=model?.getObjectByName('Abdomen'),lean=new T.Quaternion();
   const head=model?.getObjectByName('Head');
   const sip=sipping&&head&&sipPose(T,root,head);
-  let handGrip,panGrip,daily;
+  let handGrip,panGrip,daily,thumbFit;
   let previous,dinner,parked,departure,canGrip;
   const counterWorld=new T.Matrix4();
   const slippers=slipperPair(T,root),blanket=makeBlanket(T,root);
   // Per rig and arm: neither hand inherits the other hand's last swivel.
   const cupTurns=[{},{}];
   function animate(pose,x,z,yaw,seated){
+    thumbFit=null;
     if(pose?.id!=='coffee')for(const turn of cupTurns)turn.t=null;
     // He leaves them on the floor as his feet go up, and steps back into them on waking.
     slippers.visible=inBed(pose);
@@ -211,7 +214,7 @@ export function lifeRig(T,root,arms,model){
       const nod=.34*weight*pulse(coffeeBeat(pose),1.65,5.45,1.2);
       arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-nod));
     }
-    const drink=prop.mug&&sip?sip(counter?Math.min(6.3,coffeeBeat(pose)):t,points):null;
+    const drink=prop.mug&&sip?sip(counter?Math.min(6.3,coffeeBeat(pose)):t,points,!!counter):null;
     const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root,head))(t,arms,weight,points);
     const cleaning=prop.brush&&prop.brush(t,points);
     update?.watch?.(t,arms,weight);
@@ -342,7 +345,8 @@ export function lifeRig(T,root,arms,model){
         const lift=contact?.lift??1;
         if(lift>0)target.lerp(prop.bite.wrist(lift,weight,dinner.bowl,prop.wrist??=new T.Vector3()),lift);
       }
-      const palmWeight=holding?support.weight:prop.bite?(contact?.grip??1):palms&&!i?palms.brace:remote?.pick??milk?.wrist??milk?.pick??1;
+      const palmWeight=(holding?support.weight:prop.bite?(contact?.grip??1):palms&&!i?palms.brace:remote?.pick??milk?.wrist??milk?.pick??1)
+        * ((['tv','feed','coffee','fridge'].includes(id)||id==='wash'&&!pose.washBowl)||palms||holding||tool||id==='fridge'?1:contact?.wrist??1);
       const elbow=ELBOW[i?id+'R':id+'L'];
       // Keep the free elbow in until the palm rotates to support the cup.
       const braceCup=counter&&!i?drink.brace:1;
@@ -371,7 +375,7 @@ export function lifeRig(T,root,arms,model){
         handGrip=milk.handle;
       }
       else if(milk){
-        arms.grip(side,weight*(i?(milk.curl??.592):.12+.51*milk.cap));
+        arms.grip(side,weight*(i?(milk.curl??.592):.12+.51*(id==='fridge'?milk.capGrip:milk.cap)));
         if(i&&milk.grasp){
           const close=weight*milk.close;
           milk.grasp(arms,close,close,Math.sin(Math.PI*milk.pick));
@@ -386,6 +390,13 @@ export function lifeRig(T,root,arms,model){
       // The coffee's free hand lies loosely curled; it opens only as it goes under the cup.
       else if(palms)arms.grip(side,weight*(i ? (can ? .62 : .82)*(contact?.grip??1) : id==='coffee'?.26-.13*(drink?.brace??1):.13));
       else arms.grip(side,finish?weight*(i?finish.grip:finish.left*.64):carrying?carrying.grip*.64:weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
+      if(id==='wash'&&!pose.washBowl&&!i){
+        const {palm,fingers}=arms.sides.L, joint=fingers[2]?.[2];
+        if(palm&&joint){
+          washAxis.set(1,0,0).applyQuaternion(palm.getWorldQuaternion(washPalm));
+          arms.turn(joint,washTurn.setFromAxisAngle(washAxis,.025*weight));
+        }
+      }
       if(!i&&prop.bite&&bowlHold)cradleThumb(arms,pose,contact,target,lean,support?.transfer);
       if(tool){
         tool.grasp(arms,weight*(tool.close??tool.weight));
@@ -430,6 +441,8 @@ export function lifeRig(T,root,arms,model){
       }
     }
     if(support&&!pickup&&dinner.bowl.parent===left)dinner.bowl.position.lerp(support.offset,support.hold);
+    if(support && dinner && (!pose.washBowl || pose.t <= 13.6))
+      thumbFit=()=>fitBowlThumb(T,root,arms,dinner.bowl,support.grip,pickup);
     if(keys)keys.anchor(pose,x,z,yaw);
     if(remote)remote.settle(pose,x,z,yaw);
     if(prop.reader)prop.reader(pose,arms);
@@ -446,6 +459,7 @@ export function lifeRig(T,root,arms,model){
       }
     }
   }
+  animate.fitThumb=()=>thumbFit?.();
   animate.restore=()=>{slippers.visible=blanket.mesh.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;daily?.restore();rest.restore();sleeper?.restore();};
   return animate;
 }

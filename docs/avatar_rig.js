@@ -75,15 +75,21 @@ export function solveTwoBone(shoulder, upper, fore, goal, pole, out = { elbow: {
  * All changes are overlays: `restore()` puts every touched bone back.
  */
 const FINGER_STAGGER = [0.9, 1, 1.06, 1.12], SEGMENT_SHARE = [0.36, 0.4, 0.24];
+const FINGER_FAN = [0.035, 0, -0.035, -0.065];
+const REST_MCP = [20, 25, 32, 40].map(d => d * Math.PI / 180);
+const FINGER_RATE = 396 * Math.PI / 180;
 export function createArmReach({ THREE, root, parts }) {
   const sides = {
     L: { arm: parts.armL, fore: parts.foreL, palm: parts.palmL, sign: -1 },
     R: { arm: parts.armR, fore: parts.foreR, palm: parts.palmR, sign: 1 }
   };
   const hands = Object.values(sides);
+  const previousFingers = hands.map(s => Array.from({length: 12}, () => new THREE.Quaternion()));
+  let fingersReady = false;
   for (const s of hands) {
+    s.neutralPalm = s.palm?.quaternion.clone();
     s.middle = s.palm?.children.find((b) => b.isBone && /^middlehand/i.test(b.name)) ?? null;
-    // Finger segment bones fseg-<side>-<finger>-a|b|c from the outfit (none on older builds: the whole MiddleHand curls).
+    // Outfit finger bones fseg-<side>-<finger>-a|b|c; without them MiddleHand curls.
     s.fingers = [];
     s.palm?.traverse((b) => { const m = b.isBone && /^fseg-[lr]-(\d)-([abc])$/.exec(b.name); if (m) (s.fingers[+m[1]] ??= [])[m[2].charCodeAt(0) - 97] = b; });
     const thumb = (node) => node?.children.find((b) => b.isBone && /^thumb1/i.test(b.name));
@@ -95,6 +101,7 @@ export function createArmReach({ THREE, root, parts }) {
   const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), vd = new THREE.Vector3();
   const shoulder = new THREE.Vector3(), elbow = new THREE.Vector3(), wrist = new THREE.Vector3(), goal = new THREE.Vector3();
   const pole = new THREE.Vector3(), scaleV = new THREE.Vector3(), axis = new THREE.Vector3();
+  const palmFrame = new THREE.Quaternion();
   const solved = { elbow: { x: 0, y: 0, z: 0 }, wrist: { x: 0, y: 0, z: 0 } };
   const result = { error: 0, reachable: true, wrist: new THREE.Vector3() };
   const at = (bone, v) => bone.getWorldPosition(v);
@@ -113,32 +120,34 @@ export function createArmReach({ THREE, root, parts }) {
     touched.clear();
   }
   // Apply a world-space rotation `q` to `bone` about its own joint, blended by weight.
-  function turn(bone, q, weight = 1) {
+  function turn(bone, q, weight = 1, local = false) {
     if (weight <= 0) return;
     keep(bone);
     bone.parent.getWorldQuaternion(qa);
     qb.copy(qa).invert().multiply(q).multiply(qa).multiply(bone.quaternion);
     if (weight >= 1) bone.quaternion.copy(qb); else bone.quaternion.slerp(qb, weight);
-    bone.updateMatrixWorld(true);
+    if(local)bone.updateWorldMatrix(true,false);
+    else bone.updateMatrixWorld(true);
   }
   // Swing `bone` so its child joint `end` points at world `target`.
-  function aim(bone, end, target, weight) {
+  function aim(bone, end, target, weight, local) {
     at(bone, va); at(end, vb);
     vb.sub(va); vc.copy(target).sub(va);
     if (vb.lengthSq() < 1e-12 || vc.lengthSq() < 1e-12) return;
     qc.setFromUnitVectors(vb.normalize(), vc.normalize());
-    turn(bone, qc, weight);
+    turn(bone, qc, weight, local);
   }
   /**
    * @param {THREE.Vector3} target world point
    * @param {'L'|'R'} side
    * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space), brace (0..1 floor support), run (0..1 jogging arm guide), elbowOut (lateral pole bias), relax (0..1 swivel the elbow round the shoulder–wrist line until the forearm meets the hand; the hand stays put), tuck (0..1 let the elbows hang by the ribs, not behind the back, for handwork close to the chest)
    */
-  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, wristLimits = null, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0, tuck = 0, bend = null, bendWeight = 0, wind = false } = {}) {
+  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, wristLimits = null, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0, tuck = 0, bend = null, bendWeight = 0, wind = false, localSolve = false } = {}) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     result.error = 0; result.reachable = true;
     if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
-    root.updateMatrixWorld(true);
+    if(localSolve)root.updateWorldMatrix(true,false);
+    else root.updateMatrixWorld(true);
     const rootScale = root.getWorldScale(scaleV).x || 1;
     goal.copy(target);
     // Only the supporting palm carries weight through the heel of the
@@ -172,8 +181,8 @@ export function createArmReach({ THREE, root, parts }) {
     solveTwoBone(shoulder, upper, fore, goal, pole, solved, .995 + .004 * brace);
     elbow.set(solved.elbow.x, solved.elbow.y, solved.elbow.z);
     wrist.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);
-    aim(s.arm, s.fore, elbow, weight);
-    aim(s.fore, s.palm, wrist, weight);
+    aim(s.arm, s.fore, elbow, weight, localSolve);
+    aim(s.fore, s.palm, wrist, weight, localSolve);
     if (hand) {
       keep(s.palm);
       s.palm.parent.getWorldQuaternion(qa);
@@ -196,8 +205,9 @@ export function createArmReach({ THREE, root, parts }) {
           }
         }
       }
-      s.palm.updateMatrixWorld(true);
-      if (relax > 0) straightenWrist(s, weight * clampNumber(relax, 0, 1));
+      if(localSolve)s.palm.updateWorldMatrix(true,false);
+      else s.palm.updateMatrixWorld(true);
+      if (relax > 0) straightenWrist(s, weight * clampNumber(relax, 0, 1),localSolve);
       if (wristLimits) limitWrist(s, wristLimits);
     }
     at(s.palm, result.wrist);
@@ -271,7 +281,7 @@ export function createArmReach({ THREE, root, parts }) {
   }
   // A wrist folds when the elbow sits on the wrong side of the hand. The elbow is free to
   // circle the shoulder–wrist line, so pick the point on it that lines the forearm up best.
-  function straightenWrist(s, weight) {
+  function straightenWrist(s, weight, local = false) {
     at(s.arm, shoulder); at(s.fore, elbow); at(s.palm, wrist);
     s.palm.getWorldQuaternion(qd);
     const fingers = vd.set(0, 1, 0).applyQuaternion(qd);
@@ -280,15 +290,16 @@ export function createArmReach({ THREE, root, parts }) {
     out.addScaledVector(axis, -out.dot(axis)).normalize();
     const side = vc.crossVectors(axis, out);
     const angle = Math.atan2(-side.dot(fingers), -out.dot(fingers));
-    turn(s.arm, qc.setFromAxisAngle(axis, clampNumber(angle, -1.4, 1.4) * weight));
+    turn(s.arm, qc.setFromAxisAngle(axis, clampNumber(angle, -1.4, 1.4) * weight),1,local);
     s.palm.parent.getWorldQuaternion(qa);
     s.palm.quaternion.copy(qa.invert().multiply(qd));
-    s.palm.updateMatrixWorld(true);
+    if(local)s.palm.updateWorldMatrix(true,false);
+    else s.palm.updateMatrixWorld(true);
   }
   /** Curl the mitten fingers (MiddleHand) towards the palm face and swing the thumb in. */
-  function grip(side, amount, curl = 2.5, roll = 0, opposition = 0) {
+  function grip(side, amount, curl = 2.5, roll = 0, opposition = 0, rest = 0, restPulse = 0, restScale = 1) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
-    if (!s.palm || !(amount > 0)) return;
+    if (!s.palm || !(amount > 0 || rest > 0)) return;
     const k = clampNumber(amount, 0, 1);
     // Rotate about the long axis of a free hand. Leave the wrist point
     // where the arm solver put it, including on the first and final beat.
@@ -298,19 +309,28 @@ export function createArmReach({ THREE, root, parts }) {
       s.palm.updateMatrixWorld(true);
     }
     s.palm.getWorldQuaternion(qa);
+    if(rest)palmFrame.copy(qa);
     // Palm space: +Y runs to the fingertips, -Z is the palm face. `curl` is the angle summed over a finger's three
     // joints at k = 1; the little finger closes a little more than the index.
     if (s.fingers.length) {
       axis.set(1, 0, 0).applyQuaternion(qa);
       for (let f = 0; f < s.fingers.length; f++) {
+        if(rest)axis.set(1, 0, 0).applyQuaternion(palmFrame);
         const stagger = FINGER_STAGGER[f] ?? 1;
-        for (let j = 0; j < 3; j++) if (s.fingers[f]?.[j]) turn(s.fingers[f][j], qc.setFromAxisAngle(axis, -curl * k * stagger * SEGMENT_SHARE[j]));
+        const relaxed = (REST_MCP[f] ?? REST_MCP[3]) + restPulse + (s.sign > 0 ? .025 : 0);
+        const total = curl * k * stagger * (1-rest) + (relaxed / SEGMENT_SHARE[0] * restScale + restPulse * (1-restScale)) * rest;
+        for (let j = 0; j < 3; j++) if (s.fingers[f]?.[j])
+          turn(s.fingers[f][j], qc.setFromAxisAngle(axis, -total * SEGMENT_SHARE[j]));
+        if (restScale !== 1 && rest > 0 && s.fingers[f]?.[0]) {
+          axis.set(0, 0, 1).applyQuaternion(s.palm.getWorldQuaternion(thumbParent));
+          turn(s.fingers[f][0], qc.setFromAxisAngle(axis, s.sign * FINGER_FAN[f] * rest * .5));
+        }
       }
     } else if (s.middle) {
       turn(s.middle, qc.setFromAxisAngle(axis.set(1, 0, 0).applyQuaternion(qa), -curl * 0.5 * k));
     }
     if (s.thumb) {
-      turn(s.thumb, qc.setFromAxisAngle(axis.set(0, 1, 0).applyQuaternion(qa), -s.sign * .7 * k * (1-opposition)));
+      turn(s.thumb, qc.setFromAxisAngle(axis.set(0, 1, 0).applyQuaternion(rest?palmFrame:qa), -s.sign * (.7*k*(1-opposition) + .22*rest)));
       if (opposition && s.fingers.length) {
         // The GLB thumb origins differ between hands. Fold from the
         // web of the fitted thumb, keeping that point planted in the palm.
@@ -328,6 +348,60 @@ export function createArmReach({ THREE, root, parts }) {
         s.thumb.updateMatrixWorld(true);
       }
     }
+  }
+  // Rotate the thumb about the web, keeping its base in the thenar pad.
+  const thumbPivot = new THREE.Vector3(), thumbVector = new THREE.Vector3(), thumbGoal = new THREE.Vector3();
+  const thumbLocal = new THREE.Vector3(), thumbTurn = new THREE.Quaternion(), thumbParent = new THREE.Quaternion(), thumbParentInv = new THREE.Quaternion();
+  function aimThumb(side, worldGoal, weight) {
+    const s = sides[side], thumb = s?.thumb;
+    if (!thumb?.userData.handTip || weight <= 0) return;
+    if (!s.thumbMoved) s.thumbRest.copy(thumb.position);
+    s.thumbMoved = true;
+    keep(thumb);
+    s.palm.localToWorld(thumbPivot.set(-s.sign*.063, .016, -.007));
+    thumb.localToWorld(thumbVector.fromArray(thumb.userData.handTip)).sub(thumbPivot).normalize();
+    thumbGoal.copy(worldGoal).sub(thumbPivot).normalize();
+    thumbTurn.setFromUnitVectors(thumbVector, thumbGoal);
+    thumbTurn.slerp(qd.identity(), 1 - weight);
+    thumb.parent.getWorldQuaternion(thumbParent);
+    thumbTurn.premultiply(thumbParentInv.copy(thumbParent).invert()).multiply(thumbParent);
+    thumbLocal.copy(thumbPivot);
+    thumb.parent.worldToLocal(thumbLocal);
+    thumb.position.sub(thumbLocal).applyQuaternion(thumbTurn).add(thumbLocal);
+    thumb.quaternion.premultiply(thumbTurn);
+    thumb.updateMatrixWorld(true);
+  }
+  function shiftThumb(side, delta) {
+    const s=sides[side], thumb=s?.thumb;
+    if (!thumb) return;
+    if (!s.thumbMoved) s.thumbRest.copy(thumb.position);
+    s.thumbMoved=true;
+    const a=thumb.parent.worldToLocal(thumb.getWorldPosition(new THREE.Vector3()));
+    const b=thumb.parent.worldToLocal(thumb.getWorldPosition(new THREE.Vector3()).add(delta));
+    thumb.position.add(b.sub(a));
+    thumb.updateMatrixWorld(true);
+  }
+  // Cap the sum of the three joint rotations of each finger. Local rotations
+  // remain overlays, so interrupted gestures can return to the mixer pose.
+  function settleFingers(dt, reset = false, limit = true) {
+    const max = FINGER_RATE * Math.max(0, dt) / 3;
+    for (let h = 0; h < 2; h++) for (let f = 0; f < hands[h].fingers.length; f++) {
+      const chain = hands[h].fingers[f];
+      for (let j = 0; j < 3; j++) {
+        const bone = chain?.[j], prev = previousFingers[h][f*3+j];
+        if (!bone || !prev) continue;
+        if (fingersReady && !reset && limit) {
+          const angle = prev.angleTo(bone.quaternion);
+          if (angle > max && angle > 1e-8) {
+            keep(bone);
+            qc.copy(bone.quaternion);
+            bone.quaternion.copy(prev).slerp(qc, max / angle);
+          }
+        }
+        prev.copy(bone.quaternion);
+      }
+    }
+    fingersReady = true;
   }
   // Solve both arms before guiding the opposite hand to the actual
   // elbow. Fade out before unfolding, even on a mid-stretch interruption.
@@ -371,7 +445,17 @@ export function createArmReach({ THREE, root, parts }) {
     turn(support.palm, qc, k * (.66 / Math.max(.66, va.angleTo(goal))));
     grip(cross > 0 ? 'R' : 'L', .3 * k);
   }
-  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist };
+  function boundCarryWrist(side, maxAngle) {
+    const s=sides[side], palm=s.palm;
+    if(!palm||!s.neutralPalm)return false;
+    const angle=palm.quaternion.angleTo(s.neutralPalm);
+    if(angle<=maxAngle)return false;
+    keep(palm);
+    palm.quaternion.slerp(s.neutralPalm,1-maxAngle/angle);
+    palm.updateWorldMatrix(true,false);
+    return true;
+  }
+  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, boundCarryWrist, settleFingers, aimThumb, shiftThumb };
 }
 
 /**
@@ -442,14 +526,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const CONTACT_CM = .5, LOCK_CM = 6;
   const STANCE = 0.55;         // fraction of the cycle a foot is on the ground
   const SWING_QUICK = .5, STRIKE_AHEAD = STRIKE_AT, SWING_AHEAD = .03;   // where the heel lands ahead of him (of a cycle), and how early the swinging foot gets there
-  // Lengths below are in model units (the GLB's metres; the avatar is 4.84 of them tall, 170 cm in the 3D Home).
+  // Lengths below are in model units (GLB metres; the avatar is 4.84 tall = 170 cm).
   const LIFT = 0.185;          // swing clearance of the ankle (about 6.5 cm)
   const STEP_AT = 0.256;       // a standing foot steps once it is this far (about 9 cm) from where it should be
   const NOMINAL_CYCLE = 2.62;  // one walk cycle (two steps), about 92 cm
   const PELVIS_RAISE = 0.4;
   const FOOT_ARM = 0.53;   // ankle to the outsole toe spring (model units)
-  // Standing still the knees are only just soft (about 6 deg), so the pelvis may sit this far above the clip's
-  // slouched idle. The allowance fades out with the walk, whose own limits are unchanged.
+  // Standing, knees are only just soft (about 6 deg): the pelvis may sit this far above the clip's slouched
+  // idle. The allowance fades out with the walk.
   const STANCE_WIDTH = .94;  // of the idle clip's 31 cm; narrower lets the feet come too close in a turn (home3d_motion_pivot)
   const IDLE_SOFT = 0.998, SEAT_SOFT = 0.985, STAND_RAISE = 1.8, TALL_TIME = 0.6;
   let tall = 1;   // 0 while getting out of a seat, then eases back to standing tall
@@ -459,13 +543,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const CM_PER_MODEL = 35.1;   // the 170 cm owner is 4.84 model units tall
 
   // Swing `bone` so that its local `axis` points along world direction `dir`.
-  function aimAxis(bone, axis, dir) {
+  function aimAxis(bone, axis, dir, local = false) {
     bone.getWorldQuaternion(qWorld);
     vTmp.copy(axis).applyQuaternion(qWorld);
     qAim.setFromUnitVectors(vTmp, dir);
     bone.parent.getWorldQuaternion(qPar);
     bone.quaternion.copy(qPar).invert().multiply(qAim).multiply(qWorld);
-    bone.updateMatrixWorld(true);
+    if(local)bone.updateWorldMatrix(true,false);
+    else bone.updateMatrixWorld(true);
   }
   // Fit the pitch to each rounded outsole. A fixed ankle-to-toe radius
   // sinks one shoe in plank and lifts the other when raising the heels.
@@ -554,7 +639,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
 
   // Two-bone IK for both legs towards leg[i].target. `w` blends the result over the clip's own legs; a planted
   // foot keeps its heading (`yawK` of the way) while the body turns above it.
-  function solveLegs(w, yawK, facing) {
+  function solveLegs(w, yawK, facing, local = false) {
     const unit = model.matrixWorld.getMaxScaleOnAxis() || 1;
     for (const l of leg) {
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
@@ -566,12 +651,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       solveTwoBone(hipW, upper, fore, l.target, poleW, solved, 0.9995);
       kneeW.set(solved.elbow.x, solved.elbow.y, solved.elbow.z); ankleW.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);
       // aimAxis works in vTmp, so the target directions live in their own vector.
-      aimAxis(l.thigh, l.thighAxis, vDir.copy(kneeW).sub(hipW).normalize());
-      aimAxis(l.shin, l.shinAxis, vDir.copy(ankleW).sub(vTmp2.setFromMatrixPosition(l.shin.matrixWorld)).normalize());
+      aimAxis(l.thigh, l.thighAxis, vDir.copy(kneeW).sub(hipW).normalize(),local);
+      if(local)l.shin.updateWorldMatrix(true,false);
+      aimAxis(l.shin, l.shinAxis, vDir.copy(ankleW).sub(vTmp2.setFromMatrixPosition(l.shin.matrixWorld)).normalize(),local);
       if (w < 0.999) {
         qAim.copy(l.thigh.quaternion); l.thigh.quaternion.copy(l.oldThigh).slerp(qAim, w);
         qAim.copy(l.shin.quaternion); l.shin.quaternion.copy(l.oldShin).slerp(qAim, w);
-        l.thigh.updateMatrixWorld(true);
+        if(local)l.shin.updateWorldMatrix(true,false);
+        else l.thigh.updateMatrixWorld(true);
         ankleW.lerp(l.clip, 1 - w);
       }
       l.foot.position.copy(l.foot.parent.worldToLocal(vTmp.copy(ankleW)));
@@ -1074,13 +1161,22 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (bodyBone) { bodyRest.copy(bodyBone.position); bodyQuatRest.copy(bodyBone.quaternion); }
     if (hipsBone) hipsRest.copy(hipsBone.quaternion);
   }
-  function sit(weight, seatTop, floorY, clock = 0, legs = true, ease = null, own = null) {
+  // Foot controls are independent of the pelvis. Capture their world
+  // positions before moving the body, then refresh them after solving.
+  function refreshLegControls(){
+    for(const l of leg){
+      l.shin.updateWorldMatrix(true,false);
+      l.foot.updateWorldMatrix(true,false);
+    }
+  }
+  function sit(weight, seatTop, floorY, clock = 0, legs = true, ease = null, own = null, local = false) {
     const w = clampNumber(weight, 0, 1);
     if (!ready || !legAxesReady || !bodyBone || w <= 0.001) return false;
     saveRest(); sitSaved = true;
     const planted = sitLast === 1 && w === 1;
     const down = hasStood && w >= sitLast; sitLast = w;
-    root.updateMatrixWorld(true);
+    if(local)refreshLegControls();
+    else root.updateMatrixWorld(true);
     inverseModel.copy(model.matrixWorld).invert();
     vForward.set(0, 0, 1).transformDirection(model.matrixWorld);
     vSide.set(1, 0, 0).transformDirection(model.matrixWorld);
@@ -1091,8 +1187,11 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     bodyBone.position.y += sitLift * w / unit;
     // Going down, leave the standing pelvis and feet gradually, not in one frame.
     if (legs && down) bodyBone.position.addScaledVector(standShift, 1 - w);
-    bodyBone.updateMatrixWorld(true);
-    if (!legs) { root.updateMatrixWorld(true); return true; }
+    if(local){
+      bodyBone.updateWorldMatrix(true,false);
+      for(const l of leg)l.shin.updateWorldMatrix(true,false);
+    }else bodyBone.updateMatrixWorld(true);
+    if (!legs) { if(!local)root.updateMatrixWorld(true); return true; }
     for (const l of leg) {
       l.clip.setFromMatrixPosition(l.foot.matrixWorld);
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
@@ -1134,16 +1233,21 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       }
       // vSide points to his left.
       vTmp.setFromMatrixPosition(bodyBone.matrixWorld).addScaledVector(vSide, -own.hip * cm);
-      bodyBone.position.copy(bodyBone.parent.worldToLocal(vTmp)); bodyBone.updateMatrixWorld(true);
+      bodyBone.position.copy(bodyBone.parent.worldToLocal(vTmp));
+      if(local){
+        bodyBone.updateWorldMatrix(true,false);
+        for(const l of leg)l.shin.updateWorldMatrix(true,false);
+      }else bodyBone.updateMatrixWorld(true);
     }
-    solveLegs(w + (1 - w) * held.w, 0, 0);
+    solveLegs(w + (1 - w) * held.w, 0, 0,local);
     if (down) leg.forEach((l, i) => {
       l.thigh.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][0], (1 - w) * (1 - held.w)));
       l.shin.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][1], (1 - w) * (1 - held.w)));
     });
     for (const l of leg) { l.grounded = false; l.plant.copy(l.target); l.plantYaw = root.rotation.y; l.swing = -1; l.pivotLift = 0; }
     plantReady = true; lastClock = clock;
-    root.updateMatrixWorld(true);
+    if(local)refreshLegControls();
+    else root.updateMatrixWorld(true);
     return true;
   }
   // ---- One knee down (R5). For a low target (a dog's head) the pelvis settles to about 34 cm, the front foot stays where
@@ -1151,12 +1255,12 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   // same two-bone IK; `weight` eases the pose in and out, and everything is undone by restore() on the next frame.
   const KNEEL_SOCKET = 0.97, KNEEL_BACK = 1.08, KNEEL_ANKLE = 0.23;
   let knelt = -1;   // the leg whose knee kneel() put down this frame, or -1
-  function kneel(weight, side = 0) {
+  function kneel(weight, side = 0, forwardShift = 0) {
     const w = clampNumber(weight, 0, 1);
     if (!ready || !legAxesReady || !bodyBone || w <= 0.001) return false;
     if (!touched) saveRest();
     knelt = side;
-    root.updateMatrixWorld(true);
+    refreshLegControls();
     inverseModel.copy(model.matrixWorld).invert();
     vForward.set(0, 0, 1).transformDirection(model.matrixWorld);
     vSide.set(1, 0, 0).transformDirection(model.matrixWorld);
@@ -1167,23 +1271,32 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     // Initiate the fold at the hip sockets, then solve both legs
     // against their world targets. Body is restored with the gait.
     if (expressive) rotate(bodyBone, X, .17*w);
-    bodyBone.position.y -= lower / unit; bodyBone.updateMatrixWorld(true);
+    bodyBone.position.y -= lower / unit + (forwardShift ? .18*w : 0);
+    bodyBone.updateWorldMatrix(true,false);
+    for(const l of leg)l.shin.updateWorldMatrix(true,false);
+    // Shift the pelvis toward the muzzle while both foot targets remain planted.
+    if(forwardShift){
+      bodyBone.getWorldPosition(hipW).addScaledVector(vForward,forwardShift*.01*w*unit);
+      bodyBone.position.copy(bodyBone.parent.worldToLocal(hipW));
+      bodyBone.updateWorldMatrix(true,false);
+      for(const l of leg)l.shin.updateWorldMatrix(true,false);
+    }
     for (let i = 0; i < 2; i++) {
       const l = leg[i];
       l.target.copy(l.clip);
       if (i === side) {
         hipW.setFromMatrixPosition(l.thigh.matrixWorld);
-        vTmp.copy(hipW).addScaledVector(vForward, -KNEEL_BACK * unit); vTmp.y = KNEEL_ANKLE * unit;
+        vTmp.copy(hipW).addScaledVector(vForward, -(KNEEL_BACK+(forwardShift?.4:0)) * unit); vTmp.y = KNEEL_ANKLE * unit;
         l.target.lerp(vTmp, w);
         l.target.y += 5 * Math.sin(Math.PI * w);   // he steps back, the shoe does not drag
       }
     }
-    solveLegs(1, 0, 0);
+    solveLegs(1, 0, 0,true);
     // the trailing foot points its toes down
     // The rear ankle rises only ~3.4 cm. Match toe roll to that rise
     // over the 19 cm sole instead of rotating the shoe through the floor.
     rotate(leg[side].foot, X, 0.18 * w);
-    root.updateMatrixWorld(true);
+    refreshLegControls();
     return true;
   }
   // The top of a seated thigh, where a resting hand lies (world point, `lift` cm above the thigh's centre line).
@@ -1228,7 +1341,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
    * @param {object} [s.travel] ground contact, heading and position discontinuities
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null } = {}) {
+  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false } = {}) {
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
     if (!sitSaved) saveRest();
     const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
@@ -1345,19 +1458,18 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const walkFlex = (1 - grip) * (.30 + .16 * Math.max(0, swing) - .05 * Math.max(0, -swing)) + grip * (.26 + .16 * one) + .9 * high;
       const lag = .045 * side * (flat
         ? Math.cos(TAU * phase) * gain : -brisk * level * Math.sin(TAU * phase));
-      if (flat && level > .001) {
-        rotate(upper, Z, -side * .064 * level);
-        upper.updateMatrixWorld(true);
-      }
-      // Arms close to the body and elbows soft, the one over the free leg a little more.
+      // Combine the shoulder's lateral adjustments before updating its subtree.
       const soft = loose * (1 - grip) * idle;
-      if (soft) {
-        rotate(upper, Z, -side * .075 * soft);
+      const hangClear = expressive ? (.20-.18*figureIdle) * idle * (1 - seatedWeight) : 0;
+      const lateral = side * (hangClear - (flat && level > .001 ? .064 * level : 0) - .075 * soft);
+      if (lateral) {
+        rotate(upper, Z, lateral);
         upper.updateMatrixWorld(true);
       }
       const aimed = target + (walkTarget - target) * stroll;
       aimPitch(upper, fore, aimed - .03 * soft, armWeight);
       aimPitch(fore, palm, aimed + flex + (walkFlex - flex) * stroll + lag + (soft ? .19 - .05 * side * ease.side : 0) * soft, armWeight);
+      if(expressive&&figureIdle)rotate(fore,Z,side*.20*figureIdle*idle*(1-seatedWeight));
     }
     return { legL, sway };
   }
@@ -1583,6 +1695,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
  * Coordinates are centimetres, +Y is up, and yaw zero faces local -Z.
  */
 export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}) {
+  const petWrists=[null,null];
+  const petHands=[null,null];
   const root = new THREE.Group();
   root.name = 'avatar-rig';
   root.userData.isAvatar = true;
@@ -1611,6 +1725,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let standing = 0;
   const lower = balanced && !new URLSearchParams(globalThis.location?.search).has('legacyBend');
   const support = {hips:0,chest:0,neck:0,nod:0};
+  let offerTurn=0;
   const gaze = Motion.makeGaze();
   const relax = createRelaxed();
   const sights = {window:null,windowPitch:0,tree:null,treePitch:0};
@@ -1652,17 +1767,26 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const exX = new THREE.Vector3(), exY = new THREE.Vector3(), exZ = new THREE.Vector3(0, 1, 0);
   let exW = 0;
   let placedAgo = 9;
+  let figureBlend=1;
+  const giveJoints=[]; let giveRelease=false;
   let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
   // At the table the hands are busy with bowl and spoon: there he sits down and gets up a little quicker,
   // with the trunk barely leaning. A slower, deeper sit moves the hands too fast or through the table top.
   const TABLE_SIT_TIME = 0.8;
   let atTable = false, turnedSeatT = 9;
+  const offerTarget = new THREE.Vector3(), offerHead = new THREE.Vector3();
   const seatTmp = new THREE.Vector3(), armRest = { half: 0, top: 0 };
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
   const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
+  let legacySeat=false, wasSeated=false;
+  // The standing gait supplies the free-arm offsets. Its solver stops on
+  // the first seated frame, so carry those local joint rotations into the
+  // sit and release them as the thigh targets take over.
+  let seatArmFade = 1, seatArmWas = false, seatArmSaved = false;
+  const seatArmCarry = Array.from({length: 6}, () => new THREE.Quaternion());
   const seatPlay = { reaches: [
-    { side: 'L', target: new THREE.Vector3(), weight: 0, style: 'rest' },
-    { side: 'R', target: new THREE.Vector3(), weight: 0, style: 'rest' }
+    { side: 'L', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true },
+    { side: 'R', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true }
   ] };
   const smoothStep = (v) => { const u = clampNumber(v, 0, 1); return u * u * (3 - 2 * u); };
   const travel = { ux: 0, uz: 0, turn: 0, onGround: false, cut: false };
@@ -1729,6 +1853,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (typeof onError === 'function') onError(error);
   };
 
+  let focusBones=null;
   const findBone = (patterns) => {
     const entries = Object.entries(bones);
     for (const pattern of patterns) {
@@ -1820,6 +1945,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           model.traverse((node) => {
             if (node.isBone) bones[node.name.toLowerCase()] = node;
           });
+          focusBones=null;
           portrait = attachAvatarOutfit({ THREE, normalized, bones, home, cmPerUnit: avatarScale });
           const portraitAsset=await face;
           if(portraitAsset){
@@ -1913,8 +2039,20 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       root.rotation.y=facing;
     }
     if (typeof visible === 'boolean') root.visible = visible && loaded;
-    if (!loaded || !root.visible) { resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
+    if (!loaded || !root.visible) { petWrists.fill(null); resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
 
+    // Restore the unmodified heading even when yaw is omitted on subsequent frames.
+    if (!Number.isFinite(yaw)) root.rotation.y = facing ?? 0;
+    // Face the muzzle with the whole stance before reaching across the knee.
+    // The caller's yaw is restored at the start of each update.
+    let wantedOfferTurn=0;
+    if(play?.phase==='give'&&play.target){
+      root.worldToLocal(offerTarget.copy(play.target));
+      wantedOfferTurn=clampNumber(Math.atan2(offerTarget.x,-offerTarget.z),-1.48,1.48);
+    }
+    const offerStep=5*smoothDt;
+    offerTurn+=clampNumber((wantedOfferTurn-offerTurn)*(1-Math.exp(-10*smoothDt)),-offerStep,offerStep);
+    if(Math.abs(offerTurn)>1e-5){root.rotation.y-=offerTurn;root.updateMatrixWorld(true);}
     const poseName = seated && actions.sit ? 'sit' : crouched && actions.crouch ? 'crouch' : walking && (actions.walk || actions.run) ? (actions.walk ? 'walk' : 'run') : 'idle';
     setAction(poseName, elsewhere);
     if (gearMeshes.pack) gearMeshes.pack.visible = gearWanted.pack && !seated && sitE < 0.25;
@@ -2086,12 +2224,13 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (home && life?.seat && gait) seatedLife ??= createSeated(THREE, root);
     const sat = seatedLife?.plan(life, dogList, avatarPlanX, avatarPlanY,
       Number.isFinite(yaw) ? yaw : -root.rotation.y, still);
-    if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated), ease, sat?.on ? sat : null);
+    if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated), ease, sat?.on ? sat : null,!life&&!sat?.on&&!play);
     if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
       gait.story(dtStep * Math.max(1, playback || 1), !wasVisible || displacement > 90);
-      gait.apply({ carried: leadCarry.k, shade: leadCarry.rain, mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
+      gait.apply({ figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
@@ -2157,8 +2296,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if ((crouchT > 0 || seated) && !seatedAnimation) {
       applyFallbackPose({ seated: Boolean(seated), crouched: crouchT > 0, weight: seated ? 1 : smoothStep(crouchT) });
     }
-    const neck = findBone([/^neck$/i, /neck/i]);
-    const head = findBone([/^head$/i, /head/i]);
+    const {neck,head}=focusBones??={neck:findBone([/^neck$/i, /neck/i]),head:findBone([/^head$/i, /head/i])};
     const focusBone = head ?? neck;
     let targetYaw = 0;
     let targetPitch = 0;
@@ -2203,7 +2341,30 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     // Bent over a dog (petting, taking the ball): the trunk already tips the head down to it, so the dog gaze only adds a nod.
     const bendK = play && Number.isFinite(play.bend) ? clampNumber(play.bend, 0, 1) : 0;
-    if (bendK > 0) targetPitch += (0.12 - targetPitch) * bendK;
+    if (bendK > 0 && play?.phase !== 'give') targetPitch += (0.12 - targetPitch) * bendK;
+    if(play?.carrying && focusBone && Number.isFinite(play.look?.height)){
+      // Look at the held dog's real height.
+      focusBone.getWorldPosition(offerHead);
+      const dx=play.look.x-avatarPlanX, dz=play.look.y-avatarPlanY;
+      const heading=Number.isFinite(yaw)?yaw:-root.rotation.y;
+      const side=Math.cos(heading)*dx+Math.sin(heading)*dz;
+      const ahead=Math.sin(heading)*dx-Math.cos(heading)*dz;
+      const pitch=clampNumber(Math.atan2(offerHead.y-play.look.height,Math.max(12,Math.hypot(side,ahead)))-.32*bendK,-.15,.8);
+      const turn=clampNumber(-Math.atan2(side,ahead)*.2,-.15,.15);
+      const k=clampNumber(play.gazeWeight||0,0,1);
+      targetPitch+=(pitch-targetPitch)*k;
+      targetYaw+=(turn-targetYaw)*k;
+    }
+    // During a hand-off follow the muzzle as the hips descend.
+    if (bendK > 0 && play?.phase === 'give' && play.target && focusBone) {
+      root.worldToLocal(offerTarget.copy(play.target));
+      root.worldToLocal(focusBone.getWorldPosition(offerHead));
+      offerTarget.sub(offerHead);
+      const yaw = clampNumber(-Math.atan2(offerTarget.x, -offerTarget.z), -.75, .75);
+      const pitch = clampNumber(Math.atan2(-offerTarget.y, Math.hypot(offerTarget.x, offerTarget.z)) - .06, 0, .95);
+      targetYaw += (yaw - targetYaw) * bendK;
+      targetPitch += (pitch - targetPitch) * bendK;
+    }
     if(greet)targetPitch+=Math.max(0,Math.sin(time*7))*.22;
     // Waiting (e.g. at a crossing): now and then glance up the road and back.
     if (!watchingToy && !walking && !crouched && !seated) {
@@ -2248,7 +2409,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     // Eyes lead the head; a dog or the viewer he looks at gets a wider smile.
     const expression=portrait?.(dtStep, !!play, exK, sat?.eyeYaw ?? (own > .5 ? ease.eyeYaw : closestDistance < 200 ? targetYaw : null),
-      idleW, expressive ? lookAhead : 0, life, posed ? 0 : own ? Math.min(closestDistance, 155-90*ease.cheer*own) : closestDistance, exPose)?.context;
+      idleW, expressive ? lookAhead : 0, life, posed ? 0 : own ? Math.min(closestDistance, 155-90*ease.cheer*own) : closestDistance, exPose, undefined, play?.carrying ? play.gazeWeight : 0)?.context;
     if(expression && expressive){targetYaw+=expression.turn; targetPitch+=expression.nod;}
     // Append cloth ranges after portrait has refreshed its eye ranges.
     secondary?.(dtStep,lookAhead,drive,Math.sin(TAU*gaitState.cycle)*gaitState.walkW);
@@ -2295,18 +2456,29 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         clearGazePose = () => {};
       };
     }
+    if(!seated)legacySeat=false;
+    else if(!wasSeated)legacySeat=!!(life||sat||play);
+    if(life||sat||play)legacySeat=true;
+    wasSeated=!!seated;
     let playNow = play;
     if (!play && playPose && gait && sitE > 0.02 && !crouched && exK < 0.001) {
       // Hands rest on the thighs while seated; they let go early when he stands up.
       // Brace on thighs or arm rests before landing and hold through push-off.
-      const k = expressive ? smoothStep((sitE-.22)/.68) : smoothStep((sitE - 0.3) / 0.7);
+      const k = sitE;
       // A chair with arm rests (seatArms = { half, top } in cm): the hands move from the thighs onto the rests, elbows down.
       if (seatArms && Number.isFinite(seatArms.half) && Number.isFinite(seatArms.top)) { armRest.half = seatArms.half; armRest.top = seatArms.top; }
       armsT += ((seated && seatArms && Number.isFinite(seatArms.half) && Number.isFinite(seatArms.top) ? 1 : 0) - armsT) * (1 - Math.exp(-smoothDt * 6));
       for (let i = 0; i < 2; i++) {
         const reach = seatPlay.reaches[i];
         // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
-        gait.thighTop(i, reach.target, 6.8, SEAT_HAND); reach.weight = k; reach.wrist = .5;
+
+        // Activity poses retain the original seated support beneath their own reaches.
+        reach.legacySeat=legacySeat && (seated || !!life || !!sat?.on);
+        reach.surfaceEligible=!life&&!sat?.on&&!play;
+        reach.armRest=armsT;
+        reach.neutral=Math.abs(seatMemo)<20&&!life&&!sat?.on&&!play;
+        gait.thighTop(i, reach.target, reach.legacySeat ? 6.8 : 9.5, reach.legacySeat ? SEAT_HAND : .95);
+        reach.weight = k; reach.wrist = .5;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
         if (armsT > 0.01) {
           root.worldToLocal(seatTmp.copy(reach.target));
@@ -2320,11 +2492,13 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Before anything that needs the hands, so that it takes them over from here.
     if (ease.g > 0 && ease.k > 0 && ease.gesture !== 'window' && playPose?.arms) gesture(ease.gesture, ease.g * ease.k);
     if(playPose?.arms)playPose.arms.onFeet=!seated;
-    playPose?.apply(playNow);
+    const risingChair=!seated && Math.abs(seatMemo)>0.001 && !life && !sat?.on && !play;
+    const chairSupport = playNow===seatPlay && (risingChair || (!life && !sat?.on && !play && (Math.abs(seatMemo)>0.001 || !!seatArms || legacySeat || Math.abs(seatMemo)<0.001)));
+    playPose?.apply(playNow,chairSupport?(risingChair?'rising':'chair'):'activity',!life&&!sat?.on&&!play&&playNow===seatPlay);
     // Use the same support blend as the torso. The last 0.3 seconds
     // used to uncurl the fingers fully, then snap to the idle grip one
     // frame after exercise vanished. There is only one grip per free hand.
-    const stroll=expressive && !seated && !crouched && !life ? (1-exK) : 0;
+    const stroll=expressive && !crouched && !life ? (1-exK)*(1-sitE) : 0;
     const relaxed=stroll*(.14*gaitState.walkW + (balanced ? (.09+.07*ease.k)*standing*(1-gaitState.walkW) : 0));
     // A change of programme can mix a knee tap straight into a jog.
     // Follow the continuous contact weight right up to the last frame.
@@ -2342,12 +2516,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const leading=i ? -pump : pump;
         const loose=relaxed+.029*sideSwing+running*(.516+.032*leading)+tapContact*(.34*2.5/LEASH_FIST);
         const roll=(.056*sideSwing+running*(-.269+.056*leading))*(1-held);
-        if (held || loose) playPose.arms.grip(side, loose+(1-loose)*held, LEASH_FIST, roll, running*(.93+.065*leading)*(1-held));
+        const rest = stroll * (1-held) * (1-running);
+        if (held || loose || rest) playPose.arms.grip(side, loose+(1-loose)*held, LEASH_FIST, roll,
+          running*(.93+.065*leading)*(1-held) + .88*held, rest, .025*Math.sin(gaitState.clock*.93+i*.7) + .09*sideSwing, .324);
       }
     }
     // Ground the animated feet after each moving or lowered pose.
     if (normalized) {
-      root.updateMatrixWorld(true);
+      if((life||sat||play)&&play?.phase!=='give')root.updateMatrixWorld(true);
       const left=footBone('left'),right=footBone('right');
       if (left&&right) {
         const down=gait.kneeling??-1;
@@ -2414,7 +2590,85 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       alive?.(dtStep,life,dogYaw);
     }
     if (sat?.look > 0 && playPose?.arms) seatedLife.aim(playPose.arms, neck, head, life);
+    // Keep fitted prop contacts exact. Bound the free-hand motion.
+    const limitDigits = (!life && !play) || !!play || life?.id === 'phone';
+    playPose?.arms.settleFingers(dtStep, travel.cut, limitDigits);
+    lifePose?.fitThumb();
     steady(wasVisible, smoothDt);
+    // Releasing can cross an IK pole: limit the turn per frame.
+    if(gait?.parts){
+      const parts=gait.parts;
+      if(!giveJoints.length)for(const key of ['armL','foreL','palmL','armR','foreR','palmR']){
+        const bone=parts[key]; if(bone)giveJoints.push({bone,last:bone.quaternion.clone()});
+      }
+      const givingNow=play?.phase==='give';
+      if(givingNow)giveRelease=true;
+      let settled=true;
+      for(const {bone,last} of giveJoints){
+        const angle=last.angleTo(bone.quaternion);
+        const max=24*Math.PI/180*Math.max(0,dtStep)*60;
+        if(wasVisible && giveRelease && angle>max && max>0){
+          bone.quaternion.copy(last.clone().slerp(bone.quaternion,max/angle));
+          settled=false;
+        }
+        last.copy(bone.quaternion);
+      }
+      if(!givingNow&&settled)giveRelease=false;
+      if(giveRelease)root.updateMatrixWorld(true);
+    }
+    if(play?.phase==='pet' && play.normal && playPose && smoothDt>0){
+      // Limit the travel of each wrist in the avatar frame during a stroke.
+      root.updateMatrixWorld(true);
+      for(const [i,side] of ['L','R'].entries()){
+        const limb=playPose.arms.sides[side];
+        const local=root.worldToLocal(limb.palm.getWorldPosition(new THREE.Vector3()));
+        const previous=petWrists[i];
+        const distance=previous ? local.distanceTo(previous) : 0;
+        if(distance>118*smoothDt){
+          local.lerpVectors(previous,local,118*smoothDt/distance);
+          const hand=limb.palm.getWorldQuaternion(new THREE.Quaternion());
+          playPose.arms.reachTo(root.localToWorld(local.clone()),side,{hand});
+          root.worldToLocal(limb.palm.getWorldPosition(local));
+        }
+        petWrists[i]=local;
+        const rotation=limb.palm.getWorldQuaternion(new THREE.Quaternion());
+        const last=petHands[i], limit=24*Math.PI/180*smoothDt*60;
+        if(last && last.angleTo(rotation)>limit){
+          rotation.copy(last).slerp(limb.palm.getWorldQuaternion(new THREE.Quaternion()),limit/last.angleTo(limb.palm.getWorldQuaternion(new THREE.Quaternion())));
+          const parent=limb.palm.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+          limb.palm.quaternion.copy(parent.multiply(rotation));
+        }
+        petHands[i]=limb.palm.getWorldQuaternion(new THREE.Quaternion());
+      }
+      root.updateMatrixWorld(true);
+    }else {petWrists.fill(null);petHands.fill(null);}
+    // Preserve the last free-arm pose in joint space while the seated
+    // targets take over. World-space rotations would also cancel the
+    // changing torso orientation during the descent.
+    const carrySeatArms = home && expressive && !life && !play && !sat?.on &&
+      !crouched && !walking && !exercise && !greet && playPose?.arms;
+    if (carrySeatArms) {
+      const joints = ['L','R'].flatMap(side => {
+        const limb = playPose.arms.sides[side];
+        return [limb.arm, limb.fore, limb.palm];
+      });
+      if (seated && !seatArmWas) seatArmFade = seatArmSaved ? 0 : 1;
+      if (seated && seatArmFade < 1) {
+        const k = smoothStep(seatArmFade);
+        joints.forEach((bone, i) => bone.quaternion.slerp(seatArmCarry[i], 1-k));
+        seatArmFade = Math.min(1, seatArmFade + smoothDt / .24);
+      }
+      if (!seated) {
+        seatArmFade = 1;
+        joints.forEach((bone, i) => seatArmCarry[i].copy(bone.quaternion));
+        seatArmSaved = true;
+      }
+      seatArmWas = !!seated;
+    } else {
+      seatArmWas = false;
+      seatArmFade = 1;
+      seatArmSaved = false;
+    }
     neckEase ??= Pivot.createNeckEase?.(THREE, head, bones.torso);
     neckEase?.apply(smoothDt, !wasVisible || displacement > 90, Math.max(1, playback || 1));
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
@@ -2487,6 +2741,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   }
 
   function hide() {
+    petWrists.fill(null);
     lastPose = { ...lastPose, visible: false };
     root.visible = false;
     leashRig?.hide();

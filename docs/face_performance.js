@@ -27,10 +27,12 @@ export function facePerformance(T,mesh,fit,grain,surface){
         edge:Math.max(0,1-((x-.202)/.079)**2),row:j%4});
     }
   }
-  return (dt,play,effort,dogYaw,idle,turn,life,distance,pose,night)=>{
+  return (dt,play,effort,dogYaw,idle,turn,life,distance,pose,night,carryLook=0)=>{
     const watching=enabled && taskLook(life);
     const context=enabled ? advance(dt,life,distance,effort,pose,watching ? 0 : idle,play,night) : null;
     const state=step(dt,play,pose && context ? context.effort : effort,dogYaw,idle,turn);
+    // Eyes a little lower on the carried dog.
+    if(dt>0)state.down+=.004*Math.max(0,Math.min(1,carryLook));
     if(!(dt>0))return state;
     const w=grain.value;
     state.context=context;

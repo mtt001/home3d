@@ -589,7 +589,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
           else hand=0;
         }
         const taking=give?ramp((age-.25)/.6)*ramp((GIVE_TIME-age)/.35):weight;
-        gesture={phase,age:give?Math.max(0,age-GIVE_LATER):age,bend,weight:taking,target,normal,hand,wave:ramp(wave),waveAge};
+        gesture={phase,knelt:game.knelt,age:give?Math.max(0,age-GIVE_LATER):age,bend,weight:taking,target,normal,hand,wave:ramp(wave),waveAge};
       }
       if(petting){
         // He turns to her and watches her, not whichever dog is nearest.
