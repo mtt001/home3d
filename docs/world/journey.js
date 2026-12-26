@@ -238,7 +238,7 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
     const moving=s.length>0&&s.type!=='lift'&&!sniff&&!pickup&&!crossing?.waiting&&time<total&&!finished;
     const walkDistance=s.walkStart+(s.type==='lift'?0:d);
     const result={type:s.type,label:pickup?'撿便便':crossing?.waiting?'路口等燈':s.label,t,pathT:s.length?d/s.length:0,
-      sniff,pickup,sniffApproach:sniffApproach(s.sniffs,d),legDistance:d,crossing,moving,walkDistance,position,direction,time,total,playing,finished,returning,segment:segments.indexOf(s),
+      sniff,pickup,sniffApproach:sniffApproach(s.sniffs,d),legDistance:d,crossing,moving,walkDistance,position,direction,time,total,playing,finished,returning,reversed:reverseHome,segment:segments.indexOf(s),
       // Walking home (after the outdoor leg): lets the camera frame the way back in differently from the way out.
       homeward:segments.indexOf(s)>outdoorIndexNow()};
     handlers[s.type]?.update?.(result);

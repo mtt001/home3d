@@ -20,10 +20,11 @@ export function formatReadout(walkedMetres,totalMetres,seconds){
   const total=Math.max(0,Number(totalMetres)||0),walked=Math.min(total,Math.max(0,Number(walkedMetres)||0));
   return '已走 '+formatDistance(walked)+'／共 '+formatDistance(total)+'・散步時間 '+formatClock(seconds);
 }
-// Walked distance: forward walks count from the start; the way back counts on from the turning point.
+// Walked distance. Turning back indoors replays the way out backwards, so its distance counts down; the way home from
+// outdoors is a new stretch of the route and simply counts on.
 export function walkedMetres(sample,totalMetres){
   const here=(sample.walkDistance??0)/100;
-  return sample.returning?totalMetres-here:here;
+  return sample.reversed?totalMetres-here:here;
 }
 // One tick where each stage (a run of segments with the same label) begins, as 0..1 of the whole walk.
 // Ticks closer than minGap to the previous one are dropped so tiny stages do not clutter the bar.

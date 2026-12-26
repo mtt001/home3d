@@ -4,6 +4,7 @@ import {createJourney} from './journey.js';
 import {routeSlice,shortestRouteEnd,nearestRoutePoint} from './journey_return.js';
 import {groundCoreRoute} from './journey_core_route.js';
 import {stairRoute} from '../building_core.js';
+import {walkedMetres} from './journey_hud.js';
 const make=(access='stairs')=>createJourney({access,route:{p:[[0,0],[100,0],[0,0]],total:200},
   toScene:(x,y,z)=>[x*100,y*100,z*100],toWorld:(x,y,z)=>[x/100,y/100,z/100],ground:()=>0});
 test('route slices preserve direction and elevation',()=>{
@@ -41,4 +42,19 @@ test('both stair journeys use the surveyed core route on 1F',()=>{
  const [down,up]=j.segments.filter(s=>s.type==='stairs'),first=stairRoute(0);
  assert.deepEqual(down.points.slice(-first.length),[...first].reverse());
  assert.deepEqual(up.points.slice(0,first.length),first);
+});
+test('the walked distance only ever grows, turning back outdoors or indoors, up to the whole walk',()=>{
+ for(const from of ['outdoors','indoors']){
+  const j=make(),out=j.segments.find(s=>s.type==='outdoor-route');
+  j.seek(from==='outdoors'?out.start+out.duration*.6:2);
+  let last=walkedMetres(j.sample(),j.metres);
+  assert.equal(j.returnHome(),true);j.setSpeed(20);
+  assert.ok(Math.abs(walkedMetres(j.sample(),j.metres)-last)<.01,from+': no jump on turning back');
+  for(let i=0;i<20000&&!j.sample().finished;i++){
+   j.update(.1);const now=walkedMetres(j.sample(),j.metres);
+   assert.ok(now>=last-1e-6,`${from}: ${last} -> ${now}`);last=now;
+  }
+  assert.equal(j.sample().finished,true);
+  assert.ok(Math.abs(last-j.metres)<.05,`${from}: ends at ${last} of ${j.metres}`);
+ }
 });

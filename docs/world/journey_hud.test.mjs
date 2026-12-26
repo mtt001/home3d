@@ -16,7 +16,7 @@ test('distance and time readout formats',()=>{
 });
 test('walked distance counts on past the turning point on the way back',()=>{
   assert.equal(walkedMetres({walkDistance:30000,returning:false},1000),300);
-  assert.equal(walkedMetres({walkDistance:30000,returning:true},1000),700);
+  assert.equal(walkedMetres({walkDistance:30000,returning:true,reversed:true},1000),700);
 });
 const segs=[{label:'客廳出發',start:0},{label:'走樓梯',start:10},{label:'走樓梯',start:20},{label:'庭院',start:50},{label:'庭院出口',start:50.5},{label:'回程',start:80}];
 test('stage ticks sit where each stage begins',()=>{
