@@ -90,7 +90,10 @@ export function coat(mesh){
   const mat=mesh.material;
   if(!mat?.isMeshStandardMaterial||!mesh.geometry.attributes.normal)return;
   mesh.material=mat.clone();
-  mesh.material.onBeforeCompile=s=>{
+  const dressed=mat.onBeforeCompile;   // the strand fur of dog_looks.js
+  mesh.material.customProgramCacheKey=()=>'dog-coat';
+  mesh.material.onBeforeCompile=(s,...args)=>{
+    dressed?.call(mesh.material,s,...args);
     const varying='varying vec3 dogLocal;\n';
     s.vertexShader=varying+s.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\ndogLocal=position;');

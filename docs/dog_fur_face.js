@@ -50,7 +50,7 @@ function shade(mesh,kind,uniforms){
         if(gape>.05&&vLower>.04&&vLower<.96&&diffuseColor.r<.45)diffuseColor.rgb=vec3(.035,.012,.014);
         #include <roughnessmap_fragment>
         float dark=1.-smoothstep(.048,.092,max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b));
-        float nose=dark*step(15.8,dogLocal.x)*step(.05,dogLocal.y);
+        float nose=dark*step(14.4,dogLocal.x)*step(.05,dogLocal.y);
         float eye=dark*step(8.,dogLocal.x)*step(dogLocal.x,12.)*step(3.7,dogLocal.y);
         roughnessFactor=mix(roughnessFactor,.23,nose+eye);`)
         .replace('#include <opaque_fragment>',`

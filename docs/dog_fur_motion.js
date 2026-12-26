@@ -12,7 +12,7 @@ export const bendCoat=`
   }`;
 
 // The neck: the front top of the body sculpt turns down about the shoulder as the head is lowered, so the
-// surface and its markings go with the head. neckFold is the same turn for the fur fins (body cm).
+// surface, its markings and its fur cards go with the head.
 // drop: the crest behind the head also sinks, or a turned neck leaves a dome standing above the shoulders.
 const NECK={x:5,y:25,turn:.95,x0:2,x1:20,y0:17,y1:29,drop:.62,top:26};
 const ease=(a,b,v)=>{const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t);};
@@ -28,17 +28,6 @@ export function bendNeck(geometry,amount){
   }
   p.needsUpdate=true;if(n)n.needsUpdate=true;geometry.computeBoundingSphere();
 }
-export const neckFold=`
-  uniform float neck;
-  vec3 neckFold(vec3 p){
-    float a=-${NECK.turn}*neck*smoothstep(${NECK.x0}.,${NECK.x1}.,p.x)*smoothstep(${NECK.y0}.,${NECK.y1}.,p.y);
-    vec2 d=p.xy-vec2(${NECK.x}.,${NECK.y}.);
-    float x=p.x;
-    p.xy=vec2(${NECK.x}.,${NECK.y}.)+vec2(d.x*cos(a)-d.y*sin(a),d.x*sin(a)+d.y*cos(a));
-    p.y-=${NECK.drop}*neck*smoothstep(-4.,9.,x)*max(0.,p.y-${NECK.top}.);
-    return p;
-  }`;
-
 export function posture(sara,uniforms){
   const sign=sara?-1:1;
   return (head,tail,gait,trot,travel,folded,curl,roll,h,bendTurn=0,round=0)=>{
