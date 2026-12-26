@@ -11,8 +11,8 @@ test('fur tier',()=>{
 });
 test('a slow device is told apart from the iPad and the Mac',()=>{
   const win=(search,cores,memory)=>({location:{search},navigator:{hardwareConcurrency:cores,deviceMemory:memory}});
-  assert.ok(!thinCoat(undefined)&&!thinCoat(win('',8))&&!thinCoat(win('?dogFur=medium',8,8)));
-  for(const slow of [win('?dogFur=0',8),win('?dogFur=low',8),win('',4),win('',8,2)])assert.ok(thinCoat(slow));
+  assert.ok(!thinCoat(undefined)&&!thinCoat(win('',8))&&!thinCoat(win('',4))&&!thinCoat(win('?dogFur=medium',8,8)));
+  for(const slow of [win('?dogFur=0',8),win('?dogFur=low',8),win('',2),win('',8,2)])assert.ok(thinCoat(slow));
 });
 const three=process.env.THREE_MODULE||process.env.HOME3D_THREE_MODULE;
 for(const dog of ['maji','sara'])test(dog+' sculpt carries its own hair, sheds it on a slow device and dries after shaking',{skip:!three},async()=>{

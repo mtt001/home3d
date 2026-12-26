@@ -58,11 +58,12 @@ function featherTail(THREE, mesh, isSara) {
 // tuft of the atlas, and v says what it is: skin with the lie head to tail (< .25), skin with the lie downward
 // (< .5), plain (< .75: harness, eyes, nose, mouth), single hair.
 
-// A slow device (the same bounds as index.html's softCoat, or ?dogFur=0) draws the skin alone.
+// A really small device (or ?dogFur=0) draws the skin alone. Safari may report fewer cores than an iPad has,
+// and the hair costs only about 7 % more triangles, so the bound is lower than index.html's softCoat.
 export function thinCoat(win = globalThis.window) {
   if (!win) return false;
   const fur = new URLSearchParams(win.location?.search).get('dogFur'), device = win.navigator || {};
-  return fur === '0' || fur === 'low' || (device.hardwareConcurrency || 2) < 6 || (device.deviceMemory ?? 4) < 4;
+  return fur === '0' || fur === 'low' || (device.hardwareConcurrency || 4) < 4 || (device.deviceMemory ?? 4) < 4;
 }
 export function dropHair(mesh) {
   const g = mesh.geometry, uv = g.attributes.uv, index = g.index;
