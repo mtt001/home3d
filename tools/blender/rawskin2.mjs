@@ -9,20 +9,28 @@ const from=to.clone().invert(), rawMesh=JSON.parse(readFileSync(raw));
 const names=sk.bones.map(b=>b.name);
 const vertices=rawMesh.vertices.map(p=>{
  const [x,y,z]=p;
- const f=[-.069,-.024,.023,.067].reduce((a,c,k,arr)=>Math.abs(x-c)<Math.abs(x-arr[a])?k:a,0);
- let chain=['PalmR','fseg-r-'+f+'-a','fseg-r-'+f+'-b','fseg-r-'+f+'-c'];
- if(x<-.085&&z<-.018&&y<.24)chain=['PalmR','Thumb1R'];
- const point=new T.Vector3(...p);
- const d=chain.map(n=>{
-  const i=names.indexOf(n),c=new T.Vector3().setFromMatrixPosition(to.clone().multiply(sk.boneInverses[i].clone().invert()));
-  return [i,point.distanceTo(c)];
- }).sort((a,b)=>a[1]-b[1]).slice(0,2);
- const w=d.map(([,v])=>1/Math.max(.008,v)**4),sum=w[0]+w[1];
- return {p,j:d.map(e=>e[0]),w:w.map(v=>v/sum)};
+ const center=i=>new T.Vector3().setFromMatrixPosition(sk.boneInverses[pi].clone().multiply(sk.boneInverses[i].clone().invert()));
+ const palm=pi, smooth=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)};
+ const chains=Array.from({length:4},(_,f)=>['a','b','c'].map(k=>names.indexOf('fseg-r-'+f+'-'+k)));
+ const f=chains.reduce((best,chain,k)=>{
+  const distance=c=>{const v=center(c[0]);return Math.abs(x-v.x)};
+  return distance(chain)<distance(chains[best])?k:best;
+ },0);
+ let chain=chains[f], coord=y;
+ if(x<-.095 && z<-.012 && y<.24){
+  const t=smooth(-.075,-.14,x);
+  const j=[palm,names.indexOf('Thumb1R')],w=[1-t,t];
+  return {p,j,w};
+ }
+ const piv=chain.map(i=>center(i).y);
+ let j=[palm,chain[0]],w=[1-smooth(piv[0]-.016,piv[0]+.016,y),smooth(piv[0]-.016,piv[0]+.016,y)];
+ for(let k=1;k<3;k++)if(y>=piv[k]-.016){
+  const t=smooth(piv[k]-.016,piv[k]+.016,y);j=[chain[k-1],chain[k]];w=[1-t,t];
+ }
+
+ return {p,j,w};
 });
 writeFileSync(out,JSON.stringify({names,vertices,faces:rawMesh.faces,toPalm:to.toArray(),inverseBinds:sk.boneInverses.map(x=>x.toArray())}));
-avatar.root.updateMatrixWorld(true);
-const baseline=sk.bones.map((b,i)=>bone('palmr').matrixWorld.clone().invert().multiply(b.matrixWorld).multiply(sk.boneInverses[i]).multiply(m.bindMatrix).multiply(from).invert());
 const hands=[];
 for(let side=0;side<2;side++){
  const frames=[];
@@ -36,7 +44,7 @@ for(let side=0;side<2;side++){
   }
   avatar.root.updateMatrixWorld(true);
   const inv=bone('palmr').matrixWorld.clone().invert();
-  const mats=sk.bones.map((b,i)=>inv.clone().multiply(b.matrixWorld).multiply(sk.boneInverses[i]).multiply(m.bindMatrix).multiply(from).multiply(baseline[i]));
+  const mats=sk.bones.map((b,i)=>inv.clone().multiply(b.matrixWorld).multiply(sk.boneInverses[i]).multiply(sk.boneInverses[pi].clone().invert()));
   frames.push(vertices.map(({p,j,w})=>{
    const q=new T.Vector3();j.forEach((i,k)=>q.addScaledVector(new T.Vector3(...p).applyMatrix4(mats[i]),w[k]));return q.toArray();
   }));
