@@ -23,7 +23,7 @@ test('the three concise Traditional Chinese steps cover gestures, furniture, and
 test('unsafe presentation states suppress the card without blocking normal use', () => {
   assert.equal(canShowQuickStart({stageReady:true}), true);
   for (const state of [
-    {hidden:true}, {fullscreen:true}, {fpv:true}, {selected:true}, {stageReady:false}, {specialView:true}
+    {hidden:true}, {fullscreen:true}, {fpv:true}, {selected:true}, {stageReady:false}, {specialView:true}, {walking:true}
   ]) assert.equal(canShowQuickStart({stageReady:true,...state}), false);
 });
 
@@ -32,5 +32,6 @@ test('readiness is announced with the document data attribute and replay blocks 
   assert.equal(isQuickStartReady({dataset:{home3dReady:'false'}}), false);
   assert.equal(getReplayBlockReason({ready:false}), '3D 場景載入中，完成後即可重看新手引導。');
   assert.match(getReplayBlockReason({ready:true,selected:true}), /完成或取消家具選取/);
+  assert.match(getReplayBlockReason({ready:true,walking:true}), /結束散步/);
   assert.equal(getReplayBlockReason({ready:true}), '');
 });

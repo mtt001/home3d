@@ -1,4 +1,5 @@
 const SEEN_KEY = 'home3d-ipad-quick-start-v1';
+const SETTLE_MS = 900;
 export const STEPS = [
   {
     title: '先看看客廳',
@@ -26,17 +27,18 @@ export function isQuickStartReady(root) {
   return root?.dataset?.home3dReady === 'true';
 }
 
-export function getReplayBlockReason({ready = false, hidden = false, fullscreen = false, fpv = false, selected = false} = {}) {
+export function getReplayBlockReason({ready = false, hidden = false, fullscreen = false, fpv = false, selected = false, walking = false} = {}) {
   if (!ready) return '3D 場景載入中，完成後即可重看新手引導。';
   if (hidden) return '請切回此分頁，再開啟新手引導。';
   if (fullscreen) return '請先退出全螢幕，再開啟新手引導。';
   if (fpv) return '請先退出第一人稱，再開啟新手引導。';
+  if (walking) return '請先結束散步，再開啟新手引導。';
   if (selected) return '請先完成或取消家具選取，再開啟新手引導。';
   return '';
 }
 
-export function canShowQuickStart({hidden = false, fullscreen = false, fpv = false, selected = false, stageReady = false, specialView = false} = {}) {
-  return !hidden && !fullscreen && !fpv && !selected && stageReady && !specialView;
+export function canShowQuickStart({hidden = false, fullscreen = false, fpv = false, selected = false, stageReady = false, specialView = false, walking = false} = {}) {
+  return !hidden && !fullscreen && !fpv && !selected && stageReady && !specialView && !walking;
 }
 
 function boot() {
@@ -67,6 +69,7 @@ function boot() {
   reopen.setAttribute('aria-label', '重看新手引導');
   if (status) reopen.setAttribute('aria-describedby', status.id);
 
+  let settle = 0;
   let step = 0, dismissed = false, shownOnce = false;
   const title = root.querySelector('h2'), text = root.querySelector('p'), art = root.querySelector('.quick-start__art');
   const progress = root.querySelector('.quick-start__progress span');
@@ -95,13 +98,16 @@ function boot() {
   next.addEventListener('click', () => { if (step < STEPS.length - 1) { step++; render(); } else close(true); });
 
   const selectedTools = document.getElementById('selTools');
+  // 開始散步 leaves the indoor view first; the guide must not open over the walk's loading panel.
+  const walking = () => ['journey-starting', 'journey-active'].some(c => document.body.classList.contains(c));
   function blockReason() {
     return getReplayBlockReason({
       ready: isQuickStartReady(document.documentElement),
       hidden: document.hidden,
       fullscreen: !!document.fullscreenElement || stage.classList.contains('fs'),
       fpv: !!globalThis.__fpvActive || document.body.classList.contains('fpv-active'),
-      selected: !!selectedTools && !selectedTools.hidden
+      selected: !!selectedTools && !selectedTools.hidden,
+      walking: walking()
     });
   }
   function updateReplayButton() {
@@ -119,6 +125,7 @@ function boot() {
       fpv: !!globalThis.__fpvActive || document.body.classList.contains('fpv-active'),
       selected: !!selectedTools && !selectedTools.hidden,
       stageReady: isQuickStartReady(document.documentElement),
+      walking: walking(),
       specialView: autoSuppressed
     });
   }
@@ -141,7 +148,8 @@ function boot() {
     if (!shownOnce && !dismissed && autoTarget && autoSafe()) {
       let seen = false;
       try { seen = localStorage.getItem(SEEN_KEY) === '1'; } catch {}
-      if (!seen) show();
+      // Leaving the indoor view is often one step of something else (a walk, the street): look again shortly after.
+      if (!seen) { clearTimeout(settle); settle = setTimeout(() => { if (!shownOnce && !dismissed && autoSafe()) show(); }, SETTLE_MS); }
     }
   }
   const observer = new MutationObserver(reconcile);
