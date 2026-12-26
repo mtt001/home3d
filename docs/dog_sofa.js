@@ -63,9 +63,7 @@ export function beginVisit(slot,from,random,tv,screen){
 }
 // Eases only at the two ends, so a turn made on the spot never whirls in the middle.
 const steady=t=>{const e=.18;t=Math.min(1,Math.max(0,t));return (t<e?t*t/(2*e):t>1-e?1-e-(1-t)*(1-t)/(2*e):t-e/2)/(1-e);};
-// ---- The jump itself (owner 12/24) ----
-// Times in seconds. Looking at the landing spot, then the gather; the jump phase is push-off, flight,
-// forepaws down, hind paws under, and a step or two to the place.
+// Gather, push off, absorb and settle in seconds.
 const GATHER=.24,PUSH=.14,ABSORB=.28,SETTLE=.26;
 // 莎拉 is careful: she weighs it and starts over once. Anybody takes a second look at a high seat.
 const lookTime=v=>(v.careful?.62:.22)+(v.height>47?.16:0);
@@ -324,9 +322,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
     else state=v.phase==='street'?'sit':v.phase==='sleep'?'down':(v.phase==='watch'||v.phase==='perch')?'sit':'stand';
   }
   const travel=D>1?q/D:1;
-  // Past him, or past the tray from the TV seat: step aside while still walking, drop along a straight
-  // line parallel to the way up, and come back to the cell when walking again. A curve through the drop
-  // would drag the planted paws.
+  // Step aside around the owner during descent.
   let bendX=0,bendY=0;
   if(downhill){
     const aside=Math.sin(Math.PI*clamp01(dropProgress(v,progress)))**2;

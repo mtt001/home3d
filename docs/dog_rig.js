@@ -263,9 +263,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     g.setAttribute('position',new THREE.Float32BufferAttribute(sp,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(sc,3));
     g.setIndex(si); g.computeVertexNormals(); furMesh(body,'fluff-shell',g);
   }
-  // Soft fluff: overlapping rounded lobes (6 x 3 sphere, scaled along the lie of the hair) that lean away from
-  // the skin with blended normals, so the coat reads as big and fluffy instead of spiky. Each call is one part
-  // baked into its segment, so no extra mesh or draw call is added.
+  // Blend overlapping coat lobes into their segment.
   const fluffBase=new THREE.SphereGeometry(1,6,3);
   function fluffBlobs(parent,name,blobs){
     const pos=[],nor=[],col=[],idx=[],bp=fluffBase.attributes.position,bn=fluffBase.attributes.normal,bi=fluffBase.index;
@@ -510,11 +508,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // The leash clips onto the top of this buckle (read by worldDogTip in avatar_leashes.js).
   straps.userData.leashClip=[bx,by+.73+.5+coatLift,0];
 
-  // Bake every static mesh of an articulated segment (hip, head, body, tail) into ONE
-  // vertex-coloured mesh drawn with one shared material. Each source material's colour is
-  // multiplied into the vertex colours and its roughness lives in a per-vertex attribute, so
-  // the look is unchanged while the dog costs one draw call per moving segment.
-  // userData.parts lists every baked piece (name, vertex/index range, source colour, roughness).
+  // Bake each articulated segment into one vertex-colored draw.
   const dogMat=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1});
   dogMat.onBeforeCompile=shader=>{
     shader.vertexShader=shader.vertexShader
@@ -525,9 +519,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(vRough,.04,1.);');
   };
   dogMat.customProgramCacheKey=()=>'home3d-dog-baked-v1';
-  // The harness meshes were built inside a child group at the identity transform. Fold them
-  // into the body so the harness shares the coat's draw call; the empty group stays as the
-  // anchor used by worldDogTip().
+  // Bake the harness into the body; retain its anchor.
   for(const child of [...straps.children]) if(child.isMesh) { child.userData.partGroup='harness'; body.add(child); }
   function bakeSegment(group) {
     const meshes=group.children.filter(child=>child.isMesh&&child.geometry);
@@ -616,9 +608,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     return min;
   };
   root.userData.lowest=minLegY;
-  // Fold the hocks beneath the rump. Keep the toes down instead of rotating
-  // the whole hind limb sideways and exposing the soles.
-  // The hip flexes forward while the hock bends back toward the floor.
+  // Fold the hocks while keeping the pads down.
   const foldHock=(leg,pitch,still=1)=>{
     if(leg.front)return;
     // The sculpted leg folds at its own soft hock (see bend), so its carrier stays unrotated and unsquashed.
@@ -698,11 +688,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // Three ways to sleep: 0 flat on the side, 1 curled up, 2 on the chest with the chin on the paws. The next one
   // each nap; 瑪吉 and 莎拉 start on different ones. pose.nap fixes it (stills and tests).
   let naps=String(item.id)==='狗-2'?1:0,nap=0,wasAsleep=false;
-  // Soft hinge at the elbow / hock. Each instance owns its leg buffer, so
-  // a second dog using the cached GLB can remain upright independently.
-  // `sit` folds a hind leg into a seat (knee up, paw flat on the floor in front of the rump);
-  // `limp` is the belly-up foreleg: elbow folded, wrist hanging loose.
-  // `bow` is the play bow's foreleg: laid out forward and low, a little bent at the elbow, the paw flat at its end.
+  // Independent leg buffers support sit, limp and bow poses.
   function bend(leg,amount,sit=0,limp=0,bow=0){
     const skin=leg.skin,key=amount+sit*10+limp*100+bow*1000;
     if(!skin||Math.abs(key-skin.last)<.001)return;
@@ -837,10 +823,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   }
   const smoothstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
   const wrapAngle=a=>Math.atan2(Math.sin(a),Math.cos(a));
-  // Diagonal pairs move together (trot). The hind foot of each pair lands a touch
-  // after its partner, so a stride has four distinct footfalls. On stairs the
-  // legs switch to a bounding hop: forelegs together, then hind legs together.
-  // A walk is a lateral sequence: each hind paw lands, then the fore paw of the same side.
+  // Lateral walk footfalls.
   const WALK=[0,Math.PI,Math.PI*.5,Math.PI*1.5];
   // A pivot can exhaust the paw lock before the normal swing. Take
   // a short recovery step instead of teleporting the planted pad.
@@ -860,15 +843,10 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const rollUp=new THREE.Vector3(),rollInverse=new THREE.Matrix4();
   let gallop=0,trot=0,turn=0,appendageTurn=0,previousYaw=null,wasFlying=false,impact=0,jumping=false,kicked=0;
   const LAND=.36;
-  // Transverse gallop: fore pair, suspension, hind pair, suspension.
-  // Same lead side front and rear. Interpolate unwrapped offsets so
-  // changing speed cannot swap a leg by a full revolution.
+  // Transverse gallop with unwrapped phase offsets.
   const GALLOP=[0,2*Math.PI-.82,Math.PI,Math.PI-.82];
   const TROT=[0,Math.PI,Math.PI+.32,.32], BOUND=[0,.28,Math.PI*.92,Math.PI*.92+.28];
-  // One gait cycle (2 pi of phase) covers STRIDE_CM of travel: the journey's gait feed and the
-  // speed fallback below both advance the phase by distance. A trotting leg spends half the
-  // cycle on the ground; during that half the paw sweeps back exactly as far as the body moves
-  // forward, so it never slides. In the other half it swings forward on a raised arc.
+  // Advance gait phase by distance traveled.
   const STRIDE_CM=F.strideCm;
   // Stance share of the cycle: walk (four-beat, mostly on the ground), trot, gallop.
   const HIP_PLAY=5.5, WALK_DUTY=.62, TROT_DUTY=.48, GALLOP_DUTY=.29, SWING_EASE=.15;
@@ -915,9 +893,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const tailRest=tail.position.y,tailHome=tail.position.clone();
   const express=expression(isSara);
   let streetLook=0,pairLean=0,pairYaw=0,pairPitch=0,pivotWeight=0,pivotAngle=0,stepTurn=0;
-  // Steps: a small terrier takes a flight in a two-beat bound, the fore pair onto a tread and the
-  // hind pair after it. Everything is a function of where the dog is along the flight, so every
-  // landing is a real tread, and the body is carried by the legs instead of the legs reaching for it.
+  // Bound steps onto stair treads.
   const stairs={weight:0,tread:27,pitch:null,rise:0,angle:[0,0,0,0],size:[1,1,1,1]};
   const BOUND_WINDOW=.45, BOUND_LAG=.12, STAIR_KICK=.55;
   function treadLine(floor,x,z,dx,dz){
@@ -1610,9 +1586,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       leg.position.x-=dx*over;leg.position.z-=dz*over;
     };
     if(!pose.pawFloor&&(moving||still)&&!flying&&!crouch&&folded<.01)for(let i=0;i<4;i++)fromJoint(i);
-    // Starting, stopping and cornering blend the stride in and out; a tilted paw
-    // hung its toes under the floor there. Lift only what dips (never drag it sideways).
-    // Level ground only: on a slope or stairs one flat height would be wrong.
+    // Correct ground contact during changes of speed.
     const level=Math.abs(root.rotation.x)<.02&&Math.abs(root.rotation.z)<.02&&Math.abs(climbRate)<4;
     if(moveBlend>.01&&!flying&&!crouch&&!pose.pawFloor&&level){
       body.updateWorldMatrix(true,false);
@@ -1750,9 +1724,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       }
     }
     if(curl>.01){
-      // Side-lying sleep (lateral recumbency). Roll the whole dog about the spine, swing the four limbs out sideways
-      // on the belly side, lay the head cheek-down in line with the spine and the tail back along the cushion.
-      // Maji lies on her left, Sara on her right. All contact is solved from the visible meshes, so nothing floats or sinks.
+      // Roll the spine for lateral sleep.
       const lie=smoothstep(0,1,curl),angle=-side*1.5*lie,sin=Math.sin(angle),cos=Math.cos(angle);
       body.rotation.x+=angle;
       body.position.y+=pivotY*(1-cos);body.position.z-=sin*pivotY;
@@ -1895,10 +1867,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     else coordinatedRelease=Math.max(0,coordinatedRelease-dt);
     if(pose.calledDrop||coordinatedPose||!coordinatedRecall&&(pose.surface||pose.jump||pose.feet))advanceCoordinatedPose(pose,dt);
   };
-  // Advance along one FK segment for the entire skeleton. The body is
-  // interpolated in world space and every child in its parent's space.
-  // A single arc-length fraction controls all joints, including the handoff
-  // to walking. No paw or hip is moved independently in world space.
+  // Advance the skeleton along a shared arc.
   const contactCache=new WeakMap();
   function advanceCoordinatedPose(pose,dt){
     const parts=wakeParts,hips=legs.map(l=>l.hip);
