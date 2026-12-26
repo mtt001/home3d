@@ -39,15 +39,12 @@ export function mergeKitchen(T, group) {
   return group;
 }
 // The parked kettle is replaced by the held kettle during the existing brew scene.
-let kettleInUse=false;
-export function setKitchenActivity(id, root){
+let kettleInUse=false, kettleMaterial=null;
+export function setKitchenActivity(id){
   const active=id==='brew';
   if(active===kettleInUse)return;
   kettleInUse=active;
-  // Resolve the current scene on each transition. Furniture can be rebuilt or hidden.
-  let scene=root;
-  while(scene?.parent)scene=scene.parent;
-  scene?.traverse(o=>{if(o.name==='kitchen-parked-kettle')o.visible=!active;});
+  if(kettleMaterial)kettleMaterial.visible=!kettleInUse;
 }
 function rounded(T,w,d,r) {
   const s=new T.Shape(), x=-w/2, y=-d/2;
@@ -134,7 +131,11 @@ export function kitchenSink(T,w,d,h){
   cyl(3.05,3.05,.45,steel,bx,h+15,bz-1,.65,20,true);
   for(let i=0;i<4;i++){const a=i*Math.PI/2;box(.6,1.8,.6,dark,bx+2.3*Math.cos(a),h+16,bz-1+2.3*Math.sin(a));}
   mergeKitchen(T,g);
-  kettle.name='kitchen-parked-kettle';kettle.visible=!kettleInUse;
+  // A shared material controls visibility without retaining furniture groups or walking the scene.
+  kettleMaterial??=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,metalness:.5,roughness:.3,side:T.DoubleSide});
+  kettleMaterial.visible=!kettleInUse;
+  kettle.traverse(o=>{if(o.isMesh)o.material=kettleMaterial;});
+  kettle.name='kitchen-parked-kettle';
   g.add(kettle);
   return g;
 }

@@ -9,6 +9,7 @@ import { mergeKitchen } from './kitchen_static.js';
 import { shaftGrip } from './life_tool_grip.js';
 export const CORNER_ID = '廚房-9';
 export const STAND = 15;                 // the owner stands this far in front of the worktop edge
+export const TIMER = [-2.5, -6];
 export const SPOT = {
   grinder: [13, 0, 2], spout: [13, 13, -1],
   dripper: [-12, 0, -3], dripperTop: [-12, 25, -3],
@@ -51,11 +52,18 @@ export function coffeeCorner(T, d = 60) {
   box(4,3,5,black,gx,15,gz-3);
   cyl(2.4,2,5,'#555b60',gx,4.5,gz-3);
   // Red-lidded transparent jars, including a small low kibble jar.
-  const jars=[[-5,21,10],[2,21,10],[9,21,10],[-5,21,10,10],[2,21,10,10],[0,10,6]];
+  const jars=[[-5,21,10],[2,21,10],[9,21,10],[-5,21,10,11.15],[2,21,10,11.15],[0,10,6]];
   jars.forEach(([x,z,h,base=0],i)=>{
     const r=i===5?2.5:3.3;
     cyl(r,r,h,'#a2cbcd',x,base+h/2,z,18,true,.22);
-    cyl(r*.83,r*.88,h*.73,i===5?'#473122':i%2?'#674129':'#523520',x,base+h*.365+.3,z,16);
+    cyl(r,r,.3,'#a2cbcd',x,base+.15,z,18,false,.22);
+    if(i!==5)cyl(r*.83,r*.88,h*.73,i%2?'#674129':'#523520',x,base+h*.365+.3,z,16);
+    else for(let layer=0;layer<3;layer++)for(let j=0;j<7;j++){
+      const a=(j-1)*Math.PI/3+layer*.5, radial=j===0?0:1.4;
+      const pellet=add(new T.IcosahedronGeometry(.68,0),'#493020',
+        x+radial*Math.cos(a),base+.85+layer*1.35,z+radial*Math.sin(a));
+      pellet.scale.y=.85;
+    }
     cyl(r+.2,r+.2,1.3,'#c91f22',x,base+h+.5,z,20);
     if(i!==5) for(let j=0;j<8;j++){
       const a=j*2.39996, yy=base+1.1+(j%4)*h*.16;
@@ -89,9 +97,10 @@ export function coffeeCorner(T, d = 60) {
   cyl(5.7,2,9.5,cream,dx,19.9,dz,28,true);
   ring(5.7,.18,cream,dx,24.65,dz);
   // White timer sits beside the scale.
-  box(5.5,1.8,4.5,'#f4f2eb',-1,.9,-10);
-  box(3.6,.12,1.7,'#727d78',-1,1.86,-9.5);
-  for(const x of [-2.5,-1,.5]) cyl(.48,.48,.22,'#62a9bf',x,1.9,-11.5,10);
+  const [timerX,timerZ]=TIMER;
+  box(5.5,1.8,4.5,'#f4f2eb',timerX,.9,timerZ);
+  box(3.6,.12,1.7,'#727d78',timerX,1.86,timerZ+.5);
+  for(const dx of [-1.5,0,1.5]) cyl(.48,.48,.22,'#62a9bf',timerX+dx,1.9,timerZ-1.5,10);
   for(const key of ['bowlA','bowlB']){
     const [x,,z]=SPOT[key];
     const wall=cyl(1,.82,3.8,cream,x,2,z,28,true); wall.scale.set(4.4,1,10);
