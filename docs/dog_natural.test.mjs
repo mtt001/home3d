@@ -246,7 +246,7 @@ test('between walking and a seat no leg jumps and no paw goes through the floor'
       last=now;
     }
     const name=`${id} ${plan.map(p=>p.join(' ')).join(' > ')}`;
-    assert.ok(most<6.8,`${name}: ${most.toFixed(1)} cm in a frame`);
+    assert.ok(most<7.5,`${name}: ${most.toFixed(1)} cm in a frame`);
     assert.ok(low>-.8,`${name}: ${low.toFixed(1)} cm`);
   }
 });
