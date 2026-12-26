@@ -15,7 +15,7 @@ const T=await import('three');
 const {createLife,direct,storyAt}=await import('../docs/owner_life.js');
 const {createNav}=await import('../docs/fpv_nav.js');
 const {followPose,wallFraction,LEVEL}=await import('../docs/fpv_orbit.js');
-const {createAvoidance,createPartitions}=await import('../docs/camera_occlusion.js');
+const {createAvoidance,createPartitions,createLensGuard,createSightline}=await import('../docs/camera_occlusion.js');
 const {createGlide}=await import('../docs/camera_glide.js');
 const {createFamilyView}=await import('../docs/camera_family.js');
 const company=await import('../docs/fpv_company.js');
@@ -58,6 +58,18 @@ const inFlat=(x,z)=>M.rooms.some(({points})=>{
   }
   return inside;
 });
+// The furniture and walls as meshes, so the page's own see-through can be run on them.
+function stage(){
+  const roots=[],meshes=[];
+  const block=box=>{
+    const size=box.getSize(new T.Vector3()),mesh=new T.Mesh(new T.BoxGeometry(size.x,size.y,size.z),new T.MeshBasicMaterial());
+    box.getCenter(mesh.position);meshes.push(mesh);return mesh;
+  };
+  for(const box of boxes){const g=new T.Group();g.userData.id=box.id;g.add(block(box));roots.push(g);}
+  for(const box of solidWalls){const wall=block(box);wall.userData.h=box.max.y;roots.push(wall);}
+  for(const root of roots)root.updateMatrixWorld(true);
+  return {roots,meshes};
+}
 export const ACTIVITIES=['tv','coffee','desk','eat','bowls','brush','balcony','stretch','feed'];
 // No dog brain here: at a meal each dog stands at its bowl, head over it.
 export function dogsFor(pose){
@@ -67,7 +79,7 @@ export function dogsFor(pose){
 }
 const FOV=73,TAN=Math.tan(FOV*Math.PI/360),DT=1/60;
 
-export async function run({before=false,camera,activities=ACTIVITIES,stay=30,aspect=1376/1032}={}){
+export async function run({before=false,camera,activities=ACTIVITIES,stay=30,aspect=1376/1032,latch=true}={}){
   const film=before?null:await import(camera??'../docs/life_camera.js');
   const others=[];
   const operator=before?null:film.createOperator({boxes:()=>[...boxes,...solidWalls],between,inside:inFlat,hanging:()=>hung});
@@ -86,6 +98,11 @@ export async function run({before=false,camera,activities=ACTIVITIES,stay=30,asp
   const eye=new T.Vector3(point.x,200,point.y+200),aim=new T.Vector3(point.x,100,point.y);
   const lensEye=eye.clone(),lensAim=aim.clone(),head=new T.Vector3();
   const frames=[],orbit={yaw:0,pitch:0,scale:1};
+  // Which pieces are see-through, with him swaying as he works (no avatar here).
+  const {roots,meshes}=stage(),camera3=new T.PerspectiveCamera(FOV,aspect,1,5000),feet=new T.Vector3(),chest3=new T.Vector3();
+  const guard=createLensGuard(T,camera3,()=>roots),sight=createSightline(T,camera3),faded=new Set();
+  let held=0,heldAt=null;
+  const before3=new T.Vector3();
   let time=0;
   const frame=(label)=>{
     life.tick(DT,true,route.length>0);
@@ -129,14 +146,31 @@ export async function run({before=false,camera,activities=ACTIVITIES,stay=30,asp
       eye.copy(lensEye);aim.copy(lensAim);
     }
     time+=DT;
+    let changes=0;
+    if(operator){
+      camera3.position.copy(eye);camera3.lookAt(aim);camera3.updateMatrixWorld();
+      const still=!walking&&!route.length,sway=still?1:0;
+      feet.set(actor.x+9*sway*Math.sin(time*2.6),0,actor.y+6*sway*Math.sin(time*1.7));
+      chest3.set(feet.x,100,feet.z);
+      sight.update(meshes,feet,{dt:DT,working:!!life.pose,linger:.6,using:life.activity?.itemId,seated,seatId:resting?life.sitting.itemId:undefined,
+        film:latch?{still,yaw:life.activity&&pose?pose.yaw??yaw:yaw,head:top,broad:guard.veil.broad}:undefined,
+        lens:()=>[...guard(),...guard.veil(camera3.position,chest3,TAN,aspect,latch)]});
+      const moved=eye.distanceTo(before3);before3.copy(eye);   // a shot still easing in is not held yet
+      if(!still||cut||!heldAt||moved>=.5||eye.distanceTo(heldAt)>5){held=0;heldAt=eye.clone();}else held+=DT;
+      for(const mesh of meshes){
+        const clear=!!mesh.material.transparent&&mesh.material.opacity<.6;
+        if(clear!==faded.has(mesh)){clear?faded.add(mesh):faded.delete(mesh);if(held>1)changes++;}
+      }
+    }
     const skip=new Set([life.sitting?.itemId,life.activity?.itemId]);
-    frames.push({face:life.activity&&pose?pose.yaw??yaw:yaw,dogs:dogsFor(pose),aspect,time,label,walking,moving:walking||!!route.length,at:{x:actor.x,y:actor.y},yaw,top,eye:eye.clone(),aim:aim.clone(),cut,fov:FOV,skip,posed:!!life.activity});
+    frames.push({changes,face:life.activity&&pose?pose.yaw??yaw:yaw,dogs:dogsFor(pose),aspect,time,label,walking,moving:walking||!!route.length,at:{x:actor.x,y:actor.y},yaw,top,eye:eye.clone(),aim:aim.clone(),cut,fov:FOV,skip,posed:!!life.activity});
   };
   for(const id of activities){
     if(!life.ask(id))throw new Error('refused '+id);
     let held=0;
     for(let i=0;i<60*90&&held<stay;i++){frame(id);if(life.activity&&!route.length)held+=DT;}
   }
+  sight.restore();
   return frames;
 }
 
@@ -220,7 +254,8 @@ export function measure(frames){
     lensCm:Math.round(median(high)),underMenuPct:+(100*under/n).toFixed(0),dogFacePct:dogs?Math.round(100*heads/dogs):null});
   const held=tidy(null,sum('face'),sum('n'),flat('size'),flat('pitch'),flat('high'),sum('under'),sum('dogs'),sum('heads'));
   const each=Object.fromEntries(Object.entries(shots).map(([k,s])=>[k,tidy(null,s.face,s.n,s.size,s.pitch,s.high,s.under,s.dogs,s.heads)]));
-  return {hungOverHimPct:+(100*veiled/posedFrames).toFixed(1),held,each,by,dogHeadsWholePct:meal?+(100*heads/meal).toFixed(1):null,seconds:+(frames.length*DT).toFixed(0),cuts:cuts.length,minGap:gaps.length?+Math.min(...gaps).toFixed(2):null,
+  const flips=frames.reduce((o,f)=>{if(f.changes)o[f.label]=(o[f.label]||0)+f.changes;return o;},{});
+  return {fadeChanges:frames.reduce((n,f)=>n+f.changes,0),flips,hungOverHimPct:+(100*veiled/posedFrames).toFixed(1),held,each,by,dogHeadsWholePct:meal?+(100*heads/meal).toFixed(1):null,seconds:+(frames.length*DT).toFixed(0),cuts:cuts.length,minGap:gaps.length?+Math.min(...gaps).toFixed(2):null,
     cutsUnder6s:gaps.filter(g=>g<6-.02).length,peakTurnDegS:Math.round(peakSpeed),peakAccelDegS2:Math.round(peakAccel),
     reversalsPerS:+(reversals/(calm*DT)).toFixed(2),blockedPct:pct(blocked),furnitureBlockedPct:pct(furniture),outsideMiddle70Pct:pct(out),nearWallPct:pct(near),list:cuts};
 }
@@ -228,7 +263,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
   // `--camera=<module>` films with another operator, for comparison.
   const camera=process.argv.find(a=>a.startsWith('--camera='))?.slice(9);
   for(const [name,aspect] of [['landscape',1376/1032],['portrait',952/1147]]){
-    const {list,by,each,...summary}=measure(await run({before:process.argv.includes('--before'),camera,aspect}));
+    const {list,by,each,...summary}=measure(await run({before:process.argv.includes('--before'),camera,aspect,latch:!process.argv.includes('--unlatched')}));
     console.log(name,JSON.stringify(summary));
     for(const [k,v] of Object.entries(each))console.log(' ',k,JSON.stringify(v));
     if(process.argv.includes('--by'))console.log(Object.entries(by).map(([k,g])=>`${k}: ${(g[0]/60).toFixed(0)}s blocked ${(100*g[1]/g[0]).toFixed(0)}% outside ${(100*g[2]/g[0]).toFixed(0)}% nearWall ${(100*g[3]/g[0]).toFixed(0)}%`).join('\n'));

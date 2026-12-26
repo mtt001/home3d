@@ -3,17 +3,18 @@
 // or cupboard that fills a good part of it from in front.
 import {boxEntry} from './fpv_workout_view.js';
 const COLS=16, ROWS=12;
-export function createVeil({roots,piece,skip=()=>false}){
-  const shares=new Map(), held=new Set(), found=[], parts=[];
-  /** `eye`, `chest`: scene cm. Returns the meshes to fade. */
-  return function veil(eye,chest,tan,aspect){
+export function createVeil({roots,piece,outer=()=>false}){
+  const shares=new Map(), held=new Set(), found=[], parts=[], broad=new Set();
+  /** `eye`, `chest`: scene cm. Returns the meshes to fade. Filming, `veil.broad` then holds those
+   *  of walls and large panels over much of the picture, outer walls among them. */
+  function veil(eye,chest,tan,aspect,filming=false){
     let fx=chest.x-eye.x,fy=chest.y-eye.y,fz=chest.z-eye.z;
     const reach=Math.hypot(fx,fy,fz), limit=reach-45;
-    found.length=parts.length=0;shares.clear();
+    found.length=parts.length=0;shares.clear();broad.clear();
     if(limit<20){held.clear();return found;}
     fx/=reach;fy/=reach;fz/=reach;
     for(const root of roots()){
-      if(!root.visible||root.userData.isDog||skip(root))continue;
+      if(!root.visible||root.userData.isDog||!filming&&outer(root))continue;
       const e=piece(root);
       e.parts.forEach(part=>{
         if(part.isEmpty()||part.max.y<=20)return;
@@ -44,10 +45,15 @@ export function createVeil({roots,piece,skip=()=>false}){
       const share=sum/(COLS*ROWS), away=piece(root).box.distanceToPoint(eye);
       // A window or door frame is many thin bars, each a small part of the picture: one across the
       // middle or right at the lens is enough.
+      const large=filming&&share>=.25&&(root.isMesh||piece(root).box.max.y>150);
+      // The street behind an outer wall would only distract, unless that wall is most of the picture.
+      if(outer(root)&&!large){held.delete(root);continue;}
       const least=root.isMesh?.01:away<70?.02:.06;
-      if(share>(held.has(root)?least*.55:least)){held.add(root);for(const mesh of piece(root).meshes)found.push(mesh);}
+      if(share>(held.has(root)?least*.55:least)){held.add(root);for(const mesh of piece(root).meshes){found.push(mesh);if(large)broad.add(mesh);}}
       else held.delete(root);
     }
     return found;
-  };
+  }
+  veil.broad=broad;
+  return veil;
 }

@@ -109,3 +109,37 @@ test('washing that would hang across his face sends the lens to another side',()
   for(let i=0;i<60*4;i++)operator.tick({...base,aspect:1.33,key:'desk:0',yaw:0});
   assert.ok(operator.shot.eye.x<0,'round to the side without washing');
 });
+
+test('a held film shot decides once: an edge piece stays faded as he sways, a wall all but goes',async()=>{
+  const T=await import(pathToFileURL(three).href),{createSightline}=await import('./camera_occlusion.js');
+  const camera=new T.PerspectiveCamera(73,4/3,1,5000);camera.position.set(0,135,0);
+  const feet=new T.Vector3(0,0,300);camera.lookAt(0,100,300);camera.updateMatrixWorld();
+  const block=(w,h,x,z,data)=>{
+    const m=new T.Mesh(new T.BoxGeometry(w,h,6),new T.MeshBasicMaterial());
+    m.position.set(x,h/2,z);Object.assign(m.userData,data);m.updateMatrixWorld();return m;
+  };
+  // A tall cupboard just beside the line to him, and a wall across the middle.
+  const edge=block(30,230,26,150,{}),wall=block(600,250,0,80,{h:250});
+  const sight=createSightline(T,camera);
+  const film={still:true,yaw:0,head:172};
+  let changes=0,last=false;
+  for(let i=0;i<360;i++){
+    feet.x=14*Math.sin(i/20);
+    sight.update([edge],feet,{dt:1/60,working:true,film,linger:.6});
+    const clear=edge.material.transparent&&edge.material.opacity<.6;
+    if(i>60&&clear!==last)changes++;
+    last=clear;
+  }
+  assert.ok(last,'the piece beside him is looked through');
+  assert.equal(changes,0);
+  sight.restore();
+  for(let i=0;i<60;i++)sight.update([wall],feet,{dt:1/60,working:true,film,linger:.6});
+  assert.ok(wall.material.opacity<=.05,`wall ${wall.material.opacity}`);
+  // The shot ends: he walks off and nothing is in the way any more. It returns over about 0.4 s.
+  wall.position.x=2000;wall.updateMatrixWorld();
+  let frames=0;
+  while(wall.material.transparent&&wall.material.opacity<.95&&frames<300){
+    sight.update([wall],feet,{dt:1/60,working:true,film:{...film,still:false},linger:0});frames++;
+  }
+  assert.ok(frames>12&&frames<40,`back in ${frames} frames`);
+});

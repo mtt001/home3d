@@ -14,11 +14,15 @@ export function createPetClip(clip){
 // per-mesh copies participate in the alpha ramp.
 // Muzzle, back, rump and legs: cm along her heading and above the floor.
 const DOG=[[24,36],[0,30],[-18,24],[10,9]];
+const CLEAR=.04;   // filming: what a wall or a large panel keeps
 export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
   const ray=new T.Raycaster(), target=new T.Vector3(), near=new T.Vector3(), hits=[];
   ray.camera=camera;
   const blocked=new Map();
   let cooldown=0;
+  // A held film shot decides once what to look through, so nothing flickers as he sways.
+  let latch=null, last=null;
+  const spot=new T.Vector3();
   function release(mesh,entry) {
     if (mesh.material===entry.temp) mesh.material=entry.original;
     for (const [copy] of entry.pairs) copy.dispose();
@@ -26,7 +30,7 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
   }
   function restore() {
     for (const pair of faded) release(...pair);
-    blocked.clear(); cooldown=0;
+    blocked.clear(); cooldown=0; latch=null;
   }
   function trace(meshes,origin,end,visit) {
     ray.far=origin.distanceTo(end)-1;
@@ -35,10 +39,16 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
     ray.intersectObjects(meshes,false,hits);
     for (const {object,distance} of hits) if (visible(object)) visit(object,distance);
   }
-  function update(meshes,feet,{seated,seatOffset=0,seatId,targets=[],dt,demonstrating=false,lens,working=false,dogs,whole,refresh=false,linger=0,using}={}) {
+  function update(meshes,feet,{seated,seatOffset=0,seatId,targets=[],dt,demonstrating=false,lens,working=false,dogs,whole,refresh=false,linger=0,using,film}={}) {
     const instant=dt===undefined;
     cooldown-=dt||0;
-    if (instant || refresh || cooldown<=0) {
+    // The shot has ended: the lens moves, he walks off, or the viewer takes over.
+    const rest=!!film?.still&&!!feet&&!!last&&camera.position.distanceTo(last)<.5;
+    if (film) (last||=new T.Vector3()).copy(camera.position); else last=null;
+    if (latch && (!film?.still || !feet || camera.position.distanceTo(latch.eye)>12)) {latch=null;cooldown=0;}
+    const settling=rest&&!latch;
+    if (settling) latch={eye:camera.position.clone()};
+    if (settling || !latch && (instant || refresh || cooldown<=0)) {
       cooldown=.1;
       blocked.clear();
       // In low exercise views a nearby chair back can fill the entire lens.
@@ -49,7 +59,8 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
         if (using) for (let p=o;p;p=p.parent) if (p.userData?.id===using) return;
         const u=Math.max(0,Math.min(1,(d-32)/68));
         const opacity=demonstrating ? .035+.215*u*u*(3-2*u) : instant ? .16 : .25;
-        if(!blocked.has(o) || opacity<blocked.get(o))blocked.set(o,opacity);
+        const limit=film&&o.userData.h!==undefined ? CLEAR : opacity;   // a wall across the picture leaves no grey
+        if(!blocked.has(o) || limit<blocked.get(o))blocked.set(o,limit);
       }
       const head=seated?115+seatOffset:160;
       // At a counter, table or desk only his head and chest count: what hides
@@ -81,7 +92,22 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
           });
         }
       }
-      if (lens) for (const mesh of lens()) if (visible(mesh)) blocked.set(mesh,.08);
+      // His whole working area, with room to sway: head, chest and both hands.
+      if (settling) {
+        const fx=Math.sin(film.yaw), fz=-Math.cos(film.yaw), top=film.head;
+        for (const side of [-30,0,30]) for (const [ahead,up] of [[0,top],[0,top*.65],[35,Math.min(105,top*.65)]]) {
+          spot.set(feet.x+fx*ahead-fz*side,feet.y+up,feet.z+fz*ahead+fx*side);
+          trace(meshes,camera.position,spot,(object,distance)=>{
+            ray.ray.at(distance,near);
+            // The counter, table or seat he works at stays.
+            if (near.y<feet.y+110 && Math.hypot(near.x-feet.x,near.z-feet.z)<60) return;
+            if (seatId) for (let p=object;p;p=p.parent) if (p.userData?.id===seatId) return;
+            mark(object,distance);
+          });
+        }
+      }
+      if (lens) for (const mesh of lens()) if (visible(mesh))
+        blocked.set(mesh,film&&(mesh.userData.h!==undefined||film.broad?.has(mesh))?CLEAR:.08);
     }
     for (const [mesh,entry] of faded) if (mesh.material!==entry.temp) release(mesh,entry);
     for (const [mesh,limit] of blocked) {
@@ -98,12 +124,12 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
       mesh.material=temp;
       faded.set(mesh,{original,temp,pairs,limit,amount:0});
     }
-    const k=instant?1:1-Math.exp(-13*dt);
+    const k=instant?1:1-Math.exp(-13*dt), back=film?1-Math.exp(-8*dt):k;   // filming, a wall returns gently
     for (const [mesh,entry] of faded) {
       // With `linger` a piece comes back only after that long clear, so it does not flicker.
       entry.clear=blocked.has(mesh)?0:(entry.clear||0)+(dt||0);
-      const goal=blocked.has(mesh)||entry.clear<linger?1:0;
-      entry.amount+=(goal-entry.amount)*k;
+      const goal=blocked.has(mesh)||entry.clear<(latch?0:linger)?1:0;   // a decided set needs no hold
+      entry.amount+=(goal-entry.amount)*(goal?k:back);
       if(blocked.has(mesh)) entry.limit+=(blocked.get(mesh)-entry.limit)*k;
       if (!goal && entry.amount<.01) { release(mesh,entry);continue; }
       for (const [copy,m] of entry.pairs) {
@@ -168,7 +194,7 @@ export function createLensGuard(T,camera,roots) {
     return found;
   }
   // The street behind an outer wall would only distract: the lens never stands out there.
-  pick.veil=createVeil({roots,piece,skip:root=>!!root.userData.exterior});
+  pick.veil=createVeil({roots,piece,outer:root=>!!root.userData.exterior});
   const boxes=[];
   // Boxes of the furniture standing in the room, for choosing a clear spot.
   pick.boxes=()=>{

@@ -1608,7 +1608,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         lens:!smartCamera?undefined:exState.active&&view!==standard
           ?()=>[...lensGuard(),...lensGuard.crowding(chest.copy(avatarPosition).setY(90))]
           :veiled?()=>[...lensGuard(),...lensGuard.veil(camera.position,chest.copy(avatarPosition).setY(100),
-            Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect)]:lensGuard,
+            Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect,filming)]:lensGuard,
+        film:filming?{still:!walking&&!route.length&&!steering&&!hold, yaw:filmAt.yaw, head:filmAt.head, broad:lensGuard.veil.broad}:undefined,
         working:!!life.pose,
         linger:filming?.6:0, using:filming?life.activity?.itemId:undefined,
         dogs:smartCamera&&!exState.active?seenDogs:undefined, whole:lensGuard.whole,
