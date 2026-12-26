@@ -316,8 +316,7 @@ export function createPlayPose(T,root,parts,legs=null){
         handFrame(s.hand,tb,tc.set(0,-1,0));
         s.contact=contacts.face;s.oriented=true;s.grip=.15;
       }else if(r.style==='carry'){
-        // Approach each end of the dog from its own side. The palms turn
-        // inward under her coat as the elbows stay outside her silhouette.
+        // Each hand comes from its own side, palm in, elbow outside the dog.
         tb.copy(forward).multiplyScalar(.72).addScaledVector(right,r.side==='L'?.7:-.7);
         handFrame(s.hand,tb,up);
         s.contact=contacts.face;s.oriented=true;s.grip=.32;s.out=.3;s.carry=true;
@@ -377,7 +376,7 @@ export function createPlayPose(T,root,parts,legs=null){
       const s=slots[i],limb=arms.sides[s.side];
       const axis=ta.set(1,0,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
       for(const finger of limb.fingers)if(finger[0])
-        arms.turn(finger[0],wristQ.setFromAxisAngle(axis,(s.surface?(chairMode?.40:.35):.75)*s.weight));
+        arms.turn(finger[0],wristQ.setFromAxisAngle(axis,(s.surface?.35:.75)*s.weight));
     }
     if((play.phase==='ready'||play.phase==='throw')&&!play.reaches?.length)
       arms.grip('L',0,2.5,0,0,Math.min(1,play.weight));
@@ -417,7 +416,7 @@ export function createPlayPose(T,root,parts,legs=null){
           legs.thighTop(0,tb,0,1);
           legs.thighTop(0,tc,0,.65);
           handFrame(supportQ,tb.sub(tc),tc.set(0,-1,0));
-          // Bent over without kneeling, the hand rests at the knee: further up the thigh the elbow is pushed out to the side.
+          // Not kneeling, the hand rests at the knee; higher up pushes the elbow out.
           legs.thighTop(0,supportGoal,giving?11:playPhasePet?5:10.2,unkneltPet?1:.8).addScaledVector(right,-2);
           if(unkneltPet && s.side==='L')supportGoal.y+=2.5;
 
@@ -531,17 +530,13 @@ export function createPlayPose(T,root,parts,legs=null){
         if(angle>s.limit)arms.turn(limb.palm,q.identity().slerp(wristQ.setFromUnitVectors(digits,line),1-s.limit/angle),s.weight);
       }
       if(s.carry){
-        // Replant the palm pad after limiting the wrist. The wrist is the
-        // joint pivot, so rotating it alone moves the contact point.
+        // Limiting the wrist moves the palm pad: plant it again.
         const limb=arms.sides[s.side];
-        const scale=limb.palm.getWorldScale(new T.Vector3()).x;
-        const hand=limb.palm.getWorldQuaternion(new T.Quaternion());
-        const pad=limb.palm.getWorldPosition(new T.Vector3())
-          .addScaledVector(contacts.face.clone().applyQuaternion(hand),scale);
+        ta.copy(contacts.face).applyQuaternion(limb.palm.getWorldQuaternion(q)).multiplyScalar(limb.palm.getWorldScale(tb).x)
+          .add(limb.palm.getWorldPosition(tc));
         if(arms.boundCarryWrist(s.side,Math.PI/3)){
-          limb.palm.getWorldQuaternion(hand);
-          opts.weight=1;opts.hand=hand;opts.contact=contacts.face;
-          arms.reachTo(pad,s.side,opts);
+          opts.weight=1;opts.hand=limb.palm.getWorldQuaternion(wristQ);opts.contact=contacts.face;
+          arms.reachTo(ta,s.side,opts);
           arms.boundCarryWrist(s.side,Math.PI/3);
         }
       }

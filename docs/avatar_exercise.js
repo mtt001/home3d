@@ -347,8 +347,7 @@ function jog(o,t){
   const breath=Math.sin(t*1.85);
   const back=Math.sin(stride-.24);
   o.run=1;
-  // Extend the supporting leg. The pelvis rises slightly with the
-  // heel roll, keeping the knee soft while the ball stays planted.
+  // Soft supporting knee; the planted ball of the foot does not move.
   o.pu+=1.30-DIMS.rise-1.93*rise;
   o.shift=-2.35*Math.sin(stride);
   o.trunk=.075+.003*rise;
@@ -360,8 +359,7 @@ function jog(o,t){
     foot.s=SIDE[i]*10;
     foot.f-=1.5;
     if(i===swing){
-      // Lift the heel first, pass under the hip and settle on the
-      // beat. Never move the grounded shoe to fake a faster cadence.
+      // Heel first, under the hip, down on the beat. Never slide the grounded shoe.
       foot.toe=.20*rise*(1.13-phase);
       foot.u=footU(foot.toe)+5.5*rise;
       foot.f-=4*Math.sin(2*Math.PI*phase)*rise;

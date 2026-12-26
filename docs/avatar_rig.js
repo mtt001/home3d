@@ -89,7 +89,7 @@ export function createArmReach({ THREE, root, parts }) {
   for (const s of hands) {
     s.neutralPalm = s.palm?.quaternion.clone();
     s.middle = s.palm?.children.find((b) => b.isBone && /^middlehand/i.test(b.name)) ?? null;
-    // Finger segment bones fseg-<side>-<finger>-a|b|c from the outfit (none on older builds: the whole MiddleHand curls).
+    // Outfit finger bones fseg-<side>-<finger>-a|b|c; without them MiddleHand curls.
     s.fingers = [];
     s.palm?.traverse((b) => { const m = b.isBone && /^fseg-[lr]-(\d)-([abc])$/.exec(b.name); if (m) (s.fingers[+m[1]] ??= [])[m[2].charCodeAt(0) - 97] = b; });
     const thumb = (node) => node?.children.find((b) => b.isBone && /^thumb1/i.test(b.name));
@@ -526,14 +526,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const CONTACT_CM = .5, LOCK_CM = 6;
   const STANCE = 0.55;         // fraction of the cycle a foot is on the ground
   const SWING_QUICK = .5, STRIKE_AHEAD = STRIKE_AT, SWING_AHEAD = .03;   // where the heel lands ahead of him (of a cycle), and how early the swinging foot gets there
-  // Lengths below are in model units (the GLB's metres; the avatar is 4.84 of them tall, 170 cm in the 3D Home).
+  // Lengths below are in model units (GLB metres; the avatar is 4.84 tall = 170 cm).
   const LIFT = 0.185;          // swing clearance of the ankle (about 6.5 cm)
   const STEP_AT = 0.256;       // a standing foot steps once it is this far (about 9 cm) from where it should be
   const NOMINAL_CYCLE = 2.62;  // one walk cycle (two steps), about 92 cm
   const PELVIS_RAISE = 0.4;
   const FOOT_ARM = 0.53;   // ankle to the outsole toe spring (model units)
-  // Standing still the knees are only just soft (about 6 deg), so the pelvis may sit this far above the clip's
-  // slouched idle. The allowance fades out with the walk, whose own limits are unchanged.
+  // Standing, knees are only just soft (about 6 deg): the pelvis may sit this far above the clip's slouched
+  // idle. The allowance fades out with the walk.
   const STANCE_WIDTH = .94;  // of the idle clip's 31 cm; narrower lets the feet come too close in a turn (home3d_motion_pivot)
   const IDLE_SOFT = 0.998, SEAT_SOFT = 0.985, STAND_RAISE = 1.8, TALL_TIME = 0.6;
   let tall = 1;   // 0 while getting out of a seat, then eases back to standing tall
@@ -2343,8 +2343,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const bendK = play && Number.isFinite(play.bend) ? clampNumber(play.bend, 0, 1) : 0;
     if (bendK > 0 && play?.phase !== 'give') targetPitch += (0.12 - targetPitch) * bendK;
     if(play?.carrying && focusBone && Number.isFinite(play.look?.height)){
-      // Follow the held dog's head at its actual height. Plan distance alone
-      // treats her as if she were still on the floor.
+      // Look at the held dog's real height.
       focusBone.getWorldPosition(offerHead);
       const dx=play.look.x-avatarPlanX, dz=play.look.y-avatarPlanY;
       const heading=Number.isFinite(yaw)?yaw:-root.rotation.y;
@@ -2596,8 +2595,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     playPose?.arms.settleFingers(dtStep, travel.cut, limitDigits);
     lifePose?.fitThumb();
     steady(wasVisible, smoothDt);
-    // The hand-off can cross an IK pole as the weight falls. Follow the
-    // previous local rotations through the release, including cancellation.
+    // Releasing can cross an IK pole: limit the turn per frame.
     if(gait?.parts){
       const parts=gait.parts;
       if(!giveJoints.length)for(const key of ['armL','foreL','palmL','armR','foreR','palmR']){

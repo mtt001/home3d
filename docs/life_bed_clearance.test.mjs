@@ -7,8 +7,9 @@ import { makeDogRig } from './dog_rig.js';
 import { beginBedVisit, beginVisit, sofaSeats, visitPose } from './dog_sofa.js';
 
 const modulePath = process.env.HOME3D_THREE_MODULE;
-const T = await import(pathToFileURL(modulePath));
-const { GLTFLoader } = await import(pathToFileURL(modulePath.replace('build/three.module.js','examples/jsm/loaders/GLTFLoader.js')));
+const skip = !modulePath && 'Set HOME3D_THREE_MODULE to a Three.js module path';
+const T = modulePath && await import(pathToFileURL(modulePath));
+const { GLTFLoader } = modulePath ? await import(pathToFileURL(modulePath.replace('build/three.module.js','examples/jsm/loaders/GLTFLoader.js'))) : {};
 const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
 const bed = model.furniture.find(f => f.category === 'daybed');
 const boxDepth = (x,y,z,cx,cy,cz,w,h,d) => Math.min(w/2-Math.abs(x-cx),h/2-Math.abs(y-cy),d/2-Math.abs(z-cz));
@@ -99,7 +100,7 @@ function support(rig) {
   }
   return result;
 }
-for (const index of [0,1]) test('daybed sculpt clearance and support dog '+index, async()=>{
+for (const index of [0,1]) test('daybed sculpt clearance and support dog '+index, {skip}, async()=>{
   const rig=await rigFor(index), place=bedPlace(bed,index);
   rig.root.position.set(place.seat.x,place.height,place.seat.y);
   for(let n=0;n<60;n++)
@@ -109,7 +110,9 @@ for (const index of [0,1]) test('daybed sculpt clearance and support dog '+index
   const supported=support(rig);
   console.log('SUPPORT',index,JSON.stringify(supported));
   // Recreate the previous bed-local x=27 anchor with the same posed sculpt.
-  const dx=62,dz=index?-27-28:-73-(-55),angle=bed.angle||0;
+  const angle=bed.angle||0, ex=place.seat.x-bed.x, ez=place.seat.y-bed.y;
+  const dx=27-(Math.cos(angle)*ex+Math.sin(angle)*ez);
+  const dz=(index?-27:-73)-(Math.cos(angle)*ez-Math.sin(angle)*ex);
   rig.root.position.x+=dx*Math.cos(angle)-dz*Math.sin(angle);
   rig.root.position.z+=dx*Math.sin(angle)+dz*Math.cos(angle);
   if(index)rig.root.position.y=40;
@@ -165,7 +168,7 @@ for (const index of [0,1]) test('daybed sculpt clearance and support dog '+index
 
 // Daytime sofa requests use sofaSeats rather than the overnight anchors.
 // Exercise both daytime daybed slots with either dog.
-for(const index of [0,1]) test('daytime daybed support dog '+index,async()=>{
+for(const index of [0,1]) test('daytime daybed support dog '+index,{skip},async()=>{
   const rig=await rigFor(index);
   const slots=sofaSeats(bed,model.version);
   assert.equal(slots.length,2);

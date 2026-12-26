@@ -31,8 +31,7 @@ export function facePerformance(T,mesh,fit,grain,surface){
     const watching=enabled && taskLook(life);
     const context=enabled ? advance(dt,life,distance,effort,pose,watching ? 0 : idle,play,night) : null;
     const state=step(dt,play,pose && context ? context.effort : effort,dogYaw,idle,turn);
-    // The portrait shader uses this small additional downward iris offset
-    // while the head follows the dog. It fades with the carry reach.
+    // Eyes a little lower on the carried dog.
     if(dt>0)state.down+=.004*Math.max(0,Math.min(1,carryLook));
     if(!(dt>0))return state;
     const w=grain.value;
