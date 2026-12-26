@@ -7,96 +7,37 @@ export function dressPart(THREE, mesh, name, isSara) {
   if (name === 'body' || name === 'tail' || /^(front|rear)-(near|far)-hip$/.test(name))
     finishBrokenCoat(THREE, mesh, name, isSara);
   if (name === 'body' || name.startsWith('front-')) blendForecoat(THREE, mesh, name, isSara);
-  if (name === 'tail') featherTail(THREE, mesh, isSara);
+  if (name === 'tail') plumeSurface(THREE, mesh, isSara);
   if (name === 'head' && !isSara) deepenTan(mesh);
 }
 
-// Small, surface-rooted locks. All share the sculpt's draw and skin carrier.
-// Solid atlas coordinates keep the locks independent of the sculpt's hair UVs.
-function finishBrokenCoat(T, mesh, name, sara) {
-  const g = mesh.geometry = mesh.geometry.clone();
-  const {position:p, normal:n, color:c, uv} = g.attributes, ix = g.index;
-  if (!p || !n || !c || !uv || !ix) return;
-  const body = name === 'body', tail = name === 'tail';
-  const smooth = (a,b,x) => {const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
-  // Ease the rear contour into the mobile tail and the tail into the rump.
+// Ripple the existing surface along the rump and backs of the upper legs.
+// Keep the sole and the harness path clear of these changes.
+function finishBrokenCoat(T,mesh,name,sara){
+  if(name==='tail'||thinCoat())return;
+  const g=mesh.geometry=mesh.geometry.clone(),p=g.attributes.position,uv=g.attributes.uv,c=g.attributes.color;
+  if(!p)return;
+  const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+  const body=name==='body';
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
     if(body){
-      const w=(1-smooth(-21,-14,x))*smooth(12,17,y)*(1-smooth(24,29,y));
-      p.setX(i,x+.65*w);p.setZ(i,z*(1-.045*w));
-      const tan=(1-smooth(-21,-15,x))*smooth(25,30,y)*(1-smooth(2,6,Math.abs(z)))*.65;
-      if(c.getX(i)>.25&&tan>0)c.setXYZ(i,c.getX(i)*(1-tan)+.40*tan,c.getY(i)*(1-tan)+.23*tan,c.getZ(i)*(1-tan)+.12*tan);
-    }else if(!tail){
-      const w=smooth(-15,-11,y)*(1-smooth(-6,-3.5,y))*(1-smooth(-3,1,x));
-      const ripple=Math.sin(y*2.2+z*1.4)*Math.sin(z*2.1-y*.7);
-      p.setXYZ(i,x-.20*w*(1+ripple),y,z*(1+.035*w*(1+ripple)));
-    }else if(tail){
-      const w=1-smooth(1,6,y);
-      p.setX(i,x*(1-.10*w));p.setZ(i,z*(1-.14*w));
-      // A small tan saddle meets the rump at the base of each white plume.
-      // Recess the mobile root into the rump; keep the free plume white.
-      p.setX(i,p.getX(i)+1.15*w);
-      if(c.getX(i)>.22){
-        const white=smooth(1,5,y);
-        c.setXYZ(i,c.getX(i)*(1-white)+.86*white,c.getY(i)*(1-white)+.81*white,c.getZ(i)*(1-white)+.72*white);
-      }
+      const w=(1-smooth(-14,-9,x))*smooth(24,31,y);
+      const wave=w*.55*Math.sin(x*1.1+z*.6)*Math.cos(z*.85-y*.45);
+      const hair=uv&&uv.getX(i)<.8 ? w*uv.getY(i)**2*1.25:0;
+      p.setXYZ(i,x-wave*.4-hair*.8,y+wave-hair*.25,z+Math.sign(z)*(wave*.65+hair*.25));
+      const tan=(1-smooth(-22,-15,x))*smooth(25,30,y)*(1-smooth(2,6,Math.abs(z)))*.65;
+      if(c&&c.getX(i)>.25&&tan>0)c.setXYZ(i,c.getX(i)*(1-tan)+.40*tan,c.getY(i)*(1-tan)+.23*tan,c.getZ(i)*(1-tan)+.12*tan);
+    }else if(uv&&uv.getX(i)<.8){
+      // Extend only the ends of the existing hair cards above the sole.
+      const tip=uv.getY(i)**2;
+      const back=smooth(-16.5,-13.5,y)*(1-smooth(-4,1,y))*(1-smooth(-2,1,x));
+      const paw=smooth(-17,-14.5,y)*(1-smooth(-12,-9,y));
+      const w=tip*(1.7*back+2.0*paw);
+      p.setXYZ(i,x-w*(back>.01?1:.25),y-w*.45,z+Math.sign(z)*w*.8);
     }
   }
-  const faces=[];
-  for(let j=0;j<ix.count;j+=3){
-    const ids=[ix.getX(j),ix.getX(j+1),ix.getX(j+2)];
-    if(ids.some(i=>uv.getX(i)<.8||uv.getY(i)>.5))continue;
-    const avg=(a,k)=>ids.reduce((s,i)=>s+a[k](i),0)/3;
-    const x=avg(p,'getX'),y=avg(p,'getY'),z=avg(p,'getZ');
-    if(avg(c,'getX')<.35)continue;
-    if(body ? x>-21&&x<2&&y>16&&y<37 : tail ? y>2&&y<14 :
-      y> -11&&y< -3.5&&x<1.2) faces.push(ids);
-  }
-  if(!faces.length)return;
-  let seed=(sara?834:217)+(body?3:tail?7:name.includes('near')?13:19);
-  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  const arrays={};
-  for(const key of ['position','normal','color','uv']){
-    const a=g.attributes[key],v=[];
-    for(let i=0;i<a.count;i++){v.push(a.getX(i),a.getY(i));if(key!=='uv')v.push(a.getZ(i));}
-    arrays[key]=v;
-  }
-  const indices=Array.from(ix.array);let base=p.count;
-  const count=body?125:tail?0:18;
-  for(let k=0;k<count;k++){
-    const ids=faces[Math.floor(rand()*faces.length)];
-    let u=rand(),v=rand();if(u+v>1){u=1-u;v=1-v;}
-    const weights=[1-u-v,u,v],q=new T.Vector3(),nn=new T.Vector3(),col=new T.Vector3();
-    ids.forEach((i,j)=>{
-      q.addScaledVector(new T.Vector3().fromBufferAttribute(p,i),weights[j]);
-      nn.addScaledVector(new T.Vector3().fromBufferAttribute(n,i),weights[j]);
-      col.addScaledVector(new T.Vector3().fromBufferAttribute(c,i),weights[j]);
-    });
-    nn.normalize();
-    const dir=body?new T.Vector3(-1,-.5-rand()*.6,Math.sign(q.z)*.2):
-      tail?new T.Vector3(-.3,1,Math.sign(q.z)*.25):new T.Vector3(-.4,-1,Math.sign(q.z)*.16);
-    dir.addScaledVector(nn,-dir.dot(nn)).normalize();
-    const across=new T.Vector3().crossVectors(dir,nn).normalize();
-    const len=(body?1.0:1.0)+rand()*(body?1.8:1.2);
-    const width=.17+rand()*.22, rise=.16+rand()*.22;
-    const mid=q.clone().addScaledVector(dir,len*.48).addScaledVector(nn,rise);
-    const points=[
-      q.clone().addScaledVector(across,-width).addScaledVector(nn,-.06),
-      q.clone().addScaledVector(across,width).addScaledVector(nn,-.06),
-      mid.clone().addScaledVector(across,-width*.55),
-      mid.clone().addScaledVector(across,width*.55),
-      q.clone().addScaledVector(dir,len).addScaledVector(nn,.08)
-    ];
-    const shade=.92+rand()*.14;
-    for(const pt of points){
-      arrays.position.push(...pt.toArray());arrays.normal.push(...nn.toArray());
-      arrays.color.push(col.x*shade,col.y*shade,col.z*shade);arrays.uv.push(.91,.65);
-    }
-    indices.push(base,base+1,base+3,base,base+3,base+2,base+2,base+3,base+4);base+=5;
-  }
-  for(const key of Object.keys(arrays))g.setAttribute(key,new T.Float32BufferAttribute(arrays[key],key==='uv'?2:3));
-  g.setIndex(indices);g.computeBoundingSphere();
+  p.needsUpdate=true;g.computeBoundingSphere();
 }
 
 // 瑪吉's tan is clear in the photos and cream in the sculpt: deepen only what already carries some.
@@ -112,37 +53,35 @@ function deepenTan(mesh) {
   }
 }
 
-// Their tails are full plumes (reference photos), not the smooth tube of the sculpt. Push the surface out
-// along its normals, most in the middle and little at the root and tip, ragged like long hair. The same
-// triangles; vertices split along a seam move together, so no crack opens.
-function featherTail(THREE, mesh, isSara) {
-  if (!mesh.geometry.attributes.normal) return;
-  const g = mesh.geometry = mesh.geometry.clone(), p = g.attributes.position, n = g.attributes.normal;
-  const key = i => `${p.getX(i).toFixed(2)},${p.getY(i).toFixed(2)},${p.getZ(i).toFixed(2)}`, normals = new Map();
-  let long = 1, ahead = 1, high = 1;
-  for (let i = 0; i < p.count; i++) {
-    const k = key(i), sum = normals.get(k) || normals.set(k, new THREE.Vector3()).get(k);
-    sum.x += n.getX(i); sum.y += n.getY(i); sum.z += n.getZ(i);
-    long = Math.max(long, Math.hypot(p.getX(i), p.getY(i), p.getZ(i)));
-    ahead = Math.max(ahead, p.getX(i)); high = Math.max(high, p.getY(i));
+// Keep the sculpt's connected skin and hair topology. Recess the cap into
+// the rump and narrow each section about the original curved centre line.
+function plumeSurface(T,mesh,sara){
+  const g=mesh.geometry=mesh.geometry.clone(),p=g.attributes.position,c=g.attributes.color;
+  const centers=[[3,-5,0],[1.7,-1,0],[0,.9,0],[-1,3,.5],[-2,5,1.5],
+    [0,7,4],[2.4,9,5.8],[2.6,11,6.6],[2.4,13,6.7],[2,16,7]];
+  const target=[[3,-5,0],[1,-1,0],[-.3,.9,0],[-1,3,.5],[-1.4,5,1.8],
+    [-1.5,7,3.3],[-1.1,9,4.6],[-.2,11,5.8],[1.4,13,6.8],[3.5,16,7.6]];
+  const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    let j=0;while(j<centers.length-2&&y>centers[j+1][1])j++;
+    const a=centers[j],b=centers[j+1],t=Math.max(0,Math.min(1,(y-a[1])/(b[1]-a[1])));
+    const cx=a[0]+(b[0]-a[0])*t,cz=a[2]+(b[2]-a[2])*t;
+    const tx=target[j][0]+(target[j+1][0]-target[j][0])*t;
+    const tz=target[j][2]+(target[j+1][2]-target[j][2])*t;
+    const root=1-smooth(-4,4,y),shrink=.12+.40*root;
+    const dx=-(x-cx)*shrink+(tx-cx)+root*2.0;
+    const dy=-root*.65;
+    const dz=-(z-cz)*shrink+(tz-cz);
+    // Limit displacement to the skin's original support envelope.
+    const d=Math.hypot(dx,dy,dz),k=d>3.05?3.05/d:1;
+    p.setXYZ(i,x+dx*k,y+dy*k,z+dz*k);
+    if(c&&c.getX(i)>.25){
+      const w=smooth(1,5,y);
+      c.setXYZ(i,c.getX(i)*(1-w)+.86*w,c.getY(i)*(1-w)+.81*w,c.getZ(i)*(1-w)+.72*w);
+    }
   }
-  // The plume curls forward over the back, so its end is the part furthest ahead.
-  const end = new THREE.Vector3(); let ends = 0;
-  for (let i = 0; i < p.count; i++) if (p.getX(i) > ahead - 1.2 && p.getY(i) > high * .35) {
-    end.x += p.getX(i); end.y += p.getY(i); end.z += p.getZ(i); ends++;
-  }
-  end.divideScalar(ends || 1);
-  const full = isSara ? 1.15 : 1.2, out = new Float32Array(p.count * 3);
-  const ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), s = Math.hypot(x, y, z) / long, d = normals.get(key(i)).normalize();
-    const ragged = Math.sin(x * 2.3 + y * 1.3) * Math.sin(y * 2.1 - z * 1.9);
-    // Full in the middle, then a long even taper to a wisp at the end.
-    const far = Math.hypot(x - end.x, y - end.y, z - end.z), tip = 1 - ease(0, 7, far);
-    const push = full * ease(.08, .42, s) * ease(3, 13, far) * (1 + .5 * ragged) - 1.3 * tip;
-    out.set([x + d.x * push, y + d.y * push, z + d.z * push], 3 * i);
-  }
-  g.setAttribute('position', new THREE.BufferAttribute(out, 3));
+  p.needsUpdate=true;if(c)c.needsUpdate=true;
   g.computeBoundingSphere();
 }
 
