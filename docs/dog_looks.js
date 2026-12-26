@@ -229,3 +229,22 @@ function noHairShadow(THREE, mesh) {
   }
   mesh.customDepthMaterial = depth;
 }
+
+export function tintInnerLip(g,skinIds,sara,ease){
+  const {position:p,color:c}=g.attributes;
+  // The sculpt folds back into the mouth below the whisker pad. Its upper
+  // shelf has pale coat pigment, which catches the light as a white sliver
+  // when the jaw opens. Tint the inward-facing fold before adding the beard.
+  const normals=g.attributes.normal;
+  for(const i of skinIds){
+    const x=p.getX(i),y=p.getY(i),z=Math.abs(p.getZ(i));
+    const foldY=sara?.45:-1.15;
+    const w=ease(9.8,10.9,x)*(1-ease(12.5,13.5,x))*
+      (1-ease(4.3,5.1,z))*(1-ease(foldY+.20,foldY+1.10,y))*
+      ease(foldY-2.2,foldY-1.3,y);
+    if(!w)continue;
+    const r=c.getX(i),gr=c.getY(i),b=c.getZ(i);
+    c.setXYZ(i,r*(1-w)+.19*w,gr*(1-w)+.075*w,b*(1-w)+.052*w);
+    if(normals.getY(i)>.35)p.setY(i,y-.12*w);
+  }
+}

@@ -1,6 +1,6 @@
 // Shape the loaded sculpt in author centimetres. Keep the rig pivots and the
 // cached source untouched. The same deformation is applied to skin and coat.
-export function refineFace(T,mesh,sara){
+export function refineFace(T,mesh,sara,tintInnerLip){
   const g=mesh.geometry=mesh.geometry.clone(),p=g.attributes.position,c=g.attributes.color,uv=g.attributes.uv,ix=g.index;
   // The sculpt contains separate connected shells for nose, lids, eyes and
   // lips. Identify whole shells before changing any vertices.
@@ -107,6 +107,7 @@ export function refineFace(T,mesh,sara){
       c.setXYZ(i,c.getX(i)*(1-a)+.85*a,c.getY(i)*(1-a)+.76*a,c.getZ(i)*(1-a)+.61*a);
     }
   }
+  tintInnerLip?.(g,skinIds,sara,ease);
   addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFaces,skinIds,mesh);
   p.needsUpdate=true;c.needsUpdate=true;g.computeBoundingSphere();
 }
@@ -145,6 +146,9 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
       const c=g.attributes.color,read=ch===0?'getX':ch===1?'getY':'getZ';
       return ids.reduce((sum,i,j)=>sum+c[read](i)*weights[j],0)*(.90+.14*rand());
     }),mid=q.clone().addScaledVector(dir,len*.55).addScaledVector(n,.14);
+    // Hair grows over the outside of the pad. The folded inner lip stays bare.
+    const lipY=sara?.45:-1.15;
+    if(q.x>10.3&&Math.abs(q.z)<4.7&&q.y<lipY+.45&&q.y>lipY-2.3)continue;
     put(q.clone().addScaledVector(across,-w).toArray(),n.toArray(),col);
     put(q.clone().addScaledVector(across,w).toArray(),n.toArray(),col);
     put(mid.clone().addScaledVector(across,-w*.45).toArray(),n.toArray(),col);
@@ -200,16 +204,15 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     }
   }
   locks(cheekFaces,480,false);locks(browFaces,260,true);
-  // One continuous mouth surface, rising at the cheek corners. A narrow
-  // tongue lies inside the dark opening and fades into its edges.
   const mouthStart=base;
   for(let j=0;j<=32;j++){
     const t=j/16-1, a=Math.abs(t), z=3.0*t;
     const x=16.05-3.65*a*a, y=(sara?.40:-1.18)+.82*a*a;
     const h=.52*Math.sqrt(Math.max(0,1-t*t));
+    const fringe=sara?.13*Math.sin(t*31)*Math.sin(t*17)*(1-a):0;
     const n=[.85,.08,t*.45];
-    put([x-.55,y+.72,z],n,[.47,.32,.23]);
-    put([x,y+.10,z],n,[.058,.026,.020]);
+    put([x-.55,y+.72+fringe,z],n,[.47,.32,.23]);
+    put([x,y+.10+fringe,z],n,[.058,.026,.020]);
     put([x+.025,y-h*.42,z],n,[.10,.037,.029]);
     const tongue=1-Math.min(1,Math.abs(t)*2.4);
     put([x-.015,y-h*.78,z],n,[.16+.18*tongue,.065+.07*tongue,.052+.06*tongue]);
@@ -240,7 +243,6 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     }
     pos.needsUpdate=true;
   };
-  // Short brow wisps grow from the actual skin surface.
   for(let k=0;k<70&&browRoots.length;k++){
     const i=browRoots[Math.floor(rand()*browRoots.length)];
     const q=new T.Vector3(p.getX(i),p.getY(i),p.getZ(i));
@@ -368,9 +370,7 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
   // vertices without allocating per-vertex arrays on the animation path.
   const eyeMoves=[];
   for(const e of eyeRanges)for(let j=0;j<=e.rings;j++)for(let k=0;k<=e.slices;k++){
-    // Closed: the middle of the eye becomes the thin line between the lids, and the outer rings, in the
-    // colour of the coat beside them, slide over the eyeball. Everything stays on the eye's own dome.
-    const i=e.start+j*(e.slices+1)+k,rad=j/e.rings*1.23,a=2*Math.PI*k/e.slices;
+      const i=e.start+j*(e.slices+1)+k,rad=j/e.rings*1.23,a=2*Math.PI*k/e.slices;
     const out=Math.max(0,Math.min(1,(rad-.42)/.81)),line=Math.min(1,rad/.42);
     const ax=Math.cos(a)*(line*.98+(1.23-.98)*out),ay=Math.sin(a)*(line*.05+(1.23-.05)*out)-.2*(1-ax*ax/1.5129)*(1-out);
     const d=-.06-.30*ax*ax-.16*ay*ay-.22*Math.max(0,ax*e.side)**2,keep=Math.max(0,Math.min(1,(out-.6)/.4));

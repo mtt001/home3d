@@ -2441,7 +2441,7 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
       });
       if (src.isMesh) { const m = new THREE.Mesh(src.geometry, src.material); m.castShadow = true; holder.add(m); }
       const mesh=holder.children[0];
-      if(mesh?.isMesh&&name==='head'){if(browser&&mesh.geometry.attributes.color&&mesh.geometry.attributes.uv)refineFace(THREE,mesh,isSara);const flex=sculptFace(mesh,isSara);head.userData.flex=bindFaceExpression(mesh,flex,head);}
+      if(mesh?.isMesh&&name==='head'){if(browser&&mesh.geometry.attributes.color&&mesh.geometry.attributes.uv)refineFace(THREE,mesh,isSara,looks?.tintInnerLip);const flex=sculptFace(mesh,isSara);head.userData.flex=bindFaceExpression(mesh,flex,head);}
       if(mesh?.isMesh)looks?.dressPart(THREE,mesh,name,isSara);
       if(mesh?.isMesh&&root.userData.softCoat)coat(mesh);
       if(mesh?.isMesh&&name==='body'){
