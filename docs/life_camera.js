@@ -49,6 +49,36 @@ export function companions(out,pose,dogs,cx=0,cy=0){
   return out;
 }
 
+// Things that hang or are put up while the page runs, outside the furniture's own shapes: the washing
+// on the pole (life_chores_rig.js) and the Christmas tree (christmas_tree.js). Both sit in the scene.
+export const HANGING=['house-wash','festive-corner'];
+const RACKS=['dryrack','garmentrack','cliphanger'];   // furniture whose cloth hangs where his head is
+/** What can hang between the lens and him, as boxes in scene cm: each piece of washing, the tree and
+ * the clothes on the racks. A new list each time: it is asked for only when a shot is composed. */
+export function hangingBoxes(T,furniture,scene,cx=0,cy=0){
+  const out=[],add=object=>{
+    if(!object.visible)return;
+    const box=new T.Box3().setFromObject(object);
+    if(!box.isEmpty())out.push(box);
+  };
+  for(const f of furniture){
+    if(!RACKS.includes(f.category)||f.visible===false||f.hidden)continue;
+    // The cloth hangs from the rail; below it and past the rail's ends the way is open.
+    const c=Math.abs(Math.cos(f.angle||0)),s=Math.abs(Math.sin(f.angle||0)),w=f.w*.9,d=f.category==='dryrack'?8:f.d;
+    const hx=(w*c+d*s)/2,hz=(w*s+d*c)/2,top=(f.elev||0)+f.h;
+    out.push(new T.Box3(new T.Vector3(f.x-cx-hx,top-Math.min(80,f.h),f.y-cy-hz),new T.Vector3(f.x-cx+hx,top,f.y-cy+hz)));
+  }
+  for(const root of scene.children){
+    if(!HANGING.includes(root.name)||!root.visible)continue;
+    root.updateWorldMatrix(true,true);
+    for(const piece of root.children){
+      if(root.name==='house-wash'){if(piece.name.startsWith('wash-'))add(piece);}
+      else if(!piece.isMesh)add(piece);      // the tree; the door papers lie flat on their walls
+    }
+  }
+  return out;
+}
+
 // Critically damped spring, exact for any frame length.
 function spring(s,goal,w,dt){
   const d=s.p-goal,k=Math.exp(-w*dt),t=(s.v+w*d)*dt;
@@ -61,19 +91,19 @@ const axis=()=>({p:0,v:0});
  * `boxes()`: furniture and walls as boxes. `between(ex,ey,ez,x,z)`: walls and doors on the way to a spot.
  * `inside(x,z)`: a spot within the flat.
  */
-export function createOperator({boxes,between=()=>0,inside=()=>true}){
+export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>[]}){
   const shot={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   // The lens stands at centre + (az, rad) at height `high` and looks at `aim`.
   const cx=axis(),cz=axis(),az=axis(),rad=axis(),high=axis(),ax=axis(),ay=axis(),az2=axis();
   const goal={x:0,z:0,turn:0,rad:FAR,high:HIGH,ax:0,ay:CHEST,az:0};
   const held={x:0,z:0}, way={x:0,z:0}, composed={x:0,z:0,key:null,head:160};
-  let on=false,since=0,check=0,hidden=0,lost=0,missing=0,wait=null,solid=null,following=false,tall=.74,wide=.98,others=null;
+  let on=false,since=0,check=0,hidden=0,lost=0,missing=0,wait=null,solid=null,following=false,tall=.74,wide=.98,others=null,hung=[];
 
   // Furniture or wall on the line from `eye` to a point of his body? What he touches does not count.
-  function covered(eye,x,y,z,touch=25){
+  function covered(eye,x,y,z,touch=25,list=solid){
     const dx=x-eye.x,dy=y-eye.y,dz=z-eye.z,far=Math.hypot(dx,dy,dz)||1;
-    for(let i=0;i<solid.length;i++){
-      const b=solid[i];
+    for(let i=0;i<list.length;i++){
+      const b=list[i];
       const near=Math.hypot(Math.max(b.min.x-x,0,x-b.max.x),Math.max(b.min.y-y,0,y-b.max.y),Math.max(b.min.z-z,0,z-b.max.z));
       if(near<touch)continue;
       if(boxEntry(b,eye,dx/far,dy/far,dz/far)<far-Math.min(20,touch))return true;
@@ -134,17 +164,24 @@ export function createOperator({boxes,between=()=>0,inside=()=>true}){
     // Faded walls are no obstacle; furniture that stays solid is.
     const walls=between(eye.x,eye.y,eye.z,x,z),each=walls?35:110;
     c+=walls>1?90:walls*20;
-    const work=now.work??(head<160?75:100), hx=x+fx*32, hz=z+fz*32;
+    const brush=!!now.key?.startsWith('brush'),work=now.work??(brush?head-22:head<160?75:100), hx=x+fx*32, hz=z+fz*32;
     if(covered(eye,x,head-12,z))c+=each*1.5;
     if(covered(eye,x,head*.65,z))c+=each;
     if(covered(eye,hx,work,hz,5))c+=each*.7;
     if(off>105)c+=60;                                    // his own back hides his hands
+    // Washing across his face spoils a shot more than anything that only has to fade.
+    if(covered(eye,x+fx*8,head-12,z+fz*8,3,hung))c+=300;
+    if(covered(eye,x,head-12,z,3,hung))c+=150;
+    if(covered(eye,x,head*.65,z,3,hung))c+=150;
+    if(covered(eye,hx,work,hz,3,hung))c+=90;
+    if(brush&&walls)c+=60;                               // a small room: better from inside it
     if(crowded(eye,10))c+=500;else if(crowded(eye))c+=60;
     if(!inside(eye.x,eye.z))c+=600;                      // never out in the street
     if(missed(project(eye,aim,x,head,z),.97))c+=200;
-    const top=seen.y,feet=project(eye,aim,x,0,z).y,size=(top-feet)/2;
-    const low=wide>=tall?.55:.45;
-    c+=Math.max(0,low-size,size-low-.2)*350;
+    // At the basin the picture is from the waist up.
+    const top=seen.y,foot=project(eye,aim,x,brush?95:0,z).y,size=(top-foot)/2;
+    const low=brush?.55:wide>=tall?.55:.45;
+    c+=Math.max(0,low-size,size-low-(brush?.3:.2))*350;
     if(missed(project(eye,aim,x+fx*8,head-12,z+fz*8)))c+=200;
     if(missed(project(eye,aim,hx,work,hz)))c+=90;
     const flatAim=Math.hypot(aim.x-eye.x,aim.z-eye.z)||1,pitch=Math.atan2(eye.y-aim.y,flatAim)*DEG;
@@ -156,6 +193,8 @@ export function createOperator({boxes,between=()=>0,inside=()=>true}){
         left=Math.min(left,seen.x);right=Math.max(right,seen.x);
         if(missed(seen))c+=170;
         else if(covered(eye,p.x,p.y,p.z,5))c+=70;
+        if(covered(eye,p.x,p.y,p.z,3,hung))c+=150;
+        if(wide>=tall&&p.heading!==undefined&&project(eye,aim,p.x,8,p.z).y<UNDER)c+=40;
         // Behind his legs.
         const px=p.x-eye.x,pz=p.z-eye.z,t=((x-eye.x)*px+(z-eye.z)*pz)/(px*px+pz*pz||1);
         if(t>0&&t<.93&&Math.hypot(eye.x+px*t-x,eye.z+pz*t-z)<18)c+=90;
@@ -207,10 +246,11 @@ export function createOperator({boxes,between=()=>0,inside=()=>true}){
   // His eyes go near the upper third, with room on the side he looks to.
   function setUp(now,turn,d,h){
     const {x,z,head}=now,fx=Math.sin(now.yaw||0),fz=-Math.cos(now.yaw||0);
-    let mx=x,mz=z,lowest=now.work??(head<160?75:100);
+    let mx=x,mz=z,lowest=now.work??(now.key?.startsWith('brush')?head-30:head<160?75:100);
     if(others?.length){
       let ox=0,oz=0;
-      for(const p of others){ox+=p.x;oz+=p.z;lowest=Math.min(lowest,p.y-6);}
+      // On a wide screen the dogs are kept whole above the menu, not just their heads.
+      for(const p of others){ox+=p.x;oz+=p.z;lowest=Math.min(lowest,wide>=tall&&p.heading!==undefined?-6:p.y-6);}
       mx=(x+ox/others.length)/2;mz=(z+oz/others.length)/2;
     }
     const a=Math.atan2(fx,fz)+turn,sin=Math.sin(a),cos=Math.cos(a);
@@ -224,6 +264,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true}){
   function choose(now){
     const {x,z,head,compose}=now;
     let best=null,low=Infinity;
+    hung=hanging();
     const offer=(v,extra)=>{
       // The same side of him as before, when there is a choice.
       const side=Math.abs(wrap(Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z)-az.p));
@@ -234,9 +275,13 @@ export function createOperator({boxes,between=()=>0,inside=()=>true}){
     if(now.key?.startsWith('sleep'))for(let i=0;i<REEL.length;i++)offer(compose(REEL[i]),REEL_COST[i]);
     else{
       // How far out his height fills the wished share of the picture.
-      const d=head/(2*tall*(wide>=tall?.65:.55)),seatedLow=head<160;
-      for(const turn of SIDES)for(const k of [.7,.85,1,1.25])for(const h of seatedLow?[105,128]:[135,162])
+      const brush=now.key?.startsWith('brush'),seatedLow=head<160;
+      const d=brush?(head-90)/(2*tall*.62):head/(2*tall*(wide>=tall?.65:.55));
+      // At the basin it is near enough already.
+      for(const turn of SIDES)for(const k of brush?[.85,1,1.2,1.45]:[.7,.85,1,1.25])for(const h of seatedLow?[105,128]:[135,162])
         offer(setUp(now,turn/DEG,d*k,h),Math.abs(k-1)*20);
+      // A tight room with nothing good from there: come closer.
+      if(low>=130&&!brush)for(const turn of SIDES)for(const h of seatedLow?[105,128]:[135,162])offer(setUp(now,turn/DEG,d*.55,h),9);
     }
     best.cost=low;
     return best;

@@ -13,7 +13,7 @@ import {houseLife} from './life_house_fx.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,createCloseShots,closeAllowed,createReturn,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
 import {createGlide} from './camera_glide.js';
-import {createOperator,shotOf,companions} from './life_camera.js';
+import {createOperator,shotOf,companions,hangingBoxes,HANGING} from './life_camera.js';
 import {createFamilyView} from './camera_family.js';
 import {createChoiceView,createLeapGuard,cameraChoice} from './camera_choice.js';
 import {createCameraHint,whereText} from './camera_hint.js';
@@ -250,7 +250,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     washAsked=true;
     const station=houseStation('takein',getFurniture?.()||[],nav,point);
     if(station)import('./life_chores_rig.js')
-      .then(m=>{washPin=m.washOnPole(THREE,scene,{...station,origin:{x:cx,y:cy}});})
+      .then(m=>{washPin=m.washOnPole(THREE,scene,{...station,origin:{x:cx,y:cy}});syncOccluders(true);})
       .catch(e=>console.warn('washing',e));
   }
   const input = createInput({
@@ -372,7 +372,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const sightline = createSightline(THREE, camera, isVisibleObject);
   const avoidance=createAvoidance(THREE,sightline), between=createPartitions(M,cx,cy);
   const petClip=createPetClip(formClip);
-  const lensGuard=createLensGuard(THREE,camera,()=>cameraRoots?.()||scene.children);
+  // With what is hung up while the page runs (the washing, the tree), so it is seen through like furniture.
+  const viewRoots=()=>cameraRoots?[...cameraRoots(),...scene.children.filter(o=>HANGING.includes(o.name))]:scene.children;
+  const lensGuard=createLensGuard(THREE,camera,viewRoots);
   const seenDogs=[], dogMarks=[0,1].map(()=>({x:0,y:0,z:0,heading:0}));
   // The dogs in scene coordinates, reused every frame.
   function markDogs(dogs){
@@ -454,7 +456,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const followDoors=M.openings.filter(o=>o.type==='door'),followFace=new THREE.Vector3();
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
   // Life mode has its own camera operator (life_camera.js); these are reused every frame.
-  const operator=createOperator({boxes:()=>lensGuard.boxes(),between,inside:(x,z)=>rooms.some(room=>inRoom(x+cx,z+cy,room))});
+  const operator=createOperator({boxes:()=>lensGuard.boxes(),between,inside:(x,z)=>rooms.some(room=>inRoom(x+cx,z+cy,room)),
+    hanging:()=>hangingBoxes(THREE,getFurniture?.()||[],scene,cx,cy)});
   const filmAt={dt:0,x:0,z:0,head:172,walking:false,key:null,compose:null,others:[],eye:null,aim:null,still:false,tan:.74,aspect:1};
   let film=null;   // what the operator composes from this frame: {pose, anchor}
   filmAt.compose=t=>shotOf({direct,frame:Company.frame},film.pose,film.anchor,cameraWalls,formClip,t,cx,cy);
@@ -549,7 +552,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     toyEye.set(avatarPosition.x+dx,h,avatarPosition.z+dz),avatarPosition);
   const restoreOcclusion = sightline.restore;
   const {meshes:occlusionMeshes,sync:syncOccluders,clear:clearOcclusionMeshes}=createViewMeshIndex({
-    roots:()=>cameraRoots?.()||[scene], revision:cameraRevision, onReplace:restoreOcclusion,
+    roots:()=>cameraRoots?viewRoots():[scene], revision:cameraRevision, onReplace:restoreOcclusion,
     accept:o=>!isDogPart(o) && !isAvatarObject(o) && !isExteriorObject(o) && !isGardenRayObject(o)
   });
   const faded = {has: object => sightline.has?.(object) ?? false};   // tap targeting skips meshes the sightline has faded

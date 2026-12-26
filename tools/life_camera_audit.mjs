@@ -38,6 +38,18 @@ const solidWalls=M.walls.map(w=>{
   return new T.Box3(new T.Vector3(Math.min(w.x0,w.x1)-t,0,Math.min(w.y0,w.y1)-t),new T.Vector3(Math.max(w.x0,w.x1)+t,w.h||M.wallHeight,Math.max(w.y0,w.y1)+t));
 });
 const between=createPartitions(M);
+// What is hung up while the page runs, built by the page's own modules.
+async function dressing(){
+  const scene=new T.Scene();
+  const {washOnPole}=await import('../docs/life_chores_rig.js');
+  const {installChristmasTree}=await import('../docs/christmas_tree.js');
+  const {station}=await import('../docs/owner_life.js');
+  washOnPole(T,scene,{...station('takein',M.furniture,nav,nav.spawn()),origin:{x:0,y:0}});
+  const tree=new T.Group();tree.name='festive-corner';scene.add(tree);
+  installChristmasTree({T,scene:tree,getItems:()=>M.furniture,cx:0,cy:0});
+  const {hangingBoxes}=await import('../docs/life_camera.js');
+  return hangingBoxes(T,M.furniture,scene);
+}
 const inFlat=(x,z)=>M.rooms.some(({points})=>{
   let inside=false;
   for(let i=0,j=points.length-1;i<points.length;j=i++){
@@ -58,7 +70,7 @@ const FOV=73,TAN=Math.tan(FOV*Math.PI/360),DT=1/60;
 export async function run({before=false,camera,activities=ACTIVITIES,stay=30,aspect=1376/1032}={}){
   const film=before?null:await import(camera??'../docs/life_camera.js');
   const others=[];
-  const operator=before?null:film.createOperator({boxes:()=>[...boxes,...solidWalls],between,inside:inFlat});
+  const operator=before?null:film.createOperator({boxes:()=>[...boxes,...solidWalls],between,inside:inFlat,hanging:()=>hung});
   const start=nav.spawn();
   let point={x:start.x,y:start.y},yaw=start.yaw||0,route=[];
   const clock=()=>Date.UTC(2026,11,26,2,0);   // 10:00 Taipei
@@ -128,11 +140,12 @@ export async function run({before=false,camera,activities=ACTIVITIES,stay=30,asp
   return frames;
 }
 
+const hung=await dressing();
 const view=new T.PerspectiveCamera(FOV,1,1,5000);
 export function measure(frames){
   const cuts=[];let blocked=0,out=0,near=0,peakSpeed=0,peakAccel=0,reversals=0,calm=0,moves=0;
   const p=new T.Vector3(),dir=new T.Vector3();
-  const by={},shots={};
+  const by={},shots={};let veiled=0,posedFrames=0;
   const median=a=>a.length?[...a].sort((p,q)=>p-q)[a.length>>1]:null;
   let prev=null,furniture=0,prevRate=null,sign=[0,0],meal=0,heads=0;
   for(let i=0;i<frames.length;i++){
@@ -163,13 +176,19 @@ export function measure(frames){
     if(between(f.eye.x,f.eye.y,f.eye.z,f.at.x,f.at.y))hidden=true;
     blocked+=hidden;out+=outsideNow;
     if(f.posed&&!f.walking){
+      // Washing or the tree across his face or chest.
+      posedFrames++;
+      veiled+=[[f.top-12,8],[f.top*.65,0]].some(([h,out])=>{
+        const q=new T.Vector3(f.at.x+Math.sin(f.face)*out,h,f.at.y-Math.cos(f.face)*out),far=q.distanceTo(f.eye),d=q.sub(f.eye).normalize();
+        return hung.some(b=>boxEntry(b,f.eye,d.x,d.y,d.z)<far-3);
+      });
       const s=shots[f.label]??={face:0,n:0,size:[],pitch:[],high:[],dogs:0,heads:0,under:0};
       const fx=Math.sin(f.face),fz=-Math.cos(f.face),dx=f.eye.x-f.at.x,dz=f.eye.z-f.at.y;
       s.n++;s.face+=(dx*fx+dz*fz)/Math.hypot(dx,dz)>Math.cos(80*Math.PI/180);
       const ndc=(x,y,z)=>p.set(x,y,z).project(view);
       const topY=ndc(f.at.x,f.top,f.at.y).y;s.size.push(50*(topY-ndc(f.at.x,0,f.at.y).y));
       s.pitch.push(Math.asin(-dir.y)*180/Math.PI);s.high.push(f.eye.y);
-      s.under+=ndc(f.at.x+fx*8,f.top-12,f.at.y+fz*8).y<-.76||ndc(f.at.x+fx*32,f.top<160?75:100,f.at.y+fz*32).y<-.76;
+      s.under+=ndc(f.at.x+fx*8,f.top-12,f.at.y+fz*8).y<-.76||ndc(f.at.x+fx*32,f.label==='brush'?f.top-22:f.top<160?75:100,f.at.y+fz*32).y<-.76;
       // A dog's face is seen: the lens is in front of its shoulders and it is in the picture.
       for(const d of f.dogs){
         const hx=d.x+Math.cos(d.heading)*22,hz=d.y+Math.sin(d.heading)*22;
@@ -201,7 +220,7 @@ export function measure(frames){
     lensCm:Math.round(median(high)),underMenuPct:+(100*under/n).toFixed(0),dogFacePct:dogs?Math.round(100*heads/dogs):null});
   const held=tidy(null,sum('face'),sum('n'),flat('size'),flat('pitch'),flat('high'),sum('under'),sum('dogs'),sum('heads'));
   const each=Object.fromEntries(Object.entries(shots).map(([k,s])=>[k,tidy(null,s.face,s.n,s.size,s.pitch,s.high,s.under,s.dogs,s.heads)]));
-  return {held,each,by,dogHeadsWholePct:meal?+(100*heads/meal).toFixed(1):null,seconds:+(frames.length*DT).toFixed(0),cuts:cuts.length,minGap:gaps.length?+Math.min(...gaps).toFixed(2):null,
+  return {hungOverHimPct:+(100*veiled/posedFrames).toFixed(1),held,each,by,dogHeadsWholePct:meal?+(100*heads/meal).toFixed(1):null,seconds:+(frames.length*DT).toFixed(0),cuts:cuts.length,minGap:gaps.length?+Math.min(...gaps).toFixed(2):null,
     cutsUnder6s:gaps.filter(g=>g<6-.02).length,peakTurnDegS:Math.round(peakSpeed),peakAccelDegS2:Math.round(peakAccel),
     reversalsPerS:+(reversals/(calm*DT)).toFixed(2),blockedPct:pct(blocked),furnitureBlockedPct:pct(furniture),outsideMiddle70Pct:pct(out),nearWallPct:pct(near),list:cuts};
 }

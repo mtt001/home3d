@@ -101,3 +101,11 @@ test('the chosen set-up shows his face with a level lens at a fair size, from a 
     if(boxes.length)assert.ok(e.x<0,'round to the free side');
   }
 });
+
+test('washing that would hang across his face sends the lens to another side',()=>{
+  // He faces -z; the washing hangs where the first three-quarter view would look from.
+  const wash={min:{x:20,y:120,z:-70},max:{x:100,y:200,z:-40}};
+  const operator=createOperator({boxes:()=>[],hanging:()=>[wash]});
+  for(let i=0;i<60*4;i++)operator.tick({...base,aspect:1.33,key:'desk:0',yaw:0});
+  assert.ok(operator.shot.eye.x<0,'round to the side without washing');
+});
