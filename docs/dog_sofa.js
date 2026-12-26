@@ -63,9 +63,7 @@ export function beginVisit(slot,from,random,tv,screen){
 }
 // Eases only at the two ends, so a turn made on the spot never whirls in the middle.
 const steady=t=>{const e=.18;t=Math.min(1,Math.max(0,t));return (t<e?t*t/(2*e):t>1-e?1-e-(1-t)*(1-t)/(2*e):t-e/2)/(1-e);};
-// ---- The jump itself (owner 12/24) ----
-// Times in seconds. Looking at the landing spot, then the gather; the jump phase is push-off, flight,
-// forepaws down, hind paws under, and a step or two to the place.
+// Gather, push off, absorb and settle in seconds.
 const GATHER=.24,PUSH=.14,ABSORB=.28,SETTLE=.26;
 // 莎拉 is careful: she weighs it and starts over once. Anybody takes a second look at a high seat.
 const lookTime=v=>(v.careful?.62:.22)+(v.height>47?.16:0);
@@ -252,7 +250,9 @@ export function canOverlapDrop(v,other){
 // while airborne and hand them back to the grid only when all paws are down.
 export function visitPose(v,dt,wake,tv,busy=false){
   v.motionClock??={advance:1};
-  v.age+=dt*v.motionClock.advance;
+  // Once called, finish the already committed leap promptly. The normal
+  // landing and absorption curves still run in order.
+  v.age+=dt*v.motionClock.advance*(v.phase==='jump'&&v.userExit?2.8:1);
   const enter=phase=>{v.phase=phase;v.age=0;};
   if(wake||v.watch&&!tv)v.leaving=true;
   if(v.phase==='crouch'){
@@ -266,7 +266,12 @@ export function visitPose(v,dt,wake,tv,busy=false){
   const jumped=v.street||v.chair?0:v.bed?Math.max(-.6,Math.min(.6,v.spin)):0;
   const rest=v.spin-jumped,turning=v.street?1.15:Math.abs(rest)/2.4;
   const {flight:F,take:TAKE,rise:RISE}=times(v,D);
-  if(v.phase==='jump'&&v.age>=RISE)enter(v.bed&&Math.abs(rest)<.08?'settle':'turn');
+  // A request during ascent must finish the landing and absorption. Once
+  // planted, skip the optional turn and settling animation before leaving.
+  if(v.phase==='jump'&&v.age>=(v.userExit?Math.min(RISE,TAKE+ABSORB*LAUNCH_RATE):RISE)){
+    if(v.userExit){v.ascentRecall=true;v.leaving=true;v.spin=wrap(v.heading-v.landing);enter('settle');}
+    else enter(v.bed&&Math.abs(rest)<.08?'settle':'turn');
+  }
   if(v.street&&v.phase==='turn'&&v.age>=1.15)enter('street');
   if(!v.street&&v.phase==='turn'&&v.age>=turning)enter(v.chair?'perch':v.watch?'watch':'settle');
   if(v.phase==='settle'&&v.age>=.72)enter('sleep');
@@ -317,9 +322,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
     else state=v.phase==='street'?'sit':v.phase==='sleep'?'down':(v.phase==='watch'||v.phase==='perch')?'sit':'stand';
   }
   const travel=D>1?q/D:1;
-  // Past him, or past the tray from the TV seat: step aside while still walking, drop along a straight
-  // line parallel to the way up, and come back to the cell when walking again. A curve through the drop
-  // would drag the planted paws.
+  // Step aside around the owner during descent.
   let bendX=0,bendY=0;
   if(downhill){
     const aside=Math.sin(Math.PI*clamp01(dropProgress(v,progress)))**2;
@@ -367,7 +370,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   const glance=v.phase==='settle'?Math.sin(Math.PI*clamp01(v.age/.72))**2:0;
   return {seatKey:v.key,airborne,pivot,surface,feet,steps,glance,rising,motionClock:v.motionClock,
     wake:downhill&&v.waking&&v.fastDescent?Math.max(.06,smooth(v.age/.06)):null,
-    calledDrop:downhill&&v.fastDescent,flight:Math.min(1,progress),
+    calledDrop:downhill&&v.fastDescent,ascentRecall:!!v.ascentRecall,flight:Math.min(1,progress),
     load:v.phase==='crouch'?smooth((v.age-lookTime(v))/.14):0,jump,
     x:v.from.x+(v.seat.x-v.from.x)*travel+bendX,y:v.from.y+(v.seat.y-v.from.y)*travel+bendY,
     elevation,sofa:v.phase,loaf:!!v.loaf,heading:v.heading,
