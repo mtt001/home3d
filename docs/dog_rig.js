@@ -2315,14 +2315,20 @@ function featherTail(THREE, mesh, isSara) {
     long = Math.max(long, Math.hypot(p.getX(i), p.getY(i), p.getZ(i)));
     ahead = Math.max(ahead, p.getX(i)); high = Math.max(high, p.getY(i));
   }
-  const full = isSara ? 1.25 : 1.35, out = new Float32Array(p.count * 3);
+  // The plume curls forward over the back, so its end is the part furthest ahead.
+  const end = new THREE.Vector3(); let ends = 0;
+  for (let i = 0; i < p.count; i++) if (p.getX(i) > ahead - 1.2 && p.getY(i) > high * .35) {
+    end.x += p.getX(i); end.y += p.getY(i); end.z += p.getZ(i); ends++;
+  }
+  end.divideScalar(ends || 1);
+  const full = isSara ? 1.15 : 1.2, out = new Float32Array(p.count * 3);
   const ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), s = Math.hypot(x, y, z) / long, d = normals.get(key(i)).normalize();
     const ragged = Math.sin(x * 2.3 + y * 1.3) * Math.sin(y * 2.1 - z * 1.9);
-    // The plume curls forward over the back: its end is the high part furthest ahead, and thins to a wisp.
-    const tip = ease(.45, 1, x / ahead) * ease(.35, .7, y / high);
-    const push = full * ease(.08, .42, s) * (1 - tip) * (1 + .5 * ragged) - 1.1 * tip * tip;
+    // Full in the middle, then a long even taper to a wisp at the end.
+    const far = Math.hypot(x - end.x, y - end.y, z - end.z), tip = 1 - ease(0, 7, far);
+    const push = full * ease(.08, .42, s) * ease(3, 13, far) * (1 + .5 * ragged) - 1.3 * tip;
     out.set([x + d.x * push, y + d.y * push, z + d.z * push], 3 * i);
   }
   g.setAttribute('position', new THREE.BufferAttribute(out, 3));
