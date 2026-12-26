@@ -655,12 +655,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const restPaw=legs.map(({front},i)=>({x:baseHip[i].x+w*(front?.045:-.023),y:baseHip[i].y+floorOffsets.stand[i]-h*.401}));
   let postureMove=null,postureState=null,postureTargets=null,postureFeet=null;
   const posturePads=legs.map(()=>null),aim=new THREE.Quaternion();
-  const postureMarks=legs.map(()=>new THREE.Vector3()),postureDone=[false,false,false,false];
-  const postureHeights=new Float64Array(4),postureQ=legs.map(()=>new THREE.Quaternion());
-  const postureSwing=root.userData.postureSwing=[false,false,false,false];
-  const postureShift=root.userData.postureHipShift=[0,0,0,0];
-  const postureHipBefore=new THREE.Vector3();
-  const postureTarget=new THREE.Vector3(),postureSource=new THREE.Vector3(),postureGoal=new THREE.Vector3(),postureWorld=new THREE.Vector3();
   const lastSofaPads=legs.map(()=>null);
   const lastSofaRotations=legs.map(()=>null);
   let lastSofaSpine=null,lastSofaOrientation=null,lastSofaPitch=null,lastSofaHead=null,lastSofaSurface=null;
@@ -1188,8 +1182,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(canFold&&postureState!==restingState&&postureTargets&&!pose.standImmediate){
       const frontFirst=restingState==='sit'?false:restingState==='down'?isSara:postureState==='down'?!isSara:true;
       postureMove={from:{...postureTargets},age:0,frontFirst,quick:postureState==='sit'&&restingState!=='sit'};
-      postureHeights.fill(NaN);
-      if(posturePads.every(Boolean))postureFeet={swing:postureState==='stand'||postureState==='idle'||restingState==='stand'||restingState==='idle',age:0,frontFirst,from:posturePads.map(p=>p.clone()),marks:pose.sofa?[]:postureMarks,done:postureDone.fill(false)};
+      if(posturePads.every(Boolean))postureFeet={swing:postureState==='stand'||postureState==='idle'||restingState==='stand'||restingState==='idle',age:0,frontFirst,from:posturePads.map(p=>p.clone()),marks:[]};
     }
     if(!canFold||pose.standImmediate){postureMove=null;postureFeet=null;}
     if(postureMove){
@@ -2147,7 +2140,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     coordinatedPose=(!coordinatedRecall&&(pose.surface||pose.sofa))||pose.calledDrop||coordinatedRelease>0||!full?result:null;
   }
   function finishPosture(pose,dt,canFold){
-    postureSwing.fill(false);postureShift.fill(0);
     if(!canFold||pose.standImmediate||curl>.03||root.position.y>1&&!pose.sofa){
       posturePads.fill(null);postureFeet=null;return;
     }
@@ -2160,71 +2152,13 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const point=()=>new THREE.Vector3(px,-h*.401,0).applyMatrix4(hip.matrixWorld);
       let natural=point();
       if(postureFeet){
-        const m=postureFeet;
-        const first=legs[i].front===m.frontFirst;
-        const start=pose.sofa?(first?0:m.swing?.4:.16)+(i%2)*(m.swing?.16:.025):
-          ((i===0||i===3)===m.frontFirst?0:.5);
-        const duration=pose.sofa?(m.swing?.7:.48):.5;
-        const t=clamp((m.age-start)/duration,0,1),u=t*t*(3-2*t);
-        postureHipBefore.copy(hip.position);
-        postureSwing[i]=m.age>start&&m.age<=start+duration+1e-6;
-        if(!pose.sofa){
-          // A print stays fixed until its turn to swing. Solve from the
-          // attached hip; rotating and scaling the leg avoids moving its joint.
-          if(t>=1&&!m.done[i]){m.marks[i].copy(natural);m.done[i]=true;}
-          const goal=m.done[i]?m.marks[i]:natural;
-          postureWorld.copy(m.from[i]).lerp(goal,u);
-          const lift=2.7*Math.sin(Math.PI*t);
-          if(!Number.isFinite(postureHeights[i]))postureHeights[i]=natural.y-minLegY(hip);
-          postureWorld.y=floor-.2+postureHeights[i]+lift;
-          // Correct the sole height by changing reach, never the hip position.
-          let lowY=postureWorld.y-15,highY=postureWorld.y+15;
-          const settled=m.age>1.5;
-          for(let n=0;n<(settled?1:10);n++){
-            postureTarget.copy(postureWorld).applyMatrix4(inv).sub(hip.position);
-            const sy=clamp(Math.sqrt(Math.max(0,postureTarget.lengthSq()-px*px))/(h*.401),.1,2.5);
-            hip.scale.y=sy;
-            postureSource.set(px,-h*.401*sy,0).normalize();
-            postureGoal.copy(postureTarget).normalize();
-            hip.quaternion.copy(aim.setFromUnitVectors(postureSource,postureGoal));
-            if(settled)break;
-            hip.updateWorldMatrix(false,true);
-            const error=floor-.2+lift-minLegY(hip);
-            if(Math.abs(error)<.2)break;
-            if(error>0)lowY=postureWorld.y;else highY=postureWorld.y;
-            postureWorld.y=(lowY+highY)*.5;
-          }
-          postureHeights[i]=postureWorld.y-(floor-.2+lift);
-          if(dt>0){
-            postureQ[i].rotateTowards(hip.quaternion,40*dt);
-            hip.quaternion.copy(postureQ[i]);
-          }
-          // Limit sole clearance even while the angular rate is catching up.
-          if(postureSwing[i]){
-            for(let n=0;n<4;n++){
-              hip.updateWorldMatrix(false,true);
-              const excess=minLegY(hip)-(floor-.2+3.8);
-              if(excess<.05)break;
-              postureSource.set(0,-h*.401,0).applyQuaternion(hip.quaternion);
-              const e=body.matrixWorld.elements;
-              const down=-(postureSource.x*e[1]+postureSource.y*e[5]+postureSource.z*e[9]);
-              if(down<=3)break;
-              hip.scale.y=clamp(hip.scale.y+excess/down,.1,2.5);
-            }
-          }
-        }else{
-        // Lift the paws that change position during a sit or lie before
-        // moving them across the floor.
+        const m=postureFeet,first=legs[i].front===m.frontFirst,start=(first?0:m.swing?.4:.16)+(i%2)*(m.swing?.16:.025);
+        const t=clamp((m.age-start)/(m.swing?.7:.48),0,1),u=t*t*(3-2*t);
         const lift=(m.swing?4:3)*Math.sin(Math.PI*t);
         if(pose.sofa==='downhill'){
           if(!m.marks[i]&&t>=1)m.marks[i]=natural.clone();
           const target=m.marks[i]?m.marks[i].clone():m.from[i].clone().lerp(natural,u);
           placeSofaFoot(i,target,inv,floor+lift);
-        }else if(t<1&&!legs[i].front&&postureState==='sit'){
-          // Hold the loaded print until the paw lifts, then carry it to the
-          // new mark. Limit the shoulder displacement below with the other hips.
-          const target=m.from[i].clone().lerp(natural,u);target.y+=lift;
-          hip.position.add(target.applyMatrix4(inv).sub(natural.clone().applyMatrix4(inv)));
         }else if(t<1&&!m.swing){
           // Between sitting and lying the legs are folded already: a small shift, as before.
           const target=m.from[i].clone().lerp(natural,u);target.y+=lift;
@@ -2238,14 +2172,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           hip.quaternion.premultiply(aim.setFromUnitVectors(a.normalize(),b.normalize()));
           hip.scale.y*=clamp(reach,.6,1.4);
         }
-        }
-        if(!pose.sofa&&!legs[i].front&&postureState==='sit'){
-          // Keep the toes folded under the haunch as the hip turns.
-          const hock=hip.children[0],angle=hip.rotation.z+body.rotation.z+hock.rotation.z;
-          if(angle>.74)hock.rotation.z-=angle-.74;
-        }
-        postureShift[i]=hip.position.distanceTo(postureHipBefore);
-        if(pose.sofa&&pose.sofa!=='downhill'){
+        if(pose.sofa!=='downhill'){
           // Keep the shoulder and haunch attached while the elbows and hocks fold.
           hip.position.sub(baseHip[i]).clampLength(0,8.5).add(baseHip[i]);
           hip.updateWorldMatrix(false,true);
@@ -2262,9 +2189,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         hip.updateWorldMatrix(false,true);natural=point();
       }
       posturePads[i]=natural;
-      postureQ[i].copy(hip.quaternion);
     }
-    if(postureFeet&&pose.sofa&&postureFeet.age>=(postureFeet.swing?1.6:1.05)&&pose.sofa!=='downhill')postureFeet=null;
+    if(postureFeet&&postureFeet.age>=(postureFeet.swing?1.6:1.05)&&pose.sofa!=='downhill')postureFeet=null;
   }
   function placeSofaFoot(i,target,inv,floor,planted=false){
     const hip=legs[i].hip,px=restPaw[i].x-baseHip[i].x,py=h*.401;
