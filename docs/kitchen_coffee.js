@@ -7,6 +7,7 @@
 // z into the counter (+ = toward the back wall), y above the worktop.
 import { mergeKitchen,parkKitchen } from './kitchen_static.js';
 import { shaftGrip } from './life_tool_grip.js';
+import { createBrew } from './kitchen_brew.js';
 export const CORNER_ID = '廚房-9';
 export const STAND = 15;                 // the owner stands this far in front of the worktop edge
 export const TIMER = [-2.5, -6];
@@ -22,7 +23,10 @@ const pulse = (t, a, b, r = 0.8) => smooth((t - a) / r) * smooth((b - t) / r);
 const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
 
 // ---------- static dressing (part of the cabinet group, front = -z) ----------
-export function coffeeCorner(T, d = 60) {
+export function coffeeCorner(T, d = 60, register = true) {
+  const parts=[];
+  const park=(group,ids)=>register?parkKitchen(group,ids):group;
+  const part=(start,name,ids)=>{const group=new T.Group();group.name=name;for(const m of g.children.slice(start))group.add(m);mergeKitchen(T,group);park(group,ids);parts.push(group);return group;};
   const g = new T.Group();
   g.name = 'coffee-corner';
   const mats = new Map();
@@ -54,10 +58,11 @@ export function coffeeCorner(T, d = 60) {
   cyl(2.4,2,5,'#555b60',gx,4.5,gz-3);
   const dose=new T.Group();
   for(const m of g.children.slice(doseStart))dose.add(m);
-  mergeKitchen(T,dose);parkKitchen(dose,['brew']);
+  mergeKitchen(T,dose);dose.name='brew-dose';park(dose,['brew']);
   // Red-lidded transparent jars, including a small low kibble jar.
   const jars=[[-5,21,10],[2,21,10],[9,21,10],[-5,21,10,11.15],[2,21,10,11.15],[0,10,6]];
   jars.forEach(([x,z,h,base=0],i)=>{
+    const start=g.children.length;
     const r=i===5?2.5:3.3;
     cyl(r,r,h,'#a2cbcd',x,base+h/2,z,18,true,.22);
     cyl(r,r,.3,'#a2cbcd',x,base+.15,z,18,false,.22);
@@ -75,12 +80,13 @@ export function coffeeCorner(T, d = 60) {
         x+Math.cos(a)*r*.82,yy,z+Math.sin(a)*r*.82);
       bean.scale.set(.7,.9,.55);bean.rotation.z=a;
     }
-
+    if(i===2)part(start,'brew-beans',['brew']);
   });
   const [dx,,dz]=SPOT.dripper;
   box(12,1.7,15,'#f3f2eb',dx,.85,dz-1);
   box(11,.5,10,'#48b9b0',dx,1.95,dz+1);
   box(6,.12,2,'#555d5b',dx,1.8,dz-7);
+  const glassStart=g.children.length;
   // Beaker and its clear loop handle, with unnumbered graduation strokes.
   cyl(4.2,4,11,glass,dx,7.7,dz,24,true,.29);
   cyl(4,4,.5,glass,dx,2.5,dz,24,false,.45);
@@ -88,6 +94,8 @@ export function coffeeCorner(T, d = 60) {
   const handle=add(new T.TorusGeometry(3,.52,6,20),glass,dx+5,8,dz,.55);
   handle.scale.set(.8,1.25,1);
   for(let i=0;i<5;i++) box(i%2?1.2:2,.16,.12,'#dde8e6',dx-1.3,4.5+i*1.7,dz-4.1);
+  part(glassStart,'brew-beaker',['brew']);
+  const coneStart=g.children.length;
   cyl(5.4,5.4,1.1,black,dx,14,dz);
   ring(4.9,.35,black,dx,14.6,dz);
   cyl(6,2.3,8,glass,dx,18.3,dz,28,true,.38);
@@ -100,11 +108,19 @@ export function coffeeCorner(T, d = 60) {
   }
   cyl(5.7,2,9.5,cream,dx,19.9,dz,28,true);
   ring(5.7,.18,cream,dx,24.65,dz);
+  part(coneStart,'brew-cone',['brew']);
   // White timer sits beside the scale.
   const [timerX,timerZ]=TIMER;
   box(5.5,1.8,4.5,'#f4f2eb',timerX,.9,timerZ);
   box(3.6,.12,1.7,'#727d78',timerX,1.86,timerZ+.5);
   for(const dx of [-1.5,0,1.5]) cyl(.48,.48,.22,'#62a9bf',timerX+dx,1.9,timerZ-1.5,10);
+  // A dry landing for the removed cone and a cup beside the scale.
+  cyl(5.7,5.3,.55,cream,-12,.3,12,24);
+  cyl(4.8,4,9,cream,-12,4.5,-20,24,true);
+  ring(4.7,.27,cream,-12,9,-20);
+  cyl(4,4,.4,cream,-12,.3,-20,24);
+  const mugHandle=add(new T.TorusGeometry(2.5,.65,6,18),cream,-6.8,5,-20);
+  mugHandle.scale.y=1.2;
   for(const key of ['bowlA','bowlB']){
     const [x,,z]=SPOT[key];
     const wall=cyl(1,.82,3.8,cream,x,2,z,28,true); wall.scale.set(4.4,1,10);
@@ -133,7 +149,7 @@ export function coffeeCorner(T, d = 60) {
       }
     }
   }
-  mergeKitchen(T,g);g.add(dose);return g;
+  mergeKitchen(T,g);g.add(dose,...parts);return g;
 }
 
 // ---------- coordinates ----------
@@ -223,59 +239,7 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) 
   };
   const local = (obj, p) => { obj.updateWorldMatrix(true, false); base.updateWorldMatrix(true, false); const w = obj.localToWorld(new T.Vector3(...p)); return base.worldToLocal(w).toArray(); };
   const crumbs = (color, n) => Array.from({ length: n }, () => { const m = cup(base, color, 0, 0, 0, 0.45, 0.9); m.visible = false; return m; });
-  if (id === 'brew') {
-    // Gooseneck kettle (handle in the right hand) and the grinder's dosing cup in the left.
-    const kettle = new T.Group(); right.add(kettle); kettle.rotation.y = KETTLE.yaw;
-    const [hx, , hz] = KETTLE.handle, bz = hz - 7.4;
-    cup(kettle, 0xaab4b8, hx, -2.5, bz, 4.6, 10, 5.4);
-    cup(kettle, 0xaab4b8, hx, 3, bz, 2.4, 1);
-    const [tx, ty, tz] = KETTLE.tip;
-    const neck = new T.CatmullRomCurve3([[hx, -6, bz - 4.8], [hx, -1, bz - 7], [tx, 0.6, tz + 3], [tx, -1.6, tz + 0.8], [tx, ty, tz]].map((p) => new T.Vector3(...p)));
-    mesh(kettle, new T.TubeGeometry(neck, 18, 0.55, 6, false), 0xaab4b8, 0, 0, 0);
-    const bar = cup(kettle, 0xaab4b8, hx, -0.8, hz, 1.25, 10.4); bar.name = 'life-kettle-handle';
-    for (const y of [4, -5.6]) box(kettle, 0xaab4b8, hx, y, hz - 1.6, 1.6, 1.2, 3.8);
-    const grip = root && shaftGrip(T), wrapHand = grip && new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), KETTLE.grip).multiply(grip.hand);
-    if (grip) { grip.frame.weight = 1; grip.frame.close = 1; }
-    const dose = new T.Group(); left.add(dose); dose.position.set(6, 0, 0);
-    const doseCup = cup(dose, 0x55595e, 0, 0, 0, 2.7, 5.5, 2.5);
-    doseCup.name = 'life-dose-cup';
-    const grounds = cup(dose, 0x4a2a17, 0, -2.6, 0, 2.4, 0.4);
-    const fall = crumbs(0x5a3420, 8);
-    const water = tube(base, 0xd9eef5, 0.32); water.material.transparent = true; water.material.opacity = 0.75;
-    const brewed = cup(base, 0x3b1a0b, 0, 0, 0, 3.8, 1);
-    const drips = crumbs(0x3b1a0b, 3);
-    kettle.name = 'life-kettle';
-    const update = (time, weight, _m, pose) => {
-      if (!pose?.anchor) return;
-      const b = brewBeat(time);
-      const spout = spotBase(pose, 'spout'), top = spotBase(pose, 'dripperTop'), carafe = spotBase(pose, 'dripper', 2.2);
-      dose.rotation.z = 2.1 * b.tip;
-      const fill = clamp01((b.t - 0.9) / 3.5) * (1 - clamp01((b.t - 5.6) / 0.7));
-      grounds.scale.set(1, 1 + 7 * fill, 1); grounds.position.y = -2.6 + 1.4 * fill; grounds.visible = fill > 0.02;
-      const mouth = local(dose, [0, 2.8, 0]);
-      fall.forEach((m, i) => {
-        const k = (time * 2.2 + i / fall.length) % 1;
-        const grinding = b.t > 0.9 && b.t < 4.6, pouring = b.tip > 0.5;
-        m.visible = grinding || pouring;
-        const from = grinding ? spout : mouth, to = grinding ? mouth : top;
-        m.position.set(from[0] + (to[0] - from[0]) * k + 0.6 * Math.sin(i * 7), from[1] + (to[1] - from[1]) * k, from[2] + (to[2] - from[2]) * k);
-      });
-      const tip = local(kettle, KETTLE.tip);
-      water.visible = b.pour > 0.55;
-      if (water.visible) span(water, tip, [top[0], top[1] - 2, top[2]]);
-      const level = 8.5 * clamp01((b.t - 7.6) / 6);
-      brewed.visible = level > 0.05;
-      brewed.scale.y = Math.max(level, 0.01);
-      brewed.position.set(carafe[0], carafe[1] + level / 2, carafe[2]);
-      drips.forEach((m, i) => {
-        const k = (time * 1.7 + i / 3) % 1;
-        m.visible = b.pour > 0.55;
-        m.position.set(carafe[0], top[1] - 7.5 - (11 - level) * k, carafe[2]);
-      });
-    };
-    if (grip) update.spatulaGrip = () => { grip.frame.hands[1].copy(root.quaternion).multiply(wrapHand); return grip.frame; };
-    return update;
-  }
+  if (id === 'brew') return createBrew(T,{base,left,right,box,cup,mesh,root}, {coffeeCorner,spotBase,KETTLE});
   if (id === 'bowls') {
     const jar = new T.Group(); left.add(jar); jar.position.set(...JAR);
     cup(jar, 0xd8a35a, 0, 0, 0, 2.1, 5);

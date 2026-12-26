@@ -59,7 +59,7 @@ function rounded(T,w,d,r) {
   s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);
   return s;
 }
-export function kitchenSink(T,w,d,h){
+export function kitchenSink(T,w,d,h,register=true){
   const g=new T.Group();g.name='recessed-kitchen-sink';
   const cache=new Map();
   const mat=(c,metal=0)=>{const key=c+metal;if(!cache.has(key)) cache.set(key,new T.MeshStandardMaterial({color:c,metalness:metal,roughness:metal?.29:.65,side:T.DoubleSide}));return cache.get(key);};
@@ -136,7 +136,7 @@ export function kitchenSink(T,w,d,h){
   cyl(3.05,3.05,.45,steel,bx,h+15,bz-1,.65,20,true);
   for(let i=0;i<4;i++){const a=i*Math.PI/2;box(.6,1.8,.6,dark,bx+2.3*Math.cos(a),h+16,bz-1+2.3*Math.sin(a));}
   mergeKitchen(T,g);
-  kettle.name='kitchen-parked-kettle';parkKitchen(kettle,['brew','wash']);
+  kettle.name='kitchen-parked-kettle';if(register)parkKitchen(kettle,['brew','wash']);
   g.add(kettle);
   return g;
 }
