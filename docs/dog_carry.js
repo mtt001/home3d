@@ -18,7 +18,7 @@ const fwd=yaw=>({x:Math.sin(yaw),y:-Math.cos(yaw)});
 export function createCarry(ctx){
   const T=ctx.T,{fpv,cx,cy}=ctx;
   let phase='idle',age=0,clock=0,id='狗-1',token=null,other=null,ticket=null,halt=null,goal=null,spot=null,yaw=0;
-  let lap=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,lowerAsked=false,stepped=false;
+  let lap=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,broke=-Infinity,lowerAsked=false,stepped=false;
   const L=new T.Vector3(),R=new T.Vector3(),cl=new T.Vector3(),cr=new T.Vector3(),tmp=new T.Vector3(),mid=new T.Vector3(),sr=new T.Vector3(),sl=new T.Vector3();
   const left={side:'L',target:L,weight:0,style:'carry'},right={side:'R',target:R,weight:0,style:'carry'};
   const gesture={carrying:true,phase:'',age:0,bend:0,weight:0,hand:0,target:null,normal:null,lean:0,upright:false,reaches:[],look:{x:0,y:0},face:undefined,view:null};
@@ -94,7 +94,8 @@ export function createCarry(ctx){
   }
   /** Put her down, at whatever stage this is. */
   function down(){
-    if(phase==='idle')return '沒有抱著狗狗';
+    // A new command has just broken the pickup off (「放下」 while he lifts): that is done already.
+    if(phase==='idle')return clock-broke<1?null:'沒有抱著狗狗';
     lowerAsked=true;stepped=false;
     if(phase==='getdown'||phase==='walk'||phase==='face')finish('cancel','取消了');
     else if(phase==='kneel'){from={k:gesture.bend};set('abort');}
@@ -109,6 +110,7 @@ export function createCarry(ctx){
   // Another command takes over: she goes to the floor at once, and he is free.
   function cancel(reason='取消了'){
     if(phase==='idle')return;
+    broke=clock;
     if(dog.y>1&&b()?.ownsMove(token)){
       const q={x:dog.x,y:dog.z},p=ctx.free(q)?q:b().playPoint(q)||q;
       drop={age:0,x:dog.x,y:dog.y,z:dog.z,to:p,token,id,heading:dog.heading};

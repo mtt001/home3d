@@ -1,10 +1,10 @@
 // Speech hears sounds, not spelling: 「瑪吉」 comes back as 「麻吉」「馬機」. When a phrase
 // does not parse as written, compare how it sounds with the commands we know (owner 12/22).
-import {speechGuard,guardedSpeech} from './voice_safety.js';
+import {speechGuard,guardedSpeech,SORRY} from './voice_safety.js';
 import {intent} from './voice_intent.js';
 import {need} from './voice_needs.js';
 import {SOUNDS} from './voice_sounds.js';
-import {isQuestion} from './nl_grammar.js';
+import {isQuestion,HUG_SLEEP} from './nl_grammar.js';
 
 const sound=new Map();
 for(const group of SOUNDS.split(' ')){
@@ -126,6 +126,8 @@ export function reword(text){
 // texts: what the recogniser heard, best guess first. understand(text) → {steps}|{error}.
 // Returns {text,result} to run, or {choices:[…]} to offer.
 export function match(texts,understand){
+  // 抱歉 sounds close to 抱起: an apology lifts nobody.
+  if(SORRY.test(texts[0]))return {choices:[]};
   let choices=[];
   // Do not allow a fallback or a lower-ranked transcript to redirect a
   // named command to her companion or silently expand it to both dogs.
@@ -149,8 +151,11 @@ export function match(texts,understand){
     const wanted=need(respell(named));
     if(wanted?.say){const run=attempt(wanted.say);if(run)return run;}
     if(isQuestion(raw))continue;
-    const text=respell(respell(named).replace(FILLER,''))
-      .replace(/^(?:主人|爸爸)?(?:叫|讓|請|要)?(?=瑪吉|莎拉|兩隻狗|狗狗)/,'').replace(/(瑪吉|莎拉)(?:\1)+/g,'$1').replace(/^(摸摸頭?|餵飯?)(瑪吉莎拉|瑪吉|莎拉|兩隻狗)$/,'$2$1').replace(JOIN,'$1再');
+    const spoken=respell(respell(named).replace(FILLER,''))
+      .replace(/^(?:主人|爸爸)?(?:叫|讓|請|要)?(?=瑪吉|莎拉|兩隻狗|狗狗)/,'').replace(/(瑪吉|莎拉)(?:\1)+/g,'$1').replace(/^(摸摸頭?|餵飯?)(瑪吉莎拉|瑪吉|莎拉|兩隻狗)$/,'$2$1');
+    // A name after 抱起 or 放下 is whom it is done to, not the start of another command.
+    const text=HUG_SLEEP.test(spoken)?spoken:spoken.replace(JOIN,(m,act,at)=>
+      /^[抱放]/.test(act)&&/^(?:瑪吉|莎拉|兩隻狗)/.test(spoken.slice(at+act.length))?act:act+'再');
     const maji=text.includes('瑪吉'),sara=text.includes('莎拉');
     if(target==null&&maji!==sara)target=maji?0:1;
     // Reported speech and completed motion must not reach phonetic
@@ -168,7 +173,7 @@ export function match(texts,understand){
     const other=reword(request);
     if(other!==request)heard.push(other);
     if(!REFUSAL.test(request))for(const t of heard){
-      const clauses=t.split(/然後|接著|再(?=.)/).filter(Boolean);
+      const clauses=t.split(/然後|接著|(?<!(?:停止|停下)(?=再抱))再(?=.)/).filter(Boolean);
       const says=clauses.map((c,i)=>{
         const name=i&&target!=null&&!/瑪吉|莎拉/.test(c)?['瑪吉','莎拉'][target]:'';
         return name&&intent(name+c).say||intent(c).say;

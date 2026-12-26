@@ -355,3 +355,16 @@ test('up from the sofa and away: she comes from his lap back into his arms',{ski
     for(const g of Object.values(gap(w,id)))assert.ok(g<4,'hand '+g.toFixed(1)+' cm off');
   }
 });
+
+test('「不要抱」 while he is lifting her: the new command breaks it off, then 放下 is already done',{skip},async()=>{
+  for(const phase of ['walk','kneel','rise']){
+    const w=await world();
+    w.carry.start('狗-1');until(w,phase);run(w,.4);
+    w.carry.cancel();                       // what every new typed or spoken command does first
+    assert.equal(w.carry.down(),null,phase);
+    run(w,1);
+    onFloor(w,'狗-1');
+    assert.equal(w.carry.active,false,phase);
+    run(w,1);assert.equal(w.carry.down(),'沒有抱著狗狗');
+  }
+});

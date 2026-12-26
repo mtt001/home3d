@@ -57,3 +57,35 @@ test('寶寶過來 is a call, not 抱起',()=>{
   for(const said of ['抱抱瑪吉','抱瑪吉','抱麻吉','抱起瑪吉','瑪吉抱抱'])assert.equal(run(said),'hold0',said);
   assert.equal(run('抱莎拉'),'hold1');assert.equal(run('摸摸瑪吉'),'pet0');
 });
+
+test('「停止抱」「不要抱」「放下」 all set her down, typed or spoken (owner 12/26)',()=>{
+  for(const [who,dog] of [['瑪吉',0],['莎拉',1]])
+    for(const t of ['停止抱'+who,'停下抱'+who,'不要抱'+who,'不要再抱'+who,'停止再抱'+who,'別抱'+who,'不用抱'+who+'了',who+'不要抱','不要抱著'+who,'放下'+who,'放開'+who,'把'+who+'放下']){
+      assert.equal(run(t),'putdown'+dog,t);
+      assert.equal(understand(t).steps?.map(s=>s.kind+s.dog).join(' '),'putdown'+dog,t);
+    }
+  for(const t of ['不要抱','不抱了','停止抱抱','別再抱她了'])assert.equal(run(t),'putdown2',t);
+});
+
+test('抱歉 lifts nobody, 跑起來 is a run; 過來 still calls',()=>{
+  for(const t of ['瑪吉抱歉','麻吉抱歉','莎拉抱歉','抱歉瑪吉','抱歉','瑪吉抱怨']){
+    assert.deepEqual(go(t),{choices:[]},t);
+    assert.deepEqual(go(t,'瑪吉抱起'),{choices:[]},t);
+    assert.ok(!understand(t).steps,t);
+  }
+  for(const [t,want] of [['瑪吉跑起來','romp0'],['麻吉跑起來','romp0'],['莎拉跑起來','romp1'],['瑪吉抱歉過來','call0'],['莎拉跑起來過來','call1 romp1']])
+    assert.ok(run(t)?.startsWith(want.split(' ')[0]),t+' '+run(t));
+  // Same sound as 抱: the recogniser writes these for it. Without 起 they are only offered.
+  for(const t of ['瑪吉包起來','瑪吉飽起來','瑪吉報起來','抱起瑪吉'])assert.equal(run(t),'hold0',t);
+  assert.equal(run('莎拉包起來'),'hold1');
+  for(const t of ['瑪吉飽了','瑪吉報到','瑪吉跑起','莎拉飽了','莎拉報到'])assert.equal(run(t),undefined,t);
+});
+
+test('「抱瑪吉睡覺」 picks her up and takes her to the sofa on his lap',()=>{
+  for(const [t,dog] of [['抱瑪吉睡覺',0],['抱瑪吉去睡覺',0],['抱著瑪吉睡覺',0],['把瑪吉抱去睡覺',0],['瑪吉抱起來睡覺',0],['抱莎拉去沙發睡覺',1]]){
+    const want='hold'+dog+' lap'+dog;
+    assert.equal(run(t),want,t);
+    assert.equal(understand(t).steps?.map(s=>s.kind+s.dog).join(' '),want,t);
+  }
+  assert.equal(run('瑪吉抱著坐沙發'),'lap0');
+});

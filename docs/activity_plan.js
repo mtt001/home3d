@@ -275,6 +275,9 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
       drop();
       if(unfinished)it.state='wait';else{it.state='done';at++;}
     }
+    // 放下 also ends the pickup and what was to follow it, or he would lift her again.
+    if(steps[0].kind==='putdown')for(const i of items)
+      if(i.state!=='done'&&['hold','lap'].includes(i.step.kind))Object.assign(i,{state:'skip',why:'已取消'});
     // Asked for now what was waiting anyway: once is enough.
     items=items.filter((i,n)=>n<at||i.state!=='wait'||i.step.kind!==steps[0].kind||i.step.dog!==steps[0].dog);
     const list=steps.map(item),held=paused&&items.slice(at).find(i=>i.state==='wait');

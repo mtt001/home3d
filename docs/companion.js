@@ -15,7 +15,7 @@ export function understand(text,choice,last){
   if(isQuestion(input)&&!/什麼/.test(input))return {error:'這是問句，想做什麼直接說就好'};
   const steps=[];
   let subject=choice;
-  const parts=input.replace(/^(主人|爸爸|瑪吉|莎拉)[，,、\s]+(?=.)/,'$1').replace(/^(先|再(?!來|一次|見|做一次|看一次|示範)|first )/,'').split(/然後|接著|再(?!說|(?:來)?一次|做一次|看一次|示範)|\b(?:and )?then\b/);
+  const parts=input.replace(/^(主人|爸爸|瑪吉|莎拉)[，,、\s]+(?=.)/,'$1').replace(/^(先|再(?!來|一次|見|做一次|看一次|示範)|first )/,'').split(/然後|接著|(?<!別|不要|不用|(?:停止|停下)(?=再抱))再(?!說|(?:來)?一次|做一次|看一次|示範)|\b(?:and )?then\b/);
   for(const [index,raw] of parts.entries()){
     const s=raw.trim().replace(/^[,、 ]+|[,、 ]+$/g,'').replace(/^(請|please )/,'');
     const change=s.match(/^(?:換成?|改成|switch to |try )(瑪吉|莎拉|maggie|sarah?)$/);

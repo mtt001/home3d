@@ -76,7 +76,7 @@ const actions=[
   ['off','關閉室內燈',/^(?:(?:關(?:掉|閉|上)?|熄)(?:室內|電)?燈|(?:電)?燈(?:關掉|關上|關一關)|lights? off|(?:turn|switch) (?:off (?:the )?lights?|(?:the )?lights? off))$/],
   ['on','開啟室內燈',/^(?:(?:開(?:啟)?|打開)(?:個)?(?:室內|電)?燈|(?:電)?燈打開|lights? on|(?:turn|switch) (?:on (?:the )?lights?|(?:the )?lights? on))$/],
   ['search','找球球',/^(?:去)?(?:找|尋找)(?:一?找|找)?(?:球球?|玩具)$|^(?:go )?find (?:the |a |your )?(?:ball|toy)$/],
-  ['romp','去玩玩',/^(?:去|出去|一起|自己|陪|跟)*(?:玩玩?|玩一玩|玩耍|跑跑|跑一跑)$|^(?:go )?play$/],
+  ['romp','去玩玩',/^(?:去|出去|一起|自己|陪|跟)*(?:玩玩?|玩一玩|玩耍|跑跑|跑一跑|跑起來)$|^(?:go )?play$/],
   ['fetch','丟球',/^(?:去)?(?:(?:陪|跟)(?:狗狗?|牠們)?)?(?:玩)?(?:丟球|丟球給|扔球|玩球|撿球|拋球)球?$|^(?:play )?fetch$|^throw (?:a |the )?ball$/],
   ['getdown','下來',/^(?:從沙發上?下來|下來)$/],
   ['meal','開飯',/^(?:(?:吃|準備)早餐|開飯|吃飼料|放飯|餵食|餵飯|餵|給(?:狗狗?)?吃飯|準備(?:食|飯)|feed|dinner)$/],
@@ -89,7 +89,8 @@ const actions=[
   ['photo','合照',/^(?:(?:跟|和|與)(?:狗狗?)?)?(?:(?:拍(?:一?張)?)?(?:合照|合影)|拍(?:一?張)?照片?|(?:take a )?(?:photo|picture))$/],
   ['toys','收玩具',/^(?:收(?:拾|一收)?玩具|把?玩具收(?:好|起來|一收)|tidy (?:up )?(?:the )?toys)$/],
   ['hold','抱起',/^(?:把)?(?:抱(?:抱|一抱|一下|起來|起)?|hug|pick (?:her |him )?up)$/],
-  ['putdown','放下',/^(?:把)?(?:(?:牠|她)?放(?:下|下來)|放(?:牠|她)下來?|put (?:her |him )?down)$/],
+  // 「不要抱」 while he is still lifting her means the same as 放下.
+  ['putdown','放下',/^(?:把)?(?:(?:牠|她)?放(?:下|下來|開)|放(?:牠|她)(?:下來?|開)|(?:(?:停止|停下|先?不要|別|不用)(?:再)?抱(?:抱|著|起來?)?|不抱)(?:牠|她)?了?|put (?:her |him )?down)$/],
   ['lap','抱著坐沙發',/^抱著?(?:去)?坐(?:沙發|下來?)$/],
   ['together','一起看窗外',/^(?:一起|(?:陪|跟|和)(?:狗狗?|牠們))(?:去)?看(?:看)?(?:窗外(?:面)?|外面)(?:的?風景)?$/],
   ['fireworks','放煙火',/^(?:(?:來)?(?:放(?:一?下)?|看)?煙火|放煙火|跨年(?:倒數|煙火)?|倒數跨年|fireworks)$/],
@@ -205,10 +206,13 @@ function read(clause){
     }
   }
 }
+// 「抱瑪吉睡覺」: he picks her up and takes her to the sofa, on his lap. There is no pose that lays her there asleep.
+export const HUG_SLEEP=/^(?:把)?(?:抱著?(瑪吉|莎拉)|(瑪吉|莎拉)抱(?:抱|著|起來?)?)(?:去|到|上)?(?:沙發上?)?睡(?:覺覺?|午覺)?$/;
 export function parse(text,choice){
   if(text.length>200)return {error:'指令過長，請分次輸入'};
   // Voice has no punctuation: 「瑪吉過來坐下」 is two steps, split after 過來 and at commas.
-  const parts=clean(text).replace(/^(?:先|再(?!來|一次|見|做一次|看一次|示範)|first )/,'').split(/然後|接著|再(?!說|做一次|看一次|示範一次)|[，,、；;]|(?<=過來|來這裡)(?=[^\s，,、；;])|\b(?:and )?then\b/);
+  const whole=clean(text).replace(HUG_SLEEP,(m,a,b)=>(a||b)+'抱起然後'+(a||b)+'抱著坐沙發');
+  const parts=whole.replace(/^(?:先|再(?!來|一次|見|做一次|看一次|示範)|first )/,'').split(/然後|接著|(?<!別|不要|不用|(?:停止|停下)(?=再抱))再(?!說|做一次|看一次|示範一次)|[，,、；;]|(?<=過來|來這裡)(?=[^\s，,、；;])|\b(?:and )?then\b/);
   if(parts.length>6)return {error:'一次最多六步'};
   let previous=choice;
   const steps=[];

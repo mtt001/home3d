@@ -407,3 +407,14 @@ test('every dish is eaten at the table: the meal is not ticked before he has had
     assert.equal(h.states(),'done now',said);
   }
 });
+
+test('「停止抱瑪吉」 during 「抱瑪吉睡覺」: she is not picked up again, and no lap follows',()=>{
+  const h=house();
+  h.say('抱瑪吉睡覺');
+  assert.equal(h.live.length,1);
+  h.say('停止抱瑪吉');
+  h.live.at(-1).t.done();h.run(5);
+  assert.equal(h.live.length,2,'the pickup and the 放下, nothing else');
+  assert.equal(h.plans.active,false);
+  for(const t of ['停止再抱','停止再抱瑪吉','不要再抱瑪吉'])assert.equal(read(t,readers),null,t);
+});

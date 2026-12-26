@@ -1,6 +1,8 @@
 // Preserve meaning before stripping filler or trying lower-ranked transcripts.
+export const SORRY=/^(?!.*過來).*(?:抱歉|抱怨)/;
 export function speechGuard(raw){
   const s=raw?.normalize('NFKC').replace(/[\s。.!、,，；;]+/g,'')||'';
+  if(SORRY.test(s))return 'other';
   // Talk to a person: 「你先去吃飯」 never feeds the dogs, and 「叫他…」 is not for us.
   if(!/瑪吉|莎拉|狗|餵|飼料|牠/.test(s)){
     if(/^(?:欸)?(?:你|妳|您)們?.{0,4}吃(?:飯|晚餐|午餐|早餐)/.test(s))return 'eat';
