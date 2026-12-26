@@ -17,7 +17,8 @@ function armrest(T, base, mesh, box) {
   tray.name = 'life-remote-tray';
   base.add(tray);
   tray.position.set(remoteRest[0] - 4.45, remoteRest[2] - 0.8, -remoteRest[1] - 6);
-  const pad = mesh(tray, new T.SphereGeometry(1, 20, 14), 0x54777a, 0, -11.7, 0);
+  const pad = mesh(tray, new T.SphereGeometry(1, 20, 14), 0x54777a, 0, -11.7, 12);
+  // The edge of the daybed is under the remote: the cushion lies behind it, on the bed.
   // Flatten the beanbag where it meets the blanket and the wooden top.
   const vertices = pad.geometry.attributes.position;
   for (let i = 0; i < vertices.count; i++) {
@@ -26,7 +27,7 @@ function armrest(T, base, mesh, box) {
   }
   pad.geometry.computeVertexNormals();
   pad.scale.set(9, 8.1, 14);
-  box(tray, 0x9d663f, 0, -4.4, 0, 14, 1.6, 23);
+  box(tray, 0x9d663f, 0, -4.4, 6, 14, 1.6, 35);   // the board reaches forward from it
   // Two short saddles leave room for the fingers under the case.
   for (const z of [-7, 7]) {
     box(tray, 0xbe8655, 0, -2, z, 7, 3.2, 2.5);
