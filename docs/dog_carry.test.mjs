@@ -21,7 +21,7 @@ async function assets(){
   const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
   const glb={};
   for(const [id,name] of [['狗-1','maji'],['狗-2','sara']]){
-    const data=readFileSync(new URL('./assets/dogs/'+name+'-sculpt-v3.glb',import.meta.url));
+    const data=readFileSync(new URL('./assets/dogs/'+name+'-sculpt-v4.glb',import.meta.url));
     glb[id]=()=>new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');
   }
   return loaded={T,avatar,glb};

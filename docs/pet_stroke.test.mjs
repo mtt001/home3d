@@ -83,7 +83,7 @@ test('both wrists follow the crouch through entry and the neck stroke',{skip:!th
   const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
   for(const name of ['maji','sara']){
     const dog=makeDogRig(T,{id:name==='maji'?'狗-1':'狗-2'});
-    const data=readFileSync(new URL('./assets/dogs/'+name+'-sculpt-v3.glb',import.meta.url));
+    const data=readFileSync(new URL('./assets/dogs/'+name+'-sculpt-v4.glb',import.meta.url));
     dog.root.userData.mountSculpt(await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),''));
     const pose={state:'sit',speed:0,x:0,y:-66,heading:Math.PI/2,mood:'pet'};
     const opt={x:0,z:0,yaw:0,visible:true,dt:1/30,dogs:[pose]};

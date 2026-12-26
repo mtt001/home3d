@@ -22,7 +22,7 @@ function sculptPart(o,root) {
 
 async function rigFor(index) {
   const rig = makeDogRig(T, model.furniture.find(f => f.id === '狗-'+(index+1)));
-  const bytes = readFileSync(new URL('./assets/dogs/'+(index?'sara':'maji')+'-sculpt-v3.glb', import.meta.url));
+  const bytes = readFileSync(new URL('./assets/dogs/'+(index?'sara':'maji')+'-sculpt-v4.glb', import.meta.url));
   const gltf = await new Promise((resolve,reject) => new GLTFLoader().parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'',resolve,reject));
   rig.root.userData.mountSculpt(gltf);
   assert.ok(rig.root.userData.sculpt);

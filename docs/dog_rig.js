@@ -1832,7 +1832,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const ear=(pose.reply?.weight||0)*.35+confidence+.45*excite-.6*yawnAmt+.32*body.rotation.x;
     earFold+=(ear-earFold)*(1-Math.exp(-dt*13));
     // The neck turns down with a lowered head, so the shoulders never keep a hump.
-    const neck=clamp((h*(F.headStand-.03)-head.position.y)/(h*.11),0,1)*(1-curl)*(1-roll)*(1-.55*scratch);
+    const neck=clamp((h*(F.headStand-.03)-head.position.y)/(h*.11),0,1)*(1-curl)*(1-roll);
     root.userData.neck=neck;
     const skin=root.userData.neckSkin;
     if(skin&&Math.abs(neck-skin.at)>(neck?.01:0)){bendNeck(skin.geometry,neck);skin.at=neck;}
@@ -2285,8 +2285,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
  * driving every pose, gait and ear/tail motion, because the sculpt parts ride on the same pivots.
  */
 export const DOG_SCULPT = {
-  maji: { url: 'assets/dogs/maji-sculpt-v3.glb', length: 59.16, h: 42, w: 24 },
-  sara: { url: 'assets/dogs/sara-sculpt-v3.glb', length: 57.75, h: 42, w: 23 },
+  maji: { url: 'assets/dogs/maji-sculpt-v4.glb', length: 59.16, h: 42, w: 24 },
+  sara: { url: 'assets/dogs/sara-sculpt-v4.glb', length: 57.75, h: 42, w: 23 },
 };
 const sculptCache = new Map();
 function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs}) {

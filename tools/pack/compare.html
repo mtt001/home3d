@@ -15,7 +15,7 @@ light.position.set(-3,6,5);
 scene.add(light,new T.HemisphereLight(0xffffff,0xb5bfda,1.6));
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const stats={};
-for(const name of ['dogs/maji-sculpt-v3','dogs/sara-sculpt-v3','avatar']){
+for(const name of ['dogs/maji-sculpt-v4','dogs/sara-sculpt-v4','avatar']){
   const canvas=document.createElement('canvas');canvas.width=750;canvas.height=168;
   const ctx=canvas.getContext('2d');document.body.append(canvas);
   cam.position.set(name==='avatar'?95:-100,40,400);cam.lookAt(0,0,0);

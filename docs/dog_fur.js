@@ -22,7 +22,8 @@ function fins(T,source,tail,tier,uniforms){
   const data={strand:[],axis:[],tint:[]};
   let seed=tail?271:101;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  const limit=Math.ceil((tail?850:3900)*density(tier,0));
+  // The sculpt's own locks carry the outline now; the fins only soften between them.
+  const limit=Math.ceil((tail?450:2200)*density(tier,0));
   const point=new T.Vector3(),normal=new T.Vector3(),color=new T.Vector3();
   for(let i=0;i<limit*5&&data.strand.length<limit*4;i++){
     const k=Math.floor(random()*index.count/3)*3;
@@ -41,14 +42,14 @@ function fins(T,source,tail,tier,uniforms){
     data.tint.push(...color.toArray());
   }
   const g=new T.InstancedBufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute([-.07,0,0,.07,0,0,0,1,0],3));
+  g.setAttribute('position',new T.Float32BufferAttribute([-.11,0,0,.11,0,0,0,.85,0],3));
   g.setAttribute('normal',new T.Float32BufferAttribute([0,1,0,0,1,0,0,1,0],3));
   for(const [key,array] of Object.entries(data))
     g.setAttribute(key,new T.InstancedBufferAttribute(new Float32Array(array),key==='strand'?4:3));
   g.boundingSphere=source.geometry.boundingSphere?.clone()||new T.Sphere(new T.Vector3(),60);
   g.boundingSphere.radius+=3;
   const material=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.87});
-  material.customProgramCacheKey=()=> 'dog-fin-v4-'+tail;
+  material.customProgramCacheKey=()=> 'dog-fin-v5-'+tail;
   material.onBeforeCompile=s=>{
     Object.assign(s.uniforms,uniforms);
     s.vertexShader=bendCoat+neckFold+'attribute vec4 strand; attribute vec3 axis,tint; varying vec3 coatTint; uniform float flutter,wet,span;\n'+s.vertexShader

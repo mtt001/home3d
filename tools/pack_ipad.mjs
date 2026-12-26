@@ -4,7 +4,7 @@ import {gzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 const root=new URL('../docs/assets/',import.meta.url),files={};
 await mkdir(new URL('packed/',root),{recursive:true});
-for(const path of ['avatar','dogs/maji-sculpt-v3','dogs/sara-sculpt-v3']){
+for(const path of ['avatar','dogs/maji-sculpt-v4','dogs/sara-sculpt-v4']){
   const name=path+'.opt.glb',bytes=await readFile(new URL(name,root));
   const id=createHash('sha256').update(bytes).digest('hex').slice(0,16);
   files[name]='packed/'+id+'.bin';
