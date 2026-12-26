@@ -20,10 +20,10 @@ The comparison uses the real left mesh and transfers right joint orientation del
 From the worktree root, with the local three.js module configured as above and each command under the focused lock:
 
 ```sh
-export HOME3D_THREE_MODULE=/Users/mengtatsai/3D建模/_lead/three160/node_modules/three/build/three.module.js
+export HOME3D_THREE_MODULE=three160/node_modules/three/build/three.module.js
 node tools/blender/production_preview.mjs /tmp/sculpt.json /tmp/poses.json "$PWD/tools/blender/sim.mjs"
 ~/.venvs/freenove-client/bin/python tools/blender/sheet.py /tmp/poses.json ../previews/HOME3D-BLENDERHAND-20261226-eight-pairs.png
-python3 tools/blender/turntable.py /tmp/poses.json /Users/mengtatsai/3D建模/_lead/three160/node_modules/three ../previews/HOME3D-BLENDERHAND-20261226-five-pose.html
+python3 tools/blender/turntable.py /tmp/poses.json three160/node_modules/three ../previews/HOME3D-BLENDERHAND-20261226-five-pose.html
 ```
 
 The left preview transfers the right skin matrices onto mirrored left bind vertices, using mapped skin weights. The sheet fits the union of both projected hands to a shared scale. Contact poses are isolated and do not show props.

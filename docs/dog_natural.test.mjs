@@ -1,0 +1,123 @@
+// The dogs look and move like dogs: a whole-body shake, a hind paw that reaches the ear, a braced tug,
+// a tail that sleeps when they do, plume tails and 瑪吉's tan markings.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+const modulePath=process.env.HOME3D_THREE_MODULE;
+const skip=!modulePath&&'Set HOME3D_THREE_MODULE to a Three.js module path';
+const DOGS=[['狗-1','maji',24],['狗-2','sara',23]];
+
+async function load(id,file){
+  const T=await import(pathToFileURL(modulePath).href);
+  const {makeDogRig}=await import('./dog_rig.js'), looks=await import('./dog_looks.js');
+  const {GLTFLoader}=await import(pathToFileURL(path.join(path.dirname(path.dirname(modulePath)),'examples/jsm/loaders/GLTFLoader.js')).href);
+  const bytes=readFileSync(new URL(`./assets/dogs/${file}-sculpt-v3.glb`,import.meta.url));
+  const gltf=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+  const source=Object.fromEntries(['tail','head'].map(name=>{
+    let mesh;gltf.scene.getObjectByName(name).traverse(o=>{if(!mesh&&o.isMesh)mesh=o;});
+    return [name,mesh.geometry];
+  }));
+  const rig=makeDogRig(T,{id});rig.root.userData.mountSculpt(gltf,looks);
+  const part=name=>rig.root.getObjectByName(name);
+  return {T,...rig,part,source};
+}
+const drive=(rig,seconds,pose,each)=>{
+  for(let i=0;i<=seconds*60;i++){const t=i/60;rig.update(1/60,{state:'stand',x:0,y:0,heading:0,...pose(t)});rig.root.updateMatrixWorld(true);each?.(t);}
+};
+
+test('a shake runs from the head back through the body to the tail',{skip},async()=>{
+  for(const [id,file] of DOGS){
+    const rig=await load(id,file),head=rig.part('head'),body=rig.part('body'),tail=rig.part('tail');
+    let headRoll=0,bodyRoll=0,low=Infinity,high=-Infinity;
+    drive(rig,2.6,t=>t<1?{}:{activity:'shake',actionTime:t-1},t=>{
+      if(t<1.2||t>2)return;
+      headRoll=Math.max(headRoll,Math.abs(head.rotation.x));bodyRoll=Math.max(bodyRoll,Math.abs(body.rotation.x));
+      low=Math.min(low,tail.rotation.y);high=Math.max(high,tail.rotation.y);
+      for(const side of ['near','far'])for(const end of ['front','rear'])
+        assert.ok(rig.root.userData.lowest(rig.part(`${end}-${side}-hip`))>-.8,`${id} paw under the floor at ${t}`);
+    });
+    assert.ok(headRoll>.46,`${id} head ${headRoll}`);
+    assert.ok(bodyRoll>.19,`${id} body ${bodyRoll}`);
+    assert.ok(high-low>.7,`${id} tail ${high-low}`);
+  }
+});
+
+test('scratching, the hind paw reaches the ear and digs quickly',{skip},async()=>{
+  for(const [id,file] of DOGS){
+    const rig=await load(id,file),head=rig.part('sculpt-head');
+    const mesh=rig.part('sculpt-rear-far-hip').children[0],a=mesh.geometry.attributes.position,toes=[];
+    for(let i=0;i<a.count;i++)if(a.getY(i)<-14.5)toes.push(i);
+    const paw=new rig.T.Vector3(),v=new rig.T.Vector3();
+    let near=Infinity,far=0,turns=0,last,way=0;
+    drive(rig,3.3,t=>t<1?{}:{state:'sit',activity:'scratch',actionTime:t-1},t=>{
+      if(t<1.9)return;
+      paw.set(0,0,0);for(const i of toes)paw.add(v.fromBufferAttribute(a,i));
+      paw.multiplyScalar(1/toes.length).applyMatrix4(mesh.matrixWorld);
+      const d=paw.distanceTo(head.localToWorld(v.set(2,2,8)));near=Math.min(near,d);far=Math.max(far,d);
+      if(last!==undefined){const s=Math.sign(paw.y-last);if(s&&way&&s!==way)turns++;if(s)way=s;}
+      last=paw.y;
+    });
+    assert.ok(near<3&&far<9,`${id} paw ${near}..${far} cm from the ear`);
+    assert.ok(turns/2/1.4>4,`${id} ${turns} turns`);
+  }
+});
+
+test('a tug is braced: forepaws set out in front, chest down, paws on the floor',{skip},async()=>{
+  for(const [id,file,w] of DOGS){
+    const rig=await load(id,file),body=rig.part('body');
+    const paw=end=>new rig.T.Vector3(w*(end==='front'?.045:-.023),-42*.401,0).applyMatrix4(rig.part(end+'-near-hip').matrixWorld);
+    const chest=()=>body.localToWorld(new rig.T.Vector3(12,21,0)).y;
+    let before,high;
+    drive(rig,3,t=>t<1?{}:{tug:1,playMood:'carry'},t=>{
+      if(Math.abs(t-.9)<1e-3){before=paw('front').x;high=chest();}
+    });
+    assert.ok(paw('front').x-before>3,`${id} forepaw ${paw('front').x-before}`);
+    assert.ok(high-chest()>2,`${id} chest ${high-chest()}`);
+    for(const end of ['front','rear'])for(const side of ['near','far'])
+      assert.ok(Math.abs(rig.root.userData.lowest(rig.part(`${end}-${side}-hip`)))<.8,`${id} ${end}-${side} on the floor`);
+  }
+});
+
+test('dozing on the chest the tail lies back instead of standing up',{skip},async()=>{
+  for(const [id,file] of DOGS){
+    const rig=await load(id,file);
+    drive(rig,5,()=>({state:'down',sofa:'sleep',nap:2}));
+    const tail=rig.part('tail');
+    assert.ok(tail.rotation.z>1.3&&Math.abs(tail.rotation.y)>.8,`${id} ${tail.rotation.z} ${tail.rotation.y}`);
+  }
+});
+
+test('the sculpt tails are plumes with the same triangles',{skip},async()=>{
+  for(const [id,file] of DOGS){
+    const rig=await load(id,file),mesh=rig.part('sculpt-tail').children[0],g=mesh.geometry,from=rig.source.tail;
+    assert.equal(g.index.count,from.index.count);
+    const a=g.attributes.position,b=from.attributes.position;
+    let moved=0,most=0;const seen=new Map();
+    for(let i=0;i<a.count;i++){
+      const d=Math.hypot(a.getX(i)-b.getX(i),a.getY(i)-b.getY(i),a.getZ(i)-b.getZ(i));
+      assert.ok(Number.isFinite(d));moved+=d;most=Math.max(most,d);
+      // Vertices that were one point are still one point: no crack along a seam.
+      const key=[b.getX(i),b.getY(i),b.getZ(i)].map(n=>n.toFixed(2)).join(),now=[a.getX(i),a.getY(i),a.getZ(i)];
+      const first=seen.get(key);
+      if(first)assert.ok(Math.hypot(...now.map((n,k)=>n-first[k]))<.02,`${id} seam opened`);else seen.set(key,now);
+    }
+    assert.ok(moved/a.count>.6&&most<3.2,`${id} mean ${moved/a.count} most ${most}`);
+  }
+});
+
+test('瑪吉 has clear tan markings; white, eyes and 莎拉 are as sculpted',{skip},async()=>{
+  for(const [id,file] of DOGS){
+    const rig=await load(id,file),now=rig.part('sculpt-head').children[0].geometry.attributes.color,was=rig.source.head.attributes.color;
+    let changed=0;
+    for(let i=0;i<now.count;i++){
+      const white=was.getZ(i)>was.getX(i)*.89,dark=was.getX(i)<.2;
+      const differs=Math.abs(now.getY(i)-was.getY(i))+Math.abs(now.getZ(i)-was.getZ(i))>.005;
+      if(white||dark)assert.ok(!differs,`${id} vertex ${i}`);
+      if(differs){changed++;assert.ok(now.getZ(i)/now.getX(i)<was.getZ(i)/was.getX(i));}
+    }
+    if(file==='maji')assert.ok(changed>200,'maji tan '+changed);else assert.equal(changed,0);
+  }
+});

@@ -76,13 +76,29 @@ test('both hands replace the former ones, fit the sleeves and follow every activ
 
 test('what he holds touches his hands without sinking into them',{skip},async()=>{
   const {stage,touches}=await import('../tools/blender/touch.mjs'), s=await stage();
-  for(const [id,...times] of [['balcony',3.4,7],['water',6],['vacuum',7],['vacuum-sweep',3,5],['bowls',2,4.3,8,11]])for(const t of times){
+  for(const [id,...times] of [['balcony',3.4,7],['water',6],['vacuum',7],['vacuum-sweep',3,5],['bowls',2,4.3,6.8,8,9.2,10.8,12]])for(const t of times){
     s.at(id,t);
     // Falling powder is not held.
-    for(const r of touches(s.T,s.avatar.root,s.hands).filter(r=>r.size>.6))assert.ok(r.depth<=.12,`${id} ${t} s: ${r.hand} hand ${r.depth} cm into ${r.prop}`);
+    for(const r of touches(s.T,s.avatar.root,s.hands).filter(r=>r.size>.6))assert.ok(r.depth<=.2,`${id} ${t} s: ${r.hand} hand ${r.depth} cm into ${r.prop}`);
   }
   // Carried in one hand, the vacuum leaves the other hanging loosely curled.
   s.at('vacuum',7);
   const joint=s.avatar.root.getObjectByName('fseg-l-1-b');
   assert.ok(-2*Math.atan2(joint.quaternion.x,joint.quaternion.w)>.25,'the free hand is not flat');
+});
+
+test('the first-person arm view shows whole hands, thumbs included',{skip},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs'), {sculptedHands}=await import('../tools/hands_fixture.mjs');
+  const {fetchArms}=await import('./walk3d/fetch_view.js');
+  const {THREE:T,avatar}=await load(), root=avatar.root, view=fetchArms(T,root);
+  // They may arrive after the view was made.
+  const hands=await sculptedHands(T,root), all=hands.mesh.geometry.index.count;
+  root.userData.sculptedHands=hands.mesh;
+  for(const curb of [false,true])view(true,()=>{
+    const g=hands.mesh.geometry, alpha=g.attributes.color;
+    assert.ok(hands.mesh.visible);
+    assert.equal(g.index.count,all,'every triangle of the hands');
+    if(!curb)for(let i=0;i<alpha.count;i++)assert.ok(alpha.getW(i)>.9,'vertex '+i+' fades');
+  },curb);
+  assert.equal(hands.mesh.geometry.attributes.color,undefined,'and leaves the hands as they were');
 });

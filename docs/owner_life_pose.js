@@ -195,7 +195,7 @@ export function lifeRig(T,root,arms,model){
       previous=(daily??=dailyRig(T,root,arms,model))(pose,x,z,yaw,seated);
       return;
     }
-    const {id,t,weight,extra}=pose,key=id+extra+(pose.menu?.food??'');
+    const {id,t,weight}=pose,extra=id==='balcony'?undefined:pose.extra,key=id+extra+(pose.menu?.food??'');
     if(!cache.has(key)){
       const prop=build(T,id,extra,root,head,pose.menu);cache.set(key,prop);root.add(prop.group);
     }
