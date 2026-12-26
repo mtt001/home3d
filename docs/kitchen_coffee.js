@@ -144,7 +144,7 @@ export function coffeeTargets(id, time) {
       [-19, at('bowlA')[1] + 8, 103], b.stirA), [-6, at('bowlB')[1] - 2, 104], b.stirB);   // while he stirs, the jar waits above the rims
     const [sx, , sz] = SPOON;   // the wrist sits behind and beside the spoon it holds
     const swirl = (key) => { const p = at(key, 14 - SPOON[1]); return [p[0] - sx + 2.5 * Math.cos(time * 5), p[1] + sz + 2.5 * Math.sin(time * 5), p[2]]; };
-    return [left, mix(mix([24, 15, 100 - SPOON[1]], swirl('bowlA'), b.stirA), swirl('bowlB'), b.stirB)];
+    return [left, mix(mix([24, 28, 104 - SPOON[1]], swirl('bowlA'), b.stirA), swirl('bowlB'), b.stirB)];
   }
   return null;
 }
