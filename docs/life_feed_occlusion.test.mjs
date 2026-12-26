@@ -24,7 +24,7 @@ test('stream sightlines are local to fully blended feeding and can be turned off
 });
 
 const skip = !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE);
-for (const height of [12, 60]) test(`4C: ${height} cm towel clears both kibble streams and restores its original materials`, { skip }, async () => {
+test('4C: faded towel clears both kibble streams and restores its original materials', { skip }, async () => {
   const model = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
   const nav = createNav(model, () => model.furniture);
   const meal = station('feed', model.furniture, nav, nav.spawn());
@@ -35,7 +35,7 @@ for (const height of [12, 60]) test(`4C: ${height} cm towel clears both kibble s
   group.rotation.y = -gate.angle;
   // Two folds of the rail towel in the 4C doggate builder in index.html.
   const rail = gate.d / 2 - 4;
-  for (const [z, y, h, d] of [[rail, gate.h - 0.5, 1.5, 14], [rail + 6, gate.h - height / 2, height, 1.5]]) {
+  for (const [z, y, h, d] of [[rail, gate.h - 0.5, 1.5, 14], [rail + 6, gate.h - 6, 12, 1.5]]) {
     const fold = new T.Mesh(new T.BoxGeometry(28, h, d), new T.MeshLambertMaterial());
     fold.position.set(5, y, z);
     group.add(fold);
@@ -71,10 +71,7 @@ for (const height of [12, 60]) test(`4C: ${height} cm towel clears both kibble s
     }
   }
   console.log({ crossing, opaque });
-  // The real 12 cm fold clears the lowered stream; the longer synthetic
-  // fold exercises fading when a ray actually intersects the towel.
-  if (height === 60) assert.ok(crossing.every(n => n > 150));
-  else assert.deepEqual(crossing, [0, 0]);
+  assert.ok(crossing.every(n => n > 150));
   assert.deepEqual(opaque, [0, 0]);
   group.children.forEach((mesh, i) => {
     assert.equal(mesh.material, originals[i]);

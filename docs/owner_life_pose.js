@@ -26,7 +26,6 @@ import {nightProps,recliner} from './life_night.js';
 import {kitchen} from './life_kitchen.js';
 import {targets,extendedLife,pulse,stir} from './life_story.js';
 import {expressive} from './motion_dynamics.js';
-import {dispenser} from './life_portions.js';
 // Raise the arms on an arc around the shoulders, so they stay long from wide to overhead.
 // A straight line between those two wrist points folded the elbows into a goalpost.
 export function stretchHands(t){
@@ -234,10 +233,6 @@ export function lifeRig(T,root,arms,model){
         -(.005*(1+Math.cos(sweep))+.022*stir(t).lift)*weight));
     }
     const milk=update?.prepare?.(t,points,arms,weight,pose);
-    if(id==='feed'&&spine){
-      const low=dispenser(t,pose.dining).pour*weight;
-      arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-.25*low));
-    }
     const serving=update?.serve?.(t,points,arms,weight,pose.dining);
     const remote=prop.remote&&prop.remote(pose,points,arms);
     if(prop.type&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-.09*weight));
