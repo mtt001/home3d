@@ -140,6 +140,18 @@ test('lying down the fore paws walk out, sitting the hind paws step: far less sl
   }
 });
 
+test('scratching, the hind leg is bent at the hock, not a straight tube',{skip},async()=>{
+  for(const [id,file] of DOGS){
+    const rig=await load(id,file),mesh=rig.part('sculpt-rear-far-hip').children[0];
+    drive(rig,1,()=>({state:'stand'}));
+    const straight=mesh.geometry.attributes.position.array.slice();
+    drive(rig,2,t=>({state:'sit',activity:'scratch',actionTime:t}));
+    const now=mesh.geometry.attributes.position.array;let bent=0;
+    for(let i=0;i<now.length;i+=3)bent=Math.max(bent,Math.hypot(now[i]-straight[i],now[i+1]-straight[i+1]));
+    assert.ok(bent>4,`${id} the leg bends ${bent.toFixed(1)}`);
+  }
+});
+
 test('a tug is braced: forepaws set out in front, chest down, paws on the floor',{skip},async()=>{
   for(const [id,file,w] of DOGS){
     const rig=await load(id,file),body=rig.part('body');

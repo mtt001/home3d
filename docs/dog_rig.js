@@ -1232,7 +1232,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       // Sitting, the elbows stay close to the ribs.
       if(leg.front)leg.hip.position.z*=1-.16*sitAmt;
       // Belly-up: bend the elbows (paws curled toward the chest) and the hind knees/hocks instead of stiff straight legs.
-      bend(leg,leg.front?folded*(1-roll)+foreGive*.45:folded+roll*1.3+hindGive*.25,leg.front?0:sitAmt*(i===3?1-scratch:1),leg.front?roll:0,leg.front?poseBlend.elbow:0);
+      bend(leg,leg.front?folded*(1-roll)+foreGive*.45:folded+roll*1.3+hindGive*.25,leg.front?0:sitAmt*(i===3?1-scratch:1),leg.front?roll:i===3?scratch*.6:0,leg.front?poseBlend.elbow:0);
       if(crouch)leg.hip.scale.y-=h*.106*load/legLen[i];
       if(flying&&!pose.jump){
         const tuck=smoothstep(.04,.39,flight)*(1-smoothstep(leg.front?.52:.73,leg.front?.86:1,flight));
@@ -2199,8 +2199,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // Under the ear and behind the jaw, in the head's own space.
     scratchAim.set(length*.045+1.1*Math.sin(tap),h*.02+(isSara?1.15:1.5)*Math.cos(tap),w*.3).applyMatrix4(head.matrixWorld);
     body.worldToLocal(scratchAim).sub(hip.position);
-    const size=clamp(Math.sqrt(Math.max(1,scratchAim.lengthSq()-px*px))/long,.75,1.42);
-    scratchTurn.setFromUnitVectors(scratchRest.set(px,-long*size,0).normalize(),scratchAim.normalize());
+    // Where the toes are with the hock bent (as `bend` draws it), so they still reach the ear.
+    const a=1.3*.6*amount,c=Math.cos(a),n=Math.sin(a),below=long-7;
+    scratchRest.set(c*px+n*below,n*px-c*below-7,0);
+    const size=clamp(scratchAim.length()/scratchRest.length(),.75,1.42);
+    scratchRest.y*=size;
+    scratchTurn.setFromUnitVectors(scratchRest.normalize(),scratchAim.normalize());
     const aim=Math.min(1,amount*1.08);   // the paw arrives a little ahead of the lean
     hip.quaternion.slerp(scratchTurn,aim);
     hip.scale.y+=(size-hip.scale.y)*aim;
