@@ -38,7 +38,8 @@ import { createXRGyro } from './xr_gyro.js';
 import { createHUD } from './fpv_hud.js';
 import { resolveReticleTarget } from './fpv_target.js';
 import { isCoarseQuery, touchCSS } from './touch_parity.js';
-import { createFootprints } from './fpv_footprints.js';
+import { createFootprints, footstepSound } from './fpv_footprints.js';
+import { heard } from './sound_log.js';
 import { createStride } from './fpv_stride.js';
 import { createStopQueue } from './fpv_stops.js';
 import { consumeRoute } from './fpv_route.js';
@@ -1015,13 +1016,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   }
   function footstep() {
     if (!footOn || !footAudio || footAudio.ctx.state !== 'running') return;
-    const ctx = footAudio.ctx, osc = ctx.createOscillator(), gain = ctx.createGain();
     const tile=['廚房','浴廁','後陽台'].includes(roomAt(point.x,point.y));
-    osc.type = tile?'triangle':'sine';
-    osc.frequency.setValueAtTime(tile?260:105, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(tile?96:48, ctx.currentTime + (tile ? .035:.07));
-    gain.gain.setValueAtTime(.0001, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(.035, ctx.currentTime + .008); gain.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + .09);
-    osc.connect(gain).connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + .1);
+    footstepSound(footAudio.ctx, tile);
+    heard(tile?'foot-tile':'foot-wood');
   }
   function land(step) {
     footprints.stamp({x:step.x, y:step.y, yaw:step.yaw, side:step.side});

@@ -1,5 +1,6 @@
 // Home3D · What a house job sounds like and how the dogs take it. Sound only with the site's
 // sound setting on (設定「狗叫與雨聲」). Nothing runs while no house job is under way.
+import { heard } from './sound_log.js';
 import { jrtVoiceOn } from './room_rain_audio.js';
 import { quietHours } from './jrt_voice.js';
 import { ahead, vacuumBeat, stopAt } from './life_house.js';
@@ -8,6 +9,35 @@ const MAGGIE = '狗-1', SARA = '狗-2';
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 // Places to watch from, the far one from where he is working is taken.
 const WATCH = [{ x: 890, y: 330 }, { x: 640, y: 90 }, { x: 560, y: 600 }, { x: 860, y: 520 }, { x: 620, y: 300 }];
+
+/** Two soft notes. */
+export function ringSound(ctx, dest = ctx.destination) {
+  for (const [hz, at] of [[880, 0], [1175, 0.16]]) {
+    const tone = ctx.createOscillator(), gain = ctx.createGain(), t = ctx.currentTime + at;
+    tone.frequency.value = hz;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.02, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+    tone.connect(gain).connect(dest);
+    tone.start(t);
+    tone.stop(t + 0.32);
+  }
+}
+/** The vacuum's filtered noise, looping until stopped. */
+export function motorSound(ctx, dest = ctx.destination) {
+  const n = ctx.sampleRate, buffer = ctx.createBuffer(1, n, n), data = buffer.getChannelData(0);
+  for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
+  const source = ctx.createBufferSource(), band = ctx.createBiquadFilter(), gain = ctx.createGain();
+  source.buffer = buffer;
+  source.loop = true;
+  band.type = 'bandpass';
+  band.frequency.value = 520;
+  band.Q.value = 0.8;
+  gain.gain.value = 0.018;
+  source.connect(band).connect(gain).connect(dest);
+  source.start();
+  return source;
+}
 
 export function houseSound(win = globalThis.window, doc = globalThis.document, host = null) {
   let ctx = null, hum = null;
@@ -34,32 +64,15 @@ export function houseSound(win = globalThis.window, doc = globalThis.document, h
     /** Two soft notes, the way a phone on silent-ish rings. */
     ring() {
       if (quiet() || !context()) return;
-      for (const [hz, at] of [[880, 0], [1175, 0.16]]) {
-        const tone = ctx.createOscillator(), gain = ctx.createGain(), t = ctx.currentTime + at;
-        tone.frequency.value = hz;
-        gain.gain.setValueAtTime(0.0001, t);
-        gain.gain.exponentialRampToValueAtTime(0.02, t + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
-        tone.connect(gain).connect(ctx.destination);
-        tone.start(t);
-        tone.stop(t + 0.32);
-      }
+      ringSound(ctx);
+      heard('phone');
     },
     /** The motor: filtered noise, quiet. */
     motor(on) {
       if (!on || quiet()) return stop();
       if (hum || !context()) return;
-      const n = ctx.sampleRate, buffer = ctx.createBuffer(1, n, n), data = buffer.getChannelData(0);
-      for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
-      const source = ctx.createBufferSource(), band = ctx.createBiquadFilter(), gain = ctx.createGain();
-      source.buffer = buffer;
-      source.loop = true;
-      band.type = 'bandpass';
-      band.frequency.value = 520;
-      band.Q.value = 0.8;
-      gain.gain.value = 0.018;
-      source.connect(band).connect(gain).connect(ctx.destination);
-      source.start();
+      const source = motorSound(ctx);
+      heard('vacuum');
       hum = source;
     },
   };

@@ -1,6 +1,7 @@
 import {homeIntent,runDevice} from './companion_home.js';
 import {parse,variants,isQuestion} from './nl_grammar.js';
 import {command} from './command_feedback.js';
+import {heard} from './sound_log.js';
 
 const special=[
   [/^(?:(?:主人|我們)?(?:帶|跟|和)著?(?:狗狗?|兩隻狗?|瑪吉(?:[、和跟]?莎拉)?|莎拉|牠們)(?:一起)?(?:出去|出門)(?:走一?走|走走|散步|遛遛)?|(?:我們|大家)?(?:一起)?(?:出去|出門)(?:走一?走|走走|遛個?狗|散步)|(?:我們|大家|主人|全家)?(?:一起)?(?:開始|出去|出門|去)?(?:散步|出去走走|走走|遛狗|蹓狗)(?:吧|囉|了)?|(?:帶|跟|和)(?:著)?(?:狗狗?|兩隻狗|瑪吉[、和跟]?莎拉|牠們|他們)(?:一起)?(?:出去|出門|去)?散步(?:吧)?|(?:go for a )?walk|walk the dogs|let['’]?s (go for a walk|walk)|everyone go for a walk)$/,'walk','全家出門散步'],
@@ -61,6 +62,12 @@ export function idea(day,en){
     ['今天來伸展吧！從向上伸展開始，再做體側伸展。','今天試試健身循環，跟著做原地抬膝和站姿提踵。','今天試試原地超慢跑，讓兩隻狗陪你動一動。'])[day%3];
 }
 export function speak(api,Utterance,text,en){
+  const spoken=say(api,Utterance,text,en);
+  if(spoken)heard('reply');
+  return spoken;
+}
+/** The same voice without the log, for the 「測試聲音」 page. */
+export function say(api,Utterance,text,en){
   try{
     const voice=api?.getVoices().find(v=>v.localService===true&&(en?/^en[-_]/i:/^zh[-_](TW|Hant)/i).test(v.lang));
     if(!voice)return false;

@@ -41,7 +41,7 @@ test('4C desk: both index and middle fingertips meet their own moving keys and r
       assert.equal(page.children[0].count, start + 12);
       const target = page.getWorldPosition(new T.Vector3());
       assert.ok(target.distanceTo(new T.Vector3(721.6, 114, 659.5)) < 0.01);
-      const eye = head.localToWorld(new T.Vector3(0, 0.211, 0.256));
+      const eye = head.localToWorld(new T.Vector3(0, 0.175, 0.256));
       reread = v.angleTo(target.sub(eye)) * 180 / Math.PI;
       assert.ok(reread < 2);
     }

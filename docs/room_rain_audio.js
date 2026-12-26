@@ -2,6 +2,7 @@
 // Muted by default behind the same switch as the dog voice (jrt_voice.js 🔇/🔊 叫聲): this module only
 // READS that button's state. Louder and brighter when the living window is open and when the
 // first-person owner stands near it (or leans out).
+import {heard} from './sound_log.js';
 
 // Model wall segments already stop at openings. Ignore grazing a jamb
 // or hitting the source window itself, and cap attenuation at two walls.
@@ -68,6 +69,29 @@ function rainBuffer(ctx) {
   return buf;
 }
 
+/** The rain loop through its low-pass, silent until the caller sets and connects the gain. */
+export function rainLoop(ctx) {
+  const gain = ctx.createGain(); gain.gain.value = 0;
+  const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 700; filter.Q.value = .4;
+  const source = ctx.createBufferSource(); source.buffer = rainBuffer(ctx); source.loop = true;
+  source.connect(filter).connect(gain);
+  return {source, filter, gain};
+}
+
+/** Thunder: the rain noise at low speed through a low-pass envelope. */
+export function rumbleSound(ctx, buffer, dest) {
+  const noise=ctx.createBufferSource(),low=ctx.createBiquadFilter(),env=ctx.createGain();
+  noise.buffer=buffer;noise.playbackRate.value=.26;
+  low.type='lowpass';low.frequency.value=135;
+  const t=ctx.currentTime;
+  env.gain.setValueAtTime(0,t);
+  env.gain.linearRampToValueAtTime(2.8,t+.22);
+  env.gain.exponentialRampToValueAtTime(.001,t+3.6);
+  noise.connect(low).connect(env).connect(dest);
+  noise.start(t);noise.stop(t+3.7);
+  return noise;
+}
+
 /**
  * isRaining(): weather is rain (the 天氣 select, kept in sync by the solar panel).
  * getWindowOpen(): 0..1 sash travel. getListener(): {dist (cm) or null, leaning}.
@@ -77,17 +101,15 @@ export function installRoomRainAudio({isRaining = () => false, getWindowOpen = (
   isMuted ||= () => !jrtVoiceOn(doc);
   let panner=null, lastPan=0;
   let ctx = null, gainNode = null, filter = null, source = null, target = {gain: 0, cutoff: 700}, idle = 0;
-  let hardMute = false, muteMark = null, lastApplied = null, disposed = false;
+  let wasAudible = false, hardMute = false, muteMark = null, lastApplied = null, disposed = false;
   const ensure = () => {
     if (disposed || ctx || !isRaining()) return;
     const AC = win?.AudioContext || win?.webkitAudioContext; if (!AC) return;
     try {
       ctx = new AC();
-      gainNode = ctx.createGain(); gainNode.gain.value = 0;
-      filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 700; filter.Q.value = .4;
-      source = ctx.createBufferSource(); source.buffer = rainBuffer(ctx); source.loop = true;
+      ({source, filter, gain: gainNode} = rainLoop(ctx));
       panner=ctx.createStereoPanner?.();
-      source.connect(filter).connect(gainNode).connect(panner||ctx.destination);
+      gainNode.connect(panner||ctx.destination);
       panner?.connect(ctx.destination); source.start();
     } catch { ctx = null; }
   };
@@ -119,6 +141,10 @@ export function installRoomRainAudio({isRaining = () => false, getWindowOpen = (
       Math.abs(next.cutoff - lastApplied.cutoff) > 40;
     target = next;
     if (!ctx) return;
+    // Logged when the rain becomes audible, not while it goes on.
+    const audible = next.gain > 0 && ctx.state === 'running';
+    if (audible && !wasAudible) heard('rain');
+    wasAudible = audible;
     if (changed) {
       const t = ctx.currentTime;
       gainNode.gain.setTargetAtTime(target.gain, t, .5);
@@ -133,16 +159,8 @@ export function installRoomRainAudio({isRaining = () => false, getWindowOpen = (
     tick,
     rumble(){
       if(!ctx||!source||compute().gain<=0)return;
-      // Reuse the rain noise at low speed through a low-pass envelope.
-      const noise=ctx.createBufferSource(),low=ctx.createBiquadFilter(),env=ctx.createGain();
-      noise.buffer=source.buffer;noise.playbackRate.value=.26;
-      low.type='lowpass';low.frequency.value=135;
-      const t=ctx.currentTime;
-      env.gain.setValueAtTime(0,t);
-      env.gain.linearRampToValueAtTime(2.8,t+.22);
-      env.gain.exponentialRampToValueAtTime(.001,t+3.6);
-      noise.connect(low).connect(env).connect(gainNode);
-      noise.start(t);noise.stop(t+3.7);
+      rumbleSound(ctx,source.buffer,gainNode);
+      heard('thunder');
     },
     get target() { return {...target}; },
     get running() { return ctx?.state === 'running'; },

@@ -122,7 +122,7 @@ export function keyboard(T, base, root, head, box) {
     if (dirty) keys.instanceMatrix.needsUpdate = keys.instanceColor.needsUpdate = true;
     if (head) {
       const glance = pulse(beat, 0.15, 3.86, 0.83);
-      head.localToWorld(eye.set(0, 0.211, 0.256));
+      head.localToWorld(eye.set(0, 0.175, 0.256));
       aim.set(-8, 114 - root.position.y, -81);
       if (panel) aim.set(page.position.x, page.position.y - root.position.y, page.position.z);
       root.localToWorld(aim.lerp(axis.set(0, 78 - root.position.y, -45), glance));

@@ -1,7 +1,28 @@
 // One footfall per beat. Exercise time is the only clock: do not use an
 // independent interval which can drift from the 180-step animation.
+import {heard} from './sound_log.js';
+
 const VOLUME = 'home3d.jog.volume', ENABLED = 'home3d.jog.beat';
 const clampVolume = n => Math.max(0, Math.min(100, Math.round(n)));
+
+/** The volume he last chose for the beat; the default when none, or when he turned it right down. */
+export function savedJogVolume(storage) {
+  try { return clampVolume(+(storage ?? globalThis.localStorage)?.getItem(VOLUME)) || 45; } catch { return 45; }
+}
+/** A soft, quick wooden tick, slightly higher on the left. */
+export function jogTick(ctx, number, at, volume, dest = ctx.destination) {
+  const pitch = number % 2 ? 1160 : 980;
+  const osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(pitch, at);
+  osc.frequency.exponentialRampToValueAtTime(pitch*.58, at+.038);
+  gain.gain.setValueAtTime(.00001, at);
+  gain.gain.exponentialRampToValueAtTime(.12 * volume / 100, at+.003);
+  gain.gain.exponentialRampToValueAtTime(.00001, at+.049);
+  osc.connect(gain).connect(dest);
+  osc.start(at); osc.stop(at+.052);
+  return {osc, gain};
+}
 
 export function createJogBeat({unlock, changed, storage} = {}) {
   const read = key => { try { return (storage ?? globalThis.localStorage)?.getItem(key); } catch { return null; } };
@@ -72,19 +93,10 @@ export function createJogBeat({unlock, changed, storage} = {}) {
     }
   }
   function click(number, at) {
-    // A soft, quick wooden tick, slightly higher on the left.
-    const pitch = number % 2 ? 1160 : 980;
-    const osc = ctx.createOscillator(), gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(pitch, at);
-    osc.frequency.exponentialRampToValueAtTime(pitch*.58, at+.038);
-    gain.gain.setValueAtTime(.00001, at);
-    gain.gain.exponentialRampToValueAtTime(.12 * volume / 100, at+.003);
-    gain.gain.exponentialRampToValueAtTime(.00001, at+.049);
-    osc.connect(gain).connect(ctx.destination);
+    const {osc, gain} = jogTick(ctx, number, at, volume);
     active.add(osc);
     osc.onended = () => { active.delete(osc); osc.disconnect?.(); gain.disconnect?.(); };
-    osc.start(at); osc.stop(at+.052);
+    heard('jog');
   }
   function update(state) {
     if (!armed) return;

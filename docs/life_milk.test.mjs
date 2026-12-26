@@ -83,7 +83,7 @@ test('4C milk: separate cap, tip to lower lip, reseal and return before door clo
       assert.ok(root.worldToLocal(hand).y + root.position.y < 95);
     }
     if (t >= 6.15 && t <= 6.7) {
-      const lip = bone('head').localToWorld(new T.Vector3(0, 0.0103, 0.254));
+      const lip = bone('head').localToWorld(new T.Vector3(0, -0.0257, 0.254));
       gap = Math.max(gap, lip.distanceTo(rim.getWorldPosition(v)));
       lipFrames++;
     }

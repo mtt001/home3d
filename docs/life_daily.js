@@ -267,7 +267,7 @@ export function dailyRig(T, root, arms, model) {
     // Right palm: beside the glass; at the lips the near rim sits on the lower lip.
     const palm = v(7, 0, 0).add(glassRest);
     if (head) {
-      inHead(lip, 0, 0.0103, 0.254);
+      inHead(lip, 0, -0.0257, 0.254);
       lip.sub(at.set(-7, 5, 4.4).applyQuaternion(tilt));
       palm.lerp(lip, beat.raise);
       palm.z -= 3 * Math.sin(Math.PI * beat.raise);
@@ -326,7 +326,7 @@ export function dailyRig(T, root, arms, model) {
     turnBody(head, Z, -0.07 * w);
     turnBody(head, X, -0.04 * beat.nod * w - 0.22 * (beat.ringing ? smooth((t - 1) / 0.5) : 0) * weight);
     // His right ear, in Head bind units; the phone lies flat against it.
-    const ear = head ? inHead(v(), -0.21, 0.1, 0.06) : local(v(), 10, 0, 155);
+    const ear = head ? inHead(v(), -0.21, 0.064, 0.06) : local(v(), 10, 0, 155);
     rot.copy(atEar).premultiply(tilt.setFromAxisAngle(X, 0.45));
     // The phone and the fingers sit outside the ear, with the screen facing it.
     const center = v(4.2, -2.5, 0).add(ear);
@@ -376,7 +376,7 @@ export function dailyRig(T, root, arms, model) {
     const beat = towelBeat(t);
     const w = weight * beat.up;
     turnBody(head, X, 0.06 * w);
-    const brow = head ? inHead(v(), 0.09 * beat.wipe, 0.28, 0.26) : local(v(), 0, 12, 162);
+    const brow = head ? inHead(v(), 0.09 * beat.wipe, 0.244, 0.26) : local(v(), 0, 12, 162);
     rot.copy(atEar).premultiply(tilt.setFromAxisAngle(v(0, 1, 0), -1.1));
     const rest = local(v(), 20, 8, 84);
     const palm = v().copy(brow).add(at.set(8, 0, -1));
@@ -400,7 +400,7 @@ export function dailyRig(T, root, arms, model) {
       arms.grip(side, 0.2 * weight);
     }
     if (head) {
-      inHead(prop.set.position, 0, 0.09, 0.04);
+      inHead(prop.set.position, 0, 0.054, 0.04);
       head.getWorldQuaternion(prop.set.quaternion);
       prop.set.quaternion.premultiply(root.getWorldQuaternion(q).invert());
     }

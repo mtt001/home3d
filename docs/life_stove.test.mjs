@@ -61,7 +61,7 @@ test('4C stove: spatula sweeps the pan, clears the toss and follows the wrist', 
     highest = Math.max(highest, height);
     if (height >= 0 && height < 1.2 && radius < 13) n++;
     const head = bone('head');
-    head.localToWorld(eye.set(0, 0.211, 0.256));
+    head.localToWorld(eye.set(0, 0.175, 0.256));
     ray.set(0, -Math.sin(0.37), Math.cos(0.37)).transformDirection(head.matrixWorld);
     pan.localToWorld(v.set(18, 0, -18));
     error = Math.max(error, (ray.angleTo(v.sub(eye)) * 180) / Math.PI);

@@ -1,3 +1,5 @@
+import { heard } from './sound_log.js';
+
 const TOUR_SEGMENTS = Object.freeze([
   { id: 'overview', title: '空間總覽', text: '歡迎使用 3D 空間導覽。你可以選擇想聽的段落，播放時也能暫停、繼續或重播。字幕內容與朗讀文字相同。' },
   { id: 'living', title: '客廳', text: '客廳是日常休息與交流的主要空間。你可以旋轉模型，從不同方向查看動線、家具與窗邊採光。' },
@@ -22,6 +24,15 @@ function chooseVoice(voices) {
     || voices.find(voice => /^zh-TW$/i.test(voice.lang || ''))
     || voices.find(zh)
     || null;
+}
+
+/** One sentence in the tour's voice. */
+export function tourUtterance(Utterance, text, voices = []) {
+  const utterance = new Utterance(text);
+  utterance.lang = 'zh-TW';
+  const voice = chooseVoice(voices);
+  if (voice) utterance.voice = voice;
+  return utterance;
 }
 
 export function createVoiceTour({ host, speech = globalThis.speechSynthesis, Utterance = globalThis.SpeechSynthesisUtterance }) {
@@ -78,10 +89,8 @@ export function createVoiceTour({ host, speech = globalThis.speechSynthesis, Utt
       status.textContent = '此裝置沒有可用語音；你仍可閱讀上方字幕。';
       return;
     }
-    const utterance = new Utterance(current().text);
-    utterance.lang = 'zh-TW';
-    const voice = chooseVoice(speech.getVoices?.() || []);
-    if (voice) utterance.voice = voice;
+    const utterance = tourUtterance(Utterance, current().text, speech.getVoices?.() || []);
+    const voice = utterance.voice;
     utterance.onend = () => {
       if (token !== generation) return;
       if (active && currentIndex < TOUR_SEGMENTS.length - 1) {
@@ -100,6 +109,7 @@ export function createVoiceTour({ host, speech = globalThis.speechSynthesis, Utt
     };
     status.textContent = voice?.localService ? '使用本機繁體中文語音。' : '使用此裝置提供的語音。';
     speech.speak(utterance);
+    heard('tour');
   };
   const stopSpeech = () => {
     generation += 1;

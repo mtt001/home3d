@@ -163,7 +163,7 @@ test('reader follows the print, glances at Sara only on the lap and resumes read
       dogs: t < 18 ? brain.poses : [],
     });
     const book = avatar.root.getObjectByName('life-leaf').parent;
-    head.localToWorld(eye.set(0, 0.211, 0.256));
+    head.localToWorld(eye.set(0, 0.175, 0.256));
     ray.set(0, -Math.sin(0.37), Math.cos(0.37)).transformDirection(head.matrixWorld);
     if (i > 180) step = Math.max(step, (prev.angleTo(ray) * 180) / Math.PI);
     prev.copy(ray);

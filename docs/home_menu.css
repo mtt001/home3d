@@ -197,8 +197,24 @@ html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh -
 #stage.grouped[data-rest][data-fpv-workout="1"] .fpv-hud .workout-panel{pointer-events:auto}
 #stage.grouped .fpv-hud .workout-panel .wp-review button:is([data-move=rate],[data-move=repeat]){min-height:60px}
 
+/* iPad held upright: he lies right across the view in a push-up, so the panel is a low strip over the
+   floor below him instead of a card beside his head (owner 12/26). */
+@media(min-width:541px) and (orientation:portrait){
+  #stage[data-six][data-fpv-workout="1"] .fpv-hud .workout-panel:not([data-expanded=true],[hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 12px;align-items:center;top:auto!important;bottom:calc(var(--rail-height) + 8px)!important;left:16px;right:16px!important;width:auto!important;max-width:none;max-height:240px!important}
+  #stage[data-six] .fpv-hud .workout-panel:not([data-expanded=true])>*{margin:0;min-width:0;position:static}
+  #stage[data-six] .fpv-hud .workout-panel:not([data-expanded=true])>:is(.wp-review,.wp-view):not([hidden]){display:grid;grid-column:1/-1;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+}
+
 /* 狗叫 page (bark_menu.js): a row's second line says what played, or how to hear it. */
 #stage .six .choices>button.bark-row>span{display:block;padding-block:6px}
 #stage .six .choices small{display:block;font-size:13px;line-height:1.35;opacity:.75;font-weight:400}
 #stage .six .choices>.bark-how{grid-column:1/-1;padding:10px 5px;border-bottom:1px solid #1e43351a}
 #stage .six .choices>.bark-head{grid-column:1/-1;margin:12px 0 2px;font-weight:700}
+
+/* 測試聲音 page (sound_menu.js): a sound to hear, and the button that marks it as the odd one. */
+#stage .six .choices>.sound-line{grid-column:1/-1;display:flex;gap:8px;align-items:center;border-bottom:1px solid #1e43351a}
+#stage .six .choices>.sound-line[hidden]{display:none}
+#stage .six .sound-line>button.bark-row{flex:1;min-width:0;min-height:52px;text-align:left;border-radius:0;padding:4px 5px}
+#stage .six .sound-line>button.bark-row[aria-pressed=true]{background:#1e433526;font-weight:700}
+#stage .six .sound-line>button.sound-odd{flex:none;min-width:68px;min-height:44px}
+#stage .six .sound-line>button.sound-odd[aria-pressed=true]{background:#b4541f;color:#fff}

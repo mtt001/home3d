@@ -98,7 +98,7 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head, pull) 
     arms.turn(head, tilt.setFromAxisAngle(v.copy(x).applyQuaternion(root.quaternion), 0.26 * sip * weight));
     tilt.setFromAxisAngle(x, angle);
     twist.setFromAxisAngle(y, 0.94 - 0.76 * pulse(t, 4.26, 8.54, 0.44));
-    root.worldToLocal(head.localToWorld(lip.set(0, 0.0103, 0.254)));
+    root.worldToLocal(head.localToWorld(lip.set(0, -0.0257, 0.254)));
     lip.y += root.position.y;
     lip.sub(v.copy(bottle.position).add(rim.position).applyQuaternion(tilt));
     v.set(3.4, 116, -30).sub(bottle.position).lerp(lip, sip);

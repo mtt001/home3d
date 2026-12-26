@@ -41,7 +41,7 @@ test('4C dinner: rigid sticks pick up a bite, meet the lip and come back empty',
     const food = avatar.root.getObjectByName('life-bite');
     const bowl = avatar.root.getObjectByName('life-dinner-bowl');
     food.getWorldPosition(tip);
-    bone('head').localToWorld(lip.set(0, 0.0103, 0.254));
+    bone('head').localToWorld(lip.set(0, -0.0257, 0.254));
     avatar.root.worldToLocal(lipLocal.copy(lip));
     if (i >= 200) {
       if (i > 200) lipStep = Math.max(lipStep, previousLip.distanceTo(lipLocal));
