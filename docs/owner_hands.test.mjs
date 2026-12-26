@@ -80,6 +80,8 @@ test('what he holds touches his hands without sinking into them',{skip},async()=
     s.at(id,t);
     // Falling powder is not held.
     for(const r of touches(s.T,s.avatar.root,s.hands).filter(r=>r.size>.6))assert.ok(r.depth<=.2,`${id} ${t} s: ${r.hand} hand ${r.depth} cm into ${r.prop}`);
+    // The jar stays in the left hand all the way, also while he stirs the second bowl.
+    if(id==='bowls')assert.ok(touches(s.T,s.avatar.root,s.hands).some(r=>r.hand==='L'&&/powder-jar/.test(r.prop)&&r.gap<=.3),`${t} s: the jar has left his hand`);
   }
   // Carried in one hand, the vacuum leaves the other hanging loosely curled.
   s.at('vacuum',7);
