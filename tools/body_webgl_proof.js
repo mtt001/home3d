@@ -73,7 +73,7 @@ function materialCheck(){
  const m=scenes[1].avatar.root.getObjectByName('outfit-baked').material;
  return {runtimeNormalMap:!!m.normalMap,shader:!!m.onBeforeCompile};
 }
-if(PROOF_MODE==='bench'){
+if(PROOF_MODE.startsWith('bench')){
  renderer.setSize(640,480);
  const cam=cameraFor([.72,.1,-.72],box,640/480);
  const gl=renderer.getContext(),ext=gl.getExtension('EXT_disjoint_timer_query_webgl2'),results=[];
@@ -87,7 +87,8 @@ if(PROOF_MODE==='bench'){
   renderer.render(scene,cam);
   isolation.push({figure,sceneWithShadows:{...renderer.info.render}});
  }
- for(let round=0;round<2;round++)for(let s=0;s<2;s++){
+ const order=PROOF_MODE==='benchBAAB'?[1,0,0,1]:[0,1,1,0];
+ for(const [round,s] of order.entries()){
   const {scene,avatar}=scenes[s];const cpu=[],queries=[];
   for(let i=0;i<45;i++){
    await new Promise(r=>parent.requestAnimationFrame(r));
