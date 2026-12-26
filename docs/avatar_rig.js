@@ -1652,7 +1652,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
           arm.getWorldPosition(guide.position);
           // A loose sleeve glides forward with the arm but takes up slack
           // vertically before the cuff and shoulder seam start to rise.
-          guide.position.y = THREE.MathUtils.lerp(armAtRest.y, guide.position.y, 0.83);
+          guide.position.y = THREE.MathUtils.lerp(armAtRest.y, guide.position.y, 0.55);
           parts.torso.worldToLocal(guide.position).sub(parts.torso.worldToLocal(armAtRest));
           guide.updateMatrixWorld(true);
         }
@@ -2543,7 +2543,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     // Before anything that needs the hands, so that it takes them over from here.
     if (ease.g > 0 && ease.k > 0 && ease.gesture !== 'window' && playPose?.arms) gesture(ease.gesture, ease.g * ease.k);
-    if(playPose?.arms)playPose.arms.onFeet=!seated;
+    if(playPose?.arms){playPose.arms.onFeet=!seated;playPose.arms.carryBlend=1-sitE;}
     const risingChair=!seated && Math.abs(seatMemo)>0.001 && !life && !sat?.on && !play;
     const chairSupport = playNow===seatPlay && (risingChair || (!life && !sat?.on && !play && (Math.abs(seatMemo)>0.001 || !!seatArms || legacySeat || Math.abs(seatMemo)<0.001)));
     playPose?.apply(playNow,chairSupport?(risingChair?'rising':'chair'):'activity',!life&&!sat?.on&&!play&&playNow===seatPlay);
