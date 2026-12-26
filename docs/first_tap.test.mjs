@@ -29,11 +29,18 @@ test('a button that acts on the lift itself, or whose own click came first, is n
   const own=page();own.down();own.up({defaultPrevented:true});assert.equal(own.clicks(),0);
   const first=page();first.down();first.up();assert.equal(first.native(),false);assert.equal(first.clicks(),0);
 });
+test('the toy buttons act on the press, so they refuse the added click',()=>{
+  const toys=readFileSync(new URL('./dog_toy_view.js',import.meta.url),'utf8');
+  for(const name of ['ballBtn','ropeBtn']){
+    const at=toys.indexOf(name+'.onpointerup=e=>');assert.ok(at>0,name);
+    assert.match(toys.slice(at,toys.indexOf('};',at)),/e\?\.preventDefault|e\.preventDefault/,name);
+  }
+});
 test('a later click is not swallowed',()=>{
   const p=page();p.down();p.up();p.clicks();p.later(800);assert.equal(p.native(),false);
 });
 test('awake controls, a mouse, the floor, a drag, a scroll and a covered button are left alone',()=>{
   const cases=[p=>{p.down();p.up();},p=>{p.down(p.button,{pointerType:'mouse'});p.up();},p=>{p.down(p.floor);p.up();},
-    p=>{p.down();p.up({clientX:20});},p=>{p.down();p.cancel();p.up();},p=>{p.down();p.over(p.floor);p.up();}];
+    p=>{p.down();p.up({clientX:20});},p=>{p.down();p.cancel();p.up();},p=>{p.down();p.later(600);p.up();},p=>{p.down();p.over(p.floor);p.up();}];
   cases.forEach((run,i)=>{const p=page({rest:i>0});run(p);assert.equal(p.clicks(),0,'case '+i);assert.equal(p.native(),false);});
 });

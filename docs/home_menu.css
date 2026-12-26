@@ -107,7 +107,7 @@ html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh -
   #stage[data-six] .command-stack>div>span{white-space:nowrap}
   #stage[data-six] .command-stack{left:12px;right:12px;margin-inline:auto;transform:none}
   /* Above the bar instead of over his face (iPhone 12/26). */
-  #stage[data-six]:not([data-menu-panel],[data-fpv-workout="1"]) :is(.command-stack,.home-status){top:auto!important;bottom:88px!important}
+  #stage[data-six]:not([data-menu-panel],[data-fpv-workout="1"]) :is(.command-stack,.home-status){top:auto!important;bottom:calc(var(--pad) + 76px)!important}
 }
 #stage .six .choices p{font-size:max(13px,.76em);grid-column:1/-1}
 #stage[data-six] .six nav svg{pointer-events:none}

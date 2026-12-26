@@ -85,12 +85,12 @@ export function installRest(stage,dock){
   window.addEventListener('pointerdown',e=>{
     const button=e.pointerType==='touch'&&e.isPrimary&&(stage.hasAttribute('data-rest')||stage.classList.contains('fpv-hud-sleep'))
       &&stage.contains(e.target)&&e.target.closest('button');
-    tap=button?{button,id:e.pointerId,x:e.clientX,y:e.clientY}:null;
+    tap=button?{button,id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()}:null;
   },true);
   window.addEventListener('pointercancel',()=>{tap=null;},true);
   window.addEventListener('pointerup',e=>{
     const t=tap;tap=null;
-    if(t?.id!==e.pointerId||Math.hypot(e.clientX-t.x,e.clientY-t.y)>12
+    if(t?.id!==e.pointerId||performance.now()-t.at>550||Math.hypot(e.clientX-t.x,e.clientY-t.y)>12
       ||!t.button.contains(document.elementFromPoint(e.clientX,e.clientY)))return;
     // Wait for the button's own handler: many act on the lift itself and prevent the default.
     due=t.button;

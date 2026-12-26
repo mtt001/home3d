@@ -84,6 +84,7 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
   };
   ballBtn.onpointerup=e=>{
     if(drag?.id===e.pointerId){launch('ball',e.clientX-drag.x,e.clientY-drag.y);drag=null;}
+    e.preventDefault?.();   // done here: no click for the first tap on faded controls (indoor_ui.js)
   };
   ballBtn.onlostpointercapture=()=>{drag=null;};
   ballBtn.onclick=e=>{if(e.detail===0)launch('ball');};
@@ -91,7 +92,8 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
     ropeBtn.setPointerCapture(e.pointerId);pull=1;
     if(!['invite','tug'].includes(game?.phase))launch('rope');
   };
-  ropeBtn.onpointerup=ropeBtn.onpointercancel=ropeBtn.onlostpointercapture=()=>{pull=0;};
+  ropeBtn.onpointercancel=ropeBtn.onlostpointercapture=()=>{pull=0;};
+  ropeBtn.onpointerup=e=>{pull=0;e?.preventDefault?.();};
   ropeBtn.onclick=e=>{if(e.detail===0)launch('rope');};
   const labels={windup:'準備拋球',receive:'伸手接球',race:'追球',keep:'不給你！',return:'叼回來',drop:'鬆口',invite:'來拔河',tug:'按住拔河'};
   function tick(dt){
