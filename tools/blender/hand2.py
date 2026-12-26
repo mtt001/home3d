@@ -48,6 +48,12 @@ sm=skin.modifiers.new('Organic union','SMOOTH');sm.factor=1.1;sm.iterations=24
 bpy.ops.object.modifier_apply(modifier=sm.name)
 for p in skin.data.polygons:p.use_smooth=True
 mat=bpy.data.materials.new('Skin');mat.diffuse_color=(.69,.40,.26,1);mat.use_nodes=True;mat.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=(.69,.40,.26,1);skin.data.materials.append(mat)
+nailmat=bpy.data.materials.new('Nail plate');nailmat.use_nodes=True
+bs=nailmat.node_tree.nodes.get('Principled BSDF');bs.inputs['Base Color'].default_value=(.76,.49,.39,1);bs.inputs['Roughness'].default_value=.48
+for x,length,r in [(-.069,.218,.022),(-.024,.244,.022),(.023,.227,.021),(.067,.18,.019)]:
+ bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=16,location=(x*1.15,.24+length-.022,-.014+.014+r*.56))
+ o=bpy.context.object;o.name='Nail plate';o.scale=(r*.60,.017,.0025);o.data.materials.append(nailmat)
+ for p in o.data.polygons:p.use_smooth=True
 import bmesh,json
 bm=bmesh.new();bm.from_mesh(skin.data)
 print('TOPOLOGY',json.dumps({'vertices':len(bm.verts),'edges':len(bm.edges),'faces':len(bm.faces),'nonmanifold':sum(not e.is_manifold for e in bm.edges),'euler':len(bm.verts)-len(bm.edges)+len(bm.faces)}))
