@@ -45,13 +45,16 @@ function shade(mesh,kind,uniforms){
         float open=-.42*gape*vLower*smoothstep(11.,13.,position.x);
         vec2 chin=transformed.xy-vec2(11.,mouthY);
         transformed.xy=vec2(11.,mouthY)+mat2(cos(open),sin(open),-sin(open),cos(open))*chin;`);
-      s.fragmentShader='uniform float gape;varying float vLower;\n'+s.fragmentShader.replace('#include <roughnessmap_fragment>',`
+      s.fragmentShader='uniform float gape,eyeY;varying float vLower;\n'+s.fragmentShader.replace('#include <roughnessmap_fragment>',`
         // What is stretched between the lips is the inside of the mouth.
         if(gape>.05&&vLower>.04&&vLower<.96&&diffuseColor.r<.45)diffuseColor.rgb=vec3(.035,.012,.014);
         #include <roughnessmap_fragment>
         float dark=1.-smoothstep(.048,.092,max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b));
         float nose=dark*step(14.4,dogLocal.x)*step(.05,dogLocal.y);
-        float eye=dark*step(8.,dogLocal.x)*step(dogLocal.x,12.)*step(3.7,dogLocal.y);
+        // The painted glint is part of the iris. Use its position so the
+        // roughness and sheen remain continuous across the bright centre.
+        vec3 orbit=(dogLocal-vec3(11.46,eyeY,sign(dogLocal.z)*3.30))/vec3(1.35,1.0,1.15);
+        float eye=1.-smoothstep(.88,1.24,length(orbit));
         roughnessFactor=mix(roughnessFactor,.52,nose);
         roughnessFactor=mix(roughnessFactor,.38,eye);`)
         .replace('#include <opaque_fragment>',`

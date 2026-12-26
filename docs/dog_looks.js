@@ -1,9 +1,10 @@
+import {blendForecoat} from './dog_fur_seam.js';
 // Finishing touches on the sculpted dogs (dog_rig.js).
 export function dressPart(THREE, mesh, name, isSara) {
   if (thinCoat()) dropHair(mesh);
   furMaterial(THREE, mesh.material);
   noHairShadow(THREE, mesh);
-  if (name === 'body') shoulderCoat(THREE, mesh);
+  if (name === 'body' || name.startsWith('front-')) blendForecoat(THREE, mesh, name, isSara);
   if (name === 'tail') featherTail(THREE, mesh, isSara);
   if (name === 'head' && !isSara) deepenTan(mesh);
 }
@@ -227,53 +228,4 @@ function noHairShadow(THREE, mesh) {
     depth.customProgramCacheKey = () => 'dog-hairless-shadow';
   }
   mesh.customDepthMaterial = depth;
-}
-
-// Short overlapping locks rooted on the lower shoulder. Their tips follow
-// the chest down towards each foreleg; all share the body's material.
-function shoulderCoat(T,mesh){
-  const src=mesh.geometry,p=src.attributes.position,n=src.attributes.normal,
-    c=src.attributes.color,uv=src.attributes.uv,idx=src.index;
-  if(!p||!n||!c||!uv||!idx)return;
-  const faces=[];
-  for(let j=0;j<idx.count;j+=3){
-    const ids=[idx.getX(j),idx.getX(j+1),idx.getX(j+2)];
-    const avg=(a,k)=>ids.reduce((v,i)=>v+a[k](i),0)/3;
-    const x=avg(p,'getX'),y=avg(p,'getY'),z=avg(p,'getZ');
-    if(x>-.5&&x<16&&y>12&&y<20&&Math.abs(z)>2&&Math.abs(z)<12&&avg(uv,'getX')>.8&&avg(uv,'getY')<.5)faces.push(ids);
-  }
-  if(!faces.length)return;
-  let seed=351;const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  const arrays={};
-  for(const key of ['position','normal','color','uv']){
-    const a=src.attributes[key],v=[];
-    for(let i=0;i<a.count;i++){v.push(a.getX(i),a.getY(i));if(a.itemSize===3)v.push(a.getZ(i));}
-    arrays[key]=v;
-  }
-  const indices=Array.from(idx.array);let base=p.count;
-  for(let k=0;k<180;k++){
-    const ids=faces[Math.floor(rand()*faces.length)];
-    let u=rand(),v=rand();if(u+v>1){u=1-u;v=1-v;}
-    const weights=[1-u-v,u,v],q=new T.Vector3(),nn=new T.Vector3(),col=new T.Vector3();
-    ids.forEach((i,j)=>{
-      const w=weights[j];q.addScaledVector(new T.Vector3(p.getX(i),p.getY(i),p.getZ(i)),w);
-      nn.addScaledVector(new T.Vector3(n.getX(i),n.getY(i),n.getZ(i)),w);
-      col.addScaledVector(new T.Vector3(c.getX(i),c.getY(i),c.getZ(i)),w);
-    });
-    nn.normalize();
-    const dir=new T.Vector3(-.24,-1,Math.sign(q.z)*.10);
-    dir.addScaledVector(nn,-dir.dot(nn)).normalize();
-    const cross=new T.Vector3().crossVectors(dir,nn).normalize();
-    const len=1.7+rand()*2.2,w=.13+rand()*.19;
-    const mid=q.clone().addScaledVector(dir,len*.5).addScaledVector(nn,.16);
-    const points=[q.clone().addScaledVector(cross,-w).addScaledVector(nn,-.06),
-      q.clone().addScaledVector(cross,w).addScaledVector(nn,-.06),
-      mid.clone().addScaledVector(cross,-w*.6),mid.clone().addScaledVector(cross,w*.6),
-      q.clone().addScaledVector(dir,len).addScaledVector(nn,.08)];
-    for(const pt of points){arrays.position.push(...pt.toArray());arrays.normal.push(...nn.toArray());arrays.color.push(...col.toArray());arrays.uv.push(.91,.20);}
-    indices.push(base,base+1,base+3,base,base+3,base+2,base+2,base+3,base+4);base+=5;
-  }
-  const g=new T.BufferGeometry();
-  for(const key of Object.keys(arrays))g.setAttribute(key,new T.Float32BufferAttribute(arrays[key],key==='uv'?2:3));
-  g.setIndex(indices);g.computeBoundingSphere();mesh.geometry=g;
 }

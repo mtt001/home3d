@@ -254,31 +254,25 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     put(q.clone().addScaledVector(dir,len).addScaledVector(n,.06).toArray(),n.toArray(),col);
     ix.push(base,base+1,base+2);base+=3;
   }
-  // Rounded leather pad and almond-shaped eyes, using the same draw call.
-  function dome(center,normal,shape,color,mode){
+  // Rounded leather pad, using the same draw call.
+  function dome(center,normal,shape,color){
     const n=new T.Vector3(...normal).normalize();
     const u=new T.Vector3().crossVectors(new T.Vector3(0,1,0),n).normalize();
     const v=new T.Vector3().crossVectors(n,u).normalize();
-    const start=base, rings=mode==='eye'?7:10, slices=mode==='eye'?16:20;
+    const start=base, rings=10, slices=20;
     for(let j=0;j<=rings;j++)for(let k=0;k<=slices;k++){
-      const lat=(mode==='eye'?Math.PI/2:Math.PI)*j/rings, ang=2*Math.PI*k/slices;
+      const lat=Math.PI*j/rings, ang=2*Math.PI*k/slices;
       const ax=Math.sin(lat)*Math.cos(ang),ay=Math.sin(lat)*Math.sin(ang),az=Math.cos(lat);
-      const taper=mode==='nose'?1+.30*ay:1;
-      const xx=ax*shape[0]*taper, yy=ay*shape[1]*(mode==='eye'?1-.22*Math.abs(ax):1);
+      const taper=1+.30*ay;
+      const xx=ax*shape[0]*taper, yy=ay*shape[1];
       let zz=az*shape[2], shade=1;
-      if(mode==='nose'&&az>0){
+      if(az>0){
         const pit=Math.exp(-((Math.abs(ax)-.56)**2/.025+(ay-.02)**2/.06));
         zz-=.28*pit;shade=1-.78*pit;
       }
       const q=new T.Vector3(...center).addScaledVector(u,xx).addScaledVector(v,yy).addScaledVector(n,zz);
       const nn=new T.Vector3().addScaledVector(u,ax/shape[0]).addScaledVector(v,ay/shape[1]).addScaledVector(n,az/shape[2]).normalize();
-      // Keep the lid boundary softly lit instead of a bright grazing specular line.
-      if(mode==='eye')nn.lerp(n,.42).normalize();
-      let col=color.map(x=>x*shade);
-      if(mode==='eye'&&az>0){
-        const glint=Math.exp(-((ax+.27)**2+(ay-.34)**2)/.012);
-        col=col.map(x=>x+glint*.55);
-      }
+      const col=color.map(x=>x*shade);
       put(q.toArray(),nn.toArray(),col);
     }
     for(let j=0;j<rings;j++)for(let k=0;k<slices;k++){
@@ -287,7 +281,7 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     }
     base+=(rings+1)*(slices+1);
   }
-  dome([16.85,sara?3.55:1.9,0],[1,.10,0],[1.75,1.65,.78],[.024,.019,.016],'nose');
+  dome([16.85,sara?3.55:1.9,0],[1,.10,0],[1.75,1.65,.78],[.024,.019,.016]);
   // Project each eye and its lid onto the actual deformed orbital skin.
   // Recess skin under the aperture. This keeps the bridge from covering
   // the noseward corner of the cornea when viewed from the front.
@@ -376,14 +370,12 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
   for(const e of eyeRanges)for(let j=0;j<=e.rings;j++)for(let k=0;k<=e.slices;k++){
     // Closed: the middle of the eye becomes the thin line between the lids, and the outer rings, in the
     // colour of the coat beside them, slide over the eyeball. Everything stays on the eye's own dome.
-    const i=e.start+j*(e.slices+1)+k,rim=(e.start+e.rings*(e.slices+1)+k)*3,rad=j/e.rings*1.23,a=2*Math.PI*k/e.slices;
+    const i=e.start+j*(e.slices+1)+k,rad=j/e.rings*1.23,a=2*Math.PI*k/e.slices;
     const out=Math.max(0,Math.min(1,(rad-.42)/.81)),line=Math.min(1,rad/.42);
     const ax=Math.cos(a)*(line*.98+(1.23-.98)*out),ay=Math.sin(a)*(line*.05+(1.23-.05)*out)-.2*(1-ax*ax/1.5129)*(1-out);
     const d=-.06-.30*ax*ax-.16*ay*ay-.22*Math.max(0,ax*e.side)**2,keep=Math.max(0,Math.min(1,(out-.6)/.4));
     const move=[0,1,2].map(h=>(e.center[h]+e.u[h]*ax*1.39+e.v[h]*ay*.96+e.n[h]*d-arrays.position[i*3+h])*(1-keep));
-    const lid=Math.max(0,Math.min(1,out/.12)),dark=[.055,.031,.020];
-    eyeMoves.push(i,...move,arrays.color[i*3],arrays.color[i*3+1],arrays.color[i*3+2],
-      ...dark.map((c,h)=>c+(arrays.color[rim+h]*.93-c)*lid));
+    eyeMoves.push(i,...move,0,0,0,0,0,0);
   }
   const moves=Float32Array.from(eyeMoves);
   let previousBlink=0,captured=false;
