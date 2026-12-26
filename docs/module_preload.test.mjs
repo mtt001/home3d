@@ -57,7 +57,7 @@ test('what comes after the first picture is listed for later, not preloaded, and
 });
 
 // Raise this only for code the first picture really needs; anything else belongs behind later.js.
-const BUDGET=2645000;   // +22 KB: the shape of his body under the clothes (12/26).
+const BUDGET=2668000;   // +23 KB: the shape of the dogs' faces, in the first picture (12/26); +22 KB: his body (12/26).
 // +10 KB: life-mode camera wiring (12/26); the operator itself comes later.
 test('the JavaScript preloaded for the first picture stays within its budget',()=>{
   const total=bytes(preloads);
