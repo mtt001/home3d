@@ -804,7 +804,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     for(const ear of earFlop) {
       const tz=clamp(-vy*.012,-.4,.4)-.22*speedFactor+.11*perk;
       const tx=.05+clamp(yawRate*.05*ear.side,-.25,.25)+.04*speedFactor;
-      const az=clamp(Motion.stepSpring(ear.az,tz,dt,11.8,.46),-.6,.6),ax=clamp(Motion.stepSpring(ear.ax,tx,dt,11.8,.46),-.4,.5);
+      const az=clamp(Motion.stepSpring(ear.az,tz,dt,isSara?10.8:12.4,.52),-.6,.6),ax=clamp(Motion.stepSpring(ear.ax,tx,dt,isSara?10.8:12.4,.52),-.4,.5);
       if(Math.abs(ax-ear.shownX)<.002&&Math.abs(az-ear.shownZ)<.002) continue;
       ear.shownX=ax; ear.shownZ=az;
       const thetaX=-ear.side*ax, cx=Math.cos(thetaX), sx=Math.sin(thetaX), cz=Math.cos(az), sz=Math.sin(az);
@@ -1270,7 +1270,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(dt>0){accel+=(clamp((speed*(moving?1:0)-prevSpeed)/dt,-400,400)-accel)*(1-Math.exp(-dt*6));prevSpeed=speed*(moving?1:0);}
     const lean=Motion.stepSpring(leanSpring,clamp(-accel*.00031,-.085,.085)*(1-curl),dt,13,.85);
     // Positive yaw turns towards -Z. The waist bows outside the shoulder-haunch chord.
-    const bendTurn=clamp(turn*1.45,-2.65,2.65)*moveBlend*(1-folded);
+    const bendTurn=clamp(turn*1.45,-2.65,2.65)*(moveBlend+.3*stepTurn*(1-moveBlend))*(1-folded);
     root.userData.turnBend=bendTurn;
     root.userData.pitchLean=lean;
     const bodyZ=poseBlend.bodyZ+(Math.sin(gait*2)*.022+.068*gallop*Math.sin(gait-.4)-poseBlend.bodyZ)*moveBlend+climbPitch+lean;
@@ -1413,10 +1413,10 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // Dozing on the chest, the tail goes down too, round beside the flank.
     tailLift+=doze*(1-round)*(1.5-tailLift);
     // Spring-damped follow-through: the tail lags the body, overshoots a little on a stop and settles.
-    tail.rotation.z=Motion.stepSpring(tailZ,tailLift,dt,20,.5);
+    tail.rotation.z=Motion.stepSpring(tailZ,tailLift,dt,isSara?18.5:21,.55);
     tail.rotation.x=Math.sin(elapsed*2.55)*.17;
     tail.rotation.y=Motion.stepSpring(tailY,wag*(1-curl)*(1-doze)-appendageTurn*.12-spineFlex*1.5,dt,expressive?44-13*gallop:58,.5);
-    body.rotation.y=-turn*.034*moveBlend+spineFlex;
+    body.rotation.y=-turn*(.034*moveBlend+.012*stepTurn*(1-moveBlend))+spineFlex;
     tail.rotation.y+=(isSara?-1:1)*1.15*clamp(doze-round,0,1);
     if(shaking>0){tail.rotation.y+=.62*shakeAt(2.4);tail.rotation.x+=.45*shakeAt(2.9);}
     // The head leads into the turn and the shoulders lean in with speed.
@@ -2145,11 +2145,17 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         // Lift the paws that change position during a sit or lie before
         // moving them across the floor.
         const lift=(legs[i].front&&isSara&&postureState==='down'||
-          !legs[i].front&&postureState==='sit'?5.5:m.swing?4:3)*Math.sin(Math.PI*t);
+          !legs[i].front&&postureState==='sit'?8:m.swing?4:3)*Math.pow(Math.sin(Math.PI*t),
+            !legs[i].front&&postureState==='sit'?.55:1);
         if(pose.sofa==='downhill'){
           if(!m.marks[i]&&t>=1)m.marks[i]=natural.clone();
           const target=m.marks[i]?m.marks[i].clone():m.from[i].clone().lerp(natural,u);
           placeSofaFoot(i,target,inv,floor+lift);
+        }else if(t<1&&!legs[i].front&&postureState==='sit'){
+          // Hold the loaded print until the paw lifts, then carry it to the
+          // new mark. Limit the shoulder displacement below with the other hips.
+          const target=m.from[i].clone().lerp(natural,u);target.y+=lift;
+          hip.position.add(target.applyMatrix4(inv).sub(natural.clone().applyMatrix4(inv)));
         }else if(t<1&&!m.swing){
           // Between sitting and lying the legs are folded already: a small shift, as before.
           const target=m.from[i].clone().lerp(natural,u);target.y+=lift;
