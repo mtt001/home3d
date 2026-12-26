@@ -36,13 +36,16 @@ export function refineFace(T,mesh,sara){
     }
     if(nose||eye||lip)removed.add(k);
   }
-  const muzzleFaces=[];
+  const muzzleFaces=[], cheekFaces=[], browFaces=[], skinIds=[];
+  for(const ids of groups.values())if(ids.length>800)for(const i of ids)skinIds.push(i);
   for(let j=0;j<ix.count;j+=3){
     const a=ix.getX(j),b=ix.getX(j+1),d=ix.getX(j+2);
     if(groups.get(find(a)).length>800){
       const x=(p.getX(a)+p.getX(b)+p.getX(d))/3,y=(p.getY(a)+p.getY(b)+p.getY(d))/3;
       const z=Math.abs((p.getZ(a)+p.getZ(b)+p.getZ(d))/3);
       if(x>11.1&&y<(sara?3:1.5)&&y>-3.1&&z>1.0)muzzleFaces.push([a,b,d]);
+      if(x>6.8&&x<12.8&&z>3.1&&y> -2.8&&y<eyeY-.95)cheekFaces.push([a,b,d]);
+      if(x>7.8&&x<12.7&&z>2.8&&y>eyeY+.72&&y<eyeY+3.1)browFaces.push([a,b,d]);
     }
   }
   const keep=[];
@@ -67,9 +70,13 @@ export function refineFace(T,mesh,sara){
     if(orbit>0){
       p.setX(i,x+1.35*orbit);p.setZ(i,z-Math.sign(z)*1.4*orbit);
     }
-    const brow=(1-ease(.4,2.3,Math.hypot((x-10.6)*.8,y-eyeY-1.35,Math.abs(z)-4.5)))*.46;
+    // Recess the bridge slightly at the inner canthus so it meets the lid softly.
+    const canthus=(1-ease(.15,1.35,Math.hypot((x-11.6)*.8,y-eyeY+.1,Math.abs(z)-2.5)));
+    p.setX(i,p.getX(i)-.32*canthus);
+    p.setY(i,p.getY(i)-.18*canthus);
+    const brow=(1-ease(.7,3.6,Math.hypot((x-10.6)*.75,y-eyeY-1.5,Math.abs(z)-4.5)))*.82;
     if(brow&&c.getX(i)>.12){
-      const r=c.getX(i),gr=c.getY(i),b=c.getZ(i),target=sara?[.64,.40,.22]:[.86,.77,.63];
+      const r=c.getX(i),gr=c.getY(i),b=c.getZ(i),target=sara?[.69,.45,.27]:[.88,.80,.68];
       c.setXYZ(i,r*(1-brow)+target[0]*brow,gr*(1-brow)+target[1]*brow,b*(1-brow)+target[2]*brow);
     }
     const patch=(1-ease(.65,1.65,Math.hypot((p.getX(i)-11.55)*.65,y-eyeY,Math.abs(p.getZ(i))-3.3)))*.52;
@@ -82,13 +89,13 @@ export function refineFace(T,mesh,sara){
       c.setXYZ(i,c.getX(i)*(1-a)+.85*a,c.getY(i)*(1-a)+.76*a,c.getZ(i)*(1-a)+.61*a);
     }
   }
-  addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots);
+  addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFaces,skinIds,mesh);
   p.needsUpdate=true;c.needsUpdate=true;g.computeBoundingSphere();
 }
 
 // Short broken locks, swept out from the muzzle. They share the head draw
 // call and its material. Roots are staggered in three rows on each cheek.
-function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots){
+function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFaces,skinIds,mesh){
   const attrs=['position','normal','color','uv'];
   const arrays={};
   for(const key of attrs){
@@ -100,7 +107,7 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots){
   const ix=Array.from(g.index.array);let base=g.attributes.position.count,seed=810;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const put=(p,n,col)=>{arrays.position.push(...p);arrays.normal.push(...n);
-    arrays.color.push(...col);arrays.uv.push(.91,.20);};
+    arrays.color.push(...col);arrays.uv.push(.91,.65);};
   const p=g.attributes.position,norm=g.attributes.normal;
   for(let k=0;k<560&&muzzleFaces.length;k++){
     const ids=muzzleFaces[Math.floor(rand()*muzzleFaces.length)];
@@ -115,7 +122,7 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots){
     const side=Math.sign(q.z),dir=new T.Vector3(-.45,-.75-rand()*.4,side*.85);
     dir.addScaledVector(n,-dir.dot(n)).normalize();
     const across=new T.Vector3().crossVectors(dir,n).normalize();
-    const len=1.3+rand()*1.7,w=.085+rand()*.085,tone=.62+rand()*.22;
+    const len=.55+rand()*1.15,w=.11+rand()*.12,tone=.67+rand()*.20;
     const col=[tone,tone*.94,tone*.84],mid=q.clone().addScaledVector(dir,len*.55).addScaledVector(n,.14);
     put(q.clone().addScaledVector(across,-w).toArray(),n.toArray(),col);
     put(q.clone().addScaledVector(across,w).toArray(),n.toArray(),col);
@@ -139,19 +146,72 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots){
     put(q.clone().addScaledVector(dir,len).addScaledVector(n,.10).toArray(),n.toArray(),col);
     ix.push(base,base+1,base+2);base+=3;
   }
-  // Curved mouth opening, with a soft lower lip connected to the jaw.
-  for(const side of [-1,1]){
-    for(let j=0;j<=16;j++){
-      const t=j/16,x=16.1-3.7*t,y=(sara?.55:-1.05)-.48*Math.sin(Math.PI*t)+.78*t*t;
-      const z=side*(.03+2.85*t),h=.48*Math.sin(Math.PI*(.08+.90*t));
-      const n=[.65,.15,side*.72];
-      put([x,y+.12,z],n,[.075,.030,.023]);
-      put([x-.12,y-h,z],n,[.16,.070,.051]);
-      put([x-.18,y-h-.13,z],n,[.48,.31,.23]);
-      if(j){const a=base-3;ix.push(a,a+1,base,a+1,base+1,base,a+1,a+2,base+1,a+2,base+2,base+1);}
-      base+=3;
+  // Lay overlapping, uneven locks on the cheek and brow. The roots and
+  // interpolated normals come from the loaded surface triangles.
+  function locks(faces,count,brow){
+    for(let k=0;k<count&&faces.length;k++){
+      const ids=faces[Math.floor(rand()*faces.length)];
+      let u=rand(),v=rand();if(u+v>1){u=1-u;v=1-v;}
+      const weights=[1-u-v,u,v],q=new T.Vector3(),n=new T.Vector3(),col=new T.Color(0,0,0);
+      for(let j=0;j<3;j++){
+        const i=ids[j],w=weights[j];
+        q.addScaledVector(new T.Vector3(p.getX(i),p.getY(i),p.getZ(i)),w);
+        n.addScaledVector(new T.Vector3(norm.getX(i),norm.getY(i),norm.getZ(i)),w);
+        col.r+=g.attributes.color.getX(i)*w;col.g+=g.attributes.color.getY(i)*w;col.b+=g.attributes.color.getZ(i)*w;
+      }
+      n.normalize();
+      const dir=new T.Vector3(-1,brow?.15+rand()*.4:-.6-rand()*.6,Math.sign(q.z)*(.15+rand()*.4));
+      dir.addScaledVector(n,-dir.dot(n)).normalize();
+      const across=new T.Vector3().crossVectors(dir,n).normalize();
+      const len=(brow?.30:.65)+rand()*(brow?.65:1.35),width=.15+rand()*.19;
+      const shade=.88+rand()*.22,colour=[col.r*shade,col.g*shade,col.b*shade];
+      const mid=q.clone().addScaledVector(dir,len*.48).addScaledVector(n,.07+rand()*.10);
+      put(q.clone().addScaledVector(across,-width).addScaledVector(n,-.035).toArray(),n.toArray(),colour);
+      put(q.clone().addScaledVector(across,width).addScaledVector(n,-.035).toArray(),n.toArray(),colour);
+      put(mid.clone().addScaledVector(across,-width*.65).toArray(),n.toArray(),colour);
+      put(mid.clone().addScaledVector(across,width*.65).toArray(),n.toArray(),colour);
+      put(q.clone().addScaledVector(dir,len).addScaledVector(n,.07).toArray(),n.toArray(),colour);
+      ix.push(base,base+1,base+3,base,base+3,base+2,base+2,base+3,base+4);base+=5;
     }
   }
+  locks(cheekFaces,480,false);locks(browFaces,260,true);
+  // One continuous mouth surface, rising at the cheek corners. A narrow
+  // tongue lies inside the dark opening and fades into its edges.
+  const mouthStart=base;
+  for(let j=0;j<=32;j++){
+    const t=j/16-1, a=Math.abs(t), z=3.0*t;
+    const x=16.05-3.65*a*a, y=(sara?.40:-1.18)+.82*a*a;
+    const h=.52*Math.sqrt(Math.max(0,1-t*t));
+    const n=[.85,.08,t*.45];
+    put([x-.55,y+.72,z],n,[.47,.32,.23]);
+    put([x,y+.10,z],n,[.058,.026,.020]);
+    put([x+.025,y-h*.42,z],n,[.10,.037,.029]);
+    const tongue=1-Math.min(1,Math.abs(t)*2.4);
+    put([x-.015,y-h*.78,z],n,[.16+.18*tongue,.065+.07*tongue,.052+.06*tongue]);
+    put([x-.38,y-h-.35,z],n,[.48,.34,.25]);
+    if(j)for(let k=0;k<4;k++){
+      const a=mouthStart+(j-1)*5+k,b=mouthStart+j*5+k;
+      ix.push(a,b,a+1,b,b+1,a+1);
+    }
+    base+=5;
+  }
+  // Keep the replacement lip attached when the existing jaw controls open.
+  // sculptFace clones the geometry after refinement, so resolve it at update time.
+  mesh.userData.mouthSample=mouthStart+16*5+3;
+  const mouthRest=arrays.position.slice(mouthStart*3,base*3);
+  mesh.userData.mouthFlex=(open,shut,out)=>{
+    if(!open&&!shut&&!out&&!mesh.userData.mouthActive)return;
+    mesh.userData.mouthActive=!!(open||shut||out);
+    const pos=mesh.geometry.attributes.position;
+    for(let j=0;j<33;j++)for(let k=0;k<5;k++){
+      const i=mouthStart+j*5+k, r=(j*5+k)*3;
+      const lower=[0,0,.28,.78,1][k], mid=1-Math.abs(j/16-1);
+      pos.setXYZ(i,mouthRest[r]+.30*out*mid*lower,
+        mouthRest[r+1]+lower*(.32*shut-1.35*open),
+        mouthRest[r+2]);
+    }
+    pos.needsUpdate=true;
+  };
   // Short brow wisps grow from the actual skin surface.
   for(let k=0;k<70&&browRoots.length;k++){
     const i=browRoots[Math.floor(rand()*browRoots.length)];
@@ -171,9 +231,9 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots){
     const n=new T.Vector3(...normal).normalize();
     const u=new T.Vector3().crossVectors(new T.Vector3(0,1,0),n).normalize();
     const v=new T.Vector3().crossVectors(n,u).normalize();
-    const start=base, rings=10, slices=20;
+    const start=base, rings=mode==='eye'?7:10, slices=mode==='eye'?16:20;
     for(let j=0;j<=rings;j++)for(let k=0;k<=slices;k++){
-      const lat=Math.PI*j/rings, ang=2*Math.PI*k/slices;
+      const lat=(mode==='eye'?Math.PI/2:Math.PI)*j/rings, ang=2*Math.PI*k/slices;
       const ax=Math.sin(lat)*Math.cos(ang),ay=Math.sin(lat)*Math.sin(ang),az=Math.cos(lat);
       const taper=mode==='nose'?1+.30*ay:1;
       const xx=ax*shape[0]*taper, yy=ay*shape[1]*(mode==='eye'?1-.22*Math.abs(ax):1);
@@ -184,6 +244,8 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots){
       }
       const q=new T.Vector3(...center).addScaledVector(u,xx).addScaledVector(v,yy).addScaledVector(n,zz);
       const nn=new T.Vector3().addScaledVector(u,ax/shape[0]).addScaledVector(v,ay/shape[1]).addScaledVector(n,az/shape[2]).normalize();
+      // Keep the lid boundary softly lit instead of a bright grazing specular line.
+      if(mode==='eye')nn.lerp(n,.42).normalize();
       let col=color.map(x=>x*shade);
       if(mode==='eye'&&az>0){
         const glint=Math.exp(-((ax+.27)**2+(ay-.34)**2)/.012);
@@ -203,21 +265,46 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots){
     const u=new T.Vector3().crossVectors(new T.Vector3(0,1,0),n).normalize();
     const v=new T.Vector3().crossVectors(n,u).normalize();
     const center=new T.Vector3(11.46,sara?6.93:5.15,side*3.30);
-    // Annular lid follows the eyeball and fades into the orbital coat.
+    // Blend the lid into the nearest point of the deformed skin. The outer
+    // edge inherits the coat's colour and normal, including the inner corner.
     const start=base;
     for(let j=0;j<=3;j++)for(let k=0;k<=32;k++){
       const t=j/3,a=2*Math.PI*k/32;
-      const q=center.clone().addScaledVector(u,Math.cos(a)*(1.29+.45*t))
-        .addScaledVector(v,Math.sin(a)*(.88+.36*t))
-        .addScaledVector(n,.12-.26*t);
-      const col=[.065+.49*t,.035+.39*t,.022+.27*t];
-      put(q.toArray(),n.toArray(),col);
+      const inner=center.clone().addScaledVector(u,Math.cos(a)*1.39)
+        .addScaledVector(v,Math.sin(a)*.96).addScaledVector(n,.005);
+      const probe=center.clone().addScaledVector(u,Math.cos(a)*1.72)
+        .addScaledVector(v,Math.sin(a)*1.24).addScaledVector(n,-.20);
+      let nearest=skinIds[0],best=Infinity;
+      for(const i of skinIds){
+        const d=(p.getX(i)-probe.x)**2+(p.getY(i)-probe.y)**2+(p.getZ(i)-probe.z)**2;
+        if(d<best){best=d;nearest=i;}
+      }
+      const i=nearest;
+      const outer=new T.Vector3(p.getX(i),p.getY(i),p.getZ(i));
+      const sn=new T.Vector3(norm.getX(i),norm.getY(i),norm.getZ(i)).normalize();
+      outer.addScaledVector(sn,.012);
+      const q=inner.lerp(outer,t),nn=n.clone().lerp(sn,t).normalize();
+      const sc=[g.attributes.color.getX(i),g.attributes.color.getY(i),g.attributes.color.getZ(i)];
+      put(q.toArray(),nn.toArray(),sc.map((c,k)=>[.045,.025,.016][k]*(1-t)+c*t*.88+c*.12*t));
     }
     for(let j=0;j<3;j++)for(let k=0;k<32;k++){
       const a=start+j*33+k,b=a+33;ix.push(a,b,a+1,b,b+1,a+1);
     }
     base+=4*33;
     dome(center.toArray(),n.toArray(),[1.39,.96,.24],[.028,.018,.012],'eye');
+    // A few short upper-lid hairs overlap the socket edge.
+    for(let h=0;h<12;h++){
+      const k=3+Math.floor(rand()*11),i=start+3*33+k;
+      const q=new T.Vector3(...arrays.position.slice(i*3,i*3+3));
+      const col=arrays.color.slice(i*3,i*3+3),w=.07+rand()*.06;
+      const tip=q.clone().addScaledVector(v,-.18-rand()*.22)
+        .addScaledVector(u,(rand()-.5)*.22).addScaledVector(n,.03);
+      put(q.clone().addScaledVector(u,-w).toArray(),n.toArray(),col);
+      put(q.clone().addScaledVector(u,w).toArray(),n.toArray(),col);
+      put(tip.toArray(),n.toArray(),col);
+      ix.push(base,base+1,base+2);base+=3;
+    }
+
   }
   for(const key of attrs)g.setAttribute(key,new T.Float32BufferAttribute(arrays[key],key==='uv'?2:3));
   g.setIndex(ix);
