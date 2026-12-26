@@ -91,7 +91,8 @@ export function refineFace(T,mesh,sara){
       const r=c.getX(i),gr=c.getY(i),b=c.getZ(i);
       c.setXYZ(i,r*(1-patch)+.39*patch,gr*(1-patch)+.23*patch,b*(1-patch)+.13*patch);
     }
-      if(!sara){
+    // Turn the lower cheek normals toward the jaw.
+    if(!sara){
       const w=1-ease(.30,2.15,Math.hypot(p.getX(i)-11.6,p.getY(i)+1.25,Math.abs(p.getZ(i))-4.4));
       if(w>0){
         const normal=g.attributes.normal,nn=new T.Vector3(normal.getX(i),normal.getY(i),normal.getZ(i));
@@ -142,7 +143,8 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
       const c=g.attributes.color,read=ch===0?'getX':ch===1?'getY':'getZ';
       return ids.reduce((sum,i,j)=>sum+c[read](i)*weights[j],0)*(.90+.14*rand());
     }),mid=q.clone().addScaledVector(dir,len*.55).addScaledVector(n,.14);
-      const lipY=sara?.45:-1.15;
+    // Hair grows over the outside of the pad. The folded inner lip stays bare.
+    const lipY=sara?.45:-1.15;
     if(q.x>10.3&&Math.abs(q.z)<4.7&&q.y<lipY+.45&&q.y>lipY-2.3)continue;
     put(q.clone().addScaledVector(across,-w).toArray(),n.toArray(),col);
     put(q.clone().addScaledVector(across,w).toArray(),n.toArray(),col);
@@ -179,6 +181,7 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
         col.r+=g.attributes.color.getX(i)*w;col.g+=g.attributes.color.getY(i)*w;col.b+=g.attributes.color.getZ(i)*w;
       }
       n.normalize();
+      // Keep loose cards clear of the lower lid and the mouth opening.
       const eyeY=sara?6.93:5.15;
       if(!brow&&((q.x>9.4&&Math.abs(q.z)<5.8&&q.y>eyeY-2.4)||
         (q.x>10.1&&q.y<2.4&&Math.abs(q.z)<6.5)))continue;
@@ -360,6 +363,7 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     eyeRanges.push({start,rings,slices,side,center:center.toArray(),n:n.toArray(),u:u.toArray(),v:v.toArray()});
     base+=(rings+1)*(slices+1);
   }
+  // Cache blink displacements.
   const eyeMoves=[];
   for(const e of eyeRanges)for(let j=0;j<=e.rings;j++)for(let k=0;k<=e.slices;k++){
       const i=e.start+j*(e.slices+1)+k,rad=j/e.rings*1.23,a=2*Math.PI*k/e.slices;

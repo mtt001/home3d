@@ -4,34 +4,24 @@ export function dressPart(THREE, mesh, name, isSara) {
   if (thinCoat()) dropHair(mesh);
   furMaterial(THREE, mesh.material);
   noHairShadow(THREE, mesh);
-  if (name === 'body' || name === 'tail' || /^(front|rear)-(near|far)-hip$/.test(name))
-    finishBrokenCoat(THREE, mesh, name, isSara);
+  if (name === 'body') finishBrokenCoat(mesh);
   if(name==='body'||/^(front|rear)-(near|far)-hip$/.test(name)) coatLocks(THREE,mesh,name,isSara);
   if (name === 'body' || name.startsWith('front-')) blendForecoat(THREE, mesh, name, isSara);
   if (name === 'tail') finishPlume(mesh);
   if (name === 'head' && !isSara) deepenTan(mesh);
 }
 
-// Ripple the existing surface along the rump and backs of the upper legs.
-// Keep the sole and the harness path clear of these changes.
-function finishBrokenCoat(T,mesh,name,sara){
-  if(name==='tail'||thinCoat())return;
-  const g=mesh.geometry=mesh.geometry.clone(),p=g.attributes.position,uv=g.attributes.uv,c=g.attributes.color;
-  if(!p)return;
+// Warm the existing rump pigment near the tail attachment.
+function finishBrokenCoat(mesh){
+  if(thinCoat())return;
+  const g=mesh.geometry=mesh.geometry.clone(),{position:p,color:c}=g.attributes;
+  if(!c)return;
   const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
-  const body=name==='body';
   for(let i=0;i<p.count;i++){
-    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-    if(body){
-      const w=(1-smooth(-4,0,x))*smooth(24,31,y);
-      const wave=w*.55*Math.sin(x*1.1+z*.6)*Math.cos(z*.85-y*.45);
-      const hair=uv&&uv.getX(i)<.8 ? w*uv.getY(i)**2*1.25:0;
-      p.setXYZ(i,x-wave*.4-hair*.8,y+wave-hair*.25,z+Math.sign(z)*(wave*.65+hair*.25));
-      const tan=(1-smooth(-22,-15,x))*smooth(25,30,y)*(1-smooth(2,6,Math.abs(z)))*.65;
-      if(c&&c.getX(i)>.25&&tan>0)c.setXYZ(i,c.getX(i)*(1-tan)+.40*tan,c.getY(i)*(1-tan)+.23*tan,c.getZ(i)*(1-tan)+.12*tan);
-    }
+    const t=(1-smooth(-22,-15,p.getX(i)))*smooth(25,30,p.getY(i))*(1-smooth(2,6,Math.abs(p.getZ(i))))*.65;
+    if(c.getX(i)>.25&&t>0)c.setXYZ(i,c.getX(i)*(1-t)+.40*t,c.getY(i)*(1-t)+.23*t,c.getZ(i)*(1-t)+.12*t);
   }
-  p.needsUpdate=true;g.computeBoundingSphere();
+  c.needsUpdate=true;
 }
 
 // Surface-rooted locks on the rear of the legs and rump. Keep the sole and
@@ -47,7 +37,7 @@ function coatLocks(T,mesh,name,sara){
     const avg=(a,k)=>ids.reduce((v,i)=>v+a[k](i),0)/3;
     const x=avg(p,'getX'),y=avg(p,'getY'),z=avg(p,'getZ');
     if(avg(c,'getX')<.35)continue;
-    if(body ? x<0&&x> -23&&y>16&&(x< -7||y>30) : y> -15.5&&y< -3&&x<.7)
+    if(body ? x<0&&x> -23&&y>16&&(x< -7||y>30) : y> -15.5&&y< -8&&x<.7)
       {faces.push(ids);if(body&&y>30)upper.push(ids);}
     else if(!body&&y> -16&&y< -11&&Math.abs(z)>1.3) paws.push(ids);
   }
@@ -81,12 +71,13 @@ function coatLocks(T,mesh,name,sara){
       mid.clone().addScaledVector(side,-width*.65),mid.clone().addScaledVector(side,width*.65),
       q.clone().addScaledVector(dir,len).addScaledVector(nn,lift*.7)];
     const strandUV=[[.012,.03],[.175,.03],[.045,.49],[.145,.49],[.093,.96]];
-    points.forEach((pt,j)=>{data.position.push(...pt.toArray());data.normal.push(...nn.toArray());
+    points.forEach((pt,j)=>{if(!body)pt.y=Math.max(-14.5,pt.y);data.position.push(...pt.toArray());data.normal.push(...nn.toArray());
       data.color.push(...col.clone().multiplyScalar(j<2?.82:j<4?.94:1).toArray());data.uv.push(...strandUV[j]);});
     indices.push(base,base+1,base+3,base,base+3,base+2,base+2,base+3,base+4);base+=5;
   }
   const out=new T.BufferGeometry();
   for(const key of Object.keys(data))out.setAttribute(key,new T.Float32BufferAttribute(data[key],key==='uv'?2:3));
+  out.userData.skinCount=p.count;
   out.setIndex(indices);out.computeBoundingSphere();mesh.geometry=out;
 }
 
@@ -101,6 +92,53 @@ function deepenTan(mesh) {
     const t = Math.min(1, Math.max(0, (1 - b / r - .12) / .3));
     if (t) color.setXYZ(i, r * (1 - .08 * t), gr * (1 - .22 * t), b * (1 - .34 * t));
   }
+}
+
+// The rounded top of each leg stood proud of the flank, like a peg stuck on. Tuck it into the body.
+export function tuckLegTop(geometry,side){
+  const a=geometry.attributes.position.array;
+  for(let i=0;i<a.length;i+=3){
+    const t=Math.min(1,Math.max(0,(a[i+1]+9)/12)),top=t*t*(3-2*t);
+    if(top){a[i]*=1-.42*top;a[i+2]-=side*4.2*top;}
+  }
+}
+
+export function bindPlume(T,tail,holder){
+  tail.userData.resetPlume=()=>{holder.quaternion.identity();holder.position.set(0,0,0);};
+  tail.userData.posePlume=(side,curl,round,home,lowest,root)=>{
+    if(curl+round<=.001){holder.userData.twist=null;return;}
+    turnPlume(T,tail,holder,side,Math.max(curl,round),home,round/(curl+round));
+    const gap=root.matrixWorld.elements[13]+.1-lowest(tail);
+    if(gap>0){
+      const e=tail.matrixWorld.clone().invert().elements;
+      holder.position.x+=e[4]*gap;holder.position.y+=e[5]*gap;holder.position.z+=e[6]*gap;
+    }
+  };
+}
+
+// Turn the plume around its attachment so it lies along the outside of the flank.
+function turnPlume(T,tail,holder,side,weight,home,round){
+  const q=tail.quaternion,dir=new T.Vector3(2,17,2).normalize().applyQuaternion(q);
+  const down=new T.Vector3(0,-1,0).applyQuaternion(tail.parent.quaternion.clone().invert());
+  const out=new T.Vector3(-1,-.55*round,side*.65).addScaledVector(down,1.58-1.23*round).normalize();
+  const turn=new T.Quaternion().setFromUnitVectors(dir,out);
+  const bend=new T.Vector3(-1,0,0).applyQuaternion(q).applyQuaternion(turn);
+  const aim=new T.Vector3(-.35,0,side);
+  bend.addScaledVector(out,-bend.dot(out)).normalize();
+  aim.addScaledVector(out,-aim.dot(out)).normalize();
+  let twist=Math.atan2(out.dot(bend.clone().cross(aim)),bend.dot(aim));
+  const last=holder.userData.twist;
+  if(last!=null)twist+=Math.round((last-twist)/(2*Math.PI))*2*Math.PI;
+  holder.userData.twist=twist;
+  turn.slerp(new T.Quaternion(),1-weight);
+  const axis=dir.clone().applyQuaternion(turn);
+  turn.premultiply(new T.Quaternion().setFromAxisAngle(axis,twist*weight*weight));
+  holder.quaternion.copy(q).invert().multiply(turn).multiply(q);
+  const pivot=new T.Vector3(1.5,-1,0).multiply(holder.scale);
+  const base=pivot.clone().applyQuaternion(q).add(tail.position);
+  const anchor=home.clone().add(new T.Vector3(3,-2,0));
+  base.lerp(anchor,weight).sub(tail.position).applyQuaternion(q.clone().invert());
+  holder.position.copy(base).sub(pivot.applyQuaternion(holder.quaternion));
 }
 
 // Sweep the sculpted plume gently toward its trailing edge. A spatial field

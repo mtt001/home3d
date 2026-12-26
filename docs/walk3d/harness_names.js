@@ -1,4 +1,4 @@
-// Centimetres in each v3 sculpt's unscaled body space. The backing bridges
+// Centimetres in each sculpt's unscaled body space. The backing bridges
 // the two webbing bands, rising slightly over the shoulder at the front.
 const profiles=[
   [[11,11,11.35,11.78,11.84],[10.7,10.8,11.1,11.53,11.62],[9.5,9.65,10.1,10.8,11.03]],
@@ -60,7 +60,7 @@ export function harnessNames(T,scene,dogs,map=nameMap(T)){
     if(!enabled)return;
     for(let k=0;k<2;k++){
       const dog=dogs[k],{start,end}=ranges[k];
-      if(!holders[k]&&dog.userData.sculpt==='assets/dogs/'+(k?'sara':'maji')+'-sculpt-v3.glb')
+      if(!holders[k]&&new RegExp('^assets/dogs/'+(k?'sara':'maji')+'-sculpt-v[0-9]+\\.glb$').test(dog.userData.sculpt||''))
         holders[k]=dog.getObjectByName('sculpt-body');
       const holder=dog.visible&&holders[k];
       if(holder){holder.updateWorldMatrix(true,false);mesh.visible=true;}

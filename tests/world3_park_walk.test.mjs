@@ -2491,3 +2491,23 @@ test('WORLD3 curb jaw and tilt release to the original rig before fetch',{skip:!
     }
   }
 });
+
+test('sculpt attachments accept current and future versions and reject unrelated assets',{skip:!threePath},async()=>{
+  const T=await import(threePath);
+  const {harnessNames}=await import('../docs/walk3d/harness_names.js');
+  const scene=new T.Scene(),dogs=[new T.Group(),new T.Group()];
+  for(const [i,d] of dogs.entries()){
+    d.userData.sculpt='assets/dogs/'+(i?'sara':'maji')+'-sculpt-v5.glb';
+    const body=new T.Group();body.name='sculpt-body';body.position.x=10;d.add(body);
+    const tip=new T.Vector3();
+    attachSwivel(d,tip);
+    assert.equal(tip.x,14.6);
+    d.userData.sculpt='assets/dogs/unrelated-sculpt-v5.glb';
+    const fallback=new T.Vector3(1,2,3);attachSwivel(d,fallback);
+    assert.equal(fallback.x,1);
+    d.userData.sculpt='assets/dogs/'+(i?'sara':'maji')+'-sculpt-v12.glb';
+  }
+  const update=harnessNames(T,scene,dogs,new T.Texture());
+  update(true);
+  assert.ok(scene.getObjectByName('Harness names').visible);
+});

@@ -583,27 +583,27 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // Lowest world point of a part. Each geometry is cut into short runs of vertices with their own
   // bounds; a run that cannot go below the minimum so far is skipped. The result is the same.
   const RUN=48,bounds=new WeakMap();
-  const boundsOf=attribute=>{
+  const boundsOf=(attribute,count=attribute.count)=>{
     let got=bounds.get(attribute);
     if(got&&got.version===attribute.version&&got.array===attribute.array)return got;
-    const p=attribute.array,runs=Math.ceil(p.length/3/RUN),box=new Float64Array(runs*6);
+    const p=attribute.array,runs=Math.ceil(count/RUN),box=new Float64Array(runs*6);
     for(let r=0;r<runs;r++){
       const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
-      for(let i=r*RUN*3,end=Math.min(p.length,(r+1)*RUN*3);i<end;i++){const k=i%3;if(p[i]<lo[k])lo[k]=p[i];if(p[i]>hi[k])hi[k]=p[i];}
+      for(let i=r*RUN*3,end=Math.min(count*3,(r+1)*RUN*3);i<end;i++){const k=i%3;if(p[i]<lo[k])lo[k]=p[i];if(p[i]>hi[k])hi[k]=p[i];}
       for(let k=0;k<3;k++){box[r*6+k]=(lo[k]+hi[k])/2;box[r*6+3+k]=(hi[k]-lo[k])/2;}
     }
-    got={version:attribute.version,array:p,box,runs,first:0};bounds.set(attribute,got);return got;
+    got={version:attribute.version,array:p,box,runs,count,first:0};bounds.set(attribute,got);return got;
   };
   const minLegY=hip=>{
     hip.updateWorldMatrix(true,true);let min=Infinity;
     hip.traverse(mesh=>{if(!mesh.isMesh||!mesh.layers.mask||mesh.userData.dogDetail)return;
-      const attribute=mesh.geometry.attributes.position,p=attribute.array,e=mesh.matrixWorld.elements,got=boundsOf(attribute),box=got.box;
+      const attribute=mesh.geometry.attributes.position,p=attribute.array,e=mesh.matrixWorld.elements,got=boundsOf(attribute,mesh.geometry.userData.skinCount),box=got.box;
       const x=e[1],y=e[5],z=e[9],t=e[13],ax=Math.abs(x),ay=Math.abs(y),az=Math.abs(z);
       // The run that held the minimum last time goes first, so most others are skipped.
       for(let n=-1;n<got.runs;n++){
         const r=n<0?got.first:n,o=r*6;
         if(n===got.first||box[o]*x+box[o+1]*y+box[o+2]*z+t-box[o+3]*ax-box[o+4]*ay-box[o+5]*az>=min)continue;
-        for(let i=r*RUN*3,end=Math.min(p.length,(r+1)*RUN*3);i<end;i+=3){
+        for(let i=r*RUN*3,end=Math.min(got.count*3,(r+1)*RUN*3);i<end;i+=3){
           const v=p[i]*x+p[i+1]*y+p[i+2]*z+t;if(v<min){min=v;got.first=r;}}
       }});
     return min;
@@ -778,7 +778,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         if(up>0){
           // Just inside the skin, so the two surfaces never fight; eased in above mid height.
           const r=Math.hypot(up,v.z),at=clamp(Math.atan2(v.z,up)/STEP+6,0,12),j=Math.min(11,Math.floor(at));
-          const limit=.93*(row.radius[j]+(row.radius[j+1]-row.radius[j])*(at-j));
+          const limit=(.82-(isSara?.1*(1-smoothstep(-18,-12,v.x)):0))*(row.radius[j]+(row.radius[j+1]-row.radius[j])*(at-j));
           if(limit&&r>limit){const k=1-(1-limit/r)*w*smoothstep(0,3,up);v.y=row.mid+up*k;v.z*=k;}
         }
         v.applyMatrix4(back);
@@ -892,7 +892,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     return out;
   };
   const cycleOut={x:0,lift:0,swing:0};
-  const tailRest=tail.position.y,tailHome=tail.position.clone();
+  const tailHome=tail.position.clone();
   const express=expression(isSara);
   let streetLook=0,pairLean=0,pairYaw=0,pairPitch=0,pivotWeight=0,pivotAngle=0,stepTurn=0;
   // Bound steps onto stair treads.
@@ -1019,7 +1019,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }));
     if(pose.wake==null)wakePose=null;
     sofaDt=dt;
-    tail.position.copy(tailHome);tail.position.y=tailRest;
+    tail.position.copy(tailHome);
+    tail.userData.resetPlume?.();
     const {confidence,tilt:listenTilt,roll,reach:scratch}=express(dt,pose);
     const nest=pose.activity==='nest';
     const asked=['walk','rest','sit','down','stretch','eat','chase','idle','stand','sniff'].includes(pose.state)?pose.state:'stand';
@@ -1832,8 +1833,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           for(let k=0;k<p.length;k+=3)hi=Math.max(hi,p[k]*e[1]+p[k+1]*e[5]+p[k+2]*e[9]+e[13]);});
         if(hi<bestTop){bestTop=hi;best=a;}
       }
-      tail.rotation.y=best*lie;tail.updateWorldMatrix(false,true);
-      settle(tail);
+      tail.rotation.y=best*lie;if(!tail.userData.posePlume)settle(tail);
     }
     if(state==='sit'||state==='down'||state==='rest'){
       // The tail laid on the floor beside a seated or lying dog must not sink into it.
@@ -1934,6 +1934,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(pose.calledDrop||!coordinatedRecall&&(pose.sofa||pose.jump||pose.feet))coordinatedRelease=coordinatedRecall?.3:.5;
     else coordinatedRelease=Math.max(0,coordinatedRelease-dt);
     if(pose.calledDrop||coordinatedPose||!coordinatedRecall&&(pose.surface||pose.jump||pose.feet))advanceCoordinatedPose(pose,dt);
+    tail.userData.posePlume?.(side,curl,round,tailHome,minLegY,root);
   };
   // Advance the skeleton along a shared arc.
   const contactCache=new WeakMap();
@@ -2471,14 +2472,10 @@ function attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs
       if(limb&&holder.children[0]?.geometry){
         const mesh=holder.children[0],geometry=mesh.geometry.clone();
         mesh.geometry=geometry;
-        // The rounded top of each leg stood proud of the flank, like a peg stuck on. Tuck it into the body.
-        const a=geometry.attributes.position.array,side=Math.sign(limb.hip.position.z);
-        for(let i=0;i<a.length;i+=3){
-          const t=Math.min(1,Math.max(0,(a[i+1]+5)/8)),top=t*t*(3-2*t);
-          if(top){a[i]*=1-.22*top;a[i+2]-=side*2.4*top;}
-        }
+        looks?.tuckLegTop?.(geometry,Math.sign(limb.hip.position.z));
         limb.skin={geometry,swing:mesh.userData.swing={value:0},rest:geometry.attributes.position.array.slice(),last:0};
       }
+      if(name==='tail')looks?.bindPlume?.(THREE,tail,holder);
       holder.scale.copy(s); parts.push([parent, holder]);
     }
     for (const [parent, holder] of parts) parent.add(holder);
