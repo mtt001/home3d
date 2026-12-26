@@ -934,7 +934,7 @@ export function makeDogBrain(model, items, options={}) {
   function playMove(id,point,speed=110,token={}){
     const a=playCommand(id),target=point&&(point.entry?point:playPoint(point));
     if(!a||!target||!setRoute(a,target,'chase',null,target.entry&&bowlPath(a,target)))return false;
-    if(expressive&&a.speed<1)a.launchPrep=.16;
+    if(expressive&&a.speed<1)a.launchPrep=.12;
     a.play=token;a.speedTarget=speed;return true;
   }
   // `token`: a caller that sent her with its own token keeps it, so its playEnd still finds her.
@@ -1575,7 +1575,7 @@ export function makeDogBrain(model, items, options={}) {
         // Ease into acceleration and round off the turn without changing
         // waypoints or advancing phase independently of actual travel.
         if(expressive&&a.launchPrep>0){
-          pose.prep=Math.sin(Math.PI*Math.min(1,(.16-a.launchPrep+dt)/.16))**2;
+          pose.prep=Math.sin(Math.PI*Math.min(1,(.12-a.launchPrep+dt)/.12))**2;
           a.launchPrep=Math.max(0,a.launchPrep-dt);a.speed=0;a.acceleration=0;
         }else if(expressive){
           const want=(a.speedTarget-a.speed)*3.2;
