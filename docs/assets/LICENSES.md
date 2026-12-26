@@ -96,8 +96,8 @@ Original painted skin washes for the owner's avatar, approved for public display
 
 ## Meshopt derivatives · 2026-12-20
 
-`avatar.opt.glb` derives from the CC0 avatar above. The four
-`dogs/{maji,sara}-sculpt-v{2,3}.opt.glb` files derive from the corresponding
+`avatar.opt.glb` derives from the CC0 avatar above. The eight
+`dogs/{maji,sara}-sculpt-v{2,3,4,5}.opt.glb` files derive from the corresponding
 original Home3D dog sculptures. No new artwork or images. Rebuild with
 `npm ci --prefix tools/pack && node tools/pack/build.mjs` and verify with
 `node tools/pack/build.mjs --check` (byte equality and Three r160 decode).
@@ -127,7 +127,7 @@ photographs or new external assets.
 ## iPad transfer variants (2026-12-20)
 
 `assets/packed/*.bin` are lossless gzip wrappers of the three existing Meshopt
-models above (CC0 avatar and original 瑪吉 / 莎拉 v3). See `packed_models.js`
+models above (CC0 avatar and original 瑪吉 / 莎拉 v5). See `packed_models.js`
 for the exact source mapping. Regenerate with `node tools/pack_ipad.mjs`.
 No additional geometry, photos or textures.
 ### WORLD3 · Walk3D park approach

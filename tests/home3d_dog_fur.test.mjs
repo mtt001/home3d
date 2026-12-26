@@ -18,7 +18,7 @@ const three=process.env.THREE_MODULE||process.env.HOME3D_THREE_MODULE;
 for(const dog of ['maji','sara'])test(dog+' sculpt carries its own hair, sheds it on a slow device and dries after shaking',{skip:!three},async()=>{
   const T=await import(three);
   const {GLTFLoader}=await import(new URL('../examples/jsm/loaders/GLTFLoader.js',pathToFileURL(three)));
-  const bytes=readFileSync(new URL('../docs/assets/dogs/'+dog+'-sculpt-v4.glb',import.meta.url));
+  const bytes=readFileSync(new URL('../docs/assets/dogs/'+dog+'-sculpt-v5.glb',import.meta.url));
   const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer,'');
   const root=new T.Group();
   for(const name of ['body','tail','head','front-near-hip']){

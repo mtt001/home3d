@@ -8,7 +8,7 @@ const three=process.env.THREE_MODULE||process.env.HOME3D_THREE_MODULE;
 for(const dog of ['maji','sara'])test(dog+' refined face stays finite and unchanged at rest and during repeated expressions',{skip:!three},async()=>{
   const T=await import(three);
   const {GLTFLoader}=await import(new URL('../examples/jsm/loaders/GLTFLoader.js',pathToFileURL(three)));
-  const bytes=readFileSync(new URL('../docs/assets/dogs/'+dog+'-sculpt-v4.glb',import.meta.url));
+  const bytes=readFileSync(new URL('../docs/assets/dogs/'+dog+'-sculpt-v5.glb',import.meta.url));
   const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer,'');
   const mesh=scene.getObjectByName('head');
   refineFace(T,mesh,dog==='sara');
