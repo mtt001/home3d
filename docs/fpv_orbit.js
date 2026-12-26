@@ -3,7 +3,8 @@ const MIN_SCALE = 0.5;
 const MAX_SCALE = 2.4;
 const MAX_PITCH = .73;
 
-export function createOrbit({canvas, enabled = () => true, onTap}) {
+// rate: scene cm under one screen pixel at the thing looked at, so a pan keeps it under the fingers.
+export function createOrbit({canvas, enabled = () => true, onTap, rate}) {
   // panX / panY: two-finger pan in cm (camera-right, world-up), owner 12/21.
   // scale is his hand on the camera now. kept is the zoom remembered from earlier visits: only the plain
   // follow view uses it, or one old pinch would switch every directed view off for good.
@@ -69,7 +70,7 @@ export function createOrbit({canvas, enabled = () => true, onTap}) {
     /** The remembered zoom, 1 for none. */
     keep(value) { state.kept = Number.isFinite(value) && value > 0 ? clamp(value, MIN_SCALE, MAX_SCALE) : 1; },
     get total() { return clamp(state.kept * state.scale, MIN_SCALE, MAX_SCALE); },
-    pan(dx, dy) { const k = 0.9 / orbit.total; state.panX = clamp(state.panX - dx * k, -300, 300); state.panY = clamp(state.panY + dy * k, -80, 220); }, zoom(factor) { if (Number.isFinite(factor) && factor > 0) state.scale = clamp(state.scale * factor, MIN_SCALE, MAX_SCALE); }};
+    pan(dx, dy) { const cm = rate?.(), k = cm > 0 && cm < Infinity ? clamp(cm, .1, 2) : 0.9 / orbit.total; state.panX = clamp(state.panX - dx * k, -300, 300); state.panY = clamp(state.panY + dy * k, -80, 220); }, zoom(factor) { if (Number.isFinite(factor) && factor > 0) state.scale = clamp(state.scale * factor, MIN_SCALE, MAX_SCALE); }};
   return orbit;
 }
 

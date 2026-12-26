@@ -79,6 +79,35 @@ export function installRest(stage,dock){
         editing:stage.querySelector('#selTools:not([hidden])')}))stage.dataset.rest='';
     },4800);
   };
+  // Safari takes a touch that makes hidden controls appear for a hover and sends no click, so the first
+  // tap on a faded bar was lost (seen on an iPad, 12/26). That one tap is clicked here instead.
+  let tap=null,due=null,clicked=null;
+  window.addEventListener('pointerdown',e=>{
+    const button=e.pointerType==='touch'&&e.isPrimary&&(stage.hasAttribute('data-rest')||stage.classList.contains('fpv-hud-sleep'))
+      &&stage.contains(e.target)&&e.target.closest('button');
+    tap=button?{button,id:e.pointerId,x:e.clientX,y:e.clientY}:null;
+  },true);
+  window.addEventListener('pointercancel',()=>{tap=null;},true);
+  window.addEventListener('pointerup',e=>{
+    const t=tap;tap=null;
+    if(t?.id!==e.pointerId||Math.hypot(e.clientX-t.x,e.clientY-t.y)>12
+      ||!t.button.contains(document.elementFromPoint(e.clientX,e.clientY)))return;
+    // Wait for the button's own handler: many act on the lift itself and prevent the default.
+    due=t.button;
+    setTimeout(()=>{
+      if(due!==t.button)return;
+      due=null;
+      if(!e.defaultPrevented){clicked={button:t.button,at:performance.now()};t.button.click();}
+    });
+  },true);
+  // The browser may still send its own.
+  window.addEventListener('click',e=>{
+    if(!e.isTrusted)return;
+    due=null;
+    if(!clicked)return;
+    const same=clicked.button.contains(e.target)&&performance.now()-clicked.at<700;clicked=null;
+    if(same){e.preventDefault();e.stopImmediatePropagation();}
+  },true);
   // A sleeping sheet must not turn the first touch into a furniture edit.
   window.addEventListener('pointerdown',e=>{
     if(stage.hasAttribute('data-rest')&&stage.contains(e.target)){

@@ -158,7 +158,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const reducedMotion={get matches(){return systemMotion.matches||host.hasAttribute('data-reduce');}};
   const mobileStageStyle = document.createElement('style');
   mobileStageStyle.textContent = touchCSS(`@media (any-pointer:coarse) {
-    .fpv-stage-touch-fullscreen { position:fixed !important; inset:0 !important; width:100% !important; height:100vh !important; height:100dvh !important; z-index:60 !important; box-sizing:border-box !important; }
+    .fpv-stage-touch-fullscreen { position:fixed !important; inset:0 !important; width:100% !important; height:100vh !important; height:100dvh !important; z-index:60 !important; box-sizing:border-box !important;
+      background:#e7dfd3; box-shadow:0 0 0 100vmax #e7dfd3; }
     .fpv-stage-touch-fullscreen > canvas { display:block; width:100% !important; height:100% !important; }
     .world-entry-action { left:max(12px,env(safe-area-inset-left)) !important; top:clamp(155px,38vh,340px) !important;
       bottom:auto !important; transform:none !important; max-width:min(46vw,230px); touch-action:manipulation; }
@@ -237,7 +238,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     miniMap.setRoute?.([]); events.manual(); moveToScreen(x, y);
   }
   const orbitEnabled = () => active && events?.avatarEnabled() && !cardboard?.isActive();
-  const orbit = createOrbit({canvas,enabled:orbitEnabled,onTap:tapScene});
+  const orbit = createOrbit({canvas,enabled:orbitEnabled,onTap:tapScene,
+    rate:()=>2*camera.position.distanceTo(shownAim)*Math.tan(camera.fov*Math.PI/360)/camera.zoom/canvas.clientHeight});
   const orbitBar = orbitButtons(host,orbit,orbitEnabled);
   const cameraWalls = [...M.walls, ...M.openings.filter(o=>['window','pier','tvwall'].includes(o.type))];
   let poseKey = '', lifeLook = 0, washPin = null, washAsked = false;

@@ -168,3 +168,10 @@ test('a two-finger pan moves by the zoom that is actually shown, which stops at 
   assert.equal(orbit.total,2.4);
   assert.ok(Math.abs(orbit.state.panX-48*.9/2.4)<1e-9,String(orbit.state.panX));
 });
+test('a pan keeps what he looks at under the fingers, near or far (iPad 12/26)',()=>{
+  let cm=.35;const orbit=createOrbit({canvas:new Canvas(),rate:()=>cm});
+  orbit.pan(-100,40);assert.ok(Math.abs(orbit.state.panX-35)<1e-9);assert.ok(Math.abs(orbit.state.panY-14)<1e-9);
+  orbit.reset();orbit.zoom(2);orbit.pan(-100,0);
+  assert.ok(Math.abs(orbit.state.panX-35)<1e-9,'the distance already holds the zoom');
+  for(const none of [NaN,0,Infinity]){orbit.reset();cm=none;orbit.pan(-100,0);assert.equal(orbit.state.panX,90);}
+});
