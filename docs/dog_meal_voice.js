@@ -19,20 +19,24 @@ export function mealVoicePhase(owner, dog) {
 }
 
 export function createMealVoice(emit) {
-  let phase = null, elapsed = 0, lastSound = -Infinity, sounded = false, count = 0;
+  let phase = null, elapsed = 0, lastSound = -Infinity, count = 0, absent = 0;
+  const gaps = [8, 15, 25];
   return (dt, owner, dog) => {
     elapsed += Math.max(0, dt);
     const current = mealVoicePhase(owner, dog);
     if (current !== phase) {
       phase = current;
-      sounded = false;
       emit({kind:'stop'});
     }
-    if (!phase || elapsed - lastSound < 8) return;
-    // A new bout begins softly. Only continued preparation permits a bark.
-    const kind = phase === 'preparing' && sounded ? 'hungry' : 'whine';
-    emit({kind, double: kind === 'hungry' && count++ % 3 === 2});
-    sounded = true;
+    if (!phase) {
+      absent += Math.max(0, dt);
+      if (absent >= 60) count = 0;
+      return;
+    }
+    absent = 0;
+    if (count >= 4 || elapsed - lastSound < (count ? gaps[count-1] : 8)) return;
+    emit({kind: count === 3 ? 'hungry' : 'whine', double:false});
+    count++;
     lastSound = elapsed;
   };
 }

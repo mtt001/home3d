@@ -227,13 +227,14 @@ function framing(point,yaw,clip,dislike) {
 
 export function createFormView() {
   let mode='auto', side=0, blend=0, angle=0, turning=0, flat=0, ahead=0;
-  let arc=0, split=0, high=0, chosen='';
+  let arc=0, split=0, high=0, chosen='', slowWide=0;
+  let orbitWas=null, heldOn='';
   // The furniture correction: chosen, then eased twice so it starts and ends gently.
   const none=()=>({turn:0,reach:1,rise:0});
   let goal=none(), mid=none(), now=none();
   function reset(){
-    side=blend=flat=ahead=split=high=0;
-    chosen=''; goal=none(); mid=none(); now=none();
+    side=blend=flat=ahead=split=high=slowWide=0;
+    chosen=''; goal=none(); mid=none(); now=none(); orbitWas=null; heldOn='';
   }
   function setMode(value) {
     if (['auto','side','coach','front','follow'].includes(value)) mode=value;
@@ -287,27 +288,30 @@ export function createFormView() {
   }
   function frame(normal, {state,dt,point,yaw,orbit,clip,dislike,aspect=4/3,still=false,
       boxes,origin,dogs,tan=Math.tan(73*Math.PI/360)}) {
-    // A wall-shortened automatic orbit can miss the entire floor pose.
-    // Always yield to an explicit orbit, pan or zoom.
     const steered=!!orbit&&(orbit.yaw||orbit.pitch||orbit.panX||orbit.panY||orbit.scale!==1);
     const low=state?.pose?.hands?.some(h=>h.floor>0);
-    // A boom that is short only by the zoom the viewer chose earlier (orbit.kept) is their choice too.
     const cramped=low && !steered && Math.hypot(normal.dx,normal.dz)*Math.max(1,orbit?.kept??1)<260;
     const active=!!state?.active && (mode!=='follow'||cramped);
     if (!active && !blend) return normal;
-    const elapsed=Math.max(0,Math.min(.1,dt));
+    // Once the viewer drags, pinches or pans, every easing stops where it is,
+    // until the automatic view is asked for again or the move changes.
+    const key=state?.move+':'+mode, orbitNow=String([orbit?.yaw,orbit?.pitch,orbit?.panX,orbit?.panY,orbit?.scale]);
+    if (!steered) heldOn=''; else if (orbitWas!==null && orbitNow!==orbitWas) heldOn=key;
+    orbitWas=orbitNow;
+    const held=!!state?.active && heldOn===key;
+    if (held) still=false;
+    const elapsed=held?0:Math.max(0,Math.min(.1,dt));
+    // Half-speed demonstrations leave room above the head and below the shoes.
+    // The wide shot only starts or ends while the viewer is not steering.
+    if (!steered) slowWide=mix(slowWide,Number(state?.playback?.rate===.5 && mode==='auto'),still?1:1-Math.exp(-elapsed*4));
     const pose=state?.pose, f=forwardOf(yaw);
     const original=Math.atan2(normal.dx,normal.dz);
     const fresh=!side && active;
     if (fresh) side=framing(point,yaw,clip,dislike);
-    // Choose again only when the move or view changes, and never while the
-    // viewer has moved the camera: their adjustment stays on the same shot.
-    const key=state?.move+':'+mode;
     if (active && boxes && state.move && key!==chosen && !steered) {
       const found=choose({point,yaw,orbit,clip,aspect,origin,boxes:boxes(),dogs,tan},state.move,
         fresh?[side,-side]:[side]);
       chosen=key; side=found.side; goal={turn:found.turn,reach:found.reach,rise:found.rise};
-      // Nothing is on screen yet: the way in eases by itself.
       if (fresh) { mid={...goal}; now={...goal}; }
     }
     if (fresh) {
@@ -318,15 +322,8 @@ export function createFormView() {
     for (const k of ['turn','reach','rise']) { mid[k]=mix(mid[k],goal[k],follow); now[k]=mix(now[k],mid[k],follow); }
     const rise=still?1:1-Math.exp(-elapsed*4);
     if (active) {
-      // Use the hands' support, not the rep phase, so breathing and
-      // repeated bends of the knees never pump the lens up and down.
       const floor=state.move==='yoFloor'? .4 : pose.hands.some(h=>h.floor>0) ? limit01((pose.pf+11)/82) : 0;
       flat=mix(flat,floor,rise);
-      // The long split stance advances one shoe 70 cm. Reserve space for
-      // its toe above the action bar, even on short landscape viewports.
-      // Keep the lens steady through the hold, breath and change of side.
-      // See the shoulder travel from near eye level. Never follow the
-      // individual roll up and down or override the free follow camera.
       high=mix(high, state.move==='shoulderRoll' ? 1 : 0, still ? 1 : 1-Math.exp(-elapsed*2.7));
       const longStep=state.move==='hipFront';
       const room=longStep ? (mode==='front' ? 61 : 37) : state.move==='lunge' ? 29 : state.move==='heelDig' ? 20 : 8;
@@ -335,7 +332,6 @@ export function createFormView() {
       ahead=mix(ahead,depth,rise);
       const profileAngle=profile.has(state.move)?1.69:frontal.has(state.move)?2.70:2.10;
       const want=mode==='side'?Math.PI/2:mode==='coach'?3*Math.PI/4:mode==='front'?Math.PI:mix(profileAngle,1.59,floor);
-      // Eased twice: a new move never starts the lens at full speed.
       const sweep=still?1:1-Math.exp(-elapsed*3.5);
       turning=mix(turning,side*want,sweep);
       angle=mix(angle,turning,sweep);
@@ -343,11 +339,7 @@ export function createFormView() {
     blend=still?Number(active):limit01(blend+elapsed*(active?1/1.55:-1/1.55));
     if (!blend) {reset();return normal;}
     const weight=ease(blend);
-    // Orbit along the arc. Linearly interpolating camera positions can
-    // fly the lens straight through the head when the two views oppose.
     const bearing=angle-yaw-orbit.yaw;
-    // Retain the direction across the ±π boundary during a transition.
-    // At full weight, pick the shortest path for the next return.
     const difference=bearing-original;
     if (blend===1) arc=shortest(difference);
     else arc+=shortest(difference-arc);
@@ -356,7 +348,7 @@ export function createFormView() {
     const tz=mix(normal.targetZ,f.y*ahead,weight);
     const targetY=mix(normal.targetY,mix(91-9*split,34,flat),weight);
     const eye=boom({point,yaw,orbit,clip,aspect},{a,tx,tz,targetY,flat,high,
-      reach:mix(1,now.reach,weight),rise:now.rise,normal,weight});
+      reach:mix(1,now.reach*(1+.12*slowWide),weight),rise:now.rise,normal,weight});
     const {dx,dz}=eye, y=mix(normal.y,eye.y,weight);
     return {dx,dz,y,targetX:tx,targetY,targetZ:tz};
   }

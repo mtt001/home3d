@@ -15,13 +15,12 @@ test('global cooldown survives interruptions and repeats, with a soft start',()=
   tick(2,null,dog); tick(.1,feed,dog);
   tick(5.7,feed,dog);
   assert.deepEqual(sounds(),['whine']);
-  tick(.2,feed,dog);
-  assert.deepEqual(sounds(),['whine','whine']);
-  tick(8,feed,dog);
-  assert.deepEqual(sounds(),['whine','whine','hungry']);
-  tick(8,{...feed,t:11},dog);
-  assert.deepEqual(sounds(),['whine','whine','hungry','whine']);
-  tick(8,{...feed,t:11},dog);
+  tick(.1,feed,dog);
+  tick(15.01,feed,dog);
+  tick(25.01,{...feed,t:11},dog);
+  tick(40,{...feed,t:11},dog);
+  assert.deepEqual(sounds(),['whine','whine','whine','hungry']);
+  tick(61,null,dog);tick(.1,feed,dog);
   assert.equal(sounds().at(-1),'whine');
   for(const d of [{...dog,interrupted:true},{...dog,state:'eat'}, {...dog,visible:false},{...dog,id:'狗-2'}])
     assert.equal(mealVoicePhase(feed,d),null);

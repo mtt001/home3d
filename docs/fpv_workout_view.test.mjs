@@ -138,3 +138,61 @@ test('a boom short by the remembered zoom is the viewer’s choice; the room’s
   for(const [dz,kept] of [[-250,1.2],[-145,2]]){const v=view(dz,kept);assert.deepEqual(v.to,v.from,dz+' at '+kept);}
   for(const [dz,kept] of [[-145,1],[-100,1.2],[-145,.8]]){const v=view(dz,kept);assert.notDeepEqual(v.to,v.from,dz+' at '+kept);}
 });
+
+test('half-speed auto shot widens gently and returns to the normal workout shot',()=>{
+  const view=createFormView(), state={...move('squat'),playback:{rate:1}};
+  const normalShot=settle(view,'squat',{state});
+  state.playback.rate=.5;
+  const slow=settle(view,'squat',{state});
+  const distance=v=>Math.hypot(v.dx-v.targetX,v.y-v.targetY,v.dz-v.targetZ);
+  assert.ok(distance(slow)>distance(normalShot));
+  assert.equal(rate(slow,'squat',[]).out,0);
+  state.playback.rate=1;
+  const back=settle(view,'squat',{state});
+  assert.ok(Math.abs(distance(back)-distance(normalShot))<.01);
+});
+
+test('drag after pinch remains direct and 0.9 zoom-out does not crop the automatic squat',()=>{
+  const view=createFormView(), orbit={yaw:0,pitch:0,scale:1,panX:0,panY:0};
+  settle(view,'squat',{orbit});
+  orbit.scale=.9;
+  const wide=settle(view,'squat',{orbit});
+  assert.equal(rate(wide,'squat',[]).out,0);
+  let last=wide;
+  for(let i=1;i<=30;i++){
+    orbit.yaw=Math.PI*i/30;
+    const v=shoot(view,'squat',{orbit});
+    last=v;
+  }
+  const end=settle(view,'squat',{orbit});
+  assert.ok(Math.hypot(last.dx-end.dx,last.y-end.y,last.dz-end.dz)<.1);
+});
+
+test('after the viewer steers nothing eases: slow motion, speed change and a drag mid-transition',()=>{
+  const gestures=[{yaw:.4},{pitch:.2},{scale:1.3},{panX:30,panY:10}];
+  const still60=(view,id,state,orbit,label)=>{
+    const first=shoot(view,id,{state,orbit});
+    for(let i=0;i<120;i++)assert.deepEqual(shoot(view,id,{state,orbit}),first,label);
+    return first;
+  };
+  // Settled in slow motion, and 0.2 s into starting or leaving it.
+  for(const [from,to,frames] of [[.5,.5,0],[1,.5,12],[.5,1,12]]) for(const gesture of gestures){
+    const view=createFormView(), state={...move('squat'),playback:{rate:from}}, orbit={...still,panX:0,panY:0};
+    settle(view,'squat',{state,orbit});
+    state.playback.rate=to;
+    for(let i=0;i<frames;i++)shoot(view,'squat',{state,orbit});
+    Object.assign(orbit,gesture);
+    const label=JSON.stringify(gesture)+' '+from+'>'+to;
+    const left=still60(view,'squat',state,orbit,label);
+    state.playback.rate=to===.5?1:.5;
+    assert.deepEqual(still60(view,'squat',state,orbit,label+' speed'),left,label+' speed');
+  }
+  // Right after a move change, then back to the automatic view.
+  const view=createFormView(), orbit={...still};
+  settle(view,'squat',{orbit});
+  for(let i=0;i<12;i++)shoot(view,'pushup',{orbit});
+  orbit.yaw=.4;
+  still60(view,'pushup',move('pushup'),orbit,'move change');
+  const auto=settle(view,'pushup',{orbit:still}), want=settle(createFormView(),'pushup');
+  assert.ok(Math.hypot(auto.dx-want.dx,auto.y-want.y,auto.dz-want.dz)<.1);
+});

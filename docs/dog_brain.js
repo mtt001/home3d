@@ -1290,7 +1290,9 @@ export function makeDogBrain(model, items, options={}) {
     if(a.visit){
       if(a.visit.leaving&&(a.asked||a.play||a.guideRoute||a.guideTarget))a.visit.userExit=true;
       if(blocked&&agents.some(b=>b!==a&&b.visit))a.visit.quickExit=true;
-      if(a.visit.phase!=='downhill'&&!a.visit.exitChecked&&(a.visit.userExit||a.visit.quickExit)){
+      // The take-off line is already committed during a leap. Replanning
+      // its origin here would teleport the dog across the room.
+      if(!['jump','downhill'].includes(a.visit.phase)&&!a.visit.exitChecked&&(a.visit.userExit||a.visit.quickExit)){
         const v=a.visit,f=items.find(f=>f.id===v.itemId);
         v.exitChecked=true;
         if(f)v.support={x:f.x,y:f.y,w:f.w,d:f.d,angle:f.angle||0};
@@ -1665,7 +1667,8 @@ export function makeDogBrain(model, items, options={}) {
     const voiceDog = first && {...poses[first.index], visible: first.item.visible,
       mealWaiting: !!first.play?.meal && first.pathIndex >= first.path.length,
       interrupted: !!(first.asked || first.play && !first.play.life || first.guidePaused || first.guideTarget || first.guideRoute || exercise || room?.busy)};
-    mealVoice(dt, !exercise && !room?.busy ? room?.ownerActivity : null, voiceDog);
+    const quietHours=room&&(room.hour>=21||room.hour<6);
+    mealVoice(dt, !quietHours&&!exercise && !room?.busy ? room?.ownerActivity : null, voiceDog);
     if(!exercise)makeRoom(dt);
       return poses;
   }
