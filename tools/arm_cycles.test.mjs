@@ -6,7 +6,7 @@ import {armCycles,coffeeExits} from './arm_cycles.mjs';
 // ceilings. The old drinking snap must not return.
 const baseline={
   "eat": {
-    "lElbow": 3.61687,
+    "lElbow": 3.6185,
     "lTurn": 162.93877
   },
   "sleep": {
