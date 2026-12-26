@@ -21,6 +21,8 @@ const vertices=rawMesh.vertices.map(p=>{
  return {p,j:d.map(e=>e[0]),w:w.map(v=>v/sum)};
 });
 writeFileSync(out,JSON.stringify({names,vertices,faces:rawMesh.faces,toPalm:to.toArray(),inverseBinds:sk.boneInverses.map(x=>x.toArray())}));
+avatar.root.updateMatrixWorld(true);
+const baseline=sk.bones.map((b,i)=>bone('palmr').matrixWorld.clone().invert().multiply(b.matrixWorld).multiply(sk.boneInverses[i]).multiply(m.bindMatrix).multiply(from).invert());
 const hands=[];
 for(let side=0;side<2;side++){
  const frames=[];
@@ -34,7 +36,7 @@ for(let side=0;side<2;side++){
   }
   avatar.root.updateMatrixWorld(true);
   const inv=bone('palmr').matrixWorld.clone().invert();
-  const mats=sk.bones.map((b,i)=>inv.clone().multiply(b.matrixWorld).multiply(sk.boneInverses[i]).multiply(m.bindMatrix).multiply(from));
+  const mats=sk.bones.map((b,i)=>inv.clone().multiply(b.matrixWorld).multiply(sk.boneInverses[i]).multiply(m.bindMatrix).multiply(from).multiply(baseline[i]));
   frames.push(vertices.map(({p,j,w})=>{
    const q=new T.Vector3();j.forEach((i,k)=>q.addScaledVector(new T.Vector3(...p).applyMatrix4(mats[i]),w[k]));return q.toArray();
   }));
