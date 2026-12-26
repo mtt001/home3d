@@ -110,7 +110,7 @@ test('washing that would hang across his face sends the lens to another side',()
   assert.ok(operator.shot.eye.x<0,'round to the side without washing');
 });
 
-test('a held film shot decides once: an edge piece stays faded as he sways, a wall all but goes',async()=>{
+test('a held film shot decides once: an edge piece stays faded as he sways, a wall all but goes',{skip:!three&&'needs HOME3D_THREE_MODULE'},async()=>{
   const T=await import(pathToFileURL(three).href),{createSightline}=await import('./camera_occlusion.js');
   const camera=new T.PerspectiveCamera(73,4/3,1,5000);camera.position.set(0,135,0);
   const feet=new T.Vector3(0,0,300);camera.lookAt(0,100,300);camera.updateMatrixWorld();
