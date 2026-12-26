@@ -43,7 +43,7 @@ export function refineFace(T,mesh,sara){
     if(groups.get(find(a)).length>800){
       const x=(p.getX(a)+p.getX(b)+p.getX(d))/3,y=(p.getY(a)+p.getY(b)+p.getY(d))/3;
       const z=Math.abs((p.getZ(a)+p.getZ(b)+p.getZ(d))/3);
-      if(x>11.1&&y<(sara?3:1.5)&&y>-3.1&&z>2.2)muzzleFaces.push([a,b,d]);
+    if(x>11.1&&y<(sara?3:1.5)&&y>-3.1&&z>2.2)muzzleFaces.push([a,b,d]);
       if(x>6.8&&x<12.8&&z>3.1&&y> -2.8&&y<eyeY-.95)cheekFaces.push([a,b,d]);
       if(x>7.8&&x<12.7&&z>2.8&&y>eyeY+.72&&y<eyeY+3.1)browFaces.push([a,b,d]);
     }
@@ -184,7 +184,7 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
       // Keep loose cards clear of the lower lid and the mouth opening.
       const eyeY=sara?6.93:5.15;
       if(!brow&&((q.x>9.4&&Math.abs(q.z)<5.8&&q.y>eyeY-2.4)||
-        (q.x>10.8&&q.y<2.4&&Math.abs(q.z)<5.8)))continue;
+        (q.x>10.1&&q.y<2.4&&Math.abs(q.z)<6.5)))continue;
       const dir=new T.Vector3(-1,brow?.35+rand()*.55:-.6-rand()*.6,Math.sign(q.z)*(.15+rand()*.4));
       dir.addScaledVector(n,-dir.dot(n)).normalize();
       const across=new T.Vector3().crossVectors(dir,n).normalize();
@@ -213,7 +213,7 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     put([x+.025,y-h*.42,z],n,[.10,.037,.029]);
     const tongue=1-Math.min(1,Math.abs(t)*2.4);
     put([x-.015,y-h*.78,z],n,[.16+.18*tongue,.065+.07*tongue,.052+.06*tongue]);
-    put([x-.72,y-h-.55,z],n,[.48,.34,.25]);
+    put([x-.85,y-h-.75,z],n,[.32,.22,.16]);
     if(j)for(let k=0;k<4;k++){
       const a=mouthStart+(j-1)*5+k,b=mouthStart+j*5+k;
       ix.push(a,b,a+1,b,b+1,a+1);
@@ -360,7 +360,8 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
         .addScaledVector(v,.32*ay/.96).lerp(sample.normal,edge).normalize();
       const eye=[.028,.018,.012],lid=[.055,.031,.020];
       const fade=clamp((rad-.90)/.15,0,1);
-      const col=eye.map((x,i)=>(x*(1-blend)+lid[i]*blend)*(1-fade)+sample.color[i]*fade);
+      const glint=.38*Math.exp(-((ax+.27)**2+(ay-.34)**2)/.018)*(1-blend);
+      const col=eye.map((x,i)=>(x*(1-blend)+lid[i]*blend)*(1-fade)+sample.color[i]*fade+glint);
       put(point.toArray(),nn.toArray(),col);
     }
     for(let j=0;j<rings;j++)for(let k=0;k<slices;k++){
@@ -385,8 +386,24 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
       ...dark.map((c,h)=>c+(arrays.color[rim+h]*.93-c)*lid));
   }
   const moves=Float32Array.from(eyeMoves);
-  let previousBlink=0;
+  let previousBlink=0,captured=false;
+  // The coat finishing pass runs after refinement. Capture its final colours
+  // on first use so a blink returns to the same rim.
+  function captureColours(){
+    const col=mesh.geometry.attributes.color;
+    let m=0;
+    for(const e of eyeRanges)for(let j=0;j<=e.rings;j++)for(let k=0;k<=e.slices;k++){
+      const i=e.start+j*(e.slices+1)+k,r=e.start+e.rings*(e.slices+1)+k;
+      const rad=j/e.rings*1.23,out=Math.max(0,Math.min(1,(rad-.42)/.81));
+      const lid=Math.max(0,Math.min(1,out/.12)),dark=[.055,.031,.020];
+      const rgb=[col.getX(i),col.getY(i),col.getZ(i)],rim=[col.getX(r),col.getY(r),col.getZ(r)];
+      for(let h=0;h<3;h++){moves[m+4+h]=rgb[h];moves[m+7+h]=dark[h]+(rim[h]*.93-dark[h])*lid;}
+      m+=10;
+    }
+    captured=true;
+  }
   mesh.userData.eyeFlex=(blink=0)=>{
+    if(!captured)captureColours();
     const t=Math.max(0,Math.min(1,blink));
     if(Math.abs(t-previousBlink)<.001&&!(t===0&&previousBlink!==0))return;
     previousBlink=t;
