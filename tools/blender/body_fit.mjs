@@ -1,0 +1,142 @@
+// Drape his clothes over the posed CC0 body: node body_fit.mjs body.json ../../docs/body_fit_data.js
+// Every garment keeps its rings, triangles and joint weights; only the bind-pose positions move.
+import {writeFileSync} from 'node:fs';
+import {load} from '../motion_fixture.mjs';
+import {bodyRays} from './body_fit_lib.mjs';
+import {bodyFit} from '../../docs/body_fit.js';
+bodyFit.on=false;
+const [bodyFile,out]=process.argv.slice(2);
+const {avatar,THREE:T}=await load();for(let i=0;i<30;i++)avatar.update({x:0,z:0,yaw:0,visible:true,dt:1/30});
+const mesh=avatar.root.getObjectByName('outfit-baked'),at=mesh.geometry.attributes.position,B=bodyRays(bodyFile);
+const bind=i=>new T.Vector3().fromBufferAttribute(at,i).applyMatrix4(mesh.bindMatrix);
+const part=n=>mesh.userData.parts.find(p=>p.name==='outfit-'+n),clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);   // also falling, with a > b
+  return t*t*(3-2*t);};
+const at1=(keys,x)=>{let i=0;while(i<keys.length-2&&x>keys[i+1][0])i++;const [a,b]=[keys[i],keys[i+1]];return a[1]+(b[1]-a[1])*clamp((x-a[0])/(b[0]-a[0]),0,1);};
+const moved=new Map();
+const ringOf=(p,idx,r,n)=>[...Array(n).keys()].map(j=>p.vertexStart+idx(r,j));
+const mean=vs=>vs.reduce((s,v)=>s.add(v),new T.Vector3()).multiplyScalar(1/vs.length);
+
+// Blur a field of target points a little along and round the garment, so muscle reads through cloth, not as wrapping.
+function relax(field,rounds,closed){
+  for(let k=0;k<rounds;k++){
+    const next=field.map(ring=>ring.map(v=>v.clone()));
+    for(let r=0;r<field.length;r++)for(let j=0;j<field[r].length;j++){
+      const n=field[r].length,a=field[r][closed?(j+n-1)%n:Math.max(0,j-1)],b=field[r][closed?(j+1)%n:Math.min(n-1,j+1)];
+      const s=a.clone().add(b);let m=2;for(const q of [field[r-1],field[r+1]])if(q){s.add(q[j]);m++;}
+      next[r][j].lerp(s.multiplyScalar(1/m),.35);
+    }
+    for(let r=0;r<field.length;r++)for(let j=0;j<field[r].length;j++)field[r][j].copy(next[r][j]);
+  }
+}
+// Where a ray left through an opening (the armpit), the reach comes from the nearest hits on both sides.
+function patch(reach){
+  const n=reach.length;if(reach.every(h=>h===null))return null;
+  return reach.map((h,j)=>{
+    if(h!==null)return h;
+    let a=1,b=1;while(reach[(j+n*4-a)%n]===null)a++;while(reach[(j+b)%n]===null)b++;
+    return (reach[(j+n*4-a)%n]*b+reach[(j+b)%n]*a)/(a+b);
+  });
+}
+/** A tube of rings: rays from the limb's own centre, cloth `ease` cm over the skin, blended in by `follow`. */
+function tube(name,rings,sides,re,ease,follow,inner){
+  const p=part(name),hit=B.limb(re),idx=(r,j)=>r*sides+j,was=[],goal=[];
+  for(let r=0;r<rings;r++){
+    const vs=ringOf(p,idx,r,sides).map(bind),c=mean(vs);was.push(vs);
+    const dirs=vs.map(v=>v.clone().sub(c)),flat=dirs.map(d=>d.length()>1e-4?d.clone().normalize():new T.Vector3());
+    // Centre of the limb inside this ring: halfway between opposite skin points, twice.
+    const core=c.clone();
+    for(let k=0;k<3;k++){
+      const s=new T.Vector3();let n=0;
+      for(let j=0;j<sides/2;j++){
+        const a=hit(core.toArray(),flat[j].toArray()),b=hit(core.toArray(),flat[j].clone().negate().toArray());
+        if(a!==null&&b!==null&&a+b<34){s.addScaledVector(flat[j],a-b);n++;}
+      }
+      if(n)core.addScaledVector(s,1/n);
+    }
+    const lens=dirs.map(d=>d.length());
+    // A hit far beyond the cloth is another part of him seen through the opening, not this limb.
+    const reach=patch(flat.map((d,j)=>{const h=hit(core.toArray(),d.toArray());return h===null||h>lens[j]*1.7+1?null:h;}));
+    goal.push(vs.map((v,j)=>reach?core.clone().addScaledVector(flat[j],reach[j]+at1(ease,r)):v.clone()));
+  }
+  relax(goal,2,true);
+  for(let r=0;r<rings;r++){
+    const c=mean(was[r].map(v=>v.clone()));
+    for(let j=0;j<sides;j++){
+      const v=was[r][j],g=v.clone().lerp(goal[r][j],at1(follow,r));
+      moved.set(p.vertexStart+idx(r,j),inner?inner(r,v,g,c):g);
+    }
+  }
+}
+let carry;
+{
+  const p=part('smooth-shirt-torso'),turns=25,rings=21,trunk=B.limb(/spine|thigh|head/,.5),whole=B.limb(/spine|head|upperarm/,.5),idx=(r,m)=>m*rings+r;
+  const ease=[[74,2.8],[84,2.5],[92,1.8],[104,1.7],[116,1.2],[126,.9],[142,.7]],was=[],goal=[];
+  for(let r=0;r<rings;r++){
+    const vs=ringOf(p,idx,r,turns).map(bind),c=mean(vs.slice(0,24));was.push(vs);
+    c.y=Math.min(c.y,121);
+    const dirs=vs.map(v=>v.clone().sub(c).normalize()),cut=(ray)=>patch(dirs.slice(0,24).map(d=>ray(c.toArray(),d.toArray())));
+    const inside=cut(trunk),over=cut(whole);
+    if(!inside||vs[0].distanceTo(c)<2){goal.push(vs.map(v=>v.clone()));continue;}
+    goal.push(vs.map((v,m)=>{
+      // Up to the armpit the side seam lies on the ribs; above it the yoke runs out over the shoulder to where the sleeve starts.
+      const u=smooth(125,132,v.y),k=m%24,h=inside[k]+(over?Math.max(0,over[k]-inside[k])*u:0);
+      const g=c.clone().addScaledVector(dirs[k],h+at1(ease,v.y)),side=18.6;
+      if(Math.abs(g.x)>side)g.lerp(c,1-(side-Math.abs(c.x))/Math.abs(g.x-c.x));
+      return g;
+    }));
+  }
+  // Cloth hangs from the chest and the shoulder blades: below them it may not fall in faster than it does in life.
+  for(let m=0;m<turns;m++)for(let r=rings-2;r>=1;r--){
+    const v=goal[r][m],up=goal[r+1][m];if(v.y>118||v.y<76)continue;
+    const cz=-7.1,len=Math.hypot(v.x,v.z-cz),top=Math.hypot(up.x,up.z-cz),least=top-.42*Math.abs(up.y-v.y);
+    if(len<least){v.x*=least/len;v.z=cz+(v.z-cz)*least/len;}
+  }
+  const round=goal.map(g=>g.slice(0,24));relax(round,2,true);
+  // The hem and the waist stay level.
+  for(let r=0;r<rings;r++)for(let m=0;m<24;m++)goal[r][m].y+=(was[r][m].y-goal[r][m].y)*smooth(118,108,was[r][m].y);
+  for(let r=0;r<rings;r++)goal[r][24].copy(goal[r][0]);
+  for(let r=0;r<rings;r++)for(let m=0;m<turns;m++)moved.set(p.vertexStart+idx(r,m),was[r][m].clone().lerp(goal[r][m],at1([[74,1],[133,1],[139,.35],[142,0]],was[r][m].y)*(was[r][m].distanceTo(mean(was[r]))<2?0:1)));
+  // Buttons, placket, pockets and collar ride on the cloth under them.
+  const base=[];for(let r=2;r<19;r++)for(let m=0;m<24;m++)base.push([was[r][m],moved.get(p.vertexStart+idx(r,m)).clone().sub(was[r][m])]);
+  carry=(v,far)=>{let sw=0;const s=new T.Vector3();for(const [b,d] of base){const w=1/(b.distanceToSquared(v)+.6)**2;sw+=w;s.addScaledVector(d,w);}return s.multiplyScalar(far/sw);};
+  for(const q of mesh.userData.parts){
+    const n=q.name.slice(7);if(!/^(shirt-button|placket|breast-pocket|pocket-flap|collar)/.test(n))continue;
+    for(let i=q.vertexStart;i<q.vertexStart+q.vertexCount*(q.doubleSided?2:1);i++){const v=bind(i);moved.set(i,v.clone().add(carry(v,/^collar/.test(n)?clamp((143-v.y)/9,0,1):1)));}
+  }
+}
+for(const s of ['l','r']){
+  const S=s.toUpperCase(),sign=s==='l'?-1:1;
+  // 0..9 inside the shoulder of the shirt, 10..19 the sleeve with its rolled cuff, 20..31 the bare forearm.
+  tube('continuous-sleeve-'+s,32,18,new RegExp('upperarm'+S+'|forearm'+S),
+    [[0,.6],[10,.8],[15,1.1],[18,1.9],[19,2.0],[20,.1],[31,.1]],[[0,1],[24,1],[28,.35],[30,0],[31,0]],
+    // The top of the sleeve is sewn to the shirt and goes where the shirt goes; the arm shapes it from there down.
+    (r,v,g,c)=>g.lerp(v.clone().add(carry(v,1)),smooth(14,9,r)+(1-smooth(14,9,r))*smooth(17,13,r)*smooth(.5,-2.5,(v.x-c.x)*sign)));
+  // 0..7 the seat, 8..26 the leg, 27..29 the sock. The seat closes on the middle, never past where it was.
+  tube('continuous-trouser-'+s,30,18,new RegExp('thigh'+S+'|shin'+S+(/$/.source)+'|spine'),
+    [[0,.9],[8,1.1],[14,1.7],[20,2.2],[29,2.2]],[[0,.8],[3,1],[15,1],[19,.45],[23,0],[29,0]],
+    (r,v,g,c)=>{const k=smooth(12,8,r)*smooth(1,-3,(v.x-c.x)*sign);if(k>0)g.lerp(new T.Vector3(Math.min(g.x*sign,v.x*sign)*sign,v.y,g.z),k);
+      // The waistband stays inside the shirt, also while a thigh swings.
+      const top=smooth(11,5,r),room=.8;
+      for(const a of ['x','z']){const was=v[a]-c[a],now=g[a]-c[a];if(Math.abs(now)>Math.abs(was)+room)g[a]+=(c[a]+Math.sign(now)*(Math.abs(was)+room)-g[a])*top;}
+      return g;});
+}
+// The straps of the walking pack lie on the shirt too.
+const pack=avatar.root.getObjectByName('hike-pack'),straps=[];
+if(pack){
+  const q=pack.geometry.attributes.position,index=new Set();
+  for(const {start,steps} of pack.geometry.userData.straps)for(let i=start;i<start+4*(steps+1)&&i<q.count;i++)index.add(i);
+  const back=mesh.bindMatrix.clone().invert();
+  for(const i of index){const v=new T.Vector3().fromBufferAttribute(q,i).applyMatrix4(mesh.bindMatrix),u=v.clone().add(carry(v,1)).applyMatrix4(back);straps.push([i,...u.toArray().map(x=>+x.toFixed(5))]);}
+}
+const STEP=.0018,data={},seen={};let most=0,big=0;const unbind=mesh.bindMatrix.clone().invert();
+const pack3=(count,delta)=>{const b=new Int8Array(count*3);for(let i=0;i<count;i++){const d=delta(i);if(d)for(let k=0;k<3;k++){const q=Math.round(d[k]/STEP);big=Math.max(big,Math.abs(q));b[3*i+k]=q;}}return Buffer.from(b.buffer).toString('base64');};
+for(const p of mesh.userData.parts){
+  const nth=seen[p.name]=(seen[p.name]??-1)+1,count=p.vertexCount*(p.doubleSided?2:1);
+  if(!moved.has(p.vertexStart))continue;
+  data[p.name+':'+nth]=pack3(count,i=>{const k=p.vertexStart+i,v=moved.get(k);if(!v)return null;most=Math.max(most,v.distanceTo(bind(k)));return v.clone().applyMatrix4(unbind).sub(new T.Vector3().fromBufferAttribute(at,k)).toArray();});
+}
+if(pack){const q=pack.geometry.attributes.position,by=new Map(straps.map(([i,...v])=>[i,v]));data['hike-pack']=pack3(q.count,i=>by.has(i)?by.get(i).map((x,k)=>x-q.getComponent(i,k)):null);}
+if(big>127)throw Error('a move does not fit in a byte: '+big);
+writeFileSync(out,`// Made by tools/blender/body_fit.mjs: moves of ${Object.keys(data).length} parts, signed bytes of STEP. Shape: Blender Studio human base meshes (CC0).\nexport const STEP=${STEP};\nexport const PARTS=${JSON.stringify(data,null,0)};\n`);
+console.log('parts',Object.keys(data).length,'most',most.toFixed(1),'cm, largest byte',big);

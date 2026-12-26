@@ -1,3 +1,4 @@
+import { applyBodyFit } from './body_fit.js';
 import {spineShares} from './avatar_spine.js';
 import { softenNape } from './face_nape.js';
 import { cutArmholes, stitchSleeve, swingBone, sleeveWeights, LIFT, SHARES, SWING_RINGS } from './shirt_armhole.js';
@@ -2029,6 +2030,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         #include <opaque_fragment>`);
     };
     material.customProgramCacheKey = () => detailed ? 'home3d-avatar-grain-v7' : 'home3d-avatar-outfit-baked-v2';
+    applyBodyFit(merged, parts, gear.pack?.geometry);
     const outfit = new THREE.SkinnedMesh(merged, material);
     outfit.name = 'outfit-baked';
     outfit.userData.parts = parts;
