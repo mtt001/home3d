@@ -1,0 +1,299 @@
+// The camera of automatic life mode (owner 12/26: professional, no jumping or shaking, a clear view of him).
+// One composed shot per activity, held. While he walks it follows on damped springs. A change of
+// place is one eased move, or one cut when a wall is in the way; cuts are MIN_SHOT apart.
+// Scene centimetres, y up. Nothing is allocated per frame; a new composition is the only exception.
+import {boxEntry} from './fpv_workout_view.js';
+
+export const MIN_SHOT=6;                 // s a shot is held, unless he is out of it
+const TURN=45*Math.PI/180;               // rad/s the lens may go round him
+const DEAD=8;                            // cm he may sway before the camera cares
+const AHEAD=45, FAR=240, HIGH=200, CHEST=110;
+const SWING=110*Math.PI/180, REACH=380;  // a bigger change of place is a cut
+const AZ=[1,-1,2,-2,3,-3,4,-4,5,-5,6].map(k=>k*Math.PI/6);
+const OUT=[1,.75,.55,.4];                 // boom lengths tried while he walks, of FAR
+const REEL=[6,17.5,27,37], REEL_COST=[0,12,35,24];   // the director's four set-ups, the wide one first
+const HEAD=13, NEAR=110;                  // cm round a dog's head kept in the picture; closest the lens comes
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+
+/** The director's set-up at reel time `t`, as a lens and an aim in scene centimetres (plan less cx, cy). */
+export function shotOf({direct,frame},pose,anchor,walls,clip,t,cx=0,cy=0){
+  // Feeding cuts to the bowls on its own beat; one view of the pour is held instead.
+  const scene={...pose,t:pose.id==='feed'?6:t,weight:1,replaying:false};
+  let v=direct({dx:0,dz:100,y:150,targetY:80},anchor,walls,scene);
+  if(frame)v=frame(v,scene,anchor,clip);
+  const x=anchor.x-cx,z=anchor.y-cy;
+  return {eye:{x:x+v.dx,y:v.y,z:z+v.dz},aim:{x:x+v.targetX,y:v.targetY,z:z+v.targetZ}};
+}
+
+/** What has to be in the picture with him: at a meal the two bowls, and the dogs' heads near him.
+ * Fills `out` (reused, scene cm) and returns it. `dogs`: plan cm with heading. */
+export function companions(out,pose,dogs,cx=0,cy=0){
+  let n=0;
+  const add=(x,y,z)=>{const p=out[n]||(out[n]={x:0,y:0,z:0});p.x=x;p.y=y;p.z=z;n++;};
+  if(pose?.id==='feed'&&pose.end&&Number.isFinite(pose.yaw)){
+    const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
+    for(let i=0;i<2;i++){
+      const side=i?14:-13;
+      add(pose.end.x+38*s+side*c-cx,12,pose.end.y-38*c+side*s-cy);
+    }
+  }
+  if(pose?.id==='feed'||pose?.id==='wake')for(const d of dogs||[]){
+    if(Math.hypot(d.x-pose.end?.x,d.y-pose.end?.y)<130)
+      add(d.x+Math.cos(d.heading||0)*22-cx,36+(d.elevation||0),d.y+Math.sin(d.heading||0)*22-cy);
+  }
+  out.length=n;
+  return out;
+}
+
+// Critically damped spring, exact for any frame length.
+function spring(s,goal,w,dt){
+  const d=s.p-goal,k=Math.exp(-w*dt),t=(s.v+w*d)*dt;
+  s.v=(s.v-w*t)*k;s.p=goal+(d+t)*k;
+  return s.p;
+}
+const axis=()=>({p:0,v:0});
+
+/**
+ * `boxes()`: furniture and walls as boxes. `between(ex,ey,ez,x,z)`: walls and doors on the way to a spot.
+ */
+export function createOperator({boxes,between=()=>0}){
+  const shot={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
+  // The lens stands at centre + (az, rad) at height `high` and looks at `aim`.
+  const cx=axis(),cz=axis(),az=axis(),rad=axis(),high=axis(),ax=axis(),ay=axis(),az2=axis();
+  const goal={x:0,z:0,turn:0,rad:FAR,high:HIGH,ax:0,ay:CHEST,az:0};
+  const held={x:0,z:0}, way={x:0,z:0}, composed={x:0,z:0,key:null,head:160};
+  let on=false,since=0,check=0,hidden=0,lost=0,missing=0,wait=null,solid=null,following=false,tall=.74,wide=.98,others=null;
+
+  // Furniture or wall on the line from `eye` to a point of his body? What he touches does not count.
+  function covered(eye,x,y,z,touch=25){
+    const dx=x-eye.x,dy=y-eye.y,dz=z-eye.z,far=Math.hypot(dx,dy,dz)||1;
+    for(let i=0;i<solid.length;i++){
+      const b=solid[i];
+      const near=Math.hypot(Math.max(b.min.x-x,0,x-b.max.x),Math.max(b.min.y-y,0,y-b.max.y),Math.max(b.min.z-z,0,z-b.max.z));
+      if(near<touch)continue;
+      if(boxEntry(b,eye,dx/far,dy/far,dz/far)<far-Math.min(20,touch))return true;
+    }
+    return false;
+  }
+  function crowded(eye){
+    for(let i=0;i<solid.length;i++){
+      const b=solid[i];
+      if(Math.hypot(Math.max(b.min.x-eye.x,0,eye.x-b.max.x),Math.max(b.min.y-eye.y,0,eye.y-b.max.y),
+        Math.max(b.min.z-eye.z,0,eye.z-b.max.z))<30)return true;
+    }
+    return false;
+  }
+  // Head, chest and waist hidden; `head` is the height of the top of him.
+  function blocked(eye,x,z,head){
+    let n=0;
+    if(covered(eye,x,head-8,z))n++;
+    if(covered(eye,x,head*.72,z))n++;
+    if(covered(eye,x,head*.55,z))n++;
+    return n;
+  }
+  // Is a ball of radius `r` at this spot outside the middle of the picture?
+  function outside(eye,aim,x,y,z,r=0){
+    let fx=aim.x-eye.x,fy=aim.y-eye.y,fz=aim.z-eye.z;
+    const l=Math.hypot(fx,fy,fz)||1;fx/=l;fy/=l;fz/=l;
+    const flat=Math.hypot(fx,fz)||1,px=x-eye.x,py=y-eye.y,pz=z-eye.z,ahead=px*fx+py*fy+pz*fz;
+    const side=(px*-fz+pz*fx)/flat, up=(px*-fx*fy+py*flat*flat+pz*-fz*fy)/flat;
+    return ahead<30||Math.abs(side)+r>ahead*wide*.7||Math.abs(up)+r>ahead*tall*.7;
+  }
+  // Bowls and dogs' heads: whole, and not behind a wire gate or a cupboard.
+  function company(eye,aim){
+    let c=0;
+    if(others)for(const p of others){
+      if(outside(eye,aim,p.x,p.y,p.z,HEAD))c+=170;
+      else if(covered(eye,p.x,p.y,p.z,5))c+=70;
+    }
+    return c;
+  }
+  // Is a bowl or a dog's head out of the picture? No rays, and no closure: it is asked every frame.
+  function strayed(){
+    for(let i=0;i<others.length;i++){
+      const p=others[i];
+      if(outside(shot.eye,shot.aim,p.x,p.y,p.z,HEAD))return true;
+    }
+    return false;
+  }
+  function cost(eye,aim,x,z,head){
+    let c=blocked(eye,x,z,head)*120+between(eye.x,eye.y,eye.z,x,z)*90+company(eye,aim);
+    if(crowded(eye))c+=160;
+    // Not so near that he is only legs.
+    c+=Math.max(0,NEAR-Math.hypot(eye.x-x,eye.z-z))*4;
+    if(outside(eye,aim,x,head-10,z,10))c+=200;
+    if(outside(eye,aim,x,head*.6,z))c+=80;
+    if(others?.length){
+      if(covered(eye,x,head*.3,z))c+=120;
+      if(outside(eye,aim,x,head*.3,z))c+=60;
+    }
+    return c;
+  }
+  const trial={x:0,y:0,z:0};
+  // Where the lens would stand on side `a` of him while he walks, `k` of the way out.
+  function around(x,z,a,k){
+    trial.x=x+Math.sin(a)*FAR*k;trial.y=HIGH;trial.z=z+Math.cos(a)*FAR*k;
+    return trial;
+  }
+  // The longest boom on side `a` with no wall or door in it.
+  function reach(x,z,a){
+    for(const k of OUT){
+      const eye=around(x,z,a,k);
+      if(!between(eye.x,eye.y,eye.z,x,z))return k;
+    }
+    return OUT[OUT.length-1];
+  }
+  function place(){
+    shot.eye.x=cx.p+Math.sin(az.p)*rad.p;shot.eye.y=high.p;shot.eye.z=cz.p+Math.cos(az.p)*rad.p;
+    shot.aim.x=ax.p;shot.aim.y=ay.p;shot.aim.z=az2.p;
+  }
+  // Cut: everything is where it was going, at rest.
+  function cut(){
+    for(const [s,k] of [[cx,'x'],[cz,'z'],[az,'turn'],[rad,'rad'],[high,'high'],[ax,'ax'],[ay,'ay'],[az2,'az']]){s.p=goal[k];s.v=0;}
+    since=0;lost=hidden=0;place();
+  }
+  // Take over from wherever the camera is, without moving it.
+  function begin(eye,aim){
+    const dx=eye.x-aim.x,dz=eye.z-aim.z;
+    goal.x=goal.ax=aim.x;goal.z=goal.az=aim.z;goal.ay=aim.y;
+    goal.rad=Math.hypot(dx,dz);goal.high=eye.y;
+    const angle=Math.atan2(dx,dz);
+    for(const [s,p] of [[cx,aim.x],[cz,aim.z],[az,angle],[rad,goal.rad],[high,eye.y],[ax,aim.x],[ay,aim.y],[az2,aim.z]]){s.p=p;s.v=0;}
+    goal.turn=angle;
+    on=true;since=MIN_SHOT;check=lost=hidden=0;composed.key=null;wait=null;following=false;
+  }
+  // The best set-up for what he is doing: the director's own first, then any clear side of him.
+  function choose(now){
+    const {x,z,head,compose}=now;
+    let best=null,low=Infinity;
+    const offer=(v,extra)=>{
+      // The same side of him as before, when there is a choice.
+      const side=Math.abs(wrap(Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z)-az.p));
+      const c=extra+side*12+cost(v.eye,v.aim,x,z,head);
+      if(c<low){low=c;best=v;}
+      return c;
+    };
+    // The same set-up from further back, for a narrow screen or for the dogs.
+    const back=(v,k)=>({aim:v.aim,eye:{x:v.aim.x+(v.eye.x-v.aim.x)*k,y:Math.min(235,v.aim.y+(v.eye.y-v.aim.y)*k),z:v.aim.z+(v.eye.z-v.aim.z)*k}});
+    for(let i=0;i<REEL.length;i++){
+      const v=compose(REEL[i]);
+      if(offer(v,REEL_COST[i])>=100)for(const k of [1.3,1.65])offer(back(v,k),REEL_COST[i]+k*20);
+    }
+    if(low>=100){
+      const wideShot=compose(REEL[0]),base=Math.atan2(wideShot.eye.x-x,wideShot.eye.z-z);
+      let mx=x,mz=z;
+      if(others?.length){
+        for(const p of others){mx+=p.x;mz+=p.z;}
+        mx=(x+mx/(others.length+1))/2;mz=(z+mz/(others.length+1))/2;
+      }
+      for(const turn of [0,...AZ])for(const [out,up] of [[190,190],[130,215],[280,215]])
+        offer({eye:{x:x+Math.sin(base+turn)*out,y:up,z:z+Math.cos(base+turn)*out},aim:{x:mx,y:others?.length?head*.45:head*.6,z:mz}},
+          80+Math.abs(turn)*15+(out>200?20:0));
+    }
+    best.cost=low;
+    return best;
+  }
+  function aimFor(v){
+    goal.x=goal.ax=v.aim.x;goal.z=goal.az=v.aim.z;goal.ay=v.aim.y;
+    goal.rad=Math.hypot(v.eye.x-v.aim.x,v.eye.z-v.aim.z);goal.high=v.eye.y;
+    goal.turn=Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z);
+  }
+  // A move when the way is open and short; otherwise a cut, once the shot has had its time.
+  function go(v,urgent){
+    const swing=Math.abs(wrap(Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z)-az.p));
+    const far=Math.hypot(v.eye.x-shot.eye.x,v.eye.z-shot.eye.z);
+    const open=swing<=SWING&&far<=REACH&&!between(shot.eye.x,shot.eye.y,shot.eye.z,v.eye.x,v.eye.z);
+    if(!open&&since<MIN_SHOT&&!urgent)return false;
+    aimFor(v);
+    if(!open){cut();return 'cut';}
+    return 'move';
+  }
+
+  return {
+    shot,
+    get on(){return on;},
+    reset(){on=false;},
+    /**
+     * `now`: {dt, x, z (him), head (height of his head), walking, key (the activity once he is at it),
+     * compose(t) → {eye,aim}, eye, aim (where the camera is), still (reduced motion)}. Returns 'cut' on a cut.
+     */
+    tick(now){
+      const {dt,x,z,head,walking,key,still}=now;
+      if(now.tan){tall=now.tan;wide=now.tan*now.aspect;}
+      others=now.others||null;
+      if(!on){begin(now.eye,now.aim);held.x=x;held.z=z;way.x=way.z=0;place();}
+      since+=dt;check-=dt;
+      // The dead zone: the point followed moves only when he has really moved.
+      const gap=Math.hypot(x-held.x,z-held.z),px=held.x,pz=held.z;
+      if(gap>DEAD){held.x=x-(x-held.x)*DEAD/gap;held.z=z-(z-held.z)*DEAD/gap;}
+      if(dt>0){
+        const k=1-Math.exp(-3*dt);
+        way.x+=((held.x-px)/dt-way.x)*k;way.z+=((held.z-pz)/dt-way.z)*k;
+      }
+      let did=false;
+      // A dog has walked out of the picture, or come into the meal: compose again once the shot has had its time.
+      missing=key!==null&&key===composed.key&&others?.length&&strayed()?missing+dt:0;
+      if(missing>1.5&&since>=MIN_SHOT&&check<=0){
+        check=.5;missing=0;solid=boxes();
+        const v=choose(now);
+        if(v.cost<cost(shot.eye,shot.aim,x,z,head)-100)wait=v,composed.key=null;
+      }
+      const recompose=key!==null&&!walking&&(key!==composed.key||Math.hypot(x-composed.x,z-composed.z)>60||Math.abs(head-composed.head)>30);
+      if(recompose){
+        if(!wait){
+          check=.25;solid=boxes();
+          wait=choose(now);
+        }else if(check<=0){
+          // Held back by the minimum shot length: keep the choice current.
+          check=.5;solid=boxes();
+          wait=choose(now);
+        }
+        const done=wait&&go(wait,lost>.5);
+        if(done){composed.key=key;composed.x=x;composed.z=z;composed.head=head;wait=null;following=false;did=done==='cut'&&'cut';}
+      }else if(walking||key===null){
+        wait=null;composed.key=null;
+        const speed=Math.hypot(way.x,way.z),lead=speed>15?Math.min(AHEAD,speed*.45)/speed:0;
+        goal.x=held.x;goal.z=held.z;goal.ax=held.x+way.x*lead;goal.az=held.z+way.z*lead;goal.ay=CHEST;
+        if(!following){following=true;goal.turn=az.p;}
+        if(check<=0){
+          check=.25;solid=boxes();
+          // As far out as stays on his side of the walls: the lens goes through the doors with him.
+          const want=reach(x,z,goal.turn);
+          goal.rad=FAR*want;goal.high=HIGH-(1-want)*40;
+          hidden=want<.6||blocked(shot.eye,x,z,head)>1?hidden+.25:0;
+          if(hidden>=.75){
+            // Another side of him, the nearest clear one. It is swung to, not cut to.
+            let turn=0,low=Infinity;
+            for(const t of [0,...AZ]){
+              const a=goal.turn+t,far=reach(x,z,a),eye=around(x,z,a,far);
+              const c=blocked(eye,x,z,head)*120+(1-far)*300+(crowded(eye)?100:0)+Math.abs(t)*25;
+              if(c<low){low=c;turn=t;}
+            }
+            goal.turn=wrap(goal.turn+turn);hidden=0;
+          }
+        }
+      }
+      // Gone from the picture: that alone may cut a shot short.
+      lost=outside(shot.eye,shot.aim,x,head*.7,z)?lost+dt:0;
+      if(lost>1&&did!=='cut'){
+        if(walking||key===null){goal.x=goal.ax=x;goal.z=goal.az=z;cut();did='cut';}
+        else composed.key=null;
+      }
+      if(still){
+        // Reduced motion: no drifting, only the shot itself.
+        cx.p=goal.x;cz.p=goal.z;az.p=goal.turn;rad.p=goal.rad;high.p=goal.high;ax.p=goal.ax;ay.p=goal.ay;az2.p=goal.az;
+      }else if(did!=='cut'&&dt>0){
+        spring(cx,goal.x,3,dt);spring(cz,goal.z,3,dt);
+        // Round him no faster than TURN.
+        const from=az.p;
+        spring(az,from+wrap(goal.turn-from),2.6,dt);
+        const step=az.p-from;
+        if(Math.abs(step)>TURN*dt){az.p=from+Math.sign(step)*TURN*dt;az.v=Math.sign(step)*TURN;}
+        spring(rad,goal.rad,2.6,dt);spring(high,goal.high,2.6,dt);
+        spring(ax,goal.ax,4,dt);spring(ay,goal.ay,4,dt);spring(az2,goal.az,4,dt);
+      }
+      place();
+      return did;
+    }
+  };
+}

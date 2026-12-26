@@ -13,6 +13,7 @@ import {houseLife} from './life_house_fx.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,createCloseShots,closeAllowed,createReturn,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
 import {createGlide} from './camera_glide.js';
+import {createOperator,shotOf,companions} from './life_camera.js';
 import {createFamilyView} from './camera_family.js';
 import {createChoiceView,createLeapGuard,cameraChoice} from './camera_choice.js';
 import {createCameraHint,whereText} from './camera_hint.js';
@@ -452,6 +453,21 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
   const chest=new THREE.Vector3(), toyEye=new THREE.Vector3();
   const followDoors=M.openings.filter(o=>o.type==='door'),followFace=new THREE.Vector3();
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
+  // Life mode has its own camera operator (life_camera.js); these are reused every frame.
+  const operator=createOperator({boxes:()=>lensGuard.boxes(),between});
+  const filmAt={dt:0,x:0,z:0,head:172,walking:false,key:null,compose:null,others:[],eye:null,aim:null,still:false,tan:.74,aspect:1};
+  let film=null;   // what the operator composes from this frame: {pose, anchor}
+  filmAt.compose=t=>shotOf({direct,frame:Company.frame},film.pose,film.anchor,cameraWalls,formClip,t,cx,cy);
+  let dip=null;
+  // A short dip on a cut, so it reads as one.
+  function softCut(){
+    if(!dip){
+      dip=document.createElement('div');
+      dip.style.cssText='position:absolute;inset:0;background:#1a140f;opacity:0;pointer-events:none;z-index:1';
+      host.append(dip);
+    }
+    dip.animate?.([{opacity:.7},{opacity:0}],{duration:320,easing:'ease-out'});
+  }
   const lensRoom=(aim,dx,dz)=>OrbitGeometry.wallFraction?.(outerWalls,{x:aim.x+cx,y:aim.z+cy},dx,dz)??1;
   const lensState={weight:0,cut:false,clip:lensRoom};
   let lensOrbit='', viewSteered=false;
@@ -1451,7 +1467,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       }
       lensEye.set(x+view.dx,view.y,z+view.dz);
       lensAim.set(x+view.targetX,view.targetY,z+view.targetZ);
-      const free=picked==='auto'&&smartCamera&&!petView&&!showingToys&&!exState.active&&!exercise.rising&&workout.phase==='off'&&
+      // He goes about his day by himself: one operator films it, and the other automatic cameras stand by.
+      const filming=picked==='auto'&&smartCamera&&!petView&&!showingToys&&!exState.active&&!exercise.rising&&workout.phase==='off'&&
+        !guide.isGuiding&&!leashesEnabled&&!host.dataset.dogToys&&journey.phase==='idle'&&!cardboard?.isActive()&&!events.isCrouched()&&
+        !(wander?.item?.opening&&wander.item.kind==='play')&&(life.active||life.holding||!!life.pose);
+      const free=!filming&&picked==='auto'&&smartCamera&&!petView&&!showingToys&&!exState.active&&!exercise.rising&&workout.phase==='off'&&
         !guide.isGuiding&&journey.phase==='idle'&&!cardboard?.isActive()&&!events.isCrouched()&&
         !OWN_SHOTS.includes(life.pose?.id)&&faceOwner();
       if(free){familyWith();familyNow.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;familyNow.aspect=camera.aspect;
@@ -1483,6 +1503,21 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         lensEye.copy(held.eye);lensAim.copy(held.aim);
         targets=undefined;
       }
+      if(filming){
+        const at=life.activity&&life.pose&&!walking&&!route.length?life.pose:null;
+        film={pose:life.pose,anchor};
+        filmAt.dt=Math.min(.1,Math.max(0,dt));
+        filmAt.x=avatarPosition.x;filmAt.z=avatarPosition.z;filmAt.head=seated?140:172;
+        filmAt.walking=walking;filmAt.key=at?at.id+':'+(at.leg??0):null;
+        companions(filmAt.others,at,dogs,cx,cy);
+        filmAt.eye=camera.position;filmAt.aim=shownAim;filmAt.still=reducedMotion.matches;
+        filmAt.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;filmAt.aspect=camera.aspect;
+        if(operator.tick(filmAt)==='cut'&&!reducedMotion.matches)softCut();
+        // The viewer turns and zooms round the shot that is running; ⟲ goes back to it.
+        const held=steering||hold?OrbitGeometry.orbitShot?.(operator.shot,orbit.state,familyClip)??operator.shot:operator.shot;
+        lensEye.copy(held.eye);lensAim.copy(held.aim);
+        targets=undefined;family.reset();
+      }else operator.reset();
       // Two-finger pan slides the camera sideways / up without turning it.
       const {panX=0,panY=0}=orbit.state;
       if(panX||panY){
@@ -1501,6 +1536,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       lensOrbit=orbitNow;
       if(cutTo)lensState.cut=true;
       lensState.weight=petView?1:life.pose&&!steering&&!family.on&&!follow?life.pose.weight:0;
+      if(filming)lensState.cut=true;   // already smooth: the glide only keeps track, to take over from here
       // Start a new boom on standing up. The shot blend and final speed
       // guard still ease from the previous eye, without a second long orbit.
       if(leavingFixedPose&&!seated&&!exState.active&&smartCamera&&!steering&&!hold)glide.reset();
@@ -1514,13 +1550,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(opening&&!returned)returned=broughtBack(dogs,owner);
       const close=closeShots.tick(Math.max(0,dt),dogs,{owner,lens:closeLens,
         give:opening?returned:null,
-        allowed:closeAllowed({auto:picked==='auto'&&smartCamera&&!petView&&!cardboard?.isActive()&&!reducedMotion.matches,night:(new Date(Date.now()+8*36e5).getUTCHours()+3)%24<9,steered:hold||steering,
+        allowed:closeAllowed({auto:!filming&&picked==='auto'&&smartCamera&&!petView&&!cardboard?.isActive()&&!reducedMotion.matches,night:(new Date(Date.now()+8*36e5).getUTCHours()+3)%24<9,steered:hold||steering,
           walking:walking||!!route.length,busyHands:!!playing&&!opening||showingToys||!!host.dataset.dogToys,exercising:exState.active||workout.phase!=='off',
           guiding:guide.isGuiding||leashesEnabled,outing:journey.phase!=='idle',stillOpening:opening&&!returned,scene:life.scene,opening,quiet:quiet.seconds})});
       // Nothing touched for a minute and a dog is up to something: look at her for a moment.
       // Keep the sink and sofa shots. The dog orbit can cross a partition here.
       if(close)dogShots.end();
-      const shot=close??dogShots.tick(Math.max(0,dt),dogs,smartCamera&&alone&&life.scene!=='tv'&&life.scene!=='wash'&&!HANDS_AT_WORK.includes(life.scene)&&!hold&&!steering&&!walking&&!route.length&&!petView&&
+      const shot=close??dogShots.tick(Math.max(0,dt),dogs,!filming&&smartCamera&&alone&&life.scene!=='tv'&&life.scene!=='wash'&&!HANDS_AT_WORK.includes(life.scene)&&!hold&&!steering&&!walking&&!route.length&&!petView&&
         !exState.active&&!guide.isGuiding&&!leashesEnabled&&!showingToys&&!host.dataset.dogToys);
       if(shot){
         glide.reset();
@@ -1536,10 +1572,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(closeShown&&!close&&(quiet.seconds<.5||steering||hold||chosen))thirdShown=false;
       closeShown=!!close;
       // Every change of view is eased, the look at a dog and back included.
-      const eased=thirdShown?Math.min(.1,Math.max(0,dt)):9;
+      const eased=thirdShown&&!filming?Math.min(.1,Math.max(0,dt)):9;
       choiceView.glide(eased,leaps.key(chosen?chosen.key:close?'close':shot?'dog':opens?'open':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches),
         lensEye,lensAim,camera.position,shownAim);
-      const guardFollow=smartCamera&&!shot&&!opens&&!chosen&&!steering&&!hold&&!family.on&&!life.pose&&!exState.active&&
+      const guardFollow=!filming&&smartCamera&&!shot&&!opens&&!chosen&&!steering&&!hold&&!family.on&&!life.pose&&!exState.active&&
         !showingToys&&!seated&&!petView&&!lensState.cut;
       if(thirdShown&&guardFollow)
         OrbitGeometry.clearFollowEye?.(lensEye,lensAim,camera.position,shownAim,outerWalls,cx,cy,dt);
@@ -1556,7 +1592,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       camera.lookAt(lensAim);
       shownAim.copy(lensAim);
       if(shot)dogAim.set(shot.dog.x-cx,26+(shot.dog.elevation||0),shot.dog.y-cy);
-      const veiled=smartCamera&&!exState.active&&(shot||family.on||chosen||!seated&&(!life.pose||lifeLook>.5));
+      const veiled=smartCamera&&!exState.active&&(filming||shot||family.on||chosen||!seated&&(!life.pose||lifeLook>.5));
       // A dog or a room is looked at, not him: clear the way to the aim.
       // Another camera takes this picture (window_lean.js): nothing is in the way of ours.
       if(playActor?.ownShot)restoreOcclusion();
@@ -1571,11 +1607,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
           :veiled?()=>[...lensGuard(),...lensGuard.veil(camera.position,chest.copy(avatarPosition).setY(100),
             Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect)]:lensGuard,
         working:!!life.pose,
+        linger:filming?.6:0, using:filming?life.activity?.itemId:undefined,
         dogs:smartCamera&&!exState.active?seenDogs:undefined, whole:lensGuard.whole,
         seated, targets, refresh:crossing,dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
-      glide.reset();family.reset();choiceView.reset();hint.hide();leaps.reset();thirdShown=false;
+      glide.reset();operator.reset();family.reset();choiceView.reset();hint.hide();leaps.reset();thirdShown=false;
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
       const pose=selectedDog || (events.dogViewEnabled() && dogs[0]);
       const view=dogCamera(pose,cx,cy);

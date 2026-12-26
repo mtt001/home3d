@@ -35,7 +35,7 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
     ray.intersectObjects(meshes,false,hits);
     for (const {object,distance} of hits) if (visible(object)) visit(object,distance);
   }
-  function update(meshes,feet,{seated,seatOffset=0,seatId,targets=[],dt,demonstrating=false,lens,working=false,dogs,whole,refresh=false}={}) {
+  function update(meshes,feet,{seated,seatOffset=0,seatId,targets=[],dt,demonstrating=false,lens,working=false,dogs,whole,refresh=false,linger=0,using}={}) {
     const instant=dt===undefined;
     cooldown-=dt||0;
     if (instant || refresh || cooldown<=0) {
@@ -45,6 +45,8 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
       // Retain only a trace in front of the hands, graduating to the normal
       // tint at one metre. The nearest hit wins across body and hand rays.
       function mark(o,d) {
+        // What he is using stays solid.
+        if (using) for (let p=o;p;p=p.parent) if (p.userData?.id===using) return;
         const u=Math.max(0,Math.min(1,(d-32)/68));
         const opacity=demonstrating ? .035+.215*u*u*(3-2*u) : instant ? .16 : .25;
         if(!blocked.has(o) || opacity<blocked.get(o))blocked.set(o,opacity);
@@ -98,9 +100,11 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
     }
     const k=instant?1:1-Math.exp(-13*dt);
     for (const [mesh,entry] of faded) {
-      const goal=blocked.has(mesh)?1:0;
+      // With `linger` a piece comes back only after that long clear, so it does not flicker.
+      entry.clear=blocked.has(mesh)?0:(entry.clear||0)+(dt||0);
+      const goal=blocked.has(mesh)||entry.clear<linger?1:0;
       entry.amount+=(goal-entry.amount)*k;
-      if(goal) entry.limit+=(blocked.get(mesh)-entry.limit)*k;
+      if(blocked.has(mesh)) entry.limit+=(blocked.get(mesh)-entry.limit)*k;
       if (!goal && entry.amount<.01) { release(mesh,entry);continue; }
       for (const [copy,m] of entry.pairs) {
         copy.opacity=m.opacity+(Math.min(m.opacity,entry.limit)-m.opacity)*entry.amount;

@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import {createOperator,MIN_SHOT} from './life_camera.js';
+
+// The life-mode camera (owner 12/26): no jumping, no shaking, a clear view of him.
+const DT=1/60;
+const eye={x:0,y:200,z:240},aim={x:0,y:110,z:0};
+const base={dt:DT,x:0,z:0,head:172,walking:false,key:null,compose:null,others:[],eye,aim,still:false,tan:.74,aspect:.83};
+// The director's set-ups stand in: each activity is filmed from its own side of him.
+const from=(angle,at)=>t=>({eye:{x:at.x+Math.sin(angle)*220,y:170,z:at.z+Math.cos(angle)*220},aim:{x:at.x,y:110,z:at.z}});
+
+test('a shot is held: no cut within the minimum shot length of another, and none while he stays put',()=>{
+  const operator=createOperator({boxes:()=>[]});
+  const cuts=[];
+  // A new activity on the far side of him every 2 s.
+  for(let i=0;i<60*30;i++){
+    const n=Math.floor(i/120);
+    if(operator.tick({...base,key:'a'+n,compose:from(n%2?Math.PI:0,base)})==='cut')cuts.push(i*DT);
+  }
+  assert.ok(cuts.length>1);
+  for(let i=1;i<cuts.length;i++)assert.ok(cuts[i]-cuts[i-1]>=MIN_SHOT-DT,cuts.join(' '));
+  for(let i=0;i<60*12;i++)operator.tick({...base,key:'z',compose:from(0,base)});
+  const settled={...operator.shot.eye};
+  for(let i=0;i<60*5;i++){
+    operator.tick({...base,x:Math.sin(i/9)*5,z:Math.cos(i/7)*5,key:'z',compose:from(0,base)});   // body sway
+    assert.ok(Math.hypot(operator.shot.eye.x-settled.x,operator.shot.eye.z-settled.z)<1);
+  }
+});
+
+test('following a straight walk: no cut, no reversal jitter',()=>{
+  const operator=createOperator({boxes:()=>[]});
+  let prev=null,rate=0,reversals=0;
+  for(let i=0;i<60*6;i++){
+    const x=i*150*DT,bob=Math.sin(i/5)*3;
+    assert.notEqual(operator.tick({...base,x,z:bob,walking:true}),'cut');
+    const {eye:e,aim:a}=operator.shot;
+    const yaw=Math.atan2(a.x-e.x,a.z-e.z);
+    if(prev!==null){
+      const now=(yaw-prev)/DT;
+      if(Math.abs(now)>.02){if(rate&&Math.sign(now)!==rate)reversals++;rate=Math.sign(now);}
+    }
+    prev=yaw;
+  }
+  assert.ok(reversals<=1,'yaw reversed '+reversals+' times');
+  assert.ok(Math.abs(operator.shot.aim.x-60*6*150*DT)<80,'it keeps up with him');
+});
+
+test('the composition keeps the dogs heads whole on a portrait screen',()=>{
+  const operator=createOperator({boxes:()=>[]});
+  const others=[{x:-60,y:36,z:60},{x:60,y:36,z:60}];
+  // A director shot so close that only his legs would show.
+  const close=()=>({eye:{x:0,y:70,z:60},aim:{x:0,y:25,z:20}});
+  for(let i=0;i<60*4;i++)operator.tick({...base,key:'feed:0',compose:close,others});
+  const {eye:e,aim:a}=operator.shot;
+  assert.ok(Math.hypot(e.x,e.z)>=110,'not so near that he is only legs');
+  const f=[a.x-e.x,a.y-e.y,a.z-e.z],l=Math.hypot(...f);
+  for(const p of [...others,{x:0,y:165,z:0}]){
+    const d=[p.x-e.x,p.y-e.y,p.z-e.z];
+    const cos=(d[0]*f[0]+d[1]*f[1]+d[2]*f[2])/(l*Math.hypot(...d));
+    assert.ok(Math.acos(cos)<Math.atan(.74),'in view');
+  }
+});
+
+const three=process.env.HOME3D_THREE_MODULE;
+test('what blocks the view of him clears within half a second, does not flicker, and comes back',{skip:!three},async()=>{
+  const T=await import(pathToFileURL(three).href),{createSightline}=await import('./camera_occlusion.js');
+  const camera=new T.PerspectiveCamera(),sight=createSightline(T,camera);
+  camera.position.set(0,160,300);
+  const solid=new T.MeshBasicMaterial(),wall=new T.Mesh(new T.BoxGeometry(200,240,10),solid);
+  const used=new T.Mesh(new T.BoxGeometry(60,240,10),solid);used.userData.id='desk';
+  wall.position.set(0,120,150);used.position.set(0,120,100);wall.updateMatrixWorld();used.updateMatrixWorld();
+  const feet=new T.Vector3(),step=()=>sight.update([wall,used],feet,{dt:DT,linger:.6,using:'desk'});
+  for(let i=0;i<30;i++)step();
+  assert.ok(wall.material.opacity<.35,'clear in 0.5 s');
+  assert.equal(used.material,solid,'what he is using stays solid');
+  // It passes in and out of the line of sight a few times a second: it stays clear.
+  for(let i=0;i<180;i++){
+    wall.position.x=i%24<12?0:900;wall.updateMatrixWorld();step();
+    assert.ok(wall.material!==solid&&wall.material.opacity<.5,'no flicker at frame '+i);
+  }
+  wall.position.x=900;wall.updateMatrixWorld();
+  for(let i=0;i<90;i++)step();
+  assert.equal(wall.material,solid);
+});
