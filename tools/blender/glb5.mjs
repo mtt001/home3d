@@ -1,14 +1,15 @@
-// Pack build3.py's hand (hand.json, color.png, normal.png) into docs/assets/blender-hand.glb.
+// Pack build4.py's hand (hand.json, color.jpg, normal.jpg) into docs/assets/blender-hand.glb.
 // node glb5.mjs <build dir> <names.json> <out.glb>
 import {readFileSync,writeFileSync} from 'node:fs';
 import {load} from '../motion_fixture.mjs';
 const [dir,namesPath,out]=process.argv.slice(2),T=await import(process.env.HOME3D_THREE_MODULE);
-const {vertices,indices}=JSON.parse(readFileSync(dir+'/hand.json')),{names}=JSON.parse(readFileSync(namesPath));
+const {vertices,indices}=JSON.parse(readFileSync(dir+'/hand.json')),{names}=JSON.parse(readFileSync(namesPath));names.push('Thumb2R');
 const {avatar}=await load(),sk=avatar.root.getObjectByName('outfit-baked').skeleton;
 // Only the joints this hand uses, with the live rig's own rest pose in palm space.
 const used=[...new Set(vertices.flatMap(v=>v.j.filter((_,k)=>v.w[k]>0)))].sort((a,b)=>a-b),joint=used.map(i=>names[i]);
 const at=n=>{const i=sk.bones.findIndex(b=>b.name===n);if(i<0)throw Error('no joint '+n);return i};
-const toPalm=sk.boneInverses[at('PalmR')],bind=joint.map(n=>toPalm.clone().multiply(sk.boneInverses[at(n)].clone().invert()));
+const toPalm=sk.boneInverses[at('PalmR')],THUMB2=[-.1660,.2150,-.0240]; // the end joint of the thumb is new: it turns like Thumb1R, at hand4.py's TH[2]
+const bind=joint.map(n=>n==='Thumb2R'?toPalm.clone().multiply(sk.boneInverses[at('Thumb1R')].clone().invert()).setPosition(...THUMB2):toPalm.clone().multiply(sk.boneInverses[at(n)].clone().invert()));
 const chunks=[],views=[],access=[];let size=0;
 const push=b=>{views.push({buffer:0,byteOffset:size,byteLength:b.length});const pad=(4-b.length%4)%4;chunks.push(b,Buffer.alloc(pad));size+=b.length+pad;return views.length-1};
 const add=(a,type,componentType,count,extra={})=>{access.push({bufferView:push(Buffer.from(a.buffer,a.byteOffset,a.byteLength)),componentType,count,type,...extra});return access.length-1};
@@ -19,7 +20,7 @@ const attributes={POSITION:f('p','VEC3',true),NORMAL:f('n','VEC3'),TEXCOORD_0:f(
  JOINTS_0:add(new Uint16Array(vertices.flatMap(v=>v.j.map((j,k)=>v.w[k]>0?used.indexOf(j):0))),'VEC4',5123,vertices.length),WEIGHTS_0:f('w','VEC4')};
 const index=add(new Uint16Array(indices),'SCALAR',5123,indices.length);
 const inverse=add(new Float32Array(bind.flatMap(m=>m.clone().invert().toArray())),'MAT4',5126,joint.length);
-const images=['color.png','normal.png'].map(n=>({bufferView:push(readFileSync(dir+'/'+n)),mimeType:'image/png'}));
+const images=['color.jpg','normal.jpg'].map(n=>({bufferView:push(readFileSync(dir+'/'+n)),mimeType:'image/jpeg'}));
 const doc={asset:{version:'2.0',generator:'HOME3D hand, Blender 5.3.1'},scene:0,scenes:[{nodes:[0,...joint.map((_,i)=>i+1)]}],
  nodes:[{name:'blender-hand',mesh:0,skin:0},...joint.map((name,i)=>({name,matrix:bind[i].toArray()}))],
  meshes:[{primitives:[{attributes,indices:index,material:0}]}],skins:[{joints:joint.map((_,i)=>i+1),inverseBindMatrices:inverse}],
