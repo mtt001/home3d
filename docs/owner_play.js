@@ -51,7 +51,7 @@ export function createPlayPose(T,root,parts,legs=null){
   const contacts={face:new T.Vector3(...PALM_FACE),pinch:new T.Vector3(...FINGER_PINCH),ball:new T.Vector3(...BALL_GRIP)};
   // At most one request per hand; reused every frame.
   const slots=[0,1].map(()=>({goal:new T.Vector3(),hand:new T.Quaternion(),side:'R',weight:0,contact:null,oriented:false,grip:0,rest:false,out:0}));
-  const thighResult=new T.Quaternion(),chairPole=new T.Vector3();
+  const thighResult=new T.Quaternion(),chairPole=new T.Vector3(),carryPole=new T.Vector3();
   const thighBases={L:Array.from({length:3},()=>new T.Quaternion()),R:Array.from({length:3},()=>new T.Quaternion())};
   function resetThigh(limb,base){
     limb.arm.quaternion.copy(base[0]);
@@ -257,7 +257,18 @@ export function createPlayPose(T,root,parts,legs=null){
       ta.copy(r.target);floor(ta);
       const s=request(r.side==='L'?'L':'R',ta,r.weight);
       s.idle=!!r.idle;                       // a hand only resting: it does not bend the body
-      if(r.style==='grip'){
+      if(play.carrying&&(r.style==='carry'||r.style==='rest')){
+        tb.copy(forward).multiplyScalar(.72).addScaledVector(right,r.side==='L'?.7:-.7);
+        handFrame(s.hand,tb,up);
+        if(r.side==='L'){
+          tb.copy(forward);tb.y=-.12;
+          handFrame(restQ,tb,tc.set(0,-1,0));
+          s.hand.slerp(restQ,1-arms.carryBlend);
+        }
+        const lift=Math.min(1,Math.max(0,(s.goal.y-15)/20));
+        s.goal.addScaledVector(forward,(2.7*(1-(play.bend||0))+(5.7+8.5*Math.min(1,(play.bend||0)*4))*lift*lift*(3-2*lift))*r.weight*arms.carryBlend);
+        s.contact=contacts.face;s.oriented=true;s.grip=.32;s.out=.3;s.carry=true;
+      }else if(r.style==='grip'){
         // Window pull: palm faces the handle, fingers up, closing round it.
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);
         s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
@@ -315,11 +326,6 @@ export function createPlayPose(T,root,parts,legs=null){
         tb.copy(forward);tb.y=-.12;
         handFrame(s.hand,tb,tc.set(0,-1,0));
         s.contact=contacts.face;s.oriented=true;s.grip=.15;
-      }else if(r.style==='carry'){
-        // Each hand comes from its own side, palm in, elbow outside the dog.
-        tb.copy(forward).multiplyScalar(.72).addScaledVector(right,r.side==='L'?.7:-.7);
-        handFrame(s.hand,tb,up);
-        s.contact=contacts.face;s.oriented=true;s.grip=.32;s.out=.3;s.carry=true;
       }else if(r.style==='cup'){
         // Palm up under a lifted paw, fingers curled a little round it.
         tb.copy(forward);tb.y=-.1;
@@ -332,10 +338,10 @@ export function createPlayPose(T,root,parts,legs=null){
       }
     }
     const bend=play.bend||0;
-    if(bend>0&&count){
+    if(bend>0&&(count||play.carrying)){
       // Crouch only as deep as the lowest target needs.
       const c=calibrate();
-      let low=Infinity;
+      let low=count?Infinity:0;
       for(let i=0;i<count;i++)if(!slots[i].rest&&!slots[i].idle)low=Math.min(low,root.worldToLocal(ta.copy(slots[i].goal)).y);
       // A ball returned at nose height needs a continuous knee bend.
       // Measuring the moving wrist instead delays the descent half a beat.
@@ -343,7 +349,7 @@ export function createPlayPose(T,root,parts,legs=null){
       // Petting he goes down with hips and knees and keeps his back, so the shoulder drops further.
       // So he does for a ball brought back to him: bent from the waist he lay flat in the air (owner 12/24).
       const petting=play.phase==='pet'||play.phase==='give'&&!play.underhand;
-      const upright=petting||!!play.upright;   // a scene may ask him to keep his back up (握手)
+      const upright=petting||!!play.carrying||!!play.upright;
       const depth=Math.max(.2,Math.min(1,(c.y0-(low+(upright?.55:.72)*c.len))/Math.max(1,c.y0-c.y1)));
       // Move the shoulder in sync with the hips on a low hand-off.
       // A late corrective bend at the reach limit bobs the head abruptly.
@@ -410,6 +416,8 @@ export function createPlayPose(T,root,parts,legs=null){
       if(s.rest)legs.thighTop(0,s.goal,10,giving?.88:1).addScaledVector(right,giving?-10:-12);
       if(s.rest && stroking)s.goal.addScaledVector(forward,3);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.rest && stroking?null:s.contact;opts.elbowOut=s.out;
+      // Chair and thigh support targets are fitted to the fixed shoulder socket.
+      opts.shoulderFollow=!chairMode;
       opts.localSolve=fastNeutral || giving || s.carry;
       if(s.rest && (giving || stroking || playPhasePet) && s.weight>0){
         if(giving||petSupport>0||playPhasePet){
@@ -452,7 +460,10 @@ export function createPlayPose(T,root,parts,legs=null){
       opts.relax=s.thigh?(s.supportWrist?0:s.surface?0:s.weight):s.rest&&giving?0:stroking?.48*(s.rest?1-petSupport:1):0;
       // Keep the free elbow below the shoulder and slightly outside the thigh.
       // A fixed world-space pole avoids changing sides near full reach.
-      if(s.supportWrist){
+      if(s.carry&&arms.carryBlend>0){
+        carryPole.copy(up).negate().addScaledVector(right,s.side==='L'?-.35:.35).addScaledVector(forward,-.2);
+        opts.bend=carryPole;opts.bendWeight=arms.carryBlend;
+      }else if(s.supportWrist){
         chairPole.set(0,-1,0).applyQuaternion(s.hand);
         opts.bend=chairPole;opts.bendWeight=s.supportWrist;
       }else if(s.rest && giving){
