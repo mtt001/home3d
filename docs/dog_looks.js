@@ -110,7 +110,8 @@ function finishPlume(mesh){
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
     const t=Math.max(0,Math.min(1,(y+4)/18)),w=t*t*(3-2*t);
-    p.setXYZ(i,x-.88*w,y+.16*w,z+.20*w);
+    const u=Math.max(0,Math.min(1,-y/4));
+    p.setXYZ(i,x-.88*w+(2-x)*u*.25,y+.16*w+3.05*u,(z+.20*w)*(1-.25*u));
   }
   p.needsUpdate=true;g.computeBoundingSphere();
 }
