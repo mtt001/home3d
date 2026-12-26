@@ -918,7 +918,7 @@ export function makeDogBrain(model, items, options={}) {
   }
   function playEnd(token) {
     for(const a of agents) if(a.play&&(!token||a.play===token)){
-      a.play=null;a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
+      a.play=null;a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=a.launchPrep=0;
       a.state='stand';a.until=a.clock+2;a.nextAction=null;
     }
   }
@@ -940,7 +940,7 @@ export function makeDogBrain(model, items, options={}) {
   // `token`: a caller that sent her with its own token keeps it, so its playEnd still finds her.
   function playHold(id,heading,state='stand',watchFetch=false,token){
     const a=playCommand(id);if(!a)return false;
-    a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
+    a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=a.launchPrep=0;
     if(state==='eat'&&routine?.phase==='meal')a.lastMeal=routine.slot;
     // 'drink' is the same head-in-the-bowl pose, and no meal.
     a.play=Object.assign(token??{},{heading,watchFetch,drink:state==='drink'});a.state=state==='drink'?'eat':state;a.until=Infinity;return true;

@@ -137,15 +137,8 @@ for(const s of ['l','r']){
       const top=smooth(15,12,r),room=0;
       for(const a of ['x','z']){const was=v[a]-c[a],now=g[a]-c[a];if(Math.abs(now)>Math.abs(was)+room)g[a]+=(c[a]+Math.sign(now)*(Math.abs(was)+room)-g[a])*top;}
       g.lerp(v,smooth(2,4,r)*smooth(14,12,r)*smooth(4,.5,v.z-c.z));   // his hands rest on the front of the thighs
+      g.lerp(v,.25*smooth(5,7,r)*smooth(12,9,r));   // the fold of the seat needs its room when he sits
       return within(v,g,c,smooth(3,5,r)*smooth(4,.5,v.z-c.z));});
-}
-// The straps of the walking pack lie on the shirt too.
-const pack=avatar.root.getObjectByName('hike-pack'),straps=[];
-if(pack){
-  const q=pack.geometry.attributes.position,index=new Set();
-  for(const {start,steps} of pack.geometry.userData.straps)for(let i=start;i<start+4*(steps+1)&&i<q.count;i++)index.add(i);
-  const back=mesh.bindMatrix.clone().invert();
-  for(const i of index){const v=new T.Vector3().fromBufferAttribute(q,i).applyMatrix4(mesh.bindMatrix),o=new T.Vector3(v.x*.6,smooth(126,138,v.y)*9,v.z+7.1).normalize(),u=v.clone().add(carry(v,1)).addScaledVector(o,.3).applyMatrix4(back);straps.push([i,...u.toArray().map(x=>+x.toFixed(5))]);}
 }
 // Vertices sewn together (sleeve to shirt, leg to leg, the closing edge of a tube) move as one.
 const seams=new Map(),shirt=part('smooth-shirt-torso');
@@ -168,13 +161,43 @@ for(const s of ['l','r']){
   }
 }
 // The collar leaf stands off the shirt exactly as far as it was made to.
-{
   const ix=mesh.geometry.index,tris=f=>{const o=[];for(let k=shirt.indexStart;k<shirt.indexStart+shirt.indexCount;k+=3){const t=new T.Triangle(...[0,1,2].map(e=>f(ix.getX(k+e)).clone()));if(t.getArea()>1e-3)o.push(t);}return o;};
   const old=tris(bind),now=tris(i=>moved.get(i)),near=(set,v)=>{let b=1e9;const q=new T.Vector3(),at=new T.Vector3();for(const t of set){t.closestPointToPoint(v,q);const d=q.distanceTo(v);if(d<b){b=d;at.copy(q);}}return{d:b,at};};
   for(const q of mesh.userData.parts)if(/collar-leaf$/.test(q.name))for(let i=q.vertexStart;i<q.vertexStart+q.vertexCount*(q.doubleSided?2:1);i++){
     const v=bind(i);if(v.y>142)continue;const gap=near(old,v).d;if(gap>1.2)continue;
     for(let k=0;k<4;k++){const u=moved.get(i),n=near(now,u);if(n.d>.02)u.addScaledVector(u.clone().sub(n.at).multiplyScalar(1/n.d),gap-n.d);}
   }
+  // Each button, the placket and the pockets keep their distance too; a button moves as one piece.
+  for(const q of mesh.userData.parts)if(/(shirt-button|placket|breast-pocket|pocket-flap)/.test(q.name)){
+    const ids=[...Array(q.vertexCount*(q.doubleSided?2:1)).keys()].map(i=>q.vertexStart+i),whole=/button/.test(q.name);
+    const sets=whole?[ids]:ids.map(i=>[i]);
+    for(const set of sets){
+      const c0=mean(set.map(bind)),gap=near(old,c0);if(gap.d>1.5)continue;
+      // He faces -z: cloth lies behind these pieces, so they are set off it along the front.
+      const side=Math.sign(c0.z-gap.at.z)||-1;
+      for(let k=0;k<3;k++){
+        const c=mean(set.map(i=>moved.get(i).clone())),n=near(now,c),signed=(Math.sign(c.z-n.at.z)||-1)*n.d;
+        for(const i of set)moved.get(i).z+=side*gap.d-signed;
+      }
+    }
+  }
+// The straps of the walking pack keep their height over the shirt; buckle and clip ride on the straps.
+const pack=avatar.root.getObjectByName('hike-pack'),straps=[];
+if(pack){
+  const q=pack.geometry.attributes.position,back=mesh.bindMatrix.clone().invert(),went=new Map(),spot=i=>new T.Vector3().fromBufferAttribute(q,i).applyMatrix4(mesh.bindMatrix);
+  for(const {start,steps} of pack.geometry.userData.straps){
+    for(let r=0;r<=steps;r++)for(const [under,top] of [[0,3],[1,2]]){
+      const i=start+4*r+under,v=spot(i),from=near(old,v),d=carry(v,1);
+      if(from.d<2)for(let n=0;n<6;n++){const u=v.clone().add(d),to=near(now,u),o=u.clone().sub(to.at);if(o.length()<.02)break;d.addScaledVector(o.normalize(),Math.max(from.d,.12)-to.d);}
+      went.set(i,d);went.set(start+4*r+top,d);
+    }
+  }
+  const loose=[...Array(q.count).keys()].filter(i=>!went.has(i)&&spot(i).z<-13);
+  for(const box of [loose.filter(i=>Math.abs(spot(i).x)<5),loose.filter(i=>Math.abs(spot(i).x)>=5)])if(box.length){
+    const c=mean(box.map(spot)),d=[...went].sort((a,b)=>spot(a[0]).distanceTo(c)-spot(b[0]).distanceTo(c))[0][1];for(const i of box)went.set(i,d);
+  }
+  for(const [i,d] of went)straps.push([i,...spot(i).add(d).applyMatrix4(back).toArray()]);
+  console.log('pack: moved',went.size,'of',q.count,'loose',loose.length);
 }
 const STEP=.0012,data={},seen={};let most=0,big=0;const unbind=mesh.bindMatrix.clone().invert();
 const pack3=(count,delta)=>{const b=new Int8Array(count*3);for(let i=0;i<count;i++){const d=delta(i);if(d)for(let k=0;k<3;k++){const q=Math.round(d[k]/STEP);big=Math.max(big,Math.abs(q));b[3*i+k]=q;}}return Buffer.from(b.buffer).toString('base64');};

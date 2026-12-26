@@ -673,7 +673,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   let shaking=0,shakeTurn=0;const shakeAt=lag=>shaking*(isSara?.93:1)*Math.sin(shakeTurn-lag);
   const workoutTilt=Motion.makeSpring(),workoutNod=Motion.makeSpring();
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
-  let headingSet=false,swinging=false,prevSpeed=0,accel=0,stopAge=-1,stopAmp=0,breathPhase=isSara?2.1:0,poise=0,heed=1,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
+  let headingSet=false,swinging=false,prevSpeed=0,accel=0,stopAge=-1,stopAmp=0,drive=0,breathPhase=isSara?2.1:0,poise=0,heed=1,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
   const footOffsets=legs.map(()=>0);
   const blinkRanges=[];
   {
@@ -1276,12 +1276,13 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       accel+=(clamp((actualSpeed-prevSpeed)/dt,-400,400)-accel)*(1-Math.exp(-dt*6));
       prevSpeed=actualSpeed;
     }
-    const lean=Motion.stepSpring(leanSpring,clamp(-accel*.00031,-.085,.085)*(1-curl),dt,13,.85);
+    drive+=((actualSpeed>8?1:0)-drive)*(1-Math.exp(-dt*5));   // the lean fades out as he stops, never in one frame
+    const lean=drive*Motion.stepSpring(leanSpring,clamp(-accel*.00031,-.085,.085)*(1-curl),dt,13,.85);
     // Positive yaw turns towards -Z. The waist bows outside the shoulder-haunch chord.
     const bendTurn=clamp(turn*1.45,-2.65,2.65)*(moveBlend+.3*stepTurn*(1-moveBlend))*(1-folded);
     root.userData.turnBend=bendTurn;
     root.userData.pitchLean=lean;
-    const bodyZ=poseBlend.bodyZ+(Math.sin(gait*2)*.022+.068*gallop*Math.sin(gait-.4)-poseBlend.bodyZ)*moveBlend+climbPitch+(actualSpeed>8?lean:0);
+    const bodyZ=poseBlend.bodyZ+(Math.sin(gait*2)*.022+.068*gallop*Math.sin(gait-.4)-poseBlend.bodyZ)*moveBlend+climbPitch+lean;
     // The chest dips first (nose down), then the rear catches up and the back settles.
     setBodyPose(poseBlend.bodyY-.95*curl+Math.sin(elapsed*1.65)*h*(.004+curl*.01)+trotBounce-(foreGive+hindGive+cushion*.7)*h*.045,
       bodyZ+(hindGive-foreGive-cushion*.5)*.09);
@@ -1289,7 +1290,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // catches up. The existing contact solver keeps the loaded pads anchored.
     const prepare=pose.prep||0;
     const settle=stopAge>=0?Math.sin(Math.PI*stopAge/.3)**2*stopAmp:0;
-    if(actualSpeed>8&&Math.abs(accel)>.01&&stopAge<0&&!prepare)body.position.x+=clamp(-accel*.009,-3.2,3.2)*(1-curl)*(1-folded);
+    if(Math.abs(accel)>.01)body.position.x+=drive*(1-prepare)*clamp(-accel*.009,-3.2,3.2)*(1-curl)*(1-folded);
     body.position.x+=(-1.8*prepare+2*settle)*(1-curl)*(1-folded);
     body.rotation.z-=.04*settle*(1-curl)*(1-folded);
     body.rotation.x=Math.sin(gait)*.03*moveBlend;
