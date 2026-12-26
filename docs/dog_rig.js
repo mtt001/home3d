@@ -1112,7 +1112,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // Soft tissue trails the spine before the existing ear and tail springs react.
     appendageTurn+=(turn-appendageTurn)*(1-Math.exp(-dt*16));
     // Turning (nearly) on the spot: the paws step round instead of the whole dog swivelling on them.
-    const onSpot=(state==='stand'||state==='idle')&&!pose.sofa&&!pose.activity&&!pose.tug&&!pose.playMood&&Math.abs(turn)>.19;
+    const onSpot=(state==='stand'||state==='idle')&&!pose.sofa&&!BUSY.has(pose.activity)&&!pose.tug&&!pose.playMood&&Math.abs(turn)>.19;
     stepTurn+=((onSpot?1:0)-stepTurn)*(dt>0?1-Math.exp(-dt*(onSpot?19:9)):0);
     if(pose.standImmediate)stepTurn=0;
     if(onSpot)standTime=0;
@@ -1488,7 +1488,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     gaitWas=gaitAcc;
     const still=!(moving&&speed>=8)&&(moving||state==='stand'||state==='idle'||state==='eat'&&!!pose.mealBite)&&!pose.pawFloor&&
-      !flying&&!crouch&&folded<.01&&sitAmt<.02&&!pose.sofa&&!pose.activity&&!pose.tug&&!nest&&pivotWeight<.001&&!(impact>0)&&
+      !flying&&!crouch&&folded<.01&&sitAmt<.02&&!pose.sofa&&!BUSY.has(pose.activity)&&!pose.workout&&!pose.tug&&!nest&&pivotWeight<.001&&!(impact>0)&&
       !pose.standImmediate&&!jumped&&dt>0;
     // Setting off: the gait takes each paw from where it stands.
     if(!still)for(let i=0;i<4;i++){

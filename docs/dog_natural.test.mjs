@@ -102,6 +102,22 @@ test('standing and waiting, a dog shifts, breathes and looks about on planted pa
   assert.ok(Math.abs(a.reduce((s,n,i)=>s+n*b[i],0))<.6,'the two dogs move in step');
 });
 
+test('turning round while waiting by him, the paws step round instead of being dragged',{skip},async()=>{
+  for(const [id,file,w] of DOGS){
+    const rig=await load(id,file),lock=[];let slide=0;
+    drive(rig,4,t=>({activity:'desk',actionTime:t,heading:t<1?0:Math.min(2.5,(t-1)*1.8)}),t=>{
+      if(t<.8)return;
+      ['front-near','front-far','rear-near','rear-far'].forEach((n,k)=>{
+        const hip=rig.part(n+'-hip');
+        if(rig.root.userData.lowest(hip)>=1){lock[k]=null;return;}
+        const at=new rig.T.Vector3(w*(k<2?.045:-.023),-42*.401,0).applyMatrix4(hip.matrixWorld);
+        lock[k]??=at;slide=Math.max(slide,Math.hypot(at.x-lock[k].x,at.z-lock[k].z));
+      });
+    });
+    assert.ok(slide<3,`${id} paw dragged ${slide.toFixed(1)} cm`);
+  }
+});
+
 test('a tug is braced: forepaws set out in front, chest down, paws on the floor',{skip},async()=>{
   for(const [id,file,w] of DOGS){
     const rig=await load(id,file),body=rig.part('body');
