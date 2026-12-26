@@ -222,19 +222,19 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
   mesh.userData.mouthSample=mouthStart+16*5+3;
   const mouthRest=arrays.position.slice(mouthStart*3,base*3);
   const easeShut=s=>{const t=Math.max(0,Math.min(1,(s-.55)/.45));return t*t*(3-2*t);};
-  let prevOpen=0,prevShut=0,prevOut=0;
-  mesh.userData.mouthFlex=(open=0,shut=0,out=0)=>{
-    if(open===prevOpen&&shut===prevShut&&out===prevOut)return;
-    prevOpen=open;prevShut=shut;prevOut=out;
-    if(!open&&!shut&&!out&&!mesh.userData.mouthActive)return;
-    mesh.userData.mouthActive=!!(open||shut||out);
+  let prevOpen=0,prevShut=0;
+  mesh.userData.mouthFlex=(open=0,shut=0)=>{
+    if(open===prevOpen&&shut===prevShut)return;
+    prevOpen=open;prevShut=shut;
+    if(!open&&!shut&&!mesh.userData.mouthActive)return;
+    mesh.userData.mouthActive=!!(open||shut);
     const pos=mesh.geometry.attributes.position;
-    const tuck=easeShut(shut);
+    const tuck=easeShut(shut), bite=Math.max(0,Math.min(1,(open-.8)/.85));
     for(let j=0;j<33;j++)for(let k=0;k<5;k++){
       const i=mouthStart+j*5+k, r=(j*5+k)*3;
       const lower=[0,0,.28,.78,1][k], mid=1-Math.abs(j/16-1);
-      const x=mouthRest[r]+out*mid*(.30*lower-.65*(1-lower));
-      const y=mouthRest[r+1]+lower*(.32*shut-1.35*open)+(sara?.22:0)*out*mid*lower;
+      const x=mouthRest[r]+bite*mid*(.30*lower-.9*(1-lower));
+      const y=mouthRest[r+1]+lower*(.32*shut-1.35*open)+(sara?.38:0)*bite*mid*lower;
       pos.setXYZ(i,x*(1-tuck)+10*tuck,y*(1-tuck),mouthRest[r+2]*(1-tuck));
     }
     pos.needsUpdate=true;
