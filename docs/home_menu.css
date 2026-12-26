@@ -94,6 +94,13 @@ html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh -
   #stage[data-six] .six .who{grid-column:1/-1}
   #stage[data-six] .six .choices>button{min-height:46px;font-size:15px}
   #stage[data-six] .fpv-hud .workout-panel{top:auto!important;height:auto;max-height:22%!important;right:6px!important;bottom:84px!important;width:254px!important;max-width:calc(100% - 12px)}
+  /* The open exercise list takes the same strip, so he is seen whole above it. The exercises come first. */
+  #stage[data-six]:not([data-menu-panel]):has(.workout-panel[data-expanded=true]:not([hidden])){padding-bottom:var(--strip);background:#ebece3}
+  #t3d #stage[data-six]:not([data-menu-panel]):has(.workout-panel[data-expanded=true]:not([hidden])) #view3d{height:calc(100dvh - 62px - var(--pad-t) - var(--pad-b) - var(--strip))}
+  #stage[data-six][data-fpv-workout="1"] .fpv-hud .workout-panel[data-expanded=true]:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;left:6px;width:auto!important;max-width:none;height:var(--strip)!important;max-height:var(--strip)!important;bottom:74px!important}
+  #stage[data-six] .workout-panel[data-expanded=true]>*{grid-column:1/-1;order:2}
+  #stage[data-six] .workout-panel[data-expanded=true]>:is(.wp-head,.wp-playback){order:0}
+  #stage[data-six] .workout-panel[data-expanded=true]>.wp-row{grid-column:auto;order:1}
   #stage[data-six] :is(.command-stack,.home-status){top:68px!important;bottom:auto!important}
 }
 #stage .six .choices p{font-size:max(13px,.76em);grid-column:1/-1}
