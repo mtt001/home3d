@@ -673,7 +673,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   let shaking=0,shakeTurn=0;const shakeAt=lag=>shaking*(isSara?.93:1)*Math.sin(shakeTurn-lag);
   const workoutTilt=Motion.makeSpring(),workoutNod=Motion.makeSpring();
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
-  let headingSet=false,swinging=false,prevSpeed=0,accel=0,breathPhase=isSara?2.1:0,poise=0,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
+  let headingSet=false,swinging=false,prevSpeed=0,accel=0,breathPhase=isSara?2.1:0,poise=0,heed=1,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
   const footOffsets=legs.map(()=>0);
   const blinkRanges=[];
   {
@@ -1130,10 +1130,13 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(pose.standImmediate) moveBlend=stairsBlend=0;
     const reach=strideNow*duty/2*(1+.25*stairsBlend);
     // Free to shift about: on its feet with nothing else to do.
-    const free=!moving&&(state==='stand'||state==='idle')&&!pose.sofa&&!pose.jump&&!pose.tug&&!pose.playMood&&!pose.petHand&&
+    const upright=poseBlend.bodyZ/poseTargets.sit.bodyZ<.03&&folded<.03;
+    const free=upright&&!moving&&(state==='stand'||state==='idle')&&!pose.sofa&&!pose.jump&&!pose.tug&&!pose.playMood&&!pose.petHand&&
       !pose.mealBite&&!pose.workout&&!pose.steps&&!pose.feet&&!pose.standImmediate&&!BUSY.has(pose.activity)&&yawnT<0;
     poise+=((free?1:0)-poise)*(1-Math.exp(-dt*(free?1.6:7)));
-    const alive=fidgets(dt,free,!!pose.quietBlocked);
+    // Someone to look at or answer holds its head; the weight still shifts under it.
+    heed+=((pose.reply||pose.sound?0:pose.viewTarget?.3:1)-heed)*(1-Math.exp(-dt*6));
+    const alive=fidgets(dt,free,!!pose.quietBlocked),gazing=poise*heed;
     const stretchAmount=state==='stretch'?1:0;
     afterStretch=stretchAmount?.9:Math.max(0,afterStretch-dt);
     // A play bow first (elbows down, rump up), then the weight goes forward and one hind leg trails out.
@@ -1257,9 +1260,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // Idle character: after a moment standing still the dog looks around, then sniffs the floor.
     const calm=calmNow&&!yawnAmt;
     stillTime=calm?stillTime+dt:0;
-    const lookAround=paired||pose.consider?0:alive.yaw*poise;
+    const lookAround=paired||pose.consider?0:alive.yaw*gazing;
     const quickSniff=state==='sniff'?.85+.15*Math.sin(elapsed*8):!isSara&&stillTime>1&&stillTime<4.2?Math.sin((stillTime-1)/3.2*Math.PI):0;
-    const sniffAmt=pose.activity==='sniff'?sniff*(.85+.15*Math.sin(beat*8)):state==='sit'||pose.activity?alive.sniff*poise:Math.max(quickSniff,alive.sniff*poise);
+    const sniffAmt=pose.activity==='sniff'?sniff*(.85+.15*Math.sin(beat*8)):state==='sit'||pose.activity?alive.sniff*gazing:Math.max(quickSniff,alive.sniff*gazing);
     // Idle breathing and a quiet wag continue when brain phase or movement stops.
     const trotBounce=Math.abs(Math.sin(gait*2))*h*(.009+.003*smoothstep(.8,1.6,Math.abs(turn))+.035*stairsBlend)*moveBlend;
     const climbPitch=clamp(climbRate/60,-1,1)*.12*stairsBlend;
@@ -1358,15 +1361,15 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(pose.activity==='gaze'&&target&&Number.isFinite(target.y))
       wantPitch=clamp(Math.atan2(target.y-root.position.y-h*.7,Math.max(20,Math.hypot(target.x-root.position.x,target.z-root.position.z))),0,.85);
     const up=Motion.stepSpring(lookPitch,wantPitch,dt,9,.9);
-    head.rotation.z+=up+alive.pitch*poise;
+    head.rotation.z+=up+alive.pitch*gazing;
     if(alive.flick&&poise>.5)for(const ear of earFlop)if(ear.side===alive.flick)ear.az.v-=2.6;
     if(pose.activity==='gaze')head.position.y+=h*.07*clamp(up/.6,0,1);
     lookYaw+=(desired-lookYaw)*(1-Math.exp(-dt*4.5));
     let yaw=lookYaw+Math.sin(elapsed*.43)*.025+lookAround*(desired?.4:1);
     // A glance across at the other dog.
-    if(pose.mate&&alive.mate*poise>.001){
+    if(pose.mate&&alive.mate*gazing>.001){
       const dx=pose.mate.x-root.position.x,dz=pose.mate.y-root.position.z;
-      if(dx*dx+dz*dz<300*300)yaw+=(clamp(wrapAngle(Math.atan2(-dz,dx)-root.rotation.y),-.75,.75)-yaw)*alive.mate*poise;
+      if(dx*dx+dz*dz<300*300)yaw+=(clamp(wrapAngle(Math.atan2(-dz,dx)-root.rotation.y),-.75,.75)-yaw)*alive.mate*gazing;
     }
     const side=isSara?-1:1;
     head.rotation.y=watching&&!pose.ownerTalking?.17*Math.sin(elapsed*1.1+seed)+.06*Math.sin(elapsed*2.1):
