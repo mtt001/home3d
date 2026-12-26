@@ -51,7 +51,7 @@ export function createPlayPose(T,root,parts,legs=null){
   const contacts={face:new T.Vector3(...PALM_FACE),pinch:new T.Vector3(...FINGER_PINCH),ball:new T.Vector3(...BALL_GRIP)};
   // At most one request per hand; reused every frame.
   const slots=[0,1].map(()=>({goal:new T.Vector3(),hand:new T.Quaternion(),side:'R',weight:0,contact:null,oriented:false,grip:0,rest:false,out:0}));
-  const thighResult=new T.Quaternion();
+  const thighResult=new T.Quaternion(),chairPole=new T.Vector3();
   const thighBases={L:Array.from({length:3},()=>new T.Quaternion()),R:Array.from({length:3},()=>new T.Quaternion())};
   function resetThigh(limb,base){
     limb.arm.quaternion.copy(base[0]);
@@ -121,7 +121,7 @@ export function createPlayPose(T,root,parts,legs=null){
   }
   function request(side,goal,weight){
     const s=slots[count++];
-    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.thigh=false;s.surface=false;s.give=false;s.idle=false;s.out=0;
+    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.thigh=false;s.surface=false;s.give=false;s.idle=false;s.supportWrist=false;s.out=0;
     return s;
   }
   // Fingers towards a target, flattened and tilted down by `tilt` radians.
@@ -228,6 +228,9 @@ export function createPlayPose(T,root,parts,legs=null){
   let giving=false;
   let chairMode=false,fastNeutral=false,rising=false;
   function apply(play,mode='activity',neutral=false){
+    // The game can stroke without requesting a kneel even when the rig's
+    // crouch solver has a supporting knee. Keep that free palm above the cloth.
+    unkneltPet=play?.phase==='pet' && play.knelt===false;
     chairMode=mode==='chair'||mode==='rising';
     rising=mode==='rising';
     fastNeutral=neutral;
@@ -247,7 +250,7 @@ export function createPlayPose(T,root,parts,legs=null){
     if(play.lean>0)leanOut(Math.min(1,play.lean));
     playPhasePet=play.phase==='pet'&&!play.normal;
     stroking=play.phase==='pet'&&!!play.normal;
-    petSupport=stroking?1-ramp((play.normal.y-.55)/.4):0;
+    petSupport=stroking?(play.knelt===false?1:1-ramp((play.normal.y-.55)/.4)):0;
     if(play.phase)dogPlay(play);
     for(const r of play.reaches||[]){
       if(count>=slots.length||!r?.target||!(r.weight>0))continue;
@@ -260,7 +263,7 @@ export function createPlayPose(T,root,parts,legs=null){
         s.contact=contacts.ball;s.oriented=true;s.grip=.9*(r.grip??1);
       }else if(chairMode&&r.style==='rest'&&r.thigh&&r.legacySeat&&r.surfaceEligible&&legs?.thighTop){
         s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
-        s.goal.y+=5.3;
+        s.goal.y+=2.2;
         s.goal.addScaledVector(right,r.side==='L'?4:-4);
         legs.thighTop(r.side==='L'?0:1,tb,0,1);
         legs.thighTop(r.side==='L'?0:1,tc,0,.65);
@@ -271,6 +274,25 @@ export function createPlayPose(T,root,parts,legs=null){
         tb.copy(forward);tb.y=-.12;
         handFrame(s.hand,tb,tc.set(0,-1,0));
         s.contact=contacts.face;s.oriented=true;s.grip=.15;
+      }else if(chairMode&&r.neutral&&r.style==='rest'&&r.thigh&&!r.legacySeat&&r.surfaceEligible&&legs?.thighTop){
+        s.goal.y+=r.side==='L'?.15:-1.2;
+        s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
+        const clearance=Math.sin(Math.PI*r.weight);
+        s.goal.addScaledVector(right,(r.side==='L'?-20:20)*clearance);
+        s.goal.y+=10*clearance;
+        legs.thighTop(r.side==='L'?0:1,tb,0,1);
+        legs.thighTop(r.side==='L'?0:1,tc,0,.65);
+        handFrame(s.hand,tb.sub(tc).normalize(),tc.set(0,-1,0));
+        s.contact=contacts.face;s.oriented=true;s.grip=0;s.limit=Math.PI;s.out=0;s.thigh=true;s.surface=true;
+        // Swivel the elbow around the shoulder–wrist line to align the
+        // forearm with the supported palm. Keep the pad fixed on the thigh.
+        s.supportWrist=1-(r.armRest||0);
+        // The two forearms approach their thighs at different angles.
+        // Tilt about the palm's lateral axis while keeping its pad target.
+        const tilt=(r.side==='L'?13:23.25)*Math.PI/180;
+        s.hand.multiply(q.setFromAxisAngle(tc.set(1,0,0),-tilt*s.supportWrist*r.weight**3));
+        s.goal.y+= (r.side==='R'?.34:0)*s.supportWrist*r.weight**3;
+        s.goal.y+= 6*clearance*s.supportWrist;
       }else if(r.style==='rest'&&r.thigh&&!r.legacySeat&&legs?.thighTop){
         if(chairMode){
           s.goal.addScaledVector(right,r.side==='L'?-1.1:.6);
@@ -368,7 +390,7 @@ export function createPlayPose(T,root,parts,legs=null){
   const opts={weight:1,hand:null,contact:null,elbowOut:0,relax:0};
   const wristQ=new T.Quaternion(),restQ=new T.Quaternion(),line=new T.Vector3(),digits=new T.Vector3(),restAt=new T.Vector3();
   const supportQ=new T.Quaternion(),supportGoal=new T.Vector3(),supportDir=new T.Vector3();
-  let stroking=false,petSupport=0,playPhasePet=false;
+  let stroking=false,petSupport=0,playPhasePet=false,unkneltPet=false;
   function limitRestWrist(limb,limit,weight){
     at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
     digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
@@ -389,7 +411,14 @@ export function createPlayPose(T,root,parts,legs=null){
           legs.thighTop(0,tb,0,1);
           legs.thighTop(0,tc,0,.65);
           handFrame(supportQ,tb.sub(tc),tc.set(0,-1,0));
-          legs.thighTop(0,supportGoal,giving?11:playPhasePet?5:10.2,.8).addScaledVector(right,-2);
+          // Bent over without kneeling, the hand rests at the knee: further up the thigh the elbow is pushed out to the side.
+          legs.thighTop(0,supportGoal,giving?11:playPhasePet?5:10.2,unkneltPet?1:.8).addScaledVector(right,-2);
+          if(unkneltPet && s.side==='L')supportGoal.y+=2.5;
+
+          if(!giving && legs.kneeling===-1){
+            supportGoal.addScaledVector(right,-8);
+            supportGoal.y+=4;
+          }
           const scale=arms.sides[s.side].palm.getWorldScale(supportDir).x;
           supportGoal.addScaledVector(supportDir.copy(contacts.face).applyQuaternion(supportQ),-scale);
         }
@@ -415,18 +444,21 @@ export function createPlayPose(T,root,parts,legs=null){
         limb.palm.getWorldQuaternion(restQ).slerp(s.hand,s.weight);
         s.hand.copy(restQ);opts.weight=1;opts.contact=contacts.face;
       }
-      opts.relax=s.thigh?(s.surface?0:s.weight):s.rest&&giving?0:stroking?.48*(s.rest?1-petSupport:1):0;
+      opts.relax=s.thigh?(s.supportWrist?0:s.surface?0:s.weight):s.rest&&giving?0:stroking?.48*(s.rest?1-petSupport:1):0;
       // Keep the free elbow below the shoulder and slightly outside the thigh.
       // A fixed world-space pole avoids changing sides near full reach.
-      if(s.rest && giving){
+      if(s.supportWrist){
+        chairPole.set(0,-1,0).applyQuaternion(s.hand);
+        opts.bend=chairPole;opts.bendWeight=s.supportWrist;
+      }else if(s.rest && giving){
         tc.copy(right).multiplyScalar(-.32).addScaledVector(up,-1).addScaledVector(forward,-.18);
         opts.bend=tc;opts.bendWeight=.8;
       }else if(s.rest && stroking){
         tc.copy(up).negate().addScaledVector(right,-.25);
         opts.bend=tc;opts.bendWeight=.8;
       }else{opts.bend=null;opts.bendWeight=0;}
-      const fadeRange=playPhasePet?.15:.1;
-      const fadeLimb=s.rest && (giving||playPhasePet) && s.weight<fadeRange?arms.sides[s.side]:null;
+      const fadeRange=playPhasePet||stroking?.15:.1;
+      const fadeLimb=s.rest && (giving||playPhasePet||stroking) && s.weight<fadeRange?arms.sides[s.side]:null;
       const fadeBones=fadeLimb?[fadeLimb.arm,fadeLimb.fore,fadeLimb.palm]:null;
       const fadePose=fadeBones?.map(b=>b.quaternion.clone());
       const seatedPalmY=s.thigh&&!s.surface?s.goal.y+4.1:0;

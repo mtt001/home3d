@@ -1685,6 +1685,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
  */
 export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}) {
   const petWrists=[null,null];
+  const petHands=[null,null];
   const root = new THREE.Group();
   root.name = 'avatar-rig';
   root.userData.isAvatar = true;
@@ -1767,6 +1768,11 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
   const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
   let legacySeat=false, wasSeated=false;
+  // The standing gait supplies the free-arm offsets. Its solver stops on
+  // the first seated frame, so carry those local joint rotations into the
+  // sit and release them as the thigh targets take over.
+  let seatArmFade = 1, seatArmWas = false, seatArmSaved = false;
+  const seatArmCarry = Array.from({length: 6}, () => new THREE.Quaternion());
   const seatPlay = { reaches: [
     { side: 'L', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true },
     { side: 'R', target: new THREE.Vector3(), weight: 0, style: 'rest', thigh: true }
@@ -2446,7 +2452,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         // Activity poses retain the original seated support beneath their own reaches.
         reach.legacySeat=legacySeat && (seated || !!life || !!sat?.on);
         reach.surfaceEligible=!life&&!sat?.on&&!play;
-        gait.thighTop(i, reach.target, reach.legacySeat ? 6.8 : 9.5, SEAT_HAND);
+        reach.armRest=armsT;
+        reach.neutral=Math.abs(seatMemo)<20&&!life&&!sat?.on&&!play;
+        gait.thighTop(i, reach.target, reach.legacySeat ? 6.8 : 9.5, reach.legacySeat ? SEAT_HAND : .95);
         reach.weight = k; reach.wrist = .5;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
         if (armsT > 0.01) {
@@ -2462,12 +2470,12 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (ease.g > 0 && ease.k > 0 && ease.gesture !== 'window' && playPose?.arms) gesture(ease.gesture, ease.g * ease.k);
     if(playPose?.arms)playPose.arms.onFeet=!seated;
     const risingChair=!seated && Math.abs(seatMemo)>0.001 && !life && !sat?.on && !play;
-    const chairSupport = playNow===seatPlay && (risingChair || (!life && !sat?.on && !play && (Math.abs(seatMemo)>0.001 || !!seatArms || legacySeat)));
+    const chairSupport = playNow===seatPlay && (risingChair || (!life && !sat?.on && !play && (Math.abs(seatMemo)>0.001 || !!seatArms || legacySeat || Math.abs(seatMemo)<0.001)));
     playPose?.apply(playNow,chairSupport?(risingChair?'rising':'chair'):'activity',!life&&!sat?.on&&!play&&playNow===seatPlay);
     // Use the same support blend as the torso. The last 0.3 seconds
     // used to uncurl the fingers fully, then snap to the idle grip one
     // frame after exercise vanished. There is only one grip per free hand.
-    const stroll=expressive && !seated && !crouched && !life ? (1-exK) : 0;
+    const stroll=expressive && !crouched && !life ? (1-exK)*(1-sitE) : 0;
     const relaxed=stroll*(.14*gaitState.walkW + (balanced ? (.09+.07*ease.k)*standing*(1-gaitState.walkW) : 0));
     // A change of programme can mix a knee tap straight into a jog.
     // Follow the continuous contact weight right up to the last frame.
@@ -2601,8 +2609,44 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           root.worldToLocal(limb.palm.getWorldPosition(local));
         }
         petWrists[i]=local;
+        const rotation=limb.palm.getWorldQuaternion(new THREE.Quaternion());
+        const last=petHands[i], limit=24*Math.PI/180*smoothDt*60;
+        if(last && last.angleTo(rotation)>limit){
+          rotation.copy(last).slerp(limb.palm.getWorldQuaternion(new THREE.Quaternion()),limit/last.angleTo(limb.palm.getWorldQuaternion(new THREE.Quaternion())));
+          const parent=limb.palm.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+          limb.palm.quaternion.copy(parent.multiply(rotation));
+        }
+        petHands[i]=limb.palm.getWorldQuaternion(new THREE.Quaternion());
       }
-    }else petWrists.fill(null);
+      root.updateMatrixWorld(true);
+    }else {petWrists.fill(null);petHands.fill(null);}
+    // Preserve the last free-arm pose in joint space while the seated
+    // targets take over. World-space rotations would also cancel the
+    // changing torso orientation during the descent.
+    const carrySeatArms = home && expressive && !life && !play && !sat?.on &&
+      !crouched && !walking && !exercise && !greet && playPose?.arms;
+    if (carrySeatArms) {
+      const joints = ['L','R'].flatMap(side => {
+        const limb = playPose.arms.sides[side];
+        return [limb.arm, limb.fore, limb.palm];
+      });
+      if (seated && !seatArmWas) seatArmFade = seatArmSaved ? 0 : 1;
+      if (seated && seatArmFade < 1) {
+        const k = smoothStep(seatArmFade);
+        joints.forEach((bone, i) => bone.quaternion.slerp(seatArmCarry[i], 1-k));
+        seatArmFade = Math.min(1, seatArmFade + smoothDt / .24);
+      }
+      if (!seated) {
+        seatArmFade = 1;
+        joints.forEach((bone, i) => seatArmCarry[i].copy(bone.quaternion));
+        seatArmSaved = true;
+      }
+      seatArmWas = !!seated;
+    } else {
+      seatArmWas = false;
+      seatArmFade = 1;
+      seatArmSaved = false;
+    }
     neckEase ??= Pivot.createNeckEase?.(THREE, head, bones.torso);
     neckEase?.apply(smoothDt, !wasVisible || displacement > 90, Math.max(1, playback || 1));
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });

@@ -183,3 +183,9 @@ html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh -
 #stage.grouped[data-rest][data-fpv-workout="1"] .fpv-hud :is(.workout-panel,.wp-board):not([hidden]){visibility:visible}
 #stage.grouped[data-rest][data-fpv-workout="1"] .fpv-hud .workout-panel{pointer-events:auto}
 #stage.grouped .fpv-hud .workout-panel .wp-review button:is([data-move=rate],[data-move=repeat]){min-height:60px}
+
+/* 狗叫 page (bark_menu.js): a row's second line says what played, or how to hear it. */
+#stage .six .choices>button.bark-row>span{display:block;padding-block:6px}
+#stage .six .choices small{display:block;font-size:13px;line-height:1.35;opacity:.75;font-weight:400}
+#stage .six .choices>.bark-how{grid-column:1/-1;padding:10px 5px;border-bottom:1px solid #1e43351a}
+#stage .six .choices>.bark-head{grid-column:1/-1;margin:12px 0 2px;font-weight:700}
