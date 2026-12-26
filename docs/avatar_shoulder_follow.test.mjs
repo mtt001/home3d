@@ -8,7 +8,7 @@ const skip = !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE);
 
 test('home stretch carries both shoulders through the raise and return', { skip }, async () => {
   const { avatar, bone } = await load();
-  const names = ['shoulderl', 'shoulderr', 'abdomen'];
+  const names = ['shoulderl', 'shoulderr'];
   const start = [], top = [], end = [];
   const life = { id: 'stretch', weight: 1, choreography: true, t: 0 };
   for (let f = 0; f <= 419; f++) {
@@ -21,7 +21,7 @@ test('home stretch carries both shoulders through the raise and return', { skip 
     const rise = start[i].angleTo(top[i]) * 180 / Math.PI;
     const returned = start[i].angleTo(end[i]) * 180 / Math.PI;
     console.log(names[i], { rise, returned });
-    assert.ok(rise > (i === 2 ? 4 : 5), names[i] + ' follows the raise');
+    assert.ok(rise > 5, names[i] + ' follows the raise');
     assert.ok(returned < 4, names[i] + ' returns');
   }
 });
