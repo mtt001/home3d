@@ -673,7 +673,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   let shaking=0,shakeTurn=0;const shakeAt=lag=>shaking*(isSara?.93:1)*Math.sin(shakeTurn-lag);
   const workoutTilt=Motion.makeSpring(),workoutNod=Motion.makeSpring();
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
-  let headingSet=false,swinging=false,prevSpeed=0,accel=0,breathPhase=isSara?2.1:0,poise=0,heed=1,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
+  let headingSet=false,swinging=false,prevSpeed=0,accel=0,stopAge=-1,stopAmp=0,breathPhase=isSara?2.1:0,poise=0,heed=1,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
   const footOffsets=legs.map(()=>0);
   const blinkRanges=[];
   {
@@ -804,7 +804,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     for(const ear of earFlop) {
       const tz=clamp(-vy*.012,-.4,.4)-.22*speedFactor+.11*perk;
       const tx=.05+clamp(yawRate*.05*ear.side,-.25,.25)+.04*speedFactor;
-      const az=clamp(Motion.stepSpring(ear.az,tz,dt,11.8,.46),-.6,.6),ax=clamp(Motion.stepSpring(ear.ax,tx,dt,11.8,.46),-.4,.5);
+      const az=clamp(Motion.stepSpring(ear.az,tz,dt,isSara?10.8:12.4,.52),-.6,.6),ax=clamp(Motion.stepSpring(ear.ax,tx,dt,isSara?10.8:12.4,.52),-.4,.5);
       if(Math.abs(ax-ear.shownX)<.002&&Math.abs(az-ear.shownZ)<.002) continue;
       ear.shownX=ax; ear.shownZ=az;
       const thetaX=-ear.side*ax, cx=Math.cos(thetaX), sx=Math.sin(thetaX), cz=Math.cos(az), sz=Math.sin(az);
@@ -1267,18 +1267,35 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const trotBounce=Math.abs(Math.sin(gait*2))*h*(.009+.003*smoothstep(.8,1.6,Math.abs(turn))+.035*stairsBlend)*moveBlend;
     const climbPitch=clamp(climbRate/60,-1,1)*.12*stairsBlend;
     // Weight transfer: nose dips as the dog pushes off, rear squats and chest lifts as it brakes.
-    if(dt>0){accel+=(clamp((speed*(moving?1:0)-prevSpeed)/dt,-400,400)-accel)*(1-Math.exp(-dt*6));prevSpeed=speed*(moving?1:0);}
+    const actualSpeed=moving?speed:0;
+    if(dt>0){
+      if(prevSpeed>8&&actualSpeed<=8){stopAge=0;stopAmp=clamp(prevSpeed/60,0,1);}
+      else if(stopAge>=0)stopAge+=dt;
+      if(stopAge>.3)stopAge=-1;
+      if(actualSpeed>8)stopAge=-1;
+      accel+=(clamp((actualSpeed-prevSpeed)/dt,-400,400)-accel)*(1-Math.exp(-dt*6));
+      prevSpeed=actualSpeed;
+    }
     const lean=Motion.stepSpring(leanSpring,clamp(-accel*.00031,-.085,.085)*(1-curl),dt,13,.85);
     // Positive yaw turns towards -Z. The waist bows outside the shoulder-haunch chord.
-    const bendTurn=clamp(turn*1.45,-2.65,2.65)*moveBlend*(1-folded);
+    const bendTurn=clamp(turn*1.45,-2.65,2.65)*(moveBlend+.3*stepTurn*(1-moveBlend))*(1-folded);
     root.userData.turnBend=bendTurn;
     root.userData.pitchLean=lean;
-    const bodyZ=poseBlend.bodyZ+(Math.sin(gait*2)*.022+.068*gallop*Math.sin(gait-.4)-poseBlend.bodyZ)*moveBlend+climbPitch+lean;
+    const bodyZ=poseBlend.bodyZ+(Math.sin(gait*2)*.022+.068*gallop*Math.sin(gait-.4)-poseBlend.bodyZ)*moveBlend+climbPitch+(actualSpeed>8?lean:0);
     // The chest dips first (nose down), then the rear catches up and the back settles.
     setBodyPose(poseBlend.bodyY-.95*curl+Math.sin(elapsed*1.65)*h*(.004+curl*.01)+trotBounce-(foreGive+hindGive+cushion*.7)*h*.045,
       bodyZ+(hindGive-foreGive-cushion*.5)*.09);
+    // Transfer the centre of mass against acceleration before the stride
+    // catches up. The existing contact solver keeps the loaded pads anchored.
+    const prepare=pose.prep||0;
+    const settle=stopAge>=0?Math.sin(Math.PI*stopAge/.3)**2*stopAmp:0;
+    if(actualSpeed>8&&Math.abs(accel)>.01&&stopAge<0&&!prepare)body.position.x+=clamp(-accel*.009,-3.2,3.2)*(1-curl)*(1-folded);
+    body.position.x+=(-1.8*prepare+2*settle)*(1-curl)*(1-folded);
+    body.rotation.z-=.04*settle*(1-curl)*(1-folded);
     body.rotation.x=Math.sin(gait)*.03*moveBlend;
     const spineFlex=Math.sin(gait+.9)*(.03+.025*trot)*moveBlend;   // lateral spine flex: shoulders and pelvis counter-rotate in a trot
+    // A walk nods gently twice per cycle. Diagonal support in a trot
+    // stabilises the head, while the gallop follows the bending spine.
     const bob=Math.sin(gait*2+.7)*h*.011*moveBlend;
     const anticipation=mood?1:0;
     const moodTilt=mood?Math.sin(elapsed*(mood==='watch'?1.2:2.0)+seed*8)*.035:0;
@@ -1305,7 +1322,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       tip.position.set((ax+bx)/2,(mouth+by)/2,side);
       tip.rotation.z=Math.atan2(by-mouth,bx-ax);
     }
-    head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.028*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
+    head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*(.010-.004*trot)*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
     head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025+bob-h*.05*sniffAmt;
     head.rotation.z+=.36*yawnAmt;head.position.y+=h*.028*yawnAmt;
 
@@ -1408,13 +1425,14 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // Dozing on the chest, the tail goes down too, round beside the flank.
     tailLift+=doze*(1-round)*(1.5-tailLift);
     // Spring-damped follow-through: the tail lags the body, overshoots a little on a stop and settles.
-    tail.rotation.z=Motion.stepSpring(tailZ,tailLift,dt,20,.5);
+    tail.rotation.z=Motion.stepSpring(tailZ,tailLift,dt,isSara?18.5:21,.55);
     tail.rotation.x=Math.sin(elapsed*2.55)*.17;
     tail.rotation.y=Motion.stepSpring(tailY,wag*(1-curl)*(1-doze)-appendageTurn*.12-spineFlex*1.5,dt,expressive?44-13*gallop:58,.5);
-    body.rotation.y=-turn*.034*moveBlend+spineFlex;
+    body.rotation.y=-turn*(.034*moveBlend+.012*stepTurn*(1-moveBlend))+spineFlex;
     tail.rotation.y+=(isSara?-1:1)*1.15*clamp(doze-round,0,1);
     if(shaking>0){tail.rotation.y+=.62*shakeAt(2.4);tail.rotation.x+=.45*shakeAt(2.9);}
     // The head leads into the turn and the shoulders lean in with speed.
+    if(gallop>.001)head.rotation.z+=moveBlend*gallop*.025*Math.sin(gait-.65);
     head.rotation.y+=clamp(turn*(.1*moveBlend+.09),-.34,.34)*(1-curl)-spineFlex*.8;
     body.rotation.x-=turn*.022*clamp(speed/75,0,1)*moveBlend;
     if(round>.001){
