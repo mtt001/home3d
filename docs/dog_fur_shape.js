@@ -91,8 +91,7 @@ export function refineFace(T,mesh,sara){
       const r=c.getX(i),gr=c.getY(i),b=c.getZ(i);
       c.setXYZ(i,r*(1-patch)+.39*patch,gr*(1-patch)+.23*patch,b*(1-patch)+.13*patch);
     }
-      // Turn the lower cheek normals toward the jaw.
-    if(!sara){
+      if(!sara){
       const w=1-ease(.30,2.15,Math.hypot(p.getX(i)-11.6,p.getY(i)+1.25,Math.abs(p.getZ(i))-4.4));
       if(w>0){
         const normal=g.attributes.normal,nn=new T.Vector3(normal.getX(i),normal.getY(i),normal.getZ(i));
@@ -143,8 +142,7 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
       const c=g.attributes.color,read=ch===0?'getX':ch===1?'getY':'getZ';
       return ids.reduce((sum,i,j)=>sum+c[read](i)*weights[j],0)*(.90+.14*rand());
     }),mid=q.clone().addScaledVector(dir,len*.55).addScaledVector(n,.14);
-    // Hair grows over the outside of the pad. The folded inner lip stays bare.
-    const lipY=sara?.45:-1.15;
+      const lipY=sara?.45:-1.15;
     if(q.x>10.3&&Math.abs(q.z)<4.7&&q.y<lipY+.45&&q.y>lipY-2.3)continue;
     put(q.clone().addScaledVector(across,-w).toArray(),n.toArray(),col);
     put(q.clone().addScaledVector(across,w).toArray(),n.toArray(),col);
@@ -181,7 +179,6 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
         col.r+=g.attributes.color.getX(i)*w;col.g+=g.attributes.color.getY(i)*w;col.b+=g.attributes.color.getZ(i)*w;
       }
       n.normalize();
-      // Keep loose cards clear of the lower lid and the mouth opening.
       const eyeY=sara?6.93:5.15;
       if(!brow&&((q.x>9.4&&Math.abs(q.z)<5.8&&q.y>eyeY-2.4)||
         (q.x>10.1&&q.y<2.4&&Math.abs(q.z)<6.5)))continue;
@@ -222,18 +219,19 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
   mesh.userData.mouthSample=mouthStart+16*5+3;
   const mouthRest=arrays.position.slice(mouthStart*3,base*3);
   const easeShut=s=>{const t=Math.max(0,Math.min(1,(s-.55)/.45));return t*t*(3-2*t);};
-  let prevOpen=0,prevShut=0;
-  mesh.userData.mouthFlex=(open=0,shut=0)=>{
-    if(open===prevOpen&&shut===prevShut)return;
-    prevOpen=open;prevShut=shut;
-    if(!open&&!shut&&!mesh.userData.mouthActive)return;
-    mesh.userData.mouthActive=!!(open||shut);
+  let prevOpen=0,prevShut=0,prevOut=0;
+  mesh.userData.mouthFlex=(open=0,shut=0,out=0)=>{
+    if(open===prevOpen&&shut===prevShut&&out===prevOut)return;
+    prevOpen=open;prevShut=shut;prevOut=out;
+    if(!open&&!shut&&!out&&!mesh.userData.mouthActive)return;
+    mesh.userData.mouthActive=!!(open||shut||out);
     const pos=mesh.geometry.attributes.position;
     const tuck=easeShut(shut), bite=Math.max(0,Math.min(1,(open-.8)/.85));
     for(let j=0;j<33;j++)for(let k=0;k<5;k++){
       const i=mouthStart+j*5+k, r=(j*5+k)*3;
       const lower=[0,0,.28,.78,1][k], mid=1-Math.abs(j/16-1);
-      const x=mouthRest[r]+bite*mid*(.30*lower-.9*(1-lower));
+      const pant=out*(1-bite);
+      const x=mouthRest[r]+mid*(bite*(.30*lower-.9*(1-lower))+.30*pant*lower);
       const y=mouthRest[r+1]+lower*(.32*shut-1.35*open)+(sara?.38:0)*bite*mid*lower;
       pos.setXYZ(i,x*(1-tuck)+10*tuck,y*(1-tuck),mouthRest[r+2]*(1-tuck));
     }
@@ -362,7 +360,6 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     eyeRanges.push({start,rings,slices,side,center:center.toArray(),n:n.toArray(),u:u.toArray(),v:v.toArray()});
     base+=(rings+1)*(slices+1);
   }
-  // Cache blink displacements.
   const eyeMoves=[];
   for(const e of eyeRanges)for(let j=0;j<=e.rings;j++)for(let k=0;k<=e.slices;k++){
       const i=e.start+j*(e.slices+1)+k,rad=j/e.rings*1.23,a=2*Math.PI*k/e.slices;
