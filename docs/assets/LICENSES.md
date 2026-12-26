@@ -450,3 +450,8 @@ rotates without immediate repeats. Original selected recordings remain included.
 ### Dog voice cuts · 2026-12-25
 
 The 29 a-single, a-double, a-hungry-single, a-hungry-double and a-whine cuts are the owner’s own recording, 2026-12-25.
+
+## `docs/body_fit_data.js` (shape under the owner's clothes) · 2026-12-26
+- Source: `GEO-body_male_realistic` from the Human Base Meshes bundle v1.4.1, Blender Studio (Julien Kaspar), https://www.blender.org/download/demo-files/
+- License: CC0. Downloaded 2026-12-26 with the owner's approval.
+- Changes: posed to this figure with `tools/blender/body_pose.py`; only the distances by which the garments move onto that body are stored (`tools/blender/body_fit.mjs`). The mesh itself is not included.

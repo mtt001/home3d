@@ -68,7 +68,9 @@ function tube(name,rings,sides,re,ease,follow,inner){
     }
   }
 }
-let carry;
+// Never thicker than it was sewn: hands rest on the thighs and forearms on the floor at that size.
+const within=(v,g,c,k)=>{const was=Math.hypot(v.x-c.x,v.z-c.z),now=Math.hypot(g.x-c.x,g.z-c.z);if(now>was&&k>0){const f=1+(was/now-1)*k;g.x=c.x+(g.x-c.x)*f;g.z=c.z+(g.z-c.z)*f;}return g;};
+let carry;const SLIVER=.025*new T.Vector3().setFromMatrixScale(mesh.bindMatrix).x,CAP=1.15,ARM=1,SOFT=4,WAIST=.155,LUMBAR=2.9;
 {
   const p=part('smooth-shirt-torso'),turns=25,rings=21,trunk=B.limb(/spine|thigh|head/,.5),whole=B.limb(/spine|head|upperarm/,.5),idx=(r,m)=>m*rings+r;
   const ease=[[74,2.8],[84,2.5],[92,1.8],[104,1.7],[116,1.2],[126,.9],[142,.7]],was=[],goal=[];
@@ -94,32 +96,48 @@ let carry;
   }
   const round=goal.map(g=>g.slice(0,24));relax(round,2,true);
   // The hem and the waist stay level.
-  for(let r=0;r<rings;r++)for(let m=0;m<24;m++)goal[r][m].y+=(was[r][m].y-goal[r][m].y)*smooth(118,108,was[r][m].y);
+  for(let r=0;r<rings;r++)for(let m=0;m<24;m++)goal[r][m].y+=(was[r][m].y-goal[r][m].y)*smooth(137,132,was[r][m].y);
+  // A shirt cut to him: drawn in at the waist and the small of the back (he faces -z).
+  for(let r=0;r<rings;r++)for(let m=0;m<24;m++){
+    const g=goal[r][m],y=was[r][m].y,k=smooth(88,102,y)*smooth(123,109,y);
+    g.x*=1-WAIST*k;if(g.z>-7.1)g.z+=1.1*smooth(114,121,y)*smooth(133,127,y)*smooth(-7.1,-1,g.z);
+    if(g.z>-7.1)g.z-=LUMBAR*k*smooth(-7.1,-1,g.z);
+  }
+  // Below the waist the cloth hangs no wider than it was made: it covers the seat and does not flare.
+  for(let r=0;r<rings;r++)for(let m=0;m<24;m++){
+    const g=goal[r][m],v=was[r][m],k=smooth(103,95,v.y);
+    if(g.z>v.z+.3)g.z+=(v.z+.3-g.z)*k;if(g.z<v.z-.3)g.z+=(v.z-.3-g.z)*k;
+    if(Math.abs(g.x)>Math.abs(v.x)+.3)g.x+=(Math.sign(v.x)*(Math.abs(v.x)+.3)-g.x)*k;
+  }
   for(let r=0;r<rings;r++)goal[r][24].copy(goal[r][0]);
-  for(let r=0;r<rings;r++)for(let m=0;m<turns;m++)moved.set(p.vertexStart+idx(r,m),was[r][m].clone().lerp(goal[r][m],at1([[74,1],[133,1],[139,.35],[142,0]],was[r][m].y)*(was[r][m].distanceTo(mean(was[r]))<2?0:1)));
+  for(let r=0;r<rings;r++)for(let m=0;m<turns;m++)moved.set(p.vertexStart+idx(r,m),was[r][m].clone().lerp(goal[r][m],(1-(1-ARM)*smooth(11,16,Math.abs(was[r][m].x))*smooth(112,120,was[r][m].y))*at1([[74,1],[133,1],[139,.35],[142,0]],was[r][m].y)*(was[r][m].distanceTo(mean(was[r]))<2?0:1)));
   // Buttons, placket, pockets and collar ride on the cloth under them.
   const base=[];for(let r=2;r<19;r++)for(let m=0;m<24;m++)base.push([was[r][m],moved.get(p.vertexStart+idx(r,m)).clone().sub(was[r][m])]);
   carry=(v,far)=>{let sw=0;const s=new T.Vector3();for(const [b,d] of base){const w=1/(b.distanceToSquared(v)+.6)**2;sw+=w;s.addScaledVector(d,w);}return s.multiplyScalar(far/sw);};
   for(const q of mesh.userData.parts){
     const n=q.name.slice(7);if(!/^(shirt-button|placket|breast-pocket|pocket-flap|collar)/.test(n))continue;
-    for(let i=q.vertexStart;i<q.vertexStart+q.vertexCount*(q.doubleSided?2:1);i++){const v=bind(i);moved.set(i,v.clone().add(carry(v,/^collar/.test(n)?clamp((143-v.y)/9,0,1):1)));}
+    for(let i=q.vertexStart;i<q.vertexStart+q.vertexCount*(q.doubleSided?2:1);i++){const v=bind(i);const u=v.clone().add(carry(v,/^collar/.test(n)?clamp((143-v.y)/9,0,1):1));
+      if(/^collar-leaf/.test(n)){const o=new T.Vector3(v.x,0,v.z+7.1).normalize();u.addScaledVector(o,.04*clamp((143-v.y)/5,0,1));}
+      moved.set(i,u);}
   }
 }
 for(const s of ['l','r']){
   const S=s.toUpperCase(),sign=s==='l'?-1:1;
   // 0..9 inside the shoulder of the shirt, 10..19 the sleeve with its rolled cuff, 20..31 the bare forearm.
   tube('continuous-sleeve-'+s,32,18,new RegExp('upperarm'+S+'|forearm'+S),
-    [[0,.6],[10,.8],[15,1.1],[18,1.9],[19,2.0],[20,.1],[31,.1]],[[0,1],[24,1],[28,.35],[30,0],[31,0]],
+    [[0,CAP-.3],[10,CAP],[15,1.2],[18,1.9],[19,2.0],[20,.1],[31,.1]],[[0,1],[15,1],[18,0],[31,0]],
     // The top of the sleeve is sewn to the shirt and goes where the shirt goes; the arm shapes it from there down.
-    (r,v,g,c)=>g.lerp(v.clone().add(carry(v,1)),smooth(14,9,r)+(1-smooth(14,9,r))*smooth(17,13,r)*smooth(.5,-2.5,(v.x-c.x)*sign)));
+    (r,v,g,c)=>{const n=v.clone().sub(c),was=n.length(),d=g.clone().sub(c);if(was>.01&&d.length()>was)g.copy(c).addScaledVector(d,1+(was/d.length()-1)*smooth(12,15,r));
+      return g.lerp(v.clone().add(carry(v,1)),smooth(14,9,r)+(1-smooth(14,9,r))*smooth(17,13,r)*smooth(.5,-2.5,(v.x-c.x)*sign));});
   // 0..7 the seat, 8..26 the leg, 27..29 the sock. The seat closes on the middle, never past where it was.
   tube('continuous-trouser-'+s,30,18,new RegExp('thigh'+S+'|shin'+S+(/$/.source)+'|spine'),
-    [[0,.9],[8,1.1],[14,1.7],[20,2.2],[29,2.2]],[[0,.8],[3,1],[15,1],[19,.45],[23,0],[29,0]],
+    [[0,.9],[8,1.1],[14,1.9],[17,1.4],[20,2.2],[29,2.2]],[[0,.8],[3,1],[15,1],[19,.45],[23,0],[29,0]],
     (r,v,g,c)=>{const k=smooth(12,8,r)*smooth(1,-3,(v.x-c.x)*sign);if(k>0)g.lerp(new T.Vector3(Math.min(g.x*sign,v.x*sign)*sign,v.y,g.z),k);
       // The waistband stays inside the shirt, also while a thigh swings.
-      const top=smooth(11,5,r),room=.8;
+      const top=smooth(15,12,r),room=0;
       for(const a of ['x','z']){const was=v[a]-c[a],now=g[a]-c[a];if(Math.abs(now)>Math.abs(was)+room)g[a]+=(c[a]+Math.sign(now)*(Math.abs(was)+room)-g[a])*top;}
-      return g;});
+      g.lerp(v,smooth(2,4,r)*smooth(14,12,r)*smooth(4,.5,v.z-c.z));   // his hands rest on the front of the thighs
+      return within(v,g,c,smooth(3,5,r)*smooth(4,.5,v.z-c.z));});
 }
 // The straps of the walking pack lie on the shirt too.
 const pack=avatar.root.getObjectByName('hike-pack'),straps=[];
@@ -127,9 +145,38 @@ if(pack){
   const q=pack.geometry.attributes.position,index=new Set();
   for(const {start,steps} of pack.geometry.userData.straps)for(let i=start;i<start+4*(steps+1)&&i<q.count;i++)index.add(i);
   const back=mesh.bindMatrix.clone().invert();
-  for(const i of index){const v=new T.Vector3().fromBufferAttribute(q,i).applyMatrix4(mesh.bindMatrix),u=v.clone().add(carry(v,1)).applyMatrix4(back);straps.push([i,...u.toArray().map(x=>+x.toFixed(5))]);}
+  for(const i of index){const v=new T.Vector3().fromBufferAttribute(q,i).applyMatrix4(mesh.bindMatrix),o=new T.Vector3(v.x*.6,smooth(126,138,v.y)*9,v.z+7.1).normalize(),u=v.clone().add(carry(v,1)).addScaledVector(o,.3).applyMatrix4(back);straps.push([i,...u.toArray().map(x=>+x.toFixed(5))]);}
 }
-const STEP=.0018,data={},seen={};let most=0,big=0;const unbind=mesh.bindMatrix.clone().invert();
+// Vertices sewn together (sleeve to shirt, leg to leg, the closing edge of a tube) move as one.
+const seams=new Map(),shirt=part('smooth-shirt-torso');
+for(const p of mesh.userData.parts)for(let i=p.vertexStart;i<p.vertexStart+p.vertexCount;i++)if(moved.has(i)){const key=bind(i).toArray().map(x=>Math.round(x*200)).join();(seams.get(key)??seams.set(key,[]).get(key)).push(i);}
+for(const set of seams.values())if(set.length>1){
+  const lead=set.filter(i=>i>=shirt.vertexStart&&i<shirt.vertexStart+shirt.vertexCount),from=lead.length?lead:set;
+  const d=mean(from.map(i=>moved.get(i).clone().sub(bind(i))));for(const i of set)moved.set(i,bind(i).add(d));
+}
+// The seam holds the sleeve's first ring; the moves of the rings below it run smoothly out of that one.
+for(const s of ['l','r']){
+  const p=part('continuous-sleeve-'+s),id=(r,j)=>p.vertexStart+18*r+(j+18)%18;
+  let d=[...Array(16).keys()].map(r=>[...Array(18).keys()].map(j=>moved.get(id(r,j)).clone().sub(bind(id(r,j)))));
+  const HOLD=0;for(let r=1;r<=HOLD;r++)d[r]=d[0].map(v=>v.clone());
+  for(let k=0;k<SOFT;k++)d=d.map((row,r)=>r<=HOLD||r>12?row:row.map((v,j)=>v.clone().multiplyScalar(2).add(d[r-1][j]).add(d[r+1][j]).add(row[(j+1)%18]).add(row[(j+17)%18]).multiplyScalar(1/6)));
+  for(let r=1;r<13;r++)for(let j=0;j<18;j++)moved.set(id(r,j),bind(id(r,j)).add(d[r][j]));
+  // The short threads folded away under the arm keep the length they were sewn with; the rings below follow.
+  for(let j=0;j<18;j++)for(let r=0;r<9;r++){
+    const was=.95*bind(id(r,j)).distanceTo(bind(id(r+1,j))),d=moved.get(id(r+1,j)).clone().sub(moved.get(id(r,j))),n=d.length();
+    if(was<SLIVER&&n>was){d.multiplyScalar(was/n-1);for(let q=r+1;q<13;q++)moved.get(id(q,j)).addScaledVector(d,smooth(13,r+2,q));}
+  }
+}
+// The collar leaf stands off the shirt exactly as far as it was made to.
+{
+  const ix=mesh.geometry.index,tris=f=>{const o=[];for(let k=shirt.indexStart;k<shirt.indexStart+shirt.indexCount;k+=3){const t=new T.Triangle(...[0,1,2].map(e=>f(ix.getX(k+e)).clone()));if(t.getArea()>1e-3)o.push(t);}return o;};
+  const old=tris(bind),now=tris(i=>moved.get(i)),near=(set,v)=>{let b=1e9;const q=new T.Vector3(),at=new T.Vector3();for(const t of set){t.closestPointToPoint(v,q);const d=q.distanceTo(v);if(d<b){b=d;at.copy(q);}}return{d:b,at};};
+  for(const q of mesh.userData.parts)if(/collar-leaf$/.test(q.name))for(let i=q.vertexStart;i<q.vertexStart+q.vertexCount*(q.doubleSided?2:1);i++){
+    const v=bind(i);if(v.y>142)continue;const gap=near(old,v).d;if(gap>1.2)continue;
+    for(let k=0;k<4;k++){const u=moved.get(i),n=near(now,u);if(n.d>.02)u.addScaledVector(u.clone().sub(n.at).multiplyScalar(1/n.d),gap-n.d);}
+  }
+}
+const STEP=.0012,data={},seen={};let most=0,big=0;const unbind=mesh.bindMatrix.clone().invert();
 const pack3=(count,delta)=>{const b=new Int8Array(count*3);for(let i=0;i<count;i++){const d=delta(i);if(d)for(let k=0;k<3;k++){const q=Math.round(d[k]/STEP);big=Math.max(big,Math.abs(q));b[3*i+k]=q;}}return Buffer.from(b.buffer).toString('base64');};
 for(const p of mesh.userData.parts){
   const nth=seen[p.name]=(seen[p.name]??-1)+1,count=p.vertexCount*(p.doubleSided?2:1);
@@ -139,4 +186,10 @@ for(const p of mesh.userData.parts){
 if(pack){const q=pack.geometry.attributes.position,by=new Map(straps.map(([i,...v])=>[i,v]));data['hike-pack']=pack3(q.count,i=>by.has(i)?by.get(i).map((x,k)=>x-q.getComponent(i,k)):null);}
 if(big>127)throw Error('a move does not fit in a byte: '+big);
 writeFileSync(out,`// Made by tools/blender/body_fit.mjs: moves of ${Object.keys(data).length} parts, signed bytes of STEP. Shape: Blender Studio human base meshes (CC0).\nexport const STEP=${STEP};\nexport const PARTS=${JSON.stringify(data,null,0)};\n`);
+{ // the figures the shape tests look at, in shirt units
+  const inv=unbind,P=[];for(let i=shirt.vertexStart;i<shirt.vertexStart+shirt.vertexCount;i++)P.push([bind(i).applyMatrix4(inv),moved.get(i).clone().applyMatrix4(inv)]);
+  const at=y=>P.filter(([a])=>Math.abs(a.y-y)<.03),wide=(y,k)=>Math.max(...at(y).map(q=>Math.abs(q[k].x))),deep=(y,k)=>{const rows=new Map();for(const q of P){const Y=Math.round(q[k].y*100)/100;rows.set(Y,Math.min(rows.get(Y)??9,q[k].z));}const h=[...rows.keys()].sort((a,b)=>a-b),n=h.findIndex(v=>v>=y),t=(y-h[n-1])/(h[n]-h[n-1]);return rows.get(h[n-1])*(1-t)+rows.get(h[n])*t;};
+  for(const k of [0,1])console.log(k?'now':'was','chest/waist',(wide(.6,k)/wide(-.1,k)).toFixed(3),'lumbar',(deep(-.1,k)-deep(.44,k)).toFixed(3),'hip',(deep(-.1,k)-deep(-.55,k)).toFixed(3));
+  console.log('cm of -.10:',new T.Vector3(0,-.1,0).applyMatrix4(mesh.bindMatrix).y.toFixed(1),'.44:',new T.Vector3(0,.44,0).applyMatrix4(mesh.bindMatrix).y.toFixed(1),'.60:',new T.Vector3(0,.6,0).applyMatrix4(mesh.bindMatrix).y.toFixed(1));
+}
 console.log('parts',Object.keys(data).length,'most',most.toFixed(1),'cm, largest byte',big);
