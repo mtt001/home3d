@@ -2349,7 +2349,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const heading=Number.isFinite(yaw)?yaw:-root.rotation.y;
       const side=Math.cos(heading)*dx+Math.sin(heading)*dz;
       const ahead=Math.sin(heading)*dx-Math.cos(heading)*dz;
-      const pitch=clampNumber(Math.atan2(offerHead.y-play.look.height,Math.max(12,Math.hypot(side,ahead)))-.32*bendK,-.15,.95);
+      const pitch=clampNumber(Math.atan2(offerHead.y-play.look.height,Math.max(12,Math.hypot(side,ahead)))-.32*bendK,-.15,.8);
       const turn=clampNumber(-Math.atan2(side,ahead)*.2,-.15,.15);
       const k=clampNumber(play.gazeWeight||0,0,1);
       targetPitch+=(pitch-targetPitch)*k;

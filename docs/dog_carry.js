@@ -281,7 +281,6 @@ export function createCarry(ctx){
     else if(!viewAt||Math.hypot(viewAt.x-owner.x,viewAt.y-owner.y)>30){view=pickView(here);viewAt={x:owner.x,y:owner.y};}
     gesture.view=view;
     gesture.age+=dt;gesture.bend=bend;gesture.look.x=dog.x;gesture.look.y=dog.z;
-    gesture.look.x-=here.r.x*13;gesture.look.y-=here.r.y*13;
     gesture.look.height=dog.y+16;
     gesture.gazeWeight=hands;
     gesture.face=['kneel','abort','lower','release','rise'].includes(phase)?yaw:undefined;
