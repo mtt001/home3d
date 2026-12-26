@@ -6,8 +6,8 @@ function whiskers(T,head,sara){
   const points=[];
   for(const sign of [-1,1])for(let i=0;i<6;i++){
     const x=12.7+i*.57,y=(sara?1.37:-.12)+.43*(i%3),z=sign*(3.52-i*.12);
-    const end=[x+1.4+i*.36,y-.9+i*.33,z+sign*(6.3-i*.31)];
-    const middle=[x+1+i*.18,y+.22+i*.12,z+sign*3.8];
+    const end=[x+1.4+i*.36,y-.9+i*.33,z+sign*(1.8-i*.18)];
+    const middle=[x+1+i*.18,y+.22+i*.12,z+sign*1.1];
     const [a,b,c]=middle;
     points.push(x,y-.078,z,x,y+.078,z,a,b+.043,c,
       x,y-.078,z,a,b+.043,c,a,b-.043,c,
@@ -52,11 +52,12 @@ function shade(mesh,kind,uniforms){
         float dark=1.-smoothstep(.048,.092,max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b));
         float nose=dark*step(14.4,dogLocal.x)*step(.05,dogLocal.y);
         float eye=dark*step(8.,dogLocal.x)*step(dogLocal.x,12.)*step(3.7,dogLocal.y);
-        roughnessFactor=mix(roughnessFactor,.23,nose+eye);`)
+        roughnessFactor=mix(roughnessFactor,.52,nose);
+        roughnessFactor=mix(roughnessFactor,.38,eye);`)
         .replace('#include <opaque_fragment>',`
         vec3 catchlight=normalize(vec3(-.34,.52,1.)+normalize(vViewPosition));
         float sheen=max(0.,dot(normal,catchlight));
-        outgoingLight+=vec3(.87,.94,1.)*(eye*pow(sheen,95.)*.86+nose*pow(sheen,24.)*.24);
+        outgoingLight+=vec3(.87,.94,1.)*(eye*pow(sheen,95.)*.24+nose*pow(sheen,24.)*.07);
         #include <opaque_fragment>`);
     }else if(kind==='rib'){
       s.vertexShader=bendCoat+s.vertexShader.replace('#include <begin_vertex>',

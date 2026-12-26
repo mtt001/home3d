@@ -190,7 +190,7 @@ function furMaterial(THREE, material) {
       // About 8 cm to a tile, streaks running head to tail on body and head, downward on legs and tail.
       .replace('#include <map_fragment>', `#include <map_fragment>
         float dogGrain = .5;
-        if (vMapUv.x > .8 && vMapUv.y < .5) {
+        if (vMapUv.x > .8 && vMapUv.y < .5 && vColor.r > .16) {
           vec3 w = dogOut * dogOut / max(dot(dogOut, dogOut), 1e-4), q = dogAt * .125;
           dogGrain = vMapUv.y < .25
             ? texture2D(dogLie, q.xy).r * w.z + texture2D(dogLie, q.xz).r * w.y + texture2D(dogLie, q.yz).r * w.x
