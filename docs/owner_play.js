@@ -319,6 +319,10 @@ export function createPlayPose(T,root,parts,legs=null){
         // Each hand comes from its own side, palm in, elbow outside the dog.
         tb.copy(forward).multiplyScalar(.72).addScaledVector(right,r.side==='L'?.7:-.7);
         handFrame(s.hand,tb,up);
+        if(arms.onFeet!==false){
+          const lift=Math.min(1,Math.max(0,(s.goal.y-15)/20));
+          s.goal.addScaledVector(forward,(2.7*(1-(play.bend||0))+(5.7+8.5*Math.min(1,(play.bend||0)*4))*lift*lift*(3-2*lift))*r.weight);
+        }
         s.contact=contacts.face;s.oriented=true;s.grip=.32;s.out=.3;s.carry=true;
       }else if(r.style==='cup'){
         // Palm up under a lifted paw, fingers curled a little round it.
@@ -332,10 +336,10 @@ export function createPlayPose(T,root,parts,legs=null){
       }
     }
     const bend=play.bend||0;
-    if(bend>0&&count){
+    if(bend>0&&(count||play.carrying)){
       // Crouch only as deep as the lowest target needs.
       const c=calibrate();
-      let low=Infinity;
+      let low=count?Infinity:0;
       for(let i=0;i<count;i++)if(!slots[i].rest&&!slots[i].idle)low=Math.min(low,root.worldToLocal(ta.copy(slots[i].goal)).y);
       // A ball returned at nose height needs a continuous knee bend.
       // Measuring the moving wrist instead delays the descent half a beat.
@@ -343,7 +347,7 @@ export function createPlayPose(T,root,parts,legs=null){
       // Petting he goes down with hips and knees and keeps his back, so the shoulder drops further.
       // So he does for a ball brought back to him: bent from the waist he lay flat in the air (owner 12/24).
       const petting=play.phase==='pet'||play.phase==='give'&&!play.underhand;
-      const upright=petting||!!play.upright;   // a scene may ask him to keep his back up (握手)
+      const upright=petting||!!play.carrying||!!play.upright;
       const depth=Math.max(.2,Math.min(1,(c.y0-(low+(upright?.55:.72)*c.len))/Math.max(1,c.y0-c.y1)));
       // Move the shoulder in sync with the hips on a low hand-off.
       // A late corrective bend at the reach limit bobs the head abruptly.
@@ -454,7 +458,10 @@ export function createPlayPose(T,root,parts,legs=null){
       opts.relax=s.thigh?(s.supportWrist?0:s.surface?0:s.weight):s.rest&&giving?0:stroking?.48*(s.rest?1-petSupport:1):0;
       // Keep the free elbow below the shoulder and slightly outside the thigh.
       // A fixed world-space pole avoids changing sides near full reach.
-      if(s.supportWrist){
+      if(s.carry&&arms.onFeet!==false){
+        tc.copy(up).negate().addScaledVector(right,s.side==='L'?-.35:.35).addScaledVector(forward,-.2);
+        opts.bend=tc;opts.bendWeight=1;
+      }else if(s.supportWrist){
         chairPole.set(0,-1,0).applyQuaternion(s.hand);
         opts.bend=chairPole;opts.bendWeight=s.supportWrist;
       }else if(s.rest && giving){

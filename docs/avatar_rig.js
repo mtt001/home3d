@@ -2426,7 +2426,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     if(greet)targetPitch+=Math.max(0,Math.sin(time*7))*.22;
     // Waiting (e.g. at a crossing): now and then glance up the road and back.
-    if (!watchingToy && !walking && !crouched && !seated) {
+    if (!watchingToy && !walking && !crouched && !seated && !play?.carrying) {
       const c = gaitState.clock;
       targetYaw += 0.42 * Math.sin(c * 0.37) * Math.max(0, Math.sin(c * 0.13 + 1.1)) * (1 - gaitState.walkW);
     }
