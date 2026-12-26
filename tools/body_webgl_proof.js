@@ -1,6 +1,6 @@
 // Local proof only. Prepare temporary modules in the worktree with:
-// git show 3f2711d:docs/avatar_outfit.js > docs/_body_baseline_outfit.js
-// git show 3f2711d:docs/avatar_rig.js | sed 's|./avatar_outfit.js|./_body_baseline_outfit.js|' > docs/_body_baseline_rig.js
+// git show 8601280:docs/avatar_outfit.js > docs/_body_baseline_outfit.js
+// git show 8601280:docs/avatar_rig.js | sed 's|./avatar_outfit.js|./_body_baseline_outfit.js|' > docs/_body_baseline_rig.js
 // Remove those two temporary modules after the look.py capture.
 // Inject PROOF_MODE and this script through the authorized local look.py runner.
 // Injected into look.py's page. Set PROOF_MODE before this script.
@@ -70,17 +70,8 @@ function cameraFor(dir,region,aspect){
  const h=Math.max(sy,sx/aspect)*1.13;cam.left=-h*aspect/2;cam.right=h*aspect/2;cam.top=h/2;cam.bottom=-h/2;cam.updateProjectionMatrix();return cam;
 }
 function materialCheck(){
- const mesh=scenes[1].avatar.root.getObjectByName('outfit-baked'),g=mesh.geometry;
- const shirt=mesh.userData.parts.find(p=>p.name==='outfit-smooth-shirt-torso');
- const tag=g.attributes.aRough,uv=g.attributes.uv;
- let tagged=0,wrong=0,uvRange=[Infinity,-Infinity];
- for(let i=0;i<tag.count;i++){
-  const on=Math.abs(tag.getX(i)-.742)<.0004, inside=i>=shirt.vertexStart&&i<shirt.vertexStart+shirt.vertexCount;
-  if(on){tagged++;uvRange[0]=Math.min(uvRange[0],uv.getX(i));uvRange[1]=Math.max(uvRange[1],uv.getX(i));}
-  if(on!==inside)wrong++;
- }
- const m=mesh.material;
- return {tagged,wrong,uvRange,mapLoaded:!!m.normalMap?.image?.complete,mapSize:[m.normalMap?.image?.width,m.normalMap?.image?.height]};
+ const m=scenes[1].avatar.root.getObjectByName('outfit-baked').material;
+ return {runtimeNormalMap:!!m.normalMap,shader:!!m.onBeforeCompile};
 }
 if(PROOF_MODE==='bench'){
  renderer.setSize(640,480);
@@ -96,13 +87,6 @@ if(PROOF_MODE==='bench'){
   renderer.render(scene,cam);
   isolation.push({figure,sceneWithShadows:{...renderer.info.render}});
  }
- const mat=scenes[1].avatar.root.getObjectByName('outfit-baked').material;
- const pixels=()=>{const a=new Uint8Array(640*480*4);gl.readPixels(0,0,640,480,gl.RGBA,gl.UNSIGNED_BYTE,a);return a};
- renderer.render(scenes[1].scene,cam);const mapped=pixels();
- const scale=mat.normalScale.clone();mat.normalScale.set(0,0);
- renderer.render(scenes[1].scene,cam);const flat=pixels();mat.normalScale.copy(scale);
- let changedPixels=0;for(let i=0;i<mapped.length;i+=4)
-  if(Math.abs(mapped[i]-flat[i])+Math.abs(mapped[i+1]-flat[i+1])+Math.abs(mapped[i+2]-flat[i+2])>3)changedPixels++;
  for(let round=0;round<2;round++)for(let s=0;s<2;s++){
   const {scene,avatar}=scenes[s];const cpu=[],queries=[];
   for(let i=0;i<45;i++){
@@ -123,7 +107,7 @@ if(PROOF_MODE==='bench'){
   for(const q of queries)gl.deleteQuery(q);
   results.push({round,version:s?'after':'before',cpu,gpu,render:{...renderer.info.render}});
  }
- return {results,isolation,changedPixels,material:materialCheck(),errors};
+ return {results,isolation,material:materialCheck(),errors};
 }
 const vi=['front','side','back','quarter'].indexOf(view);
 const views=mode==='close'?[view==='left'?[1,0,0]:view==='right'?[-1,0,0]:[.72,0,.72]]:[dirs[vi]];
