@@ -94,7 +94,7 @@ export function dinnerBite(T, { root, head, right, left, mesh }, menu) {
     if (neck && dip) arms.turn(neck, turn.setFromAxisAngle(axis, -0.085 * dip));
     const gaze = (-0.3 + 0.17 * up) * weight + (torso ? 0.055 * lean : 0);
     arms.turn(head, turn.setFromAxisAngle(axis, gaze));
-    root.worldToLocal(head.localToWorld(lip.set(0, 0.0103, 0.254)));
+    root.worldToLocal(head.localToWorld(lip.set(0, -0.0257, 0.254)));
     hands[0].copy(root.quaternion).multiply(support);
     hands[1]
       .copy(root.quaternion)

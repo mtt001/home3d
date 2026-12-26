@@ -104,9 +104,9 @@ export function toothbrush(T, { right, left, mesh, box }, root, head) {
     // over in one frame, depending on his idle sway. -1.32 with this turn keeps well clear of that.
     right.rotation.set(-1.32 + 1.02 * brush, -0.1 - 0.72 * brush + 0.055 * side, 0, 'YXZ');
     left.rotation.x = tilt;
-    tip.set((0.93 * side + 0.54 * stroke) / 35, 0.0165 + 0.006 * Math.cos(t * 13.5), 0.256);
+    tip.set((0.93 * side + 0.54 * stroke) / 35, -0.0195 + 0.006 * Math.cos(t * 13.5), 0.256);
     aim(points[1], right, brushTip, brush);
-    tip.set(0, 0.0103, 0.254);
+    tip.set(0, -0.0257, 0.254);
     aim(points[0], left, rim, rinse);
     hands[0].copy(root.quaternion).multiply(left.quaternion).multiply(grasp[0]);
     hands[1].copy(root.quaternion).multiply(right.quaternion).multiply(roll).multiply(grasp[1]);

@@ -39,7 +39,7 @@ export function sipPose(T, root, head) {
     const angle = 0.59 * pulse(beat, 1.97, 5.03, 0.85);
     tilt.setFromAxisAngle(axis, angle);
     // Lower lip centre of the fitted Home3D portrait, in Head bind units.
-    root.worldToLocal(head.localToWorld(lip.set(0, 0.0103, 0.254)));
+    root.worldToLocal(head.localToWorld(lip.set(0, -0.0257, 0.254)));
     lip.y += root.position.y;
     lip.sub(offset.set(-7, 5, 4.8).applyQuaternion(tilt));
     const hand = hands[1];

@@ -87,7 +87,8 @@ export function makeWardrobe(root){
     }
   }
   // Smooth normals of the rings first..last of one part from its own triangles.
-  function relight(s,first,last){
+  function relight(s,first,last){smooth(s,first*SIDES,(last+1)*SIDES);}
+  function smooth(s,begin,end){
     const p=mesh.geometry.attributes.position.array,index=mesh.geometry.index.array;
     const sum=new Float32Array(s.count*3),{indexStart,indexCount}=s.part;
     for(let t=indexStart;t<indexStart+indexCount;t+=3){
@@ -98,7 +99,7 @@ export function makeWardrobe(root){
       for(const i of v)for(let k=0;k<3;k++)sum[3*(i-s.from)+k]+=n[k];
     }
     const out=touch(s,'normal');
-    for(let i=first*SIDES;i<(last+1)*SIDES;i++){
+    for(let i=begin;i<end;i++){
       const l=Math.hypot(sum[3*i],sum[3*i+1],sum[3*i+2]);
       if(l<1e-12)continue;
       for(let k=0;k<3;k++)out[3*(s.from+i)+k]=sum[3*i+k]/l;
@@ -154,14 +155,35 @@ export function makeWardrobe(root){
     for(let r=19;r<=26;r++)resize(s,r,knee+(.166-knee)*(r-19)/7);
     relight(s,9,26);
   }
-  // The band round the neck: a low ribbed crew neck on the T-shirt.
-  function crew(part){
-    dye(part,LOOKS.sport.rib,.3);
-    const s=open(part),p=s.data.position,a=touch(s,'position'),columns=28;
-    for(let i=0;i<s.count;i++){
-      const base=(i%part.vertexCount)%columns+(i<part.vertexCount?0:part.vertexCount);
-      a[3*(s.from+i)+1]=p[3*base+1]+(p[3*i+1]-p[3*base+1])*.34;
+  // The T-shirt's opening, meridian by meridian from the front round his left: a crew neck sits lower at the throat.
+  function opening(part){
+    const s=open(part),turns=25,rings=part.vertexCount/turns,sides=part.doubleSided?2:1,p=s.data.position,a=touch(s,'position'),edge=[];
+    for(let m=0;m<turns;m++){
+      const front=Math.max(0,Math.cos(m*Math.PI/12))**2;
+      for(const [back,drop] of [[3,.030],[2,.058],[1,.10]]){
+        for(let side=0;side<sides;side++){
+          const i=side*part.vertexCount+m*rings+rings-back;
+          a[3*(s.from+i)+1]=p[3*i+1]-drop*(back===1?1:front);
+        }
+      }
+      const i=3*(s.from+m*rings+rings-2);
+      edge.push([a[i],a[i+1],a[i+2]]);
     }
+    return edge;
+  }
+  // The band round the neck becomes a ribbed crew neck that stands on that edge all the way round.
+  function crew(part,edge){
+    dye(part,LOOKS.sport.rib,.3);
+    const s=open(part),a=touch(s,'position'),columns=28;
+    const mid=[0,2].map(k=>(edge[6][k]+edge[18][k]+edge[0][k]+edge[12][k])/4);
+    const profile=[[.026,-.036],[.015,.010],[.002,.026],[-.012,.019],[-.020,-.045]];
+    for(let i=0;i<s.count;i++){
+      const turn=((6-24*(i%part.vertexCount%columns)/columns)%24+24)%24,m=Math.floor(turn),k=turn-m;
+      const [x,y,z]=[0,1,2].map(c=>edge[m][c]*(1-k)+edge[m+1][c]*k);
+      const dx=x-mid[0],dz=z-mid[1],l=Math.hypot(dx,dz)||1,[out,up]=profile[Math.floor(i%part.vertexCount/columns)];
+      a[3*(s.from+i)]=x+out*dx/l;a[3*(s.from+i)+1]=y+up;a[3*(s.from+i)+2]=z+out*dz/l;
+    }
+    smooth(s,0,s.count);
   }
   // Pale piping on the folded and free edges, where the baked shading already marks them.
   function piped(part,edge){
@@ -174,6 +196,7 @@ export function makeWardrobe(root){
   function dress(kind){
     const look=LOOKS[kind];
     const collars=mesh.userData.parts.filter(p=>p.name==='outfit-collar');
+    const edge=kind==='sport'&&opening(mesh.userData.parts.find(p=>p.name==='outfit-smooth-shirt-torso'));
     const band=collars.reduce((a,b)=>b.vertexCount>a.vertexCount?b:a,collars[0]);
     for(const part of mesh.userData.parts){
       const name=part.name.slice('outfit-'.length);
@@ -181,7 +204,7 @@ export function makeWardrobe(root){
       else if(name.startsWith('continuous-trouser-')||name==='round-trouser-pelvis')leg(part,kind);
       else if(name==='smooth-shirt-torso')dye(part,look.top,.6);
       else if(kind==='sport'){
-        if(part===band)crew(part);
+        if(part===band)crew(part,edge);
         else if(name==='collar'||name==='collar-leaf'||name==='placket'||name==='pocket-flap'||name.startsWith('breast-pocket')||name.startsWith('shirt-button-'))tuckAway(part);
       }else{
         if(part===band)dye(part,look.top,.3);

@@ -168,7 +168,7 @@ test('4C balcony: watch the receiving pot and keep beads on the wetted leaves', 
     const leaves = base.getObjectsByProperty('name', 'life-planter-leaf');
     const soil = base.getObjectsByProperty('name', 'life-wet-soil');
     const head = bone('head');
-    head.localToWorld(eye.set(0, 0.211, 0.256));
+    head.localToWorld(eye.set(0, 0.175, 0.256));
     ray.set(0, -Math.sin(0.37), Math.cos(0.37)).transformDirection(head.matrixWorld);
     if (i > 60) step = Math.max(step, (prev.angleTo(ray) * 180) / Math.PI);
     prev.copy(ray);

@@ -279,6 +279,7 @@ test('the neck matches the face, neither a pale nor a dark tube under the jaw', 
   assert.ok(brightest > .85 && brightest < 1.03, `lightest neck tone ${brightest.toFixed(2)} of the arm skin`);
 });
 
+// As wide as the jaw it read as a pipe (owner 12/26); an XL neck is still well over four fifths of it.
 test('the neck is broad enough for the jaw, without clearing the collar', { skip: !process.env.THREE_MODULE }, async () => {
   const { THREE, bones } = await dressHomeOwner();
   const baked = bones.torso.children.find(child => child.name === 'outfit-baked');
@@ -295,7 +296,7 @@ test('the neck is broad enough for the jaw, without clearing the collar', { skip
   const across = Math.max(...mid.map(p => p.x)) - Math.min(...mid.map(p => p.x));
   const face = width('oval-face').filter(p => p.y > -.35 && p.y < -.2);
   const jaw = Math.max(...face.map(p => p.x)) - Math.min(...face.map(p => p.x));
-  assert.ok(across / jaw > .93 && across / jaw < 1.05, `neck ${across.toFixed(3)} against jaw ${jaw.toFixed(3)}`);
+  assert.ok(across / jaw > .82 && across / jaw < .96, `neck ${across.toFixed(3)} against jaw ${jaw.toFixed(3)}`);
 });
 
 test('the shirt ends in one thin curved hem, not a ribbed band', { skip: !process.env.THREE_MODULE }, async () => {
