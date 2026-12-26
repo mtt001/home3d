@@ -7,7 +7,7 @@ import { facePerformance } from './face_performance.js';
 const HEAD_FIT = 0.78, HEAD_LIFT = 0.16;
 
 // and how far the kneecap stands out, as a share of the thigh.
-const KNEE_SPAN = .075, KNEE_CAP = .18;
+const KNEE_SPAN = .055, KNEE_CAP = .16;
 export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmPerUnit = 0 }) {
   const tailored = home && !new URLSearchParams(globalThis.location?.search).has('legacyStance');
   const bone = (pattern) => Object.entries(bones).find(([name]) => pattern.test(name))?.[1];
@@ -98,12 +98,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
   const originalHair = material('Hair');
   if (originalHair) originalHair.visible = false;
 
-  // A single indexed surface per sleeve. Its bind pose is measured in torso
-  // space, with a tapered root buried in the shirt and a smooth elbow bend.
+  // Sleeves run from the armhole to the wrist in torso space.
   const torso = bone(/^torso$/i);
   const sleeveSides = 18;
-  // The bare wrist and the heel of the hand share a contour, normals,
-  // skin tone and palm bone. Match in palm space in every pose.
   const wristEdge = (a) => [.071*Math.cos(a), .014, -.044*Math.sin(a)];
   const wristNormal = (a) => new THREE.Vector3(Math.cos(a)/.071, 0, -Math.sin(a)/.044).normalize();
   for (const side of ['l', 'r']) {
@@ -132,18 +129,13 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     const skinTint = faceMaterial.color.toArray().map((v,k) => v / clothRGB[k]);
     let previousTangent, normal;
     for (let ring = 0; ring < rings; ring++) {
-      // Pack the last cloth and first skin rings together on the forearm.
-      // The fold and its underside share an elbow weight, even at full flexion.
       const turn = tailored && ring>=17 && ring<=20;
-      const t = turn ? [.657,.700,.717,.720][ring-17] : Math.min(1, ring / (bodyRings - 1));
+      const t = turn ? [.647,.680,.706,.728][ring-17] : Math.min(1, ring / (bodyRings - 1));
       const cuffT = Math.max(0, (ring - bodyRings + 1) / cuffRings);
       const center = curve.getPoint(t);
       center.y -= .045 * Math.exp(-(((t-.35)/.14)**2));
-      // The cap of the sleeve sits on the joint, so the shoulder has a corner and is his widest point.
-      // Drawn further in and down (.09/.066) the shirt sloped like a bottle neck to the elbows.
       center.addScaledVector(inward, .04 * Math.exp(-(((t-.36)/.15)**2)));
       const tangent = curve.getTangent(t).normalize();
-      // Continue into the palm with a rounded, closed end.
       if (tailored) center.addScaledVector(tangent, .077 * cuffT);
       else center.addScaledVector(tangent, 0.13 * cuffT);
       if (!normal) {
@@ -154,28 +146,24 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       }
       const binormal = new THREE.Vector3().crossVectors(tangent, normal).normalize();
       previousTangent = tangent.clone();
-      // Slimmer than the stock puffy sleeve: a lean arm with a loose forearm and a buttoned cuff band.
       const cuffBand = smooth(0.80, 0.84, t) * (1 - smooth(0.985, 1, t));
       const roll = home && ring >= 17 && ring <= 19;
-      // Deltoid, elbow constriction and the extensor mass below the elbow.
       const muscle = (mid, spread) => Math.exp(-(((t-mid)/spread)**2));
       const contour = 1 - .12*muscle(.65,.055)
         + .19*muscle(.77,.075) - .21*smooth(.8,.99,t);
       const rollRadius = tailored ? [.146,.149,.142][ring-17] : .158;
       const upperMass = tailored ? 1 + .075*muscle(.37,.15) - .015*muscle(.61,.06)
           + .075*muscle(.77,.09) - .025*muscle(.92,.055) : 1;
-      const radius = upperMass * contour * (roll ? rollRadius : home && ring > 19 ? .104 : 0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
+      // Ease the rolled cuff into the forearm around the elbow.
+      const radius = upperMass * contour * (roll ? rollRadius : home && ring > 19 ? (tailored && ring===20 ? .128 : .104) : 0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
         (1 - 0.1 * (1 - smooth(0.12, 0.5, t))) * Math.sin(Math.PI / 2 * Math.min(1, t / 0.4)) *
         Math.sqrt(Math.max(0, 1 - cuffT * cuffT));
-      // Keep the normal arm transfer but pin the inner yoke through full flexion.
-      // Keep the normal arm transfer but pin the inner yoke through full flexion.
       const shoulderBlend = smooth(0.02, 0.39, t) * smooth(.10, .39, t)
         * (tailored ? .64+.36*smooth(.30,.45,t) : 1);
       let elbowBlend = smooth(0.53, 0.80, t);
       if (turn && ring===20) elbowBlend = smooth(.53, .80, .717);
       const wristBlend = smooth(0.88, 1, t);
-      // Round the elbow: the rings on the joint ride a bone that turns half as far as the forearm.
-      // Blended straight from upper arm to forearm the sleeve shut to a quarter at a full bend.
+      // Transfer through the elbow helper rather than collapsing the bend.
       const intoElbow = smooth(.50, .65, t), outOfElbow = smooth(.64, .81, t);
       for (let sideIndex = 0; sideIndex < sides; sideIndex++) {
         const angle = 2 * Math.PI * sideIndex / sides;
@@ -183,19 +171,15 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const point = center.clone().addScaledVector(normal, radius * (1+extensor) * Math.cos(angle))
           .addScaledVector(binormal, radius * Math.sin(angle));
         if (tailored && t < .55) {
-          // Taper the upper sleeve into the shoulder seam.
           const dome = smooth(.10,.37,t) * (1-smooth(.37,.55,t));
           const top = Math.max(0, point.y-center.y);
           point.y -= dome * (0.014 + 0.07*top);
         }
-        // Flatten the wrist into the dorsal plane instead of ending in a bulb.
         if (tailored && t>.86) {
           const depth = point.dot(palmNormal)-center.dot(palmNormal);
           point.addScaledVector(palmNormal,-depth*smooth(.86,1,t)*(.27+.26*cuffT));
         }
         if (tailored && ring >= bodyRings-1) {
-          // Replace the buried end cap with a short taper. The last
-          // forearm section leads into the oval at the palm base.
           const u = 1-cuffT;
           const a = angle - (side==='l' ? .41 : -.325)*u;
           const [x,y,z] = wristEdge(a);
@@ -212,8 +196,6 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           shade.push(tone * fold, tone * fold, tone * fold);
         }
         if (intoElbow && shoulderBlend === 1 && outOfElbow < 1) {
-          // Upper arm - elbow - forearm. The torso has no share this far down the arm, and the elbow
-          // takes whichever arm slot is empty (the armhole fitting reads slot 0 as the torso).
           const past = outOfElbow > 0;
           skinIndices.push(0, past ? 4 : 1, past ? 2 : 4, 3);
           if (past) weights.push(0, 1 - outOfElbow, outOfElbow * (1 - wristBlend), outOfElbow * wristBlend);
@@ -259,7 +241,6 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     sleeve.updateWorldMatrix(true, false);
     sleeve.bind(new THREE.Skeleton([torso, upper, lower, palm, kneeBone(upper, lower, palm, `sleeve-elbow-${side}`, .07)]), sleeve.matrixWorld);
     sleeve.frustumCulled = false;
-    // A soft shoulder cap on the torso hides the crease where the sleeve root meets the shirt.
     const cap = !tailored && add(torso, new THREE.SphereGeometry(1, 10, 7), sleeveMaterial, `shoulder-cap-${side}`);
     if (cap) { cap.position.copy(shoulder).addScaledVector(inward, 0.12); cap.position.y -= .107; cap.scale.set(.213, tailored ? .149 : .169, tailored ? .155 : .196); }
   }
@@ -269,16 +250,13 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
   if (torso) {
     const originalShirt = material('Shirt');
     if (originalShirt) originalShirt.visible = false;
+    // A curved hem hangs over the waistband. The armhole is cut into this shell.
     const shirtProfile = [
-      // A lean, untucked hiking shirt: the tail hangs over the hips, the waist is slim.
-      // One thin turned edge, hanging just clear of the waist: no ribbing.
       [0,-0.86],[0.462,-0.836],[0.491,-0.852],[0.488,-0.824],[0.485,-0.79],[0.481,-0.72],[0.47,-0.55],[0.44,-0.32],
       [0.42,-0.10],[0.452,0.13],[0.472,0.27],[0.485,0.40],[0.494,0.52],[0.494,0.60],[0.458,0.685],
       [.424,.728],[.396,.748],[.364,.772],[.29,.821],[.213,.858],[0,.867]
     ].map(([radius,y]) => new THREE.Vector2(radius,y));
     shirtProfileRef = shirtProfile;
-    // Cloth folds in relief and colour: diagonal drag creases across the belly from the hip, soft
-    // vertical creases under the chest, and a darker hem, baked into vertex colours.
     const shirtGeometry = new THREE.LatheGeometry(shirtProfile, 24);
     {
       const pos = shirtGeometry.getAttribute('position'), cols = [];
@@ -287,13 +265,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const belly = Math.max(0, Math.sin(a * 4 + y * 7 + 1.2)) * Math.max(0, Math.min(1, (.25 - y) / .5)) * Math.max(0, Math.min(1, (y + .75) / .3));
         const chest = Math.pow(Math.max(0, Math.sin(a * 6 - 1)), 2) * Math.max(0, Math.min(1, (y - .1) / .25)) * Math.max(0, Math.min(1, (.62 - y) / .25));
         const hem = Math.max(0, Math.min(1, (-.7 - y) / .16));
-        // A shirt tail curves: longest front and back, a little shorter over the hips.
         const tail = Math.max(0, Math.min(1, (-.72 - y) / .1)) * (.062*Math.sin(a)**2 - .012);
         const back = Math.max(0,-Math.cos(a));
         const blade = Math.exp(-(((Math.abs(x)-.245)/.146)**2 + ((y-.47)/.28)**2));
         const drape = .019*belly + .011*chest + .043*back*blade;
-        // Thoracic convexity above a recessed lumbar spine. Leave the hem
-        // on the waistband and blend the upper back into the trapezius.
         const lumbar = Math.exp(-(((y+.17)/.36)**2));
         const rib = Math.exp(-(((y-.34)/.26)**2));
         const fold = Math.sin(7*a+4*y+.65*Math.sin(3*a))*lumbar;
@@ -306,11 +281,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const chestDepth = (.032*blade+(tailored ? .038*pec : 0))*Math.max(0,Math.cos(a));
         const seam = back*Math.exp(-(((y-.754)/.006)**2)) + Math.exp(-(((y+.824)/.007)**2));
         pos.setXYZ(i,x*(1+drape+(tailored ? .145 : .05)*yoke-(tailored ? .065 : .055)*waist),
-          // The last term lifts the outer yoke to meet the sleeve cap without a dip.
           y+tail+trap*(.07-.126*Math.abs(x))+(tailored ? trap*(.080-.154*Math.abs(x))*(.28+.72*back) : 0)+(tailored ? .105*THREE.MathUtils.smoothstep(y,.58,.73)*Math.exp(-(((Math.abs(x)-.40)/.16)**2)) : 0),
           pos.getZ(i)*(1+drape*2-.035*seam-(tailored ? .035 : .043)*waist)+chestDepth
           + (tailored ? .025*Math.max(0,Math.cos(a))*rib : 0)
-          // The second term takes the hump out from under the collar: deepest at the blades.
           - .059*back*Math.exp(-(((y-.57)/.27)**2)) + .033*back*Math.exp(-(((y-.66)/.13)**2))+shape);
         const t = home ? 1.08 - .29 * belly - .18 * chest - .07 * hem : 1 - .085 * belly - .05 * chest - .08 * hem;
         const tone = t*(1-.28*seam)*(tailored ? 1+.092*fold-.065*back*lumbar : 1);
@@ -514,10 +487,6 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
 
   }
 
-  // The two trouser halves share the front rise, seat and saddle. From
-  // the shirt down, the first seven strips wrap only the *outside* half
-  // of each leg. At the saddle each loop closes over its own inseam.
-  // [height, half width, half depth, tone] in torso bind coordinates.
   const rise = [
     [-.769,.406,.273,.83],[-.823,.432,.302,.83],[-.853,.442,.312,.69],
     [-.873,.453,.316,.87],[-.886,.454,.317,.98],[-.908,.460,.317,.86],
@@ -528,16 +497,16 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     const inside = Math.max(0,(Math.abs(k)-6)/3);
     const a = Math.min(6,Math.max(-6,k)) * Math.PI/12;
     const x = side*w*Math.cos(a);
-    const crotch = THREE.MathUtils.smoothstep(Math.abs(k),0,6);
-    const drop = (i<5 ? 0 : i===5 ? .009 : i===6 ? .031 : .062)*crotch;
-    const z = .035 + d*Math.sin(a)*(1-inside)*(1 + (a < 0 ? .09*Math.sin(a)**2 : 0));
+    const crotch = THREE.MathUtils.smoothstep(Math.abs(k),2,6);
+    const drop = (i<6 ? 0 : i===6 ? .018 : .049)*crotch*(a<0 ? .72 : 1);
+    // Round the centre of the seat below the waistband.
+    const seat = a<0 ? .018*THREE.MathUtils.smoothstep(i,5,7)*Math.exp(-((x/.22)**2))*Math.sin(a)**2*(1-inside) : 0;
+    const z = .035 + d*Math.sin(a)*(1-inside) - seat;
     if (i<8) {
       point.set(x,y-drop-.078*inside,z);
       return 1 - .23*THREE.MathUtils.smoothstep(i,4,7)*(1-crotch);
     }
-    // Ease over the hinge without carrying the raised knee through the
-    // hem. Keep the matching centre seam entirely on the torso bone.
-    const u=(i-7)/5, a0=u*u*(3-2*u);
+        const u=(i-7)/5, a0=u*u*(3-2*u);
     const a1=.23*(1-crotch);
     point.set(x+(point.x-x)*u,
       y-drop-.078*inside+(point.y-y+drop+.078*inside)*u-.042*Math.sin(Math.PI*u),
@@ -599,7 +568,6 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     helper.updateWorldMatrix(true, false);
     return helper;
   }
-  // One tapered trouser surface per leg, skinned across the knee.
   for (const side of ['l', 'r']) {
     const joint = (name) => bone(new RegExp(`^${name}[._]?${side}$`, 'i'));
     const upper = joint('upperleg'), lower = joint('lowerleg'), foot = joint('foot');
@@ -636,8 +604,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const cuff = tailored && cuffProfile[i - (rings - cuffProfile.length)];
         const center = cuff ? ankle.clone().addScaledVector(lowerDirection, -cuff[0]) : curve.getPoint(t);
         const endRound = Math.sqrt(Math.max(0, Math.min(1, t/.16, (1-t)/.12)));
-        const radius = cuff ? cuff[1] : (.196 * (1 - t) + .15 * t + .014 * Math.sin(Math.PI * t)) * endRound * (home && i === 25 ? 1.065 : 1) * (home ? 1 + Math.min(1, Math.max(0, (i-8)/4))*(.09 - .06*Math.exp(-(((i-15.5)/1.6)**2)))
-          + (tailored ? .055*Math.exp(-(((t-.34)/.13)**2)) : 0) : 1);
+        const radius = cuff ? cuff[1] : (.196 * (1 - t) + .15 * t + .014 * Math.sin(Math.PI * t)) * endRound * (home && i === 25 ? 1.065 : 1) * (home ? 1 + Math.min(1, Math.max(0, (i-8)/4))*(.09 - .06*Math.exp(-(((i-15.5)/1.6)**2))) : 1);
         const tangent = cuff ? lowerDirection : curve.getTangent(t).normalize();
         const right = new THREE.Vector3(1, 0, 0).projectOnPlane(tangent).normalize();
         const front = new THREE.Vector3().crossVectors(tangent, right).normalize();
@@ -649,7 +616,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           const angle = 2*Math.PI*j/sides;
           // Cut to the leg even when it is straight: drawn in just under the knee, so the joint and
           // the shin below it show as two forms. (A raised kneecap was tried: fingers caught in it.)
-          const waist = tailored && !cuff ? .065 * Math.exp(-(((t-.575)/.055)**2)) : 0;
+          const waist = tailored && !cuff ? .09 * Math.exp(-(((t-.575)/.04)**2)) : 0;
           const calf = tailored && !cuff ? .12*Math.exp(-(((t-.73)/.045)**2)) : 0;
           const p = center.clone().addScaledVector(right, radius*(1-waist+calf)*Math.cos(angle))
             .addScaledVector(front, radius*((1-waist+calf)*1.07*Math.sin(angle)-.22*calf));
@@ -1688,7 +1655,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     // Skin weights of the torso cloth, which the armhole edge of each sleeve copies exactly.
     const panelWeights = (x, y) => {
       // Only the yoke, above the armpit, moves with the shoulder: the side of the shirt stays put.
-      const pull = .15 * THREE.MathUtils.smoothstep(Math.abs(x), .24, .53) * THREE.MathUtils.smoothstep(y, .30, .68);
+      const pull = .14 * THREE.MathUtils.smoothstep(Math.abs(x), .20, .53) * THREE.MathUtils.smoothstep(y, .27, .68);
       const glide = yokes ? pull * 3.55 : 0, side = Number(x > 0);
       // Under a raised arm the ribs side of the shirt rides up a little, fading out ~18 cm below the armpit.
       const rise = swings && swings[side] ? Math.min(1 - pull - glide, THREE.MathUtils.smoothstep(Math.abs(x), .24, .44)
@@ -1784,19 +1751,19 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const lookup = skinned ? mesh.skeleton.bones : joint;
       const vertexStart = positions.length / 3, indexStart = indices.length;
       const count = push(geometry, mesh, lookup, false);
-      const trouserSide = /^outfit-continuous-trouser-([lr])$/.exec(mesh.name)?.[1];
-      if (tailored && trouserSide && count === 30*18) {
-        const left = torso.getObjectByName('trouser-hip-l'), right = torso.getObjectByName('trouser-hip-r');
-        if (left && right) for (let i=0;i<12;i++) for (let j=0;j<18;j++) {
-          const k = trouserSide === 'l' ? (j<=9 ? j : j-18) : 9-j;
-          const w = THREE.MathUtils.smoothstep(Math.abs(k),3,6) * THREE.MathUtils.smoothstep(i,3,7)
-            * (1-THREE.MathUtils.smoothstep(i,7,12));
-          if (!w) continue;
+      const side = /^outfit-continuous-trouser-([lr])$/.exec(mesh.name)?.[1];
+      if (tailored && side && count === 30*18) {
+        const left=torso.getObjectByName('trouser-hip-l'), right=torso.getObjectByName('trouser-hip-r');
+        if (left && right) for(let i=0;i<10;i++) for(let j=0;j<18;j++) {
+          const k=side==='l' ? (j<=9?j:j-18) : 9-j;
+          const w=(k<0?THREE.MathUtils.smoothstep(-k,3,6):0)*THREE.MathUtils.smoothstep(i,5,7)
+            *(1-THREE.MathUtils.smoothstep(i,7,10));
+          if(!w)continue;
           const at=(vertexStart+i*18+j)*4, mix=new Map();
-          const add=(slot,value)=>{ if(value>0) mix.set(slot,(mix.get(slot)||0)+value); };
-          for(let n=0;n<4;n++) add(skinIndices[at+n],skinWeights[at+n]*(1-w));
-          add(0,.40*w); add(boneSlot(left),.30*w); add(boneSlot(right),.30*w);
-          const best=[...mix].sort((a,b)=>b[1]-a[1]).slice(0,4), sum=best.reduce((s,e)=>s+e[1],0);
+          const add=(slot,v)=>{if(v>0)mix.set(slot,(mix.get(slot)||0)+v)};
+          for(let n=0;n<4;n++)add(skinIndices[at+n],skinWeights[at+n]*(1-w));
+          add(0,.4*w);add(boneSlot(left),.3*w);add(boneSlot(right),.3*w);
+          const best=[...mix].sort((a,b)=>b[1]-a[1]).slice(0,4), sum=best.reduce((a,b)=>a+b[1],0);
           for(let n=0;n<4;n++){skinIndices[at+n]=best[n]?.[0]||0;skinWeights[at+n]=(best[n]?.[1]||0)/sum;}
         }
       }
@@ -1974,20 +1941,50 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = aRough; vGlow = aGlow;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vRough;\nvarying float vGlow;')
-        .replace('#include <map_fragment>', `if (abs(vRough - 0.742) >= 0.0004) {
+        .replace('#include <normal_fragment_begin>', `#ifdef USE_NORMALMAP_TANGENTSPACE
+          #undef USE_NORMALMAP_TANGENTSPACE
+          #define BODY_RESTORE_NORMALMAP
+          #endif
+          #include <normal_fragment_begin>
+          #ifdef BODY_RESTORE_NORMALMAP
+          #define USE_NORMALMAP_TANGENTSPACE
+          #endif`)
+        .replace('#include <map_fragment>', `vec4 beforePortraitMap = diffuseColor;
           #include <map_fragment>
           #ifdef USE_MAP
             vec2 cheek = (vec2(abs(vMapUv.x-.5),vMapUv.y)-vec2(.214,.414))/vec2(.18,.18);
             float wash = 1.0-smoothstep(.35,1.25,length(cheek));
             diffuseColor.rgb = mix(diffuseColor.rgb,vec3(1.0),.60*wash);
           #endif
-          }`)
+          diffuseColor = mix(diffuseColor, beforePortraitMap, 1.0-step(0.0004,abs(vRough-0.742)));`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(vRough, 0.04, 1.0);')
         // Shirt cloth stretched under a raised arm keeps the normals of the hanging sleeve: some end up
         // turned away from the eye, where the grazing shine draws a white wedge. Use the face there.
-        .replace('#include <normal_fragment_maps>', `if (abs(vRough - 0.742) < 0.0004) {
-            #include <normal_fragment_maps>
-          }
+        .replace('#include <normal_fragment_maps>', `#ifdef USE_NORMALMAP_TANGENTSPACE
+          // Evaluate gradients uniformly, then sample only the shirt.
+          vec2 shirtDx = dFdx(vNormalMapUv), shirtDy = dFdy(vNormalMapUv);
+          vec3 shirtQ0 = dFdx(-vViewPosition), shirtQ1 = dFdy(-vViewPosition);
+          #if __VERSION__ >= 300
+            if (abs(vRough-0.742) < 0.0004) {
+              vec3 shirtMapN = textureGrad(normalMap, vNormalMapUv, shirtDx, shirtDy).xyz * 2.0 - 1.0;
+              shirtMapN.xy *= normalScale;
+              vec3 q1p = cross(shirtQ1, normal), q0p = cross(normal, shirtQ0);
+              vec3 st = q1p*shirtDx.x + q0p*shirtDy.x;
+              vec3 sb = q1p*shirtDx.y + q0p*shirtDy.y;
+              float det = max(dot(st,st),dot(sb,sb));
+              float scale = det > 0.0 ? inversesqrt(det) : 0.0;
+              normal = normalize(mat3(st*scale,sb*scale,normal)*shirtMapN);
+            }
+          #else
+            vec3 shirtMapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+            shirtMapN.xy *= normalScale;
+            vec3 q1p = cross(shirtQ1, normal), q0p = cross(normal, shirtQ0);
+            vec3 st = q1p*shirtDx.x + q0p*shirtDy.x, sb = q1p*shirtDx.y + q0p*shirtDy.y;
+            float det = max(dot(st,st),dot(sb,sb));
+            float scale = det > 0.0 ? inversesqrt(det) : 0.0;
+            normal = normalize(mix(normal,mat3(st*scale,sb*scale,normal)*shirtMapN,1.0-step(0.0004,abs(vRough-0.742))));
+          #endif
+          #endif
           if (abs(vRough - 0.741) < 0.0004) {
             vec3 face = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
             normal = normalize(mix(face, normal, smoothstep(0.35, 0.8, dot(normal, face))));
