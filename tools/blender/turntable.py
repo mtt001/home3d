@@ -14,36 +14,45 @@ html='''<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="vi
 <script>window.addEventListener("error",e=>{document.body.insertAdjacentHTML("afterbegin","<pre style=background:white;color:red id=error></pre>");document.getElementById("error").textContent=e.message});</script><script>/* LICENSE */</script><script>THREECODE</script><script>
 const data=DATA;
 const stage=document.getElementById('stage'), nav=document.getElementById('poses');
-const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');stage.appendChild(canvas);
-let pose=0,az=-.32,el=-.28,zoom=1;
-const camera=new THREE.OrthographicCamera();
-const hands=data.hands.map((hand,h)=>({faces:hand.faces,nails:hand.kind,points:[]}));
-function select(i){pose=i;hands.forEach((hand,h)=>{
- hand.points=data.hands[h].frames[i].map(v=>new THREE.Vector3(v[0]*(h===0?-1:1),v[1],v[2]));
- });Array.from(nav.children).forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)));draw();}
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+stage.appendChild(renderer.domElement);renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+renderer.setScissorTest(true);
+const camera=new THREE.OrthographicCamera(),scenes=[],meshes=[];
+for(let h=0;h<2;h++){
+ const scene=new THREE.Scene();
+ scene.add(new THREE.HemisphereLight(0xffffff,0x807067,1.7));
+ const sun=new THREE.DirectionalLight(0xfff2e2,2.1);sun.position.set(-2,4,-3);scene.add(sun);
+ const geo=new THREE.BufferGeometry();
+ const hand=data.hands[h],groups=[[],[],[]];
+ hand.faces.forEach((f,i)=>groups[hand.kind[i]].push(...f));
+ geo.setIndex(groups.flat());let offset=0;
+ groups.forEach((g,i)=>{geo.addGroup(offset,g.length,i);offset+=g.length});
+ const materials=[0xd9aa8b,0xc2b59d,0xe5b8a2].map(color=>new THREE.MeshStandardMaterial({color,roughness:.9,side:THREE.DoubleSide}));
+ const mesh=new THREE.Mesh(geo,materials);scene.add(mesh);scenes.push(scene);meshes.push(mesh);
+}
+let pose=0,az=-.32,el=-.28,zoom=1,center=new THREE.Vector3(),radius=.34;
+function select(i){
+ pose=i;const box=new THREE.Box3();
+ meshes.forEach((mesh,h)=>{
+  const geo=mesh.geometry,frame=data.hands[h].frames[i],a=new Float32Array(frame.length*3);
+  frame.forEach((v,k)=>{a[k*3]=v[0]*(h===0?-1:1);a[k*3+1]=v[1];a[k*3+2]=v[2]});
+  geo.setAttribute('position',new THREE.BufferAttribute(a,3));geo.computeVertexNormals();geo.computeBoundingSphere();
+  // Ignore vertices unused by the visible index buffer.
+  const p=new THREE.Vector3(),idx=geo.index;
+  for(let k=0;k<idx.count;k++)box.expandByPoint(p.fromBufferAttribute(geo.attributes.position,idx.getX(k)));
+ });
+ center=box.getCenter(new THREE.Vector3());radius=Math.max(.08,box.getSize(new THREE.Vector3()).length()*.58);
+ Array.from(nav.children).forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)));draw();
+}
 data.poses.slice(0,5).forEach((name,i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>select(i);nav.appendChild(b)});
-const light=new THREE.Vector3(-.45,.8,-1).normalize();
 function draw(){
  const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;
- const d=Math.min(devicePixelRatio||1,2);canvas.width=w*d;canvas.height=h*d;ctx.setTransform(d,0,0,d,0,0);
- const half=w/2,aspect=half/h,radius=Math.max(.34,.24/aspect)/zoom;
- camera.left=-radius*aspect;camera.right=radius*aspect;camera.top=radius;camera.bottom=-radius;camera.near=.01;camera.far=20;camera.updateProjectionMatrix();
- camera.position.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).multiplyScalar(2).add(new THREE.Vector3(0,.21,0));
- camera.lookAt(0,.21,0);camera.updateMatrixWorld(true);
- hands.forEach((hand,side)=>{
- ctx.save();ctx.beginPath();ctx.rect(side*half,0,half,h);ctx.clip();
- const p=hand.points,projected=p.map(v=>v.clone().project(camera));
- const view=p.map(v=>v.clone().applyMatrix4(camera.matrixWorldInverse).z);
- const faces=hand.faces.map((f,i)=>({f,i,z:(view[f[0]]+view[f[1]]+view[f[2]])/3})).sort((a,b)=>a.z-b.z);
- for(const {f,i} of faces){
-  const n=new THREE.Vector3().subVectors(p[f[1]],p[f[0]]).cross(new THREE.Vector3().subVectors(p[f[2]],p[f[0]])).normalize();
-  const shade=.46+.54*Math.abs(n.dot(light)),base=hand.nails[i]===2?[229,184,162]:hand.nails[i]===1?[194,181,157]:[217,170,139];
-  ctx.fillStyle='rgb('+base.map(c=>Math.round(c*shade)).join(',')+')';ctx.beginPath();
-  f.forEach((k,j)=>{const q=projected[k],x=side*half+(q.x+1)*half/2,y=(1-q.y)*h/2;if(j)ctx.lineTo(x,y);else ctx.moveTo(x,y)});
-  ctx.closePath();ctx.fill();
- }
- ctx.restore();
- });
+ renderer.setSize(w,h,false);
+ const half=w/2,aspect=half/h,r=Math.max(radius,radius/aspect)/zoom;
+ camera.left=-r*aspect;camera.right=r*aspect;camera.top=r;camera.bottom=-r;camera.near=.01;camera.far=20;camera.updateProjectionMatrix();
+ camera.position.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).multiplyScalar(2).add(center);
+ camera.lookAt(center);
+ for(let hnd=0;hnd<2;hnd++){renderer.setViewport(hnd*half,0,half,h);renderer.setScissor(hnd*half,0,half,h);renderer.render(scenes[hnd],camera)}
 }
 const pointers=new Map();let dist=0;
 stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);dist=0};

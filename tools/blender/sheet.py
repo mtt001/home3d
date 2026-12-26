@@ -30,9 +30,28 @@ for n,label in enumerate(d['poses']):
   mid=(visible[:,:2].min(axis=0)+visible[:,:2].max(axis=0))/2
   scale=min(325/max(.01,np.ptp(visible[:,0])),310/max(.01,np.ptp(visible[:,1])))
   xy=np.stack([xx+W/4+(proj[:,0]-mid[0])*scale,y+235-(proj[:,1]-mid[1])*scale],axis=1)
-  for j in np.argsort(proj[faces,2].mean(axis=1)):
-   f=faces[j];kind=hand['kind'][j]
-   base=np.array([[217,170,139],[194,181,157],[229,184,162]][kind])
-   col=tuple((base*shade[f].mean()).astype(int))
-   dr.polygon([tuple(p) for p in xy[f]],fill=col)
+  if h==0:
+   common_scale=scale
+  scale=common_scale
+  xy=np.stack([xx+W/4+(proj[:,0]-mid[0])*scale,y+235-(proj[:,1]-mid[1])*scale],axis=1)
+  zbuf=np.full((H,W//2),-np.inf)
+  rgb=np.full((H,W//2,3),255,dtype=np.uint8)
+  xy[:,0]-=xx;xy[:,1]-=y
+  for j,f in enumerate(faces):
+   t=xy[f];lo=np.maximum(np.floor(t.min(axis=0)).astype(int),[0,0]);hi=np.minimum(np.ceil(t.max(axis=0)).astype(int),[W//2-1,H-1])
+   if np.any(hi<lo):continue
+   A,B,C=t;u=B-A;v=C-A;det=u[0]*v[1]-u[1]*v[0]
+   if abs(det)<1e-8:continue
+   X,Y=np.meshgrid(np.arange(lo[0],hi[0]+1)+.5-A[0],np.arange(lo[1],hi[1]+1)+.5-A[1])
+   b=(X*v[1]-Y*v[0])/det;c=(u[0]*Y-u[1]*X)/det;aa=1-b-c
+   depth=aa*proj[f[0],2]+b*proj[f[1],2]+c*proj[f[2],2]
+   sl=np.s_[lo[1]:hi[1]+1,lo[0]:hi[0]+1]
+   mask=(aa>=0)&(b>=0)&(c>=0)&(depth>zbuf[sl])
+   lum=aa*shade[f[0]]+b*shade[f[1]]+c*shade[f[2]]
+   base=np.array([[217,170,139],[194,181,157],[229,184,162]][hand['kind'][j]])
+   rgb[sl][mask]=np.clip(lum[mask,None]*base,0,255).astype('uint8')
+   zbuf[sl][mask]=depth[mask]
+  # Preserve the headings above the rendered region.
+  im.paste(Image.fromarray(rgb[65:]),(xx,y+65))
+
 im.save(sys.argv[2])
