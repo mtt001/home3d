@@ -5,7 +5,7 @@ from PIL import Image,ImageDraw,ImageFont
 d=json.load(open(sys.argv[1]))
 font=lambda n:ImageFont.truetype('/Library/Fonts/Arial Unicode.ttf',n)
 W,H=850,420
-im=Image.new('RGB',(2*W,4*H+65),'#e9edf2'); dr=ImageDraw.Draw(im)
+im=Image.new('RGB',(2*W,math.ceil(len(d['poses'])/2)*H+65),'#e9edf2'); dr=ImageDraw.Draw(im)
 dr.text((18,10),'左右手採相同鏡像姿勢｜握杯為比較用姿勢，非遊戲實拍',font=font(30),fill='#182b40')
 def unit(v):return v/max(1e-12,np.linalg.norm(v))
 light=unit(np.array([-.4,.8,-1.]))
@@ -14,7 +14,7 @@ for n,label in enumerate(d['poses']):
  x=n%2*W;y=65+n//2*H
  dr.rounded_rectangle((x+5,y+5,x+W-5,y+H-5),12,fill='white')
  dr.text((x+16,y+9),label,font=font(25),fill='#182b40')
- cam=unit(np.array(angles[n],float));right=unit(np.cross([0,1,0],cam));up=unit(np.cross(cam,right))
+ cam=unit(np.array(angles[n % len(angles)],float));right=unit(np.cross([0,1,0],cam));up=unit(np.cross(cam,right))
  bounds=[]
  for h,hand in enumerate(d['hands']):
   v=np.array(hand['frames'][n]);v[:,0]*=(-1 if h==0 else 1)
