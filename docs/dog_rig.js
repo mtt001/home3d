@@ -670,6 +670,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // Secondary motion: tail follow-through, chest breathing, acceleration lean, yawn, head look pitch.
   const tailY=Motion.makeSpring(),tailZ=Motion.makeSpring(),tailX=Motion.makeSpring();
   const tugShake=Motion.makeSpring(),brace=Motion.makeSpring();
+  let shaking=0,shakeTurn=0;const shakeAt=lag=>shaking*(isSara?.93:1)*Math.sin(shakeTurn-lag);
   const workoutTilt=Motion.makeSpring(),workoutNod=Motion.makeSpring();
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
   let headingSet=false,swinging=false,prevSpeed=0,accel=0,breathPhase=0,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
@@ -1310,9 +1311,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     head.position.y+=streetLook*h*.052;
     head.rotation.z+=streetLook*.18;
     // A dog shakes from the nose back: head first, then the shoulders and ribs, the tail and ears last,
-    // about four times a second with the eyes screwed up.
-    const shaking=pose.activity==='shake'?smoothstep(0,.22,beat)*(1-smoothstep(1.1,1.6,beat)):0;
-    const shakeAt=lag=>shaking*(isSara?.93:1)*Math.sin(beat*(isSara?23.5:22.5)-lag);
+    // three or four times a second with the eyes screwed up.
+    shaking=pose.activity==='shake'?smoothstep(0,.22,beat)*(1-smoothstep(1.1,1.6,beat)):0;
+    shakeTurn=beat*(isSara?23.5:22.5);
     if(shaking>0){
       body.rotation.x+=.27*shakeAt(1.15);
       head.rotation.x+=.54*shakeAt(0);head.rotation.y+=.08*shakeAt(1.6);
