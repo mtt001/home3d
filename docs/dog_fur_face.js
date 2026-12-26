@@ -57,7 +57,7 @@ function shade(mesh,kind,uniforms){
         .replace('#include <opaque_fragment>',`
         vec3 catchlight=normalize(vec3(-.34,.52,1.)+normalize(vViewPosition));
         float sheen=max(0.,dot(normal,catchlight));
-        outgoingLight+=vec3(.87,.94,1.)*(eye*pow(sheen,95.)*.24+nose*pow(sheen,24.)*.07);
+        outgoingLight+=vec3(.87,.94,1.)*(eye*(pow(sheen,240.)*.85+pow(sheen,30.)*.1)+nose*pow(sheen,24.)*.07);
         #include <opaque_fragment>`);
     }else if(kind==='rib'){
       s.vertexShader=bendCoat+s.vertexShader.replace('#include <begin_vertex>',

@@ -366,17 +366,23 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     for(let j=0;j<rings;j++)for(let k=0;k<slices;k++){
       const a=start+j*(slices+1)+k,b=a+slices+1;ix.push(a,b,a+1,b,b+1,a+1);
     }
-    eyeRanges.push({start,count:(rings+1)*(slices+1),center:center.toArray(),n:n.toArray(),v:v.toArray()});
+    eyeRanges.push({start,rings,slices,side,center:center.toArray(),n:n.toArray(),u:u.toArray(),v:v.toArray()});
     base+=(rings+1)*(slices+1);
   }
   // Cache displacement vectors once. Blinks update only the indexed eye
   // vertices without allocating per-vertex arrays on the animation path.
   const eyeMoves=[];
-  for(const e of eyeRanges)for(let j=e.start;j<e.start+e.count;j++){
-    const k=j*3, a=arrays.position, y=(a[k]-e.center[0])*e.v[0]+(a[k+1]-e.center[1])*e.v[1]+(a[k+2]-e.center[2])*e.v[2];
-    eyeMoves.push(j, -e.v[0]*y*.98-e.n[0]*.16,
-      -e.v[1]*y*.98-e.n[1]*.16, -e.v[2]*y*.98-e.n[2]*.16,
-      arrays.color[k],arrays.color[k+1],arrays.color[k+2]);
+  for(const e of eyeRanges)for(let j=0;j<=e.rings;j++)for(let k=0;k<=e.slices;k++){
+    // Closed: the middle of the eye becomes the thin line between the lids, and the outer rings, in the
+    // colour of the coat beside them, slide over the eyeball. Everything stays on the eye's own dome.
+    const i=e.start+j*(e.slices+1)+k,rim=(e.start+e.rings*(e.slices+1)+k)*3,rad=j/e.rings*1.23,a=2*Math.PI*k/e.slices;
+    const out=Math.max(0,Math.min(1,(rad-.42)/.81)),line=Math.min(1,rad/.42);
+    const ax=Math.cos(a)*(line*.98+(1.23-.98)*out),ay=Math.sin(a)*(line*.05+(1.23-.05)*out)-.2*(1-ax*ax/1.5129)*(1-out);
+    const d=-.06-.30*ax*ax-.16*ay*ay-.22*Math.max(0,ax*e.side)**2,keep=Math.max(0,Math.min(1,(out-.6)/.4));
+    const move=[0,1,2].map(h=>(e.center[h]+e.u[h]*ax*1.39+e.v[h]*ay*.96+e.n[h]*d-arrays.position[i*3+h])*(1-keep));
+    const lid=Math.max(0,Math.min(1,out/.12)),dark=[.055,.031,.020];
+    eyeMoves.push(i,...move,arrays.color[i*3],arrays.color[i*3+1],arrays.color[i*3+2],
+      ...dark.map((c,h)=>c+(arrays.color[rim+h]*.93-c)*lid));
   }
   const moves=Float32Array.from(eyeMoves);
   let previousBlink=0;
@@ -386,13 +392,12 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     previousBlink=t;
     const pos=mesh.geometry.attributes.position,col=mesh.geometry.attributes.color;
     const pa=pos.array,ca=col.array;
-    for(let m=0;m<moves.length;m+=7){
+    for(let m=0;m<moves.length;m+=10){
       const k=moves[m]*3;
       // Position and colour are relative to the previous expression.
       for(let h=0;h<3;h++){
         pa[k+h]+=(t-mesh.userData.lastEyeT)*moves[m+1+h];
-        const rest=moves[m+4+h],lid=h===0?.055:h===1?.031:.020;
-        ca[k+h]=rest+(lid-rest)*t*.7;
+        ca[k+h]=moves[m+4+h]+(moves[m+7+h]-moves[m+4+h])*t;
       }
     }
     mesh.userData.lastEyeT=t;
