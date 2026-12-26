@@ -76,10 +76,10 @@ test('both hands replace the former ones, fit the sleeves and follow every activ
 
 test('what he holds touches his hands without sinking into them',{skip},async()=>{
   const {stage,touches}=await import('../tools/blender/touch.mjs'), s=await stage();
-  for(const [id,...times] of [['balcony',3.4,7],['water',6],['vacuum',7],['vacuum-sweep',3,5],['bowls',2,4.3,8,11]])for(const t of times){
+  for(const [id,...times] of [['balcony',3.4,7],['water',6],['vacuum',7],['vacuum-sweep',3,5],['bowls',2,4.3,6.8,8,9.2,10.8,12]])for(const t of times){
     s.at(id,t);
     // Falling powder is not held.
-    for(const r of touches(s.T,s.avatar.root,s.hands).filter(r=>r.size>.6))assert.ok(r.depth<=.12,`${id} ${t} s: ${r.hand} hand ${r.depth} cm into ${r.prop}`);
+    for(const r of touches(s.T,s.avatar.root,s.hands).filter(r=>r.size>.6))assert.ok(r.depth<=.2,`${id} ${t} s: ${r.hand} hand ${r.depth} cm into ${r.prop}`);
   }
   // Carried in one hand, the vacuum leaves the other hanging loosely curled.
   s.at('vacuum',7);

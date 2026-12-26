@@ -12,7 +12,7 @@ const DOGS=[['狗-1','maji',24],['狗-2','sara',23]];
 
 async function load(id,file){
   const T=await import(pathToFileURL(modulePath).href);
-  const {makeDogRig}=await import('./dog_rig.js');
+  const {makeDogRig}=await import('./dog_rig.js'), looks=await import('./dog_looks.js');
   const {GLTFLoader}=await import(pathToFileURL(path.join(path.dirname(path.dirname(modulePath)),'examples/jsm/loaders/GLTFLoader.js')).href);
   const bytes=readFileSync(new URL(`./assets/dogs/${file}-sculpt-v3.glb`,import.meta.url));
   const gltf=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
@@ -20,7 +20,7 @@ async function load(id,file){
     let mesh;gltf.scene.getObjectByName(name).traverse(o=>{if(!mesh&&o.isMesh)mesh=o;});
     return [name,mesh.geometry];
   }));
-  const rig=makeDogRig(T,{id});rig.root.userData.mountSculpt(gltf);
+  const rig=makeDogRig(T,{id});rig.root.userData.mountSculpt(gltf,looks);
   const part=name=>rig.root.getObjectByName(name);
   return {T,...rig,part,source};
 }

@@ -6,7 +6,7 @@ const JOINTS=[[-.1293,.1446,-.0189],[-.1660,.2150,-.0240],[-.1870,.2620,-.0270]]
 const RELAXED=[-.1560,.2560,-.0560], FIST=[-.0600,.2110,-.1140], ELBOW=[-.90,0,.44];
 // Where the thumb lies when the former one is no guide: along the toothbrush, beside the mug's handle,
 // and round the outside of a handle, across the fingers that hold it.
-const ROUND=[-.0900,.1000,-.1300];
+const ROUND=[-.1000,.1200,-.1100];
 const HOLDS={brush:{R:[-.1080,.2190,-.0980]},coffee:{R:[-.1620,.2640,-.0360]},
   balcony:{R:ROUND},water:{R:ROUND},bowls:{R:[-.0700,.1300,-.1500]},vacuum:{R:ROUND}};
 const OLD=/^outfit-(smooth-hand|hand-fingers|thumb|finger|nail)-[lr]/;

@@ -28,9 +28,11 @@ function meshesUnder(group) {
 function named(root, name) {
   // Daily activity root and its prop can share a name (phone/towel); prefer the
   // last, deeper object visited by Three's depth-first traversal.
-  let found = null;
+  // Props of other activities stay cached, hidden: one that is shown goes first.
+  let found = null, shown = null;
   root.traverse((o) => { if (o.name === name) found = o; });
-  return found;
+  root.traverseVisible((o) => { if (o.name === name) shown = o; });
+  return shown ?? found;
 }
 function worldCorners(T, mesh) {
   const g = mesh.geometry;
