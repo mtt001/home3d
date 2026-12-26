@@ -28,6 +28,8 @@ export function bendNeck(geometry,amount){
   }
   p.needsUpdate=true;if(n)n.needsUpdate=true;geometry.computeBoundingSphere();
 }
+// How far shoulders and hips swing to one side when a dog sleeps curled up (cm). The legs and tail go along.
+export const CURL=8;
 export function posture(sara,uniforms){
   const sign=sara?-1:1;
   return (head,tail,gait,trot,travel,folded,curl,roll,h,bendTurn=0,round=0)=>{
@@ -36,7 +38,7 @@ export function posture(sara,uniforms){
     const sleep=curl*(1-roll);
     uniforms.flexion.value=bendTurn+1.35*stride*Math.sin(gait+.28);
     uniforms.settle.value=rest;
-    uniforms.sideCurl.value=sign*round*6.5;   // curled up asleep; the side-lying sleep rolls the whole dog instead
+    uniforms.sideCurl.value=sign*round*CURL/2.25;   // curled up asleep; the side-lying sleep rolls the whole dog instead
     uniforms.sleep.value=sleep;
     // The head lags the shoulders by a fraction of a stride. Counterbalance
     // with the tail, then lay the muzzle across the tucked paws at rest.

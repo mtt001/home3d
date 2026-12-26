@@ -7,7 +7,7 @@ import {refineFace,bindFaceExpression} from './dog_fur_shape.js';
  */
 import {expression,sculptFace,coat,nesting,standing} from './dog_naturals.js';
 import {harnessMesh,wearable} from './dog_harness.js';
-import {bendNeck} from './dog_fur_motion.js';
+import {bendNeck,CURL} from './dog_fur_motion.js';
 import * as Motion from './motion_polish.js';
 const {expressive}=Motion;
 
@@ -892,7 +892,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     return out;
   };
   const cycleOut={x:0,lift:0,swing:0};
-  const tailHome=tail.position.clone();
+  const tailHome=tail.position.clone(),plumeHome=tailHome.clone();
   const express=expression(isSara);
   let streetLook=0,pairLean=0,pairYaw=0,pairPitch=0,pivotWeight=0,pivotAngle=0,stepTurn=0;
   // Bound steps onto stair treads.
@@ -1901,6 +1901,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(scratch>.001)scratchEar(scratch);
     if(pose.steps)plantSteps(pose);
     finishPosture(pose,dt,canFold);
+    // Curled up asleep, the coat swings shoulders and hips to one side: the legs and the tail go with them.
+    const swing=root.userData.furStep&&round>.001?(isSara?-1:1)*round*CURL:0;
+    if(swing)for(const {hip} of legs)hip.position.z+=swing;
     if(poise>.001){
       // The trunk moves over the paws; each leg is taken back by as much, so no paw moves.
       const x=alive.x*poise,z=alive.z*poise,r=alive.roll*poise;
@@ -1934,7 +1937,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(pose.calledDrop||!coordinatedRecall&&(pose.sofa||pose.jump||pose.feet))coordinatedRelease=coordinatedRecall?.3:.5;
     else coordinatedRelease=Math.max(0,coordinatedRelease-dt);
     if(pose.calledDrop||coordinatedPose||!coordinatedRecall&&(pose.surface||pose.jump||pose.feet))advanceCoordinatedPose(pose,dt);
-    tail.userData.posePlume?.(side,curl,round,tailHome,minLegY,root);
+    tail.userData.posePlume?.(side,curl,round,swing?plumeHome.copy(tailHome).setZ(tailHome.z+swing):tailHome,minLegY,root);
   };
   // Advance the skeleton along a shared arc.
   const contactCache=new WeakMap();
