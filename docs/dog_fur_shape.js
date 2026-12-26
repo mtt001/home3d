@@ -139,15 +139,17 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots){
     put(q.clone().addScaledVector(dir,len).addScaledVector(n,.10).toArray(),n.toArray(),col);
     ix.push(base,base+1,base+2);base+=3;
   }
-  // A narrow curved crease follows each lip, partly covered by the moustache.
+  // Curved mouth opening, with a soft lower lip connected to the jaw.
   for(const side of [-1,1]){
-    const col=[.105,.052,.034],n=[.55,.1,side*.83];
-    for(let j=0;j<=10;j++){
-      const t=j/10,x=16.0-3.0*t,y=(sara?.45:-1.1)-.22*Math.sin(Math.PI*t)+.58*t;
-      const z=side*(.15+2.65*t),w=.115*Math.sin(Math.PI*(.04+.92*t));
-      put([x,y-w,z],n,col);put([x,y+w,z],n,col);
-      if(j){ix.push(base-2,base-1,base,base-1,base+1,base);}
-      base+=2;
+    for(let j=0;j<=16;j++){
+      const t=j/16,x=16.1-3.7*t,y=(sara?.55:-1.05)-.48*Math.sin(Math.PI*t)+.78*t*t;
+      const z=side*(.03+2.85*t),h=.48*Math.sin(Math.PI*(.08+.90*t));
+      const n=[.65,.15,side*.72];
+      put([x,y+.12,z],n,[.075,.030,.023]);
+      put([x-.12,y-h,z],n,[.16,.070,.051]);
+      put([x-.18,y-h-.13,z],n,[.48,.31,.23]);
+      if(j){const a=base-3;ix.push(a,a+1,base,a+1,base+1,base,a+1,a+2,base+1,a+2,base+2,base+1);}
+      base+=3;
     }
   }
   // Short brow wisps grow from the actual skin surface.
@@ -173,12 +175,12 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots){
     for(let j=0;j<=rings;j++)for(let k=0;k<=slices;k++){
       const lat=Math.PI*j/rings, ang=2*Math.PI*k/slices;
       const ax=Math.sin(lat)*Math.cos(ang),ay=Math.sin(lat)*Math.sin(ang),az=Math.cos(lat);
-      const taper=mode==='nose'?1+.14*ay:1;
+      const taper=mode==='nose'?1+.30*ay:1;
       const xx=ax*shape[0]*taper, yy=ay*shape[1]*(mode==='eye'?1-.22*Math.abs(ax):1);
       let zz=az*shape[2], shade=1;
       if(mode==='nose'&&az>0){
         const pit=Math.exp(-((Math.abs(ax)-.56)**2/.025+(ay-.02)**2/.06));
-        zz-=.39*pit;shade=1-.78*pit;
+        zz-=.28*pit;shade=1-.78*pit;
       }
       const q=new T.Vector3(...center).addScaledVector(u,xx).addScaledVector(v,yy).addScaledVector(n,zz);
       const nn=new T.Vector3().addScaledVector(u,ax/shape[0]).addScaledVector(v,ay/shape[1]).addScaledVector(n,az/shape[2]).normalize();
@@ -197,22 +199,25 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots){
   }
   dome([16.85,sara?3.55:1.9,0],[1,.10,0],[1.75,1.65,.78],[.024,.019,.016],'nose');
   for(const side of [-1,1]){
-    dome([11.46,sara?6.93:5.15,side*3.30],[.86,.16,side*.49],
-      [1.39,.96,.28],[.024,.014,.009],'eye');
-    // One small, subdued catchlight on the upper inner eye.
-    {
-      const n=new T.Vector3(.86,.16,side*.49).normalize();
-      const u=new T.Vector3().crossVectors(new T.Vector3(0,1,0),n).normalize();
-      const v=new T.Vector3().crossVectors(n,u).normalize();
-      const q=new T.Vector3(11.55,sara?6.93:5.15,side*3.30)
-        .addScaledVector(n,.29).addScaledVector(u,-.19).addScaledVector(v,.21);
-      const col=[.47,.46,.42];
-      for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]])
-        put(q.clone().addScaledVector(u,a*.09).addScaledVector(v,b*.08).toArray(),n.toArray(),col);
-      ix.push(base,base+1,base+2,base,base+2,base+3);base+=4;
+    const n=new T.Vector3(.86,.16,side*.49).normalize();
+    const u=new T.Vector3().crossVectors(new T.Vector3(0,1,0),n).normalize();
+    const v=new T.Vector3().crossVectors(n,u).normalize();
+    const center=new T.Vector3(11.46,sara?6.93:5.15,side*3.30);
+    // Annular lid follows the eyeball and fades into the orbital coat.
+    const start=base;
+    for(let j=0;j<=3;j++)for(let k=0;k<=32;k++){
+      const t=j/3,a=2*Math.PI*k/32;
+      const q=center.clone().addScaledVector(u,Math.cos(a)*(1.29+.45*t))
+        .addScaledVector(v,Math.sin(a)*(.88+.36*t))
+        .addScaledVector(n,.12-.26*t);
+      const col=[.065+.49*t,.035+.39*t,.022+.27*t];
+      put(q.toArray(),n.toArray(),col);
     }
-    dome([17.55,sara?3.60:1.95,side*1.02],[.90,.18,side*.40],
-      [.34,.22,.09],[.008,.005,.004],'nostril');
+    for(let j=0;j<3;j++)for(let k=0;k<32;k++){
+      const a=start+j*33+k,b=a+33;ix.push(a,b,a+1,b,b+1,a+1);
+    }
+    base+=4*33;
+    dome(center.toArray(),n.toArray(),[1.39,.96,.24],[.028,.018,.012],'eye');
   }
   for(const key of attrs)g.setAttribute(key,new T.Float32BufferAttribute(arrays[key],key==='uv'?2:3));
   g.setIndex(ix);
