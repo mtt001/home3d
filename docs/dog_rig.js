@@ -1546,6 +1546,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       if(!planted&&!legs[i].edge){
         // Ease out what held the paw, so it does not jump as it lifts off.
         if(marked[i])step.carry=1;
+        // It was just letting go of a stretched support: go on from where the paw is now.
+        const letGo=!marked[i]&&step.t>0;
+        if(letGo)step.carry=1-clamp((.8-step.t/.1)/.6,0,1);
         marked[i]=contacts[i]=false;step.t=0;
         if(step.carry>0){
           const k=smoothstep(0,1,step.carry);
@@ -1557,7 +1560,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         if(flat&&!planted&&speed>0){
           // A swing is planned over the ground: leave from the old print, cross while raised, and come
           // down where the dog will need the paw, so a low paw is never carried sideways.
-          if(!step.lifted){step.from.copy(step.carry>0?lock:paw);step.lifted=true;}
+          if(!step.lifted){step.from.copy(step.carry>0&&!letGo?lock:paw);step.lifted=true;}
           const v=step.swing,wait=Math.min(.5,(1-v)*(1-duty)*strideNow/Math.max(12,speed));
           const q=Math.min(reach/legLen[i],.62),
             ahead=(Math.tan(Math.asin(q))-Math.tan(Math.asin(clamp(step.sweep*q,-.9,.9))))*legLen[i]*moveBlend,yaw=root.rotation.y,fx=Math.cos(yaw),fz=-Math.sin(yaw);
