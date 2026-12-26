@@ -28,6 +28,68 @@ const drive=(rig,seconds,pose,each)=>{
   for(let i=0;i<=seconds*60;i++){const t=i/60;rig.update(1/60,{state:'stand',x:0,y:0,heading:0,...pose(t)});rig.root.updateMatrixWorld(true);each?.(t);}
 };
 
+test('a shake runs from the head back through the body to the tail',{skip},async()=>{
+  for(const [id,file] of DOGS){
+    const rig=await load(id,file),head=rig.part('head'),body=rig.part('body'),tail=rig.part('tail');
+    let headRoll=0,bodyRoll=0,low=Infinity,high=-Infinity;
+    drive(rig,2.6,t=>t<1?{}:{activity:'shake',actionTime:t-1},t=>{
+      if(t<1.2||t>2)return;
+      headRoll=Math.max(headRoll,Math.abs(head.rotation.x));bodyRoll=Math.max(bodyRoll,Math.abs(body.rotation.x));
+      low=Math.min(low,tail.rotation.y);high=Math.max(high,tail.rotation.y);
+      for(const side of ['near','far'])for(const end of ['front','rear'])
+        assert.ok(rig.root.userData.lowest(rig.part(`${end}-${side}-hip`))>-.8,`${id} paw under the floor at ${t}`);
+    });
+    assert.ok(headRoll>.46,`${id} head ${headRoll}`);
+    assert.ok(bodyRoll>.19,`${id} body ${bodyRoll}`);
+    assert.ok(high-low>.7,`${id} tail ${high-low}`);
+  }
+});
+
+test('scratching, the hind paw reaches the ear and digs quickly',{skip},async()=>{
+  for(const [id,file] of DOGS){
+    const rig=await load(id,file),head=rig.part('sculpt-head');
+    const mesh=rig.part('sculpt-rear-far-hip').children[0],a=mesh.geometry.attributes.position,toes=[];
+    for(let i=0;i<a.count;i++)if(a.getY(i)<-14.5)toes.push(i);
+    const paw=new rig.T.Vector3(),v=new rig.T.Vector3();
+    let near=Infinity,far=0,turns=0,last,way=0;
+    drive(rig,3.3,t=>t<1?{}:{state:'sit',activity:'scratch',actionTime:t-1},t=>{
+      if(t<1.9)return;
+      paw.set(0,0,0);for(const i of toes)paw.add(v.fromBufferAttribute(a,i));
+      paw.multiplyScalar(1/toes.length).applyMatrix4(mesh.matrixWorld);
+      const d=paw.distanceTo(head.localToWorld(v.set(2,2,8)));near=Math.min(near,d);far=Math.max(far,d);
+      if(last!==undefined){const s=Math.sign(paw.y-last);if(s&&way&&s!==way)turns++;if(s)way=s;}
+      last=paw.y;
+    });
+    assert.ok(near<3&&far<9,`${id} paw ${near}..${far} cm from the ear`);
+    assert.ok(turns/2/1.4>4,`${id} ${turns} turns`);
+  }
+});
+
+test('a tug is braced: forepaws set out in front, chest down, paws on the floor',{skip},async()=>{
+  for(const [id,file,w] of DOGS){
+    const rig=await load(id,file),body=rig.part('body');
+    const paw=end=>new rig.T.Vector3(w*(end==='front'?.045:-.023),-42*.401,0).applyMatrix4(rig.part(end+'-near-hip').matrixWorld);
+    const chest=()=>body.localToWorld(new rig.T.Vector3(12,21,0)).y;
+    let before,high;
+    drive(rig,3,t=>t<1?{}:{tug:1,playMood:'carry'},t=>{
+      if(Math.abs(t-.9)<1e-3){before=paw('front').x;high=chest();}
+    });
+    assert.ok(paw('front').x-before>3,`${id} forepaw ${paw('front').x-before}`);
+    assert.ok(high-chest()>2,`${id} chest ${high-chest()}`);
+    for(const end of ['front','rear'])for(const side of ['near','far'])
+      assert.ok(Math.abs(rig.root.userData.lowest(rig.part(`${end}-${side}-hip`)))<.8,`${id} ${end}-${side} on the floor`);
+  }
+});
+
+test('dozing on the chest the tail lies back instead of standing up',{skip},async()=>{
+  for(const [id,file] of DOGS){
+    const rig=await load(id,file);
+    drive(rig,5,()=>({state:'down',sofa:'sleep',nap:2}));
+    const tail=rig.part('tail');
+    assert.ok(tail.rotation.z>1.3&&Math.abs(tail.rotation.y)>.8,`${id} ${tail.rotation.z} ${tail.rotation.y}`);
+  }
+});
+
 test('the sculpt tails are plumes with the same triangles',{skip},async()=>{
   for(const [id,file] of DOGS){
     const rig=await load(id,file),mesh=rig.part('sculpt-tail').children[0],g=mesh.geometry,from=rig.source.tail;
