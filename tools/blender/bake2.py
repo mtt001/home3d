@@ -47,3 +47,19 @@ for name,typ in [('normal','NORMAL'),('ao','AO')]:
 lo.data.calc_loop_triangles();lo.data.calc_tangents()
 uv=lo.data.uv_layers.active.data
 json.dump([{'v':l.vertex_index,'uv':list(uv[l.index].uv),'n':list(l.normal),'t':list(l.tangent),'sign':l.bitangent_sign} for l in lo.data.loops],open(out+'/loops.json','w'))
+# Persist the UV mesh and render the mapped surface for inspection.
+for o in hi:o.hide_render=True
+scene.render.bake.use_selected_to_active=False
+bs=mat.node_tree.nodes.get('Principled BSDF')
+normal=mat.node_tree.nodes.new('ShaderNodeTexImage');normal.image=bpy.data.images.load(out+'/normal.png')
+nm=mat.node_tree.nodes.new('ShaderNodeNormalMap');nm.inputs['Strength'].default_value=.65
+mat.node_tree.links.new(normal.outputs['Color'],nm.inputs['Color'])
+mat.node_tree.links.new(nm.outputs['Normal'],bs.inputs['Normal'])
+ao=mat.node_tree.nodes.new('ShaderNodeTexImage');ao.image=bpy.data.images.load(out+'/ao.png')
+mix=mat.node_tree.nodes.new('ShaderNodeMixRGB');mix.blend_type='MULTIPLY';mix.inputs[0].default_value=1
+mix.inputs[1].default_value=(.69,.40,.26,1)
+mat.node_tree.links.new(ao.outputs['Color'],mix.inputs[2]);mat.node_tree.links.new(mix.outputs[0],bs.inputs['Base Color'])
+bpy.ops.wm.save_as_mainfile(filepath=out+'/mapped.blend')
+for label,z in [('mapped-palm',-1),('mapped-back',1)]:
+ cam=scene.camera;cam.location=(0,.14,z);cam.rotation_euler=(0,math.pi if z<0 else 0,0)
+ scene.render.filepath=out+'/'+label+'.png';bpy.ops.render.render(write_still=True)
