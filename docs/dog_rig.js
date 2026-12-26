@@ -1182,7 +1182,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(canFold&&postureState!==restingState&&postureTargets&&!pose.standImmediate){
       const frontFirst=restingState==='sit'?false:restingState==='down'?isSara:postureState==='down'?!isSara:true;
       postureMove={from:{...postureTargets},age:0,frontFirst,quick:postureState==='sit'&&restingState!=='sit'};
-      if(posturePads.every(Boolean))postureFeet={swing:postureState==='stand'||postureState==='idle'||restingState==='stand'||restingState==='idle',age:0,frontFirst,from:posturePads.map(p=>p.clone()),marks:[]};
+      if(posturePads.every(Boolean))postureFeet={swing:postureState==='stand'||postureState==='idle'||restingState==='stand'||restingState==='idle',age:0,frontFirst,from:posturePads.map(p=>p.clone()),marks:legs.map(()=>new THREE.Vector3()),done:[false,false,false,false]};
     }
     if(!canFold||pose.standImmediate){postureMove=null;postureFeet=null;}
     if(postureMove){
@@ -1277,8 +1277,13 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // The chest dips first (nose down), then the rear catches up and the back settles.
     setBodyPose(poseBlend.bodyY-.95*curl+Math.sin(elapsed*1.65)*h*(.004+curl*.01)+trotBounce-(foreGive+hindGive+cushion*.7)*h*.045,
       bodyZ+(hindGive-foreGive-cushion*.5)*.09);
+    // Transfer the centre of mass against acceleration before the stride
+    // catches up. The existing contact solver keeps the loaded pads anchored.
+    body.position.x+=clamp(-accel*.009,-3.2,3.2)*(1-curl)*(1-folded);
     body.rotation.x=Math.sin(gait)*.03*moveBlend;
     const spineFlex=Math.sin(gait+.9)*(.03+.025*trot)*moveBlend;   // lateral spine flex: shoulders and pelvis counter-rotate in a trot
+    // A walk nods gently twice per cycle. Diagonal support in a trot
+    // stabilises the head, while the gallop follows the bending spine.
     const bob=Math.sin(gait*2+.7)*h*.011*moveBlend;
     const anticipation=mood?1:0;
     const moodTilt=mood?Math.sin(elapsed*(mood==='watch'?1.2:2.0)+seed*8)*.035:0;
@@ -1305,7 +1310,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       tip.position.set((ax+bx)/2,(mouth+by)/2,side);
       tip.rotation.z=Math.atan2(by-mouth,bx-ax);
     }
-    head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*.028*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
+    head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*(.010-.004*trot)*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
     head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025+bob-h*.05*sniffAmt;
     head.rotation.z+=.36*yawnAmt;head.position.y+=h*.028*yawnAmt;
 
@@ -1415,6 +1420,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     tail.rotation.y+=(isSara?-1:1)*1.15*clamp(doze-round,0,1);
     if(shaking>0){tail.rotation.y+=.62*shakeAt(2.4);tail.rotation.x+=.45*shakeAt(2.9);}
     // The head leads into the turn and the shoulders lean in with speed.
+    head.rotation.z+=moveBlend*gallop*.025*Math.sin(gait-.65);
     head.rotation.y+=clamp(turn*(.1*moveBlend+.09),-.34,.34)*(1-curl)-spineFlex*.8;
     body.rotation.x-=turn*.022*clamp(speed/75,0,1)*moveBlend;
     if(round>.001){
@@ -2137,21 +2143,20 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         const m=postureFeet,first=legs[i].front===m.frontFirst,start=(first?0:m.swing?.4:.16)+(i%2)*(m.swing?.16:.025);
         const t=clamp((m.age-start)/(m.swing?.7:.48),0,1),u=t*t*(3-2*t);
         const lift=(m.swing?4:3)*Math.sin(Math.PI*t);
+        if(t>=1&&!m.done[i]){m.marks[i].copy(natural);m.done[i]=true;}
         if(pose.sofa==='downhill'){
-          if(!m.marks[i]&&t>=1)m.marks[i]=natural.clone();
-          const target=m.marks[i]?m.marks[i].clone():m.from[i].clone().lerp(natural,u);
+          const target=m.done[i]?m.marks[i].clone():m.from[i].clone().lerp(natural,u);
           placeSofaFoot(i,target,inv,floor+lift);
-        }else if(t<1&&!m.swing){
-          // Between sitting and lying the legs are folded already: a small shift, as before.
-          const target=m.from[i].clone().lerp(natural,u);target.y+=lift;
-          hip.position.add(target.applyMatrix4(inv).sub(natural.clone().applyMatrix4(inv)).clampLength(0,2.5));
-        }else if(t<1){
-          // The leg swings from the shoulder or haunch, so the paw waits on its old mark and then steps.
-          const target=m.from[i].clone().lerp(natural,u);
+        }else {
+          // Rotate from the shoulder or haunch. Keep a completed print fixed
+          // until the torso has finished settling instead of following it.
+          const target=m.done[i] ? solePoint.copy(m.marks[i]) :
+            solePoint.copy(m.from[i]).lerp(natural,u);
           target.y+=lift;
-          const a=natural.applyMatrix4(inv).sub(hip.position),b=target.applyMatrix4(inv).sub(hip.position);
-          const reach=b.length()/a.length();
-          hip.quaternion.premultiply(aim.setFromUnitVectors(a.normalize(),b.normalize()));
+          paw.copy(natural).applyMatrix4(inv).sub(hip.position);
+          target.applyMatrix4(inv).sub(hip.position);
+          const reach=target.length()/paw.length();
+          hip.quaternion.premultiply(aim.setFromUnitVectors(paw.normalize(),target.normalize()));
           hip.scale.y*=clamp(reach,.6,1.4);
         }
         if(pose.sofa!=='downhill'){
