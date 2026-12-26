@@ -219,6 +219,11 @@ export function lifeRig(T,root,arms,model){
     const drink=prop.mug&&sip?sip(counter?Math.min(6.3,coffeeBeat(pose)):t,points,!!counter):null;
     const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root,head))(t,arms,weight,points);
     const cleaning=prop.brush&&prop.brush(t,points);
+    if(id==='stretch'&&spine){
+      // Open the chest as both arms rise, and ease back down with them.
+      const opening=(.5-.5*Math.cos(t*.9))*weight;
+      arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),.10*opening));
+    }
     update?.watch?.(t,arms,weight);
     // At the stove the trunk goes a little with the spoon: round with each stroke, forward as he lifts the pan.
     if(id==='cook'&&update?.watch&&spine){

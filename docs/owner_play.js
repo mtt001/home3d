@@ -410,6 +410,8 @@ export function createPlayPose(T,root,parts,legs=null){
       if(s.rest)legs.thighTop(0,s.goal,10,giving?.88:1).addScaledVector(right,giving?-10:-12);
       if(s.rest && stroking)s.goal.addScaledVector(forward,3);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.rest && stroking?null:s.contact;opts.elbowOut=s.out;
+      // Chair and thigh support targets are fitted to the fixed shoulder socket.
+      opts.shoulderFollow=!chairMode;
       opts.localSolve=fastNeutral || giving || s.carry;
       if(s.rest && (giving || stroking || playPhasePet) && s.weight>0){
         if(giving||petSupport>0||playPhasePet){

@@ -102,6 +102,10 @@ export function createArmReach({ THREE, root, parts }) {
   const shoulder = new THREE.Vector3(), elbow = new THREE.Vector3(), wrist = new THREE.Vector3(), goal = new THREE.Vector3();
   const pole = new THREE.Vector3(), scaleV = new THREE.Vector3(), axis = new THREE.Vector3();
   const palmFrame = new THREE.Quaternion();
+  const collarSeen = new Set(), collarDir = new THREE.Vector3(), collarAim = new THREE.Vector3();
+  const collarUp = new THREE.Vector3(), collarForward = new THREE.Vector3(), collarQ = new THREE.Quaternion();
+  const collarParentQ = new THREE.Quaternion();
+  let collarParent = null;
   const solved = { elbow: { x: 0, y: 0, z: 0 }, wrist: { x: 0, y: 0, z: 0 } };
   const result = { error: 0, reachable: true, wrist: new THREE.Vector3() };
   const at = (bone, v) => bone.getWorldPosition(v);
@@ -118,6 +122,8 @@ export function createArmReach({ THREE, root, parts }) {
       s.thumbMoved = false;
     }
     touched.clear();
+    collarSeen.clear();
+    collarParent = null;
   }
   // Apply a world-space rotation `q` to `bone` about its own joint, blended by weight.
   function turn(bone, q, weight = 1, local = false) {
@@ -142,7 +148,7 @@ export function createArmReach({ THREE, root, parts }) {
    * @param {'L'|'R'} side
    * @param {object} [o] weight 0..1, hand (world quaternion), palmWeight (orientation only), contact (palm space), brace (0..1 floor support), run (0..1 jogging arm guide), elbowOut (lateral pole bias), relax (0..1 swivel the elbow round the shoulder–wrist line until the forearm meets the hand; the hand stays put), tuck (0..1 let the elbows hang by the ribs, not behind the back, for handwork close to the chest)
    */
-  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, wristLimits = null, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0, tuck = 0, bend = null, bendWeight = 0, wind = false, localSolve = false } = {}) {
+  function reachTo(target, side = 'R', { weight = 1, hand = null, contact = null, palmWeight = 1, wristLimits = null, brace = 0, run = 0, overhead = 0, armArc = 0, cross = 0, elbowOut = 0, relax = 0, tuck = 0, bend = null, bendWeight = 0, wind = false, localSolve = false, shoulderFollow = true } = {}) {
     const s = sides[side === 'L' || side === 'left' ? 'L' : 'R'];
     result.error = 0; result.reachable = true;
     if (!s.arm || !s.fore || !s.palm || weight <= 0) return result;
@@ -158,7 +164,44 @@ export function createArmReach({ THREE, root, parts }) {
       const palmScale = s.palm.getWorldScale(scaleV).x;
       goal.sub(vd.copy(contact).multiplyScalar(palmScale).applyQuaternion(hand));
     }
-    at(s.arm, shoulder); at(s.fore, elbow); at(s.palm, wrist);
+    // Let the collarbone carry some of a reach before solving the arm.
+    // Repeated solves for the same grip share the socket for this frame.
+    const collar = s.arm.parent;
+    if (shoulderFollow && collar?.isBone && /^shoulder/i.test(collar.name) && !collarSeen.has(collar)) {
+      collarSeen.add(collar);
+      if (localSolve) at(s.arm, shoulder); else shoulder.setFromMatrixPosition(s.arm.matrixWorld);
+      collarAim.copy(goal).sub(shoulder).normalize();
+      collarUp.set(0, 1, 0).applyQuaternion(root.quaternion);
+      collarForward.set(0, 0, -1).applyQuaternion(root.quaternion);
+      const elevation = Math.asin(clampNumber(collarAim.dot(collarUp), -1, 1));
+      const lift = Math.min(25 * Math.PI / 180, Math.max(0, elevation - Math.PI / 6) / 3);
+      const forward = Math.max(0, collarAim.dot(collarForward));
+      collarDir.copy(shoulder).sub(vc.setFromMatrixPosition(collar.matrixWorld)).normalize();
+      collarAim.copy(collarDir).addScaledVector(collarUp, lift)
+        .addScaledVector(collarForward, .085 * forward * forward).normalize();
+      if (lift || forward) {
+        collarQ.setFromUnitVectors(collarDir, collarAim);
+        if (collarParent !== collar.parent) {
+          collarParent = collar.parent;
+          collarParent.matrixWorld.decompose(collarUp, collarParentQ, collarDir);
+        }
+        collarQ.premultiply(qb.copy(collarParentQ).invert()).multiply(collarParentQ);
+        keep(collar);
+        collar.quaternion.slerp(collarQ.multiply(collar.quaternion), weight);
+        collar.updateMatrix();
+        collar.matrixWorld.multiplyMatrices(collar.parent.matrixWorld, collar.matrix);
+        s.arm.matrixWorld.multiplyMatrices(collar.matrixWorld, s.arm.matrix);
+        s.fore.matrixWorld.multiplyMatrices(s.arm.matrixWorld, s.fore.matrix);
+        s.palm.matrixWorld.multiplyMatrices(s.fore.matrixWorld, s.palm.matrix);
+      }
+    }
+    if (localSolve) {
+      at(s.arm, shoulder); at(s.fore, elbow); at(s.palm, wrist);
+    } else {
+      shoulder.setFromMatrixPosition(s.arm.matrixWorld);
+      elbow.setFromMatrixPosition(s.fore.matrixWorld);
+      wrist.setFromMatrixPosition(s.palm.matrixWorld);
+    }
     const upper = shoulder.distanceTo(elbow), fore = elbow.distanceTo(wrist);
     // Elbow down, out to its own side and a little back (root +Z is behind the owner).
     root.getWorldQuaternion(qa);
@@ -2291,7 +2334,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
             }
           }
           const bend=h.ew ? world(exBend,h.es,h.ef,h.eu) : null;
-          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { weight: exK, hand, palmWeight, bend, bendWeight: h.ew,
+          playPose.arms.reachTo(exTarget, i ? 'R' : 'L', { shoulderFollow: false, weight: exK, hand, palmWeight, bend, bendWeight: h.ew,
             brace: h.floor, wind: exLast.wind > 0, run: exLast.run, overhead: exLast.overhead, armArc: exLast.armArc, cross: exLast.cross });
           if (h.fist) playPose.arms.grip(i ? 'R' : 'L', h.fist*exK, 4.3);
         }
