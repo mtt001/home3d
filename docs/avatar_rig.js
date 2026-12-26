@@ -87,8 +87,9 @@ export function createArmReach({ THREE, root, parts }) {
   const previousFingers = hands.map(s => Array.from({length: 12}, () => new THREE.Quaternion()));
   let fingersReady = false;
   for (const s of hands) {
+    s.neutralPalm = s.palm?.quaternion.clone();
     s.middle = s.palm?.children.find((b) => b.isBone && /^middlehand/i.test(b.name)) ?? null;
-    // Finger segment bones fseg-<side>-<finger>-a|b|c from the outfit (none on older builds: the whole MiddleHand curls).
+    // Outfit finger bones fseg-<side>-<finger>-a|b|c; without them MiddleHand curls.
     s.fingers = [];
     s.palm?.traverse((b) => { const m = b.isBone && /^fseg-[lr]-(\d)-([abc])$/.exec(b.name); if (m) (s.fingers[+m[1]] ??= [])[m[2].charCodeAt(0) - 97] = b; });
     const thumb = (node) => node?.children.find((b) => b.isBone && /^thumb1/i.test(b.name));
@@ -444,7 +445,17 @@ export function createArmReach({ THREE, root, parts }) {
     turn(support.palm, qc, k * (.66 / Math.max(.66, va.angleTo(goal))));
     grip(cross > 0 ? 'R' : 'L', .3 * k);
   }
-  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, settleFingers, aimThumb, shiftThumb };
+  function boundCarryWrist(side, maxAngle) {
+    const s=sides[side], palm=s.palm;
+    if(!palm||!s.neutralPalm)return false;
+    const angle=palm.quaternion.angleTo(s.neutralPalm);
+    if(angle<=maxAngle)return false;
+    keep(palm);
+    palm.quaternion.slerp(s.neutralPalm,1-maxAngle/angle);
+    palm.updateWorldMatrix(true,false);
+    return true;
+  }
+  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, boundCarryWrist, settleFingers, aimThumb, shiftThumb };
 }
 
 /**
@@ -515,14 +526,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const CONTACT_CM = .5, LOCK_CM = 6;
   const STANCE = 0.55;         // fraction of the cycle a foot is on the ground
   const SWING_QUICK = .5, STRIKE_AHEAD = STRIKE_AT, SWING_AHEAD = .03;   // where the heel lands ahead of him (of a cycle), and how early the swinging foot gets there
-  // Lengths below are in model units (the GLB's metres; the avatar is 4.84 of them tall, 170 cm in the 3D Home).
+  // Lengths below are in model units (GLB metres; the avatar is 4.84 tall = 170 cm).
   const LIFT = 0.185;          // swing clearance of the ankle (about 6.5 cm)
   const STEP_AT = 0.256;       // a standing foot steps once it is this far (about 9 cm) from where it should be
   const NOMINAL_CYCLE = 2.62;  // one walk cycle (two steps), about 92 cm
   const PELVIS_RAISE = 0.4;
   const FOOT_ARM = 0.53;   // ankle to the outsole toe spring (model units)
-  // Standing still the knees are only just soft (about 6 deg), so the pelvis may sit this far above the clip's
-  // slouched idle. The allowance fades out with the walk, whose own limits are unchanged.
+  // Standing, knees are only just soft (about 6 deg): the pelvis may sit this far above the clip's slouched
+  // idle. The allowance fades out with the walk.
   const STANCE_WIDTH = .94;  // of the idle clip's 31 cm; narrower lets the feet come too close in a turn (home3d_motion_pivot)
   const IDLE_SOFT = 0.998, SEAT_SOFT = 0.985, STAND_RAISE = 1.8, TALL_TIME = 0.6;
   let tall = 1;   // 0 while getting out of a seat, then eases back to standing tall
@@ -1756,7 +1767,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const exX = new THREE.Vector3(), exY = new THREE.Vector3(), exZ = new THREE.Vector3(0, 1, 0);
   let exW = 0;
   let placedAgo = 9;
-  let figureBlend=1, hasLifePose=false;
+  let figureBlend=1;
+  const giveJoints=[]; let giveRelease=false;
   let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
   // At the table the hands are busy with bowl and spoon: there he sits down and gets up a little quicker,
   // with the trunk barely leaning. A slower, deeper sit moves the hands too fast or through the table top.
@@ -2217,8 +2229,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
       gait.story(dtStep * Math.max(1, playback || 1), !wasVisible || displacement > 90);
-      if(life)hasLifePose=true;
-      figureBlend=clampNumber(figureBlend+((hasLifePose||life||play)?-1:1)*dtStep/0.8,0,1);
+      figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
       gait.apply({ figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
@@ -2331,6 +2342,19 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Bent over a dog (petting, taking the ball): the trunk already tips the head down to it, so the dog gaze only adds a nod.
     const bendK = play && Number.isFinite(play.bend) ? clampNumber(play.bend, 0, 1) : 0;
     if (bendK > 0 && play?.phase !== 'give') targetPitch += (0.12 - targetPitch) * bendK;
+    if(play?.carrying && focusBone && Number.isFinite(play.look?.height)){
+      // Look at the held dog's real height.
+      focusBone.getWorldPosition(offerHead);
+      const dx=play.look.x-avatarPlanX, dz=play.look.y-avatarPlanY;
+      const heading=Number.isFinite(yaw)?yaw:-root.rotation.y;
+      const side=Math.cos(heading)*dx+Math.sin(heading)*dz;
+      const ahead=Math.sin(heading)*dx-Math.cos(heading)*dz;
+      const pitch=clampNumber(Math.atan2(offerHead.y-play.look.height,Math.max(12,Math.hypot(side,ahead)))-.32*bendK,-.15,.8);
+      const turn=clampNumber(-Math.atan2(side,ahead)*.2,-.15,.15);
+      const k=clampNumber(play.gazeWeight||0,0,1);
+      targetPitch+=(pitch-targetPitch)*k;
+      targetYaw+=(turn-targetYaw)*k;
+    }
     // During a hand-off follow the muzzle as the hips descend.
     if (bendK > 0 && play?.phase === 'give' && play.target && focusBone) {
       root.worldToLocal(offerTarget.copy(play.target));
@@ -2385,7 +2409,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     // Eyes lead the head; a dog or the viewer he looks at gets a wider smile.
     const expression=portrait?.(dtStep, !!play, exK, sat?.eyeYaw ?? (own > .5 ? ease.eyeYaw : closestDistance < 200 ? targetYaw : null),
-      idleW, expressive ? lookAhead : 0, life, posed ? 0 : own ? Math.min(closestDistance, 155-90*ease.cheer*own) : closestDistance, exPose)?.context;
+      idleW, expressive ? lookAhead : 0, life, posed ? 0 : own ? Math.min(closestDistance, 155-90*ease.cheer*own) : closestDistance, exPose, undefined, play?.carrying ? play.gazeWeight : 0)?.context;
     if(expression && expressive){targetYaw+=expression.turn; targetPitch+=expression.nod;}
     // Append cloth ranges after portrait has refreshed its eye ranges.
     secondary?.(dtStep,lookAhead,drive,Math.sin(TAU*gaitState.cycle)*gaitState.walkW);
@@ -2571,6 +2595,27 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     playPose?.arms.settleFingers(dtStep, travel.cut, limitDigits);
     lifePose?.fitThumb();
     steady(wasVisible, smoothDt);
+    // Releasing can cross an IK pole: limit the turn per frame.
+    if(gait?.parts){
+      const parts=gait.parts;
+      if(!giveJoints.length)for(const key of ['armL','foreL','palmL','armR','foreR','palmR']){
+        const bone=parts[key]; if(bone)giveJoints.push({bone,last:bone.quaternion.clone()});
+      }
+      const givingNow=play?.phase==='give';
+      if(givingNow)giveRelease=true;
+      let settled=true;
+      for(const {bone,last} of giveJoints){
+        const angle=last.angleTo(bone.quaternion);
+        const max=24*Math.PI/180*Math.max(0,dtStep)*60;
+        if(wasVisible && giveRelease && angle>max && max>0){
+          bone.quaternion.copy(last.clone().slerp(bone.quaternion,max/angle));
+          settled=false;
+        }
+        last.copy(bone.quaternion);
+      }
+      if(!givingNow&&settled)giveRelease=false;
+      if(giveRelease)root.updateMatrixWorld(true);
+    }
     if(play?.phase==='pet' && play.normal && playPose && smoothDt>0){
       // Limit the travel of each wrist in the avatar frame during a stroke.
       root.updateMatrixWorld(true);

@@ -83,7 +83,7 @@ test('visible jog keeps elbows relaxed, follows the other knee and clears both s
       }
     }
     t.diagnostic(JSON.stringify({hz,lo,hi,opposite,active,clearance,extension}));
-    assert.ok(lo>=78&&hi<=103,'elbows should stay near a right angle');
+    assert.ok(lo>=66&&hi<=95,"bent past a right angle, drawn back beside the ribs");
     assert.ok(extension>155&&extension<173,'soft knees, not a squat');
     assert.ok(active>hz && opposite>=.93*active,'check arm/leg phase');
   }

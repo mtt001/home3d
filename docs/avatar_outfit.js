@@ -169,7 +169,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const contour = 1 - .12*muscle(.65,.055)
         + .19*muscle(.77,.075) - .21*smooth(.8,.99,t);
       const rollRadius = tailored ? [.146,.149,.142][ring-17] : .158;
-      const radius = contour * (roll ? rollRadius : home && ring > 19 ? .104 : 0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
+      const upperMass = tailored ? 1 + .035*muscle(.40,.13) - .02*muscle(.61,.06)
+          + .035*muscle(.77,.09) - .025*muscle(.92,.055) : 1;
+      const radius = upperMass * contour * (roll ? rollRadius : home && ring > 19 ? .104 : 0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
         (1 - 0.1 * (1 - smooth(0.12, 0.5, t))) * Math.sin(Math.PI / 2 * Math.min(1, t / 0.4)) *
         Math.sqrt(Math.max(0, 1 - cuffT * cuffT));
       // Keep the normal arm transfer but pin the inner yoke through full flexion.
@@ -307,12 +309,14 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const yoke = THREE.MathUtils.smoothstep(y,.22,.65);
         const waist = Math.exp(-(((y+.19)/.29)**2));
         const trap = THREE.MathUtils.smoothstep(y,.67,.861);
-        const chestDepth = .032*blade*Math.max(0,Math.cos(a));
+        const pec = Math.exp(-(((Math.abs(x)-.22)/.19)**2 + ((y-.37)/.24)**2));
+        const chestDepth = (.032*blade+(tailored ? .038*pec : 0))*Math.max(0,Math.cos(a));
         const seam = back*Math.exp(-(((y-.754)/.006)**2)) + Math.exp(-(((y+.824)/.007)**2));
-        pos.setXYZ(i,x*(1+drape+.05*yoke-(tailored ? .094 : .055)*waist),
+        pos.setXYZ(i,x*(1+drape+.05*yoke-(tailored ? .125 : .055)*waist),
           // The last term lifts the outer yoke to meet the sleeve cap without a dip.
-          y+tail+trap*(.07-.126*Math.abs(x))+(tailored ? trap*(.080-.154*Math.abs(x))*(.28+.72*back) : 0)+(tailored ? .05*THREE.MathUtils.smoothstep(y,.58,.73)*Math.exp(-(((Math.abs(x)-.40)/.12)**2)) : 0),
-          pos.getZ(i)*(1+drape*2-.035*seam-.043*waist)+chestDepth
+          y+tail+trap*(.07-.126*Math.abs(x))+(tailored ? trap*(.080-.154*Math.abs(x))*(.28+.72*back) : 0)+(tailored ? .065*THREE.MathUtils.smoothstep(y,.58,.73)*Math.exp(-(((Math.abs(x)-.40)/.12)**2)) : 0),
+          pos.getZ(i)*(1+drape*2-.035*seam-(tailored ? .075 : .043)*waist)+chestDepth
+          + (tailored ? .025*Math.max(0,Math.cos(a))*rib : 0)
           // The second term takes the hump out from under the collar: deepest at the blades.
           - .059*back*Math.exp(-(((y-.57)/.27)**2)) + .033*back*Math.exp(-(((y-.66)/.13)**2))+shape);
         const t = home ? 1.08 - .29 * belly - .18 * chest - .07 * hem : 1 - .085 * belly - .05 * chest - .08 * hem;
@@ -623,7 +627,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // flexing the foot does not open a seam between shin and shoe.
       // distance up the shin, radius, tint (local bind units)
       const cuffProfile = [
-        [.430,.173,1], [.333,.166,.97], [.282,.158,.91], [.246,.161,1],
+        [.510,.176,1], [.390,.170,.98], [.282,.158,.91], [.246,.161,1],
         [.234,.162,.82], [.228,.165,1.08], [.200,.163,1], [.198,.137,.65],
         [.198,.099,.54], [.106,.096,.8], [.029,.080,.69]
       ];
@@ -652,8 +656,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           // Cut to the leg even when it is straight: drawn in just under the knee, so the joint and
           // the shin below it show as two forms. (A raised kneecap was tried: fingers caught in it.)
           const waist = tailored && !cuff ? .09 * Math.exp(-(((t-.575)/.04)**2)) : 0;
-          const p = center.clone().addScaledVector(right, radius*(1-waist)*Math.cos(angle))
-            .addScaledVector(front, radius*(1-waist)*1.07*Math.sin(angle));
+          const calf = tailored && !cuff ? .12*Math.exp(-(((t-.73)/.045)**2)) : 0;
+          const p = center.clone().addScaledVector(right, radius*(1-waist+calf)*Math.cos(angle))
+            .addScaledVector(front, radius*((1-waist+calf)*1.07*Math.sin(angle)-.22*calf));
           // Both sides index the centre seam from back (-6) to front
           // (+6). Mirror the angular index for the right leg.
           const k = side==='l' ? (j<=9 ? j : j-sides) : 9-j;
@@ -1128,7 +1133,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const t = 1-u, x = Math.cos(a), z = Math.sin(a);
       const tendon = Math.exp(-(((z-.83+.94*t)/.24)**2));
       const r = .131 + .066*u**2 + .024*t**3 + .019*tendon
-        + (tailored ? .005*Math.sin(Math.PI*t)-.015*u : 0);
+        + (tailored ? .005*Math.sin(Math.PI*t)-.015*u+.022*u**4-.009*Math.sin(Math.PI*t)**2 : 0);
       // An XL man's neck is nearly as wide as the jaw: broaden it side to side only,
       // keeping the profile (and ears over shoulders) as it was.
       return [1.14*r*x, -.414+.54*t, (tailored ? -.023 : -.045)+.077*t*t-.013*Math.sin(Math.PI*t)+r*z*(z<0 ? 1.08 : .94)];
