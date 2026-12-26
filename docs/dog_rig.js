@@ -654,7 +654,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // Where each paw's sole stands, in the dog's own space (the jump below plants them from here).
   const restPaw=legs.map(({front},i)=>({x:baseHip[i].x+w*(front?.045:-.023),y:baseHip[i].y+floorOffsets.stand[i]-h*.401}));
   let postureMove=null,postureState=null,postureTargets=null,postureFeet=null;
-  const posturePads=legs.map(()=>null);
+  const posturePads=legs.map(()=>null),aim=new THREE.Quaternion();
   const lastSofaPads=legs.map(()=>null);
   const lastSofaRotations=legs.map(()=>null);
   let lastSofaSpine=null,lastSofaOrientation=null,lastSofaPitch=null,lastSofaHead=null,lastSofaSurface=null;
@@ -2119,7 +2119,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     coordinatedPose=(!coordinatedRecall&&(pose.surface||pose.sofa))||pose.calledDrop||coordinatedRelease>0||!full?result:null;
   }
   function finishPosture(pose,dt,canFold){
-    if(!canFold||pose.standImmediate||curl>.03){
+    if(!canFold||pose.standImmediate||curl>.03||root.position.y>1&&!pose.sofa){
       posturePads.fill(null);postureFeet=null;return;
     }
     root.updateWorldMatrix(true,false);body.updateWorldMatrix(true,false);
@@ -2131,18 +2131,21 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const point=()=>new THREE.Vector3(px,-h*.401,0).applyMatrix4(hip.matrixWorld);
       let natural=point();
       if(postureFeet){
-        const m=postureFeet,first=legs[i].front===m.frontFirst,start=(first?0:.16)+(i%2)*.025;
-        const t=clamp((m.age-start)/.48,0,1),u=t*t*(3-2*t);
-        const lift=3*Math.sin(Math.PI*t);
+        const m=postureFeet,first=legs[i].front===m.frontFirst,start=(first?0:.4)+(i%2)*.16;
+        const t=clamp((m.age-start)/.7,0,1),u=t*t*(3-2*t);
+        const lift=4*Math.sin(Math.PI*t);
         if(pose.sofa==='downhill'){
           if(!m.marks[i]&&t>=1)m.marks[i]=natural.clone();
           const target=m.marks[i]?m.marks[i].clone():m.from[i].clone().lerp(natural,u);
           placeSofaFoot(i,target,inv,floor+lift);
         }else if(t<1){
-          // Preserve the folded knee and hock while the paw steps to its new mark.
+          // The leg swings from the shoulder or haunch, so the paw waits on its old mark and then steps.
           const target=m.from[i].clone().lerp(natural,u);
           target.y+=lift;
-          hip.position.add(target.applyMatrix4(inv).sub(natural.clone().applyMatrix4(inv)).clampLength(0,2.5));
+          const a=natural.applyMatrix4(inv).sub(hip.position),b=target.applyMatrix4(inv).sub(hip.position);
+          const reach=b.length()/a.length();
+          hip.quaternion.premultiply(aim.setFromUnitVectors(a.normalize(),b.normalize()));
+          hip.scale.y*=clamp(reach,.6,1.4);
         }
         if(pose.sofa!=='downhill'){
           // Keep the shoulder and haunch attached while the elbows and hocks fold.
@@ -2162,7 +2165,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       }
       posturePads[i]=natural;
     }
-    if(postureFeet&&postureFeet.age>=1.05&&pose.sofa!=='downhill')postureFeet=null;
+    if(postureFeet&&postureFeet.age>=1.6&&pose.sofa!=='downhill')postureFeet=null;
   }
   function placeSofaFoot(i,target,inv,floor,planted=false){
     const hip=legs[i].hip,px=restPaw[i].x-baseHip[i].x,py=h*.401;

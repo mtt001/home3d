@@ -118,6 +118,28 @@ test('turning round while waiting by him, the paws step round instead of being d
   }
 });
 
+test('lying down the fore paws walk out, sitting the hind paws step: far less sliding',{skip},async()=>{
+  const names=['front-near','front-far','rear-near','rear-far'];
+  for(const [id,file] of DOGS){
+    // [pose, pair of legs, limit in cm]; the aim is 1 cm, not yet met
+    for(const [to,pair,limit] of [['down',[0,1],9],['sit',[2,3],6]]){        // before: 18 and 8 cm
+      const rig=await load(id,file);let soles,lock=[],slide=0;
+      for(let i=0;i<=5*60;i++){
+        rig.update(1/60,{state:i<120?'stand':to,x:0,y:0,heading:0,speed:0,actionTime:i/60});rig.root.updateMatrixWorld(true);
+        if(i<108)continue;
+        // The point of each leg that stands on the floor while the dog stands.
+        soles??=names.map(n=>{let best,y=1e9;const v=new rig.T.Vector3();rig.part(n+'-hip').traverse(m=>{if(!m.isMesh||!m.layers.mask)return;
+          const a=m.geometry.attributes.position;for(let j=0;j<a.count;j++){v.fromBufferAttribute(a,j).applyMatrix4(m.matrixWorld);if(v.y<y-.001){y=v.y;best=[m,j];}}});return best;});
+        for(const k of pair){
+          const [m,j]=soles[k],q=new rig.T.Vector3().fromBufferAttribute(m.geometry.attributes.position,j).applyMatrix4(m.matrixWorld);
+          if(q.y<1.2){lock[k]??=q;slide=Math.max(slide,Math.hypot(q.x-lock[k].x,q.z-lock[k].z));}else lock[k]=null;
+        }
+      }
+      assert.ok(slide<limit,`${id} ${to} paw slides ${slide.toFixed(1)} cm`);
+    }
+  }
+});
+
 test('a tug is braced: forepaws set out in front, chest down, paws on the floor',{skip},async()=>{
   for(const [id,file,w] of DOGS){
     const rig=await load(id,file),body=rig.part('body');
