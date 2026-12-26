@@ -1712,7 +1712,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let bones = {};
   const focusReader=readerFocus(),focusTV=returnLook();
   const pauseDesk=deskBreak();
-  let playPose, lifePose, blendHands, alive, seatedLife;
+  let playPose, lifePose, blendHands, sculptedHands, alive, seatedLife;
   let loaded = false;
   let lastPose = {};
   let clearFallbackPose = () => {};
@@ -1915,6 +1915,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         ? import('./owner_portrait.js').then(async mod=>[mod,await mod.loadPortrait(THREE)])
           .catch(error=>{console.warn('V7 portrait unavailable',error);return null})
         : null;
+      const sculpt = typeof window !== 'undefined'
+        ? import('./owner_hands.js').then(async mod=>[mod,await mod.loadHands()])
+          .catch(error=>{console.warn('Sculpted hands unavailable',error);return null})
+        : null;
       const gltf=await stream.loadCharacter(new URL('./assets/avatar.glb',import.meta.url).href);
           const model = gltf.scene;
           // Evaluate the idle animation before measuring skinned vertices.
@@ -1954,6 +1958,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           }
           secondary = followThrough(normalized);
           blendHands = handContacts(THREE,root,normalized.getObjectByName('outfit-baked'));
+          // The former hands stay in view until the sculpted pair is ready.
+          sculpt?.then(asset=>{if(asset)sculptedHands=asset[0].mountHands(THREE,normalized,asset[1])})
+            .catch(error=>console.warn('Sculpted hands unavailable',error));
           gearMeshes = normalized.userData.gear ?? {};
           footwear = makeFootwear(root);
           wardrobe = makeWardrobe(root); dresser = createDresser(wardrobe);
@@ -2594,6 +2601,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const limitDigits = (!life && !play) || !!play || life?.id === 'phone';
     playPose?.arms.settleFingers(dtStep, travel.cut, limitDigits);
     lifePose?.fitThumb();
+    sculptedHands?.update(life,dtStep,travel.cut);
     steady(wasVisible, smoothDt);
     // Releasing can cross an IK pole: limit the turn per frame.
     if(gait?.parts){

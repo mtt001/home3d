@@ -1,5 +1,6 @@
 // Home3D · What he holds during a house job (life_house.js). Built the first time it is needed.
 // Frame of the avatar: s to his right, f forward, h over the floor (cm).
+import { shaftGrip } from './life_tool_grip.js';
 import { stopAt, vacuumBeat, thingBeat } from './life_house.js';
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -20,7 +21,8 @@ export function houseRig(T, k) {
   const hand = Q(), out = v();
   function hold(side, centre, tilt, weight, r = 2, curl = 0.72, options) {
     const s = side === 'R' ? 1 : -1;
-    out.set(s * (r + 2.6), 0, 0).applyQuaternion(tilt).add(centre);
+    // `ahead` puts the bar that far along the palm from the wrist, under the fingers.
+    out.set(s * (r + (options?.off ?? 2.6)), 0, options?.ahead ?? 0).applyQuaternion(tilt).add(centre);
     hand.copy(side === 'R' ? k.wrapR : k.wrapL).premultiply(tilt);
     k.reach(side, out, hand.clone(), weight, { relax: 0.3, tuck: 0.3 * weight, ...options });
     arms.grip(side, curl * weight);
@@ -36,13 +38,13 @@ export function houseRig(T, k) {
   };
 
   function buildVacuum(group) {
-    const grip = part(group, new T.CylinderGeometry(1.9, 1.9, 12, 14), 0x2b2f36);
+    const grip = part(group, new T.CylinderGeometry(1.1, 1.1, 12, 14), 0x2b2f36);
     grip.name = 'vacuum-grip';
     const body = new T.Group();
     body.name = 'vacuum-body';
     part(body, new T.CylinderGeometry(4.6, 4.6, 13, 20), 0x7d4f9e, 0, 0, 0, { metalness: 0.35 });
     part(body, new T.CylinderGeometry(3.8, 3.8, 11, 20), 0xbfd8e6, 0, -11, 0, { transparent: true, opacity: 0.6 });
-    part(body, new T.BoxGeometry(2.6, 10, 2.2), 0x2b2f36, 0, 6, 4.6);
+    part(body, new T.BoxGeometry(2.6, 9, 2.2), 0x2b2f36, 0, 5.5, 4.6);
     group.add(body);
     const wand = bar(group, 1.5, 1.5, 0x9aa3ad, { metalness: 0.6 });
     wand.name = 'vacuum-wand';
@@ -54,8 +56,9 @@ export function houseRig(T, k) {
     group.add(head);
     return { group, grip, body, wand, head };
   }
-  const GRIP_R = 2;
-  const handle = v(), foot = v(), mine = v(), mineFoot = v(), tilt = Q(), wandTilt = Q(), low = v(), neck = v();
+  const IN_PALM = { ahead: 4.87, off: 3.24 }, wrap = shaftGrip(T).frame;
+  const GRIP_R = 2, CLEAR = 2.8;   // the motor hangs this much lower, clear of the hand on the handle
+  const handle = v(), foot = v(), mine = v(), mineFoot = v(), tilt = Q(), low = v(), neck = v();
   function vacuum(prop, pose, weight) {
     const beat = vacuumBeat(pose), { stop, t } = stopAt(pose);
     const floor = -root.position.y, sweep = beat.sweep, turn = beat.turn * sweep;
@@ -86,32 +89,25 @@ export function houseRig(T, k) {
     }
     // The right hand holds the handle; what is drawn follows the palm that is really there.
     tilt.setFromUnitVectors(UP, up.subVectors(handle, foot).normalize()).slerp(Q(), 0.45);
-    hold('R', handle, tilt, hands, GRIP_R);
-    k.frame.grasp(arms, hands, hands);
+    hold('R', handle, tilt, hands, GRIP_R, 0.94, IN_PALM);
+    wrap.hands[1].copy(k.frame.hands[1]);
+    wrap.grasp(arms, hands);
     const right = palm('R', low);
-    if (right && hands > 0.6) handle.lerp(a.set(-(GRIP_R + 2.6), 0, 0).applyQuaternion(tilt).add(right), clamp((hands - 0.6) / 0.35));
+    if (right && hands > 0.6) handle.lerp(a.set(-(GRIP_R + IN_PALM.off), 0, -IN_PALM.ahead).applyQuaternion(tilt).add(right), clamp((hands - 0.6) / 0.35));
     axis.subVectors(foot, handle).normalize();
     neck.copy(foot).y += 6;
-    // The left hand cups the motor from the other side.
-    const left = hands * smooth(sweep * 1.5);
-    const second = v().copy(handle).addScaledVector(axis, 11);
-    if (left > 0) {
-      wandTilt.setFromUnitVectors(UP, up.copy(axis).negate());
-      k.turnBody(k.spine, v(1, 0, 0), -0.08 * left);
-      hold('L', second, wandTilt, left, 4.6, 0.6, { elbowOut: 0.16, tuck: 0 });
-      k.other.grasp(arms, left, left);
-    }
+    // A stick vacuum is pushed with one hand; the other hangs beside him, loosely curled, for balance.
+    arms.grip('L', 0.34 * hands);
     prop.grip.position.copy(handle);
     prop.grip.quaternion.copy(tilt);
-    prop.body.position.copy(handle).addScaledVector(axis, 9).z -= 3;
+    prop.body.position.copy(handle).addScaledVector(axis, 9 + CLEAR).z -= 3;
     prop.body.quaternion.setFromUnitVectors(UP, up.copy(axis).negate());
-    lay(prop.wand, a.copy(handle).addScaledVector(axis, 12), neck);
+    lay(prop.wand, a.copy(handle).addScaledVector(axis, 12 + CLEAR), neck);
     prop.head.position.copy(foot);
     prop.head.position.y = Math.max(floor, foot.y - (beat.held < 1 ? 4 : 0));
     prop.head.rotation.set(0, Math.atan2(-(foot.x - handle.x), -(foot.z - handle.z)), 0);
-    const l = palm('L', b);
-    prop.group.userData.off = [left > 0.99 && l ? l.distanceTo(a.set(-7.2, 0, 0).applyQuaternion(wandTilt).add(second)) : null,
-      right && hands > 0.99 ? right.distanceTo(a.set(GRIP_R + 2.6, 0, 0).applyQuaternion(tilt).add(handle)) : null];
+    prop.group.userData.off = [null,
+      right && hands > 0.99 ? right.distanceTo(a.set(GRIP_R + IN_PALM.off, 0, IN_PALM.ahead).applyQuaternion(tilt).add(handle)) : null];
   }
 
   const ball = (parent, color, x, y, z, r, sx = 1, sy = 1, sz = 1) => {
@@ -199,6 +195,6 @@ export function houseRig(T, k) {
     job[1](prop, pose, weight);
     return prop.group;
   };
-  draw.rest = () => chores?.rest();
+  draw.rest = () => { wrap.restore(); chores?.rest(); };
   return draw;
 }

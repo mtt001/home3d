@@ -188,6 +188,8 @@ export function lifeRig(T,root,arms,model){
       parked=departure=null;
     }
     if(!pose)return;
+    // 'water' is the balcony scene's old name: one watering can, held by its handle.
+    if(watering&&pose.id==='water')pose={...pose,id:'balcony'};
     if(isDaily(pose.id)){
       blanket.update();
       previous=(daily??=dailyRig(T,root,arms,model))(pose,x,z,yaw,seated);

@@ -104,6 +104,10 @@ const turned = (p) => rotY(p, KETTLE.yaw);
 const SPOON_TURN = .75, SPOON_PITCH = -.24;
 export const SPOON = rotY([-2.93, 6.53*Math.sin(SPOON_PITCH), -6.53*Math.cos(SPOON_PITCH)], SPOON_TURN);
 
+// The powder jar in the left hand (cm from the wrist), and how far it is tipped.
+const JAR = [4.95, 0, -6.5];
+const jarTilt = (b) => -1.9 * Math.max(b.dustA, b.dustB);
+
 // ---------- timelines (14 s loops like the other kitchen scenes) ----------
 export function brewBeat(time) {
   const t = time % 14;
@@ -127,7 +131,7 @@ export function coffeeTargets(id, time) {
     const b = bowlBeat(time);
     const over = (key) => at(key, 16);
     const left = mix(mix(mix(mix([-17, 18, 93], over('bowlA'), b.dustA), over('bowlB'), b.dustB),
-      [-19, at('bowlA')[1], 90], b.stirA), [at('bowlB')[0] - 9, at('bowlB')[1], 90], b.stirB);
+      [-26, at('bowlA')[1], 99], b.stirA), [-4, at('bowlB')[1], 99], b.stirB);   // while he stirs, the jar waits above the rims
     const [sx, , sz] = SPOON;   // the wrist sits behind and beside the spoon it holds
     const swirl = (key) => { const p = at(key, 14 - SPOON[1]); return [p[0] - sx + 2.5 * Math.cos(time * 5), p[1] + sz + 2.5 * Math.sin(time * 5), p[2]]; };
     return [left, mix(mix([15, 18, 100 - SPOON[1]], swirl('bowlA'), b.stirA), swirl('bowlB'), b.stirB)];
@@ -201,18 +205,21 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) 
     return update;
   }
   if (id === 'bowls') {
-    const jar = new T.Group(); left.add(jar); jar.position.set(5, 0, 0);
+    const jar = new T.Group(); left.add(jar); jar.position.set(...JAR);
     cup(jar, 0xd8a35a, 0, 0, 0, 3, 7);
     cup(jar, 0xf4f0e6, 0, 4.1, 0, 3.1, 1.3);
     jar.name = 'life-powder-jar';
     const spoon = new T.Group(); right.add(spoon); spoon.position.set(...SPOON); spoon.rotation.set(SPOON_PITCH,SPOON_TURN,0,"YXZ");
-    cup(spoon, 0xb47b48, 0, -3, 0, 1.25, 13).name = 'life-spoon-shaft';
+    cup(spoon, 0xb47b48, 0, -3, 0, 1.1, 13).name = 'life-spoon-shaft';
     const bowlOfSpoon = mesh(spoon, new T.SphereGeometry(2, 10, 6), 0xb47b48, 0, -10.5, 0);
     bowlOfSpoon.scale.set(1, 1.1, 0.45);
     const grip = root && shaftGrip(T);
     if (grip) { grip.frame.weight = 1; grip.frame.close = 1; }
     spoon.name = 'life-spoon';
     const dust = crumbs(0xd9b98a, 10);
+    // The left hand wraps the jar and turns with it, so the jar never spins inside the fingers.
+    const holdJar = root && { hands: [new T.Quaternion()], weight: 1, close: 0.56, grasp() {}, restore() {} };
+    const wrapJar = holdJar && shaftGrip(T, false, 0).hand, roll = new T.Quaternion(), ahead = new T.Vector3(0, 0, 1);
     const meals = ['bowlA', 'bowlB'].map(() => {
       const g = new T.Group(); base.add(g);
       const tofu = mesh(g, new T.SphereGeometry(1, 12, 8), 0xf7f2e4, -3, 1.6, 0); tofu.scale.set(5, 2, 3.8);
@@ -224,7 +231,8 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) 
     const update = (time, weight, _m, pose) => {
       if (!pose?.anchor) return;
       const b = bowlBeat(time), keys = ['bowlA', 'bowlB'];
-      jar.rotation.z = -2 * Math.max(b.dustA, b.dustB);
+      jar.rotation.z = jarTilt(b);
+      jar.position.set(...JAR).applyAxisAngle(ahead, jar.rotation.z);
       const mouth = local(jar, [0, 4.6, 0]);
       dust.forEach((m, i) => {
         const k = (time * 1.9 + i / dust.length) % 1, on = Math.max(b.dustA, b.dustB) > 0.5;
@@ -242,6 +250,11 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) 
         meal.tofu.scale.set(5 - 1.5 * stirred, 2 - 0.6 * stirred, 3.8);
         meal.beans.scale.set(4.6 + 2.6 * stirred, 1.8, 3.6 + 0.8 * stirred);
       });
+    };
+    if (holdJar) update.panGrip = (time) => {
+      roll.setFromAxisAngle(ahead, jarTilt(bowlBeat(time)));
+      holdJar.hands[0].copy(root.quaternion).multiply(roll).multiply(wrapJar);
+      return holdJar;
     };
     if (grip) update.spatulaGrip = () => {
       grip.frame.hands[1].copy(root.quaternion).multiply(spoon.quaternion).multiply(grip.hand);

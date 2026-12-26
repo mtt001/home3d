@@ -142,7 +142,7 @@ def tint(P):
     "Linear skin colour. The wrist is the arm's colour; the palm is pinker, the tips redder, folds darker."
     x,y,z=P[...,0],P[...,1],P[...,2]; g=lambda s,w: np.exp(-(s/w)**2); C=np.ones(P.shape)*V([.694,.402,.258]); up=sm((y-.03)/.05)
     k=(up*sm((-z-.004)/.02))[...,None]; C=C*(1-k)+k*V([.735,.405,.290])
-    k=(up*sm((z-.004)/.02))[...,None]; C=C*(1-.55*k)+.55*k*V([.610,.335,.200])
+    k=(up*sm((z-.004)/.02))[...,None]; C=C*(1-.72*k)+.72*k*V([.585,.315,.185])
     tip=np.zeros_like(x);jn=np.zeros_like(x)
     for j,r in zip(F+[TH],R+[TR]):
         tip=np.maximum(tip,g(np.linalg.norm(P-V(j[3]),axis=-1),.034)); jn=np.maximum(jn,g(np.linalg.norm(P-V(j[1])-V([0,0,.014]),axis=-1),.018))

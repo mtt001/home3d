@@ -1,4 +1,4 @@
-// Pack build4.py's hand (hand.json, color.jpg, normal.jpg) into docs/assets/blender-hand.glb.
+// Pack build4.py's hand (hand.json, color.jpg, normal.jpg) into docs/assets/owner-hand.glb.
 // node glb5.mjs <build dir> <names.json> <out.glb>
 import {readFileSync,writeFileSync} from 'node:fs';
 import {load} from '../motion_fixture.mjs';

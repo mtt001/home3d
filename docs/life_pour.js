@@ -18,10 +18,10 @@ const offGrip = (yaw) => [
 export const canShift = watering && canHandle ? offGrip(handleYaw).map((v, i) => v - offGrip(handYaw)[i]) : [0, 0];
 
 function sideHandle(T, right, mesh, cup) {
-  // Fit the same 25 mm shaft as the spatula to the palm. Both returns
+  // A 22 mm shaft: his fingers close round it without sinking in. Both returns
   // meet the tapered wall on its right flank, clear of the supporting hand.
   const at = new T.Vector3(-2.93, 0, -6.53).applyAxisAngle(new T.Vector3(0, 1, 0), handleYaw);
-  const bar = cup(right, 0xffc15c, at.x, 0, at.z, 1.25, 17);
+  const bar = cup(right, 0xffc15c, at.x, 0, at.z, 1.1, 17);
   bar.name = 'life-can-handle';
   for (const sign of [-1, 1]) {
     const points = [
@@ -39,7 +39,7 @@ function sideHandle(T, right, mesh, cup) {
       0,
       0,
     ).name = 'life-can-return';
-    cup(right, 0x164b4b, at.x, sign * 8.3, at.z, 1.36, 1);
+    cup(right, 0x164b4b, at.x, sign * 8.3, at.z, 1.22, 1);
   }
 }
 export const pots = [-12, 11];
@@ -58,7 +58,7 @@ const soilHeight = 65.55;
 // across) about the patch that carries the base, so that stays under the can.
 const supportTurn = 1.1,
   supportPalm = 11,
-  supportLift = 0.15;
+  supportLift = -0.1;
 const flight = longSpout ? 0.204 : 0.24;
 function motion(time) {
   const t = time % 14;

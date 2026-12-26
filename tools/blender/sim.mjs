@@ -34,6 +34,13 @@ export function createSim({ THREE, avatar, mods, model }) {
         return { ...base, x: place.end.x, z: place.end.y, yaw: place.yaw || 0, seated: !!place.seat, life: pose }; };
     }, { factory: true, shotAt: shot, life: true });
   }
+  // Pushing the vacuum over the floor: the second leg of that job, with both hands on it.
+  const job = ownerLife.station('vacuum', model.furniture, nav, nav.spawn()), leg = job?.stops?.findIndex((q) => q.kind === 'sweep') ?? -1;
+  if (leg > 0) add('vacuum-sweep', 'vacuum, sweeping', 7, () => {
+    const pose = { ...job, id: 'vacuum', leg, stops: job.stops.map((q) => ({ ...q, at: 0 })), weight: 0 }, stop = pose.stops[leg];
+    return (t) => { pose.t = t; pose.weight = smooth(t / .8);
+      return { ...base, x: (stop.end ?? job.end).x, z: (stop.end ?? job.end).y, yaw: stop.yaw ?? job.yaw ?? 0, life: pose }; };
+  }, { factory: true, shotAt: 4, life: true });
   const exAt = (id, move, seconds, shot) => move && add(id, move.name + ' ' + move.id, seconds, () => {
     const p = ex.makePose();
     return (t) => { ex.movePose(p, move, Math.min(t, seconds)); return { ...base, exercise: { pose: p } }; };
