@@ -67,6 +67,11 @@ export function refineFace(T,mesh,sara){
     if(orbit>0){
       p.setX(i,x+1.35*orbit);p.setZ(i,z-Math.sign(z)*1.4*orbit);
     }
+    const brow=(1-ease(.4,2.3,Math.hypot((x-10.6)*.8,y-eyeY-1.35,Math.abs(z)-4.5)))*.46;
+    if(brow&&c.getX(i)>.12){
+      const r=c.getX(i),gr=c.getY(i),b=c.getZ(i),target=sara?[.64,.40,.22]:[.86,.77,.63];
+      c.setXYZ(i,r*(1-brow)+target[0]*brow,gr*(1-brow)+target[1]*brow,b*(1-brow)+target[2]*brow);
+    }
     const patch=(1-ease(.65,1.65,Math.hypot((p.getX(i)-11.55)*.65,y-eyeY,Math.abs(p.getZ(i))-3.3)))*.52;
     if(patch>0&&c.getX(i)>.2){
       const r=c.getX(i),gr=c.getY(i),b=c.getZ(i);
@@ -97,7 +102,7 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots){
   const put=(p,n,col)=>{arrays.position.push(...p);arrays.normal.push(...n);
     arrays.color.push(...col);arrays.uv.push(.91,.20);};
   const p=g.attributes.position,norm=g.attributes.normal;
-  for(let k=0;k<420&&muzzleFaces.length;k++){
+  for(let k=0;k<560&&muzzleFaces.length;k++){
     const ids=muzzleFaces[Math.floor(rand()*muzzleFaces.length)];
     let u=rand(),v=rand();if(u+v>1){u=1-u;v=1-v;}
     const weights=[1-u-v,u,v],q=new T.Vector3(),n=new T.Vector3();
@@ -107,10 +112,10 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots){
       n.addScaledVector(new T.Vector3(norm.getX(i),norm.getY(i),norm.getZ(i)),w);
     }
     n.normalize();
-    const side=Math.sign(q.z),dir=new T.Vector3(-.55,-.55-rand()*.4,side*.65);
+    const side=Math.sign(q.z),dir=new T.Vector3(-.45,-.75-rand()*.4,side*.85);
     dir.addScaledVector(n,-dir.dot(n)).normalize();
     const across=new T.Vector3().crossVectors(dir,n).normalize();
-    const len=.8+rand()*1.4,w=.075+rand()*.075,tone=.55+rand()*.23;
+    const len=1.3+rand()*1.7,w=.085+rand()*.085,tone=.62+rand()*.22;
     const col=[tone,tone*.94,tone*.84],mid=q.clone().addScaledVector(dir,len*.55).addScaledVector(n,.14);
     put(q.clone().addScaledVector(across,-w).toArray(),n.toArray(),col);
     put(q.clone().addScaledVector(across,w).toArray(),n.toArray(),col);
@@ -138,8 +143,8 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots){
   for(const side of [-1,1]){
     const col=[.105,.052,.034],n=[.55,.1,side*.83];
     for(let j=0;j<=10;j++){
-      const t=j/10,x=16.0-3.0*t,y=(sara?.45:-1.1)-.08*Math.sin(Math.PI*t)+.18*t;
-      const z=side*(.15+2.65*t),w=.065*Math.sin(Math.PI*(.04+.92*t));
+      const t=j/10,x=16.0-3.0*t,y=(sara?.45:-1.1)-.22*Math.sin(Math.PI*t)+.58*t;
+      const z=side*(.15+2.65*t),w=.115*Math.sin(Math.PI*(.04+.92*t));
       put([x,y-w,z],n,col);put([x,y+w,z],n,col);
       if(j){ix.push(base-2,base-1,base,base-1,base+1,base);}
       base+=2;
@@ -190,24 +195,24 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots){
     }
     base+=(rings+1)*(slices+1);
   }
-  dome([16.45,sara?3.55:1.9,0],[1,.10,0],[1.75,1.65,1.35],[.024,.019,.016],'nose');
+  dome([16.85,sara?3.55:1.9,0],[1,.10,0],[1.75,1.65,.78],[.024,.019,.016],'nose');
   for(const side of [-1,1]){
-    dome([11.55,sara?6.93:5.15,side*3.30],[.86,.16,side*.49],
-      [1.04,.67,.46],[.024,.014,.009],'eye');
+    dome([11.46,sara?6.93:5.15,side*3.30],[.86,.16,side*.49],
+      [1.39,.96,.28],[.024,.014,.009],'eye');
     // One small, subdued catchlight on the upper inner eye.
     {
       const n=new T.Vector3(.86,.16,side*.49).normalize();
       const u=new T.Vector3().crossVectors(new T.Vector3(0,1,0),n).normalize();
       const v=new T.Vector3().crossVectors(n,u).normalize();
       const q=new T.Vector3(11.55,sara?6.93:5.15,side*3.30)
-        .addScaledVector(n,.46).addScaledVector(u,-.19).addScaledVector(v,.21);
+        .addScaledVector(n,.29).addScaledVector(u,-.19).addScaledVector(v,.21);
       const col=[.47,.46,.42];
       for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]])
         put(q.clone().addScaledVector(u,a*.09).addScaledVector(v,b*.08).toArray(),n.toArray(),col);
       ix.push(base,base+1,base+2,base,base+2,base+3);base+=4;
     }
-    dome([17.48,sara?3.60:1.95,side*1.02],[.90,.18,side*.40],
-      [.39,.26,.12],[.008,.005,.004],'nostril');
+    dome([17.55,sara?3.60:1.95,side*1.02],[.90,.18,side*.40],
+      [.34,.22,.09],[.008,.005,.004],'nostril');
   }
   for(const key of attrs)g.setAttribute(key,new T.Float32BufferAttribute(arrays[key],key==='uv'?2:3));
   g.setIndex(ix);
