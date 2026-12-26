@@ -264,6 +264,9 @@ export function createPlayPose(T,root,parts,legs=null){
           tb.copy(forward);tb.y=-.12;
           handFrame(restQ,tb,tc.set(0,-1,0));
           s.hand.slerp(restQ,1-arms.carryBlend);
+          // Cup the far shoulder as the forearm comes up under the chest.
+          handFrame(restQ,tb.copy(up).addScaledVector(forward,.25),tc.copy(forward).negate());
+          s.hand.slerp(restQ,arms.carryBlend);
         }
         const lift=Math.min(1,Math.max(0,(s.goal.y-15)/20));
         s.goal.addScaledVector(forward,(2.7*(1-(play.bend||0))+(5.7+8.5*Math.min(1,(play.bend||0)*4))*lift*lift*(3-2*lift))*r.weight*arms.carryBlend);

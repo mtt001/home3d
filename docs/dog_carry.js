@@ -20,6 +20,19 @@ export function createCarry(ctx){
   let phase='idle',age=0,clock=0,id='狗-1',token=null,other=null,ticket=null,halt=null,goal=null,spot=null,yaw=0;
   let lap=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,broke=-Infinity,lowerAsked=false,stepped=false;
   const L=new T.Vector3(),R=new T.Vector3(),cl=new T.Vector3(),cr=new T.Vector3(),tmp=new T.Vector3(),mid=new T.Vector3(),sr=new T.Vector3(),sl=new T.Vector3();
+  const folds=new WeakMap();
+  function cradlePose(root,k){
+    if(!root)return;
+    let parts=folds.get(root);
+    if(!parts){
+      parts=['front-near-hip','front-far-hip','rear-near-hip','rear-far-hip','head'].map(n=>root.getObjectByName(n));
+      folds.set(root,parts);
+    }
+    // The rig writes its standing joints each update. Draw the paws back under
+    // the chest and forward under the haunches as the weight leaves the floor.
+    for(let i=0;i<4;i++)if(parts[i])parts[i].rotation.z+=(i<2?-2.65:.88)*k;
+    if(parts[4])parts[4].rotation.z+=(.19+.045*Math.sin(clock*1.7))*k;
+  }
   const left={side:'L',target:L,weight:0,style:'carry'},right={side:'R',target:R,weight:0,style:'carry'};
   const gesture={carrying:true,phase:'',age:0,bend:0,weight:0,hand:0,target:null,normal:null,lean:0,upright:false,reaches:[],look:{x:0,y:0},face:undefined,view:null};
   const b=()=>ctx.brain();
@@ -252,12 +265,15 @@ export function createCarry(ctx){
     const lapK=ramp(lap);
     gesture.reaches.length=0;
     if(hands>0){
-      const high=here.h-10,y=carried&&phase!=='rise'?high:lerp(FLOOR,high,k);
+      const high=here.h-2,y=carried&&phase!=='rise'?high:lerp(FLOOR,high,k);
       // Kneeling he reaches to her; held, to a place just before his chest.
       const onFloor=phase==='kneel'||phase==='abort'||phase==='release';
       const c=onFloor?{x:dog.x,y:dog.z}:{x:lerp(front.x,here.x+here.f.x*17,k),y:lerp(front.y,here.y+here.f.y*17,k)};
       L.set(c.x-here.r.x*HOLD.half-cx,y,c.y-here.r.y*HOLD.half-cy);
       R.set(c.x+here.r.x*HOLD.half-cx,y,c.y+here.r.y*HOLD.half-cy);
+      const support=ramp(k*4);
+      L.addScaledVector(tmp.set(here.f.x,0,here.f.y),5*support);L.y+=5*support;
+      R.addScaledVector(tmp.set(here.f.x,0,here.f.y),-2*support);R.y+=2*support;
       if(lapK>0){
         const s=rig(),p=lapPoint(s,mid);
         // lapPoint is in plan cm; the hand targets are scene cm like L and R above.
@@ -319,11 +335,11 @@ export function createCarry(ctx){
     if(k>0){
       palm(s.palml,cl);palm(s.palmr,cr);
       mid.addVectors(cl,cr).multiplyScalar(.5);
-      const hx=mid.x+cx,hz=mid.z+cy,hy=Math.max(0,mid.y+.3);
+      const here=body(),w=ramp(k*4),hx=mid.x+cx+(-(here?.f.x||0)*3+(here?.r.x||0)*1)*w,
+        hz=mid.z+cy+(-(here?.f.y||0)*3+(here?.r.y||0)*1)*w,
+        hy=Math.max(0,mid.y+.3-3*w+.2*Math.sin(clock*1.7)*w);
       // From the floor into his hands over the first part of the lift, and back at the end.
-      const w=ramp(k*4);
       dog.x=lerp(phase==='rise'?from.x:dog.x,hx,w);dog.z=lerp(phase==='rise'?from.z:dog.z,hz,w);dog.y=hy*w;
-      const here=body();
       if(here)dog.heading=Math.atan2(-here.r.y,-here.r.x);
       if(lap>0){
         const p=lapPoint(s,mid),q=ramp(lap);
@@ -332,6 +348,7 @@ export function createCarry(ctx){
     }else dog.y=0;
     b().playCarry?.(token,{x:dog.x,y:dog.z,heading:dog.heading});
     place(id,dog);
+    cradlePose(ctx.groups.get(id),ramp(k*4));
   }
   function place(which,p){
     const r=ctx.groups.get(which);if(!r||!p)return;

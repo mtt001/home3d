@@ -108,6 +108,43 @@ test('carry keeps both wrist joints within the anatomical bound during lift and 
     assert.ok(checked>20);
   }
 });
+
+test('cradle folds the front paws and haunches for both dogs and releases them',{skip},async()=>{
+  for(const id of ID){
+    const w=await world();
+    w.carry.start(id);until(w,'held');run(w,1);
+    const root=w.groups.get(id);
+    const hips=['front-near-hip','front-far-hip','rear-near-hip','rear-far-hip'].map(n=>root.getObjectByName(n).rotation.z);
+    const T=w.T,shoulders=['upperarml','upperarmr'].map(n=>{
+      let bone;w.fpv.avatarRoot.traverse(b=>{if(b.isBone&&b.name.toLowerCase()===n)bone??=b;});
+      return bone.getWorldPosition(new T.Vector3());
+    });
+    const shoulder=shoulders[0].lerp(shoulders[1],.5);
+    const center=root.localToWorld(new T.Vector3(0,21,0));
+    const shirt=w.fpv.avatarRoot.getObjectByName('outfit-baked');
+    w.fpv.avatarRoot.updateMatrixWorld(true);root.updateMatrixWorld(true);
+    const points=[],v=new T.Vector3(),q=new T.Vector3();
+    for(let i=0;i<shirt.geometry.attributes.position.count;i+=24){
+      shirt.getVertexPosition(i,v);v.applyMatrix4(shirt.matrixWorld);
+      if(v.distanceTo(center)<45)points.push(v.clone());
+    }
+    let clearance=Infinity;
+    root.getObjectByName('sculpt-body')?.traverse(m=>{
+      if(!m.isMesh)return;
+      const p=m.geometry.attributes.position;
+      for(let i=0;i<p.count;i+=24){
+        q.fromBufferAttribute(p,i).applyMatrix4(m.matrixWorld);
+        for(const x of points)clearance=Math.min(clearance,q.distanceTo(x));
+      }
+    });
+    console.log(id,'hip pitch rad',hips,'center to shoulder cm',center.distanceTo(shoulder),
+      'sampled coat/shirt surface distance cm',clearance);
+    assert.ok(Number.isFinite(clearance),'sampled coat and shirt surfaces');
+    assert.ok(hips[0]<.8&&hips[1]<.8&&hips[2]>1.1&&hips[3]>1.1,'paws should tuck under the body');
+    w.carry.down();until(w,'idle');run(w,.3);
+    assert.ok(Math.abs(root.getObjectByName('front-near-hip').rotation.z-hips[0])>.25,'front leg unfolds');
+  }
+});
 function onFloor(w,id){
   const d=w.brain.poses.find(p=>p.id===id);
   assert.ok(!w.brain.isPlaying(id),id+' still held');
@@ -145,7 +182,9 @@ test('pick up, hold, walk, sit on the sofa with her and put her down: both dogs'
     until(w,'held',watch);run(w,1.5,watch);
     high=dogAt(w,id).y;
     assert.ok(high>85&&high<125,'held at his chest: '+high);
-    for(const [side,g] of Object.entries(gap(w,id)))assert.ok(g<3,id+' held, '+side+' hand '+g.toFixed(1)+' cm off');
+    const heldGap=gap(w,id);
+    console.log(id,'held contact cm',heldGap);
+    for(const [side,g] of Object.entries(heldGap))assert.ok(g<3,id+' held, '+side+' hand '+g.toFixed(1)+' cm off');
     // He walks a few steps with her.
     w.walk({x:w.owner.x-60,y:w.owner.y+40});run(w,1.2,watch);
     assert.equal(w.carry.phase,'held');
