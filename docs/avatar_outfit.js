@@ -160,7 +160,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       let elbowBlend = smooth(0.53, 0.80, t);
       if (turn && ring===20) elbowBlend = smooth(.53, .80, .717);
       const wristBlend = smooth(0.88, 1, t);
-      const intoElbow = smooth(.50, .65, t), outOfElbow = turn ? .5 : smooth(.64, .81, t);
+      const intoElbow = smooth(.50, .65, t), outOfElbow = turn ? .5 : smooth(.635, .81, t);
       for (let sideIndex = 0; sideIndex < sides; sideIndex++) {
         const angle = 2 * Math.PI * sideIndex / sides;
         const extensor = .09*muscle(.766,.105)*Math.sin(angle+.55);
@@ -634,14 +634,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const front = new THREE.Vector3().crossVectors(tangent, right).normalize();
         const u = Math.max(0, Math.min(1, (t - .37) / .26));
         // Ring by ring round the knee: thigh, then the knee helper at the joint (t = .5), then shin.
-        const kneeShare = tailored ? Math.max(0, 1 - Math.abs(t - .5) / KNEE_SPAN) : 0;
+        const kneeShare = tailored ? Math.max(0, 1 - Math.abs(t - .5) / (t > .5 ? .060 : KNEE_SPAN)) : 0;
         const blend = tailored ? (t < .5 ? 0 : 1 - kneeShare) : u*u*(3-2*u);
         for (let j = 0; j < sides; j++) {
           const angle = 2*Math.PI*j/sides;
-          // Cut to the leg even when it is straight: drawn in just under the knee, so the joint and
-          // the shin below it show as two forms. (A raised kneecap was tried: fingers caught in it.)
           const waist = tailored && !cuff ? .09 * Math.exp(-(((t-.575)/.04)**2)) : 0;
-          const calf = tailored && !cuff ? .12*Math.exp(-(((t-.73)/.045)**2)) : 0;
+          const calf = tailored && !cuff ? .15*Math.exp(-(((t-.73)/.05)**2)) : 0;
           const p = center.clone().addScaledVector(right, radius*(1-waist+calf)*Math.cos(angle))
             .addScaledVector(front, radius*((1-waist+calf)*1.07*Math.sin(angle)-.22*calf));
           // Both sides index the centre seam from back (-6) to front
@@ -1678,7 +1676,6 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     });
     // Skin weights of the torso cloth, which the armhole edge of each sleeve copies exactly.
     const panelWeights = (x, y) => {
-      // Only the yoke, above the armpit, moves with the shoulder: the side of the shirt stays put.
       const pull = .14 * THREE.MathUtils.smoothstep(Math.abs(x), .20, .53) * THREE.MathUtils.smoothstep(y, .27, .68);
       const glide = yokes ? pull * 3.55 : 0, side = Number(x > 0);
       // Under a raised arm the ribs side of the shirt rides up a little, fading out ~18 cm below the armpit.
@@ -1707,8 +1704,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         }
         colors.push(tint.r, tint.g, tint.b);
         const nape=geometry.attributes.napeSkin?.getX(i) || 0;
-        // The extra .001 marks the two cloth surfaces that a raised arm stretches, for the shader below.
-        const stretches = /^outfit-(smooth-shirt-torso|continuous-sleeve-)/.test(mesh.name) ? .001 : 0;
+          const stretches = /^outfit-(smooth-shirt-torso|continuous-sleeve-)/.test(mesh.name) ? .001 : 0;
         rough.push(source.isMeshBasicMaterial ? 1 : THREE.MathUtils.lerp(source.roughness,faceMaterial.roughness,nape) + stretches);
         glow.push(source.isMeshBasicMaterial ? 1 : 0);
         if (si) {
@@ -1717,6 +1713,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           const fitted = sleeve && swings && swings[side] && (() => {
             const ring = Math.floor(i/sleeveSides), v = mesh.userData.armhole?.[i % sleeveSides];
             if (v === undefined) return null;
+            if (ring===17 || ring===18) {
+              const w=ring===17 ? .65 : .55;
+              return [[boneSlot(lookup[4]),w],[boneSlot(lookup[2]),1-w]];
+            }
             const edge = panelWeights(shirtBind.getX(v), shirtBind.getY(v)).filter(([,w]) => w > 0);
             // Rings lie evenly spaced along the cloth (stitchSleeve), so the ring number is the distance.
             const under = 1 - THREE.MathUtils.smoothstep(shirtBind.getY(v), .42, .70);
@@ -1774,6 +1774,24 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const lookup = skinned ? mesh.skeleton.bones : joint;
       const vertexStart = positions.length / 3, indexStart = indices.length;
       const count = push(geometry, mesh, lookup, false);
+      const side = /^outfit-continuous-trouser-([lr])$/.exec(mesh.name)?.[1];
+      if (tailored && side && count === 30*18) {
+        const left=torso.getObjectByName('trouser-hip-l'), right=torso.getObjectByName('trouser-hip-r');
+        if (left && right) for(let i=0;i<10;i++) for(let j=0;j<18;j++) {
+          const k=side==='l' ? (j<=9?j:j-18) : 9-j;
+          const w=.15*(k<0?THREE.MathUtils.smoothstep(-k,3,6):0)*THREE.MathUtils.smoothstep(i,5,7)
+            *(1-THREE.MathUtils.smoothstep(i,7,10));
+          if(!w)continue;
+          const at=(vertexStart+i*18+j)*4, mix=new Map();
+          const add=(slot,v)=>{if(v>0)mix.set(slot,(mix.get(slot)||0)+v)};
+          for(let n=0;n<4;n++)add(skinIndices[at+n],skinWeights[at+n]*(1-w));
+          add(0,.4*w);add(boneSlot(left),.3*w);add(boneSlot(right),.3*w);
+          const best=[...mix].sort((a,b)=>b[1]-a[1]).slice(0,4), sum=best.reduce((a,b)=>a+b[1],0);
+          for(let n=0;n<4;n++){skinIndices[at+n]=best[n]?.[0]||0;skinWeights[at+n]=(best[n]?.[1]||0)/sum;}
+        }
+      }
+      // stitched ring is shared and has equal weight on either side.
+
       const fingerPart = /^outfit-finger-([lr]-[0-3])-([abc])$/.exec(mesh.name);
       const thumbPart = /^outfit-thumb-([lr])$/.exec(mesh.name);
       const blendHandVertex = (i, a, b, w) => {

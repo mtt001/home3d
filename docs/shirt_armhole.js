@@ -159,6 +159,7 @@ export function sleeveWeights(ring, edge, under, along, swing, upper, lower, pal
   if (ring < SWING_RINGS) {
     // Easing in and out along the cloth: a step at either end creased it.
     along = smooth(0, 1, along);
+    if (ring >= 4 && ring <= 8) along += .003*Math.sin(Math.PI*(ring-3)/6)**2;
     const nodes = [edge, [[swing[0], 1]], [[swing[1], 1]], [[swing[2], 1]]];
     const s = 3 * along, i = Math.min(2, Math.floor(s)), u = s - i, mix = new Map();
     // In the armpit, far below the joint, going round it flings cloth out: there it runs straight
