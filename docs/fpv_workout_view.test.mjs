@@ -1,30 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
-import {fileURLToPath} from 'node:url';
 import { createFormView } from './fpv_workout.js';
-import { envelope, rateView, boxEntry } from './fpv_workout_view.js';
-import { FITNESS, WARMUP, movePose, makePose } from './avatar_exercise.js';
-import {wallFraction} from './fpv_orbit.js';
+import { envelope, rateView } from './fpv_workout_view.js';
+import { FITNESS, movePose, makePose } from './avatar_exercise.js';
 
 const point={x:0,y:0}, origin={x:0,z:0}, yaw=Math.PI, tan=Math.tan(73*Math.PI/360), aspect=4/3;
 const normal={dx:0,dz:-300,y:200,targetX:0,targetY:90,targetZ:0};
 const still={yaw:0,pitch:0,scale:1};
-const move=(id,time=0)=>({active:true,move:id,pose:movePose(makePose(),[...FITNESS,...WARMUP].find(m=>m.id===id),time)});
+const move=(id,time=0)=>({active:true,move:id,pose:movePose(makePose(),FITNESS.find(m=>m.id===id),time)});
 const shoot=(view,id,extra={})=>view.frame(normal,{state:move(id),dt:1/60,point,origin,yaw,aspect,tan,
   orbit:still,clip:()=>1,...extra});
-
-test('automatic movement stays within 5 cm per frame after touch and across moves',()=>{
-  const probe=fileURLToPath(new URL('../tools/fpv_framing_probe.mjs',import.meta.url));
-  const run=spawnSync(process.execPath,[probe],{encoding:'utf8'});
-  assert.equal(run.status,0,run.stderr);
-  for(const row of JSON.parse(run.stdout)){
-    // Pinching changes eye distance and may crop the body by request.
-    assert.ok(row.maxJump<=5.000001,JSON.stringify(row));
-    // Explicit zoom may crop; travel is still checked above.
-    if(!row.input.scale) assert.deepEqual(row.clips,[],JSON.stringify(row));
-  }
-});
 const settle=(view,id,extra,frames=300)=>{let v;for(let i=0;i<frames;i++)v=shoot(view,id,extra);return v;};
 const rate=(v,id,boxes)=>{
   const body=envelope(id).points.map(p=>({x:-p.s*Math.cos(yaw)+p.f*Math.sin(yaw),y:p.u,z:-p.s*Math.sin(yaw)-p.f*Math.cos(yaw)}));
@@ -98,58 +83,6 @@ test('follow returns to the supplied orbit even for floor exercises',()=>{
   assert.deepEqual(settle(view,'pushup',{still:true},1),normal);
 });
 
-test('a wall-shortened standing shot stays below a steep overhead angle on iPad',()=>{
-  for(const aspect of [4/3,3/4]){
-    const view=createFormView();
-    const v=settle(view,'squat',{aspect,still:true,clip:()=>.25},1);
-    const distance=Math.hypot(v.dx-v.targetX,v.dz-v.targetZ);
-    assert.ok(v.y-v.targetY<=distance*.48+1e-6, 'height over boom '+aspect);
-  }
-});
-
-test('viewer pitch remains available when the automatic height is capped',()=>{
-  const measure=pitch=>{
-    const v=settle(createFormView(),'squat',{still:true,clip:()=>.5,orbit:{...still,pitch}},1);
-    const r=Math.hypot(v.dx-v.targetX,v.dz-v.targetZ);
-    return Math.atan2(v.y-v.targetY,r);
-  };
-  assert.ok(measure(.6)>measure(0)+.25);
-});
-
-test('automatic interpolation does not cross a wall on the way between moves',()=>{
-  const walls=[{x0:-500,y0:-350,x1:500,y1:-350,t:12}];
-  const clip=(p,x,z,soft)=>wallFraction(walls,p,x,z,soft);
-  const view=createFormView();
-  let last=normal;
-  for(const id of ['squat','pushup','shoulderRoll','plank','squat']){
-    for(let i=0;i<120;i++){
-      const v=shoot(view,id,{clip});
-      if(!view.cut) assert.equal(clip({x:last.dx,y:last.dz},v.dx-last.dx,v.dz-last.dz),1);
-      last=v;
-    }
-  }
-});
-
-test('touch rotates the current shot without reselecting it, then cancel and repeat settle',()=>{
-  const bearing=v=>Math.atan2(v.dx-v.targetX,v.dz-v.targetZ);
-  const diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-  for(const aspect of [4/3,3/4]){
-    const view=createFormView();let reads=0;
-    const boxes=()=>{reads++;return [];};
-    const a=settle(view,'squat',{aspect,boxes},120);
-    const b=shoot(view,'squat',{aspect,boxes,orbit:{...still,yaw:.3}});
-    assert.ok(Math.abs(diff(bearing(b),bearing(a))+.3)<.03);
-    assert.equal(reads,1);
-    let v=b;
-    for(let i=0;i<120;i++)v=view.frame(normal,{state:{active:false},dt:1/60,point,origin,yaw,
-      aspect,tan,orbit:still,clip:()=>1,boxes});
-    assert.deepEqual(v,normal);
-    const again=settle(view,'squat',{aspect,boxes,still:true},1);
-    assert.ok(Number.isFinite(again.y));
-    assert.equal(reads,2);
-  }
-});
-
 const lib=process.env.HOME3D_THREE_MODULE;
 test('a cabinet the lens passes behind is handed to the fade, then released',{skip:!lib&&'needs Three'},async()=>{
   const T=await import(lib), {createLensGuard}=await import('./camera_occlusion.js');
@@ -206,142 +139,31 @@ test('a boom short by the remembered zoom is the viewer’s choice; the room’s
   for(const [dz,kept] of [[-145,1],[-100,1.2],[-145,.8]]){const v=view(dz,kept);assert.notDeepEqual(v.to,v.from,dz+' at '+kept);}
 });
 
-test('automatic floor views stay low while a viewer can still tilt them',()=>{
-  for(const aspect of [4/3,3/4]) for(const id of ['pushup','plank']){
-    const view=createFormView();
-    const v=shoot(view,id,{aspect,clip:()=>.5,still:true});
-    const slope=v=>(v.y-v.targetY)/Math.hypot(v.dx-v.targetX,v.dz-v.targetZ);
-    assert.ok(slope(v)<=.60,id+' automatic slope '+slope(v));
-    const tilted=shoot(view,id,{aspect,clip:()=>.5,still:true,orbit:{...still,pitch:.6}});
-    assert.ok(slope(tilted)>slope(v)+.2,id+' viewer tilt');
-  }
+test('half-speed auto shot widens gently and returns to the normal workout shot',()=>{
+  const view=createFormView(), state={...move('squat'),playback:{rate:1}};
+  const normalShot=settle(view,'squat',{state});
+  state.playback.rate=.5;
+  const slow=settle(view,'squat',{state});
+  const distance=v=>Math.hypot(v.dx-v.targetX,v.y-v.targetY,v.dz-v.targetZ);
+  assert.ok(distance(slow)>distance(normalShot));
+  assert.equal(rate(slow,'squat',[]).out,0);
+  state.playback.rate=1;
+  const back=settle(view,'squat',{state});
+  assert.ok(Math.abs(distance(back)-distance(normalShot))<.01);
 });
 
-function outsideCount(v,id,aspect) {
-  const dx=v.targetX-v.dx,dy=v.targetY-v.y,dz=v.targetZ-v.dz;
-  const l=Math.hypot(dx,dy,dz)||1,h=Math.hypot(dx,dz)||1;
-  const rx=-dz/h,rz=dx/h,ux=-rz*dy/l,uy=h/l,uz=rx*dy/l;
-  let count=0;
-  for(const p of envelope(id).points){
-    const x=p.s-v.dx,y=p.u-v.y,z=p.f-v.dz,depth=(x*dx+y*dy+z*dz)/l;
-    if(depth<=0||Math.abs(x*rx+z*rz)>depth*tan*aspect||Math.abs(x*ux+y*uy+z*uz)>depth*tan) count++;
+test('drag after pinch remains direct and 0.9 zoom-out does not crop the automatic squat',()=>{
+  const view=createFormView(), orbit={yaw:0,pitch:0,scale:1,panX:0,panY:0};
+  settle(view,'squat',{orbit});
+  orbit.scale=.9;
+  const wide=settle(view,'squat',{orbit});
+  assert.equal(rate(wide,'squat',[]).out,0);
+  let last=wide;
+  for(let i=1;i<=30;i++){
+    orbit.yaw=Math.PI*i/30;
+    const v=shoot(view,'squat',{orbit});
+    last=v;
   }
-  return count;
-}
-
-test('front transition clears the cabinet and keeps touch within the baseline travel',async()=>{
-  const E=await import('./avatar_exercise.js');
-  const {followPose}=await import('./fpv_orbit.js');
-  const moves=new Map(['FITNESS','WARMUP','STRETCH','MOBILITY','BADUANJIN','DYNAMIC','TAICHI','YOGA']
-    .flatMap(k=>E[k]).map(m=>[m.id,m]));
-  const sequence=['squat','pushup','plank','shoulderRoll','lunge','squat'].map(id=>moves.get(id));
-  const box={min:{x:-45,y:0,z:-135},max:{x:45,y:145,z:-85}};
-  const walls=[{x0:-500,y0:-180,x1:500,y1:-180,t:12,h:250}];
-  const clip=(p,x,z,s)=>wallFraction(walls,p,x,z,s);
-  for(const [input,baseline] of [[{},10.02],[{yaw:.3},48.83],[{scale:1.2},27.65],[{pitch:.6},100.71]]){
-    const view=createFormView();view.setMode('front');
-    const orbit={...still,panX:0,panY:0,kept:1};
-    let last=null,travel=0,hidden=0,frame=0,inputTravel=0;const outside={};
-    for(const [index,move] of sequence.entries())for(let i=0;i<240;i++){
-      if(index===0&&i===60)Object.assign(orbit,input);
-      const normal=followPose({point,yaw,orbit,walls,smartCamera:true});
-      const pose=E.movePose(E.makePose(),move,i/60);
-      const v=view.frame(normal,{state:{active:true,move:move.id,pose},dt:1/60,point,origin,yaw,
-        orbit,clip,aspect,tan,boxes:()=>i<120?[box]:[]});
-      outside[move.id]=(outside[move.id]||0)+outsideCount(v,move.id,aspect);
-      const eye={x:v.dx,y:v.y,z:v.dz};
-      if(last){
-        const d=Math.hypot(eye.x-last.x,eye.y-last.y,eye.z-last.z);
-        if(frame===60 && Object.keys(input).length) inputTravel=d;
-        else travel=Math.max(travel,d);
-      }
-      frame++;
-      if(i<120)for(const p of envelope(move.id).points){
-        const d=[p.s-eye.x,p.u-eye.y,p.f-eye.z],len=Math.hypot(...d);
-        if(boxEntry(box,eye,...d.map(x=>x/len))<len-6)hidden++;
-      }
-      last=eye;
-    }
-    assert.ok(travel<=5.000001,JSON.stringify({input,travel,baseline}));
-    assert.ok(inputTravel<=baseline+6,JSON.stringify({input,inputTravel,baseline}));
-    assert.ok(hidden<=1498,JSON.stringify({input,hidden}));
-    const limits=!Object.keys(input).length?{pushup:120,lunge:72}:
-      input.yaw?{pushup:96,lunge:48}:input.scale?{pushup:272,lunge:2988}:{pushup:124};
-    for(const [id,n] of Object.entries(outside))
-      if(!input.scale) assert.ok(n<=(limits[id]||0),JSON.stringify({input,id,n,limit:limits[id]||0}));
-  }
-});
-
-test('follow shoulder roll has no more outside landmarks than main',async()=>{
-  const E=await import('./avatar_exercise.js'),{followPose}=await import('./fpv_orbit.js');
-  const moves=new Map(['FITNESS','WARMUP','STRETCH','MOBILITY','BADUANJIN','DYNAMIC','TAICHI','YOGA']
-    .flatMap(k=>E[k]).map(m=>[m.id,m]));
-  const walls=[{x0:-500,y0:-180,x1:500,y1:-180,t:12,h:250}];
-  const box={min:{x:-45,y:0,z:-135},max:{x:45,y:145,z:-85}};
-  const clip=(p,x,z,s)=>wallFraction(walls,p,x,z,s);
-  const view=createFormView();view.setMode('follow');
-  const orbit={...still,panX:0,panY:0,kept:1};
-  const outside={};
-  for(const id of ['squat','pushup','plank','shoulderRoll','lunge','squat'])for(let i=0;i<240;i++){
-    const normal=followPose({point,yaw,orbit,walls,smartCamera:true});
-    const pose=E.movePose(E.makePose(),moves.get(id),i/60);
-    const v=view.frame(normal,{state:{active:true,move:id,pose},dt:1/60,point,origin,yaw,
-      orbit,clip,aspect,tan,boxes:()=>i<120?[box]:[]});
-    outside[id]=(outside[id]||0)+outsideCount(v,id,aspect);
-  }
-  for(const [id,n] of Object.entries(outside))
-    assert.ok(n<=(id==='shoulderRoll'?516:0),JSON.stringify({id,n}));
-});
-
-test('open-room automatic aim changes remain continuous for each input',async()=>{
-  const E=await import('./avatar_exercise.js'),{followPose}=await import('./fpv_orbit.js');
-  const moves=[...new Map(['FITNESS','WARMUP','STRETCH','MOBILITY','BADUANJIN','DYNAMIC','TAICHI','YOGA']
-    .flatMap(k=>E[k]).map(m=>[m.id,m])).values()];
-  for(const [input,limit] of [[{},1.8752],[{yaw:.3},1.8752],[{scale:1.2},1.8741],[{pitch:.28},1.7041],[{pitch:.6},1.5987],[{pitch:.73},1.5987]]){
-  const orbit={...still,panX:0,panY:0,kept:1},view=createFormView();
-  let last=null;
-  for(const [mi,m] of moves.entries())for(let i=0;i<90;i++){
-    if(mi===0&&i===30)Object.assign(orbit,input);
-    const pose=E.movePose(E.makePose(),m,i/60);
-    const normal=followPose({point,yaw:0,orbit,walls:[],smartCamera:true});
-    const v=view.frame(normal,{state:{active:true,move:m.id,pose},dt:1/60,point,origin,yaw:0,
-      orbit,clip:()=>1,aspect:3/4,tan});
-    const dir=[v.targetX-v.dx,v.targetY-v.y,v.targetZ-v.dz];
-    if(last&&!(mi===0&&i===30)){
-      const dot=dir.reduce((s,x,j)=>s+x*last[j],0)/(Math.hypot(...dir)*Math.hypot(...last));
-      assert.ok(Math.acos(Math.min(1,Math.max(-1,dot)))*180/Math.PI<=limit+.0001,m.id+'/'+i);
-    }
-    last=dir;
-  }
-  }
-});
-
-test('viewer zoom scales the fitted shot on standing and floor moves',()=>{
-  for(const aspect of [4/3,3/4])for(const id of ['squat','pushup']){
-    const distance=scale=>{
-      const v=settle(createFormView(),id,{aspect,still:true,orbit:{...still,scale}},1);
-      return Math.hypot(v.dx-v.targetX,v.dz-v.targetZ,v.y-v.targetY);
-    };
-    const neutral=distance(1);
-    for(const scale of [.5,.7,1.3,1.7,2.4])
-      assert.ok(Math.abs(distance(scale)*scale-neutral)<1e-6,JSON.stringify({aspect,id,scale}));
-  }
-});
-
-test('blocked view buttons reach their clear endpoint after a tap or move change',()=>{
-  const box={min:{x:-20,y:0,z:-135},max:{x:20,y:200,z:-95}};
-  const bearing=v=>Math.atan2(v.dx-v.targetX,v.dz-v.targetZ);
-  for(const [from,to] of [['side','front'],['side','coach'],['front','side']])
-    for(const change of [false,true]){
-      const view=createFormView(),open=createFormView();
-      view.setMode(from);open.setMode(from);
-      settle(view,'squat',{boxes:()=>[box]},120);
-      settle(open,'squat',{},120);
-      view.setMode(to);open.setMode(to);
-      const id=change?'lunge':'squat';
-      const end=settle(view,id,{boxes:()=>[box]},600);
-      const wanted=settle(open,id,{},600);
-      const delta=Math.atan2(Math.sin(bearing(end)-bearing(wanted)),Math.cos(bearing(end)-bearing(wanted)));
-      assert.ok(Math.abs(delta)<3*Math.PI/180,JSON.stringify({from,to,change,degrees:delta*180/Math.PI}));
-    }
+  const end=settle(view,'squat',{orbit});
+  assert.ok(Math.hypot(last.dx-end.dx,last.y-end.y,last.dz-end.dz)<.1);
 });

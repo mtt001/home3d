@@ -10,13 +10,12 @@ import {createAfterSet,lifeSteps} from './after_set.js';
 import {DAILY} from './life_daily.js';
 import {refused,taipeiHour,whyNot,houseStation} from './life_house.js';
 import {houseLife} from './life_house_fx.js';
-import {FOLLOW_AFTER,createQuiet,createDogShots,createCloseShots,closeAllowed,createReturn,dogFace,settle} from './idle_camera.js';
+import {FOLLOW_AFTER,createQuiet,createDogShots,createCloseShots,closeAllowed,createReturn,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
 import {createGlide} from './camera_glide.js';
 import {createFamilyView} from './camera_family.js';
-import {createSubjectKeeper} from './camera_subjects.js';
 import {createChoiceView,createLeapGuard,cameraChoice} from './camera_choice.js';
-import {createCameraHint,whereText,otherRoomLabel} from './camera_hint.js';
+import {createCameraHint,whereText} from './camera_hint.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
 import {createAvoidance,createLensGuard,createPetClip,createPartitions} from './camera_occlusion.js';
@@ -465,30 +464,6 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
     boxes:()=>lensGuard.boxes()
   });
-  // The last word on the automatic view: his face, hands and the dogs beside him stay in it (camera_subjects.js).
-  const subjectKeeper=createSubjectKeeper({
-    clear(x,z,dx,dz){familyPoint.x=x+cx;familyPoint.y=z+cy;return OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1;},
-    inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
-    boxes:()=>lensGuard.boxes()
-  });
-  const subjects={head:new THREE.Vector3(),hands:[],dogs:[],tan:1,aspect:1}, faces=[{x:0,y:0,z:0},{x:0,y:0,z:0}], facePlan={x:0,y:0,z:0};
-  const handSpots=[new THREE.Vector3(),new THREE.Vector3()];let bones=null;
-  const roomIndexAt=(x,y)=>rooms.findIndex(room=>inRoom(x,y,room));
-  function subjectsNow(dogs){
-    if(!bones){const found=['Head','MiddleHandL','MiddleHandR'].map(n=>avatar?.root?.getObjectByName?.(n));if(found.every(Boolean))bones=found;}
-    if(!bones)return null;
-    bones[0].getWorldPosition(subjects.head);subjects.head.y+=7;
-    subjects.hands.length=0;
-    for(let i=0;i<2;i++){bones[i+1].getWorldPosition(handSpots[i]);subjects.hands.push(handSpots[i]);}
-    const here=roomIndexAt(avatarPosition.x+cx,avatarPosition.z+cy);subjects.dogs.length=0;
-    for(let i=0;i<Math.min(dogs.length,2);i++)if(roomIndexAt(dogs[i].x,dogs[i].y)===here){
-      const f=dogFace(dogs[i],facePlan),spot=faces[i];spot.x=f.x-cx;spot.y=f.z;spot.z=f.y-cy;subjects.dogs.push(spot);
-    }
-    subjects.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;subjects.aspect=camera.aspect;
-    return subjects;
-  }
-  // Composed already, past a door, hood or rail.
-  const AS_COMPOSED=['sleep','wake','cook','wash','fridge','balcony','laundry','takein','bed'];
   // The viewer's chosen subject or place (camera_choice.js); it replaces every automatic shot.
   const choiceView=createChoiceView({
     clear(x,z,dx,dz){familyPoint.x=x+cx;familyPoint.y=z+cy;return OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1;},
@@ -510,7 +485,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
     return apart=whereText(dogs.filter(d=>{
       const dx=d.x-familyPoint.x,dz=d.y-familyPoint.y;
       return Math.hypot(dx,dz)>=450||(OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1)<1;
-    }),d=>otherRoomLabel(roomAt,familyPoint,d));
+    }),d=>{const at=roomAt(d.x,d.y);return at===roomAt(familyPoint.x,familyPoint.y)?'':at;});
   }
   cameraChoice.on(()=>{if(active)orbit.reset();});
   /** Why a subject cannot be picked just now, in his words; '' when it can. */
@@ -1483,10 +1458,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       // ⟲ hands the camera back: drop the held view and choose afresh.
       const handed=viewSteered&&!(steering||hold)&&quiet.seconds<.5;
       if(handed)family.reset();
-      else if(!viewSteered&&(steering||hold)){
-        family.keep(camera.position,shownAim);
-        if(family.on)subjectKeeper.reset();   // the held shot is what is on screen, its change included
-      }
+      else if(!viewSteered&&(steering||hold))family.keep(camera.position,shownAim);
       viewSteered=steering||hold;
       family.tick(Math.min(.1,Math.max(0,dt)),familyNow,{allowed:free,held:steering||hold,
         moving:walking||!!route.length||!!length||!!turn||!!life.pose&&life.pose.weight<.99});
@@ -1532,11 +1504,6 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       if(leavingFixedPose&&!seated&&!exState.active&&smartCamera&&!steering&&!hold)glide.reset();
       leavingFixedPose=seated||exState.active;
       if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
-      const who=smartCamera&&!chosen&&subjectsNow(dogs);
-      if(cutTo||chosen)subjectKeeper.reset();
-      if(who)subjectKeeper.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,who,{held:steering||hold,
-        allowed:picked==='auto'&&!cardboard?.isActive()&&!reducedMotion.matches&&!walking&&!route.length&&!exState.active&&!exercise.rising&&workout.phase==='off'&&
-          !guide.isGuiding&&!leashesEnabled&&journey.phase==='idle'&&!events.isCrouched()&&!AS_COMPOSED.includes(life.pose?.id)});
       // A dog does something worth seeing: go close for a few seconds. Any touch brings the lens back at once.
       const playing=playActor?.gesture?.phase, opening=!!(wander?.item?.opening&&wander.item.kind==='play');
       closeLens.x=camera.position.x+cx;closeLens.y=camera.position.z+cy;closeLens.z=camera.position.y;
@@ -1568,7 +1535,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
       closeShown=!!close;
       // Every change of view is eased, the look at a dog and back included.
       const eased=thirdShown?Math.min(.1,Math.max(0,dt)):9;
-      choiceView.glide(eased,leaps.key(chosen?chosen.key:close?'close':shot?'dog':opens?'open':'auto',lensEye,lensAim,eased,steering||hold||cutTo||!!formView?.cut||reducedMotion.matches),
+      choiceView.glide(eased,leaps.key(chosen?chosen.key:close?'close':shot?'dog':opens?'open':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches),
         lensEye,lensAim,camera.position,shownAim);
       const guardFollow=smartCamera&&!shot&&!opens&&!chosen&&!steering&&!hold&&!family.on&&!life.pose&&!exState.active&&
         !showingToys&&!seated&&!petView&&!lensState.cut;
@@ -1606,7 +1573,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, M, c
         seated, targets, refresh:crossing,dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
-      glide.reset();family.reset();choiceView.reset();subjectKeeper.reset();hint.hide();leaps.reset();thirdShown=false;
+      glide.reset();family.reset();choiceView.reset();hint.hide();leaps.reset();thirdShown=false;
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
       const pose=selectedDog || (events.dogViewEnabled() && dogs[0]);
       const view=dogCamera(pose,cx,cy);

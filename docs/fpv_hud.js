@@ -194,7 +194,6 @@ export function createHUD({ host, getActions = () => ({}) }) {
     .fpv-hud .workout-panel[data-course=true] .wp-current{display:block;color:#fff;font-weight:650}
     /* On small screens keep only the program selector and the current
        coaching cue open. The control rail to the right stays reachable. */
-    @media(orientation:portrait){ .fpv-hud .workout-panel{min-width:268px;box-sizing:border-box} }
     @media(max-width:920px),(max-height:610px){
       .fpv-hud .workout-panel{width:228px;max-height:calc(100% - 226px);right:max(68px,calc(env(safe-area-inset-right) + 58px));top:max(70px,calc(env(safe-area-inset-top) + 52px));bottom:auto;padding:6px;gap:4px}
       .fpv-hud .wp-menu{display:block;color:#ffdbb8;background:#fff1}
