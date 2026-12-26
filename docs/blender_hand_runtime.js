@@ -15,10 +15,16 @@ export async function attach(T,outfit,parts){
  for(let i=0;i<indices.count;i++)for(let k=0;k<4;k++)indices.setComponent(i,k,map[indices.getComponent(i,k)]);
  const mat=source.material.clone();
  const skin=new T.SkinnedMesh(geo,mat);skin.name='blender-hand-right';
- outfit.parent.add(skin);skin.bind(sk,outfit.bindMatrix);
+ skin.frustumCulled=false;outfit.parent.add(skin);skin.bind(sk,outfit.bindMatrix);
  const hide=parts.filter(p=>/^outfit-(smooth-hand-r|hand-fingers-r|thumb-r|finger-r-|nail-r-)/.test(p.name));
  const old=outfit.geometry.index.array,keep=new Uint8Array(old.length);keep.fill(1);
  for(const p of hide)keep.fill(0,p.indexStart,p.indexStart+p.indexCount);
- outfit.geometry.setIndex(Array.from(old).filter((_,i)=>keep[i]));
+ const next=Array.from(old).filter((_,i)=>keep[i]);
+ const prefix=new Uint32Array(keep.length+1);
+ for(let i=0;i<keep.length;i++)prefix[i+1]=prefix[i]+keep[i];
+ const updated=parts.map(p=>({...p,indexStart:prefix[p.indexStart],indexCount:prefix[p.indexStart+p.indexCount]-prefix[p.indexStart]}));
+ outfit.geometry.setIndex(next);outfit.userData.parts=updated;
+ skin.material.color.set(0xffffff);
+
  return skin;
 }

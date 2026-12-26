@@ -4,10 +4,8 @@ import { cutArmholes, stitchSleeve, swingBone, sleeveWeights, LIFT, SHARES, SWIN
 import { hairCards } from './face_strands.js';
 import { facePerformance } from './face_performance.js';
 /** Recolor the GLB outfit and attach limb-following clothing and a stylized face. */
-// Head sculpt fit (see the head block): uniform scale and lift of the face, hair and cap above the Head joint.
 const HEAD_FIT = 0.78, HEAD_LIFT = 0.16;
 
-// Knee of the trousers: how far round it the helper bone reaches (in leg-curve units, a ring is .034)
 // and how far the kneecap stands out, as a share of the thigh.
 const KNEE_SPAN = .055, KNEE_CAP = .16;
 export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmPerUnit = 0 }) {
@@ -24,7 +22,6 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     return found;
   };
 
-  // Keep the GLB's modeled clothing; only adjust its existing materials.
   material('Shirt')?.color.set(0xc2b59d);
   const skin = material('Skin');
   if (skin) { skin.color.set(0xd9aa8b); skin.roughness = 0.98; }
@@ -39,7 +36,6 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     parent.add(mesh);
     return mesh;
   };
-  // A closed tube sampled along t (0..1) with `sides` points per ring; point(t, angle) gives the surface.
   const loft = (rings, sides, point) => {
     const positions = [], indices = [];
     for (let i = 0; i <= rings; i++) for (let j = 0; j < sides; j++) positions.push(...point(i / rings, 2 * Math.PI * j / sides));
@@ -52,7 +48,6 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     geometry.setIndex(indices); geometry.computeVertexNormals();
     return geometry;
   };
-  // Rounded-box cross-section (superellipse) used by the shoes and hands.
   const squircle = (angle, power = 3) => {
     const c = Math.cos(angle), s = Math.sin(angle);
     return [Math.sign(c) * Math.abs(c) ** (2 / power), Math.sign(s) * Math.abs(s) ** (2 / power)];
@@ -74,8 +69,6 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
   const smileMaterial = new THREE.MeshStandardMaterial({ color: 0x8a4f47, roughness: 0.9 });   // nostril shadows
   const upperLipMaterial = new THREE.MeshStandardMaterial({ color: 0xb98471, roughness: 0.85 });
 
-  // Merge coloured geometries into one vertex-coloured, indexed buffer. Each entry is
-  // { geometry, color, matrix? }; a `color` attribute on the geometry is multiplied by `color`.
   const mergeColored = (list) => {
     const positions = [], normals = [], colors = [], indices = [];
     for (const { geometry, color, matrix } of list) {
