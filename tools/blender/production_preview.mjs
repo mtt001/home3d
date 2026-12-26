@@ -8,11 +8,13 @@ const sim=createSim({THREE:T,avatar,mods,model:JSON.parse(readFileSync('docs/mod
 const m=avatar.root.getObjectByName('outfit-baked'),g=m.geometry;
 const {rows:packed}=await import('../../docs/blender_hand_data.js');
 const rows=new Map(packed.map(([i,,p])=>[i,p]));
+const thumbIndices=[];
 const poses=[
  ['站立放鬆','idle',3],['坐姿扶腿','sit',3.5],['握拳','idle',3,'fist'],
  ['張開手掌','idle',3,'open'],['握杯','coffee',2],['拿球給狗','give',.9],
  ['摸狗','pet',3],['伏地挺身支撐','pushup',4.2]
 ];
+const original=new Map(JSON.parse(readFileSync(process.env.HAND_SOURCE || '/tmp/HOME3D-BLENDERHAND-20261226.json')).vertices.map(v=>[v.i,v.xyz]));
 const sk=m.skeleton;
 const boneIndex=new Map(sk.bones.map((b,i)=>[b.name.toLowerCase(),i]));
 function rightIndex(i){
@@ -28,7 +30,7 @@ function rightMatrices(){
  return sk.bones.map((b,i)=>invPalm.clone().multiply(b.matrixWorld)
    .multiply(sk.boneInverses[i]).multiply(m.bindMatrix).multiply(fromR));
 }
-let matrices, maxError=0;
+let matrices, maxError=0, checked=0;
 function mirroredVertex(i){
  const p=reflect(new T.Vector3().fromBufferAttribute(g.attributes.position,i).applyMatrix4(toL));
  const out=new T.Vector3(),ix=g.attributes.skinIndex,wt=g.attributes.skinWeight;
@@ -60,13 +62,17 @@ for(const [,id,t,mode] of poses){
   for(const p of cleanParts)for(let i=p.vertexStart;i<p.vertexStart+p.vertexCount;i++){
    const orig=new T.Vector3().fromBufferAttribute(g.attributes.position,i);
    if(h===1&&rows.has(i))g.attributes.position.setXYZ(i,...rows.get(i));
-   const v=h===0?mirroredVertex(i):m.getVertexPosition(i,new T.Vector3()).applyMatrix4(m.matrixWorld).applyMatrix4(inv);
-   if(h===1&&!rows.has(i)){
+   const v=m.getVertexPosition(i,new T.Vector3()).applyMatrix4(m.matrixWorld).applyMatrix4(inv);
+   if(h===1){
+    const saved=g.attributes.position; const actual=new T.Vector3().fromBufferAttribute(saved,i);
+    if(rows.has(i))saved.setXYZ(i,...new T.Vector3().fromArray(original.get(i)).applyMatrix4(fromR).toArray());
     const p=new T.Vector3().fromBufferAttribute(g.attributes.position,i).applyMatrix4(toR),q=new T.Vector3();
     for(let k=0;k<4;k++){const w=g.attributes.skinWeight.getComponent(i,k);if(w)q.addScaledVector(p.clone().applyMatrix4(matrices[g.attributes.skinIndex.getComponent(i,k)]),w)}
-    maxError=Math.max(maxError,q.distanceTo(v));
+    const reference=m.getVertexPosition(i,new T.Vector3()).applyMatrix4(m.matrixWorld).applyMatrix4(inv);
+    maxError=Math.max(maxError,q.distanceTo(reference));checked++;saved.setXYZ(i,...actual.toArray());
    }
    g.attributes.position.setXYZ(i,...orig.toArray());
+   if(p.name.includes('thumb') && !outHands[h].frames.length)(thumbIndices[h]??=[]).push(points.length);
    ids.set(i,points.length);points.push(v.toArray().map(x=>+x.toFixed(5)));
   }
   if(!hand.faces){hand.faces=[];hand.kind=[];
@@ -81,5 +87,10 @@ for(const [,id,t,mode] of poses){
   hand.frames.push(points);
  }
 }
-console.log(JSON.stringify({maxRightSkinMatrixError:maxError}));
+console.log(JSON.stringify({maxRightSkinMatrixError:maxError,checked}));
+// Diagnostic only. Transfer the opposing left thumb to the right coffee frame.
+if(process.env.DIAGNOSTIC_MUG==='1'){
+ const [l,r]=thumbIndices; if(l.length!==r.length)throw Error('thumb topology mismatch');
+ for(let k=0;k<l.length;k++){const v=outHands[0].frames[4][l[k]];outHands[1].frames[4][r[k]]=[-v[0],v[1],v[2]]}
+}
 writeFileSync(out,JSON.stringify({poses:poses.map(p=>p[0]),hands:outHands}));

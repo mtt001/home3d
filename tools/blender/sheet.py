@@ -6,7 +6,7 @@ d=json.load(open(sys.argv[1]))
 font=lambda n:ImageFont.truetype('/Library/Fonts/Arial Unicode.ttf',n)
 W,H=850,420
 im=Image.new('RGB',(2*W,4*H+65),'#e9edf2'); dr=ImageDraw.Draw(im)
-dr.text((18,10),'HOME3D · 手部比較｜相同姿勢與光線',font=font(30),fill='#182b40')
+dr.text((18,10),'左右手採相同鏡像姿勢｜握杯為比較用姿勢，非遊戲實拍',font=font(30),fill='#182b40')
 def unit(v):return v/max(1e-12,np.linalg.norm(v))
 light=unit(np.array([-.4,.8,-1.]))
 angles=[(.55,-.3,-1),(.7,.1,-1),(.7,.3,1),(.8,.15,-1),(.9,.15,-1),(.8,-.2,-1),(.9,-.3,1),(.8,-.5,-1)]
@@ -40,7 +40,12 @@ for n,label in enumerate(d['poses']):
   scale=common_scale
   xy=np.stack([xx+W/4+(proj[:,0]-mid[0])*scale,y+235-(proj[:,1]-mid[1])*scale],axis=1)
   zbuf=np.full((H,W//2),-np.inf)
-  rgb=np.full((H,W//2,3),255,dtype=np.uint8)
+  guide=Image.new('RGB',(W//2,H),'white'); gd=ImageDraw.Draw(guide,'RGBA')
+  if n==4:
+   gd.rounded_rectangle((120,135,285,322),18,fill=(120,150,170,55),outline=(100,130,150,110),width=3)
+   gd.ellipse((120,120,285,157),fill=(140,165,180,55),outline=(100,130,150,110),width=3)
+  if n==5:gd.ellipse((115,130,295,310),fill=(130,155,170,55),outline=(100,130,150,110),width=3)
+  rgb=np.array(guide)
   xy[:,0]-=xx;xy[:,1]-=y
   for j,f in enumerate(faces):
    t=xy[f];lo=np.maximum(np.floor(t.min(axis=0)).astype(int),[0,0]);hi=np.minimum(np.ceil(t.max(axis=0)).astype(int),[W//2-1,H-1])

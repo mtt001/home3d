@@ -27,3 +27,7 @@ python3 tools/blender/turntable.py /tmp/poses.json /Users/mengtatsai/3D建模/_l
 ```
 
 The left preview transfers the right skin matrices onto mirrored left bind vertices, using mapped skin weights. The sheet fits the union of both projected hands to a shared scale. Contact poses are isolated and do not show props.
+
+## Diagnostic mug
+
+Set `DIAGNOSTIC_MUG=1` for production_preview.mjs to replace the right coffee thumb with the reflected left thumb in preview data only. This is an illustrative opposition pose, not production animation. Cup and ball outlines are screen-space guides. The unmodified production sample is retained in the checks folder as actual-production-sheet.png and actual-production.json. The production right thumb falls below the wrist in that coffee frame. The WebGL viewer uses indexed smooth normals. Runtime rig code is unchanged.

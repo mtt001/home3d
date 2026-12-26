@@ -8,9 +8,9 @@ license=(three/'LICENSE').read_text()
 html='''<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HOME3D 手部比較</title><style>
 *{box-sizing:border-box}body{margin:0;background:#edf1f5;color:#182b40;font:16px system-ui,sans-serif}header{padding:16px 20px}h1{font-size:23px;margin:0 0 8px}p{margin:5px 0}nav{display:flex;flex-wrap:wrap;gap:8px;padding:10px 20px}button{font:inherit;padding:9px 14px;border:1px solid #a4b2c1;background:white;border-radius:9px;color:inherit}button[aria-pressed=true]{background:#234c70;color:white}.labels{display:flex;text-align:center;font-weight:600}.labels span{width:50%;padding:10px}#stage{height:60vh;min-height:280px;touch-action:none;position:relative;background:#e2e9f1}canvas{display:block;width:100%;height:100%}#stage:after{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:1px solid #b4c2cf;pointer-events:none}footer{padding:14px 20px;color:#45617b}
-</style><header><h1>HOME3D · 手部比較</h1><p>拖曳任一側同步旋轉。雙指或滾輪縮放。</p></header>
+</style><header><h1>HOME3D · 手部比較</h1><p>左右手採相同鏡像姿勢。拖曳任一側同步旋轉。雙指或滾輪縮放。</p></header>
 <nav id="poses"></nav><div class="labels"><span>左手 three.js</span><span>右手 Blender</span></div><div id="stage"></div>
-<footer>兩側使用相同光線、比例與鏡頭。姿勢為手指屈曲示意，接觸物件未顯示。</footer>
+<footer>握杯為比較用姿勢，非遊戲實拍。兩側使用相同光線、比例與鏡頭。</footer>
 <script>window.addEventListener("error",e=>{document.body.insertAdjacentHTML("afterbegin","<pre style=background:white;color:red id=error></pre>");document.getElementById("error").textContent=e.message});</script><script>/* LICENSE */</script><script>THREECODE</script><script>
 const data=DATA;
 const stage=document.getElementById('stage'), nav=document.getElementById('poses');
