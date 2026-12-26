@@ -1652,7 +1652,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
           arm.getWorldPosition(guide.position);
           // A loose sleeve glides forward with the arm but takes up slack
           // vertically before the cuff and shoulder seam start to rise.
-          guide.position.y = THREE.MathUtils.lerp(armAtRest.y, guide.position.y, 0.55);
+          guide.position.y = THREE.MathUtils.lerp(armAtRest.y, guide.position.y, 0.83);
           parts.torso.worldToLocal(guide.position).sub(parts.torso.worldToLocal(armAtRest));
           guide.updateMatrixWorld(true);
         }

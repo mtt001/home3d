@@ -6,7 +6,7 @@ import { station } from './owner_life.js';
 import { createNav } from './fpv_nav.js';
 const skip = !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE);
 
-test('home stretch carries both shoulders and chest through the raise and return', { skip }, async () => {
+test('home stretch carries both shoulders through the raise and return', { skip }, async () => {
   const { avatar, bone } = await load();
   const names = ['shoulderl', 'shoulderr', 'abdomen'];
   const start = [], top = [], end = [];
