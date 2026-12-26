@@ -47,7 +47,7 @@ const WHEN = {
 // The same rows as the 「狗叫」 page's 全部播放, one dog at a time.
 const dogSounds = d => playlist(d).map(c => ({
   key: soundKey(d, c.parts[0].file, c.parts[0].at), dog: d, parts: c.parts,
-  name: NAMES[d] + '・' + c.label + ' 第 ' + (c.i + 1) + '／' + c.n + ' 段',
+  name: NAMES[d] + '・' + c.label + (c.n > 1 ? ' ' + (c.i + 1) + '／' + c.n : ''),
   when: WHEN[c.kind] + '（在家，' + NAMES[d] + '）'
 }));
 
@@ -106,7 +106,7 @@ const byKey = new Map(SOUNDS.map(s => [s.key, s]));
 const clock = at => new Date(at + 8 * 3600000).toISOString().slice(11, 19);
 
 export function createSoundPage({ list, heading, row, back, barks }, { win = window, doc = document, later = setTimeout, clear = clearTimeout } = {}) {
-  let ctx = null, current = null, unwatch = null, marked = [], markLine = null, slots = [], none = null;
+  let ctx = null, current = null, unwatch = null, marked = [], markLine = null, slots = [], none = null, more = null;
   try { const saved = JSON.parse(win.localStorage.getItem(MARKS)); if (Array.isArray(saved)) marked = saved.filter(k => byKey.has(k)); } catch {}
   const oddButtons = new Set();
 
@@ -203,7 +203,8 @@ export function createSoundPage({ list, heading, row, back, barks }, { win = win
     line.odd.dataset.key = s.key;
     line.odd.setAttribute('aria-label', '標記 ' + s.n + ' 是怪聲');
   }
-  // Ten rows that stay put: a row under his finger is not replaced when the house makes a sound.
+  // The rows hold still while he reads: a new sound only offers to refresh, so a tap never marks another one.
+  function fresh() { more.textContent = '有新的聲音，點這裡更新'; }
   function paintRecent() {
     const heardNow = recent().filter(e => byKey.has(e.key));
     slots.forEach((slot, i) => {
@@ -214,6 +215,7 @@ export function createSoundPage({ list, heading, row, back, barks }, { win = win
       fill(slot, s, s.n + '　' + s.name + (e.n > 1 ? '　×' + e.n : ''), clock(e.at));
     });
     none.hidden = !!heardNow.length;
+    more.textContent = '更新最近聽到的聲音';
     paintMarks();
   }
 
@@ -225,6 +227,7 @@ export function createSoundPage({ list, heading, row, back, barks }, { win = win
     row('狗叫（情境）', barks);
     markLine = add('p', '');
     add('p', '最近聽到的聲音（新的在上）', 'bark-head');
+    more = row('更新最近聽到的聲音', paintRecent);
     none = add('p', '還沒有聽到聲音');
     slots = Array.from({ length: 10 }, () => line(SOUNDS[0]));
     for (const [title, rows] of SECTIONS) {
@@ -233,7 +236,7 @@ export function createSoundPage({ list, heading, row, back, barks }, { win = win
       for (const s of rows) fill(line(s), s, s.n + '　' + s.name, s.when);
     }
     paintRecent();
-    unwatch = onHeard(paintRecent);
+    unwatch = onHeard(fresh);
     list.scrollTop = 0;
   }
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) stop(); });

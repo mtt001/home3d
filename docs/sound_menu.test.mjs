@@ -136,6 +136,10 @@ test('the newest sound shows first with its time and number, and a mark is kept'
   const h = page();
   try {
     heard('foot-wood', Date.UTC(2026, 11, 26, 4, 5, 6)); heard('foot-wood', Date.UTC(2026, 11, 26, 4, 5, 7));
+    assert.equal(h.lines()[0].hidden, true, 'the list holds still while he reads');
+    const more = h.list.children.find(c => c.textContent === '有新的聲音，點這裡更新');
+    more.onclick();
+    assert.equal(more.textContent, '更新最近聽到的聲音');
     const [play, odd] = h.lines()[0].children;
     assert.equal(play.children[0].children[0].textContent, '03　腳步聲・木地板（低沉的咚）　×2');
     assert.equal(play.children[0].children[1].textContent, '12:05:07');
