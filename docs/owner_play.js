@@ -121,7 +121,7 @@ export function createPlayPose(T,root,parts,legs=null){
   }
   function request(side,goal,weight){
     const s=slots[count++];
-    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.thigh=false;s.surface=false;s.give=false;s.idle=false;s.supportWrist=false;s.out=0;
+    s.side=side;s.goal.copy(goal);s.limit=0;s.weight=weight;s.contact=null;s.oriented=false;s.grip=0;s.rest=false;s.thigh=false;s.surface=false;s.give=false;s.idle=false;s.supportWrist=false;s.carry=false;s.out=0;
     return s;
   }
   // Fingers towards a target, flattened and tilted down by `tilt` radians.
@@ -315,6 +315,12 @@ export function createPlayPose(T,root,parts,legs=null){
         tb.copy(forward);tb.y=-.12;
         handFrame(s.hand,tb,tc.set(0,-1,0));
         s.contact=contacts.face;s.oriented=true;s.grip=.15;
+      }else if(r.style==='carry'){
+        // Approach each end of the dog from its own side. The palms turn
+        // inward under her coat as the elbows stay outside her silhouette.
+        tb.copy(forward).multiplyScalar(.72).addScaledVector(right,r.side==='L'?.7:-.7);
+        handFrame(s.hand,tb,up);
+        s.contact=contacts.face;s.oriented=true;s.grip=.32;s.out=.3;s.carry=true;
       }else if(r.style==='cup'){
         // Palm up under a lifted paw, fingers curled a little round it.
         tb.copy(forward);tb.y=-.1;
@@ -405,7 +411,7 @@ export function createPlayPose(T,root,parts,legs=null){
       if(s.rest)legs.thighTop(0,s.goal,10,giving?.88:1).addScaledVector(right,giving?-10:-12);
       if(s.rest && stroking)s.goal.addScaledVector(forward,3);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.rest && stroking?null:s.contact;opts.elbowOut=s.out;
-      opts.localSolve=fastNeutral || giving;
+      opts.localSolve=fastNeutral || giving || s.carry;
       if(s.rest && (giving || stroking || playPhasePet) && s.weight>0){
         if(giving||petSupport>0||playPhasePet){
           legs.thighTop(0,tb,0,1);
@@ -523,6 +529,21 @@ export function createPlayPose(T,root,parts,legs=null){
         digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
         const angle=digits.angleTo(line);
         if(angle>s.limit)arms.turn(limb.palm,q.identity().slerp(wristQ.setFromUnitVectors(digits,line),1-s.limit/angle),s.weight);
+      }
+      if(s.carry){
+        // Replant the palm pad after limiting the wrist. The wrist is the
+        // joint pivot, so rotating it alone moves the contact point.
+        const limb=arms.sides[s.side];
+        const scale=limb.palm.getWorldScale(new T.Vector3()).x;
+        const hand=limb.palm.getWorldQuaternion(new T.Quaternion());
+        const pad=limb.palm.getWorldPosition(new T.Vector3())
+          .addScaledVector(contacts.face.clone().applyQuaternion(hand),scale);
+        if(arms.boundCarryWrist(s.side,Math.PI/3)){
+          limb.palm.getWorldQuaternion(hand);
+          opts.weight=1;opts.hand=hand;opts.contact=contacts.face;
+          arms.reachTo(pad,s.side,opts);
+          arms.boundCarryWrist(s.side,Math.PI/3);
+        }
       }
       if(thighLimb && (!fastNeutral || s.weight<.3)){
         const u=Math.min(1,s.weight/.3), k=u*u*(3-2*u);

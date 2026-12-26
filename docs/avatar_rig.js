@@ -87,6 +87,7 @@ export function createArmReach({ THREE, root, parts }) {
   const previousFingers = hands.map(s => Array.from({length: 12}, () => new THREE.Quaternion()));
   let fingersReady = false;
   for (const s of hands) {
+    s.neutralPalm = s.palm?.quaternion.clone();
     s.middle = s.palm?.children.find((b) => b.isBone && /^middlehand/i.test(b.name)) ?? null;
     // Finger segment bones fseg-<side>-<finger>-a|b|c from the outfit (none on older builds: the whole MiddleHand curls).
     s.fingers = [];
@@ -444,7 +445,17 @@ export function createArmReach({ THREE, root, parts }) {
     turn(support.palm, qc, k * (.66 / Math.max(.66, va.angleTo(goal))));
     grip(cross > 0 ? 'R' : 'L', .3 * k);
   }
-  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, settleFingers, aimThumb, shiftThumb };
+  function boundCarryWrist(side, maxAngle) {
+    const s=sides[side], palm=s.palm;
+    if(!palm||!s.neutralPalm)return false;
+    const angle=palm.quaternion.angleTo(s.neutralPalm);
+    if(angle<=maxAngle)return false;
+    keep(palm);
+    palm.quaternion.slerp(s.neutralPalm,1-maxAngle/angle);
+    palm.updateWorldMatrix(true,false);
+    return true;
+  }
+  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, boundCarryWrist, settleFingers, aimThumb, shiftThumb };
 }
 
 /**
@@ -2332,6 +2343,20 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Bent over a dog (petting, taking the ball): the trunk already tips the head down to it, so the dog gaze only adds a nod.
     const bendK = play && Number.isFinite(play.bend) ? clampNumber(play.bend, 0, 1) : 0;
     if (bendK > 0 && play?.phase !== 'give') targetPitch += (0.12 - targetPitch) * bendK;
+    if(play?.carrying && focusBone && Number.isFinite(play.look?.height)){
+      // Follow the held dog's head at its actual height. Plan distance alone
+      // treats her as if she were still on the floor.
+      focusBone.getWorldPosition(offerHead);
+      const dx=play.look.x-avatarPlanX, dz=play.look.y-avatarPlanY;
+      const heading=Number.isFinite(yaw)?yaw:-root.rotation.y;
+      const side=Math.cos(heading)*dx+Math.sin(heading)*dz;
+      const ahead=Math.sin(heading)*dx-Math.cos(heading)*dz;
+      const pitch=clampNumber(Math.atan2(offerHead.y-play.look.height,Math.max(12,Math.hypot(side,ahead)))-.32*bendK,-.15,.95);
+      const turn=clampNumber(-Math.atan2(side,ahead)*.2,-.15,.15);
+      const k=clampNumber(play.gazeWeight||0,0,1);
+      targetPitch+=(pitch-targetPitch)*k;
+      targetYaw+=(turn-targetYaw)*k;
+    }
     // During a hand-off follow the muzzle as the hips descend.
     if (bendK > 0 && play?.phase === 'give' && play.target && focusBone) {
       root.worldToLocal(offerTarget.copy(play.target));
@@ -2386,7 +2411,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     // Eyes lead the head; a dog or the viewer he looks at gets a wider smile.
     const expression=portrait?.(dtStep, !!play, exK, sat?.eyeYaw ?? (own > .5 ? ease.eyeYaw : closestDistance < 200 ? targetYaw : null),
-      idleW, expressive ? lookAhead : 0, life, posed ? 0 : own ? Math.min(closestDistance, 155-90*ease.cheer*own) : closestDistance, exPose)?.context;
+      idleW, expressive ? lookAhead : 0, life, posed ? 0 : own ? Math.min(closestDistance, 155-90*ease.cheer*own) : closestDistance, exPose, undefined, play?.carrying ? play.gazeWeight : 0)?.context;
     if(expression && expressive){targetYaw+=expression.turn; targetPitch+=expression.nod;}
     // Append cloth ranges after portrait has refreshed its eye ranges.
     secondary?.(dtStep,lookAhead,drive,Math.sin(TAU*gaitState.cycle)*gaitState.walkW);
