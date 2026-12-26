@@ -14,3 +14,16 @@ Set HOME3D_THREE_MODULE to the local three.js module. Run the following commands
 6. Run sheet.py with the local Python containing Pillow and NumPy, then turntable.py with the local three.js package directory.
 
 The comparison uses the real left mesh and transfers right joint orientation deltas through reflected palm space, including thumb joints. The source rig has asymmetric thumb rest axes, so the mirrored poses can differ slightly. The sheet isolates hands at the wrist and omits incomplete cuff rings. It omits contact props and surrounding body. Fist and open hand use diagnostic joint rotations. The sculpt retains source topology and blended weights. Its thumb web and knuckle transitions can look sharper in a fist. The visual benefit is modest. The offline turntable uses a CPU canvas projection for iPad compatibility.
+
+## Round 4 preview regeneration
+
+From the worktree root, with the local three.js module configured as above and each command under the focused lock:
+
+```sh
+export HOME3D_THREE_MODULE=/Users/mengtatsai/3D建模/_lead/three160/node_modules/three/build/three.module.js
+node tools/blender/production_preview.mjs /tmp/sculpt.json /tmp/poses.json "$PWD/tools/blender/sim.mjs"
+~/.venvs/freenove-client/bin/python tools/blender/sheet.py /tmp/poses.json ../previews/HOME3D-BLENDERHAND-20261226-eight-pairs.png
+python3 tools/blender/turntable.py /tmp/poses.json /Users/mengtatsai/3D建模/_lead/three160/node_modules/three ../previews/HOME3D-BLENDERHAND-20261226-five-pose.html
+```
+
+The left preview transfers the right skin matrices onto mirrored left bind vertices, using mapped skin weights. The sheet fits the union of both projected hands to a shared scale. Contact poses are isolated and do not show props.

@@ -15,6 +15,13 @@ for n,label in enumerate(d['poses']):
  dr.rounded_rectangle((x+5,y+5,x+W-5,y+H-5),12,fill='white')
  dr.text((x+16,y+9),label,font=font(25),fill='#182b40')
  cam=unit(np.array(angles[n],float));right=unit(np.cross([0,1,0],cam));up=unit(np.cross(cam,right))
+ bounds=[]
+ for h,hand in enumerate(d['hands']):
+  v=np.array(hand['frames'][n]);v[:,0]*=(-1 if h==0 else 1)
+  used=np.unique(np.array(hand['faces']))
+  bounds.append(np.stack([v[used]@right,v[used]@up],axis=1))
+ union=np.concatenate(bounds)
+ common_scale=min(325/max(.01,np.ptp(union[:,0])),310/max(.01,np.ptp(union[:,1])))
  for h,hand in enumerate(d['hands']):
   xx=x+h*W//2
   dr.text((xx+16,y+43),['左手 three.js','右手 Blender'][h],font=font(19),fill='#45617b')
@@ -30,8 +37,6 @@ for n,label in enumerate(d['poses']):
   mid=(visible[:,:2].min(axis=0)+visible[:,:2].max(axis=0))/2
   scale=min(325/max(.01,np.ptp(visible[:,0])),310/max(.01,np.ptp(visible[:,1])))
   xy=np.stack([xx+W/4+(proj[:,0]-mid[0])*scale,y+235-(proj[:,1]-mid[1])*scale],axis=1)
-  if h==0:
-   common_scale=scale
   scale=common_scale
   xy=np.stack([xx+W/4+(proj[:,0]-mid[0])*scale,y+235-(proj[:,1]-mid[1])*scale],axis=1)
   zbuf=np.full((H,W//2),-np.inf)

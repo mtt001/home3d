@@ -55,11 +55,11 @@ function draw(){
  for(let hnd=0;hnd<2;hnd++){renderer.setViewport(hnd*half,0,half,h);renderer.setScissor(hnd*half,0,half,h);renderer.render(scenes[hnd],camera)}
 }
 const pointers=new Map();let dist=0;
-stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);dist=0};
+stage.onpointerdown=e=>{try{stage.setPointerCapture(e.pointerId)}catch{}pointers.set(e.pointerId,[e.clientX,e.clientY]);dist=0};
 stage.onpointermove=e=>{if(!pointers.has(e.pointerId))return;const old=pointers.get(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);
  if(pointers.size===2){const [a,b]=Array.from(pointers.values()),d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(dist)zoom=Math.max(.5,Math.min(3,zoom*d/dist));dist=d}
  else{az+=(e.clientX-old[0])*.009;el=Math.max(-1.5,Math.min(1.5,el+(e.clientY-old[1])*.009))}draw()};
-stage.onpointerup=stage.onpointercancel=e=>{pointers.delete(e.pointerId);dist=0};
+stage.onlostpointercapture=stage.onpointerup=stage.onpointercancel=e=>{pointers.delete(e.pointerId);dist=0};
 stage.onwheel=e=>{e.preventDefault();zoom=Math.max(.5,Math.min(3,zoom*Math.exp(-e.deltaY*.001)));draw()};
 window.addEventListener('resize',draw);select(0);
 </script></html>'''
