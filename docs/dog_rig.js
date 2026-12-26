@@ -1530,7 +1530,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       // Treads (`pawFloor`) keep their own, older handling; everything else here is for the ground.
       const flat=!pose.pawFloor;
       const onFoot=moving&&!still&&moveBlend>(flat?.05:.3)&&!flying&&!crouch&&folded<.01;
-      if(!onFoot){marked[i]=contacts[i]=false;step.t=step.carry=0;step.lifted=false;continue;}
+      if(!onFoot){marked[i]=contacts[i]=false;step.t=step.carry=0;step.lifted=false;if(folded>=.01)step.ease=0;continue;}
+      step.ease=Math.min(1,(step.ease??1)+dt/.25);   // up from the floor, the planned step comes in gradually
       const drop=soleDrop(i,legs[i].swing);
       hip.updateMatrix();
       paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
@@ -1565,6 +1566,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           const k=smoothstep(.12,.84,v),weight=moveBlend*(1-gallop);
           targetPaw.set(step.from.x+(toX-step.from.x)*k,paw.y,step.from.z+(toZ-step.from.z)*k).lerp(paw,1-weight).applyMatrix4(toBody);
           step.offset.copy(targetPaw).sub(solePoint.copy(paw).applyMatrix4(toBody)).clampLength(0,14-8*smoothstep(100,150,speed));
+          if(step.ease<1)step.offset.multiplyScalar(smoothstep(0,1,step.ease));
           hip.position.add(step.offset);
           hip.updateMatrix();paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrix).applyMatrix4(toPlan);
         }
@@ -2143,22 +2145,30 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // A change of posture may solve the legs differently from one frame to the next (a move ends, or is
   // interrupted). The difference is carried over and fades out, so that no leg jumps.
   const legCarry=legs.map(()=>({p:new THREE.Vector3(),s:0,q:new THREE.Quaternion(),lp:new THREE.Vector3(),ls:1,raw:0,lq:new THREE.Quaternion(),t:1}));
-  let carryKey=null,carryReady=false;
+  let hurry=.3,sink=0,sinkT=1,lastBodyY=0;
+  let carryKey=null,carryReady=false,carryLow=false;
   const noTurn=new THREE.Quaternion(),turnBack=new THREE.Quaternion();
-  function carryLeg(i,changed,dt){
+  function carryLeg(i,changed,dt,canFold=true){
     const c=legCarry[i],hip=legs[i].hip;
     // The elbow folds and stretches at a dog's pace, counted without what is carried over.
     if(postureFeet?.lower&&!changed&&c.raw&&legs[i].front)hip.scale.y=clamp(hip.scale.y,c.raw-7*dt,c.raw+5.5*dt);
     c.raw=hip.scale.y;
-    if(changed){
+    if(changed&&!canFold){c.p.copy(c.lp);c.s=c.ls;c.q.copy(c.lq);c.t=0;c.leave=true;}
+    else if(changed){
+      c.leave=false;
       c.p.copy(c.lp).sub(hip.position);c.s=c.ls-hip.scale.y;
       c.q.copy(c.lq).multiply(turnBack.copy(hip.quaternion).invert());c.t=0;
     }
     if(c.t<1){
-      c.t=Math.min(1,c.t+dt/.3);
+      c.t=Math.min(1,c.t+dt/(c.leave?hurry:.3));
       const k=1-c.t*c.t*(3-2*c.t);
+      if(c.leave){
+        // Walking off, the gait is taken up out of the resting pose.
+        hip.position.lerp(c.p,k);hip.scale.y+=(c.s-hip.scale.y)*k;hip.quaternion.slerp(c.q,k);
+      }else{
       hip.position.addScaledVector(c.p,k);hip.scale.y+=c.s*k;
       hip.quaternion.premultiply(turnBack.copy(noTurn).slerp(c.q,k));
+      }
     }
     if(c.t<1){
       hip.updateWorldMatrix(true,true);
@@ -2168,12 +2178,22 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     c.lp.copy(hip.position);c.ls=hip.scale.y;c.lq.copy(hip.quaternion);
   }
   function finishPosture(pose,dt,canFold){
+    hurry=clamp(.3-((pose.speed||0)-30)*.004,.06,.3);   // a dog that dashes off is up at once
     const key=pose.sofa||pose.standImmediate||curl>.03||root.position.y>1?undefined:canFold?postureFeet:false;
-    const changed=carryReady&&key!==undefined&&key!==carryKey&&!!(key||carryKey);
-    const broken=!!carryKey;   // set off walking in the middle of a move
-    carryReady=key!==undefined;carryKey=key;
+    const low=canFold&&['sit','down','rest'].includes(pose.state);   // walking off from a seat or into one
+    const changed=carryReady&&key!==undefined&&key!==carryKey&&(!!(key||carryKey)||low||carryLow);
+    carryLow=low&&Math.max(folded,poseBlend.bodyZ/poseTargets.sit.bodyZ)>.05;
+    const was=carryKey;carryReady=key!==undefined;carryKey=key;
     if(!carryReady)for(const c of legCarry){c.t=1;c.raw=0;}
-    else if(!canFold)for(let i=0;i<4;i++){if(!changed||broken&&legs[i].front)carryLeg(i,changed,dt);else legCarry[i].t=1;}
+    if(carryReady&&changed&&!canFold){sink=lastBodyY-body.position.y;sinkT=0;}
+    if(!carryReady||canFold)sinkT=1;
+    if(!canFold&&key!==was&&!changed)for(const c of legCarry)c.t=1;
+    if(sinkT<1){sinkT=Math.min(1,sinkT+dt/hurry);body.position.y+=sink*(1-smoothstep(0,1,sinkT));}
+    lastBodyY=body.position.y;
+    if(carryReady&&!canFold)for(let i=0;i<4;i++){
+      carryLeg(i,changed,dt,false);
+      if(legCarry[i].t<1)contacts[i]=false;   // on its way into the gait, not standing yet
+    }
     if(!canFold||pose.standImmediate||curl>.03||root.position.y>1&&!pose.sofa){
       posturePads.fill(null);postureFeet=null;return;
     }

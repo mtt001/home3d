@@ -229,3 +229,24 @@ test('lying down and getting up, also interrupted, no foreleg jumps from one fra
     assert.ok(most<2.8,`${id} ${plan.map(p=>p.join(' ')).join(' > ')}: ${most.toFixed(1)} cm in a frame`);
   }
 });
+
+test('between walking and a seat no leg jumps and no paw goes through the floor',{skip},async()=>{
+  // before: up to 9.3 cm in a frame and 3 cm under the floor
+  const plans=[[['walk',1.3],['sit',1.5]],[['walk',1.3],['down',1.5]],[['down',2],['walk',1.8]],[['sit',2],['walk',1.8]],[['stand',2],['down',.4],['walk',1.8]]];
+  for(const [id,file] of DOGS)for(const plan of plans){
+    const rig=await load(id,file),v=new rig.T.Vector3();let last=null,most=0,low=9,x=0;
+    drive(rig,1,()=>({}));
+    for(const [k,[state,seconds]] of plan.entries())for(let i=0;i<Math.round(seconds*60);i++){
+      const speed=state==='walk'?30:0;x+=speed/60;
+      rig.update(1/60,{state,x,y:0,heading:0,speed,actionTime:i/60});rig.root.updateMatrixWorld(true);
+      const now=[];
+      for(const end of ['front','rear'])for(const side of ['near','far'])rig.part(`${end}-${side}-hip`).traverse(m=>{if(!m.isMesh||!m.layers.mask)return;
+        const a=m.geometry.attributes.position;for(let j=0;j<a.count;j+=7){v.fromBufferAttribute(a,j).applyMatrix4(m.matrixWorld);now.push(v.x-x,v.y,v.z);if(k)low=Math.min(low,v.y);}});
+      if(k&&last)for(let j=0;j<now.length;j+=3)most=Math.max(most,Math.hypot(now[j]-last[j],now[j+1]-last[j+1],now[j+2]-last[j+2]));
+      last=now;
+    }
+    const name=`${id} ${plan.map(p=>p.join(' ')).join(' > ')}`;
+    assert.ok(most<4.3,`${name}: ${most.toFixed(1)} cm in a frame`);
+    assert.ok(low>-.8,`${name}: ${low.toFixed(1)} cm`);
+  }
+});
