@@ -1052,7 +1052,7 @@ import { createVoiceTour } from './voice_tour.js';
 import {joinsEntry,entryGlassOn,createEntryFade} from './entry_fade.js';
 import {installResponsiveLayout} from './responsive_layout.js?core=1';
 import {resizeBurst} from './input_schedule.js';
-import {installStream} from './asset_stream.js';
+import {installStream,fetchData} from './asset_stream.js';
 import {afterFirstPicture,demand,warmModules,walkPanel,commandStandIn,studioStandIn} from './later.js';
 import {createCompileGate} from './compile_gate.js';
 import {createIndoorPortals} from './world/indoor_portals.js';
@@ -1064,7 +1064,7 @@ installTouchParity();
 createVoiceTour({host: document.getElementById('voiceTour')});
 installResponsiveLayout();
 
-const M = (await window.homePlan) ?? await (await fetch('model.json', {cache:'no-store'})).json();
+const M = (await window.homePlan) ?? await fetchData('model.json', r=>r.json(), ()=>({cache:'no-store'}));
 delete window.homePlan;
 window.homeModel = M;   // read-only; later modules reuse it instead of fetching again
 if (M.calibrationNotes?.length) {
@@ -1300,7 +1300,7 @@ for (const r of M.rooms) {
   sp.renderOrder = 10; scene.add(sp); labels.push(sp);
 }
 
-neighborUnits = buildFloor4Units(THREE, scene, (await window.homeFloor) ?? await (await fetch('floor4_units.json')).json(), cx, cy, labels);
+neighborUnits = buildFloor4Units(THREE, scene, (await window.homeFloor) ?? await fetchData('floor4_units.json', r=>r.json()), cx, cy, labels);
 neighborUnits.setWallScale(globalThis.__wallF ?? 1);
 globalThis.__roomLabels = labels;   // UI hook (ui_polish.js: neighbour label declutter)
 document.getElementById('neighborUnits').onchange = e => neighborUnits.setVisible(e.target.checked);

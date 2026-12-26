@@ -1,7 +1,7 @@
 // V7 R5, strength 70. Bone-local portrait shared by indoor and outdoor avatars.
 // Compressed columns: JSON header, per-component delta bytes (low plane first),
 // then four little-endian planes of signed index deltas. No image textures.
-import {unpack} from './asset_stream.js';
+import {unpack,fetchData} from './asset_stream.js';
 import {buildLevels,levelAt,unpackLevels} from './portrait_lod.js';
 
 // The scan folds the cheek sharply beside each mouth corner. Under a warm light from one side the
@@ -77,8 +77,8 @@ export function decodePortrait(T, buffer, levels) {
 
 let pending;
 export function loadPortrait(T){
-  const get=name=>fetch(new URL('./assets/'+name,import.meta.url).href,
-    {signal:globalThis.AbortSignal?.timeout?.(15000)}).then(unpack);
+  const get=name=>fetchData(new URL('./assets/'+name,import.meta.url).href,unpack,
+    ()=>({signal:globalThis.AbortSignal?.timeout?.(15000)}));
   // Without the saved levels the head still loads: they are thinned here instead.
   if(!pending)pending=Promise.all([get('owner-v7-r5.bin'),get('owner-v7-r5-levels.bin').then(unpackLevels).catch(()=>null)])
     .then(([data,levels])=>decodePortrait(T,data,levels))

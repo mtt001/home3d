@@ -2,6 +2,7 @@
 // They ride on the live finger bones. The former hand stays as an undrawn guide: props are fitted to
 // it, and its thumb says where the new two-joint thumb has to go. Work in palm space of the right hand:
 // +Y to the fingertips, -Z the palm face, -X the thumb; the left hand is the mirror image.
+import {retrying} from './asset_stream.js';
 const JOINTS=[[-.1293,.1446,-.0189],[-.1660,.2150,-.0240],[-.1870,.2620,-.0270]], SADDLE=[-.060,.070,-.020];
 const RELAXED=[-.1560,.2560,-.0560], FIST=[-.0600,.2110,-.1140], ELBOW=[-.90,0,.44];
 // Where the thumb lies when the former one is no guide: along the toothbrush, beside the mug's handle,
@@ -14,7 +15,7 @@ const smooth=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)}
 
 export async function loadHands(){
   const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
-  return new GLTFLoader().loadAsync(new URL('./assets/owner-hand.glb',import.meta.url).href);
+  return retrying(()=>new GLTFLoader().loadAsync(new URL('./assets/owner-hand.glb',import.meta.url).href));
 }
 
 export function mountHands(T,root,gltf){

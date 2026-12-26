@@ -28,6 +28,20 @@ async function livingFirst(){
   });
   await painted;
 }
+// A data file that fails for a moment (network, 5xx, 429) is asked for twice more; a 404 is final.
+export async function retrying(task,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+  for(let n=0;;n++)try{return await task();}catch(error){
+    const status=error?.response?.status??error?.status;   // three.js loaders keep the response
+    if(n>1||status>=300&&status<500&&status!==429||/Abort|Timeout/.test(error?.name))throw error;
+    await wait(n?1800:600);
+  }
+}
+/** `init` is made anew for each try, so a time limit is per try. A body that drops midway retries too. */
+export const fetchData=(url,read,init,wait)=>retrying(async()=>{
+  const response=await fetch(url,init?.());
+  if(!response.ok)throw Object.assign(Error(response.status+' '+url),{status:response.status});
+  return read(response);
+},wait);
 export async function unpack(response){
   if(!response.ok||!response.body)throw Error('Packed transfer unavailable');
   return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
@@ -80,15 +94,15 @@ export async function loadCharacter(url,defer=false){
         if(path&&opt.href.startsWith(root.href)){
           const file=new URL(path,root);
           file.search=opt.search;
-          const bytes=await unpack(await fetch(file,{priority:defer?'low':'auto'}));
+          const bytes=await fetchData(file,unpack,()=>({priority:defer?'low':'auto'}));
           const parse=()=>loader.parseAsync(bytes,root.href);
           return await (defer?enqueue(parse):parse());
         }
       }catch{/* Fall back to the normal Meshopt file on partial deploy or decode failure. */}
       const load=()=>loader.loadAsync(opt.href);
-      return await (defer?enqueue(load):load());
+      return await retrying(()=>defer?enqueue(load):load());
     }catch{/* Older browsers and incomplete deploys use the original. */}
-    return await new GLTFLoader().loadAsync(url);
+    return await retrying(()=>new GLTFLoader().loadAsync(url));
   }finally{
     if(chip){pending--;chip.hidden=pending===0;chip.textContent='角色載入中 '+pending;}
   }
