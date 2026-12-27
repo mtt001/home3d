@@ -495,8 +495,15 @@ function mobility(o,move,t){
     const reach=sm((edge-1.18)/1.28);
     o.trunk=.16*reach;
     o.headUp=-.12*reach;
+    o.spineBend=.16*reach;
+    o.protract=2.5*reach;
     shoulderOf(o,sh);
-    for(let i=0;i<2;i++)hand(i,SIDE[i]*4,sh.f+28+24.4*reach,sh.u-17+17*reach+breath,sm(edge/1.35));
+    for(let i=0;i<2;i++){
+      hand(i,SIDE[i]*2.2,sh.f+28+26.5*reach,sh.u-17+17*reach+breath,sm(edge/1.35));
+      const h=o.hands[i];
+      h.turn=reach;h.ds=0;h.df=1;h.du=.08;
+      h.ns=-SIDE[i];h.nf=0;h.nu=0;
+    }
   }else if(move.id==='triceps'){
     tricepsArc(o,sign*min(3.12,edge),breath);
   }else if(move.id==='adductor'){
