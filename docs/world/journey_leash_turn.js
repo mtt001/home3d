@@ -13,9 +13,9 @@ export function leashTurn({segments,s,x,z,cx=0,cy=0,yaw}){
   }
   if(next?.turnLead&&next.face){
     const left=s.reversed?s.time-seg.start:seg.start+seg.duration-s.time;
-    const k=smooth(1-left/.75);
+    const k=smooth(1-left/1.4);
     yaw+=delta(face(next.face,x,z,cx,cy),yaw)*k;
-    return {yaw,turning:left<.75};
+    return {yaw,turning:left<1.4};
   }
   return {yaw,turning:!!previous?.turnLead&&(s.reversed?seg.start+seg.duration-s.time:s.time-seg.start)<.4};
 }

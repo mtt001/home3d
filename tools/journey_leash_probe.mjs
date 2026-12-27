@@ -4,7 +4,6 @@ import {drawnFeet} from './home_jump_fixture.mjs';
 import {createJourney} from '../docs/world/journey.js';
 import {createHeadingSmoother} from '../docs/world/journey_stairs.js';
 import {createLeaveActs} from '../docs/world/journey_leave_act.js';
-import {createJourneyGear,gearState} from '../docs/world/journey_gear.js';
 import {leaveParty,shoesOn} from '../docs/world/journey_leave.js';
 import {inJourneyCabin} from '../docs/world/journey_view.js';
 import {makeDogRig} from '../docs/dog_rig.js';
@@ -20,7 +19,7 @@ export async function probeLeash({wait=2,brief=false,reverse=false}={}){
   const soles=drawnFeet(T,avatar,feet);
   const party=new T.Group(),scene=new T.Scene();scene.add(party);party.add(avatar.root);
   const rigs=['瑪吉','莎拉'].map(id=>{const r=makeDogRig(T,{id});party.add(r.root);return r;});
-  const gear=createJourneyGear({T,party,avatar,cx:0,cy:0}),acts=createLeaveActs({T,scene,party,cx:0,cy:0});
+  const acts=createLeaveActs({T,scene,party,cx:0,cy:0});
   const j=createJourney({route:{p:[[0,0],[1,0]],total:1},toScene:(x,y,z)=>[x,y,z],ground:()=>0,leave:{brief}});
   const bodyTurn=createHeadingSmoother({rate:14}),ownerTurn=createHeadingSmoother({rate:14});
   const at=n=>bone(n).getWorldPosition(new T.Vector3());
@@ -56,10 +55,10 @@ export async function probeLeash({wait=2,brief=false,reverse=false}={}){
       const lead=turn?.({segments:j.segments,s,x,z,yaw})??{yaw};
       yaw=lead.yaw;
       yaw=ownerTurn.step(yaw,1/60,!!lead.turning,14,5);
-      avatar.setGear({...gearState(j.segments,s),shoes:shoesOn(j.segments,s)});
-      const pose=gear.pose(j.segments,s)??acts.pose(j.segments,s,{x,z,yaw})??play;
+      avatar.setGear?.({shoes:shoesOn(j.segments,s)});
+      const pose=acts.pose(j.segments,s,{x,z,yaw})??play;
       avatar.update({x,z,yaw,play:pose,holdLeash:dogs.map(d=>d.leash),walking:s.moving,walkDistance:s.walkDistance,visible:true,dt:1/60,stepFacing:!!lead.turning});
-      avatar.root.position.y=y;avatar.root.updateMatrixWorld(true);gear.render(j.segments,s);
+      avatar.root.position.y=y;avatar.root.updateMatrixWorld(true);
       const side=at('upperlegr').sub(at('upperlegl'));
       if(sg.act===name){
         for(const side of ['l','r']){
