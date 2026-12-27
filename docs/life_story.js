@@ -73,6 +73,7 @@ export const frames = {
 
 // Wrist coordinates in cm in the standing owner's frame (right, forward, up).
 export function targets(id, time) {
+  if(id==='juice')return [[-23,8,87],[23,8,87]];
   const coffee = coffeeTargets(id, time);
   if (coffee) return coffee;
   const { t, door, bottle, side, pour, drawer } = action(id, time);
