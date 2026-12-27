@@ -18,12 +18,12 @@ const SPOTS=[null,[-24,0,50],[-13,13,60]];   // [right, forward, up] cm
 // He keeps one posture until a later quiet stretch, then settles into the next. cm, radians; [left, right].
 // `spine`: abdomen, torso, neck. Slouched, bent forward with the hands on the thighs, slouched to one side.
 const POSTURES=[
-  {footF:[10,-5],footS:[3,4.5],spine:[-.24,.36,-.1],leanZ:.03,hip:1.4},
-  {footF:[-4,9],footS:[5,3],spine:[.17,.27,-.27],leanZ:-.02,hip:-1},
-  {footF:[5,12],footS:[5,4],spine:[-.3,.4,-.1],leanZ:-.055,hip:-2}
+  {footF:[7,-4],footS:[2,3],spine:[-.24,.36,-.1],leanZ:.03,hip:1.4},
+  {footF:[-3,8],footS:[3.5,2],spine:[.17,.27,-.27],leanZ:-.02,hip:-1},
+  {footF:[4,10],footS:[3,2.5],spine:[-.3,.4,-.1],leanZ:-.055,hip:-2}
 ];
 // What he holds in front of his face leaves no room to bend forward; at the desk he keeps to his work.
-const SETTLE={tv:1,pad:.7,read:.7,music:1,desk:.35},UPRIGHT=[0,2,0];
+const SETTLE={tv:1,pad:.7,read:.3,music:1,desk:.35},UPRIGHT=[0,2,0];
 const postureOf=(id,n)=>POSTURES[id==='tv'||id==='music'?n%3:UPRIGHT[n%3]];
 const EYE_LEAD=.22,TURN=.95;
 
