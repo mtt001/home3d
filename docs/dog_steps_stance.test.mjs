@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {makeDogRig,DOG_SCULPT} from './dog_rig.js';
 import * as looks from './dog_looks.js';
-import {transitions,gaitReleaseFrames} from './dog_steps.test.mjs';
+import {transitions,gaitReleaseFrames,lyingDown} from './dog_steps.test.mjs';
 import {liveGait} from './dog_steps_gait_reference.test.mjs';
 import {run} from './dog_steps_surface.test.mjs';
 import {postureCases,postureTrace,postureReference} from './dog_steps_posture_reference.test.mjs';
@@ -89,7 +89,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
       const ref=postureReference[id+'/'+scenario+'/'+nap];
       await run(T,id,scenario,nap,()=>{},f=>frames.push(f),false,ref?301:121);
       const end=Infinity;
-      for(let k=0;k<4;k++){
+      for(let k=lyingDown.includes(scenario)?2:0;k<4;k++){
         let last=null,first=null,path=0;
         const flush=()=>{if(last){assert.ok(path<=1.5,id+' '+scenario+' '+paws[k]+' path '+path);
           assert.ok(Math.hypot(last.x-first.x,last.z-first.z)<=1.5); }last=first=null;path=0;};

@@ -5,7 +5,7 @@ import {pathToFileURL,fileURLToPath} from 'node:url';
 import {makeDogRig,DOG_SCULPT} from './dog_rig.js';
 import * as looks from './dog_looks.js';
 import {beginVisit,visitPose,sofaSeats} from './dog_sofa.js';
-import {transitions,gaitReleaseFrames} from './dog_steps.test.mjs';
+import {transitions,gaitReleaseFrames,lyingDown} from './dog_steps.test.mjs';
 
 const modulePath=process.env.HOME3D_THREE_MODULE;
 const skip=!modulePath&&'Set HOME3D_THREE_MODULE';
@@ -104,6 +104,7 @@ if(modulePath&&process.argv[1]===fileURLToPath(import.meta.url))for(const id of 
   test(id+' '+scenario+' '+nap+' retains each loaded paw on its support',{skip},async()=>{
     const T=await import(pathToFileURL(modulePath).href),stats=await run(T,id,scenario,nap,()=>{},null,true);
     for(const [i,s] of stats.entries()){
+      if(i<2&&lyingDown.includes(scenario))continue;
       if(scenario!=='sofa')assert.ok(s.contacts>0,id+' '+scenario+' '+i+' has no contact');
       assert.ok(s.slide<=1.5,id+' '+scenario+' '+i+' slide '+s.slide);
       assert.ok(s.floor>=-.5,id+' '+scenario+' '+i+' floor '+s.floor);

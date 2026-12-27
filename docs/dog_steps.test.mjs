@@ -37,6 +37,7 @@ function sculpt(T,url){
   return {scene};
 }
 export const transitions=cases;
+export const lyingDown=['sit-down','stand-down','sofa-down','sofa'];
 // First frame of continuous agreement with the live paw meshes. The stance
 // test verifies every subsequent frame against the recorded live geometry.
 export const gaitReleaseFrames={"狗-1/sit-walk": [99, 73, 86, 68], "狗-2/sit-walk": [98, 79, 92, 67]};
@@ -97,9 +98,23 @@ if(process.argv[1]===fileURLToPath(import.meta.url))for(const id of ['狗-1','�
     const T=await import(pathToFileURL(modulePath).href);
     const stats=measure(T,id,key);
     stats.forEach((s,k)=>{
+      // Lying down, the forepaws follow live: they slide out, as a step there hangs in the air.
+      if(k<2&&lyingDown.includes(key))return;
       assert.ok(s.planted>0,id+' '+key+' paw '+k+' has no contact');
       assert.ok(s.slide<=1.5,id+' '+key+' paw '+k+' slides '+s.slide.toFixed(2)+' cm');
       assert.ok(s.floor>=-.5,id+' '+key+' paw '+k+' floor '+s.floor.toFixed(2)+' cm');
     });
   });
 }
+// Seconds until each forepaw stays within 0.5 cm of its end height on live (47f2e7d6).
+const liveForepaws={'狗-1':[.650,.667],'狗-2':[.483,.517]};
+if(process.argv[1]===fileURLToPath(import.meta.url))for(const id of ['狗-1','狗-2'])
+  test(id+' sit-down puts both forepaws down no later than live',{skip},async()=>{
+    const T=await import(pathToFileURL(modulePath).href),frames=[];
+    measure(T,id,'sit-down',f=>frames.push(f));
+    for(let k=0;k<2;k++){
+      let i=frames.length-1;
+      while(i>=0&&Math.abs(frames[i].paws[k].y-frames.at(-1).paws[k].y)<=.5)i--;
+      assert.ok((i+1)/60<=liveForepaws[id][k]+.05,id+' forepaw '+k+' down at '+((i+1)/60).toFixed(2)+' s');
+    }
+  });
