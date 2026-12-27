@@ -8,10 +8,10 @@ test('free walking arms swing in opposition with a soft elbow', {skip}, async(t)
   const p=n=>bone(n).getWorldPosition(new T.Vector3());
   const arms=[[],[]],elbows=[],opposed=[];
   avatar.hide();
-  for(let i=0;i<90;i++)avatar.update({x:0,z:0,yaw:0,visible:true,dt});
+  for(let i=0;i<90;i++)avatar.update({freeWalk:true,x:0,z:0,yaw:0,visible:true,dt});
   for(let i=0;i<210;i++){
     const d=(i+1)*135*dt;
-    avatar.update({x:0,z:-d,yaw:0,walking:true,walkDistance:d,visible:true,dt});
+    avatar.update({freeWalk:true,x:0,z:-d,yaw:0,walking:true,walkDistance:d,visible:true,dt});
     if(i<60)continue;
     const across=p('upperarmr').sub(p('upperarml')).setY(0).normalize();
     const forward=new T.Vector3(across.z,0,-across.x);

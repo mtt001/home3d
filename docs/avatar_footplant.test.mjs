@@ -65,10 +65,10 @@ test('walking: a foot on the floor stays put in the world (no skating) at slow, 
   }
 });
 
-// The walking outsole sits 0.4 cm below the nominal ankle calibration.
-test('walking: the planted ankle follows the outsole and the trailing heel rises to at most ~21 cm', { skip }, async () => {
+// R5: a rolling heel (toes stay down, the foot pitches) lifts the trailing ankle a few cm at push-off, so the highest ankle is about 14 cm.
+test('walking: ankles do not sink below the floor or float: the planted ankle is at 4.72 cm and the trailing heel rises to at most ~21 cm', { skip }, async () => {
   for (const foot of await walkDrift(135)) {
-    assert.ok(Math.abs(foot.low - 4.32) < 0.05, `planted ankle at ${foot.low}`);
+    assert.ok(Math.abs(foot.low - 4.72) < 0.05, `planted ankle at ${foot.low}`);
     assert.ok(foot.high > 9 && foot.high < 21, `swing apex ${foot.high}`);
   }
 });

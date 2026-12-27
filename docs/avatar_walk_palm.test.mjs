@@ -10,7 +10,7 @@ test('walking palms face the thighs with thumbs forward', {skip}, async()=>{
   for(const yaw of [0,1.2]){
     avatar.hide();
     for(let i=0;i<150;i++){
-      avatar.update({x:0,z:-i*1.833,yaw,walking:true,walkDistance:i*1.833,visible:true,dt:1/60});
+      avatar.update({freeWalk:true,x:0,z:-i*1.833,yaw,walking:true,walkDistance:i*1.833,visible:true,dt:1/60});
       if(i<80)continue;
       const across=p('upperlegr').sub(p('upperlegl')).setY(0).normalize();
       const forward=new T.Vector3(across.z,0,-across.x);

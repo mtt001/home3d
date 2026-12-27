@@ -1077,7 +1077,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       l.target.set((level * walkX + idle * l.plant.x) / total, floorY + (level * walkY + idle * idleY) / total, (level * walkZ + idle * l.plant.z) / total);
       // The swing can touch down one frame before phase wraps. Keep that
       // first contact through the change of stride or heading at the corner.
-      const low = flat && !tread && !footing && !reset && (support || (settle && scene)) && l.target.y <= floorY + CONTACT_CM + (!scene && !tread ? .5 : 0);
+      const low = flat && !tread && !footing && !reset && (support || (settle && scene)) && l.target.y <= floorY + CONTACT_CM + (freeWalk ? .5 : 0);
       if (low && l.grounded) {
         const dx = l.touch.x - l.target.x, dz = l.touch.z - l.target.z;
         const lock = Math.min(1, LOCK_CM / (Math.hypot(dx, dz) || 1));
@@ -1478,7 +1478,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     rotate(parts.abdomen, Y, (0.095+.035*brisk) * legL * gain);
     rotate(parts.torso, Y, 0.05 * legL * gain);
     // The pelvis shifts over the stance leg (walking) and over the resting leg (standing), a couple of cm.
-    if (bodyBone) bodyBone.position.x += (flat ? .06 + (!scene && !tread ? .04*Number(figureIdle) : 0) : .04) * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .11 * ease.side * loose : 0)) * idle * (tread ? 0 : 1);
+    if (bodyBone) bodyBone.position.x += (flat ? .06 + (freeWalk ? .04*Number(figureIdle) : 0) : .04) * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .11 * ease.side * loose : 0)) * idle * (tread ? 0 : 1);
     rotate(parts.abdomen, Z, -(flat ? .009 : .037) * sway * gain + 0.016 * shift * idle);
     rotate(parts.torso, Z, -(flat ? .004 : .012) * sway * gain + 0.014 * shift * idle);
     rotate(parts.abdomen, X, 0.12 * stairs * walk + 0.012 * breath * idle + .085*drive + .034*brisk*level + (flat ? .06 * level * (1 - downhill(slope?.g ?? 0)) - .085 * downhill(slope?.g ?? 0) * level + .03 * level * clampNumber(((slope?.g ?? 0) - .25) / .2, 0, 1) : 0));
@@ -1533,7 +1533,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const toeUp = (expressive ? .24 : .2) * bump(p, 0.25, 0.08) - 0.32 * bump(p, 0.8, 0.09);
       rotate(left ? parts.footL : parts.footR, X, -toeUp * gain);
     }
-    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low, Number(figureIdle), speed, freeWalk, turnExit);
+    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low, freeWalk ? Number(figureIdle) : 0, speed, freeWalk, turnExit);
     // Arms: opposite to the legs. The leash hands keep a bent elbow and swing less.
     root.updateMatrixWorld(true);
     const armWeight = Math.min(1, walk + idle);
@@ -2387,7 +2387,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
       gait.story(dtStep * Math.max(1, playback || 1), !wasVisible || displacement > 90);
       figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
-      gait.apply({ freeWalk: freeWalk || (indoorWalk === undefined && home && !automatic && !life && !play && !stairAt && playback === 1 && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld) && speedScale <= 1.05 && exW <= .001), armWalk: indoorWalk !== false && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      gait.apply({ freeWalk, armWalk: indoorWalk === true && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease: dailyStance(life?.id, life?.weight ?? 0, walkingNow) ?? ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
@@ -2660,7 +2660,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Use the same support blend as the torso. The last 0.3 seconds
     // used to uncurl the fingers fully, then snap to the idle grip one
     // frame after exercise vanished. There is only one grip per free hand.
-    const armWalk=indoorWalk !== false && home && playback === 1 && !stairAt && !automatic && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld);
+    const armWalk=indoorWalk === true && home && playback === 1 && !stairAt && !automatic && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld);
     const stroll=expressive && !crouched && !life ? (1-exK)*(1-sitE) : 0;
     const relaxed=stroll*(.14*gaitState.walkW + (balanced ? (.09+.07*ease.k)*standing*(1-gaitState.walkW) : 0));
     // A change of programme can mix a knee tap straight into a jog.
@@ -2701,7 +2701,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         // shells, whose soles sit below the ankle, make ground contact.
         // Seated with both shoes in the air (one step cut short by the next): nothing to stand on, leave his height.
         if(!floorSeatTransfer && !(sat?.on&&Math.min(...sat.footLift)>.05))normalized.position.y += ANKLE_Y - lowestFoot;
-        if(walkingNow && !life && !play && !treads && gaitState.stairsW < .01) {
+        if(walkingNow && freeWalk && !treads && gaitState.stairsW < .01) {
           // Match the rounded outsole, without moving the pelvis with it.
           for(const [foot,point] of [[left,positions.left],[right,positions.right]]){
             foot.getWorldPosition(point); point.y-=.4*figureBlend*(turnAge < 1.5 && figureBlend === 1 ? smoothStep(clampNumber((gaitState.walkW-.5)*2,0,1)) : 1);

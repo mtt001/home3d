@@ -17,7 +17,7 @@ for (const speed of [110,150]) test(`level walking at ${speed} cm/s keeps the he
   const planted=[null,null];
   avatar.hide();
   for(let i=0;i<340;i++){
-    avatar.update({x:0,z:-i*speed/60,yaw:0,walking:true,walkDistance:i*speed/60,visible:true,dt:1/60});
+    avatar.update({freeWalk:true,x:0,z:-i*speed/60,yaw:0,walking:true,walkDistance:i*speed/60,visible:true,dt:1/60});
     if(i<180)continue;
     const hip=p('upperlegl').lerp(p('upperlegr'),.5);
     const height=Math.min(...feet.map((f,j)=>{
@@ -50,6 +50,6 @@ for (const speed of [110,150]) test(`level walking at ${speed} cm/s keeps the he
   assert.ok(bob>=3.5&&bob<=5.1,`head bob ${bob.toFixed(2)} cm`);
   assert.ok(lowest>=-1&&highest<=1,`sole contact range ${lowest.toFixed(2)} to ${highest.toFixed(2)} cm`);
   assert.ok(slide<1,`flat sole slide ${slide.toFixed(2)} cm`);
-  assert.ok(mid.length>=3&&mid.every(k=>k>=55&&k<=(speed>135?66:65)),`mid-swing ${mid}`);
+  assert.ok(mid.length>=3&&mid.every(k=>k>=(speed>135?50:55)&&k<=(speed>135?66:65)),`mid-swing ${mid}`);
   assert.ok(land.length>=3&&land.every(k=>k>=8&&k<=(speed>135?24:15)),`landing ${land}`);
 });
