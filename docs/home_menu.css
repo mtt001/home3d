@@ -218,3 +218,6 @@ html.home3d-wide #stage[data-six]:not(.fs):not(:fullscreen){height:calc(100dvh -
 #stage .six .sound-line>button.bark-row[aria-pressed=true]{background:#1e433526;font-weight:700}
 #stage .six .sound-line>button.sound-odd{flex:none;min-width:68px;min-height:44px}
 #stage .six .sound-line>button.sound-odd[aria-pressed=true]{background:#b4541f;color:#fff}
+
+#stage .wear button::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--swatch);margin-right:5px;border:1px solid #34443b55}
+#stage .wear button{min-height:44px;min-width:44px}

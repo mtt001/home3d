@@ -2826,7 +2826,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   }
 
   /** 'day', 'sport' or 'sleep' (outfit_choice.js decides); behind a soft cut while he is on screen. */
-  function setOutfit(name) { dresser?.(name, root.visible); }
+  function setOutfit(name,between=true,activity="") { dresser?.(name, !root.visible||between, activity, root.visible); }
   const api = { root, load, update, hide, setGear, setOutfit, get outfit(){return wardrobe?.worn ?? 'day';}, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;}, get ease(){return ease;} };
   return api;
 }

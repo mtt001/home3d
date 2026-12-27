@@ -395,9 +395,12 @@ export function installMenu(ctx,controls,project){
   function outfits(){
     const group=document.createElement('div');group.className='who wear';group.role='group';group.setAttribute('aria-label','換衣服');
     const label=document.createElement('p');label.textContent='換衣服';group.append(label);list.append(group);
-    for(const [id,name] of OUTFITS)row(name,()=>{
-      outfitChoice.pick(id);stage.homeNotice?.('換衣服：'+name);close();
-    },group).setAttribute('aria-pressed',String(outfitChoice.id===id));
+    import('./outfit_tiles.js').then(({outfitTiles})=>{
+      if(!group.isConnected)return;
+      outfitTiles(group,OUTFITS,row,(id,name)=>{
+        outfitChoice.pick(id);stage.homeNotice?.('換衣服：'+name);close();
+      },outfitChoice.id);
+    }).catch(()=>stage.homeNotice?.('衣服選單無法載入'));
   }
   // Activities of one tapped thing, run through the same paths as the bottom menu.
   function act([,kind,arg],item){
