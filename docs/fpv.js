@@ -5,6 +5,7 @@ import {TURN_SPEED} from './avatar_pivot.js';
 import {travelSpeed,transitions,seatApproach} from './life_transition.js';
 import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt,looking} from './owner_life.js';
+import {SERVE_SECONDS} from './life_brew_schedule.js';
 import {createWander} from './owner_wander.js';
 import {createAfterSet,lifeSteps} from './after_set.js';
 import {DAILY} from './life_daily.js';
@@ -1150,7 +1151,23 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     return false;
   }
 
+  // The ticket of a meal asked for: done when the dogs have eaten, given up when he is at something else.
+  let meal=null;
+  function mealWatch(){
+    if(!meal)return;
+    if(meal.state!=='running'){meal=null;return;}
+    const now=life.meal;
+    if(now==='eaten'){meal.done();meal=null;}
+    else if(now)meal.progress(now==='making'?'在廚房準備':'端過去給狗狗');
+    else{
+      const t=meal,over=life.pose?.fromKitchen&&life.pose.t>=SERVE_SECONDS-.2;
+      meal=null;
+      over?t.fail('狗狗沒有過來吃'):t.cancel();
+    }
+  }
+
   function update(dt) {
+    mealWatch();
     // Out on the street the walk owns the lens and its own figures. The household routine kept running
     // unseen, spent the frame and moved the camera under the walk. He is out, so he is not also at his desk.
     if (document.body?.classList?.contains('journey-active')) { life.cancel(); house.tick(0); avatar.hide(); return; }
@@ -1683,7 +1700,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         if(journey.phase!=='idle')return t.fail('主人正在外面，回家後再做');
         if(cardboard?.isActive())return t.fail('VR 觀看中，結束後再做家事');
         if(!life.ask(id))return t.fail('主人走不到那裡，請先移開通道上的東西');
-        t.done();
+        // The dogs' meal stays open until they have eaten; a newer command does not end it by itself.
+        if(id!=='feed'||!life.meal)return t.done();
+        t.supersede=()=>{};
+        t.stop=()=>{meal=null;if(life.meal)life.cancel();};
+        meal=t;
+        mealWatch();
       });
     },
     // Resume the timetable after an interrupted autonomous approach without creating an owner request.

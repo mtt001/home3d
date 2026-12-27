@@ -126,7 +126,7 @@ export function dogPet(step,ctx,ticket){
   const later=(f,ms=150)=>{timer=setTimeout(()=>{if(ticket.state==='running')f();},ms);};
   // Feeding and walks are never broken into.
   const phase=play.game?.phase,was=fpv.ownerActivity?.id;
-  if(was==='feed'||['supper','meal','full'].includes(phase))return ticket.fail('正在餵飯，吃完再摸');
+  if(was==='feed'||was==='bowls'||['supper','meal','full'].includes(phase))return ticket.fail('正在餵飯，吃完再摸');
   if(fpv.leashed||ctx.brain?.()?.guiding)return ticket.fail('正在散步，回家後再摸');
   // What he was doing (the iPad, the TV, a book) goes on afterwards; a stop or a new command does not.
   const resume=()=>{
@@ -394,9 +394,10 @@ export function dispatch(step,ctx){
     return fpv.runOwnerCommand(kind);
   }
   if(['sit','down','spin'].includes(kind))return command(label,label,t=>dogTrick(step,ctx,t),'dogTrick');
-  if(['brew','wash','balcony',...scenes].includes(kind)||kind==='meal'&&fpv.active&&fpv.playOwner&&!inLiving(fpv.playOwner)){
+  if(['brew','wash','balcony',...scenes].includes(kind)||kind==='meal'&&fpv.startScene&&fpv.active&&fpv.playOwner){
     if(!fpv.active)fpv.setActive(true,{avatar:true});
     if(!fpv.active)return explain(kind,label,'請先進入走動模式');
+    if(kind==='meal'&&play?.game?.phase)play.game.stop?.();   // a dog in a game would not come to eat
     return fpv.startScene(kind==='meal'?'feed':kind,kind==='meal'?'準備狗狗的飯':label);
   }
   if(kind==='romp')return command(label,label,t=>dogRomp(step,ctx,t),'dogTrick');
@@ -489,5 +490,6 @@ export function sequence(steps,run,later=setTimeout,parent){
     if(parent||index<steps.length)later(next,550);
   }
   next();
-  return Object.assign(()=>{index=steps.length;current?.cancel();},{ticket:current});
+  // A newer command takes over; a job that outlasts its command (the dogs' meal) says so itself.
+  return Object.assign(()=>{index=steps.length;current?.supersede?current.supersede():current?.cancel();},{ticket:current});
 }

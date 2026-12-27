@@ -45,7 +45,7 @@ export const STOW = 1.5;
 export const MEAL_SECONDS = 38.6;   // the last 3 s: he takes up the two dishes
 // Then he carries them to the feeding place (`feed` with fromKitchen). Its clock starts late in the
 // 14 s feed cycle, so the dogs' own timing (sit, then eat from 10.9) begins as the dishes are down.
-export const SERVE_FROM = 8.6, SERVE_SECONDS = 22;
+export const SERVE_FROM = 8.6, SERVE_SECONDS = 27;
 export const SERVE_STOW = 3;   // told to stop with the dishes in his hands: down with them, then up (s)
 const step = x => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
 /** How far he is down in the squat that sets the dishes on the floor, 0..1. */

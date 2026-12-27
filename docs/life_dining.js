@@ -9,7 +9,7 @@ const enabled = options.get('lifeDining') !== 'off';
 // for this tick, so a late arrival cannot erase earlier, missed bites.
 export function updateDining(pose, dogs) {
   if (!enabled || pose.id !== 'feed' || !pose.end || !Number.isFinite(pose.yaw)) return;
-  // Carried from the counter: each dish empties over four seconds of its own dog's eating.
+  // Carried from the counter: each dish empties over twelve seconds of its own dog's eating.
   if (pose.fromKitchen) {
     const meal = pose.dining ??= { time: pose.t, eaten: [0, 0] };
     const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw);
@@ -18,7 +18,7 @@ export function updateDining(pose, dogs) {
       const side = j ? 14 : -13;
       if (pose.t > 11.1 && dog?.state === 'eat' && !dog.speed &&
           Math.hypot(dog.x - pose.end.x - 38 * s - side * c, dog.y - pose.end.y + 38 * c - side * s) < 32)
-        meal.eaten[j] = Math.min(1, meal.eaten[j] + (pose.t - meal.time) / 4);
+        meal.eaten[j] = Math.min(1, meal.eaten[j] + (pose.t - meal.time) / 12);
     }
     meal.time = pose.t;
     return;

@@ -165,6 +165,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   const choreKey=row=>Math.floor((time()+(8-row[0])*3600000)/86400000)+row[1]+(row.asked?'@'+row[0]:'');
   const mealKey=row=>Math.floor((time()+(8-row[0])*3600000)/86400000)+'meal@'+row[0];
   const atMeal=()=>current?.id==='bowls'||current?.id==='feed'&&current.fromKitchen;
+  const eaten=()=>current?.fromKitchen&&last?.fromKitchen&&!!last.dining?.eaten.every(v=>v>=.99);
   // The counter work done: with the dishes in his hands he walks to the feeding place.
   function serve(){
     const next=begin('feed',{fromKitchen:true});
@@ -351,7 +352,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       if(id==='water')id='balcony';
       // A meal is one thing from the counter to the empty dishes: asked again, he carries on.
       if(choreograph&&(id==='feed'||id==='bowls')){
-        if(atMeal())return true;
+        if(atMeal()&&!eaten())return true;
         id='feed';
       }
       const rows=isDaily(id)?[[0,id,DAILY[id].label]]:storyDay.filter(row=>row[1]===id);
@@ -389,6 +390,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     get pose(){return fade>0||stay||last?.carryTime!=null?last:null;},
     get activity(){return current&&elapsed>0?current:null;},
     // On the way with the dishes: the dogs go ahead to the feeding place.
+    // The meal from the counter to the empty dishes: 'doing', 'eaten', or null when he is at something else.
+    get meal(){return atMeal()?eaten()?'eaten':current.fromKitchen?'serving':'making':null;},
     get serving(){return current?.fromKitchen&&last?.carry&&!(elapsed>0)?current:null;},
   get requested(){return !!asked||!!wander?.row?.asked;},
   get ate(){return fed!=null&&mealOf(time()).key===fed;},   // this meal is done

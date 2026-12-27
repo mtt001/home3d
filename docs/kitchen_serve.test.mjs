@@ -46,3 +46,15 @@ test('dog meal: the dishes ride level on his hands from the counter to the floor
   }
   for(const d of last)assert.ok(Math.abs(d.y+root.position.y)<.2,'on the floor');
 });
+
+test('dog meal: the words for feeding start at the counter from the living room too, and a newer command leaves the meal ticket to itself',async()=>{
+  const {dispatch,sequence}=await import('./nl_actions.js');
+  const {parse}=await import('./nl_grammar.js');
+  for(const text of ['餵狗','餵飯','準備狗狗的飯','兩隻狗吃飯'])assert.equal(parse(text).steps?.[0].kind,'meal',text);
+  const calls=[],fpv={active:true,playOwner:{x:0,y:0},startScene:id=>{calls.push(id);return {state:'running'};}};
+  dispatch(parse('餵狗').steps[0],{fpv,play:{runCommand:()=>assert.fail('the game supper, not the kitchen')},allowed:()=>true});
+  assert.deepEqual(calls,['feed']);
+  let kept=0,ended=0;
+  sequence([{}],()=>({state:'running',supersede:()=>kept++,cancel:()=>ended++}))();
+  assert.deepEqual([kept,ended],[1,0]);
+});

@@ -22,7 +22,7 @@ export const activities=[
   {group:'dogs',key:'search',icon:'🔍',zh:'找球球',en:'Find ball',text:'找球球'},
   {group:'dogs',key:'romp',icon:'🐾',zh:'去玩玩',en:'Play',text:'去玩玩'},
   {group:'dogs',key:'spin',icon:'🔄',zh:'轉一圈',en:'Spin',text:'轉一圈'},
-  {group:'dogs',key:'meal',icon:'🍚',zh:'餵飯',en:'Feed',text:'餵飯',scenes:['feed']}
+  {group:'dogs',key:'meal',icon:'🍚',zh:'餵飯',en:'Feed',text:'餵飯',scenes:['feed','bowls']}
 ];
 const titles={owner:['主人','Owner'],dogs:['瑪吉・莎拉','Dogs']};
 

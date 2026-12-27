@@ -16,7 +16,7 @@ test('every activity button sends words the typed command already understands',(
       assert.ok(parse(text).steps,text+' '+parse(text).error);
       assert.ok(understand(text).steps,text);
     }
-    for(const scene of a.scenes||[])assert.ok([...scenes,'tv','brew','coffee','balcony','feed'].includes(scene),scene);
+    for(const scene of a.scenes||[])assert.ok([...scenes,'tv','brew','coffee','balcony','feed','bowls'].includes(scene),scene);
   }
   assert.equal(parse('找球球').steps[0].dog,2,'both dogs unless one is named');
   assert.ok(!JSON.stringify(activities).includes('麻吉'));
