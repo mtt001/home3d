@@ -175,7 +175,8 @@ export function coffeeCorner(T, d = 60, register = true) {
     }
     const upTo=end=>g.children.slice(bowlStart,end).reduce((n,m)=>n+(m.geometry.index??m.geometry.attributes.position).count,0);
     const cut={chicken:upTo(from.chicken),kibble:upTo(from.kibble)};
-    part(bowlStart,'parked-'+key,['brew','coffee','bowls','serve']).userData.upTo=cut;
+    // Brewing leaves the dogs' dishes on the counter until they are actually carried.
+    part(bowlStart,'parked-'+key,['bowls','serve']).userData.upTo=cut;
   }
   mergeKitchen(T,g);g.add(dose,...parts);
   const cupFill=new T.Group();cupFill.name='parked-brew-cup-fill';
