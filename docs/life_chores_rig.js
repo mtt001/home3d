@@ -305,7 +305,10 @@ export function houseChores(T, k) {
     for (let i = 0; i < 2; i++) {
       const s = i ? -1 : 1, out = i ? spot3 : goal;
       chest(s, out);
-      to.set(peg.x + s * sx * Math.cos(yaw), peg.y - HANG.drop, peg.z - s * sx * Math.sin(yaw));
+      // Keep the hanger in front of his face while lifting it. The hands
+      // approach the peg again before the hook is released.
+      const clear = 1 - ramp(t, 2.45, 3);
+      to.set(peg.x + s * sx * Math.cos(yaw), peg.y - HANG.drop - 42 * clear, peg.z - s * sx * Math.sin(yaw) - 12 * clear);
       // Out first and then up: the cloth stays clear of his face.
       out.lerp(to, raised).z -= 9 * Math.sin(Math.PI * raised);
       out.lerp(local(to, -13 + s * 8, 17, 132), fetch);

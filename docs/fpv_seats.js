@@ -15,8 +15,11 @@ export function seatPose(item, originX = 0, originY = 0, from = null) {
     // The drawn plain chair has its back at local -Z, and its seat top 3 cm over half height.
     case 'chair': seatHeight = Math.min(46, Number(item.h) * .5) + 3; localYaw = Math.PI; break;
     case 'woodchair': seatHeight = 50.5; break;
-    case 'foldchair': seatHeight = 53.5; break;
-    case 'armchair': seatHeight = 47; arms = { half: w / 2 - 3, top: 64.5 }; break; // arm rests are 5 x 4 cm boards, top at 64 cm (index.html)
+    // The folding chair and the armchair are drawn with their backs at local -Z, like the plain chair.
+    case 'foldchair': seatHeight = 53.5; localYaw = Math.PI; break;
+    // It is deep: he sits towards the front edge, so his shins hang clear of the quilt. The rests end
+    // beside his hips there, so his hands lie on his thighs.
+    case 'armchair': seatHeight = 47; localYaw = Math.PI; lz = 15; break;
     case 'sofa': {
       seatHeight = Number(item.h) * .5; localYaw = Math.PI; lz = d * .08; // back at -Z
       const localFromX = from ? Math.cos(a)*(from.x-Number(item.x)) + Math.sin(a)*(from.y-Number(item.y)) : 0;

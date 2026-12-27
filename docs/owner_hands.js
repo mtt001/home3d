@@ -177,7 +177,7 @@ function thumbs(T,rigs){
   };
   const holds=Object.fromEntries(Object.entries(HOLDS).map(([id,h])=>[id,Object.fromEntries(Object.entries(h).map(([s,a])=>[s,V(a)]))]));
   // Without a time step (first frame, a cut) the thumb goes straight to its place.
-  return Object.assign((life,dt=0,cut=false)=>{
+  return Object.assign((life,dt=0,cut=false,juice=null)=>{
     const ease=dt>0&&!cut?1-Math.exp(-13*Math.min(dt,.1)):1;
     for(const r of rigs){
       m.identity();
@@ -194,6 +194,8 @@ function thumbs(T,rigs){
       goal.lerp(fist,smooth(1.02,1.40,curl)*smooth(.5,.9,knuckle));
       const hold=holds[life?.id]?.[r.left?'L':'R'];
       if(hold)goal.lerp(hold,Math.max(0,Math.min(1,life.weight||0)));
+      const fitted=life?.id==='juice'&&juice?.[r.left?0:1];
+      if(fitted)goal.lerp(fitted.at,fitted.k);
       if(r.goal)goal.copy(r.goal.lerp(goal,ease));else r.goal=goal.clone();
       // The saddle joint leads by half the way, at most 30 degrees.
       u.copy(TIP).sub(saddle).normalize();w.copy(goal).sub(saddle).normalize();

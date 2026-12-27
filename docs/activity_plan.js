@@ -8,7 +8,7 @@ import {sceneOf} from './life_house.js';
 export {MAX,split,read} from './activity_split.js';
 export const LINGER=150;   // seconds: what never ends by itself, when something follows
 // Scripted rounds of the household scenes (their poses repeat); anything not here runs LINGER.
-const ROUND={towel:7,wash:14,brew:44,fridge:14,brush:14,bowls:14,feed:22,balcony:20,coffee:40,cook:42,eat:40};
+const ROUND={towel:7,wash:14,brew:44,juice:52,fridge:14,brush:14,bowls:14,feed:22,balcony:20,coffee:40,cook:42,eat:40};
 const SETS=['workout','stretch','baduanjin','taichi','yoga','area'];
 /** Whether an after-set step (after_set.js) is left to the list: the list does it itself, or has more to do
  * after the set. 擦汗 is waited for; a drink or a dog called over would break off the list's next step. */
@@ -123,12 +123,12 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
           // A scripted round is counted on his own clock; the rest in minutes that pass for the viewer.
           it.seen=Math.max(it.seen,a.t||.001);it.there=(it.there||0)+dt;
           // A brew is only complete after its final placement, even as the last step.
-          const done=id==='brew'?it.seen>=ROUND.brew:
+          const done=id==='brew'||id==='juice'?it.seen>=ROUND[id]:
             final||(ROUND[id]?it.seen>=ROUND[id]:it.there>=Math.min(LINGER,lasts(id))+(lasts(id)<LINGER?30:0));
           if(done)settle('done');
         }else if(ctx.fpv.ownerScene!==id){
           // It left by itself (a glass of water), or somebody took him away from it.
-          const threshold=id==='brew'?ROUND.brew:Math.min(ROUND[id]??LINGER,lasts(id))-3;
+          const threshold=id==='brew'||id==='juice'?ROUND[id]:Math.min(ROUND[id]??LINGER,lasts(id))-3;
           if(it.seen>=threshold)settle('done');else interrupt();
         }else if(it.age>90&&!it.seen){ctx.fpv.stopOwner?.();settle('skip','主人走不到那裡');}
         return;

@@ -8,7 +8,6 @@
 
 import { BADUANJIN, DYNAMIC, formPose, formCue, isForm } from './avatar_forms.js';
 import { TAICHI, flowPose, flowCue, isFlow, flowsOn, YOGA, isYoga, yogaPose, yogaCue, yogaExit } from './avatar_flow.js';
-const {sin,cos,PI,min,max,abs,sqrt,ceil,asin,hypot,round,floor:fl}=Math;
 export { BADUANJIN, DYNAMIC, TAICHI, YOGA };
 export const TRANSITION = 0.7;
 // Seconds to come out of a slow set when it is stopped.
@@ -42,10 +41,10 @@ export const DIMS = {
 /** Ankle height at which a shoe pitched `toe` radians (toes down) just touches the floor with its toe tip (sole 6.3 cm below the ankle, tip 19 cm ahead). */
 // Below zero the heel, not the forefoot, is the centre of support.
 // Fit to the rounded heel of the two in-game shoes up to 0.32 rad.
-export const footU = (toe) => toe < 0 ? 4.75 + 1.65 * toe * toe : 6.3 * cos(toe) + 19 * sin(toe) - 1.55;
-const clamp = (v, lo, hi) => max(lo, min(hi, v));
+export const footU = (toe) => toe < 0 ? 4.75 + 1.65 * toe * toe : 6.3 * Math.cos(toe) + 19 * Math.sin(toe) - 1.55;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
-const cosine = (p) => 0.5 - 0.5 * cos(2 * PI * p);   // 0 at the top of a rep, 1 at the bottom
+const cosine = (p) => 0.5 - 0.5 * Math.cos(2 * Math.PI * p);   // 0 at the top of a rep, 1 at the bottom
 const mix = (a, b, k) => a + (b - a) * k;
 
 // Per hand, beyond where it is: `turn` 0..1 applies the finger direction (ds, df, du) and palm normal (ns, nf, nu),
@@ -114,7 +113,7 @@ function stand(o) {
 export const standPose = () => stand(makePose());
 
 // Shoulder midpoint for a pelvis and trunk lean.
-const shoulderOf = (o, out) => { out.f = o.pf + DIMS.torso * sin(o.trunk); out.u = o.pu + DIMS.torso * cos(o.trunk); return out; };
+const shoulderOf = (o, out) => { out.f = o.pf + DIMS.torso * Math.sin(o.trunk); out.u = o.pu + DIMS.torso * Math.cos(o.trunk); return out; };
 const sh = { f: 0, u: 0 };
 
 function squat(o, p) {
@@ -144,7 +143,7 @@ function squat(o, p) {
 
 // Straight line ankle - hip - shoulder at shoulder height `S`; hands planted on the floor under the top-of-rep shoulders.
 const LINE = DIMS.leg + DIMS.torso;
-const PLANK_TOE = 1.0, PLANK_ANKLE = 6.3 * cos(PLANK_TOE) + 19 * sin(PLANK_TOE) - 1.55;
+const PLANK_TOE = 1.0, PLANK_ANKLE = 6.3 * Math.cos(PLANK_TOE) + 19 * Math.sin(PLANK_TOE) - 1.55;
 // The loaded forearms sit under the shoulders. Allow the shoulders
 // to travel a little forward as the elbows fold back along the ribs.
 const TOP_S = DIMS.palmU + DIMS.arm * .954;
@@ -152,13 +151,13 @@ const PALM_S = DIMS.shoulderS + 6.4;
 // Rock forward from the toes as the upper arms move behind the palms.
 // Set the toe anchor at entry so neither endpoint slides during a rep.
 const PLANK_FOOT_F = DIMS.feetF + 7.5;
-const PLANK_HAND_F = PLANK_FOOT_F + sqrt(LINE ** 2 - (TOP_S - PLANK_ANKLE) ** 2) - 11;
+const PLANK_HAND_F = PLANK_FOOT_F + Math.sqrt(LINE ** 2 - (TOP_S - PLANK_ANKLE) ** 2) - 11;
 function lineAt(o, S) {
   stand(o);
-  const alpha = asin(clamp((S - PLANK_ANKLE) / LINE, -0.3, 0.9));
+  const alpha = Math.asin(clamp((S - PLANK_ANKLE) / LINE, -0.3, 0.9));
   const ankleF = PLANK_FOOT_F;
-  o.trunk = PI / 2 - alpha;
-  o.pf = ankleF + DIMS.leg * cos(alpha); o.pu = PLANK_ANKLE + DIMS.leg * sin(alpha);
+  o.trunk = Math.PI / 2 - alpha;
+  o.pf = ankleF + DIMS.leg * Math.cos(alpha); o.pu = PLANK_ANKLE + DIMS.leg * Math.sin(alpha);
   // Once both palms support the body, keep the neck in the trunk
   // line. Reserve a small forward glance without lifting the chin.
   o.headUp = .055; o.kneeOut = 0;
@@ -171,7 +170,7 @@ function lineAt(o, S) {
   return o;
 }
 function pushup(o, p) { return lineAt(o, TOP_S - 22 * cosine(p)); }
-function plank(o, t) { return lineAt(o, TOP_S - 0.35 * (0.5 - 0.5 * cos(t * 1.3))); }
+function plank(o, t) { return lineAt(o, TOP_S - 0.35 * (0.5 - 0.5 * Math.cos(t * 1.3))); }
 
 function jacks(o, p) {
   stand(o);
@@ -186,10 +185,10 @@ function jacks(o, p) {
   const hop = .5 * 981 * air * air * flight * (1 - flight);
   // Match the pelvis velocity on both sides of take-off / touchdown.
   // The shoe stops on contact while knees and hips continue to flex.
-  const support = clamp(min(t, .5 - t) / start, 0, 1);
+  const support = clamp(Math.min(t, .5 - t) / start, 0, 1);
   const load = 1 - sm(support);
   const catchDepth = 4.2 * load + .5 * 981 * air * start * support ** 2 * (1 - support);
-  const stretch = 1.5 * sin(PI * flight) ** 2;
+  const stretch = 1.5 * Math.sin(Math.PI * flight) ** 2;
   o.pu = DIMS.hipU - .6 + hop + stretch - 4.2 * spread - catchDepth;
   o.pf = DIMS.hipF - 2.2 * load;
   o.trunk = .095 * load; o.headUp = .06 * load;
@@ -199,8 +198,8 @@ function jacks(o, p) {
     const f = o.feet[i], h = o.hands[i];
     f.s = SIDE[i] * mix(10, 36, spread); f.u = DIMS.ankle + hop;
     // the arm swings through the frontal plane from hanging to overhead
-    const a = open * PI * 0.97, r = DIMS.arm * 0.97;
-    h.s = SIDE[i] * (DIMS.shoulderS + r * sin(a)); h.u = sh.u - r * cos(a); h.f = sh.f + 1;
+    const a = open * Math.PI * 0.97, r = DIMS.arm * 0.97;
+    h.s = SIDE[i] * (DIMS.shoulderS + r * Math.sin(a)); h.u = sh.u - r * Math.cos(a); h.f = sh.f + 1;
   }
   return o;
 }
@@ -210,7 +209,7 @@ function jacks(o, p) {
 function plantToe(foot, toe) {
   foot.toe = toe;
   foot.u = footU(toe);
-  foot.f = DIMS.feetF + 19 * (1 - cos(toe)) + 6.3 * sin(toe);
+  foot.f = DIMS.feetF + 19 * (1 - Math.cos(toe)) + 6.3 * Math.sin(toe);
 }
 
 // A real split stance (owner 12/21): ~82 cm stride, the rear heel high on the
@@ -221,9 +220,9 @@ function lunge(o, p, front) {
   const rear = 1 - front;
   // Transfer onto the trail leg before stepping out. Settle over the
   // planted front foot, then reverse that sequence to step back.
-  const clock = min(p, 1 - p);
+  const clock = Math.min(p, 1 - p);
   const step = sm((clock - .035) / .245);
-  const lift = sin(PI * step);
+  const lift = Math.sin(Math.PI * step);
   const depth = sm((clock - .25) / .22);
   const stride = .68 * step + .32 * depth;
   o.pf = DIMS.hipF + (STEP - FRONT_HIP) * stride;
@@ -250,15 +249,15 @@ function rest(o, t, total) {
   stand(o);
   // Raise the arms around the shoulders. The straight chord from hip
   // to overhead passed directly through the shoulder joint at mid-lift.
-  const up = sm(min(t, total - t) / 1.6);
-  const angle = 2.98 * up, reach = sin(angle);
+  const up = sm(Math.min(t, total - t) / 1.6);
+  const angle = 2.98 * up, reach = Math.sin(angle);
   o.trunk = -.045 * up; o.headUp = .055 * up;
   shoulderOf(o, sh);
   for (let i = 0; i < 2; i++) {
     const h = o.hands[i];
     h.s += SIDE[i] * (7 * reach - 4.1 * up);
     h.f = sh.f + 49.5 * reach + (DIMS.handHang.f - DIMS.hipF) * (1 - up);
-    h.u = sh.u - 51.2 * cos(angle) - 2.3 * (1 - up) + 2.7 * reach + .6 * sin(t * 1.55) * up;
+    h.u = sh.u - 51.2 * Math.cos(angle) - 2.3 * (1 - up) + 2.7 * reach + .6 * Math.sin(t * 1.55) * up;
   }
   return o;
 }
@@ -326,7 +325,7 @@ export function workoutPulse(state, move) {
   const rate=state.playback?.rate || 1;
   const interval=(move.repTime ? move.repTime/2 : 1)/rate;
   const total=60/interval, seconds=state.seconds/rate;
-  return {program:'jog',active:true,seconds,total,count:fl(seconds/interval+1e-9)};
+  return {program:'jog',active:true,seconds,total,count:Math.floor(seconds/interval+1e-9)};
 }
 const areaOf=plan=>Object.keys(AREAS).find(key=>AREAS[key].moves===plan)??null;
 const isCalm=plan=>plan===BADUANJIN||plan===DYNAMIC||plan===TAICHI||plan===YOGA;
@@ -344,17 +343,17 @@ function jog(o,t){
   stand(o);
   // Keep the landing clock exact. Weight passes through centre on each
   // beat, then follows a smooth arc over the opposite, supporting shoe.
-  const beat=beatAt(t), phase=beat%1, stride=PI*beat;
-  const swing=fl(beat)%2;
-  const rise=sin(PI*phase)**2;
-  const breath=sin(t*1.85);
-  const back=sin(stride-.24);
+  const beat=beatAt(t), phase=beat%1, stride=Math.PI*beat;
+  const swing=Math.floor(beat)%2;
+  const rise=Math.sin(Math.PI*phase)**2;
+  const breath=Math.sin(t*1.85);
+  const back=Math.sin(stride-.24);
   o.run=1;
   // Soft supporting knee; the planted ball of the foot does not move.
   o.pu+=1.30-DIMS.rise-1.7*rise;
   // Hips over the toes: lean from the ankles.
   o.pf+=4.2;
-  o.shift=-2.35*sin(stride);
+  o.shift=-2.35*Math.sin(stride);
   o.trunk=.085+.003*rise;
   o.kneeOut=.035;
   shoulderOf(o,sh);
@@ -366,14 +365,14 @@ function jog(o,t){
       // Heel first, under the hip, down on the beat. Never slide the grounded shoe.
       foot.toe=.34*rise*(1.13-phase);
       foot.u=footU(foot.toe)+5*rise;
-      foot.f-=(5+4*sin(2*PI*phase))*rise;
+      foot.f-=(5+4*Math.sin(2*Math.PI*phase))*rise;
     }
     // Arc about the shoulder, with the opposite knee; elbows drawn back past the ribs.
     const swingArm=-SIDE[i]*(.42+.015*breath)*back, arc=swingArm-.46;
-    const fore=arc+.33+.045*SIDE[i]*cos(stride-.24);
+    const fore=arc+.33+.045*SIDE[i]*Math.cos(stride-.24);
     hand.s=SIDE[i]*(18.8-4.9*swingArm)+o.shift*.7;
-    hand.f=sh.f+25.5*sin(arc)+28.1*cos(fore);
-    hand.u=sh.u-25.5*cos(arc)+28.1*sin(fore)+.48*breath;
+    hand.f=sh.f+25.5*Math.sin(arc)+28.1*Math.cos(fore);
+    hand.u=sh.u-25.5*Math.cos(arc)+28.1*Math.sin(fore)+.48*breath;
   }
   return o;
 }
@@ -437,10 +436,10 @@ function stretchPhase(move,t){
   const duration=move.seconds/(move.paired?2:1);
   const side=move.paired&&t>=duration?1:0;
   const elapsed=t-side*duration;
-  return {side,elapsed,remaining:duration-elapsed,left:ceil(duration-elapsed),edge:min(elapsed,duration-elapsed)};
+  return {side,elapsed,remaining:duration-elapsed,left:Math.ceil(duration-elapsed),edge:Math.min(elapsed,duration-elapsed)};
 }
 function tricepsArc(o,clock,breath) {
-  const side=clock<0?1:0, sign=SIDE[side], edge=abs(clock);
+  const side=clock<0?1:0, sign=SIDE[side], edge=Math.abs(clock);
   o.armArc=clock;
   function setHand(i,s,f,u){
     const h=o.hands[i];
@@ -450,16 +449,16 @@ function tricepsArc(o,clock,breath) {
   // other forearm over to meet it. Run the arc backwards on release.
   const lift=sm(edge/1.62), bend=sm((edge-1.56)/1.32);
   const assist=sm((edge-1.68)/1.44);
-  const a=lift*PI;
-  const z=10+48*sin(a), high=DIMS.handHang.u+51*(1-cos(a));
+  const a=lift*Math.PI;
+  const z=10+48*Math.sin(a), high=DIMS.handHang.u+51*(1-Math.cos(a));
   const arc=bend*2.45;
   o.overhead=sm((edge-1.32)/.62);
-  setHand(side,sign*(22.3+9*sin(a)-10*bend),
-    z-22*sin(arc)-12*bend,high+25*(cos(arc)-1)+breath*bend);
+  setHand(side,sign*(22.3+9*Math.sin(a)-10*bend),
+    z-22*Math.sin(arc)-12*bend,high+25*(Math.cos(arc)-1)+breath*bend);
   // The other hand goes over the top of the head and takes the elbow
   // from behind, so its forearm never crosses the face.
-  setHand(1-side,-sign*(22.3+10*sin(a)-37.1*assist),
-    z-14.5*assist-16*sin(PI*assist),high-22.9*assist+breath*assist);
+  setHand(1-side,-sign*(22.3+10*Math.sin(a)-37.1*assist),
+    z-14.5*assist-16*Math.sin(Math.PI*assist),high-22.9*assist+breath*assist);
 }
 function mobility(o,move,t){
   stand(o);
@@ -469,7 +468,7 @@ function mobility(o,move,t){
     const h=o.hands[i];
     h.s=mix(h.s,s,w);h.f=mix(h.f,f,w);h.u=mix(h.u,u,w);
   };
-  const breath=.72*sin((t-side*move.seconds/2)*1.55);
+  const breath=.72*Math.sin((t-side*move.seconds/2)*1.55);
   if(move.id==='reach'||move.id==='sideReach'){
     // Raise the arms before bending from the waist. Move the hips
     // slightly away from the bend, keeping both hip sockets level.
@@ -486,9 +485,9 @@ function mobility(o,move,t){
       }
       // The extended hand follows the trunk and lengthens away from
       // the shoulders, not towards a fixed point above the head.
-      const spread=SIDE[i]*(22.3+10*sin(angle)-4*k);
-      const high=DIMS.handHang.u+54*(1-cos(angle))+.3*breath*k;
-      hand(i,spread-33*sign*bend,10+51*sin(angle),high-1.85*bend,1);
+      const spread=SIDE[i]*(22.3+10*Math.sin(angle)-4*k);
+      const high=DIMS.handHang.u+54*(1-Math.cos(angle))+.3*breath*k;
+      hand(i,spread-33*sign*bend,10+51*Math.sin(angle),high-1.85*bend,1);
     }
   }else if(move.id==='upperBack'){
     // Bring the hands together in front of the sternum before reaching.
@@ -505,7 +504,7 @@ function mobility(o,move,t){
       h.ns=-SIDE[i];h.nf=0;h.nu=0;
     }
   }else if(move.id==='triceps'){
-    tricepsArc(o,sign*min(3.12,edge),breath);
+    tricepsArc(o,sign*Math.min(3.12,edge),breath);
   }else if(move.id==='adductor'){
     // Widen the stance in two separate steps, lower over the bent
     // knee with both heels down, then stand before bringing the feet in.
@@ -515,9 +514,9 @@ function mobility(o,move,t){
     for(let i=0;i<2;i++){
       const step=i===side?first:second;
       o.feet[i].s+=SIDE[i]*24*step;
-      o.feet[i].u+=10.5*sin(PI*step);
+      o.feet[i].u+=10.5*Math.sin(Math.PI*step);
     }
-    o.shift=sign*(-4*sin(PI*first)+5*sin(PI*second)-14*sink);
+    o.shift=sign*(-4*Math.sin(Math.PI*first)+5*Math.sin(Math.PI*second)-14*sink);
     o.pu-=DIMS.rise*first+3.8*wide+5.6*sink;
     o.pf-=7*sink;
     o.trunk=.22*sink;o.headUp=.14*sink;o.kneeOut=.41;
@@ -532,9 +531,9 @@ function mobility(o,move,t){
     // heel over a fixed toe before transferring the hips forward.
     const step=sm((edge-.17)/1.12), settle=sm((edge-1.28)/1.46);
     const lead=o.feet[1-side];
-    lead.f+=70*step;lead.u+=11*sin(PI*step);
+    lead.f+=70*step;lead.u+=11*Math.sin(Math.PI*step);
     plantToe(o.feet[side],.275*step+.225*settle);
-    o.shift=sign*5*sin(PI*step);
+    o.shift=sign*5*Math.sin(Math.PI*step);
     o.pf+=35*step+15.5*settle;
     o.pu-=(7+DIMS.rise)*step+.35*settle;
     o.trunk=.04*step-.035*settle;o.headUp=.02*step;
@@ -561,7 +560,7 @@ function mobility(o,move,t){
     // Rotate from the hips, preserving the slight knee bend rather
     // than lowering into a squat. Let gravity take the hands down.
     o.trunk=1.02*k;o.headUp=.095*k;o.pf-=15*k;
-    o.pu=sqrt((DIMS.hipU-DIMS.ankle-(DIMS.rise-.55)*k)**2-(15*k)**2)+DIMS.ankle;
+    o.pu=Math.sqrt((DIMS.hipU-DIMS.ankle-(DIMS.rise-.55)*k)**2-(15*k)**2)+DIMS.ankle;
     shoulderOf(o,sh);
     for(let i=0;i<2;i++)hand(i,SIDE[i]*19,sh.f-8,sh.u-53+breath*.35,k);
   }else if(move.id==='calf'){
@@ -569,13 +568,13 @@ function mobility(o,move,t){
     // heel lands. Keep a soft extension on the back leg throughout.
     const step=sm(edge/1.24),shift=sm((edge-1.24)/1.38);
     const foot=o.feet[1-side];
-    foot.f+=52*step;foot.u+=11*sin(PI*step);
+    foot.f+=52*step;foot.u+=11*Math.sin(Math.PI*step);
     const travel=26*step+9*shift;
-    o.shift=sign*3.5*sin(PI*step);
+    o.shift=sign*3.5*Math.sin(Math.PI*step);
     o.pf+=travel;
     // 1.5 cm of extra length lets the back knee open: a calf stretch
     // needs that leg straight, with its heel down.
-    o.pu=DIMS.ankle+sqrt((DIMS.hipU-DIMS.ankle+(1.5-DIMS.rise)*step)**2-travel**2);
+    o.pu=DIMS.ankle+Math.sqrt((DIMS.hipU-DIMS.ankle+(1.5-DIMS.rise)*step)**2-travel**2);
     o.trunk=.26*shift;o.headUp=.12*shift;
     for(let i=0;i<2;i++)hand(i,SIDE[i]*18,o.pf+8,o.pu+13+breath*.4,sm(edge/1.24));
   }
@@ -593,8 +592,8 @@ function warmPose(o,move,t) {
   // meet the floor on beat 450. The exercise timer stays in real seconds.
   const ease=cooling ? sm(t/duration) : 0;
   if (cooling) t*=1+4/15*(1-t/duration);
-  const rep=min(reps-1,fl(t/repTime)), p=t/repTime-rep;
-  const edge=min(t,duration-t);
+  const rep=Math.min(reps-1,Math.floor(t/repTime)), p=t/repTime-rep;
+  const edge=Math.min(t,duration-t);
   const fade=sm(edge/.64);
   if(id==='kneeBend'){
     const down=sm(p/.48)*sm((1-p)/.46);
@@ -604,9 +603,9 @@ function warmPose(o,move,t) {
     const lift=sm(edge/1.25), angle=1.48*lift;
     for(let i=0;i<2;i++){
       const h=o.hands[i];
-      h.f=mix(h.f,sh.f+50*sin(angle),sm(lift*3));
+      h.f=mix(h.f,sh.f+50*Math.sin(angle),sm(lift*3));
       h.s=mix(h.s,SIDE[i]*16.5,lift);
-      h.u=mix(h.u,sh.u-51*cos(angle),sm(lift*3));
+      h.u=mix(h.u,sh.u-51*Math.cos(angle),sm(lift*3));
     }
     return o;
   }
@@ -618,15 +617,15 @@ function warmPose(o,move,t) {
     const first = rep%5 === 0, last = rep%5 === 4;
     const turn = first && p < .5 ? p - p*(1-2*p)**3
       : last && p > .5 ? p + (1-p)*(2*p-1)**3 : p;
-    const angle = 2*PI*turn;
-    o.shrug=(1-cos(angle))*2.24;
-    o.protract=(rep%10<5?-1:1)*4.45*sin(angle);
+    const angle = 2*Math.PI*turn;
+    o.shrug=(1-Math.cos(angle))*2.24;
+    o.protract=(rep%10<5?-1:1)*4.45*Math.sin(angle);
     // Keep a gentle chin tuck for the whole set, not a bob per step.
     o.headUp=-.056*fade;
   }
   const rolls=id==='shoulderRoll', dig=id==='heelDig', tap=id==='kneeTouch';
-  const beat=rolls?t/.75:t/repTime, side=fl(beat)%2;
-  const phase=beat%1, sign=SIDE[side], rising=sin(phase*PI)**2;
+  const beat=rolls?t/.75:t/repTime, side=Math.floor(beat)%2;
+  const phase=beat%1, sign=SIDE[side], rising=Math.sin(phase*Math.PI)**2;
   const drive=dig?sm(phase/.38)*sm((1-phase)/.38):rising;
   const foot=o.feet[side];
   o.shift=-sign*(tap?11:dig?8:7.2)*drive;
@@ -639,7 +638,7 @@ function warmPose(o,move,t) {
     // quiet contact while the toe remains up and the opposite arm extends.
     foot.toe=-.32*drive;
     foot.f+=27*drive;
-    foot.u=footU(foot.toe)+7*sin(PI*drive);
+    foot.u=footU(foot.toe)+7*Math.sin(Math.PI*drive);
   }else{
     const amplitude=rolls?6:tap?34:cooling?mix(12,5,ease):8+5*sm(t/60);
     foot.u+=amplitude*drive;
@@ -652,24 +651,24 @@ function warmPose(o,move,t) {
     if(rolls){
       h.u+=o.shrug-.8*drive;
       h.s+=o.shift;
-      h.f+=o.protract-4*limb*sin(PI*beat)*fade;
+      h.f+=o.protract-4*limb*Math.sin(Math.PI*beat)*fade;
     }else if(tap){
       const meet=i!==side;
       h.s+=o.shift*.6;
       h.s=mix(h.s,meet?-sign*6:limb*28,drive);
       h.f=mix(h.f,meet?29:-10,drive);
       h.u=mix(h.u,meet?99.4:86,drive);
-      if(meet)h.u+=8*sin(drive*PI);
+      if(meet)h.u+=8*Math.sin(drive*Math.PI);
     }else if(dig){
       const reach=i!==side;
       h.s+=o.shift;
       h.f=mix(h.f,sh.f+(reach?49:13),drive);
       h.u=mix(h.u,sh.u-(reach?8:24),drive);
     }else{
-      const arm=-limb*(.39-.19*ease)*sin(PI*beat-.16);
+      const arm=-limb*(.39-.19*ease)*Math.sin(Math.PI*beat-.16);
       h.s=mix(h.s,limb*20+o.shift*.8,fade);
-      h.f=mix(h.f,sh.f+24*sin(arm)+27*cos(arm-.23),fade);
-      h.u=mix(h.u,sh.u-26*cos(arm)+28*sin(arm-.23),fade);
+      h.f=mix(h.f,sh.f+24*Math.sin(arm)+27*Math.cos(arm-.23),fade);
+      h.u=mix(h.u,sh.u-26*Math.cos(arm)+28*Math.sin(arm-.23),fade);
     }
   }
   o.run = rolls ? 0 : tap ? .5*drive : fade*.88;
@@ -677,16 +676,16 @@ function warmPose(o,move,t) {
 }
 
 function warmLabel(move, t) {
-  const n=min(move.reps-1,fl(t/move.repTime));
+  const n=Math.min(move.reps-1,Math.floor(t/move.repTime));
   const direction=n%2?'右':'左';
   let label,tip,side='',count=n+1,total=move.reps;
   if(move.id==='warmMarch'){
-    count=max(1,180-fl(t));total=180;
-    tip=['輕鬆踏步，腳步放小','抬左腳時擺右臂','腰背立直，肩膀放鬆','穩穩落地，左右交替'][fl(t/12)%4];
+    count=Math.max(1,180-Math.floor(t));total=180;
+    tip=['輕鬆踏步，腳步放小','抬左腳時擺右臂','腰背立直，肩膀放鬆','穩穩落地，左右交替'][Math.floor(t/12)%4];
     label=move.name+'・還有 '+count+' 秒';
   }else if(move.id==='shoulderRoll'){
     count=n%5+1;total=5;side=n%10<5?'向前':'向後';
-    tip='第 '+(1+fl(n/10))+' 組，雙臂放鬆';
+    tip='第 '+(1+Math.floor(n/10))+' 組，雙臂放鬆';
   }else if(move.id==='kneeBend'){
     tip=t%3<1.5?'雙手前伸，輕屈雙膝':'回到站姿，手臂平舉';
     if(t>28.8)tip='站直，放鬆雙臂';
@@ -713,8 +712,8 @@ function conditioning(o,id,p,side,edge){
     for(let i=0;i<2;i++){
       const h=o.hands[i],arc=(i===side?-.4:.55)*k;
       h.s=mix(h.s,SIDE[i]*19+o.shift*.7,fade);
-      h.f=mix(h.f,sh.f+25.5*sin(arc)+28.1*cos(arc),fade);
-      h.u=mix(h.u,sh.u-25.5*cos(arc)+28.1*sin(arc),fade);
+      h.f=mix(h.f,sh.f+25.5*Math.sin(arc)+28.1*Math.cos(arc),fade);
+      h.u=mix(h.u,sh.u-25.5*Math.cos(arc)+28.1*Math.sin(arc),fade);
     }
   }else{
     const toe=.39*k;
@@ -729,12 +728,12 @@ function conditioning(o,id,p,side,edge){
 /** The pose of `move` (an entry of ROUTINE) `t` seconds into it. `rep` is the 0-based rep the time falls in. */
 function baseMovePose(out, move, t) {
   const p = move.repTime ? (t / move.repTime) % 1 : 0;
-  const rep = move.repTime ? min(move.reps - 1, fl(t / move.repTime)) : 0;
+  const rep = move.repTime ? Math.min(move.reps - 1, Math.floor(t / move.repTime)) : 0;
   switch (move.id) {
     case 'warmMarch': case 'easeMarch': case 'heelDig': case 'kneeTouch': case 'shoulderRoll': case 'kneeBend':
       return warmPose(out,move,t);
     case 'jog': return jog(out,t);
-    case 'march': case 'heelRaise': return conditioning(out,move.id,p,rep%2,max(0,min(t,move.reps*move.repTime-t)));
+    case 'march': case 'heelRaise': return conditioning(out,move.id,p,rep%2,Math.max(0,Math.min(t,move.reps*move.repTime-t)));
     case 'upperBack': case 'triceps': case 'adductor': case 'hipFront':
     case 'reach': case 'sideReach': case 'shoulder': case 'chest': case 'hinge': case 'calf':
       return mobility(out,move,t);
@@ -757,15 +756,15 @@ export function movePose(out, move, t) {
   const pose = baseMovePose(out, move, t);
   if (crossingForms.has(move.id)) {
     for (const [i, hand] of pose.hands.entries()) {
-      const level = clamp((hand.u - pose.pu) / (DIMS.torso * cos(pose.trunk) || 1), 0, 1);
-      const chestF = pose.pf + DIMS.torso * sin(pose.trunk) * level;
-      const middle = 1 - sm((abs(hand.s - pose.shift) - 12) / 15);
+      const level = clamp((hand.u - pose.pu) / (DIMS.torso * Math.cos(pose.trunk) || 1), 0, 1);
+      const chestF = pose.pf + DIMS.torso * Math.sin(pose.trunk) * level;
+      const middle = 1 - sm((Math.abs(hand.s - pose.shift) - 12) / 15);
       const height = sm((hand.u - pose.pu + 5) / 14) * (1 - sm((hand.u - pose.pu - 51) / 14));
-      const clearance = max(0, chestF + 15 - hand.f);
+      const clearance = Math.max(0, chestF + 15 - hand.f);
       // Neighbouring forms share a keyframe. Ease in and out at that
       // boundary, and let the wrist follow the redirected forearm.
       const flow=isFlow(move.id);
-      const fade=flow ? sm(min(t,move.seconds-t)/.9) : 1;
+      const fade=flow ? sm(Math.min(t,move.seconds-t)/.9) : 1;
       const offset=clearance * middle * height * fade;
       hand.f += offset;
       if(flow)hand.turn *= 1-.5*middle*height*fade;
@@ -787,7 +786,7 @@ export function movePose(out, move, t) {
     // and the clearance fades as the hands separate.
     const phase=(t/move.repTime)%1;
     const cross=sm((phase-.015)/.12)*(1-sm((phase-.82)/.16));
-    pose.hands[fl(t/move.repTime)%2].f+=18*cross;
+    pose.hands[Math.floor(t/move.repTime)%2].f+=18*cross;
   }
   return pose;
 }
@@ -798,7 +797,7 @@ export const moveLength = (move) => move.seconds ?? move.reps * move.repTime;
 // Measurements are in the same local frame as lineAt(), not mesh offsets.
 const READY = .84, FOLD = 1.98, PLANT = .44, OUT = FOLD + 5 * PLANT;
 const topPlank = lineAt(makePose(), TOP_S);
-const toeReach = toe => 19*cos(toe) - 6.3*sin(toe);
+const toeReach = toe => 19*Math.cos(toe) - 6.3*Math.sin(toe);
 const toeAnchor = PLANK_FOOT_F + toeReach(PLANK_TOE);
 const narrowF = toeAnchor - toeReach(0);
 const track = {
@@ -828,7 +827,7 @@ function walkoutPose(o, t, stance) {
     o.pu -= 3*shift;
     o.trunk = .09*shift;
     for (let i=0; i<2; i++) {
-      const step = sm(k*2-i), lift = sin(PI * step);
+      const step = sm(k*2-i), lift = Math.sin(Math.PI * step);
       const f = o.feet[i];
       f.s = mix(f.s,SIDE[i]*9,step);
       f.f = mix(f.f,narrowF,step);
@@ -846,10 +845,10 @@ function walkoutPose(o, t, stance) {
     o.trunk = mix(.09,track.tilt[0],k);
     o.headUp = .32*k;
     shoulderOf(o,sh);
-    const finalU = track.height[0]+DIMS.torso*cos(track.tilt[0]);
-    const finalF = track.forward[0]+DIMS.torso*sin(track.tilt[0]);
-    const offset = DIMS.handHang.f - stance.pf + 4 - DIMS.torso*sin(.09);
-    const reach = DIMS.hipU + DIMS.torso*cos(.09) - DIMS.handHang.u;
+    const finalU = track.height[0]+DIMS.torso*Math.cos(track.tilt[0]);
+    const finalF = track.forward[0]+DIMS.torso*Math.sin(track.tilt[0]);
+    const offset = DIMS.handHang.f - stance.pf + 4 - DIMS.torso*Math.sin(.09);
+    const reach = DIMS.hipU + DIMS.torso*Math.cos(.09) - DIMS.handHang.u;
     for (let i=0; i<2; i++) {
       const h=o.hands[i], f=o.feet[i];
       f.s=SIDE[i]*9; f.f=narrowF;
@@ -861,7 +860,7 @@ function walkoutPose(o, t, stance) {
     }
     return o;
   }
-  const stride = (t-FOLD)/PLANT, phase = min(4, fl(stride)), k = stride-phase;
+  const stride = (t-FOLD)/PLANT, phase = Math.min(4, Math.floor(stride)), k = stride-phase;
   o.pf=trackAt(track.forward,phase,k);
   o.pu=trackAt(track.height,phase,k);
   o.trunk=trackAt(track.tilt,phase,k);
@@ -891,7 +890,7 @@ function transferPose(out, a, b, t) {
     const h = a.hands[i], g = b.hands[i];
     const high = sm((h.u - a.pu - DIMS.torso - 12) / 30);
     if (high && g.u < b.pu + DIMS.torso) {
-      const arc = high * sin(PI * t);
+      const arc = high * Math.sin(Math.PI * t);
       const outside = SIDE[i] * (DIMS.shoulderS + 42);
       out.hands[i].s += (outside - (h.s + g.s) * .5) * arc;
       out.hands[i].f += 8 * arc;
@@ -907,8 +906,8 @@ function changeStance(from, to, seconds) {
   const steps = from.feet.map((foot, i) => {
     const goal = to.feet[i];
     const floor = footU(foot.toe);
-    const travel = hypot(foot.s - goal.s, stanceToe(foot) - stanceToe(goal));
-    const lifted = max(0, foot.u - floor);
+    const travel = Math.hypot(foot.s - goal.s, stanceToe(foot) - stanceToe(goal));
+    const lifted = Math.max(0, foot.u - floor);
     const span = travel > .08 || lifted > .08
       ? .21 + travel / 175 + lifted / 195 : 0;
     return { i, travel, lifted, span };
@@ -919,7 +918,7 @@ function changeStance(from, to, seconds) {
       steps[0].lifted <= .08 && steps[1].travel > steps[0].travel) steps.reverse();
   const total = steps[0].span + steps[1].span;
   if (!total && !from.feet.some(f => f.toe > .01)) return null;
-  const duration = max(seconds, total + .13);
+  const duration = Math.max(seconds, total + .13);
   function sample(out, time) {
     const t = clamp(time / duration, 0, 1);
     if (!t) return copyPose(out, from);
@@ -930,17 +929,17 @@ function changeStance(from, to, seconds) {
     for (const { i, span, travel, lifted } of steps) {
       const a = from.feet[i], b = to.feet[i], f = out.feet[i];
       const phase = span ? clamp((total*t - start) / span, 0, 1) : 0;
-      const arc = span ? sin(PI * sm(phase)) : 0;
+      const arc = span ? Math.sin(Math.PI * sm(phase)) : 0;
       const step = span ? sm((phase - .08) / .84) : k;
       // Lift before travelling. While a shoe supports the body only its
       // heel may move, with the toe tip pinned in both horizontal axes.
       f.s = mix(a.s, b.s, step);
       f.toe = mix(a.toe, b.toe, k);
       f.f = mix(stanceToe(a), stanceToe(b), step) - toeReach(f.toe);
-      const rise = min(11, 3.4 + travel * .125);
+      const rise = Math.min(11, 3.4 + travel * .125);
       f.u = footU(f.toe) + mix(a.u - footU(a.toe), b.u - footU(b.toe), step) +
-        max(0, rise - lifted * .7) * arc;
-      out.shift -= SIDE[i] * min(6.5, 2.2 + .09 * travel) * arc;
+        Math.max(0, rise - lifted * .7) * arc;
+      out.shift -= SIDE[i] * Math.min(6.5, 2.2 + .09 * travel) * arc;
       out.pu -= 1.1 * arc;
       start += span;
     }
@@ -953,7 +952,7 @@ function changeStance(from, to, seconds) {
 // Reverse exactly the portion already travelled, including a second request
 // during release. The tiny residual is the breathing offset at interruption.
 function lowerArms(floor,from,move,ready,seconds){
-  const clock=from.armArc, duration=max(.24,abs(clock)*.73);
+  const clock=from.armArc, duration=Math.max(.24,Math.abs(clock)*.73);
   const simulated=standPose();
   tricepsArc(simulated,clock,0);
   const residual=from.hands.map((h,i)=>h.u-simulated.hands[i].u);
@@ -985,7 +984,7 @@ const releaseAt = new Map([
 function releaseStretch(cursor, floor, from, move, ready, seconds) {
   const {source, side, edge} = cursor;
   const start = side * source.seconds / 2;
-  const duration = max(.15, .68 * edge);
+  const duration = Math.max(.15, .68 * edge);
   const sample = movePose(makePose(), source, start + edge);
   const breath = from.hands.map((h,i)=>h.u-sample.hands[i].u);
   const centre = standPose();
@@ -1053,7 +1052,7 @@ function floorPassage() {
       // Preserve the width of a squat or lunge until each foot is lifted.
       for(let i=0;i<2;i++){
         const f=from.feet[i];
-        if (f.toe < .001 && f.u <= footU(0)+.005 && abs(f.f-DIMS.feetF)<4 && abs(f.s)<=20) {
+        if (f.toe < .001 && f.u <= footU(0)+.005 && Math.abs(f.f-DIMS.feetF)<4 && Math.abs(f.s)<=20) {
           // Never copy an almost-landed jogging foot into the support
           // stance. It must finish its step before the other foot lifts.
           stance.feet[i].s = f.s;
@@ -1064,14 +1063,14 @@ function floorPassage() {
     const entry = start === 0 ? changeStance(from, stance, .55) : null;
     const exit = !down ? changeStance(stance, ready, .55) : null;
     const before = start === 0 ? entry?.duration ?? .55 : start === OUT ? .50 : 0;
-    const length=abs(goal-start);
+    const length=Math.abs(goal-start);
     const duration=before+length+(down?0:exit?.duration ?? .55);
     function poseAt(out, elapsed, target) {
       if(elapsed<before) {
         const amount=sm(elapsed/before);
         if(entry) entry.sample(out,elapsed);
         else if(start===0)transferPose(out,from,stance,amount);
-        else lineAt(out,mix(from.pu+DIMS.torso*cos(from.trunk),TOP_S,amount));
+        else lineAt(out,mix(from.pu+DIMS.torso*Math.cos(from.trunk),TOP_S,amount));
         return down?'站穩雙腳':'推起上身';
       }
       const walked=clamp(elapsed-before,0,length);
@@ -1110,7 +1109,7 @@ function releaseYoga(cursor, floor, from, move, ready, seconds) {
     movePose(b,cursor.move,way.keys[i][1]);
     lerpPose(out,a,b,sm((at-start)/way.keys[i][0]));
     // His shoes stay where they are: each rolls about its toe tip.
-    for(const f of out.feet) { f.u=footU(f.toe); f.f=DIMS.feetF+19*(1-cos(f.toe))+6.3*sin(f.toe); }
+    for(const f of out.feet) { f.u=footU(f.toe); f.f=DIMS.feetF+19*(1-Math.cos(f.toe))+6.3*Math.sin(f.toe); }
     return out;
   };
   return {
@@ -1181,10 +1180,10 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       // Legacy rate toggles in place, even when paused. Only a demo rewinds.
       if (command==='slow' && playback.rate!==.5) {
         playback.paused=false;
-        const move=routine[stage], span=move.repTime || min(4,moveLength(move));
+        const move=routine[stage], span=move.repTime || Math.min(4,moveLength(move));
         // Demonstrate one complete cycle from its start, then continue the
         // current set at normal speed. Holds get a four-second preview.
-        slowUntil={time:resume+max(0,t-(passage?.duration??transition)), at:span};
+        slowUntil={time:resume+Math.max(0,t-(passage?.duration??transition)), at:span};
         t=0;
         prepare(move);
       }
@@ -1229,15 +1228,15 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
   const stageLabel = (move, time) => {
     if (routine===WARMUP) return warmLabel(move,time);
     if (routine===COOL) {
-      const count=ceil(moveLength(move)-time);
-      return {label:'緩和踏步・'+fl(count/60)+':'+String(count%60).padStart(2,'0'),
+      const count=Math.ceil(moveLength(move)-time);
+      return {label:'緩和踏步・'+Math.floor(count/60)+':'+String(count%60).padStart(2,'0'),
         count,total:moveLength(move),tip:time<90?'放鬆肩膀，輕輕踏步':time<210?'手臂擺幅隨腳步縮小':'慢慢放輕腳步，準備伸展'};
     }
     if(routine===JOG){
-      const count=fl(beatAt(time)),seconds=fl(time+1e-9);
-      const elapsed=fl(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+      const count=Math.floor(beatAt(time)),seconds=Math.floor(time+1e-9);
+      const elapsed=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
       return {label:`原地超慢跑・${elapsed}・${count} 步`,count,total:SPM,
-        direction:count?(count%2?'左':'右'):'預備',tip:jogTips[fl(seconds/8)%jogTips.length]};
+        direction:count?(count%2?'左':'右'):'預備',tip:jogTips[Math.floor(seconds/8)%jogTips.length]};
     }
     if(isStretch(routine)||routine===AREAS.stretch.moves){
       const {side,left,edge,remaining}=stretchPhase(move,time);
@@ -1247,14 +1246,14 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       return {label:[move.name,direction,cue,left+' 秒'].filter(Boolean).join('・'),count:left,total:move.seconds/(move.paired?2:1),direction};
     }
     if (isForm(move.id)) {
-      const rep=min(move.reps-1,fl(time/move.repTime));
+      const rep=Math.min(move.reps-1,Math.floor(time/move.repTime));
       return {label:`${move.name}・${rep+1}/${move.reps}`,count:rep+1,total:move.reps};
     }
-    if (isFlow(move.id)) return {label:`${move.name}・${move.en}`,count:fl(time),total:move.seconds};
+    if (isFlow(move.id)) return {label:`${move.name}・${move.en}`,count:Math.floor(time),total:move.seconds};
     if (isYoga(move.id)) { const n=YOGA.indexOf(move)+1; return {label:`${move.name}・${n}/${YOGA.length}`,count:n,total:YOGA.length}; }
-    if (move.seconds) return { label: `${move.name} ${move.en} ${fl(time)} s`, count: fl(time), total: move.seconds };
-    const rep = min(move.reps - 1, fl(time / move.repTime));
-    if (move.perSide) { const n = fl(rep / 2) + 1; return { label: `${move.name} ${move.en} ${n}/${move.perSide}（${rep % 2 ? '右' : '左'}）`, count: n, total: move.perSide }; }
+    if (move.seconds) return { label: `${move.name} ${move.en} ${Math.floor(time)} s`, count: Math.floor(time), total: move.seconds };
+    const rep = Math.min(move.reps - 1, Math.floor(time / move.repTime));
+    if (move.perSide) { const n = Math.floor(rep / 2) + 1; return { label: `${move.name} ${move.en} ${n}/${move.perSide}（${rep % 2 ? '右' : '左'}）`, count: n, total: move.perSide }; }
     return { label: `${move.name} ${move.en} ${rep + 1}/${move.reps}`, count: rep + 1, total: move.reps };
   };
   function start() {
@@ -1309,15 +1308,15 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     // A direction held during recovery can hurry the return to standing.
     // Never change a jump's gravity or its landing/catch in mid-air.
     if (ending && resumeWalk) dt *= 1 + .65 * sm((t - (passage?.catchTime ?? 0)) / .34);
-    const step = playback.rate * max(0, min(routine===JOG&&!ending&&(!passage||passage.arrived) ? .5 : .1, Number.isFinite(dt) ? dt : 0));
+    const step = playback.rate * Math.max(0, Math.min(routine===JOG&&!ending&&(!passage||passage.arrived) ? .5 : .1, Number.isFinite(dt) ? dt : 0));
     if (!running) { state.active = false; state.label = ''; state.move = null; state.moving = false; return state; }
     if (ending) {
       t+=step;
       const duration = passage?.duration ?? transition;
-      trans = min(1, t / duration);
+      trans = Math.min(1, t / duration);
       // Finish the rig blend while the root is still planted. A movement
       // command can accelerate this clock independently of wall time.
-      if (floor) state.exitRemaining = max(0, duration - t);
+      if (floor) state.exitRemaining = Math.max(0, duration - t);
       state.preparing = !!passage;
       state.tip = passage ? passage.poseAt(pose,t,upright) : floor ? '回到站姿' : '';
       if (!passage) transferPose(pose,from,upright,sm(trans));
@@ -1325,7 +1324,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       if (trans >= 1) {
         const result=course?.finished ? {
           steps:course.steps, skipped:course.skipped, minutes:course.minutes,
-          seconds:round(course.past+course.duration)
+          seconds:Math.round(course.past+course.duration)
         } : null;
         const done=finished;
         reset(); state.moving=false; state.summary=result; state.done=done;
@@ -1376,9 +1375,9 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       move=routine[stage];
     }
     const duration=passage?.duration??transition;
-    const tm = resume + max(0, t - duration);
+    const tm = resume + Math.max(0, t - duration);
     movePose(target, move, tm);
-    trans = duration ? min(1, t/duration) : 1;
+    trans = duration ? Math.min(1, t/duration) : 1;
     // Visit the endpoint once, so the next instruction knows which support is planted.
     const phase = passage && !passage.arrived ? passage.poseAt(pose, t, target) : '';
     if (passage && trans >= 1) passage.arrived = true;
@@ -1389,7 +1388,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
         const {side,edge}=stretchPhase(move,tm);
         recovery.source=edge>.08?move:null;
         recovery.side=side;
-        recovery.edge=min(edge,limit);
+        recovery.edge=Math.min(edge,limit);
       } else recovery.source=null;
       floorPose.move = isYoga(move.id) ? move : null; floorPose.time = tm; floorPose.run = null;
     } else if (!passage) transferPose(pose,from,target,sm(trans));
@@ -1402,8 +1401,8 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       if (routine===JOG) course.steps=info.count;
       let seconds=course.duration-tm;
       for(let i=0;i<stage;i++) seconds-=moveLength(routine[i]);
-      course.played=max(0, min(course.duration, course.duration-seconds));
-      course.remaining=max(0,ceil(seconds-1e-9));
+      course.played=Math.max(0, Math.min(course.duration, course.duration-seconds));
+      course.remaining=Math.max(0,Math.ceil(seconds-1e-9));
       course.moveName=move.name;
       course.index=stage+1;
     }

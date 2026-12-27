@@ -1,4 +1,5 @@
 import {speechGuard,guardedSpeech} from './voice_safety.js';
+import {unlockJuiceAudio} from './juice_audio.js';
 import {homeHints} from './companion_home.js';
 import {parse,suggest} from './nl_grammar.js';
 import {understand,idea,speak,createCompanion} from './companion.js';
@@ -136,6 +137,7 @@ export function install(ctx){
   installActivities(ctx,dock,text=>{
     const {steps}=enabled?understand(text,undefined,last):parse(text);
     if(!steps)return;
+    if(steps.some(s=>s.kind==='juice'))unlockJuiceAudio();
     cancel=plans.go(steps,cancel);
     if(enabled)last=steps;
     return cancel.ticket;
@@ -146,6 +148,7 @@ export function install(ctx){
   panel.onsubmit=e=>{
     e.preventDefault();
     const text=input.value.trim();
+    if(/果汁|香蕉牛奶/.test(text))unlockJuiceAudio();
     if(enabled&&!recognizer&&(meant(text)||asksForDay(text))){input.value='';show(false);heard(text);return;}
     const {steps}=whole(text);
     if(!steps||recognizer)return;

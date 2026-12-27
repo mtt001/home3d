@@ -24,6 +24,10 @@ export async function auditHands({ ids = [...new Set(['bowls',...day.map(r=>r[1]
     const place = station(id, model.furniture, nav, nav.spawn());
     if (!place) { rows.push({ id, status: 'unsupported: no real station', supportedSamples: 0 }); continue; }
     const pose = { ...place, id, weight: 1, choreography: true };
+    if(id==='juice'){
+      avatar.update({visible:true,dt:1/60,x:place.end.x,z:place.end.y,yaw:place.yaw,life:{...pose,t:0,weight:0}});
+      await new Promise(r=>setTimeout(r,10));
+    }
     const sample=createHandProbe({THREE:T,avatar,bone,model,id,place});
     const row = { id, status: 'supported', samples: 0, frameSamples: 0, contactCm: null, wristFlexExtDeg: 0, wristFlexAt: null, wristSideDeg: 0, wristSideAt: null, elbowFlip: null, maxFrameJumpCm: 0, propPenetrationCm: null, heldSamples:0, wristTwistDeg:null, flexion:0, extension:0 };
     const gripSkin = id === 'fridge' ? avatar.root.getObjectByName('outfit-baked') : null;

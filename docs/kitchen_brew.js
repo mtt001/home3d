@@ -63,7 +63,7 @@ export function armGuard(T,root,arms){
  const q=new T.Quaternion(),palm=new T.Quaternion(),inv=new T.Quaternion(),finger=v();
  let torso=null;root.traverse(b=>{if(b.isBone&&/^torso$/i.test(b.name))torso=b;});
  const frame=new T.Matrix4(),scale=v();
- return (side,pose)=>{
+ return (side,pose,limit)=>{
   const s=arms.sides[side],anchor=pose.anchor,now=pose.t+(pose.stow??0);
   if(!torso||!anchor||!(pose.weight>0))return;
   s.arm.getWorldPosition(S);s.fore.getWorldPosition(E);s.palm.getWorldPosition(W);
@@ -83,6 +83,7 @@ export function armGuard(T,root,arms){
    for(const u of [0,.2,.4,.6,.8,1]){
     p.copy(W).sub(el).multiplyScalar(u).add(el);
     const r=4.8-2.3*u;
+    if(pose.id==='juice'){sum+=limit?.cost?.(p,pose,r)||0;sum+=limit?.cost?.(a.copy(S).lerp(el,u),pose,5)||0;}
     const dx=p.x-anchor.x,dz=p.z-anchor.y;
     // The fridge starts 19 cm to the side of the worktop's centre.
     if(dx*n+dz*c>-45){const inFridge=over(dx*c-dz*n,14.5-r);sum+=inFridge*inFridge*16;}
@@ -92,17 +93,18 @@ export function armGuard(T,root,arms){
     if(d<1)sum+=((1-d)*16)**2*3;
    }
    const back=over(-local(a,el).z,0);sum+=back*back*16;
-   if(W.y<S.y-8){const high=over(el.y,S.y-14);sum+=high*high*(side==='R'&&pose.t<27?60:19);}
+   if(W.y<S.y-8){const high=over(el.y,pose.id==='juice'?Math.min(S.y-14,W.y-2):S.y-14);sum+=high*high*(pose.id==='juice'?300:side==='R'&&pose.t<27?60:19);}
    const strain=over(bend(el.copy(E).sub(S).applyAxisAngle(axis,angle).add(S)),55);
    return sum+strain*strain*.1+1.2*angle*angle;
   };
   // Stay on the side of the swivel already taken while he stops.
+  // Preserve the swivel on exit.
   const was=pose.weight<1&&pose.t>.7&&last[side]&&Math.abs(now-last[side].t)<.12?last[side].a:null,stay=x=>was===null?0:30*(x-was)**2;
   let best=0,low=cost(0)+stay(0);
   for(let i=-20;i<=20;i++){const k=cost(i*.07)+stay(i*.07);if(k<low){low=k;best=i*.07;}}
   const h=last[side]??={},dt=h.t==null?Infinity:Math.abs(now-h.t);
   const faded=Math.abs(pose.weight-(h.w??pose.weight));
-  if(dt<.12&&Math.abs(pose.weight-h.w)<.25){const step=pose.weight<1&&pose.t>.7?.45:.24;best=h.a+Math.max(-step,Math.min(step,best-h.a));}
+  if(dt<.12&&Math.abs(pose.weight-h.w)<.25){const step=pose.id==='juice'?.10:pose.weight<1&&pose.t>.7?.45:.24;best=h.a+Math.max(-step,Math.min(step,best-h.a));}
   h.t=now;h.w=pose.weight;h.a=best;
   let angle=best*Math.min(1,3*pose.weight);
   // The elbow never travels faster than 144 cm/s, at any frame rate. While he
@@ -112,7 +114,9 @@ export function armGuard(T,root,arms){
   if(dt<.12&&prevElbow[side]&&moved(angle)>cap){
    let pick=angle,least=Infinity;
    for(let i=-30;i<=30;i++){const x=angle+i*.05,m=moved(x),k=Math.max(0,m-cap)*100+Math.abs(x-angle);if(k<least){least=k;pick=x;}}
-   angle=pick;h.a=angle;
+   angle=pick;
+   if(pose.id==='juice'&&limit&&moved(angle)>Math.min(2.8,cap))angle=limit(S,E,axis,root.localToWorld(prevElbow[side].clone()),angle,Math.min(2.8,cap),moved);
+   h.a=angle;
   }
   root.worldToLocal((prevElbow[side]??=v()).copy(E).sub(S).applyAxisAngle(axis,angle).add(S));
   if(Math.abs(angle)<1e-4)return;

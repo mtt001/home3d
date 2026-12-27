@@ -156,7 +156,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   const stops = createStopQueue({plan:(from, to) => findMapPath(nav, from, to, M)});
   let driveX=0,driveY=0,travelled=0,routeSpeed=0;
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
-  let route = [], guidePath = [], autoSeat = null, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkBob = 0, footAudio = null, footOn = false;
+  let route = [], guidePath = [], autoSeat = null, seatTurn = 0, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkBob = 0, footAudio = null, footOn = false;
   const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const reducedMotion={get matches(){return systemMotion.matches||host.hasAttribute('data-reduce');}};
   const mobileStageStyle = document.createElement('style');
@@ -585,7 +585,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     if(!point||!transitions)return false;
     nav.refresh();
     const path=seatApproach(nav,point,item,M);
-    if(!path)return false;
+    if(!path){
+      // Close enough to sit: he still turns his back to it first.
+      if(!events.avatarEnabled()||!avatar.root.visible)return false;
+      route=[];autoSeat=item;return true;
+    }
     if(!path.length){events.showHint('這個座位目前走不到');return true;}
     route=path;autoSeat=item;
     const dest=path.at(-1);
@@ -1286,7 +1290,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     updateTVWalk();
     updateDogPicker(events.dogViewEnabled(),dogs);
     guide.update(point, dt);
-    if (!rising && !length && !route.length && autoSeat) { const item = autoSeat; autoSeat = null; events.sit(item); }
+    if (!rising && !length && !route.length && autoSeat) {
+      // He turns his back to the seat on his feet first; sitting down then only lowers him.
+      const seat = events.avatarEnabled() && avatar.root.visible && seatPose(autoSeat, 0, 0, point), drawn = -avatar.root.rotation.y;
+      const gap = seat ? Math.atan2(Math.sin(seat.yaw - drawn), Math.cos(seat.yaw - drawn)) : 0;
+      if (Math.abs(gap) > .12 && seatTurn < 2.5) { seatTurn += stepTime; manualYaw = routeYaw = yaw = seat.yaw; }
+      else { const item = autoSeat; autoSeat = null; seatTurn = 0; events.sit(item); }
+    } else seatTurn = 0;
     miniMap.update(point, yaw, dogs);
     updateWorldEntry(dt);
     walkDoors?.update(point, dt);
@@ -1614,7 +1624,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         const eating=!!at?.fromKitchen&&at.t>11.3;
         filmAt.key=at?at.id+':'+(eating?'eat':at.leg??0):null;
         lifeCam.companions(filmAt.others,at,dogs,cx,cy);
-        filmAt.fixed=at?.id==='bowls'?lifeCam.counterShot(at,cx,cy):eating?lifeCam.mealShot(at,cx,cy):null;
+        filmAt.fixed=at?.id==='bowls'||at?.id==='juice'?lifeCam.counterShot(at,cx,cy):eating?lifeCam.mealShot(at,cx,cy):null;
         filmAt.eye=camera.position;filmAt.aim=shownAim;filmAt.still=reducedMotion.matches;
         filmAt.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;filmAt.aspect=camera.aspect;
         filmAt.fresh=!thirdShown;filmAt.steered=steering||hold;
@@ -1795,7 +1805,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(!active||!point||!isSeatFurniture(item))return false;
       life.cancel();events.manual();stopWorkout();cancelMapNavigation();route=[];autoSeat=null;
       const seat=seatPose(item,0,0,point);
-      if(Math.hypot(point.x-seat.x,point.y-seat.y)<=72){events.sit(item);return true;}
+      if(Math.hypot(point.x-seat.x,point.y-seat.y)<=72){if(!approachSeat(item))events.sit(item);return true;}
       return approachSeat(item);
     },
     chooseExercise(id,{replay=false}={}){

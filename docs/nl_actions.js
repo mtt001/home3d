@@ -395,7 +395,7 @@ export function dispatch(step,ctx){
     return fpv.runOwnerCommand(kind);
   }
   if(['sit','down','spin'].includes(kind))return command(label,label,t=>dogTrick(step,ctx,t),'dogTrick');
-  if(['brew','wash','balcony',...scenes].includes(kind)||kind==='meal'&&fpv.startScene&&fpv.active&&fpv.playOwner){
+  if(['brew','juice','wash','balcony',...scenes].includes(kind)||kind==='meal'&&fpv.startScene&&fpv.active&&fpv.playOwner){
     if(!fpv.active)fpv.setActive(true,{avatar:true});
     if(!fpv.active)return explain(kind,label,'請先進入走動模式');
     if(kind==='meal'&&play?.game?.phase)play.game.stop?.();   // a dog in a game would not come to eat

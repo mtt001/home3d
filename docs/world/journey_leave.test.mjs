@@ -23,10 +23,10 @@ const dogClear=([x,z],[hx,hz],amount)=>{
 };
 test('out in a natural order and back in reverse, within 20 s; the short one drops the extras',()=>{
   const full=make({brief:false}),brief=make({brief:true});
-  assert.deepEqual(acts(full),['call','packOn','capOn','take','clip','keys','open','wait','shut','enter','close','release','keysBack','capOff','packOff']);
-  assert.deepEqual(acts(brief),['call','packOn','capOn','take','clip','open','shut','enter','close','release','capOff','packOff']);
+  assert.deepEqual(acts(full),['call','take','clip','keys','open','wait','shut','enter','close','release','keysBack']);
+  assert.deepEqual(acts(brief),['call','take','clip','open','shut','enter','close','release']);
   assert.ok(departureEnd(full.segments)>12&&departureEnd(full.segments)<=20);
-  assert.ok(departureEnd(brief.segments)<=14);
+  assert.ok(departureEnd(brief.segments)<=10);
   assert.equal(full.segments[0].act,'call','something starts at once');
   assert.ok(full.segments[0].duration<=1);
 });

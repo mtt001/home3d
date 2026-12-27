@@ -7,6 +7,7 @@ import { DAILY } from '../docs/life_daily.js';
 import { finishCoffee } from '../docs/life_saucer.js';
 import { createNav } from '../docs/fpv_nav.js';
 import { applyKitchenPhoto } from '../docs/kitchen_photo.js';
+import {prepareJuice} from '../docs/life_kitchen.js';
 
 const model = JSON.parse(readFileSync(new URL('../docs/model.json', import.meta.url)));
 applyKitchenPhoto(model.furniture);
@@ -15,6 +16,7 @@ const nav = createNav(model, () => model.furniture);
 // Repeat complete starts with different idle phases. Keep the long pose clock
 // continuous: coffee repeats at 10 s, the toothbrush has an 18 s cycle.
 export async function armCycles(only, fps=60, starts=3){
+  await prepareJuice();
   const {avatar,THREE:T,bone}=await load();
   const ids=only||[...new Set([...day,...storyDay].map(r=>r[1]).concat(Object.keys(DAILY),
     ...Array.from({length:24},(_,h)=>choices(h).filter(c=>!c.kind).map(c=>c.id))))];
@@ -30,7 +32,7 @@ export async function armCycles(only, fps=60, starts=3){
     const v=new T.Vector3(),q=new T.Quaternion();
     for(let start=0;start<starts;start++){
       for(let i=0;i<5+start*17;i++)avatar.update({...opts,life:null});
-      const end=Math.max(36,2*(DAILY[id]?.lasts||0));
+      const end=id==='juice'?52:Math.max(36,2*(DAILY[id]?.lasts||0));
       for(let i=0;i<=end*fps;i++){
         const t=i/fps,u=Math.min(1,1.6*t,(end-t)*fadeOut({id,t:end}));
         life.weight=u*u*(3-2*u);life.t=t;

@@ -2604,7 +2604,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Head leads, neck follows a beat later, the torso joins only for big turns.
     if(life){
       targetYaw *= 1-life.weight;
-      const pitch=({drink:.1,phone:0,music:.04,stretch:-.26,tv:0,sleep:.55,desk:.16,bowls:1.05,brew:1,wash:.9})[life.id]??.38;
+      const pitch=({drink:.1,phone:0,music:.04,stretch:-.26,tv:0,sleep:.55,desk:.16,bowls:1.05,brew:1,juice:1,wash:.9})[life.id]??.38;
       targetPitch+=(pitch-targetPitch)*life.weight;
     }
     // Let the dogs catch a small glance, not pull the head and supporting
@@ -2816,8 +2816,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const limitDigits = (!life && !play) || !!play || life?.id === 'phone';
     playPose?.arms.settleFingers(dtStep, travel.cut, limitDigits);
     lifePose?.fitThumb();
-    sculptedHands?.update(life,dtStep,travel.cut);
+    sculptedHands?.update(life,dtStep,travel.cut,root.userData.juiceThumb);
     steady(wasVisible, smoothDt);
+    root.userData.juicePost?.(life);
     // Releasing can cross an IK pole: limit the turn per frame.
     if(gait?.parts){
       const parts=gait.parts;

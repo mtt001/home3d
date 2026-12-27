@@ -7,7 +7,7 @@ const EXERCISE_SCENES=['stretch','baduanjin','taichi','yoga'];
 export function autoOutfit({ms=Date.now(),exercising=false,scene=null,outdoors=false,temp=null}={}){
   if(exercising||EXERCISE_SCENES.includes(scene))return 'sport';
   const date=new Date(ms+8*3600000),hour=date.getUTCHours()+date.getUTCMinutes()/60;
-  if(['cook','wash','feed','bowls','brew'].includes(scene))return 'apron';
+  if(['cook','wash','feed','bowls','brew','juice'].includes(scene))return 'apron';
   if(outdoors||scene==='walk'||scene==='balcony'&&Number.isFinite(temp)&&temp<16)return 'jacket';
   if(hour>=PYJAMAS_FROM||hour<PYJAMAS_UNTIL||scene==='sleep')return 'sleep';
   // Three days only: the rest of December he keeps the shirt the owner chose for him.

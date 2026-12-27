@@ -58,6 +58,7 @@ function settleBrewSet(entry) {
  if(!cone||!beaker)return false;
  // The merged cone is expressed in counter coordinates. Move the complete
  // filter assembly onto the dry landing used by the brew animation.
+ // Move the filter onto the dry landing.
  cone.position.copy(entry.coneHome);
  if(onPlate){cone.position.x+=12;cone.position.y-=13.4;cone.position.z-=19;}
  entry.wet.deref().visible=onPlate;
@@ -89,6 +90,7 @@ export function setBrewServed(value){
 }
 // What the last meal left in the two dishes (kitchen_dogmeal.js). Their one mesh is in the order
 // dish, greens, chicken, kibble, and he puts the chicken in first: drawing less of it takes food out.
+// Dish draw order: dish, greens, chicken, kibble.
 const fill=new Map();
 function fillDish(group){
   const some=fill.get(group.name),cut=group.userData.upTo;
@@ -102,6 +104,7 @@ export function setDishFill(key,chicken,kibble){
 }
 // The second dish waits behind the grinder until the meal uses the front strip: at its working
 // place it would stand in the bean jar.
+// Park dish B behind the grinder when unused.
 function parkDish(group){
   if(group.name==='parked-bowlB'){
     if(mealSet||activity==='bowls')group.position.set(0,0,0);
@@ -110,6 +113,7 @@ function parkDish(group){
 }
 // The counter stays laid for the meal (dish B at its place, the bean jar away) from the frame of the cut
 // to it until he has left the kitchen (fpv.js).
+// Keep the meal layout until he leaves the kitchen.
 let mealSet=false;
 const laid=group=>mealSet&&group.name==='brew-beans';
 export function setMealSet(on){
@@ -213,20 +217,41 @@ export function kitchenSink(T,w,d,h,register=true){
   for(const m of g.children.slice(kettleStart))kettle.add(m);
   mergeKitchen(T,kettle);
   // Wall-mounted immersion blender. Grip above shaft and flared blade guard.
-  const bx=29,bz=d/2-2.7;
-  box(7,9,1.4,'#697277',bx,h+39,bz+2);
-  box(5,3,5,dark,bx,h+42,bz-.1);
-  box(6,5,2,dark,bx,h+39,bz+1);
-  cyl(2.4,2.8,12,'#25282a',bx,h+39,bz-1,.15);
-  cyl(2.7,2.4,2,'#25282a',bx,h+46,bz-1,.15);
-  box(1.5,4,.6,'#46494b',bx,h+42,bz-3.5);
-  cyl(2.55,2.55,1,'#75bd43',bx,h+31.5,bz-1);
-  cyl(2.1,1.45,12,steel,bx,h+25,bz-1,.65);
-  cyl(1.5,3.1,4,bright,bx,h+17,bz-1,.65,20,true);
-  cyl(3.05,3.05,.45,steel,bx,h+15,bz-1,.65,20,true);
-  for(let i=0;i<4;i++){const a=i*Math.PI/2;box(.6,1.8,.6,dark,bx+2.3*Math.cos(a),h+16,bz-1+2.3*Math.sin(a));}
+  const bx=29,bz=d/2-3.7,z0=bz-1,black='#25282a',metal='#aab8be';
+  box(6,8,1.2,'#697277',bx,h+39,bz+2.3);
+  box(6,1,3.5,dark,bx,h+35.5,bz+1);
+  for(const s of [-1,1])box(.8,3,3,dark,bx+s*2.6,h+37,bz+.8);
+  const start=g.children.length;
+  cyl(2.35,2.05,14.5,black,bx,h+39.25,z0,.3,20);
+  for(const y of [41,43.4])box(1.1,1.7,.65,'#55595b',bx,h+y,z0-2.2,.3);
+  cyl(2.17,2.17,.5,'#75bd43',bx,h+25.5,z0,.3,20);
+  cyl(1.75,1.52,7,black,bx,h+28.8,z0,.3,20);
+  cyl(1.52,1.35,5,metal,bx,h+22.8,z0,.3,20);
+  const bell=cyl(1.35,3.25,5.1,metal,bx,h+17.75,z0,.3,48,true).geometry;
+  const v=bell.attributes.position;
+  for(let i=0;i<v.count;i++)if(v.getY(i)<0)
+    v.setY(i,v.getY(i)+1.55*Math.pow((1+Math.cos(4*Math.atan2(v.getZ(i),v.getX(i))))/2,2));
+  bell.computeVertexNormals();
+  function lift(from,name,x,y,z,glass=false){
+    const part=new T.Group();
+    for(const m of g.children.slice(from))part.add(m);
+    mergeKitchen(T,part);
+    part.traverse(m=>{if(!m.isMesh)return;
+      m.geometry.translate(-x,-y,-z);
+      if(glass){m.material.transparent=true;m.material.opacity=.48;m.material.depthWrite=false;}
+    });
+    part.position.set(x,y,z);part.name=name;return part;
+  }
+  const blender=lift(start,'juice-blender',bx,h+40,z0);
+  const cup=g.children.length,cx=23,z1=12,tint='#b4d0d1';
+  cyl(3.6,3.15,16,tint,cx,h+8.3,z1,0,24,true);
+  cyl(3.65,3.65,.35,'#8eaeaf',cx,h+16.3,z1,0,24,true);
+  cyl(3.17,3.17,.6,'#72989a',cx,h+.3,z1);
+  for(let i=1;i<=7;i++)box(i%2?1.15:1.8,.14,.18,'#688587',cx-.3,h+1.4+i*1.9,z1-3.35);
+  const beaker=lift(cup,'juice-beaker',cx,h,z1,true);
   mergeKitchen(T,g);
   kettle.name='kitchen-parked-kettle';if(register)parkKitchen(kettle,['brew','wash']);
-  g.add(kettle);
+  if(register){parkKitchen(blender,['juice']);parkKitchen(beaker,['juice']);}
+  g.add(kettle,blender,beaker);
   return g;
 }
