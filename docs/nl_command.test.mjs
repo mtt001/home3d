@@ -169,3 +169,18 @@ test('a dog sent to a room stays there for a while, and a new command takes it a
   for(let i=0;i<170;i++){b.update(.1);t.mock.timers.tick(100);}
   assert.equal(b.isPlaying('狗-1'),false);
 });
+
+// Seen on the live site 12/27: 「莎拉上沙發」 was refused while the page's opening ball game ran.
+test('a sofa or room command ends a ball game first instead of being refused',()=>{
+  const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  for(const step of [{kind:'sofa',dog:1},{kind:'room',dog:1,room:model.rooms[0].name}]){
+    const game={phase:'throw',stop(){this.phase='';}},asked=[];
+    const b={guiding:false,poses:[{id:'狗-1',x:0,y:0},{id:'狗-2',x:0,y:0}],isPlaying:()=>false,
+      requestSofa:id=>(asked.push(id),{state:'running',cancel(){}}),
+      tripGoal:()=>({x:0,y:0}),playMove:id=>(asked.push(id),true),ownsMove:()=>true,playEnd(){}};
+    let ended=0;
+    const ticket=createBus()('test','',t=>dogTrip(step,{fpv:{dropOwnPlay(){ended++;}},play:{game,giveWay(){ended++;}},rooms:model.rooms,brain:()=>game.phase?null:b},t));
+    assert.equal(game.phase,'');assert.equal(ended,2);assert.equal(ticket.state,'running',ticket.reason);assert.deepEqual(asked,['狗-2']);
+    ticket.stop?.();
+  }
+});
