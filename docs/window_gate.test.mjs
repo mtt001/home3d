@@ -161,3 +161,12 @@ test('a dog he is asked to pick up at the window is not let go with the others; 
  v.lean.start(false);v.step(3);
  assert.ok(v.lean.busy);assert.ok(Math.hypot(exit.at(-1).x-first.x,exit.at(-1).y-first.y)<30,JSON.stringify([first,exit]));
 });
+
+test('the chairs wait for him however slowly he leaves the window',{skip},()=>{
+ const w=world();let exit=null;w.fpv.syncOwner=(p,back)=>{exit=back;w.fpv.placeOwner(p);};
+ w.lean.start(false);w.step(16);const g=w.groups.get('客廳-1'),aside={x:g.position.x,z:g.position.z};
+ w.lean.cancel();w.step(20);
+ assert.ok(Math.hypot(g.position.x-aside.x,g.position.z-aside.z)<1,'a chair came back onto him');
+ const out=exit.at(-1);w.fpv.placeOwner({x:out.x-200,y:out.y+200,yaw:0});w.step(4);
+ assert.ok(Math.hypot(g.position.x-aside.x,g.position.z-aside.z)>5||w.lean.busy===false&&g.visible,'and they do come back');
+});

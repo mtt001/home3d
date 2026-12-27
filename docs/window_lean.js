@@ -435,7 +435,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     return m ? {...f, angle: m.angle ?? f.angle, x: f.x + (m.dx || 0), y: f.y + (m.dy || 0)} : f;
   }
   const aside = new Map();
-  let chairK = 0, chairShown = 0, clearing = 0, clearOf = null, wayOut = null;
+  let chairK = 0, chairShown = 0, clearing = false, clearOf = null, wayOut = null;
   function chairStep(dt) {
     chairK = Math.max(0, Math.min(1, chairK + (seq.busy ? 1 : -1) * dt / .9));
     const k = ramp(chairK);
@@ -493,7 +493,8 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   function start(withDogs = false, options = {}) {
     standOnly = !!options.standOnly;
     newYearGather = !!options.newYearGather;
-    if (seq.busy || chairShown) return;
+    // Chairs still aside for him are where this visit wants them.
+    if (seq.busy || chairShown && !clearing) return;
     together = withDogs;
     const wasFPV = fpv.active;
     if (wasFPV) fpv.releaseOwner?.();   // up from whatever seat he is on, to where he sat down from
@@ -540,7 +541,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   function cancel() {
     if (!seq.busy) return;
     // Sent elsewhere from the window: the chairs come back once he is past them.
-    clearing = walkingView && fpv.active ? 6 : 0; clearOf = actor.back.at(-1);
+    clearing = walkingView && fpv.active; clearOf = actor.back.at(-1);
     fpv.endOwnerSync?.();
     task?.fail("窗邊動作中斷"); reopen=false; beside.end(true); leaveEye(); seq.cancel(); built.setSash(0); curtainSet(0); releaseDogs(); actor = null; if(!(fpv.playGesture?.carrying||fpv.playGesture?.turningToPickup))fpv.setPlayActor(null);
     composed=false; inShot=false; if (!clearing) chairStep(1); chairVisibility(false); fpv.restoreOcclusion?.();
@@ -627,9 +628,12 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     beside.tick(dt);
     if (!seq.busy) {
       if (chairShown) {
-        const p = clearing > 0 && fpv.active && fpv.playOwner, s = p && planOf(spec.reachAt.along, spec.reachAt.inset);
-        if (p && Math.hypot(p.x - s.x, p.y - s.y) < Math.hypot(clearOf.x - s.x, clearOf.y - s.y) + 60) clearing -= dt;
-        else { clearing = 0; chairStep(dt); }
+        const p = clearing && fpv.active && fpv.playOwner, s = p && planOf(spec.reachAt.along, spec.reachAt.inset);
+        if (p && Math.hypot(p.x - s.x, p.y - s.y) < Math.hypot(clearOf.x - s.x, clearOf.y - s.y) + 60) {   // however long he takes: they never come back onto him
+          if (reopen) { reopen = false; openWindow(task); }
+          return;
+        }
+        clearing = false; chairStep(dt);
       }
       else if(reopen){reopen=false;openWindow(task);}
       return;
