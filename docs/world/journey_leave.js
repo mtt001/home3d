@@ -28,24 +28,33 @@ function act(add,name,at,seconds,label,face,type='indoor-walk'){
   seg.act=name;if(face)seg.face=face;
   return seg;
 }
-// The walker stands clear of the freestanding gear rack and the cabinet.
-export const GEAR_SPOT=[862,0,518];
-function gearTurn(add){
-  const seg=add('indoor-walk',[GEAR_SPOT,GEAR_SPOT],.75,'轉向鞋櫃');
-  seg.face=[816,515];
+// Each hook has its own standing position, clear of the leads and keys.
+export const GEAR_SPOT=[876,0,463],CAP_SPOT=[876,0,545];
+function gearTurn(add,back=false){
+  const at=back?CAP_SPOT:GEAR_SPOT;
+  const seg=add('indoor-walk',[at,at],.4,'轉向壁鉤');
+  seg.gearView=true;
+  seg.face=back?[928,550]:[928,455];
 }
 function gearAct(add,name,seconds){
-  const seg=add('indoor-walk',[GEAR_SPOT,GEAR_SPOT],seconds,name==='packOn'?'背上背包':name==='capOn'?'戴上帽子':name==='capOff'?'脫下帽子':'放下背包');
-  seg.gear=name;seg.face=[816,515];
+  const at=name.startsWith('pack')?GEAR_SPOT:CAP_SPOT;
+  const seg=add('indoor-walk',[at,at],seconds,name==='packOn'?'背上背包':name==='capOn'?'戴上帽子':name==='capOff'?'脫下帽子':'放下背包');
+  seg.gear=name;seg.face=name.startsWith('pack')?[928,455]:[928,550];
+}
+function betweenHooks(add,back=false){
+  const seg=add('indoor-walk',back?[CAP_SPOT,GEAR_SPOT]:[GEAR_SPOT,CAP_SPOT],.93,'走到另一個壁鉤');
+  seg.gearView=true;
+  seg.face=back?[928,455]:[928,550];
 }
 export function leaveOut(add,{brief,gear=false,inside,door,outside,clearEntry}){
   if(gear){
     act(add,'call',LIVING,brief?.4:.9,'叫瑪吉、莎拉過來',[860,480]);
     add('indoor-walk',[LIVING,[790,0,480],GEAR_SPOT]);
     gearTurn(add);
-    gearAct(add,'packOn',brief?1.8:2);
-    gearAct(add,'capOn',brief?1.8:2);
-    add('indoor-walk',[GEAR_SPOT,RAIL_SPOT]);
+    gearAct(add,'packOn',brief?1.65:1.85);
+    betweenHooks(add);
+    gearAct(add,'capOn',brief?1.45:1.65);
+    add('indoor-walk',[CAP_SPOT,RAIL_SPOT]);
   }else{
   act(add,'call',LIVING,brief?.4:.9,'叫瑪吉、莎拉過來',[860,480]);
   add('indoor-walk',[LIVING,[790,0,480],RAIL_SPOT],undefined,'到玄關');
@@ -78,11 +87,12 @@ export function leaveBack(add,{brief,gear=false,inside,door,outside}){
     if(!brief){
       add('indoor-walk',[RAIL_SPOT,KEY_SPOT],.4,'放鑰匙');
       act(add,'keysBack',KEY_SPOT,1.2,'放鑰匙',[KEY_AT[0],KEY_AT[2]]);
-      add('indoor-walk',[KEY_SPOT,GEAR_SPOT]);
-    }else add('indoor-walk',[RAIL_SPOT,GEAR_SPOT]);
-    gearTurn(add);
-    gearAct(add,'capOff',brief?1.8:2);
-    gearAct(add,'packOff',brief?1.8:2);
+      add('indoor-walk',[KEY_SPOT,CAP_SPOT]);
+    }else add('indoor-walk',[RAIL_SPOT,CAP_SPOT]);
+    gearTurn(add,true);
+    gearAct(add,'capOff',brief?1.45:1.65);
+    betweenHooks(add,true);
+    gearAct(add,'packOff',brief?1.65:1.85);
     add('indoor-walk',[GEAR_SPOT,[790,0,480],LIVING],undefined,'回家').leaveHome=true;
   }else{
     if(!brief){

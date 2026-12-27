@@ -128,7 +128,7 @@ export function createLeaveActs({T,scene,party,cx,cy}){
 }
 
 // One steady shot from the dining side of the door, for everything done in the 玄關.
-export const GEAR_VIEW={camera:[825,175,390],target:[837,102,515]};
+export const GEAR_VIEW={camera:[810,190,392],target:[909,140,503]};
 export const LEAVE_VIEW={camera:[838,222,392],target:[915,70,562]};
 // Pulling the door shut from outside: from the landing's south-east corner, as the walk films the landing.
 export const LANDING_VIEW={camera:[1110,235,700],target:[975,75,575]};
@@ -140,7 +140,7 @@ export function leaveView(segments,sample){
   const at=name=>segments.findIndex(s=>s.act===name);
   const from=at('take'),out=segments.findIndex(s=>s.leaveEnd),back=at('enter')-1,home=segments.findIndex(s=>s.leaveHome);
   if(from<0||back<-1)return null;
-  if(segments[i]?.gear||segments[i]?.fixedLabel==='轉向鞋櫃')return GEAR_VIEW;
+  if(segments[i]?.gear||segments[i]?.gearView||segments[i]?.fixedLabel==='轉向鞋櫃')return GEAR_VIEW;
   if(segments[i]?.act==='shut')return LANDING_VIEW;
   if(from>=0&&(i===shoeAct(segments)||i===shoeAct(segments,true)))return /^keys/.test(segments[i].act)?KEYS_VIEW:LEVER_VIEW;
   // Only while he is indoors: out on the landing this shot would have the door wall over him.

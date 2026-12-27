@@ -96,7 +96,7 @@ export function run(withGear,brief=false,makeJourney=createJourney){
         const r=play?.reaches?.[0];
         if(r?.weight>.999){
           const err=handSurfaceDistance(r.side,item);
-          if(!worst.grip||err>worst.grip.value)worst.grip={value:err,time:t,act:seg.gear};
+          if(!worst.grip||err>worst.grip.value)worst.grip={value:err,time:t,act:seg.gear,phase:s.t,side:r.side,target:r.target.toArray(),palm:bones['palm'+r.side.toLowerCase()].getWorldPosition(V()).toArray()};
         }
       }
       frames++;

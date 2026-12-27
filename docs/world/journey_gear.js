@@ -4,8 +4,8 @@
 // or hidden. During a transfer the drawn mesh approaches the live outfit mesh.
 const clamp=t=>Math.max(0,Math.min(1,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
 const names=['pack','cap'],acts={packOn:'pack',capOn:'cap',capOff:'cap',packOff:'pack'};
-// The cabinet top and storage box are nearby, but the rack stays independent of both.
-export const GEAR_RACK={pack:[806,100,515],cap:[834,145,515]};
+// The west face of the real 4C wall is x=945.2. The tips clear the leash rail.
+export const GEAR_HOOKS={pack:[928,158,455],cap:[928,174,550]};
 function phase(segments,s,name){
   const act=segments[s.segment]?.gear;
   if(acts[act]===name){
@@ -22,33 +22,31 @@ export function gearState(segments,s){
 export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
   const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),Q=()=>new T.Quaternion();
   const items={},v=V(),center=V(),local=V(),rootQ=Q(),invQ=Q(),box=new T.Box3();
-  let rack=null;
+  const facing=Q().setFromAxisAngle(V(0,1,0),Math.PI/2);
+  function turnFromHook(out,from,to,t){
+    // Keep the same quaternion hemisphere throughout the transfer. The
+    // shortest arc can switch sides as the head turns under the cap.
+    const sign=to.dot(facing)<0?-1:1,d=Math.max(-.99999,Math.min(.99999,from.dot(to)*sign));
+    const angle=Math.acos(d),a=Math.sin((1-t)*angle)/Math.sin(angle),b=sign*Math.sin(t*angle)/Math.sin(angle);
+    return out.set(from.x*a+to.x*b,from.y*a+to.y*b,from.z*a+to.z*b,from.w*a+to.w*b).normalize();
+  }
+  let hooks=null;
   const at=a=>V(a[0]-cx,a[1],a[2]-cy);
-  function stand(){
-    if(rack)return;
-    rack=new T.Group();rack.name='journey-gear-rack';party.add(rack);
-    const wood=new T.MeshStandardMaterial({color:0x76543c,roughness:.72});
+  function mountHooks(){
+    if(hooks)return;
+    hooks=new T.Group();hooks.name='journey-gear-hooks';party.add(hooks);
     const metal=new T.MeshStandardMaterial({color:0x765d44,roughness:.55,metalness:.25});
-    function plank(x,y,z,a,b,c,material){
-      const m=new T.Mesh(new T.BoxGeometry(a,b,c),material);
-      m.position.copy(at([x,y,z]));m.castShadow=m.receiveShadow=true;rack.add(m);
-    }
-    // A single rear column and its weighted foot leave the hands and
-    // equipment visible from the dining room.
-    function beam(a,b,width,material){
+    function beam(a,b,width){
       const from=at(a),to=at(b),delta=to.clone().sub(from);
-      const m=new T.Mesh(new T.BoxGeometry(width,delta.length(),width),material);
+      const m=new T.Mesh(new T.BoxGeometry(width,delta.length(),width),metal);
       m.position.copy(from).lerp(to,.5);
       m.quaternion.setFromUnitVectors(V(0,1,0),delta.normalize());
-      m.castShadow=m.receiveShadow=true;rack.add(m);
+      m.castShadow=m.receiveShadow=true;hooks.add(m);
     }
-    plank(789,2,525,20,4,34,metal);
-    plank(785,74,538,2.5,144,2.5,metal);
-    for(const [name,[x,y,z]] of Object.entries(GEAR_RACK)){
-      const w=name==='pack'?37:23,d=name==='pack'?48:29;
-      plank(x,y-1.25,z,w,2.5,d,wood);
-      beam([785,y-5,538],[x,y-5,z],2.3,metal);
-      beam([785,y-22,538],[x,y-5,z],1.6,metal);
+    for(const [x,y,z] of Object.values(GEAR_HOOKS)){
+      beam([945,y-4,z],[943,y-4,z],5);
+      beam([943,y-4,z],[x,y-3,z],1.5);
+      beam([x,y-3,z],[x,y,z],1.5);
     }
   }
   function sample(item){
@@ -73,8 +71,13 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     const item={source,live:new Float32Array(pos.count*3),base:new Float32Array(pos.count*3),
       p:V(),q:Q(),grip:V(),index:0,geo,resting:true};
     sample(item);item.base.set(item.live);
+    if(name==='cap'){
+      const sourceQ=source.getWorldQuaternion(Q());
+      item.capBasis=rootQ.clone().invert().multiply(sourceQ).invert();
+      item.capTarget=Q();
+    }
     box.getSize(local);
-    const size=local.clone();item.baseMinY=-size.y/2;
+    const size=local.clone();
     const wanted=name==='pack'?V(0,size.y/2,0):V(size.x/2,0,0);
     let nearest=Infinity;
     for(let i=0;i<pos.count;i++){
@@ -83,6 +86,26 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       if(d<nearest){nearest=d;item.index=i;}
       pos.setXYZ(i,v.x,v.y,v.z);
     }
+    // Choose a bearing vertex on the actual rotated mesh.
+    item.restQ=Q().setFromAxisAngle(V(0,1,0),Math.PI/2);
+    if(name==='cap')item.restQ.multiply(Q().setFromAxisAngle(V(0,0,1),Math.PI/2));
+    const anchor=V(),baseQ=item.restQ.clone(),rot=Q();let score=-Infinity;
+    // Tilt the hanging pack toward the room until its body clears the wall.
+    for(let angle=0;angle<=75;angle+=5){
+      item.restQ.copy(baseQ).premultiply(rot.setFromAxisAngle(V(0,0,1),-angle*Math.PI/180));
+      score=-Infinity;
+      for(let i=0;i<pos.count;i++){
+        v.fromArray(item.base,3*i).applyQuaternion(item.restQ);
+        const rank=name==='pack'?v.y+.15*v.x:v.x-.35*Math.abs(v.y)-.1*Math.abs(v.z);
+        if(rank>score){score=rank;anchor.copy(v);item.anchorIndex=i;}
+      }
+      let maxX=-Infinity;
+      for(let i=0;i<pos.count;i++)maxX=Math.max(maxX,v.fromArray(item.base,3*i).applyQuaternion(item.restQ).x);
+      if(GEAR_HOOKS[name][0]+maxX-anchor.x<=942)break;
+      if(name==='cap')break;
+    }
+    item.restP=at(GEAR_HOOKS[name]).sub(anchor);
+    if(name==='pack')item.index=item.anchorIndex;
     geo.deleteAttribute('skinIndex');geo.deleteAttribute('skinWeight');
     geo.computeVertexNormals();geo.computeBoundingSphere();
     const mesh=new T.Mesh(geo,source.material);
@@ -90,8 +113,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     party.add(mesh);item.mesh=mesh;return items[name]=item;
   }
   function place(name,item,u){
-    const pos=item.geo.attributes.position,origin=at(GEAR_RACK[name]);
-    origin.y-=item.baseMinY;
+    const pos=item.geo.attributes.position,origin=item.restP;
     if(u>0){
       // The caller has updated the rig. Sample its actual deformed vertices,
       // then express them in the same centred frame as the resting item.
@@ -99,19 +121,24 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       item.p.copy(origin).lerp(center,u);
       // The hand carries the pack around the shoulder, clear of the chest.
       const arc=Math.sin(Math.PI*u);
-      local.set(name==='pack'?60:0,name==='pack'?30:22,name==='pack'?55*u:0).applyQuaternion(rootQ);
+      local.set(name==='pack'?70:0,name==='pack'?32:12,name==='pack'?55*u:0).applyQuaternion(rootQ);
       item.p.addScaledVector(local,arc);
-      item.q.identity().slerp(rootQ,u);
+      if(name==='cap'){
+        // The cap is rigid. Rotate its original shape with the head instead
+        // of blending two differently oriented sets of brim vertices.
+        item.source.getWorldQuaternion(item.capTarget).multiply(item.capBasis);
+        turnFromHook(item.q,item.restQ,item.capTarget,u);
+      }else turnFromHook(item.q,item.restQ,rootQ,u);
       for(let i=0;i<pos.count;i++){
         const j=3*i;
         pos.setXYZ(i,
-          item.base[j]+(item.live[j]-item.base[j])*u,
-          item.base[j+1]+(item.live[j+1]-item.base[j+1])*u,
-          item.base[j+2]+(item.live[j+2]-item.base[j+2])*u);
+          item.base[j]+(name==='cap'?0:(item.live[j]-item.base[j])*u),
+          item.base[j+1]+(name==='cap'?0:(item.live[j+1]-item.base[j+1])*u),
+          item.base[j+2]+(name==='cap'?0:(item.live[j+2]-item.base[j+2])*u));
       }
       pos.needsUpdate=true;item.geo.computeBoundingSphere();item.resting=false;
     }else{
-      item.p.copy(origin);item.q.identity();
+      item.p.copy(origin);item.q.copy(item.restQ);
       // Restore the resting shape after a transfer.
       if(!item.resting){
         pos.array.set(item.base);pos.needsUpdate=true;
@@ -124,26 +151,31 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
   }
   return {
     pose(segments,s,owner){
-      const name=acts[segments[s.segment]?.gear],item=name&&items[name];
+      const act=segments[s.segment]?.gear;
+      const next=segments[s.segment+1]?.gear;
+      const preparing=!act&&next;
+      const name=acts[act??(preparing?next:null)],item=name&&items[name];
       if(!item)return null;
-      const {u}=phase(segments,s,name);
+      const u=preparing?(next.endsWith('On')?0:1):phase(segments,s,name).u;
       place(name,item,u);
-      const weight=smooth(s.t/.28)*(1-smooth((s.t-.72)/.28));
+      // Reach before the act starts so the hand meets the stationary
+      // handle before the equipment moves.
+      const weight=preparing?.7*smooth(s.t):(.7+.3*smooth(s.t/.22))*(1-smooth((s.t-.76)/.24));
       return weight>.001?{bend:0,reaches:[{side:name==='pack'?'R':'L',target:item.grip.clone(),weight,style:'grip'}]}:null;
     },
     render(segments,s,owner){
-      // Do not create a floating rack before the real outfit has loaded.
+      // Do not create hanging gear before the real outfit has loaded.
       for(const name of names){
         const item=build(name);if(!item)continue;
-        stand();
+        mountHooks();
         const {u,worn}=phase(segments,s,name);
         if(!worn)place(name,item,u);
         item.source.visible=worn;item.mesh.visible=!worn;
         if(!worn){item.mesh.position.copy(item.p);item.mesh.quaternion.copy(item.q);}
       }
-      if(rack)rack.visible=true;
+      if(hooks)hooks.visible=true;
     },
-    hide(){if(rack)rack.visible=false;for(const item of Object.values(items))item.mesh.visible=false;},
+    hide(){if(hooks)hooks.visible=false;for(const item of Object.values(items))item.mesh.visible=false;},
     // Read-only geometry for contact probes.
     item:name=>items[name]
   };

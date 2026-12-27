@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createJourney} from './journey.js';
-import {gearState,createJourneyGear,GEAR_RACK} from './journey_gear.js';
+import {gearState,createJourneyGear,GEAR_HOOKS} from './journey_gear.js';
 import {furnitureHides} from './journey_aspect.js';
 
 const three=!!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
@@ -23,14 +23,10 @@ for(const brief of [false,true])test('gear follows the playhead in both directio
   assert.deepEqual(state(0),{pack:false,cap:false},'return to the living room resets the gear');
 });
 
-test('real rig, one visible copy, and support on the independent rack even with occluded views',{skip:!three},async()=>{
+test('real rig, one visible copy, and support on wall hooks even with occluded views',{skip:!three},async()=>{
   const {load}=await import('../../tools/motion_fixture.mjs');
   const {THREE:T,avatar}=await load(),party=new T.Group(),gear=createJourneyGear({T,party,avatar});
   const j=make(true,false),model=JSON.parse(readFileSync(new URL('../model.json',import.meta.url)));
-  const supports=Object.fromEntries(Object.entries(GEAR_RACK).map(([n,[x,y,z]])=>[n,{
-    x0:x-(n==='pack'?37:23)/2,x1:x+(n==='pack'?37:23)/2,
-    z0:z-(n==='pack'?48:29)/2,z1:z+(n==='pack'?48:29)/2,top:y
-  }]));
   assert.ok(model.furniture.some(f=>f.id==='玄關-4'),'the cabinet remains in the model');
   function frame(t){
     const s=j.seek(t),state=gearState(j.segments,s),[x,,z]=s.position,yaw=-Math.PI/2;
@@ -50,10 +46,17 @@ test('real rig, one visible copy, and support on the independent rack even with 
   for(const t of [0,j.total]){
     frame(t);
     for(const n of ['pack','cap']){
-      const m=gear.item(n).mesh,b=new T.Box3().setFromObject(m,true),sup=supports[n];
-      assert.ok(Math.abs(b.min.y-sup.top)<=1,n+' touches support');
-      assert.ok(b.min.x>=sup.x0-1&&b.max.x<=sup.x1+1&&b.min.z>=sup.z0-1&&b.max.z<=sup.z1+1,
-        n+' footprint fits support '+JSON.stringify([b.min.toArray(),b.max.toArray(),sup]));
+      const m=gear.item(n).mesh,tip=new T.Vector3(...GEAR_HOOKS[n]);
+      m.updateMatrixWorld(true);
+      let distance=Infinity,maxX=-Infinity;
+      const p=new T.Vector3();
+      for(let i=0;i<m.geometry.attributes.position.count;i++){
+        p.fromBufferAttribute(m.geometry.attributes.position,i).applyMatrix4(m.matrixWorld);
+        distance=Math.min(distance,p.distanceTo(tip));maxX=Math.max(maxX,p.x);
+      }
+      assert.ok(distance<=1,n+' bears on hook '+distance);
+      assert.ok(maxX<=945.2,n+' crosses the wall '+maxX);
+
     }
   }
   const before=gear.item('pack').mesh.position.clone();

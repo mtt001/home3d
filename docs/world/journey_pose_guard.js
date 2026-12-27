@@ -1,13 +1,13 @@
 // A change of activity can replace the rig's whole pose in one update. Limit
 // displayed travel at home without walking the mesh tree during each trial.
 export function createJourneyPoseGuard(T,root){
-  const nodes=[],probes=[],v=new T.Vector3(),world=new T.Matrix4();
+  const nodes=[],probes=[],v=new T.Vector3(),world=new T.Matrix4(),rotation=new T.Quaternion(),scale=new T.Vector3();
   root.traverse(n=>{
     if(n===root||n.isBone)nodes.push(n);
     if(n.isBone&&/^(head|hips|palm[lr]|foot[lr])$/i.test(n.name)){
       const name=n.name.toLowerCase(),path=[];
       for(let p=n;p&&p!==root;p=p.parent)path.unshift({node:p,m:new T.Matrix4()});
-      probes.push({node:n,limit:name.startsWith('palm')?6:name.startsWith('foot')?8:6,last:new T.Vector3(),path});
+      probes.push({node:n,limit:name.startsWith('palm')?6:name.startsWith('foot')?8:6,last:new T.Vector3(),lastQ:new T.Quaternion(),path});
     }
   });
   // The avatar also moves its normalization group to settle the hips. Include
@@ -39,6 +39,13 @@ export function createJourneyPoseGuard(T,root){
       v.setFromMatrixPosition(world);
       if(saveLast)p.last.copy(v);
       else if(v.distanceToSquared(p.last)>(p.limit-.01)**2)ok=false;
+      // A head can turn without its centre moving. Limit its rotation too,
+      // so a cap brim cannot jump across the face at the transfer.
+      if(p.node.name.toLowerCase()==='head'){
+        world.decompose(v,rotation,scale);
+        if(saveLast)p.lastQ.copy(rotation);
+        else if(rotation.angleTo(p.lastQ)>Math.PI/30-.0001)ok=false;
+      }
     }
     return ok;
   }
