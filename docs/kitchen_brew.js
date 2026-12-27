@@ -21,10 +21,10 @@ export function brewPlan(t){
  const clock=Math.min(BREW_LENGTH,Math.max(0,t));
  t=Math.max(0,clock-3);
  const jar=track(t,[
-  [0,[-1,5,-16,0,0]],[1,[-1,5,-16,0,0]],[2,[-1,25,-16,0,0]],
+  [0,[6,5,-14,0,0]],[1,[6,5,-14,0,0]],[2,[6,25,-14,0,0]],
   [2.9,[7,40,3,0,0]],[3.7,[8.5,39,3,-2.05,0]],
   [4.8,[8.5,39,3,-2.05,0]],[5.6,[7,40,3,0,0]],
-  [6.3,[-1,25,-16,0,0]],[7.2,[-1,5,-16,0,0]]
+  [6.3,[6,25,-14,0,0]],[7.2,[6,5,-14,0,0]]
  ]);
  const dose=track(t,[
   [0,[13,4.5,-1,0,0]],[9.0,[13,4.5,-1,0,0]],
@@ -43,10 +43,10 @@ export function brewPlan(t){
   [34.3,[-12,16,-9.5,.95,0]],[35.7,[-12,16,-9.5,.95,0]],
   [36.6,[-12,17,-9.5,0,0]],[38,[-12,16,-5,0,0]],[39,[-12,2.2,-3,0,0]]
  ]);
- const lid=track(clock,[[0,[-1,10.5,-16,0,0]],[1.25,[-1,10.5,-16,0,0]],
-  [1.65,[-1,19,-16,0,0]],[2.3,[5,27,-25,0,0]],[3.2,[5,1,-25,0,0]],
+ const lid=track(clock,[[0,[6,10.5,-14,0,0]],[1.25,[6,10.5,-14,0,0]],
+  [1.65,[6,19,-14,0,0]],[2.3,[5,27,-25,0,0]],[3.2,[5,1,-25,0,0]],
   [13.1,[5,1,-25,0,0]],[13.7,[5,25,-25,0,0]],
-  [14.4,[-1,25,-20,0,0]],[14.8,[-1,22,-16,0,0]],[15.1,[-1,10.5,-16,0,0]]]);
+  [14.4,[6,25,-18,0,0]],[14.8,[6,22,-14,0,0]],[15.1,[6,10.5,-14,0,0]]]);
  beaker[4]=Math.PI;
  return {t,clock,lid,jar,dose,cone,beaker,grind:span(t,7.2,9.1,.25),
   beans:span(t,3.45,4.75,.2),grounds:span(t,12.1,13.5,.2),
@@ -64,8 +64,8 @@ function models(T,coffeeCorner){
   inner.visible=true;inner.position.sub(new T.Vector3(...pivot));outer.add(inner);return outer;
  };
  const m={
-  jar:part(corner,'brew-beans',[-1,5,-16]),
-  lid:part(corner,'brew-lid',[-1,10.5,-16]),
+  jar:part(corner,'brew-beans',[6,5,-14]),
+  lid:part(corner,'brew-lid',[6,10.5,-14]),
   dose:part(corner,'brew-dose',[13,4.5,-1]),
   cone:part(corner,'brew-cone',[-12,14,-3]),
   beaker:part(corner,'brew-beaker',[-12,2.2,-3]),
@@ -166,11 +166,15 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    // Set the lid down only once the jar has cleared its approach.
    const jarTop=5*Math.abs(Math.cos(p.jar[3]))+2.8*Math.abs(Math.sin(p.jar[3]));
    const clearance=Math.max(0,p.jar[1]+jarTop+.5-p.lid[1]);
-   p.lid[1]+=clearance*ease((1-w)/.8);
+   p.lid[1]+=clearance*ease((1-w)/.35);
   }
   place(pose,props.jar,p.jar);place(pose,props.lid,p.lid);place(pose,props.dose,p.dose);
   place(pose,props.cone,p.cone);place(pose,props.beaker,p.beaker);place(pose,props.kettle,lift);
-  const neutralAim=neutral.map(x=>x.slice());holds.length=0;active.fill(0);current={p,pose};
+  const neutralAim=neutral.map(x=>x.slice());
+  neutralAim[0]=lerp(neutralAim[0],[-23,5,105],ease((p.clock-33.5)/1.7));
+  neutralAim[1]=lerp(neutralAim[1],[23,5,105],ease((p.clock-32.5)/1.5));
+  // Withdraw the free hand in front of the plate after setting down the filter.
+  holds.length=0;active.fill(0);current={p,pose};
   const hand=(side,obj,offset,k)=>{
    const dest=aim(point(obj,offset));neutralAim[side]=lerp(neutralAim[side],dest,k);
   };
@@ -182,16 +186,16 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    base.worldToLocal(shoulder);
    const dir=c.clone().sub(shoulder).normalize();
    const radial=dir.clone();radial.y=0;radial.normalize();
-   const radius=obj===props.jar?3.1:obj===props.dose?2.4-.2*(1-ease((p.clock-12)/.8)):obj===props.cone?0:obj===props.lid?3:obj===props.kettle?2.55:obj===props.beaker?2:0;
+   const radius=obj===props.jar?3.85:obj===props.dose?2.4-.2*(1-ease((p.clock-12)/.8))-.6*ease((p.clock-18.1)/.8):obj===props.cone?0:obj===props.lid?3:obj===props.kettle?2.55:obj===props.beaker?2:0;
    const gap=obj===props.cone?0:obj===props.kettle||obj===props.beaker?-1.2:
     obj===props.dose?1.8-.35*(1-ease((p.clock-12)/.8)):1.8;
    const reach=obj===props.cone?6.8:9.3;
    let wrist=c.clone().addScaledVector(radial,-radius-gap).addScaledVector(dir,-reach);
    if(obj===props.cone||obj===props.lid){
-    wrist=point(obj,obj===props.cone?[5.5,4.5,-8]:[0,6.2,-5]);
+    wrist=point(obj,obj===props.cone?[5.5,4.5,-8]:[1,6.6,-5.5]);
     dir.copy(c).sub(wrist);
     if(obj===props.cone)dir.set(0,-.2,1).normalize().applyQuaternion(obj.quaternion);
-    if(obj===props.cone)wrist.y+=14*ease((p.clock-32.8)/.65);
+    if(obj===props.cone)wrist.y+=14*ease((p.clock-32.65)/.55);
     dir.normalize();
    }
    if(obj===props.dose)wrist.add(new T.Vector3(-1,0,0).applyQuaternion(obj.quaternion));
@@ -227,17 +231,18 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   // clear of the worktop before withdrawing the fingers.
   coneGrip=0;
   if(p.clock>26.8&&p.clock<35.2){
+   const idle=neutralAim[0];
    wrapped(0,props.cone,[0,0,-5.2],1);
    const enter=ease((p.clock-26.8)/1.4),take=ease((p.clock-28.2)/1.4);
    const up=ease((p.clock-32.8)/.7),out=ease((p.clock-33.5)/1.7);
    const via=aim(world(pose,[-5.8,36,-28]));
-   const wrist=aim(point(props.cone,[6.7,5.7+14*up,-9-10*up]));
-   let route=lerp(neutral[0],via,enter);
+   const wrist=aim(point(props.cone,[7,5.7+14*up,-9.2-10*up]));
+   let route=lerp(idle,via,enter);
    const front=aim(point(props.cone,[6.7,5.7,-24]));
    const align=ease((p.clock-28.2)/.7),advance=ease((p.clock-28.9)/.7);
    route=lerp(route,front,align);
    route=lerp(route,wrist,advance);
-   neutralAim[0]=lerp(route,neutral[0],out);
+   neutralAim[0]=lerp(route,idle,out);
    coneGrip=enter*(1-out);
   }
   wrapped(1,props.kettle,[-7,5,0],span(p.t,14.3,30.2,.7),.75);
@@ -249,11 +254,15 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
 
   const switchReach=span(p.clock,9,12.7,1.8);
   neutralAim[1]=lerp(neutralAim[1],aim(world(pose,[15,26,0])),switchReach);
+  neutralAim[1][2]+=8*4*switchReach*(1-switchReach);
+  neutralAim[1][1]-=6*4*switchReach*(1-switchReach);
   if(pose.weight<1){
    for(let i=0;i<2;i++){
     const palm=_arms.sides[i?'R':'L'].palm;
     const at=root.worldToLocal(palm.getWorldPosition(new T.Vector3()));
     const idle=[at.x,-at.z,at.y+root.position.y];
+    idle[1]-=6*(1-pose.weight)**3;
+    idle[2]+=4*(1-pose.weight)**3;
     neutralAim[i]=lerp(idle,neutralAim[i],pose.weight);
     neutralAim[i][2]+=(26+(i===1?8*span(p.clock,2.5,4.1,.4):0))*Math.sin(Math.PI*pose.weight);
    }

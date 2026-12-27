@@ -168,12 +168,41 @@ export function lifeRig(T,root,arms,model){
   const slippers=slipperPair(T,root),blanket=makeBlanket(T,root);
   // Per rig and arm: neither hand inherits the other hand's last swivel.
   const cupTurns=[{},{}],brewTurns=[{},{}];
+  const brewDir=new T.Vector3(),brewEnd=new T.Vector3(),brewFore=new T.Vector3(),brewAxis=new T.Vector3(0,1,0);
+  const brewPalm=new T.Quaternion(),brewSwing=new T.Quaternion(),brewInv=new T.Quaternion();
+  const brewWrist=[{q:new T.Quaternion()},{q:new T.Quaternion()}];
+  function alignBrewWrist(side,t,weight){
+    const s=arms.sides[side];
+    s.palm.getWorldPosition(brewEnd);
+    s.fore.getWorldPosition(brewFore);
+    s.palm.getWorldQuaternion(brewPalm);
+    brewDir.copy(brewEnd).sub(brewFore).normalize().applyQuaternion(brewInv.copy(brewPalm).invert());
+    const angle=Math.acos(Math.max(-1,Math.min(1,brewDir.y))),max=Math.PI/3;
+    if(angle>max){
+      brewSwing.setFromUnitVectors(brewAxis,brewDir).slerp(brewInv.identity(),max/angle);
+      brewSwing.premultiply(brewPalm).multiply(brewInv.copy(brewPalm).invert());
+      arms.turn(s.palm,brewSwing);
+    }
+    const last=brewWrist[side==='L'?0:1];
+    s.palm.getWorldQuaternion(brewPalm);
+    const dt=last.t==null?Infinity:Math.abs(t-last.t);
+    const step=20*(dt||1/60),turn=last.q.angleTo(brewPalm);
+    if(dt<.12&&turn>step){
+      brewSwing.copy(last.q).slerp(brewPalm,step/turn);
+      brewSwing.multiply(brewInv.copy(brewPalm).invert());
+      arms.turn(s.palm,brewSwing);
+    }
+    s.palm.getWorldQuaternion(last.q);last.t=t;
+  }
   function animate(pose,x,z,yaw,seated){
     setKitchenActivity(pose?.id);
     setBrewMugTaken(pose?.id==='coffee'&&!!pose.fromBrew);
     thumbFit=null;
     if(pose?.id!=='coffee')for(const turn of cupTurns)turn.t=null;
-    if(pose?.id!=='brew')for(const turn of brewTurns)turn.t=null;
+    if(pose?.id!=='brew'){
+      for(const turn of brewTurns)turn.t=null;
+      for(const wrist of brewWrist)wrist.t=null;
+    }
     // He leaves them on the floor as his feet go up, and steps back into them on waking.
     slippers.visible=inBed(pose);
     slippers.position.y=-root.position.y;
@@ -375,7 +404,8 @@ export function lifeRig(T,root,arms,model){
         wristLimits.time=t;
         wristLimits.weight=weight;
       }
-      arms.reachTo(target,side,{wind:id==='eat'&&side==='L',hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?(id==='brew'?1:tool.weight):cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?(i?0:-.55):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
+      arms.reachTo(target,side,{wind:id==='eat'&&side==='L',hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?(id==='brew'?Math.min(1,8*weight):tool.weight):cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?(i?0:-.55):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
+      if(id==='brew')alignBrewWrist(side,t,weight);
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);
