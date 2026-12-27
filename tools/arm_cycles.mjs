@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { load } from './motion_fixture.mjs';
 import { choices } from '../docs/owner_wander.js';
-import { day, storyDay, station } from '../docs/owner_life.js';
+import { day, storyDay, station ,fadeOut} from '../docs/owner_life.js';
 import { DAILY } from '../docs/life_daily.js';
 import { finishCoffee } from '../docs/life_saucer.js';
 import { createNav } from '../docs/fpv_nav.js';
@@ -32,7 +32,7 @@ export async function armCycles(only, fps=60, starts=3){
       for(let i=0;i<5+start*17;i++)avatar.update({...opts,life:null});
       const end=Math.max(36,2*(DAILY[id]?.lasts||0));
       for(let i=0;i<=end*fps;i++){
-        const t=i/fps,u=Math.min(1,1.6*t,(end-t)*(id==='cook'?1.1:1.6));
+        const t=i/fps,u=Math.min(1,1.6*t,(end-t)*fadeOut({id,t:end}));
         life.weight=u*u*(3-2*u);life.t=t;
         avatar.update({...opts,life});
         const record=(key,value)=>{

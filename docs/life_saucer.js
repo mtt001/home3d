@@ -17,7 +17,8 @@ export function cupRest(pose) {
   const dx=pose.anchor.x-12*Math.cos(a)-20*Math.sin(a)-pose.end.x;
   const dz=pose.anchor.y+12*Math.sin(a)-20*Math.cos(a)-pose.end.y;
   const x=dx*Math.cos(y)+dz*Math.sin(y),z=-dx*Math.sin(y)+dz*Math.cos(y);
-  const turn=y-a;
+  // The handle faces the side he stands on, so the hand never crosses the filter.
+  const turn=y-a-Math.PI;
   return [x+7*Math.cos(turn),-z+7*Math.sin(turn),pose.height+5];
 }
 

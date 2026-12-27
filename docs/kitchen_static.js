@@ -95,6 +95,7 @@ function parkDish(group){
   }
 }
 export function parkKitchen(group,hiddenDuring){
+  group.userData.switches=true;   // shown, hidden and moved later: never part of a static batch
   parkDish(group);
   if(group.name==='parked-brew-mug'){
     registerBrewMug(group);

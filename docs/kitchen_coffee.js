@@ -124,7 +124,7 @@ export function coffeeCorner(T, d = 60, register = true) {
   cyl(4.8,4,9,cream,-12,4.5,-20,24,true);
   ring(4.7,.27,cream,-12,9,-20);
   cyl(4,4,.4,cream,-12,.3,-20,24);
-  const mugHandle=add(new T.TorusGeometry(2.5,.65,6,18),cream,-6.8,5,-20);
+  const mugHandle=add(new T.TorusGeometry(2.5,.65,6,18),cream,-17.2,5,-20);
   mugHandle.scale.y=1.2;
   // The coffee scene replaces this exact cup with the one in his hand.
   part(mugStart,'parked-brew-mug',[]);

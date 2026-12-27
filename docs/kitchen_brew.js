@@ -100,13 +100,14 @@ export function armGuard(T,root,arms){
   let best=0,low=cost(0)+stay(0);
   for(let i=-20;i<=20;i++){const k=cost(i*.07)+stay(i*.07);if(k<low){low=k;best=i*.07;}}
   const h=last[side]??={},dt=h.t==null?Infinity:Math.abs(pose.t-h.t);
+  const faded=Math.abs(pose.weight-(h.w??pose.weight));
   if(dt<.12&&Math.abs(pose.weight-h.w)<.25){const step=pose.weight<1&&pose.t>.7?.45:.24;best=h.a+Math.max(-step,Math.min(step,best-h.a));}
   h.t=pose.t;h.w=pose.weight;h.a=best;
   let angle=best*Math.min(1,3*pose.weight);
   // The elbow never travels faster than 144 cm/s, at any frame rate. While he
-  // stops the pose clock can stand still: then one call counts as 1/30 s.
+  // stops the pose clock can stand still: then the fade sets the pace.
   const moved=x=>root.worldToLocal(a.copy(E).sub(S).applyAxisAngle(axis,x).add(S)).distanceTo(prevElbow[side]);
-  const cap=dt>0?144*dt:pose.weight<1&&pose.t>.7?4.8:Infinity;
+  const cap=dt>0?144*dt:pose.weight<1&&pose.t>.7?Math.max(1,Math.min(2,120*faded)):Infinity;
   if(dt<.12&&prevElbow[side]&&moved(angle)>cap){
    let pick=angle,least=Infinity;
    for(let i=-30;i<=30;i++){const x=angle+i*.05,m=moved(x),k=Math.max(0,m-cap)*100+Math.abs(x-angle);if(k<least){least=k;pick=x;}}
@@ -229,7 +230,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     if(kind==='kettle'){a[0]-=18*arc*travel;a[1]+=8*arc*travel;}
    }
    // Set the lid down only once the jar has cleared its approach.
-   p.lid[1]+=14*Math.sin(Math.PI*w);
+   p.lid[1]+=14.3*Math.sin(Math.PI*w);
   }
   place(pose,props.jar,p.jar);place(pose,props.lid,p.lid);place(pose,props.dose,p.dose);
   place(pose,props.cone,p.cone);place(pose,props.beaker,p.beaker);place(pose,props.kettle,lift);

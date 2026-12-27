@@ -149,7 +149,7 @@ test('the brewed mug meets its counter support and returns before release on a m
  const opts={x:spot.end.x,z:spot.end.y,yaw:spot.yaw,visible:true,dt:1/30};
  let prev,peak=0,restGap=Infinity,returned=false;
  try{
- for(let f=0;f<=360;f++){
+ for(let f=0;f<=480;f++){
   tick();
   if(f===105)life.cancel();
   const current=life.pose;

@@ -120,7 +120,10 @@ export function station(id,items,nav,start,options={}){
 // when seated, then lowers. `STAND_F` is that spot ahead of the seat (cm).
 export const STAND_F=6.5;
 // Seconds⁻¹ the activity blends in and out. From the stove the hands come down slower.
-const fadeOut=pose=>pose?.id==='cook'?1.1:1.6;
+// An unfinished pour-over takes longer to leave: the arms are far out over the worktop.
+export const fadeOut=pose=>pose?.id==='cook'?1.1:pose?.id==='brew'&&pose.t<44?.47:pose?.fromBrew?1.2:1.6;
+// The brewed mug goes back to the counter at half speed, not snatched.
+export const exitPace=pose=>pose?.fromBrew?.55:1;
 const ENTER={turn:.2,back:.7,settle:.1};
 // An unfinished step-in is closed at this pace (cm/s), never in one frame.
 const DRIFT=100;
@@ -174,7 +177,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     // A row the owner put in takes precedence over the holiday timetable.
     const own=replay===null&&wander?.row;
     const raw=own||select(time());
-    const row=!own&&selectRow===storyAt?morning.select(raw,time()):raw;
+    const row=selectRow===storyAt?morning.select(raw,time()):raw;
     if(replay!==null||selectRow!==storyAt)return row;
     // A chore already done today, or washing in the rain: he does not set out on it.
     const chore=once(row);
@@ -237,12 +240,12 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   function halt(stow){
     idle=0;asked=null;
     if(!current)return;
-    if(choreograph&&elapsed>0)depart=fade/fadeOut(current)+(current.seat ? RISE : 0);
+    if(choreograph&&elapsed>0)depart=fade/fadeOut(last??current)+(current.seat ? RISE : 0);
     // Return the brewed mug to its actual support before releasing this pose,
     // including when the owner stops the scene mid-sip.
     if(choreograph&&elapsed>0&&current.id==='coffee'&&last?.fromBrew&&!last.coffeeExit){
       last.coffeeExit=finishCoffee(last);
-      depart+=last.coffeeExit.remaining;
+      depart+=last.coffeeExit.remaining/exitPace(last);
     }
     // Remote in hand: he puts it back before he gets up.
     if(stow&&choreograph&&elapsed>0&&current.seat&&stowRemote())up=current;
@@ -276,7 +279,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     // interrupt a meal without waiting for the table choreography.
     if(depart>0&&atCounter(last)&&!last.coffeeExit){
       last.coffeeExit=finishCoffee(last);
-      depart+=last.coffeeExit.remaining;
+      depart+=last.coffeeExit.remaining/exitPace(last);
     }
     if(depart>0)stowRemote();
     if(choreograph&&depart>0&&last?.extra==='dinner'&&last.t>1.34&&last.setDown==null){
@@ -387,7 +390,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
           else if(menu.coffee&&taipeiHour(time())<18)held=[0,'coffee','喝咖啡 Coffee'];
           return;
         }
-        if(!asked&&!wander?.row&&selectRow===storyAt)
+        if(!asked&&selectRow===storyAt)
           morning.complete(current.id,elapsed,select(time()),time());
         const row=asked?null:pick();
         if(elapsed>long&&(row?.[1]===current.id&&(row.asked||HOUSE[current.id]?.once)||asked&&HOUSE[current.id]?.once))
@@ -415,10 +418,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       }
       let blendDt=dt;
       if(depart>0&&last?.coffeeExit?.remaining>0){
-        const exit=last.coffeeExit, used=Math.min(dt,exit.remaining);
+        const exit=last.coffeeExit, used=Math.min(dt*exitPace(last),exit.remaining);
         exit.remaining-=used;
         last.t=exit.end-exit.direction*exit.remaining;
-        blendDt-=used;
+        blendDt-=used/exitPace(last);
       }
       if((current||up)&&depart>0&&last?.remoteReturn!=null&&last.remoteReturn<returnTime){
         const used=Math.min(dt,returnTime-last.remoteReturn);

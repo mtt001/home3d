@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {station} from './owner_life.js';
+import {station,fadeOut} from './owner_life.js';
 import {createNav} from './fpv_nav.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
 import {BREW_LENGTH,brewPlan} from './kitchen_brew.js';
@@ -242,10 +242,11 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
    life.t=f/fps;life.weight=ease(Math.min(1,1.6*life.t));
    avatar.update({...opts,life});hands.update(life,1/fps,f===0);check(cancel===null?'full':'cancel@'+cancel,life.t);
   }
-  for(let f=1;f<=Math.ceil(fps/1.6);f++){
-   life.t=stop;life.weight=ease(Math.max(0,1-1.6*f/fps));
+  const rate=fadeOut({id:'brew',t:stop}),last=Math.ceil(fps/rate);
+  for(let f=1;f<=last;f++){
+   life.t=stop;life.weight=ease(Math.max(0,1-rate*f/fps));
    avatar.update({...opts,life});hands.update(life,1/fps,false);check('cancel@'+cancel,stop+f/fps);
-   if(f===Math.ceil(fps/1.6))for(const k of propNames){
+   if(f===last)for(const k of propNames){
     const o=prop(k),p=o.getWorldPosition(new T.Vector3()),r=o.getWorldQuaternion(new T.Quaternion());
     // Once the filter is on its plate it remains there through the exit.
     const expected=rest[k].p.clone();

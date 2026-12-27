@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {station} from './owner_life.js';
+import {station,fadeOut} from './owner_life.js';
 import {createNav} from './fpv_nav.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
 const three=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
@@ -110,8 +110,9 @@ test('brew and served coffee: arm clearance, back plane and resting elbow at 30 
      life.t=x.end-x.direction*x.remaining;check(life,phase);
     }
    }
-   for(let f=1;f<=Math.ceil(fps/1.6);f++){
-    life.weight=ease(1-1.6*f/fps);check(life,phase);
+   const rate=fadeOut(life);
+   for(let f=1;f<=Math.ceil(fps/rate);f++){
+    life.weight=ease(1-rate*f/fps);check(life,phase);
    }
   }
   t.diagnostic(id+' '+JSON.stringify(peak));
