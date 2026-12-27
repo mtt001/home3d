@@ -30,11 +30,7 @@ function act(add,name,at,seconds,label,face,type='indoor-walk'){
 }
 export function leaveOut(add,{brief,inside,door,outside,clearEntry}){
   act(add,'call',LIVING,brief?.4:.9,'叫瑪吉、莎拉過來',[860,480]);
-  add('indoor-walk',[LIVING,[790,0,480],KEY_SPOT],undefined,'到玄關');
-  // The cap and pack wait on the shoe cabinet. Put them on before taking both leads.
-  act(add,'packOn',KEY_SPOT,brief?1.8:2.4,'背上背包',[888,578]);
-  act(add,'capOn',KEY_SPOT,brief?1.5:2,'戴上帽子',[888,578]);
-  add('indoor-walk',[KEY_SPOT,RAIL_SPOT]);
+  add('indoor-walk',[LIVING,[790,0,480],RAIL_SPOT],undefined,'到玄關');
   act(add,'take',RAIL_SPOT,brief?.9:1.5,'拿牽繩和胸背',HOOKS);
   add('indoor-walk',[RAIL_SPOT,FOYER]);
   act(add,'clip',FOYER,brief?1.4:2,'玄關扣牽繩',[905,550],'leash-attach');
@@ -61,10 +57,7 @@ export function leaveBack(add,{brief,inside,door,outside}){
     act(add,'keysBack',KEY_SPOT,1.2,'放鑰匙',[KEY_AT[0],KEY_AT[2]]);
     add('indoor-walk',[KEY_SPOT,FOYER],.4,'回家');
   }
-  add('indoor-walk',[FOYER,KEY_SPOT],.4,'放帽子和背包');
-  act(add,'capOff',KEY_SPOT,brief?1.5:2,'脫下帽子',[888,578]);
-  act(add,'packOff',KEY_SPOT,brief?1.8:2.4,'放下背包',[888,578]);
-  add('indoor-walk',[KEY_SPOT,[900,0,510],[790,0,480],LIVING],brief?3:2.8,'回家').leaveHome=true;
+  add('indoor-walk',[FOYER,[900,0,510],[790,0,480],LIVING],brief?3:2.8,'回家').leaveHome=true;
 }
 
 /** Seconds at which the walk has left home: where 略過 goes. 0 when there is no departure. */
@@ -124,8 +117,7 @@ export function leaveParty(segments,s,homes){
     }
     const clip=segments.findIndex(v=>v.act==='clip');
     if(i<clip){                                    // called: they come to him
-      const called=segments.find(v=>v.act==='call');
-      const u=smooth(s.time/Math.min(segments[clip].start,(called?.duration??0)+2.5));
+      const u=smooth(s.time/segments[clip].start);
       return dog({position:u<.5?mix(home,via,u*2):mix(via,near,(u-.5)*2),moving:true,excited:s.time<1.2});
     }
     if(i===clip){
