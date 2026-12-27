@@ -419,7 +419,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   const outerWalls=cameraWalls.filter(w=>w.type==='window'||beside(w,1)<7||beside(w,-1)<7);
   const quiet=createQuiet();
   const dogEye=new THREE.Vector3(), dogAim=new THREE.Vector3(), dogRay=new THREE.Ray(), dogHit=new THREE.Vector3();
-  let petYaw=null, petView, cutShown, ownerTurn=null;
+  let petYaw=null, petView, cutShown, ownerTurn=null, externalOwner=null, externalHeading=null;
   const BACK_SPEED=2.1;   // rad/s, about 120° a second
   // Score the automatic side only once, when she has settled. A manual
   // orbit still clips against walls but may move close to the furniture.
@@ -1288,6 +1288,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     miniMap.update(point, yaw, dogs);
     updateWorldEntry(dt);
     walkDoors?.update(point, dt);
+    if(externalOwner){
+      const p=externalOwner;externalOwner=null;externalHeading=p.yaw;
+      point.x=p.x;point.y=p.y;
+      if(Number.isFinite(p.yaw)){
+        yaw=p.yaw;
+      }
+    }
     walking = Math.hypot(point.x - startX, point.y - startY) > 0.001;
     travelled+=Math.hypot(point.x-startX,point.y-startY);
     aim();
@@ -1334,6 +1341,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       ownerTurn.from+=clamp(gap,-step,step);
       bodyYaw=ownerTurn.from;
       if(Math.abs(gap)<=step)ownerTurn=null;
+    }
+    if(Number.isFinite(externalHeading)){
+      ownerTurn=null;
+      const from=-avatar.root.rotation.y;
+      const gap=Math.atan2(Math.sin(externalHeading-from),Math.cos(externalHeading-from));
+      bodyYaw=from+clamp(gap,-1.92*stepTime,1.92*stepTime);
     }
     if(playActor?.gesture?.turningToPickup){
       const from=-avatar.root.rotation.y;
@@ -1456,8 +1469,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const outfitSafe=clothingGate({manual,wanted:wantedOutfit,worn:avatar.outfit,moving:manual?moving:bodyMoving,pose:life.pose,now:performance.now()});
       const clothing=clothingMotion?.(dt,{safe:outfitSafe,rest:!moving&&!seated&&!turn&&!life.scene,wanted:wantedOutfit,worn:avatar.outfit,point,furniture})??{turn:0,ready:true};
       avatar.setOutfit?.(wantedOutfit,outfitSafe&&clothing.ready,outfitActivity);
-      avatarState = avatar.update({automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:ownerTurn&&!playActor?.gesture?.bend?null:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
+      avatarState = avatar.update({automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:ownerTurn&&!playActor?.gesture?.bend?null:playActor?.gesture?.smoothArms&&(playActor.gesture.reaches.length||playActor.gesture.lean)?playActor.gesture:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
       if(!seated)playActor?.gesture?.groundTurn?.();
+      playActor?.gesture?.smoothArms?.(dt,walking&&!playActor.gesture.reaches.length&&!playActor.gesture.lean);
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       const poseChanged=key!==poseKey;
@@ -1879,6 +1893,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     unstick(){nav.refresh();if(!point||events.isSeated())return;const p=nav.nearestFree(point);if(p!==point){point={x:p.x,y:p.y};route=[];autoSeat=null;}},
     planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
     // Home from a walk he is at the front door, wherever he stood before it (dog_care.js).
+    // Window travel is applied inside update so the normal walking clock sees each step.
+    syncOwner(p){if(active&&point)externalOwner={...p};},
+    endOwnerSync(){
+      externalHeading=null;externalOwner=null;
+      ownerTurn={from:-avatar.root.rotation.y,to:yaw};
+    },
     placeOwner(p){
       if(!active||!point)return false;
       // A stationary pickup can finish its walk facing away from the dog.

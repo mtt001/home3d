@@ -20,7 +20,9 @@ def main():
     checks = {"clothing": ("clothing", "checkLastGarment"), "tv": ("tv", "checkBedroomTV"),
               "carry": ("carry", "checkSquatCarry"), "wash-carry": ("carry", "checkWashCarry"),
               "vacuum": ("vacuum", "checkVacuumSoles"), "bed": ("bed", "checkBedLanding"),
-              "sleep": ("sleep", "checkSleepExit")}
+              "sleep": ("sleep", "checkSleepExit"),
+              "pickup": ("release_pickup", "checkPickup"), "wash-pickup": ("release_pickup", "checkWashPickup"),
+              "tv-exit": ("release_tv", "checkTVExit"), "window": ("release_window", "checkWindow")}
     mode.add_argument("--check", choices=checks, help="Run a drawn-bone regression")
     p.add_argument("--three", required=True, help="local three package directory")
     p.add_argument("--shot", required=True, help="approved shot.py path")
@@ -58,7 +60,8 @@ def main():
         wait = "for(let i=0;i<100&&(!window.__dbg||!window.__heard);i++)await w(100);"
         if a.check:
             file, fn = checks[a.check]
-            script.write_text(wait + f"const {{{fn}}}=await import('/tests/home_{file}_jump.browser.mjs');"
+            suffix = "" if file.startswith("release_") else "_jump"
+            script.write_text(wait + f"const {{{fn}}}=await import('/tests/home_{file}{suffix}.browser.mjs');"
                               f"let result;try{{result={{pass:true,...await {fn}(window.__dbg)}}}}"
                               "catch(e){result={pass:false,error:String(e)}}"
                               "await fetch('/__data',{method:'POST',body:JSON.stringify(result)});return {};")
