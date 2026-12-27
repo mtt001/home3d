@@ -7,6 +7,7 @@ import { DAILY } from '../docs/life_daily.js';
 import { finishCoffee } from '../docs/life_saucer.js';
 import { createNav } from '../docs/fpv_nav.js';
 import { applyKitchenPhoto } from '../docs/kitchen_photo.js';
+import {prepareJuice} from '../docs/life_kitchen.js';
 
 const model = JSON.parse(readFileSync(new URL('../docs/model.json', import.meta.url)));
 applyKitchenPhoto(model.furniture);
@@ -15,6 +16,7 @@ const nav = createNav(model, () => model.furniture);
 // Repeat complete starts with different idle phases. Keep the long pose clock
 // continuous: coffee repeats at 10 s, the toothbrush has an 18 s cycle.
 export async function armCycles(only, fps=60, starts=3){
+  await prepareJuice();
   const {avatar,THREE:T,bone}=await load();
   const ids=only||[...new Set([...day,...storyDay].map(r=>r[1]).concat(Object.keys(DAILY),
     ...Array.from({length:24},(_,h)=>choices(h).filter(c=>!c.kind).map(c=>c.id))))];
@@ -24,12 +26,6 @@ export async function armCycles(only, fps=60, starts=3){
     if(!spot)throw Error('Missing station '+id);
     const opts={visible:true,dt:1/fps,x:spot.end.x,z:spot.end.y,yaw:spot.yaw||0,seated:!!spot.seat};
     const life={...spot,id,choreography:true};
-    if(id==='juice'){
-      await import('../docs/kitchen_juice.js');
-      avatar.update({...opts,life:{...life,t:0,weight:0}});
-      await import('../docs/kitchen_juice.js');
-      await new Promise(r=>setImmediate(r));
-    }
     const peaks=result[id]={};
     const arms=['l','r'].map(side=>({side,elbow:bone('lowerarm'+side),hand:bone('palm'+side),
       e:new T.Vector3(),p:new T.Vector3(),q:new T.Quaternion()}));

@@ -297,13 +297,13 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
   const visits=[
    [[.7,51.2,beaker,[3,7,0]]],
    [[.05,6.2,fruit,[0,1,0]],[6.2,9.3,knife,[0,0,0]],[9.3,14.5,fruit,[0,1,0]],[14,19.2,milk,[0,7,0]],[18.3,40.2,blender,[0,0,0]],
-    [40.2,52,glass,[2.8,5,0]]]
+    [39.8,52,glass,[2.8,5,0]]]
   ];
   const handQ=[],strength=[],held=[];
   for(let side=0;side<2;side++){
    let aim=idle[side].slice(),strengthK=0,orient=null;
    for(const [start,end,obj,off] of visits[side]){
-    const k=obj===glass?ease((t-start)/1.1)*ease((end-t)/.4):obj===beaker?ease((t-start)/1.4)*ease((end-t)/2.2):
+    const k=obj===glass?ease((t-start)/1.5)*ease((end-t)/.4):obj===beaker?ease((t-start)/1.4)*ease((end-t)/2.2):
      obj===knife?span(t,start,end,1.55):obj===milk?ease((t-start)/1.6)*ease((end-t)/1.1):obj===blender?ease((t-start)/1.6)*ease((end-t)/1.1):
      obj===fruit&&start<1?ease((t-start)/1.5)*ease((end-t)/1.1):span(t,start,end,Math.min(1.1,(end-start)/3));
     if(!k)continue;
@@ -369,7 +369,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
   stream.visible=p.milkFill>0&&p.milkFill<1&&p.t>15&&p.t<18;
   if(stream.visible)line(stream,point(milk,[0,12,0]),point(beaker,[0,16,0]));
   if(p.t>41.8&&p.t<44){stream.visible=true;line(stream,point(beaker,[0,16,0]),point(glass,[0,10,0]));}
-  motor(p.blend>0&&now&&state&&p.stopping!==true);
+  motor(p.blend===1&&now&&state&&p.stopping!==true);
   water.visible=p.rinse>.01||span(p.t,3.8,5.3,.25)>.01;
   if(water.visible)line(water,new T.Vector3(0,19.5,9),p.rinse>0?point(blender,[0,-21,0]):point(fruit,[0,4,0]));
  }

@@ -15,6 +15,10 @@ import { finishEnabled } from './life_sink_finish.js';
 import { movePlate } from './life_plates.js';
 import { action, rinseFlow, pulse, stir, smooth,FRIDGE_STAND} from './life_story.js';
 import { coffeeProps } from './kitchen_coffee.js';
+let juiceModule;
+export async function prepareJuice(){
+  juiceModule ??= await import('./kitchen_juice.js');
+}
 export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }) {
   const enamel = 0xe7edef,
     steel = 0x83969c,
@@ -22,7 +26,9 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     blue = 0x397a99;
   if(id==='juice'){
     let activity;
-    import('./kitchen_juice.js').then(m=>{activity=m.createJuice(T,{base,mesh,cup,box,root,head});});
+    const create=m=>activity=m.createJuice(T,{base,mesh,cup,box,root,head});
+    if(juiceModule)create(juiceModule);
+    else prepareJuice().then(()=>create(juiceModule));
     const update=(...args)=>activity?.(...args);
     for(const key of ['prepare','panGrip','spatulaGrip','refine'])update[key]=(...args)=>activity?.[key]?.(...args);
     Object.defineProperty(update,'limitElbow',{get:()=>activity?.limitElbow});
