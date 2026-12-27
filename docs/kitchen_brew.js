@@ -181,7 +181,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    base.worldToLocal(shoulder);
    const dir=c.clone().sub(shoulder).normalize();
    const radial=dir.clone();radial.y=0;radial.normalize();
-   const radius=obj===props.jar?2.8:obj===props.dose?2.2:obj===props.cone?0:obj===props.lid?3:obj===props.kettle?2.4:obj===props.beaker?2:0;
+   const radius=obj===props.jar?3.1:obj===props.dose?2.4:obj===props.cone?0:obj===props.lid?3:obj===props.kettle?2.55:obj===props.beaker?2:0;
    const gap=obj===props.cone?0:obj===props.kettle||obj===props.beaker?-1.2:1.8;
    const reach=obj===props.cone?6.8:9.3;
    let wrist=c.clone().addScaledVector(radial,-radius-gap).addScaledVector(dir,-reach);
@@ -196,8 +196,9 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    if(obj===props.dose)wrist.add(new T.Vector3(-1.5,0,0).applyQuaternion(obj.quaternion));
    if(obj===props.kettle)wrist.add(new T.Vector3(-1.2,0,0).applyQuaternion(obj.quaternion));
    if(obj===props.beaker){
-    wrist=point(obj,[7.4,8,-7.5]);
-    dir.copy(c).sub(wrist).normalize();
+    const approach=span(p.clock,33.2,35.5,.7);
+    wrist.lerp(point(obj,[7.4,8,-7.5]),approach);
+    dir.lerp(c.clone().sub(wrist).normalize(),approach).normalize();
    }
    const reachK=obj===props.cone?Math.min(1,k/.85):k;
    if(obj===props.lid||obj===props.cone){
@@ -252,7 +253,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     const at=root.worldToLocal(palm.getWorldPosition(new T.Vector3()));
     const idle=[at.x,-at.z,at.y+root.position.y];
     neutralAim[i]=lerp(idle,neutralAim[i],pose.weight);
-    neutralAim[i][2]+=40*Math.sin(Math.PI*pose.weight);
+    neutralAim[i][2]+=(26+(i===1?8*span(p.clock,2.5,4.1,.4):0))*Math.sin(Math.PI*pose.weight);
    }
   }
   points[0]=neutralAim[0];points[1]=neutralAim[1];

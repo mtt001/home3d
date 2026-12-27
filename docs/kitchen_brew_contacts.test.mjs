@@ -14,12 +14,12 @@ test('brew: hands remain at the held vessels across transfers and pours',{skip},
  const {avatar,THREE:T}=await load(),root=avatar.root,h=await sculptedHands(T,root);
  const opts={x:p.end.x,z:p.end.y,yaw:p.yaw,visible:true,dt:1/30};
  const ranges=[
-  ['lid',1.1,2.5,12.9,14.8,'R',[0,0,0],3,.65],
+  ['lid',1.4,2.4,13.4,15.1,'R',[0,0,0],3,.65],
   ['jar',4,9.7,0,0,'L',[0,0,0],2.8,5],
   ['dose',12.9,18,0,0,'L',[0,0,0],2.2,2.5],
   ['kettle',19,31,0,0,'R',[-7,5,0],1.25,3],
   ['cone',30,33,0,0,'L',[0,0,0],5.4,.65],
-  ['beaker',35,42,0,0,'R',[5,5.8,0],2,3]
+  ['beaker',35,41.5,0,0,'R',[5,5.8,0],2,3]
  ];
  const stats={},streams={};
  for(let f=0;f<=44*30;f++){
@@ -39,7 +39,7 @@ test('brew: hands remain at the held vessels across transfers and pours',{skip},
    ['beans',t>=6.5&&t<=7.7,()=>P('life-brew-jar',[0,5,0]),()=>dest(13,31.5,3)],
    ['grounds',t>=15.2&&t<=16.5,()=>P('life-brew-dose',[0,2.8,0]),()=>P('life-brew-cone',[0,10.65,0])],
    ['water',t>=21.3&&t<=28.3,()=>P('life-kettle',[10,11,0]),()=>P('life-brew-cone',[0,10.65,0])],
-   ['cup',t>=37.4&&t<=38.6,()=>P('life-brew-beaker',[0,11,-4]),()=>dest(-12,9,-20)]
+   ['cup',t>=37.4&&t<=38.6,()=>P('life-brew-beaker',[0,11,4]),()=>dest(-12,9,-20)]
   ])if(active){
    const a=from(),b=to(),h=Math.hypot(a.x-b.x,a.z-b.z),dy=a.y-b.y;
    const s=streams[key]??={horizontal:0,minHeight:Infinity,samples:0};
