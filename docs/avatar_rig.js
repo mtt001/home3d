@@ -2479,7 +2479,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     gazeYaw = gaze.head.x + gaze.neck.x; gazePitch = gaze.headP.x + gaze.neckP.x;
     // Sitting down / standing up: the trunk goes forward over the feet, most at half way, then comes upright.
     turnedSeatT += gazeDt;
-    const seatLean = atTable ? Math.sin(Math.PI * clampNumber(turnedSeatT, 0, 1)) * 0.2 : Math.sin(Math.PI * sitT) * 0.74;   // 42 deg; people rise with 40 to 54 (CMU 13_01, 14_31)
+    const seatLean = atTable ? Math.sin(Math.PI * clampNumber(turnedSeatT, 0, 1)) * 0.2 : Math.sin(Math.PI * sitT) * (0.74 - (life && !life.seat ? .24 * (life.weight ?? 1) : 0));   // 42 deg; people rise with 40 to 54 (CMU 13_01, 14_31). Less once a standing scene has his hands.
     if (focusBone) {
       const changes = [];
       const addGaze = (bone, yawPart, pitchPart) => {

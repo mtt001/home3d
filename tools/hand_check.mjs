@@ -16,7 +16,7 @@ const OWNED = new Set(['eat', 'feed', 'bowls', 'wash', 'phone', 'play', 'yoga', 
 const v = (T) => new T.Vector3();
 const xyz = (o, out) => o.getWorldPosition(out);
 
-export async function auditHands({ ids = [...new Set([...day,...storyDay].map(r=>r[1]).concat(Object.keys(DAILY),
+export async function auditHands({ ids = [...new Set(['bowls',...day.map(r=>r[1]),...storyDay.map(r=>r[1])].concat(Object.keys(DAILY),
   ...Array.from({length:24},(_,h)=>choices(h).filter(c=>!c.kind).map(c=>c.id))))], step = 0.1, seconds = 18 } = {}) {
   const { avatar, THREE: T, bone } = await load();
   const rows = [];

@@ -101,7 +101,8 @@ export function posture(id,t,out){
     const v=i?(u-.48)/.5:u/.5,step=ease((v-.17)/.66);
     out.footF[i]=k*((from?.footF[i]??0)*(1-step)+to.footF[i]*step);
     out.footS[i]=k*((from?.footS[i]??0)*(1-step)+to.footS[i]*step);
-    out.footLift[i]=v>0&&v<1?2.6*Math.sin(Math.PI*v):0;
+    // A short step is a low one.
+    out.footLift[i]=v>0&&v<1?(.8+.75*k)*Math.sin(Math.PI*v):0;
   }
   return out;
 }
