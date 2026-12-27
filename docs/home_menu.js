@@ -265,7 +265,7 @@ export function installMenu(ctx,controls,project){
       if(!item||item.owner)outfits();
       if(!item||item.owner)row('今天的安排',()=>{close();window.dispatchEvent(new Event('home3d:open-day'));});
       if(!item||item.owner)row('今日生活回顧',()=>{close();window.dispatchEvent(new Event('home3d:open-timeline'));});
-      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','juice','drink','desk','cook','fridge','balcony','phone','music','tidy','vacuum','laundry','takein','bed','crouch','sleep'])life(key);
+      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','drink','desk','cook','fridge','balcony','phone','music','tidy','vacuum','laundry','takein','bed','crouch','sleep'])life(key);
       if(item?.owner)row('運動',()=>open('exercise'));
       if(item&&!item.owner)row('查看家具',()=>{close();ctx.inspect(item);});
     }

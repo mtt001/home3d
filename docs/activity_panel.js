@@ -7,7 +7,6 @@ export const activities=[
   {group:'owner',key:'pad',icon:'📱',zh:'看 iPad',en:'iPad',text:'看 iPad',scenes:['pad']},
   {group:'owner',key:'read',icon:'📖',zh:'看書',en:'Read',text:'看書',scenes:['read']},
   {group:'owner',key:'coffee',icon:'☕',zh:'喝咖啡',en:'Coffee',text:'泡咖啡',scenes:['brew','coffee']},
-  {group:'owner',key:'juice',icon:'🥤',zh:'打果汁',en:'Juice',text:'打果汁',scenes:['juice']},
   {group:'owner',key:'cook',icon:'🍳',zh:'煮飯',en:'Cook',text:'煮飯',scenes:['cook']},
   {group:'owner',key:'fridge',icon:'🥛',zh:'拿牛奶',en:'Fridge',text:'開冰箱',scenes:['fridge']},
   {group:'owner',key:'balcony',icon:'🪴',zh:'陽台澆花',en:'Balcony',text:'澆花',scenes:['balcony']},
