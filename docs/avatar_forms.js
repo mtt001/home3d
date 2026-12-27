@@ -197,8 +197,13 @@ function dynamic(id, base) {
     base.pu = H-3;
     // Reach the right arm over to the left.
     const over = {...L(25,9,88), ...R(14,8,182), waist:.3, shift:-4, pu:H-4};
-    return [[0,{}],[.2,{...L(23,10,86),...R(-64,8,150)}],[.42,over],[.6,over],
-      [.82,{...L(23,10,86),...R(-64,8,150)}],[1,{}]];
+    const sweep={...L(23,10,86),...R(-65,9,115)};
+    const out={...L(23,10,86),...R(-68,9,145)};
+    const outer={...L(23,10,86),...R(-64,8,165)};
+    const lift={...L(24,10,87),...R(-45,12,183)};
+    const crown={...L(25,9,88),...R(-10,17,196)};
+    return [[0,{}],[.10,sweep],[.15,out],[.2,outer],[.30,lift],[.36,crown],[.42,over],[.6,over],
+      [.66,crown],[.72,lift],[.80,outer],[.84,out],[.90,sweep],[1,{}]];
   }
   if (id === 'dynKnees') {
     const up = {...L(15,33,108), ...R(-7,34,104), trunk:.1, shift:-7, pu:H-1, headUp:-.03};
@@ -232,6 +237,11 @@ export function formPose(o, move, t) {
   Object.assign(from, neutral());
   from.pu = base.pu; from.pf = base.pf;
   for (const n of NAMES) into[n] = from[n] + (frame[n]-from[n]) * env;
+  // The side reach already starts and ends with hanging arms. Blending its
+  // wrist positions toward neutral cuts across the shoulder on the first
+  // repetition. Follow the outward arc while the body eases in.
+  if (id==='dynSide') for (const side of ['l','r']) for (const k of HAND)
+    into[side+k]=frame[side+k];
   const wide = STANCE[id];
   if (wide) for (let i=0;i<2;i++) o.feet[i].s = SIDE[i]*wide;
   o.kneeOut = wide > 20 ? .46 : .12;
