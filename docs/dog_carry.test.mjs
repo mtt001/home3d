@@ -489,3 +489,14 @@ test('standing from the lap keeps the dog in his arms',{skip},async()=>{
  until(w,'held');
  assert.equal(w.carry.dog,ID[0]);
 });
+
+test('resume with a lap dog reacquires the hands without a jump',{skip},async()=>{
+ const w=await world(),bones={};
+ w.fpv.avatarRoot.traverse(n=>{if(n.isBone)bones[n.name.toLowerCase()]??=n;});
+ w.carry.start(ID[1]);until(w,'held');w.carry.sit();until(w,'lap');
+ run(w,2);w.tick(.1);
+ const palms=()=>['palml','palmr'].map(n=>bones[n].getWorldPosition(new w.T.Vector3()));
+ let prev=palms(),peak=0;
+ for(let i=0;i<30;i++){w.tick(1/60);const next=palms();peak=Math.max(peak,...next.map((p,j)=>p.distanceTo(prev[j])));prev=next;}
+ assert.ok(peak<=8,'resume palm step '+peak.toFixed(1));
+});

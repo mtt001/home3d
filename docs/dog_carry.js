@@ -259,6 +259,9 @@ export function createCarry(ctx){
   }
 
   function tick(dt){
+    // A suspended tab can resume with the avatar in a newly evaluated pose.
+    // Reacquire the palms rather than following stale world-space targets.
+    if(dt>.05)handsPlanted=false;
     dt=Math.min(dt,.1);   // back from 暫停 or another app: he goes on holding her, nothing jumps
     clock+=dt;
     if(drop)fall(dt);
