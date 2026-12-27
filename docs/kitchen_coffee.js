@@ -6,12 +6,12 @@
 // Cabinet-local coordinates in cm: x along the cabinet front (+ = east, the owner's left when facing it),
 // z into the counter (+ = toward the back wall), y above the worktop.
 import { mergeKitchen,parkKitchen,registerBrewCup } from './kitchen_static.js';
-import { createBrew,GRINDER_X } from './kitchen_brew.js';
+import { createBrew,GRINDER_X,GRINDER_Z } from './kitchen_brew.js';
 export const CORNER_ID = '廚房-9';
 export const STAND = 15;                 // the owner stands this far in front of the worktop edge
 export const TIMER = [-2.5, -6];
 export const SPOT = {
-  grinder: [GRINDER_X, 0, 2], spout: [GRINDER_X, 13, -1],
+  grinder: [GRINDER_X, 0, GRINDER_Z-1], spout: [GRINDER_X, 13, GRINDER_Z-4],
   dripper: [-12, 0, -3], dripperTop: [-12, 25, -3],
   bowlA: [13, 0, -19], bowlB: [13, 0, 19],
   scale: [-12, 0, -3], jars: [1, 0, 20],

@@ -17,7 +17,8 @@ const track=(t,keys)=>{
  return keys.at(-1)[1].slice();
 };
 export const BREW_LENGTH=44;
-export const GRINDER_X=0;
+export const GRINDER_X=-1.5;
+export const GRINDER_Z=5;
 // Positions are pivots at the base, except for the bean jar and dose cup,
 // whose pivots are at their centres. The final values are pitch and yaw.
 export function brewPlan(t){
@@ -25,15 +26,15 @@ export function brewPlan(t){
  t=Math.max(0,clock-3);
  const jar=track(t,[
   [0,[5.6,5,-14,0,0]],[1,[5.6,5,-14,0,0]],[2,[5.6,25,-14,0,0]],
-  [2.9,[GRINDER_X+1.2,40,3,0,0]],[3.7,[GRINDER_X-3.3,39,3,-2.05,0]],
-  [4.8,[GRINDER_X-3.3,39,3,-2.05,0]],[5.6,[GRINDER_X+1.2,40,3,0,0]],
+  [2.9,[GRINDER_X+1.2,40,GRINDER_Z,0,0]],[3.7,[GRINDER_X-3.3,39,GRINDER_Z,-2.05,0]],
+  [4.8,[GRINDER_X-3.3,39,GRINDER_Z,-2.05,0]],[5.6,[GRINDER_X+1.2,40,GRINDER_Z,0,0]],
   [6.3,[5.6,25,-14,0,0]],[7.2,[5.6,5,-14,0,0]]
  ]);
  const dose=track(t,[
-  [0,[GRINDER_X,4.5,-1,0,0]],[9.0,[GRINDER_X,4.5,-1,0,0]],
-  [9.7,[GRINDER_X,4.5,-6.5,0,0]],[10.6,[GRINDER_X-2,20,-7,0,0]],
+  [0,[GRINDER_X,4.5,GRINDER_Z-4,0,0]],[9.0,[GRINDER_X,4.5,GRINDER_Z-4,0,0]],
+  [9.7,[GRINDER_X,4.5,GRINDER_Z-9.5,0,0]],[10.6,[GRINDER_X-2,20,GRINDER_Z-10,0,0]],
   [11.8,[-9.8,34,-3,2.1,0]],[13.5,[-9.8,34,-3,2.1,0]],
-  [14.6,[GRINDER_X-2,20,-7,0,0]],[15.3,[GRINDER_X,4.5,-6.5,0,0]],[15.9,[GRINDER_X,4.5,-1,0,0]]
+  [14.6,[GRINDER_X-2,20,GRINDER_Z-10,0,0]],[15.3,[GRINDER_X,4.5,GRINDER_Z-9.5,0,0]],[15.9,[GRINDER_X,4.5,GRINDER_Z-4,0,0]]
  ]);
  const cone=track(t,[
   [0,[-12,14,-3,0,0]],[27,[-12,14,-3,0,0]],
@@ -167,7 +168,7 @@ function models(T,coffeeCorner){
  const m={
   jar:part(corner,'brew-beans',[6,5,-14]),
   lid:part(corner,'brew-lid',[6,10.5,-14]),
-  dose:part(corner,'brew-dose',[GRINDER_X,4.5,-1]),
+  dose:part(corner,'brew-dose',[GRINDER_X,4.5,GRINDER_Z-4]),
   cone:part(corner,'brew-cone',[-12,14,-3]),
   beaker:part(corner,'brew-beaker',[-12,2.2,-3]),
   kettle:part(sink,'kitchen-parked-kettle',[28,82,-12])
@@ -297,7 +298,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    const dir=c.clone().sub(shoulder).normalize();
    const radial=dir.clone();radial.y=0;radial.normalize();
    const radius=obj===props.jar?3.8:obj===props.dose?2.4-.2*(1-ease((p.clock-12)/.8))-.4*ease((p.clock-18.1)/.8):obj===props.cone?0:obj===props.lid?3:obj===props.kettle?2.55:obj===props.beaker?2:0;
-   const gap=obj===props.cone?0:obj===props.jar?1.1:obj===props.kettle||obj===props.beaker?-1.2:
+   const gap=obj===props.cone?0:obj===props.jar?.85:obj===props.kettle||obj===props.beaker?-1.2:
     obj===props.dose?1.62-.17*(1-ease((p.clock-12)/.8))+.4*span(p.clock,18,19.7,.3)+.36*span(p.clock,12.2,13.2,.3):1.8;
    const reach=obj===props.cone?6.8:9.3;
    let wrist=c.clone().addScaledVector(radial,-radius-gap).addScaledVector(dir,-reach);
@@ -367,10 +368,13 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   const lidReach=Math.max(span(p.clock,0,4.45,1.25),span(p.clock,11.5,16.7,1.6),recoverLid);
   wrapped(1,props.lid,[0,0,0],lidReach,.55,lidHeld);
 
-  const switchReach=span(p.clock,9,13.2,2.8);
-  neutralAim[1]=lerp(neutralAim[1],aim(world(pose,[GRINDER_X+14,24,14])),switchReach);
-  neutralAim[1][2]+=4*4*switchReach*(1-switchReach);
-  neutralAim[1][1]-=6*4*switchReach*(1-switchReach);
+  const switchReach=span(p.clock,8.8,12.8,1.3);
+  neutralAim[1]=lerp(neutralAim[1],aim(world(pose,[9.5,26.5,12])),switchReach);
+  // Approach over the front of the grinder, then withdraw clear of its case.
+  neutralAim[1][2]+=18*4*switchReach*(1-switchReach);
+  neutralAim[1][1]+=15*4*switchReach*(1-switchReach);
+  // Clear the grinder before reaching for the parked lid.
+  neutralAim[1]=lerp(neutralAim[1],aim(world(pose,[2,38,-11])),span(p.clock,11.6,13.3,.5));
   if(switchReach>active[1]){
    // Wrap the switch with the existing grip frame, keeping the palm beside it.
    base.getWorldQuaternion(handGoals[1]).multiply(grip.hand);
@@ -408,7 +412,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   served.visible=p.served>.005;served.scale.y=Math.max(.01,7*p.served);
   served.position.copy(world(pose,[-12,.5+3.5*p.served,-20]));
   for(const [arr,on,from,to] of [
-   [beans,p.beans,point(props.jar,[0,5,0]),world(pose,[GRINDER_X,31.5,3])],
+   [beans,p.beans,point(props.jar,[0,5,0]),world(pose,[GRINDER_X,31.5,GRINDER_Z])],
    [dust,p.grounds,point(props.dose,[0,2.8,0]),world(pose,[-12,23,-3])]
   ])arr.forEach((m,i)=>{
    m.visible=on>.1&&pose.stow==null;const k=(p.t*2.4+i/arr.length)%1;
@@ -465,7 +469,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
  };
  if(grip)update.spatulaGrip=t=>{
   const u=t-3;
-  const switchGrip=span(t,9,13.2,2.8);
+  const switchGrip=span(t,8.8,12.8,1.3);
   if(switchGrip>Math.max(span(t,0,4.45,1.25),span(t,11.5,16.7,1.6)))
    return turnGrip(grip,null,1,switchGrip,t);
   if(t<=4.45||t>=11.5&&t<=16.7)return turnGrip(grip,props.lid,1,Math.max(span(t,0,4.45,1.25),span(t,11.5,16.7,1.6)),t);
