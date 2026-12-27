@@ -133,7 +133,7 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
     if (!seated) return;
     const old = seated; seated = null; seatButton.hidden = true; seatCandidate = null;
     if (lastPoint) { lastPoint.x = old.safeX; lastPoint.y = old.safeY; }
-    yaw = targetYaw = old.yaw; pitch = targetPitch = old.safePitch; crouched = old.safeCrouched;
+    yaw = old.safeYaw; pitch = targetPitch = old.safePitch; crouched = old.safeCrouched;
     posture.hidden = false; posture.textContent = crouched ? '↥ 站起　C' : '↧ 蹲下　C'; onPose?.({yaw,pitch,tvMode:false});
   }
   function sit(item = seatCandidate) {
@@ -141,8 +141,6 @@ export function createEvents({ host, M, getDogBrain, getDogGuideId = () => null,
     setDogView(false);
     const p = seatPose(item, originX, originY, lastPoint);
     if (!p || !lastPoint) return;
-    // Stand over the shoes just in front of the seat. The previous approach
-    // point can be a long way sideways from the seated hips.
     seated = {...p, item, safeX:lastPoint.x, safeY:lastPoint.y, safeYaw:yaw, safePitch:pitch, safeCrouched:crouched}; seatCandidate = null; seatButton.hidden = true; syncDogViewButton();
     if (lastPoint) { lastPoint.x=p.x; lastPoint.y=p.y; }
     yaw=targetYaw=p.yaw; pitch=targetPitch=0; crouched=false; posture.hidden=true;

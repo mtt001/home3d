@@ -155,7 +155,6 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   window.addEventListener('pageshow',e=>{if(e.persisted){cancelJourney();cancelButton.hidden=true;}});
   const stops = createStopQueue({plan:(from, to) => findMapPath(nav, from, to, M)});
   let driveX=0,driveY=0,travelled=0,routeSpeed=0;
-  let furnitureRiseWait=0, wasFurnitureSeated=false;
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
   let route = [], guidePath = [], autoSeat = null, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkBob = 0, footAudio = null, footOn = false;
   const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -1202,13 +1201,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     // Do not translate or swivel the planted hands. Preserve a new tap or
     // route until he has walked his hands back, even when stop was manual.
     // Also while he straightens up from a petting that was broken off: he walks once he is up.
-    const furnitureSeated=events.isFurnitureSeated();
-    if(wasFurnitureSeated&&!furnitureSeated&&events.avatarEnabled()) furnitureRiseWait=1.45;
-    if(furnitureSeated) furnitureRiseWait=0;
-    wasFurnitureSeated=furnitureSeated;
-    const seatRising=furnitureRiseWait>0;
-    furnitureRiseWait=Math.max(0,furnitureRiseWait-stepTime);
-    const rising = seatRising || exercise.rising || !!playActor?.gesture?.releasing || !!playActor?.gesture?.carrying&&playActor.gesture.bend>.05;
+    const rising = exercise.rising || !!playActor?.gesture?.releasing || !!playActor?.gesture?.carrying&&playActor.gesture.bend>.05;
     if (pendingOffer) {
       if (turn || length || route.length || tvWalk || workout.phase!=='off') pendingOffer = null;
       else if (!rising) { events.offerSeat(pendingOffer); pendingOffer = null; }
@@ -1293,17 +1286,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     updateTVWalk();
     updateDogPicker(events.dogViewEnabled(),dogs);
     guide.update(point, dt);
-    if (!rising && !length && !route.length && autoSeat) {
-      const seat = seatPose(autoSeat, 0, 0, point);
-      const gap = seat && Math.atan2(Math.sin(seat.yaw + avatar.root.rotation.y), Math.cos(seat.yaw + avatar.root.rotation.y));
-      if (seat && events.avatarEnabled() && avatar.root.visible && Math.abs(gap) > .10) {
-        // Turn on the floor before moving the pelvis onto the seat. Otherwise
-        // the sit also reverses his facing and pulls the shoes around.
-        manualYaw = routeYaw = yaw = seat.yaw;
-      } else {
-        const item = autoSeat; autoSeat = null; events.sit(item);
-      }
-    }
+    if (!rising && !length && !route.length && autoSeat) { const item = autoSeat; autoSeat = null; events.sit(item); }
     miniMap.update(point, yaw, dogs);
     updateWorldEntry(dt);
     walkDoors?.update(point, dt);

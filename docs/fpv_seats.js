@@ -25,13 +25,7 @@ export function seatPose(item, originX = 0, originY = 0, from = null) {
     }
     case 'daybed': {
       seatHeight = 41;
-      const fromX=from ? Math.cos(a)*(from.x-Number(item.x)) + Math.sin(a)*(from.y-Number(item.y)) : 0;
       const localFromZ = from ? -Math.sin(a)*(from.x-Number(item.x)) + Math.cos(a)*(from.y-Number(item.y)) : 0;
-      if(from && localFromZ>d/2+10 && Math.abs(fromX)<w/2+90){
-        // The open foot of the daybed can also be approached from its end.
-        lx=Math.max(-w/2+25,Math.min(w/2-25,fromX));
-        lz=d/2-20; localYaw=Math.PI; break;
-      }
       lx = -w/2 + 20;
       lz = Math.max(-d/2 + 35, Math.min(d/2 - 58, localFromZ));
       localYaw = -Math.PI/2; // open long side, face -X
@@ -63,13 +57,6 @@ export function standBeside(free,{x,y,yaw}){
     if(free(p.x,p.y))return p;
   }
   return null;
-}
-
-// Put the standing hips just in front of the seat before transferring.
-export function seatStandingPoint(nav, seat) {
-  if (!nav?.free || !seat) return null;
-  const front={x:seat.x+Math.sin(seat.yaw)*28,y:seat.y-Math.cos(seat.yaw)*28,yaw:seat.yaw};
-  return standBeside((x,y)=>nav.free(x,y),front);
 }
 
 // Pick the sofa facing this screen, keeping the hips inside the cushion.

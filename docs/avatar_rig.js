@@ -1196,7 +1196,6 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (bodyBone && seatedWeight <= 0.001) {
       standShift.copy(bodyBone.position).sub(bodyStart);
       leg.forEach((l, i) => {
-        stoodWorld[i].copy(l.target);
         root.worldToLocal(stood[i].copy(l.target));
         // What the standing pose adds to the clip's own leg pose.
         stoodBend[i][0].copy(saved.get(l.thigh) || l.oldThigh).invert().multiply(l.thigh.quaternion);
@@ -1231,10 +1230,6 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   let sitSaved = false, sitLift = 0, hasStood = false, sitLast = 0;
   const stoodBend = [[new THREE.Quaternion(), new THREE.Quaternion()], [new THREE.Quaternion(), new THREE.Quaternion()]], noBend = new THREE.Quaternion();
   const standShift = new THREE.Vector3(), bodyStart = new THREE.Vector3(), stood = [new THREE.Vector3(), new THREE.Vector3()];
-  const stoodWorld = [new THREE.Vector3(), new THREE.Vector3()];
-  const riseFrom = [new THREE.Vector3(), new THREE.Vector3()];
-  const flatFoot = [new THREE.Quaternion(), new THREE.Quaternion()];
-  let risingTransfer = false;
   function saveRest() {
     for (const [bone, quaternion] of saved) quaternion.copy(bone.quaternion);
     touched = true;
@@ -1251,12 +1246,11 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       l.foot.updateWorldMatrix(true,false);
     }
   }
-  function sit(weight, seatTop, floorY, clock = 0, legs = true, ease = null, own = null, local = false, transfer = null) {
+  function sit(weight, seatTop, floorY, clock = 0, legs = true, ease = null, own = null, local = false) {
     const w = clampNumber(weight, 0, 1);
-    if (!ready || !legAxesReady || !bodyBone || (w <= 0.001 && !transfer)) return false;
+    if (!ready || !legAxesReady || !bodyBone || w <= 0.001) return false;
     saveRest(); sitSaved = true;
-    const planted = (sitLast === 1 && w === 1) || Boolean(transfer) &&
-      ((sitLast > .85 && w > .85) || (sitLast < .08 && w < .08 && hasStood));
+    const planted = sitLast === 1 && w === 1;
     const down = hasStood && w >= sitLast; sitLast = w;
     if(local)refreshLegControls();
     else root.updateMatrixWorld(true);
@@ -1269,7 +1263,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (legs) sitLift = seatTop + SIT_RISE * unit - socketY;
     bodyBone.position.y += sitLift * w / unit;
     // Going down, leave the standing pelvis and feet gradually, not in one frame.
-    if (legs && down && !transfer?.rising) bodyBone.position.addScaledVector(standShift, 1 - w);
+    if (legs && down) bodyBone.position.addScaledVector(standShift, 1 - w);
     if(local){
       bodyBone.updateWorldMatrix(true,false);
       for(const l of leg)l.shin.updateWorldMatrix(true,false);
@@ -1286,13 +1280,9 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (held.w > 0 && leg.some((l, i) => Math.hypot(held.at[i].x - hipW.setFromMatrixPosition(l.thigh.matrixWorld).x,
       held.at[i].z - hipW.z) > 1.3 * unit)) { held.on = false; held.w = 0; }
     for (let i = 0; i < 2; i++) {
-      heelLift[i] = transfer ? 0 : 1.65 * Math.sin(Math.PI * w) ** 0.45 * (1 - held.w);
+      heelLift[i] = 1.65 * Math.sin(Math.PI * w) ** 0.45 * (1 - held.w);
       leg[i].clip.y += heelLift[i];
       leg[i].target.y += heelLift[i];
-    }
-    if (transfer && !transfer.rising && local && !own) for (let i=0;i<2;i++) {
-      leg[i].target.copy(stoodWorld[i]).setY(floorY);
-      leg[i].clip.copy(leg[i].target);
     }
     if (held.w > 0) for (let i = 0; i < 2; i++) {
       const l = leg[i];
@@ -1300,23 +1290,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     }
     // Save each landing before the ankle gestures. Neither the idle clip nor
     // releasing a seat reservation should drag a planted shoe along the floor.
-    if (transfer?.rising && !risingTransfer) {
-      leg.forEach((l,i)=>riseFrom[i].copy(l.seatMark));
-      risingTransfer = true;
-    }
     for (const l of leg) {
-      if (transfer?.rising) continue;
       if (planted && l.target.distanceToSquared(l.seatMark) < LOCK_CM * LOCK_CM) l.target.copy(l.seatMark);
       else l.seatMark.copy(l.target);
     }
-    if (transfer?.rising) {
-      // Keep both soles planted while the pelvis rises over the feet.
-      for (let i=0;i<2;i++) {
-        const l=leg[i];
-        l.target.copy(riseFrom[i]).setY(floorY);
-        l.clip.copy(l.target);
-      }
-    } else risingTransfer = false;
     // Now and then a foot moves a little: lifted, carried and set down.
     if (ease?.seatK > 0 && held.w <= 0) for (let i = 0; i < 2; i++) {
       const l = leg[i], j = l.sign > 0 ? 0 : 1, cm = ease.seatK * unit / CM_PER_MODEL;
@@ -1339,15 +1316,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         for(const l of leg)l.shin.updateWorldMatrix(true,false);
       }else bodyBone.updateMatrixWorld(true);
     }
-    solveLegs(transfer ? 1 : w + (1 - w) * held.w, 0, 0,local);
-    if (down && !transfer) leg.forEach((l, i) => {
+    solveLegs(w + (1 - w) * held.w, 0, 0,local);
+    if (down) leg.forEach((l, i) => {
       l.thigh.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][0], (1 - w) * (1 - held.w)));
       l.shin.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][1], (1 - w) * (1 - held.w)));
-    });
-    if (transfer) leg.forEach((l,i)=>{
-      // Keep the ankle at the solved two-bone endpoint even for an unreachable target.
-      l.foot.parent.getWorldQuaternion(qPar);
-      l.foot.quaternion.copy(qPar).invert().multiply(flatFoot[i]);
     });
     for (const l of leg) { l.grounded = false; l.plant.copy(l.target); l.plantYaw = root.rotation.y; l.swing = -1; l.pivotLift = 0; }
     plantReady = true; lastClock = clock;
@@ -1809,12 +1781,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     });
     root.updateMatrixWorld(true);
   }
-  return { stoop, apply, footing, restore, ready, firstPhase, parts, sit, thighTop, kneel, spine,
-    captureStand: () => {
-      root.updateMatrixWorld(true);
-      leg.forEach((l,i)=>{l.foot.getWorldQuaternion(flatFoot[i]);stoodWorld[i].setFromMatrixPosition(l.foot.matrixWorld);});
-    },
-    get kneeling() { return knelt; }, turnLift: i => leg[i].pivotLift || 0, story: (seconds, snap) => { hand.story = seconds; hand.snap = snap; }, heelLift, footRise, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
+  return { stoop, apply, footing, restore, ready, firstPhase, parts, sit, thighTop, kneel, spine, get kneeling() { return knelt; }, turnLift: i => leg[i].pivotLift || 0, story: (seconds, snap) => { hand.story = seconds; hand.snap = snap; }, heelLift, footRise, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
 }
 
 /**
@@ -1884,7 +1851,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   }
   // Sitting down and standing up ease over SIT_TIME seconds: the hips, the clip crossfade, the leg and hand
   // poses and the slide from where he stood onto the seat all follow the same eased 0..1 weight.
-  const SIT_TIME = 0.9, FLOOR_TRANSFER_TIME = 1.45, ANKLE_Y = 4.72, LEASH_FIST = 3.6, EXERCISE_FADE = 0.3;
+  const SIT_TIME = 0.9, ANKLE_Y = 4.72, LEASH_FIST = 3.6, EXERCISE_FADE = 0.3;
   // Bodyweight exercise (R6): last pose asked for, and how much of it is applied (fades in and out over EXERCISE_FADE).
   const exLast = makePose(), exTarget = new THREE.Vector3(), exHandQ = new THREE.Quaternion(), exHandM = new THREE.Matrix4();
   const exSide = new THREE.Vector3(), exD = new THREE.Vector3(), exN = new THREE.Vector3(), exBend = new THREE.Vector3(), exThigh = new THREE.Vector3();
@@ -1896,7 +1863,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let placedAgo = 9;
   let figureBlend=1;
   const giveJoints=[]; let giveRelease=false;
-  let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0, floorSeatTransfer = false;
+  let crouchT = 0, sitT = 0, seatMemo = 0, seatFlag = null, slideT = 1, armsT = 0;
   // At the table the hands are busy with bowl and spoon: there he sits down and gets up a little quicker,
   // with the trunk barely leaning. A slower, deeper sit moves the hands too fast or through the table top.
   const TABLE_SIT_TIME = 0.8;
@@ -2031,7 +1998,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     if (next === activeAction) return;
     next.reset().play();
-    if (activeAction) next.crossFadeFrom(activeAction, (next===actions.sit||activeAction===actions.sit)?(atTable?TABLE_SIT_TIME:floorSeatTransfer?FLOOR_TRANSFER_TIME:SIT_TIME):0.25, true);
+    if (activeAction) next.crossFadeFrom(activeAction, (next===actions.sit||activeAction===actions.sit)?(atTable?TABLE_SIT_TIME:SIT_TIME):0.25, true);
     activeAction = next;
   };
 
@@ -2133,13 +2100,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const dx = (x ?? root.position.x) - root.position.x, dz = (z ?? root.position.z) - root.position.z;
     const displacement = Math.hypot(dx, dz);
     const smoothDt=Math.min(.1,Math.max(0,dt||0));
-    // Scripted poses own their seat and feet, including a handoff from a
-    // previously selected seat. Do not carry a floor transfer into them.
-    if (life || play) floorSeatTransfer = false;
     // Sit down / stand up: a jump of the host's position (onto the seat, back off it) slides in over SIT_TIME.
     if (Boolean(seated) !== seatFlag) {
-      if (seated) floorSeatTransfer = !life && !play && Number.isFinite(x+z) && displacement > 1 && displacement < 150;
-      if (seated && floorSeatTransfer) gait?.captureStand();
       if (seatFlag !== null && Number.isFinite(x) && Number.isFinite(z)) {
         // A rapid reversal can already be back within 1 cm. Never reuse
         // the previous seat's residual offset on that new standing frame.
@@ -2151,7 +2113,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       seatFlag = Boolean(seated);
     }
     if (seated) atTable = life?.id === 'eat';
-    const sitTime = atTable ? TABLE_SIT_TIME : floorSeatTransfer ? FLOOR_TRANSFER_TIME : SIT_TIME;
+    const sitTime = atTable ? TABLE_SIT_TIME : SIT_TIME;
     slideT = Math.min(1, slideT + smoothDt / sitTime);
     const slideK = 1 - smoothStep(slideT);
     if (Number.isFinite(x)) root.position.x = x + slide.x * slideK;
@@ -2331,7 +2293,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // A fast weight transfer leads the first stride and reverses on braking.
     const drive = expressive ? Motion.stepSpring(launch,walkTarget-gaitState.walkW,dtStep,20,.78) : 0;
     const seatedAnimation = Boolean(seated && actions.sit);
-    const sitting = Boolean(gait && (sitE > 0.001 || floorSeatTransfer && seated) && (seatedAnimation || (!seated && !crouched)));
+    const sitting = Boolean(gait && sitE > 0.001 && (seatedAnimation || (!seated && !crouched)));
     gait?.footing?.(footing, sitE, ANKLE_Y, smoothDt);
     // Relaxed life: only while nothing else wants his body or hands.
     const turning = Math.abs(Math.atan2(Math.sin(root.rotation.y - lastFacing), Math.cos(root.rotation.y - lastFacing))) > .6 * dtStep;
@@ -2377,12 +2339,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (home && life?.seat && gait) seatedLife ??= createSeated(THREE, root);
     const sat = seatedLife?.plan(life, dogList, avatarPlanX, avatarPlanY,
       Number.isFinite(yaw) ? yaw : -root.rotation.y, still);
-    const floorStandHold = floorSeatTransfer && !seated && !walking && !life && !sat?.on && !play;
-    const floorRise = (sitting || floorStandHold) && !seated && floorSeatTransfer && !life && !sat?.on && !play && Number.isFinite(x+z+yaw);
-    if (sitting || floorStandHold) gait.sit(sitE, (floorSeatTransfer ? seatMemo : seatY) + 40, ANKLE_Y, gaitState.clock, Boolean(seated)||floorRise, ease, sat?.on ? sat : null,!life&&!sat?.on&&!play,
-      floorRise ? {rising:true,x,z,yaw} : seated && floorSeatTransfer && !life && !sat?.on && !play ? {rising:false} : null);
-    if (!sitting && !seated && !floorStandHold) floorSeatTransfer = false;
-    if (gait && !floorRise && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
+    if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated), ease, sat?.on ? sat : null,!life&&!sat?.on&&!play);
+    if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
       gait.story(dtStep * Math.max(1, playback || 1), !wasVisible || displacement > 90);
@@ -2579,7 +2537,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     gazeYaw = gaze.head.x + gaze.neck.x; gazePitch = gaze.headP.x + gaze.neckP.x;
     // Sitting down / standing up: the trunk goes forward over the feet, most at half way, then comes upright.
     turnedSeatT += gazeDt;
-    const seatLean = atTable ? Math.sin(Math.PI * clampNumber(turnedSeatT, 0, 1)) * 0.2 : Math.sin(Math.PI * sitT) * ((floorSeatTransfer && !life ? 1.05 : .74) - (life && !life.seat ? .24 * (life.weight ?? 1) : 0));
+    const seatLean = atTable ? Math.sin(Math.PI * clampNumber(turnedSeatT, 0, 1)) * 0.2 : Math.sin(Math.PI * sitT) * (0.74 - (life && !life.seat ? .24 * (life.weight ?? 1) : 0));   // 42 deg; people rise with 40 to 54 (CMU 13_01, 14_31). Less once a standing scene has his hands.
     if (focusBone) {
       const changes = [];
       const addGaze = (bone, yawPart, pitchPart) => {
@@ -2640,7 +2598,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         reach.armRest=armsT;
         reach.neutral=Math.abs(seatMemo)<20&&!life&&!sat?.on&&!play;
         gait.thighTop(i, reach.target, reach.legacySeat ? 6.8 : 9.5, reach.legacySeat ? SEAT_HAND : .95);
-        reach.weight = floorSeatTransfer ? Math.min(1, 2.5*k) : k; reach.wrist = .5;
+        reach.weight = k; reach.wrist = .5;
         if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
         if (armsT > 0.01) {
           root.worldToLocal(seatTmp.copy(reach.target));
@@ -2700,7 +2658,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         // Keep the ankle joint 4.72 cm above the floor so the added sneaker
         // shells, whose soles sit below the ankle, make ground contact.
         // Seated with both shoes in the air (one step cut short by the next): nothing to stand on, leave his height.
-        if(!floorSeatTransfer && !(sat?.on&&Math.min(...sat.footLift)>.05))normalized.position.y += ANKLE_Y - lowestFoot;
+        if(!(sat?.on&&Math.min(...sat.footLift)>.05))normalized.position.y += ANKLE_Y - lowestFoot;
         if(walkingNow && freeWalk && !treads && gaitState.stairsW < .01) {
           // Match the rounded outsole, without moving the pelvis with it.
           for(const [foot,point] of [[left,positions.left],[right,positions.right]]){
