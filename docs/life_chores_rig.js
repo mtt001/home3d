@@ -437,12 +437,22 @@ export function houseChores(T, k) {
     const held = prop.held[k3], laid = ramp(u, 0, 1), half = ramp(u, 1.2, 2.2), narrow = ramp(u, 2.3, 3);
     planned(pose, stop.spot, stop.spot.h + 2, to);
     const rest = weight * (1 - ramp(t, 11, 12));
-    bend(112, weight);
+    const arrive = ramp(t, 0, 0.9);
+    bend(112, weight * arrive);
     // His hands on its near edge: they draw it back as it is halved, then in from the sides.
     // The hem is picked up and carried over, not slid along the board.
     const nearZ = to.z + 9 - 16 * half, wide = 13 - 4 * narrow;
     const lift = to.y + 11 * Math.sin(Math.PI * half) + 6 * Math.sin(Math.PI * narrow);
-    both(goal.set(to.x + wide, lift, nearZ), spot3.set(to.x - wide, lift, nearZ), rest, 0.4);
+    // The last unpegged piece is still on his left forearm. Carry it to the
+    // board before taking the right hand across; the first frame matches unpeg.
+    goal.set(to.x + wide, lift, nearZ);
+    spot3.set(to.x - wide, lift, nearZ).lerp(local(peg, -7, 24, 104), 1 - arrive);
+    if (rest > 0) {
+      k.reach('R', goal, k.wrapR, rest * arrive, SOFT);
+      arms.grip('R', 0.4 * rest * arrive);
+      k.reach('L', spot3, k.wrapL, rest, SOFT);
+      arms.grip('L', (0.45 - 0.05 * arrive) * rest);
+    }
     look(mid, rest);
     for (let p = 0; p < 3; p++) if (p !== k3 && prop.held[p].visible) {
       prop.held[p].position.set(to.x + 27, to.y + 1 + 3 * p, to.z - 4);
