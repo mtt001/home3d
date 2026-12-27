@@ -204,7 +204,7 @@ export function lifeRig(T,root,arms,model){
   // When he stops early the right arm also eases out of its solved pose, so the
   // elbow stays clear of the shirt. The idle left arm only follows its target.
   // Ease the elbows out with the hands on exit.
-  const brewReach=(t,w,i)=>t>=44?w:!i||t<19?1:t<27?.11+.89*w:t<=31?.05+.95*w:.7+.3*w;
+  const brewReach=(t,w,i)=>t<.625?w:t>=44?w:!i||t<19?1:t<27?.11+.89*w:t<=31?.05+.95*w:.7+.3*w;
   const counterPole=new T.Vector3(),cupTurns=[{},{}],brewTurns=[{},{}];
   const brewDir=new T.Vector3(),brewEnd=new T.Vector3(),brewFore=new T.Vector3(),brewAxis=new T.Vector3(0,1,0);
   const brewPalm=new T.Quaternion(),brewSwing=new T.Quaternion(),brewInv=new T.Quaternion();

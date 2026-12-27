@@ -23,7 +23,7 @@ const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
 
 // Where the dogs' meal things stand (kitchen_dogmeal.js): the grip point of each.
 export const MEAL_SPOT = {
-  chicken: [-4, 6, -20], scissors: [-9, 9, -14], jar: [-2, 3, -6], lid: [-2, 6.65, -6],
+  chicken: [-4, 6, -20], scissors: [-9, 9, -14], jar: [5, 3, -6], lid: [5, 6.65, -6],
   bowlA: [13, 0, -19], bowlB: [13, 0, 19],
 };
 let meal = null, loading = null;
@@ -76,7 +76,7 @@ export function coffeeCorner(T, d = 60, register = true) {
   for(const m of g.children.slice(doseStart))dose.add(m);
   mergeKitchen(T,dose);dose.name='brew-dose';park(dose,['brew']);
   // Red-lidded transparent jars, including a small low kibble jar.
-  const jars=[[-5,21,10],[2,21,10],[6,-14,10],[-5,21,10,11.15],[2,21,10,11.15],[-2,-6,6]];
+  const jars=[[-5,21,10],[2,21,10],[6,-14,10],[-5,21,10,11.15],[2,21,10,11.15],[MEAL_SPOT.jar[0],MEAL_SPOT.jar[2],6]];
   jars.forEach(([x,z,h,base=0],i)=>{
     const start=g.children.length;
     const r=i===5?2.5:i===2?2.8:3.3;

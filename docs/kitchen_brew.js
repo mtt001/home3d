@@ -31,7 +31,7 @@ export function brewPlan(t){
  const dose=track(t,[
   [0,[GRINDER_X,4.5,GRINDER_Z-4,0,0]],[9.0,[GRINDER_X,4.5,GRINDER_Z-4,0,0]],
   [9.7,[GRINDER_X,4.5,GRINDER_Z-9.5,0,0]],[10.6,[GRINDER_X-2,20,GRINDER_Z-10,0,0]],
-  [11.8,[-9.8,34,-3,2.1,0]],[13.5,[-9.8,34,-3,2.1,0]],
+  [11.8,[-9.8,36,-3,2.1,0]],[13.5,[-9.8,36,-3,2.1,0]],
   [14.6,[GRINDER_X-2,20,GRINDER_Z-10,0,0]],[15.3,[GRINDER_X,4.5,GRINDER_Z-9.5,0,0]],[15.9,[GRINDER_X,4.5,GRINDER_Z-4,0,0]]
  ]);
  const cone=track(t,[
@@ -62,7 +62,8 @@ export function armGuard(T,root,arms){
  const last={},prevElbow={},v=()=>new T.Vector3(),S=v(),E=v(),W=v(),axis=v(),p=v(),el=v(),a=v();
  const q=new T.Quaternion(),palm=new T.Quaternion(),inv=new T.Quaternion(),finger=v();
  let torso=null;root.traverse(b=>{if(b.isBone&&/^torso$/i.test(b.name))torso=b;});
- const frame=new T.Matrix4(),scale=v();
+ const frame=new T.Matrix4(),scale=v(),os=v(),oe=v(),ow=v(),line=v(),near=v();
+ const samples=[0,.2,.4,.6,.8,1];
  return (side,pose,limit)=>{
   const s=arms.sides[side],anchor=pose.anchor,now=pose.t+(pose.stow??0);
   if(!torso||!anchor||!(pose.weight>0))return;
@@ -79,8 +80,8 @@ export function armGuard(T,root,arms){
   const bend=from=>p.copy(W).sub(from).normalize().angleTo(finger)*180/Math.PI;
   // Keep the two forearms apart while the lid returns to the jar.
   const other=arms.sides[side==='L'?'R':'L'];
-  const os=v(),oe=v(),ow=v(),line=v(),near=v();
-  if(other){other.arm.getWorldPosition(os);other.fore.getWorldPosition(oe);other.palm.getWorldPosition(ow);}
+  const separateForearms=other&&pose.id==='brew'&&pose.t>13.5&&pose.t<17.5;
+  if(separateForearms){other.arm.getWorldPosition(os);other.fore.getWorldPosition(oe);other.palm.getWorldPosition(ow);}
   const distanceTo=(point,start,end)=>{
    line.copy(end).sub(start);
    const u=Math.max(0,Math.min(1,near.copy(point).sub(start).dot(line)/Math.max(.001,line.lengthSq())));
@@ -93,13 +94,14 @@ export function armGuard(T,root,arms){
     f.d/2+r-Math.abs(x*s+z*c),p.y+r,f.h+r-p.y));
    return d*d*3000;
   };
+  const filterClearance=pose.id==='brew'?Math.max(span(pose.t,12,17,1),span(pose.t,26,37,1)):0;
   const cost=angle=>{
    el.copy(E).sub(S).applyAxisAngle(axis,angle).add(S);
    let sum=0;
-   for(const u of [0,.2,.4,.6,.8,1]){
+   for(const u of samples){
     p.copy(W).sub(el).multiplyScalar(u).add(el);
     const r=4.8-2.3*u;
-    if(other&&pose.id==='brew'&&pose.t>13.5&&pose.t<17.5){
+    if(separateForearms){
      const d=Math.min(distanceTo(p,os,oe),distanceTo(p,oe,ow));
      const overlap=Math.max(0,12-d);sum+=overlap*overlap*48;
     }
@@ -113,8 +115,9 @@ export function armGuard(T,root,arms){
     }
     local(a,p);
     if(a.y<-32||a.y>36||u>.85)continue;
-    const d=Math.hypot(a.x/(18+r),(a.z-1.3)/(19+r));
-    if(d<1)sum+=((1-d)*16)**2*3;
+    // Give the elbow more room beside the shirt while the filter is set down.
+    const d=Math.hypot(a.x/(18+r+2*filterClearance),(a.z-1.3)/(19+r));
+    if(d<1)sum+=((1-d)*16)**2*(3+30*filterClearance);
    }
    const back=over(-local(a,el).z,0);sum+=back*back*16;
    // When lifting the filter, let the elbow descend under the wrist.
@@ -139,11 +142,34 @@ export function armGuard(T,root,arms){
   // The elbow never travels faster than 144 cm/s, at any frame rate. While he
   // stops the pose clock can stand still: then the fade sets the pace.
   const moved=x=>root.worldToLocal(a.copy(E).sub(S).applyAxisAngle(axis,x).add(S)).distanceTo(prevElbow[side]);
-  const cap=dt>0?(pose.stow==null?144:80)*dt:pose.weight<1&&pose.t>.7?Math.max(1,Math.min(2,120*faded)):Infinity;
+  const cap=dt>0?(pose.stow!=null?80:pose.id==='brew'?90:144)*dt:pose.weight<1&&pose.t>.7?Math.max(1,Math.min(2,120*faded)):Infinity;
   if(dt<.12&&prevElbow[side]&&moved(angle)>cap){
-   let pick=angle,least=Infinity;
-   for(let i=-30;i<=30;i++){const x=angle+i*.05,m=moved(x),k=Math.max(0,m-cap)*100+Math.abs(x-angle);if(k<least){least=k;pick=x;}}
-   angle=pick;
+   if(pose.id==='brush'||pose.id==='brew'){
+    // Find the nearest point on the elbow's swivel circle, then move toward
+    // the preferred angle only as far as the frame's travel permits.
+    const from=E.clone().sub(S).projectOnPlane(axis);
+    const to=root.localToWorld(prevElbow[side].clone()).sub(S).projectOnPlane(axis);
+    let closest=Math.atan2(axis.dot(from.clone().cross(to)),from.dot(to));
+    closest+=2*Math.PI*Math.round((angle-closest)/(2*Math.PI));
+    const desired=angle;
+    let lo=0,hi=1;
+    if(moved(closest)>cap)angle=closest;
+    else{
+     for(let i=0;i<12;i++){
+      const mid=(lo+hi)/2;
+      if(moved(closest+(desired-closest)*mid)<=cap)lo=mid;
+      else hi=mid;
+     }
+     angle=closest+(desired-closest)*lo;
+    }
+   }else{
+    let pick=angle,least=Infinity;
+    for(let i=-30;i<=30;i++){
+     const x=angle+i*.05,m=moved(x),k=Math.max(0,m-cap)*100+Math.abs(x-angle);
+     if(k<least){least=k;pick=x;}
+    }
+    angle=pick;
+   }
    if(pose.id==='juice'&&limit&&moved(angle)>Math.min(2.8,cap))angle=limit(S,E,axis,root.localToWorld(prevElbow[side].clone()),angle,Math.min(2.8,cap),moved);
    h.a=angle;
   }
@@ -256,6 +282,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     [p.dose,initial.dose,'dose'],[p.cone,initial.cone,'cone'],
     [p.beaker,initial.beaker,'beaker'],[lift,[...rest,0,restYaw],'kettle']]){
     if(kind==='cone'&&p.clock>=33)continue;
+    // A lid lying on the worktop is nobody's to move.
     // Fetch a parked lid before setting it back on the jar.
     if(kind==='lid'&&lidHeld<.5){
      if(p.clock<4.45||p.clock>=11.5)continue;
@@ -270,7 +297,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     const u=kind==='beaker'?w-.22*arc:kind==='cone'?w+.22*arc:w;
     for(let i=0;i<5;i++)a[i]=b[i]+(a[i]-b[i])*u;
     const travel=Math.min(1,Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])/20);
-    if(kind==='jar'){a[0]-=6*arc*travel;a[1]+=7*arc*travel;}
+    if(kind==='jar'){a[0]+=6*arc*travel;a[1]+=7*arc*travel;}
     if(kind==='lid')a[1]+=14.3*arc*travel;
     if(kind==='cone'){a[1]+=18*arc*travel;}
     if(kind==='kettle'){a[0]-=18*arc*travel;a[1]+=8*arc*travel;}
@@ -297,7 +324,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    const radial=dir.clone();radial.y=0;radial.normalize();
    const radius=obj===props.jar?3.8:obj===props.dose?2.4-.2*(1-ease((p.clock-12)/.8))-.4*ease((p.clock-18.1)/.8):obj===props.cone?0:obj===props.lid?3:obj===props.kettle?2.55:obj===props.beaker?2:0;
    const gap=obj===props.cone?0:obj===props.jar?.85:obj===props.kettle||obj===props.beaker?-1.2:
-    obj===props.dose?1.62-.17*(1-ease((p.clock-12)/.8))+.4*span(p.clock,18,19.7,.3)+.36*span(p.clock,12.2,13.2,.3):1.8;
+    obj===props.dose?1.35-.17*(1-ease((p.clock-12)/.8))+.4*span(p.clock,18,19.7,.3)+.36*span(p.clock,12.2,13.2,.3):1.8;
    const reach=obj===props.cone?6.8:9.3;
    let wrist=c.clone().addScaledVector(radial,-radius-gap).addScaledVector(dir,-reach);
    if(obj===props.cone||obj===props.lid){
@@ -339,7 +366,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    active[side]=k;
   };
   wrapped(0,props.jar,[0,0,0],span(p.t,0,8.2,.9),1.15,span(p.clock,3.6,10.4,.4));
-  wrapped(0,props.dose,[0,0,0],span(p.t,8.2,16.8,.8),.75,span(p.clock,11.6,18.7,.4));
+  wrapped(0,props.dose,[0,0,0],span(p.t,8.2,17.5,1.5),.75,span(p.clock,11.6,18.7,.4));
 
   // Approach from the side of the filter. After setting it down, lift
   // clear of the worktop before withdrawing the fingers.
@@ -366,7 +393,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   const lidReach=Math.max(span(p.clock,0,4.45,1.25),span(p.clock,11.5,16.7,1.6),recoverLid);
   wrapped(1,props.lid,[0,0,0],lidReach,.55,lidHeld);
 
-  const switchReach=span(p.clock,8.8,12.8,1.3);
+  const switchReach=span(p.clock,8.2,12.8,1.8);
   neutralAim[1]=lerp(neutralAim[1],aim(world(pose,[9.5,26.5,12])),switchReach);
   // Approach over the front of the grinder, then withdraw clear of its case.
   neutralAim[1][2]+=18*4*switchReach*(1-switchReach);

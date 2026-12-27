@@ -6,7 +6,7 @@ import {BREW_STOW as STOW} from './life_brew_schedule.js';
 import {createNav} from './fpv_nav.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
 import {BREW_LENGTH,brewPlan} from './kitchen_brew.js';
-import {coffeeCorner,SPOT} from './kitchen_coffee.js';
+import {coffeeCorner,SPOT,MEAL_SPOT} from './kitchen_coffee.js';
 
 const three=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
 const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
@@ -105,7 +105,9 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
    grinderBase:box(p,SPOT.grinder[0],1,SPOT.grinder[2],4.25,1,5.5),
    grinder:Math.max(box(p,SPOT.grinder[0],12,SPOT.grinder[2]+2,3,10,2.5),cyl(p,SPOT.grinder[0],SPOT.grinder[2]+1,17,31.5,4.1)),
    stack:Math.max(...[-5,2].map(x=>cyl(p,x,21,0,22.5,3.5))),
-   kibble:cyl(p,-3,0,0,7,2.6),
+   // The low kibble jar sits beside the grinder, with its lid above the glass.
+   kibble:Math.max(cyl(p,MEAL_SPOT.jar[0],MEAL_SPOT.jar[2],0,6,2.5),
+    cyl(p,MEAL_SPOT.jar[0],MEAL_SPOT.jar[2],6,7.3,2.7)),
    bowlFood:Math.max(bowls[0]?.visible===false?-Infinity:bowl(p,SPOT.bowlA[0],SPOT.bowlA[2]),bowls[1]?.visible===false?-Infinity:bowl(p,SPOT.bowlB[0],SPOT.bowlB[2])),
    mug:mug(p),wall:p.z-30
   };
