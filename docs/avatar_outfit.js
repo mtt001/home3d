@@ -1688,7 +1688,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       return upper && lower && [...SHARES.map((share, i) => boneSlot(swingBone(THREE, torso, upper, lower, share, `shirt-swing-${side}-${i}`))),
         // The underarm rides up on a shrug and follows a little of a forward
         // reach too. A stationary underarm leaves a pointed fold at the back.
-        boneSlot(swingBone(THREE, torso, upper, lower, .08, `shirt-lift-${side}`, LIFT))];
+        boneSlot(swingBone(THREE, torso, upper, lower, .05, `shirt-lift-${side}`, LIFT))];
     });
     // Skin weights of the torso cloth, which the armhole edge of each sleeve copies exactly.
     const panelWeights = (x, y) => {
