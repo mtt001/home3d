@@ -51,14 +51,51 @@ export function createCarry(ctx){
   const L=new T.Vector3(),R=new T.Vector3(),cl=new T.Vector3(),cr=new T.Vector3(),tmp=new T.Vector3(),mid=new T.Vector3(),sr=new T.Vector3(),sl=new T.Vector3();
   const left={side:'L',target:L,weight:0,style:'carry'},right={side:'R',target:R,weight:0,style:'carry'};
   const gesture={carrying:true,phase:'',age:0,bend:0,weight:0,hand:0,target:null,normal:null,lean:0,upright:false,reaches:[],look:{x:0,y:0},face:undefined,view:null};
+  // During the stationary pickup, keep the lower sole on the floor.
+  // The drawn shoes can otherwise both hover while the heading settles.
+  let pickupSoles=null;
+  function groundPickupTurn(){
+    if(!pickupSoles){
+      const mesh=fpv.avatarRoot.getObjectByName('outfit-baked');
+      if(!mesh?.skeleton||!mesh.userData.parts)return;
+      const soles=['l','r'].map(side=>{
+        const foot=mesh.skeleton.bones.find(b=>b.name.toLowerCase()==='foot.'+side||b.name.toLowerCase()==='foot'+side);
+        const part=mesh.userData.parts.find(p=>p.name==='outfit-sneaker-sole-'+side);
+        if(!foot||!part)return null;
+        const inverse=mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(foot)];
+        const vertices=Array.from({length:part.vertexCount},(_,i)=>new T.Vector3()
+          .fromBufferAttribute(mesh.geometry.attributes.position,part.vertexStart+i)
+          .applyMatrix4(mesh.bindMatrix).applyMatrix4(inverse));
+        return {foot,vertices};
+      });
+      if(soles.some(s=>!s))return;
+      pickupSoles=soles;
+    }
+    let low=Infinity;
+    for(const {foot,vertices} of pickupSoles){
+      foot.updateWorldMatrix(true,false);
+      const e=foot.matrixWorld.elements;
+      for(const v of vertices)low=Math.min(low,e[1]*v.x+e[5]*v.y+e[9]*v.z+e[13]);
+    }
+    if(low>.2&&low<2){
+      fpv.avatarRoot.position.y-=low-.2;
+      fpv.avatarRoot.updateMatrixWorld(true);
+    }
+  }
+  gesture.groundTurn=()=>{if(['face','kneel','rise'].includes(phase))groundPickupTurn();};
   const b=()=>ctx.brain();
   // With her in his arms his body turns over a few frames (fpv.js asks), so she never swings round him.
   let shownYaw=null;
   gesture.turn=(to,dt)=>{
+    if(phase==='face')return shownYaw=to;
     const d=shownYaw===null?0:Math.atan2(Math.sin(to-shownYaw),Math.cos(to-shownYaw));
     return shownYaw=shownYaw===null?to:shownYaw+Math.sign(d)*Math.min(Math.abs(d),4*dt);
   };
-  const set=p=>{phase=p;age=0;};
+  const set=p=>{
+    phase=p;age=0;
+    gesture.turningToPickup=p==='face';
+    if(p==='face')fpv.setPlayActor({gesture});
+  };
   // His bones, found once per avatar.
   function rig(){
     const root=fpv.avatarRoot;
@@ -257,7 +294,8 @@ export function createCarry(ctx){
       const e=1-Math.exp(-dt*8);
       dog.x+=(front.x-dog.x)*e;dog.z+=(front.y-dog.z)*e;
       dog.heading+=Math.atan2(Math.sin(broadside-dog.heading),Math.cos(broadside-dog.heading))*e;
-      if(age>=.6){set('kneel');ticket?.progress?.('蹲下抱'+NAMES[id]);}
+      const drawn=Number.isFinite(fpv.drawnHeading)?fpv.drawnHeading:owner.yaw;
+      if(age>=.6&&(Math.abs(Math.atan2(Math.sin(yaw-drawn),Math.cos(yaw-drawn)))<=5*Math.PI/180||age>=2)){set('kneel');ticket?.progress?.('蹲下抱'+NAMES[id]);}
     }else if(phase==='kneel'){
       bend=ramp(age/KNEEL);hands=ramp((age-.25)/.6);dog.heading=broadside;
       if(age>=KNEEL+.15){set('rise');from={x:dog.x,z:dog.z};ticket?.progress?.('抱起'+NAMES[id]);}

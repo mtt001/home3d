@@ -22,7 +22,7 @@ const quickLabels = { posture:'蹲下', avatar:'第三人稱', footstep:'腳步�
 // Read the same controls that the actions invoke, including changes from keyboard shortcuts.
 export function quickPresentation(host, doc = document) {
   const pressed = selector => host.querySelector(selector)?.getAttribute?.('aria-pressed') === 'true';
-  const posture = host.querySelector('.fpv-events .posture')?.textContent || '';
+  const posture = host.dataset?.fpvSeated==='true'?'站起':host.querySelector('.fpv-events .posture')?.textContent || '';
   const dog = pressed('.fpv-events .dog-view');
   const avatar = pressed('.fpv-events .avatar');
   const footstep = pressed('.fpv-input .footstep');
@@ -36,7 +36,7 @@ export function quickPresentation(host, doc = document) {
     toon:{ label:toon ? '動畫風開' : '動畫風關', pressed:toon },
     life:{label:host.dataset?.fpvLife==='1'?'停止生活':'生活模式 Life',pressed:host.dataset?.fpvLife==='1'},
     workout:{ label:workout ? '停止健身' : '健身', pressed:workout },
-    exit:{ label:'退出' }, tv:{ label:'坐下看電視' }
+    exit:{ label:'退出' }, tv:{ label:host.dataset?.fpvWatching==='true'?'退出電視':'坐下看電視', pressed:host.dataset?.fpvWatching==='true' }
   };
 }
 function quickMarkup() {
@@ -407,7 +407,7 @@ export function createHUD({ host, getActions = () => ({}) }) {
   }
   function syncQuick(watching=false) {
     const presentation = quickPresentation(host);
-    if(watching) presentation.tv.label='退出電視';
+    if(watching){presentation.tv.label='退出電視';presentation.tv.pressed=true;}
     for (const [action, item] of Object.entries(presentation)) {
       const button = (quick?.querySelector?.(`[data-action="${action}"]`) || root.querySelector(`[data-action="${action}"]`));
       const en=english[item.label],lang=host.dataset?.language;
@@ -424,6 +424,8 @@ export function createHUD({ host, getActions = () => ({}) }) {
   const recapPanel=root.querySelector('.wp-recap');
   let previousRecap=null;
   function update({recap=null, height = 160, seated = false, watching = false, crouched = false, walking = false, roomName = '', dogAvailable = true, tvAvailable = false, targetName = '', navigating = false, arrived = '', workout = ''} = {}) {
+    host.dataset.fpvSeated=String(seated);
+    host.dataset.fpvWatching=String(watching);
     syncQuick(watching);
     status.textContent = workout ? `${roomName || '室內'}・${workout}` : seated ? (roomName || '室內') + (watching?'・坐著看電視':'・坐下') : arrived ? `抵達 ${arrived}` : `${roomName || '室內'}・${crouched ? '蹲下' : Math.round(height) + 'cm'}・${walking || navigating ? '移動' : '待命'}`;
     if (recapPanel && recap!==previousRecap) {

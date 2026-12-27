@@ -29,6 +29,7 @@ function world(active=true){
  let pt={x:760,y:400,yaw:0};
  const fpv={active,get playOwner(){return this.active?{...pt}:null},displayPoint:pt,
  placeOwner(p){if(!this.active)return false;pt={...p};return true},
+ syncOwner(p){if(this.active)pt={...p};},
  setActive(v){this.active=v},setDisplayAvatar(){},setPlayActor(a){this.actor=a}};
  const orbit=createOrbit({canvas,enabled:()=>fpv.active});
  const camera=new T.PerspectiveCamera(),controls={target:new T.Vector3(),update(){}};
@@ -110,8 +111,17 @@ test('drawn clearance through opening and closing',{skip},()=>{
  for(const d of w.brain.poses)assert.ok(Math.hypot(d.x-p.x,d.y-p.y)>=28,w.lean.phase+' '+d.id+' '+JSON.stringify({p,d}));
  }
 });
-test('plain window switches to overview camera and keeps its target',{skip},()=>{
- const w=world();w.camera.position.set(700,170,500);w.controls.target.set(0,0,0);
+test('plain window keeps the walking view: he walks there and back, nothing cuts to the overview',{skip},()=>{
+ const w=world();w.lean.start(false);assert.equal(w.fpv.active,true);
+ let last={...w.pt},far=0;
+ for(let i=0;i<34*30;i++){
+  if(i===14*30)w.lean.close();
+  w.step(1/30);far=Math.max(far,Math.hypot(w.pt.x-last.x,w.pt.y-last.y));last={...w.pt};
+ }
+ assert.equal(w.fpv.active,true);assert.ok(far<8,`moved ${far} cm in one frame`);
+});
+test('plain window from the overview frames him and keeps its target',{skip},()=>{
+ const w=world(false);w.camera.position.set(700,170,500);w.controls.target.set(0,0,0);
  w.lean.start(false);assert.equal(w.fpv.active,false);
  const c=w.camera.position.clone(),t=w.controls.target.clone();
  assert.notDeepEqual(c.toArray(),[700,170,500]);

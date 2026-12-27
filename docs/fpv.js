@@ -420,7 +420,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   const outerWalls=cameraWalls.filter(w=>w.type==='window'||beside(w,1)<7||beside(w,-1)<7);
   const quiet=createQuiet();
   const dogEye=new THREE.Vector3(), dogAim=new THREE.Vector3(), dogRay=new THREE.Ray(), dogHit=new THREE.Vector3();
-  let petYaw=null, petView, cutShown;
+  let petYaw=null, petView, cutShown, ownerTurn=null, externalOwner=null, externalHeading=null;
   const BACK_SPEED=2.1;   // rad/s, about 120° a second
   // Score the automatic side only once, when she has settled. A manual
   // orbit still clips against walls but may move close to the furniture.
@@ -599,15 +599,27 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     const zoom = pose.tvMode ? (pose.avatarEnabled ? 1 : clamp(1.22 * camera.aspect, 1, 2.6)) : (saved?.zoom ?? camera.zoom);
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
   }});
+  // The life seat uses the same stand button as a manually selected seat.
+  // Listen on the host: the button does not exist yet when this runs.
+  host.addEventListener?.('click',e=>{
+    if(life.sitting&&e.target?.closest?.('.fpv-events .posture')){e.stopImmediatePropagation();life.cancel(true);}
+  },true);
   let tvWalk, pendingOffer;
   // Down on one knee over a dog: he gets up before he goes to sit anywhere.
   const kneeling=()=>{const g=playActor?.gesture;return !!g&&(g.releasing||(g.phase==='pet'||g.carrying)&&g.bend>.05);};
   function watchTV(){
-    const exiting=events.isSeated()&&!events.isFurnitureSeated();
+    const exiting=events.isSeated()&&!events.isFurnitureSeated()||life.sitting?.id==='tv';
     return command(exiting?'leaveTV':'watchTV',exiting?'主人 → 退出電視':'主人 → 坐下看電視',t=>{
       if(!active)return t.fail('請先進入室內走動');
-      if(exiting){if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();return t.done();}
+      if(exiting){if(life.sitting?.id==='tv')life.cancel(true);else if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();return t.done();}
       if(events.isSeated()&&!events.isFurnitureSeated())return t.done();
+      // The screen can be close through a wall while the sofa is across the
+      // room. The life approach walks to the seat and lowers him onto it.
+      if(events.avatarEnabled()){
+        if(life.scene==='tv')return t.done();
+        if(workout.phase!=='off')stopWorkout();
+        return life.ask('tv')?t.done():t.fail('主人走不到電視座位');
+      }
       wanderPlay?.drop();
       life.cancel();   // he leaves his desk or meal first
       if(workout.phase!=='off')stopWorkout();
@@ -751,8 +763,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     const sat=events.isSeated()&&{x:point.x,y:point.y,yaw};
     if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();   // up from the TV seat first
     events.manual();events.setCrouched(false);nav.refresh();
-    // Leaving the seat puts the walking point back where he stood before he sat down, maybe across the
-    // room, and he slid there. He gets up beside the seat instead, in front of it if there is room.
+    // Get up beside the seat before planning the next walk.
     if(sat){
       const back=point,open=(x,y)=>{   // open floor from which the rest of the flat can still be reached
         if(!nav.free(x,y))return false;
@@ -1296,6 +1307,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     miniMap.update(point, yaw, dogs);
     updateWorldEntry(dt);
     walkDoors?.update(point, dt);
+    if(externalOwner){
+      const p=externalOwner;externalOwner=null;externalHeading=p.yaw;
+      point.x=p.x;point.y=p.y;
+      if(Number.isFinite(p.yaw)){
+        yaw=p.yaw;
+      }
+    }
     walking = Math.hypot(point.x - startX, point.y - startY) > 0.001;
     travelled+=Math.hypot(point.x-startX,point.y-startY);
     aim();
@@ -1334,7 +1352,26 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         petYaw=null;
       }
     }
-    const bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw;
+    let bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw;
+    if(ownerTurn&&(length||turn||walking||route.length||life.active||events.isSeated()))ownerTurn=null;
+    if(ownerTurn){
+      const gap=Math.atan2(Math.sin(ownerTurn.to-ownerTurn.from),Math.cos(ownerTurn.to-ownerTurn.from));
+      const step=1.92*stepTime;
+      ownerTurn.from+=clamp(gap,-step,step);
+      bodyYaw=ownerTurn.from;
+      if(Math.abs(gap)<=step)ownerTurn=null;
+    }
+    if(Number.isFinite(externalHeading)){
+      ownerTurn=null;
+      const from=-avatar.root.rotation.y;
+      const gap=Math.atan2(Math.sin(externalHeading-from),Math.cos(externalHeading-from));
+      bodyYaw=from+clamp(gap,-1.92*stepTime,1.92*stepTime);
+    }
+    if(playActor?.gesture?.turningToPickup){
+      const from=-avatar.root.rotation.y;
+      const gap=Math.atan2(Math.sin(bodyYaw-from),Math.cos(bodyYaw-from));
+      bodyYaw=from+clamp(gap,-1.92*stepTime,1.92*stepTime);
+    }
     lastAvatarPoint = {...point, yaw:events.avatarEnabled() ? bodyYaw : yaw};
     const steps = walking && !events.isSeated() ?
       stride.advance({x:point.x, y:point.y, fromX:startX, fromY:startY, yaw:bodyYaw, dt:stepTime}) : null;
@@ -1413,7 +1450,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     const workoutLabel = exercise.rising ? exState.tip : workout.phase === 'walking' ? '前往空地' : workout.phase === 'aligning' ? '調整站姿' : (exState.active && !exState.ending ? exState.label : '');
     exState.formMode=formView?.mode;
     hud.setWorkout(workout.phase === 'on' ? exState : null, exercise.routine);
-    hud.update({workout:workoutLabel || (workoutNoticeTime>0 ? workoutNote : ''), recap:workoutRecap, height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView()&&(events.dogViewEnabled()||!!dogs.length), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
+    hud.update({workout:workoutLabel || (workoutNoticeTime>0 ? workoutNote : ''), recap:workoutRecap, height:cameraY, seated:events.isSeated()||!!life.sitting, watching:life.sitting?.id==='tv'||events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView()&&(events.dogViewEnabled()||!!dogs.length), tvAvailable:events.canWatchTV()||life.sitting?.id==='tv', targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
     const leader=guide.isGuiding && dogs.find(d=>d.id===guide.guidedDogId);
     const guideTargets=leader?[new THREE.Vector3(leader.x-cx,30+(leader.elevation||0),leader.y-cy)]:[];
     lensDogId=null;
@@ -1451,7 +1488,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const outfitSafe=clothingGate({manual,wanted:wantedOutfit,worn:avatar.outfit,moving:manual?moving:bodyMoving,pose:life.pose,now:performance.now()});
       const clothing=clothingMotion?.(dt,{safe:outfitSafe,rest:!moving&&!seated&&!turn&&!life.scene,wanted:wantedOutfit,worn:avatar.outfit,point,furniture})??{turn:0,ready:true};
       avatar.setOutfit?.(wantedOutfit,outfitSafe&&clothing.ready,outfitActivity);
-      avatarState = avatar.update({freeWalk:!guide.isGuiding&&!autoNavigate,automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
+      avatarState = avatar.update({freeWalk:!guide.isGuiding&&!autoNavigate,automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:ownerTurn&&!playActor?.gesture?.bend?null:playActor?.gesture?.smoothArms&&(playActor.gesture.reaches.length||playActor.gesture.lean)?playActor.gesture:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
+      if(!seated)playActor?.gesture?.groundTurn?.();
+      playActor?.gesture?.smoothArms?.(dt,walking&&!playActor.gesture.reaches.length&&!playActor.gesture.lean);
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       const poseChanged=key!==poseKey;
@@ -1785,7 +1824,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       return ticket;
     },
     runOwnerCommand(kind){
-      if(kind==='tv'&&!(events.isSeated()&&!events.isFurnitureSeated()))return watchTV();
+      if(kind==='tv')return watchTV();
       if(kind==='workout'&&workout.phase==='off')return toggleWorkout();
       if(kind==='rest'&&workout.phase!=='off')return toggleWorkout();
       return command('already-'+kind,kind==='tv'?'主人看電視':kind==='rest'?'主人休息':'主人健身',t=>t.done());
@@ -1808,7 +1847,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     /** A game he began by himself is over at once: the user wants him for something else. */
     dropOwnPlay(){wanderPlay?.drop();},
     get playHand(){return avatar.playHand;},
-    get seated(){return !!(active&&events?.isSeated());},
+    get seated(){return !!(active&&(events?.isSeated()||life.sitting));},
+    get drawnHeading(){return -avatar.root.rotation.y;},
     /** The game the page opens with: a welcome at the door may break it off. */
     get openingGame(){return !!wander?.item?.opening&&wander.item.kind==='play';},
     get toyReady(){return active&&toyReady&&!!avatar.playHand;},
@@ -1872,7 +1912,20 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     unstick(){nav.refresh();if(!point||events.isSeated())return;const p=nav.nearestFree(point);if(p!==point){point={x:p.x,y:p.y};route=[];autoSeat=null;}},
     planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
     // Home from a walk he is at the front door, wherever he stood before it (dog_care.js).
-    placeOwner(p){if(!active||!point)return false;life.cancel();events.manual();route=[];autoSeat=null;point={x:p.x,y:p.y};yaw=p.yaw;return true;},
+    // Window travel is applied inside update so the normal walking clock sees each step.
+    syncOwner(p,exit=null){if(active&&point){externalOwner={...p};nav.exitTrail=exit;}},
+    endOwnerSync(){
+      externalHeading=null;externalOwner=null;
+      ownerTurn={from:-avatar.root.rotation.y,to:yaw};
+    },
+    placeOwner(p){
+      if(!active||!point)return false;
+      // A stationary pickup can finish its walk facing away from the dog.
+      // Turn from the drawn heading before handing over to the crouch.
+      ownerTurn=events.avatarEnabled()&&avatar.root.visible&&Math.hypot(p.x-point.x,p.y-point.y)<1&&Number.isFinite(p.yaw)?
+        {from:-avatar.root.rotation.y,to:p.yaw}:null;
+      life.cancel();events.manual();route=[];autoSeat=null;point={x:p.x,y:p.y};yaw=p.yaw;return true;
+    },
     // A spoken command walks him somewhere first (丟球 needs the living room).
     walkOwner(goal){
       if(!active||!point)return false;
