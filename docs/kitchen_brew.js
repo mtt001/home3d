@@ -253,7 +253,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
      const top=[p.jar[0]-5.5*Math.sin(p.jar[3]),p.jar[1]+5.5*Math.cos(p.jar[3]),p.jar[2],p.jar[3],0];
      for(let i=0;i<5;i++)a[i]+=(top[i]-a[i])*take;
      a[1]+=30*Math.sin(Math.PI*take);
-     a[2]-=18*Math.sin(Math.PI*take);
+     a[2]-=14*Math.sin(Math.PI*take);
      continue;
     }
     const u=kind==='beaker'?w-.22*arc:kind==='cone'?w+.22*arc:w;
