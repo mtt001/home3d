@@ -23,7 +23,7 @@ for(const id of ['狗-1','狗-2'])test(id+': strokes stay on her coat, move with
     assert.ok(Math.abs(up.length()-1)<1e-4);
     if(age>.6)assert.ok(at.distanceTo(last)<2.6,`jump ${at.distanceTo(last)} at ${age}`);
     last.copy(at);
-    if(age<1.15||age>5.35)continue;
+    if(age<1.15||age>4.75)continue;   // then the palm lifts off before the arm leaves
     ray.set(at.clone().addScaledVector(up,12),up.clone().negate());
     const hit=ray.intersectObjects(meshes,false)[0];
     assert.ok(hit,'over her at '+age);
