@@ -5,6 +5,7 @@ import {isHouse,allowed,refused,mealOf,HOUSE,DISHES,dishOf} from './life_house.j
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee} from './life_saucer.js';
+import {createMorningBrew} from './life_brew_schedule.js';
 import {carryDinner} from './life_carry.js';
 import {approach,transitions,setDownTime} from './life_transition.js';
 import {additions,frames,extendedLife,FRIDGE_STAND} from './life_story.js';
@@ -49,13 +50,13 @@ const toward=(a,b)=>Math.atan2(b.x-a.x,a.y-b.y);
 
 // Bind to the edited layout on each departure. The scan has neither a dining
 // table nor a plant, so use a folding tray and a pot on the living-room table.
-export function station(id,items,nav,start){
+export function station(id,items,nav,start,options={}){
   const visible=items.filter(i=>!i.hidden&&i.visible!==false);
   const byId=name=>visible.find(i=>i.id===name);
   const plant=visible.find(i=>i.category==='plant');
   const table=visible.find(i=>i.category==='table'&&/餐桌/.test(i.name));
   if(isDaily(id)&&id!=='music')return dailyStation(id,items,nav,start);
-  const item=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId('廚房-7'),brew:byId(CORNER_ID),bowls:byId(CORNER_ID),cook:byId('廚房-6'),desk:byId('書桌-1'),
+  const item=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId(options.fromBrew?CORNER_ID:'廚房-7'),brew:byId(CORNER_ID),bowls:byId(CORNER_ID),cook:byId('廚房-6'),desk:byId('書桌-1'),
     water:plant||byId('客廳-4'),stretch:byId('客廳-4'),eat:table||byId('客廳掃描-5')})[id]
     || (['read','pad','tv','sleep','wake','music'].includes(id)&&byId('客廳-2'));
   if(!item)return null;
@@ -70,11 +71,12 @@ export function station(id,items,nav,start){
       const at=k=>({x:item.x+fx*k+rx*side,y:item.y+fy*k+ry*side});
       goals=[at(item.d/2+43-FRIDGE_STAND.z)];focus=at(item.d/2);break;}
     case 'wash': goals=[local(0,-item.d/2-23)];break;
+    case 'coffee':
+      if(!options.fromBrew){goals=[local(0,-item.d/2-23)];break;}
     case 'brew': goals=[0,6,12].map(k=>local(-24,-item.d/2-STAND-6-k));focus=local(-20,0);break;
     case 'bowls': goals=[0,6,12].map(k=>local(0,-item.d/2-STAND-k));break;
     case 'feed': goals=[local(0,item.d/2+48)];break;
     case 'balcony': goals=[local(-70,-67-POUR_BACK)];focus=local(-70,-28);extra='plant';break;
-    case 'coffee':
     case 'cook': goals=[local(0,-item.d/2-23)];break;
     case 'desk':
       goals=[local(item.w/2+16,-item.d/2-15)];
@@ -149,6 +151,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   let replay=null;
   const select=ms=>selectRow(ms,{holiday:replay===null});
   const time=()=>replay??clock();
+  const morning=createMorningBrew();
   let goal='';   // the label of what he set out to do
   let current=null,idle=0,elapsed=0,check=0,fade=0,last=null;
   let asked=null;   // a scene the owner asked for by name holds for a few minutes, then the schedule resumes
@@ -170,7 +173,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     if(asked)return asked;
     // A row the owner put in takes precedence over the holiday timetable.
     const own=replay===null&&wander?.row;
-    const row=own||select(time());
+    const raw=own||select(time());
+    const row=!own&&selectRow===storyAt?morning.select(raw,time()):raw;
     if(replay!==null||selectRow!==storyAt)return row;
     // A chore already done today, or washing in the rain: he does not set out on it.
     const chore=once(row);
@@ -219,6 +223,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     wander?.stop();
     held=null;
     if(stow===true&&!current&&up&&depart>0)return; // held key during return
+    if(!asked&&!wander?.row&&selectRow===storyAt)
+      morning.interrupt(current?.id,elapsed,select(time()),time());
     up=null;halt(stow===true);
   }
   // Before the hand clears the tray there is nothing to put back.
@@ -232,12 +238,18 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     idle=0;asked=null;
     if(!current)return;
     if(choreograph&&elapsed>0)depart=fade/fadeOut(current)+(current.seat ? RISE : 0);
+    // Return the brewed mug to its actual support before releasing this pose,
+    // including when the owner stops the scene mid-sip.
+    if(choreograph&&elapsed>0&&current.id==='coffee'&&last?.fromBrew&&!last.coffeeExit){
+      last.coffeeExit=finishCoffee(last);
+      depart+=last.coffeeExit.remaining;
+    }
     // Remote in hand: he puts it back before he gets up.
     if(stow&&choreograph&&elapsed>0&&current.seat&&stowRemote())up=current;
     if(choreograph)leave();
     if(last?.carryTime!=null)delete last.carryTime;
     if(last?.washBowl)last.releasing=true;
-    if(last?.coffeeExit)delete last.coffeeExit;
+    if(last?.coffeeExit&&!last.fromBrew)delete last.coffeeExit;
     current=null;chip.hidden=true;host.dataset.fpvLife='';stop();
   }
   function start(on){
@@ -248,7 +260,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     if(wander?.item?.kind)return;
     const [,id,label,options]=pick();
     goal=label;
-    current=begin(id);
+    current=begin(id,options);
     if(current&&options)Object.assign(current,options);
     if(current?.id==='eat')current.menu??=mealOf(time());
     if(current?.dawn&&taipeiHour(time())>=6)delete current.dawn;   // asked for by day: the lamps stay up
@@ -336,7 +348,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       current.path?.splice(0);depart=align=0;fade=1;
       return {...current.end,yaw:current.yaw};
     },
-    reset(){replay=null;cancel();held=null;depart=align=fade=0;last=entry=null;drift={dx:0,dy:0};stay=false;},
+    reset(){replay=null;cancel();morning.reset();held=null;depart=align=fade=0;last=entry=null;drift={dx:0,dy:0};stay=false;},
     get stance(){return stance();},
     get holding(){return depart>0&&!!(current||up);},
     get sitting(){return seatedOn();},
@@ -375,6 +387,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
           else if(menu.coffee&&taipeiHour(time())<18)held=[0,'coffee','喝咖啡 Coffee'];
           return;
         }
+        if(!asked&&!wander?.row&&selectRow===storyAt)
+          morning.complete(current.id,elapsed,select(time()),time());
         const row=asked?null:pick();
         if(elapsed>long&&(row?.[1]===current.id&&(row.asked||HOUSE[current.id]?.once)||asked&&HOUSE[current.id]?.once))
           did.add(choreKey(row??asked));
@@ -400,7 +414,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         if(last.id==='feed'&&getMealDogs)updateDining(last,getMealDogs());
       }
       let blendDt=dt;
-      if(current&&depart>0&&last?.coffeeExit?.remaining>0){
+      if(depart>0&&last?.coffeeExit?.remaining>0){
         const exit=last.coffeeExit, used=Math.min(dt,exit.remaining);
         exit.remaining-=used;
         last.t=exit.end-exit.direction*exit.remaining;

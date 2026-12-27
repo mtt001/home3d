@@ -5,9 +5,11 @@ const day = ms => Math.floor((ms + 8 * 3600000) / 86400000);
 const scheduledBrew = row => row?.[0] === 6.25 && row[1] === 'brew' && !row.asked;
 
 export function createMorningBrew() {
-  let finishedDay = null;
+  let finishedDay = null, interruptedDay = null;
   return {
     select(row, ms) {
+      if (scheduledBrew(row) && interruptedDay === day(ms))
+        return [row[0], 'read', '晨間閱讀 Morning reading'];
       if (finishedDay !== day(ms)) return row;
       if (scheduledBrew(row)) return [row[0], 'coffee', '喝咖啡 Coffee time', { fromBrew: true }];
       if (row?.[0] === 6.5 && row[1] === 'coffee' && !row.asked)
@@ -21,6 +23,11 @@ export function createMorningBrew() {
       }
       return false;
     },
-    reset() { finishedDay = null; },
+    interrupt(id, elapsed, row, ms) {
+      if (id !== 'brew' || elapsed <= 0 || elapsed >= MORNING_BREW_SECONDS || !scheduledBrew(row)) return false;
+      interruptedDay = day(ms);
+      return true;
+    },
+    reset() { finishedDay = interruptedDay = null; },
   };
 }

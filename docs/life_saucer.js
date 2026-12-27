@@ -6,11 +6,20 @@ export const atCounter = (pose) =>
   enabled &&
   pose?.id === 'coffee' &&
   pose.choreography &&
-  pose.itemId === '廚房-7' &&
+  (pose.itemId === '廚房-7' || pose.fromBrew && pose.itemId === '廚房-9') &&
   Number.isFinite(pose.height);
 export const coffeeBeat = (pose) => pose.t % 10;
 const CUP_DEPTH = 40; // room for the forearm to reach down without folding the wrist
-export const cupRest = (pose) => [12, CUP_DEPTH, pose.height + 6];
+export function cupRest(pose) {
+  if(!pose.fromBrew)return [12,CUP_DEPTH,pose.height+6];
+  // Counter-local mug centre, expressed in the standing owner's frame.
+  const a=pose.anchor.angle||0,y=pose.yaw||0;
+  const dx=pose.anchor.x-12*Math.cos(a)-20*Math.sin(a)-pose.end.x;
+  const dz=pose.anchor.y+12*Math.sin(a)-20*Math.cos(a)-pose.end.y;
+  const x=dx*Math.cos(y)+dz*Math.sin(y),z=-dx*Math.sin(y)+dz*Math.cos(y);
+  const turn=y-a;
+  return [x+7*Math.cos(turn),-z+7*Math.sin(turn),pose.height+5];
+}
 
 // Reuse the pickup path in reverse, slowing the landing and letting the
 // fingers open before withdrawing. The rest of the cycle is a quiet pause.

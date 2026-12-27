@@ -40,7 +40,17 @@ export function mergeKitchen(T, group) {
 }
 // The parked kettle is replaced by the held kettle during the existing brew scene.
 let activity=null;
-const parked=new Set(),cups=new Set(),brewSets=new Set();
+const parked=new Set(),cups=new Set(),brewSets=new Set(),brewMugs=new Set();
+let mugTaken=false;
+export function registerBrewMug(group){
+ brewMugs.add(new WeakRef(group));group.visible=!mugTaken;
+}
+export function setBrewMugTaken(taken){
+ if(mugTaken===taken)return;
+ mugTaken=taken;
+ for(const ref of brewMugs){const group=ref.deref();if(group)group.visible=!taken;else brewMugs.delete(ref);}
+ for(const ref of cups){const group=ref.deref()?.parent;if(group?.name==='parked-brew-cup-fill')group.visible=!taken&&activity!=='brew';}
+}
 let brewed=false;
 function settleBrewSet(entry) {
  const cone=entry.cone.deref(),beaker=entry.beaker.deref();
@@ -74,7 +84,13 @@ export function setBrewServed(value){
  for(const ref of cups){const m=ref.deref();if(m)fitCup(m);else cups.delete(ref);}
 }
 export function parkKitchen(group,hiddenDuring){
+  if(group.name==='parked-brew-mug'){
+    registerBrewMug(group);
+    return group;
+  }
+  if(group.name==='parked-brew-cup-fill')hiddenDuring=hiddenDuring.filter(id=>id!=='coffee');
   group.visible=!hiddenDuring.includes(activity);
+  if(group.name==='parked-brew-cup-fill'&&mugTaken)group.visible=false;
   parked.add({ref:new WeakRef(group),hiddenDuring});
   return group;
 }
@@ -84,7 +100,7 @@ export function setKitchenActivity(id){
   activity=id;
   if(id==='brew'){brewed=false;setBrewServed(0);}
   for(const entry of brewSets)if(!settleBrewSet(entry))brewSets.delete(entry);
-  for(const entry of parked){const g=entry.ref.deref();if(g)g.visible=!entry.hiddenDuring.includes(id);else parked.delete(entry);}
+  for(const entry of parked){const g=entry.ref.deref();if(g)g.visible=!entry.hiddenDuring.includes(id)&&!(g.name==='parked-brew-cup-fill'&&mugTaken);else parked.delete(entry);}
 }
 function rounded(T,w,d,r) {
   const s=new T.Shape(), x=-w/2, y=-d/2;

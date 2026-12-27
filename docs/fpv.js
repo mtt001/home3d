@@ -739,7 +739,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   const life=createLife({host,select:storyAt,wander:wander&&{
     get row(){return wander.row;},get item(){return wander.item;},
     done:id=>wander.done(id),begin:after=>{if(!held)wander.begin(after);},open(){if(!held)wander[new URLSearchParams(globalThis.location?.search).has('lifeScene')?'begin':'open']();},refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
-  },getMealDogs:()=>getDogBrain?.()?.poses??[],begin(id){
+  },getMealDogs:()=>getDogBrain?.()?.poses??[],begin(id,options){
     if(!active||!point||cardboard?.isActive()||journey.phase!=='idle')return null;
     const sat=events.isSeated()&&{x:point.x,y:point.y,yaw};
     if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();   // up from the TV seat first
@@ -754,7 +754,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       };
       point={...back,...standBeside(open,sat)};
     }
-    const next=station(id,getFurniture(),nav,id==='towel'?{...point,yaw}:point);
+    const next=station(id,getFurniture(),nav,id==='towel'?{...point,yaw}:point,options);
     if(next)next.origin={x:cx,y:cy};
     if(!next){events.showHint('目前沒有可抵達的生活區域');return null;}
     wanderPlay?.drop();

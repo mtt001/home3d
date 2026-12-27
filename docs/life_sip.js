@@ -120,3 +120,23 @@ export function coffeeMug(T, right, mesh) {
     }
   };
 }
+
+// The cream mug on the pour-over counter. Its handle and rim match the
+// parked ceramic; the wrist frame is the same one used by sipPose.
+export function brewMug(T,right,mesh) {
+  const cream=0xf2e5c9;
+  const center=new T.Object3D();center.name='life-brew-mug-center';center.position.x=-7;right.add(center);
+  mesh(right,new T.CylinderGeometry(4.8,4,9,24,1,true),cream,-7,-.5,0);
+  mesh(right,new T.CylinderGeometry(4,4,.4,24),cream,-7,-4.8,0);
+  const rim=mesh(right,new T.TorusGeometry(4.7,.27,6,24),cream,-7,4,0);
+  rim.rotation.x=Math.PI/2;
+  const handle=mesh(right,new T.TorusGeometry(2.5,.65,6,18),cream,-1.8,0,0);
+  handle.scale.y=1.2;
+  const coffee=mesh(right,new T.CircleGeometry(4.2,24),0x442414,-7,2.5,0);
+  coffee.name='life-coffee-surface';
+  return (_t,angle)=>{
+    coffee.matrixAutoUpdate=false;
+    coffee.matrix.set(1,0,0,-7,0,-Math.tan(angle),1,2.5,0,-1,0,0,0,0,0,1);
+    coffee.matrixWorldNeedsUpdate=true;
+  };
+}
