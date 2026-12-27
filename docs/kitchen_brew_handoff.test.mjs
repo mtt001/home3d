@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import {readFileSync} from 'node:fs';
+import {applyKitchenPhoto} from './kitchen_photo.js';
+import {createNav} from './fpv_nav.js';
+import {station} from './owner_life.js';
+import {coffeeCorner} from './kitchen_coffee.js';
+import {createBrew} from './kitchen_brew.js';
+import {brewMug} from './life_sip.js';
+import {kitchenSink,setKitchenActivity,setBrewMugTaken,setBrewServed} from './kitchen_static.js';
+
+const modulePath=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
+const T=await import(modulePath?pathToFileURL(modulePath).href:new URL('../../three160/node_modules/three/build/three.module.js',import.meta.url).href);
+const mesh=(parent,geo,color,x,y,z)=>{
+ const m=new T.Mesh(geo,new T.MeshStandardMaterial({color}));m.position.set(x,y,z);parent.add(m);return m;
+};
+const cup=(p,c,x,y,z,r,h,b=r)=>mesh(p,new T.CylinderGeometry(r,b,h,20),c,x,y,z);
+function fixture(){
+ setKitchenActivity(null);setBrewMugTaken(false);setBrewServed(0);
+ const scene=new T.Group(),corner=coffeeCorner(T),sink=kitchenSink(T,72,60,82);
+ const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+ applyKitchenPhoto(model.furniture);
+ const nav=createNav(model,()=>model.furniture);
+ const pose=station('brew',model.furniture,nav,nav.spawn());
+ assert.ok(pose?.anchor&&pose.kettleAnchor,'real brew station and sink');
+ const {anchor,kettleAnchor:sinkAnchor,height,end,yaw}=pose;
+ corner.position.y=height;corner.rotation.y=anchor.angle||0;scene.add(corner,sink);
+ sink.position.set(sinkAnchor.x-anchor.x,0,sinkAnchor.y-anchor.y);
+ sink.rotation.y=sinkAnchor.angle||0;
+ const root=new T.Group(),base=new T.Group();scene.add(root,base);
+ for(const n of ['PalmL','PalmR']){const p=new T.Group();p.name=n;root.add(p);}
+ base.position.set(end.x-anchor.x,0,end.y-anchor.y);
+ base.rotation.y=-yaw;
+ pose.weight=1;
+ const anim=createBrew(T,{base,root,mesh,cup},{coffeeCorner});
+ const arms={sides:{L:{palm:root.children[0]},R:{palm:root.children[1]}}};
+ const sample=(t,weight=1)=>{
+  pose.weight=weight;anim.prepare(t,[[],[]],arms,weight,pose);anim();scene.updateMatrixWorld(true);
+ };
+ const find=(o,n)=>{const v=o.getObjectByName(n);assert.ok(v,'missing '+n);return v;};
+ return {scene,corner,sink,base,sample,find};
+}
+const visible=o=>{for(let p=o;p;p=p.parent)if(!p.visible)return false;return true;};
+// Compare the actual transformed bounds of the same modeled part, including
+// handles and lids. This catches a matching pivot with a displaced mesh.
+function bounds(o){o.updateWorldMatrix(true,true);return new T.Box3().setFromObject(o,true);}
+function describe(b){return [b.min,b.max].map(v=>v.toArray().map(x=>+x.toFixed(2)));}
+function mismatch(a,b){
+ const A=bounds(a),B=bounds(b);
+ return {cm:Math.max(A.min.distanceTo(B.min),A.max.distanceTo(B.max)),a:describe(A),b:describe(B)};
+}
+// Check both directions over transformed mesh vertices. Hidden served overlays
+// are excluded because they do not form part of the resting vessel.
+function vertices(o){
+ o.updateWorldMatrix(true,true);
+ const points=[],v=new T.Vector3();
+ o.traverseVisible(m=>{
+  if(!m.isMesh)return;
+  for(let p=m;p&&p!==o;p=p.parent)if(['parked-wet-filter','parked-beaker-coffee'].includes(p.name))return;
+  const pos=m.geometry.attributes.position;
+  for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(m.matrixWorld);points.push(v.clone());}
+ });
+ return points;
+}
+function surfaceGap(a,b){
+ const A=vertices(a),B=vertices(b),size=1.5;
+ assert.ok(A.length&&B.length,'both assets must contain visible geometry');
+ const directed=(from,to)=>{
+  const cells=new Map(),key=(x,y,z)=>x+','+y+','+z;
+  for(const p of to){const k=key(Math.floor(p.x/size),Math.floor(p.y/size),Math.floor(p.z/size));
+   if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);}
+  let worst=0;
+  for(const p of from){
+   const x=Math.floor(p.x/size),y=Math.floor(p.y/size),z=Math.floor(p.z/size);
+   let best=Infinity;
+   for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++)
+    for(const q of cells.get(key(x+i,y+j,z+k))||[])best=Math.min(best,p.distanceToSquared(q));
+   worst=Math.max(worst,Math.sqrt(best));
+  }
+  return worst;
+ };
+ return Math.max(directed(A,B),directed(B,A));
+}
+const parts=[
+ ['jar','brew-beans'],['lid','brew-lid'],['dose','brew-dose'],
+ ['cone','brew-cone'],['beaker','brew-beaker'],['kettle','kitchen-parked-kettle']
+];
+for(const [part,park] of parts){
+ test('rest geometry '+part+' meets its parked asset on entry and cancel',()=>{
+  const f=fixture();
+  try{
+   const parked=f.find(part==='kettle'?f.sink:f.corner,park);
+   const moving=f.find(f.base,part==='kettle'?'life-kettle':'life-brew-'+part);
+   const failures=[];
+   const times=[[0,1],[0,0],[8,0],[18,0],[30,0],[39,0],[44,0]];
+   if(part==='kettle')times.push([44,1]);
+   for(const [t,w] of times){
+    f.sample(t,w);const d=mismatch(moving,parked);
+    const gap=d.cm<=1.5?surfaceGap(moving.children[0],parked):null;
+    if(d.cm>1.5||gap>1.5)failures.push({part,t,weight:w,vertexGapCm:gap,...d});
+   }
+   assert.equal(failures.length,0,JSON.stringify(failures));
+  }finally{setKitchenActivity(null);setBrewServed(0);}
+ });
+}
+test('served set and mug visibility survive the morning handoff',()=>{
+ const f=fixture();
+ try{
+  const get=n=>f.find(f.corner,n);
+  const mug=get('parked-brew-mug'),fill=get('parked-brew-cup-fill');
+  const cone=get('brew-cone'),beaker=get('brew-beaker');
+  const wet=get('parked-wet-filter'),remaining=get('parked-beaker-coffee');
+  setKitchenActivity('brew');f.sample(44);
+  const liquidCandidates=f.base.children.filter(m=>m.isMesh&&m.geometry.type==='CylinderGeometry'&&m.material.color.getHex()===0x442414);
+  assert.ok(liquidCandidates.length,'animated served coffee');
+  const parkedLiquid=fill.children.find(m=>m.isMesh);
+  assert.ok(parkedLiquid,'parked coffee surface');
+  const nearest=liquidCandidates.map(m=>mismatch(m,parkedLiquid)).sort((a,b)=>a.cm-b.cm)[0];
+  assert.ok(nearest.cm<=1.5,JSON.stringify({part:'served fill at 44s',...nearest}));
+  assert.equal(visible(mug),true,'empty parked mug remains during brewing');
+  setKitchenActivity('coffee');
+  assert.equal(visible(cone),true);assert.equal(visible(beaker),true);
+  assert.equal(visible(wet),true,'wet filter at landing');
+  assert.equal(visible(remaining),true,'remaining coffee in beaker');
+  for(const n of ['parked-bowlA','parked-bowlB'])
+   assert.equal(visible(get(n)),false,n+' must stay away during morning coffee');
+  const held=new T.Group();
+  brewMug(T,held,mesh);
+  assert.ok(held.getObjectByName('life-brew-mug-center'),'real held mug');
+  setBrewMugTaken(true);
+  assert.equal(visible(mug),false,'held mug replaces parked mug');
+  assert.equal(visible(fill),false,'parked fill must not duplicate held coffee');
+  setBrewMugTaken(false);
+  assert.equal(visible(mug),true);assert.equal(visible(fill),true);
+ }finally{setBrewMugTaken(false);setKitchenActivity(null);setBrewServed(0);}
+});
