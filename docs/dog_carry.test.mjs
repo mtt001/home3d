@@ -420,31 +420,63 @@ test('her soft floor shadow stays on the floor while she is in his arms',{skip},
   assert.ok(Math.abs(shadow(id).y-floor.y-40)<1e-4);
 });
 
-test('beside the folding chair he kneels where his face and knees stay out of it',{skip},async()=>{
-  const chair=model.furniture.find(f=>f.id==='客廳-3'),c=Math.cos(chair.angle),s=Math.sin(chair.angle);
-  // Signed distance on the floor from the chair's footprint; negative is inside it.
-  const off=(x,y)=>{const dx=x-chair.x,dy=y-chair.y,u=Math.abs(dx*c+dy*s)-chair.w/2,v=Math.abs(dy*c-dx*s)-chair.d/2;return Math.hypot(Math.max(u,0),Math.max(v,0))+Math.min(Math.max(u,v),0);};
-  async function lift(furnished,dog,from){
-    const w=await world('daybed',false,furnished),token={},p=new w.T.Vector3(),bones={};
-    w.fpv.avatarRoot.traverse(o=>{if(o.isBone)bones[o.name.toLowerCase()]??=o;});
-    w.brain.playGo(ID[0],null,[],0,token);w.brain.playCarry(token,{...dog,heading:0});w.brain.playEnd(token);w.tick();
-    Object.assign(w.owner,from,{yaw:Math.atan2(dog.x-from.x,from.y-dog.y)});
-    w.carry.start(ID[0]);
-    const near={head:Infinity,lowerlegl:Infinity,lowerlegr:Infinity};
-    const see=()=>{
-      if(!['kneel','rise','lower','release'].includes(w.carry.phase))return;
-      for(const name in near){bones[name].getWorldPosition(p);if(p.y<chair.h)near[name]=Math.min(near[name],off(p.x+CX,p.z+CY));}
-    };
-    until(w,'held',see);w.carry.down();until(w,'idle',see);
-    return near;
+// A dog put down beside furniture, him coming from further out. Deepest either of them gets into a footprint, cm.
+async function beside(furnished,dog,from){
+  const w=await world('daybed',false,furnished),token={},p=new w.T.Vector3();
+  w.brain.playGo(ID[0],null,[],0,token);w.brain.playCarry(token,{...dog,heading:0});w.brain.playEnd(token);w.tick();
+  Object.assign(w.owner,from,{yaw:Math.atan2(dog.x-from.x,from.y-dog.y)});
+  const solid=model.furniture.filter(f=>['foldchair','lvtable','daybed'].includes(f.category));
+  let deepest=0,frame=0,came=false;
+  const see=()=>{
+    came||=w.carry.phase==='come';
+    if(!['kneel','rise','held','lower','release'].includes(w.carry.phase)||frame++%4)return;
+    for(const root of [w.fpv.avatarRoot,w.groups.get(ID[0])])root.traverseVisible(o=>{
+      if(!o.isMesh)return;
+      for(let i=0;i<o.geometry.attributes.position.count;i+=17){
+        o.getVertexPosition(i,p);p.applyMatrix4(o.matrixWorld);
+        for(const f of solid){
+          const c=Math.cos(f.angle||0),s=Math.sin(f.angle||0),x=p.x+CX-f.x,y=p.z+CY-f.y;
+          if(p.y<f.h)deepest=Math.max(deepest,Math.min(f.w/2-Math.abs(x*c+y*s),f.d/2-Math.abs(y*c-x*s)));
+        }
+      }
+    });
+  };
+  w.carry.start(ID[0]);until(w,'held',see);run(w,1,see);w.carry.down();until(w,'idle',see);
+  return {deepest,came};
+}
+
+test('beside the chair, table and daybed neither of them goes into the furniture',{skip},async()=>{
+  const places=[[{x:820,y:260},{x:820,y:330}],[{x:780,y:260},{x:720,y:290}],[{x:780,y:180},{x:720,y:150}],[{x:740,y:220},{x:790,y:270}],[{x:900,y:280},{x:900,y:350}]];
+  assert.ok((await beside(false,...places[0])).deepest>5,'without the footprints he reaches into it');
+  let walked=0;
+  for(const [dog,from] of places){
+    const got=await beside(true,dog,from);walked+=got.came;
+    assert.ok(got.deepest<=1,JSON.stringify([dog,got]));
   }
-  for(const [dog,from] of [[{x:780,y:200},{x:720,y:200}],[{x:820,y:260},{x:820,y:330}]]){
-    assert.ok((await lift(false,dog,from)).head<2,'without the footprints his face is in the chair');
-    const near=await lift(true,dog,from);
-    assert.ok(near.head>9&&near.lowerlegl>3&&near.lowerlegr>3,JSON.stringify(near));
+  assert.ok(walked,'with no side clear she comes a few steps first');
+  const [chair]=model.furniture.filter(f=>f.id==='客廳-3');
+  assert.ok(kneelClear({x:500,y:500},0,[chair]));
+  assert.ok(!kneelClear({x:chair.x,y:chair.y+80},0,[chair]));
+  assert.ok(kneelClear({x:chair.x,y:chair.y+80},Math.PI,[chair]));
+});
+
+test('while she is walking to a clear place: 放下 or another command ends it, and a late dog is picked up where she is',{skip},async()=>{
+  async function coming(){
+    const w=await world('daybed',false,true),token={};
+    w.brain.playGo(ID[0],null,[],0,token);w.brain.playCarry(token,{x:820,y:260,heading:0});w.brain.playEnd(token);w.tick();
+    Object.assign(w.owner,{x:820,y:330});w.carry.start(ID[0]);
+    assert.equal(w.carry.phase,'come');run(w,.3);
+    return w;
   }
-  const clear={x:500,y:500};
-  assert.ok(kneelClear(clear,0,model.furniture.filter(f=>f.id==='客廳-3')));
-  assert.ok(!kneelClear({x:chair.x,y:chair.y+60},0,[chair]));
-  assert.ok(kneelClear({x:chair.x,y:chair.y+60},Math.PI,[chair]));
+  for(const end of [w=>w.carry.down(),w=>w.carry.cancel()]){
+    const w=await coming();end(w);
+    assert.equal(w.carry.phase,'idle');assert.equal(w.gesture,null);
+    run(w,1);assert.equal(dogAt(w,ID[0]).y,0);
+  }
+  const late=await coming(),move=late.brain.playMove;
+  late.carry.cancel();
+  late.brain.playMove=(id,p,speed,token)=>move(id,p,1,token);   // she dawdles
+  late.carry.start(ID[0]);assert.equal(late.carry.phase,'come');
+  run(late,3.8);assert.equal(late.carry.phase,'come');
+  until(late,'held');
 });
