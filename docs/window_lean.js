@@ -435,7 +435,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     return m ? {...f, angle: m.angle ?? f.angle, x: f.x + (m.dx || 0), y: f.y + (m.dy || 0)} : f;
   }
   const aside = new Map();
-  let chairK = 0, chairShown = 0;
+  let chairK = 0, chairShown = 0, clearing = false, clearOf = null, wayOut = null;
   function chairStep(dt) {
     chairK = Math.max(0, Math.min(1, chairK + (seq.busy ? 1 : -1) * dt / .9));
     const k = ramp(chairK);
@@ -493,7 +493,8 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   function start(withDogs = false, options = {}) {
     standOnly = !!options.standOnly;
     newYearGather = !!options.newYearGather;
-    if (seq.busy || chairShown) return;
+    // Chairs still aside for him are where this visit wants them.
+    if (seq.busy || chairShown && !clearing) return;
     together = withDogs;
     const wasFPV = fpv.active;
     if (wasFPV) fpv.releaseOwner?.();   // up from whatever seat he is on, to where he sat down from
@@ -520,6 +521,12 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
       back.push(path[i]);
       if (homeNav.free(path[i].x, path[i].y) && g.local(path[i]).inset > 150) break;
     }
+    // Begun at the window (sent off and called back at once): this way out ends among the chairs. Add the last visit's.
+    const end = back.at(-1);
+    if (end && !homeNav.free(end.x, end.y) && wayOut) {
+      let at = 0; wayOut.forEach((p, i) => { if (Math.hypot(p.x-end.x,p.y-end.y) < Math.hypot(wayOut[at].x-end.x,wayOut[at].y-end.y)) at = i; });
+      back.push(...wayOut.slice(at));
+    } else wayOut = back;
     actor = {position: {yaw: startPoint.yaw || 0, x: startPoint.x, y: startPoint.y}, path, walking: true, trail: [{...startPoint}], back};
     seq.start(); seatsSent = false;
     dogsStarted=false; lastPlaced=null;
@@ -527,15 +534,17 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     controls.autoRotate = false;
     if (!saved) saved = {};
     if (!walkingView) frameThirdPerson();
-    else { fpv.syncOwner(actor.position); lastPlaced = {...actor.position}; }   // walked away from here, the visit ends
+    else { fpv.syncOwner(actor.position, back); lastPlaced = {...actor.position}; }   // walked away from here, the visit ends
     sync();
   }
   function close() { if (seq.close()) sync(); }
   function cancel() {
     if (!seq.busy) return;
+    // Sent elsewhere from the window: the chairs come back once he is past them.
+    clearing = walkingView && fpv.active; clearOf = actor.back.at(-1);
     fpv.endOwnerSync?.();
-    task?.fail("窗邊動作中斷"); reopen=false; beside.end(true); leaveEye(); seq.cancel(); built.setSash(0); curtainSet(0); releaseDogs(); actor = null; fpv.setPlayActor(null);
-    composed=false; inShot=false; chairStep(1); chairVisibility(false); fpv.restoreOcclusion?.();
+    task?.fail("窗邊動作中斷"); reopen=false; beside.end(true); leaveEye(); seq.cancel(); built.setSash(0); curtainSet(0); releaseDogs(); actor = null; if(!(fpv.playGesture?.carrying||fpv.playGesture?.turningToPickup))fpv.setPlayActor(null);
+    composed=false; inShot=false; if (!clearing) chairStep(1); chairVisibility(false); fpv.restoreOcclusion?.();
     sync();
   }
   function sync() {
@@ -594,7 +603,8 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     for (const seat of spec.dogSeats) {
       // Dogs path round the furniture as it stands; sit at the nearest point they can reach.
       const at = brain.playPoint?.(planOf(seat.along, seat.inset)) || planOf(seat.along, seat.inset);
-      if (brain.playMove?.(seat.id, at, 90)) seats.set(seat.id, at);
+      const token = {};
+      if (brain.playMove?.(seat.id, at, 90, token)) seats.set(seat.id, {...at, token});
     }
   }
   function holdDogs() {
@@ -602,13 +612,14 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     const owner = planOf(spec.lean.along, spec.lean.inset);
     for (const [id, at] of seats) {
       const pose = brain.poses?.find(p => p.id === id), seat = {id};
-      if (pose && !seated.has(seat.id) && Math.hypot(pose.x - at.x, pose.y - at.y) < 25) {
+      if (pose && !seated.has(seat.id) && brain.ownsMove(at.token) && Math.hypot(pose.x - at.x, pose.y - at.y) < 25) {
         seated.add(seat.id);
-        brain.playHold?.(seat.id, Math.atan2(owner.y - pose.y, owner.x - pose.x), 'sit');
+        brain.playHold?.(seat.id, Math.atan2(owner.y - pose.y, owner.x - pose.x), 'sit', false, at.token);
       }
     }
   }
-  function releaseDogs() { if (seatsSent) getBrain?.()?.playEnd?.(); seatsSent = false; seated.clear(); }
+  // Only what this visit asked of them: ending everything dropped the dog he had just been asked to pick up.
+  function releaseDogs() { if (seatsSent) for (const at of seats.values()) getBrain?.()?.playEnd?.(at.token); seatsSent = false; seated.clear(); }
 
   function tick(dt) {
     const blocked = document.body.classList.contains('journey-active');
@@ -616,12 +627,21 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     if (ui.hidden !== hide) ui.hidden = hide;
     beside.tick(dt);
     if (!seq.busy) {
-      if (chairShown) chairStep(dt);
+      if (chairShown) {
+        const p = clearing && fpv.active && fpv.playOwner, s = p && planOf(spec.reachAt.along, spec.reachAt.inset);
+        if (p && Math.hypot(p.x - s.x, p.y - s.y) < Math.hypot(clearOf.x - s.x, clearOf.y - s.y) + 60) {   // however long he takes: they never come back onto him
+          if (reopen) { reopen = false; openWindow(task); }
+          return;
+        }
+        clearing = false; chairStep(dt);
+      }
       else if(reopen){reopen=false;openWindow(task);}
       return;
     }
     if (blocked) { cancel(); return; }
     if (fpv.active !== walkingView || (walkingView && fpv.playBlocked)) { cancel(); return; }
+    // Asked to pick a dog up from here: his hands are hers now.
+    if (walkingView && (fpv.playGesture?.carrying || fpv.playGesture?.turningToPickup)) { cancel(); return; }
     const current=walkingView && fpv.playOwner;
     if(current && lastPlaced && Math.hypot(current.x-lastPlaced.x,current.y-lastPlaced.y)>1) { cancel(); return; }
     // The dogs first step out of his way; he does not wait for ever.
@@ -653,7 +673,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
       ownerYaw = actor.position.yaw;
     }
     if (walkingView) {
-      fpv.syncOwner(actor.position); lastPlaced={...actor.position};
+      fpv.syncOwner(actor.position, actor.back); lastPlaced={...actor.position};
     }
     built.setSash(s.sash * Math.sign(g.moving?.slide || -1));
     curtainSet(s.curtain);

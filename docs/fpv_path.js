@@ -48,6 +48,19 @@ function simplify(nav, path) {
 // When the search dies close to the feet (or the first step is cut off), it is run again twice as fine.
 export function findPath(nav, start, goal) {
   if (!nav?.free || !start || !goal) return [];
+  const direct = plan(nav, start, goal);
+  // At the window he stands among furniture he moved aside. Asked away from there,
+  // he first goes back the way he came in (12/28: every request failed as unreachable).
+  const out = nav.exitTrail;
+  if (direct.length || !out?.length) return direct;
+  let at = -1, near = 25;
+  out.forEach((p, i) => { const d = Math.hypot(p.x - start.x, p.y - start.y); if (d < near) { near = d; at = i; } });
+  if (at < 0) return direct;
+  const clear = out.at(-1), rest = plan(nav, clear, goal);
+  return rest.length || Math.hypot(clear.x - goal.x, clear.y - goal.y) < 8 ? [...out.slice(at + 1).map(p => ({x: p.x, y: p.y})), ...rest] : direct;
+}
+
+function plan(nav, start, goal) {
   const first = search(nav, start, goal, CELL);
   if (first.path) return first.path;
   return (first.hemmed && search(nav, start, goal, CELL / 2).path) || [];

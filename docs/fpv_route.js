@@ -110,7 +110,7 @@ export function headingAhead(point, route, reach = 45) {
 
 /** Plan the next stride without consuming the route. The caller can still
  * shorten this stride to wait behind the guide dog. Distances in cm. */
-export function steerRoute(point, route, {yaw, facing = yaw, speed, maxSpeed = 150, dt}) {
+export function steerRoute(point, route, {yaw, facing = yaw, speed, maxSpeed = 150, dt, brakeAtEnd = false}) {
   let last = point, heading, straight = 0;
   // Segments are sampled every 4 cm on floor paths, but map paths can have
   // metre-long legs. Look ahead in centimetres, independent of sample count.
@@ -131,6 +131,18 @@ export function steerRoute(point, route, {yaw, facing = yaw, speed, maxSpeed = 1
   // Decelerate into sharp corners and never spend the remainder on the next
   // leg before turning. Keep a little tolerance for a gently winding path.
   const ready = turn.gap <= (speed > 0 ? .31 : .17);
-  const nextSpeed = ready ? Math.min(speed + 950 * dt, maxSpeed, Math.sqrt(1800 * straight)) : 0;
+  // An ordinary floor destination needs a full final step to slow down.
+  // Leave the pace of guided walks and corner handling to their own clocks.
+  let endLimit = Infinity;
+  if (brakeAtEnd) {
+    let p = point, remaining = 0;
+    for (const q of route) {
+      remaining += Math.hypot(q.x - p.x, q.y - p.y);
+      p = q;
+      if (remaining > 60) break;
+    }
+    if (remaining <= 60) endLimit = Math.sqrt(2 * 215 * remaining);
+  }
+  const nextSpeed = ready ? Math.min(speed + 950 * dt, maxSpeed, Math.sqrt(1800 * straight), endLimit) : 0;
   return {...turn, speed: nextSpeed, distance: Math.min(straight, nextSpeed * dt)};
 }

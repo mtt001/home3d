@@ -29,6 +29,7 @@ function world(active=true){
  let pt={x:760,y:400,yaw:0};
  const fpv={active,get playOwner(){return this.active?{...pt}:null},displayPoint:pt,
  placeOwner(p){if(!this.active)return false;pt={...p};return true},
+ syncOwner(p){if(this.active)pt={...p};},
  setActive(v){this.active=v},setDisplayAvatar(){},setPlayActor(a){this.actor=a}};
  const orbit=createOrbit({canvas,enabled:()=>fpv.active});
  const camera=new T.PerspectiveCamera(),controls={target:new T.Vector3(),update(){}};
@@ -110,8 +111,17 @@ test('drawn clearance through opening and closing',{skip},()=>{
  for(const d of w.brain.poses)assert.ok(Math.hypot(d.x-p.x,d.y-p.y)>=28,w.lean.phase+' '+d.id+' '+JSON.stringify({p,d}));
  }
 });
-test('plain window switches to overview camera and keeps its target',{skip},()=>{
- const w=world();w.camera.position.set(700,170,500);w.controls.target.set(0,0,0);
+test('plain window keeps the walking view: he walks there and back, nothing cuts to the overview',{skip},()=>{
+ const w=world();w.lean.start(false);assert.equal(w.fpv.active,true);
+ let last={...w.pt},far=0;
+ for(let i=0;i<34*30;i++){
+  if(i===14*30)w.lean.close();
+  w.step(1/30);far=Math.max(far,Math.hypot(w.pt.x-last.x,w.pt.y-last.y));last={...w.pt};
+ }
+ assert.equal(w.fpv.active,true);assert.ok(far<8,`moved ${far} cm in one frame`);
+});
+test('plain window from the overview frames him and keeps its target',{skip},()=>{
+ const w=world(false);w.camera.position.set(700,170,500);w.controls.target.set(0,0,0);
  w.lean.start(false);assert.equal(w.fpv.active,false);
  const c=w.camera.position.clone(),t=w.controls.target.clone();
  assert.notDeepEqual(c.toArray(),[700,170,500]);
@@ -138,4 +148,25 @@ test('walked away while the dogs are still coming, he is not brought back; dogs 
  const v=world();v.lean.start(true);const from={...v.pt};
  for(let i=0;i<14*30;i++){v.lean.tick(1/30);v.lean.render();}   // the dogs' brain stands still
  assert.ok(Math.hypot(v.pt.x-from.x,v.pt.y-from.y)>20);
+});
+
+test('a dog he is asked to pick up at the window is not let go with the others; called back at once he still finds the way out',{skip},()=>{
+ const w=world();w.lean.start(false);w.step(16);
+ const token={mood:'watch'};assert.ok(w.brain.playGo('狗-2',null,[],0,token)||w.brain.playMove('狗-2',w.pt,80,token));
+ w.fpv.playGesture={turningToPickup:true,reaches:[]};w.step(.1);
+ assert.equal(w.lean.busy,false);assert.equal(w.brain.ownsMove(token),true);
+ // Sent off and called back before he has left: the way out still ends on open floor.
+ const v=world();let exit=null;v.fpv.syncOwner=function(p,back){if(this.active)v.fpv.placeOwner(p);exit=back;};
+ v.lean.start(false);v.step(16);const first=exit.at(-1);v.lean.cancel();v.step(8);
+ v.lean.start(false);v.step(3);
+ assert.ok(v.lean.busy);assert.ok(Math.hypot(exit.at(-1).x-first.x,exit.at(-1).y-first.y)<30,JSON.stringify([first,exit]));
+});
+
+test('the chairs wait for him however slowly he leaves the window',{skip},()=>{
+ const w=world();let exit=null;w.fpv.syncOwner=(p,back)=>{exit=back;w.fpv.placeOwner(p);};
+ w.lean.start(false);w.step(16);const g=w.groups.get('客廳-1'),aside={x:g.position.x,z:g.position.z};
+ w.lean.cancel();w.step(20);
+ assert.ok(Math.hypot(g.position.x-aside.x,g.position.z-aside.z)<1,'a chair came back onto him');
+ const out=exit.at(-1);w.fpv.placeOwner({x:out.x-200,y:out.y+200,yaw:0});w.step(4);
+ assert.ok(Math.hypot(g.position.x-aside.x,g.position.z-aside.z)>5||w.lean.busy===false&&g.visible,'and they do come back');
 });
