@@ -598,14 +598,18 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     const zoom = pose.tvMode ? (pose.avatarEnabled ? 1 : clamp(1.22 * camera.aspect, 1, 2.6)) : (saved?.zoom ?? camera.zoom);
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
   }});
+  // The life seat uses the same stand button as a manually selected seat.
+  host.querySelector('.fpv-events .posture')?.addEventListener('click',e=>{
+    if(life.sitting){e.stopImmediatePropagation();life.cancel(true);}
+  },true);
   let tvWalk, pendingOffer;
   // Down on one knee over a dog: he gets up before he goes to sit anywhere.
   const kneeling=()=>{const g=playActor?.gesture;return !!g&&(g.releasing||(g.phase==='pet'||g.carrying)&&g.bend>.05);};
   function watchTV(){
-    const exiting=events.isSeated()&&!events.isFurnitureSeated();
+    const exiting=events.isSeated()&&!events.isFurnitureSeated()||life.sitting?.id==='tv';
     return command(exiting?'leaveTV':'watchTV',exiting?'主人 → 退出電視':'主人 → 坐下看電視',t=>{
       if(!active)return t.fail('請先進入室內走動');
-      if(exiting){if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();return t.done();}
+      if(exiting){if(life.sitting?.id==='tv')life.cancel(true);else if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();return t.done();}
       if(events.isSeated()&&!events.isFurnitureSeated())return t.done();
       // The screen can be close through a wall while the sofa is across the
       // room. The life approach walks to the seat and lowers him onto it.
@@ -1414,7 +1418,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     const workoutLabel = exercise.rising ? exState.tip : workout.phase === 'walking' ? '前往空地' : workout.phase === 'aligning' ? '調整站姿' : (exState.active && !exState.ending ? exState.label : '');
     exState.formMode=formView?.mode;
     hud.setWorkout(workout.phase === 'on' ? exState : null, exercise.routine);
-    hud.update({workout:workoutLabel || (workoutNoticeTime>0 ? workoutNote : ''), recap:workoutRecap, height:cameraY, seated:events.isSeated(), watching:events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView()&&(events.dogViewEnabled()||!!dogs.length), tvAvailable:events.canWatchTV(), targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
+    hud.update({workout:workoutLabel || (workoutNoticeTime>0 ? workoutNote : ''), recap:workoutRecap, height:cameraY, seated:events.isSeated()||!!life.sitting, watching:life.sitting?.id==='tv'||events.isSeated()&&!events.isFurnitureSeated(), crouched:events.isCrouched(), walking, roomName, dogAvailable:events.canDogView()&&(events.dogViewEnabled()||!!dogs.length), tvAvailable:events.canWatchTV()||life.sitting?.id==='tv', targetName:mapTarget || targetName, navigating:!!autoNavigate||guide.isGuiding, arrived:arrivalName});
     const leader=guide.isGuiding && dogs.find(d=>d.id===guide.guidedDogId);
     const guideTargets=leader?[new THREE.Vector3(leader.x-cx,30+(leader.elevation||0),leader.y-cy)]:[];
     lensDogId=null;
@@ -1787,7 +1791,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       return ticket;
     },
     runOwnerCommand(kind){
-      if(kind==='tv'&&!(events.isSeated()&&!events.isFurnitureSeated()))return watchTV();
+      if(kind==='tv')return watchTV();
       if(kind==='workout'&&workout.phase==='off')return toggleWorkout();
       if(kind==='rest'&&workout.phase!=='off')return toggleWorkout();
       return command('already-'+kind,kind==='tv'?'主人看電視':kind==='rest'?'主人休息':'主人健身',t=>t.done());
@@ -1810,8 +1814,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     /** A game he began by himself is over at once: the user wants him for something else. */
     dropOwnPlay(){wanderPlay?.drop();},
     get playHand(){return avatar.playHand;},
+    get seated(){return !!(active&&(events?.isSeated()||life.sitting));},
     get drawnHeading(){return -avatar.root.rotation.y;},
-    get seated(){return !!(active&&events?.isSeated());},
     /** The game the page opens with: a welcome at the door may break it off. */
     get openingGame(){return !!wander?.item?.opening&&wander.item.kind==='play';},
     get toyReady(){return active&&toyReady&&!!avatar.playHand;},
