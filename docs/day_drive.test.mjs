@@ -64,7 +64,8 @@ test('現在做 starts every row, says where he is going at once, and he gets th
       const h=home(()=>Date.parse('2026-12-24T04:00:00Z')),id=row[1];
       const ticket=startRow(h.ctx,{id,label:nameOf(row[2])});
       assert.ok(ticket&&ticket.state!=='fail',id+': '+ticket?.detail);
-      assert.equal(h.life.scene,id,id+' starts its own scene');
+      // The dogs' meal begins at the kitchen counter.
+      assert.equal(h.life.scene,id==='feed'?'bowls':id,id+' starts its own scene');
       assert.ok(h.fpv.ownerHeading,id+' says where he is going before he moves');
       const s=h.walk();
       assert.notEqual(s,null,id+' arrives');
