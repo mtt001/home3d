@@ -14,7 +14,8 @@ import {makeBlanket} from './life_blanket.js';
 import {brushing,toothbrush} from './life_brush.js';
 import {watering,wateringHands,wateringGrip} from './life_pour.js';
 import {atCounter,coffeeBeat,makeSaucer} from './life_saucer.js';
-import {sipping,sipPose,coffeeMug} from './life_sip.js';
+import {sipping,sipPose,coffeeMug,brewMug} from './life_sip.js';
+import {setBrewMugTaken} from './kitchen_static.js';
 import {makeBook,pageTurns,reading} from './life_read.js';
 import {makePad,padGaze} from './life_pad.js';
 import {sinkFinish} from './life_sink_finish.js';
@@ -64,7 +65,7 @@ const ELBOW=new URLSearchParams(globalThis.location?.search).get('lifeElbow')===
   feedL:[.2,-.25,.33],cookL:[.27,-.09,.48],cookR:[-.2,.05,.07],eatR:[.9,-.14,0],
 };
 
-function build(T,id,extra,root,head,menu){
+function build(T,id,extra,root,head,menu,fromBrew=false){
   let dinner,book,mug,saucer,type,pad;
   const group=new T.Group(),left=new T.Group(),right=new T.Group(),base=new T.Group();
   group.add(left,right,base);
@@ -79,7 +80,7 @@ function build(T,id,extra,root,head,menu){
   const loop=(p,c,x,y,z,r)=>mesh(p,new T.TorusGeometry(r,.85,7,20),c,x,y,z);
   if(id==='coffee'){
     if(sipping){
-      mug=coffeeMug(T,right,mesh);
+      mug=(fromBrew?brewMug:coffeeMug)(T,right,mesh);
       saucer=makeSaucer(T,base,mesh);
     }
     else {
@@ -169,6 +170,7 @@ export function lifeRig(T,root,arms,model){
   const cupTurns=[{},{}],brewTurns=[{},{}];
   function animate(pose,x,z,yaw,seated){
     setKitchenActivity(pose?.id);
+    setBrewMugTaken(pose?.id==='coffee'&&!!pose.fromBrew);
     thumbFit=null;
     if(pose?.id!=='coffee')for(const turn of cupTurns)turn.t=null;
     if(pose?.id!=='brew')for(const turn of brewTurns)turn.t=null;
@@ -198,9 +200,9 @@ export function lifeRig(T,root,arms,model){
       previous=(daily??=dailyRig(T,root,arms,model))(pose,x,z,yaw,seated);
       return;
     }
-    const {id,t,weight}=pose,extra=id==='balcony'?undefined:pose.extra,key=id+extra+(pose.menu?.food??'');
+    const {id,t,weight}=pose,extra=id==='balcony'?undefined:pose.extra,key=id+extra+(pose.menu?.food??'')+(pose.fromBrew?'brewMug':'');
     if(!cache.has(key)){
-      const prop=build(T,id,extra,root,head,pose.menu);cache.set(key,prop);root.add(prop.group);
+      const prop=build(T,id,extra,root,head,pose.menu,pose.fromBrew);cache.set(key,prop);root.add(prop.group);
     }
     const prop=cache.get(key);
     const {group,left,right,base,update}=prop;
@@ -211,7 +213,7 @@ export function lifeRig(T,root,arms,model){
     if(id==='sleep'||id==='wake')sleeper?.(pose,points);
     const counter=atCounter(pose);
     if(prop.saucer){
-      prop.saucer.visible=!!counter;
+      prop.saucer.visible=!!counter&&!pose.fromBrew;
       if(counter)prop.saucer.position.y=pose.height;
     }
     // Meet the rising cup halfway, before solving the rim from the lip.
@@ -455,10 +457,10 @@ export function lifeRig(T,root,arms,model){
     if(update)update(t,weight,motion,pose,plates,finish);
     if(id==='water')right.rotation.x=-.52-.32*Math.sin(t*2);
     if(id==='coffee'){
-      right.rotation.y=counter?base.rotation.y*(1-grip.lift):0;
+      right.rotation.y=counter?(pose.fromBrew?pose.yaw-(pose.anchor.angle||0):base.rotation.y)*(1-grip.lift):0;
       right.rotation.x=drink?.angle??.55*(.5-.5*Math.cos(t*1.35))**3;
       prop.mug?.(t,right.rotation.x,weight);
-      if(counter&&pose.coffeeExit?.remaining===0){
+      if(counter&&!pose.fromBrew&&pose.coffeeExit?.remaining===0){
         group.updateWorldMatrix(true,false);
         counterWorld.copy(group.matrixWorld);
         parked=group;departure=pose;
