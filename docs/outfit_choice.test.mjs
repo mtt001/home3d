@@ -4,14 +4,14 @@ import { pathToFileURL } from 'node:url';
 import { autoOutfit, createOutfitChoice, createDresser } from './outfit_choice.js';
 import { parse } from './nl_grammar.js';
 
-const taipei = (h, m = 0) => Date.UTC(2026, 11, 24, h - 8, m);
+const taipei = (h, m = 0) => Date.UTC(2027, 0, 24, h - 8, m);
 
-test('pyjamas from 21:45 to the 05:32 wash, sport for exercise, everyday clothes otherwise', () => {
-  assert.equal(autoOutfit({ ms: taipei(21, 44) }), 'day');
-  assert.equal(autoOutfit({ ms: taipei(21, 45) }), 'sleep');
+test('pyjamas from 21:30 to 06:00, sport for exercise, everyday clothes otherwise', () => {
+  assert.equal(autoOutfit({ ms: taipei(21, 29) }), 'day');
+  assert.equal(autoOutfit({ ms: taipei(21, 30) }), 'sleep');
   assert.equal(autoOutfit({ ms: taipei(3) }), 'sleep');
   assert.equal(autoOutfit({ ms: taipei(5, 31) }), 'sleep');
-  assert.equal(autoOutfit({ ms: taipei(5, 32) }), 'day');
+  assert.equal(autoOutfit({ ms: taipei(6, 0) }), 'day');
   assert.equal(autoOutfit({ ms: taipei(14), scene: 'sleep' }), 'sleep');
   assert.equal(autoOutfit({ ms: taipei(16), scene: 'stretch' }), 'sport');
   assert.equal(autoOutfit({ ms: taipei(23), exercising: true }), 'sport');
@@ -27,16 +27,13 @@ test('his own choice wins over the clock and is remembered on the device', () =>
   assert.equal(createOutfitChoice(() => { throw new Error('blocked'); }).id, 'auto');
 });
 
-test('he changes at once unseen, behind one soft cut while on screen', () => {
-  const log = [], wardrobe = { worn: 'day', wear(k) { this.worn = k; log.push(k); } };
-  const cuts = [], dress = createDresser(wardrobe, swap => cuts.push(swap));
-  dress('sleep', false);
-  assert.deepEqual(log, ['sleep']);
-  dress('sport', true); dress('day', true);
-  assert.equal(cuts.length, 1);
-  assert.equal(wardrobe.worn, 'sleep', 'nothing changes before the picture is dark');
-  cuts[0]();
-  assert.equal(wardrobe.worn, 'day', 'the latest wish is what he puts on');
+test('changes only at a safe boundary',()=>{
+  const log=[],w={worn:'day',wear(k){this.worn=k;log.push(k);}};
+  const dress=createDresser(w,swap=>swap());
+  dress('sleep',false,'bed',false);assert.deepEqual(log,[]);
+  dress('sleep',true,'bed',false);assert.deepEqual(log,['sleep']);
+  dress('sport',false,'exercise',false);dress('day',false,'exercise',false);
+  dress('day',true,'rest',false);assert.deepEqual(log,['sleep','day']);
 });
 
 test('voice: the three phrases name an outfit', () => {
@@ -99,4 +96,72 @@ test('coming in from a walk late at night he is still in day clothes; his own ch
   choice.cameIn(true);assert.equal(choice.wanted(late),'day');
   choice.pick('sport');assert.equal(choice.wanted(late),'sport');
   choice.pick('auto');choice.cameIn(false);assert.equal(choice.wanted(late),'sleep');
+});
+
+test('activity, weather and season choose clothes without overriding a pick',()=>{
+  const ms=taipei(12);
+  for(const scene of ['cook','wash','feed','brew'])assert.equal(autoOutfit({ms,scene}),'apron');
+  assert.equal(autoOutfit({ms,scene:'balcony',temp:15}),'jacket');
+  assert.equal(autoOutfit({ms,scene:'balcony',temp:16}),'day');
+  assert.equal(autoOutfit({ms,outdoors:true}),'jacket');
+  assert.equal(autoOutfit({ms:Date.UTC(2026,11,10,4)}),'christmas');
+  const c=createOutfitChoice(()=>({getItem:()=>null,setItem(){}}));
+  for(const id of ['home','jacket','apron','christmas','sleep','sport']){
+    c.pick(id);assert.equal(c.wanted({ms,scene:'cook'}),id);
+  }
+  for(const [phrase,id] of [['換居家服','home'],['穿外套','jacket'],['穿圍裙','apron'],['穿聖誕毛衣','christmas'],['脫外套','auto'],['脫圍裙','auto']])
+    assert.equal(parse(phrase).steps[0]?.value,id);
+});
+test('activity approach, interruption, manual picks and return use safe boundaries',async()=>{
+  const {outfitMotion}=await import('./outfit_motion.js');
+  const motion=outfitMotion(),w={worn:'day',wear(k){this.worn=k;}};
+  const dress=createDresser(w,swap=>swap());
+  const kept=new Map(),storage=()=>({getItem:k=>kept.get(k),setItem:(k,v)=>kept.set(k,v)});
+  const choice=createOutfitChoice(storage);
+  const ms=taipei(12),point={x:0,y:0},furniture=[{category:'wardrobe',x:100,y:0}];
+  const frame=(scene,safe,extra={})=>{
+    const wanted=choice.wanted({ms,scene,...extra});
+    const turn=motion(.1,{safe,rest:false,wanted,worn:w.worn,point,furniture});
+    dress(wanted,safe&&turn.ready,scene+JSON.stringify(extra),false);
+  };
+  frame('stretch',true,{exercising:true});assert.equal(w.worn,'sport');
+  frame('brew',false);assert.equal(w.worn,'sport');
+  frame('brew',true);assert.equal(w.worn,'apron');
+  frame('bowls',true);assert.equal(w.worn,'apron');
+  choice.pick('jacket');frame('bowls',false);assert.equal(w.worn,'apron');
+  frame(null,true);assert.equal(w.worn,'jacket');
+  assert.equal(createOutfitChoice(storage).id,'jacket');
+  choice.pick('auto');frame('walk',true,{outdoors:true});assert.equal(w.worn,'jacket');
+  frame(null,true);assert.equal(w.worn,'day');
+  const near=outfitMotion(),args={safe:true,rest:true,wanted:'home',worn:'day',point,furniture};
+  const turns=Array.from({length:10},()=>near(.1,args));
+  assert.ok(turns.some(x=>x.turn>2&&!x.ready));
+  assert.ok(turns.some(x=>x.ready&&x.turn>0));
+  assert.equal(near(.1,{...args,safe:false}).turn,0);
+});
+
+test('deferred tiles update selection and dispatch the matching key',async()=>{
+  const {outfitTiles}=await import('./outfit_tiles.js');
+  const {OUTFITS}=await import('./outfit_choice.js');
+  const buttons=[],picks=[];
+  const row=(name,fn)=>{
+    const b={name,fn,style:{setProperty(k,v){this[k]=v;}},setAttribute(k,v){this[k]=v;}};
+    buttons.push(b);return b;
+  };
+  outfitTiles({},OUTFITS,row,(...args)=>picks.push(args),'apron');
+  assert.equal(buttons.length,8);
+  assert.equal(buttons.filter(b=>b['aria-pressed']==='true').length,1);
+  assert.ok(buttons.every(b=>b.style['--swatch']));
+  buttons.find(b=>b.name==='外套').fn();
+  assert.deepEqual(picks,[['jacket','外套']]);
+});
+
+test('hidden changes bypass the fade and visible changes keep the fade interval',()=>{
+  const w={worn:'day',wear(k){this.worn=k;}},cuts=[];
+  const dress=createDresser(w,fn=>{cuts.push(1);fn();});
+  dress('sleep',true,'rest',false);assert.equal(w.worn,'sleep');assert.equal(cuts.length,0);
+  dress('home',true,'rest',true);assert.equal(w.worn,'home');assert.equal(cuts.length,1);
+  dress('jacket',true,'rest',true);assert.equal(w.worn,'home');
+  dress('jacket',false,'rest',true);assert.equal(w.worn,'home');
+  dress('jacket',true,'rest',false);assert.equal(w.worn,'jacket');
 });

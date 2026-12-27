@@ -226,25 +226,6 @@ export function makeWardrobe(root){
       if(edge(tone))paint(s,i,pale);else paint(s,i,top,.96);
     }
   }
-  // Torso lathe coordinates give a continuous front panel without another draw.
-  function pattern(part,kind){
-    const s=open(part),base=rgb(part.color),look=LOOKS[kind],p=s.data.position;
-    for(let i=0;i<s.count;i++){
-      const x=p[3*i],y=p[3*i+1],z=p[3*i+2]-.035;
-      const tone=toneOf(s,i,base);
-      if(kind==='christmas'){
-        const band=y>.12&&y<.60, stripe=band&&(Math.abs(y-.27)<.055||Math.abs(y-.49)<.045);
-        const rib=y<-.72?(.84+.12*Math.cos(Math.atan2(x,z)*12)):1;
-        paint(s,i,rgb(stripe?look.band:look.top),tone*rib);
-      }else{
-        const front=z>0, width=y>.05?.25:.44;
-        const bib=front&&Math.abs(x)<width&&y<.60;
-        const strap=front&&y>=.48&&Math.abs(Math.abs(x)-.20)<.055;
-        const tie=Math.abs(y+.18)<.055;
-        paint(s,i,rgb(bib||strap||tie?(tie?look.trim:look.cloth):look.top),1+(tone-1)*.6);
-      }
-    }
-  }
   // Reuse the existing one-sided breast pocket as the apron pocket.
   function apronPocket(part){
     const s=open(part),p=s.data.position,a=touch(s,'position');
@@ -265,35 +246,6 @@ export function makeWardrobe(root){
     }
     dye(part,LOOKS.apron.cloth,.3);
     smooth(s,0,s.count);
-  }
-  function zip(part){
-    const s=open(part),a=touch(s,'position'),p=s.data.position;
-    let lo=Infinity,hi=-Infinity;
-    for(let i=0;i<s.count;i++){lo=Math.min(lo,p[3*i+1]);hi=Math.max(hi,p[3*i+1]);}
-    const torso=open(mesh.userData.parts.find(q=>q.name==='outfit-smooth-shirt-torso')).data.position;
-    for(let i=0;i<s.count;i++){
-      const y=-.82+(p[3*i+1]-lo)/(hi-lo)*1.72;
-      let z=0;
-      for(let j=0;j<torso.length/3;j++)
-        if(Math.abs(torso[3*j])<.06&&torso[3*j+2]>.035&&Math.abs(torso[3*j+1]-y)<.06)
-          z=Math.max(z,torso[3*j+2]);
-      a[3*(s.from+i)]=p[3*i]*.60;
-      a[3*(s.from+i)+1]=y;
-      a[3*(s.from+i)+2]=Math.max(z+.028,.19);
-    }
-    dye(part,LOOKS.jacket.piping,.3);
-    smooth(s,0,s.count);
-  }
-  function zipPull(part){
-    const s=open(part),a=touch(s,'position'),p=s.data.position;
-    let cy=0,cz=0;
-    for(let i=0;i<s.count;i++){cy+=p[3*i+1]/s.count;cz+=p[3*i+2]/s.count;}
-    for(let i=0;i<s.count;i++){
-      a[3*(s.from+i)]=p[3*i]*.75;
-      a[3*(s.from+i)+1]=.77+(p[3*i+1]-cy)*2.8;
-      a[3*(s.from+i)+2]=cz+.025+(p[3*i+2]-cz)*.5;
-    }
-    dye(part,0xc9c4b5,0);
   }
   function dress(kind){
     const look=LOOKS[kind];
@@ -321,6 +273,7 @@ export function makeWardrobe(root){
           dye(part,look.top,.6);
           if(kind==='jacket'){
             const s=open(part),a=touch(s,'position');
+            const flag=touch(s,'bodyRegion');if(flag)for(let i=0;i<s.count;i++)flag[s.from+i]=254;
             for(let i=0;i<s.count;i++){
               const y=s.data.position[3*i+1],flare=1+.035+.035*Math.max(0,Math.min(1,(-y-.45)/.4));
               a[3*(s.from+i)]=s.data.position[3*i]*flare;

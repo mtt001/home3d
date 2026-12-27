@@ -2002,6 +2002,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           vBody = vec4(position,bodyRegion);
           if (bodyRegion == 255.0) {
             vBody.w = 1.25;
+          } else if (bodyRegion == 254.0) {
+            vBody.w = 1.26;
           } else if (bodyRegion > 2.5) {
             float id = bodyRegion-3.0;
             vBody = vec4(mod(id,2.0), floor(id*.5)*.2, 0., 3.);
@@ -2015,7 +2017,13 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         vFiber = normalMatrix*comb;`);
       shader.fragmentShader = 'uniform float bodyDetail; varying vec4 vBody; varying vec3 vFiber;\n' + shader.fragmentShader.replace(
         '#include <color_fragment>', `#include <color_fragment>
-        if (vBody.w > 1.2 && vBody.w < 1.3) {
+        if (vBody.w > 1.255 && vBody.w < 1.27 && vBody.z > .035) {
+          float x = abs(vBody.x);
+          float aa = max(fwidth(vBody.x), .0001);
+          float zip = 1.-smoothstep(.008-aa, .008+aa, x);
+          diffuseColor.rgb *= 1.-.48*zip;
+        }
+        if (vBody.w > 1.24 && vBody.w < 1.255) {
           float y = vBody.y;
           float d = min(abs(y-.27)-.055, abs(y-.49)-.045);
           float aa = max(fwidth(y), .0001);

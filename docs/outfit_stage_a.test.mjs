@@ -43,6 +43,7 @@ test('Stage A looks reuse the baked figure and restore every attribute', {skip:!
       assert.ok(bottom < -1.3,'apron reaches the thigh');
     }
     if(look==='jacket'){
+      assert.equal(region.getX(part('smooth-shirt-torso').vertexStart),254);
       const p=part('placket');
       for(let i=p.vertexStart;i<p.vertexStart+p.vertexCount;i++)assert.equal(pos.getX(i),pos.getX(p.vertexStart));
     }

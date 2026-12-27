@@ -314,6 +314,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     showMarker(leg.goal.x - cx, leg.goal.y - cy, inRoom(leg.goal.x, leg.goal.y, tatami) ? 19.5 : 1.5);
     setMapLabel(); drawMapRoute();
   }
+  let clothingMotion=null;
+  import('./outfit_motion.js').then(m=>{clothingMotion=m.outfitMotion();});
   const avatar = createAvatar({THREE, scene, M, onError:error => console.warn('FPV avatar unavailable', error)});
   // Indoors at home: house slippers, no cap and no day pack (those belong to the walk outside).
   avatar.setGear?.({cap:false, pack:false, shoes:false});
@@ -1412,8 +1414,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         const item = furniture.find(candidate => candidate.id === pose.id) || {};
         return {...item, ...pose, harnessTip:getDogHarnessTip(pose.id,item)};
       }) : dogs;
-      avatar.setOutfit?.(outfitChoice.wanted({exercising:workout.phase!=='off'||!!exercise.rising,scene:life.scene}));
-      avatarState = avatar.update({automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
+      const weatherTemp=document.getElementById('homeWeather')?.dataset.temp;
+      const outfitActivity=[life.scene||'',workout.phase!=='off'?'exercise':'',journey.phase!=='idle'?'outside':''].join('/');
+      const outfitSafe=!playActor?.gesture&&!(toyReady&&toyGesture)&&!kneeling()&&!walking&&!route.length&&workout.phase!=='on'&&!exercise.rising&&!seated&&!events.isCrouched()&&!life.holding&&(!life.pose||life.pose.weight<.05);
+      const wantedOutfit=outfitChoice.wanted({exercising:workout.phase!=='off'||!!exercise.rising,scene:life.scene,outdoors:journey.phase!=='idle',temp:weatherTemp===undefined?null:Number(weatherTemp)});
+      const clothing=clothingMotion?.(dt,{safe:outfitSafe,rest:!playActor?.gesture&&!(toyReady&&toyGesture)&&!walking&&!route.length&&!turn&&!life.scene&&workout.phase==='off',wanted:wantedOutfit,worn:avatar.outfit,point,furniture})??{turn:0,ready:true};
+      avatar.setOutfit?.(wantedOutfit,outfitSafe&&clothing.ready,outfitActivity);
+      avatarState = avatar.update({automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       const poseChanged=key!==poseKey;
