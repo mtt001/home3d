@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
+import {pathToFileURL,fileURLToPath} from 'node:url';
 import {makeDogRig,DOG_SCULPT} from './dog_rig.js';
 import * as looks from './dog_looks.js';
 import {beginVisit,visitPose,sofaSeats} from './dog_sofa.js';
+import {transitions} from './dog_steps.test.mjs';
 
 const modulePath=process.env.HOME3D_THREE_MODULE;
 const skip=!modulePath&&'Set HOME3D_THREE_MODULE';
-async function run(T,id,scenario,nap=0){
+export async function run(T,id,scenario,nap=0,record=()=>{}){
   const {root,update}=makeDogRig(T,{id});
   const {GLTFLoader}=await import(new URL('../examples/jsm/loaders/GLTFLoader.js',pathToFileURL(modulePath)).href);
   const b=readFileSync(new URL(DOG_SCULPT[id==='狗-1'?'maji':'sara'].url,import.meta.url));
@@ -24,15 +25,19 @@ async function run(T,id,scenario,nap=0){
   const slot=sofaSeats(model.furniture.find(f=>f.category==='daybed'))[0];
   const visit=beginVisit(slot,slot.approach,()=>.5,false);visit.phase='sleep';visit.age=0;visit.loaf=nap===2;
   const surface=visitPose(visit,0,false,false).surface;
-  const sofa=scenario==='sofa',speed=scenario==='walk'?35:100;
+  const sofa=scenario==='sofa',pair=transitions[scenario],speed=pair?(pair[1].speed||0):scenario==='walk'?35:100;
   if(sofa)root.position.y=slot.height;
-  for(let i=0;i<120;i++)update(1/60,{state:'stand',standImmediate:true,
+  for(let i=0;i<120;i++)update(1/60,{...(pair?pair[0]:{state:'stand',standImmediate:true}),
     x:sofa?slot.seat.x:0,y:sofa?slot.seat.y:0,heading:0});
   let x=0,z=0,heading=0,phase=0;
-  const marks=hips.map(()=>null),stats=hips.map(()=>({slide:0,floor:Infinity,contacts:0}));
-  for(let i=0;i<810;i++){
+  const marks=hips.map(()=>null),intervals=hips.map(()=>null),stats=hips.map(()=>({slide:0,floor:Infinity,contacts:0}));
+  for(let i=0;i<(pair?121:810);i++){
     const t=i/60;let pose;
-    if(sofa){
+    if(pair){
+      const v=speed*Math.min(1,i/21);x+=v/60;phase+=v/60*2*Math.PI/35;
+      pose={...(scenario==='interrupted'&&i>=15?{state:i<30?'sit':'down'}:pair[1]),
+        x,y:0,heading:0,speed:v,phase,actionTime:t};
+    }else if(sofa){
       const sleep=t>=.35&&t<.8||t>=1.1;
       pose={state:'down',sofa:sleep?'sleep':false,nap,x:slot.seat.x,y:slot.seat.y,
         heading:visit.heading||0,elevation:slot.height,
@@ -57,14 +62,23 @@ async function run(T,id,scenario,nap=0){
       const floor=root.position.y;
       s.floor=Math.min(s.floor,root.userData.lowest(hips[k])-floor);
       if(low-floor<=.5){
-        marks[k]??={x:px,z:pz};s.contacts++;
-        s.slide=Math.max(s.slide,Math.hypot(px-marks[k].x,pz-marks[k].z));
-      }else marks[k]=null;
+        marks[k]??={x:px,z:pz};
+        if(!intervals[k])intervals[k]={paw:k,from:t,to:t,path:0,excursion:0,lastX:px,lastZ:pz};
+        const interval=intervals[k];
+        interval.to=t;interval.path+=Math.hypot(px-interval.lastX,pz-interval.lastZ);
+        interval.lastX=px;interval.lastZ=pz;
+        interval.excursion=Math.max(interval.excursion,Math.hypot(px-marks[k].x,pz-marks[k].z));
+        s.contacts++;s.slide=Math.max(s.slide,interval.excursion);
+      }else {
+        if(intervals[k])record(intervals[k]);
+        intervals[k]=null;marks[k]=null;
+      }
     });
   }
+  for(const interval of intervals)if(interval)record(interval);
   return stats;
 }
-if(modulePath)for(const id of ['狗-1','狗-2'])for(const [scenario,nap] of [['walk',0],['chase',0],['sofa',0],['sofa',1],['sofa',2]]){
+if(modulePath&&process.argv[1]===fileURLToPath(import.meta.url))for(const id of ['狗-1','狗-2'])for(const [scenario,nap] of [['walk',0],['chase',0],['sofa',0],['sofa',1],['sofa',2],...Object.keys(transitions).filter(k=>k!=='sofa-down').map(k=>[k,0])]){
   test(id+' '+scenario+' '+nap+' retains each loaded paw on its support',{skip},async()=>{
     const T=await import(pathToFileURL(modulePath).href),stats=await run(T,id,scenario,nap);
     for(const [i,s] of stats.entries()){
