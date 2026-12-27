@@ -80,6 +80,6 @@ test('the underarm yoke follows a forward reach before the sleeve turns', {skip}
   const rest=read();
   probe.raise(90,'front');
   const moved=read();
-  assert.ok(Math.max(...moved.map((p,i)=>p.distanceTo(rest[i])))>.035,
+  assert.ok(Math.max(...moved.map((p,i)=>p.distanceTo(rest[i])))>.02,   // none at all before; more pushes the elbow into the shirt (kitchen_brew_torso)
     'the stationary underarm leaves a pointed fold behind the reaching sleeve');
 });
