@@ -1804,9 +1804,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     sitAt(item){
       if(!active||!point||!isSeatFurniture(item))return false;
       life.cancel();events.manual();stopWorkout();cancelMapNavigation();route=[];autoSeat=null;
-      const seat=seatPose(item,0,0,point);
-      if(Math.hypot(point.x-seat.x,point.y-seat.y)<=72){if(!approachSeat(item))events.sit(item);return true;}
-      return approachSeat(item);
+      if(approachSeat(item))return true;
+      return false;
     },
     chooseExercise(id,{replay=false}={}){
       if(replay&&workout.phase!=='off')stopWorkout();

@@ -158,7 +158,7 @@ export function grasp(pose, side, goal) {
 // while routing the last metres through the same planner as distant taps.
 export function seatApproach(nav, start, item, model) {
   const aim = seatPose(item, 0, 0, start);
-  if (!transitions || !aim || distance(start, aim) <= 72) return null;
+  if (!transitions || !aim) return null;
   const route = findSeatPath(nav, start, item, model);
   if (!route.length) return [];
   const seat = seatPose(item, 0, 0, route.at(-1));
