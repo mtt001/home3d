@@ -82,10 +82,13 @@ test('what he holds touches his hands without sinking into them',{skip},async()=
     const m=new s.T.Mesh(d?new s.T.BoxGeometry(w,h,d):new s.T.CylinderGeometry(w,w,h),new s.T.MeshBasicMaterial());
     m.name='grinder';m.position.set(-gx,85+y,-(gz+z+30+STAND));grinder.add(m);
   }
-  for(const [id,...times] of [['balcony',3.4,7],['water',6],['vacuum',7],['vacuum-sweep',3,5],['bowls',1.4,2,4.3,6.2,6.8,8,9.2,10.8,12]])for(const t of times){
+  // The fridge at his left elbow, seen from where he stands. His hand has always brushed its side here.
+  const fridge=new s.T.Mesh(new s.T.BoxGeometry(60,180,70),new s.T.MeshBasicMaterial());
+  fridge.name='fridge';fridge.position.set(-49.6,90,-36.8);fridge.rotation.y=.0666;grinder.add(fridge);
+  for(const [id,...times] of [['balcony',3.4,7],['water',6],['vacuum',7],['vacuum-sweep',3,5],['bowls',1.2,1.4,2,4.3,6.2,6.8,7.2,8,8.4,9.2,10.8,12]])for(const t of times){
     s.at(id,t);if(id==='bowls')s.avatar.root.add(grinder);
     // Falling powder is not held.
-    for(const r of touches(s.T,s.avatar.root,s.hands).filter(r=>r.size>.6))assert.ok(r.depth<=.2,`${id} ${t} s: ${r.hand} hand ${r.depth} cm into ${r.prop}`);
+    for(const r of touches(s.T,s.avatar.root,s.hands).filter(r=>r.size>.6))assert.ok(r.depth<=(r.prop==='fridge'?1.2:.2),`${id} ${t} s: ${r.hand} hand ${r.depth} cm into ${r.prop}`);
     // The jar stays in the left hand all the way, also while he stirs the second bowl.
     if(id==='bowls')assert.ok(touches(s.T,s.avatar.root,s.hands).some(r=>r.hand==='L'&&/powder-jar/.test(r.prop)&&r.gap<=.3),`${t} s: the jar has left his hand`);
   }

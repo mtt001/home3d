@@ -200,12 +200,14 @@ export function coffeeTargets(id, time) {
   }
   if (id === 'bowls') {
     const b = bowlBeat(time);
+    // The fridge stands 3 cm beyond bowl A: work a little on the near side of it.
+    const aside = (key) => key === 'bowlA' ? 1 : 0;
     // The wrist goes where the tipped jar's mouth comes over the middle of the bowl.
-    const over = (key, side) => { const m = inJarHand([JAR[0], JAR[1] + 4.6, JAR[2]], { dustA: 0, dustB: 0, [side]: 1 }), p = at(key, 14); return [p[0] - m[0], p[1] + m[2], p[2] - m[1]]; };
+    const over = (key, side) => { const m = inJarHand([JAR[0], JAR[1] + 4.6, JAR[2]], { dustA: 0, dustB: 0, [side]: 1 }), p = at(key, 14); return [p[0] - m[0] + aside(key) / 2, p[1] + m[2], p[2] - m[1]]; };
     const left = mix(mix(mix([-17, 18, 93], over('bowlA', 'dustA'), b.dustA), over('bowlB', 'dustB'), b.dustB),
-      [-24, 18, 106], b.wait);   // while he stirs, the jar waits on his side of the bowls, clear of the grinder
+      [-14, 18, 110], b.wait);   // while he stirs, the jar waits in front of him, between the grinder and the fridge
     const [sx, , sz] = SPOON;   // the wrist sits behind and beside the spoon it holds
-    const swirl = (key) => { const p = at(key, 14 - SPOON[1]); return [p[0] - sx + 2.5 * Math.cos(time * 5), p[1] + sz + 2.5 * Math.sin(time * 5), p[2]]; };
+    const swirl = (key) => { const p = at(key, 14 - SPOON[1]); return [p[0] - sx + aside(key) + 2.5 * Math.cos(time * 5), p[1] + sz + 2.5 * Math.sin(time * 5), p[2]]; };
     return [left, mix(mix([24, 28, 104 - SPOON[1]], swirl('bowlA'), b.stirA), swirl('bowlB'), b.stirB)];
   }
   return null;
