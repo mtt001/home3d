@@ -246,6 +246,10 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
      const take=ease((pose.stow/STOW-.28)/.5);
      for(let i=0;i<5;i++)a[i]=b[i]+(a[i]-b[i])*(1-take);
      a[1]+=14.3*Math.sin(Math.PI*take)*Math.min(1,Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])/20);
+     // The jar is being set down too. Keep the returning lid above its rim
+     // until the two centres line up.
+     const near=Math.hypot(a[0]-p.jar[0],a[2]-p.jar[2]);
+     a[1]+=Math.max(0,p.jar[1]+5.5-a[1])*(1-ease((near-6)/6));
      continue;
     }
     const u=kind==='beaker'?w-.22*arc:kind==='cone'?w+.22*arc:w;

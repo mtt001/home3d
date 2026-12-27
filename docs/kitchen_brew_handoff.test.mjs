@@ -218,3 +218,20 @@ test('a parked lid returns to its jar before the stopped scene disappears',{skip
   assert.ok(lid.getWorldPosition(new T.Vector3()).distanceTo(home)<.1,'lid must reach its parked position before exit');
  }finally{f.scene.clear();}
 });
+
+test('the returning lid clears the moving jar rim on an interrupted brew',{skip:!T},()=>{
+ const f=fixture();
+ let clearance=Infinity;
+ try{
+  for(const stop of [5,6,7.3,8.5,9.5,10.5]){
+   for(let i=0;i<=60;i++){
+    f.sample(stop,0,STOW*i/60);
+    const lid=f.find(f.base,'life-brew-lid').getWorldPosition(new T.Vector3());
+    const jar=f.find(f.base,'life-brew-jar').getWorldPosition(new T.Vector3());
+    if(Math.hypot(lid.x-jar.x,lid.z-jar.z)<5.8)
+     clearance=Math.min(clearance,lid.y-jar.y-5);
+   }
+  }
+  assert.ok(clearance>=-.15,'lid crossed the jar rim by '+(-clearance).toFixed(2)+' cm');
+ }finally{f.scene.clear();}
+});
