@@ -137,7 +137,6 @@ export function coffeeCorner(T, d = 60, register = true) {
   const plateStart=g.children.length;
   cyl(5.7,5.3,.55,cream,0,.3,-22,24);
   part(plateStart,'brew-plate',['bowls','serve']);
-  parts.at(-1).userData.only=['brew','coffee'];
   const mugStart=g.children.length;
   cyl(4.8,4,9,cream,-12,4.5,-20,24,true);
   ring(4.7,.27,cream,-12,9,-20);

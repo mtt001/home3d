@@ -41,11 +41,11 @@ test('edited layouts keep their own kitchen placement', () => {
   assert.equal(moved.find(f => f.id === '廚房-14').x, 300);
 });
 
-test('coffee corner scenes: pour-over at 06:15, coffee at 06:30, dog bowls at 11:30, all at the east counter', async () => {
+test('coffee corner scenes: pour-over at 06:15, coffee at 06:30, the dogs’ bowls with their meals, all at the east counter', async () => {
   const { additions } = await import('./life_story.js');
   const { coffeeTargets, SPOT, spotBase, CORNER_ID } = await import('./kitchen_coffee.js');
   const row = (id) => additions.find((r) => r[1] === id);
-  assert.equal(row('brew')[0], 6.25); assert.deepEqual(additions.filter((r) => r[1] === 'coffee').map((r) => r[0]), [5 + 40 / 60, 6.5], 'a quiet early cup, then the usual one'); assert.equal(row('bowls')[0], 11.5);
+  assert.equal(row('brew')[0], 6.25); assert.deepEqual(additions.filter((r) => r[1] === 'coffee').map((r) => r[0]), [5 + 40 / 60, 6.5], 'a quiet early cup, then the usual one'); assert.equal(row('bowls'), undefined, 'a meal starts at the counter from the feed rows, with no row of its own');
   assert.ok(byId(CORNER_ID));
   for (const id of ['brew', 'bowls']) for (let i = 0; i < 140; i++) {
     for (const hand of coffeeTargets(id, i / 10)) {

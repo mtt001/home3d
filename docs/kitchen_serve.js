@@ -1,7 +1,7 @@
 // He carries the two full dishes to the feeding place, squats and sets them down (owner 12/27).
 // `pose.carry`: still walking there. The dishes ride on his hands, level, until they are on the floor.
 import { CARRY, HAND, servedDish, trayHands } from './kitchen_dogmeal.js';
-import { serveLow, servePlaced } from './life_brew_schedule.js';
+import { serveLow, servePlaced, SERVE_STOW } from './life_brew_schedule.js';
 import { setDishFill } from './kitchen_static.js';
 
 // Where they stand on the floor, his frame: the places the dogs' bowls were served (right, forward).
@@ -21,11 +21,11 @@ export function createServe(T,{base,left,right,root}){
       const [x,f]=PLACES[i];
       const down=[x,f-HAND.back,HAND.under+.4];
       // Forward first, then down, so the dishes clear his knees.
-      const k=low*low*(3-2*low),out=Math.min(1,low*1.6);
+      const k=low,out=Math.min(1,low*1.6);
       const held=[CARRY[i][0]+(down[0]-CARRY[i][0])*out,CARRY[i][1]+(down[1]-CARRY[i][1])*out,CARRY[i][2]+(down[2]-CARRY[i][2])*k];
       // Once they stand, the hands draw back and hang at his sides.
       const free=[i?24:-24,4,82];
-      const away=life.carry&&life.stow==null?0:life.stow!=null?Math.max(0,Math.min(1,(life.stow/1.5-.75)/.25)):
+      const away=life.carry&&life.stow==null?0:life.stow!=null?Math.max(0,Math.min(1,(life.stow/SERVE_STOW-.55)/.45)):
         Math.max(0,Math.min(1,(t-10.9)/1.3));
       const e=away*away*(3-2*away);
       points[i]=held.map((v,n)=>v+(free[n]-v)*e);

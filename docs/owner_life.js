@@ -5,7 +5,7 @@ import {isHouse,allowed,refused,mealOf,HOUSE,DISHES,dishOf} from './life_house.j
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee,exitPace,exitSeconds} from './life_saucer.js';
-import {createMorningBrew,STOW,MEAL_SECONDS,SERVE_FROM,SERVE_SECONDS} from './life_brew_schedule.js';
+import {createMorningBrew,STOW,MEAL_SECONDS,SERVE_FROM,SERVE_SECONDS,SERVE_STOW} from './life_brew_schedule.js';
 import {carryDinner} from './life_carry.js';
 import {approach,transitions,setDownTime} from './life_transition.js';
 import {additions,frames,extendedLife,FRIDGE_STAND} from './life_story.js';
@@ -264,7 +264,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     if(choreograph&&current.fromKitchen&&last?.stow==null&&(last.carry||last.t<10.8)){
       last.stow=0;
       if(last.carry)depart=fade/fadeOut(last);
-      depart+=STOW;
+      depart+=SERVE_STOW;
     }
     if(choreograph&&elapsed>0&&current.id==='coffee'&&last?.fromBrew&&!last.coffeeExit){
       last.coffeeExit=finishCoffee(last);
@@ -455,8 +455,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         last.t=exit.end-exit.direction*exit.remaining;
         blendDt-=used/pace;
       }
-      if(depart>0&&last?.stow<STOW){
-        const used=Math.min(dt,STOW-last.stow);
+      const stowFor=last?.fromKitchen?SERVE_STOW:STOW;
+      if(depart>0&&last?.stow<stowFor){
+        const used=Math.min(dt,stowFor-last.stow);
         last.stow+=used;
         blendDt-=used;
       }
