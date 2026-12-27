@@ -131,7 +131,7 @@ export const LEVER_VIEW={camera:[872,188,628],target:[935,108,560],cut:true};
 export function leaveView(segments,sample){
   const i=sample.segment;
   const at=name=>segments.findIndex(s=>s.act===name);
-  const from=at('take'),out=segments.findIndex(s=>s.leaveEnd),back=at('enter')-1,home=segments.findIndex(s=>s.leaveHome);
+  const from=at('packOn')>=0?at('packOn'):at('take'),out=segments.findIndex(s=>s.leaveEnd),back=at('enter')-1,home=segments.findIndex(s=>s.leaveHome);
   if(from<0||back<-1)return null;
   if(segments[i]?.act==='shut')return LANDING_VIEW;
   if(from>=0&&(i===shoeAct(segments)||i===shoeAct(segments,true)))return /^keys/.test(segments[i].act)?KEYS_VIEW:LEVER_VIEW;

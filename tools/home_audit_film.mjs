@@ -15,13 +15,31 @@ export function auditFilm(D){
         const v=renderer.domElement, p=center.clone().project(camera);
         const top=center.clone().add(new T.Vector3(0,85,0)).project(camera);
         const bottom=center.clone().add(new T.Vector3(0,-85,0)).project(camera);
-        const h=Math.min(v.height,Math.max(64,Math.abs(top.y-bottom.y)*v.height*.65));
-        const x=(p.x+1)*v.width/2, y=(1-p.y)*v.height/2;
+        const h=Math.min(v.width,v.height,Math.max(64,Math.abs(top.y-bottom.y)*v.height*.65));
+        const x=Math.max(h/2,Math.min(v.width-h/2,(p.x+1)*v.width/2));
+        const y=Math.max(h/2,Math.min(v.height-h/2,(1-p.y)*v.height/2));
         ctx.drawImage(v,x-h/2,y-h/2,h,h,0,count*(tile+24),tile,tile);
       }
-      const cam=new T.PerspectiveCamera(42,1,2,1500);
-      cam.position.copy(center).addScaledVector(dir,245);
-      cam.lookAt(center);cam.updateMatrixWorld(true);
+      const cam=new T.PerspectiveCamera(42,1,2,2000);
+      const aim=center.clone();
+      if(i!==0){
+        // Fit the drawn bones, including raised hands and prone poses.
+        const up=new T.Vector3(0,1,0),right=new T.Vector3().crossVectors(up,dir).normalize();
+        const points=[];
+        D.fpv.avatarRoot.traverse(o=>{if(o.isBone)points.push(o.getWorldPosition(new T.Vector3()));});
+        if(points.length){
+          let loX=Infinity,hiX=-Infinity,loY=Infinity,hiY=-Infinity;
+          for(const p of points){const d=p.clone().sub(center),x=d.dot(right),y=d.y;
+            loX=Math.min(loX,x);hiX=Math.max(hiX,x);loY=Math.min(loY,y);hiY=Math.max(hiY,y);}
+          aim.addScaledVector(right,(loX+hiX)/2);aim.y+=(loY+hiY)/2;
+          const tan=Math.tan(21*Math.PI/180);let distance=0;
+          for(const p of points){const d=p.clone().sub(aim),depth=d.dot(dir);
+            distance=Math.max(distance,depth+(Math.max(Math.abs(d.dot(right)),Math.abs(d.y))+12)/tan);}
+          cam.position.copy(aim).addScaledVector(dir,Math.max(245,distance*1.01));
+        }
+      }else cam.position.copy(aim).addScaledVector(dir,245);
+      if(i!==0&&!cam.position.lengthSq())cam.position.copy(aim).addScaledVector(dir,245);
+      cam.lookAt(aim);cam.updateMatrixWorld(true);
       if(i!==0){
         const masks=[],enable=o=>{masks.push([o,o.layers.mask]);o.layers.enable(31);};
         D.fpv.avatarRoot.traverse(enable);scene.traverse(o=>{if(o.isLight)enable(o);});

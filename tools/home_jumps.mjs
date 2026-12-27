@@ -80,3 +80,37 @@ export async function runHomeJumps(D, {commands=[],frames=1800,drawDogs=false,on
     Date.now=dateNow;fpv.setPlayActor=setActor;renderer.render=render;
   }
 }
+
+// The walk player owns a separate avatar and timeline. Supply its real
+// seek/pose step and sample each continuous span without measuring seek cuts.
+export async function runJourneyJumps({THREE:T,avatar,step},{ranges,onFrame=()=>{}}){
+  const bones={};avatar.root.traverse(o=>{if(o.isBone)bones[o.name.toLowerCase()]=o;});
+  const at=n=>new T.Vector3().setFromMatrixPosition(bones[n].matrixWorld);
+  const read=()=>{
+    avatar.root.updateMatrixWorld(true);
+    return {body:at('hips'),side:at('upperlegr').sub(at('upperlegl')).setY(0).normalize(),
+      hands:[at('palml'),at('palmr')]};
+  };
+  const channel=new MessageChannel();let resume;
+  channel.port1.onmessage=()=>resume?.();
+  const wait=()=>new Promise(r=>{resume=r;setTimeout(()=>channel.port2.postMessage(0),2);});
+  const jumps=[],peaks=[0,0,0];
+  try{
+    for(const [from,to] of ranges){
+      let prev=null;
+      for(let f=Math.floor(Math.max(0,from-.4)*60);f<=Math.ceil(to*60);f++){
+        const time=f/60,state=step(time),cur=read();
+        if(prev&&time>=from){
+          const d=cur.body.distanceTo(prev.body),a=cur.side.angleTo(prev.side)*180/Math.PI,
+            h=Math.max(...cur.hands.map((p,i)=>p.distanceTo(prev.hands[i])));
+          peaks[0]=Math.max(peaks[0],d);peaks[1]=Math.max(peaks[1],a);peaks[2]=Math.max(peaks[2],h);
+          if(d>8||a>6||h>15)jumps.push({time:+time.toFixed(2),act:state.act,
+            body:+d.toFixed(2),turn:+a.toFixed(2),wrist:+h.toFixed(2)});
+          onFrame({time,state,cur});
+        }
+        prev=cur;await wait();
+      }
+    }
+    return {peaks:peaks.map(x=>+x.toFixed(2)),jumps};
+  }finally{channel.port1.close();channel.port2.close();}
+}
