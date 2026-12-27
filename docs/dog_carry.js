@@ -8,8 +8,13 @@ import {quietHours} from './jrt_voice.js';
 
 export const IDS=['狗-1','狗-2'],NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
 export const HOLD={high:2,reach:30,half:13,chest:10,stand:32,lick:6.5};
+// On his lap she lies across the front of his thighs, clear of his belly (plan cm from the middle of them):
+// 'ahead' towards his knees, her head turned a little that way, out past his arm. One hand on her back and one
+// at her rump ([to his right, up, ahead] of her). Sitting down and getting up he leans in: she keeps
+// 'clear' cm ahead of his trunk, plus 'give' of every cm his head comes further forward than 'free'.
+export const LAP={ahead:12,up:-.4,turn:.12,back:[-8,25.5,-4],side:[13,2,-12],clear:24,free:4,give:.7,settle:30};
 const TURNS=[0,.8,-.8,1.6,-1.6,2.4,-2.4,Math.PI];
-const KNEEL=1,RISE=1.2,LOWER=1.3,UP=.8,DROP=.57,FLOOR=15,BACK=22;
+const KNEEL=1,RISE=1.2,LOWER=1.3,UP=.8,DROP=.57,FLOOR=15;
 const ramp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 const lerp=(a,b,k)=>a+(b-a)*k;
 const yawTo=(a,b)=>Math.atan2(b.x-a.x,a.y-b.y);   // fpv yaw: 0 faces -y
@@ -42,7 +47,7 @@ const lift=(r,y)=>{r.position.y=y;(r.userData??={}).aloft=y;};
 export function createCarry(ctx){
   const T=ctx.T,{fpv,cx,cy}=ctx;
   let phase='idle',age=0,clock=0,id='狗-1',token=null,other=null,ticket=null,halt=null,goal=null,spot=null,yaw=0,asked=false;
-  let lap=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,broke=-Infinity,lowerAsked=false,stepped=false;
+  let lap=0,shove=0,slope=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,broke=-Infinity,drawn=0,lowerAsked=false,stepped=false;
   const L=new T.Vector3(),R=new T.Vector3(),cl=new T.Vector3(),cr=new T.Vector3(),tmp=new T.Vector3(),mid=new T.Vector3(),sr=new T.Vector3(),sl=new T.Vector3();
   const left={side:'L',target:L,weight:0,style:'carry'},right={side:'R',target:R,weight:0,style:'carry'};
   const gesture={carrying:true,phase:'',age:0,bend:0,weight:0,hand:0,target:null,normal:null,lean:0,upright:false,reaches:[],look:{x:0,y:0},face:undefined,view:null};
@@ -88,7 +93,7 @@ export function createCarry(ctx){
     if(b().isPlaying?.(dogId)&&b().guiding)return NAMES[dogId]+'正在帶路';
     ctx.stopPlay?.();
     (fpv.releaseOwner??fpv.stopOwner)?.call(fpv);
-    id=dogId;shownYaw=null;asked=false;token={mood:'watch'};other=null;ticket=options.ticket||null;view=viewAt=null;lap=0;sofa=null;
+    id=dogId;shownYaw=null;shove=0;slope=0;asked=false;token={mood:'watch'};other=null;ticket=options.ticket||null;view=viewAt=null;lap=0;sofa=null;
     if(!b().playGo(id,null,[],0,token))return NAMES[id]+'現在不方便';
     b().playPose(token,{state:'stand'});
     Object.assign(dog,{y:0,pitch:0,k:0});
@@ -311,11 +316,14 @@ export function createCarry(ctx){
       L.set(c.x-here.r.x*HOLD.half-cx,y,c.y-here.r.y*HOLD.half-cy);
       R.set(c.x+here.r.x*HOLD.half-cx,y,c.y+here.r.y*HOLD.half-cy);
       if(lapK>0){
-        const s=rig(),p=lapPoint(s,mid);
-        // lapPoint is in plan cm; the hand targets are scene cm like L and R above.
-        L.lerp(tmp.set(p.x-here.r.x*8-cx,p.y+BACK,p.z-here.r.y*8-cy),lapK);
-        R.lerp(tmp.set(p.x+here.r.x*HOLD.half-cx,p.y+1,p.z+here.r.y*HOLD.half-cy),lapK);
+        const p=lapSpot(rig(),here);
+        // lapSpot is in plan cm; the hand targets are scene cm like L and R above.
+        const hand=([side,up,ahead])=>tmp.set(p.x+here.r.x*side+here.f.x*ahead-cx,p.y+up,p.z+here.r.y*side+here.f.y*ahead-cy);
+        L.lerp(hand(LAP.back),lapK);
+        R.lerp(hand(LAP.side),lapK);
       }
+      // Moved on ahead of his leaning trunk (render), and his hands with her.
+      for(const q of [L,R]){q.x+=here.f.x*shove;q.z+=here.f.y*shove;}
       left.style=lapK>.5?'rest':'carry';left.weight=right.weight=hands;
       gesture.reaches.push(left,right);
     }
@@ -359,8 +367,33 @@ export function createCarry(ctx){
     out.multiplyScalar(.25);out.y+=7;
     return {x:out.x+cx,y:out.y,z:out.z+cy};
   }
+  function lapSpot(s,here){
+    const p=lapPoint(s,mid);
+    return {x:p.x+here.f.x*LAP.ahead,y:p.y+LAP.up+slope,z:p.z+here.f.y*LAP.ahead};
+  }
+  // On a low seat his knees stand higher than his hips: she lies that much higher up the slope.
+  function climb(s,here,dt){
+    at(s.upperlegl,mid);at(s.lowerlegl,tmp);
+    const run=(tmp.x-mid.x)*here.f.x+(tmp.z-mid.z)*here.f.y;
+    const want=LAP.ahead*Math.max(0,Math.min(1,(tmp.y-mid.y)/Math.max(8,run)));
+    slope+=Math.max(-LAP.settle*dt,Math.min(LAP.settle*dt,want-slope));
+  }
+  // How far ahead she must move, this frame, to stay out of him while he sits down and gets up.
+  function giveRoom(s,here,dt){
+    let want=0;
+    if(phase==='lap'||phase==='standing'){
+      at(s.torso,tmp);at(s.head,mid);
+      const lean=(mid.x-tmp.x)*here.f.x+(mid.z-tmp.z)*here.f.y;
+      const along=(dog.x-tmp.x-cx)*here.f.x+(dog.z-tmp.z-cy)*here.f.y;
+      want=Math.max(0,LAP.clear+Math.max(0,lean-LAP.free)*LAP.give-along);
+    }
+    // Once he stands she comes back in over a few frames.
+    shove=Math.max(want,shove-LAP.settle*dt);
+    return shove;
+  }
   /** After his body is posed: her own body goes where his hands are. */
   function render(){
+    const dt=clock-drawn;drawn=clock;
     if(drop){
       // Visual only: her new command moves her, this just lets her down.
       if(drop.visual){const r=ctx.groups.get(drop.id),u=ramp(drop.age/DROP);if(r){lift(r,drop.y*(1-u*u));r.updateMatrixWorld?.(true);}return;}
@@ -379,9 +412,15 @@ export function createCarry(ctx){
       const here=body();
       if(here)dog.heading=Math.atan2(-here.r.y,-here.r.x);
       if(lap>0){
-        const p=lapPoint(s,mid),q=ramp(lap);
+        climb(s,here,dt);
+        const p=lapSpot(s,here),q=ramp(lap);
         dog.x=lerp(dog.x,p.x,q);dog.y=lerp(dog.y,p.y,q);dog.z=lerp(dog.z,p.z,q);
+        dog.heading=Math.atan2(-here.r.y+here.f.y*LAP.turn*q,-here.r.x+here.f.x*LAP.turn*q);
       }
+      if(here&&['held','toSofa','lap','standing','lower'].includes(phase)){
+        const push=giveRoom(s,here,dt);
+        dog.x+=here.f.x*push;dog.z+=here.f.y*push;
+      }else shove=0;
     }else dog.y=0;
     b().playCarry?.(token,{x:dog.x,y:dog.z,heading:dog.heading});
     place(id,dog);
