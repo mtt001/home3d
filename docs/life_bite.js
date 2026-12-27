@@ -100,7 +100,7 @@ export function dinnerBite(T, { root, head, right, left, mesh }, menu) {
       .copy(root.quaternion)
       .multiply(turn.setFromAxisAngle(vertical, 0.62 + 0.45 * up))
       .multiply(grip);
-    points[0] = [-11, 23, 84 + 6 * up];
+    points[0] = [-11, 18, 84 + 6 * up];
     points[1] = [
       11 + 4 * up + 3 * arc,
       20 + (-lip.z - 11) * up + 5 * arc,
