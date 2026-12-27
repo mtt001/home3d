@@ -1180,6 +1180,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   }
 
   function update(dt) {
+    // A resumed frame must not advance the drawn pose by the whole gap.
+    // The next frames continue the motion from this small step.
+    if(resumeFrame||dt>.05)dt=Math.min(dt,1/30);
     mealWatch();
     // Out on the street the walk owns the lens and its own figures. The household routine kept running
     // unseen, spent the frame and moved the camera under the walk. He is out, so he is not also at his desk.
