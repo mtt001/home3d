@@ -3,6 +3,7 @@
 import {writeFileSync} from 'node:fs';
 import {load} from '../motion_fixture.mjs';
 import {bodyRays} from './body_fit_lib.mjs';
+import {straightenTrousers,easeInnerKnee} from './straight_trousers.mjs';
 import {bodyFit} from '../../docs/body_fit.js';
 bodyFit.on=false;
 const [bodyFile,out]=process.argv.slice(2);
@@ -207,6 +208,8 @@ for(const p of mesh.userData.parts){
   data[p.name+':'+nth]=pack3(count,i=>{const k=p.vertexStart+i,v=moved.get(k);if(!v)return null;most=Math.max(most,v.distanceTo(bind(k)));return v.clone().applyMatrix4(unbind).sub(new T.Vector3().fromBufferAttribute(at,k)).toArray();});
 }
 if(pack){const q=pack.geometry.attributes.position,by=new Map(straps.map(([i,...v])=>[i,v]));data['hike-pack']=pack3(q.count,i=>by.has(i)?by.get(i).map((x,k)=>x-q.getComponent(i,k)):null);}
+straightenTrousers(data,mesh,T,STEP);
+easeInnerKnee(data,STEP);
 if(big>127)throw Error('a move does not fit in a byte: '+big);
 writeFileSync(out,`// Made by tools/blender/body_fit.mjs: moves of ${Object.keys(data).length} parts, signed bytes of STEP. Shape: Blender Studio human base meshes (CC0).\nexport const STEP=${STEP};\nexport const PARTS=${JSON.stringify(data,null,0)};\n`);
 { // the figures the shape tests look at, in shirt units
