@@ -165,7 +165,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    // Set the lid down only once the jar has cleared its approach.
    const jarTop=5*Math.abs(Math.cos(p.jar[3]))+2.8*Math.abs(Math.sin(p.jar[3]));
    const clearance=Math.max(0,p.jar[1]+jarTop+.5-p.lid[1]);
-   p.lid[1]+=clearance*ease((1-w-.03)/.42);
+   p.lid[1]+=clearance*ease((1-w)/.8);
   }
   place(pose,props.jar,p.jar);place(pose,props.lid,p.lid);place(pose,props.dose,p.dose);
   place(pose,props.cone,p.cone);place(pose,props.beaker,p.beaker);place(pose,props.kettle,lift);
