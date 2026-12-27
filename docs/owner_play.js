@@ -209,8 +209,9 @@ export function createPlayPose(T,root,parts,legs=null){
       handFrame(s.hand,toward(ta,target,legs?.thighTop?.95:.15),up);
       s.contact=contacts.ball;s.oriented=true;s.out=legs?.thighTop?.65:0;s.give=!!legs?.thighTop;
       if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
-        // Support the free arm on the raised thigh during the hand-off.
-        const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
+        // Support the free arm on the raised thigh during the hand-off, and keep it there if he
+        // stays down to stroke her (`rest`): let down and snatched back, it flew.
+        const r=request('L',ta.set(0,0,0),Math.min(play.rest??play.weight,play.bend||0));
         tb.copy(forward).addScaledVector(right,-.25).addScaledVector(up,-.7);
         handFrame(r.hand,tb,tc.copy(right).multiplyScalar(.8).addScaledVector(up,-.6));
         r.contact=null;r.oriented=true;r.grip=.05;r.rest=true;r.out=.25;

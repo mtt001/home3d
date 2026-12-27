@@ -109,3 +109,8 @@ test('broken off while taking the ball he stays in that pose: stroking is anothe
   const g=r.release(1/60);
   assert.equal(g.phase,'give');assert.equal(g.age,.6);assert.ok(g.releasing);
 });
+test('getting up from an interrupted petting, he stays turned to her',()=>{
+  const r=createPetRelease();
+  r.keep({bend:1,weight:1,hand:1,target:{},normal:{},face:1.3},2);
+  assert.equal(r.release(1/30).face,1.3);
+});
