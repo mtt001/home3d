@@ -50,8 +50,9 @@ test('real lower lip stays at the rim while both hands support a level drink', {
     for (let j = 0; j < lip.vertexCount; j++)
       box.expandByPoint(mesh.localToWorld(mesh.getVertexPosition(lip.vertexStart + j, v)));
     peak = Math.max(peak, box.getCenter(v).distanceTo(rim));
-    const under = cup.localToWorld(new T.Vector3(-14, -7, 0));
+    const under = cup.localToWorld(new T.Vector3(-10, -11, 1.5));
     brace = Math.max(brace, under.distanceTo(bone('palml').getWorldPosition(v)));
+    assert.ok(rim.y - bone('palml').getWorldPosition(v).y > 10, 'support hand must stay below the face');
     const surface = cup.getObjectByName('life-coffee-surface');
     const front = surface.localToWorld(new T.Vector3(0, -4.23, 0));
     const back = surface.localToWorld(new T.Vector3(0, 4.23, 0));
