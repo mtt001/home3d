@@ -1991,7 +1991,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const hip=legs[i].hip;
       hip.position.add(goal.clone().applyMatrix4(inv).sub(points[i].clone().applyMatrix4(inv)));
       if(dt>0)hip.position.sub(printHips[i]).clampLength(0,(legs[i].front?120:240)*dt).add(printHips[i]);
-      hip.position.sub(baseHip[i]).clampLength(0,18).add(baseHip[i]);
+      hip.position.sub(baseHip[i]).clampLength(0,walking?12.5:18).add(baseHip[i]);
       hip.updateWorldMatrix(false,true);
       const under=floor-.35-minLegY(hip);
       if(under>0)hip.position.add(new THREE.Vector3(0,under,0).applyMatrix4(inv).sub(zero));
