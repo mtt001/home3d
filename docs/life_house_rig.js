@@ -64,7 +64,7 @@ export function houseRig(T, k) {
     const floor = -root.position.y, sweep = beat.sweep, turn = beat.turn * sweep;
     const taking = stop.kind === 'take', putting = stop.kind === 'put';
     const hands = weight * (taking ? smooth(t / 1) : putting ? 1 - smooth((t - 2.6) / 0.8) : 1);
-    k.turnBody(k.spine, v(1, 0, 0), -0.14 * sweep * weight);
+    k.turnBody(k.spine, v(1, 0, 0), -(0.20 + 0.04 * beat.push) * sweep * weight);
     k.turnBody(k.spine, UP, -0.5 * turn * weight);
     turnY.setFromAxisAngle(UP, -turn);
     // In use: the handle pushes out and pulls back, the head stays flat on the floor ahead.
