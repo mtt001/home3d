@@ -35,7 +35,7 @@ export function makePad(T,left,box){
     const {touch,slide,page}=browsing(t);
     map.offset.y=-(page/3)%1;
     // The palm stays a finger's length below the fingertip on the glass.
-    goal.set(7,-13+5*slide,4.5);
+    goal.set(7,-10+5*slide,4.5);
     pad.localToWorld(goal);
     target.lerp(goal,touch);
   };
