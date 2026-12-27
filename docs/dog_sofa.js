@@ -83,8 +83,8 @@ function curve(t,keys){
 const edgeAt=(v,D)=>v.run?D*(v.lip??42)/v.run:D*.5;
 // Where the forepaws come down: on the seat, with a step or two left on a wide one.
 const landAt=(v,D)=>D;
-// A longer leap is longer in the air.
-const LAUNCH_RATE=2.05;
+// A small dog is not a whole second off the ground.
+const LAUNCH_RATE=1.6;
 const times=(v,D)=>{const raw=Math.min(.62,Math.max(.40,(landAt(v,D)-14)/190));
   const flight=raw*LAUNCH_RATE,take=PUSH*LAUNCH_RATE+flight;
   return {flight,take,rise:take+(ABSORB+SETTLE)*LAUNCH_RATE};};
@@ -101,15 +101,14 @@ function gatherPose(v,age){
 }
 function leapPose(v,t,D){
   const timing=times(v,D),rawTake=timing.take/LAUNCH_RATE;
-  // Time the whole leap by the distance the paws travel. The push and flight
-  // share a clock, so the feet leave continuously as the spine extends.
+  // Push and flight share a clock, so feet leave as the spine extends.
   t=t<timing.take?t/LAUNCH_RATE:rawTake+(t-timing.take)/LAUNCH_RATE;
   const H=v.height,L=landAt(v,D),s0=0,u=clamp01(t/PUSH),TAKE=rawTake,F=TAKE-PUSH,p=clamp01((t-PUSH)/F);
   let q,elevation;
   if(t<PUSH){q=s0+11*u*u;elevation=5*u*u;}
   else if(t<TAKE){
     const from=s0+11,to=L-3;
-    // Leaves with the speed of the push, comes down with the speed of the fall.
+    // Push speed up, fall speed down.
     q=curve(p,[[0,from],[.5,(from+to)*.5+1],[1,to]]);
     elevation=5+(H+3-5)*p+4*(v.chair?21:17)*p*(1-p);
   }else{
@@ -119,7 +118,7 @@ function leapPose(v,t,D){
   }
   const a=t-TAKE;
   const air=t<PUSH+.02?0:t<TAKE?1:0;
-  // Forefeet come off first; the hind feet push until they are stretched out behind.
+  // Forefeet off first; hind push to full stretch.
   const foreFree=smooth((t-.02)/.1)*(1-smooth((p-.82)/.18));
   const hindFree=smooth((t-PUSH)/.08)*(1-smooth((a-.02)/.11));
   const fore=limb(q,elevation,t<TAKE*.5?s0:L,t<TAKE*.5?0:H,foreFree,
@@ -130,9 +129,11 @@ function leapPose(v,t,D){
     curve(t,[[0,0],[PUSH,-.7],[PUSH+.1,-.6],[PUSH+.22,.35],[PUSH+.32,.75],[TAKE+.1,.3]]),
     curve(t,[[0,1],[PUSH,1.12],[PUSH+.1,.95],[PUSH+.22,.66],[PUSH+.33,.66],[TAKE+.1,.85]]),
     curve(t,[[0,0],[PUSH,0],[PUSH+.12,.5],[PUSH+.25,1.1],[TAKE+.1,.3]]));
-  // After the paws are under it the rig's own walk takes the last steps.
+  // Then the rig's walk takes over.
   const w=1-smooth((a-ABSORB+.06)/.14);
-  return {q,elevation,air,jump:{w,
+  // Paws travel only while off the ground.
+  const paws={fore:clamp01((t-.04)/(TAKE-.04)),hind:clamp01((t-PUSH)/(TAKE+.07-PUSH))};
+  return {q,elevation,air,paws,jump:{w,
     pitch:curve(t,[[0,.18],[PUSH,.5],[PUSH+.14,.36],[PUSH+.27,.04],[TAKE,-.24],[TAKE+.09,-.1],[TAKE+ABSORB,0]]),
     rise:curve(t,[[0,-4.5],[PUSH,0],[TAKE,0],[TAKE+.08,-2.5],[TAKE+ABSORB,0]]),
     head:curve(t,[[0,.34],[PUSH,.14],[PUSH+.2,-.12],[TAKE-.06,.1],[TAKE+.08,-.14],[TAKE+ABSORB,0]]),
@@ -302,13 +303,13 @@ export function visitPose(v,dt,wake,tv,busy=false){
   if(v.phase==='street'||v.phase==='settle'||v.phase==='sleep'||v.phase==='watch'||v.phase==='perch')v.heading=v.landing+v.spin;
   const rising=downhill&&v.age<v.prep;
   if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*smooth(v.age/(v.prep||.16));
-  let q=0,elevation=0,jump=null,airborne=false,speed=0,state='stand';
+  let q=0,elevation=0,jump=null,paws=null,airborne=false,speed=0,state='stand';
   const drop=downhill?(v.fastDescent?calledDrop:dropPose)(v,dropProgress(v,progress),D):null;
   if(v.phase==='crouch'){
     jump=gatherPose(v,v.age);
   }else if(v.phase==='jump'){
     const leap=leapPose(v,v.age,D);
-    ({q,elevation,jump}=leap);airborne=!v.waiting;
+    ({q,elevation,jump,paws}=leap);airborne=!v.waiting;
     if(v.age>TAKE+ABSORB&&D-landAt(v,D)>3){speed=34;state='walk';airborne=false;}
   }else if(downhill){
     q=D-drop.q;elevation=drop.elevation;
@@ -349,8 +350,8 @@ export function visitPose(v,dt,wake,tv,busy=false){
   }
   if(feet&&jump){
     const u=feet.progress;
-    feet.fore=clamp01(u/(feet.down?.75:.94));
-    feet.hind=feet.down?clamp01((u-.12)/.85):clamp01((u-.06)/.94);
+    feet.fore=paws?paws.fore:clamp01(u/.75);
+    feet.hind=paws?paws.hind:clamp01((u-.12)/.85);
     const free=t=>smooth(t/.10)*(1-smooth((t-.90)/.10));
     jump.fore.free=free(feet.fore);jump.hind.free=free(feet.hind);
   }

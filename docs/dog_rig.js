@@ -661,6 +661,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const lastSofaRotations=legs.map(()=>null);
   let lastSofaSpine=null,lastSofaOrientation=null,lastSofaPitch=null,lastSofaHead=null,lastSofaSurface=null;
   let sofaDt=0,sofaRelease=0;
+  const airTurn=new THREE.Quaternion();
   let wakePose=null;
   let coordinatedPose=null,coordinatedRelease=0,coordinatedRecall=false;
   const wakeParts=[body,head,tail,...legs.flatMap(({hip})=>{
@@ -2284,8 +2285,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     hip.quaternion.setFromUnitVectors(new THREE.Vector3(px,-py*len,0).normalize(),local.clone().normalize()).slerp(new THREE.Quaternion(),.65);
     if(lastSofaRotations[i]&&sofaDt>0)hip.quaternion.copy(lastSofaRotations[i].clone().rotateTowards(hip.quaternion,10*sofaDt));
     hip.updateWorldMatrix(false,true);
-    // Solve within the limb's reach. Never translate the hip away from
-    // its attachment to satisfy a world-space target.
+    // Never move the hip to reach a target.
     const floorY=typeof floor==='function'?floor(target):floor;
     for(let n=0;n<6&&minLegY(hip)<floorY;n++){
       hip.scale.y=Math.max(.6,hip.scale.y-.05);
@@ -2313,8 +2313,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     hip.scale.y+=(size-hip.scale.y)*aim;
     hip.updateWorldMatrix(false,true);
   }
-  // Brain marks use the floor plan's coordinates. The rendered room may be
-  // centred elsewhere, so convert every mark into the rig's parent space.
+  // Floor-plan marks into the rig's parent space.
   function localMark(mark,origin){
     return origin?{...mark,x:mark.x-origin.x,y:mark.y-origin.y}:mark;
   }
@@ -2354,13 +2353,19 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const top=topAt(target);
       target.y=Math.max(target.y,base+top+restPaw[i].y);
       const free=(leg.front?pose.jump?.fore:pose.jump?.hind)?.free;
+      // In the air keep jumpPose's legs.
+      airTurn.copy(leg.hip.quaternion);
+      const airLength=leg.hip.scale.y,air=pose.feet.down?0:(free||0)*(pose.jump?.w||0);
       placeSofaFoot(i,target,inv,p=>base+topAt(p)+.2,free<.01);
-      // At contact, the visible sole takes the load. In flight it only
-      // needs clearance from the floor and the lip.
+      if(air>0){
+        leg.hip.quaternion.slerp(airTurn,air);leg.hip.scale.y+=(airLength-leg.hip.scale.y)*air;
+        leg.hip.updateWorldMatrix(false,true);
+        const under=base+topAt(target)+.2;
+        for(let n=0;n<6&&minLegY(leg.hip)<under;n++){leg.hip.scale.y=Math.max(.6,leg.hip.scale.y-.05);leg.hip.updateWorldMatrix(false,true);}
+      }
     }
   }
-  // A jump is choreographed whole (dog_sofa.js): body pitch and height, and for each pair of legs either a
-  // mark the paws are planted on (ahead of the body, above or below it) or a free angle, length and knee.
+  // A jump (dog_sofa.js): body pitch and height; each pair of legs is planted on a mark or free.
   function jumpPose(j,pose){
     if(j.kick>kicked){for(const ear of earFlop)ear.az.v-=j.kick>1?3.5:2;tailZ.v+=j.kick>1?3.2:1.6;}
     kicked=j.kick;
@@ -2384,7 +2389,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       hip.position.lerp(baseHip[i],k);
       hip.rotation.set(hip.rotation.x*(1-k),0,mix(hip.rotation.z,angle));
       hip.scale.y=mix(hip.scale.y,len);
-      // The pads rest on the surface whatever the leg's lean, and never go under it.
+      // Pads rest on the surface, never under it.
       root.updateMatrixWorld(true);
       const up=root.matrixWorld.elements[5]*body.matrixWorld.elements[5];
       const floor=root.matrixWorld.elements[13]+(o.dh+.3)*root.matrixWorld.elements[5];
@@ -2393,13 +2398,13 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const contact=(floor-low)*(1-smoothstep(0,.1,o.free));
       const gap=Math.max(ground-low,contact);
       if(pose.calledDrop||pose.feet){
-        // Keep the hip attached. Shorten the folded leg to clear the floor.
+        // Shorten the leg to clear the floor.
         for(let n=0;n<6&&minLegY(hip)<ground;n++){
           hip.scale.y=Math.max(.6,hip.scale.y-.05);
           hip.updateWorldMatrix(true,true);
         }
       }else if(up>1e-6&&Number.isFinite(gap)){
-        // Translate along world up, even while the spine is pitched.
+        // Along world up.
         toBody.copy(body.matrixWorld).invert();
         targetPaw.set(0,gap*k,0);
         const origin=solePoint.set(0,0,0).applyMatrix4(toBody);

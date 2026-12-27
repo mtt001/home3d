@@ -130,3 +130,29 @@ test('莎拉 weighs a jump longer than 瑪吉, and a second dog waits standing, 
   let p;for(let i=0;i<90;i++)p=visitPose(v,DT,false,false,true);
   assert.equal(p.sofa,'crouch');assert.equal(p.load,0);assert.equal(p.jump.w,0);
 });
+
+// Owner 12/27: 「狗也是, 要自然逼真」. A small dog is not a second off the ground, and its hind paws push
+// from where they stand instead of being dragged along the floor after the body.
+for(const id of ['狗-1','狗-2'])test(`${id} jumps up quickly, pushing off from planted hind paws`,{skip},async()=>{
+  const T=await import(pathToFileURL(modulePath).href),{makeDogRig}=await import('./dog_rig.js');
+  const dog=item(id),{root,update}=makeDogRig(T,dog);
+  const slot=sofaSeats(item('客廳-2'),model.version)[0],v=beginVisit(slot,slot.approach,()=>.7,false,null);
+  v.careful=id==='狗-2';
+  const rigOrigin={x:slot.approach.x,y:slot.approach.y};
+  let p={...rigOrigin,heading:v.landing,state:'stand',elevation:0,speed:0};
+  const feed=()=>{root.position.set(p.x-rigOrigin.x,p.elevation||0,p.y-rigOrigin.y);root.rotation.y=-p.heading;
+    root.userData.airborne=!!p.airborne;update(DT,{...p,x:p.x-rigOrigin.x,y:p.y-rigOrigin.y,rigOrigin});root.updateMatrixWorld(true);};
+  for(let i=0;i<60;i++)feed();
+  const pad=name=>new T.Vector3((id==='狗-1'?24:23)*-.023,-dog.h*.401,0).applyMatrix4(root.getObjectByName(name).matrixWorld);
+  const names=['rear-near-hip','rear-far-hip'],start=names.map(pad);
+  let drag=0,off=null,down=null,away=false;
+  for(let k=0;k<400&&down===null;k++){
+    p=visitPose(v,DT,false,false);feed();
+    names.forEach((name,i)=>{const at=pad(name);if(at.y>start[i].y+1.5)away=true;
+      if(!away)drag=Math.max(drag,Math.hypot(at.x-start[i].x,at.z-start[i].z));});
+    if(off===null&&p.jump?.fore.free>.5)off=k;
+    else if(off!==null&&p.jump?.fore.free<.01)down=k;
+  }
+  assert.ok(drag<=6,'hind paws dragged '+drag.toFixed(1)+' cm before leaving the floor');
+  assert.ok((down-off)*DT<=.85,'forepaws off the ground for '+((down-off)*DT).toFixed(2)+' s');
+});
