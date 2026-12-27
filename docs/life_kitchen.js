@@ -30,7 +30,7 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     if(juiceModule)create(juiceModule);
     else prepareJuice().then(()=>create(juiceModule));
     const update=(...args)=>activity?.(...args);
-    for(const key of ['prepare','panGrip','spatulaGrip','refine'])update[key]=(...args)=>activity?.[key]?.(...args);
+    for(const key of ['prepare','panGrip','spatulaGrip','refine','clearArms'])update[key]=(...args)=>activity?.[key]?.(...args);
     Object.defineProperty(update,'limitElbow',{get:()=>activity?.limitElbow});
     return update;
   }
