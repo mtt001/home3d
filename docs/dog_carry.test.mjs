@@ -368,3 +368,23 @@ test('「不要抱」 while he is lifting her: the new command breaks it off, th
     run(w,1);assert.equal(w.carry.down(),'沒有抱著狗狗');
   }
 });
+
+test('held at chest height, set down without a slide, let go of without a flash to the floor',{skip},async()=>{
+  for(const id of ID){
+    const w=await world();
+    w.carry.start(id);until(w,'held');run(w,1.5);
+    assert.ok(dogAt(w,id).y>108,'her feet at '+dogAt(w,id).y);
+    w.carry.down();
+    let last=null,worst=0;
+    for(let i=0;i<900&&w.carry.phase!=='idle';i++){
+      const was=w.carry.phase;w.tick(1/60);const p=dogAt(w,id).clone();
+      if(last&&(was==='lower'||was==='release'))worst=Math.max(worst,Math.hypot(p.x-last.x,p.z-last.z));
+      last=p;
+    }
+    assert.ok(worst<2,'slides '+worst.toFixed(1)+' cm in one frame');
+    w.carry.start(id);until(w,'held');run(w,.5);
+    const high=dogAt(w,id).y;
+    w.carry.cancel();w.carry.render();
+    assert.ok(Math.abs(dogAt(w,id).y-high)<1,'drops '+(high-dogAt(w,id).y).toFixed(0)+' cm at once');
+  }
+});
