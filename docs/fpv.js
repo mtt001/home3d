@@ -1546,9 +1546,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         film={pose:life.pose,anchor};
         filmAt.dt=Math.min(.1,Math.max(0,dt));
         filmAt.x=avatarPosition.x;filmAt.z=avatarPosition.z;filmAt.head=seated?140:172;
-        filmAt.walking=walking;filmAt.yaw=at?.yaw??yaw;filmAt.key=at?at.id+':'+(at.leg??0):null;
+        filmAt.walking=walking;filmAt.yaw=at?.yaw??yaw;
+        const eating=!!at?.fromKitchen&&at.t>11.3;
+        filmAt.key=at?at.id+':'+(eating?'eat':at.leg??0):null;
         lifeCam.companions(filmAt.others,at,dogs,cx,cy);
-        filmAt.fixed=at?.id==='bowls'?lifeCam.counterShot(at,cx,cy):at?.fromKitchen&&at.t>11.3?lifeCam.mealShot(at,cx,cy):null;
+        filmAt.fixed=at?.id==='bowls'?lifeCam.counterShot(at,cx,cy):eating?lifeCam.mealShot(at,cx,cy):null;
         filmAt.eye=camera.position;filmAt.aim=shownAim;filmAt.still=reducedMotion.matches;
         filmAt.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;filmAt.aspect=camera.aspect;
         filmAt.fresh=!thirdShown;filmAt.steered=steering||hold;

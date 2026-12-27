@@ -37,11 +37,12 @@ export function counterShot(pose,cx=0,cy=0){
   return {eye:at(-46,190,20),aim:at(6,90,-24)};
 }
 
-/** The dogs eating the meal he carried over: from beyond the dishes, above the wire gate, both heads in. */
+/** The dogs eating the meal he carried over: from high at his left, clear of the food shelf over the
+ * front of the dishes, so both dogs and both dishes show. It does not wait out the last shot. */
 export function mealShot(pose,cx=0,cy=0){
   const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
-  const at=(ahead,y)=>({x:pose.end.x+ahead*s-cx,y,z:pose.end.y-ahead*c-cy});
-  return {eye:at(55,111),aim:at(32,30)};
+  const at=(right,ahead,y)=>({x:pose.end.x+right*c+ahead*s-cx,y,z:pose.end.y+right*s-ahead*c-cy});
+  return {eye:at(-43,46,126),aim:at(0,30,27),urgent:true};
 }
 
 /** What has to be in the picture with him: at a meal the two bowls, and the dogs' heads near him.
@@ -387,7 +388,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
           check=wait?.5:.25;solid=boxes();
           wait=choose(now);none=!wait;
         }
-        const done=wait&&go(wait,lost>.5);
+        const done=wait&&go(wait,lost>.5||wait.urgent);
         if(done){composed.key=key;composed.x=x;composed.z=z;composed.head=head;composed.aspect=now.aspect;wait=null;following=false;did=done==='cut'&&'cut';}
       }else if(walking||key===null){
         wait=null;composed.key=null;
