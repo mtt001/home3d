@@ -45,8 +45,9 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     }
     for(const [x,y,z] of Object.values(GEAR_HOOKS)){
       beam([945,y-4,z],[943,y-4,z],5);
-      beam([943,y-4,z],[x,y-3,z],1.5);
-      beam([x,y-3,z],[x,y,z],1.5);
+      // Set the stem back toward the wall so the grasp clears the tip.
+      beam([943,y-4,z],[x+8,y-3,z],1.5);
+      beam([x+8,y-3,z],[x,y,z],1.5);
     }
   }
   function sample(item){
