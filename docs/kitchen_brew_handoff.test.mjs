@@ -36,8 +36,8 @@ function fixture(){
  pose.weight=1;
  const anim=createBrew(T,{base,root,mesh,cup},{coffeeCorner});
  const arms={sides:{L:{palm:root.children[0]},R:{palm:root.children[1]}}};
- const sample=(t,weight=1)=>{
-  pose.weight=weight;pose.stow=weight<1&&t<44?STOW:null;anim.prepare(t,[[],[]],arms,weight,pose);anim();scene.updateMatrixWorld(true);
+ const sample=(t,weight=1,stow=null)=>{
+  pose.weight=weight;pose.stow=stow??(weight<1&&t<44?STOW:null);anim.prepare(t,[[],[]],arms,weight,pose);anim();scene.updateMatrixWorld(true);
  };
  const find=(o,n)=>{const v=o.getObjectByName(n);assert.ok(v,'missing '+n);return v;};
  return {scene,corner,sink,base,sample,find};
@@ -130,7 +130,7 @@ test('served set and mug visibility survive the morning handoff',{skip:!T},()=>{
   assert.equal(visible(wet),true,'wet filter at landing');
   assert.equal(visible(remaining),true,'remaining coffee in beaker');
   for(const n of ['parked-bowlA','parked-bowlB'])
-   assert.equal(visible(get(n)),false,n+' must stay away during morning coffee');
+   assert.equal(visible(get(n)),true,n+' remains on the counter, clear of the coffee station');
   const held=new T.Group();
   brewMug(T,held,mesh);
   assert.ok(held.getObjectByName('life-brew-mug-center'),'real held mug');
@@ -205,4 +205,16 @@ test('the second meal dish clears the bean jar and landing plate outside prepara
    }
   }
  }finally{setKitchenActivity(null);}
+});
+
+test('a parked lid returns to its jar before the stopped scene disappears',{skip:!T},()=>{
+ const f=fixture();
+ try{
+  f.sample(8,1);
+  const lid=f.find(f.base,'life-brew-lid');
+  f.sample(0,1);
+  const home=lid.getWorldPosition(new T.Vector3());
+  f.sample(8,0,STOW);
+  assert.ok(lid.getWorldPosition(new T.Vector3()).distanceTo(home)<.1,'lid must reach its parked position before exit');
+ }finally{f.scene.clear();}
 });

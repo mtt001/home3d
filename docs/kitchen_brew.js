@@ -240,8 +240,14 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     [p.dose,initial.dose,'dose'],[p.cone,initial.cone,'cone'],
     [p.beaker,initial.beaker,'beaker'],[lift,[...rest,0,restYaw],'kettle']]){
     if(kind==='cone'&&p.clock>=33)continue;
-    // A lid lying on the worktop is nobody's to move.
-    if(kind==='lid'&&lidHeld<.5)continue;
+    // Fetch a parked lid before setting it back on the jar.
+    if(kind==='lid'&&lidHeld<.5){
+     if(p.clock<4.45||p.clock>=11.5)continue;
+     const take=ease((pose.stow/STOW-.28)/.5);
+     for(let i=0;i<5;i++)a[i]=b[i]+(a[i]-b[i])*(1-take);
+     a[1]+=14.3*Math.sin(Math.PI*take)*Math.min(1,Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])/20);
+     continue;
+    }
     const u=kind==='beaker'?w-.22*arc:kind==='cone'?w+.22*arc:w;
     for(let i=0;i<5;i++)a[i]=b[i]+(a[i]-b[i])*u;
     const travel=Math.min(1,Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])/20);
@@ -336,7 +342,9 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   }
   wrapped(1,props.kettle,[-7,5,0],span(p.t,14.3,30.2,.7),.75);
   wrapped(1,props.beaker,[7.4,5.8,0],beakerReach(p.clock),.43,span(p.clock,33.7,42.3,.3));
-  const lidReach=Math.max(span(p.clock,0,4.45,1.25),span(p.clock,11.5,16.7,1.6));
+  const recoverLid=pose.stow!=null&&lidHeld<.5&&p.clock>=4.45&&p.clock<11.5
+   ? span(pose.stow/STOW,0,1,.28):0;
+  const lidReach=Math.max(span(p.clock,0,4.45,1.25),span(p.clock,11.5,16.7,1.6),recoverLid);
   wrapped(1,props.lid,[0,0,0],lidReach,.55,lidHeld);
 
   const switchReach=span(p.clock,9,13.2,2.8);
