@@ -99,7 +99,7 @@ export function armGuard(T,root,arms){
     if(pose.id==='juice'){sum+=limit?.cost?.(p,pose,r)||0;sum+=limit?.cost?.(a.copy(S).lerp(el,u),pose,5)||0;}
     const dx=p.x-anchor.x,dz=p.z-anchor.y;
     // The fridge starts 19 cm to the side of the worktop's centre.
-    if(dx*n+dz*c>-45){const inFridge=over(dx*c-dz*n,14.5-r);sum+=inFridge*inFridge*16;}
+    if(dx*n+dz*c>-45){const inFridge=over(dx*c-dz*n,14.5-r);sum+=inFridge*inFridge*(pose.id==='brew'?3000:16);}
     local(a,p);
     if(a.y<-32||a.y>36||u>.85)continue;
     const d=Math.hypot(a.x/(18+r),(a.z-1.3)/(19+r));
