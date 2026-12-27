@@ -6,7 +6,7 @@ import {STOW} from './life_brew_schedule.js';
 import {createNav} from './fpv_nav.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
 import {BREW_LENGTH,brewPlan} from './kitchen_brew.js';
-import {coffeeCorner} from './kitchen_coffee.js';
+import {coffeeCorner,SPOT} from './kitchen_coffee.js';
 
 const three=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
 const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
@@ -106,7 +106,7 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
    grinder:Math.max(box(p,13,12,4,3,10,2.5),cyl(p,13,3,17,31.5,4.1)),
    stack:Math.max(...[-5,2].map(x=>cyl(p,x,21,0,22.5,3.5))),
    kibble:cyl(p,-3,0,0,7,2.6),
-   bowlFood:Math.max(bowls[0]?.visible===false?-Infinity:bowl(p,14,-17),bowls[1]?.visible===false?-Infinity:bowl(p,4,-17)),
+   bowlFood:Math.max(bowls[0]?.visible===false?-Infinity:bowl(p,SPOT.bowlA[0],SPOT.bowlA[2]),bowls[1]?.visible===false?-Infinity:bowl(p,SPOT.bowlB[0],SPOT.bowlB[2])),
    mug:mug(p),wall:p.z-30
   };
  };

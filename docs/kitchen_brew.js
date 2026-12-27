@@ -77,12 +77,25 @@ export function armGuard(T,root,arms){
   s.palm.getWorldQuaternion(palm);
   finger.set(0,1,0).applyQuaternion(palm);
   const bend=from=>p.copy(W).sub(from).normalize().angleTo(finger)*180/Math.PI;
+  // Keep the two forearms apart while the lid returns to the jar.
+  const other=arms.sides[side==='L'?'R':'L'];
+  const os=v(),oe=v(),ow=v(),line=v(),near=v();
+  if(other){other.arm.getWorldPosition(os);other.fore.getWorldPosition(oe);other.palm.getWorldPosition(ow);}
+  const distanceTo=(point,start,end)=>{
+   line.copy(end).sub(start);
+   const u=Math.max(0,Math.min(1,near.copy(point).sub(start).dot(line)/Math.max(.001,line.lengthSq())));
+   return near.copy(start).addScaledVector(line,u).distanceTo(point);
+  };
   const cost=angle=>{
    el.copy(E).sub(S).applyAxisAngle(axis,angle).add(S);
    let sum=0;
    for(const u of [0,.2,.4,.6,.8,1]){
     p.copy(W).sub(el).multiplyScalar(u).add(el);
     const r=4.8-2.3*u;
+    if(other&&pose.id==='brew'){
+     const d=Math.min(distanceTo(p,os,oe),distanceTo(p,oe,ow));
+     const overlap=Math.max(0,8-d);sum+=overlap*overlap*24;
+    }
     if(pose.id==='juice'){sum+=limit?.cost?.(p,pose,r)||0;sum+=limit?.cost?.(a.copy(S).lerp(el,u),pose,5)||0;}
     const dx=p.x-anchor.x,dz=p.z-anchor.y;
     // The fridge starts 19 cm to the side of the worktop's centre.
