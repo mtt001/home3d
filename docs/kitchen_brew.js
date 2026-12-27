@@ -194,7 +194,11 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     dir.normalize();
    }
    if(obj===props.dose)wrist.add(new T.Vector3(-1.5,0,0).applyQuaternion(obj.quaternion));
-   if(obj===props.kettle)wrist.add(new T.Vector3(-2.2,0,0).applyQuaternion(obj.quaternion));
+   if(obj===props.kettle)wrist.add(new T.Vector3(-1.2,0,0).applyQuaternion(obj.quaternion));
+   if(obj===props.beaker){
+    wrist=point(obj,[7.4,8,-7.5]);
+    dir.copy(c).sub(wrist).normalize();
+   }
    const reachK=obj===props.cone?Math.min(1,k/.85):k;
    if(obj===props.lid||obj===props.cone){
     const via=aim(world(pose,obj===props.lid?[2,38,-17]:[4,32,-18]));
@@ -248,7 +252,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     const at=root.worldToLocal(palm.getWorldPosition(new T.Vector3()));
     const idle=[at.x,-at.z,at.y+root.position.y];
     neutralAim[i]=lerp(idle,neutralAim[i],pose.weight);
-    neutralAim[i][2]+=26*Math.sin(Math.PI*pose.weight);
+    neutralAim[i][2]+=40*Math.sin(Math.PI*pose.weight);
    }
   }
   points[0]=neutralAim[0];points[1]=neutralAim[1];
