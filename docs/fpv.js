@@ -1271,7 +1271,18 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     updateTVWalk();
     updateDogPicker(events.dogViewEnabled(),dogs);
     guide.update(point, dt);
-    if (!rising && !length && !route.length && autoSeat) { const item = autoSeat; autoSeat = null; events.sit(item); }
+    let seatTurn = null;
+    if (!rising && !length && !route.length && autoSeat) {
+      const seat = seatPose(autoSeat, 0, 0, point);
+      const gap = seat && Math.atan2(Math.sin(seat.yaw + avatar.root.rotation.y), Math.cos(seat.yaw + avatar.root.rotation.y));
+      if (seat && events.avatarEnabled() && avatar.root.visible && Math.abs(gap) > .10) {
+        // Turn on the floor before moving the pelvis onto the seat. Otherwise
+        // the sit also reverses his facing and pulls the shoes around.
+        seatTurn = yaw = seat.yaw;
+      } else {
+        const item = autoSeat; autoSeat = null; events.sit(item);
+      }
+    }
     miniMap.update(point, yaw, dogs);
     updateWorldEntry(dt);
     walkDoors?.update(point, dt);
@@ -1307,7 +1318,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(petYaw!==null&&!playActor?.gesture)stopHeading=petYaw;
       petYaw=null;
     }
-    const bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw;
+    const bodyYaw = seatTurn ?? (!events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw);
     lastAvatarPoint = {...point, yaw:events.avatarEnabled() ? bodyYaw : yaw};
     const steps = walking && !events.isSeated() ?
       stride.advance({x:point.x, y:point.y, fromX:startX, fromY:startY, yaw:bodyYaw, dt:stepTime}) : null;
@@ -1736,7 +1747,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(!active||!point||!isSeatFurniture(item))return false;
       life.cancel();events.manual();stopWorkout();cancelMapNavigation();route=[];autoSeat=null;
       const seat=seatPose(item,0,0,point);
-      if(Math.hypot(point.x-seat.x,point.y-seat.y)<=72){events.sit(item);return true;}
+      if(Math.hypot(point.x-seat.x,point.y-seat.y)<=72){autoSeat=item;return true;}
       return approachSeat(item);
     },
     chooseExercise(id,{replay=false}={}){
