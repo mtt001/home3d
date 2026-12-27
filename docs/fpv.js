@@ -1826,6 +1826,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       }
     },
     setPlayActor(actor){playActor=actor;},
+    // At the window, among the chairs he moved aside: nobody can come to him there.
+    get cornered(){const out=nav.exitTrail;return !!(active&&point&&out&&out.slice(0,-1).some(p=>Math.hypot(p.x-point.x,p.y-point.y)<25));},
+    get playGesture(){return playActor?.gesture??null;},
     /** A game he began by himself is over at once: the user wants him for something else. */
     dropOwnPlay(){wanderPlay?.drop();},
     get playHand(){return avatar.playHand;},
