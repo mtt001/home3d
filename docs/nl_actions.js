@@ -9,6 +9,10 @@ export {dogCome};
 const STAY=15000;
 export function dogTrip(step,ctx,ticket){
   const {brain,rooms,visible=()=>true}=ctx;
+  // A ball game has the dogs (the page opens with one): what he asks for now comes first.
+  // The room only knows on the next frame that the game is over, so the sofa is asked for again for a second.
+  let settling=0;
+  if(ctx.play?.game?.phase){ctx.fpv?.dropOwnPlay?.();ctx.play.giveWay?.();ctx.play.game.stop();settling=10;}
   const b=brain(), dogs=step.dog===2?ids:[ids[step.dog]];
   if(!b||dogs.some(id=>!visible(id)||!b.poses.some(p=>p.id===id))){
     ticket.fail('狗狗不在場或正在互動');return;
@@ -56,6 +60,7 @@ export function dogTrip(step,ctx,ticket){
     // The landing zone can only serve one jump at a time.
     if(step.kind==='sofa'&&count===jobs.length){
       const job=b.requestSofa(dogs[count]);
+      if(!job&&settling-->0){timer=setTimeout(check,100);return;}
       if(!job)return fail('畫面還在準備，或狗狗正在玩、帶路中，請稍後再叫牠上沙發');
       jobs.push(job);
     }
