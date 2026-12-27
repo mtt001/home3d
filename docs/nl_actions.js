@@ -173,7 +173,7 @@ export function dogPet(step,ctx,ticket){
       again=true;come(queue[0],()=>later(pet));
     })();
   }
-  const start=()=>come(step.dog,()=>later(pet));
+  const start=()=>fpv.cornered?roomier():come(step.dog,()=>later(pet));
   // Too narrow here (beside the fridge): he goes to the living room and calls them there.
   function roomier(why='狗狗靠不過來，請換個寬一點的地方'){
     const halt=!moved&&fpv.walkOwner?.({x:840,y:340});

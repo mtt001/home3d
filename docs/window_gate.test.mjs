@@ -149,3 +149,15 @@ test('walked away while the dogs are still coming, he is not brought back; dogs 
  for(let i=0;i<14*30;i++){v.lean.tick(1/30);v.lean.render();}   // the dogs' brain stands still
  assert.ok(Math.hypot(v.pt.x-from.x,v.pt.y-from.y)>20);
 });
+
+test('a dog he is asked to pick up at the window is not let go with the others; called back at once he still finds the way out',{skip},()=>{
+ const w=world();w.lean.start(false);w.step(16);
+ const token={mood:'watch'};assert.ok(w.brain.playGo('狗-2',null,[],0,token)||w.brain.playMove('狗-2',w.pt,80,token));
+ w.fpv.playGesture={turningToPickup:true,reaches:[]};w.step(.1);
+ assert.equal(w.lean.busy,false);assert.equal(w.brain.ownsMove(token),true);
+ // Sent off and called back before he has left: the way out still ends on open floor.
+ const v=world();let exit=null;v.fpv.syncOwner=function(p,back){if(this.active)v.fpv.placeOwner(p);exit=back;};
+ v.lean.start(false);v.step(16);const first=exit.at(-1);v.lean.cancel();v.step(8);
+ v.lean.start(false);v.step(3);
+ assert.ok(v.lean.busy);assert.ok(Math.hypot(exit.at(-1).x-first.x,exit.at(-1).y-first.y)<30,JSON.stringify([first,exit]));
+});
