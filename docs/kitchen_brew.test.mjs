@@ -12,7 +12,9 @@ test('pour-over opens the jar, transfers grounds, blooms, pours and serves in or
  assert.ok(brewPlan(6.8).beans>.9);
  assert.ok(brewPlan(11).grind>.9);
  assert.ok(brewPlan(15.5).grounds>.9);
- assert.ok(brewPlan(21.5).bloom>.9);
+ assert.equal(brewPlan(22.3).level,0);
+ assert.ok(brewPlan(22.85).bloom>.9);
+ assert.ok(brewPlan(22.85).level>0);
  assert.ok(brewPlan(25).pour>.9);
  assert.ok(brewPlan(28).level>.5);
  assert.ok(Math.abs(brewPlan(33).cone[1]-.6)<1e-8);

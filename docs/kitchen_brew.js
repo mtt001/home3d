@@ -52,7 +52,7 @@ export function brewPlan(t){
  return {t,clock,lid,jar,dose,cone,beaker,grind:span(t,7.2,9.1,.25),
   beans:span(t,3.45,4.75,.2),grounds:span(t,12.1,13.5,.2),
   bloom:span(t,19.3,20.4,.35),pour:span(t,20.7,25.6,.5),
-  level: .12*ease((t-18)/1.4)+.88*ease((t-20)/5.6),
+  level: .12*ease((t-19.3)/1.1)+.88*ease((t-20.7)/4.9),
   served:ease((t-34.4)/1.3)};
 }
 const templates=new WeakMap();
@@ -170,6 +170,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   place(pose,props.jar,p.jar);place(pose,props.lid,p.lid);place(pose,props.dose,p.dose);
   place(pose,props.cone,p.cone);place(pose,props.beaker,p.beaker);place(pose,props.kettle,lift);
   const neutralAim=neutral.map(x=>x.slice());
+  neutralAim[1]=lerp(neutralAim[1],[23,31,100],span(p.clock,3.95,18.4,.75)*(1-span(p.clock,13.5,16.85,.6)));
   neutralAim[0]=lerp(neutralAim[0],[-23,5,105],ease((p.clock-33.5)/1.7));
   neutralAim[1]=lerp(neutralAim[1],[23,5,105],ease((p.clock-32.5)/1.5));
   // Withdraw the free hand in front of the plate after setting down the filter.
@@ -198,7 +199,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     dir.normalize();
    }
    if(obj===props.dose)wrist.add(new T.Vector3(-1,0,0).applyQuaternion(obj.quaternion));
-   if(obj===props.kettle)wrist.add(new T.Vector3(-1.2,0,0).applyQuaternion(obj.quaternion));
+   if(obj===props.kettle)wrist.add(new T.Vector3(-1.2+1.25*span(p.clock,18.7,23.5,.8),0,0).applyQuaternion(obj.quaternion));
    if(obj===props.beaker){
     wrist=point(obj,[7.4,8,7]);
     dir.copy(c).sub(wrist).normalize();
@@ -267,8 +268,8 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     idle[2]+=4*(1-pose.weight)**3;
     neutralAim[i]=lerp(idle,neutralAim[i],pose.weight);
     const liftFade=1-ease((p.clock-42.5)/1.5);
-    const liftHeight=p.clock>.65?8-1.5*span(p.clock,12,14.5,.5):24;
-    neutralAim[i][2]+=(liftHeight+(i===1&&p.clock<.65?8*span(p.clock,2.5,4.1,.4):0))*Math.sin(Math.PI*pose.weight)*liftFade;
+    const liftHeight=p.clock>.65?8-1.5*span(p.clock,12,14.5,.5):17;
+    neutralAim[i][2]+=liftHeight*Math.sin(Math.PI*pose.weight)*liftFade;
     if(i===1)neutralAim[i][2]+=3*span(p.clock,40.8,42.2,.4)*Math.sin(Math.PI*pose.weight);
    }
   }

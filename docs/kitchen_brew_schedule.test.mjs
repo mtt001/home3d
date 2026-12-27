@@ -6,7 +6,7 @@ import {createMorningBrew,MORNING_BREW_SECONDS} from './life_brew_schedule.js';
 import {createPlans} from './activity_plan.js';
 import {command} from './command_feedback.js';
 import {coffeeCorner} from './kitchen_coffee.js';
-import {setKitchenActivity,setBrewServed,setBrewMugTaken} from './kitchen_static.js';
+import {setKitchenActivity,setBrewServed,setBrewOnPlate,setBrewMugTaken} from './kitchen_static.js';
 
 const brew=[6.25,'brew','手沖咖啡'],coffee=[6.5,'coffee','喝咖啡'];
 const at=Date.parse('2026-12-27T06:15:00+08:00');
@@ -60,11 +60,11 @@ test('served filter and remaining coffee stay on the counter after brew',{skip:!
  const corner=coffeeCorner(T),cone=corner.getObjectByName('brew-cone'),beaker=corner.getObjectByName('brew-beaker');
  assert.ok(cone&&beaker);
  const home=cone.position.clone();
- setKitchenActivity('brew');setBrewServed(1);
+ setKitchenActivity('brew');setBrewOnPlate(true);setBrewServed(1);
  assert.equal(cone.visible,false);
  setKitchenActivity('coffee');
  assert.equal(cone.visible,true);
- assert.ok(cone.position.distanceTo(home.clone().add(new T.Vector3(0,-13.4,15)))<.001);
+ assert.ok(cone.position.distanceTo(home.clone().add(new T.Vector3(12,-13.4,-19)))<.001);
  assert.equal(cone.getObjectByName('parked-wet-filter').visible,true);
  assert.equal(beaker.getObjectByName('parked-beaker-coffee').visible,true);
  const mug=corner.getObjectByName('parked-brew-mug'),fill=corner.getObjectByName('parked-brew-cup-fill');

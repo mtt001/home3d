@@ -197,6 +197,7 @@ export function lifeRig(T,root,arms,model){
       arms.turn(s.palm,brewSwing);
       constrainBrewWrist(s,strength);
     }
+    arms.limitWrist(s,{side:29.9});
     s.palm.getWorldQuaternion(last.q);last.t=t;
   }
   function animate(pose,x,z,yaw,seated){

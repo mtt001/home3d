@@ -10,7 +10,7 @@ import { shaftGrip } from './life_tool_grip.js';
 import { createBrew } from './kitchen_brew.js';
 export const CORNER_ID = '廚房-9';
 export const STAND = 15;                 // the owner stands this far in front of the worktop edge
-export const TIMER = [6, -7];
+export const TIMER = [-2.5, -6];
 export const SPOT = {
   grinder: [13, 0, 2], spout: [13, 13, -1],
   dripper: [-12, 0, -3], dripperTop: [-12, 25, -3],
@@ -92,8 +92,8 @@ export function coffeeCorner(T, d = 60, register = true) {
   // Beaker and its clear loop handle, with unnumbered graduation strokes.
   cyl(4.2,4,11,glass,dx,7.7,dz,24,true,.29);
   cyl(4,4,.5,glass,dx,2.5,dz,24,false,.45);
-  ring(4.2,.28,glass,dx,13.2,dz,.6);
-  const handle=add(new T.TorusGeometry(3,.52,6,20),glass,dx-5,8,dz,.55);
+  ring(4.2,.28,glass,dx,13.2,dz,.45);
+  const handle=add(new T.TorusGeometry(3,.52,6,20),glass,dx-5,8,dz,.45);
   handle.scale.set(.8,1.25,1);
   for(let i=0;i<5;i++) box(i%2?1.2:2,.16,.12,'#dde8e6',dx-1.3,4.5+i*1.7,dz-4.1);
   part(glassStart,'brew-beaker',['brew']);
