@@ -152,14 +152,19 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    for(const [a,b,kind] of [[p.jar,initial.jar,'jar'],[p.lid,initial.lid,'lid'],
     [p.dose,initial.dose,'dose'],[p.cone,initial.cone,'cone'],
     [p.beaker,initial.beaker,'beaker'],[lift,[...rest,0,-Math.PI/2],'kettle']]){
-    const u=kind==='beaker'?w-.22*arc:kind==='lid'?w+.4*arc:kind==='cone'?w+.22*arc:w;
+    const u=kind==='beaker'?w-.22*arc:kind==='lid'?w-.4*arc:kind==='cone'?w+.22*arc:w;
     for(let i=0;i<5;i++)a[i]=b[i]+(a[i]-b[i])*u;
     const travel=Math.min(1,Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])/20);
     if(kind==='jar'){a[0]-=6*arc*travel;a[1]+=7*arc*travel;}
-    if(kind==='lid')a[1]+=29*arc*travel;
+    if(kind==='lid'){a[0]+=22*arc*travel;a[1]+=29*arc*travel;}
     if(kind==='cone'){a[1]+=18*arc*travel;}
     if(kind==='kettle'){a[0]-=18*arc*travel;a[1]+=8*arc*travel;}
    }
+   // Set the lid down only once the jar has cleared its approach.
+   const separation=Math.hypot(p.lid[0]-p.jar[0],p.lid[2]-p.jar[2]);
+   const jarTop=5*Math.abs(Math.cos(p.jar[3]))+2.8*Math.abs(Math.sin(p.jar[3]));
+   const clearance=Math.max(0,p.jar[1]+jarTop+.5-p.lid[1]);
+   p.lid[1]+=clearance*(1-ease((separation-5.8)/5));
   }
   place(pose,props.jar,p.jar);place(pose,props.lid,p.lid);place(pose,props.dose,p.dose);
   place(pose,props.cone,p.cone);place(pose,props.beaker,p.beaker);place(pose,props.kettle,lift);
