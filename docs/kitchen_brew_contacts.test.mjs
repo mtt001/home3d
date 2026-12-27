@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {station} from './owner_life.js';
 import {createNav} from './fpv_nav.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
+import {SPOT} from './kitchen_coffee.js';
 const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
 test('brew: hands remain at the held vessels across transfers and pours',{skip},async()=>{
  const {load}=await import('../tools/motion_fixture.mjs');
@@ -36,7 +37,7 @@ test('brew: hands remain at the held vessels across transfers and pours',{skip},
     p.anchor.y-x*Math.sin(a)+z*Math.cos(a));
   };
   for(const [key,active,from,to] of [
-   ['beans',t>=6.5&&t<=7.7,()=>P('life-brew-jar',[0,5,0]),()=>dest(13,31.5,3)],
+   ['beans',t>=6.5&&t<=7.7,()=>P('life-brew-jar',[0,5,0]),()=>dest(SPOT.grinder[0],31.5,3)],
    ['grounds',t>=15.2&&t<=16.5,()=>P('life-brew-dose',[0,2.8,0]),()=>P('life-brew-cone',[0,10.65,0])],
    ['water',t>=21.3&&t<=28.3,()=>P('life-kettle',[10,11,0]),()=>P('life-brew-cone',[0,10.65,0])],
    ['cup',t>=37.4&&t<=38.6,()=>P('life-brew-beaker',[0,11,4]),()=>dest(-12,9,-20)]

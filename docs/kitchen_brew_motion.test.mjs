@@ -102,8 +102,8 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
   return {
    fridge:Math.min(fridge.w/2-Math.abs(fx),fridge.d/2-Math.abs(fz),world.y,fridge.h-world.y),
    worktop:worktop(p,world),
-   grinderBase:box(p,13,1,2,4.25,1,5.5),
-   grinder:Math.max(box(p,13,12,4,3,10,2.5),cyl(p,13,3,17,31.5,4.1)),
+   grinderBase:box(p,SPOT.grinder[0],1,2,4.25,1,5.5),
+   grinder:Math.max(box(p,SPOT.grinder[0],12,4,3,10,2.5),cyl(p,SPOT.grinder[0],3,17,31.5,4.1)),
    stack:Math.max(...[-5,2].map(x=>cyl(p,x,21,0,22.5,3.5))),
    kibble:cyl(p,-3,0,0,7,2.6),
    bowlFood:Math.max(bowls[0]?.visible===false?-Infinity:bowl(p,SPOT.bowlA[0],SPOT.bowlA[2]),bowls[1]?.visible===false?-Infinity:bowl(p,SPOT.bowlB[0],SPOT.bowlB[2])),
