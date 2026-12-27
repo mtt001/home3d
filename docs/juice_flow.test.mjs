@@ -21,7 +21,7 @@ test('juice commands, route and sequence',()=>{
   assert.ok(a.every(Number.isFinite));assert.ok(Math.hypot(...a.slice(0,3).map((x,j)=>x-b[j]))<2, k+' jump '+i);
  }
 });
-test('avatar contact motion and interrupted exits', async()=>{
+test('avatar contact motion and interrupted exits',{skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},async()=>{
  const {load}=await imp('tools/motion_fixture.mjs'),{sculptedHands}=await imp('tools/hands_fixture.mjs');
  const {THREE:T,avatar,bone}=await load(),hands=await sculptedHands(T,avatar.root);
  const model=JSON.parse(readFileSync(root+'/docs/model.json'));applyKitchenPhoto(model.furniture);
@@ -54,7 +54,7 @@ test('avatar contact motion and interrupted exits', async()=>{
  console.log('motion measurements',JSON.stringify(peaks));
  for(const side of ['L','R'])assert.ok(peaks[side+' hand cm/frame'].n<=15,'hand step exceeds 15 cm');
 });
-test('juice props use plan coordinates with a nonzero scene origin',async()=>{
+test('juice props use plan coordinates with a nonzero scene origin',{skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},async()=>{
  const {load}=await imp('tools/motion_fixture.mjs');
  const {THREE:T,avatar}=await load(),model=JSON.parse(readFileSync(root+'/docs/model.json'));applyKitchenPhoto(model.furniture);
  const nav=createNav(model,()=>model.furniture),spot=station('juice',model.furniture,nav,nav.spawn());

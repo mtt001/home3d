@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';import {readFileSync} from 'node:fs';
-test('each palm and finger fits during the held phase, with pickup and release reported separately',async()=>{
+test('each palm and finger fits during the held phase, with pickup and release reported separately',{skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},async()=>{
 const root=process.cwd(),imp=p=>import(pathToFileURL(root+'/'+p).href);
 const {load}=await imp('tools/motion_fixture.mjs'),{sculptedHands}=await imp('tools/hands_fixture.mjs');
 const {station}=await imp('docs/owner_life.js'),{createNav}=await imp('docs/fpv_nav.js'),{applyKitchenPhoto}=await imp('docs/kitchen_photo.js');
