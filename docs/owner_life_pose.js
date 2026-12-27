@@ -211,7 +211,7 @@ export function lifeRig(T,root,arms,model){
     setBrewMugTaken(pose?.id==='coffee'&&!!pose.fromBrew);
     thumbFit=null;
     if(pose?.id!=='coffee')for(const turn of cupTurns)turn.t=null;
-    if(pose?.id!=='brew'){
+    if(pose?.id!=='brew'&&pose?.id!=='juice'){
       for(const turn of brewTurns)turn.t=null;
       for(const wrist of brewWrist)wrist.t=null;
       brewWas=0;brewLeaving=false;
@@ -426,9 +426,9 @@ export function lifeRig(T,root,arms,model){
       if(id==='brew'||id==='juice'){
         wristLimits.history=brewTurns[i];
         // The pose clock stops at the end while the exit blend continues.
-        const fadeTime=t>=44?(1-(.5-Math.sin(Math.asin(1-2*weight)/3)))*.625:0;
+        const fadeTime=t>=(id==='juice'?52:44)?(1-(.5-Math.sin(Math.asin(1-2*weight)/3)))*.625:0;
         wristLimits.time=t+fadeTime+(pose.stow??0);wristLimits.weight=weight;
-        if(t>=44)wristLimits.rate=3.5+80*(1-weight);
+        if(t>=(id==='juice'?52:44))wristLimits.rate=3.5+80*(1-weight);
       }
       if(id==='coffee'&&wristLimits?.fixedGrip){
         wristLimits.history=cupTurns[i];
@@ -441,6 +441,7 @@ export function lifeRig(T,root,arms,model){
       const brewing=id==='brew'||id==='juice'||counter&&pose.fromBrew;
       if(id==='brush'&&i)brushPole.set(0,-1,0).applyQuaternion(root.quaternion);
       if(brewing){counterPole.set(i?.49:-.29,-1,-.04-Math.min(1,Math.max(0,(15-(i?s:-s))/28))*1.4).applyQuaternion(root.quaternion);wristLimits.swivel=.5;}
+      if(id==='juice')counterPole.set(i?.24:-.12,-1.8,-.35).applyQuaternion(root.quaternion);
       arms.reachTo(target,side,{bend:id==='brush'&&i?brushPole:counterPole,bendWeight:id==='brush'&&i?weight:brewing?weight:0,wind:id==='eat'&&side==='L',hand:holding?support.hand:tool?tool.hands[i]:free&&!i?null:palms?.hands[i],palmWeight:tool?((id==='brew'||id==='juice')?(t<.625?Math.min(1,8*weight):weight*weight*weight):tool.weight):cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)||id==='serve'?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?(i?0:-.55*(t<.625?weight*weight:2*weight-1)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
       if(brewing||id==='bowls')(guard??=armGuard(T,root,arms))(side,pose);
       if(id==='brew'||id==='juice')alignBrewWrist(side,t+(pose.stow??0),weight);

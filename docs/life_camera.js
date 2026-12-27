@@ -32,6 +32,11 @@ export function shotOf({direct,frame},pose,anchor,walls,clip,t,cx=0,cy=0){
 /** The counter's side view from the sink end, as the morning brew is filmed: for the dogs' meal there,
  * where a scored set-up stood behind the fridge wall. Scene cm; `pose.anchor` is the counter. */
 export function counterShot(pose,cx=0,cy=0){
+  if(pose.id==='juice'){
+    const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
+    const at=(right,ahead,y)=>({x:pose.end.x+right*c+ahead*s-cx,y,z:pose.end.y+right*s-ahead*c-cy});
+    return {eye:at(-75,65,158),aim:at(0,26,110)};
+  }
   const a=pose.anchor.angle||0,c=Math.cos(a),s=Math.sin(a);
   const at=(x,y,z)=>({x:pose.anchor.x+x*c+z*s-cx,y,z:pose.anchor.y-x*s+z*c-cy});
   return {eye:at(-46,190,20),aim:at(6,90,-24)};

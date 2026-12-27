@@ -35,12 +35,12 @@ export function juicePlan(t){
   [11,[-6,22,0,-2.15]],[12.8,[-20,20,16,0]],[14,F0]]);
  const milk=track(t,[[0,M0],[14.5,M0],[15.3,[16,19,-8,0]],[16,[-5,24,-2,-1.8]],
   [17.3,[-5,24,-2,-1.8]],[18.3,[16,19,-8,0]],[19,M0]]);
- const glass=track(t,[[0,G0],[44,G0],[45,[-18,49,-20,0]],[46.5,[-18,49,-20,.45]],
-  [47.3,[-18,43,-20,0]],[48.5,[-18,49,-20,.45]],[49.5,[-18,49,-20,.45]],
+ const glass=track(t,[[0,G0],[44,G0],[46.8,[-18,49,-20,0]],[47.4,[-18,49,-20,.45]],
+  [48.5,[-18,43,-20,0]],[49.4,[-18,49,-20,.45]],[50,[-18,49,-20,.45]],
   [51,[-6,-10,-2,0]],[51.6,[-6,-14,-2,0]]]);
  return {t,beaker,blender,fruit,milk,glass,blend,rinse:span(t,32.2,35.4,.6),
   pieces:ease((t-9.2)/1.7),liquid:ease((t-23.7)/5),milkFill:ease((t-16)/1.4),
-  poured:ease((t-42)/2),sipped:.16*ease((t-46)/.7)+.16*ease((t-48)/.7)};
+  poured:ease((t-42)/2),sipped:.16*ease((t-47)/.6)+.16*ease((t-49.2)/.6)};
 }
 // Short overlapping tones expire on their own if the scene stops or the tab is paused.
 let audio=null,until=0;
@@ -115,6 +115,9 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
  });
  const sampleV=new T.Vector3(),sampleP=new T.Vector3(),normal=new T.Vector3(),delta=new T.Vector3();
  const invM=new T.Matrix4(),objQ=new T.Quaternion(),rootInv=new T.Quaternion();
+ let rightPalm=null;
+ root?.traverse(o=>{if(o.isBone&&o.name.toLowerCase()==='palmr')rightPalm=o;});
+ const followQ=new T.Quaternion(),followP=new T.Vector3(),followOffset=new T.Vector3();
  const knifeHome=[-31,3,24,0];
  const point=(obj,p)=>new T.Vector3(...p).applyQuaternion(obj.quaternion).add(obj.position);
  const place=(obj,p)=>{
@@ -156,7 +159,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    const goal=lip.sub(offset);
    const a=pose.anchor.angle||0,dx=goal.x-pose.anchor.x,dz=goal.z-pose.anchor.y;
    const mouth=[dx*Math.cos(a)+dz*Math.sin(a),goal.y-pose.height,-dx*Math.sin(a)+dz*Math.cos(a)];
-   const lift=span(p.t,44,51.5,1.25)*(pose.stow==null?1:1-ease(pose.stow/STOW));
+   const lift=ease((p.t-44)/2.8)*ease((52-p.t)/1.8)*(pose.stow==null?1:1-ease(pose.stow/STOW));
    for(let i=0;i<3;i++)p.glass[i]+=(mouth[i]-p.glass[i])*lift;
   }
 
@@ -186,6 +189,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
      const dest=toAim(glass.position);
      const wristOffset=new T.Vector3(-7,-5,0).applyQuaternion(rootTilt).negate();
      dest[0]+=wristOffset.x;dest[1]-=wristOffset.z;dest[2]+=wristOffset.y;
+     const d=corrections[side];dest[0]+=d.x;dest[1]-=d.z;dest[2]+=d.y;
      aim=mix(aim,dest,k);aim[2]+=10*4*k*(1-k);
      strengthK=k;orient=glassQ.clone().multiply(sipHand);held[side]=obj;
      continue;
@@ -218,6 +222,18 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
  function update(){
   if(!now)return;
   const p=now;
+  // Once lifted, carry the glass with the solved palm so the rim follows the grip.
+  if(rightPalm&&p.t>44&&p.t<52&&state?.held[1]===glass){
+   const k=ease((52-p.t)/.5);
+   rightPalm.getWorldQuaternion(followQ).multiply(objQ.copy(sipHand).invert());
+   rightPalm.getWorldPosition(followP);
+   followOffset.set(7,5,0).applyQuaternion(followQ);
+   followP.sub(followOffset);
+   base.worldToLocal(followP);
+   base.getWorldQuaternion(objQ).invert();
+   glass.position.lerp(followP,k);
+   glass.quaternion.slerp(objQ.multiply(followQ),k);
+  }
   const whole=1-ease((p.t-7.7)/1.3);
   for(const obj of [apple,stem,banana]){obj.visible=whole>.01;obj.scale.setScalar(Math.max(.001,whole));}
   mixLiquid.visible=p.milkFill>0||p.pieces>0;
@@ -248,7 +264,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
   root.getWorldQuaternion(rootInv).invert();
   for(let side=0;side<2;side++){
    const obj=state.held[side];
-   if((obj!==beaker&&obj!==blender)||state.strength[side]<.98||!samples[side].length)continue;
+   if((obj!==beaker&&obj!==blender&&obj!==glass)||obj===glass&&now.t>44||state.strength[side]<(obj===glass?.2:.8)||!samples[side].length)continue;
    invM.copy(obj.matrixWorld).invert();
    let deepest=0,nearest=Infinity,inside=false;
    const deepN=new T.Vector3(),nearN=new T.Vector3();
@@ -256,8 +272,8 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
     m.getVertexPosition(i,sampleV).applyMatrix4(m.matrixWorld);
     sampleP.copy(sampleV).applyMatrix4(invM);
     const r=Math.hypot(sampleP.x,sampleP.z);
-    const radius=obj===beaker?3.6:2.35;
-    const lo=obj===beaker?0:-7.25,hi=obj===beaker?16.5:7.25;
+    const radius=obj===beaker?3.6:obj===glass?3.1:2.35;
+    const lo=obj===blender?-7.25:0,hi=obj===beaker?16.5:obj===glass?10:7.25;
     const radial=r-radius,vertical=Math.max(lo-sampleP.y,sampleP.y-hi);
     const d=Math.max(radial,vertical);
     if(vertical>radial)normal.set(0,sampleP.y>(lo+hi)/2?1:-1,0);
@@ -270,7 +286,8 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    else if(nearest>.4&&!inside)delta.copy(nearN).multiplyScalar(-Math.min(2,nearest-.25));
    else continue;
    obj.getWorldQuaternion(objQ);delta.applyQuaternion(objQ).applyQuaternion(rootInv);
-   if(delta.length()>4)delta.setLength(4);
+   const limit=obj===glass?1.5:6;
+   if(delta.length()>limit)delta.setLength(limit);
    corrections[side].add(delta);
    if(corrections[side].length()>12)corrections[side].setLength(12);
   }

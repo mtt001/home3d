@@ -92,7 +92,7 @@ export function armGuard(T,root,arms){
     if(d<1)sum+=((1-d)*16)**2*3;
    }
    const back=over(-local(a,el).z,0);sum+=back*back*16;
-   if(W.y<S.y-8){const high=over(el.y,S.y-14);sum+=high*high*(side==='R'&&pose.t<27?60:19);}
+   if(W.y<S.y-8){const high=over(el.y,pose.id==='juice'?Math.min(S.y-14,W.y-2):S.y-14);sum+=high*high*(pose.id==='juice'?300:side==='R'&&pose.t<27?60:19);}
    const strain=over(bend(el.copy(E).sub(S).applyAxisAngle(axis,angle).add(S)),55);
    return sum+strain*strain*.1+1.2*angle*angle;
   };
