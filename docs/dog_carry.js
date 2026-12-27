@@ -525,6 +525,9 @@ export function installCarry({T,host,groups,cx,cy,fpv,play,brain,items,free}){
       if(what==='lap'){const why=carry.sit();return why?t.fail(why):t.done();}
       if(!fpv.active)fpv.setActive(true,{avatar:true});
       if(!fpv.active)return t.fail('請先進入走動模式');
+      // Leave the TV seat as soon as the request arrives, even while the
+      // avatar and its hand targets are still loading.
+      if(fpv.seated||fpv.ownerActivity)fpv.releaseOwner?.();
       let tries=0;
       const go=()=>{
         if(t.state!=='running')return;

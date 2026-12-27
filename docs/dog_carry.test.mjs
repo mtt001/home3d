@@ -500,3 +500,12 @@ test('resume with a lap dog reacquires the hands without a jump',{skip},async()=
  for(let i=0;i<30;i++){w.tick(1/60);const next=palms();peak=Math.max(peak,...next.map((p,j)=>p.distanceTo(prev[j])));prev=next;}
  assert.ok(peak<=8,'resume palm step '+peak.toFixed(1));
 });
+
+test('a pickup leaves TV before waiting for the avatar',{skip},async()=>{
+ const {T}=await assets();let released=0;
+ const fpv={active:true,seated:true,ownerActivity:{id:'tv'},releaseOwner(){released++;}};
+ const controller=installCarry({T,host:{},fpv,groups:new Map(),brain:()=>null});
+ const ticket=controller.run('hold',0);
+ assert.equal(released,1);
+ ticket.cancel();
+});
