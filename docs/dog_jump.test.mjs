@@ -153,6 +153,12 @@ for(const id of ['狗-1','狗-2'])test(`${id} jumps up quickly, pushing off from
     if(off===null&&p.jump?.fore.free>.5)off=k;
     else if(off!==null&&p.jump?.fore.free<.01)down=k;
   }
+  // Landed: all four paws come down to the seat and none is left hanging over it.
+  while(p.sofa==='jump'){p=visitPose(v,DT,false,false);if(p.sofa==='jump')feed();}
+  const all=['front-near-hip','front-far-hip',...names].map(name=>{
+    const x=(id==='狗-1'?24:23)*(name[0]==='f'?.045:-.023);
+    return new T.Vector3(x,-dog.h*.401,0).applyMatrix4(root.getObjectByName(name).matrixWorld).y-slot.height;});
+  assert.ok(Math.max(...all)<=1.2,'paws left hanging over the seat '+all.map(y=>y.toFixed(1)).join(' '));
   assert.ok(drag<=6,'hind paws dragged '+drag.toFixed(1)+' cm before leaving the floor');
   assert.ok((down-off)*DT<=.85,'forepaws off the ground for '+((down-off)*DT).toFixed(2)+' s');
 });

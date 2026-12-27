@@ -83,7 +83,7 @@ function curve(t,keys){
 const edgeAt=(v,D)=>v.run?D*(v.lip??42)/v.run:D*.5;
 // Where the forepaws come down: on the seat, with a step or two left on a wide one.
 const landAt=(v,D)=>D;
-// A small dog is not a whole second off the ground.
+// A longer leap is longer in the air.
 const LAUNCH_RATE=1.6;
 const times=(v,D)=>{const raw=Math.min(.62,Math.max(.40,(landAt(v,D)-14)/190));
   const flight=raw*LAUNCH_RATE,take=PUSH*LAUNCH_RATE+flight;
@@ -101,14 +101,15 @@ function gatherPose(v,age){
 }
 function leapPose(v,t,D){
   const timing=times(v,D),rawTake=timing.take/LAUNCH_RATE;
-  // Push and flight share a clock, so feet leave as the spine extends.
+  // Time the whole leap by the distance the paws travel. The push and flight
+  // share a clock, so the feet leave continuously as the spine extends.
   t=t<timing.take?t/LAUNCH_RATE:rawTake+(t-timing.take)/LAUNCH_RATE;
   const H=v.height,L=landAt(v,D),s0=0,u=clamp01(t/PUSH),TAKE=rawTake,F=TAKE-PUSH,p=clamp01((t-PUSH)/F);
   let q,elevation;
   if(t<PUSH){q=s0+11*u*u;elevation=5*u*u;}
   else if(t<TAKE){
     const from=s0+11,to=L-3;
-    // Push speed up, fall speed down.
+    // Leaves with the speed of the push, comes down with the speed of the fall.
     q=curve(p,[[0,from],[.5,(from+to)*.5+1],[1,to]]);
     elevation=5+(H+3-5)*p+4*(v.chair?21:17)*p*(1-p);
   }else{
@@ -118,7 +119,7 @@ function leapPose(v,t,D){
   }
   const a=t-TAKE;
   const air=t<PUSH+.02?0:t<TAKE?1:0;
-  // Forefeet off first; hind push to full stretch.
+  // Forefeet come off first; the hind feet push until they are stretched out behind.
   const foreFree=smooth((t-.02)/.1)*(1-smooth((p-.82)/.18));
   const hindFree=smooth((t-PUSH)/.08)*(1-smooth((a-.02)/.11));
   const fore=limb(q,elevation,t<TAKE*.5?s0:L,t<TAKE*.5?0:H,foreFree,
@@ -129,7 +130,7 @@ function leapPose(v,t,D){
     curve(t,[[0,0],[PUSH,-.7],[PUSH+.1,-.6],[PUSH+.22,.35],[PUSH+.32,.75],[TAKE+.1,.3]]),
     curve(t,[[0,1],[PUSH,1.12],[PUSH+.1,.95],[PUSH+.22,.66],[PUSH+.33,.66],[TAKE+.1,.85]]),
     curve(t,[[0,0],[PUSH,0],[PUSH+.12,.5],[PUSH+.25,1.1],[TAKE+.1,.3]]));
-  // Then the rig's walk takes over.
+  // After the paws are under it the rig's own walk takes the last steps.
   const w=1-smooth((a-ABSORB+.06)/.14);
   // Paws travel only while off the ground.
   const paws={fore:clamp01((t-.04)/(TAKE-.04)),hind:clamp01((t-PUSH)/(TAKE+.07-PUSH))};
@@ -161,9 +162,9 @@ function dropPose(v,u,D){
     tail:curve(s,[[0,0],[.15,.25],[.7,-.2],[.9,.35],[1,0]]),
     kick:s>=.85?2:s>=.15?1:0,
     fore:limb(q,elevation,landed?qL:qa,landed?0:H,foreFree,
-      curve(s,[[0,.1],[.2,.6],[.9,.45]]),curve(s,[[0,1],[.2,1.12],[.9,1.05]]),0),
+      curve(s,[[0,.2],[.2,.95],[.45,1.1],[.75,.95],[.9,.55]]),curve(s,[[0,.95],[.25,.9],[.7,1.12],[.9,1.05]]),0),
     hind:limb(q,elevation,hindDown?qL:qa,hindDown?0:H,hindFree,
-      curve(s,[[0,-.45],[.55,.05],[1,.45]]),curve(s,[[0,.95],[.55,.66],[.8,.62],[1,.95]]),
+      curve(s,[[0,-.3],[.35,-.3],[.65,.5],[1,.75]]),curve(s,[[0,.95],[.55,.66],[.8,.62],[1,.95]]),
       curve(s,[[0,.3],[.55,.9],[.8,1],[1,.2]]))}};
 }
 // A called dog pushes off the lip and lands on the forefeet. The same
