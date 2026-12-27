@@ -2,7 +2,7 @@ import {withTree} from './christmas_tree.js';
 import {openingShot} from './opening_shot.js';
 import {withRoomPieces} from './rooms_floor.js';
 import {TURN_SPEED} from './avatar_pivot.js';
-import {travelSpeed,transitions,seatApproach} from './life_transition.js';
+import {travelSpeed,transitions} from './life_transition.js';
 import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt,looking} from './owner_life.js';
 import {setMealSet} from './kitchen_static.js';
@@ -34,7 +34,7 @@ import { createMiniMap } from './fpv_map.js';
 import { findMapPath } from './fpv_map_path.js';
 import { createAvatar } from './avatar_rig.js';
 import { outfitChoice } from './outfit_choice.js';
-import { isSeatFurniture, seatPose, standBeside } from './fpv_seats.js';
+import { isSeatFurniture, seatPose, standBeside, seatStandingPoint } from './fpv_seats.js';
 import { createXRGyro } from './xr_gyro.js';
 import { createHUD } from './fpv_hud.js';
 import { resolveReticleTarget } from './fpv_target.js';
@@ -155,6 +155,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   window.addEventListener('pageshow',e=>{if(e.persisted){cancelJourney();cancelButton.hidden=true;}});
   const stops = createStopQueue({plan:(from, to) => findMapPath(nav, from, to, M)});
   let driveX=0,driveY=0,travelled=0,routeSpeed=0;
+  let furnitureRiseWait=0, wasFurnitureSeated=false;
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
   let route = [], guidePath = [], autoSeat = null, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkBob = 0, footAudio = null, footOn = false;
   const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -581,8 +582,18 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   function approachSeat(item){
     if(!point||!transitions)return false;
     nav.refresh();
-    const path=seatApproach(nav,point,item,M);
-    if(!path)return false;
+    const seat=seatPose(item,0,0,point), stand=seatStandingPoint(nav,seat);
+    if(!stand)return false;
+    if(Math.hypot(point.x-stand.x,point.y-stand.y)<8)return false;
+    let path=findPath(nav,point,stand);
+    // A free point can be enclosed by furniture. Try nearby floor points
+    // before declaring the seat unreachable.
+    for(let r=10;!path.length&&r<=60;r+=10)for(let j=0;!path.length&&j<8;j++){
+      const a=seat.yaw+j*Math.PI/4, p={x:stand.x+Math.sin(a)*r,y:stand.y-Math.cos(a)*r};
+      if(!nav.free(p.x,p.y)||Math.hypot(p.x-seat.x,p.y-seat.y)>75)continue;
+      path=findPath(nav,point,p);
+    }
+    if(!path.length){events.showHint('這個座位目前走不到');return true;}
     if(!path.length){events.showHint('這個座位目前走不到');return true;}
     route=path;autoSeat=item;
     const dest=path.at(-1);
@@ -1187,7 +1198,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     // Do not translate or swivel the planted hands. Preserve a new tap or
     // route until he has walked his hands back, even when stop was manual.
     // Also while he straightens up from a petting that was broken off: he walks once he is up.
-    const rising = exercise.rising || !!playActor?.gesture?.releasing || !!playActor?.gesture?.carrying&&playActor.gesture.bend>.05;
+    const furnitureSeated=events.isFurnitureSeated();
+    if(wasFurnitureSeated&&!furnitureSeated&&events.avatarEnabled()) furnitureRiseWait=1.45;
+    if(furnitureSeated) furnitureRiseWait=0;
+    wasFurnitureSeated=furnitureSeated;
+    const seatRising=furnitureRiseWait>0;
+    furnitureRiseWait=Math.max(0,furnitureRiseWait-stepTime);
+    const rising = seatRising || exercise.rising || !!playActor?.gesture?.releasing || !!playActor?.gesture?.carrying&&playActor.gesture.bend>.05;
     if (pendingOffer) {
       if (turn || length || route.length || tvWalk || workout.phase!=='off') pendingOffer = null;
       else if (!rising) { events.offerSeat(pendingOffer); pendingOffer = null; }
@@ -1272,14 +1289,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     updateTVWalk();
     updateDogPicker(events.dogViewEnabled(),dogs);
     guide.update(point, dt);
-    let seatTurn = null;
     if (!rising && !length && !route.length && autoSeat) {
       const seat = seatPose(autoSeat, 0, 0, point);
       const gap = seat && Math.atan2(Math.sin(seat.yaw + avatar.root.rotation.y), Math.cos(seat.yaw + avatar.root.rotation.y));
       if (seat && events.avatarEnabled() && avatar.root.visible && Math.abs(gap) > .10) {
         // Turn on the floor before moving the pelvis onto the seat. Otherwise
         // the sit also reverses his facing and pulls the shoes around.
-        seatTurn = yaw = seat.yaw;
+        manualYaw = routeYaw = yaw = seat.yaw;
       } else {
         const item = autoSeat; autoSeat = null; events.sit(item);
       }
@@ -1325,7 +1341,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         petYaw=null;
       }
     }
-    const bodyYaw = seatTurn ?? (!events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw);
+    const bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw;
     lastAvatarPoint = {...point, yaw:events.avatarEnabled() ? bodyYaw : yaw};
     const steps = walking && !events.isSeated() ?
       stride.advance({x:point.x, y:point.y, fromX:startX, fromY:startY, yaw:bodyYaw, dt:stepTime}) : null;
@@ -1754,8 +1770,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(!active||!point||!isSeatFurniture(item))return false;
       life.cancel();events.manual();stopWorkout();cancelMapNavigation();route=[];autoSeat=null;
       const seat=seatPose(item,0,0,point);
-      if(Math.hypot(point.x-seat.x,point.y-seat.y)<=72){autoSeat=item;return true;}
-      return approachSeat(item);
+      if(approachSeat(item))return true;
+      if(Math.hypot(point.x-seat.x,point.y-seat.y)<=115){autoSeat=item;return true;}
+      return false;
     },
     chooseExercise(id,{replay=false}={}){
       if(replay&&workout.phase!=='off')stopWorkout();

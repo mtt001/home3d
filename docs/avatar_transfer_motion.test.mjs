@@ -18,7 +18,7 @@ test('the drawn trunk moves forward over the feet during both sofa transfers', {
   const peaks=[0,0];
   for(let i=0;i<300;i++){
     const seated=i>=90&&i<180;
-    avatar.update({x:seated?-49:0,z:seated?-79.5:0,yaw:-Math.PI/2,seated,seatOffset:1,visible:true,dt});
+    avatar.update({x:seated?28:0,z:0,yaw:-Math.PI/2,seated,seatOffset:1,visible:true,dt});
     if(i>=90&&i<150)peaks[0]=Math.max(peaks[0],lean());
     if(i>=180&&i<240)peaks[1]=Math.max(peaks[1],lean());
   }
@@ -33,7 +33,7 @@ test('sofa transfers keep each supporting shoe planted', {skip}, async()=>{
   const starts=[null,null];
   for(let i=0;i<300;i++){
     const seated=i>=90&&i<180;
-    avatar.update({x:seated?-49:0,z:seated?-79.5:0,yaw:-Math.PI/2,
+    avatar.update({x:seated?28:0,z:0,yaw:-Math.PI/2,
       seated,seatOffset:1,visible:true,dt});
     const now=feet.map(f=>f.getWorldPosition(new T.Vector3()));
     for(let j=0;j<2;j++){
