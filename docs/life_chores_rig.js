@@ -131,11 +131,11 @@ export function houseChores(T, k) {
   const scene = () => { let top = root; while (top.parent) top = top.parent; return top; };
   const palm = (side, out) => root.worldToLocal(arms.sides[side].palm.getWorldPosition(out));
   // Both hands reach (R to +x of him); R, L and mid then hold where the palms really are.
-  function both(right, left, weight, curl) {
+  function both(right, left, weight, curl, flat = null) {
     if (weight > 0) {
-      k.reach('R', right, k.wrapR, weight, SOFT);
+      k.reach('R', right, flat ?? k.wrapR, weight, SOFT);
       arms.grip('R', curl * weight);
-      k.reach('L', left, k.wrapL, weight, SOFT);
+      k.reach('L', left, flat ?? k.wrapL, weight, SOFT);
       arms.grip('L', curl * weight);
     }
     root.updateWorldMatrix(true, true);
@@ -482,37 +482,71 @@ export function houseChores(T, k) {
     normals(q.mesh.geometry, q.index);
   }
   function buildBed(group) { return { group }; }
+  // Palms down, fingers forward; and the middle of the palm's face, seen from the wrist.
+  const PALM_DOWN = new T.Quaternion().setFromRotationMatrix(
+    new T.Matrix4().makeBasis(v(1, 0, 0), v(0, 0, -1), v(0, 1, 0)));
+  const FACE = [0, 5, -2.2], turned = new T.Quaternion();
+  const face = (side, out) => {
+    const bone = arms.sides[side].palm;
+    bone.getWorldPosition(out).add(spot3.set(...FACE).applyQuaternion(bone.getWorldQuaternion(turned)));
+    return out;
+  };
+  // The top of the quilt where it lies, at (x, z) on it.
+  function topAt(q, x, z, rumple) {
+    const i = Math.round(clamp(x / QUILT.w + 0.5) * 24), j = Math.round(clamp(z / QUILT.d + 0.5) * 36);
+    return q.base[j * 25 + i] + QUILT.thick + folds(x, z, rumple);
+  }
+  const stride = [[0, 0], [0, 0]];
   function bed(prop, pose, weight) {
     const { stop, t } = stopAt(pose), q = makeQuilt(pose, stop.bed), shaking = stop.kind === 'shake';
     q.mesh.visible = true;
     q.pin();
     q.live = q.dirty = true;
     const end = shaking ? 10 : 8;
-    const hands = weight * ramp(t, 0.2, 1.2) * (1 - ramp(t, end - 0.9, end - 0.1));
-    const hold = weight * ramp(t, 1.1, 1.6) * (1 - ramp(t, end - 1.7, end - 0.9));
-    // Two shakes: up high and down, then a smaller one. Smoothing: pulled out and back.
+    // Down to the quilt as he arrives, up again before he leaves it.
+    const present = weight * ramp(t, 0.05, 0.9) * (1 - ramp(t, end - 0.9, end - 0.1));
+    const hands = weight * ramp(t, 0.05, 0.9) * (1 - ramp(t, end - 1, end - 0.3));
+    // Shaking: down for the hem, up with it, two shakes, and down to lay it. Smoothing: down all the while.
+    const deep = shaking ? 1 - ramp(t, 1.4, 2.3) + ramp(t, 7.2, 8.3) : 1;
     // Everything that lifts it fades with the pose: stopped half way, it comes down flat.
-    const up = shaking ? weight * (38 * (ramp(t, 1.9, 3.1) - ramp(t, 3.5, 4.5)) + 20 * (ramp(t, 5.2, 6) - ramp(t, 6.4, 7.3))) : 0;
-    const pull = shaking ? 0 : weight * 7 * Math.sin((t - 1.6) * 2.2) * ramp(t, 1.6, 2.2) * (1 - ramp(t, 5.4, 6.2));
-    const folded = shaking ? 1 - 0.4 * ramp(t, 3.5, 4.7) - 0.25 * ramp(t, 6.4, 7.5) : 0.35 - 0.23 * ramp(t, 1.6, 6);
+    const up = shaking ? weight * (24 * (ramp(t, 2.3, 3) - ramp(t, 3.2, 3.9) + ramp(t, 4.3, 5) - ramp(t, 5.2, 5.9)) +
+      12 * (ramp(t, 6, 6.5) - ramp(t, 6.7, 7.2))) : 0;
+    const folded = shaking ? 1 - 0.4 * ramp(t, 3.2, 4.2) - 0.25 * ramp(t, 5.3, 6.4) : 0.35 - 0.23 * ramp(t, 1.4, 5.6);
     const rumple = FLAT + (folded - FLAT) * weight;
-    const height = stop.spot.h + 30 + up;
-    bend(height, hands);
+    // Knees soft, one foot half a step ahead, the trunk forward; a floor bed takes him well down.
+    const step = ramp(t, 0, 0.7) * (1 - ramp(t, end - 0.7, end));
+    stride[0][0] = 20 * step * weight;
+    stride[0][1] = weight * 4 * Math.sin(Math.PI * clamp(t < 1 ? t / 0.7 : (t - end + 0.7) / 0.7));
+    arms.stoop?.((6 + (shaking ? 20 : 22) * deep) * present, stride);
+    k.turnBody(k.spine, FORWARD, -(0.6 + 0.28 * deep - 0.04 * up / 24) * present);
+    k.turnBody(k.head, FORWARD, -(0.3 - 0.12 * deep) * present);
     // Hand targets given on the quilt, then in his own frame.
     q.mesh.updateWorldMatrix(true, false);
+    // Two strokes outward over the cloth and back.
+    const stroke = 13 * (0.5 - 0.5 * Math.cos((t - 1.2) / 2.2 * 2 * Math.PI)) * ramp(t, 1.1, 1.3) * (1 - ramp(t, 5.5, 5.7));
     for (let i = 0; i < 2; i++) {
       const out = i ? spot3 : goal, s = i ? -1 : 1;
-      if (shaking) out.set(s * 21, 0, QUILT.d / 2);
-      // From the side he looks back across the bed: his right is toward the foot.
-      else out.set(QUILT.w / 2 + pull, 0, s * 17 - (stop.bed.d / 2 - QUILT.d / 2 + 2));
-      q.mesh.localToWorld(out).setY(height);
-      root.worldToLocal(out);
+      if (shaking) {
+        out.set(s * 21, 0, QUILT.d / 2 + 3 * (1 - deep));
+        q.mesh.localToWorld(out).setY((stop.spot.h + 8) * deep + 78 * (1 - deep) + up);
+        root.worldToLocal(out);
+      } else {
+        // From the side he looks back across the bed: his right is toward the foot.
+        const x = QUILT.w / 2 - 18 - stroke, z = s * 15 - (stop.bed.d / 2 - QUILT.d / 2 + 2);
+        out.set(x, topAt(q, x, z, rumple), z);
+        root.worldToLocal(q.mesh.localToWorld(out));
+        out.y += -FACE[2] - 0.8;
+        out.z += FACE[1];
+      }
     }
     if (goal.x < spot3.x) { to.copy(goal); goal.copy(spot3); spot3.copy(to); }
-    both(goal, spot3, hands, 0.6);
-    q.mesh.worldToLocal(root.localToWorld(q.hand.R.copy(R)));
-    q.mesh.worldToLocal(root.localToWorld(q.hand.L.copy(L)));
-    shape(q, rumple, up * 0.55, hold, !shaking);
+    both(goal, spot3, hands, shaking ? 0.6 : 0.05, shaking ? null : PALM_DOWN);
+    // The cloth goes where his palms are.
+    root.updateWorldMatrix(true, true);
+    q.mesh.worldToLocal(face('R', q.hand.R));
+    q.mesh.worldToLocal(face('L', q.hand.L));
+    const hold = shaking ? weight * ramp(t, 0.75, 1) * (1 - ramp(t, end - 1.3, end - 0.9)) : 0;
+    shape(q, rumple, up * 0.55, hold, false);
     prop.group.userData.off = [null];
   }
   // Every frame, chore or not: left alone the quilt lies flat, and nothing outlives its furniture.
