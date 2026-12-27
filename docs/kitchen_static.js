@@ -58,7 +58,7 @@ function settleBrewSet(entry) {
  // The merged cone is expressed in counter coordinates. Move the complete
  // filter assembly onto the dry landing used by the brew animation.
  cone.position.copy(entry.coneHome);
- if(brewed){cone.position.y-=13.4;cone.position.z+=15;}
+ if(brewed){cone.position.x+=12;cone.position.y-=13.4;cone.position.z-=19;}
  entry.wet.deref().visible=brewed;
  entry.remaining.deref().visible=brewed;
  return true;
@@ -69,8 +69,9 @@ export function registerBrewCup(mesh){
  const corner=mesh.parent?.parent,cone=corner?.getObjectByName('brew-cone'),beaker=corner?.getObjectByName('brew-beaker');
  if(cone&&beaker){
   const wet=mesh.clone(),remaining=mesh.clone();
-  wet.name='parked-wet-filter';wet.position.set(-12,21,-3);wet.scale.set(1,1.2,1);
-  remaining.name='parked-beaker-coffee';remaining.position.set(-12,5,-3);remaining.scale.set(1,4.5,1);
+  wet.material=wet.material.clone();wet.material.color.set(0x51301b);
+  wet.name='parked-wet-filter';wet.position.set(-12,20.5,-3);wet.scale.set(3.9/3.8,1.2,3.9/3.8);
+  remaining.name='parked-beaker-coffee';remaining.position.set(-12,3.925,-3);remaining.scale.set(3.75/3.8,2.55,3.75/3.8);
   wet.visible=remaining.visible=false;cone.add(wet);beaker.add(remaining);
   brewSets.add({cone:new WeakRef(cone),beaker:new WeakRef(beaker),coneHome:cone.position.clone(),wet:new WeakRef(wet),remaining:new WeakRef(remaining)});
  }

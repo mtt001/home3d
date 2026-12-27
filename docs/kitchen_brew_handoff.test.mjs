@@ -96,8 +96,12 @@ for(const [part,park] of parts){
    const times=[[0,1],[0,0],[8,0],[18,0],[30,0],[39,0],[44,0]];
    if(part==='kettle')times.push([44,1]);
    for(const [t,w] of times){
-    f.sample(t,w);const d=mismatch(moving,parked);
-    const gap=d.cm<=1.5?surfaceGap(moving.children[0],parked):null;
+    f.sample(t,w);
+    const target=part==='cone'&&t>=39?parked.clone(true):parked;
+    if(target!==parked){f.corner.add(target);target.position.add(new T.Vector3(12,-13.4,-19));}
+    const d=mismatch(moving,target);
+    const gap=d.cm<=1.5?surfaceGap(moving.children[0],target):null;
+    if(target!==parked)f.corner.remove(target);
     if(d.cm>1.5||gap>1.5)failures.push({part,t,weight:w,vertexGapCm:gap,...d});
    }
    assert.equal(failures.length,0,JSON.stringify(failures));
@@ -134,4 +138,36 @@ test('served set and mug visibility survive the morning handoff',()=>{
   setBrewMugTaken(false);
   assert.equal(visible(mug),true);assert.equal(visible(fill),true);
  }finally{setBrewMugTaken(false);setKitchenActivity(null);setBrewServed(0);}
+});
+test('served filter lands on plate and retains matching fluid through handoff',()=>{
+ const f=fixture();
+ try{
+  const cone=f.find(f.corner,'brew-cone'),beaker=f.find(f.corner,'brew-beaker');
+  const home=bounds(cone),shift=new T.Vector3(12,-13.4,-19).applyAxisAngle(new T.Vector3(0,1,0),f.corner.rotation.y);
+  setKitchenActivity('brew');setBrewServed(.5);setKitchenActivity('coffee');
+  assert.equal(visible(f.find(f.corner,'parked-wet-filter')),false,'early cancel is not served');
+  setKitchenActivity('brew');f.sample(41.5);
+  setBrewServed(1);setKitchenActivity('coffee');
+  const landed=bounds(cone);
+  assert.ok(landed.min.distanceTo(home.min.clone().add(shift))<.1,'filter must land on the dry plate');
+  const fluid=f.find(f.corner,'parked-beaker-coffee');
+  const wet=f.find(f.corner,'parked-wet-filter');
+  for(const t of [41.5,42,43,44]){
+   f.sample(t);
+   const moving=f.find(f.base,'life-brew-beaker');
+   const liquid=moving.children.find(o=>o.isMesh&&o.geometry.type==='CylinderGeometry'&&o.material.color.getHex()===0x442414);
+   assert.ok(liquid,'animated beaker fluid');
+   const coneMoving=f.find(f.base,'life-brew-cone');
+   const grounds=coneMoving.children.find(o=>o.isMesh&&o.material.color.getHex()===0x51301b);
+   assert.ok(grounds&&visible(grounds),'wet grounds at '+t);
+   assert.ok(mismatch(grounds,wet).cm<1.5,'wet grounds mismatch at '+t);
+   assert.ok(visible(liquid),'fluid remains visible at '+t);
+   assert.ok(Math.abs(bounds(liquid).getSize(new T.Vector3()).y-2.55)<.01,'remaining level at '+t);
+   if(t===44){
+    const d=mismatch(liquid,fluid);
+    assert.ok(d.cm<1.5,'fluid mismatch at '+t+' '+JSON.stringify(d));
+   }
+  }
+  setKitchenActivity('coffee');assert.equal(visible(fluid),true);
+ }finally{setKitchenActivity(null);setBrewServed(0);}
 });
