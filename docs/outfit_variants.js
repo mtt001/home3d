@@ -140,14 +140,19 @@ export function makeWardrobe(root){
       // Ring 14 closes the edge of the sleeve onto the arm; it moves with the hem, so copy its weights.
       resize(s,14,arm*1.12,hem.centre);
       cloth(14,top,.6);
-      for(const [r,k] of [[15,1.1],[16,1.06],[17,1.01],[18,1],[19,1],[20,.98]])resize(s,r,arm*k);
+      for(const [r,k] of [[16,1.06],[17,1.01],[18,1],[19,1],[20,.98]])resize(s,r,arm*k);
+      // Ring 15 is the skin side of the same edge as the cloth lip.
+      // Separate vertices keep the two colours from interpolating down the arm.
+      const pos=touch(s,'position');
+      for(let j=0;j<SIDES;j++)for(let k=0;k<3;k++)
+        pos[3*(s.from+15*SIDES+j)+k]=pos[3*(s.from+14*SIDES+j)+k];
       // The turned-in edge shares the outer ring's motion. Without this,
       // the forearm pulls the inner lip away when the elbow bends.
       for(const name of ['skinIndex','skinWeight']){
         const a=touch(s,name),src=s.data[name];
         if(!a||!src)continue;
-        for(let j=0;j<SIDES;j++)for(let k=0;k<4;k++)
-          a[4*(s.from+14*SIDES+j)+k]=src[4*(13*SIDES+j)+k];
+        for(let r=14;r<=15;r++)for(let j=0;j<SIDES;j++)for(let k=0;k<4;k++)
+          a[4*(s.from+r*SIDES+j)+k]=src[4*(13*SIDES+j)+k];
       }
       for(let r=15;r<=20;r++){each(r,i=>paint(s,i,skin));region(s,r,0);}
       relight(s,9,21);

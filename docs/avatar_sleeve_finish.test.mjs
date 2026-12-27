@@ -43,6 +43,28 @@ test('short sleeve turned edge follows its outer hem and remains cloth', {skip},
   }
 });
 
+test('bare arm colour reaches the separate skin side of the short hem', {skip}, async()=>{
+  const {avatar}=await load(),mesh=avatar.root.getObjectByName('outfit-baked');
+  const a=mesh.geometry.attributes;
+  for(const look of ['home','sport']){
+    avatar.setOutfit(look);
+    for(const s of mesh.userData.parts.filter(p=>/continuous-sleeve/.test(p.name))){
+      const at=(r,j)=>s.vertexStart+r*18+j;
+      const skin=[0,1,2].map(k=>Array.from({length:18},(_,j)=>a.color.getComponent(at(23,j),k)/18).reduce((x,y)=>x+y,0));
+      for(let j=0;j<18;j++){
+        const lip=at(14,j),bare=at(15,j);
+        for(let k=0;k<3;k++){
+          assert.ok(Math.abs(a.position.getComponent(lip,k)-a.position.getComponent(bare,k))<1e-6,
+            `${look} ${s.name} split edge ${j}`);
+          for(let r=15;r<=20;r++)
+            assert.ok(Math.abs(a.color.getComponent(at(r,j),k)-skin[k])<1e-6,
+              `${look} ${s.name} cloth colour on skin ring ${r}, vertex ${j}`);
+        }
+      }
+    }
+  }
+});
+
 test('the underarm yoke follows a forward reach before the sleeve turns', {skip}, async()=>{
   const rig=await load(),{avatar,THREE:T}=rig,probe=shirtProbe(rig);
   const mesh=avatar.root.getObjectByName('outfit-baked'),a=mesh.geometry.attributes;
