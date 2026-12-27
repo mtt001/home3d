@@ -1,7 +1,12 @@
 // Browser-side household audit. Use the live FPV, dog and command-plan state
 // machines at 60 Hz. A real yield on every step lets lazy modules finish loading.
-export async function runHomeJumps(D, {commands=[],frames=1800,onFrame=()=>{},stop=()=>false}={}) {
-  const {THREE:T,fpv,renderer}=D, wait=ms=>new Promise(r=>setTimeout(r,ms));
+export async function runHomeJumps(D, {commands=[],frames=1800,drawDogs=false,onFrame=()=>{},stop=()=>false}={}) {
+  const {THREE:T,fpv,renderer}=D;
+  // Yield through a message task after the real delay. This keeps nested
+  // browser timers from accumulating their four-millisecond minimum.
+  const channel=new MessageChannel();let resume;
+  channel.port1.onmessage=()=>resume?.();
+  const wait=ms=>new Promise(r=>{resume=r;setTimeout(()=>channel.port2.postMessage(0),ms);});
   renderer.setAnimationLoop(null);
   const render=renderer.render.bind(renderer);renderer.render=()=>{};
   const dateNow=Date.now, epoch=dateNow();let f=0,commandIndex=0,gesture=null;
@@ -12,27 +17,45 @@ export async function runHomeJumps(D, {commands=[],frames=1800,onFrame=()=>{},st
     fpv.setActive(false);fpv.setActive(true,{avatar:true,cinema:true});
     const tick=()=>{
       D.brain?.()?.update?.(1/60);
+      if(drawDogs)for(const p of D.brain?.()?.poses||[]){
+        const rig=D.groups.get(p.id),update=D.dogRigs.get(p.id);
+        if(!rig||!update)continue;
+        rig.position.y=p.elevation||0;rig.userData.airborne=!!p.airborne;
+        const target=D.fpv.displayPoint??p;
+        update(1/60,{...p,x:p.x-D.cx,y:p.y-D.cy,rigOrigin:{x:D.cx,y:D.cy},
+          viewTarget:{x:target.x-D.cx,z:target.y-D.cy,y:145}});
+      }
+      D.care?.()?.tick?.(1/60);
       fpv.update(1/60);
-      D.care?.()?.tick?.(1/60);D.care?.()?.render?.();
+      D.care?.()?.render?.();
       if(f%12===0)globalThis.__plans?.tick?.();
     };
     for(let i=0;i<240&&!fpv.avatarRoot.visible;i++){tick();f++;await wait(30);}
     if(!fpv.avatarRoot.visible)throw Error('Avatar did not load');
     const bones={};fpv.avatarRoot.traverse(o=>{if(o.isBone)bones[o.name.toLowerCase()]=o;});
+    const tracked=new Set(),chain=[];
+    const include=o=>{if(!o||tracked.has(o))return;include(o.parent);tracked.add(o);chain.push(o);};
+    for(const n of ['hips','upperlegr','upperlegl','palml','palmr','footl','footr'])include(bones[n]);
     const V=()=>new T.Vector3(),at=n=>{
       if(!bones[n])throw Error('Missing bone '+n);
+      bones[n].updateWorldMatrix(true,false);
       return new T.Vector3().setFromMatrixPosition(bones[n].matrixWorld);
     };
     const sample=()=>{
-      fpv.avatarRoot.updateMatrixWorld(true);
-      const side=at('upperlegr').sub(at('upperlegl')).setY(0).normalize();
-      return {body:at('hips'),side,hands:[at('palml'),at('palmr')],feet:[at('footl'),at('footr')],
-        activity:fpv.ownerActivity?.id||'-',t:fpv.ownerActivity?.t??0,
+      for(const o of chain)o.updateWorldMatrix(false,false);
+      const read=n=>new T.Vector3().setFromMatrixPosition(bones[n].matrixWorld);
+      const side=read('upperlegr').sub(read('upperlegl')).setY(0).normalize();
+      const activity=fpv.ownerActivity;
+      return {body:read('hips'),side,hands:[read('palml'),read('palmr')],feet:[read('footl'),read('footr')],
+        activity:activity?.id||'-',t:activity?.t??0,
         phase:D.care?.()?.carry?.phase||gesture?.phase||'-',bend:gesture?.bend||0,
         scene:fpv.ownerScene||'-',bones,at};
     };
     for(let i=0;i<60;i++){f++;tick();await wait(3);}
-    const send=text=>{if(!globalThis.__heard)throw Error('Command handler unavailable');globalThis.__heard(text);};
+    const send=text=>{
+      if(!globalThis.__heard)throw Error('Command handler unavailable');
+      globalThis.__jumpTicket=null;globalThis.__heard(text);
+    };
     if(commands.length)send(commands[commandIndex++]);
     let prev=sample(),jumps=[],peaks=[0,0,0],events=[],seen=new Set();
     for(let i=0;i<frames;i++){
@@ -49,10 +72,11 @@ export async function runHomeJumps(D, {commands=[],frames=1800,onFrame=()=>{},st
         next:()=>{if(commandIndex<commands.length)send(commands[commandIndex++]);}};
       onFrame(ctx);
       if(stop(ctx))break;
-      prev=cur;await wait(3);
+      prev=cur;await wait(2);
     }
     return {commands,peaks:peaks.map(x=>+x.toFixed(2)),seen:[...seen],events,jumps};
   } finally {
+    channel.port1.close();channel.port2.close();
     Date.now=dateNow;fpv.setPlayActor=setActor;renderer.render=render;
   }
 }
