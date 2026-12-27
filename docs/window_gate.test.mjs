@@ -170,3 +170,10 @@ test('the chairs wait for him however slowly he leaves the window',{skip},()=>{
  const out=exit.at(-1);w.fpv.placeOwner({x:out.x-200,y:out.y+200,yaw:0});w.step(4);
  assert.ok(Math.hypot(g.position.x-aside.x,g.position.z-aside.z)>5||w.lean.busy===false&&g.visible,'and they do come back');
 });
+
+test('sitting down after the window, he does not keep the chair out of its place',{skip},()=>{
+ const w=world();const g=w.groups.get('客廳-1'),home={x:g.position.x,z:g.position.z};
+ w.lean.start(false);w.step(16);assert.ok(Math.hypot(g.position.x-home.x,g.position.z-home.z)>5);
+ w.lean.cancel();w.fpv.seated=true;w.step(4);
+ assert.ok(Math.hypot(g.position.x-home.x,g.position.z-home.z)<.1);
+});
