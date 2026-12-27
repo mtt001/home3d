@@ -1200,7 +1200,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       !events.dogViewEnabled()&&!guide.isGuiding&&
       workout.phase==='off'&&!leashesEnabled&&!host.dataset.dogToys&&!cardboard?.isActive()&&!length&&!turn&&
       (held||route.length||autoNavigate||rising||playActor?.gesture?'wait':true),route.length>0);
-    // Laid for the meal from his arrival at the counter, the frame of the cut, until he has left the kitchen.
+    // Laid from the frame of the cut until he has left the kitchen.
     const doing=life.activity?.id;
     laid=doing==='bowls'||laid&&doing!=='brew'&&roomAt(point.x,point.y)==='廚房';
     setMealSet(laid);

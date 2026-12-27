@@ -170,9 +170,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   function serve(){
     const next=begin('feed',{fromKitchen:true});
     if(!next)return false;
-    // A step back and to his right first: he turns that way, and the dishes stay clear of the fridge.
+    // A step back and right first, so the dishes clear the fridge as he turns.
     const from=current.end,a=current.yaw;
-    // In place: the walk already holds this array.
+    // In place: the walk holds this array.
     if(next.path?.length)next.path.splice(0,next.path.length,
       {x:from.x+10*Math.cos(a)-22*Math.sin(a),y:from.y+10*Math.sin(a)+22*Math.cos(a)},...next.path.filter(q=>distance(q,from)>45));
     const row=asked??pick();
@@ -196,8 +196,6 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     const own=replay===null&&wander?.row;
     const raw=own||select(time());
     const row=selectRow===storyAt?morning.select(raw,time()):raw;
-    // A meal is made at the counter first, in the day's film too.
-    if(choreograph&&replay!==null&&row[1]==='feed')return [row[0],'bowls',...row.slice(2)];
     if(replay!==null||selectRow!==storyAt)return row;
     // A chore already done today, or washing in the rain: he does not set out on it.
     const chore=once(row);
@@ -434,7 +432,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         if(!asked&&selectRow===storyAt)
           morning.complete(current.id,elapsed,select(time()),time());
         const row=asked?null:pick();
-        if(choreograph&&replay===null&&current.id==='bowls'&&elapsed>=MEAL_SECONDS&&serve())return;
+        if(choreograph&&current.id==='bowls'&&elapsed>=MEAL_SECONDS&&serve())return;
         if(elapsed>long&&(row?.[1]===current.id&&(row.asked||HOUSE[current.id]?.once)||asked&&HOUSE[current.id]?.once))
           did.add(choreKey(row??asked));
         if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then on to the next one below
