@@ -34,7 +34,8 @@ test('avatar contact motion and interrupted exits', async()=>{
   for(let i=0;i<30;i++)avatar.update({...opts,life:null});
   const life={...spot,id:'juice',choreography:true},prev={};
   function step(t,run){
-   avatar.update({...opts,life});hands.update(life,1/60,false);
+   avatar.update({...opts,life});hands.update(life,1/60,false,avatar.root.userData.juiceThumb);
+   avatar.root.userData.juicePost?.(life);
    avatar.root.updateMatrixWorld(true);
    for(const side of ['L','R']){
     const b=bone('palm'+side.toLowerCase()),p=b.getWorldPosition(new T.Vector3()),q=b.getWorldQuaternion(new T.Quaternion());

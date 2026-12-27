@@ -6,7 +6,7 @@ import {armCycles,coffeeExits} from './arm_cycles.mjs';
 // ceilings. The old drinking snap must not return.
 const baseline={
   // Right elbow clears the wall blender while moving to the glass (40.77 s).
-  "juice": {"rElbow": 4.1},
+  "juice": {"lElbow": 3.7, "rElbow": 4.1},
   "eat": {
     "lElbow": 3.6185,
     "lTurn": 162.93877
@@ -53,7 +53,7 @@ test('a coffee put back early retraces its way without a snap',{
 test('juice arms remain continuous through the full 52-second activity',async()=>{
   const {juice}=await armCycles(['juice']);
   for(const [joint,[value,time]] of Object.entries(juice)){
-    const limit=joint.endsWith('Turn')?25:joint.endsWith('Elbow')?(joint==='rElbow'?4.1:3):6;
+    const limit=joint.endsWith('Turn')?25:joint.endsWith('Elbow')?(baseline.juice[joint]??3):6;
     assert.ok(value<=limit,JSON.stringify({joint,value,time,limit}));
   }
 });

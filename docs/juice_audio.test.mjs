@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {unlockJuiceAudio,juiceMotor} from './juice_audio.js';
 import {setClock} from './jrt_voice.js';
+
+test('the activity button and typed submit unlock within their gesture handlers',()=>{
+ const source=readFileSync(new URL('./nl_command.js',import.meta.url),'utf8');
+ assert.match(source,/installActivities\(ctx,dock,text=>\{[\s\S]*?steps\.some\(s=>s\.kind==='juice'\)\)unlockJuiceAudio\(\);[\s\S]*?plans\.go/);
+ assert.match(source,/panel\.onsubmit=e=>\{[\s\S]*?果汁[\s\S]*?unlockJuiceAudio\(\);/);
+});
 
 test('a user gesture resumes audio before the motor starts, respecting mute and quiet hours',async()=>{
  let enabled=true,created=0,resumed=0,tones=0;

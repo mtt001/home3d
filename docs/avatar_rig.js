@@ -2662,7 +2662,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const limitDigits = (!life && !play) || !!play || life?.id === 'phone';
     playPose?.arms.settleFingers(dtStep, travel.cut, limitDigits);
     lifePose?.fitThumb();
-    sculptedHands?.update(life,dtStep,travel.cut);
+    sculptedHands?.update(life,dtStep,travel.cut,root.userData.juiceThumb);
+    if(life?.id==='juice')root.userData.juicePost?.(life);
     steady(wasVisible, smoothDt);
     // Releasing can cross an IK pole: limit the turn per frame.
     if(gait?.parts){

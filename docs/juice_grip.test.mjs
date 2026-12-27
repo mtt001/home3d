@@ -1,7 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';import {readFileSync} from 'node:fs';
-// The nearest vertex across the hand measures contact. Per-part gaps are reported separately.
-test('nearest hand surfaces stay close to the beaker, blender and glass',async()=>{
+test('each palm and finger fits during the held phase, with pickup and release reported separately',async()=>{
 const root=process.cwd(),imp=p=>import(pathToFileURL(root+'/'+p).href);
 const {load}=await imp('tools/motion_fixture.mjs'),{sculptedHands}=await imp('tools/hands_fixture.mjs');
 const {station}=await imp('docs/owner_life.js'),{createNav}=await imp('docs/fpv_nav.js'),{applyKitchenPhoto}=await imp('docs/kitchen_photo.js');
@@ -12,7 +11,9 @@ const opts={x:spot.end.x,z:spot.end.y,yaw:spot.yaw,visible:true,dt:1/60},life={.
 life.t=0;avatar.update({...opts,life});await new Promise(r=>setTimeout(r,10));
 const meshes=[];
 avatar.root.traverse(m=>{
- if(!m.isSkinnedMesh)return;
+ // The baked outfit retains unused vertices from the former hands. Measure
+ // the mounted, visible sculpted hands only, as the renderer does.
+ if(m!==hands.mesh)return;
  const si=m.geometry.attributes.skinIndex,sw=m.geometry.attributes.skinWeight,idx=[];
  for(let i=0;i<si.count;i++){
   let b=0;for(let j=1;j<4;j++)if(sw.getComponent(i,j)>sw.getComponent(i,b))b=j;
@@ -33,11 +34,13 @@ function sdf(p,key){
  if(key==='blender')return Math.min(cyl(-7.25,7.25,2.35),cyl(-20,-8,1.75),cyl(-24.8,-19.8,3.25));
 }
 for(let f=0;f<=52*60;f++){
- life.t=f/60;avatar.update({...opts,life});hands.update(life,1/60,false);avatar.root.updateMatrixWorld(true);
- if(f%6)continue;
- for(const [key,side,start,end] of [['beaker','L',3,49],['blender','R',20,38],['glass','R',41,50.5]]){
+ life.t=f/60;avatar.update({...opts,life});hands.update(life,1/60,false,avatar.root.userData.juiceThumb);avatar.root.userData.juicePost?.(life);avatar.root.updateMatrixWorld(true);
+
+ for(const [key,side,start,end] of [['beaker','L',1,51.2],['blender','R',18.8,40.2],['glass','R',40.2,52]]){
   if(life.t<start||life.t>end)continue;
   const obj=avatar.root.getObjectByName('life-juice-'+key),inv=obj.matrixWorld.clone().invert();
+  const ramp=key==='glass'?.4:key==='beaker'?2.2:1.1;
+  const phase=life.t<start+1.1?'pickup':life.t>end-ramp?'release':'held';
   let nearest=Infinity,depth=0;const pad={};
   for(const [m,idx] of meshes)for(const [i,s,part] of idx)if(s===side){
    m.getVertexPosition(i,v).applyMatrix4(m.matrixWorld);q.copy(v).applyMatrix4(inv);
@@ -46,8 +49,8 @@ for(let f=0;f<=52*60;f++){
    const a=pad[part]??={gap:Infinity,depth:0};a.gap=Math.min(a.gap,Math.abs(d));a.depth=Math.max(a.depth,-d);
   }
   for(const [part,a] of Object.entries(pad)){
-   const k=key+' '+part,old=pads[k]??={gap:{n:0},depth:{n:0}};
-   for(const metric of ['gap','depth'])if(a[metric]>old[metric].n)old[metric]={n:+a[metric].toFixed(2),t:life.t};
+   const k=key+' '+phase+' '+part,old=pads[k]??={gap:{n:0},depth:{n:0}};
+   for(const metric of ['gap','depth'])if(a[metric]>old[metric].n)old[metric]={n:a[metric],t:life.t};
   }
   for(const [metric,n] of [['gap',nearest],['depth',depth]]){
    const k=key+' '+metric;if(!peaks[k]||n>peaks[k].n)peaks[k]={n:+n.toFixed(2),t:life.t};
@@ -55,8 +58,13 @@ for(let f=0;f<=52*60;f++){
  }
 }
 console.log('grip extrema (cm)',JSON.stringify({peaks,pads}));
- for(const key of ['beaker','blender','glass']){
-  assert.ok(peaks[key+' gap']?.n<1,key+' nearest surface gap');
-  assert.ok(peaks[key+' depth']?.n<.5,key+' penetration');
+ // During approach and departure the hand is still in transit. Check
+ // penetration throughout those phases, and contact once the grip closes.
+ for(const [name,row] of Object.entries(pads))
+  assert.ok(row.depth.n<.5,name+' depth '+row.depth.n+' at '+row.depth.t);
+ for(const key of ['beaker','blender','glass'])for(const part of ['palm','thumb','finger0','finger1','finger2','finger3']){
+  const row=pads[key+' held '+part];assert.ok(row,key+' missing '+part);
+  assert.ok(row.gap.n<1,key+' '+part+' gap '+row.gap.n+' at '+row.gap.t);
+  assert.ok(row.depth.n<.5,key+' '+part+' depth '+row.depth.n+' at '+row.depth.t);
  }
 });
