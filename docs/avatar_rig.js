@@ -1,3 +1,4 @@
+import {setKitchenActivity} from './kitchen_static.js';
 import {deskBreak} from './life_desk_pause.js';
 import {returnLook} from './life_watch.js';
 import { readGround, onTread, downhill } from './avatar_slope.js';
@@ -2091,7 +2092,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       root.rotation.y=facing;
     }
     if (typeof visible === 'boolean') root.visible = visible && loaded;
-    if (!loaded || !root.visible) { petWrists.fill(null); resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
+    if (!loaded || !root.visible) { if(lifePose)setKitchenActivity(null); petWrists.fill(null); resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
 
     // Restore the unmodified heading even when yaw is omitted on subsequent frames.
     if (!Number.isFinite(yaw)) root.rotation.y = facing ?? 0;
@@ -2794,6 +2795,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   }
 
   function hide() {
+    if(lifePose)setKitchenActivity(null);
     petWrists.fill(null);
     lastPose = { ...lastPose, visible: false };
     root.visible = false;
