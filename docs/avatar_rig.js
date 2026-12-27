@@ -501,7 +501,22 @@ export function createArmReach({ THREE, root, parts }) {
     palm.updateWorldMatrix(true,false);
     return true;
   }
-  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, boundCarryWrist, settleFingers, aimThumb, shiftThumb };
+  function walkPalm(side, weight) {
+    const s=sides[side];
+    if(!s?.palm || !parts.thighL || !parts.thighR || weight<=0)return;
+    s.palm.getWorldQuaternion(qa);
+    axis.set(0,1,0).applyQuaternion(qa);
+    va.set(0,0,-1).applyQuaternion(qa);
+    parts.thighR.getWorldPosition(vb);
+    parts.thighL.getWorldPosition(vc);
+    vb.sub(vc).multiplyScalar(side==='L'?1:-1);
+    vb.addScaledVector(axis,-vb.dot(axis)).normalize();
+    const angle=Math.atan2(axis.dot(vc.crossVectors(va,vb)),va.dot(vb));
+    // A small wrist correction turns the palm towards the thigh.
+    const turn=clampNumber(angle,-Math.PI/9,Math.PI/9)*weight;
+    if(Math.abs(turn)>1e-5){keep(s.palm);s.palm.rotateY(turn);s.palm.updateMatrixWorld(true);}
+  }
+  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, boundCarryWrist, settleFingers, aimThumb, shiftThumb, walkPalm };
 }
 
 /**
@@ -2629,6 +2644,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const rest = stroll * (1-held) * (1-running);
         if (held || loose || rest) playPose.arms.grip(side, loose+(1-loose)*held, LEASH_FIST, roll,
           running*(.93+.065*leading)*(1-held) + .88*held, rest, .025*Math.sin(gaitState.clock*.93+i*.7) + .09*sideSwing, .324);
+        if (!held && !running) playPose.arms.walkPalm(side,stroll*gaitState.walkW);
       }
     }
     // Ground the animated feet after each moving or lowered pose.
