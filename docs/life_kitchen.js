@@ -25,6 +25,7 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     import('./kitchen_juice.js').then(m=>{activity=m.createJuice(T,{base,mesh,cup,box,root,head});});
     const update=(...args)=>activity?.(...args);
     for(const key of ['prepare','panGrip','spatulaGrip','refine'])update[key]=(...args)=>activity?.[key]?.(...args);
+    Object.defineProperty(update,'limitElbow',{get:()=>activity?.limitElbow});
     return update;
   }
   const coffee = coffeeProps(T, id, { base, left, right, box, cup, mesh, root });

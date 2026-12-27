@@ -70,7 +70,7 @@ export function station(id,items,nav,start,options={}){
       const a=item.angle||0,fx=-Math.sin(a),fy=-Math.cos(a),rx=fy,ry=-fx,side=item.w/2-38-FRIDGE_STAND.x;
       const at=k=>({x:item.x+fx*k+rx*side,y:item.y+fy*k+ry*side});
       goals=[at(item.d/2+43-FRIDGE_STAND.z)];focus=at(item.d/2);break;}
-    case 'juice': goals=[local(29,-item.d/2-13),local(26,-item.d/2-17),local(20,-item.d/2-23)];focus=local(20,4);break;
+    case 'juice': goals=[local(20,-item.d/2-13),local(17,-item.d/2-17),local(14,-item.d/2-23)];focus=local(20,4);break;
     case 'wash': goals=[local(0,-item.d/2-23)];break;
     case 'coffee':
       if(!options.fromBrew){goals=[local(0,-item.d/2-23)];break;}
@@ -113,7 +113,7 @@ export function station(id,items,nav,start,options={}){
       seat.panel={x:panel.x-end.x,z:panel.y-end.y,y:item.h+38,angle:item.angle||0};
     }
     const sink=id==='brew'&&byId('廚房-8');
-    return {id,...(id==='juice'?{lasts:52}:id==='brew'?{lasts:44}:id==='bowls'?{lasts:MEAL_SECONDS}:{}),...(sink?{kettleAnchor:{x:sink.x,y:sink.y,angle:sink.angle||0,h:sink.h}}:{}),itemId:item.id,anchor:{x:item.x,y:item.y,angle:item.angle||0},path:approach(nav,start,path,yaw,!!seat),seat,extra,yaw,end,focus,height:item.h};
+    return {id,...(id==='juice'?{lasts:52,coffeeAnchor:byId(CORNER_ID)}:id==='brew'?{lasts:44}:id==='bowls'?{lasts:MEAL_SECONDS}:{}),...(sink?{kettleAnchor:{x:sink.x,y:sink.y,angle:sink.angle||0,h:sink.h}}:{}),itemId:item.id,anchor:{x:item.x,y:item.y,angle:item.angle||0},path:approach(nav,start,path,yaw,!!seat),seat,extra,yaw,end,focus,height:item.h};
   }
   return null;
 }

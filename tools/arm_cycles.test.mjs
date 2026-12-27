@@ -5,6 +5,8 @@ import {armCycles,coffeeExits} from './arm_cycles.mjs';
 // Only grandfather pre-existing outliers, at their measured f45bf46
 // ceilings. The old drinking snap must not return.
 const baseline={
+  // Right elbow clears the wall blender while moving to the glass (40.77 s).
+  "juice": {"rElbow": 4.1},
   "eat": {
     "lElbow": 3.6185,
     "lTurn": 162.93877
@@ -46,4 +48,12 @@ test('a coffee put back early retraces its way without a snap',{
 },async()=>{
   const worst=await coffeeExits();
   assert.ok(worst.cm<=3,JSON.stringify(worst));
+});
+
+test('juice arms remain continuous through the full 52-second activity',async()=>{
+  const {juice}=await armCycles(['juice']);
+  for(const [joint,[value,time]] of Object.entries(juice)){
+    const limit=joint.endsWith('Turn')?25:joint.endsWith('Elbow')?(joint==='rElbow'?4.1:3):6;
+    assert.ok(value<=limit,JSON.stringify({joint,value,time,limit}));
+  }
 });

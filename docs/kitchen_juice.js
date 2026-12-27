@@ -2,8 +2,7 @@
 import {kitchenSink} from './kitchen_static.js';
 import {vesselGrip} from './life_grip.js';
 import {shaftGrip} from './life_tool_grip.js';
-import {jrtVoiceOn} from './room_rain_audio.js';
-import {quietHours} from './jrt_voice.js';
+import {juiceMotor as motor} from './juice_audio.js';
 import {STOW} from './life_brew_schedule.js';
 export const JUICE_SECONDS=52;
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -25,7 +24,7 @@ export function juicePlan(t){
   [37,[0,1,-2,0]],[39,[0,17,0,0]],[42,[-13,25,-8,1.9]],[44,[-13,25,-8,1.9]],
   [47,[0,17,0,0]],[49,B0]]);
  const blender=track(t,[[0,H0],[19.8,H0],[20.8,[29,52,25.3,0]],[22.1,[12,38,8,0]],
-  [23.2,[0,26,-2,0]],[29.7,[0,26,-2,0]],[31.2,[0,39,-2,0]],[32.7,[0,25,9,0]],
+  [23.2,[0,26,-2,0]],[29.7,[0,26,-2,0]],[31.2,[0,39,1,0]],[32.7,[0,25,9,0]],
   [34.7,[0,25,9,0]],[36.2,[12,43,15,0]],[37.7,[29,52,25.3,0]],[39.2,H0]]);
  const blend=span(t,23.2,29.9,.5);
  blender[0]+=blend*.85*Math.cos(t*4);blender[2]+=blend*.85*Math.sin(t*4);
@@ -41,22 +40,6 @@ export function juicePlan(t){
  return {t,beaker,blender,fruit,milk,glass,blend,rinse:span(t,32.2,35.4,.6),
   pieces:ease((t-9.2)/1.7),liquid:ease((t-23.7)/5),milkFill:ease((t-16)/1.4),
   poured:ease((t-42)/2),sipped:.16*ease((t-47)/.6)+.16*ease((t-49.2)/.6)};
-}
-// Short overlapping tones expire on their own if the scene stops or the tab is paused.
-let audio=null,until=0;
-function motor(on){
- const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;
- if(!on||!Audio||quietHours()||!jrtVoiceOn()||globalThis.document?.hidden)return;
- try{
-  audio??=new Audio();
-  if(audio.state==='suspended')audio.resume()?.catch?.(()=>{});
-  const t=audio.currentTime;if(t<until-.07)return;
-  const osc=audio.createOscillator(),gain=audio.createGain(),filter=audio.createBiquadFilter();
-  osc.type='sawtooth';osc.frequency.value=125;filter.type='lowpass';filter.frequency.value=420;
-  gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(.008,t+.035);
-  gain.gain.exponentialRampToValueAtTime(.0001,t+.16);
-  osc.connect(filter).connect(gain).connect(audio.destination);osc.start(t);osc.stop(t+.17);until=t+.17;
- }catch{}
 }
 export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
  const base=new T.Group();parent.add(base);
@@ -292,6 +275,31 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    corrections[side].add(delta);
    if(corrections[side].length()>12)corrections[side].setLength(12);
   }
+ };
+ // Rotate the elbow around the shoulder–wrist axis toward its previous position.
+ update.limitElbow=(S,E,axis,previous,angle,cap,moved)=>{
+  const prior=previous.sub(S),radial=E.clone().sub(S);
+  const u=radial.clone().addScaledVector(axis,-radial.dot(axis)).normalize();
+  const v=prior.addScaledVector(axis,-prior.dot(axis)).normalize();
+  const closest=Math.atan2(axis.dot(u.clone().cross(v)),u.dot(v));
+  const diff=Math.atan2(Math.sin(angle-closest),Math.cos(angle-closest));
+  let lo=0,hi=1;
+  for(let j=0;j<18;j++){const mid=(lo+hi)/2;if(moved(closest+diff*mid)<=cap)lo=mid;else hi=mid;}
+  return closest+diff*lo;
+ };
+ // Keep the forearm clear of the neighboring coffee equipment and dog bowls.
+ const coffeeItems=[[-12,-3,4.5,26],[13,2,5,32],[1,21,9,22],[14,-17,7,5],[4,-17,7,5]];
+ update.limitElbow.cost=(p,pose,r)=>{
+  const c=pose.coffeeAnchor;if(!c)return 0;
+  const a=c.angle||0,x=p.x+(pose.sceneOrigin?.x||0)-c.x,z=p.z+(pose.sceneOrigin?.z||0)-c.y;
+  if(Math.abs(x)>50||Math.abs(z)>50||p.y>c.h+38)return 0;
+  const u=x*Math.cos(a)+z*Math.sin(a),v=-x*Math.sin(a)+z*Math.cos(a),y=p.y-c.h;
+  let cost=0;
+  for(const [cx,cz,rad,h] of coffeeItems){
+   const d=Math.min(rad+r-Math.hypot(u-cx,v-cz),y+r, h+r-y);
+   if(d>0)cost+=d*d*2000;
+  }
+  return cost;
  };
  update.prepare=prepare;
  const grip=side=>{
