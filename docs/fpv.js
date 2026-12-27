@@ -1301,7 +1301,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     if(Number.isFinite(petFace)&&!walking&&!events.isSeated()){
       const from=petYaw??lastAvatarPoint?.yaw??yaw, gap=Math.atan2(Math.sin(petFace-from),Math.cos(petFace-from));
       petYaw=from+clamp(gap*(1-Math.exp(-8*dt)),-TURN_SPEED*dt,TURN_SPEED*dt);
-    }else petYaw=null;
+    }else{
+      // Done with her, he stays facing that way; swinging back at once threw his arms half a metre.
+      if(petYaw!==null&&!playActor?.gesture)stopHeading=petYaw;
+      petYaw=null;
+    }
     const bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw;
     lastAvatarPoint = {...point, yaw:events.avatarEnabled() ? bodyYaw : yaw};
     const steps = walking && !events.isSeated() ?

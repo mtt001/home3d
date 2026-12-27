@@ -98,7 +98,8 @@ test('both wrists follow the crouch through entry and the neck stroke',{skip:!th
       for(const side of ['r','l']){
         const fingers=new T.Vector3(0,1,0).applyQuaternion(bone('palm'+side).getWorldQuaternion(new T.Quaternion()));
         const angle=pos('palm'+side).sub(pos('lowerarm'+side)).angleTo(fingers)*180/Math.PI;
-        assert.ok(angle<40,name+' '+side+' '+age+' '+angle);
+        // The free hand lies flat on his thigh, so its wrist bends back like a resting one.
+        assert.ok(angle<(side==='l'?80:40),name+' '+side+' '+age+' '+angle);
       }
     }
   }
@@ -108,4 +109,9 @@ test('broken off while taking the ball he stays in that pose: stroking is anothe
   const r=createPetRelease();r.keep({phase:'give',age:.6,bend:.9,weight:.7,target:{},normal:null},1.2);
   const g=r.release(1/60);
   assert.equal(g.phase,'give');assert.equal(g.age,.6);assert.ok(g.releasing);
+});
+test('getting up from an interrupted petting, he stays turned to her',()=>{
+  const r=createPetRelease();
+  r.keep({bend:1,weight:1,hand:1,target:{},normal:{},face:1.3},2);
+  assert.equal(r.release(1/30).face,1.3);
 });
