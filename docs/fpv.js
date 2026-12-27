@@ -599,8 +599,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
   }});
   // The life seat uses the same stand button as a manually selected seat.
-  host.querySelector('.fpv-events .posture')?.addEventListener('click',e=>{
-    if(life.sitting){e.stopImmediatePropagation();life.cancel(true);}
+  // Listen on the host: the button does not exist yet when this runs.
+  host.addEventListener?.('click',e=>{
+    if(life.sitting&&e.target?.closest?.('.fpv-events .posture')){e.stopImmediatePropagation();life.cancel(true);}
   },true);
   let tvWalk, pendingOffer;
   // Down on one knee over a dog: he gets up before he goes to sit anywhere.
@@ -1894,7 +1895,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
     // Home from a walk he is at the front door, wherever he stood before it (dog_care.js).
     // Window travel is applied inside update so the normal walking clock sees each step.
-    syncOwner(p){if(active&&point)externalOwner={...p};},
+    syncOwner(p,exit=null){if(active&&point){externalOwner={...p};nav.exitTrail=exit;}},
     endOwnerSync(){
       externalHeading=null;externalOwner=null;
       ownerTurn={from:-avatar.root.rotation.y,to:yaw};

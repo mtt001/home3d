@@ -435,7 +435,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     return m ? {...f, angle: m.angle ?? f.angle, x: f.x + (m.dx || 0), y: f.y + (m.dy || 0)} : f;
   }
   const aside = new Map();
-  let chairK = 0, chairShown = 0;
+  let chairK = 0, chairShown = 0, clearing = 0, clearOf = null;
   function chairStep(dt) {
     chairK = Math.max(0, Math.min(1, chairK + (seq.busy ? 1 : -1) * dt / .9));
     const k = ramp(chairK);
@@ -527,7 +527,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     controls.autoRotate = false;
     if (!saved) saved = {};
     if (!walkingView) frameThirdPerson();
-    else { fpv.syncOwner(actor.position); lastPlaced = {...actor.position}; }   // walked away from here, the visit ends
+    else { fpv.syncOwner(actor.position, back); lastPlaced = {...actor.position}; }   // walked away from here, the visit ends
     sync();
   }
   function close() { if (seq.close()) sync(); }
@@ -535,7 +535,9 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     if (!seq.busy) return;
     fpv.endOwnerSync?.();
     task?.fail("窗邊動作中斷"); reopen=false; beside.end(true); leaveEye(); seq.cancel(); built.setSash(0); curtainSet(0); releaseDogs(); actor = null; fpv.setPlayActor(null);
-    composed=false; inShot=false; chairStep(1); chairVisibility(false); fpv.restoreOcclusion?.();
+    // Sent elsewhere from the window: the chairs come back once he is past them.
+    clearing = walkingView && fpv.active ? 6 : 0; clearOf = actor.back.at(-1);
+    composed=false; inShot=false; if (!clearing) chairStep(1); chairVisibility(false); fpv.restoreOcclusion?.();
     sync();
   }
   function sync() {
@@ -616,7 +618,11 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     if (ui.hidden !== hide) ui.hidden = hide;
     beside.tick(dt);
     if (!seq.busy) {
-      if (chairShown) chairStep(dt);
+      if (chairShown) {
+        const p = clearing > 0 && fpv.active && fpv.playOwner, s = p && planOf(spec.reachAt.along, spec.reachAt.inset);
+        if (p && Math.hypot(p.x - s.x, p.y - s.y) < Math.hypot(clearOf.x - s.x, clearOf.y - s.y) + 60) clearing -= dt;
+        else { clearing = 0; chairStep(dt); }
+      }
       else if(reopen){reopen=false;openWindow(task);}
       return;
     }
@@ -653,7 +659,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
       ownerYaw = actor.position.yaw;
     }
     if (walkingView) {
-      fpv.syncOwner(actor.position); lastPlaced={...actor.position};
+      fpv.syncOwner(actor.position, actor.back); lastPlaced={...actor.position};
     }
     built.setSash(s.sash * Math.sign(g.moving?.slide || -1));
     curtainSet(s.curtain);
