@@ -1533,8 +1533,9 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       // hip and gives a little as the dog pulls; alone in one hand it sits forward, the other arm quite free.
       const stroll = flat ? level : 0, one = carried ? carried[left ? 0 : 1] : 0, high = left ? 0 : shade;
       const pull = .05 * Math.sin(clock * 2.3) * Math.max(0, Math.sin(clock * .71));
-      const walkTarget = (1 - grip) * (-.04 + .50 * swing) + grip * (-.02 + .12 * swing + one * .04 + pull) + .25 * high;
-      const walkFlex = (1 - grip) * (.30 + .16 * Math.max(0, swing) - .05 * Math.max(0, -swing)) + grip * (.26 + .16 * one) + .9 * high;
+      const otherGrip = Array.isArray(hold) ? (hold[left ? 1 : 0] || 0) : 0;
+      const walkTarget = (1 - grip) * (-.04 + (.32 + .18 * otherGrip) * swing) + grip * (-.02 + .12 * swing + one * .04 + pull) + .25 * high;
+      const walkFlex = (1 - grip) * (.47 + .12 * Math.max(0, swing) - .05 * Math.max(0, -swing)) + grip * (.26 + .16 * one) + .9 * high;
       const lag = .045 * side * (flat
         ? Math.cos(TAU * phase) * gain : -brisk * level * Math.sin(TAU * phase));
       // Combine the shoulder's lateral adjustments before updating its subtree.
