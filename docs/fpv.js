@@ -754,8 +754,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     const sat=events.isSeated()&&{x:point.x,y:point.y,yaw};
     if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();   // up from the TV seat first
     events.manual();events.setCrouched(false);nav.refresh();
-    // Leaving the seat puts the walking point back where he stood before he sat down, maybe across the
-    // room, and he slid there. He gets up beside the seat instead, in front of it if there is room.
+    // Get up beside the seat before planning the next walk.
     if(sat){
       const back=point,open=(x,y)=>{   // open floor from which the rest of the flat can still be reached
         if(!nav.free(x,y))return false;
@@ -1445,19 +1444,14 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       }
       syncOccluders(poseChanged);
       const anchor=life.pose?{x:avatar.root.position.x+cx,y:avatar.root.position.z+cy}:point;
-      // In life mode clip the boom from where he really is: on the sofa he sits past his
-      // walking point, and a boom from there ended outside the wall. Look at him from the front.
       const lifeSeat=resting&&life.pose?{x:anchor.x+Math.sin(yaw)*60,y:anchor.y-Math.cos(yaw)*60}:null;
       const pose=offset=>followPose({point:anchor,yaw,seated:events.isSeated()||!!lifeSeat,safePoint:lifeSeat||safePoint,smartCamera,seatOffset:events.seatOffset(),
         orbit:{...orbit.state,yaw:orbit.state.yaw+offset},walls:smartCamera&&!events.isSeated()&&!lifeSeat?outerWalls:cameraWalls});
       markDogs(dogs);
       const {yaw:turned,pitch:raised,scale:zoomed,panX:slid=0,panY:lifted=0}=orbit.state;
       const hold=!!(turned||raised||slid||lifted)||zoomed!==1;
-      // A directed life shot eases the correction out rather than dropping it.
       const normal=smartCamera&&!seated
         ?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes,{boxes:lensGuard.boxes(),between,dogs:seenDogs,hold,off:!!life.pose&&!walking&&!route.length}):pose(0);   // a shot fading as he walks off is no reason to stay behind a wall
-      // Once the viewer orbits, pans or zooms, ease from the directed shots to a plain
-      // follow camera; ⟲ hands the camera back to the director (owner 12/22).
       const {yaw:lookYaw,pitch:lookPitch,scale:lookScale,panX:lookX=0,panY:lookY=0}=orbit.state;
       const steering=!!(lookYaw||lookPitch||lookX||lookY)||lookScale!==1;
       lifeLook=life.pose?clamp(lifeLook+(steering?1:-1)*Math.max(0,dt)*2.5,0,1):0;
@@ -1582,17 +1576,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         lensEye.copy(held.eye);lensAim.copy(held.aim);
         targets=undefined;family.reset();
       }else operator?.reset();
-      // Two-finger pan slides the camera sideways / up without turning it.
       const {panX=0,panY=0}=orbit.state;
       if(panX||panY){
         const fx=lensAim.x-lensEye.x,fz=lensAim.z-lensEye.z,len=Math.hypot(fx,fz)||1;
         const sx=-fz/len*panX,sz=fx/len*panX;
         lensEye.x+=sx;lensEye.z+=sz;lensEye.y+=panY;lensAim.x+=sx;lensAim.z+=sz;lensAim.y+=panY;
       }
-      // While the viewer's hand is on the view it follows at once; so do the workout and toy cameras.
       const orbitNow=turned+' '+raised+' '+zoomed+' '+slid+' '+lifted;
-      // Keep following as he puts down the remote or coffee. Holding the
-      // old shot until he was walking forced a reverse angle in one frame.
       const sceneId=life.pose?.id;
       const follow=sceneId==='pad'||sceneId==='desk'||sceneId==='wash'||life.scene==='tv'||(life.holding&&sceneId==='coffee');
       lensState.level=view.level&&!petView&&!family.on&&!chosen&&!(life.pose&&!walking&&!route.length)?OrbitGeometry.LEVEL:0;
@@ -1601,8 +1591,6 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(cutTo)lensState.cut=true;
       lensState.weight=petView?1:life.pose&&!steering&&!family.on&&!follow?life.pose.weight:0;
       if(filming)lensState.cut=true;   // already smooth: the glide only keeps track, to take over from here
-      // Start a new boom on standing up. The shot blend and final speed
-      // guard still ease from the previous eye, without a second long orbit.
       if(leavingFixedPose&&!seated&&!exState.active&&smartCamera&&!steering&&!hold)glide.reset();
       leavingFixedPose=seated||exState.active;
       if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);

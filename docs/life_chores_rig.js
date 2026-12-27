@@ -1,7 +1,4 @@
-// Home3D · The wash and the bedding (life_house.js stations). Loaded when a chore first starts
-// (life_house_rig.js). What is in his hands hangs from the house prop group and goes when he
-// stops; what he leaves behind (washing on the pole, the folded pile, the quilt) stays in the flat.
-// Cloth goes where his palms really are, so a hand never floats beside what it holds.
+// Home3D · Wash and bedding props follow the hands.
 import { stopAt } from './life_house.js';
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -589,26 +586,23 @@ export function houseChores(T, k) {
     q.pin();
     q.live = q.dirty = true;
     const end = shaking ? 10 : 8;
-    // Down to the quilt as he arrives, up again before he leaves it.
     const present = weight * ramp(t, 0.05, 0.9) * (1 - ramp(t, end - 0.9, end - 0.1));
     const hands = weight * ramp(t, 0.05, 0.9) * (1 - ramp(t, end - 1, end - 0.3));
-    // Shaking: down for the hem, up with it, two shakes, and down to lay it. Smoothing: down all the while.
     const deep = shaking ? 1 - ramp(t, 1.4, 2.3) + ramp(t, 7.2, 8.3) : 1;
-    // Everything that lifts it fades with the pose: stopped half way, it comes down flat.
     const up = shaking ? weight * (24 * (ramp(t, 2.3, 3) - ramp(t, 3.2, 3.9) + ramp(t, 4.3, 5) - ramp(t, 5.2, 5.9)) +
       12 * (ramp(t, 6, 6.5) - ramp(t, 6.7, 7.2))) : 0;
     const folded = shaking ? 1 - 0.4 * ramp(t, 3.2, 4.2) - 0.25 * ramp(t, 5.3, 6.4) : 0.35 - 0.23 * ramp(t, 1.4, 5.6);
     const rumple = FLAT + (folded - FLAT) * weight;
-    // Knees soft, one foot half a step ahead, the trunk forward; a floor bed takes him well down.
-    const step = ramp(t, 0, 0.7) * (1 - ramp(t, end - 0.7, end));
+    // Let the arriving foot land before he lifts the other into his stance.
+    // Lift, move, then lower it; reverse that sequence as he leaves.
+    const step = ramp(t, .55, .95) * (1 - ramp(t, end - .78, end - .4));
+    const lift = (a, b) => ramp(t, a, a + .12) * (1 - ramp(t, b - .12, b));
     stride[0][0] = 20 * step * weight;
-    stride[0][1] = weight * 4 * Math.sin(Math.PI * clamp(t < 1 ? t / 0.7 : (t - end + 0.7) / 0.7));
+    stride[0][1] = weight * 4 * (lift(.43, 1.07) + lift(end - .9, end - .28));
     arms.stoop?.((6 + (shaking ? 20 : 22) * deep) * present, stride, stride[0][0] / 2);
     k.turnBody(k.spine, FORWARD, -(0.6 + 0.28 * deep - 0.04 * up / 24) * present);
     k.turnBody(k.head, FORWARD, -(0.3 - 0.12 * deep) * present);
-    // Hand targets given on the quilt, then in his own frame.
     q.mesh.updateWorldMatrix(true, false);
-    // Two strokes outward over the cloth and back.
     const stroke = 13 * (0.5 - 0.5 * Math.cos((t - 1.2) / 2.2 * 2 * Math.PI)) * ramp(t, 1.1, 1.3) * (1 - ramp(t, 5.5, 5.7));
     for (let i = 0; i < 2; i++) {
       const out = i ? spot3 : goal, s = i ? -1 : 1;
