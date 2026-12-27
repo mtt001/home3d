@@ -113,7 +113,8 @@ export function station(id,items,nav,start,options={}){
       seat.panel={x:panel.x-end.x,z:panel.y-end.y,y:item.h+38,angle:item.angle||0};
     }
     const sink=id==='brew'&&byId('廚房-8');
-    return {id,...(id==='juice'?{lasts:52,coffeeAnchor:byId(CORNER_ID)}:id==='brew'?{lasts:44}:id==='bowls'?{lasts:MEAL_SECONDS}:{}),...(sink?{kettleAnchor:{x:sink.x,y:sink.y,angle:sink.angle||0,h:sink.h}}:{}),itemId:item.id,anchor:{x:item.x,y:item.y,angle:item.angle||0},path:approach(nav,start,path,yaw,!!seat),seat,extra,yaw,end,focus,height:item.h};
+    const fridge=id==='brew'&&byId('廚房-14');
+    return {id,...(id==='juice'?{lasts:52,coffeeAnchor:byId(CORNER_ID)}:id==='brew'?{lasts:44}:id==='bowls'?{lasts:MEAL_SECONDS}:{}),...(fridge?{fridgeAnchor:{x:fridge.x,y:fridge.y,angle:fridge.angle||0,w:fridge.w,d:fridge.d,h:fridge.h}}:{}),...(sink?{kettleAnchor:{x:sink.x,y:sink.y,angle:sink.angle||0,h:sink.h}}:{}),itemId:item.id,anchor:{x:item.x,y:item.y,angle:item.angle||0},path:approach(nav,start,path,yaw,!!seat),seat,extra,yaw,end,focus,height:item.h};
   }
   return null;
 }

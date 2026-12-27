@@ -86,6 +86,13 @@ export function armGuard(T,root,arms){
    const u=Math.max(0,Math.min(1,near.copy(point).sub(start).dot(line)/Math.max(.001,line.lengthSq())));
    return near.copy(start).addScaledVector(line,u).distanceTo(point);
   };
+  const fridgeCost=(p,r)=>{
+   const f=pose.fridgeAnchor;if(!f)return 0;
+   const c=Math.cos(f.angle),s=Math.sin(f.angle),x=p.x-f.x,z=p.z-f.y;
+   const d=Math.max(0,Math.min(f.w/2+r-Math.abs(x*c-z*s),
+    f.d/2+r-Math.abs(x*s+z*c),p.y+r,f.h+r-p.y));
+   return d*d*3000;
+  };
   const cost=angle=>{
    el.copy(E).sub(S).applyAxisAngle(axis,angle).add(S);
    let sum=0;
@@ -99,7 +106,11 @@ export function armGuard(T,root,arms){
     if(pose.id==='juice'){sum+=limit?.cost?.(p,pose,r)||0;sum+=limit?.cost?.(a.copy(S).lerp(el,u),pose,5)||0;}
     const dx=p.x-anchor.x,dz=p.z-anchor.y;
     // The fridge starts 19 cm to the side of the worktop's centre.
-    if(dx*n+dz*c>-45){const inFridge=over(dx*c-dz*n,14.5-r);sum+=inFridge*inFridge*(pose.id==='brew'?3000:16);}
+    if(dx*n+dz*c>-45){const inFridge=over(dx*c-dz*n,14.5-r);sum+=inFridge*inFridge*16;}
+    if(pose.fridgeAnchor){
+     sum+=fridgeCost(p,r);
+     sum+=fridgeCost(a.copy(S).lerp(el,u),5);
+    }
     local(a,p);
     if(a.y<-32||a.y>36||u>.85)continue;
     const d=Math.hypot(a.x/(18+r),(a.z-1.3)/(19+r));
@@ -109,7 +120,7 @@ export function armGuard(T,root,arms){
    // When lifting the filter, let the elbow descend under the wrist.
    if(pose.id==='brew'){
     const out=over(Math.abs(local(a,el).x),27);
-    sum+=out*out*80*span(pose.t,30,35.5,.75);
+    sum+=out*out*80*span(pose.t,30,33.8,.75);
    }
    if(W.y<S.y-8){const high=over(el.y,pose.id==='juice'?Math.min(S.y-14,W.y-2):S.y-14);sum+=high*high*(pose.id==='juice'?300:side==='R'&&pose.t<27?60:19);}
    const strain=over(bend(el.copy(E).sub(S).applyAxisAngle(axis,angle).add(S)),55);
@@ -248,11 +259,11 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     // Fetch a parked lid before setting it back on the jar.
     if(kind==='lid'&&lidHeld<.5){
      if(p.clock<4.45||p.clock>=11.5)continue;
-     const take=ease((pose.stow/STOW-.45)/.55);
+     const take=ease((pose.stow/STOW-.38)/.62);
      // Follow the moving rim as the jar returns to the counter.
      const top=[p.jar[0]-5.5*Math.sin(p.jar[3]),p.jar[1]+5.5*Math.cos(p.jar[3]),p.jar[2],p.jar[3],0];
      for(let i=0;i<5;i++)a[i]+=(top[i]-a[i])*take;
-     a[1]+=30*Math.sin(Math.PI*take);
+     a[1]+=24*Math.sin(Math.PI*take);
      a[2]-=14*Math.sin(Math.PI*take);
      continue;
     }
