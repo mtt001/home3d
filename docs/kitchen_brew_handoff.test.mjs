@@ -1,4 +1,4 @@
-import {STOW} from './life_brew_schedule.js';
+import {BREW_STOW as STOW} from './life_brew_schedule.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {station,fadeOut} from './owner_life.js';
-import {STOW} from './life_brew_schedule.js';
+import {BREW_STOW as STOW} from './life_brew_schedule.js';
 import {createNav} from './fpv_nav.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
 import {BREW_LENGTH,brewPlan} from './kitchen_brew.js';

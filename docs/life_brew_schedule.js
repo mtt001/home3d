@@ -41,6 +41,7 @@ export function createMorningBrew(store = globalThis.window?.localStorage) {
 
 // Stopped in the middle of the pour-over: first his hands carry what they hold back to its place (s).
 export const STOW = 1.5;
+export const BREW_STOW = 2.6;
 // The dogs' meal at the counter (s).
 export const MEAL_SECONDS = 38.6;   // the last 3 s: he takes up the two dishes
 // Then he carries them to the feeding place (`feed` with fromKitchen). Its clock starts late in the

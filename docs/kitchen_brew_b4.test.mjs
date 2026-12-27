@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {station,fadeOut,createLife,storyAt} from './owner_life.js';
-import {STOW} from './life_brew_schedule.js';
+import {BREW_STOW as STOW} from './life_brew_schedule.js';
 import {createWander} from './owner_wander.js';
 import {createNav} from './fpv_nav.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';

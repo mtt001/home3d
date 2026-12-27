@@ -1,9 +1,9 @@
 // The pour-over is a single sequence. All positions are in the counter's frame.
 // A prop stays on its surface until the hand has reached it and returns along
 // the same path before the hand withdraws.
-import { kitchenSink,setBrewServed,setBrewOnPlate } from './kitchen_static.js';
+import { kitchenSink,setBrewServed,setBrewOnPlate,GRINDER_X,GRINDER_Z } from './kitchen_static.js';
 import { shaftGrip } from './life_tool_grip.js';
-import { STOW } from './life_brew_schedule.js';
+import { BREW_STOW as STOW } from './life_brew_schedule.js';
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
 const span=(t,a,b,r=.8)=>ease((t-a)/r)*ease((b-t)/r);
@@ -17,8 +17,6 @@ const track=(t,keys)=>{
  return keys.at(-1)[1].slice();
 };
 export const BREW_LENGTH=44;
-export const GRINDER_X=-1.5;
-export const GRINDER_Z=5;
 // Positions are pivots at the base, except for the bean jar and dose cup,
 // whose pivots are at their centres. The final values are pitch and yaw.
 export function brewPlan(t){

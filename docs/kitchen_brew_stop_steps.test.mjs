@@ -5,7 +5,7 @@ import {load} from '../tools/motion_fixture.mjs';
 import {station,fadeOut} from './owner_life.js';
 import {createNav} from './fpv_nav.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
-import {STOW} from './life_brew_schedule.js';
+import {BREW_STOW as STOW} from './life_brew_schedule.js';
 
 test('the arm follows the returning lid continuously after stopping with the jar raised', {
  skip: !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE)
