@@ -59,11 +59,17 @@ export function houseRig(T, k) {
   const IN_PALM = { ahead: 4.87, off: 3.24 }, wrap = shaftGrip(T).frame;
   const GRIP_R = 2, CLEAR = 2.8;   // the motor hangs this much lower, clear of the hand on the handle
   const handle = v(), foot = v(), mine = v(), mineFoot = v(), tilt = Q(), low = v(), neck = v();
+  const stride = [0,[0,0]];
   function vacuum(prop, pose, weight) {
     const beat = vacuumBeat(pose), { stop, t } = stopAt(pose);
     const floor = -root.position.y, sweep = beat.sweep, turn = beat.turn * sweep;
     const taking = stop.kind === 'take', putting = stop.kind === 'put';
     const hands = weight * (taking ? smooth(t / 1) : putting ? 1 - smooth((t - 2.6) / 0.8) : 1);
+    const go = sweep * weight;
+    if (go) {
+      stride[0]=[10*(1+beat.push)*go,2.5*Math.abs(Math.cos((t-1.2)*2.6))*go];
+      arms.stoop?.(3 * go, stride);
+    }
     k.turnBody(k.spine, v(1, 0, 0), -(0.20 + 0.04 * beat.push) * sweep * weight);
     k.turnBody(k.spine, UP, -0.5 * turn * weight);
     turnY.setFromAxisAngle(UP, -turn);

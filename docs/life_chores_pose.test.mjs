@@ -142,3 +142,25 @@ test('taking in: what he has taken down lies over his left forearm', { skip }, a
     assert.ok(r.pieces[0].distanceTo(arm) < 16, `${r.n} ${r.t.toFixed(1)}: ${r.pieces[0].distanceTo(arm).toFixed(0)} cm off his arm`);
   }
 });
+
+test('vacuuming: a foot steps with the push while the other shoe stays put', { skip }, async () => {
+  const rows = [];
+  await play('vacuum', (frame) => {
+    const { stop, t, scene, T } = frame;
+    if (stop.kind !== 'sweep' || t < 1.6 || t > 6.4) return;
+    const b = body(frame), group = scene.getObjectByName('house-vacuum');
+    const at = (name) => group.getObjectByName(name).getWorldPosition(new T.Vector3());
+    rows.push({ at: stop.at, feet: b.feet, ahead: b.ahead, hand: b.hands[1], grip: at('vacuum-grip'), head: at('vacuum-head') });
+  });
+  for (const at of new Set(rows.map((r) => r.at))) {
+    const list = rows.filter((r) => r.at === at);
+    const along = (i) => list.map((r) => r.feet[i].dot(r.ahead));
+    const range = (values) => Math.max(...values) - Math.min(...values);
+    const step = range(along(0)), stay = Math.hypot(range(list.map((r) => r.feet[1].x)), range(list.map((r) => r.feet[1].z)));
+    assert.ok(step >= 15 && step <= 25, `the step: ${step.toFixed(1)} cm`);
+    assert.ok(stay < 1, `the other shoe slid ${stay.toFixed(1)} cm`);
+    assert.ok(range(list.map((r) => r.feet[1].y)) < 1, 'and stayed down');
+    assert.ok(Math.max(...list.map((r) => r.hand.distanceTo(r.grip))) < 9, 'right hand on the handle');
+    assert.ok(range(list.map((r) => r.head.y)) < 1, 'the brush on the floor');
+  }
+});
