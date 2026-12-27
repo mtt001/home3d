@@ -2,7 +2,7 @@
 // head and neck (head-local, so it rides along when she nods or leans) and only interpolated afterwards.
 export const PET_TIME=6.4;
 const clamp01=t=>Math.max(0,Math.min(1,t)),ramp=t=>{t=clamp01(t);return t*t*(3-2*t);};
-export const petHandWeight=age=>ramp((age-.45)/.7)*ramp((5.75-age)/.5);
+export const petHandWeight=age=>ramp((age-.45)/.7)*ramp((5.8-age)/.9);
 // [time, forward, up, his side]: directions from the middle of her skull. Each stroke ends in a short rest.
 const KEYS=[
   // brow, between the ears, down the back of the head
@@ -80,7 +80,7 @@ export function createPetStroke(T){
     normal.fromArray(dirs,i*3).lerp(dir.fromArray(dirs,i*3+3),u).normalize();
     target.fromArray(points,i*3).lerp(from.fromArray(points,i*3+3),u);
     head.localToWorld(target);normal.applyQuaternion(head.getWorldQuaternion(q));
-    const knead=ramp((age-3)/.25)*ramp((3.9-age)/.25)*lively*.5*Math.sin(age*14);
+    const knead=ramp((age-.2)/.65)*ramp((3.9-age)/.25)*lively*.5*Math.sin(age*14);
     target.addScaledVector(side.set(0,1,0).cross(normal).normalize(),knead);
     // She is reached from the side and from below, and left the same way; never down over her eyes.
     const away=Math.max(1-ramp((age-.6)/(FIRST-.6)),ramp((age-LAST)/.45));

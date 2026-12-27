@@ -572,7 +572,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       // The beckoning hand is let down again, never dropped in one frame.
       if(petting&&phase==='come'){waveAge+=dt;wave=Math.max(0,Math.min(1,wave+dt*(waveAge<1?3:-2.5)));}
       else wave=Math.max(0,wave-dt*2.2);
-      const weight=petting&&phase==='come'?ramp(wave):phase==='ready'?1:phase==='throw'?ramp(1-age/.55):
+      const weight=petting&&phase==='come'?ramp(wave):phase==='ready'?ramp(age/.45):phase==='throw'?ramp(1-age/.55):
         phase==='call'?ramp((3.6-age)/.4):bend;
       if(weight){
         const rig=groups.get(lead),node=pet?rig?.getObjectByName('head'):rig?.userData.fetchSocket;
@@ -583,12 +583,14 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         if(give&&target)taken.copy(target);
         else if(target&&pet&&game.knelt)target.lerpVectors(taken,target,ramp(age/.38));
         if(target&&pet&&rig){
-          hand=petHandWeight(age);
-          if(stroked!==lead&&age>.4){
+          // Already down since the ball, his hand need not wait for him: half a second sooner.
+          const t=game.knelt?age+.5*(1-ramp(age-1.5)):age;
+          hand=petHandWeight(t);
+          if(stroked!==lead){
             const arm=fpv.playHand?.parent?.parent;
             stroke.bake(rig,arm?.getWorldPosition(shoulder));stroked=lead;
           }
-          if(stroked===lead){target.copy(stroke.at(age,petAt,petUp,lead==='狗-1'?1:.55));normal=petUp;}
+          if(stroked===lead){target.copy(stroke.at(t,petAt,petUp,lead==='狗-1'?1:.55));normal=petUp;}
           else hand=0;
         }
         const taking=give?ramp((age-.25)/.6)*ramp((GIVE_TIME-age)/.35):weight;

@@ -24,9 +24,9 @@ export const PALM_FACE=[0,.2,-.075];
 const FINGER_PINCH=[0,.36,-.03],BALL_GRIP=[0,.24,0];
 // dog_play.js holds the ball 5.5 world units above BALL_GRIP; the catching hand meets it there.
 const BALL_ABOVE=5.5;
-// The contact frame sits above the fur, allowing for the curled finger pads.
+// The stroke path already runs a little over the skin (pet_stroke.js): the palm lies in the fur.
 export function petHandSurface(point, normal) {
-  return point.addScaledVector(normal, 3.7);
+  return point.addScaledVector(normal, .7);
 }
 
 /**
@@ -170,7 +170,7 @@ export function createPlayPose(T,root,parts,legs=null){
     if(petting){
       const hand=play.hand??bend,wave=play.wave||0;
       // Not beckoning: the reach weight alone brings the hand in, straight from where it hangs.
-      if(wave>hand)goal.lerp(target,hand/weight);else { goal.copy(target); if(play.normal)goal.y+=5.2*clamp01((target.y-40)/6); }
+      if(wave>hand)goal.lerp(target,hand/weight);else goal.copy(target);
     }else if(target&&bend){
       ta.copy(target);
       if(phase==='give')ta.y-=BALL_ABOVE;
@@ -251,7 +251,9 @@ export function createPlayPose(T,root,parts,legs=null){
     if(play.lean>0)leanOut(Math.min(1,play.lean));
     playPhasePet=play.phase==='pet'&&!play.normal;
     stroking=play.phase==='pet'&&!!play.normal;
-    petSupport=stroking?(play.knelt===false?1:1-ramp((play.normal.y-.55)/.4)):0;
+    // Down since the ball, the free hand lies on his thigh wherever the other strokes.
+    petSupport=stroking?(play.knelt!=null?1:1-ramp((play.normal.y-.55)/.4)):0;
+    settled=stroking?ramp((play.age??1)/.6):1;
     if(play.phase)dogPlay(play);
     for(const r of play.reaches||[]){
       if(count>=slots.length||!r?.target||!(r.weight>0))continue;
@@ -355,10 +357,12 @@ export function createPlayPose(T,root,parts,legs=null){
       // Move the shoulder in sync with the hips on a low hand-off.
       // A late corrective bend at the reach limit bobs the head abruptly.
       const receive=play.underhand&&!!legs?.kneel;
-      crouch(bend*depth,receive?.56*bend:play.phase==='give'?.22*bend:0,true,receive||petting?1:0,upright,play.phase==='give'?1:0);
-      if(play.phase==='give'&&play.target){
+      // Staying down after taking the ball, his hips and back come over to the stroke, not in one frame.
+      const taking=play.phase==='give'?1:play.knelt&&play.phase==='pet'?1-settled:0;
+      crouch(bend*depth,receive?.56*bend:.22*bend*taking,true,receive||petting?1:0,upright,taking);
+      if(taking&&play.target){
         const lateral=root.worldToLocal(ta.copy(play.target)).x;
-        arms.turn(parts.torso,q.setFromAxisAngle(up,-Math.max(-.10,Math.min(.10,lateral/180))*bend));
+        arms.turn(parts.torso,q.setFromAxisAngle(up,-Math.max(-.10,Math.min(.10,lateral/180))*bend*taking));
       }
       solve();
       // Still short of a low target: lean further over (at most ~25 degrees more).
@@ -402,7 +406,7 @@ export function createPlayPose(T,root,parts,legs=null){
   const opts={weight:1,hand:null,contact:null,elbowOut:0,relax:0};
   const wristQ=new T.Quaternion(),restQ=new T.Quaternion(),line=new T.Vector3(),digits=new T.Vector3(),restAt=new T.Vector3();
   const supportQ=new T.Quaternion(),supportGoal=new T.Vector3(),supportDir=new T.Vector3();
-  let stroking=false,petSupport=0,playPhasePet=false,unkneltPet=false;
+  let stroking=false,settled=1,petSupport=0,playPhasePet=false,unkneltPet=false;
   function limitRestWrist(limb,limit,weight){
     at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
     digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
@@ -427,8 +431,6 @@ export function createPlayPose(T,root,parts,legs=null){
           handFrame(supportQ,tb.sub(tc),tc.set(0,-1,0));
           // Not kneeling, the hand rests at the knee; higher up pushes the elbow out.
           legs.thighTop(0,supportGoal,giving?11:playPhasePet?5:10.2,unkneltPet?1:.8).addScaledVector(right,-2);
-          if(unkneltPet && s.side==='L')supportGoal.y+=2.5;
-
           if(!giving && legs.kneeling===-1){
             supportGoal.addScaledVector(right,-8);
             supportGoal.y+=4;
@@ -471,7 +473,8 @@ export function createPlayPose(T,root,parts,legs=null){
         tc.copy(right).multiplyScalar(-.32).addScaledVector(up,-1).addScaledVector(forward,-.18);
         opts.bend=tc;opts.bendWeight=.8;
       }else if(s.rest && stroking){
-        tc.copy(up).negate().addScaledVector(right,-.25);
+        // Just down from holding out for the ball, elbow and wrist go over to the stroke gently.
+        tc.copy(up).negate().addScaledVector(right,-.32+.07*settled).addScaledVector(forward,-.18*(1-settled));
         opts.bend=tc;opts.bendWeight=.8;
       }else{opts.bend=null;opts.bendWeight=0;}
       const fadeRange=playPhasePet||stroking?.15:.1;
@@ -516,7 +519,7 @@ export function createPlayPose(T,root,parts,legs=null){
           at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
           digits.set(0,1,0).applyQuaternion(s.hand);
           const angle=digits.angleTo(line);
-          const limit=s.thigh?s.limit:s.rest&&giving?Math.PI:s.rest&&stroking?.67:.5;
+          const limit=s.thigh?s.limit:s.rest&&giving?Math.PI:s.rest&&stroking?Math.PI-(Math.PI-.67)*settled:.5;
           if(angle<=limit)break;
           wristQ.setFromUnitVectors(digits,line);
           const blend=Math.min(1,s.weight/.02);
