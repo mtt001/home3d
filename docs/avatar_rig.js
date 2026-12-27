@@ -847,7 +847,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     solveLegs(w, 0, root.rotation.y);
   }
 
-  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low) {
+  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low, levelMix, pace) {
     const w = clampNumber(level + idle, 0, 1);
     if (w <= 0.001 || !legAxesReady) return;
     root.updateMatrixWorld(true);
@@ -874,6 +874,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     const total = Math.max(1e-6, level + idle);
     const flat = expressive && Number.isFinite(floor);
     const stepGain = clampNumber(cycleW / 128, .5, 1.15);
+    const briskWalk = clampNumber((pace-.98)/.13,0,1);
     if (tread?.feet && flat) { climbStairs(tread, w, unit, dt, clock); return; }
     climbHip = null; turnedRound = false;
     // Off the flights the floor is level again: what the shoes stood above it is left to the hand-over.
@@ -961,6 +962,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
           // On a slope the shoe swings through low: downhill the ground falls away from it anyway, and on a steep
           // climb a high swing is a march.
           walkY = heel + (walkY - heel) * (1 - .75 * downhill(slope?.g ?? 0)) * (1 - .6 * clampNumber(((slope?.g ?? 0) - .15) / .25, 0, 1));
+          if(!scene && !tread && !footing && !slope?.step) walkY = Math.max(heel, walkY + levelMix*(2*Math.sin(Math.PI*swing)**8 - briskWalk*Math.sin(Math.PI*swing)**2));
           // Carry ground velocity through both ends of the swing (C1).
           const swingArc = swing + SWING_AHEAD * Math.sin(Math.PI * swing ** 1.6) ** 2;
           // The foot gets going as soon as the toe is off, which folds the knee without lifting the foot high.
@@ -1069,7 +1071,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       l.target.set((level * walkX + idle * l.plant.x) / total, floorY + (level * walkY + idle * idleY) / total, (level * walkZ + idle * l.plant.z) / total);
       // The swing can touch down one frame before phase wraps. Keep that
       // first contact through the change of stride or heading at the corner.
-      const low = flat && !tread && !footing && !reset && (support || (settle && scene)) && l.target.y <= floorY + CONTACT_CM;
+      const low = flat && !tread && !footing && !reset && (support || (settle && scene)) && l.target.y <= floorY + CONTACT_CM + (!scene && !tread ? .5 : 0);
       if (low && l.grounded) {
         const dx = l.touch.x - l.target.x, dz = l.touch.z - l.target.z;
         const lock = Math.min(1, LOCK_CM / (Math.hypot(dx, dz) || 1));
@@ -1148,7 +1150,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const legLength = (leg[0].thighLen + leg[0].shinLen) * unit;
       const dip = (1 - Math.cos(2 * TAU * (phase + .013))) * .5;
       // Brisk walking (the longest step) dips a little deeper, or the pelvis was caught with a jolt at each landing.
-      const arc = hipsY - floor - (legLength + .33 - (.76 + 3.78 * stepGain ** 2 + 3 * clampNumber((stepGain - 1.12) / .03, 0, 1)) * dip);
+      const levelWalk = !scene && !tread && !footing && !slope?.step;
+      const arc = hipsY - floor - (legLength + .33 - (.76 + 3.78 * stepGain ** 2 + 3 * clampNumber((stepGain - 1.12) / .03, 0, 1)) * dip - (levelWalk ? (1.2+4*briskWalk)*levelMix*(1-dip) : 0));
       const blend=smooth01((level-.05)/.75);
       drop+=blend*.5*(arc-drop+Math.hypot(arc-drop,.77));
     // On a flight the hips ride the line of the stair: they do not sink after the shoe left behind (its heel
@@ -1469,7 +1472,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     rotate(parts.abdomen, Y, (0.095+.035*brisk) * legL * gain);
     rotate(parts.torso, Y, 0.05 * legL * gain);
     // The pelvis shifts over the stance leg (walking) and over the resting leg (standing), a couple of cm.
-    if (bodyBone) bodyBone.position.x += (flat ? .06 : .04) * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .11 * ease.side * loose : 0)) * idle * (tread ? 0 : 1);
+    if (bodyBone) bodyBone.position.x += (flat ? .06 + (!scene && !tread ? .04*Number(figureIdle) : 0) : .04) * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .11 * ease.side * loose : 0)) * idle * (tread ? 0 : 1);
     rotate(parts.abdomen, Z, -(flat ? .009 : .037) * sway * gain + 0.016 * shift * idle);
     rotate(parts.torso, Z, -(flat ? .004 : .012) * sway * gain + 0.014 * shift * idle);
     rotate(parts.abdomen, X, 0.12 * stairs * walk + 0.012 * breath * idle + .085*drive + .034*brisk*level + (flat ? .06 * level * (1 - downhill(slope?.g ?? 0)) - .085 * downhill(slope?.g ?? 0) * level + .03 * level * clampNumber(((slope?.g ?? 0) - .25) / .2, 0, 1) : 0));
@@ -1524,7 +1527,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const toeUp = (expressive ? .24 : .2) * bump(p, 0.25, 0.08) - 0.32 * bump(p, 0.8, 0.09);
       rotate(left ? parts.footL : parts.footR, X, -toeUp * gain);
     }
-    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low);
+    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low, Number(figureIdle), speed);
     // Arms: opposite to the legs. The leash hands keep a bent elbow and swing less.
     root.updateMatrixWorld(true);
     const armWeight = Math.min(1, walk + idle);
@@ -2663,6 +2666,13 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         // shells, whose soles sit below the ankle, make ground contact.
         // Seated with both shoes in the air (one step cut short by the next): nothing to stand on, leave his height.
         if(!floorSeatTransfer && !(sat?.on&&Math.min(...sat.footLift)>.05))normalized.position.y += ANKLE_Y - lowestFoot;
+        if(walkingNow && !life && !play && !treads && gaitState.stairsW < .01) {
+          // Match the rounded outsole, without moving the pelvis with it.
+          for(const [foot,point] of [[left,positions.left],[right,positions.right]]){
+            foot.getWorldPosition(point); point.y-=.4*figureBlend;
+            foot.position.copy(foot.parent.worldToLocal(point));
+          }
+        }
       }
     }
     if((flight||stairFeet.left.live||stairFeet.right.live)&&walkingNow&&normalized){

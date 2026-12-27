@@ -112,11 +112,12 @@ test('the dressed avatar keeps the supporting foot grounded on the first stride 
       else if(!anchor) anchor=pair[0];
       else {
         assert.ok(pair[0].distanceTo(anchor)<.5, id+' moved stance foot '+pair[0].distanceTo(anchor));
-        assert.ok(Math.abs(pair[0].y-DIMS.ankle)<.25);
-        lifted=Math.max(lifted,pair[1].y-DIMS.ankle);
+        // Walking aligns the drawn outsole 0.4 cm below the nominal ankle.
+        assert.ok(Math.abs(pair[0].y-(DIMS.ankle-.4))<.25);
+        lifted=Math.max(lifted,pair[1].y-(DIMS.ankle-.4));
       }
     }
-    assert.ok(length>=9 && lifted>1.3,id+' did not take a step');
+    assert.ok(length>=9 && lifted>1.3,`${id} travelled ${length.toFixed(2)} cm, lifted ${lifted.toFixed(2)} cm`);
   }
 });
 
