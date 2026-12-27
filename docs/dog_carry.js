@@ -7,8 +7,8 @@ import {command} from './command_feedback.js';
 import {quietHours} from './jrt_voice.js';
 
 export const IDS=['狗-1','狗-2'],NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
-export const HOLD={reach:30,half:13,chest:10,stand:32,lick:6.5};
-const KNEEL=1,RISE=1.2,LOWER=1.3,UP=.8,DROP=.5,FLOOR=15,BACK=22;
+export const HOLD={high:2,reach:30,half:13,chest:10,stand:32,lick:6.5};
+const KNEEL=1,RISE=1.2,LOWER=1.3,UP=.8,DROP=.57,FLOOR=15,BACK=22;
 const ramp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 const lerp=(a,b,k)=>a+(b-a)*k;
 const yawTo=(a,b)=>Math.atan2(b.x-a.x,a.y-b.y);   // fpv yaw: 0 faces -y
@@ -113,7 +113,7 @@ export function createCarry(ctx){
     broke=clock;
     if(dog.y>1&&b()?.ownsMove(token)){
       const q={x:dog.x,y:dog.z},p=ctx.free(q)?q:b().playPoint(q)||q;
-      drop={age:0,x:dog.x,y:dog.y,z:dog.z,to:p,token,id,heading:dog.heading};
+      drop={age:0,x:dog.x,y:dog.y,z:dog.z,to:p,token,id,heading:dog.heading,now:{x:dog.x,y:dog.y,z:dog.z,heading:dog.heading,pitch:0}};
       token=null;
     }
     finish('cancel',reason);
@@ -225,6 +225,7 @@ export function createCarry(ctx){
       if(!fpv.seated&&!fpv.ownerSettling&&age>.8){set('held');lap=0;}
     }else if(phase==='lower'){
       const u=age/LOWER;
+      from={x:front.x,z:front.y};
       bend=ramp(u);hands=1;k=1-ramp(u);state=u<.72?'down':'stand';
       dog.pitch=-.3*Math.sin(Math.PI*Math.max(0,Math.min(1,(u-.25)/.75)));
       if(u>=1){dog.y=0;dog.pitch=0;dog.x=front.x;dog.z=front.y;set('release');}
@@ -252,10 +253,11 @@ export function createCarry(ctx){
     const lapK=ramp(lap);
     gesture.reaches.length=0;
     if(hands>0){
-      const high=here.h-10,y=carried&&phase!=='rise'?high:lerp(FLOOR,high,k);
+      // Against his chest, his forearms level under her; lower on the way to his lap.
+      const high=here.h+HOLD.high-12*lapK,y=carried&&phase!=='rise'?high:lerp(FLOOR,high,k);
       // Kneeling he reaches to her; held, to a place just before his chest.
       const onFloor=phase==='kneel'||phase==='abort'||phase==='release';
-      const c=onFloor?{x:dog.x,y:dog.z}:{x:lerp(front.x,here.x+here.f.x*17,k),y:lerp(front.y,here.y+here.f.y*17,k)};
+      const c=onFloor?{x:dog.x,y:dog.z}:{x:lerp(front.x,here.x+here.f.x*18.5,k),y:lerp(front.y,here.y+here.f.y*18.5,k)};
       L.set(c.x-here.r.x*HOLD.half-cx,y,c.y-here.r.y*HOLD.half-cy);
       R.set(c.x+here.r.x*HOLD.half-cx,y,c.y+here.r.y*HOLD.half-cy);
       if(lapK>0){
@@ -322,7 +324,7 @@ export function createCarry(ctx){
       const hx=mid.x+cx,hz=mid.z+cy,hy=Math.max(0,mid.y+.3);
       // From the floor into his hands over the first part of the lift, and back at the end.
       const w=ramp(k*4);
-      dog.x=lerp(phase==='rise'?from.x:dog.x,hx,w);dog.z=lerp(phase==='rise'?from.z:dog.z,hz,w);dog.y=hy*w;
+      dog.x=lerp(phase==='rise'||phase==='lower'?from.x:dog.x,hx,w);dog.z=lerp(phase==='rise'||phase==='lower'?from.z:dog.z,hz,w);dog.y=hy*w;
       const here=body();
       if(here)dog.heading=Math.atan2(-here.r.y,-here.r.x);
       if(lap>0){
