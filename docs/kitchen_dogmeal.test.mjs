@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {mealPlan} from './kitchen_dogmeal.js';
+import {MEAL_SPOT as S,dishFood,loadDogMeal} from './kitchen_coffee.js';
+import {MEAL_SECONDS,STOW} from './life_brew_schedule.js';
+const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
+const far=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+
+test('dog meal: each thing is taken from and put back to its own place, without a jump',()=>{
+  let last=mealPlan(0);
+  for(let f=1;f<=MEAL_SECONDS*60;f++){
+    const p=mealPlan(f/60);
+    for(const i of [0,1])assert.ok(far(p.grips[i],last.grips[i])<=1.5,`hand ${i} at ${f/60}`);
+    last=p;
+  }
+  for(const [name,from,to,side] of [['chicken',2,18,0],['lid',20.3,32.8,0],['scissors',3.6,18,1],['jar',22.2,31.2,1]]){
+    assert.ok(far(mealPlan(from).grips[side],S[name])<.1,name+' is taken where it stands');
+    const rest=name==='chicken'?[S.chicken[0],S.chicken[1]-3.5,S.chicken[2]]:S[name];
+    assert.ok(far(mealPlan(to).grips[side],rest)<.1,name+' is put back');
+  }
+});
+
+test('dog meal: an early stop carries what is held home first',()=>{
+  for(const t of [3,8,14,21,25,28,32]){
+    const before=mealPlan(t),end=mealPlan(t,STOW);
+    for(const [name,h] of Object.entries(before.holds)){
+      if(h<1)continue;
+      const side=name==='chicken'||name==='lid'?0:1;
+      const rest=name==='chicken'?[S.chicken[0],S.chicken[1]-(5.5-before.below),S.chicken[2]]:S[name];
+      assert.ok(far(end.grips[side],rest)<.1,`${name} stopped at ${t}`);
+    }
+    assert.equal(end.lean,0);
+    let last=before;
+    for(let f=1;f<=STOW*60;f++){
+      const p=mealPlan(t,f/60);
+      for(const i of [0,1])assert.ok(far(p.grips[i],last.grips[i])<=1.8,`hand ${i} stopping at ${t}`);
+      last=p;
+    }
+  }
+});
+
+test('dog meal: the dishes are filled by the scissors and the jar, and end like the parked pair',{skip},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {station}=await import('./owner_life.js');
+  const {createNav}=await import('./fpv_nav.js');
+  const {applyKitchenPhoto}=await import('./kitchen_photo.js');
+  await loadDogMeal();
+  const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  applyKitchenPhoto(model.furniture);
+  const nav=createNav(model,()=>model.furniture),p=station('bowls',model.furniture,nav,nav.spawn());
+  const {avatar}=await load(),root=avatar.root;
+  const count=t=>{
+    avatar.update({x:p.end.x,z:p.end.y,yaw:p.yaw,visible:true,dt:1/30,life:{...p,id:'bowls',t,weight:1}});
+    return ['pieces','kibble'].map(n=>root.getObjectByName('life-meal-'+n).count);
+  };
+  const want=['chicken','kibble'].map(k=>2*dishFood(0,0).filter(b=>b.kind===k).length);
+  assert.deepEqual(count(1),[0,0]);
+  assert.deepEqual(count(17),[want[0],0]);
+  assert.deepEqual(count(MEAL_SECONDS),want);
+});
