@@ -26,7 +26,7 @@ const FINGER_PINCH=[0,.36,-.03],BALL_GRIP=[0,.24,0];
 const BALL_ABOVE=5.5;
 // The stroke path already runs a little over the skin (pet_stroke.js): the palm lies in the fur.
 export function petHandSurface(point, normal) {
-  return point.addScaledVector(normal, .7);
+  return point.addScaledVector(normal, .2);
 }
 
 /**
@@ -61,6 +61,29 @@ export function createPlayPose(T,root,parts,legs=null){
     else root.updateMatrixWorld(true);
   }
   let count=0;
+  const unrolled=new Map();
+  for(const b of [parts.foreL,parts.palmL])if(b)unrolled.set(b,b.quaternion.clone());
+  // How far `bone` is rolled about its own length from the rest pose, about `centre`.
+  function roll(bone,end,centre){
+    q.copy(unrolled.get(bone)).invert().premultiply(bone.quaternion);
+    tr.copy(end.position).normalize();
+    if(end!==bone)tr.applyQuaternion(bone.quaternion); else tr.copy(bone.position).normalize();
+    const a=2*Math.atan2(q.x*tr.x+q.y*tr.y+q.z*tr.z,q.w)-centre;
+    return Math.atan2(Math.sin(a),Math.cos(a))+centre;
+  }
+  // A palm laid flat on his thigh must not wring the forearm like a cloth. The elbow and the upper
+  // arm (under the sleeve) take the roll; the hand, the wrist and the elbow stay where they are.
+  function unwring(limb,weight){
+    const {arm,fore,palm}=limb,keepAt=Math.PI/6,over=a=>a-Math.max(-keepAt,Math.min(keepAt,a));
+    const about=(bone,end,a,child)=>{
+      if(!a)return;
+      at(end,ta).sub(at(bone,tc)).normalize();
+      arms.turn(bone,spread.setFromAxisAngle(ta,a));
+      arms.turn(child,spread.invert());
+    };
+    about(fore,palm,over(roll(palm,palm,Math.PI/2))*weight,palm);
+    about(arm,fore,over(roll(fore,palm,0))*weight,fore);
+  }
   const at=(b,v)=>b.getWorldPosition(v);
   // Neck and head for the window lean (optional: older rigs just bend the trunk).
   let neck=null,head=null;
@@ -187,14 +210,13 @@ export function createPlayPose(T,root,parts,legs=null){
       // Palm on the coat: facing into her wherever the stroke is, fingers carrying on from the
       // forearm and curled a little over her.
       if(play.normal){
-        petHandSurface(s.goal, play.normal);
+        petHandSurface(s.goal, play.normal);coatAt.copy(target);coatUp.copy(play.normal);
         tb.copy(play.normal).negate();
         at(parts.armR,tc);ta.copy(target).sub(tc);ta.addScaledVector(tb,-ta.dot(tb));
         if(ta.lengthSq()<1)toward(ta,target,.35);
         // Down her cheek and neck the hand closes more, to lie round the curve.
-        const round=clamp01(.6-play.normal.y);
-        handFrame(s.hand,ta.normalize().addScaledVector(tb,.12+.2*round),tb);
-        s.grip=.18+.15*round+.025*Math.sin(age*5.3);
+        handFrame(s.hand,ta.normalize(),tb);
+        s.grip=0;
       }else{ s.goal.y+=2.75; handFrame(s.hand,toward(ta,target,-.58),tb.set(0,-1,0));s.grip=.1; }
       s.contact=contacts.face;s.oriented=true;
       if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
@@ -202,7 +224,7 @@ export function createPlayPose(T,root,parts,legs=null){
         const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
         tb.copy(forward).addScaledVector(right,-.55);tb.y=.55;
         handFrame(r.hand,tb,tc.copy(right).multiplyScalar(-.35).addScaledVector(up,-1));
-        r.contact=contacts.face;r.oriented=true;r.grip=.05;r.rest=true;r.out=.25;
+        r.contact=contacts.face;r.oriented=true;r.grip=play_knelt?.3:.05;r.rest=true;r.out=.25;
       }
     }else if(phase==='give'&&target){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
@@ -250,7 +272,7 @@ export function createPlayPose(T,root,parts,legs=null){
     forward.set(0,0,-1).applyQuaternion(rootQ);
     if(play.lean>0)leanOut(Math.min(1,play.lean));
     playPhasePet=play.phase==='pet'&&!play.normal;
-    stroking=play.phase==='pet'&&!!play.normal;
+    stroking=play.phase==='pet'&&!!play.normal;play_knelt=play.knelt===true;
     // Down since the ball, the free hand lies on his thigh wherever the other strokes.
     petSupport=stroking?(play.knelt!=null?1:1-ramp((play.normal.y-.55)/.4)):0;
     settled=stroking?ramp((play.age??1)/.6):1;
@@ -397,16 +419,34 @@ export function createPlayPose(T,root,parts,legs=null){
       tc.set(0,0,1).applyQuaternion(palm.getWorldQuaternion(q));
       for(let f=0;f<fingers.length;f++){
         const chain=fingers[f];if(!chain?.[0])continue;
-        arms.turn(chain[0],spread.setFromAxisAngle(tc,-(f-1.5)*.11*k));
-        bx.set(1,0,0).applyQuaternion(palm.getWorldQuaternion(q));
-        if(chain[1])arms.turn(chain[1],spread.setFromAxisAngle(bx,-(.12*Math.sin(play.age*4.1+f*1.7)+.05*f)*k));
+        arms.turn(chain[0],spread.setFromAxisAngle(tc,-(f-1.5)*.08*k));
+        wrap(chain,k,.02*Math.sin(play.age*4.1+f*1.7));
       }
     }
   }
+  // Each finger bends round her head (and the neck below it) until its joints lie on the coat.
+  function wrap(chain,k,stir){
+    if(!chain[1]||!chain[2])return;
+    const centre=by.copy(coatAt).addScaledVector(coatUp,-COAT_R);
+    bx.set(1,0,0).applyQuaternion(palm.getWorldQuaternion(q));
+    for(let j=0;j<3;j++){
+      at(chain[j],bz);
+      if(j<2)at(chain[j+1],line);else line.copy(bz).sub(at(chain[1],ta)).multiplyScalar(.9).add(bz);
+      line.sub(bz);
+      // The bend (towards the palm) that leaves the far end of this joint a finger's half above the coat.
+      let lo=-.3,hi=1.45;
+      for(let n=0;n<8;n++){
+        const a=(lo+hi)/2;
+        if(ta.copy(line).applyAxisAngle(bx,-a).add(bz).distanceTo(centre)>COAT_R+.9)lo=a;else hi=a;
+      }
+      arms.turn(chain[j],spread.setFromAxisAngle(bx,-(lo+stir)*k));
+    }
+  }
+  const coatAt=new T.Vector3(),coatUp=new T.Vector3(),COAT_R=5.5;
   const opts={weight:1,hand:null,contact:null,elbowOut:0,relax:0};
   const wristQ=new T.Quaternion(),restQ=new T.Quaternion(),line=new T.Vector3(),digits=new T.Vector3(),restAt=new T.Vector3();
   const supportQ=new T.Quaternion(),supportGoal=new T.Vector3(),supportDir=new T.Vector3();
-  let stroking=false,settled=1,petSupport=0,playPhasePet=false,unkneltPet=false;
+  let stroking=false,play_knelt=false,settled=1,petSupport=0,playPhasePet=false,unkneltPet=false;
   function limitRestWrist(limb,limit,weight){
     at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
     digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
@@ -428,9 +468,11 @@ export function createPlayPose(T,root,parts,legs=null){
         if(giving||petSupport>0||playPhasePet){
           legs.thighTop(0,tb,0,1);
           legs.thighTop(0,tc,0,.65);
-          handFrame(supportQ,tb.sub(tc),tc.set(0,-1,0));
+          // Fingers forward and a little inward, thumb towards his body.
+          handFrame(supportQ,tb.sub(tc).normalize().addScaledVector(right,giving?0:.3),tc.set(0,-1,0));
           // Not kneeling, the hand rests at the knee; higher up pushes the elbow out.
           legs.thighTop(0,supportGoal,giving?11:playPhasePet?5:10.2,unkneltPet?1:.8).addScaledVector(right,-2);
+          if(stroking&&play_knelt)supportGoal.y-=1.4;  // flat on the thigh
           if(!giving && legs.kneeling===-1){
             supportGoal.addScaledVector(right,-8);
             supportGoal.y+=4;
@@ -470,12 +512,12 @@ export function createPlayPose(T,root,parts,legs=null){
         chairPole.set(0,-1,0).applyQuaternion(s.hand);
         opts.bend=chairPole;opts.bendWeight=s.supportWrist;
       }else if(s.rest && giving){
-        tc.copy(right).multiplyScalar(-.32).addScaledVector(up,-1).addScaledVector(forward,-.18);
-        opts.bend=tc;opts.bendWeight=.8;
+        tc.copy(right).multiplyScalar(.15).addScaledVector(up,-.4).addScaledVector(forward,-1);
+        opts.bend=tc;opts.bendWeight=1;
       }else if(s.rest && stroking){
-        // Just down from holding out for the ball, elbow and wrist go over to the stroke gently.
-        tc.copy(up).negate().addScaledVector(right,-.32+.07*settled).addScaledVector(forward,-.18*(1-settled));
-        opts.bend=tc;opts.bendWeight=.8;
+        // Elbow bent back beside his ribs, not held out at chest height.
+        tc.copy(right).multiplyScalar(.15).addScaledVector(up,-.4).addScaledVector(forward,-1);
+        opts.bend=tc;opts.bendWeight=1;
       }else{opts.bend=null;opts.bendWeight=0;}
       const fadeRange=playPhasePet||stroking?.15:.1;
       const fadeLimb=s.rest && (giving||playPhasePet||stroking) && s.weight<fadeRange?arms.sides[s.side]:null;
@@ -519,7 +561,7 @@ export function createPlayPose(T,root,parts,legs=null){
           at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
           digits.set(0,1,0).applyQuaternion(s.hand);
           const angle=digits.angleTo(line);
-          const limit=s.thigh?s.limit:s.rest&&giving?Math.PI:s.rest&&stroking?Math.PI-(Math.PI-.67)*settled:.5;
+          const limit=s.thigh?s.limit:s.rest&&giving?Math.PI:s.rest&&stroking?Math.PI-(Math.PI-1.35)*settled:.5;
           if(angle<=limit)break;
           wristQ.setFromUnitVectors(digits,line);
           const blend=Math.min(1,s.weight/.02);
@@ -563,6 +605,7 @@ export function createPlayPose(T,root,parts,legs=null){
         if(fastNeutral||giving)thighLimb.arm.updateWorldMatrix(true,true);
         else root.updateMatrixWorld(true);
       }
+      if(s.rest&&(giving||stroking||playPhasePet))unwring(arms.sides[s.side],s.weight);
       if(fadeBones){
         const u=Math.min(1,s.weight/fadeRange), k=u*u*(3-2*u);
         fadeBones.forEach((b,j)=>b.quaternion.copy(fadePose[j].slerp(b.quaternion.clone(),k)));

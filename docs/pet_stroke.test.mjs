@@ -98,7 +98,8 @@ test('both wrists follow the crouch through entry and the neck stroke',{skip:!th
       for(const side of ['r','l']){
         const fingers=new T.Vector3(0,1,0).applyQuaternion(bone('palm'+side).getWorldQuaternion(new T.Quaternion()));
         const angle=pos('palm'+side).sub(pos('lowerarm'+side)).angleTo(fingers)*180/Math.PI;
-        assert.ok(angle<40,name+' '+side+' '+age+' '+angle);
+        // The free hand lies flat on his thigh, so its wrist bends back like a resting one.
+        assert.ok(angle<(side==='l'?80:40),name+' '+side+' '+age+' '+angle);
       }
     }
   }

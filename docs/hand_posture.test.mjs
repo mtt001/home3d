@@ -44,7 +44,7 @@ test('pet contact frame is just outside the stroke path along its normal', { ski
   const { THREE: T } = await load();
   const surface = new T.Vector3(2, 3, 4), normal = new T.Vector3(1, 2, 1).normalize();
   const point = petHandSurface(surface.clone(), normal);
-  assert.ok(point.clone().sub(surface).dot(normal) >= .5);
+  assert.ok(point.clone().sub(surface).dot(normal) >= .15);
   assert.ok(point.clone().sub(surface).cross(normal).length() < 1e-6);
 });
 
