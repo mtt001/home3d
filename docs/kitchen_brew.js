@@ -96,7 +96,7 @@ export function armGuard(T,root,arms){
    const strain=over(bend(el.copy(E).sub(S).applyAxisAngle(axis,angle).add(S)),55);
    return sum+strain*strain*.1+1.2*angle*angle;
   };
-  // Stay on the side of the swivel already taken while he stops.
+  // Preserve the swivel on exit.
   const was=pose.weight<1&&pose.t>.7&&last[side]&&Math.abs(now-last[side].t)<.12?last[side].a:null,stay=x=>was===null?0:30*(x-was)**2;
   let best=0,low=cost(0)+stay(0);
   for(let i=-20;i<=20;i++){const k=cost(i*.07)+stay(i*.07);if(k<low){low=k;best=i*.07;}}

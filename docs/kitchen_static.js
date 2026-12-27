@@ -209,8 +209,9 @@ export function kitchenSink(T,w,d,h,register=true){
   const start=g.children.length;
   cyl(2.35,2.05,14.5,black,bx,h+39.25,z0,.3,20);
   for(const y of [41,43.4])box(1.1,1.7,.65,'#55595b',bx,h+y,z0-2.2,.3);
-  cyl(2.17,2.17,.5,'#75bd43',bx,h+32.5,z0,.3,20);
-  cyl(1.75,1.35,12,metal,bx,h+26.3,z0,.3,20);
+  cyl(2.17,2.17,.5,'#75bd43',bx,h+25.5,z0,.3,20);
+  cyl(1.75,1.52,7,black,bx,h+28.8,z0,.3,20);
+  cyl(1.52,1.35,5,metal,bx,h+22.8,z0,.3,20);
   const bell=cyl(1.35,3.25,5.1,metal,bx,h+17.75,z0,.3,48,true).geometry;
   const v=bell.attributes.position;
   for(let i=0;i<v.count;i++)if(v.getY(i)<0)

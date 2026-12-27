@@ -45,8 +45,13 @@ for(let f=0;f<=52*60;f++){
   for(const [m,idx] of meshes)for(const [i,s,part] of idx)if(s===side){
    m.getVertexPosition(i,v).applyMatrix4(m.matrixWorld);q.copy(v).applyMatrix4(inv);
    assert.ok(Number.isFinite(q.x)&&Number.isFinite(q.y)&&Number.isFinite(q.z),'invalid skinned vertex');
-   const d=sdf(q,key);nearest=Math.min(nearest,Math.abs(d));depth=Math.max(depth,-d);
-   const a=pad[part]??={gap:Infinity,depth:0};a.gap=Math.min(a.gap,Math.abs(d));a.depth=Math.max(a.depth,-d);
+   const d=sdf(q,key);
+   // The dark grip includes the tapered neck above the green ring.
+   const grip=key==='blender'&&phase==='held'?Math.min(
+    Math.max(Math.hypot(q.x,q.z)-2.35,-7.25-q.y,q.y-7.25),
+    Math.max(Math.hypot(q.x,q.z)-(1.52+.23*Math.max(0,Math.min(1,(q.y+14.7)/7))),-14.7-q.y,q.y+7.7)):d;
+   nearest=Math.min(nearest,Math.abs(grip));depth=Math.max(depth,-d);
+   const a=pad[part]??={gap:Infinity,depth:0};a.gap=Math.min(a.gap,Math.abs(grip));a.depth=Math.max(a.depth,-d);
   }
   for(const [part,a] of Object.entries(pad)){
    const k=key+' '+phase+' '+part,old=pads[k]??={gap:{n:0},depth:{n:0}};
