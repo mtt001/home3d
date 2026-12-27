@@ -159,11 +159,10 @@ export function grasp(pose, side, goal) {
 export function* seatApproachSteps(nav, start, item, model) {
   const aim = seatPose(item, 0, 0, start);
   if (!transitions || !aim) return null;
-  // Inside the seated turn radius no walk is necessary. The caller turns
-  // him towards the seat, or sits directly in first person.
-  if (distance(start, aim) <= 72) return null;
   const route = yield* findSeatPathSteps(nav, start, item, model);
-  if (!route.length) return [];
+  // Prefer an approach in front of the chair. When no path exists inside
+  // the turn radius, the caller can still turn in place and sit.
+  if (!route.length) return distance(start, aim) <= 72 ? null : [];
   const seat = seatPose(item, 0, 0, route.at(-1));
   if (!seat || distance(route.at(-1), seat) > 115) return [];
   return approach(nav, start, route, seat.yaw, true);

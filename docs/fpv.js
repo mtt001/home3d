@@ -1836,9 +1836,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(!active||!point||!isSeatFurniture(item))return false;
       life.cancel();events.manual();stopWorkout();cancelMapNavigation();route=[];autoSeat=null;
       const seat=seatPose(item,0,0,point);
-      if(seat&&Math.hypot(point.x-seat.x,point.y-seat.y)<=72){
-        if(events.avatarEnabled()&&avatar.root.visible)autoSeat=item;
-        else events.sit(item);
+      if(seat&&Math.hypot(point.x-seat.x,point.y-seat.y)<=72&&(!events.avatarEnabled()||!avatar.root.visible)){
+        events.sit(item);
         return true;
       }
       if(approachSeat(item))return true;
