@@ -143,6 +143,12 @@ export function houseChores(T, k) {
     palm('L', L);
     mid.addVectors(R, L).multiplyScalar(0.5);
   }
+  // His eyes follow what his hands have.
+  const seen = v();
+  function look(point, weight) {
+    const d = Math.hypot(point.x, point.z);
+    k.turnBody(k.head, FORWARD, Math.max(-0.55, Math.min(0.4, Math.atan2(point.y - 158, Math.max(15, d)) * 0.8)) * weight);
+  }
   function bend(height, weight) {
     const low = clamp((118 - height) / 70) * weight;
     if (low > 0) {
@@ -282,11 +288,121 @@ export function houseChores(T, k) {
     mesh.scale.set(0.8, 0.42, 1);
   }
   const carry = (s, out) => local(out, s * 12, 25, 101);
+  // A hanger held by its two shoulders in the hands, `grab` of the way from where it was.
+  function inHands(held, grab, turn) {
+    held.position.lerp(to.set(mid.x, mid.y + HANG.drop, mid.z), grab);
+    held.rotation.set(held.rotation.x * (1 - grab), held.rotation.y + Math.atan2(Math.sin(turn - held.rotation.y),
+      Math.cos(turn - held.rotation.y)) * grab, held.rotation.z * (1 - grab));
+    held.scale.lerp(one, grab);
+  }
+  const one = v(1, 1, 1);
+  // One piece: up from his chest to the rod, on, and the next off his shoulder.
+  function hang(prop, pose, stop, n, t, weight) {
+    pegPoint(pose, n, peg);
+    const yaw = turnOf(stop) - root.rotation.y, sx = Math.cos(yaw) >= 0 ? HANG.half : -HANG.half;
+    const raised = ramp(t, 1, 2.3) * (1 - ramp(t, 3.4, 4.2));
+    const first = n === 0, more = n < 2;
+    // 0 at the chest .. 1 reaching for the next one.
+    const fetch = more ? ramp(t, 3.9, 4.6) * (1 - ramp(t, 4.7, 5.4)) : 0;
+    const chest = (s, out) => local(out, s * HANG.half, 31, 118);
+    for (let i = 0; i < 2; i++) {
+      const s = i ? -1 : 1, out = i ? spot3 : goal;
+      chest(s, out);
+      to.set(peg.x + s * sx * Math.cos(yaw), peg.y - HANG.drop, peg.z - s * sx * Math.sin(yaw));
+      // Out first and then up: the cloth stays clear of his face.
+      out.lerp(to, raised).z -= 9 * Math.sin(Math.PI * raised);
+      out.lerp(local(to, -13 + s * 8, 17, 132), fetch);
+    }
+    // Straight out of his arms the first time; nothing left to hold after the last.
+    if (first) {
+      const from = 1 - ramp(t, 0, 0.8);
+      goal.lerp(carry(1, to), from);
+      spot3.lerp(carry(-1, to), from);
+    }
+    const hold = weight * (more ? 1 : 1 - ramp(t, 4.4, 5.6));
+    const open = ramp(t, 2.9, 3.2) * (1 - ramp(t, more ? 4.5 : 9, more ? 4.9 : 10));
+    both(goal, spot3, hold, 0.55 - 0.45 * open);
+    const turn = Math.atan2(-(R.z - L.z), R.x - L.x) + (sx < 0 ? Math.PI : 0);
+    for (let p = 0; p < 3; p++) if (p !== n && prop.held[p].visible) shoulder(prop.held[p], p);
+    const held = prop.held[n];
+    if (held.visible) {
+      if (first) bundle(held, n);
+      inHands(held, first ? ramp(t, 0.2, 0.8) : 1, turn);
+      if (t > 2.4) {
+        const on = ramp(t, 2.4, 3);
+        held.position.lerp(peg, on);
+        held.rotation.y += Math.atan2(Math.sin(yaw - held.rotation.y), Math.cos(yaw - held.rotation.y)) * on;
+      }
+    }
+    if (more && t > 4.4) inHands(prop.held[n + 1], ramp(t, 4.4, 4.9), turn);
+    // At the peg while it goes on, then down to the one in his hands.
+    look(seen.copy(mid).lerp(peg, ramp(t, 2.3, 2.6) * (1 - ramp(t, 3.3, 3.8))), hold);
+  }
+  // Over his left forearm, folded once, the latest on top.
+  const elbow = v(), wrist = v();
+  function onArm(mesh, order) {
+    root.worldToLocal(arms.sides.L.fore.getWorldPosition(elbow));
+    palm('L', wrist);
+    mesh.position.copy(elbow).lerp(wrist, 0.6);
+    mesh.position.y += 5 + 1.6 * order;
+    mesh.rotation.set(0, Math.atan2(-(wrist.z - elbow.z), wrist.x - elbow.x), 0);
+    mesh.scale.set(0.6, 0.55, 1);
+    mesh.children[0].children[0].visible = true;
+  }
+  // Down off the rod: the first with both hands, the rest with the right, the left arm carrying.
+  function unpeg(prop, pose, stop, n, t, weight) {
+    pegPoint(pose, n, peg);
+    const yaw = turnOf(stop) - root.rotation.y, sx = Math.cos(yaw) >= 0 ? HANG.half : -HANG.half;
+    const raised = ramp(t, 0.1, 1.2) * (1 - ramp(t, 1.5, 2.6));
+    const lay = ramp(t, 2.6, 3.3), first = n === 0;
+    local(spot3, -7, 24, 104);   // the carrying arm, its forearm level across him
+    if (first) {
+      to.set(peg.x - sx * Math.cos(yaw), peg.y - HANG.drop, peg.z + sx * Math.sin(yaw));
+      spot3.lerp(local(peg, -HANG.half, 31, 118), 1 - lay).lerp(to, raised);
+      pegPoint(pose, n, peg);
+      local(goal, HANG.half, 31, 118).lerp(to.set(peg.x + sx * Math.cos(yaw), peg.y - HANG.drop, peg.z - sx * Math.sin(yaw)), raised);
+    } else local(goal, 14, 30, 112).lerp(to.copy(peg).setY(peg.y - 4), raised);
+    // Onto the arm.
+    goal.lerp(local(to, -3, 27, 115), lay);
+    const up = ramp(t, 0, 0.5), right = weight * up * (1 - ramp(t, 3.4, 4)), left = first ? weight * up : weight;
+    const open = ramp(t, 3, 3.4);
+    if (right > 0) {
+      k.reach('R', goal, k.wrapR, right, SOFT);
+      arms.grip('R', 0.55 * right * (1 - 0.8 * open));
+    }
+    if (left > 0) {
+      k.reach('L', spot3, k.wrapL, left, SOFT);
+      arms.grip('L', 0.45 * left);
+    }
+    root.updateWorldMatrix(true, true);
+    palm('R', R);
+    palm('L', L);
+    mid.addVectors(R, L).multiplyScalar(0.5);
+    for (let p = 0; p < n; p++) if (prop.held[p].visible) onArm(prop.held[p], p);
+    const held = prop.held[n];
+    if (held.visible) {
+      const off = ramp(t, 1.2, 1.5);
+      held.position.copy(peg).lerp(first ? to.set(mid.x, mid.y + HANG.drop, mid.z) : to.set(R.x, R.y + 4, R.z), off);
+      const turn = first ? Math.atan2(-(R.z - L.z), R.x - L.x) + (sx < 0 ? Math.PI : 0) : yaw;
+      held.rotation.set(0, yaw + Math.atan2(Math.sin(turn - yaw), Math.cos(turn - yaw)) * off, 0);
+      held.scale.set(1, 1, 1);
+      if (lay > 0) {
+        const on = pileAt.copy(held.position), turned = held.rotation.y;
+        onArm(held, n);
+        held.position.lerpVectors(on, held.position, lay);
+        held.rotation.y = turned + Math.atan2(Math.sin(held.rotation.y - turned), Math.cos(held.rotation.y - turned)) * lay;
+        held.scale.set(1 - 0.4 * lay, 1 - 0.45 * lay, 1);
+      }
+    }
+    // At the peg as he reaches up, then down to the cloth.
+    look(seen.copy(peg).lerp(mid, ramp(t, 1.4, 2.2)), weight * up * (1 - ramp(t, 3.4, 4)));
+  }
+  const pileAt = v();
   function wash(prop, pose, weight) {
     const { stop, t } = stopAt(pose), left = onLine(pose, stop), taking = pose.id === 'takein';
     const n = stop.n ?? 0, folding = stop.kind === 'fold', k3 = Math.min(2, Math.floor(t / 4)), u = t - 4 * k3;
     for (let p = 0; p < 3; p++) {
-      const there = stop.kind === 'load' ? false : stop.kind === 'hang' ? p < n || p === n && t >= 3.5 :
+      const there = stop.kind === 'load' ? false : stop.kind === 'hang' ? p < n || p === n && t >= 3 :
         stop.kind === 'unpeg' ? p > n || p === n && t < 1.3 : false;
       left.hung[p].visible = there;
       if (there) onPole(pose, p, left.hung[p], stop);
@@ -298,7 +414,7 @@ export function houseChores(T, k) {
         left.pile[p].rotation.y = root.rotation.y;
       }
       const held = prop.held[p];
-      held.visible = stop.kind === 'load' ? t >= 2.2 : stop.kind === 'hang' ? p > n || p === n && t < 3.5 :
+      held.visible = stop.kind === 'load' ? t >= 2.2 : stop.kind === 'hang' ? p > n || p === n && t < 3 :
         stop.kind === 'unpeg' ? p < n || p === n && t >= 1.3 : t < 4 * p + 3.4;
       held.scale.set(1, 1, 1);
       held.children[0].children[0].visible = !folding;   // the hanger comes off to fold
@@ -312,52 +428,11 @@ export function houseChores(T, k) {
       both(carry(1, goal).lerp(peg.copy(to).setX(to.x + 12), reach),
         carry(-1, spot3).lerp(peg.copy(to).setX(to.x - 12), reach), weight * ramp(t, 0.1, 1), 0.45);
       for (let p = 0; p < 3; p++) if (prop.held[p].visible) bundle(prop.held[p], p);
+      look(mid, weight * ramp(t, 0.1, 1));
       return;
     }
-    if (stop.kind === 'hang' || stop.kind === 'unpeg') {
-      const hanging = stop.kind === 'hang', held = prop.held[n];
-      // 0 in his arms .. 1 at the pole.
-      const raised = hanging ? ramp(t, 0.9, 2.8) * (1 - ramp(t, 3.8, 5.3)) : ramp(t, 0, 1.2) * (1 - ramp(t, 1.4, 3));
-      pegPoint(pose, n, peg);
-      const yaw = turnOf(stop) - root.rotation.y;
-      // The two ends of the hanger, his right one first.
-      const sx = Math.cos(yaw) >= 0 ? HANG.half : -HANG.half;
-      to.set(peg.x + sx * Math.cos(yaw), peg.y - HANG.drop, peg.z - sx * Math.sin(yaw));
-      carry(1, goal).lerp(to, raised);
-      to.set(peg.x - sx * Math.cos(yaw), peg.y - HANG.drop, peg.z + sx * Math.sin(yaw));
-      carry(-1, spot3).lerp(to, raised);
-      // Taken in, his right hand puts it over the other shoulder with the rest.
-      const away = hanging ? 0 : ramp(t, 2.8, 3.6);
-      if (away > 0) goal.lerp(local(to, -13, 8, 145), away);
-      both(goal, spot3, weight, 0.55);
-      for (let p = 0; p < 3; p++) if (p !== n && prop.held[p].visible) shoulder(prop.held[p], p);
-      if (!held.visible) return;
-      bundle(held, n);
-      // Held by the two ends of its hanger.
-      const turn = Math.atan2(-(R.z - L.z), R.x - L.x) + (sx < 0 ? Math.PI : 0);
-      if (hanging) {
-        const grab = ramp(t, 0.6, 1.3);
-        held.position.lerp(to.set(mid.x, mid.y + HANG.drop, mid.z), grab);
-        held.rotation.set(held.rotation.x * (1 - grab), turn * grab, held.rotation.z * (1 - grab));
-        held.scale.set(0.8 + 0.2 * grab, 0.42 + 0.58 * grab, 1);
-        if (t > 2.9) {
-          const on = ramp(t, 2.9, 3.5);
-          held.position.lerp(peg, on);
-          held.rotation.y += Math.atan2(Math.sin(yaw - held.rotation.y), Math.cos(yaw - held.rotation.y)) * on;
-        }
-      } else {
-        const off = ramp(t, 1.3, 1.8);
-        held.position.copy(peg).lerp(to.set(mid.x, mid.y + HANG.drop, mid.z), off);
-        held.rotation.set(0, yaw + Math.atan2(Math.sin(turn - yaw), Math.cos(turn - yaw)) * off, 0);
-        held.scale.set(1, 1, 1);
-        if (away > 0) {
-          held.position.lerp(R, away);
-          held.rotation.y += (Math.PI / 2 - 0.2 - held.rotation.y) * away;
-          held.scale.set(1 - 0.45 * away, 1 - 0.5 * away, 1);
-        }
-      }
-      return;
-    }
+    if (stop.kind === 'hang') return hang(prop, pose, stop, n, t, weight);
+    if (stop.kind === 'unpeg') return unpeg(prop, pose, stop, n, t, weight);
     // Folding: each piece is laid flat on the board, halved, narrowed and put on the pile.
     const held = prop.held[k3], laid = ramp(u, 0, 1), half = ramp(u, 1.2, 2.2), narrow = ramp(u, 2.3, 3);
     planned(pose, stop.spot, stop.spot.h + 2, to);
@@ -368,6 +443,7 @@ export function houseChores(T, k) {
     const nearZ = to.z + 9 - 16 * half, wide = 13 - 4 * narrow;
     const lift = to.y + 11 * Math.sin(Math.PI * half) + 6 * Math.sin(Math.PI * narrow);
     both(goal.set(to.x + wide, lift, nearZ), spot3.set(to.x - wide, lift, nearZ), rest, 0.4);
+    look(mid, rest);
     for (let p = 0; p < 3; p++) if (p !== k3 && prop.held[p].visible) {
       prop.held[p].position.set(to.x + 27, to.y + 1 + 3 * p, to.z - 4);
       prop.held[p].rotation.set(-Math.PI / 2 + 0.06, 0, 0);

@@ -87,3 +87,58 @@ test('making the bed: down to the quilt, both palms on it, a foot forward', { sk
     }
   }
 });
+
+async function wash(id) {
+  const rows = [];
+  const { THREE: T } = await load();
+  await play(id, (frame) => {
+    const { stop, t, scene, bone } = frame;
+    const b = body(frame), group = scene.getObjectByName('house-' + id);
+    if (!group) return;
+    const mid = b.hands[0].clone().add(b.hands[1]).multiplyScalar(0.5);
+    const piece = (n) => {
+      const g = group.getObjectByName('wash-' + n);
+      return g.visible ? g.getWorldPosition(new T.Vector3()) : null;
+    };
+    rows.push({ stop, kind: stop.kind, n: stop.n, t, hands: b.hands, mid, head: b.head, pieces: [0, 1, 2].map(piece),
+      elbow: bone('lowerarml').getWorldPosition(new T.Vector3()) });
+  });
+  return { rows };
+}
+
+test('hanging the wash: the next shirt is in both hands before he moves on, and comes with him', { skip }, async () => {
+  const { rows } = await wash('laundry');
+  // The end of one stop is what he carries to the next.
+  const leaving = rows.filter((r) => r.kind === 'hang' && (r.n < 2 && r.t > 5.5 || r.n > 0 && r.t < 0.9));
+  assert.ok(leaving.length > 40, 'seen');
+  for (const r of leaving) {
+    const n = r.t > 5.5 ? r.n + 1 : r.n, top = r.pieces[n];
+    assert.ok(top && top.distanceTo(r.mid) < 14, `piece ${n} at ${r.n}/${r.t.toFixed(1)} is not in his hands`);
+    assert.ok(Math.abs(r.hands[0].distanceTo(r.hands[1]) - 30) < 8, `by the shoulders ${r.n}/${r.t.toFixed(2)} ${r.hands[0].distanceTo(r.hands[1]).toFixed(0)}`);
+    assert.ok(top.y < r.head.y - 12, 'face free');
+    assert.ok(r.mid.y > 108, 'at chest height');
+  }
+});
+
+// A guard: the film that showed them hanging had stepped faster than the chore code could be fetched.
+test('hanging and taking in: never long with both arms hanging', { skip }, async () => {
+  for (const id of ['laundry', 'takein']) {
+    const { rows } = await wash(id);
+    let idle = 0, worst = 0;
+    for (const r of rows) {
+      idle = r.hands.every((h) => h.y < 95) && r.kind !== 'load' && r.kind !== 'fold' ? idle + DT : 0;
+      worst = Math.max(worst, idle);
+    }
+    assert.ok(worst <= 1, `${id}: ${worst.toFixed(1)} s`);
+  }
+});
+
+test('taking in: what he has taken down lies over his left forearm', { skip }, async () => {
+  const { rows } = await wash('takein');
+  const carrying = rows.filter((r) => r.kind === 'unpeg' && r.n > 0 && r.t > 0.5 && r.t < 2.5);
+  assert.ok(carrying.length);
+  for (const r of carrying) {
+    const arm = r.elbow.clone().lerp(r.hands[0], 0.6);
+    assert.ok(r.pieces[0].distanceTo(arm) < 16, `${r.n} ${r.t.toFixed(1)}: ${r.pieces[0].distanceTo(arm).toFixed(0)} cm off his arm`);
+  }
+});
