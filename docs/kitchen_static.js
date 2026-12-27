@@ -87,6 +87,19 @@ export function setBrewServed(value){
  served=value;
  for(const ref of cups){const m=ref.deref();if(m)fitCup(m);else cups.delete(ref);}
 }
+// What the last meal left in the two dishes (kitchen_dogmeal.js). Their one mesh is in the order
+// dish, greens, chicken, kibble, and he puts the chicken in first: drawing less of it takes food out.
+const fill=new Map();
+function fillDish(group){
+  const some=fill.get(group.name),cut=group.userData.upTo;
+  if(some&&cut)for(const m of group.children)m.geometry.setDrawRange(0,!some.chicken?cut.chicken:!some.kibble?cut.kibble:Infinity);
+}
+export function setDishFill(key,chicken,kibble){
+  const name='parked-'+key,was=fill.get(name);
+  if(was&&was.chicken===chicken&&was.kibble===kibble)return;
+  fill.set(name,{chicken,kibble});
+  for(const {ref} of parked){const g=ref.deref();if(g?.name===name)fillDish(g);}
+}
 // The second dish waits behind the grinder until the meal uses the front strip.
 function parkDish(group){
   if(group.name==='parked-bowlB'){
@@ -103,6 +116,7 @@ export function parkKitchen(group,hiddenDuring){
   }
   if(group.name==='parked-brew-cup-fill')hiddenDuring=hiddenDuring.filter(id=>id!=='coffee');
   group.visible=!hiddenDuring.includes(activity);
+  fillDish(group);
   if(group.name==='parked-brew-cup-fill'&&mugTaken)group.visible=false;
   parked.add({ref:new WeakRef(group),hiddenDuring});
   return group;

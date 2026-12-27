@@ -273,7 +273,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     const {x,z,head,compose}=now;
     let best=null,low=Infinity;
     hung=hanging();
-    if(now.fixed)return {...now.fixed,cost:0};
+    if(now.fixed)return {...now.fixed,cost:0,cut:true};
     const offer=(v,extra)=>{
       // The same side of him as before, when there is a choice.
       const side=Math.abs(wrap(Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z)-az.p));
@@ -308,7 +308,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     const open=swing<=SWING&&far<=REACH&&!between(shot.eye.x,shot.eye.y,shot.eye.z,v.eye.x,v.eye.z);
     if(!open&&since<MIN_SHOT&&!urgent&&!jump)return false;
     aimFor(v);
-    if(!open||jump){cut();return 'cut';}
+    if(!open||jump||v.cut){cut();return 'cut';}
     return 'move';
   }
 

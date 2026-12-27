@@ -4,7 +4,7 @@
 // Every held thing moves by translation from where it stands (the jar also tips), so it leaves and
 // lands exactly where it was.
 import { shaftGrip } from './life_tool_grip.js';
-import { mergeKitchen } from './kitchen_static.js';
+import { mergeKitchen,setDishFill } from './kitchen_static.js';
 import { STOW, MEAL_SECONDS } from './life_brew_schedule.js';
 import { dishFood, MEAL_SPOT } from './kitchen_coffee.js';
 
@@ -190,6 +190,7 @@ export function createDogMeal(T,{base,left,right,root}){
       const names=i?['scissors','jar']:['chicken','lid'];
       frame.close=.3+.7*Math.max(...names.map(n=>plan.holds[n]));
       if(!i&&plan.holds.lid>0)frame.close=Math.min(frame.close,.72);
+      if(i&&plan.holds.jar>0)frame.close=Math.min(frame.close,.82);
       return frame;
     };
   });
@@ -222,6 +223,7 @@ export function createDogMeal(T,{base,left,right,root}){
     };
     let poured=0;
     [A,B].forEach((dish,d)=>{
+      setDishFill(d?'bowlB':'bowlA',t>CUT[d][0]+.1,t>POUR[d][0]+.1);
       let nth={chicken:0,kibble:0};
       for(const bit of dishFood(dish[0],dish[2])){
         if(bit.kind==='greens'){add('greens',bit.at,bit.a);continue;}

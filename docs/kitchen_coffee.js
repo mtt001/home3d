@@ -155,8 +155,10 @@ export function coffeeCorner(T, d = 60, register = true) {
       const loop=add(new T.TorusGeometry(1.55,.4,6,16),cream,x,3.25,z+s*10.2);
       loop.rotation.x=Math.PI/2; loop.scale.y=.72;
     }
-    for(const bit of dishFood(x,z)){
+    const from={};   // where chicken and kibble start: cut off there after a stopped meal
+    for(const bit of dishFood(x,z).sort((a,b)=>(a.kind!=='greens')-(b.kind!=='greens')||a.kind.localeCompare(b.kind))){
       const [px,py,pz]=bit.at;
+      from[bit.kind]??=g.children.length;
       if(bit.kind==='greens'){
         add(new T.BoxGeometry(.65,.7,.8),'#8ba34d',px,1.3,pz);
         for(let k=0;k<3;k++){
@@ -170,7 +172,9 @@ export function coffeeCorner(T, d = 60, register = true) {
         m.scale.y=.75;m.rotation.y=bit.a;
       }
     }
-    part(bowlStart,'parked-'+key,['brew','coffee','bowls']);
+    const upTo=end=>g.children.slice(bowlStart,end).reduce((n,m)=>n+(m.geometry.index??m.geometry.attributes.position).count,0);
+    const cut={chicken:upTo(from.chicken),kibble:upTo(from.kibble)};
+    part(bowlStart,'parked-'+key,['brew','coffee','bowls']).userData.upTo=cut;
   }
   mergeKitchen(T,g);g.add(dose,...parts);
   const cupFill=new T.Group();cupFill.name='parked-brew-cup-fill';

@@ -89,7 +89,25 @@ test('dog meal: the fingers stay on what they hold and clear of the dishes',{ski
         gap=Math.min(gap,Math.max(0,sd));depth=Math.max(depth,-sd);
       }
       assert.ok(gap<=.5,`${name} has left the hand at ${t}: ${gap}`);
-      assert.ok(depth<=1.6,`fingers ${depth.toFixed(2)} cm into the ${name} at ${t}`);
+      assert.ok(depth<=(name==='jar'?1:1.6),`fingers ${depth.toFixed(2)} cm into the ${name} at ${t}`);
     }
   }
+});
+
+test('dog meal: a stopped meal leaves in the counter dishes only what went in',{skip},async()=>{
+  const T=await import(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
+  const {coffeeCorner}=await import('./kitchen_coffee.js');
+  const {setDishFill}=await import('./kitchen_static.js');
+  const corner=coffeeCorner(T);
+  const drawn=key=>corner.getObjectByName('parked-'+key).children[0].geometry;
+  setDishFill('bowlA',true,false);setDishFill('bowlB',false,false);
+  const all=drawn('bowlA').attributes.position.count,a=drawn('bowlA').drawRange.count,b=drawn('bowlB').drawRange.count;
+  assert.ok(b<a&&a<all,`${b} < ${a} < ${all}`);
+  // Nothing brown is left in the dish with chicken only, and no chicken in the empty one.
+  const has=(key,hex)=>{const g=drawn(key),c=g.attributes.color,want=new T.Color(hex);
+    for(let i=0;i<Math.min(c.count,g.drawRange.count);i++)if(Math.abs(c.getX(i)-want.r)+Math.abs(c.getY(i)-want.g)+Math.abs(c.getZ(i)-want.b)<1e-3)return true;
+    return false;};
+  assert.ok(has('bowlA','#e2c19a')&&!has('bowlA','#523624')&&!has('bowlB','#e2c19a')&&has('bowlB','#638b32'));
+  setDishFill('bowlA',true,true);setDishFill('bowlB',true,true);
+  assert.ok(has('bowlA','#523624')&&has('bowlB','#523624'));
 });
