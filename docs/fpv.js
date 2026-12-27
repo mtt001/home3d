@@ -1197,10 +1197,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         if(seatSearch.elapsed>=.3&&!seatSearch.notified){
           seatSearch.notified=true;events.showHint('正在尋找座位的路');
         }
-        const {item,steps}=seatSearch,result=advanceSeatSearch(steps);
+        const {item,steps,notified}=seatSearch,result=advanceSeatSearch(steps);
         if(result.done){
           seatSearch=null;
-          if(result && events)events.hideHint();
+          if(notified)events.hideHint();
           const path=result.value;
           if(path===null){
             // Turn in place inside the seat radius. In first person there is
@@ -1504,7 +1504,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const outfitSafe=clothingGate({manual,wanted:wantedOutfit,worn:avatar.outfit,moving:manual?moving:bodyMoving,pose:life.pose,now:performance.now()});
       const clothing=clothingMotion?.(dt,{safe:outfitSafe,rest:!moving&&!seated&&!turn&&!life.scene,wanted:wantedOutfit,worn:avatar.outfit,point,furniture})??{turn:0,ready:true};
       avatar.setOutfit?.(wantedOutfit,outfitSafe&&clothing.ready,outfitActivity);
-      avatarState = avatar.update({freeWalk:!guide.isGuiding&&!autoNavigate,automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:ownerTurn&&!playActor?.gesture?.bend?null:playActor?.gesture?.smoothArms&&(playActor.gesture.reaches.length||playActor.gesture.lean)?playActor.gesture:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
+      avatarState = avatar.update({freeWalk:!guide.isGuiding&&!autoNavigate,automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:ownerTurn&&!playActor?.gesture?.bend?null:playActor?.gesture?.smoothArms&&(playActor.gesture.reaches.length||playActor.gesture.lean)?playActor.gesture:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:seatSearch?{x:seatSearch.item.x-cx,y:seatSearch.item.h||46,z:seatSearch.item.y-cy}:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
       if(!seated)playActor?.gesture?.groundTurn?.();
       if(!life.active&&!rising&&!seated)
         playActor?.gesture?.smoothArms?.(dt,walking&&!playActor.gesture.reaches.length&&!playActor.gesture.lean);
