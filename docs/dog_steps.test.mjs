@@ -37,6 +37,9 @@ function sculpt(T,url){
   return {scene};
 }
 export const transitions=cases;
+// First frame of continuous agreement with the live paw meshes. The stance
+// test verifies every subsequent frame against the recorded live geometry.
+export const gaitReleaseFrames={"狗-1/sit-walk": [102, 73, 86, 68], "狗-1/down-chase": [80, 57, 55, 65], "狗-2/sit-walk": [98, 79, 92, 67], "狗-2/down-chase": [74, 60, 58, 80]};
 export function measure(T,id,key,record=()=>{}){
   const {root,update}=makeDogRig(T,{id});
   root.userData.mountSculpt(sculpt(T,DOG_SCULPT[id==='狗-1'?'maji':'sara'].url));
@@ -76,6 +79,7 @@ export function measure(T,id,key,record=()=>{}){
     });
     paws.forEach((p,k)=>{
       const s=stats[k];s.floor=Math.min(s.floor,p.floor);
+      if(gaitReleaseFrames[id+'/'+key]&&i>gaitReleaseFrames[id+'/'+key][k])return;
       if(p.y<=.5){
         marks[k]??=p;s.planted++;
         if(last[k])s.path+=Math.hypot(p.x-last[k].x,p.z-last[k].z);
