@@ -16,12 +16,25 @@ export const LOOKS={
 
 export function makeWardrobe(root){
   let mesh=null,apron=null,saved=null,worn='day';
-  const names=['position','normal','color','bodyRegion'];
+  const names=['position','normal','color','bodyRegion','skinIndex','skinWeight'];
   function pick(){
     const found=root.getObjectByName('outfit-baked');
     if(!found?.userData.parts)return false;
     if(found===mesh)return true;
     mesh=found;apron=root.getObjectByName('outfit-apron');saved=new Map();worn='day';
+    // The lower bib passes over the advancing thighs. Give the cloth a
+    // little separation from the fitted shirt at the transition to the skirt.
+    if(apron){
+      const g=apron.geometry,p=g.attributes.position;
+      if(!g.userData.bibClearance){
+        for(let i=0;i<p.count;i++){
+          const y=p.getY(i),z=p.getZ(i);
+          const t=Math.max(0,Math.min(1,(-.55-y)/.3));
+          if(z>0)p.setZ(i,z+.018*t*t*(3-2*t));
+        }
+        p.needsUpdate=true;g.computeVertexNormals();g.userData.bibClearance=true;
+      }
+    }
     return true;
   }
   // Keep the untouched slice of a part the first time it is rewritten.
@@ -126,8 +139,17 @@ export function makeWardrobe(root){
       resize(s,13,hem.radius*1.03);
       // Ring 14 closes the edge of the sleeve onto the arm; it moves with the hem, so copy its weights.
       resize(s,14,arm*1.12,hem.centre);
+      cloth(14,top,.6);
       for(const [r,k] of [[15,1.1],[16,1.06],[17,1.01],[18,1],[19,1],[20,.98]])resize(s,r,arm*k);
-      for(let r=14;r<SLEEVE_RINGS;r++)if(r<=20){each(r,i=>paint(s,i,skin));region(s,r,0);}
+      // The turned-in edge shares the outer ring's motion. Without this,
+      // the forearm pulls the inner lip away when the elbow bends.
+      for(const name of ['skinIndex','skinWeight']){
+        const a=touch(s,name),src=s.data[name];
+        if(!a||!src)continue;
+        for(let j=0;j<SIDES;j++)for(let k=0;k<4;k++)
+          a[4*(s.from+14*SIDES+j)+k]=src[4*(13*SIDES+j)+k];
+      }
+      for(let r=15;r<=20;r++){each(r,i=>paint(s,i,skin));region(s,r,0);}
       relight(s,9,21);
       return;
     }
