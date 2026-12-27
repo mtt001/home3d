@@ -533,10 +533,10 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   function close() { if (seq.close()) sync(); }
   function cancel() {
     if (!seq.busy) return;
-    fpv.endOwnerSync?.();
-    task?.fail("窗邊動作中斷"); reopen=false; beside.end(true); leaveEye(); seq.cancel(); built.setSash(0); curtainSet(0); releaseDogs(); actor = null; fpv.setPlayActor(null);
     // Sent elsewhere from the window: the chairs come back once he is past them.
     clearing = walkingView && fpv.active ? 6 : 0; clearOf = actor.back.at(-1);
+    fpv.endOwnerSync?.();
+    task?.fail("窗邊動作中斷"); reopen=false; beside.end(true); leaveEye(); seq.cancel(); built.setSash(0); curtainSet(0); releaseDogs(); actor = null; fpv.setPlayActor(null);
     composed=false; inShot=false; if (!clearing) chairStep(1); chairVisibility(false); fpv.restoreOcclusion?.();
     sync();
   }
