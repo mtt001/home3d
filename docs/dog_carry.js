@@ -49,6 +49,8 @@ export function createCarry(ctx){
   let phase='idle',age=0,clock=0,id='狗-1',token=null,other=null,ticket=null,halt=null,goal=null,spot=null,yaw=0,asked=false;
   let lap=0,shove=0,slope=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,broke=-Infinity,drawn=0,lowerAsked=false,stepped=false;
   const L=new T.Vector3(),R=new T.Vector3(),cl=new T.Vector3(),cr=new T.Vector3(),tmp=new T.Vector3(),mid=new T.Vector3(),sr=new T.Vector3(),sl=new T.Vector3();
+  const filteredL=new T.Vector3(),filteredR=new T.Vector3(),delta=new T.Vector3();
+  let handsPlanted=false;
   const left={side:'L',target:L,weight:0,style:'carry'},right={side:'R',target:R,weight:0,style:'carry'};
   const gesture={carrying:true,phase:'',age:0,bend:0,weight:0,hand:0,target:null,normal:null,lean:0,upright:false,reaches:[],look:{x:0,y:0},face:undefined,view:null};
   // During the stationary pickup, keep the lower sole on the floor.
@@ -369,9 +371,23 @@ export function createCarry(ctx){
       }
       // Moved on ahead of his leaning trunk (render), and his hands with her.
       for(const q of [L,R]){q.x+=here.f.x*shove;q.z+=here.f.y*shove;}
+      // A seat transition can change the target frame in one tick. Keep the
+      // targets continuous through that change and after a paused frame.
+      if(!handsPlanted){
+        const s=rig();
+        if(s){palm(s.palml,filteredL);palm(s.palmr,filteredR);}
+        else {filteredL.copy(L);filteredR.copy(R);}
+        handsPlanted=true;
+      }
+      const follow=(last,want)=>{
+        delta.subVectors(want,last);
+        if(delta.length()>7)delta.setLength(7);
+        last.add(delta);want.copy(last);
+      };
+      follow(filteredL,L);follow(filteredR,R);
       left.style=lapK>.5?'rest':'carry';left.weight=right.weight=hands;
       gesture.reaches.push(left,right);
-    }
+    }else handsPlanted=false;
     // Her state: looking up at him, now and then a lick.
     if(state!==token.state){b().playPose(token,{state});token.state=state;}
     if(phase==='held'||phase==='lap'){
