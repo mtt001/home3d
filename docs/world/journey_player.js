@@ -148,7 +148,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const transport=createJourneyTransport(document,{back:returnButton,pause,end:stop});
   // 略過 the departure; having skipped once (or asking for a walk twice) the next ones are short (journey_leave.js).
   const SKIPPED='home3d.journey.leaveSkipped';
-  let leaveActs=null,journeyGear=null,gearApi=null,poseGuard=null,hurry=false;
+  let leaveActs=null,journeyGear=null,gearApi=null,poseGuard=null,hurry=false,headFit=null;
   const leaveLens=createLeaveLens();
   const skipLeave=document.createElement('button');
   skipLeave.type='button';skipLeave.textContent='略過 ▸▸';skipLeave.className='journey-skip';skipLeave.hidden=true;
@@ -524,6 +524,23 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     await nextTask();
     if(!previous)return; // the walk was ended meanwhile
     active=true;party.visible=true;api.update(0);
+    // The headless review harness explicitly opts in before starting a walk.
+    // It drives this same player and scene, including the normal pose guard.
+    if(globalThis.__HOME3D_GEAR_AUDIT__===true){
+      globalThis.__gearAudit={
+        get journey(){return journey;},get avatar(){return avatar;},get rigs(){return rigs;},
+        scene,camera,renderer,T,cx,cy,
+        seek(t){journey.pause();journey.seek(t);seekView=true;api.update(0);},
+        play(){speed.value='1';journey.setSpeed(1);journey.play();},
+        pause(){journey.pause();},
+        step(){api.update(1/60);},
+        cameraMode(value){mode.value=value;mode.onchange();api.update(0);},
+        returnHome(){return returnButton.onclick();},
+        replay(){return again.onclick();},
+        stop(){return stopJourney();},
+        update(){api.update(0);}
+      };
+    }
     // The first walk's help does not hold him back: he sets out behind it, and it pauses him at the landing.
     firstHelp=!journeyHelpSeen();
     if(!journeyHelpSeen()){markJourneyHelpSeen();help.open();}
@@ -545,7 +562,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     journey.setSpeed(speed.value);journey.play();returnButton.hidden=false;transport.held(false);};
   slider.oninput=()=>{journey?.seek(Number(slider.value)/1000*journey.total);seekView=true;};
   speed.onchange=()=>{remember({speed:speed.value});journey?.setSpeed(speed.value);};
-  mode.onchange=()=>remember({camera:mode.value});
+  mode.onchange=()=>{
+    // The eye view starts at the eye, never along the follow camera's
+    // interpolated path behind the visible body.
+    if(active)transition=createJourneyTransition();
+    remember({camera:mode.value});
+  };
   timeOfDay.onchange=()=>{remember({time:timeOfDay.value});shadows.stop();lighting?.setTime(timeOfDay.value);};
   // The owner turns through a landing corner over a few frames instead of snapping 90 degrees.
   // Planters, posts, the gate leaves, shut lift doors and the 1F rooms: the dogs slide along them.
@@ -631,7 +653,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     lobbyOpen=lobbyDoorTarget([s.position,...lastDogs],lastCamera,lobbyOpen);
     setLiftDoors(journeyLiftState(journey.segments,s,departureFloor),lobbyOpen);
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
-    const turnJump=turnTime===null||Math.abs(s.time-turnTime)>.4;turnTime=s.time;
+    const turnJump=seekView||turnTime===null||Math.abs(s.time-turnTime)>.4;turnTime=s.time;
     const bodyHeading=bodyTurn.step(heading,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump);
     // Outdoors the camera swings round a corner at a limited rate instead of following the path's heading frame by
     // frame (a sharp bend moved the follow camera 80 cm and the bird camera several metres in one frame).
@@ -775,8 +797,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const elapsed=seekView||previousTime<0 ? 0 : s.time-previousTime;
     previousTime=s.time;
     dogPositions.forEach((p,i)=>{
-      const homeAct=s.time<=departureEnd(journey.segments)+.5||
-        s.time>=journey.segments.find(v=>v.leaveBack).start-.5;
+      const homeAct=s.time<=departureEnd(journey.segments)+2||
+        s.time>=journey.segments.find(v=>v.leaveBack).start-2;
       const blend=(s.homeward&&['courtyard','gate','management'].includes(s.type))||s.type==='outdoor-route'||s.type==='leash-release';
       // Outdoors a dog trots at most: going to sniff it does not dash (it lags a little and catches up).
       const trot=s.type==='outdoor-route'||journey.segments.some(v=>v.type==='stairs');
@@ -887,20 +909,31 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // The rig takes the yaw as it is while the hands are on the leash clips, so the turn is limited here.
     ownerYaw=ownerTurn.step(ownerYaw,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump,14,OWNER_TURN);
     const gearPlay=journeyGear?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw});
+    // The first-person view still poses the rig for the equipment and leads.
+    if(firstPerson)avatar.root.visible=true;
     const ownerGait=avatar.update({x:px,z:pz,yaw:ownerYaw,play:gearPlay??leaveActs?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw})??play,holdLeash:entryDogs.map(d=>d.leash),
       stairAt:s.type==='stairs'?stairFooting(journey.segments[s.segment],s.pathT,y,cx,cy):onTreads?footing.tread:null,
-      walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:!firstPerson,dt,
+      walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:true,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     audio.update(s,ownerGait);
     if(firstHelp&&help.isOpen&&journey.playing&&s.time>=departureEnd(journey.segments)){firstHelp=false;helpPaused=true;togglePlayback();}
     skipLeave.hidden=s.returning||s.finished||s.time>=departureEnd(journey.segments);
     avatar.root.position.y=ownerFloor;
-    const homePose=s.time<=departureEnd(journey.segments)+.5||
-      s.time>=journey.segments.find(v=>v.leaveBack).start-.5;
-    if(homePose)poseGuard?.step(s.time,wasPlaying&&!turnJump,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null);
-    else poseGuard?.reset();
+    const homePose=s.time<=departureEnd(journey.segments)+2||
+      s.time>=journey.segments.find(v=>v.leaveBack).start-2;
+    // A deliberate scrub changes the displayed frame. Playback, turns and
+    // paused updates still pass through the guard.
+    if(seekView)poseGuard?.reset();
+    if(homePose||poseGuard?.pending)poseGuard?.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null);
+    else poseGuard?.observe();
     avatar.root.updateMatrixWorld(true);
     journeyGear?.render(journey.segments,s,{x:px,z:pz,yaw:ownerYaw});
+    // In eye view the lens is inside the head. Cull the fitted head for this
+    // view only; the body, hands and the independently moving gear remain real.
+    if(firstPerson)headFit??=avatar.root.getObjectByName('head-fit');
+    if(headFit)headFit.visible=!firstPerson;
+    // During gear handling the real arms must remain visible in the first-person view.
+    if(firstPerson&&!journey.segments[s.segment]?.gear)avatar.root.visible=false;
     readPalms??=createPalms(T,avatar.root);
     const {hands,held}=readPalms(px,pz,ownerFloor,heading);
     // Indoors at home both hands are busy (and no umbrella is opened in a house): it comes out on the landing.
@@ -954,8 +987,19 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     {const lensFov=fovFade.step(fov,dt,seekView||sectionCut);if(camera.fov!==lensFov){camera.fov=lensFov;camera.updateProjectionMatrix();}}
     const trail=s.type==='stairs'?stairCameraPoint(journey,s):
       (s.type==='courtyard'||s.type==='management')?journey.trail(170):lobbyReturnPoint(journey,s);
-    let view=journeyCamera(s.position,viewHeading,mode.value,s.type,trail,
+    const cameraHeading=firstPerson&&journey.segments[s.segment]?.gear?
+      Math.atan2(-Math.cos(ownerYaw),Math.sin(ownerYaw)):viewHeading;
+    let view=journeyCamera(s.position,cameraHeading,mode.value,s.type,trail,
       null,s.homeward);
+    if(firstPerson&&gearPlay?.reaches.length){
+      const grip=gearPlay.reaches[0],c=view.camera,t=view.target;
+      const aim=new T.Vector3(grip.target.x+cx-c[0],grip.target.y-c[1],grip.target.z+cy-c[2]);
+      if(aim.lengthSq()>1){
+        aim.normalize().multiplyScalar(100);
+        const k=.85*grip.weight;
+        view.target=t.map((v,i)=>v*(1-k)+(c[i]+aim.getComponent(i))*k);
+      }
+    }
     if(section)view={camera:section.camera,target:section.target};
     if(outdoor && mode.value==='follow'){
       // A little more headroom on descents and enough room for the trailing dog.
@@ -1008,7 +1052,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(orbited)view=pullFromSolids(view,14,90,false);
     if(mode.value==='follow'&&viewMode==='indoor'&&!orbited&&!section)view=fitPartyToAspect(view,partyPositions,{...lens,type:s.type,owner:s.position,cabin:cabinView,homeward:!!s.homeward});
     const ground1F=onGroundFloor(s.position,s.type);
-    const eased=section?{camera:view.camera.slice(),target:view.target.slice(),opacity:0}:transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView,lobby:lens.aspect>=.7,restage:ground1F,pace:Number(speed.value)});
+    const eased=section||firstPerson?{camera:view.camera.slice(),target:view.target.slice(),opacity:0}:transition.update(view,{segment:s.segment,region:viewMode,dt,seek:seekView,lobby:lens.aspect>=.7,restage:ground1F,pace:Number(speed.value)});
     if(mode.value==='follow'&&viewMode==='indoor'&&!orbited&&!section){
       const v=settleView(eased,partyPositions,{...lens,cabin:cabinView,desired:view,type:s.type,homeward:!!s.homeward});eased.camera=v.camera;eased.target=v.target;
       // In the 玄關 the clear-sight camera may move a long way between two frames: glide in story time (any speed), snap on seek.
@@ -1032,7 +1076,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       eased.target=overheadHold.step(eased.camera,eased.target,storyDt,seekView);
     }else{overheadHold.reset();clipAim.reset();}
     // The departure and the way in are one steady shot of the 玄關 (journey_leave_act.js).
-    Object.assign(eased,leaveLens.step(eased,mode.value==='follow'&&!orbited?leaveView(journey.segments,s):null,
+    if(firstPerson)leaveLens.reset();
+    else Object.assign(eased,leaveLens.step(eased,mode.value==='follow'&&!orbited?leaveView(journey.segments,s):null,
       {dt:wasPlaying?Math.min(dt,.1)*Math.min(2,Number(speed.value)):0,snap:seekView}));
     // Waiting at a signal the aim stays on the party. Checked last: a wall can pull the lens to half the planned distance,
     // where an aim worked out for the far spot leaves him outside the picture.

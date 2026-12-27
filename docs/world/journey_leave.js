@@ -28,15 +28,15 @@ function act(add,name,at,seconds,label,face,type='indoor-walk'){
   seg.act=name;if(face)seg.face=face;
   return seg;
 }
-// The cabinet top has room beside the white storage box. Keep the walker clear of the cabinet front.
-export const GEAR_SPOT=[884,0,579];
+// The walker stands clear of the freestanding gear rack and the cabinet.
+export const GEAR_SPOT=[862,0,518];
 function gearTurn(add){
   const seg=add('indoor-walk',[GEAR_SPOT,GEAR_SPOT],.75,'轉向鞋櫃');
-  seg.face=[846,581];
+  seg.face=[816,515];
 }
 function gearAct(add,name,seconds){
   const seg=add('indoor-walk',[GEAR_SPOT,GEAR_SPOT],seconds,name==='packOn'?'背上背包':name==='capOn'?'戴上帽子':name==='capOff'?'脫下帽子':'放下背包');
-  seg.gear=name;seg.face=[846,581];
+  seg.gear=name;seg.face=[816,515];
 }
 export function leaveOut(add,{brief,gear=false,inside,door,outside,clearEntry}){
   if(gear){
@@ -71,18 +71,27 @@ export function leaveBack(add,{brief,gear=false,inside,door,outside}){
   act(add,'close',DOOR_SPOT,brief?.8:1.2,'關家門',[966,547],'entry-close');
   add('indoor-walk',[DOOR_SPOT,FOYER],undefined,'回家');
   act(add,'release',FOYER,brief?1.4:2,'玄關解牽繩',[905,550],'leash-release');
-  if(!brief){
-    add('indoor-walk',[FOYER,KEY_SPOT],.4,'放鑰匙');
-    act(add,'keysBack',KEY_SPOT,1.2,'放鑰匙',[KEY_AT[0],KEY_AT[2]]);
-    add('indoor-walk',[KEY_SPOT,FOYER],.4,'回家');
-  }
   if(gear){
-    add('indoor-walk',[FOYER,GEAR_SPOT]);
+    // Hang both leads before handling the cap and pack.
+    add('indoor-walk',[FOYER,RAIL_SPOT]);
+    act(add,'stow',RAIL_SPOT,.35,'掛回牽繩和胸背',HOOKS);
+    if(!brief){
+      add('indoor-walk',[RAIL_SPOT,KEY_SPOT],.4,'放鑰匙');
+      act(add,'keysBack',KEY_SPOT,1.2,'放鑰匙',[KEY_AT[0],KEY_AT[2]]);
+      add('indoor-walk',[KEY_SPOT,GEAR_SPOT]);
+    }else add('indoor-walk',[RAIL_SPOT,GEAR_SPOT]);
     gearTurn(add);
     gearAct(add,'capOff',brief?1.8:2);
     gearAct(add,'packOff',brief?1.8:2);
     add('indoor-walk',[GEAR_SPOT,[790,0,480],LIVING],undefined,'回家').leaveHome=true;
-  }else add('indoor-walk',[FOYER,[900,0,510],[790,0,480],LIVING],brief?3:2.8,'回家').leaveHome=true;
+  }else{
+    if(!brief){
+      add('indoor-walk',[FOYER,KEY_SPOT],.4,'放鑰匙');
+      act(add,'keysBack',KEY_SPOT,1.2,'放鑰匙',[KEY_AT[0],KEY_AT[2]]);
+      add('indoor-walk',[KEY_SPOT,FOYER],.4,'回家');
+    }
+    add('indoor-walk',[FOYER,[900,0,510],[790,0,480],LIVING],brief?3:2.8,'回家').leaveHome=true;
+  }
 }
 
 /** Seconds at which the walk has left home: where 略過 goes. 0 when there is no departure. */

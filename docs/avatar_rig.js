@@ -2896,14 +2896,13 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     dressed=true;
   }
   // Re-establish a held prop after a caller has limited the displayed body pose.
+  const pinHandQ=new THREE.Quaternion(),pinContact=new THREE.Vector3(0,.24,0);
   function pinHands(reaches){
     if(!playPose?.arms)return;
-    root.updateMatrixWorld(true);
     for(const r of reaches??[]){
       const palm=playPose.arms.sides[r.side]?.palm;
-      const hand=palm?.getWorldQuaternion(new THREE.Quaternion());
-      playPose.arms.reachTo(r.target,r.side,{weight:r.weight,hand,contact:new THREE.Vector3(0,.24,0)});
-      root.updateMatrixWorld(true);
+      const hand=palm?.getWorldQuaternion(pinHandQ);
+      playPose.arms.reachTo(r.target,r.side,{weight:r.weight,hand,contact:pinContact,localSolve:true});
     }
   }
   const api = { root, load, update, hide, setGear, setOutfit, pinHands, get outfit(){return wardrobe?.worn ?? 'day';}, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;}, get ease(){return ease;} };

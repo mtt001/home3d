@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createJourney} from './journey.js';
-import {gearState,createJourneyGear} from './journey_gear.js';
+import {gearState,createJourneyGear,GEAR_RACK} from './journey_gear.js';
 import {furnitureHides} from './journey_aspect.js';
 
 const three=!!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
@@ -23,13 +23,15 @@ for(const brief of [false,true])test('gear follows the playhead in both directio
   assert.deepEqual(state(0),{pack:false,cap:false},'return to the living room resets the gear');
 });
 
-test('real rig, one visible copy, and support on the actual furniture even with occluded views',{skip:!three},async()=>{
+test('real rig, one visible copy, and support on the independent rack even with occluded views',{skip:!three},async()=>{
   const {load}=await import('../../tools/motion_fixture.mjs');
   const {THREE:T,avatar}=await load(),party=new T.Group(),gear=createJourneyGear({T,party,avatar});
   const j=make(true,false),model=JSON.parse(readFileSync(new URL('../model.json',import.meta.url)));
-  const cabinet=model.furniture.find(f=>f.id==='玄關-4'),box=model.furniture.find(f=>f.id==='玄關-5');
-  const bounds=f=>({x0:f.x-f.d/2,x1:f.x+f.d/2,z0:f.y-f.w/2,z1:f.y+f.w/2,top:(f.elev||0)+f.h});
-  const supports={pack:bounds(cabinet),cap:bounds(box)};
+  const supports=Object.fromEntries(Object.entries(GEAR_RACK).map(([n,[x,y,z]])=>[n,{
+    x0:x-(n==='pack'?37:23)/2,x1:x+(n==='pack'?37:23)/2,
+    z0:z-(n==='pack'?48:29)/2,z1:z+(n==='pack'?48:29)/2,top:y
+  }]));
+  assert.ok(model.furniture.some(f=>f.id==='玄關-4'),'the cabinet remains in the model');
   function frame(t){
     const s=j.seek(t),state=gearState(j.segments,s),[x,,z]=s.position,yaw=-Math.PI/2;
     avatar.setGear(state);avatar.update({x,z,yaw,visible:true,dt:1/60});

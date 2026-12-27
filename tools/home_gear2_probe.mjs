@@ -21,6 +21,31 @@ const V=()=>new T.Vector3();
 const names=['head','hips','palmr','palml','footr','footl'];
 const bones=Object.fromEntries(names.map(n=>[n,bone(n)]));
 if(Object.values(bones).some(b=>!b))throw Error('missing bones '+names.filter(n=>!bones[n]));
+// Measure the surfaces of the rig's visible hand and equipment meshes.
+// The Node fixture uses the outfit hands; the page also loads the sculpted pair.
+const triangle=new T.Triangle(),near=V(),point=V(),corners=[V(),V(),V()];
+function handSurfaceDistance(side,item){
+  const outfit=avatar.root.getObjectByName('outfit-baked');
+  const parts=outfit.userData.parts.filter(p=>new RegExp('(hand|thumb|finger)-'+side.toLowerCase()+'$').test(p.name));
+  const gearMesh=item.source.visible?item.source:item.mesh;
+  gearMesh.updateWorldMatrix(true,false);
+  const index=gearMesh.geometry.index,count=index?.count??gearMesh.geometry.attributes.position.count;
+  const faces=[];
+  for(let i=0;i+2<count;i+=3){
+    faces.push(corners.map((_,j)=>gearMesh.getVertexPosition(index?index.getX(i+j):i+j,V()).applyMatrix4(gearMesh.matrixWorld)));
+  }
+  let best=Infinity;
+  for(const part of parts)for(let i=part.vertexStart;i<part.vertexStart+part.vertexCount;i+=12){
+    outfit.getVertexPosition(i,point).applyMatrix4(outfit.matrixWorld);
+    for(const [a,b,c] of faces){
+      triangle.set(a,b,c).closestPointToPoint(point,near);
+      const d=point.distanceToSquared(near);
+      if(Number.isFinite(d)&&d<best)best=d;
+    }
+    if(best<1e-6)return Math.sqrt(best);
+  }
+  return Math.sqrt(best);
+}
 export function run(withGear,brief=false,makeJourney=createJourney){
   const j=makeJourney({route:{p:[[0,0],[1,0],[0,0]],total:2},toScene:(x,y,z)=>[x,y,z],ground:()=>0,leave:{gear:withGear,brief}});
   const guard=createJourneyPoseGuard(T,avatar.root);
@@ -70,8 +95,7 @@ export function run(withGear,brief=false,makeJourney=createJourney){
         const name=seg.gear.startsWith('pack')?'pack':'cap',item=gear.item(name);
         const r=play?.reaches?.[0];
         if(r?.weight>.999){
-          const p=bone(r.side==='R'?'palmr':'palml').localToWorld(new T.Vector3(0,.24,0));
-          const err=p.distanceTo(r.target);
+          const err=handSurfaceDistance(r.side,item);
           if(!worst.grip||err>worst.grip.value)worst.grip={value:err,time:t,act:seg.gear};
         }
       }
