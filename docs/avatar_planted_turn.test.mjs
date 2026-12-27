@@ -14,7 +14,7 @@ test('a standing quarter turn leads with the head and limits drawn hip speed', {
     avatar.hide();
     let local,prev,peak=0;const rows=[];
     for(let i=0;i<150;i++){
-      avatar.update({x:0,z:0,yaw:i<60?0:turn,visible:true,dt:1/60});
+      avatar.update({freeWalk:true,x:0,z:0,yaw:i<60?0:turn,visible:true,dt:1/60});
       avatar.root.updateMatrixWorld(true);
       const f=forward();
       if(i===59)local=f.clone().applyQuaternion(q().invert());
