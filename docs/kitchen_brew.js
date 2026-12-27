@@ -92,7 +92,7 @@ export function armGuard(T,root,arms){
    for(const u of [0,.2,.4,.6,.8,1]){
     p.copy(W).sub(el).multiplyScalar(u).add(el);
     const r=4.8-2.3*u;
-    if(other&&pose.id==='brew'){
+    if(other&&pose.id==='brew'&&pose.t>13.5&&pose.t<17.5){
      const d=Math.min(distanceTo(p,os,oe),distanceTo(p,oe,ow));
      const overlap=Math.max(0,8-d);sum+=overlap*overlap*24;
     }
@@ -343,6 +343,11 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   neutralAim[1]=lerp(neutralAim[1],aim(world(pose,[12,28,-10])),switchReach);
   neutralAim[1][2]+=4*4*switchReach*(1-switchReach);
   neutralAim[1][1]-=6*4*switchReach*(1-switchReach);
+  if(switchReach>active[1]){
+   // Wrap the switch with the existing grip frame, keeping the palm beside it.
+   base.getWorldQuaternion(handGoals[1]).multiply(grip.hand);
+   active[1]=switchReach;
+  }
   if(pose.weight<1){
    for(let i=0;i<2;i++){
     const palm=_arms.sides[i?'R':'L'].palm;
