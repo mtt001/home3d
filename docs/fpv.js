@@ -586,7 +586,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     nav.refresh();
     if(!transitions)return false;
     route=[];autoSeat=null;
-    seatSearch={item,steps:seatApproachSteps(nav,{...point},item,M)};
+    seatSearch={item,steps:seatApproachSteps(nav,{...point},item,M),elapsed:0};
+    // Look towards the seat while the route is being worked out.
+    if(events.avatarEnabled()&&avatar.root.visible){
+      const to=Math.atan2(item.x-point.x,point.y-item.y);
+      ownerTurn={from:-avatar.root.rotation.y,to};
+    }
     return true;
   }
   events = createEvents({host, M, getFurniture, onSeatApproach:approachSeat, onLeashesToggle:enabled => { leashesEnabled = enabled; }, onAvatarToggle:enabled => { orbit.reset(); orbitBar.hidden=true; poseKey=''; gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { leashesEnabled = false; pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, getDogGuideId:() => guide.guidedDogId, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { cancelMapNavigation(); miniMap.setRoute?.([]); route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
@@ -1185,9 +1190,14 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     if(seatSearch){
       if(Math.hypot(forward,right)||turn||elevation)seatSearch=null;
       else{
+        seatSearch.elapsed+=Math.min(dt,.1);
+        if(seatSearch.elapsed>=.3&&!seatSearch.notified){
+          seatSearch.notified=true;events.showHint('正在尋找座位的路');
+        }
         const {item,steps}=seatSearch,result=advanceSeatSearch(steps);
         if(result.done){
           seatSearch=null;
+          if(result && events)events.hideHint();
           const path=result.value;
           if(path===null){
             // Turn in place inside the seat radius. In first person there is
