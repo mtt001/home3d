@@ -445,6 +445,9 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
  };
  if(grip)update.spatulaGrip=t=>{
   const u=t-3;
+  const switchGrip=span(t,9,13.2,2.8);
+  if(switchGrip>Math.max(span(t,0,4.45,1.25),span(t,11.5,16.7,1.6)))
+   return turnGrip(grip,null,1,switchGrip,t);
   if(t<=4.45||t>=11.5&&t<=16.7)return turnGrip(grip,props.lid,1,Math.max(span(t,0,4.45,1.25),span(t,11.5,16.7,1.6)),t);
   if(u>=14.3&&u<=30.2)return turnGrip(grip,props.kettle,1,span(u,14.3,30.2,.7),t,WIND.kettle);
   if(u>=30.2&&u<=41)return turnGrip(grip,props.beaker,1,beakerReach(t),t);
