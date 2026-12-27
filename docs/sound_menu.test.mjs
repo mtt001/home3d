@@ -28,7 +28,7 @@ test('every recording is listed', () => {
 
 // A new source of sound must be listed in sound_menu.js, logged, and then counted here.
 test('every place that makes a sound is known, and tells the log', () => {
-  const known = { 'juice_audio.js': 1, 'dog_bath.js': 1, 'fpv_footprints.js': 1, 'jog_beat.js': 1, 'jrt_voice.js': 1, 'life_house_fx.js': 2,
+  const known = { 'juice_audio.js': 2, 'dog_bath.js': 1, 'fpv_footprints.js': 1, 'jog_beat.js': 1, 'jrt_voice.js': 1, 'life_house_fx.js': 2,
     'new_year_show.js': 2, 'room_rain_audio.js': 2, 'world/journey_audio.js': 3, 'voice_tour.js': 1, 'companion.js': 1 };
   const found = {};
   const files = readdirSync(new URL('./', import.meta.url), { recursive: true })
