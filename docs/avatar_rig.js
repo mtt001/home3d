@@ -2895,6 +2895,17 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     dresser(name,!dressed||!root.visible||between,activity,dressed&&root.visible);
     dressed=true;
   }
-  const api = { root, load, update, hide, setGear, setOutfit, get outfit(){return wardrobe?.worn ?? 'day';}, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;}, get ease(){return ease;} };
+  // Re-establish a held prop after a caller has limited the displayed body pose.
+  function pinHands(reaches){
+    if(!playPose?.arms)return;
+    root.updateMatrixWorld(true);
+    for(const r of reaches??[]){
+      const palm=playPose.arms.sides[r.side]?.palm;
+      const hand=palm?.getWorldQuaternion(new THREE.Quaternion());
+      playPose.arms.reachTo(r.target,r.side,{weight:r.weight,hand,contact:new THREE.Vector3(0,.24,0)});
+      root.updateMatrixWorld(true);
+    }
+  }
+  const api = { root, load, update, hide, setGear, setOutfit, pinHands, get outfit(){return wardrobe?.worn ?? 'day';}, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;}, get ease(){return ease;} };
   return api;
 }

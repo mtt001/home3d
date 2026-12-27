@@ -57,7 +57,7 @@ import {createDogRing,DOG_RING_HEIGHT,ringNormal,markerScale,beamOpacity,pixelCm
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
-import {journeyAtHome,journeyOutfit} from '../outfit_choice.js';
+import {journeyOutfit} from '../outfit_choice.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip,createLimbCapsules} from '../avatar_leashes.js';
 const OWNER_TURN=5,DOG_TURN=6;   // rad/s: the fastest either turns round on the spot
@@ -148,7 +148,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const transport=createJourneyTransport(document,{back:returnButton,pause,end:stop});
   // 略過 the departure; having skipped once (or asking for a walk twice) the next ones are short (journey_leave.js).
   const SKIPPED='home3d.journey.leaveSkipped';
-  let leaveActs=null,hurry=false;
+  let leaveActs=null,journeyGear=null,gearApi=null,poseGuard=null,hurry=false;
   const leaveLens=createLeaveLens();
   const skipLeave=document.createElement('button');
   skipLeave.type='button';skipLeave.textContent='略過 ▸▸';skipLeave.className='journey-skip';skipLeave.hidden=true;
@@ -366,7 +366,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     try{
       // Load the walker alongside the route. Don't start the clip with empty hands.
       await buildParty();
-      const ready=avatar.load().catch(console.error);
+      const [{createJourneyPoseGuard},gear]=await Promise.all([
+        import('./journey_pose_guard.js'),import('./journey_gear.js')]);
+      gearApi=gear;
+      journeyGear??=gear.createJourneyGear({T,party,avatar,cx,cy});
+      const ready=avatar.load().then(()=>{
+        poseGuard??=createJourneyPoseGuard(T,avatar.root);poseGuard.reset();
+      }).catch(console.error);
       await waitForLoad(world.setEnabled(true),signal);
       if(!world.world)throw Error('World unavailable');
       tileLease=await world.preloadJourney({signal,onProgress:progress});
@@ -416,7 +422,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       ...(sourceWorld.details?.derived??[]).filter(p=>p.class==='street_lamp')]
       .map(p=>coords.toScene(p.p[0],ground(...p.p),p.p[1]));
     journey=createJourney({route,access:access.value,crossings:routeCrossings(route,sourceWorld),
-      ...coords,ground,attractions,steps:onStairsAt,leave:{brief:leaveBrief()}});
+      ...coords,ground,attractions,steps:onStairsAt,leave:{gear:true,brief:leaveBrief()}});
     hurry=false;
     // The party never leaves the pavement (crossings excepted): one guard per walked path.
     {const kerb=createKerb(sourceWorld),guards=new WeakMap();
@@ -769,6 +775,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const elapsed=seekView||previousTime<0 ? 0 : s.time-previousTime;
     previousTime=s.time;
     dogPositions.forEach((p,i)=>{
+      const homeAct=s.time<=departureEnd(journey.segments)+.5||
+        s.time>=journey.segments.find(v=>v.leaveBack).start-.5;
       const blend=(s.homeward&&['courtyard','gate','management'].includes(s.type))||s.type==='outdoor-route'||s.type==='leash-release';
       // Outdoors a dog trots at most: going to sniff it does not dash (it lags a little and catches up).
       const trot=s.type==='outdoor-route'||journey.segments.some(v=>v.type==='stairs');
@@ -780,7 +788,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       });
       let next;
       // On the street the road is kept out of where the dog heads and of where it gets to, always at a dog's pace.
-      if(s.type==='outdoor-route'&&!indoorOut&&!entryDogs[i].free)
+      if(homeAct&&elapsed!==0)next=continuity.followStep(previousDogs[i],p,Math.abs(elapsed),300);
+      else if(s.type==='outdoor-route'&&!indoorOut&&!entryDogs[i].free)
         next=kerbOf(journey.segments[s.segment]).step({prev:previousDogs[i],target:p,at:s.legDistance/100,
           hold:!!s.crossing?.waiting&&!s.crossing.green,seconds:elapsed,rate:DOG_TROT,
           toWorld:kerbCoords.toWorld,toScene:kerbCoords.toScene,adjust:clear,
@@ -873,12 +882,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const facing=journey.segments[s.segment].face;
     if(facing&&!play?.reaches.length)ownerYaw=Math.atan2(facing[0]-cx-px,-(facing[1]-cy-pz));
     play??=pickup?.play(s,{x:px,z:pz,heading:bodyHeading});
-    const atHome=journeyAtHome(journey.segments,s);
-    avatar.setGear?.({shoes:shoesOn(journey.segments,s),cap:!atHome,pack:!atHome});
+    avatar.setGear?.({shoes:shoesOn(journey.segments,s),...gearApi.gearState(journey.segments,s)});
     avatar.setOutfit?.(journeyOutfit(journey.segments,s),true);
     // The rig takes the yaw as it is while the hands are on the leash clips, so the turn is limited here.
     ownerYaw=ownerTurn.step(ownerYaw,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump,14,OWNER_TURN);
-    const ownerGait=avatar.update({x:px,z:pz,yaw:ownerYaw,play:leaveActs?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw})??play,holdLeash:entryDogs.map(d=>d.leash),
+    const gearPlay=journeyGear?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw});
+    const ownerGait=avatar.update({x:px,z:pz,yaw:ownerYaw,play:gearPlay??leaveActs?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw})??play,holdLeash:entryDogs.map(d=>d.leash),
       stairAt:s.type==='stairs'?stairFooting(journey.segments[s.segment],s.pathT,y,cx,cy):onTreads?footing.tread:null,
       walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
@@ -886,7 +895,12 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(firstHelp&&help.isOpen&&journey.playing&&s.time>=departureEnd(journey.segments)){firstHelp=false;helpPaused=true;togglePlayback();}
     skipLeave.hidden=s.returning||s.finished||s.time>=departureEnd(journey.segments);
     avatar.root.position.y=ownerFloor;
+    const homePose=s.time<=departureEnd(journey.segments)+.5||
+      s.time>=journey.segments.find(v=>v.leaveBack).start-.5;
+    if(homePose)poseGuard?.step(s.time,wasPlaying&&!turnJump,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null);
+    else poseGuard?.reset();
     avatar.root.updateMatrixWorld(true);
+    journeyGear?.render(journey.segments,s,{x:px,z:pz,yaw:ownerYaw});
     readPalms??=createPalms(T,avatar.root);
     const {hands,held}=readPalms(px,pz,ownerFloor,heading);
     // Indoors at home both hands are busy (and no umbrella is opened in a house): it comes out on the landing.
