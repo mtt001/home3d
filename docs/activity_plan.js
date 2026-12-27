@@ -122,10 +122,14 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
         if(a?.id===id){
           // A scripted round is counted on his own clock; the rest in minutes that pass for the viewer.
           it.seen=Math.max(it.seen,a.t||.001);it.there=(it.there||0)+dt;
-          if(final||(ROUND[id]?it.seen>=ROUND[id]:it.there>=Math.min(LINGER,lasts(id))+(lasts(id)<LINGER?30:0)))settle('done');
+          // A brew is only complete after its final placement, even as the last step.
+          const done=id==='brew'?it.seen>=ROUND.brew:
+            final||(ROUND[id]?it.seen>=ROUND[id]:it.there>=Math.min(LINGER,lasts(id))+(lasts(id)<LINGER?30:0));
+          if(done)settle('done');
         }else if(ctx.fpv.ownerScene!==id){
           // It left by itself (a glass of water), or somebody took him away from it.
-          if(it.seen>=Math.min(ROUND[id]??LINGER,lasts(id))-3)settle('done');else interrupt();
+          const threshold=id==='brew'?ROUND.brew:Math.min(ROUND[id]??LINGER,lasts(id))-3;
+          if(it.seen>=threshold)settle('done');else interrupt();
         }else if(it.age>90&&!it.seen){ctx.fpv.stopOwner?.();settle('skip','主人走不到那裡');}
         return;
       }
