@@ -15,7 +15,6 @@ export const additions = [
   [21.75, 'brush', '睡前刷牙 Brush teeth'],
   [7, 'fridge', '拿鮮奶 Milk from the fridge'],
   [10, 'laundry', '晾衣服 Hanging the wash'],
-  [11.5, 'bowls', '拌狗狗鮮食 Mix the dog bowls'],
   [12, 'feed', '準備狗狗午餐 Fill the bowls'],
   [14, 'balcony', '後陽台澆花 Water the plants'],
   [15, 'pad', '看 iPad Browsing the iPad'],
@@ -86,8 +85,9 @@ export function targets(id, time) {
     ];
   }
   if (id === 'wake') {
-    const stretch = pulse(time, 3.1, 7.8, 2);
-    return [-1, 1].map((s) => mix([s * 10, 18, 68], [s * 39, 7, 139], stretch));
+    // A stretch, done well before morningGreeting takes each hand to a dog: they lie on the thighs in between.
+    const stretch = pulse(time, 3.9, 6.5, 1.3);
+    return [-1, 1].map((s) => mix([s * 14, 12, 68], [s * 39, 7, 139], stretch));
   }
   if (id === 'fridge') {
     const {x, z} = FRIDGE_STAND;

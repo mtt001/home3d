@@ -5,7 +5,7 @@ import {isHouse,allowed,refused,mealOf,HOUSE,DISHES,dishOf} from './life_house.j
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee,exitPace,exitSeconds} from './life_saucer.js';
-import {createMorningBrew,STOW} from './life_brew_schedule.js';
+import {createMorningBrew,STOW,MEAL_SECONDS,SERVE_FROM,SERVE_SECONDS,SERVE_STOW} from './life_brew_schedule.js';
 import {carryDinner} from './life_carry.js';
 import {approach,transitions,setDownTime} from './life_transition.js';
 import {additions,frames,extendedLife,FRIDGE_STAND} from './life_story.js';
@@ -74,8 +74,9 @@ export function station(id,items,nav,start,options={}){
     case 'coffee':
       if(!options.fromBrew){goals=[local(0,-item.d/2-23)];break;}
     case 'brew': goals=[0,6,12].map(k=>local(-19,-item.d/2-STAND-14-k));focus=local(-8,-3);break;
-    case 'bowls': goals=[0,6,12].map(k=>local(0,-item.d/2-STAND-k));break;
-    case 'feed': goals=[local(0,item.d/2+48)];break;
+    case 'bowls': goals=[0,6,12].map(k=>local(-8,-item.d/2-STAND-k));break;
+    // Carrying the dishes over he stands further back and to 莎拉's side: room for the dogs beside them.
+    case 'feed': goals=[options?.fromKitchen?local(11,item.d/2+70):local(0,item.d/2+48)];break;
     case 'balcony': goals=[local(-70,-67-POUR_BACK)];focus=local(-70,-28);extra='plant';break;
     case 'cook': goals=[local(0,-item.d/2-23)];break;
     case 'desk':
@@ -111,7 +112,7 @@ export function station(id,items,nav,start,options={}){
       seat.panel={x:panel.x-end.x,z:panel.y-end.y,y:item.h+38,angle:item.angle||0};
     }
     const sink=id==='brew'&&byId('廚房-8');
-    return {id,...(id==='brew'?{lasts:44}:{}),...(sink?{kettleAnchor:{x:sink.x,y:sink.y,angle:sink.angle||0,h:sink.h}}:{}),itemId:item.id,anchor:{x:item.x,y:item.y,angle:item.angle||0},path:approach(nav,start,path,yaw,!!seat),seat,extra,yaw,end,focus,height:item.h};
+    return {id,...(id==='brew'?{lasts:44}:id==='bowls'?{lasts:MEAL_SECONDS}:{}),...(sink?{kettleAnchor:{x:sink.x,y:sink.y,angle:sink.angle||0,h:sink.h}}:{}),itemId:item.id,anchor:{x:item.x,y:item.y,angle:item.angle||0},path:approach(nav,start,path,yaw,!!seat),seat,extra,yaw,end,focus,height:item.h};
   }
   return null;
 }
@@ -163,6 +164,27 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   const had=menu=>{if(menu?.key===mealOf(time()).key)fed=menu.key;};
   // By the day the row began on, not the calendar day: one done before midnight is still done at 00:00.
   const choreKey=row=>Math.floor((time()+(8-row[0])*3600000)/86400000)+row[1]+(row.asked?'@'+row[0]:'');
+  const mealKey=row=>Math.floor((time()+(8-row[0])*3600000)/86400000)+'meal@'+row[0];
+  const atMeal=()=>current?.id==='bowls'||current?.id==='feed'&&current.fromKitchen;
+  const eaten=()=>current?.fromKitchen&&last?.fromKitchen&&!!last.dining?.eaten.every(v=>v>=.99);
+  // The counter work done: with the dishes in his hands he walks to the feeding place.
+  function serve(){
+    const next=begin('feed',{fromKitchen:true});
+    if(!next)return false;
+    // A step back and right first, so the dishes clear the fridge as he turns.
+    const from=current.end,a=current.yaw;
+    // In place: the walk holds this array.
+    if(next.path?.length)next.path.splice(0,next.path.length,
+      {x:from.x+10*Math.cos(a)-22*Math.sin(a),y:from.y+10*Math.sin(a)+22*Math.cos(a)},...next.path.filter(q=>distance(q,from)>45));
+    const row=asked??pick();
+    did.add(mealKey(row));
+    Object.assign(next,{fromKitchen:true,from:SERVE_FROM,lasts:SERVE_SECONDS});
+    asked=[row[0],'feed','餵狗狗 Feeding the dogs',{fromKitchen:true}];
+    current=next;goal=asked[2];chip.textContent=goal;
+    last={...next,choreography:true,carry:true,t:SERVE_FROM,weight:1};
+    elapsed=check=0;fade=1;align=.28;entry=null;
+    return true;
+  }
   // What the day has him at underneath a row of the owner's: the last one he did not put in (熄燈 always counts,
   // also at the very same time: 22:00 is the hour the list offers in the evening).
   const under=row=>edited(storyDay,time()).findLast(r=>r[0]<row[0]&&!r.asked||r[1]==='sleep'&&r[0]<=row[0])??storyDay.at(-1);
@@ -183,6 +205,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       const done=did.has(choreKey(row));
       if(done&&row.asked)return under(row);
       if(done||(row.asked?refused(row[1]):!allowed(row[1],taipeiHour(time()))))return [row[0],'tv','看電視 Watching TV'];
+    }
+    if(choreograph&&(row[1]==='feed'||row[1]==='bowls')){
+      if(did.has(mealKey(row)))return row.asked?under(row):[row[0],'tv','看電視 Watching TV'];
+      return [row[0],'bowls',...row.slice(2)];
     }
     if(row[1]!=='eat')return row;
     const meal=mealOf(time());
@@ -240,7 +266,13 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     if(choreograph&&elapsed>0)depart=fade/fadeOut(last??current)+(current.seat ? RISE : 0);
     // Return the brewed mug to its actual support before releasing this pose,
     // including when the owner stops the scene mid-sip.
-    if(choreograph&&elapsed>0&&current.id==='brew'&&last.t<44&&last.stow==null){last.stow=0;depart+=STOW;}
+    if(choreograph&&elapsed>0&&(current.id==='brew'&&last.t<44||current.id==='bowls'&&last.t<MEAL_SECONDS)&&last.stow==null){last.stow=0;depart+=STOW;}
+    // Dishes in his hands: he sets them down in front of him before anything else.
+    if(choreograph&&current.fromKitchen&&last?.stow==null&&(last.carry||last.t<10.8)){
+      last.stow=0;
+      if(last.carry)depart=fade/fadeOut(last);
+      depart+=SERVE_STOW;
+    }
     if(choreograph&&elapsed>0&&current.id==='coffee'&&last?.fromBrew&&!last.coffeeExit){
       last.coffeeExit=finishCoffee(last);
       depart+=exitSeconds(last);
@@ -324,6 +356,11 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       if(dish)id='eat';
       // Watering is the balcony scene now: 'water' is its old name.
       if(id==='water')id='balcony';
+      // A meal is one thing from the counter to the empty dishes: asked again, he carries on.
+      if(choreograph&&(id==='feed'||id==='bowls')){
+        if(atMeal()&&!eaten())return true;
+        id='feed';
+      }
       const rows=isDaily(id)?[[0,id,DAILY[id].label]]:storyDay.filter(row=>row[1]===id);
       if(!rows.length||refused(id))return false;   // asked for: at any hour
       // A wipe of the forehead is not taken up again after the next thing: it was done.
@@ -332,9 +369,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       const hour=taipeiHour(time()),last=rows.findLast(row=>row[0]<=hour)??rows[0];
       // An early-morning row asked for later in the day: the normal lamps, and no 「晨間閱讀」 at night.
       const timed=last[3]?.dawn&&!last[3].alone&&(hour<5||hour>=7)?[last[0],id,id==='desk'?'用電腦 At the computer':last[2]]:last;
-      const row=dish?[timed[0],id,named.label,{menu:dish}]:timed;
+      const row=dish?[timed[0],id,named.label,{menu:dish}]:
+        choreograph&&id==='feed'?[timed[0],'bowls','準備狗狗的飯 Making the dogs’ meal']:timed;
       // Asked for what he is already doing: he carries on.
-      if(choreograph&&current?.id===id&&(!dish||current.menu?.food===dish.food)){replay=null;asked=row;return true;}
+      if(choreograph&&current?.id===id&&(!dish||current.menu?.food===dish.food)&&!(id==='feed'&&eaten())){replay=null;asked=row;return true;}
       const on=seatedOn();
       replay=null;cancel();
       asked=row;
@@ -357,6 +395,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     get active(){return !!current;},
     get pose(){return fade>0||stay||last?.carryTime!=null?last:null;},
     get activity(){return current&&elapsed>0?current:null;},
+    // On the way with the dishes: the dogs go ahead to the feeding place.
+    // The meal from the counter to the empty dishes: 'doing', 'eaten', or null when he is at something else.
+    get meal(){return atMeal()?eaten()?'eaten':current.fromKitchen?'serving':'making':null;},
+    get serving(){return current?.fromKitchen&&last?.carry&&!(elapsed>0)?current:null;},
   get requested(){return !!asked||!!wander?.row?.asked;},
   get ate(){return fed!=null&&mealOf(time()).key===fed;},   // this meal is done
     get scene(){return current?.id??null;},   // also while he is still walking there
@@ -370,7 +412,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         // 'wait': the clock runs on, but he finishes his steps or a dog's invitation first.
         idle=available?idle+dt:0;
         if(available&&available!=='wait'&&(wander?.row||idle>=IDLE_START)){start();return;}
-      }else if((check+=dt)>=1){
+      }else if((check+=dt)>=1||current.id==='bowls'&&elapsed>=MEAL_SECONDS){
         check=0;
         // What the owner asked for (or put into 今天的安排) runs at any hour; his own jobs keep theirs.
         const mine=asked?asked[1]===current.id:pick()[1]===current.id&&pick().asked;
@@ -391,6 +433,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         if(!asked&&selectRow===storyAt)
           morning.complete(current.id,elapsed,select(time()),time());
         const row=asked?null:pick();
+        if(choreograph&&current.id==='bowls'&&elapsed>=MEAL_SECONDS&&serve())return;
         if(elapsed>long&&(row?.[1]===current.id&&(row.asked||HOUSE[current.id]?.once)||asked&&HOUSE[current.id]?.once))
           did.add(choreKey(row??asked));
         if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then on to the next one below
@@ -402,7 +445,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
           up=current.seat&&elapsed>0?current:null;halt(true);return;
         }
         // A meal under way is finished first; the dishes follow it anyway.
-        if(!current.menu&&pick()[1]!==current.id){const on=seatedOn();halt();if(choreograph)start(on);else idle=IDLE_START-1;}
+        if(!current.menu&&!(current.fromKitchen&&elapsed<=SERVE_SECONDS)&&pick()[1]!==current.id){const on=seatedOn();halt();if(choreograph)start(on);else idle=IDLE_START-1;}
       }
       if(last?.carryTime!=null)last.carryTime+=dt;
       const arrived=current&&!walking&&!current.path?.length&&!depart;
@@ -421,8 +464,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         last.t=exit.end-exit.direction*exit.remaining;
         blendDt-=used/pace;
       }
-      if(depart>0&&last?.stow<STOW){
-        const used=Math.min(dt,STOW-last.stow);
+      const stowFor=last?.fromKitchen?SERVE_STOW:STOW;
+      if(depart>0&&last?.stow<stowFor){
+        const used=Math.min(dt,stowFor-last.stow);
         last.stow+=used;
         blendDt-=used;
       }
@@ -437,7 +481,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         blendDt-=used;
       }
       // Only the scripted kitchen exit needs extra time to lower the utensils.
-      const rate=current&&elapsed>0?1.6:choreograph?-fadeOut(last):-1.6;
+      const rate=current&&(elapsed>0||last?.carry&&current.fromKitchen)?1.6:choreograph?-fadeOut(last):-1.6;
       fade=Math.max(0,Math.min(1,fade+blendDt*rate));
       if(last)last.weight=ease(fade);
     }
@@ -468,7 +512,7 @@ const showStreams=pourView&&extendedLife&&feedOptions.get('lifeServe')!=='off'&&
 // Keep both lines of falling food clear through the handover. Fixed
 // targets avoid flicker as individual pellets pass behind the rail.
 export function streamTargets(pose,origin,targets){
-  if(!showStreams||pose?.id!=='feed'||!(pose.weight>=.99)||!Number.isFinite(pose.yaw))return null;
+  if(!showStreams||pose?.id!=='feed'||pose.fromKitchen||!(pose.weight>=.99)||!Number.isFinite(pose.yaw))return null;
   const t=pose.t%14;
   if(!(t>=3&&t<10.5))return null;
   const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
@@ -509,18 +553,18 @@ export function direct(view,p,walls,pose,still=false){
   // after the second pour, independently of the timelapse camera speed.
   const meal=extendedLife&&id==='feed';
   const beat=t%14;
-  const bowls=meal&&!still&&beat>=11;
+  const bowls=meal&&!still&&beat>=11&&!pose.fromKitchen;
   // Stay just inside the wire gate, below the held jar. Use the feeding
   // clock for a single push-in, even when the replay reel changes shots.
   const overhead=bowls&&bowlView&&clearance(walls,p,bowlDistance*Math.sin(yaw),-bowlDistance*Math.cos(yaw))>.99;
   // After a completed serving, hold the glance until both dogs sit.
   // Return to the wide shot before the next pour.
-  const exchange=meal&&!still&&exchangeView&&pose.dining?.pair!==false&&t>=14&&beat<2.3&&
+  const exchange=meal&&!still&&!pose.fromKitchen&&exchangeView&&pose.dining?.pair!==false&&t>=14&&beat<2.3&&
     clearance(walls,p,exchangeRadius*Math.sin(yaw),-exchangeRadius*Math.cos(yaw))>=1;
   // Keep one sightline down the aisle for both pours. A reel cut or
   // moving sideways here would put the sliding screen across the lens.
   const pourAngle=yaw+.38, pourRadius=178;
-  const pouring=meal&&!bowls&&!exchange&&pourView&&
+  const pouring=meal&&!pose.fromKitchen&&!bowls&&!exchange&&pourView&&
     clearance(walls,p,pourRadius*Math.sin(pourAngle),-pourRadius*Math.cos(pourAngle))>=1;
   let angle,radius,y,focus,forward;
   if(exchange){

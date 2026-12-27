@@ -40,11 +40,11 @@ test('relaxed fingers curve progressively and each joint respects the speed limi
   arms.restore();
 });
 
-test('pet contact frame is outside the fur along its normal', { skip }, async () => {
+test('pet contact frame is just outside the stroke path along its normal', { skip }, async () => {
   const { THREE: T } = await load();
   const surface = new T.Vector3(2, 3, 4), normal = new T.Vector3(1, 2, 1).normalize();
   const point = petHandSurface(surface.clone(), normal);
-  assert.ok(point.clone().sub(surface).dot(normal) >= 3.5);
+  assert.ok(point.clone().sub(surface).dot(normal) >= .15);
   assert.ok(point.clone().sub(surface).cross(normal).length() < 1e-6);
 });
 

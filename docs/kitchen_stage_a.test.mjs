@@ -16,7 +16,7 @@ test('recessed sink has an open center and a floor below the counter', {skip:!T}
  assert.ok(stats(g).draws<=16);
 });
 test('coffee fittings are merged and the two dishes have separate footprints', {skip:!T},()=>{
- const g=coffeeCorner(T);assert.ok(stats(g).draws<=18);
+ const g=coffeeCorner(T);assert.ok(stats(g).draws<=20);   // the kibble jar is its own part: he picks it up
  assert.ok(Math.abs(SPOT.bowlA[0]-SPOT.bowlB[0])>=9);
  assert.ok(SPOT.dripperTop[1]>22);
 });

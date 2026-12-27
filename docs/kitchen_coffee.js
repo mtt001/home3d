@@ -1,12 +1,11 @@
 // Coffee corner on the east counter (廚房-9), from the owner's kitchen photo (2026-12-21):
 // electric grinder at the fridge end, bean jars, a pour-over dripper on a glass carafe on a blue mat,
 // a scale, and the two oval dog bowls in front. Owner: 「手沖咖啡，左邊的電動磨豆機，2個小狗碗，都是日常在做的」.
-// Daily Life scenes here: 'brew' (grind, then pour over) and 'bowls' (mix the dogs' fresh food).
+// Daily Life scenes here: 'brew' (grind, then pour over) and 'bowls' (the dogs' meal, kitchen_dogmeal.js).
 //
 // Cabinet-local coordinates in cm: x along the cabinet front (+ = east, the owner's left when facing it),
 // z into the counter (+ = toward the back wall), y above the worktop.
 import { mergeKitchen,parkKitchen,registerBrewCup } from './kitchen_static.js';
-import { shaftGrip } from './life_tool_grip.js';
 import { createBrew } from './kitchen_brew.js';
 export const CORNER_ID = '廚房-9';
 export const STAND = 15;                 // the owner stands this far in front of the worktop edge
@@ -21,6 +20,23 @@ const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const smooth = (x) => { const k = clamp01(x); return k * k * (3 - 2 * k); };
 const pulse = (t, a, b, r = 0.8) => smooth((t - a) / r) * smooth((b - t) / r);
 const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
+
+// Where the dogs' meal things stand (kitchen_dogmeal.js): the grip point of each.
+export const MEAL_SPOT = {
+  chicken: [-4, 6, -20], scissors: [-9, 9, -14], jar: [-2, 3, -6], lid: [-2, 6.65, -6],
+  bowlA: [14, 0, -17], bowlB: [4, 0, -17],
+};
+let meal = null, loading = null;
+export const loadDogMeal = () => loading ??= Promise.all([import('./kitchen_dogmeal.js'), import('./kitchen_serve.js')])
+  .then(([m, s]) => meal = {...m, ...s});
+// Deterministic low-poly food pieces of one dish, visible from above.
+export function dishFood(x, z) {
+  return Array.from({length: 36}, (_, j) => {
+    const a = j * 2.39996, r = Math.sqrt((j + .5) / 36);
+    const kind = j % 5 === 0 ? 'greens' : j % 4 === 0 ? 'chicken' : 'kibble';
+    return { kind, a, at: [x + 3.1 * r * Math.cos(a), kind === 'greens' ? 1.6 : kind === 'chicken' ? 1.4 : 1.35, z + 8 * r * Math.sin(a)] };
+  });
+}
 
 // ---------- static dressing (part of the cabinet group, front = -z) ----------
 export function coffeeCorner(T, d = 60, register = true) {
@@ -60,7 +76,7 @@ export function coffeeCorner(T, d = 60, register = true) {
   for(const m of g.children.slice(doseStart))dose.add(m);
   mergeKitchen(T,dose);dose.name='brew-dose';park(dose,['brew']);
   // Red-lidded transparent jars, including a small low kibble jar.
-  const jars=[[-5,21,10],[2,21,10],[6,-14,10],[-5,21,10,11.15],[2,21,10,11.15],[-3,0,6]];
+  const jars=[[-5,21,10],[2,21,10],[6,-14,10],[-5,21,10,11.15],[2,21,10,11.15],[-2,-6,6]];
   jars.forEach(([x,z,h,base=0],i)=>{
     const start=g.children.length;
     const r=i===5?2.5:i===2?2.8:3.3;
@@ -83,6 +99,7 @@ export function coffeeCorner(T, d = 60, register = true) {
       bean.scale.set(.7,.9,.55);bean.rotation.z=a;
     }
     if(i===2)part(start,'brew-beans',['brew','bowls']);
+    if(i===5)part(start,'parked-kibble-jar',['bowls']);
   });
   const [dx,,dz]=SPOT.dripper;
   box(12,1.7,15,'#f3f2eb',dx,.85,dz-1);
@@ -119,7 +136,7 @@ export function coffeeCorner(T, d = 60, register = true) {
   // A dry landing for the removed cone and a cup beside the scale.
   const plateStart=g.children.length;
   cyl(5.7,5.3,.55,cream,0,.3,-22,24);
-  part(plateStart,'brew-plate',['bowls']);
+  part(plateStart,'brew-plate',['bowls','serve']);
   const mugStart=g.children.length;
   cyl(4.8,4,9,cream,-12,4.5,-20,24,true);
   ring(4.7,.27,cream,-12,9,-20);
@@ -139,24 +156,26 @@ export function coffeeCorner(T, d = 60, register = true) {
       const loop=add(new T.TorusGeometry(1.55,.4,6,16),cream,x,3.25,z+s*10.2);
       loop.rotation.x=Math.PI/2; loop.scale.y=.72;
     }
-    // Deterministic low-poly food pieces remain visible from above.
-    for(let j=0;j<36;j++){
-      const a=j*2.39996, r=Math.sqrt((j+.5)/36);
-      const px=x+3.1*r*Math.cos(a), pz=z+8*r*Math.sin(a);
-      if(j%5===0){
-        const stem=add(new T.BoxGeometry(.65,.7,.8),'#8ba34d',px,1.3,pz);
+    const from={};   // where chicken and kibble start: cut off there after a stopped meal
+    for(const bit of dishFood(x,z).sort((a,b)=>(a.kind!=='greens')-(b.kind!=='greens')||a.kind.localeCompare(b.kind))){
+      const [px,py,pz]=bit.at;
+      from[bit.kind]??=g.children.length;
+      if(bit.kind==='greens'){
+        add(new T.BoxGeometry(.65,.7,.8),'#8ba34d',px,1.3,pz);
         for(let k=0;k<3;k++){
           const m=add(new T.IcosahedronGeometry(.67,0),'#638b32',px+Math.cos(k*2.1)*.48,1.8,pz+Math.sin(k*2.1)*.48);
-          m.rotation.y=a;
+          m.rotation.y=bit.a;
         }
-      } else if(j%4===0){
-        const m=add(new T.BoxGeometry(1.35,.9,1.6),'#e2c19a',px,1.4,pz);m.rotation.y=a;
+      } else if(bit.kind==='chicken'){
+        const m=add(new T.BoxGeometry(1.35,.9,1.6),'#e2c19a',px,py,pz);m.rotation.y=bit.a;
       } else {
-        const m=add(new T.IcosahedronGeometry(.66,0),'#523624',px,1.35,pz);
-        m.scale.y=.75;m.rotation.y=a;
+        const m=add(new T.IcosahedronGeometry(.66,0),'#523624',px,py,pz);
+        m.scale.y=.75;m.rotation.y=bit.a;
       }
     }
-    part(bowlStart,'parked-'+key,['brew','coffee']);
+    const upTo=end=>g.children.slice(bowlStart,end).reduce((n,m)=>n+(m.geometry.index??m.geometry.attributes.position).count,0);
+    const cut={chicken:upTo(from.chicken),kibble:upTo(from.kibble)};
+    part(bowlStart,'parked-'+key,['brew','coffee','bowls','serve']).userData.upTo=cut;
   }
   mergeKitchen(T,g);g.add(dose,...parts);
   const cupFill=new T.Group();cupFill.name='parked-brew-cup-fill';
@@ -191,32 +210,10 @@ const HANDLE = rotY([-2.93, 0, -6.53], GRIP - YAW);   // the bar stays where the
 export const KETTLE = { grip: GRIP, yaw: YAW, handle: HANDLE, tip: [HANDLE[0], -6, HANDLE[2] - 16.47] };
 const turned = (p) => rotY(p, KETTLE.yaw);
 
-// Wooden mixing spoon: the right hand wraps its shaft here (cm from the wrist).
-// Pitch the shaft with the hand. Keep the tip at bowl depth by raising the wrist.
-const SPOON_TURN = .75, SPOON_PITCH = -.24;
-export const SPOON = rotY([-2.93, 6.53*Math.sin(SPOON_PITCH), -6.53*Math.cos(SPOON_PITCH)], SPOON_TURN);
-
-// The powder jar in the left hand (cm from the wrist), and how far it is tipped.
-const JAR = [4.5, 0, -7];
-const jarTilt = (b) => -1.9 * Math.max(b.dustA, b.dustB);
-// The hand points along its forearm: [across, up] in radians while resting and over each bowl.
-const JAR_AIM = { rest: [0.6, -0.3], dustA: [0.87, -0.39], dustB: [1.25, -0.23] };
-const jarAim = (b) => ['dustA', 'dustB'].reduce((v, k) => mix(v, JAR_AIM[k], b[k] ?? 0), JAR_AIM.rest);
-// A point of the jar hand (cm from the wrist) once it is turned and tipped: [right, up, back].
-const inJarHand = ([x, y, z], b) => {
-  const a = jarTilt(b), [yaw, up] = jarAim(b), u = x * Math.cos(a) - y * Math.sin(a), v = x * Math.sin(a) + y * Math.cos(a);
-  const h = v * Math.cos(up) - z * Math.sin(up), d = v * Math.sin(up) + z * Math.cos(up);
-  return [u * Math.cos(yaw) - d * Math.sin(yaw), h, d * Math.cos(yaw) + u * Math.sin(yaw)];
-};
-
 // ---------- timelines (14 s loops like the other kitchen scenes) ----------
 export function brewBeat(time) {
   const t = time % 14;
   return { t, grind: pulse(t, 0.5, 5.1, 0.55), carry: pulse(t, 4.9, 6.7, 0.45), tip: pulse(t, 5.5, 6.4, 0.3), pour: pulse(t, 7, 13.3, 0.6) };
-}
-export function bowlBeat(time) {
-  const t = time % 14;
-  return { t, dustA: pulse(t, 0.6, 3, 0.45), dustB: pulse(t, 2.9, 5.2, 0.45), stirA: pulse(t, 5.5, 9.7, 0.5), stirB: pulse(t, 9.7, 13.7, 0.5), wait: pulse(t, 5.5, 13.7, 0.5) };
 }
 export function coffeeTargets(id, time) {
   if (id === 'brew') {
@@ -228,18 +225,8 @@ export function coffeeTargets(id, time) {
     const pour = [tip[0] - kx + 2.2 * Math.cos(time * 3), tip[1] + kz + 2.2 * Math.sin(time * 3), tip[2]];
     return [left, mix([16, 21, 101], pour, b.pour)];
   }
-  if (id === 'bowls') {
-    const b = bowlBeat(time);
-    // The fridge stands 3 cm beyond bowl A: work a little on the near side of it.
-    const aside = (key) => key === 'bowlA' ? 1 : 0;
-    // The wrist goes where the tipped jar's mouth comes over the middle of the bowl.
-    const over = (key, side) => { const m = inJarHand([JAR[0], JAR[1] + 4.6, JAR[2]], { dustA: 0, dustB: 0, [side]: 1 }), p = at(key, 14); return [p[0] - m[0] + aside(key) / 2, p[1] + m[2], p[2] - m[1]]; };
-    const left = mix(mix(mix([-17, 18, 93], over('bowlA', 'dustA'), b.dustA), over('bowlB', 'dustB'), b.dustB),
-      [-14, 18, 110], b.wait);   // while he stirs, the jar waits in front of him, between the grinder and the fridge
-    const [sx, , sz] = SPOON;   // the wrist sits behind and beside the spoon it holds
-    const swirl = (key) => { const p = at(key, 14 - SPOON[1]); return [p[0] - sx + aside(key) + 2.5 * Math.cos(time * 5), p[1] + sz + 2.5 * Math.sin(time * 5), p[2]]; };
-    return [left, mix(mix([24, 28, 104 - SPOON[1]], swirl('bowlA'), b.stirA), swirl('bowlB'), b.stirB)];
-  }
+  // kitchen_dogmeal.js moves his hands; until it has come they wait in front of him.
+  if (id === 'bowls') return [[-17, 18, 93], [17, 18, 93]];
   return null;
 }
 
@@ -256,48 +243,16 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) 
   const local = (obj, p) => { obj.updateWorldMatrix(true, false); base.updateWorldMatrix(true, false); const w = obj.localToWorld(new T.Vector3(...p)); return base.worldToLocal(w).toArray(); };
   const crumbs = (color, n) => Array.from({ length: n }, () => { const m = cup(base, color, 0, 0, 0, 0.45, 0.9); m.visible = false; return m; });
   if (id === 'brew') return createBrew(T,{base,left,right,box,cup,mesh,root}, {coffeeCorner,spotBase,KETTLE});
-  if (id === 'bowls') {
-    const jar = new T.Group(); left.add(jar); jar.position.set(...JAR);
-    cup(jar, 0xd8a35a, 0, 0, 0, 2.1, 5);
-    cup(jar, 0xf4f0e6, 0, 3, 0, 2.2, 1);
-    jar.name = 'life-powder-jar';
-    const spoon = new T.Group(); right.add(spoon); spoon.position.set(...SPOON); spoon.rotation.set(SPOON_PITCH,SPOON_TURN,0,"YXZ");
-    cup(spoon, 0xb47b48, 0, -5, 0, 1.0, 9).name = 'life-spoon-shaft';
-    const bowlOfSpoon = mesh(spoon, new T.SphereGeometry(2, 10, 6), 0xb47b48, 0, -10.5, 0);
-    bowlOfSpoon.scale.set(1, 1.1, 0.45);
-    const grip = root && shaftGrip(T);
-    if (grip) { grip.frame.weight = 1; grip.frame.close = 1; }
-    spoon.name = 'life-spoon';
-    const dust = crumbs(0xd9b98a, 10);
-    // The left hand wraps the jar and turns with it, so the jar never spins inside the fingers.
-    const holdJar = root && { hands: [new T.Quaternion()], weight: 1, close: 0.66, grasp() {}, restore() {} };
-    const wrapJar = holdJar && shaftGrip(T, false, 0).hand, roll = new T.Quaternion(), turn = new T.Euler(0, 0, 0, 'YXZ');
-    const update = (time, weight, _m, pose) => {
-      if (!pose?.anchor) return;
-      const b = bowlBeat(time);
-      const [yaw, up] = jarAim(b);
-      jar.rotation.set(up, -yaw, jarTilt(b), 'YXZ');
-      jar.position.set(...inJarHand(JAR, b));
-      const mouth = local(jar, [0, 4.6, 0]);
-      dust.forEach((m, i) => {
-        const k = (time * 1.9 + i / dust.length) % 1, on = Math.max(b.dustA, b.dustB) > 0.5;
-        m.visible = on;
-        m.position.set(mouth[0] + Math.sin(i * 5) * 1.2, mouth[1] - 12 * k, mouth[2] + Math.cos(i * 3) * 1.2);
-      });
-
-    };
-    if (holdJar) update.panGrip = (time) => {
-      const b = bowlBeat(time);
-      const [yaw, up] = jarAim(b);
-      roll.setFromEuler(turn.set(up, -yaw, jarTilt(b)));
-      holdJar.hands[0].copy(root.quaternion).multiply(roll).multiply(wrapJar);
-      return holdJar;
-    };
-    if (grip) update.spatulaGrip = () => {
-      grip.frame.hands[1].copy(root.quaternion).multiply(spoon.quaternion).multiply(grip.hand);
-      return grip.frame;
-    };
-    return update;
+  if (id === 'bowls' || id === 'serve') {
+    // The scene's own module comes after the first picture; its props are made when it is here.
+    let real = null;
+    const make = m => real ??= (id === 'serve' ? m.createServe : m.createDogMeal)(T, {base,left,right,root});
+    if (meal) make(meal); else loadDogMeal().then(make);
+    const run = () => real?.();
+    run.prepare = (...a) => real?.prepare(...a);
+    run.panGrip = () => real?.panGrip?.();
+    run.spatulaGrip = () => real?.spatulaGrip?.();
+    return run;
   }
   return null;
 }

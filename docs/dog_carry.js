@@ -12,7 +12,7 @@ export const HOLD={high:2,reach:30,half:13,chest:10,stand:32,lick:6.5};
 // 'ahead' towards his knees, her head turned a little that way, out past his arm. One hand on her back and one
 // at her rump ([to his right, up, ahead] of her). Sitting down and getting up he leans in: she keeps
 // 'clear' cm ahead of his trunk, plus 'give' of every cm his head comes further forward than 'free'.
-export const LAP={ahead:12,up:-.4,turn:.12,back:[-8,25.5,-4],side:[13,2,-12],clear:24,free:4,give:.7,settle:30};
+export const LAP={ahead:12,up:-.4,turn:.12,back:[0,20,-3],side:[13,2,-12],clear:24,free:4,give:.7,settle:30};
 const TURNS=[0,.8,-.8,1.6,-1.6,2.4,-2.4,Math.PI];
 const KNEEL=1,RISE=1.2,LOWER=1.3,UP=.8,DROP=.57,FLOOR=15;
 const ramp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};

@@ -5,6 +5,8 @@ import {TURN_SPEED} from './avatar_pivot.js';
 import {travelSpeed,transitions,seatApproach} from './life_transition.js';
 import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt,looking} from './owner_life.js';
+import {setMealSet} from './kitchen_static.js';
+import {SERVE_SECONDS} from './life_brew_schedule.js';
 import {createWander} from './owner_wander.js';
 import {createAfterSet,lifeSteps} from './after_set.js';
 import {DAILY} from './life_daily.js';
@@ -1150,7 +1152,23 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     return false;
   }
 
+  // The ticket of a meal asked for: done when the dogs have eaten, given up when he is at something else.
+  let meal=null,laid=false;
+  function mealWatch(){
+    if(!meal)return;
+    if(meal.state!=='running'){meal=null;return;}
+    const now=life.meal;
+    if(now==='eaten'){meal.done();meal=null;}
+    else if(now)meal.progress(now==='making'?'在廚房準備':'端過去給狗狗');
+    else{
+      const t=meal,over=life.pose?.fromKitchen&&life.pose.t>=SERVE_SECONDS-.2;
+      meal=null;
+      over?t.fail('狗狗沒有過來吃'):t.cancel();
+    }
+  }
+
   function update(dt) {
+    mealWatch();
     // Out on the street the walk owns the lens and its own figures. The household routine kept running
     // unseen, spent the frame and moved the camera under the walk. He is out, so he is not also at his desk.
     if (document.body?.classList?.contains('journey-active')) { life.cancel(); house.tick(0); avatar.hide(); return; }
@@ -1182,6 +1200,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       !events.dogViewEnabled()&&!guide.isGuiding&&
       workout.phase==='off'&&!leashesEnabled&&!host.dataset.dogToys&&!cardboard?.isActive()&&!length&&!turn&&
       (held||route.length||autoNavigate||rising||playActor?.gesture?'wait':true),route.length>0);
+    // Laid from the frame of the cut until he has left the kitchen.
+    const doing=life.activity?.id;
+    laid=doing==='bowls'||laid&&doing!=='brew'&&roomAt(point.x,point.y)==='廚房';
+    setMealSet(laid);
     house.tick(stepTime,life.pose,getDogBrain?.());
     if(life.facing!=null)yaw+=Math.atan2(Math.sin(life.facing-yaw),Math.cos(life.facing-yaw))*(1-Math.exp(-dt*6));
     let walking = false, manualYaw = null;
@@ -1279,7 +1301,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     if(Number.isFinite(petFace)&&!walking&&!events.isSeated()){
       const from=petYaw??lastAvatarPoint?.yaw??yaw, gap=Math.atan2(Math.sin(petFace-from),Math.cos(petFace-from));
       petYaw=from+clamp(gap*(1-Math.exp(-8*dt)),-TURN_SPEED*dt,TURN_SPEED*dt);
-    }else petYaw=null;
+    }else{
+      // Done with her, he stays facing that way; swinging back at once threw his arms half a metre.
+      if(petYaw!==null&&!playActor?.gesture)stopHeading=petYaw;
+      petYaw=null;
+    }
     const bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw;
     lastAvatarPoint = {...point, yaw:events.avatarEnabled() ? bodyYaw : yaw};
     const steps = walking && !events.isSeated() ?
@@ -1524,8 +1550,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         film={pose:life.pose,anchor};
         filmAt.dt=Math.min(.1,Math.max(0,dt));
         filmAt.x=avatarPosition.x;filmAt.z=avatarPosition.z;filmAt.head=seated?140:172;
-        filmAt.walking=walking;filmAt.yaw=at?.yaw??yaw;filmAt.key=at?at.id+':'+(at.leg??0):null;
+        filmAt.walking=walking;filmAt.yaw=at?.yaw??yaw;
+        const eating=!!at?.fromKitchen&&at.t>11.3;
+        filmAt.key=at?at.id+':'+(eating?'eat':at.leg??0):null;
         lifeCam.companions(filmAt.others,at,dogs,cx,cy);
+        filmAt.fixed=at?.id==='bowls'?lifeCam.counterShot(at,cx,cy):eating?lifeCam.mealShot(at,cx,cy):null;
         filmAt.eye=camera.position;filmAt.aim=shownAim;filmAt.still=reducedMotion.matches;
         filmAt.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;filmAt.aspect=camera.aspect;
         filmAt.fresh=!thirdShown;filmAt.steered=steering||hold;
@@ -1682,7 +1711,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         if(journey.phase!=='idle')return t.fail('主人正在外面，回家後再做');
         if(cardboard?.isActive())return t.fail('VR 觀看中，結束後再做家事');
         if(!life.ask(id))return t.fail('主人走不到那裡，請先移開通道上的東西');
-        t.done();
+        // The dogs' meal stays open until they have eaten; a newer command does not end it by itself.
+        if(id!=='feed'||!life.meal)return t.done();
+        t.supersede=()=>{};
+        t.stop=()=>{meal=null;if(life.meal)life.cancel();};
+        meal=t;
+        mealWatch();
       });
     },
     // Resume the timetable after an interrupted autonomous approach without creating an owner request.
@@ -1827,8 +1861,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         const itemId=events.seatItemId?.();
         if(itemId)return {id:'tv',x:point.x,y:point.y,yaw,itemId};
       }
+      const g=life.serving;
+      // Still walking there with the dishes: the dogs already know where the meal will be.
+      if(active&&g)return {id:'feed',serve:true,carry:{x:point.x,y:point.y},t:g.from,weight:1,x:g.end.x,y:g.end.y,yaw:g.yaw,itemId:g.itemId};
       const a=life.activity,p=a?.seat||point;
-      return active&&a?{id:a.id,t:life.pose?.t||0,weight:life.pose?.weight??0,x:p.x,y:p.y,yaw,itemId:a.itemId,alone:a.alone}:null;
+      // Where the dishes will go, from the moment he takes them up: the dogs go ahead.
+      if(a?.id==='bowls'&&life.pose?.t>=35.2)a.to??=station('feed',getFurniture(),nav,a.end,{fromKitchen:true});
+      return active&&a?{to:a.to&&{...a.to.end,yaw:a.to.yaw},serve:!!a.fromKitchen,id:a.id,t:life.pose?.t||0,weight:life.pose?.weight??0,x:p.x,y:p.y,yaw,itemId:a.itemId,alone:a.alone}:null;
     },
     get workoutState(){return active&&point&&lastWorkoutMove?{active:true,move:lastWorkoutMove,x:point.x,y:point.y,yaw,space:reachSpace(exercise.routine)}:null;},
     get playOwner(){return active&&point?{x:point.x,y:point.y,yaw}:null;},

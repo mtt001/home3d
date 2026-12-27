@@ -11,7 +11,8 @@ export function mealVoicePhase(owner, dog) {
   const watching = distance < 180 && dx * Math.cos(dog.heading) + dy * Math.sin(dog.heading) > distance * .35;
   if (owner.id === 'bowls' && watching) return 'preparing';
   if (owner.id === 'feed' && Number.isFinite(owner.t) && dog.mealWaiting) {
-    const {t} = action('feed', owner.t);
+    // Carried from the counter it is one serving, not a cycle.
+    const {t} = owner.serve ? owner : action('feed', owner.t);
     if (t < 10.9) return 'preparing';
     return 'waiting';
   }

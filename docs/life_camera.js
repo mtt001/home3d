@@ -29,6 +29,22 @@ export function shotOf({direct,frame},pose,anchor,walls,clip,t,cx=0,cy=0){
   return {eye:{x:x+v.dx,y:v.y,z:z+v.dz},aim:{x:x+v.targetX,y:v.targetY,z:z+v.targetZ}};
 }
 
+/** The counter's side view from the sink end, as the morning brew is filmed: for the dogs' meal there,
+ * where a scored set-up stood behind the fridge wall. Scene cm; `pose.anchor` is the counter. */
+export function counterShot(pose,cx=0,cy=0){
+  const a=pose.anchor.angle||0,c=Math.cos(a),s=Math.sin(a);
+  const at=(x,y,z)=>({x:pose.anchor.x+x*c+z*s-cx,y,z:pose.anchor.y-x*s+z*c-cy});
+  return {eye:at(-46,190,20),aim:at(6,90,-24)};
+}
+
+/** The dogs eating the meal he carried over: from high at his left, clear of the food shelf over the
+ * front of the dishes, so both dogs and both dishes show. It does not wait out the last shot. */
+export function mealShot(pose,cx=0,cy=0){
+  const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
+  const at=(right,ahead,y)=>({x:pose.end.x+right*c+ahead*s-cx,y,z:pose.end.y+right*s-ahead*c-cy});
+  return {eye:at(-43,46,126),aim:at(0,30,27),urgent:true};
+}
+
 /** What has to be in the picture with him: at a meal the two bowls, and the dogs' heads near him.
  * Fills `out` (reused, scene cm) and returns it. `dogs`: plan cm with heading. */
 export function companions(out,pose,dogs,cx=0,cy=0){
@@ -265,6 +281,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     const {x,z,head,compose}=now;
     let best=null,low=Infinity;
     hung=hanging();
+    if(now.fixed)return {...now.fixed,cost:0,cut:true};
     const offer=(v,extra)=>{
       // The same side of him as before, when there is a choice.
       const side=Math.abs(wrap(Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z)-az.p));
@@ -299,7 +316,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     const open=swing<=SWING&&far<=REACH&&!between(shot.eye.x,shot.eye.y,shot.eye.z,v.eye.x,v.eye.z);
     if(!open&&since<MIN_SHOT&&!urgent&&!jump)return false;
     aimFor(v);
-    if(!open||jump){cut();return 'cut';}
+    if(!open||jump||v.cut){cut();return 'cut';}
     return 'move';
   }
 
@@ -371,7 +388,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
           check=wait?.5:.25;solid=boxes();
           wait=choose(now);none=!wait;
         }
-        const done=wait&&go(wait,lost>.5);
+        const done=wait&&go(wait,lost>.5||wait.urgent);
         if(done){composed.key=key;composed.x=x;composed.z=z;composed.head=head;composed.aspect=now.aspect;wait=null;following=false;did=done==='cut'&&'cut';}
       }else if(walking||key===null){
         wait=null;composed.key=null;

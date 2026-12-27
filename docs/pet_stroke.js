@@ -2,18 +2,15 @@
 // head and neck (head-local, so it rides along when she nods or leans) and only interpolated afterwards.
 export const PET_TIME=6.4;
 const clamp01=t=>Math.max(0,Math.min(1,t)),ramp=t=>{t=clamp01(t);return t*t*(3-2*t);};
-export const petHandWeight=age=>ramp((age-.45)/.7)*ramp((5.75-age)/.5);
+export const petHandWeight=age=>ramp((age-.45)/.7)*ramp((5.8-age)/.9);
 // [time, forward, up, his side]: directions from the middle of her skull. Each stroke ends in a short rest.
 const KEYS=[
-  // brow, between the ears, down the back of the head
-  [1.15,.8,1,.1],[1.75,.05,1,.2],[2.35,-.9,.75,.25],[2.65,-.9,.75,.25],
-  // behind the ear, a small round scratch
-  [3.0,-.45,.6,.85],[3.3,-.85,.55,.75],[3.6,-.8,.1,.85],[3.9,-.45,.3,.95],[4.1,-.45,.3,.95],
-  // down the cheek into the neck
-  [4.5,.35,-.15,1],[5.0,-.15,-.65,.85],[5.35,-.2,-.7,.85],
+  // from the crown down the back of the neck, a rest, then once more
+  [1.15,.45,1,.12],[1.75,0,1,.12],[2.35,-.7,.75,.12],[2.65,-.85,.55,.12],
+  [3.25,0,1,.18],[3.8,-.55,.9,.18],[4.4,-.8,.65,.15],[4.7,-.8,.65,.12],[5.35,-.8,.65,.12],
 ];
 // Palm height kept over the skin (cm): a little fur under the hand.
-const CLEAR=1.3,CLEAR_FROM=10,CLEAR_MAX=4;
+const CLEAR=.3,CLEAR_FROM=10,CLEAR_MAX=4;
 const SKULL=[1.5,3,0],STEP=.1,FIRST=KEYS[0][0],LAST=KEYS.at(-1)[0],COUNT=Math.ceil((LAST-FIRST)/STEP)+1;
 
 // He looks at her first (eyes, head, shoulders); only then do the feet come round.
@@ -24,7 +21,7 @@ export function createPetRelease(){
   const held={bend:0,weight:0,hand:0,age:0},out={releasing:true,phase:'pet',age:0,bend:0,weight:0,hand:0,target:null,normal:null};
   return {
     // The phase stays the one he was in: taking the ball is another pose than stroking, and his head jumped.
-    keep(g,age){held.bend=g.bend;held.weight=g.weight;held.hand=g.hand??0;held.age=g.age??age;out.phase=g.phase??'pet';out.target=g.target;out.normal=g.normal??null;},
+    keep(g,age){held.bend=g.bend;held.weight=g.weight;held.hand=g.hand??0;held.age=g.age??age;out.phase=g.phase??'pet';out.face=g.face??null;out.target=g.target;out.normal=g.normal??null;},
     release(dt){
       if(held.bend<=0)return null;
       held.bend=Math.max(0,held.bend-dt*2);
@@ -59,20 +56,21 @@ export function createPetStroke(T){
       ray.set(from.copy(centre).addScaledVector(dir,30),side.copy(dir).negate());
       hits.length=0;ray.intersectObjects(meshes,false,hits);
       // Palm on the coat: just outside the skin, and never far off the skull.
-      const r=hits.length?Math.min(10,30-hits[0].distance):6;
-      // Under her chin the neck bends about, so he keeps a little further off there.
-      from.copy(centre).addScaledVector(dir,r+.4+Math.max(0,-dirs[i*3+1])*1.2+1.1*ramp((t-4.1)/.8));
+      const r=hits.length?Math.min(12,30-hits[0].distance):6;
+      from.copy(centre).addScaledVector(dir,r+.2);
       head.worldToLocal(from).toArray(points,i*3);
-      // Follow the cheek into the neck. Use the skin normal only on the
-      // near surface, so a folded ear cannot flip the palm over.
+      // The palm lies the way the coat does. Only on the near surface, so a folded ear
+      // cannot flip it over.
       const hit=hits[0];
-      if(t>4.1&&hit?.face){
+      if(hit?.face){
         surface.copy(hit.face.normal).applyNormalMatrix(matrix.getNormalMatrix(hit.object.matrixWorld));
         if(surface.dot(dir)>.25){
-          side.copy(dir).lerp(surface,.58*ramp((t-4.1)/.5)).normalize().applyQuaternion(inverse).toArray(dirs,i*3);
+          side.copy(dir).lerp(surface,.8).normalize().applyQuaternion(inverse).toArray(dirs,i*3);
         }
       }
     }
+    // One facet is not her shape: even the palm's tilt out along the way.
+    for(let pass=0;pass<3;pass++)for(let i=3;i<dirs.length-3;i++)dirs[i]=.25*dirs[i-3]+.5*dirs[i]+.25*dirs[i+3];
   }
   // World point and outward normal of the hand at `age` seconds. `lively` adds a kneading scratch behind the ear.
   function at(age,target,normal,lively=1){
@@ -80,7 +78,7 @@ export function createPetStroke(T){
     normal.fromArray(dirs,i*3).lerp(dir.fromArray(dirs,i*3+3),u).normalize();
     target.fromArray(points,i*3).lerp(from.fromArray(points,i*3+3),u);
     head.localToWorld(target);normal.applyQuaternion(head.getWorldQuaternion(q));
-    const knead=ramp((age-3)/.25)*ramp((3.9-age)/.25)*lively*.5*Math.sin(age*14);
+    const knead=ramp((age-.2)/.65)*ramp((3.9-age)/.25)*lively*.5*Math.sin(age*14);
     target.addScaledVector(side.set(0,1,0).cross(normal).normalize(),knead);
     // She is reached from the side and from below, and left the same way; never down over her eyes.
     const away=Math.max(1-ramp((age-.6)/(FIRST-.6)),ramp((age-LAST)/.45));

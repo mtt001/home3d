@@ -24,6 +24,9 @@ const ease=t=>t*t*(3-2*t);
 // scene is long enough to go down, stroke, lift the hand and only then stand up.
 export const PET_REACH=66;
 export {PET_TIME};
+// She sits a little to the side of the petting (right) hand, not dead ahead.
+const PET_SIDE=.12,TURN_NEAR=140;
+export const faceDog=(owner,dog)=>Math.atan2(dog.x-owner.x,owner.y-dog.y)-PET_SIDE;
 export function withinReach(player,dog,brain){
   if(!player||!dog||dist(player,dog)>88)return false;
   const delta=aim(player,dog)-player.yaw+Math.PI/2;
@@ -569,7 +572,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       // The beckoning hand is let down again, never dropped in one frame.
       if(petting&&phase==='come'){waveAge+=dt;wave=Math.max(0,Math.min(1,wave+dt*(waveAge<1?3:-2.5)));}
       else wave=Math.max(0,wave-dt*2.2);
-      const weight=petting&&phase==='come'?ramp(wave):phase==='ready'?1:phase==='throw'?ramp(1-age/.55):
+      const weight=petting&&phase==='come'?ramp(wave):phase==='ready'?ramp(age/.45):phase==='throw'?ramp(1-age/.55):
         phase==='call'?ramp((3.6-age)/.4):bend;
       if(weight){
         const rig=groups.get(lead),node=pet?rig?.getObjectByName('head'):rig?.userData.fetchSocket;
@@ -580,23 +583,30 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         if(give&&target)taken.copy(target);
         else if(target&&pet&&game.knelt)target.lerpVectors(taken,target,ramp(age/.38));
         if(target&&pet&&rig){
-          hand=petHandWeight(age);
-          if(stroked!==lead&&age>.4){
+          // Already down since the ball, his hand need not wait for him: half a second sooner.
+          const t=game.knelt?age+.5*(1-ramp(age-1.5)):age;
+          hand=petHandWeight(t);
+          if(stroked!==lead){
             const arm=fpv.playHand?.parent?.parent;
             stroke.bake(rig,arm?.getWorldPosition(shoulder));stroked=lead;
           }
-          if(stroked===lead){target.copy(stroke.at(age,petAt,petUp,lead==='狗-1'?1:.55));normal=petUp;}
+          if(stroked===lead){target.copy(stroke.at(t,petAt,petUp,lead==='狗-1'?1:.55));normal=petUp;}
           else hand=0;
         }
         const taking=give?ramp((age-.25)/.6)*ramp((GIVE_TIME-age)/.35):weight;
-        gesture={phase,knelt:game.knelt,age:give?Math.max(0,age-GIVE_LATER):age,bend,weight:taking,target,normal,hand,wave:ramp(wave),waveAge};
+        gesture={phase,knelt:game.knelt,rest:give&&game.mode!=='invite'?ramp((age-.25)/.6):undefined,age:give?Math.max(0,age-GIVE_LATER):age,bend,weight:taking,target,normal,hand,wave:ramp(wave),waveAge};
       }
       if(petting){
         // He turns to her and watches her, not whichever dog is nearest.
         const from=actor?.position??player();
         gesture={...gesture??{phase,age,bend:0,weight:0},look:{x:dog.x,y:dog.y},
-          face:from&&turning?Math.atan2(dog.x-from.x,from.y-dog.y):null};
+          face:from&&turning?faceDog(from,dog):null};
       }
+      // Whichever game it was, he turns his feet to her before he goes down for the ball or to
+      // stroke her, so no hand reaches across his body. Started while she brings it in.
+      const from=actor?.position??player();
+      if(!petting&&from&&(pet||give||phase==='carry'&&game.mode!=='search'&&dist(from,dog)<TURN_NEAR))
+        gesture={...gesture??{phase,age,bend:0,weight:0},face:faceDog(from,dog)};
     }
     if(phase!=='pet'||!dog)stroked='';
     // Broken off while he is down for the ball or stroking her, he gets up in his own time too.

@@ -12,7 +12,7 @@ const booked=new WeakMap();   // per brain: where each called dog is going or si
 /** Why nobody is called just now; '' when a dog may come. */
 export function refusal({fpv,play,now=Date.now(),walking=false}){
   const scene=fpv.ownerActivity?.id;
-  if(scene==='feed')return 'meal';
+  if(scene==='feed'||scene==='bowls')return 'meal';
   if(walking)return 'walk';
   if(fpv.workoutState)return 'workout';
   if(play?.game?.phase)return 'game';

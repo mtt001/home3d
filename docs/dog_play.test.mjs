@@ -164,3 +164,14 @@ test('when the second dog cannot be sent, the first is let go too',()=>{
   assert.equal(sent,2);
   for(const id of ['狗-1','狗-2'])assert.ok(!brain.isPlaying(id),id+' left held');
 });
+
+test('wherever she sits, he turns until she is in front of him, a little to the petting hand',async()=>{
+  const {faceDog}=await import('./dog_play.js');
+  const owner={x:780,y:220};
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4,dog={x:owner.x+60*Math.cos(a),y:owner.y+60*Math.sin(a)},yaw=faceDog(owner,dog);
+    // His front is (sin yaw, -cos yaw), his right (cos yaw, sin yaw).
+    const ahead=Math.cos(a)*Math.sin(yaw)-Math.sin(a)*Math.cos(yaw),right=Math.cos(a)*Math.cos(yaw)+Math.sin(a)*Math.sin(yaw);
+    assert.ok(ahead>Math.cos(25*Math.PI/180)&&right>0);
+  }
+});

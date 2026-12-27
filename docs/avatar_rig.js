@@ -1,4 +1,6 @@
+import { dailyStance } from './owner_daily_stance.js';
 import {setKitchenActivity} from './kitchen_static.js';
+import {serveLow} from './life_brew_schedule.js';
 import {deskBreak} from './life_desk_pause.js';
 import {returnLook} from './life_watch.js';
 import { readGround, onTread, downhill } from './avatar_slope.js';
@@ -830,7 +832,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     solveLegs(w, 0, root.rotation.y);
   }
 
-  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope) {
+  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low) {
     const w = clampNumber(level + idle, 0, 1);
     if (w <= 0.001 || !legAxesReady) return;
     root.updateMatrixWorld(true);
@@ -1155,7 +1157,14 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     drop = clampNumber(drop, -raise * (1 - seatedWeight), 1e3);
     // Half on a seat, a shoe out of reach must not pull the pelvis down through it.
     if (drop > 0) drop *= 1 - smooth01(seatedWeight * 2);
-    if (bodyBone && drop !== 0) { bodyBone.position.y -= drop * w / unit; bodyBone.updateMatrixWorld(true); }
+    // Right down to set the dogs' dishes on the floor.
+    if (low) {
+      vTmp.setFromMatrixPosition(bodyBone.matrixWorld).addScaledVector(vForward,-24*low);
+      vTmp.y -= 56*low;
+      bodyBone.position.copy(bodyBone.parent.worldToLocal(vTmp));
+    }
+    if (bodyBone && drop !== 0) bodyBone.position.y -= drop * w / unit;
+    if (bodyBone && (drop !== 0 || low)) bodyBone.updateMatrixWorld(true);
         // 'loose': no floor given yet, the shoes follow the clip. Planting them eases in too.
         handover(flat ? 'clip' : 'loose', w, unit, clock);
         solveLegs(w, idle > 0.001 ? idle / total : 0, facing);
@@ -1385,7 +1394,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
    * @param {object} [s.travel] ground contact, heading and position discontinuities
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false } = {}) {
+  function apply({ serveLow: low = 0, phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false } = {}) {
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
     if (!sitSaved) saveRest();
     const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
@@ -1472,7 +1481,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const toeUp = (expressive ? .24 : .2) * bump(p, 0.25, 0.08) - 0.32 * bump(p, 0.8, 0.09);
       rotate(left ? parts.footL : parts.footR, X, -toeUp * gain);
     }
-    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope);
+    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low);
     // Arms: opposite to the legs. The leash hands keep a bent elbow and swing less.
     root.updateMatrixWorld(true);
     const armWeight = Math.min(1, walk + idle);
@@ -2283,9 +2292,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
       gait.story(dtStep * Math.max(1, playback || 1), !wasVisible || displacement > 90);
       figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
-      gait.apply({ figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      gait.apply({ figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
-        cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
+        cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease: dailyStance(life?.id, life?.weight ?? 0, walkingNow) ?? ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
     // Bodyweight exercise: the pose comes from avatar_exercise.js; legs, trunk and head here, the arms right after.
     const exPose = exercise?.pose && !seated ? exercise.pose : null;
@@ -2470,7 +2479,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     gazeYaw = gaze.head.x + gaze.neck.x; gazePitch = gaze.headP.x + gaze.neckP.x;
     // Sitting down / standing up: the trunk goes forward over the feet, most at half way, then comes upright.
     turnedSeatT += gazeDt;
-    const seatLean = atTable ? Math.sin(Math.PI * clampNumber(turnedSeatT, 0, 1)) * 0.2 : Math.sin(Math.PI * sitT) * 0.5;
+    const seatLean = atTable ? Math.sin(Math.PI * clampNumber(turnedSeatT, 0, 1)) * 0.2 : Math.sin(Math.PI * sitT) * (0.74 - (life && !life.seat ? .24 * (life.weight ?? 1) : 0));   // 42 deg; people rise with 40 to 54 (CMU 13_01, 14_31). Less once a standing scene has his hands.
     if (focusBone) {
       const changes = [];
       const addGaze = (bone, yawPart, pitchPart) => {
@@ -2491,14 +2500,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const base = carry*(.085+gaze.neckP.x-.04*down);
         const level = carry*(.105-.07*gaitState.walkW-.40*down);
         if (lower) loweredPose(support,sitE,smoothStep(crouchT),play?.phase==='pet' ? bendK : 0,gazePitch,gaze.neckP.x);
-        addGaze(neck, gaze.neck.x, gaze.neckP.x-base-support.neck);
+        addGaze(neck, gaze.neck.x, gaze.neckP.x-base-support.neck+(sat?.spine[2]??0));
         addGaze(head, gaze.head.x, gaze.headP.x+base+level+support.neck+support.nod);
       } else addGaze(focusBone, gazeYaw, gazePitch);
       changes.push([focusBone.rotation, 'z', focusBone.rotation.z]);
       focusBone.rotation.z += (.033 + .018*Math.sin(gaitState.clock*.93))*idleW*(1-exK);
-      if (bones.torso) addGaze(bones.torso, gaze.torso.x+(sat?.twist??0), seatLean * 0.6+support.chest+ease.leanX*ease.seatK*.6+(sat?.leanX??0)*.4);
+      if (bones.torso) addGaze(bones.torso, gaze.torso.x+(sat?.twist??0), (sat?.spine[1]??0)+seatLean * 0.6+support.chest+ease.leanX*ease.seatK*.6+(sat?.leanX??0)*.4);
       if (bones.abdomen) {
-        addGaze(bones.abdomen, 0, seatLean * 0.4+support.hips+ease.leanX*ease.seatK*.4+(sat?.leanX??0)*.6);
+        addGaze(bones.abdomen, 0, (sat?.spine[0]??0)+seatLean * 0.4+support.hips+ease.leanX*ease.seatK*.4+(sat?.leanX??0)*.6);
         if (ease.seatK || sat?.leanZ) {
           changes.push([bones.abdomen.rotation, 'z', bones.abdomen.rotation.z]);
           bones.abdomen.rotation.z += ease.leanZ*ease.seatK+(sat?.leanZ??0);
@@ -2588,7 +2597,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const lowestFoot=down<0?Math.min(height[0],height[1]):height[1-down]-(play?.underhand?0:gait.turnLift(1-down));
         // Keep the ankle joint 4.72 cm above the floor so the added sneaker
         // shells, whose soles sit below the ankle, make ground contact.
-        normalized.position.y += ANKLE_Y - lowestFoot;
+        // Seated with both shoes in the air (one step cut short by the next): nothing to stand on, leave his height.
+        if(!(sat?.on&&Math.min(...sat.footLift)>.05))normalized.position.y += ANKLE_Y - lowestFoot;
       }
     }
     if((flight||stairFeet.left.live||stairFeet.right.live)&&walkingNow&&normalized){
