@@ -13,7 +13,7 @@ test('where the dogs are, what he does, what comes next, what was done',()=>{
   assert.equal(say('主人在做什麼'),'主人在廚房・拿牛奶');
   assert.equal(say('爸爸在幹嘛呢',{walking:true}),'主人在外面散步');
   assert.equal(say('等一下要做什麼',{plan:['喝水','看電視']}),'接下來：喝水、看電視');
-  assert.match(say('等一下要做什麼'),/^照平常的作息，11:30 /);
+  assert.match(say('等一下要做什麼'),/^照平常的作息，12:00 準備狗狗午餐/);
   assert.equal(say('今天做了什麼'),'今天：07:00 拿牛奶、09:10 看電視');
   assert.equal(say('今天做了什麼',{today:[]}),'今天還沒有記錄');
 });
