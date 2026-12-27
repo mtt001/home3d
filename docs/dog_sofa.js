@@ -84,7 +84,7 @@ const edgeAt=(v,D)=>v.run?D*(v.lip??42)/v.run:D*.5;
 // Where the forepaws come down: on the seat, with a step or two left on a wide one.
 const landAt=(v,D)=>D;
 // A longer leap is longer in the air.
-const LAUNCH_RATE=2.05;
+const LAUNCH_RATE=1.6;
 const times=(v,D)=>{const raw=Math.min(.62,Math.max(.40,(landAt(v,D)-14)/190));
   const flight=raw*LAUNCH_RATE,take=PUSH*LAUNCH_RATE+flight;
   return {flight,take,rise:take+(ABSORB+SETTLE)*LAUNCH_RATE};};
@@ -132,7 +132,9 @@ function leapPose(v,t,D){
     curve(t,[[0,0],[PUSH,0],[PUSH+.12,.5],[PUSH+.25,1.1],[TAKE+.1,.3]]));
   // After the paws are under it the rig's own walk takes the last steps.
   const w=1-smooth((a-ABSORB+.06)/.14);
-  return {q,elevation,air,jump:{w,
+  // Paws travel only while off the ground.
+  const paws={fore:clamp01((t-.04)/(TAKE-.04)),hind:clamp01((t-PUSH)/(TAKE+.07-PUSH))};
+  return {q,elevation,air,paws,jump:{w,
     pitch:curve(t,[[0,.18],[PUSH,.5],[PUSH+.14,.36],[PUSH+.27,.04],[TAKE,-.24],[TAKE+.09,-.1],[TAKE+ABSORB,0]]),
     rise:curve(t,[[0,-4.5],[PUSH,0],[TAKE,0],[TAKE+.08,-2.5],[TAKE+ABSORB,0]]),
     head:curve(t,[[0,.34],[PUSH,.14],[PUSH+.2,-.12],[TAKE-.06,.1],[TAKE+.08,-.14],[TAKE+ABSORB,0]]),
@@ -160,9 +162,9 @@ function dropPose(v,u,D){
     tail:curve(s,[[0,0],[.15,.25],[.7,-.2],[.9,.35],[1,0]]),
     kick:s>=.85?2:s>=.15?1:0,
     fore:limb(q,elevation,landed?qL:qa,landed?0:H,foreFree,
-      curve(s,[[0,.1],[.2,.6],[.9,.45]]),curve(s,[[0,1],[.2,1.12],[.9,1.05]]),0),
+      curve(s,[[0,.2],[.2,.95],[.45,1.1],[.75,.95],[.9,.55]]),curve(s,[[0,.95],[.25,.9],[.7,1.12],[.9,1.05]]),0),
     hind:limb(q,elevation,hindDown?qL:qa,hindDown?0:H,hindFree,
-      curve(s,[[0,-.45],[.55,.05],[1,.45]]),curve(s,[[0,.95],[.55,.66],[.8,.62],[1,.95]]),
+      curve(s,[[0,-.3],[.35,-.3],[.65,.5],[1,.75]]),curve(s,[[0,.95],[.55,.66],[.8,.62],[1,.95]]),
       curve(s,[[0,.3],[.55,.9],[.8,1],[1,.2]]))}};
 }
 // A called dog pushes off the lip and lands on the forefeet. The same
@@ -302,13 +304,13 @@ export function visitPose(v,dt,wake,tv,busy=false){
   if(v.phase==='street'||v.phase==='settle'||v.phase==='sleep'||v.phase==='watch'||v.phase==='perch')v.heading=v.landing+v.spin;
   const rising=downhill&&v.age<v.prep;
   if(downhill)v.heading=v.exit+wrap(v.landing+Math.PI-v.exit)*smooth(v.age/(v.prep||.16));
-  let q=0,elevation=0,jump=null,airborne=false,speed=0,state='stand';
+  let q=0,elevation=0,jump=null,paws=null,airborne=false,speed=0,state='stand';
   const drop=downhill?(v.fastDescent?calledDrop:dropPose)(v,dropProgress(v,progress),D):null;
   if(v.phase==='crouch'){
     jump=gatherPose(v,v.age);
   }else if(v.phase==='jump'){
     const leap=leapPose(v,v.age,D);
-    ({q,elevation,jump}=leap);airborne=!v.waiting;
+    ({q,elevation,jump,paws}=leap);airborne=!v.waiting;
     if(v.age>TAKE+ABSORB&&D-landAt(v,D)>3){speed=34;state='walk';airborne=false;}
   }else if(downhill){
     q=D-drop.q;elevation=drop.elevation;
@@ -349,8 +351,8 @@ export function visitPose(v,dt,wake,tv,busy=false){
   }
   if(feet&&jump){
     const u=feet.progress;
-    feet.fore=clamp01(u/(feet.down?.75:.94));
-    feet.hind=feet.down?clamp01((u-.12)/.85):clamp01((u-.06)/.94);
+    feet.fore=paws?paws.fore:clamp01(u/.75);
+    feet.hind=paws?paws.hind:clamp01((u-.12)/.85);
     const free=t=>smooth(t/.10)*(1-smooth((t-.90)/.10));
     jump.fore.free=free(feet.fore);jump.hind.free=free(feet.hind);
   }
@@ -370,7 +372,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   const glance=v.phase==='settle'?Math.sin(Math.PI*clamp01(v.age/.72))**2:0;
   return {seatKey:v.key,airborne,pivot,surface,feet,steps,glance,rising,motionClock:v.motionClock,
     wake:downhill&&v.waking&&v.fastDescent?Math.max(.06,smooth(v.age/.06)):null,
-    calledDrop:downhill&&v.fastDescent,ascentRecall:!!v.ascentRecall,flight:Math.min(1,progress),
+    calledDrop:downhill&&v.fastDescent,ascentRecall:!!v.ascentRecall,calledUp:v.phase==='jump'&&!!v.userExit,flight:Math.min(1,progress),
     load:v.phase==='crouch'?smooth((v.age-lookTime(v))/.14):0,jump,
     x:v.from.x+(v.seat.x-v.from.x)*travel+bendX,y:v.from.y+(v.seat.y-v.from.y)*travel+bendY,
     elevation,sofa:v.phase,loaf:!!v.loaf,heading:v.heading,

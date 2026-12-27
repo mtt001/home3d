@@ -661,6 +661,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const lastSofaRotations=legs.map(()=>null);
   let lastSofaSpine=null,lastSofaOrientation=null,lastSofaPitch=null,lastSofaHead=null,lastSofaSurface=null;
   let sofaDt=0,sofaRelease=0;
+  const airTurn=new THREE.Quaternion();
   let wakePose=null;
   let coordinatedPose=null,coordinatedRelease=0,coordinatedRecall=false;
   const wakeParts=[body,head,tail,...legs.flatMap(({hip})=>{
@@ -2016,6 +2017,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       return pts;
     };
     const old=coordinatedPose;
+    const level=pose.sofa==='jump'&&!pose.calledUp&&!coordinatedRecall?pointsAt(bp,bq,bs,locals):null;
     const contacts=hips.map((hip,i)=>{
       if(!coordinatedRecall&&pose.sofa==='crouch')return true;
       if(pose.feet)return ((i<2?pose.jump?.fore:pose.jump?.hind)?.free??1)<.01;
@@ -2086,8 +2088,10 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       hips.forEach((hip,i)=>{
         if(!contacts[i]||!old.contacts?.[i])return;
         const l=r.locals[parts.indexOf(hip)-1],px=restPaw[i].x-baseHip[i].x,py=h*.401;
-        const goal=prior[i+3].clone().applyMatrix4(inv).sub(baseHip[i]);
-        if(!coordinatedRecall)l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,1.25);
+        const mark=prior[i+3].clone();
+        if(level)mark.y=level[i+3].y;   // held in x and z, never hung above the seat
+        const goal=mark.applyMatrix4(inv).sub(baseHip[i]);
+        if(!coordinatedRecall)l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,level?1.12:1.25);
         const source=new THREE.Vector3(px,-py*l.s.y,0).applyQuaternion(l.q);
         const turn=new THREE.Quaternion().setFromUnitVectors(source.clone().normalize(),goal.clone().normalize());
         l.q.premultiply(turn);
@@ -2354,7 +2358,16 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const top=topAt(target);
       target.y=Math.max(target.y,base+top+restPaw[i].y);
       const free=(leg.front?pose.jump?.fore:pose.jump?.hind)?.free;
+      // In the air keep jumpPose's tuck and stretch.
+      airTurn.copy(leg.hip.quaternion);
+      const airLength=leg.hip.scale.y,air=(free||0)*(pose.jump?.w||0);
       placeSofaFoot(i,target,inv,p=>base+topAt(p)+.2,free<.01);
+      if(air>0){
+        leg.hip.quaternion.slerp(airTurn,air);leg.hip.scale.y+=(airLength-leg.hip.scale.y)*air;
+        leg.hip.updateWorldMatrix(false,true);
+        const under=base+topAt(target)+.2;
+        for(let n=0;n<6&&minLegY(leg.hip)<under;n++){leg.hip.scale.y=Math.max(.6,leg.hip.scale.y-.05);leg.hip.updateWorldMatrix(false,true);}
+      }
       // At contact, the visible sole takes the load. In flight it only
       // needs clearance from the floor and the lip.
     }
@@ -2373,7 +2386,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     body.updateMatrix();
     legs.forEach((leg,i)=>{
       const {hip,front}=leg,o=front?j.fore:j.hind,rest=restPaw[i],px=rest.x-baseHip[i].x,py=h*.401;
-      let angle=o.angle,len=o.len;
+      // Going down the forepaws reach one just ahead of the other.
+      let angle=o.angle-(i===1&&pose.feet?.down?.14:0),len=o.len;
       if(o.free<1){
         paw.set(rest.x+o.ds,rest.y+o.dh,baseHip[i].z).applyMatrix4(toBody.copy(body.matrix).invert()).sub(baseHip[i]);
         const sy=clamp(Math.sqrt(Math.max(0,paw.x*paw.x+paw.y*paw.y-px*px))/py,.5,1.25);

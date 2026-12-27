@@ -130,3 +130,60 @@ test('莎拉 weighs a jump longer than 瑪吉, and a second dog waits standing, 
   let p;for(let i=0;i<90;i++)p=visitPose(v,DT,false,false,true);
   assert.equal(p.sofa,'crouch');assert.equal(p.load,0);assert.equal(p.jump.w,0);
 });
+
+// Owner 12/27: 「狗也是, 要自然逼真」. A small dog is not a second off the ground, and its hind paws push
+// from where they stand instead of being dragged along the floor after the body.
+for(const id of ['狗-1','狗-2'])test(`${id} jumps up quickly, pushing off from planted hind paws`,{skip},async()=>{
+  const T=await import(pathToFileURL(modulePath).href),{makeDogRig}=await import('./dog_rig.js');
+  const dog=item(id),{root,update}=makeDogRig(T,dog);
+  const slot=sofaSeats(item('客廳-2'),model.version)[0],v=beginVisit(slot,slot.approach,()=>.7,false,null);
+  v.careful=id==='狗-2';
+  const rigOrigin={x:slot.approach.x,y:slot.approach.y};
+  let p={...rigOrigin,heading:v.landing,state:'stand',elevation:0,speed:0};
+  const feed=()=>{root.position.set(p.x-rigOrigin.x,p.elevation||0,p.y-rigOrigin.y);root.rotation.y=-p.heading;
+    root.userData.airborne=!!p.airborne;update(DT,{...p,x:p.x-rigOrigin.x,y:p.y-rigOrigin.y,rigOrigin});root.updateMatrixWorld(true);};
+  for(let i=0;i<60;i++)feed();
+  const pad=name=>new T.Vector3((id==='狗-1'?24:23)*-.023,-dog.h*.401,0).applyMatrix4(root.getObjectByName(name).matrixWorld);
+  const names=['rear-near-hip','rear-far-hip'],start=names.map(pad);
+  let drag=0,off=null,down=null,away=false;
+  for(let k=0;k<400&&down===null;k++){
+    p=visitPose(v,DT,false,false);feed();
+    names.forEach((name,i)=>{const at=pad(name);if(at.y>start[i].y+1.5)away=true;
+      if(!away)drag=Math.max(drag,Math.hypot(at.x-start[i].x,at.z-start[i].z));});
+    if(off===null&&p.jump?.fore.free>.5)off=k;
+    else if(off!==null&&p.jump?.fore.free<.01)down=k;
+  }
+  // Landed: all four paws come down to the seat and none is left hanging over it.
+  while(p.sofa==='jump'){p=visitPose(v,DT,false,false);if(p.sofa==='jump')feed();}
+  const all=['front-near-hip','front-far-hip',...names].map(name=>{
+    const x=(id==='狗-1'?24:23)*(name[0]==='f'?.045:-.023);
+    return new T.Vector3(x,-dog.h*.401,0).applyMatrix4(root.getObjectByName(name).matrixWorld).y-slot.height;});
+  assert.ok(Math.max(...all)<=1.2,'paws left hanging over the seat '+all.map(y=>y.toFixed(1)).join(' '));
+  assert.ok(drag<=6,'hind paws dragged '+drag.toFixed(1)+' cm before leaving the floor');
+  assert.ok((down-off)*DT<=.85,'forepaws off the ground for '+((down-off)*DT).toFixed(2)+' s');
+});
+
+// Called back just after take-off (to the bed), the body falls behind the leap: no leg may turn over.
+for(const id of ['狗-1','狗-2'])test(`${id} called back in mid-leap keeps the legs under the body`,{skip},async()=>{
+  const T=await import(pathToFileURL(modulePath).href),{makeDogRig}=await import('./dog_rig.js');
+  const bed=model.furniture.find(f=>f.category==='daybed'),place=bedPlace(bed,0),at=place.takeoff;
+  for(const call of [.05,.2]){
+    const {root,update}=makeDogRig(T,item(id)),v=beginBedVisit(place,{x:at.x,y:at.y},{});
+    v.careful=id==='狗-2';
+    const hips=['front-near-hip','front-far-hip','rear-near-hip','rear-far-hip'].map(n=>root.getObjectByName(n));
+    let last=null,turn=0,air=0,p={x:at.x,y:at.y,heading:v.landing,state:'stand',elevation:0,speed:0};
+    const feed=()=>{root.position.set(p.x-at.x,p.elevation||0,p.y-at.y);root.rotation.y=-p.heading;root.userData.airborne=!!p.airborne;
+      update(DT,{...p,x:p.x-at.x,y:p.y-at.y,rigOrigin:{x:at.x,y:at.y},cameraDistance:300});};
+    for(let k=0;k<60;k++)feed();
+    for(let k=0;k<400;k++){
+      p=visitPose(v,DT,false,false);if(!p)break;
+      if(p.sofa==='jump'&&(air+=DT)>=call+DT)v.userExit=true;
+      feed();
+      const now=hips.map(h=>h.quaternion.clone());
+      if(last&&p.sofa==='jump')now.forEach((q,i)=>{turn=Math.max(turn,q.angleTo(last[i]));});
+      last=now;
+    }
+    assert.ok(air>0,'she leaps');
+    assert.ok(turn<.5,`a leg turned ${turn.toFixed(2)} rad in one frame, called at ${call} s`);
+  }
+});
