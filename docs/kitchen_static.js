@@ -1,4 +1,3 @@
-// Static kitchen fittings in cabinet-local centimetres. Front is -z.
 export function mergeKitchen(T, group) {
   group.updateMatrixWorld(true);
   const inverse=group.matrixWorld.clone().invert(), batches=new Map();
@@ -201,7 +200,6 @@ export function kitchenSink(T,w,d,h,register=true){
   const kettle=new T.Group();
   for(const m of g.children.slice(kettleStart))kettle.add(m);
   mergeKitchen(T,kettle);
-  // The cradle stays on the wall; the two vessels lift out independently.
   const bx=29,bz=d/2-3.7,z0=bz-1,black='#25282a',metal='#aab8be';
   box(6,8,1.2,'#697277',bx,h+39,bz+2.3);
   box(6,1,3.5,dark,bx,h+35.5,bz+1);
