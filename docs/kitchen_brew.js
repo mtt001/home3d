@@ -73,6 +73,7 @@ export function armGuard(T,root,arms){
   const local=(out,world)=>out.copy(world).applyMatrix4(frame).multiply(scale);
   const c=Math.cos(anchor.angle||0),n=Math.sin(anchor.angle||0);
   const over=(x,lim)=>x>lim?x-lim:0;
+  // Keep a wrist that is near its limit from being pushed further.
   s.palm.getWorldQuaternion(palm);
   finger.set(0,1,0).applyQuaternion(palm);
   const bend=from=>p.copy(W).sub(from).normalize().angleTo(finger)*180/Math.PI;
@@ -96,6 +97,7 @@ export function armGuard(T,root,arms){
    const strain=over(bend(el.copy(E).sub(S).applyAxisAngle(axis,angle).add(S)),55);
    return sum+strain*strain*.1+1.2*angle*angle;
   };
+  // Stay on the side of the swivel already taken while he stops.
   // Preserve the swivel on exit.
   const was=pose.weight<1&&pose.t>.7&&last[side]&&Math.abs(now-last[side].t)<.12?last[side].a:null,stay=x=>was===null?0:30*(x-was)**2;
   let best=0,low=cost(0)+stay(0);
@@ -105,6 +107,8 @@ export function armGuard(T,root,arms){
   if(dt<.12&&Math.abs(pose.weight-h.w)<.25){const step=pose.id==='juice'?.10:pose.weight<1&&pose.t>.7?.45:.24;best=h.a+Math.max(-step,Math.min(step,best-h.a));}
   h.t=now;h.w=pose.weight;h.a=best;
   let angle=best*Math.min(1,3*pose.weight);
+  // The elbow never travels faster than 144 cm/s, at any frame rate. While he
+  // stops the pose clock can stand still: then the fade sets the pace.
   const moved=x=>root.worldToLocal(a.copy(E).sub(S).applyAxisAngle(axis,x).add(S)).distanceTo(prevElbow[side]);
   const cap=dt>0?(pose.stow==null?144:80)*dt:pose.weight<1&&pose.t>.7?Math.max(1,Math.min(2,120*faded)):Infinity;
   if(dt<.12&&prevElbow[side]&&moved(angle)>cap){

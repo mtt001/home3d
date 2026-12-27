@@ -48,7 +48,7 @@ test('a coffee put back early retraces its way without a snap',{
   assert.ok(worst.cm<=3,JSON.stringify(worst));
 });
 
-test('juice arms remain continuous through the full 52-second activity',async()=>{
+test('juice arms remain continuous through the full 52-second activity',{skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},async()=>{
   const rows=await armCycles(['takein','juice']);
   for(const [id,row] of Object.entries(rows))for(const [joint,[value,time]] of Object.entries(row)){
     const limit=joint.endsWith('Turn')?25:joint.endsWith('Elbow')?3:6;

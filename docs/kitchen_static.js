@@ -1,3 +1,4 @@
+// Static kitchen fittings in cabinet-local centimetres. Front is -z.
 export function mergeKitchen(T, group) {
   group.updateMatrixWorld(true);
   const inverse=group.matrixWorld.clone().invert(), batches=new Map();
@@ -37,6 +38,7 @@ export function mergeKitchen(T, group) {
   }
   return group;
 }
+// The parked kettle is replaced by the held kettle during the existing brew scene.
 let activity=null;
 const parked=new Set(),cups=new Set(),brewSets=new Set(),brewMugs=new Set();
 let mugTaken=false;
@@ -54,6 +56,8 @@ export function setBrewOnPlate(value){onPlate=!!value;}
 function settleBrewSet(entry) {
  const cone=entry.cone.deref(),beaker=entry.beaker.deref();
  if(!cone||!beaker)return false;
+ // The merged cone is expressed in counter coordinates. Move the complete
+ // filter assembly onto the dry landing used by the brew animation.
  // Move the filter onto the dry landing.
  cone.position.copy(entry.coneHome);
  if(onPlate){cone.position.x+=12;cone.position.y-=13.4;cone.position.z-=19;}
@@ -84,6 +88,8 @@ export function setBrewServed(value){
  served=value;
  for(const ref of cups){const m=ref.deref();if(m)fitCup(m);else cups.delete(ref);}
 }
+// What the last meal left in the two dishes (kitchen_dogmeal.js). Their one mesh is in the order
+// dish, greens, chicken, kibble, and he puts the chicken in first: drawing less of it takes food out.
 // Dish draw order: dish, greens, chicken, kibble.
 const fill=new Map();
 function fillDish(group){
@@ -96,6 +102,8 @@ export function setDishFill(key,chicken,kibble){
   fill.set(name,{chicken,kibble});
   for(const {ref} of parked){const g=ref.deref();if(g?.name===name)fillDish(g);}
 }
+// The second dish waits behind the grinder until the meal uses the front strip: at its working
+// place it would stand in the bean jar.
 // Park dish B behind the grinder when unused.
 function parkDish(group){
   if(group.name==='parked-bowlB'){
@@ -103,6 +111,8 @@ function parkDish(group){
     else group.position.set(9,0,35.3);
   }
 }
+// The counter stays laid for the meal (dish B at its place, the bean jar away) from the frame of the cut
+// to it until he has left the kitchen (fpv.js).
 // Keep the meal layout until he leaves the kitchen.
 let mealSet=false;
 const laid=group=>mealSet&&group.name==='brew-beans';
@@ -152,6 +162,7 @@ export function kitchenSink(T,w,d,h,register=true){
   const cyl=(a,b,l,col,x,y,z,mt=0,n=24,open=false)=>add(new T.CylinderGeometry(a,b,l,n,1,open),col,x,y,z,mt);
   const tube=(pts,r,col,mt)=>add(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p))),14,r,6,false),col,0,0,0,mt);
   const steel='#aab5ba', bright='#c9d2d5', dark='#505b60';
+  // Extruded counter with an actual opening. Shape XY maps to world X,-Z.
   const top=rounded(T,w+.02,d,.05);
   const hole=rounded(T,48,37,5);
   const points=hole.getPoints(5).map(p=>new T.Vector2(p.x-6,p.y+2));
@@ -159,6 +170,7 @@ export function kitchenSink(T,w,d,h,register=true){
   const slab=new T.Mesh(new T.ExtrudeGeometry(top,{depth:4,bevelEnabled:false,curveSegments:5}),new T.MeshLambertMaterial({color:'#585a5b'}));
   g.add(slab); slab.position.set(0,h-4,0);
   slab.rotation.x=-Math.PI/2;
+  // Rounded stainless lip, sloped walls, floor. Rings are continuous.
   const outline=(ww,dd,rr)=>rounded(T,ww,dd,rr).getPoints(5).slice(0,-1);
   function ringSurface(a,ay,b,by,col,mt){
     const p=[],idx=[];
@@ -176,14 +188,17 @@ export function kitchenSink(T,w,d,h,register=true){
   cyl(4.2,4.2,.45,bright,-6,h-14.7,-2,.55);
   cyl(3.5,3.5,.48,dark,-6,h-14.4,-2,.4);
   for(let i=-2;i<=2;i++) box(.35,.18,Math.sqrt(10-i*i)*1.7,steel,-6+i*1.05,h-14.08,-2,.5);
+  // Narrow steel drainer lip with recessed-looking pressed channels.
   box(5.6,.3,36,steel,-w/2+3,h+.15,-2,.5);
   for(let i=0;i<6;i++) box(4,.12,.35,'#626e73',-w/2+3,h+.34,-16+i*5,.4);
+  // Low single-lever mixer, bent spout faces the basin.
   const z=d/2-5, x=0;
   cyl(3.3,3.3,1.1,bright,x,h+.55,z,.6);
   cyl(2.1,2.5,12,steel,x,h+6.5,z,.6);
   tube([[x,h+8,z],[x,h+17,z-1],[x,h+22,z-8],[x,h+21,z-16],[x,h+20,z-16]],1.45,bright,.6);
   cyl(1.6,1.6,1.5,dark,x,h+19.75,z-16,.5);
   box(1.6,1.5,9,bright,x+2.2,h+13,z-2,.6);
+  // Gooseneck kettle on the narrow dry strip beside the sink.
   const kettleStart=g.children.length;
   const kx=28,kz=-12;
   cyl(4.6,4.2,10,steel,kx,h+5,kz,.65,24,true);
@@ -191,6 +206,7 @@ export function kitchenSink(T,w,d,h,register=true){
   cyl(4.2,4.2,.3,dark,kx,h+8.5,kz,.25);
   tube([[kx+3,h+2,kz],[kx+6,h+3,kz],[kx+8,h+9,kz],[kx+10,h+11,kz]],.65,bright,.6);
   tube([[kx-4,h+8,kz],[kx-7,h+8,kz],[kx-7,h+2,kz],[kx-4,h+2,kz]],.9,bright,.6);
+  // The thermometer rises from the edge of the pot and faces the cook.
   box(.35,3,.35,steel,kx-4,h+10.8,kz-1,.5);
   const dial=cyl(1.8,1.8,.7,bright,kx-4,h+12,kz-1,.5);
   dial.rotation.x=Math.PI/2;
@@ -200,6 +216,7 @@ export function kitchenSink(T,w,d,h,register=true){
   const kettle=new T.Group();
   for(const m of g.children.slice(kettleStart))kettle.add(m);
   mergeKitchen(T,kettle);
+  // Wall-mounted immersion blender. Grip above shaft and flared blade guard.
   const bx=29,bz=d/2-3.7,z0=bz-1,black='#25282a',metal='#aab8be';
   box(6,8,1.2,'#697277',bx,h+39,bz+2.3);
   box(6,1,3.5,dark,bx,h+35.5,bz+1);
