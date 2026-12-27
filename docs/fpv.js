@@ -1325,12 +1325,16 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     let bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw;
     if(ownerTurn&&(length||turn||walking||route.length||life.active||events.isSeated()))ownerTurn=null;
     if(ownerTurn){
-      ownerTurn.from=-avatar.root.rotation.y;
       const gap=Math.atan2(Math.sin(ownerTurn.to-ownerTurn.from),Math.cos(ownerTurn.to-ownerTurn.from));
-      const step=2.1*stepTime;
+      const step=1.92*stepTime;
       ownerTurn.from+=clamp(gap,-step,step);
       bodyYaw=ownerTurn.from;
       if(Math.abs(gap)<=step)ownerTurn=null;
+    }
+    if(playActor?.gesture?.turningToPickup){
+      const from=-avatar.root.rotation.y;
+      const gap=Math.atan2(Math.sin(bodyYaw-from),Math.cos(bodyYaw-from));
+      bodyYaw=from+clamp(gap,-1.92*stepTime,1.92*stepTime);
     }
     lastAvatarPoint = {...point, yaw:events.avatarEnabled() ? bodyYaw : yaw};
     const steps = walking && !events.isSeated() ?
@@ -1449,6 +1453,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const clothing=clothingMotion?.(dt,{safe:outfitSafe,rest:!moving&&!seated&&!turn&&!life.scene,wanted:wantedOutfit,worn:avatar.outfit,point,furniture})??{turn:0,ready:true};
       avatar.setOutfit?.(wantedOutfit,outfitSafe&&clothing.ready,outfitActivity);
       avatarState = avatar.update({automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:ownerTurn&&!playActor?.gesture?.bend?null:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
+      if(!seated)playActor?.gesture?.groundTurn?.();
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       const poseChanged=key!==poseKey;
@@ -1805,6 +1810,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     /** A game he began by himself is over at once: the user wants him for something else. */
     dropOwnPlay(){wanderPlay?.drop();},
     get playHand(){return avatar.playHand;},
+    get drawnHeading(){return -avatar.root.rotation.y;},
     get seated(){return !!(active&&events?.isSeated());},
     /** The game the page opens with: a welcome at the door may break it off. */
     get openingGame(){return !!wander?.item?.opening&&wander.item.kind==='play';},
@@ -1873,7 +1879,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(!active||!point)return false;
       // A stationary pickup can finish its walk facing away from the dog.
       // Turn from the drawn heading before handing over to the crouch.
-      ownerTurn=!playActor?.gesture?.carrying&&events.avatarEnabled()&&avatar.root.visible&&Math.hypot(p.x-point.x,p.y-point.y)<1&&Number.isFinite(p.yaw)?
+      ownerTurn=events.avatarEnabled()&&avatar.root.visible&&Math.hypot(p.x-point.x,p.y-point.y)<1&&Number.isFinite(p.yaw)?
         {from:-avatar.root.rotation.y,to:p.yaw}:null;
       life.cancel();events.manual();route=[];autoSeat=null;point={x:p.x,y:p.y};yaw=p.yaw;return true;
     },
