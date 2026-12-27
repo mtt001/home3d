@@ -357,8 +357,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   ball.name='dog-fetch-ball';ball.visible=false;ball.castShadow=true;
   ball.userData.excludeFromAR=true;scene.add(ball);
   for(const side of [-1,1]){
-    const seam=new T.Mesh(new T.TorusGeometry(3.97,.24,6,28),new T.MeshLambertMaterial({color:0xffec99}));
-    seam.position.z=side*1.7;ball.add(seam);
+    const k=BALL_RADIUS/4.3,seam=new T.Mesh(new T.TorusGeometry(3.97*k,.24*k,6,28),new T.MeshLambertMaterial({color:0xffec99}));
+    seam.position.z=side*1.7*k;ball.add(seam);
   }
   const ui=document.createElement('div');ui.className='dog-play';
   ui.innerHTML=`<style>

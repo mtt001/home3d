@@ -877,7 +877,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     ownerYaw=ownerTurn.step(ownerYaw,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump||leadTurn.turning,14,OWNER_TURN);
     const ownerGait=avatar.update({x:px,z:pz,yaw:ownerYaw,play:leaveActs?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw})??play,holdLeash:entryDogs.map(d=>d.leash),
       stairAt:s.type==='stairs'?stairFooting(journey.segments[s.segment],s.pathT,y,cx,cy):onTreads?footing.tread:null,
-      stepFacing:!!leadTurn.turning,snapFacing:!!leadTurn.turning&&(turnJump||!wasPlaying),walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:!firstPerson,dt,
+      stepFacing:!!leadTurn.turning,turnIn:!!journey.segments[s.segment].act,snapFacing:!!leadTurn.turning&&(turnJump||!wasPlaying),walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:!firstPerson,dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
     audio.update(s,ownerGait);
     if(firstHelp&&help.isOpen&&journey.playing&&s.time>=departureEnd(journey.segments)){firstHelp=false;helpPaused=true;togglePlayback();}

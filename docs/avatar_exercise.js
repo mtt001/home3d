@@ -49,7 +49,7 @@ const mix = (a, b, k) => a + (b - a) * k;
 
 // Per hand, beyond where it is: `turn` 0..1 applies the finger direction (ds, df, du) and palm normal (ns, nf, nu),
 // `ew` 0..1 leans the elbow towards (es, ef, eu), `fist` closes the fingers, `thigh` rests the hand above the knee.
-export const HAND_SHAPE = ['turn','ds','df','du','ns','nf','nu','ew','es','ef','eu','fist','thigh','thighLift'];
+export const HAND_SHAPE = ['turn','ds','df','du','ns','nf','nu','ew','es','ef','eu','fist','thigh','thighLift','thighSide'];
 const shapeless = h => { for (const k of HAND_SHAPE) h[k] = 0; return h; };
 export function makePose() {
   return {
@@ -524,7 +524,7 @@ function mobility(o,move,t){
     for(let i=0;i<2;i++){
       // Rest the hands on the separate thighs as weight settles sideways.
       hand(i,o.shift+SIDE[i]*24,sh.f+4,sh.u-30+breath,sm(edge/1.9));
-      o.hands[i].thigh=sm(edge/1.9);
+      o.hands[i].thigh=sm(edge/1.9);o.hands[i].thighLift=3;o.hands[i].thighSide=.4;
     }
   }else if(move.id==='hipFront'){
     // Stay upright while the front leg takes the weight. Roll the rear

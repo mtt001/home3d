@@ -1895,7 +1895,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let gearMeshes = {};
   let leashRig = null;
   let gait = null;
-  let facing=null,seatHeight=0;
+  let facing=null,seatHeight=0,stepped=false;
   const turnHips = Pivot.createHipTurn?.();
   let neckEase;
   const sides=['left','right'],ankleRest={left:new THREE.Vector3(),right:new THREE.Vector3()};
@@ -2173,7 +2173,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     return loadPromise;
   };
 
-  function update({ posed, life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, stepFacing = false, snapFacing = false, freeWalk: indoorWalk = undefined, still = false } = {}) {
+  function update({ posed, life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false } = {}) {
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
     normalized?.userData.twists?.forEach(settle => settle(lastPose?.visible !== false));   // the frame just shown
@@ -2218,7 +2218,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     root.position.y=seatY;
     let lookAhead=0, plantedTurn=false;
     if(Number.isFinite(yaw)){
-      if(facing===null||!root.visible||!visible||snapFacing||(play&&!stepFacing))facing=-yaw;
+      if(stepFacing||turnIn)stepped=true;
+      if(facing===null||!root.visible||!visible||snapFacing)facing=-yaw;
+      else if(play&&!stepFacing){
+        // His feet may still be stepping round when the next job starts: bring the rest of the turn in, never at once.
+        const rest=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing)),most=6*smoothDt*Math.max(1,playback||1);
+        if(stepped&&Math.abs(rest)>most&&displacement<20)facing+=Math.sign(rest)*most;
+        else{facing=-yaw;stepped=false;}
+      }
       const delta=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing));
       const onFeet = expressive && wasVisible && !walking && !crouched && !sitE && !exercise &&
         !life && (!play || stepFacing) && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
@@ -2472,7 +2479,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           if (h.thigh) {
             // Resting on the thigh above the knee: palm down on the cloth, fingers turned inward over it.
             gait.thighTop(i, exThigh, 5.8+(h.thighLift||0), .64); exTarget.lerp(exThigh, h.thigh);
-            gait.thighTop(i, exD, 5.8+(h.thighLift||0), 1).sub(exThigh).normalize().addScaledVector(exSide, (i ? .85 : -.85)*(h.thighLift ? -1 : 1)).addScaledVector(exZ,-.25);
+            gait.thighTop(i, exD, 5.8+(h.thighLift||0), 1).sub(exThigh).normalize().addScaledVector(exSide, (i ? .85 : -.85)*(h.thighSide || (h.thighLift ? -1 : 1))).addScaledVector(exZ,-.25);
             world(exN,0,0,-1); turn=Math.max(turn,h.thigh);
           }
           if (turn && exD.lengthSq()>1e-6) {
