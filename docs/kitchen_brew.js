@@ -248,13 +248,12 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     // Fetch a parked lid before setting it back on the jar.
     if(kind==='lid'&&lidHeld<.5){
      if(p.clock<4.45||p.clock>=11.5)continue;
-     const take=ease((pose.stow/STOW-.28)/.5);
-     for(let i=0;i<5;i++)a[i]=b[i]+(a[i]-b[i])*(1-take);
-     a[1]+=14.3*Math.sin(Math.PI*take)*Math.min(1,Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])/20);
-     // The jar is being set down too. Keep the returning lid above its rim
-     // until the two centres line up.
-     const near=Math.hypot(a[0]-p.jar[0],a[2]-p.jar[2]);
-     a[1]+=Math.max(0,p.jar[1]+5.5-a[1])*(1-ease((near-6)/6));
+     const take=ease((pose.stow/STOW-.45)/.55);
+     // Follow the moving rim as the jar returns to the counter.
+     const top=[p.jar[0]-5.5*Math.sin(p.jar[3]),p.jar[1]+5.5*Math.cos(p.jar[3]),p.jar[2],p.jar[3],0];
+     for(let i=0;i<5;i++)a[i]+=(top[i]-a[i])*take;
+     a[1]+=30*Math.sin(Math.PI*take);
+     a[2]-=18*Math.sin(Math.PI*take);
      continue;
     }
     const u=kind==='beaker'?w-.22*arc:kind==='cone'?w+.22*arc:w;
@@ -352,7 +351,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   wrapped(1,props.kettle,[-7,5,0],span(p.t,14.3,30.2,.7),.75);
   wrapped(1,props.beaker,[7.4,5.8,0],beakerReach(p.clock),.43,span(p.clock,33.7,42.3,.3));
   const recoverLid=pose.stow!=null&&lidHeld<.5&&p.clock>=4.45&&p.clock<11.5
-   ? span(pose.stow/STOW,0,1,.28):0;
+   ? span(pose.stow/STOW,0,1,.45):0;
   const lidReach=Math.max(span(p.clock,0,4.45,1.25),span(p.clock,11.5,16.7,1.6),recoverLid);
   wrapped(1,props.lid,[0,0,0],lidReach,.55,lidHeld);
 
