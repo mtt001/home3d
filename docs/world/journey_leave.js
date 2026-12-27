@@ -26,6 +26,10 @@ const along=(points,u)=>{
 function act(add,name,at,seconds,label,face,type='indoor-walk'){
   const seg=add(type,[at,at],seconds,label);
   seg.act=name;if(face)seg.face=face;
+  // Time to step round before the hands go to the leads. The act itself keeps its full duration.
+  if(['take','clip','release'].includes(name)){
+    seg.turnLead=.6;seg.duration+=.6;
+  }
   return seg;
 }
 export function leaveOut(add,{brief,inside,door,outside,clearEntry}){
