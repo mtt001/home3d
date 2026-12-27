@@ -21,6 +21,15 @@ export function createCarry(ctx){
   let lap=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,broke=-Infinity,lowerAsked=false,stepped=false;
   const L=new T.Vector3(),R=new T.Vector3(),cl=new T.Vector3(),cr=new T.Vector3(),tmp=new T.Vector3(),mid=new T.Vector3(),sr=new T.Vector3(),sl=new T.Vector3();
   const hipsByRoot=new WeakMap();
+  let undo=null;
+  function restore(){
+    if(!undo)return;
+    const {torso,x,y,z,hips,values,applied}=undo;
+    const reset=(obj,key,before,after)=>{if(Math.abs(obj[key]-after)<1e-8)obj[key]=before;};
+    reset(torso.position,'x',x,applied[0]);reset(torso.position,'y',y,applied[1]);reset(torso.rotation,'z',z,applied[2]);
+    hips.forEach((h,i)=>{if(h){const v=values[i],a=applied[3+i];reset(h.position,'y',v[0],a[0]);reset(h.position,'z',v[1],a[1]);reset(h.rotation,'z',v[2],a[2]);}});
+    undo=null;
+  }
   const left={side:'L',target:L,weight:0,style:'carry'},right={side:'R',target:R,weight:0,style:'carry'};
   const gesture={carrying:true,phase:'',age:0,bend:0,weight:0,hand:0,target:null,normal:null,lean:0,upright:false,reaches:[],look:{x:0,y:0},face:undefined,view:null};
   const b=()=>ctx.brain();
@@ -131,6 +140,7 @@ export function createCarry(ctx){
     if(r){r.position.y=0;r.rotation.z=0;}
   }
   function finish(state,reason){
+    restore();
     halt?.();halt=null;
     if(token&&b()){
       const r=ctx.groups.get(id);if(r&&dog.y>0){r.position.y=0;}
@@ -164,6 +174,7 @@ export function createCarry(ctx){
   }
 
   function tick(dt){
+    restore();
     dt=Math.min(dt,.1);   // back from 暫停 or another app: he goes on holding her, nothing jumps
     clock+=dt;
     if(drop)fall(dt);
@@ -312,6 +323,7 @@ export function createCarry(ctx){
   }
   /** After his body is posed: her own body goes where his hands are. */
   function render(){
+    restore();
     if(drop){
       // Visual only: her new command moves her, this just lets her down.
       if(drop.visual){const r=ctx.groups.get(drop.id),u=ramp(drop.age/DROP);if(r){r.position.y=drop.y*(1-u*u);r.updateMatrixWorld?.(true);}return;}
@@ -323,8 +335,8 @@ export function createCarry(ctx){
     if(k>0){
       palm(s.palml,cl);palm(s.palmr,cr);
       mid.addVectors(cl,cr).multiplyScalar(.5);
-      const here=body(),w=ramp(k*4),hx=mid.x+cx+(-(here?.f.x||0)*3+(here?.r.x||0))*w,
-        hz=mid.z+cy+(-(here?.f.y||0)*3+(here?.r.y||0))*w,
+      const here=body(),w=ramp(k*4),hx=mid.x+cx+((here?.f.x||0)+(here?.r.x||0))*w,
+        hz=mid.z+cy+((here?.f.y||0)+(here?.r.y||0))*w,
         hy=Math.max(0,mid.y+.3-12*w+.2*Math.sin(clock*1.7)*w);
       // From the floor into his hands over the first part of the lift, and back at the end.
       dog.x=lerp(phase==='rise'?from.x:dog.x,hx,w);dog.z=lerp(phase==='rise'?from.z:dog.z,hz,w);dog.y=hy*w;
@@ -346,6 +358,9 @@ export function createCarry(ctx){
         hips=['front-near-hip','front-far-hip','rear-near-hip','rear-far-hip'].map(n=>root.getObjectByName(n));
         hipsByRoot.set(root,hips);
       }
+      undo={torso,x:torso.position.x-pivot*Math.sin(angle),
+        y:torso.position.y-pivot*(1-Math.cos(angle)),z:torso.rotation.z-angle,
+        hips,values:hips.map(h=>h?[h.position.y,h.position.z,h.rotation.z]:null)};
       // Seat the tops of the sculpted legs within the coat while she is lifted.
       for(const [i,hip] of hips.entries())if(hip){
         const w=ramp(k*2);
@@ -353,6 +368,8 @@ export function createCarry(ctx){
         hip.position.z-=Math.sign(hip.position.z)*1.5*w;
         hip.rotation.z-=(i<2?.7:.15)*w;
       }
+      undo.applied=[torso.position.x,torso.position.y,torso.rotation.z,
+        ...hips.map(h=>h?[h.position.y,h.position.z,h.rotation.z]:null)];
       torso.updateWorldMatrix(true,true);
     }
     const head=ctx.groups.get(id)?.getObjectByName('head');

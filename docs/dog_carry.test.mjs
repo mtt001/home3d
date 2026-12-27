@@ -75,6 +75,21 @@ const until=(w,phase,each)=>{for(let i=0;i<900&&w.carry.phase!==phase;i++){w.tic
 const run=(w,s,each)=>{for(let i=0;i<s*30;i++){w.tick();each?.();}};
 const dogAt=(w,id)=>w.groups.get(id).position;
 
+test('repeated render and consecutive carries do not accumulate joint offsets',{skip},async()=>{
+  const w=await world();
+  for(const id of ID){
+    w.carry.start(id);until(w,'held');
+    const root=w.groups.get(id),body=root.getObjectByName('body'),hip=root.getObjectByName('front-near-hip');
+    const a=[body.rotation.z,body.position.x,body.position.y,hip.rotation.z,hip.position.y,hip.position.z];
+    w.carry.render();w.carry.render();
+    const b=[body.rotation.z,body.position.x,body.position.y,hip.rotation.z,hip.position.y,hip.position.z];
+    a.forEach((v,i)=>assert.ok(Math.abs(v-b[i])<1e-8,'repeat render '+i));
+    w.carry.cancel();run(w,1);
+    assert.ok(Math.abs(body.rotation.z)<.2,'body released');
+    onFloor(w,id);
+  }
+});
+
 test('carry uses inward support and height-aware attention through repeated putdown requests',{skip},async()=>{
   for(const id of ID){
     const w=await world();
@@ -176,7 +191,7 @@ test('cradle angle and signed sampled coat clearance at different approaches',{s
     w.fpv.avatarRoot.updateMatrixWorld(true);root.updateMatrixWorld(true);
     const shirt=w.fpv.avatarRoot.getObjectByName('outfit-baked'),geo=shirt.geometry,idx=geo.index;
     const tris=[],n=idx?idx.count:geo.attributes.position.count;
-    for(let i=0;i+2<n;i+=12){
+    for(let i=0;i+2<n;i+=3){
       const tri=new T.Triangle();
       for(const [j,v] of [tri.a,tri.b,tri.c].entries()){
         shirt.getVertexPosition(idx?idx.getX(i+j):i+j,v);v.applyMatrix4(shirt.matrixWorld);

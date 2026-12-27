@@ -269,7 +269,7 @@ export function createPlayPose(T,root,parts,legs=null){
           s.hand.slerp(restQ,arms.carryBlend);
         }
         const lift=Math.min(1,Math.max(0,(s.goal.y-15)/20));
-        s.goal.addScaledVector(forward,(2.7*(1-(play.bend||0))+(15.7+8.5*Math.min(1,(play.bend||0)*4))*lift*lift*(3-2*lift))*r.weight*arms.carryBlend);
+        s.goal.addScaledVector(forward,(2.7*(1-(play.bend||0))+(22.7+8.5*Math.min(1,(play.bend||0)*4))*lift*lift*(3-2*lift))*r.weight*arms.carryBlend);
         s.contact=contacts.face;s.oriented=true;s.grip=.32;s.out=.3;s.carry=true;
       }else if(r.style==='grip'){
         // Window pull: palm faces the handle, fingers up, closing round it.
