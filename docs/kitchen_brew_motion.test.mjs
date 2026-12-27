@@ -114,7 +114,16 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
  const shape=(k,p)=>k==='cone'?cone(p):k==='beaker'?Math.max(cyl(p,0,0,0,11,4.2),handle(p,5,5.8,0,2.4,3.75,.52)):
   k==='jar'?cyl(p,0,0,-5,5,2.8):k==='lid'?cyl(p,0,0,-.65,.65,3):
   k==='dose'?cyl(p,0,0,-2.5,2.5,2.2):kettle(p);
- const prev=new Map(),runs={},rest={},returns={},streams={};
+ const prev=new Map(),runs={},rest={},returns={},streams={},contacts={};
+ const grips=[
+  ['lid','R',1.3,2.4],['lid','R',13.4,15.1],['jar','L',4.5,9.5],
+  ['dose','L',12.4,18],['cone','L',30.3,32.8],['kettle','R',18.9,30.8],
+  ['beaker','R',34.5,41.5]
+ ];
+ const gripShape=(k,p)=>k==='beaker'?handle(p,5,5.8,0,2.4,3.75,.52):
+  k==='kettle'?Math.max(capsule(p,[-4,8,0],[-7,8,0],.9),
+   capsule(p,[-7,8,0],[-7,2,0],.9),capsule(p,[-7,2,0],[-4,2,0],.9)):
+  k==='cone'?cyl(p,0,0,-.55,.55,5.4):shape(k,p);
  let liquid,stream,filled,after;
  // The brew props are constructed on the first update.
 
@@ -136,12 +145,20 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
    note(streams,'endpoint cm',d,clock,run);
    note(streams,'upward cm',end.y-start.y,clock,run);
    streams.samples=(streams.samples||0)+1;
+   const kind=p.t>34.4&&p.t<35.7?'coffee':p.bloom||p.pour?'water':'other';
+   streams[kind]=(streams[kind]||0)+1;
   }
   const inverses=Object.fromEntries(propNames.map(k=>[k,Math.abs(objects[k].matrixWorld.determinant())>1e-10?objects[k].matrixWorld.clone().invert():null]));
   for(const k of propNames)if(!inverses[k])note(peaks,'singular:'+k,100,clock,run);
+  const held=run==='full'?grips.filter(([, ,a,b])=>clock>=a&&clock<=b):[];
+  const nearest=held.map(()=>-Infinity);
   for(const {m,idx} of meshes){
    for(const [i,part] of idx){
     m.getVertexPosition(i,v).applyMatrix4(m.matrixWorld);
+    if(part.endsWith(':hand')||part.endsWith(':finger'))for(let j=0;j<held.length;j++){
+     const [k,side]=held[j];
+     if(part[0]===side&&inverses[k])nearest[j]=Math.max(nearest[j],gripShape(k,q.copy(v).applyMatrix4(inverses[k])));
+    }
     local(q,v);
     for(const [key,d] of Object.entries(fixed(q,v)))note(peaks,part+'>'+key,d,clock,run);
     if(!part.endsWith(':upper'))for(const k of propNames){
@@ -150,6 +167,10 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
      note(peaks,part+'>'+k,d,clock,run);
     }
    }
+  }
+  for(let j=0;j<held.length;j++){
+   const [k,side]=held[j];
+   note(contacts,side+':'+k+':gap cm',Math.max(0,-nearest[j]),clock,run);
   }
   // Sample each moving object's actual mesh vertices against fixed solids.
   // Its own parked location is absent while brew props replace the static ones.
@@ -227,7 +248,9 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
   const max=key.endsWith(':cm')?4:12;
   if(p.value>max)fail.push({key,...p,limit:max});
  }
- assert.ok(streams.samples>0,'water and coffee streams must be visible');
+ assert.ok(streams.water>0&&streams.coffee>0,'water and coffee streams must be visible');
+ for(const [key,p] of Object.entries(contacts))if(p.value>1.5)fail.push({key:'grip:'+key,...p,limit:1.5});
+ assert.equal(Object.keys(contacts).length,6,'all held vessels measured');
  assert.ok(Number.isFinite(filled)&&Number.isFinite(after),'liquid samples required');
  if(filled-after<.1)fail.push({key:'liquid drop cm',filled,after,minimum:.1});
  if(streams['upward cm']?.value>0)fail.push({key:'upward stream',...streams['upward cm']});
@@ -244,6 +267,7 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
  t.diagnostic('prop jumps '+JSON.stringify(jumps));
  t.diagnostic('wrist '+JSON.stringify(wrist));
  t.diagnostic('return to rest '+JSON.stringify(returns));
+ t.diagnostic('grip gaps '+JSON.stringify(contacts));
  t.diagnostic('streams '+JSON.stringify(streams)+' liquid '+JSON.stringify({filled,after}));
  assert.ok(/const ROUND=\{[^}]*,brew:44\b/.test(plan),'plan must run brew for 44 s');
  assert.equal(spot.lasts,44);
