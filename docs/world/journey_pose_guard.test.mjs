@@ -10,7 +10,7 @@ test('the guard limits repeated-time turns and changes to the normalized rig',{s
   const root=avatar.root,guard=createJourneyPoseGuard(T,root);
   const joints=['head','hips','palmr','palml','footr','footl'].map(bone);
   const points=()=>{root.updateMatrixWorld(true);return joints.map(b=>new T.Vector3().setFromMatrixPosition(b.matrixWorld));};
-  const before=points(),rotation=root.quaternion.clone();
+  const before=points(),rotation=root.quaternion.clone(),headQ=joints[0].getWorldQuaternion(new T.Quaternion());
   guard.step(0);
   let group=joints[0];while(group.parent!==root)group=group.parent;
   root.position.x+=40;root.rotation.y+=1;group.position.x+=12;
@@ -20,4 +20,5 @@ test('the guard limits repeated-time turns and changes to the normalized rig',{s
   const after=points();
   after.forEach((p,i)=>assert.ok(p.distanceTo(before[i])<=(i>=4?8:6),joints[i].name));
   assert.ok(root.quaternion.angleTo(rotation)<=Math.PI/30);
+  assert.ok(joints[0].getWorldQuaternion(new T.Quaternion()).angleTo(headQ)<=Math.PI/30);
 });

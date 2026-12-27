@@ -42,7 +42,7 @@ function gearAct(add,name,seconds){
   seg.gear=name;seg.face=name.startsWith('pack')?[928,455]:[928,550];
 }
 function betweenHooks(add,back=false){
-  const seg=add('indoor-walk',back?[CAP_SPOT,GEAR_SPOT]:[GEAR_SPOT,CAP_SPOT],.93,'走到另一個壁鉤');
+  const seg=add('indoor-walk',back?[CAP_SPOT,GEAR_SPOT]:[GEAR_SPOT,CAP_SPOT],.73,'走到另一個壁鉤');
   seg.gearView=true;
   seg.face=back?[928,455]:[928,550];
 }
@@ -53,7 +53,7 @@ export function leaveOut(add,{brief,gear=false,inside,door,outside,clearEntry}){
     gearTurn(add);
     gearAct(add,'packOn',brief?1.65:1.85);
     betweenHooks(add);
-    gearAct(add,'capOn',brief?1.45:1.65);
+    gearAct(add,'capOn',brief?1.65:1.85);
     add('indoor-walk',[CAP_SPOT,RAIL_SPOT]);
   }else{
   act(add,'call',LIVING,brief?.4:.9,'叫瑪吉、莎拉過來',[860,480]);
@@ -90,7 +90,7 @@ export function leaveBack(add,{brief,gear=false,inside,door,outside}){
       add('indoor-walk',[KEY_SPOT,CAP_SPOT]);
     }else add('indoor-walk',[RAIL_SPOT,CAP_SPOT]);
     gearTurn(add,true);
-    gearAct(add,'capOff',brief?1.45:1.65);
+    gearAct(add,'capOff',brief?1.65:1.85);
     betweenHooks(add,true);
     gearAct(add,'packOff',brief?1.65:1.85);
     add('indoor-walk',[GEAR_SPOT,[790,0,480],LIVING],undefined,'回家').leaveHome=true;

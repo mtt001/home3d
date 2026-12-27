@@ -1,7 +1,7 @@
 // The two real outfit meshes supply the shapes. While an item is off the body,
 // only its rigid copy is drawn. All positions follow the journey playhead.
-// A floor-standing rack stays put when furniture is moved
-// or hidden. During a transfer the drawn mesh approaches the live outfit mesh.
+// Wall hooks stay put when furniture is moved or hidden. During a transfer
+// the drawn mesh approaches the live outfit mesh.
 const clamp=t=>Math.max(0,Math.min(1,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
 const names=['pack','cap'],acts={packOn:'pack',capOn:'cap',capOff:'cap',packOff:'pack'};
 // The west face of the real 4C wall is x=945.2. The tips clear the leash rail.
@@ -88,7 +88,12 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     }
     // Choose a bearing vertex on the actual rotated mesh.
     item.restQ=Q().setFromAxisAngle(V(0,1,0),Math.PI/2);
-    if(name==='cap')item.restQ.multiply(Q().setFromAxisAngle(V(0,0,1),Math.PI/2));
+    if(name==='cap'){
+      // Map the cap's crown toward the room and its brim down. The base
+      // vertices were sampled in root space, so undo that basis first.
+      const basis=new T.Matrix4().makeBasis(V(0,0,1),V(-1,0,0),V(0,-1,0));
+      item.restQ.setFromRotationMatrix(basis).multiply(item.capBasis);
+    }
     const anchor=V(),baseQ=item.restQ.clone(),rot=Q();let score=-Infinity;
     // Tilt the hanging pack toward the room until its body clears the wall.
     for(let angle=0;angle<=75;angle+=5){
@@ -96,7 +101,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       score=-Infinity;
       for(let i=0;i<pos.count;i++){
         v.fromArray(item.base,3*i).applyQuaternion(item.restQ);
-        const rank=name==='pack'?v.y+.15*v.x:v.x-.35*Math.abs(v.y)-.1*Math.abs(v.z);
+        const rank=name==='pack'?v.y+.15*v.x:v.y+.8*v.x-.1*Math.abs(v.z);
         if(rank>score){score=rank;anchor.copy(v);item.anchorIndex=i;}
       }
       let maxX=-Infinity;
@@ -105,7 +110,16 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       if(name==='cap')break;
     }
     item.restP=at(GEAR_HOOKS[name]).sub(anchor);
-    if(name==='pack')item.index=item.anchorIndex;
+    if(name==='pack'){
+      // Leave the bearing point to the hook. Grasp the adjacent part of
+      // the handle from the room side.
+      const gripAt=anchor.clone();gripAt.x-=8;
+      let best=Infinity;
+      for(let i=0;i<pos.count;i++){
+        const d=v.fromArray(item.base,3*i).applyQuaternion(item.restQ).distanceToSquared(gripAt);
+        if(d<best){best=d;item.index=i;}
+      }
+    }
     geo.deleteAttribute('skinIndex');geo.deleteAttribute('skinWeight');
     geo.computeVertexNormals();geo.computeBoundingSphere();
     const mesh=new T.Mesh(geo,source.material);
