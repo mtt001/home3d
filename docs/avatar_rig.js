@@ -2149,12 +2149,13 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     seatHeight = seatMemo * sitE;
     const seatY=seatHeight;
     root.position.y=seatY;
-    let lookAhead=0;
+    let lookAhead=0, plantedTurn=false;
     if(Number.isFinite(yaw)){
       if(facing===null||!root.visible||!visible||play)facing=-yaw;
       const delta=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing));
       const onFeet = expressive && wasVisible && !walking && !crouched && !sitE && !exercise &&
         !life && !play && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
+      plantedTurn = onFeet;
       const turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1), automatic) ?? delta * (1 - Math.exp(-smoothDt * 9));
       facing += turned;
       // Walking towards a corner, the head goes round it before the body does.
@@ -2505,7 +2506,12 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       targetYaw += (ease.headYaw - targetYaw) * own;
       targetPitch += (ease.headPitch - targetPitch) * own;
     }
-    targetYaw+=lookAhead;
+    // The head finds the destination before the planted pelvis catches up.
+    // Hold the glance through the pivot, then release it near the heading.
+    if (plantedTurn) {
+      const turnGaze = smoothStep(clampNumber((Math.abs(lookAhead)-.08)/.45,0,1));
+      targetYaw += (Math.sign(lookAhead)*.55-targetYaw)*turnGaze + lookAhead*(1-turnGaze);
+    } else targetYaw+=lookAhead;
     // On a walk he looks about now and then: a couple of seconds at the dogs or along the street.
     if (expressive && walking && !life && !play && !lookAt && !own) {
       const turn = gaitState.clock / 9.3, n = Math.floor(turn), into = (turn - n) * 9.3;

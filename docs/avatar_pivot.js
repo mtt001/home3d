@@ -27,7 +27,9 @@ export function createHipTurn() {
     const aim = 1 - Math.exp(-dt * (9 + 13 * settle * settle));
     // Direct control needs a planted reversal before the first stride
     // (0.85 s). Autonomous turns have time for a slower transfer.
-    const cap = automatic ? TURN_SPEED : 3.7;
+    // A planted turn includes the pelvis's own rotation. Leave room for it
+    // under the 150 degree/s limit seen on the drawn hips.
+    const cap = automatic ? TURN_SPEED : 2.15;
     const requested = clamp(delta * aim / dt, -cap, cap);
     const limit = (automatic ? TURN_GRIP : 40) * dt;
     speed += clamp(requested - speed, -limit, limit);
