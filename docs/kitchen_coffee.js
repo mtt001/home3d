@@ -10,7 +10,7 @@ import { shaftGrip } from './life_tool_grip.js';
 import { createBrew } from './kitchen_brew.js';
 export const CORNER_ID = '廚房-9';
 export const STAND = 15;                 // the owner stands this far in front of the worktop edge
-export const TIMER = [-2.5, -6];
+export const TIMER = [6, -7];
 export const SPOT = {
   grinder: [13, 0, 2], spout: [13, 13, -1],
   dripper: [-12, 0, -3], dripperTop: [-12, 25, -3],
@@ -60,7 +60,7 @@ export function coffeeCorner(T, d = 60, register = true) {
   for(const m of g.children.slice(doseStart))dose.add(m);
   mergeKitchen(T,dose);dose.name='brew-dose';park(dose,['brew']);
   // Red-lidded transparent jars, including a small low kibble jar.
-  const jars=[[-5,21,10],[2,21,10],[2,11,10],[-5,21,10,11.15],[2,21,10,11.15],[-3,0,6]];
+  const jars=[[-5,21,10],[2,21,10],[-1,-8,10],[-5,21,10,11.15],[2,21,10,11.15],[-3,0,6]];
   jars.forEach(([x,z,h,base=0],i)=>{
     const start=g.children.length;
     const r=i===5?2.5:i===2?2.8:3.3;
@@ -93,7 +93,7 @@ export function coffeeCorner(T, d = 60, register = true) {
   cyl(4.2,4,11,glass,dx,7.7,dz,24,true,.29);
   cyl(4,4,.5,glass,dx,2.5,dz,24,false,.45);
   ring(4.2,.28,glass,dx,13.2,dz,.6);
-  const handle=add(new T.TorusGeometry(3,.52,6,20),glass,dx+5,8,dz,.55);
+  const handle=add(new T.TorusGeometry(3,.52,6,20),glass,dx-5,8,dz,.55);
   handle.scale.set(.8,1.25,1);
   for(let i=0;i<5;i++) box(i%2?1.2:2,.16,.12,'#dde8e6',dx-1.3,4.5+i*1.7,dz-4.1);
   part(glassStart,'brew-beaker',['brew']);
@@ -117,12 +117,15 @@ export function coffeeCorner(T, d = 60, register = true) {
   box(3.6,.12,1.7,'#727d78',timerX,1.86,timerZ+.5);
   for(const dx of [-1.5,0,1.5]) cyl(.48,.48,.22,'#62a9bf',timerX+dx,1.9,timerZ-1.5,10);
   // A dry landing for the removed cone and a cup beside the scale.
-  cyl(5.7,5.3,.55,cream,-12,.3,12,24);
+  cyl(5.7,5.3,.55,cream,0,.3,-22,24);
+  const mugStart=g.children.length;
   cyl(4.8,4,9,cream,-12,4.5,-20,24,true);
   ring(4.7,.27,cream,-12,9,-20);
   cyl(4,4,.4,cream,-12,.3,-20,24);
   const mugHandle=add(new T.TorusGeometry(2.5,.65,6,18),cream,-6.8,5,-20);
   mugHandle.scale.y=1.2;
+  // The coffee scene replaces this exact cup with the one in his hand.
+  part(mugStart,'parked-brew-mug',[]);
   for(const key of ['bowlA','bowlB']){
     const bowlStart=g.children.length;
     const [x,,z]=SPOT[key];
@@ -151,7 +154,7 @@ export function coffeeCorner(T, d = 60, register = true) {
         m.scale.y=.75;m.rotation.y=a;
       }
     }
-    part(bowlStart,'parked-'+key,['brew']);
+    part(bowlStart,'parked-'+key,['brew','coffee']);
   }
   mergeKitchen(T,g);g.add(dose,...parts);
   const cupFill=new T.Group();cupFill.name='parked-brew-cup-fill';

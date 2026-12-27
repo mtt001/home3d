@@ -216,6 +216,9 @@ export function lifeRig(T,root,arms,model){
       prop.saucer.visible=!!counter&&!pose.fromBrew;
       if(counter)prop.saucer.position.y=pose.height;
     }
+    // Lean toward the worktop during the pour-over so both wrists can
+    // reach the vessels without extending the elbows through the counter.
+    if(id==='brew'&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-.20*weight*pulse(t,12.6,16.2,.75)));
     // Meet the rising cup halfway, before solving the rim from the lip.
     if(counter&&spine&&ELBOW.coffeeR){
       const nod=.34*weight*pulse(coffeeBeat(pose),1.65,5.45,1.2);
@@ -335,7 +338,7 @@ export function lifeRig(T,root,arms,model){
       if(page&&i)prop.book(page,target);
       if(prop.pad&&i)prop.pad(t,target);
       const handReach=(!i&&support?.reach!=null)?support.reach:contact?.reach;
-      let reach=carrying?.reach??weight*(finish?(i?finish.right:finish.left):(handReach??1));
+      let reach=carrying?.reach??(id==='brew'?1:weight)*(finish?(i?finish.right:finish.left):(handReach??1));
       const tray=!i&&id==='eat'&&!motion&&arms.onFeet&&prop.leaving&&weight<1&&base.getObjectByName('life-dinner-top');
       if(tray){
         const near=prop.near??=new T.Vector3(), gone=Math.min(1,(1-weight)/.4), over=gone*gone*(3-2*gone);
@@ -371,7 +374,7 @@ export function lifeRig(T,root,arms,model){
         wristLimits.time=t;
         wristLimits.weight=weight;
       }
-      arms.reachTo(target,side,{wind:id==='eat'&&side==='L',hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?0:i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
+      arms.reachTo(target,side,{wind:id==='eat'&&side==='L',hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?(i?0:-.55):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);
