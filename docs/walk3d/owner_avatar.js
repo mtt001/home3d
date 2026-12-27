@@ -2,6 +2,7 @@ import {shoeSlope} from './shoe_slope.js';
 import {fetchFocus} from './fetch_focus.js';
 import {pickupPose,throwPose,throwingHand} from './fetch_throw.js';
 import {createAvatar} from '../avatar_rig.js';
+import {outfitChoice} from '../outfit_choice.js';
 
 // Evaluate the shared rig in centimetres before mounting it in the metre scene.
 // Its grounding and bone transforms depend on an unscaled coordinate frame.
@@ -65,6 +66,7 @@ export function createWalkAvatar({THREE, scene, fallback, createRig = createAvat
       if(node.parent===avatar.root)standingHeight={node,y:node.position.y};
     }
     const play=beat?.pickup?pickupPose(THREE,beat):throwPose(THREE,beat);
+    avatar.setOutfit?.(outfitChoice.wanted({outdoors:true}),true);
     avatar.update({play,x:0,z:0,yaw:-yaw-(beat?.pickup?.bend||0),walking,walkDistance,playback,holdLeash:true,visible,dt});
     root.add(avatar.root);
     root.updateMatrixWorld(true);

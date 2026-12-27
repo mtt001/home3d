@@ -204,8 +204,8 @@ test('real THREE attaches skinned clothing and a sculpted head', { skip:!process
   assert.ok(part('eye-glint').unlit, 'eye glints stay unlit');
   assert.ok(part('collar').doubleSided && part('swept-lock-0').doubleSided);
   assert.equal(baked.userData.parts.filter(entry => entry.name === 'outfit-almond-eye').length, 2);
-  // Only the baked mesh and nothing else is left of the outfit.
-  const leftovers = []; normalized.traverse(node => { if (node.isMesh && node.name.startsWith('outfit-') && node !== baked) leftovers.push(node.name); });
+  // Only the baked mesh is drawn; the apron is its own cloth, hidden until he wears it.
+  const leftovers = []; normalized.traverse(node => { if (node.isMesh && node.name.startsWith('outfit-') && node !== baked && !(node.name === 'outfit-apron' && !node.visible)) leftovers.push(node.name); });
   assert.deepEqual(leftovers, []);
   // Rigid pieces ride their old bones: the face follows the animated head.
   const face = part('oval-face'), at = () => { normalized.updateMatrixWorld(true); baked.skeleton.update(); return baked.getVertexPosition(face.vertexStart, new THREE.Vector3()); };

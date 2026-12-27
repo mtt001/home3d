@@ -1794,7 +1794,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let footVertices = { left: [], right: [] };
   // Optional gear from the outfit (a cap on the head, a day pack on the back). The pack comes off while seated.
   const gearWanted = { cap: false, pack: true, shoes: true };
-  let footwear = null, wardrobe = null, dresser = null;
+  let footwear = null, wardrobe = null, dresser = null, dressed = false;
   let gearMeshes = {};
   let leashRig = null;
   let gait = null;
@@ -2826,7 +2826,12 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   }
 
   /** 'day', 'sport' or 'sleep' (outfit_choice.js decides); behind a soft cut while he is on screen. */
-  function setOutfit(name,between=true,activity="") { dresser?.(name, !root.visible||between, activity, root.visible); }
+  function setOutfit(name,between=true,activity="") {
+    if(!dresser)return;
+    // The first visible frame must already have the right clothes.
+    dresser(name,!dressed||!root.visible||between,activity,dressed&&root.visible);
+    dressed=true;
+  }
   const api = { root, load, update, hide, setGear, setOutfit, get outfit(){return wardrobe?.worn ?? 'day';}, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;}, get ease(){return ease;} };
   return api;
 }
