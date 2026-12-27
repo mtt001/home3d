@@ -32,6 +32,7 @@ import { planGuide } from './dog_guide_path.js';
 import { createMiniMap } from './fpv_map.js';
 import { findMapPath } from './fpv_map_path.js';
 import { createAvatar } from './avatar_rig.js';
+import { createArmContinuity } from './arm_continuity.js';
 import { outfitChoice, createClothingGate, workoutHolds } from './outfit_choice.js';
 import { isSeatFurniture, seatPose, standBeside } from './fpv_seats.js';
 import { createXRGyro } from './xr_gyro.js';
@@ -157,6 +158,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
   let route = [], guidePath = [], autoSeat = null, seatTurn = 0, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkBob = 0, footAudio = null, footOn = false;
   let seatSearch = null, returningArms=null, armReturn=0;
+  let carryRoot=null, carryLimit=null;
   const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const reducedMotion={get matches(){return systemMotion.matches||host.hasAttribute('data-reduce');}};
   const mobileStageStyle = document.createElement('style');
@@ -1506,6 +1508,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       avatar.setOutfit?.(wantedOutfit,outfitSafe&&clothing.ready,outfitActivity);
       avatarState = avatar.update({freeWalk:!guide.isGuiding&&!autoNavigate,automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:ownerTurn&&!playActor?.gesture?.bend?null:playActor?.gesture?.smoothArms&&(playActor.gesture.reaches.length||playActor.gesture.lean)?playActor.gesture:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:seatSearch?{x:seatSearch.item.x-cx,y:seatSearch.item.h||46,z:seatSearch.item.y-cy}:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
       if(!seated)playActor?.gesture?.groundTurn?.();
+      if(playActor?.gesture?.carrying&&!life.active){
+        if(carryRoot!==avatar.root){carryRoot=avatar.root;carryLimit=createArmContinuity(carryRoot);}
+        carryLimit?.(dt,walking);
+      }else{carryRoot=null;carryLimit=null;}
       if(!life.active&&!rising&&!seated)
         playActor?.gesture?.smoothArms?.(dt,walking&&!playActor.gesture.reaches.length&&!playActor.gesture.lean);
       if(returningArms){

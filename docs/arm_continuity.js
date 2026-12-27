@@ -38,6 +38,49 @@ export function createArmContinuity(root) {
     }
     return false;
   }
+  // Parent motion can move the shoulder farther than the wrist limit even
+  // when the old local rotations are retained. Reach back to the limited
+  // world-space wrist using the two arm segments.
+  function correctWrist(palm){
+    const suffix=palm.bone.name.slice(-1).toLowerCase();
+    const upper=named['upperarm'+suffix],lower=named['lowerarm'+suffix];
+    if(!upper||!lower)return;
+    const upperBefore=upper.quaternion.clone(),lowerBefore=lower.quaternion.clone();
+    const wasClear=!crossesTorso();
+    const V=()=>root.position.clone(),Q=()=>root.quaternion.clone();
+    const shoulder=V(),elbow=V(),hand=V(),target=V(),dir=V(),pole=V(),aim=V();
+    upper.getWorldPosition(shoulder);lower.getWorldPosition(elbow);palm.bone.getWorldPosition(hand);
+    target.subVectors(hand,palm.last);
+    if(target.length()<=7)return;
+    target.setLength(7).add(palm.last);
+    const a=shoulder.distanceTo(elbow),b=elbow.distanceTo(hand);
+    dir.subVectors(target,shoulder);
+    const distance=Math.max(Math.abs(a-b)+.001,Math.min(a+b-.001,dir.length()));
+    if(!a||!b||!dir.length())return;
+    dir.normalize();
+    pole.subVectors(elbow,shoulder);
+    pole.addScaledVector(dir,-pole.dot(dir));
+    if(pole.lengthSq()<1e-8)return;
+    pole.normalize();
+    const along=(a*a-b*b+distance*distance)/(2*distance);
+    aim.copy(shoulder).addScaledVector(dir,along)
+      .addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
+    function rotate(bone,from,to){
+      if(!from.lengthSq()||!to.lengthSq())return;
+      const delta=Q().setFromUnitVectors(from.normalize(),to.normalize());
+      const world=bone.getWorldQuaternion(Q());
+      const parent=bone.parent?bone.parent.getWorldQuaternion(Q()).invert():Q().identity();
+      bone.quaternion.copy(parent.multiply(delta).multiply(world));
+      bone.updateWorldMatrix(true,true);
+    }
+    rotate(upper,elbow.clone().sub(shoulder),aim.clone().sub(shoulder));
+    lower.getWorldPosition(elbow);palm.bone.getWorldPosition(hand);
+    rotate(lower,hand.clone().sub(elbow),target.clone().sub(elbow));
+    if(wasClear&&crossesTorso()){
+      upper.quaternion.copy(upperBefore);lower.quaternion.copy(lowerBefore);
+      upper.updateWorldMatrix(true,true);
+    }
+  }
   return (dt,walking=false)=>{
     for(const h of bones)h.goal.copy(h.bone.quaternion);
     const limit=walking?Math.max(7,150*Math.min(dt,.1)):7;
@@ -67,6 +110,9 @@ export function createArmContinuity(root) {
           for(const h of bones)h.bone.quaternion.copy(h.previous);
           if(crossesTorso())for(const h of bones)h.bone.quaternion.copy(h.goal);
         }
+      }
+      if(distance()>limit){
+        for(const p of palms)correctWrist(p);
       }
     }
     for(const h of bones)h.previous.copy(h.bone.quaternion);

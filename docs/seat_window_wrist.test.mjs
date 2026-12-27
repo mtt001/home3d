@@ -38,3 +38,15 @@ test('window smoothing does not hold an elbow inside the torso',{skip},async()=>
   assert.ok(Math.abs(p.x)>=15||Math.abs(p.z)>=9,'elbow inside torso');
  }
 });
+
+test('a moving shoulder still limits the drawn wrist',{skip},async()=>{
+ const T=await import(pathToFileURL(process.env.HOME3D_THREE_MODULE).href);
+ const root=new T.Group(),upper=new T.Bone(),lower=new T.Bone(),palm=new T.Bone();
+ upper.name='UpperArmL';lower.name='LowerArmL';palm.name='PalmL';
+ root.add(upper);upper.add(lower);lower.add(palm);
+ lower.position.y=30;palm.position.y=25;lower.rotation.z=1.4;
+ root.updateMatrixWorld(true);
+ const limit=createArmContinuity(root),last=palm.getWorldPosition(new T.Vector3());
+ root.position.x=14;limit(1/60);
+ assert.ok(palm.getWorldPosition(new T.Vector3()).distanceTo(last)<=7.1);
+});
