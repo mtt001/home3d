@@ -1097,8 +1097,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(lastRootY!==null&&dt>0) climbRate+=((!pose.jump&&Math.abs(root.position.y-lastRootY)/dt<160?(root.position.y-lastRootY)/dt:0)-climbRate)*Math.min(1,dt*6);
     lastRootY=root.position.y;
     // A continuous hillside can have the same climb rate as a staircase.
-    // Only the caller's sampled treads call for the bounding gait.
-    const stairsTarget=moving&&pose.pawFloor?smoothstep(18,32,Math.abs(climbRate)):0;
+    // The street says which it is (`hillside`); everywhere else a climb is stairs.
+    const stairsTarget=moving&&!pose.hillside?smoothstep(18,32,Math.abs(climbRate)):0;
     const blend=1-Math.exp(-dt*4.2);
     stairsBlend+=(stairsTarget-stairsBlend)*(dt>0?1-Math.exp(-dt*5):0);
     root.userData.stairGait=stairsBlend;

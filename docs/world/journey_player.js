@@ -849,7 +849,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       // The building's own flights: the dogs take them from the real treads and half landings too.
       const inStairs=s.type==='stairs'&&!free.free,stairFloor=inStairs?(x,z)=>
         steps.shoeSurface(x+cx,z+cy,footY)??steps.landingFootY(x+cx,z+cy,footY)??footY:null;
-      rig.update(dt,{heading:faceYaw,viewTarget,pawFloor:onSteps?pawFloor:stairFloor,
+      rig.update(dt,{heading:faceYaw,viewTarget,pawFloor:onSteps?pawFloor:stairFloor,hillside:!onSteps&&!stairFloor,
         state:gaitState(free.sit?'sit':free.place&&free.moving?'walk':free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':insideCabin||sit?'sit':!s.moving?'stand':'walk',gait),
         speed:gait.speed,phase:gait.phase,stride:gait.stride});
       // The harness goes on under the owner's hands, just before the rope, and comes off with it.

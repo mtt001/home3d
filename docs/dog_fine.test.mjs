@@ -63,7 +63,7 @@ test('continuous slopes retain the walking gait; real treads can bound',{skip},a
     d.root.rotation.order='YZX';d.root.rotation.z=Math.atan(grade);
     for(let i=0;i<180;i++){
       const x=i*100*dt;d.root.position.y=grade*x;
-      d.update(dt,{state:'walk',speed:100,x,y:0,heading:0,phase:x*.18});
+      d.update(dt,{state:'walk',speed:100,x,y:0,heading:0,phase:x*.18,hillside:true});
       most=Math.max(most,d.root.userData.stairGait||0);
     }
     assert.ok(most<.01,id+' grade '+grade+' stair blend '+most.toFixed(2));
