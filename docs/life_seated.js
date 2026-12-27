@@ -9,9 +9,22 @@ export const SEATED={
   tv:{period:10,from:7.2,quiet:4,every:3,spread:2,hand:true},
   pad:{period:9,from:7.2,quiet:3.8,every:3,spread:2},
   read:{period:10,from:9,quiet:4,every:3,spread:2},
+  music:{period:10,from:6,quiet:4,every:3,spread:2},
   desk:{period:6,from:5.1,quiet:1.8,every:5,spread:3}   // typing runs on (t+5)%6
 };
 const SPOTS=[null,[-24,0,50],[-13,13,60]];   // [right, forward, up] cm
+// How he sits, not only what moves: the pelvis rolled back, the upper back round, one foot ahead of the
+// other and the knees apart (a seated man's feet are 26 to 40 % of a leg length apart, CMU 13_01, 14_31).
+// He keeps one posture until a later quiet stretch, then settles into the next. cm, radians; [left, right].
+// `spine`: abdomen, torso, neck. Slouched, bent forward with the hands on the thighs, slouched to one side.
+const POSTURES=[
+  {footF:[10,-5],footS:[3,4.5],spine:[-.24,.36,-.1],leanZ:.03,hip:1.4},
+  {footF:[-4,9],footS:[5,3],spine:[.17,.27,-.27],leanZ:-.02,hip:-1},
+  {footF:[5,12],footS:[5,4],spine:[-.3,.4,-.1],leanZ:-.055,hip:-2}
+];
+// What he holds in front of his face leaves no room to bend forward; at the desk he keeps to his work.
+const SETTLE={tv:1,pad:.7,read:.7,music:1,desk:.35},UPRIGHT=[0,2,0];
+const postureOf=(id,n)=>POSTURES[id==='tv'||id==='music'?n%3:UPRIGHT[n%3]];
 const EYE_LEAD=.22,TURN=.95;
 
 const ease=x=>{const k=x<0?0:x>1?1:x;return k*k*(3-2*k);};
@@ -73,6 +86,26 @@ export function seatedPose(id,t,out){
   return out;
 }
 
+/** The posture he has settled into at scene time `t`. One foot moves after the other, off the floor. */
+export function posture(id,t,out){
+  const s=SEATED[id],n=count(id,4,t),k=SETTLE[id]??1;
+  // The first one follows sitting down; it does not wait for a gap in the script.
+  const at=n<0?t-.5:t-onset(id,4,n),span=n<0?1.9:s.quiet*.9;
+  const to=postureOf(id,n+1),from=n<0?null:postureOf(id,n);
+  out.moving=n>=0&&at<s.quiet;
+  const u=at/span,body=ease(u);
+  for(let i=0;i<3;i++)out.spine[i]=k*((from?.spine[i]??0)*(1-body)+to.spine[i]*body);
+  out.leanZ=k*((from?.leanZ??0)*(1-body)+to.leanZ*body);
+  out.hip=k*((from?.hip??0)*(1-body)+to.hip*body);
+  for(let i=0;i<2;i++){
+    const v=i?(u-.48)/.5:u/.5,step=ease((v-.17)/.66);
+    out.footF[i]=k*((from?.footF[i]??0)*(1-step)+to.footF[i]*step);
+    out.footS[i]=k*((from?.footS[i]??0)*(1-step)+to.footS[i]*step);
+    out.footLift[i]=v>0&&v<1?2.6*Math.sin(Math.PI*v):0;
+  }
+  return out;
+}
+
 /** How far the head is turned towards a dog in this quiet stretch (0..1), and its count. */
 export function glance(id,t,lead,out){
   const s=SEATED[id],at=t-s.from,n=Math.floor(at/s.period),beat=at-n*s.period;
@@ -83,11 +116,13 @@ export function glance(id,t,lead,out){
 }
 
 export function createSeated(T,root){
-  const out={on:false,hip:0,leanX:0,leanZ:0,twist:0,footF:[0,0],footS:[0,0],footLift:[0,0],
+  const base={moving:false,spine:[0,0,0],leanZ:0,hip:0,footF:[0,0],footS:[0,0],footLift:[0,0]};
+  let settled=0,last=0;
+  const out={on:false,spine:[0,0,0],hip:0,leanX:0,leanZ:0,twist:0,footF:[0,0],footS:[0,0],footLift:[0,0],
     handK:0,handLift:0,handAt:[0,0,0],look:0,yaw:0,eyeYaw:null};
   const head={n:0,k:0},eyes={n:0,k:0},face=new T.Vector3(),axis=new T.Vector3(),q=new T.Quaternion();
   const zero=()=>{
-    out.on=false;out.hip=out.leanX=out.leanZ=out.twist=out.handK=out.handLift=out.look=0;
+    out.on=false;settled=0;out.spine[0]=out.spine[1]=out.spine[2]=out.hip=out.leanX=out.leanZ=out.twist=out.handK=out.handLift=out.look=0;
     out.footF[0]=out.footF[1]=out.footS[0]=out.footS[1]=out.footLift[0]=out.footLift[1]=0;
     out.eyeYaw=null;
   };
@@ -114,8 +149,21 @@ export function createSeated(T,root){
       const t=life.t;
       const back=life.remoteReturn==null?1:1-ease(life.remoteReturn/.6);
       const g=ease(life.weight)*back;
-      if(scene!==life.id){scene=life.id;cycle=-1;}
+      if(scene!==life.id){scene=life.id;cycle=-1;settled=life.companion?0:1;last=t;}
       seatedPose(life.id,t,out);
+      // A dog on his lap needs level thighs: he sits square while she is there.
+      const dt=Math.max(0,Math.min(.1,t-last));last=t;
+      settled=Math.max(0,Math.min(1,settled+(life.companion?-dt:dt)/1.2));
+      posture(life.id,t,base);
+      const b=ease(settled);
+      for(let i=0;i<3;i++)out.spine[i]=base.spine[i]*b*g;
+      out.hip+=base.hip*b;out.leanZ+=base.leanZ*b;
+      for(let i=0;i<2;i++){
+        // One reason to move the feet at a time.
+        if(base.moving)out.footF[i]=out.footS[i]=out.footLift[i]=0;
+        out.footF[i]+=base.footF[i]*b;out.footS[i]+=base.footS[i]*b;
+        out.footLift[i]=Math.max(out.footLift[i],base.footLift[i]*b)+(settled>0&&settled<1&&life.companion?2.2*Math.sin(Math.PI*b):0);
+      }
       out.on=true;out.hip*=g;out.leanX*=g;out.leanZ*=g;out.twist*=g;out.handK*=g;
       for(let i=0;i<2;i++){
         // Back to where he stands up from, again off the floor while it goes.
