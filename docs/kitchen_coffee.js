@@ -124,6 +124,7 @@ export function coffeeCorner(T, d = 60, register = true) {
   const mugHandle=add(new T.TorusGeometry(2.5,.65,6,18),cream,-6.8,5,-20);
   mugHandle.scale.y=1.2;
   for(const key of ['bowlA','bowlB']){
+    const bowlStart=g.children.length;
     const [x,,z]=SPOT[key];
     const wall=cyl(1,.82,3.8,cream,x,2,z,28,true); wall.scale.set(4.4,1,10);
     const floor=cyl(1,1,.45,cream,x,.5,z,28); floor.scale.set(3.7,1,8.5);
@@ -150,6 +151,7 @@ export function coffeeCorner(T, d = 60, register = true) {
         m.scale.y=.75;m.rotation.y=a;
       }
     }
+    part(bowlStart,'parked-'+key,['brew']);
   }
   mergeKitchen(T,g);g.add(dose,...parts);
   const cupFill=new T.Group();cupFill.name='parked-brew-cup-fill';

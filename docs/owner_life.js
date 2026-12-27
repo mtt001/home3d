@@ -70,7 +70,7 @@ export function station(id,items,nav,start){
       const at=k=>({x:item.x+fx*k+rx*side,y:item.y+fy*k+ry*side});
       goals=[at(item.d/2+43-FRIDGE_STAND.z)];focus=at(item.d/2);break;}
     case 'wash': goals=[local(0,-item.d/2-23)];break;
-    case 'brew':
+    case 'brew': goals=[0,6,12].map(k=>local(-24,-item.d/2-STAND-6-k));focus=local(-20,0);break;
     case 'bowls': goals=[0,6,12].map(k=>local(0,-item.d/2-STAND-k));break;
     case 'feed': goals=[local(0,item.d/2+48)];break;
     case 'balcony': goals=[local(-70,-67-POUR_BACK)];focus=local(-70,-28);extra='plant';break;

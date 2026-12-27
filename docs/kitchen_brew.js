@@ -88,7 +88,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
  if(grip){grip.frame.weight=1;grip.frame.close=1;}
  if(leftGrip){leftGrip.frame.weight=1;leftGrip.frame.close=1;}
  const axis=new T.Vector3(0,1,0),v=new T.Vector3(),q=new T.Quaternion();
- const neutral=[[-17,20,93],[16,21,101]];
+ const neutral=[[-14,12,82],[14,12,82]];
  const world=(pose,p,anchor=pose.anchor,height=pose.height)=>{
   const a=anchor.angle||0,c=Math.cos(a),s=Math.sin(a);
   const dx=anchor.x+p[0]*c+p[2]*s-pose.end.x;
@@ -129,15 +129,16 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    [25.8,[-2,22,-3,0,Math.PI]],
    [26.1,[-2,22,-3,0,Math.PI]],[27.4,[rest[0],rest[1]+15,rest[2],0,0]],
    [28.3,[...rest,0,0]]]);
-  const pouring=span(p.t,17.7,25.8,.65);
+  const pouring=Math.max(span(p.t,17.7,25.8,.65),p.bloom);
   if(pouring){
    lift[3]=.95*pouring;
    // Rotated tip = Rz(pitch) Ry(pi) * (10,11,0).
    const z=lift[3],tipX=-10*Math.cos(z)-11*Math.sin(z),tipY=-10*Math.sin(z)+11*Math.cos(z);
-   const r=2.25*p.pour;
+   const r=1.0*p.pour;
    lift[0]=(-12+r*Math.cos(p.t*3.1))-tipX;
    lift[1]=33-tipY;
    lift[2]=(-3+r*Math.sin(p.t*3.1));
+
   }
   place(pose,props.jar,p.jar);place(pose,props.lid,p.lid);place(pose,props.dose,p.dose);
   place(pose,props.cone,p.cone);place(pose,props.beaker,p.beaker);place(pose,props.kettle,lift);
@@ -158,7 +159,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   // Match the wrist to the handle, including the offset from wrist to grip.
   const handle=point(props.kettle,[-7,5,0]);
   const offset=new T.Vector3(-2.93,0,-6.53).applyAxisAngle(axis,-1).applyQuaternion(props.kettle.quaternion);
-  const kettleWrist=handle.sub(offset);
+  const kettleWrist=handle.sub(offset.multiplyScalar(.75));
   neutralAim[1]=lerp(neutralAim[1],aim(kettleWrist),span(p.t,14.7,29,.8));
   const kettleHold=span(p.clock,18.1,31.7,.4);
   if(kettleHold>0)holds.push({side:1,obj:props.kettle,wrist:kettleWrist,hold:kettleHold});
@@ -168,7 +169,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   const lidHold=Math.max(span(p.clock,.6,2.95,.2),span(p.clock,12.65,15.55,.2));
   wrapped(1,props.lid,[0,0,0],lidReach,.55,lidHold);
   neutralAim[1][0]+=32*Math.sin(Math.PI*lidReach)*ease((p.clock-1.3)/.6);
-  const switchReach=span(p.t,6,10.5,1.5);
+  const switchReach=span(p.t,5.5,11.2,2.3);
   neutralAim[1]=lerp(neutralAim[1],aim(world(pose,[15,26,0])),switchReach);
   // Predict the offset of the contact centre in the last solved palm frame.
   // Guide the wrist so the centre follows the authored transfer trajectory.
@@ -207,7 +208,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    if(obj===props.kettle)gripQ.multiply(new T.Quaternion().setFromAxisAngle(axis,-1));
    gripQ.multiply((side?grip:leftGrip).hand);
    const delta=actualQ.multiply(gripQ.invert());
-   const rotation=delta.clone();
+   const rotation=new T.Quaternion().slerp(delta,hold);
    // Keep the contact point on the solved hand frame. The vessel can turn
    // about this point independently of the wrist.
    const anchorLocal=obj===props.kettle?new T.Vector3(-7,5,0):
@@ -218,13 +219,24 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     .addScaledVector(actual.sub(wrist),hold);
    obj.position.add(fitted.clone().sub(anchor));
    if(obj===props.jar)obj.quaternion.premultiply(rotation);
-   if(obj===props.kettle && current.p.pour>0){
+   if(obj===props.beaker && current.p.t>31 && current.p.t<39){
+    const tip=point(obj,[0,11,-4]).sub(fitted).normalize();
+    const target=world(current.pose,[-12,9,-20]).sub(fitted).normalize();
+    const turn=new T.Quaternion().setFromUnitVectors(tip,target);
+    turn.slerp(new T.Quaternion(),1-span(current.p.t,33.7,35.7,.3));
+    obj.position.sub(fitted).applyQuaternion(turn).add(fitted);
+    obj.quaternion.premultiply(turn);
+   }
+   if(obj===props.kettle && span(current.p.t,17.7,25.8,.3)>0){
     const tip=point(obj,[10,11,0]).sub(fitted).normalize();
     const target=world(current.pose,[-12,24.7,-3]).sub(fitted).normalize();
     const turn=new T.Quaternion().setFromUnitVectors(tip,target);
-    turn.slerp(new T.Quaternion(),1-current.p.pour);
+    turn.slerp(new T.Quaternion(),0);
     obj.position.sub(fitted).applyQuaternion(turn).add(fitted);
     obj.quaternion.premultiply(turn);
+    const tipNow=point(obj,[10,11,0]),goal=world(current.pose,[-12,24.7,-3]);
+    const shift=goal.sub(tipNow);shift.y=0;
+    if(shift.length()>0)obj.position.addScaledVector(shift,Math.min(1, 0.6/shift.length())*span(current.p.t,17.7,25.8,.3));
    }
 
   }
@@ -254,7 +266,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   stream.visible=wetPour>.1;
   if(stream.visible){
    const tip=point(props.kettle,[10,11,0]),end=world(pose,[-12,24.7,-3]);
-   const radius=2.25*p.pour;end.x+=radius*Math.cos(p.t*3.1);end.z+=radius*Math.sin(p.t*3.1);
+   const radius=1.0*p.pour;end.x+=radius*Math.cos(p.t*3.1);end.z+=radius*Math.sin(p.t*3.1);
    spanLine(stream,tip,end);
   }else if(p.t>34.4&&p.t<35.7){
    stream.visible=true;spanLine(stream,point(props.beaker,[0,11,-4]),world(pose,[-12,9,-20]));
