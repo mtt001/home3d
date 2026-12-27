@@ -522,7 +522,11 @@ function mobility(o,move,t){
     o.pf-=7*sink;
     o.trunk=.22*sink;o.headUp=.14*sink;o.kneeOut=.41;
     shoulderOf(o,sh);
-    for(let i=0;i<2;i++) hand(i,o.shift+SIDE[i]*6,sh.f+24,sh.u-19+breath,sm(edge/1.9));
+    for(let i=0;i<2;i++){
+      // Rest the hands on the separate thighs as weight settles sideways.
+      hand(i,o.shift+SIDE[i]*24,sh.f+4,sh.u-30+breath,sm(edge/1.9));
+      o.hands[i].thigh=sm(edge/1.9);
+    }
   }else if(move.id==='hipFront'){
     // Stay upright while the front leg takes the weight. Roll the rear
     // heel over a fixed toe before transferring the hips forward.
