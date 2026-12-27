@@ -197,26 +197,38 @@ test('cradle angle and signed sampled coat clearance at different approaches',{s
         shirt.getVertexPosition(idx?idx.getX(i+j):i+j,v);v.applyMatrix4(shirt.matrixWorld);
       }
       const normal=tri.getNormal(new T.Vector3());
-      if(normal.lengthSq())tris.push({tri,normal});
+      if(normal.lengthSq()){
+        const weights=shirt.geometry.attributes.skinWeight,indices=shirt.geometry.attributes.skinIndex,score={arm:0,torso:0};
+        if(weights&&indices&&shirt.skeleton)for(let j=0;j<3;j++){
+          const vi=idx?idx.getX(i+j):i+j;
+          for(let k=0;k<4;k++){
+            const bone=shirt.skeleton.bones[indices.getComponent(vi,k)];
+            score[/arm|fore|hand|palm|clavicle/i.test(bone?.name||'')?'arm':'torso']+=weights.getComponent(vi,k);
+          }
+        }
+        tris.push({tri,normal,region:score.arm>score.torso?'arm':'torso'});
+      }
     }
-    let signed=Infinity;
+    let signed=Infinity;const regions={arm:Infinity,torso:Infinity};
     const v=new T.Vector3(),q=new T.Vector3(),d=new T.Vector3();
     root.getObjectByName('sculpt-body').traverse(m=>{
       if(!m.isMesh)return;
       const pos=m.geometry.attributes.position;
       for(let i=0;i<pos.count;i+=96){
         v.fromBufferAttribute(pos,i).applyMatrix4(m.matrixWorld);
-        let best=Infinity,side=0;
-        for(const {tri,normal} of tris){
+        let best=Infinity,side=0,region;
+        for(const {tri,normal,region:r} of tris){
           tri.closestPointToPoint(v,q);
           const dist=q.distanceToSquared(v);
-          if(dist<best){best=dist;side=d.subVectors(v,q).dot(normal);}
+          if(dist<best){best=dist;side=d.subVectors(v,q).dot(normal);region=r;}
         }
         signed=Math.min(signed,Math.sign(side)*Math.sqrt(best));
+        regions[region]=Math.min(regions[region],Math.sign(side)*Math.sqrt(best));
       }
     });
-    console.log(id,x,y,'sampled signed shirt clearance cm',signed.toFixed(2));
-    assert.ok(signed>-2,'coat penetrates shirt by '+(-signed).toFixed(2)+' cm');
+    console.log(id,x,y,'sampled signed shirt clearance cm',signed.toFixed(2),regions);
+    assert.ok(regions.torso>1,'solid torso clearance '+regions.torso.toFixed(2)+' cm');
+    assert.ok(regions.arm>-.75,'coat compression at sleeve '+regions.arm.toFixed(2)+' cm');
     w.carry.sit();until(w,'lap');run(w,1);w.fpv.releaseOwner();until(w,'held');
     w.carry.down();until(w,'idle');
   }
