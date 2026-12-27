@@ -75,7 +75,8 @@ export function station(id,items,nav,start,options={}){
       if(!options.fromBrew){goals=[local(0,-item.d/2-23)];break;}
     case 'brew': goals=[0,6,12].map(k=>local(-19,-item.d/2-STAND-14-k));focus=local(-8,-3);break;
     case 'bowls': goals=[0,6,12].map(k=>local(-8,-item.d/2-STAND-k));break;
-    case 'feed': goals=[local(0,item.d/2+48)];break;
+    // Carrying the dishes over he stands further back and to 莎拉's side: room for the dogs beside them.
+    case 'feed': goals=[options?.fromKitchen?local(11,item.d/2+70):local(0,item.d/2+48)];break;
     case 'balcony': goals=[local(-70,-67-POUR_BACK)];focus=local(-70,-28);extra='plant';break;
     case 'cook': goals=[local(0,-item.d/2-23)];break;
     case 'desk':
@@ -371,7 +372,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       const row=dish?[timed[0],id,named.label,{menu:dish}]:
         choreograph&&id==='feed'?[timed[0],'bowls','準備狗狗的飯 Making the dogs’ meal']:timed;
       // Asked for what he is already doing: he carries on.
-      if(choreograph&&current?.id===id&&(!dish||current.menu?.food===dish.food)){replay=null;asked=row;return true;}
+      if(choreograph&&current?.id===id&&(!dish||current.menu?.food===dish.food)&&!(id==='feed'&&eaten())){replay=null;asked=row;return true;}
       const on=seatedOn();
       replay=null;cancel();
       asked=row;

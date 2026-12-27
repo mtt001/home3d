@@ -1861,7 +1861,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       // Still walking there with the dishes: the dogs already know where the meal will be.
       if(active&&g)return {id:'feed',serve:true,carry:{x:point.x,y:point.y},t:g.from,weight:1,x:g.end.x,y:g.end.y,yaw:g.yaw,itemId:g.itemId};
       const a=life.activity,p=a?.seat||point;
-      return active&&a?{serve:!!a.fromKitchen,id:a.id,t:life.pose?.t||0,weight:life.pose?.weight??0,x:p.x,y:p.y,yaw,itemId:a.itemId,alone:a.alone}:null;
+      // Where the dishes will go, from the moment he takes them up: the dogs go ahead.
+      if(a?.id==='bowls'&&life.pose?.t>=35.2)a.to??=station('feed',getFurniture(),nav,a.end,{fromKitchen:true});
+      return active&&a?{to:a.to&&{...a.to.end,yaw:a.to.yaw},serve:!!a.fromKitchen,id:a.id,t:life.pose?.t||0,weight:life.pose?.weight??0,x:p.x,y:p.y,yaw,itemId:a.itemId,alone:a.alone}:null;
     },
     get workoutState(){return active&&point&&lastWorkoutMove?{active:true,move:lastWorkoutMove,x:point.x,y:point.y,yaw,space:reachSpace(exercise.routine)}:null;},
     get playOwner(){return active&&point?{x:point.x,y:point.y,yaw}:null;},

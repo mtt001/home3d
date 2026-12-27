@@ -69,11 +69,20 @@ export function waitSpot(owner, index) {
   const point = beside(owner, index ? 34 : -6, index ? -68 : -58);
   return { point, heading: Math.atan2(owner.y - point.y, owner.x - point.x) };
 }
-// Each dog comes to its dish from the outer side, its muzzle 29 cm ahead of where it stands.
+// Each dog comes to its dish from the outer side and a little beyond it, its muzzle 29 cm ahead of
+// where it stands: there it is off his way in (owner_life.js) and clear of his knees as he squats.
 export function dishSpot(owner, index) {
   const side = index ? 1 : -1, dish = index ? 14 : -13;
-  const point = beside(owner, dish + side * 26, 38 - 12), at = beside(owner, dish, 38);
-  return { point, heading: Math.atan2(at.y - point.y, at.x - point.x), low: 5.5 };
+  // The wire pen leaves 瑪吉 floor only level with her dish.
+  const point = beside(owner, dish + side * (index ? 30 : 26), index ? 45 : 48), at = beside(owner, dish, 38);
+  // 莎拉 lies a little across hers, clear of the knee beside it.
+  return { point, heading: Math.atan2(at.y - point.y, at.x - point.x) + (index ? .12 : 0), low: 5.5 };
+}
+// His way in passes 莎拉's side of the dishes: until he is there she waits beyond the wire pen.
+export function aheadSpot(owner, index) {
+  if (!index) return dishSpot(owner, index);
+  const point = beside(owner, -25, 142);
+  return { point, heading: owner.yaw + 0.6, low: 5.5 }; // along his way, not across it
 }
 
 export function companions(agents, move, end, bowlFor, bedOf) {
@@ -111,6 +120,9 @@ export function companions(agents, move, end, bowlFor, bedOf) {
         a.state = 'idle';
       }
       let slot = slots.get(key);
+      // He takes up the dishes: they go ahead to their places (`to`), and that walk is the meal's.
+      const ahead = id === 'bowls' && owner.to;
+      if (slot?.ahead && id === 'feed') slot.id = id;
       const night = id === 'sleep' || (id === 'wake' && !owner.alone);
       const requested = night || id === 'feed' || id === 'bowls' || (id === 'read' && key === '狗-2' && !asleepTime);
       if (slot && (!requested || id !== slot.id || slot.token !== a.play)) {
@@ -132,20 +144,34 @@ export function companions(agents, move, end, bowlFor, bedOf) {
           : night
           ? rendezvous(owner, a.index)
           : id === 'bowls'
-            ? waitSpot(owner, a.index)
+            ? ahead ? aheadSpot(owner.to, a.index) : waitSpot(owner, a.index)
           : id === 'feed'
-            ? owner.serve ? dishSpot(owner, a.index) : bowlFor(key)
+            ? owner.serve ? (owner.carry ? aheadSpot : dishSpot)(owner, a.index) : bowlFor(key)
             : {
                 point: { x: owner.x + 64 * Math.sin(owner.yaw), y: owner.y - 64 * Math.cos(owner.yaw) },
                 heading: owner.yaw - Math.PI / 2,
               };
         const token = { life: true, meal: id === 'feed' || id === 'bowls' }; // a spoken command may take the dog from the household scene
         const { want } = a; // a sofa request made in his sleep stays open until the dog is up
-        // On the way with the dishes they follow him, a little slower than he walks: not between his feet.
-        if (!goal || !move(key, goal.point, owner.carry ? 50 : 92, token)) continue;
+        if (!goal || !move(key, goal.point, 92, token)) continue;
         a.want = want;
-        slot = { id, goal, token, age: 0, waits: up };
+        slot = { id, goal, token, age: 0, waits: up, ahead: !!ahead, aside: !!(ahead || owner.carry) && a.index === 1 };
         slots.set(key, slot);
+      }
+      if (ahead && !slot.ahead) {
+        const goal = aheadSpot(owner.to, a.index);
+        const { want } = a;
+        delete slot.token.heading;
+        if (move(key, goal.point, 92, slot.token)) Object.assign(slot, { goal, ahead: true, aside: a.index === 1 });
+        a.want = want;
+      }
+      // He is past: in behind him, briskly, to be at her dish before it is down.
+      if (id === 'feed' && slot.aside && !(owner.carry && Math.hypot(owner.carry.x - owner.x, owner.carry.y - owner.y) > 85)) {
+        const goal = dishSpot(owner, a.index);
+        const { want } = a;
+        delete slot.token.heading;
+        if (move(key, goal.point, 130, slot.token)) Object.assign(slot, { goal, aside: false });
+        a.want = want;
       }
       if (id === 'wake' && a.index === 1 && owner.t >= MAKE_WAY && !slot.aside) {
         const goal = wakeAside(owner);
