@@ -9,6 +9,7 @@ import {expression,sculptFace,coat,nesting,standing} from './dog_naturals.js';
 import {harnessMesh,wearable} from './dog_harness.js';
 import {bendNeck,CURL} from './dog_fur_motion.js';
 import * as Motion from './motion_polish.js';
+import {makePawHold} from './dog_paw_hold.js';
 const {expressive}=Motion;
 
 /**
@@ -1012,8 +1013,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
   }
   const fidgets=standing(isSara),BUSY=new Set(['shake','scratch','stretch','backStretch','yawn','belly','nest','sniff','lick','groom','gaze','pairSniff','pairRest']);
+  const pawHold=makePawHold(THREE,root,legs,{width:w,length:h*.401,lowest:minLegY});
+  root.userData.pawHold=pawHold;   // restore() gives back the pose without the held paws
   const update=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
+    pawHold.restore();
     if(pose.wake!=null&&!wakePose)wakePose=wakeParts.map(o=>({
       p:o.position.clone(),q:o.quaternion.clone(),s:o.scale.clone()
     }));
@@ -1938,6 +1942,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     else coordinatedRelease=Math.max(0,coordinatedRelease-dt);
     if(pose.calledDrop||coordinatedPose||!coordinatedRecall&&(pose.surface||pose.jump||pose.feet))advanceCoordinatedPose(pose,dt);
     tail.userData.posePlume?.(side,curl,round,swing?plumeHome.copy(tailHome).setZ(tailHome.z+swing):tailHome,minLegY,root);
+    pawHold.apply(dtSeconds,dt,pose,state,turnRate);   // last: it only lays the held paws over the finished pose
   };
   // Advance the skeleton along a shared arc.
   const contactCache=new WeakMap();
