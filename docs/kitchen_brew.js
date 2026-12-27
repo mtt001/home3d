@@ -267,8 +267,9 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     idle[2]+=4*(1-pose.weight)**3;
     neutralAim[i]=lerp(idle,neutralAim[i],pose.weight);
     const liftFade=1-ease((p.clock-42.5)/1.5);
-    const liftHeight=p.clock>.65?8:24;
+    const liftHeight=p.clock>.65?8-1.5*span(p.clock,12,14.5,.5):24;
     neutralAim[i][2]+=(liftHeight+(i===1&&p.clock<.65?8*span(p.clock,2.5,4.1,.4):0))*Math.sin(Math.PI*pose.weight)*liftFade;
+    if(i===1)neutralAim[i][2]+=3*span(p.clock,40.8,42.2,.4)*Math.sin(Math.PI*pose.weight);
    }
   }
   points[0]=neutralAim[0];points[1]=neutralAim[1];
