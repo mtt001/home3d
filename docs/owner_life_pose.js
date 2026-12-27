@@ -308,9 +308,8 @@ export function lifeRig(T,root,arms,model){
   const palms=keys||remote||serving||prop.bite||milk||cleaning||can||drink;
   const page=prop.book&&reading(t);
   if(page)for(const hand of points){
-   // Hold the page below the eyes, at a comfortable reading distance.
-   hand[1]+=8*page.lift;
-   hand[2]+=4*page.lift;
+   hand[1]+=11*page.lift;
+   hand[2]+=10*page.lift;
   }
   if(prop.dinner)dinner=prop.dinner;
   if(prop.bite)prop.bite.plan(pose,points,arms);
