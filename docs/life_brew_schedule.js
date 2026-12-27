@@ -42,4 +42,23 @@ export function createMorningBrew(store = globalThis.window?.localStorage) {
 // Stopped in the middle of the pour-over: first his hands carry what they hold back to its place (s).
 export const STOW = 1.5;
 // The dogs' meal at the counter (s).
-export const MEAL_SECONDS = 36;
+export const MEAL_SECONDS = 38.6;   // the last 3 s: he takes up the two dishes
+// Then he carries them to the feeding place (`feed` with fromKitchen). Its clock starts late in the
+// 14 s feed cycle, so the dogs' own timing (sit, then eat from 10.9) begins as the dishes are down.
+export const SERVE_FROM = 8.6, SERVE_SECONDS = 22;
+const step = x => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
+/** How far he is down in the squat that sets the dishes on the floor, 0..1. */
+export function serveLow(pose) {
+  if (!pose?.fromKitchen) return 0;
+  const k = pose.carry ? 0 : step((pose.t - SERVE_FROM) / 1.8) * (1 - step((pose.t - 11.1) / 1.3));
+  if (pose.stow == null) return k;
+  const s = pose.stow / STOW;
+  // Told to stop with the dishes in his hands: down with them first, then up.
+  return pose.t > 10.8 ? k * (1 - step(s)) : (k + (1 - k) * step(s / .6)) * (1 - step((s - .75) / .25));
+}
+/** How far the dishes have left his hands for the floor, 0..1. */
+export function servePlaced(pose) {
+  if (pose.carry && pose.stow == null) return 0;
+  const k = pose.carry ? 0 : step((pose.t - 10.4) / .4);
+  return pose.stow == null ? k : Math.max(k, step((pose.stow / STOW - .6) / .15));
+}

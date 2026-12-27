@@ -1828,8 +1828,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         const itemId=events.seatItemId?.();
         if(itemId)return {id:'tv',x:point.x,y:point.y,yaw,itemId};
       }
+      const g=life.serving;
+      // Still walking there with the dishes: the dogs already know where the meal will be.
+      if(active&&g)return {id:'feed',serve:true,carry:{x:point.x,y:point.y},t:g.from,weight:1,x:g.end.x,y:g.end.y,yaw:g.yaw,itemId:g.itemId};
       const a=life.activity,p=a?.seat||point;
-      return active&&a?{id:a.id,t:life.pose?.t||0,weight:life.pose?.weight??0,x:p.x,y:p.y,yaw,itemId:a.itemId,alone:a.alone}:null;
+      return active&&a?{serve:!!a.fromKitchen,id:a.id,t:life.pose?.t||0,weight:life.pose?.weight??0,x:p.x,y:p.y,yaw,itemId:a.itemId,alone:a.alone}:null;
     },
     get workoutState(){return active&&point&&lastWorkoutMove?{active:true,move:lastWorkoutMove,x:point.x,y:point.y,yaw,space:reachSpace(exercise.routine)}:null;},
     get playOwner(){return active&&point?{x:point.x,y:point.y,yaw}:null;},

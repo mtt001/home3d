@@ -61,6 +61,21 @@ function exchange(a, other, slot, peer) {
   food.height += (other.item.h * 0.7 - food.height) * glance;
 }
 
+// Plan point at (right, forward) of him.
+const beside = (owner, s, f) => ({ x: owner.x + s * Math.cos(owner.yaw) + f * Math.sin(owner.yaw),
+  y: owner.y + s * Math.sin(owner.yaw) - f * Math.cos(owner.yaw) });
+// While he works at the counter they sit behind him, on the side away from his way out.
+export function waitSpot(owner, index) {
+  const point = beside(owner, index ? 34 : -6, index ? -68 : -58);
+  return { point, heading: Math.atan2(owner.y - point.y, owner.x - point.x) };
+}
+// Each dog comes to its dish from the outer side, its muzzle 29 cm ahead of where it stands.
+export function dishSpot(owner, index) {
+  const side = index ? 1 : -1, dish = index ? 14 : -13;
+  const point = beside(owner, dish + side * 26, 38 - 12), at = beside(owner, dish, 38);
+  return { point, heading: Math.atan2(at.y - point.y, at.x - point.x), low: 5.5 };
+}
+
 export function companions(agents, move, end, bowlFor, bedOf) {
   const slots = new Map();
   let rising = 0, stirred = 0;
@@ -97,7 +112,7 @@ export function companions(agents, move, end, bowlFor, bedOf) {
       }
       let slot = slots.get(key);
       const night = id === 'sleep' || (id === 'wake' && !owner.alone);
-      const requested = night || id === 'feed' || (id === 'read' && key === '狗-2' && !asleepTime);
+      const requested = night || id === 'feed' || id === 'bowls' || (id === 'read' && key === '狗-2' && !asleepTime);
       if (slot && (!requested || id !== slot.id || slot.token !== a.play)) {
         end(slot.token);
         slots.delete(key);
@@ -116,15 +131,18 @@ export function companions(agents, move, end, bowlFor, bedOf) {
           ? { point: bedPlace(bed, a.index).takeoff, owner }
           : night
           ? rendezvous(owner, a.index)
+          : id === 'bowls'
+            ? waitSpot(owner, a.index)
           : id === 'feed'
-            ? bowlFor(key)
+            ? owner.serve ? dishSpot(owner, a.index) : bowlFor(key)
             : {
                 point: { x: owner.x + 64 * Math.sin(owner.yaw), y: owner.y - 64 * Math.cos(owner.yaw) },
                 heading: owner.yaw - Math.PI / 2,
               };
-        const token = { life: true, meal: id === 'feed' }; // a spoken command may take the dog from the household scene
+        const token = { life: true, meal: id === 'feed' || id === 'bowls' }; // a spoken command may take the dog from the household scene
         const { want } = a; // a sofa request made in his sleep stays open until the dog is up
-        if (!goal || !move(key, goal.point, 92, token)) continue;
+        // On the way with the dishes they follow him, a little slower than he walks: not between his feet.
+        if (!goal || !move(key, goal.point, owner.carry ? 50 : 92, token)) continue;
         a.want = want;
         slot = { id, goal, token, age: 0, waits: up };
         slots.set(key, slot);
@@ -174,14 +192,24 @@ export function companions(agents, move, end, bowlFor, bedOf) {
       } else if (id === 'wake') {
         const greet = morningPets && owner.t >= 7.4 && owner.t < 15.5;
         a.state = slot.age < 2 || greet ? 'stand' : 'sit';
+      } else if (id === 'bowls') {
+        // By him, looking up at what he is doing.
+        a.state = slot.age < 1.2 ? 'stand' : 'sit';
+        slot.food = Object.assign(slot.food ?? {}, { x: owner.x, y: owner.y, height: 95 });
       } else if (id === 'feed') {
         const time = owner.t % 14;
         slot.time = time;
         if (followFood && Number.isFinite(owner.x) && Number.isFinite(owner.y) && Number.isFinite(owner.yaw))
           mealFocus(owner, a.index, (slot.food ??= {}));
         else slot.food = null;
+        if (owner.carry) slot.food = Object.assign(slot.food ?? {}, owner.carry, { height: 100 });
         a.state = slot.age < 1.45 ? 'stand' : slot.age > 1.6 && time > 10.9 ? 'eat' : 'sit';
-        if (afterMeal && owner.t >= 14 && time < 2.3 && slot.food && slot.age > 3) {
+        // From the counter: one meal, eaten whenever each dog gets there, head down to the end.
+        if (owner.serve) {
+          slot.time = owner.t < 11.45 ? owner.t : 11.45 + ((owner.t - 11.45) % 2.1);
+          a.state = slot.age < 1.45 ? 'stand' : owner.t > 10.9 ? 'eat' : 'sit';
+        }
+        if (!owner.serve && afterMeal && owner.t >= 14 && time < 2.3 && slot.food && slot.age > 3) {
           const other = agents[1 - a.index];
           const peer = other && slots.get(other.item.id);
           if (peer?.id === 'feed' && peer.token === other.play && peer.age > 3 && Number.isFinite(other.item.h))
@@ -261,6 +289,8 @@ export function companions(agents, move, end, bowlFor, bedOf) {
     p.mealBite = bites && task?.id === 'feed' && p.state === 'eat' && Number.isFinite(task.time)
       ? (task.bite ??= {}) : null;
     if (p.mealBite) biteTarget(task.time, a.index, p.mealBite);
+    // The oval dishes stand 10 cm lower than his old bowls: the head goes down to the food.
+    if (p.mealBite && task.goal.low) p.mealBite.drop += task.goal.low;
     if (task?.food && (p.state === 'stand' || p.state === 'sit')) p.focus = task.food;
     if (task?.id === 'sleep' && task.age > 0 && !task.waits && !a.visit?.bed) {
       p.elevation = 4 * smooth(task.age / 0.7);

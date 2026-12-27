@@ -100,16 +100,8 @@ export function setDishFill(key,chicken,kibble){
   fill.set(name,{chicken,kibble});
   for(const {ref} of parked){const g=ref.deref();if(g?.name===name)fillDish(g);}
 }
-// The second dish waits behind the grinder until the meal uses the front strip.
-function parkDish(group){
-  if(group.name==='parked-bowlB'){
-    if(activity==='bowls')group.position.set(0,0,0);
-    else group.position.set(9,0,35.3);
-  }
-}
 export function parkKitchen(group,hiddenDuring){
   group.userData.switches=true;   // shown, hidden and moved later: never part of a static batch
-  parkDish(group);
   if(group.name==='parked-brew-mug'){
     registerBrewMug(group);
     return group;
@@ -118,6 +110,7 @@ export function parkKitchen(group,hiddenDuring){
   group.visible=!hiddenDuring.includes(activity);
   fillDish(group);
   if(group.name==='parked-brew-cup-fill'&&mugTaken)group.visible=false;
+  if(group.userData.only)group.visible=group.userData.only.includes(activity);
   parked.add({ref:new WeakRef(group),hiddenDuring});
   return group;
 }
@@ -126,7 +119,7 @@ export function setKitchenActivity(id){
   activity=id;
   if(id==='brew'||id==='bowls'){onPlate=false;setBrewServed(0);}
   for(const entry of brewSets)if(!settleBrewSet(entry))brewSets.delete(entry);
-  for(const entry of parked){const g=entry.ref.deref();if(g){parkDish(g);g.visible=!entry.hiddenDuring.includes(id)&&!(g.name==='parked-brew-cup-fill'&&mugTaken);}else parked.delete(entry);}
+  for(const entry of parked){const g=entry.ref.deref();if(g){g.visible=(g.userData.only?.includes(id)??true)&&!entry.hiddenDuring.includes(id)&&!(g.name==='parked-brew-cup-fill'&&mugTaken);}else parked.delete(entry);}
 }
 function rounded(T,w,d,r) {
   const s=new T.Shape(), x=-w/2, y=-d/2;

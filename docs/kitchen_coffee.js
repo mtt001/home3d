@@ -27,7 +27,8 @@ export const MEAL_SPOT = {
   bowlA: [14, 0, -17], bowlB: [4, 0, -17],
 };
 let meal = null, loading = null;
-export const loadDogMeal = () => loading ??= import('./kitchen_dogmeal.js').then(m => meal = m);
+export const loadDogMeal = () => loading ??= Promise.all([import('./kitchen_dogmeal.js'), import('./kitchen_serve.js')])
+  .then(([m, s]) => meal = {...m, ...s});
 // Deterministic low-poly food pieces of one dish, visible from above.
 export function dishFood(x, z) {
   return Array.from({length: 36}, (_, j) => {
@@ -135,7 +136,8 @@ export function coffeeCorner(T, d = 60, register = true) {
   // A dry landing for the removed cone and a cup beside the scale.
   const plateStart=g.children.length;
   cyl(5.7,5.3,.55,cream,0,.3,-22,24);
-  part(plateStart,'brew-plate',['bowls']);
+  part(plateStart,'brew-plate',['bowls','serve']);
+  parts.at(-1).userData.only=['brew','coffee'];
   const mugStart=g.children.length;
   cyl(4.8,4,9,cream,-12,4.5,-20,24,true);
   ring(4.7,.27,cream,-12,9,-20);
@@ -174,7 +176,7 @@ export function coffeeCorner(T, d = 60, register = true) {
     }
     const upTo=end=>g.children.slice(bowlStart,end).reduce((n,m)=>n+(m.geometry.index??m.geometry.attributes.position).count,0);
     const cut={chicken:upTo(from.chicken),kibble:upTo(from.kibble)};
-    part(bowlStart,'parked-'+key,['brew','coffee','bowls']).userData.upTo=cut;
+    part(bowlStart,'parked-'+key,['brew','coffee','bowls','serve']).userData.upTo=cut;
   }
   mergeKitchen(T,g);g.add(dose,...parts);
   const cupFill=new T.Group();cupFill.name='parked-brew-cup-fill';
@@ -242,10 +244,10 @@ export function coffeeProps(T, id, { base, left, right, box, cup, mesh, root }) 
   const local = (obj, p) => { obj.updateWorldMatrix(true, false); base.updateWorldMatrix(true, false); const w = obj.localToWorld(new T.Vector3(...p)); return base.worldToLocal(w).toArray(); };
   const crumbs = (color, n) => Array.from({ length: n }, () => { const m = cup(base, color, 0, 0, 0, 0.45, 0.9); m.visible = false; return m; });
   if (id === 'brew') return createBrew(T,{base,left,right,box,cup,mesh,root}, {coffeeCorner,spotBase,KETTLE});
-  if (id === 'bowls') {
+  if (id === 'bowls' || id === 'serve') {
     // The scene's own module comes after the first picture; its props are made when it is here.
     let real = null;
-    const make = m => real ??= m.createDogMeal(T, {base,left,right,root});
+    const make = m => real ??= (id === 'serve' ? m.createServe : m.createDogMeal)(T, {base,left,right,root});
     if (meal) make(meal); else loadDogMeal().then(make);
     const run = () => real?.();
     run.prepare = (...a) => real?.prepare(...a);

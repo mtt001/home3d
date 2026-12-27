@@ -15,7 +15,6 @@ export const additions = [
   [21.75, 'brush', '睡前刷牙 Brush teeth'],
   [7, 'fridge', '拿鮮奶 Milk from the fridge'],
   [10, 'laundry', '晾衣服 Hanging the wash'],
-  [11.5, 'bowls', '拌狗狗鮮食 Mix the dog bowls'],
   [12, 'feed', '準備狗狗午餐 Fill the bowls'],
   [14, 'balcony', '後陽台澆花 Water the plants'],
   [15, 'pad', '看 iPad Browsing the iPad'],
