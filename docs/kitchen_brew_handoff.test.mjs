@@ -171,3 +171,22 @@ test('served filter lands on plate and retains matching fluid through handoff',(
   setKitchenActivity('coffee');assert.equal(visible(fluid),true);
  }finally{setKitchenActivity(null);setBrewServed(0);}
 });
+test('cancelling after landing preserves the filter and the amount poured',()=>{
+ const f=fixture();
+ try{
+  for(const stop of [36.7,38.1,41.5]){
+   setKitchenActivity('brew');f.sample(stop,0);
+   const cone=f.find(f.base,'life-brew-cone'),beaker=f.find(f.base,'life-brew-beaker');
+   const grounds=cone.children.find(o=>o.isMesh&&o.material.color.getHex()===0x51301b);
+   const liquid=beaker.children.find(o=>o.isMesh&&o.material.color.getHex()===0x442414);
+   const wet=f.find(f.corner,'parked-wet-filter'),remaining=f.find(f.corner,'parked-beaker-coffee');
+   const mugFill=f.find(f.corner,'parked-brew-cup-fill');
+   const amount=liquid.scale.y;
+   setKitchenActivity('coffee');
+   assert.ok(visible(wet)&&visible(remaining),'landed set survives cancel at '+stop);
+   assert.ok(mismatch(grounds,wet).cm<1.5,'filter stays on plate at '+stop);
+   assert.ok(Math.abs(remaining.scale.y-amount)<.01,'remaining fluid at '+stop);
+   assert.equal(visible(mugFill.children[0]),stop>36.7,'poured coffee at '+stop);
+  }
+ }finally{setKitchenActivity(null);setBrewServed(0);}
+});

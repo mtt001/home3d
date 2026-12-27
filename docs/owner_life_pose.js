@@ -171,8 +171,7 @@ export function lifeRig(T,root,arms,model){
   const brewDir=new T.Vector3(),brewEnd=new T.Vector3(),brewFore=new T.Vector3(),brewAxis=new T.Vector3(0,1,0);
   const brewPalm=new T.Quaternion(),brewSwing=new T.Quaternion(),brewInv=new T.Quaternion();
   const brewWrist=[{q:new T.Quaternion()},{q:new T.Quaternion()}];
-  function alignBrewWrist(side,t,weight){
-    const s=arms.sides[side];
+  function constrainBrewWrist(s,strength){
     s.palm.getWorldPosition(brewEnd);
     s.fore.getWorldPosition(brewFore);
     s.palm.getWorldQuaternion(brewPalm);
@@ -181,16 +180,22 @@ export function lifeRig(T,root,arms,model){
     if(angle>max){
       brewSwing.setFromUnitVectors(brewAxis,brewDir).slerp(brewInv.identity(),max/angle);
       brewSwing.premultiply(brewPalm).multiply(brewInv.copy(brewPalm).invert());
-      arms.turn(s.palm,brewSwing);
+      arms.turn(s.palm,brewSwing,strength);
     }
+  }
+  function alignBrewWrist(side,t,weight){
+    const s=arms.sides[side];
+    const strength=t>=44?weight:1;
+    constrainBrewWrist(s,strength);
     const last=brewWrist[side==='L'?0:1];
     s.palm.getWorldQuaternion(brewPalm);
     const dt=last.t==null?Infinity:Math.abs(t-last.t);
-    const step=20*(dt||1/60),turn=last.q.angleTo(brewPalm);
+    const step=20*(dt||1/60)+(1-strength)*Math.PI,turn=last.q.angleTo(brewPalm);
     if(dt<.12&&turn>step){
       brewSwing.copy(last.q).slerp(brewPalm,step/turn);
       brewSwing.multiply(brewInv.copy(brewPalm).invert());
       arms.turn(s.palm,brewSwing);
+      constrainBrewWrist(s,strength);
     }
     s.palm.getWorldQuaternion(last.q);last.t=t;
   }
@@ -368,7 +373,7 @@ export function lifeRig(T,root,arms,model){
       if(page&&i)prop.book(page,target);
       if(prop.pad&&i)prop.pad(t,target);
       const handReach=(!i&&support?.reach!=null)?support.reach:contact?.reach;
-      let reach=carrying?.reach??(id==='brew'?1:weight)*(finish?(i?finish.right:finish.left):(handReach??1));
+      let reach=carrying?.reach??(id==='brew'?(t>=44?weight:1):weight)*(finish?(i?finish.right:finish.left):(handReach??1));
       const tray=!i&&id==='eat'&&!motion&&arms.onFeet&&prop.leaving&&weight<1&&base.getObjectByName('life-dinner-top');
       if(tray){
         const near=prop.near??=new T.Vector3(), gone=Math.min(1,(1-weight)/.4), over=gone*gone*(3-2*gone);
@@ -398,7 +403,13 @@ export function lifeRig(T,root,arms,model){
         id==='coffee'?{fixedGrip:true,rate:1.2,swivel:1.7}:
         id==='brush'&&i?{flexion:51.5,extension:69.5,side:48.5}:
         id==='brush'?{fixedGrip:true}:null;
-      if(id==='brew'){wristLimits.history=brewTurns[i];wristLimits.time=t;wristLimits.weight=weight;}
+      if(id==='brew'){
+        wristLimits.history=brewTurns[i];
+        // The pose clock stops at the end while the exit blend continues.
+        const fadeTime=t>=44?(1-(.5-Math.sin(Math.asin(1-2*weight)/3)))*.625:0;
+        wristLimits.time=t+fadeTime;wristLimits.weight=weight;
+        if(t>=44)wristLimits.rate=3.5+80*(1-weight);
+      }
       if(id==='coffee'&&wristLimits?.fixedGrip){
         wristLimits.history=cupTurns[i];
         wristLimits.time=t;

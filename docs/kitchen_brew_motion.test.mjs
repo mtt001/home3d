@@ -114,7 +114,7 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
  const shape=(k,p)=>k==='cone'?cone(p):k==='beaker'?Math.max(cyl(p,0,0,0,11,4.2),handle(p,5,5.8,0,2.4,3.75,.52)):
   k==='jar'?cyl(p,0,0,-5,5,2.8):k==='lid'?cyl(p,0,0,-.65,.65,3):
   k==='dose'?cyl(p,0,0,-2.5,2.5,2.2):kettle(p);
- const prev=new Map(),runs={},rest={},returns={},streams={},contacts={};
+ const prev=new Map(),armPrev=new Map(),continuity={},runs={},rest={},returns={},streams={},contacts={};
  const grips=[
   ['lid','R',1.3,2.4],['lid','R',13.4,15.1],['jar','L',4.5,9.5],
   ['dose','L',12.4,18],['cone','L',30.3,32.8],['kettle','R',18.9,30.8],
@@ -214,6 +214,15 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
    assert.ok(palm&&elbow);
    const mid=palm.children.find(c=>/mid/i.test(c.name))||palm.children[0];
    assert.ok(mid);
+   for(const [name,b] of [['palm',palm],['forearm',elbow]]){
+    const key=side+':'+name,p=b.getWorldPosition(new T.Vector3()),r=b.getWorldQuaternion(new T.Quaternion());
+    const old=armPrev.get(key);
+    if(old){
+     note(continuity,key+':cm',p.distanceTo(old.p),clock,run);
+     if(name==='palm')note(continuity,key+':deg',r.angleTo(old.r)*180/Math.PI,clock,run);
+    }
+    armPrev.set(key,{p,r});
+   }
    const fore=palm.getWorldPosition(new T.Vector3()).sub(elbow.getWorldPosition(new T.Vector3())).normalize();
    const hand=mid.getWorldPosition(new T.Vector3()).sub(palm.getWorldPosition(new T.Vector3())).normalize();
    const deg=fore.angleTo(hand)*180/Math.PI;
@@ -225,7 +234,7 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
  assert.equal(BREW_LENGTH,44);
  const plan=readFileSync(new URL('./activity_plan.js',import.meta.url),'utf8');
  for(const cancel of [null,2.9,7.3,13.2,18.2,24,30.1,36.7,41.5]){
-  prev.clear();for(const k of propNames)delete rest[k];runs.L=runs.R=0;
+  prev.clear();armPrev.clear();for(const k of propNames)delete rest[k];runs.L=runs.R=0;
   for(let i=0;i<20;i++)avatar.update({...opts,life:null});
   const life={...spot,id:'brew',choreography:true};
   const stop=cancel??44;
@@ -238,7 +247,11 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
    avatar.update({...opts,life});hands.update(life,1/fps,false);check('cancel@'+cancel,stop+f/fps);
    if(f===Math.ceil(fps/1.6))for(const k of propNames){
     const o=prop(k),p=o.getWorldPosition(new T.Vector3()),r=o.getWorldQuaternion(new T.Quaternion());
-    note(returns,k+':cm',p.distanceTo(rest[k].p),stop+f/fps,'cancel@'+cancel);
+    // Once the filter is on its plate it remains there through the exit.
+    const expected=rest[k].p.clone();
+    if(k==='cone'&&stop>=33)
+      expected.add(new T.Vector3(12,-13.4,-19).applyAxisAngle(new T.Vector3(0,1,0),a));
+    note(returns,k+':cm',p.distanceTo(expected),stop+f/fps,'cancel@'+cancel);
     note(returns,k+':deg',r.angleTo(rest[k].r)*180/Math.PI,stop+f/fps,'cancel@'+cancel);
    }
   }
@@ -263,9 +276,16 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
   const max=key.endsWith('frames')?12:75;
   if(p.value>max)fail.push({key,...p,limit:max});
  }
+ // The 60 fps arm-cycle limits correspond to twice the step at 30 fps.
+ // Include the complete brew and each interrupted exit.
+ for(const [key,p] of Object.entries(continuity)){
+  const max=key.endsWith(':cm')?6:50;
+  if(p.value>max)fail.push({key:'arm:'+key,...p,limit:max});
+ }
  t.diagnostic('penetration cm '+JSON.stringify(peaks));
  t.diagnostic('prop jumps '+JSON.stringify(jumps));
  t.diagnostic('wrist '+JSON.stringify(wrist));
+ t.diagnostic('arm continuity '+JSON.stringify(continuity));
  t.diagnostic('return to rest '+JSON.stringify(returns));
  t.diagnostic('grip gaps '+JSON.stringify(contacts));
  t.diagnostic('streams '+JSON.stringify(streams)+' liquid '+JSON.stringify({filled,after}));

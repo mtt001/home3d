@@ -51,16 +51,19 @@ export function setBrewMugTaken(taken){
  for(const ref of brewMugs){const group=ref.deref();if(group)group.visible=!taken;else brewMugs.delete(ref);}
  for(const ref of cups){const group=ref.deref()?.parent;if(group?.name==='parked-brew-cup-fill')group.visible=!taken&&activity!=='brew';}
 }
-let brewed=false;
+let onPlate=false;
+export function setBrewOnPlate(value){onPlate=!!value;}
 function settleBrewSet(entry) {
  const cone=entry.cone.deref(),beaker=entry.beaker.deref();
  if(!cone||!beaker)return false;
  // The merged cone is expressed in counter coordinates. Move the complete
  // filter assembly onto the dry landing used by the brew animation.
  cone.position.copy(entry.coneHome);
- if(brewed){cone.position.x+=12;cone.position.y-=13.4;cone.position.z-=19;}
- entry.wet.deref().visible=brewed;
- entry.remaining.deref().visible=brewed;
+ if(onPlate){cone.position.x+=12;cone.position.y-=13.4;cone.position.z-=19;}
+ entry.wet.deref().visible=onPlate;
+ const remaining=entry.remaining.deref(),level=8.5*(1-.7*served);
+ remaining.visible=onPlate;
+ remaining.scale.y=level;remaining.position.y=2.2+.45+level/2;
  return true;
 }
 let served=0;
@@ -97,9 +100,8 @@ export function parkKitchen(group,hiddenDuring){
 }
 export function setKitchenActivity(id){
   if(id===activity)return;
-  if(activity==='brew'&&id!=='brew'&&served>=.999)brewed=true;
   activity=id;
-  if(id==='brew'){brewed=false;setBrewServed(0);}
+ if(id==='brew'){onPlate=false;setBrewServed(0);}
   for(const entry of brewSets)if(!settleBrewSet(entry))brewSets.delete(entry);
   for(const entry of parked){const g=entry.ref.deref();if(g)g.visible=!entry.hiddenDuring.includes(id)&&!(g.name==='parked-brew-cup-fill'&&mugTaken);else parked.delete(entry);}
 }
