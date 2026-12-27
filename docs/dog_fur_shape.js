@@ -211,8 +211,10 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
     put([x,y+.10+fringe,z],n,[.058,.026,.020]);
     put([x+.025,y-h*.42,z],n,[.10,.037,.029]);
     const tongue=1-Math.min(1,Math.abs(t)*2.4);
-    put([x-.015,y-h*.78,z],n,[.16+.18*tongue,.065+.07*tongue,.052+.06*tongue]);
-    put([x-1.65,y-h-1.20,z],n,[.32,.22,.16]);
+    // The lower lip rolls back into the chin. A deep vertical fringe
+    // reads as a hanging tab when the muzzle is seen from the front.
+    put([x-.08,y-h*.60,z],n,[.12+.10*tongue,.055+.035*tongue,.042+.03*tongue]);
+    put([x-1.85,y-h-.30,z],n,[.32,.22,.16]);
     if(j)for(let k=0;k<4;k++){
       const a=mouthStart+(j-1)*5+k,b=mouthStart+j*5+k;
       ix.push(a,b,a+1,b,b+1,a+1);

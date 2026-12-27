@@ -33,7 +33,7 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
     o.getWorldPosition(v);
     return {x:v.x+cx,y:v.z+cy,h:v.y};
   };
-  const mouth=id=>plan(groups.get(id)?.userData.fetchSocket);
+  const mouth=(id,kind)=>plan(kind==='ball'?groups.get(id)?.userData.ballSocket:groups.get(id)?.userData.fetchSocket);
   function hand(p,ball=false){
     if(fpv.toyReady&&fpv.playHand){
       // Same finger contact as the directed fetch in dog_play. The palm

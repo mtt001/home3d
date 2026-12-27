@@ -336,6 +336,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // A lightweight, rig-local fetch anchor sits just beyond the front lip.
   const fetchSocket=new THREE.Object3D(); fetchSocket.name='fetchSocket';
   fetchSocket.position.set(length*.228,-h*.075,0); head.add(fetchSocket);
+  // A ball has volume in front of the muzzle. The mouth anchor remains
+  // inside the lips for hands and rope; this one locates the ball centre.
+  const ballSocket=new THREE.Object3D();ballSocket.name='ballSocket';
+  ballSocket.position.set(length*(isSara?.312:.335),-h*.095,0);head.add(ballSocket);
+  root.userData.ballSocket=ballSocket;
   // The upper fold overlaps the skull. A slim outer rim tapers toward the cheek.
   const earRings=[
     [-.036,.252,.176,.012,.009],[-.032,.246,.199,.047,.057],
@@ -1014,7 +1019,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
   }
   const fidgets=standing(isSara),BUSY=new Set(['shake','scratch','stretch','backStretch','yawn','belly','nest','sniff','lick','groom','gaze','pairSniff','pairRest']);
-  const pawHold=makePawHold(THREE,root,legs,{width:w,length:h*.401,lowest:minLegY});
+  const pawHold=makePawHold(THREE,root,legs,{width:w,length:h*.401,lowest:minLegY,sara:isSara});
   root.userData.pawHold=pawHold;   // restore() gives back the pose without the held paws
   const step=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
@@ -1091,9 +1096,12 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // climb rate marks stairs. Steps there are slower hops with a higher lift.
     if(lastRootY!==null&&dt>0) climbRate+=((!pose.jump&&Math.abs(root.position.y-lastRootY)/dt<160?(root.position.y-lastRootY)/dt:0)-climbRate)*Math.min(1,dt*6);
     lastRootY=root.position.y;
-    const stairsTarget=moving?smoothstep(18,32,Math.abs(climbRate)):0;
+    // A continuous hillside can have the same climb rate as a staircase.
+    // Only the caller's sampled treads call for the bounding gait.
+    const stairsTarget=moving&&pose.pawFloor?smoothstep(18,32,Math.abs(climbRate)):0;
     const blend=1-Math.exp(-dt*4.2);
     stairsBlend+=(stairsTarget-stairsBlend)*(dt>0?1-Math.exp(-dt*5):0);
+    root.userData.stairGait=stairsBlend;
     // The gait accumulates the caller's phase (brain or journey distance), so feet stay in
     // step with travel; stairs run it at half rate.
     const rate=1-.5*stairsBlend;

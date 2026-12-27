@@ -185,7 +185,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
     if(phase==='receive'){
       if(!handPoint(hand)||dist(owner,delivery.owner)>26){drop(owner);return;}
       if(!delivery.taken){
-        const muzzle=mouth(carrier);
+        const muzzle=mouth(carrier,toy?.kind);
         if(!handPoint(muzzle)){drop(owner);return;}
         copyPoint(delivery,muzzle);
         if(age>=.45&&Math.hypot(dist(hand,muzzle),hand.h-muzzle.h)<9)delivery.taken=age;
@@ -297,7 +297,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
       }
       if(phase==='return'&&dist(dog,owner)<57){
         won=true;
-        const p=mouth(carrier);
+        const p=mouth(carrier,toy?.kind);
         if(cast&&handPoint(p)&&handPoint(hand)){
           delivery={...p,owner:{x:owner.x,y:owner.y},taken:0};
           for(const d of dogs)brain.playHold(d.id,angle(d,owner),d===dog?'stand':'sit');
@@ -306,7 +306,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
         return;
       }
     }
-    const anchor=mouth(carrier);
+    const anchor=mouth(carrier,toy?.kind);
     if(anchor)follow(toy,anchor,dt,32,340);
   }
   function drop(owner){

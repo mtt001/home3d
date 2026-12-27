@@ -618,7 +618,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     if(status.textContent!==text){status.textContent=text;status.hidden=!text;}
   }
   function render(dt){
-    const b=game.ball(),anchor=groups.get(game.lead)?.userData.fetchSocket;
+    const b=game.ball(),anchor=groups.get(game.lead)?.userData.ballSocket;
     const hand=fpv.playHand,{phase,age}=game;
     if(phase!=='throw'&&phase!=='ready')releaseReady=false;
     ball.visible=!!(anchor&&(b||hand&&phase==='ready'));if(!ball.visible)return;
