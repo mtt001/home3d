@@ -117,12 +117,12 @@ export function glance(id,t,lead,out){
 
 export function createSeated(T,root){
   const base={moving:false,spine:[0,0,0],leanZ:0,hip:0,footF:[0,0],footS:[0,0],footLift:[0,0]};
-  let settled=0,last=0;
+  let settled=0,last=0,broke=0;
   const out={on:false,spine:[0,0,0],hip:0,leanX:0,leanZ:0,twist:0,footF:[0,0],footS:[0,0],footLift:[0,0],
     handK:0,handLift:0,handAt:[0,0,0],look:0,yaw:0,eyeYaw:null};
   const head={n:0,k:0},eyes={n:0,k:0},face=new T.Vector3(),axis=new T.Vector3(),q=new T.Quaternion();
   const zero=()=>{
-    out.on=false;settled=0;out.spine[0]=out.spine[1]=out.spine[2]=out.hip=out.leanX=out.leanZ=out.twist=out.handK=out.handLift=out.look=0;
+    out.on=false;settled=broke=0;out.spine[0]=out.spine[1]=out.spine[2]=out.hip=out.leanX=out.leanZ=out.twist=out.handK=out.handLift=out.look=0;
     out.footF[0]=out.footF[1]=out.footS[0]=out.footS[1]=out.footLift[0]=out.footLift[1]=0;
     out.eyeYaw=null;
   };
@@ -145,14 +145,16 @@ export function createSeated(T,root){
     /** Before the pose is built. `still` (reduced motion) leaves only the breathing. */
     plan(life,dogs,x,y,heading,still){
       const kind=life&&life.seat&&SEATED[life.id];
-      if(!kind||still||life.pause||!(life.weight>0)||!Number.isFinite(life.t)){cycle=-1;zero();return out;}
+      if(!kind||still||!(life.weight>0)||!Number.isFinite(life.t)){cycle=-1;zero();return out;}
       const t=life.t;
       const back=life.remoteReturn==null?1:1-ease(life.remoteReturn/.6);
-      const g=ease(life.weight)*back;
-      if(scene!==life.id){scene=life.id;cycle=-1;settled=life.companion?0:1;last=t;}
+      if(scene!==life.id){scene=life.id;cycle=-1;broke=life.pause?1:0;settled=life.companion?0:1;last=t;}
       seatedPose(life.id,t,out);
       // A dog on his lap needs level thighs: he sits square while she is there.
       const dt=Math.max(0,Math.min(.1,t-last));last=t;
+      // A break from the desk: let go of the posture, not drop it in one frame.
+      broke=Math.max(0,Math.min(1,broke+(life.pause?dt:-dt)/.8));
+      const g=ease(life.weight)*back*(1-ease(broke));
       settled=Math.max(0,Math.min(1,settled+(life.companion?-dt:dt)/1.2));
       posture(life.id,t,base);
       const b=ease(settled);
@@ -161,15 +163,17 @@ export function createSeated(T,root){
       for(let i=0;i<2;i++){
         // One reason to move the feet at a time.
         if(base.moving)out.footF[i]=out.footS[i]=out.footLift[i]=0;
-        out.footF[i]+=base.footF[i]*b;out.footS[i]+=base.footS[i]*b;
-        out.footLift[i]=Math.max(out.footLift[i],base.footLift[i]*b)+(settled>0&&settled<1&&life.companion?2.2*Math.sin(Math.PI*b):0);
+        const own=ease(settled*2-i);
+        out.footF[i]+=base.footF[i]*own;out.footS[i]+=base.footS[i]*own;
+        out.footLift[i]=Math.max(out.footLift[i],base.footLift[i]*own)+(settled>0&&settled<1&&life.companion?2.2*Math.sin(Math.PI*own):0);
       }
       out.on=true;out.hip*=g;out.leanX*=g;out.leanZ*=g;out.twist*=g;out.handK*=g;
       for(let i=0;i<2;i++){
-        // Back to where he stands up from, again off the floor while it goes.
-        const off=Math.min(1,Math.hypot(out.footF[i],out.footS[i])/2);
-        out.footLift[i]=out.footLift[i]*g+2.2*off*Math.sin(Math.PI*g);
-        out.footF[i]*=g;out.footS[i]*=g;
+        // Back to where he stands up from, off the floor while it goes, and never both at once:
+        // with no shoe on the floor the grounding pass takes him for floating and presses him down.
+        const mine=ease(g*2-i),off=Math.min(1,Math.hypot(out.footF[i],out.footS[i])/2);
+        out.footLift[i]=out.footLift[i]*mine+2.2*off*Math.sin(Math.PI*mine);
+        out.footF[i]*=mine;out.footS[i]*=mine;
       }
       glance(life.id,t,0,head);glance(life.id,t,EYE_LEAD,eyes);
       if(!head.k&&!eyes.k)cycle=-1;

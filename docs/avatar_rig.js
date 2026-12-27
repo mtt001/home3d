@@ -2596,7 +2596,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const lowestFoot=down<0?Math.min(height[0],height[1]):height[1-down]-(play?.underhand?0:gait.turnLift(1-down));
         // Keep the ankle joint 4.72 cm above the floor so the added sneaker
         // shells, whose soles sit below the ankle, make ground contact.
-        normalized.position.y += ANKLE_Y - lowestFoot;
+        // Seated with both shoes in the air (one step cut short by the next): nothing to stand on, leave his height.
+        if(!(sat?.on&&Math.min(...sat.footLift)>.05))normalized.position.y += ANKLE_Y - lowestFoot;
       }
     }
     if((flight||stairFeet.left.live||stairFeet.right.live)&&walkingNow&&normalized){
