@@ -1,3 +1,4 @@
+import {jawWeight,jawPoint,ballFaceX,ballSideZ,JAW_COS,JAW_SIN} from './dog_jaw.js';
 // Timings in seconds. Keep the navigation anchor fixed on a tight nesting turn.
 export const idleClips = {
   sniff:['sniff',2.6], lick:['stand',1.8],
@@ -76,12 +77,15 @@ export function standing(sara){
 // Sculpt ears share the skull mesh. Weight only the outer folds, in author cm.
 export function sculptFace(mesh,sara){
   const g=mesh.geometry=mesh.geometry.clone(),p=g.attributes.position;
-  const rest=p.array.slice(),folds=[],jaw=[],eyes=[],tongue=[];
+  const rest=p.array.slice(),folds=[],jaw=[],gripJaw=[],ballRim=[],eyes=[],tongue=[];
+  const lipStart=Number.isInteger(mesh.userData.mouthSample)?mesh.userData.mouthSample-83:-1;
   // Local centres in the two authored sculpts. Select the dark shells and
   // both glints by pigment too, leaving the surrounding markings untouched.
   const eyeY=sara?6.93:5.15,c=g.attributes.color;
   for(let i=0;i<rest.length;i+=3){
     const x=rest[i],y=rest[i+1],z=Math.abs(rest[i+2]);
+    // The replacement lip strip has its own jaw deformation.
+    if(lipStart>=0&&i/3>=lipStart&&i/3<lipStart+165)continue;
     if(c&&x>8&&x<12&&z>2.5&&z<6.1&&Math.abs(y-eyeY)<1.4){
       const r=c.getX(i/3),b=c.getZ(i/3);
       const glint=r>.95&&b>.86||Math.abs(r-.597)<.01&&Math.abs(b-.753)<.01;
@@ -90,11 +94,14 @@ export function sculptFace(mesh,sara){
     if(z>7&&x<8)folds.push([i,Math.min(1,(z-7)/3)]);
     if(x>13&&y<1&&c&&c.getX(i/3)>.25&&c.getY(i/3)<c.getX(i/3)*.55&&c.getZ(i/3)>c.getY(i/3)*1.15)tongue.push([i,y<0?Math.min(1,(x-9)/5)*Math.min(1,-y/3):0]);
     if(x>9&&y<0)jaw.push([i,Math.min(1,(x-9)/5)*Math.min(1,-y/3)]);
+    const grip=jawWeight(x,y,sara);
+    if(grip>0)gripJaw.push([i,grip]);
+    if(x>13&&y>-5&&y<0&&z<4)ballRim.push(i);
   }
-  let last=0,open=0,lid=0,closed=0,shown=-1;
+  let last=0,open=0,lid=0,closed=0,shown=-1,held=0;
   // `shut` closes the mouth: the jaw comes up (asleep, or nose to the floor). `out` shows the tongue, warm
   // or just after play: short and soft, curving down inside the lower lip line. Otherwise it stays in.
-  return (ear,yawn,blink=0,shut=0,out=0)=>{
+  return (ear,yawn,blink=0,shut=0,out=0,grip=0)=>{
     if(lid!==blink){
       lid=blink;
       for(const [i,glint] of eyes){
@@ -104,15 +111,29 @@ export function sculptFace(mesh,sara){
       }
       p.needsUpdate=true;
     }
-    if(Math.abs(ear-last)+Math.abs(yawn-open)+Math.abs(shut-closed)+Math.abs(out-shown)<.012)return;
-    last=ear;open=yawn;closed=shut;shown=out;
+    if(Math.abs(ear-last)+Math.abs(yawn-open)+Math.abs(shut-closed)+Math.abs(out-shown)+Math.abs(grip-held)<.012)return;
+    last=ear;open=yawn;closed=shut;shown=out;held=grip;
     for(const [i,w] of folds){p.array[i]=rest[i]+ear*w*1.8;p.array[i+1]=rest[i+1]+ear*w;}
+    for(const i of ballRim){p.array[i]=rest[i];p.array[i+2]=rest[i+2];}
+    for(const [i] of gripJaw){p.array[i]=rest[i];p.array[i+1]=rest[i+1];}
     for(const [i,w] of jaw)p.array[i+1]=rest[i+1]-2*w*(yawn-.45*shut);
+    for(const [i,w] of gripJaw){
+      if(!grip)break;
+      const x=rest[i],y=p.array[i+1];
+      const [nx,ny]=jawPoint(x,y,w*grip,JAW_COS,JAW_SIN);
+      const limit=rest[i+1]<-3.5?ballFaceX(ny,p.array[i+2]):Infinity;
+      p.array[i]=nx+Math.min(0,limit-nx)*grip;p.array[i+1]=ny;
+    }
     for(const [i,w] of tongue){
       const t=out*(1-shut),x=Math.min(rest[i],17.4),curve=.6+1.6*(Math.max(0,x-14.5)/3)**2;
       p.array[i]=11.5+(x-11.5)*t;
       p.array[i+1]=(sara?.1:-1.6)*(1-t)+(rest[i+1]-2*w*yawn-curve)*t;
       p.array[i+2]=rest[i+2]*(.2+.7*t);
+    }
+    for(const i of ballRim)if(grip){
+      const y=p.array[i+1],limit=ballFaceX(y,p.array[i+2]);
+      if(y< -1&&p.array[i]>limit)p.array[i]+=(limit-p.array[i])*grip;
+      p.array[i+2]=ballSideZ(p.array[i],y,rest[i+2],grip);
     }
     p.needsUpdate=true;
   };

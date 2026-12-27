@@ -336,10 +336,10 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // A lightweight, rig-local fetch anchor sits just beyond the front lip.
   const fetchSocket=new THREE.Object3D(); fetchSocket.name='fetchSocket';
   fetchSocket.position.set(length*.228,-h*.075,0); head.add(fetchSocket);
-  // A ball has volume in front of the muzzle. The mouth anchor remains
-  // inside the lips for hands and rope; this one locates the ball centre.
+  // The ball sits between the jaws, behind the nose tip. Rope and hand
+  // contacts retain the separate mouth anchor.
   const ballSocket=new THREE.Object3D();ballSocket.name='ballSocket';
-  ballSocket.position.set(length*(isSara?.312:.335),-h*.095,0);head.add(ballSocket);
+  ballSocket.position.set(length*(isSara?.237:.232),-h*(1.5/42),0);head.add(ballSocket);
   root.userData.ballSocket=ballSocket;
   // The upper fold overlaps the skull. A slim outer rim tapers toward the cheek.
   const earRings=[
@@ -681,7 +681,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   let shaking=0,shakeTurn=0;const shakeAt=lag=>shaking*(isSara?.93:1)*Math.sin(shakeTurn-lag);
   const workoutTilt=Motion.makeSpring(),workoutNod=Motion.makeSpring();
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
-  let headingSet=false,swinging=false,prevSpeed=0,accel=0,stopAge=-1,stopAmp=0,drive=0,breathPhase=isSara?2.1:0,poise=0,heed=1,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1;
+  let headingSet=false,swinging=false,prevSpeed=0,accel=0,stopAge=-1,stopAmp=0,drive=0,breathPhase=isSara?2.1:0,poise=0,heed=1,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1,gripTime=0;
   const footOffsets=legs.map(()=>0);
   const blinkRanges=[];
   {
@@ -1897,11 +1897,15 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(skin&&Math.abs(neck-skin.at)>(neck?.01:0)){bendNeck(skin.geometry,neck);skin.at=neck;}
     // Warm after a real run or a game of fetch or tug (not an ordinary trot): the tongue shows for a while.
     const playing=speed>95&&moving||pose.playMood==='fetch'||pose.playMood==='carry'||pose.tug>0;
+    const gripTarget=clamp(pose.ballGrip??(pose.playMood==='carry'?1:0),0,1);
+    gripTime=clamp(gripTime+clamp(gripTarget-gripTime,-dt/.15,dt/.15),0,1);
+    const grip=gripTime*gripTime*(3-2*gripTime);
+    root.userData.ballGrip=grip;
     warm=clamp(warm+dt*(playing?.4:-.06),0,1);
     const shut=lick||pant?0:Math.max(curl,doze,Math.min(1,sniffAmt*2),state==='eat'?1:0,state==='down'&&!pose.playMood?folded:0);
     const tongue=Math.max(smoothstep(.3,.7,warm),pant,yawnAmt*.8,lick)*(1-shut);
     root.userData.tongue=tongue;
-    head.userData.flex?.(earFold,Math.max(yawnAmt,pant*(.12+.45*huff),tongue*.16),Math.max(curl,doze,shaking,Math.sin(blink*Math.PI/.18)),shut,tongue);
+    head.userData.flex?.(earFold,grip?0:Math.max(yawnAmt,pant*(.12+.45*huff),tongue*.16),Math.max(curl,doze,shaking,Math.sin(blink*Math.PI/.18)),grip?0:shut,grip?0:tongue,grip);
     root.userData.furStep?.(dt,pose);
     if(dt>0) {
       const twitch=curl*Math.pow(Math.max(0,Math.sin(elapsed*.79+seed)),110);

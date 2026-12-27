@@ -2,26 +2,50 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {dog} from '../tools/dog_fine_fixture.mjs';
 import {nesting} from './dog_naturals.js';
+import {BALL_RADIUS} from './dog_jaw.js';
 
 const dt=1/60,skip=!process.env.HOME3D_THREE_MODULE&&'Set HOME3D_THREE_MODULE';
 const ids=['狗-1','狗-2'];
 
-test('ball touches the lip without cutting into the muzzle',{skip},async()=>{
+test('carried ball sits behind the nose and touches both lips',{skip},async()=>{
   for(const id of ids){
     const d=await dog(id),{T,root}=d;
-    for(let i=0;i<120;i++)d.update(dt,{state:'stand',playMood:'carry',x:0,y:0,heading:0});
+    for(let i=0;i<120;i++)d.update(dt,{state:'stand',ballGrip:1,x:0,y:0,heading:0});
     root.updateMatrixWorld(true);
     const socket=root.userData.ballSocket||root.userData.fetchSocket;
     const mesh=root.getObjectByName('sculpt-head').children[0];
     const center=mesh.worldToLocal(socket.getWorldPosition(new T.Vector3()));
-    const g=mesh.geometry,p=g.attributes.position,ix=g.index;
-    const tri=new T.Triangle(),q=new T.Vector3();let distance=Infinity;
-    for(let i=0;i<ix.count;i+=3){
-      tri.a.fromBufferAttribute(p,ix.getX(i));tri.b.fromBufferAttribute(p,ix.getX(i+1));tri.c.fromBufferAttribute(p,ix.getX(i+2));
-      tri.closestPointToPoint(center,q);distance=Math.min(distance,q.distanceTo(center));
+    const p=mesh.geometry.attributes.position,s=mesh.userData.mouthSample;
+    let nose=-Infinity;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i),dy=y-center.y;
+      if(y>.7&&Math.abs(z)<1.5)nose=Math.max(nose,x);
+      // The visible front of the ball is clear of the sculpt. The upper
+      // muzzle and lower lip can overlap its rim.
+      const r2=BALL_RADIUS**2-dy*dy-z*z;
+      if(r2>0&&dy<.5&&dy>-3.4)
+        assert.ok(x<=center.x+Math.sqrt(r2)+.3,id+' fur through ball front');
     }
-    assert.ok(distance>=3.4&&distance<=4.5,id+' nearest muzzle surface '+distance.toFixed(2)+' cm (ball radius 4.3)');
+    assert.ok(center.x<nose-1,id+' centre behind nose');
+    for(const i of [s-2,s]){
+      const lip=new T.Vector3().fromBufferAttribute(p,i),gap=lip.distanceTo(center)-BALL_RADIUS;
+      assert.ok(gap<.3,id+' lip gap '+gap.toFixed(2));
+    }
   }
+});
+
+test('jaw eases open and shut in 0.15 seconds and holds through pant and sound',{skip},async()=>{
+  const d=await dog(ids[0]),{root}=d;
+  const step=extra=>d.update(dt,{state:'stand',x:0,y:0,heading:0,...extra});
+  for(let i=0;i<9;i++){step({ballGrip:1,sound:true});assert.ok(Math.abs(root.userData.ballGrip-(i+1)/9)<.16);}
+  assert.equal(root.userData.ballGrip,1);
+  const mesh=root.getObjectByName('sculpt-head').children[0],p=mesh.geometry.attributes.position,s=mesh.userData.mouthSample;
+  const lip=new d.T.Vector3().fromBufferAttribute(p,s);
+  for(let i=0;i<9;i++)step({ballGrip:1,state:'walk',speed:150,x:i*2,sound:true});
+  assert.equal(root.userData.ballGrip,1);
+  assert.ok(lip.distanceTo(new d.T.Vector3().fromBufferAttribute(p,s))<.01,'pant and sound preserve the grip');
+  for(let i=0;i<10;i++)step({ballGrip:0,tug:1});
+  assert.equal(root.userData.ballGrip,0);
 });
 
 test('the lower lip rolls into the chin',{skip},async()=>{

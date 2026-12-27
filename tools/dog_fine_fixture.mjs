@@ -10,9 +10,14 @@ export async function dog(id){
   const file=readFileSync(new URL(`../docs/assets/dogs/${id==='狗-1'?'maji':'sara'}-sculpt-v5.glb`,import.meta.url));
   const gltf=await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),'');
   const {refineFace}=await import('../docs/dog_fur_shape.js');
-  const head=gltf.scene.getObjectByName('head');
-  if(head?.isMesh&&head.geometry.attributes.color&&head.geometry.attributes.uv)refineFace(T,head,id==='狗-2');
   root.userData.mountSculpt(gltf,looks);
+  // Browser mounting refines the mounted mesh and binds its expression
+  // callbacks there. Reproduce that order in the headless fixture.
+  const head=root.getObjectByName('sculpt-head').children[0];
+  refineFace(T,head,id==='狗-2');
+  const {sculptFace}=await import('../docs/dog_naturals.js');
+  const {bindFaceExpression}=await import('../docs/dog_fur_shape.js');
+  root.getObjectByName('head').userData.flex=bindFaceExpression(head,sculptFace(head,id==='狗-2'),root.getObjectByName('head'));
   const legs=NAMES.map(n=>{
     const hip=root.getObjectByName(n+'-hip'),mesh=hip.getObjectByName('sculpt-'+hip.name).children[0];
     const p=mesh.geometry.attributes.position.array;let low=Infinity;

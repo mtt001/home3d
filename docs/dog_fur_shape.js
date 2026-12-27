@@ -1,3 +1,4 @@
+import {ballFaceX,ballSideZ} from './dog_jaw.js';
 // Shape the loaded sculpt in author centimetres. Keep the rig pivots and the
 // cached source untouched. The same deformation is applied to skin and coat.
 export function refineFace(T,mesh,sara){
@@ -223,14 +224,28 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
   }
   mesh.userData.mouthSample=mouthStart+16*5+3;
   const mouthRest=arrays.position.slice(mouthStart*3,base*3);
+  const mouthNormal=arrays.normal.slice(mouthStart*3,base*3),mouthColor=arrays.color.slice(mouthStart*3,base*3);
+  // Open the lip strip into the inside of the mouth and the rounded chin.
+  // The corners stay at the cheek while the lower lip follows the jaw.
+  const chin=[];
+  for(let j=0;j<=32;j++)for(let k=0;k<5;k++){
+    const t=j/16-1,a=Math.abs(t),x=16.55-4.15*a*a,y=(sara?.40:-1.18)+.82*a*a;
+    const spread=Math.sqrt(Math.max(0,1-a*a));
+    const xx=k===0?x-1.45:k===1?x:x+([15.4,14.2,11.8][k-2]-x)*spread;
+    const yy=k===0?y+1.35:k===1?y:y+([-4.2,-5.4,-4.7][k-2]-y)*spread;
+    const n=new T.Vector3(k<2?.85:k===4?-.2:.7,k<2?.08:-.6,t*.45).normalize();
+    const col=[[.18,.09,.065],[.058,.026,.020],[.10,.037,.029],[.22,.12,.08],[.78,.69,.56]][k];
+    chin.push([xx,yy,3*t,...n.toArray(),...col]);
+  }
   const easeShut=s=>{const t=Math.max(0,Math.min(1,(s-.55)/.45));return t*t*(3-2*t);};
-  let prevOpen=0,prevShut=0,prevOut=0;
-  mesh.userData.mouthFlex=(open=0,shut=0,out=0)=>{
-    if(open===prevOpen&&shut===prevShut&&out===prevOut)return;
-    prevOpen=open;prevShut=shut;prevOut=out;
-    if(!open&&!shut&&!out&&!mesh.userData.mouthActive)return;
-    mesh.userData.mouthActive=!!(open||shut||out);
-    const pos=mesh.geometry.attributes.position;
+  let prevOpen=0,prevShut=0,prevOut=0,prevGrip=0;
+  mesh.userData.mouthFlex=(open=0,shut=0,out=0,grip=0)=>{
+    if(open===prevOpen&&shut===prevShut&&out===prevOut&&grip===prevGrip)return;
+    const paint=!!(grip||prevGrip);
+    prevOpen=open;prevShut=shut;prevOut=out;prevGrip=grip;
+    if(!open&&!shut&&!out&&!grip&&!mesh.userData.mouthActive)return;
+    mesh.userData.mouthActive=!!(open||shut||out||grip);
+    const pos=mesh.geometry.attributes.position,norm=mesh.geometry.attributes.normal,col=mesh.geometry.attributes.color;
     const tuck=easeShut(shut), bite=Math.max(0,Math.min(1,(open-.8)/.85));
     for(let j=0;j<33;j++)for(let k=0;k<5;k++){
       const i=mouthStart+j*5+k, r=(j*5+k)*3;
@@ -238,9 +253,17 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
       const pant=out*(1-bite);
       const x=mouthRest[r]+mid*(bite*(.30*lower-.9*(1-lower))+.30*pant*lower);
       const y=mouthRest[r+1]+lower*(.32*shut-1.35*open)+(sara?.38:0)*bite*mid*lower;
-      pos.setXYZ(i,x*(1-tuck)+10*tuck,y*(1-tuck),mouthRest[r+2]*(1-tuck));
+      const z=mouthRest[r+2]*(1-tuck),x2=x*(1-tuck)+10*tuck,y2=y*(1-tuck);
+      const target=chin[j*5+k],mix=(a,b)=>a+(b-a)*grip;
+      let px=mix(x2,target[0]);const py=mix(y2,target[1]),pz=mix(z,target[2]);
+      if(k>=2&&py< -1)px+=Math.min(0,ballFaceX(py,pz)-px)*grip;
+      pos.setXYZ(i,px,py,k>=2?ballSideZ(px,py,pz,grip):pz);
+      if(paint){
+        norm.setXYZ(i,mix(mouthNormal[r],target[3]),mix(mouthNormal[r+1],target[4]),mix(mouthNormal[r+2],target[5]));
+        col.setXYZ(i,mix(mouthColor[r],target[6]),mix(mouthColor[r+1],target[7]),mix(mouthColor[r+2],target[8]));
+      }
     }
-    pos.needsUpdate=true;
+    pos.needsUpdate=true;if(paint)norm.needsUpdate=col.needsUpdate=true;
   };
   for(let k=0;k<70&&browRoots.length;k++){
     const i=browRoots[Math.floor(rand()*browRoots.length)];
@@ -418,10 +441,10 @@ function addMoustache(T,g,sara,earRoots,muzzleFaces,browRoots,cheekFaces,browFac
 // Compose the authored expression with the indexed replacement surfaces.
 export function bindFaceExpression(mesh,flex,head){
   const mouthShade=mesh.userData.mouthShade={value:0};
-  return (ear=0,open=0,blink=0,shut=0,out=0)=>{
+  return (ear=0,open=0,blink=0,shut=0,out=0,grip=0)=>{
     mouthShade.value=shut;
-    flex(ear,open,mesh.userData.eyeFlex?0:blink,shut,out);
-    mesh.userData.mouthFlex?.(open,shut,out);
+    flex(ear,open,mesh.userData.eyeFlex?0:blink,shut,out,grip);
+    mesh.userData.mouthFlex?.(open,shut,out,grip);
     mesh.userData.eyeFlex?.(Math.max(blink,mesh.userData.sleepEye||0));
   };
 }

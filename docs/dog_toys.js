@@ -1,3 +1,4 @@
+import {BALL_RADIUS} from './dog_jaw.js';
 // Plan x/y, vertical h. cm, seconds. The rope is a damped end mass when loose.
 import * as Traits from './dog_traits.js';
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
@@ -15,7 +16,7 @@ export function obstacles({walls=[],active=[],openings=[]}){
   return boxes.map(b=>({...b,c:Math.cos(b.angle||0),s:Math.sin(b.angle||0)}));
 }
 export function advanceToy(p,boxes,dt){
-  const rope=p.kind==='rope',r=rope?4:3.4,bounce=rope?.21:.64;
+  const rope=p.kind==='rope',r=rope?4:BALL_RADIUS,bounce=rope?.21:.64;
   // Limit travel per substep to half a radius, even on a slow frame.
   const n=Math.max(1,Math.ceil(dt*Math.max(120,(Math.hypot(p.vx,p.vy,p.vh)+981*dt)*2/r)));
   const t=dt/n;
@@ -61,9 +62,9 @@ export function clearServe(boxes,owner,grip){
     const dx=grip.x-owner.x,dy=grip.y-owner.y;
     let lo=0,hi=1;
     for(const [at,step,min,max] of [
-      [x*b.c+y*b.s,dx*b.c+dy*b.s,-b.w/2-3.4,b.w/2+3.4],
-      [y*b.c-x*b.s,dy*b.c-dx*b.s,-b.d/2-3.4,b.d/2+3.4],
-      [133,grip.h-133,b.base-3.4,b.top+3.4]
+      [x*b.c+y*b.s,dx*b.c+dy*b.s,-b.w/2-BALL_RADIUS,b.w/2+BALL_RADIUS],
+      [y*b.c-x*b.s,dy*b.c-dx*b.s,-b.d/2-BALL_RADIUS,b.d/2+BALL_RADIUS],
+      [133,grip.h-133,b.base-BALL_RADIUS,b.top+BALL_RADIUS]
     ]){
       if(Math.abs(step)<1e-6){
         if(at<min||at>max){lo=2;break;}
@@ -91,7 +92,7 @@ function follow(p,q,dt,rate,speed){
 }
 export function game(brain,random=Math.random,cue=()=>{}){
   const boxes=obstacles(brain.toyGrid);
-  let phase='',age=0,time=0,next=0,carrier,stolen=false,force=0,last=85;
+  let phase='',age=0,time=0,next=0,carrier,grabAt=0,stolen=false,force=0,last=85;
   let flank,cast=null,delivery=null,missed=false,front=null;
   let careful,lastCareful=0;   // 莎拉 after this throw (dog_traits.js)
   let toy=null,looseEnd=null,won=false;
@@ -250,7 +251,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
       const winner=dogs.filter(d=>!hanging(d))
         .sort((a,b)=>dist(a,toy)-dist(b,toy))[0];
       if(!winner||dist(winner,toy)>38||toy.h>42||Math.hypot(toy.vx,toy.vy)>155)return;
-      carrier=winner.id;
+      carrier=winner.id;grabAt=time;
       for(const d of dogs){
         // A loser that pulled up on top of the winner steps off before it sits.
         // At tug the pair can hold the same heading for nine seconds.
@@ -292,7 +293,7 @@ export function game(brain,random=Math.random,cue=()=>{}){
         stolen=true;
         if(random()<Traits.personality?.(mate.id).play*.46){
           brain.playHold(carrier,angle(dog,mate),'sit');
-          carrier=mate.id;cue(carrier,'squeak');enter('keep');
+          carrier=mate.id;grabAt=time;cue(carrier,'squeak');enter('keep');
         }
       }
       if(phase==='return'&&dist(dog,owner)<57){
@@ -307,7 +308,11 @@ export function game(brain,random=Math.random,cue=()=>{}){
       }
     }
     const anchor=mouth(carrier,toy?.kind);
-    if(anchor)follow(toy,anchor,dt,32,340);
+    if(anchor){
+      // Once picked up, the ball stays in the jaws even on a fast trot.
+      if(!rope&&time-grabAt>=.18)copyPoint(toy,anchor);
+      else follow(toy,anchor,dt,32,340);
+    }
   }
   function drop(owner){
     // Releasing the rope and losing a catch are both physical actions.
@@ -330,7 +335,8 @@ export function game(brain,random=Math.random,cue=()=>{}){
       return phase==='drop'?clamp((1.8-age)/.35,0,1):1;
     },
     get looseEnd(){return looseEnd;},get phase(){return phase;},get toy(){return toy;},
-    get carrier(){return carrier;},get careful(){return careful;},get force(){return force;},get fetched(){return won;}};
+    get carrier(){return carrier;},get ballGrip(){return !!carrier&&toy?.kind==='ball'&&!delivery?.taken&&['return','receive','keep'].includes(phase);},
+    get careful(){return careful;},get force(){return force;},get fetched(){return won;}};
 }
 
 // The view maps these plan-space targets to the same local wrist solver
