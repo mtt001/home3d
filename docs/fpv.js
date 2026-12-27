@@ -2,7 +2,7 @@ import {withTree} from './christmas_tree.js';
 import {openingShot} from './opening_shot.js';
 import {withRoomPieces} from './rooms_floor.js';
 import {TURN_SPEED} from './avatar_pivot.js';
-import {travelSpeed,transitions,seatApproach} from './life_transition.js';
+import {travelSpeed,transitions,seatApproachSteps,advanceSeatSearch} from './life_transition.js';
 import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt,looking} from './owner_life.js';
 import {setMealSet} from './kitchen_static.js';
@@ -26,7 +26,6 @@ import { createHomeDogJourney, dogCamera, indoorDepartureTargets } from './home_
 import { createNav } from './fpv_nav.js';
 import { createInput } from './fpv_input.js';
 import { findPath } from './fpv_path.js';
-import { findSeatPath } from './fpv_approach.js';
 import { createEvents } from './fpv_events.js';
 import { createDogGuide } from './dog_guide.js';
 import { planGuide } from './dog_guide_path.js';
@@ -157,6 +156,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   let driveX=0,driveY=0,travelled=0,routeSpeed=0;
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
   let route = [], guidePath = [], autoSeat = null, seatTurn = 0, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkBob = 0, footAudio = null, footOn = false;
+  let seatSearch = null;
   const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const reducedMotion={get matches(){return systemMotion.matches||host.hasAttribute('data-reduce');}};
   const mobileStageStyle = document.createElement('style');
@@ -227,7 +227,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     return inside;
   };
   const roomAt = (x, y) => rooms.find(room => inRoom(x, y, room))?.name?.replace(/[（(].*$/, '') || '室內';
-  function cancelMapNavigation() { stops.clear(); miniMap?.setStops?.([]); autoNavigate = null; clearTimeout(arrivalTimer); arrivalTimer = 0; arrivalName = ''; mapTarget = ''; hud?.setTarget?.(''); }
+  function cancelMapNavigation() { seatSearch=null; stops.clear(); miniMap?.setStops?.([]); autoNavigate = null; clearTimeout(arrivalTimer); arrivalTimer = 0; arrivalName = ''; mapTarget = ''; hud?.setTarget?.(''); }
   let tapNote = 0;
   function tapScene(x, y) {
     if (cardboard?.isActive()) return;
@@ -584,16 +584,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   function approachSeat(item){
     if(!point||!transitions)return false;
     nav.refresh();
-    const path=seatApproach(nav,point,item,M);
-    if(!path){
-      // Close enough to sit: he still turns his back to it first.
-      if(!events.avatarEnabled()||!avatar.root.visible)return false;
-      route=[];autoSeat=item;return true;
-    }
-    if(!path.length){events.showHint('這個座位目前走不到');return true;}
-    route=path;autoSeat=item;
-    const dest=path.at(-1);
-    showMarker(dest.x-cx,dest.y-cy,inRoom(dest.x,dest.y,tatami)?19.5:1.5);
+    if(!transitions)return false;
+    route=[];autoSeat=null;
+    seatSearch={item,steps:seatApproachSteps(nav,{...point},item,M)};
     return true;
   }
   events = createEvents({host, M, getFurniture, onSeatApproach:approachSeat, onLeashesToggle:enabled => { leashesEnabled = enabled; }, onAvatarToggle:enabled => { orbit.reset(); orbitBar.hidden=true; poseKey=''; gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { leashesEnabled = false; pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, getDogGuideId:() => guide.guidedDogId, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { cancelMapNavigation(); miniMap.setRoute?.([]); route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
@@ -1005,11 +998,6 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     }
     if (clickedSeat && Math.hypot(clickedSeat.x-point.x, clickedSeat.y-point.y) > 240) {
       if(approachSeat(clickedSeat))return;
-      const path = findSeatPath(nav, point, clickedSeat, M);
-      if (!path.length) { events.showHint('這個座位目前走不到'); return; }
-      route = path; autoSeat = clickedSeat;
-      const destination = path[path.length - 1];
-      showMarker(destination.x - cx, destination.y - cy, inRoom(destination.x, destination.y, tatami) ? 19.5 : 1.5);
       return;
     }
     let hit = null;
@@ -1194,6 +1182,22 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     washPin?.();
     if (!active) { house.tick(0); updateDisplayAvatar(dt); return; }
     const {forward, right, turn, elevation} = input.read();
+    if(seatSearch){
+      if(Math.hypot(forward,right)||turn||elevation)seatSearch=null;
+      else{
+        const {item,steps}=seatSearch,result=advanceSeatSearch(steps);
+        if(result.done){
+          seatSearch=null;
+          const path=result.value;
+          if(!path?.length)events.showHint('這個座位目前走不到');
+          else{
+            route=path;autoSeat=item;
+            const dest=path.at(-1);
+            showMarker(dest.x-cx,dest.y-cy,inRoom(dest.x,dest.y,tatami)?19.5:1.5);
+          }
+        }
+      }
+    }
     if ((turn || elevation) && !exercise.rising && workout.phase!=='on') {
       yaw += turn * Math.max(0, dt) * 1.7;
       mode2EyeOffset = clamp(mode2EyeOffset + elevation * Math.max(0, dt) * 105, -85, 100);
