@@ -1,3 +1,4 @@
+import {BALL_RADIUS} from './dog_jaw.js';
 import * as ToyCamera from './dog_toy_camera.js';
 import * as Toys from './dog_toys.js';
 
@@ -19,8 +20,8 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
   const cue=(id,action)=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action}}));
   function build(){
     const group=new T.Group(),rope=new T.Group(),lime=new T.MeshStandardMaterial({color:0xc9e934});
-    const ball=new T.Mesh(new T.SphereGeometry(3.4,16,12),lime);
-    const seam=new T.Mesh(new T.TorusGeometry(3.39,.11,5,32),new T.MeshBasicMaterial({color:0xfffee8}));
+    const ball=new T.Mesh(new T.SphereGeometry(BALL_RADIUS,16,12),lime);
+    const seam=new T.Mesh(new T.TorusGeometry(BALL_RADIUS-.01,.11,5,32),new T.MeshBasicMaterial({color:0xfffee8}));
     seam.rotation.x=.7;ball.add(seam);
     const bands=[0xe76142,0xffdda4].map(color=>new T.MeshStandardMaterial({color}));
     const cord=new T.CylinderGeometry(1.35,1.35,1,8),knot=new T.SphereGeometry(3.7,10,8);
@@ -33,13 +34,13 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
     o.getWorldPosition(v);
     return {x:v.x+cx,y:v.z+cy,h:v.y};
   };
-  const mouth=id=>plan(groups.get(id)?.userData.fetchSocket);
+  const mouth=(id,kind)=>plan(kind==='ball'?groups.get(id)?.userData.ballSocket:groups.get(id)?.userData.fetchSocket);
   function hand(p,ball=false){
     if(fpv.toyReady&&fpv.playHand){
       // Same finger contact as the directed fetch in dog_play. The palm
       // bone origin itself lies back at the wrist.
       fpv.playHand.localToWorld(v.set(0,.24,0));
-      return {x:v.x+cx,y:v.z+cy,h:v.y+(ball?5.5:0)};
+      return {x:v.x+cx,y:v.z+cy,h:v.y+(ball?BALL_RADIUS+1.2:0)};
     }
     const root=fpv.avatarRoot;
     if(root?.visible){
@@ -138,7 +139,7 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
     if(ball.visible){
       ball.scale.setScalar(fade);
       ball.position.set(toy.x-cx,toy.h,toy.y-cy);
-      if(!carrier){ball.rotation.z-=toy.vx*dt/3.4;ball.rotation.x+=toy.vy*dt/3.4;}
+      if(!carrier){ball.rotation.z-=toy.vx*dt/BALL_RADIUS;ball.rotation.x+=toy.vy*dt/BALL_RADIUS;}
       return;
     }
     const start=game.looseEnd??grip;
@@ -155,5 +156,6 @@ export function install({T,host,scene,groups,cx,cy,fpv,context}){
     for(let i=12;i<14;i++)rope.children[i].scale.setScalar(fade);
     at(0,rope.children[12].position);at(1,rope.children[13].position);
   }
-  return {tick,pose:id=>game?.carrier===id&&game.phase==='tug'?{tug:.45+game.force/48}:null};
+  return {tick,pose:id=>game?.carrier!==id?null:game.phase==='tug'?{tug:.45+game.force/48}:
+    game.ballGrip?{ballGrip:1}:null};
 }

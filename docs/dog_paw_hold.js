@@ -4,11 +4,14 @@
 
 const STEP=.22, FIRST=.2, DONE=1.18, SETTLED=8, REHOLD=.85, LIFT=2.5, MOST=16;   // s, s, s, cm/s, cm, cm
 
-export function makePawHold(THREE, root, legs, {width, length, lowest}) {
+export function makePawHold(THREE, root, legs, {width, length, lowest, sara=false}) {
   const v=()=>new THREE.Vector3(), turn=new THREE.Quaternion(), still=new THREE.Quaternion(), unit=v(), a=v(), b=v(), q=v(), point=v();
   const paws=legs.map((leg,i)=>({leg,i,off:v(),pin:v(),held:false,at:-1,live:v(),was:v(),speed:0,lift:LIFT,sole:null,
     saved:false,p:v(),r:new THREE.Euler(),s:v()}));
   const last={x:null,y:0,z:0,posture:null,key:null,sofa:false,still:false,age:0};
+  let fine=null;
+  const inverse=new THREE.Matrix4();
+  let solePaths=null,soleEnds=[];
 
   // The sole: the lowest points of the sculpted leg as they are now bent, else the nominal pad.
   function pad(paw,out){
@@ -18,13 +21,34 @@ export function makePawHold(THREE, root, legs, {width, length, lowest}) {
       for(let j=1;j<rest.length;j+=3)low=Math.min(low,rest[j]);
       const ids=[];for(let j=1;j<rest.length;j+=3)if(rest[j]<low+1.2)ids.push(j-1);
       const mesh=leg.hip.getObjectByName('sculpt-'+leg.hip.name)?.children[0];
-      if(mesh)paw.sole={ids,mesh};
+      if(mesh)paw.sole={ids,mesh,center:v(),version:-1};
     }
     if(!paw.sole)return out.set(width*(leg.front?.045:-.023),-length,0).applyMatrix4(leg.hip.matrixWorld);
-    const {ids,mesh}=paw.sole,at=mesh.geometry.attributes.position.array;
-    out.set(0,0,0);
-    for(const j of ids){out.x+=at[j];out.y+=at[j+1];out.z+=at[j+2];}
-    return out.divideScalar(ids.length).applyMatrix4(mesh.matrixWorld);
+    const sole=paw.sole,{ids,mesh,center}=sole,position=mesh.geometry.attributes.position;
+    if(sole.position!==position||sole.version!==position.version){
+      const at=position.array;center.set(0,0,0);
+      for(const j of ids){center.x+=at[j];center.y+=at[j+1];center.z+=at[j+2];}
+      center.divideScalar(ids.length);sole.version=position.version;sole.position=position;
+    }
+    return out.copy(center).applyMatrix4(mesh.matrixWorld);
+  }
+
+  function soleMatrices(){
+    for(const p of paws)if(!p.sole)pad(p,p.live);
+    let changed=!solePaths;
+    for(let i=0;i<4;i++)if((paws[i].sole?.mesh||paws[i].leg.hip)!==soleEnds[i])changed=true;
+    if(changed){
+      const ends=paws.map(p=>p.sole?.mesh||p.leg.hip);
+      const seen=new Set(),path=[];
+      for(let node of ends){
+        const branch=[];
+        while(node&&node!==root&&!seen.has(node)){branch.push(node);node=node.parent;}
+        for(const n of branch.reverse()){seen.add(n);path.push(n);}
+      }
+      solePaths=path;soleEnds=ends;
+    }
+    root.updateWorldMatrix(true,false);
+    for(const node of solePaths)node.updateWorldMatrix(false,false);
   }
 
   // Give back the leg as it was posed.
@@ -45,6 +69,80 @@ export function makePawHold(THREE, root, legs, {width, length, lowest}) {
     hip.updateWorldMatrix(false,true);
   }
 
+  // Bow/seat transfers and the tight nest turn need shorter steps than the
+  // ordinary posture hold. Pin each sole in world space, then move it above
+  // the floor. The pose below this correction is restored next frame.
+  function fineSteps(dt,mode){
+    if(fine?.mode!==mode)fine=null;
+    if(!fine){
+      fine={mode,age:0,active:-1,feet:paws.map(p=>({pin:p.was.clone(),from:v(),to:v(),prev:p.was.clone(),t:-1}))};
+    }
+    fine.age+=dt;
+    // Only the sole matrices are needed here. Updating the whole dog also
+    // walks the coat, eyes and hidden fallback meshes.
+    soleMatrices();
+    for(const p of paws){
+      pad(p,p.live);p.held=false;p.off.set(0,0,0);
+    }
+    if(mode==='seat'&&fine.active<0){
+      let next=-1,far=2.4;
+      for(const p of paws){
+        const f=fine.feet[p.i],d=Math.hypot(p.live.x-f.pin.x,p.live.z-f.pin.z);
+        if(d>far){far=d;next=p.i;}
+      }
+      if(next>=0){
+        const f=fine.feet[next],p=paws[next];
+        f.from.copy(f.pin);f.to.copy(p.live);
+        // Lead the moving pose a little, but keep the landing on the floor.
+        const lead=point.copy(p.live).sub(f.prev).multiplyScalar(.05/Math.max(dt,1e-4)).clampLength(0,2);
+        f.to.x+=lead.x;f.to.z+=lead.z;f.to.y=f.pin.y;
+        fine.active=next;fine.t=0;
+      }
+    }
+    for(const p of paws){
+      const f=fine.feet[p.i],hip=p.leg.hip;
+      // In a tight turn each foot needs its own short step. Waiting for
+      // the opposite foot can pull a planted leg across the centre line.
+      if(mode==='nest'&&f.t<0&&Math.hypot(p.live.x-f.pin.x,p.live.z-f.pin.z)>2.2){
+        f.from.copy(f.pin);f.to.copy(p.live);
+        const lead=point.copy(p.live).sub(f.prev).multiplyScalar(.035/Math.max(dt,1e-4)).clampLength(0,1.5);
+        f.to.x+=lead.x;f.to.z+=lead.z;f.to.y=f.pin.y;f.t=0;
+      }
+      f.prev.copy(p.live);
+      point.copy(f.pin);
+      if(mode==='nest'&&f.t>=0){
+        const t=Math.min(1,(f.t+dt)/.12),u=t*t*(3-2*t);
+        point.copy(f.from).lerp(f.to,u);point.y+=2.8*Math.sin(Math.PI*t);
+        f.t+=dt;
+        if(t>=1){f.pin.copy(f.to);f.t=-1;}
+      }else if(mode==='seat'&&fine.active===p.i){
+        const t=Math.min(1,(fine.t+dt)/.16),u=t*t*(3-2*t);
+        point.copy(f.from).lerp(f.to,u);point.y+=2.8*Math.sin(Math.PI*t);
+        fine.t+=dt;
+        if(t>=1){f.pin.copy(f.to);fine.active=-1;}
+      }
+      const shift=p.live.distanceToSquared(point);
+      if(shift>.0001){
+        p.p.copy(hip.position);p.r.copy(hip.rotation);p.s.copy(hip.scale);p.saved=true;
+        if(shift<6.25){
+          // A short correction in the joint's parent frame needs no joint
+          // solve. The renderer updates the matrices before drawing.
+          inverse.copy(hip.parent.matrixWorld).invert();
+          a.copy(p.live).applyMatrix4(inverse);
+          b.copy(point).applyMatrix4(inverse);
+          hip.position.add(b.sub(a));p.was.copy(point);
+          continue;
+        }
+        reach(p,point);
+        pad(p,a);
+        // Correct the small remainder of the joint solve in its parent space.
+        b.copy(point);hip.parent.worldToLocal(b);hip.parent.worldToLocal(a);
+        hip.position.add(b.sub(a));hip.updateWorldMatrix(false,true);
+      }
+      pad(p,p.was);
+    }
+  }
+
   return {
     // Before posing: give back the legs as they were posed last frame.
     restore(){
@@ -59,6 +157,8 @@ export function makePawHold(THREE, root, legs, {width, length, lowest}) {
         (!pose.activity||pose.activity==='nest')&&!pose.jump&&!pose.airborne&&!pose.steps&&!pose.feet&&!pose.calledDrop&&
         !pose.tug&&pose.wake==null&&!pose.standImmediate&&!(y>1&&!pose.sofa&&!pose.surface);
       const posture=state==='rest'?'down':state==='idle'?'stand':state;
+      const bowSeat=(posture==='sit'&&last.posture==='stretch')||(posture==='stretch'&&last.posture==='sit');
+      const nestTurn=sara&&pose.activity==='nest'&&pose.actionTime<6.4;
       const listed=posture==='down'||posture==='sit'||posture==='stand';
       const key=listed?`${posture}/${pose.sofa||''}/${pose.activity||''}`:null;
       // Only once the dog is free of the nest clip. Sitting down from standing stays as posed: holding made it worse.
@@ -70,7 +170,14 @@ export function makePawHold(THREE, root, legs, {width, length, lowest}) {
       if(changed){last.age=0;}else if(dt>0)last.age+=dt;
       last.still=still;last.key=key;last.posture=posture;last.sofa=!!pose.sofa;
 
-      root.updateWorldMatrix(true,true);
+      if(cut||pose.jump||pose.airborne||pose.sofa||pose.speed>=3)fine=null;
+      if((bowSeat&&still)||nestTurn||fine?.mode==='seat'&&fine.age<2.2&&still){
+        fineSteps(dt,nestTurn?'nest':'seat');
+        return;
+      }
+      fine=null;
+
+      soleMatrices();
       for(const paw of paws){
         b.copy(paw.live);pad(paw,paw.live);
         paw.speed=dt>0?b.distanceTo(paw.live)/dt:0;
