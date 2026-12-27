@@ -104,7 +104,9 @@ test('activity, weather and season choose clothes without overriding a pick',()=
   assert.equal(autoOutfit({ms,scene:'balcony',temp:15}),'jacket');
   assert.equal(autoOutfit({ms,scene:'balcony',temp:16}),'day');
   assert.equal(autoOutfit({ms,outdoors:true}),'jacket');
-  assert.equal(autoOutfit({ms:Date.UTC(2026,11,10,4)}),'christmas');
+  assert.equal(autoOutfit({ms:Date.UTC(2026,11,25,4)}),'christmas');
+  assert.equal(autoOutfit({ms:Date.UTC(2026,11,10,4)}),'day');
+  assert.equal(autoOutfit({ms:Date.UTC(2026,11,27,4)}),'day');
   const c=createOutfitChoice(()=>({getItem:()=>null,setItem(){}}));
   for(const id of ['home','jacket','apron','christmas','sleep','sport']){
     c.pick(id);assert.equal(c.wanted({ms,scene:'cook'}),id);

@@ -10,7 +10,8 @@ export function autoOutfit({ms=Date.now(),exercising=false,scene=null,outdoors=f
   if(hour>=PYJAMAS_FROM||hour<PYJAMAS_UNTIL||scene==='sleep')return 'sleep';
   if(['cook','wash','feed','bowls','brew'].includes(scene))return 'apron';
   if(outdoors||scene==='walk'||scene==='balcony'&&Number.isFinite(temp)&&temp<16)return 'jacket';
-  if(date.getUTCMonth()===11)return 'christmas';
+  // Three days only: the rest of December he keeps the shirt the owner chose for him.
+  if(date.getUTCMonth()===11&&date.getUTCDate()>=24&&date.getUTCDate()<=26)return 'christmas';
   return scene==='home'?'home':'day';
 }
 
