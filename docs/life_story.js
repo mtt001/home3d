@@ -86,8 +86,8 @@ export function targets(id, time) {
     ];
   }
   if (id === 'wake') {
-    const stretch = pulse(time, 3.1, 7.8, 2);
-    return [-1, 1].map((s) => mix([s * 10, 18, 68], [s * 39, 7, 139], stretch));
+    // Rest on the thighs until morningGreeting takes each hand to a dog.
+    return [-1, 1].map(s => [s * 14, 12, 68]);
   }
   if (id === 'fridge') {
     const {x, z} = FRIDGE_STAND;
