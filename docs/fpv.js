@@ -1189,7 +1189,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         if(result.done){
           seatSearch=null;
           const path=result.value;
-          if(!path?.length)events.showHint('這個座位目前走不到');
+          if(path===null){
+            // Turn in place inside the seat radius. In first person there is
+            // no drawn body to turn.
+            if(events.avatarEnabled()&&avatar.root.visible)autoSeat=item;
+            else events.sit(item);
+          }
+          else if(!path.length)events.showHint('主人走不到這個座位，請先移開障礙物');
           else{
             route=path;autoSeat=item;
             const dest=path.at(-1);
@@ -1487,11 +1493,17 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       avatar.setOutfit?.(wantedOutfit,outfitSafe&&clothing.ready,outfitActivity);
       avatarState = avatar.update({freeWalk:!guide.isGuiding&&!autoNavigate,automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:ownerTurn&&!playActor?.gesture?.bend?null:playActor?.gesture?.smoothArms&&(playActor.gesture.reaches.length||playActor.gesture.lean)?playActor.gesture:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
       if(!seated)playActor?.gesture?.groundTurn?.();
-      playActor?.gesture?.smoothArms?.(dt,walking&&!playActor.gesture.reaches.length&&!playActor.gesture.lean);
+      if(!life.active&&!rising&&!seated)
+        playActor?.gesture?.smoothArms?.(dt,walking&&!playActor.gesture.reaches.length&&!playActor.gesture.lean);
       if(returningArms){
-        returningArms.smoothArms(dt,walking);
-        armReturn-=dt;
-        if(armReturn<=0)returningArms=null;
+        // A new action owns the arms immediately, including during its
+        // preparation. Never retain a window reach across that handoff.
+        if(life.active||playActor||walking||rising||seated||events.isCrouched())returningArms=null;
+        else {
+          returningArms.smoothArms(dt,false);
+          armReturn-=dt;
+          if(armReturn<=0)returningArms=null;
+        }
       }
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
@@ -1813,6 +1825,12 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     sitAt(item){
       if(!active||!point||!isSeatFurniture(item))return false;
       life.cancel();events.manual();stopWorkout();cancelMapNavigation();route=[];autoSeat=null;
+      const seat=seatPose(item,0,0,point);
+      if(seat&&Math.hypot(point.x-seat.x,point.y-seat.y)<=72){
+        if(events.avatarEnabled()&&avatar.root.visible)autoSeat=item;
+        else events.sit(item);
+        return true;
+      }
       if(approachSeat(item))return true;
       return false;
     },
