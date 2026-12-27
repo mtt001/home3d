@@ -137,7 +137,7 @@ export function makeWardrobe(root){
     for(let r=14;r<=24;r++){
       const u=(r-14)/10;
       resize(s,r,full*.98+(arm*(kind==='christmas'?1.42:1.24)-full*.98)*u);
-      each(r,i=>paint(s,i,kind==='christmas'&&r>=16&&r<=19&&r%2===0?rgb(look.band):top,kind==='christmas'&&r>=22?(.84+.12*Math.cos(i%18*Math.PI/3)): .97+.03*Math.sin(3*i+r)));region(s,r,1);
+      each(r,i=>paint(s,i,top,kind==='christmas'&&r>=22?(.84+.12*Math.cos(i%18*Math.PI/3)): .97+.03*Math.sin(3*i+r)));region(s,r,1);
     }
     resize(s,25,arm*1.2);
     if(kind==='jacket'||kind==='christmas'){
@@ -167,7 +167,8 @@ export function makeWardrobe(root){
       });
       // Bind-space knee is near ring 15; cuff rings 23..29 lie at the ankle.
       resize(s,15,ring(s,15).radius*1.07);
-      resize(s,16,ring(s,16).radius*.80);
+      // Fold the hem inward before the bare knee.
+      resize(s,16,ring(s,15).radius*.80,ring(s,15).centre);
       for(let r=16;r<30;r++){
         if(r>=17&&r<=22){
           const radius=[.16,.17,.16,.14,.115,.10][r-17];
@@ -301,10 +302,21 @@ export function makeWardrobe(root){
     const band=collars.reduce((a,b)=>b.vertexCount>a.vertexCount?b:a,collars[0]);
     for(const part of mesh.userData.parts){
       const name=part.name.slice('outfit-'.length);
-      if(name.startsWith('continuous-sleeve-')){if(kind!=='apron')sleeve(part,kind);}
+      if(name.startsWith('continuous-sleeve-')){
+        if(kind!=='apron')sleeve(part,kind);
+        if(kind==='christmas'){
+          const s=open(part),a=touch(s,'bodyRegion');
+          if(a)for(let i=0;i<s.count;i++)a[s.from+i]=255;
+        }
+      }
       else if(name.startsWith('continuous-trouser-')||name==='round-trouser-pelvis'){if(kind!=='apron')leg(part,kind);}
       else if(name==='smooth-shirt-torso'){
-        if(kind==='apron'||kind==='christmas')pattern(part,kind);
+        if(kind==='apron'){} // The apron has its own surface in the baked draw.
+        else if(kind==='christmas'){
+          dye(part,look.top,.6);
+          const s=open(part),a=touch(s,'bodyRegion');
+          if(a)for(let i=0;i<s.count;i++)a[s.from+i]=255;
+        }
         else {
           dye(part,look.top,.6);
           if(kind==='jacket'){
@@ -332,8 +344,8 @@ export function makeWardrobe(root){
         if(kind==='christmas'&&part===band)dye(part,look.rib,.3);
         else if(kind==='christmas'&&(name==='collar-leaf'||name==='placket'||name==='collar'||name==='pocket-flap'||name.startsWith('breast-pocket')||name.startsWith('shirt-button-'))){
           if(part===band){}else tuckAway(part);
-        }else if(kind==='jacket'&&name==='placket')zip(part);
-        else if(kind==='jacket'&&name==='shirt-button-0')zipPull(part);
+        }else if(kind==='jacket'&&name==='placket')tuckAway(part);
+        else if(kind==='jacket'&&name==='shirt-button-0')tuckAway(part);
 
         else if(kind==='jacket'&&part===band){
           dye(part,look.top,.3);

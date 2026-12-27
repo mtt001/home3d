@@ -1675,7 +1675,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       add(torso,g,apronMat,'apron-panel-'+name);
     };
     panel('bib',6,6,(v,u)=>{
-      const y=.56-v*1.57, x=(2*u-1)*(.23+.19*v);
+      const y=.56-v*2.01, x=(2*u-1)*(.23+.23*v);
       return [x,y,.055+.37*Math.sqrt(Math.max(.05,1-(x/.51)**2))+.10*Math.max(0,v-.75)];
     });
     for(const sign of [-1,1])panel('strap-'+sign,8,1,(v,u)=>{
@@ -2000,7 +2000,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       shader.vertexShader = 'attribute float bodyRegion; varying vec4 vBody; varying vec3 vFiber;\n' + shader.vertexShader.replace(
         '#include <begin_vertex>', `#include <begin_vertex>
           vBody = vec4(position,bodyRegion);
-          if (bodyRegion > 2.5) {
+          if (bodyRegion == 255.0) {
+            vBody.w = 1.25;
+          } else if (bodyRegion > 2.5) {
             float id = bodyRegion-3.0;
             vBody = vec4(mod(id,2.0), floor(id*.5)*.2, 0., 3.);
           }`);
@@ -2013,6 +2015,13 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         vFiber = normalMatrix*comb;`);
       shader.fragmentShader = 'uniform float bodyDetail; varying vec4 vBody; varying vec3 vFiber;\n' + shader.fragmentShader.replace(
         '#include <color_fragment>', `#include <color_fragment>
+        if (vBody.w > 1.2 && vBody.w < 1.3) {
+          float y = vBody.y;
+          float d = min(abs(y-.27)-.055, abs(y-.49)-.045);
+          float aa = max(fwidth(y), .0001);
+          float band = 1.-smoothstep(-aa, aa, d);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.753,.687,.509), band);
+        }
         if (bodyDetail > 0.0 && vBody.w > 0.5) {
           float relief;
           if (vBody.w > 2.5) {
@@ -2064,7 +2073,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const legs=parts.filter(q=>q.name.startsWith('outfit-continuous-trouser-'));
         const si=merged.attributes.skinIndex,sw=merged.attributes.skinWeight;
         for(let i=part.vertexStart;i<part.vertexStart+n;i++){
-          if(p.getY(i)>-.92)continue;
+          if(p.getY(i)>-.82)continue;
           let best=-1,dist=Infinity;
           for(const leg of legs)for(let j=leg.vertexStart;j<leg.vertexStart+leg.vertexCount;j++){
             const d=(p.getX(i)-p.getX(j))**2+(p.getY(i)-p.getY(j))**2+(p.getZ(i)-p.getZ(j))**2;
