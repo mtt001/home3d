@@ -2376,7 +2376,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
       gait.story(dtStep * Math.max(1, playback || 1), !wasVisible || displacement > 90);
       figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
-      gait.apply({ freeWalk, armWalk: indoorWalk !== false && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      gait.apply({ freeWalk: freeWalk || (indoorWalk === undefined && home && !automatic && !life && !play && !stairAt && playback === 1 && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld) && speedScale <= 1.05 && exW <= .001), armWalk: indoorWalk !== false && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease: dailyStance(life?.id, life?.weight ?? 0, walkingNow) ?? ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
@@ -2693,7 +2693,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         if(walkingNow && !life && !play && !treads && gaitState.stairsW < .01) {
           // Match the rounded outsole, without moving the pelvis with it.
           for(const [foot,point] of [[left,positions.left],[right,positions.right]]){
-            foot.getWorldPosition(point); point.y-=.4*figureBlend;
+            foot.getWorldPosition(point); point.y-=.4*figureBlend*(turnAge < 1.5 && figureBlend === 1 ? smoothStep(clampNumber((gaitState.walkW-.5)*2,0,1)) : 1);
             foot.position.copy(foot.parent.worldToLocal(point));
           }
         }
