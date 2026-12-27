@@ -94,7 +94,7 @@ export function armGuard(T,root,arms){
     const r=4.8-2.3*u;
     if(other&&pose.id==='brew'&&pose.t>13.5&&pose.t<17.5){
      const d=Math.min(distanceTo(p,os,oe),distanceTo(p,oe,ow));
-     const overlap=Math.max(0,8-d);sum+=overlap*overlap*24;
+     const overlap=Math.max(0,12-d);sum+=overlap*overlap*48;
     }
     if(pose.id==='juice'){sum+=limit?.cost?.(p,pose,r)||0;sum+=limit?.cost?.(a.copy(S).lerp(el,u),pose,5)||0;}
     const dx=p.x-anchor.x,dz=p.z-anchor.y;
@@ -282,7 +282,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    const reach=obj===props.cone?6.8:9.3;
    let wrist=c.clone().addScaledVector(radial,-radius-gap).addScaledVector(dir,-reach);
    if(obj===props.cone||obj===props.lid){
-    wrist=point(obj,obj===props.cone?[5.5,4.5,-8]:[-2.5,7.8,0]);
+    wrist=point(obj,obj===props.cone?[5.5,4.5,-8]:[-2.5-5.5*span(p.clock,12,17,.6),7.8,0]);
     dir.copy(c).sub(wrist);
     if(obj===props.cone)dir.set(0,-.2,1).normalize().applyQuaternion(obj.quaternion);
     if(obj===props.cone)wrist.y+=14*ease((p.clock-32.65)/.55);
