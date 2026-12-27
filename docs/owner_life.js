@@ -170,6 +170,11 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   function serve(){
     const next=begin('feed',{fromKitchen:true});
     if(!next)return false;
+    // A step back and to his right first: he turns that way, and the dishes stay clear of the fridge.
+    const from=current.end,a=current.yaw;
+    // In place: the walk already holds this array.
+    if(next.path?.length)next.path.splice(0,next.path.length,
+      {x:from.x+10*Math.cos(a)-22*Math.sin(a),y:from.y+10*Math.sin(a)+22*Math.cos(a)},...next.path.filter(q=>distance(q,from)>45));
     const row=asked??pick();
     did.add(mealKey(row));
     Object.assign(next,{fromKitchen:true,from:SERVE_FROM,lasts:SERVE_SECONDS});
