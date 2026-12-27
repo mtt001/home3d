@@ -29,6 +29,7 @@ async function assets(){
 // The real brain, dog rigs and owner; he walks at 100 cm/s. Frames run as on the page.
 async function world(seats='daybed',crowded=false){
   const {T,avatar,glb}=await assets();
+  avatar.setOutfit('day');
   const brain=makeDogBrain(model,model.furniture.map(f=>({...f})));brain.setLivingRoom({hour:10});
   const groups=new Map(),rigs=new Map();
   for(const id of ID){
@@ -47,11 +48,13 @@ async function world(seats='daybed',crowded=false){
       const at=seatPose(item,0,0,owner);goal={x:at.x,y:at.y};sitting={...at,safe:{x:item.x-item.w/2-20,y:item.y}};return true;}};
   const free=p=>{const q=brain.playPoint(p);return !!q&&Math.hypot(q.x-p.x,q.y-p.y)<22;};
   const carry=createCarry({T,fpv,brain:()=>brain,groups,cx:CX,cy:CY,free:p=>free(p)&&!(crowded&&Math.hypot(p.x-owner.x,p.y-owner.y)>90),sofa:()=>model.furniture.find(f=>f.category===seats)});
-  let walked=0;
+  let walked=0,measure=false,carryMs=0,measured=0;
   const tick=(dt=1/30)=>{
     brain.update(dt);
     for(const p of brain.poses){rigs.get(p.id).update(dt,{...p});groups.get(p.id).position.set(p.x-CX,p.elevation||0,p.y-CY);}
+    let start=measure?performance.now():0;
     carry.tick(dt);
+    if(measure)carryMs+=performance.now()-start;
     walking=false;
     if(goal){
       const dx=goal.x-owner.x,dy=goal.y-owner.y,n=Math.hypot(dx,dy);
@@ -59,10 +62,13 @@ async function world(seats='daybed',crowded=false){
       else{owner.x+=dx/n*100*dt;owner.y+=dy/n*100*dt;owner.yaw=Math.atan2(dx,-dy);walked+=100*dt;walking=true;}
     }
     avatar.update({x:owner.x-CX,y:seated?sitting.seatOffset+40:0,seatOffset:seated?sitting.seatOffset:0,z:owner.y-CY,yaw:gesture?.turn?.(owner.yaw,dt)??owner.yaw,visible:true,dt,dogs:[],play:gesture,walking,walkDistance:walked,seated});
+    start=measure?performance.now():0;
     carry.render();
+    if(measure){carryMs+=performance.now()-start;measured++;}
   };
   tick();
-  return {T,carry,brain,owner,tick,groups,fpv,free,get gesture(){return gesture;},get seated(){return seated;},
+  return {T,carry,brain,owner,tick,groups,fpv,free,outfit:name=>avatar.setOutfit(name),get gesture(){return gesture;},get seated(){return seated;},
+    measureCarry(){measure=true;carryMs=measured=0;},carryCost(){measure=false;return {msPerFrame:carryMs/measured,frames:measured};},
     walk(p){goal={...p};},act(a){activity=a;}};
 }
 const until=(w,phase,each)=>{for(let i=0;i<900&&w.carry.phase!==phase;i++){w.tick();each?.();}assert.equal(w.carry.phase,phase);};
@@ -78,7 +84,8 @@ test('carry uses inward support and height-aware attention through repeated putd
       const g=w.gesture, p=dogAt(w,id);
       assert.equal(g.reaches.length,2);
       assert.ok(g.reaches.every(r=>r.style==='carry'&&r.weight===1));
-      assert.ok(Math.abs(g.look.height-(p.y+16))<2,'attention follows the lifted head');
+      const head=w.groups.get(id).getObjectByName('head').getWorldPosition(new w.T.Vector3());
+      assert.ok(Math.abs(g.look.height-head.y)<.01,'attention follows the raised head');
       assert.ok(Math.abs(g.gazeWeight-1)<1e-6);
       const f=follow(w,id);
       assert.equal(w.carry.down(),null);
@@ -112,7 +119,8 @@ test('carry keeps both wrist joints within the anatomical bound during lift and 
 test('cradle folds the front paws and haunches for both dogs and releases them',{skip},async()=>{
   for(const id of ID){
     const w=await world();
-    w.carry.start(id);until(w,'held');run(w,1);
+    w.carry.start(id);until(w,'held');w.measureCarry();run(w,1);
+    console.log(id,'carry tick + render cost',w.carryCost());
     const root=w.groups.get(id);
     const hips=['front-near-hip','front-far-hip','rear-near-hip','rear-far-hip'].map(n=>root.getObjectByName(n).rotation.z);
     const T=w.T,shoulders=['upperarml','upperarmr'].map(n=>{
@@ -140,9 +148,62 @@ test('cradle folds the front paws and haunches for both dogs and releases them',
     console.log(id,'hip pitch rad',hips,'center to shoulder cm',center.distanceTo(shoulder),
       'sampled coat/shirt surface distance cm',clearance);
     assert.ok(Number.isFinite(clearance),'sampled coat and shirt surfaces');
-    assert.ok(hips[0]<.8&&hips[1]<.8&&hips[2]>1.1&&hips[3]>1.1,'paws should tuck under the body');
+    assert.ok(hips[0]>.5&&hips[0]<.7&&hips[1]>.5&&hips[1]<.7&&hips[2]>.7&&hips[3]>.7,'supported folded pose');
+    const torso=root.getObjectByName('sculpt-body').children[0],tp=torso.geometry.attributes.position;
+    const samples=[];
+    for(let i=0;i<tp.count;i+=8)samples.push(new T.Vector3().fromBufferAttribute(tp,i).applyMatrix4(torso.matrixWorld));
+    for(const name of ['front-near-hip','front-far-hip','rear-near-hip','rear-far-hip']){
+      const leg=root.getObjectByName('sculpt-'+name).children[0],lp=leg.geometry.attributes.position,v=new T.Vector3();
+      let nearest=Infinity;
+      for(let i=0;i<lp.count;i+=8){
+        v.fromBufferAttribute(lp,i).applyMatrix4(leg.matrixWorld);
+        for(const q of samples)nearest=Math.min(nearest,v.distanceToSquared(q));
+      }
+      assert.ok(Math.sqrt(nearest)<2,name+' detached '+Math.sqrt(nearest));
+    }
     w.carry.down();until(w,'idle');run(w,.3);
     assert.ok(Math.abs(root.getObjectByName('front-near-hip').rotation.z-hips[0])>.25,'front leg unfolds');
+  }
+});
+
+test('cradle angle and signed sampled coat clearance at different approaches',{skip},async()=>{
+  for(const id of ID)for(const [x,y,yaw,outfit] of [[760,330,0,'day'],[795,275,1.2,'sport'],[323,-66,-1.5,'sleep']]){
+    const w=await world();w.outfit(outfit);Object.assign(w.owner,{x,y,yaw});
+    assert.equal(w.carry.start(id),null);until(w,'held');
+    const root=w.groups.get(id),T=w.T;
+    const tilt=root.getObjectByName('body').rotation.z;
+    assert.ok(tilt>=20*Math.PI/180&&tilt<=30*Math.PI/180,'head raised');
+    w.fpv.avatarRoot.updateMatrixWorld(true);root.updateMatrixWorld(true);
+    const shirt=w.fpv.avatarRoot.getObjectByName('outfit-baked'),geo=shirt.geometry,idx=geo.index;
+    const tris=[],n=idx?idx.count:geo.attributes.position.count;
+    for(let i=0;i+2<n;i+=12){
+      const tri=new T.Triangle();
+      for(const [j,v] of [tri.a,tri.b,tri.c].entries()){
+        shirt.getVertexPosition(idx?idx.getX(i+j):i+j,v);v.applyMatrix4(shirt.matrixWorld);
+      }
+      const normal=tri.getNormal(new T.Vector3());
+      if(normal.lengthSq())tris.push({tri,normal});
+    }
+    let signed=Infinity;
+    const v=new T.Vector3(),q=new T.Vector3(),d=new T.Vector3();
+    root.getObjectByName('sculpt-body').traverse(m=>{
+      if(!m.isMesh)return;
+      const pos=m.geometry.attributes.position;
+      for(let i=0;i<pos.count;i+=96){
+        v.fromBufferAttribute(pos,i).applyMatrix4(m.matrixWorld);
+        let best=Infinity,side=0;
+        for(const {tri,normal} of tris){
+          tri.closestPointToPoint(v,q);
+          const dist=q.distanceToSquared(v);
+          if(dist<best){best=dist;side=d.subVectors(v,q).dot(normal);}
+        }
+        signed=Math.min(signed,Math.sign(side)*Math.sqrt(best));
+      }
+    });
+    console.log(id,x,y,'sampled signed shirt clearance cm',signed.toFixed(2));
+    assert.ok(signed>-2,'coat penetrates shirt by '+(-signed).toFixed(2)+' cm');
+    w.carry.sit();until(w,'lap');run(w,1);w.fpv.releaseOwner();until(w,'held');
+    w.carry.down();until(w,'idle');
   }
 });
 function onFloor(w,id){
