@@ -30,8 +30,10 @@ test('real 4C pour-over: the right hand wraps the kettle handle', { skip }, asyn
   const mesh = root.getObjectByName('outfit-baked');
   const pads = mesh.userData.parts.filter((p) => /^outfit-(hand-fingers|finger)-r/.test(p.name));
   const v = new T.Vector3();
-  for (const t of [3, 6, 9, 12]) {
-    for (let i = 0; i < 4; i++) avatar.update({ ...pos, life: { ...pose, t } });
+  for (let frame=0;frame<=26*60;frame++) {
+    const t=frame/60;
+    avatar.update({ ...pos, life: { ...pose, t } });
+    if(![20,22,24,26].includes(t))continue;
     const bar = root.getObjectByName('life-kettle-handle');
     let touching = 0, inside = 0;
     for (const pad of pads) for (let j = 0; j < pad.vertexCount; j++) {
@@ -44,8 +46,8 @@ test('real 4C pour-over: the right hand wraps the kettle handle', { skip }, asyn
     assert.ok(touching >= 12, `t=${t}: only ${touching} finger points reach the handle`);
     assert.ok(inside < touching, `t=${t}: fingers sunk into the handle`);
     const kettle = root.getObjectByName('life-kettle');
-    const tip = kettle.localToWorld(new T.Vector3(...KETTLE.tip));
-    if (t === 9) {
+    const tip = kettle.localToWorld(new T.Vector3(10,11,0));
+    if (t === 24) {
       const over = spotPlan(brew.anchor, SPOT.dripper);
       assert.ok(Math.hypot(tip.x - over.x, tip.z - over.y) < 6, 'spout misses the filter');
     }

@@ -1,7 +1,7 @@
 // The pour-over is a single sequence. All positions are in the counter's frame.
 // A prop stays on its surface until the hand has reached it and returns along
 // the same path before the hand withdraws.
-import { kitchenSink } from './kitchen_static.js';
+import { kitchenSink,setBrewServed } from './kitchen_static.js';
 import { shaftGrip } from './life_tool_grip.js';
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
@@ -14,15 +14,16 @@ const track=(t,keys)=>{
  }
  return keys.at(-1)[1].slice();
 };
-export const BREW_LENGTH=40;
+export const BREW_LENGTH=44;
 // Positions are pivots at the base, except for the bean jar and dose cup,
 // whose pivots are at their centres. The final values are pitch and yaw.
 export function brewPlan(t){
- t=Math.min(BREW_LENGTH,Math.max(0,t));
+ const clock=Math.min(BREW_LENGTH,Math.max(0,t));
+ t=Math.max(0,clock-3);
  const jar=track(t,[
-  [0,[9,5,21,0,0]],[1,[9,5,21,0,0]],[2.2,[9,18,20,0,0]],
+  [0,[9,5,21,0,0]],[1,[9,5,21,0,0]],[2.2,[2,18,11,0,0]],
   [3.3,[9,35,4,-2.05,0]],[4.8,[9,35,4,-2.05,0]],
-  [6,[9,18,20,0,0]],[7,[9,5,21,0,0]]
+  [6,[2,18,11,0,0]],[7,[9,5,21,0,0]]
  ]);
  const dose=track(t,[
   [0,[13,4.5,-1,0,0]],[9,[13,4.5,-1,0,0]],[10.2,[11,18,-1,0,0]],
@@ -36,11 +37,14 @@ export function brewPlan(t){
  ]);
  const beaker=track(t,[
   [0,[-12,2.2,-3,0,0]],[31,[-12,2.2,-3,0,0]],
-  [32.1,[-12,16,-5,0,0]],[33.4,[-12,17,-16,0,0]],
-  [34.3,[-12,16,-17,.95,0]],[35.7,[-12,16,-17,.95,0]],
-  [36.6,[-12,17,-16,0,0]],[38,[-12,16,-5,0,0]],[39,[-12,2.2,-3,0,0]]
+  [32.1,[-12,16,-5,0,0]],[33.4,[-12,17,-9.5,0,0]],
+  [34.3,[-12,16,-9.5,.95,0]],[35.7,[-12,16,-9.5,.95,0]],
+  [36.6,[-12,17,-9.5,0,0]],[38,[-12,16,-5,0,0]],[39,[-12,2.2,-3,0,0]]
  ]);
- return {t,jar,dose,cone,beaker,grind:span(t,7.2,9.1,.25),
+ const lid=track(clock,[[0,[9,10.5,21,0,0]],[.8,[9,10.5,21,0,0]],
+  [1.5,[2,16,11,0,1.5]],[2.7,[8.5,1.1,14.5,0,0]],[12.2,[8.5,1.1,14.5,0,0]],
+  [13.6,[8.5,15,14.5,0,0]],[15.3,[9,10.5,21,0,0]]]);
+ return {t,clock,lid,jar,dose,cone,beaker,grind:span(t,7.2,9.1,.25),
   beans:span(t,3.45,4.75,.2),grounds:span(t,12.1,13.5,.2),
   bloom:span(t,17.8,19.4,.3),pour:span(t,20,25.6,.4),
   level: .12*ease((t-18)/1.4)+.88*ease((t-20)/5.6),
@@ -56,7 +60,8 @@ function models(T,coffeeCorner){
   inner.visible=true;inner.position.sub(new T.Vector3(...pivot));outer.add(inner);return outer;
  };
  const m={
-  jar:part(corner,'brew-beans',[9,5,21]),
+  jar:part(corner,'brew-beans',[2,5,11]),
+  lid:part(corner,'brew-lid',[2,10.5,11]),
   dose:part(corner,'brew-dose',[13,4.5,-1]),
   cone:part(corner,'brew-cone',[-12,14,-3]),
   beaker:part(corner,'brew-beaker',[-12,2.2,-3]),
@@ -70,6 +75,8 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   props[key]=model.clone(true);props[key].name='life-brew-'+key;base.add(props[key]);
  }
  // Contents move with the vessel. The beaker fill stays above its glass base.
+ const handle=new T.Object3D();handle.name='life-kettle-handle';handle.position.set(-7,5,0);props.kettle.add(handle);
+ props.kettle.name='life-kettle';
  const grounds=cup(props.dose,0x50301b,0,0,0,1.85,1);
  const liquid=cup(props.beaker,0x442414,0,.45,0,3.75,1);
  const served=cup(base,0x442414,0,0,0,3.8,1);
@@ -77,8 +84,10 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
  const beans=Array.from({length:9},()=>mesh(base,new T.IcosahedronGeometry(.65,0),0x69442a,0,0,0));
  const dust=Array.from({length:7},()=>mesh(base,new T.IcosahedronGeometry(.36,0),0x53311a,0,0,0));
  const stream=mesh(base,new T.CylinderGeometry(.3,.3,1,8),0xd2e6e5,0,0,0);
- const grip=root&&shaftGrip(T);
- const axis=new T.Vector3(0,1,0),v=new T.Vector3(),q=new T.Quaternion(),e=new T.Euler(0,0,0,'YXZ');
+ const grip=root&&shaftGrip(T),leftGrip=root&&shaftGrip(T,false,0);
+ if(grip){grip.frame.weight=1;grip.frame.close=1;}
+ if(leftGrip){leftGrip.frame.weight=1;leftGrip.frame.close=1;}
+ const axis=new T.Vector3(0,1,0),v=new T.Vector3(),q=new T.Quaternion();
  const neutral=[[-17,20,93],[16,21,101]];
  const world=(pose,p,anchor=pose.anchor,height=pose.height)=>{
   const a=anchor.angle||0,c=Math.cos(a),s=Math.sin(a);
@@ -106,6 +115,9 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   const d=b.clone().sub(a),len=d.length();obj.position.copy(a).addScaledVector(d,.5);
   obj.scale.y=Math.max(.01,len);obj.quaternion.setFromUnitVectors(axis,d.normalize());
  };
+ let current=null;
+ const holds=[];
+ const palms=[root?.getObjectByName('PalmL'),root?.getObjectByName('PalmR')];
  function prepare(t,points,_arms,_weight,pose){
   if(!pose?.anchor||!pose.end)return;
   const p=brewPlan(t),rest=localFromSink(pose,[28,0,-12]);
@@ -119,7 +131,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    [28.3,[...rest,0,0]]]);
   const pouring=span(p.t,17.7,25.8,.65);
   if(pouring){
-   lift[3]=-.95*pouring;
+   lift[3]=.95*pouring;
    // Rotated tip = Rz(pitch) Ry(pi) * (10,11,0).
    const z=lift[3],tipX=-10*Math.cos(z)-11*Math.sin(z),tipY=-10*Math.sin(z)+11*Math.cos(z);
    const r=2.25*p.pour;
@@ -127,24 +139,62 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    lift[1]=33-tipY;
    lift[2]=(-3+r*Math.sin(p.t*3.1));
   }
-  place(pose,props.jar,p.jar);place(pose,props.dose,p.dose);
+  place(pose,props.jar,p.jar);place(pose,props.lid,p.lid);place(pose,props.dose,p.dose);
   place(pose,props.cone,p.cone);place(pose,props.beaker,p.beaker);place(pose,props.kettle,lift);
-  const neutralAim=neutral.map(x=>x.slice());
+  const neutralAim=neutral.map(x=>x.slice());holds.length=0;current={p,pose};
   const hand=(side,obj,offset,k)=>{
    const dest=aim(point(obj,offset));neutralAim[side]=lerp(neutralAim[side],dest,k);
   };
-  hand(0,props.jar,[0,0,-1.8],span(p.t,0,7.9,.9));
-  hand(0,props.dose,[0,0,-1.8],span(p.t,8.2,16,.8));
-  hand(0,props.cone,[4.5,0,-1],span(p.t,26.2,30.8,.8));
+  const wrapped=(side,obj,centre,k,fit=1,hold=0)=>{
+   const offset=new T.Vector3(side?-2.93:2.93,0,-6.53).multiplyScalar(fit).applyQuaternion(obj.quaternion);
+   const wrist=point(obj,centre).sub(offset);
+   neutralAim[side]=lerp(neutralAim[side],aim(wrist),k);
+   if(hold>0)holds.push({side,obj,wrist,hold});
+  };
+  wrapped(0,props.jar,[0,0,0],span(p.t,0,7.9,.9),1.15,span(p.clock,3.6,10.4,.4));
+  wrapped(0,props.dose,[0,0,0],span(p.t,8.2,16,.8),.75,span(p.clock,11.6,18.7,.4));
+  neutralAim[0][0]-=24*Math.sin(Math.PI*span(p.t,8.2,16,.8));
+  wrapped(0,props.cone,[5.2,0,0],span(p.t,26.2,32.2,2),.35,span(p.clock,29.7,33.3,.3));
   // Match the wrist to the handle, including the offset from wrist to grip.
   const handle=point(props.kettle,[-7,5,0]);
   const offset=new T.Vector3(-2.93,0,-6.53).applyAxisAngle(axis,-1).applyQuaternion(props.kettle.quaternion);
-  neutralAim[1]=lerp(neutralAim[1],aim(handle.sub(offset)),span(p.t,14.7,29,.8));
-  hand(1,props.beaker,[5,5,0],span(p.t,30.3,40,.8));
+  const kettleWrist=handle.sub(offset);
+  neutralAim[1]=lerp(neutralAim[1],aim(kettleWrist),span(p.t,14.7,29,.8));
+  const kettleHold=span(p.clock,18.1,31.7,.4);
+  if(kettleHold>0)holds.push({side:1,obj:props.kettle,wrist:kettleWrist,hold:kettleHold});
+  wrapped(1,props.beaker,[7.4,5.8,0],span(p.t,30.3,40,.8),.43,span(p.clock,33.7,42.3,.3));
   // A free right hand operates the grinder while the dose is collected.
-  const switchReach=span(p.t,7,9.3,.45);
+  const lidReach=Math.max(span(p.clock,0,3.1,1),span(p.clock,13.1,17.1,1));
+  const lidHold=Math.max(span(p.clock,.6,2.95,.2),span(p.clock,12.65,15.55,.2));
+  wrapped(1,props.lid,[0,0,0],lidReach,.55,lidHold);
+  neutralAim[1][0]+=32*Math.sin(Math.PI*lidReach);
+  const switchReach=span(p.t,6,10.5,1.5);
   neutralAim[1]=lerp(neutralAim[1],aim(world(pose,[15,26,0])),switchReach);
   points[0]=neutralAim[0];points[1]=neutralAim[1];
+ }
+ const update=()=>{
+  if(!current)return;
+  // The arm solver can shorten a reach at its limit. Once grasped, keep the
+  // vessel on the solved palm and carry the same correction into the stream.
+  for(const {side,obj,wrist,hold} of holds){
+   const palm=palms[side];if(!palm)continue;
+   const actual=base.worldToLocal(palm.getWorldPosition(new T.Vector3()));
+   const baseQ=base.getWorldQuaternion(new T.Quaternion());
+   const actualQ=baseQ.invert().multiply(palm.getWorldQuaternion(new T.Quaternion()));
+   const gripQ=obj.quaternion.clone();
+   if(obj===props.kettle)gripQ.multiply(new T.Quaternion().setFromAxisAngle(axis,-1));
+   gripQ.multiply((side?grip:leftGrip).hand);
+   const delta=actualQ.multiply(gripQ.invert());
+   const follow=obj===props.kettle?.15+.7*(1-span(current.p.clock,20,29.2,.7)):.15;
+   delta.slerp(new T.Quaternion(),1-follow*hold);
+   obj.position.sub(wrist).applyQuaternion(delta).add(wrist).addScaledVector(actual.sub(wrist),hold);
+   obj.quaternion.premultiply(delta);
+  }
+  for(let i=0;i<2;i++)if(palms[i]){
+   turns[i]??=new T.Quaternion();
+   palms[i].getWorldQuaternion(turns[i]);
+  }
+  const {p,pose}=current;
   const fill=ease((p.t-7.3)/1.6)*(1-ease((p.t-12.2)/1.2));
   grounds.visible=fill>.01;grounds.scale.y=Math.max(.01,fill*2.8);
   grounds.position.y=-2.35+fill*1.4;
@@ -152,6 +202,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   wet.visible=wetLevel>.01;wet.position.y=6.5;wet.scale.y=Math.max(.01,wetLevel*1.2);
   liquid.visible=p.level>.005;liquid.scale.y=Math.max(.01,8.5*p.level);
   liquid.position.y=.45+8.5*p.level/2;
+  if(p.served>0)setBrewServed(p.served);
   served.visible=p.served>.005;served.scale.y=Math.max(.01,7*p.served);
   served.position.copy(world(pose,[-12,.5+3.5*p.served,-20]));
   for(const [arr,on,from,to] of [
@@ -170,16 +221,35 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   }else if(p.t>34.4&&p.t<35.7){
    stream.visible=true;spanLine(stream,point(props.beaker,[0,11,-4]),world(pose,[-12,9,-20]));
   }
- }
- const update=()=>{};
+ };
  update.prepare=prepare;
- // The kettle grip follows the handle's turn during the pouring stage.
- if(grip)update.spatulaGrip=(t,pose)=>{
-  if(pose?.id!=='brew'||t<14.7||t>29)return;
-  base.getWorldQuaternion(grip.frame.hands[1]);
-  grip.frame.hands[1].multiply(props.kettle.quaternion)
-   .multiply(q.setFromAxisAngle(axis,-1)).multiply(grip.hand);
-  return grip.frame;
+ const turns=[null,null];
+ const turnGrip=(g,obj,side,k,t)=>{
+  const turn=turns[side]??palms[side].getWorldQuaternion(new T.Quaternion());
+  const goal=palms[side].getWorldQuaternion(new T.Quaternion());
+  if(obj&&k>0&&current?.pose.weight>=.99){
+   base.getWorldQuaternion(goal).multiply(obj.quaternion);
+   if(obj===props.kettle)goal.multiply(q.setFromAxisAngle(axis,-1));
+   goal.multiply(g.hand);
+  }
+  // Limit the requested wrist turn from the last solved palm orientation.
+  g.frame.hands[side].copy(turn).rotateTowards(goal,.10);
+  g.frame.weight=1;g.frame.close=k*(obj===props.jar?.48:1);
+  return g.frame;
+ };
+ if(leftGrip)update.panGrip=t=>{
+  const u=t-3;
+  if(u>=0&&u<=7.9)return turnGrip(leftGrip,props.jar,0,span(u,0,7.9,.9),t);
+  if(u>=8.2&&u<=16)return turnGrip(leftGrip,props.dose,0,span(u,8.2,16,.8),t);
+  if(u>=26.2&&u<=32.2)return turnGrip(leftGrip,props.cone,0,span(u,26.2,32.2,2),t);
+  return turnGrip(leftGrip,null,0,0,t);
+ };
+ if(grip)update.spatulaGrip=t=>{
+  const u=t-3;
+  if(t<=3.1||t>=13.1&&t<=17.1)return turnGrip(grip,props.lid,1,Math.max(span(t,0,3.1,1),span(t,13.1,17.1,1)),t);
+  if(u>=14.7&&u<=29)return turnGrip(grip,props.kettle,1,span(u,14.7,29,.8),t);
+  if(u>=30.3&&u<=40)return turnGrip(grip,props.beaker,1,span(u,30.3,40,.8),t);
+  return turnGrip(grip,null,1,0,t);
  };
  return update;
 }

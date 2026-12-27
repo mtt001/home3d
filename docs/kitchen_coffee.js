@@ -5,7 +5,7 @@
 //
 // Cabinet-local coordinates in cm: x along the cabinet front (+ = east, the owner's left when facing it),
 // z into the counter (+ = toward the back wall), y above the worktop.
-import { mergeKitchen,parkKitchen } from './kitchen_static.js';
+import { mergeKitchen,parkKitchen,registerBrewCup } from './kitchen_static.js';
 import { shaftGrip } from './life_tool_grip.js';
 import { createBrew } from './kitchen_brew.js';
 export const CORNER_ID = '廚房-9';
@@ -55,15 +55,15 @@ export function coffeeCorner(T, d = 60, register = true) {
   cyl(4,2.8,3,steel,gx,30,gz+1);
   box(4,3,5,black,gx,15,gz-3);
   const doseStart=g.children.length;
-  cyl(2.4,2,5,'#555b60',gx,4.5,gz-3);
+  cyl(2.2,1.9,5,'#555b60',gx,4.5,gz-3);
   const dose=new T.Group();
   for(const m of g.children.slice(doseStart))dose.add(m);
   mergeKitchen(T,dose);dose.name='brew-dose';park(dose,['brew']);
   // Red-lidded transparent jars, including a small low kibble jar.
-  const jars=[[-5,21,10],[2,21,10],[9,21,10],[-5,21,10,11.15],[2,21,10,11.15],[0,10,6]];
+  const jars=[[-5,21,10],[2,21,10],[2,11,10],[-5,21,10,11.15],[2,21,10,11.15],[-3,0,6]];
   jars.forEach(([x,z,h,base=0],i)=>{
     const start=g.children.length;
-    const r=i===5?2.5:3.3;
+    const r=i===5?2.5:i===2?2.8:3.3;
     cyl(r,r,h,'#a2cbcd',x,base+h/2,z,18,true,.22);
     cyl(r,r,.3,'#a2cbcd',x,base+.15,z,18,false,.22);
     if(i!==5)cyl(r*.83,r*.88,h*.73,i%2?'#674129':'#523520',x,base+h*.365+.3,z,16);
@@ -73,7 +73,9 @@ export function coffeeCorner(T, d = 60, register = true) {
         x+radial*Math.cos(a),base+.85+layer*1.35,z+radial*Math.sin(a));
       pellet.scale.y=.85;
     }
+    const lidStart=g.children.length;
     cyl(r+.2,r+.2,1.3,'#c91f22',x,base+h+.5,z,20);
+    if(i===2)part(lidStart,'brew-lid',['brew']);
     if(i!==5) for(let j=0;j<8;j++){
       const a=j*2.39996, yy=base+1.1+(j%4)*h*.16;
       const bean=add(new T.IcosahedronGeometry(1,0),i%2?'#805738':'#68452c',
@@ -149,7 +151,12 @@ export function coffeeCorner(T, d = 60, register = true) {
       }
     }
   }
-  mergeKitchen(T,g);g.add(dose,...parts);return g;
+  mergeKitchen(T,g);g.add(dose,...parts);
+  const cupFill=new T.Group();cupFill.name='parked-brew-cup-fill';
+  const coffee=new T.Mesh(new T.CylinderGeometry(3.8,3.8,1,24),material('#442414'));
+  cupFill.add(coffee);park(cupFill,['brew']);g.add(cupFill);
+  if(register)registerBrewCup(coffee);
+  return g;
 }
 
 // ---------- coordinates ----------

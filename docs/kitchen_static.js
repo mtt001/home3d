@@ -40,7 +40,19 @@ export function mergeKitchen(T, group) {
 }
 // The parked kettle is replaced by the held kettle during the existing brew scene.
 let activity=null;
-const parked=new Set();
+const parked=new Set(),cups=new Set();
+let served=0;
+export function registerBrewCup(mesh){
+ cups.add(new WeakRef(mesh));fitCup(mesh);
+}
+function fitCup(mesh){
+ mesh.visible=served>.001;mesh.scale.y=Math.max(.001,7*served);mesh.position.set(-12,.5+3.5*served,-20);
+}
+export function setBrewServed(value){
+ if(value===served)return;
+ served=value;
+ for(const ref of cups){const m=ref.deref();if(m)fitCup(m);else cups.delete(ref);}
+}
 export function parkKitchen(group,hiddenDuring){
   group.visible=!hiddenDuring.includes(activity);
   parked.add({ref:new WeakRef(group),hiddenDuring});
@@ -49,6 +61,7 @@ export function parkKitchen(group,hiddenDuring){
 export function setKitchenActivity(id){
   if(id===activity)return;
   activity=id;
+  if(id==='brew')setBrewServed(0);
   for(const entry of parked){const g=entry.ref.deref();if(g)g.visible=!entry.hiddenDuring.includes(id);else parked.delete(entry);}
 }
 function rounded(T,w,d,r) {
@@ -69,7 +82,7 @@ export function kitchenSink(T,w,d,h,register=true){
   const tube=(pts,r,col,mt)=>add(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p))),14,r,6,false),col,0,0,0,mt);
   const steel='#aab5ba', bright='#c9d2d5', dark='#505b60';
   // Extruded counter with an actual opening. Shape XY maps to world X,-Z.
-  const top=rounded(T,w,d,1);
+  const top=rounded(T,w+.02,d,.05);
   const hole=rounded(T,48,37,5);
   const points=hole.getPoints(5).map(p=>new T.Vector2(p.x-6,p.y+2));
   top.holes.push(new T.Path(points));
@@ -107,18 +120,18 @@ export function kitchenSink(T,w,d,h,register=true){
   // Gooseneck kettle on the narrow dry strip beside the sink.
   const kettleStart=g.children.length;
   const kx=28,kz=-12;
-  cyl(4.6,4.2,10,steel,kx,h+5,kz,.65);
+  cyl(4.6,4.2,10,steel,kx,h+5,kz,.65,24,true);
   cyl(4.65,4.65,.55,bright,kx,h+10,kz,.65,24,true);
   cyl(4.2,4.2,.3,dark,kx,h+8.5,kz,.25);
   tube([[kx+3,h+2,kz],[kx+6,h+3,kz],[kx+8,h+9,kz],[kx+10,h+11,kz]],.65,bright,.6);
   tube([[kx-4,h+8,kz],[kx-7,h+8,kz],[kx-7,h+2,kz],[kx-4,h+2,kz]],.9,bright,.6);
   // The thermometer rises from the edge of the pot and faces the cook.
-  box(.35,3,.35,steel,kx-1,h+10.8,kz-1,.5);
-  const dial=cyl(1.8,1.8,.7,bright,kx-1,h+12,kz-1,.5);
+  box(.35,3,.35,steel,kx-4,h+10.8,kz-1,.5);
+  const dial=cyl(1.8,1.8,.7,bright,kx-4,h+12,kz-1,.5);
   dial.rotation.x=Math.PI/2;
-  const face=cyl(1.45,1.45,.1,'#f4f1e8',kx-1,h+12,kz-1.4);
+  const face=cyl(1.45,1.45,.1,'#f4f1e8',kx-4,h+12,kz-1.4);
   face.rotation.x=Math.PI/2;
-  box(.18,1.65,.12,'#a63e32',kx-1,h+12,kz-1.5).rotation.z=-.55;
+  box(.18,1.65,.12,'#a63e32',kx-4,h+12,kz-1.5).rotation.z=-.55;
   const kettle=new T.Group();
   for(const m of g.children.slice(kettleStart))kettle.add(m);
   mergeKitchen(T,kettle);
