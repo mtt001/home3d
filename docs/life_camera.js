@@ -293,8 +293,20 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
       const c=extra+side*8+score(v.eye,v.aim,now);
       if(c<low){low=c;best=v;}
     };
+    // The open fridge door occupies the right side of his working space.
+    // Film across his left shoulder so the hand, face and shelves remain
+    // visible together. Keep one side for the whole opening and return.
+    if(now.key?.startsWith('fridge')){
+      const yaw=now.yaw||0, fx=Math.sin(yaw), fz=-Math.cos(yaw);
+      for(const turn of [-1.85,-1.95,-1.70,-1.60])for(const d of [135,155,115])for(const h of [150,165]){
+        const a=Math.atan2(fx,fz)+turn;
+        const v={eye:{x:x+Math.sin(a)*d,y:h,z:z+Math.cos(a)*d},
+          aim:{x:x+fx*20,y:112,z:z+fz*20}};
+        offer(v,Math.abs(turn+1.85)*220+Math.abs(d-135)*.25+Math.abs(h-150)*.1);
+      }
+    }
     // Lying in bed he has no upright figure to frame: the director's high set-ups serve.
-    if(now.key?.startsWith('sleep'))for(let i=0;i<REEL.length;i++)offer(compose(REEL[i]),REEL_COST[i]);
+    else if(now.key?.startsWith('sleep'))for(let i=0;i<REEL.length;i++)offer(compose(REEL[i]),REEL_COST[i]);
     else{
       // How far out his height fills the wished share of the picture.
       const brush=now.key?.startsWith('brush'),seatedLow=head<160;

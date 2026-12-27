@@ -122,7 +122,8 @@ export function station(id,items,nav,start,options={}){
 // when seated, then lowers. `STAND_F` is that spot ahead of the seat (cm).
 export const STAND_F=6.5;
 // Seconds⁻¹ the activity blends in and out. From the stove the hands come down slower.
-export const fadeOut=pose=>pose?.id==='cook'?1.1:pose?.id==='brew'&&pose.t<44?.8:pose?.fromBrew?1.2:1.6;
+// Give the sleeping body time to roll back.
+export const fadeOut=pose=>pose?.id==='sleep'?1:pose?.id==='cook'?1.1:pose?.id==='brew'&&pose.t<44?.8:pose?.fromBrew?1.2:1.6;
 const ENTER={turn:.2,back:.7,settle:.1};
 // An unfinished step-in is closed at this pace (cm/s), never in one frame.
 const DRIFT=100;

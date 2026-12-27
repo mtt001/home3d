@@ -1,7 +1,4 @@
-// Home3D · The wash and the bedding (life_house.js stations). Loaded when a chore first starts
-// (life_house_rig.js). What is in his hands hangs from the house prop group and goes when he
-// stops; what he leaves behind (washing on the pole, the folded pile, the quilt) stays in the flat.
-// Cloth goes where his palms really are, so a hand never floats beside what it holds.
+// Home3D · Wash and bedding props follow the hands.
 import { stopAt } from './life_house.js';
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -437,12 +434,22 @@ export function houseChores(T, k) {
     const held = prop.held[k3], laid = ramp(u, 0, 1), half = ramp(u, 1.2, 2.2), narrow = ramp(u, 2.3, 3);
     planned(pose, stop.spot, stop.spot.h + 2, to);
     const rest = weight * (1 - ramp(t, 11, 12));
-    bend(112, weight);
+    const arrive = ramp(t, 0, 0.9);
+    bend(112, weight * arrive);
     // His hands on its near edge: they draw it back as it is halved, then in from the sides.
     // The hem is picked up and carried over, not slid along the board.
     const nearZ = to.z + 9 - 16 * half, wide = 13 - 4 * narrow;
     const lift = to.y + 11 * Math.sin(Math.PI * half) + 6 * Math.sin(Math.PI * narrow);
-    both(goal.set(to.x + wide, lift, nearZ), spot3.set(to.x - wide, lift, nearZ), rest, 0.4);
+    // The last unpegged piece is still on his left forearm. Carry it to the
+    // board before taking the right hand across; the first frame matches unpeg.
+    goal.set(to.x + wide, lift, nearZ);
+    spot3.set(to.x - wide, lift, nearZ).lerp(local(peg, -7, 24, 104), 1 - arrive);
+    if (rest > 0) {
+      k.reach('R', goal, k.wrapR, rest * arrive, SOFT);
+      arms.grip('R', 0.4 * rest * arrive);
+      k.reach('L', spot3, k.wrapL, rest, SOFT);
+      arms.grip('L', (0.45 - 0.05 * arrive) * rest);
+    }
     look(mid, rest);
     for (let p = 0; p < 3; p++) if (p !== k3 && prop.held[p].visible) {
       prop.held[p].position.set(to.x + 27, to.y + 1 + 3 * p, to.z - 4);
@@ -589,10 +596,12 @@ export function houseChores(T, k) {
       12 * (ramp(t, 6, 6.5) - ramp(t, 6.7, 7.2))) : 0;
     const folded = shaking ? 1 - 0.4 * ramp(t, 3.2, 4.2) - 0.25 * ramp(t, 5.3, 6.4) : 0.35 - 0.23 * ramp(t, 1.4, 5.6);
     const rumple = FLAT + (folded - FLAT) * weight;
-    // Knees soft, one foot half a step ahead, the trunk forward; a floor bed takes him well down.
-    const step = ramp(t, 0, 0.7) * (1 - ramp(t, end - 0.7, end));
+    // Let the arriving foot land before he lifts the other into his stance.
+    // Lift, move, then lower it; reverse that sequence as he leaves.
+    const step = ramp(t, .55, .95) * (1 - ramp(t, end - .78, end - .4));
+    const lift = (a, b) => ramp(t, a, a + .12) * (1 - ramp(t, b - .12, b));
     stride[0][0] = 20 * step * weight;
-    stride[0][1] = weight * 4 * Math.sin(Math.PI * clamp(t < 1 ? t / 0.7 : (t - end + 0.7) / 0.7));
+    stride[0][1] = weight * 4 * (lift(.43, 1.07) + lift(end - .9, end - .28));
     arms.stoop?.((6 + (shaking ? 20 : 22) * deep) * present, stride, stride[0][0] / 2);
     k.turnBody(k.spine, FORWARD, -(0.6 + 0.28 * deep - 0.04 * up / 24) * present);
     k.turnBody(k.head, FORWARD, -(0.3 - 0.12 * deep) * present);
