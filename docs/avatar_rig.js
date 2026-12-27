@@ -847,7 +847,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     solveLegs(w, 0, root.rotation.y);
   }
 
-  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low, levelMix, pace, freeWalk) {
+  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low, levelMix, pace, freeWalk, turnExit) {
     const w = clampNumber(level + idle, 0, 1);
     if (w <= 0.001 || !legAxesReady) return;
     root.updateMatrixWorld(true);
@@ -964,6 +964,12 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
           walkY = heel + (walkY - heel) * (1 - .75 * downhill(slope?.g ?? 0)) * (1 - .6 * clampNumber(((slope?.g ?? 0) - .15) / .25, 0, 1));
           if(!scene && !tread && !footing && !slope?.step) walkY = Math.max(heel, walkY + levelMix*(2*Math.sin(Math.PI*swing)**8 - briskWalk*Math.sin(Math.PI*swing)**2));
           // Carry ground velocity through both ends of the swing (C1).
+          // A turn finishes with short, low steps. Keep the toe on the ground
+          // through push-off and carry only a little clearance into the next step.
+          if (turnExit > 0) {
+            heel *= 1 - .65 * turnExit;
+            walkY += (Math.max(heel, Math.min(walkY, 4.5)) - walkY) * turnExit;
+          }
           const swingArc = swing + SWING_AHEAD * Math.sin(Math.PI * swing ** 1.6) ** 2;
           // The foot gets going as soon as the toe is off, which folds the knee without lifting the foot high.
           pass = smooth01(swingArc) + SWING_QUICK * swingArc * (1 - swingArc) ** 2;
@@ -1440,7 +1446,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
    * @param {object} [s.travel] ground contact, heading and position discontinuities
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ serveLow: low = 0, phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false, freeWalk = false } = {}) {
+  function apply({ serveLow: low = 0, phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false, freeWalk = false, turnExit = 0 } = {}) {
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
     if (!sitSaved) saveRest();
     const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
@@ -1527,7 +1533,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const toeUp = (expressive ? .24 : .2) * bump(p, 0.25, 0.08) - 0.32 * bump(p, 0.8, 0.09);
       rotate(left ? parts.footL : parts.footR, X, -toeUp * gain);
     }
-    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low, Number(figureIdle), speed, freeWalk);
+    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low, Number(figureIdle), speed, freeWalk, turnExit);
     // Arms: opposite to the legs. The leash hands keep a bent elbow and swing less.
     root.updateMatrixWorld(true);
     const armWeight = Math.min(1, walk + idle);
@@ -1840,7 +1846,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const relax = createRelaxed();
   const sights = {window:null,windowPitch:0,tree:null,treePitch:0};
   let xmas = null, xmasLook = 0;
-  let ease = null, heard = 0, lastFacing = 0, stillX = 0, stillZ = 0;
+  let ease = null, heard = 0, lastFacing = 0, stillX = 0, stillZ = 0, turnAge = Infinity;
   const gestureAt = new THREE.Vector3(), gestureTo = new THREE.Vector3();
   const footState = { left: null, right: null };
   let footVertices = { left: [], right: [] };
@@ -2156,6 +2162,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const onFeet = expressive && wasVisible && !walking && !crouched && !sitE && !exercise &&
         !life && !play && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
       plantedTurn = onFeet;
+      if (onFeet && Math.abs(delta) > .17) turnAge = 0;
       const turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1), automatic) ?? delta * (1 - Math.exp(-smoothDt * 9));
       facing += turned;
       // Walking towards a corner, the head goes round it before the body does.
@@ -2218,6 +2225,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Outdoor steps (`stairAt.solve`) keep the level-ground gait, with each foot carried to its own tread.
     const treads = stairAt?.solve ? stairAt : null, flight = treads ? null : stairAt;
     const freeWalk = indoorWalk && home && !automatic && !life && !play && !stairAt && playback === 1;
+    turnAge += dtStep;
+    const turnFade = clampNumber((turnAge - 1) / .35, 0, 1);
+    const turnExit = freeWalk ? 1 - turnFade * turnFade * (3 - 2 * turnFade) : 0;
     if (treads) treads.most = 300 * (dtStep || 1 / 60) * Math.max(1, playback || 1);
     const stairsTarget = walkingNow && !treads ? clampNumber((gaitState.climb - 18) / 14, 0, 1) : 0;
     const motionRate = expressive ? clampNumber(playback || 1, 1, 5) : 1;
@@ -2266,7 +2276,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
             : 92;
           // Shorter free indoor steps leave room for a straight support leg.
           // Guided, scripted and outdoor walks keep their established cadence.
-          const flatStride = freeWalk && expressive ? Math.min(naturalStride,128) : naturalStride;
+          const shortStride = Math.min(128, Math.max(24, 135 * gaitState.speed * .55));
+          const flatStride = freeWalk && expressive
+            ? Math.min(naturalStride, 128) + (Math.min(naturalStride, shortStride) - Math.min(naturalStride, 128)) * turnExit
+            : naturalStride;
           // On the building's flights the cycle shortens with the pace, or an unhurried climb plays in slow motion.
           const climbStride = clampNumber(135 * gaitState.speed * 1.6, 90, 198);
           gaitState.stride = flatStride + (climbStride - flatStride) * gaitState.stairsW;
@@ -2363,7 +2376,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
       gait.story(dtStep * Math.max(1, playback || 1), !wasVisible || displacement > 90);
       figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
-      gait.apply({ freeWalk, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      gait.apply({ freeWalk, turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease: dailyStance(life?.id, life?.weight ?? 0, walkingNow) ?? ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
