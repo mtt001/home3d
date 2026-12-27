@@ -135,7 +135,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
       }
     });
   }
-  for(const id of ids)for(const [from,to,speed] of [['sit','walk',35],['down','chase',100]]){
+  for(const id of ids)for(const [from,to,speed] of [['sit','walk',35]]){
     test(id+' '+from+' to '+to+' plants through each live mesh handoff',{skip},async()=>{
       const T=await import(pathToFileURL(modulePath).href);
       const frames=await gaitTrace(T,makeDogRig,id,from,to,speed),key=id+'/'+from+'-'+to;
@@ -172,6 +172,12 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
       }
     });
   }
+  for(const id of ids)test(id+' down to chase stays on the live gait from the first frame',{skip},async()=>{
+    const T=await import(pathToFileURL(modulePath).href);
+    const frames=await gaitTrace(T,makeDogRig,id,'down','chase',100),live=liveGait[id+'/down-chase'];
+    for(let i=0;i<frames.length;i++)for(let k=0;k<4;k++)
+      assert.ok(Math.hypot(...frames[i][k].probes.map((v,j)=>v-live[i][k][j]))<=.005,id+' '+paws[k]+' frame '+i);
+  });
   for(const id of ids)for(const [from,to,speed] of gaitCases){
     test(id+' '+from+' to '+to+' matches live steady gait',{skip},async()=>{
       const T=await import(pathToFileURL(modulePath).href),samples=await gaitSamples(T,makeDogRig,id,from,to,speed);

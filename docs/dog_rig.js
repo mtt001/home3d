@@ -609,7 +609,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const posturePads=legs.map(()=>null),aim=new THREE.Quaternion();
   const prints=legs.map(()=>null),soleLocal=legs.map(()=>null),rawSoles=legs.map(()=>null);
   let printRoot=null;
-  let lastRequest=null,requestAge=0,fromLow=false,risingMove=false,lastHeading=null,lastMode=null,transition=false;
+  let lastRequest=null,requestAge=0,fromLow=false,risingMove=false,held=0,lastHeading=null,lastMode=null,transition=false;
   const previousPlant=legs.map(()=>null),rawPlant=legs.map(()=>null);
   const lastSofaPads=legs.map(()=>null);
   const lastSofaRotations=legs.map(()=>null);
@@ -1776,8 +1776,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       risingMove=!pose.sofa&&!pose.elevation&&(
         ['stand','idle','walk','chase'].includes(request)&&(['sit','down','rest'].includes(lastRequest)||lastMode?.endsWith('/nest'))||
         request==='sit'&&['down','rest'].includes(lastRequest)||risingMove&&requestAge<.8);
-      fromLow=['sit','down','rest'].includes(lastRequest)||!!lastMode?.endsWith('/nest');
-      transition=lastMode!==null;lastRequest=request;lastMode=mode;requestAge=0;
+      // A chase keeps the authored gait: held paws would stretch the legs.
+      fromLow=request!=='chase'&&(['sit','down','rest'].includes(lastRequest)||!!lastMode?.endsWith('/nest'));
+      transition=lastMode!==null;lastRequest=request;lastMode=mode;held=requestAge;requestAge=0;
     }else requestAge+=dt;
     const turning=lastHeading!==null&&Math.abs(wrapAngle((pose.heading||0)-lastHeading))>.0001;
     lastHeading=pose.heading||0;
@@ -1787,7 +1788,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(legs[0].skin&&transition&&(!turning||gaitRequest&&fromLow||pose.surface)&&!pose.pawFloor&&Math.abs(root.rotation.z)<.02&&Math.abs(root.rotation.x)<.02&&
       (!gaitRequest||fromLow)&&requestAge<2.5&&!pose.jump&&!pose.feet&&!pose.steps&&!pose.calledDrop&&!pose.wake&&!pose.playMood&&
       !pose.tug&&(!pose.activity||['nest','scratch'].includes(pose.activity)))
-      plantPaws(pose,dt,scratch,settled,!postureMove&&requestAge>.35&&Math.abs(poseBlend.bodyY-targets.bodyY)<2&&Math.abs(poseBlend.front-targets.front)<.18&&Math.abs(poseBlend.rear-targets.rear)<.18);
+      plantPaws(pose,dt,scratch,settled,!postureMove&&requestAge>(risingMove?.3:.33)&&Math.abs(poseBlend.bodyY-targets.bodyY)<(risingMove?2:request==='down'&&!pose.surface?2.3:2.15)&&Math.abs(poseBlend.front-targets.front)<(risingMove?.18:.20)&&Math.abs(poseBlend.rear-targets.rear)<(risingMove?.18:.20));
     else {prints.fill(null);printRoot=null;}
     if(legs[0].skin)for(let i=0;i<4;i++){
       const hip=legs[i].hip;
@@ -1818,6 +1819,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     return new THREE.Vector3(x/n,low,z/n);
   }
   function plantPaws(pose,dt,scratch,settled,nearPosture){
+    const quick=risingMove&&(pose.state!=='down'||held>.1),lying=pose.state==='down'&&!pose.surface;
     root.updateWorldMatrix(true,true);
     const walking=['walk','chase'].includes(pose.state);
     const floorBase=root.matrixWorld.elements[13]-(pose.elevation||0);
@@ -1845,8 +1847,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const p=solePointAt(hip),q=prev.sole;
       if(p.y>plane(p.x,p.z)+.5||q.y>plane(q.x,q.z)+.5||Math.abs(plane(p.x,p.z)-plane(q.x,q.z))>.1)return;
       const d=q.clone().sub(p);d.y=0;
-      const origin=new THREE.Vector3().applyMatrix4(inv);
-      const pos=hip.position.clone().add(d.applyMatrix4(inv).sub(origin));
+      const pos=hip.position.clone().add(d.applyMatrix4(inv).sub(zero));
       pos.sub(baseHip[i]).clampLength(0,limit[i]).add(baseHip[i]);
       if(!walking&&!pose.surface)pos.sub(prev.p).clampLength(0,100*dt).add(prev.p);
       hip.position.copy(pos);
@@ -1883,7 +1884,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         hip.quaternion.premultiply(turn);
         const sq=w.lengthSq()/(Math.max(1e-8,localPad.y*localPad.y));
         const side=(localPad.x**2+localPad.z**2)/Math.max(1e-8,localPad.y**2);
-        const sy=clamp(Math.sqrt(Math.max(.01,sq-side)),.7,walking?1.65:1.4);
+        const sy=clamp(Math.sqrt(Math.max(.01,sq-side)),.7,1.4);
         hip.scale.y=prev&&dt>0?clamp(sy,prev.sy-4*dt,prev.sy+4*dt):sy;
       }
       hip.updateWorldMatrix(false,true);
@@ -1892,7 +1893,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       if(prev&&dt>0)hip.position.sub(prev.p).clampLength(0,(walking?180:air&&!pose.sofa?65:legs[i].front?55:pose.sofa?110:150)*dt).add(prev.p);
       hip.updateWorldMatrix(false,true);
       const need=plane(goal.x,goal.z)-.3-minLegY(hip);
-      if(need>0)hip.position.add(new THREE.Vector3(0,need,0).applyMatrix4(inv).sub(new THREE.Vector3().applyMatrix4(inv)));
+      if(need>0)hip.position.add(new THREE.Vector3(0,need,0).applyMatrix4(inv).sub(zero));
       if(!walking){
         const release=smoothstep(2.0,2.5,requestAge);
         hip.position.lerp(authored.p,release);
@@ -1902,33 +1903,33 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     };
     for(let i=0;i<4;i++){
       if(scratch>.15&&i===3){prints[i]=null;continue;}
-      const p=raw[i],floor=plane(p.x,p.z);
+      const p=raw[i],floor=plane(p.x,p.z),hip=legs[i].hip,prev=previousPlant[i];
       let f=prints[i];
       if(!f){
         const mark=p.clone();
         if(mark.y<floor+2)mark.y=floor;
-        if(previousPlant[i])mark.copy(previousPlant[i].sole);
+        if(prev)mark.copy(prev.sole);
         f=prints[i]={mark,step:null};
       }
-      if(!walking&&!pose.activity&&(settled||nearPosture)&&rawTravel[i]<10&&rawFloor[i]>=floor-.3){
-        const hip=legs[i].hip,prev=previousPlant[i];
+      if(!walking&&!pose.activity&&(settled||nearPosture)&&rawTravel[i]<(lying?14:risingMove?2:10)&&rawFloor[i]>=floor-.3){
         if(prev&&hip.position.distanceTo(prev.p)+18*hip.quaternion.angleTo(prev.q)+
-          17*Math.abs(hip.scale.y-prev.sy)<120*dt&&p.distanceTo(prev.sole)<.3){
+          17*Math.abs(hip.scale.y-prev.sy)<(lying?150:120)*dt&&p.distanceTo(prev.sole)<.3){
           f.done=true;continue;
         }
       }
       if(f.done)continue;
       if(!walking&&(!pose.activity||pose.surface)){
         const near=settled||nearPosture;
-        if(near&&rawFloor[i]>=plane(p.x,p.z)-.3&&!f.step&&!f.finish&&
-          prints.filter(o=>o?.finish&&!o.done).length<(risingMove?1:2))
-          f.finish={from:previousPlant[i]?.sole.clone()||f.mark.clone(),q:previousPlant[i]?.q.clone()||legs[i].hip.quaternion.clone(),sy:previousPlant[i]?.sy||1,age:0};
+        if(near&&rawFloor[i]>=floor-.3&&!f.step&&!f.finish&&
+          prints.filter(o=>o?.finish&&!o.done&&!(quick&&o.finish.age>.1)).length<(risingMove?1:pose.surface&&pose.sofa!=='sleep'?1:
+            ['down','rest'].includes(pose.state)&&minLegY(body.getObjectByName('sculpt-body'))<
+              plane(here.x,here.z)+5.5?4:pose.surface?2:3))
+          f.finish={from:prev?.sole.clone()||f.mark.clone(),q:prev?.q.clone()||hip.quaternion.clone(),sy:prev?.sy||1,age:0};
         if(f.finish){
-          const hip=legs[i].hip,authored={p:hip.position.clone(),q:hip.quaternion.clone(),s:hip.scale.y};
-          const m=f.finish,u=Math.min(1,(m.age+=dt)/.28),blend=smoothstep(0,.9,u);
+          const authored={p:hip.position.clone(),q:hip.quaternion.clone(),s:hip.scale.y};
+          const m=f.finish,u=Math.min(1,(m.age+=dt)/(quick?.22:.28)),blend=smoothstep(0,.9,u);
           const goal=m.from.clone().lerp(p,smoothstep(.25,.75,u));
-          goal.y=Math.max(plane(goal.x,goal.z),goal.y)+6*Math.sin(Math.PI*u)**2;
-          const prev=previousPlant[i];
+          goal.y=Math.max(plane(goal.x,goal.z),goal.y)+(pose.surface?5:6)*Math.sin(Math.PI*u)**2;
           hip.quaternion.slerpQuaternions(m.q,authored.q,blend);
           if(prev&&dt>0){
             const angle=prev.q.angleTo(hip.quaternion);
@@ -1952,8 +1953,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
             hip.position.sub(baseHip[i]).clampLength(0,limit[i]).add(baseHip[i]);
           }
           stick(i);
-          if(u>=1&&previousPlant[i]&&rawFloor[i]>=plane(p.x,p.z)-.3){
-            const prev=previousPlant[i],savedP=hip.position.clone(),savedQ=hip.quaternion.clone(),savedS=hip.scale.y;
+          if(u>=1&&prev&&rawFloor[i]>=floor-.3){
+            const savedP=hip.position.clone(),savedQ=hip.quaternion.clone(),savedS=hip.scale.y;
             hip.quaternion.copy(prev.q).rotateTowards(authored.q,4.5*dt);
             hip.scale.y=clamp(authored.s,prev.sy-4*dt,prev.sy+4*dt);
             for(let n=0;n<2;n++){
@@ -1965,7 +1966,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
             }else stick(i);
           }
           if(prev&&dt>0)hip.position.sub(prev.p).clampLength(0,90*dt).add(prev.p);
-          if(u>=1&&rawFloor[i]>=plane(p.x,p.z)-.3&&hip.position.distanceTo(authored.p)<.3&&
+          if(u>=1&&rawFloor[i]>=floor-.3&&hip.position.distanceTo(authored.p)<.3&&
             hip.quaternion.angleTo(authored.q)<.03&&Math.abs(hip.scale.y-authored.s)<.03){
             hip.position.copy(authored.p);hip.quaternion.copy(authored.q);hip.scale.y=authored.s;f.done=true;
           }
@@ -1973,8 +1974,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         }
       }
       if(walking){
-        const hip=legs[i].hip,authored={p:hip.position.clone(),q:hip.quaternion.clone(),s:hip.scale.y};
-        if(settled&&!contacts[i]&&!f.step&&!f.finish)f.finish={from:previousPlant[i]?.sole.clone()||f.mark.clone(),age:0};
+        const authored={p:hip.position.clone(),q:hip.quaternion.clone(),s:hip.scale.y};
+        if(settled&&!contacts[i]&&!f.step&&!f.finish)f.finish={from:prev?.sole.clone()||f.mark.clone(),age:0};
         if(f.finish){
           const m=f.finish,u=Math.min(1,(m.age+=dt)/.12);
           const goal=m.from.clone().lerp(p,smoothstep(.22,.78,u));
@@ -1983,7 +1984,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           align(i,goal,true);
           const fade=smoothstep(.10,.90,u);
           hip.quaternion.slerp(authored.q,fade);hip.scale.y+=(authored.s-hip.scale.y)*fade;
-          const prev=previousPlant[i];
           if(prev&&dt>0){
             const angle=prev.q.angleTo(hip.quaternion);
             if(angle>8*dt)hip.quaternion.slerpQuaternions(prev.q,hip.quaternion,8*dt/angle);
@@ -1999,7 +1999,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
             hip.position.copy(authored.p).sub(prev.p).clampLength(0,240*dt).add(prev.p);
             hip.quaternion.copy(prev.q).rotateTowards(authored.q,12*dt);
             hip.scale.y=clamp(authored.s,prev.sy-8*dt,prev.sy+8*dt);
-            if(minLegY(hip)<plane(p.x,p.z)-.3){
+            if(minLegY(hip)<floor-.3){
               hip.position.copy(savedP);hip.quaternion.copy(savedQ);hip.scale.y=savedS;
             }else stick(i);
           }
@@ -2036,9 +2036,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         const goal=f.mark.clone();
         if(!contacts[i]){
           goal.copy(p);goal.y=Math.max(goal.y,floor+2.5);
-          align(i,goal);f.mark.copy(goal);f.air=true;
+          align(i,goal);f.mark.copy(goal);
         }else{
-          goal.y=plane(goal.x,goal.z);f.air=false;
+          goal.y=plane(goal.x,goal.z);
           align(i,goal);f.mark.copy(goal);
         }
         stick(i);

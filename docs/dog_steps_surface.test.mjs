@@ -100,7 +100,7 @@ export async function run(T,id,scenario,nap=0,record=()=>{},frame=null,postureOn
   for(const interval of intervals)if(interval)record(interval);
   return stats;
 }
-if(modulePath&&process.argv[1]===fileURLToPath(import.meta.url))for(const id of ['狗-1','狗-2'])for(const [scenario,nap] of [['sofa',0],['sofa',1],['sofa',2],...Object.keys(transitions).filter(k=>k!=='sofa-down').map(k=>[k,0])]){
+if(modulePath&&process.argv[1]===fileURLToPath(import.meta.url))for(const id of ['狗-1','狗-2'])for(const [scenario,nap] of [['sofa',0],['sofa',1],['sofa',2],...Object.keys(transitions).filter(k=>k!=='sofa-down'&&k!=='down-chase').map(k=>[k,0])]){
   test(id+' '+scenario+' '+nap+' retains each loaded paw on its support',{skip},async()=>{
     const T=await import(pathToFileURL(modulePath).href),stats=await run(T,id,scenario,nap,()=>{},null,true);
     for(const [i,s] of stats.entries()){
