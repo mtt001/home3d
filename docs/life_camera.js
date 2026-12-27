@@ -29,6 +29,14 @@ export function shotOf({direct,frame},pose,anchor,walls,clip,t,cx=0,cy=0){
   return {eye:{x:x+v.dx,y:v.y,z:z+v.dz},aim:{x:x+v.targetX,y:v.targetY,z:z+v.targetZ}};
 }
 
+/** The counter's side view from the sink end, as the morning brew is filmed: for the dogs' meal there,
+ * where a scored set-up stood behind the fridge wall. Scene cm; `pose.anchor` is the counter. */
+export function counterShot(pose,cx=0,cy=0){
+  const a=pose.anchor.angle||0,c=Math.cos(a),s=Math.sin(a);
+  const at=(x,y,z)=>({x:pose.anchor.x+x*c+z*s-cx,y,z:pose.anchor.y-x*s+z*c-cy});
+  return {eye:at(-46,190,20),aim:at(6,90,-24)};
+}
+
 /** What has to be in the picture with him: at a meal the two bowls, and the dogs' heads near him.
  * Fills `out` (reused, scene cm) and returns it. `dogs`: plan cm with heading. */
 export function companions(out,pose,dogs,cx=0,cy=0){
@@ -265,6 +273,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     const {x,z,head,compose}=now;
     let best=null,low=Infinity;
     hung=hanging();
+    if(now.fixed)return {...now.fixed,cost:0};
     const offer=(v,extra)=>{
       // The same side of him as before, when there is a choice.
       const side=Math.abs(wrap(Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z)-az.p));
