@@ -14,12 +14,14 @@ import { makePour, pots, watering, PLANTER_Z } from './life_pour.js';
 import { finishEnabled } from './life_sink_finish.js';
 import { movePlate } from './life_plates.js';
 import { action, rinseFlow, pulse, stir, smooth,FRIDGE_STAND} from './life_story.js';
+import {createJuice} from './kitchen_juice.js';
 import { coffeeProps } from './kitchen_coffee.js';
 export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }) {
   const enamel = 0xe7edef,
     steel = 0x83969c,
     wood = 0xb47b48,
     blue = 0x397a99;
+  if(id==='juice')return createJuice(T,{base,mesh,cup,box,root});
   const coffee = coffeeProps(T, id, { base, left, right, box, cup, mesh, root });
   if (coffee) return coffee;
   const group = (parent) => {

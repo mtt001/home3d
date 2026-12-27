@@ -56,7 +56,7 @@ export function station(id,items,nav,start,options={}){
   const plant=visible.find(i=>i.category==='plant');
   const table=visible.find(i=>i.category==='table'&&/餐桌/.test(i.name));
   if(isDaily(id)&&id!=='music')return dailyStation(id,items,nav,start);
-  const item=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId(options.fromBrew?CORNER_ID:'廚房-7'),brew:byId(CORNER_ID),bowls:byId(CORNER_ID),cook:byId('廚房-6'),desk:byId('書桌-1'),
+  const item=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId(options.fromBrew?CORNER_ID:'廚房-7'),brew:byId(CORNER_ID),juice:byId('廚房-8'),bowls:byId(CORNER_ID),cook:byId('廚房-6'),desk:byId('書桌-1'),
     water:plant||byId('客廳-4'),stretch:byId('客廳-4'),eat:table||byId('客廳掃描-5')})[id]
     || (['read','pad','tv','sleep','wake','music'].includes(id)&&byId('客廳-2'));
   if(!item)return null;
@@ -70,6 +70,7 @@ export function station(id,items,nav,start,options={}){
       const a=item.angle||0,fx=-Math.sin(a),fy=-Math.cos(a),rx=fy,ry=-fx,side=item.w/2-38-FRIDGE_STAND.x;
       const at=k=>({x:item.x+fx*k+rx*side,y:item.y+fy*k+ry*side});
       goals=[at(item.d/2+43-FRIDGE_STAND.z)];focus=at(item.d/2);break;}
+    case 'juice': goals=[local(item.w/2+14,0),local(item.w/2+22,-12),local(15,-item.d/2-23)];focus=local(5,4);break;
     case 'wash': goals=[local(0,-item.d/2-23)];break;
     case 'coffee':
       if(!options.fromBrew){goals=[local(0,-item.d/2-23)];break;}
@@ -112,7 +113,7 @@ export function station(id,items,nav,start,options={}){
       seat.panel={x:panel.x-end.x,z:panel.y-end.y,y:item.h+38,angle:item.angle||0};
     }
     const sink=id==='brew'&&byId('廚房-8');
-    return {id,...(id==='brew'?{lasts:44}:id==='bowls'?{lasts:MEAL_SECONDS}:{}),...(sink?{kettleAnchor:{x:sink.x,y:sink.y,angle:sink.angle||0,h:sink.h}}:{}),itemId:item.id,anchor:{x:item.x,y:item.y,angle:item.angle||0},path:approach(nav,start,path,yaw,!!seat),seat,extra,yaw,end,focus,height:item.h};
+    return {id,...(id==='juice'?{lasts:52}:id==='brew'?{lasts:44}:id==='bowls'?{lasts:MEAL_SECONDS}:{}),...(sink?{kettleAnchor:{x:sink.x,y:sink.y,angle:sink.angle||0,h:sink.h}}:{}),itemId:item.id,anchor:{x:item.x,y:item.y,angle:item.angle||0},path:approach(nav,start,path,yaw,!!seat),seat,extra,yaw,end,focus,height:item.h};
   }
   return null;
 }
@@ -190,7 +191,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   const under=row=>edited(storyDay,time()).findLast(r=>r[0]<row[0]&&!r.asked||r[1]==='sleep'&&r[0]<=row[0])??storyDay.at(-1);
   // Done once and over: the day's one-off jobs, a job the owner timed, and anything with an end that he timed
   // into the night. Sitting over a book or a screen has none, so that stays until the next row.
-  const once=row=>HOUSE[row[1]]?.once||row.asked&&(isHouse(row[1])||!PASTIME.has(row[1])&&under(row)[1]==='sleep');
+  const once=row=>row[1]==='juice'||HOUSE[row[1]]?.once||row.asked&&(isHouse(row[1])||!PASTIME.has(row[1])&&under(row)[1]==='sleep');
   function pick(){
     if(asked)return asked;
     // A row the owner put in takes precedence over the holiday timetable.
@@ -266,7 +267,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     if(choreograph&&elapsed>0)depart=fade/fadeOut(last??current)+(current.seat ? RISE : 0);
     // Return the brewed mug to its actual support before releasing this pose,
     // including when the owner stops the scene mid-sip.
-    if(choreograph&&elapsed>0&&(current.id==='brew'&&last.t<44||current.id==='bowls'&&last.t<MEAL_SECONDS)&&last.stow==null){last.stow=0;depart+=STOW;}
+    if(choreograph&&elapsed>0&&(current.id==='brew'&&last.t<44||current.id==='juice'&&last.t<52||current.id==='bowls'&&last.t<MEAL_SECONDS)&&last.stow==null){last.stow=0;depart+=STOW;}
     // Dishes in his hands: he sets them down in front of him before anything else.
     if(choreograph&&current.fromKitchen&&last?.stow==null&&(last.carry||last.t<10.8)){
       last.stow=0;
@@ -372,7 +373,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       const row=dish?[timed[0],id,named.label,{menu:dish}]:
         choreograph&&id==='feed'?[timed[0],'bowls','準備狗狗的飯 Making the dogs’ meal']:timed;
       // Asked for what he is already doing: he carries on.
-      if(choreograph&&current?.id===id&&(!dish||current.menu?.food===dish.food)&&!(id==='feed'&&eaten())){replay=null;asked=row;return true;}
+      if(choreograph&&id!=='juice'&&current?.id===id&&(!dish||current.menu?.food===dish.food)&&!(id==='feed'&&eaten())){replay=null;asked=row;return true;}
       const on=seatedOn();
       replay=null;cancel();
       asked=row;
@@ -434,7 +435,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
           morning.complete(current.id,elapsed,select(time()),time());
         const row=asked?null:pick();
         if(choreograph&&current.id==='bowls'&&elapsed>=MEAL_SECONDS&&serve())return;
-        if(elapsed>long&&(row?.[1]===current.id&&(row.asked||HOUSE[current.id]?.once)||asked&&HOUSE[current.id]?.once))
+        if(elapsed>long&&(row?.[1]===current.id&&(row.asked||current.id==='juice'||HOUSE[current.id]?.once)||asked&&HOUSE[current.id]?.once))
           did.add(choreKey(row??asked));
         if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then on to the next one below
         if(asked&&elapsed>(current.lasts??lasts(asked[1]))){
@@ -548,7 +549,7 @@ export function direct(view,p,walls,pose,still=false){
   const shot=time<12?0:time<23?1:time<32?2:3;
   const u=ease((time-[0,12,23,32][shot])/[12,11,9,12][shot]);
   const [side,h]=framing[id]??[0,110],wide=shot===0,detail=shot===2;
-  const kitchen=id==='cook'||id==='coffee'||id in frames;
+  const kitchen=id==='cook'||id==='coffee'||id==='juice'||id in frames;
   // Keep the pour and both dogs in frame. Cut down to the cups only
   // after the second pour, independently of the timelapse camera speed.
   const meal=extendedLife&&id==='feed';
@@ -670,6 +671,7 @@ export function direct(view,p,walls,pose,still=false){
     focus=meal?(bowls?36:77):tight?(detail?h:115):wide?seat?79:98:detail?h:seat?99:131;
     forward=meal?24:tight?24:detail?21:wide?6:10;
     // Leave room for a companion at the counter on the opening wide shot.
+    if(id==='juice'){angle=yaw-.95;radius=145;y=165;focus=112;forward=18;}
     if(wide&&(id==='brew'||id==='bowls')){focus=87;forward=0;}
     // A close-up at 62 cm cut his head off; step back far enough to hold face and hands.
     if(detail&&!meal)radius=Math.max(radius,105);

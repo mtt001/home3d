@@ -235,6 +235,7 @@ export function kitchenSink(T,w,d,h,register=true){
   const beaker=lift(cup,'juice-beaker',cx,h,z1,true);
   mergeKitchen(T,g);
   kettle.name='kitchen-parked-kettle';if(register)parkKitchen(kettle,['brew','wash']);
+  if(register){parkKitchen(blender,['juice']);parkKitchen(beaker,['juice']);}
   g.add(kettle,blender,beaker);
   return g;
 }
