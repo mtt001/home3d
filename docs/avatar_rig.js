@@ -2470,7 +2470,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     gazeYaw = gaze.head.x + gaze.neck.x; gazePitch = gaze.headP.x + gaze.neckP.x;
     // Sitting down / standing up: the trunk goes forward over the feet, most at half way, then comes upright.
     turnedSeatT += gazeDt;
-    const seatLean = atTable ? Math.sin(Math.PI * clampNumber(turnedSeatT, 0, 1)) * 0.2 : Math.sin(Math.PI * sitT) * 0.5;
+    const seatLean = atTable ? Math.sin(Math.PI * clampNumber(turnedSeatT, 0, 1)) * 0.2 : Math.sin(Math.PI * sitT) * 0.74;   // 42 deg; people rise with 40 to 54 (CMU 13_01, 14_31)
     if (focusBone) {
       const changes = [];
       const addGaze = (bone, yawPart, pitchPart) => {
@@ -2491,14 +2491,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const base = carry*(.085+gaze.neckP.x-.04*down);
         const level = carry*(.105-.07*gaitState.walkW-.40*down);
         if (lower) loweredPose(support,sitE,smoothStep(crouchT),play?.phase==='pet' ? bendK : 0,gazePitch,gaze.neckP.x);
-        addGaze(neck, gaze.neck.x, gaze.neckP.x-base-support.neck);
+        addGaze(neck, gaze.neck.x, gaze.neckP.x-base-support.neck+(sat?.spine[2]??0));
         addGaze(head, gaze.head.x, gaze.headP.x+base+level+support.neck+support.nod);
       } else addGaze(focusBone, gazeYaw, gazePitch);
       changes.push([focusBone.rotation, 'z', focusBone.rotation.z]);
       focusBone.rotation.z += (.033 + .018*Math.sin(gaitState.clock*.93))*idleW*(1-exK);
-      if (bones.torso) addGaze(bones.torso, gaze.torso.x+(sat?.twist??0), seatLean * 0.6+support.chest+ease.leanX*ease.seatK*.6+(sat?.leanX??0)*.4);
+      if (bones.torso) addGaze(bones.torso, gaze.torso.x+(sat?.twist??0), (sat?.spine[1]??0)+seatLean * 0.6+support.chest+ease.leanX*ease.seatK*.6+(sat?.leanX??0)*.4);
       if (bones.abdomen) {
-        addGaze(bones.abdomen, 0, seatLean * 0.4+support.hips+ease.leanX*ease.seatK*.4+(sat?.leanX??0)*.6);
+        addGaze(bones.abdomen, 0, (sat?.spine[0]??0)+seatLean * 0.4+support.hips+ease.leanX*ease.seatK*.4+(sat?.leanX??0)*.6);
         if (ease.seatK || sat?.leanZ) {
           changes.push([bones.abdomen.rotation, 'z', bones.abdomen.rotation.z]);
           bones.abdomen.rotation.z += ease.leanZ*ease.seatK+(sat?.leanZ??0);
