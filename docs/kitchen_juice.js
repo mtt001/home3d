@@ -301,7 +301,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    root.getWorldQuaternion(sip.hands[side]).multiply(grips[side].hand).slerp(state.handQ[side],k);sip.weight=k;sip.close=k;sip.curl=2.44;return sip;
   }
   if(state?.handQ[side])g.frame.hands[side].slerp(state.handQ[side],k);
-  g.frame.weight=k;g.frame.close=k;g.frame.curl=state?.held[side]===beaker?1.5:state?.held[side]===blender?2.1:2.5;return g.frame;
+  g.frame.weight=k;g.frame.close=k;g.frame.curl=state?.held[side]===beaker?2.1:state?.held[side]===blender?2.2:2.5;return g.frame;
  };
  update.panGrip=()=>grip(0);update.spatulaGrip=()=>grip(1);
  return update;
