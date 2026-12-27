@@ -1,3 +1,4 @@
+import { dailyStance } from './owner_daily_stance.js';
 import {setKitchenActivity} from './kitchen_static.js';
 import {serveLow} from './life_brew_schedule.js';
 import {deskBreak} from './life_desk_pause.js';
@@ -2293,7 +2294,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
       gait.apply({ figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
-        cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
+        cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease: dailyStance(life?.id, life?.weight ?? 0, walkingNow) ?? ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
     // Bodyweight exercise: the pose comes from avatar_exercise.js; legs, trunk and head here, the arms right after.
     const exPose = exercise?.pose && !seated ? exercise.pose : null;

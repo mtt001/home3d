@@ -1,3 +1,4 @@
+import { freeHandRest } from './owner_daily_stance.js';
 // Small everyday activities on top of the household routine: 喝水, 接電話, 聽音樂.
 // Silent on purpose: no ring and no music are played. Poses are in the avatar frame
 // (s: to his right, f: forward, h: above the floor, cm); props are simple shapes.
@@ -323,6 +324,9 @@ export function dailyRig(T, root, arms, model) {
   function phone(prop, t, weight) {
     const beat = phoneBeat(t);
     const w = weight * beat.up;
+    const [s,f,h] = freeHandRest('L');
+    arms.reachTo(root.localToWorld(local(v(),s,f,h)), 'L',
+      { weight: w, tuck: .8, relax: .65, elbowOut: -.35 });
     turnBody(head, Z, -0.07 * w);
     turnBody(head, X, -0.04 * beat.nod * w - 0.22 * (beat.ringing ? smooth((t - 1) / 0.5) : 0) * weight);
     // His right ear, in Head bind units; the phone lies flat against it.
@@ -361,15 +365,14 @@ export function dailyRig(T, root, arms, model) {
     }
     prop.phone.visible = on > 0.5;
     if (held && w > 0.99) stats.R = prop.phone.position.distanceTo(center);
-    // The other hand: small turns of the wrist in front of him as he explains.
+    // The free hand hangs beside the thigh while he listens; it comes up in small turns of the wrist as he explains.
     const speak = weight * smooth(beat.talk);
     if (speak > 0) {
-      const to = local(v(), -17 + 3 * beat.wave, 24 + 2 * Math.cos(t * 2.1), 108 + 5 * beat.wave);
+      const to = local(v(), -18 + 3 * beat.wave, 21 + 2 * Math.cos(t * 2.1), 102 + 4 * beat.wave);
       const open = Q().setFromAxisAngle(Z, -0.5 - 0.25 * beat.wave).multiply(wrapL);
       reach('L', to, open, speak, { relax: 0.5, tuck: 0.6 * speak });
-      arms.grip('L', 0.18 * speak);
     }
-    arms.grip('L', 0, 2.5, 0, 0, weight * (1 - smooth(beat.talk)));
+    arms.grip('L', .12 * w + .06 * speak, 2.5, 0, 0, weight * (1 - speak));
   }
 
   function towel(prop, t, weight) {
