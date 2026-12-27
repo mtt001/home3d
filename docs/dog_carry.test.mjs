@@ -480,3 +480,12 @@ test('while she is walking to a clear place: 放下 or another command ends it, 
   run(late,3.8);assert.equal(late.carry.phase,'come');
   until(late,'held');
 });
+
+test('standing from the lap keeps the dog in his arms',{skip},async()=>{
+ const w=await world();
+ w.carry.start(ID[0]);until(w,'held');
+ assert.equal(w.carry.sit(),null);until(w,'lap');
+ assert.ok(w.carry.stand(),'stand is handled by the carry');
+ until(w,'held');
+ assert.equal(w.carry.dog,ID[0]);
+});

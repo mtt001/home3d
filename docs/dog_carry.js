@@ -194,6 +194,13 @@ export function createCarry(ctx){
     if(!sofa||!fpv.sitAt(sofa))return '走不到沙發，請走近一點';
     set('toSofa');return null;
   }
+  function stand(){
+    if(!['lap','toSofa','standing'].includes(phase))return false;
+    fpv.releaseOwner?.();
+    if(phase!=='standing')set('standing');
+    lowerAsked=false;
+    return true;
+  }
   // Another command takes over: she goes to the floor at once, and he is free.
   function cancel(reason='取消了'){
     if(phase==='idle')return;
@@ -482,7 +489,7 @@ export function createCarry(ctx){
     b().playCarry?.(d.token,{x:d.now.x,y:d.now.z});
     if(d.age>=DROP){const r=ctx.groups.get(d.id);if(r){lift(r,0);r.rotation.z=0;}b().playEnd(d.token);drop=null;}
   }
-  return {start,down,sit,cancel,settleDrop,tick,render,
+  return {start,down,sit,stand,cancel,settleDrop,tick,render,
     get active(){return phase!=='idle';},get phase(){return phase;},get dog(){return phase==='idle'?null:id;},
     get at(){return dog;},contacts:()=>({left:cl,right:cr})};
 }

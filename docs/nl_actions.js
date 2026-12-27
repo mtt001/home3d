@@ -322,8 +322,11 @@ export function pressButton({kind,value},ctx,ticket){
     :['.fpv-events .posture',b=>b.textContent.includes('站起'),kind==='crouch'];
   const button=stage?.querySelector(selector);
   if(!button||button.disabled)return ticket.fail('現在做不到，請稍後再試');
-  if(kind==='stand'&&fpv.seated){fpv.releaseOwner?.();}
-  else if(on(button)!==wanted)button.click();
+  const carryingStand=kind==='stand'&&ctx.care?.carry?.stand?.();
+  if(!carryingStand){
+    if(kind==='stand'&&fpv.seated)fpv.releaseOwner?.();
+    else if(on(button)!==wanted)button.click();
+  }
   ticket.done();
 }
 
