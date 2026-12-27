@@ -33,7 +33,7 @@ import { planGuide } from './dog_guide_path.js';
 import { createMiniMap } from './fpv_map.js';
 import { findMapPath } from './fpv_map_path.js';
 import { createAvatar } from './avatar_rig.js';
-import { outfitChoice, createClothingGate } from './outfit_choice.js';
+import { outfitChoice, createClothingGate, workoutHolds } from './outfit_choice.js';
 import { isSeatFurniture, seatPose, standBeside } from './fpv_seats.js';
 import { createXRGyro } from './xr_gyro.js';
 import { createHUD } from './fpv_hud.js';
@@ -1428,7 +1428,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const manual=outfitChoice.id!=='auto';
       const lifeMoving=!!life.pose&&life.pose.weight>.05&&!['tv','sleep'].includes(life.pose.id);
       const bodyMoving=!!playActor?.gesture||!!(toyReady&&toyGesture)||kneeling()||walking||!!route.length||
-        workout.phase!=='off'||!!exercise.rising||(!seated&&events.isCrouched())||!!life.holding;
+        workoutHolds(wantedOutfit,workout.phase,!!exercise.rising)||(!seated&&events.isCrouched())||!!life.holding;
       const moving=bodyMoving||lifeMoving;
       const outfitSafe=clothingGate({manual,wanted:wantedOutfit,worn:avatar.outfit,moving:manual?moving:bodyMoving,pose:life.pose,now:performance.now()});
       const clothing=clothingMotion?.(dt,{safe:outfitSafe,rest:!moving&&!seated&&!turn&&!life.scene,wanted:wantedOutfit,worn:avatar.outfit,point,furniture})??{turn:0,ready:true};

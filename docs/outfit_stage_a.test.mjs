@@ -36,6 +36,15 @@ test('Stage A looks reuse the baked figure and restore every attribute', {skip:!
         assert.ok(Math.abs(y15-y16)<1e-5,side+' folded hem');
       }
     }
+    if(look==='jacket'){
+      // Widening it at the armholes tore a gap to the sleeves (12/27): the wall showed through.
+      const shirt=part('smooth-shirt-torso');let wider=0;
+      for(let i=shirt.vertexStart;i<shirt.vertexStart+shirt.vertexCount;i++){
+        const moved=Math.abs(pos.getX(i)-day[0][3*i]);
+        if(day[0][3*i+1]>.12)assert.ok(moved<1e-6,'shoulders stay on the sleeves');else wider=Math.max(wider,moved);
+      }
+      assert.ok(wider>.01,'still wider below the chest');
+    }
     if(look==='apron'){
       const apron=root.getObjectByName('outfit-apron'),p=apron.geometry.attributes.position;
       assert.ok(apron.visible,'the separate apron is drawn only while worn');

@@ -33,6 +33,9 @@ export function createOutfitChoice(storage=()=>globalThis.localStorage){
 }
 export const outfitChoice=createOutfitChoice();
 
+// Sport clothes go on as the workout starts, not after it; other clothes wait for its end.
+export const workoutHolds=(wanted,phase,rising)=>wanted!=='sport'&&(phase!=='off'||rising);
+
 // A manual request waits for a moving action, with a bounded grace period.
 export function createClothingGate(notice=()=>{}){
   let pending=null,since=0;

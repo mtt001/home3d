@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createClothingGate,createDresser,createOutfitChoice,journeyOutfit,softCut} from './outfit_choice.js';
+import {readFileSync as readSource} from 'node:fs';
+import {workoutHolds,createClothingGate,createDresser,createOutfitChoice,journeyOutfit,softCut} from './outfit_choice.js';
 import {outfitMotion} from './outfit_motion.js';
 
 test('moving requests wait from the request time, warn once, and release on rest or timeout',()=>{
@@ -86,4 +87,14 @@ test('the apron is one visible skinned draw with normalized weights and a contin
   }
   assert.ok(bottom< -1.3);
   console.log('Figure',day,'per look [name, triangles, draws]',figures,'change ms',times.map(([k,t])=>[k,+t.toFixed(2)]));
+});
+
+test('sport clothes go on when the workout starts; others wait until it ends',()=>{
+  for(const phase of ['walking','aligning','on'])assert.equal(workoutHolds('sport',phase,false),false,phase);
+  assert.equal(workoutHolds('sport','off',true),false);
+  assert.equal(workoutHolds('day','on',false),true);
+  assert.equal(workoutHolds('day','off',true),true);
+  assert.equal(workoutHolds('day','off',false),false);
+  // The page's own rule must be this one.
+  assert.match(readSource(new URL('./fpv.js',import.meta.url),'utf8'),/bodyMoving=[^;]*workoutHolds\(wantedOutfit,workout\.phase,/);
 });
