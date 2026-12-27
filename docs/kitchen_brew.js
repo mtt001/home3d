@@ -22,10 +22,10 @@ export function brewPlan(t){
  const clock=Math.min(BREW_LENGTH,Math.max(0,t));
  t=Math.max(0,clock-3);
  const jar=track(t,[
-  [0,[6,5,-14,0,0]],[1,[6,5,-14,0,0]],[2,[6,25,-14,0,0]],
+  [0,[5.6,5,-14,0,0]],[1,[5.6,5,-14,0,0]],[2,[5.6,25,-14,0,0]],
   [2.9,[7,40,3,0,0]],[3.7,[8.5,39,3,-2.05,0]],
   [4.8,[8.5,39,3,-2.05,0]],[5.6,[7,40,3,0,0]],
-  [6.3,[6,25,-14,0,0]],[7.2,[6,5,-14,0,0]]
+  [6.3,[5.6,25,-14,0,0]],[7.2,[5.6,5,-14,0,0]]
  ]);
  const dose=track(t,[
   [0,[13,4.5,-1,0,0]],[9.0,[13,4.5,-1,0,0]],
@@ -44,16 +44,80 @@ export function brewPlan(t){
   [34.3,[-12,16,-9.5,.95,0]],[35.7,[-12,16,-9.5,.95,0]],
   [36.6,[-12,17,-9.5,0,0]],[38,[-12,16,-5,0,0]],[39,[-12,2.2,-3,0,0]]
  ]);
- const lid=track(clock,[[0,[6,10.5,-14,0,0]],[1.25,[6,10.5,-14,0,0]],
-  [1.65,[6,19,-14,0,0]],[2.3,[5,27,-25,0,0]],[3.2,[5,1,-25,0,0]],
-  [13.1,[5,1,-25,0,0]],[13.7,[5,25,-25,0,0]],
-  [14.4,[6,25,-18,0,0]],[14.8,[6,22,-14,0,0]],[15.1,[6,10.5,-14,0,0]]]);
+ const lid=track(clock,[[0,[5.6,10.5,-14,0,0]],[1.25,[5.6,10.5,-14,0,0]],
+  [1.65,[5.6,19,-14,0,0]],[2.3,[0,27,-22,0,0]],[3.2,[1,1,-19,0,0]],
+  [13.1,[1,1,-19,0,0]],[13.7,[0,25,-22,0,0]],
+  [14.4,[6,25,-18,0,0]],[14.8,[5.6,22,-14,0,0]],[15.1,[5.6,10.5,-14,0,0]]]);
  beaker[4]=Math.PI;
  return {t,clock,lid,jar,dose,cone,beaker,grind:span(t,7.2,9.1,.25),
   beans:span(t,3.45,4.75,.2),grounds:span(t,12.1,13.5,.2),
   bloom:span(t,19.3,20.4,.35),pour:span(t,20.7,25.6,.5),
   level: .12*ease((t-19.3)/1.1)+.88*ease((t-20.7)/4.9),
   served:ease((t-34.4)/1.3)};
+}
+// Swivel the elbow about the shoulder-wrist line until the arm is clear of the
+// shirt, its back plane and the fridge beside the worktop. The hand stays put.
+export function armGuard(T,root,arms){
+ const last={},prevElbow={},v=()=>new T.Vector3(),S=v(),E=v(),W=v(),axis=v(),p=v(),el=v(),a=v();
+ const q=new T.Quaternion(),palm=new T.Quaternion(),inv=new T.Quaternion(),finger=v();
+ let torso=null;root.traverse(b=>{if(b.isBone&&/^torso$/i.test(b.name))torso=b;});
+ const frame=new T.Matrix4(),scale=v();
+ return (side,pose)=>{
+  const s=arms.sides[side],anchor=pose.anchor;
+  if(!torso||!anchor||!(pose.weight>0))return;
+  s.arm.getWorldPosition(S);s.fore.getWorldPosition(E);s.palm.getWorldPosition(W);
+  axis.copy(W).sub(S).normalize();
+  torso.getWorldScale(scale);frame.copy(torso.matrixWorld).invert();
+  // Torso frame in cm: +z is the chest, -z the back.
+  const local=(out,world)=>out.copy(world).applyMatrix4(frame).multiply(scale);
+  const c=Math.cos(anchor.angle||0),n=Math.sin(anchor.angle||0);
+  const over=(x,lim)=>x>lim?x-lim:0;
+  // Keep a wrist that is near its limit from being pushed further.
+  s.palm.getWorldQuaternion(palm);
+  finger.set(0,1,0).applyQuaternion(palm);
+  const bend=from=>p.copy(W).sub(from).normalize().angleTo(finger)*180/Math.PI;
+  const cost=angle=>{
+   el.copy(E).sub(S).applyAxisAngle(axis,angle).add(S);
+   let sum=0;
+   for(const u of [0,.2,.4,.6,.8,1]){
+    p.copy(W).sub(el).multiplyScalar(u).add(el);
+    const r=4.8-2.3*u;
+    const dx=p.x-anchor.x,dz=p.z-anchor.y;
+    // The fridge starts 19 cm to the side of the worktop's centre.
+    if(dx*n+dz*c>-45){const inFridge=over(dx*c-dz*n,14.5-r);sum+=inFridge*inFridge*16;}
+    local(a,p);
+    if(a.y<-32||a.y>36||u>.85)continue;
+    const d=Math.hypot(a.x/(18+r),(a.z-1.3)/(19+r));
+    if(d<1)sum+=((1-d)*16)**2*3;
+   }
+   const back=over(-local(a,el).z,0);sum+=back*back*16;
+   if(W.y<S.y-8){const high=over(el.y,S.y-14);sum+=high*high*(side==='R'&&pose.t<27?60:19);}
+   const strain=over(bend(el.copy(E).sub(S).applyAxisAngle(axis,angle).add(S)),55);
+   return sum+strain*strain*.1+1.2*angle*angle;
+  };
+  // Stay on the side of the swivel already taken while he stops.
+  const was=pose.weight<1&&pose.t>.7&&last[side]&&Math.abs(pose.t-last[side].t)<.12?last[side].a:null,stay=x=>was===null?0:30*(x-was)**2;
+  let best=0,low=cost(0)+stay(0);
+  for(let i=-20;i<=20;i++){const k=cost(i*.07)+stay(i*.07);if(k<low){low=k;best=i*.07;}}
+  const h=last[side]??={},dt=h.t==null?Infinity:Math.abs(pose.t-h.t);
+  if(dt<.12&&Math.abs(pose.weight-h.w)<.25){const step=pose.weight<1&&pose.t>.7?.45:.24;best=h.a+Math.max(-step,Math.min(step,best-h.a));}
+  h.t=pose.t;h.w=pose.weight;h.a=best;
+  let angle=best*Math.min(1,3*pose.weight);
+  // The elbow never travels faster than 144 cm/s, at any frame rate. While he
+  // stops the pose clock can stand still: then one call counts as 1/30 s.
+  const moved=x=>root.worldToLocal(a.copy(E).sub(S).applyAxisAngle(axis,x).add(S)).distanceTo(prevElbow[side]);
+  const cap=dt>0?144*dt:pose.weight<1&&pose.t>.7?4.8:Infinity;
+  if(dt<.12&&prevElbow[side]&&moved(angle)>cap){
+   let pick=angle,least=Infinity;
+   for(let i=-30;i<=30;i++){const x=angle+i*.05,m=moved(x),k=Math.max(0,m-cap)*100+Math.abs(x-angle);if(k<least){least=k;pick=x;}}
+   angle=pick;h.a=angle;
+  }
+  root.worldToLocal((prevElbow[side]??=v()).copy(E).sub(S).applyAxisAngle(axis,angle).add(S));
+  if(Math.abs(angle)<1e-4)return;
+  arms.turn(s.arm,q.setFromAxisAngle(axis,angle));
+  s.palm.getWorldQuaternion(inv).invert();
+  arms.turn(s.palm,q.copy(palm).multiply(inv));
+ };
 }
 const templates=new WeakMap();
 function models(T,coffeeCorner){
@@ -97,7 +161,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
  if(grip){grip.frame.weight=1;grip.frame.close=1;}
  if(leftGrip){leftGrip.frame.weight=1;leftGrip.frame.close=1;}
  const axis=new T.Vector3(0,1,0),v=new T.Vector3(),q=new T.Quaternion();
- const neutral=[[-18,16,100],[18,16,100]];
+ const neutral=[[-22,16,88],[22,16,88]];
  const world=(pose,p,anchor=pose.anchor,height=pose.height)=>{
   const a=anchor.angle||0,c=Math.cos(a),s=Math.sin(a);
   const dx=anchor.x+p[0]*c+p[2]*s-pose.end.x;
@@ -171,8 +235,8 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   place(pose,props.cone,p.cone);place(pose,props.beaker,p.beaker);place(pose,props.kettle,lift);
   const neutralAim=neutral.map(x=>x.slice());
   neutralAim[1]=lerp(neutralAim[1],[23,31,100],span(p.clock,3.95,18.4,.75)*(1-span(p.clock,13.5,16.85,.6)));
-  neutralAim[0]=lerp(neutralAim[0],[-23,5,105],ease((p.clock-33.5)/1.7));
-  neutralAim[1]=lerp(neutralAim[1],[23,5,105],ease((p.clock-32.5)/1.5));
+  neutralAim[0]=lerp(neutralAim[0],[-27,11,87],ease((p.clock-33.5)/1.7));
+  neutralAim[1]=lerp(neutralAim[1],[28,13,88],ease((p.clock-31)/1.5));
   // Withdraw the free hand in front of the plate after setting down the filter.
   holds.length=0;active.fill(0);current={p,pose};
   const hand=(side,obj,offset,k)=>{
@@ -181,18 +245,18 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   const wrapped=(side,obj,centre,k,fit=1,hold=0)=>{
    if(k<=0)return;
    const c=point(obj,centre);
-   // Approach the nearest outer face along the shoulder-to-prop direction.
-   const shoulder=root.localToWorld(new T.Vector3(side?18:-18,139-root.position.y,0));
-   base.worldToLocal(shoulder);
+   // Approach the nearest outer face along the line from one fixed point beside
+   // the worktop, so a grip does not change with the place his body stands.
+   const shoulder=world(pose,[-23.75+(side?-18:18),139-pose.height,-53+(side?1.35:-1.35)]);
    const dir=c.clone().sub(shoulder).normalize();
    const radial=dir.clone();radial.y=0;radial.normalize();
-   const radius=obj===props.jar?3.85:obj===props.dose?2.4-.2*(1-ease((p.clock-12)/.8))-.6*ease((p.clock-18.1)/.8):obj===props.cone?0:obj===props.lid?3:obj===props.kettle?2.55:obj===props.beaker?2:0;
+   const radius=obj===props.jar?3.8:obj===props.dose?2.4-.2*(1-ease((p.clock-12)/.8))-.4*ease((p.clock-18.1)/.8):obj===props.cone?0:obj===props.lid?3:obj===props.kettle?2.55:obj===props.beaker?2:0;
    const gap=obj===props.cone?0:obj===props.kettle||obj===props.beaker?-1.2:
-    obj===props.dose?1.8-.35*(1-ease((p.clock-12)/.8)):1.8;
+    obj===props.dose?1.62-.17*(1-ease((p.clock-12)/.8))+.4*span(p.clock,18,19.7,.3)+.36*span(p.clock,12.2,13.2,.3):1.8;
    const reach=obj===props.cone?6.8:9.3;
    let wrist=c.clone().addScaledVector(radial,-radius-gap).addScaledVector(dir,-reach);
    if(obj===props.cone||obj===props.lid){
-    wrist=point(obj,obj===props.cone?[5.5,4.5,-8]:[1,6.6,-5.5]);
+    wrist=point(obj,obj===props.cone?[5.5,4.5,-8]:[-2.5,7.8,0]);
     dir.copy(c).sub(wrist);
     if(obj===props.cone)dir.set(0,-.2,1).normalize().applyQuaternion(obj.quaternion);
     if(obj===props.cone)wrist.y+=14*ease((p.clock-32.65)/.55);
@@ -201,19 +265,21 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    if(obj===props.dose)wrist.add(new T.Vector3(-1,0,0).applyQuaternion(obj.quaternion));
    if(obj===props.kettle)wrist.add(new T.Vector3(-1.2+1.25*span(p.clock,18.7,23.5,.8),0,0).applyQuaternion(obj.quaternion));
    if(obj===props.beaker){
-    wrist=point(obj,[7.4,8,7]);
+    // The fingers move further out as the beaker tips.
+    const tipped=Math.min(1,p.beaker[3]/.95);
+    wrist=point(obj,[8.4+4*tipped,8,8+3.8*tipped]);
     dir.copy(c).sub(wrist).normalize();
    }
    const reachK=obj===props.cone?Math.min(1,k/.85):k;
    if(obj===props.lid||obj===props.cone){
-    const via=aim(world(pose,obj===props.lid?[2,28,-17]:[4,32,-18]));
+    const via=aim(world(pose,obj===props.lid?[3,28,-20]:[4,32,-18]));
     const dest=aim(wrist);
     neutralAim[side]=lerp(neutralAim[side],dest,reachK);
     for(let j=0;j<3;j++)neutralAim[side][j]+=(via[j]-(neutral[side][j]+dest[j])*.5)*(obj===props.lid?2:4)*reachK*(1-reachK);
-    if(obj===props.lid)neutralAim[side][2]+=2*4*k*(1-k);
+    if(obj===props.lid)neutralAim[side][2]+=5*4*k*(1-k);
    }else{
     neutralAim[side]=lerp(neutralAim[side],aim(wrist),k);
-   const lift=obj===props.beaker?8+16*ease((p.clock-41.8)/.4)*(1-ease((p.clock-42.4)/.8)):22;
+   const lift=obj===props.beaker?8+16*ease((p.clock-41.8)/.4)*(1-ease((p.clock-42.4)/.8)):obj===props.dose?18:13;
    neutralAim[side][2]+=lift*4*k*(1-k);
    if(obj===props.beaker)neutralAim[side][0]-=20*ease((p.clock-41.7)/.4)*4*k*(1-k);
    if(obj===props.beaker)neutralAim[side][0]-=12*(1-ease((p.clock-33.8)/.3))*4*k*(1-k);
@@ -239,7 +305,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    const enter=ease((p.clock-26.8)/1.4),take=ease((p.clock-28.2)/1.4);
    const up=ease((p.clock-32.8)/.7),out=ease((p.clock-33.5)/1.7);
    const via=aim(world(pose,[-5.8,36,-28]));
-   const wrist=aim(point(props.cone,[7,5.7+14*up,-9.2-10*up]));
+   const wrist=aim(point(props.cone,[9,5.7+10*up,-10.8-4*up]));
    let route=lerp(idle,via,enter);
    const front=aim(point(props.cone,[6.7,5.7,-24]));
    const align=ease((p.clock-28.2)/.7),advance=ease((p.clock-28.9)/.7);
@@ -255,9 +321,9 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   const lidHold=Math.max(span(p.clock,.6,2.95,.2),span(p.clock,12.65,15.55,.2));
   wrapped(1,props.lid,[0,0,0],lidReach,.55,lidHold);
 
-  const switchReach=span(p.clock,9,12.7,1.8);
-  neutralAim[1]=lerp(neutralAim[1],aim(world(pose,[15,26,0])),switchReach);
-  neutralAim[1][2]+=8*4*switchReach*(1-switchReach);
+  const switchReach=span(p.clock,9,13.2,2.8);
+  neutralAim[1]=lerp(neutralAim[1],aim(world(pose,[12,28,-10])),switchReach);
+  neutralAim[1][2]+=4*4*switchReach*(1-switchReach);
   neutralAim[1][1]-=6*4*switchReach*(1-switchReach);
   if(pose.weight<1){
    for(let i=0;i<2;i++){
@@ -268,7 +334,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     idle[2]+=4*(1-pose.weight)**3;
     neutralAim[i]=lerp(idle,neutralAim[i],pose.weight);
     const liftFade=1-ease((p.clock-42.5)/1.5);
-    const liftHeight=p.clock>.65?8-1.5*span(p.clock,12,14.5,.5):17;
+    const liftHeight=p.clock>.65?8-1.5*span(p.clock,12,14.5,.5):6;
     neutralAim[i][2]+=liftHeight*Math.sin(Math.PI*pose.weight)*liftFade;
     if(i===1)neutralAim[i][2]+=3*span(p.clock,40.8,42.2,.4)*Math.sin(Math.PI*pose.weight);
    }
@@ -308,10 +374,29 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
  };
  update.prepare=prepare;
  const turns=[null,null];
- const turnGrip=(g,obj,side,k,t)=>{
+ // Which way round the forearm each hand turns onto the dose cup and the kettle.
+ // The shortest way lies close to half a turn, where the sleeve would wind up and
+ // then snap back, so the direction is fixed: [way, forearm line in the pose frame].
+ const WIND={dose:[1,new T.Vector3(.6,-.3,-.74)],kettle:[-1,new T.Vector3(-.7,-.2,-.69)]};
+ const frameQ=new T.Quaternion(),delta=new T.Quaternion(),roll=new T.Quaternion(),line=new T.Vector3();
+ const turnOnto=(out,goal,[way,along],k)=>{
+  line.copy(along).normalize().applyQuaternion(base.getWorldQuaternion(frameQ));
+  delta.copy(out).invert().premultiply(goal);
+  let angle=2*Math.atan2(delta.x*line.x+delta.y*line.y+delta.z*line.z,delta.w);
+  angle=Math.atan2(Math.sin(angle),Math.cos(angle));
+  if(angle*way<0)angle+=way*2*Math.PI;
+  // What is left of the turn swings the hand; it takes the short way.
+  delta.multiply(roll.setFromAxisAngle(line,-angle));
+  if(delta.w<0)delta.set(-delta.x,-delta.y,-delta.z,-delta.w);
+  delta.slerp(roll.identity(),1-k);
+  out.premultiply(roll.setFromAxisAngle(line,angle*k)).premultiply(delta);
+ };
+ const turnGrip=(g,obj,side,k,t,wind)=>{
   if(active[side]>0){
    g.frame.hands[side].copy(handGoals[side]);
-   base.getWorldQuaternion(idleHands[side]).multiply(g.hand).slerp(g.frame.hands[side],k);
+   base.getWorldQuaternion(idleHands[side]).multiply(g.hand);
+   if(wind)turnOnto(idleHands[side],g.frame.hands[side],wind,k);
+   else idleHands[side].slerp(g.frame.hands[side],k);
    g.frame.hands[side].copy(idleHands[side]);
   }
   else base.getWorldQuaternion(g.frame.hands[side]).multiply(g.hand);
@@ -322,14 +407,14 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   const u=t-3;
 
   if(u>=0&&u<=8.2)return turnGrip(leftGrip,props.jar,0,span(u,0,8.2,.9),t);
-  if(u>=8.2&&u<=16.8)return turnGrip(leftGrip,props.dose,0,span(u,8.2,16.8,.8),t);
+  if(u>=8.2&&u<=16.8)return turnGrip(leftGrip,props.dose,0,span(u,8.2,16.8,.8),t,WIND.dose);
   if(t>26.8&&t<35.2)return turnGrip(leftGrip,props.cone,0,coneGrip,t);
   return turnGrip(leftGrip,null,0,0,t);
  };
  if(grip)update.spatulaGrip=t=>{
   const u=t-3;
   if(t<=4.45||t>=11.5&&t<=16.7)return turnGrip(grip,props.lid,1,Math.max(span(t,0,4.45,1.25),span(t,11.5,16.7,1.6)),t);
-  if(u>=14.3&&u<=30.2)return turnGrip(grip,props.kettle,1,span(u,14.3,30.2,.7),t);
+  if(u>=14.3&&u<=30.2)return turnGrip(grip,props.kettle,1,span(u,14.3,30.2,.7),t,WIND.kettle);
   if(u>=30.2&&u<=41)return turnGrip(grip,props.beaker,1,beakerReach(t),t);
   return turnGrip(grip,null,1,0,t);
  };

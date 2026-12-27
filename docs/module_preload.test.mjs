@@ -57,7 +57,7 @@ test('what comes after the first picture is listed for later, not preloaded, and
 });
 
 // Raise this only for code the first picture really needs; anything else belongs behind later.js.
-const BUDGET=2704913;   // +10,888 B for the morning schedule, grip and interrupted exits. +9 KB: continuous kitchen brew choreography and props; +8 KB: kitchen sink and coffee corner; +1.8 KB: shoulders and pick-up; +2 KB: the dogs' coat, tail and curled sleep (12/27); +23 KB: the shape of the dogs' faces, in the first picture (12/26); +22 KB: his body (12/26).
+const BUDGET=2710797;   // +5.9 KB: the brew arm guard and hand turns, clear of his chest (12/27); +10,888 B for the morning schedule, grip and interrupted exits. +9 KB: continuous kitchen brew choreography and props; +8 KB: kitchen sink and coffee corner; +1.8 KB: shoulders and pick-up; +2 KB: the dogs' coat, tail and curled sleep (12/27); +23 KB: the shape of the dogs' faces, in the first picture (12/26); +22 KB: his body (12/26).
 // +10 KB: life-mode camera wiring (12/26); the operator itself comes later.
 test('the JavaScript preloaded for the first picture stays within its budget',()=>{
   const total=bytes(preloads);
