@@ -582,6 +582,16 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     start();
     if(!seq.busy)t.fail(chairShown?'家具復位中，請稍候':'主人走不到窗邊，請移開障礙物');
   }
+  // Voice requests specify a direction, even while the toggle is disabled
+  // during the return trip. Reopen once the current close has finished.
+  host.homeWindow = wanted => command(wanted?'open':'close',wanted?'主人 → 窗邊':'主人 → 關窗',t=>{
+    if(wanted){
+      if(seq.busy&&!seq.closing)return t.done();
+      return afterReceipt(t,()=>openWindow(t));
+    }
+    if(!seq.busy)return t.done();
+    task=t;t.stop=()=>{reopen=false;close();};reopen=false;close();
+  },'window');
   const press = () => seq.phase==='look'
     ? command('close','主人 → 關窗',t=>{task=t;t.stop=cancel;close();},'window')
     : command('open','主人 → 窗邊',t=>afterReceipt(t,()=>openWindow(t)),'window');

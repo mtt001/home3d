@@ -315,6 +315,10 @@ export function afterPet(ctx,random=Math.random){
 // 蹲下・站起來・生活模式・開窗 are the page's own buttons: press the one that gets there, if not already there.
 export function pressButton({kind,value},ctx,ticket){
   const {fpv,stage}=ctx;
+  if(kind==='window'&&stage?.homeWindow){
+    stage.homeWindow(!!value);
+    return ticket.done();
+  }
   if(!fpv.active)fpv.setActive(true,{avatar:true});
   if(!fpv.active)return ticket.fail('請先進入走動模式');
   const [selector,on,wanted]=kind==='window'?['.window-lean button',b=>b.getAttribute('aria-pressed')==='true',!!value]
