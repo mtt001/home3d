@@ -57,6 +57,7 @@ import {createDogRing,DOG_RING_HEIGHT,ringNormal,markerScale,beamOpacity,pixelCm
 import {createCoreNav} from '../world_core_nav.js';
 import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
+import {journeyAtHome,journeyOutfit} from '../outfit_choice.js';
 import {makeDogRig} from '../dog_rig.js';
 import {createWorldLeashes,worldDogTip,createLimbCapsules} from '../avatar_leashes.js';
 const OWNER_TURN=5,DOG_TURN=6;   // rad/s: the fastest either turns round on the spot
@@ -872,7 +873,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const facing=journey.segments[s.segment].face;
     if(facing&&!play?.reaches.length)ownerYaw=Math.atan2(facing[0]-cx-px,-(facing[1]-cy-pz));
     play??=pickup?.play(s,{x:px,z:pz,heading:bodyHeading});
-    avatar.setGear?.({shoes:shoesOn(journey.segments,s)});
+    const atHome=journeyAtHome(journey.segments,s);
+    avatar.setGear?.({shoes:shoesOn(journey.segments,s),cap:!atHome,pack:!atHome});
+    avatar.setOutfit?.(journeyOutfit(journey.segments,s),true);
     // The rig takes the yaw as it is while the hands are on the leash clips, so the turn is limited here.
     ownerYaw=ownerTurn.step(ownerYaw,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump,14,OWNER_TURN);
     const ownerGait=avatar.update({x:px,z:pz,yaw:ownerYaw,play:leaveActs?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw})??play,holdLeash:entryDogs.map(d=>d.leash),
