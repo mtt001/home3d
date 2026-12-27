@@ -365,9 +365,14 @@ export function dailyRig(T, root, arms, model) {
     }
     prop.phone.visible = on > 0.5;
     if (held && w > 0.99) stats.R = prop.phone.position.distanceTo(center);
-    // The free hand rests beside the thigh while he listens or speaks.
-    arms.grip('L', .12 * w, 2.5, 0, 0, weight);
-
+    // The free hand hangs beside the thigh while he listens; it comes up in small turns of the wrist as he explains.
+    const speak = weight * smooth(beat.talk);
+    if (speak > 0) {
+      const to = local(v(), -18 + 3 * beat.wave, 21 + 2 * Math.cos(t * 2.1), 102 + 4 * beat.wave);
+      const open = Q().setFromAxisAngle(Z, -0.5 - 0.25 * beat.wave).multiply(wrapL);
+      reach('L', to, open, speak, { relax: 0.5, tuck: 0.6 * speak });
+    }
+    arms.grip('L', .12 * w + .06 * speak, 2.5, 0, 0, weight * (1 - speak));
   }
 
   function towel(prop, t, weight) {
