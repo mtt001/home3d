@@ -64,7 +64,7 @@ const WRIST_LIMITED=new Set(['fridge']);
 // hand without sending the elbow further back. [tuck, out, relax], fitted on the rig.
 // Adjust elbow alignment without moving the hand.
 export const ELBOW=new URLSearchParams(globalThis.location?.search).get('lifeElbow')==='off'?{}:{
-  coffeeL:[.9,-.45,.38],coffeeR:[.12,-.25,0],brushL:[.65,-.65,.8],brushR:[.85,-.75,0],fridgeR:[0,-.3,1],feedR:[.18,-.12,.27],
+  coffeeL:[.9,-.45,.38],coffeeR:[.12,-.25,0],brushL:[0,1.5,0],brushR:[.85,-.75,0],fridgeR:[0,-.3,1],feedR:[.18,-.12,.27],
   feedL:[.2,-.25,.33],cookL:[.27,-.09,.48],cookR:[-.2,.05,.07],eatR:[.9,-.14,0],
 };
 
