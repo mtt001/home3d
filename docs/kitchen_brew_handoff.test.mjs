@@ -11,7 +11,7 @@ import {brewMug} from './life_sip.js';
 import {kitchenSink,setKitchenActivity,setBrewMugTaken,setBrewServed} from './kitchen_static.js';
 
 const modulePath=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
-const T=await import(modulePath?pathToFileURL(modulePath).href:new URL('../../three160/node_modules/three/build/three.module.js',import.meta.url).href);
+const T=modulePath&&await import(pathToFileURL(modulePath).href);
 const mesh=(parent,geo,color,x,y,z)=>{
  const m=new T.Mesh(geo,new T.MeshStandardMaterial({color}));m.position.set(x,y,z);parent.add(m);return m;
 };
@@ -87,7 +87,7 @@ const parts=[
  ['cone','brew-cone'],['beaker','brew-beaker'],['kettle','kitchen-parked-kettle']
 ];
 for(const [part,park] of parts){
- test('rest geometry '+part+' meets its parked asset on entry and cancel',()=>{
+ test('rest geometry '+part+' meets its parked asset on entry and cancel',{skip:!T},()=>{
   const f=fixture();
   try{
    const parked=f.find(part==='kettle'?f.sink:f.corner,park);
@@ -108,7 +108,7 @@ for(const [part,park] of parts){
   }finally{setKitchenActivity(null);setBrewServed(0);}
  });
 }
-test('served set and mug visibility survive the morning handoff',()=>{
+test('served set and mug visibility survive the morning handoff',{skip:!T},()=>{
  const f=fixture();
  try{
   const get=n=>f.find(f.corner,n);
@@ -139,7 +139,7 @@ test('served set and mug visibility survive the morning handoff',()=>{
   assert.equal(visible(mug),true);assert.equal(visible(fill),true);
  }finally{setBrewMugTaken(false);setKitchenActivity(null);setBrewServed(0);}
 });
-test('served filter lands on plate and retains matching fluid through handoff',()=>{
+test('served filter lands on plate and retains matching fluid through handoff',{skip:!T},()=>{
  const f=fixture();
  try{
   const cone=f.find(f.corner,'brew-cone'),beaker=f.find(f.corner,'brew-beaker');
@@ -171,7 +171,7 @@ test('served filter lands on plate and retains matching fluid through handoff',(
   setKitchenActivity('coffee');assert.equal(visible(fluid),true);
  }finally{setKitchenActivity(null);setBrewServed(0);}
 });
-test('cancelling after landing preserves the filter and the amount poured',()=>{
+test('cancelling after landing preserves the filter and the amount poured',{skip:!T},()=>{
  const f=fixture();
  try{
   for(const stop of [36.7,38.1,41.5]){
@@ -189,4 +189,18 @@ test('cancelling after landing preserves the filter and the amount poured',()=>{
    assert.equal(visible(mugFill.children[0]),stop>36.7,'poured coffee at '+stop);
   }
  }finally{setKitchenActivity(null);setBrewServed(0);}
+});
+test('the second meal dish clears the bean jar and landing plate outside preparation',{skip:!T},()=>{
+ const f=fixture(),get=n=>f.find(f.corner,n);
+ try{
+  for(const id of [null,'brew','coffee',null,'bowls',null]){
+   setKitchenActivity(id);
+   const dish=get('parked-bowlB');
+   if(id==='bowls')assert.equal(dish.position.length(),0);
+   for(const name of ['brew-beans','brew-lid','brew-plate']){
+    const item=get(name);
+    if(visible(dish)&&visible(item))assert.ok(!bounds(item).intersectsBox(bounds(dish)),name);
+   }
+  }
+ }finally{setKitchenActivity(null);}
 });

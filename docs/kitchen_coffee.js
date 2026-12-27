@@ -75,14 +75,14 @@ export function coffeeCorner(T, d = 60, register = true) {
     }
     const lidStart=g.children.length;
     cyl(r+.2,r+.2,1.3,'#c91f22',x,base+h+.5,z,20);
-    if(i===2)part(lidStart,'brew-lid',['brew']);
+    if(i===2)part(lidStart,'brew-lid',['brew','bowls']);
     if(i!==5) for(let j=0;j<8;j++){
       const a=j*2.39996, yy=base+1.1+(j%4)*h*.16;
       const bean=add(new T.IcosahedronGeometry(1,0),i%2?'#805738':'#68452c',
         x+Math.cos(a)*r*.82,yy,z+Math.sin(a)*r*.82);
       bean.scale.set(.7,.9,.55);bean.rotation.z=a;
     }
-    if(i===2)part(start,'brew-beans',['brew']);
+    if(i===2)part(start,'brew-beans',['brew','bowls']);
   });
   const [dx,,dz]=SPOT.dripper;
   box(12,1.7,15,'#f3f2eb',dx,.85,dz-1);
@@ -90,7 +90,7 @@ export function coffeeCorner(T, d = 60, register = true) {
   box(6,.12,2,'#555d5b',dx,1.8,dz-7);
   const glassStart=g.children.length;
   // Beaker and its clear loop handle, with unnumbered graduation strokes.
-  cyl(4.2,4,11,glass,dx,7.7,dz,24,true,.29);
+  cyl(4.2,4,11,glass,dx,7.7,dz,24,true,.45);
   cyl(4,4,.5,glass,dx,2.5,dz,24,false,.45);
   ring(4.2,.28,glass,dx,13.2,dz,.45);
   const handle=add(new T.TorusGeometry(3,.52,6,20),glass,dx-5,8,dz,.45);
@@ -117,7 +117,9 @@ export function coffeeCorner(T, d = 60, register = true) {
   box(3.6,.12,1.7,'#727d78',timerX,1.86,timerZ+.5);
   for(const dx of [-1.5,0,1.5]) cyl(.48,.48,.22,'#62a9bf',timerX+dx,1.9,timerZ-1.5,10);
   // A dry landing for the removed cone and a cup beside the scale.
+  const plateStart=g.children.length;
   cyl(5.7,5.3,.55,cream,0,.3,-22,24);
+  part(plateStart,'brew-plate',['bowls']);
   const mugStart=g.children.length;
   cyl(4.8,4,9,cream,-12,4.5,-20,24,true);
   ring(4.7,.27,cream,-12,9,-20);

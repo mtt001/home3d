@@ -87,7 +87,15 @@ export function setBrewServed(value){
  served=value;
  for(const ref of cups){const m=ref.deref();if(m)fitCup(m);else cups.delete(ref);}
 }
+// The second dish waits behind the grinder until the meal uses the front strip.
+function parkDish(group){
+  if(group.name==='parked-bowlB'){
+    if(activity==='bowls')group.position.set(0,0,0);
+    else group.position.set(9,0,35.3);
+  }
+}
 export function parkKitchen(group,hiddenDuring){
+  parkDish(group);
   if(group.name==='parked-brew-mug'){
     registerBrewMug(group);
     return group;
@@ -101,9 +109,9 @@ export function parkKitchen(group,hiddenDuring){
 export function setKitchenActivity(id){
   if(id===activity)return;
   activity=id;
- if(id==='brew'){onPlate=false;setBrewServed(0);}
+  if(id==='brew'||id==='bowls'){onPlate=false;setBrewServed(0);}
   for(const entry of brewSets)if(!settleBrewSet(entry))brewSets.delete(entry);
-  for(const entry of parked){const g=entry.ref.deref();if(g)g.visible=!entry.hiddenDuring.includes(id)&&!(g.name==='parked-brew-cup-fill'&&mugTaken);else parked.delete(entry);}
+  for(const entry of parked){const g=entry.ref.deref();if(g){parkDish(g);g.visible=!entry.hiddenDuring.includes(id)&&!(g.name==='parked-brew-cup-fill'&&mugTaken);}else parked.delete(entry);}
 }
 function rounded(T,w,d,r) {
   const s=new T.Shape(), x=-w/2, y=-d/2;
