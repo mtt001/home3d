@@ -41,8 +41,8 @@ export function brewPlan(t){
   [34.3,[-12,16,-9.5,.95,0]],[35.7,[-12,16,-9.5,.95,0]],
   [36.6,[-12,17,-9.5,0,0]],[38,[-12,16,-5,0,0]],[39,[-12,2.2,-3,0,0]]
  ]);
- const lid=track(clock,[[0,[9,10.5,21,0,0]],[.8,[9,10.5,21,0,0]],
-  [1.5,[2,16,11,0,1.5]],[2.7,[8.5,1.1,14.5,0,0]],[12.2,[8.5,1.1,14.5,0,0]],
+ const lid=track(clock,[[0,[9,10.5,21,0,0]],[1.7,[9,10.5,21,0,0]],
+  [2.2,[2,16,11,0,1.5]],[2.7,[8.5,1.1,14.5,0,0]],[12.2,[8.5,1.1,14.5,0,0]],
   [13.6,[8.5,15,14.5,0,0]],[15.3,[9,10.5,21,0,0]]]);
  return {t,clock,lid,jar,dose,cone,beaker,grind:span(t,7.2,9.1,.25),
   beans:span(t,3.45,4.75,.2),grounds:span(t,12.1,13.5,.2),
@@ -164,10 +164,10 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   if(kettleHold>0)holds.push({side:1,obj:props.kettle,wrist:kettleWrist,hold:kettleHold});
   wrapped(1,props.beaker,[7.4,5.8,0],span(p.t,30.3,40,.8),.43,span(p.clock,33.7,42.3,.3));
   // A free right hand operates the grinder while the dose is collected.
-  const lidReach=Math.max(span(p.clock,0,3.1,1),span(p.clock,13.1,17.1,1));
+  const lidReach=Math.max(span(p.clock,0,3.8,1.8),span(p.clock,13.1,17.1,1));
   const lidHold=Math.max(span(p.clock,.6,2.95,.2),span(p.clock,12.65,15.55,.2));
   wrapped(1,props.lid,[0,0,0],lidReach,.55,lidHold);
-  neutralAim[1][0]+=32*Math.sin(Math.PI*lidReach);
+  neutralAim[1][0]+=32*Math.sin(Math.PI*lidReach)*ease((p.clock-1.3)/.6);
   const switchReach=span(p.t,6,10.5,1.5);
   neutralAim[1]=lerp(neutralAim[1],aim(world(pose,[15,26,0])),switchReach);
   points[0]=neutralAim[0];points[1]=neutralAim[1];
@@ -246,7 +246,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
  };
  if(grip)update.spatulaGrip=t=>{
   const u=t-3;
-  if(t<=3.1||t>=13.1&&t<=17.1)return turnGrip(grip,props.lid,1,Math.max(span(t,0,3.1,1),span(t,13.1,17.1,1)),t);
+  if(t<=3.1||t>=13.1&&t<=17.1)return turnGrip(grip,props.lid,1,Math.max(span(t,0,3.8,1.8),span(t,13.1,17.1,1)),t);
   if(u>=14.7&&u<=29)return turnGrip(grip,props.kettle,1,span(u,14.7,29,.8),t);
   if(u>=30.3&&u<=40)return turnGrip(grip,props.beaker,1,span(u,30.3,40,.8),t);
   return turnGrip(grip,null,1,0,t);

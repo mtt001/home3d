@@ -166,11 +166,12 @@ export function lifeRig(T,root,arms,model){
   const counterWorld=new T.Matrix4();
   const slippers=slipperPair(T,root),blanket=makeBlanket(T,root);
   // Per rig and arm: neither hand inherits the other hand's last swivel.
-  const cupTurns=[{},{}];
+  const cupTurns=[{},{}],brewTurns=[{},{}];
   function animate(pose,x,z,yaw,seated){
     setKitchenActivity(pose?.id);
     thumbFit=null;
     if(pose?.id!=='coffee')for(const turn of cupTurns)turn.t=null;
+    if(pose?.id!=='brew')for(const turn of brewTurns)turn.t=null;
     // He leaves them on the floor as his feet go up, and steps back into them on waking.
     slippers.visible=inBed(pose);
     slippers.position.y=-root.position.y;
@@ -355,19 +356,20 @@ export function lifeRig(T,root,arms,model){
       // Keep the free elbow in until the palm rotates to support the cup.
       const braceCup=counter&&!i?drink.brace:1;
       const settle=counter&&!i?Math.min(1,Math.max(0,(t-.65)/1.25)):1;
-      const wristLimits=WRIST_LIMITED.has(id)?{flexion:74.5,extension:69.5,side:29.5}:
+      const wristLimits=id==='brew'?{fixedGrip:true,swivel:2.8,flexion:74.5,extension:69.5,side:29.5}:WRIST_LIMITED.has(id)?{flexion:74.5,extension:69.5,side:29.5}:
         id==='balcony'?{fixedGrip:true,swivel:i ? .72 : 1.1}:
         // Keep the pads opposed on the cup. Give the elbow extra swivel only during the sip.
         id==='coffee'&&i?{fixedGrip:true,rate:5.2,flexion:40,extension:40,side:28,swivel:.30+.26*pulse(coffeeBeat(pose),1.65,5.45,1.2)}:
         id==='coffee'?{fixedGrip:true,rate:1.2,swivel:1.7}:
         id==='brush'&&i?{flexion:51.5,extension:69.5,side:48.5}:
         id==='brush'?{fixedGrip:true}:null;
+      if(id==='brew'){wristLimits.history=brewTurns[i];wristLimits.time=t;wristLimits.weight=weight;}
       if(id==='coffee'&&wristLimits?.fixedGrip){
         wristLimits.history=cupTurns[i];
         wristLimits.time=t;
         wristLimits.weight=weight;
       }
-      arms.reachTo(target,side,{wind:id==='eat'&&side==='L',hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?2.1:i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
+      arms.reachTo(target,side,{wind:id==='eat'&&side==='L',hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?2.5:i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);
