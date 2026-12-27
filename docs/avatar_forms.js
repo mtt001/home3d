@@ -102,9 +102,9 @@ function baduanjin(id, base) {
       [.25,{...both(16,31,122),...pair(IN,UP,out),pu:H-1}],
       [.33,{...both(17,35,148),...pair(IN,BACK,out),headUp:.05,gazeUp:.1}],
       [.39,{...both(17,31,170),...pair(IN,[0,.2,-1],out),headUp:.14,gazeUp:.25}],
-      [.44,{...both(16,20,185),...pair(IN,[0,1,.2],out),headUp:.22,gazeUp:.45}],
-      [.5,{...both(15,8,195),...pair(IN,UP),headUp:.28,gazeUp:.55}],
-      [.62,{...both(15,8,195),...pair(IN,UP),headUp:.28,gazeUp:.55}],
+      [.44,{...both(12,20,185),...pair(IN,[0,1,.2],out),headUp:.22,gazeUp:.45}],
+      [.5,{...both(10,8,195),...pair(IN,UP),headUp:.28,gazeUp:.55}],
+      [.62,{...both(10,8,195),...pair(IN,UP),headUp:.28,gazeUp:.55}],
       [.74,{...both(62,5,165),...pair([.5,0,.85],[.85,0,-.5]),pu:H-.6}],
       [.86,{...both(65,8,116),...pair([1,0,0],DOWN),pu:H-2}],[1,{pu:H-1}]];
   }
