@@ -269,6 +269,8 @@ export function formPose(o, move, t) {
     const direction = rep < reps/2 ? 1 : -1;
     const side = direction*13*Math.sin(turn)*env, fore = 10*(1-Math.cos(turn))*env;
     o.shift = side; o.pf += fore-5*env;
+    // Counterbalance above the waist while the pelvis traces the circle.
+    o.lean = -.85 * side / DIMS.torso;
     o.trunk = -.012*fore + .04*env;
     for (let i=0;i<2;i++) { o.hands[i].s += side; o.hands[i].f += fore-5*env; }
   } else if (id === 'dynKnees') {
