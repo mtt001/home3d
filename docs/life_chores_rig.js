@@ -593,7 +593,7 @@ export function houseChores(T, k) {
     const step = ramp(t, 0, 0.7) * (1 - ramp(t, end - 0.7, end));
     stride[0][0] = 20 * step * weight;
     stride[0][1] = weight * 4 * Math.sin(Math.PI * clamp(t < 1 ? t / 0.7 : (t - end + 0.7) / 0.7));
-    arms.stoop?.((6 + (shaking ? 20 : 22) * deep) * present, stride);
+    arms.stoop?.((6 + (shaking ? 20 : 22) * deep) * present, stride, stride[0][0] / 2);
     k.turnBody(k.spine, FORWARD, -(0.6 + 0.28 * deep - 0.04 * up / 24) * present);
     k.turnBody(k.head, FORWARD, -(0.3 - 0.12 * deep) * present);
     // Hand targets given on the quilt, then in his own frame.

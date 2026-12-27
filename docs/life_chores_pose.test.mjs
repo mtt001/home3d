@@ -50,6 +50,7 @@ export function body({ T, avatar, bone, stop }) {
     palms: [palm('l'), palm('r')],
     hands: [at('palml'), at('palmr')],
     head: at('head'), ahead,
+    hips: (at('upperlegl').y + at('upperlegr').y) / 2,
   };
 }
 
@@ -145,21 +146,33 @@ test('taking in: what he has taken down lies over his left forearm', { skip }, a
 
 test('vacuuming: a foot steps with the push while the other shoe stays put', { skip }, async () => {
   const rows = [];
+  const { avatar, bone, THREE } = await load();
+  for (let i = 0; i < 60; i++) avatar.update({ visible: true, dt: DT, x: 0, z: 0, yaw: 0, life: null });
+  const standing = (bone('upperlegl').getWorldPosition(new THREE.Vector3()).y +
+    bone('upperlegr').getWorldPosition(new THREE.Vector3()).y) / 2;
   await play('vacuum', (frame) => {
     const { stop, t, scene, T } = frame;
     if (stop.kind !== 'sweep' || t < 1.6 || t > 6.4) return;
     const b = body(frame), group = scene.getObjectByName('house-vacuum');
     const at = (name) => group.getObjectByName(name).getWorldPosition(new T.Vector3());
-    rows.push({ at: stop.at, feet: b.feet, ahead: b.ahead, hand: b.hands[1], grip: at('vacuum-grip'), head: at('vacuum-head') });
+    rows.push({ at: stop.at, lean: b.lean, knees: b.knees, half: b.half, hips: b.hips, feet: b.feet, ahead: b.ahead, hand: b.hands[1], grip: at('vacuum-grip'), head: at('vacuum-head') });
   });
   for (const at of new Set(rows.map((r) => r.at))) {
     const list = rows.filter((r) => r.at === at);
     const along = (i) => list.map((r) => r.feet[i].dot(r.ahead));
     const range = (values) => Math.max(...values) - Math.min(...values);
     const step = range(along(0)), stay = Math.hypot(range(list.map((r) => r.feet[1].x)), range(list.map((r) => r.feet[1].z)));
-    assert.ok(step >= 15 && step <= 25, `the step: ${step.toFixed(1)} cm`);
+    assert.ok(step >= 12 && step <= 18, `the step: ${step.toFixed(1)} cm`);
+    // Upright, not a half squat: hips near standing height, the back leg long, the front knee a little bent.
+    for (const r of list) {
+      const how = `lean ${r.lean.toFixed(0)} knees ${r.knees.map(Math.round)} hips ${(standing - r.hips).toFixed(1)} step ${r.half.toFixed(0)}`;
+      assert.ok(standing - r.hips <= 4, how);
+      assert.ok(r.lean >= 8 && r.lean <= 15, how);
+      assert.ok(r.knees[1] < 18.5 && r.knees[0] <= 35, how);
+      if (r.half > 11) assert.ok(r.knees[0] >= 20 && r.knees[1] < 15, how);
+    }
     assert.ok(stay < 1, `the other shoe slid ${stay.toFixed(1)} cm`);
-    assert.ok(range(list.map((r) => r.feet[1].y)) < 1, 'and stayed down');
+    assert.ok(range(list.map((r) => r.feet[1].y)) < 1, `and stayed down ${range(list.map((r) => r.feet[1].y)).toFixed(2)}`);
     assert.ok(Math.max(...list.map((r) => r.hand.distanceTo(r.grip))) < 9, 'right hand on the handle');
     assert.ok(range(list.map((r) => r.head.y)) < 1, 'the brush on the floor');
   }

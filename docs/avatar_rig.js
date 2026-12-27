@@ -1729,8 +1729,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     held.w = seatedWeight > 0.001 ? Math.max(0, held.w - dt * 5) : 0;
   }
 
-  // Bend knees; `step`: [fwd,up].
-  function stoop(cm, step = null) {
+  // Bend knees.
+  function stoop(cm, step, hips) {
     if (!ready || !(cm > .05 || step)) return;
     root.updateMatrixWorld(true);
     for (const l of leg) l.target.setFromMatrixPosition(l.foot.matrixWorld);
@@ -1738,7 +1738,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (step) {
       vForward.set(0, 0, 1).transformDirection(model.matrixWorld);
       leg.forEach((l, i) => l.target.addScaledVector(vForward, step[i][0]).y += step[i][1]);
-      vTmp.addScaledVector(vForward, (step[0][0] + step[1][0]) / 2);
+      vTmp.addScaledVector(vForward, hips);
     }
     bodyBone.position.copy(bodyBone.parent.worldToLocal(vTmp));
     bodyBone.updateMatrixWorld(true);
