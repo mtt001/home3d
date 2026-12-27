@@ -18,3 +18,23 @@ test('a window reach returning to rest cannot jump the wrist',{skip},async()=>{
   last.copy(now);
  }
 });
+
+test('window smoothing does not hold an elbow inside the torso',{skip},async()=>{
+ const T=await import(pathToFileURL(process.env.HOME3D_THREE_MODULE).href);
+ const root=new T.Group();
+ const bone=(name,parent,x,y,z)=>{
+  const b=new T.Bone();b.name=name;b.position.set(x,y,z);parent.add(b);return b;
+ };
+ bone('Hips',root,0,70,0);bone('Neck',root,0,145,0);
+ const left=bone('UpperArmL',root,-18,135,0);
+ const elbow=bone('LowerArmL',left,0,-25,0);
+ bone('PalmL',elbow,0,-25,0);
+ bone('UpperArmR',root,18,135,0);
+ left.rotation.z=-.8;root.updateMatrixWorld(true);
+ const limit=createArmContinuity(root);
+ for(let i=0;i<12;i++){
+  left.rotation.z=1.2;limit(1/60);
+  const p=elbow.getWorldPosition(new T.Vector3());
+  assert.ok(Math.abs(p.x)>=15||Math.abs(p.z)>=9,'elbow inside torso');
+ }
+});
