@@ -102,7 +102,7 @@ export function armGuard(T,root,arms){
   for(let i=-20;i<=20;i++){const k=cost(i*.07)+stay(i*.07);if(k<low){low=k;best=i*.07;}}
   const h=last[side]??={},dt=h.t==null?Infinity:Math.abs(now-h.t);
   const faded=Math.abs(pose.weight-(h.w??pose.weight));
-  if(dt<.12&&Math.abs(pose.weight-h.w)<.25){const step=pose.weight<1&&pose.t>.7?.45:.24;best=h.a+Math.max(-step,Math.min(step,best-h.a));}
+  if(dt<.12&&Math.abs(pose.weight-h.w)<.25){const step=pose.id==='juice'?.10:pose.weight<1&&pose.t>.7?.45:.24;best=h.a+Math.max(-step,Math.min(step,best-h.a));}
   h.t=now;h.w=pose.weight;h.a=best;
   let angle=best*Math.min(1,3*pose.weight);
   const moved=x=>root.worldToLocal(a.copy(E).sub(S).applyAxisAngle(axis,x).add(S)).distanceTo(prevElbow[side]);
@@ -111,7 +111,7 @@ export function armGuard(T,root,arms){
    let pick=angle,least=Infinity;
    for(let i=-30;i<=30;i++){const x=angle+i*.05,m=moved(x),k=Math.max(0,m-cap)*100+Math.abs(x-angle);if(k<least){least=k;pick=x;}}
    angle=pick;
-   if(pose.id==='juice'&&limit&&moved(angle)>5)angle=limit(S,E,axis,root.localToWorld(prevElbow[side].clone()),angle,cap,moved);
+   if(pose.id==='juice'&&limit&&moved(angle)>Math.min(2.8,cap))angle=limit(S,E,axis,root.localToWorld(prevElbow[side].clone()),angle,Math.min(2.8,cap),moved);
    h.a=angle;
   }
   root.worldToLocal((prevElbow[side]??=v()).copy(E).sub(S).applyAxisAngle(axis,angle).add(S));

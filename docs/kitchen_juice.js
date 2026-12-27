@@ -27,6 +27,7 @@ export function juicePlan(t){
   [23.2,[0,26,-2,0]],[29.7,[0,26,-2,0]],[31.2,[0,39,1,0]],[32.7,[0,25,9,0]],
   [34.7,[0,25,9,0]],[36.2,[12,43,15,0]],[37.7,[29,52,25.3,0]],[39.2,H0]]);
  const blend=span(t,23.2,29.9,.5);
+ beaker[0]+=blend*.65*Math.cos(t*4);beaker[2]+=blend*.65*Math.sin(t*4);
  blender[0]+=blend*.85*Math.cos(t*4);blender[2]+=blend*.85*Math.sin(t*4);
  blender[3]=blend*.022*Math.sin(t*23);
  // The fruit bowl and milk jug are lifted only while the corresponding hand is on them.
@@ -66,9 +67,11 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
  const drink=cup(glass,0xf2d298,0,4,0,2.5,1);
  const mixLiquid=cup(beaker,0xf2d298,0,4,0,2.7,1);
  const bits=Array.from({length:12},(_,i)=>mesh(base,new T.DodecahedronGeometry(1.15,0),i%3?0xf1d47d:0xe98054,0,0,0));
+ bits.forEach((m,i)=>{m.name='life-juice-piece-'+i;});
  const stream=mesh(base,new T.CylinderGeometry(.35,.35,1,8),0xf2d298,0,0,0);
  const water=mesh(base,new T.CylinderGeometry(.35,.35,1,8),0x9dccde,0,0,0);
- const axis=new T.Vector3(0,1,0),v=new T.Vector3(),q=new T.Quaternion();
+ stream.name='life-juice-stream';water.name='life-juice-water';
+ const axis=new T.Vector3(0,1,0),q=new T.Quaternion();
  // Object transforms in the fitted palm frame. The GLB palm is scaled.
  const attachments=new Map();
  const attach=(obj,p,q)=>{const m=new T.Matrix4().compose(new T.Vector3(...p),new T.Quaternion(...q),new T.Vector3().setScalar(.0284311));attachments.set(obj,{m,inv:m.clone().invert()});};
@@ -84,19 +87,16 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
  blenderFit.m.multiply(new T.Matrix4().makeRotationY(-1.5));blenderFit.inv.copy(blenderFit.m).invert();
  const palms=[null,null];
  root.traverse(b=>{if(b.isBone&&/^palm[lr]$/i.test(b.name))palms[b.name.toLowerCase().endsWith('l')?0:1]=b;});
- let steerWeight=0;
  const thumbTargets=new Map([
   [beaker,new T.Vector3(-.131014,.133991,-.1372725)],
   [blender,new T.Vector3(-.0525415,.189824,-.110872)],
   [glass,new T.Vector3(-.122531,.172138,-.100845)]
  ]);
- const steer=new T.Vector3(),cupSteer=new T.Vector3(),am=new T.Matrix4(),ap=new T.Vector3(),aq=new T.Quaternion(),as=new T.Vector3();
+ const am=new T.Matrix4(),ap=new T.Vector3(),aq=new T.Quaternion(),as=new T.Vector3();
  function fittedTarget(obj){
   obj.updateWorldMatrix(true,false);
   am.copy(obj.matrixWorld).multiply(attachments.get(obj).inv).decompose(ap,aq,as);
   const local=base.worldToLocal(ap.clone());
-  if(obj===blender)local.addScaledVector(steer,steerWeight);
-  if(obj===beaker)local.addScaledVector(cupSteer,steerWeight);
   return [local,aq.clone()];
  }
  function followPalms(){
@@ -108,15 +108,39 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    am.decompose(ap,aq,as);
    obj.position.lerp(ap,k);obj.quaternion.slerp(aq,k);
   }
-  if(now.t>22&&now.t<31&&state.held[1]===blender){
-   blender.updateWorldMatrix(true,false);beaker.updateWorldMatrix(true,false);
-   const tip=blender.localToWorld(new T.Vector3(0,-22,0));
-   const goal=beaker.localToWorld(new T.Vector3(.15*Math.cos(now.t*4),3,.15*Math.sin(now.t*4)));
-   const origin=base.worldToLocal(tip.clone()),delta=base.worldToLocal(goal).sub(origin);
-   steer.addScaledVector(delta,.35*span(now.t,22,31,.7));
-   cupSteer.addScaledVector(delta,-.8*span(now.t,22,31,.7));
-   if(cupSteer.length()>8)cupSteer.setLength(8);
-   if(steer.length()>12)steer.setLength(12);
+  // Preserve the vessel's planned attitude. During blending the bell is
+  // constrained in the final vessel frame, after both palm attachments.
+  beaker.quaternion.slerp(beakerAimQ,span(now.t,21.5,31.6,1.2));
+  glass.quaternion.slerp(glassAimQ,span(now.t,45.5,51,1.4));
+  const blendFit=span(now.t,22.7,30.4,.5);
+  if(blendFit>0){
+   const pos=new T.Vector3(.035*Math.cos(now.t*4),30.6,.035*Math.sin(now.t*4))
+    .applyQuaternion(beaker.quaternion).add(beaker.position);
+   blender.position.lerp(pos,blendFit);
+   blender.quaternion.slerp(beaker.quaternion,blendFit);
+  }
+  if(head){
+   const sipFit=ease((now.t-45.8)/1.6)*ease((50.8-now.t)/1.2)*(now.stopping?0:1);
+   if(sipFit){
+    const lip=head.localToWorld(new T.Vector3(0,-.0257,.254));
+    const rim=base.worldToLocal(lip).sub(new T.Vector3(0,10,3.1).applyQuaternion(glass.quaternion));
+    glass.position.lerp(rim,sipFit);
+   }
+  }
+  // Solve the hands to the final constrained props, so the visible grip
+  // stays registered while the bell and rim retain their required poses.
+  for(const [obj,f] of attachments){
+   const side=state.held.indexOf(obj),k=state.strength[side];
+   if(side<0||!palms[side]||!k)continue;
+   const fit=obj===blender?span(now.t,22.7,30.4,.5):
+    obj===beaker?span(now.t,21.5,31.6,1.2):span(now.t,45.5,51,1.4);
+   if(!fit)continue;
+   obj.updateWorldMatrix(true,false);
+   am.copy(obj.matrixWorld).multiply(f.inv).decompose(ap,aq,as);
+   const w=ease((k-.85)/.15);
+   const arm=activeArms.sides[side?'R':'L'];
+   const pole=arm.fore.getWorldPosition(new T.Vector3()).sub(arm.arm.getWorldPosition(new T.Vector3())).normalize();
+   activeArms.reachTo(ap,side?'R':'L',{hand:aq,weight:w,bend:pole,bendWeight:1,shoulderFollow:false,localSolve:true});
   }
  }
  // Resolve contact during the open-to-closed transition after the fitted thumb updates.
@@ -132,21 +156,30 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    if(side>=0)handSamples[side].push([m,i]);
   }
  });
- const invContact=new T.Matrix4(),cv=new T.Vector3(),cp=new T.Vector3(),normal=new T.Vector3(),bestN=new T.Vector3();
+ const invContact=new T.Matrix4(),cp=new T.Vector3(),normal=new T.Vector3(),bestN=new T.Vector3();
  const force=new T.Vector3(),torque=new T.Vector3(),cross=new T.Vector3(),turn=new T.Quaternion();
+ const beakerAimQ=new T.Quaternion(),glassAimQ=new T.Quaternion();
  root.userData.juicePost=life=>{
   if(life?.id!=='juice'||!state)return;
-  root.updateMatrixWorld(true);
+  // Most frames have closed grips. Only transit frames need skin collision.
+  if(state.strength.some(k=>k>0&&k<.99999))root.updateMatrixWorld(true);
   for(const [obj] of attachments){
    const side=state.held.indexOf(obj),k=state.strength[side];
    if(side<0||!(k>0&&k<.99999))continue;
    const shapes=obj===beaker?[[0,16.5,3.6]]:obj===glass?[[0,10,3.1]]:
     [[-7.25,7.25,2.35],[-20,-8,1.75],[-24.8,-19.8,3.25]];
-   for(let pass=0;pass<24;pass++){
+   // Skin each hand once per frame. Solver iterations reuse these world
+   // vertices instead of repeating skinning and matrix traversal.
+   if(!cachedHands[side].length)continue;
+   for(let i=0;i<handSamples[side].length;i++){
+    const [m,n]=handSamples[side][i];
+    m.getVertexPosition(n,cachedHands[side][i]).applyMatrix4(m.matrixWorld);
+   }
+   for(let pass=0;pass<12;pass++){
     obj.updateWorldMatrix(true,false);invContact.copy(obj.matrixWorld).invert();
     let depth=.1,total=0;force.set(0,0,0);torque.set(0,0,0);
-    for(const [m,i] of handSamples[side]){
-     m.getVertexPosition(i,cv).applyMatrix4(m.matrixWorld);cp.copy(cv).applyMatrix4(invContact);
+    for(const vertex of cachedHands[side]){
+     cp.copy(vertex).applyMatrix4(invContact);
      let d=Infinity,which=null;
      for(const [lo,hi,r] of shapes){
       const radial=Math.hypot(cp.x,cp.z)-r,low=lo-cp.y,high=cp.y-hi,dist=Math.max(radial,low,high);
@@ -158,16 +191,18 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
      const w=(-d-.1)**3;
      force.addScaledVector(normal,w);torque.addScaledVector(cross.crossVectors(cp,normal),w);total+=w;
     }
-    if(depth<=.34||!total)break;
+    if(depth<=.37||!total)break;
     force.multiplyScalar(1/total);torque.multiplyScalar(1/total);
-    if(force.length()<.15)force.copy(bestN);
-    const step=Math.min(1,depth-.1);
+    if(depth>.5||force.length()<.15){force.copy(bestN);torque.set(0,0,0);}
+    const step=Math.min(2,depth-.12);
     obj.position.addScaledVector(force.applyQuaternion(obj.quaternion),-step);
     const angle=Math.min(.08,torque.length()*step/12);
     if(angle>1e-6)obj.quaternion.multiply(turn.setFromAxisAngle(torque.normalize(),-angle));
    }
   }
+  finishVisuals();
  };
+ const cachedHands=handSamples.map(list=>list.map(()=>new T.Vector3()));
  const grips=[shaftGrip(T,false,0),shaftGrip(T)];
  const sip={hands:[new T.Quaternion(),new T.Quaternion()]};
  vesselGrip(T,sip,[.346,.181,.136,.29],.82,2.3,1.5,1);
@@ -187,7 +222,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    0,0,1,0,-1,0,0,0,0,-1,0,0,0,0,0,1));
  sipHand.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),.4));
  for(const g of grips){g.frame.weight=1;g.frame.close=1;}
- let now=null, state=null;
+ let now=null, state=null, activeArms=null,priorAim=null,priorTime=null;
  const knifeHome=[-31,3,24,0];
  const point=(obj,p)=>new T.Vector3(...p).applyQuaternion(obj.quaternion).add(obj.position);
  const place=(obj,p)=>{
@@ -196,9 +231,15 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
  };
  function prepare(t,points,_arms,_weight,pose){
   if(!pose?.anchor||!pose.end)return;
+  activeArms=_arms;
   const p=juicePlan(t);
-  steerWeight=span(t,21.5,32,1.5);
-  if(!steerWeight){steer.set(0,0,0);cupSteer.set(0,0,0);}
+  // Predict the next bell target from the last solved vessel frame.
+  const fit=span(t,22.7,30.4,.5);
+  if(fit&&now&&Math.abs(now.t-t)<.12){
+   const target=new T.Vector3(.035*Math.cos(t*4),30.6,.035*Math.sin(t*4))
+    .applyQuaternion(beaker.quaternion).add(beaker.position);
+   for(let i=0;i<3;i++)p.blender[i]+=(target.getComponent(i)-p.blender[i])*fit;
+  }
   base.position.y=pose.height;
   // A stop lowers carried objects to the counter over the shared stow interval.
   if(pose.stow!=null){
@@ -237,6 +278,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
 
   for(const [obj,key] of [[beaker,'beaker'],[blender,'blender'],[fruit,'fruit'],[milk,'milk'],[glass,'glass']])place(obj,p[key]);
   glass.quaternion.copy(baseQ).invert().multiply(glassQ);
+  beakerAimQ.copy(beaker.quaternion);glassAimQ.copy(glass.quaternion);
   const a=pose.anchor.angle||0,c=Math.cos(a),s=Math.sin(a),y=pose.yaw,cy=Math.cos(y),sy=Math.sin(y);
   const toAim=local=>{
    const dx=pose.anchor.x+local.x*c-local.z*s-pose.end.x;
@@ -253,15 +295,17 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
   // Each hand visits only objects it can reach. Between visits the wrist travels
   // in an arc above the worktop.
   const visits=[
-   [[1,51.2,beaker,[3,7,0]]],
-   [[.3,6.6,fruit,[0,1,0]],[6.6,9.3,knife,[0,0,0]],[9.3,14.5,fruit,[0,1,0]],[14.5,19.2,milk,[0,7,0]],[18.8,40.2,blender,[0,0,0]],
+   [[.7,51.2,beaker,[3,7,0]]],
+   [[.05,6.2,fruit,[0,1,0]],[6.2,9.3,knife,[0,0,0]],[9.3,14.5,fruit,[0,1,0]],[14,19.2,milk,[0,7,0]],[18.3,40.2,blender,[0,0,0]],
     [40.2,52,glass,[2.8,5,0]]]
   ];
   const handQ=[],strength=[],held=[];
   for(let side=0;side<2;side++){
    let aim=idle[side].slice(),strengthK=0,orient=null;
    for(const [start,end,obj,off] of visits[side]){
-    const k=obj===glass?ease((t-start)/1.1)*ease((end-t)/.4):obj===beaker?ease((t-start)/1.1)*ease((end-t)/2.2):span(t,start,end,Math.min(1.1,(end-start)/3));
+    const k=obj===glass?ease((t-start)/1.1)*ease((end-t)/.4):obj===beaker?ease((t-start)/1.4)*ease((end-t)/2.2):
+     obj===knife?span(t,start,end,1.55):obj===milk?ease((t-start)/1.6)*ease((end-t)/1.1):obj===blender?ease((t-start)/1.6)*ease((end-t)/1.1):
+     obj===fruit&&start<1?ease((t-start)/1.5)*ease((end-t)/1.1):span(t,start,end,Math.min(1.1,(end-start)/3));
     if(!k)continue;
     if(obj===glass){
      const dest=toAim(glass.position);
@@ -271,6 +315,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
      strengthK=k;orient=glassQ.clone().multiply(sipHand);held[side]=obj;
      const [local,rotation]=fittedTarget(obj);
      aim=fitAim(obj,local,k,aim);orient.slerp(rotation,k);
+     if(obj===beaker&&t<2.1)aim[0]+=24*4*k*(1-k);
      continue;
     }
     const radius=obj===beaker?3.6:obj===blender?2.35:obj===fruit?7:obj===milk?3.3:obj===glass?3.1:1;
@@ -290,13 +335,19 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
     }
    }
    points[side]=mix(idle[side],aim,pose.weight??1);
+   if(side===1&&priorAim&&Math.abs(t-priorTime)<.12){
+    const slow=span(t,12.6,16,.5),delta=points[side].map((v,i)=>v-priorAim[i]);
+    const d=Math.hypot(...delta),k=slow*Math.max(0,1-1.1/Math.max(.001,d));
+    points[side]=points[side].map((v,i)=>v-delta[i]*k);
+   }
+   if(side===1){priorAim=points[side].slice();priorTime=t;}
    handQ[side]=orient;strength[side]=strengthK*(pose.weight??1);
   }
   p.stopping=pose.stow!=null;
   state={handQ,strength,held};now=p;
   root.userData.juiceThumb=held.map((obj,i)=>thumbTargets.has(obj)?{at:thumbTargets.get(obj),k:strength[i]}:null);
  }
- function update(){
+ function finishVisuals(){
   if(!now)return;
   const p=now;
   const whole=1-ease((p.t-7.7)/1.3);
@@ -308,8 +359,9 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
   bits.forEach((m,i)=>{
    const a=i*2.4,r=1.6,leave=9.35+i*.095,k=ease((p.t-leave)/.65);
    m.visible=p.t>=7.7&&p.liquid<.98;
+   if(!m.visible)return;
    const from=point(fruit,[r*Math.cos(a),1+i%3*.35,r*Math.sin(a)]);
-   const dest=point(beaker,[r*Math.cos(a+p.t*4*p.blend),1+(i%4)*1.7,r*Math.sin(a+p.t*4*p.blend)]);
+   const dest=point(beaker,[r*Math.cos(a+p.t*4*p.blend),1.6+(i%4)*1.7,r*Math.sin(a+p.t*4*p.blend)]);
    m.position.copy(from).lerp(dest,k);m.position.y+=4*Math.sin(Math.PI*k);
   });
   drink.visible=p.poured>0;drink.scale.y=Math.max(.01,8*p.poured*(1-p.sipped));drink.position.y=.5+drink.scale.y/2;
@@ -321,6 +373,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
   water.visible=p.rinse>.01||span(p.t,3.8,5.3,.25)>.01;
   if(water.visible)line(water,new T.Vector3(0,19.5,9),p.rinse>0?point(blender,[0,-21,0]):point(fruit,[0,4,0]));
  }
+ function update(){}
  // The hand targets the planned prop, then the prop follows the solved palm.
  update.refine=followPalms;
  // Rotate the elbow around the shoulder–wrist axis toward its previous position.

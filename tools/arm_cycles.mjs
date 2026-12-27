@@ -25,8 +25,10 @@ export async function armCycles(only, fps=60, starts=3){
     const opts={visible:true,dt:1/fps,x:spot.end.x,z:spot.end.y,yaw:spot.yaw||0,seated:!!spot.seat};
     const life={...spot,id,choreography:true};
     if(id==='juice'){
+      await import('../docs/kitchen_juice.js');
       avatar.update({...opts,life:{...life,t:0,weight:0}});
-      await new Promise(r=>setTimeout(r,10));
+      await import('../docs/kitchen_juice.js');
+      await new Promise(r=>setImmediate(r));
     }
     const peaks=result[id]={};
     const arms=['l','r'].map(side=>({side,elbow:bone('lowerarm'+side),hand:bone('palm'+side),

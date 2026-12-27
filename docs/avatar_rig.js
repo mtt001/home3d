@@ -2663,8 +2663,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     playPose?.arms.settleFingers(dtStep, travel.cut, limitDigits);
     lifePose?.fitThumb();
     sculptedHands?.update(life,dtStep,travel.cut,root.userData.juiceThumb);
-    if(life?.id==='juice')root.userData.juicePost?.(life);
     steady(wasVisible, smoothDt);
+    if(life?.id==='juice')root.userData.juicePost?.(life);
     // Releasing can cross an IK pole: limit the turn per frame.
     if(gait?.parts){
       const parts=gait.parts;
