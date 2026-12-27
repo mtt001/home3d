@@ -158,11 +158,11 @@ function baduanjin(id, base) {
       [.22,{...both(16,9,190),...pair(UP,FRONT),headUp:.2}],[.31,{...both(16,31,132),...press}],
       [.37,{...both(21,20,96),...press}],
       [.43,{...both(24,-5,92),...behind,pf:DIMS.hipF-2}],
-      [.5,{...both(24,-21,76),...behind,trunk:.55,pf:DIMS.hipF-9,pu:H-2,headUp:.15}],
-      [.57,{...both(25,-14,51),...behind,trunk:1.15,pf:DIMS.hipF-14,pu:H-5,headUp:.3}],
-      [.65,{...both(27,5,33),...down,trunk:1.45,pf:DIMS.hipF-16,pu:H-9,headUp:.38}],
-      [.71,{...both(19,27,17),...down,trunk:1.62,pf:DIMS.hipF-16,pu:H-12,headUp:.42}],
-      [.8,{...both(19,27,17),...down,trunk:1.62,pf:DIMS.hipF-16,pu:H-12,headUp:.42}],
+      [.5,{...both(24,-21,76),...behind,trunk:.55,pf:DIMS.hipF-9,pu:H-1,headUp:.15}],
+      [.57,{...both(25,-14,51),...behind,trunk:1.22,pf:DIMS.hipF-14,pu:H-2,headUp:.3}],
+      [.65,{...both(27,5,33),...down,trunk:1.59,pf:DIMS.hipF-16,pu:H-3,headUp:.38}],
+      [.71,{...both(19,27,17),...down,trunk:1.76,pf:DIMS.hipF-16,pu:H-4,headUp:.42}],
+      [.8,{...both(19,27,17),...down,trunk:1.76,pf:DIMS.hipF-16,pu:H-4,headUp:.42}],
       [.9,{trunk:.66,pf:DIMS.hipF-9,pu:H-2,...both(17,48,80),...pair(FRONT,DOWN),headUp:.2}],[1,{}]];
   }
   if (id === 'bdjPunch') {
