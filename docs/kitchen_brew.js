@@ -170,6 +170,28 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   neutralAim[1][0]+=32*Math.sin(Math.PI*lidReach)*ease((p.clock-1.3)/.6);
   const switchReach=span(p.t,6,10.5,1.5);
   neutralAim[1]=lerp(neutralAim[1],aim(world(pose,[15,26,0])),switchReach);
+  // Predict the offset of the contact centre in the last solved palm frame.
+  // Guide the wrist so the centre follows the authored transfer trajectory.
+  for(const h of holds){
+   if(!turns[h.side])continue;
+   const {side,obj,wrist,hold}=h;
+   const local=obj===props.kettle?[-7,5,0]:obj===props.cone?[5.2,0,0]:
+    obj===props.beaker?[7.4,5.8,0]:[0,0,0];
+   const desired=obj.quaternion.clone();
+   if(obj===props.kettle)desired.multiply(new T.Quaternion().setFromAxisAngle(axis,-1));
+   desired.multiply((side?grip:leftGrip).hand).invert();
+   const actual=base.getWorldQuaternion(new T.Quaternion()).invert().multiply(turns[side]);
+   const d=actual.multiply(desired);
+   const offset=point(obj,local).sub(wrist);
+   const correction=offset.clone().sub(offset.clone().applyQuaternion(d));
+   if(obj===props.jar){
+    const top=new T.Vector3(0,5,0).applyQuaternion(obj.quaternion);
+    correction.add(top).sub(top.clone().applyQuaternion(d));
+   }
+   correction.multiplyScalar(hold);
+   const a=aim(correction);
+   neutralAim[side]=neutralAim[side].map((x,i)=>x+a[i]);
+  }
   points[0]=neutralAim[0];points[1]=neutralAim[1];
  }
  const update=()=>{
@@ -185,10 +207,26 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    if(obj===props.kettle)gripQ.multiply(new T.Quaternion().setFromAxisAngle(axis,-1));
    gripQ.multiply((side?grip:leftGrip).hand);
    const delta=actualQ.multiply(gripQ.invert());
-   const follow=obj===props.kettle?.15+.7*(1-span(current.p.clock,20,29.2,.7)):.15;
-   delta.slerp(new T.Quaternion(),1-follow*hold);
-   obj.position.sub(wrist).applyQuaternion(delta).add(wrist).addScaledVector(actual.sub(wrist),hold);
-   obj.quaternion.premultiply(delta);
+   const rotation=delta.clone();
+   // Keep the contact point on the solved hand frame. The vessel can turn
+   // about this point independently of the wrist.
+   const anchorLocal=obj===props.kettle?new T.Vector3(-7,5,0):
+    obj===props.cone?new T.Vector3(5.2,0,0):
+    obj===props.beaker?new T.Vector3(7.4,5.8,0):new T.Vector3();
+   const anchor=point(obj,anchorLocal.toArray());
+   const fitted=anchor.clone().sub(wrist).applyQuaternion(rotation).add(wrist)
+    .addScaledVector(actual.sub(wrist),hold);
+   obj.position.add(fitted.clone().sub(anchor));
+   if(obj===props.jar)obj.quaternion.premultiply(rotation);
+   if(obj===props.kettle && current.p.pour>0){
+    const tip=point(obj,[10,11,0]).sub(fitted).normalize();
+    const target=world(current.pose,[-12,24.7,-3]).sub(fitted).normalize();
+    const turn=new T.Quaternion().setFromUnitVectors(tip,target);
+    turn.slerp(new T.Quaternion(),1-current.p.pour);
+    obj.position.sub(fitted).applyQuaternion(turn).add(fitted);
+    obj.quaternion.premultiply(turn);
+   }
+
   }
   for(let i=0;i<2;i++)if(palms[i]){
    turns[i]??=new T.Quaternion();
