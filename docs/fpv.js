@@ -419,7 +419,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   const outerWalls=cameraWalls.filter(w=>w.type==='window'||beside(w,1)<7||beside(w,-1)<7);
   const quiet=createQuiet();
   const dogEye=new THREE.Vector3(), dogAim=new THREE.Vector3(), dogRay=new THREE.Ray(), dogHit=new THREE.Vector3();
-  let petYaw=null, petView, cutShown;
+  let petYaw=null, petView, cutShown, ownerTurn=null;
   const BACK_SPEED=2.1;   // rad/s, about 120° a second
   // Score the automatic side only once, when she has settled. A manual
   // orbit still clips against walls but may move close to the furniture.
@@ -607,6 +607,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(!active)return t.fail('請先進入室內走動');
       if(exiting){if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();return t.done();}
       if(events.isSeated()&&!events.isFurnitureSeated())return t.done();
+      // The screen can be close through a wall while the sofa is across the
+      // room. The life approach walks to the seat and lowers him onto it.
+      if(events.avatarEnabled()){
+        if(life.scene==='tv')return t.done();
+        if(workout.phase!=='off')stopWorkout();
+        return life.ask('tv')?t.done():t.fail('主人走不到電視座位');
+      }
       wanderPlay?.drop();
       life.cancel();   // he leaves his desk or meal first
       if(workout.phase!=='off')stopWorkout();
@@ -750,8 +757,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     const sat=events.isSeated()&&{x:point.x,y:point.y,yaw};
     if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();   // up from the TV seat first
     events.manual();events.setCrouched(false);nav.refresh();
-    // Leaving the seat puts the walking point back where he stood before he sat down, maybe across the
-    // room, and he slid there. He gets up beside the seat instead, in front of it if there is room.
+    // Get up beside the seat before planning the next walk.
     if(sat){
       const back=point,open=(x,y)=>{   // open floor from which the rest of the flat can still be reached
         if(!nav.free(x,y))return false;
@@ -1295,7 +1301,6 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       !life.pose&&!leashesEnabled&&!route.length&&!playActor?.gesture&&
       workout.phase==='off'&&journey.phase==='idle'&&!guide.isGuiding;
     if(toyReady&&(Number.isFinite(toyFacing)||toyGesture&&stopHeading!=null)){
-      // Turn to the returning dog without dragging the viewer's camera.
       const desired=toyFacing??yaw, heading=stopHeading??yaw;
       const turnToDog=Math.atan2(Math.sin(desired-heading),Math.cos(desired-heading));
       stopHeading=heading+clamp(turnToDog*(1-Math.exp(-10*dt)),-TURN_SPEED*dt,TURN_SPEED*dt);
@@ -1316,7 +1321,16 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         petYaw=null;
       }
     }
-    const bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw;
+    let bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw;
+    if(ownerTurn&&(length||turn||walking||route.length||life.active||events.isSeated()))ownerTurn=null;
+    if(ownerTurn){
+      ownerTurn.from=-avatar.root.rotation.y;
+      const gap=Math.atan2(Math.sin(ownerTurn.to-ownerTurn.from),Math.cos(ownerTurn.to-ownerTurn.from));
+      const step=2.1*stepTime;
+      ownerTurn.from+=clamp(gap,-step,step);
+      bodyYaw=ownerTurn.from;
+      if(Math.abs(gap)<=step)ownerTurn=null;
+    }
     lastAvatarPoint = {...point, yaw:events.avatarEnabled() ? bodyYaw : yaw};
     const steps = walking && !events.isSeated() ?
       stride.advance({x:point.x, y:point.y, fromX:startX, fromY:startY, yaw:bodyYaw, dt:stepTime}) : null;
@@ -1433,7 +1447,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const outfitSafe=clothingGate({manual,wanted:wantedOutfit,worn:avatar.outfit,moving:manual?moving:bodyMoving,pose:life.pose,now:performance.now()});
       const clothing=clothingMotion?.(dt,{safe:outfitSafe,rest:!moving&&!seated&&!turn&&!life.scene,wanted:wantedOutfit,worn:avatar.outfit,point,furniture})??{turn:0,ready:true};
       avatar.setOutfit?.(wantedOutfit,outfitSafe&&clothing.ready,outfitActivity);
-      avatarState = avatar.update({automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
+      avatarState = avatar.update({automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:ownerTurn&&!playActor?.gesture?.bend?null:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
       const safePoint = furnitureSeated && events.seatSafePoint();
       const key = seated ? (events.seatItemId() || 'tv') : 'standing';
       const poseChanged=key!==poseKey;
@@ -1451,19 +1465,14 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       }
       syncOccluders(poseChanged);
       const anchor=life.pose?{x:avatar.root.position.x+cx,y:avatar.root.position.z+cy}:point;
-      // In life mode clip the boom from where he really is: on the sofa he sits past his
-      // walking point, and a boom from there ended outside the wall. Look at him from the front.
       const lifeSeat=resting&&life.pose?{x:anchor.x+Math.sin(yaw)*60,y:anchor.y-Math.cos(yaw)*60}:null;
       const pose=offset=>followPose({point:anchor,yaw,seated:events.isSeated()||!!lifeSeat,safePoint:lifeSeat||safePoint,smartCamera,seatOffset:events.seatOffset(),
         orbit:{...orbit.state,yaw:orbit.state.yaw+offset},walls:smartCamera&&!events.isSeated()&&!lifeSeat?outerWalls:cameraWalls});
       markDogs(dogs);
       const {yaw:turned,pitch:raised,scale:zoomed,panX:slid=0,panY:lifted=0}=orbit.state;
       const hold=!!(turned||raised||slid||lifted)||zoomed!==1;
-      // A directed life shot eases the correction out rather than dropping it.
       const normal=smartCamera&&!seated
         ?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes,{boxes:lensGuard.boxes(),between,dogs:seenDogs,hold,off:!!life.pose&&!walking&&!route.length}):pose(0);   // a shot fading as he walks off is no reason to stay behind a wall
-      // Once the viewer orbits, pans or zooms, ease from the directed shots to a plain
-      // follow camera; ⟲ hands the camera back to the director (owner 12/22).
       const {yaw:lookYaw,pitch:lookPitch,scale:lookScale,panX:lookX=0,panY:lookY=0}=orbit.state;
       const steering=!!(lookYaw||lookPitch||lookX||lookY)||lookScale!==1;
       lifeLook=life.pose?clamp(lifeLook+(steering?1:-1)*Math.max(0,dt)*2.5,0,1):0;
@@ -1588,17 +1597,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         lensEye.copy(held.eye);lensAim.copy(held.aim);
         targets=undefined;family.reset();
       }else operator?.reset();
-      // Two-finger pan slides the camera sideways / up without turning it.
       const {panX=0,panY=0}=orbit.state;
       if(panX||panY){
         const fx=lensAim.x-lensEye.x,fz=lensAim.z-lensEye.z,len=Math.hypot(fx,fz)||1;
         const sx=-fz/len*panX,sz=fx/len*panX;
         lensEye.x+=sx;lensEye.z+=sz;lensEye.y+=panY;lensAim.x+=sx;lensAim.z+=sz;lensAim.y+=panY;
       }
-      // While the viewer's hand is on the view it follows at once; so do the workout and toy cameras.
       const orbitNow=turned+' '+raised+' '+zoomed+' '+slid+' '+lifted;
-      // Keep following as he puts down the remote or coffee. Holding the
-      // old shot until he was walking forced a reverse angle in one frame.
       const sceneId=life.pose?.id;
       const follow=sceneId==='pad'||sceneId==='desk'||sceneId==='wash'||life.scene==='tv'||(life.holding&&sceneId==='coffee');
       lensState.level=view.level&&!petView&&!family.on&&!chosen&&!(life.pose&&!walking&&!route.length)?OrbitGeometry.LEVEL:0;
@@ -1607,24 +1612,18 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(cutTo)lensState.cut=true;
       lensState.weight=petView?1:life.pose&&!steering&&!family.on&&!follow?life.pose.weight:0;
       if(filming)lensState.cut=true;   // already smooth: the glide only keeps track, to take over from here
-      // Start a new boom on standing up. The shot blend and final speed
-      // guard still ease from the previous eye, without a second long orbit.
       if(leavingFixedPose&&!seated&&!exState.active&&smartCamera&&!steering&&!hold)glide.reset();
       leavingFixedPose=seated||exState.active;
       if(chosen)glide.reset();else glide.tick(Math.min(.1,Math.max(0,dt)),lensEye,lensAim,lensState);
-      // A dog does something worth seeing: go close for a few seconds. Any touch brings the lens back at once.
       const playing=playActor?.gesture?.phase, opening=!!(wander?.item?.opening&&wander.item.kind==='play');
       closeLens.x=camera.position.x+cx;closeLens.y=camera.position.z+cy;closeLens.z=camera.position.y;
       const owner={x:avatarPosition.x+cx,y:avatarPosition.z+cy};
-      // The opening's ball has come back once: the moment after is the one to show.
       if(opening&&!returned)returned=broughtBack(dogs,owner);
       const close=closeShots.tick(Math.max(0,dt),dogs,{owner,lens:closeLens,
         give:opening?returned:null,
         allowed:closeAllowed({auto:!filming&&picked==='auto'&&smartCamera&&!petView&&!cardboard?.isActive()&&!reducedMotion.matches,night:(new Date(Date.now()+8*36e5).getUTCHours()+3)%24<9,steered:hold||steering,
           walking:walking||!!route.length,busyHands:!!playing&&!opening||showingToys||!!host.dataset.dogToys,exercising:exState.active||workout.phase!=='off',
           guiding:guide.isGuiding||leashesEnabled,outing:journey.phase!=='idle',stillOpening:opening&&!returned,scene:life.scene,opening,quiet:quiet.seconds})});
-      // Nothing touched for a minute and a dog is up to something: look at her for a moment.
-      // Keep the sink and sofa shots. The dog orbit can cross a partition here.
       if(close)dogShots.end();
       const shot=close??dogShots.tick(Math.max(0,dt),dogs,!filming&&smartCamera&&alone&&life.scene!=='tv'&&life.scene!=='wash'&&!HANDS_AT_WORK.includes(life.scene)&&!hold&&!steering&&!walking&&!route.length&&!petView&&
         !exState.active&&!guide.isGuiding&&!leashesEnabled&&!showingToys&&!host.dataset.dogToys);
@@ -1632,7 +1631,6 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         glide.reset();
         lensEye.set(shot.eye.x-cx,shot.eye.z,shot.eye.y-cy);lensAim.set(shot.aim.x-cx,shot.aim.z,shot.aim.y-cy);
       }
-      // The page has just been opened: the front of him, the dogs and the tree, until the game ends or a hand is on the view.
       const opens=wander?.item?.opening&&wander.item.kind==='play'&&picked==='auto'&&smartCamera&&!steering&&!hold&&!petView&&!showingToys&&!shot;
       if(opens){
         const first=openingShot(reducedMotion.matches?12:openSeconds+=Math.min(.1,Math.max(0,dt)),openLens);
@@ -1854,7 +1852,14 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     unstick(){nav.refresh();if(!point||events.isSeated())return;const p=nav.nearestFree(point);if(p!==point){point={x:p.x,y:p.y};route=[];autoSeat=null;}},
     planPlayWalk(start,goal){nav.refresh();return findMapPath(nav,start,goal,M);},
     // Home from a walk he is at the front door, wherever he stood before it (dog_care.js).
-    placeOwner(p){if(!active||!point)return false;life.cancel();events.manual();route=[];autoSeat=null;point={x:p.x,y:p.y};yaw=p.yaw;return true;},
+    placeOwner(p){
+      if(!active||!point)return false;
+      // A stationary pickup can finish its walk facing away from the dog.
+      // Turn from the drawn heading before handing over to the crouch.
+      ownerTurn=!playActor?.gesture?.carrying&&events.avatarEnabled()&&avatar.root.visible&&Math.hypot(p.x-point.x,p.y-point.y)<1&&Number.isFinite(p.yaw)?
+        {from:-avatar.root.rotation.y,to:p.yaw}:null;
+      life.cancel();events.manual();route=[];autoSeat=null;point={x:p.x,y:p.y};yaw=p.yaw;return true;
+    },
     // A spoken command walks him somewhere first (丟球 needs the living room).
     walkOwner(goal){
       if(!active||!point)return false;

@@ -1730,10 +1730,17 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   }
 
   // Bend knees.
+  // The walking pass already rolled the shoes. Preserve their world rotation
+  // while resolving the knees again, or the heel roll is applied twice.
+  const stoopFeet = [new THREE.Quaternion(), new THREE.Quaternion()];
+  const stoopParent = new THREE.Quaternion();
   function stoop(cm, step, hips) {
     if (!ready || !(cm > .05 || step)) return;
     root.updateMatrixWorld(true);
-    for (const l of leg) l.target.setFromMatrixPosition(l.foot.matrixWorld);
+    leg.forEach((l,i) => {
+      l.target.setFromMatrixPosition(l.foot.matrixWorld);
+      l.foot.getWorldQuaternion(stoopFeet[i]);
+    });
     vTmp.setFromMatrixPosition(bodyBone.matrixWorld).y -= cm;
     if (step) {
       vForward.set(0, 0, 1).transformDirection(model.matrixWorld);
@@ -1743,6 +1750,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     bodyBone.position.copy(bodyBone.parent.worldToLocal(vTmp));
     bodyBone.updateMatrixWorld(true);
     solveLegs(1, 0, 0);
+    leg.forEach((l,i) => {
+      l.foot.parent.getWorldQuaternion(stoopParent).invert();
+      l.foot.quaternion.copy(stoopParent).multiply(stoopFeet[i]);
+    });
     root.updateMatrixWorld(true);
   }
   return { stoop, apply, footing, restore, ready, firstPhase, parts, sit, thighTop, kneel, spine, get kneeling() { return knelt; }, turnLift: i => leg[i].pivotLift || 0, story: (seconds, snap) => { hand.story = seconds; hand.snap = snap; }, heelLift, footRise, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
