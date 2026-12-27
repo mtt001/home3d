@@ -39,7 +39,7 @@ const STANCE = {bdjBow:34, bdjSway:36, bdjPunch:34, bdjHeels:8, dynTwist:17, dyn
 
 // Key values of one frame: both hands (s to his left, f forward, u up, then their
 // shape as in avatar_exercise.js HAND_SHAPE) and the body.
-const HAND = ['s','f','u','turn','ds','df','du','ns','nf','nu','ew','es','ef','eu','fist','thigh'];
+const HAND = ['s','f','u','turn','ds','df','du','ns','nf','nu','ew','es','ef','eu','fist','thigh','thighLift'];
 const BODY = ['pu','pf','shift','trunk','headUp','gazeUp','headYaw','lean','twist','protract','waist'];
 const NAMES = [...HAND.map(n => 'l'+n), ...HAND.map(n => 'r'+n), ...BODY];
 function neutral() {
@@ -137,7 +137,7 @@ function baduanjin(id, base) {
     // the tail bone swinging the opposite way and the eyes following it. The hands
     // stay on the thighs: the rig places them from the legs (`thigh`).
     base.pu = H-21; base.pf = DIMS.hipF-6; base.trunk = .3; base.headUp = .06;
-    Object.assign(base, both(30,20,62), {lthigh:1, rthigh:1, lew:1, les:1, rew:1, res:-1});
+    Object.assign(base, both(30,20,62), {lthigh:1, rthigh:1, lthighLift:4, rthighLift:4, lew:1, les:1, rew:1, res:-1});
     return [[0,{}],
       [.16,{trunk:.34,lean:.2,waist:.14,shift:-4,headYaw:-.2}],
       [.3,{trunk:.72,lean:.24,waist:.17,shift:-7,headYaw:-.55,headUp:.1}],

@@ -2471,8 +2471,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           if (turn) { world(exD,h.ds,h.df,h.du); world(exN,h.ns,h.nf,h.nu); }
           if (h.thigh) {
             // Resting on the thigh above the knee: palm down on the cloth, fingers turned inward over it.
-            gait.thighTop(i, exThigh, 5.8, .64); exTarget.lerp(exThigh, h.thigh);
-            gait.thighTop(i, exD, 5.8, 1).sub(exThigh).normalize().addScaledVector(exSide, i ? .85 : -.85).addScaledVector(exZ,-.25);
+            gait.thighTop(i, exThigh, 5.8+(h.thighLift||0), .64); exTarget.lerp(exThigh, h.thigh);
+            gait.thighTop(i, exD, 5.8+(h.thighLift||0), 1).sub(exThigh).normalize().addScaledVector(exSide, (i ? .85 : -.85)*(h.thighLift ? -1 : 1)).addScaledVector(exZ,-.25);
             world(exN,0,0,-1); turn=Math.max(turn,h.thigh);
           }
           if (turn && exD.lengthSq()>1e-6) {

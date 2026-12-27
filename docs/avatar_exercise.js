@@ -50,7 +50,7 @@ const mix = (a, b, k) => a + (b - a) * k;
 
 // Per hand, beyond where it is: `turn` 0..1 applies the finger direction (ds, df, du) and palm normal (ns, nf, nu),
 // `ew` 0..1 leans the elbow towards (es, ef, eu), `fist` closes the fingers, `thigh` rests the hand above the knee.
-export const HAND_SHAPE = ['turn','ds','df','du','ns','nf','nu','ew','es','ef','eu','fist','thigh'];
+export const HAND_SHAPE = ['turn','ds','df','du','ns','nf','nu','ew','es','ef','eu','fist','thigh','thighLift'];
 const shapeless = h => { for (const k of HAND_SHAPE) h[k] = 0; return h; };
 export function makePose() {
   return {
