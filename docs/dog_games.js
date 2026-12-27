@@ -406,7 +406,6 @@ export function createGames(ctx,rig,things=null){
     for(const id of dogs)yield* go(id,beside(id),heading(id));
     const camera=world({x:shot.eye.x,y:shot.eye.z},shot.eye.y);
     const look=w=>{gazeAt=camera;gazeW=ramp(w);for(const id of dogs)poses.set(id,{viewTarget:camera,excitement:.6});};
-    yield* during(.9,t=>{kneel=ramp(t/.9);look(t/.9);});
     const hands=dogs.map(id=>({id,hand:pose(id).y>ctx.fpv.playOwner.y?left:right,at:new T.Vector3()}));
     const normal=new T.Vector3();
     const rest=w=>{out.lean=.14*w;for(const h of hands){
@@ -414,18 +413,19 @@ export function createGames(ctx,rig,things=null){
       rig.backPoint(rigOf(h.id),.45,h.at,normal);h.at.y-=3;h.at.z-=(pose(h.id).y>k.y?1:-1)*6;
       reachTo(h.hand,h.at,w,'rest');touch('hand-back',h.hand,h.at,w);
     }};
+    // His hands travel to their backs as he lowers. The reach also gives the
+    // body solver a target throughout the descent.
+    yield* during(.9,t=>{kneel=ramp(t/.9);look(t/.9);rest(kneel);});
     ctx.say?.('看鏡頭～');ticket?.progress('看鏡頭～');
-    yield* during(2,t=>{look(1);rest(ramp(t/1.1));});
+    yield* during(2,()=>{look(1);rest(1);});
     ctx.say?.('');ctx.snap?.();ticket?.progress('喀擦');
     freeze=1.8;
     yield* during(.1,()=>{look(1);rest(1);});
     yield* during(1,()=>{look(1);rest(1);});
-    yield* during(.5,t=>{look(1-t/.5);rest(1-ramp(t/.5));});
     poses.clear();gazeAt=null;gazeW=0;
     // Back off before he stands, or his head leaves the picture.
     shot=view(k.x-5,82,k.y+(dogs.length>1?0:18), k.x-250,140,k.y+(dogs.length>1?0:18));
-    yield* during(.7,()=>rest(0));
-    yield* up();
+    yield* during(.9,t=>{kneel=1-ramp(t/.9);rest(kneel);});
     things?.light(null);
   }
 

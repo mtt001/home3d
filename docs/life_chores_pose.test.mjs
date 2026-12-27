@@ -101,7 +101,7 @@ async function wash(id) {
       const g = group.getObjectByName('wash-' + n);
       return g.visible ? g.getWorldPosition(new T.Vector3()) : null;
     };
-    rows.push({ stop, kind: stop.kind, n: stop.n, t, hands: b.hands, mid, head: b.head, pieces: [0, 1, 2].map(piece),
+    rows.push({ stop, kind: stop.kind, n: stop.n, t, hands: b.hands, mid, head: b.head, ahead: b.ahead, pieces: [0, 1, 2].map(piece),
       elbow: bone('lowerarml').getWorldPosition(new T.Vector3()) });
   });
   return { rows };
@@ -175,5 +175,17 @@ test('vacuuming: a foot steps with the push while the other shoe stays put', { s
     assert.ok(range(list.map((r) => r.feet[1].y)) < 1, `and stayed down ${range(list.map((r) => r.feet[1].y)).toFixed(2)}`);
     assert.ok(Math.max(...list.map((r) => r.hand.distanceTo(r.grip))) < 9, 'right hand on the handle');
     assert.ok(range(list.map((r) => r.head.y)) < 1, 'the brush on the floor');
+  }
+});
+
+test('the raised laundry stays ahead of the face while both hands hold it', { skip }, async () => {
+  const { rows } = await wash('laundry');
+  const lifted = rows.filter(r => r.kind === 'hang' && r.t >= 2.25 && r.t <= 2.4 && r.pieces[r.n]);
+  assert.ok(lifted.length >= 6, 'lift sampled');
+  for (const r of lifted) {
+    const forward = r.pieces[r.n].clone().sub(r.head).dot(r.ahead);
+    assert.ok(r.pieces[r.n].y < r.head.y + 2, 'hanger below face at lift: '+(r.pieces[r.n].y-r.head.y).toFixed(1));
+    assert.ok(forward > 22, 'hanger clears face at lift: ' + forward.toFixed(1));
+    assert.ok(r.hands.every(h => h.distanceTo(r.pieces[r.n]) < 25), 'hands remain on hanger');
   }
 });

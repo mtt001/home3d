@@ -289,6 +289,12 @@ export function buildVenetianBlind(T, {width, drop, color}) {
 
 // ---------- runtime ----------
 // Clearance around the owner's approach and sash positions in the chair's local frame.
+// Would this chair, on its own place, touch someone standing at `p`? (cm)
+export function onPlaceOf(f, p, room = 20) {
+  if (!f) return false;
+  const c = Math.cos(f.angle || 0), s = Math.sin(f.angle || 0), dx = p.x - f.x, dy = p.y - f.y;
+  return Math.hypot(Math.max(0, Math.abs(dx*c + dy*s) - f.w/2), Math.max(0, Math.abs(dy*c - dx*s) - f.d/2)) < room;
+}
 export function windowMoves(items, spec, geometry, locked) {
   const moves = new Map();
   for (const move of spec.moveAside || []) {
@@ -435,7 +441,13 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     return m ? {...f, angle: m.angle ?? f.angle, x: f.x + (m.dx || 0), y: f.y + (m.dy || 0)} : f;
   }
   const aside = new Map();
-  let chairK = 0, chairShown = 0, clearing = 0, clearOf = null, wayOut = null;
+  let chairK = 0, chairShown = 0, clearing = false, leaving = [], wayOut = null;
+  function inTheWay(p) {
+    let at = -1, near = 25;
+    leaving.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < near) { near = d; at = i; } });
+    const ahead = at < 0 ? [p] : [p, ...leaving.slice(at)];
+    return [...asideById.keys()].some(id => { const f = getItems()?.find(f => f.id === id); return ahead.some(q => onPlaceOf(f, q)); });
+  }
   function chairStep(dt) {
     chairK = Math.max(0, Math.min(1, chairK + (seq.busy ? 1 : -1) * dt / .9));
     const k = ramp(chairK);
@@ -493,8 +505,9 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   function start(withDogs = false, options = {}) {
     standOnly = !!options.standOnly;
     newYearGather = !!options.newYearGather;
-    if (seq.busy || chairShown) return;
-    together = withDogs;
+    // Chairs still aside for him are where this visit wants them.
+    if (seq.busy || chairShown && !clearing) return;
+    together = withDogs; clearing = false;
     const wasFPV = fpv.active;
     if (wasFPV) fpv.releaseOwner?.();   // up from whatever seat he is on, to where he sat down from
     const from = wasFPV ? fpv.playOwner : null;
@@ -540,7 +553,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   function cancel() {
     if (!seq.busy) return;
     // Sent elsewhere from the window: the chairs come back once he is past them.
-    clearing = walkingView && fpv.active ? 6 : 0; clearOf = actor.back.at(-1);
+    clearing = walkingView && fpv.active; leaving = [...actor.back];
     fpv.endOwnerSync?.();
     task?.fail("窗邊動作中斷"); reopen=false; beside.end(true); leaveEye(); seq.cancel(); built.setSash(0); curtainSet(0); releaseDogs(); actor = null; if(!(fpv.playGesture?.carrying||fpv.playGesture?.turningToPickup))fpv.setPlayActor(null);
     composed=false; inShot=false; if (!clearing) chairStep(1); chairVisibility(false); fpv.restoreOcclusion?.();
@@ -627,9 +640,13 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     beside.tick(dt);
     if (!seq.busy) {
       if (chairShown) {
-        const p = clearing > 0 && fpv.active && fpv.playOwner, s = p && planOf(spec.reachAt.along, spec.reachAt.inset);
-        if (p && Math.hypot(p.x - s.x, p.y - s.y) < Math.hypot(clearOf.x - s.x, clearOf.y - s.y) + 60) clearing -= dt;
-        else { clearing = 0; chairStep(dt); }
+        // However long he takes, a chair never comes back onto him or across his way out; past it, or seated, it does.
+        const p = clearing && fpv.active && !fpv.seated && fpv.playOwner;
+        if (p && inTheWay(p)) {
+          if (reopen) { reopen = false; openWindow(task); }
+          return;
+        }
+        clearing = false; chairStep(dt);
       }
       else if(reopen){reopen=false;openWindow(task);}
       return;

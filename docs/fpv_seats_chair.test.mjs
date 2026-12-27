@@ -47,3 +47,22 @@ test('the walk to either chair still finds a way, ending in front of it or besid
     assert.ok(local(f, end.x, end.y).z > -f.d / 2, `${f.id} ${local(f, end.x, end.y).z}`);
   }
 });
+
+test('he sits with his back to the backrest and is sent to the front of the chair', () => {
+  const nav = createNav(model, () => model.furniture);
+  for (const id of ['客廳-1', '客廳-3']) {   // both are drawn with the back at local -Z
+    const f = model.furniture.find(f => f.id === id), p = seatPose(f);
+    assert.ok(local(f, f.x + Math.sin(p.yaw), f.y - Math.cos(p.yaw)).z > .99, id);
+    const end = findSeatPath(nav, { x: 640, y: 300 }, f, model).at(-1);
+    assert.ok(local(f, end.x, end.y).z > f.d / 2, `${id} ${JSON.stringify(end)}`);
+  }
+});
+
+test('a seat with gaps shut in by furniture is planned without searching the whole flat', () => {
+  const real = createNav(model, () => model.furniture);
+  let looked = 0;
+  const nav = { ...real, free: (x, y) => { looked++; return real.free(x, y); } };
+  const end = findSeatPath(nav, { x: 640, y: 300 }, model.furniture.find(f => f.id === '客廳掃描-9'), model).at(-1);
+  assert.ok(end);
+  assert.ok(looked < 60000, String(looked));
+});

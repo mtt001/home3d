@@ -156,7 +156,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   const stops = createStopQueue({plan:(from, to) => findMapPath(nav, from, to, M)});
   let driveX=0,driveY=0,travelled=0,routeSpeed=0;
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
-  let route = [], guidePath = [], autoSeat = null, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkBob = 0, footAudio = null, footOn = false;
+  let route = [], guidePath = [], autoSeat = null, seatTurn = 0, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkBob = 0, footAudio = null, footOn = false;
   const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const reducedMotion={get matches(){return systemMotion.matches||host.hasAttribute('data-reduce');}};
   const mobileStageStyle = document.createElement('style');
@@ -1253,7 +1253,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const maxSpeed = autoNavigate?.guide ? 70 :
         (life.active||autoSeat)&&transitions ? travelSpeed(routeSpeed,point,route,stepTime) : 150;
       const stridePlan = RouteMotion.steerRoute?.(point, route, {
-        yaw, facing, speed:routeSpeed, maxSpeed, dt:stepTime
+        yaw, facing, speed:routeSpeed, maxSpeed, dt:stepTime,
+        brakeAtEnd:!autoNavigate && !life.active && !autoSeat
       });
       // Older cached route modules still support plain walking.
       yaw = stridePlan?.yaw ?? yaw;
@@ -1285,7 +1286,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     updateTVWalk();
     updateDogPicker(events.dogViewEnabled(),dogs);
     guide.update(point, dt);
-    if (!rising && !length && !route.length && autoSeat) { const item = autoSeat; autoSeat = null; events.sit(item); }
+    if (!rising && !length && !route.length && autoSeat) {
+      // He turns his back to the seat on his feet first; sitting down then only lowers him.
+      const seat = events.avatarEnabled() && avatar.root.visible && seatPose(autoSeat, 0, 0, point), drawn = -avatar.root.rotation.y;
+      const gap = seat ? Math.atan2(Math.sin(seat.yaw - drawn), Math.cos(seat.yaw - drawn)) : 0;
+      if (Math.abs(gap) > .12 && seatTurn < 2.5) { seatTurn += stepTime; manualYaw = routeYaw = yaw = seat.yaw; }
+      else { const item = autoSeat; autoSeat = null; seatTurn = 0; events.sit(item); }
+    } else seatTurn = 0;
     miniMap.update(point, yaw, dogs);
     updateWorldEntry(dt);
     walkDoors?.update(point, dt);
@@ -1470,7 +1477,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const outfitSafe=clothingGate({manual,wanted:wantedOutfit,worn:avatar.outfit,moving:manual?moving:bodyMoving,pose:life.pose,now:performance.now()});
       const clothing=clothingMotion?.(dt,{safe:outfitSafe,rest:!moving&&!seated&&!turn&&!life.scene,wanted:wantedOutfit,worn:avatar.outfit,point,furniture})??{turn:0,ready:true};
       avatar.setOutfit?.(wantedOutfit,outfitSafe&&clothing.ready,outfitActivity);
-      avatarState = avatar.update({automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:ownerTurn&&!playActor?.gesture?.bend?null:playActor?.gesture?.smoothArms&&(playActor.gesture.reaches.length||playActor.gesture.lean)?playActor.gesture:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
+      avatarState = avatar.update({freeWalk:!guide.isGuiding&&!autoNavigate,automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:ownerTurn&&!playActor?.gesture?.bend?null:playActor?.gesture?.smoothArms&&(playActor.gesture.reaches.length||playActor.gesture.lean)?playActor.gesture:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
       if(!seated)playActor?.gesture?.groundTurn?.();
       playActor?.gesture?.smoothArms?.(dt,walking&&!playActor.gesture.reaches.length&&!playActor.gesture.lean);
       const safePoint = furnitureSeated && events.seatSafePoint();
@@ -1794,7 +1801,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(!active||!point||!isSeatFurniture(item))return false;
       life.cancel();events.manual();stopWorkout();cancelMapNavigation();route=[];autoSeat=null;
       const seat=seatPose(item,0,0,point);
-      if(Math.hypot(point.x-seat.x,point.y-seat.y)<=72){events.sit(item);return true;}
+      if(Math.hypot(point.x-seat.x,point.y-seat.y)<=72){if(events.avatarEnabled()&&avatar.root.visible){autoSeat=item;return true;}events.sit(item);return true;}
       return approachSeat(item);
     },
     chooseExercise(id,{replay=false}={}){

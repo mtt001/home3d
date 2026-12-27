@@ -238,7 +238,9 @@ function lunge(o, p, front) {
   const hold = sm(stride * 1.4);
   for (let i = 0; i < 2; i++) {
     const h = o.hands[i], hang = DIMS.handHang;
-    h.s = mix(SIDE[i] * hang.s, SIDE[i] * 9, hold); h.f = mix(hang.f, sh.f + 18, hold); h.u = mix(hang.u, sh.u - 22, hold);
+    // Balance with the hands in front of the shoulders, leaving room for
+    // the fingers between them instead of folding both hands into one.
+    h.s = mix(SIDE[i] * hang.s, SIDE[i] * 19, hold); h.f = mix(hang.f, sh.f + 18, hold); h.u = mix(hang.u, sh.u - 22, hold);
   }
   return o;
 }
@@ -763,6 +765,13 @@ export function movePose(out, move, t) {
       }
       hand.ew = weight;
     }
+  }
+  if (move.id==='bdjBow') {
+    // Cross the wrists in depth. The leading hand alternates with the bow,
+    // and the clearance fades as the hands separate.
+    const phase=(t/move.repTime)%1;
+    const cross=sm((phase-.015)/.12)*(1-sm((phase-.82)/.16));
+    pose.hands[Math.floor(t/move.repTime)%2].f+=18*cross;
   }
   return pose;
 }
