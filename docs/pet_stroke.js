@@ -10,7 +10,7 @@ const KEYS=[
   [3.25,0,1,.18],[3.8,-.55,.9,.18],[4.4,-.8,.65,.15],[4.7,-.8,.65,.12],[5.35,-.8,.65,.12],
 ];
 // Palm height kept over the skin (cm): a little fur under the hand.
-const CLEAR=.3,CLEAR_FROM=10,CLEAR_MAX=4;
+const LEAVE=4.75,LEAVE_UP=10,CLEAR=.3,CLEAR_FROM=10,CLEAR_MAX=4;
 const SKULL=[1.5,3,0],STEP=.1,FIRST=KEYS[0][0],LAST=KEYS.at(-1)[0],COUNT=Math.ceil((LAST-FIRST)/STEP)+1;
 
 // He looks at her first (eyes, head, shoulders); only then do the feet come round.
@@ -21,7 +21,7 @@ export function createPetRelease(){
   const held={bend:0,weight:0,hand:0,age:0},out={releasing:true,phase:'pet',age:0,bend:0,weight:0,hand:0,target:null,normal:null};
   return {
     // The phase stays the one he was in: taking the ball is another pose than stroking, and his head jumped.
-    keep(g,age){held.bend=g.bend;held.weight=g.weight;held.hand=g.hand??0;held.age=g.age??age;out.phase=g.phase??'pet';out.face=g.face??null;out.target=g.target;out.normal=g.normal??null;},
+    keep(g,age){held.bend=g.bend;held.weight=g.weight;held.hand=g.hand??0;held.age=g.age??age;out.phase=g.phase??'pet';out.knelt=g.knelt;out.face=g.face??null;out.target=g.target;out.normal=g.normal??null;},
     release(dt){
       if(held.bend<=0)return null;
       held.bend=Math.max(0,held.bend-dt*2);
@@ -37,9 +37,9 @@ export function createPetStroke(T){
   const from=new T.Vector3(),dir=new T.Vector3(),centre=new T.Vector3(),side=new T.Vector3(),q=new T.Quaternion();
   const surface=new T.Vector3(),inverse=new T.Quaternion(),matrix=new T.Matrix3();
   const ray=new T.Raycaster(),hits=[],meshes=[];
-  let head=null,lift=0;
+  let head=null,lift=0,home=null;
   function bake(rig,shoulder){
-    head=rig.getObjectByName('head');meshes.length=0;lift=0;
+    head=rig.getObjectByName('head');meshes.length=0;lift=0;home=shoulder?.clone()??null;
     rig.traverse(o=>{if(o.isMesh&&o.layers.mask&&!o.isInstancedMesh&&!/fins|whisk|harness|leg|tail/.test(o.name))meshes.push(o);});
     rig.updateMatrixWorld(true);
     head.getWorldQuaternion(q);inverse.copy(q).invert();
@@ -81,8 +81,12 @@ export function createPetStroke(T){
     const knead=ramp((age-.2)/.65)*ramp((3.9-age)/.25)*lively*.5*Math.sin(age*14);
     target.addScaledVector(side.set(0,1,0).cross(normal).normalize(),knead);
     // She is reached from the side and from below, and left the same way; never down over her eyes.
-    const away=Math.max(1-ramp((age-.6)/(FIRST-.6)),ramp((age-LAST)/.45));
+    const away=1-ramp((age-.6)/(FIRST-.6));
     if(away>0){target.addScaledVector(normal,7*away);target.y-=5*away;}
+    // Leaving, the palm first comes straight up off the coat, then back toward his own shoulder, so
+    // the way down to his side does not run through her neck.
+    target.addScaledVector(normal,LEAVE_UP*ramp((age-LEAVE)/.5));
+    if(home)target.lerp(home,.5*ramp((age-LEAVE-.25)/.6));
     // The baked path cannot know how she holds her neck now: never leave the palm under the coat.
     // Out at once, back in gently, so the hand does not jitter over an ear.
     ray.set(from.copy(target).addScaledVector(normal,CLEAR_FROM),dir.copy(normal).negate());
