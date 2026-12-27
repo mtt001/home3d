@@ -258,7 +258,7 @@ export function createDogPlay(){
         }
         break;
       case 'ready':
-        if(age>.95){
+        if(age>.95&&!player?.turning){   // not before he faces where it goes
           if(!brain.playMove(p.id,goal,145,{polite:true,waitForLane:true})){stop();break;}
           if(other)brain.playHold(other.id,aim(other,landing),'stand',true);
           set('throw');
@@ -573,7 +573,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       if(petting&&phase==='come'){waveAge+=dt;wave=Math.max(0,Math.min(1,wave+dt*(waveAge<1?3:-2.5)));}
       else wave=Math.max(0,wave-dt*2.2);
       const weight=petting&&phase==='come'?ramp(wave):phase==='ready'?ramp(age/.45):phase==='throw'?ramp(1-age/.55):
-        phase==='call'?ramp((3.6-age)/.4):bend;
+        phase==='call'?ramp(age/.45)*ramp((3.6-age)/.4):bend;
       if(weight){
         const rig=groups.get(lead),node=pet?rig?.getObjectByName('head'):rig?.userData.fetchSocket;
         const target=node?.getWorldPosition(new T.Vector3());

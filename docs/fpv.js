@@ -417,6 +417,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   const quiet=createQuiet();
   const dogEye=new THREE.Vector3(), dogAim=new THREE.Vector3(), dogRay=new THREE.Ray(), dogHit=new THREE.Vector3();
   let petYaw=null, petView, cutShown;
+  const BACK_SPEED=2.1;   // rad/s, about 120° a second
   // Score the automatic side only once, when she has settled. A manual
   // orbit still clips against walls but may move close to the furniture.
   function petClearance(aim,dx,dz){
@@ -1302,9 +1303,15 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const from=petYaw??lastAvatarPoint?.yaw??yaw, gap=Math.atan2(Math.sin(petFace-from),Math.cos(petFace-from));
       petYaw=from+clamp(gap*(1-Math.exp(-8*dt)),-TURN_SPEED*dt,TURN_SPEED*dt);
     }else{
-      // Done with her, he stays facing that way; swinging back at once threw his arms half a metre.
-      if(petYaw!==null&&!playActor?.gesture)stopHeading=petYaw;
-      petYaw=null;
+      const from=petYaw??lastAvatarPoint?.yaw??yaw, gap=Math.atan2(Math.sin(yaw-from),Math.cos(yaw-from));
+      if(playActor?.gesture&&!walking&&!events.isSeated()&&Math.abs(gap)>.05){
+        // A new game while he still faces elsewhere: he steps round to it, never at once.
+        petYaw=from+clamp(gap,-BACK_SPEED*dt,BACK_SPEED*dt);
+      }else{
+        // Done with her, he stays facing that way; swinging back at once threw his arms half a metre.
+        if(petYaw!==null&&!playActor?.gesture)stopHeading=petYaw;
+        petYaw=null;
+      }
     }
     const bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw;
     lastAvatarPoint = {...point, yaw:events.avatarEnabled() ? bodyYaw : yaw};
@@ -1870,7 +1877,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       return active&&a?{to:a.to&&{...a.to.end,yaw:a.to.yaw},serve:!!a.fromKitchen,id:a.id,t:life.pose?.t||0,weight:life.pose?.weight??0,x:p.x,y:p.y,yaw,itemId:a.itemId,alone:a.alone}:null;
     },
     get workoutState(){return active&&point&&lastWorkoutMove?{active:true,move:lastWorkoutMove,x:point.x,y:point.y,yaw,space:reachSpace(exercise.routine)}:null;},
-    get playOwner(){return active&&point?{x:point.x,y:point.y,yaw}:null;},
+    // `turning`: still stepping round to the way he throws.
+    get playOwner(){return active&&point?{x:point.x,y:point.y,yaw,turning:petYaw!==null&&!Number.isFinite(playActor?.gesture?.face)}:null;},
     // Where he is walking to, for the dogs to keep out of; the live queue, never a copy.
     get walkPath(){return active&&route.length&&!autoNavigate?.guide?route:null;},
     get playBlocked(){return active&&(life.active||guide.isGuiding||!!autoNavigate||!!route.length||cardboard?.isActive());},
