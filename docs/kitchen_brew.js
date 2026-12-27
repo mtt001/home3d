@@ -3,6 +3,7 @@
 // the same path before the hand withdraws.
 import { kitchenSink,setBrewServed,setBrewOnPlate } from './kitchen_static.js';
 import { shaftGrip } from './life_tool_grip.js';
+import { STOW } from './life_brew_schedule.js';
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
 const span=(t,a,b,r=.8)=>ease((t-a)/r)*ease((b-t)/r);
@@ -63,7 +64,7 @@ export function armGuard(T,root,arms){
  let torso=null;root.traverse(b=>{if(b.isBone&&/^torso$/i.test(b.name))torso=b;});
  const frame=new T.Matrix4(),scale=v();
  return (side,pose)=>{
-  const s=arms.sides[side],anchor=pose.anchor;
+  const s=arms.sides[side],anchor=pose.anchor,now=pose.t+(pose.stow??0);
   if(!torso||!anchor||!(pose.weight>0))return;
   s.arm.getWorldPosition(S);s.fore.getWorldPosition(E);s.palm.getWorldPosition(W);
   axis.copy(W).sub(S).normalize();
@@ -96,18 +97,18 @@ export function armGuard(T,root,arms){
    return sum+strain*strain*.1+1.2*angle*angle;
   };
   // Stay on the side of the swivel already taken while he stops.
-  const was=pose.weight<1&&pose.t>.7&&last[side]&&Math.abs(pose.t-last[side].t)<.12?last[side].a:null,stay=x=>was===null?0:30*(x-was)**2;
+  const was=pose.weight<1&&pose.t>.7&&last[side]&&Math.abs(now-last[side].t)<.12?last[side].a:null,stay=x=>was===null?0:30*(x-was)**2;
   let best=0,low=cost(0)+stay(0);
   for(let i=-20;i<=20;i++){const k=cost(i*.07)+stay(i*.07);if(k<low){low=k;best=i*.07;}}
-  const h=last[side]??={},dt=h.t==null?Infinity:Math.abs(pose.t-h.t);
+  const h=last[side]??={},dt=h.t==null?Infinity:Math.abs(now-h.t);
   const faded=Math.abs(pose.weight-(h.w??pose.weight));
   if(dt<.12&&Math.abs(pose.weight-h.w)<.25){const step=pose.weight<1&&pose.t>.7?.45:.24;best=h.a+Math.max(-step,Math.min(step,best-h.a));}
-  h.t=pose.t;h.w=pose.weight;h.a=best;
+  h.t=now;h.w=pose.weight;h.a=best;
   let angle=best*Math.min(1,3*pose.weight);
   // The elbow never travels faster than 144 cm/s, at any frame rate. While he
   // stops the pose clock can stand still: then the fade sets the pace.
   const moved=x=>root.worldToLocal(a.copy(E).sub(S).applyAxisAngle(axis,x).add(S)).distanceTo(prevElbow[side]);
-  const cap=dt>0?144*dt:pose.weight<1&&pose.t>.7?Math.max(1,Math.min(2,120*faded)):Infinity;
+  const cap=dt>0?(pose.stow==null?144:80)*dt:pose.weight<1&&pose.t>.7?Math.max(1,Math.min(2,120*faded)):Infinity;
   if(dt<.12&&prevElbow[side]&&moved(angle)>cap){
    let pick=angle,least=Infinity;
    for(let i=-30;i<=30;i++){const x=angle+i*.05,m=moved(x),k=Math.max(0,m-cap)*100+Math.abs(x-angle);if(k<least){least=k;pick=x;}}
@@ -197,7 +198,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
  const palms=[root?.getObjectByName('PalmL'),root?.getObjectByName('PalmR')];
  function prepare(t,points,_arms,_weight,pose){
   if(!pose?.anchor||!pose.end)return;
-  const p=brewPlan(t),rest=localFromSink(pose,[28,0,-12]);
+  const p=brewPlan(t),lidHeld=Math.max(span(p.clock,.6,2.95,.2),span(p.clock,12.65,15.55,.2)),rest=localFromSink(pose,[28,0,-12]);
   const restYaw=(pose.kettleAnchor?.angle||0)-(pose.anchor.angle||0);
   const raised=[rest[0],rest[1]+18,rest[2]];
   const transfer=[rest[0],rest[1]+27,rest[2]];
@@ -214,23 +215,24 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   lift[0]+=r*Math.cos(p.t*3.1)*pouring;
   lift[1]+=(30-tipY-27)*pouring;
   lift[2]+=(-3-tipZ+15+r*Math.sin(p.t*3.1))*pouring;
-  if(pose.weight<1&&p.clock<44){
-   // Invert smoothstep to travel at a steady speed during a short cancellation.
-   const w=.5-Math.sin(Math.asin(Math.max(-1,Math.min(1,1-2*pose.weight)))/3);
+  if(pose.stow!=null&&p.clock<44){
+   // Stopped early: the hands keep hold and set everything back, then let go (owner_life STOW).
+   const w=1-ease(pose.stow/STOW);
    const initial=brewPlan(0),arc=Math.sin(Math.PI*w);
    for(const [a,b,kind] of [[p.jar,initial.jar,'jar'],[p.lid,initial.lid,'lid'],
     [p.dose,initial.dose,'dose'],[p.cone,initial.cone,'cone'],
     [p.beaker,initial.beaker,'beaker'],[lift,[...rest,0,restYaw],'kettle']]){
     if(kind==='cone'&&p.clock>=33)continue;
+    // A lid lying on the worktop is nobody's to move.
+    if(kind==='lid'&&lidHeld<.5)continue;
     const u=kind==='beaker'?w-.22*arc:kind==='cone'?w+.22*arc:w;
     for(let i=0;i<5;i++)a[i]=b[i]+(a[i]-b[i])*u;
     const travel=Math.min(1,Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])/20);
     if(kind==='jar'){a[0]-=6*arc*travel;a[1]+=7*arc*travel;}
+    if(kind==='lid')a[1]+=14.3*arc*travel;
     if(kind==='cone'){a[1]+=18*arc*travel;}
     if(kind==='kettle'){a[0]-=18*arc*travel;a[1]+=8*arc*travel;}
    }
-   // Set the lid down only once the jar has cleared its approach.
-   p.lid[1]+=14.3*Math.sin(Math.PI*w);
   }
   place(pose,props.jar,p.jar);place(pose,props.lid,p.lid);place(pose,props.dose,p.dose);
   place(pose,props.cone,p.cone);place(pose,props.beaker,p.beaker);place(pose,props.kettle,lift);
@@ -317,10 +319,8 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   }
   wrapped(1,props.kettle,[-7,5,0],span(p.t,14.3,30.2,.7),.75);
   wrapped(1,props.beaker,[7.4,5.8,0],beakerReach(p.clock),.43,span(p.clock,33.7,42.3,.3));
-  // A free right hand operates the grinder while the dose is collected.
   const lidReach=Math.max(span(p.clock,0,4.45,1.25),span(p.clock,11.5,16.7,1.6));
-  const lidHold=Math.max(span(p.clock,.6,2.95,.2),span(p.clock,12.65,15.55,.2));
-  wrapped(1,props.lid,[0,0,0],lidReach,.55,lidHold);
+  wrapped(1,props.lid,[0,0,0],lidReach,.55,lidHeld);
 
   const switchReach=span(p.clock,9,13.2,2.8);
   neutralAim[1]=lerp(neutralAim[1],aim(world(pose,[12,28,-10])),switchReach);
@@ -335,7 +335,8 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     idle[2]+=4*(1-pose.weight)**3;
     neutralAim[i]=lerp(idle,neutralAim[i],pose.weight);
     const liftFade=1-ease((p.clock-42.5)/1.5);
-    const liftHeight=p.clock>.65?8-1.5*span(p.clock,12,14.5,.5):6;
+    // Off the things he has just put down, before the hand goes to his side.
+    const liftHeight=pose.stow!=null&&p.clock>.65?10:p.clock>.65?8-1.5*span(p.clock,12,14.5,.5):6;
     neutralAim[i][2]+=liftHeight*Math.sin(Math.PI*pose.weight)*liftFade;
     if(i===1)neutralAim[i][2]+=3*span(p.clock,40.8,42.2,.4)*Math.sin(Math.PI*pose.weight);
    }
@@ -360,16 +361,16 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    [beans,p.beans,point(props.jar,[0,5,0]),world(pose,[13,31.5,3])],
    [dust,p.grounds,point(props.dose,[0,2.8,0]),world(pose,[-12,23,-3])]
   ])arr.forEach((m,i)=>{
-   m.visible=on>.1;const k=(p.t*2.4+i/arr.length)%1;
+   m.visible=on>.1&&pose.stow==null;const k=(p.t*2.4+i/arr.length)%1;
    m.position.copy(from).lerp(to,k);m.position.x+=.4*Math.sin(i*4);
   });
   const wetPour=Math.max(p.bloom,p.pour);
-  stream.visible=wetPour>.1&&pose.weight>=.99;
+  stream.visible=wetPour>.1&&pose.weight>=.99&&pose.stow==null;
   if(stream.visible){
    const tip=point(props.kettle,[10,11,0]),end=world(pose,[-12,24.7,-3]);
    const radius=1.0*p.pour;end.x+=radius*Math.cos(p.t*3.1);end.z+=radius*Math.sin(p.t*3.1);
    spanLine(stream,tip,end);
-  }else if(pose.weight>=.99&&p.t>34.4&&p.t<35.7){
+  }else if(pose.weight>=.99&&pose.stow==null&&p.t>34.4&&p.t<35.7){
    stream.visible=true;spanLine(stream,point(props.beaker,[0,11,4]),world(pose,[-12,9,-20]));
   }
  };

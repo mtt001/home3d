@@ -38,3 +38,6 @@ export function createMorningBrew(store = globalThis.window?.localStorage) {
     reset() { finishedDay = interruptedDay = null; },
   };
 }
+
+// Stopped in the middle of the pour-over: first his hands carry what they hold back to its place (s).
+export const STOW = 1.5;

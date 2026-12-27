@@ -33,8 +33,29 @@ export function coffeeGrip(pose) {
 // mouth, retrace the approach instead of starting a drink just to leave.
 export function finishCoffee(pose) {
   const t = coffeeBeat(pose);
-  const end = t < 2.9 ? 0 : Math.max(t, 8.5);
-  return { remaining: Math.abs(end - t), direction: end < t ? -1 : 1, end };
+  // The brewed mug has no saucer to be laid on: once it stands, he lets go.
+  const end = pose.fromBrew ? (t < 3.5 ? 0.6 : Math.max(t, 7.7)) : t < 2.9 ? 0 : Math.max(t, 8.5);
+  if (pose.fromBrew && t < 0.6) return { remaining: 0, direction: 1, end: pose.t };
+  // In his second cup too the clock runs on from where it is.
+  return { remaining: Math.abs(end - t), direction: end < t ? -1 : 1, end: pose.t + end - t };
+}
+
+// How fast that is played. With the brewed mug he does not linger at the lips, and the
+// fingers open briskly: a new request waits about three seconds, not nine.
+export function exitPace(pose) {
+  if (!pose?.fromBrew) return 1;
+  const t = coffeeBeat(pose);
+  return t > 2.95 && t < 4.1 ? 5 : t > 1.5 && t < 5.6 ? 0.9 : 1.6;
+}
+export function exitSeconds(pose) {
+  let { remaining, direction, end } = pose.coffeeExit,
+    s = 0;
+  while (remaining > 0) {
+    const pace = exitPace({ ...pose, t: end - direction * remaining });
+    s += Math.min(0.02, remaining / pace);
+    remaining -= 0.02 * pace;
+  }
+  return s + 0.05;
 }
 
 export function makeSaucer(T, base, mesh) {

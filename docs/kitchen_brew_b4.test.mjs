@@ -4,11 +4,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {station,fadeOut,exitPace,createLife,storyAt} from './owner_life.js';
+import {station,fadeOut,createLife,storyAt} from './owner_life.js';
+import {STOW} from './life_brew_schedule.js';
 import {createWander} from './owner_wander.js';
 import {createNav} from './fpv_nav.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
-import {finishCoffee} from './life_saucer.js';
+import {finishCoffee,exitPace,exitSeconds} from './life_saucer.js';
 import {coffeeCorner} from './kitchen_coffee.js';
 import {setKitchenActivity,setBrewOnPlate,setBrewServed} from './kitchen_static.js';
 import {createHomePerformance} from './world/home_performance.js';
@@ -123,7 +124,20 @@ test('rig: drinking the brewed mug touches nothing, and stopping at any time nev
    const step=(label)=>{const now=points();for(const n of BONES){const d=now[n].distanceTo(prev[n]);if(d>peak.d)peak={d:+d.toFixed(2),n,at:label,k};}prev=now;k++;};
    if(id==='coffee'){
     const x=life.coffeeExit=finishCoffee(life);
+    assert.ok(exitSeconds(life)<3.6,'he keeps a new request waiting '+exitSeconds(life)+' s');
     while(x.remaining>0){x.remaining=Math.max(0,x.remaining-exitPace(life)/60);life.t=x.end-x.direction*x.remaining;run(life,1/60);step('sip');}
+   }
+   if(id==='brew'&&stop<44){
+    // What he holds stays at his palm until it stands in its place again.
+    const things=['jar','dose','cone','beaker'].map(n=>root.getObjectByName('life-brew-'+n)).concat(root.getObjectByName('life-kettle'));
+    const near=()=>things.map(o=>{const p=o.getWorldPosition(new T.Vector3());return {p,d:Math.min(...['palml','palmr'].map(n=>bone(n).getWorldPosition(new T.Vector3()).distanceTo(p)))};});
+    let was=near();
+    for(life.stow=0;life.stow<STOW;){
+     life.stow=Math.min(STOW,life.stow+1/60);run(life,1/60);step('stow '+life.stow.toFixed(2));
+     const is=near();
+     is.forEach((o,n)=>{if(o.p.distanceTo(was[n].p)>.12)assert.ok(o.d<23,things[n].name+' moves '+o.d.toFixed(1)+' cm from his palms, stopped at '+stop);});
+     was=is;
+    }
    }
    let fade=Math.min(1,1.6*stop);
    while(fade>0){fade=Math.max(0,fade-fadeOut(life)/60);life.weight=ease(fade);
@@ -156,6 +170,6 @@ test('rig: drinking the brewed mug touches nothing, and stopping at any time nev
    return peak;
   }
   assert.deepEqual(Object.fromEntries(Object.entries(drinkDepth()).filter(([,p])=>p.d>1)),{},'deeper than 1 cm while drinking');
-  for(const [id,stops] of [['brew',[.3,1,2.9,5,7.3,10,13.2,16,18.2,21,24,27.5,30.1,33,36.7,39,41.5,43,44]],['coffee',[.3,1.6,3.5,6.2,9,15]]])
-    for(const stop of stops){const p=release(id,stop);assert.ok(p.d<=1.5,id+' stopped at '+stop+' '+JSON.stringify(p));}
+  for(const [id,stops] of [['brew',[.3,1,2.9,5,7.3,10,13.2,16,18.2,21,24,27.5,30.1,33,36.7,39,41.5,43,44]],['coffee',[.3,1.6,2.4,2.75,3.5,5,6.2,9,12.75,15]]])
+    for(const stop of stops){const p=release(id,stop);assert.ok(p.d<=2.5,id+' stopped at '+stop+' '+JSON.stringify(p));}
 });

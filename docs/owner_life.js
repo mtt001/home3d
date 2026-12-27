@@ -4,8 +4,8 @@ import {DAILY,isDaily,lasts,dailyShots,dailyStation,takeLeg} from './life_daily.
 import {isHouse,allowed,refused,mealOf,HOUSE,DISHES,dishOf} from './life_house.js';
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
-import {atCounter,finishCoffee} from './life_saucer.js';
-import {createMorningBrew} from './life_brew_schedule.js';
+import {atCounter,finishCoffee,exitPace,exitSeconds} from './life_saucer.js';
+import {createMorningBrew,STOW} from './life_brew_schedule.js';
 import {carryDinner} from './life_carry.js';
 import {approach,transitions,setDownTime} from './life_transition.js';
 import {additions,frames,extendedLife,FRIDGE_STAND} from './life_story.js';
@@ -120,10 +120,7 @@ export function station(id,items,nav,start,options={}){
 // when seated, then lowers. `STAND_F` is that spot ahead of the seat (cm).
 export const STAND_F=6.5;
 // Seconds⁻¹ the activity blends in and out. From the stove the hands come down slower.
-// An unfinished pour-over takes longer to leave: the arms are far out over the worktop.
-export const fadeOut=pose=>pose?.id==='cook'?1.1:pose?.id==='brew'&&pose.t<44?.47:pose?.fromBrew?1.2:1.6;
-// The brewed mug goes back to the counter at half speed, not snatched.
-export const exitPace=pose=>pose?.fromBrew?.55:1;
+export const fadeOut=pose=>pose?.id==='cook'?1.1:pose?.id==='brew'&&pose.t<44?.8:pose?.fromBrew?1.2:1.6;
 const ENTER={turn:.2,back:.7,settle:.1};
 // An unfinished step-in is closed at this pace (cm/s), never in one frame.
 const DRIFT=100;
@@ -243,9 +240,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     if(choreograph&&elapsed>0)depart=fade/fadeOut(last??current)+(current.seat ? RISE : 0);
     // Return the brewed mug to its actual support before releasing this pose,
     // including when the owner stops the scene mid-sip.
+    if(choreograph&&elapsed>0&&current.id==='brew'&&last.t<44&&last.stow==null){last.stow=0;depart+=STOW;}
     if(choreograph&&elapsed>0&&current.id==='coffee'&&last?.fromBrew&&!last.coffeeExit){
       last.coffeeExit=finishCoffee(last);
-      depart+=last.coffeeExit.remaining/exitPace(last);
+      depart+=exitSeconds(last);
     }
     // Remote in hand: he puts it back before he gets up.
     if(stow&&choreograph&&elapsed>0&&current.seat&&stowRemote())up=current;
@@ -279,7 +277,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     // interrupt a meal without waiting for the table choreography.
     if(depart>0&&atCounter(last)&&!last.coffeeExit){
       last.coffeeExit=finishCoffee(last);
-      depart+=last.coffeeExit.remaining/exitPace(last);
+      depart+=exitSeconds(last);
     }
     if(depart>0)stowRemote();
     if(choreograph&&depart>0&&last?.extra==='dinner'&&last.t>1.34&&last.setDown==null){
@@ -353,7 +351,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     },
     reset(){replay=null;cancel();morning.reset();held=null;depart=align=fade=0;last=entry=null;drift={dx:0,dy:0};stay=false;},
     get stance(){return stance();},
-    get holding(){return depart>0&&!!(current||up);},
+    get holding(){return depart>0&&!!(current||up||last?.stow!=null||last?.fromBrew&&last.coffeeExit);},
     get sitting(){return seatedOn();},
     get facing(){return current&&!current.path?.length&&!depart?current.yaw:null;},
     get active(){return !!current;},
@@ -418,10 +416,15 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       }
       let blendDt=dt;
       if(depart>0&&last?.coffeeExit?.remaining>0){
-        const exit=last.coffeeExit, used=Math.min(dt*exitPace(last),exit.remaining);
+        const exit=last.coffeeExit, pace=exitPace(last), used=Math.min(dt*pace,exit.remaining);
         exit.remaining-=used;
         last.t=exit.end-exit.direction*exit.remaining;
-        blendDt-=used/exitPace(last);
+        blendDt-=used/pace;
+      }
+      if(depart>0&&last?.stow<STOW){
+        const used=Math.min(dt,STOW-last.stow);
+        last.stow+=used;
+        blendDt-=used;
       }
       if((current||up)&&depart>0&&last?.remoteReturn!=null&&last.remoteReturn<returnTime){
         const used=Math.min(dt,returnTime-last.remoteReturn);

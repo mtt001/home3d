@@ -1,3 +1,4 @@
+import {STOW} from './life_brew_schedule.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
@@ -36,7 +37,7 @@ function fixture(){
  const anim=createBrew(T,{base,root,mesh,cup},{coffeeCorner});
  const arms={sides:{L:{palm:root.children[0]},R:{palm:root.children[1]}}};
  const sample=(t,weight=1)=>{
-  pose.weight=weight;anim.prepare(t,[[],[]],arms,weight,pose);anim();scene.updateMatrixWorld(true);
+  pose.weight=weight;pose.stow=weight<1&&t<44?STOW:null;anim.prepare(t,[[],[]],arms,weight,pose);anim();scene.updateMatrixWorld(true);
  };
  const find=(o,n)=>{const v=o.getObjectByName(n);assert.ok(v,'missing '+n);return v;};
  return {scene,corner,sink,base,sample,find};
@@ -96,6 +97,7 @@ for(const [part,park] of parts){
    const times=[[0,1],[0,0],[8,0],[18,0],[30,0],[39,0],[44,0]];
    if(part==='kettle')times.push([44,1]);
    for(const [t,w] of times){
+    if(part==='lid'&&t===8)continue;   // it lies on the worktop, out of his hands, until he goes
     f.sample(t,w);
     const target=part==='cone'&&t>=39?parked.clone(true):parked;
     if(target!==parked){f.corner.add(target);target.position.add(new T.Vector3(12,-13.4,-19));}
