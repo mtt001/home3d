@@ -604,6 +604,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(!active)return t.fail('請先進入室內走動');
       if(exiting){if(events.isSeated()&&!events.isFurnitureSeated())events.toggleTV();return t.done();}
       if(events.isSeated()&&!events.isFurnitureSeated())return t.done();
+      // The screen can be close through a wall while the sofa is across the
+      // room. The life approach walks to the seat and lowers him onto it.
+      if(events.avatarEnabled()){
+        if(life.scene==='tv')return t.done();
+        if(workout.phase!=='off')stopWorkout();
+        return life.ask('tv')?t.done():t.fail('主人走不到電視座位');
+      }
       wanderPlay?.drop();
       life.cancel();   // he leaves his desk or meal first
       if(workout.phase!=='off')stopWorkout();
