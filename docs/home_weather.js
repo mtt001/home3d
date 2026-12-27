@@ -184,6 +184,7 @@ export function installHomeWeather({T,scene,camera,cx,cy,slider,balcony,weather,
       old.value=wet?'rain':'sunny';weather.setRain(wet);
     }
     const icon=storm?'⚡':wet?'☂':mist?'≋':cloud>.55?'☁':daylight.period==='night'?'☾':'☀';
+    if(Number.isFinite(reading.temp))menu.dataset.temp=reading.temp;else delete menu.dataset.temp;
     hud.textContent=icon+' '+(reading.temp??'—')+'°C';
     menu.querySelector('small').textContent=(live?(state.manual?'日照模擬':reading.temp==null?'無資料，晴天備援':'即時'):select.selectedOptions[0].textContent+'預覽')+'，氣溫為實況';
   }

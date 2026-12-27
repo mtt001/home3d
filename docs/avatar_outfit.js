@@ -4,6 +4,7 @@ import { softenNape } from './face_nape.js';
 import { cutArmholes, stitchSleeve, swingBone, sleeveWeights, LIFT, SHARES, SWING_RINGS } from './shirt_armhole.js';
 import { hairCards } from './face_strands.js';
 import { facePerformance } from './face_performance.js';
+import { makeApron } from './outfit_apron.js';
 /** Recolor the GLB outfit and attach limb-following clothing and a stylized face. */
 const HEAD_FIT = 0.78, HEAD_LIFT = 0.16;
 
@@ -1975,7 +1976,11 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       shader.vertexShader = 'attribute float bodyRegion; varying vec4 vBody; varying vec3 vFiber;\n' + shader.vertexShader.replace(
         '#include <begin_vertex>', `#include <begin_vertex>
           vBody = vec4(position,bodyRegion);
-          if (bodyRegion > 2.5) {
+          if (bodyRegion == 255.0) {
+            vBody.w = 1.25;
+          } else if (bodyRegion == 254.0) {
+            vBody.w = 1.26;
+          } else if (bodyRegion > 2.5) {
             float id = bodyRegion-3.0;
             vBody = vec4(mod(id,2.0), floor(id*.5)*.2, 0., 3.);
           }`);
@@ -1988,6 +1993,19 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         vFiber = normalMatrix*comb;`);
       shader.fragmentShader = 'uniform float bodyDetail; varying vec4 vBody; varying vec3 vFiber;\n' + shader.fragmentShader.replace(
         '#include <color_fragment>', `#include <color_fragment>
+        if (vBody.w > 1.255 && vBody.w < 1.27 && vBody.z > .035) {
+          float x = abs(vBody.x);
+          float aa = max(fwidth(vBody.x), .0001);
+          float zip = 1.-smoothstep(.008-aa, .008+aa, x);
+          diffuseColor.rgb *= 1.-.48*zip;
+        }
+        if (vBody.w > 1.24 && vBody.w < 1.255) {
+          float y = vBody.y;
+          float d = min(abs(y-.27)-.055, abs(y-.49)-.045);
+          float aa = max(fwidth(y), .0001);
+          float band = 1.-smoothstep(-aa, aa, d);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.753,.687,.509), band);
+        }
         if (bodyDetail > 0.0 && vBody.w > 0.5) {
           float relief;
           if (vBody.w > 2.5) {
@@ -2039,6 +2057,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     torso.add(outfit);
     outfit.updateWorldMatrix(true, false);
     outfit.bind(new THREE.Skeleton(boneList), outfit.matrixWorld);
+    const apron=makeApron(THREE,outfit);
+    if(apron){torso.add(apron);apron.bind(outfit.skeleton,outfit.bindMatrix);}
     // Cull by a generous pose-independent sphere (the bind pose can undersell a swinging arm or leg) so the baked
     // outfit (about 22k triangles) is skipped when the walker is outside the view; the old unconditional draw never was.
     merged.computeBoundingSphere();
