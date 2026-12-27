@@ -1661,6 +1661,31 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
   // name, bone, source colour and ranges of every piece.
   if (torso) {
     const pieces = [];
+    // Apron panels share the baked draw. Their bind positions are retained for
+    // the wardrobe and collapsed in the day figure.
+    const apronMat = new THREE.MeshStandardMaterial({color:0x537b77,roughness:.92,side:THREE.DoubleSide});
+    const panel = (name,rows,cols,point) => {
+      const p=[],ix=[];
+      for(let r=0;r<=rows;r++)for(let c=0;c<=cols;c++){
+        p.push(...point(r/rows,c/cols));
+        if(r<rows&&c<cols){const i=r*(cols+1)+c;ix.push(i,i+1,i+cols+1,i+1,i+cols+2,i+cols+1);}
+      }
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex(ix);g.computeVertexNormals();
+      add(torso,g,apronMat,'apron-panel-'+name);
+    };
+    panel('bib',6,6,(v,u)=>{
+      const y=.56-v*1.57, x=(2*u-1)*(.23+.19*v);
+      return [x,y,.055+.37*Math.sqrt(Math.max(.05,1-(x/.51)**2))+.10*Math.max(0,v-.75)];
+    });
+    for(const sign of [-1,1])panel('strap-'+sign,8,1,(v,u)=>{
+      const a=v*Math.PI, x=sign*(.18+.025*Math.sin(a))+(u-.5)*.055;
+      return [x,.55+.32*Math.sin(a),.035+.34*Math.cos(a)];
+    });
+    panel('belt',1,20,(v,u)=>{
+      const a=u*2*Math.PI;
+      return [.441*Math.sin(a),-.20+(v-.5)*.09,.035+.35*Math.cos(a)];
+    });
     normalized.traverse((node) => { if (node.isMesh && node.name.startsWith('outfit-') && node.parent) pieces.push(node); });
     torso.updateWorldMatrix(true, true);
     const toTorso = new THREE.Matrix4().copy(torso.matrixWorld).invert();
@@ -2031,6 +2056,28 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     };
     material.customProgramCacheKey = () => detailed ? 'home3d-avatar-grain-v7' : 'home3d-avatar-outfit-baked-v2';
     applyBodyFit(merged, parts, gear.pack?.geometry);
+    for(const part of parts.filter(q=>q.name.startsWith('outfit-apron-panel-'))){
+      const p=merged.attributes.position, n=part.vertexCount*(part.doubleSided?2:1);
+      part.apronPositions=p.array.slice(part.vertexStart*3,(part.vertexStart+n)*3);
+      // Below the waist, follow the nearest thigh surface as it bends.
+      if(part.name.endsWith('-bib')){
+        const legs=parts.filter(q=>q.name.startsWith('outfit-continuous-trouser-'));
+        const si=merged.attributes.skinIndex,sw=merged.attributes.skinWeight;
+        for(let i=part.vertexStart;i<part.vertexStart+n;i++){
+          if(p.getY(i)>-.92)continue;
+          let best=-1,dist=Infinity;
+          for(const leg of legs)for(let j=leg.vertexStart;j<leg.vertexStart+leg.vertexCount;j++){
+            const d=(p.getX(i)-p.getX(j))**2+(p.getY(i)-p.getY(j))**2+(p.getZ(i)-p.getZ(j))**2;
+            if(d<dist){dist=d;best=j;}
+          }
+          if(best>=0){
+            si.setXYZW(i,si.getX(best),si.getY(best),si.getZ(best),si.getW(best));
+            sw.setXYZW(i,sw.getX(best),sw.getY(best),sw.getZ(best),sw.getW(best));
+          }
+        }
+      }
+      for(let i=part.vertexStart;i<part.vertexStart+n;i++)p.setXYZ(i,0,0,0);
+    }
     const outfit = new THREE.SkinnedMesh(merged, material);
     outfit.name = 'outfit-baked';
     outfit.userData.parts = parts;
