@@ -64,7 +64,7 @@ const WRIST_LIMITED=new Set(['fridge']);
 // hand without sending the elbow further back. [tuck, out, relax], fitted on the rig.
 // Adjust elbow alignment without moving the hand.
 export const ELBOW=new URLSearchParams(globalThis.location?.search).get('lifeElbow')==='off'?{}:{
-  coffeeL:[.9,-.45,.38],coffeeR:[.12,-.25,0],brushL:[0,1.5,0],brushR:[.85,-.75,0],fridgeR:[0,-.3,1],feedR:[.18,-.12,.27],
+  coffeeL:[.9,-.45,.38],coffeeR:[.12,-.25,0],brushL:[.2,.8,.3],brushR:[.85,-.75,0],fridgeR:[0,-.3,1],feedR:[.18,-.12,.27],
   feedL:[.2,-.25,.33],cookL:[.27,-.09,.48],cookR:[-.2,.05,.07],eatR:[.9,-.14,0],
 };
 
@@ -173,7 +173,6 @@ export function lifeRig(T,root,arms,model){
   const slippers=slipperPair(T,root),blanket=makeBlanket(T,root);
   // Per rig and arm: neither hand inherits the other hand's last swivel.
   let guard;
-  const sleeveTurn=[{},{}];
   let sleeveFrame=0,brewTwist=false,sleeveHooked=false;
   // Ease the sleeve swivel without moving the palm off the solved grip.
   function easeBrewSleeve(){
@@ -243,7 +242,6 @@ export function lifeRig(T,root,arms,model){
   function animate(pose,x,z,yaw,seated){
     sleeveFrame++;brewTwist=pose?.id==='brew';
     if(brewTwist&&!sleeveHooked)easeBrewSleeve();
-      if(pose?.id!=='brush'&&pose?.id!=='brew')for(const h of sleeveTurn)h.t=null;
     // Carrying the dogs' dishes from the counter has its own props and hands: nothing of the jug's.
     if(pose?.id==='feed'&&pose.fromKitchen)pose={...pose,id:'serve'};
     setKitchenActivity(pose?.id);
@@ -487,21 +485,10 @@ export function lifeRig(T,root,arms,model){
       if(brewing){counterPole.set(i?.49:-.29,-1,-.04-Math.min(1,Math.max(0,(15-(i?s:-s))/28))*1.4).applyQuaternion(root.quaternion);wristLimits.swivel=.5;}
       if(id==='juice')counterPole.set(i?.24:-.12,-1.8,-.35).applyQuaternion(root.quaternion);
       arms.reachTo(target,side,{bend:id==='brush'&&i?brushPole:counterPole,bendWeight:id==='brush'&&i?weight:brewing?weight:0,wind:id==='eat'&&side==='L',hand:holding?support.hand:tool?tool.hands[i]:free&&!i?null:palms?.hands[i],palmWeight:tool?((id==='brew'||id==='juice')?(t<.625?Math.min(1,8*weight):weight*weight*weight):tool.weight):cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)||id==='serve'?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?(i?0:-.55*(t<.625?weight*weight:2*weight-1)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
-      if(brewing||id==='bowls')(guard??=armGuard(T,root,arms))(side,pose,update?.limitElbow);
+      if(brewing||id==='bowls'||id==='brush')(guard??=armGuard(T,root,arms))(side,pose,update?.limitElbow);
       if(id==='brew'||id==='juice')alignBrewWrist(side,t+(pose.stow??0),weight);
       // At the very end the solved arm gives way to the idle one, so nothing is left to drop.
       if(idle){const k=weight/brewEase;joints.forEach((o,n)=>o.quaternion.copy(idle[n].slerp(o.quaternion,k*k*(3-2*k))));}
-      if(!i&&id==='brush'){
-        // A forearm sleeve follows the hand's local twist. Carry the turn
-        // across frames when the elbow pole changes sides near a reach.
-        const palm=arms.sides[side].palm.quaternion,h=sleeveTurn[i],now=t+(pose.stow??0);
-        h.q??=new T.Quaternion();
-        if(h.t!=null){
-          const limit=12*Math.max(1/60,Math.min(.1,Math.abs(now-h.t))),angle=h.q.angleTo(palm);
-          if(angle>limit)palm.copy(h.q).slerp(palm.clone(),limit/angle);
-        }
-        h.q.copy(palm);h.t=now;
-      }
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);
