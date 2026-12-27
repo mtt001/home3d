@@ -766,6 +766,13 @@ export function movePose(out, move, t) {
       hand.ew = weight;
     }
   }
+  if (move.id==='bdjBow') {
+    // Cross the wrists in depth. The leading hand alternates with the bow,
+    // and the clearance fades as the hands separate.
+    const phase=(t/move.repTime)%1;
+    const cross=sm((phase-.015)/.12)*(1-sm((phase-.82)/.16));
+    pose.hands[Math.floor(t/move.repTime)%2].f+=18*cross;
+  }
   return pose;
 }
 export const moveLength = (move) => move.seconds ?? move.reps * move.repTime;
