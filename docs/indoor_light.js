@@ -326,7 +326,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
         if(style.x<0.) {
           vec2 feet=abs(v)-mix(vec2(.29,.0),vec2(.37,.30),style.y);
           float core=exp(-dot(feet*vec2(7.,4.),feet*vec2(7.,4.)));
-          alpha=min(.88,.68*fade+.48*core);
+          alpha=-style.x*min(.88,.68*fade+.48*core);
         } else {
           alpha=style.x*mix(exp(-radius*5.)*smoothstep(0.,.2,1.-radius), fade, style.y);
         }
@@ -381,11 +381,11 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
       });
       adjusted.set(g,age+1);
     }
-    const {x,y,z}=g.position,a=g.rotation.y;
+    const {x,y,z}=g.position,a=g.rotation.y,up=g.userData.aloft|0;
     if(!dog && track){ track(); return; }
     if(!g.userData.airborne && soft.count<profiles.count){
-      profiles.setXY(soft.count,-1,dog?1:0);
-      put(soft,x,(dog?Math.max(0,y):0)+.65,z,dog?82:74,1,dog?53:58,a);
+      profiles.setXY(soft.count,up/200-1,dog?1:0);
+      put(soft,x,(dog&&!up?Math.max(0,y):0)+.65,z,dog?82+up/6:74,1,dog?53+up/9:58,a);
     }
     if(dog){
       put(shapes,x,y+21,z,35,17,14,a);

@@ -8,13 +8,32 @@ import {quietHours} from './jrt_voice.js';
 
 export const IDS=['狗-1','狗-2'],NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
 export const HOLD={high:2,reach:30,half:13,chest:10,stand:32,lick:6.5};
+const TURNS=[0,.8,-.8,1.6,-1.6,2.4,-2.4,Math.PI];
 const KNEEL=1,RISE=1.2,LOWER=1.3,UP=.8,DROP=.57,FLOOR=15,BACK=22;
 const ramp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 const lerp=(a,b,k)=>a+(b-a)*k;
 const yawTo=(a,b)=>Math.atan2(b.x-a.x,a.y-b.y);   // fpv yaw: 0 faces -y
 const fwd=yaw=>({x:Math.sin(yaw),y:-Math.cos(yaw)});
+// Where he reaches kneeling, from his feet: [ahead, aside, radius, lowest height] of head, chest, hips and knees.
+const KNEELS=[[56,0,11,75],[42,0,12,65],[24,0,15,40],[8,0,13,25],[32,14,4,0],[22,-14,4,0],[12,14,4,0],[12,-14,4,0]];
+export function kneelClear(o,yaw,items=[]){
+  const f=fwd(yaw);
+  return !items.some(t=>{
+    const low=+t.elev||0,top=low+(+t.h||0);
+    if(t.category==='dog'||t.hidden===true||t.visible===false||!(t.w>0&&t.d>0)||top<24)return false;
+    const c=Math.cos(t.angle||0),s=Math.sin(t.angle||0);
+    return KNEELS.some(([ahead,aside,r,h])=>{
+      const x=o.x+f.x*ahead-f.y*aside-t.x,y=o.y+f.y*ahead+f.x*aside-t.y;
+      return h<top&&low<h+70&&Math.hypot(Math.max(0,Math.abs(x*c+y*s)-t.w/2),Math.max(0,Math.abs(y*c-x*s)-t.d/2))<r;
+    });
+  });
+}
 
-/** ctx: T, fpv, brain(), groups (id → dog rig), cx, cy, stopPlay(), free(point) → may a dog stand there. */
+// aloft: how high she is off the floor in his arms. Her soft shadow then stays on the floor, fainter and
+// wider with height (indoor_light.js); up on a seat of her own it is on the seat.
+const lift=(r,y)=>{r.position.y=y;(r.userData??={}).aloft=y;};
+
+/** ctx: T, fpv, brain(), groups (id → dog rig), cx, cy, stopPlay(), free(point) → may a dog stand there, items() → furniture. */
 export function createCarry(ctx){
   const T=ctx.T,{fpv,cx,cy}=ctx;
   let phase='idle',age=0,clock=0,id='狗-1',token=null,other=null,ticket=null,halt=null,goal=null,spot=null,yaw=0;
@@ -86,12 +105,20 @@ export function createCarry(ctx){
   // A place to kneel from, with her exactly in front of him; the side he is coming from first.
   function standPoint(owner,d){
     const first=Math.hypot(d.x-owner.x,d.y-owner.y)>5?yawTo(owner,d):owner.yaw;
-    for(const turn of [0,.8,-.8,1.6,-1.6,2.4,-2.4,Math.PI]){
-      const a=first+turn,f=fwd(a),p={x:d.x-f.x*HOLD.stand,y:d.y-f.y*HOLD.stand};
-      if(ctx.free(p))return {at:p,yaw:a};
+    const from=turn=>{const a=first+turn,f=fwd(a);return {at:{x:d.x-f.x*HOLD.stand,y:d.y-f.y*HOLD.stand},yaw:a};};
+    const turn=TURNS.find(t=>ctx.free(from(t).at));
+    if(turn===undefined)return {at:{x:d.x,y:d.y},yaw:first};
+    const usual=from(turn),items=ctx.items?.();
+    if(kneelClear(usual.at,usual.yaw,items))return usual;
+    // His face or a knee would be in the furniture: the nearest side of her where it is not.
+    for(let i=1;i<16;i++){
+      const p=from(turn+(i%2?.4:-.4)*Math.ceil(i/2));
+      if(ctx.free(p.at)&&roomy(p.at,p.yaw,items))return p;
     }
-    return {at:{x:d.x,y:d.y},yaw:first};
+    return usual;
   }
+  // Clear of furniture, and his head not out over a wall.
+  function roomy(o,a,items){const f=fwd(a);return kneelClear(o,a,items)&&ctx.free({x:o.x+f.x*56,y:o.y+f.y*56});}
   /** Put her down, at whatever stage this is. */
   function down(){
     // A new command has just broken the pickup off (「放下」 while he lifts): that is done already.
@@ -127,12 +154,12 @@ export function createCarry(ctx){
       b().playCarry(d.token,{x:d.to.x,y:d.to.y,heading:d.heading});
       b().playEnd(d.token);
     }
-    if(r){r.position.y=0;r.rotation.z=0;}
+    if(r){lift(r,0);r.rotation.z=0;}
   }
   function finish(state,reason){
     halt?.();halt=null;
     if(token&&b()){
-      const r=ctx.groups.get(id);if(r&&dog.y>0){r.position.y=0;}
+      const r=ctx.groups.get(id);if(r&&dog.y>0)lift(r,0);
       if(r)r.rotation.z=0;
       b().playEnd(token);
     }
@@ -293,7 +320,8 @@ export function createCarry(ctx){
   }
   // How far he must turn (from a0) for the floor in front of him to be free; undefined if nowhere is.
   function roomAt(o,a0){
-    return [0,.8,-.8,1.6,-1.6,2.4,-2.4,Math.PI].find(a=>{const g=fwd(a0+a);return ctx.free({x:o.x+g.x*HOLD.reach,y:o.y+g.y*HOLD.reach});});
+    const open=TURNS.filter(a=>{const g=fwd(a0+a);return ctx.free({x:o.x+g.x*HOLD.reach,y:o.y+g.y*HOLD.reach});}),items=ctx.items?.();
+    return open.find((a,i)=>i?roomy(o,a0+a,items):kneelClear(o,a0+a,items))??open[0];
   }
   function clearSpot(o){
     for(const r of [30,60,90,130])for(let i=0;i<12;i++){
@@ -312,7 +340,7 @@ export function createCarry(ctx){
   function render(){
     if(drop){
       // Visual only: her new command moves her, this just lets her down.
-      if(drop.visual){const r=ctx.groups.get(drop.id),u=ramp(drop.age/DROP);if(r){r.position.y=drop.y*(1-u*u);r.updateMatrixWorld?.(true);}return;}
+      if(drop.visual){const r=ctx.groups.get(drop.id),u=ramp(drop.age/DROP);if(r){lift(r,drop.y*(1-u*u));r.updateMatrixWorld?.(true);}return;}
       place(drop.id,drop.now);return;
     }
     if(phase==='idle'||phase==='getdown'||phase==='walk'||!token)return;
@@ -337,13 +365,13 @@ export function createCarry(ctx){
   }
   function place(which,p){
     const r=ctx.groups.get(which);if(!r||!p)return;
-    r.position.set(p.x-cx,p.y,p.z-cy);r.rotation.y=-p.heading;r.rotation.z=p.pitch||0;
+    r.position.set(p.x-cx,p.y,p.z-cy);lift(r,p.y);r.rotation.y=-p.heading;r.rotation.z=p.pitch||0;
     r.updateMatrixWorld?.(true);
   }
   // Let go of in a hurry: she drops to free floor on her own, front first.
   function fall(dt){
     const d=drop;d.age+=dt;
-    if(d.visual){if(d.age>=DROP)drop=null;return;}
+    if(d.visual){if(d.age>=DROP){const r=ctx.groups.get(d.id);if(r)lift(r,0);drop=null;}return;}
     const u=ramp(d.age/DROP);
     d.now={x:lerp(d.x,d.to.x,u),y:d.y*(1-u*u),z:lerp(d.z,d.to.y,u),heading:d.heading,pitch:-.25*Math.sin(Math.PI*u)};
     if(!b()?.ownsMove(d.token)){
@@ -352,7 +380,7 @@ export function createCarry(ctx){
       drop={visual:true,age:0,id:d.id,y:d.now.y};return;
     }
     b().playCarry?.(d.token,{x:d.now.x,y:d.now.z});
-    if(d.age>=DROP){const r=ctx.groups.get(d.id);if(r){r.position.y=0;r.rotation.z=0;}b().playEnd(d.token);drop=null;}
+    if(d.age>=DROP){const r=ctx.groups.get(d.id);if(r){lift(r,0);r.rotation.z=0;}b().playEnd(d.token);drop=null;}
   }
   return {start,down,sit,cancel,settleDrop,tick,render,
     get active(){return phase!=='idle';},get phase(){return phase;},get dog(){return phase==='idle'?null:id;},
@@ -360,7 +388,7 @@ export function createCarry(ctx){
 }
 
 export function installCarry({T,host,groups,cx,cy,fpv,play,brain,items,free}){
-  const carry=createCarry({T,fpv,brain,groups,cx,cy,free,// Asked to pick her up: whatever game is on, his own or an earlier request, gives way at once.
+  const carry=createCarry({T,fpv,brain,groups,cx,cy,free,items,// Asked to pick her up: whatever game is on, his own or an earlier request, gives way at once.
     stopPlay:()=>{fpv.dropOwnPlay?.();play?.giveWay?.();play?.game?.stop();},busy:()=>!!play?.game?.phase,
     sofa:()=>items?.().find(f=>f.category==='daybed'),notice:text=>host.homeNotice?.(text)});
   function run(what,dog){
