@@ -903,6 +903,7 @@
 <link rel="modulepreload" href="./walk3d/terrain_minimap.js">
 <link rel="modulepreload" href="./world/room_batches.js">
 <link rel="modulepreload" href="./dog_rig.js">
+<link rel="modulepreload" href="./dog_paw_hold.js">
 <link rel="modulepreload" href="./avatar_leashes.js">
 <link rel="modulepreload" href="./life_remote.js">
 <link rel="modulepreload" href="./life_saucer.js">
@@ -3357,7 +3358,7 @@ const play=installDogPlay({T:THREE,host:document.getElementById('stage'),scene,g
 // Read now: the address is tidied before the care has loaded.
 const cameHome=new URLSearchParams(location.search).get('worldReturn')==='1';
 loadOptional('./dog_care.js').then(m=>{
-  care=m?.installCare?.({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,play,brain:()=>dogBrain,cameHome,items:()=>items,elsewhere:()=>towerMode||!!drag||xrSession.isPresenting(),
+  care=m?.installCare?.({T:THREE,host:document.getElementById('stage'),scene,groups,cx,cy,fpv,play,brain:()=>dogBrain,cameHome,items:()=>withTree(withRoomPieces(items)),elsewhere:()=>towerMode||!!drag||xrSession.isPresenting(),
     door:()=>openRoot.userData.openEntry?.().then(()=>setTimeout(()=>openRoot.userData.closeEntry?.(),2500)),
     wetNow:()=>document.getElementById('weatherRain')?.value==='rain'});
   globalThis.__care=care;   // debug / screenshot hook

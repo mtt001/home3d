@@ -9,6 +9,7 @@ import {expression,sculptFace,coat,nesting,standing} from './dog_naturals.js';
 import {harnessMesh,wearable} from './dog_harness.js';
 import {bendNeck,CURL} from './dog_fur_motion.js';
 import * as Motion from './motion_polish.js';
+import {makePawHold} from './dog_paw_hold.js';
 const {expressive}=Motion;
 
 /**
@@ -1012,8 +1013,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
   }
   const fidgets=standing(isSara),BUSY=new Set(['shake','scratch','stretch','backStretch','yawn','belly','nest','sniff','lick','groom','gaze','pairSniff','pairRest']);
-  const update=(dtSeconds=0,pose={})=>{
+  const pawHold=makePawHold(THREE,root,legs,{width:w,length:h*.401,lowest:minLegY});
+  root.userData.pawHold=pawHold;   // restore() gives back the pose without the held paws
+  const step=(dtSeconds=0,pose={})=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
+    pawHold.restore();
     if(pose.wake!=null&&!wakePose)wakePose=wakeParts.map(o=>({
       p:o.position.clone(),q:o.quaternion.clone(),s:o.scale.clone()
     }));
@@ -1938,6 +1942,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     else coordinatedRelease=Math.max(0,coordinatedRelease-dt);
     if(pose.calledDrop||coordinatedPose||!coordinatedRecall&&(pose.surface||pose.jump||pose.feet))advanceCoordinatedPose(pose,dt);
     tail.userData.posePlume?.(side,curl,round,swing?plumeHome.copy(tailHome).setZ(tailHome.z+swing):tailHome,minLegY,root);
+    pawHold.apply(dtSeconds,dt,pose,state,turnRate);   // last: it only lays the held paws over the finished pose
   };
   // Advance the skeleton along a shared arc.
   const contactCache=new WeakMap();
@@ -2402,6 +2407,18 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       }
     });
   }
+  // The rig works in world centimetres. A dog drawn in another unit (the walk page's metres) is posed in
+  // centimetres and put back; viewTarget keeps its offset from the dog, which the caller gives in cm.
+  const update=(dt,pose={})=>{
+    const unit=root.scale.x;
+    if(unit===1)return step(dt,pose);
+    const parent=root.parent,{x,y,z}=root.position,t=pose.viewTarget;
+    root.parent=null;root.scale.setScalar(1);root.position.divideScalar(unit);
+    if(t)pose={...pose,viewTarget:{...t,x:t.x+root.position.x-x,z:t.z+root.position.z-z,y:t.y+root.position.y-y}};
+    step(dt,pose);
+    root.parent=parent;root.scale.setScalar(unit);root.position.multiplyScalar(unit);
+    root.updateMatrixWorld(true);
+  };
   root.userData.update=update;
   root.userData.softCoat=softCoat;
   attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs});
