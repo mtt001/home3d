@@ -8,7 +8,6 @@ import {readerGaze} from './life_reader.js';
 import {watchBook} from './life_feed_gaze.js';
 import {bites,dinnerBite} from './life_bite.js';
 import {morningGreeting} from './life_morning.js';
-// Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
 import {sideSleeper,inBed} from './life_rest.js';
 import {slipperPair} from './life_socks.js';
 import {makeBlanket} from './life_blanket.js';
@@ -30,7 +29,6 @@ import {nightProps,recliner} from './life_night.js';
 import {kitchen} from './life_kitchen.js';
 import {targets,extendedLife,pulse,stir} from './life_story.js';
 import {expressive} from './motion_dynamics.js';
-// Keep the arms extended along the shoulder arc.
 export function stretchHands(t){
   const up=(8+68*(.5-.5*Math.cos(t*.9)))*Math.PI/180,reach=54;
   return [-1,1].map(s=>[s*(19+reach*Math.cos(up)),6,142+reach*Math.sin(up)]);
@@ -55,7 +53,6 @@ export function hands(id,t){
   }
 }
 
-// Hands working close to the chest: without a tuck the elbows drift up behind the back.
 const HANDWORK=new Set(['balcony','brew','coffee']);   // not feed: its side grips fix the wrists
 // Worst measured, eligible activities from task F's 0.1 s real-rig baseline.
 const WRIST_LIMITED=new Set(['fridge']);
