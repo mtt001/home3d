@@ -96,7 +96,8 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
  let now=null, state=null;
  const corrections=[new T.Vector3(),new T.Vector3()],lastHeld=[null,null],samples=[[],[]];
  // Sample the fitted hand surface without changing the hand mesh.
- root?.traverse(m=>{
+ const handSurface=root?.getObjectByName('owner-hands');
+ (handSurface??root)?.traverse(m=>{
   if(!m.isSkinnedMesh)return;
   const si=m.geometry.attributes.skinIndex,sw=m.geometry.attributes.skinWeight;
   if(!si||!sw)return;
@@ -157,7 +158,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    const lip=head.localToWorld(new T.Vector3(0,-.0257,.254));
    const offset=new T.Vector3(0,10,3.1).applyQuaternion(glassQ);
    const goal=lip.sub(offset);
-   const a=pose.anchor.angle||0,dx=goal.x-pose.anchor.x,dz=goal.z-pose.anchor.y;
+   const a=pose.anchor.angle||0,dx=goal.x-pose.anchor.x+(pose.sceneOrigin?.x||0),dz=goal.z-pose.anchor.y+(pose.sceneOrigin?.z||0);
    const mouth=[dx*Math.cos(a)+dz*Math.sin(a),goal.y-pose.height,-dx*Math.sin(a)+dz*Math.cos(a)];
    const lift=ease((p.t-44)/2.8)*ease((52-p.t)/1.8)*(pose.stow==null?1:1-ease(pose.stow/STOW));
    for(let i=0;i<3;i++)p.glass[i]+=(mouth[i]-p.glass[i])*lift;

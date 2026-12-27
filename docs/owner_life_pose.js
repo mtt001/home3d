@@ -243,6 +243,7 @@ export function lifeRig(T,root,arms,model){
       return;
     }
     const {id,t,weight}=pose,extra=id==='balcony'?undefined:pose.extra,key=id+extra+(pose.menu?.food??'')+(pose.fromBrew?'brewMug':'');
+    if(id==='juice'&&pose.end)pose={...pose,sceneOrigin:{x:pose.end.x-x,z:pose.end.y-z}};
     if(!cache.has(key)){
       const prop=build(T,id,extra,root,head,pose.menu,pose.fromBrew);cache.set(key,prop);root.add(prop.group);
     }
@@ -345,7 +346,7 @@ export function lifeRig(T,root,arms,model){
       base.rotation.y=Number.isFinite(yaw)?-yaw-root.rotation.y:0;
     }
     if(id==='juice'&&pose.anchor){
-      root.worldToLocal(base.position.set(pose.anchor.x,0,pose.anchor.y));
+      root.worldToLocal(base.position.set(pose.anchor.x-(pose.sceneOrigin?.x||0),0,pose.anchor.y-(pose.sceneOrigin?.z||0)));
       base.rotation.y=-(pose.anchor.angle||0)-root.rotation.y;
     }
     if(prop.saucer&&!counter)base.rotation.y=0;
