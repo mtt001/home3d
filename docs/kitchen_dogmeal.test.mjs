@@ -59,3 +59,37 @@ test('dog meal: the dishes are filled by the scissors and the jar, and end like 
   assert.deepEqual(count(17),[want[0],0]);
   assert.deepEqual(count(MEAL_SECONDS),want);
 });
+
+test('dog meal: the fingers stay on what they hold and clear of the dishes',{skip},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {sculptedHands}=await import('../tools/hands_fixture.mjs');
+  const {station}=await import('./owner_life.js');
+  const {createNav}=await import('./fpv_nav.js');
+  const {applyKitchenPhoto}=await import('./kitchen_photo.js');
+  await loadDogMeal();
+  const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  applyKitchenPhoto(model.furniture);
+  const nav=createNav(model,()=>model.furniture),p=station('bowls',model.furniture,nav,nav.spawn());
+  const {avatar,THREE:T}=await load(),root=avatar.root,h=await sculptedHands(T,root);
+  const v=new T.Vector3(),n=h.mesh.geometry.attributes.position.count/2;
+  // name, hand, from, to, half height, radius
+  const held=[['chicken',1,2.3,17.7,2,1.3],['lid',1,20.6,32.5,.65,2.7],['scissors',0,3.9,17.7,1.2,1.5],['jar',0,22.5,30.9,3,2.5]];
+  for(let f=0;f<=MEAL_SECONDS*30;f++){
+    const t=f/30,life={...p,id:'bowls',choreography:true,t,weight:1};
+    avatar.update({x:p.end.x,z:p.end.y,yaw:p.yaw,visible:true,dt:1/30,life});h.update(life,1/30,f===0);
+    if(f%6)continue;
+    root.updateWorldMatrix(true,true);
+    for(const [name,side,from,to,half,radius] of held){
+      if(t<from||t>to)continue;
+      const inverse=root.getObjectByName('life-meal-'+name).matrixWorld.clone().invert();
+      let gap=Infinity,depth=0;
+      for(let i=side*n;i<(side+1)*n;i+=3){
+        h.mesh.getVertexPosition(i,v).applyMatrix4(h.mesh.matrixWorld).applyMatrix4(inverse);
+        const sd=Math.max(Math.hypot(v.x,v.z)-radius,Math.abs(v.y)-half);
+        gap=Math.min(gap,Math.max(0,sd));depth=Math.max(depth,-sd);
+      }
+      assert.ok(gap<=.5,`${name} has left the hand at ${t}: ${gap}`);
+      assert.ok(depth<=1.6,`fingers ${depth.toFixed(2)} cm into the ${name} at ${t}`);
+    }
+  }
+});
