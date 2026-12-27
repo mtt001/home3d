@@ -60,7 +60,7 @@ export function coffeeCorner(T, d = 60, register = true) {
   for(const m of g.children.slice(doseStart))dose.add(m);
   mergeKitchen(T,dose);dose.name='brew-dose';park(dose,['brew']);
   // Red-lidded transparent jars, including a small low kibble jar.
-  const jars=[[-5,21,10],[2,21,10],[-1,-8,10],[-5,21,10,11.15],[2,21,10,11.15],[-3,0,6]];
+  const jars=[[-5,21,10],[2,21,10],[-1,-16,10],[-5,21,10,11.15],[2,21,10,11.15],[-3,0,6]];
   jars.forEach(([x,z,h,base=0],i)=>{
     const start=g.children.length;
     const r=i===5?2.5:i===2?2.8:3.3;

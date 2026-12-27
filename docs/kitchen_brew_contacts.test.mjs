@@ -14,12 +14,12 @@ test('brew: hands remain at the held vessels across transfers and pours',{skip},
  const {avatar,THREE:T}=await load(),root=avatar.root,h=await sculptedHands(T,root);
  const opts={x:p.end.x,z:p.end.y,yaw:p.yaw,visible:true,dt:1/30};
  const ranges=[
-  ['lid',1.4,2.4,13.4,15.1,'R',[0,0,0],3,.65],
-  ['jar',4,9.7,0,0,'L',[0,0,0],2.8,5],
-  ['dose',12.9,18,0,0,'L',[0,0,0],2.2,2.5],
-  ['kettle',19,31,0,0,'R',[-7,5,0],1.25,3],
+  ['lid',1.25,3.2,13.1,15.1,'R',[0,0,0],3,.65],
+  ['jar',4,10.2,0,0,'L',[0,0,0],2.8,5],
+  ['dose',12,18.9,0,0,'L',[0,0,0],2.2,2.5],
+  ['kettle',18.1,32.5,0,0,'R',[-7,5,0],1.25,3],
   ['cone',30,33,0,0,'L',[0,0,0],5.4,.65],
-  ['beaker',35,41.5,0,0,'R',[5,5.8,0],2,3]
+  ['beaker',34,42,0,0,'R',[5,5.8,0],2,3]
  ];
  const stats={},streams={};
  for(let f=0;f<=44*30;f++){

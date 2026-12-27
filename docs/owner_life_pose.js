@@ -218,7 +218,8 @@ export function lifeRig(T,root,arms,model){
     }
     // Lean toward the worktop during the pour-over so both wrists can
     // reach the vessels without extending the elbows through the counter.
-    if(id==='brew'&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-.20*weight*pulse(t,12.6,16.2,.75)));
+    if(id==='brew'&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),
+      -weight*(.48*pulse(t,12.2,16.7,.9)+.10*pulse(t,11.2,13.2,.4)+.48*pulse(t,.5,4.7,.9)+.34*pulse(t,33.1,42.8,.8))));
     // Meet the rising cup halfway, before solving the rim from the lip.
     if(counter&&spine&&ELBOW.coffeeR){
       const nod=.34*weight*pulse(coffeeBeat(pose),1.65,5.45,1.2);
@@ -361,7 +362,7 @@ export function lifeRig(T,root,arms,model){
       // Keep the free elbow in until the palm rotates to support the cup.
       const braceCup=counter&&!i?drink.brace:1;
       const settle=counter&&!i?Math.min(1,Math.max(0,(t-.65)/1.25)):1;
-      const wristLimits=id==='brew'?{flexion:40,extension:40,side:25}:WRIST_LIMITED.has(id)?{flexion:74.5,extension:69.5,side:29.5}:
+      const wristLimits=id==='brew'?{fixedGrip:true,rate:3.5,swivel:1.1,flexion:40,extension:40,side:25}:WRIST_LIMITED.has(id)?{flexion:74.5,extension:69.5,side:29.5}:
         id==='balcony'?{fixedGrip:true,swivel:i ? .72 : 1.1}:
         // Keep the pads opposed on the cup. Give the elbow extra swivel only during the sip.
         id==='coffee'&&i?{fixedGrip:true,rate:5.2,flexion:40,extension:40,side:28,swivel:.30+.26*pulse(coffeeBeat(pose),1.65,5.45,1.2)}:
@@ -374,7 +375,7 @@ export function lifeRig(T,root,arms,model){
         wristLimits.time=t;
         wristLimits.weight=weight;
       }
-      arms.reachTo(target,side,{wind:id==='eat'&&side==='L',hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?tool.weight:cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?(i?0:-.55):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
+      arms.reachTo(target,side,{wind:id==='eat'&&side==='L',hand:holding?support.hand:tool?tool.hands[i]:palms?.hands[i],palmWeight:tool?(id==='brew'?1:tool.weight):cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?(i?0:-.55):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);
