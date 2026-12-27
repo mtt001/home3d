@@ -191,6 +191,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     const own=replay===null&&wander?.row;
     const raw=own||select(time());
     const row=selectRow===storyAt?morning.select(raw,time()):raw;
+    // A meal is made at the counter first, in the day's film too.
+    if(choreograph&&replay!==null&&row[1]==='feed')return [row[0],'bowls',...row.slice(2)];
     if(replay!==null||selectRow!==storyAt)return row;
     // A chore already done today, or washing in the rain: he does not set out on it.
     const chore=once(row);
@@ -427,7 +429,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         if(!asked&&selectRow===storyAt)
           morning.complete(current.id,elapsed,select(time()),time());
         const row=asked?null:pick();
-        if(choreograph&&current.id==='bowls'&&elapsed>=MEAL_SECONDS&&serve())return;
+        if(choreograph&&replay===null&&current.id==='bowls'&&elapsed>=MEAL_SECONDS&&serve())return;
         if(elapsed>long&&(row?.[1]===current.id&&(row.asked||HOUSE[current.id]?.once)||asked&&HOUSE[current.id]?.once))
           did.add(choreKey(row??asked));
         if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then on to the next one below

@@ -104,8 +104,20 @@ export function setDishFill(key,chicken,kibble){
 // place it would stand in the bean jar.
 function parkDish(group){
   if(group.name==='parked-bowlB'){
-    if(activity==='bowls')group.position.set(0,0,0);
+    if(mealSet||activity==='bowls')group.position.set(0,0,0);
     else group.position.set(9,0,35.3);
+  }
+}
+// The counter stays laid for the meal (dish B at its place, the bean jar away) from the frame of the cut
+// to it until he has left the kitchen (fpv.js).
+let mealSet=false;
+const laid=group=>mealSet&&group.name==='brew-beans';
+export function setMealSet(on){
+  if(on===mealSet)return;
+  mealSet=on;
+  for(const entry of parked){
+    const g=entry.ref.deref();
+    if(g){parkDish(g);if(g.name==='brew-beans')g.visible=!on&&!entry.hiddenDuring.includes(activity);}
   }
 }
 export function parkKitchen(group,hiddenDuring){
@@ -127,7 +139,7 @@ export function setKitchenActivity(id){
   activity=id;
   if(id==='brew'||id==='bowls'){onPlate=false;setBrewServed(0);}
   for(const entry of brewSets)if(!settleBrewSet(entry))brewSets.delete(entry);
-  for(const entry of parked){const g=entry.ref.deref();if(g){parkDish(g);g.visible=!entry.hiddenDuring.includes(id)&&!(g.name==='parked-brew-cup-fill'&&mugTaken);}else parked.delete(entry);}
+  for(const entry of parked){const g=entry.ref.deref();if(g){parkDish(g);g.visible=!entry.hiddenDuring.includes(id)&&!laid(g)&&!(g.name==='parked-brew-cup-fill'&&mugTaken);}else parked.delete(entry);}
 }
 function rounded(T,w,d,r) {
   const s=new T.Shape(), x=-w/2, y=-d/2;

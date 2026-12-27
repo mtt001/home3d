@@ -5,6 +5,7 @@ import {TURN_SPEED} from './avatar_pivot.js';
 import {travelSpeed,transitions,seatApproach} from './life_transition.js';
 import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt,looking} from './owner_life.js';
+import {setMealSet} from './kitchen_static.js';
 import {SERVE_SECONDS} from './life_brew_schedule.js';
 import {createWander} from './owner_wander.js';
 import {createAfterSet,lifeSteps} from './after_set.js';
@@ -1152,7 +1153,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   }
 
   // The ticket of a meal asked for: done when the dogs have eaten, given up when he is at something else.
-  let meal=null;
+  let meal=null,laid=false;
   function mealWatch(){
     if(!meal)return;
     if(meal.state!=='running'){meal=null;return;}
@@ -1199,6 +1200,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       !events.dogViewEnabled()&&!guide.isGuiding&&
       workout.phase==='off'&&!leashesEnabled&&!host.dataset.dogToys&&!cardboard?.isActive()&&!length&&!turn&&
       (held||route.length||autoNavigate||rising||playActor?.gesture?'wait':true),route.length>0);
+    // Laid for the meal from his arrival at the counter, the frame of the cut, until he has left the kitchen.
+    const doing=life.activity?.id;
+    laid=doing==='bowls'||laid&&doing!=='brew'&&roomAt(point.x,point.y)==='廚房';
+    setMealSet(laid);
     house.tick(stepTime,life.pose,getDogBrain?.());
     if(life.facing!=null)yaw+=Math.atan2(Math.sin(life.facing-yaw),Math.cos(life.facing-yaw))*(1-Math.exp(-dt*6));
     let walking = false, manualYaw = null;
@@ -1543,7 +1548,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         filmAt.x=avatarPosition.x;filmAt.z=avatarPosition.z;filmAt.head=seated?140:172;
         filmAt.walking=walking;filmAt.yaw=at?.yaw??yaw;filmAt.key=at?at.id+':'+(at.leg??0):null;
         lifeCam.companions(filmAt.others,at,dogs,cx,cy);
-        filmAt.fixed=at?.id==='bowls'?lifeCam.counterShot(at,cx,cy):null;
+        filmAt.fixed=at?.id==='bowls'?lifeCam.counterShot(at,cx,cy):at?.fromKitchen&&at.t>11.3?lifeCam.mealShot(at,cx,cy):null;
         filmAt.eye=camera.position;filmAt.aim=shownAim;filmAt.still=reducedMotion.matches;
         filmAt.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;filmAt.aspect=camera.aspect;
         filmAt.fresh=!thirdShown;filmAt.steered=steering||hold;

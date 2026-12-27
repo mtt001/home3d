@@ -37,6 +37,13 @@ export function counterShot(pose,cx=0,cy=0){
   return {eye:at(-46,190,20),aim:at(6,90,-24)};
 }
 
+/** The dogs eating the meal he carried over: from beyond the dishes, above the wire gate, both heads in. */
+export function mealShot(pose,cx=0,cy=0){
+  const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
+  const at=(ahead,y)=>({x:pose.end.x+ahead*s-cx,y,z:pose.end.y-ahead*c-cy});
+  return {eye:at(55,111),aim:at(32,30)};
+}
+
 /** What has to be in the picture with him: at a meal the two bowls, and the dogs' heads near him.
  * Fills `out` (reused, scene cm) and returns it. `dogs`: plan cm with heading. */
 export function companions(out,pose,dogs,cx=0,cy=0){
