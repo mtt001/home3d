@@ -162,3 +162,28 @@ for(const id of ['狗-1','狗-2'])test(`${id} jumps up quickly, pushing off from
   assert.ok(drag<=6,'hind paws dragged '+drag.toFixed(1)+' cm before leaving the floor');
   assert.ok((down-off)*DT<=.85,'forepaws off the ground for '+((down-off)*DT).toFixed(2)+' s');
 });
+
+// Called back just after take-off (to the bed), the body falls behind the leap: no leg may turn over.
+for(const id of ['狗-1','狗-2'])test(`${id} called back in mid-leap keeps the legs under the body`,{skip},async()=>{
+  const T=await import(pathToFileURL(modulePath).href),{makeDogRig}=await import('./dog_rig.js');
+  const bed=model.furniture.find(f=>f.category==='daybed'),place=bedPlace(bed,0),at=place.takeoff;
+  for(const call of [.05,.2]){
+    const {root,update}=makeDogRig(T,item(id)),v=beginBedVisit(place,{x:at.x,y:at.y},{});
+    v.careful=id==='狗-2';
+    const hips=['front-near-hip','front-far-hip','rear-near-hip','rear-far-hip'].map(n=>root.getObjectByName(n));
+    let last=null,turn=0,air=0,p={x:at.x,y:at.y,heading:v.landing,state:'stand',elevation:0,speed:0};
+    const feed=()=>{root.position.set(p.x-at.x,p.elevation||0,p.y-at.y);root.rotation.y=-p.heading;root.userData.airborne=!!p.airborne;
+      update(DT,{...p,x:p.x-at.x,y:p.y-at.y,rigOrigin:{x:at.x,y:at.y},cameraDistance:300});};
+    for(let k=0;k<60;k++)feed();
+    for(let k=0;k<400;k++){
+      p=visitPose(v,DT,false,false);if(!p)break;
+      if(p.sofa==='jump'&&(air+=DT)>=call+DT)v.userExit=true;
+      feed();
+      const now=hips.map(h=>h.quaternion.clone());
+      if(last&&p.sofa==='jump')now.forEach((q,i)=>{turn=Math.max(turn,q.angleTo(last[i]));});
+      last=now;
+    }
+    assert.ok(air>0,'she leaps');
+    assert.ok(turn<.5,`a leg turned ${turn.toFixed(2)} rad in one frame, called at ${call} s`);
+  }
+});

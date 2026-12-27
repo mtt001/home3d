@@ -2017,7 +2017,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       return pts;
     };
     const old=coordinatedPose;
-    const level=pose.sofa==='jump'&&!coordinatedRecall?pointsAt(bp,bq,bs,locals):null;
+    const level=pose.sofa==='jump'&&!pose.calledUp&&!coordinatedRecall?pointsAt(bp,bq,bs,locals):null;
     const contacts=hips.map((hip,i)=>{
       if(!coordinatedRecall&&pose.sofa==='crouch')return true;
       if(pose.feet)return ((i<2?pose.jump?.fore:pose.jump?.hind)?.free??1)<.01;
