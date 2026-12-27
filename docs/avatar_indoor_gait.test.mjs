@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from '../tools/motion_fixture.mjs';
 
-test('free indoor walking supports a nearly straight knee at mid-stance', async () => {
+test('free indoor walking supports a nearly straight knee at mid-stance', {skip:!process.env.HOME3D_THREE_MODULE}, async () => {
   const {avatar,bone,feet,THREE:T}=await load();
   const pos=n=>bone(n).getWorldPosition(new T.Vector3());
   const rad=180/Math.PI;

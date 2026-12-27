@@ -1345,7 +1345,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       l.shin.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][1], (1 - w) * (1 - held.w)));
     });
     if (transfer) leg.forEach((l,i)=>{
-      l.foot.position.copy(l.foot.parent.worldToLocal(vTmp.copy(l.target)));
+      // Keep the ankle at the solved two-bone endpoint even for an unreachable target.
       l.foot.parent.getWorldQuaternion(qPar);
       l.foot.quaternion.copy(qPar).invert().multiply(flatFoot[i]);
     });
@@ -1446,7 +1446,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
    * @param {object} [s.travel] ground contact, heading and position discontinuities
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ serveLow: low = 0, phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false, freeWalk = false, turnExit = 0 } = {}) {
+  function apply({ serveLow: low = 0, phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false, freeWalk = false, armWalk = freeWalk, turnExit = 0 } = {}) {
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
     if (!sitSaved) saveRest();
     const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
@@ -1560,8 +1560,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const stroll = flat ? level : 0, one = carried ? carried[left ? 0 : 1] : 0, high = left ? 0 : shade;
       const pull = .05 * Math.sin(clock * 2.3) * Math.max(0, Math.sin(clock * .71));
       const otherGrip = Array.isArray(hold) ? (hold[left ? 1 : 0] || 0) : 0;
-      const walkTarget = (1 - grip) * (-.04 + (.32 + .18 * otherGrip) * swing) + grip * (-.02 + .12 * swing + one * .04 + pull) + .25 * high;
-      const walkFlex = (1 - grip) * (.47 + .12 * Math.max(0, swing) - .05 * Math.max(0, -swing)) + grip * (.26 + .16 * one) + .9 * high;
+      const walkTarget = (1 - grip) * (-.04 + (armWalk ? (.32 + .18 * otherGrip) : .50) * swing) + grip * (-.02 + .12 * swing + one * .04 + pull) + .25 * high;
+      const walkFlex = (1 - grip) * ((armWalk ? .47 : .30) + (armWalk ? .12 : .16) * Math.max(0, swing) - .05 * Math.max(0, -swing)) + grip * (.26 + .16 * one) + .9 * high;
       const lag = .045 * side * (flat
         ? Math.cos(TAU * phase) * gain : -brisk * level * Math.sin(TAU * phase));
       // Combine the shoulder's lateral adjustments before updating its subtree.
@@ -2107,7 +2107,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     return loadPromise;
   };
 
-  function update({ posed, life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, freeWalk: indoorWalk = false, still = false } = {}) {
+  function update({ posed, life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, freeWalk: indoorWalk = undefined, still = false } = {}) {
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
     normalized?.userData.twists?.forEach(settle => settle(lastPose?.visible !== false));   // the frame just shown
@@ -2163,7 +2163,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         !life && !play && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
       plantedTurn = onFeet;
       if (onFeet && Math.abs(delta) > .17) turnAge = 0;
-      const turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1), automatic) ?? delta * (1 - Math.exp(-smoothDt * 9));
+      const turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1), automatic, indoorWalk && !automatic) ?? delta * (1 - Math.exp(-smoothDt * 9));
       facing += turned;
       // Walking towards a corner, the head goes round it before the body does.
       const next = walking && Number.isFinite(ahead) ? Math.atan2(Math.sin(-ahead-facing),Math.cos(-ahead-facing)) : 0;
@@ -2224,7 +2224,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (scene.userData) scene.userData.leashCarry = leadCarry.k;
     // Outdoor steps (`stairAt.solve`) keep the level-ground gait, with each foot carried to its own tread.
     const treads = stairAt?.solve ? stairAt : null, flight = treads ? null : stairAt;
-    const freeWalk = indoorWalk && home && !automatic && !life && !play && !stairAt && playback === 1;
+    const freeWalk = indoorWalk === true && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld) && home && !automatic && !life && !play && !stairAt && playback === 1;
     turnAge += dtStep;
     const turnFade = clampNumber((turnAge - 1) / .35, 0, 1);
     const turnExit = freeWalk ? 1 - turnFade * turnFade * (3 - 2 * turnFade) : 0;
@@ -2376,7 +2376,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
       gait.story(dtStep * Math.max(1, playback || 1), !wasVisible || displacement > 90);
       figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
-      gait.apply({ freeWalk, turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      gait.apply({ freeWalk, armWalk: indoorWalk !== false && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease: dailyStance(life?.id, life?.weight ?? 0, walkingNow) ?? ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
@@ -2649,6 +2649,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Use the same support blend as the torso. The last 0.3 seconds
     // used to uncurl the fingers fully, then snap to the idle grip one
     // frame after exercise vanished. There is only one grip per free hand.
+    const armWalk=indoorWalk !== false && home && playback === 1 && !stairAt && !automatic && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld);
     const stroll=expressive && !crouched && !life ? (1-exK)*(1-sitE) : 0;
     const relaxed=stroll*(.14*gaitState.walkW + (balanced ? (.09+.07*ease.k)*standing*(1-gaitState.walkW) : 0));
     // A change of programme can mix a knee tap straight into a jog.
@@ -2670,7 +2671,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const rest = stroll * (1-held) * (1-running);
         if (held || loose || rest) playPose.arms.grip(side, loose+(1-loose)*held, LEASH_FIST, roll,
           running*(.93+.065*leading)*(1-held) + .88*held, rest, .025*Math.sin(gaitState.clock*.93+i*.7) + .09*sideSwing, .324);
-        if (!held && !running) playPose.arms.walkPalm(side,stroll*gaitState.walkW);
+        if (armWalk && !held && !running) playPose.arms.walkPalm(side,stroll*gaitState.walkW);
       }
     }
     // Ground the animated feet after each moving or lowered pose.
@@ -2755,7 +2756,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     playPose?.arms.settleFingers(dtStep, travel.cut, limitDigits);
     lifePose?.fitThumb();
     sculptedHands?.update(life,dtStep,travel.cut);
-    steady(wasVisible && !floorSeatTransfer, smoothDt);
+    steady(wasVisible, smoothDt);
     // Releasing can cross an IK pole: limit the turn per frame.
     if(gait?.parts){
       const parts=gait.parts;

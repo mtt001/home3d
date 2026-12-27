@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load } from '../tools/motion_fixture.mjs';
 
-test('a quarter turn into a short walk keeps the drawn feet low', async () => {
+test('a quarter turn into a short walk keeps the drawn feet low', {skip:!process.env.HOME3D_THREE_MODULE}, async () => {
   const {avatar,feet,THREE:T}=await load();
   const v=()=>new T.Vector3();
   for(let i=0;i<150;i++)avatar.update({x:0,z:0,yaw:0,visible:true,dt:1/60});

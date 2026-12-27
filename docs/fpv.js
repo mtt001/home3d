@@ -2,7 +2,7 @@ import {withTree} from './christmas_tree.js';
 import {openingShot} from './opening_shot.js';
 import {withRoomPieces} from './rooms_floor.js';
 import {TURN_SPEED} from './avatar_pivot.js';
-import {travelSpeed,transitions} from './life_transition.js';
+import {travelSpeed,transitions,seatApproach} from './life_transition.js';
 import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt,looking} from './owner_life.js';
 import {setMealSet} from './kitchen_static.js';
@@ -34,7 +34,7 @@ import { createMiniMap } from './fpv_map.js';
 import { findMapPath } from './fpv_map_path.js';
 import { createAvatar } from './avatar_rig.js';
 import { outfitChoice, createClothingGate, workoutHolds } from './outfit_choice.js';
-import { isSeatFurniture, seatPose, standBeside, seatStandingPoint } from './fpv_seats.js';
+import { isSeatFurniture, seatPose, standBeside } from './fpv_seats.js';
 import { createXRGyro } from './xr_gyro.js';
 import { createHUD } from './fpv_hud.js';
 import { resolveReticleTarget } from './fpv_target.js';
@@ -585,18 +585,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   function approachSeat(item){
     if(!point||!transitions)return false;
     nav.refresh();
-    const seat=seatPose(item,0,0,point), stand=seatStandingPoint(nav,seat);
-    if(!stand)return false;
-    if(Math.hypot(point.x-stand.x,point.y-stand.y)<8)return false;
-    let path=findPath(nav,point,stand);
-    // A free point can be enclosed by furniture. Try nearby floor points
-    // before declaring the seat unreachable.
-    for(let r=10;!path.length&&r<=60;r+=10)for(let j=0;!path.length&&j<8;j++){
-      const a=seat.yaw+j*Math.PI/4, p={x:stand.x+Math.sin(a)*r,y:stand.y-Math.cos(a)*r};
-      if(!nav.free(p.x,p.y)||Math.hypot(p.x-seat.x,p.y-seat.y)>75)continue;
-      path=findPath(nav,point,p);
-    }
-    if(!path.length){events.showHint('這個座位目前走不到');return true;}
+    const path=seatApproach(nav,point,item,M);
+    if(!path)return false;
     if(!path.length){events.showHint('這個座位目前走不到');return true;}
     route=path;autoSeat=item;
     const dest=path.at(-1);
@@ -1783,9 +1773,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(!active||!point||!isSeatFurniture(item))return false;
       life.cancel();events.manual();stopWorkout();cancelMapNavigation();route=[];autoSeat=null;
       const seat=seatPose(item,0,0,point);
-      if(approachSeat(item))return true;
-      if(Math.hypot(point.x-seat.x,point.y-seat.y)<=115){autoSeat=item;return true;}
-      return false;
+      if(Math.hypot(point.x-seat.x,point.y-seat.y)<=72){events.sit(item);return true;}
+      return approachSeat(item);
     },
     chooseExercise(id,{replay=false}={}){
       if(replay&&workout.phase!=='off')stopWorkout();
