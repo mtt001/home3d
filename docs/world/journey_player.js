@@ -919,13 +919,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(firstHelp&&help.isOpen&&journey.playing&&s.time>=departureEnd(journey.segments)){firstHelp=false;helpPaused=true;togglePlayback();}
     skipLeave.hidden=s.returning||s.finished||s.time>=departureEnd(journey.segments);
     avatar.root.position.y=ownerFloor;
-    const homePose=s.time<=departureEnd(journey.segments)+2||
-      s.time>=journey.segments.find(v=>v.leaveBack).start-2;
     // A deliberate scrub changes the displayed frame. Playback, turns and
-    // paused updates still pass through the guard.
+    // paused updates still pass through the guard, including after leaving
+    // the house when the locomotion pose changes again.
     if(seekView)poseGuard?.reset();
-    if(homePose||poseGuard?.pending)poseGuard?.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null);
-    else poseGuard?.observe();
+    poseGuard?.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null);
     avatar.root.updateMatrixWorld(true);
     journeyGear?.render(journey.segments,s,{x:px,z:pz,yaw:ownerYaw});
     // In eye view the lens is inside the head. Cull the fitted head for this
