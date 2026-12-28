@@ -81,7 +81,7 @@ export function mealPlan(t,stow=null){
     // Finish returning the tool before relaxing the arm. The last part of
     // the stow opens the fingers while the tool stays on its support.
     const release=ease((stow/STOW-.78)/.22);
-    for(const name of Object.keys(holds))holds[name]*=1-release;
+    for(const name in holds)holds[name]*=1-release;
     lean*=w;
     // What is in a hand goes home over the things on the worktop; an empty hand just comes back.
     const home={chicken:[C[0],C[1]-(LONG-below(clock)),C[2]],lid:L,scissors:S,jar:J};

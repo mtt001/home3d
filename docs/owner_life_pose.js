@@ -213,6 +213,7 @@ export function lifeRig(T,root,arms,model){
   const brewDir=new T.Vector3(),brewEnd=new T.Vector3(),brewFore=new T.Vector3(),brewAxis=new T.Vector3(0,1,0);
   const brewPalm=new T.Quaternion(),brewSwing=new T.Quaternion(),brewInv=new T.Quaternion();
   const brewWrist=[{q:new T.Quaternion()},{q:new T.Quaternion()}];
+  const releasePose=[0,1].map(()=>Array.from({length:4},()=>new T.Quaternion()));
   let brewWas=0,brewLeaving=false,brewEase=.3;
   function constrainBrewWrist(s,strength,bend=Math.PI/3){
     s.palm.getWorldPosition(brewEnd);
@@ -500,7 +501,11 @@ export function lifeRig(T,root,arms,model){
       }
       // At the worktop the elbows point down and out; armGuard then clears them.
       const joints=(id==='brew'||id==='juice')&&[arms.sides[side].arm.parent,arms.sides[side].arm,arms.sides[side].fore,arms.sides[side].palm];
-      const idle=joints&&brewLeaving&&weight<brewEase&&joints.map(o=>o.quaternion.clone());
+      // Once the lid is down, release the left arm over the whole fade.
+      // Near idle the wrist solver can choose the opposite elbow swivel.
+      const release=id==='brew'&&!i&&pose.stow!=null&&t<19?.8:brewEase;
+      const idle=joints&&brewLeaving&&weight<release&&releasePose[i];
+      if(idle)for(let n=0;n<4;n++)idle[n].copy(joints[n].quaternion);
       const brewing=id==='brew'||id==='juice'||counter&&pose.fromBrew;
       if(prop.hold)counterPole.set(i?.10:-.10,-1,.20).applyQuaternion(root.quaternion);
       if(id==='brush'&&i)brushPole.set(0,-1,0).applyQuaternion(root.quaternion);
@@ -514,7 +519,7 @@ export function lifeRig(T,root,arms,model){
       const offLid=id==='brew'&&side==='L'?pose.stow==null?pulse(t,11.8,12.75,.25):t>2.8&&t<12.9?pulse(pose.stow,1.9,4,.25):0:0;
       if(id==='brew'||id==='juice')alignBrewWrist(side,t+(pose.stow??0),weight,(60-45*offLid)*Math.PI/180);
       // At the very end the solved arm gives way to the idle one, so nothing is left to drop.
-      if(idle){const k=weight/brewEase;joints.forEach((o,n)=>o.quaternion.copy(idle[n].slerp(o.quaternion,k*k*(3-2*k))));}
+      if(idle){const k=weight/release;joints.forEach((o,n)=>o.quaternion.copy(idle[n].slerp(o.quaternion,k*k*(3-2*k))));}
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);
