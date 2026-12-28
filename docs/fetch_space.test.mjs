@@ -4,7 +4,6 @@ import {readFileSync} from 'node:fs';
 import {createPartitions} from './camera_occlusion.js';
 import {createOperator} from './life_camera.js';
 import {createFetchCamera} from './fetch_camera.js';
-import {createFetchRoute} from './fetch_route.js';
 import {createDogPlay} from './dog_play.js';
 import {makeDogBrain} from './dog_brain.js';
 
@@ -80,20 +79,6 @@ test('sixteen room takes stay inside, clear of walls, and move continuously',()=
   console.log({games,frames,maxStep,maxTurn});
 });
 
-test('a blocked dolly routes around a partition without crossing it',()=>{
-  const space={fetchClear:(x,y,z,gap=15)=>!(Math.abs(x)<10+gap&&z<70+gap&&z>-115-gap)};
-  const route=createFetchRoute(),eye=point(-90,110,0),goal=point(90,110,0),next=point(0,0,0);
-  let steps=0;
-  for(;steps<1500;steps++){
-    const routed=route.steer(space,eye,goal,next,dt),target=routed?next:goal;
-    const dx=target.x-eye.x,dz=target.z-eye.z,d=Math.hypot(dx,dz);
-    if(d<2)break;
-    eye.x+=dx/d*2;eye.z+=dz/d*2;
-    assert.ok(space.fetchClear(eye.x,eye.y,eye.z),'crossed the partition');
-  }
-  assert.ok(steps<1500,'route did not reach the other side');
-});
-
 test('a viewless start retries at most twice a second and reset discards the old take',()=>{
   const op=createOperator({boxes:()=>[],between,inside});
   const cam=createFetchCamera();let calls=0;
@@ -108,8 +93,11 @@ test('a viewless start retries at most twice a second and reset discards the old
   const fresh={eye:point(owner.x+100,180,owner.z),aim:point(owner.x,110,owner.z)};
   const before=copy(fresh);
   assert.ok(cam.update(dt,{dogs},op,owner,0,cx,cy,fresh.eye,fresh.aim,fresh.eye,fresh.aim,tan,4/3));
-  assert.ok(distance(fresh.eye,before.eye)<=.1,'new take starts at current lens');
-  assert.ok(angle(direction(fresh),direction(before))<=.75001);
+  // From its present place through open air, or at the composed view by one cut.
+  if(!cam.cut){
+    assert.ok(distance(fresh.eye,before.eye)<=.1,'new take starts at current lens');
+    assert.ok(angle(direction(fresh),direction(before))<=.75001);
+  }else assert.ok(op.fetchClear(fresh.eye.x,fresh.eye.y,fresh.eye.z));
 });
 
 test('first person and exit both clear the fetch take and restore the lens',()=>{

@@ -1698,7 +1698,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       let fetchOver=false;
       if(fetchFrame&&picked==='auto'&&smartCamera&&!steering&&!hold&&!petView&&!filming&&operator){
         filmingFetch=fetchCamera.film(dt,fetchFrame,operator,avatarPosition,bodyYaw,cx,cy,camera,shownAim,lensEye,lensAim);
-        if(filmingFetch){family.reset();targets=undefined;}else resetFetchCamera();
+        if(filmingFetch){family.reset();targets=undefined;if(fetchCamera.cut&&!reducedMotion.matches)softCut();}else resetFetchCamera();
       }else if(fetchCamera){fetchOver=fetchCamera.release(camera,dt);filmingFetch=false;}
       // Two-finger pan slides the camera sideways / up without turning it.
       const {panX=0,panY=0}=orbit.state;
@@ -1723,7 +1723,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       // through a wall or past his collar fills the picture with it.
       const returnCut=fetchOver&&!filming&&!steering&&!hold&&picked==='auto'&&!!operator&&
         !fetchCamera.openWay(operator,camera.position,lensEye,avatarPosition);
-      if(returnCut){lensState.cut=true;fetchCamera.reset(camera);}
+      if(returnCut){lensState.cut=true;fetchCamera.reset(camera);if(!reducedMotion.matches)softCut();}
       // Start a new boom on standing up. The shot blend and final speed
       // guard still ease from the previous eye, without a second long orbit.
       if(leavingFixedPose&&!seated&&!exState.active&&smartCamera&&!steering&&!hold)glide.reset();

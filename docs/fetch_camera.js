@@ -1,4 +1,3 @@
-import {createFetchRoute} from './fetch_route.js';
 // A fetch is one take. Scene coordinates are centimetres, with Y up.
 const RAD=Math.PI/180;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -25,12 +24,8 @@ export function createFetchCamera(){
     const depth=dot(p,back);
     distance=Math.max(distance,depth+(Math.abs(dot(p,right))+rx)/tx,depth+(Math.abs(dot(p,up))+ry)/ty);
   }
-  let active=false,turnSpeed=0,seen=0,setup=null,retry=0,refresh=0,extraFov=0,baseFov=null;
-  const fallback={eye:point(),aim:point()},route=createFetchRoute(),waypoint=point();
-  // Directions for escaping a lens already within the clearance margin.
-  const escape=[];
-  for(let y=-1;y<=1;y++)for(let i=0;i<8;i++)
-    escape.push({x:Math.sin(i*Math.PI/4),y:y*.7,z:Math.cos(i*Math.PI/4)});
+  let placed=null,active=false,turnSpeed=0,seen=0,setup=null,retry=0,refresh=0,extraFov=0,baseFov=null,taken=false;
+  const fallback={eye:point(),aim:point()};
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   function fallbackShot(op,pos,yaw,cx,cy,eye){
     const a=Math.atan2(eye.x-pos.x,eye.z-pos.z),front=Math.atan2(Math.sin(yaw),-Math.cos(yaw));
@@ -50,39 +45,8 @@ export function createFetchCamera(){
     return fallback;
   }
   const view={eye:point(),aim:point()},owner={x:0,z:0,yaw:0,cx:0,cy:0};
-  let swingSide=0;
-  // The straight line between front and rear views goes through his body.
-  function aroundOwner(x,z){
-    const ex=eye.x-x,ez=eye.z-z,gx=goal.x-x,gz=goal.z-z,dx=gx-ex,dz=gz-ez;
-    const t=clamp(-(ex*dx+ez*dz)/(dx*dx+dz*dz||1),0,1);
-    if(Math.hypot(ex+dx*t,ez+dz*t)>=125){swingSide=0;return false;}
-    const r=Math.max(160,Math.hypot(ex,ez)),from=Math.atan2(ex||.001,ez);
-    let turn=wrapAngle(Math.atan2(gx,gz)-from);
-    if(!swingSide)swingSide=Math.sign(turn)||1;
-    if(turn*swingSide<0&&Math.abs(turn)>Math.PI/2)turn+=swingSide*2*Math.PI;
-    const a=from+clamp(turn,-.35,.35);
-    goal.x=x+Math.sin(a)*r;goal.z=z+Math.cos(a)*r;
-    return true;
-  }
-  function wrapAngle(a){return Math.atan2(Math.sin(a),Math.cos(a));}
   function moveLens(dt,space,view,tan){
       // Critically damped velocity target, with bounded acceleration and speed.
-      // A wall may separate the starting lens from him. Follow a route
-      // through the doorway, then return to the composed dolly target.
-      const clearance=space?.fetchClear&&!space.fetchClear(eye.x,eye.y,eye.z)?
-        (space.fetchClearance?.(eye.x,eye.y,eye.z)??Infinity):Infinity;
-      if(clearance<15){
-        let best=clearance,chosen=null;
-        for(const d of escape){
-          const c=space.fetchClearance(eye.x+d.x*4,eye.y+d.y*4,eye.z+d.z*4);
-          if(c>best+.001){best=c;chosen=d;}
-        }
-        if(chosen){
-          goal.x=eye.x+chosen.x*20;goal.y=eye.y+chosen.y*20;goal.z=eye.z+chosen.z*20;
-          // Discard momentum only when it points back into the obstruction.
-          if(dot(vel,chosen)<0)vel.x=vel.y=vel.z=0;
-        }
-      }else if(space&&route.steer(space,eye,goal,waypoint,dt))copy(goal,waypoint);
       sub(q,goal,eye);
       const travel=Math.hypot(q.x,q.y,q.z),k=travel?Math.min(120,travel*3)/travel:0;
       q.x=q.x*k-vel.x;q.y=q.y*k-vel.y;q.z=q.z*k-vel.z;
@@ -96,7 +60,7 @@ export function createFetchCamera(){
       if(space)for(let i=1;i<=steps;i++){
         const t=sk*dt*i/steps;
         const x=eye.x+vel.x*t,y=eye.y+vel.y*t,z=eye.z+vel.z*t;
-        if(!space.fetchClear(x,y,z)&&!(clearance<15&&space.fetchClearance?.(x,y,z)>clearance)){
+        if(!space.fetchClear(x,y,z)){
           fraction=(i-1)/steps;break;
         }
       }
@@ -121,9 +85,10 @@ export function createFetchCamera(){
   }
   const camera={
     get extraFov(){return extraFov;},
+    /** The lens has just been cut to a new view: true once. */
+    get cut(){const was=taken;taken=false;return was;},
     reset(lens){
-      active=false;swingSide=turnSpeed=0;seen=0;setup=null;retry=refresh=extraFov=0;
-      route.reset();
+      active=false;turnSpeed=0;seen=0;setup=placed=null;retry=refresh=extraFov=0;
       if(baseFov!==null&&lens){lens.fov=baseFov;baseFov=null;lens.updateProjectionMatrix();}
     },
     // The take is over: true on the first frame only. A widened lens narrows
@@ -131,23 +96,22 @@ export function createFetchCamera(){
     release(lens,dt){
       if(baseFov===null)return false;
       const over=active;
-      if(over){active=false;turnSpeed=seen=0;setup=null;retry=refresh=swingSide=0;route.reset();}
+      if(over){active=false;turnSpeed=seen=0;setup=placed=null;retry=refresh=0;}
       extraFov=Math.max(0,extraFov-12*clamp(dt,0,.1));
       const fov=baseFov+extraFov;
       if(lens.fov!==fov){lens.fov=fov;lens.updateProjectionMatrix();}
       if(extraFov===0)baseFov=null;
       return over;
     },
-    // May the lens glide from the take to the household view? Only a short
-    // way through open air that stays clear of him; anything else is a cut.
-    openWay(op,from,to,him){
+    // May the lens glide into the take, or from it to the household view? Only
+    // a short way through open air, clear of him; anything else is one cut.
+    openWay(op,from,to,him,gap=5){
       const dx=to.x-from.x,dy=to.y-from.y,dz=to.z-from.z,far=Math.hypot(dx,dy,dz);
       if(far>GLIDE_REACH)return false;
-      op.fetchSpace();
       const n=Math.max(1,Math.ceil(far/8));
-      for(let i=1;i<=n;i++){
+      for(let i=0;i<=n;i++){
         const x=from.x+dx*i/n,y=from.y+dy*i/n,z=from.z+dz*i/n;
-        if(!op.fetchClear(x,y,z,5)||Math.hypot(x-him.x,z-him.z)<90)return false;
+        if(!op.fetchClear(x,y,z,gap)||Math.hypot(x-him.x,z-him.z)<90)return false;
       }
       return true;
     },
@@ -167,7 +131,7 @@ export function createFetchCamera(){
       if(!setup||(setup===fallback&&retry<=0)){
         operator.fetchSpace();
         setup=operator.fetchShot({x:pos.x,z:pos.z,yaw,dogs:frame.dogs,eye,cx,cy,tan,aspect})||
-          fallbackShot(operator,pos,yaw,cx,cy,eye);
+          (setup===fallback?fallback:null)||fallbackShot(operator,pos,yaw,cx,cy,eye);
         retry=.5;
       }
       owner.x=pos.x;owner.z=pos.z;owner.yaw=yaw;owner.cx=cx;owner.cy=cy;
@@ -181,12 +145,13 @@ export function createFetchCamera(){
       if(!active){
         copy(eye,view.eye);sub(dir,view.aim,eye);norm(dir);
         vel.x=vel.y=vel.z=0;turnSpeed=0;seen=0;active=true;
-        // A first-person eye is inside his collar. Cut once to the composed
-        // take instead of dollying out through his body.
-        const outside=space?.fetchClearance&&space.fetchClearance(eye.x,eye.y,eye.z)===-Infinity;
-        if(setup&&(outside||Math.hypot(eye.x-owner.x,eye.y-172,eye.z-owner.z)<90)&&
-          (!space||space.fetchClear(setup.eye.x,setup.eye.y,setup.eye.z))){
-          copy(eye,setup.eye);sub(dir,setup.aim,eye);norm(dir);
+      }
+      // One decision for each composed view: dolly there, or cut once. A long
+      // way round furniture would show his back until the ball is thrown.
+      if(setup&&placed!==setup){
+        placed=setup;
+        if(space&&space.fetchClear(setup.eye.x,setup.eye.y,setup.eye.z)&&!camera.openWay(space,eye,setup.eye,owner,15)){
+          copy(eye,setup.eye);sub(dir,setup.aim,eye);norm(dir);vel.x=vel.y=vel.z=turnSpeed=0;taken=true;
         }
       }
       if(!setup||!dogs?.length||!(dt>0))return;
@@ -224,7 +189,6 @@ export function createFetchCamera(){
       aim.y-=up.y*distance*ty*.08/.80;
       aim.z-=up.z*distance*ty*.08/.80;
       add(goal,aim,back,distance);
-      aroundOwner(ox,oz);
       moveLens(dt,space,view,tan);
     }
   };
