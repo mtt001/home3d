@@ -1932,6 +1932,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let solePoints = null, shortTravel = 0;
   // The shoe soles are rigidly bound to the feet. Use their actual support
   // points during a planted journey turn, including the rolled toe.
+  const supportFeet=[null,null],supportHeight=[0,0];
   function soleHeight(feet) {
     if (!solePoints) {
       const mesh=normalized?.getObjectByName('outfit-baked');
@@ -1945,14 +1946,16 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           .applyMatrix4(mesh.bindMatrix).applyMatrix4(inverse));
       });
     }
-    if(solePoints.some(p=>!p.length))return null;
-    return feet.map((foot,i)=>{
+    if(!solePoints[0].length||!solePoints[1].length)return null;
+    for(let i=0;i<2;i++){
+      const foot=feet[i];
       foot.updateWorldMatrix(true,false);
       const e=foot.matrixWorld.elements;
       let y=Infinity;
       for(const p of solePoints[i])y=Math.min(y,e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13]);
-      return y;
-    });
+      supportHeight[i]=y;
+    }
+    return supportHeight;
   }
   // Optional gear from the outfit (a cap on the head, a day pack on the back). The pack comes off while seated.
   const gearWanted = { cap: false, pack: true, shoes: true };
@@ -2295,7 +2298,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     return loadPromise;
   };
 
-  function update({ posed, life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
+  function update({ posed, life, approach, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
     normalized?.userData.twists?.forEach(settle => settle(lastPose?.visible !== false));   // the frame just shown
@@ -2966,7 +2969,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       root.updateMatrixWorld(true);
     }else for(const side of sides){stairFeet[side].live=false;stairFeet[side].hold=null;}
     if(life && playPose?.arms)lifePose ??= lifeRig(THREE,root,playPose.arms,normalized);
-    lifePose?.(life,x,z,yaw,sat);
+    lifePose?.(life,x,z,yaw,sat,cx,cy);
     blendHands?.(playPose?.arms,life,play,leashHeld);
     if(home && life && playPose?.arms){
       alive??=createAlive(THREE,root,playPose.arms,gait.parts);
@@ -3090,7 +3093,23 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     seatHandover=Math.max(0,seatHandover-smoothDt);
     turnHandover=seated?0:Math.max(0,turnHandover-smoothDt);
     lifeHandover=Math.max(0,lifeHandover-smoothDt);
-
+    // As a kitchen walk blends into a stationary task both rounded soles
+    // can clear the floor. Settle the support ankle, leaving the hands and
+    // the vessels in the counter frame and the swinging shoe free.
+    const task=life?.id??approach;
+    if(!seated&&!stairAt&&!play&&!exercise&&
+        (task==='bowls'||task==='brew'||task==='brush'||life?.carry&&life.fromKitchen)){
+      supportFeet[0]=footBone('left');
+      supportFeet[1]=footBone('right');
+      const heights=supportFeet[0]&&supportFeet[1]&&soleHeight(supportFeet);
+      if(heights&&heights[0]>0&&heights[1]>0){
+        const i=heights[0]<=heights[1]?0:1,foot=supportFeet[i];
+        foot.getWorldPosition(solePoint);
+        solePoint.y-=heights[i];
+        foot.position.copy(foot.parent.worldToLocal(solePoint));
+        foot.updateMatrixWorld(true);
+      }
+    }
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.

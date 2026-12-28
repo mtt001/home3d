@@ -9,7 +9,8 @@ import { STOW, MEAL_SECONDS } from './life_brew_schedule.js';
 import { dishFood, MEAL_SPOT } from './kitchen_coffee.js';
 
 // Wrist places while he carries a dish in each hand: [right, forward, up], elbows at about a right angle.
-export const CARRY=[[-13,23,99],[13,23,99]];
+// Carry level above the paper filter until he steps away from the counter.
+export const CARRY=[[-13,23,112],[13,23,112]];
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
 const lerp=(a,b,u)=>a.map((v,i)=>v+(b[i]-v)*u);
@@ -77,6 +78,10 @@ export function mealPlan(t,stow=null){
   const holds={};
   for(const name of Object.keys(HOLDS))holds[name]=held(name,clock);
   if(w<1){
+    // Finish returning the tool before relaxing the arm. The last part of
+    // the stow opens the fingers while the tool stays on its support.
+    const release=ease((stow/STOW-.78)/.22);
+    for(const name in holds)holds[name]*=1-release;
     lean*=w;
     // What is in a hand goes home over the things on the worktop; an empty hand just comes back.
     const home={chicken:[C[0],C[1]-(LONG-below(clock)),C[2]],lid:L,scissors:S,jar:J};
@@ -317,8 +322,10 @@ export function createDogMeal(T,{base,left,right,root}){
       for(const bit of dishFood(dish[0],dish[2])){
         if(bit.kind==='greens'){add('greens',bit.at,bit.a,d);continue;}
         const [a,b]=(bit.kind==='chicken'?CUT:POUR)[d],total=bit.kind==='chicken'?SNIPS:21;
-        const born=a+(b-a-.35)*(nth[bit.kind]++/total),age=(t-born)/.35;
-        if(age<0)continue;
+        const born=a+(b-a-.35)*(nth[bit.kind]++/total);
+        // Stop cutting immediately, but let pieces that already left the hand land.
+        if(born>t)continue;
+        const age=(t-born+(pose.stow??0))/.35;
         if(bit.kind==='kibble')poured++;
         if(age>=1){add(bit.kind,bit.at,bit.a,d);continue;}
         const c=bit.kind==='chicken',at=c?(d?AT_B:AT_A):pourAt(dish);

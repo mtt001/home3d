@@ -75,7 +75,7 @@ export function armGuard(T,root,arms){
  let torso=null;root.traverse(b=>{if(b.isBone&&/^torso$/i.test(b.name))torso=b;});
  const frame=new T.Matrix4(),scale=v();
  const samples=[0,.2,.4,.6,.8,1];
- return (side,pose,limit)=>{
+ return (side,pose,limit,ox=0,oz=0)=>{
   const s=arms.sides[side],anchor=pose.anchor,now=pose.t+(pose.stow??0);
   if(!torso||!anchor||!(pose.weight>0))return;
   s.arm.getWorldPosition(S);s.fore.getWorldPosition(E);s.palm.getWorldPosition(W);
@@ -89,9 +89,11 @@ export function armGuard(T,root,arms){
   s.palm.getWorldQuaternion(palm);
   finger.set(0,1,0).applyQuaternion(palm);
   const bend=from=>p.copy(W).sub(from).normalize().angleTo(finger)*180/Math.PI;
+  // Live avatar coordinates are centred on the flat. The counter and fridge
+  // anchors are in plan coordinates. Express both in the same frame as the arm.
   const fridgeCost=(p,r)=>{
    const f=pose.fridgeAnchor;if(!f)return 0;
-   const c=Math.cos(f.angle),s=Math.sin(f.angle),x=p.x-f.x,z=p.z-f.y;
+   const c=Math.cos(f.angle),s=Math.sin(f.angle),x=p.x+ox-f.x,z=p.z+oz-f.y;
    const d=Math.max(0,Math.min(f.w/2+r-Math.abs(x*c-z*s),
     f.d/2+r-Math.abs(x*s+z*c),p.y+r,f.h+r-p.y));
    return d*d*3000;
@@ -104,7 +106,7 @@ export function armGuard(T,root,arms){
     p.copy(W).sub(el).multiplyScalar(u).add(el);
     const r=4.8-2.3*u;
     if(pose.id==='juice'){sum+=limit?.cost?.(p,pose,r)||0;sum+=limit?.cost?.(a.copy(S).lerp(el,u),pose,5)||0;}
-    const dx=p.x-anchor.x,dz=p.z-anchor.y;
+    const dx=p.x+ox-anchor.x,dz=p.z+oz-anchor.y;
     // The fridge starts 19 cm to the side of the worktop's centre.
     if(dx*n+dz*c>-45){const inFridge=over(dx*c-dz*n,14.5-r);sum+=inFridge*inFridge*16;}
     if(pose.fridgeAnchor){
@@ -221,11 +223,12 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
  if(leftGrip){leftGrip.frame.weight=1;leftGrip.frame.close=1;}
  const axis=new T.Vector3(0,1,0),v=new T.Vector3(),q=new T.Quaternion();
  const neutral=[[-22,16,88],[22,16,88]];
+ let counterYaw=0;
  const world=(pose,p,anchor=pose.anchor,height=pose.height)=>{
   const a=anchor.angle||0,c=Math.cos(a),s=Math.sin(a);
   const dx=anchor.x+p[0]*c+p[2]*s-pose.end.x;
   const dy=anchor.y-p[0]*s+p[2]*c-pose.end.y;
-  const y=pose.yaw;
+  const y=counterYaw;
   return new T.Vector3(dx*Math.cos(y)+dy*Math.sin(y),height+p[1],-dx*Math.sin(y)+dy*Math.cos(y));
  };
  const localFromSink=(pose,p)=>{
@@ -236,7 +239,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
  };
  const place=(pose,obj,p)=>{
   obj.position.copy(world(pose,p));
-  obj.quaternion.setFromAxisAngle(axis,(pose.anchor.angle||0)+pose.yaw);
+  obj.quaternion.setFromAxisAngle(axis,(pose.anchor.angle||0)+counterYaw);
   if(obj===props.kettle)obj.quaternion.multiply(q.setFromAxisAngle(v.set(1,0,0),p[3]||0));
   else if(obj===props.beaker)obj.quaternion.multiply(q.setFromAxisAngle(v.set(1,0,0),-p[3]));
   else obj.quaternion.multiply(q.setFromAxisAngle(v.set(0,0,1),p[3]||0));
@@ -286,6 +289,11 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
  const palms=[root?.getObjectByName('PalmL'),root?.getObjectByName('PalmR')];
  function prepare(t,points,_arms,_weight,pose){
   if(!pose?.anchor||!pose.end)return;
+  // While he turns, the prop group may still be rotating with him. Undo
+  // its actual heading so resting vessels stay on their supports.
+  base.updateWorldMatrix(true,false);
+  const frame=base.matrixWorld.elements;
+  counterYaw=Math.atan2(frame[2],frame[0]);
   const p=brewPlan(t),rest=localFromSink(pose,[28,0,-12]);
   // Told to stop, he lets go of the switch and of the lid already on its jar. With
   // the lid on the worktop he first sets down what the left hand holds, then the
@@ -295,7 +303,10 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   lidTurn=p.clock>10||fetch&&s>.6;
   letRight=early?1-ease(s/1.5):1;
   letLeft=fetch?1-ease((s-1)/.45):1;
-  offK=lidOff(p.clock)*(fetch?1-ease(s/1.1):1);
+  // Approach the lid only as he faces the counter. Otherwise a hand can
+  // reach behind his shoulder when switching directly from another task.
+  const facing=ease(Math.cos(counterYaw-pose.yaw));
+  offK=lidOff(p.clock)*(fetch?1-ease(s/1.1):1)*facing;
   backK=lidBack(p.clock)*(early&&p.clock>=LID_HOME?1-ease(s/.6):1);
   if(fetch)backK=Math.max(backK*(1-ease(s/.6)),ease((s-.6)/.8)*ease((2.6-s)/.6));
   const restYaw=(pose.kettleAnchor?.angle||0)-(pose.anchor.angle||0);
@@ -353,6 +364,8 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   // and just above the worktop.
   neutralAim[1][1]+=16*span(p.clock,11,17,1.2);
   neutralAim[1][2]+=6*span(p.clock,11,17,1.2);
+  // Wait on the near side of the kettle until reaching for the handle.
+  neutralAim[1][1]-=6.35*span(p.clock,13.25,17.3,.75);
   // Withdraw the free hand in front of the plate after setting down the filter.
   holds.length=0;active.fill(0);current={p,pose};
   const hand=(side,obj,offset,k)=>{
@@ -476,8 +489,10 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     const palm=_arms.sides[i?'R':'L'].palm;
     const at=root.worldToLocal(palm.getWorldPosition(new T.Vector3()));
     const idle=[at.x,-at.z,at.y+root.position.y];
-    idle[1]-=6*(1-pose.weight)**3;
-    idle[2]+=4*(1-pose.weight)**3;
+    // As he turns into the station, release the walking swing gradually.
+    const relax=ease(p.clock/.24)*(1-pose.weight)**3;
+    idle[1]-=6*relax;
+    idle[2]+=4*relax;
     neutralAim[i]=lerp(idle,neutralAim[i],pose.weight);
     const liftFade=1-ease((p.clock-42.5)/1.5);
     // Off the things he has just put down, before the hand goes to his side.

@@ -75,7 +75,7 @@ export function station(id,items,nav,start,options={}){
     case 'coffee':
       if(!options.fromBrew){goals=[local(0,-item.d/2-23)];break;}
     case 'brew': goals=[0,6,12].map(k=>local(-19,-item.d/2-STAND-14-k));focus=local(-8,-3);break;
-    case 'bowls': goals=[0,6,12].map(k=>local(-8,-item.d/2-STAND-k));break;
+    case 'bowls': goals=[0,6,12].map(k=>local(-15,-item.d/2-STAND-k));break;
     // Carrying the dishes over he stands further back and to 莎拉's side: room for the dogs beside them.
     case 'feed': goals=[options?.fromKitchen?local(11,item.d/2+70):local(0,item.d/2+48)];break;
     case 'balcony': goals=[local(-70,-67-POUR_BACK)];focus=local(-70,-28);extra='plant';break;
@@ -113,7 +113,7 @@ export function station(id,items,nav,start,options={}){
       seat.panel={x:panel.x-end.x,z:panel.y-end.y,y:item.h+38,angle:item.angle||0};
     }
     const sink=id==='brew'&&byId('廚房-8');
-    const fridge=id==='brew'&&byId('廚房-14');
+    const fridge=(id==='brew'||id==='bowls')&&byId('廚房-14');
     return {id,...(id==='juice'?{lasts:52,coffeeAnchor:byId(CORNER_ID)}:id==='brew'?{lasts:44}:id==='bowls'?{lasts:MEAL_SECONDS}:{}),...(fridge?{fridgeAnchor:{x:fridge.x,y:fridge.y,angle:fridge.angle||0,w:fridge.w,d:fridge.d,h:fridge.h}}:{}),...(sink?{kettleAnchor:{x:sink.x,y:sink.y,angle:sink.angle||0,h:sink.h}}:{}),itemId:item.id,anchor:{x:item.x,y:item.y,angle:item.angle||0},path:approach(nav,start,path,yaw,!!seat),seat,extra,yaw,end,focus,height:item.h};
   }
   return null;
