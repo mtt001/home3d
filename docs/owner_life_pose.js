@@ -491,9 +491,9 @@ export function lifeRig(T,root,arms,model){
       const handReach=(!i&&support?.reach!=null)?support.reach:contact?.reach;
       let reach=carrying?.reach??(id==='brew'?brewReach(t,weight,i):weight)*(finish?(i?finish.right:finish.left):(handReach??1));
       // The book starts on his lap. Both hands arrive before he lifts it;
-      // during release they stay with it until it has been put down.
+      // during release it leaves with the left one.
       if(prop.book) {
-        const enter=Math.min(1,Math.max(0,t/1.05)),leave=Math.min(1,Math.max(0,weight/.25));
+        const enter=Math.min(1,Math.max(0,t/1.05)),leave=Math.min(1,Math.max(0,weight/.8));
         reach=enter*enter*(3-2*enter)*leave*leave*(3-2*leave);
       }
       // During the final release, ease the switch hand back toward his side.
@@ -697,8 +697,10 @@ export function lifeRig(T,root,arms,model){
     if(!activeReader.leftAtStart)root.worldToLocal(arms.sides.L.palm.getWorldPosition(activeReader.left.position));
     if(!activeReader.rightAtStart)root.worldToLocal(arms.sides.R.palm.getWorldPosition(activeReader.right.position));
     // Told to stop, he takes it along in his left hand and it shrinks there.
-    if(carry&&activeReader.readerFrame.visible&&(activeReader.book||activeReader.readerWeight<1))
-      activeReader.hold.follow(root.worldToLocal(arms.sides.L.palm.getWorldPosition(restAt)),activeReader.readerWeight,1);
+    const size=Math.min(activeReader.readerWeight,activeReader.hold.grow);
+    const along=size<1||carry&&activeReader.book?1:activeReader.hold.carry;
+    if(along&&activeReader.readerFrame.visible)
+      activeReader.hold.follow(root.worldToLocal(arms.sides.L.palm.getWorldPosition(restAt)),size,along);
   };
   animate.fitThumb=()=>thumbFit?.();
   animate.restore=()=>{slippers.visible=blanket.mesh.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;daily?.restore();rest.restore();sleeper?.restore();};

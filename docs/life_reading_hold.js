@@ -26,12 +26,15 @@ export function readingHold(T, root, frame, isBook) {
     const lap = isBook ? smooth(pose.readerLap ?? 0) : 0;
     const lift = page?.lift ?? 0;
     const pickup = isBook ? smooth(((pose.t ?? 0) - 1.65) / .8) * smooth(((pose.weight ?? 1) - .25) / .75) : 1;
-    frame.position.set(isBook ? 3 * (page?.touch ?? 0) : 0, (isBook ? 63 + 20 * pickup : 72) + (isBook ? 14 + 20 * (1 - pickup) : 0) * lap + 1.5 * lift,
+    frame.position.set(isBook ? 3 * (page?.touch ?? 0) : 0, (isBook ? 73 + 10 * pickup : 72) + (isBook ? 14 + 10 * (1 - pickup) : 0) * lap + 1.5 * lift,
       -24 - (isBook ? 1 : 3) * lap);
     rotation.setFromAxisAngle(axis, -1.02 + .05 * lift);
     frame.quaternion.copy(rotation);
     frame.scale.setScalar(1);
-    frame.visible = (pose.t ?? 0) >= (isBook ? 1.6 : 1.5) && (pose.weight ?? 1) > 0;
+    // Once his hands have come down it grows out of the left one, instead of popping up whole.
+    hold.grow = smooth(((pose.t ?? 0) - (isBook ? 1.1 : 1)) / .6);
+    hold.carry = 1 - smooth(((pose.t ?? 0) - (isBook ? 1.7 : 1.6)) / 1.1);
+    frame.visible = hold.grow > 0 && (pose.weight ?? 1) > 0;
     frame.updateWorldMatrix(true, false);
     root.getWorldQuaternion(rootQ);
     rotation.multiplyQuaternions(rootQ, rotation);

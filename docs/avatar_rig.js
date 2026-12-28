@@ -2875,7 +2875,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     if(freePose!==freePoseWas){freePoseHold=freePoseWas?.7:0;freePoseWas=freePose;}
     freePoseBlend=freePose?Math.min(1,freePoseBlend+smoothDt*2):0;
     // A hand on its way to a lever or a strap must get there: no easing out of the free pose then.
-    if(leashes||life||seated||greet||(play && (play.weight>=.08||play.reaches?.length)))freePoseHold=0;
+    if(leashes||life||seated||greet||(play && (play.weight>=.08||play.weight===undefined&&play.reaches?.length)))freePoseHold=0;
     if(exercise){freePoseHold=Math.min(freePoseHold,.15);if(!freePoseHold)armSettling=false;}
     const relaxed=stroll*(.14*gaitState.walkW + (balanced ? (.09+.07*ease.k)*standing*(1-gaitState.walkW) : 0));
     // A change of programme can mix a knee tap straight into a jog.
@@ -3117,7 +3117,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // Only the requested changes hand over the arms. A held prop owns its
     // contact once acquired, and all other actions retain their original pose.
     const holdingProp=!!play?.carrying || ((life?.weight??0)>0.001 && (kind!=='read'||(!readFollow && (life?.weight??0)>=1)) && kind!=='takein' &&
-      !((kind==='music'||kind==='desk')&&life.choreography) && !(kind==='pad'&&(life?.weight??0)<1) &&
+      !((kind==='music'||kind==='desk')&&life.choreography) && !(kind==='pad'&&((life?.weight??0)<1||(life.t??9)<1.7)) &&
       !(kind==='tv'&&life.choreography&&(life.t??0)<1.2));       // the remote is not in his hand before 1.34 s
     freePoseHold=Math.max(0,freePoseHold-smoothDt);
     armSettling=!!playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 && handover && !holdingProp,freePoseBlend<1 && freePose || freePoseHold>0);
