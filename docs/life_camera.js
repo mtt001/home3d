@@ -378,7 +378,14 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
               if(covered(eye,px,py,pz,3,hung))cost+=180;
               if(between(eye.x,eye.y,eye.z,px,pz))cost+=700;
             };
-            point(x,164,z,8);point(x+fx*25,125,z+fz*25,8);
+            // Leave room above the hair and around the ball. Prefer an oblique
+            // view so the ball is separated from the wall decorations.
+            point(x,181,z,8);point(x+fx*25,125,z+fz*25,8);
+            cost+=Math.max(0,.72-Math.abs((dirX*fz-dirZ*fx)/dirLen))*380;
+            // Avoid hanging red decorations directly behind the ball.
+            const bx=x+fx*25,bz=z+fz*25;
+            if(covered(eye,bx+(bx-eye.x)*1.5,125+(125-eye.y)*1.5,
+              bz+(bz-eye.z)*1.5,0,hung))cost+=1200;
             let prevX=0,prevY=0,index=0;
             for(const d of dogs){
               const center=project(eye,aim,d.x,d.y+22,d.z),sx=center.x,sy=center.y;

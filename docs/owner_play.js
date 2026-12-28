@@ -283,6 +283,14 @@ export function createPlayPose(T,root,parts,legs=null){
     right.set(1,0,0).applyQuaternion(rootQ);
     forward.set(0,0,-1).applyQuaternion(rootQ);
     if(play.lean>0)leanOut(Math.min(1,play.lean));
+    // Turn the rib cage toward the ball. The neck supplies the downward gaze,
+    // leaving the head level sideways instead of bending it toward the shoulder.
+    if(play.phase==='tease'||play.phase==='ready'){
+      const k=Math.min(1,Math.max(0,play.weight||0));
+      arms.turn(parts.torso,q.setFromAxisAngle(up,-.40*k));
+      pitch(neck,-.20*k);
+      pitch(head,-.12*k);
+    }
     playPhasePet=play.phase==='pet'&&!play.normal;
     stroking=play.phase==='pet'&&!!play.normal;sink=!stroking||play.knelt===undefined?0:play.knelt?1.4:2.4;
     // Down since the ball, the free hand lies on his thigh wherever the other strokes.

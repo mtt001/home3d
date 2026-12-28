@@ -385,7 +385,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   let hung=false;   // only while life mode films: other views keep the tree and the door papers as they are
   const viewRoots=()=>!cameraRoots?scene.children:hung?[...cameraRoots(),...scene.children.filter(o=>lifeCam.HANGING.includes(o.name))]:cameraRoots();
   const lensGuard=createLensGuard(THREE,camera,viewRoots);
-  let fetchView=null;
+  let fetchView=null, fetchStage=-1;
   const seenDogs=[], dogMarks=[0,1].map(()=>({x:0,y:0,z:0,heading:0}));
   // The dogs in scene coordinates, reused every frame.
   function markDogs(dogs){
@@ -1704,10 +1704,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       // A fetch has one establishing view through the release. The viewer owns
       // the lens as soon as they steer it; never reassert the shot over them.
       const fetchFrame=playActor?.fetchFrame;
-      if(!fetchFrame)fetchView=null;
+      if(!fetchFrame){fetchView=null;fetchStage=-1;}
       else if(picked==='auto'&&smartCamera&&!steering&&!hold&&!petView&&!filming&&operator&&fetchFrame.dogs){
-        if(!fetchView)fetchView=operator.fetchShot({x:avatarPosition.x,z:avatarPosition.z,yaw:bodyYaw,
-          dogs:fetchFrame.dogs,cx,cy,tan:Math.tan(camera.fov*Math.PI/360)/camera.zoom,aspect:camera.aspect});
+        if(!fetchView||fetchStage!==fetchFrame.stage){fetchStage=fetchFrame.stage;fetchView=operator.fetchShot({x:avatarPosition.x,z:avatarPosition.z,yaw:bodyYaw,
+          dogs:fetchFrame.dogs,cx,cy,tan:Math.tan(camera.fov*Math.PI/360)/camera.zoom,aspect:camera.aspect});}
         if(fetchView){
           lensEye.copy(fetchView.eye);lensAim.copy(fetchView.aim);
           family.reset();targets=undefined;
