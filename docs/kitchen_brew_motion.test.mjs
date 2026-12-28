@@ -119,8 +119,8 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
   k==='dose'?cyl(p,0,0,-2.5,2.5,2.2):kettle(p);
  const prev=new Map(),armPrev=new Map(),continuity={},runs={},rest={},returns={},streams={},contacts={};
  const grips=[
-  ['lid','R',1.3,2.4],['lid','R',13.4,15.1],['jar','L',4.5,9.5],
-  ['dose','L',12.4,18],['cone','L',30.3,32.8],['kettle','R',18.9,30.8],
+  ['lid','R',1.3,2.4],['lid','L',11,11.8],['jar','L',4.5,9.5],
+  ['dose','L',13.2,18],['cone','L',30.3,32.8],['kettle','R',18.9,30.8],
   ['beaker','R',34.5,41.5]
  ];
  const gripShape=(k,p)=>k==='beaker'?handle(p,5,5.8,0,2.4,3.75,.52):
@@ -260,7 +260,6 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
     const expected=rest[k].p.clone();
     if(k==='cone'&&stop>=33)
       expected.add(new T.Vector3(12,-13.4,-19).applyAxisAngle(new T.Vector3(0,1,0),a));
-    if(k==='lid'&&stop>2.8&&stop<12.8)continue;   // it lies on the worktop, out of his hands
     note(returns,k+':cm',p.distanceTo(expected),stop+f/fps,'cancel@'+cancel);
     note(returns,k+':deg',r.angleTo(rest[k].r)*180/Math.PI,stop+f/fps,'cancel@'+cancel);
    }
@@ -273,7 +272,7 @@ test('brew: every 30 fps frame, including entry, completion and interrupted fade
  }
  assert.ok(streams.water>0&&streams.coffee>0,'water and coffee streams must be visible');
  for(const [key,p] of Object.entries(contacts))if(p.value>1.5)fail.push({key:'grip:'+key,...p,limit:1.5});
- assert.equal(Object.keys(contacts).length,6,'all held vessels measured');
+ assert.equal(Object.keys(contacts).length,7,'all held vessels measured');   // the lid in each hand
  assert.ok(Number.isFinite(filled)&&Number.isFinite(after),'liquid samples required');
  if(filled-after<.1)fail.push({key:'liquid drop cm',filled,after,minimum:.1});
  if(streams['upward cm']?.value>0)fail.push({key:'upward stream',...streams['upward cm']});
