@@ -576,7 +576,7 @@ export function createArmReach({ THREE, root, parts }) {
  * forward amount, so the arms follow -legL (opposite arm and leg).
  */
 const STRIKE_AT = .21;   // a heel lands this far ahead of him, of a walk cycle
-export function createAvatarGait({ THREE, model, bones, root = model }) {
+export function createAvatarGait({ THREE, model, bones, root = model, soleHeight }) {
   const side = (base, s) => bones[`${base}${s}`] ?? bones[`${base}.${s}`] ?? null;
   const parts = {
     abdomen: bones.abdomen ?? null, torso: bones.torso ?? null,
@@ -1857,11 +1857,17 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   // while resolving the knees again, or the heel roll is applied twice.
   const stoopFeet = [new THREE.Quaternion(), new THREE.Quaternion()];
   const stoopParent = new THREE.Quaternion();
-  function stoop(cm, step, hips) {
+  const stoopSoles = leg.map(l => l.foot);
+  function stoop(cm, step, hips, grounded = false) {
     if (!ready || !(cm > .05 || step)) return;
     root.updateMatrixWorld(true);
+    // Fit the support targets to the actual outsole before solving the knees.
+    // The toe can sit below the floor even when the ankle target is correct.
+    const heights = grounded && soleHeight?.(stoopSoles);
+    const clearance = heights ? Math.max(0, root.position.y - Math.min(heights[0], heights[1])) : 0;
     leg.forEach((l,i) => {
       l.target.setFromMatrixPosition(l.foot.matrixWorld);
+      l.target.y += clearance;
       l.foot.getWorldQuaternion(stoopFeet[i]);
     });
     vTmp.setFromMatrixPosition(bodyBone.matrixWorld).y -= cm;
@@ -2277,7 +2283,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           gearMeshes.hair = normalized.getObjectByName('owner-v7-r5')?.userData.capOn;
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
-          gait = createAvatarGait({ THREE, model, bones, root });
+          gait = createAvatarGait({ THREE, model, bones, root, soleHeight });
           if(gait.ready)playPose=createPlayPose(THREE,root,gait.parts,gait);
           if(playPose?.arms){playPose.arms.stoop=gait.stoop;}
           if (gltf.animations?.length) {
@@ -2587,7 +2593,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       else figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
       gait.apply({ freeWalk, keepPlants:stepFacing, armWalk: indoorWalk === true && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
-        cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease: dailyStance(life?.id, life?.weight ?? 0, walkingNow) ?? ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
+        cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease: dailyStance(life?.id, life?.weight ?? 0, walkingNow, life?.t ?? 0) ?? ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
     // Bodyweight exercise: the pose comes from avatar_exercise.js; legs, trunk and head here, the arms right after.
     const exPose = exercise?.pose && !seated ? exercise.pose : null;

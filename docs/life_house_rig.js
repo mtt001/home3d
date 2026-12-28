@@ -2,6 +2,7 @@
 // Frame of the avatar: s to his right, f forward, h over the floor (cm).
 import { shaftGrip } from './life_tool_grip.js';
 import { stopAt, vacuumBeat, thingBeat } from './life_house.js';
+import { vacuumStep } from './standing_work.js';
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const smooth = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
@@ -56,10 +57,11 @@ export function houseRig(T, k) {
     group.add(head);
     return { group, grip, body, wand, head };
   }
-  const IN_PALM = { ahead: 4.87, off: 3.24 }, wrap = shaftGrip(T).frame;
+  const IN_PALM = { ahead: 4.87, off: 3.24, elbowOut: -.25 }, wrap = shaftGrip(T).frame;
   const GRIP_R = 2, CLEAR = 2.8;   // the motor hangs this much lower, clear of the hand on the handle
   const handle = v(), foot = v(), mine = v(), mineFoot = v(), tilt = Q(), low = v(), neck = v();
-  const stride = [0,[0,0]];
+  const stride = [[0,0],[0,0]];
+  const freeSwing = v(), freeOptions = { relax: .55, tuck: .25 };
   function vacuum(prop, pose, weight) {
     const beat = vacuumBeat(pose), { stop, t } = stopAt(pose);
     const floor = -root.position.y, sweep = beat.sweep, turn = beat.turn * sweep;
@@ -67,9 +69,8 @@ export function houseRig(T, k) {
     const hands = weight * (taking ? smooth(t / 1) : putting ? 1 - smooth((t - 2.6) / 0.8) : 1);
     const go = sweep * weight;
     if (go) {
-      const s=7.5*(1+beat.push)*go;
-      stride[0]=[s,1.4*Math.abs(Math.cos((t-1.2)*2.6))*go];
-      arms.stoop?.(s/7-go, stride, s);
+      const shift = vacuumStep(stride, (t-1.2)*2.6, go);
+      arms.stoop?.(shift/7-go, stride, shift, true);
     }
     k.turnBody(k.spine, v(1, 0, 0), -(0.255 + 0.03 * beat.push) * sweep * weight);
     k.turnBody(k.spine, UP, -0.5 * turn * weight);
@@ -103,8 +104,13 @@ export function houseRig(T, k) {
     if (right && hands > 0.6) handle.lerp(a.set(-(GRIP_R + IN_PALM.off), 0, -IN_PALM.ahead).applyQuaternion(tilt).add(right), clamp((hands - 0.6) / 0.35));
     axis.subVectors(foot, handle).normalize();
     neck.copy(foot).y += 6;
-    // A stick vacuum is pushed with one hand; the other hangs beside him, loosely curled, for balance.
+    // The other hand swings loosely beside him for balance.
     arms.grip('L', 0.34 * hands);
+    // The free arm follows the push softly, leaving the handle hand fixed.
+    if (go) {
+      local(freeSwing, -19, 4 - 3 * beat.push * go, 85);
+      k.reach('L', freeSwing, k.wrapL, go, freeOptions);
+    }
     prop.grip.position.copy(handle);
     prop.grip.quaternion.copy(tilt);
     prop.body.position.copy(handle).addScaledVector(axis, 9 + CLEAR).z -= 3;

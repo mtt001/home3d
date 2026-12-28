@@ -329,7 +329,7 @@ export function dailyRig(T, root, arms, model) {
     const [s,f,h] = freeHandRest('L');
     arms.reachTo(root.localToWorld(local(v(),s,f,h)), 'L',
       { weight: w, tuck: .8, relax: .65, elbowOut: -.35 });
-    turnBody(head, Z, -0.07 * w);
+    turnBody(head, Z, -0.11 * w);
     turnBody(head, X, -0.04 * beat.nod * w - 0.22 * (beat.ringing ? smooth((t - 1) / 0.5) : 0) * weight);
     // His right ear, in Head bind units; the phone lies flat against it.
     const ear = head ? inHead(v(), -0.21, 0.064, 0.06) : local(v(), 10, 0, 155);
@@ -343,7 +343,7 @@ export function dailyRig(T, root, arms, model) {
     const hand = Q().copy(wrapR).slerp(rot, beat.up);
     const on = weight * smooth(beat.up * 3);
     // The upper arm hangs beside the ribs while the forearm rises to the ear.
-    phonePole.set(.18, -1, -.6).applyQuaternion(root.quaternion);
+    phonePole.set(.04, -2, .15).applyQuaternion(root.quaternion);
     // Only once the arm has folded: near his pocket the arm hangs along this pole and the elbow swapped sides.
     const folded = weight * smooth((beat.up - .5) / .5);
     reach('R', from, hand, on, {
