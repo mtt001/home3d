@@ -3030,7 +3030,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     easeSeatFeet(true,playback>1||!wasVisible||!!life&&!seated,smoothDt,poseName==='walk'&&activeAction===actions.walk);
     // Carry the last drawn wrist, elbow pole and hand turn through a chore change.
     playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 &&
-      !!life && (life.id==='takein'||life.id==='laundry'));
+      !!life && (life.id==='read'||life.id==='pad'||life.id==='takein'||life.id==='laundry'));
 
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a

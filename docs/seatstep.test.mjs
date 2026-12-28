@@ -36,6 +36,17 @@ async function rig(hz,frame={}){
 }
 function peak(a,b,indices){return Math.max(...indices.map(i=>a[i].distanceTo(b[i])));}
 for(const hz of [60,30,20]){
+  test('reading with lap dog retains drawn arms '+hz,{skip},async()=>{
+    const st=station('read',model.furniture,nav,nav.spawn());
+    const {avatar,opts,sample}=await rig(hz,{seated:true,seatOffset:45});
+    let last=sample(),max=0;
+    for(let i=0;i<hz*2;i++){
+      avatar.update({...opts,seated:true,seatOffset:45,life:{...st,id:'read',choreography:true,weight:1,t:i/hz,readerLap:1}});
+      const p=sample();max=Math.max(max,peak(last,p,[0,1,2,3]));last=p;
+    }
+    console.log('read',hz,max.toFixed(3));
+    assert.ok(max<=360/hz,'arm '+max);
+  });
   test('take-in keeps elbows and wrists through each chore '+hz,{skip},async()=>{
     const st=houseStation('takein',model.furniture,nav,{x:700,y:300});
     const {avatar,opts,sample}=await rig(hz);
