@@ -57,18 +57,12 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     for(const s of item.source.geometry.userData.straps??[]){
       // Only the thin underarm webbing needs a route around the flank.
       // The padded shoulder sections retain the original clearance solve.
-      const thin=s.steps===12,sections=[];
-      if(thin)for(let j=0;j<=s.steps;j++){
-        const c=V(),r=V(),w=V(),i=s.start+4*j;
-        for(let k=0;k<4;k++){
-          c.add(sv.fromBufferAttribute(pos,i+k));
-          r.add(sv.fromArray(item.base,3*(i+k)));
-          w.add(sv.fromArray(item.live,3*(i+k)));
-        }
-        c.multiplyScalar(.25).applyQuaternion(item.q).add(item.p).sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
-        r.multiplyScalar(.25).applyQuaternion(item.restQ).add(item.restP).sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
-        w.multiplyScalar(.25).applyQuaternion(rootQ).add(center).sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
-        sections.push({c,r,w});
+      // Keep the short webbing on the moving pack. Its vertices follow
+      // the pack's rigid transform throughout the transfer.
+      if(s.steps===12){
+        for(let i=s.start;i<s.start+4*(s.steps+1);i++)
+          pos.setXYZ(i,item.base[3*i],item.base[3*i+1],item.base[3*i+2]);
+        continue;
       }
       for(let i=s.start;i<s.start+4*(s.steps+1);i++){
         sv.fromBufferAttribute(pos,i).applyQuaternion(item.q).add(item.p)
@@ -84,38 +78,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
           .add(torsoCenter).applyQuaternion(rootQ).add(rootPos).sub(item.p).applyQuaternion(itemInv);
         pos.setXYZ(i,sv.x,sv.y,sv.z);
       }
-      if(thin)for(let j=1;j<s.steps;j++){
-        const {c,r,w}=sections[j],i=s.start+4*j;
-        // Unwrap on the same flank for the entire transfer. Folding the
-        // angles onto that flank avoids choosing a new shortest arc per frame.
-        const side=sections[Math.floor(s.steps/2)].w.x<0?-1:1;
-        const a=Math.atan2(Math.abs(r.x),r.z),b=Math.atan2(Math.abs(w.x),w.z);
-        const angle=a+(b-a)*u;
-        const dx=side*Math.sin(angle),dz=Math.cos(angle);
-        const y=Math.max(0,1-(c.y/ry)**4);
-        const radius=Math.pow(y/Math.max(1e-8,(dx/rx)**4+(dz/rz)**4),.25);
-        const target=V(dx*radius,c.y,dz*radius);
-        const projected=V();
-        for(let k=0;k<4;k++)projected.add(sv.fromBufferAttribute(pos,i+k));
-        projected.multiplyScalar(.25).applyQuaternion(item.q).add(item.p)
-          .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
-        // Leave both sewn endpoints and both transfer endpoints untouched.
-        const weight=.05*smooth((1-u)/.06)*smooth((u-.65)/.22)*
-          smooth(j/3)*smooth((s.steps-j)/3);
-        delta.copy(target).sub(projected);
-        delta.y=Math.max(-2,Math.min(2,c.y-projected.y));
-        delta.multiplyScalar(weight).applyQuaternion(rootQ).applyQuaternion(itemInv);
-        const localCentre=V();
-        for(let k=0;k<4;k++)localCentre.add(sv.fromBufferAttribute(pos,i+k));
-        localCentre.multiplyScalar(.25).add(delta);
-        const baseCentre=V();
-        for(let k=0;k<4;k++)baseCentre.add(sv.fromArray(item.base,3*(i+k)));
-        baseCentre.multiplyScalar(.25);
-        for(let k=0;k<4;k++){
-          sv.fromArray(item.base,3*(i+k)).sub(baseCentre).add(localCentre);
-          pos.setXYZ(i+k,sv.x,sv.y,sv.z);
-        }
-      }
+
     }
   }
   const facing=Q().setFromAxisAngle(V(0,1,0),Math.PI/2);
@@ -244,7 +207,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         // Near the worn attachment, leave room for the pack shell while
         // the shoulder and its skinning settle into their final positions.
         if(act==='packOff'){
-          item.p.y+=200*u**8*(1-u);
+          item.p.y+=185*u**8*(1-u);
           item.p.addScaledVector(back,30*u**8*(1-u));
         }
       }else{
@@ -270,7 +233,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         // the same handle point. The tilt vanishes at both attachments.
         pivot.fromBufferAttribute(pos,item.index).applyQuaternion(item.q).add(item.p);
         rootInv.copy(rootQ).invert();
-        tilt.setFromAxisAngle(axisZ,45*Math.PI/180*Math.sin(Math.PI*u));
+        tilt.setFromAxisAngle(axisZ,42*Math.PI/180*Math.sin(Math.PI*u));
         spin.copy(rootQ).multiply(tilt).multiply(rootInv);
         item.q.premultiply(spin);
         local.fromBufferAttribute(pos,item.index).applyQuaternion(item.q);
