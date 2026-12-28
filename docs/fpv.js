@@ -477,7 +477,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     loadLifeCamera().then(m=>{
       lifeCam=m;fetchCamera=m.createFetchCamera();
       operator=m.createOperator({boxes:()=>lensGuard.boxes(),between,inside:(x,z)=>rooms.some(room=>inRoom(x+cx,z+cy,room)),
-        standing:()=>treeBoxes(withRoomPieces(getFurniture?.()||[]),cx,cy),
+        standing:()=>{
+          const out=treeBoxes(withRoomPieces(getFurniture?.()||[]),cx,cy);
+          // His pack on its hook sticks out into the hall at the height of the lens.
+          const pack=scene.children.find(o=>o.name==='held-pack'&&o.visible);
+          if(pack)out.push(new THREE.Box3().setFromObject(pack));
+          return out;
+        },
         hanging:()=>m.hangingBoxes(THREE,getFurniture?.()||[],scene,cx,cy)});
     }).catch(e=>console.warn('life camera',e));
   }
@@ -1703,7 +1709,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         if(filmingFetch&&(steering||hold)){
           fetchHeld=true;
           const turn=OrbitGeometry.orbitShot, held=turn&&fetchCamera.hold(operator,{eye:lensEye,aim:lensAim},orbit.state,turn,avatarPosition);
-          if(held)lensEye.copy(held.eye);
+          if(held){lensEye.copy(held.eye);lensAim.copy(held.aim);}
         }
         if(filmingFetch){family.reset();targets=undefined;if(fetchCamera.cut&&!reducedMotion.matches)softCut();}else resetFetchCamera();
       }else if(fetchCamera){fetchOver=fetchCamera.release(camera,dt);filmingFetch=fetchHeld=false;}

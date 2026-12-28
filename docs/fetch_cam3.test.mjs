@@ -90,3 +90,11 @@ test('a slide during the take ends at the wall',()=>{
   }
   assert.ok(150+300*cam.slide(op,eye,0,300,0,him)<=235);
 });
+
+test('a held take stays put while the camera underneath goes on, and moves with him',()=>{
+  const cam=createFetchCamera(),op={fetchClear:()=>true,fetchVisible:()=>true};
+  const same=(shot)=>({aim:shot.aim,eye:{...shot.eye}}),state={yaw:0,pitch:0,scale:1};
+  const at=(x,him)=>({...cam.hold(op,{eye:p(x,150,-260),aim:p(x,90,-40)},state,same,him).eye});
+  assert.equal(at(0,p(0,0,0)).x,0);assert.equal(at(50,p(0,0,0)).x,0);assert.equal(at(90,p(10,0,0)).x,10);
+  cam.resume();assert.equal(at(90,p(10,0,0)).x,90);
+});

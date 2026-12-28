@@ -44,6 +44,8 @@ export function createFetchCamera(){
     fallback.aim.x=pos.x;fallback.aim.y=90;fallback.aim.z=pos.z;
     return fallback;
   }
+  // The view as the viewer's hand found it, carried along only as far as he moves.
+  const pinned={eye:point(),aim:point()},pin=point();let held=false;
   const view={eye:point(),aim:point()},owner={x:0,z:0,yaw:0,cx:0,cy:0};
   function moveLens(dt,space,view,tan){
       // Critically damped velocity target, with bounded acceleration and speed.
@@ -88,12 +90,16 @@ export function createFetchCamera(){
     /** The lens has just been cut to a new view: true once. */
     get cut(){const was=taken;taken=false;return was;},
     reset(lens){
-      active=false;turnSpeed=0;seen=0;setup=placed=null;retry=refresh=extraFov=0;
+      active=held=false;turnSpeed=0;seen=0;setup=placed=null;retry=refresh=extraFov=0;
       if(baseFov!==null&&lens){lens.fov=baseFov;baseFov=null;lens.updateProjectionMatrix();}
     },
     /** The viewer's hand turns round the take: drawn in before a wall or a tall
         piece, and turned no further than he can be seen from. */
     hold(op,shot,state,turned,him){
+      if(!held){held=true;copy(pinned.eye,shot.eye);copy(pinned.aim,shot.aim);pin.x=him.x;pin.z=him.z;}
+      const mx=him.x-pin.x,mz=him.z-pin.z;pin.x=him.x;pin.z=him.z;
+      for(const at of [pinned.eye,pinned.aim]){at.x+=mx;at.z+=mz;}
+      shot=pinned;
       for(let k=20;k>=0;k--){
         const t=k/20,held=turned(shot,{yaw:state.yaw*t,pitch:state.pitch*t,scale:state.scale});
         const dx=held.eye.x-shot.aim.x,dz=held.eye.z-shot.aim.z,y=held.eye.y,far=Math.hypot(dx,dz)||1;
@@ -114,12 +120,13 @@ export function createFetchCamera(){
       return 1;
     },
     /** Start again from the lens as it stands now, for the same composed view. */
-    resume(){active=false;placed=null;},
+    resume(){active=held=false;placed=null;},
     // The take is over: true on the first frame only. A widened lens narrows
     // again at the rate it widened, unless the caller cuts and resets it.
     release(lens,dt){
       if(baseFov===null)return false;
       const over=active;
+      held=false;
       if(over){active=false;turnSpeed=seen=0;setup=placed=null;retry=refresh=0;}
       extraFov=Math.max(0,extraFov-12*clamp(dt,0,.1));
       const fov=baseFov+extraFov;
