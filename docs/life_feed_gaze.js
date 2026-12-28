@@ -70,7 +70,7 @@ export function downwardGaze(T, root, head) {
     // takes the final downward angle while the neck follows the next target.
     // At reading distance the first turn moves the eye origin by several
     // centimetres. Reproject once from the adjusted head for near targets.
-    for (let i = 0; i < (close ? 2 : 1); i++) {
+    for (let i = 0; i < (close === 3 ? 3 : close ? 2 : 1); i++) {
       head.localToWorld(eye.set(0, 0.175, 0.256));
       root.localToWorld(target.set(x, y - root.position.y, z));
       target.sub(eye).normalize();

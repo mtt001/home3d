@@ -5,6 +5,40 @@ const DIRECTIONS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const key = (x, y) => `${x},${y}`;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
+// A binary heap keeps selecting the next A* cell logarithmic even when a
+// blocked seat requires searching most of the room. Of equal cells the oldest goes first,
+// as in the plain list before it: another tie gives another way round, and the guide dog stalled on it.
+const before = (a, b) => a.f < b.f || a.f === b.f && a.order < b.order;
+class Frontier {
+  constructor(first) { first.order = 0; this.items = [first]; this.count = 1; }
+  get length() { return this.items.length; }
+  push(p) {
+    const a = this.items;
+    let i = a.length;
+    p.order = this.count++;
+    a.push(p);
+    while (i) {
+      const parent = (i - 1) >> 1;
+      if (before(a[parent], p)) break;
+      a[i] = a[parent]; i = parent;
+    }
+    a[i] = p;
+  }
+  pop() {
+    const a = this.items, first = a[0], last = a.pop();
+    if (!a.length) return first;
+    let i = 0;
+    while (i * 2 + 1 < a.length) {
+      let child = i * 2 + 1;
+      if (child + 1 < a.length && before(a[child + 1], a[child])) child++;
+      if (before(last, a[child])) break;
+      a[i] = a[child]; i = child;
+    }
+    a[i] = last;
+    return first;
+  }
+}
+
 // The nearest free grid point. For the feet (`walked`) it must also be one he can step straight to,
 // not one on the other side of a chair leg.
 function snap(nav, point, cell, walked) {
@@ -46,9 +80,9 @@ function simplify(nav, path) {
 
 // A gap between chairs can be wide enough to stand in and still fall between the 8 cm grid points.
 // When the search dies close to the feet (or the first step is cut off), it is run again twice as fine.
-export function findPath(nav, start, goal) {
+export function* findPathSteps(nav, start, goal) {
   if (!nav?.free || !start || !goal) return [];
-  const direct = plan(nav, start, goal);
+  const direct = yield* plan(nav, start, goal);
   // At the window he stands among furniture he moved aside. Asked away from there,
   // he first goes back the way he came in (12/28: every request failed as unreachable).
   const out = nav.exitTrail;
@@ -56,29 +90,28 @@ export function findPath(nav, start, goal) {
   let at = -1, near = 25;
   out.forEach((p, i) => { const d = Math.hypot(p.x - start.x, p.y - start.y); if (d < near) { near = d; at = i; } });
   if (at < 0) return direct;
-  const clear = out.at(-1), rest = plan(nav, clear, goal);
+  const clear = out.at(-1), rest = yield* plan(nav, clear, goal);
   return rest.length || Math.hypot(clear.x - goal.x, clear.y - goal.y) < 8 ? [...out.slice(at + 1).map(p => ({x: p.x, y: p.y})), ...rest] : direct;
 }
 
-function plan(nav, start, goal) {
-  const first = search(nav, start, goal, CELL);
+function* plan(nav, start, goal) {
+  const first = yield* search(nav, start, goal, CELL);
   if (first.path) return first.path;
-  return (first.hemmed && search(nav, start, goal, CELL / 2).path) || [];
+  return (first.hemmed && (yield* search(nav, start, goal, CELL / 2)).path) || [];
 }
 
 const HEMMED = 600;   // cells: fewer than this searched means he never got out of where he stands
-function search(nav, start, goal, CELL) {
+function* search(nav, start, goal, CELL) {
   const from = snap(nav, start, CELL, true), to = snap(nav, goal, CELL);
   if (!from || !to) return { path: null, hemmed: !from };
   if (from.gx === to.gx && from.gy === to.gy) return { path: [] };
   const fromKey = key(from.gx, from.gy), goalKey = key(to.gx, to.gy);
-  const open = [from], came = new Map(), g = new Map([[fromKey, 0]]), closed = new Set();
+  const open = new Frontier({ ...from, f: 0 }), came = new Map(), g = new Map([[fromKey, 0]]), closed = new Set();
   const heuristic = p => Math.hypot(p.gx - to.gx, p.gy - to.gy);
   let found = false, expanded = 0;
   while (open.length && expanded++ < MAX_EXPANSIONS * (8 / CELL) ** 2) {
-    let best = 0;
-    for (let i = 1; i < open.length; i++) if (open[i].f < open[best].f) best = i;
-    const cur = open.splice(best, 1)[0], ck = key(cur.gx, cur.gy);
+    if (expanded % 8 === 0) yield;
+    const cur = open.pop(), ck = key(cur.gx, cur.gy);
     if (closed.has(ck)) continue;
     if (ck === goalKey) { found = true; break; }
     closed.add(ck);
@@ -115,4 +148,11 @@ function search(nav, start, goal, CELL) {
     previous = point;
   }
   return { path: sampled };
+}
+
+// Synchronous callers use the identical search. Interactive seating advances it over frames.
+export function findPath(nav, start, goal) {
+  const steps = findPathSteps(nav, start, goal);
+  let step; do { step = steps.next(); } while (!step.done);
+  return step.value;
 }

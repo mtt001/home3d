@@ -3,7 +3,7 @@
 import {smooth} from './life_story.js';
 import {downwardGaze} from './life_feed_gaze.js';
 
-const X=15,TILT=-.5;
+
 // Two scrolls in every nine seconds, reading in between.
 export function browsing(t){
   const b=t%9,swipe=(from)=>({on:smooth((b-from)/.55)*smooth((from+1.75-b)/.55),up:smooth((b-from-.55)/.6)});
@@ -24,7 +24,7 @@ function picture(T){
 }
 export function makePad(T,left,box){
   const pad=new T.Group();pad.name='life-pad';left.add(pad);
-  pad.position.x=X;pad.rotation.x=TILT;
+
   box(pad,0x9aa0a6,0,0,0,28,21.5,.6);
   box(pad,0x111418,0,0,.32,27.4,20.9,.1);
   const map=picture(T);
