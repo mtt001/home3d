@@ -653,7 +653,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const FOOT_ARM = 0.53;   // ankle to the outsole toe spring (model units)
   // Standing, knees are only just soft (about 6 deg): the pelvis may sit this far above the clip's slouched
   // idle. The allowance fades out with the walk.
-  const STANCE_WIDTH = .8;  // 24.6 cm at rest, just outside the hips.
+  const STANCE_WIDTH = .94;  // of the idle clip's 31 cm; narrower lets the feet come too close in a turn (home3d_motion_pivot)
   const IDLE_SOFT = 0.998, SEAT_SOFT = 0.985, STAND_RAISE = 1.8, TALL_TIME = 0.6;
   let tall = 1;   // 0 while getting out of a seat, then eases back to standing tall
   const ANKLE_CM = 4.72;       // the ankle joint over the floor the shoe stands on
@@ -921,7 +921,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (reset) {
       for (const l of leg) {
         l.plant.copy(l.clip); l.plantYaw = facing;
-        if (!moving) l.plant.set(l.restX*STANCE_WIDTH,0,footZ).applyMatrix4(model.matrixWorld);
+        if (!moving) l.plant.addScaledVector(vSide, -l.restX * unit * (1 - STANCE_WIDTH));
         l.lastPhase = l.swing = -1;
         l.roll = l.stepLift = l.pivotLift = 0;
       }
@@ -984,7 +984,6 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         if (l.swing >= 0) {
           // Coming out of a scene the shoe is well clear of the floor before it travels.
           const trim = scene ? .12 : 0;
-          if(l.pivot)vOrigin.addScaledVector(vSide,l.restX*unit*(1-STANCE_WIDTH));
           let s = pivot?.swing?.(l, vOrigin, dt, trim);
           if (s == null) {
             l.swing += dt / (settle && level > .05 ? .25 : STEP_TIME);
@@ -1551,7 +1550,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     rotate(parts.abdomen, Y, (0.095+.035*brisk) * legL * gain);
     rotate(parts.torso, Y, 0.05 * legL * gain);
     // The pelvis shifts over the stance leg (walking) and over the resting leg (standing), a couple of cm.
-    if (bodyBone) bodyBone.position.x += (flat ? .06 + (freeWalk ? .04*Number(figureIdle) : 0) : .04) * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .13 * ease.side * loose : 0)) * idle * (tread ? 0 : 1);
+    if (bodyBone) bodyBone.position.x += (flat ? .06 + (freeWalk ? .04*Number(figureIdle) : 0) : .04) * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .11 * ease.side * loose : 0)) * idle * (tread ? 0 : 1);
     rotate(parts.abdomen, Z, -(flat ? .009 : .037) * sway * gain + 0.016 * shift * idle);
     rotate(parts.torso, Z, -(flat ? .004 : .012) * sway * gain + 0.014 * shift * idle);
     rotate(parts.abdomen, X, 0.12 * stairs * walk + 0.012 * breath * idle + .085*drive + .034*brisk*level + (flat ? .06 * level * (1 - downhill(slope?.g ?? 0)) - .085 * downhill(slope?.g ?? 0) * level + .03 * level * clampNumber(((slope?.g ?? 0) - .25) / .2, 0, 1) : 0));
