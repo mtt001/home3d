@@ -303,7 +303,10 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   lidTurn=p.clock>10||fetch&&s>.6;
   letRight=early?1-ease(s/1.5):1;
   letLeft=fetch?1-ease((s-1)/.45):1;
-  offK=lidOff(p.clock)*(fetch?1-ease(s/1.1):1);
+  // Approach the lid only as he faces the counter. Otherwise a hand can
+  // reach behind his shoulder when switching directly from another task.
+  const facing=ease(Math.cos(counterYaw-pose.yaw));
+  offK=lidOff(p.clock)*(fetch?1-ease(s/1.1):1)*facing;
   backK=lidBack(p.clock)*(early&&p.clock>=LID_HOME?1-ease(s/.6):1);
   if(fetch)backK=Math.max(backK*(1-ease(s/.6)),ease((s-.6)/.8)*ease((2.6-s)/.6));
   const restYaw=(pose.kettleAnchor?.angle||0)-(pose.anchor.angle||0);

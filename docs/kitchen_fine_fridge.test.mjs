@@ -32,7 +32,12 @@ for(const id of ['bowls','brew'])test(id+' sleeve and arm surfaces clear the fri
     if(idx.length)meshes.push({mesh,idx});
   });
   assert.ok(meshes.some(o=>o.mesh===hands.mesh));
-  let depth=-Infinity,when,part;
+  const outfit=avatar.root.getObjectByName('outfit-baked');
+  const soles=outfit.userData.parts.filter(q=>q.name.startsWith('outfit-sneaker-sole-'));
+  assert.equal(soles.length,2);
+  const palms=['PalmL','PalmR'].map(n=>avatar.root.getObjectByName(n));
+  const previous=palms.map(()=>new T.Vector3());
+  let depth=-Infinity,when,part,handStep=0,air=-Infinity;
   for(let i=0;i<=p.lasts*60;i++){
     const time=i/60;
     const life={...p,choreography:true,t:time,weight:Math.min(1,time*1.6)};
@@ -40,6 +45,17 @@ for(const id of ['bowls','brew'])test(id+' sleeve and arm surfaces clear the fri
       life});
     hands.update(life,1/60,i===0);
     avatar.root.updateMatrixWorld(true);
+    let low=Infinity;
+    for(const sole of soles)for(let j=0;j<sole.vertexCount;j++){
+      outfit.getVertexPosition(sole.vertexStart+j,v).applyMatrix4(outfit.matrixWorld);
+      low=Math.min(low,v.y);
+    }
+    air=Math.max(air,low);
+    for(let j=0;j<2;j++){
+      palms[j].getWorldPosition(v);
+      if(i)handStep=Math.max(handStep,v.distanceTo(previous[j]));
+      previous[j].copy(v);
+    }
     for(const {mesh,idx} of meshes)for(const j of idx){
       mesh.getVertexPosition(j,v).applyMatrix4(mesh.matrixWorld);
       const x=v.x+cx-f.x,z=v.z+cy-f.y;
@@ -47,6 +63,8 @@ for(const id of ['bowls','brew'])test(id+' sleeve and arm surfaces clear the fri
       if(d>depth){depth=d;when=time;part=mesh.name;}
     }
   }
-  t.diagnostic(JSON.stringify({depth,when,part}));
+  t.diagnostic(JSON.stringify({depth,when,part,handStep,air}));
   assert.ok(Number.isFinite(depth)&&depth<=.5,'arm penetrates fridge by '+depth+' cm at '+when);
+  assert.ok(air<.001,'both shoes off floor');
+  assert.ok(handStep<=8,'palm discontinuity');
 });
