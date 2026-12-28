@@ -188,7 +188,7 @@ export function createCarry(ctx){
     lowerAsked=true;standAsked=false;stepped=false;
     if(['getdown','come','walk','face'].includes(phase))finish('cancel','取消了');
     else if(phase==='kneel'){from={k:gesture.bend};set('abort');}
-    else if(phase==='rise'){from={x:dog.x,z:dog.z,k:dog.k,bend:gesture.bend};set('lower');lowerAsked=false;}
+    else if(phase==='rise'){from={x:dog.x,z:dog.z,x0:dog.x,z0:dog.z,k:dog.k,bend:gesture.bend};set('lower');lowerAsked=false;}
     return null;
   }
   function sit(){
@@ -335,6 +335,8 @@ export function createCarry(ctx){
     }else if(phase==='lower'){
       const u=age/LOWER;
       const progress=ramp(u);
+      // Half lifted she is not in front of him yet: she gets there on the way down, not when he lets go.
+      from.x=lerp(from.x0??front.x,front.x,progress);from.z=lerp(from.z0??front.y,front.y,progress);
       bend=lerp(from.bend??0,1,progress);hands=1;k=(from.k??1)*(1-progress);state=u<.72?'down':'stand';
       dog.pitch=-.3*Math.sin(Math.PI*Math.max(0,Math.min(1,(u-.25)/.75)));
       if(u>=1){dog.y=0;dog.pitch=0;dog.x=front.x;dog.z=front.y;set('release');}
