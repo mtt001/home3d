@@ -1335,7 +1335,9 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   function sit(weight, seatTop, floorY, clock = 0, legs = true, ease = null, own = null, local = false) {
     const w = clampNumber(weight, 0, 1);
     if (!ready || !legAxesReady || !bodyBone || w <= 0.001) return false;
-    saveRest(); sitSaved = true;
+    // The gait pass may already have saved and changed these joints.
+    // Keep its original rest pose for the next frame's restore.
+    if(!touched)saveRest(); sitSaved = true;
     const planted = sitLast === 1 && w === 1;
     const down = hasStood && w >= sitLast; sitLast = w;
     if(local)refreshLegControls();
@@ -3030,7 +3032,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     easeSeatFeet(true,playback>1||!wasVisible||!!life&&!seated,smoothDt,poseName==='walk'&&activeAction===actions.walk);
     // Carry the last drawn wrist, elbow pole and hand turn through a chore change.
     playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 &&
-      !!life && (life.id==='read'||life.id==='pad'||life.id==='takein'||life.id==='laundry'));
+      (!!seated||sitT>0||!!life && (life.id==='read'||life.id==='pad'||life.id==='takein'||life.id==='laundry')));
 
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a

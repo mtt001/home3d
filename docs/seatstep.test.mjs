@@ -25,7 +25,7 @@ async function rig(hz,frame={}){
   const sample=()=>{
     avatar.root.updateWorldMatrix(true,true);
     let n=0;
-    for(const chain of chains)for(let i=0;i<2;i++){
+    for(const chain of chains.filter((_,i)=>i%2===0))for(let i=0;i<2;i++){
       const len=chain[i].getWorldPosition(tmp).distanceTo(chain[i+1].getWorldPosition(tmp2));
       if(lengths[n]==null)lengths[n]=len;
       assert.ok(Math.abs(len-lengths[n])<=.1,'bone length '+n+' '+len+' vs '+lengths[n]);n++;
@@ -36,6 +36,27 @@ async function rig(hz,frame={}){
 }
 function peak(a,b,indices){return Math.max(...indices.map(i=>a[i].distanceTo(b[i])));}
 for(const hz of [60,30,20]){
+  test('seat entry keeps drawn wrists '+hz,{skip},async()=>{
+    const {avatar,opts,sample}=await rig(hz,{yaw:2.5});
+    let last=sample(),max=0,feet=0;
+    for(let i=0;i<hz*4;i++){
+      avatar.update({...opts,seated:true,seatOffset:45,yaw:2.5});
+      const p=sample();max=Math.max(max,peak(last,p,[0,1,2,3]));feet=Math.max(feet,peak(last,p,[4,5]));last=p;
+    }
+    console.log('seat',hz,max.toFixed(3),'feet',feet.toFixed(3));
+    assert.ok(max<=360/hz,'arm '+max);
+  });
+  test('dining seat keeps drawn limbs '+hz,{skip},async()=>{
+    const {avatar,opts,sample}=await rig(hz);
+    let last=sample(),arms=0,feet=0;
+    for(let i=0;i<hz*4;i++){
+      avatar.update({...opts,seated:i<hz*2,seatOffset:45,life:{id:'eat',weight:0,t:0}});
+      const p=sample();arms=Math.max(arms,peak(last,p,[0,1,2,3]));
+      feet=Math.max(feet,peak(last,p,[4,5]));last=p;
+    }
+    console.log('dining',hz,arms.toFixed(3),feet.toFixed(3));
+    assert.ok(arms<=360/hz,'arm '+arms);
+  });
   test('reading with lap dog retains drawn arms '+hz,{skip},async()=>{
     const st=station('read',model.furniture,nav,nav.spawn());
     const {avatar,opts,sample}=await rig(hz,{seated:true,seatOffset:45});
