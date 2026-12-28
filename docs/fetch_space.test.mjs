@@ -103,7 +103,7 @@ test('a viewless start retries at most twice a second and reset discards the old
 test('first person and exit both clear the fetch take and restore the lens',()=>{
   const src=readFileSync(new URL('./fpv.js',import.meta.url),'utf8');
   assert.match(src,/resetFetchCamera\(\); \/\/ First person owns the lens/);
-  assert.match(src,/function resetFetchCamera\(\)\{fetchCamera\?\.reset\(camera\);filmingFetch=false;/);
+  assert.match(src,/function resetFetchCamera\(\)\{fetchCamera\?\.reset\(camera\);filmingFetch=fetchHeld=false;/);
 });
 
 test('the fetch lens restores its original field of view on reset',()=>{

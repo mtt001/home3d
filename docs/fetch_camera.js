@@ -91,6 +91,8 @@ export function createFetchCamera(){
       active=false;turnSpeed=0;seen=0;setup=placed=null;retry=refresh=extraFov=0;
       if(baseFov!==null&&lens){lens.fov=baseFov;baseFov=null;lens.updateProjectionMatrix();}
     },
+    /** Start again from the lens as it stands now, for the same composed view. */
+    resume(){active=false;placed=null;},
     // The take is over: true on the first frame only. A widened lens narrows
     // again at the rate it widened, unless the caller cuts and resets it.
     release(lens,dt){

@@ -385,8 +385,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   let hung=false;   // only while life mode films: other views keep the tree and the door papers as they are
   const viewRoots=()=>!cameraRoots?scene.children:hung?[...cameraRoots(),...scene.children.filter(o=>lifeCam.HANGING.includes(o.name))]:cameraRoots();
   const lensGuard=createLensGuard(THREE,camera,viewRoots);
-  let fetchCamera=null, filmingFetch=false;
-  function resetFetchCamera(){fetchCamera?.reset(camera);filmingFetch=false;}
+  let fetchCamera=null, filmingFetch=false, fetchHeld=false;
+  function resetFetchCamera(){fetchCamera?.reset(camera);filmingFetch=fetchHeld=false;}
   const seenDogs=[], dogMarks=[0,1].map(()=>({x:0,y:0,z:0,heading:0}));
   // The dogs in scene coordinates, reused every frame.
   function markDogs(dogs){
@@ -1692,14 +1692,21 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         lensEye.copy(held.eye);lensAim.copy(held.aim);
         targets=undefined;family.reset();
       }else operator?.reset();
-      // A fetch has one establishing view through the release. The viewer owns
-      // the lens as soon as they steer it; never reassert the shot over them.
+      // A fetch has one establishing view through the release. A view the viewer
+      // already holds is left alone; a hand laid on the running take turns round it.
       const fetchFrame=playActor?.fetchFrame;
       let fetchOver=false;
-      if(fetchFrame&&picked==='auto'&&smartCamera&&!steering&&!hold&&!petView&&!filming&&operator){
+      if(fetchFrame&&picked==='auto'&&smartCamera&&(filmingFetch||!steering&&!hold)&&!petView&&!filming&&operator){
+        // ⟲: the lens goes back to the take from where the hand left it.
+        if(fetchHeld&&!steering&&!hold){fetchHeld=false;fetchCamera.resume();}
         filmingFetch=fetchCamera.film(dt,fetchFrame,operator,avatarPosition,bodyYaw,cx,cy,camera,shownAim,lensEye,lensAim);
+        if(filmingFetch&&(steering||hold)){
+          fetchHeld=true;
+          const held=OrbitGeometry.orbitShot?.({eye:lensEye,aim:lensAim},orbit.state,lensRoom);
+          if(held){lensEye.copy(held.eye);lensAim.copy(held.aim);}
+        }
         if(filmingFetch){family.reset();targets=undefined;if(fetchCamera.cut&&!reducedMotion.matches)softCut();}else resetFetchCamera();
-      }else if(fetchCamera){fetchOver=fetchCamera.release(camera,dt);filmingFetch=false;}
+      }else if(fetchCamera){fetchOver=fetchCamera.release(camera,dt);filmingFetch=fetchHeld=false;}
       // Two-finger pan slides the camera sideways / up without turning it.
       const {panX=0,panY=0}=orbit.state;
       if(panX||panY){
@@ -1721,7 +1728,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(filming)lensState.cut=true;   // already smooth: the glide only keeps track, to take over from here
       // The game is over: glide home through open air, or cut once. A glide
       // through a wall or past his collar fills the picture with it.
-      const returnCut=fetchOver&&!filming&&!steering&&!hold&&picked==='auto'&&!!operator&&
+      const returnCut=fetchOver&&!filming&&picked==='auto'&&!!operator&&
         !fetchCamera.openWay(operator,camera.position,lensEye,avatarPosition);
       if(returnCut){lensState.cut=true;fetchCamera.reset(camera);if(!reducedMotion.matches)softCut();}
       // Start a new boom on standing up. The shot blend and final speed
