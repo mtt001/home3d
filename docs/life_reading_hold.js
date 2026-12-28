@@ -19,7 +19,7 @@ export function readingHold(T, root, frame, isBook) {
     // When the dog is on his lap, lift the whole spread above its back.
     const lap = isBook ? smooth(pose.readerLap ?? 0) : 0;
     const lift = page?.lift ?? 0;
-    frame.position.set(isBook ? 3 * (page?.touch ?? 0) : 0, isBook ? 81 + 4 * lap + 1.5 * lift : 96 + 1.5 * lift - root.position.y,
+    frame.position.set(isBook ? 3 * (page?.touch ?? 0) : 0, (isBook ? 81 : 72) + (isBook ? 4 : 0) * lap + 1.5 * lift,
       (isBook ? -30 : -24) - (isBook ? 1 : 3) * lap);
     rotation.setFromAxisAngle(axis, -1.02 + .05 * lift);
     frame.quaternion.copy(rotation);
@@ -32,18 +32,20 @@ export function readingHold(T, root, frame, isBook) {
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
       // The wrist is outside the rim; the fingers curl around its back.
-      point.set(side * (width / 2 + (isBook ? 1 : 4)), isBook ? -9 : -5, isBook ? -7.2 : -5.5);
+      point.set(side * (width / 2 + 1), isBook ? -9 : -5, isBook ? -7.2 : -5.5);
       frame.localToWorld(point);
       targets[i].copy(point);
       hands[i].multiplyQuaternions(rotation, basis[i]);
     }
     if (!isBook) {
       const { touch, slide } = browsing(pose.t);
-      hold.touch = touch;
-      goal.set(5.64, -18 + 6 * slide, 3.1);
+      hold.touch = touch; hold.slide=slide;
+      // The index approaches the glass from its lower edge. The other fingers
+      // remain curled; the left hand continues to carry the tablet.
+      goal.set(21, -10 + 6 * slide, -8);
       frame.localToWorld(goal);
       targets[1].lerp(goal, touch);
-      hands[1].slerp(rotation, touch);
+
     } else hold.touch = 0;
     return hands;
   };
@@ -64,11 +66,11 @@ export function readingHold(T, root, frame, isBook) {
       // Undo the index's share of the ordinary grip as it straightens.
       for (let j = 0; j < 3; j++) if (chain?.[j])
         arms.turn(chain[j], turn.setFromAxisAngle(fingerAxis, 2.5 * .64 * .9 * [.36, .4, .24][j] * weight * touch));
-      if(isBook&&chain?.[0]&&chain[2]){
+      if(chain?.[0]&&chain[2]){
         chain[0].getWorldPosition(tip);
         chain[2].getWorldPosition(fingerAxis).sub(tip).normalize();
         if(isBook&&pageContact)goal.copy(pageContact);
-        else frame.localToWorld(goal.set(8,-10,2.2));
+        else frame.localToWorld(goal.set(8,-10+6*hold.slide,.4));
         goal.sub(tip).normalize();
         arms.turn(chain[0],turn.setFromUnitVectors(fingerAxis,goal),weight*touch);
       }

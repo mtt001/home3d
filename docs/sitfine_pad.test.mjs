@@ -16,6 +16,11 @@ test('tablet is supported at its left edge and index reaches the glass during sc
     const left=pad.worldToLocal(bone('fseg-l-0-c').getWorldPosition(v()));
     assert.ok(Math.abs(left.x)<15&&Math.abs(left.z)<5,'left grip '+left.toArray());
     if(browsing(t).touch>.99){
+      for(const name of ['palmr',...Array.from({length:4},(_,f)=>'fseg-r-'+f+'-c')]){
+        const p=pad.worldToLocal(bone(name).getWorldPosition(v()));
+        if(Math.abs(p.x)<14&&Math.abs(p.y)<10)
+          assert.ok(p.z<.4,'hand through glass '+name+' '+p.toArray());
+      }
       const c=bone('fseg-r-0-c').getWorldPosition(v()),b=bone('fseg-r-0-b').getWorldPosition(v());
       const tip=pad.worldToLocal(c.addScaledVector(c.clone().sub(b).normalize(),2));
       assert.ok(Math.abs(tip.z-.4)<1.5,'index glass '+tip.toArray());
