@@ -6,17 +6,20 @@ const key = (x, y) => `${x},${y}`;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 // A binary heap keeps selecting the next A* cell logarithmic even when a
-// blocked seat requires searching most of the room.
+// blocked seat requires searching most of the room. Of equal cells the oldest goes first,
+// as in the plain list before it: another tie gives another way round, and the guide dog stalled on it.
+const before = (a, b) => a.f < b.f || a.f === b.f && a.order < b.order;
 class Frontier {
-  constructor(first) { this.items = [first]; }
+  constructor(first) { first.order = 0; this.items = [first]; this.count = 1; }
   get length() { return this.items.length; }
   push(p) {
     const a = this.items;
     let i = a.length;
+    p.order = this.count++;
     a.push(p);
     while (i) {
       const parent = (i - 1) >> 1;
-      if (a[parent].f <= p.f) break;
+      if (before(a[parent], p)) break;
       a[i] = a[parent]; i = parent;
     }
     a[i] = p;
@@ -27,8 +30,8 @@ class Frontier {
     let i = 0;
     while (i * 2 + 1 < a.length) {
       let child = i * 2 + 1;
-      if (child + 1 < a.length && a[child + 1].f < a[child].f) child++;
-      if (last.f <= a[child].f) break;
+      if (child + 1 < a.length && before(a[child + 1], a[child])) child++;
+      if (before(last, a[child])) break;
       a[i] = a[child]; i = child;
     }
     a[i] = last;
