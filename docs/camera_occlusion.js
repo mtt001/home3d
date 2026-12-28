@@ -23,6 +23,10 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
   // A held film shot decides once what to look through, so nothing flickers as he sways.
   let latch=null, last=null;
   const spot=new T.Vector3();
+  const bounds=new T.Box3();
+  const inUse=(o,using)=>{if (using) for (let p=o;p;p=p.parent) if (p.userData?.id===using) return true;return false;};
+  // A worktop well under the lens cannot block it: faded, his tools hung in the air over the cabinet.
+  const under=o=>o.geometry?.attributes?.position&&bounds.setFromObject(o).max.y<camera.position.y-40;
   function release(mesh,entry) {
     if (mesh.material===entry.temp) mesh.material=entry.original;
     for (const [copy] of entry.pairs) copy.dispose();
@@ -56,7 +60,7 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
       // tint at one metre. The nearest hit wins across body and hand rays.
       function mark(o,d) {
         // What he is using stays solid.
-        if (using) for (let p=o;p;p=p.parent) if (p.userData?.id===using) return;
+        if (inUse(o,using)) return;
         const u=Math.max(0,Math.min(1,(d-32)/68));
         const opacity=demonstrating ? .035+.215*u*u*(3-2*u) : instant ? .16 : .25;
         const limit=film&&o.userData.h!==undefined ? CLEAR : opacity;   // a wall across the picture leaves no grey
@@ -106,7 +110,7 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
           });
         }
       }
-      if (lens) for (const mesh of lens()) if (visible(mesh))
+      if (lens) for (const mesh of lens()) if (visible(mesh)&&!(inUse(mesh,using)&&under(mesh)))
         blocked.set(mesh,film&&(mesh.userData.h!==undefined||film.broad?.has(mesh))?CLEAR:.08);
     }
     for (const [mesh,entry] of faded) if (mesh.material!==entry.temp) release(mesh,entry);
