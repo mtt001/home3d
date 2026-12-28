@@ -1900,15 +1900,52 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let neckEase;
   const sides=['left','right'],ankleRest={left:new THREE.Vector3(),right:new THREE.Vector3()};
   const corrected={left:null,right:null};
+  const seatFeet=sides.map(()=>({p:new THREE.Vector3(),q:new THREE.Quaternion(),local:new THREE.Quaternion()}));
+  let seatFeetReady=false,seatFeetContinuing=false,seatFeetRestore=false;
+  const footGoal=new THREE.Vector3(),footQ=new THREE.Quaternion(),footParent=new THREE.Quaternion();
+  const seatRoot=new THREE.Vector3();
   // Feet on the stairs: cm/s a foot may be moved off the walk clip, how high it still counts as down, how far it may be held.
   const STAIR_FOOT_RATE=200,STAIR_STEP_RATE=500,STAIR_PLANTED=1.5,STAIR_REACH=14;
   let stairBase=0;
   const stairWant=new THREE.Vector3();
   const stairFeet={left:{offset:new THREE.Vector3(),last:new THREE.Vector3(),live:false,hold:null},right:{offset:new THREE.Vector3(),last:new THREE.Vector3(),live:false,hold:null}};
   function releaseAnkles(){
+    if(seatFeetRestore){
+      sides.forEach((side,i)=>footBone(side)?.quaternion.copy(seatFeet[i].local));
+      seatFeetRestore=false;
+    }
     for(const side of sides)if(corrected[side]){
       corrected[side].position.copy(ankleRest[side]);corrected[side]=null;
     }
+  }
+  // A quick sit/stand reversal can replace the drawn ankle pose even when
+  // the root barely moves. Bound the world-space feet before re-solving legs.
+  function easeSeatFeet(active,reset,dt){
+    const feet=sides.map(footBone);
+    reset ||= seatFeetReady&&root.position.distanceTo(seatRoot)>90;
+    seatRoot.copy(root.position);
+    if(feet.some(f=>!f)||reset){seatFeetReady=false;seatFeetContinuing=false;}
+    if(feet.some(f=>!f))return;
+    let changed=false;
+    if(seatFeetReady&&(active||seatFeetContinuing)){
+      const goals=feet.map(f=>({p:f.getWorldPosition(new THREE.Vector3()),q:f.getWorldQuaternion(new THREE.Quaternion())}));
+      changed=goals.some((g,i)=>g.p.distanceTo(seatFeet[i].p)>5||g.q.angleTo(seatFeet[i].q)>.1);
+      if(changed){
+        feet.forEach((f,i)=>{
+          const g=goals[i],old=seatFeet[i];
+          corrected[sides[i]]=f;ankleRest[sides[i]].copy(f.position);old.local.copy(f.quaternion);
+          footGoal.copy(g.p).sub(old.p).clampLength(0,5).add(old.p);
+          const angle=old.q.angleTo(g.q);
+          footQ.copy(old.q).slerp(g.q,angle>0?Math.min(1,.1/angle):1);
+          f.position.copy(f.parent.worldToLocal(footGoal));
+          f.quaternion.copy(f.parent.getWorldQuaternion(footParent)).invert().multiply(footQ);
+          f.updateWorldMatrix(true,true);
+        });
+        seatFeetRestore=true;gait?.reachLockedFeet(dt,true);
+      }
+    }
+    feet.forEach((f,i)=>{f.getWorldPosition(seatFeet[i].p);f.getWorldQuaternion(seatFeet[i].q);});
+    seatFeetReady=true;seatFeetContinuing=changed;
   }
   // Sitting down and standing up ease over SIT_TIME seconds: the hips, the clip crossfade, the leg and hand
   // poses and the slide from where he stood onto the seat all follow the same eased 0..1 weight.
@@ -2906,6 +2943,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if(stepFacing)soleHeight([footBone('left'),footBone('right')]);
     lockSoles([footBone('left'),footBone('right')],stepFacing&&wasVisible&&displacement<90);
     gait?.reachLockedFeet(smoothDt,stepFacing&&wasVisible&&displacement<90);
+    easeSeatFeet(!!seated||sitE>0.001,!wasVisible||walkingNow||stepFacing,smoothDt);
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.

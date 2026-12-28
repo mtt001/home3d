@@ -47,7 +47,7 @@ const lift=(r,y)=>{r.position.y=y;(r.userData??={}).aloft=y;};
 export function createCarry(ctx){
   const T=ctx.T,{fpv,cx,cy}=ctx;
   let phase='idle',age=0,clock=0,id='狗-1',token=null,other=null,ticket=null,halt=null,goal=null,spot=null,yaw=0,asked=false;
-  let lap=0,shove=0,slope=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,broke=-Infinity,drawn=0,lowerAsked=false,stepped=false;
+  let lap=0,shove=0,slope=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,broke=-Infinity,drawn=0,lowerAsked=false,standAsked=false,stepped=false;
   const L=new T.Vector3(),R=new T.Vector3(),cl=new T.Vector3(),cr=new T.Vector3(),tmp=new T.Vector3(),mid=new T.Vector3(),sr=new T.Vector3(),sl=new T.Vector3();
   const filteredL=new T.Vector3(),filteredR=new T.Vector3(),delta=new T.Vector3();
   let handsPlanted=false;
@@ -185,7 +185,7 @@ export function createCarry(ctx){
   function down(){
     // A new command has just broken the pickup off (「放下」 while he lifts): that is done already.
     if(phase==='idle')return clock-broke<1?null:'沒有抱著狗狗';
-    lowerAsked=true;stepped=false;
+    lowerAsked=true;standAsked=false;stepped=false;
     if(['getdown','come','walk','face'].includes(phase))finish('cancel','取消了');
     else if(phase==='kneel'){from={k:gesture.bend};set('abort');}
     return null;
@@ -198,6 +198,9 @@ export function createCarry(ctx){
   }
   function stand(){
     if(!['lap','toSofa','standing'].includes(phase))return false;
+    // Let the seated pose settle before reversing it. Otherwise the first
+    // seated frame can release the chair before either shoe has planted.
+    if(phase==='lap'&&lap<1){standAsked=true;lowerAsked=false;return true;}
     fpv.releaseOwner?.();
     if(phase!=='standing')set('standing');
     lowerAsked=false;
@@ -233,7 +236,7 @@ export function createCarry(ctx){
       b().playEnd(token);
     }
     if(other&&b())b().playEnd(other.token);
-    token=other=null;phase='idle';lowerAsked=false;gesture.reaches.length=0;
+    token=other=null;phase='idle';lowerAsked=false;standAsked=false;gesture.reaches.length=0;
     fpv.setPlayActor(null);
     const t=ticket;ticket=null;
     if(t&&t.state!=='done'){if(state==='cancel')t.cancel?.(reason);else t.done?.();}
@@ -338,7 +341,9 @@ export function createCarry(ctx){
       bend=1-ramp(age/UP);hands=1-ramp(age/(UP*.6));
       if(age>=UP)return finish('idle');
     }
-    if(lowerAsked&&phase==='lap'){fpv.releaseOwner();set('standing');}
+    if(phase==='lap'&&lap>=1&&(lowerAsked||standAsked)){
+      standAsked=false;fpv.releaseOwner();set('standing');
+    }
     else if(lowerAsked&&phase==='toSofa'){(fpv.releaseOwner??fpv.stopOwner).call(fpv);set('held');}
     else if(lowerAsked&&phase==='held'&&!fpv.seated){
       // Only where the floor in front of him is free; else turn until it is.
