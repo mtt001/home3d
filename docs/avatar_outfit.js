@@ -538,7 +538,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     // hem. Keep the matching centre seam entirely on the torso bone.
     const u=(i-7)/5, a0=u*u*(3-2*u);
     const a1=.23*(1-crotch);
-    point.set(x+(point.x-x)*u,
+    point.set(x+(point.x-x)*u-side*[0,.032,.058,.063][i-8]*inside,
       y-drop-.078*inside+(point.y-y+drop+.078*inside)*u-.042*Math.sin(Math.PI*u),
       z+(point.z-z)*u);
     return (1-a1)*(1-a0);

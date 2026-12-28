@@ -102,3 +102,21 @@ test('standing settles onto one leg with knees above the shoes',{skip},async t=>
   t.diagnostic(JSON.stringify({offset,stance,shift}));
   assert.ok(stance<26 && offset<3.5 && shift>4.9 && shift<7);
 });
+
+test('front view of free standing: narrow inseam, soft knee and a lifted support hip',{skip},async t=>{
+  const {avatar,bone,THREE:T}=await load(),m=avatar.root.getObjectByName('outfit-baked');
+  avatar.hide();
+  const at=n=>bone(n).getWorldPosition(new T.Vector3());
+  for(let i=0;i<270;i++)avatar.update({visible:true,x:0,z:0,yaw:0,freeWalk:true,time:i/30,dt:1/30});
+  avatar.root.updateMatrixWorld(true);
+  const gap=r=>['l','r'].reduce((sum,s)=>{
+    const start=m.userData.parts.find(p=>p.name.endsWith('continuous-trouser-'+s)).vertexStart;
+    return sum+Math.min(...Array.from({length:18},(_,j)=>(s==='l'?-1:1)*m.getVertexPosition(start+r*18+j,new T.Vector3()).applyMatrix4(m.matrixWorld).x));
+  },0);
+  const thighs=[8,9,10,11].map(gap),knee=gap(14),span=at('footr').x-at('footl').x;
+  const lift=Math.abs(at('upperlegl').y-at('upperlegr').y);
+  const toes=['footl','footr'].map(n=>{const e=bone(n).matrixWorld.elements;return Math.abs(Math.atan2(e[4],-e[6])*180/Math.PI)});
+  t.diagnostic(JSON.stringify({thighs,knee,span,lift,toes}));
+  assert.ok(thighs.every(x=>x>=0&&x<=3)&&knee>=4&&knee<=8);
+  assert.ok(span>=14&&span<=18&&lift>=1.5&&lift<=2.5&&toes.every(x=>x>=6&&x<=10));
+});
