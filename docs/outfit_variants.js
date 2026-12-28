@@ -95,11 +95,12 @@ export function makeWardrobe(root){
     return {centre,radius};
   }
   // Draw ring r in or out to `radius`, round its own centre or (for a hem) round another ring's.
-  function resize(s,r,radius,centre){
-    const own=ring(s,r),a=touch(s,'position'),k0=radius/own.radius;
+  function resize(s,r,radius,centre,round=false){
+    const own=ring(s,r),a=touch(s,'position'),p=s.data.position,c=own.centre;
     for(let j=0;j<SIDES;j++){
-      const i=r*SIDES+j;
-      for(let k=0;k<3;k++)a[3*(s.from+i)+k]=(centre??own.centre)[k]+(s.data.position[3*i+k]-own.centre[k])*k0;
+      const i=3*(r*SIDES+j);
+      const scale=radius/(round?Math.hypot(p[i]-c[0],p[i+1]-c[1],p[i+2]-c[2]):own.radius);
+      for(let k=0;k<3;k++)a[3*s.from+i+k]=(centre??c)[k]+(p[i+k]-c[k])*scale;
     }
   }
   // Smooth normals of the rings first..last of one part from its own triangles.
@@ -197,17 +198,8 @@ export function makeWardrobe(root){
       resize(s,16,ring(s,15).radius*.80,ring(s,15).centre);
       for(let r=16;r<30;r++){
         if(r>=17&&r<=22){
-          const radius=[.163,.167,.147,.131,.113,.10][r-17];
-          resize(s,r,radius);
           // Smooth out the fabric creases on the exposed lower leg.
-          if(r>=19){
-            const {centre}=ring(s,r),p=touch(s,'position');
-            for(let j=0;j<SIDES;j++){
-              const i=3*(s.from+r*SIDES+j);
-              const scale=radius/Math.hypot(p[i]-centre[0],p[i+1]-centre[1],p[i+2]-centre[2]);
-              for(let k=0;k<3;k++)p[i+k]=centre[k]+(p[i+k]-centre[k])*scale;
-            }
-          }
+          resize(s,r,[.163,.167,.147,.131,.113,.10][r-17],null,r>=19);
         }
         // Keep the original foot-following end rings and their shoe overlap.
         for(let j=0;j<SIDES;j++)paint(s,r*SIDES+j,skin);
