@@ -365,8 +365,10 @@ export function houseChores(T, k) {
     // Clear his cheek to the right before lowering the garment. Both hands
     // travel together while it hangs from the hanger.
     const clearFace = ramp(t, 1.46, 1.88) * (1 - ramp(t, 2.35, 2.98));
-    goal.x += 26 * clearFace;
-    if (first) spot3.x += 26 * clearFace;
+    if (first) {
+      goal.x += 26 * clearFace;
+      spot3.x += 26 * clearFace;
+    }
     // Onto the arm.
     goal.lerp(local(to, -3, 27, 115), lay);
     const up = ramp(t, 0, 0.5), right = weight * up * (1 - ramp(t, 3.4, 4)), left = first ? weight * up : weight;
