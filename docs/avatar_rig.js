@@ -1,6 +1,6 @@
 import { dailyStance } from './owner_daily_stance.js';
 import {setKitchenActivity} from './kitchen_static.js';
-import {serveLow} from './life_brew_schedule.js';
+import {serveLow,juiceStep} from './life_brew_schedule.js';
 import {deskBreak} from './life_desk_pause.js';
 import {returnLook} from './life_watch.js';
 import { readGround, onTread, downhill } from './avatar_slope.js';
@@ -2309,6 +2309,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     lifePose?.restore();
     const leashes = Boolean(leashesInput);
     lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, playback, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes: leashesInput, holdLeash };
+    // Making juice he side-steps along the counter; his feet follow on their own.
+    const along = juiceStep(life);
+    if (along) { x += along * Math.cos(life.anchor?.angle || 0); z += along * Math.sin(life.anchor?.angle || 0); }
     // External rope renderers opt in explicitly. An omitted flag means free hands.
     const leashHeld = holdLeash ?? leashes;
     const rootYBefore = root.position.y, wasVisible = root.visible;
@@ -3081,14 +3084,14 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       if(kind&&!seatLife(kind)&&(!seatChanged||(life?.weight??0)>0)){
         seatHandover=turnHandover=0;armSettling=false;
       }
-      lifeHandover=kind==='takein'?4:kind==='read'||kind==='pad'?2.1:kind==='tv'?1.2:0;
+      lifeHandover=kind==='takein'?4:kind==='read'||kind==='pad'?2.1:kind==='tv'&&life.choreography?1.2:0;
       lastLifeKind=kind;lastLaundryLeg=laundryLeg;
     }
     const handover=seatHandover>0 || (turnHandover>0&&stepFacing) || lifeHandover>0 || armSettling;
     // Only the requested changes hand over the arms. A held prop owns its
     // contact once acquired, and all other actions retain their original pose.
     const holdingProp=!!play?.carrying || ((life?.weight??0)>0.001 && kind!=='read' && kind!=='takein' && !(kind==='pad'&&(life?.weight??0)<1) &&
-      !(kind==='tv'&&(life.t??0)<1.2));       // the remote is not in his hand before 1.34 s
+      !(kind==='tv'&&life.choreography&&(life.t??0)<1.2));       // the remote is not in his hand before 1.34 s
     armSettling=!!playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 && handover && !holdingProp);
     if(kind==='read'||kind==='pad')lifePose?.followReader?.(kind==='read'||(life?.weight??0)<1);
     seatHandover=Math.max(0,seatHandover-smoothDt);

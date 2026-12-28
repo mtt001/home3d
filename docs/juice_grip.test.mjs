@@ -36,11 +36,12 @@ function sdf(p,key){
 for(let f=0;f<=52*60;f++){
  life.t=f/60;avatar.update({...opts,life});hands.update(life,1/60,false,avatar.root.userData.juiceThumb);avatar.root.userData.juicePost?.(life);avatar.root.updateMatrixWorld(true);
 
- for(const [key,side,start,end] of [['beaker','L',1,51.2],['blender','R',18.8,40.2],['glass','R',40.2,52]]){
+ // He leaves the beaker on the worktop while he rinses the bell at the sink.
+ for(const [key,side,start,end] of [['beaker','L',5.2,31.8],['beaker','L',37,46.3],['blender','R',18.8,40.2],['glass','R',44.45,52]]){
   if(life.t<start||life.t>end)continue;
   const obj=avatar.root.getObjectByName('life-juice-'+key),inv=obj.matrixWorld.clone().invert();
-  const ramp=key==='glass'?.4:key==='beaker'?2.2:1.1;
-  const phase=life.t<start+1.1?'pickup':life.t>end-ramp?'release':'held';
+  const ramp=key==='glass'?.65:key==='beaker'?1.9:1.1;
+  const phase=life.t<start+(key==='beaker'?1.9:1.1)?'pickup':life.t>end-ramp?'release':'held';
   let nearest=Infinity,depth=0;const pad={};
   for(const [m,idx] of meshes)for(const [i,s,part] of idx)if(s===side){
    m.getVertexPosition(i,v).applyMatrix4(m.matrixWorld);q.copy(v).applyMatrix4(inv);
