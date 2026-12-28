@@ -2943,8 +2943,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if(stepFacing)soleHeight([footBone('left'),footBone('right')]);
     lockSoles([footBone('left'),footBone('right')],stepFacing&&wasVisible&&displacement<90);
     gait?.reachLockedFeet(smoothDt,stepFacing&&wasVisible&&displacement<90);
-    // Walking can start before the seated pose has fully released.
-    easeSeatFeet(!!seated||sitE>0.001,!wasVisible||stepFacing||(walkingNow&&sitE<=0.001&&!seatFeetContinuing),smoothDt);
+    // Walking can also replace a seat or turn pose abruptly. Keep the drawn
+    // feet continuous through the first walking frames and later clip changes.
+    easeSeatFeet(true,!wasVisible||stepFacing,smoothDt);
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.
