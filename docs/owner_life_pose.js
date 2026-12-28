@@ -558,7 +558,10 @@ export function lifeRig(T,root,arms,model){
       if(remote&&i)remote.thumb(arms);
       const palm=arms.sides[side].palm;
       if(palm)root.worldToLocal(palm.getWorldPosition(p.position));
-      if(!i&&prop.hold)prop.readerReach=reach;
+      if(prop.hold){
+        if(i)prop.readerRightFree=!contact||contact.hold===1;
+        else {prop.readerReach=reach;prop.readerLeftFree=!contact||contact.hold===1;}
+      }
       if(i&&prop.hold)prop.hold.follow(prop.left.position,prop.readerReach??weight);
       if(holding&&support.shift)p.position.add(support.shift);
       if(contact&&contact.hold<1){
@@ -616,8 +619,8 @@ export function lifeRig(T,root,arms,model){
     if(!palm)return;
     // The grip anchors follow the solved palms, including during pickup.
     const right=arms.sides.R.palm;
-    root.worldToLocal(palm.getWorldPosition(activeReader.left.position));
-    if(right)root.worldToLocal(right.getWorldPosition(activeReader.right.position));
+    if(activeReader.readerLeftFree)root.worldToLocal(palm.getWorldPosition(activeReader.left.position));
+    if(right&&activeReader.readerRightFree)root.worldToLocal(right.getWorldPosition(activeReader.right.position));
     if(!carry)return;
     const wrist=root.worldToLocal(palm.getWorldPosition(restAt));
     const target=activeReader.readTargets?.[0];
