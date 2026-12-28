@@ -344,9 +344,11 @@ export function dailyRig(T, root, arms, model) {
     const on = weight * smooth(beat.up * 3);
     // The upper arm hangs beside the ribs while the forearm rises to the ear.
     phonePole.set(.18, -1, -.6).applyQuaternion(root.quaternion);
+    // Only once the arm has folded: near his pocket the arm hangs along this pole and the elbow swapped sides.
+    const folded = weight * smooth((beat.up - .5) / .5);
     reach('R', from, hand, on, {
       relax: 0.6 * beat.up, tuck: 0.9 * on, elbowOut: -0.15 * (1 - beat.up),
-      palmWeight: smooth(beat.up * 1.4), bend: phonePole, bendWeight: on,
+      palmWeight: smooth(beat.up * 1.4), bend: phonePole, bendWeight: folded,
     });
     arms.grip('R', 0.60 * on, 2.0, 0, 0.7 * on);
     const palmBone = arms.sides.R.palm;
@@ -409,7 +411,8 @@ export function dailyRig(T, root, arms, model) {
     const hands=restHands();
     for (const [i,side] of ['L','R'].entries()) {
       const atRest=i?local(at,24,2,58):local(at,-13,22,58);
-      reach(side, atRest, hands[i], weight, { relax: 0 });
+      // `reach` turns a hand with his body itself, and restingHands already did.
+      arms.reachTo(root.localToWorld(atRest), side, { weight, hand: hands[i], relax: 0 });
       arms.grip(side, (i?.12:.2) * weight);
     }
     if (head) {

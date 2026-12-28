@@ -94,10 +94,10 @@ function build(T,id,extra,root,head,menu,fromBrew=false){
       cup(right,0x492813,-7,5,0,4,.3);
     }
   }else if(id==='pad'){
-    readerFrame=new T.Group();group.add(readerFrame);
+    readerFrame=new T.Group();readerFrame.name='life-reader';group.add(readerFrame);
     pad=makePad(T,readerFrame,box);
   }else if(id==='read'&&pageTurns){
-    readerFrame=new T.Group();group.add(readerFrame);
+    readerFrame=new T.Group();readerFrame.name='life-reader';group.add(readerFrame);
     book=makeBook(T,readerFrame,box);
   }else if(id==='read'){
     for(const [p,s] of [[left,1],[right,-1]]){
