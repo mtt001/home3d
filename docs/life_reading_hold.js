@@ -15,35 +15,36 @@ export function readingHold(T, root, frame, isBook) {
     const across = new T.Vector3().crossVectors(fingers, back);
     return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(across, fingers, back));
   });
-  // For a page turn the right palm faces the paper, while the supporting
-  // palms face the cover. Rotate about the finger direction, keeping the
-  // index aimed inwards as the wrist rolls over the rim.
-  const pageFingers = new T.Vector3(-.5, .8660254, 0).normalize();
-  const pageBack = new T.Vector3(0, 0, 1);
-  const pageAcross = new T.Vector3().crossVectors(pageFingers, pageBack);
-  const pageHand = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(pageAcross, pageFingers, pageBack));
+  // Roll around the fingers explicitly. Opposite palm normals make a
+  // quaternion's shortest-path choice ambiguous at half a turn.
+  const normal = new T.Vector3(0, 0, 1), along = new T.Vector3(0, 1, 0);
+  const rollHand = k => hands[1].copy(basis[1])
+    .premultiply(turn.setFromAxisAngle(normal, -Math.PI / 3 * k))
+    .multiply(turn.setFromAxisAngle(along, isBook ? Math.PI * k : 0)).premultiply(rotation);
   const hold = (pose, targets, page) => {
     // When the dog is on his lap, lift the whole spread above its back.
     const lap = isBook ? smooth(pose.readerLap ?? 0) : 0;
     const lift = page?.lift ?? 0;
-    frame.position.set(isBook ? 3 * (page?.touch ?? 0) : 0, (isBook ? 83 : 72) + (isBook ? 4 : 0) * lap + 1.5 * lift,
+    const pickup = isBook ? smooth(((pose.t ?? 0) - 1.65) / .8) * smooth(((pose.weight ?? 1) - .25) / .75) : 1;
+    frame.position.set(isBook ? 3 * (page?.touch ?? 0) : 0, (isBook ? 63 + 20 * pickup : 72) + (isBook ? 14 + 20 * (1 - pickup) : 0) * lap + 1.5 * lift,
       -24 - (isBook ? 1 : 3) * lap);
     rotation.setFromAxisAngle(axis, -1.02 + .05 * lift);
     frame.quaternion.copy(rotation);
     frame.scale.setScalar(1);
+    if (isBook) frame.visible = (pose.t ?? 0) >= 1.6 && (pose.weight ?? 1) >= .08;
     frame.updateWorldMatrix(true, false);
     root.getWorldQuaternion(rootQ);
     rotation.multiplyQuaternions(rootQ, rotation);
     const width = isBook ? 30 : 28;
-    rim.set(isBook ? -width / 2 - 3 : -width / 2 - 4, isBook ? -8 : -5, isBook ? -6.2 : -5.5);
+    rim.set(isBook ? -width / 2 - 3 : -width / 2 - 4, isBook ? -8 : -5, isBook ? -3 : -5.5);
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
       // The wrist is outside the rim; the fingers curl around its back.
-      point.set(side * (width / 2 + (isBook ? 3 : 1)), isBook ? -8 : -5, isBook ? -6.2 : 3.5);
+      point.set(side * (width / 2 + (isBook ? 3 : 1)), isBook ? -8 : -5, isBook ? -3 : 3.5);
       frame.localToWorld(point);
       targets[i].copy(point);
       hands[i].multiplyQuaternions(rotation, basis[i]);
-      if (isBook && i && page?.touch) hands[i].slerp(turn.multiplyQuaternions(rotation, pageHand), page.touch);
+      if (isBook && i && page?.touch) rollHand(page.touch);
     }
     if (!isBook) {
       const { touch, slide } = browsing(pose.t);
@@ -57,7 +58,7 @@ export function readingHold(T, root, frame, isBook) {
     } else hold.touch = 0;
     return hands;
   };
-  // While his hands come to it or leave it, it stays at the left hand and shrinks there.
+  // Keep the cover at the supporting wrist during handovers.
   hold.follow = (wrist, weight, carry = 0) => {
     if (weight >= 1 && !carry) return;
     frame.scale.setScalar(Math.max(.001, weight));
