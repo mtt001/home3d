@@ -651,9 +651,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const NOMINAL_CYCLE = 2.62;  // one walk cycle (two steps), about 92 cm
   const PELVIS_RAISE = 0.4;
   const FOOT_ARM = 0.53;   // ankle to the outsole toe spring (model units)
-  // Standing, knees are only just soft (about 6 deg): the pelvis may sit this far above the clip's slouched
-  // idle. The allowance fades out with the walk.
-  const STANCE_WIDTH = .8;  // 24.6 cm at rest, just outside the hips.
+  // Keep room for a pivot outside free standing.
+  const READY_WIDTH = .8;
   const IDLE_SOFT = 0.998, SEAT_SOFT = 0.985, STAND_RAISE = 1.8, TALL_TIME = 0.6;
   let tall = 1;   // 0 while getting out of a seat, then eases back to standing tall
   const ANKLE_CM = 4.72;       // the ankle joint over the floor the shoe stands on
@@ -758,7 +757,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
 
   // Two-bone IK for both legs towards leg[i].target. `w` blends the result over the clip's own legs; a planted
   // foot keeps its heading (`yawK` of the way) while the body turns above it.
-  function solveLegs(w, yawK, facing, local = false) {
+  function solveLegs(w, yawK, facing, local = false, rest = 0) {
     const unit = model.matrixWorld.getMaxScaleOnAxis() || 1;
     for (const l of leg) {
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
@@ -766,7 +765,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       // The skinned leg has fixed lengths; the ankle target is clamped to them.
       const upper = l.thighLen * unit, fore = l.shinLen * unit;
       l.oldThigh.copy(l.thigh.quaternion); l.oldShin.copy(l.shin.quaternion);
-      poleW.copy(vForward).addScaledVector(vSide, kneeOut * l.sign);
+      poleW.copy(vForward).addScaledVector(vSide, kneeOut * l.sign + (rest ? rest*.085*vTmp.copy(l.target).sub(hipW).dot(vSide) : 0));
       solveTwoBone(hipW, upper, fore, l.target, poleW, solved, 0.9995);
       kneeW.set(solved.elbow.x, solved.elbow.y, solved.elbow.z); ankleW.set(solved.wrist.x, solved.wrist.y, solved.wrist.z);
       // aimAxis works in vTmp, so the target directions live in their own vector.
@@ -783,6 +782,11 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       l.foot.position.copy(l.foot.parent.worldToLocal(vTmp.copy(ankleW)));
       if (yawK > 0) rotate(l.foot, Y, (l.plantYaw - facing) * yawK);
       if (l.turn) rotate(l.foot, Y, l.turn);
+      if (rest) {
+        l.foot.updateWorldMatrix(true,false);
+        vDir.setFromMatrixColumn(l.foot.matrixWorld,1);
+        rotate(l.foot,Y,rest*(l.plantYaw-facing+l.sign*.14-Math.atan2(vDir.dot(vSide),vDir.dot(vForward))));
+      }
       if (l.heel > 1e-4) rotate(l.foot, X, Math.asin(clampNumber(l.heel / (FOOT_ARM * unit), 0, 0.9)));
       if (Math.abs(l.toe) > 1e-4) rotate(l.foot, X, l.toe);
     }
@@ -906,6 +910,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   }
 
   function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low, levelMix, pace, freeWalk, turnExit, keepPlants) {
+    const stanceWidth = freeWalk ? .58 : READY_WIDTH;
     const w = clampNumber(level + idle, 0, 1);
     if (w <= 0.001 || !legAxesReady) return;
     root.updateMatrixWorld(true);
@@ -913,7 +918,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     vForward.set(0, 0, 1).transformDirection(model.matrixWorld);
     vSide.set(1, 0, 0).transformDirection(model.matrixWorld);
     const facing = root.rotation.y, unit = model.matrixWorld.getMaxScaleOnAxis() || 1;   // world units per model unit
-    const lift = LIFT * unit, stepAt = STEP_AT * unit, cycleW = cycle > 0 ? cycle : NOMINAL_CYCLE * unit;
+    const lift = LIFT * unit, stepAt = freeWalk && !turnExit && idle>.99 && !keepPlants ? 1.5 : STEP_AT * unit, cycleW = cycle > 0 ? cycle : NOMINAL_CYCLE * unit;
     const floorY = Number.isFinite(floor) ? floor : Math.min(leg[0].foot.matrixWorld.elements[13], leg[1].foot.matrixWorld.elements[13]);
     for (const l of leg) l.clip.setFromMatrixPosition(l.foot.matrixWorld);
     if (bodyBone) bodyStart.copy(bodyBone.position);
@@ -921,7 +926,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (reset) {
       for (const l of leg) {
         l.plant.copy(l.clip); l.plantYaw = facing;
-        if (!moving) l.plant.set(l.restX*STANCE_WIDTH,0,footZ).applyMatrix4(model.matrixWorld);
+        if (!moving) l.plant.set(l.restX*stanceWidth,0,footZ).applyMatrix4(model.matrixWorld);
         l.lastPhase = l.swing = -1;
         l.roll = l.stepLift = l.pivotLift = 0;
       }
@@ -949,7 +954,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     for (let i = 0; i < 2; i++) {
       const l = leg[i], other = leg[1 - i];
       // Rest column under the hip, in the world.
-      vOrigin.set(l.restX * (settle ? STANCE_WIDTH : 1), 0, footZ).applyMatrix4(model.matrixWorld);
+      vOrigin.set(l.restX * (settle ? stanceWidth : 1), 0, footZ).applyMatrix4(model.matrixWorld);
       // Halted where the ground differs between his shoes (a kerb, a cross slope), he brings this foot in beside the
       // other, so that both knees can be straight.
       let uneven = false;
@@ -984,7 +989,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         if (l.swing >= 0) {
           // Coming out of a scene the shoe is well clear of the floor before it travels.
           const trim = scene ? .12 : 0;
-          if(l.pivot)vOrigin.addScaledVector(vSide,l.restX*unit*(1-STANCE_WIDTH));
+          if(l.pivot)vOrigin.addScaledVector(vSide,l.restX*unit*(1-stanceWidth));
           let s = pivot?.swing?.(l, vOrigin, dt, trim);
           if (s == null) {
             l.swing += dt / (settle && level > .05 ? .25 : STEP_TIME);
@@ -992,7 +997,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
             l.plant.lerpVectors(l.from, vOrigin, s);
             l.plantYaw = l.fromYaw + (facing - l.fromYaw) * s;
           }
-          idleY = lift * (l.pivot ? .71 : 1) * Math.sin(Math.PI * smooth01(l.swing)) ** (scene ? .25 : 1);
+          idleY = lift * (l.pivot ? .71 : freeWalk ? .64 : 1) * Math.sin(Math.PI * smooth01(l.swing)) ** (scene ? .25 : 1);
           if (settle) {
             idleY = Math.max(idleY, l.stepLift * (1 - s));
             if (l.swing >= 1) l.stepLift = 0;
@@ -1233,8 +1238,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     // Downhill the knees stay softly bent.
     if (flat && moving && slope) drop += 1 * downhill(slope.g) * walkingBlend;
     }
-    // The grounding pass only ever follows the feet, so a pelvis that has sunk (a leg out of reach for a moment) would stay
-    // low. Whatever raise the clip pose cannot give is handed back slowly to the model's own height.
+    // Restore standing height gradually after a low step.
     const raise = (PELVIS_RAISE + STAND_RAISE * stand * smooth01(clampNumber(idle, 0, 1))) * unit;
     if (level > 0.05 && drop < -raise) model.position.y += clampNumber((-raise - drop) * 0.25, 0, 0.6 * unit) / unit;
     drop = clampNumber(drop, -raise * (1 - seatedWeight), 1e3);
@@ -1250,7 +1254,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (bodyBone && (drop !== 0 || low)) bodyBone.updateMatrixWorld(true);
         // 'loose': no floor given yet, the shoes follow the clip. Planting them eases in too.
         handover(flat ? 'clip' : 'loose', w, unit, clock);
-        solveLegs(w, idle > 0.001 ? idle / total : 0, facing);
+        solveLegs(w, idle > 0.001 ? idle / total : 0, facing,false,freeWalk ? idle : 0);
     // Remember this stance (pelvis correction, feet beside the root): sitting down starts from it.
     if (bodyBone && seatedWeight <= 0.001) {
       standShift.copy(bodyBone.position).sub(bodyStart);
@@ -1551,21 +1555,18 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     rotate(parts.abdomen, Y, (0.095+.035*brisk) * legL * gain);
     rotate(parts.torso, Y, 0.05 * legL * gain);
     // The pelvis shifts over the stance leg (walking) and over the resting leg (standing), a couple of cm.
-    if (bodyBone) bodyBone.position.x += (flat ? .06 + (freeWalk ? .04*Number(figureIdle) : 0) : .04) * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? .13 * ease.side * loose : 0)) * idle * (tread ? 0 : 1);
+    if (bodyBone) bodyBone.position.x += (flat ? .06 + (freeWalk ? .04*Number(figureIdle) : 0) : .04) * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? (freeWalk ? .123:.13) * ease.side * loose : 0)) * idle * (tread ? 0 : 1);
     rotate(parts.abdomen, Z, -(flat ? .009 : .037) * sway * gain + 0.016 * shift * idle);
     rotate(parts.torso, Z, -(flat ? .004 : .012) * sway * gain + 0.014 * shift * idle);
     rotate(parts.abdomen, X, 0.12 * stairs * walk + 0.012 * breath * idle + .085*drive + .034*brisk*level + (flat ? .06 * level * (1 - downhill(slope?.g ?? 0)) - .085 * downhill(slope?.g ?? 0) * level + .03 * level * clampNumber(((slope?.g ?? 0) - .25) / .2, 0, 1) : 0));
     rotate(parts.torso, X, 0.016 * breath * idle - 0.008 * shift * idle);
-    // Standing weight shift: the hips settle over one leg and the other knee relaxes
-    // (thigh forward, shin back, foot kept flat), swapping sides every few seconds.
     let settle = Math.sin(clock * TAU / 9.5 + 0.6);
     if (loose) settle += (ease.side - settle) * loose;
     rotate(parts.abdomen, Z, 0.022 * settle * idle);
-    // The pelvis tilts: the loaded hip rises, the relaxed side drops, so that knee softens while the standing leg stays straight.
-    // Halted on a walk (with the pack, a lead in each hand) he stands square: both knees all but straight.
+    // Raise the loaded hip unless walking outdoors.
     const hipTilt = tread ? 0 : 1;
-    rotate(bodyBone, Z, (0.03 + .019 * loose) * settle * idle * hipTilt);
-    rotate(parts.abdomen, Z, -(0.03 + .022 * loose) * settle * idle * hipTilt);
+    rotate(bodyBone, Z, (0.03 + (freeWalk ? .055:.019) * loose) * settle * idle * hipTilt);
+    rotate(parts.abdomen, Z, -(0.03 + (freeWalk ? .058:.022) * loose) * settle * idle * hipTilt);
     // Breathing shows in the chest and shoulders.
     if (loose) {
       rotate(parts.torso, X, -.018 * breath * loose * idle);
