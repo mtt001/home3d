@@ -20,8 +20,8 @@ export function readingHold(T, root, frame, isBook) {
     const lap = isBook ? smooth(pose.readerLap ?? 0) : 0;
     const lift = page?.lift ?? 0;
     // Keep the spread about 44 cm from his eyes.
-    frame.position.set(isBook ? 3 * (page?.touch ?? 0) : 0, (isBook ? 123 : 74) + (isBook ? 3 : 0) * lap + 1.5 * lift - root.position.y,
-      (isBook ? -30 : -20) - (isBook ? 1 : 3) * lap);
+    frame.position.set(isBook ? 3 * (page?.touch ?? 0) : 0, (isBook ? 123 : 96) + (isBook ? 3 : 0) * lap + 1.5 * lift - root.position.y,
+      (isBook ? -30 : -24) - (isBook ? 1 : 3) * lap);
     rotation.setFromAxisAngle(axis, -1.02 + .05 * lift);
     frame.quaternion.copy(rotation);
     frame.scale.setScalar(1);
