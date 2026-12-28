@@ -61,7 +61,7 @@ export function createPlayPose(T,root,parts,legs=null){
     if(giving||fastNeutral)limb.arm.updateWorldMatrix(true,false);
     else root.updateMatrixWorld(true);
   }
-  let count=0;
+  let count=0,playingTease=false;
   const unrolled=new Map();
   for(const b of [parts.foreL,parts.palmL])if(b)unrolled.set(b,b.quaternion.clone());
   // How far `bone` is rolled about its own length from the rest pose, about `centre`.
@@ -270,7 +270,7 @@ export function createPlayPose(T,root,parts,legs=null){
     rising=mode==='rising';
     fastNeutral=neutral;
     if(!play||!palm||!parts.armR||!parts.foreR)return;
-    count=0;
+    count=0;playingTease=play.phase==='tease';
     giving=play.phase==='give';
     if(giving||fastNeutral){
       root.updateWorldMatrix(true,false);
@@ -527,6 +527,10 @@ export function createPlayPose(T,root,parts,legs=null){
       }else if(s.supportWrist){
         chairPole.set(0,-1,0).applyQuaternion(s.hand);
         opts.bend=chairPole;opts.bendWeight=s.supportWrist;
+      }else if(playingTease&&s.side==='R'){
+        // With a ball at his chest the elbow hangs beside the ribs.
+        tc.copy(up).negate().addScaledVector(right,.12).addScaledVector(forward,-.35);
+        opts.bend=tc;opts.bendWeight=1;
       }else if(s.rest && giving){
         tc.copy(right).multiplyScalar(.15).addScaledVector(up,-.4).addScaledVector(forward,-1);
         opts.bend=tc;opts.bendWeight=1;

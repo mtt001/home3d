@@ -72,6 +72,16 @@ test('actual owner rig reaches, keeps both shoes fixed and restores mixer transf
   pose.apply({phase:'ready',age:.9,weight:1,bend:0});const held=middle.quaternion.angleTo(rest);pose.restore();
   pose.apply({phase:'throw',age:.2,weight:.6,bend:0});const thrown=middle.quaternion.angleTo(rest);pose.restore();
   assert.ok(held>.8&&thrown<.05,`grip ${held} -> ${thrown}`);
+  // The elbow hangs below the shoulder while the ball is squeezed.
+  pose.apply({phase:'tease',age:1,weight:1,bend:0,squeeze:1});
+  const shoulder=at(parts.armR),elbow=at(parts.foreR);
+  const origin=root.getWorldPosition(new T.Vector3());
+  const right=root.localToWorld(new T.Vector3(1,0,0)).sub(origin).normalize();
+  const outward=elbow.clone().sub(shoulder).dot(right);
+  t.diagnostic('tease elbow below shoulder '+(shoulder.y-elbow.y).toFixed(1)+' cm, outward '+outward.toFixed(1)+' cm');
+  assert.ok(elbow.y<shoulder.y-15,'elbow stays below shoulder');
+  assert.ok(outward<6,'elbow stays near ribs '+outward);
+  pose.restore();assert.ok(restored());
   // The ball is already at the chest when ready begins. Follow the actual tease -> ready path.
   const hand=play=>{pose.apply(play);const p=pose.palm.getWorldPosition(new T.Vector3());pose.restore();return p;};
   let last=hand({phase:'tease',age:2.7,weight:1,bend:0}),far=0;

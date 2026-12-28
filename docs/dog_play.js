@@ -65,7 +65,7 @@ export function createDogPlay(){
     if(sound){sound.unlockBallSqueak();return;}
     if(!loadingSound)loadingSound=import('./ball_squeak_live.js').then(m=>{sound=m;m.unlockBallSqueak();}).catch(()=>{loadingSound=null;});
   }
-  let planTease=null,throws=0,teaseCursor=0,eventsTease=null,teaseLook=null,invited=false;
+  let planTease=null,throws=0,teaseCursor=0,eventsTease=null,teaseLook=null,invited=false,fetchSpots=null;
   const bark=(id,times)=>globalThis.CustomEvent&&globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id,action:'bark',times}}));
   const dog=()=>pack[0];
   const set=s=>{
@@ -75,7 +75,7 @@ export function createDogPlay(){
       globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:dog()?.id,action:s==='come'?'call':s,recall:s==='come'&&mode==='call'?pack.map(p=>p.id):null}}));
   };
   function stop(){
-    sound?.stopBallSqueak();planTease=null;
+    sound?.stopBallSqueak();planTease=null;fetchSpots=null;
     if(phase)brain.playEnd();
     pack=[];set('');idle=0;
   }
@@ -174,6 +174,7 @@ export function createDogPlay(){
     const i=(mode==='pet'?petTurn:turn)%dogs.length;
     pack=[dogs[i],dogs[(i+1)%dogs.length]].slice(0,Math.min(dogs.length,seats.length));
     if(pack.length===2&&dist(pack[0],seats[1])+dist(pack[1],seats[0])<dist(pack[0],seats[0])+dist(pack[1],seats[1]))seats.reverse();
+    if(mode==='fetch')fetchSpots=seats;
     back=seats[0];
     if(mode==='invite'){
       // Fetch the resting ball first. The owner only throws after receiving it.
@@ -192,7 +193,7 @@ export function createDogPlay(){
     planTease.short=throws>0;teaseCursor=0;
     eventsTease=teaseEvents(planTease,-1,Infinity);
     const dir=owner.yaw-Math.PI/2;
-    teaseLook={x:owner.x+22*Math.cos(dir),y:owner.y+22*Math.sin(dir),height:110};
+    teaseLook={x:owner.x+22*Math.cos(dir),y:owner.y+22*Math.sin(dir),height:125};
     set('tease');
   }
   function hold(p,target,state){brain.playHold(p.id,aim(p,target),state);}
@@ -279,11 +280,8 @@ export function createDogPlay(){
           const e=eventsTease[teaseCursor++];
           if(e.kind==='squeak'){
             sound?.playBallSqueak(e.variant);
-            if(e.variant===0)hold(p,owner,'stretch');
           }else if(pack[e.dog])bark(pack[e.dog].id,1);
         }
-        if(age>1.35&&!planTease.short&&p.state==='stretch')hold(p,owner,'stand');
-        if(planTease.short&&age>.55&&p.state==='stretch')hold(p,owner,'stand');
         if(age>=planTease.duration)set('ready');
         break;
       }
@@ -332,7 +330,16 @@ export function createDogPlay(){
     const look=phase==='tease'||phase==='ready'?teaseLook||owner:phase==='throw'||phase==='invite'||phase==='pick'?landing:!lead&&phase==='carry'?dog():owner;
     const ballGrip=lead?(phase==='pick'?ease(Math.min(1,Math.max(0,(age-.2)/.15))):phase==='carry'?1:
       phase==='give'||phase==='drop'?Math.min(1,(ball()?.weight||0)*4):0):0;
-    return {mood,look,ballGrip,excitement:phase==='ready'||phase==='tease'&&age>=(planTease?.peaks[0]??0)||mood==='pet'?1:.75};
+    const fetchBeat=(phase==='tease'||phase==='ready')?
+      (phase==='ready'?(planTease?.duration||0)+age:age)-(planTease?.peaks[0]??.35):-1;
+    const fetchLead=lead;
+    let fetchBark=0;
+    if(phase==='tease'&&planTease)for(let i=0;i<planTease.barks.length;i++){
+      const at=planTease.barks[i],who=pack.length>1&&i===planTease.barks.length-1?1:0;
+      const t=(age-at)/.25;
+      if(who===(lead?0:1)&&t>=0&&t<1)fetchBark=Math.sin(Math.PI*t);
+    }
+    return {mood,look,ballGrip,fetchBeat,fetchLead,fetchBark,excitement:phase==='ready'||phase==='tease'&&age>=(planTease?.peaks[0]??0)||mood==='pet'?1:.75};
   }
   function ball(){
     if(phase==='invite')return {...landing,height:BALL_RADIUS,weight:0};
@@ -359,7 +366,7 @@ export function createDogPlay(){
     const ok=inside(owner)&&plan();
     [brain,owner,mode]=was;return ok;
   }
-  return {canFetch,start,tick,stop,pose,ball,warmSound,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get squeeze(){return phase==='tease'?squeezeAt(planTease,age):0;},get mode(){return mode;},get knelt(){return knelt&&phase==='pet';},get lead(){return dog()?.id;},get petting(){return mode==='pet'&&(phase==='come'||phase==='pet');},get pairMeal(){return mode==='meal'&&pack.length>1;},
+  return {canFetch,start,tick,stop,pose,ball,warmSound,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get squeeze(){return phase==='tease'?squeezeAt(planTease,age):0;},get mode(){return mode;},get knelt(){return knelt&&phase==='pet';},get lead(){return dog()?.id;},get participants(){return pack;},get fetchSpots(){return fetchSpots;},get petting(){return mode==='pet'&&(phase==='come'||phase==='pet');},get pairMeal(){return mode==='meal'&&pack.length>1;},
     get automatic(){return auto;},set automatic(on){auto=on;idle=0;}};
 }
 
@@ -447,6 +454,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const player=()=>fpv.active?fpv.playOwner:actor?.position??null;
   const displayed=()=>!fpv.active&&fpv.displayAvatar;
   let placing=null,requested=null;
+  const fetchFrame={dogs:null};
   let task;
   // Down on one knee he is left there for the next tick to let up, so whatever cancelled this waits for him.
   function cancel(){
@@ -659,7 +667,10 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     if(down)released.keep(gesture,age);
     else if(!(gesture?.phase==='pet'&&game.knelt))gesture=released.release(dt)??gesture;
     if(!phase&&!actor&&ballView?.gesture)gesture=ballView?.gesture;
-    fpv.setPlayActor(actor?{...actor,gesture}:gesture?{gesture}:null);
+    const filmingFetch=game.mode==='fetch'&&(phase==='come'||phase==='tease'||phase==='ready'||phase==='throw'&&age<.12);
+    fetchFrame.dogs=filmingFetch?(phase==='come'?game.fetchSpots??game.participants:game.participants):null;
+    fpv.setPlayActor(actor?{...actor,gesture,fetchFrame:filmingFetch?fetchFrame:null}:
+      gesture||filmingFetch?{gesture,fetchFrame:filmingFetch?fetchFrame:null}:null);
     const text=actor?.action?'主人走向客廳':phase?(game.pairMeal?'瑪吉和莎拉':lead==='狗-2'?'莎拉':'瑪吉')+' · '+verbs[phase]:'';
     if(status.textContent!==text){status.textContent=text;status.hidden=!text;}
   }

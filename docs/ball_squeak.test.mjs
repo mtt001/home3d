@@ -45,7 +45,11 @@ test('fetch selection, interruption and cue order survive actual game ticks',()=
     assert.equal(game.phase,'tease');
     assert.equal(game.pose(id).excitement,.75);
     assert.equal(game.pose(id==='狗-1'?'狗-2':'狗-1'),null);
-    for(let i=0;i<24;i++){brain.update(1/60);game.tick(1/60,brain,null,true);}
+    assert.ok(game.fetchSpots?.length,'the shot can be composed while the dogs approach');
+    for(let i=0;i<90;i++){
+      brain.update(1/60);game.tick(1/60,brain,null,true);
+      assert.notEqual(brain.poses.find(p=>p.id===id).state,'stretch','the rig owns the bow');
+    }
     assert.equal(game.pose(id).excitement,1);
     game.stop();
     assert.equal(game.phase,'');assert.equal(game.squeeze,0);assert.equal(game.ball(),null);

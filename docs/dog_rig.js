@@ -1177,6 +1177,18 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       targets.bodyY-=h*.025*sniff;
       targets.front+=.28*sniff;
     }
+    // During the fetch invitation the lead dips her chest, then springs her
+    // forepaws up. The other dog watches from planted feet.
+    const fetch=Number.isFinite(pose.fetchBeat)&&pose.fetchBeat>=0;
+    const fetchWave=fetch?Math.min(1,pose.fetchBeat/.14):0;
+    const beatFetch=fetch?pose.fetchBeat*Math.PI*2/.72:0;
+    const fetchBow=fetch&&pose.fetchLead?Math.max(0,Math.sin(beatFetch))*fetchWave:0;
+    const fetchHop=fetch&&pose.fetchLead?Math.max(0,-Math.sin(beatFetch))**2*fetchWave:0;
+    if(fetchBow){
+      targets.bodyY-=h*.26*fetchBow;targets.bodyZ-=.54*fetchBow;
+      targets.front+=1.5*fetchBow;targets.rear-=.16*fetchBow;
+      targets.headZ+=.34*fetchBow;
+    }
     if(state==='eat'&&pose.mealBite){
       targets.headZ=pose.mealBite.pitch;
       targets.headY-=pose.mealBite.drop;
@@ -1250,7 +1262,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       // Sitting, the elbows stay close to the ribs.
       if(leg.front)leg.hip.position.z*=1-.16*sitAmt;
       // Belly-up: bend the elbows (paws curled toward the chest) and the hind knees/hocks instead of stiff straight legs.
-      bend(leg,leg.front?folded*(1-roll)+foreGive*.45:folded+roll*1.3+hindGive*.25,leg.front?0:sitAmt*(i===3?1-scratch:1),leg.front?roll:i===3?scratch*.6:0,leg.front?poseBlend.elbow:0);
+      bend(leg,leg.front?folded*(1-roll)+foreGive*.45:folded+roll*1.3+hindGive*.25,leg.front?0:sitAmt*(i===3?1-scratch:1),leg.front?roll:i===3?scratch*.6:0,leg.front?Math.max(poseBlend.elbow,fetchBow):0);
       if(crouch)leg.hip.scale.y-=h*.106*load/legLen[i];
       if(flying&&!pose.jump){
         const tuck=smoothstep(.04,.39,flight)*(1-smoothstep(leg.front?.52:.73,leg.front?.86:1,flight));
@@ -1258,7 +1270,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         leg.hip.rotation.z+=leg.front?.54*tuck:-.56*Math.sin(Math.PI*flight);
       }
       // The bow's hip height leaves with the bow: kept through the lean, it lifted both front paws 10 cm.
-      footOffsets[i]+=((state==='stretch'?floorOffsets.stand[i]+(offsets[i]-floorOffsets.stand[i])*bow:offsets[i])-footOffsets[i])*blend;
+      const floorOffset=fetch&&pose.fetchLead?floorOffsets.stand[i]+(floorOffsets.stretch[i]-floorOffsets.stand[i])*clamp(-poseBlend.bodyZ/.54,0,1):
+        state==='stretch'?floorOffsets.stand[i]+(offsets[i]-floorOffsets.stand[i])*bow:offsets[i];
+      footOffsets[i]+=(floorOffset-footOffsets[i])*blend;
       leg.hip.position.y=baseHip[i].y+footOffsets[i]-Math.sin(elapsed*1.65)*h*.004;
       leg.swing=theta;leg.raised=c.lift;
       // Keep horizontal support through toe-off and just before touchdown.
@@ -1271,7 +1285,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const baseExcite=Number.isFinite(pose.excitement)?clamp(pose.excitement,0,1):
       {chase:1,walk:.5,eat:.35,stand:near?.6:.3,idle:.2,sit:.3,stretch:.4,down:.05,rest:.05,sniff:.3}[state]??.3;
     excite+=(clamp(baseExcite+.12*Math.sin(elapsed*.41+seed*9),0,1)-excite)*(dt>0?1-Math.exp(-dt*2.5):0);
-    wagPhase+=dt*(F.wagBase+F.wagGain*excite)*(1+.38*confidence)*Math.PI*2;
+    wagPhase+=dt*(fetch?4.5:(F.wagBase+F.wagGain*excite)*(1+.38*confidence))*Math.PI*2;
     // Idle character: after a moment standing still the dog looks around, then sniffs the floor.
     const calm=calmNow&&!yawnAmt;
     stillTime=calm?stillTime+dt:0;
@@ -1431,7 +1445,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     head.position.y-=1.5*doze*(1-curl);
     head.rotation.z-=.29*curl;
     const alertCurl=smoothstep(.45,.75,excite);   // an alert dog (莎拉) carries her tail curled forward over her back
-    const wag=Math.sin(wagPhase)*(F.wagAmp0+F.wagAmp1*excite)*(state==='eat'?.4:1);
+    const wag=Math.sin(wagPhase)*((F.wagAmp0+F.wagAmp1*excite)*(1-fetchWave)+1.22*fetchWave)*(state==='eat'?.4:1);
     let tailLift=state==='down'||state==='rest'?.68+Math.sin(elapsed*1.9)*.08:
       state==='sit'?F.tailSit+Math.sin(elapsed*2.0)*.04:
       moving?F.tailWalk+Math.sin(gait)*.1+.08*excite-F.tailCurl*alertCurl:F.tailStand+Math.sin(elapsed*2.0)*.24-F.tailCurl*alertCurl;
@@ -1444,7 +1458,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     tail.rotation.z=Motion.stepSpring(tailZ,tailLift,dt,isSara?18.5:21,.55);
     tail.rotation.x=Math.sin(elapsed*2.55)*.17;
     tail.rotation.y=Motion.stepSpring(tailY,wag*(1-curl)*(1-doze)-appendageTurn*.12-spineFlex*1.5,dt,expressive?44-13*gallop:58,.5);
-    body.rotation.y=-turn*(.034*moveBlend+.012*stepTurn*(1-moveBlend))+spineFlex;
+    body.rotation.y=-turn*(.034*moveBlend+.012*stepTurn*(1-moveBlend))+spineFlex+
+      (fetch?Math.sin(wagPhase-.6)*.075*fetchWave:0);
     tail.rotation.y+=(isSara?-1:1)*1.15*clamp(doze-round,0,1);
     if(shaking>0){tail.rotation.y+=.62*shakeAt(2.4);tail.rotation.x+=.45*shakeAt(2.9);}
     // The head leads into the turn and the shoulders lean in with speed.
@@ -1776,7 +1791,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const low=minLegY(tail),axis=root.matrixWorld.elements[5];
       if(axis>0&&Number.isFinite(low))tail.position.y+=Math.max(0,(root.matrixWorld.elements[13]-low)/axis);
     }
-    if(!moving&&(poseBlend.elbow>.01||poseBlend.trail>.01)){
+    if(!moving&&(poseBlend.elbow>.01||poseBlend.trail>.01||fetchBow>.01)){
       // Set the bent forearms down on the floor, and trail one hind leg with its toes just touching.
       const trailing=legs[isSara?3:2];
       trailing.hip.rotation.z-=.8*poseBlend.trail;
@@ -1789,9 +1804,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       if(axis>0&&chest<floor-.6){body.position.y+=(floor-.6-chest)/axis;body.updateWorldMatrix(true,true);}
       for(const leg of legs){
         // All four: the hind leg that trails out later also stands through the bow before it.
-        const weight=smoothstep(0,.25,Math.max(poseBlend.elbow,poseBlend.trail));
+        const weight=smoothstep(0,.25,Math.max(poseBlend.elbow,poseBlend.trail,fetchBow));
         // Stepping out and back, the trailing toes and the forepaws clear the floor instead of dragging over it.
-        const out=clamp(leg===trailing?poseBlend.trail:leg.front?poseBlend.elbow:0,0,1),lift=12*out*(1-out);
+        const out=clamp(leg===trailing?poseBlend.trail:leg.front?Math.max(poseBlend.elbow,fetchBow):0,0,1),lift=12*out*(1-out);
         const gap=weight?minLegY(leg.hip)-floor-lift:0;
         if(!weight||!(axis>0)||!Number.isFinite(gap))continue;
         const d=gap*weight/axis;
@@ -1905,7 +1920,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const shut=lick||pant?0:Math.max(curl,doze,Math.min(1,sniffAmt*2),state==='eat'?1:0,state==='down'&&!pose.playMood?folded:0);
     const tongue=Math.max(smoothstep(.3,.7,warm),pant,yawnAmt*.8,lick)*(1-shut);
     root.userData.tongue=tongue;
-    head.userData.flex?.(earFold,grip?0:Math.max(yawnAmt,pant*(.12+.45*huff),tongue*.16),Math.max(curl,doze,shaking,Math.sin(blink*Math.PI/.18)),grip?0:shut,grip?0:tongue,grip);
+    head.userData.flex?.(earFold,grip?0:Math.max(yawnAmt,pant*(.12+.45*huff),tongue*.16,(pose.fetchBark||0)*.85),Math.max(curl,doze,shaking,Math.sin(blink*Math.PI/.18)),grip?0:shut,grip?0:tongue,grip);
     root.userData.furStep?.(dt,pose);
     if(dt>0) {
       const twitch=curl*Math.pow(Math.max(0,Math.sin(elapsed*.79+seed)),110);
@@ -1956,6 +1971,20 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(pose.calledDrop||coordinatedPose||!coordinatedRecall&&(pose.surface||pose.jump||pose.feet))advanceCoordinatedPose(pose,dt);
     tail.userData.posePlume?.(side,curl,round,swing?plumeHome.copy(tailHome).setZ(tailHome.z+swing):tailHome,minLegY,root);
     pawHold.apply(dtSeconds,dt,pose,state,turnRate);   // last: it only lays the held paws over the finished pose
+    if(fetch&&pose.fetchLead){
+      for(const leg of legs)if(leg.front)leg.hip.rotation.z+=.52*fetchHop;
+      // Keep the hind pads on the floor and lift the forepads only on the hop.
+      // Translate the hip in the body frame, preserving the length of each bone.
+      body.updateWorldMatrix(true,true);
+      const axis=root.matrixWorld.elements[5],floor=root.matrixWorld.elements[13]+.25;
+      if(axis>0)for(const leg of legs){
+        const gap=(minLegY(leg.hip)-floor-(leg.front?5*fetchHop:0))*fetchWave/axis;
+        if(Number.isFinite(gap)){
+          leg.hip.position.y-=gap*Math.cos(body.rotation.z);
+          leg.hip.position.x-=gap*Math.sin(body.rotation.z);
+        }
+      }
+    }
   };
   // Advance the skeleton along a shared arc.
   const contactCache=new WeakMap();
