@@ -104,6 +104,15 @@ export function createFetchCamera(){
           op.fetchClear(held.eye.x,y,held.eye.z)&&op.fetchVisible(held.eye.x,y,held.eye.z,him.x,him.z))return k?held:shot;
       }
     },
+    /** How much of a two-finger slide (0..1) the room allows, in the open and in sight of him. */
+    slide(op,eye,sx,sy,sz,him){
+      const steps=Math.max(1,Math.ceil(Math.hypot(sx,sy,sz)/8));
+      for(let i=1;i<=steps;i++){
+        const x=eye.x+sx*i/steps,y=eye.y+sy*i/steps,z=eye.z+sz*i/steps;
+        if(y<35||y>235||!op.fetchClear(x,y,z)||!op.fetchVisible(x,y,z,him.x,him.z)||Math.hypot(x-him.x,z-him.z)<70)return (i-1)/steps;
+      }
+      return 1;
+    },
     /** Start again from the lens as it stands now, for the same composed view. */
     resume(){active=false;placed=null;},
     // The take is over: true on the first frame only. A widened lens narrows

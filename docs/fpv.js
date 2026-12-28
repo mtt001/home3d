@@ -1711,8 +1711,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const {panX=0,panY=0}=orbit.state;
       if(panX||panY){
         const fx=lensAim.x-lensEye.x,fz=lensAim.z-lensEye.z,len=Math.hypot(fx,fz)||1;
-        const sx=-fz/len*panX,sz=fx/len*panX;
-        lensEye.x+=sx;lensEye.z+=sz;lensEye.y+=panY;lensAim.x+=sx;lensAim.z+=sz;lensAim.y+=panY;
+        // During a throw the slide ends at the wall, not beyond it.
+        const part=filmingFetch?fetchCamera.slide(operator,lensEye,-fz/len*panX,panY,fx/len*panX,avatarPosition):1;
+        const sx=-fz/len*panX*part,sz=fx/len*panX*part,sy=panY*part;
+        lensEye.x+=sx;lensEye.z+=sz;lensEye.y+=sy;lensAim.x+=sx;lensAim.z+=sz;lensAim.y+=sy;
       }
       // While the viewer's hand is on the view it follows at once; so do the workout and toy cameras.
       const orbitNow=turned+' '+raised+' '+zoomed+' '+slid+' '+lifted;

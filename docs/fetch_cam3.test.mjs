@@ -79,3 +79,14 @@ test('a hand on the take stays in the room, on his side of a wall and off his co
     assert.ok(Math.hypot(eye.x,eye.z)>=80);
   }
 });
+
+test('a slide during the take ends at the wall',()=>{
+  const cam=createFetchCamera(),eye=p(0,150,-200),him=p(0,0,0);
+  const op={fetchClear:(x,y,z)=>x<150&&x>-150&&z<120&&z>-300,fetchVisible:x=>x<120};
+  assert.equal(cam.slide(op,eye,60,0,0,him),1);
+  for(const sx of [300,-300]){
+    const x=sx*cam.slide(op,eye,sx,0,0,him);
+    assert.ok(Math.abs(x)>100&&op.fetchClear(x,150,-200)&&x<120,'stops at '+x);
+  }
+  assert.ok(150+300*cam.slide(op,eye,0,300,0,him)<=235);
+});
