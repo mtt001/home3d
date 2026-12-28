@@ -955,7 +955,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     const wayIn=journey.segments.findIndex(v=>v.leaveBack),atHome=y===0&&(s.time<departureEnd(journey.segments)||wayIn>=0&&s.segment>=wayIn);
     poseGuard?.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null,atHome,wasPlaying?Math.min(dt,.1)*Number(speed.value):0);
     const segment=journey.segments[s.segment];
-    if(segment.gear||segment.gearView||journey.segments[s.segment-1]?.gear==='capOn'){
+    const nextSegment=journey.segments[s.segment+1];
+    const approachingGear=(nextSegment?.gear||nextSegment?.gearView)&&
+      s.time>=segment.start+segment.duration-.5;
+    if(segment.gear||segment.gearView||approachingGear||journey.segments[s.segment-1]?.gear||journey.segments[s.segment-1]?.gearView){
       avatar.settleShoes?.(ownerFloor);
     }
     avatar.root.updateMatrixWorld(true);
