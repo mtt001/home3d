@@ -100,8 +100,10 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         projected.multiplyScalar(.25).applyQuaternion(item.q).add(item.p)
           .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
         // Leave both sewn endpoints and both transfer endpoints untouched.
-        const weight=.6*Math.sin(Math.PI*u)**2*Math.sin(Math.PI*j/s.steps)**2;
-        delta.copy(target).sub(projected);delta.y=0;
+        const weight=.05*smooth((1-u)/.06)*smooth((u-.65)/.22)*
+          smooth(j/3)*smooth((s.steps-j)/3);
+        delta.copy(target).sub(projected);
+        delta.y=Math.max(-2,Math.min(2,c.y-projected.y));
         delta.multiplyScalar(weight).applyQuaternion(rootQ).applyQuaternion(itemInv);
         const localCentre=V();
         for(let k=0;k<4;k++)localCentre.add(sv.fromBufferAttribute(pos,i+k));
