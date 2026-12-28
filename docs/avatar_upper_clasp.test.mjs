@@ -20,7 +20,7 @@ test('upper back stretch presses the palms together at shoulder height', {skip},
   }
   t.diagnostic(`frames ${count}, wrist gap ${gap.toFixed(2)} cm, inward normal ${opposed.toFixed(2)}, height error ${height.toFixed(2)} cm, forward ${forward.toFixed(2)} cm`);
   assert.ok(count>30);
-  assert.ok(gap>=2&&gap<=6,'palms must meet without crossing');
+  assert.ok(gap>=2&&gap<=3.5,'palms must meet without crossing');
   assert.ok(opposed>.75,'palm faces must point toward each other');
   assert.ok(height<8&&forward>35,'arms must extend at shoulder height');
 });

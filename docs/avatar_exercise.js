@@ -498,7 +498,7 @@ function mobility(o,move,t){
     o.protract=2.5*reach;
     shoulderOf(o,sh);
     for(let i=0;i<2;i++){
-      hand(i,SIDE[i]*2.2,sh.f+28+26.5*reach,sh.u-17+17*reach+breath,sm(edge/1.35));
+      hand(i,SIDE[i]*(2.2-1.5*reach),sh.f+28+26.5*reach+SIDE[i]*.5*reach,sh.u-17+17*reach+breath+SIDE[i]*.3*reach,sm(edge/1.35));
       const h=o.hands[i];
       h.turn=reach;h.ds=0;h.df=1;h.du=.08;
       h.ns=-SIDE[i];h.nf=0;h.nu=0;
@@ -524,7 +524,7 @@ function mobility(o,move,t){
     for(let i=0;i<2;i++){
       // Rest the hands on the separate thighs as weight settles sideways.
       hand(i,o.shift+SIDE[i]*24,sh.f+4,sh.u-30+breath,sm(edge/1.9));
-      o.hands[i].thigh=sm(edge/1.9);o.hands[i].thighLift=3;o.hands[i].thighSide=.4;
+      o.hands[i].thigh=sm(edge/1.9);o.hands[i].thighLift=0;o.hands[i].thighSide=.9;
     }
   }else if(move.id==='hipFront'){
     // Stay upright while the front leg takes the weight. Roll the rear

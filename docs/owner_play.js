@@ -480,7 +480,7 @@ export function createPlayPose(T,root,parts,legs=null){
           if(stroking)supportGoal.y-=sink;  // flat on the thigh
           if(!giving && legs.kneeling===-1){
             supportGoal.addScaledVector(right,-8);
-            supportGoal.y+=4;
+            supportGoal.y+=1.3;
           }
           const scale=arms.sides[s.side].palm.getWorldScale(supportDir).x;
           supportGoal.addScaledVector(supportDir.copy(contacts.face).applyQuaternion(supportQ),-scale);
