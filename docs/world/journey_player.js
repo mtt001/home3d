@@ -288,11 +288,14 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     contact?.dispose();contact=null;
     avoidDebug?.dispose();avoidDebug=null;avoid=null;indoor=null;
     document.body.classList.remove('journey-active');
+    // Restore the indoor rail before the first frame after a stop or return.
+    globalThis.dispatchEvent?.(new Event('home3d:walk-stopped'));
     if(stageHome){stageHome.replaceWith(stage);stageHome=null;}
     dispatchEvent(new Event('resize'));
     labels.forEach((s,i)=>{s.visible=labelVisibility?.[i]??s.visible;});
     homeDogs.forEach((s,i)=>{s.visible=dogVisibility?.[i]??s.visible;});
     if(party)party.visible=false;
+    journeyGear?.home();
     leashes?.hide();entry?.(0);core?.userData.setLobbyOpen(1);core?.userData.setLiftState({height:CORE.floorHeights[parkedFloor],floor:parkedFloor,open:0,moving:false});core?.userData.setDusk?.(0);
     officeGate(0);
     core?.userData.setShaftVisible(true);shaftVisible=true;
@@ -331,7 +334,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       await nextTask();
       leashes=createWorldLeashes({THREE:T,scene:party});
       leaveActs=createLeaveActs({T,scene,party,cx,cy});leaveActs.prepare?.();
-      void avatar.load().then(()=>keepWhole(party)).catch(console.error);
+      void avatar.load().then(async()=>{
+        keepWhole(party);
+        const gear=await import('./journey_gear.js');
+        gearApi=gear;
+        journeyGear??=gear.createJourneyGear({T,party:scene,avatar,cx,cy});
+        if(!active&&!starting)journeyGear.home();
+      }).catch(console.error);
     })().catch(error=>{partyBuild=null;throw error;});
   }
   // Routes and walker ahead of the first ask: together they held the tap for hundreds of milliseconds.
@@ -370,7 +379,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const [{createJourneyPoseGuard},gear]=await Promise.all([
         import('./journey_pose_guard.js'),import('./journey_gear.js')]);
       gearApi=gear;
-      journeyGear??=gear.createJourneyGear({T,party,avatar,cx,cy});
+      journeyGear??=gear.createJourneyGear({T,party:scene,avatar,cx,cy});
       const ready=avatar.load().then(()=>{
         poseGuard??=createJourneyPoseGuard(T,avatar.root);poseGuard.reset();
       }).catch(console.error);
@@ -947,10 +956,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(seekView)poseGuard?.reset();
     const wayIn=journey.segments.findIndex(v=>v.leaveBack),atHome=y===0&&(s.time<departureEnd(journey.segments)||wayIn>=0&&s.segment>=wayIn);
     poseGuard?.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null,atHome,wasPlaying?Math.min(dt,.1)*Number(speed.value):0);
-    const segment=journey.segments[s.segment];
-    if(segment.gear||segment.gearView||journey.segments[s.segment-1]?.gear==='capOn'){
-      avatar.settleShoes?.(ownerFloor);
-    }
+    // Keep the guarded hips and planted gait unchanged during gear handling.
+    // Settling the whole root here lowers the hips when the soles are raised.
     avatar.root.updateMatrixWorld(true);
     journeyGear?.render(journey.segments,s,gearOwner);
     // In eye view the lens is inside the head. Cull the fitted head for this

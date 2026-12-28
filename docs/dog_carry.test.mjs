@@ -509,3 +509,19 @@ test('a pickup leaves TV before waiting for the avatar',{skip},async()=>{
  assert.equal(released,1);
  ticket.cancel();
 });
+
+test('an interrupted rise lowers from the current lift fraction, all the way to the floor', {skip}, async()=>{
+  for(const frames of [5,10,30,55]){
+    const w=await world();w.carry.start(ID[0]);until(w,'rise');
+    for(let i=0;i<frames;i++)w.tick(1/60);
+    assert.equal(w.carry.down(),null);
+    assert.equal(w.carry.phase,'lower','reverse the lift immediately');
+    let previous=dogAt(w,ID[0]).clone(),most=0;
+    for(let i=0;i<360&&w.carry.phase!=='idle';i++){
+      w.tick(1/60);const next=dogAt(w,ID[0]).clone();
+      most=Math.max(most,next.distanceTo(previous));previous=next;
+    }
+    assert.equal(w.carry.phase,'idle');
+    assert.ok(most<5,`put down ${frames} frames into the lift: she jumps ${most.toFixed(1)} cm`);
+  }
+});

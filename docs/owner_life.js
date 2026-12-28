@@ -56,10 +56,11 @@ export function station(id,items,nav,start,options={}){
   const plant=visible.find(i=>i.category==='plant');
   const table=visible.find(i=>i.category==='table'&&/餐桌/.test(i.name));
   if(isDaily(id)&&id!=='music')return dailyStation(id,items,nav,start);
-  const item=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId(options.fromBrew?CORNER_ID:'廚房-7'),brew:byId(CORNER_ID),juice:byId('廚房-8'),bowls:byId(CORNER_ID),cook:byId('廚房-6'),desk:byId('書桌-1'),
+  const sourceItem=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId(options.fromBrew?CORNER_ID:'廚房-7'),brew:byId(CORNER_ID),juice:byId('廚房-8'),bowls:byId(CORNER_ID),cook:byId('廚房-6'),desk:byId('書桌-1'),
     water:plant||byId('客廳-4'),stretch:byId('客廳-4'),eat:table||byId('客廳掃描-5')})[id]
     || (['read','pad','tv','sleep','wake','music'].includes(id)&&byId('客廳-2'));
-  if(!item)return null;
+  if(!sourceItem)return null;
+  const item=sourceItem;
   const local=(x,y)=>offset(item,x,-y,item.angle||0);
   let goals,seat,focus=item,extra;
   switch(id){
@@ -70,7 +71,8 @@ export function station(id,items,nav,start,options={}){
       const a=item.angle||0,fx=-Math.sin(a),fy=-Math.cos(a),rx=fy,ry=-fx,side=item.w/2-38-FRIDGE_STAND.x;
       const at=k=>({x:item.x+fx*k+rx*side,y:item.y+fy*k+ry*side});
       goals=[at(item.d/2+43-FRIDGE_STAND.z)];focus=at(item.d/2);break;}
-    case 'juice': goals=[local(20,-item.d/2-13),local(17,-item.d/2-17),local(14,-item.d/2-23)];focus=local(20,4);break;
+    // He stands before the worktop next to the sink (廚房-7); the coffee equipment is beyond the sink.
+    case 'juice': goals=[local(-48,-item.d/2-13),local(-48,-item.d/2-17),local(-48,-item.d/2-23)];focus=local(-48,4);break;
     case 'wash': goals=[local(0,-item.d/2-23)];break;
     case 'coffee':
       if(!options.fromBrew){goals=[local(0,-item.d/2-23)];break;}
@@ -103,7 +105,8 @@ export function station(id,items,nav,start,options={}){
   for(const goal of goals){
     if(!nav.free(goal.x,goal.y))continue;
     const path=distance(start,goal)<5?[]:findPath(nav,start,goal);
-    const end=path.at(-1)||start;
+    const end=id==='juice'?local(-48,-item.d/2-15):(path.at(-1)||start);
+    if(id==='juice'&&path.length)path[path.length-1]=end;
     if(distance(end,goal)>7)continue;
     const yaw=seat?.yaw??toward(end,focus);
     if(extra==='stool')seat={...end,yaw,seatOffset:5};
@@ -124,7 +127,7 @@ export function station(id,items,nav,start,options={}){
 export const STAND_F=6.5;
 // Seconds⁻¹ the activity blends in and out. From the stove the hands come down slower.
 // Give the sleeping body time to roll back.
-export const fadeOut=pose=>pose?.id==='sleep'?1:pose?.id==='cook'?1.1:pose?.id==='brew'&&pose.t<44?.5:pose?.fromBrew?1.2:1.6;
+export const fadeOut=pose=>pose?.id==='sleep'?1:pose?.id==='cook'||pose?.id==='juice'&&pose.t<52?1.1:pose?.id==='brew'&&pose.t<44?.5:pose?.fromBrew?1.2:1.6;
 const ENTER={turn:.2,back:.7,settle:.1};
 // An unfinished step-in is closed at this pace (cm/s), never in one frame.
 const DRIFT=100;

@@ -218,7 +218,8 @@ export function kitchenSink(T,w,d,h,register=true){
   for(const m of g.children.slice(kettleStart))kettle.add(m);
   mergeKitchen(T,kettle);
   // Wall-mounted immersion blender. Grip above shaft and flared blade guard.
-  const bx=29,bz=d/2-3.7,z0=bz-1,black='#25282a',metal='#aab8be';
+  // The blender hangs at the sink's end next to the juice worktop, within reach from there.
+  const bx=-31,bz=d/2-3.7,z0=bz-1,black='#25282a',metal='#aab8be';
   box(6,8,1.2,'#697277',bx,h+39,bz+2.3);
   box(6,1,3.5,dark,bx,h+35.5,bz+1);
   for(const s of [-1,1])box(.8,3,3,dark,bx+s*2.6,h+37,bz+.8);
@@ -244,7 +245,8 @@ export function kitchenSink(T,w,d,h,register=true){
     part.position.set(x,y,z);part.name=name;return part;
   }
   const blender=lift(start,'juice-blender',bx,h+40,z0);
-  const cup=g.children.length,cx=23,z1=12,tint='#b4d0d1';
+  // The juice beaker waits on the worktop beside the sink, never over the opening.
+  const cup=g.children.length,cx=-45,z1=8,tint='#b4d0d1';
   cyl(3.6,3.15,16,tint,cx,h+8.3,z1,0,24,true);
   cyl(3.65,3.65,.35,'#8eaeaf',cx,h+16.3,z1,0,24,true);
   cyl(3.17,3.17,.6,'#72989a',cx,h+.3,z1);
