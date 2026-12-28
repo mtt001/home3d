@@ -241,11 +241,21 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     trial.x=x+Math.sin(a)*FAR*k;trial.y=HIGH;trial.z=z+Math.cos(a)*FAR*k;
     return trial;
   }
+  // Check the whole route. A concave balcony can have two indoor endpoints
+  // with open street between them.
+  function clearRoute(a,b){
+    const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/12));
+    for(let i=0;i<=n;i++){
+      const t=i/n;
+      if(!inside(a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t))return false;
+    }
+    return !between(a.x,a.y,a.z,b.x,b.z);
+  }
   // The longest boom on side `a` with no wall or door in it.
   function reach(x,z,a){
     for(const k of OUT){
       const eye=around(x,z,a,k);
-      if(!between(eye.x,eye.y,eye.z,x,z))return k;
+      if(inside(eye.x,eye.z)&&!between(eye.x,eye.y,eye.z,x,z))return k;
     }
     return OUT[OUT.length-1];
   }
@@ -291,9 +301,10 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     const {x,z,head,compose}=now;
     let best=null,low=Infinity;
     hung=hanging();
-    if(now.fixed&&!between.contains?.(now.fixed.eye.x,now.fixed.eye.y,now.fixed.eye.z)&&
+    if(now.fixed&&inside(now.fixed.eye.x,now.fixed.eye.z)&&!between.contains?.(now.fixed.eye.x,now.fixed.eye.y,now.fixed.eye.z)&&
       !between(now.fixed.eye.x,now.fixed.eye.y,now.fixed.eye.z,x,z))return {...now.fixed,cost:0,cut:true};
     const offer=(v,extra)=>{
+      if(!inside(v.eye.x,v.eye.z)||between.contains?.(v.eye.x,v.eye.y,v.eye.z))return;
       // The same side of him as before, when there is a choice.
       const side=Math.abs(wrap(Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z)-az.p));
       const c=extra+side*8+score(v.eye,v.aim,now);
@@ -336,7 +347,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
   function go(v,urgent){
     const swing=Math.abs(wrap(Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z)-az.p));
     const far=Math.hypot(v.eye.x-shot.eye.x,v.eye.z-shot.eye.z);
-    const open=swing<=SWING&&far<=REACH&&!between(shot.eye.x,shot.eye.y,shot.eye.z,v.eye.x,v.eye.z);
+    const open=swing<=SWING&&far<=REACH&&clearRoute(shot.eye,v.eye);
     if(!open&&since<MIN_SHOT&&!urgent&&!jump)return false;
     aimFor(v);
     if(!open||jump||v.cut){cut();return 'cut';}
@@ -486,6 +497,15 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
         spring(ax,goal.ax,4,dt);spring(ay,goal.ay,4,dt);spring(az2,goal.az,4,dt);
       }
       place();
+      if(!now.steered&&!inside(shot.eye.x,shot.eye.z)){
+        solid=boxes();
+        const safe=choose(now);
+        if(safe){aimFor(safe);cut();did='cut';}
+        else {
+          goal.x=goal.ax=x;goal.z=goal.az=z;goal.rad=0;goal.high=HIGH;
+          goal.ay=CHEST;cut();did='cut';
+        }
+      }
       return did;
     }
   };
