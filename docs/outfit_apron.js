@@ -18,7 +18,7 @@ export function makeApron(T,body){
     q.name==='outfit-round-trouser-pelvis').flatMap(triangles);
   const bones=body.skeleton.bones, slot=name=>bones.findIndex(b=>b.name.toLowerCase()===name);
   const base=slot('spine-base');
-  const hipL=slot('trouser-hip-l'),hipR=slot('trouser-hip-r'),thighL=slot('upperlegl'),thighR=slot('upperlegr');
+  const skirt=slot('bib');
   function weights(face,q){
     const b=face.tri.getBarycoord(q,v()), w=new Map();
     if(!b)return [[0,1]];
@@ -84,17 +84,14 @@ export function makeApron(T,body){
     const leg=front(x,y,legs);
     if(leg)z=Math.max(z,leg.point.z+.012);
     let w=sample?.weights??[[base>=0?base:0,1]];
-    if(t>0){
-      const follow=.50*blend;
-      const other=[[hipR>=0?hipR:Math.max(0,base),(1-follow)/2],[hipL>=0?hipL:Math.max(0,base),(1-follow)/2],
-        [thighR,follow/2],[thighL,follow/2]];
-      const mix=smooth(0,.32,t),all=new Map();
-      for(const [i,k] of w)all.set(i,(all.get(i)||0)+k*(1-mix));
-      for(const [i,k] of other)all.set(i,(all.get(i)||0)+k*mix);
-      w=[...all];
+    // One panel folds over the higher thigh. Averaging the leg rotations
+    // pulled the free edge between the knees when both legs bent.
+    if(y<-.74&&skirt>=0){
+      const k=smooth(.74,.90,-y);
+      w=w.map(([i,a])=>[i,a*(1-k)]);w.push([skirt,k]);
     }
     // The hanging skirt clears the advancing thigh even at full stride.
-    return [v(x,y,z+.028+.19*blend+extra),w];
+    return [v(x,y,T.MathUtils.lerp(z+.028,.445+.045*t-.14*x*x,smooth(.71,.92,-y))+extra),w];
   }
   grid(18,12,(t,u,r,c)=>{
     const y=.56-1.98*t+.025*t**8*(2*u-1)**2, width=.23+.20*smooth(0,.65,t);
