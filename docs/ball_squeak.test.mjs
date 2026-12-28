@@ -102,7 +102,7 @@ test('the repeated invite uses one short squeeze and only selected dogs bark',()
 
 test('shut out while he kneels he still gets up in his own time, and a returning arm does not turn his body',()=>{
   const play=readFileSync(new URL('./dog_play.js',import.meta.url),'utf8'),shut=play.slice(play.indexOf('if(!ok){if('),play.indexOf('else if(placing){'));
-  assert.match(shut,/released\.release\(dt\)/);
+  assert.doesNotMatch(shut,/return/);
   const rig=readFileSync(new URL('./avatar_rig.js',import.meta.url),'utf8');
   assert.match(rig,/else if\(play&&!play\.ballReturning&&!stepFacing\)/);
 });
