@@ -47,7 +47,9 @@ export function counterShot(pose,cx=0,cy=0){
 export function mealShot(pose,cx=0,cy=0){
   const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
   const at=(right,ahead,y)=>({x:pose.end.x+right*c+ahead*s-cx,y,z:pose.end.y+right*s-ahead*c-cy});
-  return {eye:at(-43,46,126),aim:at(0,30,27),urgent:true};
+  // Keep the standing owner above both bowls in the same picture. A lens
+  // near the floor framed the dogs but cropped his face and chest.
+  return {eye:at(-100,150,165),aim:at(0,28,82),urgent:true};
 }
 
 /** What has to be in the picture with him: at a meal the two bowls, and the dogs' heads near him.
@@ -118,7 +120,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
   const cx=axis(),cz=axis(),az=axis(),rad=axis(),high=axis(),ax=axis(),ay=axis(),az2=axis();
   const goal={x:0,z:0,turn:0,rad:FAR,high:HIGH,ax:0,ay:CHEST,az:0};
   const held={x:0,z:0}, way={x:0,z:0}, composed={x:0,z:0,key:null,head:160,aspect:0};
-  let on=false,since=0,check=0,hidden=0,lost=0,missing=0,wait=null,solid=null,following=false,jump=false,none=false,theirs=null,tall=.74,wide=.98,others=null,hung=[];
+  let on=false,since=0,check=0,hidden=0,lost=0,missing=0,barrier=0,wait=null,solid=null,following=false,jump=false,none=false,theirs=null,tall=.74,wide=.98,others=null,hung=[];
 
   // Furniture or wall on the line from `eye` to a point of his body? What he touches does not count.
   function covered(eye,x,y,z,touch=25,list=solid){
@@ -184,7 +186,10 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     let c=off<25?(25-off)*1.5:off<=70?0:off<=90?(off-70)*4:160+(off-90)*3;
     // Faded walls are no obstacle; furniture that stays solid is.
     const walls=between(eye.x,eye.y,eye.z,x,z),each=walls?35:110;
-    c+=walls>1?90:walls*20;
+    // Even one solid partition can fill the whole picture. Prefer a clear
+    // lens on the same side of the wall over a prettier angle beyond it.
+    c+=walls*500;
+    if(between.contains?.(eye.x,eye.y,eye.z))c+=2400;
     const brush=!!now.key?.startsWith('brush'),work=now.work??(brush?head-22:head<160?75:100), hx=x+fx*32, hz=z+fz*32;
     if(covered(eye,x,head-12,z))c+=each*1.5;
     if(covered(eye,x,head*.65,z))c+=each;
@@ -286,7 +291,8 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     const {x,z,head,compose}=now;
     let best=null,low=Infinity;
     hung=hanging();
-    if(now.fixed)return {...now.fixed,cost:0,cut:true};
+    if(now.fixed&&!between.contains?.(now.fixed.eye.x,now.fixed.eye.y,now.fixed.eye.z)&&
+      !between(now.fixed.eye.x,now.fixed.eye.y,now.fixed.eye.z,x,z))return {...now.fixed,cost:0,cut:true};
     const offer=(v,extra)=>{
       // The same side of him as before, when there is a choice.
       const side=Math.abs(wrap(Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z)-az.p));
@@ -444,6 +450,20 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
             }
             goal.turn=wrap(goal.turn+turn);hidden=0;
           }
+        }
+      }
+      // A held composition can become blocked as he moves to the board.
+      // Recheck the actual lens, including when it lies inside a partition.
+      // Cut across a wall instead of interpolating through it.
+      const wall=key!==null&&!walking&&
+        (between.contains?.(shot.eye.x,shot.eye.y,shot.eye.z)||between(shot.eye.x,shot.eye.y,shot.eye.z,x,z));
+      barrier=wall?barrier+dt:0;
+      if(barrier>.35&&since>=MIN_SHOT){
+        barrier=0;solid=boxes();
+        const v=choose(now);
+        if(v&&score(v.eye,v.aim,now)<score(shot.eye,shot.aim,now)-100){
+          aimFor(v);cut();composed.key=key;composed.x=x;composed.z=z;
+          composed.head=head;composed.aspect=now.aspect;wait=null;did='cut';
         }
       }
       // Gone from the picture: that alone may cut a shot short.

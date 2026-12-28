@@ -268,7 +268,7 @@ export function createPartitions(M,cx=0,cy=0) {
     if (o.type==='slide') add(o,0,o.top,o.style==='glass'?(o.x0+o.x1)/2:o.x1);
   }
   // How many stand between the eye (scene coordinates) and his chest or head at x, z.
-  return (ex,eh,ez,x,z)=>{
+  const partitions=(ex,eh,ez,x,z)=>{
     const ax=ex+cx, ay=ez+cy, rx=x-ex, ry=z-ez;
     let low=0, high=0;
     for (const s of slabs) {
@@ -282,6 +282,20 @@ export function createPartitions(M,cx=0,cy=0) {
     }
     return Math.max(low,high);
   };
+  // A lens can start inside a slab. A ray from that point crosses no
+  // centreline, so the crossing count alone cannot detect the wall.
+  partitions.contains=(x,y,z)=>{
+    x+=cx;z+=cy;
+    for(const s of slabs){
+      if(y<s.low||y>s.high)continue;
+      const d=s.dx*s.dx+s.dy*s.dy;
+      if(!d)continue;
+      const t=Math.max(0,Math.min(1,((x-s.x)*s.dx+(z-s.y)*s.dy)/d));
+      if(Math.hypot(x-s.x-t*s.dx,z-s.y-t*s.dy)<=s.end*Math.sqrt(d))return true;
+    }
+    return false;
+  };
+  return partitions;
 }
 
 const NEARBY=[0,20,-20,40,-40], ROUND=[...NEARBY,70,-70,100,-100,135,-135,180];
