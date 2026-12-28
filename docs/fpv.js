@@ -159,6 +159,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   let route = [], guidePath = [], autoSeat = null, seatTurn = 0, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkBob = 0, footAudio = null, footOn = false;
   let seatSearch = null, returningArms=null, armReturn=0;
   let carryRoot=null, carryLimit=null, seatWristRoot=null, seatWristLimit=null;
+  let walkArmsOwner=null, walkArmsLimit=null;
   const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const reducedMotion={get matches(){return systemMotion.matches||host.hasAttribute('data-reduce');}};
   const mobileStageStyle = document.createElement('style');
@@ -1517,6 +1518,15 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       else if(seated&&seatWristRoot!==avatar.root){
         seatWristRoot=avatar.root;seatWristLimit=createWristContinuity(seatWristRoot);
       }
+      // A newly started route can replace the window pose before its first
+      // walking frame. Blend that handoff from the last drawn wrists.
+      const walkArms=walking&&playActor?.gesture?.smoothArms&&
+        !playActor.gesture.reaches.length&&!playActor.gesture.lean&&
+        !playActor.gesture.carrying&&!playActor.gesture.releasing ? playActor.gesture : null;
+      if(walkArms!==walkArmsOwner){
+        walkArmsOwner=walkArms;
+        walkArmsLimit=walkArms?createWristContinuity(avatar.root):null;
+      }
       if(!life.active&&!rising&&!seated){
         playActor?.gesture?.prepareArms?.();
         returningArms?.prepareArms?.();
@@ -1529,6 +1539,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       }
       if(!life.active&&!rising&&!seated)
         playActor?.gesture?.smoothArms?.(dt,walking&&!playActor.gesture.reaches.length&&!playActor.gesture.lean);
+      if(walkArmsLimit&&!walkArmsLimit(dt,true))walkArmsLimit=null;
       if(returningArms){
         // A new action owns the arms immediately, including during its
         // preparation. Never retain a window reach across that handoff.
