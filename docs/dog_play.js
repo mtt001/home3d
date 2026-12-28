@@ -454,7 +454,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const player=()=>fpv.active?fpv.playOwner:actor?.position??null;
   const displayed=()=>!fpv.active&&fpv.displayAvatar;
   let placing=null,requested=null;
-  const fetchFrame={dogs:null};
+  const fetchFrame={dogs:null,liveDogs:null};
   let task;
   // Down on one knee he is left there for the next tick to let up, so whatever cancelled this waits for him.
   function cancel(){
@@ -527,7 +527,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     btn.addEventListener('click',e=>{if(!e.detail||performance.now()-last>600)press();});
   }
   const verbs={invite:'主動找球邀你玩',supper:'跑向飯碗',meal:'吃飯中',full:'吃飽了',search:'在找玩具',scent:'聞到味道了',find:'找到玩具了！',drop:'把球放在主人腳邊',proud:'坐好等你稱讚',come:'跑過來了',lift:'拿球站起來',tease:'壓球吸引狗狗',ready:'準備好了',throw:'追球中',pick:'撿到球了',carry:'把球叼回來',give:'送球給你',pet:'開心地搖尾巴',call:'在等你'};
-  let wasFPV=false,wasShown=false,wave=0,waveAge=0,throwView=Infinity,lastViewPhase="";
+  let wasFPV=false,wasShown=false,wave=0,waveAge=0;
   const ramp=t=>ease(Math.min(1,Math.max(0,t)));
   const shoulder=new T.Vector3();
   const stroke=createPetStroke(T),petAt=new T.Vector3(),petUp=new T.Vector3();
@@ -664,12 +664,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     if(down)released.keep(gesture,age);
     else if(!(gesture?.phase==='pet'&&game.knelt))gesture=released.release(dt)??gesture;
     if(!phase&&!actor&&ballView?.gesture)gesture=ballView?.gesture;
-    if(game.mode!=='fetch')throwView=Infinity;
-    else if(phase==='throw'&&lastViewPhase!=='throw')throwView=0;
-    else throwView+=dt;
-    lastViewPhase=phase;
-    const filmingFetch=game.mode==='fetch'&&(phase==='come'||phase==='tease'||phase==='ready'||throwView<2);
-    fetchFrame.stage=throwView<2?Math.floor(throwView/.25)+1:phase==='come'?-1:0;
+    const filmingFetch=game.mode==='fetch'&&!!phase;
+    fetchFrame.liveDogs=filmingFetch?game.participants:null;
     fetchFrame.dogs=filmingFetch?(phase==='come'?game.fetchSpots??game.participants:game.participants):null;
     fpv.setPlayActor(actor?{...actor,gesture,fetchFrame:filmingFetch?fetchFrame:null}:
       gesture||filmingFetch?{gesture,fetchFrame:filmingFetch?fetchFrame:null}:null);

@@ -3,6 +3,7 @@
 // place is one eased move, or one cut when a wall is in the way; cuts are MIN_SHOT apart.
 // Scene centimetres, y up. Nothing is allocated per frame; a new composition is the only exception.
 import {boxEntry} from './fpv_workout_view.js';
+export {createFetchCamera} from './fetch_camera.js';
 
 export const MIN_SHOT=6;                 // s a shot is held, unless he is out of it
 const TURN=45*Math.PI/180;               // rad/s the lens may go round him
@@ -365,6 +366,8 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
           const a=Math.atan2(fx,fz)+turn/DEG;
           const eye={x:mx+Math.sin(a)*distance,y:height,z:mz+Math.cos(a)*distance};
           if(!inside(eye.x,eye.z)||between.contains?.(eye.x,eye.y,eye.z))continue;
+          // Keep the take on the viewer's side of the owner.
+          if(now.eye && (eye.x-x)*(now.eye.x-x)+(eye.z-z)*(now.eye.z-z)<0)continue;
           for(const y of [65,80,95]){
             const aim={x:mx,y,z:mz};
             const dirX=eye.x-x,dirZ=eye.z-z,dirLen=Math.hypot(dirX,dirZ)||1;
