@@ -1,3 +1,4 @@
+import {orbitShot} from './fpv_orbit.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFetchCamera} from './fetch_camera.js';
@@ -95,6 +96,20 @@ test('a held take stays put while the camera underneath goes on, and moves with 
   const cam=createFetchCamera(),op={fetchClear:()=>true,fetchVisible:()=>true};
   const same=(shot)=>({aim:shot.aim,eye:{...shot.eye}}),state={yaw:0,pitch:0,scale:1};
   const at=(x,him)=>({...cam.hold(op,{eye:p(x,150,-260),aim:p(x,90,-40)},state,same,him).eye});
-  assert.equal(at(0,p(0,0,0)).x,0);assert.equal(at(50,p(0,0,0)).x,0);assert.equal(at(90,p(10,0,0)).x,10);
-  cam.resume();assert.equal(at(90,p(10,0,0)).x,90);
+  assert.ok(Math.abs(at(0,p(0,0,0)).x-0)<1e-6);assert.ok(Math.abs(at(50,p(0,0,0)).x-0)<1e-6);assert.ok(Math.abs(at(90,p(10,0,0)).x-10)<1e-6);
+  cam.resume();assert.ok(Math.abs(at(90,p(10,0,0)).x-90)<1e-6);
+});
+
+test('a slow turn past a wall draws the lens in and out without a hop',()=>{
+  // A wall at x=150 with a return at z=-120: the way out changes suddenly there.
+  const cam=createFetchCamera(),shot={eye:p(0,150,-290),aim:p(0,90,-40)};
+  const op={fetchClear:(x,y,z)=>!(x>90&&z>-170)&&x<260&&x>-260&&z<200&&z>-330,fetchVisible:()=>true};
+  let last=null,most=0;
+  for(let i=0;i<=120;i++){
+    const {eye}=cam.hold(op,shot,{yaw:-i*.016,pitch:0,scale:1},orbitShot,p(0,0,0),1/60);
+    assert.ok(op.fetchClear(eye.x,eye.y,eye.z),'in the open at '+i);
+    if(last)most=Math.max(most,Math.hypot(eye.x-last.x,eye.z-last.z));
+    last={...eye};
+  }
+  assert.ok(most<16,'largest step '+most.toFixed(1)+' cm');
 });

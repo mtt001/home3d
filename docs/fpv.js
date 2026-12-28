@@ -1708,7 +1708,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         filmingFetch=fetchCamera.film(dt,fetchFrame,operator,avatarPosition,bodyYaw,cx,cy,camera,shownAim,lensEye,lensAim);
         if(filmingFetch&&(steering||hold)){
           fetchHeld=true;
-          const turn=OrbitGeometry.orbitShot, held=turn&&fetchCamera.hold(operator,{eye:lensEye,aim:lensAim},orbit.state,turn,avatarPosition);
+          const turn=OrbitGeometry.orbitShot, held=turn&&fetchCamera.hold(operator,{eye:lensEye,aim:lensAim},orbit.state,turn,avatarPosition,Math.min(.1,Math.max(0,dt)));
           if(held){lensEye.copy(held.eye);lensAim.copy(held.aim);}
         }
         if(filmingFetch){family.reset();targets=undefined;if(fetchCamera.cut&&!reducedMotion.matches)softCut();}else resetFetchCamera();

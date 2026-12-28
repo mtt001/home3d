@@ -333,7 +333,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     else{
       // How far out his height fills the wished share of the picture.
       const brush=now.key?.startsWith('brush'),seatedLow=head<160;
-      const d=brush?(head-90)/(2*tall*.62):head/(2*tall*(wide>=tall?.65:.55));
+      const d=brush?1.2*(head-90)/(2*tall*.62):head/(2*tall*(wide>=tall?.65:.55));
       // At the basin it is near enough already.
       for(const turn of SIDES)for(const k of brush?[.85,1,1.2,1.45]:[.7,.85,1,1.25])for(const h of seatedLow?[105,128]:[135,162])
         offer(setUp(now,turn/DEG,d*k,h),Math.abs(k-1)*20);

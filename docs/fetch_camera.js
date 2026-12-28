@@ -45,7 +45,7 @@ export function createFetchCamera(){
     return fallback;
   }
   // The view as the viewer's hand found it, carried along only as far as he moves.
-  const pinned={eye:point(),aim:point()},pin=point();let held=false;
+  const pinned={eye:point(),aim:point()},pin=point(),out={eye:point(),aim:point()};let held=false,handAt=null;
   const view={eye:point(),aim:point()},owner={x:0,z:0,yaw:0,cx:0,cy:0};
   function moveLens(dt,space,view,tan){
       // Critically damped velocity target, with bounded acceleration and speed.
@@ -95,20 +95,47 @@ export function createFetchCamera(){
     },
     /** The viewer's hand turns round the take: drawn in before a wall or a tall
         piece, and turned no further than he can be seen from. */
-    hold(op,shot,state,turned,him){
-      if(!held){held=true;copy(pinned.eye,shot.eye);copy(pinned.aim,shot.aim);pin.x=him.x;pin.z=him.z;}
+    hold(op,shot,state,turned,him,dt=1/60){
+      if(!held){held=true;handAt=null;copy(pinned.eye,shot.eye);copy(pinned.aim,shot.aim);pin.x=him.x;pin.z=him.z;}
       const mx=him.x-pin.x,mz=him.z-pin.z;pin.x=him.x;pin.z=him.z;
       for(const at of [pinned.eye,pinned.aim]){at.x+=mx;at.z+=mz;}
       shot=pinned;
-      for(let k=20;k>=0;k--){
-        const t=k/20,held=turned(shot,{yaw:state.yaw*t,pitch:state.pitch*t,scale:state.scale});
-        const dx=held.eye.x-shot.aim.x,dz=held.eye.z-shot.aim.z,y=held.eye.y,far=Math.hypot(dx,dz)||1;
-        let free=far;
-        for(let d=40;d<=far;d+=8)if(!op.fetchClear(shot.aim.x+dx*d/far,y,shot.aim.z+dz*d/far)){free=d-8;break;}
-        held.eye.x=shot.aim.x+dx*free/far;held.eye.z=shot.aim.z+dz*free/far;
-        if(!k||free>=Math.min(110,far)&&Math.hypot(held.eye.x-him.x,held.eye.z-him.z)>=80&&
-          op.fetchClear(held.eye.x,y,held.eye.z)&&op.fetchVisible(held.eye.x,y,held.eye.z,him.x,him.z))return k?held:shot;
+      const dx=shot.eye.x-shot.aim.x,dz=shot.eye.z-shot.aim.z,base=Math.atan2(dx,dz);
+      // How far out the lens may stand in one direction. Taking the nearby
+      // directions into account lets it draw in ahead of a corner, not at it.
+      const room=(a,y,far)=>{
+        let best=far;
+        for(let n=-6;n<=6;n++){
+          const spare=Math.abs(n)*.12*260;
+          if(spare>=best)continue;
+          const sx=Math.sin(a+n*.12),cz=Math.cos(a+n*.12);
+          for(let d=40;d+spare<best;d+=8)if(!op.fetchClear(shot.aim.x+sx*d,y,shot.aim.z+cz*d)){best=Math.min(best,d-8+spare);break;}
+        }
+        return best;
+      };
+      let to=shot,found=false;
+      for(let k=20;k>=0&&!found;k--){
+        const t=k/20;to=turned(shot,{yaw:state.yaw*t,pitch:state.pitch*t,scale:state.scale});
+        const hx=to.eye.x-shot.aim.x,hz=to.eye.z-shot.aim.z,far=Math.hypot(hx,hz)||1,free=room(Math.atan2(hx,hz),to.eye.y,far);
+        to.eye.x=shot.aim.x+hx*free/far;to.eye.z=shot.aim.z+hz*free/far;
+        found=free>=Math.min(110,far)&&Math.hypot(to.eye.x-him.x,to.eye.z-him.z)>=80&&
+          op.fetchClear(to.eye.x,to.eye.y,to.eye.z)&&op.fetchVisible(to.eye.x,to.eye.y,to.eye.z,him.x,him.z);
       }
+      if(!found)to=shot;
+      // Go round him to it at a pace the eye can follow, as long as that way is open.
+      const at=(o)=>{const x=o.x-shot.aim.x,z=o.z-shot.aim.z;return [Math.atan2(x,z),Math.hypot(x,z)];};
+      const [a1,r1]=at(to.eye);
+      if(handAt===null)handAt={a:base,r:Math.hypot(dx,dz),y:shot.eye.y};
+      const turnBy=wrap(a1-handAt.a),step=Math.min(1,7*dt/Math.max(1e-6,Math.abs(turnBy)));
+      const a=handAt.a+turnBy*step,r=handAt.r+clamp(r1-handAt.r,-420*dt,420*dt),y=handAt.y+clamp(to.eye.y-handAt.y,-420*dt,420*dt);
+      const ex=shot.aim.x+Math.sin(a)*r,ez=shot.aim.z+Math.cos(a)*r;
+      if(op.fetchClear(ex,y,ez)&&op.fetchVisible(ex,y,ez,him.x,him.z)&&Math.hypot(ex-him.x,ez-him.z)>=75){handAt.a=a;handAt.r=r;handAt.y=y;}
+      else{handAt.a=a1;handAt.r=r1;handAt.y=to.eye.y;}
+      out.eye.x=shot.aim.x+Math.sin(handAt.a)*handAt.r;out.eye.y=handAt.y;out.eye.z=shot.aim.z+Math.cos(handAt.a)*handAt.r;
+      // Close to him, look higher: his head stays in the picture.
+      copy(out.aim,shot.aim);
+      out.aim.y+=Math.max(0,132-out.aim.y)*clamp((190-handAt.r)/80,0,1);
+      return out;
     },
     /** How much of a two-finger slide (0..1) the room allows, in the open and in sight of him. */
     slide(op,eye,sx,sy,sz,him){
