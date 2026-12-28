@@ -91,7 +91,7 @@ export function createCarry(ctx){
   gesture.turn=(to,dt)=>{
     if(phase==='face')return shownYaw=to;
     const d=shownYaw===null?0:Math.atan2(Math.sin(to-shownYaw),Math.cos(to-shownYaw));
-    return shownYaw=shownYaw===null?to:shownYaw+Math.sign(d)*Math.min(Math.abs(d),4*dt);
+    return shownYaw=shownYaw===null?to:shownYaw+Math.sign(d)*Math.min(Math.abs(d),Math.abs(d)*6*dt,(phase==='lower'||phase==='held'||phase==='standing'||phase==='lap'||phase==='toSofa'?1.2:4)*dt);
   };
   const set=p=>{
     phase=p;age=0;
@@ -188,7 +188,7 @@ export function createCarry(ctx){
     lowerAsked=true;standAsked=false;stepped=false;
     if(['getdown','come','walk','face'].includes(phase))finish('cancel','取消了');
     else if(phase==='kneel'){from={k:gesture.bend};set('abort');}
-    else if(phase==='rise'){from={x:dog.x,z:dog.z,x0:dog.x,z0:dog.z,k:dog.k,bend:gesture.bend};set('lower');lowerAsked=false;}
+    else if(phase==='rise'){from={x:dog.x,z:dog.z,x0:dog.x,z0:dog.z,k:dog.k,u:Math.min(1,age/RISE)};set('lower');lowerAsked=false;}
     return null;
   }
   function sit(){
@@ -333,13 +333,14 @@ export function createCarry(ctx){
       hands=1;k=1;state='down';lap=Math.max(0,lap-dt/.6);
       if(!fpv.seated&&!fpv.ownerSettling&&age>.8){set('held');lap=0;}
     }else if(phase==='lower'){
-      const u=age/LOWER;
-      const progress=ramp(u);
+      // Run the same lift clock backwards from the actual point of interruption.
+      const u=Math.max(0,(from.u??1)-age/RISE);
+      const raised=ramp(u),progress=1-raised/Math.max(.0001,from.k??1);
       // Half lifted she is not in front of him yet: she gets there on the way down, not when he lets go.
       from.x=lerp(from.x0??front.x,front.x,progress);from.z=lerp(from.z0??front.y,front.y,progress);
-      bend=lerp(from.bend??0,1,progress);hands=1;k=(from.k??1)*(1-progress);state=u<.72?'down':'stand';
-      dog.pitch=-.3*Math.sin(Math.PI*Math.max(0,Math.min(1,(u-.25)/.75)));
-      if(u>=1){dog.y=0;dog.pitch=0;dog.x=front.x;dog.z=front.y;set('release');}
+      bend=1-raised;hands=1;k=raised;state='down';
+      dog.pitch=-.3*Math.sin(Math.PI*Math.max(0,Math.min(1,(.75-u)/.75)));
+      if(u<=0){dog.y=0;dog.pitch=0;dog.x=front.x;dog.z=front.y;set('release');}
     }else if(phase==='release'){
       bend=1-ramp(age/UP);hands=1-ramp(age/(UP*.6));
       if(age>=UP)return finish('idle');
@@ -354,7 +355,7 @@ export function createCarry(ctx){
       const turn=roomAt(owner,from0,stepped&&!fpv.walkPath);
       if(turn!==undefined){
         halt?.();halt=null;fpv.placeOwner({x:owner.x,y:owner.y,yaw:from0+turn});yaw=from0+turn;goal={x:owner.x,y:owner.y};
-        from={x:owner.x+here.f.x*HOLD.reach,z:owner.y+here.f.y*HOLD.reach,k:1,bend:0};lowerAsked=false;set('lower');ticket?.progress?.('放下'+NAMES[id]);
+        from={x:owner.x+here.f.x*HOLD.reach,z:owner.y+here.f.y*HOLD.reach,k:1,u:1};lowerAsked=false;set('lower');ticket?.progress?.('放下'+NAMES[id]);
       }else if(!stepped){
         // Hemmed in (just up from the sofa, say): he steps to the nearest place with room, then lowers.
         stepped=true;const to=clearSpot(owner);if(to)halt=fpv.walkOwner?.(to)||null;
@@ -371,8 +372,10 @@ export function createCarry(ctx){
       // Kneeling he reaches to her; held, to a place just before his chest.
       const onFloor=phase==='kneel'||phase==='abort'||phase==='release';
       const c=onFloor?{x:dog.x,y:dog.z}:{x:lerp(front.x,here.x+here.f.x*18.5,k),y:lerp(front.y,here.y+here.f.y*18.5,k)};
-      L.set(c.x-here.r.x*HOLD.half-cx,y,c.y-here.r.y*HOLD.half-cy);
-      R.set(c.x+here.r.x*HOLD.half-cx,y,c.y+here.r.y*HOLD.half-cy);
+      // A small shared sway while standing with her, eased in after the lift.
+      const sway=phase==='held'?.8*Math.sin(clock*1.7)*ramp(still/1.5):0;
+      L.set(c.x+here.r.x*(sway-HOLD.half)-cx,y,c.y+here.r.y*(sway-HOLD.half)-cy);
+      R.set(c.x+here.r.x*(sway+HOLD.half)-cx,y,c.y+here.r.y*(sway+HOLD.half)-cy);
       if(lapK>0){
         const p=lapSpot(rig(),here);
         // lapSpot is in plan cm; the hand targets are scene cm like L and R above.
@@ -417,7 +420,10 @@ export function createCarry(ctx){
     gesture.view=view;
     gesture.age+=dt;gesture.bend=bend;gesture.look.x=dog.x;gesture.look.y=dog.z;
     gesture.look.height=dog.y+16;
-    gesture.gazeWeight=hands;
+    // Check on her face occasionally; between glances he looks where he is going.
+    const glance=(phase==='held'?age:clock)%4.2;
+    gesture.gazeWeight=phase==='held'||phase==='toSofa'||phase==='lap'||phase==='standing'?
+      hands*(1-.82*ramp((glance-1.1)/.6)*ramp((3.7-glance)/.6)):hands;
     gesture.face=['kneel','abort','lower','release','rise'].includes(phase)?yaw:undefined;
     gesture.upright=false;
     fpv.setPlayActor({gesture});

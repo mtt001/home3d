@@ -1887,8 +1887,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
  * Coordinates are centimetres, +Y is up, and yaw zero faces local -Z.
  */
 export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}) {
-  const petWrists=[null,null];
-  const petHands=[null,null];
+  let petMotion=null;
   const root = new THREE.Group();
   root.name = 'avatar-rig';
   root.userData.isAvatar = true;
@@ -2218,7 +2217,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const load = () => {
     if (loadPromise) return loadPromise;
     loadPromise = import('./asset_stream.js').then(async stream => {
-      makeFreeHands=(await import('./free_hands.js')).createFreeHands;
+      const handTools=await import('./free_hands.js');
+      makeFreeHands=handTools.createFreeHands;petMotion=handTools.createPetWrists(THREE,root);
       const face = typeof window !== 'undefined' && globalThis.DecompressionStream
         ? import('./owner_portrait.js').then(async mod=>[mod,await mod.loadPortrait(THREE)])
           .catch(error=>{console.warn('V7 portrait unavailable',error);return null})
@@ -2373,7 +2373,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       root.rotation.set(0,facing,0);
     }
     if (typeof visible === 'boolean') root.visible = visible && loaded;
-    if (!loaded || !root.visible) { if(lifePose)setKitchenActivity(null); petWrists.fill(null); resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
+    if (!loaded || !root.visible) { if(lifePose)setKitchenActivity(null); petMotion?.reset(); resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
 
     // Restore the unmodified heading even when yaw is omitted on subsequent frames.
     if (!Number.isFinite(yaw)) root.rotation.set(0,facing ?? 0,0);
@@ -3034,32 +3034,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       if(!givingNow&&settled)giveRelease=false;
       if(giveRelease)root.updateMatrixWorld(true);
     }
-    if(play?.phase==='pet' && play.normal && playPose && smoothDt>0){
-      // Limit the travel of each wrist in the avatar frame during a stroke.
-      root.updateMatrixWorld(true);
-      for(const [i,side] of ['L','R'].entries()){
-        const limb=playPose.arms.sides[side];
-        const local=root.worldToLocal(limb.palm.getWorldPosition(new THREE.Vector3()));
-        const previous=petWrists[i];
-        const distance=previous ? local.distanceTo(previous) : 0;
-        if(distance>118*smoothDt){
-          local.lerpVectors(previous,local,118*smoothDt/distance);
-          const hand=limb.palm.getWorldQuaternion(new THREE.Quaternion());
-          playPose.arms.reachTo(root.localToWorld(local.clone()),side,{hand});
-          root.worldToLocal(limb.palm.getWorldPosition(local));
-        }
-        petWrists[i]=local;
-        const rotation=limb.palm.getWorldQuaternion(new THREE.Quaternion());
-        const last=petHands[i], limit=24*Math.PI/180*smoothDt*60;
-        if(last && last.angleTo(rotation)>limit){
-          rotation.copy(last).slerp(limb.palm.getWorldQuaternion(new THREE.Quaternion()),limit/last.angleTo(limb.palm.getWorldQuaternion(new THREE.Quaternion())));
-          const parent=limb.palm.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
-          limb.palm.quaternion.copy(parent.multiply(rotation));
-        }
-        petHands[i]=limb.palm.getWorldQuaternion(new THREE.Quaternion());
-      }
-      root.updateMatrixWorld(true);
-    }else {petWrists.fill(null);petHands.fill(null);}
+    petMotion?.update(play,playPose?.arms,smoothDt);
     // Preserve the last free-arm pose in joint space while the seated
     // targets take over. World-space rotations would also cancel the
     // changing torso orientation during the descent.
@@ -3213,7 +3188,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
 
   function hide() {
     if(lifePose)setKitchenActivity(null);
-    petWrists.fill(null);
+    petMotion?.reset();
     lastPose = { ...lastPose, visible: false };
     root.visible = false;
     freePoseWas=false;freePoseHold=freePoseBlend=0;

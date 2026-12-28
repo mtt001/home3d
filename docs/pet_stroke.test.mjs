@@ -115,3 +115,15 @@ test('getting up from an interrupted petting, he stays turned to her',()=>{
   r.keep({bend:1,weight:1,hand:1,target:{},normal:{},face:1.3},2);
   assert.equal(r.release(1/30).face,1.3);
 });
+
+for(const id of ['狗-1','狗-2'])test(id+': each stroke pauses at the neck before returning',{skip:!three},async()=>{
+  const T=await import(pathToFileURL(three)),{root}=makeDogRig(T,{id});
+  root.updateMatrixWorld(true);
+  const stroke=createPetStroke(T),head=root.getObjectByName('head');
+  stroke.bake(root,head.localToWorld(new T.Vector3(30,40,30)));
+  const at=t=>stroke.at(t,new T.Vector3(),new T.Vector3()).clone();
+  const start=at(1.15),neck=at(1.9),pause=at(2.05);
+  assert.ok(start.distanceTo(neck)>5,'the first stroke covers the coat in .75 s');
+  assert.ok(neck.distanceTo(pause)<1,'pause at the neck before lifting');
+  assert.ok(at(3.05).distanceTo(at(3.8))>5,'the second stroke covers the coat in .75 s');
+});
