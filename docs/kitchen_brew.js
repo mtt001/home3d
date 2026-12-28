@@ -21,7 +21,7 @@ export const BREW_LENGTH=44;
 const LID_DOWN=2.85,LID_UP=10.75,LID_HOME=11.9;
 // The right hand takes the lid off, the left puts it back.
 const lidOff=t=>ease(t/1.2)*ease((3.9-t)/1.05),lidBack=t=>ease((t-10.2)/.5)*ease((12.55-t)/.55);
-const doseReach=t=>ease((t-12.5)/.7)*ease((20.8-t)/1.5);
+const doseReach=t=>ease((t-12.4)/.7)*ease((20.8-t)/1.5);
 const switchPress=t=>ease((t-8.2)/1.8)*ease((12.1-t)/1.1);
 // Positions are pivots at the base, except for the bean jar and dose cup,
 // whose pivots are at their centres. The final values are pitch and yaw.
