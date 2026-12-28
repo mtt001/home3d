@@ -81,6 +81,7 @@ const FINGER_STAGGER = [0.9, 1, 1.06, 1.12], SEGMENT_SHARE = [0.36, 0.4, 0.24];
 const FINGER_FAN = [0.035, 0, -0.035, -0.065];
 const REST_MCP = [20, 25, 32, 40].map(d => d * Math.PI / 180);
 const FINGER_RATE = 396 * Math.PI / 180;
+let makeFreeHands=null;
 export function createArmReach({ THREE, root, parts }) {
   const sides = {
     L: { arm: parts.armL, fore: parts.foreL, palm: parts.palmL, sign: -1 },
@@ -501,21 +502,8 @@ export function createArmReach({ THREE, root, parts }) {
     palm.updateWorldMatrix(true,false);
     return true;
   }
-  function walkPalm(side, weight) {
-    const s=sides[side];
-    if(!s?.palm || !parts.thighL || !parts.thighR || weight<=0)return;
-    s.palm.getWorldQuaternion(qa);
-    axis.set(0,1,0).applyQuaternion(qa);
-    va.set(0,0,-1).applyQuaternion(qa);
-    parts.thighR.getWorldPosition(vb);
-    parts.thighL.getWorldPosition(vc);
-    vb.sub(vc).multiplyScalar(side==='L'?1:-1);
-    vb.addScaledVector(axis,-vb.dot(axis)).normalize();
-    const angle=Math.atan2(axis.dot(vc.crossVectors(va,vb)),va.dot(vb));
-    // A small wrist correction turns the palm towards the thigh.
-    const turn=clampNumber(angle,-Math.PI/9,Math.PI/9)*weight;
-    if(Math.abs(turn)>1e-5){keep(s.palm);s.palm.rotateY(turn);s.palm.updateMatrixWorld(true);}
-  }
+  const freeHand=(side,weight,phase,dt,walking)=>freeHands?.(side,weight,phase,dt,walking);
+  const freeHands=makeFreeHands?.({THREE,parts,sides,turn,clampNumber});
   // Keep target history in world space. Interpolating joint rotations can
   // swing the elbow around a nearly straight arm even when the wrist barely
   // moves. Blend the target and pole before the fixed-length solve instead.
@@ -527,11 +515,11 @@ export function createArmReach({ THREE, root, parts }) {
     mGoalElbow=new THREE.Vector3(),mGoalWrist=new THREE.Vector3(),mCheck=new THREE.Vector3(),
     mTurn=new THREE.Quaternion(),mHand=new THREE.Quaternion(),mIdentity=new THREE.Quaternion();
   let motionReady=false;
-  function finishMotion(dt,active){
+  function finishMotion(dt,active,freeTransition=false){
     if(!sides.L.arm||!sides.R.arm)return;
     let pending=false;
     if(active&&motionReady&&dt>0){
-      const ease=1-Math.exp(-dt/.07),speed=360*dt*.8,elbowSpeed=168*dt;
+      const ease=1-Math.exp(-dt/.07),speed=(freeTransition?180:360*.8)*dt,elbowSpeed=(freeTransition?120:168)*dt;
       for(let i=0;i<2;i++){
         const s=hands[i],old=motion[i];
         s.arm.getWorldPosition(mShoulder);
@@ -574,7 +562,7 @@ export function createArmReach({ THREE, root, parts }) {
     motionReady=true;
     return pending;
   }
-  return { reachTo, finishMotion, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, boundCarryWrist, settleFingers, aimThumb, shiftThumb, walkPalm };
+  return { rememberFree:()=>freeHands?.remember(), resetFree:()=>freeHands?.reset(), reachTo, finishMotion, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, boundCarryWrist, settleFingers, aimThumb, shiftThumb, freeHand };
 }
 
 /**
@@ -2082,6 +2070,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const smoothStep = (v) => { const u = clampNumber(v, 0, 1); return u * u * (3 - 2 * u); };
   const travel = { ux: 0, uz: 0, turn: 0, onGround: false, cut: false };
   const leadCarry = { k: [0, 0], live: false, rain: 0 };
+  let freePoseWas=false,freePoseHold=0,freePoseBlend=0;
   const gaitState = { cycle: 0, lastWalk: null, stride: 92, speed: 1, walkW: 0, stairsW: 0, grade: 0, flight: null, clock: 0, lastRootY: null, lastDt: 1 / 60, climb: 0 };
 
   const resetFootTracking = () => {
@@ -2229,6 +2218,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const load = () => {
     if (loadPromise) return loadPromise;
     loadPromise = import('./asset_stream.js').then(async stream => {
+      makeFreeHands=(await import('./free_hands.js')).createFreeHands;
       const face = typeof window !== 'undefined' && globalThis.DecompressionStream
         ? import('./owner_portrait.js').then(async mod=>[mod,await mod.loadPortrait(THREE)])
           .catch(error=>{console.warn('V7 portrait unavailable',error);return null})
@@ -2880,6 +2870,12 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // frame after exercise vanished. There is only one grip per free hand.
     const armWalk=indoorWalk === true && home && playback === 1 && !stairAt && !automatic && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld);
     const stroll=expressive && !crouched && !life ? (1-exK)*(1-sitE) : 0;
+    const freePose=home && expressive && !leashes && !automatic && !stepFacing && !stairAt && playback===1 && !life && !play && !exercise && !crouched && !seated && !greet &&
+      !(Array.isArray(leashHeld)?leashHeld.some(Boolean):leashHeld);
+    if(freePose!==freePoseWas){freePoseHold=freePoseWas?.7:0;freePoseWas=freePose;}
+    freePoseBlend=freePose?Math.min(1,freePoseBlend+smoothDt*2):0;
+    if(leashes||life||seated||greet||(play && play.weight>=.08))freePoseHold=0;
+    if(exercise){freePoseHold=Math.min(freePoseHold,.15);if(!freePoseHold)armSettling=false;}
     const relaxed=stroll*(.14*gaitState.walkW + (balanced ? (.09+.07*ease.k)*standing*(1-gaitState.walkW) : 0));
     // A change of programme can mix a knee tap straight into a jog.
     // Follow the continuous contact weight right up to the last frame.
@@ -2900,7 +2896,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         const rest = stroll * (1-held) * (1-running);
         if (held || loose || rest) playPose.arms.grip(side, loose+(1-loose)*held, LEASH_FIST, roll,
           running*(.93+.065*leading)*(1-held) + .88*held, rest, .025*Math.sin(gaitState.clock*.93+i*.7) + .09*sideSwing, .324);
-        if (armWalk && !held && !running) playPose.arms.walkPalm(side,stroll*gaitState.walkW);
+        if (freePose && !held && !running) playPose.arms.freeHand(side,stroll*smoothStep(freePoseBlend),sideSwing,smoothDt,armWalk?gaitState.walkW:0);
       }
     }
     // Ground the animated feet after each moving or lowered pose.
@@ -3111,12 +3107,14 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       lifeHandover=kind==='takein'?4:kind==='read'||kind==='pad'?2.1:kind==='tv'&&life.choreography?1.2:0;
       lastLifeKind=kind;lastLaundryLeg=laundryLeg;
     }
-    const handover=seatHandover>0 || (turnHandover>0&&stepFacing) || lifeHandover>0 || armSettling;
+    if(freePose)armSettling=false;
+    const handover=freePoseHold>0 || seatHandover>0 || (turnHandover>0&&stepFacing) || lifeHandover>0 || armSettling;
     // Only the requested changes hand over the arms. A held prop owns its
     // contact once acquired, and all other actions retain their original pose.
     const holdingProp=!!play?.carrying || ((life?.weight??0)>0.001 && kind!=='read' && kind!=='takein' && !(kind==='pad'&&(life?.weight??0)<1) &&
       !(kind==='tv'&&life.choreography&&(life.t??0)<1.2));       // the remote is not in his hand before 1.34 s
-    armSettling=!!playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 && handover && !holdingProp);
+    freePoseHold=Math.max(0,freePoseHold-smoothDt);
+    armSettling=!!playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 && handover && !holdingProp,freePoseBlend<1 && freePose || freePoseHold>0);
     if(kind==='read'||kind==='pad')lifePose?.followReader?.(kind==='read'||(life?.weight??0)<1);
     seatHandover=Math.max(0,seatHandover-smoothDt);
     turnHandover=seated?0:Math.max(0,turnHandover-smoothDt);
@@ -3141,6 +3139,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.
+    playPose?.arms?.rememberFree();
     const canTrackWalk = poseName === 'walk' && activeAction === actions.walk && footBone('left') && footBone('right');
     if (!canTrackWalk) { resetFootTracking(); return { tracked: false, contact: null }; }
     root.updateMatrixWorld(true);
@@ -3211,6 +3210,8 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     petWrists.fill(null);
     lastPose = { ...lastPose, visible: false };
     root.visible = false;
+    freePoseWas=false;freePoseHold=freePoseBlend=0;
+    playPose?.arms?.resetFree();
     seatFeetReady=false;seatFeetContinuing=false;
     gait?.reachLockedFeet(0,false);
     tracked=false;
