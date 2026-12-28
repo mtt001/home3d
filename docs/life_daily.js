@@ -413,7 +413,8 @@ export function dailyRig(T, root, arms, model) {
       const rest=seated?.rests?.[i];
       const atRest=rest?at.set(rest[0],rest[1],rest[2]):local(at,i?12:-12,17,14+root.position.y);
       // `reach` turns a hand with his body itself, and restingHands already did.
-      arms.reachTo(root.localToWorld(atRest), side, { weight, hand: hands[i], relax: 0 });
+      arms.reachTo(root.localToWorld(atRest), side, { weight, hand: hands[i], relax: 0,
+        bend:phonePole.set(i?.15:-.15,-1,.2).applyQuaternion(root.quaternion), bendWeight:weight });
       arms.grip(side, 0, 2.5, 0, 0, weight);
     }
     if (head) {
