@@ -92,7 +92,7 @@ export function readingHold(T, root, frame, isBook) {
         thumb.localToWorld(tip.fromArray(thumb.userData.handTip));
         frame.worldToLocal(tip);
         // The thumb pad rests on the front bezel; the fingers curl behind it.
-        const lift = Math.max(isBook ? -2.5 : -1.5, Math.min(isBook ? 2.5 : 1.5, .8 - tip.z)) * weight * (1 - touch);
+        const lift = Math.max(isBook ? -3.5 : -1.5, Math.min(isBook ? 3.5 : 1.5, .8 - tip.z)) * weight * (1 - touch);
         frame.localToWorld(shift.set(tip.x, tip.y, tip.z + lift));
         frame.localToWorld(tip);
         arms.shiftThumb(side, shift.sub(tip));
