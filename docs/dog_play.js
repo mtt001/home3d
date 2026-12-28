@@ -563,7 +563,9 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     if(chaser&&chaser!==lastChaser)window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:chaser,action:'chase'}}));
     lastChaser=chaser;
     if(!ok){if(actor||game.phase||placing)cancel();else game.tick(dt,brain,null,false);wait=0;wave=0;
-      if(ballView?.gesture)fpv.setPlayActor({gesture:ballView?.gesture});
+      // Shut out while he kneels (the guide opened, he left the room): he still gets up in his own time.
+      const up=released.release(dt),g=ballView?.gesture??up;
+      if(g)fpv.setPlayActor({gesture:g});
       else if(!actor)fpv.setPlayActor(null);
       return;
     }

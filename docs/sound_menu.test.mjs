@@ -161,3 +161,12 @@ test('the row in 玩具與聲音 opens the page, which is loaded only then', () 
   assert.match(menu, /import\('\.\/sound_menu\.js'\)/);
   assert.doesNotMatch(menu, /^import .*sound_menu/m);
 });
+
+test('the ball squeak keeps the quiet hours, its test button included', async () => {
+  for (const [hour, sounds] of [[12, true], [22, false]]) {
+    const h = page({ hour }), row = h.line('ball-squeak');
+    await row.play.onclick(); await new Promise(r => setTimeout(r));
+    assert.equal(h.started.length > 0, sounds, hour + ':00');
+    if (!sounds) assert.match(row.note.textContent, /安靜時間/);
+  }
+});

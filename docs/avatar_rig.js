@@ -2354,7 +2354,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if(Number.isFinite(yaw)){
       if(stepFacing||turnIn)stepped=true;
       if(facing===null||!root.visible||!visible||snapFacing||snap)facing=-yaw;
-      else if(play&&!stepFacing){
+      // An arm coming down after a broken-off throw does not hold his feet: he turns to the next job as usual.
+      else if(play&&!play.ballReturning&&!stepFacing){
         // His feet may still be stepping round when the next job starts: bring the rest of the turn in, never at once.
         const rest=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing)),most=6*smoothDt*Math.max(1,playback||1);
         if(stepped&&Math.abs(rest)>most&&displacement<20)facing+=Math.sign(rest)*most;
@@ -2362,7 +2363,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       }
       const delta=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing));
       const onFeet = expressive && wasVisible && !walking && !crouched && !sitE && !exercise &&
-        !life && (!play || stepFacing) && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
+        !life && (!play || play.ballReturning || stepFacing) && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
       plantedTurn = onFeet;
       if (onFeet && Math.abs(delta) > .17) turnAge = 0;
       const turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1), automatic, indoorWalk && !automatic) ?? delta * (1 - Math.exp(-smoothDt * 9));

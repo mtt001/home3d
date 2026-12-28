@@ -102,7 +102,7 @@ export const SECTIONS = [
     synth('fw-boom', '煙火爆開（悶悶的砰、劈啪）', '跨年夜或按「放煙火」，窗外', 1.5, (ctx, out) => { const fw = fireworkSynth(ctx, out); fw.boom(); return [...fw.live]; })
   ]],
   ['廚房', [loop('blender', '調理機馬達', '主人打果汁時，廚房', (ctx, out) => blenderSound(ctx, out))]],
-  ['玩球', [synth('ball-squeak','橡膠球吱聲','丟球前主人壓球，跟隨狗叫聲開關與安靜時間',.3,(ctx,out)=>[squeakSound(ctx,out)])]]
+  ['玩球', [{...synth('ball-squeak','橡膠球吱聲','丟球前主人壓球，跟隨狗叫聲開關與安靜時間',.3,(ctx,out)=>[squeakSound(ctx,out)]),night:true}]]
 ];
 export const SOUNDS = SECTIONS.flatMap(([, rows]) => rows);
 SOUNDS.forEach((s, i) => { s.n = String(i + 1).padStart(2, '0'); });
@@ -138,7 +138,8 @@ export function createSoundPage({ list, heading, row, back, barks }, { win = win
     const job = { button, sources: [] };
     let seconds = s.seconds, why = '';
     try {
-      if (s.parts) {
+      if (s.night && quietHours()) why = '🌙 21:00–06:00 安靜時間，玩具也不響';
+      else if (s.parts) {
         const result = { played: false, reason: '聲音還沒載入', duration: 0 };
         if (quietHours()) result.reason = '🌙 ' + NIGHT;
         else win.dispatchEvent(new win.CustomEvent('home3d:dog-clip', { detail: { parts: s.parts, result } }));

@@ -68,7 +68,8 @@ test('interrupted held balls lower over half a second; released balls become loo
     r.tick(.25);assert.ok(Math.abs(r.gesture.weight-.4)<1e-6);
     r.tick(.25);assert.equal(r.gesture,null);assert.equal(r.mode,'');
   }
-  r.begin('throw',.2,0,0);r.tick(1);
+  r.begin('throw',.2,.8,0);assert.equal(r.gesture.weight,.8,'the throwing arm comes down too, it does not hop');
+  r.tick(.25);assert.ok(Math.abs(r.gesture.weight-.4)<1e-6);r.tick(1);
   assert.equal(r.mode,'loose');assert.equal(r.gesture,null);
 });
 
@@ -97,4 +98,11 @@ test('the repeated invite uses one short squeeze and only selected dogs bark',()
     assert.ok(durations[0]>=2.7&&durations[1]<=1.22);
     assert.equal(cues.length,3);assert.ok(cues.every(id=>id===game.lead));
   }finally{globalThis.dispatchEvent=old;game.stop();}
+});
+
+test('shut out while he kneels he still gets up in his own time, and a returning arm does not turn his body',()=>{
+  const play=readFileSync(new URL('./dog_play.js',import.meta.url),'utf8'),shut=play.slice(play.indexOf('if(!ok){if('),play.indexOf('else if(placing){'));
+  assert.match(shut,/released\.release\(dt\)/);
+  const rig=readFileSync(new URL('./avatar_rig.js',import.meta.url),'utf8');
+  assert.match(rig,/else if\(play&&!play\.ballReturning&&!stepFacing\)/);
 });
