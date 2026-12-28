@@ -106,3 +106,16 @@ test('shut out while he kneels he still gets up in his own time, and a returning
   const rig=readFileSync(new URL('./avatar_rig.js',import.meta.url),'utf8');
   assert.match(rig,/else if\(play&&!play\.ballReturning&&!stepFacing\)/);
 });
+
+test('the turn to the dogs eases off after the release, never in one frame', async () => {
+  const { squeezeTurn } = await import('./owner_play.js');
+  assert.equal(squeezeTurn({ phase: 'ready', weight: 1 }), 1);
+  let last = 1;
+  for (let age = 0; age < .7; age += 1 / 60) {
+    const k = squeezeTurn({ phase: 'throw', age, weight: 1 });
+    assert.ok(k <= last && last - k < .06, `${age.toFixed(2)} s: ${last.toFixed(2)} to ${k.toFixed(2)}`);
+    last = k;
+  }
+  assert.equal(last, 0);
+  assert.equal(squeezeTurn({ phase: 'pet', weight: 1 }), 0);
+});

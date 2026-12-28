@@ -11,7 +11,7 @@ import {expressive, followThrough} from './motion_dynamics.js';
 import {createRelaxed, sightsFrom} from './owner_relaxed.js';
 
 import {lifeRig} from './owner_life_pose.js';
-import {createPlayPose} from './owner_play.js';
+import {createPlayPose,squeezeTurn} from './owner_play.js';
 import { attachAvatarOutfit } from './avatar_outfit.js';
 import {createSpine} from './avatar_spine.js';
 import { createAvatarLeashes } from './avatar_leashes.js';
@@ -2063,6 +2063,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const TABLE_SIT_TIME = 0.8;
   let atTable = false, turnedSeatT = 9;
   const offerTarget = new THREE.Vector3(), offerHead = new THREE.Vector3();
+  const headLevelQ=new THREE.Quaternion();
   const seatTmp = new THREE.Vector3(), armRest = { half: 0, top: 0 };
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
   const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
@@ -2996,6 +2997,18 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       alive?.(dtStep,life,dogYaw);
     }
     if (sat?.look > 0 && playPose?.arms) seatedLife.aim(playPose.arms, neck, head, life);
+    // Level the head after the torso and neck have turned into the squeeze.
+    const squeeze=squeezeTurn(play);
+    if(squeeze>0 && head && playPose?.arms){
+      head.getWorldQuaternion(headLevelQ);
+      offerTarget.set(1,0,0).applyQuaternion(headLevelQ);
+      offerHead.set(0,1,0).applyQuaternion(headLevelQ);
+      const roll=Math.atan2(offerTarget.y,offerHead.y);
+      const correction=clampNumber(roll,-Math.PI/30,Math.PI/30)-roll;
+      offerHead.set(0,0,1).applyQuaternion(headLevelQ);
+      headLevelQ.setFromAxisAngle(offerHead,correction*squeeze);
+      playPose.arms.turn(head,headLevelQ);
+    }
     // Keep fitted prop contacts exact. Bound the free-hand motion.
     const limitDigits = (!life && !play) || !!play || life?.id === 'phone';
     playPose?.arms.settleFingers(dtStep, travel.cut, limitDigits);
