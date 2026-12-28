@@ -45,6 +45,46 @@ function geometryOf(T, out) {
   return g;
 }
 
+// Bend the existing garment panels around two soft creases. The crease is a
+// circular arc of constant length, so the cloth turns over without shrinking.
+// Work directly on the cloned attributes; the hanging garments share the
+// original geometry and remain unchanged.
+export function clothFold(mesh, length) {
+  const geometry=mesh.geometry=mesh.geometry.clone(),pos=geometry.attributes.position,norm=geometry.attributes.normal;
+  const rest=pos.array.slice(),normal=norm.array.slice(),p=pos.array,n=norm.array;
+  const hinge=-8.5-length/2,band=2.4;
+  let lastHalf=0,lastNarrow=0;
+  mesh.frustumCulled=false;
+  return (half,narrow)=>{
+    if(half===lastHalf&&narrow===lastNarrow)return;
+    lastHalf=half;lastNarrow=narrow;
+    const a=Math.PI*half,b=Math.PI*narrow;
+    const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
+    const ra=a?2*band/a:0,rb=b?2*band/b:0;
+    for(let j=0;j<p.length;j+=3){
+      let x=rest[j],y=rest[j+1],z=rest[j+2],nx=normal[j],ny=normal[j+1],nz=normal[j+2];
+      if(a&&y<hinge+band){
+        const s=hinge+band-y,inside=s<2*band;
+        const angle=inside?a*s/(2*band):a,c=inside?Math.cos(angle):ca,h=inside?Math.sin(angle):sa;
+        const tail=Math.max(0,s-2*band);
+        const yy=hinge+band-ra*h-tail*c+z*h;
+        const zz=ra*(1-c)+tail*h+z*c;
+        const yn=ny*c+nz*h; nz=-ny*h+nz*c;ny=yn;y=yy;z=zz;
+      }
+      if(b&&x>-band){
+        const s=x+band,inside=s<2*band;
+        const angle=inside?b*s/(2*band):b,c=inside?Math.cos(angle):cb,h=inside?Math.sin(angle):sb;
+        const tail=Math.max(0,s-2*band);
+        const xx=-band+rb*h+tail*c-z*h;
+        const zz=rb*(1-c)+tail*h+z*c;
+        const xn=nx*c-nz*h; nz=nx*h+nz*c;nx=xn;x=xx;z=zz;
+      }
+      p[j]=x;p[j+1]=y;p[j+2]=z;n[j]=nx;n[j+1]=ny;n[j+2]=nz;
+    }
+    pos.needsUpdate=true;norm.needsUpdate=true;
+  };
+}
+
 // Below the hanger (hook top at 0, shoulders at -8.5): a towel over the bar, a shirt with its
 // sleeves hanging and a collar, trousers by the waistband with daylight between the legs.
 // Thin cloth, about 1 cm, in soft upright folds: nowhere more than 3 cm front to back.
@@ -183,7 +223,7 @@ export function houseChores(T, k) {
   function folded(parent, n) {
     const out = { position: [], index: [] };
     sheet(out, 10, 10, (u, v2, p) => {
-      p[0] = (u - 0.5) * GARMENTS[n].width * 0.75; p[1] = 0; p[2] = (v2 - 0.5) * 20; p[3] = 1.5;
+      p[0] = (u - 0.5) * GARMENTS[n].width * 0.5; p[1] = 0; p[2] = (v2 - 0.5) * GARMENTS[n].length * 0.5; p[3] = 1.5;
     }, true);
     return part(parent, geometryOf(T, out), GARMENTS[n].color, 0, 0, 0, { side: T.DoubleSide, roughness: 0.9 });
   }
@@ -224,8 +264,11 @@ export function houseChores(T, k) {
     left.pin();
     return () => { left.group.visible = left.pin(); };
   }
-  function buildWash(group) {
-    return { group, held: [0, 1, 2].map((n) => garment(group, n, false)) };
+  function buildWash(group, pose) {
+    const held = [0, 1, 2].map((n) => garment(group, n, false));
+    const folds = pose.id === 'takein'
+      ? held.map((g, n) => clothFold(g.children[0].children[1], GARMENTS[n].length)) : null;
+    return { group, held, folds };
   }
   const pegOf = (pose, n) => pose.stops.find((x) => x.spot && x.n === n && x.kind !== 'fold');
   // Our wash has a second, thinner rod beside the pole, `RAIL` cm toward where he stands:
@@ -339,7 +382,7 @@ export function houseChores(T, k) {
     look(seen.copy(mid).lerp(peg, ramp(t, 2.3, 2.6) * (1 - ramp(t, 3.3, 3.8))), hold);
   }
   // Over his left forearm, folded once, the latest on top.
-  const elbow = v(), wrist = v();
+  const elbow = v(), wrist = v(), foldFrom = v(), foldDest = v();
   function onArm(mesh, order) {
     root.worldToLocal(arms.sides.L.fore.getWorldPosition(elbow));
     palm('L', wrist);
@@ -413,17 +456,19 @@ export function houseChores(T, k) {
         stop.kind === 'unpeg' ? p > n || p === n && t < 1.3 : false;
       left.hung[p].visible = there;
       if (there) onPole(pose, p, left.hung[p], stop);
-      left.pile[p].visible = folding && t >= 4 * p + 3.4;
+      left.pile[p].visible = folding && t >= 4 * p + 3.8;
       if (left.pile[p].visible) {
         // The stack on the board, a little to the side of where he folds.
-        left.pile[p].position.set(stop.spot.x + stop.along.x * 25 - (pose.origin?.x ?? 0),
-          stop.spot.h + 2 + p * 3, stop.spot.y + stop.along.y * 25 - (pose.origin?.y ?? 0));
-        left.pile[p].rotation.y = root.rotation.y;
+        const board = stop.board, angle = board.angle;
+        left.pile[p].position.set(board.x + 19 * Math.cos(angle) - (pose.origin?.x ?? 0),
+          board.h + 2 + p * 3, board.y - 19 * Math.sin(angle) - (pose.origin?.y ?? 0));
+        left.pile[p].rotation.y = angle;
       }
       const held = prop.held[p];
       held.visible = stop.kind === 'load' ? t >= 2.2 : stop.kind === 'hang' ? p > n || p === n && t < 3 :
-        stop.kind === 'unpeg' ? p < n || p === n && t >= 1.3 : t < 4 * p + 3.4;
+        stop.kind === 'unpeg' ? p < n || p === n && t >= 1.3 : t < 4 * p + 3.8;
       held.scale.set(1, 1, 1);
+      if (!folding) prop.folds?.[p](0, 0);
       held.children[0].children[0].visible = !folding;   // the hanger comes off to fold
     }
     if (stop.kind === 'load') {
@@ -440,38 +485,59 @@ export function houseChores(T, k) {
     }
     if (stop.kind === 'hang') return hang(prop, pose, stop, n, t, weight);
     if (stop.kind === 'unpeg') return unpeg(prop, pose, stop, n, t, weight);
-    // Folding: each piece is laid flat on the board, halved, narrowed and put on the pile.
-    const held = prop.held[k3], laid = ramp(u, 0, 1), half = ramp(u, 1.2, 2.2), narrow = ramp(u, 2.3, 3);
-    planned(pose, stop.spot, stop.spot.h + 2, to);
-    const rest = weight * (1 - ramp(t, 11, 12));
-    const arrive = ramp(t, 0, 0.9);
-    bend(112, weight * arrive);
-    // His hands on its near edge: they draw it back as it is halved, then in from the sides.
-    // The hem is picked up and carried over, not slid along the board.
-    const nearZ = to.z + 9 - 16 * half, wide = 13 - 4 * narrow;
-    const lift = to.y + 11 * Math.sin(Math.PI * half) + 6 * Math.sin(Math.PI * narrow);
-    // The last unpegged piece is still on his left forearm. Carry it to the
-    // board before taking the right hand across; the first frame matches unpeg.
-    goal.set(to.x + wide, lift, nearZ);
-    spot3.set(to.x - wide, lift, nearZ).lerp(local(peg, -7, 24, 104), 1 - arrive);
-    if (rest > 0) {
-      k.reach('R', goal, k.wrapR, rest * arrive, SOFT);
-      arms.grip('R', 0.4 * rest * arrive);
-      k.reach('L', spot3, k.wrapL, rest, SOFT);
-      arms.grip('L', (0.45 - 0.05 * arrive) * rest);
+    // Each piece leaves the carrying arm, lies on the board, folds across
+    // its length and width, then travels to the stack beside it.
+    const held = prop.held[k3], laid = ramp(u, 0, 0.9), half = ramp(u, 1.2, 2.2);
+    const narrow = ramp(u, 2.3, 3), place = ramp(u, 3.05, 3.8), release = ramp(u, 3.65, 4);
+    const spec = GARMENTS[k3];
+    const board = stop.board;
+    planned(pose, board, board.h + 2, to);
+    bend(112, weight * laid);
+    root.worldToLocal(arms.sides.L.fore.getWorldPosition(elbow));
+    palm('L', wrist);
+    const yaw = Math.atan2(-(wrist.z - elbow.z), wrist.x - elbow.x);
+    foldFrom.copy(elbow).lerp(wrist, 0.6);
+    foldFrom.y += 5 + 1.6 * k3;
+    // Use the washer's width and depth axes, expressed in the owner's frame.
+    // The pole's direction is unrelated to the surface he folds on.
+    const boardYaw = board.angle - root.rotation.y;
+    const wx = Math.cos(boardYaw), wz = -Math.sin(boardYaw);
+    const zx = Math.sin(boardYaw), zz = Math.cos(boardYaw);
+    const wide = spec.width * 0.5, near = spec.length * 0.5 * (1 - half);
+    const shiftX = (19 + spec.width * 0.25) * wx + spec.length * 0.25 * zx;
+    const shiftZ = (19 + spec.width * 0.25) * wz + spec.length * 0.25 * zz;
+    const lift = to.y + (spec.length * 0.25) * Math.sin(Math.PI * half)
+      + 8 * Math.sin(Math.PI * narrow) + 2 * Math.sin(Math.PI * place);
+    const rx = wide * (1 - narrow), lx = -wide;
+    goal.set(to.x + rx * wx + near * zx + shiftX * place, lift + 3 * k3 * place,
+      to.z + rx * wz + near * zz + shiftZ * place);
+    spot3.set(to.x + lx * wx + near * zx + shiftX * place, lift + 3 * k3 * place,
+      to.z + lx * wz + near * zz + shiftZ * place).lerp(foldFrom, 1 - laid);
+    const leftHand = weight * (1 - release), right = leftHand * laid;
+    if (right > 0) {
+      k.reach('R', goal, k.wrapR, right, SOFT);
+      arms.grip('R', 0.4 * right);
     }
-    look(mid, rest);
-    for (let p = 0; p < 3; p++) if (p !== k3 && prop.held[p].visible) {
-      prop.held[p].position.set(to.x + 27, to.y + 1 + 3 * p, to.z - 4);
-      prop.held[p].rotation.set(-Math.PI / 2 + 0.06, 0, 0);
-      prop.held[p].scale.set(0.6, 0.35, 1);
+    if (leftHand > 0) {
+      k.reach('L', spot3, k.wrapL, leftHand, SOFT);
+      arms.grip('L', 0.45 * leftHand);
+    }
+    look(mid, leftHand);
+    for (let p = 0; p < 3; p++) {
+      if (p > k3 && prop.held[p].visible) {
+        onArm(prop.held[p], p);
+        prop.folds[p](0, 0);
+        prop.held[p].children[0].children[0].visible = false;
+      }
     }
     if (!held.visible) return;
-    const long = (GARMENTS[k3].length) * (1 - 0.5 * half);
-    held.scale.set(1 - 0.35 * narrow, 1 - 0.5 * half, 1);
-    // Flat on the board with its hanger away from him, the lower hem in his hands.
-    held.rotation.set(-Math.PI / 2 * (0.9 + 0.1 * laid), 0, 0);
-    held.position.set(mid.x * laid + to.x * (1 - laid), mid.y + 6 * (1 - laid), mid.z - long + 1);
+    prop.folds[k3](half, narrow);
+    const origin = 8.5 + spec.length * 0.5;
+    foldDest.set(to.x - origin * zx + shiftX * place, to.y + 1 + 3 * k3 * place + 2 * Math.sin(Math.PI * place),
+      to.z - origin * zz + shiftZ * place);
+    held.position.copy(foldFrom).lerp(foldDest, laid);
+    held.rotation.set(-Math.PI / 2 * laid, yaw * (1 - laid) + boardYaw * laid, 0, 'YXZ');
+    held.scale.set(0.6 + 0.4 * laid, 0.55 + 0.45 * laid, 1);
   }
   // ---- the bedding ----
   const QUILT = { w: 92, d: 150, thick: 4.2 }, FLAT = 0.12;

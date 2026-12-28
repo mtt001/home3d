@@ -138,7 +138,11 @@ function washStation(id, items, nav, start, washer, pole) {
     const peg = step(pole, along, (n - 1) * 42, pole.h);
     if (!add(peg, [34, 40, 48], { kind: id === 'laundry' ? 'hang' : 'unpeg', n, spot: peg, along, for: id === 'laundry' ? 6 : 4 })) return null;
   }
-  if (id === 'takein' && !add(top, [40, 48, 56, 66], { kind: 'fold', n: 3, spot: top, along, for: 12 })) return null;
+  if (id === 'takein' && !add(top, [40, 48, 56, 66], {
+    kind: 'fold', n: 3, spot: top, along, for: 12,
+    // The washer top has its own axes. The drying pole runs across a different direction.
+    board: { x: washer.x, y: washer.y, h: washer.h + 4, angle: (washer.angle || 0) - Math.PI },
+  })) return null;
   return scene(id, items, nav, start, stops);
 }
 
