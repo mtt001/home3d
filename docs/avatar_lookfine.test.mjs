@@ -54,3 +54,33 @@ test('the front hem rides above both thighs while sitting and at squat depth',{s
   }
   assert.ok(Number.isFinite(min)&&min>=0,'thigh cuts through shirt by '+(-min)+' cm');
 });
+
+test('a narrow turned hem follows the back of the hips with shallow cloth ripples',{skip},async t=>{
+  const {avatar}=await load(),m=avatar.root.getObjectByName('outfit-baked');
+  const shirt=m.userData.parts.find(p=>p.name==='outfit-smooth-shirt-torso'),pos=m.geometry.attributes.position;
+  const at=(i,j)=>shirt.vertexStart+21*i+j;
+  const tail=pos.getZ(at(12,2)),width=pos.getX(at(6,2));
+  const relief=[10,11,12,13,14].map(i=>pos.getZ(at(i,5))-pos.getZ(at(i,2)));
+  t.diagnostic(JSON.stringify({tail,width,relief}));
+  assert.ok(tail>-.297&&width<.486,'hem flares out over the hips');
+  assert.ok(Math.max(...relief)-Math.min(...relief)>.009,'flat panel across the back');
+});
+
+test('apron side edges fall below the lap, with only a small swing on a stride',{skip},async t=>{
+  const {avatar,THREE:T}=await load(),a=avatar.root.getObjectByName('outfit-apron');
+  const base=avatar.root.getObjectByName('spine-base');
+  const at=(r,j)=>base.worldToLocal(a.getVertexPosition(r*13+j,new T.Vector3()).applyMatrix4(a.matrixWorld));
+  let swing=0,drop=Infinity;
+  for(let i=0;i<60;i++)avatar.update({x:0,z:0,yaw:0,visible:true,dt:1/30});
+  for(const mode of ['walk','sit','squat']){
+    const pose=movePose(standPose(),FITNESS.find(m=>m.id==='squat'),1.35);
+    for(let i=0;i<90;i++){
+      avatar.update({x:0,z:0,yaw:0,visible:true,dt:1/30,seated:mode==='sit',exercise:mode==='squat'?{pose}:null,walking:mode==='walk',walkDistance:i*3});
+      avatar.root.updateMatrixWorld(true);
+      if(mode==='walk')swing=Math.max(swing,at(18,6).z-at(13,6).z);
+    }
+    if(mode!=='walk')drop=Math.min(drop,at(17,6).y-Math.max(at(17,0).y,at(17,12).y));
+  }
+  t.diagnostic(JSON.stringify({swing,drop}));
+  assert.ok(swing<.23&&drop>.09,'stiff apron panel');
+});

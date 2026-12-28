@@ -75,7 +75,7 @@ export function makeApron(T,body){
   function bib(x,y,extra=0){
     // Follow the shirt's weights all the way to its hem before blending
     // into the thigh weights. Otherwise the shirt can emerge on a stride.
-    const sample=front(x,Math.max(y,-.87));
+    const sample=front(x,Math.max(y,-.78));
     const t=Math.max(0,Math.min(1,(-.88-y)/.54)), blend=t*t*(3-2*t);
     const shape=.035+(.38+.035*t)*Math.sqrt(Math.max(.15,1-(x/.62)**2));
     let z=sample?T.MathUtils.lerp(sample.point.z,shape,blend):shape;
@@ -84,17 +84,16 @@ export function makeApron(T,body){
     const leg=front(x,y,legs);
     if(leg)z=Math.max(z,leg.point.z+.012);
     let w=sample?.weights??[[base>=0?base:0,1]];
-    // One panel folds over the higher thigh. Averaging the leg rotations
-    // pulled the free edge between the knees when both legs bent.
-    if(y<-.74&&skirt>=0){
-      const k=smooth(.74,.90,-y);
+    // The centre follows the higher thigh. Let the sides and free hem fall.
+    if(y<-.55&&skirt>=0){
+      const k=smooth(.54,.935,-y)*(1-.017*t*t-.164*smooth(.411,.484,Math.abs(x)));
       w=w.map(([i,a])=>[i,a*(1-k)]);w.push([skirt,k]);
     }
     // The hanging skirt clears the advancing thigh even at full stride.
-    return [v(x,y,T.MathUtils.lerp(z+.028,.445+.045*t-.14*x*x,smooth(.71,.92,-y))+extra),w];
+    return [v(x,y,T.MathUtils.lerp(z+.028,.452+.11*t*(1-t)-.055*x*x,smooth(.56,.99,-y))+extra),w];
   }
   grid(18,12,(t,u,r,c)=>{
-    const y=.56-1.98*t+.025*t**8*(2*u-1)**2, width=.23+.20*smooth(0,.65,t);
+    const y=.56-1.98*t+.025*t**8*(2*u-1)**2, width=.23+.20*smooth(0,.65,t)+.055*smooth(.68,.96,t);
     const [q,w]=bib((2*u-1)*width,y);
     return [q,w,r===18||c===0||c===12?trim:teal];
   });

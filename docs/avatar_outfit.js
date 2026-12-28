@@ -271,7 +271,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     const shirtProfile = [
       // A lean, untucked hiking shirt: the tail hangs over the hips, the waist is slim.
       // One thin turned edge, hanging just clear of the waist: no ribbing.
-      [0,-0.86],[0.462,-0.836],[0.491,-0.852],[0.488,-0.824],[0.485,-0.79],[0.481,-0.72],[0.47,-0.55],[0.44,-0.32],
+      [0,-0.86],[.452,-.836],[.469,-.852],[.468,-.824],[.467,-.79],[.465,-.72],[.461,-.55],[0.44,-0.32],
       [0.42,-0.10],[0.452,0.13],[0.472,0.27],[0.485,0.40],[0.494,0.52],[0.494,0.60],[0.458,0.685],
       [.424,.728],[.396,.748],[.364,.772],[.29,.821],[.213,.858],[0,.867]
     ].map(([radius,y]) => new THREE.Vector2(radius,y));
@@ -295,7 +295,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const lumbar = Math.exp(-(((y+.17)/.36)**2));
         const rib = Math.exp(-(((y-.34)/.26)**2));
         const fold = Math.sin(7*a+4*y+.65*Math.sin(3*a))*lumbar;
-        const shape = tailored ? .016*fold+.070*back*lumbar-.025*back*rib
+        const pleat=tailored?Math.sin(6*a+9*y+1.6)*THREE.MathUtils.smoothstep(-y,.38,.79):0;
+        const shape = tailored ? .016*fold+.009*pleat+.070*back*lumbar-.025*back*rib
           + .038*Math.max(0,Math.cos(a))*rib : 0;
         const yoke = THREE.MathUtils.smoothstep(y,.22,.65);
         const waist = Math.exp(-(((y+.19)/.29)**2));
@@ -311,7 +312,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           // The second term takes the hump out from under the collar: deepest at the blades.
           - .059*back*Math.exp(-(((y-.57)/.27)**2)) + .033*back*Math.exp(-(((y-.66)/.13)**2))+shape);
         const t = home ? 1.08 - .29 * belly - .18 * chest - .07 * hem : 1 - .085 * belly - .05 * chest - .08 * hem;
-        const tone = t*(1-.28*seam)*(tailored ? 1+.092*fold-.065*back*lumbar : 1);
+        const tone = t*(1-.28*seam)*(tailored ? 1+.092*fold+.068*pleat-.065*back*lumbar : 1);
         cols.push(tone, tone, tone * 1.01);
       }
       shirtGeometry.computeVertexNormals();
@@ -571,7 +572,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         hem.position.y=.35*THREE.MathUtils.smoothstep(a,1.25,2.17);
         hem.flex=a;
         if(hem===hems[1]){
-          skirt.rotation.x=-Math.min(2,Math.max(0,Math.max(a,hems[0].flex)-.14));
+          const high=Math.max(0,a,hems[0].flex);
+          skirt.rotation.x=-Math.min(2,high*(.586+.324*THREE.MathUtils.smoothstep(high,.72,1.64)));
+          skirt.scale.x=1+.57*THREE.MathUtils.smoothstep(high,.85,1.58);
+          skirt.position.z=.4+.094*THREE.MathUtils.smoothstep(high,.12,.64)*(1-THREE.MathUtils.smoothstep(high,.8,1.4));
           skirt.position.y=Math.max(hem.position.y,hems[0].position.y)*1.27-.85;
         }
       }
