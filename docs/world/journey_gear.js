@@ -49,66 +49,69 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       torsoBox.expandByPoint(sv);
     }
     torsoBox.getCenter(torsoCenter);torsoBox.getSize(torsoSize);
-    const rx=torsoSize.x*.65+1,ry=torsoSize.y*.62+1,rz=torsoSize.z*.65+1;
+    const rx=torsoSize.x*.62+1,ry=torsoSize.y*.62+1,rz=torsoSize.z*.62+1;
     itemInv.copy(item.q).invert();
     const pos=item.geo.attributes.position;
-    // Move each cross-section together, then smooth the correction along
-    // the loop. Keep the hooked and worn attachment corrections at zero.
-    const offsets=[],centres=[];
-    function outward(out,p){
-      // Slide around the shirt at the current height. Scaling the vertical
-      // coordinate pulls the underarm webbing down into a long loop.
-      const d=Math.sqrt(Math.sqrt((p.x/rx)**4+(p.y/ry)**4+(p.z/rz)**4));
-      if(d<=1e-5||d>=1)return out.set(0,0,0);
-      const dy=Math.max(-2,Math.min(2,p.y*(1/d-1)));
-      const h=(p.x/rx)**4+(p.z/rz)**4;
-      const f=h>1e-10?Math.max(0,Math.pow(Math.max(0,1-((p.y+dy)/ry)**4)/h,.25)-1):0;
-      return out.set(p.x*f,dy,p.z*f).clampLength(0,30);
-    }
+    // Bend the flexible loops around a rounded torso volume. Subtract the
+    // endpoint corrections so the real hook and worn attachments stay fixed.
     for(const s of item.source.geometry.userData.straps??[]){
-      offsets.length=centres.length=0;
-      for(let j=0;j<=s.steps;j++){
-        const i=s.start+4*j;
-        const c=V(),r=V(),w=V();
+      // Only the thin underarm webbing needs a route around the flank.
+      // The padded shoulder sections retain the original clearance solve.
+      const thin=s.steps===12,sections=[];
+      if(thin)for(let j=0;j<=s.steps;j++){
+        const c=V(),r=V(),w=V(),i=s.start+4*j;
         for(let k=0;k<4;k++){
           c.add(sv.fromBufferAttribute(pos,i+k));
           r.add(sv.fromArray(item.base,3*(i+k)));
           w.add(sv.fromArray(item.live,3*(i+k)));
         }
-        // Preserve the padded section's width and thickness. Interpolating
-        // its four corners independently can turn a narrow strip inside out.
-        c.multiplyScalar(.25);r.multiplyScalar(.25);w.multiplyScalar(.25);
+        c.multiplyScalar(.25).applyQuaternion(item.q).add(item.p).sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
+        r.multiplyScalar(.25).applyQuaternion(item.restQ).add(item.restP).sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
+        w.multiplyScalar(.25).applyQuaternion(rootQ).add(center).sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
+        sections.push({c,r,w});
+      }
+      for(let i=s.start;i<s.start+4*(s.steps+1);i++){
+        sv.fromBufferAttribute(pos,i).applyQuaternion(item.q).add(item.p)
+          .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
+        pushOutside(delta,sv,rx,ry,rz);
+        temp.fromArray(item.base,3*i).applyQuaternion(item.restQ).add(item.restP)
+          .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
+        pushOutside(restDelta,temp,rx,ry,rz);
+        temp.fromArray(item.live,3*i).applyQuaternion(rootQ).add(center)
+          .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
+        pushOutside(wornDelta,temp,rx,ry,rz);
+        sv.add(delta).addScaledVector(restDelta,-((1-u)**8)).addScaledVector(wornDelta,-(u**8))
+          .add(torsoCenter).applyQuaternion(rootQ).add(rootPos).sub(item.p).applyQuaternion(itemInv);
+        pos.setXYZ(i,sv.x,sv.y,sv.z);
+      }
+      if(thin)for(let j=1;j<s.steps;j++){
+        const {c,r,w}=sections[j],i=s.start+4*j;
+        // Unwrap on the same flank for the entire transfer. Folding the
+        // angles onto that flank avoids choosing a new shortest arc per frame.
+        const side=sections[Math.floor(s.steps/2)].w.x<0?-1:1;
+        const a=Math.atan2(Math.abs(r.x),r.z),b=Math.atan2(Math.abs(w.x),w.z);
+        const angle=a+(b-a)*u;
+        const dx=side*Math.sin(angle),dz=Math.cos(angle);
+        const y=Math.max(0,1-(c.y/ry)**4);
+        const radius=Math.pow(y/Math.max(1e-8,(dx/rx)**4+(dz/rz)**4),.25);
+        const target=V(dx*radius,c.y,dz*radius);
+        const projected=V();
+        for(let k=0;k<4;k++)projected.add(sv.fromBufferAttribute(pos,i+k));
+        projected.multiplyScalar(.25).applyQuaternion(item.q).add(item.p)
+          .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
+        // Leave both sewn endpoints and both transfer endpoints untouched.
+        const weight=.6*Math.sin(Math.PI*u)**2*Math.sin(Math.PI*j/s.steps)**2;
+        delta.copy(target).sub(projected);delta.y=0;
+        delta.multiplyScalar(weight).applyQuaternion(rootQ).applyQuaternion(itemInv);
+        const localCentre=V();
+        for(let k=0;k<4;k++)localCentre.add(sv.fromBufferAttribute(pos,i+k));
+        localCentre.multiplyScalar(.25).add(delta);
+        const baseCentre=V();
+        for(let k=0;k<4;k++)baseCentre.add(sv.fromArray(item.base,3*(i+k)));
+        baseCentre.multiplyScalar(.25);
         for(let k=0;k<4;k++){
-          sv.fromArray(item.base,3*(i+k)).sub(r).add(c);
+          sv.fromArray(item.base,3*(i+k)).sub(baseCentre).add(localCentre);
           pos.setXYZ(i+k,sv.x,sv.y,sv.z);
-        }
-        c.applyQuaternion(item.q).add(item.p)
-          .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
-        r.applyQuaternion(item.restQ).add(item.restP)
-          .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
-        w.applyQuaternion(rootQ).add(center)
-          .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
-        outward(delta,c);
-        // Average nearby positions along the transfer direction. The
-        // projection can otherwise switch sides at the torso centre.
-        temp.copy(w).sub(r).multiplyScalar(.06);
-        sv.copy(c).add(temp);outward(restDelta,sv);
-        sv.copy(c).sub(temp);outward(wornDelta,sv);
-        delta.multiplyScalar(.6).addScaledVector(restDelta,.2).addScaledVector(wornDelta,.2);
-        outward(restDelta,r);outward(wornDelta,w);
-        offsets.push(delta.clone().addScaledVector(restDelta,-((1-u)**8)).addScaledVector(wornDelta,-(u**8)));
-      }
-      // Smooth the correction across neighbouring sections.
-      for(let j=0;j<offsets.length;j++){
-        const d=offsets[j],a=offsets[Math.max(0,j-1)],b=offsets[Math.min(offsets.length-1,j+1)];
-        centres.push(d.clone().multiplyScalar(.6).addScaledVector(a,.2).addScaledVector(b,.2));
-      }
-      for(let j=0;j<centres.length;j++){
-        delta.copy(centres[j]).applyQuaternion(rootQ).applyQuaternion(itemInv);
-        for(let k=0;k<4;k++){
-          const i=s.start+4*j+k;
-          sv.fromBufferAttribute(pos,i).add(delta);
-          pos.setXYZ(i,sv.x,sv.y,sv.z);
         }
       }
     }
