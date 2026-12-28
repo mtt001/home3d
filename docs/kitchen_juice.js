@@ -165,7 +165,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    wristFor(obj,turn,tilt,raise);
    // Come in from beside it with the hand open, not through it.
    // Leaving the glass he draws off more gradually.
-   const from=obj===glass&&now.t>48?.37:.6;
+   const from=obj===glass&&now.t>48?.3:.6;
    wristAt.addScaledVector(heading.set(...(obj===glass?[.9,.5,.4]:[0,1,-.3])).applyQuaternion(rootQw).normalize(),(obj===glass?14:now.t>30?8:10)*(1-ease((state.strength[1]-from)/(.82-from)))*(1-raise));
    rim.copy(wristAt).add(offs);   // where the glass has to be in this hand
    wristAt.add(trim);
