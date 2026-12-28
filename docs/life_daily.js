@@ -414,7 +414,7 @@ export function dailyRig(T, root, arms, model) {
       const atRest=rest?at.set(rest[0],rest[1],rest[2]):local(at,i?12:-12,17,14+root.position.y);
       // `reach` turns a hand with his body itself, and restingHands already did.
       arms.reachTo(root.localToWorld(atRest), side, { weight, hand: hands[i], relax: 0 });
-      arms.grip(side, (i?.12:.2) * weight);
+      arms.grip(side, 0, 2.5, 0, 0, weight);
     }
     if (head) {
       inHead(prop.set.position, 0, 0.054, 0.04);

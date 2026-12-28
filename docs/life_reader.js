@@ -32,7 +32,7 @@ export function readerGaze(T, root, head, left) {
   const track = downwardGaze(T, root, head);
   const point = new T.Vector3(),
     lap = new T.Vector3(14, 76, -15);
-  const previous = new T.Quaternion(), current = new T.Quaternion(), correction = new T.Quaternion();
+  const previous=new T.Quaternion(),current=new T.Quaternion(),correction=new T.Quaternion();
   let lastTime = -1;
   return (pose, arms) => {
     const { t, weight } = pose,
@@ -52,17 +52,12 @@ export function readerGaze(T, root, head, left) {
       point.z,
       3,
     );
-    // Limit neck speed as the gaze changes targets.
     head.getWorldQuaternion(current);
-    if (lastTime >= 0 && t > lastTime && t - lastTime < .1) {
-      const angle = previous.angleTo(current), limit = 1.57 * (t - lastTime);
-      if (angle > limit) {
-        correction.copy(previous).slerp(current, limit / angle);
-        previous.copy(correction);
-        correction.multiply(current.invert());
-        arms.turn(head, correction);
-      } else previous.copy(current);
-    } else previous.copy(current);
+    const l=1.57*(t-lastTime),a=previous.angleTo(current);
+    if(lastTime>=0&&l>0&&l<.157&&a>l){
+      previous.slerp(current,l/a);
+      arms.turn(head,correction.multiplyQuaternions(previous,current.invert()));
+    }else previous.copy(current);
     lastTime = t;
   };
 }

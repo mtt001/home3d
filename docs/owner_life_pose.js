@@ -569,6 +569,7 @@ export function lifeRig(T,root,arms,model){
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);
+      else if(id==='tv')arms.grip(side,0,2.5,0,0,weight);
       else if(remote)arms.grip(side,weight*(i?.85:.14)*(contact?.grip??1));
       else if(serving&&!tool)arms.grip(side,weight*.55*(i?(contact?.grip??1):serving.brace));
       else if(i&&milk?.handle){
