@@ -19,7 +19,7 @@ test('tablet is supported at its left edge and index reaches the glass during sc
       for(const name of ['palmr',...Array.from({length:4},(_,f)=>'fseg-r-'+f+'-c')]){
         const p=pad.worldToLocal(bone(name).getWorldPosition(v()));
         if(Math.abs(p.x)<14&&Math.abs(p.y)<10)
-          assert.ok(p.z<.4,'hand through glass '+name+' '+p.toArray());
+          assert.ok(p.z>=.35,'scroll hand behind glass '+name+' '+p.toArray());
       }
       const c=bone('fseg-r-0-c').getWorldPosition(v()),b=bone('fseg-r-0-b').getWorldPosition(v());
       const tip=pad.worldToLocal(c.addScaledVector(c.clone().sub(b).normalize(),2));
@@ -49,7 +49,7 @@ test('tablet fingers stay behind the glass at the actual chair', {skip}, async (
     if(i<150||i%6)continue;
     const pad=avatar.root.getObjectByName('life-pad');
     for(const side of ['l','r'])for(let f=0;f<4;f++){
-      if(side==='r'&&f===0&&browsing(i/60).touch>0)continue;
+      if(side==='r'&&browsing(i/60).touch>0)continue;
       const p=pad.worldToLocal(bone('fseg-'+side+'-'+f+'-c').getWorldPosition(v()));
       if(Math.abs(p.x)<14&&Math.abs(p.y)<10)
         assert.ok(p.z<.4,'finger through glass '+side+f+' '+p.toArray());

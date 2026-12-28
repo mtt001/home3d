@@ -31,12 +31,12 @@ export function readingHold(T, root, frame, isBook) {
     rotation.setFromAxisAngle(axis, -1.02 + .05 * lift);
     frame.quaternion.copy(rotation);
     frame.scale.setScalar(1);
-    if (isBook) frame.visible = (pose.t ?? 0) >= 1.6 && (pose.weight ?? 1) >= .08;
+    frame.visible = (pose.t ?? 0) >= (isBook ? 1.6 : 1.5) && (pose.weight ?? 1) >= .08;
     frame.updateWorldMatrix(true, false);
     root.getWorldQuaternion(rootQ);
     rotation.multiplyQuaternions(rootQ, rotation);
     const width = isBook ? 30 : 28;
-    rim.set(isBook ? -width / 2 - 3 : -width / 2 - 4, isBook ? -8 : -5, isBook ? -3 : -5.5);
+    rim.set(-width / 2 - 3, -8, -3);
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
       // The wrist is outside the rim; the fingers curl around its back.
@@ -51,9 +51,13 @@ export function readingHold(T, root, frame, isBook) {
       hold.touch = touch; hold.slide=slide;
       // The index approaches the glass from its lower edge. The other fingers
       // remain curled; the left hand continues to carry the tablet.
-      goal.set(21, -10 + 6 * slide, -5.8);
+      // Go around the right edge before turning the palm onto the glass.
+      // At intermediate angles the fingers remain outside the plate.
+      const k = touch;
+      goal.set(15 + 27 * smooth(k / .45) - 23 * smooth((k - .65) / .35), -5 + k * (-4 + 6 * slide), 3.5);
       frame.localToWorld(goal);
-      targets[1].lerp(goal, touch);
+      targets[1].copy(goal);
+      rollHand(smooth((k - .25) / .4));
 
     } else hold.touch = 0;
     return hands;
@@ -74,7 +78,7 @@ export function readingHold(T, root, frame, isBook) {
       const chain = arms.sides.R.fingers[0];
       // Undo the index's share of the ordinary grip as it straightens.
       for (let j = 0; j < 3; j++) if (chain?.[j])
-        arms.turn(chain[j], turn.setFromAxisAngle(fingerAxis, 2.5 * .64 * .9 * [.36, .4, .24][j] * weight * touch));
+        arms.turn(chain[j], turn.setFromAxisAngle(fingerAxis, 2.5 * (isBook ? .64 : 0) * .9 * [.36, .4, .24][j] * weight * touch));
       if(chain?.[0]&&chain[2]){
         chain[0].getWorldPosition(tip);
         chain[2].getWorldPosition(fingerAxis).sub(tip).normalize();

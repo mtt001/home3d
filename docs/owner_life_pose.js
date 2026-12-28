@@ -173,7 +173,7 @@ export function lifeRig(T,root,arms,model){
   const sip=sipping&&head&&sipPose(T,root,head);
   let handGrip,panGrip,daily,thumbFit;
   let previous,dinner,parked,departure,canGrip,activeReader;
-  const counterWorld=new T.Matrix4(),targetScratch=new T.Vector3();
+  const counterWorld=new T.Matrix4();
   const slippers=slipperPair(T,root),blanket=makeBlanket(T,root);
   // Per rig and arm: neither hand inherits the other hand's last swivel.
   let guard,rinseArm;
@@ -593,7 +593,7 @@ export function lifeRig(T,root,arms,model){
       }
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
-      if(prop.book&&prop.hold)arms.grip(side,weight*(.025+(i?.64*(page?.touch??0):0)));
+      if(prop.hold)arms.grip(side,weight*(prop.book ? .025+(i?.64*(page?.touch??0):0) : i?.025+.64*(1-Math.min(1,prop.hold.touch)): .64));
       else if(keys)keys.tap(arms,side,i,weight);
       else if(id==='tv'&&!remote)arms.grip(side,0,2.5,0,0,weight);
       else if(remote)arms.grip(side,weight*(i?.85:.14)*(contact?.grip??1)*(1-(i&&pose.remoteReturn==null?0:remote.restK||0)),2.5,0,0,weight*(i&&pose.remoteReturn==null?0:remote.restK||0));
@@ -640,12 +640,8 @@ export function lifeRig(T,root,arms,model){
       if(remote&&i)remote.thumb(arms);
       const palm=arms.sides[side].palm;
       if(palm)root.worldToLocal(palm.getWorldPosition(p.position));
-      if(prop.hold){
-        if(i)prop.readerRightFree=!contact||contact.hold===1;
-        else {prop.readerReach=reach;prop.readerLeftFree=!contact||contact.hold===1;}
-      }
-      if(i&&prop.hold&&!prop.book)prop.hold.follow(prop.left.position,weight);
       if(holding&&support.shift)p.position.add(support.shift);
+      if(prop.hold)prop[i?'rightAtStart':'leftAtStart']=contact?.hold===0;
       if(contact&&contact.hold<1){
         const [x,z,y]=contact.start;
         target.set(x,y-root.position.y,-z);
@@ -695,27 +691,13 @@ export function lifeRig(T,root,arms,model){
       }
     }
   }
-  animate.followReader=(carry=true)=>{
+  // Reader props have their own frame, shared by both grips.
+  animate.followReader=(carry)=>{
     if(!activeReader?.hold)return;
-    if(activeReader.book){
-      if(carry&&activeReader.readerFrame.visible)
-        activeReader.hold.follow(root.worldToLocal(arms.sides.L.palm.getWorldPosition(restAt)),1,1);
-      return;
-    }
-    const palm=arms.sides.L.palm;
-    if(!palm)return;
-    // The grip anchors follow the solved palms, including during pickup.
-    const right=arms.sides.R.palm;
-    if(activeReader.readerLeftFree)root.worldToLocal(palm.getWorldPosition(activeReader.left.position));
-    if(right&&activeReader.readerRightFree)root.worldToLocal(right.getWorldPosition(activeReader.right.position));
-    if(!carry)return;
-    const wrist=root.worldToLocal(palm.getWorldPosition(restAt));
-    const target=activeReader.readTargets?.[0];
-    if(!target)return;
-    const gap=palm.getWorldPosition(targetScratch).distanceTo(target);
-    // The left palm carries the edge until the arm reaches the reading pose.
-    // Blend into the resting frame only within a finger's width of the target.
-    activeReader.hold.follow(wrist,activeReader.readerReach??1,Math.min(1,gap/1.5));
+    if(!activeReader.leftAtStart)root.worldToLocal(arms.sides.L.palm.getWorldPosition(activeReader.left.position));
+    if(!activeReader.rightAtStart)root.worldToLocal(arms.sides.R.palm.getWorldPosition(activeReader.right.position));
+    if(carry&&activeReader?.book&&activeReader.readerFrame.visible&&activeReader.hold)
+      activeReader.hold.follow(root.worldToLocal(arms.sides.L.palm.getWorldPosition(restAt)),1,1);
   };
   animate.fitThumb=()=>thumbFit?.();
   animate.restore=()=>{slippers.visible=blanket.mesh.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;daily?.restore();rest.restore();sleeper?.restore();};

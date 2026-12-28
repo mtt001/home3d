@@ -45,3 +45,37 @@ test('supporting palms face the back cover and fingers stay close behind it', {s
   }
 });
 
+test('tablet hand travels around the edge without crossing the plate at 30 Hz', {skip}, async () => {
+  const {avatar,THREE:T,bone}=await load(), v=()=>new T.Vector3();
+  const names=['palmr','lowerarmr',...Array.from({length:4},(_,f)=>['a','b','c'].map(s=>'fseg-r-'+f+'-'+s)).flat()];
+  const last=new Map();
+  let thumb;
+  avatar.root.getObjectByName('PalmR').traverse(n=>{if(n.userData.handTip)thumb=n;});
+  for(let i=0;i<=1200;i++){
+    update(avatar,'pad',i/30);
+    const frame=avatar.root.getObjectByName('life-pad');
+    if(!frame)continue;
+    if(!frame.visible || !frame.parent.visible || !frame.parent.parent.visible){last.clear();continue;}
+    const touch=browsing(i/30).touch;
+    if(i>=60 && (touch===0 || touch===1)){
+      const palm=avatar.root.getObjectByName('PalmR');
+      const q=frame.getWorldQuaternion(new T.Quaternion()).invert()
+        .multiply(palm.getWorldQuaternion(new T.Quaternion()));
+      const face=v().set(0,0,-1).applyQuaternion(q);
+      assert.ok(face.z<-.9, 'tablet palm faces the glass at '+i);
+    }
+    for(const name of [...names,'thumb-tip']){
+      const world=name==='thumb-tip' ? thumb.localToWorld(v().fromArray(thumb.userData.handTip))
+        : bone(name).getWorldPosition(v());
+      const p=frame.worldToLocal(world), old=last.get(name);
+      if(old && (p.z-.4)*(old.z-.4)<0){
+        const hit=old.clone().lerp(p,(.4-old.z)/(p.z-old.z));
+        assert.ok(Math.abs(hit.x)>=14 || Math.abs(hit.y)>=10.75,
+          name+' crosses glass '+hit.toArray()+' at '+i);
+
+      }
+      last.set(name,p.clone());
+    }
+  }
+
+});
