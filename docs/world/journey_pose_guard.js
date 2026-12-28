@@ -1,3 +1,17 @@
+// A guarded quaternion can decompose beyond 90 degrees with X/Z at
+// pi. Restore the whole upright heading before posing the next frame.
+// Scrubbing starts from the requested clip time, independent of the
+// animation frame that happened to be displayed before the seek.
+// A posed seek should not retain the previous idle gesture or glance.
+// A direct seek has no preceding gaze spring. Start at the requested
+// attention target so the cap follows the same head on every scrub.
+function snapGaze(g,yaw,pitch){
+  const share=Math.max(0,Math.abs(yaw)-.35)*Math.sign(yaw);
+  for(const [spring,x] of [[g.head,yaw*.65],[g.neck,yaw*.35],[g.torso,share*.35],
+    [g.headP,pitch*.6],[g.neckP,pitch*.4]]){
+    spring.x=x;spring.v=0;
+  }
+}
 // A change of activity can replace the rig's whole pose in one update. Limit
 // displayed travel at home without walking the mesh tree during each trial.
 export function createJourneyPoseGuard(T,root){
@@ -59,11 +73,16 @@ export function createJourneyPoseGuard(T,root){
     });
   }
   return {
+    snap:snapGaze,
     get pending(){return pending;},
     reset(){valid=false;pending=false;},
     observe(){save();valid=true;pending=false;},
     step(time,continuous=true,correct=null){
-      if(!valid||!continuous){save();valid=true;pending=false;return;}
+      if(!valid||!continuous){
+        // A scrub starts at the requested pose with its hand already fitted.
+        if(correct)correct();
+        save();valid=true;pending=false;return;
+      }
       pending=false;
       // Some indoor path joins change the floor or root position at once.
       // Limit that translation before testing the joint travel.

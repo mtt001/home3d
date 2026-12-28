@@ -64,10 +64,16 @@ export function run(withGear,brief=false,makeJourney=createJourney){
       const state=withGear?gearState(j.segments,s):{cap:!journeyAtHome(j.segments,s),pack:!journeyAtHome(j.segments,s)};
       avatar.setGear({...state,shoes:true});
       const owner={x,z,yaw};
-      const gearPlay=withGear&&gear.pose(j.segments,s,owner);
+      let gearPlay=withGear&&gear.pose(j.segments,s,owner);
       const play=gearPlay||acts.pose(j.segments,s,owner);
       avatar.update({x,z,yaw,visible:true,dt:1/60,walking:s.moving,walkDistance:s.walkDistance,time:t,play});
-      avatar.root.position.y=y;if(withGear)guard.step(t,f>0,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null);avatar.root.updateMatrixWorld(true);
+      avatar.root.position.y=y;
+      if(gearPlay){
+        // Match the page: fit the reach to the newly posed rig after a scrub.
+        avatar.root.updateMatrixWorld(true);
+        gearPlay=gear.pose(j.segments,s,owner);
+      }
+      if(withGear)guard.step(t,f>0,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null);avatar.root.updateMatrixWorld(true);
       if(withGear)gear.render(j.segments,s,owner);
       const ds=leaveParty(j.segments,s,homes)??entryParty(j.segments,s,homes);
       const inside=indoor.step({segments:j.segments,sample:s,trail:j.trail,dt:1/60,held:ds});

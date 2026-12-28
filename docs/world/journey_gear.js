@@ -22,6 +22,55 @@ export function gearState(segments,s){
 export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
   const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),Q=()=>new T.Quaternion();
   const items={},v=V(),center=V(),local=V(),rootQ=Q(),invQ=Q(),box=new T.Box3();
+  const control1=V(),control2=V(),right=V(),back=V();
+  const fingers=V(),face=V(),bx=V(),bz=V(),basis=new T.Matrix4(),handQ=Q(),neutralQ=Q(),neutral=V();
+  const pivot=V(),spin=Q(),rootInv=Q(),tilt=Q(),axisZ=V(0,0,1);
+  // The sculpted hand's fingertip lies at 0.28 in palm space.
+  const fingertip=V(0,.28,-.005);
+  const torsoBox=new T.Box3(),rootPos=V(),torsoCenter=V(),torsoSize=V(),sv=V(),iq=Q(),itemInv=Q();
+  const restDelta=V(),wornDelta=V(),delta=V(),temp=V();
+  let torsoPart=null,cloth=null;
+  function pushOutside(out,p,rx,ry,rz){
+    const d=Math.sqrt(Math.sqrt((p.x/rx)**4+(p.y/ry)**4+(p.z/rz)**4));
+    out.set(0,0,0);
+    // Bound the correction near the centre of the volume.
+    if(d>1e-5&&d<1)out.copy(p).multiplyScalar(Math.min(4,1/d-1));
+    return out;
+  }
+  function clearStraps(item,u){
+    if(u<=0||u>=1)return;
+    cloth??=avatar.root.getObjectByName('outfit-baked');
+    torsoPart??=cloth?.userData.parts.find(p=>p.name==='outfit-smooth-shirt-torso');
+    if(!torsoPart)return;
+    avatar.root.getWorldPosition(rootPos);iq.copy(rootQ).invert();
+    torsoBox.makeEmpty();
+    for(let i=torsoPart.vertexStart;i<torsoPart.vertexStart+torsoPart.vertexCount;i+=8){
+      cloth.getVertexPosition(i,sv).applyMatrix4(cloth.matrixWorld).sub(rootPos).applyQuaternion(iq);
+      torsoBox.expandByPoint(sv);
+    }
+    torsoBox.getCenter(torsoCenter);torsoBox.getSize(torsoSize);
+    const rx=torsoSize.x*.62+1,ry=torsoSize.y*.62+1,rz=torsoSize.z*.62+1;
+    itemInv.copy(item.q).invert();
+    const pos=item.geo.attributes.position;
+    // Bend the flexible loops around a rounded torso volume. Subtract the
+    // endpoint corrections so the real hook and worn attachments stay fixed.
+    for(const s of item.source.geometry.userData.straps??[]){
+      for(let i=s.start;i<s.start+4*(s.steps+1);i++){
+        sv.fromBufferAttribute(pos,i).applyQuaternion(item.q).add(item.p)
+          .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
+        pushOutside(delta,sv,rx,ry,rz);
+        temp.fromArray(item.base,3*i).applyQuaternion(item.restQ).add(item.restP)
+          .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
+        pushOutside(restDelta,temp,rx,ry,rz);
+        temp.fromArray(item.live,3*i).applyQuaternion(rootQ).add(center)
+          .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
+        pushOutside(wornDelta,temp,rx,ry,rz);
+        sv.add(delta).addScaledVector(restDelta,-((1-u)**8)).addScaledVector(wornDelta,-(u**8))
+          .add(torsoCenter).applyQuaternion(rootQ).add(rootPos).sub(item.p).applyQuaternion(itemInv);
+        pos.setXYZ(i,sv.x,sv.y,sv.z);
+      }
+    }
+  }
   const facing=Q().setFromAxisAngle(V(0,1,0),Math.PI/2);
   function turnFromHook(out,from,to,t){
     // Keep the same quaternion hemisphere throughout the transfer. The
@@ -114,7 +163,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     if(name==='pack'){
       // Leave the bearing point to the hook. Grasp the adjacent part of
       // the handle from the room side.
-      const gripAt=anchor.clone();gripAt.x-=8;
+      const gripAt=anchor.clone();gripAt.x-=7;gripAt.z+=5;
       let best=Infinity;
       for(let i=0;i<pos.count;i++){
         const d=v.fromArray(item.base,3*i).applyQuaternion(item.restQ).distanceToSquared(gripAt);
@@ -127,29 +176,59 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     mesh.name='held-'+name;mesh.castShadow=mesh.receiveShadow=true;mesh.raycast=()=>{};
     party.add(mesh);item.mesh=mesh;return items[name]=item;
   }
-  function place(name,item,u){
+  function place(name,item,u,owner,act){
     const pos=item.geo.attributes.position,origin=item.restP;
     if(u>0){
       // The caller has updated the rig. Sample its actual deformed vertices,
       // then express them in the same centred frame as the resting item.
       sample(item);
-      item.p.copy(origin).lerp(center,u);
-      // The hand carries the pack around the shoulder, clear of the chest.
-      const arc=Math.sin(Math.PI*u);
-      local.set(name==='pack'?70:0,name==='pack'?32:12,name==='pack'?55*u:0).applyQuaternion(rootQ);
-      item.p.addScaledVector(local,arc);
+      if(name==='pack'){
+        // The hand carries the pack around the shoulder, clear of the chest.
+        // Carry the upright pack outside the right shoulder. The two controls
+        // keep its body clear of the chest until it is behind the shoulder.
+        right.set(1,0,0).applyQuaternion(rootQ);
+        back.set(0,0,1).applyQuaternion(rootQ);
+        control1.set(owner.x,origin.y,owner.z).addScaledVector(right,30).addScaledVector(back,-45);
+        control2.set(owner.x,center.y,owner.z).addScaledVector(right,65).addScaledVector(back,5);
+        const t=1-u;
+        item.p.copy(origin).multiplyScalar(t*t*t)
+          .addScaledVector(control1,3*t*t*u).addScaledVector(control2,3*t*u*u)
+          .addScaledVector(center,u*u*u);
+        // Near the worn attachment, leave room for the pack shell while
+        // the shoulder and its skinning settle into their final positions.
+        if(act==='packOff'){
+          item.p.y+=200*u**8*(1-u);
+          item.p.addScaledVector(back,30*u**8*(1-u));
+        }
+      }else{
+        item.p.copy(origin).lerp(center,u);
+        local.set(0,12,0).applyQuaternion(rootQ);
+        item.p.addScaledVector(local,Math.sin(Math.PI*u));
+      }
       if(name==='cap'){
         // The cap is rigid. Rotate its original shape with the head instead
         // of blending two differently oriented sets of brim vertices.
         item.source.getWorldQuaternion(item.capTarget).multiply(item.capBasis);
         turnFromHook(item.q,item.restQ,item.capTarget,u);
-      }else turnFromHook(item.q,item.restQ,rootQ,u);
+      }else item.q.copy(item.restQ).slerp(rootQ,smooth(u/.5));
       for(let i=0;i<pos.count;i++){
         const j=3*i;
         pos.setXYZ(i,
           item.base[j]+(name==='cap'?0:(item.live[j]-item.base[j])*u),
           item.base[j+1]+(name==='cap'?0:(item.live[j+1]-item.base[j+1])*u),
           item.base[j+2]+(name==='cap'?0:(item.live[j+2]-item.base[j+2])*u));
+      }
+      if(name==='pack'){
+        // Swing the bottom away from the forearm while the fingers retain
+        // the same handle point. The tilt vanishes at both attachments.
+        pivot.fromBufferAttribute(pos,item.index).applyQuaternion(item.q).add(item.p);
+        rootInv.copy(rootQ).invert();
+        tilt.setFromAxisAngle(axisZ,45*Math.PI/180*Math.sin(Math.PI*u));
+        spin.copy(rootQ).multiply(tilt).multiply(rootInv);
+        item.q.premultiply(spin);
+        local.fromBufferAttribute(pos,item.index).applyQuaternion(item.q);
+        item.p.copy(pivot).sub(local);
+        clearStraps(item,u);
       }
       pos.needsUpdate=true;item.geo.computeBoundingSphere();item.resting=false;
     }else{
@@ -165,26 +244,64 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     item.grip.fromBufferAttribute(pos,i).applyQuaternion(item.q).add(item.p);
   }
   return {
-    pose(segments,s,owner){
+    pose(segments,s,owner,snap=false){
       const act=segments[s.segment]?.gear;
       const next=segments[s.segment+1]?.gear;
       const preparing=!act&&next;
       const name=acts[act??(preparing?next:null)],item=name&&items[name];
       if(!item)return null;
       const u=preparing?(next.endsWith('On')?0:1):phase(segments,s,name).u;
-      place(name,item,u);
+      place(name,item,u,owner,act);
       // Reach before the act starts so the hand meets the stationary
       // handle before the equipment moves.
-      const weight=preparing?.7*smooth(s.t):(.7+.3*smooth(s.t/.22))*(1-smooth((s.t-.76)/.24));
-      return weight>.001?{bend:0,reaches:[{side:name==='pack'?'R':'L',target:item.grip.clone(),weight,style:'grip'}]}:null;
+      // Release only after the item has reached its worn or hooked state.
+      const weight=preparing?.7*smooth(s.t):(.7+.3*smooth(s.t/.22))*(1-smooth((s.t-.70)/.30));
+      // Fingers meet the edge. Aim the palm face at the thin surface, with
+      // the elbow below and in front of the hand.
+      if(name==='cap'){
+        face.copy(item.p).sub(item.grip).normalize();
+        fingers.set(0,1,0).addScaledVector(face,-face.y).normalize();
+      }else{
+        face.set(0,-1,0);
+        fingers.set(Math.sin(owner.yaw),0,-Math.cos(owner.yaw));
+      }
+      bz.copy(face).negate();bx.crossVectors(fingers,bz).normalize();
+      handQ.setFromRotationMatrix(basis.makeBasis(bx,fingers,bz));
+      const release=act==='packOff'?1-smooth(u/.2):0;
+      const side=name==='pack'?.3+1.2*release-1.3*(act==='packOff'?Math.sin(Math.PI*u):0):-.3;
+      const forward=act==='packOff'?.8+Math.sin(Math.PI*u):.8;
+      const elbow=V(Math.sin(owner.yaw)*forward+Math.cos(owner.yaw)*side,-1,
+        -Math.cos(owner.yaw)*forward+Math.sin(owner.yaw)*side);
+      if(snap){
+        // A scrub has no preceding hand pose. Fit the full arm to a target
+        // blended from a fixed relaxed position, including during release.
+        const sign=name==='pack'?1:-1,rx=Math.cos(owner.yaw),rz=Math.sin(owner.yaw);
+        neutral.set(owner.x+sign*22*rx,82,owner.z+sign*22*rz);
+        fingers.set(0,-1,0);face.set(-sign*rx,0,-sign*rz);
+        bz.copy(face).negate();bx.crossVectors(fingers,bz).normalize();
+        neutralQ.setFromRotationMatrix(basis.makeBasis(bx,fingers,bz));
+        neutralQ.slerp(handQ,weight);neutral.lerp(item.grip,weight);
+        const active={side:name==='pack'?'R':'L',target:neutral.clone(),
+          weight:1,style:'pinch',hand:neutralQ.clone(),contact:fingertip,
+          bend:elbow,bendWeight:1,grip:weight,shoulderFollow:false};
+        const other=-sign;
+        neutral.set(owner.x+other*22*rx,82,owner.z+other*22*rz);
+        face.set(-other*rx,0,-other*rz);bz.copy(face).negate();
+        bx.crossVectors(fingers.set(0,-1,0),bz).normalize();
+        neutralQ.setFromRotationMatrix(basis.makeBasis(bx,fingers,bz));
+        return {bend:0,reaches:[active,{side:name==='pack'?'L':'R',target:neutral.clone(),
+          weight:1,style:'pinch',hand:neutralQ.clone(),contact:fingertip,grip:0,shoulderFollow:false}]};
+      }
+      return weight>.001?{bend:0,reaches:[{side:name==='pack'?'R':'L',target:item.grip.clone(),
+        weight,style:'pinch',hand:handQ.clone(),contact:fingertip,bend:elbow,bendWeight:1}]}:null;
     },
     render(segments,s,owner){
       // Do not create hanging gear before the real outfit has loaded.
       for(const name of names){
         const item=build(name);if(!item)continue;
         mountHooks();
-        const {u,worn}=phase(segments,s,name);
-        if(!worn)place(name,item,u);
+        const {u,worn,act}=phase(segments,s,name);
+        if(!worn)place(name,item,u,owner,act);
         item.source.visible=worn;item.mesh.visible=!worn;
         if(!worn){item.mesh.position.copy(item.p);item.mesh.quaternion.copy(item.q);}
       }

@@ -908,24 +908,45 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     avatar.setOutfit?.(journeyOutfit(journey.segments,s),true);
     // The rig takes the yaw as it is while the hands are on the leash clips, so the turn is limited here.
     ownerYaw=ownerTurn.step(ownerYaw,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump,14,OWNER_TURN);
-    const gearPlay=journeyGear?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw});
+    const gearOwner={x:px,z:pz,yaw:ownerYaw};
+    let gearPlay=journeyGear?.pose(journey.segments,s,gearOwner,seekView);
     // The first-person view still poses the rig for the equipment and leads.
     if(firstPerson)avatar.root.visible=true;
-    const ownerGait=avatar.update({x:px,z:pz,yaw:ownerYaw,play:gearPlay??leaveActs?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw})??play,holdLeash:entryDogs.map(d=>d.leash),
+    const avatarPose={x:px,z:pz,yaw:ownerYaw,play:gearPlay??leaveActs?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw})??play,holdLeash:entryDogs.map(d=>d.leash),
       stairAt:s.type==='stairs'?stairFooting(journey.segments[s.segment],s.pathT,y,cx,cy):onTreads?footing.tread:null,
-      walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:true,dt,
-      dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,time:lookTime});
+      walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:true,dt:seekView?0:dt,
+      dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,
+      time:seekView?s.time:lookTime,snap:seekView&&poseGuard?.snap};
+    const ownerGait=avatar.update(avatarPose);
+    if(seekView&&(gearPlay||journey.segments[s.segment-1]?.gear)){
+      // The cap follows the posed head, and the hand follows the cap. On a
+      // scrub settle both from this frame instead of the previously drawn head.
+      for(let i=0;i<3;i++){
+        avatar.root.position.y=ownerFloor;avatar.root.updateMatrixWorld(true);
+        if(gearPlay){
+          gearPlay=journeyGear.pose(journey.segments,s,gearOwner,true);
+          avatarPose.play=gearPlay;
+        }
+        avatar.update(avatarPose);
+      }
+    }
     audio.update(s,ownerGait);
     if(firstHelp&&help.isOpen&&journey.playing&&s.time>=departureEnd(journey.segments)){firstHelp=false;helpPaused=true;togglePlayback();}
     skipLeave.hidden=s.returning||s.finished||s.time>=departureEnd(journey.segments);
     avatar.root.position.y=ownerFloor;
+    // The reach and the rendered pack must use this frame's rig, including
+    // after a scrub. The earlier pose call supplies the arm's initial style.
+    if(gearPlay||journey.segments[s.segment]?.gear){
+      avatar.root.updateMatrixWorld(true);
+      gearPlay=journeyGear?.pose(journey.segments,s,gearOwner,seekView);
+    }
     // A deliberate scrub changes the displayed frame. Playback, turns and
     // paused updates still pass through the guard, including after leaving
     // the house when the locomotion pose changes again.
     if(seekView)poseGuard?.reset();
     poseGuard?.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null);
     avatar.root.updateMatrixWorld(true);
-    journeyGear?.render(journey.segments,s,{x:px,z:pz,yaw:ownerYaw});
+    journeyGear?.render(journey.segments,s,gearOwner);
     // In eye view the lens is inside the head. Cull the fitted head for this
     // view only; the body, hands and the independently moving gear remain real.
     if(firstPerson)headFit??=avatar.root.getObjectByName('head-fit');
