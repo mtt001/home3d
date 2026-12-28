@@ -8,7 +8,7 @@ export function readingHold(T, root, frame, isBook) {
   const rotation = new T.Quaternion(), rootQ = new T.Quaternion();
   const hands = [new T.Quaternion(), new T.Quaternion()];
   const goal = new T.Vector3(), fingerAxis = new T.Vector3(), tip = new T.Vector3();
-  const shift = new T.Vector3(), turn = new T.Quaternion();
+  const rim = new T.Vector3(), shift = new T.Vector3(), turn = new T.Quaternion();
   const basis = [-1, 1].map(side => {
     const fingers = new T.Vector3(-side, 0, 0);
     const back = new T.Vector3(0, 0, -1);
@@ -22,10 +22,12 @@ export function readingHold(T, root, frame, isBook) {
     frame.position.set(0, (isBook ? 79 : 74) + 19 * lap + 1.5 * lift - root.position.y, -20 - 3 * lap);
     rotation.setFromAxisAngle(axis, -1.02 + .05 * lift);
     frame.quaternion.copy(rotation);
+    frame.scale.setScalar(1);
     frame.updateWorldMatrix(true, false);
     root.getWorldQuaternion(rootQ);
     rotation.multiplyQuaternions(rootQ, rotation);
     const width = isBook ? 30 : 28;
+    rim.set(-width / 2 - 4, -5, isBook ? -7.2 : -8.7);
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
       // The wrist is outside the rim; the fingers curl around its back.
@@ -45,6 +47,12 @@ export function readingHold(T, root, frame, isBook) {
       hands[1].slerp(rotation, touch);
     } else hold.touch = 0;
     return hands;
+  };
+  // While his hands come to it or leave it, it stays at the left hand and shrinks there.
+  hold.follow = (wrist, weight) => {
+    if (weight >= 1) return;
+    frame.scale.setScalar(Math.max(.001, weight));
+    frame.position.copy(wrist).sub(point.copy(rim).multiplyScalar(frame.scale.x).applyQuaternion(frame.quaternion));
   };
   hold.finish = (arms, side, weight, page) => {
     const index = side === 'R' ? 1 : 0;

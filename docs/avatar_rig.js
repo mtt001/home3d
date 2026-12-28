@@ -2974,8 +2974,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0)&&wasVisible&&displacement<90);
     // Walking can also replace a seat or turn pose abruptly. Keep the drawn
     // feet continuous through the first walking frames and later clip changes.
-    // An activity on his feet places them itself.
-    easeSeatFeet(true,!wasVisible||stepFacing||!!life&&!seated,smoothDt,poseName==='walk'&&activeAction===actions.walk);
+    // An activity on his feet places them itself; a walk played faster than real time has no seats.
+    easeSeatFeet(true,playback>1||!wasVisible||stepFacing||!!life&&!seated,smoothDt,poseName==='walk'&&activeAction===actions.walk);
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.
