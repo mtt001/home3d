@@ -13,7 +13,7 @@ test('juice commands, route and sequence',()=>{
  const nav=createNav(model,()=>model.furniture),spot=station('juice',model.furniture,nav,nav.spawn());
  console.log('station',JSON.stringify({end:spot?.end,yaw:spot?.yaw,steps:spot?.path?.length}));
  assert.ok(spot);assert.equal(spot.lasts,JUICE_SECONDS);
- for(const phrase of ['打果汁','做果汁','喝果汁','打香蕉牛奶'])assert.notEqual(parse(phrase)?.steps?.[0]?.kind,'juice',phrase+' is withheld until his wrist is right');
+ for(const phrase of ['打果汁','做果汁','喝果汁','打香蕉牛奶'])assert.equal(parse(phrase)?.steps?.[0]?.kind,'juice',phrase);
  const p=juicePlan(25);assert.ok(p.blend>0&&p.milkFill===1&&p.pieces===1);
  assert.equal(juicePlan(0).blend,0);assert.equal(juicePlan(52).blend,0);
  for(let i=0;i<=52*60;i++)for(const k of ['beaker','blender','fruit','milk','glass']){
@@ -67,7 +67,7 @@ test('juice props use plan coordinates with a nonzero scene origin',{skip:!(proc
  const a=spot.anchor.angle||0,expected=new T.Vector3(spot.anchor.x-500-45*Math.cos(a)-8*Math.sin(a),spot.height,spot.anchor.y-300-45*Math.sin(a)+8*Math.cos(a));
  assert.ok(p.distanceTo(expected)<.01,JSON.stringify({actual:p.toArray(),expected:expected.toArray()}));
 });
-test('a chained juice round waits for placement and a repeated command starts again',{skip:'打果汁 is withheld until his wrist is right'},async()=>{
+test('a chained juice round waits for placement and a repeated command starts again',async()=>{
  const {createPlans}=await imp('docs/activity_plan.js');
  const calls=[],fpv={active:true,ownerScene:null,ownerActivity:null,playOwner:{x:0,y:0},holdLife(){},
   stopOwner(){this.ownerScene=this.ownerActivity=null;},
