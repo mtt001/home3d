@@ -956,10 +956,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(seekView)poseGuard?.reset();
     const wayIn=journey.segments.findIndex(v=>v.leaveBack),atHome=y===0&&(s.time<departureEnd(journey.segments)||wayIn>=0&&s.segment>=wayIn);
     poseGuard?.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null,atHome,wasPlaying?Math.min(dt,.1)*Number(speed.value):0);
-    const segment=journey.segments[s.segment];
-    if(segment.gear||segment.gearView||journey.segments[s.segment-1]?.gear==='capOn'){
-      avatar.settleShoes?.(ownerFloor);
-    }
+    // Keep the guarded hips and planted gait unchanged during gear handling.
+    // Settling the whole root here lowers the hips when the soles are raised.
     avatar.root.updateMatrixWorld(true);
     journeyGear?.render(journey.segments,s,gearOwner);
     // In eye view the lens is inside the head. Cull the fitted head for this

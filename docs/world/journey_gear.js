@@ -29,6 +29,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
   const fingertip=V(0,.28,-.005);
   const torsoBox=new T.Box3(),rootPos=V(),torsoCenter=V(),torsoSize=V(),sv=V(),iq=Q(),itemInv=Q();
   const restDelta=V(),wornDelta=V(),delta=V(),temp=V();
+  const gripTri=new T.Triangle(),gripA=V(),gripB=V(),gripC=V();
   let torsoPart=null,cloth=null;
   function pushOutside(out,p,rx,ry,rz){
     const d=Math.sqrt(Math.sqrt((p.x/rx)**4+(p.y/ry)**4+(p.z/rz)**4));
@@ -55,6 +56,17 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     // Bend the flexible loops around a rounded torso volume. Subtract the
     // endpoint corrections so the real hook and worn attachments stay fixed.
     for(const s of item.source.geometry.userData.straps??[]){
+      if(s.steps===12){
+        // Swing each loop around the shoulder while keeping its length.
+        const direction=-Math.sign(item.base[3*s.start]);
+        for(let i=s.start;i<s.start+4*(s.steps+1);i++){
+          const along=Math.floor((i-s.start)/4)/s.steps;
+          const rot=spin.setFromAxisAngle(face.set(0,1,0),direction*(1.08+.04*Math.min(1,4*Math.sin(Math.PI*along)))*Math.PI*Math.pow(Math.max(0,Math.sin(Math.PI*u)),.75));
+          sv.fromArray(item.base,3*i).lerp(temp.fromArray(item.live,3*i),u).applyQuaternion(rot);
+          pos.setXYZ(i,sv.x,sv.y,sv.z);
+        }
+        continue;
+      }
       for(let i=s.start;i<s.start+4*(s.steps+1);i++){
         sv.fromBufferAttribute(pos,i).applyQuaternion(item.q).add(item.p)
           .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
@@ -186,6 +198,22 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         const d=v.fromArray(item.base,3*i).applyQuaternion(wornQ).distanceToSquared(oldAnchor);
         if(d<best){best=d;item.wornIndex=i;}
       }
+      // Follow the handle surface as the grasp moves to its worn position.
+      // A straight line between the two vertices can pass through the handle.
+      const tri=new T.Triangle(),p0=V(),p1=V(),p2=V(),near=V(),goal=V();
+      const ix=geo.index;
+      item.gripFaces=[];
+      for(let n=0;n<=32;n++){
+        goal.fromArray(item.base,3*item.index).lerp(p0.fromArray(item.base,3*item.wornIndex),n/32);
+        let d=Infinity,faceIndex=0;
+        for(let k=0;k<ix.count;k+=3){
+          const a=ix.getX(k),b=ix.getX(k+1),c=ix.getX(k+2);
+          tri.set(p0.fromArray(item.base,3*a),p1.fromArray(item.base,3*b),p2.fromArray(item.base,3*c)).closestPointToPoint(goal,near);
+          const distance=near.distanceToSquared(goal);
+          if(distance<d){d=distance;faceIndex=k;}
+        }
+        item.gripFaces.push([ix.getX(faceIndex),ix.getX(faceIndex+1),ix.getX(faceIndex+2)]);
+      }
     }
     geo.deleteAttribute('skinIndex');geo.deleteAttribute('skinWeight');
     geo.computeVertexNormals();geo.computeBoundingSphere();
@@ -260,8 +288,11 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     const i=item.index;
     item.grip.fromBufferAttribute(pos,i).applyQuaternion(item.q).add(item.p);
     if(name==='pack'&&u>.8){
-      local.fromBufferAttribute(pos,item.wornIndex).applyQuaternion(item.q).add(item.p);
-      item.grip.lerp(local,smooth((u-.8)/.2));
+      const t=smooth((u-.8)/.2),ids=item.gripFaces[Math.round(t*32)];
+      local.fromBufferAttribute(pos,item.index).lerp(gripA.fromBufferAttribute(pos,item.wornIndex),t);
+      gripTri.set(gripA.fromBufferAttribute(pos,ids[0]),gripB.fromBufferAttribute(pos,ids[1]),gripC.fromBufferAttribute(pos,ids[2]))
+        .closestPointToPoint(local,item.grip);
+      item.grip.applyQuaternion(item.q).add(item.p);
     }
   }
   return {
