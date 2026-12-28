@@ -540,6 +540,9 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     sync();
   }
   function close() { if (seq.close()) sync(); }
+  // The open/look ticket is already complete when he reaches the window.
+  // A global stop must still bring the open sash and his arms back.
+  host.homeStopWindow=()=>{reopen=false;close();};
   function cancel() {
     if (!seq.busy) return;
     // Sent elsewhere from the window: the chairs come back once he is past them.
