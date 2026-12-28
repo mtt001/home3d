@@ -22,3 +22,20 @@ test('the guard limits repeated-time turns and changes to the normalized rig',{s
   assert.ok(root.quaternion.angleTo(rotation)<=Math.PI/30);
   assert.ok(joints[0].getWorldQuaternion(new T.Quaternion()).angleTo(headQ)<=Math.PI/30);
 });
+
+test('he never falls behind his own walk: fast, at 30 fps and out of the house',{skip:!three},async()=>{
+  const {load}=await import('../../tools/motion_fixture.mjs');
+  const {THREE:T,avatar}=await load(),root=avatar.root;
+  for(const [speed,fps] of [[1,60],[1,30],[1,20],[5,60],[5,30],[20,60]])for(const home of [true,false]){
+    const guard=createJourneyPoseGuard(T,root),story=speed/fps;
+    let x=0,phase=0;
+    root.position.set(0,0,0);guard.step(0);
+    for(let f=1;f<=120;f++){
+      x+=165*story;phase+=165*story;
+      avatar.update({x,z:0,yaw:Math.PI/2,visible:true,walking:true,walkDistance:phase,playback:speed,dt:1/fps});
+      guard.step(f*story,true,null,home,story);
+      assert.ok(Math.abs(root.position.x-x)<.01,`${speed}x at ${fps} fps, home ${home}: ${(x-root.position.x).toFixed(1)} cm behind`);
+      if(!home)assert.ok(!guard.pending,`${speed}x at ${fps} fps: the walk itself is held back at frame ${f}`);
+    }
+  }
+});

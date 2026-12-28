@@ -943,10 +943,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       gearPlay=journeyGear?.pose(journey.segments,s,gearOwner,seekView);
     }
     // A deliberate scrub changes the displayed frame. Playback, turns and
-    // paused updates still pass through the guard, including after leaving
-    // the house when the locomotion pose changes again.
+    // paused updates at home still pass through the guard.
     if(seekView)poseGuard?.reset();
-    poseGuard?.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null);
+    const wayIn=journey.segments.findIndex(v=>v.leaveBack),atHome=y===0&&(s.time<departureEnd(journey.segments)||wayIn>=0&&s.segment>=wayIn);
+    poseGuard?.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null,atHome,wasPlaying?Math.min(dt,.1)*Number(speed.value):0);
     const segment=journey.segments[s.segment];
     if(segment.gear||segment.gearView||journey.segments[s.segment-1]?.gear==='capOn'){
       avatar.settleShoes?.(ownerFloor);
@@ -962,7 +962,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     readPalms??=createPalms(T,avatar.root);
     const {hands,held}=readPalms(px,pz,ownerFloor,heading);
     // Indoors at home both hands are busy (and no umbrella is opened in a house): it comes out on the landing.
-    const wayIn=journey.segments.findIndex(v=>v.leaveBack),inHouse=y===0&&(s.time<departureEnd(journey.segments)||wayIn>=0&&s.segment>=wayIn);
+    const inHouse=atHome;
     umbrella?.update?.(hands[1],rainy&&!firstPerson&&!inHouse);
     pickup?.bag(s,held[1],!firstPerson);
     if(y===0&&leaveActs)leaveActs.props(journey.segments,s,held);
