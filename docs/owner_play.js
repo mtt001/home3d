@@ -294,6 +294,10 @@ export function createPlayPose(T,root,parts,legs=null){
         const lift=Math.min(1,Math.max(0,(s.goal.y-15)/20));
         s.goal.addScaledVector(forward,(2.7*(1-(play.bend||0))+(5.7+8.5*Math.min(1,(play.bend||0)*4))*lift*lift*(3-2*lift))*r.weight*arms.carryBlend);
         s.contact=contacts.face;s.oriented=true;s.grip=.32;s.out=.3;s.carry=true;
+      }else if(r.style==='pinch'){
+        // The fingertips meet a thin edge while the palm stays above it.
+        s.hand.copy(r.hand);
+        s.contact=r.contact??contacts.pinch;s.oriented=true;s.grip=.5*r.weight*(r.grip??1);
       }else if(r.style==='grip'){
         // Window pull: palm faces the handle, fingers up, closing round it.
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);

@@ -63,6 +63,9 @@ export function createLeaveActs({T,scene,party,cx,cy}){
       }else if(act==='take'){
         const w=hold(t,.05,.42,.6,.95);
         reaches=[0,1].map(i=>reach(i?'R':'L',loop(new T.Vector3(),i),w,'grip'));
+      }else if(act==='stow'){
+        const w=hold(t,0,.28,.72,1);
+        reaches=[0,1].map(i=>reach(i?'R':'L',loop(new T.Vector3(),i),w,'grip'));
       }else if(act==='keys'||act==='keysBack'){
         const u=act==='keys'?t:1-t;
         const toKeys=hold(u,.05,.4,.52,.68),toPocket=hold(u,.52,.72,.8,1);
@@ -89,13 +92,16 @@ export function createLeaveActs({T,scene,party,cx,cy}){
     props(segments,sample,palms){
       build();
       const index=name=>segments.findIndex(s=>s.act===name);
-      const i=sample.segment,t=sample.t,take=index('take'),clip=index('clip'),release=index('release');
+      const i=sample.segment,t=sample.t,take=index('take'),clip=index('clip'),release=index('release'),stow=index('stow');
       for(const {mesh,side} of bundle??[]){
         let k=-1;                                   // -1 gone, 0 on the rail, 1 in his hand
         if(i<take)k=0;
         else if(i===take)k=smooth((t-.45)/.25);
         else if(i<clip||i===clip&&t<.3)k=1;
-        else if(release>=0&&(i>release||i===release&&t>.75))k=1;
+        else if(release>=0&&(i>release||i===release&&t>.75)){
+          // The leads return to the rail before he reaches for the gear.
+          k=stow<0||i<stow?1:i===stow?1-smooth((t-.25)/.5):0;
+        }
         mesh.visible=k>=0;
         if(k<0)continue;
         loop(rest,side);
@@ -122,6 +128,7 @@ export function createLeaveActs({T,scene,party,cx,cy}){
 }
 
 // One steady shot from the dining side of the door, for everything done in the 玄關.
+export const GEAR_VIEW={camera:[810,190,392],target:[909,140,503]};
 export const LEAVE_VIEW={camera:[838,222,392],target:[915,70,562]};
 // Pulling the door shut from outside: from the landing's south-east corner, as the walk films the landing.
 export const LANDING_VIEW={camera:[1110,235,700],target:[975,75,575]};
@@ -133,6 +140,7 @@ export function leaveView(segments,sample){
   const at=name=>segments.findIndex(s=>s.act===name);
   const from=at('take'),out=segments.findIndex(s=>s.leaveEnd),back=at('enter')-1,home=segments.findIndex(s=>s.leaveHome);
   if(from<0||back<-1)return null;
+  if(segments[i]?.gear||segments[i]?.gearView||segments[i]?.fixedLabel==='轉向鞋櫃')return GEAR_VIEW;
   if(segments[i]?.act==='shut')return LANDING_VIEW;
   if(from>=0&&(i===shoeAct(segments)||i===shoeAct(segments,true)))return /^keys/.test(segments[i].act)?KEYS_VIEW:LEVER_VIEW;
   // Only while he is indoors: out on the landing this shot would have the door wall over him.

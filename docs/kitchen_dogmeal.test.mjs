@@ -111,3 +111,37 @@ test('dog meal: a stopped meal leaves in the counter dishes only what went in',{
   setDishFill('bowlA',true,true);setDishFill('bowlB',true,true);
   assert.ok(has('bowlA','#523624')&&has('bowlB','#523624'));
 });
+
+test('dog meal: he can reach both dishes, and lifts them clear of the grinder',{skip},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {station}=await import('./owner_life.js');
+  const {createNav}=await import('./fpv_nav.js');
+  const {applyKitchenPhoto}=await import('./kitchen_photo.js');
+  const {SPOT}=await import('./kitchen_coffee.js');
+  await loadDogMeal();
+  const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  applyKitchenPhoto(model.furniture);
+  const nav=createNav(model,()=>model.furniture),p=station('bowls',model.furniture,nav,nav.spawn());
+  const {avatar,THREE:T}=await load(),root=avatar.root,v=new T.Vector3(),at=new T.Vector3();
+  const rest=[];
+  for(let f=0;f<=MEAL_SECONDS*30;f++){
+    const t=f/30;
+    avatar.update({x:p.end.x,z:p.end.y,yaw:p.yaw,visible:true,dt:1/30,life:{...p,id:'bowls',choreography:true,t,weight:1}});
+    if(t<35)continue;
+    root.updateWorldMatrix(true,true);
+    for(const i of [0,1]){
+      const dish=root.getObjectByName('life-meal-dish-'+i);
+      dish.getWorldPosition(at);
+      rest[i]??=at.clone();
+      // His hand comes to the dish; the dish does not jump to his hand.
+      if(t<36.6)assert.ok(at.distanceTo(rest[i])<13,`dish ${i} jumps ${at.distanceTo(rest[i]).toFixed(1)} cm at ${t}`);
+      for(let k=0;k<40;k++)for(const r of [.5,1]){
+        const a=k*Math.PI/20;
+        dish.localToWorld(v.set(4.6*r*Math.cos(a),2,11.5*r*Math.sin(a)));
+        const dx=v.x-p.anchor.x,dz=v.z-p.anchor.y,c=Math.cos(p.anchor.angle||0),s=Math.sin(p.anchor.angle||0);
+        const x=dx*c-dz*s-SPOT.grinder[0],z=dx*s+dz*c-SPOT.grinder[2];
+        assert.ok(Math.abs(x)>4.3||Math.abs(z)>5.5,`dish ${i} in the grinder at ${t}`);
+      }
+    }
+  }
+});
