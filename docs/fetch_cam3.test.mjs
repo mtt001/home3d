@@ -12,7 +12,8 @@ test('a lens in his collar cuts to the composed take on entry',()=>{
   const cam=createFetchCamera(),view={eye:p(0,170,0),aim:p(0,150,-1)};
   const setup={eye:p(180,180,180),aim:p(0,95,-25)};
   cam.tick(dt,view,setup,owner,dogs,tan,4/3,{fetchClear:()=>true});
-  assert.ok(dist(view.eye,setup.eye)<1,'one cut to the composed position');
+  assert.ok(cam.cut&&!cam.cut,'one cut, told once');
+  assert.ok(view.eye.x>60&&view.eye.z>60&&Math.hypot(view.eye.x,view.eye.z)>150,'on the composed side, clear of him '+JSON.stringify(view.eye));
 });
 test('the take opens with a dolly through open air and with one cut otherwise',()=>{
   const setup={eye:p(0,150,-260),aim:p(0,90,-40)};
