@@ -56,10 +56,12 @@ export function station(id,items,nav,start,options={}){
   const plant=visible.find(i=>i.category==='plant');
   const table=visible.find(i=>i.category==='table'&&/餐桌/.test(i.name));
   if(isDaily(id)&&id!=='music')return dailyStation(id,items,nav,start);
-  const item=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId(options.fromBrew?CORNER_ID:'廚房-7'),brew:byId(CORNER_ID),juice:byId('廚房-8'),bowls:byId(CORNER_ID),cook:byId('廚房-6'),desk:byId('書桌-1'),
+  const sourceItem=({brush:byId('浴廁-1'),fridge:byId('廚房-14'),wash:byId('廚房-8'),balcony:byId('陽台-7'),feed:byId('狗食-1'),coffee:byId(options.fromBrew?CORNER_ID:'廚房-7'),brew:byId(CORNER_ID),juice:byId('廚房-8'),bowls:byId(CORNER_ID),cook:byId('廚房-6'),desk:byId('書桌-1'),
     water:plant||byId('客廳-4'),stretch:byId('客廳-4'),eat:table||byId('客廳掃描-5')})[id]
     || (['read','pad','tv','sleep','wake','music'].includes(id)&&byId('客廳-2'));
-  if(!item)return null;
+  if(!sourceItem)return null;
+  // Give the juice work area room beside the parked coffee equipment.
+  const item=id==='juice'?{...sourceItem,x:sourceItem.x-30}:sourceItem;
   const local=(x,y)=>offset(item,x,-y,item.angle||0);
   let goals,seat,focus=item,extra;
   switch(id){
@@ -103,7 +105,8 @@ export function station(id,items,nav,start,options={}){
   for(const goal of goals){
     if(!nav.free(goal.x,goal.y))continue;
     const path=distance(start,goal)<5?[]:findPath(nav,start,goal);
-    const end=path.at(-1)||start;
+    const end=id==='juice'?local(18,-item.d/2-15):(path.at(-1)||start);
+    if(id==='juice'&&path.length)path[path.length-1]=end;
     if(distance(end,goal)>7)continue;
     const yaw=seat?.yaw??toward(end,focus);
     if(extra==='stool')seat={...end,yaw,seatOffset:5};

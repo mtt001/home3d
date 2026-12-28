@@ -64,11 +64,37 @@ test('juice upper arms and sleeves clear the fitted shirt and apron',{skip:!thre
   if(idx.length)meshes.push({m,idx});
  });
  assert.ok(meshes.length);
- let shirt,apron,maxStow=0,maxBrief=0;
+ let shirt,apron,maxStow=0,maxBrief=0,maxStowAt;
+ const fore=bone('lowerarml'),palm=bone('palml'),upper=bone('upperarml');
+ const wristQ=new T.Quaternion(),wristDir=new T.Vector3(),wristBase=new T.Vector3();
+ const wristPeak={flex:0,side:0,elbowAbove:-Infinity,speed:0,angularSpeed:0};
+ const relativeQ=new T.Quaternion(),lastRelativeQ=new T.Quaternion(),foreQ=new T.Quaternion();
+ let lastWrist=null,lastPhase=null;
+ function wrist(life,phase){
+  if(!fore||!palm||!upper)throw Error('Missing left arm bones');
+  palm.getWorldPosition(wristDir);
+  const pos=wristDir.clone();
+  relativeQ.copy(fore.getWorldQuaternion(foreQ)).invert().multiply(palm.getWorldQuaternion(wristQ));
+  if(lastWrist&&lastPhase===phase){
+   const angularSpeed=relativeQ.angleTo(lastRelativeQ)*180/Math.PI;
+   if(angularSpeed>wristPeak.angularSpeed){wristPeak.angularSpeed=angularSpeed;wristPeak.angularSpeedAt=[life.t,phase,life.stow??0];}
+   const speed=pos.distanceTo(lastWrist);
+   if(speed>wristPeak.speed){wristPeak.speed=speed;wristPeak.speedAt=[life.t,phase,life.stow??0];}
+  }
+  lastWrist=pos;lastPhase=phase;lastRelativeQ.copy(relativeQ);
+  wristDir.sub(fore.getWorldPosition(wristBase)).normalize()
+   .applyQuaternion(palm.getWorldQuaternion(wristQ).invert());
+  const flex=Math.abs(Math.atan2(wristDir.z,wristDir.y))*180/Math.PI;
+  const side=Math.abs(Math.atan2(wristDir.x,wristDir.y))*180/Math.PI;
+  const elbowAbove=fore.getWorldPosition(wristBase).y-upper.getWorldPosition(wristDir).y;
+  for(const [key,value] of Object.entries({flex,side,elbowAbove}))
+   if(value>wristPeak[key]){wristPeak[key]=value;wristPeak[key+'At']=[life.t,phase,life.stow??0];}
+ }
  function check(life,phase){
   let deepest=0;
   avatar.update({...opts,life});hands.update(life,opts.dt,false,root.userData.juiceThumb);
   root.userData.juicePost?.(life);root.updateMatrixWorld(true);
+  wrist(life,phase);
   torso.getWorldScale(scale);frame.makeScale(scale.x,scale.y,scale.z).multiply(inv.copy(torso.matrixWorld).invert());
   shirt??=shell(T,root.getObjectByName('outfit-baked'),frame);
   if(!apron){
@@ -92,19 +118,24 @@ test('juice upper arms and sleeves clear the fitted shirt and apron',{skip:!thre
    for(const [layer,d] of [['shirt',shirt.depth(v)],['apron',apron.depth(v)]]){
     deepest=Math.max(deepest,d);
     const key=phase+' '+name+' '+layer;
-    if(d>(peak[key]?.d||0))peak[key]={d,t:life.t,xyz:v.toArray().map(n=>+n.toFixed(1))};
+    if(d>(peak[key]?.d||0))peak[key]={d,t:life.t,stow:life.stow??0,xyz:v.toArray().map(n=>+n.toFixed(1))};
    }
   }
   return deepest;
  }
- const stops=[.7,3,7.5,9.5,15,18,20.5,22.5,26,28,33,39.5,41.5,44.5];
- for(const stop of [52,...stops]){
+ // Set HOME3D_JUICE_STOP_HZ=60 to test a stop on every rendered frame.
+ // Warm the pose history before each seek, including the final half-second.
+ const stopHz=Number(process.env.HOME3D_JUICE_STOP_HZ||0);
+ const stops=process.env.HOME3D_JUICE_STOPS?process.env.HOME3D_JUICE_STOPS.split(',').map(Number):stopHz>0?Array.from({length:Math.floor(52*stopHz)+1},(_,i)=>i/stopHz):
+  [.7,3,7.5,9.5,15,18,20.5,22.5,26,28,33,39.5,41.5,44.5];
+ for(const stop of [null,...stops]){
   const life={...spot,id:'juice',choreography:true,weight:1,t:0};
-  for(let f=0;f<=Math.round(stop*60);f++){
+  const end=stop??52,first=stopHz>0&&stop!==null?Math.max(0,Math.round(end*60)-30):0;
+  for(let f=first;f<=Math.round(end*60);f++){
    life.t=f/60;life.weight=ease(1.6*life.t);
-   if(stop===52)check(life,'active');else {avatar.update({...opts,life});hands.update(life,opts.dt,false,root.userData.juiceThumb);root.userData.juicePost?.(life);}
+   if(stop===null)check(life,'active');else {avatar.update({...opts,life});hands.update(life,opts.dt,false,root.userData.juiceThumb);root.userData.juicePost?.(life);wrist(life,'before stop '+stop);}
   }
-  if(stop!==52){
+  if(stop!==null){
    const blender=root.getObjectByName('life-juice-blender'),last=blender.getWorldPosition(new T.Vector3());
    let brief=0;
    for(let f=0;f<=Math.ceil(STOW*60);f++){
@@ -112,7 +143,9 @@ test('juice upper arms and sleeves clear the fitted shirt and apron',{skip:!thre
     const d=check(life,'stop '+stop);
     brief=d>1?brief+1:0;maxBrief=Math.max(maxBrief,brief/60);
     const next=blender.getWorldPosition(new T.Vector3());
-    maxStow=Math.max(maxStow,next.distanceTo(last));last.copy(next);
+    const jump=next.distanceTo(last);
+    if(jump>maxStow){maxStow=jump;maxStowAt=[stop,life.stow];}
+    last.copy(next);
    }
   }
  }
@@ -120,8 +153,15 @@ test('juice upper arms and sleeves clear the fitted shirt and apron',{skip:!thre
  t.diagnostic(JSON.stringify(worst.slice(0,12)));
  const depth=(layer,phase)=>Math.max(0,...worst.filter(([k])=>k.endsWith(layer)&&k.startsWith(phase)).map(([,p])=>p.d));
  t.diagnostic(JSON.stringify({shirt:depth('shirt','active'),apron:depth('apron','active'),
-  stopShirt:depth('shirt','stop'),stopApron:depth('apron','stop'),maxStow,maxBrief}));
+  stopShirt:depth('shirt','stop'),stopApron:depth('apron','stop'),maxStow,maxStowAt,maxBrief}));
+ t.diagnostic('left wrist '+JSON.stringify(wristPeak));
+ assert.ok(wristPeak.flex<=45,'left wrist flexion/extension '+wristPeak.flex);
+ assert.ok(wristPeak.side<=25,'left wrist sideways '+wristPeak.side);
+ assert.ok(wristPeak.elbowAbove<=0,'left elbow above shoulder '+wristPeak.elbowAbove);
+ // 0c49b7a maxima for drawn wrist displacement and relative rotation at 60 Hz.
+ assert.ok(wristPeak.speed<=2.008651,'left wrist cm/frame '+wristPeak.speed);
+ assert.ok(wristPeak.angularSpeed<=37.366766,'left wrist degrees/frame '+wristPeak.angularSpeed);
  assert.ok(maxBrief<=.2,'shirt exit lasts '+maxBrief+' s');
  assert.ok(maxStow<5,'blender stow jump '+maxStow);
- assert.deepEqual(worst.filter(([k,p])=>p.d>(k.startsWith('stop')?2:1)),[]);
+ assert.deepEqual(worst.filter(([,p])=>p.d>1),[]);
 });
