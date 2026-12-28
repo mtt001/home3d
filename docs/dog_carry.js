@@ -188,6 +188,7 @@ export function createCarry(ctx){
     lowerAsked=true;standAsked=false;stepped=false;
     if(['getdown','come','walk','face'].includes(phase))finish('cancel','取消了');
     else if(phase==='kneel'){from={k:gesture.bend};set('abort');}
+    else if(phase==='rise'){from={x:dog.x,z:dog.z,k:dog.k,bend:gesture.bend};set('lower');lowerAsked=false;}
     return null;
   }
   function sit(){
@@ -333,8 +334,8 @@ export function createCarry(ctx){
       if(!fpv.seated&&!fpv.ownerSettling&&age>.8){set('held');lap=0;}
     }else if(phase==='lower'){
       const u=age/LOWER;
-      from={x:front.x,z:front.y};
-      bend=ramp(u);hands=1;k=1-ramp(u);state=u<.72?'down':'stand';
+      const progress=ramp(u);
+      bend=lerp(from.bend??0,1,progress);hands=1;k=(from.k??1)*(1-progress);state=u<.72?'down':'stand';
       dog.pitch=-.3*Math.sin(Math.PI*Math.max(0,Math.min(1,(u-.25)/.75)));
       if(u>=1){dog.y=0;dog.pitch=0;dog.x=front.x;dog.z=front.y;set('release');}
     }else if(phase==='release'){
@@ -351,7 +352,7 @@ export function createCarry(ctx){
       const turn=roomAt(owner,from0,stepped&&!fpv.walkPath);
       if(turn!==undefined){
         halt?.();halt=null;fpv.placeOwner({x:owner.x,y:owner.y,yaw:from0+turn});yaw=from0+turn;goal={x:owner.x,y:owner.y};
-        lowerAsked=false;set('lower');ticket?.progress?.('放下'+NAMES[id]);
+        from={x:owner.x+here.f.x*HOLD.reach,z:owner.y+here.f.y*HOLD.reach,k:1,bend:0};lowerAsked=false;set('lower');ticket?.progress?.('放下'+NAMES[id]);
       }else if(!stepped){
         // Hemmed in (just up from the sofa, say): he steps to the nearest place with room, then lowers.
         stepped=true;const to=clearSpot(owner);if(to)halt=fpv.walkOwner?.(to)||null;
@@ -389,7 +390,8 @@ export function createCarry(ctx){
       }
       const follow=(last,want)=>{
         delta.subVectors(want,last);
-        if(delta.length()>7)delta.setLength(7);
+        const limit=Math.min(7,300*dt);
+        if(delta.length()>limit)delta.setLength(limit);
         last.add(delta);want.copy(last);
       };
       follow(filteredL,L);follow(filteredR,R);

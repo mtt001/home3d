@@ -509,3 +509,15 @@ test('a pickup leaves TV before waiting for the avatar',{skip},async()=>{
  assert.equal(released,1);
  ticket.cancel();
 });
+
+test('an interrupted rise lowers from the current lift fraction', {skip}, async()=>{
+  const w=await world();w.carry.start(ID[0]);until(w,'rise');
+  for(let i=0;i<5;i++)w.tick(1/60);
+  assert.equal(w.carry.down(),null);
+  assert.equal(w.carry.phase,'lower','reverse the lift immediately');
+  let previous=dogAt(w,ID[0]).clone();
+  for(let i=0;i<12;i++){
+    w.tick(1/60);const next=dogAt(w,ID[0]).clone();
+    assert.ok(next.distanceTo(previous)<5,'dog must not jump on reversal');previous=next;
+  }
+});
