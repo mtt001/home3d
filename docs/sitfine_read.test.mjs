@@ -13,6 +13,8 @@ test('reading spread stays at a comfortable eye distance with both hands on its 
     const frame = avatar.root.getObjectByName('life-reader');
     const eye = bone('head').localToWorld(v().set(0,.175,.256));
     const center = frame.getWorldPosition(v());
+    assert.ok(center.y < bone('upperarml').getWorldPosition(v()).y-20,
+      'spread stays below the shoulders');
     const distance = eye.distanceTo(center);
     assert.ok(distance >= 38 && distance <= 48, 'eye to spread '+distance.toFixed(1));
     for (const side of ['l','r']) {

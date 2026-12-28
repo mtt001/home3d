@@ -593,7 +593,7 @@ export function lifeRig(T,root,arms,model){
       else if(tool?.close!=null)arms.grip(side,weight*(.94*tool.close+.18*(1-tool.weight)),tool.curl??2.5);
       else if(palms)arms.grip(side,weight*(i ? (can ? .62 : .82)*(contact?.grip??1) : id==='coffee'?.26-.13*(drink?.brace??1):.13));
       else arms.grip(side,finish?weight*(i?finish.grip:finish.left*.64):carrying?carrying.grip*.64:weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));
-      if(prop.hold)prop.hold.finish(arms,side,weight,page);
+      if(prop.hold)prop.hold.finish(arms,side,weight,page,prop.book?.contact);
       if(id==='wash'&&!pose.washBowl&&!i){
         const {palm,fingers}=arms.sides.L, joint=fingers[2]?.[2];
         if(palm&&joint){
@@ -618,7 +618,7 @@ export function lifeRig(T,root,arms,model){
         if(i)prop.readerRightFree=!contact||contact.hold===1;
         else {prop.readerReach=reach;prop.readerLeftFree=!contact||contact.hold===1;}
       }
-      if(i&&prop.hold)prop.hold.follow(prop.left.position,prop.readerReach??weight);
+      if(i&&prop.hold)prop.hold.follow(prop.left.position,weight);
       if(holding&&support.shift)p.position.add(support.shift);
       if(contact&&contact.hold<1){
         const [x,z,y]=contact.start;

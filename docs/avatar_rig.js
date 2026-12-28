@@ -3106,7 +3106,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       !((kind==='music'||kind==='desk')&&life.choreography) && !(kind==='pad'&&(life?.weight??0)<1) &&
       !(kind==='tv'&&life.choreography&&(life.t??0)<1.2));       // the remote is not in his hand before 1.34 s
     armSettling=!!playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 && handover && !holdingProp);
-    if(kind==='read'||kind==='pad')lifePose?.followReader?.(kind==='read'||(life?.weight??0)<1);
+    if(kind==='read'||kind==='pad')lifePose?.followReader?.((life?.weight??0)<1);
     seatHandover=Math.max(0,seatHandover-smoothDt);
     turnHandover=seated?0:Math.max(0,turnHandover-smoothDt);
     lifeHandover=Math.max(0,lifeHandover-smoothDt);

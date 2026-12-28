@@ -70,9 +70,9 @@ export function makeBook(T, left, box) {
   leaf.frustumCulled = false;
   book.add(leaf);
   const rim = new T.Vector3(),
-    goal = new T.Vector3();
+    goal = new T.Vector3(), offset = new T.Vector3();
   let last;
-  return ({ turn, touch, lift }, target) => {
+  const turnPage = ({ turn, touch, lift }, target) => {
     leaf.visible = turn > 0 && turn < 1;
     if (turn !== last) {
       let x = 0,
@@ -90,13 +90,16 @@ export function makeBook(T, left, box) {
       }
       geo.attributes.position.needsUpdate = true;
       geo.computeVertexNormals();
-      rim.set(x, -3, z);
+      rim.set(x, 8, z);
       last = turn;
     }
     goal.copy(rim);
-    // Lift the returning palm clear of the newly flattened sheet.
-    goal.z += 7 * (1 - touch);
     book.localToWorld(goal);
+    turnPage.contact.copy(goal);
+    // The wrist stays outside the leaf; the curled fingertips meet its corner.
+    book.localToWorld(goal.copy(rim).add(offset.set(7,0,2+7*(1-touch))));
     target.lerp(goal, touch);
   };
+  turnPage.contact = new T.Vector3();
+  return turnPage;
 }

@@ -19,7 +19,7 @@ export function readingHold(T, root, frame, isBook) {
     // When the dog is on his lap, lift the whole spread above its back.
     const lap = isBook ? smooth(pose.readerLap ?? 0) : 0;
     const lift = page?.lift ?? 0;
-    frame.position.set(isBook ? 3 * (page?.touch ?? 0) : 0, (isBook ? 123 : 96) + (isBook ? 3 : 0) * lap + 1.5 * lift - root.position.y,
+    frame.position.set(isBook ? 3 * (page?.touch ?? 0) : 0, isBook ? 81 + 4 * lap + 1.5 * lift : 96 + 1.5 * lift - root.position.y,
       (isBook ? -30 : -24) - (isBook ? 1 : 3) * lap);
     rotation.setFromAxisAngle(axis, -1.02 + .05 * lift);
     frame.quaternion.copy(rotation);
@@ -32,7 +32,7 @@ export function readingHold(T, root, frame, isBook) {
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
       // The wrist is outside the rim; the fingers curl around its back.
-      point.set(side * (width / 2 + 4), -5, isBook ? -7.2 : -5.5);
+      point.set(side * (width / 2 + (isBook ? 1 : 4)), isBook ? -9 : -5, isBook ? -7.2 : -5.5);
       frame.localToWorld(point);
       targets[i].copy(point);
       hands[i].multiplyQuaternions(rotation, basis[i]);
@@ -40,8 +40,6 @@ export function readingHold(T, root, frame, isBook) {
     if (!isBook) {
       const { touch, slide } = browsing(pose.t);
       hold.touch = touch;
-      // The index approaches the glass from its lower edge. The other fingers
-      // remain curled; the left hand continues to carry the tablet.
       goal.set(5.64, -18 + 6 * slide, 3.1);
       frame.localToWorld(goal);
       targets[1].lerp(goal, touch);
@@ -56,9 +54,9 @@ export function readingHold(T, root, frame, isBook) {
     shift.copy(wrist).sub(point.copy(rim).multiplyScalar(frame.scale.x).applyQuaternion(frame.quaternion));
     frame.position.lerp(shift, weight < 1 ? 1 : carry);
   };
-  hold.finish = (arms, side, weight, page) => {
+  hold.finish = (arms, side, weight, page, pageContact) => {
     const index = side === 'R' ? 1 : 0;
-    const touch = index ? hold.touch || 0 : 0;
+    const touch = index ? (isBook ? page?.touch || 0 : hold.touch || 0) : 0;
     if (touch) {
       const palm = arms.sides.R.palm;
       fingerAxis.set(1, 0, 0).applyQuaternion(palm.getWorldQuaternion(turn));
@@ -66,8 +64,16 @@ export function readingHold(T, root, frame, isBook) {
       // Undo the index's share of the ordinary grip as it straightens.
       for (let j = 0; j < 3; j++) if (chain?.[j])
         arms.turn(chain[j], turn.setFromAxisAngle(fingerAxis, 2.5 * .64 * .9 * [.36, .4, .24][j] * weight * touch));
+      if(isBook&&chain?.[0]&&chain[2]){
+        chain[0].getWorldPosition(tip);
+        chain[2].getWorldPosition(fingerAxis).sub(tip).normalize();
+        if(isBook&&pageContact)goal.copy(pageContact);
+        else frame.localToWorld(goal.set(8,-10,2.2));
+        goal.sub(tip).normalize();
+        arms.turn(chain[0],turn.setFromUnitVectors(fingerAxis,goal),weight*touch);
+      }
     }
-    if (touch < 1 && !(isBook && index && page?.touch > 0)) {
+    if (touch < 1) {
       goal.set((index ? 1 : -1) * ((isBook ? 30 : 28) / 2 - 1.2), isBook ? -9 : -2, .8);
       frame.localToWorld(goal);
       arms.aimThumb(side, goal, weight * (1 - touch));
