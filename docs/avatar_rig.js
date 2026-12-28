@@ -3081,13 +3081,14 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       if(kind&&!seatLife(kind)&&(!seatChanged||(life?.weight??0)>0)){
         seatHandover=turnHandover=0;armSettling=false;
       }
-      lifeHandover=kind==='takein'?4:kind==='read'||kind==='pad'?2.1:0;
+      lifeHandover=kind==='takein'?4:kind==='read'||kind==='pad'?2.1:kind==='tv'?1.2:0;
       lastLifeKind=kind;lastLaundryLeg=laundryLeg;
     }
     const handover=seatHandover>0 || (turnHandover>0&&stepFacing) || lifeHandover>0 || armSettling;
     // Only the requested changes hand over the arms. A held prop owns its
     // contact once acquired, and all other actions retain their original pose.
-    const holdingProp=!!play?.carrying || ((life?.weight??0)>0.001 && kind!=='read' && kind!=='takein' && !(kind==='pad'&&(life?.weight??0)<1));
+    const holdingProp=!!play?.carrying || ((life?.weight??0)>0.001 && kind!=='read' && kind!=='takein' && !(kind==='pad'&&(life?.weight??0)<1) &&
+      !(kind==='tv'&&(life.t??0)<1.2));       // the remote is not in his hand before 1.34 s
     armSettling=!!playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 && handover && !holdingProp);
     if(kind==='read'||kind==='pad')lifePose?.followReader?.(kind==='read'||(life?.weight??0)<1);
     seatHandover=Math.max(0,seatHandover-smoothDt);

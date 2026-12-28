@@ -190,9 +190,9 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     if(now.surface&&off>75)c+=(off-75)*14;
     // Faded walls are no obstacle; furniture that stays solid is.
     const walls=between(eye.x,eye.y,eye.z,x,z),each=walls?35:110;
-    // Even one solid partition can fill the whole picture. Prefer a clear
+    // On the balcony even one solid partition can fill the whole picture. Prefer a clear
     // lens on the same side of the wall over a prettier angle beyond it.
-    c+=walls*500;
+    c+=now.surface?walls*500:walls>1?90:walls*20;
     if(between.contains?.(eye.x,eye.y,eye.z))c+=2400;
     const brush=!!now.key?.startsWith('brush'),work=now.work??(brush?head-22:head<160?75:100), hx=x+fx*32, hz=z+fz*32;
     if(covered(eye,x,head-12,z,now.surface?5:25))c+=each*1.5;
@@ -213,9 +213,10 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     const low=brush?.55:wide>=tall?.55:.45;
     c+=Math.max(0,low-size,size-low-(brush?.3:.2))*350;
     if(missed(project(eye,aim,x+fx*8,head-12,z+fz*8)))c+=200;
-    if(missed(project(eye,aim,hx,work,hz)))c+=90;
+    // At the board and the pole the hands are the story: a shot without them is no shot.
+    if(missed(project(eye,aim,hx,work,hz)))c+=now.surface?600:90;
     const flatAim=Math.hypot(aim.x-eye.x,aim.z-eye.z)||1,pitch=Math.atan2(eye.y-aim.y,flatAim)*DEG;
-    c+=Math.max(0,pitch-(others?.length?25:15),-pitch-5)*12;
+    c+=Math.max(0,pitch-(others?.length?25:now.surface?30:15),-pitch-5)*12;
     if(others?.length){
       let left=project(eye,aim,x,head*.6,z).x-.08,right=seen.x+.08;
       for(const p of others){
@@ -295,7 +296,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     }
     const a=Math.atan2(fx,fz)+turn,sin=Math.sin(a),cos=Math.cos(a);
     const eye={x:mx+sin*d,y:h,z:mz+cos*d};
-    const most=Math.tan((others?.length?25:15)/DEG)*d;
+    const most=Math.tan((others?.length?25:now.surface?30:15)/DEG)*d;
     const y=Math.max(h-most,Math.min(h+d*.08,head-12-.3*tall*d,lowest-UNDER*tall*d));
     const lead=(fx*cos-fz*sin)*.14*wide*d;
     return {eye,aim:{x:mx+cos*lead,y,z:mz-sin*lead}};

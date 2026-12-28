@@ -1679,8 +1679,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         filmAt.dt=Math.min(.1,Math.max(0,dt));
         filmAt.x=avatarPosition.x;filmAt.z=avatarPosition.z;filmAt.head=seated?140:172;
         filmAt.walking=walking;filmAt.yaw=at?.yaw??yaw;
-        filmAt.surface=!!at&&(at.id==='takein'||at.id==='laundry'||at.id==='wash'||at.id==='cook'||
-          at.id==='coffee'||at.id==='brew'||at.id==='bowls'||at.id==='juice');
+        // The narrow balcony only: in the kitchen these rules filmed the washing-up without his hands
+        // and the cooking from behind the hood (review 12/28).
+        filmAt.surface=at?.id==='takein'||at?.id==='laundry';
         const eating=!!at?.fromKitchen&&at.t>11.3;
         filmAt.key=at?at.id+':'+(eating?'eat':at.leg??0):null;
         lifeCam.companions(filmAt.others,at,dogs,cx,cy);
