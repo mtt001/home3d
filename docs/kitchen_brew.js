@@ -366,7 +366,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    active[side]=k;
   };
   wrapped(0,props.jar,[0,0,0],span(p.t,0,8.2,.9),1.15,span(p.clock,3.6,10.4,.4));
-  wrapped(0,props.dose,[0,0,0],span(p.t,8.2,17.5,1.5),.75,span(p.clock,11.6,18.7,.4));
+  wrapped(0,props.dose,[0,0,0],ease((p.t-8.2)/.8)*ease((17.8-p.t)/1.5),.75,span(p.clock,11.6,18.7,.4));
 
   // Approach from the side of the filter. After setting it down, lift
   // clear of the worktop before withdrawing the fingers.
