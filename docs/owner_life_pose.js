@@ -214,6 +214,8 @@ export function lifeRig(T,root,arms,model){
   const brewPalm=new T.Quaternion(),brewSwing=new T.Quaternion(),brewInv=new T.Quaternion();
   const brewWrist=[{q:new T.Quaternion()},{q:new T.Quaternion()}];
   const releasePose=[0,1].map(()=>Array.from({length:4},()=>new T.Quaternion()));
+  const lidPose=Array.from({length:4},()=>new T.Quaternion());
+  let lidHeld=false;
   let brewWas=0,brewLeaving=false,brewEase=.3;
   function constrainBrewWrist(s,strength,bend=Math.PI/3){
     s.palm.getWorldPosition(brewEnd);
@@ -291,6 +293,7 @@ export function lifeRig(T,root,arms,model){
     }
     const prop=cache.get(key);
     const {group,left,right,base,update}=prop;
+    if(id!=='brew'||pose.stow==null||weight>=1)lidHeld=false;
     if(weight!==brewWas){const leaves=weight<brewWas;if(leaves&&!brewLeaving)brewEase=Math.min(.3,brewWas);brewLeaving=leaves;brewWas=weight;}
     previous=group;group.visible=true;
     const points=id==='serve'?[[-13,23,99],[13,23,99]]:hands(id,sleeper&&id==='wake'?Math.max(0,t-1.43):t);
@@ -503,7 +506,8 @@ export function lifeRig(T,root,arms,model){
       const joints=(id==='brew'||id==='juice')&&[arms.sides[side].arm.parent,arms.sides[side].arm,arms.sides[side].fore,arms.sides[side].palm];
       // Once the lid is down, release the left arm over the whole fade.
       // Near idle the wrist solver can choose the opposite elbow swivel.
-      const release=id==='brew'&&!i&&pose.stow!=null&&t>=11.9&&t<12.9?.8:brewEase;
+      const lidRelease=id==='brew'&&!i&&pose.stow!=null&&t>=11.9&&t<12.9;
+      const release=lidRelease?1:brewEase;
       const idle=joints&&brewLeaving&&weight<release&&releasePose[i];
       if(idle)for(let n=0;n<4;n++)idle[n].copy(joints[n].quaternion);
       const brewing=id==='brew'||id==='juice'||counter&&pose.fromBrew;
@@ -519,7 +523,17 @@ export function lifeRig(T,root,arms,model){
       const offLid=id==='brew'&&side==='L'?pose.stow==null?pulse(t,11.8,12.75,.25):t>2.8&&t<12.9?pulse(pose.stow,1.9,4,.25):0:0;
       if(id==='brew'||id==='juice')alignBrewWrist(side,t+(pose.stow??0),weight,(60-45*offLid)*Math.PI/180);
       // At the very end the solved arm gives way to the idle one, so nothing is left to drop.
-      if(idle){const k=weight/release;joints.forEach((o,n)=>o.quaternion.copy(idle[n].slerp(o.quaternion,k*k*(3-2*k))));}
+      if(idle){
+        // Keep the last contact orientation while he lowers the arm. Otherwise
+        // a second IK solution can flip the elbow midway through the blend.
+        const k=weight/release;
+        for(let n=0;n<4;n++){
+          const q=joints[n].quaternion;
+          if(lidRelease&&!lidHeld)lidPose[n].copy(q);
+          q.copy(idle[n].slerp(lidRelease?lidPose[n]:q,lidRelease?k:k*k*(3-2*k)));
+        }
+        if(lidRelease)lidHeld=true;
+      }
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);
