@@ -356,13 +356,16 @@ test('up from the sofa and away: she comes from his lap back into his arms',{ski
   }
 });
 
-test('「不要抱」 while he is lifting her: the new command breaks it off, then 放下 is already done',{skip},async()=>{
+test('「不要抱」 while he is lifting her: the new command breaks it off, and 放下 lowers her from there',{skip},async()=>{
   for(const phase of ['walk','kneel','rise']){
     const w=await world();
     w.carry.start('狗-1');until(w,phase);run(w,.4);
     w.carry.cancel();                       // what every new typed or spoken command does first
+    const before=dogAt(w,'狗-1').clone();
     assert.equal(w.carry.down(),null,phase);
-    run(w,1);
+    if(phase==='rise')assert.equal(w.carry.phase,'lower','he lowers her, she does not fall');
+    w.tick(1/60);assert.ok(dogAt(w,'狗-1').distanceTo(before)<3,phase+': no jump');
+    run(w,3);
     onFloor(w,'狗-1');
     assert.equal(w.carry.active,false,phase);
     run(w,1);assert.equal(w.carry.down(),'沒有抱著狗狗');
@@ -544,6 +547,28 @@ test('turning to put her down eases the body around with her',{skip},async()=>{
     const next=turn(target,dt);
     max=Math.max(max,Math.abs(Math.atan2(Math.sin(next-last),Math.cos(next-last)))/dt);last=next;
   }
-  assert.ok(max<=1.25,'turn rate '+max.toFixed(2)+' rad/s');
+  assert.ok(max<=1.65,'turn rate '+max.toFixed(2)+' rad/s');
   assert.ok(Math.abs(last-target)<.02,'turn did not finish');
+});
+
+test('put down where the floor before him is taken: he turns with her first, then lowers her in front of him',{skip},async()=>{
+  let far=0;const seen=[];
+  for(const at of [{x:760,y:250},{x:570,y:420},{x:880,y:400}])for(let q=0;q<8&&far<3;q++){
+    const w=await world('daybed',false,true);w.carry.start(ID[0]);until(w,'held');
+    Object.assign(w.owner,at,{yaw:q*Math.PI/4});run(w,3);
+    if(w.carry.phase!=='held')continue;
+    const asked=w.owner.yaw;w.carry.down();
+    let previous=dogAt(w,ID[0]).clone(),most=0;
+    for(let i=0;i<900&&w.carry.phase!=='release';i++){w.tick(1/60);const n=dogAt(w,ID[0]);most=Math.max(most,n.distanceTo(previous));previous=n.clone();}
+    if(w.carry.phase!=='release')continue;
+    const wrap=a=>Math.abs(Math.atan2(Math.sin(a),Math.cos(a)));
+    if(wrap(w.owner.yaw-asked)<2){seen.push(wrap(w.owner.yaw-asked).toFixed(1));continue;}
+    far++;
+    const d=dogAt(w,ID[0]),x=d.x+CX-w.owner.x,y=d.z+CY-w.owner.y,f={x:Math.sin(w.owner.yaw),y:-Math.cos(w.owner.yaw)};
+    const shown=w.gesture.turn(w.owner.yaw,1e-6);
+    assert.ok(wrap(shown-w.owner.yaw)<.1,'his body faces her: '+wrap(shown-w.owner.yaw).toFixed(2));
+    assert.ok(Math.abs(x*f.y-y*f.x)<4&&x*f.x+y*f.y>20,'she is in front of him');
+    assert.ok(most<5,'largest step '+most.toFixed(1));
+  }
+  assert.ok(far>=2,'far turns met: '+far+' '+seen);
 });

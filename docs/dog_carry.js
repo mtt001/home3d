@@ -47,7 +47,7 @@ const lift=(r,y)=>{r.position.y=y;(r.userData??={}).aloft=y;};
 export function createCarry(ctx){
   const T=ctx.T,{fpv,cx,cy}=ctx;
   let phase='idle',age=0,clock=0,id='狗-1',token=null,other=null,ticket=null,halt=null,goal=null,spot=null,yaw=0,asked=false;
-  let lap=0,shove=0,slope=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,broke=-Infinity,drawn=0,lowerAsked=false,standAsked=false,stepped=false;
+  let lap=0,shove=0,slope=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,broke=-Infinity,drawn=0,lowerAsked=false,standAsked=false,stepped=false,putYaw=null,turned=0,cut=null;
   const L=new T.Vector3(),R=new T.Vector3(),cl=new T.Vector3(),cr=new T.Vector3(),tmp=new T.Vector3(),mid=new T.Vector3(),sr=new T.Vector3(),sl=new T.Vector3();
   const filteredL=new T.Vector3(),filteredR=new T.Vector3(),delta=new T.Vector3();
   let handsPlanted=false;
@@ -91,7 +91,7 @@ export function createCarry(ctx){
   gesture.turn=(to,dt)=>{
     if(phase==='face')return shownYaw=to;
     const d=shownYaw===null?0:Math.atan2(Math.sin(to-shownYaw),Math.cos(to-shownYaw));
-    return shownYaw=shownYaw===null?to:shownYaw+Math.sign(d)*Math.min(Math.abs(d),Math.abs(d)*6*dt,(phase==='lower'||phase==='held'||phase==='standing'||phase==='lap'||phase==='toSofa'?1.2:4)*dt);
+    return shownYaw=shownYaw===null?to:shownYaw+Math.sign(d)*Math.min(Math.abs(d),Math.abs(d)*6*dt,(phase==='lower'||phase==='held'||phase==='standing'||phase==='lap'||phase==='toSofa'?1.6:4)*dt);
   };
   const set=p=>{
     phase=p;age=0;
@@ -181,10 +181,21 @@ export function createCarry(ctx){
   }
   // Clear of furniture, and his head not out over a wall.
   function roomy(o,a,items){const f=fwd(a);return kneelClear(o,a,items)&&ctx.free({x:o.x+f.x*56,y:o.y+f.y*56});}
+  // 「放下」 while he lifts arrives as a new command, which has just broken the pickup off. No frame has
+  // been drawn since: go on from there, so that he lowers her instead of letting her fall.
+  function takeUp(){
+    const c=cut;cut=null;
+    if(c?.clock!==clock||!b()||!fpv.playOwner)return false;
+    const t={mood:'watch'};
+    if(!b().playGo(id,null,[],0,t))return false;
+    b().playPose(t,{state:'stand'});
+    token=t;drop=null;Object.assign(dog,c.dog);from=c.from;phase=c.phase;age=c.age;
+    return true;
+  }
   /** Put her down, at whatever stage this is. */
   function down(){
     // A new command has just broken the pickup off (「放下」 while he lifts): that is done already.
-    if(phase==='idle')return clock-broke<1?null:'沒有抱著狗狗';
+    if(phase==='idle'&&!takeUp())return clock-broke<1?null:'沒有抱著狗狗';
     lowerAsked=true;standAsked=false;stepped=false;
     if(['getdown','come','walk','face'].includes(phase))finish('cancel','取消了');
     else if(phase==='kneel'){from={k:gesture.bend};set('abort');}
@@ -210,7 +221,7 @@ export function createCarry(ctx){
   // Another command takes over: she goes to the floor at once, and he is free.
   function cancel(reason='取消了'){
     if(phase==='idle')return;
-    broke=clock;
+    broke=clock;cut=phase==='kneel'||phase==='rise'?{clock,phase,age,from,dog:{...dog}}:null;
     if(dog.y>1&&b()?.ownsMove(token)){
       const q={x:dog.x,y:dog.z},p=ctx.free(q)?q:b().playPoint(q)||q;
       drop={age:0,x:dog.x,y:dog.y,z:dog.z,to:p,token,id,heading:dog.heading,now:{x:dog.x,y:dog.y,z:dog.z,heading:dog.heading,pitch:0}};
@@ -279,6 +290,7 @@ export function createCarry(ctx){
     const here=body(),owner=fpv.playOwner;
     if(!here||!owner)return cancel();
     age+=dt;
+    if(!lowerAsked||phase!=='held'||fpv.walkPath)putYaw=null;
     if(other&&!other.sat&&b().ownsMove(other.token)){
       const d=b().poses.find(p=>p.id===other.id);
       if(d.playArrived){other.sat=true;b().playPose(other.token,{state:'sit',heading:Math.atan2(here.y-d.y,here.x-d.x)});}
@@ -353,13 +365,20 @@ export function createCarry(ctx){
       standAsked=false;fpv.releaseOwner();set('standing');
     }
     else if(lowerAsked&&phase==='toSofa'){(fpv.releaseOwner??fpv.stopOwner).call(fpv);set('held');}
+    else if(lowerAsked&&phase==='held'&&!fpv.seated&&putYaw!==null&&!fpv.walkPath){
+      // He turns with her in his arms first, and kneels once the free floor is in front of him.
+      const off=putYaw-Math.atan2(here.f.x,-here.f.y);
+      if(Math.abs(Math.atan2(Math.sin(off),Math.cos(off)))<.3||(turned+=dt)>5){
+        yaw=putYaw;putYaw=null;goal={x:owner.x,y:owner.y};
+        from={x:owner.x+here.f.x*HOLD.reach,z:owner.y+here.f.y*HOLD.reach,k:1,u:1};lowerAsked=false;set('lower');ticket?.progress?.('放下'+NAMES[id]);
+      }
+    }
     else if(lowerAsked&&phase==='held'&&!fpv.seated){
       // Only where the floor in front of him is free; else turn until it is.
       const from0=Math.atan2(here.f.x,-here.f.y);
       const turn=roomAt(owner,from0,stepped&&!fpv.walkPath);
       if(turn!==undefined){
-        halt?.();halt=null;fpv.placeOwner({x:owner.x,y:owner.y,yaw:from0+turn});yaw=from0+turn;goal={x:owner.x,y:owner.y};
-        from={x:owner.x+here.f.x*HOLD.reach,z:owner.y+here.f.y*HOLD.reach,k:1,u:1};lowerAsked=false;set('lower');ticket?.progress?.('放下'+NAMES[id]);
+        halt?.();halt=null;putYaw=from0+turn;turned=0;fpv.placeOwner({x:owner.x,y:owner.y,yaw:putYaw});
       }else if(!stepped){
         // Hemmed in (just up from the sofa, say): he steps to the nearest place with room, then lowers.
         stepped=true;const to=clearSpot(owner);if(to)halt=fpv.walkOwner?.(to)||null;
