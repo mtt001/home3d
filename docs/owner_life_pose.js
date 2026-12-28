@@ -210,22 +210,22 @@ export function lifeRig(T,root,arms,model){
   const brewPalm=new T.Quaternion(),brewSwing=new T.Quaternion(),brewInv=new T.Quaternion();
   const brewWrist=[{q:new T.Quaternion()},{q:new T.Quaternion()}];
   let brewWas=0,brewLeaving=false,brewEase=.3;
-  function constrainBrewWrist(s,strength){
+  function constrainBrewWrist(s,strength,bend=Math.PI/3){
     s.palm.getWorldPosition(brewEnd);
     s.fore.getWorldPosition(brewFore);
     s.palm.getWorldQuaternion(brewPalm);
     brewDir.copy(brewEnd).sub(brewFore).normalize().applyQuaternion(brewInv.copy(brewPalm).invert());
-    const angle=Math.acos(Math.max(-1,Math.min(1,brewDir.y))),max=Math.PI/3;
+    const angle=Math.acos(Math.max(-1,Math.min(1,brewDir.y))),max=bend;
     if(angle>max){
       brewSwing.setFromUnitVectors(brewAxis,brewDir).slerp(brewInv.identity(),max/angle);
       brewSwing.premultiply(brewPalm).multiply(brewInv.copy(brewPalm).invert());
       arms.turn(s.palm,brewSwing,strength);
     }
   }
-  function alignBrewWrist(side,t,weight){
+  function alignBrewWrist(side,t,weight,bend){
     const s=arms.sides[side];
     const strength=t>=44?weight:1;
-    constrainBrewWrist(s,strength);
+    constrainBrewWrist(s,strength,bend);
     const last=brewWrist[side==='L'?0:1];
     s.palm.getWorldQuaternion(brewPalm);
     const dt=last.t==null?Infinity:Math.abs(t-last.t);
@@ -234,7 +234,7 @@ export function lifeRig(T,root,arms,model){
       brewSwing.copy(last.q).slerp(brewPalm,step/turn);
       brewSwing.multiply(brewInv.copy(brewPalm).invert());
       arms.turn(s.palm,brewSwing);
-      constrainBrewWrist(s,strength);
+      constrainBrewWrist(s,strength,bend);
     }
     arms.limitWrist(s,{side:29.9});
     s.palm.getWorldQuaternion(last.q);last.t=t;
@@ -301,7 +301,10 @@ export function lifeRig(T,root,arms,model){
     // reach the vessels without extending the elbows through the counter.
     // Lean toward the worktop for the pour-over.
     if(id==='brew'&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),
-      -weight*(.23*pulse(t,12.2,16.7,.9)+.22*pulse(t,11.2,13.2,.4)+.22*pulse(t,.5,4.7,.9)+.34*pulse(t,33.1,42.8,.8)+.2*pulse(t,16.6,19.8,.9))));
+      -weight*(.23*pulse(t,12.2,16.7,.9)+.22*pulse(t,11.2,13.2,.4)+.22*pulse(t,.5,4.7,.9)+.34*pulse(t,33.1,42.8,.8)+.2*pulse(t,16.6,19.8,.9)
+        +.17*pulse(t,12.2,14.4,.6)+.2*pulse(t,17.6,20.8,.7))));
+    // At the grinder outlet his left shoulder leads, so the hand gets the cup there.
+    if(id==='brew'&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(0,1,0),-.2*weight*pulse(t,17.6,20.6,.7)));
     if(id==='juice'&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),
       -weight*(.22+.38*pulse(t,17.5,39.5,1.5))));
     const low0=id==='serve'?serveLow({...pose,fromKitchen:true}):0;
@@ -493,7 +496,9 @@ export function lifeRig(T,root,arms,model){
       arms.reachTo(target,side,{bend:id==='brush'&&i?brushPole:counterPole,bendWeight:id==='brush'&&i?weight:brewing?weight:0,wind:id==='eat'&&side==='L',hand:holding?support.hand:tool?tool.hands[i]:free&&!i?null:palms?.hands[i],palmWeight:tool?((id==='brew'||id==='juice')?(t<.625?Math.min(1,8*weight):weight*weight*weight):tool.weight):cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)||id==='serve'?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?(i?0:-.55*(t<.625?weight*weight:2*weight-1)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
       if(brewing||id==='bowls')(guard??=armGuard(T,root,arms))(side,pose,update?.limitElbow);
       if(id==='brush'&&!i)(rinseArm??=rinseElbow(T,root,arms,model))(t,weight);
-      if(id==='brew'||id==='juice')alignBrewWrist(side,t+(pose.stow??0),weight);
+      // Off the lid he has just put on its jar, the hand leaves along the forearm.
+      const offLid=id==='brew'&&side==='L'?pose.stow==null?pulse(t,11.8,12.75,.25):t>2.8&&t<12.9?pulse(pose.stow,1.9,4,.25):0:0;
+      if(id==='brew'||id==='juice')alignBrewWrist(side,t+(pose.stow??0),weight,(60-45*offLid)*Math.PI/180);
       // At the very end the solved arm gives way to the idle one, so nothing is left to drop.
       if(idle){const k=weight/brewEase;joints.forEach((o,n)=>o.quaternion.copy(idle[n].slerp(o.quaternion,k*k*(3-2*k))));}
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);

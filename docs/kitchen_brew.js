@@ -21,7 +21,7 @@ export const BREW_LENGTH=44;
 const LID_DOWN=2.85,LID_UP=10.75,LID_HOME=11.9;
 // The right hand takes the lid off, the left puts it back.
 const lidOff=t=>ease(t/1.2)*ease((3.9-t)/1.05),lidBack=t=>ease((t-10.2)/.5)*ease((12.55-t)/.55);
-const doseReach=t=>ease((t-12.4)/.7)*ease((20.8-t)/1.5);
+const doseReach=t=>ease((t-12.35)/.55)*ease((20.8-t)/1.5);
 const switchPress=t=>ease((t-8.2)/1.8)*ease((12.1-t)/1.1);
 // Positions are pivots at the base, except for the bean jar and dose cup,
 // whose pivots are at their centres. The final values are pitch and yaw.
@@ -36,11 +36,12 @@ export function brewPlan(t){
  ]);
  const dose=track(t,[
   // The cup waits under the outlet while the left hand puts the lid back. It
-  // still reaches the filter on the same beat.
-  [0,[GRINDER_X,4.5,GRINDER_Z-4,0,0]],[9.8,[GRINDER_X,4.5,GRINDER_Z-4,0,0]],
-  [10.3,[GRINDER_X,4.5,GRINDER_Z-9.5,0,0]],[10.9,[GRINDER_X-2,20,GRINDER_Z-10,0,0]],
-  [11.8,[-9.8,36,-3,2.1,0]],[13.5,[-9.8,36,-3,2.1,0]],
-  [14.6,[GRINDER_X-2,20,GRINDER_Z-10,0,0]],[15.3,[GRINDER_X,4.5,GRINDER_Z-9.5,0,0]],[15.9,[GRINDER_X,4.5,GRINDER_Z-4,0,0]]
+  // still reaches the filter on the same beat. It stands clear of the fingers'
+  // way behind it.
+  [0,[GRINDER_X,4.5,GRINDER_Z-5,0,0]],[9.95,[GRINDER_X,4.5,GRINDER_Z-5,0,0]],
+  [10.4,[GRINDER_X,4.5,GRINDER_Z-9.5,0,0]],[10.9,[GRINDER_X-2,20,GRINDER_Z-10,0,0]],
+  [11.8,[-9.8,37.5,-3,1.75,0]],[13.5,[-9.8,37.5,-3,1.75,0]],
+  [14.6,[GRINDER_X-2,20,GRINDER_Z-10,0,0]],[15.3,[GRINDER_X,4.5,GRINDER_Z-9.5,0,0]],[15.9,[GRINDER_X,4.5,GRINDER_Z-5,0,0]]
  ]);
  const cone=track(t,[
   [0,[-12,14,-3,0,0]],[27,[-12,14,-3,0,0]],
@@ -249,6 +250,37 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
  };
  let current=null,coneGrip=0,offK=0,backK=0,letLeft=1,letRight=1,lidTurn=false;
  const holds=[];
+ // The dose cup stands upright in his left hand: the fingers close round its wall,
+ // the thumb over them. Its centre in the palm's frame, and the finger bends that
+ // leave room for it, blended from the fist that carries the jar.
+ const DOSE_HOLD=new T.Vector3(1.05,7.77,-3.03),DOSE_PADS=[-.33,-.66,-.2,.3],DOSE_MIDS=[.197,.192,-.026,-.07],DOSE_OPPOSE=.823,DOSE_WRAP=1.4,DOSE_ROLL=.3;
+ // The cup crosses the palm at a slant, so the fingers reach a little down to it
+ // and the wrist stays within its range at the grinder outlet.
+ const DOSE_AXIS=new T.Quaternion().setFromUnitVectors(new T.Vector3(.92,-.37,-.16).normalize(),new T.Vector3(1,0,0));
+ const DOSE_UP=new T.Vector3(1,0,0).applyQuaternion(DOSE_AXIS.clone().invert());
+ const held=new T.Vector3(),heldUp=new T.Vector3(),heldQ=new T.Quaternion(),baseQ=new T.Quaternion();
+ // While he carries and tips the cup it goes where his hand went: where the
+ // wrist stops short of the pour, the cup does not slide out of his fingers.
+ const inHand=(p,pose)=>{
+  const k=(pose.stow==null?1:1-ease((pose.stow-2)/.6))*ease((p.clock-12.9)/.1)*ease((19.1-p.clock)/.1),palm=palms[0];
+  if(!palm||k<=0)return;
+  const cup=props.dose;
+  palm.updateWorldMatrix(true,false);palm.getWorldQuaternion(heldQ);
+  base.updateWorldMatrix(true,false);
+  cup.position.lerp(base.worldToLocal(palm.getWorldPosition(held).add(heldUp.copy(DOSE_HOLD).applyQuaternion(heldQ))),k);
+  heldUp.copy(DOSE_UP).applyQuaternion(heldQ).applyQuaternion(base.getWorldQuaternion(baseQ).invert());
+  held.set(0,1,0).applyQuaternion(cup.quaternion);
+  cup.quaternion.premultiply(heldQ.setFromUnitVectors(held,heldUp).slerp(baseQ.identity(),1-k));
+ };
+ const fist=leftGrip&&{pads:[...leftGrip.frame.pads],mids:[...leftGrip.frame.mids],oppose:leftGrip.frame.oppose,wrap:leftGrip.frame.wrap,roll:leftGrip.frame.roll};
+ const shape=w=>{
+  const f=leftGrip.frame;
+  for(let i=0;i<4;i++){f.pads[i]=fist.pads[i]+(DOSE_PADS[i]-fist.pads[i])*w;f.mids[i]=fist.mids[i]+(DOSE_MIDS[i]-fist.mids[i])*w;
+   }
+  f.oppose=fist.oppose+(DOSE_OPPOSE-fist.oppose)*w;
+  f.wrap=fist.wrap+(DOSE_WRAP-fist.wrap)*w;f.roll=fist.roll+(DOSE_ROLL-fist.roll)*w;
+ };
+ const across=new T.Vector3(),ahead=new T.Vector3(),flat=new T.Vector3(),basis=new T.Matrix4();
  const handGoals=[new T.Quaternion(),new T.Quaternion()],nextGoal=new T.Quaternion(),active=[0,0],turnQ=new T.Quaternion(),swing=new T.Quaternion();
  const idleHands=[new T.Quaternion(),new T.Quaternion()];
  const palms=[root?.getObjectByName('PalmL'),root?.getObjectByName('PalmR')];
@@ -334,9 +366,9 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    const shoulder=world(pose,[-23.75+(side?-18:18),139-pose.height,-53+(side?1.35:-1.35)]);
    const dir=c.clone().sub(shoulder).normalize();
    const radial=dir.clone();radial.y=0;radial.normalize();
-   const radius=obj===props.jar?3.8:obj===props.dose?2.4-.2*(1-ease((p.clock-12.8)/.8))-.4*ease((p.clock-18.1)/.8):obj===props.cone?0:obj===props.lid?3:obj===props.kettle?2.55:obj===props.beaker?2:0;
+   const radius=obj===props.jar?3.8:obj===props.cone?0:obj===props.lid?3:obj===props.kettle?2.55:obj===props.beaker?2:0;
    const gap=obj===props.cone?0:obj===props.jar?.85:obj===props.kettle||obj===props.beaker?-1.2:
-    obj===props.dose?1.35-.17*(1-ease((p.clock-12.8)/.8))+.4*span(p.clock,18,19.7,.3)+.36*span(p.clock,13,14,.3):1.8;
+    1.8;
    const reach=obj===props.cone?6.8:9.3;
    let wrist=c.clone().addScaledVector(radial,-radius-gap).addScaledVector(dir,-reach);
    if(obj===props.cone||obj===props.lid){
@@ -346,7 +378,19 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     if(obj===props.cone)wrist.y+=14*ease((p.clock-32.65)/.55);
     dir.normalize();
    }
-   if(obj===props.dose)wrist.add(new T.Vector3(-1,0,0).applyQuaternion(obj.quaternion));
+   if(obj===props.dose){
+    // The thumb side is up the cup, the fingers reach ahead round it, and the
+    // hand tips with the cup, so the cup never moves in it.
+    across.set(0,1,0).applyQuaternion(obj.quaternion);
+    // At the grinder he comes in from a side, so the fingers pass beside it.
+    ahead.copy(radial).applyAxisAngle(axis,.4*Math.max(1-ease((p.clock-13.2)/.9),ease((p.clock-17.6)/.9))).applyQuaternion(swing.setFromUnitVectors(axis,across));
+    ahead.addScaledVector(across,-ahead.dot(across)).normalize();
+    turnQ.setFromRotationMatrix(basis.makeBasis(across,ahead,flat.crossVectors(across,ahead))).multiply(DOSE_AXIS);
+    wrist.copy(c).sub(flat.copy(DOSE_HOLD).applyQuaternion(turnQ));
+    // It comes to the cup, and leaves it, by the open side of the fingers.
+    if(p.clock<13||p.clock>18.9)wrist.addScaledVector(flat.set(0,0,1).applyQuaternion(turnQ),p.clock<13?3*(1-ease((k-.8)/.2)):8*ease((p.clock-19.15)/.3));
+    dir.copy(ahead);
+   }
    if(obj===props.kettle)wrist.add(new T.Vector3(-1.2+1.25*span(p.clock,18.7,23.5,.8),0,0).applyQuaternion(obj.quaternion));
    if(obj===props.beaker){
     // The fingers move further out as the beaker tips.
@@ -359,11 +403,20 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     const via=aim(world(pose,obj===props.lid?[3,28,-20]:[4,32,-18]));
     const dest=aim(wrist);
     neutralAim[side]=lerp(neutralAim[side],dest,reachK);
-    for(let j=0;j<3;j++)neutralAim[side][j]+=(via[j]-(neutral[side][j]+dest[j])*.5)*(obj===props.lid?2:4)*reachK*(1-reachK);
-    if(obj===props.lid)neutralAim[side][2]+=5*4*k*(1-k);
+    // Leaving the lid on its jar he does not swing back over the way he came:
+    // the elbow only comes down.
+    const gone=obj===props.lid&&!side&&(early&&fetch?s>2:p.clock>LID_HOME);
+    if(!gone)for(let j=0;j<3;j++)neutralAim[side][j]+=(via[j]-(neutral[side][j]+dest[j])*.5)*(obj===props.lid?2:4)*reachK*(1-reachK);
+    if(obj===props.lid)neutralAim[side][2]+=(gone?3.5:5)*4*k*(1-k);
+   }else if(obj===props.dose){
+    // Over the cup first, then down round it: coming from the side, the
+    // fingers would pass through its wall.
+    const over=Math.min(1,k/.72);
+    neutralAim[side]=lerp(neutralAim[side],aim(wrist),over);
+    neutralAim[side][2]+=(p.clock>18.9?24:8)*over*(p.clock>18.9?ease((p.clock-19.15)/.3):1-ease((k-.72)/.26))+(p.clock<13?6.8*4*over*(1-over):0);
    }else{
     neutralAim[side]=lerp(neutralAim[side],aim(wrist),k);
-   const lift=obj===props.beaker?8+16*ease((p.clock-41.8)/.4)*(1-ease((p.clock-42.4)/.8)):obj===props.dose?18:13;
+   const lift=obj===props.beaker?8+16*ease((p.clock-41.8)/.4)*(1-ease((p.clock-42.4)/.8)):13;
    neutralAim[side][2]+=lift*4*k*(1-k);
    if(obj===props.beaker)neutralAim[side][0]-=20*ease((p.clock-41.7)/.4)*4*k*(1-k);
    if(obj===props.beaker)neutralAim[side][0]-=12*(1-ease((p.clock-33.8)/.3))*4*k*(1-k);
@@ -374,6 +427,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
    const finger=new T.Vector3(0,1,0).applyQuaternion(handQ);
    const worldDir=dir.clone().applyQuaternion(base.getWorldQuaternion(turnQ));
    handQ.premultiply(swing.setFromUnitVectors(finger,worldDir));
+   if(obj===props.dose)base.getWorldQuaternion(handQ).multiply(turnQ.setFromRotationMatrix(basis).multiply(DOSE_AXIS));
    if(obj===props.cone)handQ.premultiply(swing.setFromAxisAngle(worldDir,-Math.PI/2));
    if(active[side]>0)handGoals[side].slerp(handQ,k/(k+active[side]));
    else handGoals[side].copy(handQ);
@@ -428,7 +482,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
     const liftFade=1-ease((p.clock-42.5)/1.5);
     // Off the things he has just put down, before the hand goes to his side.
     const liftHeight=pose.stow!=null&&p.clock>.65?10:p.clock>.65?8-1.5*span(p.clock,12,14.5,.5):6;
-    neutralAim[i][2]+=liftHeight*Math.sin(Math.PI*pose.weight)*liftFade;
+    neutralAim[i][2]+=(!i&&fetch?0:!i&&early&&p.clock>12.4&&p.clock<15?24:liftHeight)*Math.sin(Math.PI*pose.weight)*liftFade;
     if(i===1)neutralAim[i][2]+=3*span(p.clock,40.8,42.2,.4)*Math.sin(Math.PI*pose.weight);
    }
   }
@@ -437,6 +491,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
  const update=()=>{
   if(!current)return;
   const {p,pose}=current;
+  inHand(p,pose);
   const fill=ease((p.t-7.3)/1.6)*(1-ease((p.t-12.2)/1.2));
   grounds.visible=fill>.01;grounds.scale.y=Math.max(.01,fill*2.8);
   grounds.position.y=-2.35+fill*1.4;
@@ -485,12 +540,12 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   delta.slerp(roll.identity(),1-k);
   out.premultiply(roll.setFromAxisAngle(line,angle*k)).premultiply(delta);
  };
- const turnGrip=(g,obj,side,k,t,wind)=>{
+ const turnGrip=(g,obj,side,k,t,wind,turn=k)=>{
   if(active[side]>0){
    g.frame.hands[side].copy(handGoals[side]);
    base.getWorldQuaternion(idleHands[side]).multiply(g.hand);
-   if(wind)turnOnto(idleHands[side],g.frame.hands[side],wind,k);
-   else idleHands[side].slerp(g.frame.hands[side],k);
+   if(wind)turnOnto(idleHands[side],g.frame.hands[side],wind,turn);
+   else idleHands[side].slerp(g.frame.hands[side],turn);
    g.frame.hands[side].copy(idleHands[side]);
   }
   else base.getWorldQuaternion(g.frame.hands[side]).multiply(g.hand);
@@ -501,11 +556,15 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   const u=t-3;
 
   const jar=span(u,0,8.2,.9)*letLeft,dose=doseReach(t)*letLeft;
+  shape(t>18.5&&t<20.8?1:t<=18.5&&dose>0?dose/(dose+Math.max(jar,backK)):0);
   if(u>=0&&t<=18.5){
    const k=1-(1-jar)*(1-backK)*(1-dose);
-   return turnGrip(leftGrip,props.jar,0,k,t,dose>Math.max(jar,backK)?WIND.dose:lidTurn?WIND.lid:undefined);
+   // His hand has turned to the cup's side before it comes down round it.
+   const onCup=dose>Math.max(jar,backK);
+   return turnGrip(leftGrip,props.jar,0,k,t,onCup?WIND.dose:lidTurn?WIND.lid:undefined,onCup?Math.min(1,k/.72):k);
   }
-  if(t>18.5&&u<=16.8)return turnGrip(leftGrip,props.dose,0,span(u,8.2,16.8,.8)*letLeft,t,WIND.dose);
+  // It turns away from the cup only as it lifts off it.
+  if(t>18.5&&t<20.8)return turnGrip(leftGrip,props.dose,0,doseReach(t)*letLeft,t,WIND.dose,Math.min(1,doseReach(t)*letLeft/.72));
   if(t>26.8&&t<35.2)return turnGrip(leftGrip,props.cone,0,coneGrip,t);
   return turnGrip(leftGrip,null,0,0,t);
  };

@@ -33,10 +33,11 @@ export function shaftGrip(T, braced = false, index = 1, opposeOffset = 0) {
     new T.Matrix4().makeBasis(new T.Vector3(0, -sign, 0), new T.Vector3(0, 0, -1), new T.Vector3(sign, 0, 0)),
   );
   const frame = { hands: [new T.Quaternion(), new T.Quaternion()] };
+  const curl = braced ? [0.33, 0.236, 0.22, -0.135] : [0.29, 0.18, 0.15, -0.21];
   vesselGrip(
     T,
     frame,
-    braced ? [0.33, 0.236, 0.22, -0.135] : [0.29, 0.18, 0.15, -0.21],
+    curl,
     0.94,
     (braced ? 0.784 : index ? 0.793 : 0.723) + opposeOffset,
     0,
@@ -46,15 +47,17 @@ export function shaftGrip(T, braced = false, index = 1, opposeOffset = 0) {
     axis = new T.Vector3(),
     q = new T.Quaternion();
   const bends = [0.267, 0.262, 0.044, 0];
+  frame.pads = curl;
+  frame.mids = bends;
   frame.grasp = (arms, k) => {
     if (!k) return;
     const { fingers } = arms.sides[index ? 'R' : 'L'];
     if (fingers.length !== 4) return;
     close(arms, k);
     axis.set(1, 0, 0).applyQuaternion(frame.hands[index]);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const joint = fingers[i]?.[1];
-      if (joint) arms.turn(joint, q.setFromAxisAngle(axis, -bends[i] * k));
+      if (joint && bends[i]) arms.turn(joint, q.setFromAxisAngle(axis, -bends[i] * k));
     }
   };
   return { frame, hand };
