@@ -21,6 +21,7 @@ applyKitchenPhoto(model.furniture);
 const nav=createNav(model,()=>model.furniture);
 const spot=id=>station(id,model.furniture,nav,nav.spawn());
 const v=()=>new T.Vector3();
+let mounted;
 const opts=p=>({x:p.end.x,z:p.end.y,yaw:p.yaw,visible:true,dt:1/60});
 const pose=(p,id,t)=>({...p,id,t,weight:1,choreography:true});
 
@@ -116,8 +117,12 @@ test('3 lifting and carrying both dishes clears the paper cone without a jump',a
 });
 
 test('4 waiting right fingertips clear the kettle wall',async()=>{
- const p=spot('brew'),{avatar}=await load(),root=avatar.root,h=await sculptedHands(T,root);
+ const p=spot('brew'),{avatar}=await load(),root=avatar.root,h=mounted??=await sculptedHands(T,root);
  const life=pose(p,'brew',14);
+ for(let f=0;f<840;f++){
+  life.t=f/60;life.weight=Math.min(1,life.t*1.6);
+  avatar.update({...opts(p),life});h.update(life,1/60,f===0);
+ }
  let depth=-Infinity,when=0;
  for(let f=0;f<=138;f++){
   life.t=14+f/60;avatar.update({...opts(p),life});h.update(life,1/60,f===0);
@@ -135,8 +140,12 @@ test('4 waiting right fingertips clear the kettle wall',async()=>{
 });
 
 test('5 rinsing left thumb stays beside the mouth, clear of the nose',async()=>{
- const p=spot('brush'),{avatar}=await load(),root=avatar.root,h=await sculptedHands(T,root);
+ const p=spot('brush'),{avatar}=await load(),root=avatar.root,h=mounted??=await sculptedHands(T,root);
  const life=pose(p,'brush',11.4);
+ for(let f=0;f<684;f++){
+  life.t=f/60;life.weight=Math.min(1,life.t*1.6);
+  avatar.update({...opts(p),life});h.update(life,1/60,f===0);
+ }
  let noseGap=Infinity,lipGap=Infinity,wall=Infinity,contact=0;
  for(let f=0;f<=24;f++){
   life.t=11.4+f/60;avatar.update({...opts(p),life});h.update(life,1/60,f===0);
