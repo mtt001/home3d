@@ -3,6 +3,7 @@
 // place is one eased move, or one cut when a wall is in the way; cuts are MIN_SHOT apart.
 // Scene centimetres, y up. Nothing is allocated per frame; a new composition is the only exception.
 import {boxEntry} from './fpv_workout_view.js';
+export {createFetchCamera} from './fetch_camera.js';
 
 export const MIN_SHOT=6;                 // s a shot is held, unless he is out of it
 const TURN=45*Math.PI/180;               // rad/s the lens may go round him
@@ -365,6 +366,8 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
           const a=Math.atan2(fx,fz)+turn/DEG;
           const eye={x:mx+Math.sin(a)*distance,y:height,z:mz+Math.cos(a)*distance};
           if(!inside(eye.x,eye.z)||between.contains?.(eye.x,eye.y,eye.z))continue;
+          // Keep the take on the viewer's side of the owner.
+          if(now.eye && (eye.x-x)*(now.eye.x-x)+(eye.z-z)*(now.eye.z-z)<0)continue;
           for(const y of [65,80,95]){
             const aim={x:mx,y,z:mz};
             const dirX=eye.x-x,dirZ=eye.z-z,dirLen=Math.hypot(dirX,dirZ)||1;
@@ -378,7 +381,14 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
               if(covered(eye,px,py,pz,3,hung))cost+=180;
               if(between(eye.x,eye.y,eye.z,px,pz))cost+=700;
             };
-            point(x,164,z,8);point(x+fx*25,125,z+fz*25,8);
+            // Leave room above the hair and around the ball. Prefer an oblique
+            // view so the ball is separated from the wall decorations.
+            point(x,181,z,8);point(x+fx*25,125,z+fz*25,8);
+            cost+=Math.max(0,.72-Math.abs((dirX*fz-dirZ*fx)/dirLen))*380;
+            // Avoid hanging red decorations directly behind the ball.
+            const bx=x+fx*25,bz=z+fz*25;
+            if(covered(eye,bx+(bx-eye.x)*1.5,125+(125-eye.y)*1.5,
+              bz+(bz-eye.z)*1.5,0,hung))cost+=1200;
             let prevX=0,prevY=0,index=0;
             for(const d of dogs){
               const center=project(eye,aim,d.x,d.y+22,d.z),sx=center.x,sy=center.y;

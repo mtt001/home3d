@@ -3,6 +3,13 @@ import {expressive} from './motion_dynamics.js';
 import {createArmReach} from './avatar_rig.js';
 
 // Plan coordinates in cm. Keep the normal-view actor on the same nav mesh as FPV.
+// How far he is turned to the dogs for the squeeze. It lasts into the throw and eases off with the
+// follow-through: dropped at the release, it threw his hand 12 cm in one frame.
+export function squeezeTurn(play){
+  const phase=play?.phase,t=phase==='throw'?1-Math.min(1,(play.age||0)/.5):phase==='tease'||phase==='ready'?1:0;
+  return Math.min(1,Math.max(0,play?.weight||0))*t*t*(3-2*t);
+}
+
 export function advanceOwner(p,path,dt,focus){
   const q=path[0]||focus;
   if(!q)return 0;
@@ -283,6 +290,14 @@ export function createPlayPose(T,root,parts,legs=null){
     right.set(1,0,0).applyQuaternion(rootQ);
     forward.set(0,0,-1).applyQuaternion(rootQ);
     if(play.lean>0)leanOut(Math.min(1,play.lean));
+    // Turn the rib cage toward the ball. The neck supplies the downward gaze,
+    // leaving the head level sideways instead of bending it toward the shoulder.
+    const k=squeezeTurn(play);
+    if(k>0){
+      arms.turn(parts.torso,q.setFromAxisAngle(up,-.40*k));
+      pitch(neck,-.20*k);
+      pitch(head,-.12*k);
+    }
     playPhasePet=play.phase==='pet'&&!play.normal;
     stroking=play.phase==='pet'&&!!play.normal;sink=!stroking||play.knelt===undefined?0:play.knelt?1.4:2.4;
     // Down since the ball, the free hand lies on his thigh wherever the other strokes.

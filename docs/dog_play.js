@@ -454,7 +454,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const player=()=>fpv.active?fpv.playOwner:actor?.position??null;
   const displayed=()=>!fpv.active&&fpv.displayAvatar;
   let placing=null,requested=null;
-  const fetchFrame={dogs:null};
+  const fetchFrame={dogs:null,liveDogs:null};
   let task;
   // Down on one knee he is left there for the next tick to let up, so whatever cancelled this waits for him.
   function cancel(){
@@ -664,7 +664,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     if(down)released.keep(gesture,age);
     else if(!(gesture?.phase==='pet'&&game.knelt))gesture=released.release(dt)??gesture;
     if(!phase&&!actor&&ballView?.gesture)gesture=ballView?.gesture;
-    const filmingFetch=game.mode==='fetch'&&(phase==='come'||phase==='tease'||phase==='ready'||phase==='throw'&&age<.12);
+    const filmingFetch=game.mode==='fetch'&&!!phase;
+    fetchFrame.liveDogs=filmingFetch?game.participants:null;
     fetchFrame.dogs=filmingFetch?(phase==='come'?game.fetchSpots??game.participants:game.participants):null;
     fpv.setPlayActor(actor?{...actor,gesture,fetchFrame:filmingFetch?fetchFrame:null}:
       gesture||filmingFetch?{gesture,fetchFrame:filmingFetch?fetchFrame:null}:null);
