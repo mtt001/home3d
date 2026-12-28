@@ -43,7 +43,7 @@ test('unrelated actions retain the original joint transforms', {skip}, async()=>
 // by rounding (0.00 cm); jobs, meals and getting up are byte for byte the same.
 const EXPECTED={
   walk:'04a9564fcffa02646a8cd1dedf1815937808ff4691064aa700e761b83087f256',
-  leash:'ef819624bb4081b1bdf3d4ff652e349a81da723360937a382e2c422393d1d5fc',
+  leash:'d466fc95f22fb38fbefdc108e67a1b7bed30815e81950ec708869d34474243b8',
   eat:'f5b0a1dd0198eb7facbbb97cf805d0f892855afb641268cbb5b9da6db38d0d0d',
   wash:'2954ebb02fbf53dc7c01228077ce834f4401ef9bd91624f48177448f2c42b94e',
   morning:'8b2b94a69aa3e244654f8ef43d516dfdc56e028feda559de9e98c266ba33e1da'
