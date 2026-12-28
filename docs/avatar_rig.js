@@ -1560,7 +1560,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     rotate(parts.abdomen, Y, (0.095+.035*brisk) * legL * gain);
     rotate(parts.torso, Y, 0.05 * legL * gain);
     // The pelvis shifts over the stance leg (walking) and over the resting leg (standing), a couple of cm.
-    if (bodyBone) bodyBone.position.x += (flat ? .06 + (freeWalk ? .04*Number(figureIdle) : 0) : .04) * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? (freeWalk ? .123:.13) * ease.side * loose : 0)) * idle * (tread ? 0 : 1);
+    if (bodyBone) bodyBone.position.x += (flat ? .06 + (freeWalk ? .04*Number(figureIdle) : 0) : .04) * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? (freeWalk ? .123:.11) * ease.side * loose : 0)) * idle * (tread ? 0 : 1);
     rotate(parts.abdomen, Z, -(flat ? .009 : .037) * sway * gain + 0.016 * shift * idle);
     rotate(parts.torso, Z, -(flat ? .004 : .012) * sway * gain + 0.014 * shift * idle);
     rotate(parts.abdomen, X, 0.12 * stairs * walk + 0.012 * breath * idle + .085*drive + .034*brisk*level + (flat ? .06 * level * (1 - downhill(slope?.g ?? 0)) - .085 * downhill(slope?.g ?? 0) * level + .03 * level * clampNumber(((slope?.g ?? 0) - .25) / .2, 0, 1) : 0));
