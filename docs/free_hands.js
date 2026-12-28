@@ -16,7 +16,7 @@ export function createFreeHands({THREE,parts,sides,turn,clampNumber}){
     out.copy(seamAcross).multiplyScalar(abduction).addScaledVector(seamForward,vertical*Math.sin(angle));
     out.y=-vertical*Math.cos(angle);
   }
-  function freeHand(side,weight,phase,dt,walking) {
+  function freeHand(side,weight,phase,dt,walking,blend=1) {
     const s=sides[side];
     if(!s?.arm||!s.fore||!s.palm||!parts.thighL||!parts.thighR||weight<=0)return;
     parts.thighR.getWorldPosition(seamAcross);
@@ -84,11 +84,11 @@ export function createFreeHands({THREE,parts,sides,turn,clampNumber}){
       }
     }
     // Limit the local joints from the last displayed frame while the free pose
-    // takes over. This also covers the last frame of the blend.
+    // takes over. Once it has, the arms must keep up with the stride.
     if(ready&&dt>0){
       const prev=history[side==='L'?0:1],bones=joints[side==='L'?0:1];
       for(let i=0;i<3;i++){
-        const q=bones[i].quaternion,angle=prev[i].angleTo(q),limit=(i===2?2.4:1.2+.3*walking*weight)*dt;
+        const q=bones[i].quaternion,angle=prev[i].angleTo(q),limit=((i===2?2.4:1.2+.3*walking*weight)+9*blend*blend*blend)*dt;
         if(angle>limit)q.slerp(prev[i],1-limit/angle);
       }
       s.arm.updateMatrixWorld(true);

@@ -31,12 +31,12 @@ export function readingHold(T, root, frame, isBook) {
     rotation.setFromAxisAngle(axis, -1.02 + .05 * lift);
     frame.quaternion.copy(rotation);
     frame.scale.setScalar(1);
-    frame.visible = (pose.t ?? 0) >= (isBook ? 1.6 : 1.5) && (pose.weight ?? 1) >= .08;
+    frame.visible = (pose.t ?? 0) >= (isBook ? 1.6 : 1.5) && (pose.weight ?? 1) > 0;
     frame.updateWorldMatrix(true, false);
     root.getWorldQuaternion(rootQ);
     rotation.multiplyQuaternions(rootQ, rotation);
     const width = isBook ? 30 : 28;
-    rim.set(-width / 2 - 3, -8, -3);
+    if (isBook) rim.set(-width / 2 - 3, -8, -3); else rim.set(-width / 2 - 1, -5, 3.5);
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
       // The wrist is outside the rim; the fingers curl around its back.

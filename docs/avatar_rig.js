@@ -502,7 +502,7 @@ export function createArmReach({ THREE, root, parts }) {
     palm.updateWorldMatrix(true,false);
     return true;
   }
-  const freeHand=(side,weight,phase,dt,walking)=>freeHands?.(side,weight,phase,dt,walking);
+  const freeHand=(side,weight,phase,dt,walking,blend)=>freeHands?.(side,weight,phase,dt,walking,blend);
   const freeHands=makeFreeHands?.({THREE,parts,sides,turn,clampNumber});
   // Keep target history in world space. Interpolating joint rotations can
   // swing the elbow around a nearly straight arm even when the wrist barely
@@ -2874,7 +2874,8 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       !(Array.isArray(leashHeld)?leashHeld.some(Boolean):leashHeld);
     if(freePose!==freePoseWas){freePoseHold=freePoseWas?.7:0;freePoseWas=freePose;}
     freePoseBlend=freePose?Math.min(1,freePoseBlend+smoothDt*2):0;
-    if(leashes||life||seated||greet||(play && play.weight>=.08))freePoseHold=0;
+    // A hand on its way to a lever or a strap must get there: no easing out of the free pose then.
+    if(leashes||life||seated||greet||(play && (play.weight>=.08||play.reaches?.length)))freePoseHold=0;
     if(exercise){freePoseHold=Math.min(freePoseHold,.15);if(!freePoseHold)armSettling=false;}
     const relaxed=stroll*(.14*gaitState.walkW + (balanced ? (.09+.07*ease.k)*standing*(1-gaitState.walkW) : 0));
     // A change of programme can mix a knee tap straight into a jog.
@@ -2896,7 +2897,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         const rest = stroll * (1-held) * (1-running);
         if (held || loose || rest) playPose.arms.grip(side, loose+(1-loose)*held, LEASH_FIST, roll,
           running*(.93+.065*leading)*(1-held) + .88*held, rest, .025*Math.sin(gaitState.clock*.93+i*.7) + .09*sideSwing, .324);
-        if (freePose && !held && !running) playPose.arms.freeHand(side,stroll*smoothStep(freePoseBlend),sideSwing,smoothDt,armWalk?gaitState.walkW:0);
+        if (freePose && !held && !running) playPose.arms.freeHand(side,stroll*smoothStep(freePoseBlend),sideSwing,smoothDt,armWalk?gaitState.walkW:0,freePoseBlend);
       }
     }
     // Ground the animated feet after each moving or lowered pose.

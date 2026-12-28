@@ -641,7 +641,7 @@ export function lifeRig(T,root,arms,model){
       const palm=arms.sides[side].palm;
       if(palm)root.worldToLocal(palm.getWorldPosition(p.position));
       if(holding&&support.shift)p.position.add(support.shift);
-      if(prop.hold)prop[i?'rightAtStart':'leftAtStart']=contact?.hold===0;
+      if(prop.hold){prop[i?'rightAtStart':'leftAtStart']=contact?.hold===0;prop.readerWeight=weight;}
       if(contact&&contact.hold<1){
         const [x,z,y]=contact.start;
         target.set(x,y-root.position.y,-z);
@@ -696,8 +696,9 @@ export function lifeRig(T,root,arms,model){
     if(!activeReader?.hold)return;
     if(!activeReader.leftAtStart)root.worldToLocal(arms.sides.L.palm.getWorldPosition(activeReader.left.position));
     if(!activeReader.rightAtStart)root.worldToLocal(arms.sides.R.palm.getWorldPosition(activeReader.right.position));
-    if(carry&&activeReader?.book&&activeReader.readerFrame.visible&&activeReader.hold)
-      activeReader.hold.follow(root.worldToLocal(arms.sides.L.palm.getWorldPosition(restAt)),1,1);
+    // Told to stop, he takes it along in his left hand and it shrinks there.
+    if(carry&&activeReader.readerFrame.visible&&(activeReader.book||activeReader.readerWeight<1))
+      activeReader.hold.follow(root.worldToLocal(arms.sides.L.palm.getWorldPosition(restAt)),activeReader.readerWeight,1);
   };
   animate.fitThumb=()=>thumbFit?.();
   animate.restore=()=>{slippers.visible=blanket.mesh.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;daily?.restore();rest.restore();sleeper?.restore();};

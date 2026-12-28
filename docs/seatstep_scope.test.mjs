@@ -42,7 +42,7 @@ test('unrelated actions retain the original joint transforms', {skip}, async()=>
 // 12/28: free walking changes hand placement. Against 53f872a9 the largest
 // sampled bone displacement is 20.94 cm (FingersL, frame 36); jobs and leash retain their hashes.
 const EXPECTED={
-  walk:'cf65bbccf9b27889449b384d0da77d91b51c49a8326119b88a0824db21e4dcee',
+  walk:'1e79fccdaa92d6bcdf96754044382c7836e1ea873acf2a817daeea859ecc144b',
   leash:'d466fc95f22fb38fbefdc108e67a1b7bed30815e81950ec708869d34474243b8',
   eat:'f5b0a1dd0198eb7facbbb97cf805d0f892855afb641268cbb5b9da6db38d0d0d',
   wash:'2954ebb02fbf53dc7c01228077ce834f4401ef9bd91624f48177448f2c42b94e',

@@ -12,7 +12,7 @@ const skip = !(process.env.THREE_MODULE || process.env.HOME3D_THREE_MODULE);
 for (const id of ['read', 'pad']) test(id + ': told to stop, it stays at his hand and shrinks there', { skip }, async () => {
   const { avatar, bone, THREE: T } = await load();
   const a = station(id, model.furniture, nav, nav.spawn()), palm = new T.Vector3(), rim = new T.Vector3();
-  const offset = id === 'read' ? [-19, -5, -7.2] : [-18, -5, -8.7];
+  const offset = id === 'read' ? [-18, -8, -3] : [-15, -5, 3.5];
   let frame, size;
   for (let i = 0; i <= 160; i++) {
     const t = i / 60, weight = Math.min(1, t * 1.6, Math.max(0, (160 - i) / 40));
