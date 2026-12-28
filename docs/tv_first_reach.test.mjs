@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {station} from './owner_life.js';
 import {createNav} from './fpv_nav.js';
 
-// Review 12/28: on the first frame of watching TV a hand jumped 11.7 cm.
+// Review 12/28: on the first frame of watching TV a hand jumped 11.7 cm on the page (6.6 in this fixture).
 test('his hands move on from the lap to the remote without a jump',{skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},async()=>{
   const {load}=await import('../tools/motion_fixture.mjs');
   const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
@@ -20,5 +20,5 @@ test('his hands move on from the lap to the remote without a jump',{skip:!(proce
     const now=where();
     now.forEach((p,k)=>{const d=p.distanceTo(last[k]);if(d>most){most=d;when=i;}});last=now;
   }
-  assert.ok(most<8,`${most.toFixed(1)} cm in frame ${when}`);
+  assert.ok(most<4,`${most.toFixed(1)} cm in frame ${when}`);
 });
