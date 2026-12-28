@@ -68,3 +68,14 @@ test('the Christmas tree is a solid for the take',()=>{
   op.fetchSpace();
   assert.ok(!op.fetchClear(130,150,130)&&!op.fetchClear(170,150,130)&&op.fetchClear(190,150,130));
 });
+
+test('a hand on the take stays in the room, on his side of a wall and off his collar',async()=>{
+  const {orbitShot}=await import('./fpv_orbit.js');
+  const cam=createFetchCamera(),shot={eye:p(0,150,-260),aim:p(0,90,-40)};
+  const op={fetchClear:(x,y,z)=>x<150&&x>-150&&z<120&&z>-300,fetchVisible:x=>x<120};
+  for(let yaw=-3;yaw<=3;yaw+=.1)for(const scale of [.5,1,2]){
+    const {eye}=cam.hold(op,shot,{yaw,pitch:0,scale},orbitShot,p(0,0,0));
+    assert.ok(op.fetchClear(eye.x,eye.y,eye.z)&&eye.x<120,'yaw '+yaw.toFixed(1)+' '+JSON.stringify(eye));
+    assert.ok(Math.hypot(eye.x,eye.z)>=80);
+  }
+});

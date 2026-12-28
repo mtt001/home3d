@@ -91,6 +91,19 @@ export function createFetchCamera(){
       active=false;turnSpeed=0;seen=0;setup=placed=null;retry=refresh=extraFov=0;
       if(baseFov!==null&&lens){lens.fov=baseFov;baseFov=null;lens.updateProjectionMatrix();}
     },
+    /** The viewer's hand turns round the take: drawn in before a wall or a tall
+        piece, and turned no further than he can be seen from. */
+    hold(op,shot,state,turned,him){
+      for(let k=20;k>=0;k--){
+        const t=k/20,held=turned(shot,{yaw:state.yaw*t,pitch:state.pitch*t,scale:state.scale});
+        const dx=held.eye.x-shot.aim.x,dz=held.eye.z-shot.aim.z,y=held.eye.y,far=Math.hypot(dx,dz)||1;
+        let free=far;
+        for(let d=40;d<=far;d+=8)if(!op.fetchClear(shot.aim.x+dx*d/far,y,shot.aim.z+dz*d/far)){free=d-8;break;}
+        held.eye.x=shot.aim.x+dx*free/far;held.eye.z=shot.aim.z+dz*free/far;
+        if(!k||free>=Math.min(110,far)&&Math.hypot(held.eye.x-him.x,held.eye.z-him.z)>=80&&
+          op.fetchClear(held.eye.x,y,held.eye.z)&&op.fetchVisible(held.eye.x,y,held.eye.z,him.x,him.z))return k?held:shot;
+      }
+    },
     /** Start again from the lens as it stands now, for the same composed view. */
     resume(){active=false;placed=null;},
     // The take is over: true on the first frame only. A widened lens narrows
