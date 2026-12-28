@@ -84,3 +84,21 @@ test('apron side edges fall below the lap, with only a small swing on a stride',
   t.diagnostic(JSON.stringify({swing,drop}));
   assert.ok(swing<.23&&drop>.09,'stiff apron panel');
 });
+
+test('standing settles onto one leg with knees above the shoes',{skip},async t=>{
+  const {avatar,bone,THREE:T}=await load();
+  const at=n=>bone(n).getWorldPosition(new T.Vector3()).x;
+  avatar.hide();
+  let offset=0,stance=0,shift=0;
+  for(let i=0;i<=270;i++){
+    avatar.update({x:0,z:0,yaw:0,visible:true,dt:1/30,freeWalk:true,time:i/30});
+    avatar.root.updateMatrixWorld(true);
+    if(i<120)continue;
+    const l=at('footl'),r=at('footr');
+    stance=Math.max(stance,Math.abs(l-r));
+    shift=Math.max(shift,Math.abs(at('hips')-(l+r)/2));
+    offset=Math.max(offset,Math.abs(at('lowerlegl')-l),Math.abs(at('lowerlegr')-r));
+  }
+  t.diagnostic(JSON.stringify({offset,stance,shift}));
+  assert.ok(stance<26 && offset<3.5 && shift>4.9 && shift<7);
+});
