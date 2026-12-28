@@ -157,7 +157,9 @@ export function swingBone(THREE, torso, upper, lower, share, name, lift = 0) {
 export function sleeveWeights(ring, edge, under, along, swing, upper, lower, palm, weights) {
   const smooth = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
   if (ring < SWING_RINGS) {
-    // Easing in and out along the cloth: a step at either end creased it.
+    // Share the armpit with the intermediate swing bones. A direct blend
+    // to the raised arm collapses the middle, leaving a shelf under the sleeve.
+    under *= .64 - .54 * smooth(.50, .9, along);
     along = smooth(0, 1, along);
     const nodes = [edge, [[swing[0], 1]], [[swing[1], 1]], [[swing[2], 1]]];
     const s = 3 * along, i = Math.min(2, Math.floor(s)), u = s - i, mix = new Map();

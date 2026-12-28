@@ -523,7 +523,9 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    blender.position.lerp(pos,blendFit);blender.quaternion.slerp(beaker.quaternion,blendFit);
   }
   const obj=state?.held[1];
-  if(obj===blender||obj===glass)sideGrip(obj,ease(state.strength[1]/(now.t>30&&now.t<42?.75:.4)),blendFit);
+  // Stopped, the thing is back in its place: the hand leaves it as the arm comes down, not at the end.
+  if(obj===blender||obj===glass)sideGrip(obj,now.stopping&&(now.stow??0)>=STOW-1e-3?ease(state.strength[1])**2
+   :ease(state.strength[1]/(now.t>30&&now.t<42?.75:.4)),blendFit);
  };
  // Rotate the elbow around the shoulder–wrist axis toward its previous position.
  update.limitElbow=(S,E,axis,previous,angle,cap,moved)=>{

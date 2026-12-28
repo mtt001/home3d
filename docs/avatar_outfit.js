@@ -1954,10 +1954,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     }
     material.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aRough;\nattribute float aGlow;\nattribute float aShirtFollow;\nvarying float vRough;\nvarying float vGlow;')
-        .replace('#include <skinnormal_vertex>', `vec3 shirtNormal = objectNormal;
+        .replace('#include <common>', '#include <common>\nattribute float aRough;\nattribute float aGlow;\nattribute vec4 aShirtFollow;\nvarying float vRough;\nvarying float vGlow;')
+        .replace('#include <skinnormal_vertex>', `
           #include <skinnormal_vertex>
-          objectNormal = normalize(mix(objectNormal, shirtNormal, aShirtFollow));`)
+          objectNormal = normalize(mix(objectNormal, aShirtFollow.xyz, aShirtFollow.w));`)
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = aRough; vGlow = aGlow;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vRough;\nvarying float vGlow;')
@@ -2051,7 +2051,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     // shared edge again after fitting, including its skin weights and normals.
     // Ease the normal into the sleeve so the seam cannot make a hard ridge.
     const shirtPart=parts.find(p=>p.name==='outfit-smooth-shirt-torso');
-    const shirtFollow=new Float32Array(merged.attributes.position.count);
+    const shirtFollow=new Int8Array(4*merged.attributes.position.count);
     if(shirtPart)for(const [v,edge,base,j] of sewn){
       const at=shirtPart.vertexStart+edge, p=merged.attributes.position,
         n=merged.attributes.normal, si=merged.attributes.skinIndex, sw=merged.attributes.skinWeight;
@@ -2062,7 +2062,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const edgeNormal=new THREE.Vector3().fromBufferAttribute(n,at), normal=new THREE.Vector3();
       // The underarm is a broad continuation of the shirt. Carry its normal
       // farther into the sleeve than at the shoulder crown.
-      const under=1-THREE.MathUtils.smoothstep(p.getY(at),.42,.70), fade=4+4*under;
+      const under=1-THREE.MathUtils.smoothstep(p.getY(at),.42,.70), fade=5+6*under;
       // Ease the first underarm rings into a shallow concave curve instead
       // of leaving the fitted sleeve's outward corner below a raised arm.
       const start=new THREE.Vector3().fromBufferAttribute(p,v);
@@ -2076,17 +2076,32 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         point.lerp(arc,.5*under);
         p.setXYZ(q,point.x,point.y,point.z);
       }
+      // Round the sharp lip where the cut sleeve joins its full-width tube.
+      for(let r=7;r<=9;r++){
+        const q=base+r*sleeveSides+j;
+        arc.fromBufferAttribute(p,base+6*sleeveSides+j);
+        point.fromBufferAttribute(p,base+10*sleeveSides+j);
+        arc.lerp(point,(r-6)/4);
+        point.fromBufferAttribute(p,q).lerp(arc,.21*(r-6)*under);
+        p.setXYZ(q,point.x,point.y,point.z);
+      }
       // Underarm normals follow the shirt's torso space while the sleeve
       // turns. Fade back to the sleeve's skinned normal along the cloth.
-      for(let ring=1;ring<9;ring++)
-        shirtFollow[base+ring*sleeveSides+j]=under*THREE.MathUtils.smoothstep(ring,0,2)*(1-THREE.MathUtils.smoothstep(ring,4,9));
+      // A folded strip has reversed normals in bind space. Use the normal of
+      // the sewn edge instead, even after a wardrobe change rebuilds the sleeve.
+      const sidewall=1-THREE.MathUtils.smoothstep(p.getY(at),.60,.84);
+      for(let ring=1;ring<12;ring++){
+        const at=4*(base+ring*sleeveSides+j);
+        for(let k=0;k<3;k++)shirtFollow[at+k]=Math.round(127*edgeNormal.getComponent(k));
+        shirtFollow[at+3]=Math.round(127*sidewall*(1-THREE.MathUtils.smoothstep(ring,8,12)));
+      }
       for(let ring=0;ring<fade;ring++){
         const q=base+ring*sleeveSides+j;
         normal.fromBufferAttribute(n,q).lerp(edgeNormal,1-THREE.MathUtils.smoothstep(ring,0,fade)).normalize();
         n.setXYZ(q,normal.x,normal.y,normal.z);
       }
     }
-    merged.setAttribute('aShirtFollow',new THREE.BufferAttribute(shirtFollow,1));
+    merged.setAttribute('aShirtFollow',new THREE.BufferAttribute(shirtFollow,4,true));
     const outfit = new THREE.SkinnedMesh(merged, material);
     outfit.name = 'outfit-baked';
     outfit.userData.parts = parts;
