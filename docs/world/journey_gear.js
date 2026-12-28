@@ -49,15 +49,21 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       torsoBox.expandByPoint(sv);
     }
     torsoBox.getCenter(torsoCenter);torsoBox.getSize(torsoSize);
-    const rx=torsoSize.x*.62+1,ry=torsoSize.y*.62+1,rz=torsoSize.z*.62+1;
+    const rx=torsoSize.x*.65+1,ry=torsoSize.y*.62+1,rz=torsoSize.z*.65+1;
     itemInv.copy(item.q).invert();
     const pos=item.geo.attributes.position;
     // Move each cross-section together, then smooth the correction along
     // the loop. Keep the hooked and worn attachment corrections at zero.
     const offsets=[],centres=[];
     function outward(out,p){
+      // Slide around the shirt at the current height. Scaling the vertical
+      // coordinate pulls the underarm webbing down into a long loop.
       const d=Math.sqrt(Math.sqrt((p.x/rx)**4+(p.y/ry)**4+(p.z/rz)**4));
-      return out.set(0,0,0).copy(p).multiplyScalar(d>1e-5&&d<1?Math.min(4,1/d-1):0);
+      if(d<=1e-5||d>=1)return out.set(0,0,0);
+      const dy=Math.max(-2,Math.min(2,p.y*(1/d-1)));
+      const h=(p.x/rx)**4+(p.z/rz)**4;
+      const f=h>1e-10?Math.max(0,Math.pow(Math.max(0,1-((p.y+dy)/ry)**4)/h,.25)-1):0;
+      return out.set(p.x*f,dy,p.z*f).clampLength(0,30);
     }
     for(const s of item.source.geometry.userData.straps??[]){
       offsets.length=centres.length=0;
@@ -82,7 +88,14 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
           .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
         w.applyQuaternion(rootQ).add(center)
           .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
-        outward(delta,c);outward(restDelta,r);outward(wornDelta,w);
+        outward(delta,c);
+        // Average nearby positions along the transfer direction. The
+        // projection can otherwise switch sides at the torso centre.
+        temp.copy(w).sub(r).multiplyScalar(.06);
+        sv.copy(c).add(temp);outward(restDelta,sv);
+        sv.copy(c).sub(temp);outward(wornDelta,sv);
+        delta.multiplyScalar(.6).addScaledVector(restDelta,.2).addScaledVector(wornDelta,.2);
+        outward(restDelta,r);outward(wornDelta,w);
         offsets.push(delta.clone().addScaledVector(restDelta,-((1-u)**8)).addScaledVector(wornDelta,-(u**8)));
       }
       // Smooth the correction across neighbouring sections.
