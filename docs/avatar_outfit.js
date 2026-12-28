@@ -446,8 +446,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       };
       // Stations from the right point round the nape, mirrored for the left.
       const stand = degrees => {
-        const a = THREE.MathUtils.degToRad(degrees), r = standRadius(a)+.004;
-        return [r*Math.cos(a), standTop(a)+.004, .022+r*Math.sin(a)];
+        const a = THREE.MathUtils.degToRad(degrees), r = standRadius(a)-.014;
+        return [r*Math.cos(a), standTop(a)-.008, .022+r*Math.sin(a)];
       };
       // The shirt straight below a point `r` out from the neck: how deep the leaf falls.
       const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0,-1,0));

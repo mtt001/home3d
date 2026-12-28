@@ -127,3 +127,12 @@ test('V7 closed smile tapers inside the lip and keeps stubble off it',{skip},asy
   assert.match(src,/jaw\s*\*=\s*1\.\s*-\s*w/);
   assert.ok(Number(src.match(/float bottom=([.\d]+)\*h/)[1])<=.045);
 });
+
+test('resting portrait keeps a visible smile through the outer lip and softens the lower lid',{skip},async()=>{
+  const {avatar,THREE:T}=await load();
+  const s={...T.ShaderLib.standard,uniforms:{}};
+  avatar.root.getObjectByName('owner-v7-r5').material.onBeforeCompile(s);
+  const match=s.fragmentShader.match(/bell\(seam,[.\d]+\)\*[.\d]+\*\(1\.-smoothstep\(([.\d]+),([.\d]+),l0\)\)/);
+  assert.ok(+match[1]>=.81 && +match[2]<=1);
+  assert.match(s.vertexShader,/aBlink\.y>0\./);
+});

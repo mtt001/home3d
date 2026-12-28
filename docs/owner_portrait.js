@@ -107,7 +107,7 @@ export function mountPortrait(T,root,source,perform){
   g.boundingSphere=source.boundingSphere.clone();
   const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()},capOn={value:0};
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
-  material.customProgramCacheKey=()=> 'owner-v7-r5-matte-cap-scalp-closed';
+  material.customProgramCacheKey=()=> 'owner-v7-r5-matte-cap-scalp-soft-smile';
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{life,glance,expression,capOn});
     const eyes=`#define EYE_RIGHT ${EYE_OPEN.right.toFixed(2)}\n#define EYE_LEFT ${EYE_OPEN.left.toFixed(2)}\n`;
@@ -131,6 +131,7 @@ export function mountPortrait(T,root,source,perform){
       // A real smile narrows the eyes a little.
       wider*=1.-.9*clamp((expression-.74)/.5,0.,1.);
       float shut=life.y*(1.+wider)-wider;
+      if(aBlink.y>0.)shut+=.105*(1.-life.y);
       // The scanned smile lifts his left corner a quarter more than his right: evened here.
       transformed+=aSmile*expression*(1.-.11*clamp(position.x/.05,-1.,1.))+aBlink*shut;
       if(detail.w< -1.5) detail.y=mix(detail.y,.113,shut);
@@ -203,7 +204,7 @@ vec3 hairLight(vec3 light){
   float u=detail.x,v=detail.y;
   float tone;
   if(detail.z<0.){                       // loose locks, drawn near only
-    tone=.9+.25*sin(12.*v+7.*u);
+    return vec3(.062,.036,.024)*(.95+.15*sin(12.*v+7.*u));
   }else{
     float sweep=hairSweep();
     float strand=grain(vec2(4.*u,sweep*184.)),wisp=grain(vec2(5.*u,sweep*391.));
@@ -410,9 +411,9 @@ vec3 portrait(vec3 light){
  light*=1.-.085*bell(a-.204,.089)*bell(y-.113,.018);
  light+=vec3(.035,.023,.024)*bell(y-.074,.016)*bell(a-.164,.035);
  light+=vec3(.016,.012,.009)*bell(y-.23,.03)*bell(a-.181,.105);
- float l=(p.x-.006)/.158;
+ float l=(p.x-.006)/.163;
  float l0=abs(l);
- float lp=y+.216+.002*l*l-.0037*bell(ax-.043,.031)-.001*l;
+ float lp=y+.216+.002*l*l+.005*bell(l0-.49,.21)-.0037*bell(ax-.043,.031)-.001*l;
  float h=pow(max(0.,1.-l0*l0),.77);
  float top=(.030+.006*bell(ax-.046,.021))*h;
  float bottom=.042*h;
@@ -421,16 +422,16 @@ vec3 portrait(vec3 light){
  vec3 lip=mix(vec3(.73,.467,.46),vec3(.868,.643,.675),smoothstep(-.001,.012,-lp));
  light*=mix(vec3(1.),lip,w);
  float seam=lp+.001*sin(47.*p.x)+.001*grain(vec2(94.*p.x,22.*lp));
- light=mix(light,vec3(.074,.018,.015),bell(seam,.0052)*.68*(1.-smoothstep(.72,.985,l0)));
+ light=mix(light,vec3(.074,.018,.015),bell(seam,.0052)*.74*(1.-smoothstep(.85,1.,l0)));
  float happy=clamp((expression-.74)/.5,0.,1.);
  // Cheeks lift and warm. No painted fold: it smudged the mouth corners under lamp light.
  light+=happy*vec3(.045,.018,.012)*bell(a-.215,.075)*bell(y-.022,.045);
- light*=1.-.103*bell(ax-.155,.021)*bell(y+.216,.010);
+ light*=1.-.24*bell(ax-.146,.015)*bell(lp,.011);
  light*=1.-.105*bell(ax-.171,.013)*bell(y+.205,.024);
  light*=1.+.123*grain(p*vec2(236.,31.))*w;
  light+=vec3(.042,.028,.026)*bell(ax,.087)*bell(lp+.025,.006)*(.985+.76*grain(p*vec2(237.,58.)));
  light*=1.-.089*bell(y+.276,.019)*bell(ax,.085);
- light*=1.-.085*bell(ax-.152,.035)*bell(y+.222,.029);
+ light*=1.-.124*bell(ax-.152,.035)*bell(y+.222,.029);
  light*=1.-.118*bell(ax-.11+.57*(y+.118),.015)*bell(y+.135,.059);
  light*=1.-.126*bell(ax,.15)*bell(y+.235,.098);
  light*=1.-.117*bell(ax-.056,.043)*bell(y+.099,.022);
