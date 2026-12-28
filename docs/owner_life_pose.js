@@ -289,7 +289,7 @@ export function lifeRig(T,root,arms,model){
       const prop=build(T,id,extra,root,head,pose.menu,pose.fromBrew);cache.set(key,prop);root.add(prop.group);
     }
     const prop=cache.get(key);
-    activeReader=prop.hold?prop:null;
+    activeReader=(id==='read'||id==='pad')?prop:null;
     const {group,left,right,base,update}=prop;
     if(weight!==brewWas){const leaves=weight<brewWas;if(leaves&&!brewLeaving)brewEase=Math.min(.3,brewWas);brewLeaving=leaves;brewWas=weight;}
     previous=group;group.visible=true;
@@ -610,10 +610,15 @@ export function lifeRig(T,root,arms,model){
       }
     }
   }
-  animate.followReader=()=>{
+  animate.followReader=(carry=true)=>{
     if(!activeReader?.hold)return;
     const palm=arms.sides.L.palm;
     if(!palm)return;
+    // The grip anchors follow the solved palms, including during pickup.
+    const right=arms.sides.R.palm;
+    root.worldToLocal(palm.getWorldPosition(activeReader.left.position));
+    if(right)root.worldToLocal(right.getWorldPosition(activeReader.right.position));
+    if(!carry)return;
     const wrist=root.worldToLocal(palm.getWorldPosition(restAt));
     const target=activeReader.readTargets?.[0];
     if(!target)return;
