@@ -406,7 +406,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    // The left hand leaves the beaker on the worktop while he is away at the sink.
    [[5.2,31.8,beaker,[3,7,0]],[37,47.5,beaker,[3,7,0]]],
    [[.05,6.2,fruit,[0,1,0]],[6.2,9.3,knife,[0,0,0]],[9.3,14.5,fruit,[0,1,0]],[14,19.2,milk,[0,7,0]],[18,40.2,blender,[0,0,0]],
-    [42.2,52,glass,[2.8,5,0]]]
+    [43.6,52,glass,[2.8,5,0]]]
   ];
   const handQ=[],strength=[],held=[];
   for(let side=0;side<2;side++){
