@@ -59,6 +59,15 @@ const tilt=t=>1.85*POUR.reduce((n,[a,b])=>n+ease((t-a+.2)/.6)*ease((b+.2-t)/.6),
 const TAKE=[35.2,36.4],LIFT=[36.7,MEAL_SECONDS-.2];
 const grasped=dish=>[dish[0],1.5,dish[2]-HAND.back-1.5];
 
+// Up from the counter into the walking hold: each dish comes back toward him first, clear of the
+// grinder and the cone, and the left one gives way to the right.
+const VIA=[[[-16,20],[-14,22]],[[-4,20],[6,20]]];
+export function liftPath(at,side,k){
+  const u=1-k,[p,q]=VIA[side],end=CARRY[side];
+  const on=n=>u*u*u*at[n]+3*u*u*k*p[n]+3*u*k*k*q[n]+k*k*k*end[n];
+  return [on(0),on(1),at[2]+(end[2]-at[2])*ease(k*1.7)];
+}
+
 /** Everything at one moment; `stow` is the time since he was told to stop. */
 export function mealPlan(t,stow=null){
   const clock=Math.min(MEAL_SECONDS,Math.max(0,t));
@@ -229,7 +238,7 @@ export function createDogMeal(T,{base,left,right,root}){
       // Then both hands to the dishes, and up with them into the walking hold.
       const d=inBase(pose,[i?B[0]:A[0],0,i?B[2]:A[2]]);
       const at=[d[0],-d[2]-HAND.back,d[1]-1];
-      const goal=lerp(at,CARRY[i],plan.lift);
+      const goal=liftPath(at,i,plan.lift);
       points[i]=lerp(points[i],goal,plan.take);
       points[i][2]+=7*Math.sin(Math.PI*plan.take)*(1-plan.lift);
     }
@@ -273,7 +282,9 @@ export function createDogMeal(T,{base,left,right,root}){
         to.z-=HAND.back;to.y+=HAND.under;
         const k=plan.lift>0?1:ease((plan.take-.9)/.1);
         pair[d].position.lerp(to,k*Math.min(1,plan.take));
-        turn.identity();pair[d].quaternion.slerp(turn,plan.lift);
+        // A dish looks the same turned half round: take the short way to straight ahead.
+        turn.setFromAxisAngle(axis,Math.cos(pose.yaw+(pose.anchor.angle||0))<0?Math.PI:0);
+        pair[d].quaternion.slerp(turn,plan.lift);
       }
       return pair[d].position.clone().sub(from);
     });
