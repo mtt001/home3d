@@ -8,7 +8,7 @@ import { installVoice, setClock } from './jrt_voice.js';
 const read = f => readFileSync(new URL(f, import.meta.url), 'utf8');
 
 test('every sound has one number and keeps it', () => {
-  assert.deepEqual(SECTIONS.map(s => s[0]), ['主人與家裡', '天氣', '運動', '狗狗瑪吉', '狗狗莎拉', '散步', '跨年', '廚房']);
+  assert.deepEqual(SECTIONS.map(s => s[0]), ['主人與家裡', '天氣', '運動', '狗狗瑪吉', '狗狗莎拉', '散步', '跨年', '廚房', '玩球']);
   assert.equal(SOUNDS.find(s=>s.n==='43').key, 'd0:dog_voices.mp3@0.74');
   assert.equal(SOUNDS.find(s=>s.n==='60').key, 'd1:dog_voices.mp3@0.74');
   assert.equal(new Set(SOUNDS.map(s => s.key)).size, SOUNDS.length);
@@ -17,7 +17,7 @@ test('every sound has one number and keeps it', () => {
   const at = key => SOUNDS.find(s => s.key === key).n;
   assert.deepEqual(['phone', 'foot-wood', 'thunder', 'jog', 'd0:a-single-01.mp3', 'd1:sara-single.mp3', 'street', 'fw-boom'].map(at),
     ['01', '03', '09', '10', '11', '55', '72', '80']);
-  assert.equal(SOUNDS.length, 81);
+  assert.equal(SOUNDS.length, 82);
   for (const s of SOUNDS) assert.ok(s.name && s.when, s.key);
 });
 
@@ -28,7 +28,7 @@ test('every recording is listed', () => {
 
 // A new source of sound must be listed in sound_menu.js, logged, and then counted here.
 test('every place that makes a sound is known, and tells the log', () => {
-  const known = { 'juice_audio.js': 2, 'dog_bath.js': 1, 'fpv_footprints.js': 1, 'jog_beat.js': 1, 'jrt_voice.js': 1, 'life_house_fx.js': 2,
+  const known = { 'ball_squeak_audio.js': 1, 'juice_audio.js': 2, 'dog_bath.js': 1, 'fpv_footprints.js': 1, 'jog_beat.js': 1, 'jrt_voice.js': 1, 'life_house_fx.js': 2,
     'new_year_show.js': 2, 'room_rain_audio.js': 2, 'world/journey_audio.js': 3, 'voice_tour.js': 1, 'companion.js': 1 };
   const found = {};
   const files = readdirSync(new URL('./', import.meta.url), { recursive: true })
