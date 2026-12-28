@@ -50,3 +50,21 @@ test('a moving shoulder still limits the drawn wrist',{skip},async()=>{
  root.position.x=14;limit(1/60);
  assert.ok(palm.getWorldPosition(new T.Vector3()).distanceTo(last)<=7.1);
 });
+
+test('a returning window arm reports when it has reached rest',{skip},async()=>{
+ const T=await import(pathToFileURL(process.env.HOME3D_THREE_MODULE).href);
+ const root=new T.Group(),upper=new T.Bone(),lower=new T.Bone(),palm=new T.Bone();
+ upper.name='UpperArmL';lower.name='LowerArmL';palm.name='PalmL';
+ root.add(upper);upper.add(lower);lower.add(palm);
+ lower.position.y=30;palm.position.y=25;upper.rotation.z=1.2;
+ root.updateMatrixWorld(true);
+ const limit=createArmContinuity(root);
+ let returning=true;
+ for(let i=0;i<24;i++){
+  upper.rotation.z=0;
+  const limited=limit(1/60,false);
+  if(i===0)assert.equal(limited,true);
+  returning=limited;
+ }
+ assert.equal(returning,false);
+});

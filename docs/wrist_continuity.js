@@ -89,7 +89,8 @@ export function createWristContinuity(root) {
       for(const p of palms){p.bone.getWorldPosition(p.point);max=Math.max(max,p.point.distanceTo(p.last));}
       return max;
     };
-    if(distance()>limit){
+    const limited=distance()>limit;
+    if(limited){
       let lo=0,hi=1;
       for(let i=0;i<8;i++){
         const k=(lo+hi)/2;
@@ -118,5 +119,6 @@ export function createWristContinuity(root) {
     for(const h of bones)h.previous.copy(h.bone.quaternion);
     for(const p of palms)p.bone.getWorldPosition(p.last);
     root.updateMatrixWorld(true);
+    return limited;
   };
 }

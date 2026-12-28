@@ -1510,6 +1510,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(playActor?.gesture?.carrying&&!life.active){
         if(carryRoot!==avatar.root){carryRoot=avatar.root;carryLimit=createWristContinuity(carryRoot);}
       }else{carryRoot=null;carryLimit=null;}
+      if(!life.active&&!rising&&!seated){
+        playActor?.gesture?.prepareArms?.();
+        returningArms?.prepareArms?.();
+      }
       avatarState = avatar.update({freeWalk:!guide.isGuiding&&!autoNavigate,automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:ownerTurn&&!playActor?.gesture?.bend?null:playActor?.gesture?.smoothArms&&(playActor.gesture.reaches.length||playActor.gesture.lean)?playActor.gesture:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:seatSearch?{x:seatSearch.item.x-cx,y:seatSearch.item.h||46,z:seatSearch.item.y-cy}:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
       if(!seated)playActor?.gesture?.groundTurn?.();
       carryLimit?.(dt,walking);
@@ -1520,9 +1524,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         // preparation. Never retain a window reach across that handoff.
         if(life.active||playActor||walking||rising||seated||events.isCrouched())returningArms=null;
         else {
-          returningArms.smoothArms(dt,false);
+          const stillReturning=returningArms.smoothArms(dt,false);
           armReturn-=dt;
-          if(armReturn<=0)returningArms=null;
+          if(armReturn<=0&&!stillReturning)returningArms=null;
         }
       }
       const safePoint = furnitureSeated && events.seatSafePoint();

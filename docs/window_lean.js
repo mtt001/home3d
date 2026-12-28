@@ -367,11 +367,14 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   // Limit the drawn arm rotations during the window task so the hands follow
   // that change over several frames.
   let armRoot=null,limitArms=null;
-  gesture.smoothArms=(dt,walking)=>{
+  gesture.prepareArms=()=>{
     const root=fpv.avatarRoot;
     if(!root)return;
     if(root!==armRoot){armRoot=root;limitArms=createArmContinuity(root);}
-    limitArms(dt,walking);
+  };
+  gesture.smoothArms=(dt,walking)=>{
+    gesture.prepareArms();
+    return limitArms?.(dt,walking);
   };
   // 一起看窗外: the dogs come to his feet; he stands rather than leans, and the camera stays outside his head.
   const beside = createWindowTogether({T, g, brain: () => getBrain?.(), groups, cx, cy});
