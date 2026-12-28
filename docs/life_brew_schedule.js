@@ -51,7 +51,7 @@ export const JUICE_POUR = 14;
 // While he is at the sink, or not yet at the beaker, the left arm has nothing to hold.
 export function juiceAway(t) {
   const ease = x => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
-  return Math.max(ease((6.2 - t) / 1.4), ease((t - 30.4) / 1.4) * ease((38.4 - t) / 1.5), ease((t - 45.8) / 1.6));
+  return Math.max(ease((6.2 - t) / 1.4), ease((t - 30.4) / 1.4) * ease((38.4 - t) / 1.5), ease((t - 44.9) / 1.2));
 }
 export function juiceStep(life) {
   if (life?.id !== 'juice') return 0;
