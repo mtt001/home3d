@@ -170,6 +170,6 @@ test('rig: drinking the brewed mug touches nothing, and stopping at any time nev
    return peak;
   }
   assert.deepEqual(Object.fromEntries(Object.entries(drinkDepth()).filter(([,p])=>p.d>1)),{},'deeper than 1 cm while drinking');
-  for(const [id,stops] of [['brew',[.3,1,2.9,5,7.3,10,13.2,16,18.2,21,24,27.5,30.1,33,36.7,39,41.5,43,44]],['coffee',[.3,1.6,2.4,2.75,3.5,5,6.2,9,12.75,15]]])
+  for(const [id,stops] of [['brew',[.3,1,2.9,5,7.3,10,12.5,13.2,16,18.2,21,24,27.5,30.1,33,36.7,39,41.5,43,44]],['coffee',[.3,1.6,2.4,2.75,3.5,5,6.2,9,12.75,15]]])
     for(const stop of stops){const p=release(id,stop);assert.ok(p.d<=2.5,id+' stopped at '+stop+' '+JSON.stringify(p));}
 });

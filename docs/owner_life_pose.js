@@ -503,7 +503,7 @@ export function lifeRig(T,root,arms,model){
       const joints=(id==='brew'||id==='juice')&&[arms.sides[side].arm.parent,arms.sides[side].arm,arms.sides[side].fore,arms.sides[side].palm];
       // Once the lid is down, release the left arm over the whole fade.
       // Near idle the wrist solver can choose the opposite elbow swivel.
-      const release=id==='brew'&&!i&&pose.stow!=null&&t<19?.8:brewEase;
+      const release=id==='brew'&&!i&&pose.stow!=null&&t>=11.9&&t<12.9?.8:brewEase;
       const idle=joints&&brewLeaving&&weight<release&&releasePose[i];
       if(idle)for(let n=0;n<4;n++)idle[n].copy(joints[n].quaternion);
       const brewing=id==='brew'||id==='juice'||counter&&pose.fromBrew;
