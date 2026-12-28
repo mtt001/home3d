@@ -419,7 +419,7 @@ export function createProps(T,scene,cx,cy){
   const rail=new T.Group();rail.position.set(HOOKS.x-cx,0,HOOKS.y-cy);root.add(rail);
   add(rail,new T.BoxGeometry(2,5,46),wood,0,112,0);
   for(const z of [-16,16])add(rail,new T.CylinderGeometry(.9,.9,6,8),dark,-3,111,z).rotation.z=Math.PI/2;
-  const hung=new T.Group();rail.add(hung);
+  const hung=new T.Group();hung.name='dog-care-hung-leads';rail.add(hung);
   // A lead looped over its peg, a metal swivel clip, and the harness hanging from it.
   const loop=(m,pts,radius,x)=>add(hung,new T.TubeGeometry(new T.CatmullRomCurve3(
     pts.map(([py,pz,px=0])=>new T.Vector3(x+px,py,pz)),true),48,radius,5,true),m);
@@ -515,6 +515,12 @@ export function createProps(T,scene,cx,cy){
 
 const SEEN='home3d-last-seen',AWAY=4*3600e3;   // this long away and coming back is coming home
 
+export function restoreRailOnStop(props,care,target=globalThis){
+  const restore=()=>{if(!care.active)props.hang(true);};
+  target.addEventListener?.('home3d:walk-stopped',restore);
+  return ()=>target.removeEventListener?.('home3d:walk-stopped',restore);
+}
+
 export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,door,cameHome,elsewhere,items,clock=()=>new Date()}){
   const props=createProps(T,scene,cx,cy);
   const resume=()=>{
@@ -523,6 +529,8 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
   };
   const care=createCare({T,fpv,brain,groups,cx,cy,resume,door,stopPlay:()=>play?.game?.stop(),
     busy:()=>!!play?.game?.phase||!!fpv.ownerActivity,hour:()=>wash.hour()},props);
+  // A stopped walk restores the room before the next render tick.
+  restoreRailOnStop(props,care);
   const wash=installBath({T,host,scene,groups,cx,cy,fpv,play,brain});
   const hold=installCarry({T,host,groups,cx,cy,fpv,play,brain,items,free:p=>{const q=brain()?.playPoint(p);return !!q&&Math.hypot(q.x-p.x,q.y-p.y)<22;}});
   // One thing at a time, and the page asks only whether any care is going on.

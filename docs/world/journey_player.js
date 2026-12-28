@@ -288,6 +288,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     contact?.dispose();contact=null;
     avoidDebug?.dispose();avoidDebug=null;avoid=null;indoor=null;
     document.body.classList.remove('journey-active');
+    // Restore the indoor rail before the first frame after a stop or return.
+    globalThis.dispatchEvent?.(new Event('home3d:walk-stopped'));
     if(stageHome){stageHome.replaceWith(stage);stageHome=null;}
     dispatchEvent(new Event('resize'));
     labels.forEach((s,i)=>{s.visible=labelVisibility?.[i]??s.visible;});
