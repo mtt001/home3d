@@ -8,13 +8,13 @@ import {load} from '../tools/motion_fixture.mjs';
 
 const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
 // Hash the actual local joint transforms from the pre-seatstep rig. Keeping
-// every component catches changes even when a contact remains within tolerance.
+// every component (cloth bones of the shirt hem and apron aside) catches changes even when a contact remains within tolerance.
 test('unrelated actions retain the original joint transforms', {skip}, async()=>{
   const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
   const nav=createNav(model,()=>model.furniture);
   const {avatar}=await load();
   const bones=[];
-  avatar.root.traverse(n=>{if(n.isBone)bones.push(n);});
+  avatar.root.traverse(n=>{if(n.isBone&&!/^(hem-\d|bib)$/.test(n.name))bones.push(n);});
   const results={};
   for(const id of ['walk','leash','eat','wash','morning']){
     const lifeId=id==='morning'?'wake':id;

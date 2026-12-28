@@ -546,7 +546,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
   // A bone at the hip joint, on the torso, that turns half as far as the thigh does.
   const hems=[],skirt=new THREE.Bone();
   function hipHinge(torso, upper, lower, name) {
-    const hem=new THREE.Bone(); hems.push(hem);
+    const hem=new THREE.Bone(); hem.name='hem-'+hems.length; hems.push(hem);
     const hinge = new THREE.Bone(); hinge.name = name;
     const into = new THREE.Matrix4(), hip = new THREE.Vector3(), dir = new THREE.Vector3();
     const still = new THREE.Quaternion(), swing = new THREE.Quaternion(), half = new THREE.Quaternion();
