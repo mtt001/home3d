@@ -30,7 +30,7 @@ import {grasp} from './life_transition.js';
 import {isDaily,dailyRig} from './life_daily.js';
 import {nightProps,recliner} from './life_night.js';
 import {kitchen} from './life_kitchen.js';
-import {targets,extendedLife,pulse,stir} from './life_story.js';
+import {targets,extendedLife,pulse,stir,smooth} from './life_story.js';
 import {expressive} from './motion_dynamics.js';
 // Raise the arms on an arc around the shoulders, so they stay long from wide to overhead.
 // A straight line between those two wrist points folded the elbows into a goalpost.
@@ -593,7 +593,7 @@ export function lifeRig(T,root,arms,model){
       }
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
-      if(prop.hold)arms.grip(side,weight*(prop.book ? .025+(i?.64*(page?.touch??0):0) : i?.025+.64*(1-Math.min(1,prop.hold.touch)): .64));
+      if(prop.hold)arms.grip(side,weight*(prop.book ? .025+(i?.64*(page?.touch??0):0) : i?.025+.64*(1-smooth((prop.hold.touch-.65)/.35)): .64));
       else if(keys)keys.tap(arms,side,i,weight);
       else if(id==='tv'&&!remote)arms.grip(side,0,2.5,0,0,weight);
       else if(remote)arms.grip(side,weight*(i?.85:.14)*(contact?.grip??1)*(1-(i&&pose.remoteReturn==null?0:remote.restK||0)),2.5,0,0,weight*(i&&pose.remoteReturn==null?0:remote.restK||0));

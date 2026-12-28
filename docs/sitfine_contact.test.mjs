@@ -49,7 +49,7 @@ test('tablet hand travels around the edge without crossing the plate at 30 Hz', 
   const {avatar,THREE:T,bone}=await load(), v=()=>new T.Vector3();
   const names=['palmr','lowerarmr',...Array.from({length:4},(_,f)=>['a','b','c'].map(s=>'fseg-r-'+f+'-'+s)).flat()];
   const last=new Map();
-  let thumb;
+  let thumb, maxTip=0, maxAt;
   avatar.root.getObjectByName('PalmR').traverse(n=>{if(n.userData.handTip)thumb=n;});
   for(let i=0;i<=1200;i++){
     update(avatar,'pad',i/30);
@@ -68,6 +68,9 @@ test('tablet hand travels around the edge without crossing the plate at 30 Hz', 
       const world=name==='thumb-tip' ? thumb.localToWorld(v().fromArray(thumb.userData.handTip))
         : bone(name).getWorldPosition(v());
       const p=frame.worldToLocal(world), old=last.get(name);
+      const outside=Math.hypot(Math.max(0,Math.abs(p.x)-14),Math.max(0,Math.abs(p.y)-10.75));
+      if(name==='palmr')assert.ok(outside<=8,'palm outside plate '+outside+' at '+i);
+      if(/^fseg-r-\d-c$/.test(name)&&outside>maxTip){maxTip=outside;maxAt=[name,i,p.toArray()];}
       if(old && (p.z-.4)*(old.z-.4)<0){
         const hit=old.clone().lerp(p,(.4-old.z)/(p.z-old.z));
         assert.ok(Math.abs(hit.x)>=14 || Math.abs(hit.y)>=10.75,
@@ -77,5 +80,6 @@ test('tablet hand travels around the edge without crossing the plate at 30 Hz', 
       last.set(name,p.clone());
     }
   }
-
+  console.log({maxTip,maxAt});
+  assert.ok(maxTip<=4, 'fingertip outside plate ' + maxTip);
 });
