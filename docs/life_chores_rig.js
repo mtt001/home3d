@@ -7,7 +7,7 @@ const ramp = (t, a, b) => smooth((t - a) / (b - a));
 
 /** A padded piece of cloth: two faces joined round the edge, thin there and full inside.
  *  `at(u, v, p)` gives the middle surface and half thickness as [x, y, z, half]. */
-function sheet(out, nx, ny, at, flat = false, tone = null) {
+export function sheet(out, nx, ny, at, flat = false, tone = null) {
   const front = [], back = [], p = [0, 0, 0, 0];
   let shade = 1;
   const push = (side) => {
@@ -33,6 +33,13 @@ function sheet(out, nx, ny, at, flat = false, tone = null) {
       out.index.push(front[a], front[d], front[b], front[b], front[d], front[c]);
       out.index.push(back[a], back[b], back[d], back[b], back[c], back[d]);
     }
+  }
+  if(tone!==null){
+    // Join the two faces at the hem and seams. Leaving these edges open
+    // exposes the opposite face when the garment wraps around the arm.
+    const join=(a,b)=>out.index.push(front[a],front[b],back[b],front[a],back[b],back[a]);
+    for(let i=0;i<nx;i++){join(i,i+1);join(ny*(nx+1)+i+1,ny*(nx+1)+i);}
+    for(let j=0;j<ny;j++){join((j+1)*(nx+1),j*(nx+1));join(j*(nx+1)+nx,(j+1)*(nx+1)+nx);}
   }
   return { front, back };
 }
@@ -105,32 +112,28 @@ const GARMENTS = [
     p[0] = (u - 0.5) * 28; p[1] = -8 - 46 * v; p[2] = folds(u, v, 13); p[3] = 0.55;
   }, 1]] },
   { color: 0xa9705e, width: 34, length: 46, panels: [
-    [14, 12, (u, v, p) => {
-      const neck = 5 * Math.max(0, 1 - Math.abs(u - 0.5) / 0.2) * Math.max(0, 1 - v * 7);
-      p[0] = (u - 0.5) * (25 + 1.5 * v); p[1] = -8.5 - neck - 4 * Math.abs(u - 0.5) * Math.max(0, 1 - 3 * v) - 42 * v;
-      p[2] = folds(u, v, 10, 1); p[3] = 0.5;
+    // One continuous outline through the shoulders, cuffs and body. Separate
+    // overlapping sleeve tips cut through the body when it bends over an arm.
+    [20, 28, (u, v, p) => {
+      const shoulder = smooth(v / .10);
+      const cuff = Math.max(0, Math.min(1, (v - .57) / .075));
+      const width = 10.5 + 8.3 * shoulder * (1 - cuff) + 2 * cuff + .75 * v;
+      const neck = 2.5 * (1-smooth(Math.abs(u - .5) / .2)) * Math.max(0, 1 - v * 7);
+      p[0] = (u - .5) * 2 * width;
+      p[1] = -8.5 - 42 * v - neck - 3 * Math.abs(u - .5) * Math.max(0, 1 - 3 * v);
+      p[2] = folds(u, v, 10, 1); p[3] = .5;
     }, 1],
-    // Sleeves straight down beside the body, a finger's width apart from it.
-    ...[-1, 1].map((s) => [4, 9, (u, v, p) => {
-      p[0] = s * (15.8 + 1.2 * v) + (u - 0.5) * (6.4 - 1.4 * v); p[1] = -10.5 - 25 * v - 1.5 * s * (u - 0.5) * (1 - v);
-      p[2] = folds(u, v, 3, s) - 0.3; p[3] = 0.5;
-    }, 0.93]),
-    // The collar: two turned-down points, lighter than the cloth.
-    ...[-1, 1].map((s) => [3, 2, (u, v, p) => {
-      p[0] = s * (1 + 6 * u); p[1] = -10.5 - 3.5 * (1 - u) - (4.2 - 2.6 * u) * v;
-      p[2] = 1.25 + folds(0.5, 0, 10, 1); p[3] = 0.25;
-    }, 1.28]),
   ] },
   { color: 0x525d6e, width: 24, length: 56, panels: [
-    [10, 2, (u, v, p) => { p[0] = (u - 0.5) * 23; p[1] = -8.5 - 5 * v; p[2] = 0; p[3] = 0.8; }, 0.82],
-    [10, 3, (u, v, p) => {
-      p[0] = (u - 0.5) * (23 + v); p[1] = -13.5 - 6.5 * v * (1 - 0.6 * Math.max(0, 1 - Math.abs(u - 0.5) / 0.12));
-      p[2] = folds(u, v, 6) * 0.4; p[3] = 0.55;
+    // A continuous waistband and two legs, with the inseam cut into the
+    // outline. Overlapping leg panels otherwise leave loose tips at the fold.
+    [24, 24, (u, v, p) => {
+      const inseam = 36 * (1-smooth(Math.abs(u-.5)/.14));
+      p[0] = (u-.5) * (23+v);
+      p[1] = -8.5 - (47.5-inseam)*v;
+      p[2] = folds(u,v,8) + .25*Math.sin(v*9+u*4);
+      p[3] = .55;
     }, 1],
-    ...[-1, 1].map((s) => [6, 14, (u, v, p) => {
-      p[0] = s * (6.3 + 1.9 * v) + (u - 0.5) * (10.4 - 2.6 * v); p[1] = -18 - 38 * v;
-      p[2] = folds(u, v, 4, s) + 0.25 * Math.sin(v * 9 + s); p[3] = 0.55;
-    }, 1]),
   ] },
 ];
 // The hanger: a hook, two shoulders and the bar, one bent wire.

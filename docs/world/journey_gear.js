@@ -5,7 +5,7 @@
 const clamp=t=>Math.max(0,Math.min(1,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
 const names=['pack','cap'],acts={packOn:'pack',capOn:'cap',capOff:'cap',packOff:'pack'};
 // The west face of the real 4C wall is x=945.2. The tips clear the leash rail.
-export const GEAR_HOOKS={pack:[928,158,455],cap:[928,174,550]};
+export const GEAR_HOOKS={pack:[923,158,455],cap:[928,174,550]};
 function phase(segments,s,name){
   const act=segments[s.segment]?.gear;
   if(acts[act]===name){
@@ -29,6 +29,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
   const fingertip=V(0,.28,-.005);
   const torsoBox=new T.Box3(),rootPos=V(),torsoCenter=V(),torsoSize=V(),sv=V(),iq=Q(),itemInv=Q();
   const restDelta=V(),wornDelta=V(),delta=V(),temp=V();
+  const gripTri=new T.Triangle(),gripA=V(),gripB=V(),gripC=V();
   let torsoPart=null,cloth=null;
   function pushOutside(out,p,rx,ry,rz){
     const d=Math.sqrt(Math.sqrt((p.x/rx)**4+(p.y/ry)**4+(p.z/rz)**4));
@@ -56,8 +57,11 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     // endpoint corrections so the real hook and worn attachments stay fixed.
     for(const s of item.source.geometry.userData.straps??[]){
       if(s.steps===12){
-        const rot=Q().setFromAxisAngle(V(0,1,0),-Math.sign(item.base[3*s.start])*1.08*Math.PI*Math.pow(Math.max(0,Math.sin(Math.PI*u)),.75));
+        // Swing each loop around the shoulder while keeping its length.
+        const direction=-Math.sign(item.base[3*s.start]);
         for(let i=s.start;i<s.start+4*(s.steps+1);i++){
+          const along=Math.floor((i-s.start)/4)/s.steps;
+          const rot=spin.setFromAxisAngle(face.set(0,1,0),direction*(1.08+.04*Math.min(1,4*Math.sin(Math.PI*along)))*Math.PI*Math.pow(Math.max(0,Math.sin(Math.PI*u)),.75));
           sv.fromArray(item.base,3*i).lerp(temp.fromArray(item.live,3*i),u).applyQuaternion(rot);
           pos.setXYZ(i,sv.x,sv.y,sv.z);
         }
@@ -146,29 +150,28 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       pos.setXYZ(i,v.x,v.y,v.z);
     }
     // Choose a bearing vertex on the actual rotated mesh.
-    item.restQ=Q().setFromAxisAngle(V(0,1,0),Math.PI/2);
+    item.restQ=Q().setFromAxisAngle(V(0,1,0),name==='pack'?-Math.PI/2:Math.PI/2);
     if(name==='cap'){
       // Map the cap's crown toward the room and its brim down. The base
       // vertices were sampled in root space, so undo that basis first.
       const basis=new T.Matrix4().makeBasis(V(0,0,1),V(-1,0,0),V(0,-1,0));
-      item.restQ.setFromRotationMatrix(basis).multiply(item.capBasis);
+      item.restQ.setFromRotationMatrix(basis).multiply(item.capBasis)
+        .premultiply(Q().setFromAxisAngle(V(0,0,1),-Math.PI/5));
     }
-    const anchor=V(),baseQ=item.restQ.clone(),rot=Q();let score=-Infinity;
-    // Tilt the hanging pack toward the room until its body clears the wall.
-    for(let angle=0;angle<=75;angle+=5){
-      item.restQ.copy(baseQ).premultiply(rot.setFromAxisAngle(V(0,0,1),-angle*Math.PI/180));
-      score=-Infinity;
-      for(let i=0;i<pos.count;i++){
-        v.fromArray(item.base,3*i).applyQuaternion(item.restQ);
-        const rank=name==='pack'?v.y+.15*v.x:v.y+.8*v.x-.1*Math.abs(v.z);
-        if(rank>score){score=rank;anchor.copy(v);item.anchorIndex=i;}
-      }
-      let maxX=-Infinity;
-      for(let i=0;i<pos.count;i++)maxX=Math.max(maxX,v.fromArray(item.base,3*i).applyQuaternion(item.restQ).x);
-      if(GEAR_HOOKS[name][0]+maxX-anchor.x<=942)break;
-      if(name==='cap')break;
+    const anchor=V();let score=-Infinity;
+    // The pack hangs vertically, with its back toward the wall.
+    for(let i=0;i<pos.count;i++){
+      v.fromArray(item.base,3*i).applyQuaternion(item.restQ);
+      const rank=name==='pack'?v.y+.6*v.x:v.y+.8*v.x-.1*Math.abs(v.z);
+      if(rank>score){score=rank;anchor.copy(v);item.anchorIndex=i;}
     }
     item.restP=at(GEAR_HOOKS[name]).sub(anchor);
+    // Keep the back clear of the wall while the handle bears on the hook.
+    if(name==='pack'){
+      let far=-Infinity;
+      for(let i=0;i<pos.count;i++)far=Math.max(far,v.fromArray(item.base,3*i).applyQuaternion(item.restQ).x);
+      item.restP.x=Math.min(item.restP.x,945.2-cx-far);
+    }
     if(name==='pack'){
       // Leave the bearing point to the hook. Grasp the adjacent part of
       // the handle from the room side.
@@ -177,6 +180,39 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       for(let i=0;i<pos.count;i++){
         const d=v.fromArray(item.base,3*i).applyQuaternion(item.restQ).distanceToSquared(gripAt);
         if(d<best){best=d;item.index=i;}
+      }
+      // The worn grip is on the same point of the handle as before the
+      // hanging pack was turned. Keep that point for the approach from his back.
+      const wornQ=Q(),oldAnchor=V(),oldBase=Q().setFromAxisAngle(V(0,1,0),Math.PI/2),turn=Q();
+      for(let angle=0;angle<=75;angle+=5){
+        wornQ.copy(oldBase).premultiply(turn.setFromAxisAngle(V(0,0,1),-angle*Math.PI/180));
+        let rank=-Infinity,far=-Infinity;
+        for(let i=0;i<pos.count;i++){
+          v.fromArray(item.base,3*i).applyQuaternion(wornQ);far=Math.max(far,v.x);
+          if(v.y+.15*v.x>rank){rank=v.y+.15*v.x;oldAnchor.copy(v);}
+        }
+        if(928+far-oldAnchor.x<=942)break;
+      }
+      oldAnchor.x-=7;oldAnchor.z+=5;best=Infinity;
+      for(let i=0;i<pos.count;i++){
+        const d=v.fromArray(item.base,3*i).applyQuaternion(wornQ).distanceToSquared(oldAnchor);
+        if(d<best){best=d;item.wornIndex=i;}
+      }
+      // Follow the handle surface as the grasp moves to its worn position.
+      // A straight line between the two vertices can pass through the handle.
+      const tri=new T.Triangle(),p0=V(),p1=V(),p2=V(),near=V(),goal=V();
+      const ix=geo.index;
+      item.gripFaces=[];
+      for(let n=0;n<=32;n++){
+        goal.fromArray(item.base,3*item.index).lerp(p0.fromArray(item.base,3*item.wornIndex),n/32);
+        let d=Infinity,faceIndex=0;
+        for(let k=0;k<ix.count;k+=3){
+          const a=ix.getX(k),b=ix.getX(k+1),c=ix.getX(k+2);
+          tri.set(p0.fromArray(item.base,3*a),p1.fromArray(item.base,3*b),p2.fromArray(item.base,3*c)).closestPointToPoint(goal,near);
+          const distance=near.distanceToSquared(goal);
+          if(distance<d){d=distance;faceIndex=k;}
+        }
+        item.gripFaces.push([ix.getX(faceIndex),ix.getX(faceIndex+1),ix.getX(faceIndex+2)]);
       }
     }
     geo.deleteAttribute('skinIndex');geo.deleteAttribute('skinWeight');
@@ -251,8 +287,25 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     // Contact on the side of the cap or the pack's top handle.
     const i=item.index;
     item.grip.fromBufferAttribute(pos,i).applyQuaternion(item.q).add(item.p);
+    if(name==='pack'&&u>.8){
+      const t=smooth((u-.8)/.2),ids=item.gripFaces[Math.round(t*32)];
+      local.fromBufferAttribute(pos,item.index).lerp(gripA.fromBufferAttribute(pos,item.wornIndex),t);
+      gripTri.set(gripA.fromBufferAttribute(pos,ids[0]),gripB.fromBufferAttribute(pos,ids[1]),gripC.fromBufferAttribute(pos,ids[2]))
+        .closestPointToPoint(local,item.grip);
+      item.grip.applyQuaternion(item.q).add(item.p);
+    }
   }
   return {
+    home(){
+      for(const name of names){
+        const item=build(name);if(!item)continue;
+        place(name,item,0,null,null);
+        item.source.visible=false;item.mesh.visible=true;
+        item.mesh.position.copy(item.p);item.mesh.quaternion.copy(item.q);
+      }
+      if(Object.keys(items).length)mountHooks();
+      if(hooks)hooks.visible=true;
+    },
     pose(segments,s,owner,snap=false){
       const act=segments[s.segment]?.gear;
       const next=segments[s.segment+1]?.gear;
