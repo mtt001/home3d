@@ -6,7 +6,7 @@ export const petHandWeight=age=>ramp((age-.45)/.7)*ramp((5.8-age)/.9);
 // [time, forward, up, his side]: directions from the middle of her skull. Each stroke ends in a short rest.
 const KEYS=[
   // Sweep from the brow to the neck in .75 s, pause, then lift for the return.
-  [1.15,.45,1,.12],[1.5,0,1,.12],[1.9,-.7,.75,.12],[2.15,-.85,.55,.12],
+  [1.15,.45,1,.12],[1.5,0,1,.12],[1.9,-.7,.75,.12],[2.18,-.7,.75,.12],
   [2.8,.45,1,.18],[3.05,.3,1,.18],[3.8,-.8,.65,.15],[4.2,-.85,.55,.15],
   [4.7,-.8,.65,.12],[5.35,-.8,.65,.12],
 ];

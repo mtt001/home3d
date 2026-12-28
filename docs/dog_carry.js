@@ -14,7 +14,7 @@ export const HOLD={high:2,reach:30,half:13,chest:10,stand:32,lick:6.5};
 // 'clear' cm ahead of his trunk, plus 'give' of every cm his head comes further forward than 'free'.
 export const LAP={ahead:12,up:-.4,turn:.12,back:[0,20,-3],side:[13,2,-12],clear:24,free:4,give:.7,settle:30};
 const TURNS=[0,.8,-.8,1.6,-1.6,2.4,-2.4,Math.PI];
-const KNEEL=1,RISE=1.2,LOWER=1.3,UP=.8,DROP=.57,FLOOR=15;
+const KNEEL=1.15,RISE=1.4,LOWER=1.3,UP=.9,DROP=.57,FLOOR=15;
 const ramp=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 const lerp=(a,b,k)=>a+(b-a)*k;
 const yawTo=(a,b)=>Math.atan2(b.x-a.x,a.y-b.y);   // fpv yaw: 0 faces -y
@@ -188,7 +188,7 @@ export function createCarry(ctx){
     lowerAsked=true;standAsked=false;stepped=false;
     if(['getdown','come','walk','face'].includes(phase))finish('cancel','取消了');
     else if(phase==='kneel'){from={k:gesture.bend};set('abort');}
-    else if(phase==='rise'){from={x:dog.x,z:dog.z,x0:dog.x,z0:dog.z,k:dog.k,u:Math.min(1,age/RISE)};set('lower');lowerAsked=false;}
+    else if(phase==='rise'){from={x:dog.x,z:dog.z,x0:dog.x,z0:dog.z,k:dog.k,pitch:dog.pitch,u:Math.min(1,age/RISE)};set('lower');lowerAsked=false;}
     return null;
   }
   function sit(){
@@ -334,12 +334,16 @@ export function createCarry(ctx){
       if(!fpv.seated&&!fpv.ownerSettling&&age>.8){set('held');lap=0;}
     }else if(phase==='lower'){
       // Run the same lift clock backwards from the actual point of interruption.
-      const u=Math.max(0,(from.u??1)-age/RISE);
+      // Ease out of the upward motion before the hand starts down.
+      const elapsed=age-.1*(1-Math.exp(-age/.1));
+      const speed=Math.min(1,.4+.6*(from.u??1));
+      const u=Math.max(0,(from.u??1)-elapsed*speed/RISE);
       const raised=ramp(u),progress=1-raised/Math.max(.0001,from.k??1);
       // Half lifted she is not in front of him yet: she gets there on the way down, not when he lets go.
       from.x=lerp(from.x0??front.x,front.x,progress);from.z=lerp(from.z0??front.y,front.y,progress);
       bend=1-raised;hands=1;k=raised;state='down';
-      dog.pitch=-.3*Math.sin(Math.PI*Math.max(0,Math.min(1,(.75-u)/.75)));
+      const pitch=-.3*Math.sin(Math.PI*Math.max(0,Math.min(1,(.75-u)/.75)));
+      dog.pitch=lerp(from.pitch??0,pitch,ramp(age/.3));
       if(u<=0){dog.y=0;dog.pitch=0;dog.x=front.x;dog.z=front.y;set('release');}
     }else if(phase==='release'){
       bend=1-ramp(age/UP);hands=1-ramp(age/(UP*.6));
