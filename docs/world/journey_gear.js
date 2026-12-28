@@ -5,7 +5,7 @@
 const clamp=t=>Math.max(0,Math.min(1,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
 const names=['pack','cap'],acts={packOn:'pack',capOn:'cap',capOff:'cap',packOff:'pack'};
 // The west face of the real 4C wall is x=945.2. The tips clear the leash rail.
-export const GEAR_HOOKS={pack:[928,158,455],cap:[928,174,550]};
+export const GEAR_HOOKS={pack:[923,158,455],cap:[928,174,550]};
 function phase(segments,s,name){
   const act=segments[s.segment]?.gear;
   if(acts[act]===name){
@@ -151,24 +151,23 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       // Map the cap's crown toward the room and its brim down. The base
       // vertices were sampled in root space, so undo that basis first.
       const basis=new T.Matrix4().makeBasis(V(0,0,1),V(-1,0,0),V(0,-1,0));
-      item.restQ.setFromRotationMatrix(basis).multiply(item.capBasis);
+      item.restQ.setFromRotationMatrix(basis).multiply(item.capBasis)
+        .premultiply(Q().setFromAxisAngle(V(0,0,1),-Math.PI/5));
     }
-    const anchor=V(),baseQ=item.restQ.clone(),rot=Q();let score=-Infinity;
-    // Tilt the hanging pack toward the room until its body clears the wall.
-    for(let angle=0;angle<=75;angle+=5){
-      item.restQ.copy(baseQ).premultiply(rot.setFromAxisAngle(V(0,0,1),-angle*Math.PI/180));
-      score=-Infinity;
-      for(let i=0;i<pos.count;i++){
-        v.fromArray(item.base,3*i).applyQuaternion(item.restQ);
-        const rank=name==='pack'?v.y+.15*v.x:v.y+.8*v.x-.1*Math.abs(v.z);
-        if(rank>score){score=rank;anchor.copy(v);item.anchorIndex=i;}
-      }
-      let maxX=-Infinity;
-      for(let i=0;i<pos.count;i++)maxX=Math.max(maxX,v.fromArray(item.base,3*i).applyQuaternion(item.restQ).x);
-      if(GEAR_HOOKS[name][0]+maxX-anchor.x<=942)break;
-      if(name==='cap')break;
+    const anchor=V();let score=-Infinity;
+    // The pack hangs vertically, with its back toward the wall.
+    for(let i=0;i<pos.count;i++){
+      v.fromArray(item.base,3*i).applyQuaternion(item.restQ);
+      const rank=name==='pack'?v.y+.6*v.x:v.y+.8*v.x-.1*Math.abs(v.z);
+      if(rank>score){score=rank;anchor.copy(v);item.anchorIndex=i;}
     }
     item.restP=at(GEAR_HOOKS[name]).sub(anchor);
+    // Keep the back clear of the wall while the handle bears on the hook.
+    if(name==='pack'){
+      let far=-Infinity;
+      for(let i=0;i<pos.count;i++)far=Math.max(far,v.fromArray(item.base,3*i).applyQuaternion(item.restQ).x);
+      item.restP.x=Math.min(item.restP.x,945.2-cx-far);
+    }
     if(name==='pack'){
       // Leave the bearing point to the hook. Grasp the adjacent part of
       // the handle from the room side.
