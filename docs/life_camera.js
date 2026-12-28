@@ -354,6 +354,23 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
   let fetchSolids=[];
   function fetchSpace(){fetchSolids=boxes();}
   function fetchVisible(x,y,z,tx,tz){return !between(x,y,z,tx,tz);}
+  function fetchClearance(x,y,z){
+    let d=Infinity;
+    // Signed distance lets a lens already inside a slab move out of it.
+    for(const s of between.slabs||[]){
+      const a=x+(between.originX||0)-s.x,b=z+(between.originZ||0)-s.y;
+      const n=s.dx*s.dx+s.dy*s.dy;if(!n)continue;
+      const t=Math.max(0,Math.min(1,(a*s.dx+b*s.dy)/n));
+      const h=Math.hypot(a-t*s.dx,b-t*s.dy)-s.end*Math.sqrt(n),v=Math.max(s.low-y,y-s.high);
+      d=Math.min(d,Math.hypot(Math.max(0,h),Math.max(0,v))+Math.min(0,Math.max(h,v)));
+    }
+    for(const b of fetchSolids){
+      if(b.max.y<110)continue;
+      const a=Math.max(b.min.x-x,x-b.max.x),c=Math.max(b.min.y-y,y-b.max.y),e=Math.max(b.min.z-z,z-b.max.z);
+      d=Math.min(d,Math.hypot(Math.max(0,a),Math.max(0,c),Math.max(0,e))+Math.min(0,Math.max(a,c,e)));
+    }
+    return inside(x,z)?d:-Infinity;
+  }
   function fetchClear(x,y,z,gap=15){
     if(!inside(x,z)||between.near?.(x,y,z,gap)||between.contains?.(x,y,z))return false;
     if(gap>0){
@@ -449,7 +466,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
   }
 
   return {
-    shot,fetchShot,fetchSpace,fetchClear,fetchVisible,
+    shot,fetchShot,fetchSpace,fetchClear,fetchVisible,fetchClearance,
     get on(){return on;},
     reset(){on=false;},
     /**

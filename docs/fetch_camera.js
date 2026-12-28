@@ -24,8 +24,12 @@ export function createFetchCamera(){
     const depth=dot(p,back);
     distance=Math.max(distance,depth+(Math.abs(dot(p,right))+rx)/tx,depth+(Math.abs(dot(p,up))+ry)/ty);
   }
-  let active=false,turnSpeed=0,seen=0,setup=null,retry=0,refresh=0,extraFov=0,baseFov=null;
+  let active=false,turnSpeed=0,seen=0,setup=null,retry=0,refresh=0,extraFov=0,baseFov=null,returning=false,returnWait=0,returnInit=false;
   const fallback={eye:point(),aim:point()},route=createFetchRoute(),waypoint=point();
+  // Directions for escaping a lens already within the clearance margin.
+  const escape=[];
+  for(let y=-1;y<=1;y++)for(let i=0;i<8;i++)
+    escape.push({x:Math.sin(i*Math.PI/4),y:y*.7,z:Math.cos(i*Math.PI/4)});
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   function fallbackShot(op,pos,yaw,cx,cy,eye){
     const a=Math.atan2(eye.x-pos.x,eye.z-pos.z),front=Math.atan2(Math.sin(yaw),-Math.cos(yaw));
@@ -45,11 +49,128 @@ export function createFetchCamera(){
     return fallback;
   }
   const view={eye:point(),aim:point()},owner={x:0,z:0,yaw:0,cx:0,cy:0};
+  let swingSide=0;
+  // The straight line between front and rear views goes through his body.
+  function aroundOwner(x,z){
+    const ex=eye.x-x,ez=eye.z-z,gx=goal.x-x,gz=goal.z-z,dx=gx-ex,dz=gz-ez;
+    const t=clamp(-(ex*dx+ez*dz)/(dx*dx+dz*dz||1),0,1);
+    if(Math.hypot(ex+dx*t,ez+dz*t)>=125){swingSide=0;return false;}
+    const r=Math.max(160,Math.hypot(ex,ez)),from=Math.atan2(ex||.001,ez);
+    let turn=wrapAngle(Math.atan2(gx,gz)-from);
+    if(!swingSide)swingSide=Math.sign(turn)||1;
+    if(turn*swingSide<0&&Math.abs(turn)>Math.PI/2)turn+=swingSide*2*Math.PI;
+    const a=from+clamp(turn,-.35,.35);
+    goal.x=x+Math.sin(a)*r;goal.z=z+Math.cos(a)*r;
+    return true;
+  }
+  function wrapAngle(a){return Math.atan2(Math.sin(a),Math.cos(a));}
+  function moveLens(dt,space,view,tan){
+      // Critically damped velocity target, with bounded acceleration and speed.
+      // A wall may separate the starting lens from him. Follow a route
+      // through the doorway, then return to the composed dolly target.
+      const clearance=space?.fetchClear&&!space.fetchClear(eye.x,eye.y,eye.z)?
+        (space.fetchClearance?.(eye.x,eye.y,eye.z)??Infinity):Infinity;
+      if(clearance<15){
+        let best=clearance,chosen=null;
+        for(const d of escape){
+          const c=space.fetchClearance(eye.x+d.x*4,eye.y+d.y*4,eye.z+d.z*4);
+          if(c>best+.001){best=c;chosen=d;}
+        }
+        if(chosen){
+          goal.x=eye.x+chosen.x*20;goal.y=eye.y+chosen.y*20;goal.z=eye.z+chosen.z*20;
+          // Discard momentum only when it points back into the obstruction.
+          if(dot(vel,chosen)<0)vel.x=vel.y=vel.z=0;
+        }
+      }else if(space&&route.steer(space,eye,goal,waypoint,dt))copy(goal,waypoint);
+      sub(q,goal,eye);
+      const travel=Math.hypot(q.x,q.y,q.z),k=travel?Math.min(120,travel*3)/travel:0;
+      q.x=q.x*k-vel.x;q.y=q.y*k-vel.y;q.z=q.z*k-vel.z;
+      const change=Math.hypot(q.x,q.y,q.z),ak=change?Math.min(1,240*dt/change):0;
+      vel.x+=q.x*ak;vel.y+=q.y*ak;vel.z+=q.z*ak;
+      const speedLen=Math.hypot(vel.x,vel.y,vel.z),sk=speedLen>120?120/speedLen:1;
+      // Sweep even on a slow frame. A 15 cm margin at each point also
+      // protects the lens from thin partitions between samples.
+      let fraction=1;
+      const stride=speedLen*sk*dt,steps=Math.max(1,Math.ceil(stride/5));
+      if(space)for(let i=1;i<=steps;i++){
+        const t=sk*dt*i/steps;
+        const x=eye.x+vel.x*t,y=eye.y+vel.y*t,z=eye.z+vel.z*t;
+        if(!space.fetchClear(x,y,z)&&!(clearance<15&&space.fetchClearance?.(x,y,z)>clearance)){
+          fraction=(i-1)/steps;break;
+        }
+      }
+      eye.x+=vel.x*sk*dt*fraction;eye.y+=vel.y*sk*dt*fraction;eye.z+=vel.z*sk*dt*fraction;
+      if(fraction<1){vel.x*=fraction;vel.y*=fraction;vel.z*=fraction;}
+      // Widen gradually when the wall prevents the requested dolly.
+      if(tan!==null){
+      const actual=Math.max(1,Math.hypot(eye.x-aim.x,eye.y-aim.y,eye.z-aim.z));
+      const base=2*Math.atan(tan),need=2*Math.atan(tan*Math.max(1,distance/actual));
+      const wanted=clamp((need-base)/RAD,0,12);
+      extraFov+=clamp(wanted-extraFov,-12*dt,12*dt);
+      }
+      sub(rot,aim,eye);norm(rot);
+      cross(axis,dir,rot);
+      const angle=Math.atan2(Math.hypot(axis.x,axis.y,axis.z),clamp(dot(dir,rot),-1,1));
+      const want=Math.min(45*RAD,angle*4);
+      turnSpeed+=clamp(want-turnSpeed,-90*RAD*dt,90*RAD*dt);
+      const move=Math.min(angle,turnSpeed*dt);
+      if(angle>1e-9){
+        const a=Math.sin(angle-move)/Math.sin(angle),b=Math.sin(move)/Math.sin(angle);
+        dir.x=dir.x*a+rot.x*b;dir.y=dir.y*a+rot.y*b;dir.z=dir.z*a+rot.z*b;norm(dir);
+      }
+      copy(view.eye,eye);add(view.aim,eye,dir,Math.max(1,distance));
+  }
   const camera={
     get extraFov(){return extraFov;},
     reset(lens){
-      active=false;turnSpeed=0;seen=0;setup=null;retry=refresh=extraFov=0;
+      active=returning=false;swingSide=turnSpeed=0;seen=0;setup=null;retry=refresh=extraFov=0;
+      route.reset();
       if(baseFov!==null&&lens){lens.fov=baseFov;baseFov=null;lens.updateProjectionMatrix();}
+    },
+    // After the take the household lens inherits the current FOV and returns
+    // it at the same rate as the widening during the take.
+    release(lens,dt){
+      if(baseFov===null)return;
+      if(active&&!returning){
+        returning=true;returnInit=false;returnWait=0;active=false;turnSpeed=seen=0;
+        setup=null;retry=refresh=0;route.reset();
+      }
+      extraFov=Math.max(0,extraFov-12*clamp(dt,0,.1));
+      const fov=baseFov+extraFov;
+      if(lens.fov!==fov){lens.fov=fov;lens.updateProjectionMatrix();}
+      if(extraFov===0)baseFov=null;
+    },
+    // The household view takes over only after the dolly has safely reached
+    // it. A destination in furniture is held until it becomes clear.
+    returnView(op,e,a,previous,shown,dt=1/60){
+      if(!returning||!op)return false;
+      if(!returnInit){
+        copy(eye,previous);sub(dir,shown,eye);norm(dir);
+        vel.x=vel.y=vel.z=turnSpeed=0;returnInit=true;
+      }
+      returnWait-=dt;
+      if(returnWait<=0){returnWait=.5;op.fetchSpace();}
+      if(!op.fetchClear(e.x,e.y,e.z)){
+        copy(e,eye);add(a,eye,dir,100);return true;
+      }
+      copy(goal,e);copy(aim,a);
+      // Swing around him on the way back. A straight chord between two
+      // clear lenses can still pass through his collar.
+      let gx=goal.x-aim.x,gz=goal.z-aim.z,gr=Math.hypot(gx,gz);
+      const ex=eye.x-aim.x,ez=eye.z-aim.z;
+      let adjusted=gr<145;
+      if(adjusted){
+        if(gr<1){gx=ex||1;gz=ez;gr=Math.hypot(gx,gz);}
+        gx*=160/gr;gz*=160/gr;gr=160;
+        goal.x=aim.x+gx;goal.z=aim.z+gz;
+      }
+      if(aroundOwner(aim.x,aim.z))adjusted=true;
+      distance=Math.max(1,Math.hypot(e.x-a.x,e.y-a.y,e.z-a.z));
+      moveLens(clamp(dt,0,.1),op,view,null);
+      const arrived=!adjusted&&Math.hypot(eye.x-goal.x,eye.y-goal.y,eye.z-goal.z)<2&&dot(dir,rot)>.999;
+      copy(e,view.eye);copy(a,view.aim);
+      if(arrived){returning=false;route.reset();}
+      return true;
     },
     film(dt,frame,operator,pos,yaw,cx,cy,lens,shown,outEye,outAim){
       baseFov??=lens.fov;
@@ -79,8 +200,16 @@ export function createFetchCamera(){
     // setup is chosen once on the approach. eye/aim enter and leave in place.
     tick(dt,view,setup,owner,dogs,tan,aspect,space){
       if(!active){
+        returning=false;
         copy(eye,view.eye);sub(dir,view.aim,eye);norm(dir);
         vel.x=vel.y=vel.z=0;turnSpeed=0;seen=0;active=true;
+        // A first-person eye is inside his collar. Cut once to the composed
+        // take instead of dollying out through his body.
+        const outside=space?.fetchClearance&&space.fetchClearance(eye.x,eye.y,eye.z)===-Infinity;
+        if(setup&&(outside||Math.hypot(eye.x-owner.x,eye.y-172,eye.z-owner.z)<90)&&
+          (!space||space.fetchClear(setup.eye.x,setup.eye.y,setup.eye.z))){
+          copy(eye,setup.eye);sub(dir,setup.aim,eye);norm(dir);
+        }
       }
       if(!setup||!dogs?.length||!(dt>0))return;
       dt=Math.min(dt,.1);
@@ -117,42 +246,8 @@ export function createFetchCamera(){
       aim.y-=up.y*distance*ty*.08/.80;
       aim.z-=up.z*distance*ty*.08/.80;
       add(goal,aim,back,distance);
-      // Critically damped velocity target, with bounded acceleration and speed.
-      // A wall may separate the starting lens from him. Follow a route
-      // through the doorway, then return to the composed dolly target.
-      if(space&&route.steer(space,eye,goal,waypoint,dt))copy(goal,waypoint);
-      sub(q,goal,eye);
-      const travel=Math.hypot(q.x,q.y,q.z),k=travel?Math.min(120,travel*3)/travel:0;
-      q.x=q.x*k-vel.x;q.y=q.y*k-vel.y;q.z=q.z*k-vel.z;
-      const change=Math.hypot(q.x,q.y,q.z),ak=change?Math.min(1,240*dt/change):0;
-      vel.x+=q.x*ak;vel.y+=q.y*ak;vel.z+=q.z*ak;
-      const speedLen=Math.hypot(vel.x,vel.y,vel.z),sk=speedLen>120?120/speedLen:1;
-      // Sweep even on a slow frame. A 15 cm margin at each point also
-      // protects the lens from thin partitions between samples.
-      let fraction=1;
-      const stride=speedLen*sk*dt,steps=Math.max(1,Math.ceil(stride/5));
-      if(space)for(let i=1;i<=steps;i++){
-        const t=sk*dt*i/steps;
-        if(!space.fetchClear(eye.x+vel.x*t,eye.y+vel.y*t,eye.z+vel.z*t)){fraction=(i-1)/steps;break;}
-      }
-      eye.x+=vel.x*sk*dt*fraction;eye.y+=vel.y*sk*dt*fraction;eye.z+=vel.z*sk*dt*fraction;
-      if(fraction<1){vel.x*=fraction;vel.y*=fraction;vel.z*=fraction;}
-      // Widen gradually when the wall prevents the requested dolly.
-      const actual=Math.max(1,Math.hypot(eye.x-aim.x,eye.y-aim.y,eye.z-aim.z));
-      const base=2*Math.atan(tan),need=2*Math.atan(tan*Math.max(1,distance/actual));
-      const wanted=clamp((need-base)/RAD,0,12);
-      extraFov+=clamp(wanted-extraFov,-12*dt,12*dt);
-      sub(rot,aim,eye);norm(rot);
-      cross(axis,dir,rot);
-      const angle=Math.atan2(Math.hypot(axis.x,axis.y,axis.z),clamp(dot(dir,rot),-1,1));
-      const want=Math.min(45*RAD,angle*4);
-      turnSpeed+=clamp(want-turnSpeed,-90*RAD*dt,90*RAD*dt);
-      const move=Math.min(angle,turnSpeed*dt);
-      if(angle>1e-9){
-        const a=Math.sin(angle-move)/Math.sin(angle),b=Math.sin(move)/Math.sin(angle);
-        dir.x=dir.x*a+rot.x*b;dir.y=dir.y*a+rot.y*b;dir.z=dir.z*a+rot.z*b;norm(dir);
-      }
-      copy(view.eye,eye);add(view.aim,eye,dir,Math.max(1,distance));
+      aroundOwner(ox,oz);
+      moveLens(dt,space,view,tan);
     }
   };
   return camera;

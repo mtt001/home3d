@@ -308,6 +308,7 @@ export function createPartitions(M,cx=0,cy=0) {
     }
     return false;
   };
+  partitions.slabs=slabs;partitions.originX=cx;partitions.originZ=cy;
   return partitions;
 }
 
