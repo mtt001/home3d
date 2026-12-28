@@ -70,7 +70,7 @@ export function makeBook(T, left, box) {
   leaf.frustumCulled = false;
   book.add(leaf);
   const rim = new T.Vector3(),
-    goal = new T.Vector3(), offset = new T.Vector3();
+    goal = new T.Vector3();
   let last;
   const turnPage = ({ turn, touch, lift }, target) => {
     leaf.visible = turn > 0 && turn < 1;
@@ -96,8 +96,9 @@ export function makeBook(T, left, box) {
     goal.copy(rim);
     book.localToWorld(goal);
     turnPage.contact.copy(goal);
-    // The wrist stays outside the leaf; the curled fingertips meet its corner.
-    book.localToWorld(goal.copy(rim).add(offset.set(7,0,2+7*(1-touch))));
+    // The palm follows the outer edge while the index reaches up to its corner.
+    goal.copy(rim); goal.y = -3; goal.z += 7 * (1 - touch);
+    book.localToWorld(goal);
     target.lerp(goal, touch);
   };
   turnPage.contact = new T.Vector3();

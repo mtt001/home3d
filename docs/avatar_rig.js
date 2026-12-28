@@ -2068,7 +2068,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
   const seatLife=id=>id==='read'||id==='pad'||id==='takein';
   let legacySeat=false, wasSeated=false;
-  let seatHandover=0, turnHandover=0, lastLifeKind='', lastLaundryLeg=-1, lifeHandover=0, armSettling=false;
+  let readFollow=true, seatHandover=0, turnHandover=0, lastLifeKind='', lastLaundryLeg=-1, lifeHandover=0, armSettling=false;
   // The standing gait supplies the free-arm offsets. Its solver stops on
   // the first seated frame, so carry those local joint rotations into the
   // sit and release them as the thigh targets take over.
@@ -3092,6 +3092,9 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // The fixed-length arm is solved toward the blended target.
     const kind=life?.id??'', laundryLeg=kind==='takein'?((life.leg??0)*10+Math.floor(Math.max(0,(life.t??0)-(life.stops?.[life.leg??0]?.at??0))/4)):-1;
     if(kind!==lastLifeKind||laundryLeg!==lastLaundryLeg){
+      // An already weighted command needs the handover arc. A ramped pickup
+      // supplies its own reach, so the book can stay in its reading position.
+      if(kind!==lastLifeKind)readFollow=kind==='read' && (life?.weight??0)>=.99;
       if(kind&&!seatLife(kind)&&(!seatChanged||(life?.weight??0)>0)){
         seatHandover=turnHandover=0;armSettling=false;
       }
@@ -3102,11 +3105,11 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     const handover=seatHandover>0 || (turnHandover>0&&stepFacing) || lifeHandover>0 || armSettling;
     // Only the requested changes hand over the arms. A held prop owns its
     // contact once acquired, and all other actions retain their original pose.
-    const holdingProp=!!play?.carrying || ((life?.weight??0)>0.001 && kind!=='read' && kind!=='takein' &&
+    const holdingProp=!!play?.carrying || ((life?.weight??0)>0.001 && (kind!=='read'||(!readFollow && (life?.weight??0)>=1)) && kind!=='takein' &&
       !((kind==='music'||kind==='desk')&&life.choreography) && !(kind==='pad'&&(life?.weight??0)<1) &&
       !(kind==='tv'&&life.choreography&&(life.t??0)<1.2));       // the remote is not in his hand before 1.34 s
     armSettling=!!playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 && handover && !holdingProp);
-    if(kind==='read'||kind==='pad')lifePose?.followReader?.((life?.weight??0)<1);
+    if(kind==='read'||kind==='pad')lifePose?.followReader?.((kind==='read'&&readFollow) || (life?.weight??0)<1);
     seatHandover=Math.max(0,seatHandover-smoothDt);
     turnHandover=seated?0:Math.max(0,turnHandover-smoothDt);
     lifeHandover=Math.max(0,lifeHandover-smoothDt);

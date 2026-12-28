@@ -19,8 +19,8 @@ export function readingHold(T, root, frame, isBook) {
     // When the dog is on his lap, lift the whole spread above its back.
     const lap = isBook ? smooth(pose.readerLap ?? 0) : 0;
     const lift = page?.lift ?? 0;
-    frame.position.set(isBook ? 3 * (page?.touch ?? 0) : 0, (isBook ? 81 : 72) + (isBook ? 4 : 0) * lap + 1.5 * lift,
-      (isBook ? -30 : -24) - (isBook ? 1 : 3) * lap);
+    frame.position.set(isBook ? 3 * (page?.touch ?? 0) : 0, (isBook ? 83 : 72) + (isBook ? 4 : 0) * lap + 1.5 * lift,
+      -24 - (isBook ? 1 : 3) * lap);
     rotation.setFromAxisAngle(axis, -1.02 + .05 * lift);
     frame.quaternion.copy(rotation);
     frame.scale.setScalar(1);
@@ -32,7 +32,7 @@ export function readingHold(T, root, frame, isBook) {
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
       // The wrist is outside the rim; the fingers curl around its back.
-      point.set(side * (width / 2 + 1), isBook ? -9 : -5, isBook ? -7.2 : 3.5);
+      point.set(side * (width / 2 + (isBook ? 4 : 1)), -5, isBook ? -7.2 : 3.5);
       frame.localToWorld(point);
       targets[i].copy(point);
       hands[i].multiplyQuaternions(rotation, basis[i]);
@@ -76,7 +76,7 @@ export function readingHold(T, root, frame, isBook) {
       }
     }
     if (touch < 1) {
-      goal.set((index ? 1 : -1) * ((isBook ? 30 : 28) / 2 - 1.2), isBook ? -9 : -2, .8);
+      goal.set((index ? 1 : -1) * (isBook ? 15 : 12.8), isBook ? -5 : -2, .8);
       frame.localToWorld(goal);
       arms.aimThumb(side, goal, weight * (1 - touch));
       const thumb = arms.sides[side].thumb;
@@ -84,7 +84,7 @@ export function readingHold(T, root, frame, isBook) {
         thumb.localToWorld(tip.fromArray(thumb.userData.handTip));
         frame.worldToLocal(tip);
         // The thumb pad rests on the front bezel; the fingers curl behind it.
-        const lift = Math.max(-1.5, Math.min(1.5, .8 - tip.z)) * weight * (1 - touch);
+        const lift = Math.max(isBook ? -2.5 : -1.5, Math.min(isBook ? 2.5 : 1.5, .8 - tip.z)) * weight * (1 - touch);
         frame.localToWorld(shift.set(tip.x, tip.y, tip.z + lift));
         frame.localToWorld(tip);
         arms.shiftThumb(side, shift.sub(tip));
