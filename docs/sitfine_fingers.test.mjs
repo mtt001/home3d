@@ -14,8 +14,11 @@ test('relaxed seated fingers curl gently with a stagger and thumb close to the p
         const tip=palm.worldToLocal(bone('fseg-'+side+'-'+f+'-c').getWorldPosition(v()));
         depths.push(bone('fseg-'+side+'-'+f+'-a').quaternion.angleTo(new T.Quaternion()));
       }
-      assert.ok(depths.every(d=>d>.55&&d<1.15),'curl '+id+' '+side+' '+depths);
-      assert.ok(depths[3]-depths[0]>.4,'stagger '+depths);
+      // The TV hand still holds the remote after pressing it. Its grip is
+      // tighter than the free hand resting on the thigh.
+      const remote=id==='tv'&&side==='r';
+      assert.ok(depths.every(d=>d>.55&&d<(remote?1.35:1.15)),'curl '+id+' '+side+' '+depths);
+      assert.ok(depths[3]-depths[0]>(remote?.2:.4),'stagger '+depths);
 
     }
   }
