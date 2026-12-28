@@ -1,5 +1,5 @@
 import {nearShare} from './fpv_workout_view.js';
-import {createVeil} from './camera_veil.js';
+import {createVeil,usedSurface} from './camera_veil.js';
 // petShot and orbitShot keep absolute plan centimetres in X/Z. Their Y
 // is height above the floor, whereas wallFraction expects plan X/Y.
 export function createPetClip(clip){
@@ -56,7 +56,7 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
       // tint at one metre. The nearest hit wins across body and hand rays.
       function mark(o,d) {
         // What he is using stays solid.
-        if (using) for (let p=o;p;p=p.parent) if (p.userData?.id===using) return;
+        if (usedSurface(o,using)) return;
         const u=Math.max(0,Math.min(1,(d-32)/68));
         const opacity=demonstrating ? .035+.215*u*u*(3-2*u) : instant ? .16 : .25;
         const limit=film&&o.userData.h!==undefined ? CLEAR : opacity;   // a wall across the picture leaves no grey
@@ -106,10 +106,10 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
           });
         }
       }
-      if (lens) for (const mesh of lens()) if (visible(mesh))
+      if (lens) for (const mesh of lens()) if (visible(mesh)&&!usedSurface(mesh,using))
         blocked.set(mesh,film&&(mesh.userData.h!==undefined||film.broad?.has(mesh))?CLEAR:.08);
     }
-    for (const [mesh,entry] of faded) if (mesh.material!==entry.temp) release(mesh,entry);
+    for (const [mesh,entry] of faded) if (mesh.material!==entry.temp||usedSurface(mesh,using)) release(mesh,entry);
     for (const [mesh,limit] of blocked) {
       if (faded.has(mesh)) continue;
       const original=mesh.material, pairs=[];
