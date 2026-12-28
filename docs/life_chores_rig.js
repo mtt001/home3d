@@ -362,6 +362,13 @@ export function houseChores(T, k) {
       pegPoint(pose, n, peg);
       local(goal, HANG.half, 31, 118).lerp(to.set(peg.x + sx * Math.cos(yaw), peg.y - HANG.drop, peg.z - sx * Math.sin(yaw)), raised);
     } else local(goal, 14, 30, 112).lerp(to.copy(peg).setY(peg.y - 4), raised);
+    // Clear his cheek to the right before lowering the garment. Both hands
+    // travel together while it hangs from the hanger.
+    const clearFace = ramp(t, 1.46, 1.88) * (1 - ramp(t, 2.35, 2.98));
+    if (first) {
+      goal.x += 26 * clearFace;
+      spot3.x += 26 * clearFace;
+    }
     // Onto the arm.
     goal.lerp(local(to, -3, 27, 115), lay);
     const up = ramp(t, 0, 0.5), right = weight * up * (1 - ramp(t, 3.4, 4)), left = first ? weight * up : weight;
@@ -603,10 +610,11 @@ export function houseChores(T, k) {
     // Lift, move, then lower it; reverse that sequence as he leaves.
     const step = ramp(t, .55, .95) * (1 - ramp(t, end - .78, end - .4));
     const lift = (a, b) => ramp(t, a, a + .12) * (1 - ramp(t, b - .12, b));
-    stride[0][0] = 20 * step * weight;
+    stride[0][0] = 16 * step * weight;
     stride[0][1] = weight * 4 * (lift(.43, 1.07) + lift(end - .9, end - .28));
-    arms.stoop?.((6 + (shaking ? 20 : 22) * deep) * present, stride, stride[0][0] / 2);
-    k.turnBody(k.spine, FORWARD, -(0.6 + 0.28 * deep - 0.04 * up / 24) * present);
+    arms.stoop?.((6 + (shaking ? 20 : 22) * deep) * present, stride,
+      stride[0][0] * (shaking ? .5 : -.6));
+    k.turnBody(k.spine, FORWARD, -(0.6 + 0.28 * deep - 0.04 * up / 24 + (shaking ? 0 : .04)) * present);
     k.turnBody(k.head, FORWARD, -(0.3 - 0.12 * deep) * present);
     // Hand targets given on the quilt, then in his own frame.
     q.mesh.updateWorldMatrix(true, false);

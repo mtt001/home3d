@@ -1,4 +1,4 @@
-import { findPath } from './fpv_path.js';
+import { findPathSteps } from './fpv_path.js';
 import { isSeatFurniture, seatPose } from './fpv_seats.js';
 
 const MAX_PATH_ATTEMPTS = 4;
@@ -75,21 +75,36 @@ function shutIn(nav, goal, start, cells = 220, step = 8) {
 }
 
 // Returns the sampled findPath waypoint array, or [] if no safe approach exists.
-export function findSeatPath(nav, start, item, M) {
+export function* findSeatPathSteps(nav, start, item, M) {
   if (!nav?.free || !start || !Number.isFinite(start.x) || !Number.isFinite(start.y) ||
       !isSeatFurniture(item) || !M || !Array.isArray(M.rooms)) return [];
   const pose = seatPose(item);
   if (!pose || !Number.isFinite(pose.height)) return [];
+  // All candidate routes share the same static room for this search.
+  // Reuse exact collision samples, then discard them before furniture can move.
+  const original = nav, samples = new Map();
+  nav = { ...nav, free(x, y) {
+    const key = x + ',' + y;
+    if (!samples.has(key)) samples.set(key, original.free(x, y));
+    return samples.get(key);
+  } };
   const room = M.rooms.find(r => Array.isArray(r.points) && inside(item.x, item.y, r.points));
   const options = candidates(item, start, pose);
   let tried = 0;
   for (const goal of options) {
+    yield;
     if (tried >= MAX_PATH_ATTEMPTS) break;
     if (room && !inside(goal.x, goal.y, room.points)) continue;
     if (!nav.free(goal.x, goal.y) || shutIn(nav, goal, start)) continue;
     tried++;
-    const path = findPath(nav, start, goal);
+    const path = yield* findPathSteps(nav, start, goal);
     if (path.length) return path;
   }
   return [];
+}
+
+export function findSeatPath(nav, start, item, M) {
+  const steps = findSeatPathSteps(nav, start, item, M);
+  let step; do { step = steps.next(); } while (!step.done);
+  return step.value;
 }

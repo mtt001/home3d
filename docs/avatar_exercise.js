@@ -49,7 +49,7 @@ const mix = (a, b, k) => a + (b - a) * k;
 
 // Per hand, beyond where it is: `turn` 0..1 applies the finger direction (ds, df, du) and palm normal (ns, nf, nu),
 // `ew` 0..1 leans the elbow towards (es, ef, eu), `fist` closes the fingers, `thigh` rests the hand above the knee.
-export const HAND_SHAPE = ['turn','ds','df','du','ns','nf','nu','ew','es','ef','eu','fist','thigh'];
+export const HAND_SHAPE = ['turn','ds','df','du','ns','nf','nu','ew','es','ef','eu','fist','thigh','thighLift','thighSide'];
 const shapeless = h => { for (const k of HAND_SHAPE) h[k] = 0; return h; };
 export function makePose() {
   return {
@@ -494,8 +494,15 @@ function mobility(o,move,t){
     const reach=sm((edge-1.18)/1.28);
     o.trunk=.16*reach;
     o.headUp=-.12*reach;
+    o.spineBend=.16*reach;
+    o.protract=2.5*reach;
     shoulderOf(o,sh);
-    for(let i=0;i<2;i++)hand(i,SIDE[i]*4,sh.f+28+24.4*reach,sh.u-17+17*reach+breath,sm(edge/1.35));
+    for(let i=0;i<2;i++){
+      hand(i,SIDE[i]*2.2,sh.f+28+26.5*reach,sh.u-17+17*reach+breath,sm(edge/1.35));
+      const h=o.hands[i];
+      h.turn=reach;h.ds=0;h.df=1;h.du=.08;
+      h.ns=-SIDE[i];h.nf=0;h.nu=0;
+    }
   }else if(move.id==='triceps'){
     tricepsArc(o,sign*Math.min(3.12,edge),breath);
   }else if(move.id==='adductor'){
@@ -514,7 +521,11 @@ function mobility(o,move,t){
     o.pf-=7*sink;
     o.trunk=.22*sink;o.headUp=.14*sink;o.kneeOut=.41;
     shoulderOf(o,sh);
-    for(let i=0;i<2;i++) hand(i,o.shift+SIDE[i]*6,sh.f+24,sh.u-19+breath,sm(edge/1.9));
+    for(let i=0;i<2;i++){
+      // Rest the hands on the separate thighs as weight settles sideways.
+      hand(i,o.shift+SIDE[i]*24,sh.f+4,sh.u-30+breath,sm(edge/1.9));
+      o.hands[i].thigh=sm(edge/1.9);o.hands[i].thighLift=3;o.hands[i].thighSide=.4;
+    }
   }else if(move.id==='hipFront'){
     // Stay upright while the front leg takes the weight. Roll the rear
     // heel over a fixed toe before transferring the hips forward.

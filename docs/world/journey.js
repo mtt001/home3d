@@ -183,7 +183,9 @@ export function createJourney({route,access='lift',toScene,toWorld,ground,crossi
   const moveDist=(seg,t)=>seg.pace?seg.pace.distAt(t):Math.min(seg.length,t/seg.moveDuration*seg.length);
   function sample(){
     const s=segments.find(s=>time<s.start+s.duration)??segments.at(-1);
-    const t=time>=total?1:Math.max(0,Math.min(1,(time-s.start)/s.duration));
+    const lead=s.turnLead??0;
+    const progress=reverseHome?(time-s.start)/(s.duration-lead):(time-s.start-lead)/(s.duration-lead);
+    const t=time>=total?1:Math.max(0,Math.min(1,progress));
     let d=s.pace&&!s.stops?moveDist(s,time>=total?s.duration:time-s.start):t*s.length,sniff=null,crossing=null,pickup=null;
     if(s.stops){
       let elapsed=Math.max(0,time-s.start);

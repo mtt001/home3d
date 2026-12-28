@@ -8,6 +8,10 @@ export function vesselGrip(T, frame, curl, grip, oppose, roll = 0, index = 1, we
     anchor = new T.Vector3();
   const saved = new T.Vector3();
   let joint;
+  // A hold may change while it is held: the caller can move these, and curl[].
+  frame.oppose = oppose;
+  frame.wrap = grip;
+  frame.roll = roll;
   frame.restore = () => {
     if (joint) joint.position.copy(saved);
     joint = null;
@@ -35,13 +39,13 @@ export function vesselGrip(T, frame, curl, grip, oppose, roll = 0, index = 1, we
     joint = thumb;
     saved.copy(thumb.position);
     axis.set(0, 1, 0).applyQuaternion(hand);
-    arms.turn(thumb, rotation.setFromAxisAngle(axis, grip * (index ? 0.7 : -0.7) * close));
+    arms.turn(thumb, rotation.setFromAxisAngle(axis, frame.wrap * (index ? 0.7 : -0.7) * close));
     thumb.worldToLocal(palm.localToWorld(anchor.copy(web)));
     axis.set(-1, 0, 0).applyQuaternion(hand);
-    arms.turn(thumb, rotation.setFromAxisAngle(axis, (oppose + 0.36 * spread) * reach));
-    if (roll) {
+    arms.turn(thumb, rotation.setFromAxisAngle(axis, (frame.oppose + 0.36 * spread) * reach));
+    if (frame.roll) {
       axis.set(0, 1, 0).applyQuaternion(hand);
-      arms.turn(thumb, rotation.setFromAxisAngle(axis, roll * reach));
+      arms.turn(thumb, rotation.setFromAxisAngle(axis, frame.roll * reach));
     }
     thumb.parent.worldToLocal(thumb.localToWorld(anchor));
     thumb.position.add(thumb.parent.worldToLocal(palm.localToWorld(axis.copy(web))).sub(anchor));

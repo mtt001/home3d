@@ -41,7 +41,7 @@ test('4C brushing follows the mouth, releases before rinsing, and keeps both gri
     const cup = root.getObjectByName('life-rinse');
     const foam = root.getObjectByName('life-foam');
     const tip = brush.getWorldPosition(new T.Vector3());
-    const rim = cup.localToWorld(new T.Vector3(0, 4.5, 3.55));
+    const rim = cup.localToWorld(new T.Vector3(0, 4.5, 3.55).applyAxisAngle(new T.Vector3(0, 1, 0), 1.4));
     if (t > 1.6) {
       step = Math.max(step, last[0].distanceTo(tip), last[1].distanceTo(rim));
       for (const side of ['L', 'R']) {

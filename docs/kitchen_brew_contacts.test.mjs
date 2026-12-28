@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {station} from './owner_life.js';
 import {createNav} from './fpv_nav.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
+import {SPOT} from './kitchen_coffee.js';
 const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
 test('brew: hands remain at the held vessels across transfers and pours',{skip},async()=>{
  const {load}=await import('../tools/motion_fixture.mjs');
@@ -14,9 +15,11 @@ test('brew: hands remain at the held vessels across transfers and pours',{skip},
  const {avatar,THREE:T}=await load(),root=avatar.root,h=await sculptedHands(T,root);
  const opts={x:p.end.x,z:p.end.y,yaw:p.yaw,visible:true,dt:1/30};
  const ranges=[
-  ['lid',1.25,3.2,13.1,15.1,'R',[0,0,0],3,.65],
+  // The right hand takes the lid off; the left, beside the jar, puts it back.
+  ['lid',1.25,2.85,0,0,'R',[0,0,0],3,.65],
+  ['lid',10.75,11.9,0,0,'L',[0,0,0],3,.65],
   ['jar',4,10.2,0,0,'L',[0,0,0],2.8,5],
-  ['dose',12,18.9,0,0,'L',[0,0,0],2.2,2.5],
+  ['dose',13.2,18.9,0,0,'L',[0,0,0],2.2,2.5],
   ['kettle',18.1,32.5,0,0,'R',[-7,5,0],1.25,3],
   ['cone',30,33,0,0,'L',[0,0,0],5.4,.65],
   ['beaker',34,42,0,0,'R',[5,5.8,0],2,3]
@@ -36,7 +39,7 @@ test('brew: hands remain at the held vessels across transfers and pours',{skip},
     p.anchor.y-x*Math.sin(a)+z*Math.cos(a));
   };
   for(const [key,active,from,to] of [
-   ['beans',t>=6.5&&t<=7.7,()=>P('life-brew-jar',[0,5,0]),()=>dest(13,31.5,3)],
+   ['beans',t>=6.5&&t<=7.7,()=>P('life-brew-jar',[0,5,0]),()=>dest(SPOT.grinder[0],31.5,SPOT.grinder[2]+1)],
    ['grounds',t>=15.2&&t<=16.5,()=>P('life-brew-dose',[0,2.8,0]),()=>P('life-brew-cone',[0,10.65,0])],
    ['water',t>=21.3&&t<=28.3,()=>P('life-kettle',[10,11,0]),()=>P('life-brew-cone',[0,10.65,0])],
    ['cup',t>=37.4&&t<=38.6,()=>P('life-brew-beaker',[0,11,4]),()=>dest(-12,9,-20)]

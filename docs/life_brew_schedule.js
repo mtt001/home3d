@@ -60,6 +60,7 @@ export function juiceStep(life) {
   return (JUICE_STEP * Math.max(there(1.9, 6.2), there(30.4, 37.4), there(35.8, 40.4) * 14 / JUICE_STEP) - JUICE_BACK * there(7, 21.6) - JUICE_POUR * ease((life.t - 39.2) / 1.4) * ease((52 - life.t) / .9)) *
     (life.stow == null ? 1 : 1 - ease(life.stow / STOW));
 }
+export const BREW_STOW = 2.6;
 // The dogs' meal at the counter (s).
 export const MEAL_SECONDS = 38.6;   // the last 3 s: he takes up the two dishes
 // Then he carries them to the feeding place (`feed` with fromKitchen). Its clock starts late in the

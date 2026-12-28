@@ -39,7 +39,7 @@ const STANCE = {bdjBow:34, bdjSway:36, bdjPunch:34, bdjHeels:8, dynTwist:17, dyn
 
 // Key values of one frame: both hands (s to his left, f forward, u up, then their
 // shape as in avatar_exercise.js HAND_SHAPE) and the body.
-const HAND = ['s','f','u','turn','ds','df','du','ns','nf','nu','ew','es','ef','eu','fist','thigh'];
+const HAND = ['s','f','u','turn','ds','df','du','ns','nf','nu','ew','es','ef','eu','fist','thigh','thighLift'];
 const BODY = ['pu','pf','shift','trunk','headUp','gazeUp','headYaw','lean','twist','protract','waist'];
 const NAMES = [...HAND.map(n => 'l'+n), ...HAND.map(n => 'r'+n), ...BODY];
 function neutral() {
@@ -102,9 +102,9 @@ function baduanjin(id, base) {
       [.25,{...both(16,31,122),...pair(IN,UP,out),pu:H-1}],
       [.33,{...both(17,35,148),...pair(IN,BACK,out),headUp:.05,gazeUp:.1}],
       [.39,{...both(17,31,170),...pair(IN,[0,.2,-1],out),headUp:.14,gazeUp:.25}],
-      [.44,{...both(16,20,185),...pair(IN,[0,1,.2],out),headUp:.22,gazeUp:.45}],
-      [.5,{...both(15,8,195),...pair(IN,UP),headUp:.28,gazeUp:.55}],
-      [.62,{...both(15,8,195),...pair(IN,UP),headUp:.28,gazeUp:.55}],
+      [.44,{...both(12,20,185),...pair(IN,[0,1,.2],out),headUp:.22,gazeUp:.45}],
+      [.5,{...both(10,8,195),...pair(IN,UP),headUp:.28,gazeUp:.55}],
+      [.62,{...both(10,8,195),...pair(IN,UP),headUp:.28,gazeUp:.55}],
       [.74,{...both(62,5,165),...pair([.5,0,.85],[.85,0,-.5]),pu:H-.6}],
       [.86,{...both(65,8,116),...pair([1,0,0],DOWN),pu:H-2}],[1,{pu:H-1}]];
   }
@@ -137,7 +137,7 @@ function baduanjin(id, base) {
     // the tail bone swinging the opposite way and the eyes following it. The hands
     // stay on the thighs: the rig places them from the legs (`thigh`).
     base.pu = H-21; base.pf = DIMS.hipF-6; base.trunk = .3; base.headUp = .06;
-    Object.assign(base, both(30,20,62), {lthigh:1, rthigh:1, lew:1, les:1, rew:1, res:-1});
+    Object.assign(base, both(30,20,62), {lthigh:1, rthigh:1, lthighLift:4, rthighLift:4, lew:1, les:1, rew:1, res:-1});
     return [[0,{}],
       [.16,{trunk:.34,lean:.2,waist:.14,shift:-4,headYaw:-.2}],
       [.3,{trunk:.72,lean:.24,waist:.17,shift:-7,headYaw:-.55,headUp:.1}],
@@ -158,11 +158,11 @@ function baduanjin(id, base) {
       [.22,{...both(16,9,190),...pair(UP,FRONT),headUp:.2}],[.31,{...both(16,31,132),...press}],
       [.37,{...both(21,20,96),...press}],
       [.43,{...both(24,-5,92),...behind,pf:DIMS.hipF-2}],
-      [.5,{...both(24,-21,76),...behind,trunk:.55,pf:DIMS.hipF-9,pu:H-2,headUp:.15}],
-      [.57,{...both(25,-14,51),...behind,trunk:1.15,pf:DIMS.hipF-14,pu:H-5,headUp:.3}],
-      [.65,{...both(27,5,33),...down,trunk:1.45,pf:DIMS.hipF-16,pu:H-9,headUp:.38}],
-      [.71,{...both(19,27,17),...down,trunk:1.62,pf:DIMS.hipF-16,pu:H-12,headUp:.42}],
-      [.8,{...both(19,27,17),...down,trunk:1.62,pf:DIMS.hipF-16,pu:H-12,headUp:.42}],
+      [.5,{...both(24,-21,76),...behind,trunk:.55,pf:DIMS.hipF-9,pu:H-1,headUp:.15}],
+      [.57,{...both(25,-14,51),...behind,trunk:1.22,pf:DIMS.hipF-14,pu:H-2,headUp:.3}],
+      [.65,{...both(27,5,33),...down,trunk:1.59,pf:DIMS.hipF-16,pu:H-3,headUp:.38}],
+      [.71,{...both(19,27,17),...down,trunk:1.76,pf:DIMS.hipF-16,pu:H-4,headUp:.42}],
+      [.8,{...both(19,27,17),...down,trunk:1.76,pf:DIMS.hipF-16,pu:H-4,headUp:.42}],
       [.9,{trunk:.66,pf:DIMS.hipF-9,pu:H-2,...both(17,48,80),...pair(FRONT,DOWN),headUp:.2}],[1,{}]];
   }
   if (id === 'bdjPunch') {

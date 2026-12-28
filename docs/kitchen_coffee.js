@@ -5,15 +5,15 @@
 //
 // Cabinet-local coordinates in cm: x along the cabinet front (+ = east, the owner's left when facing it),
 // z into the counter (+ = toward the back wall), y above the worktop.
-import { mergeKitchen,parkKitchen,registerBrewCup } from './kitchen_static.js';
+import { mergeKitchen,parkKitchen,registerBrewCup,GRINDER_X,GRINDER_Z } from './kitchen_static.js';
 import { createBrew } from './kitchen_brew.js';
 export const CORNER_ID = '廚房-9';
 export const STAND = 15;                 // the owner stands this far in front of the worktop edge
 export const TIMER = [-2.5, -6];
 export const SPOT = {
-  grinder: [13, 0, 2], spout: [13, 13, -1],
+  grinder: [GRINDER_X, 0, GRINDER_Z-1], spout: [GRINDER_X, 13, GRINDER_Z-4],
   dripper: [-12, 0, -3], dripperTop: [-12, 25, -3],
-  bowlA: [14, 0, -17], bowlB: [4, 0, -17],
+  bowlA: [13, 0, -19], bowlB: [3.8, 0, -17.6],
   scale: [-12, 0, -3], jars: [1, 0, 20],
 };
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -23,8 +23,8 @@ const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
 
 // Where the dogs' meal things stand (kitchen_dogmeal.js): the grip point of each.
 export const MEAL_SPOT = {
-  chicken: [-4, 6, -20], scissors: [-9, 9, -14], jar: [-2, 3, -6], lid: [-2, 6.65, -6],
-  bowlA: [14, 0, -17], bowlB: [4, 0, -17],
+  chicken: [-4, 6, -20], scissors: [-9, 9, -14], jar: [6.4, 3, -3], lid: [6.4, 6.65, -3],
+  bowlA: [13, 0, -19], bowlB: [3.8, 0, -17.6],
 };
 let meal = null, loading = null;
 export const loadDogMeal = () => loading ??= Promise.all([import('./kitchen_dogmeal.js'), import('./kitchen_serve.js')])
@@ -76,7 +76,7 @@ export function coffeeCorner(T, d = 60, register = true) {
   for(const m of g.children.slice(doseStart))dose.add(m);
   mergeKitchen(T,dose);dose.name='brew-dose';park(dose,['brew']);
   // Red-lidded transparent jars, including a small low kibble jar.
-  const jars=[[-5,21,10],[2,21,10],[6,-14,10],[-5,21,10,11.15],[2,21,10,11.15],[-2,-6,6]];
+  const jars=[[-5,21,10],[2,21,10],[6,-14,10],[-5,21,10,11.15],[2,21,10,11.15],[MEAL_SPOT.jar[0],MEAL_SPOT.jar[2],6]];
   jars.forEach(([x,z,h,base=0],i)=>{
     const start=g.children.length;
     const r=i===5?2.5:i===2?2.8:3.3;
@@ -175,7 +175,9 @@ export function coffeeCorner(T, d = 60, register = true) {
     }
     const upTo=end=>g.children.slice(bowlStart,end).reduce((n,m)=>n+(m.geometry.index??m.geometry.attributes.position).count,0);
     const cut={chicken:upTo(from.chicken),kibble:upTo(from.kibble)};
-    part(bowlStart,'parked-'+key,['brew','coffee','bowls','serve']).userData.upTo=cut;
+    // Both stand where his hands reach them. Brewing leaves the first one out; the second would be
+    // under the coffee things.
+    part(bowlStart,'parked-'+key,key==='bowlA'?['bowls','serve']:['brew','coffee','bowls','serve']).userData.upTo=cut;
   }
   mergeKitchen(T,g);g.add(dose,...parts);
   const cupFill=new T.Group();cupFill.name='parked-brew-cup-fill';

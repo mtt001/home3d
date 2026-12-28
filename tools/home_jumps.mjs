@@ -16,6 +16,7 @@ export async function runHomeJumps(D, {commands=[],frames=1800,drawDogs=false,on
   try {
     fpv.setActive(false);fpv.setActive(true,{avatar:true,cinema:true});
     const tick=()=>{
+      D.play?.tick?.(1/60);
       D.brain?.()?.update?.(1/60);
       if(drawDogs)for(const p of D.brain?.()?.poses||[]){
         const rig=D.groups.get(p.id),update=D.dogRigs.get(p.id);
@@ -26,8 +27,11 @@ export async function runHomeJumps(D, {commands=[],frames=1800,drawDogs=false,on
           viewTarget:{x:target.x-D.cx,z:target.y-D.cy,y:145}});
       }
       D.care?.()?.tick?.(1/60);
+      globalThis.__games?.tick?.(1/60);
       fpv.update(1/60);
+      D.play?.render?.(1/60);
       D.care?.()?.render?.();
+      globalThis.__games?.render?.();
       if(f%12===0)globalThis.__plans?.tick?.();
     };
     for(let i=0;i<240&&!fpv.avatarRoot.visible;i++){tick();f++;await wait(30);}
@@ -48,15 +52,25 @@ export async function runHomeJumps(D, {commands=[],frames=1800,drawDogs=false,on
       const activity=fpv.ownerActivity;
       return {body:read('hips'),side,hands:[read('palml'),read('palmr')],feet:[read('footl'),read('footr')],
         activity:activity?.id||'-',t:activity?.t??0,
-        phase:D.care?.()?.carry?.phase||gesture?.phase||'-',bend:gesture?.bend||0,
+        phase:fpv.playGesture?.phase||D.care?.()?.carry?.phase||gesture?.phase||'-',bend:fpv.playGesture?.bend||gesture?.bend||0,
         scene:fpv.ownerScene||'-',bones,at};
     };
     for(let i=0;i<60;i++){f++;tick();await wait(3);}
-    const send=text=>{
+    let pending;
+    const send=async text=>{
       if(!globalThis.__heard)throw Error('Command handler unavailable');
-      globalThis.__jumpTicket=null;globalThis.__heard(text);
+      globalThis.__jumpTicket=null;
+      // The command panel and speech resolver can choose different plans.
+      // Submit the visible panel just as the owner does, after lazy loading.
+      await globalThis.__heard('');
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',metaKey:true,bubbles:true}));
+      await wait(80);
+      const input=[...document.querySelectorAll('input')].find(i=>/瑪吉過來/.test(i.placeholder||''));
+      if(!input?.form)throw Error('Command panel unavailable');
+      input.value=text;input.dispatchEvent(new Event('input',{bubbles:true}));
+      input.form.requestSubmit();await wait(120);
     };
-    if(commands.length)send(commands[commandIndex++]);
+    if(commands.length)await send(commands[commandIndex++]);
     let prev=sample(),jumps=[],peaks=[0,0,0],events=[],seen=new Set();
     for(let i=0;i<frames;i++){
       f++;tick();const cur=sample(),d=cur.body.distanceTo(prev.body),
@@ -69,8 +83,9 @@ export async function runHomeJumps(D, {commands=[],frames=1800,drawDogs=false,on
       if(d>8||a>6||h>15)jumps.push({frame:i,activity:cur.activity,t:+cur.t.toFixed(2),
         phase:cur.phase,body:+d.toFixed(2),turn:+a.toFixed(2),wrist:+h.toFixed(2)});
       const ctx={i,f,cur,prev,d,a,h,send,commandIndex,
-        next:()=>{if(commandIndex<commands.length)send(commands[commandIndex++]);}};
+        next:()=>{if(commandIndex<commands.length)pending=send(commands[commandIndex++]);}};
       onFrame(ctx);
+      if(pending){await pending;pending=null;}
       if(stop(ctx))break;
       prev=cur;await wait(2);
     }

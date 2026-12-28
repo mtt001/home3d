@@ -1,3 +1,4 @@
+import {BALL_RADIUS} from './dog_jaw.js';
 import {expressive} from './motion_dynamics.js';
 import {createArmReach} from './avatar_rig.js';
 
@@ -22,8 +23,8 @@ const ramp=t=>{t=clamp01(t);return t*t*(3-2*t);};
 // Palm-bone points (Palm space: +Y to the fingertips, -Z out of the palm face).
 export const PALM_FACE=[0,.2,-.075];
 const FINGER_PINCH=[0,.36,-.03],BALL_GRIP=[0,.24,0];
-// dog_play.js holds the ball 5.5 world units above BALL_GRIP; the catching hand meets it there.
-const BALL_ABOVE=5.5;
+// dog_play.js holds the ball radius plus 1.2 units above BALL_GRIP.
+const BALL_ABOVE=BALL_RADIUS+1.2;
 // The stroke path already runs a little over the skin (pet_stroke.js): the palm lies in the fur.
 export function petHandSurface(point, normal) {
   return point.addScaledVector(normal, .2);
@@ -293,6 +294,10 @@ export function createPlayPose(T,root,parts,legs=null){
         const lift=Math.min(1,Math.max(0,(s.goal.y-15)/20));
         s.goal.addScaledVector(forward,(2.7*(1-(play.bend||0))+(5.7+8.5*Math.min(1,(play.bend||0)*4))*lift*lift*(3-2*lift))*r.weight*arms.carryBlend);
         s.contact=contacts.face;s.oriented=true;s.grip=.32;s.out=.3;s.carry=true;
+      }else if(r.style==='pinch'){
+        // The fingertips meet a thin edge while the palm stays above it.
+        s.hand.copy(r.hand);
+        s.contact=r.contact??contacts.pinch;s.oriented=true;s.grip=.5*r.weight*(r.grip??1);
       }else if(r.style==='grip'){
         // Window pull: palm faces the handle, fingers up, closing round it.
         handFrame(s.hand,tb.copy(up).addScaledVector(forward,.2),forward);

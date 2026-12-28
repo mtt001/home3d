@@ -52,6 +52,7 @@ export function toothbrush(T, { right, left, mesh, box }, root, head) {
     [0, -4],
   ];
   const tumbler = new T.Group();
+  // His fingers close round the cup here; any higher and they pass under its base.
   tumbler.position.set(5.4, 0, -6.53);
   left.add(tumbler);
   const glass = mesh(
@@ -70,7 +71,9 @@ export function toothbrush(T, { right, left, mesh, box }, root, head) {
   edge.rotation.x = Math.PI / 2;
   const surface = mesh(tumbler, new T.CircleGeometry(3.17, 32), 0x9adbec, 0, 2.6, 0);
   surface.matrixAutoUpdate = false;
-  const rim = new T.Vector3(0, 4.5, 3.55).add(tumbler.position);
+  // His hand is this far round the cup from facing him; the lip it drinks from stays in front of his mouth.
+  const CUP_TURN = -1.4;
+  const rim = new T.Vector3(0, 4.5, 3.55).applyAxisAngle(new T.Vector3(0, 1, 0), -CUP_TURN).add(tumbler.position);
   const tip = new T.Vector3(),
     offset = new T.Vector3();
   const hands = [new T.Quaternion(), new T.Quaternion()];
@@ -99,11 +102,13 @@ export function toothbrush(T, { right, left, mesh, box }, root, head) {
     const side = Math.sin((t - 2.8) * 1.28);
     const tilt = 0.41 * pulse(t, 10.84, 12.44, 0.55);
     points[0] = [-15, 26, 104];
-    points[1] = [21, 17, 109];
+    points[1] = [21, 17, 109 - 6 * rinse];
     // Past about -1.38 the first grip is nearly opposite his resting hand and the reach blend can flip it
     // over in one frame, depending on his idle sway. -1.32 with this turn keeps well clear of that.
     right.rotation.set(-1.32 + 1.02 * brush, -0.1 - 0.72 * brush + 0.055 * side, 0, 'YXZ');
     left.rotation.x = tilt;
+    // Turn hand and cup together, so the elbow can hang low in front of him as he rinses.
+    left.rotation.y = CUP_TURN;
     tip.set((0.93 * side + 0.54 * stroke) / 35, -0.0195 + 0.006 * Math.cos(t * 13.5), 0.256);
     aim(points[1], right, brushTip, brush);
     tip.set(0, -0.0257, 0.254);
@@ -116,5 +121,41 @@ export function toothbrush(T, { right, left, mesh, box }, root, head) {
     surface.matrix.set(1, 0, 0, 0, 0, -Math.tan(tilt), 1, 2.6, 0, -1, 0, 0, 0, 0, 0, 1);
     surface.matrixWorldNeedsUpdate = true;
     return frame;
+  };
+}
+
+// Swivel the upper arm around the shoulder-to-wrist line while the cup stays at the lip.
+export function rinseElbow(T,root,arms,model){
+  const torso=model.getObjectByName('torso')||model.getObjectByName('Torso');
+  const s=arms.sides.L, S=new T.Vector3(), E=S.clone(), W=S.clone(), axis=S.clone();
+  const candidate=S.clone(), local=S.clone(), dir=S.clone(), scale=S.clone();
+  const q=new T.Quaternion(), palm=new T.Quaternion(), inv=new T.Quaternion();
+  const frame=new T.Matrix4();
+  return (time,weight)=>{
+    const t=time%14, k=pulse(t,9.5,13.8,1.15)*weight;
+    if(!torso||k<=0)return;
+    s.arm.getWorldPosition(S);s.fore.getWorldPosition(E);s.palm.getWorldPosition(W);
+    s.palm.getWorldQuaternion(palm);inv.copy(palm).invert();
+    axis.copy(W).sub(S).normalize();
+    torso.getWorldScale(scale);frame.copy(torso.matrixWorld).invert();
+    const shoulder=S.clone().applyMatrix4(frame).multiply(scale);
+    const score=angle=>{
+      candidate.copy(E).sub(S).applyAxisAngle(axis,angle).add(S);
+      local.copy(candidate).applyMatrix4(frame).multiply(scale);
+      const front=local.z-14, outside=Math.abs(local.x)-28, drop=shoulder.y-local.y-24;
+      dir.copy(W).sub(candidate).normalize().applyQuaternion(inv);
+      const side=Math.max(0,Math.abs(Math.atan2(dir.x,dir.y))-.82);
+      const flex=Math.atan2(dir.z,dir.y), bend=Math.max(0,flex-.89,-1.2-flex);
+      return front*front+outside*outside+drop*drop+1000000*(side*side+bend*bend)+angle*angle;
+    };
+    let best=0,low=score(0);
+    for(let i=-60;i<=60;i++){
+      const a=i*Math.PI/60,cost=score(a);
+      if(cost<low){low=cost;best=a;}
+    }
+    if(Math.abs(best)<1e-5)return;
+    arms.turn(s.arm,q.setFromAxisAngle(axis,best*k));
+    s.palm.getWorldQuaternion(inv).invert();
+    arms.turn(s.palm,q.copy(palm).multiply(inv));
   };
 }

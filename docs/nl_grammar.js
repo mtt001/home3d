@@ -19,7 +19,7 @@ export const scenes=['towel','drink','phone','music','pad','read','sleep','desk'
 // ─── New words go here (PLAY, HOUSE): [kind,'label',/^(?:…)$/] rows, tried after the ones below.
 // An activity of his own (no dog can be asked to do it) also lists its kind in OWN_MORE.
 const MORE=[];
-const OWN_MORE=['juice'];
+const OWN_MORE=[];
 // ───
 const actions=[
   ['tv','主人看電視',/^(?:主人|owner)?\s*(?:去)?(?:(?:看|看看)(?:個)?(?:電視(?:節目)?|tv|新聞|卡通)|watch (?:the )?(?:tv|television))$/],
@@ -27,7 +27,6 @@ const actions=[
   ['rest','主人停止健身',/^(?:主人)?(?:(?:停止|停下|結束)(?:做)?(?:健身|運動)|(?:健身|運動)(?:結束|停止|到(?:這裡|此))|stop (?:work ?out|exercising))$/],
   // 「停止」 alone ends whatever is going on (12/23).
   ['stop','停止',/^(?:(?:主人)?(?:(?:不要|別)(?:再)?亂?動了?|不做了(?:停(?:止|一下)?)?|夠了(?:停下來?)?)|(?:主人)?(?:停|停止|停下來?|停一停|暫停|結束)(?:看電視|玩|動作|生活(?:模式)?)?|取消|stop(?: it)?|cancel)$/],
-  ['juice','打果汁',/^(?:主人)?(?:去)?(?:(?:打|做|喝)(?:一?杯)?果汁|打香蕉牛奶)$/],
   ['brew','泡咖啡',/^(?:主人)?(?:去)?(?:(?:(?:手沖|泡|沖|煮|喝)(?:個|一?杯)?|(?:來)?一?杯)咖啡|手沖|make (?:some )?coffee|brew (?:some )?coffee)$/],
   ['wash','洗碗',/^(?:主人)?(?:去)?(?:(?:洗|刷)(?:碗盤?|盤子|餐具)|wash (?:the )?dishes)$/],
   ['balcony','澆花',/^(?:主人)?(?:去)?(?:(?:到)?陽台)?(?:(?:澆|幫花澆|給花澆)(?:花|水|植物)|(?:給|幫)?(?:植物|花)澆水|water (?:the )?plants)$/],
@@ -217,7 +216,9 @@ export const HUG_SLEEP=/^(?!(?:瑪吉|莎拉)抱著坐)(?:把)?(?:抱著?(瑪吉
 export function parse(text,choice){
   if(text.length>200)return {error:'指令過長，請分次輸入'};
   // Voice has no punctuation: 「瑪吉過來坐下」 is two steps, split after 過來 and at commas.
-  const whole=clean(text).replace(HUG_SLEEP,(m,a,b)=>(a||b)+'抱起然後'+(a||b)+'抱著坐沙發');
+  const whole=clean(text)
+    .replace(/^((?:不要|別|不用|停止|停下)(?:再)?抱(?:瑪吉|莎拉|狗狗?))過來$/,'$1')
+    .replace(HUG_SLEEP,(m,a,b)=>(a||b)+'抱起然後'+(a||b)+'抱著坐沙發');
   const parts=whole.replace(/^(?:先|再(?!來|一次|見|做一次|看一次|示範)|first )/,'').split(/然後|接著|(?<!別|不要|不用|(?:停止|停下)(?=再抱))再(?!說|做一次|看一次|示範一次)|[，,、；;]|(?<=過來|來這裡)(?=[^\s，,、；;])|\b(?:and )?then\b/);
   if(parts.length>6)return {error:'一次最多六步'};
   let previous=choice;

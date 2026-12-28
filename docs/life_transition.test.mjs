@@ -170,6 +170,15 @@ test(
             assert.ok(object.distanceTo(v.set(x, y, -z)) < 0.01, id);
           }
           if (g.reach === 1 && g.hold < 1) {
+            if (id === 'read' && group.getObjectByName('life-leaf')) {
+              // The open book has an independent frame. Its wrists meet the
+              // outside edges, with the fingers curling around the back.
+              const frame = group.getObjectByName('life-leaf').parent.parent;
+              const edge = frame.localToWorld(new T.Vector3(side ? 19 : -19, -5, -7.2));
+              const palm = bone(side ? 'palmr' : 'palml').getWorldPosition(v);
+              assert.ok(palm.distanceTo(edge) < 2, id + ' ' + side + ' edge ' + palm.distanceTo(edge));
+              continue;
+            }
             // life-L is the dish anchor. The wrist now closes around its side.
             if (id === 'eat' && side === 0) {
               checkBowlGrip(avatar, bone, T, group.getObjectByName('life-dinner-bowl'), i);

@@ -1,3 +1,4 @@
+import {createArmContinuity} from './arm_continuity.js';
 import {command,distance,afterReceipt} from './command_feedback.js';
 // Openable windows: a sliding-sash builder, a sash/lean sequencer and the "lean out and look" action.
 // Window data lives in WINDOW_SPECS (one row per opening name) so other windows can reuse it.
@@ -365,23 +366,15 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   // A reach can switch between equivalent elbow solutions near full extension.
   // Limit the drawn arm rotations during the window task so the hands follow
   // that change over several frames.
-  let armRoot=null,armHistory=[];
-  gesture.smoothArms=(dt,walking)=>{
+  let armRoot=null,limitArms=null;
+  gesture.prepareArms=()=>{
     const root=fpv.avatarRoot;
     if(!root)return;
-    if(root!==armRoot){
-      armRoot=root;armHistory=[];
-      root.traverse(b=>{
-        if(b.isBone&&/^(upperarm|lowerarm|palm)[.]?[lr]$/i.test(b.name))
-          armHistory.push({bone:b,previous:b.quaternion.clone()});
-      });
-    }
-    for(const {bone,previous} of armHistory){
-      const angle=previous.angleTo(bone.quaternion),limit=10*Math.min(dt,.1);
-      if(!walking&&angle>limit)bone.quaternion.slerp(previous,1-limit/angle);
-      previous.copy(bone.quaternion);
-    }
-    root.updateMatrixWorld(true);
+    if(root!==armRoot){armRoot=root;limitArms=createArmContinuity(root);}
+  };
+  gesture.smoothArms=(dt,walking)=>{
+    gesture.prepareArms();
+    return limitArms?.(dt,walking);
   };
   // 一起看窗外: the dogs come to his feet; he stands rather than leans, and the camera stays outside his head.
   const beside = createWindowTogether({T, g, brain: () => getBrain?.(), groups, cx, cy});
@@ -550,6 +543,9 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     sync();
   }
   function close() { if (seq.close()) sync(); }
+  // The open/look ticket is already complete when he reaches the window.
+  // A global stop must still bring the open sash and his arms back.
+  host.homeStopWindow=()=>{reopen=false;close();};
   function cancel() {
     if (!seq.busy) return;
     // Sent elsewhere from the window: the chairs come back once he is past them.
@@ -582,6 +578,16 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     start();
     if(!seq.busy)t.fail(chairShown?'家具復位中，請稍候':'主人走不到窗邊，請移開障礙物');
   }
+  // Voice requests specify a direction, even while the toggle is disabled
+  // during the return trip. Reopen once the current close has finished.
+  host.homeWindow = wanted => command(wanted?'open':'close',wanted?'主人 → 窗邊':'主人 → 關窗',t=>{
+    if(wanted){
+      if(seq.busy&&!seq.closing)return t.done();
+      return afterReceipt(t,()=>openWindow(t));
+    }
+    if(!seq.busy)return t.done();
+    task=t;t.stop=()=>{reopen=false;close();};reopen=false;close();
+  },'window');
   const press = () => seq.phase==='look'
     ? command('close','主人 → 關窗',t=>{task=t;t.stop=cancel;close();},'window')
     : command('open','主人 → 窗邊',t=>afterReceipt(t,()=>openWindow(t)),'window');

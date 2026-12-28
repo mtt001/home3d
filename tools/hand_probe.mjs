@@ -73,6 +73,10 @@ export function createHandProbe({ THREE: T, avatar, bone, model, id, place }) {
         if(phase&&phase.hold<.999)continue;
         const prop = named(root, `life-${side}`);
         if (prop?.visible && meshesUnder(prop).length) candidates.push({ prop, side, offset: [0, 0, 0], name: prop.name });
+        // A tablet or a book has its own frame between the hands; the palm meets its left rim (life_reading_hold.js).
+        const reader = side === 'L' && named(root, 'life-reader');
+        if (reader?.visible && meshesUnder(reader).length)
+          candidates.push({ prop: reader, side, offset: id === 'read' ? [-19, -5, -7.2] : [-18, -5, -8.7], name: reader.name });
       }
     }
     const contact = [];

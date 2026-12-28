@@ -1,3 +1,4 @@
+import {BALL_RADIUS} from './dog_jaw.js';
 import {command,distance} from './command_feedback.js';
 import {dogCome} from './dog_come.js';
 import {scentTrail,placeToy} from './dog_search.js';
@@ -296,25 +297,27 @@ export function createDogPlay(){
     const lead=id===dog().id;
     const mood=phase==='pet'&&(lead||!soloPet)?'pet':lead&&phase==='carry'?'carry':lead&&phase==='throw'?'fetch':'watch';
     const look=phase==='throw'||phase==='invite'||phase==='pick'?landing:!lead&&phase==='carry'?dog():owner;
-    return {mood,look,excitement:mood==='pet'||phase==='ready'?1:.75};
+    const ballGrip=lead?(phase==='pick'?ease(Math.min(1,Math.max(0,(age-.2)/.15))):phase==='carry'?1:
+      phase==='give'||phase==='drop'?Math.min(1,(ball()?.weight||0)*4):0):0;
+    return {mood,look,ballGrip,excitement:mood==='pet'||phase==='ready'?1:.75};
   }
   function ball(){
-    if(phase==='invite')return {...landing,height:4.3,weight:0};
+    if(phase==='invite')return {...landing,height:BALL_RADIUS,weight:0};
     if(phase==='find'){
       const near=along(trail[0],aim(dog(),owner),21),spot=brain.playPoint(near);
-      return {...(spot&&dist(near,spot)<14.2?spot:trail[0]),height:4.3,weight:0};
+      return {...(spot&&dist(near,spot)<14.2?spot:trail[0]),height:BALL_RADIUS,weight:0};
     }
     if(phase==='throw'){
       const t=Math.min(1,age/.94);
       const h=t<.62?38*(1-t/.62)+19*Math.sin(Math.PI*t/.62):t<.87?10*Math.sin(Math.PI*(t-.62)/.25):3*Math.sin(Math.PI*(t-.87)/.13);
-      return {...mix(from,landing,1-(1-t)**1.45),height:4.3+h,weight:0};
+      return {...mix(from,landing,1-(1-t)**1.45),height:BALL_RADIUS+h,weight:0};
     }
-    if(phase==='pick'||phase==='carry')return {...landing,height:4.3,weight:phase==='carry'?1:ease(Math.min(1,Math.max(0,(age-.35)/.49)))};
+    if(phase==='pick'||phase==='carry')return {...landing,height:BALL_RADIUS,weight:phase==='carry'?1:ease(Math.min(1,Math.max(0,(age-.35)/.49)))};
     // On the floor at his feet, where her mouth is when she stops.
-    if(phase==='drop')return {...mix(back,owner,.52),height:4.3,weight:1-ease(Math.min(1,Math.max(0,(age-.15)/.5)))};
-    if(phase==='proud')return {...mix(back,owner,.52),height:4.3,weight:0};
-    if(phase==='give')return {...mix(back,owner,.63),height:4.3,weight:1-ease(Math.min(1,Math.max(0,(age-GIVE_LATER-.6)/.55)))};
-    if(phase==='pet'&&mode==='fetch')return {...mix(back,owner,.63),height:4.3,weight:0};
+    if(phase==='drop')return {...mix(back,owner,.52),height:BALL_RADIUS,weight:1-ease(Math.min(1,Math.max(0,(age-.15)/.5)))};
+    if(phase==='proud')return {...mix(back,owner,.52),height:BALL_RADIUS,weight:0};
+    if(phase==='give')return {...mix(back,owner,.63),height:BALL_RADIUS,weight:1-ease(Math.min(1,Math.max(0,(age-GIVE_LATER-.6)/.55)))};
+    if(phase==='pet'&&mode==='fetch')return {...mix(back,owner,.63),height:BALL_RADIUS,weight:0};
     return null;
   }
   // Could a throw start with him standing there? Asks only; fetch_step.js looks for such a spot.
@@ -350,12 +353,12 @@ export function fromBed(action,id,ctx,task,go,later=setTimeout){
 }
 export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const game=createDogPlay(),socket=new T.Vector3();
-  const ball=new T.Mesh(new T.SphereGeometry(4.3,24,16),new T.MeshStandardMaterial({color:0xf53c21,roughness:.68}));
+  const ball=new T.Mesh(new T.SphereGeometry(BALL_RADIUS,24,16),new T.MeshStandardMaterial({color:0xf53c21,roughness:.68}));
   ball.name='dog-fetch-ball';ball.visible=false;ball.castShadow=true;
   ball.userData.excludeFromAR=true;scene.add(ball);
   for(const side of [-1,1]){
-    const seam=new T.Mesh(new T.TorusGeometry(3.97,.24,6,28),new T.MeshLambertMaterial({color:0xffec99}));
-    seam.position.z=side*1.7;ball.add(seam);
+    const k=BALL_RADIUS/4.3,seam=new T.Mesh(new T.TorusGeometry(3.97*k,.24*k,6,28),new T.MeshLambertMaterial({color:0xffec99}));
+    seam.position.z=side*1.7*k;ball.add(seam);
   }
   const ui=document.createElement('div');ui.className='dog-play';
   ui.innerHTML=`<style>
@@ -493,7 +496,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   function palmBall(hand){
     // Palm.R is the wrist, the fingers extend along its local Y axis.
     hand.localToWorld(grip.set(0,.24,0));
-    grip.y+=5.5;
+    grip.y+=BALL_RADIUS+1.2;
     return grip;
   }
   // The view changed (indoors or out): what was going on there is over.
@@ -618,7 +621,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     if(status.textContent!==text){status.textContent=text;status.hidden=!text;}
   }
   function render(dt){
-    const b=game.ball(),anchor=groups.get(game.lead)?.userData.fetchSocket;
+    const b=game.ball(),anchor=groups.get(game.lead)?.userData.ballSocket;
     const hand=fpv.playHand,{phase,age}=game;
     if(phase!=='throw'&&phase!=='ready')releaseReady=false;
     ball.visible=!!(anchor&&(b||hand&&phase==='ready'));if(!ball.visible)return;

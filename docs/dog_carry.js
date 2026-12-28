@@ -47,8 +47,10 @@ const lift=(r,y)=>{r.position.y=y;(r.userData??={}).aloft=y;};
 export function createCarry(ctx){
   const T=ctx.T,{fpv,cx,cy}=ctx;
   let phase='idle',age=0,clock=0,id='狗-1',token=null,other=null,ticket=null,halt=null,goal=null,spot=null,yaw=0,asked=false;
-  let lap=0,shove=0,slope=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,broke=-Infinity,drawn=0,lowerAsked=false,stepped=false;
+  let lap=0,shove=0,slope=0,dog={x:0,y:0,z:0,heading:0,pitch:0},from=null,sofa=null,view=null,viewAt=null,bones=null,boneRoot=null,drop=null,still=0,last=null,nextLick=HOLD.lick,licking=0,broke=-Infinity,drawn=0,lowerAsked=false,standAsked=false,stepped=false;
   const L=new T.Vector3(),R=new T.Vector3(),cl=new T.Vector3(),cr=new T.Vector3(),tmp=new T.Vector3(),mid=new T.Vector3(),sr=new T.Vector3(),sl=new T.Vector3();
+  const filteredL=new T.Vector3(),filteredR=new T.Vector3(),delta=new T.Vector3();
+  let handsPlanted=false;
   const left={side:'L',target:L,weight:0,style:'carry'},right={side:'R',target:R,weight:0,style:'carry'};
   const gesture={carrying:true,phase:'',age:0,bend:0,weight:0,hand:0,target:null,normal:null,lean:0,upright:false,reaches:[],look:{x:0,y:0},face:undefined,view:null};
   // During the stationary pickup, keep the lower sole on the floor.
@@ -183,7 +185,7 @@ export function createCarry(ctx){
   function down(){
     // A new command has just broken the pickup off (「放下」 while he lifts): that is done already.
     if(phase==='idle')return clock-broke<1?null:'沒有抱著狗狗';
-    lowerAsked=true;stepped=false;
+    lowerAsked=true;standAsked=false;stepped=false;
     if(['getdown','come','walk','face'].includes(phase))finish('cancel','取消了');
     else if(phase==='kneel'){from={k:gesture.bend};set('abort');}
     return null;
@@ -193,6 +195,16 @@ export function createCarry(ctx){
     sofa=ctx.sofa?.();
     if(!sofa||!fpv.sitAt(sofa))return '走不到沙發，請走近一點';
     set('toSofa');return null;
+  }
+  function stand(){
+    if(!['lap','toSofa','standing'].includes(phase))return false;
+    // Let the seated pose settle before reversing it. Otherwise the first
+    // seated frame can release the chair before either shoe has planted.
+    if(phase==='lap'&&lap<1){standAsked=true;lowerAsked=false;return true;}
+    fpv.releaseOwner?.();
+    if(phase!=='standing')set('standing');
+    lowerAsked=false;
+    return true;
   }
   // Another command takes over: she goes to the floor at once, and he is free.
   function cancel(reason='取消了'){
@@ -224,7 +236,7 @@ export function createCarry(ctx){
       b().playEnd(token);
     }
     if(other&&b())b().playEnd(other.token);
-    token=other=null;phase='idle';lowerAsked=false;gesture.reaches.length=0;
+    token=other=null;phase='idle';lowerAsked=false;standAsked=false;gesture.reaches.length=0;
     fpv.setPlayActor(null);
     const t=ticket;ticket=null;
     if(t&&t.state!=='done'){if(state==='cancel')t.cancel?.(reason);else t.done?.();}
@@ -250,6 +262,9 @@ export function createCarry(ctx){
   }
 
   function tick(dt){
+    // A suspended tab can resume with the avatar in a newly evaluated pose.
+    // Reacquire the palms rather than following stale world-space targets.
+    if(dt>.05){handsPlanted=false;dt=1/30;}
     dt=Math.min(dt,.1);   // back from 暫停 or another app: he goes on holding her, nothing jumps
     clock+=dt;
     if(drop)fall(dt);
@@ -326,7 +341,9 @@ export function createCarry(ctx){
       bend=1-ramp(age/UP);hands=1-ramp(age/(UP*.6));
       if(age>=UP)return finish('idle');
     }
-    if(lowerAsked&&phase==='lap'){fpv.releaseOwner();set('standing');}
+    if(phase==='lap'&&lap>=1&&(lowerAsked||standAsked)){
+      standAsked=false;fpv.releaseOwner();set('standing');
+    }
     else if(lowerAsked&&phase==='toSofa'){(fpv.releaseOwner??fpv.stopOwner).call(fpv);set('held');}
     else if(lowerAsked&&phase==='held'&&!fpv.seated){
       // Only where the floor in front of him is free; else turn until it is.
@@ -362,9 +379,23 @@ export function createCarry(ctx){
       }
       // Moved on ahead of his leaning trunk (render), and his hands with her.
       for(const q of [L,R]){q.x+=here.f.x*shove;q.z+=here.f.y*shove;}
+      // A seat transition can change the target frame in one tick. Keep the
+      // targets continuous through that change and after a paused frame.
+      if(!handsPlanted){
+        const s=rig();
+        if(s){palm(s.palml,filteredL);palm(s.palmr,filteredR);}
+        else {filteredL.copy(L);filteredR.copy(R);}
+        handsPlanted=true;
+      }
+      const follow=(last,want)=>{
+        delta.subVectors(want,last);
+        if(delta.length()>7)delta.setLength(7);
+        last.add(delta);want.copy(last);
+      };
+      follow(filteredL,L);follow(filteredR,R);
       left.style=lapK>.5?'rest':'carry';left.weight=right.weight=hands;
       gesture.reaches.push(left,right);
-    }
+    }else handsPlanted=false;
     // Her state: looking up at him, now and then a lick.
     if(state!==token.state){b().playPose(token,{state});token.state=state;}
     if(phase==='held'||phase==='lap'){
@@ -482,7 +513,7 @@ export function createCarry(ctx){
     b().playCarry?.(d.token,{x:d.now.x,y:d.now.z});
     if(d.age>=DROP){const r=ctx.groups.get(d.id);if(r){lift(r,0);r.rotation.z=0;}b().playEnd(d.token);drop=null;}
   }
-  return {start,down,sit,cancel,settleDrop,tick,render,
+  return {start,down,sit,stand,cancel,settleDrop,tick,render,
     get active(){return phase!=='idle';},get phase(){return phase;},get dog(){return phase==='idle'?null:id;},
     get at(){return dog;},contacts:()=>({left:cl,right:cr})};
 }
@@ -499,6 +530,9 @@ export function installCarry({T,host,groups,cx,cy,fpv,play,brain,items,free}){
       if(what==='lap'){const why=carry.sit();return why?t.fail(why):t.done();}
       if(!fpv.active)fpv.setActive(true,{avatar:true});
       if(!fpv.active)return t.fail('請先進入走動模式');
+      // Leave the TV seat as soon as the request arrives, even while the
+      // avatar and its hand targets are still loading.
+      if(fpv.seated||fpv.ownerActivity)fpv.releaseOwner?.();
       let tries=0;
       const go=()=>{
         if(t.state!=='running')return;
