@@ -538,6 +538,10 @@ export function createArmReach({ THREE, root, parts }) {
         s.palm.getWorldPosition(mGoalWrist);
         s.palm.getWorldQuaternion(mHand);
         const upper=mShoulder.distanceTo(mGoalElbow),fore=mGoalElbow.distanceTo(mGoalWrist);
+        // Track an already reachable drawing exactly. In particular, a page
+        // edge and its palm must remain in contact during a slow page turn.
+        if(mGoalElbow.distanceTo(old.elbow)<=speed&&mGoalWrist.distanceTo(old.wrist)<=speed&&
+          old.hand.angleTo(mHand)<=10*dt)continue;
         let lo=0,hi=ease;
         // Project each candidate onto the two fixed-length segments. This
         // keeps a moving shoulder from sending the elbow around the pole.
@@ -553,7 +557,8 @@ export function createArmReach({ THREE, root, parts }) {
         mPole.copy(mCheck).sub(mShoulder);
         mPole.addScaledVector(mDir,-mPole.dot(mDir)).normalize();
         const angle=old.hand.angleTo(mHand);
-        mHand.slerpQuaternions(old.hand,mHand,angle?Math.min(ease,10*dt/angle):1);
+        mTurn.copy(mHand);
+        mHand.copy(old.hand).slerp(mTurn,angle?Math.min(ease,10*dt/angle):1);
         reachTo(mTarget,i?'R':'L',{hand:mHand,bend:mPole,bendWeight:1,shoulderFollow:false});
       }
     }
@@ -3038,9 +3043,12 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // feet continuous through the first walking frames and later clip changes.
     // An activity on his feet places them itself; a walk played faster than real time has no seats.
     easeSeatFeet(true,playback>1||!wasVisible||!!life&&!seated,smoothDt,poseName==='walk'&&activeAction===actions.walk);
-    // Carry the last drawn wrist, elbow pole and hand turn through a chore change.
+    // Carry the last drawn wrist, elbow pole and hand turn across pose changes.
+    // The fixed-length arm is solved toward the blended target.
+    const smoothLifeArms=!!life && (life.id==='read'||life.id==='pad'||life.id==='takein');
     playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 &&
-      (stepFacing||!!seated||sitT>0||!!life && (life.id==='read'||life.id==='pad'||life.id==='takein'||life.id==='laundry')));
+      (smoothLifeArms||stepFacing||!!seated||sitT>0));
+    if(smoothLifeArms)lifePose?.followReader?.();
 
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a

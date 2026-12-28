@@ -6,6 +6,7 @@ import {readingHold} from './life_reading_hold.js';
 import {station} from './owner_life.js';
 import {houseStation} from './life_house.js';
 import {createNav} from './fpv_nav.js';
+import {isSeatFurniture,seatPose} from './fpv_seats.js';
 
 const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
 const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
@@ -82,6 +83,34 @@ for(const hz of [60,30,20]){
     console.log('read',hz,max.toFixed(3));
     assert.ok(max<=360/hz,'arm '+max);
   });
+  test('reading while sitting retains the hands and the left book contact '+hz,{skip},async()=>{
+    const st=station('read',model.furniture,nav,nav.spawn());
+    const {avatar,T,opts,sample}=await rig(hz);
+    let last=sample(),max=0,gap=0,turn=0;
+    for(let i=0;i<hz*5;i++){
+      avatar.update({...opts,seated:i<hz*2||i>=hz*3,seatOffset:45,
+        life:{...st,id:'read',choreography:true,weight:1,t:i/hz,readerLap:1}});
+      const p=sample(),d=peak(last,p,[0,1,2,3]);
+      max=Math.max(max,d);last=p;
+      const frame=avatar.root.getObjectByName('life-reader');
+      if(frame&&frame.scale.x>.01){
+        const rim=frame.localToWorld(new T.Vector3(-19,-5,-7.2));
+        gap=Math.max(gap,rim.distanceTo(p[0]));
+        if(i>hz*3&&frame.scale.x>.99){
+          const basis=new T.Matrix4().makeBasis(
+            new T.Vector3(0,1,0),new T.Vector3(1,0,0),new T.Vector3(0,0,-1));
+          const want=frame.getWorldQuaternion(new T.Quaternion())
+            .multiply(new T.Quaternion().setFromRotationMatrix(basis));
+          const palm=avatar.root.getObjectByName('PalmL');
+          turn=Math.max(turn,palm.getWorldQuaternion(new T.Quaternion()).angleTo(want));
+        }
+      }
+    }
+    console.log('read-sit',hz,max.toFixed(3),'rim',gap.toFixed(3));
+    assert.ok(max<=360/hz,'arm '+max);
+    assert.ok(gap<1,'book rim '+gap);
+    assert.ok(turn<.15,'book palm turn '+turn);
+  });
   test('take-in keeps elbows and wrists through each chore '+hz,{skip},async()=>{
     const st=houseStation('takein',model.furniture,nav,{x:700,y:300});
     const {avatar,opts,sample}=await rig(hz);
@@ -103,3 +132,30 @@ for(const hz of [60,30,20]){
     assert.ok(max<=360/hz,'arm '+max);
   });
 }
+test('reader prop stays with the left wrist until acquisition',{skip},async()=>{
+  const {THREE:T}=await load(),root=new T.Group(),frame=new T.Group();root.add(frame);
+  const hold=readingHold(T,root,frame,true);
+  hold({},[new T.Vector3(),new T.Vector3()]);
+  const wrist=new T.Vector3(10,20,30);
+  hold.follow(wrist,1,1);
+  const rim=new T.Vector3(-19,-5,-7.2).applyQuaternion(frame.quaternion).add(frame.position);
+  assert.ok(rim.distanceTo(wrist)<.001);
+});
+
+test('every furniture seat keeps the first seated frame continuous',{skip},async()=>{
+  const {avatar,opts,sample}=await rig(60);
+  for(const item of model.furniture.filter(isSeatFurniture)){
+    const seat=seatPose(item,0,0,item);
+    avatar.hide();
+    const frame={...opts,yaw:seat.yaw,seatOffset:seat.seatOffset};
+    for(let i=0;i<90;i++)avatar.update(frame);
+    let last=sample();
+    for(let i=0;i<60;i++){
+      avatar.update({...frame,seated:true});
+      const p=sample();
+      assert.ok(peak(last,p,[0,1,2,3])<=6,item.id+' arms');
+      assert.ok(peak(last,p,[4,5])<=8,item.id+' feet');
+      last=p;
+    }
+  }
+});

@@ -172,8 +172,8 @@ export function lifeRig(T,root,arms,model){
   const head=model?.getObjectByName('Head');
   const sip=sipping&&head&&sipPose(T,root,head);
   let handGrip,panGrip,daily,thumbFit;
-  let previous,dinner,parked,departure,canGrip;
-  const counterWorld=new T.Matrix4();
+  let previous,dinner,parked,departure,canGrip,activeReader;
+  const counterWorld=new T.Matrix4(),targetScratch=new T.Vector3();
   const slippers=slipperPair(T,root),blanket=makeBlanket(T,root);
   // Per rig and arm: neither hand inherits the other hand's last swivel.
   let guard,rinseArm;
@@ -289,6 +289,7 @@ export function lifeRig(T,root,arms,model){
       const prop=build(T,id,extra,root,head,pose.menu,pose.fromBrew);cache.set(key,prop);root.add(prop.group);
     }
     const prop=cache.get(key);
+    activeReader=prop.hold?prop:null;
     const {group,left,right,base,update}=prop;
     if(weight!==brewWas){const leaves=weight<brewWas;if(leaves&&!brewLeaving)brewEase=Math.min(.3,brewWas);brewLeaving=leaves;brewWas=weight;}
     previous=group;group.visible=true;
@@ -557,7 +558,8 @@ export function lifeRig(T,root,arms,model){
       if(remote&&i)remote.thumb(arms);
       const palm=arms.sides[side].palm;
       if(palm)root.worldToLocal(palm.getWorldPosition(p.position));
-      if(i&&prop.hold)prop.hold.follow(prop.left.position,weight);
+      if(!i&&prop.hold)prop.readerReach=reach;
+      if(i&&prop.hold)prop.hold.follow(prop.left.position,prop.readerReach??weight);
       if(holding&&support.shift)p.position.add(support.shift);
       if(contact&&contact.hold<1){
         const [x,z,y]=contact.start;
@@ -608,6 +610,18 @@ export function lifeRig(T,root,arms,model){
       }
     }
   }
+  animate.followReader=()=>{
+    if(!activeReader?.hold)return;
+    const palm=arms.sides.L.palm;
+    if(!palm)return;
+    const wrist=root.worldToLocal(palm.getWorldPosition(restAt));
+    const target=activeReader.readTargets?.[0];
+    if(!target)return;
+    const gap=palm.getWorldPosition(targetScratch).distanceTo(target);
+    // The left palm carries the edge until the arm reaches the reading pose.
+    // Blend into the resting frame only within a finger's width of the target.
+    activeReader.hold.follow(wrist,activeReader.readerReach??1,Math.min(1,gap/1.5));
+  };
   animate.fitThumb=()=>thumbFit?.();
   animate.restore=()=>{slippers.visible=blanket.mesh.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;daily?.restore();rest.restore();sleeper?.restore();};
   return animate;
