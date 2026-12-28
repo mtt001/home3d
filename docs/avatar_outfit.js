@@ -164,8 +164,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const contour = 1 - .12*muscle(.65,.055)
         + .19*muscle(.77,.075) - .21*smooth(.8,.99,t);
       const rollRadius = tailored ? [.146,.149,.142][ring-17] : .158;
-      const upperMass = tailored ? 1 + .035*muscle(.40,.13) - .02*muscle(.61,.06)
-          + .035*muscle(.77,.09) - .025*muscle(.92,.055) : 1;
+      const upperMass = tailored ? 1 + .145*muscle(.40,.13) - .02*muscle(.61,.06)
+          + .123*muscle(.77,.09) - .025*muscle(.92,.055) : 1;
       const radius = upperMass * contour * (roll ? rollRadius : home && ring > 19 ? .104 : 0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
         (1 - 0.1 * (1 - smooth(0.12, 0.5, t))) * Math.sin(Math.PI / 2 * Math.min(1, t / 0.4)) *
         Math.sqrt(Math.max(0, 1 - cuffT * cuffT));
@@ -665,8 +665,11 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           // the shin below it show as two forms. (A raised kneecap was tried: fingers caught in it.)
           const waist = tailored && !cuff ? .09 * Math.exp(-(((t-.575)/.04)**2)) : 0;
           const calf = tailored && !cuff ? .12*Math.exp(-(((t-.73)/.045)**2)) : 0;
-          const p = center.clone().addScaledVector(right, radius*(1-waist+calf)*Math.cos(angle))
-            .addScaledVector(front, radius*((1-waist+calf)*1.07*Math.sin(angle)-.22*calf));
+          // Slanted folds gather behind the knee and above the turned hem.
+          const fold=tailored && i>=13 && i<=21 ? Math.sin(2.6*i+2*Math.cos(angle)+(i<17?2.7:0))*
+            (i<17 ? .015*Math.max(0,.18-Math.sin(angle)) : i>=19 ? .016 : 0) : 0;
+          const p = center.clone().addScaledVector(right, (radius*(1-waist+calf)+fold)*Math.cos(angle))
+            .addScaledVector(front, radius*((1-waist+calf)*1.07*Math.sin(angle)-.22*calf)+fold*Math.sin(angle));
           // Both sides index the centre seam from back (-6) to front
           // (+6). Mirror the angular index for the right leg.
           const k = side==='l' ? (j<=9 ? j : j-sides) : 9-j;
@@ -680,14 +683,14 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
               shoeWeight = end ? 1 : .82;
             }
             const rib = Math.sin(angle*3+.6)*.06 + Math.cos(angle*4)*.032;
-            const v = cuff[2] * (1 + rib);
+            const v = cuff[2] * (1 + rib + 10*fold);
             if (i >= rings-3) {
               const base = trouserMaterial.color;
               cloth.push(v*sock.r/base.r, v*sock.g/base.g, v*sock.b/base.b);
             } else cloth.push(v,v,v);
           } else if (home) {
-            const fold = Math.exp(-(((t-.52)/.1)**2));
-            const light = .98 + .09*Math.sin(3*angle) + fold*.14*Math.sin(4*angle+i*2)
+            const bend = Math.exp(-(((t-.52)/.1)**2));
+            const light = .98 + .09*Math.sin(3*angle) + bend*.065*Math.sin(4*angle+i*2)+10*fold
               + (i === 25 ? .16 : i === 24 || i === 26 ? -.24 : 0);
             const crease = .98+.06*Math.cos(2.2*k) - .12*(Math.abs(k)===6);
             const tint = tailored && i<8 ? rise[i][3]*crease : light;
@@ -757,7 +760,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const footWidth = t => .118 + .062 * Math.sin(Math.PI * Math.min(1, t / .72)) ** .7 - .02 * Math.max(0, (t - .8) / .2);
       const spring = t => .032 * Math.max(0, (t - .78) / .22) ** 2;
       const sneaker = add(foot, loft(16, 16, (t, a) => {
-        const [u, v] = squircle(a, 3.2), e = rounded(t, .06, .14);
+        const [u, v] = squircle(a, 2.55), e = rounded(t, .105, .215);
         const bottom = -.075 + spring(t), top = .145 - .105 * Math.min(1, Math.max(0, (t - .3) / .7)) ** .85;
         const mid = (top + bottom) / 2, half = (top - bottom) / 2;
         return [-.015 + footWidth(t) * .93 * e * u, heel + .005 + (span - .01) * t, mid + half * (v < 0 ? v : v * e)];
@@ -775,8 +778,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             const pos = g.attributes.position;
             for (let j=0; j<pos.count; j++) {
               const x=pos.getX(j), s=t+(pos.getY(j)+turn*x)/run;
-              const fall = Math.pow(Math.abs(x)/(.93*footWidth(s)),3.2);
-              const z = topAt(s) - (topAt(s)+.075)*.5*(1-Math.pow(1-fall,1/3.2));
+              const fall = Math.pow(Math.abs(x)/(.93*footWidth(s)),2.55);
+              const z = topAt(s) - (topAt(s)+.075)*.5*(1-Math.pow(1-fall,1/2.55));
               pos.setXYZ(j,x-.015,heel+.005+run*s,z+height+pos.getZ(j));
             }
             g.computeVertexNormals();
@@ -799,7 +802,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       }
       const sole = add(foot, loft(16, 16, (t, a) => {
         const [u, v] = squircle(a, 4), e = rounded(t, .05, .1);
-        return [-.015 + footWidth(t) * e * u, heel + span * t, -.092 + spring(t) * 1.15 + .024 * v * Math.max(e, .4)];
+        return [-.015 + footWidth(t) * rounded(t,.09,.155) * u, heel + span * t, -.092 + spring(t) * 1.15 + .024 * v * Math.max(e, .4)];
       }), soleMaterial, `sneaker-sole-${side}`);
     }
     const palm = joint('palm');
@@ -1145,7 +1148,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // Not a tube: narrowest under the jaw, then the trapezius runs out to the collar at the sides and
       // the nape, and the whole neck leans forward towards the head.
       const slope = tailored ? THREE.MathUtils.smoothstep(u,.34,.80)*(1-THREE.MathUtils.smoothstep(u,.80,1)) : 0, waist = tailored ? Math.exp(-(((u-.36)/.17)**2)) : 0;
-      const wide = r + .020*slope*x*x - .011*waist, deep = r + (z<0 ? .010*slope : 0) - .006*waist;
+      const wide = r + .020*slope*x*x - .007*waist, deep = r + (z<0 ? .010*slope : 0) - .006*waist;
       return [1.14*wide*x, -.414+.54*t, (tailored ? -.036+.026*t : -.045)+.077*t*t-.013*Math.sin(Math.PI*t)+deep*z*(z<0 ? 1.08 : .94)];
     });
     // Match the portrait face (owner_portrait.js, `complexion`), a touch deeper than the arms, so the

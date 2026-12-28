@@ -197,8 +197,17 @@ export function makeWardrobe(root){
       resize(s,16,ring(s,15).radius*.80,ring(s,15).centre);
       for(let r=16;r<30;r++){
         if(r>=17&&r<=22){
-          const radius=[.16,.17,.16,.14,.115,.10][r-17];
+          const radius=[.163,.167,.147,.131,.113,.10][r-17];
           resize(s,r,radius);
+          // Smooth out the fabric creases on the exposed lower leg.
+          if(r>=19){
+            const {centre}=ring(s,r),p=touch(s,'position');
+            for(let j=0;j<SIDES;j++){
+              const i=3*(s.from+r*SIDES+j);
+              const scale=radius/Math.hypot(p[i]-centre[0],p[i+1]-centre[1],p[i+2]-centre[2]);
+              for(let k=0;k<3;k++)p[i+k]=centre[k]+(p[i+k]-centre[k])*scale;
+            }
+          }
         }
         // Keep the original foot-following end rings and their shoe overlap.
         for(let j=0;j<SIDES;j++)paint(s,r*SIDES+j,skin);

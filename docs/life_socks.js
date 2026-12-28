@@ -2,14 +2,15 @@
 // repainted: street sneakers outside, soft house slippers at home, plain socks in bed. No triangles are added,
 // and the slipper keeps the sneaker's outsole, so he stands on the floor exactly as before.
 const SOCK=[.71,.67,.56],BAND=[.36,.28,.19],PAD=[.19,.14,.095];
+const EDGE=[.29,.21,.145],TRIM=[.23,.16,.105];
 const BACK=.20; // foot-bone y where the slipper's front band begins (heel -.10, toe .60)
 
 // p is in the foot bone's frame: +y to the toe, -z down. Returns the colour.
 function shape(kind,part,p){
   if(kind==='slipper'){
-    if(part==='sole')return PAD;
+    if(part==='sole')return p.z>-.089 ? EDGE : PAD;
     if(part==='laces'){p.set(-.015,.3,-.03);return BAND;}
-    if(p.y>BACK){p.x=-.015+(p.x+.015)*1.02;p.z=Math.min(p.z,.085-.09*(p.y-BACK));return BAND;}
+    if(p.y>BACK){p.x=-.015+(p.x+.015)*1.02;p.z=Math.min(p.z,.091-.13*(p.y-BACK)-1.55*(p.x+.015)**2);return p.y<.247?TRIM:BAND;}
     p.x=-.015+(p.x+.015)*.80;p.z=-.072+(p.z+.072)*.80;return SOCK;
   }
   if(part==='laces'){p.set(-.015,.2,-.02);return SOCK;}
