@@ -386,6 +386,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   const viewRoots=()=>!cameraRoots?scene.children:hung?[...cameraRoots(),...scene.children.filter(o=>lifeCam.HANGING.includes(o.name))]:cameraRoots();
   const lensGuard=createLensGuard(THREE,camera,viewRoots);
   let fetchCamera=null, filmingFetch=false;
+  function resetFetchCamera(){fetchCamera?.reset(camera);filmingFetch=false;}
   const seenDogs=[], dogMarks=[0,1].map(()=>({x:0,y:0,z:0,heading:0}));
   // The dogs in scene coordinates, reused every frame.
   function markDogs(dogs){
@@ -601,7 +602,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     }
     return true;
   }
-  events = createEvents({host, M, getFurniture, onSeatApproach:approachSeat, onLeashesToggle:enabled => { leashesEnabled = enabled; }, onAvatarToggle:enabled => { orbit.reset(); orbitBar.hidden=true; poseKey=''; gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { leashesEnabled = false; pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, getDogGuideId:() => guide.guidedDogId, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { cancelMapNavigation(); miniMap.setRoute?.([]); route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
+  events = createEvents({host, M, getFurniture, onSeatApproach:approachSeat, onLeashesToggle:enabled => { leashesEnabled = enabled; }, onAvatarToggle:enabled => { orbit.reset(); orbitBar.hidden=true; poseKey=''; gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { resetFetchCamera(); leashesEnabled = false; pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, getDogGuideId:() => guide.guidedDogId, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { cancelMapNavigation(); miniMap.setRoute?.([]); route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
     stopHeading = null;
     yaw = pose.yaw; pitch = pose.pitch;
     const zoom = pose.tvMode ? (pose.avatarEnabled ? 1 : clamp(1.22 * camera.aspect, 1, 2.6)) : (saved?.zoom ?? camera.zoom);
@@ -1135,6 +1136,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     active = false; hint.hide(); targetName = ''; targetRefresh = 0; route = []; autoSeat = null;
     // Each teardown step is isolated: one failing module must never trap the user in FPV.
     const safe = (label, fn) => { try { fn(); } catch (error) { console.error(`FPV exit: ${label} failed`, error); } };
+    resetFetchCamera();
     safe('navigation', () => { cancelMapNavigation(); miniMap.setRoute([]); });
     safe('cardboard', () => cardboard?.setActive(false));
     tvWalk?.ticket.cancel();
@@ -1678,19 +1680,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(filming){
         const at=life.activity&&life.pose&&!walking&&!route.length?life.pose:null;
         film={pose:life.pose,anchor};
-        filmAt.dt=Math.min(.1,Math.max(0,dt));
-        filmAt.x=avatarPosition.x;filmAt.z=avatarPosition.z;filmAt.head=seated?140:172;
-        filmAt.walking=walking;filmAt.yaw=at?.yaw??yaw;
-        // The narrow balcony only: in the kitchen these rules filmed the washing-up without his hands
-        // and the cooking from behind the hood (review 12/28).
-        filmAt.surface=at?.id==='takein'||at?.id==='laundry';
-        const eating=!!at?.fromKitchen&&at.t>11.3;
-        filmAt.key=at?at.id+':'+(eating?'eat':at.leg??0):null;
-        lifeCam.companions(filmAt.others,at,dogs,cx,cy);
-        filmAt.fixed=at?.id==='bowls'||at?.id==='juice'?lifeCam.counterShot(at,cx,cy):eating?lifeCam.mealShot(at,cx,cy):null;
-        filmAt.eye=camera.position;filmAt.aim=shownAim;filmAt.still=reducedMotion.matches;
-        filmAt.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;filmAt.aspect=camera.aspect;
-        filmAt.fresh=!thirdShown;filmAt.steered=steering||hold;
+        lifeCam.prepareFilm(filmAt,dt,avatarPosition,seated,walking,at,yaw,dogs,cx,cy,camera,shownAim,reducedMotion,thirdShown,steering,hold);
         // Taking over a view that is already turned: start from it as it was before the turn.
         if(filmAt.steered&&!operator.on&&thirdShown)
           filmAt.eye=OrbitGeometry.orbitShot?.({eye:camera.position,aim:shownAim},{yaw:-turned,pitch:-raised,scale:1/zoomed}).eye??camera.position;
@@ -1705,10 +1695,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       // the lens as soon as they steer it; never reassert the shot over them.
       const fetchFrame=playActor?.fetchFrame;
       if(fetchFrame&&picked==='auto'&&smartCamera&&!steering&&!hold&&!petView&&!filming&&operator){
-        filmingFetch=fetchCamera.update(dt,fetchFrame,operator,avatarPosition,bodyYaw,cx,cy,
-          camera.position,shownAim,lensEye,lensAim,Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect);
-        if(filmingFetch){family.reset();targets=undefined;}
-      }else if(filmingFetch){fetchCamera?.reset();filmingFetch=false;}
+        filmingFetch=fetchCamera.film(dt,fetchFrame,operator,avatarPosition,bodyYaw,cx,cy,camera,shownAim,lensEye,lensAim);
+        if(filmingFetch){family.reset();targets=undefined;}else resetFetchCamera();
+      }else if(filmingFetch)resetFetchCamera();
       // Two-finger pan slides the camera sideways / up without turning it.
       const {panX=0,panY=0}=orbit.state;
       if(panX||panY){
@@ -1820,6 +1809,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         seated, targets, refresh:crossing,dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
+      resetFetchCamera(); // First person owns the lens. A later fetch starts a new take.
       glide.reset();operator?.reset();family.reset();
       if(hung){hung=false;syncOccluders(true);}
       choiceView.reset();hint.hide();leaps.reset();thirdShown=false;
