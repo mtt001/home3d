@@ -33,7 +33,7 @@ test('dogs take turns fetching and bringing the ball to the player on clear floo
         assert.ok(Math.hypot(cell.x-ball.x,cell.y-ball.y)<15);
       }
     }
-    assert.deepEqual([...phases],['come','ready','throw','pick','carry','give','pet']);
+    assert.deepEqual([...phases],['come','tease','ready','throw','pick','carry','give','pet']);
     assert.equal(game.phase,'');assert.equal(game.ball(),null);
   }
 });
@@ -70,7 +70,7 @@ test('the petting side view keeps off walls and gives up when boxed in',()=>{
 });
 test('navigation, guide and pause preempt play without stale ball or target',()=>{
   const {game,brain,advance}=setup();
-  game.start(brain,null);advance(75);assert.ok(game.ball());
+  game.start(brain,null);for(let i=0;i<400&&game.phase!=='throw';i++)advance(1);assert.ok(game.ball());
   brain.pauseDog('狗-1');advance(2);assert.equal(game.ball(),null);
   assert.equal(brain.poses[0].state,'stand');assert.equal(brain.poses[0].speed,0);
   brain.resumeDog('狗-1');game.start(brain,null);advance(10,null,false);
@@ -80,7 +80,7 @@ test('navigation, guide and pause preempt play without stale ball or target',()=
 });
 test('starting a guided walk mid-throw releases both dogs and keeps the guide route',()=>{
   const {game,brain,advance}=setup();
-  assert.ok(game.start(brain,null));advance(75);assert.ok(game.ball());
+  assert.ok(game.start(brain,null));for(let i=0;i<400&&game.phase!=='throw';i++)advance(1);assert.ok(game.ball());
   const id='狗-2',p=brain.poses.find(d=>d.id===id),start={x:p.x,y:p.y};
   const end={x:start.x-45,y:start.y};
   assert.ok(brain.setGuideRoute(id,[start,end],45));
@@ -93,14 +93,14 @@ test('starting a guided walk mid-throw releases both dogs and keeps the guide ro
 
 test('idle dog initiates a handoff before the first throw, then returns the ball',()=>{
   const {game,advance}=setup(),seen=new Set();
-  for(let i=0;i<950;i++){
+  for(let i=0;i<1600;i++){
     advance(1);
     if(game.phase)seen.add(game.phase);
     if(game.phase==='invite')assert.equal(game.ball().weight,0);
     if(game.phase==='carry')assert.equal(game.ball().weight,1);
     if(seen.has('pet'))break;
   }
-  assert.deepEqual([...seen],['invite','pick','carry','give','ready','throw','pet']);
+  assert.deepEqual([...seen],['invite','pick','carry','give','tease','ready','throw','lift','pet']);
 });
 
 test('guide cancels invitation and blocks autonomous play for the whole route',()=>{

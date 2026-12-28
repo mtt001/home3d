@@ -6,6 +6,7 @@ import {createNav} from './fpv_nav.js';
 import {findMapPath} from './fpv_map_path.js';
 import {advanceOwner,createPlayPose} from './owner_play.js';
 import {createAvatarGait} from './avatar_rig.js';
+import {createBallReturn} from './ball_return.js';
 
 test('visible owner walks from entrance to living room without jumping and turns to the dog',()=>{
   const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
@@ -22,7 +23,7 @@ test('visible owner walks from entrance to living room without jumping and turns
 });
 
 const modulePath=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
-test('actual owner rig reaches, keeps both shoes fixed and restores mixer transforms',{skip:!modulePath},async()=>{
+test('actual owner rig reaches, keeps both shoes fixed and restores mixer transforms',{skip:!modulePath},async(t)=>{
   const T=await import(pathToFileURL(modulePath));
   const {GLTFLoader}=await import(pathToFileURL(modulePath.replace('/build/three.module.js','/examples/jsm/loaders/GLTFLoader.js')));
   const file=readFileSync(new URL('./assets/avatar.glb',import.meta.url));
@@ -71,11 +72,41 @@ test('actual owner rig reaches, keeps both shoes fixed and restores mixer transf
   pose.apply({phase:'ready',age:.9,weight:1,bend:0});const held=middle.quaternion.angleTo(rest);pose.restore();
   pose.apply({phase:'throw',age:.2,weight:.6,bend:0});const thrown=middle.quaternion.angleTo(rest);pose.restore();
   assert.ok(held>.8&&thrown<.05,`grip ${held} -> ${thrown}`);
-  // Come -> ready: the beckoning hand travels back to the swing instead of jumping there.
+  // The elbow hangs below the shoulder while the ball is squeezed.
+  pose.apply({phase:'tease',age:1,weight:1,bend:0,squeeze:1});
+  const shoulder=at(parts.armR),elbow=at(parts.foreR);
+  const origin=root.getWorldPosition(new T.Vector3());
+  const right=root.localToWorld(new T.Vector3(1,0,0)).sub(origin).normalize();
+  const outward=elbow.clone().sub(shoulder).dot(right);
+  t.diagnostic('tease elbow below shoulder '+(shoulder.y-elbow.y).toFixed(1)+' cm, outward '+outward.toFixed(1)+' cm');
+  assert.ok(elbow.y<shoulder.y-15,'elbow stays below shoulder');
+  assert.ok(outward<6,'elbow stays near ribs '+outward);
+  pose.restore();assert.ok(restored());
+  // The ball is already at the chest when ready begins. Follow the actual tease -> ready path.
   const hand=play=>{pose.apply(play);const p=pose.palm.getWorldPosition(new T.Vector3());pose.restore();return p;};
-  let last=hand({phase:'come',age:.35,weight:1,bend:0}),far=0;
-  for(let age=0;age<=.6;age+=1/30){const p=hand({phase:'ready',age,weight:1,bend:0});far=Math.max(far,p.distanceTo(last));last=p;}
-  assert.ok(far<14,'hand step per frame '+far);
+  let last=hand({phase:'tease',age:2.7,weight:1,bend:0}),far=0;
+  for(let i=0;i<=49;i++){
+    const p=hand({phase:'ready',age:i/60,weight:1,bend:0});
+    far=Math.max(far,p.distanceTo(last));last=p;
+  }
+  t.diagnostic('maximum pre-swing wrist step at 60 Hz: '+far.toFixed(2)+' cm');
+  assert.ok(far<4,'pre-swing hand step per frame '+far);
+  // A television command can arrive at the chest or anywhere in the wind-up.
+  const returning=createBallReturn();
+  for(const phase of ['tease','ready','throw']){
+    const age=phase==='ready'?.65:phase==='throw'?.05:1;
+    returning.begin(phase,age,1,.8);
+    let p=hand({phase,age,weight:1,bend:0}),step=0;
+    for(let i=0;i<30;i++){
+      returning.tick(1/60);
+      const g=returning.gesture;
+      const next=hand(g??{phase,age,weight:0,bend:0});
+      step=Math.max(step,next.distanceTo(p));p=next;
+    }
+    t.diagnostic(phase+' maximum return wrist step at 60 Hz: '+step.toFixed(2)+' cm');
+    assert.ok(step<6,phase+' return step '+step);
+  }
+
   // Leash clip: both hands crouch to the two harness buckles at once.
   const buckles=[new T.Vector3(-25,28,-50),new T.Vector3(25,30,-46)];
   pose.apply({bend:1,reaches:[{side:'L',target:buckles[0],weight:1,style:'clip'},{side:'R',target:buckles[1],weight:1,style:'clip'}]});

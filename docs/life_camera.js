@@ -346,6 +346,60 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     best.cost=low;
     return best;
   }
+  // The fetch is one scene: his face and ball above the dogs, and all four paws
+  // above the toolbar. Compose once, before the first squeeze, and hold to release.
+  function fetchShot(now){
+    const {x,z,yaw}=now;
+    if(!now.dogs?.length)return null;
+    const dogs=now.dogs.map(d=>({x:d.x-now.cx,y:d.elevation||0,z:d.y-now.cy,heading:Math.atan2(z+now.cy-d.y,x+now.cx-d.x)}));
+    solid=boxes();hung=hanging();others=dogs;
+    if(now.tan){tall=now.tan;wide=now.tan*now.aspect;}
+    const fx=Math.sin(yaw),fz=-Math.cos(yaw);
+    let mx=x,mz=z;
+    for(const d of dogs){mx+=d.x;mz+=d.z;}
+    mx/=dogs.length+1;mz/=dogs.length+1;
+    let best=null,low=Infinity;
+    for(const turn of [0,-25,25,-45,45,-65,65,-85,85])
+      for(const distance of [170,210,260,315,375,440])
+        for(const height of [85,110,135,160]){
+          const a=Math.atan2(fx,fz)+turn/DEG;
+          const eye={x:mx+Math.sin(a)*distance,y:height,z:mz+Math.cos(a)*distance};
+          if(!inside(eye.x,eye.z)||between.contains?.(eye.x,eye.y,eye.z))continue;
+          for(const y of [65,80,95]){
+            const aim={x:mx,y,z:mz};
+            const dirX=eye.x-x,dirZ=eye.z-z,dirLen=Math.hypot(dirX,dirZ)||1;
+            let cost=score(eye,aim,{x,z,yaw,head:172,work:125,key:'fetch'})+
+              Math.max(0,.3-(dirX*fx+dirZ*fz)/dirLen)*500;
+            let fit=0;
+            const point=(px,py,pz,r=0)=>{
+              const q=project(eye,aim,px,py,pz);
+              const overflow=Math.max(0,Math.abs(q.x)+r/200-.86,q.y+r/200-.92,-.67-q.y+r/200);
+              fit=Math.max(fit,overflow);cost+=overflow*3500;
+              if(covered(eye,px,py,pz,3,hung))cost+=180;
+              if(between(eye.x,eye.y,eye.z,px,pz))cost+=700;
+            };
+            point(x,164,z,8);point(x+fx*25,125,z+fz*25,8);
+            let prevX=0,prevY=0,index=0;
+            for(const d of dogs){
+              const center=project(eye,aim,d.x,d.y+22,d.z),sx=center.x,sy=center.y;
+              // Separate the projected bodies so one dog does not hide the other.
+              if(index)cost+=Math.max(0,1-Math.hypot((sx-prevX)/.24,(sy-prevY)/.22))*1400;
+              prevX=sx;prevY=sy;index++;
+              const hx=Math.cos(d.heading||0),hz=Math.sin(d.heading||0);
+              const ex=eye.x-d.x,ez=eye.z-d.z,el=Math.hypot(ex,ez)||1;
+              // Prefer a side or a front view of each muzzle.
+              cost+=Math.max(0,.08-(hx*ex+hz*ez)/el)*350;
+              point(d.x+hx*27,d.y+32,d.z+hz*27,4);
+              point(d.x-hx*27,d.y+29,d.z-hz*27,4);
+              point(d.x,d.y+3,d.z,2);
+              if(covered(eye,d.x+hx*22,d.y+33,d.z+hz*22,3))cost+=350;
+            }
+            if(cost<low){low=cost;best={eye,aim,cost,fit};}
+          }
+        }
+    others=null;
+    return best;
+  }
   function aimFor(v){
     goal.x=goal.ax=v.aim.x;goal.z=goal.az=v.aim.z;goal.ay=v.aim.y;
     goal.rad=Math.hypot(v.eye.x-v.aim.x,v.eye.z-v.aim.z);goal.high=v.eye.y;
@@ -363,7 +417,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
   }
 
   return {
-    shot,
+    shot,fetchShot,
     get on(){return on;},
     reset(){on=false;},
     /**
