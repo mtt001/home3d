@@ -39,12 +39,12 @@ test('unrelated actions retain the original joint transforms', {skip}, async()=>
   }
   assert.deepEqual(results,EXPECTED);
 });
-// 12/28: feet under the hips in free standing only. Indoor walking differs by < 1 cm in the first strides, on the lead
-// by rounding (0.00 cm); jobs, meals and getting up are byte for byte the same.
+// 12/28: free walking changes hand placement. Against 53f872a9 the largest
+// sampled bone displacement is 20.94 cm (FingersL, frame 36); jobs and leash retain their hashes.
 const EXPECTED={
-  walk:'04a9564fcffa02646a8cd1dedf1815937808ff4691064aa700e761b83087f256',
+  walk:'1e79fccdaa92d6bcdf96754044382c7836e1ea873acf2a817daeea859ecc144b',
   leash:'d466fc95f22fb38fbefdc108e67a1b7bed30815e81950ec708869d34474243b8',
   eat:'f5b0a1dd0198eb7facbbb97cf805d0f892855afb641268cbb5b9da6db38d0d0d',
   wash:'2954ebb02fbf53dc7c01228077ce834f4401ef9bd91624f48177448f2c42b94e',
-  morning:'8b2b94a69aa3e244654f8ef43d516dfdc56e028feda559de9e98c266ba33e1da'
+  morning:'b5c6fc506dc975f06524374a42b3228969b180c7e15ef044b50a96f1adda1ec8'
 };

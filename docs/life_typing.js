@@ -135,6 +135,7 @@ export function keyboard(T, base, root, head, box) {
       points[i] = [i ? 7.8 : -7.8, 31, 83.92];
     }
     mouse?.update(t, beat, points[1], panel, pose.yaw);
+    if (mouse?.bend) frame.hands[1].multiply(q.setFromAxisAngle(axis.set(1, 0, 0), -0.10 * Math.min(1, mouse.bend / .17)));
     frame.wave = 0;
     if (pose.pause) wave(pose, points, frame, arms);
     return frame;

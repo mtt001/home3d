@@ -31,7 +31,8 @@ for (const id of ['pad', 'read']) {
         const palm = bone('palm' + side), wrist = palm.getWorldPosition(v());
         if (previous[side]) step = Math.max(step, wrist.distanceTo(previous[side]));
         previous[side] = wrist;
-        if (time >= 1 && time < 1.8) {
+        // From the moment it has grown to full size in his hand.
+        if (time >= 1 && time < 1.95 && prop.getWorldScale(v()).x > .99) {
           let thumb;
           palm.traverse(o => { if (o.userData.handTip) thumb = o; });
           if (thumb) {

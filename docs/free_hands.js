@@ -1,0 +1,107 @@
+// Free hands follow the trouser seam in the plane of the gait.
+export function createFreeHands({THREE,parts,sides,turn,clampNumber}){
+  const shoulder=new THREE.Vector3(),elbow=new THREE.Vector3(),wrist=new THREE.Vector3();
+  const qc=new THREE.Quaternion(),qd=new THREE.Quaternion();
+  // Free hands follow the trouser seam. The hip spacing and the two arm
+  // segments determine the reach, so a change in figure scale follows the bones.
+  const seamAcross=new THREE.Vector3(), seamForward=new THREE.Vector3();
+  const seamUpper=new THREE.Vector3(), seamFore=new THREE.Vector3(), seamNow=new THREE.Vector3();
+  const seamX=new THREE.Vector3(), seamY=new THREE.Vector3(), seamZ=new THREE.Vector3();
+  const seamMatrix=new THREE.Matrix4(), seamHand=new THREE.Quaternion();
+  const thumbDir=new THREE.Vector3(),thumbCross=new THREE.Vector3();
+  const history=[0,1].map(()=>[0,1,2].map(()=>new THREE.Quaternion()));
+  const joints=[[sides.L.arm,sides.L.fore,sides.L.palm],[sides.R.arm,sides.R.fore,sides.R.palm]];
+  let ready=false,abduction=0,vertical=0;
+  function direction(out,angle){
+    out.copy(seamAcross).multiplyScalar(abduction).addScaledVector(seamForward,vertical*Math.sin(angle));
+    out.y=-vertical*Math.cos(angle);
+  }
+  function freeHand(side,weight,phase,dt,walking,blend=1) {
+    const s=sides[side];
+    if(!s?.arm||!s.fore||!s.palm||!parts.thighL||!parts.thighR||weight<=0)return;
+    parts.thighR.getWorldPosition(seamAcross);
+    parts.thighL.getWorldPosition(seamNow);
+    seamAcross.sub(seamNow).setY(0);
+    const hipWidth=seamAcross.length();
+    if(!hipWidth)return;
+    seamAcross.multiplyScalar(1/hipWidth);
+    seamForward.set(seamAcross.z,0,-seamAcross.x);
+    s.arm.getWorldPosition(shoulder);
+    s.fore.getWorldPosition(elbow);
+    s.palm.getWorldPosition(wrist);
+    const upper=shoulder.distanceTo(elbow),lower=elbow.distanceTo(wrist);
+    if(!upper||!lower)return;
+    // Opposite arms use the existing step clock, with a longer forward arc.
+    const swing=phase*(phase<0?15:25)*Math.PI/180;
+    parts['thigh'+side].getWorldPosition(seamNow);
+    const lateral=seamNow.sub(shoulder).dot(seamAcross)+s.sign*hipWidth*.60;
+    abduction=clampNumber(lateral/(upper+lower)+s.sign*.012,-Math.sin(8*Math.PI/180),Math.sin(8*Math.PI/180));
+    vertical=Math.sqrt(1-abduction*abduction);
+    // A small bend straddles the seam at rest. Both wrist and middle finger
+    // stay in the sagittal plane of the swing.
+    const bend=(15+walking*(15+5*phase))*Math.PI/180;
+    const fore=(4.5*(1-walking)+walking*(12+6*Math.max(0,phase)))*Math.PI/180+swing;
+    direction(seamUpper,fore-bend);
+    direction(seamFore,fore);
+    seamNow.copy(elbow).sub(shoulder).normalize();
+    turn(s.arm,qc.setFromUnitVectors(seamNow,seamUpper),weight);
+    s.fore.getWorldPosition(elbow);s.palm.getWorldPosition(wrist);
+    seamNow.copy(wrist).sub(elbow).normalize();
+    turn(s.fore,qc.setFromUnitVectors(seamNow,seamFore),weight);
+    // Local +Y follows the forearm; local -Z is the palm face.
+    s.fore.getWorldPosition(elbow);s.palm.getWorldPosition(wrist);
+    seamY.copy(wrist).sub(elbow).normalize();
+    seamZ.copy(seamAcross).multiplyScalar(s.sign);
+    seamZ.addScaledVector(seamY,-seamZ.dot(seamY)).normalize();
+    seamX.crossVectors(seamY,seamZ).normalize();
+    seamMatrix.makeBasis(seamX,seamY,seamZ);
+    seamHand.setFromRotationMatrix(seamMatrix);
+    s.palm.getWorldQuaternion(qd);
+    qc.copy(seamHand).multiply(qd.invert());
+    turn(s.palm,qc,weight);
+    // Roll the wrist slightly toward the thumb side while retaining an inward palm.
+    if(s.thumb){
+      s.thumb.getWorldPosition(thumbDir);s.palm.getWorldPosition(wrist);
+      thumbDir.sub(wrist).normalize();
+      const roll=Math.atan2(seamY.dot(thumbCross.crossVectors(thumbDir,seamForward)),thumbDir.dot(seamForward));
+      turn(s.palm,qc.setFromAxisAngle(seamY,clampNumber(roll,-Math.PI/9,Math.PI/9)),weight);
+    }
+    // During a stride, open the thumb web just enough to keep the thumb forward.
+    if(s.thumb&&walking>0){
+      s.thumb.getWorldPosition(seamNow);s.palm.getWorldPosition(wrist);
+      seamNow.sub(wrist);
+      const length=seamNow.length();
+      if(length>0){
+        seamNow.multiplyScalar(1/length);
+        const open=clampNumber((.76-seamNow.dot(seamForward))/.17,0,1)*.29*weight*walking;
+        if(open>0){
+          if(!s.thumbMoved)s.thumbRest.copy(s.thumb.position);
+          s.thumbMoved=true;
+          seamNow.addScaledVector(seamForward,open).normalize().multiplyScalar(length).add(wrist);
+          s.thumb.parent.worldToLocal(seamNow);
+          s.thumb.position.copy(seamNow);s.thumb.updateMatrixWorld(true);
+        }
+      }
+    }
+    // Limit the local joints from the last displayed frame while the free pose
+    // takes over. Once it has, the arms must keep up with the stride.
+    if(ready&&dt>0){
+      const prev=history[side==='L'?0:1],bones=joints[side==='L'?0:1];
+      for(let i=0;i<3;i++){
+        const q=bones[i].quaternion,angle=prev[i].angleTo(q),limit=((i===2?2.4:1.2+.3*walking*weight)+9*blend*blend*blend)*dt;
+        if(angle>limit)q.slerp(prev[i],1-limit/angle);
+      }
+      s.arm.updateMatrixWorld(true);
+    }
+
+  }
+  freeHand.remember=()=>{
+    for(let i=0;i<2;i++){
+      const bones=joints[i];
+      for(let j=0;j<3;j++)if(bones[j])history[i][j].copy(bones[j].quaternion);
+    }
+    ready=true;
+  };
+  freeHand.reset=()=>{ready=false;};
+  return freeHand;
+}

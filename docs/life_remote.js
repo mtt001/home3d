@@ -6,6 +6,19 @@ export const remoteEnabled =
 export const remoteRest = [34.45, -4, 62];
 export const returnTime = 1.7;
 export const onSofa = pose => remoteEnabled && pose?.id === 'tv' && pose.choreography && !!pose.seat;
+export function screenGaze(T,root,head){
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),q=new T.Quaternion(),m=new T.Matrix4(),up=new T.Vector3(0,1,0),zero=new T.Vector3(),inv=new T.Quaternion();
+  return ({t,weight,companion},arms)=>{
+    const tv=globalThis.__tvScreenMesh;
+    if(tv?.getWorldPosition)tv.getWorldPosition(a);
+    else root.localToWorld(a.set(0,90-root.position.y,-225));
+    head.localToWorld(b.set(0,.175,.256));
+    a.sub(b).normalize();
+    if(companion)a.lerp(c.set(root.position.x+companion.dx,37,root.position.z+companion.dz).sub(b).normalize(),companion.glance).normalize();
+    head.getWorldQuaternion(inv).invert();
+    arms.turn(head,q.setFromRotationMatrix(m.lookAt(a,zero,up)).multiply(inv),weight*smooth(t/1.2));
+  };
+}
 export function remoteClock(pose) {
   const elapsed = pose.t - 0.72;
   // Reverse the pickup from the current height, including a cut mid-lift.
