@@ -1,4 +1,5 @@
 // Static kitchen fittings in cabinet-local centimetres. Front is -z.
+export const GRINDER_X=-1.5, GRINDER_Z=5;
 export function mergeKitchen(T, group) {
   group.updateMatrixWorld(true);
   const inverse=group.matrixWorld.clone().invert(), batches=new Map();

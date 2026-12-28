@@ -1864,7 +1864,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const footState = { left: null, right: null };
   let footVertices = { left: [], right: [] };
   const soleLocks=[null,null],solePoint=new THREE.Vector3(),soleOrigin=new THREE.Vector3();
-  let solePoints = null;
+  let solePoints = null, shortTravel = 0;
   // The shoe soles are rigidly bound to the feet. Use their actual support
   // points during a planted journey turn, including the rolled toe.
   function soleHeight(feet) {
@@ -1957,7 +1957,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
   // Hold the point of contact while the shoe rolls. The ankle itself moves
   // around the toe or heel as weight transfers to the other foot.
-  function lockSoles(feet,live) {
+  function lockSoles(feet,live,strength=1) {
     if(!live||!solePoints){soleLocks.fill(null);return;}
     feet.forEach((foot,i)=>{
       foot.updateWorldMatrix(true,false);
@@ -1969,7 +1969,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           // A long step has left contact; never stretch a leg to retain it.
           if(Math.hypot(dx,dz)<30){
             corrected[sides[i]]=foot;ankleRest[sides[i]].copy(foot.position);
-            foot.getWorldPosition(soleOrigin);soleOrigin.x+=dx;soleOrigin.z+=dz;
+            foot.getWorldPosition(soleOrigin);soleOrigin.x+=dx*strength;soleOrigin.z+=dz*strength;
             foot.position.copy(foot.parent.worldToLocal(soleOrigin));
             foot.updateWorldMatrix(true,true);
           }
@@ -2293,6 +2293,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Outdoor steps (`stairAt.solve`) keep the level-ground gait, with each foot carried to its own tread.
     const treads = stairAt?.solve ? stairAt : null, flight = treads ? null : stairAt;
     const freeWalk = indoorWalk === true && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld) && home && !automatic && !life && !play && !stairAt && playback === 1;
+    // The extra outsole correction is for short indoor moves. Fade it out
+    // over the next half metre so a longer walk retains its fitted stride.
+    shortTravel=freeWalk&&walkingNow?shortTravel+displacement:0;
+    const shortContact=freeWalk&&walkingNow?1-smoothStep(clampNumber((shortTravel-150)/50,0,1)):0;
     turnAge += dtStep;
     const turnFade = clampNumber((turnAge - 1) / .35, 0, 1);
     const turnExit = freeWalk ? 1 - turnFade * turnFade * (3 - 2 * turnFade) : 0;
@@ -2502,7 +2506,11 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     // The home GLB has no squat clip. Ease the fallback on top of
     // the same planted idle stance on both sides of the transition.
-    crouchT = seated ? 0 : clampNumber(crouchT + (crouched && !actions.crouch ? 1 : -1) * smoothDt / .45, 0, 1);
+    // A photo gesture supplies its own eased descent and rise. Preserve that
+    // weight when the game stops so the pelvis rises with the hands.
+    const gestureCrouch=play&&(play.releasing||!play.phase||play.phase==='pet')&&Number.isFinite(play.bend);
+    crouchT = seated ? 0 : gestureCrouch ? clampNumber(play.bend,0,1) :
+      clampNumber(crouchT + (crouched && !actions.crouch ? 1 : -1) * smoothDt / .45, 0, 1);
     if ((crouchT > 0 || seated) && !seatedAnimation) {
       applyFallbackPose({ seated: Boolean(seated), crouched: crouchT > 0, weight: seated ? 1 : smoothStep(crouchT) });
     }
@@ -2652,7 +2660,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const carry = standing * (1 - exK);
         const base = carry*(.085+gaze.neckP.x-.04*down);
         const level = carry*(.105-.07*gaitState.walkW-.40*down);
-        if (lower) loweredPose(support,sitE,smoothStep(crouchT),play?.phase==='pet' ? bendK : 0,gazePitch,gaze.neckP.x);
+        // Photo and interrupted pet gestures retain their bend during the rise.
+        if (lower) loweredPose(support,sitE,smoothStep(crouchT),
+          play?.phase==='pet'||play?.releasing||play&&!play.phase ? bendK : 0,gazePitch,gaze.neckP.x);
         addGaze(neck, gaze.neck.x, gaze.neckP.x-base-support.neck+(sat?.spine[2]??0));
         addGaze(head, gaze.head.x, gaze.headP.x+base+level+support.neck+support.nod);
       } else addGaze(focusBone, gazeYaw, gazePitch);
@@ -2763,6 +2773,16 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           for(const [foot,point] of [[left,positions.left],[right,positions.right]]){
             foot.getWorldPosition(point); point.y-=.4*figureBlend*(turnAge < 1.5 && figureBlend === 1 ? smoothStep(clampNumber((gaitState.walkW-.5)*2,0,1)) : 1);
             foot.position.copy(foot.parent.worldToLocal(point));
+          }
+        }
+        // The rounded shoe extends below the ankle on a short indoor step.
+        // Lift only the affected foot; moving the pelvis would introduce head bob.
+        if(shortContact&&!treads){
+          const heights=soleHeight([left,right]);
+          if(heights)for(const [i,foot] of [left,right].entries())if(heights[i]<0){
+            const p=foot.getWorldPosition(positions[i?'right':'left']);
+            p.y-=heights[i]*shortContact;
+            foot.position.copy(foot.parent.worldToLocal(p));
           }
         }
       }
@@ -2903,9 +2923,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     neckEase ??= Pivot.createNeckEase?.(THREE, head, bones.torso);
     neckEase?.apply(smoothDt, !wasVisible || displacement > 90, Math.max(1, playback || 1));
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
-    if(stepFacing)soleHeight([footBone('left'),footBone('right')]);
-    lockSoles([footBone('left'),footBone('right')],stepFacing&&wasVisible&&displacement<90);
-    gait?.reachLockedFeet(smoothDt,stepFacing&&wasVisible&&displacement<90);
+    if(stepFacing||shortContact)soleHeight([footBone('left'),footBone('right')]);
+    lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
+    gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0)&&wasVisible&&displacement<90);
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.

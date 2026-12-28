@@ -603,10 +603,11 @@ export function houseChores(T, k) {
     // Lift, move, then lower it; reverse that sequence as he leaves.
     const step = ramp(t, .55, .95) * (1 - ramp(t, end - .78, end - .4));
     const lift = (a, b) => ramp(t, a, a + .12) * (1 - ramp(t, b - .12, b));
-    stride[0][0] = 20 * step * weight;
+    stride[0][0] = 16 * step * weight;
     stride[0][1] = weight * 4 * (lift(.43, 1.07) + lift(end - .9, end - .28));
-    arms.stoop?.((6 + (shaking ? 20 : 22) * deep) * present, stride, stride[0][0] / 2);
-    k.turnBody(k.spine, FORWARD, -(0.6 + 0.28 * deep - 0.04 * up / 24) * present);
+    arms.stoop?.((6 + (shaking ? 20 : 22) * deep) * present, stride,
+      stride[0][0] * (shaking ? .5 : -.6));
+    k.turnBody(k.spine, FORWARD, -(0.6 + 0.28 * deep - 0.04 * up / 24 + (shaking ? 0 : .04)) * present);
     k.turnBody(k.head, FORWARD, -(0.3 - 0.12 * deep) * present);
     // Hand targets given on the quilt, then in his own frame.
     q.mesh.updateWorldMatrix(true, false);

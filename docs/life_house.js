@@ -219,8 +219,8 @@ export function houseStation(id, items, nav, start) {
     const h = (futon.elev || 0) + futon.h;
     const foot = step(futon, tail, futon.d / 2 - 4, h), flank = step(futon, side, futon.w / 2 - 6, h);
     const bed = { x: futon.x, y: futon.y, h, angle: futon.angle || 0, d: futon.d, tail, side };
-    const first = standAt(nav, start, step(foot, tail, 32), foot);
-    const second = first && standAt(nav, first.end, step(flank, side, 30), flank);
+    const first = standAt(nav, start, step(foot, tail, 40), foot);
+    const second = first && standAt(nav, first.end, step(flank, side, 40), flank);
     if (!second) return null;
     return scene(id, items, nav, start, [
       { ...first, kind: 'shake', bed, spot: foot, for: 10 },

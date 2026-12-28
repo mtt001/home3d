@@ -48,7 +48,8 @@ export function sipPose(T, root, head) {
     hand[1] = 29 + (-lip.z - 29) * lift + 5 * arc;
     hand[2] = 110 + (lip.y - 110) * lift;
     const brace = pulse(beat, 1.42, 6.2, 0.8);
-    offset.set(-14, -9 + 2 * pulse(beat, 2.12, 5.55, 0.4), 0).applyQuaternion(tilt);
+    // Cradle the base from below, leaving the cheek and nose clear.
+    offset.set(-10, -13 + 2 * pulse(beat, 2.12, 5.55, 0.4), 1.5).applyQuaternion(tilt);
     hands[0][0] = -15;
     hands[0][1] += 13;
     hands[0][2] -= 11;
