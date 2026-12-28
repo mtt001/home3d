@@ -5,8 +5,8 @@ const skip=!(process.env.THREE_MODULE||process.env.HOME3D_THREE_MODULE);
 test('relaxed seated fingers curl gently with a stagger and thumb close to the palm', {skip},async()=>{
   const {avatar,THREE:T,bone}=await load(),v=()=>new T.Vector3();
   for(const id of ['tv','music']){
-    for(let i=0;i<=240;i++)avatar.update({x:0,z:0,yaw:0,visible:true,dt:1/60,seated:true,seatOffset:42,
-      life:{id,t:i/60,weight:Math.min(1,i/90),choreography:true}});
+    for(let i=0;i<=720;i++)avatar.update({x:0,z:0,yaw:0,visible:true,dt:1/60,seated:true,seatOffset:42,
+      life:{id,seat:{},t:i/60,weight:Math.min(1,i/90),choreography:true}});
     for(const side of ['l','r']){
       const palm=bone('palm'+side);
       const depths=[];
