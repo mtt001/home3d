@@ -52,22 +52,51 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     const rx=torsoSize.x*.62+1,ry=torsoSize.y*.62+1,rz=torsoSize.z*.62+1;
     itemInv.copy(item.q).invert();
     const pos=item.geo.attributes.position;
-    // Bend the flexible loops around a rounded torso volume. Subtract the
-    // endpoint corrections so the real hook and worn attachments stay fixed.
+    // Move each cross-section together, then smooth the correction along
+    // the loop. Keep the hooked and worn attachment corrections at zero.
+    const offsets=[],centres=[];
+    function outward(out,p){
+      const d=Math.sqrt(Math.sqrt((p.x/rx)**4+(p.y/ry)**4+(p.z/rz)**4));
+      return out.set(0,0,0).copy(p).multiplyScalar(d>1e-5&&d<1?Math.min(4,1/d-1):0);
+    }
     for(const s of item.source.geometry.userData.straps??[]){
-      for(let i=s.start;i<s.start+4*(s.steps+1);i++){
-        sv.fromBufferAttribute(pos,i).applyQuaternion(item.q).add(item.p)
+      offsets.length=centres.length=0;
+      for(let j=0;j<=s.steps;j++){
+        const i=s.start+4*j;
+        const c=V(),r=V(),w=V();
+        for(let k=0;k<4;k++){
+          c.add(sv.fromBufferAttribute(pos,i+k));
+          r.add(sv.fromArray(item.base,3*(i+k)));
+          w.add(sv.fromArray(item.live,3*(i+k)));
+        }
+        // Preserve the padded section's width and thickness. Interpolating
+        // its four corners independently can turn a narrow strip inside out.
+        c.multiplyScalar(.25);r.multiplyScalar(.25);w.multiplyScalar(.25);
+        for(let k=0;k<4;k++){
+          sv.fromArray(item.base,3*(i+k)).sub(r).add(c);
+          pos.setXYZ(i+k,sv.x,sv.y,sv.z);
+        }
+        c.applyQuaternion(item.q).add(item.p)
           .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
-        pushOutside(delta,sv,rx,ry,rz);
-        temp.fromArray(item.base,3*i).applyQuaternion(item.restQ).add(item.restP)
+        r.applyQuaternion(item.restQ).add(item.restP)
           .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
-        pushOutside(restDelta,temp,rx,ry,rz);
-        temp.fromArray(item.live,3*i).applyQuaternion(rootQ).add(center)
+        w.applyQuaternion(rootQ).add(center)
           .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
-        pushOutside(wornDelta,temp,rx,ry,rz);
-        sv.add(delta).addScaledVector(restDelta,-((1-u)**8)).addScaledVector(wornDelta,-(u**8))
-          .add(torsoCenter).applyQuaternion(rootQ).add(rootPos).sub(item.p).applyQuaternion(itemInv);
-        pos.setXYZ(i,sv.x,sv.y,sv.z);
+        outward(delta,c);outward(restDelta,r);outward(wornDelta,w);
+        offsets.push(delta.clone().addScaledVector(restDelta,-((1-u)**8)).addScaledVector(wornDelta,-(u**8)));
+      }
+      // Smooth the correction across neighbouring sections.
+      for(let j=0;j<offsets.length;j++){
+        const d=offsets[j],a=offsets[Math.max(0,j-1)],b=offsets[Math.min(offsets.length-1,j+1)];
+        centres.push(d.clone().multiplyScalar(.6).addScaledVector(a,.2).addScaledVector(b,.2));
+      }
+      for(let j=0;j<centres.length;j++){
+        delta.copy(centres[j]).applyQuaternion(rootQ).applyQuaternion(itemInv);
+        for(let k=0;k<4;k++){
+          const i=s.start+4*j+k;
+          sv.fromBufferAttribute(pos,i).add(delta);
+          pos.setXYZ(i,sv.x,sv.y,sv.z);
+        }
       }
     }
   }
