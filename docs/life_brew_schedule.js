@@ -41,6 +41,23 @@ export function createMorningBrew(store = globalThis.window?.localStorage) {
 
 // Stopped in the middle of the pour-over: first his hands carry what they hold back to its place (s).
 export const STOW = 1.5;
+// Juice: he works at the worktop beside the sink, and side-steps towards it to wash the fruit
+// and to rinse the bell under the tap (cm along the counter).
+export const JUICE_STEP = 44;
+// And a small step towards the hob, so the fruit and milk are not poured across his body.
+export const JUICE_BACK = -12;
+// While he is at the sink, or not yet at the beaker, the left arm has nothing to hold.
+export function juiceAway(t) {
+  const ease = x => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
+  return Math.max(ease((6.2 - t) / 1.4), ease((t - 30.4) / 1.4) * ease((37 - t) / 1.4));
+}
+export function juiceStep(life) {
+  if (life?.id !== 'juice') return 0;
+  const ease = x => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
+  const there = (from, to) => ease((life.t - from) / 1.4) * ease((to - life.t) / 1.4);
+  return (JUICE_STEP * Math.max(there(1.9, 6.2), there(30.4, 37.4)) - JUICE_BACK * there(7, 20.4)) *
+    (life.stow == null ? 1 : 1 - ease(life.stow / STOW));
+}
 // The dogs' meal at the counter (s).
 export const MEAL_SECONDS = 38.6;   // the last 3 s: he takes up the two dishes
 // Then he carries them to the feeding place (`feed` with fromKitchen). Its clock starts late in the

@@ -1,6 +1,6 @@
 import { dailyStance } from './owner_daily_stance.js';
 import {setKitchenActivity} from './kitchen_static.js';
-import {serveLow} from './life_brew_schedule.js';
+import {serveLow,juiceStep} from './life_brew_schedule.js';
 import {deskBreak} from './life_desk_pause.js';
 import {returnLook} from './life_watch.js';
 import { readGround, onTread, downhill } from './avatar_slope.js';
@@ -2094,6 +2094,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     lifePose?.restore();
     const leashes = Boolean(leashesInput);
     lastPose = { ...lastPose, x, z, yaw, walking, walkDistance, playback, crouched, seated, visible, dt, dogs, leashDogs, cx, cy, seatOffset, leashes: leashesInput, holdLeash };
+    // Making juice he side-steps along the counter; his feet follow on their own.
+    const along = juiceStep(life);
+    if (along) { x += along * Math.cos(life.anchor?.angle || 0); z += along * Math.sin(life.anchor?.angle || 0); }
     // External rope renderers opt in explicitly. An omitted flag means free hands.
     const leashHeld = holdLeash ?? leashes;
     const rootYBefore = root.position.y, wasVisible = root.visible;

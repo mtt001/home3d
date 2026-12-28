@@ -1,4 +1,4 @@
-import {serveLow,STOW} from './life_brew_schedule.js';
+import {serveLow,STOW,juiceStep,juiceAway} from './life_brew_schedule.js';
 import {setKitchenActivity} from './kitchen_static.js';
 import { fitBowlThumb } from './life_bowl_hold.js';
 import {bowlHold,bowlPickup,bowlSupport,cradleThumb} from './life_bowl_hold.js';
@@ -251,6 +251,11 @@ export function lifeRig(T,root,arms,model){
     }
     const {id,t,weight}=pose,extra=id==='balcony'?undefined:pose.extra,key=id+extra+(pose.menu?.food??'')+(pose.fromBrew?'brewMug':'');
     if(id==='juice'&&pose.end)pose={...pose,sceneOrigin:{x:pose.end.x-x,z:pose.end.y-z}};
+    // The counter and its props stay put while he side-steps along them.
+    if(id==='juice'&&pose.anchor){
+      const k=juiceStep(pose),a=pose.anchor.angle||0;
+      pose={...pose,sceneOrigin:{x:pose.sceneOrigin.x+k*Math.cos(a),z:pose.sceneOrigin.z+k*Math.sin(a)}};
+    }
     if(!cache.has(key)){
       const prop=build(T,id,extra,root,head,pose.menu,pose.fromBrew);cache.set(key,prop);root.add(prop.group);
     }
@@ -457,7 +462,8 @@ export function lifeRig(T,root,arms,model){
       if(brewing){counterPole.set(i?.49:-.29,-1,-.04-Math.min(1,Math.max(0,(15-(i?s:-s))/28))*1.4).applyQuaternion(root.quaternion);wristLimits.swivel=.5;}
       if(id==='juice'){
         const torso=root.getObjectByName('Torso');
-        if(!i)counterPole.set(1+5*juiceWork,-1-.2*juiceWork,1.2-juiceWork).applyQuaternion(torso.getWorldQuaternion(new T.Quaternion()));
+        // With nothing in it the left elbow points back, not out.
+        if(!i)counterPole.set(1+5*juiceWork,-1-.2*juiceWork,1.2-juiceWork).lerp(new T.Vector3(1.2,-.4,-.6),juiceAway(t)).applyQuaternion(torso.getWorldQuaternion(new T.Quaternion()));
         else counterPole.set(1,-.85,-.35).applyQuaternion(root.getWorldQuaternion(new T.Quaternion()));
       }
       if(id==='juice'){
@@ -467,10 +473,10 @@ export function lifeRig(T,root,arms,model){
         const ray=arm.getWorldPosition(new T.Vector3()).sub(origin);
         const pourReach=i?pulse(t,44.5,46.8,.5):0;
         const releaseReach=i?pulse(t,38.5,40.5,.6):0;
-        const outward=new T.Vector3(i?1+.4*pourReach:-1-.2*pulse(t,0,6,1),-.15,.45+.3*pourReach-.3*pulse(t,17.5,21.5,.7)-.2*releaseReach-(i?1.2*pulse(t,38,48,1.5):0)).applyQuaternion(root.quaternion).normalize();
+        const outward=new T.Vector3(i?1+.4*pourReach:-1.08-.2*pulse(t,0,6,1),-.15,.45+.3*pourReach-.3*pulse(t,17.5,21.5,.7)-.2*releaseReach-(i?1.2*pulse(t,38,48,1.5):0)).applyQuaternion(root.quaternion).normalize();
         const follow=new T.Quaternion().setFromUnitVectors(ray.normalize(),outward);
         const turn=2*Math.acos(Math.min(1,Math.abs(follow.w)));
-        arms.turn(shoulder,follow,weight*juiceWork*pulse(t,1.6,49.4,.8)*Math.min(1,(.8+.2*pourReach)/Math.max(.001,turn)));
+        arms.turn(shoulder,follow,weight*juiceWork*pulse(t,1.6,49.4,.8)*(i?1:1-juiceAway(t))*Math.min(1,(.8+.2*pourReach)/Math.max(.001,turn)));
       }
       arms.reachTo(target,side,{bend:id==='brush'&&i?brushPole:counterPole,bendWeight:id==='brush'&&i?weight:brewing?weight:0,wind:id==='eat'&&side==='L',hand:holding?support.hand:tool?tool.hands[i]:free&&!i?null:palms?.hands[i],palmWeight:tool?((id==='brew'||id==='juice')?(t<.625?Math.min(1,8*weight):weight*weight*weight):tool.weight):cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)||id==='serve'?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?(i?0:-.55*(t<.625?weight*weight:2*weight-1)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
       if((brewing&&id!=='juice')||id==='bowls')(guard??=armGuard(T,root,arms))(side,pose,update?.limitElbow);

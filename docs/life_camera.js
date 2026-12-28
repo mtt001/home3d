@@ -35,7 +35,7 @@ export function counterShot(pose,cx=0,cy=0){
   if(pose.id==='juice'){
     const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
     const at=(right,ahead,y)=>({x:pose.end.x+right*c+ahead*s-cx,y,z:pose.end.y+right*s-ahead*c-cy});
-    return {eye:at(-75,65,158),aim:at(0,26,110)};
+    return {eye:at(-112,68,176),aim:at(-14,28,104)};
   }
   const a=pose.anchor.angle||0,c=Math.cos(a),s=Math.sin(a);
   const at=(x,y,z)=>({x:pose.anchor.x+x*c+z*s-cx,y,z:pose.anchor.y-x*s+z*c-cy});
