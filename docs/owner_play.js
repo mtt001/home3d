@@ -235,10 +235,10 @@ export function createPlayPose(T,root,parts,legs=null){
       s.contact=contacts.face;s.oriented=true;
       if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // The free hand rests on the knee-down thigh (goal is set from the legs once they are posed).
-        const r=request('L',ta.set(0,0,0),Math.min(play.weight,play.bend||0));
+        const r=request('L',ta.set(0,0,0),play.knelt?Math.min(1,(play.bend||0)*2):Math.min(play.weight,play.bend||0));
         tb.copy(forward).addScaledVector(right,-.55);tb.y=.55;
         handFrame(r.hand,tb,tc.copy(right).multiplyScalar(-.35).addScaledVector(up,-1));
-        r.contact=contacts.face;r.oriented=true;r.grip=sink>2?.2:sink?.3:.05;r.rest=true;r.out=.25;
+        r.contact=contacts.face;r.oriented=true;r.grip=play.knelt?.18:sink>2?.2:sink?.3:.05;r.rest=true;r.out=.25;
       }
     }else if((phase==='give'||phase==='lift')&&target){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
@@ -273,6 +273,8 @@ export function createPlayPose(T,root,parts,legs=null){
     // The game can stroke without requesting a kneel even when the rig's
     // crouch solver has a supporting knee. Keep that free palm above the cloth.
     unkneltPet=play?.phase==='pet' && play.knelt===false;
+    kneltPet=play?.phase==='pet' && play.knelt===true;
+    petRestAge=play?.age??0;
     chairMode=mode==='chair'||mode==='rising';
     rising=mode==='rising';
     fastNeutral=neutral;
@@ -319,7 +321,7 @@ export function createPlayPose(T,root,parts,legs=null){
         }
         const lift=Math.min(1,Math.max(0,(s.goal.y-15)/20));
         s.goal.addScaledVector(forward,(2.7*(1-(play.bend||0))+(5.7+8.5*Math.min(1,(play.bend||0)*4))*lift*lift*(3-2*lift))*r.weight*arms.carryBlend);
-        s.contact=contacts.face;s.oriented=true;s.grip=.32;s.out=.3;s.carry=true;
+        s.contact=contacts.face;s.oriented=true;s.grip=.45;s.out=.3;s.carry=true;
       }else if(r.style==='pinch'){
         // The fingertips meet a thin edge while the palm stays above it.
         s.hand.copy(r.hand);
@@ -412,7 +414,10 @@ export function createPlayPose(T,root,parts,legs=null){
       const receive=play.underhand&&!!legs?.kneel;
       // Staying down after taking the ball, his hips and back come over to the stroke, not in one frame.
       const taking=play.phase==='give'||play.phase==='lift'?1:play.knelt&&play.phase==='pet'?1-settled:0;
-      crouch(bend*depth,receive?.56*bend:.22*bend*taking,true,receive||petting?1:0,upright,taking);
+      // Lean over the supporting knee before lowering the hips, and unwind
+      // the same lean as the hand pushes him back up.
+      const leanFirst=play.phase==='pet'&&play.knelt?bend*(1-bend)*.4:0;
+      crouch(bend*depth,(receive?.56*bend:.22*bend*taking)+leanFirst,true,receive||petting?1:0,upright,taking);
       if(taking&&play.target){
         const lateral=root.worldToLocal(ta.copy(play.target)).x;
         arms.turn(parts.torso,q.setFromAxisAngle(up,-Math.max(-.10,Math.min(.10,lateral/180))*bend*taking));
@@ -477,7 +482,7 @@ export function createPlayPose(T,root,parts,legs=null){
   const opts={weight:1,hand:null,contact:null,elbowOut:0,relax:0};
   const wristQ=new T.Quaternion(),restQ=new T.Quaternion(),line=new T.Vector3(),digits=new T.Vector3(),restAt=new T.Vector3();
   const supportQ=new T.Quaternion(),supportGoal=new T.Vector3(),supportDir=new T.Vector3();
-  let stroking=false,sink=0,settled=1,petSupport=0,playPhasePet=false,unkneltPet=false;
+  let stroking=false,sink=0,settled=1,petSupport=0,playPhasePet=false,unkneltPet=false,kneltPet=false,petRestAge=0;
   function limitRestWrist(limb,limit,weight){
     at(limb.palm,line).sub(at(limb.fore,ta)).normalize();
     digits.set(0,1,0).applyQuaternion(limb.palm.getWorldQuaternion(q));
@@ -500,10 +505,14 @@ export function createPlayPose(T,root,parts,legs=null){
           legs.thighTop(0,tb,0,1);
           legs.thighTop(0,tc,0,.65);
           // Fingers forward and a little inward, thumb towards his body.
-          handFrame(supportQ,tb.sub(tc).normalize().addScaledVector(right,giving?0:.3),tc.set(0,-1,0));
+          handFrame(supportQ,tb.sub(tc).normalize().addScaledVector(right,giving?0:.3).addScaledVector(up,kneltPet?-.22:0),tc.set(0,-1,0));
           // Not kneeling, the hand rests at the knee; higher up pushes the elbow out.
           legs.thighTop(0,supportGoal,giving?11:playPhasePet?5:10.2,unkneltPet?1:.8).addScaledVector(right,-2);
-          if(stroking)supportGoal.y-=sink;  // flat on the thigh
+          if(stroking){
+            supportGoal.y-=sink;
+            // Shift a little along the knee as his weight settles, keeping the palm supported.
+            if(kneltPet)supportGoal.addScaledVector(forward,1.2*Math.sin(petRestAge*Math.PI/2)*settled);
+          }
           if(!giving && legs.kneeling===-1){
             supportGoal.addScaledVector(right,-8);
             supportGoal.y+=1.3;

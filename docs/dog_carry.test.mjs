@@ -525,3 +525,25 @@ test('an interrupted rise lowers from the current lift fraction, all the way to 
     assert.ok(most<5,`put down ${frames} frames into the lift: she jumps ${most.toFixed(1)} cm`);
   }
 });
+
+test('a held dog gets an occasional glance and a quiet interval looking ahead',{skip},async()=>{
+  const w=await world();w.carry.start(ID[0]);until(w,'held');
+  let lo=1,hi=0;
+  for(let i=0;i<8*60;i++){
+    w.tick(1/60);
+    const k=w.gesture?.gazeWeight??0;lo=Math.min(lo,k);hi=Math.max(hi,k);
+  }
+  assert.ok(lo<.35&&hi>.85,'gaze range '+lo+'–'+hi);
+});
+
+test('turning to put her down eases the body around with her',{skip},async()=>{
+  const w=await world();w.carry.start(ID[0]);until(w,'held');
+  const turn=w.gesture.turn,dt=1/60;
+  let last=turn(w.owner.yaw,dt),target=last+1.2,max=0;
+  for(let i=0;i<90;i++){
+    const next=turn(target,dt);
+    max=Math.max(max,Math.abs(Math.atan2(Math.sin(next-last),Math.cos(next-last)))/dt);last=next;
+  }
+  assert.ok(max<=1.25,'turn rate '+max.toFixed(2)+' rad/s');
+  assert.ok(Math.abs(last-target)<.02,'turn did not finish');
+});

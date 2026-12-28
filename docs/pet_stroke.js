@@ -5,9 +5,10 @@ const clamp01=t=>Math.max(0,Math.min(1,t)),ramp=t=>{t=clamp01(t);return t*t*(3-2
 export const petHandWeight=age=>ramp((age-.45)/.7)*ramp((5.8-age)/.9);
 // [time, forward, up, his side]: directions from the middle of her skull. Each stroke ends in a short rest.
 const KEYS=[
-  // from the crown down the back of the neck, a rest, then once more
-  [1.15,.45,1,.12],[1.75,0,1,.12],[2.35,-.7,.75,.12],[2.65,-.85,.55,.12],
-  [3.25,0,1,.18],[3.8,-.55,.9,.18],[4.4,-.8,.65,.15],[4.7,-.8,.65,.12],[5.35,-.8,.65,.12],
+  // Sweep from the brow to the neck in .75 s, pause, then lift for the return.
+  [1.15,.45,1,.12],[1.5,0,1,.12],[1.9,-.7,.75,.12],[2.18,-.7,.75,.12],
+  [2.8,.45,1,.18],[3.05,.3,1,.18],[3.8,-.8,.65,.15],[4.2,-.85,.55,.15],
+  [4.7,-.8,.65,.12],[5.35,-.8,.65,.12],
 ];
 // Palm height kept over the skin (cm): a little fur under the hand.
 const LEAVE=4.75,LEAVE_UP=10,CLEAR=.3,CLEAR_FROM=10,CLEAR_MAX=4;
@@ -42,9 +43,10 @@ export function createPetStroke(T){
   const from=new T.Vector3(),dir=new T.Vector3(),centre=new T.Vector3(),side=new T.Vector3(),q=new T.Quaternion();
   const surface=new T.Vector3(),inverse=new T.Quaternion(),matrix=new T.Matrix3();
   const ray=new T.Raycaster(),hits=[],meshes=[];
-  let head=null,lift=0,home=null;
+  const previous=new T.Vector3();
+  let head=null,lift=0,home=null,lastAge=null,escape=0,quiet=0;
   function bake(rig,shoulder){
-    head=rig.getObjectByName('head');meshes.length=0;lift=0;home=shoulder?.clone()??null;
+    head=rig.getObjectByName('head');meshes.length=0;lift=escape=0;quiet=.25;lastAge=null;home=shoulder?.clone()??null;
     rig.traverse(o=>{if(o.isMesh&&o.layers.mask&&!o.isInstancedMesh&&!/fins|whisk|harness|leg|tail/.test(o.name))meshes.push(o);});
     rig.updateMatrixWorld(true);
     head.getWorldQuaternion(q);inverse.copy(q).invert();
@@ -86,6 +88,19 @@ export function createPetStroke(T){
     const knead=ramp((age-.2)/.65)*ramp((3.9-age)/.25)*lively*.5*Math.sin(age*14);
     target.addScaledVector(side.set(0,1,0).cross(normal).normalize(),knead);
     // She is reached from the side and from below, and left the same way; never down over her eyes.
+    // If her head moves faster than the wrist can follow, lift off. Wait
+    // for it to settle before returning to the coat.
+    if(lastAge!==null&&age>lastAge){
+      const dt=Math.min(.1,age-lastAge),speed=target.distanceTo(previous)/dt;
+      quiet=speed>125?0:quiet+dt;
+      const want=quiet<.25?6:0,rate=want>escape?30:16;
+      escape+=Math.max(-rate*dt,Math.min(rate*dt,want-escape));
+    }else if(lastAge!==null&&age<lastAge){escape=0;quiet=.25;}
+    previous.copy(target);lastAge=age;
+    target.addScaledVector(normal,escape);
+    // Lift just off the coat on the return, rather than brushing against its lie.
+    const reset=ramp((age-2.18)/.22)*(1-ramp((age-2.58)/.22));
+    target.addScaledVector(normal,2.5*reset);
     const away=1-ramp((age-.6)/(FIRST-.6));
     if(away>0){target.addScaledVector(normal,7*away);target.y-=5*away;}
     // Leaving, the palm first comes straight up off the coat, then back toward his own shoulder, so

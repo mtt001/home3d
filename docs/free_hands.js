@@ -1,3 +1,4 @@
+export {createPetWrists} from './pet_wrists.js';
 // Free hands follow the trouser seam in the plane of the gait.
 export function createFreeHands({THREE,parts,sides,turn,clampNumber}){
   const shoulder=new THREE.Vector3(),elbow=new THREE.Vector3(),wrist=new THREE.Vector3();
