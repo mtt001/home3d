@@ -32,6 +32,55 @@ test('cloth folds lengthwise then across without changing the shared mesh or ver
   assert.deepEqual(mesh.geometry.attributes.position.array,original.attributes.position.array,'unfold restores the cloth');
 });
 
+test('carried cloth curves over the forearm and hangs down its sides',()=>{
+  const mesh=cloth(),fold=clothFold(mesh,50);
+  fold(1,0,1,0);
+  const b=bounds(mesh);
+  assert.ok(b.high[0]-b.low[0]<24,'width wraps around the arm');
+  assert.ok(b.low[2]<-8,'the edges hang below the crown');
+  fold(1,0);
+  const flat=bounds(mesh);
+  assert.ok(flat.high[0]-flat.low[0]>27,'board cloth is flat again');
+});
+
+test('the armful clears the drawn forearm before reaching the board',{
+  skip: !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE)
+},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {createNav}=await import('./fpv_nav.js');
+  const {houseStation}=await import('./life_house.js');
+  const {readFileSync}=await import('node:fs');
+  const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  const nav=createNav(model,()=>model.furniture);
+  const pose=houseStation('takein',model.furniture,nav,{x:700,y:300});
+  const leg=pose.stops.findIndex(s=>s.kind==='unpeg'&&s.n===2),stop=pose.stops[leg];
+  const {avatar,THREE:T}=await load();
+  for(let i=0;i<5;i++){
+    avatar.update({x:stop.end.x,z:stop.end.y,yaw:stop.yaw,visible:true,dt:.1,
+      life:{...pose,leg,t:stop.at+3.5,weight:1,choreography:true}});
+    await new Promise(r=>setTimeout(r,20));
+  }
+  let elbow,wrist;
+  avatar.root.traverse(o=>{
+    if(o.isBone&&o.name.toLowerCase()==='lowerarml')elbow=o;
+    if(o.isBone&&o.name.toLowerCase()==='palml')wrist=o;
+  });
+  avatar.root.parent.updateMatrixWorld(true);
+  const v=()=>new T.Vector3(),a=elbow.getWorldPosition(v()),b=wrist.getWorldPosition(v());
+  const axis=b.clone().sub(a),length=axis.lengthSq(),point=v(),delta=v(),closest=v();
+  const wash=avatar.root.parent.getObjectByName('house-takein');
+  for(let n=0;n<3;n++){
+    const mesh=wash.getObjectByName('wash-'+n).children[0].children[1],p=mesh.geometry.attributes.position;
+    let clearance=Infinity;
+    for(let i=0;i<p.count;i++){
+      point.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld);
+      const t=Math.max(0,Math.min(1,delta.copy(point).sub(a).dot(axis)/length));
+      clearance=Math.min(clearance,point.distanceTo(closest.copy(a).addScaledVector(axis,t)));
+    }
+    assert.ok(clearance>=5,'cloth '+n+' enters the forearm: '+clearance.toFixed(2));
+  }
+});
+
 test('laid cloth rests on the board and arrives at the same place as the stack', {
   skip: !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE)
 }, async () => {
@@ -58,9 +107,14 @@ test('laid cloth rests on the board and arrives at the same place as the stack',
     for(let i=0;i<pos.count;i++){
       point.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);
       const x=point.x-board.x+(pose.origin?.x??0), z=point.z-board.y+(pose.origin?.y??0);
-      assert.ok(Math.abs(c*x-s*z)<=32.5 && Math.abs(s*x+c*z)<=36.5,'cloth stays over washer');
+      assert.ok(Math.abs(c*x-s*z)<=32.5 && Math.abs(s*x+c*z)<=36.5,
+        'cloth stays over washer '+[c*x-s*z,s*x+c*z].map(v=>v.toFixed(2)).join(','));
     }
   };
+  const waiting=scene.getObjectByName('house-takein').getObjectByName('wash-1').children[0].children[1];
+  const waitBox=new T.Box3().setFromObject(waiting,true);
+  assert.ok(waitBox.min.y>=board.h && waitBox.min.y<board.h+8,'waiting clothes rest on the board');
+  supported(waiting);
   supported(held);
   const box=new T.Box3().setFromObject(held,true);
   assert.ok(Math.abs(box.min.y-stop.spot.h)<5,'cloth is supported by the board');

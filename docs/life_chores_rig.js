@@ -53,11 +53,11 @@ export function clothFold(mesh, length) {
   const geometry=mesh.geometry=mesh.geometry.clone(),pos=geometry.attributes.position,norm=geometry.attributes.normal;
   const rest=pos.array.slice(),normal=norm.array.slice(),p=pos.array,n=norm.array;
   const hinge=-8.5-length/2,band=2.4;
-  let lastHalf=0,lastNarrow=0;
+  let lastHalf=0,lastNarrow=0,lastCarry=0,lastLayer=0;
   mesh.frustumCulled=false;
-  return (half,narrow)=>{
-    if(half===lastHalf&&narrow===lastNarrow)return;
-    lastHalf=half;lastNarrow=narrow;
+  return (half,narrow,carry=0,layer=0)=>{
+    if(half===lastHalf&&narrow===lastNarrow&&carry===lastCarry&&layer===lastLayer)return;
+    lastHalf=half;lastNarrow=narrow;lastCarry=carry;lastLayer=layer;
     const a=Math.PI*half,b=Math.PI*narrow;
     const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
     const ra=a?2*band/a:0,rb=b?2*band/b:0;
@@ -78,6 +78,16 @@ export function clothFold(mesh, length) {
         const xx=-band+rb*h+tail*c-z*h;
         const zz=rb*(1-c)+tail*h+z*c;
         const xn=nx*c-nz*h; nz=nx*h+nz*c;nx=xn;x=xx;z=zz;
+      }
+      if(carry){
+        // Wrap the width around the forearm. Beyond the sides of the arm,
+        // the remaining fabric hangs straight down under gravity.
+        const r=7.5+6*layer,sign=x<0?-1:1,d=Math.abs(x),arc=Math.min(d,Math.PI*r/2);
+        const theta=carry*arc/r,c=Math.cos(theta),h=Math.sin(theta),radius=arc/(theta||1);
+        const xx=sign*(radius*h+(d-arc)*c+z*h);
+        const zz=radius*(c-1)-(d-arc)*h+z*c;
+        const xn=nx*c+sign*nz*h;
+        nz=-sign*nx*h+nz*c;nx=xn;x=xx;z=zz;
       }
       p[j]=x;p[j+1]=y;p[j+2]=z;n[j]=nx;n[j+1]=ny;n[j+2]=nz;
     }
@@ -381,16 +391,31 @@ export function houseChores(T, k) {
     // At the peg while it goes on, then down to the one in his hands.
     look(seen.copy(mid).lerp(peg, ramp(t, 2.3, 2.6) * (1 - ramp(t, 3.3, 3.8))), hold);
   }
-  // Over his left forearm, folded once, the latest on top.
-  const elbow = v(), wrist = v(), foldFrom = v(), foldDest = v();
-  function onArm(mesh, order) {
+  // The carrying frame follows the actual forearm. Its vertical axis is
+  // projected perpendicular to the arm so the cloth rests on top of it.
+  const elbow=v(), wrist=v(), foldFrom=v(), foldDest=v(), carryHand=v();
+  const armX=v(),armY=v(),armZ=v(),basis=new T.Matrix4();
+  const fromQ=new T.Quaternion(),toQ=new T.Quaternion(),boardQ=new T.Quaternion(),boardEuler=new T.Euler();
+  function onArm(mesh,order,fold) {
     root.worldToLocal(arms.sides.L.fore.getWorldPosition(elbow));
-    palm('L', wrist);
-    mesh.position.copy(elbow).lerp(wrist, 0.6);
-    mesh.position.y += 5 + 1.6 * order;
-    mesh.rotation.set(0, Math.atan2(-(wrist.z - elbow.z), wrist.x - elbow.x), 0);
-    mesh.scale.set(0.6, 0.55, 1);
-    mesh.children[0].children[0].visible = true;
+    palm('L',wrist);
+    if(!fold){
+      mesh.position.copy(elbow).lerp(wrist,0.6);
+      mesh.position.y+=5+1.6*order;
+      mesh.rotation.set(0,Math.atan2(-(wrist.z-elbow.z),wrist.x-elbow.x),0);
+      mesh.scale.set(0.6,0.55,1);
+    }else{
+      armY.subVectors(elbow,wrist).normalize();
+      armZ.set(0,1,0).addScaledVector(armY,-armY.y).normalize();
+      armX.crossVectors(armY,armZ).normalize();
+      basis.makeBasis(armX,armY,armZ);
+      mesh.quaternion.setFromRotationMatrix(basis);
+      mesh.position.copy(elbow).lerp(wrist,0.75).addScaledVector(armY,20)
+        .addScaledVector(armZ,7.5+6*order);
+      mesh.scale.set(1,1,1);
+      fold(1,0,1,order);
+    }
+    mesh.children[0].children[0].visible=!fold;
   }
   // Down off the rod: the first with both hands, the rest with the right, the left arm carrying.
   function unpeg(prop, pose, stop, n, t, weight) {
@@ -428,7 +453,7 @@ export function houseChores(T, k) {
     palm('R', R);
     palm('L', L);
     mid.addVectors(R, L).multiplyScalar(0.5);
-    for (let p = 0; p < n; p++) if (prop.held[p].visible) onArm(prop.held[p], p);
+    for (let p = 0; p < n; p++) if (prop.held[p].visible) onArm(prop.held[p], p, prop.folds?.[p]);
     const held = prop.held[n];
     if (held.visible) {
       const off = ramp(t, 1.2, 1.5);
@@ -438,10 +463,17 @@ export function houseChores(T, k) {
       held.scale.set(1, 1, 1);
       if (lay > 0) {
         const on = pileAt.copy(held.position), turned = held.rotation.y;
-        onArm(held, n);
-        held.position.lerpVectors(on, held.position, lay);
-        held.rotation.y = turned + Math.atan2(Math.sin(held.rotation.y - turned), Math.cos(held.rotation.y - turned)) * lay;
-        held.scale.set(1 - 0.4 * lay, 1 - 0.45 * lay, 1);
+        fromQ.copy(held.quaternion);
+        onArm(held,n,prop.folds?.[n]);
+        if(prop.folds){
+          toQ.copy(held.quaternion);
+          held.quaternion.copy(fromQ).slerp(toQ,lay);
+          prop.folds[n](lay,0,lay,n);
+        }else{
+          held.rotation.y=turned+Math.atan2(Math.sin(held.rotation.y-turned),Math.cos(held.rotation.y-turned))*lay;
+          held.scale.set(1-0.4*lay,1-0.45*lay,1);
+        }
+        held.position.lerpVectors(on,held.position,lay);
       }
     }
     // At the peg as he reaches up, then down to the cloth.
@@ -485,59 +517,69 @@ export function houseChores(T, k) {
     }
     if (stop.kind === 'hang') return hang(prop, pose, stop, n, t, weight);
     if (stop.kind === 'unpeg') return unpeg(prop, pose, stop, n, t, weight);
-    // Each piece leaves the carrying arm, lies on the board, folds across
-    // its length and width, then travels to the stack beside it.
-    const held = prop.held[k3], laid = ramp(u, 0, 0.9), half = ramp(u, 1.2, 2.2);
-    const narrow = ramp(u, 2.3, 3), place = ramp(u, 3.05, 3.8), release = ramp(u, 3.65, 4);
-    const spec = GARMENTS[k3];
-    const board = stop.board;
-    planned(pose, board, board.h + 2, to);
-    bend(112, weight * laid);
-    root.worldToLocal(arms.sides.L.fore.getWorldPosition(elbow));
-    palm('L', wrist);
-    const yaw = Math.atan2(-(wrist.z - elbow.z), wrist.x - elbow.x);
-    foldFrom.copy(elbow).lerp(wrist, 0.6);
-    foldFrom.y += 5 + 1.6 * k3;
-    // Use the washer's width and depth axes, expressed in the owner's frame.
-    // The pole's direction is unrelated to the surface he folds on.
-    const boardYaw = board.angle - root.rotation.y;
-    const wx = Math.cos(boardYaw), wz = -Math.sin(boardYaw);
-    const zx = Math.sin(boardYaw), zz = Math.cos(boardYaw);
-    const wide = spec.width * 0.5, near = spec.length * 0.5 * (1 - half);
-    const shiftX = (19 + spec.width * 0.25) * wx + spec.length * 0.25 * zx;
-    const shiftZ = (19 + spec.width * 0.25) * wz + spec.length * 0.25 * zz;
-    const lift = to.y + (spec.length * 0.25) * Math.sin(Math.PI * half)
-      + 8 * Math.sin(Math.PI * narrow) + 2 * Math.sin(Math.PI * place);
-    const rx = wide * (1 - narrow), lx = -wide;
-    goal.set(to.x + rx * wx + near * zx + shiftX * place, lift + 3 * k3 * place,
-      to.z + rx * wz + near * zz + shiftZ * place);
-    spot3.set(to.x + lx * wx + near * zx + shiftX * place, lift + 3 * k3 * place,
-      to.z + lx * wz + near * zz + shiftZ * place).lerp(foldFrom, 1 - laid);
-    const leftHand = weight * (1 - release), right = leftHand * laid;
-    if (right > 0) {
-      k.reach('R', goal, k.wrapR, right, SOFT);
-      arms.grip('R', 0.4 * right);
-    }
-    if (leftHand > 0) {
-      k.reach('L', spot3, k.wrapL, leftHand, SOFT);
-      arms.grip('L', 0.45 * leftHand);
-    }
-    look(mid, leftHand);
-    for (let p = 0; p < 3; p++) {
-      if (p > k3 && prop.held[p].visible) {
-        onArm(prop.held[p], p);
-        prop.folds[p](0, 0);
-        prop.held[p].children[0].children[0].visible = false;
+    // First lay the entire armful on the free end of the board. The top
+    // piece comes across to the middle; the others remain supported here.
+    const board=stop.board;
+    planned(pose,board,board.h+2,to);
+    const boardYaw=board.angle-root.rotation.y;
+    const wx=Math.cos(boardYaw),wz=-Math.sin(boardYaw);
+    const zx=Math.sin(boardYaw),zz=Math.cos(boardYaw);
+    boardQ.setFromEuler(boardEuler.set(-Math.PI/2,boardYaw,0,'YXZ'));
+    const land=ramp(t,0,0.55), transfer=ramp(u,k3===0?0.55:0,k3===0?1.2:1.2);
+    const half=ramp(u,1.2,2.2),narrow=ramp(u,2.3,3),place=ramp(u,3.05,3.8),release=ramp(u,3.65,4);
+    bend(112,weight*land);
+    for(let p=0;p<3;p++){
+      const mesh=prop.held[p];
+      if(!mesh.visible||p<k3)continue;
+      const spec=GARMENTS[p],active=p===k3,across=active?transfer:0;
+      // The waiting pile is at -14 cm; the finished stack is at +19 cm.
+      // The folded origin is offset from the centre of the cloth panel.
+      const waitX=to.x-11*wx-(20+8.5+spec.length*.25)*zx;
+      const waitZ=to.z-11*wz-(20+8.5+spec.length*.25)*zz;
+      const centreX=to.x-4*wx+(9-8.5-spec.length*.5)*zx;
+      const centreZ=to.z-4*wz+(9-8.5-spec.length*.5)*zz;
+      const half=active?ramp(u,1.2,2.2):0,narrow=active?ramp(u,2.3,3):0;
+      foldDest.set(waitX+(centreX-waitX)*across,
+        to.y+1+3*(2-p)*(1-ramp(across,.65,1))+4*Math.sin(Math.PI*across),
+        waitZ+(centreZ-waitZ)*across);
+      // Keep the panel's centre over its working area as the hems turn in.
+      foldDest.x+=across*(spec.length*.25*half*zx+spec.width*.25*narrow*wx);
+      foldDest.z+=across*(spec.length*.25*half*zz+spec.width*.25*narrow*wz);
+      if(active&&place>0){
+        foldDest.x+=(23*wx-9*zx)*place;
+        foldDest.z+=(23*wz-9*zz)*place;
+        foldDest.y=to.y+1+3*p*place+2*Math.sin(Math.PI*place);
       }
+      if(t<0.55){
+        onArm(mesh,p,prop.folds[p]);
+        foldFrom.copy(mesh.position);fromQ.copy(mesh.quaternion);
+        mesh.position.copy(foldFrom).lerp(foldDest,land);
+        mesh.quaternion.copy(fromQ).slerp(boardQ,land);
+      }else{
+        mesh.position.copy(foldDest);mesh.quaternion.copy(boardQ);
+      }
+      mesh.scale.set(1,1,1);
+      const foldHalf=active?1-across+half:1;
+      prop.folds[p](Math.min(1,foldHalf),active?narrow:0,1-land,p);
+      mesh.children[0].children[0].visible=false;
     }
-    if (!held.visible) return;
-    prop.folds[k3](half, narrow);
-    const origin = 8.5 + spec.length * 0.5;
-    foldDest.set(to.x - origin * zx + shiftX * place, to.y + 1 + 3 * k3 * place + 2 * Math.sin(Math.PI * place),
-      to.z - origin * zz + shiftZ * place);
-    held.position.copy(foldFrom).lerp(foldDest, laid);
-    held.rotation.set(-Math.PI / 2 * laid, yaw * (1 - laid) + boardYaw * laid, 0, 'YXZ');
-    held.scale.set(0.6 + 0.4 * laid, 0.55 + 0.45 * laid, 1);
+    // The panel stays centred as it folds. Grip its near edge, which remains
+    // half a folded panel away from that centre.
+    const spec=GARMENTS[k3],wide=spec.width*.5,near=spec.length*.25*(2-half);
+    const shiftX=23*wx-9*zx,shiftZ=23*wz-9*zz;
+    const lift=to.y+spec.length*.25*Math.sin(Math.PI*half)+8*Math.sin(Math.PI*narrow)+2*Math.sin(Math.PI*place);
+    // Hands follow the active garment from the waiting pile to the board.
+    const waitOffset=1-transfer,rx=wide*(1-narrow),lx=-wide;
+    const handX=-11*waitOffset-4*transfer+shiftX*place;
+    const handZ=-20*waitOffset+9*transfer+shiftZ*place;
+    const handY=lift+3*(2-k3)*waitOffset+3*k3*place;
+    goal.set(to.x+rx*wx+near*zx+handX,handY,to.z+rx*wz+near*zz+handZ);
+    spot3.set(to.x+lx*wx+near*zx+handX,handY,to.z+lx*wz+near*zz+handZ);
+    if(t<0.65)spot3.lerp(local(carryHand,-7,24,104),1-ramp(t,0.05,.65));
+    const leftHand=weight*(1-release),right=leftHand*land;
+    if(right>0){k.reach('R',goal,k.wrapR,right,SOFT);arms.grip('R',.4*right);}
+    if(leftHand>0){k.reach('L',spot3,k.wrapL,leftHand,SOFT);arms.grip('L',.45*leftHand);}
+    look(mid,leftHand);
   }
   // ---- the bedding ----
   const QUILT = { w: 92, d: 150, thick: 4.2 }, FLAT = 0.12;
