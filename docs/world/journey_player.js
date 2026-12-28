@@ -293,6 +293,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     labels.forEach((s,i)=>{s.visible=labelVisibility?.[i]??s.visible;});
     homeDogs.forEach((s,i)=>{s.visible=dogVisibility?.[i]??s.visible;});
     if(party)party.visible=false;
+    journeyGear?.home();
     leashes?.hide();entry?.(0);core?.userData.setLobbyOpen(1);core?.userData.setLiftState({height:CORE.floorHeights[parkedFloor],floor:parkedFloor,open:0,moving:false});core?.userData.setDusk?.(0);
     officeGate(0);
     core?.userData.setShaftVisible(true);shaftVisible=true;
@@ -331,7 +332,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       await nextTask();
       leashes=createWorldLeashes({THREE:T,scene:party});
       leaveActs=createLeaveActs({T,scene,party,cx,cy});leaveActs.prepare?.();
-      void avatar.load().then(()=>keepWhole(party)).catch(console.error);
+      void avatar.load().then(async()=>{
+        keepWhole(party);
+        const gear=await import('./journey_gear.js');
+        gearApi=gear;
+        journeyGear??=gear.createJourneyGear({T,party:scene,avatar,cx,cy});
+        if(!active&&!starting)journeyGear.home();
+      }).catch(console.error);
     })().catch(error=>{partyBuild=null;throw error;});
   }
   // Routes and walker ahead of the first ask: together they held the tap for hundreds of milliseconds.
@@ -370,7 +377,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       const [{createJourneyPoseGuard},gear]=await Promise.all([
         import('./journey_pose_guard.js'),import('./journey_gear.js')]);
       gearApi=gear;
-      journeyGear??=gear.createJourneyGear({T,party,avatar,cx,cy});
+      journeyGear??=gear.createJourneyGear({T,party:scene,avatar,cx,cy});
       const ready=avatar.load().then(()=>{
         poseGuard??=createJourneyPoseGuard(T,avatar.root);poseGuard.reset();
       }).catch(console.error);

@@ -253,6 +253,16 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     item.grip.fromBufferAttribute(pos,i).applyQuaternion(item.q).add(item.p);
   }
   return {
+    home(){
+      for(const name of names){
+        const item=build(name);if(!item)continue;
+        place(name,item,0,null,null);
+        item.source.visible=false;item.mesh.visible=true;
+        item.mesh.position.copy(item.p);item.mesh.quaternion.copy(item.q);
+      }
+      if(Object.keys(items).length)mountHooks();
+      if(hooks)hooks.visible=true;
+    },
     pose(segments,s,owner,snap=false){
       const act=segments[s.segment]?.gear;
       const next=segments[s.segment+1]?.gear;
