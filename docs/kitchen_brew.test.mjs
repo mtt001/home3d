@@ -38,10 +38,10 @@ test('static parts park and restore through interruption and rebuild', {skip:!T}
  for(const name of ['brew-beans','brew-lid','brew-dose','brew-cone','brew-beaker'])
   assert.equal(g.getObjectByName(name).visible,true,name);
 });
-test('dog bowls remain on the counter throughout brewing', {skip:!T},()=>{
+test('one dog bowl stays out while he brews; the one under the coffee things is away', {skip:!T},()=>{
  const g=coffeeCorner(T);
  setKitchenActivity('brew');
- for(const name of ['parked-bowlA','parked-bowlB'])
-  assert.equal(g.getObjectByName(name).visible,true,name);
+ assert.equal(g.getObjectByName('parked-bowlA').visible,true);
+ assert.equal(g.getObjectByName('parked-bowlB').visible,false);
  setKitchenActivity(null);
 });

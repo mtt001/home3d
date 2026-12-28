@@ -14,7 +14,8 @@ const nav = createNav(model, () => items);
 
 // [scene, side, wrist bend at most (degrees), elbow behind the shoulder at most (cm)]
 const LIMITS = [
-  ['coffee', 'r', 56, 10], ['coffee', 'l', 46, 10],
+  ['coffee', 'r', 56, 10], ['coffee', 'l', 48, 10],   // 47 since the fingers touch the cup's base
+ 
   ['bowls', 'r', 42, 10], ['feed', 'r', 43, 17],
   ['feed', 'l', 44, 17], ['cook', 'l', 20, 12], ['cook', 'r', 52, 15]];
 

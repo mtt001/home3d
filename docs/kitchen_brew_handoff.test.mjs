@@ -129,7 +129,7 @@ test('served set and mug visibility survive the morning handoff',{skip:!T},()=>{
   assert.equal(visible(cone),true);assert.equal(visible(beaker),true);
   assert.equal(visible(wet),true,'wet filter at landing');
   assert.equal(visible(remaining),true,'remaining coffee in beaker');
-  for(const n of ['parked-bowlA','parked-bowlB'])
+  for(const n of ['parked-bowlA'])
    assert.equal(visible(get(n)),true,n+' remains on the counter, clear of the coffee station');
   const held=new T.Group();
   brewMug(T,held,mesh);
