@@ -71,7 +71,9 @@ export function toothbrush(T, { right, left, mesh, box }, root, head) {
   edge.rotation.x = Math.PI / 2;
   const surface = mesh(tumbler, new T.CircleGeometry(3.17, 32), 0x9adbec, 0, 2.6, 0);
   surface.matrixAutoUpdate = false;
-  const rim = new T.Vector3(0, 4.5, 3.55).add(tumbler.position);
+  // His hand is this far round the cup from facing him; the lip it drinks from stays in front of his mouth.
+  const CUP_TURN = -1.4;
+  const rim = new T.Vector3(0, 4.5, 3.55).applyAxisAngle(new T.Vector3(0, 1, 0), -CUP_TURN).add(tumbler.position);
   const tip = new T.Vector3(),
     offset = new T.Vector3();
   const hands = [new T.Quaternion(), new T.Quaternion()];
@@ -106,7 +108,7 @@ export function toothbrush(T, { right, left, mesh, box }, root, head) {
     right.rotation.set(-1.32 + 1.02 * brush, -0.1 - 0.72 * brush + 0.055 * side, 0, 'YXZ');
     left.rotation.x = tilt;
     // Turn hand and cup together, so the elbow can hang low in front of him as he rinses.
-    left.rotation.y = -1.4;
+    left.rotation.y = CUP_TURN;
     tip.set((0.93 * side + 0.54 * stroke) / 35, -0.0195 + 0.006 * Math.cos(t * 13.5), 0.256);
     aim(points[1], right, brushTip, brush);
     tip.set(0, -0.0257, 0.254);
@@ -142,7 +144,7 @@ export function rinseElbow(T,root,arms,model){
       local.copy(candidate).applyMatrix4(frame).multiply(scale);
       const front=local.z-14, outside=Math.abs(local.x)-28, drop=shoulder.y-local.y-24;
       dir.copy(W).sub(candidate).normalize().applyQuaternion(inv);
-      const side=Math.max(0,Math.abs(Math.atan2(dir.x,dir.y))-1.1);
+      const side=Math.max(0,Math.abs(Math.atan2(dir.x,dir.y))-.82);
       const flex=Math.atan2(dir.z,dir.y), bend=Math.max(0,flex-.89,-1.2-flex);
       return front*front+outside*outside+drop*drop+1000000*(side*side+bend*bend)+angle*angle;
     };
