@@ -19,6 +19,14 @@ test('door gear stays on the hooks between journeys and clears the wall',{skip:!
   assert.ok(nearest<=5,name+' hook '+nearest);
  }
  assert.ok(Math.abs(gear.item('pack').restQ.z)<1e-6,'pack hangs vertically');
+ const pack=gear.item('pack'),straps=pack.source.geometry.userData.straps;
+ const meanX=(start,end)=>{
+  let x=0;const p=new T.Vector3();
+  for(let i=start;i<end;i++)x+=p.fromArray(pack.base,3*i).applyQuaternion(pack.restQ).x;
+  return x/(end-start);
+ };
+ assert.ok(meanX(straps[0].start,straps[0].start+4*(straps[0].steps+1))>
+   meanX(0,straps[0].start),'shoulder straps face the wall, pocket faces the room');
  gear.home();
  assert.equal(scene.getObjectByName('journey-gear-hooks').visible,true);
 });

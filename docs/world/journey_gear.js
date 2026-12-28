@@ -146,7 +146,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       pos.setXYZ(i,v.x,v.y,v.z);
     }
     // Choose a bearing vertex on the actual rotated mesh.
-    item.restQ=Q().setFromAxisAngle(V(0,1,0),Math.PI/2);
+    item.restQ=Q().setFromAxisAngle(V(0,1,0),name==='pack'?-Math.PI/2:Math.PI/2);
     if(name==='cap'){
       // Map the cap's crown toward the room and its brim down. The base
       // vertices were sampled in root space, so undo that basis first.
