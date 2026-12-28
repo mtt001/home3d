@@ -19,7 +19,9 @@ export function readingHold(T, root, frame, isBook) {
     // When the dog is on his lap, lift the whole spread above its back.
     const lap = isBook ? smooth(pose.readerLap ?? 0) : 0;
     const lift = page?.lift ?? 0;
-    frame.position.set(0, (isBook ? 79 : 74) + 19 * lap + 1.5 * lift - root.position.y, -20 - 3 * lap);
+    // Keep the spread about 44 cm from his eyes.
+    frame.position.set(isBook ? 3 * (page?.touch ?? 0) : 0, (isBook ? 123 : 74) + (isBook ? 3 : 0) * lap + 1.5 * lift - root.position.y,
+      (isBook ? -30 : -20) - (isBook ? 1 : 3) * lap);
     rotation.setFromAxisAngle(axis, -1.02 + .05 * lift);
     frame.quaternion.copy(rotation);
     frame.scale.setScalar(1);
@@ -27,11 +29,11 @@ export function readingHold(T, root, frame, isBook) {
     root.getWorldQuaternion(rootQ);
     rotation.multiplyQuaternions(rootQ, rotation);
     const width = isBook ? 30 : 28;
-    rim.set(-width / 2 - 4, -5, isBook ? -7.2 : -8.7);
+    rim.set(-width / 2 - 4, -5, isBook ? -7.2 : -5.5);
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
       // The wrist is outside the rim; the fingers curl around its back.
-      point.set(side * (width / 2 + 4), -5, isBook ? -7.2 : -8.7);
+      point.set(side * (width / 2 + 4), -5, isBook ? -7.2 : -5.5);
       frame.localToWorld(point);
       targets[i].copy(point);
       hands[i].multiplyQuaternions(rotation, basis[i]);
@@ -67,7 +69,7 @@ export function readingHold(T, root, frame, isBook) {
         arms.turn(chain[j], turn.setFromAxisAngle(fingerAxis, 2.5 * .64 * .9 * [.36, .4, .24][j] * weight * touch));
     }
     if (touch < 1 && !(isBook && index && page?.touch > 0)) {
-      goal.set((index ? 1 : -1) * ((isBook ? 30 : 28) / 2 - 1.2), -2, .8);
+      goal.set((index ? 1 : -1) * ((isBook ? 30 : 28) / 2 - 1.2), isBook ? -9 : -2, .8);
       frame.localToWorld(goal);
       arms.aimThumb(side, goal, weight * (1 - touch));
       const thumb = arms.sides[side].thumb;
