@@ -167,7 +167,7 @@ export function dailyRig(T, root, arms, model) {
   // Fingers forward, palms facing each other; the phone hand has its fingers up.
   const wrapR = basis([0, -1, 0], [0, 0, -1], [1, 0, 0]);
   const wrapL = basis([0, 1, 0], [0, 0, -1], [-1, 0, 0]);
-  const phoneGoal = v(), phoneAxis = v(), phoneQ = Q(), phonePalm = Q(), phoneTurn = Q();
+  const phoneGoal = v(), phoneAxis = v(), phonePole = v(), phoneQ = Q(), phonePalm = Q(), phoneTurn = Q();
   const phoneFan = [-1.40, -1.00, -0.52, -0.08];
   const atEar = basis([0, 0, -1], [0, 1, 0], [1, 0, 0]);
   wrapR.premultiply(Q().setFromAxisAngle(v(0, 1, 0), 0.4));
@@ -340,7 +340,12 @@ export function dailyRig(T, root, arms, model) {
     from.z -= 14 * Math.sin(Math.PI * beat.up);
     const hand = Q().copy(wrapR).slerp(rot, beat.up);
     const on = weight * smooth(beat.up * 3);
-    reach('R', from, hand, on, { relax: 0.6 * beat.up, tuck: 0.9 * on, elbowOut: -0.15 * (1 - beat.up), palmWeight: smooth(beat.up * 1.4) });
+    // The upper arm hangs beside the ribs while the forearm rises to the ear.
+    phonePole.set(.18, -1, -.6).applyQuaternion(root.quaternion);
+    reach('R', from, hand, on, {
+      relax: 0.6 * beat.up, tuck: 0.9 * on, elbowOut: -0.15 * (1 - beat.up),
+      palmWeight: smooth(beat.up * 1.4), bend: phonePole, bendWeight: on,
+    });
     arms.grip('R', 0.60 * on, 2.0, 0, 0.7 * on);
     const palmBone = arms.sides.R.palm;
     if (palmBone && on > 0) {
