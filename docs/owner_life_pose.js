@@ -8,6 +8,7 @@ import {readerGaze} from './life_reader.js';
 import {watchBook} from './life_feed_gaze.js';
 import {bites,dinnerBite} from './life_bite.js';
 import {morningGreeting} from './life_morning.js';
+// Wrist choreography in the avatar frame (+X right, -Z forward, cm above floor).
 import {sideSleeper,inBed} from './life_rest.js';
 import {slipperPair} from './life_socks.js';
 import {makeBlanket} from './life_blanket.js';
@@ -29,6 +30,8 @@ import {nightProps,recliner} from './life_night.js';
 import {kitchen} from './life_kitchen.js';
 import {targets,extendedLife,pulse,stir} from './life_story.js';
 import {expressive} from './motion_dynamics.js';
+// Raise the arms on an arc around the shoulders, so they stay long from wide to overhead.
+// A straight line between those two wrist points folded the elbows into a goalpost.
 export function stretchHands(t){
   const up=(8+68*(.5-.5*Math.cos(t*.9)))*Math.PI/180,reach=54;
   return [-1,1].map(s=>[s*(19+reach*Math.cos(up)),6,142+reach*Math.sin(up)]);
@@ -53,9 +56,12 @@ export function hands(id,t){
   }
 }
 
+// Hands working close to the chest: without a tuck the elbows drift up behind the back.
 const HANDWORK=new Set(['balcony','brew','coffee']);   // not feed: its side grips fix the wrists
 // Worst measured, eligible activities from task F's 0.1 s real-rig baseline.
 const WRIST_LIMITED=new Set(['fridge']);
+// Elbow shape per hand (12/23): only the elbow moves here, so the forearm lines up with the
+// hand without sending the elbow further back. [tuck, out, relax], fitted on the rig.
 // Adjust elbow alignment without moving the hand.
 export const ELBOW=new URLSearchParams(globalThis.location?.search).get('lifeElbow')==='off'?{}:{
   coffeeL:[.9,-.45,.38],coffeeR:[.12,-.25,0],brushL:[.65,-.65,.8],brushR:[.85,-.75,0],fridgeR:[0,-.3,1],feedR:[.18,-.12,.27],
@@ -116,6 +122,8 @@ function build(T,id,extra,root,head,menu,fromBrew=false){
     else {cup(left,ivory,5,0,0,8,9,4);cup(left,0xeac78d,5,4.6,0,7,.5);}
     for(const x of [-1,1])box(right,wood,x,-4,-5,.65,.65,24).rotation.x=-.63;
     if(extra==='dinner'){
+      // A cantilever tray spans the knees. Its feet remain outside the
+      // seat and its far edge stops short of the existing work desk.
       // Cantilever the tray clear of the seat.
       box(base,wood,0,76,-15,61,3,30).name='life-dinner-top';
       for(const x of [-29,29]){
@@ -165,6 +173,8 @@ export function lifeRig(T,root,arms,model){
   const slippers=slipperPair(T,root),blanket=makeBlanket(T,root);
   // Per rig and arm: neither hand inherits the other hand's last swivel.
   let guard;
+  // When he stops early the right arm also eases out of its solved pose, so the
+  // elbow stays clear of the shirt. The idle left arm only follows its target.
   // Ease the elbows out with the hands on exit.
   const brewReach=(t,w,i)=>t>=44?w:!i||t<19?1:t<27?.11+.89*w:t<=31?.05+.95*w:.7+.3*w;
   const counterPole=new T.Vector3(),cupTurns=[{},{}],brewTurns=[{},{}];
@@ -257,6 +267,8 @@ export function lifeRig(T,root,arms,model){
       prop.saucer.visible=!!counter&&!pose.fromBrew;
       if(counter)prop.saucer.position.y=pose.height;
     }
+    // Lean toward the worktop during the pour-over so both wrists can
+    // reach the vessels without extending the elbows through the counter.
     // Lean toward the worktop for the pour-over.
     if(id==='brew'&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),
       -weight*(.23*pulse(t,12.2,16.7,.9)+.22*pulse(t,11.2,13.2,.4)+.22*pulse(t,.5,4.7,.9)+.34*pulse(t,33.1,42.8,.8)+.2*pulse(t,16.6,19.8,.9))));
@@ -306,6 +318,8 @@ export function lifeRig(T,root,arms,model){
     const grip=counter&&grasp(pose,1,points[1]);
     // Approach from the side so the thumb clears the rim before closing.
     if(grip&&drink?.grasp)grip.aim[0]+=3.5*Math.sin(Math.PI*grip.reach);
+    // The dispenser waits low and a little beyond a straight arm: he stoops
+    // for it, so the hand meets it wherever the idle sway has his shoulders.
     // Bend toward the low dispenser.
     const low=grip||(id==='feed'&&grasp(pose,1,points[1]));
     const bend=low ? (counter ? .44 : .17)*(1-low.lift)*low.reach : finish?.lean??motion?.lean;
@@ -411,6 +425,7 @@ export function lifeRig(T,root,arms,model){
       const palmWeight=(holding?support.weight:prop.bite?(contact?.grip??1):palms&&!i?palms.brace:remote?.pick??milk?.wrist??milk?.pick??1)
         * ((['tv','feed','coffee','fridge'].includes(id)||id==='wash'&&!pose.washBowl)||palms||holding||tool||id==='fridge'?1:contact?.wrist??1);
       const elbow=ELBOW[i?id+'R':id+'L'];
+      // Keep the free elbow in until the palm rotates to support the cup.
       const braceCup=counter&&!i?drink.brace:1;
       const settle=counter&&!i?Math.min(1,Math.max(0,(t-.65)/1.25)):1;
       const wristLimits=id==='brew'||id==='juice'?{fixedGrip:true,rate:3.5,swivel:1.1,flexion:40,extension:40,side:25}:WRIST_LIMITED.has(id)?{flexion:74.5,extension:69.5,side:29.5}:
@@ -432,6 +447,7 @@ export function lifeRig(T,root,arms,model){
         wristLimits.time=t;
         wristLimits.weight=weight;
       }
+      // At the worktop the elbows point down and out; armGuard then clears them.
       const joints=(id==='brew'||id==='juice')&&[arms.sides[side].arm.parent,arms.sides[side].arm,arms.sides[side].fore,arms.sides[side].palm];
       const idle=joints&&brewLeaving&&weight<brewEase&&joints.map(o=>o.quaternion.clone());
       const brewing=id==='brew'||id==='juice'||counter&&pose.fromBrew;
@@ -465,6 +481,7 @@ export function lifeRig(T,root,arms,model){
       else if(prop.bite)arms.grip(side,weight*(i?.76:.18)*(contact?.grip??1));
       else if(cleaning)arms.grip(side,weight*(i?.82:.54)*(contact?.grip??1));
       else if(sleeper&&id==='wake')arms.grip(side,weight*.1);
+      // The coffee's free hand lies loosely curled; it opens only as it goes under the cup.
       else if(tool?.close!=null)arms.grip(side,weight*(.94*tool.close+.18*(1-tool.weight)),tool.curl??2.5);
       else if(palms)arms.grip(side,weight*(i ? (can ? .62 : .82)*(contact?.grip??1) : id==='coffee'?.26-.13*(drink?.brace??1):.13));
       else arms.grip(side,finish?weight*(i?finish.grip:finish.left*.64):carrying?carrying.grip*.64:weight*(contact?.grip??1)*(extendedLife&&id==='cook'?.94:['desk','stretch','sleep'].includes(id)?.1:.64));

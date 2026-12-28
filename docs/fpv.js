@@ -585,7 +585,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     if(!point||!transitions)return false;
     nav.refresh();
     const path=seatApproach(nav,point,item,M);
-    if(!path)return false;
+    if(!path){
+      // Close enough to sit: he still turns his back to it first.
+      if(!events.avatarEnabled()||!avatar.root.visible)return false;
+      route=[];autoSeat=item;return true;
+    }
     if(!path.length){events.showHint('這個座位目前走不到');return true;}
     route=path;autoSeat=item;
     const dest=path.at(-1);
@@ -1801,7 +1805,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(!active||!point||!isSeatFurniture(item))return false;
       life.cancel();events.manual();stopWorkout();cancelMapNavigation();route=[];autoSeat=null;
       const seat=seatPose(item,0,0,point);
-      if(Math.hypot(point.x-seat.x,point.y-seat.y)<=72){if(events.avatarEnabled()&&avatar.root.visible){autoSeat=item;return true;}events.sit(item);return true;}
+      if(Math.hypot(point.x-seat.x,point.y-seat.y)<=72){if(!approachSeat(item))events.sit(item);return true;}
       return approachSeat(item);
     },
     chooseExercise(id,{replay=false}={}){

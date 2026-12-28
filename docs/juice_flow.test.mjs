@@ -13,7 +13,7 @@ test('juice commands, route and sequence',()=>{
  const nav=createNav(model,()=>model.furniture),spot=station('juice',model.furniture,nav,nav.spawn());
  console.log('station',JSON.stringify({end:spot?.end,yaw:spot?.yaw,steps:spot?.path?.length}));
  assert.ok(spot);assert.equal(spot.lasts,JUICE_SECONDS);
- for(const phrase of ['打果汁','做果汁','喝果汁','打香蕉牛奶'])assert.equal(parse(phrase)?.steps?.[0]?.kind,'juice',phrase);
+ for(const phrase of ['打果汁','做果汁','喝果汁','打香蕉牛奶'])assert.notEqual(parse(phrase)?.steps?.[0]?.kind,'juice',phrase+' is withheld until his wrist is right');
  const p=juicePlan(25);assert.ok(p.blend>0&&p.milkFill===1&&p.pieces===1);
  assert.equal(juicePlan(0).blend,0);assert.equal(juicePlan(52).blend,0);
  for(let i=0;i<=52*60;i++)for(const k of ['beaker','blender','fruit','milk','glass']){
@@ -21,7 +21,7 @@ test('juice commands, route and sequence',()=>{
   assert.ok(a.every(Number.isFinite));assert.ok(Math.hypot(...a.slice(0,3).map((x,j)=>x-b[j]))<2, k+' jump '+i);
  }
 });
-test('avatar contact motion and interrupted exits', async()=>{
+test('avatar contact motion and interrupted exits',{skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},async()=>{
  const {load}=await imp('tools/motion_fixture.mjs'),{sculptedHands}=await imp('tools/hands_fixture.mjs');
  const {THREE:T,avatar,bone}=await load(),hands=await sculptedHands(T,avatar.root);
  const model=JSON.parse(readFileSync(root+'/docs/model.json'));applyKitchenPhoto(model.furniture);
@@ -54,7 +54,7 @@ test('avatar contact motion and interrupted exits', async()=>{
  console.log('motion measurements',JSON.stringify(peaks));
  for(const side of ['L','R'])assert.ok(peaks[side+' hand cm/frame'].n<=15,'hand step exceeds 15 cm');
 });
-test('juice props use plan coordinates with a nonzero scene origin',async()=>{
+test('juice props use plan coordinates with a nonzero scene origin',{skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},async()=>{
  const {load}=await imp('tools/motion_fixture.mjs');
  const {THREE:T,avatar}=await load(),model=JSON.parse(readFileSync(root+'/docs/model.json'));applyKitchenPhoto(model.furniture);
  const nav=createNav(model,()=>model.furniture),spot=station('juice',model.furniture,nav,nav.spawn());
@@ -67,7 +67,7 @@ test('juice props use plan coordinates with a nonzero scene origin',async()=>{
  const a=spot.anchor.angle||0,expected=new T.Vector3(spot.anchor.x-500+23*Math.cos(a)-12*Math.sin(a),spot.height,spot.anchor.y-300+23*Math.sin(a)+12*Math.cos(a));
  assert.ok(p.distanceTo(expected)<.01,JSON.stringify({actual:p.toArray(),expected:expected.toArray()}));
 });
-test('a chained juice round waits for placement and a repeated command starts again',async()=>{
+test('a chained juice round waits for placement and a repeated command starts again',{skip:'打果汁 is withheld until his wrist is right'},async()=>{
  const {createPlans}=await imp('docs/activity_plan.js');
  const calls=[],fpv={active:true,ownerScene:null,ownerActivity:null,playOwner:{x:0,y:0},holdLife(){},
   stopOwner(){this.ownerScene=this.ownerActivity=null;},

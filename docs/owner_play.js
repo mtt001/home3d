@@ -1,3 +1,4 @@
+import {BALL_RADIUS} from './dog_jaw.js';
 import {expressive} from './motion_dynamics.js';
 import {createArmReach} from './avatar_rig.js';
 
@@ -22,8 +23,8 @@ const ramp=t=>{t=clamp01(t);return t*t*(3-2*t);};
 // Palm-bone points (Palm space: +Y to the fingertips, -Z out of the palm face).
 export const PALM_FACE=[0,.2,-.075];
 const FINGER_PINCH=[0,.36,-.03],BALL_GRIP=[0,.24,0];
-// dog_play.js holds the ball 5.5 world units above BALL_GRIP; the catching hand meets it there.
-const BALL_ABOVE=5.5;
+// dog_play.js holds the ball radius plus 1.2 units above BALL_GRIP.
+const BALL_ABOVE=BALL_RADIUS+1.2;
 // The stroke path already runs a little over the skin (pet_stroke.js): the palm lies in the fur.
 export function petHandSurface(point, normal) {
   return point.addScaledVector(normal, .2);

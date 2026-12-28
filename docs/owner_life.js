@@ -190,6 +190,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   // What the day has him at underneath a row of the owner's: the last one he did not put in (熄燈 always counts,
   // also at the very same time: 22:00 is the hour the list offers in the evening).
   const under=row=>edited(storyDay,time()).findLast(r=>r[0]<row[0]&&!r.asked||r[1]==='sleep'&&r[0]<=row[0])??storyDay.at(-1);
+  // Done once and over: the day's one-off jobs, a job the owner timed, and anything with an end that he timed
+  // into the night. Sitting over a book or a screen has none, so that stays until the next row.
   // One-off jobs end before the next row.
   const once=row=>row[1]==='juice'||HOUSE[row[1]]?.once||row.asked&&(isHouse(row[1])||!PASTIME.has(row[1])&&under(row)[1]==='sleep');
   function pick(){
@@ -534,6 +536,9 @@ const framing={...frames,
 };
 // At his meal the lens is across from him, a little to one side; the first with a clear line.
 const AT_POLE=new Set(['hang','unpeg']);
+// At the machine the lens stands to one side, where the floor is longest: from behind, his back hid the
+// work. The drum is low under the board, so loading is seen from his side. Folding is seen close and
+// from above on the window side: further back, the shelf over the machine stood across him.
 // Frame the machine from the side.
 const WASHER_TURNS={load:[1.5,-1.5,1.9,-1.9,1.1,-1.1]}, WASHER_REACH=130;
 const FOLD_TURN=-1.3, FOLD_REACH=66;
@@ -646,6 +651,8 @@ export function direct(view,p,walls,pose,still=false){
     focus=118;
     forward=21;
   }else if(id==='fridge'&&extendedLife){
+    // From his left, inside the kitchen: face, hands, milk and the lit shelves all show. On the right
+    // the lens sat behind the sliding door and its top rail crossed his head (he stands further back).
     // Keep his face and hands in view.
     angle=yaw-1.34+.16*u;
     radius=wide?104:detail?90:98;
@@ -653,6 +660,8 @@ export function direct(view,p,walls,pose,still=false){
     focus=112;
     forward=24;
   }else if(id==='cook'&&wide){
+    // Opening: three-quarter front from across the counter, so face, hands and pan show. The side view
+    // from the aisle was pushed by the walls to a high look at the back of his head.
     // Open on the cook and pan.
     angle=yaw-1.08+.1*(u-.5);
     radius=150-8*u;

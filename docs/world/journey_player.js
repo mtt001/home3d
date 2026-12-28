@@ -59,6 +59,7 @@ import {resolveCore} from '../building_core.js';
 import {createAvatar} from '../avatar_rig.js';
 import {journeyOutfit} from '../outfit_choice.js';
 import {makeDogRig} from '../dog_rig.js';
+import {leashTurn,leashClipWeight} from './journey_leash_turn.js';
 import {createWorldLeashes,worldDogTip,createLimbCapsules} from '../avatar_leashes.js';
 const OWNER_TURN=5,DOG_TURN=6;   // rad/s: the fastest either turns round on the spot
 const DOG_TROT=220;              // cm/s: the fastest a dog goes on the street
@@ -879,7 +880,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       // The building's own flights: the dogs take them from the real treads and half landings too.
       const inStairs=s.type==='stairs'&&!free.free,stairFloor=inStairs?(x,z)=>
         steps.shoeSurface(x+cx,z+cy,footY)??steps.landingFootY(x+cx,z+cy,footY)??footY:null;
-      rig.update(dt,{heading:faceYaw,viewTarget,pawFloor:onSteps?pawFloor:stairFloor,
+      rig.update(dt,{heading:faceYaw,viewTarget,pawFloor:onSteps?pawFloor:stairFloor,hillside:!onSteps&&!stairFloor,
         state:gaitState(free.sit?'sit':free.place&&free.moving?'walk':free.free?(free.excited?'chase':free.moving?'walk':'stand'):sniffing?'eat':insideCabin||sit?'sit':!s.moving?'stand':'walk',gait),
         speed:gait.speed,phase:gait.phase,stride:gait.stride});
       // The harness goes on under the owner's hands, just before the rope, and comes off with it.
@@ -889,35 +890,36 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // 玄關 leash clip / unclip: crouch and put each hand on its dog's harness buckle (瑪吉 left, 莎拉 right).
     // The avatar is posed at floor 0 and lifted to y afterwards, so the buckles are given relative to y.
     const clipT=['leash-attach','leash-release'].includes(s.type)?s.t:-1;
-    const clipW=clipT<0?0:s.type==='leash-attach'?smoothRamp(clipT/.18)*smoothRamp((1-clipT)/.12):smoothRamp(clipT/.16)*smoothRamp((.9-clipT)/.14);
+    const clipW=clipT<0?0:leashClipWeight(s.type,clipT);
     let play=clipW>0?{bend:clipW,reaches:tips.map((tip,i)=>tip&&{side:i?'R':'L',weight:clipW,style:'clip',
       target:new T.Vector3(tip.x,tip.y-y,tip.z)}).filter(Boolean)}:undefined;
     // Face the two dogs while clipping (their buckles are in front of the owner, not behind).
     const pose=liftOwnerPose(insideCabin,s.moving);
     let ownerYaw=(pose.faceDoor?Math.PI:bodyHeading)+Math.PI/2;
-    if(play?.reaches.length){
-      const mx=play.reaches.reduce((a,r)=>a+r.target.x,0)/play.reaches.length-px,mz=play.reaches.reduce((a,r)=>a+r.target.z,0)/play.reaches.length-pz;
-      const turn=Math.atan2(mx,-mz)-ownerYaw;
-      ownerYaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*smoothRamp(clipW*1.6);
-    }
-    // In the departure's acts he faces what he is doing.
     const facing=journey.segments[s.segment].face;
     if(facing&&!play?.reaches.length)ownerYaw=Math.atan2(facing[0]-cx-px,-(facing[1]-cy-pz));
+    const leadTurn=leashTurn({segments:journey.segments,s,x:px,z:pz,cx,cy,yaw:ownerYaw});
+    ownerYaw=leadTurn.yaw;
     play??=pickup?.play(s,{x:px,z:pz,heading:bodyHeading});
     avatar.setGear?.({shoes:shoesOn(journey.segments,s),...gearApi.gearState(journey.segments,s)});
     avatar.setOutfit?.(journeyOutfit(journey.segments,s),true);
     // The rig takes the yaw as it is while the hands are on the leash clips, so the turn is limited here.
-    ownerYaw=ownerTurn.step(ownerYaw,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump,14,OWNER_TURN);
-    const gearOwner={x:px,z:pz,yaw:ownerYaw};
-    let gearPlay=journeyGear?.pose(journey.segments,s,gearOwner,seekView);
-    // The first-person view still poses the rig for the equipment and leads.
-    if(firstPerson)avatar.root.visible=true;
-    const avatarPose={x:px,z:pz,yaw:ownerYaw,play:gearPlay??leaveActs?.pose(journey.segments,s,{x:px,z:pz,yaw:ownerYaw})??play,holdLeash:entryDogs.map(d=>d.leash),
+    const gearOwner={x:px,z:pz,yaw:0};
+    let gearPlay=null;
+    const preparePose=()=>{
+      gearOwner.yaw=ownerYaw;
+      gearPlay=journeyGear?.pose(journey.segments,s,gearOwner,seekView);
+      if(firstPerson)avatar.root.visible=true;
+      return {x:px,z:pz,yaw:ownerYaw,play:gearPlay??leaveActs?.pose(journey.segments,s,gearOwner)??play,holdLeash:entryDogs.map(d=>d.leash),
       stairAt:s.type==='stairs'?stairFooting(journey.segments[s.segment],s.pathT,y,cx,cy):onTreads?footing.tread:null,
+      stepFacing:!!leadTurn.turning,turnIn:!!journey.segments[s.segment].act,snapFacing:!!leadTurn.turning&&(turnJump||!wasPlaying),
       walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:true,dt:seekView?0:dt,
       dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx,cy,greet:!!greet,
       time:seekView?s.time:lookTime,snap:seekView&&poseGuard?.snap};
-    const ownerGait=avatar.update(avatarPose);
+    };
+    let avatarPose;
+    ownerYaw=ownerTurn.step(ownerYaw,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump||leadTurn.turning,14,OWNER_TURN);
+    const ownerGait=avatar.update(avatarPose=preparePose());
     if(seekView&&(gearPlay||journey.segments[s.segment-1]?.gear)){
       // The cap follows the posed head, and the hand follows the cap. On a
       // scrub settle both from this frame instead of the previously drawn head.

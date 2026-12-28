@@ -9,8 +9,8 @@ import {covers} from './activity_plan.js';
 import {createWander} from './owner_wander.js';
 
 const memory=()=>{const map=new Map();return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};};
-// 15:30 in Taipei on 12/24.
-const NOW=Date.parse('2026-12-24T07:30:00Z'),TOMORROW=NOW+86400000;
+// 15:15 in Taipei on 12/24.
+const NOW=Date.parse('2026-12-24T07:15:00Z'),TOMORROW=NOW+86400000;
 const at=(id,hour)=>keyOf(storyDay.find(r=>r[1]===id&&(hour==null||r[0]===hour)));
 const fresh=()=>{const s=memory();useStorage(()=>s);return s;};
 
@@ -25,12 +25,12 @@ test('skip, move, remove and add change what the life day follows, and only that
   assert.equal(storyAt(NOW)[1],'balcony');
   skip(at('pad'),false,NOW);
   assert.equal(edited(storyDay,NOW),storyDay,'恢復 leaves no edit behind');
-  move(at('tv'),15.5,NOW);
+  move(at('tv'),15.1,NOW);
   assert.equal(storyAt(NOW)[1],'tv');
   assert.equal(storyAt(TOMORROW)[1],'pad','tomorrow is as usual');
   remove(at('tv'),NOW);
   assert.equal(storyAt(NOW)[1],'pad');
-  add('cook','下廚',15.5,NOW);
+  add('cook','下廚',15.1,NOW);
   assert.equal(storyAt(NOW)[1],'cook');
   reset(NOW);
   assert.equal(edited(storyDay,NOW),storyDay);
@@ -141,7 +141,7 @@ test('恢復 on a row the bedtime leaves out brings it back',()=>{
 test('a damaged day plan is read without the bad entries, never thrown on',()=>{
   const s=fresh();
   const day=new Date(NOW+8*3600000).toISOString().slice(0,10);
-  add('tv','看電視',15.5,NOW);
+  add('tv','看電視',15.1,NOW);
   const saved=JSON.parse(s.getItem(KEY));
   saved.added.push(null,{},{key:'x',hour:'noon',id:'tv'});
   s.setItem(KEY,JSON.stringify(saved));

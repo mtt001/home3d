@@ -847,7 +847,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     solveLegs(w, 0, root.rotation.y);
   }
 
-  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low, levelMix, pace, freeWalk, turnExit) {
+  function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low, levelMix, pace, freeWalk, turnExit, keepPlants) {
     const w = clampNumber(level + idle, 0, 1);
     if (w <= 0.001 || !legAxesReady) return;
     root.updateMatrixWorld(true);
@@ -1050,7 +1050,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       if (level <= 0.001) l.contact = 1;
       if (settle) {
         // A shoe left farther than the leg reaches would drag the body down: bring it back under him.
-        if (Math.hypot(l.plant.x - vOrigin.x, l.plant.z - vOrigin.z) > 1.3 * unit) { l.plant.copy(vOrigin).setY(floorY); l.swing = -1; }
+        if (!keepPlants && Math.hypot(l.plant.x - vOrigin.x, l.plant.z - vOrigin.z) > 1.3 * unit) { l.plant.copy(vOrigin).setY(floorY); l.swing = -1; }
         // Keep supporting feet fixed, then take a settling step, rather
         // than sliding both feet outward as the walking clip fades.
         walkX = l.plant.x; walkZ = l.plant.z; walkY = idleY;
@@ -1219,6 +1219,41 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       if (down > allowed) rotate(l.foot, X, Math.asin(allowed) - Math.atan2(down, e[9] / unit));
     }
     root.updateMatrixWorld(true);
+  }
+
+  // Re-aim the two bones after a shoe's contact point has been held.
+  // The foot targets are independent of the shin in this skeleton.
+  let lockedDrop=0;
+  function reachLockedFeet(dt,active){
+    if(!active){lockedDrop=0;return;}
+    if(!legAxesReady||!touched)return;
+    const unit=model.matrixWorld.getMaxScaleOnAxis()||1;
+    // Transfer the pelvis down just enough for both locked ankles to remain
+    // within the fixed lengths of the legs.
+    let drop=0;
+    for(const l of leg){
+      hipW.setFromMatrixPosition(l.thigh.matrixWorld);
+      ankleW.setFromMatrixPosition(l.foot.matrixWorld);
+      const reach=(l.thighLen+l.shinLen)*unit*.9999;
+      const horizontal=Math.hypot(hipW.x-ankleW.x,hipW.z-ankleW.z);
+      drop=Math.max(drop,hipW.y-ankleW.y-Math.sqrt(Math.max(0,reach*reach-horizontal*horizontal)));
+    }
+    lockedDrop=Math.max(drop,lockedDrop-40*dt);
+    if(lockedDrop>0&&bodyBone){bodyBone.position.y-=lockedDrop/unit;bodyBone.updateMatrixWorld(true);}
+    for(const l of leg){
+      const target=new THREE.Vector3().setFromMatrixPosition(l.foot.matrixWorld);
+      const footQ=l.foot.getWorldQuaternion(new THREE.Quaternion());
+      hipW.setFromMatrixPosition(l.thigh.matrixWorld);
+      poleW.setFromMatrixPosition(l.shin.matrixWorld).sub(hipW);
+      solveTwoBone(hipW,l.thighLen*unit,l.shinLen*unit,target,poleW,solved,.9999);
+      kneeW.set(solved.elbow.x,solved.elbow.y,solved.elbow.z);
+      ankleW.set(solved.wrist.x,solved.wrist.y,solved.wrist.z);
+      aimAxis(l.thigh,l.thighAxis,vDir.copy(kneeW).sub(hipW).normalize());
+      aimAxis(l.shin,l.shinAxis,vDir.copy(ankleW).sub(vTmp2.setFromMatrixPosition(l.shin.matrixWorld)).normalize());
+      l.foot.position.copy(l.foot.parent.worldToLocal(vTmp.copy(ankleW)));
+      l.foot.quaternion.copy(l.foot.parent.getWorldQuaternion(qPar)).invert().multiply(footQ);
+      l.foot.updateMatrixWorld(true);
+    }
   }
 
   // ---- Sitting (R4). The seat is `seatTop` above the floor; the hip sockets settle just above it and both ankles go
@@ -1418,7 +1453,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
    * @param {object} [s.travel] ground contact, heading and position discontinuities
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ serveLow: low = 0, phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false, freeWalk = false, armWalk = freeWalk, turnExit = 0 } = {}) {
+  function apply({ serveLow: low = 0, phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false, freeWalk = false, armWalk = freeWalk, turnExit = 0, keepPlants = false } = {}) {
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
     if (!sitSaved) saveRest();
     const legL = Math.cos(TAU * (phase - 0.25));      // + when the left foot is forward
@@ -1505,7 +1540,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       const toeUp = (expressive ? .24 : .2) * bump(p, 0.25, 0.08) - 0.32 * bump(p, 0.8, 0.09);
       rotate(left ? parts.footL : parts.footR, X, -toeUp * gain);
     }
-    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low, freeWalk ? Number(figureIdle) : 0, speed, freeWalk, turnExit);
+    plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low, freeWalk ? Number(figureIdle) : 0, speed, freeWalk, turnExit, keepPlants);
     // Arms: opposite to the legs. The leash hands keep a bent elbow and swing less.
     root.updateMatrixWorld(true);
     const armWeight = Math.min(1, walk + idle);
@@ -1781,7 +1816,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     });
     root.updateMatrixWorld(true);
   }
-  return { stoop, apply, footing, restore, ready, firstPhase, parts, sit, thighTop, kneel, spine, get kneeling() { return knelt; }, turnLift: i => leg[i].pivotLift || 0, story: (seconds, snap) => { hand.story = seconds; hand.snap = snap; }, heelLift, footRise, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
+  return { stoop, apply, footing, restore, reachLockedFeet, ready, firstPhase, parts, sit, thighTop, kneel, spine, get kneeling() { return knelt; }, turnLift: i => leg[i].pivotLift || 0, story: (seconds, snap) => { hand.story = seconds; hand.snap = snap; }, heelLift, footRise, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
 }
 
 /**
@@ -1828,13 +1863,39 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const gestureAt = new THREE.Vector3(), gestureTo = new THREE.Vector3();
   const footState = { left: null, right: null };
   let footVertices = { left: [], right: [] };
+  const soleLocks=[null,null],solePoint=new THREE.Vector3(),soleOrigin=new THREE.Vector3();
+  let solePoints = null;
+  // The shoe soles are rigidly bound to the feet. Use their actual support
+  // points during a planted journey turn, including the rolled toe.
+  function soleHeight(feet) {
+    if (!solePoints) {
+      const mesh=normalized?.getObjectByName('outfit-baked');
+      if (!mesh?.skeleton) return null;
+      solePoints=feet.map((foot,i)=>{
+        const part=mesh.userData.parts.find(p=>p.name==='outfit-sneaker-sole-'+(i?'r':'l'));
+        const inverse=mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(foot)];
+        if(!part||!inverse)return [];
+        return Array.from({length:part.vertexCount},(_,j)=>new THREE.Vector3()
+          .fromBufferAttribute(mesh.geometry.attributes.position,part.vertexStart+j)
+          .applyMatrix4(mesh.bindMatrix).applyMatrix4(inverse));
+      });
+    }
+    if(solePoints.some(p=>!p.length))return null;
+    return feet.map((foot,i)=>{
+      foot.updateWorldMatrix(true,false);
+      const e=foot.matrixWorld.elements;
+      let y=Infinity;
+      for(const p of solePoints[i])y=Math.min(y,e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13]);
+      return y;
+    });
+  }
   // Optional gear from the outfit (a cap on the head, a day pack on the back). The pack comes off while seated.
   const gearWanted = { cap: false, pack: true, shoes: true };
   let footwear = null, wardrobe = null, dresser = null, dressed = false;
   let gearMeshes = {};
   let leashRig = null;
   let gait = null;
-  let facing=null,seatHeight=0;
+  let facing=null,seatHeight=0,stepped=false;
   const turnHips = Pivot.createHipTurn?.();
   let neckEase;
   const sides=['left','right'],ankleRest={left:new THREE.Vector3(),right:new THREE.Vector3()};
@@ -1894,9 +1955,36 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     ?? bones[`foot${side === 'left' ? 'l' : 'r'}`]
     ?? null;
 
-  // The GLB's shoes are part of its skinned mesh. Cache only vertices whose
-  // dominant influence is the matching Foot.L / Foot.R joint, then evaluate
-  // their animated world positions when a planted-foot transition occurs.
+  // Hold the point of contact while the shoe rolls. The ankle itself moves
+  // around the toe or heel as weight transfers to the other foot.
+  function lockSoles(feet,live) {
+    if(!live||!solePoints){soleLocks.fill(null);return;}
+    feet.forEach((foot,i)=>{
+      foot.updateWorldMatrix(true,false);
+      const points=solePoints[i],old=soleLocks[i],m=foot.matrixWorld;
+      if(old){
+        solePoint.copy(points[old.index]).applyMatrix4(m);
+        if(solePoint.y<=.5){
+          const dx=old.point.x-solePoint.x,dz=old.point.z-solePoint.z;
+          // A long step has left contact; never stretch a leg to retain it.
+          if(Math.hypot(dx,dz)<30){
+            corrected[sides[i]]=foot;ankleRest[sides[i]].copy(foot.position);
+            foot.getWorldPosition(soleOrigin);soleOrigin.x+=dx;soleOrigin.z+=dz;
+            foot.position.copy(foot.parent.worldToLocal(soleOrigin));
+            foot.updateWorldMatrix(true,true);
+          }
+        }
+      }
+      let index=0,low=Infinity;
+      for(let j=0;j<points.length;j++){
+        const p=points[j],e=foot.matrixWorld.elements,y=e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13];
+        if(y<low){low=y;index=j;}
+      }
+      soleLocks[i]=low<=.5?{index,point:points[index].clone().applyMatrix4(foot.matrixWorld)}:null;
+    });
+  }
+
+  // The GLB foot-centre measurement uses vertices dominated by the matching foot joint.
   const cacheFootVertices = (model) => {
     footVertices = { left: [], right: [] };
     model.traverse((node) => {
@@ -2085,7 +2173,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     return loadPromise;
   };
 
-  function update({ posed, life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
+  function update({ posed, life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
     normalized?.userData.twists?.forEach(settle => settle(lastPose?.visible !== false));   // the frame just shown
@@ -2130,10 +2218,17 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     root.position.y=seatY;
     let lookAhead=0, plantedTurn=false;
     if(Number.isFinite(yaw)){
-      if(facing===null||!root.visible||!visible||play||snap)facing=-yaw;
+      if(stepFacing||turnIn)stepped=true;
+      if(facing===null||!root.visible||!visible||snapFacing||snap)facing=-yaw;
+      else if(play&&!stepFacing){
+        // His feet may still be stepping round when the next job starts: bring the rest of the turn in, never at once.
+        const rest=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing)),most=6*smoothDt*Math.max(1,playback||1);
+        if(stepped&&Math.abs(rest)>most&&displacement<20)facing+=Math.sign(rest)*most;
+        else{facing=-yaw;stepped=false;}
+      }
       const delta=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing));
       const onFeet = expressive && wasVisible && !walking && !crouched && !sitE && !exercise &&
-        !life && !play && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
+        !life && (!play || stepFacing) && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
       plantedTurn = onFeet;
       if (onFeet && Math.abs(delta) > .17) turnAge = 0;
       const turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1), automatic, indoorWalk && !automatic) ?? delta * (1 - Math.exp(-smoothDt * 9));
@@ -2349,10 +2444,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
-      gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacement > 90);
+gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacement > 90);
       if(snap)figureBlend=life||play?0:1;
       else figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
-      gait.apply({ freeWalk, armWalk: indoorWalk === true && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      gait.apply({ freeWalk, keepPlants:stepFacing, armWalk: indoorWalk === true && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease: dailyStance(life?.id, life?.weight ?? 0, walkingNow) ?? ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
@@ -2390,8 +2485,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           if (turn) { world(exD,h.ds,h.df,h.du); world(exN,h.ns,h.nf,h.nu); }
           if (h.thigh) {
             // Resting on the thigh above the knee: palm down on the cloth, fingers turned inward over it.
-            gait.thighTop(i, exThigh, 5.8, .64); exTarget.lerp(exThigh, h.thigh);
-            gait.thighTop(i, exD, 5.8, 1).sub(exThigh).normalize().addScaledVector(exSide, i ? .85 : -.85).addScaledVector(exZ,-.25);
+            gait.thighTop(i, exThigh, 5.8+(h.thighLift||0), .64); exTarget.lerp(exThigh, h.thigh);
+            gait.thighTop(i, exD, 5.8+(h.thighLift||0), 1).sub(exThigh).normalize().addScaledVector(exSide, (i ? .85 : -.85)*(h.thighSide || (h.thighLift ? -1 : 1))).addScaledVector(exZ,-.25);
             world(exN,0,0,-1); turn=Math.max(turn,h.thigh);
           }
           if (turn && exD.lengthSq()>1e-6) {
@@ -2655,7 +2750,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     // Ground the animated feet after each moving or lowered pose.
     if (normalized) {
-      if((life||sat||play)&&play?.phase!=='give')root.updateMatrixWorld(true);
+      if((life||sat||play||stepFacing)&&play?.phase!=='give')root.updateMatrixWorld(true);
       const left=footBone('left'),right=footBone('right');
       if (left&&right) {
         const down=gait.kneeling??-1;
@@ -2668,7 +2763,11 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         // Keep the ankle joint 4.72 cm above the floor so the added sneaker
         // shells, whose soles sit below the ankle, make ground contact.
         // Seated with both shoes in the air (one step cut short by the next): nothing to stand on, leave his height.
-        if(!(sat?.on&&Math.min(...sat.footLift)>.05))normalized.position.y += ANKLE_Y - lowestFoot;
+        if(!(sat?.on&&Math.min(...sat.footLift)>.05)) {
+          const soles=stepFacing?soleHeight([left,right]):null;
+          normalized.position.y += ANKLE_Y - lowestFoot;
+          if(soles) normalized.position.y += -Math.min(...soles) - (ANKLE_Y - lowestFoot);
+        }
         if(walkingNow && freeWalk && !treads && gaitState.stairsW < .01) {
           // Match the rounded outsole, without moving the pelvis with it.
           for(const [foot,point] of [[left,positions.left],[right,positions.right]]){
@@ -2814,6 +2913,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     neckEase ??= Pivot.createNeckEase?.(THREE, head, bones.torso);
     neckEase?.apply(smoothDt, snap || !wasVisible || displacement > 90, Math.max(1, playback || 1));
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
+    if(stepFacing)soleHeight([footBone('left'),footBone('right')]);
+    lockSoles([footBone('left'),footBone('right')],stepFacing&&wasVisible&&displacement<90);
+    gait?.reachLockedFeet(smoothDt,stepFacing&&wasVisible&&displacement<90);
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.

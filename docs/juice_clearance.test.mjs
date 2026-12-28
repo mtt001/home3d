@@ -1,6 +1,6 @@
 import {pathToFileURL} from 'node:url';import {readFileSync} from 'node:fs';
 import test from 'node:test';import assert from 'node:assert/strict';
-test('juice arms clear the neighboring coffee equipment and dog bowls',async()=>{
+test('juice arms clear the neighboring coffee equipment and dog bowls',{skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},async()=>{
 const imp=p=>import(pathToFileURL(process.cwd()+'/'+p).href);
 const {load}=await imp('tools/motion_fixture.mjs'),{station}=await imp('docs/owner_life.js'),{createNav}=await imp('docs/fpv_nav.js'),{applyKitchenPhoto}=await imp('docs/kitchen_photo.js');
 const {THREE:T,avatar,bone}=await load(),model=JSON.parse(readFileSync('docs/model.json'));applyKitchenPhoto(model.furniture);

@@ -23,9 +23,13 @@ const along=(points,u)=>{
 };
 
 // `add(type,points,duration,label)` is journey.js's own path(), returning the segment.
-function act(add,name,at,seconds,label,face,type='indoor-walk'){
+function act(add,name,at,seconds,label,face,type='indoor-walk',lead=.6){
   const seg=add(type,[at,at],seconds,label);
   seg.act=name;if(face)seg.face=face;
+  // Turn on the approach and during the act, keeping the short departure within its time budget.
+  if(['take','clip','release'].includes(name)){
+    seg.turnLead=lead;seg.duration+=seg.turnLead;
+  }
   return seg;
 }
 // Each hook has its own standing position, clear of the leads and keys.
@@ -48,7 +52,7 @@ function betweenHooks(add,back=false){
 }
 export function leaveOut(add,{brief,gear=false,inside,door,outside,clearEntry}){
   if(gear){
-    act(add,'call',LIVING,brief?.4:.9,'叫瑪吉、莎拉過來',[860,480]);
+    act(add,'call',LIVING,brief?.25:.9,'叫瑪吉、莎拉過來',[860,480]);
     add('indoor-walk',[LIVING,[790,0,480],GEAR_SPOT]);
     gearTurn(add);
     gearAct(add,'packOn',brief?1.69:1.89);
@@ -56,18 +60,18 @@ export function leaveOut(add,{brief,gear=false,inside,door,outside,clearEntry}){
     gearAct(add,'capOn',brief?1.65:1.85);
     add('indoor-walk',[CAP_SPOT,RAIL_SPOT]);
   }else{
-  act(add,'call',LIVING,brief?.4:.9,'叫瑪吉、莎拉過來',[860,480]);
+  act(add,'call',LIVING,brief?.25:.9,'叫瑪吉、莎拉過來',[860,480]);
   add('indoor-walk',[LIVING,[790,0,480],RAIL_SPOT],undefined,'到玄關');
   }
-  act(add,'take',RAIL_SPOT,brief?.9:1.5,'拿牽繩和胸背',HOOKS);
+  act(add,'take',RAIL_SPOT,brief?.9:1.5,'拿牽繩和胸背',HOOKS,undefined,brief?.45:.6);
   add('indoor-walk',[RAIL_SPOT,FOYER]);
-  act(add,'clip',FOYER,brief?1.4:2,'玄關扣牽繩',[905,550],'leash-attach');
+  act(add,'clip',FOYER,brief?1.45:2,'玄關扣牽繩',[905,550],'leash-attach',brief?.5:.6);
   if(!brief){
     add('indoor-walk',[FOYER,KEY_SPOT],.4,'拿鑰匙');
     act(add,'keys',KEY_SPOT,1.2,'拿鑰匙',[KEY_AT[0],KEY_AT[2]]);
     add('indoor-walk',[KEY_SPOT,DOOR_SPOT],.3,'開家門');
   }else add('indoor-walk',[FOYER,DOOR_SPOT],undefined,'開家門');
-  act(add,'open',DOOR_SPOT,brief?.9:1.6,'開家門',[966,547],'entry-open');
+  act(add,'open',DOOR_SPOT,brief?.85:1.6,'開家門',[966,547],'entry-open');
   if(!brief)act(add,'wait',DOOR_SPOT,1.3,'等一下，好，走吧',[845,530]);
   add('indoor-walk',[DOOR_SPOT,[932,0,598],door,outside,PULL_SPOT],undefined,'走出家門');
   act(add,'shut',PULL_SPOT,brief?.7:.9,'關家門',[935,603],'entry-close');

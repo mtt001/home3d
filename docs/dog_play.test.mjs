@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {makeDogBrain} from './dog_brain.js';
 import {createDogPlay,petShot} from './dog_play.js';
 import {windowFan} from './living_finish.js';
+import {BALL_RADIUS} from './dog_jaw.js';
 
 function setup(){
   const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
@@ -20,9 +21,12 @@ test('dogs take turns fetching and bringing the ball to the player on clear floo
     const phases=new Set();
     for(let i=0;i<500&&game.phase;i++){
       phases.add(game.phase);advance(1);
+      const grip=game.pose(id)?.ballGrip??0;
+      assert.ok(grip>=0&&grip<=1);
+      if(game.phase==='carry')assert.equal(grip,1);
       const ball=game.ball();
       if(!ball)continue;
-      assert.ok(ball.height>=4.29);
+      assert.ok(ball.height>=BALL_RADIUS-.01);
       if(game.phase==='carry')assert.equal(ball.weight,1);
       if(game.phase==='throw'){
         const cell=brain.playPoint(ball);
