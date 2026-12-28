@@ -3084,7 +3084,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     const handover=seatHandover>0 || (turnHandover>0&&stepFacing) || lifeHandover>0 || armSettling;
     // Only the requested changes hand over the arms. A held prop owns its
     // contact once acquired, and all other actions retain their original pose.
-    const holdingProp=(life?.weight??0)>0.001 && kind!=='read' && kind!=='takein' && !(kind==='pad'&&(life?.weight??0)<1);
+    const holdingProp=!!play?.carrying || ((life?.weight??0)>0.001 && kind!=='read' && kind!=='takein' && !(kind==='pad'&&(life?.weight??0)<1));
     armSettling=!!playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 && handover && !holdingProp);
     if(kind==='read'||kind==='pad')lifePose?.followReader?.(kind==='read'||(life?.weight??0)<1);
     seatHandover=Math.max(0,seatHandover-smoothDt);
