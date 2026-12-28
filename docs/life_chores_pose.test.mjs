@@ -102,7 +102,16 @@ async function wash(id) {
       return g.visible ? g.getWorldPosition(new T.Vector3()) : null;
     };
     rows.push({ stop, kind: stop.kind, n: stop.n, t, hands: b.hands, mid, head: b.head, ahead: b.ahead, pieces: [0, 1, 2].map(piece),
-      elbow: bone('lowerarml').getWorldPosition(new T.Vector3()) });
+      elbow: bone('lowerarml').getWorldPosition(new T.Vector3()),
+      // The cloth itself: its origin sits at the hanger, off the arm.
+      cloth: id === 'takein' ? [0, 1, 2].map((n) => {
+        const g = group.getObjectByName('wash-' + n), mesh = g.children[0].children[1];
+        if (!g.visible) return null;
+        g.updateWorldMatrix(true, true);
+        const a = mesh.geometry.attributes.position, out = [];
+        for (let i = 0; i < a.count; i += 3) out.push(new T.Vector3().fromBufferAttribute(a, i).applyMatrix4(mesh.matrixWorld));
+        return out;
+      }) : null });
   });
   return { rows };
 }
@@ -139,8 +148,14 @@ test('taking in: what he has taken down lies over his left forearm', { skip }, a
   const carrying = rows.filter((r) => r.kind === 'unpeg' && r.n > 0 && r.t > 0.5 && r.t < 2.5);
   assert.ok(carrying.length);
   for (const r of carrying) {
-    const arm = r.elbow.clone().lerp(r.hands[0], 0.6);
-    assert.ok(r.pieces[0].distanceTo(arm) < 16, `${r.n} ${r.t.toFixed(1)}: ${r.pieces[0].distanceTo(arm).toFixed(0)} cm off his arm`);
+    const arm = r.hands[0].clone().sub(r.elbow), long = arm.lengthSq();
+    const away = r.cloth[0].map((p) => {
+      const at = Math.max(0, Math.min(1, p.clone().sub(r.elbow).dot(arm) / long));
+      return p.distanceTo(r.elbow.clone().addScaledVector(arm, at));
+    });
+    const mean = away.reduce((x, y) => x + y) / away.length;
+    assert.ok(Math.min(...away) < 9 && mean < 16, `${r.n} ${r.t.toFixed(1)}: nearest ${Math.min(...away).toFixed(1)}, on average ${mean.toFixed(1)} cm off his arm`);
+    if (process.env.SHOW) console.log(r.n, r.t.toFixed(1), Math.min(...away).toFixed(1), mean.toFixed(1));
   }
 });
 
