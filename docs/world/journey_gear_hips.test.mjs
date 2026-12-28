@@ -30,6 +30,10 @@ export async function hipsTrace(gearModule={createJourneyGear,gearState}){
 }
 
 test('gear transfers and intervening steps retain pre-DOORGEAR hip height',{skip:!!process.env.GENERATE_HIPS||!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},async()=>{
+ // The page must use the guarded pose directly. A root-only shoe
+ // correction after this point would invalidate the measured hip heights.
+ const player=readFileSync(new URL('./journey_player.js',import.meta.url),'utf8');
+ assert.doesNotMatch(player,/avatar\.settleShoes\s*\?\.\(/);
  const expected=JSON.parse(readFileSync(new URL('./journey_gear_hips_reference.json',import.meta.url)));
  const actual=await hipsTrace();
  assert.equal(actual.length,expected.length);
