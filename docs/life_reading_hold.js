@@ -39,7 +39,7 @@ export function readingHold(T, root, frame, isBook) {
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
       // The wrist is outside the rim; the fingers curl around its back.
-      point.set(side * (width / 2 + (isBook ? 3 : 1)), isBook ? -8 : -5, isBook ? -3.5 : 3.5);
+      point.set(side * (width / 2 + (isBook ? 3 : 1)), isBook ? -8 : -5, isBook ? -6.2 : 3.5);
       frame.localToWorld(point);
       targets[i].copy(point);
       hands[i].multiplyQuaternions(rotation, basis[i]);
