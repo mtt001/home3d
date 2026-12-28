@@ -3086,6 +3086,13 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       playPose.arms.reachTo(r.target,r.side,{hand,contact:pinContact,localSolve:true,...r});
     }
   }
-  const api = { root, load, update, hide, setGear, setOutfit, pinHands, get outfit(){return wardrobe?.worn ?? 'day';}, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;}, get ease(){return ease;} };
+  // A journey guard can blend two planted poses into a frame with both soles in the air.
+  function settleShoes(floor) {
+    const feet=[footBone('left'),footBone('right')];
+    if(!feet.every(Boolean))return;
+    const heights=soleHeight(feet);
+    if(heights)root.position.y-=Math.max(0,Math.min(...heights)-floor);
+  }
+  const api = { root, load, update, hide, setGear, setOutfit, pinHands, settleShoes, get outfit(){return wardrobe?.worn ?? 'day';}, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;}, get ease(){return ease;} };
   return api;
 }

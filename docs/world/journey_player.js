@@ -947,6 +947,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // the house when the locomotion pose changes again.
     if(seekView)poseGuard?.reset();
     poseGuard?.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null);
+    const segment=journey.segments[s.segment];
+    if(segment.gear||segment.gearView||journey.segments[s.segment-1]?.gear==='capOn'){
+      avatar.settleShoes?.(ownerFloor);
+    }
     avatar.root.updateMatrixWorld(true);
     journeyGear?.render(journey.segments,s,gearOwner);
     // In eye view the lens is inside the head. Cull the fitted head for this
