@@ -31,5 +31,5 @@ for(const [dog,face] of [['瑪吉',-1.07],['莎拉',2.7]])for(const gap of [0,5,
 
 test('the throw waits until he faces where it goes',()=>{
   assert.match(src,/get playOwner\(\)\{[^\n]*turning:petYaw!==null/);
-  assert.match(readFileSync(new URL('./dog_play.js',import.meta.url),'utf8'),/case 'ready':\s*if\(age>\.95&&!player\?\.turning\)/);
+  assert.match(readFileSync(new URL('./dog_play.js',import.meta.url),'utf8'),/case 'ready':\s*if\(age>1\.30&&!player\?\.turning\)/);
 });

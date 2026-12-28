@@ -179,3 +179,12 @@ test('a choice with no score keeps the shot there is',()=>{
   const operator=createOperator({boxes:()=>[]});
   for(let i=0;i<10;i++)operator.tick({...base,key:'a',head:NaN,compose:from(0,base)});
 });
+
+test('fetch composition keeps both dogs and the hand above the toolbar and stays indoors',()=>{
+  const op=createOperator({boxes:()=>[],inside:(x,z)=>Math.abs(x)<500&&Math.abs(z)<500});
+  const dogs=[{x:840,y:300},{x:800,y:310}];
+  const shot=op.fetchShot({x:100,z:100,yaw:0,dogs,cx:720,cy:200,tan:Math.tan(73*Math.PI/360),aspect:4/3});
+  assert.ok(shot&&shot.fit<.001,JSON.stringify(shot));
+  assert.ok(Math.abs(shot.eye.x)<500&&Math.abs(shot.eye.z)<500);
+  assert.deepEqual(op.fetchShot({x:100,z:100,yaw:0,dogs,cx:720,cy:200,tan:Math.tan(73*Math.PI/360),aspect:4/3}),shot);
+});

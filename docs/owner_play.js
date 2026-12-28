@@ -61,7 +61,7 @@ export function createPlayPose(T,root,parts,legs=null){
     if(giving||fastNeutral)limb.arm.updateWorldMatrix(true,false);
     else root.updateMatrixWorld(true);
   }
-  let count=0;
+  let count=0,playingTease=false;
   const unrolled=new Map();
   for(const b of [parts.foreL,parts.palmL])if(b)unrolled.set(b,b.quaternion.clone());
   // How far `bone` is rolled about its own length from the rest pose, about `centre`.
@@ -169,12 +169,18 @@ export function createPlayPose(T,root,parts,legs=null){
     const {phase,age,target}=play,bend=play.bend||0;
     // Underarm throw, beckon, or the dog's head / mouth.
     const local=tc.set(24,109+12*Math.sin(age*9),-40);
+    if(phase==='tease'||phase==='lift'){local.set(14,125,-25);}
     if(phase==='ready'||phase==='throw'){
-      const t=play.swing??(phase==='ready'?Math.max(0,(age-.48)/.47):1);
+      const t=play.swing??(phase==='ready'?Math.max(0,(age-.83)/.47):1);
       const side=play.aim??0;
       local.set(23+side*24*t,84+39*t-(expressive?7*Math.sin(Math.PI*t):0),22-(76-9*side*side)*t);
       // The beckoning hand travels back to the swing; it used to be there in one frame.
-      if(phase==='ready'&&play.swing==null&&age<.45)local.lerpVectors(ta.set(24,109,-40),tb.copy(local),ramp(age/.45));
+      if(phase==='ready'&&play.swing==null&&age<.83){
+        const k=ramp(age/.83);
+        // Draw the hand around his right side to the backswing without crossing his torso.
+        local.lerpVectors(ta.set(14,125,-25),tb.copy(local),k);
+        local.x+=32*Math.sin(Math.PI*k);
+      }
     }
     if(play.underhand){
       const lift=ramp((age-.98)/.68);
@@ -197,7 +203,7 @@ export function createPlayPose(T,root,parts,legs=null){
       if(wave>hand)goal.lerp(target,hand/weight);else goal.copy(target);
     }else if(target&&bend){
       ta.copy(target);
-      if(phase==='give')ta.y-=BALL_ABOVE;
+      if(phase==='give'||phase==='lift')ta.y-=BALL_ABOVE;
       goal.lerp(ta,bend);
       if(expressive){
         const arc=4*bend*(1-bend);
@@ -227,10 +233,15 @@ export function createPlayPose(T,root,parts,legs=null){
         handFrame(r.hand,tb,tc.copy(right).multiplyScalar(-.35).addScaledVector(up,-1));
         r.contact=contacts.face;r.oriented=true;r.grip=sink>2?.2:sink?.3:.05;r.rest=true;r.out=.25;
       }
-    }else if(phase==='give'&&target){
+    }else if((phase==='give'||phase==='lift')&&target){
       // Palm up under the ball as it leaves the dog's mouth; the fingers close round it.
       handFrame(s.hand,toward(ta,target,legs?.thighTop?.95:.15),up);
       s.contact=contacts.ball;s.oriented=true;s.out=legs?.thighTop?.65:0;s.give=!!legs?.thighTop;
+      if(phase==='lift'){
+        ta.copy(forward);ta.y=-.15;
+        handFrame(q,ta,tb.copy(up).addScaledVector(forward,.35));
+        s.hand.slerp(q,1-bend);
+      }
       if(legs?.thighTop&&count<slots.length&&!play.reaches?.length){
         // Support the free arm on the raised thigh during the hand-off, and keep it there if he
         // stays down to stroke her (`rest`): let down and snatched back, it flew.
@@ -239,14 +250,14 @@ export function createPlayPose(T,root,parts,legs=null){
         handFrame(r.hand,tb,tc.copy(right).multiplyScalar(.8).addScaledVector(up,-.6));
         r.contact=null;r.oriented=true;r.grip=.05;r.rest=true;r.out=.25;
       }
-      s.grip=play.underhand?.85*ramp((age-.56)/.26)*ramp((2.08-age)/.35)
+      s.grip=phase==='lift'?.85:play.underhand?.85*ramp((age-.56)/.26)*ramp((2.08-age)/.35)
         :.85*ramp((age-.32)/.26)*ramp((1.15-age)/.4);
-    }else if(phase==='ready'||phase==='throw'){
+    }else if(phase==='tease'||phase==='ready'||phase==='throw'){
       // Underarm: palm up and a little forward, fingers wrapped round the ball until release.
       ta.copy(forward);ta.y=-.15;
       handFrame(s.hand,ta,tb.copy(up).addScaledVector(forward,.35));
       s.oriented=true;
-      s.grip=phase==='ready'?.85:.85*ramp(1-age/.12);
+      s.grip=phase==='tease'?.58+.38*(play.squeeze||0):phase==='ready'?.85:.85*ramp(1-age/.12);
     }
   }
   let giving=false;
@@ -259,7 +270,7 @@ export function createPlayPose(T,root,parts,legs=null){
     rising=mode==='rising';
     fastNeutral=neutral;
     if(!play||!palm||!parts.armR||!parts.foreR)return;
-    count=0;
+    count=0;playingTease=play.phase==='tease';
     giving=play.phase==='give';
     if(giving||fastNeutral){
       root.updateWorldMatrix(true,false);
@@ -378,14 +389,14 @@ export function createPlayPose(T,root,parts,legs=null){
       if(play.underhand&&play.target)low=root.worldToLocal(ta.copy(play.target)).y-BALL_ABOVE;
       // Petting he goes down with hips and knees and keeps his back, so the shoulder drops further.
       // So he does for a ball brought back to him: bent from the waist he lay flat in the air (owner 12/24).
-      const petting=play.phase==='pet'||play.phase==='give'&&!play.underhand;
+      const petting=play.phase==='pet'||(play.phase==='give'||play.phase==='lift')&&!play.underhand;
       const upright=petting||!!play.carrying||!!play.upright;
       const depth=Math.max(.2,Math.min(1,(c.y0-(low+(upright?.55:.72)*c.len))/Math.max(1,c.y0-c.y1)));
       // Move the shoulder in sync with the hips on a low hand-off.
       // A late corrective bend at the reach limit bobs the head abruptly.
       const receive=play.underhand&&!!legs?.kneel;
       // Staying down after taking the ball, his hips and back come over to the stroke, not in one frame.
-      const taking=play.phase==='give'?1:play.knelt&&play.phase==='pet'?1-settled:0;
+      const taking=play.phase==='give'||play.phase==='lift'?1:play.knelt&&play.phase==='pet'?1-settled:0;
       crouch(bend*depth,receive?.56*bend:.22*bend*taking,true,receive||petting?1:0,upright,taking);
       if(taking&&play.target){
         const lateral=root.worldToLocal(ta.copy(play.target)).x;
@@ -416,7 +427,7 @@ export function createPlayPose(T,root,parts,legs=null){
       for(const finger of limb.fingers)if(finger[0])
         arms.turn(finger[0],wristQ.setFromAxisAngle(axis,(s.surface?.35:.75)*s.weight));
     }
-    if((play.phase==='ready'||play.phase==='throw')&&!play.reaches?.length)
+    if((play.phase==='tease'||play.phase==='ready'||play.phase==='throw')&&!play.reaches?.length)
       arms.grip('L',0,2.5,0,0,Math.min(1,play.weight));
     // Stroking, the fingers part a little and each one finds the coat on its own, not one mitten.
     if(play.phase==='pet'&&play.normal&&count){
@@ -516,6 +527,10 @@ export function createPlayPose(T,root,parts,legs=null){
       }else if(s.supportWrist){
         chairPole.set(0,-1,0).applyQuaternion(s.hand);
         opts.bend=chairPole;opts.bendWeight=s.supportWrist;
+      }else if(playingTease&&s.side==='R'){
+        // With a ball at his chest the elbow hangs beside the ribs.
+        tc.copy(up).negate().addScaledVector(right,.12).addScaledVector(forward,-.35);
+        opts.bend=tc;opts.bendWeight=1;
       }else if(s.rest && giving){
         tc.copy(right).multiplyScalar(.15).addScaledVector(up,-.4).addScaledVector(forward,-1);
         opts.bend=tc;opts.bendWeight=1;
