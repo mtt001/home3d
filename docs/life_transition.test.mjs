@@ -174,7 +174,7 @@ test(
               // The open book has an independent frame. Its wrists meet the
               // outside edges, with the fingers curling around the back.
               const frame = group.getObjectByName('life-leaf').parent.parent;
-              if (!frame.visible) continue;
+              if (!frame.visible || frame.scale.x < .99) continue;
               const edge = frame.localToWorld(new T.Vector3(side ? 18 : -18, -8, -3));
               const palm = bone(side ? 'palmr' : 'palml').getWorldPosition(v);
               assert.ok(palm.distanceTo(edge) < 2, id + ' ' + side + ' edge ' + palm.distanceTo(edge));

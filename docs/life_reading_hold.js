@@ -26,7 +26,7 @@ export function readingHold(T, root, frame, isBook) {
     const lap = isBook ? smooth(pose.readerLap ?? 0) : 0;
     const lift = page?.lift ?? 0;
     const pickup = isBook ? smooth(((pose.t ?? 0) - 1.65) / .8) * smooth(((pose.weight ?? 1) - .25) / .75) : 1;
-    frame.position.set(isBook ? 3 * (page?.touch ?? 0) : 0, (isBook ? 63 + 20 * pickup : 72) + (isBook ? 14 + 20 * (1 - pickup) : 0) * lap + 1.5 * lift,
+    frame.position.set(isBook ? 3 * (page?.touch ?? 0) : 0, (isBook ? 73 + 10 * pickup : 72) + (isBook ? 14 + 10 * (1 - pickup) : 0) * lap + 1.5 * lift,
       -24 - (isBook ? 1 : 3) * lap);
     rotation.setFromAxisAngle(axis, -1.02 + .05 * lift);
     frame.quaternion.copy(rotation);

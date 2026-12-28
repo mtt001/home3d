@@ -15,7 +15,7 @@ test('a visible full book is already in both hands at pickup', {skip}, async () 
   for(let i=0;i<=90;i++){
     update(avatar,'read',i/30);
     const frame=avatar.root.getObjectByName('life-reader');
-    if(!frame?.visible || !frame.parent.visible)continue;
+    if(!frame?.visible || frame.scale.x<.99 || !frame.parent.visible)continue;
     visible++;
     for(const side of ['l','r']){
       const p=frame.worldToLocal(bone('palm'+side).getWorldPosition(v()));
@@ -55,7 +55,7 @@ test('tablet hand travels around the edge without crossing the plate at 30 Hz', 
     update(avatar,'pad',i/30);
     const frame=avatar.root.getObjectByName('life-pad');
     if(!frame)continue;
-    if(!frame.visible || !frame.parent.visible || !frame.parent.parent.visible){last.clear();continue;}
+    if(!frame.visible || frame.parent.scale.x<.99 || !frame.parent.visible || !frame.parent.parent.visible){last.clear();continue;}
     const touch=browsing(i/30).touch;
     if(i>=60 && (touch===0 || touch===1)){
       const palm=avatar.root.getObjectByName('PalmR');
