@@ -802,7 +802,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       }
       const sole = add(foot, loft(16, 16, (t, a) => {
         const [u, v] = squircle(a, 4), e = rounded(t, .05, .1);
-        return [-.015 + footWidth(t) * rounded(t,.09,.155) * u, heel + span * t, -.092 + spring(t) * 1.15 + .024 * v * Math.max(e, .4)];
+        return [-.015 + footWidth(t) * e * u, heel + span * t, -.092 + spring(t) * 1.15 + .024 * v * Math.max(e, .4)];
       }), soleMaterial, `sneaker-sole-${side}`);
     }
     const palm = joint('palm');
