@@ -1224,6 +1224,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   // Re-aim the two bones after a shoe's contact point has been held.
   // The foot targets are independent of the shin in this skeleton.
   let lockedDrop=0;
+  const lockedAt=new THREE.Vector3(),lockedQ=new THREE.Quaternion();
   function reachLockedFeet(dt,active){
     if(!active){lockedDrop=0;return;}
     if(!legAxesReady||!touched)return;
@@ -1241,8 +1242,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     lockedDrop=Math.max(drop,lockedDrop-40*dt);
     if(lockedDrop>0&&bodyBone){bodyBone.position.y-=lockedDrop/unit;bodyBone.updateMatrixWorld(true);}
     for(const l of leg){
-      const target=new THREE.Vector3().setFromMatrixPosition(l.foot.matrixWorld);
-      const footQ=l.foot.getWorldQuaternion(new THREE.Quaternion());
+      const target=lockedAt.setFromMatrixPosition(l.foot.matrixWorld);
+      const footQ=l.foot.getWorldQuaternion(lockedQ);
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
       poleW.setFromMatrixPosition(l.shin.matrixWorld).sub(hipW);
       solveTwoBone(hipW,l.thighLen*unit,l.shinLen*unit,target,poleW,solved,.9999);
@@ -1900,15 +1901,59 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let neckEase;
   const sides=['left','right'],ankleRest={left:new THREE.Vector3(),right:new THREE.Vector3()};
   const corrected={left:null,right:null};
+  const seatFeet=sides.map(()=>({p:new THREE.Vector3(),q:new THREE.Quaternion(),local:new THREE.Quaternion(),toP:new THREE.Vector3(),toQ:new THREE.Quaternion()}));
+  let seatFeetReady=false,seatFeetContinuing=false,seatFeetRestore=false;
+  const footGoal=new THREE.Vector3(),footQ=new THREE.Quaternion(),footParent=new THREE.Quaternion();
+  const seatRoot=new THREE.Vector3();
   // Feet on the stairs: cm/s a foot may be moved off the walk clip, how high it still counts as down, how far it may be held.
   const STAIR_FOOT_RATE=200,STAIR_STEP_RATE=500,STAIR_PLANTED=1.5,STAIR_REACH=14;
   let stairBase=0;
   const stairWant=new THREE.Vector3();
   const stairFeet={left:{offset:new THREE.Vector3(),last:new THREE.Vector3(),live:false,hold:null},right:{offset:new THREE.Vector3(),last:new THREE.Vector3(),live:false,hold:null}};
   function releaseAnkles(){
+    if(seatFeetRestore){
+      sides.forEach((side,i)=>footBone(side)?.quaternion.copy(seatFeet[i].local));
+      seatFeetRestore=false;
+    }
     for(const side of sides)if(corrected[side]){
       corrected[side].position.copy(ankleRest[side]);corrected[side]=null;
     }
+  }
+  // A quick sit/stand reversal can replace the drawn ankle pose even when
+  // the root barely moves. Bound the world-space feet before re-solving legs.
+  function easeSeatFeet(active,reset,dt,walking){
+    const left=footBone('left'),right=footBone('right');
+    const moved=seatFeetReady?root.position.distanceTo(seatRoot):0;
+    reset ||= moved>90;
+    // Per second, not per frame: at 30 fps a fixed step left his feet half a metre behind him.
+    // The swinging foot travels about 3.2 times as fast as he walks.
+    const pace=walking?Math.min(220,moved/Math.max(dt,.001)):0,step=Math.max(300,4*pace)*dt,turn=(pace>20?14:6)*dt;
+    seatRoot.copy(root.position);
+    if(!left||!right||reset){seatFeetReady=false;seatFeetContinuing=false;}
+    if(!left||!right)return;
+    let changed=false;
+    if(seatFeetReady&&(active||seatFeetContinuing)){
+      for(let i=0;i<2;i++){
+        const f=i?right:left,old=seatFeet[i];
+        f.getWorldPosition(old.toP);f.getWorldQuaternion(old.toQ);
+        if(old.toP.distanceTo(old.p)>step||old.toQ.angleTo(old.q)>turn)changed=true;
+      }
+      if(changed){
+        for(let i=0;i<2;i++){
+          const f=i?right:left,old=seatFeet[i];
+          corrected[sides[i]]=f;ankleRest[sides[i]].copy(f.position);old.local.copy(f.quaternion);
+          footGoal.copy(old.toP).sub(old.p).clampLength(0,step).add(old.p);
+          const angle=old.q.angleTo(old.toQ);
+          footQ.copy(old.q).slerp(old.toQ,angle>0?Math.min(1,turn/angle):1);
+          f.position.copy(f.parent.worldToLocal(footGoal));
+          f.quaternion.copy(f.parent.getWorldQuaternion(footParent)).invert().multiply(footQ);
+          f.updateWorldMatrix(true,true);
+        }
+        seatFeetRestore=true;gait?.reachLockedFeet(dt,true);
+      }
+    }
+    for(let i=0;i<2;i++){const f=i?right:left;f.getWorldPosition(seatFeet[i].p);f.getWorldQuaternion(seatFeet[i].q);}
+    seatFeetReady=true;seatFeetContinuing=changed;
   }
   // Sitting down and standing up ease over SIT_TIME seconds: the hips, the clip crossfade, the leg and hand
   // poses and the slide from where he stood onto the seat all follow the same eased 0..1 weight.
@@ -2173,7 +2218,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     return loadPromise;
   };
 
-  function update({ posed, life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false } = {}) {
+  function update({ posed, life, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
     normalized?.userData.twists?.forEach(settle => settle(lastPose?.visible !== false));   // the frame just shown
@@ -2219,7 +2264,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     let lookAhead=0, plantedTurn=false;
     if(Number.isFinite(yaw)){
       if(stepFacing||turnIn)stepped=true;
-      if(facing===null||!root.visible||!visible||snapFacing)facing=-yaw;
+      if(facing===null||!root.visible||!visible||snapFacing||snap)facing=-yaw;
       else if(play&&!stepFacing){
         // His feet may still be stepping round when the next job starts: bring the rest of the turn in, never at once.
         const rest=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing)),most=6*smoothDt*Math.max(1,playback||1);
@@ -2236,13 +2281,13 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       // Walking towards a corner, the head goes round it before the body does.
       const next = walking && Number.isFinite(ahead) ? Math.atan2(Math.sin(-ahead-facing),Math.cos(-ahead-facing)) : 0;
       lookAhead=clampNumber(Math.abs(next)>Math.abs(delta) ? next : delta,-.62,.62);
-      root.rotation.y=facing;
+      root.rotation.set(0,facing,0);
     }
     if (typeof visible === 'boolean') root.visible = visible && loaded;
     if (!loaded || !root.visible) { if(lifePose)setKitchenActivity(null); petWrists.fill(null); resetFootTracking(); leashRig?.hide(); return { tracked: false, contact: null }; }
 
     // Restore the unmodified heading even when yaw is omitted on subsequent frames.
-    if (!Number.isFinite(yaw)) root.rotation.y = facing ?? 0;
+    if (!Number.isFinite(yaw)) root.rotation.set(0,facing ?? 0,0);
     // Face the muzzle with the whole stance before reaching across the knee.
     // The caller's yaw is restored at the start of each update.
     let wantedOfferTurn=0;
@@ -2251,10 +2296,11 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       wantedOfferTurn=clampNumber(Math.atan2(offerTarget.x,-offerTarget.z),-1.48,1.48);
     }
     const offerStep=5*smoothDt;
+    if(snap)offerTurn=wantedOfferTurn;
     offerTurn+=clampNumber((wantedOfferTurn-offerTurn)*(1-Math.exp(-10*smoothDt)),-offerStep,offerStep);
     if(Math.abs(offerTurn)>1e-5){root.rotation.y-=offerTurn;root.updateMatrixWorld(true);}
     const poseName = seated && actions.sit ? 'sit' : crouched && actions.crouch ? 'crouch' : walking && (actions.walk || actions.run) ? (actions.walk ? 'walk' : 'run') : 'idle';
-    setAction(poseName, elsewhere);
+    setAction(poseName, elsewhere||snap);
     if (gearMeshes.pack) gearMeshes.pack.visible = gearWanted.pack && !seated && sitE < 0.25;
     if (gearMeshes.cap) gearMeshes.cap.visible = gearWanted.cap;
     footwear?.(inBed(life) ? 'sock' : gearWanted.shoes || exercise?.pose || wardrobe?.worn === 'sport' ? 'sneaker' : 'slipper');
@@ -2264,8 +2310,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     clearFallbackPose();
     gait?.restore();
     const dtStep = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
-    if (mixer && dtStep > 0) mixer.update(dtStep);
-    gaitState.clock += dtStep;
+    if(mixer&&snap)mixer.setTime(time);
+    else if (mixer && dtStep > 0) mixer.update(dtStep);
+    if(snap)gaitState.clock=time;
+    else gaitState.clock += dtStep;
     // Climbing rate comes from the owner height the caller applied after the previous update.
     if (gaitState.lastRootY !== null && gaitState.lastDt > 0) {
       const rate = (rootYBefore - gaitState.lastRootY) / gaitState.lastDt;
@@ -2276,7 +2324,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Nor must leaving a seat for another place: the change of height there is no climb.
     if (stairAt?.feet || elsewhere) placedAgo = 0; else placedAgo += dtStep * Math.max(1, playback || 1);
     if (placedAgo < 0.4) gaitState.climb = 0;
-    travel.cut = !wasVisible || displacement > 90;
+    travel.cut = snap || !wasVisible || displacement > 90;
     const walkingNow = poseName === 'walk' && activeAction === actions.walk;
     // Both dogs on one side of him: both leads go into the hand on that side and the other arm is free; one dog
     // each side, one lead in each hand. Only where the ropes are drawn from that hand too (createWorldLeashes
@@ -2304,10 +2352,11 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const stairsTarget = walkingNow && !treads ? clampNumber((gaitState.climb - 18) / 14, 0, 1) : 0;
     const motionRate = expressive ? clampNumber(playback || 1, 1, 5) : 1;
     const smoothing = dtStep > 0 ? 1 - Math.exp(-dtStep * 6 * motionRate) : 0;
-    gaitState.stairsW += (stairsTarget - gaitState.stairsW) * smoothing;
+    gaitState.stairsW += (stairsTarget - gaitState.stairsW) * (snap?1:smoothing);
     // One full walk cycle spans two steps. Drive the clip from travelled
     // distance so speed changes and seeking keep the feet in phase. Stairs use a
     // longer cycle, so the cadence there is slower and each step lifts the knee.
+    if(snap)gaitState.lastWalk=null,gaitState.stride=104;
     let cyclePhase = null;
     if (mixer && activeAction === actions.walk) {
       const duration = activeAction.getClip().duration;
@@ -2317,7 +2366,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       // centred avatar (walk3d) instead receives route metres as cm.
       const travelled = measured && gaitState.lastWalk !== null ?
         Math.abs(walkDistance - gaitState.lastWalk) : displacement;
-      travel.onGround = expressive && displacement > .001 && displacement <= 26 && rate <= 5 &&
+      travel.onGround = !snap && expressive && displacement > .001 && displacement <= 26 && rate <= 5 &&
         Math.abs(travelled - displacement) < 1.5;
       if (travel.onGround) {
         const ux = dx / displacement, uz = dz / displacement;
@@ -2387,7 +2436,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (treads?.feet) cyclePhase = gaitState.cycle = treads.feet.phase;
     gaitState.lastWalk = Number.isFinite(walkDistance) ? walkDistance : null;
     const walkTarget = walkingNow ? 1 : 0;
-    gaitState.walkW += (walkTarget - gaitState.walkW) * smoothing;
+    if(snap)launch.x=launch.v=0;
+    gaitState.walkW += (walkTarget - gaitState.walkW) * (snap?1:smoothing);
     // Seated (and for the 0.7 s of standing up): hips on the cushion, shoes on the floor, planted feet carried over.
     // A fast weight transfer leads the first stride and reverses on braking.
     const drive = expressive ? Motion.stepSpring(launch,walkTarget-gaitState.walkW,dtStep,20,.78) : 0;
@@ -2428,6 +2478,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     }
     ease = relax(dtStep, mode, dogTurn, dogDown, heardNow && dogTurn !== null, viewerTurn, viewerDown,
       life ? 1 - clampNumber(life.weight, 0, 1) : 1, sights);
+    if(snap&&play)ease={...ease,k:0,attention:0,seatK:0,g:0,leanX:0,leanZ:0};
     const dogList = play?.look ? [play.look] : Array.isArray(dogs) ? dogs : [];
     const avatarPlanX = (Number.isFinite(x) ? x : root.position.x) + (Number.isFinite(cx) ? cx : 0);
     const avatarPlanY = (Number.isFinite(z) ? z : root.position.z) + (Number.isFinite(cy) ? cy : 0);
@@ -2442,8 +2493,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
-      gait.story(dtStep * Math.max(1, playback || 1), !wasVisible || displacement > 90);
-      figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
+gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacement > 90);
+      if(snap)figureBlend=life||play?0:1;
+      else figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
       gait.apply({ freeWalk, keepPlants:stepFacing, armWalk: indoorWalk === true && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease: dailyStance(life?.id, life?.weight ?? 0, walkingNow) ?? ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
@@ -2631,13 +2683,15 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       targetYaw *= glance;
       targetPitch *= glance;
     }
+    if(snap&&play){targetYaw=0;targetPitch=0;}
     // Eyes lead the head; a dog or the viewer he looks at gets a wider smile.
     const expression=portrait?.(dtStep, !!play, exK, sat?.eyeYaw ?? (own > .5 ? ease.eyeYaw : closestDistance < 200 ? targetYaw : null),
       idleW, expressive ? lookAhead : 0, life, posed ? 0 : own ? Math.min(closestDistance, 155-90*ease.cheer*own) : closestDistance, exPose, undefined, play?.carrying ? play.gazeWeight : 0)?.context;
-    if(expression && expressive){targetYaw+=expression.turn; targetPitch+=expression.nod;}
+    if(expression && expressive && !(snap&&play)){targetYaw+=expression.turn; targetPitch+=expression.nod;}
     // Append cloth ranges after portrait has refreshed its eye ranges.
     secondary?.(dtStep,lookAhead,drive,Math.sin(TAU*gaitState.cycle)*gaitState.walkW);
-    Motion.stepGaze(gaze, targetYaw, targetPitch, gazeDt);
+    if(snap)snap(gaze,targetYaw,targetPitch);
+    else Motion.stepGaze(gaze,targetYaw,targetPitch,gazeDt);
     gazeYaw = gaze.head.x + gaze.neck.x; gazePitch = gaze.headP.x + gaze.neckP.x;
     // Sitting down / standing up: the trunk goes forward over the feet, most at half way, then comes upright.
     turnedSeatT += gazeDt;
@@ -2654,7 +2708,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         // Keep the cervical column stacked. Counter-rotate at its base so
         // a downward glance pivots near the ears, not down at the clavicle.
         const upright = balanced && !crouched && !play ? (1-sitE)*(1-gaitState.stairsW) : 0;
-        standing += (upright-standing)*(1-Math.exp(-9*gazeDt));
+        if(snap)standing=upright;
+        else standing += (upright-standing)*(1-Math.exp(-9*gazeDt));
         const down = Math.max(0,gazePitch);
         // The exercise blend already eases. Applying the idle spring to
         // that blend again makes the chin bob up after the feet settle.
@@ -2845,7 +2900,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     playPose?.arms.settleFingers(dtStep, travel.cut, limitDigits);
     lifePose?.fitThumb();
     sculptedHands?.update(life,dtStep,travel.cut,root.userData.juiceThumb);
-    steady(wasVisible, smoothDt);
+    steady(wasVisible&&!snap, smoothDt);
     root.userData.juicePost?.(life);
     // Releasing can cross an IK pole: limit the turn per frame.
     if(gait?.parts){
@@ -2922,11 +2977,15 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       seatArmSaved = false;
     }
     neckEase ??= Pivot.createNeckEase?.(THREE, head, bones.torso);
-    neckEase?.apply(smoothDt, !wasVisible || displacement > 90, Math.max(1, playback || 1));
+    neckEase?.apply(smoothDt, snap || !wasVisible || displacement > 90, Math.max(1, playback || 1));
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
     if(stepFacing||shortContact)soleHeight([footBone('left'),footBone('right')]);
     lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
     gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0)&&wasVisible&&displacement<90);
+    // Walking can also replace a seat or turn pose abruptly. Keep the drawn
+    // feet continuous through the first walking frames and later clip changes.
+    // An activity on his feet places them itself; a walk played faster than real time has no seats.
+    easeSeatFeet(true,playback>1||!wasVisible||stepFacing||!!life&&!seated,smoothDt,poseName==='walk'&&activeAction===actions.walk);
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.
@@ -3018,6 +3077,22 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     dresser(name,!dressed||!root.visible||between,activity,dressed&&root.visible);
     dressed=true;
   }
-  const api = { root, load, update, hide, setGear, setOutfit, get outfit(){return wardrobe?.worn ?? 'day';}, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;}, get ease(){return ease;} };
+  // Re-establish a held prop after a caller has limited the displayed body pose.
+  const pinHandQ=new THREE.Quaternion(),pinContact=new THREE.Vector3(0,.24,0);
+  function pinHands(reaches){
+    if(!playPose?.arms)return;
+    for(const r of reaches??[]){
+      const hand=playPose.arms.sides[r.side]?.palm?.getWorldQuaternion(pinHandQ);
+      playPose.arms.reachTo(r.target,r.side,{hand,contact:pinContact,localSolve:true,...r});
+    }
+  }
+  // A journey guard can blend two planted poses into a frame with both soles in the air.
+  function settleShoes(floor) {
+    const feet=[footBone('left'),footBone('right')];
+    if(!feet.every(Boolean))return;
+    const heights=soleHeight(feet);
+    if(heights)root.position.y-=Math.max(0,Math.min(...heights)-floor);
+  }
+  const api = { root, load, update, hide, setGear, setOutfit, pinHands, settleShoes, get outfit(){return wardrobe?.worn ?? 'day';}, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;}, get ease(){return ease;} };
   return api;
 }

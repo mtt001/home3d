@@ -362,6 +362,13 @@ export function houseChores(T, k) {
       pegPoint(pose, n, peg);
       local(goal, HANG.half, 31, 118).lerp(to.set(peg.x + sx * Math.cos(yaw), peg.y - HANG.drop, peg.z - sx * Math.sin(yaw)), raised);
     } else local(goal, 14, 30, 112).lerp(to.copy(peg).setY(peg.y - 4), raised);
+    // Clear his cheek to the right before lowering the garment. Both hands
+    // travel together while it hangs from the hanger.
+    const clearFace = ramp(t, 1.46, 1.88) * (1 - ramp(t, 2.35, 2.98));
+    if (first) {
+      goal.x += 26 * clearFace;
+      spot3.x += 26 * clearFace;
+    }
     // Onto the arm.
     goal.lerp(local(to, -3, 27, 115), lay);
     const up = ramp(t, 0, 0.5), right = weight * up * (1 - ramp(t, 3.4, 4)), left = first ? weight * up : weight;

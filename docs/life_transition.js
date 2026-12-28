@@ -4,7 +4,7 @@ import { onSofa, remoteRest, remoteClock } from './life_remote.js';
 // Only Life owns these queues. Manual navigation, dog guides and workouts
 // keep the FPV planner's original timing.
 import { atCounter, coffeeGrip, cupRest } from './life_saucer.js';
-import { findSeatPath } from './fpv_approach.js';
+import { findSeatPathSteps } from './fpv_approach.js';
 import { seatPose } from './fpv_seats.js';
 import { extendedLife, smooth } from './life_story.js';
 export const transitions =
@@ -156,12 +156,28 @@ export function grasp(pose, side, goal) {
 // A tap used to offer an immediate sit anywhere inside a 240 cm radius,
 // even beyond the rig's seated slide range. Preserve the explicit sit button
 // while routing the last metres through the same planner as distant taps.
-export function seatApproach(nav, start, item, model) {
+export function* seatApproachSteps(nav, start, item, model) {
   const aim = seatPose(item, 0, 0, start);
-  if (!transitions || !aim || distance(start, aim) <= 72) return null;
-  const route = findSeatPath(nav, start, item, model);
-  if (!route.length) return [];
+  if (!transitions || !aim) return null;
+  const route = yield* findSeatPathSteps(nav, start, item, model);
+  // Prefer an approach in front of the chair. When no path exists inside
+  // the turn radius, the caller can still turn in place and sit.
+  if (!route.length) return distance(start, aim) <= 72 ? null : [];
   const seat = seatPose(item, 0, 0, route.at(-1));
   if (!seat || distance(route.at(-1), seat) > 115) return [];
   return approach(nav, start, route, seat.yaw, true);
+}
+
+export function seatApproach(nav, start, item, model) {
+  const steps = seatApproachSteps(nav, start, item, model);
+  let step; do { step = steps.next(); } while (!step.done);
+  return step.value;
+}
+
+// Advance a cooperative search for at most a small slice of the render frame.
+export function advanceSeatSearch(steps, budget = 8, now = () => performance.now()) {
+  const start = now();
+  let result;
+  do { result = steps.next(); } while (!result.done && now() - start < budget);
+  return result;
 }

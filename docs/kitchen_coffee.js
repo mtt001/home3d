@@ -13,7 +13,7 @@ export const TIMER = [-2.5, -6];
 export const SPOT = {
   grinder: [GRINDER_X, 0, GRINDER_Z-1], spout: [GRINDER_X, 13, GRINDER_Z-4],
   dripper: [-12, 0, -3], dripperTop: [-12, 25, -3],
-  bowlA: [13, 0, -19], bowlB: [13, 0, 19],
+  bowlA: [13, 0, -19], bowlB: [3.8, 0, -17.6],
   scale: [-12, 0, -3], jars: [1, 0, 20],
 };
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -23,8 +23,8 @@ const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
 
 // Where the dogs' meal things stand (kitchen_dogmeal.js): the grip point of each.
 export const MEAL_SPOT = {
-  chicken: [-4, 6, -20], scissors: [-9, 9, -14], jar: [5, 3, -6], lid: [5, 6.65, -6],
-  bowlA: [13, 0, -19], bowlB: [13, 0, 19],
+  chicken: [-4, 6, -20], scissors: [-9, 9, -14], jar: [6.4, 3, -3], lid: [6.4, 6.65, -3],
+  bowlA: [13, 0, -19], bowlB: [3.8, 0, -17.6],
 };
 let meal = null, loading = null;
 export const loadDogMeal = () => loading ??= Promise.all([import('./kitchen_dogmeal.js'), import('./kitchen_serve.js')])
@@ -175,8 +175,9 @@ export function coffeeCorner(T, d = 60, register = true) {
     }
     const upTo=end=>g.children.slice(bowlStart,end).reduce((n,m)=>n+(m.geometry.index??m.geometry.attributes.position).count,0);
     const cut={chicken:upTo(from.chicken),kibble:upTo(from.kibble)};
-    // Brewing leaves the dogs' dishes on the counter until they are actually carried.
-    part(bowlStart,'parked-'+key,['bowls','serve']).userData.upTo=cut;
+    // Both stand where his hands reach them. Brewing leaves the first one out; the second would be
+    // under the coffee things.
+    part(bowlStart,'parked-'+key,key==='bowlA'?['bowls','serve']:['brew','coffee','bowls','serve']).userData.upTo=cut;
   }
   mergeKitchen(T,g);g.add(dose,...parts);
   const cupFill=new T.Group();cupFill.name='parked-brew-cup-fill';

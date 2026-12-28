@@ -50,12 +50,36 @@ function count(id,channel,t){
 }
 const between=(id,channel,n,lo,hi)=>n<0?0:lo+(hi-lo)*chance(id,channel,n);
 
+// A small transfer of weight every other quiet stretch. Jitter its start
+// within the stretch while leaving time to settle before the next gesture.
+function weightShift(id,t){
+  const {from,period}=SEATED[id],stride=2*period;
+  const start=n=>from+stride*n+1.25*chance(id,51,n);
+  let n=Math.floor((t-from)/stride);
+  if(n>=0&&start(n)>t)n--;
+  return {n,beat:n<0?0:t-start(n)};
+}
+
+/** Palm faces down, fingers forward; one hand turns a little outward. */
+export function restingHands(T,root){
+  const basis=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(
+    new T.Vector3(1,0,0),new T.Vector3(0,0,-1),new T.Vector3(0,1,0)));
+  const up=new T.Vector3(0,1,0),turn=new T.Quaternion(),out=[new T.Quaternion(),new T.Quaternion()];
+  return ()=>{
+    for(let i=0;i<2;i++)
+      out[i].copy(root.quaternion).multiply(turn.setFromAxisAngle(up,i?.18:-.09)).multiply(basis);
+    return out;
+  };
+}
+
 /** Trunk, pelvis, feet and free hand at scene time `t`, into `out`. */
 export function seatedPose(id,t,out){
   // Each change has its own recovery inside the same gap in the script.
   const quiet=SEATED[id].quiet;
-  let n=count(id,1,t),beat=t-onset(id,1,n);
-  const k=n<0?0:pulse(beat,0,quiet,quiet*.47);
+  const shift=id==='tv'||id==='music'?weightShift(id,t):null;
+  let n=shift?shift.n:count(id,1,t),beat=shift?shift.beat:t-onset(id,1,n);
+  const span=shift?Math.min(2.65,quiet-1.25):quiet;
+  const k=n<0?0:pulse(beat,0,span,span*.47);
   const lean=k*(n%2?-1:1)*between(id,11,n,.68,1);
   out.hip=2.6*lean;
   out.leanZ=.04*lean;
