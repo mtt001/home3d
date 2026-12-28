@@ -164,8 +164,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const contour = 1 - .12*muscle(.65,.055)
         + .19*muscle(.77,.075) - .21*smooth(.8,.99,t);
       const rollRadius = tailored ? [.146,.149,.142][ring-17] : .158;
-      const upperMass = tailored ? 1 + .145*muscle(.40,.13) - .02*muscle(.61,.06)
-          + .123*muscle(.77,.09) - .025*muscle(.92,.055) : 1;
+      const upperMass = tailored ? 1 + (.145-.11*smooth(.42,.52,t))*muscle(.40,.13) - .02*muscle(.61,.06)
+          + (.035+.088*smooth(.72,.75,t))*muscle(.77,.09) - .025*muscle(.92,.055) : 1;
       const radius = upperMass * contour * (roll ? rollRadius : home && ring > 19 ? .104 : 0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
         (1 - 0.1 * (1 - smooth(0.12, 0.5, t))) * Math.sin(Math.PI / 2 * Math.min(1, t / 0.4)) *
         Math.sqrt(Math.max(0, 1 - cuffT * cuffT));
