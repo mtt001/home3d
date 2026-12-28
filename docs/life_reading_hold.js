@@ -49,10 +49,11 @@ export function readingHold(T, root, frame, isBook) {
     return hands;
   };
   // While his hands come to it or leave it, it stays at the left hand and shrinks there.
-  hold.follow = (wrist, weight) => {
-    if (weight >= 1) return;
+  hold.follow = (wrist, weight, carry = 0) => {
+    if (weight >= 1 && !carry) return;
     frame.scale.setScalar(Math.max(.001, weight));
-    frame.position.copy(wrist).sub(point.copy(rim).multiplyScalar(frame.scale.x).applyQuaternion(frame.quaternion));
+    shift.copy(wrist).sub(point.copy(rim).multiplyScalar(frame.scale.x).applyQuaternion(frame.quaternion));
+    frame.position.lerp(shift, weight < 1 ? 1 : carry);
   };
   hold.finish = (arms, side, weight, page) => {
     const index = side === 'R' ? 1 : 0;

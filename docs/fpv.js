@@ -158,7 +158,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   let active = false, point = null, yaw = 0, pitch = 0, saved = null;
   let route = [], guidePath = [], autoSeat = null, seatTurn = 0, autoNavigate = null, guideHold = false, arrivalTimer = 0, arrivalName = '', marker = null, walkBob = 0, footAudio = null, footOn = false;
   let seatSearch = null, returningArms=null, armReturn=0;
-  let carryRoot=null, carryLimit=null, seatWristRoot=null, seatWristLimit=null;
+  let carryRoot=null, carryLimit=null;
   let walkArmsOwner=null, walkArmsLimit=null;
   const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const reducedMotion={get matches(){return systemMotion.matches||host.hasAttribute('data-reduce');}};
@@ -1511,13 +1511,6 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(playActor?.gesture?.carrying&&!life.active){
         if(carryRoot!==avatar.root){carryRoot=avatar.root;carryLimit=createWristContinuity(carryRoot);}
       }else{carryRoot=null;carryLimit=null;}
-      // A seat can rotate the shoulders while the hands settle on the lap.
-      // Let that return finish only while no other action owns the arms.
-      const seatArmsFree=(!life.active||life.pose?.id==='tv')&&!playActor&&!walking&&!events.isCrouched();
-      if(!seatArmsFree){seatWristRoot=null;seatWristLimit=null;}
-      else if(seated&&seatWristRoot!==avatar.root){
-        seatWristRoot=avatar.root;seatWristLimit=createWristContinuity(seatWristRoot);
-      }
       // A newly started route can replace the window pose before its first
       // walking frame. Blend that handoff from the last drawn wrists.
       const walkArms=walking&&playActor?.gesture?.smoothArms&&
@@ -1534,9 +1527,6 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       avatarState = avatar.update({freeWalk:!guide.isGuiding&&!autoNavigate,automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,walkDistance:travelled,play:ownerTurn&&!playActor?.gesture?.bend&&!playActor?.gesture?.carrying?null:playActor?.gesture?.smoothArms&&(playActor.gesture.reaches.length||playActor.gesture.lean)?playActor.gesture:playActor?.gesture?.carrying||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:seatSearch?{x:seatSearch.item.x-cx,y:seatSearch.item.h||46,z:seatSearch.item.y-cy}:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
       if(!seated)playActor?.gesture?.groundTurn?.();
       carryLimit?.(dt,walking);
-      if(seatWristLimit&&!seatWristLimit(dt,false)&&!seated){
-        seatWristRoot=null;seatWristLimit=null;
-      }
       if(!life.active&&!rising&&!seated)
         playActor?.gesture?.smoothArms?.(dt,walking&&!playActor.gesture.reaches.length&&!playActor.gesture.lean);
       if(walkArmsLimit&&!walkArmsLimit(dt,true))walkArmsLimit=null;

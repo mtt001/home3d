@@ -516,7 +516,65 @@ export function createArmReach({ THREE, root, parts }) {
     const turn=clampNumber(angle,-Math.PI/9,Math.PI/9)*weight;
     if(Math.abs(turn)>1e-5){keep(s.palm);s.palm.rotateY(turn);s.palm.updateMatrixWorld(true);}
   }
-  return { reachTo, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, boundCarryWrist, settleFingers, aimThumb, shiftThumb, walkPalm };
+  // Keep target history in world space. Interpolating joint rotations can
+  // swing the elbow around a nearly straight arm even when the wrist barely
+  // moves. Blend the target and pole before the fixed-length solve instead.
+  const motion=hands.map(()=>({
+    wrist:new THREE.Vector3(),elbow:new THREE.Vector3(),shoulder:new THREE.Vector3(),hand:new THREE.Quaternion()
+  }));
+  const mShoulder=new THREE.Vector3(),mElbow=new THREE.Vector3(),mWrist=new THREE.Vector3(),
+    mTarget=new THREE.Vector3(),mDir=new THREE.Vector3(),mPole=new THREE.Vector3(),
+    mGoalElbow=new THREE.Vector3(),mGoalWrist=new THREE.Vector3(),mCheck=new THREE.Vector3(),
+    mTurn=new THREE.Quaternion(),mHand=new THREE.Quaternion(),mIdentity=new THREE.Quaternion();
+  let motionReady=false;
+  function finishMotion(dt,active){
+    if(!sides.L.arm||!sides.R.arm)return;
+    let pending=false;
+    if(active&&motionReady&&dt>0){
+      const ease=1-Math.exp(-dt/.07),speed=360*dt*.8,elbowSpeed=168*dt;
+      for(let i=0;i<2;i++){
+        const s=hands[i],old=motion[i];
+        s.arm.getWorldPosition(mShoulder);
+        s.fore.getWorldPosition(mGoalElbow);
+        s.palm.getWorldPosition(mGoalWrist);
+        s.palm.getWorldQuaternion(mHand);
+        const upper=mShoulder.distanceTo(mGoalElbow),fore=mGoalElbow.distanceTo(mGoalWrist);
+        // Track an already reachable drawing exactly. In particular, a page
+        // edge and its palm must remain in contact during a slow page turn.
+        if(mGoalElbow.distanceTo(old.elbow)<=elbowSpeed&&mGoalWrist.distanceTo(old.wrist)<=speed&&
+          old.hand.angleTo(mHand)<=10*dt)continue;
+        pending=true;
+        let lo=0,hi=ease;
+        // Project each candidate onto the two fixed-length segments. This
+        // keeps a moving shoulder from sending the elbow around the pole.
+        for(let j=0;j<12;j++){
+          const k=(lo+hi)/2;
+          mCheck.copy(old.elbow).lerp(mGoalElbow,k).sub(mShoulder).setLength(upper).add(mShoulder);
+          mTarget.copy(old.wrist).lerp(mGoalWrist,k).sub(mCheck).setLength(fore).add(mCheck);
+          if(mCheck.distanceTo(old.elbow)<=elbowSpeed&&mTarget.distanceTo(old.wrist)<=speed)lo=k;else hi=k;
+        }
+        mCheck.copy(old.elbow).lerp(mGoalElbow,lo).sub(mShoulder).setLength(upper).add(mShoulder);
+        mTarget.copy(old.wrist).lerp(mGoalWrist,lo).sub(mCheck).setLength(fore).add(mCheck);
+        mDir.copy(mTarget).sub(mShoulder).normalize();
+        mPole.copy(mCheck).sub(mShoulder);
+        mPole.addScaledVector(mDir,-mPole.dot(mDir)).normalize();
+        const angle=old.hand.angleTo(mHand);
+        mTurn.copy(mHand);
+        mHand.copy(old.hand).slerp(mTurn,angle?Math.min(ease,10*dt/angle):1);
+        reachTo(mTarget,i?'R':'L',{hand:mHand,bend:mPole,bendWeight:1,shoulderFollow:false});
+      }
+    }
+    for(let i=0;i<2;i++){
+      const s=hands[i],m=motion[i];
+      s.palm.getWorldPosition(m.wrist);
+      s.arm.getWorldPosition(m.shoulder);
+      s.fore.getWorldPosition(m.elbow);
+      s.palm.getWorldQuaternion(m.hand);
+    }
+    motionReady=true;
+    return pending;
+  }
+  return { reachTo, finishMotion, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, boundCarryWrist, settleFingers, aimThumb, shiftThumb, walkPalm };
 }
 
 /**
@@ -1225,25 +1283,29 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   // The foot targets are independent of the shin in this skeleton.
   let lockedDrop=0;
   const lockedAt=new THREE.Vector3(),lockedQ=new THREE.Quaternion();
-  function reachLockedFeet(dt,active){
+  function reachLockedFeet(dt,active,targets=null){
     if(!active){lockedDrop=0;return;}
+    // The first sitting frame can precede the gait's own pose pass.
+    // Save the current joints before solving toward the carried ankles.
+    if(targets&&!touched&&legAxesReady)saveRest();
     if(!legAxesReady||!touched)return;
     const unit=model.matrixWorld.getMaxScaleOnAxis()||1;
     // Transfer the pelvis down just enough for both locked ankles to remain
     // within the fixed lengths of the legs.
     let drop=0;
-    for(const l of leg){
+    for(let i=0;i<2;i++){
+      const l=leg[i];
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
-      ankleW.setFromMatrixPosition(l.foot.matrixWorld);
+      if(targets)ankleW.copy(targets[i].toP);else ankleW.setFromMatrixPosition(l.foot.matrixWorld);
       const reach=(l.thighLen+l.shinLen)*unit*.9999;
       const horizontal=Math.hypot(hipW.x-ankleW.x,hipW.z-ankleW.z);
       drop=Math.max(drop,hipW.y-ankleW.y-Math.sqrt(Math.max(0,reach*reach-horizontal*horizontal)));
     }
     lockedDrop=Math.max(drop,lockedDrop-40*dt);
     if(lockedDrop>0&&bodyBone){bodyBone.position.y-=lockedDrop/unit;bodyBone.updateMatrixWorld(true);}
-    for(const l of leg){
-      const target=lockedAt.setFromMatrixPosition(l.foot.matrixWorld);
-      const footQ=l.foot.getWorldQuaternion(lockedQ);
+    for(let i=0;i<2;i++){
+      const l=leg[i],target=targets?lockedAt.copy(targets[i].toP):lockedAt.setFromMatrixPosition(l.foot.matrixWorld);
+      const footQ=targets?lockedQ.copy(targets[i].toQ):l.foot.getWorldQuaternion(lockedQ);
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
       poleW.setFromMatrixPosition(l.shin.matrixWorld).sub(hipW);
       solveTwoBone(hipW,l.thighLen*unit,l.shinLen*unit,target,poleW,solved,.9999);
@@ -1282,10 +1344,12 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
       l.foot.updateWorldMatrix(true,false);
     }
   }
-  function sit(weight, seatTop, floorY, clock = 0, legs = true, ease = null, own = null, local = false) {
+  function sit(weight, seatTop, floorY, clock = 0, legs = true, ease = null, own = null, local = false, preserve = false) {
     const w = clampNumber(weight, 0, 1);
     if (!ready || !legAxesReady || !bodyBone || w <= 0.001) return false;
-    saveRest(); sitSaved = true;
+    // The gait pass may already have saved and changed these joints.
+    // Keep its original rest pose for the next frame's restore.
+    if(!preserve||!touched)saveRest(); sitSaved = true;
     const planted = sitLast === 1 && w === 1;
     const down = hasStood && w >= sitLast; sitLast = w;
     if(local)refreshLegControls();
@@ -1842,7 +1906,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let bones = {};
   const focusReader=readerFocus(),focusTV=returnLook();
   const pauseDesk=deskBreak();
-  let playPose, lifePose, blendHands, sculptedHands, alive, seatedLife;
+  let playPose, lifePose, blendHands, sculptedHands, alive, seatedLife, groundOffset=0;
   let loaded = false;
   let lastPose = {};
   let clearFallbackPose = () => {};
@@ -1921,13 +1985,13 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   }
   // A quick sit/stand reversal can replace the drawn ankle pose even when
   // the root barely moves. Bound the world-space feet before re-solving legs.
-  function easeSeatFeet(active,reset,dt,walking){
+  function easeSeatFeet(active,reset,dt,walking,seatAllowed){
     const left=footBone('left'),right=footBone('right');
     const moved=seatFeetReady?root.position.distanceTo(seatRoot):0;
     reset ||= moved>90;
     // Per second, not per frame: at 30 fps a fixed step left his feet half a metre behind him.
     // The swinging foot travels about 3.2 times as fast as he walks.
-    const pace=walking?Math.min(220,moved/Math.max(dt,.001)):0,step=Math.max(300,4*pace)*dt,turn=(pace>20?14:6)*dt;
+    const pace=walking?Math.min(220,moved/Math.max(dt,.001)):0,step=Math.max(seatHandover>0||turnHandover>0?345:300,4*pace)*dt,turn=(pace>20?14:6)*dt;
     seatRoot.copy(root.position);
     if(!left||!right||reset){seatFeetReady=false;seatFeetContinuing=false;}
     if(!left||!right)return;
@@ -1938,19 +2002,30 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         f.getWorldPosition(old.toP);f.getWorldQuaternion(old.toQ);
         if(old.toP.distanceTo(old.p)>step||old.toQ.angleTo(old.q)>turn)changed=true;
       }
+      const solveSeat=seatAllowed&&(!!seatFlag||sitT>0||seatHandover>0||turnHandover>0);
       if(changed){
         for(let i=0;i<2;i++){
           const f=i?right:left,old=seatFeet[i];
-          corrected[sides[i]]=f;ankleRest[sides[i]].copy(f.position);old.local.copy(f.quaternion);
           footGoal.copy(old.toP).sub(old.p).clampLength(0,step).add(old.p);
           const angle=old.q.angleTo(old.toQ);
           footQ.copy(old.q).slerp(old.toQ,angle>0?Math.min(1,turn/angle):1);
-          f.position.copy(f.parent.worldToLocal(footGoal));
-          f.quaternion.copy(f.parent.getWorldQuaternion(footParent)).invert().multiply(footQ);
-          f.updateWorldMatrix(true,true);
+          if(solveSeat){old.toP.copy(footGoal);old.toQ.copy(footQ);}
+          else{
+            corrected[sides[i]]=f;ankleRest[sides[i]].copy(f.position);old.local.copy(f.quaternion);
+            f.position.copy(f.parent.worldToLocal(footGoal));
+            f.quaternion.copy(f.parent.getWorldQuaternion(footParent)).invert().multiply(footQ);
+            f.updateWorldMatrix(true,true);
+          }
         }
-        seatFeetRestore=true;gait?.reachLockedFeet(dt,true);
       }
+      if(solveSeat){
+        for(let i=0;i<2;i++){
+          const f=i?right:left;
+          corrected[sides[i]]=f;ankleRest[sides[i]].copy(f.position);seatFeet[i].local.copy(f.quaternion);
+        }
+        seatFeetRestore=true;gait?.reachLockedFeet(dt,true,seatFeet);
+      }else if(changed){seatFeetRestore=true;gait?.reachLockedFeet(dt,true);}
+
     }
     for(let i=0;i<2;i++){const f=i?right:left;f.getWorldPosition(seatFeet[i].p);f.getWorldQuaternion(seatFeet[i].q);}
     seatFeetReady=true;seatFeetContinuing=changed;
@@ -1978,7 +2053,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const seatTmp = new THREE.Vector3(), armRest = { half: 0, top: 0 };
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
   const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
+  const seatLife=id=>id==='read'||id==='pad'||id==='takein';
   let legacySeat=false, wasSeated=false;
+  let seatHandover=0, turnHandover=0, lastLifeKind='', lastLaundryLeg=-1, lifeHandover=0, armSettling=false;
   // The standing gait supplies the free-arm offsets. Its solver stops on
   // the first seated frame, so carry those local joint rotations into the
   // sit and release them as the thigh targets take over.
@@ -2222,6 +2299,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
     normalized?.userData.twists?.forEach(settle => settle(lastPose?.visible !== false));   // the frame just shown
+    if(normalized)normalized.position.y-=groundOffset;
+    groundOffset=0;
     normalized?.position.sub(carry);
     carry.set(0, 0, 0);
     lifePose?.restore();
@@ -2234,7 +2313,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     const displacement = Math.hypot(dx, dz);
     const smoothDt=Math.min(.1,Math.max(0,dt||0));
     // Sit down / stand up: a jump of the host's position (onto the seat, back off it) slides in over SIT_TIME.
-    if (Boolean(seated) !== seatFlag) {
+    const seatChanged=Boolean(seated)!==seatFlag;
+    if (seatChanged) {
+      if(seatFlag!==null||seated){seatHandover=1.15; if(!seated)turnHandover=2.5;}
       if (seatFlag !== null && Number.isFinite(x) && Number.isFinite(z)) {
         // A rapid reversal can already be back within 1 cm. Never reuse
         // the previous seat's residual offset on that new standing frame.
@@ -2489,7 +2570,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (home && life?.seat && gait) seatedLife ??= createSeated(THREE, root);
     const sat = seatedLife?.plan(life, dogList, avatarPlanX, avatarPlanY,
       Number.isFinite(yaw) ? yaw : -root.rotation.y, still);
-    if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated), ease, sat?.on ? sat : null,!life&&!sat?.on&&!play);
+    if (sitting) gait.sit(sitE, seatY + 40, ANKLE_Y, gaitState.clock, Boolean(seated), ease, sat?.on ? sat : null,!life&&!sat?.on&&!play, !life||!(life.weight>0)||seatLife(life.id));
     if (gait && (!crouched || !actions.crouch) && !seated && (poseName === 'walk' || poseName === 'idle')) {
       const speedScale = gaitState.speed > 2.4 ? 0.55 : Math.max(0.6, Math.min(gaitState.speed, 1.35));
       // Pouring the dogs' food was fitted to the softer stance: the fingers clip the grips from any higher.
@@ -2823,6 +2904,9 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
           const soles=stepFacing?soleHeight([left,right]):null;
           normalized.position.y += ANKLE_Y - lowestFoot;
           if(soles) normalized.position.y += -Math.min(...soles) - (ANKLE_Y - lowestFoot);
+          // Only the seat handover needs its grounding offset returned before
+          // the next solve. Other actions retain their original grounding.
+          if((!life||!(life.weight>0)||seatLife(life.id))&&(seatFlag||sitT>0||turnHandover>0))groundOffset=soles?-Math.min(...soles):ANKLE_Y-lowestFoot;
         }
         if(walkingNow && freeWalk && !treads && gaitState.stairsW < .01) {
           // Match the rounded outsole, without moving the pelvis with it.
@@ -2985,7 +3069,28 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // Walking can also replace a seat or turn pose abruptly. Keep the drawn
     // feet continuous through the first walking frames and later clip changes.
     // An activity on his feet places them itself; a walk played faster than real time has no seats.
-    easeSeatFeet(true,playback>1||!wasVisible||stepFacing||!!life&&!seated,smoothDt,poseName==='walk'&&activeAction===actions.walk);
+    const seatAllowed=!life||!(life.weight>0)||seatLife(life.id);
+    easeSeatFeet(true,playback>1||!wasVisible||stepFacing&&(!seatAllowed||turnHandover<=0)||!!life&&!seated,smoothDt,poseName==='walk'&&activeAction===actions.walk,seatAllowed);
+    // Carry the last drawn wrist, elbow pole and hand turn across pose changes.
+    // The fixed-length arm is solved toward the blended target.
+    const kind=life?.id??'', laundryLeg=kind==='takein'?((life.leg??0)*10+Math.floor(Math.max(0,(life.t??0)-(life.stops?.[life.leg??0]?.at??0))/4)):-1;
+    if(kind!==lastLifeKind||laundryLeg!==lastLaundryLeg){
+      if(kind&&!seatLife(kind)&&(!seatChanged||(life?.weight??0)>0)){
+        seatHandover=turnHandover=0;armSettling=false;
+      }
+      lifeHandover=kind==='takein'?4:kind==='read'||kind==='pad'?2.1:0;
+      lastLifeKind=kind;lastLaundryLeg=laundryLeg;
+    }
+    const handover=seatHandover>0 || (turnHandover>0&&stepFacing) || lifeHandover>0 || armSettling;
+    // Only the requested changes hand over the arms. A held prop owns its
+    // contact once acquired, and all other actions retain their original pose.
+    const holdingProp=(life?.weight??0)>0.001 && kind!=='read' && kind!=='takein' && !(kind==='pad'&&(life?.weight??0)<1);
+    armSettling=!!playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 && handover && !holdingProp);
+    if(kind==='read'||kind==='pad')lifePose?.followReader?.(kind==='read'||(life?.weight??0)<1);
+    seatHandover=Math.max(0,seatHandover-smoothDt);
+    turnHandover=seated?0:Math.max(0,turnHandover-smoothDt);
+    lifeHandover=Math.max(0,lifeHandover-smoothDt);
+
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.
@@ -3059,6 +3164,9 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     petWrists.fill(null);
     lastPose = { ...lastPose, visible: false };
     root.visible = false;
+    seatFeetReady=false;seatFeetContinuing=false;
+    gait?.reachLockedFeet(0,false);
+    tracked=false;
     leashRig?.hide();
     resetFootTracking();
   }
