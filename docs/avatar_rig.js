@@ -651,8 +651,11 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   const NOMINAL_CYCLE = 2.62;  // one walk cycle (two steps), about 92 cm
   const PELVIS_RAISE = 0.4;
   const FOOT_ARM = 0.53;   // ankle to the outsole toe spring (model units)
-  // Keep room for a pivot outside free standing.
-  const READY_WIDTH = .8;
+  // Standing, knees are only just soft (about 6 deg): the pelvis may sit this far above the clip's slouched
+  // idle. The allowance fades out with the walk.
+  // READY_WIDTH is of the idle clip's 31 cm. At a job he keeps the stance its reaches were fitted to; narrower lets the feet come too
+  // close in a turn (home3d_motion_pivot). Free standing brings them under the hips.
+  const READY_WIDTH = .94;
   const IDLE_SOFT = 0.998, SEAT_SOFT = 0.985, STAND_RAISE = 1.8, TALL_TIME = 0.6;
   let tall = 1;   // 0 while getting out of a seat, then eases back to standing tall
   const ANKLE_CM = 4.72;       // the ankle joint over the floor the shoe stands on
@@ -926,7 +929,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     if (reset) {
       for (const l of leg) {
         l.plant.copy(l.clip); l.plantYaw = facing;
-        if (!moving) l.plant.set(l.restX*stanceWidth,0,footZ).applyMatrix4(model.matrixWorld);
+        if (!moving) freeWalk ? l.plant.set(l.restX*stanceWidth,0,footZ).applyMatrix4(model.matrixWorld)
+          : l.plant.addScaledVector(vSide, -l.restX * unit * (1 - READY_WIDTH));
         l.lastPhase = l.swing = -1;
         l.roll = l.stepLift = l.pivotLift = 0;
       }
@@ -989,7 +993,7 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
         if (l.swing >= 0) {
           // Coming out of a scene the shoe is well clear of the floor before it travels.
           const trim = scene ? .12 : 0;
-          if(l.pivot)vOrigin.addScaledVector(vSide,l.restX*unit*(1-stanceWidth));
+          if(l.pivot&&freeWalk)vOrigin.addScaledVector(vSide,l.restX*unit*(1-stanceWidth));
           let s = pivot?.swing?.(l, vOrigin, dt, trim);
           if (s == null) {
             l.swing += dt / (settle && level > .05 ? .25 : STEP_TIME);
@@ -1238,7 +1242,8 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     // Downhill the knees stay softly bent.
     if (flat && moving && slope) drop += 1 * downhill(slope.g) * walkingBlend;
     }
-    // Restore standing height gradually after a low step.
+    // The grounding pass only ever follows the feet, so a pelvis that has sunk (a leg out of reach for a moment) would stay
+    // low. Whatever raise the clip pose cannot give is handed back slowly to the model's own height.
     const raise = (PELVIS_RAISE + STAND_RAISE * stand * smooth01(clampNumber(idle, 0, 1))) * unit;
     if (level > 0.05 && drop < -raise) model.position.y += clampNumber((-raise - drop) * 0.25, 0, 0.6 * unit) / unit;
     drop = clampNumber(drop, -raise * (1 - seatedWeight), 1e3);
@@ -1563,7 +1568,10 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
     let settle = Math.sin(clock * TAU / 9.5 + 0.6);
     if (loose) settle += (ease.side - settle) * loose;
     rotate(parts.abdomen, Z, 0.022 * settle * idle);
-    // Raise the loaded hip unless walking outdoors.
+    // Standing weight shift: the hips settle over one leg and the other knee relaxes
+    // (thigh forward, shin back, foot kept flat), swapping sides every few seconds.
+    // The pelvis tilts: the loaded hip rises, the relaxed side drops, so that knee softens while the standing leg stays straight.
+    // Halted on a walk (with the pack, a lead in each hand) he stands square: both knees all but straight.
     const hipTilt = tread ? 0 : 1;
     rotate(bodyBone, Z, (0.03 + (freeWalk ? .055:.019) * loose) * settle * idle * hipTilt);
     rotate(parts.abdomen, Z, -(0.03 + (freeWalk ? .058:.022) * loose) * settle * idle * hipTilt);

@@ -562,13 +562,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     const chaser=ok&&brain?.poses.find(p=>p.role==='follow'&&visible(p.id))?.id;
     if(chaser&&chaser!==lastChaser)window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:chaser,action:'chase'}}));
     lastChaser=chaser;
-    if(!ok){if(actor||game.phase||placing)cancel();else game.tick(dt,brain,null,false);wait=0;wave=0;
-      // Shut out while he kneels (the guide opened, he left the room): he still gets up in his own time.
-      const up=released.release(dt),g=ballView?.gesture??up;
-      if(g)fpv.setPlayActor({gesture:g});
-      else if(!actor)fpv.setPlayActor(null);
-      return;
-    }
+    // No early way out here: below, whoever was down on a knee still gets up and the ticket says why it ended.
+    if(!ok){if(actor||game.phase||placing)cancel();else game.tick(dt,brain,null,false);wait=0;wave=0;}
     else if(placing){status.hidden=false;status.textContent='點地板藏玩具';return;}
     else if(shown&&!actor){
       if(!brain.pairing&&!brain.onSofa&&!brain.dining&&game.automatic&&menu.hidden&&(wait+=dt)>3)run('invite');
