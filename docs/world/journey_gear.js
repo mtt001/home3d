@@ -9,7 +9,6 @@ export const GEAR_HOOKS={pack:[928,158,455],cap:[928,174,550]};
 function phase(segments,s,name){
   const act=segments[s.segment]?.gear;
   if(acts[act]===name){
-    // Give the pack more transfer time to keep the webbing below the step limit.
     const on=act.endsWith('On'),edge=name==='pack'?.20:.30,u=smooth((s.t-edge)/(1-2*edge));
     return {u:on?u:1-u,worn:on?s.t>=1-edge:s.t<=edge,act};
   }
@@ -56,10 +55,8 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     // Bend the flexible loops around a rounded torso volume. Subtract the
     // endpoint corrections so the real hook and worn attachments stay fixed.
     for(const s of item.source.geometry.userData.straps??[]){
-      // Keep the short webbing rigid while turning it around the pack.
-      // The padded sections retain the torso clearance solve below.
       if(s.steps===12){
-        const rot=Q().setFromAxisAngle(V(0,1,0),-(s.start===855?1:-1)*1.2*Math.PI*Math.pow(Math.max(0,Math.sin(Math.PI*u)),.75));
+        const rot=Q().setFromAxisAngle(V(0,1,0),-Math.sign(item.base[3*s.start])*1.08*Math.PI*Math.pow(Math.max(0,Math.sin(Math.PI*u)),.75));
         for(let i=s.start;i<s.start+4*(s.steps+1);i++){
           sv.fromArray(item.base,3*i).lerp(temp.fromArray(item.live,3*i),u).applyQuaternion(rot);
           pos.setXYZ(i,sv.x,sv.y,sv.z);
@@ -235,7 +232,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         // the same handle point. The tilt vanishes at both attachments.
         pivot.fromBufferAttribute(pos,item.index).applyQuaternion(item.q).add(item.p);
         rootInv.copy(rootQ).invert();
-        tilt.setFromAxisAngle(axisZ,32*Math.PI/180*Math.sin(Math.PI*u));
+        tilt.setFromAxisAngle(axisZ,28*Math.PI/180*Math.sin(Math.PI*u));
         spin.copy(rootQ).multiply(tilt).multiply(rootInv);
         item.q.premultiply(spin);
         local.fromBufferAttribute(pos,item.index).applyQuaternion(item.q);
