@@ -1,4 +1,4 @@
-import {withTree} from './christmas_tree.js';
+import {withTree,treeBoxes} from './christmas_tree.js';
 import {openingShot} from './opening_shot.js';
 import {withRoomPieces} from './rooms_floor.js';
 import {TURN_SPEED} from './avatar_pivot.js';
@@ -385,7 +385,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   let hung=false;   // only while life mode films: other views keep the tree and the door papers as they are
   const viewRoots=()=>!cameraRoots?scene.children:hung?[...cameraRoots(),...scene.children.filter(o=>lifeCam.HANGING.includes(o.name))]:cameraRoots();
   const lensGuard=createLensGuard(THREE,camera,viewRoots);
-  let fetchCamera=null, filmingFetch=false;
+  let fetchCamera=null, filmingFetch=false, fetchHeld=false;
+  function resetFetchCamera(){fetchCamera?.reset(camera);filmingFetch=fetchHeld=false;}
   const seenDogs=[], dogMarks=[0,1].map(()=>({x:0,y:0,z:0,heading:0}));
   // The dogs in scene coordinates, reused every frame.
   function markDogs(dogs){
@@ -476,6 +477,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     loadLifeCamera().then(m=>{
       lifeCam=m;fetchCamera=m.createFetchCamera();
       operator=m.createOperator({boxes:()=>lensGuard.boxes(),between,inside:(x,z)=>rooms.some(room=>inRoom(x+cx,z+cy,room)),
+        standing:()=>{
+          const out=treeBoxes(withRoomPieces(getFurniture?.()||[]),cx,cy);
+          // His pack on its hook sticks out into the hall at the height of the lens.
+          const pack=scene.children.find(o=>o.name==='held-pack'&&o.visible);
+          if(pack)out.push(new THREE.Box3().setFromObject(pack));
+          return out;
+        },
         hanging:()=>m.hangingBoxes(THREE,getFurniture?.()||[],scene,cx,cy)});
     }).catch(e=>console.warn('life camera',e));
   }
@@ -601,7 +609,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     }
     return true;
   }
-  events = createEvents({host, M, getFurniture, onSeatApproach:approachSeat, onLeashesToggle:enabled => { leashesEnabled = enabled; }, onAvatarToggle:enabled => { orbit.reset(); orbitBar.hidden=true; poseKey=''; gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { leashesEnabled = false; pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, getDogGuideId:() => guide.guidedDogId, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { cancelMapNavigation(); miniMap.setRoute?.([]); route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
+  events = createEvents({host, M, getFurniture, onSeatApproach:approachSeat, onLeashesToggle:enabled => { leashesEnabled = enabled; }, onAvatarToggle:enabled => { orbit.reset(); orbitBar.hidden=true; poseKey=''; gyro.setActive(active && !enabled); if (enabled) { gyro.stop(); preAvatarPitch = pitch; pitch = -22 * Math.PI / 180; loadAvatar(); } else { resetFetchCamera(); leashesEnabled = false; pitch = preAvatarPitch; avatar.hide(); restoreOcclusion(); clearOcclusionMeshes(); } }, getDogBrain, getDogGuideId:() => guide.guidedDogId, nav, getTVScreen:() => globalThis.__tvScreenMesh, originX:cx, originY:cy, onManual:() => { cancelMapNavigation(); miniMap.setRoute?.([]); route = []; autoSeat = null; if (marker) marker.visible = false; }, onPose:pose => {
     stopHeading = null;
     yaw = pose.yaw; pitch = pose.pitch;
     const zoom = pose.tvMode ? (pose.avatarEnabled ? 1 : clamp(1.22 * camera.aspect, 1, 2.6)) : (saved?.zoom ?? camera.zoom);
@@ -1135,6 +1143,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     active = false; hint.hide(); targetName = ''; targetRefresh = 0; route = []; autoSeat = null;
     // Each teardown step is isolated: one failing module must never trap the user in FPV.
     const safe = (label, fn) => { try { fn(); } catch (error) { console.error(`FPV exit: ${label} failed`, error); } };
+    resetFetchCamera();
     safe('navigation', () => { cancelMapNavigation(); miniMap.setRoute([]); });
     safe('cardboard', () => cardboard?.setActive(false));
     tvWalk?.ticket.cancel();
@@ -1678,19 +1687,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(filming){
         const at=life.activity&&life.pose&&!walking&&!route.length?life.pose:null;
         film={pose:life.pose,anchor};
-        filmAt.dt=Math.min(.1,Math.max(0,dt));
-        filmAt.x=avatarPosition.x;filmAt.z=avatarPosition.z;filmAt.head=seated?140:172;
-        filmAt.walking=walking;filmAt.yaw=at?.yaw??yaw;
-        // The narrow balcony only: in the kitchen these rules filmed the washing-up without his hands
-        // and the cooking from behind the hood (review 12/28).
-        filmAt.surface=at?.id==='takein'||at?.id==='laundry';
-        const eating=!!at?.fromKitchen&&at.t>11.3;
-        filmAt.key=at?at.id+':'+(eating?'eat':at.leg??0):null;
-        lifeCam.companions(filmAt.others,at,dogs,cx,cy);
-        filmAt.fixed=at?.id==='bowls'||at?.id==='juice'?lifeCam.counterShot(at,cx,cy):eating?lifeCam.mealShot(at,cx,cy):null;
-        filmAt.eye=camera.position;filmAt.aim=shownAim;filmAt.still=reducedMotion.matches;
-        filmAt.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;filmAt.aspect=camera.aspect;
-        filmAt.fresh=!thirdShown;filmAt.steered=steering||hold;
+        lifeCam.prepareFilm(filmAt,dt,avatarPosition,seated,walking,at,yaw,dogs,cx,cy,camera,shownAim,reducedMotion,thirdShown,steering,hold);
         // Taking over a view that is already turned: start from it as it was before the turn.
         if(filmAt.steered&&!operator.on&&thirdShown)
           filmAt.eye=OrbitGeometry.orbitShot?.({eye:camera.position,aim:shownAim},{yaw:-turned,pitch:-raised,scale:1/zoomed}).eye??camera.position;
@@ -1701,20 +1698,29 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         lensEye.copy(held.eye);lensAim.copy(held.aim);
         targets=undefined;family.reset();
       }else operator?.reset();
-      // A fetch has one establishing view through the release. The viewer owns
-      // the lens as soon as they steer it; never reassert the shot over them.
+      // A fetch has one establishing view through the release. A view the viewer
+      // already holds is left alone; a hand laid on the running take turns round it.
       const fetchFrame=playActor?.fetchFrame;
-      if(fetchFrame&&picked==='auto'&&smartCamera&&!steering&&!hold&&!petView&&!filming&&operator){
-        filmingFetch=fetchCamera.update(dt,fetchFrame,operator,avatarPosition,bodyYaw,cx,cy,
-          camera.position,shownAim,lensEye,lensAim,Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect);
-        if(filmingFetch){family.reset();targets=undefined;}
-      }else if(filmingFetch){fetchCamera?.reset();filmingFetch=false;}
+      let fetchOver=false;
+      if(fetchFrame&&picked==='auto'&&smartCamera&&(filmingFetch||!steering&&!hold)&&!petView&&!filming&&operator){
+        // ⟲: the lens goes back to the take from where the hand left it.
+        if(fetchHeld&&!steering&&!hold){fetchHeld=false;fetchCamera.resume();}
+        filmingFetch=fetchCamera.film(dt,fetchFrame,operator,avatarPosition,bodyYaw,cx,cy,camera,shownAim,lensEye,lensAim);
+        if(filmingFetch&&(steering||hold)){
+          fetchHeld=true;
+          const turn=OrbitGeometry.orbitShot, held=turn&&fetchCamera.hold(operator,{eye:lensEye,aim:lensAim},orbit.state,turn,avatarPosition);
+          if(held){lensEye.copy(held.eye);lensAim.copy(held.aim);}
+        }
+        if(filmingFetch){family.reset();targets=undefined;if(fetchCamera.cut&&!reducedMotion.matches)softCut();}else resetFetchCamera();
+      }else if(fetchCamera){fetchOver=fetchCamera.release(camera,dt);filmingFetch=fetchHeld=false;}
       // Two-finger pan slides the camera sideways / up without turning it.
       const {panX=0,panY=0}=orbit.state;
       if(panX||panY){
         const fx=lensAim.x-lensEye.x,fz=lensAim.z-lensEye.z,len=Math.hypot(fx,fz)||1;
-        const sx=-fz/len*panX,sz=fx/len*panX;
-        lensEye.x+=sx;lensEye.z+=sz;lensEye.y+=panY;lensAim.x+=sx;lensAim.z+=sz;lensAim.y+=panY;
+        // During a throw the slide ends at the wall, not beyond it.
+        const part=filmingFetch?fetchCamera.slide(operator,lensEye,-fz/len*panX,panY,fx/len*panX,avatarPosition):1;
+        const sx=-fz/len*panX*part,sz=fx/len*panX*part,sy=panY*part;
+        lensEye.x+=sx;lensEye.z+=sz;lensEye.y+=sy;lensAim.x+=sx;lensAim.z+=sz;lensAim.y+=sy;
       }
       // While the viewer's hand is on the view it follows at once; so do the workout and toy cameras.
       const orbitNow=turned+' '+raised+' '+zoomed+' '+slid+' '+lifted;
@@ -1728,6 +1734,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(cutTo)lensState.cut=true;
       lensState.weight=petView?1:life.pose&&!steering&&!family.on&&!follow?life.pose.weight:0;
       if(filming)lensState.cut=true;   // already smooth: the glide only keeps track, to take over from here
+      // The game is over: glide home through open air, or cut once. A glide
+      // through a wall or past his collar fills the picture with it.
+      const returnCut=fetchOver&&!filming&&picked==='auto'&&!!operator&&
+        !fetchCamera.openWay(operator,camera.position,lensEye,avatarPosition);
+      if(returnCut){lensState.cut=true;fetchCamera.reset(camera);if(!reducedMotion.matches)softCut();}
       // Start a new boom on standing up. The shot blend and final speed
       // guard still ease from the previous eye, without a second long orbit.
       if(leavingFixedPose&&!seated&&!exState.active&&smartCamera&&!steering&&!hold)glide.reset();
@@ -1766,8 +1777,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       closeShown=!!close;
       // Every change of view is eased, the look at a dog and back included.
       const eased=thirdShown&&!filming?Math.min(.1,Math.max(0,dt)):9;
-      if(filmingFetch)choiceView.reset();
-      else choiceView.glide(eased,leaps.key(chosen?chosen.key:close?'close':shot?'dog':opens?'open':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches),
+      // The guard follows the take too, so the step home is measured from its lens.
+      if(filmingFetch){choiceView.reset();leaps.key('auto',lensEye,lensAim,eased,true);}
+      else choiceView.glide(returnCut?9:eased,leaps.key(chosen?chosen.key:close?'close':shot?'dog':opens?'open':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches||returnCut),
         lensEye,lensAim,camera.position,shownAim);
       const guardFollow=!fetchFrame&&!filming&&smartCamera&&!shot&&!opens&&!chosen&&!steering&&!hold&&!family.on&&!life.pose&&!exState.active&&
         !showingToys&&!seated&&!petView&&!lensState.cut;
@@ -1820,6 +1832,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         seated, targets, refresh:crossing,dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
     } else {
+      resetFetchCamera(); // First person owns the lens. A later fetch starts a new take.
       glide.reset();operator?.reset();family.reset();
       if(hung){hung=false;syncOccluders(true);}
       choiceView.reset();hint.hide();leaps.reset();thirdShown=false;
