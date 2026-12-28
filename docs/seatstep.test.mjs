@@ -25,7 +25,7 @@ async function rig(hz,frame={}){
   const sample=()=>{
     avatar.root.updateWorldMatrix(true,true);
     let n=0;
-    for(const chain of chains.filter((_,i)=>i%2===0))for(let i=0;i<2;i++){
+    for(const chain of chains)for(let i=0;i<2;i++){
       const len=chain[i].getWorldPosition(tmp).distanceTo(chain[i+1].getWorldPosition(tmp2));
       if(lengths[n]==null)lengths[n]=len;
       assert.ok(Math.abs(len-lengths[n])<=.1,'bone length '+n+' '+len+' vs '+lengths[n]);n++;
@@ -45,6 +45,7 @@ for(const hz of [60,30,20]){
     }
     console.log('seat',hz,max.toFixed(3),'feet',feet.toFixed(3));
     assert.ok(max<=360/hz,'arm '+max);
+    assert.ok(feet<=480/hz,'foot '+feet);
   });
   test('dining seat keeps drawn limbs '+hz,{skip},async()=>{
     const {avatar,opts,sample}=await rig(hz);
@@ -56,6 +57,19 @@ for(const hz of [60,30,20]){
     }
     console.log('dining',hz,arms.toFixed(3),feet.toFixed(3));
     assert.ok(arms<=360/hz,'arm '+arms);
+    assert.ok(feet<=480/hz,'foot '+feet);
+  });
+  test('turn after standing retains planted ankle positions '+hz,{skip},async()=>{
+    const {avatar,opts,sample}=await rig(hz,{seated:true,seatOffset:45});
+    let last=sample(),max=0,hands=0;
+    for(let i=0;i<hz*4;i++){
+      avatar.update({...opts,seated:false,seatOffset:45,stepFacing:i>=hz/2,
+        yaw:Math.max(0,Math.min(Math.PI,(i-hz/2)*Math.PI/hz))});
+      const p=sample();max=Math.max(max,peak(last,p,[4,5]));hands=Math.max(hands,peak(last,p,[0,1,2,3]));last=p;
+    }
+    console.log('turn',hz,max.toFixed(3));
+    assert.ok(max<=480/hz,'foot '+max);
+    assert.ok(hands<=360/hz,'turning arms '+hands);
   });
   test('reading with lap dog retains drawn arms '+hz,{skip},async()=>{
     const st=station('read',model.furniture,nav,nav.spawn());

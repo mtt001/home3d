@@ -1275,25 +1275,29 @@ export function createAvatarGait({ THREE, model, bones, root = model }) {
   // The foot targets are independent of the shin in this skeleton.
   let lockedDrop=0;
   const lockedAt=new THREE.Vector3(),lockedQ=new THREE.Quaternion();
-  function reachLockedFeet(dt,active){
+  function reachLockedFeet(dt,active,targets=null){
     if(!active){lockedDrop=0;return;}
+    // The first sitting frame can precede the gait's own pose pass.
+    // Save the current joints before solving toward the carried ankles.
+    if(targets&&!touched&&legAxesReady)saveRest();
     if(!legAxesReady||!touched)return;
     const unit=model.matrixWorld.getMaxScaleOnAxis()||1;
     // Transfer the pelvis down just enough for both locked ankles to remain
     // within the fixed lengths of the legs.
     let drop=0;
-    for(const l of leg){
+    for(let i=0;i<2;i++){
+      const l=leg[i];
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
-      ankleW.setFromMatrixPosition(l.foot.matrixWorld);
+      if(targets)ankleW.copy(targets[i].toP);else ankleW.setFromMatrixPosition(l.foot.matrixWorld);
       const reach=(l.thighLen+l.shinLen)*unit*.9999;
       const horizontal=Math.hypot(hipW.x-ankleW.x,hipW.z-ankleW.z);
       drop=Math.max(drop,hipW.y-ankleW.y-Math.sqrt(Math.max(0,reach*reach-horizontal*horizontal)));
     }
     lockedDrop=Math.max(drop,lockedDrop-40*dt);
     if(lockedDrop>0&&bodyBone){bodyBone.position.y-=lockedDrop/unit;bodyBone.updateMatrixWorld(true);}
-    for(const l of leg){
-      const target=lockedAt.setFromMatrixPosition(l.foot.matrixWorld);
-      const footQ=l.foot.getWorldQuaternion(lockedQ);
+    for(let i=0;i<2;i++){
+      const l=leg[i],target=targets?lockedAt.copy(targets[i].toP):lockedAt.setFromMatrixPosition(l.foot.matrixWorld);
+      const footQ=targets?lockedQ.copy(targets[i].toQ):l.foot.getWorldQuaternion(lockedQ);
       hipW.setFromMatrixPosition(l.thigh.matrixWorld);
       poleW.setFromMatrixPosition(l.shin.matrixWorld).sub(hipW);
       solveTwoBone(hipW,l.thighLen*unit,l.shinLen*unit,target,poleW,solved,.9999);
@@ -1979,7 +1983,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     reset ||= moved>90;
     // Per second, not per frame: at 30 fps a fixed step left his feet half a metre behind him.
     // The swinging foot travels about 3.2 times as fast as he walks.
-    const pace=walking?Math.min(220,moved/Math.max(dt,.001)):0,step=Math.max(300,4*pace)*dt,turn=(pace>20?14:6)*dt;
+    const pace=walking?Math.min(220,moved/Math.max(dt,.001)):0,step=Math.max(345,4*pace)*dt,turn=(pace>20?14:6)*dt;
     seatRoot.copy(root.position);
     if(!left||!right||reset){seatFeetReady=false;seatFeetContinuing=false;}
     if(!left||!right)return;
@@ -1993,16 +1997,20 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       if(changed){
         for(let i=0;i<2;i++){
           const f=i?right:left,old=seatFeet[i];
-          corrected[sides[i]]=f;ankleRest[sides[i]].copy(f.position);old.local.copy(f.quaternion);
           footGoal.copy(old.toP).sub(old.p).clampLength(0,step).add(old.p);
           const angle=old.q.angleTo(old.toQ);
           footQ.copy(old.q).slerp(old.toQ,angle>0?Math.min(1,turn/angle):1);
-          f.position.copy(f.parent.worldToLocal(footGoal));
-          f.quaternion.copy(f.parent.getWorldQuaternion(footParent)).invert().multiply(footQ);
-          f.updateWorldMatrix(true,true);
+          old.toP.copy(footGoal);old.toQ.copy(footQ);
         }
-        seatFeetRestore=true;gait?.reachLockedFeet(dt,true);
       }
+      // The ankle is an independent skeleton target. Solve the leg toward
+      // the eased target and place the ankle at the solved endpoint.
+      for(let i=0;i<2;i++){
+        const f=i?right:left;
+        corrected[sides[i]]=f;ankleRest[sides[i]].copy(f.position);
+        seatFeet[i].local.copy(f.quaternion);
+      }
+      seatFeetRestore=true;gait?.reachLockedFeet(dt,true,seatFeet);
     }
     for(let i=0;i<2;i++){const f=i?right:left;f.getWorldPosition(seatFeet[i].p);f.getWorldQuaternion(seatFeet[i].q);}
     seatFeetReady=true;seatFeetContinuing=changed;
@@ -3032,7 +3040,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     easeSeatFeet(true,playback>1||!wasVisible||!!life&&!seated,smoothDt,poseName==='walk'&&activeAction===actions.walk);
     // Carry the last drawn wrist, elbow pole and hand turn through a chore change.
     playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 &&
-      (!!seated||sitT>0||!!life && (life.id==='read'||life.id==='pad'||life.id==='takein'||life.id==='laundry')));
+      (stepFacing||!!seated||sitT>0||!!life && (life.id==='read'||life.id==='pad'||life.id==='takein'||life.id==='laundry')));
 
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
@@ -3107,6 +3115,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     petWrists.fill(null);
     lastPose = { ...lastPose, visible: false };
     root.visible = false;
+    seatFeetReady=false;seatFeetContinuing=false;
+    gait?.reachLockedFeet(0,false);
+    tracked=false;
     leashRig?.hide();
     resetFootTracking();
   }
