@@ -21,6 +21,7 @@ import {setBrewMugTaken} from './kitchen_static.js';
 import {makeBook,pageTurns,reading} from './life_read.js';
 import {makePad,padGaze} from './life_pad.js';
 import {readingHold} from './life_reading_hold.js';
+import {restingHands} from './life_seated.js';
 import {sinkFinish} from './life_sink_finish.js';
 import {plateGrip,plateMotion,plateSlots,loadPlates} from './life_plates.js';
 import {dryDishes,makeDrain,releaseAt} from './life_drain.js';
@@ -292,6 +293,7 @@ export function lifeRig(T,root,arms,model){
     if(weight!==brewWas){const leaves=weight<brewWas;if(leaves&&!brewLeaving)brewEase=Math.min(.3,brewWas);brewLeaving=leaves;brewWas=weight;}
     previous=group;group.visible=true;
     const points=id==='serve'?[[-13,23,99],[13,23,99]]:hands(id,sleeper&&id==='wake'?Math.max(0,t-1.43):t);
+    if(id==='tv')points[0]=[-24,0,56];
     // The pan hand a little inward and forward: the elbow stays by the ribs.
     if(id==='cook'){points[0][0]-=5;points[0][1]+=5;}
     if(id==='sleep'||id==='wake')sleeper?.(pose,points);
@@ -501,7 +503,8 @@ export function lifeRig(T,root,arms,model){
       if(id==='brush'&&i)brushPole.set(0,-1,0).applyQuaternion(root.quaternion);
       if(brewing){counterPole.set(i?.49:-.29,-1,-.04-Math.min(1,Math.max(0,(15-(i?s:-s))/28))*1.4).applyQuaternion(root.quaternion);wristLimits.swivel=.5;}
       if(id==='juice')counterPole.set(i?.24:-.12,-1.8,-.35).applyQuaternion(root.quaternion);
-      arms.reachTo(target,side,{bend:id==='brush'&&i?brushPole:counterPole,bendWeight:prop.hold?weight:id==='brush'&&i?weight:brewing?weight:0,wind:id==='eat'&&side==='L',hand:prop.hands?.[i]??(holding?support.hand:tool?tool.hands[i]:free&&!i?null:palms?.hands[i]),palmWeight:tool?((id==='brew'||id==='juice')?(t<.625?Math.min(1,8*weight):weight*weight*weight):tool.weight):cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)||id==='serve'?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?(i?0:-.55*(t<.625?weight*weight:2*weight-1)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
+      if(id==='tv'&&!i)prop.restHands??=restingHands(T,root);
+      arms.reachTo(target,side,{bend:id==='brush'&&i?brushPole:counterPole,bendWeight:prop.hold?weight:id==='brush'&&i?weight:brewing?weight:0,wind:id==='eat'&&side==='L',hand:id==='tv'&&!i?prop.restHands()[0]:prop.hands?.[i]??(holding?support.hand:tool?tool.hands[i]:free&&!i?null:palms?.hands[i]),palmWeight:tool?((id==='brew'||id==='juice')?(t<.625?Math.min(1,8*weight):weight*weight*weight):tool.weight):cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)||id==='serve'?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?(i?0:-.55*(t<.625?weight*weight:2*weight-1)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
       if(brewing||id==='bowls')(guard??=armGuard(T,root,arms))(side,pose,update?.limitElbow);
       if(id==='brush'&&!i)(rinseArm??=rinseElbow(T,root,arms,model))(t,weight);
       if(id==='brew'||id==='juice')alignBrewWrist(side,t+(pose.stow??0),weight);

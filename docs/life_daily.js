@@ -1,3 +1,4 @@
+import { restingHands } from './life_seated.js';
 import { freeHandRest } from './owner_daily_stance.js';
 // Small everyday activities on top of the household routine: 喝水, 接電話, 聽音樂.
 // Silent on purpose: no ring and no music are played. Poses are in the avatar frame
@@ -168,6 +169,7 @@ export function dailyRig(T, root, arms, model) {
   const wrapR = basis([0, -1, 0], [0, 0, -1], [1, 0, 0]);
   const wrapL = basis([0, 1, 0], [0, 0, -1], [-1, 0, 0]);
   const phoneGoal = v(), phoneAxis = v(), phonePole = v(), phoneQ = Q(), phonePalm = Q(), phoneTurn = Q();
+  const restHands = restingHands(T,root);
   const phoneFan = [-1.40, -1.00, -0.52, -0.08];
   const atEar = basis([0, 0, -1], [0, 1, 0], [1, 0, 0]);
   wrapR.premultiply(Q().setFromAxisAngle(v(0, 1, 0), 0.4));
@@ -402,10 +404,13 @@ export function dailyRig(T, root, arms, model) {
     turnBody(head, X, -0.07 * beat.nod * weight);
     turnBody(head, Z, 0.03 * Math.sin(t * Math.PI * 1.4) * weight);
     turnBody(foot, X, 0.16 * beat.tap * weight);
-    // Hands rest along his thighs.
-    for (const [side, s] of [['L', -1], ['R', 1]]) {
-      reach(side, local(at, s * 13, 17, 58).clone(), side === 'R' ? wrapR : wrapL, weight, { palmWeight: 0, relax: 0 });
-      arms.grip(side, 0.2 * weight);
+    // One hand lies farther along the thigh; the other settles loosely
+    // nearer the hip. Both palms meet the fabric.
+    const hands=restHands();
+    for (const [i,side] of ['L','R'].entries()) {
+      const atRest=i?local(at,24,2,58):local(at,-13,22,58);
+      reach(side, atRest, hands[i], weight, { relax: 0 });
+      arms.grip(side, (i?.12:.2) * weight);
     }
     if (head) {
       inHead(prop.set.position, 0, 0.054, 0.04);
