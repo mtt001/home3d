@@ -11,7 +11,7 @@ export function readingHold(T, root, frame, isBook) {
   const rim = new T.Vector3(), shift = new T.Vector3(), turn = new T.Quaternion();
   const basis = [-1, 1].map(side => {
     const fingers = new T.Vector3(-side, 0, 0);
-    const back = new T.Vector3(0, 0, -1);
+    const back = new T.Vector3(0, 0, isBook ? -1 : 1);
     const across = new T.Vector3().crossVectors(fingers, back);
     return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(across, fingers, back));
   });
@@ -32,7 +32,7 @@ export function readingHold(T, root, frame, isBook) {
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
       // The wrist is outside the rim; the fingers curl around its back.
-      point.set(side * (width / 2 + 1), isBook ? -9 : -5, isBook ? -7.2 : -5.5);
+      point.set(side * (width / 2 + 1), isBook ? -9 : -5, isBook ? -7.2 : 3.5);
       frame.localToWorld(point);
       targets[i].copy(point);
       hands[i].multiplyQuaternions(rotation, basis[i]);
@@ -42,7 +42,7 @@ export function readingHold(T, root, frame, isBook) {
       hold.touch = touch; hold.slide=slide;
       // The index approaches the glass from its lower edge. The other fingers
       // remain curled; the left hand continues to carry the tablet.
-      goal.set(21, -10 + 6 * slide, -8);
+      goal.set(21, -10 + 6 * slide, -5.8);
       frame.localToWorld(goal);
       targets[1].lerp(goal, touch);
 
