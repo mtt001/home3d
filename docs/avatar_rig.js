@@ -3199,9 +3199,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     const feet=[footBone('left'),footBone('right')];
     if(!feet.every(Boolean))return;
     const heights=soleHeight(feet);
-    // The guarded pose can put the lower sole on either side of the floor.
-    // Translate the whole rig to contact without changing any bone lengths.
-    if(heights)root.position.y+=floor-Math.min(...heights);
+    if(heights)root.position.y-=Math.max(0,Math.min(...heights)-floor);
   }
   const api = { root, load, update, hide, setGear, setOutfit, pinHands, settleShoes, get outfit(){return wardrobe?.worn ?? 'day';}, get gear(){return { ...gearWanted };}, get playHand(){return root.visible?playPose?.palm:null;}, get ease(){return ease;} };
   return api;
