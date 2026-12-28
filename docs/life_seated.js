@@ -6,7 +6,7 @@
 // `period`, `from`: the scene's own script repeats every `period` s; from beat `from` it leaves him
 // alone for `quiet` s. `every` + `spread`: script cycles between two weight shifts (18 to 42 s).
 export const SEATED={
-  tv:{period:10,from:7.2,quiet:4,every:3,spread:2,hand:true},
+  tv:{period:10,from:7.2,quiet:4,every:3,spread:2},
   pad:{period:9,from:7.2,quiet:3.8,every:3,spread:2},
   read:{period:10,from:9,quiet:4,every:3,spread:2},
   music:{period:10,from:6,quiet:4,every:3,spread:2},
@@ -53,11 +53,25 @@ const between=(id,channel,n,lo,hi)=>n<0?0:lo+(hi-lo)*chance(id,channel,n);
 // A small transfer of weight every other quiet stretch. Jitter its start
 // within the stretch while leaving time to settle before the next gesture.
 function weightShift(id,t){
-  const {from,period}=SEATED[id],stride=2*period;
-  const start=n=>from+stride*n+1.25*chance(id,51,n);
-  let n=Math.floor((t-from)/stride);
-  if(n>=0&&start(n)>t)n--;
-  return {n,beat:n<0?0:t-start(n)};
+  const {from,period}=SEATED[id];
+  let n=Math.floor((t-from)/(2*period));
+  if(n>=0&&from+2*period*n+1.25*chance(id,51,n)>t)n--;
+  return n;
+}
+
+const RESTS = [
+  [[-15,26,-17],[15,26,-17]],
+  [[-25,24,0],[15,26,-17]],
+  [[-5,32,-13],[5,32,-13]],
+  [[-28,31,10],[15,26,-17]],
+];
+export function seatedRest(t, out, choice=1) {
+  const u=ease((t-2)/3.2);
+  // Settle into the chosen rest once per sitting.
+  const from=RESTS[0], to=RESTS[choice];
+  for(let i=0;i<2;i++)for(let j=0;j<3;j++)
+    out[i][j]=from[i][j]+(to[i][j]-from[i][j])*u;
+  return out;
 }
 
 /** Palm faces down, fingers forward; one hand turns a little outward. */
@@ -65,9 +79,19 @@ export function restingHands(T,root){
   const basis=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(
     new T.Vector3(1,0,0),new T.Vector3(0,0,-1),new T.Vector3(0,1,0)));
   const up=new T.Vector3(0,1,0),turn=new T.Quaternion(),out=[new T.Quaternion(),new T.Quaternion()];
-  return ()=>{
-    for(let i=0;i<2;i++)
+  const inward=[-1,1].map(side=>{
+    const fingers=new T.Vector3(-side,0,0), back=new T.Vector3(0,0,-1);
+    return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(
+      new T.Vector3().crossVectors(fingers,back),fingers,back));
+  });
+  return (t=0,choice=1)=>{
+    const u=ease((t-2)/3.2);
+    for(let i=0;i<2;i++){
+      // Only the interlaced rest turns the palms towards the belly.
+      const k=choice===2?u:0;
       out[i].copy(root.quaternion).multiply(turn.setFromAxisAngle(up,i?.18:-.09)).multiply(basis);
+      if(k)out[i].slerp(turn.copy(root.quaternion).multiply(inward[i]),k);
+    }
     return out;
   };
 }
@@ -76,8 +100,9 @@ export function restingHands(T,root){
 export function seatedPose(id,t,out){
   // Each change has its own recovery inside the same gap in the script.
   const quiet=SEATED[id].quiet;
-  const shift=id==='tv'||id==='music'?weightShift(id,t):null;
-  let n=shift?shift.n:count(id,1,t),beat=shift?shift.beat:t-onset(id,1,n);
+  const shift=id==='tv'||id==='music';
+  let n=shift?weightShift(id,t):count(id,1,t);
+  let beat=shift?t-SEATED[id].from-2*SEATED[id].period*n-1.25*chance(id,51,n):t-onset(id,1,n);
   const span=shift?Math.min(2.65,quiet-1.25):quiet;
   const k=n<0?0:pulse(beat,0,span,span*.47);
   const lean=k*(n%2?-1:1)*between(id,11,n,.68,1);
@@ -144,14 +169,14 @@ export function createSeated(T,root){
   const base={moving:false,spine:[0,0,0],leanZ:0,hip:0,footF:[0,0],footS:[0,0],footLift:[0,0]};
   let settled=0,last=0,broke=0;
   const out={on:false,spine:[0,0,0],hip:0,leanX:0,leanZ:0,twist:0,footF:[0,0],footS:[0,0],footLift:[0,0],
-    handK:0,handLift:0,handAt:[0,0,0],look:0,yaw:0,eyeYaw:null};
+    rests:[[0,0,0],[0,0,0]],handK:0,handLift:0,handAt:[0,0,0],look:0,yaw:0,eyeYaw:null};
   const head={n:0,k:0},eyes={n:0,k:0},face=new T.Vector3(),axis=new T.Vector3(),q=new T.Quaternion();
   const zero=()=>{
     out.on=false;settled=broke=0;out.spine[0]=out.spine[1]=out.spine[2]=out.hip=out.leanX=out.leanZ=out.twist=out.handK=out.handLift=out.look=0;
     out.footF[0]=out.footF[1]=out.footS[0]=out.footS[1]=out.footLift[0]=out.footLift[1]=0;
     out.eyeYaw=null;
   };
-  let target=null,cycle=-1,scene=null;
+  let target=null,cycle=-1,scene=null,tvSittings=0,musicSittings=0;
   // The dog worth looking at: near him, or on the move a little further off.
   function find(dogs,x,y,heading){
     let best=Infinity,turn=null;
@@ -170,11 +195,19 @@ export function createSeated(T,root){
     /** Before the pose is built. `still` (reduced motion) leaves only the breathing. */
     plan(life,dogs,x,y,heading,still){
       const kind=life&&life.seat&&SEATED[life.id];
-      if(!kind||still||!(life.weight>0)||!Number.isFinite(life.t)){cycle=-1;zero();return out;}
+      if(!kind||still||!(life.weight>0)||!Number.isFinite(life.t)){scene=null;cycle=-1;zero();return out;}
       const t=life.t;
       const back=life.remoteReturn==null?1:1-ease(life.remoteReturn/.6);
-      if(scene!==life.id){scene=life.id;cycle=-1;broke=life.pause?1:0;settled=life.companion?0:1;last=t;}
+      if(scene!==life.id){
+        scene=life.id;cycle=-1;broke=life.pause?1:0;settled=life.companion?0:1;last=t;
+        if(scene==='tv')tvSittings++;
+        if(scene==='music')musicSittings++;
+      }
       seatedPose(life.id,t,out);
+      if(life.id==='tv'||life.id==='music'){
+        out.restChoice=1+((life.id==='tv'?tvSittings:musicSittings)-1)%3;
+        seatedRest(t,out.rests,out.restChoice);
+      }
       // A dog on his lap needs level thighs: he sits square while she is there.
       const dt=Math.max(0,Math.min(.1,t-last));last=t;
       // A break from the desk: let go of the posture, not drop it in one frame.
