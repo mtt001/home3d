@@ -107,7 +107,7 @@ export function mountPortrait(T,root,source,perform){
   g.boundingSphere=source.boundingSphere.clone();
   const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()},capOn={value:0};
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
-  material.customProgramCacheKey=()=> 'owner-v7-r5-matte-cap-scalp-smile-parting';
+  material.customProgramCacheKey=()=> 'owner-v7-r5-matte-cap-scalp-closed';
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{life,glance,expression,capOn});
     const eyes=`#define EYE_RIGHT ${EYE_OPEN.right.toFixed(2)}\n#define EYE_LEFT ${EYE_OPEN.left.toFixed(2)}\n`;
@@ -415,26 +415,22 @@ vec3 portrait(vec3 light){
  float lp=y+.216+.002*l*l-.0037*bell(ax-.043,.031)-.001*l;
  float h=pow(max(0.,1.-l0*l0),.77);
  float top=(.030+.006*bell(ax-.046,.021))*h;
- float bottom=.053*h;
+ float bottom=.042*h;
  float edge=min(top-lp,lp+bottom)+.0024*grain(uv*131.);
  float w=smoothstep(-.010,.008,edge)*(1.-smoothstep(.85,1.04,l0));
  vec3 lip=mix(vec3(.73,.467,.46),vec3(.868,.643,.675),smoothstep(-.001,.012,-lp));
  light*=mix(vec3(1.),lip,w);
  float seam=lp+.001*sin(47.*p.x)+.001*grain(vec2(94.*p.x,22.*lp));
- light=mix(light,vec3(.074,.018,.015),bell(seam,.0066)*.837*(1.-smoothstep(.83,1.075,l0)));
- float parted=bell(p.x-.006,.072);
+ light=mix(light,vec3(.074,.018,.015),bell(seam,.0052)*.68*(1.-smoothstep(.72,.985,l0)));
  float happy=clamp((expression-.74)/.5,0.,1.);
- float smileGap=bell(seam-.0004,.0052+.003*happy)*parted;
- vec3 tooth=vec3(.69,.478,.383)*(.86+.14*cos(185.*p.x-.27));
- light=mix(light,tooth,(.38+.34*happy)*smileGap);
  // Cheeks lift and warm. No painted fold: it smudged the mouth corners under lamp light.
  light+=happy*vec3(.045,.018,.012)*bell(a-.215,.075)*bell(y-.022,.045);
- light*=1.-.284*bell(ax-.155,.021)*bell(y+.216,.010);
+ light*=1.-.103*bell(ax-.155,.021)*bell(y+.216,.010);
  light*=1.-.105*bell(ax-.171,.013)*bell(y+.205,.024);
  light*=1.+.123*grain(p*vec2(236.,31.))*w;
  light+=vec3(.042,.028,.026)*bell(ax,.087)*bell(lp+.025,.006)*(.985+.76*grain(p*vec2(237.,58.)));
  light*=1.-.089*bell(y+.276,.019)*bell(ax,.085);
- light*=1.-.188*bell(ax-.152,.035)*bell(y+.222,.029);
+ light*=1.-.085*bell(ax-.152,.035)*bell(y+.222,.029);
  light*=1.-.118*bell(ax-.11+.57*(y+.118),.015)*bell(y+.135,.059);
  light*=1.-.126*bell(ax,.15)*bell(y+.235,.098);
  light*=1.-.117*bell(ax-.056,.043)*bell(y+.099,.022);
@@ -445,11 +441,10 @@ vec3 portrait(vec3 light){
  light+=vec3(.029,.021,.021)*bell(ax-.135,.022)*bell(y+.072,.031);
  light+=vec3(.022,.017,.014)*bell(ax-.141,.07)*bell(y+.267,.053);
  light+=vec3(.019,.013,.012)*bell(ax-.034,.061)*bell(y+.165,.017);
- light+=vec3(.043,.032,.03)*bell(lp+.033,.006)*bell(ax-.008,.069)*(1.+.95*grain(vec2(217.*p.x,34.*lp)));
+ light+=vec3(.021,.017,.015)*w*bell(lp+.029,.006)*bell(ax-.008,.069)*(1.+.95*grain(vec2(217.*p.x,34.*lp)));
  light+=vec3(.019,.011,.008)*bell(y+.143,.022)*bell(ax-.052,.047);
  light*=1.-.16*bell(ax-.038,.133)*bell(y+.293,.021);
  light*=1.-.125*bell(ax-.044,.135)*bell(y+.166,.025);
- light*=1.-.28*bell(ax-.156,.017)*bell(y+.213,.010);
  light*=1.-.137*bell(ax-.052,.025)*bell(y+.193,.012);
  light+=vec3(.010,.002,.004)*bell(ax,.083)*bell(y+.229,.020);
  light+=vec3(.043,.029,.029)*bell(ax-.043,.044)*bell(lp+.028,.0049)*(.78+grain(uv*85.));
@@ -500,8 +495,9 @@ vec3 portrait(vec3 light){
  light*=mix(vec3(1.),vec3(1.,.905,.89),bell(a-.08,.121)*bell(y+.312,.033));
  light*=1.-.123*bell(y+.333,.11)*smoothstep(.07,.31,grain(uv*384.+sun*.3));
  light+=vec3(.047,.029,.024)*bell(lp+.003,.0034)*bell(ax-.048,.038);
- light+=vec3(.031,.024,.026)*bell(ax,.06)*bell(lp+.03,.0061)*(.89+grain(uv*216.));
+ light+=vec3(.022,.016,.017)*w*bell(ax,.06)*bell(lp+.03,.0061)*(.89+grain(uv*216.));
  float jaw=bell(y+.324,.107)*(.58+.22*bell(ax,.16))+.6*bell(y+.174,.031)*bell(ax,.142);
+ jaw*=1.-w;
  light*=mix(vec3(1.),vec3(.927,.939,.947),jaw);
  light*=1.-.14*jaw*smoothstep(.15,.46,grain(uv*403.))*fine;
  light*=mix(vec3(1.),vec3(.975,.968,.975),.68*bell(a-.207,.254)*bell(y-.003,.32));
