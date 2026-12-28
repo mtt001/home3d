@@ -227,7 +227,9 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   const a=anchor.angle||0,c=Math.cos(a),s=Math.sin(a);
   const dx=anchor.x+p[0]*c+p[2]*s-pose.end.x;
   const dy=anchor.y-p[0]*s+p[2]*c-pose.end.y;
-  const y=pose.yaw;
+  // The body may still be turning when another activity starts. Undo the
+  // displayed heading, so the counter stays fixed throughout that turn.
+  const y=root ? -root.rotation.y : pose.yaw;
   return new T.Vector3(dx*Math.cos(y)+dy*Math.sin(y),height+p[1],-dx*Math.sin(y)+dy*Math.cos(y));
  };
  const localFromSink=(pose,p)=>{
@@ -238,7 +240,7 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
  };
  const place=(pose,obj,p)=>{
   obj.position.copy(world(pose,p));
-  obj.quaternion.setFromAxisAngle(axis,(pose.anchor.angle||0)+pose.yaw);
+  obj.quaternion.setFromAxisAngle(axis,(pose.anchor.angle||0)+(root ? -root.rotation.y : pose.yaw));
   if(obj===props.kettle)obj.quaternion.multiply(q.setFromAxisAngle(v.set(1,0,0),p[3]||0));
   else if(obj===props.beaker)obj.quaternion.multiply(q.setFromAxisAngle(v.set(1,0,0),-p[3]));
   else obj.quaternion.multiply(q.setFromAxisAngle(v.set(0,0,1),p[3]||0));
@@ -355,6 +357,8 @@ export function createBrew(T,{base,left,right,mesh,cup,root},{coffeeCorner}){
   // and just above the worktop.
   neutralAim[1][1]+=16*span(p.clock,11,17,1.2);
   neutralAim[1][2]+=6*span(p.clock,11,17,1.2);
+  // Wait on the near side of the kettle until reaching for the handle.
+  neutralAim[1][1]-=10*span(p.clock,13,17.3,.8);
   // Withdraw the free hand in front of the plate after setting down the filter.
   holds.length=0;active.fill(0);current={p,pose};
   const hand=(side,obj,offset,k)=>{

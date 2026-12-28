@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {sculptedHands} from '../tools/hands_fixture.mjs';
 import {load} from '../tools/motion_fixture.mjs';
 import {station} from './owner_life.js';
 import {createNav} from './fpv_nav.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
 import {loadDogMeal} from './kitchen_coffee.js';
 
+let hands;
 const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
 for(const id of ['bowls','brew'])test(id+' sleeve and arm surfaces clear the fridge in page coordinates',{skip},async t=>{
   const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
@@ -18,22 +20,25 @@ for(const id of ['bowls','brew'])test(id+' sleeve and arm surfaces clear the fri
   const [cx,cy]=[0,1].map(i=>{const a=points.map(q=>q[i]);return (Math.max(...a)+Math.min(...a))/2});
   await loadDogMeal();
   const {avatar,THREE:T}=await load(),meshes=[],v=new T.Vector3();
+  hands??=await sculptedHands(T,avatar.root);
   avatar.root.traverse(mesh=>{
     if(!mesh.isSkinnedMesh)return;
     const {skinIndex:si,skinWeight:sw}=mesh.geometry.attributes,idx=[];
     for(let i=0;i<si.count;i++){
       let b=0;
       for(let j=1;j<4;j++)if(sw.getComponent(i,j)>sw.getComponent(i,b))b=j;
-      if(/arm|clav|shoulder|sleeve|elbow|palm|finger|thumb/i.test(mesh.skeleton.bones[si.getComponent(i,b)].name))idx.push(i);
+      if(/arm|clav|shoulder|sleeve|elbow|shirt-lift|shirt-swing|palm|hand|finger|thumb/i.test(mesh.skeleton.bones[si.getComponent(i,b)].name))idx.push(i);
     }
     if(idx.length)meshes.push({mesh,idx});
   });
-  assert.ok(meshes.length);
+  assert.ok(meshes.some(o=>o.mesh===hands.mesh));
   let depth=-Infinity,when,part;
   for(let i=0;i<=p.lasts*60;i++){
     const time=i/60;
+    const life={...p,choreography:true,t:time,weight:Math.min(1,time*1.6)};
     avatar.update({x:p.end.x-cx,z:p.end.y-cy,cx,cy,yaw:p.yaw,visible:true,dt:1/60,
-      life:{...p,choreography:true,t:time,weight:Math.min(1,time*1.6)}});
+      life});
+    hands.update(life,1/60,i===0);
     avatar.root.updateMatrixWorld(true);
     for(const {mesh,idx} of meshes)for(const j of idx){
       mesh.getVertexPosition(j,v).applyMatrix4(mesh.matrixWorld);
