@@ -21,12 +21,17 @@ export function createPetRelease(){
   const held={bend:0,weight:0,hand:0,age:0},out={releasing:true,phase:'pet',age:0,bend:0,weight:0,hand:0,target:null,normal:null};
   return {
     // The phase stays the one he was in: taking the ball is another pose than stroking, and his head jumped.
-    keep(g,age){held.bend=g.bend;held.weight=g.weight;held.hand=g.hand??0;held.age=g.age??age;out.phase=g.phase??'pet';out.photo=!!g.photo;out.knelt=g.knelt;out.face=g.face??null;out.target=g.target;out.normal=g.normal??null;},
+    keep(g,age){held.bend=g.bend;held.weight=g.weight;held.hand=g.hand??0;held.age=g.age??age;out.phase=g.phase??'pet';out.photo=!!g.photo;out.knelt=g.knelt;out.face=g.face??null;out.target=g.target;out.normal=g.normal??null;
+      // A photo's knees go only as deep as the hands on the dogs need, so the rise starts from those
+      // same reaches and lean: without them the hips jumped up 13 cm on the first frame after a stop.
+      held.lean=g.lean??0;held.reaches=g.photo?(g.reaches??[]).map(r=>({...r,target:r.target.clone()})):null;},
     release(dt){
       if(held.bend<=0)return null;
       held.bend=Math.max(0,held.bend-dt*2);
       const k=ramp(held.bend);
       out.age=held.age;out.bend=k;out.weight=Math.min(held.weight,k);out.hand=Math.min(held.hand,k*k);
+      if(held.reaches){out.lean=held.lean*k;out.reaches=held.reaches.map(r=>({...r,weight:r.weight*k}));}
+      else{delete out.lean;delete out.reaches;}
       return held.bend>0?out:null;
     },
   };

@@ -52,7 +52,8 @@ export function toothbrush(T, { right, left, mesh, box }, root, head) {
     [0, -4],
   ];
   const tumbler = new T.Group();
-  tumbler.position.set(5.4, 6, -6.53);
+  // His fingers close round the cup here; any higher and they pass under its base.
+  tumbler.position.set(5.4, 0, -6.53);
   left.add(tumbler);
   const glass = mesh(
     tumbler,
@@ -70,7 +71,9 @@ export function toothbrush(T, { right, left, mesh, box }, root, head) {
   edge.rotation.x = Math.PI / 2;
   const surface = mesh(tumbler, new T.CircleGeometry(3.17, 32), 0x9adbec, 0, 2.6, 0);
   surface.matrixAutoUpdate = false;
-  const rim = new T.Vector3(0, 4.5, 3.55).add(tumbler.position);
+  // His hand is this far round the cup from facing him; the lip it drinks from stays in front of his mouth.
+  const CUP_TURN = -1.4;
+  const rim = new T.Vector3(0, 4.5, 3.55).applyAxisAngle(new T.Vector3(0, 1, 0), -CUP_TURN).add(tumbler.position);
   const tip = new T.Vector3(),
     offset = new T.Vector3();
   const hands = [new T.Quaternion(), new T.Quaternion()];
@@ -104,8 +107,8 @@ export function toothbrush(T, { right, left, mesh, box }, root, head) {
     // over in one frame, depending on his idle sway. -1.32 with this turn keeps well clear of that.
     right.rotation.set(-1.32 + 1.02 * brush, -0.1 - 0.72 * brush + 0.055 * side, 0, 'YXZ');
     left.rotation.x = tilt;
-    // Turn the cup in his left hand so the elbow stays in front of his ribs.
-    left.rotation.y = -1;
+    // Turn hand and cup together, so the elbow can hang low in front of him as he rinses.
+    left.rotation.y = CUP_TURN;
     tip.set((0.93 * side + 0.54 * stroke) / 35, -0.0195 + 0.006 * Math.cos(t * 13.5), 0.256);
     aim(points[1], right, brushTip, brush);
     tip.set(0, -0.0257, 0.254);

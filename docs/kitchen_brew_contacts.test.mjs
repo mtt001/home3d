@@ -15,9 +15,11 @@ test('brew: hands remain at the held vessels across transfers and pours',{skip},
  const {avatar,THREE:T}=await load(),root=avatar.root,h=await sculptedHands(T,root);
  const opts={x:p.end.x,z:p.end.y,yaw:p.yaw,visible:true,dt:1/30};
  const ranges=[
-  ['lid',1.25,3.2,13.1,15.1,'R',[0,0,0],3,.65],
+  // The right hand takes the lid off; the left, beside the jar, puts it back.
+  ['lid',1.25,2.85,0,0,'R',[0,0,0],3,.65],
+  ['lid',10.75,11.9,0,0,'L',[0,0,0],3,.65],
   ['jar',4,10.2,0,0,'L',[0,0,0],2.8,5],
-  ['dose',12,18.9,0,0,'L',[0,0,0],2.2,2.5],
+  ['dose',13.2,18.9,0,0,'L',[0,0,0],2.2,2.5],
   ['kettle',18.1,32.5,0,0,'R',[-7,5,0],1.25,3],
   ['cone',30,33,0,0,'L',[0,0,0],5.4,.65],
   ['beaker',34,42,0,0,'R',[5,5.8,0],2,3]
