@@ -55,14 +55,6 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     // Bend the flexible loops around a rounded torso volume. Subtract the
     // endpoint corrections so the real hook and worn attachments stay fixed.
     for(const s of item.source.geometry.userData.straps??[]){
-      if(s.steps===12){
-        const rot=Q().setFromAxisAngle(V(0,1,0),-Math.sign(item.base[3*s.start])*1.08*Math.PI*Math.pow(Math.max(0,Math.sin(Math.PI*u)),.75));
-        for(let i=s.start;i<s.start+4*(s.steps+1);i++){
-          sv.fromArray(item.base,3*i).lerp(temp.fromArray(item.live,3*i),u).applyQuaternion(rot);
-          pos.setXYZ(i,sv.x,sv.y,sv.z);
-        }
-        continue;
-      }
       for(let i=s.start;i<s.start+4*(s.steps+1);i++){
         sv.fromBufferAttribute(pos,i).applyQuaternion(item.q).add(item.p)
           .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
@@ -177,6 +169,23 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         const d=v.fromArray(item.base,3*i).applyQuaternion(item.restQ).distanceToSquared(gripAt);
         if(d<best){best=d;item.index=i;}
       }
+      // The worn grip is on the same point of the handle as before the
+      // hanging pack was turned. Keep that point for the approach from his back.
+      const wornQ=Q(),oldAnchor=V(),oldBase=Q().setFromAxisAngle(V(0,1,0),Math.PI/2),turn=Q();
+      for(let angle=0;angle<=75;angle+=5){
+        wornQ.copy(oldBase).premultiply(turn.setFromAxisAngle(V(0,0,1),-angle*Math.PI/180));
+        let rank=-Infinity,far=-Infinity;
+        for(let i=0;i<pos.count;i++){
+          v.fromArray(item.base,3*i).applyQuaternion(wornQ);far=Math.max(far,v.x);
+          if(v.y+.15*v.x>rank){rank=v.y+.15*v.x;oldAnchor.copy(v);}
+        }
+        if(928+far-oldAnchor.x<=942)break;
+      }
+      oldAnchor.x-=7;oldAnchor.z+=5;best=Infinity;
+      for(let i=0;i<pos.count;i++){
+        const d=v.fromArray(item.base,3*i).applyQuaternion(wornQ).distanceToSquared(oldAnchor);
+        if(d<best){best=d;item.wornIndex=i;}
+      }
     }
     geo.deleteAttribute('skinIndex');geo.deleteAttribute('skinWeight');
     geo.computeVertexNormals();geo.computeBoundingSphere();
@@ -250,6 +259,10 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     // Contact on the side of the cap or the pack's top handle.
     const i=item.index;
     item.grip.fromBufferAttribute(pos,i).applyQuaternion(item.q).add(item.p);
+    if(name==='pack'&&u>.8){
+      local.fromBufferAttribute(pos,item.wornIndex).applyQuaternion(item.q).add(item.p);
+      item.grip.lerp(local,smooth((u-.8)/.2));
+    }
   }
   return {
     home(){
