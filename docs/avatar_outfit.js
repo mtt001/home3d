@@ -666,7 +666,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           const waist = tailored && !cuff ? .09 * Math.exp(-(((t-.575)/.04)**2)) : 0;
           const calf = tailored && !cuff ? .12*Math.exp(-(((t-.73)/.045)**2)) : 0;
           // Slanted folds gather behind the knee and above the turned hem.
-          const fold=tailored && i>=13 && i<=21 ? Math.sin(2.6*i+2*Math.cos(angle)+(i<17?2.7:0))*
+          const fold=tailored && i>=13 && i<=21 ? Math.sin(2.6*i+1.6*Math.cos(2*angle)+(i<17?2.7:0))*
             (i<17 ? .015*Math.max(0,.18-Math.sin(angle)) : i>=19 ? .016 : 0) : 0;
           const p = center.clone().addScaledVector(right, (radius*(1-waist+calf)+fold)*Math.cos(angle))
             .addScaledVector(front, radius*((1-waist+calf)*1.07*Math.sin(angle)-.22*calf)+fold*Math.sin(angle));
