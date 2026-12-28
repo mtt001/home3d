@@ -408,12 +408,14 @@ export function dailyRig(T, root, arms, model) {
     turnBody(foot, X, 0.16 * beat.tap * weight);
     // One hand lies farther along the thigh; the other settles loosely
     // nearer the hip. Both palms meet the fabric.
-    const hands=restHands();
+    const hands=restHands(t,seated?.restChoice??1);
     for (const [i,side] of ['L','R'].entries()) {
-      const atRest=i?local(at,24,2,58):local(at,-13,22,58);
+      const rest=seated?.rests?.[i];
+      const atRest=rest?at.set(rest[0],rest[1],rest[2]):local(at,i?12:-12,17,14+root.position.y);
       // `reach` turns a hand with his body itself, and restingHands already did.
-      arms.reachTo(root.localToWorld(atRest), side, { weight, hand: hands[i], relax: 0 });
-      arms.grip(side, (i?.12:.2) * weight);
+      arms.reachTo(root.localToWorld(atRest), side, { weight, hand: hands[i], relax: 0,
+        bend:phonePole.set(i?.15:-.15,-1,.2).applyQuaternion(root.quaternion), bendWeight:weight });
+      arms.grip(side, 0, 2.5, 0, 0, weight);
     }
     if (head) {
       inHead(prop.set.position, 0, 0.054, 0.04);
