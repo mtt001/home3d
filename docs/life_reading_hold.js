@@ -35,7 +35,7 @@ export function readingHold(T, root, frame, isBook) {
     root.getWorldQuaternion(rootQ);
     rotation.multiplyQuaternions(rootQ, rotation);
     const width = isBook ? 30 : 28;
-    rim.set(-width / 2 - 4, -5, isBook ? -7.2 : -5.5);
+    rim.set(isBook ? -width / 2 - 3 : -width / 2 - 4, isBook ? -8 : -5, isBook ? -6.2 : -5.5);
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
       // The wrist is outside the rim; the fingers curl around its back.

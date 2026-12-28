@@ -94,7 +94,7 @@ for(const hz of [60,30,20]){
       max=Math.max(max,d);last=p;
       const frame=avatar.root.getObjectByName('life-reader');
       if(frame&&frame.scale.x>.01){
-        const rim=frame.localToWorld(new T.Vector3(-19,-5,-7.2));
+        const rim=frame.localToWorld(new T.Vector3(-18,-8,-6.2));
         gap=Math.max(gap,rim.distanceTo(p[0]));
         if(i>hz*3&&frame.scale.x>.99){
           const basis=new T.Matrix4().makeBasis(
@@ -138,7 +138,7 @@ test('reader prop stays with the left wrist until acquisition',{skip},async()=>{
   hold({},[new T.Vector3(),new T.Vector3()]);
   const wrist=new T.Vector3(10,20,30);
   hold.follow(wrist,1,1);
-  const rim=new T.Vector3(-19,-5,-7.2).applyQuaternion(frame.quaternion).add(frame.position);
+  const rim=new T.Vector3(-18,-8,-6.2).applyQuaternion(frame.quaternion).add(frame.position);
   assert.ok(rim.distanceTo(wrist)<.001);
 });
 
