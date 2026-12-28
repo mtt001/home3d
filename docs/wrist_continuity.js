@@ -41,7 +41,7 @@ export function createWristContinuity(root) {
   // Parent motion can move the shoulder farther than the wrist limit even
   // when the old local rotations are retained. Reach back to the limited
   // world-space wrist using the two arm segments.
-  function correctWrist(palm){
+  function correctWrist(palm,limit){
     const suffix=palm.bone.name.slice(-1).toLowerCase();
     const upper=named['upperarm'+suffix],lower=named['lowerarm'+suffix];
     if(!upper||!lower)return;
@@ -51,8 +51,8 @@ export function createWristContinuity(root) {
     const shoulder=V(),elbow=V(),hand=V(),target=V(),dir=V(),pole=V(),aim=V();
     upper.getWorldPosition(shoulder);lower.getWorldPosition(elbow);palm.bone.getWorldPosition(hand);
     target.subVectors(hand,palm.last);
-    if(target.length()<=7)return;
-    target.setLength(7).add(palm.last);
+    if(target.length()<=limit)return;
+    target.setLength(limit).add(palm.last);
     const a=shoulder.distanceTo(elbow),b=elbow.distanceTo(hand);
     dir.subVectors(target,shoulder);
     const distance=Math.max(Math.abs(a-b)+.001,Math.min(a+b-.001,dir.length()));
@@ -81,9 +81,10 @@ export function createWristContinuity(root) {
       upper.updateWorldMatrix(true,true);
     }
   }
-  return (dt,walking=false)=>{
+  return (dt)=>{
     for(const h of bones)h.goal.copy(h.bone.quaternion);
-    const limit=walking?Math.max(7,150*Math.min(dt,.1)):7;
+    // 420 cm/s: 7 cm in a 60 fps frame, and as fast when the iPad draws 30.
+    const limit=Math.max(7,420*Math.min(dt||0,.1));
     const distance=()=>{
       let max=0;
       for(const p of palms){p.bone.getWorldPosition(p.point);max=Math.max(max,p.point.distanceTo(p.last));}
@@ -113,7 +114,7 @@ export function createWristContinuity(root) {
         }
       }
       if(distance()>limit){
-        for(const p of palms)correctWrist(p);
+        for(const p of palms)correctWrist(p,limit);
       }
     }
     for(const h of bones)h.previous.copy(h.bone.quaternion);

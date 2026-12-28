@@ -1,4 +1,4 @@
-import {STOW} from './life_brew_schedule.js';
+import {BREW_STOW as STOW} from './life_brew_schedule.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
@@ -36,8 +36,8 @@ function fixture(){
  pose.weight=1;
  const anim=createBrew(T,{base,root,mesh,cup},{coffeeCorner});
  const arms={sides:{L:{palm:root.children[0]},R:{palm:root.children[1]}}};
- const sample=(t,weight=1)=>{
-  pose.weight=weight;pose.stow=weight<1&&t<44?STOW:null;anim.prepare(t,[[],[]],arms,weight,pose);anim();scene.updateMatrixWorld(true);
+ const sample=(t,weight=1,stow=null)=>{
+  pose.weight=weight;pose.stow=stow??(weight<1&&t<44?STOW:null);anim.prepare(t,[[],[]],arms,weight,pose);anim();scene.updateMatrixWorld(true);
  };
  const find=(o,n)=>{const v=o.getObjectByName(n);assert.ok(v,'missing '+n);return v;};
  return {scene,corner,sink,base,sample,find};
@@ -130,7 +130,7 @@ test('served set and mug visibility survive the morning handoff',{skip:!T},()=>{
   assert.equal(visible(wet),true,'wet filter at landing');
   assert.equal(visible(remaining),true,'remaining coffee in beaker');
   for(const n of ['parked-bowlA','parked-bowlB'])
-   assert.equal(visible(get(n)),false,n+' must stay away during morning coffee');
+   assert.equal(visible(get(n)),true,n+' remains on the counter, clear of the coffee station');
   const held=new T.Group();
   brewMug(T,held,mesh);
   assert.ok(held.getObjectByName('life-brew-mug-center'),'real held mug');
@@ -205,4 +205,34 @@ test('the second meal dish clears the bean jar and landing plate outside prepara
    }
   }
  }finally{setKitchenActivity(null);}
+});
+
+test('a parked lid returns to its jar before the stopped scene disappears',{skip:!T},()=>{
+ const f=fixture();
+ try{
+  f.sample(8,1);
+  const lid=f.find(f.base,'life-brew-lid');
+  f.sample(0,1);
+  const home=lid.getWorldPosition(new T.Vector3());
+  f.sample(8,0,STOW);
+  assert.ok(lid.getWorldPosition(new T.Vector3()).distanceTo(home)<.1,'lid must reach its parked position before exit');
+ }finally{f.scene.clear();}
+});
+
+test('the returning lid clears the moving jar rim on an interrupted brew',{skip:!T},()=>{
+ const f=fixture();
+ let penetration=-Infinity,where;
+ try{
+  for(const stop of [5,6,7.3,8.5,9.5,10.5]){
+   for(let i=0;i<=60;i++){
+    f.sample(stop,0,STOW*i/60);
+    const lid=f.find(f.base,'life-brew-lid').getWorldPosition(new T.Vector3());
+    const jar=f.find(f.base,'life-brew-jar');
+    const p=jar.worldToLocal(lid);
+    const d=Math.min(5.8-Math.hypot(p.x,p.z),5.65-Math.abs(p.y));
+    if(d>penetration){penetration=d;where=[stop,i,p.toArray()];}
+   }
+  }
+  assert.ok(penetration<=.15,'lid crossed the jar by '+penetration.toFixed(2)+' cm at '+JSON.stringify(where));
+ }finally{f.scene.clear();}
 });

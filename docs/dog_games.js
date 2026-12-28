@@ -595,6 +595,7 @@ export function createGames(ctx,rig,things=null){
     if(now.next(dt).done){started=false;return end('done');}
     if(run!==now){started=false;return;}
     const walking=!!ctx.fpv.walkPath&&kneel<=0;
+    out.photo=kind==='photo';
     out.age=total;out.bend=kneel;out.face=walking?null:face;out.view=shot;
     const at=lookAt??{x:owner.x+Math.sin(face)*60,y:owner.y-Math.cos(face)*60};
     out.look.x=at.x;out.look.y=at.y;
