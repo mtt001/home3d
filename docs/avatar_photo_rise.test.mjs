@@ -6,7 +6,7 @@ const three=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
 test('an interrupted photo rises gradually from the drawn crouch',{skip:!three},async t=>{
  const {avatar,bone,THREE:T}=await load(),release=createPetRelease();
  const opts={x:0,z:0,yaw:0,visible:true,dt:1/60};
- const photo={phase:'',bend:1,weight:1};
+ const photo={photo:true,phase:'',bend:1,weight:1};
  for(let i=0;i<60;i++)avatar.update({...opts,play:photo});
  const hip=()=>{avatar.root.updateMatrixWorld(true);return bone('hips').getWorldPosition(new T.Vector3());};
  let prev=hip(),start=prev.y,peak=0;

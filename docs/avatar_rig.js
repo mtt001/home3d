@@ -2508,7 +2508,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // the same planted idle stance on both sides of the transition.
     // A photo gesture supplies its own eased descent and rise. Preserve that
     // weight when the game stops so the pelvis rises with the hands.
-    const gestureCrouch=play&&(play.releasing||!play.phase||play.phase==='pet')&&Number.isFinite(play.bend);
+    // Petting and the leashes keep the timed crouch their hands were fitted to.
+    const gestureCrouch=play?.photo&&Number.isFinite(play.bend);
     crouchT = seated ? 0 : gestureCrouch ? clampNumber(play.bend,0,1) :
       clampNumber(crouchT + (crouched && !actions.crouch ? 1 : -1) * smoothDt / .45, 0, 1);
     if ((crouchT > 0 || seated) && !seatedAnimation) {
@@ -2660,9 +2661,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const carry = standing * (1 - exK);
         const base = carry*(.085+gaze.neckP.x-.04*down);
         const level = carry*(.105-.07*gaitState.walkW-.40*down);
-        // Photo and interrupted pet gestures retain their bend during the rise.
+        // The photo retains its bend during the rise.
         if (lower) loweredPose(support,sitE,smoothStep(crouchT),
-          play?.phase==='pet'||play?.releasing||play&&!play.phase ? bendK : 0,gazePitch,gaze.neckP.x);
+          play?.phase==='pet'||play?.photo ? bendK : 0,gazePitch,gaze.neckP.x);
         addGaze(neck, gaze.neck.x, gaze.neckP.x-base-support.neck+(sat?.spine[2]??0));
         addGaze(head, gaze.head.x, gaze.headP.x+base+level+support.neck+support.nod);
       } else addGaze(focusBone, gazeYaw, gazePitch);
