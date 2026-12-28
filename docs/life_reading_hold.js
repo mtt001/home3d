@@ -1,0 +1,77 @@
+// The reader supports the screen or book over his lap. Its frame is independent
+// of either wrist, so the two hands can meet the same edges as it tilts.
+import { smooth } from './life_story.js';
+import { browsing } from './life_pad.js';
+
+export function readingHold(T, root, frame, isBook) {
+  const point = new T.Vector3(), axis = new T.Vector3(1, 0, 0);
+  const rotation = new T.Quaternion(), rootQ = new T.Quaternion();
+  const hands = [new T.Quaternion(), new T.Quaternion()];
+  const goal = new T.Vector3(), fingerAxis = new T.Vector3(), tip = new T.Vector3();
+  const shift = new T.Vector3(), turn = new T.Quaternion();
+  const basis = [-1, 1].map(side => {
+    const fingers = new T.Vector3(-side, 0, 0);
+    const back = new T.Vector3(0, 0, -1);
+    const across = new T.Vector3().crossVectors(fingers, back);
+    return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(across, fingers, back));
+  });
+  const hold = (pose, targets, page) => {
+    // When the dog is on his lap, lift the whole spread above its back.
+    const lap = isBook ? smooth(pose.readerLap ?? 0) : 0;
+    const lift = page?.lift ?? 0;
+    frame.position.set(0, (isBook ? 79 : 74) + 19 * lap + 1.5 * lift - root.position.y, -20 - 3 * lap);
+    rotation.setFromAxisAngle(axis, -1.02 + .05 * lift);
+    frame.quaternion.copy(rotation);
+    frame.updateWorldMatrix(true, false);
+    root.getWorldQuaternion(rootQ);
+    rotation.multiplyQuaternions(rootQ, rotation);
+    const width = isBook ? 30 : 28;
+    for (let i = 0; i < 2; i++) {
+      const side = i ? 1 : -1;
+      // The wrist is outside the rim; the fingers curl around its back.
+      point.set(side * (width / 2 + 4), -5, isBook ? -7.2 : -8.7);
+      frame.localToWorld(point);
+      targets[i].copy(point);
+      hands[i].multiplyQuaternions(rotation, basis[i]);
+    }
+    if (!isBook) {
+      const { touch, slide } = browsing(pose.t);
+      hold.touch = touch;
+      // The index approaches the glass from its lower edge. The other fingers
+      // remain curled; the left hand continues to carry the tablet.
+      goal.set(5.64, -18 + 6 * slide, 3.1);
+      frame.localToWorld(goal);
+      targets[1].lerp(goal, touch);
+      hands[1].slerp(rotation, touch);
+    } else hold.touch = 0;
+    return hands;
+  };
+  hold.finish = (arms, side, weight, page) => {
+    const index = side === 'R' ? 1 : 0;
+    const touch = index ? hold.touch || 0 : 0;
+    if (touch) {
+      const palm = arms.sides.R.palm;
+      fingerAxis.set(1, 0, 0).applyQuaternion(palm.getWorldQuaternion(turn));
+      const chain = arms.sides.R.fingers[0];
+      // Undo the index's share of the ordinary grip as it straightens.
+      for (let j = 0; j < 3; j++) if (chain?.[j])
+        arms.turn(chain[j], turn.setFromAxisAngle(fingerAxis, 2.5 * .64 * .9 * [.36, .4, .24][j] * weight * touch));
+    }
+    if (touch < 1 && !(isBook && index && page?.touch > 0)) {
+      goal.set((index ? 1 : -1) * ((isBook ? 30 : 28) / 2 - 1.2), -2, .8);
+      frame.localToWorld(goal);
+      arms.aimThumb(side, goal, weight * (1 - touch));
+      const thumb = arms.sides[side].thumb;
+      if (thumb?.userData.handTip && weight > 0) {
+        thumb.localToWorld(tip.fromArray(thumb.userData.handTip));
+        frame.worldToLocal(tip);
+        // The thumb pad rests on the front bezel; the fingers curl behind it.
+        const lift = Math.max(-1.5, Math.min(1.5, .8 - tip.z)) * weight * (1 - touch);
+        frame.localToWorld(shift.set(tip.x, tip.y, tip.z + lift));
+        frame.localToWorld(tip);
+        arms.shiftThumb(side, shift.sub(tip));
+      }
+    }
+  };
+  return hold;
+}

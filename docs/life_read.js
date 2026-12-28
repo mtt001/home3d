@@ -44,8 +44,6 @@ function printPage(T) {
 export function makeBook(T, left, box) {
   const book = new T.Group();
   left.add(book);
-  book.position.x = 15;
-  book.rotation.x = -0.45;
   const paper = printPage(T);
   for (const side of [-1, 1]) {
     box(book, 0x145064, side * 7.5, 0, 0, 15, 22, 1);
@@ -75,7 +73,6 @@ export function makeBook(T, left, box) {
     goal = new T.Vector3();
   let last;
   return ({ turn, touch, lift }, target) => {
-    book.rotation.x = -0.45 - 0.32 * lift;
     leaf.visible = turn > 0 && turn < 1;
     if (turn !== last) {
       let x = 0,
