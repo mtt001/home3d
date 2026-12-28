@@ -33,7 +33,8 @@ export function createJourneyPoseGuard(T,root){
   const states=()=>nodes.map(()=>({p:new T.Vector3(),q:new T.Quaternion(),s:new T.Vector3()}));
   const previous=states(),target=states(),arms=nodes.filter(n=>/^(shoulder|upperarm|lowerarm|palm)[lr]$/i.test(n.name));
   const before=arms.map(()=>new T.Quaternion()),after=arms.map(()=>new T.Quaternion());
-  let valid=false,pending=false;
+  // How many 60 fps frames of the story one drawn frame covers: at 30 fps or at 5x he moves further.
+  let valid=false,pending=false,pace=1;
   function save(){
     nodes.forEach((n,i)=>{const a=previous[i];a.p.copy(n.position);a.q.copy(n.quaternion);a.s.copy(n.scale);});
     measure(true);
@@ -52,18 +53,18 @@ export function createJourneyPoseGuard(T,root){
       }
       v.setFromMatrixPosition(world);
       if(saveLast)p.last.copy(v);
-      else if(v.distanceToSquared(p.last)>(p.limit-.01)**2)ok=false;
+      else if(v.distanceToSquared(p.last)>(p.limit*pace-.01)**2)ok=false;
       // A head can turn without its centre moving. Limit its rotation too,
       // so a cap brim cannot jump across the face at the transfer.
       if(p.node.name.toLowerCase()==='head'){
         world.decompose(v,rotation,scale);
         if(saveLast)p.lastQ.copy(rotation);
-        else if(rotation.angleTo(p.lastQ)>Math.PI/30-.0001)ok=false;
+        else if(rotation.angleTo(p.lastQ)>Math.PI/30*pace-.0001)ok=false;
       }
     }
     return ok;
   }
-  function fits(){return root.quaternion.angleTo(previous[0].q)<=Math.PI/30-.0001&&measure();}
+  function fits(){return root.quaternion.angleTo(previous[0].q)<=Math.PI/30*pace-.0001&&measure();}
   function blend(k){
     nodes.forEach((n,i)=>{
       const a=previous[i],b=target[i];
@@ -77,7 +78,11 @@ export function createJourneyPoseGuard(T,root){
     get pending(){return pending;},
     reset(){valid=false;pending=false;},
     observe(){save();valid=true;pending=false;},
-    step(time,continuous=true,correct=null){
+    // Only the gear steps at home (`home`) are limited. On the route the journey owns where he is:
+    // holding him back there would leave him behind the dogs and the camera.
+    step(time,continuous=true,correct=null,home=true,seconds=1/60){
+      pace=Math.max(1,seconds*60);
+      if(!home){if(correct)correct();save();valid=true;pending=false;return;}
       if(!valid||!continuous){
         // A scrub starts at the requested pose with its hand already fitted.
         if(correct)correct();
@@ -87,8 +92,8 @@ export function createJourneyPoseGuard(T,root){
       // Some indoor path joins change the floor or root position at once.
       // Limit that translation before testing the joint travel.
       const travel=root.position.distanceTo(previous[0].p);
-      if(travel>3.5){
-        root.position.lerp(previous[0].p,1-3.5/travel);
+      if(travel>3.5*pace){
+        root.position.lerp(previous[0].p,1-3.5*pace/travel);
         pending=true;
       }
       if(!fits()){
