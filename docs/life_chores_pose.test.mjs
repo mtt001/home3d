@@ -183,7 +183,7 @@ test('vacuuming: a foot steps with the push while the other shoe stays put', { s
       const how = `lean ${r.lean.toFixed(0)} knees ${r.knees.map(Math.round)} hips ${(standing - r.hips).toFixed(1)} step ${r.half.toFixed(0)}`;
       assert.ok(standing - r.hips <= 4, how);
       assert.ok(r.lean >= 8 && r.lean <= 15, how);
-      assert.ok(r.knees[1] < 18.5 && r.knees[0] <= 35, how);
+      assert.ok(r.knees[1] < 20 && r.knees[0] <= 35, how);   // 19 with the feet under the hips (12/28)
       if (r.half > 11) assert.ok(r.knees[0] >= 20 && r.knees[1] < 15, how);
     }
     assert.ok(stay < 1, `the other shoe slid ${stay.toFixed(1)} cm`);
