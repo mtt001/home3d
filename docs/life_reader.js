@@ -23,7 +23,7 @@ export function readerFocus() {
     presence = Math.max(0, Math.min(1, presence + ((onLap ? 1 : -1) * dt) / 0.76));
     const beat = life.t % 10;
     const glance = smooth(presence) * smooth((beat - 6.18) / 0.97) * smooth((8.62 - beat) / 1.07);
-    return glance ? { ...life, readerGlance: glance } : life;
+    return presence ? { ...life, readerLap: presence, readerGlance: glance } : life;
   };
 }
 
@@ -48,7 +48,7 @@ export function readerGaze(T, root, head, left) {
       point.x,
       point.y + root.position.y,
       point.z,
-      true,
+      3,
     );
   };
 }
