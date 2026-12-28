@@ -18,16 +18,17 @@ function track(t,keys){
 }
 // Places in cm from the sink's centre (+x past the sink, +z to the wall); y is above the counter.
 // The worktop he uses runs from x -97 to -37; the sink opening starts at x -30.
-const B0=[-45,0,8,0], H0=[-31,40,25.3,0], G0=[-72,0,-8,0], F0=[-70,3,22,0], M0=[-62,0,15,0];
+const B0=[-45,0,8,0], H0=[-31,40,25.3,0], G0=[-60,0,-2,0], F0=[-70,3,22,0], M0=[-62,0,15,0];
 // Where the beaker stands for the fruit and milk, and for blending.
 const FILL=[-42,0,4,0], BLEND=[-42,0,4,0];
 const over=(p,x,y,z,roll=0)=>[p[0]+x,p[1]+y,p[2]+z,roll];
 export function juicePlan(t){
  t=Math.max(0,Math.min(JUICE_SECONDS,t));
  const beaker=track(t,[[0,B0],[6.8,B0],[8.8,FILL],[19.2,FILL],[22.4,BLEND],[37.8,BLEND],
-  [39.2,[-42,17,-4,0]],[42.2,[-41,25,-8,1.9]],[44,[-41,25,-8,1.9]],
-  [46.5,over(BLEND,0,17,-8)],[49.2,B0]]);
- const blender=track(t,[[0,H0],[19.8,H0],[20.8,over(H0,0,12,0)],[22.1,[-38,38,10,0]],
+  // Lifted in the left hand and rolled towards the glass standing at his right.
+  [38.8,BLEND],[40.2,[-44,19,-1,0]],[41.9,[-44.4,19,3,1.9]],[43.7,[-44.4,19,3,1.9]],
+  [44.3,[-43,16,0,0]],[45.2,B0]]);
+ const blender=track(t,[[0,H0],[19.8,H0],[20.8,over(H0,0,4,-6)],[22.1,[-38,38,10,0]],
   [23.2,over(BLEND,0,26,0)],[29.7,over(BLEND,0,26,0)],[31,over(BLEND,6,39,2)],
   // Rinse with the bell under the spout.
   [32.7,[0,38,5,0]],[34.7,[0,38,5,0]],[36,[-14,46,12,0]],[37.7,over(H0,0,12,0)],[39.2,H0]]);
@@ -40,10 +41,10 @@ export function juicePlan(t){
   [9,over(FILL,-6,22,0,-2.15)],[11,over(FILL,-6,22,0,-2.15)],[12.8,over(FILL,-20,22,10)],[14,F0]]);
  const milk=track(t,[[0,M0],[14.5,M0],[15.3,over(FILL,-18,21,-4)],[16,over(FILL,-5,23,0,-1.8)],
   [17.3,over(FILL,-5,23,0,-1.8)],[18.3,over(FILL,-18,21,-4)],[19.4,M0]]);
- const glass=track(t,[[0,G0],[39.8,G0],[41.2,[-56,11,-9,0]],[44,[-56,11,-9,0]],
-  [46.8,[-50,49,-30,0]],[47.4,[-50,49,-30,.45]],[48.5,[-50,43,-30,0]],[49.4,[-50,49,-30,.45]],
-  [50,[-50,49,-30,.45]],[51.4,G0]]);
- return {t,beaker,blender,fruit,milk,glass,blend,rinse:span(t,32.2,35.4,.6),
+ // The glass stays on the worktop; drinking carries it with the hand (see glassHand).
+ const glass=G0.slice();
+ const raise=ease((t-45.3)/2.2)*ease((51.1-t)/1.1)*(1-.2*span(t,48.1,49.3,.55));
+ return {t,beaker,blender,fruit,milk,glass,raise,blend,rinse:span(t,32.2,35.4,.6),
   pieces:ease((t-9.2)/1.7),liquid:ease((t-23.7)/5),milkFill:ease((t-16)/1.4),
   poured:ease((t-42)/2),sipped:.16*ease((t-47)/.6)+.16*ease((t-49.2)/.6)};
 }
@@ -113,9 +114,99 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
  }
  // Told to stop, he has each thing back in its place before the pose ends: the palm lets it go there.
  const letGo=()=>now?.stopping?1-ease(((now.stow??0)/STOW-.5)*2):1;
+ // The right hand takes the bell and the glass from their side, the way he takes his water glass
+ // (life_daily drink): forearm level and in line with the hand, elbow down, wrist all but straight.
+ // The right hand takes the bell and the glass from their side, the way he takes his water glass
+ // (life_daily drink): elbow down, forearm in line with the hand. Both are round, so the hand is free to
+ // turn about them: it turns to wherever its own forearm comes from. The grips are the fitted ones.
+ const yawQ=new T.Quaternion(),tiltQ=new T.Quaternion(),gripQ=new T.Quaternion(),uprightQ=new T.Quaternion(),rootQw=new T.Quaternion();
+ const wristAt=new T.Vector3(),offs=new T.Vector3(),heading=new T.Vector3(),elbowAt=new T.Vector3(),X=new T.Vector3(1,0,0);
+ const gripAt=new T.Vector3(),gripTurn=new T.Quaternion(),gripScale=new T.Vector3(),gripM=new T.Matrix4();
+ const RIM=new T.Vector3(0,10,3.1);
+ // Where the palm bone is for a grip on `obj` with the hand turned `turn` about it; world frame.
+ // At his lips (`raise`) the near rim of the glass is on the lower lip.
+ function wristFor(obj,turn,tilt,raise){
+  if(obj===glass){
+   // Down on the top the glass lies a little across his palm, which leaves the wrist within its range
+   // with the forearm coming down to it; lifting, it settles square in the hand.
+   const low=1-ease(raise*1.5),c=new T.Vector3(.68,2.75,-4.87).multiplyScalar(.0284311);
+   // Set into the fitted grip by a few millimetres, so the thumb and every pad meet the glass.
+   const nudge=new T.Vector3(.6,.75,-.5).multiplyScalar(low).add(new T.Vector3(.3,-.25,-.1)).multiplyScalar(.0284311);
+   gripM.makeTranslation(c.x+nudge.x,c.y+nudge.y,c.z+nudge.z).multiply(new T.Matrix4().makeRotationZ(.48*low))
+    .multiply(new T.Matrix4().makeTranslation(-c.x,-c.y,-c.z)).multiply(attachments.get(obj).m);
+  }else gripM.copy(attachments.get(obj).m);
+  gripM.decompose(gripAt,gripTurn,gripScale);
+  root.getWorldQuaternion(rootQw);
+  uprightQ.copy(rootQw).multiply(tiltQ.setFromAxisAngle(X,tilt));
+  gripQ.copy(uprightQ).multiply(yawQ.setFromAxisAngle(axis,turn)).multiply(gripTurn.invert());
+  offs.copy(gripAt).multiplyScalar(palms[1].getWorldScale(gripScale).x).applyQuaternion(gripQ);
+  obj.updateWorldMatrix(true,false);
+  wristAt.setFromMatrixPosition(obj.matrixWorld);
+  if(obj===glass&&raise&&head){
+   const lip=head.localToWorld(new T.Vector3(0,-.0257,.254)).sub(RIM.clone().applyQuaternion(uprightQ));
+   wristAt.lerp(lip,raise);
+   wristAt.addScaledVector(new T.Vector3(0,0,-1).applyQuaternion(rootQw),3*Math.sin(Math.PI*raise));
+  }
+  return wristAt.sub(offs);
+ }
+ const turnOf=v=>Math.atan2(-v.x,-v.z);
+ // Where the hand's own forearm axis points, seen from him.
+ const along=()=>new T.Vector3(0,1,0).applyQuaternion(gripQ).applyQuaternion(rootQw.clone().invert());
+ function sideGrip(obj,weight,blendFit){
+  if(!weight||!activeArms||!palms[1])return;
+  const arm=activeArms.sides.R,raise=obj===glass?now.raise*(now.stopping?1-ease((now.stow??0)/STOW):1):0;
+  const tilt=.55*ease((raise-.6)/.4);
+  if(obj===glass){obj.position.set(...now.glass.slice(0,3));obj.quaternion.identity();}
+  // Solve, look where the forearm points, turn the hand to match and solve again.
+  root.getWorldQuaternion(rootQw);
+  const start=[arm.arm,arm.fore,arm.palm].map(b=>b.quaternion.clone());
+  const back=rootQw.clone().invert(),trim=new T.Vector3(),rim=new T.Vector3();
+  wristFor(obj,0,0,0);
+  let turn=-turnOf(along());
+  for(let i=0;i<8;i++){
+   [arm.arm,arm.fore,arm.palm].forEach((b,n)=>b.quaternion.copy(start[n]));
+   wristFor(obj,turn,tilt,raise);
+   // Come in from beside it with the hand open, not through it.
+   wristAt.addScaledVector(heading.set(0,1,-.3).applyQuaternion(rootQw).normalize(),(obj===glass?11:10)*(1-ease((state.strength[1]-.6)/.22))*(1-raise)).add(trim);
+   // Lifting it to his lips the elbow comes a little forward, which keeps the wrist straight.
+   const pole=(obj===glass?new T.Vector3(.75,-1,.15).lerp(new T.Vector3(.9,-.8,-.5),ease(raise*2))
+    :new T.Vector3(1,-.6,-.1)).applyQuaternion(rootQw);
+   activeArms.reachTo(wristAt,'R',{hand:gripQ,weight,bend:pole,bendWeight:1,localSolve:true,
+    wristLimits:{flexion:74,extension:74,side:29.8}});
+   if(i===7)break;
+   arm.fore.updateWorldMatrix(true,false);arm.palm.updateWorldMatrix(true,false);
+   if(i<5){
+    heading.setFromMatrixPosition(arm.palm.matrixWorld).sub(elbowAt.setFromMatrixPosition(arm.fore.matrixWorld))
+     .applyQuaternion(back);
+    turn+=turnOf(heading)-turnOf(along());
+   }else if(raise&&head){
+    // The wrist limit may roll the hand a little; move the wrist so the rim still meets the lip.
+    rim.copy(gripAt).multiplyScalar(palms[1].getWorldScale(gripScale).x)
+     .applyQuaternion(arm.palm.getWorldQuaternion(new T.Quaternion()))
+     .add(elbowAt.setFromMatrixPosition(arm.palm.matrixWorld)).add(heading.copy(RIM).applyQuaternion(uprightQ));
+    trim.addScaledVector(head.localToWorld(heading.set(0,-.0257,.254)).sub(rim),raise*raise);
+   }
+  }
+  // Carried, the thing goes with the hand; in the beaker or at rest it stays where it is.
+  const carried=obj===glass?ease(raise*60):
+   ease(Math.hypot(now.blender[0]-H0[0],now.blender[1]-H0[1],now.blender[2]-H0[2])/1.5)*(1-blendFit);
+  const k=carried*ease((weight-.9)/.1)*letGo();
+  if(!k)return;
+  palms[1].updateWorldMatrix(true,false);base.updateWorldMatrix(true,false);
+  if(obj===glass){
+   const world=gripAt.clone().multiplyScalar(palms[1].getWorldScale(gripScale).x)
+    .applyQuaternion(palms[1].getWorldQuaternion(new T.Quaternion())).add(palms[1].getWorldPosition(new T.Vector3()));
+   obj.position.lerp(base.worldToLocal(world),k);
+   obj.quaternion.slerp(base.getWorldQuaternion(new T.Quaternion()).invert().multiply(uprightQ),k);
+  }else{
+   am.copy(base.matrixWorld).invert().multiply(palms[1].matrixWorld).multiply(attachments.get(obj).m);
+   am.decompose(ap,aq,as);
+   obj.position.lerp(ap,k);obj.quaternion.slerp(aq,k);
+  }
+ }
  function followPalms(){
   for(const [obj,f] of attachments){
-   const side=state.held.indexOf(obj);if(side<0||!palms[side])continue;
+   const side=state.held.indexOf(obj);if(obj!==beaker||side<0||!palms[side])continue;
    const k=ease((state.strength[side]-.85)/.15)*letGo();
    palms[side].updateWorldMatrix(true,false);base.updateWorldMatrix(true,false);
    am.copy(base.matrixWorld).invert().multiply(palms[side].matrixWorld).multiply(f.m);
@@ -127,7 +218,6 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
   const beakerFit=span(now.t,.7,51.2,1.4);
   beaker.position.lerp(beakerPlanPos,beakerFit);
   beaker.quaternion.slerp(beakerAimQ,beakerFit);
-  glass.quaternion.slerp(glassAimQ,span(now.t,45.5,51,1.4));
   const blendFit=span(now.t,22.7,30.4,.5)*(now.stopping?1-ease((now.stow??0)/STOW):1);
   if(blendFit>0){
    const pos=new T.Vector3(.035*Math.cos(now.t*4),30.6,.035*Math.sin(now.t*4))
@@ -135,33 +225,22 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    blender.position.lerp(pos,blendFit);
    blender.quaternion.slerp(beaker.quaternion,blendFit);
   }
-  if(head){
-   const sipFit=ease((now.t-45.8)/1.6)*ease((50.6-now.t)/1)*(now.stopping?0:1);
-   if(sipFit){
-    const lip=head.localToWorld(new T.Vector3(0,-.0257,.254));
-    const rim=base.worldToLocal(lip).sub(new T.Vector3(0,10,3.1).applyQuaternion(glass.quaternion));
-    glass.position.lerp(rim,sipFit);
-   }
-  }
   // Solve the hands to the final constrained props, so the visible grip
   // stays registered while the bell and rim retain their required poses.
   for(const [obj,f] of attachments){
    const side=state.held.indexOf(obj),k=state.strength[side];
    if(side<0||!palms[side]||!k)continue;
-   const fit=obj===blender?blendFit:
-    obj===beaker?beakerFit:span(now.t,45.5,51,1.4);
+   if(obj!==beaker)continue;
+   const fit=beakerFit;
    if(!fit)continue;
    obj.updateWorldMatrix(true,false);
    am.copy(obj.matrixWorld).multiply(f.inv).decompose(ap,aq,as);
    const w=ease((k-.85)/.15);
    const arm=activeArms.sides[side?'R':'L'];
    const torso=root.getObjectByName('Torso');
-   const pole=obj===beaker
-    ?new T.Vector3(6,-1.2,.2).applyQuaternion(torso.getWorldQuaternion(new T.Quaternion()))
-      .lerp(new T.Vector3(-6,-2,0).applyQuaternion(root.getWorldQuaternion(new T.Quaternion())),span(now.t,18,39,2))
-    :obj===glass?new T.Vector3(1,-.85,-1.3).applyQuaternion(root.getWorldQuaternion(new T.Quaternion()))
-    :arm.fore.getWorldPosition(new T.Vector3()).sub(arm.arm.getWorldPosition(new T.Vector3())).normalize();
-   activeArms.reachTo(ap,side?'R':'L',{hand:aq,weight:w,bend:pole,bendWeight:1,shoulderFollow:false,localSolve:true,
+   const pole=new T.Vector3(6,-1.2,.2).applyQuaternion(torso.getWorldQuaternion(new T.Quaternion()))
+      .lerp(new T.Vector3(-6,-2,0).applyQuaternion(root.getWorldQuaternion(new T.Quaternion())),span(now.t,18,46,2));
+   activeArms.reachTo(ap,side?'R':'L',{hand:aq,weight:w,bend:pole,bendWeight:1,localSolve:true,
     wristLimits:side===0?{fixedGrip:true,flexion:42,extension:42,side:23,swivel:.15}:null});
   }
  }
@@ -180,27 +259,19 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
  });
  const invContact=new T.Matrix4(),cp=new T.Vector3(),normal=new T.Vector3(),bestN=new T.Vector3();
  const force=new T.Vector3(),torque=new T.Vector3(),cross=new T.Vector3(),turn=new T.Quaternion();
- const beakerAimQ=new T.Quaternion(),glassAimQ=new T.Quaternion();
+ const beakerAimQ=new T.Quaternion();
  root.userData.juicePost=life=>{
   if(life?.id!=='juice'||!state)return;
   // The final IK fit can move the palm after the vessel constraint.
-  // Register a closed right grip to the drawn palm before contact checks.
-  for(const obj of [blender,glass]){
-   if(state.held[1]!==obj||state.strength[1]<.99999||!palms[1])continue;
-   palms[1].updateWorldMatrix(true,false);base.updateWorldMatrix(true,false);
-   am.copy(base.matrixWorld).invert().multiply(palms[1].matrixWorld).multiply(attachments.get(obj).m);
-   am.decompose(ap,aq,as);
-   obj.position.lerp(ap,letGo());obj.quaternion.slerp(aq,letGo());
-  }
   // Most frames have closed grips. Only transit frames need skin collision.
   if(state.strength.some(k=>k>0&&k<.99999))root.updateMatrixWorld(true);
   for(const [obj] of attachments){
+   if(obj===glass)continue;
    const side=state.held.indexOf(obj),k=state.strength[side];
    // During a stop the props already follow the continuous return path.
    // A per-frame collision correction can jump between opposite surfaces.
    if(side<0||!(k>0&&k<.99999)||life.stow!=null)continue;
-   const shapes=obj===beaker?[[0,16.5,3.6]]:obj===glass?[[0,10,3.1]]:
-    [[-7.25,7.25,2.35],[-20,-8,1.75],[-24.8,-19.8,3.25]];
+   const shapes=obj===beaker?[[0,16.5,3.6]]:[[-7.25,7.25,2.35],[-20,-8,1.75],[-24.8,-19.8,3.25]];
    // Skin each hand once per frame. Solver iterations reuse these world
    // vertices instead of repeating skinning and matrix traversal.
    if(!cachedHands[side].length)continue;
@@ -251,9 +322,6 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
     arms.turn(arms.sides[i?'R':'L'].fingers[j][0],q.setFromAxisAngle(axis,angles[j]),state.strength[i]);
   };
  }
- const sipHand=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().set(
-   0,0,1,0,-1,0,0,0,0,-1,0,0,0,0,0,1));
- sipHand.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),.4));
  for(const g of grips){g.frame.weight=1;g.frame.close=1;}
  let now=null, state=null, activeArms=null,priorAim=null,priorTime=null;
  const knifeHome=[-77,3,22,0];
@@ -312,24 +380,9 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    if(k>0&&k<1)knifePose[1]+=4*Math.sin(Math.PI*k);
   }
   place(knife,knifePose);
-  const sipTilt=p.glass[3],rootTilt=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),sipTilt);
-  const rootQ=root.getWorldQuaternion(new T.Quaternion());
-  const baseQ=rootQ.clone().multiply(new T.Quaternion().setFromAxisAngle(axis,(pose.yaw||0)-(pose.anchor.angle||0)));
-  const glassQ=rootQ.clone().multiply(rootTilt);
-  if(head){
-   const lip=head.localToWorld(new T.Vector3(0,-.0257,.254));
-   const offset=new T.Vector3(0,10,3.1).applyQuaternion(glassQ);
-   const goal=lip.sub(offset);
-   const a=pose.anchor.angle||0,dx=goal.x-pose.anchor.x+(pose.sceneOrigin?.x||0),dz=goal.z-pose.anchor.y+(pose.sceneOrigin?.z||0);
-   const mouth=[dx*Math.cos(a)+dz*Math.sin(a),goal.y-pose.height,-dx*Math.sin(a)+dz*Math.cos(a)];
-   const lift=ease((p.t-44)/2.8)*ease((51.4-p.t)/1.5)*(pose.stow==null?1:1-ease(pose.stow/STOW));
-   for(let i=0;i<3;i++)p.glass[i]+=(mouth[i]-p.glass[i])*lift;
-  }
-
   for(const [obj,key] of [[beaker,'beaker'],[blender,'blender'],[fruit,'fruit'],[milk,'milk'],[glass,'glass']])place(obj,p[key]);
   beakerPlanPos.copy(beaker.position);
-  glass.quaternion.copy(baseQ).invert().multiply(glassQ);
-  beakerAimQ.copy(beaker.quaternion);glassAimQ.copy(glass.quaternion);
+  beakerAimQ.copy(beaker.quaternion);
   const a=pose.anchor.angle||0,c=Math.cos(a),s=Math.sin(a),y=pose.yaw,cy=Math.cos(y),sy=Math.sin(y);
   // Where he stands now, side-step included.
   const step=juiceStep(pose),standX=pose.end.x+step*c,standY=pose.end.y+step*s;
@@ -345,14 +398,14 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    return aim.map((v,i)=>v+arc[i]-dest[i]);
   }
   // The free left arm hangs by his side.
-  const hang=juiceAway(t),idle=[mix([-23,8,87],[-27,5,77],hang),[23,8,87]];
+  const hang=juiceAway(t),idle=[mix([-23,8,87],[-25,3,74],hang),[23,8,87]];
   // Each hand visits only objects it can reach. Between visits the wrist travels
   // in an arc above the worktop.
   const visits=[
    // The left hand leaves the beaker on the worktop while he is away at the sink.
-   [[5.2,31.8,beaker,[3,7,0]],[35.6,51.2,beaker,[3,7,0]]],
+   [[5.2,31.8,beaker,[3,7,0]],[37,47.5,beaker,[3,7,0]]],
    [[.05,6.2,fruit,[0,1,0]],[6.2,9.3,knife,[0,0,0]],[9.3,14.5,fruit,[0,1,0]],[14,19.2,milk,[0,7,0]],[18,40.2,blender,[0,0,0]],
-    [39.8,52,glass,[2.8,5,0]]]
+    [42.2,52,glass,[2.8,5,0]]]
   ];
   const handQ=[],strength=[],held=[];
   for(let side=0;side<2;side++){
@@ -363,14 +416,12 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
      obj===knife?span(t,start,end,1.55):obj===milk?ease((t-start)/1.6)*ease((end-t)/1.1):obj===blender?ease((t-start)/1.8)*ease((end-t)/1.1):
      obj===fruit&&start<1?ease((t-start)/1.5)*ease((end-t)/1.1):span(t,start,end,Math.min(1.1,(end-start)/3));
     if(!k)continue;
-    if(obj===glass){
-     const dest=toAim(glass.position);
-     const wristOffset=new T.Vector3(-7,-5,0).applyQuaternion(rootTilt).negate();
-     dest[0]+=wristOffset.x;dest[1]-=wristOffset.z;dest[2]+=wristOffset.y;
-      aim=mix(aim,dest,k);aim[2]+=10*4*k*(1-k);
-     strengthK=k;orient=glassQ.clone().multiply(sipHand);held[side]=obj;
-     const [local,rotation]=fittedTarget(obj);
-     aim=fitAim(obj,local,k,aim);orient.slerp(rotation,k);
+    if(obj===glass||obj===blender){
+     // Aim the first solve where sideGrip will put the wrist, so it has little left to do.
+     wristFor(obj,0,0,0);
+     const local=base.worldToLocal(wristFor(obj,-turnOf(along()),0,obj===glass?p.raise:0).clone());
+     aim=mix(aim,toAim(local),k);aim[2]+=8*4*k*(1-k);
+     strengthK=k;orient=gripQ.clone();held[side]=obj;
      continue;
     }
     const radius=obj===beaker?3.6:obj===blender?2.35:obj===fruit?7:obj===milk?3.3:obj===glass?3.1:1;
@@ -455,34 +506,13 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
   }
   // The bell follows the corrected beaker frame during blending.
   const blendFit=now&&span(now.t,22.7,30.4,.5)*(now.stopping?1-ease((now.stow??0)/STOW):1);
-  if(blendFit&&state.held[1]===blender){
+  if(blendFit){
    const pos=new T.Vector3(.035*Math.cos(now.t*4),30.6,.035*Math.sin(now.t*4))
     .applyQuaternion(beaker.quaternion).add(beaker.position);
    blender.position.lerp(pos,blendFit);blender.quaternion.slerp(beaker.quaternion,blendFit);
-   blender.updateWorldMatrix(true,false);
-   am.copy(blender.matrixWorld).multiply(attachments.get(blender).inv).decompose(ap,aq,as);
-   activeArms.reachTo(ap,'R',{hand:aq,weight:ease((state.strength[1]-.85)/.15),
-    bend:new T.Vector3(1,-.5,-2.5).applyQuaternion(root.getWorldQuaternion(new T.Quaternion())),
-    bendWeight:1,shoulderFollow:false,localSolve:true});
   }
-  // Keep the glass just below the moving lip while the wrist pronates.
-  const pourFit=now&&span(now.t,40.3,46.2,1.1)*(now.stopping?1-ease((now.stow??0)/STOW):1);
-  if(pourFit&&state.held[1]===glass){
-   const lip=new T.Vector3(0,16,0).applyQuaternion(beaker.quaternion).add(beaker.position);
-   glass.position.lerp(lip.add(new T.Vector3(0,-11.5,-2)),pourFit);
-   glass.updateWorldMatrix(true,false);
-   am.copy(glass.matrixWorld).multiply(attachments.get(glass).inv).decompose(ap,aq,as);
-   // Stopped mid-pour, this second solve fades out with the stow and does not drop out at its end.
-   activeArms.reachTo(ap,'R',{hand:aq,weight:ease((state.strength[1]-.85)/.15)*(now.stopping?1-ease((now.stow??0)/STOW):1),
-    bend:new T.Vector3(1,-.85,-1.3).applyQuaternion(root.getWorldQuaternion(new T.Quaternion())),
-    bendWeight:1,shoulderFollow:false,localSolve:true});
-   const k=pourFit*ease((state.strength[1]-.98)/.02);
-   if(k&&palms[1]){
-    palms[1].updateWorldMatrix(true,false);base.updateWorldMatrix(true,false);
-    am.copy(base.matrixWorld).invert().multiply(palms[1].matrixWorld).multiply(attachments.get(glass).m);
-    am.decompose(ap,aq,as);glass.position.lerp(ap,k);glass.quaternion.slerp(aq,k);
-   }
-  }
+  const obj=state?.held[1];
+  if(obj===blender||obj===glass)sideGrip(obj,ease(state.strength[1]/.4),blendFit);
  };
  // Rotate the elbow around the shoulder–wrist axis toward its previous position.
  update.limitElbow=(S,E,axis,previous,angle,cap,moved)=>{
@@ -513,11 +543,13 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
  const grip=side=>{
   const g=grips[side],k=state?.strength[side]||0;
   root.getWorldQuaternion(g.frame.hands[side]).multiply(g.hand);
-  if(state?.held[side]===glass){
-   root.getWorldQuaternion(sip.hands[side]).multiply(grips[side].hand).slerp(state.handQ[side],k);sip.weight=k;sip.close=k;sip.curl=2.44;return sip;
+  if(side&&state?.held[side]===glass){
+   palms[side]?.getWorldQuaternion(sip.hands[side]);sip.weight=k;sip.close=ease((k-.6)/.4);sip.curl=2.44;return sip;
   }
-  if(state?.handQ[side])g.frame.hands[side].slerp(state.handQ[side],k);
-  g.frame.weight=k;g.frame.close=k;g.frame.curl=state?.held[side]===beaker?2.1:state?.held[side]===blender?2.2:2.5;return g.frame;
+  // The bell's grip is closed on the hand as drawn.
+  if(side&&state?.held[side]===blender&&palms[side])g.frame.hands[side].slerp(palms[side].getWorldQuaternion(new T.Quaternion()),k);
+  else if(state?.handQ[side])g.frame.hands[side].slerp(state.handQ[side],k);
+  g.frame.weight=k;g.frame.close=side&&state?.held[side]===blender?ease((k-.4)/.35):k;g.frame.curl=state?.held[side]===beaker?2.1:state?.held[side]===blender?2.2:2.5;return g.frame;
  };
  update.panGrip=()=>grip(0);update.spatulaGrip=()=>grip(1);
  return update;

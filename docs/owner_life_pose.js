@@ -279,8 +279,10 @@ export function lifeRig(T,root,arms,model){
       -weight*(.23*pulse(t,12.2,16.7,.9)+.22*pulse(t,11.2,13.2,.4)+.22*pulse(t,.5,4.7,.9)+.34*pulse(t,33.1,42.8,.8)+.2*pulse(t,16.6,19.8,.9))));
     const juiceWork=id==='juice'?1-(pose.stow==null?0:Math.min(1,pose.stow/STOW)**2*(3-2*Math.min(1,pose.stow/STOW))):1;
     if(id==='juice'&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),
-      -weight*juiceWork*(.22-.14*pulse(t,17.5,47,1.5)+.10*pulse(t,17.5,39.5,1.5))));
-    if(id==='juice'&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(0,1,0).applyQuaternion(root.quaternion),weight*juiceWork*(.23*pulse(t,19,32,2)+.23*pulse(t,38,48,1.5))));
+      -weight*juiceWork*(.22-.14*pulse(t,17.5,47,1.5)+.10*pulse(t,17.5,39.5,1.5)
+        // The hook is at the back of the worktop: he leans to it to take the bell down and to hang it up.
+        +.10*pulse(t,18.6,21.8,.8)+.17*pulse(t,36.6,41,1.2))));
+    if(id==='juice'&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(0,1,0).applyQuaternion(root.quaternion),weight*juiceWork*(.23*pulse(t,19,32,2)+.23*pulse(t,38,48,1.5)+.23*pulse(t,49.9,52.8,1))));
     const low0=id==='serve'?serveLow({...pose,fromKitchen:true}):0;
     if(low0&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-.95*low0*weight));
     // Meet the rising cup halfway, before solving the rim from the lip.
@@ -463,7 +465,7 @@ export function lifeRig(T,root,arms,model){
       if(id==='juice'){
         const torso=root.getObjectByName('Torso');
         // With nothing in it the left elbow points back, not out.
-        if(!i)counterPole.set(1+5*juiceWork,-1-.2*juiceWork,1.2-juiceWork).lerp(new T.Vector3(1.2,-.4,-.6),juiceAway(t)).applyQuaternion(torso.getWorldQuaternion(new T.Quaternion()));
+        if(!i)counterPole.set(1+5*juiceWork,-1-.2*juiceWork,1.2-juiceWork).lerp(new T.Vector3(.6,-.7,-.7),juiceAway(t)).applyQuaternion(torso.getWorldQuaternion(new T.Quaternion()));
         else counterPole.set(1,-.85,-.35).applyQuaternion(root.getWorldQuaternion(new T.Quaternion()));
       }
       if(id==='juice'){
@@ -473,10 +475,12 @@ export function lifeRig(T,root,arms,model){
         const ray=arm.getWorldPosition(new T.Vector3()).sub(origin);
         const pourReach=i?pulse(t,44.5,46.8,.5):0;
         const releaseReach=i?pulse(t,38.5,40.5,.6):0;
-        const outward=new T.Vector3(i?1+.4*pourReach:-1.08-.2*pulse(t,0,6,1),-.15,.45+.3*pourReach-.3*pulse(t,17.5,21.5,.7)-.2*releaseReach-(i?1.2*pulse(t,38,48,1.5):0)).applyQuaternion(root.quaternion).normalize();
+        // The right shoulder goes with the hand to the hook at the back of the worktop.
+        const hook=i?Math.max(pulse(t,18.4,21.8,.7),pulse(t,37,40.6,1)):0;
+        const outward=new T.Vector3(i?1+.4*pourReach:-1.08-.2*pulse(t,0,6,1),-.15,.45+.3*pourReach-.3*pulse(t,17.5,21.5,.7)-.2*releaseReach-(i?1.2*pulse(t,38,48,1.5)+.9*hook:0)).applyQuaternion(root.quaternion).normalize();
         const follow=new T.Quaternion().setFromUnitVectors(ray.normalize(),outward);
         const turn=2*Math.acos(Math.min(1,Math.abs(follow.w)));
-        arms.turn(shoulder,follow,weight*juiceWork*pulse(t,1.6,49.4,.8)*(i?1:1-juiceAway(t))*Math.min(1,(.8+.2*pourReach)/Math.max(.001,turn)));
+        arms.turn(shoulder,follow,weight*juiceWork*pulse(t,1.6,i?52.6:49.4,.8)*(i?1:1-juiceAway(t))*Math.min(1,(.8+.2*pourReach+.3*hook)/Math.max(.001,turn)));
       }
       arms.reachTo(target,side,{bend:id==='brush'&&i?brushPole:counterPole,bendWeight:id==='brush'&&i?weight:brewing?weight:0,wind:id==='eat'&&side==='L',hand:holding?support.hand:tool?tool.hands[i]:free&&!i?null:palms?.hands[i],palmWeight:tool?((id==='brew'||id==='juice')?(t<.625?Math.min(1,8*weight):weight*weight*weight):tool.weight):cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)||id==='serve'?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?(i?0:-.55*(t<.625?weight*weight:2*weight-1)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
       if((brewing&&id!=='juice')||id==='bowls')(guard??=armGuard(T,root,arms))(side,pose,update?.limitElbow);

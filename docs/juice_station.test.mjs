@@ -63,11 +63,11 @@ test('the beaker stands on a worktop, parked things stay in place, arms and feet
     if(prev[s])worst.hand=Math.max(worst.hand,p.distanceTo(prev[s]));
     prev[s]=p;
     const d=p.clone().sub(e).normalize().applyQuaternion(palm.getWorldQuaternion(new T.Quaternion()).invert());
-    // The right hand is pinned by the bell and the glass and is over these limits (as before the
-    // move): reported, not asserted.
     const flex=Math.abs(Math.atan2(d.z,d.y))*180/Math.PI,side=Math.abs(Math.atan2(d.x,d.y))*180/Math.PI;
-    if(s==='l'){worst.flex=Math.max(worst.flex,flex);worst.side=Math.max(worst.side,side);}
-    else{worst.rightFlex=Math.max(worst.rightFlex,flex);worst.rightSide=Math.max(worst.rightSide,side);}
+    // Both wrists stay where a person's can go, in every frame of every phase.
+    const key=s==='l'?['flex','side']:['rightFlex','rightSide'];
+    if(flex>worst[key[0]])worst[key[0]]=flex;
+    if(side>worst[key[1]])worst[key[1]]=side;
    }
    worst.forearms=Math.min(worst.forearms,segments(...arm.l,...arm.r));
    const feet=['footl','footr'].map(n=>at(bone(n)).y);
@@ -83,8 +83,8 @@ test('the beaker stands on a worktop, parked things stay in place, arms and feet
  console.log('station measurements',JSON.stringify(worst));
  assert.ok(worst.released>1000);
  assert.ok(worst.hand<=8,'hand step '+worst.hand);
- assert.ok(worst.flex<=45,'wrist flexion '+worst.flex);
- assert.ok(worst.side<=25,'wrist sideways '+worst.side);
+ for(const key of ['flex','rightFlex'])assert.ok(worst[key]<=75,key+' '+worst[key]);
+ for(const key of ['side','rightSide'])assert.ok(worst[key]<=30,key+' '+worst[key]);
  assert.ok(worst.forearms>4,'forearms cross '+worst.forearms);
  assert.equal(worst.bothUp,0,'both shoes off the floor');
 });

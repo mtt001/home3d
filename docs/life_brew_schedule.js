@@ -46,16 +46,18 @@ export const STOW = 1.5;
 export const JUICE_STEP = 44;
 // And a small step towards the hob, so the fruit and milk are not poured across his body.
 export const JUICE_BACK = -12;
+// And to pour he stands square to the glass, so neither arm has to cross him.
+export const JUICE_POUR = 14;
 // While he is at the sink, or not yet at the beaker, the left arm has nothing to hold.
 export function juiceAway(t) {
   const ease = x => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
-  return Math.max(ease((6.2 - t) / 1.4), ease((t - 30.4) / 1.4) * ease((37 - t) / 1.4));
+  return Math.max(ease((6.2 - t) / 1.4), ease((t - 30.4) / 1.4) * ease((38.4 - t) / 1.5), ease((t - 45.8) / 1.6));
 }
 export function juiceStep(life) {
   if (life?.id !== 'juice') return 0;
   const ease = x => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
   const there = (from, to) => ease((life.t - from) / 1.4) * ease((to - life.t) / 1.4);
-  return (JUICE_STEP * Math.max(there(1.9, 6.2), there(30.4, 37.4)) - JUICE_BACK * there(7, 20.4)) *
+  return (JUICE_STEP * Math.max(there(1.9, 6.2), there(30.4, 37.4), there(35.8, 40.4) * 14 / JUICE_STEP) - JUICE_BACK * there(7, 21.6) - JUICE_POUR * ease((life.t - 39.2) / 1.4) * ease((52 - life.t) / .9)) *
     (life.stow == null ? 1 : 1 - ease(life.stow / STOW));
 }
 // The dogs' meal at the counter (s).
