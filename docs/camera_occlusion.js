@@ -1,5 +1,5 @@
 import {nearShare} from './fpv_workout_view.js';
-import {createVeil} from './camera_veil.js';
+import {createVeil,usedSurface} from './camera_veil.js';
 // petShot and orbitShot keep absolute plan centimetres in X/Z. Their Y
 // is height above the floor, whereas wallFraction expects plan X/Y.
 export function createPetClip(clip){
@@ -56,7 +56,7 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
       // tint at one metre. The nearest hit wins across body and hand rays.
       function mark(o,d) {
         // What he is using stays solid.
-        if (using) for (let p=o;p;p=p.parent) if (p.userData?.id===using) return;
+        if (usedSurface(o,using)) return;
         const u=Math.max(0,Math.min(1,(d-32)/68));
         const opacity=demonstrating ? .035+.215*u*u*(3-2*u) : instant ? .16 : .25;
         const limit=film&&o.userData.h!==undefined ? CLEAR : opacity;   // a wall across the picture leaves no grey
@@ -106,10 +106,10 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
           });
         }
       }
-      if (lens) for (const mesh of lens()) if (visible(mesh))
+      if (lens) for (const mesh of lens()) if (visible(mesh)&&!usedSurface(mesh,using))
         blocked.set(mesh,film&&(mesh.userData.h!==undefined||film.broad?.has(mesh))?CLEAR:.08);
     }
-    for (const [mesh,entry] of faded) if (mesh.material!==entry.temp) release(mesh,entry);
+    for (const [mesh,entry] of faded) if (mesh.material!==entry.temp||usedSurface(mesh,using)) release(mesh,entry);
     for (const [mesh,limit] of blocked) {
       if (faded.has(mesh)) continue;
       const original=mesh.material, pairs=[];
@@ -268,7 +268,7 @@ export function createPartitions(M,cx=0,cy=0) {
     if (o.type==='slide') add(o,0,o.top,o.style==='glass'?(o.x0+o.x1)/2:o.x1);
   }
   // How many stand between the eye (scene coordinates) and his chest or head at x, z.
-  return (ex,eh,ez,x,z)=>{
+  const partitions=(ex,eh,ez,x,z)=>{
     const ax=ex+cx, ay=ez+cy, rx=x-ex, ry=z-ez;
     let low=0, high=0;
     for (const s of slabs) {
@@ -282,6 +282,20 @@ export function createPartitions(M,cx=0,cy=0) {
     }
     return Math.max(low,high);
   };
+  // A lens can start inside a slab. A ray from that point crosses no
+  // centreline, so the crossing count alone cannot detect the wall.
+  partitions.contains=(x,y,z)=>{
+    x+=cx;z+=cy;
+    for(const s of slabs){
+      if(y<s.low||y>s.high)continue;
+      const d=s.dx*s.dx+s.dy*s.dy;
+      if(!d)continue;
+      const t=Math.max(0,Math.min(1,((x-s.x)*s.dx+(z-s.y)*s.dy)/d));
+      if(Math.hypot(x-s.x-t*s.dx,z-s.y-t*s.dy)<=s.end*Math.sqrt(d))return true;
+    }
+    return false;
+  };
+  return partitions;
 }
 
 const NEARBY=[0,20,-20,40,-40], ROUND=[...NEARBY,70,-70,100,-100,135,-135,180];

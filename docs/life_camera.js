@@ -11,6 +11,7 @@ const AHEAD=45, FAR=240, HIGH=165, CHEST=110;
 const DEG=180/Math.PI;
 // Lens directions tried, in degrees off the way he faces; three-quarter front first.
 const SIDES=[45,-45,60,-60,30,-30,75,-75,0,100,-100,130,-130,180];
+const WORK_SIDES=[65,-65,80,-80,90,-90],WORK_HEIGHTS=[145,170,190];
 const WALK=[55,-55,90,-90,140,-140];     // walking: leading him if there is room, else from his shoulder
 const UNDER=-.76;                        // the menu covers the foot of the picture: nothing that matters lower
 const SWING=110*Math.PI/180, REACH=380;  // a bigger change of place is a cut
@@ -47,7 +48,9 @@ export function counterShot(pose,cx=0,cy=0){
 export function mealShot(pose,cx=0,cy=0){
   const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
   const at=(right,ahead,y)=>({x:pose.end.x+right*c+ahead*s-cx,y,z:pose.end.y+right*s-ahead*c-cy});
-  return {eye:at(-43,46,126),aim:at(0,30,27),urgent:true};
+  // Keep the standing owner above both bowls in the same picture. A lens
+  // near the floor framed the dogs but cropped his face and chest.
+  return {eye:at(-100,150,165),aim:at(0,28,82),urgent:true};
 }
 
 /** What has to be in the picture with him: at a meal the two bowls, and the dogs' heads near him.
@@ -118,7 +121,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
   const cx=axis(),cz=axis(),az=axis(),rad=axis(),high=axis(),ax=axis(),ay=axis(),az2=axis();
   const goal={x:0,z:0,turn:0,rad:FAR,high:HIGH,ax:0,ay:CHEST,az:0};
   const held={x:0,z:0}, way={x:0,z:0}, composed={x:0,z:0,key:null,head:160,aspect:0};
-  let on=false,since=0,check=0,hidden=0,lost=0,missing=0,wait=null,solid=null,following=false,jump=false,none=false,theirs=null,tall=.74,wide=.98,others=null,hung=[];
+  let on=false,since=0,check=0,hidden=0,lost=0,missing=0,barrier=0,coveredWork=0,wait=null,solid=null,following=false,jump=false,none=false,theirs=null,tall=.74,wide=.98,others=null,hung=[];
 
   // Furniture or wall on the line from `eye` to a point of his body? What he touches does not count.
   function covered(eye,x,y,z,touch=25,list=solid){
@@ -182,12 +185,18 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     const dx=eye.x-x,dz=eye.z-z,flat=Math.hypot(dx,dz)||1;
     const off=Math.acos(Math.max(-1,Math.min(1,(dx*fx+dz*fz)/flat)))*DEG;
     let c=off<25?(25-off)*1.5:off<=70?0:off<=90?(off-70)*4:160+(off-90)*3;
+    // At a work surface the back of his body hides the hands even if every
+    // object in the room is clear of the lens.
+    if(now.surface&&off>75)c+=(off-75)*14;
     // Faded walls are no obstacle; furniture that stays solid is.
     const walls=between(eye.x,eye.y,eye.z,x,z),each=walls?35:110;
-    c+=walls>1?90:walls*20;
+    // Even one solid partition can fill the whole picture. Prefer a clear
+    // lens on the same side of the wall over a prettier angle beyond it.
+    c+=walls*500;
+    if(between.contains?.(eye.x,eye.y,eye.z))c+=2400;
     const brush=!!now.key?.startsWith('brush'),work=now.work??(brush?head-22:head<160?75:100), hx=x+fx*32, hz=z+fz*32;
-    if(covered(eye,x,head-12,z))c+=each*1.5;
-    if(covered(eye,x,head*.65,z))c+=each;
+    if(covered(eye,x,head-12,z,now.surface?5:25))c+=each*1.5;
+    if(covered(eye,x,head*.65,z,now.surface?5:25))c+=each;
     if(covered(eye,hx,work,hz,5))c+=each*.7;
     if(off>105)c+=60;                                    // his own back hides his hands
     // Washing across his face spoils a shot more than anything that only has to fade.
@@ -236,11 +245,21 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     trial.x=x+Math.sin(a)*FAR*k;trial.y=HIGH;trial.z=z+Math.cos(a)*FAR*k;
     return trial;
   }
+  // Check the whole route. A concave balcony can have two indoor endpoints
+  // with open street between them.
+  function clearRoute(a,b){
+    const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/12));
+    for(let i=0;i<=n;i++){
+      const t=i/n;
+      if(!inside(a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t))return false;
+    }
+    return !between(a.x,a.y,a.z,b.x,b.z);
+  }
   // The longest boom on side `a` with no wall or door in it.
   function reach(x,z,a){
     for(const k of OUT){
       const eye=around(x,z,a,k);
-      if(!between(eye.x,eye.y,eye.z,x,z))return k;
+      if(inside(eye.x,eye.z)&&!between(eye.x,eye.y,eye.z,x,z))return k;
     }
     return OUT[OUT.length-1];
   }
@@ -286,8 +305,10 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     const {x,z,head,compose}=now;
     let best=null,low=Infinity;
     hung=hanging();
-    if(now.fixed)return {...now.fixed,cost:0,cut:true};
+    if(now.fixed&&inside(now.fixed.eye.x,now.fixed.eye.z)&&!between.contains?.(now.fixed.eye.x,now.fixed.eye.y,now.fixed.eye.z)&&
+      !between(now.fixed.eye.x,now.fixed.eye.y,now.fixed.eye.z,x,z))return {...now.fixed,cost:0,cut:true};
     const offer=(v,extra)=>{
+      if(!inside(v.eye.x,v.eye.z)||between.contains?.(v.eye.x,v.eye.y,v.eye.z))return;
       // The same side of him as before, when there is a choice.
       const side=Math.abs(wrap(Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z)-az.p));
       const c=extra+side*8+score(v.eye,v.aim,now);
@@ -316,6 +337,9 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
         offer(setUp(now,turn/DEG,d*k,h),Math.abs(k-1)*20);
       // A tight room with nothing good from there: come closer.
       if(low>=130&&!brush)for(const turn of SIDES)for(const h of seatedLow?[105,128]:[135,162])offer(setUp(now,turn/DEG,d*.55,h),9);
+      // A close side view can fit between the washer and the opposite wall.
+      if(now.surface)for(const turn of WORK_SIDES)for(const h of WORK_HEIGHTS)
+        offer(setUp(now,turn/DEG,d*.4,h),15);
     }
     if(!best)return null;                               // nothing could be scored: keep the shot there is
     best.cost=low;
@@ -330,7 +354,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
   function go(v,urgent){
     const swing=Math.abs(wrap(Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z)-az.p));
     const far=Math.hypot(v.eye.x-shot.eye.x,v.eye.z-shot.eye.z);
-    const open=swing<=SWING&&far<=REACH&&!between(shot.eye.x,shot.eye.y,shot.eye.z,v.eye.x,v.eye.z);
+    const open=swing<=SWING&&far<=REACH&&clearRoute(shot.eye,v.eye);
     if(!open&&since<MIN_SHOT&&!urgent&&!jump)return false;
     aimFor(v);
     if(!open||jump||v.cut){cut();return 'cut';}
@@ -405,7 +429,13 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
           check=wait?.5:.25;solid=boxes();
           wait=choose(now);none=!wait;
         }
-        const done=wait&&go(wait,lost>.5||wait.urgent);
+        let done;
+        // A work shot must show his hands as soon as he arrives. Cut from
+        // behind him instead of travelling around his back during the task.
+        if(wait&&now.surface&&key!==composed.key&&
+          (shot.eye.x-x)*Math.sin(now.yaw||0)-(shot.eye.z-z)*Math.cos(now.yaw||0)<0){
+          aimFor(wait);cut();done='cut';
+        }else if(wait)done=go(wait,lost>.5||wait.urgent);
         if(done){composed.key=key;composed.x=x;composed.z=z;composed.head=head;composed.aspect=now.aspect;wait=null;following=false;did=done==='cut'&&'cut';}
       }else if(walking||key===null){
         wait=null;composed.key=null;
@@ -446,6 +476,32 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
           }
         }
       }
+      // A held composition can become blocked as he moves to the board.
+      // Recheck the actual lens, including when it lies inside a partition.
+      // Cut across a wall instead of interpolating through it.
+      const wall=key!==null&&!walking&&
+        (between.contains?.(shot.eye.x,shot.eye.y,shot.eye.z)||between(shot.eye.x,shot.eye.y,shot.eye.z,x,z));
+      barrier=wall?barrier+dt:0;
+      if(barrier>.35&&since>=MIN_SHOT){
+        barrier=0;solid=boxes();
+        const v=choose(now);
+        if(v&&score(v.eye,v.aim,now)<score(shot.eye,shot.aim,now)-100){
+          aimFor(v);cut();composed.key=key;composed.x=x;composed.z=z;
+          composed.head=head;composed.aspect=now.aspect;wait=null;did='cut';
+        }
+      }
+      // A working surface cannot be made transparent. If it hides him,
+      // move the camera to a clearer set-up instead.
+      coveredWork=now.surface&&!walking&&key!==null&&
+        (covered(shot.eye,x,head-12,z,5)||covered(shot.eye,x,head*.65,z,5))?coveredWork+dt:0;
+      if(coveredWork>.35){
+        coveredWork=0;solid=boxes();
+        const v=choose(now);
+        if(v&&v.cost<score(shot.eye,shot.aim,now)-80){
+          aimFor(v);cut();composed.key=key;composed.x=x;composed.z=z;
+          composed.head=head;composed.aspect=now.aspect;wait=null;did='cut';
+        }
+      }
       // Gone from the picture: that alone may cut a shot short.
       lost=outside(shot.eye,shot.aim,x,head*.7,z)?lost+dt:0;
       if(lost>1&&did!=='cut'){
@@ -466,6 +522,15 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
         spring(ax,goal.ax,4,dt);spring(ay,goal.ay,4,dt);spring(az2,goal.az,4,dt);
       }
       place();
+      if(!now.steered&&!inside(shot.eye.x,shot.eye.z)){
+        solid=boxes();
+        const safe=choose(now);
+        if(safe){aimFor(safe);cut();did='cut';}
+        else {
+          goal.x=goal.ax=x;goal.z=goal.az=z;goal.rad=0;goal.high=HIGH;
+          goal.ay=CHEST;cut();did='cut';
+        }
+      }
       return did;
     }
   };

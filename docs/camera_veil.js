@@ -3,18 +3,37 @@
 // or cupboard that fills a good part of it from in front.
 import {boxEntry} from './fpv_workout_view.js';
 const COLS=16, ROWS=12;
+// Furniture used by the current job remains solid, including separate boards
+// and the stack. A root can be a group or a batched mesh carrying its id.
+export function workSurfaces(activity){
+  const ids=new Set();
+  if(!activity)return ids;
+  if(activity.itemId)ids.add(activity.itemId);
+  if(activity.id==='takein'||activity.id==='laundry')
+    for(const id of ['陽台-5','陽台-16','陽台-12','house-wash','house-takein','house-laundry'])ids.add(id);
+  if(activity.id==='brew'||activity.fromBrew)
+    for(const id of ['廚房-9','廚房-8','廚房-14'])ids.add(id);
+  return ids;
+}
+export function usedSurface(object,using){
+  if(!using)return false;
+  for(let p=object;p;p=p.parent)
+    if(typeof using==='string' ? p.userData?.id===using :
+      using.has(p.userData?.id)||using.has(p.name))return true;
+  return false;
+}
 export function createVeil({roots,piece,outer=()=>false}){
   const shares=new Map(), held=new Set(), found=[], parts=[], broad=new Set();
   /** `eye`, `chest`: scene cm. Returns the meshes to fade. Filming, `veil.broad` then holds those
    *  of walls and large panels over much of the picture, outer walls among them. */
-  function veil(eye,chest,tan,aspect,filming=false){
+  function veil(eye,chest,tan,aspect,filming=false,using){
     let fx=chest.x-eye.x,fy=chest.y-eye.y,fz=chest.z-eye.z;
     const reach=Math.hypot(fx,fy,fz), limit=reach-45;
     found.length=parts.length=0;shares.clear();broad.clear();
     if(limit<20){held.clear();return found;}
     fx/=reach;fy/=reach;fz/=reach;
     for(const root of roots()){
-      if(!root.visible||root.userData.isDog||!filming&&outer(root))continue;
+      if(!root.visible||root.userData.isDog||usedSurface(root,using)||!filming&&outer(root))continue;
       const e=piece(root);
       e.parts.forEach(part=>{
         if(part.isEmpty()||part.max.y<=20)return;

@@ -21,6 +21,7 @@ import {createCameraHint,whereText} from './camera_hint.js';
 import {command,distance,explain,tvLeg} from './command_feedback.js';
 import {guidePassage,guideAim} from './guide_camera.js';
 import {createAvoidance,createLensGuard,createPetClip,createPartitions} from './camera_occlusion.js';
+import {workSurfaces} from './camera_veil.js';
 import {createOrbit, followPose, orbitButtons, createSightline} from './fpv_orbit.js';
 import { createHomeDogJourney, dogCamera, indoorDepartureTargets } from './home_dog_journey.js';
 import { createNav } from './fpv_nav.js';
@@ -477,6 +478,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         hanging:()=>m.hangingBoxes(THREE,getFurniture?.()||[],scene,cx,cy)});
     }).catch(e=>console.warn('life camera',e));
   }
+  let workId,workItem,workFromBrew,workSet;
   const filmAt={dt:0,x:0,z:0,head:172,walking:false,key:null,compose:null,others:[],eye:null,aim:null,still:false,tan:.74,aspect:1};
   let film=null;   // what the operator composes from this frame: {pose, anchor}
   filmAt.compose=t=>lifeCam.shotOf({direct,frame:Company.frame},film.pose,film.anchor,cameraWalls,formClip,t,cx,cy);
@@ -1677,6 +1679,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         filmAt.dt=Math.min(.1,Math.max(0,dt));
         filmAt.x=avatarPosition.x;filmAt.z=avatarPosition.z;filmAt.head=seated?140:172;
         filmAt.walking=walking;filmAt.yaw=at?.yaw??yaw;
+        filmAt.surface=!!at&&(at.id==='takein'||at.id==='laundry'||at.id==='wash'||at.id==='cook'||
+          at.id==='coffee'||at.id==='brew'||at.id==='bowls'||at.id==='juice');
         const eating=!!at?.fromKitchen&&at.t>11.3;
         filmAt.key=at?at.id+':'+(eating?'eat':at.leg??0):null;
         lifeCam.companions(filmAt.others,at,dogs,cx,cy);
@@ -1771,6 +1775,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const veiled=smartCamera&&!exState.active&&(filming||shot||family.on||chosen||!seated&&(!life.pose||lifeLook>.5));
       // A dog or a room is looked at, not him: clear the way to the aim.
       // Another camera takes this picture (window_lean.js): nothing is in the way of ours.
+      const activity=life.activity;
+      if(activity?.id!==workId||activity?.itemId!==workItem||activity?.fromBrew!==workFromBrew){
+        workId=activity?.id;workItem=activity?.itemId;workFromBrew=activity?.fromBrew;
+        workSet=activity?workSurfaces(activity):null;
+      }
       if(playActor?.ownShot)restoreOcclusion();
       else if(chosen&&chosen.who!=='owner'&&chosen.who!=='family')sightline.update(occlusionMeshes,null,{dt,targets:[lensAim],
         lens:()=>[...lensGuard(),...lensGuard.veil(camera.position,lensAim,Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect)]});
@@ -1781,10 +1790,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         lens:!smartCamera?undefined:exState.active&&view!==standard
           ?()=>[...lensGuard(),...lensGuard.crowding(chest.copy(avatarPosition).setY(90))]
           :veiled?()=>[...lensGuard(),...lensGuard.veil(camera.position,chest.copy(avatarPosition).setY(100),
-            Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect,filming)]:lensGuard,
+            Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect,filming,workSet)]:lensGuard,
         film:filming?{still:!walking&&!route.length&&!steering&&!hold, yaw:filmAt.yaw, head:filmAt.head, broad:lensGuard.veil.broad}:undefined,
         working:!!life.pose,
-        linger:filming?.6:0, using:filming?life.activity?.itemId:undefined,
+        linger:filming?.6:0, using:workSet,
         dogs:smartCamera&&!exState.active?seenDogs:undefined, whole:lensGuard.whole,
         seated, targets, refresh:crossing,dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
