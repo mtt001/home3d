@@ -31,9 +31,9 @@ test('route search expands a bounded number of cells per frame',()=>{
   const space={fetchClear:(x,y,z,g=15)=>!(Math.abs(x)<10+g&&z<70+g&&z>-115-g)};
   const route=createFetchRoute(),eye=p(-90,110,0),goal=p(90,110,0),next=p(0,0,0);
   let moved=false;
-  for(let i=0;i<500;i++){
+  for(let i=0;i<60;i++){
     const routed=route.steer(space,eye,goal,next,dt);
-    assert.ok(route.cells<=12,'cells '+route.cells);
+    assert.ok(route.cells<=120,'cells '+route.cells);
     if(routed&&dist(eye,next)>1)moved=true;
     if(moved)break;
   }
@@ -63,26 +63,25 @@ test('after release the field of view returns at twelve degrees per second',()=>
   for(let i=0;i<100;i++)cam.release(lens,dt);
   assert.equal(lens.fov,73);
 });
-test('household handover holds a safe lens then glides to the clear destination',()=>{
-  const cam=createFetchCamera(),lens={fov:73,updateProjectionMatrix(){}};
-  cam.film(0,{dogs:[]},null,owner,0,0,0,lens,p(0,0,0),p(0,0,0),p(0,0,0));
-  const view={eye:p(100,180,100),aim:p(0,95,0)};
-  cam.tick(dt,view,{eye:p(150,180,100),aim:p(0,95,0)},owner,dogs,tan,4/3);
-  cam.release(lens,dt);
-  const eye=p(200,180,100),aim=p(1,2,3),previous=p(100,180,100),shown=p(0,95,0);
-  const op={fetchSpace(){},fetchClear:()=>false};
-  assert.ok(cam.returnView(op,eye,aim,previous,shown));
-  assert.deepEqual(eye,previous);
-  const goal=p(200,180,100),target=p(1,95,3);
-  op.fetchClear=()=>true;
-  let last=previous,done=false;
-  for(let i=0;i<300;i++){
-    Object.assign(eye,goal);Object.assign(aim,target);
-    if(!cam.returnView(op,eye,aim,last,shown)){done=true;break;}
-    assert.ok(dist(eye,last)<=2.00001,'bounded handover speed');
-    last={...eye};
-  }
-  assert.ok(done,'reaches household view');
+test('after the take the lens glides home only through open air clear of him',()=>{
+  const cam=createFetchCamera(),him=p(0,0,0),open={fetchSpace(){},fetchClear:()=>true};
+  assert.ok(cam.openWay(open,p(200,150,0),p(150,150,150),him),'short and open');
+  assert.ok(!cam.openWay(open,p(120,170,0),p(-120,170,10),him),'past his collar');
+  assert.ok(!cam.openWay(open,p(200,150,0),p(200,150,400),him),'too far for a glide');
+  assert.ok(!cam.openWay({fetchSpace(){},fetchClear:x=>x>180},p(200,150,0),p(150,150,150),him),'a wall on the way');
+});
+test('the end of the take is reported once and never holds the lens',()=>{
+  const cam=createFetchCamera(),lens={fov:73,updateProjectionMatrix(){}},v={eye:p(100,180,100),aim:p(0,95,0)};
+  cam.film(0,{dogs:[]},null,owner,0,0,0,lens,v.aim,v.eye,v.aim);
+  cam.tick(dt,v,{eye:p(150,180,100),aim:p(0,95,0)},owner,dogs,tan,4/3);
+  assert.equal(cam.release(lens,dt),true);
+  assert.equal(cam.release(lens,dt),false);
+  assert.equal(cam.returnView,undefined);
+});
+test('the Christmas tree is a solid for the take',()=>{
+  const op=createOperator({boxes:()=>[],standing:()=>[{min:p(100,0,100),max:p(160,178,160)}],between:Object.assign(()=>0,{slabs:[]}),inside:()=>true});
+  op.fetchSpace();
+  assert.ok(!op.fetchClear(130,150,130)&&!op.fetchClear(170,150,130)&&op.fetchClear(190,150,130));
 });
 test('a rear lens swings around his body to reach the front view',()=>{
   const cam=createFetchCamera(),view={eye:p(-180,170,0),aim:p(0,100,0)};

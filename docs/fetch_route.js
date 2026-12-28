@@ -1,7 +1,7 @@
 // A camera can start across a partition from the owner. Search through the
 // doorway in bounded slices so a new take cannot stall the animation.
 export function createFetchRoute(){
-  const N=90,STEP=18,SIZE=N*N,BUDGET=12;
+  const N=90,STEP=18,SIZE=N*N,BUDGET=120;
   const seen=new Int32Array(SIZE),parent=new Int32Array(SIZE);
   const queue=new Int32Array(SIZE),path=new Int32Array(SIZE);
   let serial=0,count=0,index=0,x0=0,z0=0,nx=0,nz=0,gx=0,gz=0,check=0;
@@ -10,19 +10,20 @@ export function createFetchRoute(){
   function clear(space,a,b,y){
     const dx=b.x-a.x,dz=b.z-a.z,n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/8));
     for(let i=1;i<=n;i++){
-      if(performance.now()>=deadline||!space.fetchClear(a.x+dx*i/n,y,a.z+dz*i/n,20))return false;
+      if(!space.fetchClear(a.x+dx*i/n,y,a.z+dz*i/n,20))return false;
     }
     return true;
   }
   function coord(p,k){p.x=x0+(k%nx)*STEP;p.z=z0+Math.floor(k/nx)*STEP;}
   function begin(eye,goal){
-    count=index=head=tail=0;failed=false;
+    // The way found before stays in use until the new one is ready.
+    head=tail=0;failed=false;
     gx=goal.x;gz=goal.z;
     x0=eye.x-Math.ceil((eye.x-Math.min(eye.x,goal.x)+200)/STEP)*STEP;
     z0=eye.z-Math.ceil((eye.z-Math.min(eye.z,goal.z)+200)/STEP)*STEP;
     nx=Math.ceil((Math.max(eye.x,goal.x)+200-x0)/STEP)+1;
     nz=Math.ceil((Math.max(eye.z,goal.z)+200-z0)/STEP)+1;
-    if(nx>N||nz>N){failed=true;searching=false;return;}
+    if(nx>N||nz>N){failed=true;searching=false;count=index=0;return;}
     start=Math.round((eye.z-z0)/STEP)*nx+Math.round((eye.x-x0)/STEP);
     const mark=++serial;queue[tail++]=start;seen[start]=mark;parent[start]=-1;searching=true;
   }
@@ -31,6 +32,7 @@ export function createFetchRoute(){
     while(head<tail&&cells<BUDGET&&performance.now()<deadline){
       const k=queue[head++];cells++;coord(a,k);
       if(Math.hypot(a.x-goal.x,a.z-goal.z)<STEP*1.5&&clear(space,a,goal,eye.y)){
+        count=index=0;
         for(let j=k;j!==start&&j>=0;j=parent[j])path[count++]=j;
         for(let i=0;i<count/2;i++){const v=path[i];path[i]=path[count-1-i];path[count-1-i]=v;}
         searching=false;return;
@@ -45,7 +47,7 @@ export function createFetchRoute(){
         parent[j]=k;queue[tail++]=j;
       }
     }
-    if(head===tail){searching=false;failed=true;}
+    if(head===tail){searching=false;failed=true;count=index=0;}
   }
   return {
     get cells(){return cells;},
@@ -62,7 +64,7 @@ export function createFetchRoute(){
         else if(failed)begin(eye,goal);
       }
       if(searching)advance(space,eye,goal);
-      if(searching){out.x=eye.x;out.y=eye.y;out.z=eye.z;return true;}
+      if(searching&&index>=count){out.x=eye.x;out.y=eye.y;out.z=eye.z;return true;}
       while(index<count){
         coord(a,path[index]);
         if(Math.hypot(a.x-eye.x,a.z-eye.z)>12)break;
@@ -73,6 +75,7 @@ export function createFetchRoute(){
       let k=index;
       for(let j=Math.min(count-1,index+6);j>index;j--){
         coord(b,path[j]);
+        if(performance.now()>=deadline)break;
         if(clear(space,eye,b,eye.y)){k=j;break;}
       }
       index=k;coord(out,path[index]);out.y=eye.y;

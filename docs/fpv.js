@@ -1,4 +1,4 @@
-import {withTree} from './christmas_tree.js';
+import {withTree,treeBoxes} from './christmas_tree.js';
 import {openingShot} from './opening_shot.js';
 import {withRoomPieces} from './rooms_floor.js';
 import {TURN_SPEED} from './avatar_pivot.js';
@@ -477,6 +477,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     loadLifeCamera().then(m=>{
       lifeCam=m;fetchCamera=m.createFetchCamera();
       operator=m.createOperator({boxes:()=>lensGuard.boxes(),between,inside:(x,z)=>rooms.some(room=>inRoom(x+cx,z+cy,room)),
+        standing:()=>treeBoxes(withRoomPieces(getFurniture?.()||[]),cx,cy),
         hanging:()=>m.hangingBoxes(THREE,getFurniture?.()||[],scene,cx,cy)});
     }).catch(e=>console.warn('life camera',e));
   }
@@ -1694,10 +1695,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       // A fetch has one establishing view through the release. The viewer owns
       // the lens as soon as they steer it; never reassert the shot over them.
       const fetchFrame=playActor?.fetchFrame;
+      let fetchOver=false;
       if(fetchFrame&&picked==='auto'&&smartCamera&&!steering&&!hold&&!petView&&!filming&&operator){
         filmingFetch=fetchCamera.film(dt,fetchFrame,operator,avatarPosition,bodyYaw,cx,cy,camera,shownAim,lensEye,lensAim);
         if(filmingFetch){family.reset();targets=undefined;}else resetFetchCamera();
-      }else if(fetchCamera){fetchCamera.release(camera,dt);filmingFetch=false;}
+      }else if(fetchCamera){fetchOver=fetchCamera.release(camera,dt);filmingFetch=false;}
       // Two-finger pan slides the camera sideways / up without turning it.
       const {panX=0,panY=0}=orbit.state;
       if(panX||panY){
@@ -1717,8 +1719,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(cutTo)lensState.cut=true;
       lensState.weight=petView?1:life.pose&&!steering&&!family.on&&!follow?life.pose.weight:0;
       if(filming)lensState.cut=true;   // already smooth: the glide only keeps track, to take over from here
-      const returnCut=!filmingFetch&&!steering&&!hold&&picked==='auto'&&fetchCamera?.returnView(operator,lensEye,lensAim,camera.position,shownAim,dt);
-      if(returnCut)lensState.cut=true;
+      // The game is over: glide home through open air, or cut once. A glide
+      // through a wall or past his collar fills the picture with it.
+      const returnCut=fetchOver&&!filming&&!steering&&!hold&&picked==='auto'&&!!operator&&
+        !fetchCamera.openWay(operator,camera.position,lensEye,avatarPosition);
+      if(returnCut){lensState.cut=true;fetchCamera.reset(camera);}
       // Start a new boom on standing up. The shot blend and final speed
       // guard still ease from the previous eye, without a second long orbit.
       if(leavingFixedPose&&!seated&&!exState.active&&smartCamera&&!steering&&!hold)glide.reset();
@@ -1757,7 +1762,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       closeShown=!!close;
       // Every change of view is eased, the look at a dog and back included.
       const eased=thirdShown&&!filming?Math.min(.1,Math.max(0,dt)):9;
-      if(filmingFetch)choiceView.reset();
+      // The guard follows the take too, so the step home is measured from its lens.
+      if(filmingFetch){choiceView.reset();leaps.key('auto',lensEye,lensAim,eased,true);}
       else choiceView.glide(returnCut?9:eased,leaps.key(chosen?chosen.key:close?'close':shot?'dog':opens?'open':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches||returnCut),
         lensEye,lensAim,camera.position,shownAim);
       const guardFollow=!fetchFrame&&!filming&&smartCamera&&!shot&&!opens&&!chosen&&!steering&&!hold&&!family.on&&!life.pose&&!exState.active&&

@@ -33,6 +33,9 @@ export function refitDogs({brain,dogs,items,busy,later=fn=>setTimeout(fn,1000)})
 }
 const hash=n=>{const s=Math.sin(n*127.1+11.7)*43758.5453;return s-Math.floor(s);};
 const LOW=20,TOP=166;
+/** The tree as a solid for the lens, in scene centimetres; it is no furniture, so no list has it. */
+export const treeBoxes=(items,cx,cy)=>treeStands(items)?
+  [{min:{x:TREE.x-cx-30,y:0,z:TREE.y-cy-30},max:{x:TREE.x-cx+30,y:TREE.h,z:TREE.y-cy+30}}]:[];
 /** Outline of the tree: radius in cm at a height. */
 export const outline=y=>y>=TOP?0:2+32*Math.pow(1-(Math.max(LOW,y)-LOW)/(TOP-LOW),.92);
 

@@ -2,6 +2,7 @@ import {createFetchRoute} from './fetch_route.js';
 // A fetch is one take. Scene coordinates are centimetres, with Y up.
 const RAD=Math.PI/180;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const GLIDE_REACH=260;
 const point=()=>({x:0,y:0,z:0});
 const copy=(a,b)=>{a.x=b.x;a.y=b.y;a.z=b.z;};
 const norm=(a)=>{const d=Math.hypot(a.x,a.y,a.z)||1;a.x/=d;a.y/=d;a.z/=d;};
@@ -24,7 +25,7 @@ export function createFetchCamera(){
     const depth=dot(p,back);
     distance=Math.max(distance,depth+(Math.abs(dot(p,right))+rx)/tx,depth+(Math.abs(dot(p,up))+ry)/ty);
   }
-  let active=false,turnSpeed=0,seen=0,setup=null,retry=0,refresh=0,extraFov=0,baseFov=null,returning=false,returnWait=0,returnInit=false;
+  let active=false,turnSpeed=0,seen=0,setup=null,retry=0,refresh=0,extraFov=0,baseFov=null;
   const fallback={eye:point(),aim:point()},route=createFetchRoute(),waypoint=point();
   // Directions for escaping a lens already within the clearance margin.
   const escape=[];
@@ -102,12 +103,10 @@ export function createFetchCamera(){
       eye.x+=vel.x*sk*dt*fraction;eye.y+=vel.y*sk*dt*fraction;eye.z+=vel.z*sk*dt*fraction;
       if(fraction<1){vel.x*=fraction;vel.y*=fraction;vel.z*=fraction;}
       // Widen gradually when the wall prevents the requested dolly.
-      if(tan!==null){
       const actual=Math.max(1,Math.hypot(eye.x-aim.x,eye.y-aim.y,eye.z-aim.z));
       const base=2*Math.atan(tan),need=2*Math.atan(tan*Math.max(1,distance/actual));
       const wanted=clamp((need-base)/RAD,0,12);
       extraFov+=clamp(wanted-extraFov,-12*dt,12*dt);
-      }
       sub(rot,aim,eye);norm(rot);
       cross(axis,dir,rot);
       const angle=Math.atan2(Math.hypot(axis.x,axis.y,axis.z),clamp(dot(dir,rot),-1,1));
@@ -123,53 +122,33 @@ export function createFetchCamera(){
   const camera={
     get extraFov(){return extraFov;},
     reset(lens){
-      active=returning=false;swingSide=turnSpeed=0;seen=0;setup=null;retry=refresh=extraFov=0;
+      active=false;swingSide=turnSpeed=0;seen=0;setup=null;retry=refresh=extraFov=0;
       route.reset();
       if(baseFov!==null&&lens){lens.fov=baseFov;baseFov=null;lens.updateProjectionMatrix();}
     },
-    // After the take the household lens inherits the current FOV and returns
-    // it at the same rate as the widening during the take.
+    // The take is over: true on the first frame only. A widened lens narrows
+    // again at the rate it widened, unless the caller cuts and resets it.
     release(lens,dt){
-      if(baseFov===null)return;
-      if(active&&!returning){
-        returning=true;returnInit=false;returnWait=0;active=false;turnSpeed=seen=0;
-        setup=null;retry=refresh=0;route.reset();
-      }
+      if(baseFov===null)return false;
+      const over=active;
+      if(over){active=false;turnSpeed=seen=0;setup=null;retry=refresh=swingSide=0;route.reset();}
       extraFov=Math.max(0,extraFov-12*clamp(dt,0,.1));
       const fov=baseFov+extraFov;
       if(lens.fov!==fov){lens.fov=fov;lens.updateProjectionMatrix();}
       if(extraFov===0)baseFov=null;
+      return over;
     },
-    // The household view takes over only after the dolly has safely reached
-    // it. A destination in furniture is held until it becomes clear.
-    returnView(op,e,a,previous,shown,dt=1/60){
-      if(!returning||!op)return false;
-      if(!returnInit){
-        copy(eye,previous);sub(dir,shown,eye);norm(dir);
-        vel.x=vel.y=vel.z=turnSpeed=0;returnInit=true;
+    // May the lens glide from the take to the household view? Only a short
+    // way through open air that stays clear of him; anything else is a cut.
+    openWay(op,from,to,him){
+      const dx=to.x-from.x,dy=to.y-from.y,dz=to.z-from.z,far=Math.hypot(dx,dy,dz);
+      if(far>GLIDE_REACH)return false;
+      op.fetchSpace();
+      const n=Math.max(1,Math.ceil(far/8));
+      for(let i=1;i<=n;i++){
+        const x=from.x+dx*i/n,y=from.y+dy*i/n,z=from.z+dz*i/n;
+        if(!op.fetchClear(x,y,z,5)||Math.hypot(x-him.x,z-him.z)<90)return false;
       }
-      returnWait-=dt;
-      if(returnWait<=0){returnWait=.5;op.fetchSpace();}
-      if(!op.fetchClear(e.x,e.y,e.z)){
-        copy(e,eye);add(a,eye,dir,100);return true;
-      }
-      copy(goal,e);copy(aim,a);
-      // Swing around him on the way back. A straight chord between two
-      // clear lenses can still pass through his collar.
-      let gx=goal.x-aim.x,gz=goal.z-aim.z,gr=Math.hypot(gx,gz);
-      const ex=eye.x-aim.x,ez=eye.z-aim.z;
-      let adjusted=gr<145;
-      if(adjusted){
-        if(gr<1){gx=ex||1;gz=ez;gr=Math.hypot(gx,gz);}
-        gx*=160/gr;gz*=160/gr;gr=160;
-        goal.x=aim.x+gx;goal.z=aim.z+gz;
-      }
-      if(aroundOwner(aim.x,aim.z))adjusted=true;
-      distance=Math.max(1,Math.hypot(e.x-a.x,e.y-a.y,e.z-a.z));
-      moveLens(clamp(dt,0,.1),op,view,null);
-      const arrived=!adjusted&&Math.hypot(eye.x-goal.x,eye.y-goal.y,eye.z-goal.z)<2&&dot(dir,rot)>.999;
-      copy(e,view.eye);copy(a,view.aim);
-      if(arrived){returning=false;route.reset();}
       return true;
     },
     film(dt,frame,operator,pos,yaw,cx,cy,lens,shown,outEye,outAim){
@@ -200,7 +179,6 @@ export function createFetchCamera(){
     // setup is chosen once on the approach. eye/aim enter and leave in place.
     tick(dt,view,setup,owner,dogs,tan,aspect,space){
       if(!active){
-        returning=false;
         copy(eye,view.eye);sub(dir,view.aim,eye);norm(dir);
         vel.x=vel.y=vel.z=0;turnSpeed=0;seen=0;active=true;
         // A first-person eye is inside his collar. Cut once to the composed

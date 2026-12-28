@@ -116,7 +116,7 @@ const axis=()=>({p:0,v:0});
  * `boxes()`: furniture and walls as boxes. `between(ex,ey,ez,x,z)`: walls and doors on the way to a spot.
  * `inside(x,z)`: a spot within the flat.
  */
-export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>[]}){
+export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>[],standing=()=>[]}){
   const shot={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   // The lens stands at centre + (az, rad) at height `high` and looks at `aim`.
   const cx=axis(),cz=axis(),az=axis(),rad=axis(),high=axis(),ax=axis(),ay=axis(),az2=axis();
@@ -352,7 +352,8 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
   // Fetch has a moving lens. Keep its centre a hand's breadth from solid
   // partitions and tall furniture. Low pieces can be faded by the sightline.
   let fetchSolids=[];
-  function fetchSpace(){fetchSolids=boxes();}
+  // Pieces the household list leaves out (the Christmas tree) hide him just as well.
+  function fetchSpace(){fetchSolids=[...boxes(),...standing()];}
   function fetchVisible(x,y,z,tx,tz){return !between(x,y,z,tx,tz);}
   function fetchClearance(x,y,z){
     let d=Infinity;
