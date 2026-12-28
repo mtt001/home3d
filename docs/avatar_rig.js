@@ -2882,7 +2882,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       root.updateMatrixWorld(true);
     }else for(const side of sides){stairFeet[side].live=false;stairFeet[side].hold=null;}
     if(life && playPose?.arms)lifePose ??= lifeRig(THREE,root,playPose.arms,normalized);
-    lifePose?.(life,x,z,yaw,sat);
+    lifePose?.(life,x,z,yaw,sat,cx,cy);
     blendHands?.(playPose?.arms,life,play,leashHeld);
     if(home && life && playPose?.arms){
       alive??=createAlive(THREE,root,playPose.arms,gait.parts);

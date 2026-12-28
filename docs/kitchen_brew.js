@@ -75,7 +75,7 @@ export function armGuard(T,root,arms){
  let torso=null;root.traverse(b=>{if(b.isBone&&/^torso$/i.test(b.name))torso=b;});
  const frame=new T.Matrix4(),scale=v();
  const samples=[0,.2,.4,.6,.8,1];
- return (side,pose,limit)=>{
+ return (side,pose,limit,ox=0,oz=0)=>{
   const s=arms.sides[side],anchor=pose.anchor,now=pose.t+(pose.stow??0);
   if(!torso||!anchor||!(pose.weight>0))return;
   s.arm.getWorldPosition(S);s.fore.getWorldPosition(E);s.palm.getWorldPosition(W);
@@ -89,9 +89,11 @@ export function armGuard(T,root,arms){
   s.palm.getWorldQuaternion(palm);
   finger.set(0,1,0).applyQuaternion(palm);
   const bend=from=>p.copy(W).sub(from).normalize().angleTo(finger)*180/Math.PI;
+  // Live avatar coordinates are centred on the flat. The counter and fridge
+  // anchors are in plan coordinates. Express both in the same frame as the arm.
   const fridgeCost=(p,r)=>{
    const f=pose.fridgeAnchor;if(!f)return 0;
-   const c=Math.cos(f.angle),s=Math.sin(f.angle),x=p.x-f.x,z=p.z-f.y;
+   const c=Math.cos(f.angle),s=Math.sin(f.angle),x=p.x+ox-f.x,z=p.z+oz-f.y;
    const d=Math.max(0,Math.min(f.w/2+r-Math.abs(x*c-z*s),
     f.d/2+r-Math.abs(x*s+z*c),p.y+r,f.h+r-p.y));
    return d*d*3000;
@@ -104,7 +106,7 @@ export function armGuard(T,root,arms){
     p.copy(W).sub(el).multiplyScalar(u).add(el);
     const r=4.8-2.3*u;
     if(pose.id==='juice'){sum+=limit?.cost?.(p,pose,r)||0;sum+=limit?.cost?.(a.copy(S).lerp(el,u),pose,5)||0;}
-    const dx=p.x-anchor.x,dz=p.z-anchor.y;
+    const dx=p.x+ox-anchor.x,dz=p.z+oz-anchor.y;
     // The fridge starts 19 cm to the side of the worktop's centre.
     if(dx*n+dz*c>-45){const inFridge=over(dx*c-dz*n,14.5-r);sum+=inFridge*inFridge*16;}
     if(pose.fridgeAnchor){
