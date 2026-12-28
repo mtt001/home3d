@@ -148,10 +148,11 @@ export function createFetchCamera(){
       }
       // One decision for each composed view: dolly there, or cut once. A long
       // way round furniture would show his back until the ball is thrown.
+      let fresh=false;
       if(setup&&placed!==setup){
         placed=setup;
         if(space&&space.fetchClear(setup.eye.x,setup.eye.y,setup.eye.z)&&!camera.openWay(space,eye,setup.eye,owner,15)){
-          copy(eye,setup.eye);sub(dir,setup.aim,eye);norm(dir);vel.x=vel.y=vel.z=turnSpeed=0;taken=true;
+          copy(eye,setup.eye);sub(dir,setup.aim,eye);norm(dir);vel.x=vel.y=vel.z=turnSpeed=0;taken=fresh=true;
         }
       }
       if(!setup||!dogs?.length||!(dt>0))return;
@@ -189,6 +190,8 @@ export function createFetchCamera(){
       aim.y-=up.y*distance*ty*.08/.80;
       aim.z-=up.z*distance*ty*.08/.80;
       add(goal,aim,back,distance);
+      // A cut lands where the dolly would settle, with everyone in the picture.
+      if(fresh&&space.fetchClear(goal.x,goal.y,goal.z)){copy(eye,goal);sub(dir,aim,eye);norm(dir);}
       moveLens(dt,space,view,tan);
     }
   };
