@@ -167,7 +167,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    [arm.arm,arm.fore,arm.palm].forEach((b,n)=>b.quaternion.copy(start[n]));
    wristFor(obj,turn,tilt,raise);
    // Come in from beside it with the hand open, not through it.
-   wristAt.addScaledVector(heading.set(0,1,-.3).applyQuaternion(rootQw).normalize(),(obj===glass?11:10)*(1-ease((state.strength[1]-.6)/.22))*(1-raise)).add(trim);
+   wristAt.addScaledVector(heading.set(0,1,-.3).applyQuaternion(rootQw).normalize(),(obj===glass?14:now.t>30?8:10)*(1-ease((state.strength[1]-.6)/.22))*(1-raise)).add(trim);
    // Lifting it to his lips the elbow comes a little forward, which keeps the wrist straight.
    const pole=(obj===glass?new T.Vector3(.75,-1,.15).lerp(new T.Vector3(.9,-.8,-.5),ease(raise*2))
     :new T.Vector3(1,-.6,-.1)).applyQuaternion(rootQw);
@@ -204,6 +204,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    obj.position.lerp(ap,k);obj.quaternion.slerp(aq,k);
   }
  }
+ const leftElbow={t:null,angle:0},gripElbow={t:null,angle:0};
  function followPalms(){
   for(const [obj,f] of attachments){
    const side=state.held.indexOf(obj);if(obj!==beaker||side<0||!palms[side])continue;
@@ -241,7 +242,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    const pole=new T.Vector3(6,-1.2,.2).applyQuaternion(torso.getWorldQuaternion(new T.Quaternion()))
       .lerp(new T.Vector3(-6,-2,0).applyQuaternion(root.getWorldQuaternion(new T.Quaternion())),span(now.t,18,46,2));
    activeArms.reachTo(ap,side?'R':'L',{hand:aq,weight:w,bend:pole,bendWeight:1,localSolve:true,
-    wristLimits:side===0?{fixedGrip:true,flexion:42,extension:42,side:23,swivel:.15}:null});
+    wristLimits:side===0?{fixedGrip:true,flexion:42,extension:42,side:23,swivel:.15,history:gripElbow,time:now?.t+(now?.stow??0),weight:1,rate:1.2}:null});
   }
  }
  // Resolve contact during the open-to-closed transition after the fitted thumb updates.
@@ -412,7 +413,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    let aim=idle[side].slice(),strengthK=0,orient=null;
 
    for(const [start,end,obj,off] of visits[side]){
-    const k=obj===glass?ease((t-start)/1.5)*ease((end-t)/.4):obj===beaker?ease((t-start)/1.9)*ease((end-t)/1.9):
+    const k=obj===glass?ease((t-start)/1.5)*ease((end-t)/.65):obj===beaker?ease((t-start)/1.9)*ease((end-t)/1.9):
      obj===knife?span(t,start,end,1.55):obj===milk?ease((t-start)/1.6)*ease((end-t)/1.1):obj===blender?ease((t-start)/1.8)*ease((end-t)/1.1):
      obj===fruit&&start<1?ease((t-start)/1.5)*ease((end-t)/1.1):span(t,start,end,Math.min(1.1,(end-start)/3));
     if(!k)continue;
@@ -491,7 +492,8 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
  update.refine=()=>{
   followPalms();
   // Limit the final fitted wrist as well as the initial IK solution.
-  activeArms?.limitWrist(activeArms.sides.L,{flexion:42,extension:42,side:23});
+  // The elbow that corrects the wrist follows at a bounded rate, so it cannot flip in one frame.
+  activeArms?.limitWrist(activeArms.sides.L,{flexion:42,extension:42,side:23,history:leftElbow,time:now?.t+(now?.stow??0),weight:1,rate:1.8});
   if(state?.held[0]===beaker&&palms[0]){
    const k=ease((state.strength[0]-.98)/.02)*letGo();
    if(k){
@@ -512,7 +514,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    blender.position.lerp(pos,blendFit);blender.quaternion.slerp(beaker.quaternion,blendFit);
   }
   const obj=state?.held[1];
-  if(obj===blender||obj===glass)sideGrip(obj,ease(state.strength[1]/.4),blendFit);
+  if(obj===blender||obj===glass)sideGrip(obj,ease(state.strength[1]/(now.t>30&&now.t<42?.75:.4)),blendFit);
  };
  // Rotate the elbow around the shoulder–wrist axis toward its previous position.
  update.limitElbow=(S,E,axis,previous,angle,cap,moved)=>{

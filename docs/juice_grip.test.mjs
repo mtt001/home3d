@@ -40,7 +40,7 @@ for(let f=0;f<=52*60;f++){
  for(const [key,side,start,end] of [['beaker','L',5.2,31.8],['beaker','L',37,47.5],['blender','R',18.8,40.2],['glass','R',43.4,52]]){
   if(life.t<start||life.t>end)continue;
   const obj=avatar.root.getObjectByName('life-juice-'+key),inv=obj.matrixWorld.clone().invert();
-  const ramp=key==='glass'?.4:key==='beaker'?1.9:1.1;
+  const ramp=key==='glass'?.65:key==='beaker'?1.9:1.1;
   const phase=life.t<start+(key==='beaker'?1.9:1.1)?'pickup':life.t>end-ramp?'release':'held';
   let nearest=Infinity,depth=0;const pad={};
   for(const [m,idx] of meshes)for(const [i,s,part] of idx)if(s===side){
