@@ -349,25 +349,47 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
   }
   // The fetch is one scene: his face and ball above the dogs, and all four paws
   // above the toolbar. Compose once, before the first squeeze, and hold to release.
+  // Fetch has a moving lens. Keep its centre a hand's breadth from solid
+  // partitions and tall furniture. Low pieces can be faded by the sightline.
+  let fetchSolids=[];
+  function fetchSpace(){fetchSolids=boxes();}
+  function fetchVisible(x,y,z,tx,tz){return !between(x,y,z,tx,tz);}
+  function fetchClear(x,y,z,gap=15){
+    if(!inside(x,z)||between.near?.(x,y,z,gap)||between.contains?.(x,y,z))return false;
+    if(gap>0){
+      // The plan can end without a wall (for example at the edge of the flat).
+      if(!inside(x+gap,z)||!inside(x-gap,z)||!inside(x,z+gap)||!inside(x,z-gap)||
+        !inside(x+gap*.707,z+gap*.707)||!inside(x-gap*.707,z+gap*.707)||
+        !inside(x+gap*.707,z-gap*.707)||!inside(x-gap*.707,z-gap*.707))return false;
+    }
+    for(const b of fetchSolids){
+      if(b.max.y<110)continue;
+      const dx=Math.max(b.min.x-x,0,x-b.max.x),dy=Math.max(b.min.y-y,0,y-b.max.y),dz=Math.max(b.min.z-z,0,z-b.max.z);
+      if(dx*dx+dy*dy+dz*dz<=gap*gap)return false;
+    }
+    return true;
+  }
   function fetchShot(now){
     const {x,z,yaw}=now;
     if(!now.dogs?.length)return null;
     const dogs=now.dogs.map(d=>({x:d.x-now.cx,y:d.elevation||0,z:d.y-now.cy,heading:Math.atan2(z+now.cy-d.y,x+now.cx-d.x)}));
-    solid=boxes();hung=hanging();others=dogs;
+    fetchSpace();solid=fetchSolids;hung=hanging();others=dogs;
     if(now.tan){tall=now.tan;wide=now.tan*now.aspect;}
     const fx=Math.sin(yaw),fz=-Math.cos(yaw);
     let mx=x,mz=z;
     for(const d of dogs){mx+=d.x;mz+=d.z;}
     mx/=dogs.length+1;mz/=dogs.length+1;
     let best=null,low=Infinity;
+    for(let pass=0;pass<2&&!best;pass++)
     for(const turn of [0,-25,25,-45,45,-65,65,-85,85])
       for(const distance of [170,210,260,315,375,440])
         for(const height of [85,110,135,160]){
           const a=Math.atan2(fx,fz)+turn/DEG;
           const eye={x:mx+Math.sin(a)*distance,y:height,z:mz+Math.cos(a)*distance};
-          if(!inside(eye.x,eye.z)||between.contains?.(eye.x,eye.y,eye.z))continue;
-          // Keep the take on the viewer's side of the owner.
-          if(now.eye && (eye.x-x)*(now.eye.x-x)+(eye.z-z)*(now.eye.z-z)<0)continue;
+          if(!fetchClear(eye.x,eye.y,eye.z))continue;
+          // A partition between the lens and his chest is never a fetch view.
+          if(!fetchVisible(eye.x,eye.y,eye.z,x,z))continue;
+          if(!pass&&now.eye&&(eye.x-x)*(now.eye.x-x)+(eye.z-z)*(now.eye.z-z)<0)continue;
           for(const y of [65,80,95]){
             const aim={x:mx,y,z:mz};
             const dirX=eye.x-x,dirZ=eye.z-z,dirLen=Math.hypot(dirX,dirZ)||1;
@@ -427,7 +449,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
   }
 
   return {
-    shot,fetchShot,
+    shot,fetchShot,fetchSpace,fetchClear,fetchVisible,
     get on(){return on;},
     reset(){on=false;},
     /**
@@ -599,4 +621,21 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
       return did;
     }
   };
+}
+
+// Prepare the reusable frame for the life-mode operator.
+export function prepareFilm(filmAt,dt,avatarPosition,seated,walking,at,yaw,dogs,cx,cy,camera,shownAim,reducedMotion,thirdShown,steering,hold){
+  filmAt.dt=Math.min(.1,Math.max(0,dt));
+  filmAt.x=avatarPosition.x;filmAt.z=avatarPosition.z;filmAt.head=seated?140:172;
+  filmAt.walking=walking;filmAt.yaw=at?.yaw??yaw;
+  // The narrow balcony only: in the kitchen these rules filmed the washing-up without his hands
+  // and the cooking from behind the hood (review 12/28).
+  filmAt.surface=at?.id==='takein'||at?.id==='laundry';
+  const eating=!!at?.fromKitchen&&at.t>11.3;
+  filmAt.key=at?at.id+':'+(eating?'eat':at.leg??0):null;
+  companions(filmAt.others,at,dogs,cx,cy);
+  filmAt.fixed=at?.id==='bowls'||at?.id==='juice'?counterShot(at,cx,cy):eating?mealShot(at,cx,cy):null;
+  filmAt.eye=camera.position;filmAt.aim=shownAim;filmAt.still=reducedMotion.matches;
+  filmAt.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;filmAt.aspect=camera.aspect;
+  filmAt.fresh=!thirdShown;filmAt.steered=steering||hold;
 }

@@ -295,6 +295,19 @@ export function createPartitions(M,cx=0,cy=0) {
     }
     return false;
   };
+  // Distance to the finite slab, including its ends and its top.
+  partitions.near=(x,y,z,gap)=>{
+    x+=cx;z+=cy;
+    for(const s of slabs){
+      const d=s.dx*s.dx+s.dy*s.dy;
+      if(!d)continue;
+      const t=Math.max(0,Math.min(1,((x-s.x)*s.dx+(z-s.y)*s.dy)/d));
+      const horizontal=Math.max(0,Math.hypot(x-s.x-t*s.dx,z-s.y-t*s.dy)-s.end*Math.sqrt(d));
+      const vertical=Math.max(s.low-y,0,y-s.high);
+      if(horizontal*horizontal+vertical*vertical<gap*gap||(!gap&&!horizontal&&!vertical))return true;
+    }
+    return false;
+  };
   return partitions;
 }
 

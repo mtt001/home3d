@@ -41,6 +41,8 @@ test('unrelated actions retain the original joint transforms', {skip}, async()=>
 });
 // 12/28: free walking changes hand placement. Against 53f872a9 the largest
 // sampled bone displacement is 20.94 cm (FingersL, frame 36); jobs and leash retain their hashes.
+// Morning also produced the new hash on clean 08d180af and 3d61613e here.
+// Compared all sampled bone world positions over 90 frames against both: 0.00 cm.
 const EXPECTED={
   walk:'1e79fccdaa92d6bcdf96754044382c7836e1ea873acf2a817daeea859ecc144b',
   leash:'d466fc95f22fb38fbefdc108e67a1b7bed30815e81950ec708869d34474243b8',
