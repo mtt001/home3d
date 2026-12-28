@@ -3,7 +3,7 @@ import {setKitchenActivity} from './kitchen_static.js';
 import { fitBowlThumb } from './life_bowl_hold.js';
 import {bowlHold,bowlPickup,bowlSupport,cradleThumb} from './life_bowl_hold.js';
 import {typing,keyboard} from './life_typing.js';
-import {remoteEnabled,makeRemote,screenGaze} from './life_remote.js';
+import {remoteEnabled,makeRemote} from './life_remote.js';
 import {readerGaze} from './life_reader.js';
 import {watchBook} from './life_feed_gaze.js';
 import {bites,dinnerBite} from './life_bite.js';
@@ -157,8 +157,8 @@ function build(T,id,extra,root,head,menu,fromBrew=false){
   const brush=brushing&&head&&id==='brush'&&toothbrush(T,parts,root,head);
   const update=!brush&&extendedLife&&(nightProps(T,id,parts)||kitchen(T,id,parts));
   const bite=dinner&&extendedLife&&bites&&head&&dinnerBite(T,parts,menu);
-  const reader=id==='tv'&&head?screenGaze(T,root,head):pad?head&&padGaze(T,root,head,readerFrame):book&&watchBook&&head&&readerGaze(T,root,head,readerFrame);
-  const remote=false;
+  const reader=pad?head&&padGaze(T,root,head,readerFrame):book&&watchBook&&head&&readerGaze(T,root,head,readerFrame);
+  const remote=id==='tv'&&remoteEnabled&&makeRemote(T,parts);
   return {type,remote,reader,readerFrame,pad,bite,group,left,right,base,update,dinner,book,mug,saucer,brush};
 }
 
@@ -303,7 +303,7 @@ export function lifeRig(T,root,arms,model){
     if(weight!==brewWas){const leaves=weight<brewWas;if(leaves&&!brewLeaving)brewEase=Math.min(.3,brewWas);brewLeaving=leaves;brewWas=weight;}
     previous=group;group.visible=true;
     const points=id==='serve'?[[-13,23,99],[13,23,99]]:hands(id,sleeper&&id==='wake'?Math.max(0,t-1.43):t);
-    if(id==='tv'&&seated?.rests)for(let i=0;i<2;i++){
+    if(id==='tv'&&!prop.remote&&seated?.rests)for(let i=0;i<2;i++){
       const [s,h,z]=seated.rests[i];
       points[i][0]=s;points[i][1]=-z;points[i][2]=h+root.position.y;
     }
@@ -357,6 +357,22 @@ export function lifeRig(T,root,arms,model){
     const milk=update?.prepare?.(t,points,arms,weight,pose);
     const serving=update?.serve?.(t,points,arms,weight,pose.dining);
     const remote=prop.remote&&prop.remote(pose,points,arms);
+    if(remote&&seated?.rests){
+      const u=Math.min(1,Math.max(0,(t-7.2)/1.5));
+      remote.restK=u*u*(3-2*u)*(pose.remoteReturn!=null?1-remote.pick:1);
+      if(remote.restK){
+        prop.restHands??=restingHands(T,root);
+        const hands=prop.restHands(t,seated.restChoice);
+        for(let i=0;i<2;i++){
+          // The right hand still carries the handset until it reaches the tray.
+          if(i&&pose.remoteReturn==null)continue;
+          const [s,h,z]=seated.rests[i],p=points[i],k=remote.restK;
+          p[0]+=(s-p[0])*k;p[1]+=(-z-p[1])*k;p[2]+=(h+root.position.y-p[2])*k;
+          remote.hands[i]??=hands[i].clone();
+          remote.hands[i].slerp(hands[i],k);
+        }
+      }
+    }
     if(prop.type&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-.09*weight));
     const keys=prop.type?.(pose,points,arms);
     const palms=keys||remote||serving||prop.bite||milk||cleaning||can||drink;
@@ -525,6 +541,7 @@ export function lifeRig(T,root,arms,model){
       if(idle)for(let n=0;n<4;n++)idle[n].copy(joints[n].quaternion);
       const brewing=id==='brew'||id==='juice'||counter&&pose.fromBrew;
       if(prop.hold)counterPole.set(i?.10:-.10,-1,.20).applyQuaternion(root.quaternion);
+      if(remote?.restK&&(!i||pose.remoteReturn!=null))counterPole.set(i?.15:-.15,-1,.20).applyQuaternion(root.quaternion);
       if(id==='brush'&&i)brushPole.set(0,-1,0).applyQuaternion(root.quaternion);
       if(brewing){counterPole.set(i?.49:-.29,-1,-.04-Math.min(1,Math.max(0,(15-(i?s:-s))/28))*1.4).applyQuaternion(root.quaternion);wristLimits.swivel=.5;}
       if(id==='juice'){
@@ -547,8 +564,8 @@ export function lifeRig(T,root,arms,model){
         const turn=2*Math.acos(Math.min(1,Math.abs(follow.w)));
         arms.turn(shoulder,follow,weight*juiceWork*pulse(t,1.6,i?52.6:49.4,.8)*(i?1:1-juiceAway(t))*Math.min(1,(.8+.2*pourReach+.3*hook)/Math.max(.001,turn)));
       }
-      if(id==='tv')prop.restHands??=restingHands(T,root);
-      arms.reachTo(target,side,{bend:id==='brush'&&i?brushPole:counterPole,bendWeight:prop.hold?weight:id==='brush'&&i?weight:brewing?weight:0,wind:id==='read'||id==='eat'&&!i,hand:id==='tv'?prop.restHands(t,seated?.restChoice??1)[i]:prop.hands?.[i]??(holding?support.hand:tool?tool.hands[i]:free&&!i?null:palms?.hands[i]),palmWeight:tool?((id==='brew'||id==='juice')?(t<.625?Math.min(1,8*weight):weight*weight*weight):tool.weight):cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)||id==='serve'?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?(i?0:-.55*(t<.625?weight*weight:2*weight-1)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
+      if(id==='tv'&&!remote)prop.restHands??=restingHands(T,root);
+      arms.reachTo(target,side,{bend:id==='brush'&&i?brushPole:counterPole,bendWeight:remote?.restK&&(!i||pose.remoteReturn!=null)?weight*remote.restK:prop.hold?weight:id==='brush'&&i?weight:brewing?weight:0,wind:id==='read'||id==='eat'&&!i,hand:remote?.restK?remote.hands[i]:id==='tv'&&!remote?prop.restHands(t,seated?.restChoice??1)[i]:prop.hands?.[i]??(holding?support.hand:tool?tool.hands[i]:free&&!i?null:palms?.hands[i]),palmWeight:tool?((id==='brew'||id==='juice')?(t<.625?Math.min(1,8*weight):weight*weight*weight):tool.weight):cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)||id==='serve'?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?(i?0:-.55*(t<.625?weight*weight:2*weight-1)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
       if((brewing&&id!=='juice')||id==='bowls')(guard??=armGuard(T,root,arms))(side,pose,update?.limitElbow,cx,cy);
       if(id==='brush'&&!i)(rinseArm??=rinseElbow(T,root,arms,model))(t,weight);
       // Off the lid he has just put on its jar, the hand leaves along the forearm.
@@ -569,8 +586,8 @@ export function lifeRig(T,root,arms,model){
       if(id==='sleep'||id==='wake')sleeper?.relax(pose,side);
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(keys)keys.tap(arms,side,i,weight);
-      else if(id==='tv')arms.grip(side,0,2.5,0,0,weight);
-      else if(remote)arms.grip(side,weight*(i?.85:.14)*(contact?.grip??1));
+      else if(id==='tv'&&!remote)arms.grip(side,0,2.5,0,0,weight);
+      else if(remote)arms.grip(side,weight*(i?.85:.14)*(contact?.grip??1)*(1-(remote.restK||0)),2.5,0,0,weight*(remote.restK||0));
       else if(serving&&!tool)arms.grip(side,weight*.55*(i?(contact?.grip??1):serving.brace));
       else if(i&&milk?.handle){
         arms.grip(side,weight*milk.handle.curl);
