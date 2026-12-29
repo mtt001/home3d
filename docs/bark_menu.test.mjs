@@ -73,7 +73,7 @@ async function setup({ dog = 0, clock = DAY, muted = false } = {}) {
   const page = createBarkPage({ ctx, list, heading, row, dog: () => choice, remember: i => { choice = i; }, close: () => page.leave(),
     back: () => pressed.push('back'), send: key => { sent.push(key); return { state: 'running' }; },
     execute: fn => fn() }, { win, doc, later, clear });
-  page.show();
+  page.show(); await flush(); await flush();
   const rows = () => list.children.flatMap(c => c.tag === 'div' && c.className === 'who' ? c.children : [c]);
   const nameOf = b => b.label?.textContent ?? b.textContent;
   const find = name => rows().find(b => nameOf(b) === name);
@@ -104,7 +104,7 @@ test('every recording in the lists is reachable from 全部播放 and from the r
 test('each tap plays the next recording, goes through all of them and says which', async () => {
   const h = await setup();
   try {
-    for (const [name, files] of [['叫一聲', dogVoiceCuts.single], ['叫兩聲', dogVoiceCuts.double],
+    for (const [name, files] of [['叫一聲', [...dogVoiceCuts.single, ...dogVoiceCuts.ownerSingle]], ['叫兩聲', dogVoiceCuts.double],
       ['催吃飯', [...dogVoiceCuts.hungry, ...dogVoiceCuts.hungryDouble]], ['嗚咽抱怨', dogVoiceCuts.whine]]) {
       const start = h.plays.length;
       for (let i = 0; i < files.length; i++) { h.tap(name); h.run(); }
@@ -152,7 +152,7 @@ test('全部播放 turns into 停止 and stops on each way out', async () => {
     try {
       h.tap('全部播放'); h.run(3000);
       assert.equal(h.find('停止').getAttribute('aria-pressed'), 'true');
-      assert.match(h.note('停止'), /瑪吉・叫一聲 第 \d+／11 段/);
+      assert.match(h.note('停止'), /瑪吉・叫一聲 第 \d+／13 段/);
       const before = h.plays.length, live = h.plays.at(-1);
       act(h);
       const after = h.plays.length;

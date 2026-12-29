@@ -2,6 +2,7 @@
 // with a fixed number, and the last ones it really played. Loaded on the first opening. Each sound
 // is made by the same function, or from the same recording, as in the house; none of it is logged.
 import { voiceClips, quietHours, soundKey } from './jrt_voice.js';
+import { dogVoiceCuts } from './dog_voice_cuts.js';
 import { playlist, NAMES } from './bark_menu.js';
 import { recent, onHeard } from './sound_log.js';
 import { footstepSound } from './fpv_footprints.js';
@@ -52,6 +53,7 @@ const dogSounds = d => playlist(d).map(c => ({
   name: NAMES[d] + '・' + c.label + (c.n > 1 ? ' ' + (c.i + 1) + '／' + c.n : ''),
   when: WHEN[c.kind] + '（在家，' + NAMES[d] + '）'
 }));
+const ownerRecordings = new Set(dogVoiceCuts.ownerSingle);
 
 export const SECTIONS = [
   ['主人與家裡', [
@@ -81,7 +83,7 @@ export const SECTIONS = [
       return Array.from({ length: LOOP * 3 }, (_, i) => jogTick(ctx, i + 1, ctx.currentTime + i / 3, volume, out).osc);
     })
   ]],
-  ['狗狗瑪吉', dogSounds(0)],
+  ['狗狗瑪吉', dogSounds(0).filter(s => !ownerRecordings.has(s.parts[0].file))],
   ['狗狗莎拉', dogSounds(1)],
   ['散步', [
     loop('street', '街道背景聲', '散步走在戶外街上時', (ctx, out) => {
@@ -102,7 +104,8 @@ export const SECTIONS = [
     synth('fw-boom', '煙火爆開（悶悶的砰、劈啪）', '跨年夜或按「放煙火」，窗外', 1.5, (ctx, out) => { const fw = fireworkSynth(ctx, out); fw.boom(); return [...fw.live]; })
   ]],
   ['廚房', [loop('blender', '調理機馬達', '主人打果汁時，廚房', (ctx, out) => blenderSound(ctx, out))]],
-  ['玩球', [{...synth('ball-squeak','橡膠球吱聲','丟球前主人壓球，跟隨狗叫聲開關與安靜時間',.3,(ctx,out)=>[squeakSound(ctx,out)]),night:true}]]
+  ['玩球', [{...synth('ball-squeak','橡膠球吱聲','丟球前主人壓球，跟隨狗叫聲開關與安靜時間',.3,(ctx,out)=>[squeakSound(ctx,out)]),night:true}]],
+  ['瑪吉新增錄音', dogSounds(0).filter(s => ownerRecordings.has(s.parts[0].file))]
 ];
 export const SOUNDS = SECTIONS.flatMap(([, rows]) => rows);
 SOUNDS.forEach((s, i) => { s.n = String(i + 1).padStart(2, '0'); });
@@ -225,6 +228,7 @@ export function createSoundPage({ list, heading, row, back, barks }, { win = win
   }
 
   function show() {
+    win.dispatchEvent(new win.CustomEvent('home3d:dog-owner-load'));
     stop(); unwatch?.();
     heading.textContent = '測試聲音';
     list.replaceChildren(); oddButtons.clear();

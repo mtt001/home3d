@@ -41,7 +41,7 @@ export const soundKey = (second, file, at) => 'd' + (second ? 1 : 0) + ':' + fil
 export function voiceClips(second) {
   const part = (file, level, more) => ({ file, level, fade: true, ...more });
   const bark = (file, level) => part(file, BARK_LEVEL[file] ?? level);
-  const singles = second ? [BARK.sara[0]] : BARK.maji.single;
+  const singles = second ? [BARK.sara[0]] : [...BARK.maji.single, ...dogVoiceCuts.ownerSingle];
   const doubles = second ? [BARK.sara[1]] : BARK.maji.double;
   const cut = (action) => VOICES[action].map(([at, length]) =>
     [{ file: 'dog_voices.mp3', at, length, tone: second ? 1.15 : 1, level: LEVEL[action] }]);
@@ -198,7 +198,8 @@ export function installVoice(ui) {
     const second = /2$/.test(String(id));
     const count = action === 'bark' ? Math.max(1, Math.min(3, Math.trunc(times) || 1))
       : action === 'invite' || action === 'chase' ? (turn % 2 ? 1 : 2) : 1;
-    const single = second ? BARK.sara[0] : (count === 1 || count === 3 ? rotate('single', BARK.maji.single) : null);
+    if (!second && (count === 1 || count === 3)) dogVoiceCuts.ownerSingle.forEach(load);
+    const single = second ? BARK.sara[0] : (count === 1 || count === 3 ? rotate('single', [...BARK.maji.single, ...dogVoiceCuts.ownerSingle]) : null);
     const double = second ? BARK.sara[1] : (count >= 2 ? rotate('double', BARK.maji.double) : null);
     const extra = EXTRA[action] ? choose(action) : null;
     if (EXTRA[action] && !extra) return answer(false, '沒有可用且不同於上一段的錄音');
@@ -287,9 +288,11 @@ export function installVoice(ui) {
     clipUntil = performance.now() + duration * 1000 + 500;
     answer(true, '', duration);
   };
+  const loadOwner = () => { if (context && enabled) dogVoiceCuts.ownerSingle.forEach(load); };
+  window.addEventListener('home3d:dog-owner-load', loadOwner);
   window.addEventListener('home3d:dog-clip', clipCue); window.addEventListener('home3d:dog-clip-stop', stopClip);
   window.addEventListener('home3d:dog-meal-voice', mealCue);
   button.addEventListener('click', onClick); test.addEventListener('click', onTest); window.addEventListener('home3d:dog-cue', cue);
   for (const type of GESTURES) document.addEventListener(type, onGesture, true); document.addEventListener('visibilitychange', onVisibility); window.addEventListener('mute', onMute);
-  return () => { testRevision++; clearTimeout(test.timer); enabled = false; cancel(); window.removeEventListener('home3d:dog-meal-voice', mealCue); window.removeEventListener('home3d:dog-clip', clipCue); window.removeEventListener('home3d:dog-clip-stop', stopClip); button.removeEventListener('click', onClick); window.removeEventListener('home3d:dog-cue', cue); for (const type of GESTURES) document.removeEventListener(type, onGesture, true); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('mute', onMute); test.removeEventListener('click', onTest); test.remove(); button.remove(); context?.close(); };
+  return () => { testRevision++; clearTimeout(test.timer); enabled = false; cancel(); window.removeEventListener('home3d:dog-meal-voice', mealCue); window.removeEventListener('home3d:dog-owner-load', loadOwner); window.removeEventListener('home3d:dog-clip', clipCue); window.removeEventListener('home3d:dog-clip-stop', stopClip); button.removeEventListener('click', onClick); window.removeEventListener('home3d:dog-cue', cue); for (const type of GESTURES) document.removeEventListener(type, onGesture, true); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('mute', onMute); test.removeEventListener('click', onTest); test.remove(); button.remove(); context?.close(); };
 }
