@@ -27,74 +27,44 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
   const pivot=V(),spin=Q(),rootInv=Q(),tilt=Q(),axisZ=V(0,0,1);
   // The sculpted hand's fingertip lies at 0.28 in palm space.
   const fingertip=V(0,.28,-.005);
-  const torsoBox=new T.Box3(),rootPos=V(),torsoCenter=V(),torsoSize=V(),sv=V(),iq=Q(),itemInv=Q();
-  const restDelta=V(),wornDelta=V(),delta=V(),temp=V();
   const gripTri=new T.Triangle(),gripA=V(),gripB=V(),gripC=V();
-  let torsoPart=null,cloth=null;
-  function pushOutside(out,p,rx,ry,rz){
-    const d=Math.sqrt(Math.sqrt((p.x/rx)**4+(p.y/ry)**4+(p.z/rz)**4));
-    out.set(0,0,0);
-    // Bound the correction near the centre of the volume.
-    if(d>1e-5&&d<1)out.copy(p).multiplyScalar(Math.min(4,1/d-1));
-    return out;
-  }
+  const hinge=V(),axis=V(),corner=V(),strapTurn=Q(),clasp=V(),drop=Q();
   function clearStraps(item,u){
     if(u<=0||u>=1)return;
-    cloth??=avatar.root.getObjectByName('outfit-baked');
-    torsoPart??=cloth?.userData.parts.find(p=>p.name==='outfit-smooth-shirt-torso');
-    if(!torsoPart)return;
-    avatar.root.getWorldPosition(rootPos);iq.copy(rootQ).invert();
-    torsoBox.makeEmpty();
-    for(let i=torsoPart.vertexStart;i<torsoPart.vertexStart+torsoPart.vertexCount;i+=8){
-      cloth.getVertexPosition(i,sv).applyMatrix4(cloth.matrixWorld).sub(rootPos).applyQuaternion(iq);
-      torsoBox.expandByPoint(sv);
-    }
-    torsoBox.getCenter(torsoCenter);torsoBox.getSize(torsoSize);
-    const rx=torsoSize.x*.62+1,ry=torsoSize.y*.62+1,rz=torsoSize.z*.62+1;
-    itemInv.copy(item.q).invert();
     const pos=item.geo.attributes.position;
-    // Bend the flexible loops around a rounded torso volume. Subtract the
-    // endpoint corrections so the real hook and worn attachments stay fixed.
-    for(const s of item.source.geometry.userData.straps??[]){
-      if(s.steps===12){
-        // Swing each loop around the shoulder while keeping its length.
-        const direction=-Math.sign(item.base[3*s.start]);
-        const last=s.start+4*s.steps;
-        // Rotate about the line between the two sewn roots.
-        const anchor=gripA.set(0,0,0),axis=gripB.set(0,0,0);
-        for(let k=0;k<4;k++){
-          anchor.addScaledVector(sv.fromArray(item.base,3*(s.start+k))
-            .lerp(temp.fromArray(item.live,3*(s.start+k)),u),.25);
-          axis.addScaledVector(sv.fromArray(item.base,3*(last+k))
-            .lerp(temp.fromArray(item.live,3*(last+k)),u),.25);
-        }
-        axis.sub(anchor).normalize();
-        for(let i=s.start;i<s.start+4*(s.steps+1);i++){
-          const along=Math.floor((i-s.start)/4)/s.steps;
-          const rot=spin.setFromAxisAngle(axis,direction*1.12*Math.PI*Math.pow(Math.max(0,Math.sin(Math.PI*u)),.75));
-          sv.fromArray(item.base,3*i).lerp(temp.fromArray(item.live,3*i),u);
-          sv.sub(anchor).applyQuaternion(rot).add(anchor);
-          pos.setXYZ(i,sv.x,sv.y,sv.z);
-        }
-        continue;
+    // The padded strip and its thin return form a single loop. Pivot it
+    // about the two sewn ends on the bag so neither end drifts or stretches.
+    const straps=item.source.geometry.userData.straps;
+    const spread=1.72*Math.tanh(3.9*Math.pow(Math.sin(Math.PI*u),.75))*smooth(u/.7);
+    for(let side=0;side<2;side++){
+      const top=straps[2*side].start,web=straps[2*side+1],last=web.start+4*web.steps;
+      hinge.set(0,0,0);axis.set(0,0,0);
+      for(let k=0;k<4;k++){
+        hinge.addScaledVector(corner.fromBufferAttribute(pos,top+k),.25);
+        axis.addScaledVector(corner.fromBufferAttribute(pos,last+k),.25);
       }
-      for(let i=s.start;i<s.start+4*(s.steps+1);i++){
-        sv.fromBufferAttribute(pos,i).applyQuaternion(item.q).add(item.p)
-          .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
-        pushOutside(delta,sv,rx,ry,rz);
-        temp.fromArray(item.base,3*i).applyQuaternion(item.restQ).add(item.restP)
-          .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
-        pushOutside(restDelta,temp,rx,ry,rz);
-        temp.fromArray(item.live,3*i).applyQuaternion(rootQ).add(center)
-          .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
-        pushOutside(wornDelta,temp,rx,ry,rz);
-        const along=Math.floor((i-s.start)/4)/s.steps;
-        const attach=smooth(along/.2)*smooth((1-along)/.2);
-        sv.addScaledVector(delta,attach).addScaledVector(restDelta,-attach*((1-u)**8)).addScaledVector(wornDelta,-attach*(u**8))
-          .add(torsoCenter).applyQuaternion(rootQ).add(rootPos).sub(item.p).applyQuaternion(itemInv);
-        pos.setXYZ(i,sv.x,sv.y,sv.z);
+      axis.sub(hinge).normalize();if(axis.y<0)axis.negate();
+      strapTurn.setFromAxisAngle(axis,-Math.sign(item.base[3*web.start])*spread);
+      swing(pos,top,last+4);
+      // The chest band is unbuckled during transfer. The buckle, loose
+      // tail and clip travel with their side of the harness.
+      const band=straps[4].start;
+      const split=band+28,end=straps[5].start+4*(straps[5].steps+1);
+      const first=side?split:band,stop=side?end:split;
+      clasp.fromBufferAttribute(pos,side?band+56:band);
+      drop.setFromAxisAngle(axisZ,(side?-1:1)*spread*.8);
+      for(let j=first;j<stop;j++){
+        corner.fromBufferAttribute(pos,j).sub(clasp).applyQuaternion(drop).add(clasp);
+        pos.setXYZ(j,corner.x,corner.y,corner.z);
       }
-
+      swing(pos,first,stop);
+      if(side)swing(pos,end,pos.count);
+    }
+  }
+  function swing(pos,start,end){
+    for(let i=start;i<end;i++){
+      corner.fromBufferAttribute(pos,i).sub(hinge).applyQuaternion(strapTurn).add(hinge);
+      pos.setXYZ(i,corner.x,corner.y,corner.z);
     }
   }
   const facing=Q().setFromAxisAngle(V(0,1,0),Math.PI/2);
@@ -194,23 +164,11 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         const d=v.fromArray(item.base,3*i).applyQuaternion(item.restQ).distanceToSquared(gripAt);
         if(d<best){best=d;item.index=i;}
       }
-      // The worn grip is on the same point of the handle as before the
-      // hanging pack was turned. Keep that point for the approach from his back.
-      const wornQ=Q(),oldAnchor=V(),oldBase=Q().setFromAxisAngle(V(0,1,0),Math.PI/2),turn=Q();
-      for(let angle=0;angle<=75;angle+=5){
-        wornQ.copy(oldBase).premultiply(turn.setFromAxisAngle(V(0,0,1),-angle*Math.PI/180));
-        let rank=-Infinity,far=-Infinity;
-        for(let i=0;i<pos.count;i++){
-          v.fromArray(item.base,3*i).applyQuaternion(wornQ);far=Math.max(far,v.x);
-          if(v.y+.15*v.x>rank){rank=v.y+.15*v.x;oldAnchor.copy(v);}
-        }
-        if(928+far-oldAnchor.x<=942)break;
-      }
-      oldAnchor.x-=7;oldAnchor.z+=5;best=Infinity;
-      for(let i=0;i<pos.count;i++){
-        const d=v.fromArray(item.base,3*i).applyQuaternion(wornQ).distanceToSquared(oldAnchor);
-        if(d<best){best=d;item.wornIndex=i;}
-      }
+      // Reach over the shoulder to the outer edge at the midpoint of
+      // the padded strap. The nearest point to the hanging pack can land
+      // halfway down the chest after the fabric is fitted to a new shirt.
+      const pad=geo.userData.straps.find(s=>s.steps===26&&item.index>=s.start&&item.index<s.start+4*(s.steps+1));
+      item.wornIndex=pad?pad.start+4*(pad.steps/2)+3:item.index;
       // Follow the handle surface as the grasp moves to its worn position.
       // A straight line between the two vertices can pass through the handle.
       const tri=new T.Triangle(),p0=V(),p1=V(),p2=V(),near=V(),goal=V();
@@ -227,6 +185,17 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         }
         item.gripFaces.push([ix.getX(faceIndex),ix.getX(faceIndex+1),ix.getX(faceIndex+2)]);
       }
+    }
+    if(name==='pack'){
+      // Separate the held copy at the buckle, underneath its rigid cover.
+      const cut=geo.userData.straps[4].start+28,indices=geo.index.array;
+      const held=[];
+      for(let i=0;i<indices.length;i+=3){
+        const a=indices[i],b=indices[i+1],c=indices[i+2];
+        if(Math.min(a,b,c)<cut&&Math.max(a,b,c)>=cut)continue;
+        held.push(a,b,c);
+      }
+      geo.setIndex(held);
     }
     geo.deleteAttribute('skinIndex');geo.deleteAttribute('skinWeight');
     geo.computeVertexNormals();geo.computeBoundingSphere();
@@ -247,7 +216,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         right.set(1,0,0).applyQuaternion(rootQ);
         back.set(0,0,1).applyQuaternion(rootQ);
         control1.set(owner.x,origin.y,owner.z).addScaledVector(right,30).addScaledVector(back,-45);
-        control2.set(owner.x,center.y,owner.z).addScaledVector(right,65).addScaledVector(back,5);
+        control2.set(owner.x,center.y,owner.z).addScaledVector(right,77).addScaledVector(back,5);
         const t=1-u;
         item.p.copy(origin).multiplyScalar(t*t*t)
           .addScaledVector(control1,3*t*t*u).addScaledVector(control2,3*t*u*u)

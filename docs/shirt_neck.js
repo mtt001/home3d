@@ -35,6 +35,12 @@ function relight(T,g,part,first=0){
       n.setXYZ(v,n.getX(v)+b.x,n.getY(v)+b.y,n.getZ(v)+b.z);
     }
   }
+  // Both sides of the UV cut contribute to the same front-facing normal.
+  if(part.name==='outfit-smooth-shirt-torso')for(let j=first;j<21;j++){
+    const i=start+j,k=i+24*21;
+    a.fromBufferAttribute(n,i).add(b.fromBufferAttribute(n,k));
+    for(const v of [i,k])n.setXYZ(v,a.x,a.y,a.z);
+  }
   for(let i=start;i<end;i++)if((i-start)%21>=first){
     a.fromBufferAttribute(n,i).normalize();n.setXYZ(i,a.x,a.y,a.z);
   }
