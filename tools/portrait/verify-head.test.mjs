@@ -73,7 +73,7 @@ test('cap press keeps hair inside the crown, including the rim', {skip:!three},a
 test('closed lids overlap across both eyes and stay in front of the globe at every level', {skip:!three},async()=>{
   const {next:g}=await get(),{position:p,aBlink:b,aDetail:d,aZone:zone}=g.attributes,ix=g.index.array;
   const smile=g.attributes.aSmile;
-  for(const expression of [.60,.83,1.3]){
+  for(const expression of [.60,.83,.95]){
   const point=i=>{
     const strength=expression*(1-.05*Math.max(-1,Math.min(1,p.getX(i)/.05)));
     return [p.getX(i)+b.getX(i)+smile.getX(i)*strength,
@@ -136,7 +136,7 @@ test('closed lids overlap across both eyes and stay in front of the globe at eve
 
 test('the two mouth corners lift together at rest and in a smile', {skip:!three},async()=>{
   const {next:g}=await get(),{position:p,aDetail:d,aSmile:s}=g.attributes;
-  for(const expression of [.60,.83,1.3]){
+  for(const expression of [.60,.83,.95]){
     const sums=[0,0],counts=[0,0];
     for(let i=0;i<p.count;i++){
       const x=d.getX(i);
@@ -151,20 +151,28 @@ test('the two mouth corners lift together at rest and in a smile', {skip:!three}
   }
 });
 
-test('yawn drives the jaw and lip shading without moving the upper lip', {skip:!three},async()=>{
+test('yawn closes the eyes without opening the mouth', {skip:!three},async()=>{
   const {T,next}=await get();
   const {mountPortrait}=await import('../../docs/owner_portrait.js');
   const root=new T.Group(),fit=new T.Group(),body=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial());
   fit.name='head-fit';body.name='outfit-baked';body.geometry.setIndex([0,1,2]);
   body.userData.parts=[{bone:'Head',name:'eye',indexStart:0,indexCount:3}];root.add(fit,body);
-  const run=mountPortrait(T,root,next,()=>({blink:0,gaze:0,down:0,joy:0,strain:0,context:{yawn:1}}));
+  const run=mountPortrait(T,root,next,()=>({blink:0,gaze:0,down:0,joy:1,strain:0,context:{yawn:1}}));
   const shader={...T.ShaderLib.standard,uniforms:{}};
   fit.children[0].material.onBeforeCompile(shader);run(1/30);
-  assert.equal(shader.uniforms.yawn.value,1);
-  assert.match(shader.vertexShader,/transformed\.y-=\.069\*yawn\*jaw/);
-  assert.match(shader.fragmentShader,/yawn\*bell\(seam,\.009\)/);
-  const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
-  const jaw=y=>(1-smooth(-.222,-.210,y))*smooth(-.56,-.42,y);
-  assert.equal(jaw(-.19),0,'upper lip stays in place');
-  assert.ok(jaw(-.25)>.99,'lower lip and jaw descend');
+  assert.equal(shader.uniforms.life.value.y,.88);
+  assert.equal(shader.uniforms.expression.value,.95);
+  assert.doesNotMatch(shader.vertexShader,/transformed\.y-=/);
+});
+
+test('room distance and strain choose one contiguous range', {skip:!three},async()=>{
+  const {next:g}=await get(),{levelAt}=await import('../../docs/portrait_lod.js');
+  assert.equal(levelAt(3,0),'near');
+  assert.equal(levelAt(21.9,0),'room');
+  assert.equal(levelAt(22,0),'far');
+  assert.equal(levelAt(10.9,1),'room');
+  assert.equal(levelAt(11,1),'far');
+  assert.equal(levelAt(5,2),'far');
+  assert.equal(g.userData.levels.room[1]/3,50474);
+  assert.equal(g.userData.levels.far[1]/3,19106);
 });

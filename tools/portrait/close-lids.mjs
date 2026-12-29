@@ -9,7 +9,7 @@ export function closeLids(g){
     }
   }
   const cell=.005,key=(x,y)=>x+','+y,smile=g.attributes.aSmile;
-  for(const expression of [.60,.83,1.3]){
+  for(const expression of [.60,.83,.95,1.3]){
     const grid=new Map(),point=i=>{
       const w=expression*(1-.05*Math.max(-1,Math.min(1,p.getX(i)/.05)));
       return [p.getX(i)+b.getX(i)+smile.getX(i)*w,p.getY(i)+b.getY(i)+smile.getY(i)*w,

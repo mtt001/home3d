@@ -3,7 +3,7 @@ import {load} from './adaptive_load.js';
 // One index buffer holds four runs, so a level is only a draw range:
 //   [skin, ears and hair caps][strands, evenly thinned in any prefix][mid][far]
 // Distances are in head units, about 18 cm each.
-export const NEAR=4,MID=8;
+export const NEAR=4,ROOM=22;
 export const STRANDS=.4;
 const CAP=89661;          // vertices below this are skin, brows, ears and the solid hair caps
 // The last of them are seven single locks, thinner than a pixel. Without the loose hair round them
@@ -159,7 +159,7 @@ export function unpackLevels(buffer){
 export function packLevels(g){
   const {mid,far}=g.userData.levels,ix=g.index.array,out=new Int32Array(1+mid[1]+far[1]);
   out[0]=mid[1];
-  for(let i=0,v=0;i<mid[1]+far[1];i++){out[i+1]=ix[mid[0]+i]-v;v=ix[mid[0]+i];}
+  for(let i=0,v=0;i<mid[1]+far[1];i++){const k=i<mid[1]?mid[0]+i:far[0]+i-mid[1];out[i+1]=ix[k]-v;v=ix[k];}
   return out;
 }
 // Thinning leaves the open edges of the hair caps in saw teeth (his parting and hairline). Each point of such
@@ -225,13 +225,15 @@ export function buildLevels(T,g,base,ready){
   index.set(solid);
   let at=split;
   for(const [a,b] of kept){index.set(source.subarray(a,b),at);at+=b-a;}
-  index.set(mid,at);index.set(far,at+mid.length);
+  index.set(far,at);index.set(mid,at+far.length);
   if(!g.userData.baked)smoothHairEdges(g,mid);
   g.setIndex(new T.BufferAttribute(index,1));
-  g.userData.levels={near:[0,at],mid:[at,mid.length],far:[at+mid.length,far.length],strands:strands.length,kept:kept.length};
+  const half=split+Math.floor(hair/6)*3;
+  g.userData.levels={near:[0,at],room:[half,at+far.length-half],
+    far:[at,far.length],mid:[at+far.length,mid.length],strands:strands.length,kept:kept.length};
 }
 // A device that falls behind changes over closer to him.
 export const levelAt=(distance,strain=load.strain)=>{
-  const d=distance*(1+.35*strain);
-  return d<NEAR?'near':d<MID?'mid':'far';
+  if(distance*(1+.35*strain)<NEAR)return 'near';
+  return strain<2&&distance*(1+strain)<ROOM?'room':'far';
 };
