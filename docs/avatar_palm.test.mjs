@@ -139,3 +139,32 @@ test('the forearm taper stays above the floor from push-up entry through the fin
   }
   assert.ok(supported>600);
 });
+
+test('a hand bent back on the floor keeps the wrist open: no ring closes to a point', {skip},async()=>{
+  const {avatar,THREE:T}=await load(),mesh=avatar.root.getObjectByName('outfit-baked');
+  const sleeves=['l','r'].map(side=>mesh.userData.parts.find(p=>p.name==='outfit-continuous-sleeve-'+side));
+  const p=new T.Vector3();
+  // How thick each of the last forearm rings is at its thinnest, in centimetres.
+  const rings=()=>sleeves.map(part=>{
+    const out=[],count=part.vertexCount/18;
+    for(let r=count-9;r<count;r++){
+      const at=Array.from({length:18},(_,j)=>mesh.localToWorld(mesh.getVertexPosition(part.vertexStart+r*18+j,p).clone()));
+      let width=Infinity;for(let j=0;j<9;j++)width=Math.min(width,at[j].distanceTo(at[j+9]));
+      out.push(width);
+    }
+    return out;
+  });
+  const coach=createExercise({routine:FITNESS});
+  avatar.root.updateMatrixWorld(true);const rest=rings();
+  coach.start();assert.ok(coach.goTo('pushup'));
+  let least=1,floor=0;
+  for(let f=0;f<60*12;f++){
+    const state=coach.update(1/60);
+    avatar.update({x:0,z:0,time:f/60,visible:true,yaw:0,dt:1/60,exercise:state});
+    if(!state.pose?.hands.every(h=>h.floor===1)||f%5)continue;
+    floor++;avatar.root.updateMatrixWorld(true);
+    rings().forEach((side,i)=>side.forEach((r,k)=>{least=Math.min(least,r/rest[i][k]);}));
+  }
+  assert.ok(floor>20);
+  assert.ok(least>.85,'wrist keeps only '+least.toFixed(2)+' of its width');
+});

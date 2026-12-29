@@ -25,6 +25,7 @@ test('jog transfers load to the planted shoe and brings the opposite arm forward
   for (const m of FITNESS){
     movePose(o,jog,.1);
     movePose(o,m,.2);
+    if(m.id==='march'){assert.ok(o.run>0&&o.run<1,'the march swings the same loose fists, eased in');continue;}
     assert.equal(o.run,0,m.id);
   }
 });
