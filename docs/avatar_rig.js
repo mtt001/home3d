@@ -514,12 +514,14 @@ export function createArmReach({ THREE, root, parts }) {
     mTarget=new THREE.Vector3(),mDir=new THREE.Vector3(),mPole=new THREE.Vector3(),
     mGoalElbow=new THREE.Vector3(),mGoalWrist=new THREE.Vector3(),mCheck=new THREE.Vector3(),
     mTurn=new THREE.Quaternion(),mHand=new THREE.Quaternion(),mIdentity=new THREE.Quaternion();
+  const motionReach={hand:mHand,bend:mPole,bendWeight:1,shoulderFollow:false};
   let motionReady=false;
-  function finishMotion(dt,active,freeTransition=false){
+  function finishMotion(dt,active,freeTransition=false,walking=false,passing=false){
     if(!sides.L.arm||!sides.R.arm)return;
     let pending=false;
     if(active&&motionReady&&dt>0){
-      const ease=1-Math.exp(-dt/.07),speed=(freeTransition?180:360*.8)*dt,elbowSpeed=(freeTransition?120:168)*dt;
+      const ease=1-Math.exp(-dt/.07),speed=(walking?(passing?330:240):freeTransition?180:360*.8)*dt,
+        elbowSpeed=(walking?600:freeTransition?120:168)*dt;
       for(let i=0;i<2;i++){
         const s=hands[i],old=motion[i];
         s.arm.getWorldPosition(mShoulder);
@@ -527,11 +529,34 @@ export function createArmReach({ THREE, root, parts }) {
         s.palm.getWorldPosition(mGoalWrist);
         s.palm.getWorldQuaternion(mHand);
         const upper=mShoulder.distanceTo(mGoalElbow),fore=mGoalElbow.distanceTo(mGoalWrist);
+        // Let the collar carry the socket on a sharp turn when the last
+        // wrist position would otherwise fall outside the arm's reach.
+        const collar=s.arm.parent;
+        if(walking&&!passing&&collar?.isBone&&old.wrist.distanceTo(mShoulder)>upper+fore+4.5){
+          collar.getWorldPosition(mCheck);
+          mDir.copy(mShoulder).sub(mCheck).normalize();
+          mPole.copy(old.wrist).sub(mCheck).normalize();
+          turn(collar,mTurn.setFromUnitVectors(mDir,mPole));
+          s.arm.getWorldPosition(mShoulder);
+        }
         // Track an already reachable drawing exactly. In particular, a page
         // edge and its palm must remain in contact during a slow page turn.
         if(mGoalElbow.distanceTo(old.elbow)<=elbowSpeed&&mGoalWrist.distanceTo(old.wrist)<=speed&&
           old.hand.angleTo(mHand)<=10*dt)continue;
         pending=true;
+        if(walking){
+          // Limit the wrist directly. Projecting an interpolated elbow first
+          // can move the wrist farther when the shoulder is turning.
+          const distance=old.wrist.distanceTo(mGoalWrist);
+          mTarget.copy(old.wrist).lerp(mGoalWrist,distance?Math.min(1,speed/distance):1);
+          mDir.copy(mTarget).sub(mShoulder).normalize();
+          mPole.copy(mGoalElbow).sub(mShoulder);
+          mPole.addScaledVector(mDir,-mPole.dot(mDir)).normalize();
+          const angle=old.hand.angleTo(mHand);
+          mHand.copy(old.hand).slerp(mTurn.copy(mHand),angle?Math.min(1,10*dt/angle):1);
+          reachTo(mTarget,i?'R':'L',motionReach);
+          continue;
+        }
         let lo=0,hi=ease;
         // Project each candidate onto the two fixed-length segments. This
         // keeps a moving shoulder from sending the elbow around the pole.
@@ -549,7 +574,7 @@ export function createArmReach({ THREE, root, parts }) {
         const angle=old.hand.angleTo(mHand);
         mTurn.copy(mHand);
         mHand.copy(old.hand).slerp(mTurn,angle?Math.min(ease,10*dt/angle):1);
-        reachTo(mTarget,i?'R':'L',{hand:mHand,bend:mPole,bendWeight:1,shoulderFollow:false});
+        reachTo(mTarget,i?'R':'L',motionReach);
       }
     }
     for(let i=0;i<2;i++){
@@ -2105,7 +2130,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
   const seatLife=id=>id==='read'||id==='pad'||id==='takein';
   let legacySeat=false, wasSeated=false;
-  let readFollow=true, seatHandover=0, turnHandover=0, lastLifeKind='', lastLaundryLeg=-1, lifeHandover=0, armSettling=false;
+  let readFollow=true, seatHandover=0, turnHandover=0, lastLifeKind='', lastLaundryLeg=-1, lifeHandover=0, armSettling=false, leashSettling=false;
   // The standing gait supplies the free-arm offsets. Its solver stops on
   // the first seated frame, so carry those local joint rotations into the
   // sit and release them as the thigh targets take over.
@@ -3194,8 +3219,12 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     const holdingProp=!!play?.carrying || ((life?.weight??0)>0.001 && (kind!=='read'||(!readFollow && (life?.weight??0)>=1)) && kind!=='takein' &&
       !((kind==='music'||kind==='desk')&&life.choreography) && !(kind==='pad'&&((life?.weight??0)<1||(life.t??9)<1.7)) &&
       !(kind==='tv'&&life.choreography&&(life.t??0)<1.2));       // the remote is not in his hand before 1.34 s
+    const leashWalk=walking&&(Array.isArray(leashHeld)?leashHeld.some(Boolean):!!leashHeld);
+    const leashFollow=(leashWalk||leashSettling)&&!life&&!play&&!exercise&&!seated&&!crouched&&!greet&&!holdingProp;
+    if(!leashFollow)armSettling=!!playPose?.arms?.finishMotion(smoothDt,
+      wasVisible&&displacement<=90&&playback===1&&handover&&!holdingProp,
+      freePoseBlend<1&&freePose||freePoseHold>0);
     freePoseHold=Math.max(0,freePoseHold-smoothDt);
-    armSettling=!!playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 && handover && !holdingProp,freePoseBlend<1 && freePose || freePoseHold>0);
     const exchange=scene.userData?.leashExchange;
     if(exchange){
       // under the umbrella one hand is taken: undefined leaves the ropes to pass by themselves, as before
@@ -3204,7 +3233,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       // Fists come together in front of the belt, elbows down by the ribs. An
       // exchange that is broken off lets the hands swing back, never jump.
       const t=exchange.blend,want=exchange.free&&t<1?smoothStep(clampNumber(t/.4,0,1))*(1-smoothStep(clampNumber((t-.6)/.4,0,1))):0;
-      const k=exchange.k=(exchange.k||0)+clampNumber(want-(exchange.k||0),-6*smoothDt,6*smoothDt);
+      const k=exchange.k=(exchange.k||0)+clampNumber(want-(exchange.k||0),-3*smoothDt,3*smoothDt);
       if(k>0&&playPose?.arms){
         root.getWorldQuaternion(exchangeTurn);
         for(let i=0;i<2;i++){
@@ -3366,6 +3395,11 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.
+    // Solve after the gait, exchange and torso corrections. The leash and
+    // umbrella follow these palms, so their contacts move with the hands.
+    if(leashFollow)armSettling=!!playPose?.arms?.finishMotion(smoothDt,
+      wasVisible&&!snap&&displacement<=90,false,true,exchange?.k>0);
+    leashSettling=leashFollow&&(leashWalk||armSettling);
     playPose?.arms?.rememberFree();
     const canTrackWalk = poseName === 'walk' && activeAction === actions.walk && footBone('left') && footBone('right');
     if (!canTrackWalk) { resetFootTracking(); return { tracked: false, contact: null }; }
@@ -3433,6 +3467,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
   }
 
   function hide() {
+    leashSettling=false;
     if(lifePose)setKitchenActivity(null);
     petMotion?.reset();
     lastPose = { ...lastPose, visible: false };
