@@ -50,14 +50,15 @@ test('take-in wrists and palms follow the forearms and panels', { skip }, async 
   const pose = houseStation('takein', model.furniture, nav, { x: 700, y: 300 });
   const v = () => new T.Vector3(), a = v(), b = v(), c = v(), q = new T.Quaternion();
   const hands = ['l', 'r'].map(s => [bone('lowerarm' + s), bone('palm' + s), bone('fseg-' + s + '-1-a')]);
-  let wrist = 0, palm = 0, speed = 0;
+  let wrist = 0, palm = 0, speed = 0, where = '';
   for (let leg = 0; leg < pose.stops.length; leg++) {
     const stop = pose.stops[leg], last = [null, null], duration = leg === 3 ? 12 : 4;
-    for (let f = 0; f < duration * 60; f++) {
-      const time = f / 60;
+    // On the page he walks between the stops; here he stands half a second first.
+    for (let f = -30; f < duration * 60; f++) {
+      const time = Math.max(0, f / 60);
       avatar.update({ visible: true, dt: 1/60, x: stop.end.x, z: stop.end.y, yaw: stop.yaw,
         time, life: { ...pose, leg, t: stop.at + time, weight: 1, choreography: true, origin: { x: 0, y: 0 } } });
-      if (!f) { await import('./life_chores_rig.js'); await new Promise(done => setTimeout(done, 100)); }
+      if (f === -30) { await import('./life_chores_rig.js'); await new Promise(done => setTimeout(done, 100)); }
       avatar.root.updateMatrixWorld(true);
       for (let h = 0; h < 2; h++) {
         const [fore, hand, knuckle] = hands[h];
@@ -69,12 +70,12 @@ test('take-in wrists and palms follow the forearms and panels', { skip }, async 
           hand.getWorldQuaternion(q);
           palm = Math.max(palm, c.set(0, 0, -1).applyQuaternion(q).angleTo(b.set(0, -1, 0)) * 180 / Math.PI);
         }
-        if (last[h] && time > .1) speed = Math.max(speed, a.distanceTo(last[h]) * 60);
+        if (last[h] && time > .1) { const v60 = a.distanceTo(last[h]) * 60; if (v60 > speed) { speed = v60; where = leg + ' at ' + time.toFixed(2); } }
         (last[h] ??= v()).copy(a);
       }
     }
   }
-  t.diagnostic('wrist ' + wrist.toFixed(2) + '°, palm ' + palm.toFixed(2) + '°, speed ' + speed.toFixed(2) + ' cm/s');
+  t.diagnostic('wrist ' + wrist.toFixed(2) + '°, palm ' + palm.toFixed(2) + '°, speed ' + speed.toFixed(2) + ' cm/s, stop ' + where);
   assert.ok(wrist <= 35, 'wrist ' + wrist);
   assert.ok(palm <= 40, 'palm ' + palm);
   assert.ok(speed <= 250, 'speed ' + speed);

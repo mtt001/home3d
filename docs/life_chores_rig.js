@@ -482,7 +482,7 @@ export function houseChores(T, k) {
     }
     // Onto the arm.
     goal.lerp(local(to, 0, 27, 121), lay);
-    const up = ramp(t, 0, 0.9), right = weight * up * (1 - ramp(t, 2.45, 3.15)), left = first ? weight * up : weight;
+    const up = ramp(t, 0, 1), right = weight * up * (1 - ramp(t, 2.45, 3.15)), left = first ? weight * up : weight;
     const open = ramp(t, 3, 3.4);
     hookHands(yaw,raised);
     if (right > 0) {
