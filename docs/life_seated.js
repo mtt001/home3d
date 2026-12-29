@@ -16,10 +16,11 @@ const SPOTS=[null,[-24,0,50],[-13,13,60]];   // [right, forward, up] cm
 // How he sits, not only what moves: the pelvis rolled back, the upper back round, one foot ahead of the
 // other and the knees apart (a seated man's feet are 26 to 40 % of a leg length apart, CMU 13_01, 14_31).
 // He keeps one posture until a later quiet stretch, then settles into the next. cm, radians; [left, right].
-// `spine`: abdomen, torso, neck. Slouched, bent forward with the hands on the thighs, slouched to one side.
+// `spine`: abdomen, torso, neck. Slouched, a little more upright on one
+// hip, slouched to the other side. Never bent forward: with straight arms he seemed about to get up.
 const POSTURES=[
   {footF:[7,-4],footS:[2,3],spine:[-.24,.36,-.1],leanZ:.03,hip:1.4},
-  {footF:[-3,8],footS:[3.5,2],spine:[.17,.27,-.27],leanZ:-.02,hip:-1},
+  {footF:[-3,8],footS:[3.5,2],spine:[-.17,.32,-.12],leanZ:.05,hip:-1},
   {footF:[4,10],footS:[3,2.5],spine:[-.3,.4,-.1],leanZ:-.055,hip:-2}
 ];
 // What he holds in front of his face leaves no room to bend forward; at the desk he keeps to his work.
