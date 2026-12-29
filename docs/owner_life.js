@@ -160,7 +160,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   const time=()=>replay??clock();
   const morning=createMorningBrew();
   let goal='';   // the label of what he set out to do
-  let current=null,idle=0,elapsed=0,check=0,fade=0,last=null;
+  let current=null,idle=0,free=0,elapsed=0,check=0,fade=0,last=null;
   let asked=null;   // a scene the owner asked for by name holds for a few minutes, then the schedule resumes
   requestsByHost.set(host,()=>!!asked||!!wander?.row?.asked);
   let held=null;    // an everyday activity another one was put in front of: taken up again afterwards
@@ -268,7 +268,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     return true;
   }
   function halt(stow){
-    idle=0;asked=null;
+    idle=free=0;asked=null;
     if(!current)return;
     if(choreograph&&elapsed>0)depart=fade/fadeOut(last??current)+(current.seat ? RISE : 0);
     // Return the brewed mug to its actual support before releasing this pose,
@@ -295,7 +295,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   function start(on){
     // Only someone still on a seat stays on it while the last thing is put down.
     keep=!!on;up=null;
-    idle=0;
+    idle=free=0;
     if(!asked&&replay===null)wander?.begin();
     if(wander?.item?.kind)return;
     const [,id,label,options]=pick();
@@ -340,8 +340,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     if(replay!==null)return;
     // Looking around is not an interruption (owner 12/22): hovering, orbiting, panning and
     // zooming only restart the idle clock. A tap on the scene moves him and cancels in fpv.js.
-    if(e?.type==='pointermove'||(e?.type==='keydown'?!walks(e):looking(e?.target))){idle=0;return;}
-    if((e.type==='pointerdown'||e.type==='touchstart'||e.type==='keydown')&&e?.target?.closest?.('[data-action="life"]')){idle=0;return;}
+    if(e?.type==='pointermove'||(e?.type==='keydown'?!walks(e):looking(e?.target))){idle=free=0;return;}
+    if((e.type==='pointerdown'||e.type==='touchstart'||e.type==='keydown')&&e?.target?.closest?.('[data-action="life"]')){idle=free=0;return;}
     cancel();
   }
   for(const name of ['pointerdown','pointermove','wheel','keydown','touchstart'])
@@ -418,7 +418,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         // Between two things of his own he does not wait; left alone he starts after three minutes, sooner when he is seen standing there.
         // 'wait': the clock runs on, but he finishes his steps or a dog's invitation first.
         idle=available?idle+dt:0;
-        if(available&&available!=='wait'&&(wander?.row||idle>=patience())){start();return;}
+        // A dog with him, or steps still to go: only then does the short wait begin.
+        free=available===true?free+dt:0;
+        if(available&&available!=='wait'&&(wander?.row||idle>=IDLE_START||free>=patience())){start();return;}
       }else if((check+=dt)>=1||current.id==='bowls'&&elapsed>=MEAL_SECONDS){
         check=0;
         // What the owner asked for (or put into 今天的安排) runs at any hour; his own jobs keep theirs.

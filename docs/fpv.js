@@ -7,7 +7,7 @@ import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt,looking} from './owner_life.js';
 import {setMealSet} from './kitchen_static.js';
 import {SERVE_SECONDS} from './life_brew_schedule.js';
-import {createWander,IDLE_START,STANDING_START,STOPPED_START} from './owner_wander.js';
+import {createWander,IDLE_START,STANDING_START,COMPANY_START,STOPPED_START} from './owner_wander.js';
 import {createAfterSet,lifeSteps} from './after_set.js';
 import {DAILY} from './life_daily.js';
 import {refused,taipeiHour,whyNot,houseStation} from './life_house.js';
@@ -753,8 +753,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   }});
   const house=houseLife({host});
   // On his feet and in the picture he soon finds something to do; seated, or seen through his own eyes, not.
-  let toldToStop=false;
-  const life=createLife({host,patience:()=>!thirdShown||events.isSeated()||kneeling()?IDLE_START:toldToStop?STOPPED_START:STANDING_START,select:storyAt,wander:wander&&{
+  let toldToStop=false, company=false;
+  const life=createLife({host,patience:()=>!thirdShown||events.isSeated()||kneeling()?IDLE_START:toldToStop?STOPPED_START:company?COMPANY_START:STANDING_START,select:storyAt,wander:wander&&{
     get row(){return wander.row;},get item(){return wander.item;},
     done:id=>wander.done(id),begin:after=>{if(!held)wander.begin(after);},open(){if(!held)wander[new URLSearchParams(globalThis.location?.search).has('lifeScene')?'begin':'open']();},refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
   },getMealDogs:()=>getDogBrain?.()?.poses??[],begin(id,options){
@@ -1242,7 +1242,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       workout.phase==='off'&&!leashesEnabled&&!host.dataset.dogToys&&!cardboard?.isActive()&&!length&&!turn&&
       (held||route.length||autoNavigate||rising||playActor?.gesture?'wait':true),route.length>0);
     // Laid from the frame of the cut until he has left the kitchen.
-    if(life.active)toldToStop=false;
+    if(life.active)toldToStop=company=false;
+    else if(playActor?.gesture)company=true;
     const doing=life.activity?.id;
     laid=doing==='bowls'||laid&&doing!=='brew'&&roomAt(point.x,point.y)==='廚房';
     setMealSet(laid);

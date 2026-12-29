@@ -3,7 +3,7 @@
 // the clock reaches a new one. In between he picks something else every few minutes, never the same twice running.
 export const IDLE_START=180;
 // Seen from outside he does not stand about: a breath, then he finds himself something to do (owner 12/29).
-export const STANDING_START=10,STOPPED_START=30;   // told to stop, he takes a little longer
+export const STANDING_START=10,COMPANY_START=20,STOPPED_START=30;   // COMPANY: a dog has just been with him.   // told to stop, he takes a little longer
 const quiet=h=>h>=21||h<6;            // no workout and no ball games while the neighbours sleep
 const inBed=h=>h>=21.75||h<6.25;      // teeth at 21:45, lights out at 22:00       // teeth, lights out and waking up keep their fixed times
 const FREE=[

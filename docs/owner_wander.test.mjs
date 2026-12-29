@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWander,choices,openingScene,installIdleLife,IDLE_START,STANDING_START,STOPPED_START} from './owner_wander.js';
+import {createWander,choices,openingScene,installIdleLife,IDLE_START,STANDING_START,COMPANY_START,STOPPED_START} from './owner_wander.js';
 import {returnTime} from './life_remote.js';
 import {createLife,storyAt} from './owner_life.js';
 
@@ -27,6 +27,14 @@ test('seen standing there he starts within ten seconds, and half a minute after 
     life.tick(1,true,false);assert.equal(life.active,true);
   }
   assert.ok(STANDING_START<=10&&STOPPED_START<=30);
+});
+test('petting a dog does not use up the short wait: he stays a while with her afterwards',()=>{
+  dom();
+  const life=createLife({host:{append(){},dataset:{}},select:()=>[20,'tv','TV'],begin:id=>({id}),stop(){},patience:()=>COMPANY_START});
+  for(let i=0;i<60;i++)life.tick(1,'wait',false);
+  for(let i=0;i<COMPANY_START-1;i++)life.tick(1,true,false);
+  assert.equal(life.active,false);
+  life.tick(1,true,false);assert.equal(life.active,true);
 });
 test('a dog asking him to play does not restart the three minutes, it only holds the start',()=>{
   dom();
