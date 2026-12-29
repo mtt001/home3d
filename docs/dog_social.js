@@ -26,7 +26,8 @@ export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=
   const busy=a=>a.item.visible===false||a.play||a.chase||a.guidePaused||a.guideTarget||
     a.guideRoute||a.asked||a.reserved||a.visit||a.lapTarget||a.nextAction==='pair';
   function free(a){
-    return !busy(a)&&a.state!=='eat'&&a.nextAction!=='eat'&&a.state!=='rest'&&
+    return !busy(a)&&a.state!=='eat'&&   // on her way to the bowl she may still be asked
+      a.state!=='rest'&&
       a.state!=='sleep'&&!a.life?.nap&&!a.life?.quiet&&
       a.life?.kind!=='nest'&&a.life?.kind!=='shelter';
   }

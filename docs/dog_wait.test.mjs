@@ -128,3 +128,11 @@ test('TV intent sends free dogs before the owner sits',()=>{
   frames(b,8);
   assert.ok(b.poses.every(p=>p.activity==='tvSide'&&dist(p,intent)<=150));
 });
+
+test('a dog that is only walking to the bowl can still be asked to join',()=>{
+  const a={item:{id:'other',x:0,y:0},state:'walk',nextAction:'eat',clock:0,path:[{x:9,y:9}],pathIndex:0};
+  const first={item:{id:'first',x:200,y:0},state:'sit',play:'sit',clock:0,path:[],pathIndex:0};let starts=0;
+  const social=createDogSocial([a,first],()=>{starts++;return {goal:{x:120,y:0},path:[]};},()=>true,()=>{},null,[]);
+  social.call({x:180,y:0},'first');social.tick(.1,{owner:{x:180,y:0}},false);
+  assert.equal(starts,1);
+});

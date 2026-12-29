@@ -9,6 +9,7 @@ export const HOLD=4;            // s at least between two changes of view
 const STILL=1.2, BAD=1;         // s he must have stopped; s the view must have been lacking
 const BACK=110;                 // his back to the lens: worse than his side, better than losing a dog beside him
 const NEAR=230, AWAY=430;       // a dog this far off is on its own errand: half as much is given up for it
+const DULL=3, SETTLED=8, MORE=90;   // everybody is in it, but from behind or far off: after so long it may change once, for so much better
 const GOOD=140, GAIN=55;        // what a view may lack; how much better the next must be
 const CELL=45, REACH=10, UP=[150,195,225];   // the places tried: a grid over the room, at three heights
 const SIDE=2*REACH+1;
@@ -29,7 +30,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   const eye={x:0,y:0,z:0}, aim={x:0,y:0,z:0}, point={x:0,y:0,z:0};
   const finalists=Array.from({length:SHORT},spot);
   const goal={x:0,y:0,z:0,on:false,speed:0};
-  let nudge=0, on=false, still=0, since=HOLD, bad=0, check=0, next=0, final=-1, x0=0, z0=0, solid=null, missing=0, alone=0;
+  let nudge=0, dull=0, on=false, still=0, since=HOLD, bad=0, check=0, next=0, final=-1, x0=0, z0=0, solid=null, missing=0, alone=0;
   const pace=[0,1].map(()=>({x:0,z:0,lx:0,lz:0,seen:false}));   // how fast each dog goes, cm/s
   function follow(dt){
     const turn=faces.known?1-Math.exp(-dt/1.5):1;
@@ -192,7 +193,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     const k=Math.min(1,goal.speed*dt/far);
     shot.eye.x+=dx*k;shot.eye.y+=dy*k;shot.eye.z+=dz*k;
   }
-  function release(){if(on){on=false;since=0;}goal.on=false;goal.speed=0;nudge=0;bad=0;restart();}
+  function release(){if(on){on=false;since=0;}goal.on=false;goal.speed=0;nudge=0;bad=dull=0;restart();}
   const copy=(a,b)=>{a.x=b.x;a.y=b.y;a.z=b.z;};
   return {
     shot,
@@ -236,14 +237,16 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       if(check<=0){
         check=.25;
         this.current=on?rate(shot.eye,shot.aim):rate(now.base,now.baseAim);
-        // A spot once taken is kept for as long as it shows everybody, even if he turns his back.
+        // A spot once taken is kept while it shows everybody, also when he turns his back for a moment.
         bad=(on?missing>0:this.current>GOOD)?bad+.25:0;
+        dull=on&&!missing&&this.current>GOOD?dull+.25:Math.min(dull,0);
         // Not at once after a cut, and one glide at a time.
         if(on&&bad>=SOON&&since>1&&!goal.on&&(nudge-=.25)<=0){nudge=.5;if(nearby()){goal.on=true;goal.speed=0;}}
       }
       // Look for another place only when one may be needed, and then fast: they keep moving meanwhile.
       const hold=now.hold??HOLD;
-      if(!bad||since<hold-.5&&!(now.urgent&&!on)){if(next)restart();return on;}
+      const tired=dull>=DULL&&since>=SETTLED&&!goal.on;
+      if(!bad&&!tired||since<hold-.5&&!(now.urgent&&!on)){if(next)restart();return on;}
       if(next<CANDIDATES){
         for(let left=now.urgent&&!on?CALLED:MANY;left>0&&next<CANDIDATES;)if(tryOne(next++))left--;
         return on;
@@ -258,12 +261,14 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       }
       let best=finalists[0];
       for(const f of finalists)if(f.cost<best.cost)best=f;
-      const due=now.settled!==false&&(bad>=(goal.on?2.5:BAD)&&since>=hold||now.urgent&&!on&&this.current>GOOD);
+      const due=now.settled!==false&&(tired||bad>=(goal.on?2.5:BAD)&&since>=hold||now.urgent&&!on&&this.current>GOOD);
       const had=on?this.current+lasting(shot.eye,shot.aim):this.current;
-      if(due&&best.cost<had-GAIN&&best.cost<(now.atMost??Infinity)){
+      if(due&&best.cost<had-(tired?MORE:GAIN)&&best.cost<(now.atMost??Infinity)){
         copy(shot.eye,best);copy(shot.aim,frame(best,aim));
-        on=this.cut=true;since=bad=0;goal.on=false;goal.speed=0;nudge=0;
+        on=this.cut=true;since=bad=dull=0;goal.on=false;goal.speed=0;nudge=0;
       }else if(due&&on&&rate(now.base,now.baseAim)<Math.min(GOOD,this.current-GAIN))release();
+      // Nothing better now: not another search in every frame.
+      else if(tired)dull=-4;
       restart();
       return on;
     }

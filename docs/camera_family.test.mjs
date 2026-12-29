@@ -159,3 +159,26 @@ test('the held aim keeps his head in frame when a dog runs far to one side',()=>
   assert.ok(Math.abs((-dz*x+dx*z)/flat)<depth*now.tan*now.aspect);
   assert.ok(Math.abs((y*flat-dy*(x*dx+z*dz)/flat)/len)<depth*now.tan);
 });
+
+test('when he has turned his back for good, the view that holds them all goes round to his face once, not at once',()=>{
+  const view=open(), now=scene([{x:80,y:36,z:40},{x:-70,y:36,z:60}]);
+  run(view,now,5);
+  assert.ok(view.on&&view.shot.eye.z>0);
+  now.fz=-1;
+  assert.equal(run(view,now,2.5),0,'a moment is no reason');
+  now.fz=1;assert.equal(run(view,now,10),0);
+  now.fz=-1;
+  assert.equal(run(view,now,30),1,'one change, then it stays');
+  assert.ok(view.shot.eye.z<0,'before his face again');
+});
+
+test('a dull view with nothing better in the room is kept, and not searched for in every frame',()=>{
+  let asked=0;
+  // A narrow room: only the side behind him is open.
+  const view=createFamilyView({clear:()=>1,inside:(x,z)=>{asked++;return z<40;},boxes:()=>[]});
+  const now=scene([{x:80,y:36,z:-40}]);now.urgent=true;now.fx=0;now.fz=1;
+  run(view,now,12);
+  asked=0;
+  const cuts=run(view,now,20);
+  assert.ok(cuts<=1);assert.ok(asked<20*60*20,'asked '+asked);
+});
