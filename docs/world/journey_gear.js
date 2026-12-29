@@ -13,6 +13,8 @@ function phase(segments,s,name){
     return {u:on?u:1-u,worn:on?s.t>=1-edge:s.t<=edge,act};
   }
   const on=segments.findIndex(v=>v.gear===name+'On'),off=segments.findIndex(v=>v.gear===name+'Off');
+  // A walk that starts outdoors has no dressing sequence.
+  if(on<0&&off<0&&!segments.some(v=>v.gear))return {u:1,worn:true};
   const worn=on>=0&&off>=0&&s.segment>on&&s.segment<off;
   return {u:+worn,worn};
 }
