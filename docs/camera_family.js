@@ -38,9 +38,13 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   }
   let scene=null;   // this frame's {head, dogs, fx, fz, tan, aspect}
 
-  // Does something stand between the lens and `p`?
+  // Does something stand between the lens and `p`? The other dog counts, he is asked about apart.
   function hidden(e,p){
     const x=p.x-e.x,y=p.y-e.y,z=p.z-e.z;
+    for(const d of scene.dogs){
+      const t=((d.x-e.x)*x+(d.y-10-e.y)*y+(d.z-e.z)*z)/(x*x+y*y+z*z);
+      if(t>0&&t<.97&&d!==p&&Math.hypot(d.x-p.x,d.z-p.z)>12&&Math.hypot(e.x+x*t-d.x,e.y+y*t-d.y+10,e.z+z*t-d.z)<17)return true;
+    }
     // Walls are taken thicker than they are: a dog resting against one is not behind it.
     const flat=Math.hypot(x,z), far=Math.hypot(flat,y);
     if(clear(e.x,e.z,x,z)*flat<flat-30)return true;

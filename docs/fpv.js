@@ -1638,7 +1638,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const sharedTake=picked==='auto'&&smartCamera&&!steering&&!hold&&!walking&&!route.length&&
         !showingToys&&!exState.active&&workout.phase==='off'&&!guide.isGuiding&&journey.phase==='idle'&&
         (!playActor?.fetchFrame&&(playActor?.gesture?.phase==='come'||playActor?.gesture?.phase==='call'||playActor?.gesture?.phase==='pet')?'dog':life.scene==='tv'?'tv':'');
-      if(sharedTake!==familyScene){family.reset();familyScene=sharedTake;}
+      // Between the parts of one game with the dogs the spot is kept: a new one only when somebody is missing.
+      if(sharedTake!==familyScene){if(sharedTake==='tv'||familyScene==='tv'||!family.on)family.reset();familyScene=sharedTake;}
       if(free){familyWith();familyNow.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;familyNow.aspect=camera.aspect;
         familyNow.atMost=life.pose?200:Infinity;}
       if(viewSteered&&!(steering||hold)&&quiet.seconds<.5)family.reset();
