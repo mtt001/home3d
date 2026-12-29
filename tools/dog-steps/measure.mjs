@@ -27,7 +27,8 @@ export function measure(id,mode){
     return {mesh,ids};
   });
   const p=new T.Vector3(),last=names.map(()=>null),start=names.map(()=>null);
-  let x=0,y=0,heading=0,phase=0,prevBody=null,slide=0,under=0,above=0,jump=0,contacts=0,still=0,maxStill=0,gait='',changes=[],order=[],lastOn=names.map(()=>false),touch=names.map(()=>[]),strides=names.map(()=>[]),travel=0;
+  let x=0,y=0,heading=0,phase=0,prevBody=null,slide=0,under=0,above=0,jump=0,contacts=0,still=0,maxStill=0,gait='',changes=[],order=[],lastOn=names.map(()=>false),touch=names.map(()=>[]),strides=names.map(()=>[]),travel=0,hover=0,ease=0;
+  const high=names.map(()=>0),lift=[0,0,0,0];
   for(let f=0;f<180;f++){
     const t=f/30;
     let speed=mode==='slow'?25:mode==='trot'?75:mode==='run'?150:mode==='curve'?42:mode==='pivot'?0:mode==='start'?Math.min(45,t*25):mode==='stop'?Math.max(0,45-t*18):mode==='step'?(t>1&&t<1.6?25:0):mode==='back'?25:0;
@@ -54,7 +55,9 @@ export function measure(id,mode){
         for(const j of sole.ids){p.x+=pos.getX(j);p.y+=pos.getY(j);p.z+=pos.getZ(j);}
         p.divideScalar(sole.ids.length).applyMatrix4(sole.mesh.matrixWorld);
       }else p.set(w*(i<2?.045:-.023),-42*.401,0).applyMatrix4(hips[i].matrixWorld);
-      const low=root.userData.lowest(hips[i]);
+      const low=root.userData.lowest(hips[i]),now=root.userData.soleLift?.[i]||0;
+      high[i]=on&&low>.5?high[i]+1/30:0;hover=Math.max(hover,high[i]);
+      ease=Math.max(ease,Math.abs(now-lift[i]));lift[i]=now;
       if(on){
         contacts++;under=Math.max(under,-low);above=Math.max(above,low);
         if(!lastOn[i]){start[i]=p.clone();touch[i].push(t);strides[i].push(travel);if(t>2)order.push(i);}
@@ -66,7 +69,7 @@ export function measure(id,mode){
   let rate=0;for(const t of changes)rate=Math.max(rate,changes.filter(s=>s>=t&&s<t+1).length-1);
   const intervals=touch.map(a=>a.length>1?(a.at(-1)-a[0])/(a.length-1):0);
   const measuredStride=strides.map(a=>a.length>1?(a.at(-1)-a[0])/(a.length-1):0);
-  return {id,mode,slide:+slide.toFixed(3),under:+under.toFixed(3),above:+above.toFixed(3),bodyJump:+jump.toFixed(3),contacts,rate,maxStill:+maxStill.toFixed(3),order:order.slice(0,12),intervals:intervals.map(v=>+v.toFixed(3)),measuredStride:measuredStride.map(v=>+v.toFixed(2)),travel:+travel.toFixed(1),expectedStride:({slow:dogStride(25,id==='狗-2'),trot:dogStride(75,id==='狗-2'),run:dogStride(150,id==='狗-2'),curve:dogStride(42,id==='狗-2'),back:dogStride(25,id==='狗-2')})[mode]??null};
+  return {id,mode,slide:+slide.toFixed(3),under:+under.toFixed(3),above:+above.toFixed(3),hover:+hover.toFixed(3),ease:+ease.toFixed(3),bodyJump:+jump.toFixed(3),contacts,rate,maxStill:+maxStill.toFixed(3),order:order.slice(0,12),intervals:intervals.map(v=>+v.toFixed(3)),measuredStride:measuredStride.map(v=>+v.toFixed(2)),travel:+travel.toFixed(1),expectedStride:({slow:dogStride(25,id==='狗-2'),trot:dogStride(75,id==='狗-2'),run:dogStride(150,id==='狗-2'),curve:dogStride(42,id==='狗-2'),back:dogStride(25,id==='狗-2')})[mode]??null};
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
   for(const id of ['狗-1','狗-2'])for(const mode of ['slow','trot','run','curve','pivot','start','stop','step','back'])console.log(JSON.stringify(measure(id,mode)));

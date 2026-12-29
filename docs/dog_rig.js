@@ -50,6 +50,8 @@ export const DOG_FINE = {
 // about 60 flat out). 瑪吉 steps a touch quicker than 莎拉. Centimetres of travel per leg cycle.
 export const dogStride=(speed,isSara)=>(speed<=75?20+.2*speed:Math.min(60,35+.3*(speed-75)))*(isSara?1.04:.96);
 
+const SOLE_EASE=10;   // cm per second
+
 export function makeDogRig(THREE, item = {}, softCoat=false) {
   const isSara = item.breed_profile === 'sala' || item.id === '狗-2' || /莎拉|沙拉|sala|sarah/i.test(item.name || '');
   const F = isSara ? DOG_FINE.sara : DOG_FINE.maji;
@@ -569,7 +571,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // Off by default: the page puts the harness on with the leash.
   wearable(root,body.children.find(child=>child.userData.parts?.some(p=>p.group==='harness')));
 
-  let elapsed=0, gaitAcc=0, lastPoseGait=null, lookYaw=0, moveBlend=0, stairsBlend=0, climbRate=0, lastRootY=null, floorSettle=0, floorGain=1;
+  let elapsed=0, gaitAcc=0, lastPoseGait=null, lookYaw=0, moveBlend=0, stairsBlend=0, climbRate=0, lastRootY=null, floorSettle=0;
+  const soleLift=[0,0,0,0];   // cm each hip is moved so its sole meets the floor
+  root.userData.soleLift=soleLift;
   let excite=.2, wagPhase=0, stillTime=0, lastLook=0, lastBob=0, standTime=0;
   // Crossing waits last 3.5-5.5 s: Sara sits down almost at once, Maji puts her nose down for a quick sniff
   // and only sits if the wait drags on.
@@ -1974,19 +1978,24 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(pose.sofa||pose.surface||pose.steps||pose.feet||pose.jump||pose.airborne||pose.calledDrop||
        pose.elevation||(state!=='walk'&&state!=='chase'&&state!=='stand'&&state!=='idle')||folded>.01||impact>0)floorSettle=.6;
     else floorSettle=Math.max(0,floorSettle-dt);
-    floorGain=floorSettle>0?0:Math.min(1,floorGain+dt*4);
     // The interpolated sole table is approximate after the body and hocks
-    // turn. Set the visible sole on the level floor at the end of the solve.
-    if(floorSettle===0&&(moving||state==='stand'&&!pose.activity&&!pose.standImmediate)&&!flying&&!crouch&&folded<.01&&!pose.sofa&&!pose.steps&&!pose.feet&&!pose.pawFloor&&!pose.jump&&
-       Math.abs(root.rotation.x)<.02&&Math.abs(root.rotation.z)<.02){
+    // turn. Bring the visible sole to the level floor at the end of the solve,
+    // easing per leg, and let go again in the air and for any other pose.
+    const onLevel=floorSettle===0&&(moving||state==='stand'&&!pose.activity&&!pose.standImmediate)&&!flying&&!crouch&&folded<.01&&!pose.pawFloor&&
+      Math.abs(root.rotation.x)<.02&&Math.abs(root.rotation.z)<.02;
+    if(onLevel||soleLift[0]||soleLift[1]||soleLift[2]||soleLift[3]){
       rollInverse.copy(body.matrixWorld).invert();
-      for(let i=0;i<4;i++)if(contacts[i]){
-        const hip=legs[i].hip,dy=root.matrixWorld.elements[13]+.1-minLegY(hip);
-        if(Number.isFinite(dy)&&Math.abs(dy)<4){
-          targetPaw.set(0,clamp(dy,-.95,.95)*floorGain,0).applyMatrix4(rollInverse);
-          solePoint.set(0,0,0).applyMatrix4(rollInverse);
-          hip.position.add(targetPaw.sub(solePoint));
+      for(let i=0;i<4;i++){
+        const hip=legs[i].hip;let want=0;
+        if(onLevel&&contacts[i]){
+          const dy=root.matrixWorld.elements[13]+.1-minLegY(hip);
+          if(Number.isFinite(dy)&&Math.abs(dy)<4)want=clamp(dy,-.95,.95);
         }
+        soleLift[i]+=clamp(want-soleLift[i],-SOLE_EASE*dt,SOLE_EASE*dt);
+        if(!soleLift[i])continue;
+        targetPaw.set(0,soleLift[i],0).applyMatrix4(rollInverse);
+        solePoint.set(0,0,0).applyMatrix4(rollInverse);
+        hip.position.add(targetPaw.sub(solePoint));
       }
     }
     if(fetch&&pose.fetchLead){

@@ -9,7 +9,8 @@ test('ordinary paws stay on the floor through each contact at 30 fps',{skip},asy
     assert.ok(m.contacts>0,label+' has contacts');
     assert.ok(m.slide<=(mode==='slow'?.8:1.5),label+' slide '+m.slide);
     assert.ok(m.under<=.4,label+' under '+m.under);
-    assert.ok(m.above<=.5,label+' above '+m.above);
+    assert.ok(m.above<=1&&m.hover<=.1,label+' above '+m.above+' for '+m.hover+' s');
+    assert.ok(m.ease<=.34,label+' sole correction jumps '+m.ease);
     assert.ok(m.rate<=2,label+' gait changes '+m.rate);
     assert.ok(m.maxStill<=.4,label+' walking in place '+m.maxStill);
     if(mode==='slow')for(let i=1;i<m.order.length;i++){

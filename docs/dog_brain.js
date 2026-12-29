@@ -1740,23 +1740,7 @@ export function makeDogBrain(model, items, options={}) {
             const delta=clamp(expressive?turn*(1-Math.exp(-dt*14)):turn,-limit,limit);
             steering-=Math.abs(delta);
             if(!p?.back)a.item.angle=wrap((a.item.angle||0)+delta);
-            let ux=(p.x-a.item.x)/d,uy=(p.y-a.item.y)/d;
-            const seated=agents[1-a.index];
-            if(seated&&(seated.state==='sit'||seated.waitDog?.phase==='sit')&&!seated.visit&&(!room?.owner||!seated.play)){
-              const rx=a.item.x-seated.item.x,ry=a.item.y-seated.item.y,r=Math.hypot(rx,ry);
-              if(r>0&&r<32){
-                ux=rx/r;uy=ry/r;
-              }else if(r>0&&r<44&&(ux*rx+uy*ry)<0){
-                // Bend the step around the seated dog without stopping the walker.
-                const nx=rx/r,ny=ry/r,side=ux*(-ny)+uy*nx;
-                const sign=Math.abs(side)>.02?Math.sign(side):(a.index?1:-1);
-                const k=Math.min(1,(44-r)/10);
-                ux=ux*(1-k)+(-ny*sign+nx*.65)*k;
-                uy=uy*(1-k)+(nx*sign+ny*.65)*k;
-                const n=Math.hypot(ux,uy);ux/=n;uy/=n;
-              }
-            }
-            a.item.x+=ux*step;a.item.y+=uy*step;
+            a.item.x += (p.x - a.item.x) * step / d; a.item.y += (p.y - a.item.y) * step / d;
           }
           remaining -= step;
           if (d <= step + 0.01) a.pathIndex++;
