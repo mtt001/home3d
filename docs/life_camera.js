@@ -640,3 +640,79 @@ export function prepareFilm(filmAt,dt,avatarPosition,seated,walking,at,yaw,dogs,
   filmAt.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;filmAt.aspect=camera.aspect;
   filmAt.fresh=!thirdShown;filmAt.steered=steering||hold;
 }
+
+// The shared camera uses the drawn head and nearby dogs, including during a seated take.
+export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room}){
+  let headBone=null;
+  const isHead=o=>o.isBone&&/^head$/i.test(o.name);
+  function faceOwner(){
+    let p=headBone;while(p&&p!==avatar.root)p=p.parent;
+    if(!p){headBone=null;avatar.root?.traverse?.(o=>{if(!headBone&&isHead(o))headBone=o;});}
+    if(!headBone)return false;
+    const head=now.head;
+    headBone.getWorldPosition(head);
+    // The head bone's +z is where he looks; the face is a little ahead of and above the joint.
+    const m=headBone.matrixWorld.elements,l=Math.hypot(m[8],m[10])||1;
+    const fx=m[8]/l,fz=m[10]/l;now.fx=fx;now.fz=fz;
+    head.x+=fx*10;head.y+=8;head.z+=fz*10;
+    return true;
+  }
+  function withDogs(seenDogs){
+    const head=now.head;
+    now.dogs.length=0;
+    const here=room(head.x,head.z);
+    for(let i=0;i<seenDogs.length;i++){
+      const d=seenDogs[i];
+      // A dog in another room is not in this picture.
+      if(room(d.x,d.z)!==here)continue;
+      const mark=marks[i];
+      mark.x=d.x+12*Math.cos(d.heading);mark.y=d.y+29;mark.z=d.z+12*Math.sin(d.heading);
+      now.dogs.push(mark);
+    }
+  }
+  const still={allowed:true,moving:false};
+  function shared(family,dogs,camera,dt,eye,aim){
+    if(!faceOwner())return false;
+    withDogs(dogs);now.urgent=true;now.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;
+    now.aspect=camera.aspect;now.atMost=Infinity;
+    family.tick(Math.min(.1,Math.max(0,dt)),now,still);now.urgent=false;
+    if(!family.on)return false;
+    eye.copy(family.shot.eye);aim.copy(family.shot.aim);return true;
+  }
+  // Cap only automatic family motion. A hand on the view and a cut take precedence.
+  function limit(eye,aim,camera,previous,dt){
+    const from=camera.position, step=Math.min(16,Math.max(0,dt)*480);
+    let dx=eye.x-from.x,dy=eye.y-from.y,dz=eye.z-from.z;
+    const dist=Math.hypot(dx,dy,dz), k=dist>step?step/dist:1;
+    dx*=k;dy*=k;dz*=k;
+    point.x=from.x+cx;point.y=from.z+cy;
+    const clear=wall(point,dx,dz);
+    eye.set(from.x+dx*clear,from.y+dy*clear,from.z+dz*clear);
+    let ax=previous.x-from.x,ay=previous.y-from.y,az=previous.z-from.z;
+    let bx=aim.x-eye.x,by=aim.y-eye.y,bz=aim.z-eye.z;
+    const a=Math.hypot(ax,ay,az)||1,b=Math.hypot(bx,by,bz)||1;
+    ax/=a;ay/=a;az/=a;bx/=b;by/=b;bz/=b;
+    const angle=Math.acos(Math.max(-1,Math.min(1,ax*bx+ay*by+az*bz))), cap=Math.min(4*Math.PI/180,Math.max(0,dt)*120*Math.PI/180);
+    if(angle>=Math.PI-1e-6&&angle>cap){
+      const n=Math.hypot(ax,az);
+      bx=n?-az/n:1;by=0;bz=n?ax/n:0;
+      aim.set(eye.x+b*(ax*Math.cos(cap)+bx*Math.sin(cap)),eye.y+b*ay*Math.cos(cap),eye.z+b*(az*Math.cos(cap)+bz*Math.sin(cap)));
+    }else if(angle>cap){
+      const u=Math.sin(angle-cap)/Math.sin(angle),v=Math.sin(cap)/Math.sin(angle);
+      aim.set(eye.x+b*(ax*u+bx*v),eye.y+b*(ay*u+by*v),eye.z+b*(az*u+bz*v));
+    }
+  }
+  return {faceOwner,withDogs,shared,limit};
+}
+
+// Test the ray against his torso and head, including when he is seated. Furniture
+// boxes alone cannot tell when his outfit hides a dog's head.
+export function ownerBlocks(e,p,h){
+  const dx=p.x-e.x,dz=p.z-e.z,d=dx*dx+dz*dz;
+  if(!d)return false;
+  const t=((h.x-e.x)*dx+(h.z-e.z)*dz)/d;
+  if(t<=0||t>=.98)return false;
+  const y=e.y+(p.y-e.y)*t;
+  return y>Math.max(10,h.y-125)&&y<h.y+14&&
+    Math.hypot(e.x+dx*t-h.x,e.z+dz*t-h.z)<24;
+}

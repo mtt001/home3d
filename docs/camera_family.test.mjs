@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFamilyView,CANDIDATES,HOLD} from './camera_family.js';
+import * as life from './life_camera.js';
 
 // Him at the origin facing +z; the follow camera behind him; one dog beside him.
 const scene=(dogs=[{x:80,y:36,z:40}])=>({head:{x:0,y:160,z:0},fx:0,fz:1,dogs,tan:.74,aspect:1.33,
@@ -64,13 +65,97 @@ test('the viewer takes it from where the lens is, and nothing changes while they
   assert.deepEqual([view.shot.eye,view.shot.aim],[{x:1,y:150,z:200},{x:2,y:90,z:3}]);
 });
 
-test('one candidate a frame',()=>{
-  let boxesRead=0, inside=0;
-  const view=createFamilyView({clear:()=>1,inside:()=>{inside++;return true;},boxes:()=>{boxesRead++;return [];}});
+test('no search while the view shows everybody, and a bounded one while somebody is missing',()=>{
+  let inside=0;
+  const view=createFamilyView({clear:()=>1,inside:()=>{inside++;return true;},boxes:()=>[]});
   const now=scene();
-  run(view,now,3);
-  const before=inside;
-  view.tick(1/60,now,{allowed:true,moving:false});
-  assert.ok(inside-before<=2);
-  assert.ok(CANDIDATES<=120);
+  run(view,now,8);
+  assert.ok(view.on);
+  inside=0;run(view,now,3);
+  assert.equal(inside,0,'nothing is looked for while all are in the picture');
+  now.dogs[0].x=0;now.dogs[0].z=900;   // behind the lens
+  let most=0;
+  for(let i=0;i<240;i++){inside=0;view.tick(1/60,now,{allowed:true,moving:false});most=Math.max(most,inside);}
+  assert.ok(most>0&&most<=200,`${most} places in one frame`);
+});
+
+test('dogs that leave the room give him his own camera back',()=>{
+  const view=open(), now=scene();
+  run(view,now,8);
+  assert.ok(view.on);
+  now.dogs=[];
+  run(view,now,2.5);
+  assert.equal(view.on,false);
+});
+
+test('a dog that sleeps against a wall is not behind it',()=>{
+  // The wall is taken 24 cm thick on this side; her head is 10 cm from it.
+  const view=createFamilyView({clear:(x,z,dx,dz)=>x+dx>66?(66-x)/dx:1,inside:x=>x<90,boxes:()=>[]});
+  const now=scene([{x:80,y:36,z:40}]);
+  run(view,now,8);
+  assert.ok(view.on);
+  run(view,now,10);
+  assert.equal(view.current<200,true,'she counts as seen');
+});
+
+test('a dog behind his torso prompts a side view even if the furniture is clear',()=>{
+  const view=createFamilyView({clear:()=>1,inside:()=>true,boxes:()=>[],ownerBlocks:life.ownerBlocks}),now=scene([{x:0,y:36,z:-65}]);
+  now.base={x:0,y:150,z:240};now.baseAim={x:0,y:90,z:-20};
+  now.lens=now.base;now.lensAim=now.baseAim;
+  run(view,now,15);
+  assert.ok(view.on&&Math.abs(view.shot.eye.x)>30,'look past his side');
+});
+
+test('a distant same-bearing set-up is one cut',()=>{
+  const view=open(),now=scene();
+  now.base={x:0,y:195,z:900};now.baseAim={x:0,y:90,z:0};
+  now.lens=now.base;now.lensAim=now.baseAim;
+  let cuts=0;
+  for(let i=0;i<900;i++){view.tick(1/60,now,{allowed:true,moving:false});cuts+=view.cut;}
+  assert.ok(view.on);
+  assert.equal(cuts,1);
+});
+
+test('a called family gets a composed view within 1.5 seconds, also in a hall as big as the whole search',()=>{
+  const view=open(),now=scene([{x:90,y:36,z:40},{x:-90,y:36,z:40}]);
+  now.urgent=true;
+  let cuts=0;
+  for(let i=0;i<45;i++){view.tick(1/30,now,{allowed:true,moving:false});cuts+=view.cut;}
+  assert.ok(view.on);
+  assert.equal(cuts,1);
+});
+
+test('a solid screen blocks a candidate sightline',()=>{
+  let blocked=0;
+  const view=createFamilyView({clear:(x,z,dx,dz)=>{
+    if(Math.abs(dx)>1&&Math.abs(dz)>1){blocked++;return .5;}
+    return 1;
+  },inside:()=>true,boxes:()=>[]});
+  const now=scene();now.urgent=true;
+  run(view,now,.3);
+  assert.ok(blocked>0);
+  assert.ok(!view.on||Math.abs(view.shot.eye.x)<1||Math.abs(view.shot.eye.z)<1);
+});
+
+test('automatic family motion respects the position and angle caps',()=>{
+  const v=(x,y,z)=>({x,y,z,set(x,y,z){this.x=x;this.y=y;this.z=z;}});
+  const subjects=life.createFamilySubjects({point:{},cx:0,cy:0,wall:()=>1});
+  const eye=v(100,0,0),aim=v(100,0,100),camera={position:v(0,0,0)},previous=v(0,0,100);
+  subjects.limit(eye,aim,camera,previous,1/30);
+  assert.ok(Math.hypot(eye.x,eye.y,eye.z)<=16.00001);
+  assert.ok(Math.atan2(aim.x-eye.x,aim.z-eye.z)<=4*Math.PI/180+1e-6);
+});
+
+test('the held aim keeps his head in frame when a dog runs far to one side',()=>{
+  const view=open(),now=scene();
+  run(view,now,5);
+  assert.ok(view.on);
+  now.dogs[0].x=6000;
+  run(view,now,1);
+  const {eye,aim}=view.shot, h=now.head;
+  const dx=aim.x-eye.x,dy=aim.y-eye.y,dz=aim.z-eye.z;
+  const len=Math.hypot(dx,dy,dz),flat=Math.hypot(dx,dz);
+  const x=h.x-eye.x,y=h.y-eye.y,z=h.z-eye.z,depth=(x*dx+y*dy+z*dz)/len;
+  assert.ok(Math.abs((-dz*x+dx*z)/flat)<depth*now.tan*now.aspect);
+  assert.ok(Math.abs((y*flat-dy*(x*dx+z*dz)/flat)/len)<depth*now.tan);
 });

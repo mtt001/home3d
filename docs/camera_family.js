@@ -1,60 +1,110 @@
 // While he stands or sits and the viewer leaves the camera alone, the picture should hold his face and
 // the heads of the dogs in the room with him (owner 12/23). The view it is given is kept while that is
-// true; otherwise it looks for a side or three-quarter front spot, one candidate per frame.
+// true; otherwise the whole room is searched for one spot that holds all of them, a few places per frame.
+// Like a camera on a tripod it then stays there and only turns, until it has lost somebody for a while.
 // Scene centimetres, y up. Nothing is allocated per frame.
 import {boxEntry} from './fpv_workout_view.js';
 
-export const HOLD=8;            // s at least between two changes of view
+export const HOLD=4;            // s at least between two changes of view
 const STILL=1.2, BAD=1;         // s he must have stopped; s the view must have been lacking
-const GOOD=110, GAIN=80;        // cost of a view that will do, and what a change must be worth
-const CUT=70*Math.PI/180;       // a bigger swing than this is a cut
-const BACK=60, FAR=420;         // cm/s the held lens draws back for a dog leaving the picture, at most this far out
-// Sides and rear quarters come last: when he faces a wall, the dogs can still be held.
-const AZ=[40,-40,60,-60,20,-20,75,-75,105,-105,140,-140].map(d=>d*Math.PI/180), OUT=[160,220,300,400], UP=[145,195];
-export const CANDIDATES=AZ.length*OUT.length*UP.length;
+const GOOD=140, GAIN=55;        // what a view may lack; how much better the next must be
+const CELL=45, REACH=10, UP=[150,195,225];   // the places tried: a grid over the room, at three heights
+const SIDE=2*REACH+1;
+export const CANDIDATES=SIDE*SIDE*UP.length;
+const MANY=16, CALLED=40, SHORT=24;       // places rated per frame, and when somebody has just been called; finalists
+const EDGE=.86, CALM=.6;        // of the half picture: the limit for a head, and where the lens starts to turn
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const spot=()=>({x:0,y:0,z:0,cost:Infinity});
 
 /**
  * `clear(x,z,dx,dz)`: the part of the way from (x,z) that no wall cuts off. `inside(x,z)`: a spot in a room.
- * `boxes()`: furniture boxes standing in the home.
+ * `boxes()`: furniture boxes standing in the home. `ownerBlocks(eye,point,head)`: he stands in the way.
  */
-export function createFamilyView({clear,inside,boxes}){
+export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   const shot={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
-  const eye={x:0,y:0,z:0}, aim={x:0,y:0,z:0}, best={x:0,y:0,z:0,cost:Infinity};
-  const bestAim={x:0,y:0,z:0};
-  let on=false, still=0, since=HOLD, bad=0, check=0, next=0, cramped=false, solid=null;
-  let scene=null;   // this frame's {head, fx, fz, dogs, tan, aspect}
+  const eye={x:0,y:0,z:0}, aim={x:0,y:0,z:0}, point={x:0,y:0,z:0};
+  const finalists=Array.from({length:SHORT},spot);
+  let on=false, still=0, since=HOLD, bad=0, check=0, next=0, final=-1, x0=0, z0=0, solid=null, missing=0, alone=0;
+  const pace=[0,1].map(()=>({x:0,z:0,lx:0,lz:0,seen:false}));   // how fast each dog goes, cm/s
+  function follow(dt){
+    for(let n=0;n<pace.length;n++){
+      const v=pace[n], dog=scene.dogs[n];
+      if(!dog||!dt){v.seen=false;v.x=v.z=0;continue;}
+      const k=1-Math.exp(-4*dt), dx=(dog.x-v.lx)/dt, dz=(dog.z-v.lz)/dt;
+      // Another dog in this place of the list is not a leap.
+      if(v.seen&&Math.hypot(dx,dz)<400){v.x+=(dx-v.x)*k;v.z+=(dz-v.z)*k;}else v.x=v.z=0;
+      v.lx=dog.x;v.lz=dog.z;v.seen=true;
+    }
+  }
+  let scene=null;   // this frame's {head, dogs, fx, fz, tan, aspect}
 
-  // Is `p` out of the picture (2), behind furniture (1) or plain to see (0)?
-  function look(e,a,p){
-    let fx=a.x-e.x,fy=a.y-e.y,fz=a.z-e.z;
-    const l=Math.hypot(fx,fy,fz)||1;fx/=l;fy/=l;fz/=l;
-    const r=Math.hypot(fx,fz)||1, rx=-fz/r, rz=fx/r, ux=-rz*fy, uy=rz*fx-rx*fz, uz=rx*fy;
-    const x=p.x-e.x,y=p.y-e.y,z=p.z-e.z, ahead=x*fx+y*fy+z*fz;
-    if(ahead<30||Math.abs(x*rx+z*rz)>.86*ahead*scene.tan*scene.aspect||Math.abs(x*ux+y*uy+z*uz)>.86*ahead*scene.tan)return 2;
-    const far=Math.hypot(x,y,z);
+  // Does something stand between the lens and `p`? The other dog counts, he is asked about apart.
+  function hidden(e,p){
+    const x=p.x-e.x,y=p.y-e.y,z=p.z-e.z;
+    for(const d of scene.dogs){
+      const t=((d.x-e.x)*x+(d.y-10-e.y)*y+(d.z-e.z)*z)/(x*x+y*y+z*z);
+      if(t>0&&t<.97&&d!==p&&Math.hypot(d.x-p.x,d.z-p.z)>12&&Math.hypot(e.x+x*t-d.x,e.y+y*t-d.y+10,e.z+z*t-d.z)<17)return true;
+    }
+    // Walls are taken thicker than they are: a dog resting against one is not behind it.
+    const flat=Math.hypot(x,z), far=Math.hypot(flat,y);
+    if(clear(e.x,e.z,x,z)*flat<flat-30)return true;
     for(let i=0;i<solid.length;i++){
       const box=solid[i];
       // The piece that holds the point (his chair, the table over a dog) does not count.
       if(p.x>box.min.x&&p.x<box.max.x&&p.y>box.min.y&&p.y<box.max.y&&p.z>box.min.z&&p.z<box.max.z)continue;
-      if(boxEntry(box,e,x/far,y/far,z/far)<far-6)return 1;
+      if(boxEntry(box,e,x/far,y/far,z/far)<far-6)return true;
     }
-    return 0;
+    return false;
   }
-  const point={x:0,y:0,z:0};
+  // Where `p` lies in the picture: 1 is the edge, more is outside.
+  function place(e,a,p){
+    let fx=a.x-e.x,fy=a.y-e.y,fz=a.z-e.z;
+    const l=Math.hypot(fx,fy,fz)||1;fx/=l;fy/=l;fz/=l;
+    const r=Math.hypot(fx,fz)||1, rx=-fz/r, rz=fx/r, ux=-rz*fy, uy=rz*fx-rx*fz, uz=rx*fy;
+    const x=p.x-e.x,y=p.y-e.y,z=p.z-e.z, ahead=x*fx+y*fy+z*fz;
+    if(ahead<30)return 9;
+    return Math.max(Math.abs(x*rx+z*rz)/(ahead*scene.tan*scene.aspect),Math.abs(x*ux+y*uy+z*uz)/(ahead*scene.tan));
+  }
+  // Turn the lens so that he and the dogs fit. He comes first: a dog that would push him out is let go.
+  function frame(e,out){
+    const head=scene.head, yaw=Math.atan2(head.x-e.x,head.z-e.z), pitch=Math.atan2(head.y-e.y,Math.hypot(head.x-e.x,head.z-e.z));
+    const wide=2*Math.atan(scene.tan*scene.aspect)*EDGE, high=2*Math.atan(scene.tan)*EDGE;
+    // Room for his shoulders, not only his face.
+    const beside=Math.atan2(48,Math.hypot(head.x-e.x,head.z-e.z));
+    let a0=-beside,a1=beside,b0=pitch,b1=pitch;
+    for(let pass=0;pass<2;pass++)for(let i=0;i<scene.dogs.length;i++){
+      const d=scene.dogs[i], a=wrap(Math.atan2(d.x-e.x,d.z-e.z)-yaw), b=Math.atan2(d.y-e.y,Math.hypot(d.x-e.x,d.z-e.z));
+      // The dog nearer to him first.
+      const near=scene.dogs.length<2||Math.hypot(d.x-head.x,d.z-head.z)<=Math.hypot(scene.dogs[1-i].x-head.x,scene.dogs[1-i].z-head.z);
+      if(near!==(pass===0))continue;
+      const l0=Math.min(a0,a),l1=Math.max(a1,a),m0=Math.min(b0,b),m1=Math.max(b1,b);
+      if(l1-l0>wide||m1-m0>high)continue;
+      a0=l0;a1=l1;b0=m0;b1=m1;
+    }
+    const turn=yaw+(a0+a1)/2, tilt=scene.dogs.length?(b0+b1)/2:pitch-.12, far=Math.hypot(head.x-e.x,head.y-e.y,head.z-e.z);
+    out.x=e.x+Math.sin(turn)*Math.cos(tilt)*far;out.y=e.y+Math.sin(tilt)*far;out.z=e.z+Math.cos(turn)*Math.cos(tilt)*far;
+    return out;
+  }
   /** How much a view lacks. 0: face and every dog, from a comfortable distance. */
-  function rate(e,a){
+  function rate(e,a,limit=Infinity){
     const head=scene.head, x=e.x-head.x, z=e.z-head.z, flat=Math.hypot(x,z)||1, far=Math.hypot(flat,e.y-head.y);
     const front=(scene.fx*x+scene.fz*z)/flat;
-    let cost=front<.2?300-60*front:(1-front)*25;
-    const face=look(e,a,head);
-    cost+=face===2?300:face===1?200:0;
+    let cost=front<0?100-45*front:(1-front)*40;
+    cost+=Math.max(0,far-270)*.3+Math.max(0,170-far)*2+Math.max(0,e.y-170)*.2;
+    const face=place(e,a,head);
+    missing=0;   // how many cannot be seen
+    if(face>EDGE){cost+=1200;missing++;}
+    let edge=face;
     for(const dog of scene.dogs){
-      point.x=dog.x;point.y=dog.y;point.z=dog.z;
-      const seen=look(e,a,point);
-      cost+=seen===2?160:seen===1?130:0;
+      const at=place(e,a,dog);
+      if(at>EDGE){cost+=260;missing++;}else edge=Math.max(edge,at);
     }
-    cost+=Math.max(0,far-270)*.4+Math.max(0,150-far)*3+Math.max(0,e.y-170)*.3;
+    cost+=Math.max(0,edge-CALM)*220;   // no room to move
+    if(cost>limit)return cost;
+    if(hidden(e,head)){cost+=600;missing++;}
+    for(const dog of scene.dogs)
+      if(place(e,a,dog)<=EDGE&&(ownerBlocks(e,dog,head)||hidden(e,dog))){cost+=260;missing++;}
+    if(cost>limit)return cost;
     for(let i=0;i<solid.length;i++){
       const box=solid[i];
       if(e.y<box.max.y+20&&Math.hypot(Math.max(box.min.x-e.x,0,e.x-box.max.x),Math.max(box.min.y-e.y,0,e.y-box.max.y),
@@ -62,51 +112,42 @@ export function createFamilyView({clear,inside,boxes}){
     }
     return cost;
   }
-  // The middle of him and the dogs.
-  function middle(out){
-    const head=scene.head;
-    let x0=head.x,x1=head.x,z0=head.z,z1=head.z,low=head.y;
-    for(const dog of scene.dogs){
-      x0=Math.min(x0,dog.x);x1=Math.max(x1,dog.x);z0=Math.min(z0,dog.z);z1=Math.max(z1,dog.z);low=Math.min(low,dog.y);
+  // They will not stay where they are: a spot that also sees the floor around each dog, and where a
+  // walking one will be in two seconds, lasts longer. `a`: where the lens looks.
+  function lasting(e,a){
+    let lost=0;
+    for(let n=0;n<scene.dogs.length;n++){
+      const v=pace[n], dog=scene.dogs[n];
+      if(Math.hypot(v.x,v.z)<12)continue;
+      point.x=dog.x+v.x*2;point.y=dog.y;point.z=dog.z+v.z*2;
+      if(inside(point.x,point.z)&&(place(e,a,point)>1.05||ownerBlocks(e,point,scene.head)||hidden(e,point)))lost+=70;
     }
-    // Lean the aim to him: he is the taller and the one looked at.
-    out.x=(x0+x1)/2*.6+head.x*.4;out.z=(z0+z1)/2*.6+head.z*.4;
-    out.y=scene.dogs.length?(head.y+low)/2+6:head.y-25;
-    return out;
+    for(const dog of scene.dogs)for(let i=0;i<8;i++){
+      const out=i<4?30:75, way=i%4;
+      point.x=dog.x+(way===0?out:way===1?-out:0);point.y=dog.y-10;point.z=dog.z+(way===2?out:way===3?-out:0);
+      if(inside(point.x,point.z)&&(ownerBlocks(e,point,scene.head)||hidden(e,point)))lost+=i<4?22:9;
+    }
+    return Math.min(150,lost);
   }
+  // One place of the grid; false when it is not in the room and cost nothing to look at.
   function tryOne(i){
-    const out=OUT[(i/UP.length|0)%OUT.length], up=UP[i%UP.length];
-    const angle=Math.atan2(scene.fx,scene.fz)+AZ[i/(UP.length*OUT.length)|0];
-    const head=scene.head, dx=Math.sin(angle)*out, dz=Math.cos(angle)*out;
-    eye.x=head.x+dx;eye.y=up;eye.z=head.z+dz;
-    // Never out through a wall: the whole way from him to the lens is open.
-    if(!inside(eye.x,eye.z)||clear(head.x,head.z,dx,dz)<1)return;
-    middle(aim);
-    if(clear(aim.x,aim.z,eye.x-aim.x,eye.z-aim.z)<1)return;
-    const cost=rate(eye,aim);
-    if(cost<best.cost){best.cost=cost;best.x=eye.x;best.y=eye.y;best.z=eye.z;bestAim.x=aim.x;bestAim.y=aim.y;bestAim.z=aim.z;}
+    const cell=i/UP.length|0;
+    eye.x=x0+(cell%SIDE)*CELL;eye.y=UP[i%UP.length];eye.z=z0+(cell/SIDE|0)*CELL;
+    const head=scene.head, dx=eye.x-head.x, dz=eye.z-head.z, flat=Math.hypot(dx,dz);
+    if(flat<110||flat>420||!inside(eye.x,eye.z))return false;
+    let worst=0;
+    for(let k=1;k<SHORT;k++)if(finalists[k].cost>finalists[worst].cost)worst=k;
+    const cost=rate(eye,frame(eye,aim),finalists[worst].cost);
+    if(cost<finalists[worst].cost){const f=finalists[worst];f.x=eye.x;f.y=eye.y;f.z=eye.z;f.cost=cost;}
+    return true;
   }
-  function release(){if(on){on=false;since=0;}bad=next=0;cramped=false;best.cost=Infinity;}
-  // Is one of the dogs outside the held picture?
-  function spills(){
-    for(const dog of scene.dogs){
-      point.x=dog.x;point.y=dog.y;point.z=dog.z;
-      if(look(shot.eye,shot.aim,point)===2)return true;
-    }
-    return false;
+  function restart(){
+    next=0;final=-1;for(const f of finalists)f.cost=Infinity;
+    // The same grid wherever he stands, so that the choice does not flicker.
+    if(scene){x0=(Math.round(scene.head.x/CELL)-REACH)*CELL;z0=(Math.round(scene.head.z/CELL)-REACH)*CELL;}
   }
-  function drawBack(dt){
-    const dx=shot.eye.x-shot.aim.x,dz=shot.eye.z-shot.aim.z,flat=Math.hypot(dx,dz);
-    if(!(flat>1&&flat<FAR))return;
-    const k=1+BACK*dt/flat, x=shot.aim.x+dx*k, z=shot.aim.z+dz*k, head=scene.head;
-    // Never out through a wall to get everyone in.
-    if(inside(x,z)&&clear(head.x,head.z,x-head.x,z-head.z)>=1){shot.eye.x=x;shot.eye.z=z;}
-  }
-  function take(){
-    shot.eye.x=best.x;shot.eye.y=best.y;shot.eye.z=best.z;
-    shot.aim.x=bestAim.x;shot.aim.y=bestAim.y;shot.aim.z=bestAim.z;
-    on=true;since=bad=0;
-  }
+  function release(){if(on){on=false;since=0;}bad=0;restart();}
+  const copy=(a,b)=>{a.x=b.x;a.y=b.y;a.z=b.z;};
   return {
     shot,
     get on(){return on;},
@@ -114,53 +155,67 @@ export function createFamilyView({clear,inside,boxes}){
     /** The viewer takes the view in mid-glide: it is held where the lens stands, not where it was going. */
     keep(lens,lensAim){
       if(!on)return;
-      shot.eye.x=lens.x;shot.eye.y=lens.y;shot.eye.z=lens.z;
-      shot.aim.x=lensAim.x;shot.aim.y=lensAim.y;shot.aim.z=lensAim.z;
+      copy(shot.eye,lens);copy(shot.aim,lensAim);
     },
     /**
-     * `now`: {head, fx, fz, dogs, tan, aspect, lens, lensAim, base, baseAim}; `lens` is where the camera is,
-     * `base` the view to use without this. `allowed`: the camera is free for it. `held`: the viewer has
-     * taken it, so nothing changes. Returns {cut} through `this.cut`, the shot through `this.shot`.
+     * `now`: {head, fx, fz, dogs, tan, aspect, base, baseAim, urgent}; `base` is the view to use without
+     * this. `urgent`: somebody was called, so do not wait for him to settle. `allowed`: the camera is free
+     * for it. `held`: the viewer has taken it, so nothing changes. `cut`: the shot has just jumped.
      */
     cut:false,
+    current:0,
     tick(dt,now,{allowed,moving,held=false}){
       this.cut=false;
       since+=dt;
       if(!allowed||moving){still=0;release();return false;}
       still+=dt;
       if(held)return on;
-      if(still<STILL)return on;
-      scene=now;solid=boxes();
-      // The aim drifts after the dogs; the lens stays where it is.
+      if(!now.urgent&&still<STILL)return on;
+      if(!scene){scene=now;restart();}
+      scene=now;solid=boxes();follow(dt);
+      // The dogs have left the room: back to the camera that films him.
+      alone=on&&!scene.dogs.length?alone+dt:0;
+      if(alone>2){release();alone=0;return false;}
       if(on){
-        middle(aim);
-        const k=1-Math.exp(-1.2*dt);
+        // The lens turns only when somebody nears the edge, and never lets him go.
+        let edge=place(shot.eye,shot.aim,scene.head);
+        for(const dog of scene.dogs)edge=Math.max(edge,Math.min(1.2,place(shot.eye,shot.aim,dog)));
+        frame(shot.eye,aim);
+        const k=1-Math.exp(-dt*2.2*Math.max(0,Math.min(1,(edge-CALM)/(EDGE-CALM))));
         shot.aim.x+=(aim.x-shot.aim.x)*k;shot.aim.y+=(aim.y-shot.aim.y)*k;shot.aim.z+=(aim.z-shot.aim.z)*k;
-        if(cramped)drawBack(dt);
+        if(place(shot.eye,shot.aim,scene.head)>.95)copy(shot.aim,aim);
       }
       check-=dt;
       if(check<=0){
         check=.25;
-        const current=on?rate(shot.eye,shot.aim):rate(now.base,now.baseAim);
-        bad=current>GOOD?bad+.25:0;
-        this.current=current;
-        cramped=on&&spills();
+        this.current=on?rate(shot.eye,shot.aim):rate(now.base,now.baseAim);
+        // A spot once taken is kept for as long as it shows everybody, even if he turns his back.
+        bad=(on?missing>0:this.current>GOOD)?bad+.25:0;
       }
-      if(next<CANDIDATES){tryOne(next++);return on;}
-      // A sweep is done: use it if the view has lacked something for a while.
-      const due=bad>=BAD&&since>=HOLD;
-      // The dogs have moved on while the spots were tried: rate the winner as things stand now.
-      if(due&&best.cost<Infinity){middle(bestAim);best.cost=rate(best,bestAim);}
-      if(due&&best.cost<this.current-GAIN&&best.cost<(now.atMost??Infinity)){
-        const from=now.lens, to=Math.atan2(best.x-bestAim.x,best.z-bestAim.z);
-        this.cut=Math.abs(wrap(to-Math.atan2(from.x-now.lensAim.x,from.z-now.lensAim.z)))>CUT;
-        take();
-      }else if(on&&due&&rate(now.base,now.baseAim)<Math.min(GOOD,this.current-GAIN)){
-        release();
+      // Look for another place only when one may be needed, and then fast: they keep moving meanwhile.
+      if(!bad||since<HOLD-.5&&!(now.urgent&&!on)){if(next)restart();return on;}
+      if(next<CANDIDATES){
+        for(let left=now.urgent&&!on?CALLED:MANY;left>0&&next<CANDIDATES;)if(tryOne(next++))left--;
+        return on;
       }
-      next=0;best.cost=Infinity;
+      if(final<SHORT-1){
+        // They have moved on while the places were tried: rate the winners as things stand now.
+        for(let left=8;left>0&&final<SHORT-1;left--){
+          const f=finalists[++final];
+          if(f.cost<Infinity)f.cost=rate(f,frame(f,aim))+lasting(f,aim);
+        }
+        return on;
+      }
+      let best=finalists[0];
+      for(const f of finalists)if(f.cost<best.cost)best=f;
+      const due=bad>=BAD&&since>=HOLD||now.urgent&&!on&&this.current>GOOD;
+      const had=on?this.current+lasting(shot.eye,shot.aim):this.current;
+      if(due&&best.cost<had-GAIN&&best.cost<(now.atMost??Infinity)){
+        copy(shot.eye,best);copy(shot.aim,frame(best,aim));
+        on=this.cut=true;since=bad=0;
+      }else if(due&&on&&rate(now.base,now.baseAim)<Math.min(GOOD,this.current-GAIN))release();
+      restart();
       return on;
-    },
-    current:0
+    }
   };
 }
