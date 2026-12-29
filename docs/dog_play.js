@@ -396,6 +396,8 @@ export function fromBed(action,id,ctx,task,go,later=setTimeout){
   })();
   return true;
 }
+// The petting button bears the name of the nearest dog, who need not be the one he was asked to pet.
+export const playName=(action,btn)=>action==='search'?'找球球':action==='touch'?'摸摸頭':btn.textContent;
 export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const game=createDogPlay();
   const ball=new T.Mesh(new T.SphereGeometry(BALL_RADIUS,24,16),new T.MeshStandardMaterial({color:0xf53c21,roughness:.68}));
@@ -508,7 +510,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     const press=()=>{
       if(btn===toggle){show(menu.hidden);return;}
       const action=btn.dataset.play,id=action==='touch'?voiced?.id||touch.dataset.id:who.value;
-      return command(action+':'+id,(id==='狗-1'?'瑪吉':id==='狗-2'?'莎拉':'狗狗')+' → '+(action==='search'?'找球球':btn.textContent),t=>{
+      return command(action+':'+id,(id==='狗-1'?'瑪吉':id==='狗-2'?'莎拉':'狗狗')+' → '+playName(action,btn),t=>{
         task=t;
         t.stop=()=>{game.automatic=false;cancel();};
         if(id&&!visible(id))return t.fail('狗狗目前不在場');

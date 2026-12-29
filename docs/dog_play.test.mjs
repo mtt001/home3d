@@ -203,3 +203,9 @@ test('beside the table and the daybed she is sat where he has room to go down, w
   const {brain}=setup();
   assert.equal(brain.petSpot({x:840,y:280},{x:840,y:225},66),null);   // against the daybed: he goes where there is room
 });
+test('the status names the dog he pets, not the one the button stands beside',async()=>{
+  const {playName}=await import('./dog_play.js');
+  assert.equal(playName('touch',{textContent:'摸摸瑪吉'}),'摸摸頭');
+  assert.equal(playName('search',{textContent:'找玩具'}),'找球球');
+  assert.equal(playName('fetch',{textContent:'丟球'}),'丟球');
+});
