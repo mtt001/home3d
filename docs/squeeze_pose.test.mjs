@@ -45,3 +45,24 @@ test('the shoulders turn and the head stays upright while squeezing',{skip:!(pro
   assert.ok(roll<6,'head roll '+roll);
   assert.ok(ballDistance<40,'ball should stay near the chest '+ballDistance);
 });
+
+test('he looks at the dog with one turn of the head, not two: never more than 70 degrees from his body',{skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},async()=>{
+  const {avatar,THREE:T,bone}=await load(),dt=1/60;
+  for(const deg of [-150,-100,-60,-20,20,60,100,150]){
+    const a=deg*Math.PI/180,x=Math.sin(a)*110,z=-Math.cos(a)*110,target=new T.Vector3(x,35,z);
+    let most=0,step=0,last=null;
+    for(let i=0;i<150;i++){
+      const play=i<30?undefined:{phase:'tease',age:(i-30)*dt,weight:Math.min(1,(i-30)/21),bend:0,squeeze:0,target};
+      // Before the squeeze he already watches the dog in his everyday way.
+      avatar.update({x:0,z:0,yaw:0,visible:true,dt,play,lookAt:{x,y:35,z}});avatar.root.updateMatrixWorld(true);
+      const f=new T.Vector3(0,0,1).applyQuaternion(bone('head').getWorldQuaternion(new T.Quaternion()));
+      const yaw=Math.atan2(f.x,-f.z)*180/Math.PI;
+      if(i>60)most=Math.max(most,Math.abs(yaw));
+      if(last!==null&&i>=30)step=Math.max(step,Math.abs(yaw-last));
+      last=yaw;
+    }
+    assert.ok(most<=70,deg+': head '+most.toFixed(0)+' degrees from his body');
+    if(Math.abs(deg)<=60)assert.ok(Math.abs(last-deg)<12,deg+': looks at '+last.toFixed(0));
+    assert.ok(step<9,deg+': '+step.toFixed(1)+' degrees in one frame');
+  }
+});
