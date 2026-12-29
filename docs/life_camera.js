@@ -702,7 +702,7 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tre
         heldAim.x=previous.x;heldAim.y=previous.y;heldAim.z=previous.z;}
       seeking+=Math.max(1e-3,dt);
     }
-    now.hold=rest?RESTING:now.low?2:3;   // called: the dogs take a few seconds to settle, then one correction may come sooner
+    now.hold=rest?RESTING:2;   // called: the dogs take a few seconds to settle, then one correction may come sooner
     now.greets=!rest;now.urgent=true;now.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;
     now.aspect=camera.aspect;now.atMost=rest?380:Infinity;
     if((treeCheck-=dt)<=0){treeCheck=2;stands=tree();}

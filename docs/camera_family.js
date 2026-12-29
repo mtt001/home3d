@@ -140,7 +140,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     // Stroking, measured over whole strokes: from one side his hand never covers her head, from the other up to
     // half the time when the lens is high, from before him a quarter of it.
     const right=(turned.x*z-turned.z*x)/flat;
-    let cost=(scene.low?Math.max(0,front-.7)*200+Math.max(0,-.15-front)*170+Math.max(0,-right)*(e.y>140?45:25):(1-front)*45)+BACK*Math.max(0,Math.min(1,(-.1-front)/.35));   // from the side is fine, from behind is not
+    let cost=(scene.low?Math.max(0,front-.6)*300+Math.max(0,-.15-front)*170+Math.max(0,-right)*(e.y>140?45:25):(1-front)*45)+BACK*Math.max(0,Math.min(1,(-.1-front)/.35));   // from the side is fine, from behind is not
     cost+=Math.max(0,far-270)*.3+Math.max(0,170-far)*2+Math.max(0,e.y-(scene.low?110:170))*(scene.low?.6:.2);
     const face=place(e,a,head);
     missing=0;   // how many cannot be seen
@@ -187,9 +187,11 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       if(inside(point.x,point.z)&&(place(e,a,point)>1.05||inTheWay(e,point)||hidden(e,point)))lost+=70;
     }
     for(const dog of scene.dogs)for(let i=0;i<8;i++){
+      // Close to his legs a turn of her head is enough to lose it behind them.
+      const close=Math.hypot(dog.x-scene.head.x,dog.z-scene.head.z)<90;
       const out=i<4?30:75, way=i%4;
       point.x=dog.x+(way===0?out:way===1?-out:0);point.y=dog.y-10;point.z=dog.z+(way===2?out:way===3?-out:0);
-      if(inside(point.x,point.z)&&(inTheWay(e,point)||hidden(e,point)))lost+=i<4?(scene.low?40:22):9;
+      if(inside(point.x,point.z)&&(inTheWay(e,point)||hidden(e,point)))lost+=i<4?(close?45:22):9;
     }
     return Math.min(scene.seat?260:150,lost);
   }
