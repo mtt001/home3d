@@ -38,7 +38,7 @@ export function easeMouthFolds(g){
   for(const e of out)if(e)n.setXYZ(...e);
 }
 
-export function decodePortrait(T, buffer, levels) {
+export function decodePortrait(T, buffer, levels, baked=false) {
   const bytes=new Uint8Array(buffer);
   const end=bytes.indexOf(10);
   if(end<1 || end>4096) throw Error('Invalid V7 header');
@@ -69,7 +69,8 @@ export function decodePortrait(T, buffer, levels) {
     index[i]=v;
   }
   g.setIndex(new T.BufferAttribute(index,1));
-  easeMouthFolds(g);
+  g.userData.baked=baked;
+  if(!baked)easeMouthFolds(g);
   g.computeBoundingSphere();
   buildLevels(T,g,base,levels);
   return g;
@@ -80,8 +81,8 @@ export function loadPortrait(T){
   const get=name=>fetchData(new URL('./assets/'+name,import.meta.url).href,unpack,
     ()=>({signal:globalThis.AbortSignal?.timeout?.(15000)}));
   // Without the saved levels the head still loads: they are thinned here instead.
-  if(!pending)pending=Promise.all([get('owner-v7-r5.bin'),get('owner-v7-r5-levels.bin').then(unpackLevels).catch(()=>null)])
-    .then(([data,levels])=>decodePortrait(T,data,levels))
+  if(!pending)pending=Promise.all([get('owner-v7-b1.bin'),get('owner-v7-r5-levels.bin').then(unpackLevels).catch(()=>null)])
+    .then(([data,levels])=>decodePortrait(T,data,levels,true))
     .catch(error=>{pending=null;throw error});
   return pending;
 }
@@ -105,14 +106,14 @@ export function mountPortrait(T,root,source,perform){
   for(const [name,attr] of Object.entries(source.attributes))g.setAttribute(name,attr);
   g.setIndex(source.index);
   g.boundingSphere=source.boundingSphere.clone();
-  const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()},capOn={value:0};
+  const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()+.09},capOn={value:0},yawn={value:0};
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
-  material.customProgramCacheKey=()=> 'owner-v7-r5-matte-cap-scalp-soft-smile';
+  material.customProgramCacheKey=()=> 'owner-v7-b1-brow-temple-grey';
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{life,glance,expression,capOn});
+    Object.assign(shader.uniforms,{life,glance,expression,capOn,yawn});
     const eyes=`#define EYE_RIGHT ${EYE_OPEN.right.toFixed(2)}\n#define EYE_LEFT ${EYE_OPEN.left.toFixed(2)}\n`;
     shader.vertexShader=eyes+shader.vertexShader.replace('#include <common>',`#include <common>
-      uniform float expression, capOn;
+      uniform float expression, capOn, yawn;
       uniform vec4 life;
       attribute vec3 aBlink, aZone, aSmile;
       attribute vec4 aDetail;
@@ -132,13 +133,19 @@ export function mountPortrait(T,root,source,perform){
       wider*=1.-.9*clamp((expression-.74)/.5,0.,1.);
       float shut=life.y*(1.+wider)-wider;
       if(aBlink.y>0.)shut+=.105*(1.-life.y);
-      // The scanned smile lifts his left corner a quarter more than his right: evened here.
-      transformed+=aSmile*expression*(1.-.11*clamp(position.x/.05,-1.,1.))+aBlink*shut;
+      // Even the two corners of the scanned smile.
+      transformed+=aSmile*expression*(1.-.05*clamp(position.x/.05,-1.,1.))+aBlink*shut;
       if(detail.w< -1.5) detail.y=mix(detail.y,.113,shut);
+      // Lower the jaw through the lip seam during a yawn.
+      if(yawn>0. && detail.w>.5 && detail.z>.24){
+        float jaw=(1.-smoothstep(-.222,-.210,detail.y))*
+          smoothstep(-.56,-.42,detail.y)*(1.-smoothstep(.12,.24,abs(detail.x)));
+        transformed.y-=.069*yawn*jaw;
+      }
       if(capOn>.5){   // press the hair flat under the crown of the cap (ellipsoid and rim: avatar_outfit.js)
         vec3 q=(transformed-vec3(0.,.10,.045))/vec3(.4967,.575,.4773);
         float r=length(q),rim=1.36-.13*q.z/max(.001,length(q.xz));
-        float under=1.-smoothstep(rim-.16,rim+.02,acos(clamp(q.y/max(r,.001),-1.,1.)));
+        float under=1.-smoothstep(rim,rim+.08,acos(clamp(q.y/max(r,.001),-1.,1.)));
         transformed=mix(transformed,vec3(0.,.10,.045)+(transformed-vec3(0.,.10,.045))*min(1.,.965/max(r,.001)),under);
       }`);
     shader.fragmentShader=shader.fragmentShader
@@ -147,6 +154,14 @@ export function mountPortrait(T,root,source,perform){
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vRough,0.04,1.);')
       .replace('#include <normal_fragment_maps>',pores)
       .replace('#include <opaque_fragment>',lighting+'\n#include <opaque_fragment>');
+    const key='outgoingLight=whiten(hairLight(outgoingLight),soft);';
+    shader.fragmentShader=shader.fragmentShader.replace(key,key+`
+      {float lum=dot(outgoingLight,vec3(.3,.59,.11));
+       float zone=exp(-pow(abs(abs(place.x)-.19)/.11,2.))*exp(-pow(abs(place.y-.205)/.05,2.))*step(.2,place.z);
+       outgoingLight*=1.-.6*zone*(1.-smoothstep(.22,.40,lum));
+       float temple=exp(-pow(abs(abs(place.x)-.42)/.07,2.))*exp(-pow(abs(place.y-.22)/.17,2.));
+       float strand=pow(max(0.,sin(detail.y*610.+sin(detail.x*23.))),18.);
+       outgoingLight+=.8*vec3(.13,.12,.10)*temple*strand*(1.-smoothstep(.1,.25,lum));}`);
   };
   const mesh=new T.Mesh(g,material);
   mesh.name='owner-v7-r5';
@@ -171,8 +186,9 @@ export function mountPortrait(T,root,source,perform){
     t+=args[0]||0;
     const ctx=state.context;
     life.value.set(t,Math.min(1,state.blink+.88*(ctx?.yawn||0)),.001*Math.sin(2*t),.001*Math.cos(t));
+    yawn.value=ctx?.yawn||0;
     glance.value.set(state.gaze+(ctx?.look||0),-state.down);
-    expression.value=portraitExpression(state.joy,ctx?.smile,state.strain);
+    expression.value=Math.min(1.3,portraitExpression(state.joy,ctx?.smile,state.strain)+.09);
     return state;
   };
 }
@@ -180,7 +196,7 @@ export function mountPortrait(T,root,source,perform){
 const skin=`
 varying float vRough;
 uniform vec4 life;
-uniform float expression;
+uniform float expression, yawn;
 varying vec4 detail;
 float lattice(vec2 p){
   vec3 v=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -423,6 +439,7 @@ vec3 portrait(vec3 light){
  light*=mix(vec3(1.),lip,w);
  float seam=lp+.001*sin(47.*p.x)+.001*grain(vec2(94.*p.x,22.*lp));
  light=mix(light,vec3(.074,.018,.015),bell(seam,.0052)*.74*(1.-smoothstep(.85,1.,l0)));
+ light=mix(light,vec3(.045,.009,.012),yawn*bell(seam,.009)*(1.-smoothstep(.48,.72,l0)));
  float happy=clamp((expression-.74)/.5,0.,1.);
  // Cheeks lift and warm. No painted fold: it smudged the mouth corners under lamp light.
  light+=happy*vec3(.045,.018,.012)*bell(a-.215,.075)*bell(y-.022,.045);

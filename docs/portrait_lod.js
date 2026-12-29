@@ -226,7 +226,7 @@ export function buildLevels(T,g,base,ready){
   let at=split;
   for(const [a,b] of kept){index.set(source.subarray(a,b),at);at+=b-a;}
   index.set(mid,at);index.set(far,at+mid.length);
-  smoothHairEdges(g,mid);
+  if(!g.userData.baked)smoothHairEdges(g,mid);
   g.setIndex(new T.BufferAttribute(index,1));
   g.userData.levels={near:[0,at],mid:[at,mid.length],far:[at+mid.length,far.length],strands:strands.length,kept:kept.length};
 }
