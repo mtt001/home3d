@@ -2346,6 +2346,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
   const drawnAnkles=[new THREE.Vector3(),new THREE.Vector3()];
   const ankleNow=new THREE.Vector3();
+  let lastSupport=-1;
   let drawnValid=false;
   let floorCorrection=0;
   function update({ posed, life, approach, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
@@ -3125,6 +3126,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     const floorSupport=floorWalk&&!stairAt&&!exercise&&!play&&!seated&&!crouched&&!leashes&&!(life?.weight>0);
     if(stepFacing||shortContact)soleHeight([footBone('left'),footBone('right')]);
     if(!floorSupport){
+      lastSupport=-1;
       drawnValid=false;
       lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
       gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0)&&wasVisible&&displacement<90);
@@ -3187,9 +3189,24 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         floorCorrection=-Math.min(heights[0],heights[1]);
         normalized.position.y+=floorCorrection;
         root.updateMatrixWorld(true);
+        // Transfer weight through the trailing toe as the next heel lands.
+        // Only close the small clearance left by rolling the sole, never
+        // pull a raised swing foot back to the ground.
+        const landing=heights[0]<=heights[1]?0:1;
+        if(lastSupport>=0&&lastSupport!==landing&&gaitState.speed>.95){
+          const gap=heights[lastSupport]+floorCorrection;
+          if(gap>0&&gap<3){
+            const toe=supportFeet[lastSupport];
+            toe.getWorldPosition(solePoint);
+            solePoint.y-=gap;
+            toe.position.copy(toe.parent.worldToLocal(solePoint));
+            toe.updateMatrixWorld(true);
+          }
+        }
+        lastSupport=landing;
         lockSoles(supportFeet,wasVisible&&displacement<90,1,true);
         const support=soleHeight(supportFeet);
-        const planted=support&&support[0]<=support[1]?0:1;
+        const planted=landing;
         if(drawnValid&&wasVisible&&displacement<90&&smoothDt>0){
           for(let i=0;i<2;i++){
             if(i===planted)continue;
