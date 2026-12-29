@@ -2792,7 +2792,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     if (plantedTurn) {
       const turnGaze = smoothStep(clampNumber((Math.abs(lookAhead)-.08)/.45,0,1));
       targetYaw += (Math.sign(lookAhead)*.55-targetYaw)*turnGaze + lookAhead*(1-turnGaze);
-    } else targetYaw+=lookAhead;
+    } else targetYaw+=floorWalk&&walking&&!play&&!life ? lookAhead*1.35 : lookAhead;
     // On a walk he looks about now and then: a couple of seconds at the dogs or along the street.
     if (expressive && walking && !life && !play && !lookAt && !own) {
       const turn = gaitState.clock / 9.3, n = Math.floor(turn), into = (turn - n) * 9.3;
@@ -2863,7 +2863,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       } else addGaze(focusBone, gazeYaw, gazePitch);
       changes.push([focusBone.rotation, 'z', focusBone.rotation.z]);
       focusBone.rotation.z += (.033 + .018*Math.sin(gaitState.clock*.93))*idleW*(1-exK);
-      if (bones.torso) addGaze(bones.torso, gaze.torso.x+(sat?.twist??0), (sat?.spine[1]??0)+seatLean * 0.6+support.chest+ease.leanX*ease.seatK*.6+(sat?.leanX??0)*.4);
+      if (bones.torso) addGaze(bones.torso, gaze.torso.x+(sat?.twist??0)+(floorWalk&&walking&&!play&&!life?lookAhead*.18:0), (sat?.spine[1]??0)+seatLean * 0.6+support.chest+ease.leanX*ease.seatK*.6+(sat?.leanX??0)*.4);
       if (bones.abdomen) {
         addGaze(bones.abdomen, 0, (sat?.spine[0]??0)+seatLean * 0.4+support.hips+ease.leanX*ease.seatK*.4+(sat?.leanX??0)*.6);
         if (ease.seatK || sat?.leanZ) {

@@ -45,6 +45,8 @@ export async function run(){
   let soleContacts=0,soleFlight=0,soleSlip=0,soleBelow=0,anchorSlip=0,slipAt=null,anchorAt=null,prevSupport=[false,false],anchors=[-1,-1];
   let peak=0,minMoving=Infinity,maxSlip=0,contacts=0,bothAir=0,prevFeet=null,prevSpeed=0,hipMin=Infinity,hipMax=-Infinity,collision=0,final6Speed=0;
   const frames=[];
+  const l=new T.Vector3(),r=new T.Vector3(),qHead=new T.Quaternion(),headDir=new T.Vector3();
+  const motionFrames=[];
   for(let frame=0;frame<hz*40&&route.length;frame++){
    live=true;const facing=-avatar.root.rotation.y;
    const remaining=Math.hypot(p.x-goal.x,p.y-goal.y);
@@ -97,6 +99,13 @@ export async function run(){
    prevFeet=fp;
    bone('upperlegl').getWorldPosition(hip);bone('upperlegr').getWorldPosition(other);hip.lerp(other,.5);
    hipMin=Math.min(hipMin,hip.y);hipMax=Math.max(hipMax,hip.y);
+   bone('upperarml').getWorldPosition(l);bone('upperarmr').getWorldPosition(r);
+   const chestYaw=Math.atan2(r.z-l.z,r.x-l.x);
+   bone('upperlegl').getWorldPosition(l);bone('upperlegr').getWorldPosition(r);
+   const hipYaw=Math.atan2(r.z-l.z,r.x-l.x);
+   bone('head').getWorldQuaternion(qHead);
+   headDir.set(0,0,-1).applyQuaternion(qHead);
+   motionFrames.push([frame,hip.y,hipYaw,chestYaw,Math.atan2(headDir.x,-headDir.z),p.x,p.y]);
    if(!nav.free(p.x,p.y))collision++;
    peak=Math.max(peak,velocity);
    if(velocity>1&&prevSpeed>100)minMoving=Math.min(minMoving,velocity);
@@ -106,7 +115,7 @@ export async function run(){
   let peakAnkle=0;
   for(let i=1;i<frames.length;i++)for(const k of [5,8])
    peakAnkle=Math.max(peakAnkle,Math.hypot(...[0,1,2].map(j=>frames[i][k+j]-frames[i-1][k+j]))*hz);
-  results.push({name,start,goal,complete:!route.length,seconds:frames.length/hz,first,stops,peakAnkle,peak:+peak.toFixed(1),minAfterFast:+(Number.isFinite(minMoving)?minMoving:0).toFixed(1),soleContacts,soleFlight,soleBelow,slipAt,anchorAt,maxSoleSlipPerFrame:+soleSlip.toFixed(3),maxAnchorSlipPerFrame:+anchorSlip.toFixed(3),contacts,bothAir,maxFootSpeedOnContact:+maxSlip.toFixed(1),hipRange:+(hipMax-hipMin).toFixed(2),collision,final6Speed:+final6Speed.toFixed(1),frames});
+  results.push({name,start,goal,complete:!route.length,seconds:frames.length/hz,first,stops,peakAnkle,peak:+peak.toFixed(1),minAfterFast:+(Number.isFinite(minMoving)?minMoving:0).toFixed(1),soleContacts,soleFlight,soleBelow,slipAt,anchorAt,maxSoleSlipPerFrame:+soleSlip.toFixed(3),maxAnchorSlipPerFrame:+anchorSlip.toFixed(3),contacts,bothAir,maxFootSpeedOnContact:+maxSlip.toFixed(1),hipRange:+(hipMax-hipMin).toFixed(2),collision,final6Speed:+final6Speed.toFixed(1),frames,motionFrames});
  }
  return results;
 }
