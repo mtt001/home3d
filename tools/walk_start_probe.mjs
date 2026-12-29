@@ -103,7 +103,10 @@ export async function run(){
    prevSpeed=velocity;
    frames.push([frame,+velocity.toFixed(2),+p.x.toFixed(3),+p.y.toFixed(3),hip.y,...fp.flatMap(v=>v.toArray())]);
   }
-  results.push({name,start,goal,complete:!route.length,seconds:frames.length/hz,first,stops,peak:+peak.toFixed(1),minAfterFast:+(Number.isFinite(minMoving)?minMoving:0).toFixed(1),soleContacts,soleFlight,soleBelow,slipAt,anchorAt,maxSoleSlipPerFrame:+soleSlip.toFixed(3),maxAnchorSlipPerFrame:+anchorSlip.toFixed(3),contacts,bothAir,maxFootSpeedOnContact:+maxSlip.toFixed(1),hipRange:+(hipMax-hipMin).toFixed(2),collision,final6Speed:+final6Speed.toFixed(1),frames});
+  let peakAnkle=0;
+  for(let i=1;i<frames.length;i++)for(const k of [5,8])
+   peakAnkle=Math.max(peakAnkle,Math.hypot(...[0,1,2].map(j=>frames[i][k+j]-frames[i-1][k+j]))*hz);
+  results.push({name,start,goal,complete:!route.length,seconds:frames.length/hz,first,stops,peakAnkle,peak:+peak.toFixed(1),minAfterFast:+(Number.isFinite(minMoving)?minMoving:0).toFixed(1),soleContacts,soleFlight,soleBelow,slipAt,anchorAt,maxSoleSlipPerFrame:+soleSlip.toFixed(3),maxAnchorSlipPerFrame:+anchorSlip.toFixed(3),contacts,bothAir,maxFootSpeedOnContact:+maxSlip.toFixed(1),hipRange:+(hipMax-hipMin).toFixed(2),collision,final6Speed:+final6Speed.toFixed(1),frames});
  }
  return results;
 }
@@ -116,5 +119,6 @@ if(process.argv[1]?.endsWith('walk_start_probe.mjs')){
   assert.equal(r.soleFlight,0,r.name+' double flight');
   assert.equal(r.soleBelow,0,r.name+' penetration');
   assert.ok(r.maxAnchorSlipPerFrame*hz<.1,r.name+' rolling contact slip');
+  assert.ok(r.peakAnkle<550,r.name+' ankle speed');
  }
 }
