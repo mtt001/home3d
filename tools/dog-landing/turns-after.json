@@ -1,0 +1,38 @@
+[
+  {
+    "id": "狗-1",
+    "routes": 70,
+    "turns": 13,
+    "fastTurns": 2,
+    "maxError": 3.0690034361948864,
+    "maxFastError": 1.802336769527268,
+    "fastMisaligned": 1223,
+    "rigFastError": 1.802336769527268,
+    "rigFastMisaligned": 1223,
+    "rigRate": 7.000000000000002,
+    "maxRate": 4,
+    "lean": 0.1224,
+    "slowBefore": 1,
+    "maxErrorDegrees": 175.84,
+    "maxFastErrorDegrees": 103.27,
+    "rigFastErrorDegrees": 103.27
+  },
+  {
+    "id": "狗-2",
+    "routes": 70,
+    "turns": 21,
+    "fastTurns": 0,
+    "maxError": 3.0749099370712094,
+    "maxFastError": 1.5475432333371963,
+    "fastMisaligned": 1098,
+    "rigFastError": 1.5475432333371963,
+    "rigFastMisaligned": 1098,
+    "rigRate": 7.000000000000002,
+    "maxRate": 4,
+    "lean": 0.1102,
+    "slowBefore": 0,
+    "maxErrorDegrees": 176.18,
+    "maxFastErrorDegrees": 88.67,
+    "rigFastErrorDegrees": 88.67
+  }
+]

@@ -1468,8 +1468,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(shaking>0){tail.rotation.y+=.62*shakeAt(2.4);tail.rotation.x+=.45*shakeAt(2.9);}
     // The head leads into the turn and the shoulders lean in with speed.
     if(gallop>.001)head.rotation.z+=moveBlend*gallop*.025*Math.sin(gait-.65);
-    head.rotation.y+=clamp(turn*(.1*moveBlend+.09),-.34,.34)*(1-curl)-spineFlex*.8;
-    body.rotation.x-=turn*.022*clamp(speed/75,0,1)*moveBlend;
+    head.rotation.y+=clamp(turn*(.1*moveBlend+.09)+(pose.turnLook||0),-.45,.45)*(1-curl)-spineFlex*.8;
+    body.rotation.x-=turn*.032*clamp(speed/75,0,1)*moveBlend;
     if(round>.001){
       // Nose round to the flank, the tail swept the other way along the floor to meet it.
       head.rotation.y-=side*1.45*round;head.position.z+=side*w*.42*round;head.position.x-=length*.08*round;tail.position.z+=side*w*.34*round;tail.position.x+=length*.03*round;

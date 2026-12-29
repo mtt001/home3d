@@ -1622,7 +1622,8 @@ export function makeDogBrain(model, items, options={}) {
     const walker=!exercise&&room?.owner;
     if(walker){traceWay(walker,room.ownerPath,dt);if(wayN>1)firstStep();ownerPace(walker,dt);}else{wayN=0;stride=1;lastX=NaN;}
     for (let i = 0; i < agents.length; i++) {
-      const a = agents[i], pose = poses[i]; a.clock += dt;pose.prep=0;pose.bound=a.reserved&&!a.reserved.chair?a.reserved.seat:a.visit&&!a.visit.chair&&['crouch','jump'].includes(a.visit.phase)?a.visit.seat:a.pathIndex<a.path.length?a.path[a.path.length-1]:null;   // where it is going: the cushion, not the floor before it
+      const a = agents[i], pose = poses[i]; a.clock += dt;pose.prep=0;
+      const priorLook=pose.turnLook||0;pose.turnLook=priorLook+clamp(-priorLook,-4*dt,4*dt);pose.bound=a.reserved&&!a.reserved.chair?a.reserved.seat:a.visit&&!a.visit.chair&&['crouch','jump'].includes(a.visit.phase)?a.visit.seat:a.pathIndex<a.path.length?a.path[a.path.length-1]:null;   // where it is going: the cushion, not the floor before it
       pose.boundRise=pose.bound&&(pose.bound===a.reserved?.seat?a.reserved.height:pose.bound===a.visit?.seat?a.visit.height:0)||0;
       if(a.item.visible===false){pose.activity=null;pose.sofa=null;pose.elevation=0;pose.speed=0;continue;}
       pose.playArrived=false;
@@ -1682,6 +1683,21 @@ export function makeDogBrain(model, items, options={}) {
           a.acceleration=((a.speed>0?a.acceleration:0)||0)*Math.exp(-dt*13)+want*(1-Math.exp(-dt*13));
           a.speed=clamp(a.speed+a.acceleration*dt,0,Math.max(a.speed,a.speedTarget));
         }else a.speed += (a.speedTarget - a.speed) * Math.min(1, dt * 2.8);
+        // Brake before a sharp corner, measuring along the route.
+        const first=a.path[a.pathIndex],dx0=first.x-a.item.x,dy0=first.y-a.item.y;
+        if(!first.back&&Math.hypot(dx0,dy0)>.01&&a.speed>8&&!a.play&&!a.guideRoute&&a.speedTarget>60){
+          const direction=Math.atan2(dy0,dx0);
+          let distance=Math.hypot(dx0,dy0),last=first;
+          for(let j=a.pathIndex+1;j<a.path.length&&distance<65;j++){
+            const next=a.path[j],dx=next.x-last.x,dy=next.y-last.y;
+            if(Math.abs(wrap(Math.atan2(dy,dx)-direction))>Math.PI/3){
+              const look=-clamp(wrap(Math.atan2(dy,dx)-direction),-.55,.55)*clamp((.45-distance/a.speed)/.33,0,1);
+              pose.turnLook=priorLook+clamp(look-priorLook,-4*dt,4*dt);
+              if(a.speedTarget>90)a.speed=Math.min(a.speed,Math.sqrt(55**2+2*220*distance));break;
+            }
+            distance+=Math.hypot(dx,dy);last=next;
+          }
+        }
         // There is no room to turn round between the gate's sides: back straight out first.
         backOut(a);
         // Pivot before a sharp reversal (especially after picking up the ball).
@@ -1709,7 +1725,7 @@ export function makeDogBrain(model, items, options={}) {
         a.stride=stride;if(!stride)a.speed=0;
         let remaining = a.speed * stride * dt;
         // Crossing two cells during one tick still gets one steering budget.
-        let steering=a.life?3*dt:Infinity;
+        let steering=(a.state==='chase'?4:3)*dt;
         while (remaining > 0 && a.pathIndex < a.path.length) {
           const p = a.path[a.pathIndex], d = Math.hypot(p.x - a.item.x, p.y - a.item.y);
           const step = Math.min(d, remaining);
