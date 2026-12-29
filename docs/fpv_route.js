@@ -108,9 +108,111 @@ export function headingAhead(point, route, reach = 45) {
   return null;
 }
 
+// Round only ordinary floor routes. Keep the original corner when the same
+// navigation clearance used by the path finder cannot admit the curve.
+const rounded = new WeakSet();
+const sweepEnd = {x:0,y:0};
+function roundFloorRoute(start, route, nav) {
+  if (rounded.has(route)) return;
+  rounded.add(route);
+  if (route.length < 3) return;
+  const vertices = [start];
+  for (let i = 0; i < route.length; i++) {
+    const a = vertices.at(-1), b = route[i], c = route[i + 1];
+    if (c) {
+      const u = Math.atan2(b.y-a.y,b.x-a.x), v = Math.atan2(c.y-b.y,c.x-b.x);
+      if (Math.abs(difference(v,u)) < .035) continue;
+    }
+    vertices.push(b);
+  }
+  if (vertices.length < 3) return;
+  const out = [];
+  let last = start;
+  function line(a,b) {
+    const n = Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/4));
+    for(let j=1;j<=n;j++) out.push({x:a.x+(b.x-a.x)*j/n,y:a.y+(b.y-a.y)*j/n});
+  }
+  function clear(a,b) {
+    if (nav.clearsFurniture?.(a,b) === false) return false;
+    const n = Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/2));
+    for(let j=0;j<=n;j++) if(!nav.free(a.x+(b.x-a.x)*j/n,a.y+(b.y-a.y)*j/n)) return false;
+    return true;
+  }
+  for(let i=1;i<vertices.length-1;i++) {
+    const a=vertices[i-1],b=vertices[i],c=vertices[i+1];
+    const ab=Math.hypot(b.x-a.x,b.y-a.y),bc=Math.hypot(c.x-b.x,c.y-b.y);
+    let trim=Math.min(55,ab*.42,bc*.42),curve=null;
+    const angle=Math.abs(difference(Math.atan2(c.y-b.y,c.x-b.x),Math.atan2(b.y-a.y,b.x-a.x)));
+    if(angle < 2.2 && trim > 4) for(;trim>4;trim*=.7) {
+      const from={x:b.x+(a.x-b.x)*trim/ab,y:b.y+(a.y-b.y)*trim/ab};
+      const to={x:b.x+(c.x-b.x)*trim/bc,y:b.y+(c.y-b.y)*trim/bc};
+      const points=[from], n=Math.ceil(trim/2);
+      for(let j=1;j<=n;j++){
+        const t=j/n,s=1-t;
+        points.push({x:s*s*from.x+2*s*t*b.x+t*t*to.x,y:s*s*from.y+2*s*t*b.y+t*t*to.y});
+      }
+      if(clear(last,from)&&points.every((p,k)=>!k||clear(points[k-1],p))) {curve=points;break;}
+    }
+    if(curve){line(last,curve[0]);out.push(...curve.slice(1));last=curve.at(-1);}
+    else {line(last,b);last=b;}
+  }
+  line(last,vertices.at(-1));
+  rounded.add(out);
+  route.splice(0,route.length,...out);
+}
+
+function steerFloor(point,route,opts) {
+  const {yaw,facing=yaw,speed,maxSpeed=150,dt,brakeAtEnd,nav}=opts;
+  roundFloorRoute(point,route,nav);
+  let first;
+  for(let i=0;i<route.length;i++)if(Math.hypot(route[i].x-point.x,route[i].y-point.y)>1e-6){first=route[i];break;}
+  if(!first)return {yaw,bodyYaw:facing,speed:0,distance:.001};
+  let last=point, ahead=first, walked=0,remaining=0,hard=Infinity;
+  const initial=Math.atan2(first.x-point.x,point.y-first.y);
+  for(const p of route){
+    const dx=p.x-last.x,dy=p.y-last.y,len=Math.hypot(dx,dy);
+    if(len>1e-6){
+      if(walked<16)ahead=p;
+      if(Math.abs(difference(Math.atan2(dx,-dy),initial))>1.1&&hard===Infinity)hard=walked;
+      walked+=len;
+    }
+    remaining+=len;last=p;
+    if(walked>40 && !brakeAtEnd)break;
+    if(walked>60 && brakeAtEnd)break;
+  }
+  const heading=Math.atan2(ahead.x-point.x,point.y-ahead.y);
+  const turn=turnTo(yaw,facing,heading,dt);
+  // Begin the weight transfer during the turn. A reversal still needs a
+  // planted pivot, and a sharp unrounded corner retains its stopping limit.
+  const ready=turn.gap<1.65;
+  const pace=Math.max(80,150-65*Math.max(0,turn.gap-.3));
+  const endLimit=brakeAtEnd&&remaining<=60?Math.sqrt(2*215*remaining):Infinity;
+  const cornerLimit=Number.isFinite(hard)?Math.sqrt(1800*hard):Infinity;
+  const nextSpeed=ready?Math.min(speed+950*dt,maxSpeed,pace,endLimit,cornerLimit):0;
+  let distance=nextSpeed*dt;
+  // consumeRoute can cross a sample in one frame. Check the actual chord
+  // too, since a thin rotated obstacle can lie between two clear legs.
+  let left=distance,x=point.x,y=point.y,crossed=false;
+  for(const p of route){
+    const d=Math.hypot(p.x-x,p.y-y);
+    if(d>=left){if(d){x+=(p.x-x)*left/d;y+=(p.y-y)*left/d;}break;}
+    left-=d;x=p.x;y=p.y;crossed=true;
+  }
+  if(crossed){
+    sweepEnd.x=x;sweepEnd.y=y;
+    let clear=nav.clearsFurniture?.(point,sweepEnd)!==false;
+    for(let j=1,n=Math.max(1,Math.ceil(distance));clear&&j<=n;j++)
+      clear=nav.free(point.x+(x-point.x)*j/n,point.y+(y-point.y)*j/n);
+    if(!clear)distance=Math.min(distance,Math.hypot(first.x-point.x,first.y-point.y));
+  }
+  return {...turn,speed:nextSpeed,distance};
+}
+
 /** Plan the next stride without consuming the route. The caller can still
  * shorten this stride to wait behind the guide dog. Distances in cm. */
-export function steerRoute(point, route, {yaw, facing = yaw, speed, maxSpeed = 150, dt, brakeAtEnd = false}) {
+export function steerRoute(point, route, options) {
+  if(options.nav)return steerFloor(point,route,options);
+  const {yaw, facing = yaw, speed, maxSpeed = 150, dt, brakeAtEnd = false}=options;
   let last = point, heading, straight = 0;
   // Segments are sampled every 4 cm on floor paths, but map paths can have
   // metre-long legs. Look ahead in centimetres, independent of sample count.

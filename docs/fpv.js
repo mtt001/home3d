@@ -1278,6 +1278,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         (life.active||autoSeat)&&transitions ? travelSpeed(routeSpeed,point,route,stepTime) : 150;
       const stridePlan = RouteMotion.steerRoute?.(point, route, {
         yaw, facing, speed:routeSpeed, maxSpeed, dt:stepTime,
+        nav:!autoNavigate?.guide&&!life.active&&!autoSeat?nav:null,
         brakeAtEnd:!autoNavigate && !life.active && !autoSeat
       });
       // Older cached route modules still support plain walking.
