@@ -92,15 +92,18 @@ export function dinnerBite(T, { root, head, right, left, mesh }, menu) {
     const dip = (smooth((time - 1.44) / 0.65) - smooth((time - 2.32) / 0.72)) * settle;
     if (torso && lean) arms.turn(torso, turn.setFromAxisAngle(axis, -0.14 * lean));
     if (neck && dip) arms.turn(neck, turn.setFromAxisAngle(axis, -0.085 * dip));
-    const gaze = (-0.3 + 0.17 * up) * weight + (torso ? 0.055 * lean : 0);
-    arms.turn(head, turn.setFromAxisAngle(axis, gaze));
+    // Hold the bite at the lips, then make a small chewing motion as the hand returns.
+    const chew = smooth((time - 2.38) / .22) * (1 - smooth((time - 3.35) / .4));
+    const gaze = (-0.3 + 0.17 * up + .018 * chew * Math.sin(time * 18)) * weight + (torso ? 0.055 * lean : 0);
+    arms.turn(head, turn.setFromAxisAngle(axis, gaze - .22 * up * weight));
     root.worldToLocal(head.localToWorld(lip.set(0, -0.0257, 0.254)));
     hands[0].copy(root.quaternion).multiply(support);
     hands[1]
       .copy(root.quaternion)
       .multiply(turn.setFromAxisAngle(vertical, 0.62 + 0.45 * up))
       .multiply(grip);
-    points[0] = [-11, 18, 84 + 6 * up];
+    // Cradle the bowl close to the belly, with the supporting elbow low.
+    points[0] = [-10, 12 + 3 * up, 84 + 9 * up];
     points[1] = [
       11 + 4 * up + 3 * arc,
       20 + (-lip.z - 11) * up + 5 * arc,

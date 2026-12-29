@@ -522,8 +522,10 @@ export function createPlayPose(T,root,parts,legs=null){
         }
         const w=s.weight, k=w;
         at(parts.armL,restAt).addScaledVector(up,-51).addScaledVector(right,-5).addScaledVector(forward,-4);
-        s.goal.lerpVectors(restAt,s.goal,k).addScaledVector(right,-12*Math.sin(Math.PI*k)**2);
-        s.goal.y+=6*Math.sin(Math.PI*k)**2;
+        // During the first reach his hands pass close to his thighs.
+        // A wide clearance arc makes both arms look like a balancing pose.
+        s.goal.lerpVectors(restAt,s.goal,k).addScaledVector(right,-(playPhasePet||stroking?1.5:12)*Math.sin(Math.PI*k)**2);
+        s.goal.y+=(playPhasePet||stroking?2:6)*Math.sin(Math.PI*k)**2;
         handFrame(restQ,tc.copy(up).negate().addScaledVector(forward,.12),right);
         restQ.slerp(s.hand,k);s.hand.copy(restQ);
         if(giving||petSupport>0||playPhasePet){

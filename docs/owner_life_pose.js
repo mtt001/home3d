@@ -340,6 +340,11 @@ export function lifeRig(T,root,arms,model){
     // After the pour-over there is no saucer to carry: the free hand hangs at his side.
     const free=counter&&pose.fromBrew&&!!drink;
     if(free){points[0]=[-25,4,80];drink.brace=0;}
+    // Follow the spout with a small lean before the wrists solve the grip.
+    if(id==='balcony'&&watering&&spine){
+      const leanIn=.045*weight*pulse(t%14,1.5,13.8,1.1);
+      arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-leanIn));
+    }
     const can=watering&&id==='balcony'&&(canGrip??=wateringGrip(T,root,head))(t,arms,weight,points);
     if(id==='brush'&&head){
       const nod=.4*pulse(t%14,9.5,13.8,1.15)*weight;
@@ -550,6 +555,8 @@ export function lifeRig(T,root,arms,model){
       const brewing=id==='brew'||id==='juice'||counter&&pose.fromBrew;
       if(prop.hold)counterPole.set(i?.10:-.10,-1,.20).applyQuaternion(root.quaternion);
       if(remote?.restK)counterPole.set(i?.15:-.15,-1,.20).applyQuaternion(root.quaternion);
+      // The supporting watering elbow hangs below the shoulder, close to the ribs.
+      if(id==='balcony')counterPole.set(i?.12:-.10,-2,.12).applyQuaternion(root.quaternion);
       if(id==='brush'&&i)brushPole.set(0,-1,0).applyQuaternion(root.quaternion);
       if(brewing){counterPole.set(i?.49:-.29,-1,-.04-Math.min(1,Math.max(0,(15-(i?s:-s))/28))*1.4).applyQuaternion(root.quaternion);wristLimits.swivel=.5;}
       if(id==='juice'){
@@ -573,7 +580,7 @@ export function lifeRig(T,root,arms,model){
         arms.turn(shoulder,follow,weight*juiceWork*pulse(t,1.6,i?52.6:49.4,.8)*(i?1:1-juiceAway(t))*Math.min(1,(.8+.2*pourReach+.3*hook)/Math.max(.001,turn)));
       }
       if(id==='tv'&&!remote)prop.restHands??=restingHands(T,root);
-      arms.reachTo(target,side,{bend:id==='brush'&&i?brushPole:counterPole,bendWeight:remote?.restK?weight*remote.restK:prop.hold?weight:id==='brush'&&i?weight:brewing?weight:0,wind:id==='eat'&&!i,hand:remote?.restK?remote.hands[i]:id==='tv'&&!remote?prop.restHands(t,seated?.restChoice??1)[i]:prop.hands?.[i]??(holding?support.hand:tool?tool.hands[i]:free&&!i?null:palms?.hands[i]),palmWeight:tool?((id==='brew'||id==='juice')?(t<.625?Math.min(1,8*weight):weight*weight*weight):tool.weight):cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)||id==='serve'?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='brew'?(i?0:-.55*(t<.625?weight*weight:2*weight-1)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
+      arms.reachTo(target,side,{bend:id==='brush'&&i?brushPole:counterPole,bendWeight:id==='balcony'?weight:remote?.restK?weight*remote.restK:prop.hold?weight:id==='brush'&&i?weight:brewing?weight:0,wind:id==='eat'&&!i,hand:remote?.restK?remote.hands[i]:id==='tv'&&!remote?prop.restHands(t,seated?.restChoice??1)[i]:prop.hands?.[i]??(holding?support.hand:tool?tool.hands[i]:free&&!i?null:palms?.hands[i]),palmWeight:tool?((id==='brew'||id==='juice')?(t<.625?Math.min(1,8*weight):weight*weight*weight):tool.weight):cleaning&&i?Math.max(0,2*weight-1):palmWeight,wristLimits,weight:reach,tuck:elbow?weight*elbow[0]:HANDWORK.has(id)||id==='serve'?weight:0,brace:i?(milk?.elbow??0):0,elbowOut:elbow?weight*((elbow[1]-.16*(1-braceCup))*settle-.06*(1-settle)):id==='balcony'?weight*(i?-.08:.04):id==='brew'?(i?0:-.55*(t<.625?weight*weight:2*weight-1)):i?(milk?.outR??0):0,relax:elbow?weight*elbow[2]*braceCup*settle:i?0:(milk?.relaxL??0)});
       if((brewing&&id!=='juice')||id==='bowls')(guard??=armGuard(T,root,arms))(side,pose,update?.limitElbow,cx,cy);
       if(id==='brush'&&!i)(rinseArm??=rinseElbow(T,root,arms,model))(t,weight);
       // Off the lid he has just put on its jar, the hand leaves along the forearm.
