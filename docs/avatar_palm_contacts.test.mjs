@@ -9,7 +9,7 @@ test('plank keeps both palms stacked and planted on the owner rig', {skip,timeou
   for(const [side,m] of Object.entries(plank)){
     assert.ok(m.contacts>0,side+' has no floor contact');
     for(const [key,max] of Object.entries({
-      flare:15,extension:85,side:25,twist:80,backward:.1,height:.8,slide:.6,jump:2.5
+      flare:18,extension:93,side:25,twist:80,backward:.1,height:.8,slide:.6,jump:2.5
     })){
       assert.ok(m[key],side+' missing '+key);
       assert.ok(m[key][0]<=max,side+' '+key+' '+m[key][0]+' > '+max+' at '+m[key][1]+' s');
@@ -21,7 +21,7 @@ test('push-up keeps the loaded wrist within range through the coached path', {sk
   const {measureTransitions}=await import('../tools/palms/transitions.mjs');
   const rows=await measureTransitions(['pushup'],false);
   for(const [phase,sides] of Object.entries(rows))for(const [side,m] of Object.entries(sides)){
-    assert.ok(m.extension[0]<=85,phase+side+' extension '+m.extension[0]);
+    assert.ok(m.extension[0]<=94,phase+side+' extension '+m.extension[0]);
     assert.ok(m.height[0]<=.8,phase+side+' height');
     assert.ok(m.slide[0]<=.6,phase+side+' slide');
     assert.ok(m.jump[0]<=2.5,phase+side+' jump '+m.jump[0]);

@@ -151,7 +151,7 @@ const PALM_S = DIMS.shoulderS + 6.4;
 // Rock forward from the toes as the upper arms move behind the palms.
 // Set the toe anchor at entry so neither endpoint slides during a rep.
 const PLANK_FOOT_F = DIMS.feetF + 7.5;
-const PLANK_HAND_F = PLANK_FOOT_F + Math.sqrt(LINE ** 2 - (TOP_S - PLANK_ANKLE) ** 2) - 11 + 7;
+const PLANK_HAND_F = PLANK_FOOT_F + Math.sqrt(LINE ** 2 - (TOP_S - PLANK_ANKLE) ** 2) - 9;
 function lineAt(o, S) {
   stand(o);
   const alpha = Math.asin(clamp((S - PLANK_ANKLE) / LINE, -0.3, 0.9));
@@ -169,22 +169,8 @@ function lineAt(o, S) {
   }
   return o;
 }
-function pushup(o, p) {
-  lineAt(o, TOP_S - 22 * cosine(p));
-  for(let i=0;i<2;i++){
-    const h=o.hands[i];
-    h.ew=1;h.es=SIDE[i]*.1;h.ef=-1;h.eu=0;
-  }
-  return o;
-}
-function plank(o, t) {
-  lineAt(o, TOP_S - 0.35 * (0.5 - 0.5 * Math.cos(t * 1.3)));
-  for(let i=0;i<2;i++){
-    const h=o.hands[i];
-    h.ew=1;h.es=SIDE[i]*0.1;h.ef=-1;h.eu=0;
-  }
-  return o;
-}
+function pushup(o, p) { return lineAt(o, TOP_S - 22 * cosine(p)); }
+function plank(o, t) { return lineAt(o, TOP_S - 0.35 * (0.5 - 0.5 * Math.cos(t * 1.3))); }
 
 function jacks(o, p) {
   stand(o);
@@ -812,7 +798,6 @@ export const moveLength = (move) => move.seconds ?? move.reps * move.repTime;
 // Measurements are in the same local frame as lineAt(), not mesh offsets.
 const READY = .84, FOLD = 1.98, PLANT = .44, OUT = FOLD + 5 * PLANT;
 const topPlank = lineAt(makePose(), TOP_S);
-const plankTop = plank(makePose(), 0);
 const toeReach = toe => 19*Math.cos(toe) - 6.3*Math.sin(toe);
 const toeAnchor = PLANK_FOOT_F + toeReach(PLANK_TOE);
 const narrowF = toeAnchor - toeReach(0);
@@ -833,9 +818,9 @@ function trackAt(v, i, k) {
   const b = i === v.length-2 ? 0 : (v[i+2]-v[i])*.5;
   return mix(v[i],v[i+1],sm(k)) + k*(1-k)*(a*(1-k)-b*k);
 }
-function walkoutPose(o, t, stance, plankFloor=false) {
+function walkoutPose(o, t, stance) {
   if (t <= 0) return copyPose(o,stance);
-  if (t >= OUT) return copyPose(o,plankFloor?plankTop:topPlank);
+  if (t >= OUT) return copyPose(o,topPlank);
   copyPose(o,stance);
   if (t < READY) {
     const k = t/READY, shift = sm(k);
@@ -857,7 +842,7 @@ function walkoutPose(o, t, stance, plankFloor=false) {
   if (t < FOLD) {
     const k = sm((t-READY)/(FOLD-READY));
     o.pf = mix(narrowF,track.forward[0],k);
-    o.pu = mix(DIMS.hipU-DIMS.rise-3,track.height[0],k);
+    o.pu = mix(DIMS.hipU-3,track.height[0],k);
     o.trunk = mix(.09,track.tilt[0],k);
     o.headUp = .32*k;
     shoulderOf(o,sh);
@@ -871,10 +856,6 @@ function walkoutPose(o, t, stance, plankFloor=false) {
       h.s=SIDE[i]*mix(DIMS.handHang.s,23,k);
       h.f=sh.f+mix(offset,48-finalF,k);
       h.u=sh.u-mix(reach,finalU-DIMS.palmU,k);
-      // Match the end of the stance adjustment before beginning the hinge.
-      const startU=DIMS.hipU-DIMS.rise-3+DIMS.torso*Math.cos(.09)-reach;
-      h.u+=(DIMS.handHang.u-3-startU)*(1-k);
-      if(plankFloor){h.ew=k;h.es=SIDE[i]*.1;h.ef=-1;h.eu=0;}
       // Pre-rotate the palm in the air. Settle flat before the fingers touch.
       h.floor=sm((k-.53)/.41);
     }
@@ -897,15 +878,6 @@ function walkoutPose(o, t, stance, plankFloor=false) {
     h.s=SIDE[i]*mix(palm.s[phase],palm.s[phase+1],swing);
     h.u=DIMS.palmU+(phase%2===i ? 7.5*lift : 0);
     h.floor=1;
-    if(plankFloor){
-      h.ew=1;h.es=SIDE[i]*.1;h.ef=-1;h.eu=0;
-    }
-  }
-  if(plankFloor){
-    const settle=sm(stride/5);
-    o.pu+=(plankTop.pu-topPlank.pu)*settle;
-    o.pf+=(plankTop.pf-topPlank.pf)*settle;
-    o.trunk+=(plankTop.trunk-topPlank.trunk)*settle;
   }
   return o;
 }
@@ -1062,21 +1034,11 @@ function prepareSwitch(floor, from, move, ready, seconds, at) {
 }
 
 function floorPassage() {
-  let position=0, plankFloor=false;
+  let position=0;
   const stance=standPose();
   function begin(from, move, ready, seconds) {
     const down=move?.id==='pushup'||move?.id==='plank';
     const goal=down?OUT:0, start=position;
-    if(start===OUT && down && plankFloor!==(move.id==='plank')){
-      plankFloor=move.id==='plank';
-      const a=copyPose(makePose(),from), b=copyPose(makePose(),ready);
-      return {duration:1,poseAt(out,t){
-        lerpPose(out,a,b,sm(t));
-        return '調整支撐姿勢';
-      }};
-    }
-    if(start===0 && down)plankFloor=move.id==='plank';
-    const walkPlank=plankFloor || move?.id==='pushup' || start>0;
     if (start===goal) {
       if (down) return null;
       const transfer = changeStance(from, ready, seconds);
@@ -1109,7 +1071,6 @@ function floorPassage() {
         const amount=sm(elapsed/before);
         if(entry) entry.sample(out,elapsed);
         else if(start===0)transferPose(out,from,stance,amount);
-        else if(walkPlank)lerpPose(out,from,plankTop,amount);
         else lineAt(out,mix(from.pu+DIMS.torso*Math.cos(from.trunk),TOP_S,amount));
         return down?'站穩雙腳':'推起上身';
       }
@@ -1120,14 +1081,14 @@ function floorPassage() {
         else lerpPose(out,stance,target,sm((elapsed-before-length)/.55));
         return '回到站姿';
       }
-      walkoutPose(out,position,stance,walkPlank);
+      walkoutPose(out,position,stance);
       if(position<READY)return down?'收腳站穩':'站穩雙腳';
       if(position<FOLD)return down?'屈髖，雙手撐地':'雙腳踩穩，慢慢起身';
       return down?'雙手交替向前':'雙手交替收回';
     }
     return {duration, poseAt};
   }
-  return {begin, reset(){position=0;plankFloor=false;}};
+  return {begin, reset(){position=0;}};
 }
 
 // Stopped or skipped on the floor in yoga: he comes up the way he went down, never straight across.
