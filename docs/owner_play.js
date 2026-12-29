@@ -59,6 +59,10 @@ export function createPlayPose(T,root,parts,legs=null){
   const contacts={face:new T.Vector3(...PALM_FACE),pinch:new T.Vector3(...FINGER_PINCH),ball:new T.Vector3(...BALL_GRIP)};
   // At most one request per hand; reused every frame.
   const slots=[0,1].map(()=>({goal:new T.Vector3(),hand:new T.Quaternion(),side:'R',weight:0,contact:null,oriented:false,grip:0,rest:false,out:0}));
+  const throwStep=[[0,0],[0,0]];
+  const handLast=new T.Vector3(),handNow=new T.Vector3(),handAim=new T.Vector3();
+  const handTurn=new T.Quaternion(),handLimit={weight:1,hand:handTurn,contact:null,shoulderFollow:false};
+  let handTracked=false;
   const thighResult=new T.Quaternion(),chairPole=new T.Vector3(),carryPole=new T.Vector3();
   const thighBases={L:Array.from({length:3},()=>new T.Quaternion()),R:Array.from({length:3},()=>new T.Quaternion())};
   function resetThigh(limb,base){
@@ -68,10 +72,10 @@ export function createPlayPose(T,root,parts,legs=null){
     if(giving||fastNeutral)limb.arm.updateWorldMatrix(true,false);
     else root.updateMatrixWorld(true);
   }
-  let count=0,playingTease=false;
+  let count=0,playingTease=false,ballPose=false;
   const playHeadQ=new T.Quaternion(),shownHeadQ=new T.Quaternion(),aimHeadQ=new T.Quaternion();
   const headDeltaQ=new T.Quaternion(),headBasis=new T.Matrix4();
-  const headX=new T.Vector3(),headY=new T.Vector3(),headZ=new T.Vector3(),headGoal=new T.Vector3();
+  const headX=new T.Vector3(),headY=new T.Vector3(),headZ=new T.Vector3(),headGoal=new T.Vector3(),headFlight=new T.Vector3();
   let headPhase='',headAge=0,headDt=1/60,headSeen=false,squeezeYaw=0,lastChestYaw=NaN;
   const wrapHead=a=>Math.atan2(Math.sin(a),Math.cos(a));
   // The head is restored with the rest of the pose each frame. Keep the
@@ -79,22 +83,25 @@ export function createPlayPose(T,root,parts,legs=null){
   function playHead(play){
     const phase=play?.phase;
     if(!head)return;
-    if(phase!=='tease'&&phase!=='ready'&&phase!=='throw'){
+    if(play?.swing!=null||(phase!=='tease'&&phase!=='ready'&&phase!=='throw')){
       head.getWorldQuaternion(playHeadQ);headPhase='';headSeen=true;lastChestYaw=NaN;return;
     }
-    if(headPhase===phase&&play.age>headAge)headDt=Math.min(.1,play.age-headAge);
-    else if(headPhase===phase&&play.age<headAge)headDt=1/60;
     const dt=headDt;
     const newGame=phase==='tease'&&headPhase==='throw';
     headAge=play.age;headPhase=phase;
     if(!headSeen||newGame){
       head.getWorldQuaternion(playHeadQ);headSeen=true;
     }
-    // Start at the hand, then track the moving fetch target as the ball
-    // leaves it. The lead dog follows the same landing lane.
+    // Follow the flight along the facing direction, then the running dog.
     palm.getWorldPosition(headGoal);
     headGoal.y+=BALL_ABOVE;
-    if(phase==='throw'&&play.target)headGoal.lerp(play.target,ramp((play.age-.08)/.2));
+    if(phase==='throw'){
+      const t=clamp01(play.age/.94);
+      root.getWorldPosition(headFlight).addScaledVector(forward,20+120*(1-(1-t)**1.45));
+      headFlight.y+=BALL_ABOVE+Math.max(0,38*(1-t/.62)+19*Math.sin(Math.PI*Math.min(1,t/.62)));
+      headGoal.lerp(headFlight,ramp((play.age-.04)/.14));
+      if(play.target)headGoal.lerp(play.target,ramp((play.age-.43)/.12));
+    }
     headZ.copy(headGoal).sub(head.getWorldPosition(headY)).normalize();
     // Limit the look direction relative to the shoulders.
     parts.armR.getWorldPosition(headX).sub(parts.armL.getWorldPosition(headY));
@@ -228,7 +235,18 @@ export function createPlayPose(T,root,parts,legs=null){
     // Underarm throw, beckon, or the dog's head / mouth.
     const local=tc.set(24,109+12*Math.sin(age*9),-40);
     if(phase==='tease'||phase==='lift'){local.set(14,125,-25);}
-    if(phase==='ready'||phase==='throw'){
+    if((phase==='ready'||phase==='throw')&&play.swing==null){
+      // Wind beside the hip, accelerate through release, then carry the arm
+      // onward while the fingers open.
+      if(phase==='ready'){
+        const wind=ramp(age/.83),t=clamp01((age-.83)/.47);
+        local.lerpVectors(ta.set(14,125,-25),tb.set(30,98,18),wind);
+        local.lerp(tb.set(23,123,-51),t*t*t);
+      }else{
+        const t=clamp01(age/.12),follow=1-(1-t)**3;
+        local.set(23,123,-51).addScaledVector(tb.set(-7,25,-69),.12/.47*follow);
+      }
+    }else if(phase==='ready'||phase==='throw'){
       const t=play.swing??(phase==='ready'?Math.max(0,(age-.83)/.47):1);
       const side=play.aim??0;
       local.set(23+side*24*t,84+39*t-(expressive?7*Math.sin(Math.PI*t):0),22-(76-9*side*side)*t);
@@ -246,6 +264,7 @@ export function createPlayPose(T,root,parts,legs=null){
     }
     const petting=phase==='pet'&&target;
     let weight=play.weight;
+    if(phase==='throw'&&play.swing==null)weight=ramp((.57-age)/.45);
     if(petting){
       // Its own envelope: the hand follows him down and leaves her before he stands.
       const hand=play.hand??play.weight,wave=play.wave||0;
@@ -271,6 +290,15 @@ export function createPlayPose(T,root,parts,legs=null){
     }
     floor(goal);
     const s=request('R',goal,weight);
+    if((phase==='ready'||phase==='throw')&&play.swing==null){
+      // The other arm opens opposite the throwing arm.
+      const back=phase==='ready'?ramp((age-.75)/.55):1-ramp((age-.12)/.43);
+      const balance=root.localToWorld(tc.set(-31,103,-29+57*back));
+      const free=request('L',balance,phase==='ready'?ramp(age/.35):ramp((.57-age)/.45));
+      ta.copy(forward).addScaledVector(up,-.5);
+      handFrame(free.hand,ta,tc.copy(right).negate());
+      free.oriented=true;free.contact=contacts.face;free.out=.3;free.grip=.12;
+    }
     if(phase==='pet'&&target){
       // Palm on the coat: facing into her wherever the stroke is, fingers carrying on from the
       // forearm and curled a little over her.
@@ -321,6 +349,8 @@ export function createPlayPose(T,root,parts,legs=null){
   let giving=false;
   let chairMode=false,fastNeutral=false,rising=false;
   function apply(play,mode='activity',neutral=false){
+    if(play?.phase===headPhase&&play.age>headAge)headDt=Math.min(.1,play.age-headAge);
+    else if(play?.phase===headPhase&&play.age<headAge)headDt=1/60;
     // The game can stroke without requesting a kneel even when the rig's
     // crouch solver has a supporting knee. Keep that free palm above the cloth.
     unkneltPet=play?.phase==='pet' && play.knelt===false;
@@ -331,6 +361,7 @@ export function createPlayPose(T,root,parts,legs=null){
     fastNeutral=neutral;
     if(!play||!palm||!parts.armR||!parts.foreR)return;
     count=0;playingTease=play.phase==='tease';
+    ballPose=play.swing==null&&(play.phase==='tease'||play.phase==='ready'||play.phase==='throw');
     giving=play.phase==='give';
     if(giving||fastNeutral){
       root.updateWorldMatrix(true,false);
@@ -353,19 +384,41 @@ export function createPlayPose(T,root,parts,legs=null){
         bearing=Math.atan2(ta.dot(right),ta.dot(forward));
       }
       const limit=Math.PI*25/180;
-      const want=Math.max(-limit,Math.min(limit,bearing))*k;
+      const want=(play.swing!=null?limit*(1-2*ramp((-bearing-.15)/.6)):
+        Math.max(-limit,Math.min(limit,bearing)))*k;
       const step=Math.PI/2*headDt;
       squeezeYaw+=Math.max(-step,Math.min(step,want-squeezeYaw));
-      arms.turn(parts.torso,q.setFromAxisAngle(up,-squeezeYaw));
+      if(!ballPose)arms.turn(parts.torso,q.setFromAxisAngle(up,-squeezeYaw));
+      if(play.swing!=null){
+        let gaze=Math.max(-Math.PI/3,Math.min(Math.PI/3,bearing))*k-squeezeYaw;
+        if(head){
+          ta.set(0,0,1).applyQuaternion(head.getWorldQuaternion(q));
+          gaze=(Math.max(-Math.PI/3,Math.min(Math.PI/3,bearing))-Math.atan2(ta.dot(right),ta.dot(forward)))*k;
+        }
+        if(neck)arms.turn(neck,q.setFromAxisAngle(up,-gaze*.55));
+        if(head)arms.turn(head,q.setFromAxisAngle(up,-gaze*.45));
+        pitch(neck,-.08*k);pitch(head,-.04*k);
+      }
     }else squeezeYaw=0;
+    if(ballPose&&k>0){
+      parts.armR.getWorldPosition(ta).sub(parts.armL.getWorldPosition(tb));
+      const chest=Math.atan2(ta.z,-ta.x),front=Math.atan2(forward.x,forward.z);
+      const fix=wrapHead(front-squeezeYaw-chest);
+      if(fix)arms.turn(parts.torso,q.setFromAxisAngle(up,fix));
+    }
     // The general gaze can also turn the ribs. Keep that contribution
     // continuous so the neck can stay within its range without snapping.
-    if(Number.isFinite(lastChestYaw)&&(play.phase==='tease'||play.phase==='ready'||play.phase==='throw')){
+    if(ballPose&&Number.isFinite(lastChestYaw)){
       parts.armR.getWorldPosition(ta).sub(parts.armL.getWorldPosition(tb));
       const chest=Math.atan2(ta.z,-ta.x),step=120*Math.PI/180*headDt;
       const delta=wrapHead(chest-lastChestYaw);
       const fix=Math.max(-step,Math.min(step,delta))-delta;
       if(fix)arms.turn(parts.torso,q.setFromAxisAngle(up,fix));
+    }
+    if((play.phase==='ready'||play.phase==='throw')&&play.swing==null&&!play.reaches?.length&&legs?.stoop){
+      const age=play.age,ready=play.phase==='ready';
+      const shift=ready?ramp((age-.75)/.55):1-ramp((age-.12)/.43);
+      legs.stoop(1.5*shift,throwStep,5*shift,true);
     }
     playPhasePet=play.phase==='pet'&&!play.normal;
     stroking=play.phase==='pet'&&!!play.normal;sink=!stroking||play.knelt===undefined?0:play.knelt?1.4:2.4;
@@ -527,6 +580,22 @@ export function createPlayPose(T,root,parts,legs=null){
       }
     }
   }
+  function limitPlayHand(play){
+    if(!play){handTracked=false;return;}
+    if((play.phase==='tease'||play.phase==='ready'||play.phase==='throw')&&play.swing==null){
+      palm.getWorldPosition(handNow);root.worldToLocal(handNow);
+      const release=play.phase==='ready'&&play.age>=1.20||play.phase==='throw'&&play.age<=.12;
+      const max=(release?700:250)*headDt;
+      if(handTracked&&handNow.distanceTo(handLast)>max){
+        handAim.copy(handNow).sub(handLast).setLength(max).add(handLast);
+        root.localToWorld(handAim);
+        palm.getWorldQuaternion(handTurn);
+        arms.reachTo(handAim,'R',handLimit);
+        palm.getWorldPosition(handNow);root.worldToLocal(handNow);
+      }
+      handLast.copy(handNow);handTracked=true;
+    }else handTracked=false;
+  }
   // Each finger bends round her head (and the neck below it) until its joints lie on the coat.
   function wrap(chain,k,stir){
     if(!chain[1]||!chain[2])return;
@@ -565,7 +634,7 @@ export function createPlayPose(T,root,parts,legs=null){
       if(s.rest && stroking)s.goal.addScaledVector(forward,3);
       opts.weight=s.weight;opts.hand=s.oriented?s.hand:null;opts.contact=s.rest && stroking?null:s.contact;opts.elbowOut=s.out;
       // Chair and thigh support targets are fitted to the fixed shoulder socket.
-      opts.shoulderFollow=!chairMode;
+      opts.shoulderFollow=!chairMode&&!ballPose;
       opts.localSolve=fastNeutral || giving || s.carry;
       if(s.rest && (giving || stroking || playPhasePet) && s.weight>0){
         if(giving||petSupport>0||playPhasePet){
@@ -735,5 +804,5 @@ export function createPlayPose(T,root,parts,legs=null){
     right.set(1,0,0).applyQuaternion(root.getWorldQuaternion(rootQ));
     calibrate();
   }
-  return {restore,apply,head:playHead,palm,arms};
+  return {restore,apply,head:playHead,hand:limitPlayHand,palm,arms};
 }
