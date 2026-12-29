@@ -477,7 +477,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     loadLifeCamera().then(m=>{
       lifeCam=m;fetchCamera=m.createFetchCamera();
       familySubjects=m.createFamilySubjects({avatar,now:familyNow,marks:familyDogs,point:familyPoint,cx,cy,
-        wall:(p,x,z)=>OrbitGeometry.wallFraction?.(screenWalls,p,x,z)??1});
+        wall:(p,x,z)=>OrbitGeometry.wallFraction?.(screenWalls,p,x,z)??1,
+        // The living and dining rooms are open to each other.
+        room:(x,z)=>roomAt(x+cx,z+cy).replace('餐廳','客廳')});
       operator=m.createOperator({boxes:()=>lensGuard.boxes(),between,inside:(x,z)=>rooms.some(room=>inRoom(x+cx,z+cy,room)),
         standing:()=>{
           const out=treeBoxes(withRoomPieces(getFurniture?.()||[]),cx,cy);
@@ -1709,7 +1711,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const sceneId=life.pose?.id;
       const follow=sceneId==='pad'||sceneId==='desk'||sceneId==='wash'||life.scene==='tv'||(life.holding&&sceneId==='coffee');
       lensState.level=view.level&&!petView&&!family.on&&!chosen&&!(life.pose&&!walking&&!route.length)?OrbitGeometry.LEVEL:0;
-      lensState.cut=orbitNow!==lensOrbit&&quiet.seconds<.5||view!==standard&&(exState.active||showingToys)||family.cut&&(!follow||!!sharedTake)||reducedMotion.matches;
+      // Its spots are far apart: always a cut, never a flight through the furniture.
+      const familyCut=family.on&&family.cut&&(!follow||!!sharedTake);
+      if(familyCut&&!reducedMotion.matches)softCut();
+      lensState.cut=orbitNow!==lensOrbit&&quiet.seconds<.5||view!==standard&&(exState.active||showingToys)||familyCut||reducedMotion.matches;
       lensOrbit=orbitNow;
       if(cutTo)lensState.cut=true;
       lensState.weight=family.on?0:petView?1:life.pose&&!steering&&!follow?life.pose.weight:0;
@@ -1759,7 +1764,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const eased=thirdShown&&(!filming||sharedTake)?Math.min(.1,Math.max(0,dt)):9;
       // The guard follows the take too, so the step home is measured from its lens.
       if(filmingFetch){choiceView.reset();leaps.key('auto',lensEye,lensAim,eased,true);}
-      else choiceView.glide(returnCut?9:eased,leaps.key(chosen?chosen.key:close?'close':shot?'dog':opens?'open':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches||returnCut),
+      else choiceView.glide(returnCut||familyCut?9:eased,leaps.key(chosen?chosen.key:close?'close':shot?'dog':opens?'open':'auto',lensEye,lensAim,eased,steering||hold||cutTo||reducedMotion.matches||returnCut||familyCut),
         lensEye,lensAim,camera.position,shownAim);
       const guardFollow=!fetchFrame&&!filming&&smartCamera&&!shot&&!opens&&!chosen&&!steering&&!hold&&!family.on&&!life.pose&&!exState.active&&
         !showingToys&&!seated&&!petView&&!lensState.cut;

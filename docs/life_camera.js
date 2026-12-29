@@ -642,7 +642,7 @@ export function prepareFilm(filmAt,dt,avatarPosition,seated,walking,at,yaw,dogs,
 }
 
 // The shared camera uses the drawn head and nearby dogs, including during a seated take.
-export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall}){
+export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room}){
   let headBone=null;
   const isHead=o=>o.isBone&&/^head$/i.test(o.name);
   function faceOwner(){
@@ -660,13 +660,13 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall}){
   function withDogs(seenDogs){
     const head=now.head;
     now.dogs.length=0;
-    point.x=head.x+cx;point.y=head.z+cy;
+    const here=room(head.x,head.z);
     for(let i=0;i<seenDogs.length;i++){
-      const d=seenDogs[i], dx=d.x-head.x, dz=d.z-head.z;
-      // A dog behind a wall or across the flat is not in this picture.
-      if(Math.hypot(dx,dz)>450||(wall(point,dx,dz))<1)continue;
+      const d=seenDogs[i];
+      // A dog in another room is not in this picture.
+      if(room(d.x,d.z)!==here)continue;
       const mark=marks[i];
-      mark.x=d.x+24*Math.cos(d.heading);mark.y=d.y+36;mark.z=d.z+24*Math.sin(d.heading);
+      mark.x=d.x+12*Math.cos(d.heading);mark.y=d.y+29;mark.z=d.z+12*Math.sin(d.heading);
       now.dogs.push(mark);
     }
   }
