@@ -123,7 +123,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
   const cx=axis(),cz=axis(),az=axis(),rad=axis(),high=axis(),ax=axis(),ay=axis(),az2=axis();
   const goal={x:0,z:0,turn:0,rad:FAR,high:HIGH,ax:0,ay:CHEST,az:0};
   const held={x:0,z:0}, way={x:0,z:0}, composed={x:0,z:0,key:null,head:160,aspect:0};
-  let on=false,since=0,check=0,hidden=0,lost=0,missing=0,barrier=0,coveredWork=0,wait=null,solid=null,following=false,jump=false,none=false,theirs=null,tall=.74,wide=.98,others=null,hung=[];
+  let on=false,since=0,check=0,edgeCheck=0,hidden=0,lost=0,missing=0,barrier=0,coveredWork=0,wait=null,solid=null,following=false,jump=false,none=false,theirs=null,tall=.74,wide=.98,others=null,hung=[];
 
   // Furniture or wall on the line from `eye` to a point of his body? What he touches does not count.
   function covered(eye,x,y,z,touch=25,list=solid){
@@ -304,7 +304,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     return {eye,aim:{x:mx+cos*lead,y,z:mz-sin*lead}};
   }
   // The best set-up for what he is doing, all of them scored.
-  function choose(now){
+  function choose(now,local=false){
     const {x,z,head,compose}=now;
     let best=null,low=Infinity;
     hung=hanging();
@@ -312,6 +312,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
       !between(now.fixed.eye.x,now.fixed.eye.y,now.fixed.eye.z,x,z))return {...now.fixed,cost:0,cut:true};
     const offer=(v,extra)=>{
       if(!inside(v.eye.x,v.eye.z)||between.contains?.(v.eye.x,v.eye.y,v.eye.z))return;
+      if(local&&!clearRoute(shot.eye,v.eye))return;
       // The same side of him as before, when there is a choice.
       const side=Math.abs(wrap(Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z)-az.p));
       const c=extra+side*8+score(v.eye,v.aim,now);
@@ -477,7 +478,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
         begin(around(x,z,a,reach(x,z,a)),{x,y:CHEST,z});did='cut';
       }else if(!on)begin(now.eye,now.aim);
       if(since===MIN_SHOT&&composed.key===null&&!following){held.x=x;held.z=z;way.x=way.z=0;place();}
-      since+=dt;check-=dt;
+      since+=dt;check-=dt;edgeCheck-=dt;
       // The dead zone: the point followed moves only when he has really moved.
       const gap=Math.hypot(x-held.x,z-held.z),px=held.x,pz=held.z;
       if(gap>DEAD){held.x=x-(x-held.x)*DEAD/gap;held.z=z-(z-held.z)*DEAD/gap;}
@@ -601,6 +602,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
         if(walking||key===null){goal.x=goal.ax=x;goal.z=goal.az=z;cut();did='cut';}
         else composed.key=null;
       }
+      const oldX=cx.p,oldZ=cz.p,oldTurn=az.p,oldRad=rad.p,oldHigh=high.p;
       if(still){
         // Reduced motion: no drifting, only the shot itself.
         cx.p=goal.x;cz.p=goal.z;az.p=goal.turn;rad.p=goal.rad;high.p=goal.high;ax.p=goal.ax;ay.p=goal.ay;az2.p=goal.az;
@@ -613,6 +615,19 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
         if(Math.abs(step)>TURN*dt){az.p=from+Math.sign(step)*TURN*dt;az.v=Math.sign(step)*TURN;}
         spring(rad,goal.rad,2.6,dt);spring(high,goal.high,2.6,dt);
         spring(ax,goal.ax,4,dt);spring(ay,goal.ay,4,dt);spring(az2,goal.az,4,dt);
+      }
+      // A spring can cross the concave edge of the plan even when both
+      // endpoints are indoors. Keep the last valid lens and find a setup
+      // reachable from that side of the edge before continuing.
+      if((key?.startsWith('wash:')||now.destination==='wash')&&!still&&!now.steered&&!inside(cx.p+Math.sin(az.p)*rad.p,cz.p+Math.cos(az.p)*rad.p)&&
+        inside(shot.eye.x,shot.eye.z)){
+        cx.p=oldX;cz.p=oldZ;az.p=oldTurn;rad.p=oldRad;high.p=oldHigh;
+        cx.v=cz.v=az.v=rad.v=high.v=0;
+        if(edgeCheck<=0){
+          edgeCheck=.25;solid=boxes();
+          const safe=choose(now,true);
+          if(safe)aimFor(safe);
+        }
       }
       place();
       if(!now.steered&&!inside(shot.eye.x,shot.eye.z)){
@@ -630,7 +645,8 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
 }
 
 // Prepare the reusable frame for the life-mode operator.
-export function prepareFilm(filmAt,dt,avatarPosition,seated,walking,at,yaw,dogs,cx,cy,camera,shownAim,reducedMotion,thirdShown,steering,hold){
+export function prepareFilm(filmAt,dt,avatarPosition,seated,walking,at,yaw,dogs,cx,cy,camera,shownAim,reducedMotion,thirdShown,steering,hold,destination){
+  filmAt.destination=destination;
   filmAt.dt=Math.min(.1,Math.max(0,dt));
   filmAt.x=avatarPosition.x;filmAt.z=avatarPosition.z;filmAt.head=seated?140:172;
   filmAt.walking=walking;filmAt.yaw=at?.yaw??yaw;

@@ -1691,7 +1691,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(filming){
         const at=life.activity&&life.pose&&!walking&&!route.length?life.pose:null;
         film={pose:life.pose,anchor};
-        lifeCam.prepareFilm(filmAt,dt,avatarPosition,seated,walking,at,yaw,dogs,cx,cy,camera,shownAim,reducedMotion,thirdShown,steering,hold);
+        lifeCam.prepareFilm(filmAt,dt,avatarPosition,seated,walking,at,yaw,dogs,cx,cy,camera,shownAim,reducedMotion,thirdShown,steering,hold,life.scene);
         // Taking over a view that is already turned: start from it as it was before the turn.
         if(filmAt.steered&&!operator.on&&thirdShown)
           filmAt.eye=OrbitGeometry.orbitShot?.({eye:camera.position,aim:shownAim},{yaw:-turned,pitch:-raised,scale:1/zoomed}).eye??camera.position;
