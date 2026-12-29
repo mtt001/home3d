@@ -1,3 +1,4 @@
+const hz=Number(process.argv[2]||30);
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {createNav} from '../docs/fpv_nav.js';
@@ -39,31 +40,31 @@ export async function run(){
   if(name==='watch-tv-from-kitchen')route=station('tv',model.furniture,nav,p).path;
   else if(life)route=approach(nav,p,route,Math.PI,false);
   if(!route.length)throw Error('No route '+name);
-  const pose=(walking,dt)=>avatar.update({x:p.x,z:p.y,yaw:bodyYaw,walking,floorWalk:!process.argv.includes('--baseline'),freeWalk:!life,automatic:life,visible:true,dt,walkDistance:travel});
-  for(let i=0;i<45;i++)pose(false,1/30);
+  let live=false;avatar.hide();const pose=(walking,dt)=>avatar.update({x:p.x,z:p.y,yaw:bodyYaw,walking,floorWalk:live&&!process.argv.includes('--baseline'),freeWalk:true,ahead:motion.headingAhead(p,route),approach:life?(name.includes("tv")?"tv":"brew"):null,automatic:life,visible:true,dt,walkDistance:travel});
+  for(let i=0;i<45;i++)pose(false,1/hz);
   let soleContacts=0,soleFlight=0,soleSlip=0,soleBelow=0,anchorSlip=0,slipAt=null,anchorAt=null,prevSupport=[false,false],anchors=[-1,-1];
   let peak=0,minMoving=Infinity,maxSlip=0,contacts=0,bothAir=0,prevFeet=null,prevSpeed=0,hipMin=Infinity,hipMax=-Infinity,collision=0,final6Speed=0;
   const frames=[];
-  for(let frame=0;frame<30*40&&route.length;frame++){
-   const facing=-avatar.root.rotation.y;
+  for(let frame=0;frame<hz*40&&route.length;frame++){
+   live=true;const facing=-avatar.root.rotation.y;
    const remaining=Math.hypot(p.x-goal.x,p.y-goal.y);
-   const maxSpeed=life?travelSpeed(speed,p,route,1/30):150;
-   const step=motion.steerRoute(p,route,{yaw,facing,speed,maxSpeed,dt:1/30,brakeAtEnd:!life, preservePath:life,
+   const maxSpeed=life?travelSpeed(speed,p,route,1/hz):150;
+   const step=motion.steerRoute(p,route,{yaw,facing,speed,maxSpeed,dt:1/hz,brakeAtEnd:!life, preservePath:life,
     nav:process.argv.includes('--baseline')?null:nav});
    const q=motion.consumeRoute(p,route,step.distance);
-   const d=Math.hypot(q.x-p.x,q.y-p.y),velocity=d*30;
+   const d=Math.hypot(q.x-p.x,q.y-p.y),velocity=d*hz;
    if(remaining<=6)final6Speed=Math.max(final6Speed,velocity);
-   if(d>1e-5&&first===null)first=frame/30;
+   if(d>1e-5&&first===null)first=frame/hz;
    if(wasMoving&&d<1e-5&&route.length)stops++;
    if(d>1e-5)wasMoving=true;
    travel+=d;p=q;yaw=step.yaw;bodyYaw=step.bodyYaw;speed=step.speed;
-   pose(d>1e-5,1/30);avatar.root.updateMatrixWorld(true);
+   pose(d>1e-5,1/hz);avatar.root.updateMatrixWorld(true);
    const fp=feet.map(f=>f.getWorldPosition(new T.Vector3()));
    const contact=fp.map(f=>f.y<=6);
    contacts+=contact.filter(Boolean).length;
    if(!contact.some(Boolean))bothAir++;
    if(prevFeet)for(let k=0;k<2;k++)if(contact[k]&&prevFeet[k].y<=6)
-     maxSlip=Math.max(maxSlip,Math.hypot(fp[k].x-prevFeet[k].x,fp[k].z-prevFeet[k].z)*30);
+     maxSlip=Math.max(maxSlip,Math.hypot(fp[k].x-prevFeet[k].x,fp[k].z-prevFeet[k].z)*hz);
    let supported=0;
    for(let k=0;k<2;k++){
     let low=Infinity,slip=0,index=0;
@@ -100,9 +101,9 @@ export async function run(){
    peak=Math.max(peak,velocity);
    if(velocity>1&&prevSpeed>100)minMoving=Math.min(minMoving,velocity);
    prevSpeed=velocity;
-   frames.push([frame,+velocity.toFixed(2),+p.x.toFixed(3),+p.y.toFixed(3),...fp.map(f=>+f.y.toFixed(2))]);
+   frames.push([frame,+velocity.toFixed(2),+p.x.toFixed(3),+p.y.toFixed(3),hip.y,...fp.flatMap(v=>v.toArray())]);
   }
-  results.push({name,start,goal,complete:!route.length,seconds:frames.length/30,first,stops,peak:+peak.toFixed(1),minAfterFast:+(Number.isFinite(minMoving)?minMoving:0).toFixed(1),soleContacts,soleFlight,soleBelow,slipAt,anchorAt,maxSoleSlipPerFrame:+soleSlip.toFixed(3),maxAnchorSlipPerFrame:+anchorSlip.toFixed(3),contacts,bothAir,maxFootSpeedOnContact:+maxSlip.toFixed(1),hipRange:+(hipMax-hipMin).toFixed(2),collision,final6Speed:+final6Speed.toFixed(1),frames});
+  results.push({name,start,goal,complete:!route.length,seconds:frames.length/hz,first,stops,peak:+peak.toFixed(1),minAfterFast:+(Number.isFinite(minMoving)?minMoving:0).toFixed(1),soleContacts,soleFlight,soleBelow,slipAt,anchorAt,maxSoleSlipPerFrame:+soleSlip.toFixed(3),maxAnchorSlipPerFrame:+anchorSlip.toFixed(3),contacts,bothAir,maxFootSpeedOnContact:+maxSlip.toFixed(1),hipRange:+(hipMax-hipMin).toFixed(2),collision,final6Speed:+final6Speed.toFixed(1),frames});
  }
  return results;
 }
@@ -114,6 +115,6 @@ if(process.argv[1]?.endsWith('walk_start_probe.mjs')){
   assert.equal(r.stops,0,r.name+' interior halt');
   assert.equal(r.soleFlight,0,r.name+' double flight');
   assert.equal(r.soleBelow,0,r.name+' penetration');
-  assert.ok(r.maxAnchorSlipPerFrame<=.25,r.name+' rolling contact slip');
+  assert.ok(r.maxAnchorSlipPerFrame*hz<.1,r.name+' rolling contact slip');
  }
 }

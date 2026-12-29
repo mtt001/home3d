@@ -186,8 +186,8 @@ function steerFloor(point,route,opts) {
       walked+=len;
     }
     remaining+=len;last=p;
-    if(walked>40 && !brakeAtEnd)break;
-    if(walked>60 && brakeAtEnd)break;
+    if(walked>90 && !brakeAtEnd)break;
+    if(walked>90 && brakeAtEnd)break;
   }
   const heading=Math.atan2(ahead.x-point.x,point.y-ahead.y);
   const turn=turnTo(yaw,facing,heading,dt);
@@ -199,7 +199,7 @@ function steerFloor(point,route,opts) {
   const pace=Math.min(curveSpeed,Math.max(80,150-65*Math.max(0,turn.gap-.3)));
   const endLimit=brakeAtEnd&&remaining<=60?Math.sqrt(2*215*remaining):Infinity;
   const cornerLimit=Number.isFinite(hard)?Math.sqrt(1800*hard):Infinity;
-  const nextSpeed=ready?Math.min(speed+950*dt,maxSpeed,pace,endLimit,cornerLimit):0;
+  const nextSpeed=ready?Math.min(speed+(turn.gap>.08?120:340)*dt,maxSpeed,pace,endLimit,cornerLimit):0;
   let distance=nextSpeed*dt*(opts.stride??1);
   // consumeRoute can cross a sample in one frame. Check the actual chord
   // too, since a thin rotated obstacle can lie between two clear legs.
