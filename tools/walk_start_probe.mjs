@@ -40,7 +40,7 @@ export async function run(hz=30){
   if(name.includes('tv'))route=station('tv',model.furniture,nav,p).path;
   else if(life)route=approach(nav,p,route,Math.PI,false);
   if(!route.length)throw Error('No route '+name);
-  let live=false;avatar.hide();const pose=(walking,dt)=>avatar.update({x:p.x,z:p.y,yaw:bodyYaw,walking,floorWalk:live&&!process.argv.includes('--baseline'),freeWalk:true,ahead:motion.headingAhead(p,route),approach:life?(name.includes("tv")?"tv":"brew"):null,automatic:life,visible:true,dt,walkDistance:travel});
+  let live=false;avatar.hide();const pose=(walking,dt)=>avatar.update({x:p.x,z:p.y,yaw:bodyYaw,walking,floorWalk:live&&!process.argv.includes('--baseline'),freeWalk:true,ahead:motion.headingAhead(p,route,45,live),approach:life?(name.includes("tv")?"tv":"brew"):null,automatic:life,visible:true,dt,walkDistance:travel});
   for(let i=0;i<45;i++)pose(false,1/hz);
   let soleContacts=0,soleFlight=0,soleSlip=0,soleBelow=0,anchorSlip=0,slipAt=null,anchorAt=null,prevSupport=[false,false],anchors=[-1,-1];
   let peak=0,minMoving=Infinity,maxSlip=0,contacts=0,bothAir=0,prevFeet=null,prevSpeed=0,hipMin=Infinity,hipMax=-Infinity,collision=0,final6Speed=0;
