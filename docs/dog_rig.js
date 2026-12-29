@@ -1973,74 +1973,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(pose.calledDrop||!coordinatedRecall&&(pose.sofa||pose.jump||pose.feet))coordinatedRelease=coordinatedRecall?.3:.5;
     else coordinatedRelease=Math.max(0,coordinatedRelease-dt);
     if(pose.calledDrop||coordinatedPose||!coordinatedRecall&&(pose.surface||pose.jump||pose.feet))advanceCoordinatedPose(pose,dt);
-    if(!pose.calledDrop&&(pose.landingEnabled&&pose.feet?.down||pose.landClock!=null||landingTail>0||landingHold&&pose.state==='stand'&&!pose.sofa&&!pose.activity)){
-      const t=pose.landClock??((landingTail>0||landingHold)&&!pose.feet?.down? .35:null), blend=t!=null?1:0;
-      const touch=landingImpact;
-      const dip=touch<0?0:Math.sin(Math.PI*clamp(touch/.27,0,1))**2*(isSara?4:4.2);
-      body.position.lerp(targetPaw.set(0,-dip,0),blend);
-      body.quaternion.slerp(noTurn.identity(),blend);
-      for(let i=0;i<4;i++){
-        const hip=legs[i].hip;
-        const lift=t==null?(legs[i].front?2:4)*smoothstep(.8,1,pose.feet.progress):
-          legs[i].front?0:4*(1-smoothstep(.06,.15,Math.max(0,touch)));
-        targetPaw.copy(baseHip[i]);targetPaw.y+=floorOffsets.stand[i]+dip+lift;
-        hip.position.lerp(targetPaw,blend);
-        hip.quaternion.slerp(noTurn.identity(),blend);
-        hip.scale.y+=(1-hip.scale.y)*blend;
-      }
-      root.updateWorldMatrix(true,true);
-      if(t!=null){
-        const floor=root.matrixWorld.elements[13]-(pose.elevation||0)+.2;
-        toBody.copy(body.matrixWorld).invert();
-        for(let i=0;i<4;i++){
-          const hip=legs[i].hip, lift=legs[i].front?0:4*(1-smoothstep(.06,.15,Math.max(0,touch)));
-          const gap=clamp(floor+lift-minLegY(hip),-1,1);
-          targetPaw.set(0,gap,0).applyMatrix4(toBody);
-          solePoint.set(0,0,0).applyMatrix4(toBody);
-          hip.position.add(targetPaw.sub(solePoint));
-        }
-        root.updateWorldMatrix(true,true);
-      }
-    }
-    if(pose.landClock!=null)landingTail=.55;
-    else if(pose.state==='stand'&&!pose.sofa&&landingTail>0)landingTail=Math.max(0,landingTail-dt);
-    else if(pose.state!=='stand')landingTail=0;
-    if(pose.landClock!=null)landingHold=true;
-    else if(pose.state!=='stand'||pose.sofa||pose.activity)landingHold=false;
-    if(!pose.calledDrop&&(pose.landingEnabled&&pose.feet?.down||pose.landClock!=null||landingTail>0||landingHold)){
-      if(landingReady&&dt>0&&(pose.feet?.progress>.55||pose.landClock!=null||landingTail>0||landingHold))limitLanding(dt);
-      if(landingImpact<0&&(pose.landClock!=null||landingTail>0)){
-        root.updateWorldMatrix(true,true);
-        const floor=root.matrixWorld.elements[13]-(pose.elevation||0);
-        if(Math.min(minLegY(legs[0].hip),minLegY(legs[1].hip))<=floor+1)landingImpact=0;
-      }
-      // Preserve the loaded footprint through the handoff to standing or walking.
-      for(let i=0;i<4;i++){
-        const hip=legs[i].hip,front=legs[i].front,t=pose.landClock;
-        const planted=landingImpact>=0&&landingImpact>=(front?0:.15);
-        if(!planted){landingPin[i]=false;continue;}
-        hip.updateWorldMatrix(true,true);
-        paw.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
-        if(!landingPin[i]){landingPads[i].copy(paw);landingPin[i]=true;}
-        toBody.copy(body.matrixWorld).invert();
-        targetPaw.set(landingPads[i].x-paw.x,0,landingPads[i].z-paw.z).applyMatrix4(toBody);
-        solePoint.set(0,0,0).applyMatrix4(toBody);
-        hip.position.add(targetPaw.sub(solePoint).clampLength(0,4));
-        // Give the standing paw solver the same mark when the landing ends.
-        targetPaw.copy(landingPads[i]);
-        if(root.parent)targetPaw.applyMatrix4(landingInv.copy(root.parent.matrixWorld).invert());
-        const foot=feet[i];
-        foot.on=foot.known=true;foot.t=0;
-        foot.x=foot.lx=foot.hx=targetPaw.x;foot.z=foot.lz=foot.hz=targetPaw.z;
-      }
-      for(let i=0;i<4;i++){
-        const hip=legs[i].hip;
-        hip.position.sub(baseHip[i]).clampLength(0,8).add(baseHip[i]);
-      }
-      if(pose.feet?.progress>.55||pose.landClock!=null||landingTail>0||landingHold){captureLanding(landingOld);landingReady=true;}
-      else landingReady=false;
-      if(landingImpact>=0)landingImpact+=dt;
-    }else {landingReady=false;landingImpact=-1;landingPin.fill(false);}
     tail.userData.posePlume?.(side,curl,round,swing?plumeHome.copy(tailHome).setZ(tailHome.z+swing):tailHome,minLegY,root);
     pawHold.apply(dtSeconds,dt,pose,state,turnRate);
     if(pose.sofa||pose.surface||pose.steps||pose.feet||pose.jump||pose.airborne||pose.calledDrop||
@@ -2082,57 +2014,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
   };
   // Advance the skeleton along a shared arc.
-  const landingPads=legs.map(()=>new THREE.Vector3()),landingPin=[false,false,false,false];
-  const landingState=()=>({p:new THREE.Vector3(),q:new THREE.Quaternion(),torso:[new THREE.Vector3(),new THREE.Vector3()],
-    hips:legs.map(()=>({p:new THREE.Vector3(),q:new THREE.Quaternion(),s:new THREE.Vector3(),pad:new THREE.Vector3()}))});
-  const landingOld=landingState(),landingGoal=landingState();
-  const landingInv=new THREE.Matrix4(),landingQ=new THREE.Quaternion(),landingTestQ=new THREE.Quaternion(),landingV=new THREE.Vector3();
-  let landingReady=false,landingTail=0,landingImpact=-1,landingHold=false;
-  function captureLanding(s){
-    root.updateWorldMatrix(true,true);
-    body.getWorldPosition(s.p);body.getWorldQuaternion(s.q);
-    for(let j=0;j<2;j++)s.torso[j].set((j?1:-1)*.3*h,pivotY,0).applyMatrix4(body.matrixWorld);
-    for(let i=0;i<4;i++){
-      const hip=legs[i].hip,l=s.hips[i];
-      l.p.copy(hip.position);l.q.copy(hip.quaternion);l.s.copy(hip.scale);
-      l.pad.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
-    }
-  }
-  function applyLanding(u){
-      body.position.copy(landingOld.p).lerp(landingGoal.p,u).applyMatrix4(landingInv);
-      body.quaternion.copy(landingOld.q).slerp(landingGoal.q,u).premultiply(landingQ);
-      for(let i=0;i<4;i++){
-        const hip=legs[i].hip,a=landingOld.hips[i],b=landingGoal.hips[i];
-        hip.position.copy(a.p).lerp(b.p,u);hip.quaternion.copy(a.q).slerp(b.q,u);hip.scale.copy(a.s).lerp(b.s,u);
-      }
-      root.updateWorldMatrix(true,true);
-  }
-  function fitsLanding(dt){
-      body.getWorldPosition(landingV);
-      if(landingV.distanceTo(landingOld.p)>174*dt)return false;
-      body.getWorldQuaternion(landingTestQ);
-      if(landingTestQ.angleTo(landingOld.q)>12*dt)return false;
-      for(let j=0;j<2;j++){
-        landingV.set((j?1:-1)*.3*h,pivotY,0).applyMatrix4(body.matrixWorld);
-        if(landingV.distanceTo(landingOld.torso[j])>174*dt)return false;
-      }
-      for(let i=0;i<4;i++){
-        const hip=legs[i].hip;
-        landingV.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
-        if(landingV.distanceTo(landingOld.hips[i].pad)>174*dt)return false;
-      }
-      return true;
-  }
-  function limitLanding(dt){
-    captureLanding(landingGoal);
-    landingInv.copy(root.matrixWorld).invert();
-    root.getWorldQuaternion(landingQ).invert();
-    if(!fitsLanding(dt)){
-      let lo=0,hi=1;
-      for(let n=0;n<12;n++){const u=(lo+hi)/2;applyLanding(u);if(fitsLanding(dt))lo=u;else hi=u;}
-      applyLanding(lo);
-    }
-  }
   const contactCache=new WeakMap();
   function advanceCoordinatedPose(pose,dt){
     const parts=wakeParts,hips=legs.map(l=>l.hip);
