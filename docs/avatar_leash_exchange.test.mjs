@@ -73,3 +73,22 @@ test('an exchange that is broken off lets the hands swing back, elbows by the ri
   assert.ok(most<8,'a hand moves '+most.toFixed(1)+' cm in one frame');
   assert.ok(wide<32,'elbow '+wide.toFixed(1)+' cm from the middle');
 });
+
+test('in rain the leads still change hands, and a lead on its way always arrives', {skip},async()=>{
+  const {pathToFileURL}=await import('node:url');
+  const T=await import(pathToFileURL(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE));
+  for(const kind of ['rain','broken off']){
+    const scene=new T.Scene(),ropes=createWorldLeashes({THREE:T,scene}),m=scene.userData.leashExchange;
+    const hands=[new T.Vector3(-4,96,-30),new T.Vector3(4,96,-30)],tips=[new T.Vector3(-40,40,-80),new T.Vector3(40,40,-80)],c=new T.Vector3(),v=new T.Vector3();
+    m.free=kind==='rain'?undefined:true;let off=-1;
+    for(let f=0;f<240;f++){
+      const x=Math.min(40,-40+f*2);tips[0].x=x;tips[1].x=-x;
+      if(kind!=='rain'&&off<0&&m.blend>.47&&m.blend<.55){off=f;m.free=false;}
+      if(off>=0)hands.forEach((h,i)=>{h.x=(i?1:-1)*Math.min(26,4+(f-off)*2);});
+      ropes.update({hands,tips,yaw:0,dt:1/60});
+    }
+    assert.equal(m.crossed,1,kind);assert.equal(m.blend,1,kind);
+    ropes.meshes.forEach((mesh,i)=>{const a=mesh.geometry.attributes.position;c.set(0,0,0);for(let j=0;j<6;j++)c.add(v.fromBufferAttribute(a,j));
+      assert.ok(c.divideScalar(6).distanceTo(hands[i^1])<2,kind+': lead '+i+' in the hand on its side');});
+  }
+});

@@ -2007,8 +2007,6 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const sides=['left','right'],ankleRest={left:new THREE.Vector3(),right:new THREE.Vector3()};
   const corrected={left:null,right:null};
   const seatFeet=sides.map(()=>({p:new THREE.Vector3(),q:new THREE.Quaternion(),local:new THREE.Quaternion(),toP:new THREE.Vector3(),toQ:new THREE.Quaternion()}));
-  const riseFeet=sides.map(()=>({toP:new THREE.Vector3(),toQ:new THREE.Quaternion()}));
-  let riseReady=false, riseHeld=false;
   const exchangePoint=new THREE.Vector3(),exchangePalm=new THREE.Vector3(),exchangeContact=new THREE.Vector3(0,.18,0);
   const exchangeHand=new THREE.Quaternion(),exchangeTurn=new THREE.Quaternion();
   const EXCHANGE_FRONT=30,EXCHANGE_HEIGHT=96,exchangeGoal=new THREE.Quaternion();   // cm
@@ -3200,7 +3198,8 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     armSettling=!!playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 && handover && !holdingProp,freePoseBlend<1 && freePose || freePoseHold>0);
     const exchange=scene.userData?.leashExchange;
     if(exchange){
-      exchange.free=bothLeads&&!inRain&&!life&&!play&&!exercise&&!seated&&!crouched&&!greet&&
+      // under the umbrella one hand is taken: undefined leaves the ropes to pass by themselves, as before
+      exchange.free=inRain?undefined:bothLeads&&!life&&!play&&!exercise&&!seated&&!crouched&&!greet&&
         leadCarry.k[0]<.01&&leadCarry.k[1]<.01;
       // Fists come together in front of the belt, elbows down by the ribs. An
       // exchange that is broken off lets the hands swing back, never jump.
@@ -3305,18 +3304,6 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         }
       }
     }
-    // Carry the actual seated shoe positions into the rise. The TV posture
-    // can leave the feet staggered when its pose is released.
-    if (seated && gait && life?.remoteReturn!=null && !riseHeld) {
-      for (let i=0;i<2;i++) {
-        const f=footBone(i?'right':'left');
-        f?.getWorldPosition(riseFeet[i].toP); f?.getWorldQuaternion(riseFeet[i].toQ);
-      }
-      riseReady=riseHeld=true;
-    } else if (riseReady && riseHeld && (seated ? life?.remoteReturn!=null : sitT>0) && !walking && !crouched && !play && !exercise) {
-      gait?.reachLockedFeet(smoothDt,true,riseFeet);
-      root.updateMatrixWorld(true);
-    } else { riseReady=false; riseHeld=false; }
     const routeHead=focusBones?.head,parts=gait?.parts;
     const looking=floorSupport&&walking&&!lookAt;
     if((looking||Number.isFinite(lastHead))&&routeHead?.parent&&parts?.torso&&parts.armL&&parts.armR&&
@@ -3446,7 +3433,6 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
   }
 
   function hide() {
-    riseReady=false; riseHeld=false;
     if(lifePose)setKitchenActivity(null);
     petMotion?.reset();
     lastPose = { ...lastPose, visible: false };

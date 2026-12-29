@@ -32,7 +32,7 @@ export function matchLeashHands(hands, dogs) {
 
 // Which hand holds which lead on a walk: each the lead of the dog on its side of him. He changes hands only after
 // the dogs have stayed swapped for a moment, and then in one move that passes in front of him.
-export const SWAP_JUMP=60,SWAP_MARGIN=20,SWAP_WAIT=.35,SWAP_SECONDS=1,SWAP_FRONT=18;   // cm, s, s, cm
+export const SWAP_JUMP=60,SWAP_MARGIN=20,SWAP_WAIT=.35,SWAP_SECONDS=1,SWAP_FRONT=18,PASS_FROM=.44;   // cm, s, s, cm
 export function createLeashSides(THREE,scale=1){
   let crossed=null,blend=1,wait=0,last=0;
   const motion={blend:1,crossed:0,free:undefined};
@@ -45,7 +45,7 @@ export function createLeashSides(THREE,scale=1){
     if(crossed===null||Math.abs(right-last)>SWAP_JUMP*scale){crossed=!fixed&&right>0?1:0;blend=1;wait=0;}
     last=right;
     if(blend<1) {
-      if(motion.free!==false||fixed)blend=Math.min(1,blend+Math.max(0,dt)/SWAP_SECONDS);
+      if(motion.free!==false||fixed||blend>=PASS_FROM)blend=Math.min(1,blend+Math.max(0,dt)/SWAP_SECONDS);
     }
     else{
       const wrong=fixed?crossed===1:(crossed?-right:right)>SWAP_MARGIN*scale;
@@ -275,7 +275,7 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
       // The rig brings the palms together. Transfer at the middle of the
       // reach, using the drawn palm positions for both ends of the exchange.
       if(!assignment&&!clipping&&sides.motion.free!==undefined&&!(carry?.[0]>.01||carry?.[1]>.01)){
-        const to=i^sides.motion.crossed,k=Math.min(1,Math.max(0,(sides.motion.blend-.44)/.12));
+        const to=i^sides.motion.crossed,k=Math.min(1,Math.max(0,(sides.motion.blend-PASS_FROM)/.12));
         start=passed[i].copy(hands[to^1]).lerp(hands[to],k);
       }
       if(carry&&(carry[0]>0||carry[1]>0))start=gathered[i].copy(start).lerp(hands[0],carry[0]).lerp(hands[1],carry[1]);
