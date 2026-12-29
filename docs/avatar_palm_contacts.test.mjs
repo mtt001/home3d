@@ -14,3 +14,34 @@ test('plank keeps both palms stacked and planted on the owner rig', {timeout:200
     }
   }
 });
+
+test('push-up keeps the loaded wrist within range through the coached path', {timeout:20000},async()=>{
+  const {measureTransitions}=await import('../tools/palms/transitions.mjs');
+  const rows=await measureTransitions(['pushup'],false);
+  for(const [phase,sides] of Object.entries(rows))for(const [side,m] of Object.entries(sides)){
+    assert.ok(m.extension[0]<=85,phase+side+' extension '+m.extension[0]);
+    assert.ok(m.height[0]<=.8,phase+side+' height');
+    assert.ok(m.slide[0]<=.6,phase+side+' slide');
+    assert.ok(m.jump[0]<=2.5,phase+side+' jump '+m.jump[0]);
+  }
+});
+
+test('yoga floor palms stay at the surface without sliding', {timeout:20000},async()=>{
+  const {measure}=await import('../tools/palms/measure.mjs');
+  const {yoFloor}=await measure(['yoFloor']);
+  for(const [side,m] of Object.entries(yoFloor)){
+    assert.ok(m.contacts>0,side+' missing contact');
+    assert.ok(m.height[0]<=.8,side+' height '+m.height[0]);
+    assert.ok(m.slide[0]<=.6,side+' slide '+m.slide[0]);
+  }
+});
+
+test('push-up and plank switches keep wrist speed continuous', {timeout:20000},async()=>{
+  const {execFile}=await import('node:child_process');
+  const {promisify}=await import('node:util');
+  const {stdout}=await promisify(execFile)(process.execPath,['tools/palms/switch.mjs']);
+  for(const line of stdout.trim().split('\n')){
+    const {side,max}=JSON.parse(line);
+    assert.ok(max<=2.5,side+' switch jump '+max);
+  }
+});

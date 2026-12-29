@@ -169,7 +169,15 @@ function lineAt(o, S) {
   }
   return o;
 }
-function pushup(o, p) { return lineAt(o, TOP_S - 22 * cosine(p)); }
+function pushup(o, p) {
+  lineAt(o, TOP_S + .8 - 22 * cosine(p));
+  o.pf-=9.8*(1-cosine(p))**2;
+  for(let i=0;i<2;i++){
+    const h=o.hands[i];
+    h.ew=1;h.es=SIDE[i]*.1;h.ef=-1;h.eu=0;
+  }
+  return o;
+}
 function plank(o, t) {
   lineAt(o, TOP_S + .8 - 0.35 * (0.5 - 0.5 * Math.cos(t * 1.3)));
   // Move the shoulders back over the fixed support without moving the toes.
@@ -1071,7 +1079,7 @@ function floorPassage() {
       }};
     }
     if(start===0 && down)plankFloor=move.id==='plank';
-    const walkPlank=plankFloor;
+    const walkPlank=plankFloor || move?.id==='pushup' || start>0;
     if (start===goal) {
       if (down) return null;
       const transfer = changeStance(from, ready, seconds);
@@ -1104,7 +1112,7 @@ function floorPassage() {
         const amount=sm(elapsed/before);
         if(entry) entry.sample(out,elapsed);
         else if(start===0)transferPose(out,from,stance,amount);
-        else if(walkPlank)copyPose(out,from);
+        else if(walkPlank)lerpPose(out,from,plankTop,amount);
         else lineAt(out,mix(from.pu+DIMS.torso*Math.cos(from.trunk),TOP_S,amount));
         return down?'站穩雙腳':'推起上身';
       }
