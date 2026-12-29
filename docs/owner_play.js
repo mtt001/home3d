@@ -72,24 +72,28 @@ export function createPlayPose(T,root,parts,legs=null){
   const playHeadQ=new T.Quaternion(),shownHeadQ=new T.Quaternion(),aimHeadQ=new T.Quaternion();
   const headDeltaQ=new T.Quaternion(),headBasis=new T.Matrix4();
   const headX=new T.Vector3(),headY=new T.Vector3(),headZ=new T.Vector3(),headGoal=new T.Vector3();
-  let headPhase='',headAge=0,headDt=1/60;
+  let headPhase='',headAge=0,headDt=1/60,headSeen=false;
   const wrapHead=a=>Math.atan2(Math.sin(a),Math.cos(a));
   // The head is restored with the rest of the pose each frame. Keep the
   // displayed world orientation separately while the throw takes over.
   function playHead(play){
     const phase=play?.phase;
-    if(!head||(phase!=='tease'&&phase!=='ready'&&phase!=='throw')){headPhase='';return;}
+    if(!head)return;
+    if(phase!=='tease'&&phase!=='ready'&&phase!=='throw'){
+      head.getWorldQuaternion(playHeadQ);headPhase='';headSeen=true;return;
+    }
     if(headPhase===phase&&play.age>headAge)headDt=Math.min(.1,play.age-headAge);
     else if(headPhase===phase&&play.age<headAge)headDt=1/60;
     const dt=headDt;
-    headAge=play.age;const previous=!!headPhase;headPhase=phase;
-    head.getWorldQuaternion(shownHeadQ);
-    if(phase!=='throw'||!previous){playHeadQ.copy(shownHeadQ);return;}
+    headAge=play.age;headPhase=phase;
+    if(!headSeen||(phase==='tease'&&headPhase==='throw')){
+      head.getWorldQuaternion(playHeadQ);headSeen=true;
+    }
     // Start at the hand, then track the moving fetch target as the ball
     // leaves it. The lead dog follows the same landing lane.
     palm.getWorldPosition(headGoal);
     headGoal.y+=BALL_ABOVE;
-    if(play.target)headGoal.lerp(play.target,ramp((play.age-.08)/.2));
+    if(phase==='throw'&&play.target)headGoal.lerp(play.target,ramp((play.age-.08)/.2));
     headZ.copy(headGoal).sub(head.getWorldPosition(headY)).normalize();
     // Limit the look direction relative to the shoulders.
     parts.armR.getWorldPosition(headX).sub(parts.armL.getWorldPosition(headY));
@@ -98,10 +102,12 @@ export function createPlayPose(T,root,parts,legs=null){
       wrapHead(Math.atan2(headZ.x,headZ.z)-chestYaw)));
     headX.set(0,0,1).applyQuaternion(playHeadQ);
     const oldYaw=Math.atan2(headX.x,headX.z);
-    const yaw=oldYaw+Math.max(-Math.PI*dt,Math.min(Math.PI*dt,wrapHead(goalYaw-oldYaw)));
+    const rate=phase==='throw'?Math.PI:150*Math.PI/180;
+    let yaw=oldYaw+Math.max(-rate*dt,Math.min(rate*dt,wrapHead(goalYaw-oldYaw)));
+    yaw=chestYaw+Math.max(-65*Math.PI/180,Math.min(65*Math.PI/180,wrapHead(yaw-chestYaw)));
     const oldPitch=Math.asin(Math.max(-1,Math.min(1,headX.y)));
     const goalPitch=Math.asin(Math.max(-.8,Math.min(.8,headZ.y)));
-    const pitch=oldPitch+Math.max(-Math.PI*dt,Math.min(Math.PI*dt,goalPitch-oldPitch));
+    const pitch=oldPitch+Math.max(-rate*dt,Math.min(rate*dt,goalPitch-oldPitch));
     headZ.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
     headX.crossVectors(up,headZ).normalize();
     headY.crossVectors(headZ,headX).normalize();
@@ -347,28 +353,7 @@ export function createPlayPose(T,root,parts,legs=null){
       const limit=Math.PI*25/180;
       const turn=limit*(1-2*ramp((-bearing-.15)/.6))*k;
       arms.turn(parts.torso,q.setFromAxisAngle(up,-turn));
-      // His everyday gaze has turned the head already, and the shoulders have moved: only the
-      // rest is added, so that the face never points more than 60 degrees from his body.
-      let gaze=Math.max(-Math.PI/3,Math.min(Math.PI/3,bearing))*k-turn;
-      if(head){
-        head.updateWorldMatrix(true,false);
-        ta.set(0,0,1).applyQuaternion(head.getWorldQuaternion(q));
-        const now=Math.atan2(ta.dot(right),ta.dot(forward));
-        gaze=(Math.max(-Math.PI/3,Math.min(Math.PI/3,bearing))-now)*k;
-      }
-      if(neck)arms.turn(neck,q.setFromAxisAngle(up,-gaze*.55));
-      if(head)arms.turn(head,q.setFromAxisAngle(up,-gaze*.45));
-      const glance=play.phase==='tease'?ramp((play.age-.12)/.16)*(1-ramp((play.age-.48)/.18)):0;
-      pitch(neck,-(.08+.16*glance)*k);
-      pitch(head,-(.04+.08*glance)*k);
-      if(head){
-        head.getWorldQuaternion(q);
-        ta.set(1,0,0).applyQuaternion(q);
-        tb.set(0,1,0).applyQuaternion(q);
-        const roll=Math.atan2(ta.y,tb.y);
-        tc.set(0,0,1).applyQuaternion(q);
-        arms.turn(head,q.setFromAxisAngle(tc,-roll*k));
-      }
+
     }
     playPhasePet=play.phase==='pet'&&!play.normal;
     stroking=play.phase==='pet'&&!!play.normal;sink=!stroking||play.knelt===undefined?0:play.knelt?1.4:2.4;
