@@ -16,6 +16,7 @@ const SIDE=2*REACH+1;   // LOW: he kneels to stroke a dog; from above his hand h
 export const CANDIDATES=SIDE*SIDE*UP.length;
 const MANY=16, CALLED=40, SHORT=24;       // places rated per frame, and when somebody has just been called; finalists
 const PALM=.6, PALMED=150;      // cosine between his reach and the lens; what a covered head costs
+const SAME=40;                  // cm: no change of view for less
 const EDGE=.86, CALM=.6;        // of the half picture: the limit for a head, and where the lens starts to turn
 // Somebody slips out of the picture or behind something: the lens first glides a little way to where it sees them.
 const GLIDE=45, SOON=.5, STEPS=[60,120,170], WAYS=12;   // cm/s; s before it starts; how far, in how many directions
@@ -196,6 +197,14 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     }
     return Math.min(scene.seat?260:150,lost);
   }
+  // What a place lacks once they have arrived, how long that will last, and who is hidden there meanwhile.
+  // `fixed`: a camera that does not turn to them.
+  function prospect(e,fixed=null){
+    foresee();const a=fixed??frame(e,aim);let cost=rate(e,a);today();
+    cost+=lasting(e,a);
+    if(scene.low){rate(e,a);cost+=missing*60;}
+    return cost;
+  }
   // One place of the grid; false when it is not in the room and cost nothing to look at.
   function tryOne(i){
     const cell=i/UP.length|0;
@@ -287,7 +296,9 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         bad=(on?missing>0:this.current>GOOD)?bad+.25:0;
         dull=on&&!missing&&this.current>GOOD?dull+.25:Math.min(dull,0);
         // Not at once after a cut, and one glide at a time.
-        if(on&&bad>=SOON&&since>1&&!goal.on&&(nudge-=.25)<=0){nudge=.5;if(nearby()){goal.on=true;goal.speed=0;}}
+        // Nor for a dog on her way: the place was chosen for where she will be.
+        let awaited=false;for(const d of scene.dogs)if(d.going)awaited=true;
+        if(on&&!awaited&&bad>=SOON&&since>1&&!goal.on&&(nudge-=.25)<=0){nudge=.5;if(nearby()){goal.on=true;goal.speed=0;}}
       }
       // Look for another place only when one may be needed, and then fast: they keep moving meanwhile.
       const hold=now.hold??HOLD;
@@ -303,19 +314,19 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         // They have moved on while the places were tried: rate the winners as things stand now.
         for(let left=8;left>0&&final<SHORT-1;left--){
           const f=finalists[++final];
-          if(f.cost<Infinity){foresee();f.cost=rate(f,frame(f,aim));today();f.cost+=lasting(f,aim);
-            if(scene.low){rate(f,aim);f.cost+=missing*60;}}   // and somebody hidden just now, while he still goes there
+          if(f.cost<Infinity)f.cost=prospect(f);
         }
         return on;
       }
       let best=finalists[0];
       for(const f of finalists)if(f.cost<best.cost)best=f;
       const due=now.settled!==false&&(tired||bad>=(goal.on&&!now.urgent?2.5:BAD)&&since>=hold||now.urgent&&!on&&this.current>GOOD);
-      const had=on?this.current+lasting(shot.eye,shot.aim):this.current;
-      if(due&&best.cost<had-(tired?MORE:GAIN)&&best.cost<(now.atMost??Infinity)){
+      const had=on?prospect(shot.eye):prospect(now.base,now.baseAim);   // measured as the others are, or it would be changed for itself
+      const same=on&&Math.hypot(best.x-shot.eye.x,best.y-shot.eye.y,best.z-shot.eye.z)<SAME;
+      if(due&&!same&&best.cost<had-(tired?MORE:GAIN)&&best.cost<(now.atMost??Infinity)){
         copy(shot.eye,best);foresee();copy(shot.aim,frame(best,aim));today();
         on=this.cut=true;since=bad=dull=0;goal.on=false;goal.speed=0;nudge=0;
-      }else if(due&&on&&rate(now.base,now.baseAim)<Math.min(GOOD,this.current-GAIN))release();
+      }else if(due&&on&&prospect(now.base,now.baseAim)<Math.min(GOOD,had-GAIN))release();
       // Nothing better now: not another search in every frame.
       else if(tired)dull=-4;
       restart();
