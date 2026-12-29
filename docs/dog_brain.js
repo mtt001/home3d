@@ -302,6 +302,32 @@ export function makeDogBrain(model, items, options={}) {
     const path=a.goal.entry?bowlPath(a,a.goal,keepOut):findPath(a.item,a.goal,keepOut);
     if(path.length){a.path=path;a.pathIndex=0;}
   }
+  // A seated dog stays put. Route around her before the walker reaches
+  // her space, without changing the walker's per-tick steering or stride.
+  function routeAroundSitter(a){
+    if(!a.goal||a.clock<(a.sitterRouteAt||0))return;
+    const b=agents[1-a.index],q=b&&poses[b.index];
+    if(!b||b.item.visible===false||b.visit||q?.state!=='sit'||
+      dist2(a.goal,b.item)<38**2||dist2(a.item,b.item)>120**2)return;
+    let x=a.item.x,y=a.item.y,distance=0,intersects=false;
+    const start=Math.hypot(x-b.item.x,y-b.item.y);
+    for(let j=a.pathIndex;j<a.path.length&&distance<120;j++){
+      const p=a.path[j],length=Math.hypot(p.x-x,p.y-y);
+      const away=start<42&&Math.hypot(p.x-b.item.x,p.y-b.item.y)>Math.hypot(x-b.item.x,y-b.item.y);
+      if(!away&&pointSegmentDistance(b.item.x,b.item.y,x,y,p.x,p.y)<28){intersects=true;break;}
+      distance+=length;x=p.x;y=p.y;
+    }
+    if(!intersects)return;
+    a.sitterRouteAt=a.clock+.5;
+    const keepOut=new Set();
+    for(const id of nav.cells){
+      const dx=nav.minX+(id%nav.cols)*CELL-b.item.x,dy=nav.minY+Math.floor(id/nav.cols)*CELL-b.item.y;
+      const d=Math.hypot(dx,dy);
+      if(d<42&&(start>=42||d<start-.5))keepOut.add(id);
+    }
+    const path=a.goal.entry?bowlPath(a,a.goal,keepOut):findPath(a.item,a.goal,keepOut);
+    if(path.length){a.path=path;a.pathIndex=0;}
+  }
   // Make room: `mover` leaves the way of `walker`, when it is only standing
   // about, or (backing off) when the two have walked into each other head-on.
   function stepAside(walker,mover,backOff){
@@ -1673,6 +1699,7 @@ export function makeDogBrain(model, items, options={}) {
         if (!a.goal || dist2(a.goal, a.chase) > CELL * CELL * 4) setRoute(a, a.chase, 'chase');
       }
       if (a.pathIndex < a.path.length) {
+        routeAroundSitter(a);
         // Ease into acceleration and round off the turn without changing
         // waypoints or advancing phase independently of actual travel.
         if(expressive&&a.launchPrep>0){
