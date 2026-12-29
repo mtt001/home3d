@@ -1715,7 +1715,7 @@ export function makeDogBrain(model, items, options={}) {
     const walker=!exercise&&room?.owner;
     if(walker){traceWay(walker,room.ownerPath,dt);if(wayN>1)firstStep();ownerPace(walker,dt);}else{wayN=0;stride=1;lastX=NaN;}
     for (let i = 0; i < agents.length; i++) {
-      const a = agents[i], pose = poses[i]; a.clock += dt;pose.prep=0;pose.bound=a.reserved&&!a.reserved.chair?a.reserved.seat:a.visit&&!a.visit.chair&&['crouch','jump'].includes(a.visit.phase)?a.visit.seat:a.pathIndex<a.path.length?a.path[a.path.length-1]:null;   // where it is going: the cushion, not the floor before it
+      const a = agents[i], pose = poses[i]; a.wasShuffled=a.shuffled;a.shuffled=false; a.clock += dt;pose.prep=0;pose.bound=a.reserved&&!a.reserved.chair?a.reserved.seat:a.visit&&!a.visit.chair&&['crouch','jump'].includes(a.visit.phase)?a.visit.seat:a.pathIndex<a.path.length?a.path[a.path.length-1]:null;   // where it is going: the cushion, not the floor before it
       pose.boundRise=pose.bound&&(pose.bound===a.reserved?.seat?a.reserved.height:pose.bound===a.visit?.seat?a.visit.height:0)||0;
       if(a.item.visible===false){pose.activity=null;pose.sofa=null;pose.elevation=0;pose.speed=0;continue;}
       pose.playArrived=false;
@@ -1805,7 +1805,7 @@ export function makeDogBrain(model, items, options={}) {
           a.speed=Math.min(a.speed,Math.max(23,distance*4));
         }
         // A step aside has ended: it walks on, and waits again before the next one.
-        if(a.shuffled&&!shuffle)a.stillAt=a.clock;a.shuffled=shuffle;
+        if(a.wasShuffled&&!shuffle)a.stillAt=a.clock;a.shuffled=shuffle;
         const stride=shuffle?0:giveWay(a,dt);
         a.stride=stride;if(!stride)a.speed=0;
         // Not yet facing the way it goes: short slow steps and a quicker turn, never a sideways slide.
@@ -1853,7 +1853,7 @@ export function makeDogBrain(model, items, options={}) {
           remaining -= step;
           if (d <= step + 0.01) a.pathIndex++;
         }
-        a.phase = (a.phase + dt * a.speed * stride * a.turnEase * 0.18) % TAU;
+        a.phase = (a.phase + dt * (shuffle?20:a.speed * stride * a.turnEase) * 0.18) % TAU;
         if (a.pathIndex >= a.path.length) {
           if (a.goal?.face != null) a.item.angle = a.goal.face;
           if(a.play){a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;a.state='stand';a.until=Infinity;}
@@ -1880,6 +1880,7 @@ export function makeDogBrain(model, items, options={}) {
       if(a.play?.greet){pose.excitement=1;pose.focus=a.play.focus;}
       // Waiting on the way is not the activity it is walking to.
       if(a.stride===0&&a.pathIndex<a.path.length){pose.speed=0;pose.activity=undefined;pose.focus=null;}
+      if(a.shuffled){pose.speed=20;pose.state='walk';pose.activity=undefined;pose.focus=null;}
       if(pose.activity==='tvSide')watchTV(room,pose);
       if(pose.activity==='desk')deskResponse(room,pose);
     }
