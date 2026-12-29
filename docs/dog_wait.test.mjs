@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {makeDogBrain} from './dog_brain.js';
+import {createDogSocial} from './dog_social.js';
+const model=()=>JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const owner={x:810,y:180,yaw:-Math.PI/2};
+const sofa={...owner,id:'tv',itemId:'客廳-2'};
+function fixture(){
+  const m=model(),dogs=m.furniture.filter(f=>f.category==='dog');
+  Object.assign(dogs[0],{x:770,y:200,angle:0});
+  Object.assign(dogs[1],{x:750,y:300,angle:0});
+  const b=makeDogBrain(m,m.furniture);
+  for(const p of b.poses)b.playHold(p.id,0,'stand');
+  b.playEnd();
+  return b;
+}
+function frames(b,n){for(let i=0;i<n*10;i++)b.update(.1);}
+function segment(p,a,b){
+  const x=b.x-a.x,y=b.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*x+(p.y-a.y)*y)/(x*x+y*y||1)));
+  return Math.hypot(p.x-a.x-t*x,p.y-a.y-t*y);
+}
+for(const lead of [0,1])test('the other dog joins a call or pet, role '+lead,()=>{
+  const owner={x:715,y:285,yaw:0};
+  const b=fixture(),first=b.poses[lead],other=b.poses[1-lead];
+  b.setLivingRoom({life:true,hour:12,owner});
+  assert.ok(b.playHold(first.id,0,'sit'));
+  b.setSocialScene(owner,first.id);
+  frames(b,20);
+  assert.equal(other.state,'sit');
+  assert.ok(dist(other,owner)>=100&&dist(other,owner)<=150);
+  assert.ok(segment(other,owner,first)>=46);
+  assert.ok((other.x-owner.x)*(first.x-owner.x)+(other.y-owner.y)*(first.y-owner.y)<=0);
+  b.setSocialScene(null,'');frames(b,4);
+  assert.notEqual(other.activity,'tvSide');
+  b.playEnd();
+});
+test('daytime sofa companions choose separate floor spots and leave after their stay',()=>{
+  const b=fixture();
+  b.setLivingRoom({life:true,needs:true,hour:12,owner,ownerActivity:sofa});
+  frames(b,9);
+  for(const p of b.poses){
+    assert.ok(dist(p,owner)>=80&&dist(p,owner)<=180,JSON.stringify(p));
+    assert.ok(['sit','down'].includes(p.state),p.state);
+    assert.ok(segment(p,owner,{x:608,y:171})>=58);
+  }
+  assert.ok(dist(...b.poses)>=60);
+  frames(b,65);
+  assert.ok(b.poses.every(p=>p.activity!=='tvSide'));
+});
+test('night does not wake dogs for a sofa pastime',()=>{
+  const b=fixture();
+  b.setLivingRoom({life:true,needs:true,hour:22,owner,ownerActivity:sofa});
+  frames(b,12);
+  assert.ok(b.poses.every(p=>p.activity!=='tvSide'));
+});
+test('direct command immediately takes over a companion',()=>{
+  const b=fixture();b.setLivingRoom({life:true,needs:true,hour:12,owner,ownerActivity:sofa});
+  frames(b,2);
+  const id=b.poses[0].id;
+  assert.ok(b.playHold(id,0,'sit'));
+  b.update(.1);
+  assert.notEqual(b.poses[0].activity,'tvSide');
+  assert.ok(b.isPlaying(id));
+});
+test('eating and drinking finish before a call companion starts',()=>{
+  for(const state of ['eat','drink']){
+    const a={item:{id:'other',x:0,y:0},state:'eat',clock:0,path:[],pathIndex:0};
+    const first={item:{id:'first',x:0,y:0}};
+    let starts=0;
+    const social=createDogSocial([a,first],()=>{starts++;return {goal:{x:120,y:0},path:[]}},
+      ()=>true,()=>{},null,[]);
+    social.call({x:0,y:0},'first');
+    social.tick(.1,{hour:12},false);
+    assert.equal(starts,0,state);
+    a.state='stand';social.tick(.1,{hour:12},false);
+    assert.equal(starts,1,state);
+  }
+});
+test('each sofa pastime brings free dogs from the dining area within ten seconds',()=>{
+  for(const id of ['tv','read','pad','music','coffee']){
+    const m=model(),dogs=m.furniture.filter(f=>f.category==='dog');
+    Object.assign(dogs[0],{x:750,y:400,angle:0});
+    Object.assign(dogs[1],{x:800,y:550,angle:0});
+    const b=makeDogBrain(m,m.furniture);
+    for(const p of b.poses)b.playHold(p.id,0,'stand');
+    b.playEnd();
+    b.setLivingRoom({life:true,needs:true,hour:12,owner,ownerActivity:{...sofa,id}});
+    const last=b.poses.map(p=>({...p}));
+    for(let i=0;i<100;i++){
+      b.update(.1);
+      b.poses.forEach((p,k)=>{
+        assert.ok(dist(p,last[k])<14,id+' continuous step');
+        Object.assign(last[k],p);
+      });
+    }
+    for(const p of b.poses){
+      assert.equal(p.activity,'tvSide',id+' '+p.id);
+      assert.ok(['sit','down'].includes(p.state),id+' '+p.state);
+      assert.ok(dist(p,owner)>=80&&dist(p,owner)<=180);
+    }
+    assert.ok(dist(...b.poses)>=60);
+  }
+});

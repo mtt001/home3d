@@ -34,10 +34,10 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     a.life={kind,target,start:a.clock};a.nextAction='life';a.state=state;a.until=a.clock+seconds;
     a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
   }
-  const accompanying=kind=>kind==='beg'||kind==='desk'||kind==='tvSide';
+  const accompanying=kind=>kind==='beg'||kind==='desk';
   // Waiting beside him, one dog at a time does a little something and settles back.
   // No stretch here: the model has no blend into it from lying or sitting, the hind legs would jump.
-  const FIDGETS={desk:['lick','yawn','scratch','belly'],tvSide:['yawn','lick','scratch','belly'],beg:['lie','scratch','lick','lie','yawn']};
+  const FIDGETS={desk:['lick','yawn','scratch','belly'],beg:['lie','scratch','lick','lie','yawn']};
   let whim=(77+seed*31)%2147483646+1;
   const fancy=()=>(whim=whim*48271%2147483647)/2147483647;
   function fidget(a,task){
@@ -98,35 +98,25 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     }
     rest(a,kind,kind==='follow'?'down':'sit',kind==='window'?11:6,target);
   }
-  // The sofa companion gets the spare cushion. The other lies opposite,
-  // leaving the cushion and the landing clear. At a desk or meal, favour
-  // different sides and reserve the first dog's destination while en route.
-  function join(a,owner,activity,visit){
+  // Reserve separate places at the desk and stove.
+  function join(a,owner,activity){
     if(a.clock<(a.ownerRetry??0))return;
     a.ownerRetry=a.clock+1;
     const yaw=owner.yaw||0,s=Math.sin(yaw),c=Math.cos(yaw);
-    const readyToFollow=b=>b.item.visible!==false&&!b.visit&&!b.reserved;
     const other=agents.find(b=>a!==b&&b.life?.kind===activity);
     const reserved=other?.goal??other?.item;
-    const forward=visit?40:activity==='beg'?-5:-29;
-    const side=visit?((visit.seat.x-owner.x)*c+(visit.seat.y-owner.y)*s>0?-1:1):(a.index?1:-1);
-    const offset=side*(visit?105:67);
+    const forward=activity==='beg'?-5:-29,offset=(a.index?1:-1)*67;
     const ideal={x:owner.x+s*forward+c*offset,y:owner.y-c*forward+s*offset};
-    const exclude=visit?[visit.seat,visit.from].filter(Boolean):[];
-    if(reserved)exclude.push(reserved);
-    const changing=visit&&visit===a.leaveSeat;
-    // The second dog waits outside the narrow run-up until the first
-    // has stepped off the landing into a free bay on the living-room floor.
-    const plan=restingCell?restingCell(owner,ideal,exclude,a,changing):{goal:free(ideal)};
+    const plan=restingCell?restingCell(owner,ideal,reserved?[reserved]:[],a,false):{goal:free(ideal)};
     if(plan?.goal){
       clear(a);
-      if(!go(a,activity,plan.goal,{...owner},activity==='beg'?102:76,plan.path)||visit)return;
+      if(!go(a,activity,plan.goal,{...owner},activity==='beg'?102:76,plan.path))return;
       // Sara watches the first approach before taking the reserved path.
       if(a.index&&other&&other.life?.walking){
         a.life.wait=a.clock+1.1+.25*Math.sin(a.clock);
         a.life.consider=true;
         a.speed=0;
-      }else if(agents.some(b=>b!==a&&readyToFollow(b)&&dist(b.item,a.item)<130&&dist(b.item,owner)+headStart<dist(a.item,owner))){
+      }else if(agents.some(b=>b!==a&&b.item.visible!==false&&!b.visit&&!b.reserved&&dist(b.item,a.item)<130&&dist(b.item,owner)+headStart<dist(a.item,owner))){
         a.life.wait=a.clock+.6;
         a.speed=0;
       }
@@ -188,8 +178,8 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     for(const a of agents){
       const task=a.life;
       if(!task||!accompanying(task.kind))continue;
-      if(bedtime&&task.kind!=='tvSide'){clear(a);continue;}
-      if(activity!==(task.kind==='tvSide'?'tv':task.kind)||
+      if(bedtime){clear(a);continue;}
+      if(activity!==task.kind||
          person.itemId!==task.target.itemId||dist(person,task.target)>=42){
         clear(a);
       }else if(task.facing!=null){
@@ -221,22 +211,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
       a.item.angle=a.life.heading+nesting(t);
       a.state=t>=6?'down':'stand';
     }
-    if(activity==='tv'){
-      // A visit or a remembered seat without its `seat` cannot be joined.
-      const mate=agents.find(a=>a.visit?.seat&&!a.visit.chair&&
-        a.visit.itemId===person.itemId&&dist(person,a.visit.seat)<=155);
-      const exiting=!mate&&agents.find(a=>a.leaveSeat?.seat&&a.leaveSeat.itemId===person.itemId&&a.leaveSeat.until>a.clock);
-      if(exiting&&ready(exiting)&&exiting.life?.kind!=='tvSide')join(exiting,person,'tvSide',exiting.leaveSeat);
-      for(const a of agents){
-        if(a===mate||!ready(a))continue;
-        if(a.life?.kind==='tvSide'){
-          const wait=exiting&&(a===exiting||exiting.life?.walking||exiting.leaveSeat.from&&dist(exiting.item,exiting.leaveSeat.from)<58);
-          if(!mate&&!wait)clear(a);
-          else if(a.state==='sit'&&!a.life.fidget&&a.clock-a.life.start>3.4+a.index*.8)a.state='down';
-        }else if(mate)join(a,person,'tvSide',mate.visit);
-      }
-      return;
-    }
+    if(activity==='tv')return; // Floor companions are planned by dog_social.
     if((activity==='beg'||activity==='desk')&&!bedtime){
       // Give 瑪吉 a one-body-length head start. Skip sorting every
       // frame once both companions are on their way or settled.

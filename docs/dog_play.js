@@ -59,7 +59,7 @@ export function petShot(owner,dog,clip=()=>1){
 
 export function createDogPlay(){
   let brain,pack=[],phase='',age=0,idle=0,turn=0,petTurn=0,owner,goal,landing,from,back,mode,auto=true,greet=true,knelt=false;
-  let trail=[],bowls=[],barked=false,soloPet=false,kneltAt=null;
+  let trail=[],bowls=[],barked=false,kneltAt=null;
   let sound=null,loadingSound=null;
   function warmSound(){
     if(sound){sound.unlockBallSqueak();return;}
@@ -70,13 +70,15 @@ export function createDogPlay(){
   const dog=()=>pack[0];
   const set=s=>{
     if(s==='pet'&&brain.petClear?.(owner,dog())===false){stop();return;}
-    phase=s;age=0;kneltAt=null;knelt=false;if(!s)soloPet=false;
+    phase=s;age=0;kneltAt=null;knelt=false;
+    brain?.setSocialScene?.(s&&pack.length===1&&(mode==='call'||mode==='pet')?owner:null,
+      s&&pack.length===1&&(mode==='call'||mode==='pet')?dog()?.id:'');
     if(s&&s!=='call'&&s!=='tease'&&s!=='lift'&&!(s==='ready'&&mode==='fetch')&&globalThis.dispatchEvent&&globalThis.CustomEvent)
       globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:dog()?.id,action:s==='come'?'call':s,recall:s==='come'&&mode==='call'?pack.map(p=>p.id):null}}));
   };
   function stop(){
     sound?.stopBallSqueak();planTease=null;fetchSpots=null;
-    if(phase)brain.playEnd();
+    if(phase)brain.playEnd(pack);
     pack=[];set('');idle=0;
   }
   function clearLine(a,b){
@@ -156,23 +158,14 @@ export function createDogPlay(){
       if(brain.petClear?.(owner,spot)===false||!brain.playHold(target.id,aim(target,owner),'sit')){
         pack=[];return false;
       }
-      // The other one waits beside them, out from under his legs.
-      const mate=brain.poses.find(p=>p.id!==target.id&&visible(p.id));
-      if(mate&&dist(mate,owner)<170){
-        const clear=dist(mate,spot)>52&&dist(mate,owner)>55;
-        // Never left lying where the other is about to sit.
-        let went=false;
-        if(!clear)for(const wait of spots([spot]))if(went=brain.playMove(mate.id,wait,90,{polite:true}))break;
-        if(went||brain.playHold(mate.id,aim(mate,owner),'down'))pack.push(mate);
-      }
-      soloPet=true;
       if(move&&brain.playMove(target.id,seat,80,{polite:true}))set('come');
       else{brain.playHold(target.id,aim(target,owner),'sit');set('pet');}
       return true;
     }
     const seats=spots(brain.poses.filter(p=>visible(p.id)&&!dogs.includes(p)));if(!seats.length)return false;
     const i=(mode==='pet'?petTurn:turn)%dogs.length;
-    pack=[dogs[i],dogs[(i+1)%dogs.length]].slice(0,Math.min(dogs.length,seats.length));
+    pack=[dogs[i],dogs[(i+1)%dogs.length]].slice(0,
+      Math.min(dogs.length,seats.length,mode==='call'||mode==='pet'?1:2));
     if(pack.length===2&&dist(pack[0],seats[1])+dist(pack[1],seats[0])<dist(pack[0],seats[0])+dist(pack[1],seats[1]))seats.reverse();
     if(mode==='fetch')fetchSpots=seats;
     back=seats[0];
@@ -326,7 +319,7 @@ export function createDogPlay(){
   function pose(id){
     if(mode==='meal'||!phase||!pack.some(p=>p.id===id))return null;
     const lead=id===dog().id;
-    const mood=phase==='pet'&&(lead||!soloPet)?'pet':lead&&phase==='carry'?'carry':lead&&phase==='throw'?'fetch':'watch';
+    const mood=phase==='pet'?'pet':lead&&phase==='carry'?'carry':lead&&phase==='throw'?'fetch':'watch';
     const look=phase==='tease'||phase==='ready'?teaseLook||owner:phase==='throw'||phase==='invite'||phase==='pick'?landing:!lead&&phase==='carry'?dog():owner;
     const ballGrip=lead?(phase==='pick'?ease(Math.min(1,Math.max(0,(age-.2)/.15))):phase==='carry'?1:
       phase==='give'||phase==='drop'?Math.min(1,(ball()?.weight||0)*4):0):0;

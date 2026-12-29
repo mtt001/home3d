@@ -22,35 +22,23 @@ const atFeet=p=>p.activity==='tvSide';
 const settled=p=>atFeet(p)&&['sit','down'].includes(p.state);
 const onBed=p=>['sleep','watch'].includes(p.sofa);
 
-test('TV from the living room gives the second dog a clear mat, never the occupied cushion',()=>{
+test('TV gives each free dog a separate floor place for a bounded stay',()=>{
   const {brain,owner}=setup();
-  let paired=0,chewing=0,previous,landing;
-  const floorStates=new Set();
+  const seconds=new Map(),last=new Map();
   for(let i=0;i<900;i++){
     const all=brain.update(.1);
-    const side=all.find(atFeet),mate=all.find(onBed);
-    if(i>200&&all.some(p=>p.state==='eat'))chewing++;
-    if(side&&previous){
-      const last=previous.find(p=>p.id===side.id);
-      assert.ok(distance(last,side)<14,'no jump from the bowl');
+    for(const p of all){
+      if(last.has(p.id))assert.ok(distance(last.get(p.id),p)<16,'continuous movement');
+      last.set(p.id,{x:p.x,y:p.y});
+      if(!settled(p))continue;
+      seconds.set(p.id,(seconds.get(p.id)||0)+.1);
+      assert.ok(distance(p,owner)>=80&&distance(p,owner)<=180);
+      assert.ok(!p.sofa);
     }
-    if(side&&settled(side)&&mate){
-      paired++;
-      floorStates.add(side.state);
-      assert.notEqual(side.id,mate.id);
-      assert.ok(!side.sofa);
-      assert.ok(distance(mate,owner)>=54);
-      assert.ok(distance(side,owner)>=56&&distance(side,owner)<=135);
-      assert.ok(distance(side,mate)>60);
-      assert.ok(distance(side,brain.playPoint(side))<.01);
-      if(landing&&landing.id===side.id)assert.ok(distance(side,landing)<.1);
-      landing={...side};
-    }
-    previous=all.map(p=>({...p}));
+    if(all.every(settled))assert.ok(distance(...all)>=60);
   }
-  assert.ok(paired>=600,'expected a shared minute, got '+paired/10+' seconds');
-  assert.deepEqual([...floorStates],['sit','down']);
-  assert.equal(chewing,0);
+  assert.equal(seconds.size,2);
+  for(const s of seconds.values())assert.ok(s>=25&&s<=60.1,'stay '+s);
 });
 
 test('the companion yields to a guide, owner departure, needs switch, workout or dinner',()=>{
@@ -168,8 +156,7 @@ test('routes clear the owner and the other dog, including a full sofa handoff',(
       assert.ok(pair>=36,key+' dogs '+pair+' cm apart');
       assert.ok(nearest>=40,key+' owner clearance '+nearest+' cm');
       if(id==='tv'){
-        assert.equal(sofa.size,2,key+' each dog gets a turn on the free cushion');
-        assert.ok(sideSeconds>130,key+' floor companion stayed nearby');
+        assert.ok(sideSeconds>10&&sideSeconds<=120,key+' bounded floor stays');
       }
     }
   }
@@ -202,6 +189,8 @@ test('the companion camera only changes the group shot, including at replay spee
 test('TV companion waits for the remote and the first stride before jumping, unless called',()=>{
   for(const command of [false,true]){
     const {brain,room}=setup();
+    room.ownerActivity=null;room.tv=false;
+    brain.requestSofa(brain.poses[0].id);
     for(let i=0;i<450&&!brain.poses.some(onBed);i++)brain.update(.05);
     const dog=brain.poses.find(onBed);
     assert.ok(dog);
