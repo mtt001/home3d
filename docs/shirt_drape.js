@@ -16,7 +16,10 @@ export function drapePoint(x,y,z) {
   // Span the shallow channel down the middle instead of following the spine.
   const bridge=.010*(1-smooth(0,.13,Math.abs(x)))*smooth(.13,.27,-z)
     *smooth(.21,.38,y)*(1-smooth(.67,.80,y));
-  const shoulder=smooth(.19,.57,Math.abs(x))*smooth(.59,.82,y);
+  // Start the drop lower on the front and rear armhole edges so a
+  // forward reach can unfold the full length of those panels.
+  const side=smooth(.04,.16,Math.abs(z-.035));
+  const shoulder=smooth(.19,.57,Math.abs(x))*smooth(.59-.23*side,.82-.04*side,y);
   const t=(y+.86)/1.73;
   const slope=Math.max(0,profile(t)-profile(Math.min(1,t+.08)));
   return [x,y-shoulder*(.077+.018*slope),.035+(z-.035)*depth-bridge];
@@ -61,7 +64,8 @@ export function drape(THREE,geometry,parts) {
         if(ring>=15){
           const radius=[.118,.116,.120,.120,.119][ring-15];
           const scale=radius/Math.max(1e-6,Math.hypot(x-c[0],y-c[1],z-c[2]));
-          const offset=ring===17?.54:ring===18?.06:0;
+          // Leave a turned-under return to the skin ring at the elbow.
+          const offset=ring===17?.23:ring===18?.37:ring===19?.76:0;
           const next=centres[ring===18?17:18];
           x=c[0]+(x-c[0])*scale+(next[0]-c[0])*offset;
           y=c[1]+(y-c[1])*scale+(next[1]-c[1])*offset;

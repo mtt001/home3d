@@ -93,7 +93,7 @@ export function fitNeckline(T,g,parts){
     const i=band.vertexStart+k,j=k%28,r=Math.floor(k%140/28);
     const a=j*Math.PI/14,front=Math.sin(a),v=Math.max(0,front);
     const top=.927-.064*v*v+.074*Math.max(0,-front)**3;
-    const radius=[.246,.201,.194,.181,.169][r];
+    const radius=[.246,.201,.194,.181,.169][r]+.021*(1-front**4);
     const y=top+[-.115,-.043,0,-.005,-.076][r];
     // Tuck the ends of the inner stand behind the exposed throat.
     if(j===7)p.setXYZ(i,0,.700,.247-.006*r);
