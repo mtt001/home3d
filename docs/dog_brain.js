@@ -595,7 +595,7 @@ export function makeDogBrain(model, items, options={}) {
   function sidestep(a,dt){
     const b=agents.find(b=>b!==a&&b.item.visible!==false);
     const h=a.item.angle||0,gap=b?bodyGap(a.item,h,b.item,b.item.angle||0):Infinity;
-    if(gap>=(a.play?34:28))return false;
+    if(gap>=(a.play?40:28))return false;
     const away=Math.atan2(a.item.y-b.item.y,a.item.x-b.item.x);
     // Between the chairs a dog may stand on a cell of the grid that counts as taken: then only the furniture itself is in the way.
     const tight=!clearFloor(a.item.x,a.item.y),ok=p=>tight?!nav.active.some(f=>pointInItem(p.x,p.y,f,2)):clearFloor(p.x,p.y);
@@ -1711,8 +1711,8 @@ export function makeDogBrain(model, items, options={}) {
         if(next?.back)a.speed=Math.min(a.speed,26);
         // Two dogs side by side have no room to turn, and waited for each other for ever:
         // after two seconds one takes a small step away. Brushing past is the last resort.
-        const stuck=a.clock-(a.stillAt??a.clock),clearance=stuck>12?0:24;
-        const shuffle=(a.play?a.play.trip:!a.chase)&&stuck>2&&sidestep(a,dt);
+        const stuck=a.clock-(a.stillAt??a.clock),clearance=stuck>(a.play?9:12)?0:24;
+        const shuffle=(a.play?a.play.trip:!a.chase)&&stuck>2&&!(a.play&&stuck>8)&&sidestep(a,dt);
         if(a.play&&!next?.back&&Math.hypot(next.x-a.item.x,next.y-a.item.y)>1){
           const angle=wrap(Math.atan2(next.y-a.item.y,next.x-a.item.x)-(a.item.angle||0));
           if(Math.abs(angle)>.82){
