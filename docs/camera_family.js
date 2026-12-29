@@ -107,6 +107,13 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       if(at>EDGE){cost+=260;missing++;}else edge=Math.max(edge,at);
     }
     cost+=Math.max(0,edge-CALM)*220;   // no room to move
+    // The Christmas tree close before the lens fills the picture, although it is seen through.
+    const tree=scene.tree;
+    if(tree){
+      const near=Math.hypot(tree.x-e.x,tree.z-e.z);
+      point.x=tree.x;point.y=95;point.z=tree.z;
+      if(near<240&&near<far+60&&place(e,a,point)<1.3)cost+=190;
+    }
     if(cost>limit)return cost;
     if(hidden(e,head)){cost+=600;missing++;}
     for(const dog of scene.dogs)

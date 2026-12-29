@@ -479,7 +479,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       familySubjects=m.createFamilySubjects({avatar,now:familyNow,marks:familyDogs,point:familyPoint,cx,cy,
         wall:(p,x,z)=>OrbitGeometry.wallFraction?.(screenWalls,p,x,z)??1,
         // The living and dining rooms are open to each other.
-        room:(x,z)=>roomAt(x+cx,z+cy).replace('餐廳','客廳')});
+        room:(x,z)=>roomAt(x+cx,z+cy).replace('餐廳','客廳'),
+        tree:()=>treeBoxes(getFurniture?.()||[],cx,cy)[0]});
       operator=m.createOperator({boxes:()=>lensGuard.boxes(),between,inside:(x,z)=>rooms.some(room=>inRoom(x+cx,z+cy,room)),
         standing:()=>{
           const out=treeBoxes(withRoomPieces(getFurniture?.()||[]),cx,cy);

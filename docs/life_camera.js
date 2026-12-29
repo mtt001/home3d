@@ -642,7 +642,7 @@ export function prepareFilm(filmAt,dt,avatarPosition,seated,walking,at,yaw,dogs,
 }
 
 // The shared camera uses the drawn head and nearby dogs, including during a seated take.
-export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room}){
+export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tree=()=>null}){
   let headBone=null;
   const isHead=o=>o.isBone&&/^head$/i.test(o.name);
   function faceOwner(){
@@ -670,12 +670,14 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room}){
       now.dogs.push(mark);
     }
   }
-  const still={allowed:true,moving:false,held:false};
+  const still={allowed:true,moving:false,held:false}, treeAt={x:0,z:0};
   // `facing`: what he does is the subject (television), the dogs come second. `held`: a hand is on the view.
   function shared(family,dogs,camera,dt,eye,aim,facing,held,sinceLeap){
     if(!faceOwner())return false;
     withDogs(dogs);now.urgent=true;now.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;
     now.aspect=camera.aspect;now.atMost=facing?240:Infinity;
+    const stands=tree();now.tree=stands?treeAt:null;
+    if(stands){treeAt.x=(stands.min.x+stands.max.x)/2;treeAt.z=(stands.min.z+stands.max.z)/2;}
     now.facing=facing;now.settled=sinceLeap>2.5;still.held=held;
     family.tick(Math.min(.1,Math.max(0,dt)),now,still);now.urgent=now.facing=false;now.settled=true;
     if(!family.on)return false;
