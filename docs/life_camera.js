@@ -378,6 +378,8 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     fetchSpace();solid=fetchSolids;hung=hanging();others=dogs;
     if(now.tan){tall=now.tan;wide=now.tan*now.aspect;}
     const fx=Math.sin(yaw),fz=-Math.cos(yaw);
+    // His head is turned further to the dogs than his body: the view is laid round his face.
+    const face=now.face??yaw,gx=Math.sin(face),gz=-Math.cos(face);
     let mx=x,mz=z;
     for(const d of dogs){mx+=d.x;mz+=d.z;}
     mx/=dogs.length+1;mz/=dogs.length+1;
@@ -386,7 +388,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     for(const turn of [0,-25,25,-45,45,-65,65,-85,85])
       for(const distance of [170,210,260,315,375,440])
         for(const height of [85,110,135,160]){
-          const a=Math.atan2(fx,fz)+turn/DEG;
+          const a=Math.atan2(gx,gz)+turn/DEG;
           const eye={x:mx+Math.sin(a)*distance,y:height,z:mz+Math.cos(a)*distance};
           if(!fetchClear(eye.x,eye.y,eye.z))continue;
           // A partition between the lens and his chest is never a fetch view.
@@ -395,8 +397,8 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
           for(const y of [65,80,95]){
             const aim={x:mx,y,z:mz};
             const dirX=eye.x-x,dirZ=eye.z-z,dirLen=Math.hypot(dirX,dirZ)||1;
-            let cost=score(eye,aim,{x,z,yaw,head:172,work:125,key:'fetch'})+
-              Math.max(0,.3-(dirX*fx+dirZ*fz)/dirLen)*500;
+            let cost=score(eye,aim,{x,z,yaw:face,head:172,work:125,key:'fetch'})+
+              Math.max(0,.3-(dirX*gx+dirZ*gz)/dirLen)*1500;
             let fit=0;
             const point=(px,py,pz,r=0)=>{
               const q=project(eye,aim,px,py,pz);

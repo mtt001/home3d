@@ -1240,7 +1240,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     life.tick(Math.min(.1,dt),!document.hidden&&!reducedMotion.matches&&
       !events.dogViewEnabled()&&!guide.isGuiding&&
       workout.phase==='off'&&!leashesEnabled&&!host.dataset.dogToys&&!cardboard?.isActive()&&!length&&!turn&&
-      (held||route.length||autoNavigate||rising||playActor?.gesture?'wait':true),route.length>0);
+      (held||route.length||autoNavigate||rising||playActor?.gesture||playActor?.fetchFrame?'wait':true),route.length>0);
     // Laid from the frame of the cut until he has left the kitchen.
     if(life.active)toldToStop=company=false;
     else if(playActor?.gesture)company=true;
@@ -1698,7 +1698,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(fetchFrame&&picked==='auto'&&smartCamera&&(filmingFetch||!steering&&!hold)&&!petView&&!filming&&operator){
         // ⟲: the lens goes back to the take from where the hand left it.
         if(fetchHeld&&!steering&&!hold){fetchHeld=false;fetchCamera.resume();}
-        filmingFetch=fetchCamera.film(dt,fetchFrame,operator,avatarPosition,bodyYaw,cx,cy,camera,shownAim,lensEye,lensAim,playActor?.gesture?.phase);
+        filmingFetch=fetchCamera.film(dt,fetchFrame,operator,avatarPosition,bodyYaw,cx,cy,camera,shownAim,lensEye,lensAim,playActor?.gesture?.phase,playActor?.gesture?.target);
         if(filmingFetch&&(steering||hold)){
           fetchHeld=true;
           const turn=OrbitGeometry.orbitShot, held=turn&&fetchCamera.hold(operator,{eye:lensEye,aim:lensAim},orbit.state,turn,avatarPosition,Math.min(.1,Math.max(0,dt)));
