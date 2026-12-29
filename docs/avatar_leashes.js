@@ -35,7 +35,7 @@ export function matchLeashHands(hands, dogs) {
 export const SWAP_JUMP=60,SWAP_MARGIN=20,SWAP_WAIT=.35,SWAP_SECONDS=1,SWAP_FRONT=18,PASS_FROM=.44;   // cm, s, s, cm
 export function createLeashSides(THREE,scale=1){
   let crossed=null,blend=1,wait=0,last=0;
-  const motion={blend:1,crossed:0,free:undefined};
+  const motion={blend:1,crossed:0,free:undefined,passing:false};
   const starts=[new THREE.Vector3(),new THREE.Vector3()];
   function step(hands,tips,yaw,dt,fixed=false){
     const rx=Math.cos(yaw),rz=Math.sin(yaw);
@@ -50,7 +50,12 @@ export function createLeashSides(THREE,scale=1){
     else{
       const wrong=fixed?crossed===1:(crossed?-right:right)>SWAP_MARGIN*scale;
       wait=wrong?wait+Math.max(0,dt):0;
-      if(wrong&&(fixed||wait>=SWAP_WAIT)&&(motion.free!==false||fixed)){crossed^=1;blend=0;wait=0;}
+      if(wrong&&(fixed||wait>=SWAP_WAIT)&&(motion.free!==false||fixed)){
+        // The hands meet only for a pass begun with both hands available.
+        // Keep that path if the umbrella takes a hand during the transfer.
+        motion.passing=motion.free===true&&!fixed;
+        crossed^=1;blend=0;wait=0;
+      }
     }
     motion.blend=blend;motion.crossed=crossed;
     const k=blend*blend*(3-2*blend),out=Math.sin(Math.PI*k)*SWAP_FRONT*scale;
@@ -60,7 +65,7 @@ export function createLeashSides(THREE,scale=1){
     }
     return starts;
   }
-  return {step,motion,reset(){crossed=null;motion.blend=1;}};
+  return {step,motion,reset(){crossed=null;motion.blend=1;motion.passing=false;}};
 }
 
 // Ten segments (eleven rings) per leash.
@@ -274,7 +279,7 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
       const end=tips[i],carry=clipping||yaw===null?null:scene.userData.leashCarry;
       // The rig brings the palms together. Transfer at the middle of the
       // reach, using the drawn palm positions for both ends of the exchange.
-      if(!assignment&&!clipping&&sides.motion.free!==undefined&&!(carry?.[0]>.01||carry?.[1]>.01)){
+      if(!assignment&&!clipping&&sides.motion.passing&&sides.motion.blend<1&&!(carry?.[0]>.01||carry?.[1]>.01)){
         const to=i^sides.motion.crossed,k=Math.min(1,Math.max(0,(sides.motion.blend-PASS_FROM)/.12));
         start=passed[i].copy(hands[to^1]).lerp(hands[to],k);
       }
