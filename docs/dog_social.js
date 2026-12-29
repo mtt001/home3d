@@ -148,8 +148,8 @@ export function createCompanionPlanner(agents,getNav,findPath,pointInPolygon,poi
       if(room!==homeRoom&&!(open(room)&&open(homeRoom)))continue;
       const bearing=Math.atan2(p.y-owner.y,p.x-owner.x);
       let cover=0;
-      if(tv===true)for(const f of nav.active){
-        if(!['tree','foldchair','sofa','daybed','plant'].includes(f.category))continue;
+      for(const f of nav.active){   // never half behind the tree or a chair, seen from the rug
+        if(!['tree','xmastree','foldchair','sofa','daybed','plant'].includes(f.category))continue;
         if(segment(f,{x:700,y:310},p)<Math.min(f.w,f.d)/2+12&&
           distance(f,p)<distance({x:700,y:310},p))cover+=110;
       }
