@@ -1693,7 +1693,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(fetchFrame&&picked==='auto'&&smartCamera&&(filmingFetch||!steering&&!hold)&&!petView&&!filming&&operator){
         // ⟲: the lens goes back to the take from where the hand left it.
         if(fetchHeld&&!steering&&!hold){fetchHeld=false;fetchCamera.resume();}
-        filmingFetch=fetchCamera.film(dt,fetchFrame,operator,avatarPosition,bodyYaw,cx,cy,camera,shownAim,lensEye,lensAim);
+        filmingFetch=fetchCamera.film(dt,fetchFrame,operator,avatarPosition,bodyYaw,cx,cy,camera,shownAim,lensEye,lensAim,playActor?.gesture?.phase);
         if(filmingFetch&&(steering||hold)){
           fetchHeld=true;
           const turn=OrbitGeometry.orbitShot, held=turn&&fetchCamera.hold(operator,{eye:lensEye,aim:lensAim},orbit.state,turn,avatarPosition,Math.min(.1,Math.max(0,dt)));
