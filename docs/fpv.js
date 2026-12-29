@@ -7,7 +7,7 @@ import {dim} from './life_night.js';
 import {createLife,station,direct,storyAt,looking} from './owner_life.js';
 import {setMealSet} from './kitchen_static.js';
 import {SERVE_SECONDS} from './life_brew_schedule.js';
-import {createWander} from './owner_wander.js';
+import {createWander,IDLE_START,STANDING_START,STOPPED_START} from './owner_wander.js';
 import {createAfterSet,lifeSteps} from './after_set.js';
 import {DAILY} from './life_daily.js';
 import {refused,taipeiHour,whyNot,houseStation} from './life_house.js';
@@ -752,7 +752,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     }
   }});
   const house=houseLife({host});
-  const life=createLife({host,select:storyAt,wander:wander&&{
+  // On his feet and in the picture he soon finds something to do; seated, or seen through his own eyes, not.
+  let toldToStop=false;
+  const life=createLife({host,patience:()=>!thirdShown||events.isSeated()||kneeling()?IDLE_START:toldToStop?STOPPED_START:STANDING_START,select:storyAt,wander:wander&&{
     get row(){return wander.row;},get item(){return wander.item;},
     done:id=>wander.done(id),begin:after=>{if(!held)wander.begin(after);},open(){if(!held)wander[new URLSearchParams(globalThis.location?.search).has('lifeScene')?'begin':'open']();},refused:()=>wander.refused(),stop(){if(!handing)wander.stop();}
   },getMealDogs:()=>getDogBrain?.()?.poses??[],begin(id,options){
@@ -1240,6 +1242,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       workout.phase==='off'&&!leashesEnabled&&!host.dataset.dogToys&&!cardboard?.isActive()&&!length&&!turn&&
       (held||route.length||autoNavigate||rising||playActor?.gesture?'wait':true),route.length>0);
     // Laid from the frame of the cut until he has left the kitchen.
+    if(life.active)toldToStop=false;
     const doing=life.activity?.id;
     laid=doing==='bowls'||laid&&doing!=='brew'&&roomAt(point.x,point.y)==='廚房';
     setMealSet(laid);
@@ -1893,7 +1896,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     // Resume the timetable after an interrupted autonomous approach without creating an owner request.
     resumeAutonomous(){if(active&&!life.active&&!life.requested)life.open();},
     // 「停止」: he puts down what he is doing and stays where he is.
-    stopOwner(){afterSet.cancel();if(workout.phase!=='off')stopWorkout();life.cancel();cancelMapNavigation();route=[];autoSeat=null;},
+    stopOwner(){toldToStop=true;afterSet.cancel();if(workout.phase!=='off')stopWorkout();life.cancel();cancelMapNavigation();route=[];autoSeat=null;},
     // A job that needs him kneeling (dog_care.js): put down what he holds and get up, then say when he is free.
     releaseOwner(){if(workout.phase!=='off')stopWorkout();life.cancel(true);events.manual();cancelMapNavigation();route=[];autoSeat=null;},
     get ownerSettling(){return !active?null:exercise.rising?'運動收操':life.holding?'收好手上的東西':life.pose?'起身':kneeling()?'起身':null;},

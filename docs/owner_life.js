@@ -154,7 +154,7 @@ const MEAL=40;   // s: eight mouthfuls
 const PASTIME=new Set(['sleep','wake','read','pad','tv','desk','music']);
 const requestsByHost=new WeakMap();
 export const ownerRequestActive=host=>requestsByHost.get(host)?.()??false;
-export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:selectRow=scheduled,wander=null}){
+export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:selectRow=scheduled,wander=null,patience=()=>IDLE_START}){
   let replay=null;
   const select=ms=>selectRow(ms,{holiday:replay===null});
   const time=()=>replay??clock();
@@ -415,10 +415,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       if(left){const k=Math.max(0,1-DRIFT*dt/left);drift={dx:drift.dx*k,dy:drift.dy*k};}
       depart=Math.max(0,depart-dt);
       if(!current){
-        // Between two things of his own he does not wait; left alone he starts after three minutes.
+        // Between two things of his own he does not wait; left alone he starts after three minutes, sooner when he is seen standing there.
         // 'wait': the clock runs on, but he finishes his steps or a dog's invitation first.
         idle=available?idle+dt:0;
-        if(available&&available!=='wait'&&(wander?.row||idle>=IDLE_START)){start();return;}
+        if(available&&available!=='wait'&&(wander?.row||idle>=patience())){start();return;}
       }else if((check+=dt)>=1||current.id==='bowls'&&elapsed>=MEAL_SECONDS){
         check=0;
         // What the owner asked for (or put into 今天的安排) runs at any hour; his own jobs keep theirs.
