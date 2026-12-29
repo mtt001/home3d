@@ -1599,6 +1599,51 @@ export function makeDogBrain(model, items, options={}) {
     }
     if(!room.busy)family.home(room.ownerActivity,bed);
   }
+  // Coordinate short looks after movement, without turning a planted body.
+  const glanceTargets=agents.map(()=>({x:0,y:0,height:155}));
+  const glanceRest=new Float64Array(agents.length);
+  let glanceDog=-1,glanceUntil=0,glanceNext=3,lastGlance=-1,glanceClock=0;
+  function glanceEligible(i,owner){
+      const p=poses[i],a=agents[i];
+      if(!p||!a||glanceClock<glanceRest[i]||!owner||!room.life||!room.dogLife||a.play||a.asked||a.visit||a.reserved||
+        p.sofa||p.speed>1||(p.state!=='stand'&&p.state!=='sit'&&p.state!=='idle')||
+        p.activity&&p.activity!=='gaze'||a.item.visible===false)return false;
+      const dx=owner.x-p.x,dy=owner.y-p.y;
+      return dx*dx+dy*dy<=250**2&&(p.state==='stand'||Math.abs(wrap(Math.atan2(dy,dx)-p.heading))<=.7);
+  }
+  function ownerGlances(dt){
+    glanceClock+=dt;
+    const owner=room?.owner;
+    const alert=wayN>1||!!room?.ownerActivity||!!room?.busy||!!globalThis.speechSynthesis?.speaking;
+    if(glanceDog>=0&&(glanceClock>=glanceUntil||!glanceEligible(glanceDog,owner))){
+      lastGlance=glanceDog;glanceRest[glanceDog]=glanceClock+(alert?1:1.5)+(Math.sin(glanceClock*1.7)+1)*.5;glanceDog=-1;
+      glanceNext=glanceClock+.15;
+    }
+    if(glanceDog<0&&glanceClock>=glanceNext){
+      const first=lastGlance===0?1:0;
+      if(glanceEligible(first,owner))glanceDog=first;
+      else if(glanceEligible(1-first,owner))glanceDog=1-first;
+      if(glanceDog>=0){
+        glanceUntil=Infinity;
+      }
+    }
+    if(glanceDog>=0){
+      const p=poses[glanceDog],a=agents[glanceDog];
+      const turn=wrap(Math.atan2(owner.y-p.y,owner.x-p.x)-p.heading);
+      if(Math.abs(turn)>.7){
+        glanceUntil=Infinity;
+        const delta=clamp(turn,-dt*2.4,dt*2.4);
+        a.item.angle=p.heading=wrap(p.heading+delta);
+        a.phase=p.phase=(a.phase+dt*20*.18)%TAU;
+        p.speed=20;p.state='walk';
+      }else{
+        if(glanceUntil===Infinity)glanceUntil=glanceClock+3.1+(Math.sin(glanceClock*2.3)+1)*.4;
+        const target=glanceTargets[glanceDog];
+        target.x=owner.x;target.y=owner.y;
+        p.focus=target;
+      }
+    }
+  }
   function advance(dt) {
     // Poses are reused even when a routine returns before the per-dog loop.
     for(const pose of poses)pose.feet=pose.steps=pose.surface=pose.jump=null;
@@ -1818,7 +1863,7 @@ export function makeDogBrain(model, items, options={}) {
       interrupted: !!(first.asked || first.play && !first.play.life || first.guidePaused || first.guideTarget || first.guideRoute || exercise || room?.busy)};
     const quietHours=room&&(room.hour>=21||room.hour<6);
     mealVoice(dt, !quietHours&&!exercise && !room?.busy ? room?.ownerActivity : null, voiceDog);
-    if(!exercise)makeRoom(dt);
+    if(!exercise){makeRoom(dt);ownerGlances(dt);}
       return poses;
   }
 
