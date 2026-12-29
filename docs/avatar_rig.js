@@ -515,6 +515,9 @@ export function createArmReach({ THREE, root, parts }) {
     mGoalElbow=new THREE.Vector3(),mGoalWrist=new THREE.Vector3(),mCheck=new THREE.Vector3(),
     mTurn=new THREE.Quaternion(),mHand=new THREE.Quaternion(),mIdentity=new THREE.Quaternion();
   const motionReach={hand:mHand,bend:mPole,bendWeight:1,shoulderFollow:false};
+  // While he walks, last frame's hands first travel with his body, so that
+  // the limits are on the swing of the arms, not on how fast he goes.
+  const mTravel=new THREE.Matrix4(),mBody=new THREE.Matrix4();
   let motionReady=false;
   function finishMotion(dt,active,freeTransition=false,walking=false,passing=false){
     if(!sides.L.arm||!sides.R.arm)return;
@@ -522,6 +525,14 @@ export function createArmReach({ THREE, root, parts }) {
     if(active&&motionReady&&dt>0){
       const ease=1-Math.exp(-dt/.07),speed=(walking?(passing?330:240):freeTransition?180:360*.8)*dt,
         elbowSpeed=(walking?600:freeTransition?120:168)*dt;
+      if(walking){
+        mTravel.multiplyMatrices(root.matrixWorld,mBody);
+        mTurn.setFromRotationMatrix(mTravel);
+        for(let i=0;i<2;i++){
+          const old=motion[i];
+          old.wrist.applyMatrix4(mTravel);old.elbow.applyMatrix4(mTravel);old.hand.premultiply(mTurn);
+        }
+      }
       for(let i=0;i<2;i++){
         const s=hands[i],old=motion[i];
         s.arm.getWorldPosition(mShoulder);
@@ -529,16 +540,6 @@ export function createArmReach({ THREE, root, parts }) {
         s.palm.getWorldPosition(mGoalWrist);
         s.palm.getWorldQuaternion(mHand);
         const upper=mShoulder.distanceTo(mGoalElbow),fore=mGoalElbow.distanceTo(mGoalWrist);
-        // Let the collar carry the socket on a sharp turn when the last
-        // wrist position would otherwise fall outside the arm's reach.
-        const collar=s.arm.parent;
-        if(walking&&!passing&&collar?.isBone&&old.wrist.distanceTo(mShoulder)>upper+fore+4.5){
-          collar.getWorldPosition(mCheck);
-          mDir.copy(mShoulder).sub(mCheck).normalize();
-          mPole.copy(old.wrist).sub(mCheck).normalize();
-          turn(collar,mTurn.setFromUnitVectors(mDir,mPole));
-          s.arm.getWorldPosition(mShoulder);
-        }
         // Track an already reachable drawing exactly. In particular, a page
         // edge and its palm must remain in contact during a slow page turn.
         if(mGoalElbow.distanceTo(old.elbow)<=elbowSpeed&&mGoalWrist.distanceTo(old.wrist)<=speed&&
@@ -584,6 +585,7 @@ export function createArmReach({ THREE, root, parts }) {
       s.fore.getWorldPosition(m.elbow);
       s.palm.getWorldQuaternion(m.hand);
     }
+    mBody.copy(root.matrixWorld).invert();
     motionReady=true;
     return pending;
   }
