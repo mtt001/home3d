@@ -44,3 +44,31 @@ test('an immediate pet lets the other dog step away from an overlap',()=>{
   }
   assert.ok(longest<=10,'close for '+longest*.05+' seconds');
 });
+
+for(const mode of ['tv','call'])test('TV seat change does not hold a walking dog, '+mode,()=>{
+  const seed=mode==='tv'?117:24;
+  const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  const b=makeDogBrain(model,model.furniture,{seed});
+  const sofa={x:810,y:180,yaw:-Math.PI/2,id:'tv',itemId:'客廳-2'};
+  const base={life:true,needs:true,dogLife:true,dogPair:true,hour:12};
+  b.setLivingRoom({...base,owner:{x:780,y:330}});
+  for(let i=0;i<20*(5+seed*3);i++)b.update(.05);
+  b.setLivingRoom({...base,tv:true,owner:sofa,ownerActivity:sofa,seatItemId:sofa.itemId});
+  if(mode==='call'){
+    for(let i=0;i<20*(15+seed%7*9);i++)b.update(.05);
+    const id=seed%2?'狗-1':'狗-2',token={come:true};
+    assert.ok(b.playMove(id,b.playPoint({x:755,y:180}),95,token));
+    for(let i=0;i<600&&!b.poses.find(p=>p.id===id).playArrived;i++)b.update(.05);
+    const sat=b.playTrick(id,'sit');
+    for(let i=0;i<180;i++)b.update(.05);
+    b.playEnd(sat||token);
+  }
+  const stopped=[0,0];
+  for(let i=0;i<8000;i++){
+    b.update(.05);
+    b.poses.forEach((p,j)=>{
+      stopped[j]=p.bound&&!p.sofa&&p.speed<1&&['stand','walk'].includes(p.state)?stopped[j]+1:0;
+      assert.ok(stopped[j]<=200,'held up over 10 seconds');
+    });
+  }
+});

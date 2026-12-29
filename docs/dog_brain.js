@@ -305,6 +305,8 @@ export function makeDogBrain(model, items, options={}) {
   // Make room: `mover` leaves the way of `walker`, when it is only standing
   // about, or (backing off) when the two have walked into each other head-on.
   function stepAside(walker,mover,backOff){
+    if(mover.asideTryAt>mover.clock)return false;
+    mover.asideTryAt=mover.clock+.5;
     // A dog on its way up to the sofa keeps its run-up: moved off it, it would leap from the wrong spot.
     const teammate=walker.play?.waitForLane&&mover.play?.watchFetch;
     if((mover.play&&!teammate)||mover.visit||mover.reserved||mover.guidePaused||mover.guideRoute||mover.nextAction==='pair'||
@@ -548,6 +550,13 @@ export function makeDogBrain(model, items, options={}) {
       const want=Math.abs(turn)<.5?Math.min(85,Math.max(25,far*4)):0;
       a.speed=clamp(want,a.speed-dt*400,a.speed+dt*260);
       const step=Math.min(far,a.speed*dt);
+      const sitter=agents[1-a.index];
+      if(sitter&&(sitter.state==='sit'||sitter.state==='down'||sitter.state==='rest'||sitter.waitDog?.phase==='sit')){
+        const x=a.item.x+Math.cos(d.h)*step-sitter.item.x,y=a.item.y+Math.sin(d.h)*step-sitter.item.y;
+        if(x*x+y*y<25**2&&x*x+y*y<dist2(a.item,sitter.item)){
+          a.dodge=null;a.speed=0;standFor(a,pose);return true;
+        }
+      }
       a.item.x+=Math.cos(d.h)*step;a.item.y+=Math.sin(d.h)*step;
       a.phase=(a.phase+dt*a.speed*.18)%TAU;
       if((d.still+=dt)>3)d.x=a.item.x,d.y=a.item.y;
@@ -604,11 +613,15 @@ export function makeDogBrain(model, items, options={}) {
     a.wayAt=a.clock;
     if(!a.play?.trip&&a.play&&a.clock-a.stillAt>3&&agents.some(b=>b!==a&&bodyGap(a.item,a.item.angle||0,b.item,b.item.angle||0)<12)){if(a.clock-a.stillAt>5)a.stillAt=a.clock;a.blocked=0;return 1;}
     // Once it has decided to squeeze past, it goes all the way through.
-    if(a.clock<a.squeezeUntil){a.blocked=0;return 1;}
+    const sitter=agents[1-a.index],next=a.path[a.pathIndex];
+    const closeSit=sitter&&next&&['sit','down','rest'].includes(sitter.state)&&dist2(a.item,sitter.item)<35**2&&
+      (next.x-a.item.x)*(a.item.x-sitter.item.x)+(next.y-a.item.y)*(a.item.y-sitter.item.y)<0;
+    if(closeSit&&!a.play&&!a.life&&!a.reserved&&a.nextAction!=='eat'&&stepAside(sitter,a,true))return 1;
+    if(!closeSit&&a.clock<a.squeezeUntil){a.blocked=0;return 1;}
     const solid=keep(a);
     const tvPass=(room?.tv||Traits.activity?.(room)==='tv')&&
       a.item.x>=650&&a.item.x<=950&&a.item.y>=100&&a.item.y<=350;
-    if(tvPass&&!a.play&&!a.chase&&a.pathIndex<a.path.length){
+    if(!closeSit&&tvPass&&!a.play&&!a.chase&&a.pathIndex<a.path.length){
       const b=agents[1-a.index],p=a.path[a.pathIndex];
       // When two routes meet, the dog stepping away clears the passage first.
       if(b&&dist2(a.item,b.item)<85**2&&
@@ -616,7 +629,7 @@ export function makeDogBrain(model, items, options={}) {
         a.blocked=0;return 1;
       }
     }
-    if(tvPass&&a.reserved&&a.pathIndex<a.path.length){
+    if(!closeSit&&tvPass&&a.reserved&&a.pathIndex<a.path.length){
       const p=a.path[a.pathIndex],dx=p.x-a.item.x,dy=p.y-a.item.y,d=Math.hypot(dx,dy);
       const b=agents[1-a.index];
       if(b&&d>0){
@@ -624,8 +637,8 @@ export function makeDogBrain(model, items, options={}) {
         if(Math.hypot(a.item.x+dx*k-b.item.x,a.item.y+dy*k-b.item.y)>=32)return 1;
       }
     }
-    if(a.passEscapeUntil>a.clock)return 1;
-    if(!a.play&&!a.chase&&!a.guideRoute&&a.nextAction!=='eat'&&a.pathIndex<a.path.length){
+    if(!closeSit&&a.passEscapeUntil>a.clock)return 1;
+    if(!closeSit&&!a.play&&!a.chase&&!a.guideRoute&&a.nextAction!=='eat'&&a.pathIndex<a.path.length){
       const b=agents[1-a.index];
       if(b&&b.item.visible!==false&&dist2(a.item,b.item)<25**2){
         const p=a.path[a.pathIndex],dx=p.x-a.item.x,dy=p.y-a.item.y;
@@ -665,7 +678,7 @@ export function makeDogBrain(model, items, options={}) {
     // waits, the owner's next step moves it on.
     // A ball chase can time out, but must never tunnel through a seated dog.
     const last=a.play?LAST_RESORT/2:LAST_RESORT;
-    if(!tvPass&&!a.play?.trip&&!a.play?.waitForLane&&!a.chase&&a.blocked>last){a.squeezeUntil=a.clock+1.5;return 1;}
+    if(!a.play?.trip&&!a.play?.waitForLane&&!a.chase&&a.blocked>last){a.squeezeUntil=a.clock+1.5;return 1;}
     if(a.goal&&a.blocked>.4+a.index*.3&&a.clock>(a.detourAt||0)){a.detourAt=a.clock+1;detour(a,other.dog);}
     return 0;
   }
@@ -1709,6 +1722,20 @@ export function makeDogBrain(model, items, options={}) {
         while (remaining > 0 && a.pathIndex < a.path.length) {
           const p = a.path[a.pathIndex], d = Math.hypot(p.x - a.item.x, p.y - a.item.y);
           const step = Math.min(d, remaining);
+          const sitter=agents[1-a.index];
+          if(d>0&&sitter&&sitter.item.visible!==false&&!sitter.visit&&
+            (sitter.state==='sit'||sitter.state==='down'||sitter.state==='rest'||sitter.waitDog?.phase==='sit')){
+            const x=a.item.x+(p.x-a.item.x)*step/d-sitter.item.x;
+            const y=a.item.y+(p.y-a.item.y)*step/d-sitter.item.y;
+            if(x*x+y*y<25**2&&x*x+y*y<dist2(a.item,sitter.item)){
+              a.speed=0;
+              if(a.clock>(a.detourAt||0)){
+                a.detourAt=a.clock+.5;detour(a,sitter);
+                if(!a.play&&!a.life&&!a.reserved)stepAside(sitter,a,true);
+              }
+              break;
+            }
+          }
           if(a.play?.trip&&d>0){
             const next={x:a.item.x+(p.x-a.item.x)*step/d,y:a.item.y+(p.y-a.item.y)*step/d};
             const hit=agents.find(b=>{
