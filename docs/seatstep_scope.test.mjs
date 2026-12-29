@@ -42,13 +42,14 @@ test('unrelated actions retain the original joint transforms', {skip}, async t=>
   assert.deepEqual(results,EXPECTED);
 });
 // 12/28: free walking changes hand placement. Against 53f872a9 the largest
+// 12/29: all five again, he stands with straighter knees (F3-2).
 // sampled bone displacement is 20.94 cm (FingersL, frame 36); jobs and leash retain their hashes.
 // Morning also produced the new hash on clean 08d180af and 3d61613e here.
 // Compared all sampled bone world positions over 90 frames against both: 0.00 cm.
 const EXPECTED={
-  walk:'1e79fccdaa92d6bcdf96754044382c7836e1ea873acf2a817daeea859ecc144b',
-  leash:'d466fc95f22fb38fbefdc108e67a1b7bed30815e81950ec708869d34474243b8',
-  eat:'f5b0a1dd0198eb7facbbb97cf805d0f892855afb641268cbb5b9da6db38d0d0d',
-  wash:'2954ebb02fbf53dc7c01228077ce834f4401ef9bd91624f48177448f2c42b94e',
-  morning:'b5c6fc506dc975f06524374a42b3228969b180c7e15ef044b50a96f1adda1ec8'
+  walk:'b0a192c8a0ba3718199534e8d0ebf9cffd5b383840881e81745472b5b44a1a37',
+  leash:'276ca80ac8ced027f1a4506dd58618d49ba8f2a1e3c57281df7dc49a294a89b9',
+  eat:'a6ce09089ea379c54b4e70ccdea043a0110ab1ec73ae640650b2825c67aed242',
+  wash:'40c27b4d03b8bc4cf67b654eb4b637861df3f9259ad6d075be9ce3079461d679',
+  morning:'dd3f86b35e1da3afa279fc6d9fb670bcd4f1a1190c823c8985677c3a209d821f'
 };
