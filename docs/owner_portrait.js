@@ -152,6 +152,7 @@ export function mountPortrait(T,root,source,perform){
       float backScalp=(1.-smoothstep(-.18,-.15,place.z))*
         smoothstep(-.09,-.06,place.y)*step(-.5,detail.w);
       outgoingLight=mix(outgoingLight,vec3(.0185,.0122,.0082)*exposure,backScalp);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.0185,.0122,.0082),backScalp);
       #include <opaque_fragment>`);
     const key='outgoingLight=whiten(hairLight(outgoingLight),soft);';
     shader.fragmentShader=shader.fragmentShader.replace(key,key+`
@@ -632,6 +633,7 @@ if(detail.w>.25&&detail.w<1.5){
   // Scalp under the hair at the back: hair-coloured, so gaps between the locks don't show as pale holes.
   float scalp=(1.-smoothstep(-.20,-.12,place.z))*smoothstep(-.15,-.09,place.y);
   outgoingLight=mix(outgoingLight,vec3(.0165,.011,.0075)*exposure,scalp);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.0165,.011,.0075),scalp);
   // The parting's front end: the hair caps do not quite meet there and a spot of bare skin showed.
   outgoingLight=mix(outgoingLight,vec3(.006,.004,.003)*exposure,.985*partingGap());
 }
