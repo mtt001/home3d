@@ -668,8 +668,9 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tre
     const here=room(head.x,head.z);
     for(let i=0;i<seenDogs.length;i++){
       const d=seenDogs[i];
-      // A dog in another room is not in this picture.
-      if(room(d.x,d.z)!==here)continue;
+      // A dog in another room is not in this picture, unless it is on its way here: then its place is kept.
+      const away=room(d.x,d.z)!==here;
+      if(away&&!(d.going&&room(d.tx,d.tz)===here))continue;
       const mark=marks[i];
       mark.x=d.x+12*Math.cos(d.heading);mark.y=d.y+29;mark.z=d.z+12*Math.sin(d.heading);
       // Its head at the end of its way, turned to him.
@@ -678,6 +679,7 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tre
       if(mark.going){
         const far=Math.hypot(head.x-d.tx,head.z-d.tz)||1;
         mark.tx=d.tx+12*(head.x-d.tx)/far;mark.tz=d.tz+12*(head.z-d.tz)/far;
+        if(away){mark.x=mark.tx;mark.z=mark.tz;}
       }
       now.dogs.push(mark);
     }
