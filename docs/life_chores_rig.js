@@ -283,7 +283,7 @@ export function houseChores(T, k) {
       ? held.map((g, n) => clothFold(g.children[0].children[1], GARMENTS[n].length)) : null;
     // What he carries fades with the pose when he is called away, never gone in one frame.
     const skins = [];
-    for (const g of held) g.traverse((o) => { if (o.material) skins.push(o.material); });
+    for (const g of held) g.traverse((o) => { if (o.material) { o.material.forceSinglePass = true; skins.push(o.material); } });
     return { group, held, folds, skins };
   }
   function fade(skins, weight) {
