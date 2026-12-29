@@ -12,11 +12,11 @@ export function drapePoint(x,y,z) {
   // Keep a shallow convex arc across the shoulder blades. Fade into
   // the lumbar cloth below and back toward the nape above.
   const back=smooth(.04,.24,-z)*smooth(.14,.46,y)*(1-smooth(.46,.78,y));
-  const depth=1-.105*upper+.023*back;
+  const depth=1-.105*upper+.025*back;
   const shoulder=smooth(.24,.49,Math.abs(x))*smooth(.58,.74,y)*(1-smooth(.78,.91,y));
   const t=(y+.86)/1.73;
   const slope=Math.max(0,profile(t)-profile(Math.min(1,t+.08)));
-  return [x,y-shoulder*(.018+.055*slope),.035+(z-.035)*depth];
+  return [x,y-shoulder*(.026+.055*slope),.035+(z-.035)*depth];
 }
 
 export function drape(THREE,geometry,parts) {
@@ -43,7 +43,7 @@ export function drape(THREE,geometry,parts) {
         const c=centres[ring];
         // Blend from the sewn edge to a slimmer upper sleeve. Keep the
         // rolled lip flat and leave its inner skin boundary untouched.
-        const amount=.11*smooth(5,12,ring)*(1-smooth(18,20,ring));
+        const amount=(.11+.13*smooth(10,15,ring))*smooth(5,12,ring)*(1-smooth(18,20,ring));
         // Keep room for the deltoid above the narrower sleeve barrel.
         const lateral=amount*(.07+.93*smooth(13,17,ring));
         x=c[0]+(x-c[0])*(1-lateral);
