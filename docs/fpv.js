@@ -522,7 +522,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
     boxes:()=>lensGuard.boxes(),ownerBlocks:(e,p,h)=>lifeCam?.ownerBlocks(e,p,h)??false
   });
-  let familyScene='', sinceLeap=9;   // s since any camera last jumped
+  let calling=false, familyScene='', sinceLeap=9;   // s since any camera last jumped
   const choiceView=createChoiceView({
     clear(x,z,dx,dz){familyPoint.x=x+cx;familyPoint.y=z+cy;return OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1;},
     inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
@@ -1646,7 +1646,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       // A scene that brings its own view (the bath, the welcome) keeps it.
       const sharedTake=picked==='auto'&&smartCamera&&(!steering&&!hold||family.on&&!!familyScene)&&!walking&&!route.length&&
         !showingToys&&!exState.active&&workout.phase==='off'&&!guide.isGuiding&&journey.phase==='idle'&&
-        (!playActor?.fetchFrame&&!playActor?.gesture?.view&&(playActor?.gesture?.phase==='come'||playActor?.gesture?.phase==='call'||playActor?.gesture?.phase==='pet')?'dog':
+        (!playActor?.fetchFrame&&!playActor?.gesture?.view&&(calling||playActor?.gesture?.phase==='come'||playActor?.gesture?.phase==='call'||playActor?.gesture?.phase==='pet')?'dog':
           AT_REST.includes(life.activity?.id)&&life.pose?.weight>.99&&!playActor?.fetchFrame?'rest':'');
       // Between the parts of one game with the dogs the spot is kept: a new one only when somebody is missing.
       if(sharedTake!==familyScene){if(!family.on)family.reset();familyScene=sharedTake;familySubjects?.fresh();}
@@ -1947,6 +1947,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         }
       }
     },
+    setCalling(on){calling=on;},
     setPlayActor(actor){
       if(!actor&&playActor?.gesture?.smoothArms){returningArms=playActor.gesture;armReturn=.5;}
       if(actor){returningArms=null;armReturn=0;}

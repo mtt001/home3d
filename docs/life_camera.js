@@ -690,7 +690,7 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tre
       seeking+=Math.max(1e-3,dt);
     }
     now.hold=rest?RESTING:undefined;now.urgent=true;now.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;
-    now.aspect=camera.aspect;now.atMost=rest?200:Infinity;
+    now.aspect=camera.aspect;now.atMost=rest?380:Infinity;
     if((treeCheck-=dt)<=0){treeCheck=2;stands=tree();}
     now.tree=stands?treeAt:null;
     if(stands){treeAt.x=(stands.min.x+stands.max.x)/2;treeAt.z=(stands.min.z+stands.max.z)/2;}
