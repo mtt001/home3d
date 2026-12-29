@@ -956,9 +956,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(seekView)poseGuard?.reset();
     const wayIn=journey.segments.findIndex(v=>v.leaveBack),atHome=y===0&&(s.time<departureEnd(journey.segments)||wayIn>=0&&s.segment>=wayIn);
     poseGuard?.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null,atHome,wasPlaying?Math.min(dt,.1)*Number(speed.value):0);
-    // A closed grip stays on the buckle after the body pose has been limited.
-    if(clipW>=.999&&play?.reaches){
-      for(const r of play.reaches)r.contact=clipContact;
+    // The guard limits the body, so the hands may trail the buckles: draw them the
+    // rest of the way as the grip closes, and let go of them as it opens.
+    const hold=clipW*clipW*clipW;
+    if(hold>0&&play?.reaches){
+      for(const r of play.reaches){r.contact=clipContact;r.weight=hold;}
       avatar.pinHands(play.reaches);
     }
     // Keep the guarded hips and planted gait unchanged during gear handling.
