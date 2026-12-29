@@ -35,6 +35,7 @@ export function matchLeashHands(hands, dogs) {
 export const SWAP_JUMP=60,SWAP_MARGIN=20,SWAP_WAIT=.35,SWAP_SECONDS=.7,SWAP_FRONT=18;   // cm, s, s, cm
 export function createLeashSides(THREE,scale=1){
   let crossed=null,blend=1,wait=0,last=0;
+  const motion={blend:1,crossed:0,free:undefined};
   const starts=[new THREE.Vector3(),new THREE.Vector3()];
   function step(hands,tips,yaw,dt,fixed=false){
     const rx=Math.cos(yaw),rz=Math.sin(yaw);
@@ -43,12 +44,15 @@ export function createLeashSides(THREE,scale=1){
     // No dog swaps sides that far in one frame: the walk cut to another place, so take the right hands at once.
     if(crossed===null||Math.abs(right-last)>SWAP_JUMP*scale){crossed=!fixed&&right>0?1:0;blend=1;wait=0;}
     last=right;
-    if(blend<1)blend=Math.min(1,blend+Math.max(0,dt)/SWAP_SECONDS);
+    if(blend<1) {
+      if(motion.free!==false||fixed)blend=Math.min(1,blend+Math.max(0,dt)/SWAP_SECONDS);
+    }
     else{
       const wrong=fixed?crossed===1:(crossed?-right:right)>SWAP_MARGIN*scale;
       wait=wrong?wait+Math.max(0,dt):0;
-      if(wrong&&(fixed||wait>=SWAP_WAIT)){crossed^=1;blend=0;wait=0;}
+      if(wrong&&(fixed||wait>=SWAP_WAIT)&&(motion.free!==false||fixed)){crossed^=1;blend=0;wait=0;}
     }
+    motion.blend=blend;motion.crossed=crossed;
     const k=blend*blend*(3-2*blend),out=Math.sin(Math.PI*k)*SWAP_FRONT*scale;
     for(let i=0;i<2;i++){
       const from=hands[i^crossed^1],to=hands[i^crossed];
@@ -56,7 +60,7 @@ export function createLeashSides(THREE,scale=1){
     }
     return starts;
   }
-  return {step,reset(){crossed=null;}};
+  return {step,motion,reset(){crossed=null;motion.blend=1;}};
 }
 
 // Ten segments (eleven rings) per leash.
@@ -235,6 +239,7 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
     mesh.name='world-leash-'+(i?'sara':'maji');mesh.visible=false;mesh.frustumCulled=false;scene.add(mesh);return mesh;
   });
   const sides=createLeashSides(THREE,scale);
+  scene.userData.leashExchange=sides.motion;
   // His rig may take both leads into the left hand: the ropes of this scene start there when it does.
   scene.userData.oneHandLeash=true;
   const gathered=[new THREE.Vector3(),new THREE.Vector3()];
@@ -266,6 +271,11 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
       if(amount<=0){mesh.visible=false;return;}
       let start=assignment?hands[assignment[i]]:starts[i];
       const end=tips[i],carry=clipping||yaw===null?null:scene.userData.leashCarry;
+      // The rig brings the palms together. Transfer at the middle of the
+      // reach, using the drawn palm positions for both ends of the exchange.
+      if(!assignment&&!clipping&&sides.motion.free!==undefined&&!(carry?.[0]>.01||carry?.[1]>.01)){
+        start=hands[i^sides.motion.crossed^(sides.motion.blend<.5?1:0)];
+      }
       if(carry&&(carry[0]>0||carry[1]>0))start=gathered[i].copy(start).lerp(hands[0],carry[0]).lerp(hands[1],carry[1]);
       // A dog that sniffs or lags pulls the rope tight; otherwise it hangs in a soft curve.
       sags[i]+=((taut[i]?0:leashSag(start.distanceTo(end),(body?145:100)*scale,26*scale))-sags[i])*(1-Math.exp(-21*dt));

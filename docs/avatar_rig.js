@@ -2009,6 +2009,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const seatFeet=sides.map(()=>({p:new THREE.Vector3(),q:new THREE.Quaternion(),local:new THREE.Quaternion(),toP:new THREE.Vector3(),toQ:new THREE.Quaternion()}));
   const riseFeet=sides.map(()=>({toP:new THREE.Vector3(),toQ:new THREE.Quaternion()}));
   let riseReady=false, riseHeld=false;
+  const exchangePoint=new THREE.Vector3(),exchangePalm=new THREE.Vector3(),exchangeContact=new THREE.Vector3(0,.18,0);
+  const exchangeHand=new THREE.Quaternion(),exchangeTurn=new THREE.Quaternion();
+  const exchangeFlat=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-Math.PI/2);
+  const exchangeReach={hand:exchangeHand,contact:exchangeContact,localSolve:true};
   let seatFeetReady=false,seatFeetContinuing=false,seatFeetRestore=false;
   const footGoal=new THREE.Vector3(),footQ=new THREE.Quaternion(),footParent=new THREE.Quaternion();
   const seatRoot=new THREE.Vector3();
@@ -3190,6 +3194,26 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       !(kind==='tv'&&life.choreography&&(life.t??0)<1.2));       // the remote is not in his hand before 1.34 s
     freePoseHold=Math.max(0,freePoseHold-smoothDt);
     armSettling=!!playPose?.arms?.finishMotion(smoothDt,wasVisible && displacement<=90 && playback===1 && handover && !holdingProp,freePoseBlend<1 && freePose || freePoseHold>0);
+    const exchange=scene.userData?.leashExchange;
+    if(exchange){
+      exchange.free=bothLeads&&!inRain&&!life&&!play&&!exercise&&!seated&&!crouched&&!greet&&
+        leadCarry.k[0]<.01&&leadCarry.k[1]<.01;
+      if(exchange.free&&exchange.blend<1&&playPose?.arms){
+        const t=exchange.blend;
+        const k=smoothStep(clampNumber(t/.42,0,1))*(1-smoothStep(clampNumber((t-.58)/.42,0,1)));
+        for(let i=0;i<2;i++){
+          const side=i?'R':'L',palm=playPose.arms.sides[side].palm;
+          if(!palm)continue;
+          palm.localToWorld(exchangePalm.copy(exchangeContact));
+          palm.getWorldQuaternion(exchangeHand);
+          root.getWorldQuaternion(exchangeTurn).multiply(exchangeFlat);
+          exchangeHand.slerp(exchangeTurn,k);
+          exchangePoint.set(i?1.5:-1.5,92,-18).applyMatrix4(root.matrixWorld);
+          exchangePalm.lerp(exchangePoint,k);
+          playPose.arms.reachTo(exchangePalm,side,exchangeReach);
+        }
+      }
+    }
     if(kind==='read'||kind==='pad')lifePose?.followReader?.((kind==='read'&&readFollow) || (life?.weight??0)<1);
     seatHandover=Math.max(0,seatHandover-smoothDt);
     turnHandover=seated?0:Math.max(0,turnHandover-smoothDt);
@@ -3276,15 +3300,13 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     }
     // Carry the actual seated shoe positions into the rise. The TV posture
     // can leave the feet staggered when its pose is released.
-    if (seated && gait && life?.remoteReturn!=null && riseReady) riseHeld=true;
-    if (seated && gait && !riseHeld) {
-      root.updateMatrixWorld(true);
+    if (seated && gait && life?.remoteReturn!=null && !riseHeld) {
       for (let i=0;i<2;i++) {
         const f=footBone(i?'right':'left');
         f?.getWorldPosition(riseFeet[i].toP); f?.getWorldQuaternion(riseFeet[i].toQ);
       }
-      riseReady=true;
-    } else if (riseReady && (riseHeld && seated || sitT>0) && !walking && !crouched && !play && !exercise) {
+      riseReady=riseHeld=true;
+    } else if (riseReady && riseHeld && (seated ? life?.remoteReturn!=null : sitT>0) && !walking && !crouched && !play && !exercise) {
       gait?.reachLockedFeet(smoothDt,true,riseFeet);
       root.updateMatrixWorld(true);
     } else { riseReady=false; riseHeld=false; }
@@ -3417,6 +3439,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
   }
 
   function hide() {
+    riseReady=false; riseHeld=false;
     if(lifePose)setKitchenActivity(null);
     petMotion?.reset();
     lastPose = { ...lastPose, visible: false };
