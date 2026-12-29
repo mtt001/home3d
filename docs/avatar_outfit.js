@@ -164,7 +164,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       const contour = 1 - .12*muscle(.65,.055)
         + .19*muscle(.77,.075) - .21*smooth(.8,.99,t);
       const rollRadius = tailored ? [.146,.149,.142][ring-17] : .158;
-      const upperMass = tailored ? 1 + (.185-.15*smooth(.42,.52,t))*muscle(.40,.13) - .02*muscle(.61,.06)
+      const upperMass = tailored ? 1 + (.125-.09*smooth(.42,.52,t))*muscle(.40,.13) - .02*muscle(.61,.06)
           + (.035+.088*smooth(.72,.75,t))*muscle(.77,.09) - .025*muscle(.92,.055) : 1;
       const radius = upperMass * contour * (roll ? rollRadius : home && ring > 19 ? .104 : 0.148 - 0.024 * smooth(0.48, 1, t) + 0.006 * Math.sin(Math.PI * smooth(0.45, 0.95, t)) + 0.006 * cuffBand) *
         (1 - 0.1 * (1 - smooth(0.12, 0.5, t))) * Math.sin(Math.PI / 2 * Math.min(1, t / 0.4)) *
@@ -289,7 +289,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const tail = Math.max(0, Math.min(1, (-.72 - y) / .1)) * (.062*Math.sin(a)**2 - .012);
         const back = Math.max(0,-Math.cos(a));
         const blade = Math.exp(-(((Math.abs(x)-.245)/.146)**2 + ((y-.47)/.28)**2));
-        const drape = .019*belly + .011*chest + .043*back*blade;
+        const drape = .019*belly + .011*chest + .016*back*blade;
         // Thoracic convexity above a recessed lumbar spine. Leave the hem
         // on the waistband and blend the upper back into the trapezius.
         const lumbar = Math.exp(-(((y+.17)/.36)**2));
@@ -310,7 +310,8 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           pos.getZ(i)*(1+drape*2-.035*seam-(tailored ? .075 : .043)*waist)+chestDepth
           + (tailored ? .025*Math.max(0,Math.cos(a))*rib : 0)
           // The second term takes the hump out from under the collar: deepest at the blades.
-          - .059*back*Math.exp(-(((y-.57)/.27)**2)) + .033*back*Math.exp(-(((y-.66)/.13)**2))+shape);
+          + (tailored ? .034*back*Math.exp(-(((y-.36)/.24)**2)) : 0)
+          - .040*back*Math.exp(-(((y-.57)/.27)**2)) + .033*back*Math.exp(-(((y-.66)/.13)**2))+shape);
         const t = home ? 1.08 - .29 * belly - .18 * chest - .07 * hem : 1 - .085 * belly - .05 * chest - .08 * hem;
         const tone = t*(1-.28*seam)*(tailored ? 1+.092*fold+.068*pleat-.065*back*lumbar : 1);
         cols.push(tone, tone, tone * 1.01);
