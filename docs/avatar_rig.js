@@ -3301,6 +3301,18 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       routeYawOffset(routeHead,wrappedYaw(shown-lastHead));
       if(!looking&&Math.abs(wrappedYaw(shown-lastHead))+Math.abs(wrappedYaw(chest-lastChest))<.001)
         lastHead=lastChest=NaN;
+    }else if((play||seated)&&Number.isFinite(lastHead)&&routeHead?.parent&&!exercise&&!stairAt&&!leashes&&displacement<30){
+      // He arrives and something else takes over: his head comes round to it, it does not snap there.
+      routeHeadRest.copy(routeHead.quaternion);routeHeadChanged=routeHead;
+      routeHead.getWorldQuaternion(routeHeadQ);
+      routeDir.set(0,0,1).applyQuaternion(routeHeadQ);
+      const shown=Math.atan2(routeDir.x,-routeDir.z);
+      lastHead=followYaw(shown,shown,lastHead,4.2,smoothDt);
+      lastHead=shown+clampNumber(wrappedYaw(lastHead-shown),-1.2,1.2);
+      const left=wrappedYaw(shown-lastHead);
+      routeYawOffset(routeHead,left);
+      lastChest=NaN;routeLead=0;
+      if(Math.abs(left)<.001)lastHead=NaN;
     }else{lastHead=lastChest=NaN;routeLead=0;}
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a

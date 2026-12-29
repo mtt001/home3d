@@ -97,6 +97,52 @@ export function restingHands(T,root){
   };
 }
 
+// Where a hand lies: share of the way from hip to knee, cm above the bone (cloth and palm), fingers turned
+// inwards. Taken from the drawn leg, which moves with every posture: a fixed spot lay inside it.
+const LAY=[null,[[.56,14.2,.22],[.6,13.9,-.1]],null,[[.72,12.2,.12],[.6,13.9,-.1]]], FIST=3;   // cm more with something in the hand
+export const LAP_CURL=.82;const PITCH=.14;   // on cloth the fingers lie nearly straight, their tips a little up
+const LAP=[.62,[10.6,17.2],4];   // both hands together, the right on the left: share, cm above the bones, cm to each side
+/** `at`: the hand in his own frame (cm, z backwards); `turn`: its world direction, unless null. */
+export function createLap(T,root){
+  const leg=[null,null],hip=[new T.Vector3(),new T.Vector3()],knee=[new T.Vector3(),new T.Vector3()];
+  const along=new T.Vector3(),up=new T.Vector3(),fingers=new T.Vector3(),across=new T.Vector3(),m=new T.Matrix4();
+  const axis=new T.Vector3(0,1,0);
+  function legs(){
+    if(!leg[0]?.parent||!leg[1]?.parent)root.traverse(o=>{
+      if(!o.isBone)return;
+      if(o.name==='UpperLegL')leg[0]=o;else if(o.name==='UpperLegR')leg[1]=o;
+    });
+    if(!leg[0]||!leg[1])return false;
+    for(let i=0;i<2;i++){
+      const low=leg[i].children.find(o=>o.isBone);if(!low)return false;
+      leg[i].updateWorldMatrix(true,true);
+      root.worldToLocal(hip[i].setFromMatrixPosition(leg[i].matrixWorld));root.worldToLocal(knee[i].setFromMatrixPosition(low.matrixWorld));
+    }
+    return true;
+  }
+  return (i,choice,at,turn=null,full=false)=>{
+    const lay=LAY[choice];
+    if(!legs())return false;
+    if(!lay){
+      // Together over the gap between the thighs.
+      for(let n=0;n<2;n++)hip[n].lerp(knee[n],LAP[0]);
+      at.copy(hip[0]).add(hip[1]).multiplyScalar(.5);at.x+=i?LAP[2]:-LAP[2];at.y+=LAP[1][i];
+      return true;
+    }
+    const [share,above,inward]=lay[i];
+    along.copy(knee[i]).sub(hip[i]).normalize();
+    up.set(0,1,0).addScaledVector(along,-along.y).normalize();
+    at.copy(hip[i]).lerp(knee[i],share).addScaledVector(up,above+(full?FIST:0));
+    if(turn){
+      fingers.copy(along).applyAxisAngle(up,i?inward:-inward);
+      across.crossVectors(fingers,up);
+      fingers.applyAxisAngle(across,PITCH);up.applyAxisAngle(across,PITCH);
+      turn.setFromRotationMatrix(m.makeBasis(across,fingers,up)).premultiply(root.quaternion);
+    }
+    return true;
+  };
+}
+
 /** Trunk, pelvis, feet and free hand at scene time `t`, into `out`. */
 export function seatedPose(id,t,out){
   // Each change has its own recovery inside the same gap in the script.
@@ -206,7 +252,8 @@ export function createSeated(T,root){
       }
       seatedPose(life.id,t,out);
       if(life.id==='tv'||life.id==='music'){
-        out.restChoice=1+((life.id==='tv'?tvSittings:musicSittings)-1)%3;
+        // With the remote in his hand he does not fold them.
+        out.restChoice=life.id==='tv'?tvSittings%2?1:3:1+(musicSittings-1)%3;
         seatedRest(t,out.rests,out.restChoice);
       }
       // A dog on his lap needs level thighs: he sits square while she is there.

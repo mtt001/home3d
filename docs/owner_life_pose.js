@@ -21,7 +21,7 @@ import {setBrewMugTaken} from './kitchen_static.js';
 import {makeBook,pageTurns,reading} from './life_read.js';
 import {makePad,padGaze} from './life_pad.js';
 import {readingHold} from './life_reading_hold.js';
-import {restingHands} from './life_seated.js';
+import {restingHands,createLap,LAP_CURL} from './life_seated.js';
 import {sinkFinish} from './life_sink_finish.js';
 import {plateGrip,plateMotion,plateSlots,loadPlates} from './life_plates.js';
 import {dryDishes,makeDrain,releaseAt} from './life_drain.js';
@@ -209,7 +209,7 @@ export function lifeRig(T,root,arms,model){
   // elbow stays clear of the shirt. The idle left arm only follows its target.
   // Ease the elbows out with the hands on exit.
   const brewReach=(t,w,i)=>t>=44?w:!i||t<19?1:t<27?.11+.89*w:t<=31?.05+.95*w:.7+.3*w;
-  const counterPole=new T.Vector3(),cupTurns=[{},{}],brewTurns=[{},{}];
+  const counterPole=new T.Vector3(),lapAt=new T.Vector3(),cupTurns=[{},{}],brewTurns=[{},{}];
   const brewDir=new T.Vector3(),brewEnd=new T.Vector3(),brewFore=new T.Vector3(),brewAxis=new T.Vector3(0,1,0);
   const brewPalm=new T.Quaternion(),brewSwing=new T.Quaternion(),brewInv=new T.Quaternion();
   const brewWrist=[{q:new T.Quaternion()},{q:new T.Quaternion()}];
@@ -369,7 +369,11 @@ export function lifeRig(T,root,arms,model){
       if(remote.restK){
         prop.restHands??=restingHands(T,root);
         const hands=prop.restHands(t,seated.restChoice);
+        prop.lap??=createLap(T,root);
         for(let i=0;i<2;i++){
+          if(prop.lap(i,seated.restChoice,lapAt,hands[i],!!i)){
+            const rest=seated.rests[i];rest[0]=lapAt.x;rest[1]=lapAt.y;rest[2]=lapAt.z;
+          }
           const [s,h,z]=seated.rests[i],p=points[i],k=remote.restK;
           p[0]+=(s-p[0])*k;p[1]+=(-z-p[1])*k;p[2]+=(h+root.position.y-p[2])*k;
           // The handset rests with the right hand on the thigh. Keep its grip
@@ -519,7 +523,7 @@ export function lifeRig(T,root,arms,model){
         const lift=contact?.lift??1;
         if(lift>0)target.lerp(prop.bite.wrist(lift,weight,dinner.bowl,prop.wrist??=new T.Vector3()),lift);
       }
-      const palmWeight=(holding?support.weight:prop.bite?(contact?.grip??1):palms&&!i?palms.brace*(id==='brush'?Math.min(1,Math.max(0,t/1.5))**2:1):remote?.pick??milk?.wrist??milk?.pick??1)
+      const palmWeight=(holding?support.weight:prop.bite?(contact?.grip??1):remote&&!i?Math.max(remote.brace,remote.restK??0):palms&&!i?palms.brace*(id==='brush'?Math.min(1,Math.max(0,t/1.5))**2:1):remote?.pick??milk?.wrist??milk?.pick??1)
         * ((['tv','feed','coffee','fridge'].includes(id)||id==='wash'&&!pose.washBowl)||palms||holding||tool||id==='fridge'?1:contact?.wrist??1);
       const elbow=ELBOW[i?id+'R':id+'L'];
       // Keep the free elbow in until the palm rotates to support the cup.
@@ -602,8 +606,8 @@ export function lifeRig(T,root,arms,model){
       if(!i&&plates)(prop.orient??=plateGrip(T,root,arms))(plates);
       if(prop.hold)arms.grip(side,weight*(prop.book ? .025+(i?.64*(page?.touch??0):0) : i?.025+.64*(1-smooth((prop.hold.touch-.65)/.35)): .64));
       else if(keys)keys.tap(arms,side,i,weight);
-      else if(id==='tv'&&!remote)arms.grip(side,0,2.5,0,0,weight);
-      else if(remote)arms.grip(side,weight*(i?.85:.14)*(contact?.grip??1)*(1-(i&&pose.remoteReturn==null?0:remote.restK||0)),2.5,0,0,weight*(i&&pose.remoteReturn==null?0:remote.restK||0));
+      else if(id==='tv'&&!remote)arms.grip(side,0,2.5,0,0,weight,0,LAP_CURL);
+      else if(remote)arms.grip(side,weight*(i?.85:.14)*(contact?.grip??1)*(1-(i&&pose.remoteReturn==null?0:remote.restK||0)),2.5,0,0,weight*(i&&pose.remoteReturn==null?0:remote.restK||0),0,LAP_CURL);
       else if(serving&&!tool)arms.grip(side,weight*.55*(i?(contact?.grip??1):serving.brace));
       else if(i&&milk?.handle){
         arms.grip(side,weight*milk.handle.curl);

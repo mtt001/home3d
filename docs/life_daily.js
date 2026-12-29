@@ -1,4 +1,4 @@
-import { restingHands } from './life_seated.js';
+import { restingHands, createLap, LAP_CURL } from './life_seated.js';
 import { freeHandRest } from './owner_daily_stance.js';
 import { phoneSupport } from './standing_work.js';
 // Small everyday activities on top of the household routine: 喝水, 接電話, 聽音樂.
@@ -170,7 +170,7 @@ export function dailyRig(T, root, arms, model) {
   const wrapR = basis([0, -1, 0], [0, 0, -1], [1, 0, 0]);
   const wrapL = basis([0, 1, 0], [0, 0, -1], [-1, 0, 0]);
   const phoneGoal = v(), phoneAxis = v(), phonePole = v(), phoneQ = Q(), phonePalm = Q(), phoneTurn = Q();
-  const restHands = restingHands(T,root);
+  const restHands = restingHands(T,root), lap = createLap(T,root);
   const phoneFan = [-1.40, -1.00, -0.52, -0.08];
   const atEar = basis([0, 0, -1], [0, 1, 0], [1, 0, 0]);
   wrapR.premultiply(Q().setFromAxisAngle(v(0, 1, 0), 0.4));
@@ -414,11 +414,12 @@ export function dailyRig(T, root, arms, model) {
     const hands=restHands(t,seated?.restChoice??1);
     for (const [i,side] of ['L','R'].entries()) {
       const rest=seated?.rests?.[i];
-      const atRest=rest?at.set(rest[0],rest[1],rest[2]):local(at,i?12:-12,17,14+root.position.y);
+      const choice=seated?.restChoice??1;
+      const atRest=rest&&lap(i,choice,at,choice===2?null:hands[i])?at:rest?at.set(rest[0],rest[1],rest[2]):local(at,i?12:-12,17,14+root.position.y);
       // `reach` turns a hand with his body itself, and restingHands already did.
       arms.reachTo(root.localToWorld(atRest), side, { weight, hand: hands[i], relax: 0,
         bend:phonePole.set(i?.15:-.15,-1,.2).applyQuaternion(root.quaternion), bendWeight:weight });
-      arms.grip(side, 0, 2.5, 0, 0, weight);
+      arms.grip(side, 0, 2.5, 0, 0, weight, 0, LAP_CURL);
     }
     if (head) {
       inHead(prop.set.position, 0, 0.054, 0.04);
