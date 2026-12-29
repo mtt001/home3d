@@ -462,14 +462,14 @@ export function houseChores(T, k) {
     } else local(goal, 14, 30, 112).lerp(to.copy(peg).setY(peg.y - 1).setZ(peg.z + 3), raised);
     // Clear his cheek to the right before lowering the garment. Both hands
     // travel together while it hangs from the hanger.
-    const clearFace = ramp(t, 1.46, 1.88) * (1 - ramp(t, 2.35, 2.98));
+    const clearFace = ramp(t, 1.4, 2.05) * (1 - ramp(t, 2.1, 3.15));
     if (first) {
       goal.x += 26 * clearFace;
       spot3.x += 26 * clearFace;
     }
     // Onto the arm.
     goal.lerp(local(to, 0, 27, 121), lay);
-    const up = ramp(t, 0, 0.5), right = weight * up * (1 - ramp(t, 2.45, 3.15)), left = first ? weight * up : weight;
+    const up = ramp(t, 0, 0.9), right = weight * up * (1 - ramp(t, 2.45, 3.15)), left = first ? weight * up : weight;
     const open = ramp(t, 3, 3.4);
     hookHands(yaw,raised);
     if (right > 0) {
@@ -561,7 +561,7 @@ export function houseChores(T, k) {
     const zx=Math.sin(boardYaw),zz=Math.cos(boardYaw);
     boardQ.setFromEuler(boardEuler.set(-Math.PI/2,boardYaw,0,'YXZ'));
     flatQ.copy(boardQ).multiply(flatTurn);
-    const land=ramp(t,0,0.55), transfer=ramp(u,k3===0?0.55:0,1.2);
+    const land=ramp(t,0,0.55), transfer=ramp(u,k3===0?0.55:0.85,1.2);
     const half=ramp(u,1.2,2.2),narrow=ramp(u,2.3,3),place=ramp(u,2.85,3.2),release=ramp(u,3.2,3.98);
     bend(112,weight*land);
     for(let p=0;p<3;p++){
@@ -620,8 +620,17 @@ export function houseChores(T, k) {
     goal.set(to.x+rx*wx+near*zx+handX,handY+rise,to.z+rx*wz+near*zz+handZ);
     spot3.set(to.x+lx*wx+near*zx+handX,handY,to.z+lx*wz+near*zz+handZ);
     if(t<0.65)spot3.lerp(local(carryHand,-7,24,104),1-ramp(t,0.05,.65));
+    // Move from the finished piece to the next one while both remain
+    // supported by the board. Keep the hands on a continuous path.
+    if(k3>0&&u<.85){
+      const prev=GARMENTS[k3-1],w=prev.width*.5,z=-prev.length*.25;
+      const travel=ramp(u,0,.85),y=to.y+3*(k3-1);
+      foldFrom.set(to.x-w*wx+z*zx-4+shiftX,y,to.z-w*wz+z*zz+9+shiftZ);
+      goal.lerpVectors(foldFrom,goal,travel);
+      spot3.lerpVectors(foldFrom,spot3,travel);
+    }
     flatQ.copy(boardQ).multiply(flatTurn);
-    const leftHand=weight*(1-release),right=leftHand*land;
+    const leftHand=weight*(1-(k3===2?release:0)),right=leftHand*land;
     // Put the palm faces on the upper face of the panel. The wrist is
     // behind the contact point along the hand, including as the hem turns.
     const flatten=ramp(t,0.05,.65);
