@@ -722,6 +722,7 @@
 <link rel="modulepreload" href="./dog_runtime.js">
 <link rel="modulepreload" href="./shower_detail.js">
 <link rel="modulepreload" href="./wall_tile.js">
+<link rel="modulepreload" href="./wall_offsets.js">
 <link rel="modulepreload" href="./dog_fur_motion.js">
 <link rel="modulepreload" href="./dog_meal_voice.js">
 <link rel="modulepreload" href="./dog_jaw.js">
@@ -1002,6 +1003,7 @@ import {installGestures} from './indoor_gestures.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
 import {installFestiveCorner, setFestive, withTree, refitDogs} from './christmas_tree.js';
 import {installCouplet} from './wall_couplet.js';
+import {separateWallFaces,cloneWallMaterial,eachWallMaterial} from './wall_offsets.js';
 import {createLayoutLock,lockLabel} from './layout_lock.js';
 import {kitchenSink} from './kitchen_static.js';
 import {coffeeCorner,CORNER_ID} from './kitchen_coffee.js';
@@ -1290,11 +1292,13 @@ function isExteriorWall(w) {
   const p=positive/samples, n=negative/samples;
   return (p>=0.5&&n<0.25)||(n>=0.5&&p<0.25);
 }
+let wallIndex=0;
 for (const w of M.walls) {
-  const dx=w.x1-w.x0, dy=w.y1-w.y0, L=Math.hypot(dx,dy); if (L < 1) continue;
+  const dx=w.x1-w.x0, dy=w.y1-w.y0, L=Math.hypot(dx,dy); if (L < 1) { wallIndex++; continue; }
   const geo = new THREE.BoxGeometry(L + w.t*0.0, 1, w.t);
   const wallTile = wallTileMaterials?.forWall?.(w,w.h < 200 ? lowMat : wallMat);
   const mesh = new THREE.Mesh(geo, wallTile?.material ?? (w.h < 200 ? lowMat : wallMat));
+  separateWallFaces(mesh,'wall'+wallIndex++);
   if (wallTile) mesh.onBeforeRender = wallTile.keepLocalTransform;
   mesh.position.set((w.x0+w.x1)/2-cx, 0, (w.y0+w.y1)/2-cy);
   mesh.rotation.y = -Math.atan2(dy, dx);
@@ -1308,9 +1312,11 @@ function setWallScale(f) { globalThis.__wallF = f; globalThis.__refitFurn?.(); f
 // room-facing return without covering the window glass. Treat it as wall.
 const pierExtension = new THREE.Mesh(new THREE.BoxGeometry(8.8,1,27),wallMat);
 pierExtension.position.set((659.2+668)/2-cx,0,(35+62)/2-cy);
+separateWallFaces(pierExtension,'extension');
 pierExtension.castShadow=pierExtension.receiveShadow=true; pierExtension.userData.h=M.wallHeight; pierExtension.userData.exterior=true; scene.add(pierExtension); wallMeshes.push(pierExtension);
 const pierEndFill = new THREE.Mesh(new THREE.BoxGeometry(15,1,0.8),wallMat);
 pierEndFill.position.set(651.7-cx,0,(61.2+62)/2-cy);
+separateWallFaces(pierEndFill,'endfill');
 pierEndFill.castShadow=pierEndFill.receiveShadow=true; pierEndFill.userData.h=M.wallHeight; pierEndFill.userData.exterior=true; scene.add(pierEndFill); wallMeshes.push(pierEndFill);
 setWallScale(1);
 
@@ -2679,10 +2685,12 @@ for (const o of OPEN) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(o.x1-o.x0, 1, o.y1-o.y0), wallMat);
     mesh.position.set(mx-cx, 0, my-cy);
     mesh.castShadow = mesh.receiveShadow = true; mesh.userData.h = M.wallHeight; mesh.userData.exterior = true;
+    separateWallFaces(mesh,'pier'+OPEN.indexOf(o));
     scene.add(mesh); wallMeshes.push(mesh); continue;
   }
   if (o.style === 'bedroom1') continue;
   const head = piece(g.L, 1, o.t, wallMat, mx, my, 0, g.ang); headers.push({mesh:head, y0:o.top});
+  if(o.type==='window') separateWallFaces(head,'header'+OPEN.indexOf(o));
   if (o.style==='entry') entryMeshes.push(head);
   else if (isExteriorWall(o)) exteriorOpeningHeaders.push(head);
   if (o.type === 'panel') {
@@ -3761,8 +3769,7 @@ let exteriorWallsTransparent = true;
 const exteriorWallMaterials = new Map();
 for (const mesh of [...wallMeshes.filter(mesh => mesh.userData.exterior && !entryMeshes.includes(mesh)), ...exteriorOpeningHeaders]) {
   const original = mesh.material;
-  const isolated = original.clone();
-  wallTileMaterials?.copyFinish?.(original,isolated);
+  const isolated = cloneWallMaterial(original);
   mesh.material = isolated;
   exteriorWallMaterials.set(mesh, {original, isolated, castShadow:mesh.castShadow});
 }
@@ -3792,10 +3799,12 @@ function syncWalkWalls(){
   const enabled=exteriorWallsTransparent&&!globalThis.__fpvActive;
   roomsPhoto.showWallThings(scene,!enabled);
   for (const [mesh, state] of exteriorWallMaterials) {
-    state.isolated.opacity = enabled ? 0.18 : 1;
-    state.isolated.transparent = enabled;
-    state.isolated.depthWrite = !enabled;
-    state.isolated.needsUpdate = true;
+    eachWallMaterial(state.isolated, material=>{
+      material.opacity = enabled ? 0.18 : 1;
+      material.transparent = enabled;
+      material.depthWrite = !enabled;
+      material.needsUpdate = true;
+    });
     mesh.castShadow = enabled ? false : state.castShadow;
   }
   toonMode.syncTransparency();
