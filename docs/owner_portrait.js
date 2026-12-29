@@ -106,14 +106,14 @@ export function mountPortrait(T,root,source,perform){
   for(const [name,attr] of Object.entries(source.attributes))g.setAttribute(name,attr);
   g.setIndex(source.index);
   g.boundingSphere=source.boundingSphere.clone();
-  const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()+.09},capOn={value:0},yawn={value:0};
+  const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()+.09},capOn={value:0};
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
   material.customProgramCacheKey=()=> 'owner-v7-b1-brow-temple-grey';
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{life,glance,expression,capOn,yawn});
+    Object.assign(shader.uniforms,{life,glance,expression,capOn});
     const eyes=`#define EYE_RIGHT ${EYE_OPEN.right.toFixed(2)}\n#define EYE_LEFT ${EYE_OPEN.left.toFixed(2)}\n`;
     shader.vertexShader=eyes+shader.vertexShader.replace('#include <common>',`#include <common>
-      uniform float expression, capOn, yawn;
+      uniform float expression, capOn;
       uniform vec4 life;
       attribute vec3 aBlink, aZone, aSmile;
       attribute vec4 aDetail;
@@ -129,19 +129,12 @@ export function mountPortrait(T,root,source,perform){
       // At rest the lids stand a little open, his left a touch more so the two eyes match; a blink
       // still closes them completely.
       float wider=position.x>0.?EYE_LEFT:EYE_RIGHT;
-      // A real smile narrows the eyes a little.
-      wider*=1.-.9*clamp((expression-.74)/.5,0.,1.);
+      // Keep the resting lid aperture through a smile.
       float shut=life.y*(1.+wider)-wider;
       if(aBlink.y>0.)shut+=.105*(1.-life.y);
       // Even the two corners of the scanned smile.
       transformed+=aSmile*expression*(1.-.05*clamp(position.x/.05,-1.,1.))+aBlink*shut;
       if(detail.w< -1.5) detail.y=mix(detail.y,.113,shut);
-      // Lower the jaw through the lip seam during a yawn.
-      if(yawn>0. && detail.w>.5 && detail.z>.24){
-        float jaw=(1.-smoothstep(-.222,-.210,detail.y))*
-          smoothstep(-.56,-.42,detail.y)*(1.-smoothstep(.12,.24,abs(detail.x)));
-        transformed.y-=.069*yawn*jaw;
-      }
       if(capOn>.5){   // press the hair flat under the crown of the cap (ellipsoid and rim: avatar_outfit.js)
         vec3 q=(transformed-vec3(0.,.10,.045))/vec3(.4967,.575,.4773);
         float r=length(q),rim=1.36-.13*q.z/max(.001,length(q.xz));
@@ -154,6 +147,13 @@ export function mountPortrait(T,root,source,perform){
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vRough,0.04,1.);')
       .replace('#include <normal_fragment_maps>',pores)
       .replace('#include <opaque_fragment>',lighting+'\n#include <opaque_fragment>');
+    // Fill the small gaps between the back scalp caps, including behind the ears.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float backScalp=max(1.-smoothstep(.035,.05,place.z),
+        smoothstep(.15,.17,place.y)*(1.-smoothstep(.11,.13,place.z)));
+      backScalp*=smoothstep(-.12,-.09,place.y)*step(-.5,detail.w);
+      outgoingLight=mix(outgoingLight,vec3(.0185,.0122,.0082)*exposure,backScalp);
+      #include <opaque_fragment>`);
     const key='outgoingLight=whiten(hairLight(outgoingLight),soft);';
     shader.fragmentShader=shader.fragmentShader.replace(key,key+`
       {float lum=dot(outgoingLight,vec3(.3,.59,.11));
@@ -186,9 +186,8 @@ export function mountPortrait(T,root,source,perform){
     t+=args[0]||0;
     const ctx=state.context;
     life.value.set(t,Math.min(1,state.blink+.88*(ctx?.yawn||0)),.001*Math.sin(2*t),.001*Math.cos(t));
-    yawn.value=ctx?.yawn||0;
     glance.value.set(state.gaze+(ctx?.look||0),-state.down);
-    expression.value=Math.min(1.3,portraitExpression(state.joy,ctx?.smile,state.strain)+.09);
+    expression.value=Math.min(.95,portraitExpression(state.joy,ctx?.smile,state.strain)+.09);
     return state;
   };
 }
@@ -196,7 +195,7 @@ export function mountPortrait(T,root,source,perform){
 const skin=`
 varying float vRough;
 uniform vec4 life;
-uniform float expression, yawn;
+uniform float expression;
 varying vec4 detail;
 float lattice(vec2 p){
   vec3 v=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -439,7 +438,6 @@ vec3 portrait(vec3 light){
  light*=mix(vec3(1.),lip,w);
  float seam=lp+.001*sin(47.*p.x)+.001*grain(vec2(94.*p.x,22.*lp));
  light=mix(light,vec3(.074,.018,.015),bell(seam,.0052)*.74*(1.-smoothstep(.85,1.,l0)));
- light=mix(light,vec3(.045,.009,.012),yawn*bell(seam,.009)*(1.-smoothstep(.48,.72,l0)));
  float happy=clamp((expression-.74)/.5,0.,1.);
  // Cheeks lift and warm. No painted fold: it smudged the mouth corners under lamp light.
  light+=happy*vec3(.045,.018,.012)*bell(a-.215,.075)*bell(y-.022,.045);
