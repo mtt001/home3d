@@ -1548,7 +1548,8 @@ export function makeDogBrain(model, items, options={}) {
     const walker=!exercise&&room?.owner;
     if(walker){traceWay(walker,room.ownerPath,dt);if(wayN>1)firstStep();ownerPace(walker,dt);}else{wayN=0;stride=1;lastX=NaN;}
     for (let i = 0; i < agents.length; i++) {
-      const a = agents[i], pose = poses[i]; a.clock += dt;pose.prep=0;pose.bound=a.pathIndex<a.path.length?a.path[a.path.length-1]:null;   // where it is going
+      const a = agents[i], pose = poses[i]; a.clock += dt;pose.prep=0;pose.bound=a.reserved&&!a.reserved.chair?a.reserved.seat:a.visit&&!a.visit.chair&&['crouch','jump'].includes(a.visit.phase)?a.visit.seat:a.pathIndex<a.path.length?a.path[a.path.length-1]:null;   // where it is going: the cushion, not the floor before it
+      pose.boundRise=pose.bound&&(pose.bound===a.reserved?.seat?a.reserved.height:pose.bound===a.visit?.seat?a.visit.height:0)||0;
       if(a.item.visible===false){pose.activity=null;pose.sofa=null;pose.elevation=0;pose.speed=0;continue;}
       pose.playArrived=false;
       const mate=agents[1-i];

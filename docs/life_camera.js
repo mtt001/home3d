@@ -681,6 +681,7 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tre
       if(mark.going){
         const far=Math.hypot(head.x-d.tx,head.z-d.tz)||1;
         mark.tx=d.tx+12*(head.x-d.tx)/far;mark.tz=d.tz+12*(head.z-d.tz)/far;
+        mark.up=d.rise||0;mark.ty=mark.y+mark.up;   // up on the cushion beside him
         if(away){mark.x=mark.tx;mark.z=mark.tz;}
       }
       now.dogs.push(mark);

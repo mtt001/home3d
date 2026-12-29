@@ -260,3 +260,19 @@ test('a dog held up on her way does not make the lens change for the place it al
     }
   }
 });
+test('a dog about to hop up where this view loses her: the lens has moved before she is there',()=>{
+  const view=createFamilyView({clear:()=>1,inside:()=>true,boxes:()=>[],ownerBlocks:life.ownerBlocks});
+  const now=scene([{x:70,y:36,z:60}]);now.legs={x:0,z:0};
+  run(view,now,HOLD+6);assert.ok(view.on);
+  // Her place will be straight behind his body, seen from where the lens stands now.
+  const e=view.shot.eye,far=Math.hypot(e.x,e.z),d=now.dogs[0];
+  d.going=true;d.tx=-e.x/far*45;d.tz=-e.z/far*45;d.up=42;d.ty=78;
+  assert.equal(run(view,now,3),1,'one change while she is still on the floor');
+  const s=view.shot.eye,line=Math.abs(s.x*d.tz-s.z*d.tx)/Math.hypot(s.x-d.tx,s.z-d.tz);
+  assert.ok(line>18,'and he is not before her there: '+line.toFixed(0)+' cm');
+  // On the floor (no rise) the same way is no reason to change.
+  const calm=createFamilyView({clear:()=>1,inside:()=>true,boxes:()=>[],ownerBlocks:life.ownerBlocks}),still=scene([{x:70,y:36,z:60}]);
+  still.legs={x:0,z:0};run(calm,still,HOLD+6);
+  Object.assign(still.dogs[0],{going:true,tx:-e.x/far*45,tz:-e.z/far*45,up:0,ty:36});
+  assert.equal(run(calm,still,3),0);
+});

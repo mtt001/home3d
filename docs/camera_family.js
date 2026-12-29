@@ -65,13 +65,22 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         close=0;ahead.x=dx/far;ahead.z=dz/far;turned=ahead;
       }
       if(!d.going||q===d){coming.push(d);continue;}
-      q.x=d.tx;q.y=d.y;q.z=d.tz;q.pet=d.pet;coming.push(q);
+      q.x=d.tx;q.y=d.ty??d.y;q.z=d.tz;q.pet=d.pet;coming.push(q);
       const dx=q.x-scene.head.x,dz=q.z-scene.head.z,far=Math.hypot(dx,dz);
       if(!seat&&scene.greets&&far<NEAR&&far<close){close=far;ahead.x=dx/(far||1);ahead.z=dz/(far||1);turned=ahead;}
     }
     scene.dogs=coming;
   }
   function today(){scene.dogs=present;scene.head=stands;turned=faces;}
+  // She is about to hop up where this view would lose her (behind him): time to look for another before she does.
+  const perch={x:0,y:0,z:0};
+  function losing(e,a){
+    for(const d of scene.dogs)if(d.going&&d.up>20){
+      perch.x=d.tx;perch.y=d.ty;perch.z=d.tz;
+      if(place(e,a,perch)>EDGE||inTheWay(e,perch)||hidden(e,perch))return true;
+    }
+    return false;
+  }
   let scene=null;   // this frame's {head, dogs, fx, fz, tan, aspect}
 
   // His face is some 15 cm before his legs, and those hide a dog as well.
@@ -291,7 +300,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         check=.25;
         this.current=on?rate(shot.eye,shot.aim):rate(now.base,now.baseAim);
         // A spot once taken is kept while it shows everybody, also when he turns his back for a moment.
-        bad=(on?missing>0:this.current>GOOD)?bad+.25:0;
+        bad=(on?missing>0||losing(shot.eye,shot.aim):this.current>GOOD)?bad+.25:0;
         dull=on&&!missing&&this.current>GOOD?dull+.25:Math.min(dull,0);
         // Not at once after a cut, and one glide at a time.
         // Nor for a dog on her way: the place was chosen for where she will be.
