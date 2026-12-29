@@ -228,22 +228,23 @@ export function makeWardrobe(root){
     for(let m=0;m<turns;m++){
       // A pullover has a continuous round opening, independent of the
       // open shirt's two low front points. Join it to the same shoulder.
-      const angle=m%24*Math.PI/12,x=Math.sin(angle),z=Math.cos(angle);
+      const angle=m%24*Math.PI/12,z=Math.cos(angle);
       const level=.89-.05*Math.max(0,z)**2+.047*Math.max(0,-z)**2;
       for(let side=0;side<sides;side++){
         const end=side*part.vertexCount+(m+1)*rings;
         // Replace the descending V under the rib as well as the rim.
-        // Keep the side of the yoke attached at the existing armhole.
+        // Keep every course at its sewn width, including the armhole.
         const base=3*(s.from+end-7),blend=Math.max(0,Math.min(1,(z-.51)*3));
+        // The sin(2π) endpoint must coincide exactly with the first column.
+        if(m===0||m===24)for(let j=1;j<=6;j++)a[base+3*j]=0;
         for(let j=1;j<=4;j++){
           const k=base+3*j,t=j/5;
-          for(const [axis,to] of [x*.224,level,.03+z*.224].entries())
-            a[k+axis]=a[k+axis]*(1-blend)+blend*(a[base+axis]*(1-t)+to*t);
-          if(m===0||m===24)a[k]=0;
+          a[k+1]+=blend*(a[base+1]*(1-t)+level*t-a[k+1]-.018*t);
+          a[k+2]+=blend*(a[base+2]*(1-t)+(.03+z*.224)*t-a[k+2]);
         }
         for(const [back,r,y] of [[2,.224,level],[1,0,level-.086]]){
           const k=3*(s.from+end-back);
-          a[k]=r*x;a[k+1]=y;a[k+2]=.03+r*z;
+          a[k+1]=y;a[k+2]=.03+r*z;
         }
       }
       const i=3*(s.from+m*rings+rings-2);
