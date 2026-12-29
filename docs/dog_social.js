@@ -1,0 +1,145 @@
+// Floor companions for a pet/call or a seated pastime. Routes and turns are
+// owned by the brain; this layer only chooses a place and a destination.
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const pastimes=new Set(['tv','read','pad','music','coffee','飲咖啡']);
+
+export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=0){
+  let dice=(9327+seed*7919)%2147483646+1,callOwner=null,called='',scene=null,seatId='',serial=0;
+  const roll=()=>(dice=dice*48271%2147483647)/2147483647;
+  function call(owner,id){
+    callOwner=owner;called=id||'';
+  }
+  function cancel(a){
+    if(!a.waitDog)return;
+    a.waitDog=null;
+    if(a.nextAction==='waitDog'){
+      a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;
+      a.speed=a.speedTarget=0;a.state='stand';a.until=a.clock+2;
+    }
+  }
+  function command(a){cancel(a);a.waitDone=serial;}
+  const busy=a=>a.item.visible===false||a.play||a.chase||a.guidePaused||a.guideTarget||
+    a.guideRoute||a.asked||a.reserved||a.visit||a.lapTarget||a.nextAction==='pair';
+  function free(a){
+    return !busy(a)&&a.state!=='eat'&&a.nextAction!=='eat'&&a.state!=='rest'&&
+      a.state!=='sleep'&&!a.life?.nap&&!a.life?.quiet&&
+      a.life?.kind!=='nest'&&a.life?.kind!=='shelter';
+  }
+  function start(a,owner,first,tv){
+    if(a.waitRetry>a.clock)return false;
+    a.waitRetry=a.clock+2;
+    const dest=plan(a,owner,first,tv,roll,screen);
+    if(!dest)return false;
+    const speed=a.speed;
+    releaseLife(a);
+    if(!route(a,dest.goal,'walk',null,dest.path))return false;
+    a.speed=speed;
+    a.speedTarget=85; // walking gait, below the game's running speeds
+    a.nextAction='waitDog';
+    a.waitDog={owner,first,tv,serial,goal:dest.goal,phase:'walk',duration:25+roll()*35,
+      focus:{x:owner.x,y:owner.y,height:105},start:0};
+    return true;
+  }
+  function tick(dt,room,blocked){
+    blocked=blocked||!!room?.busy&&!callOwner;
+    const owner=room?.ownerActivity;
+    let sofa=false;
+    if(owner&&pastimes.has(owner.id))for(const f of sofas)
+      if(f.id===owner.itemId||!owner.itemId&&distance(f,owner)<170){sofa=true;break;}
+    const tv=!!(room?.needs&&sofa&&room.hour>=6&&room.hour<21&&!callOwner);
+    const key=tv?owner.id:null,id=tv?owner.itemId||'':'';
+    if(key!==scene||id!==seatId){scene=key;seatId=id;serial++;}
+    let first=null;
+    if(called)for(const a of agents)if(a.item.id===called){first=a;break;}
+    for(const a of agents){
+      const w=a.waitDog;
+      if(w&&(busy(a)||blocked||(w.tv?(!tv||w.serial!==serial):
+        (!callOwner||!first||a===first||distance(callOwner,w.owner)>55)))){
+        cancel(a);a.waitDone=serial;
+      }
+    }
+    if(blocked||!room)return;
+    if(!tv&&!callOwner)return;
+    for(const a of agents){
+      let w=a.waitDog;
+      if(!w){
+        if(!free(a)||a.waitDone===serial&&tv)continue;
+        if(tv){
+          if(!start(a,owner,null,true))continue;
+        }else if(callOwner&&first&&a!==first&&distance(first.item,callOwner)<160){
+          // Finish the bowl before joining. A visit or a command is never interrupted.
+          if(!start(a,callOwner,first.item,false))continue;
+        }else continue;
+        w=a.waitDog;
+      }
+      if(w.phase==='walk'&&a.pathIndex>=a.path.length)w.phase='turn';
+      if(w.phase==='turn'){
+        const delta=wrap(angle(a.item,w.owner)-(a.item.angle||0));
+        a.item.angle=wrap((a.item.angle||0)+clamp(delta,-3*dt,3*dt));
+        if(Math.abs(delta)<=3*dt){w.phase='sit';w.start=a.clock;a.state=w.tv&&roll()<.5?'down':'sit';}
+      }
+      if(w.phase==='sit'){
+        const look=w.first&&Math.sin((a.clock-w.start)*.85)>.35?w.first:w.owner;
+        w.focus.x=look.x;w.focus.y=look.y;w.focus.height=look===w.first?48:105;
+        if(w.tv&&a.clock-w.start>=w.duration){cancel(a);a.waitDone=serial;}
+      }
+    }
+  }
+  function finish(a){
+    if(!a.waitDog)return false;
+    a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
+    a.state='stand';a.until=Infinity;return true;
+  }
+  return {call,cancel,command,tick,finish};
+}
+
+export function createCompanionPlanner(agents,getNav,findPath,pointInPolygon,pointSegmentDistance,CELL){
+  return function companionPlan(a,owner,first,tv,roll,screen){
+    const nav=getNav(),TAU=2*Math.PI;
+    const roomAt=p=>nav.rooms.find(r=>pointInPolygon(p.x,p.y,r.points));
+    const homeRoom=roomAt(owner),dogRoom=roomAt(a.item);
+    const open=r=>r&&(/客廳|餐廳/.test(r.name));
+    if(!homeRoom||!dogRoom||homeRoom!==dogRoom&&!(open(homeRoom)&&open(dogRoom)))return null;
+    const segment=(p,b,c)=>pointSegmentDistance(p.x,p.y,b.x,b.y,c.x,c.y);
+    const forbidden=p=>{
+      if(Math.hypot(p.x-owner.x,p.y-owner.y)<48)return true;
+      if(first&&(Math.hypot(p.x-first.x,p.y-first.y)<45||segment(p,owner,first)<46))return true;
+      return false;
+    };
+    const choices=[],bias=roll()*TAU;
+    for(const id of nav.components?.[0]??[]){
+      const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+Math.floor(id/nav.cols)*CELL};
+      const d=Math.hypot(p.x-owner.x,p.y-owner.y);
+      if(d<(tv?80:100)||d>(tv?180:150)||forbidden(p))continue;
+      if(first&&(p.x-owner.x)*(first.x-owner.x)+(p.y-owner.y)*(first.y-owner.y)>0)continue;
+      if(tv&&screen&&segment(p,owner,screen)<58)continue;
+      if(agents.some(b=>b!==a&&b.item.visible!==false&&
+        Math.hypot(p.x-(b.waitDog?.goal?.x??b.item.x),p.y-(b.waitDog?.goal?.y??b.item.y))<65))continue;
+      const room=roomAt(p);
+      if(room!==homeRoom&&!(open(room)&&open(homeRoom)))continue;
+      const bearing=Math.atan2(p.y-owner.y,p.x-owner.x);
+      choices.push({p,score:Math.cos(bearing-bias)*70-Math.abs(d-(tv?130:125))*.35-
+        Math.hypot(p.x-a.item.x,p.y-a.item.y)*.08});
+    }
+    if(!choices.length)return null;
+    choices.sort((a,b)=>b.score-a.score);
+    const keep=new Set(),initialOwner=Math.hypot(a.item.x-owner.x,a.item.y-owner.y),
+      initialFirst=first?Math.hypot(a.item.x-first.x,a.item.y-first.y):0,
+      initialLine=first?segment(a.item,owner,first):0;
+    for(const id of nav.components?.[0]??[]){
+      const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+Math.floor(id/nav.cols)*CELL};
+      const d=Math.hypot(p.x-owner.x,p.y-owner.y);
+      if(d<48&&d<=initialOwner||first&&
+        (Math.hypot(p.x-first.x,p.y-first.y)<45&&Math.hypot(p.x-first.x,p.y-first.y)<=initialFirst||
+         segment(p,owner,first)<46&&segment(p,owner,first)<=initialLine))keep.add(id);
+    }
+    for(const {p} of choices){
+      const path=findPath(a.item,p,keep);
+      if(path.length||distance(a.item,p)<CELL)return {goal:p,path};
+    }
+    return null;
+  };
+}

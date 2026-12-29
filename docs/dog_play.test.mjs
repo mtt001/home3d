@@ -37,12 +37,14 @@ test('dogs take turns fetching and bringing the ball to the player on clear floo
     assert.equal(game.phase,'');assert.equal(game.ball(),null);
   }
 });
-test('a greeting settles both dogs, the player can pet them and walk away',()=>{
+test('a greeting lets the player pet one dog and walk away',()=>{
   const {game,brain,advance}=setup(),p={x:840,y:340,yaw:0};
   advance(200,p);assert.equal(game.phase,'call');
   assert.ok(game.start(brain,p,'pet'));advance(65,p);
   assert.equal(game.phase,'pet');
-  for(const dog of brain.poses){assert.equal(dog.speed,0);assert.equal(game.pose(dog.id).mood,'pet');}
+  const lead=brain.poses.find(d=>d.id===game.lead);
+  assert.equal(lead.speed,0);assert.equal(game.pose(lead.id).mood,'pet');
+  assert.notEqual(game.pose(brain.poses.find(d=>d!==lead).id)?.mood,'pet');
   advance(1,{...p,x:700});assert.equal(game.phase,'');
   assert.ok(!game.start(brain,{...p,x:460},'fetch'));
 });
@@ -115,14 +117,15 @@ test('guide cancels invitation and blocks autonomous play for the whole route',(
   brain.setGuideRoute(p.id,null);brain.resumeDog(p.id);
   assert.ok(game.start(brain,null,'invite'));
 });
-test('the dog that waits is moved off the spot where the petted one sits',()=>{
+test('a direct command to the waiting dog is respected during petting',()=>{
   const {game,brain,advance}=setup(),p={x:830,y:300,yaw:-Math.PI/2};
   const put=(id,to)=>{brain.playMove(id,to,120);advance(120);brain.playHold(id,0,'stand');};
   put('狗-1',{x:764,y:300});put('狗-2',{x:764,y:300});
   assert.ok(game.start(brain,p,'touch',()=>true,'狗-1'));
   advance(100,p);assert.equal(game.phase,'pet');
   const [a,b]=brain.poses;
-  assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>45,`apart: ${a.x},${a.y} ${b.x},${b.y}`);
+  assert.ok(brain.isPlaying(b.id),'the existing command retains the other dog');
+  assert.notEqual(game.pose(b.id)?.mood,'pet');
 });
 
 test('kneeling and stroke corridor clear the rotated coffee table and daybed',()=>{
@@ -164,7 +167,7 @@ test('when the second dog cannot be sent, the first is let go too',()=>{
   const {brain,game}=setup();let sent=0;
   // The real brain, with no way for the second one.
   const stuck=Object.create(brain,{playMove:{value:(...args)=>++sent<2&&brain.playMove(...args)},poses:{get:()=>brain.poses}});
-  assert.equal(game.start(stuck,{x:840,y:340,yaw:0},'pet'),false);
+  assert.equal(game.start(stuck,{x:840,y:340,yaw:0},'fetch'),false);
   assert.equal(sent,2);
   for(const id of ['狗-1','狗-2'])assert.ok(!brain.isPlaying(id),id+' left held');
 });
