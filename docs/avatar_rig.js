@@ -1960,6 +1960,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const footState = { left: null, right: null };
   let footVertices = { left: [], right: [] };
   const soleLocks=[null,null],solePoint=new THREE.Vector3(),soleOrigin=new THREE.Vector3();
+  const soleRecords=[0,1].map(()=>({index:0,point:new THREE.Vector3()}));
   let solePoints = null, shortTravel = 0;
   // The shoe soles are rigidly bound to the feet. Use their actual support
   // points during a planted journey turn, including the rolled toe.
@@ -2115,14 +2116,21 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
   // Hold the point of contact while the shoe rolls. The ankle itself moves
   // around the toe or heel as weight transfers to the other foot.
-  function lockSoles(feet,live,strength=1) {
+  function lockSoles(feet,live,strength=1,floorRoll=false) {
     if(!live||!solePoints){soleLocks.fill(null);return;}
     feet.forEach((foot,i)=>{
       foot.updateWorldMatrix(true,false);
       const points=solePoints[i],old=soleLocks[i],m=foot.matrixWorld;
       if(old){
         solePoint.copy(points[old.index]).applyMatrix4(m);
-        if(solePoint.y<=.5){
+        let touching=solePoint.y<=.5;
+        if(floorRoll&&!touching&&solePoint.y<=3){
+          for(const p of points){
+            const e=m.elements;
+            if(e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13]<=.5){touching=true;break;}
+          }
+        }
+        if(touching){
           const dx=old.point.x-solePoint.x,dz=old.point.z-solePoint.z;
           // A long step has left contact; never stretch a leg to retain it.
           if(Math.hypot(dx,dz)<30){
@@ -2138,7 +2146,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         const p=points[j],e=foot.matrixWorld.elements,y=e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13];
         if(y<low){low=y;index=j;}
       }
-      soleLocks[i]=low<=.5?{index,point:points[index].clone().applyMatrix4(foot.matrixWorld)}:null;
+      const record=soleRecords[i];
+      record.index=index;record.point.copy(points[index]).applyMatrix4(foot.matrixWorld);
+      soleLocks[i]=low<=.5?record:null;
     });
   }
 
@@ -2333,11 +2343,13 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     return loadPromise;
   };
 
-  function update({ posed, life, approach, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
+  let floorCorrection=0;
+  function update({ posed, life, approach, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
     normalized?.userData.twists?.forEach(settle => settle(lastPose?.visible !== false));   // the frame just shown
-    if(normalized)normalized.position.y-=groundOffset;
+    if(normalized)normalized.position.y-=groundOffset+floorCorrection;
+    floorCorrection=0;
     groundOffset=0;
     normalized?.position.sub(carry);
     carry.set(0, 0, 0);
@@ -3099,9 +3111,14 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     neckEase ??= Pivot.createNeckEase?.(THREE, head, bones.torso);
     neckEase?.apply(smoothDt, snap || !wasVisible || displacement > 90, Math.max(1, playback || 1));
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
+    // On level navigation, ground the rendered outsole before locking its
+    // contact point. Leave stairs, leashes and scene poses to their own solvers.
+    const floorSupport=floorWalk&&!stairAt&&!exercise&&!play&&!seated&&!crouched&&!leashes&&!(life?.weight>0);
     if(stepFacing||shortContact)soleHeight([footBone('left'),footBone('right')]);
-    lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
-    gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0)&&wasVisible&&displacement<90);
+    if(!floorSupport){
+      lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
+      gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0)&&wasVisible&&displacement<90);
+    }
     // Walking can also replace a seat or turn pose abruptly. Keep the drawn
     // feet continuous through the first walking frames and later clip changes.
     // An activity on his feet places them itself; a walk played faster than real time has no seats.
@@ -3149,6 +3166,32 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         solePoint.y-=heights[i];
         foot.position.copy(foot.parent.worldToLocal(solePoint));
         foot.updateMatrixWorld(true);
+      }
+    }
+    // Scene handovers can move the feet after the initial gait pass. Apply
+    // the level-floor support last so those handovers cannot undo the lock.
+    if(floorSupport){
+      supportFeet[0]=footBone('left');supportFeet[1]=footBone('right');
+      const heights=soleHeight(supportFeet);
+      if(heights){
+        floorCorrection=-Math.min(heights[0],heights[1]);
+        normalized.position.y+=floorCorrection;
+        root.updateMatrixWorld(true);
+        lockSoles(supportFeet,wasVisible&&displacement<90,1,true);
+        gait?.reachLockedFeet(smoothDt,wasVisible&&displacement<90);
+        root.updateMatrixWorld(true);
+        // The fixed-length solve can move the support point slightly. Carry
+        // the point actually displayed into the next frame.
+        for(let i=0;i<2;i++)if(soleLocks[i]){
+          const points=solePoints[i],m=supportFeet[i].matrixWorld,e=m.elements;
+          let low=Infinity,index=0;
+          for(let j=0;j<points.length;j++){
+            const p=points[j],h=e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13];
+            if(h<low){low=h;index=j;}
+          }
+          soleLocks[i].index=index;
+          soleLocks[i].point.copy(points[index]).applyMatrix4(m);
+        }
       }
     }
     // Contact comes from the real Man_Walk foot joints after mixer and

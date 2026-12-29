@@ -46,6 +46,7 @@ export function goRound(point, route, dog, free) {
       const one=line(a,via,clear),two=one&&line(via,b,clear);
       if(!two)continue;
       route.splice(0,route.length,...dense.slice(1,i0+1),...one,...two,...dense.slice(i1+1));
+      rounded.add(route); // Preserve the dog clearance of this detour.
       return true;
     }
   }
@@ -112,10 +113,10 @@ export function headingAhead(point, route, reach = 45) {
 // navigation clearance used by the path finder cannot admit the curve.
 const rounded = new WeakSet();
 const sweepEnd = {x:0,y:0};
-function roundFloorRoute(start, route, nav) {
+function roundFloorRoute(start, route, nav, preserve) {
   if (rounded.has(route)) return;
   rounded.add(route);
-  if (route.length < 3) return;
+  if (preserve || route.length < 3) return;
   const vertices = [start];
   for (let i = 0; i < route.length; i++) {
     const a = vertices.at(-1), b = route[i], c = route[i + 1];
@@ -157,23 +158,31 @@ function roundFloorRoute(start, route, nav) {
     else {line(last,b);last=b;}
   }
   line(last,vertices.at(-1));
-  rounded.add(out);
+  // Even shallow vertices removed above can be essential at a wall.
+  let previous=start;
+  for(const p of out){if(!clear(previous,p))return;previous=p;}
   route.splice(0,route.length,...out);
 }
 
 function steerFloor(point,route,opts) {
   const {yaw,facing=yaw,speed,maxSpeed=150,dt,brakeAtEnd,nav}=opts;
-  roundFloorRoute(point,route,nav);
+  roundFloorRoute(point,route,nav,opts.preservePath);
   let first;
   for(let i=0;i<route.length;i++)if(Math.hypot(route[i].x-point.x,route[i].y-point.y)>1e-6){first=route[i];break;}
   if(!first)return {yaw,bodyYaw:facing,speed:0,distance:.001};
   let last=point, ahead=first, walked=0,remaining=0,hard=Infinity;
-  const initial=Math.atan2(first.x-point.x,point.y-first.y);
+  let previousAngle=NaN, bend=0;
   for(const p of route){
     const dx=p.x-last.x,dy=p.y-last.y,len=Math.hypot(dx,dy);
     if(len>1e-6){
       if(walked<16)ahead=p;
-      if(Math.abs(difference(Math.atan2(dx,-dy),initial))>1.1&&hard===Infinity)hard=walked;
+      const angle=Math.atan2(dx,-dy);
+      if(Number.isFinite(previousAngle)){
+        const change=Math.abs(difference(angle,previousAngle));
+        if(change>.65&&hard===Infinity)hard=walked;
+        if(walked<40)bend+=change;
+      }
+      previousAngle=angle;
       walked+=len;
     }
     remaining+=len;last=p;
@@ -184,12 +193,14 @@ function steerFloor(point,route,opts) {
   const turn=turnTo(yaw,facing,heading,dt);
   // Begin the weight transfer during the turn. A reversal still needs a
   // planted pivot, and a sharp unrounded corner retains its stopping limit.
-  const ready=turn.gap<1.65;
-  const pace=Math.max(80,150-65*Math.max(0,turn.gap-.3));
+  const ready=turn.gap<1.95;
+  // Brake ahead of curvature, including already-smoothed Life approaches.
+  const curveSpeed=150-65*Math.min(1,Math.max(0,(bend-.12)/.7));
+  const pace=Math.min(curveSpeed,Math.max(80,150-65*Math.max(0,turn.gap-.3)));
   const endLimit=brakeAtEnd&&remaining<=60?Math.sqrt(2*215*remaining):Infinity;
   const cornerLimit=Number.isFinite(hard)?Math.sqrt(1800*hard):Infinity;
   const nextSpeed=ready?Math.min(speed+950*dt,maxSpeed,pace,endLimit,cornerLimit):0;
-  let distance=nextSpeed*dt;
+  let distance=nextSpeed*dt*(opts.stride??1);
   // consumeRoute can cross a sample in one frame. Check the actual chord
   // too, since a thin rotated obstacle can lie between two clear legs.
   let left=distance,x=point.x,y=point.y,crossed=false;
