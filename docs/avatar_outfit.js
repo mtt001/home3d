@@ -289,7 +289,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const tail = Math.max(0, Math.min(1, (-.72 - y) / .1)) * (.062*Math.sin(a)**2 - .012);
         const back = Math.max(0,-Math.cos(a));
         const blade = Math.exp(-(((Math.abs(x)-.245)/.146)**2 + ((y-.47)/.28)**2));
-        const drape = .019*belly + .011*chest + .020*back*blade;
+        const drape = .019*belly + .011*chest + .043*back*blade;
         // Thoracic convexity above a recessed lumbar spine. Leave the hem
         // on the waistband and blend the upper back into the trapezius.
         const lumbar = Math.exp(-(((y+.17)/.36)**2));
