@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {makeDogRig} from './dog_rig.js';
 import {sofaSeats,beginVisit,visitPose} from './dog_sofa.js';
-const T=await import(pathToFileURL(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE).href);
+const modulePath=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE,skip=!modulePath&&'no Three.js';
+const T=modulePath&&await import(pathToFileURL(modulePath).href);
 const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
 const names=['front-near','front-far','rear-near','rear-far'];
 
@@ -37,7 +38,7 @@ function jumpDown(id,seat,hz,give){
   return out;
 }
 for(const hz of [30,60])for(const id of ['狗-1','狗-2'])for(const seat of ['客廳-1','客廳-2'])
-  test(`${id} lets the chest give on landing from ${seat} at ${hz} Hz, legs untouched`,()=>{
+  test(`${id} lets the chest give on landing from ${seat} at ${hz} Hz, legs untouched`,{skip},()=>{
     const plain=jumpDown(id,seat,hz,false),soft=jumpDown(id,seat,hz,true);
     assert.equal(plain.length,soft.length);
     let deepest=0,span=0,step=0,leg=0,last=0;
