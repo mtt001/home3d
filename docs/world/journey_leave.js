@@ -87,7 +87,7 @@ export function leaveBack(add,{brief,gear=false,inside,door,outside}){
   if(gear){
     // Hang both leads before handling the cap and pack.
     add('indoor-walk',[FOYER,RAIL_SPOT]);
-    act(add,'stow',RAIL_SPOT,2.4,'掛回牽繩和胸背',HOOKS);
+    act(add,'stow',RAIL_SPOT,.35,'掛回牽繩和胸背',HOOKS);
     if(!brief){
       add('indoor-walk',[RAIL_SPOT,KEY_SPOT],.4,'放鑰匙');
       act(add,'keysBack',KEY_SPOT,1.2,'放鑰匙',[KEY_AT[0],KEY_AT[2]]);

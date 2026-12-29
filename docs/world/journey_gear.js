@@ -9,7 +9,8 @@ export const GEAR_HOOKS={pack:[923,158,455],cap:[928,174,550]};
 function phase(segments,s,name){
   const act=segments[s.segment]?.gear;
   if(acts[act]===name){
-    const on=act.endsWith('On'),edge=name==='pack'?.20:.30,u=smooth((s.t-edge)/(1-2*edge));
+    const on=act.endsWith('On'),edge=name==='pack'?.20:.30;
+    const u=smooth((s.t-edge)/(1-2*edge));
     return {u:on?u:1-u,worn:on?s.t>=1-edge:s.t<=edge,act};
   }
   const on=segments.findIndex(v=>v.gear===name+'On'),off=segments.findIndex(v=>v.gear===name+'Off');
@@ -173,6 +174,29 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       let far=-Infinity;
       for(let i=0;i<pos.count;i++)far=Math.max(far,v.fromArray(item.base,3*i).applyQuaternion(item.restQ).x);
       item.restP.x=Math.min(item.restP.x,945.2-cx-far);
+      // Both shoulder loops lie over the peg while the pack hangs.
+      // Move the bearing arc of each loop, tapering into the hanging webbing.
+      const hook=at(GEAR_HOOKS.pack),inverse=item.restQ.clone().invert();
+      const ring=V(),offset=V();
+      for(const strap of item.source.geometry.userData.straps??[]){
+        if(strap.steps!==26)continue;
+        let nearest=Infinity,peak=0;
+        for(let step=0;step<=strap.steps;step++)for(let j=0;j<4;j++){
+          ring.fromArray(item.base,3*(strap.start+4*step+j)).applyQuaternion(item.restQ).add(item.restP);
+          const d=ring.distanceToSquared(hook);
+          if(d<nearest){nearest=d;peak=step;offset.copy(hook).sub(ring);}
+        }
+        if(nearest<=1)continue;
+        item.restOffsets??=new Float32Array(item.base.length);
+        offset.applyQuaternion(inverse);
+        for(let step=1;step<strap.steps;step++){
+          const weight=1-smooth(Math.abs(step-peak)/7);
+          for(let j=0;j<4;j++){
+            const i=strap.start+4*step+j;
+            v.copy(offset).multiplyScalar(weight).toArray(item.restOffsets,3*i);
+          }
+        }
+      }
     }
     if(name==='pack'){
       // Leave the bearing point to the hook. Grasp the adjacent part of
@@ -216,6 +240,10 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         }
         item.gripFaces.push([ix.getX(faceIndex),ix.getX(faceIndex+1),ix.getX(faceIndex+2)]);
       }
+    }
+    if(item.restOffsets)for(let i=0;i<pos.count;i++){
+      const j=3*i;
+      pos.setXYZ(i,item.base[j]+item.restOffsets[j],item.base[j+1]+item.restOffsets[j+1],item.base[j+2]+item.restOffsets[j+2]);
     }
     geo.deleteAttribute('skinIndex');geo.deleteAttribute('skinWeight');
     geo.computeVertexNormals();geo.computeBoundingSphere();
@@ -270,19 +298,28 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         // the same handle point. The tilt vanishes at both attachments.
         pivot.fromBufferAttribute(pos,item.index).applyQuaternion(item.q).add(item.p);
         rootInv.copy(rootQ).invert();
-        tilt.setFromAxisAngle(axisZ,28*Math.PI/180*Math.sin(Math.PI*u));
+        tilt.setFromAxisAngle(axisZ,14*Math.PI/180*Math.sin(Math.PI*u));
         spin.copy(rootQ).multiply(tilt).multiply(rootInv);
         item.q.premultiply(spin);
         local.fromBufferAttribute(pos,item.index).applyQuaternion(item.q);
         item.p.copy(pivot).sub(local);
         clearStraps(item,u);
       }
+      if(item.restOffsets)for(let i=0;i<pos.count;i++){
+        const j=3*i,w=1-u;
+        pos.setXYZ(i,pos.getX(i)+w*item.restOffsets[j],pos.getY(i)+w*item.restOffsets[j+1],pos.getZ(i)+w*item.restOffsets[j+2]);
+      }
       pos.needsUpdate=true;item.geo.computeBoundingSphere();item.resting=false;
     }else{
       item.p.copy(origin);item.q.copy(item.restQ);
       // Restore the resting shape after a transfer.
       if(!item.resting){
-        pos.array.set(item.base);pos.needsUpdate=true;
+        pos.array.set(item.base);
+        if(item.restOffsets)for(let i=0;i<pos.count;i++){
+          const j=3*i;
+          pos.setXYZ(i,item.base[j]+item.restOffsets[j],item.base[j+1]+item.restOffsets[j+1],item.base[j+2]+item.restOffsets[j+2]);
+        }
+        pos.needsUpdate=true;
         item.geo.computeBoundingSphere();item.resting=true;
       }
     }
