@@ -135,6 +135,11 @@ export function mountPortrait(T,root,source,perform){
       // Even the two corners of the scanned smile.
       transformed+=aSmile*expression*(1.-.05*clamp(position.x/.05,-1.,1.))+aBlink*shut;
       if(detail.w< -1.5) detail.y=mix(detail.y,.113,shut);
+      // At the nape the hair cap sinks into the skin, so it ends in a soft hairline and not in its cut edge.
+      if(detail.w<-.5&&detail.w>-1.5){
+        float sink=(1.-smoothstep(-.19,-.15,position.z))*(1.-smoothstep(-.115,-.065,position.y+.016*sin(position.x*61.)*sin(position.x*23.+1.)));
+        transformed.xz*=1.-.16*sink;
+      }
       if(capOn>.5){   // press the hair flat under the crown of the cap (ellipsoid and rim: avatar_outfit.js)
         vec3 q=(transformed-vec3(0.,.10,.045))/vec3(.4967,.575,.4773);
         float r=length(q),rim=1.36-.13*q.z/max(.001,length(q.xz));
@@ -149,11 +154,6 @@ export function mountPortrait(T,root,source,perform){
       .replace('#include <opaque_fragment>',lighting+'\n#include <opaque_fragment>');
     // Fill the small gaps between the back scalp caps, including behind the ears.
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      // The hair at the nape ends in short uneven tips over the skin, not in the straight edge of the cap.
-      if(detail.w<-.5&&detail.w>-1.5&&place.z<-.15){
-        float tip=atan(place.x,-place.z)*150.,one=floor(tip),lean=fract(sin(one*12.9898)*43758.5453);
-        if(place.y<-.105+.045*lean+.03*abs(fract(tip)-.5))discard;
-      }
       float backScalp=(1.-smoothstep(-.18,-.15,place.z))*
         smoothstep(-.09,-.06,place.y)*step(-.5,detail.w);
       outgoingLight=mix(outgoingLight,vec3(.0185,.0122,.0082)*exposure,backScalp);

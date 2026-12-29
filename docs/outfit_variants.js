@@ -355,11 +355,13 @@ export function makeWardrobe(root){
   return {
     get worn(){return worn;},
     workAtBlender(active){
-      if(active!==gathered)this.wear(worn,active);
+      if((active||worn==='apron')!==gathered)this.wear(worn,active);
     },
     /** Wear a key from LOOKS, or 'day' to restore the original figure. */
-    wear(kind,working=gathered){
+    wear(kind,working=gathered&&worn!=='apron'){
       if(!pick())return false;
+      // The strings of the apron gather the shirt as he ties it on, not later when he starts to work.
+      working||=kind==='apron';
       if(kind===worn&&working===gathered)return true;
       restore();
       if(apron)apron.visible=kind==='apron';
