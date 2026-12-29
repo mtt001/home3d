@@ -2,6 +2,14 @@
 const RAD=Math.PI/180;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const GLIDE_REACH=260,FACING=Math.cos(75*Math.PI/180);
+// Which way his face points while he teases the dogs: his head turns to the one he looks at, up to 60 degrees.
+export function faceYaw(x,z,yaw,to){
+  if(!to)return yaw;
+  const a=Math.atan2(to.x-x,z-to.z)-yaw;
+  return yaw+Math.max(-Math.PI/3,Math.min(Math.PI/3,Math.atan2(Math.sin(a),Math.cos(a))));
+}
+// 1: the lens looks him straight in the face; 0: a profile; -1: the back of his head.
+const showsFace=(eye,x,z,face)=>((eye.x-x)*Math.sin(face)-(eye.z-z)*Math.cos(face))/(Math.hypot(eye.x-x,eye.z-z)||1);
 const point=()=>({x:0,y:0,z:0});
 const copy=(a,b)=>{a.x=b.x;a.y=b.y;a.z=b.z;};
 const norm=(a)=>{const d=Math.hypot(a.x,a.y,a.z)||1;a.x/=d;a.y/=d;a.z/=d;};
@@ -173,33 +181,34 @@ export function createFetchCamera(){
       }
       return true;
     },
-    film(dt,frame,operator,pos,yaw,cx,cy,lens,shown,outEye,outAim,phase){
+    film(dt,frame,operator,pos,yaw,cx,cy,lens,shown,outEye,outAim,phase,look){
       baseFov??=lens.fov;
       const ok=camera.update(dt,frame,operator,pos,yaw,cx,cy,lens.position,shown,outEye,outAim,
-        Math.tan(baseFov*Math.PI/360)/lens.zoom,lens.aspect,phase);
+        Math.tan(baseFov*Math.PI/360)/lens.zoom,lens.aspect,phase,look);
       const fov=baseFov+extraFov;
       if(ok&&lens.fov!==fov){lens.fov=fov;lens.updateProjectionMatrix();}
       return ok;
     },
-    update(dt,frame,operator,pos,yaw,cx,cy,eye,shown,outputEye,outputAim,tan,aspect,phase){
+    update(dt,frame,operator,pos,yaw,cx,cy,eye,shown,outputEye,outputAim,tan,aspect,phase,look){
       if(!frame.dogs?.length)return false;
       retry-=Math.max(0,dt);
       refresh-=Math.max(0,dt);
       if(refresh<=0){operator.fetchSpace();refresh=.5;}
-      // The view was chosen while he walked up. He has turned to the dogs since:
-      // if the ball is now behind his back, choose once more, before the first squeeze.
+      // The view was chosen while he walked up. He has turned to the dogs since: if his face is now
+      // turned away, choose once more, before the first squeeze, and cut only to clearly more of it.
+      const dog=frame.dogs[0],face=faceYaw(pos.x,pos.z,yaw,look??{x:dog.x-cx,z:dog.y-cy});
       if(phase!=='tease')faced=false;
       else if(!faced){
         faced=true;
-        const ex=eye.x-pos.x,ez=eye.z-pos.z;
-        if(setup&&(ex*Math.sin(yaw)-ez*Math.cos(yaw))/(Math.hypot(ex,ez)||1)<FACING){
-          const next=operator.fetchShot({x:pos.x,z:pos.z,yaw,dogs:frame.dogs,eye:null,cx,cy,tan,aspect});
-          if(next)setup=next;
+        const seen=showsFace(eye,pos.x,pos.z,face);
+        if(setup&&seen<FACING){
+          const next=operator.fetchShot({x:pos.x,z:pos.z,yaw,face,dogs:frame.dogs,eye:null,cx,cy,tan,aspect});
+          if(next&&showsFace(next.eye,pos.x,pos.z,face)>seen+.4)setup=next;
         }
       }
       if(!setup||(setup===fallback&&retry<=0)){
         operator.fetchSpace();
-        setup=operator.fetchShot({x:pos.x,z:pos.z,yaw,dogs:frame.dogs,eye,cx,cy,tan,aspect})||
+        setup=operator.fetchShot({x:pos.x,z:pos.z,yaw,face,dogs:frame.dogs,eye,cx,cy,tan,aspect})||
           (setup===fallback?fallback:null)||fallbackShot(operator,pos,yaw,cx,cy,eye);
         retry=.5;
       }
