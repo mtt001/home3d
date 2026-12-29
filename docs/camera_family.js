@@ -56,6 +56,11 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     let close=Infinity;
     for(let n=0;n<present.length;n++){
       const d=present[n],q=later[n]??d;
+      // He will turn to the dog he strokes, wherever he looks now and also when she stands there already.
+      if(scene.low&&d.pet){
+        const dx=(d.going?d.tx:d.x)-scene.head.x,dz=(d.going?d.tz:d.z)-scene.head.z,far=Math.hypot(dx,dz)||1;
+        close=0;ahead.x=dx/far;ahead.z=dz/far;turned=ahead;
+      }
       if(!d.going||q===d){coming.push(d);continue;}
       q.x=d.tx;q.y=d.y;q.z=d.tz;coming.push(q);
       const dx=q.x-scene.head.x,dz=q.z-scene.head.z,far=Math.hypot(dx,dz);

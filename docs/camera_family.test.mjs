@@ -216,3 +216,11 @@ test('while he strokes a dog the lens is lower than when he stands with them',()
   run(high,{...now,urgent:true},3);run(low,{...now,urgent:true,low:true},3);
   assert.ok(low.on&&high.on);assert.ok(low.shot.eye.y<=130&&low.shot.eye.y<high.shot.eye.y,`${low.shot.eye.y} ${high.shot.eye.y}`);
 });
+test('the petting view is planned round the dog he pets, not round where he still looks',()=>{
+  // He looks towards +z; she already stands before his feet on the other side, the other dog waits apart.
+  const view=open(), now={...scene([{x:0,y:36,z:-60,pet:true},{x:90,y:36,z:-90}]),fx:0,fz:1,urgent:true,greets:true,low:true};
+  run(view,now,3);
+  assert.ok(view.on);
+  const x=view.shot.eye.x-now.head.x,z=view.shot.eye.z-now.head.z,front=-z/Math.hypot(x,z);
+  assert.ok(front>-.2&&front<.8,`from the side, not over her back or his: ${front.toFixed(2)}`);
+});

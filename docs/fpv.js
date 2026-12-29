@@ -394,7 +394,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     for(let i=0;i<Math.min(dogs.length,dogMarks.length);i++){
       const d=dogs[i], m=dogMarks[i];
       m.x=d.x-cx;m.y=d.elevation||0;m.z=d.y-cy;m.heading=d.heading??d.angle??0;
-      m.going=!!d.bound;if(m.going){m.tx=d.bound.x-cx;m.tz=d.bound.y-cy;}
+      m.pet=!!stroking&&d.id===stroking;m.going=!!d.bound;if(m.going){m.tx=d.bound.x-cx;m.tz=d.bound.y-cy;}
       seenDogs.push(m);
     }
     return seenDogs;
@@ -523,7 +523,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
     boxes:()=>lensGuard.boxes(),ownerBlocks:(e,p,h)=>lifeCam?.ownerBlocks(e,p,h)??false
   });
-  let calling=false, stroking=false, familyScene='', sinceLeap=9;   // s since any camera last jumped
+  let calling=false, stroking=null, familyScene='', sinceLeap=9;   // s since any camera last jumped
   const choiceView=createChoiceView({
     clear(x,z,dx,dz){familyPoint.x=x+cx;familyPoint.y=z+cy;return OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1;},
     inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
@@ -1650,7 +1650,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const nearSeat=seatWay<450&&roomAt(seatAt.x,seatAt.y).replace('餐廳','客廳')===roomAt(point.x,point.y).replace('餐廳','客廳');
       familyNow.seat=nearSeat&&seatWay>25?familySeat:null;
       if(familyNow.seat){familySeat.x=seatAt.x-cx;familySeat.z=seatAt.y-cy;familySeat.fx=Math.sin(life.boundYaw);familySeat.fz=-Math.cos(life.boundYaw);}
-      familyNow.low=stroking;
+      familyNow.low=!!stroking;
       // A hand laid on a running shared view turns round it; it does not call up the next camera below.
       // A scene that brings its own view (the bath, the welcome) keeps it.
       const sharedTake=picked==='auto'&&smartCamera&&(!steering&&!hold||family.on&&!!familyScene)&&(nearSeat||!walking&&!route.length)&&
@@ -1956,7 +1956,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         }
       }
     },
-    setCalling(on,stroke=false){calling=on;stroking=on&&stroke;},
+    setCalling(on,stroke=null){calling=on;stroking=on?stroke:null;},   // `stroke`: the id of the dog he pets
     setPlayActor(actor){
       if(!actor&&playActor?.gesture?.smoothArms){returningArms=playActor.gesture;armReturn=.5;}
       if(actor){returningArms=null;armReturn=0;}

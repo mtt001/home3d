@@ -673,6 +673,7 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tre
       const mark=marks[i];
       mark.x=d.x+12*Math.cos(d.heading);mark.y=d.y+29;mark.z=d.z+12*Math.sin(d.heading);
       // Its head at the end of its way, turned to him.
+      mark.pet=!!d.pet;
       mark.going=!!d.going&&room(d.tx,d.tz)===here;
       if(mark.going){
         const far=Math.hypot(head.x-d.tx,head.z-d.tz)||1;
