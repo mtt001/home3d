@@ -2011,8 +2011,12 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let riseReady=false, riseHeld=false;
   const exchangePoint=new THREE.Vector3(),exchangePalm=new THREE.Vector3(),exchangeContact=new THREE.Vector3(0,.18,0);
   const exchangeHand=new THREE.Quaternion(),exchangeTurn=new THREE.Quaternion();
-  const exchangeFlat=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-Math.PI/2);
-  const exchangeReach={hand:exchangeHand,contact:exchangeContact,localSolve:true};
+  const EXCHANGE_FRONT=30,EXCHANGE_HEIGHT=96,exchangeGoal=new THREE.Quaternion();   // cm
+  // Palm bone: +Y to the knuckles, -Z the palm face. Knuckles forward and a little inward, palms towards each other.
+  const exchangeFist=[-1,1].map(q=>{const y=new THREE.Vector3(-.45*q,-.12,-.88).normalize(),z=new THREE.Vector3(q,.35,0);
+    z.addScaledVector(y,-z.dot(y)).normalize();
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y,z),y,z));});
+  const exchangeReach={hand:exchangeHand,contact:exchangeContact,localSolve:true,bend:new THREE.Vector3(),bendWeight:0};
   let seatFeetReady=false,seatFeetContinuing=false,seatFeetRestore=false;
   const footGoal=new THREE.Vector3(),footQ=new THREE.Quaternion(),footParent=new THREE.Quaternion();
   const seatRoot=new THREE.Vector3();
@@ -3198,18 +3202,21 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     if(exchange){
       exchange.free=bothLeads&&!inRain&&!life&&!play&&!exercise&&!seated&&!crouched&&!greet&&
         leadCarry.k[0]<.01&&leadCarry.k[1]<.01;
-      if(exchange.free&&exchange.blend<1&&playPose?.arms){
-        const t=exchange.blend;
-        const k=smoothStep(clampNumber(t/.42,0,1))*(1-smoothStep(clampNumber((t-.58)/.42,0,1)));
+      // Fists come together in front of the belt, elbows down by the ribs. An
+      // exchange that is broken off lets the hands swing back, never jump.
+      const t=exchange.blend,want=exchange.free&&t<1?smoothStep(clampNumber(t/.4,0,1))*(1-smoothStep(clampNumber((t-.6)/.4,0,1))):0;
+      const k=exchange.k=(exchange.k||0)+clampNumber(want-(exchange.k||0),-6*smoothDt,6*smoothDt);
+      if(k>0&&playPose?.arms){
+        root.getWorldQuaternion(exchangeTurn);
         for(let i=0;i<2;i++){
           const side=i?'R':'L',palm=playPose.arms.sides[side].palm;
           if(!palm)continue;
           palm.localToWorld(exchangePalm.copy(exchangeContact));
           palm.getWorldQuaternion(exchangeHand);
-          root.getWorldQuaternion(exchangeTurn).multiply(exchangeFlat);
-          exchangeHand.slerp(exchangeTurn,k);
-          exchangePoint.set(i?1.5:-1.5,92,-18).applyMatrix4(root.matrixWorld);
+          exchangeHand.slerp(exchangeGoal.multiplyQuaternions(exchangeTurn,exchangeFist[i]),k);
+          exchangePoint.set(i?4:-4,EXCHANGE_HEIGHT,-EXCHANGE_FRONT).applyMatrix4(root.matrixWorld);
           exchangePalm.lerp(exchangePoint,k);
+          exchangeReach.bend.set(i?.3:-.3,-1,.35).applyQuaternion(exchangeTurn);exchangeReach.bendWeight=k;
           playPose.arms.reachTo(exchangePalm,side,exchangeReach);
         }
       }

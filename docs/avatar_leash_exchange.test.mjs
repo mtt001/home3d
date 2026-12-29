@@ -24,11 +24,14 @@ test('the drawn palms meet before the leads change hands', {skip},async()=>{
       const a=mesh.geometry.attributes.position,c=new T.Vector3(),v=new T.Vector3();
       for(let j=0;j<6;j++)c.add(v.fromBufferAttribute(a,j));
       c.divideScalar(6);
-      assert.ok(Math.min(c.distanceTo(p[0]),c.distanceTo(p[1]))<2,'rope stays at a palm');
+      // passed from fist to fist: on the line between the palms, and that line is short by then
+      const line=new T.Line3(p[0],p[1]),q=line.closestPointToPoint(c,true,new T.Vector3());
+      const loose=Math.min(c.distanceTo(p[0]),c.distanceTo(p[1]));
+      assert.ok(loose<2||c.distanceTo(q)<1&&line.distance()<10,'rope '+loose.toFixed(1)+' cm from a palm');
     }
   }
   assert.ok(transferred,'assignment changed');
-  assert.ok(near<4,'palms at transfer: '+near.toFixed(2)+' cm');
+  assert.ok(near>6&&near<10,'palms at transfer: '+near.toFixed(2)+' cm');
 });
 
 test('a held prop postpones the exchange', {skip},async()=>{
@@ -49,4 +52,24 @@ test('a held prop postpones the exchange', {skip},async()=>{
   for(let i=0;i<90;i++)sides.step(hands,tips,0,1/60);
   assert.equal(sides.motion.crossed,1);
   assert.equal(sides.motion.blend,1);
+});
+
+test('an exchange that is broken off lets the hands swing back, elbows by the ribs', {skip},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {avatar,bone,THREE:T}=await load(),scene=avatar.root.parent,ropes=createWorldLeashes({THREE:T,scene});
+  const names=['palml','palmr'],p=names.map(()=>new T.Vector3()),last=names.map(()=>null),e=new T.Vector3(),tips=[new T.Vector3(-40,40,-80),new T.Vector3(40,40,-80)];
+  let most=0,wide=0,stopped=-1;
+  for(let f=0;f<320;f++){
+    const m=scene.userData.leashExchange;
+    if(stopped<0&&m.blend>.45&&m.blend<.55)stopped=f;
+    avatar.update({x:0,z:0,yaw:0,visible:true,walking:true,walkDistance:4000+f*2,dt:1/60,holdLeash:[1,stopped<0?1:Math.min(1,Math.max(0,Math.abs(f-stopped-30)/30))]});
+    avatar.root.updateMatrixWorld(true);
+    names.forEach((n,i)=>{bone(n).localToWorld(p[i].set(0,.18,0));if(last[i]&&f>30)most=Math.max(most,p[i].distanceTo(last[i]));last[i]=p[i].clone();
+      if(m.k>.95){bone(i?'lowerarmr':'lowerarml').getWorldPosition(e);wide=Math.max(wide,Math.abs(e.x));}});
+    if(f>=20){const x=Math.min(40,-40+(f-20)*2);tips[0].x=x;tips[1].x=-x;}
+    ropes.update({hands:p,tips,yaw:0,dt:1/60});
+  }
+  assert.ok(stopped>0,'the exchange was under way');
+  assert.ok(most<8,'a hand moves '+most.toFixed(1)+' cm in one frame');
+  assert.ok(wide<32,'elbow '+wide.toFixed(1)+' cm from the middle');
 });
