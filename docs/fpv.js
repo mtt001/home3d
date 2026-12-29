@@ -1649,8 +1649,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(viewSteered&&!(steering||hold)&&quiet.seconds<.5&&!sharedTake)family.reset();
       else if(!viewSteered&&(steering||hold))family.keep(camera.position,shownAim);
       viewSteered=steering||hold;
+      familyNow.settled=sinceLeap>2.5&&quiet.seconds>4;
+      const wasHeld=family.on&&(steering||hold);
       if(!sharedTake)family.tick(Math.min(.1,Math.max(0,dt)),familyNow,{allowed:free,held:steering||hold,
         moving:walking||!!route.length||!!length||!!turn||!!life.pose&&life.pose.weight<.99});
+      if(wasHeld&&!family.on&&!reducedMotion.matches)softCut();
       if(!sharedTake&&family.on){
         const held=steering||hold?OrbitGeometry.orbitShot?.(family.shot,orbit.state,familyClip)??family.shot:family.shot;
         lensEye.copy(held.eye);lensAim.copy(held.aim);
@@ -1691,7 +1694,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(fetchFrame&&picked==='auto'&&smartCamera&&(filmingFetch||!steering&&!hold)&&!petView&&!filming&&operator){
         // ⟲: the lens goes back to the take from where the hand left it.
         if(fetchHeld&&!steering&&!hold){fetchHeld=false;fetchCamera.resume();}
-        filmingFetch=fetchCamera.film(dt,fetchFrame,operator,avatarPosition,bodyYaw,cx,cy,camera,shownAim,lensEye,lensAim);
+        filmingFetch=fetchCamera.film(dt,fetchFrame,operator,avatarPosition,bodyYaw,cx,cy,camera,shownAim,lensEye,lensAim,playActor?.gesture?.phase);
         if(filmingFetch&&(steering||hold)){
           fetchHeld=true;
           const turn=OrbitGeometry.orbitShot, held=turn&&fetchCamera.hold(operator,{eye:lensEye,aim:lensAim},orbit.state,turn,avatarPosition,Math.min(.1,Math.max(0,dt)));

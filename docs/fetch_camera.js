@@ -1,7 +1,7 @@
 // A fetch is one take. Scene coordinates are centimetres, with Y up.
 const RAD=Math.PI/180;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const GLIDE_REACH=260;
+const GLIDE_REACH=260,FACING=Math.cos(75*Math.PI/180);
 const point=()=>({x:0,y:0,z:0});
 const copy=(a,b)=>{a.x=b.x;a.y=b.y;a.z=b.z;};
 const norm=(a)=>{const d=Math.hypot(a.x,a.y,a.z)||1;a.x/=d;a.y/=d;a.z/=d;};
@@ -24,7 +24,7 @@ export function createFetchCamera(){
     const depth=dot(p,back);
     distance=Math.max(distance,depth+(Math.abs(dot(p,right))+rx)/tx,depth+(Math.abs(dot(p,up))+ry)/ty);
   }
-  let placed=null,active=false,turnSpeed=0,seen=0,setup=null,retry=0,refresh=0,extraFov=0,baseFov=null,taken=false;
+  let placed=null,active=false,turnSpeed=0,seen=0,setup=null,retry=0,refresh=0,extraFov=0,baseFov=null,taken=false,faced=false;
   const fallback={eye:point(),aim:point()};
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   function fallbackShot(op,pos,yaw,cx,cy,eye){
@@ -173,19 +173,30 @@ export function createFetchCamera(){
       }
       return true;
     },
-    film(dt,frame,operator,pos,yaw,cx,cy,lens,shown,outEye,outAim){
+    film(dt,frame,operator,pos,yaw,cx,cy,lens,shown,outEye,outAim,phase){
       baseFov??=lens.fov;
       const ok=camera.update(dt,frame,operator,pos,yaw,cx,cy,lens.position,shown,outEye,outAim,
-        Math.tan(baseFov*Math.PI/360)/lens.zoom,lens.aspect);
+        Math.tan(baseFov*Math.PI/360)/lens.zoom,lens.aspect,phase);
       const fov=baseFov+extraFov;
       if(ok&&lens.fov!==fov){lens.fov=fov;lens.updateProjectionMatrix();}
       return ok;
     },
-    update(dt,frame,operator,pos,yaw,cx,cy,eye,shown,outputEye,outputAim,tan,aspect){
+    update(dt,frame,operator,pos,yaw,cx,cy,eye,shown,outputEye,outputAim,tan,aspect,phase){
       if(!frame.dogs?.length)return false;
       retry-=Math.max(0,dt);
       refresh-=Math.max(0,dt);
       if(refresh<=0){operator.fetchSpace();refresh=.5;}
+      // The view was chosen while he walked up. He has turned to the dogs since:
+      // if the ball is now behind his back, choose once more, before the first squeeze.
+      if(phase!=='tease')faced=false;
+      else if(!faced){
+        faced=true;
+        const ex=eye.x-pos.x,ez=eye.z-pos.z;
+        if(setup&&(ex*Math.sin(yaw)-ez*Math.cos(yaw))/(Math.hypot(ex,ez)||1)<FACING){
+          const next=operator.fetchShot({x:pos.x,z:pos.z,yaw,dogs:frame.dogs,eye:null,cx,cy,tan,aspect});
+          if(next)setup=next;
+        }
+      }
       if(!setup||(setup===fallback&&retry<=0)){
         operator.fetchSpace();
         setup=operator.fetchShot({x:pos.x,z:pos.z,yaw,dogs:frame.dogs,eye,cx,cy,tan,aspect})||
@@ -221,7 +232,7 @@ export function createFetchCamera(){
       // dog's position a short way ahead so the 120 cm/s dolly can keep up.
       l=lo=Infinity;r=hi=-Infinity;
       ox=owner.x;oz=owner.z;
-      bounds(ox,172,oz,10,12);bounds(ox+Math.sin(owner.yaw)*25,120,oz-Math.cos(owner.yaw)*25,10,12);
+      bounds(ox,180,oz,10,12);bounds(ox+Math.sin(owner.yaw)*25,120,oz-Math.cos(owner.yaw)*25,10,12);
       for(let i=0;i<Math.min(2,dogs.length);i++){
         const d=dogs[i],z=d.y-owner.cy,x=d.x-owner.cx,y=(d.elevation||0)+20;
         if(seen>0){speed[i].x=clamp((x-prior[i].x)/dt,-250,250);speed[i].z=clamp((z-prior[i].z)/dt,-250,250);}
@@ -237,16 +248,16 @@ export function createFetchCamera(){
       // Solve the perspective inequalities for distance along the fixed side.
       tx=Math.max(.1,tan*aspect*.80);ty=Math.max(.1,tan*.80);
       distance=170;
-      fit(ox,172,oz,10,12);
+      fit(ox,180,oz,10,12);
       fit(ox+Math.sin(owner.yaw)*25,120,oz-Math.cos(owner.yaw)*25,10,12);
       for(let i=0;i<Math.min(2,dogs.length);i++){
         const d=dogs[i],x=d.x-owner.cx,z=d.y-owner.cy,y=(d.elevation||0)+20;
         fit(x,y,z,34,24);fit(x+speed[i].x*.45,y,z+speed[i].z*.45,34,24);
       }
-      // Reserve the bottom 14% for the menu. The head retains 6% above it.
-      aim.x-=up.x*distance*ty*.08/.80;
-      aim.y-=up.y*distance*ty*.08/.80;
-      aim.z-=up.z*distance*ty*.08/.80;
+      // Reserve the bottom 14% for the menu and leave air above the hair.
+      aim.x+=up.x*distance*ty*.05/.80;
+      aim.y+=up.y*distance*ty*.05/.80;
+      aim.z+=up.z*distance*ty*.05/.80;
       add(goal,aim,back,distance);
       // A cut lands where the dolly would settle, with everyone in the picture.
       if(fresh&&space.fetchClear(goal.x,goal.y,goal.z)){copy(eye,goal);sub(dir,aim,eye);norm(dir);}

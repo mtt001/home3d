@@ -76,3 +76,17 @@ for(const selected of ['', '狗-1','狗-2'])for(const yaw of [-Math.PI/2,-Math.P
     assert.ok(maxStep<=4.00001&&maxTurn<=1.50001&&!missHead&&!missDog,JSON.stringify(metrics));
   });
 }
+
+test('once he has turned his back for the squeeze, the view is chosen again, once',()=>{
+  const film=createFetchCamera(),front={eye:{x:0,y:110,z:-250},aim:{x:0,y:80,z:0}},other={eye:{x:0,y:110,z:250},aim:{x:0,y:80,z:0}};
+  let asked=0;
+  const op={fetchSpace(){},fetchClear:()=>true,fetchVisible:()=>true,fetchShot:n=>{asked++;return Math.cos(n.yaw)>0?front:other;}};
+  const eye={x:0,y:110,z:-250},aim={x:0,y:80,z:0},dogs=[{x:40,y:-60},{x:-40,y:-60}];
+  const step=(yaw,phase)=>film.update(1/60,{dogs},op,{x:0,z:0},yaw,0,0,eye,aim,eye,aim,.45,1.33,phase);
+  for(let i=0;i<60;i++)step(0,'call');
+  assert.equal(asked,1);
+  for(let i=0;i<60;i++)step(Math.PI,'tease');
+  assert.equal(asked,2);assert.ok(eye.z>0,'the lens stands before him');
+  for(let i=0;i<60;i++)step(Math.PI,'ready');
+  assert.equal(asked,2);
+});
