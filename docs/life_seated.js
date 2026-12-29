@@ -252,8 +252,8 @@ export function createSeated(T,root){
       }
       seatedPose(life.id,t,out);
       if(life.id==='tv'||life.id==='music'){
-        // With the remote in his hand he does not fold them.
-        out.restChoice=life.id==='tv'?tvSittings%2?1:3:1+(musicSittings-1)%3;
+        // Folded hands cross in the air on this lap; each hand has its own thigh.
+        out.restChoice=(life.id==='tv'?tvSittings:musicSittings)%2?1:3;
         seatedRest(t,out.rests,out.restChoice);
       }
       // A dog on his lap needs level thighs: he sits square while she is there.

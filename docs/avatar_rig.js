@@ -2346,7 +2346,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
   const drawnAnkles=[new THREE.Vector3(),new THREE.Vector3()];
   const ankleNow=new THREE.Vector3();
-  let lastSupport=-1;
+  let lastSupport=-1, floorLeft=0;   // cm the walk's grounding still holds him up or down after it ends
   let drawnValid=false;
   let floorCorrection=0;
   const routeHeadQ=new THREE.Quaternion(),routeParentQ=new THREE.Quaternion(),routeTurnQ=new THREE.Quaternion();
@@ -2421,15 +2421,15 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     seatHeight = seatMemo * sitE;
     const seatY=seatHeight;
     root.position.y=seatY;
-    let lookAhead=0, plantedTurn=false;
+    let lookAhead=0, plantedTurn=false, broughtIn=false;
     if(Number.isFinite(yaw)){
-      if(stepFacing||turnIn)stepped=true;
+      if(stepFacing||turnIn||walking&&floorWalk&&!stairAt)stepped=true;   // also straight from a walk into the next job
       if(facing===null||!root.visible||!visible||snapFacing||snap)facing=-yaw;
       // An arm coming down after a broken-off throw does not hold his feet: he turns to the next job as usual.
       else if(play&&!play.ballReturning&&!stepFacing){
         // His feet may still be stepping round when the next job starts: bring the rest of the turn in, never at once.
         const rest=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing)),most=6*smoothDt*Math.max(1,playback||1);
-        if(stepped&&Math.abs(rest)>most&&displacement<20)facing+=Math.sign(rest)*most;
+        if(stepped&&Math.abs(rest)>most&&displacement<20){facing+=Math.sign(rest)*most;broughtIn=true;}
         else{facing=-yaw;stepped=false;}
       }
       const delta=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing));
@@ -2438,7 +2438,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       plantedTurn = onFeet;
       if (onFeet && Math.abs(delta) > .17) turnAge = 0;
       const turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1), automatic, indoorWalk && !automatic) ?? delta * (1 - Math.exp(-smoothDt * 9));
-      facing += turned;
+      if(!broughtIn)facing += turned;
       // Walking towards a corner, the head goes round it before the body does.
       const next = walking && Number.isFinite(ahead) ? Math.atan2(Math.sin(-ahead-facing),Math.cos(-ahead-facing)) : 0;
       lookAhead=clampNumber(Math.abs(next)>Math.abs(delta) ? next : delta,-.62,.62);
@@ -3147,6 +3147,8 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     const floorSupport=floorWalk&&!stairAt&&!exercise&&!play&&!seated&&!crouched&&!leashes&&!(life?.weight>0);
     if(stepFacing||shortContact)soleHeight([footBone('left'),footBone('right')]);
     if(!floorSupport){
+      floorLeft=play&&!seated&&!stairAt&&wasVisible&&displacement<90?floorLeft*Math.exp(-smoothDt*Math.max(1,playback||1)/.06):0;
+      if(Math.abs(floorLeft)>.02){floorCorrection=floorLeft;normalized.position.y+=floorLeft;root.updateMatrixWorld(true);}
       lastSupport=-1;
       drawnValid=false;
       lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
@@ -3208,7 +3210,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       const heights=soleHeight(supportFeet);
       if(heights){
         floorCorrection=-Math.min(heights[0],heights[1]);
-        normalized.position.y+=floorCorrection;
+        normalized.position.y+=floorCorrection;floorLeft=floorCorrection;
         root.updateMatrixWorld(true);
         // Transfer weight through the trailing toe as the next heel lands.
         // Only close the small clearance left by rolling the sole, never
@@ -3302,7 +3304,16 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       if(!looking&&Math.abs(wrappedYaw(shown-lastHead))+Math.abs(wrappedYaw(chest-lastChest))<.001)
         lastHead=lastChest=NaN;
     }else if((play||seated)&&Number.isFinite(lastHead)&&routeHead?.parent&&!exercise&&!stairAt&&!leashes&&displacement<30){
-      // He arrives and something else takes over: his head comes round to it, it does not snap there.
+      // He arrives and something else takes over: his chest and head come round to it, they do not snap there.
+      if(play&&Number.isFinite(lastChest)&&parts?.torso&&parts.armL&&parts.armR){
+        const a=parts.armL.matrixWorld.elements,b=parts.armR.matrixWorld.elements,chest=Math.atan2(b[14]-a[14],b[12]-a[12]);
+        lastChest=followYaw(chest,chest,lastChest,6,smoothDt);
+        lastChest=chest+clampNumber(wrappedYaw(lastChest-chest),-.6,.6);
+        const off=wrappedYaw(chest-lastChest);
+        routeChestRest.copy(parts.torso.quaternion);routeChestChanged=parts.torso;
+        routeYawOffset(parts.torso,off);
+        if(Math.abs(off)<.001)lastChest=NaN;
+      }else lastChest=NaN;
       routeHeadRest.copy(routeHead.quaternion);routeHeadChanged=routeHead;
       routeHead.getWorldQuaternion(routeHeadQ);
       routeDir.set(0,0,1).applyQuaternion(routeHeadQ);
@@ -3311,8 +3322,8 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       lastHead=shown+clampNumber(wrappedYaw(lastHead-shown),-1.2,1.2);
       const left=wrappedYaw(shown-lastHead);
       routeYawOffset(routeHead,left);
-      lastChest=NaN;routeLead=0;
-      if(Math.abs(left)<.001)lastHead=NaN;
+      routeLead=0;
+      if(Math.abs(left)<.001&&!Number.isFinite(lastChest))lastHead=NaN;
     }else{lastHead=lastChest=NaN;routeLead=0;}
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
