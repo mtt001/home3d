@@ -149,9 +149,8 @@ export function mountPortrait(T,root,source,perform){
       .replace('#include <opaque_fragment>',lighting+'\n#include <opaque_fragment>');
     // Fill the small gaps between the back scalp caps, including behind the ears.
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      float backScalp=max(1.-smoothstep(.035,.05,place.z),
-        smoothstep(.15,.17,place.y)*(1.-smoothstep(.11,.13,place.z)));
-      backScalp*=smoothstep(-.12,-.09,place.y)*step(-.5,detail.w);
+      float backScalp=(1.-smoothstep(-.18,-.15,place.z))*
+        smoothstep(-.09,-.06,place.y)*step(-.5,detail.w);
       outgoingLight=mix(outgoingLight,vec3(.0185,.0122,.0082)*exposure,backScalp);
       #include <opaque_fragment>`);
     const key='outgoingLight=whiten(hairLight(outgoingLight),soft);';

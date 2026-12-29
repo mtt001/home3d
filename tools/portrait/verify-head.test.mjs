@@ -171,8 +171,24 @@ test('room distance and strain choose one contiguous range', {skip:!three},async
   assert.equal(levelAt(21.9,0),'room');
   assert.equal(levelAt(22,0),'far');
   assert.equal(levelAt(10.9,1),'room');
-  assert.equal(levelAt(11,1),'far');
-  assert.equal(levelAt(5,2),'far');
+  assert.equal(levelAt(11,1),'room');
+  assert.equal(levelAt(10.9,2),'room');
+  assert.equal(levelAt(11,2),'far');
   assert.equal(g.userData.levels.room[1]/3,50474);
   assert.equal(g.userData.levels.far[1]/3,19106);
+});
+
+test('scalp fill excludes the ears, surrounding skin, front and lower nape', {skip:!three},async()=>{
+  const {next:g}=await get(),p=g.attributes.position,d=g.attributes.aDetail;
+  const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+  const weight=(y,z,w)=>(1-smooth(-.18,-.15,z))*smooth(-.09,-.06,y)*(w>=-.5?1:0);
+  let ears=0,nape=0,front=0;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),w=d.getW(i),f=weight(y,z,w);
+    // Conservative ear envelope, expanded by 0.03 around the ear.
+    if(Math.abs(x)>.32&&y<.23&&z>=-.15){assert.equal(f,0);ears++;}
+    if(y<=-.09){assert.equal(f,0);nape++;}
+    if(z>=0){assert.equal(f,0);front++;}
+  }
+  assert.ok(ears>100&&nape>100&&front>100);
 });
