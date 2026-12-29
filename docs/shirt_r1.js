@@ -110,13 +110,49 @@ export function clothSlopes(u,v){
     +(at(ix,iy+1,k)*(1-fx)+at(ix+1,iy+1,k)*fx)*fy);
 }
 
+// Reuse the closest point on the undraped yoke for both corners of
+// each padded strap. Keep the original air gap and padding thickness.
+function fitStraps(T,g,shirt,pack,rest){
+  const q=pack.attributes.position,p=g.attributes.position,idx=g.index.array;
+  const at=i=>new T.Vector3().fromArray(rest,3*(i-shirt.vertexStart));
+  const faces=[];
+  for(let k=shirt.indexStart;k<shirt.indexStart+shirt.indexCount;k+=3){
+    const a=at(idx[k]),b=at(idx[k+1]),c=at(idx[k+2]);
+    if(Math.max(a.y,b.y,c.y)<.08)continue;
+    const tri=new T.Triangle(a,b,c);
+    if(tri.getArea()>1e-7)faces.push({tri,k});
+  }
+  const x=new T.Vector3(),hit=x.clone(),uv=x.clone(),delta=x.clone();
+  for(const {start,steps} of pack.userData.straps)for(let r=0;r<=steps;r++)for(let j=0;j<2;j++){
+    const i=start+4*r+j;
+    x.fromBufferAttribute(q,i);
+    if(x.y<.1)continue;
+    let best=Infinity,k;
+    for(const face of faces){
+      const d=face.tri.closestPointToPoint(x,hit).distanceToSquared(x);
+      if(d<best){best=d;k=face.k;face.tri.getBarycoord(hit,uv);}
+    }
+    delta.set(0,0,0);
+    for(let h=0;h<3;h++){
+      const v=idx[k+h];
+      delta.addScaledVector(hit.fromBufferAttribute(p,v).sub(at(v)),uv.getComponent(h));
+    }
+    for(const v of [i,i+3-2*j]){
+      hit.fromBufferAttribute(q,v).add(delta);
+      q.setXYZ(v,hit.x,hit.y,hit.z);
+    }
+  }
+}
+
 export function finishGreenShirt(THREE,geometry,parts,pack) {
   const p=geometry.attributes.position,n=geometry.attributes.normal,c=geometry.attributes.color;
   const shirt=parts.find(p=>p.name==='outfit-smooth-shirt-torso');
   if(!shirt)return;
   fitShirtOutline(THREE,geometry,shirt,pack);
+  const rest=pack&&p.array.slice(3*shirt.vertexStart,3*(shirt.vertexStart+shirt.vertexCount));
   drape(THREE,geometry,parts);
   fitNeckline(THREE,geometry,parts);
+  if(pack)fitStraps(THREE,geometry,shirt,pack,rest);
   pinFront(THREE,geometry,parts,shirt);
   const green=new THREE.Color(0x81988f);
   const normal=new THREE.Vector3(),tangent=new THREE.Vector3(),up=new THREE.Vector3();

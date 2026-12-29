@@ -217,18 +217,23 @@ export function makeWardrobe(root){
   }
   // The T-shirt's opening, meridian by meridian from the front round his left: a crew neck sits lower at the throat.
   function opening(part){
-    const s=open(part),turns=25,rings=part.vertexCount/turns,sides=part.doubleSided?2:1,p=s.data.position,a=touch(s,'position'),edge=[];
+    const s=open(part),turns=25,rings=part.vertexCount/turns,sides=part.doubleSided?2:1,a=touch(s,'position'),edge=[];
     for(let m=0;m<turns;m++){
-      const front=Math.max(0,Math.cos(m*Math.PI/12))**2;
-      for(const [back,drop] of [[3,.030],[2,.058],[1,.10]]){
-        for(let side=0;side<sides;side++){
-          const i=side*part.vertexCount+m*rings+rings-back;
-          a[3*(s.from+i)+1]=p[3*i+1]-drop*(back===1?1:front);
+      // A pullover has a continuous round opening, independent of the
+      // open shirt's two low front points. Join it to the same shoulder.
+      const angle=m*Math.PI/12,x=Math.sin(angle),z=Math.cos(angle);
+      const level=.89-.05*Math.max(0,z)**2+.047*Math.max(0,-z)**2;
+      for(let side=0;side<sides;side++){
+        const end=side*part.vertexCount+(m+1)*rings;
+        for(const [back,r,y] of [[3,.278,level-.054],[2,.224,level],[1,0,level-.086]]){
+          const k=3*(s.from+end-back);
+          a[k]=r*x;a[k+1]=y;a[k+2]=.03+r*z;
         }
       }
       const i=3*(s.from+m*rings+rings-2);
       edge.push([a[i],a[i+1],a[i+2]]);
     }
+    smooth(s,0,s.count);
     return edge;
   }
   // The band round the neck becomes a ribbed crew neck that stands on that edge all the way round.

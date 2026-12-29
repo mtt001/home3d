@@ -9,7 +9,10 @@ const profile=t=>{
 // Shared bind-space displacement for cloth and attached panels.
 export function drapePoint(x,y,z) {
   const upper=smooth(.12,.48,y)*(1-smooth(.78,.92,y));
-  const depth=1-.105*upper;
+  // Keep a shallow convex arc across the shoulder blades. Fade into
+  // the lumbar cloth below and back toward the nape above.
+  const back=smooth(.04,.24,-z)*smooth(.14,.46,y)*(1-smooth(.46,.78,y));
+  const depth=1-.105*upper+.023*back;
   const shoulder=smooth(.24,.49,Math.abs(x))*smooth(.58,.74,y)*(1-smooth(.78,.91,y));
   const t=(y+.86)/1.73;
   const slope=Math.max(0,profile(t)-profile(Math.min(1,t+.08)));
@@ -40,8 +43,10 @@ export function drape(THREE,geometry,parts) {
         const c=centres[ring];
         // Blend from the sewn edge to a slimmer upper sleeve. Keep the
         // rolled lip flat and leave its inner skin boundary untouched.
-        const amount=.11*smooth(1,7,ring)*(1-smooth(18,20,ring));
-        x=c[0]+(x-c[0])*(1-amount);
+        const amount=.11*smooth(5,12,ring)*(1-smooth(18,20,ring));
+        // Keep room for the deltoid above the narrower sleeve barrel.
+        const lateral=amount*(.07+.93*smooth(13,17,ring));
+        x=c[0]+(x-c[0])*(1-lateral);
         y=c[1]+(y-c[1])*(1-amount);
         z=c[2]+(z-c[2])*(1-amount);
       }
