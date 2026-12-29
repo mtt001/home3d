@@ -91,6 +91,11 @@ export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=
         }else if(callOwner&&first&&a!==first&&distance(first.item,callOwner)<160){
           // Finish the bowl before joining. A visit or a command is never interrupted.
           if(!start(a,callOwner,first.item,false))continue;
+        }else if(callOwner&&first&&a!==first&&a.nextAction==='eat'){
+          // On her way to the bowl she hears the call: she stops and looks, joins when the other one is there, eats later.
+          releaseLife(a);a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;
+          a.speedTarget=0;a.state='stand';a.until=a.clock+6;
+          continue;
         }else continue;
         w=a.waitDog;
       }
