@@ -2478,6 +2478,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     setAction(poseName, elsewhere||snap);
     if (gearMeshes.pack) gearMeshes.pack.visible = gearWanted.pack && !seated && sitE < 0.25;
     if (gearMeshes.cap) gearMeshes.cap.visible = gearWanted.cap;
+    wardrobe?.workAtBlender(life?.id==='juice');
     footwear?.(inBed(life) ? 'sock' : gearWanted.shoes || exercise?.pose || wardrobe?.worn === 'sport' ? 'sneaker' : 'slipper');
     if (gearMeshes.hair) gearMeshes.hair.value = gearWanted.cap ? 1 : 0;
     playPose?.restore();

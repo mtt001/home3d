@@ -33,3 +33,70 @@ test('the open collar shows skin to the first button at rest and when reading',{
     }
   }
 });
+
+for(const check of ['neck opening','front seam'])test('all seven outfits keep a continuous '+check,{skip},async()=>{
+  const {avatar,THREE:T}=await load();
+  const {makeWardrobe}=await import('./outfit_variants.js');
+  const wardrobe=makeWardrobe(avatar.root),mesh=avatar.root.getObjectByName('outfit-baked');
+  const {normal,position}=mesh.geometry.attributes,parts=mesh.userData.parts;
+  const shirt=parts.find(p=>p.name==='outfit-smooth-shirt-torso');
+  const collar=parts.find(p=>p.name==='outfit-collar');
+  const vertex=i=>new T.Vector3().fromBufferAttribute(position,i);
+  const failures=[];
+  for(const kind of ['day','jacket','christmas','home','sport','sleep','apron']){
+    assert.ok(wardrobe.wear(kind));
+    if(check==='front seam'){
+      const rows=shirt.vertexCount/25;
+      let peak=0;
+      for(let j=0;j<rows;j++){
+        const first=shirt.vertexStart+j;
+        const n=i=>new T.Vector3().fromBufferAttribute(normal,i);
+        peak=Math.max(peak,n(first).angleTo(n(first+24*rows))*180/Math.PI);
+      }
+      if(peak>=2)failures.push([kind,peak]);
+      continue;
+    }
+    const closed=['jacket','christmas','home','sport'].includes(kind);
+    if(closed){
+      const rim=Array.from({length:28},(_,i)=>position.getY(collar.vertexStart+56+i));
+      if(Math.min(...rim)<.83)failures.push([kind,'dropped band']);
+      const first=shirt.vertexStart;
+      for(let j=15;j<20;j++)if(position.getY(first+j)<=position.getY(first+j-1))
+        failures.push([kind,'folded back',j]);
+    }
+    // Cast from in front of the chest between the collar tips. A jacket
+    // or knit must cover the skin, an open shirt must show it cleanly.
+    const indices=mesh.geometry.index.array,ray=new T.Ray(),hit=new T.Vector3();
+    for(const y of [.74,.78,.81])for(const x of [-.04,0,.04]){
+      ray.origin.set(x,y,1);ray.direction.set(0,0,-1);
+      let front,z=-Infinity;
+      for(const p of parts.filter(p=>/^outfit-(neck|throat|collar|collar-leaf|smooth-shirt-torso|placket)$/.test(p.name))){
+        for(let i=p.indexStart;i<p.indexStart+p.indexCount;i+=3){
+          if(ray.intersectTriangle(vertex(indices[i]),vertex(indices[i+1]),vertex(indices[i+2]),true,hit)&&hit.z>z){
+            z=hit.z;front=p.name;
+          }
+        }
+      }
+      if(!front||closed===['outfit-throat','outfit-neck'].includes(front))failures.push([kind,x,y,front]);
+    }
+  }
+  assert.deepEqual(failures,[]);
+});
+
+test('leaving the blender restores each garment without cumulative tucks',{skip},async()=>{
+  const {avatar}=await load();
+  const {makeWardrobe}=await import('./outfit_variants.js');
+  const wardrobe=makeWardrobe(avatar.root);
+  const pos=avatar.root.getObjectByName('outfit-baked').geometry.attributes.position.array;
+  for(const kind of ['day','apron','jacket','day']){
+    assert.ok(wardrobe.wear(kind));
+    const before=pos.slice();
+    wardrobe.workAtBlender(true);
+    assert.ok(pos.some((x,i)=>x!==before[i]));
+    const working=pos.slice();
+    wardrobe.workAtBlender(true);
+    assert.deepEqual(pos,working);
+    wardrobe.workAtBlender(false);
+    assert.deepEqual(pos,before);
+  }
+});
