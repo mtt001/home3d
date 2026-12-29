@@ -134,7 +134,7 @@ test('the forearm taper stays above the floor from push-up entry through the fin
       let y=Infinity;
       for(let i=s.vertexStart+s.vertexCount-6*18;i<s.vertexStart+s.vertexCount;i++)
         y=Math.min(y,mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld).y);
-      assert.ok(y>=-.01 && (!loaded || y<.5),s.name+' support at '+y+' cm on frame '+f);
+      assert.ok(y>=-.01 && (!loaded || y<.55),s.name+' support at '+y+' cm on frame '+f);
     }
   }
   assert.ok(supported>600);

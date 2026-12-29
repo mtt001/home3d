@@ -62,7 +62,7 @@ function weightShift(id,t){
 
 const RESTS = [
   [[-12,58,4],[12,58,4]],
-  [[-24,47,-18],[12,58,4]],
+  [[-14,58,-4],[12,58,4]],   // high on the thigh; beside the knee it hung in the air
   [[-5,32,-13],[5,32,-13]],
   [[-16,58,13],[12,58,4]],   // further down the thigh; hanging outside the seat it touched the folding chair
 ];

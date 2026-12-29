@@ -219,10 +219,11 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           skinIndices.push(0, past ? 4 : 1, past ? 2 : 4, 3);
           if (past) weights.push(0, 1 - outOfElbow, outOfElbow * (1 - wristBlend), outOfElbow * wristBlend);
           else weights.push(0, 1 - intoElbow, intoElbow, 0);
-        } else if (wristBone && t > .84) {
+        } else if (wristBone && t > .88) {
           // Forearm - wrist - hand. Bent back flat on the floor (push-up, plank) the forearm blended
-          // straight into the hand shut to a point; this ring pair rides a bone that turns half as far.
-          const into = smooth(.84, .955, t), past = smooth(-.35, .42, cuffT) * smooth(.955, 1, t);
+          // straight into the hand shut to a point. The forearm stays straight down to the joint, the bend takes
+          // the last few centimetres, by way of a bone that turns half as far.
+          const into = smooth(.93, 1, t), past = smooth(0, .92, cuffT);
           skinIndices.push(0, 5, 2, 3);
           weights.push(0, into * (1 - past), 1 - into, into * past);
         } else {
