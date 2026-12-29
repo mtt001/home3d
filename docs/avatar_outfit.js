@@ -5,7 +5,7 @@ import { cutArmholes, stitchSleeve, swingBone, sleeveWeights, LIFT, SHARES, SWIN
 import { hairCards } from './face_strands.js';
 import { facePerformance } from './face_performance.js';
 import { makeApron } from './outfit_apron.js';
-import { finishGreenShirt,fitShirtOutline,neckWidth } from './shirt_r1.js';
+import { finishGreenShirt,neckWidth } from './shirt_r1.js';
 import { pocketProfile } from './shirt_r1_data.js';
 /** Recolor the GLB outfit and attach limb-following clothing and a stylized face. */
 const HEAD_FIT = 0.78, HEAD_LIFT = 0.16;
@@ -325,8 +325,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const tone = t*(1-.28*seam)*(tailored ? 1+.092*fold+.068*pleat-.065*back*lumbar : 1);
         cols.push(tone, tone, tone * 1.01);
       }
-      if(tailored)fitShirtOutline(shirtGeometry);
-      else shirtGeometry.computeVertexNormals();
+      shirtGeometry.computeVertexNormals();
       shirtGeometry.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     }
     const shirt = add(torso, shirtGeometry, sleeveShaded, 'smooth-shirt-torso');
@@ -1186,8 +1185,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // Not a tube: narrowest under the jaw, then the trapezius runs out to the collar at the sides and
       // the nape, and the whole neck leans forward towards the head.
       const slope = tailored ? THREE.MathUtils.smoothstep(u,.34,.80)*(1-THREE.MathUtils.smoothstep(u,.80,1)) : 0, waist = tailored ? Math.exp(-(((u-.36)/.17)**2)) : 0;
-      const flare=tailored ? (neckWidth(t)-1)/(neckWidth(0)-1) : 0;
-      const wide = r + .020*slope*x*x - .007*waist + .045*flare, deep = r + (z<0 ? .010*slope : 0) - .006*waist + .018*flare;
+      // The bottom ring is buried in the chest. Start the profile above
+      // that anchor so shoulder rotation cannot pull it outside the yoke.
+      const flare=tailored ? (neckWidth(t)-1)/(neckWidth(0)-1)*Math.sin(Math.PI*t)*THREE.MathUtils.smoothstep(t,.24,.55) : 0;
+      const wide = r + .020*slope*x*x - .007*waist + .018*flare, deep = r + (z<0 ? .010*slope : 0) - .006*waist + .009*flare;
       return [1.14*wide*x, -.414+.54*t, (tailored ? -.036+.026*t : -.045)+.077*t*t-.013*Math.sin(Math.PI*t)+deep*z*(z<0 ? 1.08 : .94)];
     });
     // Match the portrait face (owner_portrait.js, `complexion`), a touch deeper than the arms, so the
@@ -1807,7 +1808,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           const w = THREE.MathUtils.smoothstep(p.getY(i), tailored ? .93 : .85, tailored ? 1.23 : 1.11);
           const neck = bone(/^neck$/i);
           const side = bone(new RegExp('^shoulder[._]?' + (p.getX(i)>0?'l':'r') + '$','i'));
-          const share = tailored && side ? (1-w)*.30*THREE.MathUtils.smoothstep(Math.abs(p.getX(i)),.10,.28) : 0;
+          const share = tailored && side ? (1-w)*.24*THREE.MathUtils.smoothstep(p.getY(i),.77,.9)*THREE.MathUtils.smoothstep(Math.abs(p.getX(i)),.10,.28) : 0;
           const nw=neck && tailored ? (1-w-share)*THREE.MathUtils.smoothstep(p.getY(i),.88,1.08)*.65 : 0;
           skinIndices.push(0,boneSlot(lookup),share?boneSlot(side):0,nw?boneSlot(neck):0);
           skinWeights.push(1-w-share-nw,w,share,nw);
@@ -2116,7 +2117,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     };
     material.customProgramCacheKey = () => detailed ? 'home3d-avatar-grain-v9' : 'home3d-avatar-outfit-baked-v3';
     applyBodyFit(merged, parts, gear.pack?.geometry);
-    if(tailored)finishGreenShirt(THREE,merged,parts);
+    if(tailored)finishGreenShirt(THREE,merged,parts,gear.pack?.geometry);
     // The fitted shirt and sleeve were draped independently. Sew their
     // shared edge again after fitting, including its skin weights and normals.
     // Ease the normal into the sleeve so the seam cannot make a hard ridge.
