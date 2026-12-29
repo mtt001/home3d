@@ -93,3 +93,47 @@ test('a distant same-bearing set-up is one cut',()=>{
   assert.ok(view.on);
   assert.equal(cuts,1);
 });
+
+test('a called family gets a composed view within 0.3 seconds',()=>{
+  const view=open(),now=scene([{x:90,y:36,z:40},{x:-90,y:36,z:40}]);
+  now.urgent=true;
+  let cuts=0;
+  for(let i=0;i<9;i++){view.tick(1/30,now,{allowed:true,moving:false});cuts+=view.cut;}
+  assert.ok(view.on);
+  assert.equal(cuts,1);
+});
+
+test('a solid screen blocks a candidate sightline',()=>{
+  let blocked=0;
+  const view=createFamilyView({clear:(x,z,dx,dz)=>{
+    if(Math.abs(dx)>1&&Math.abs(dz)>1){blocked++;return .5;}
+    return 1;
+  },inside:()=>true,boxes:()=>[]});
+  const now=scene();now.urgent=true;
+  run(view,now,.3);
+  assert.ok(blocked>0);
+  assert.ok(!view.on||Math.abs(view.shot.eye.x)<1||Math.abs(view.shot.eye.z)<1);
+});
+
+test('automatic family motion respects the position and angle caps',()=>{
+  const v=(x,y,z)=>({x,y,z,set(x,y,z){this.x=x;this.y=y;this.z=z;}});
+  const subjects=life.createFamilySubjects({point:{},cx:0,cy:0,wall:()=>1});
+  const eye=v(100,0,0),aim=v(100,0,100),camera={position:v(0,0,0)},previous=v(0,0,100);
+  subjects.limit(eye,aim,camera,previous,1/30);
+  assert.ok(Math.hypot(eye.x,eye.y,eye.z)<=16.00001);
+  assert.ok(Math.atan2(aim.x-eye.x,aim.z-eye.z)<=4*Math.PI/180+1e-6);
+});
+
+test('the held aim keeps his head in frame when a dog runs far to one side',()=>{
+  const view=open(),now=scene();
+  run(view,now,5);
+  assert.ok(view.on);
+  now.dogs[0].x=6000;
+  run(view,now,1);
+  const {eye,aim}=view.shot, h=now.head;
+  const dx=aim.x-eye.x,dy=aim.y-eye.y,dz=aim.z-eye.z;
+  const len=Math.hypot(dx,dy,dz),flat=Math.hypot(dx,dz);
+  const x=h.x-eye.x,y=h.y-eye.y,z=h.z-eye.z,depth=(x*dx+y*dy+z*dz)/len;
+  assert.ok(Math.abs((-dz*x+dx*z)/flat)<depth*now.tan*now.aspect);
+  assert.ok(Math.abs((y*flat-dy*(x*dx+z*dz)/flat)/len)<depth*now.tan);
+});

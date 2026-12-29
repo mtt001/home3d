@@ -8,7 +8,6 @@ export const HOLD=8;            // s at least between two changes of view
 const STILL=1.2, BAD=1;         // s he must have stopped; s the view must have been lacking
 const GOOD=110, GAIN=55;        // a clear side view is worth taking over a blocked portrait
 const CUT=70*Math.PI/180;       // a bigger swing than this is a cut
-const BACK=60, FAR=420;         // cm/s the held lens draws back for a dog leaving the picture, at most this far out
 // Sides and rear quarters come last: when he faces a wall, the dogs can still be held.
 const AZ=[40,-40,60,-60,20,-20,75,-75,105,-105,140,-140].map(d=>d*Math.PI/180), OUT=[160,220,300,400], UP=[145,195];
 export const CANDIDATES=AZ.length*OUT.length*UP.length;
@@ -22,7 +21,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   const shot={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   const eye={x:0,y:0,z:0}, aim={x:0,y:0,z:0}, best={x:0,y:0,z:0,cost:Infinity};
   const bestAim={x:0,y:0,z:0};
-  let on=false, still=0, since=HOLD, bad=0, check=0, next=0, cramped=false, solid=null;
+  let on=false, still=0, since=HOLD, bad=0, check=0, next=0, solid=null;
   let scene=null;   // this frame's {head, fx, fz, dogs, tan, aspect}
 
   // Is `p` out of the picture (2), behind furniture (1) or plain to see (0)?
@@ -32,6 +31,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     const r=Math.hypot(fx,fz)||1, rx=-fz/r, rz=fx/r, ux=-rz*fy, uy=rz*fx-rx*fz, uz=rx*fy;
     const x=p.x-e.x,y=p.y-e.y,z=p.z-e.z, ahead=x*fx+y*fy+z*fz;
     if(ahead<30||Math.abs(x*rx+z*rz)>.86*ahead*scene.tan*scene.aspect||Math.abs(x*ux+y*uy+z*uz)>.86*ahead*scene.tan)return 2;
+    if(clear(e.x,e.z,x,z)<1)return 1;
     const far=Math.hypot(x,y,z);
     for(let i=0;i<solid.length;i++){
       const box=solid[i];
@@ -48,7 +48,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     const front=(scene.fx*x+scene.fz*z)/flat;
     let cost=front<0?100-45*front:(1-front)*45;
     const face=look(e,a,head);
-    cost+=face===2?300:face===1?200:0;
+    cost+=face===2?1200:face===1?600:0;
     for(const dog of scene.dogs){
       point.x=dog.x;point.y=dog.y;point.z=dog.z;
       const seen=look(e,a,point);
@@ -63,15 +63,18 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     return cost;
   }
   // The middle of him and the dogs.
-  function middle(out){
+  function middle(out,e){
     const head=scene.head;
     let x0=head.x,x1=head.x,z0=head.z,z1=head.z,low=head.y;
     for(const dog of scene.dogs){
       x0=Math.min(x0,dog.x);x1=Math.max(x1,dog.x);z0=Math.min(z0,dog.z);z1=Math.max(z1,dog.z);low=Math.min(low,dog.y);
     }
     // Lean the aim to him: he is the taller and the one looked at.
-    out.x=(x0+x1)/2*.85+head.x*.15;out.z=(z0+z1)/2*.85+head.z*.15;
+    out.x=(x0+x1)/2*.6+head.x*.4;out.z=(z0+z1)/2*.6+head.z*.4;
     out.y=scene.dogs.length?(head.y+low)/2+6:head.y-25;
+    for(let i=0;e&&i<4&&look(e,out,head)===2;i++){
+      out.x=(out.x+head.x)/2;out.y=(out.y+head.y)/2;out.z=(out.z+head.z)/2;
+    }
     return out;
   }
   function tryOne(i){
@@ -81,27 +84,12 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     eye.x=head.x+dx;eye.y=up;eye.z=head.z+dz;
     // Never out through a wall: the whole way from him to the lens is open.
     if(!inside(eye.x,eye.z)||clear(head.x,head.z,dx,dz)<1)return;
-    middle(aim);
+    middle(aim,eye);
     if(clear(aim.x,aim.z,eye.x-aim.x,eye.z-aim.z)<1)return;
     const cost=rate(eye,aim);
     if(cost<best.cost){best.cost=cost;best.x=eye.x;best.y=eye.y;best.z=eye.z;bestAim.x=aim.x;bestAim.y=aim.y;bestAim.z=aim.z;}
   }
-  function release(){if(on){on=false;since=0;}bad=next=0;cramped=false;best.cost=Infinity;}
-  // Is one of the dogs outside the held picture?
-  function spills(){
-    for(const dog of scene.dogs){
-      point.x=dog.x;point.y=dog.y;point.z=dog.z;
-      if(look(shot.eye,shot.aim,point)!==0||ownerBlocks(shot.eye,point,scene.head))return true;
-    }
-    return false;
-  }
-  function drawBack(dt){
-    const dx=shot.eye.x-shot.aim.x,dz=shot.eye.z-shot.aim.z,flat=Math.hypot(dx,dz);
-    if(!(flat>1&&flat<FAR))return;
-    const k=1+BACK*dt/flat, x=shot.aim.x+dx*k, z=shot.aim.z+dz*k, head=scene.head;
-    // Never out through a wall to get everyone in.
-    if(inside(x,z)&&clear(head.x,head.z,x-head.x,z-head.z)>=1){shot.eye.x=x;shot.eye.z=z;}
-  }
+  function release(){if(on){on=false;since=0;}bad=next=0;best.cost=Infinity;}
   function take(){
     shot.eye.x=best.x;shot.eye.y=best.y;shot.eye.z=best.z;
     shot.aim.x=bestAim.x;shot.aim.y=bestAim.y;shot.aim.z=bestAim.z;
@@ -129,14 +117,19 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       if(!allowed||moving){still=0;release();return false;}
       still+=dt;
       if(held)return on;
-      if(still<STILL)return on;
+      if(!now.urgent&&still<STILL)return on;
       scene=now;solid=boxes();
       // The aim drifts after the dogs; the lens stays where it is.
       if(on){
-        middle(aim);
+        middle(aim,shot.eye);
         const k=1-Math.exp(-1.2*dt);
         shot.aim.x+=(aim.x-shot.aim.x)*k;shot.aim.y+=(aim.y-shot.aim.y)*k;shot.aim.z+=(aim.z-shot.aim.z)*k;
-        if(cramped)drawBack(dt);
+        // The head takes precedence even while the aim is easing after the dogs.
+        for(let i=0;i<4&&look(shot.eye,shot.aim,scene.head)===2;i++){
+          shot.aim.x=(shot.aim.x+scene.head.x)/2;
+          shot.aim.y=(shot.aim.y+scene.head.y)/2;
+          shot.aim.z=(shot.aim.z+scene.head.z)/2;
+        }
       }
       check-=dt;
       if(check<=0){
@@ -144,21 +137,23 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         const current=on?rate(shot.eye,shot.aim):rate(now.base,now.baseAim);
         bad=current>GOOD?bad+.25:0;
         this.current=current;
-        if(!on||!spills())cramped=false;
       }
-      if(next<CANDIDATES){tryOne(next++);return on;}
+      if(now.urgent&&!on){
+        for(let i=0;i<12&&next<CANDIDATES;i++)tryOne(next++);
+        if(next<CANDIDATES)return on;
+      }else if(next<CANDIDATES){tryOne(next++);return on;}
       // A sweep is done: use it if the view has lacked something for a while.
-      const due=bad>=BAD&&since>=HOLD;
+      const due=now.urgent&&!on||bad>=BAD&&since>=HOLD;
       // The dogs have moved on while the spots were tried: rate the winner as things stand now.
-      if(due&&best.cost<Infinity){middle(bestAim);best.cost=rate(best,bestAim);}
-      if(due&&best.cost<this.current-GAIN&&best.cost<(now.atMost??Infinity)){
+      if(due&&best.cost<Infinity){middle(bestAim,best);best.cost=rate(best,bestAim);}
+      if(due&&(now.urgent&&!on||best.cost<this.current-GAIN)&&best.cost<(now.atMost??Infinity)){
         const from=now.lens, to=Math.atan2(best.x-bestAim.x,best.z-bestAim.z);
-        this.cut=Math.hypot(best.x-from.x,best.y-from.y,best.z-from.z)>170||
+        this.cut=!!now.urgent?!on:Math.hypot(best.x-from.x,best.y-from.y,best.z-from.z)>170||
           Math.abs(wrap(to-Math.atan2(from.x-now.lensAim.x,from.z-now.lensAim.z)))>CUT;
         take();
       }else if(on&&due&&rate(now.base,now.baseAim)<Math.min(GOOD,this.current-GAIN)){
         release();
-      }else if(on&&due)cramped=spills(); // draw back only after trying the side views
+      }
       next=0;best.cost=Infinity;
       return on;
     },

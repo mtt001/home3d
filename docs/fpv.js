@@ -477,7 +477,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     loadLifeCamera().then(m=>{
       lifeCam=m;fetchCamera=m.createFetchCamera();
       familySubjects=m.createFamilySubjects({avatar,now:familyNow,marks:familyDogs,point:familyPoint,cx,cy,
-        wall:(p,x,z)=>OrbitGeometry.wallFraction?.(cameraWalls,p,x,z)??1});
+        wall:(p,x,z)=>OrbitGeometry.wallFraction?.(screenWalls,p,x,z)??1});
       operator=m.createOperator({boxes:()=>lensGuard.boxes(),between,inside:(x,z)=>rooms.some(room=>inRoom(x+cx,z+cy,room)),
         standing:()=>{
           const out=treeBoxes(withRoomPieces(getFurniture?.()||[]),cx,cy);
@@ -514,12 +514,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   const familyNow={head:new THREE.Vector3(),fx:0,fz:1,dogs:[],tan:1,aspect:1,
     lens:camera.position,lensAim:shownAim,base:lensEye,baseAim:lensAim};
   const family=createFamilyView({
-    clear(x,z,dx,dz){familyPoint.x=x+cx;familyPoint.y=z+cy;return OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1;},
+    clear(x,z,dx,dz){familyPoint.x=x+cx;familyPoint.y=z+cy;return OrbitGeometry.wallFraction?.(screenWalls,familyPoint,dx,dz)??1;},
     inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
     boxes:()=>lensGuard.boxes(),ownerBlocks:(e,p,h)=>lifeCam?.ownerBlocks(e,p,h)??false
   });
   let familyScene='';
-  // The viewer's chosen subject or place (camera_choice.js); it replaces every automatic shot.
   const choiceView=createChoiceView({
     clear(x,z,dx,dz){familyPoint.x=x+cx;familyPoint.y=z+cy;return OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1;},
     inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
@@ -1634,18 +1633,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const free=!filming&&picked==='auto'&&smartCamera&&!petView&&!showingToys&&!exState.active&&!exercise.rising&&workout.phase==='off'&&
         !guide.isGuiding&&journey.phase==='idle'&&!cardboard?.isActive()&&!events.isCrouched()&&
         !OWN_SHOTS.includes(life.pose?.id)&&faceOwner();
-      // A pet or TV take still needs room for the other dog. Keep the
-      // activity's own shot as the base, then let the family view clear it.
       const sharedTake=picked==='auto'&&smartCamera&&!steering&&!hold&&!walking&&!route.length&&
         !showingToys&&!exState.active&&workout.phase==='off'&&!guide.isGuiding&&journey.phase==='idle'&&
-        (petView&&playActor?.gesture?.phase==='pet'?'pet':life.scene==='tv'?'tv':'');
+        (!playActor?.fetchFrame&&(playActor?.gesture?.phase==='come'||playActor?.gesture?.phase==='call'||playActor?.gesture?.phase==='pet')?'dog':life.scene==='tv'?'tv':'');
       if(sharedTake!==familyScene){family.reset();familyScene=sharedTake;}
       if(free){familyWith();familyNow.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;familyNow.aspect=camera.aspect;
-        // A composed activity shot gives way only to a view that shows what it lacked.
         familyNow.atMost=life.pose?200:Infinity;}
-      // ⟲ hands the camera back: drop the held view and choose afresh.
-      const handed=viewSteered&&!(steering||hold)&&quiet.seconds<.5;
-      if(handed)family.reset();
+      if(viewSteered&&!(steering||hold)&&quiet.seconds<.5)family.reset();
       else if(!viewSteered&&(steering||hold))family.keep(camera.position,shownAim);
       viewSteered=steering||hold;
       if(!sharedTake)family.tick(Math.min(.1,Math.max(0,dt)),familyNow,{allowed:free,held:steering||hold,
@@ -1780,6 +1774,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const steered=orbit.state;
       hint.show(performance.now()<tapNote&&workout.phase!=='off'?'運動中，要停請按「結束」':workout.phase!=='off'||showingToys||!(picked==='auto'||picked==='family')?'':dogsApart(dogs,dt),
         !!(steered.yaw||steered.pitch||steered.panX||steered.panY));
+      if(family.on&&!lensState.cut&&!steering&&!hold)familySubjects?.limit(lensEye,lensAim,camera,shownAim,dt);
       camera.position.copy(lensEye);
       camera.lookAt(lensAim);
       shownAim.copy(lensAim);

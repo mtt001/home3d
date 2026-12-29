@@ -673,13 +673,36 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall}){
   const still={allowed:true,moving:false};
   function shared(family,dogs,camera,dt,eye,aim){
     if(!faceOwner())return false;
-    withDogs(dogs);now.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;
+    withDogs(dogs);now.urgent=true;now.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;
     now.aspect=camera.aspect;now.atMost=Infinity;
-    family.tick(Math.min(.1,Math.max(0,dt)),now,still);
+    family.tick(Math.min(.1,Math.max(0,dt)),now,still);now.urgent=false;
     if(!family.on)return false;
     eye.copy(family.shot.eye);aim.copy(family.shot.aim);return true;
   }
-  return {faceOwner,withDogs,shared};
+  // Cap only automatic family motion. A hand on the view and a cut take precedence.
+  function limit(eye,aim,camera,previous,dt){
+    const from=camera.position, step=Math.min(16,Math.max(0,dt)*480);
+    let dx=eye.x-from.x,dy=eye.y-from.y,dz=eye.z-from.z;
+    const dist=Math.hypot(dx,dy,dz), k=dist>step?step/dist:1;
+    dx*=k;dy*=k;dz*=k;
+    point.x=from.x+cx;point.y=from.z+cy;
+    const clear=wall(point,dx,dz);
+    eye.set(from.x+dx*clear,from.y+dy*clear,from.z+dz*clear);
+    let ax=previous.x-from.x,ay=previous.y-from.y,az=previous.z-from.z;
+    let bx=aim.x-eye.x,by=aim.y-eye.y,bz=aim.z-eye.z;
+    const a=Math.hypot(ax,ay,az)||1,b=Math.hypot(bx,by,bz)||1;
+    ax/=a;ay/=a;az/=a;bx/=b;by/=b;bz/=b;
+    const angle=Math.acos(Math.max(-1,Math.min(1,ax*bx+ay*by+az*bz))), cap=Math.min(4*Math.PI/180,Math.max(0,dt)*120*Math.PI/180);
+    if(angle>=Math.PI-1e-6&&angle>cap){
+      const n=Math.hypot(ax,az);
+      bx=n?-az/n:1;by=0;bz=n?ax/n:0;
+      aim.set(eye.x+b*(ax*Math.cos(cap)+bx*Math.sin(cap)),eye.y+b*ay*Math.cos(cap),eye.z+b*(az*Math.cos(cap)+bz*Math.sin(cap)));
+    }else if(angle>cap){
+      const u=Math.sin(angle-cap)/Math.sin(angle),v=Math.sin(cap)/Math.sin(angle);
+      aim.set(eye.x+b*(ax*u+bx*v),eye.y+b*(ay*u+by*v),eye.z+b*(az*u+bz*v));
+    }
+  }
+  return {faceOwner,withDogs,shared,limit};
 }
 
 // Test the ray against his torso, including when he is seated. Furniture
