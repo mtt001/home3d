@@ -47,7 +47,7 @@ for(const hz of [30,60])for(const id of ['狗-1','狗-2'])for(const seat of ['�
       f.m.forEach((m,j)=>m.forEach((x,k)=>leg=Math.max(leg,Math.abs(x-plain[i].m[j][k]))));
     });
     assert.ok(deepest>2&&deepest<4.5,`chest gives ${deepest.toFixed(2)} cm`);
-    assert.ok(span/hz<=.36,`gives for ${(span/hz).toFixed(2)} s`);
+    assert.ok(span/hz<=.42,`gives for ${(span/hz).toFixed(2)} s`);
     assert.ok(step*hz<50,`chest moves ${(step*hz).toFixed(1)} cm/s`);
     assert.ok(leg<.01,`a leg moved ${leg}`);
     assert.ok(Math.abs(last)<1e-9,'ends on the plain pose');

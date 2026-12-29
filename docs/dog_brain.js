@@ -318,7 +318,7 @@ export function makeDogBrain(model, items, options={}) {
       distance+=length;x=p.x;y=p.y;
     }
     if(!intersects)return;
-    a.sitterRouteAt=a.clock+.5;
+    a.sitterRouteAt=a.clock+2;
     const keepOut=new Set();
     for(const id of nav.cells){
       const dx=nav.minX+(id%nav.cols)*CELL-b.item.x,dy=nav.minY+Math.floor(id/nav.cols)*CELL-b.item.y;

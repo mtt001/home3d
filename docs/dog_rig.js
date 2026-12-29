@@ -52,7 +52,7 @@ export const dogStride=(speed,isSara)=>(speed<=75?20+.2*speed:Math.min(60,35+.3*
 
 const SOLE_EASE=10;   // cm per second
 
-const LAND_TIME=.34;
+const LAND_TIME=.42;
 export function makeDogRig(THREE, item = {}, softCoat=false) {
   const isSara = item.breed_profile === 'sala' || item.id === '狗-2' || /莎拉|沙拉|sala|sarah/i.test(item.name || '');
   const F = isSara ? DOG_FINE.sara : DOG_FINE.maji;
@@ -2025,11 +2025,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(landArmed){
       root.updateWorldMatrix(true,true);
       const floor=root.matrixWorld.elements[13]-(pose.elevation||0);
-      if(Math.min(minLegY(legs[0].hip),minLegY(legs[1].hip))<floor+3.4){landArmed=false;landAge=0;}
+      if(Math.min(minLegY(legs[0].hip),minLegY(legs[1].hip))<floor+1.2){landArmed=false;landAge=0;}
     }
     if(landAge>=LAND_TIME)return;
     landAge=Math.min(LAND_TIME,landAge+dt);
-    const give=Math.sin(Math.PI*(landAge/LAND_TIME)**.7)**2;
+    const give=Math.sin(Math.PI*(landAge/LAND_TIME)**1.4)**2;
     if(give<1e-4)return;
     body.updateMatrix();landMatrix.copy(body.matrix);
     body.position.y-=2.6*give;body.rotation.z-=.06*give;
