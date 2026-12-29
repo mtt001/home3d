@@ -2067,7 +2067,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   }
   // Sitting down and standing up ease over SIT_TIME seconds: the hips, the clip crossfade, the leg and hand
   // poses and the slide from where he stood onto the seat all follow the same eased 0..1 weight.
-  const SIT_TIME = 0.9, ANKLE_Y = 4.72, LEASH_FIST = 3.6, EXERCISE_FADE = 0.3;
+  const SIT_TIME = 0.9, UP_TIME = 1.1, ANKLE_Y = 4.72, LEASH_FIST = 3.6, EXERCISE_FADE = 0.3;
   // Bodyweight exercise (R6): last pose asked for, and how much of it is applied (fades in and out over EXERCISE_FADE).
   const exLast = makePose(), exTarget = new THREE.Vector3(), exHandQ = new THREE.Quaternion(), exHandM = new THREE.Matrix4();
   const exSide = new THREE.Vector3(), exD = new THREE.Vector3(), exN = new THREE.Vector3(), exBend = new THREE.Vector3(), exThigh = new THREE.Vector3();
@@ -2406,7 +2406,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       seatFlag = Boolean(seated);
     }
     if (seated) atTable = life?.id === 'eat';
-    const sitTime = atTable ? TABLE_SIT_TIME : SIT_TIME;
+    const sitTime = !seated ? UP_TIME : atTable ? TABLE_SIT_TIME : SIT_TIME;
     slideT = Math.min(1, slideT + smoothDt / sitTime);
     const slideK = 1 - smoothStep(slideT);
     if (Number.isFinite(x)) root.position.x = x + slide.x * slideK;

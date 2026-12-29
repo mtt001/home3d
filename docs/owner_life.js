@@ -44,7 +44,9 @@ export function storyAt(ms=Date.now(),{holiday=true}={}){
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const ease=t=>t*t*(3-2*t);
 // Seconds he takes to get up from a seat before he walks off (avatar_rig.js SIT_TIME).
-const RISE=.92;
+const RISE=1.12;
+// Getting up: his feet stay on their spots this long; only then does he step away.
+const UP_FEET=1;
 const offset=(p,s,f,yaw=p.yaw)=>({x:p.x+s*Math.cos(yaw)+f*Math.sin(yaw),y:p.y+s*Math.sin(yaw)-f*Math.cos(yaw)});
 const toward=(a,b)=>Math.atan2(b.x-a.x,a.y-b.y);
 
@@ -228,6 +230,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   // His body offset from the walking point: stepping back to a seat, or what is left of
   // that step after something else took over. `stay`: same seat, so he does not get up.
   let entry=null,entries=0,drift={dx:0,dy:0},stay=false,keep=false;
+  // The seat step in reverse: up onto the spot in front of the seat, over the same two footprints.
+  let sat=null,rising=0,satOn=null;
   let up=null;   // the seat he is still getting up from, on his way to a workout or the dogs
   const standing=(seat,yaw)=>({x:seat.x+Math.sin(yaw)*STAND_F,y:seat.y-Math.cos(yaw)*STAND_F});
   function entering(){
@@ -237,14 +241,15 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   }
   function stance(){
     const now=entry&&entering();
-    if(!now&&!drift.dx&&!drift.dy)return null;
-    return {dx:drift.dx+(now?.dx??0),dy:drift.dy+(now?.dy??0),feet:now?.feet??null};
+    if(!now&&!drift.dx&&!drift.dy&&!sat)return null;
+    return {dx:drift.dx+(now?.dx??0),dy:drift.dy+(now?.dy??0),feet:sat?.feet??now?.feet??null};
   }
   // The seat he is on, or has not yet left.
   const seatedOn=()=>current?.seat&&elapsed>0?current:current&&keep&&(stay||depart>RISE&&fade>0)&&last?.seat?last:
     !current&&depart>RISE&&fade>0?up:null;
   // Once down, the body belongs to the seat; only a step still in progress is left to close.
   function leave(){
+    if(entry&&(elapsed>0||stay)){const {feet}=entering();sat={feet,dx:feet.x-entry.end.x,dy:feet.y-entry.end.y};}
     if(entry&&!(elapsed>0)&&!stay){const now=entering();drift={dx:drift.dx+now.dx,dy:drift.dy+now.dy};}
     entry=null;stay=false;
   }
@@ -394,10 +399,11 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       current.path?.splice(0);depart=align=0;fade=1;
       return {...current.end,yaw:current.yaw};
     },
-    reset(){replay=null;cancel();morning.reset();held=null;depart=align=fade=0;last=entry=null;drift={dx:0,dy:0};stay=false;},
+    reset(){replay=null;cancel();morning.reset();held=null;depart=align=fade=0;last=entry=null;drift={dx:0,dy:0};stay=false;sat=satOn=null;rising=0;},
     get stance(){return stance();},
     get holding(){return depart>0&&!!(current||up||last?.stow!=null||last?.fromBrew&&last.coffeeExit);},
     get sitting(){return seatedOn();},
+    get rising(){return rising>0;},
     get facing(){return current&&!current.path?.length&&!depart?current.yaw:null;},
     get active(){return !!current;},
     get bound(){return current?.seat?current.end??current.seat:null;},   // where he is going to sit
@@ -414,7 +420,12 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     get tvIntent(){return current?.id==='tv'?current.seat:null;},
     get heading(){return current&&!(elapsed>0)?goal:null;},   // set out, not there yet
     tick(dt,available,walking){
-      const left=Math.hypot(drift.dx,drift.dy);
+      const on=seatedOn();
+      if(satOn&&!on&&sat&&!(current?.seat&&distance(satOn.seat,current.seat)<1)){rising=UP_FEET;drift={dx:sat.dx,dy:sat.dy};}
+      else if(rising>0)rising=Math.max(0,rising-dt);
+      satOn=on;
+      if(!on&&!rising)sat=null;
+      const left=rising?0:Math.hypot(drift.dx,drift.dy);
       if(left){const k=Math.max(0,1-DRIFT*dt/left);drift={dx:drift.dx*k,dy:drift.dy*k};}
       depart=Math.max(0,depart-dt);
       if(!current){
