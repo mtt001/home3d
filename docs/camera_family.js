@@ -7,6 +7,7 @@ import {boxEntry} from './fpv_workout_view.js';
 
 export const HOLD=4;            // s at least between two changes of view
 const STILL=1.2, BAD=1;         // s he must have stopped; s the view must have been lacking
+const BACK=60;                  // his back to the lens: worse than his side, better than losing a dog
 const GOOD=140, GAIN=55;        // what a view may lack; how much better the next must be
 const CELL=45, REACH=10, UP=[150,195,225];   // the places tried: a grid over the room, at three heights
 const SIDE=2*REACH+1;
@@ -27,6 +28,8 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   let on=false, still=0, since=HOLD, bad=0, check=0, next=0, final=-1, x0=0, z0=0, solid=null, missing=0, alone=0;
   const pace=[0,1].map(()=>({x:0,z:0,lx:0,lz:0,seen:false}));   // how fast each dog goes, cm/s
   function follow(dt){
+    const turn=faces.known?1-Math.exp(-dt/1.5):1;
+    faces.x+=(scene.fx-faces.x)*turn;faces.z+=(scene.fz-faces.z)*turn;faces.known=true;
     for(let n=0;n<pace.length;n++){
       const v=pace[n], dog=scene.dogs[n];
       if(!dog||!dt){v.seen=false;v.x=v.z=0;continue;}
@@ -36,6 +39,8 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       v.lx=dog.x;v.lz=dog.z;v.seen=true;
     }
   }
+  const faces={x:0,z:0,known:false};   // where he has been looking lately: a glance aside is no reason to move
+  let behind=false;
   let scene=null;   // this frame's {head, dogs, fx, fz, tan, aspect}
 
   // Does something stand between the lens and `p`? The other dog counts, he is asked about apart.
@@ -88,8 +93,9 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   /** How much a view lacks. 0: face and every dog, from a comfortable distance. */
   function rate(e,a,limit=Infinity){
     const head=scene.head, x=e.x-head.x, z=e.z-head.z, flat=Math.hypot(x,z)||1, far=Math.hypot(flat,e.y-head.y);
-    const front=(scene.fx*x+scene.fz*z)/flat;
-    let cost=front<0?100-45*front:(1-front)*40;
+    const front=(faces.x*x+faces.z*z)/flat;
+    let cost=(1-front)*45+BACK*Math.max(0,Math.min(1,(-.1-front)/.35));   // from the side is fine, from behind is not
+    behind=!!scene.facing&&front<0;
     if(scene.facing)cost+=Math.max(0,.3-front)*500+Math.max(0,far-330)*.6;
     cost+=Math.max(0,far-270)*.3+Math.max(0,170-far)*2+Math.max(0,e.y-170)*.2;
     const face=place(e,a,head);
@@ -152,7 +158,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   return {
     shot,
     get on(){return on;},
-    reset(){release();still=0;since=HOLD;},
+    reset(){release();still=0;since=HOLD;faces.known=false;},
     /** The viewer takes the view in mid-glide: it is held where the lens stands, not where it was going. */
     keep(lens,lensAim){
       if(!on)return;
@@ -191,7 +197,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         check=.25;
         this.current=on?rate(shot.eye,shot.aim):rate(now.base,now.baseAim);
         // A spot once taken is kept for as long as it shows everybody, even if he turns his back.
-        bad=(on?missing>0:this.current>GOOD)?bad+.25:0;
+        bad=(on?missing>0||behind:this.current>GOOD)?bad+.25:0;
       }
       // Look for another place only when one may be needed, and then fast: they keep moving meanwhile.
       if(!bad||since<HOLD-.5&&!(now.urgent&&!on)){if(next)restart();return on;}
