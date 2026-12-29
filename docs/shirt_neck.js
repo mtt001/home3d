@@ -47,7 +47,19 @@ export function fitNeckline(T,g,parts){
     const taper=[1,.99,.974,.957,.927,.886,.89,.95,1][j];
     p.setXYZ(k,p.getX(k)*taper,p.getY(k),.022+(p.getZ(k)-.022)*taper);
   }
+  // softenNape blended the upper rear rings into the hair and scalp before
+  // baking. Fade that shared normal into the refitted surface at the collar.
+  const n=g.attributes.normal,start=neck.vertexStart;
+  const prior=n.array.slice(3*start,3*(start+neck.vertexCount));
   relight(T,g,neck);
+  const a=new T.Vector3(),b=a.clone();
+  for(let j=0;j<neck.vertexCount;j++){
+    const i=start+j;
+    const mix=smooth(-p.getZ(i),.012,.085)*(1-smooth(Math.floor(j/24),4,7));
+    if(!mix)continue;
+    a.fromBufferAttribute(n,i).lerp(b.fromArray(prior,3*j),mix).normalize();
+    n.setXYZ(i,a.x,a.y,a.z);
+  }
   // Lower the cloth beneath the stand. Radial courses turn into the
   // neckline, clearing the opening while the nape retains its support.
   for(let col=0;col<=24;col++){
