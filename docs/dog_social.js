@@ -48,6 +48,7 @@ export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=
     const speed=a.speed;
     releaseLife(a);
     if(!route(a,dest.goal,'walk',null,dest.path))return false;
+    if(agents.some(b=>b!==a&&b.item.visible!==false&&distance(a.item,b.item)<30))a.squeezeUntil=a.clock+1.5;   // on one spot: giving way would hold her there
     a.speed=speed;
     a.speedTarget=85; // walking gait, below the game's running speeds
     a.nextAction='waitDog';

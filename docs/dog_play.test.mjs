@@ -117,14 +117,15 @@ test('guide cancels invitation and blocks autonomous play for the whole route',(
   brain.setGuideRoute(p.id,null);brain.resumeDog(p.id);
   assert.ok(game.start(brain,null,'invite'));
 });
-test('a direct command to the waiting dog is respected during petting',()=>{
+test('the dog that waits is moved off the spot where the petted one sits',()=>{
   const {game,brain,advance}=setup(),p={x:830,y:300,yaw:-Math.PI/2};
   const put=(id,to)=>{brain.playMove(id,to,120);advance(120);brain.playHold(id,0,'stand');};
   put('狗-1',{x:764,y:300});put('狗-2',{x:764,y:300});
+  brain.setLivingRoom({life:true,needs:true,hour:12,owner:p});
   assert.ok(game.start(brain,p,'touch',()=>true,'狗-1'));
   advance(100,p);assert.equal(game.phase,'pet');
   const [a,b]=brain.poses;
-  assert.ok(brain.isPlaying(b.id),'the existing command retains the other dog');
+  assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>45,`apart: ${a.x},${a.y} ${b.x},${b.y}`);
   assert.notEqual(game.pose(b.id)?.mood,'pet');
 });
 

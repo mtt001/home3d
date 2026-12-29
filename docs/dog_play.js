@@ -158,6 +158,9 @@ export function createDogPlay(){
       if(brain.petClear?.(owner,spot)===false||!brain.playHold(target.id,aim(target,owner),'sit')){
         pack=[];return false;
       }
+      // Told to stay just where the other is to sit: let go, she finds a place beside them.
+      const mate=brain.poses.find(p=>p.id!==target.id&&visible(p.id));
+      if(mate&&dist(mate,spot)<=52&&brain.isPlaying?.(mate.id))brain.playEnd([mate]);
       if(move&&brain.playMove(target.id,seat,80,{polite:true}))set('come');
       else{brain.playHold(target.id,aim(target,owner),'sit');set('pet');}
       return true;
@@ -535,7 +538,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       ballView=m.createBallView({T,ball,game,fpv,groups,cx,cy,ramp,GIVE_TIME,GIVE_LATER});
     }).catch(()=>{loadingBallView=null;});
   }
-  let stroked='',lookAge=0,calling=null;
+  let stroked='',lookAge=0,calling=null,gathered=null;
   // Calling her by name, before any game: a beckon, his eyes to her at once, the feet a moment later.
   // `pet`: he is going to stroke her, so the picture is chosen for that from the first word.
   function attend(id,wanted=()=>true,pet=false){calling=id?{id,wanted,age:0,pet}:null;}
@@ -605,6 +608,9 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         face:from&&a>PET_LOOK?Math.atan2(called.x-from.x,from.y-called.y):null};
     }else if(phase)calling=null;
     if(calling?.age>30)calling=null;
+    // Called to be stroked: the other one is asked along from the first word, not only once he kneels.
+    if(called&&calling?.pet){gathered=brain;brain.setSocialScene?.(player(),calling.id);}
+    else if(gathered){if(!phase)gathered.setSocialScene?.(null,'');gathered=null;}
     if(dog){
       const focus=['ready','throw'].includes(phase)?game.landing:dog;
       // He looks at her first (head and shoulders); his feet follow a moment later.
