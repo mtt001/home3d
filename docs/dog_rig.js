@@ -2032,7 +2032,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       }
     }
     if(pose.sofa==='downhill'&&!coordinatedRecall&&!pose.calledDrop&&pose.jump&&pose.elevation<3){
-      const dip=7*(1-smoothstep(0,3,pose.elevation||0))*smoothstep(0,2,-pose.jump.rise);
+      const dip=(pose.softDrop?2:7)*(1-smoothstep(0,3,pose.elevation||0))*smoothstep(0,2,-pose.jump.rise);
       body.position.y-=dip;
       root.updateWorldMatrix(true,true);
       const floor=root.matrixWorld.elements[13]-(pose.elevation||0)+.2;

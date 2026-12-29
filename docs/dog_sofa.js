@@ -150,13 +150,15 @@ function dropPose(v,u,D){
   const q=D*ease;
   const fall=clamp01((q-qa)/Math.max(1,D-qa));
   const easeFall=(fall<.18?fall*fall/.36:fall>.82?.82-(1-fall)**2/.36:fall-.09)/.82;
-  const elevation=H*(1-easeFall) - 2.5*Math.sin(Math.PI*clamp01((fall-.82)/.18))**2;
+  // She keeps the height of the seat until her chest is over the edge, then drops.
+  const over=clamp01((fall-.2)/.7)**1.25;
+  const elevation=H*(1-(v.bed?easeFall:over)) - (v.bed?2.5:0)*Math.sin(Math.PI*clamp01((fall-.82)/.18))**2;
   const s=fall,landed=s>.5,foreFree=smooth(s/.18)*(1-smooth((s-.78)/.18));
   const hindFree=smooth((s-.12)/.2)*(1-smooth((s-.9)/.1));
   const hindDown=s>.85;
   return {q,elevation,walk:qa?clamp01(q/qa):1,fall,jump:{w:smooth(s/.1)*(1-smooth((s-.88)/.12)),
     pitch:curve(s,[[0,0],[.15,-.42],[.45,-.46],[.78,-.34],[.9,-.1],[1,0]]),
-    rise:curve(s,[[0,0],[.15,-1],[.72,-1.2],[.9,-5.5],[.96,-3],[1,0]]),
+    rise:curve(s,v.bed?[[0,0],[.15,-1],[.72,-1.2],[.9,-5.5],[.96,-3],[1,0]]:[[0,0],[.15,-1],[.85,-.6],[.95,-2.2],[1,-1]]),
     head:curve(s,[[0,0],[.15,.06],[.85,.3],[1,0]]),
     look:-.18*Math.sin(Math.PI*s)**2,
     tail:curve(s,[[0,0],[.15,.25],[.7,-.2],[.9,.35],[1,0]]),
@@ -351,8 +353,10 @@ export function visitPose(v,dt,wake,tv,busy=false){
   }
   if(feet&&jump){
     const u=feet.progress;
-    feet.fore=paws?paws.fore:clamp01(u/.75);
-    feet.hind=paws?paws.hind:clamp01((u-.12)/.85);
+    // Off a sofa or a chair the paws come down when the floor is there: the fore pair first.
+    const low=downhill&&!v.bed;
+    feet.fore=paws?paws.fore:clamp01(u/(low?.88:.75));
+    feet.hind=paws?paws.hind:clamp01((u-(low?.14:.12))/(low?.84:.85));
     const free=t=>smooth(t/.10)*(1-smooth((t-.90)/.10));
     jump.fore.free=free(feet.fore);jump.hind.free=free(feet.hind);
   }
@@ -372,7 +376,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   const glance=v.phase==='settle'?Math.sin(Math.PI*clamp01(v.age/.72))**2:0;
   return {seatKey:v.key,airborne,pivot,surface,feet,steps,glance,rising,motionClock:v.motionClock,
     wake:downhill&&v.waking&&v.fastDescent?Math.max(.06,smooth(v.age/.06)):null,
-    calledDrop:downhill&&v.fastDescent,ascentRecall:!!v.ascentRecall,calledUp:v.phase==='jump'&&!!v.userExit,flight:Math.min(1,progress),
+    softDrop:downhill&&!v.bed,calledDrop:downhill&&v.fastDescent,ascentRecall:!!v.ascentRecall,calledUp:v.phase==='jump'&&!!v.userExit,flight:Math.min(1,progress),
     load:v.phase==='crouch'?smooth((v.age-lookTime(v))/.14):0,jump,
     x:v.from.x+(v.seat.x-v.from.x)*travel+bendX,y:v.from.y+(v.seat.y-v.from.y)*travel+bendY,
     elevation,sofa:v.phase,loaf:!!v.loaf,heading:v.heading,
