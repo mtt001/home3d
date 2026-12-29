@@ -59,3 +59,29 @@ for (const [name, fps] of [['60 fps', 60], ['30 fps', 30]]) {
     }
   });
 }
+
+// He may first put the remote back, or be sent to something else: the frame he leaves the seat belongs to the rise too.
+for (const [name, go] of [['told to stand', l => l.cancel(true)], ['sent elsewhere', l => l.ask('cook')], ['stopped', l => l.cancel()]]) {
+  for (const fps of [60, 10]) test('no jump off the seat, ' + name + ', ' + fps + ' fps', { skip }, () => {
+    for (const id of ['tv', 'eat', 'desk'].filter(i => seats.includes(i))) {
+      const row = storyDay.find(r => r[1] === id), a = station(id, M.furniture, nav, nav.spawn()), dt = 1 / fps, end = a.end ?? a.seat;
+      const life = runtime(i => i === id ? { ...a, path: [] } : { id: i, path: [{ x: 0, y: 0 }] });
+      const at = () => { life.tick(dt, false, false); const s = life.sitting?.seat, d = life.stance; return s ? { x: s.x, y: s.y } : { x: end.x + (d?.dx ?? 0), y: end.y + (d?.dy ?? 0) }; };
+      let p = null, left = null, gone = 0, seated = true;
+      life.replay((row[0] - 8) * 3600000 + 1000);
+      for (let i = 0, on = 0; i < 14 * fps && on < 4 * fps; i++) { p = at(); if (life.sitting) on++; }
+      assert.ok(life.sitting, id);
+      go(life);
+      for (let i = 0; i < 12 * fps; i++) {
+        const q = at(), step = Math.hypot(q.x - p.x, q.y - p.y);
+        // From the seat to the spot his feet stand on is the seat's own offset; the body eases over it.
+        if (seated && !life.sitting) { left = Math.hypot(q.x - end.x, q.y - end.y); assert.ok(life.rising && life.leaving, id + ' does not rise'); }
+        else assert.ok(step < 50 * dt + .5, id + ' jumps ' + step.toFixed(1) + ' cm');
+        if (!life.sitting && !life.leaving) { gone = i; break; }
+        p = q; seated = !!life.sitting;
+      }
+      assert.ok(left > 5, id + ' appears at the walking point: ' + left);
+      assert.ok(gone && Math.hypot(p.x - end.x, p.y - end.y) < 1, id + ' is called free while still ' + Math.hypot(p.x - end.x, p.y - end.y).toFixed(0) + ' cm away');
+    }
+  });
+}
