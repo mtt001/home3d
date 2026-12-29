@@ -6,6 +6,9 @@ import {findPath} from '../docs/fpv_path.js';
 import {steerRoute,consumeRoute,goRound} from '../docs/fpv_route.js';
 import {approach} from '../docs/life_transition.js';
 import {createBus} from '../docs/command_feedback.js';
+import {load} from '../tools/motion_fixture.mjs';
+import {station} from '../docs/owner_life.js';
+const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
 import {cases,run} from '../tools/walk_start_probe.mjs';
 const model=JSON.parse(readFileSync(new URL('../docs/model.json',import.meta.url)));
 const nav=createNav(model,()=>model.furniture);
@@ -60,13 +63,21 @@ test('all five uninterrupted floor routes finish on the same clear grid',()=>{
  }
 });
 
-test('real 30 Hz rig routes retain sole support and pin the rolling contact point',async()=>{
+test('real 30 Hz rig routes retain sole support and pin the rolling contact point',{skip},async()=>{
  const results=await run();
  for(const r of results){
   assert.ok(r.complete,r.name);
   assert.equal(r.soleFlight,0,r.name+' double flight');
   assert.equal(r.soleBelow,0,r.name+' floor penetration');
-  assert.ok(r.maxAnchorSlipPerFrame<=.25,r.name+' rolling contact slip '+r.maxAnchorSlipPerFrame+' cm/frame');
+  assert.ok(r.maxAnchorSlipPerFrame*30<.1,r.name+' rolling contact slip');
+  assert.ok(r.peakAnkle<550,r.name+' swing velocity');
+  if(r.name==='living-to-sink'){
+   for(const [x,y] of [[612.1,405.8],[458.6,415.2],[310.2,568.5]]){
+    const dist=f=>Math.hypot(f[2]-x,f[3]-y);
+    const nearest=r.frames.reduce((a,b)=>dist(a)<dist(b)?a:b);
+    assert.ok(dist(nearest)<4 && nearest[1]>=70 && nearest[1]<=90,'kitchen bend '+nearest);
+   }
+  }
   assert.equal(r.stops,0,r.name+' interior halt');
  }
 });
@@ -101,4 +112,32 @@ test('rounded real route stays on the navigation grid and does not halt at every
  }
  assert.equal(route.length,0);
  assert.equal(halts,0);
+});
+
+test('119 degree start and a fresh route mid-stride use the new heading immediately',{skip},async()=>{
+ const {avatar}=await load();
+ for(const hz of [15,30,60]){
+  const dt=1/hz;
+  let p={x:640,y:330},yaw=-29*Math.PI/180,speed=0,travel=0,first=Infinity;
+  let route=[{x:720,y:330}];
+  avatar.hide();
+  for(let n=0;n<hz;n++)avatar.update({x:p.x,z:p.y,yaw,visible:true,freeWalk:true,dt});
+  for(let n=0;n<hz;n++){
+   const tv=n===Math.floor(.5*hz),tap=n===Math.floor(.75*hz);
+   if(tv)route=station('tv',model.furniture,nav,p).path;
+   if(tap)route=findPath(nav,p,{x:640,y:330});
+   const facing=-avatar.root.rotation.y;
+   const s=steerRoute(p,route,{yaw,facing,speed,dt,nav,preservePath:tv});
+   if(tv||tap){
+    const next=route.find(q=>Math.hypot(q.x-p.x,q.y-p.y)>.01);
+    const gap=Math.atan2(next.x-p.x,p.y-next.y)-facing;
+    assert.ok((s.bodyYaw-facing)*Math.sin(gap)>=-1e-5,'stale steering');
+   }
+   const q=consumeRoute(p,route,s.distance),d=Math.hypot(q.x-p.x,q.y-p.y);
+   if(d>.001)first=Math.min(first,n*dt);
+   travel+=d;p=q;speed=s.speed;yaw=s.yaw;
+   avatar.update({x:p.x,z:p.y,walking:d>.001,yaw:s.bodyYaw,visible:true,freeWalk:true,floorWalk:true,walkDistance:travel,dt});
+  }
+  assert.ok(first<=.4,'119 degree turn '+hz+' Hz '+first);
+ }
 });
