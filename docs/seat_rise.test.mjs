@@ -1,0 +1,58 @@
+// Getting up: both shoes stay on their spots until he stands, and only then does he step away.
+import { applyKitchenPhoto } from './kitchen_photo.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { load } from '../tools/motion_fixture.mjs';
+import { createLife, station, storyAt, storyDay } from './owner_life.js';
+import { createNav } from './fpv_nav.js';
+const M = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
+applyKitchenPhoto(M.furniture);
+const nav = createNav(M, () => M.furniture);
+const skip = !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE) && 'no Three.js';
+function runtime(begin) {
+  const win = globalThis.window, doc = globalThis.document;
+  try {
+    globalThis.window = { addEventListener() {} };
+    globalThis.document = { createElement: () => ({ style: {} }) };
+    return createLife({ host: { append() {}, dataset: {} }, begin, stop() {}, select: storyAt });
+  } finally { globalThis.window = win; globalThis.document = doc; }
+}
+const WAIT = +process.env.WAIT || 9;   // out of bed he first swings his legs over the edge
+const seats = [...new Set(storyDay.map(r => r[1]))].filter(id => id !== 'sleep' && station(id, M.furniture, nav, nav.spawn())?.seat);
+
+for (const [name, fps] of [['60 fps', 60], ['30 fps', 30]]) {
+  test('feet stay planted until he stands, at every seat, ' + name, { skip }, async () => {
+    const { avatar, bone, THREE: T } = await load();
+    const hip = bone('hips') || bone('body'), feet = [bone('footl'), bone('footr')], v = new T.Vector3(), dt = 1 / fps;
+    assert.ok(hip && feet.every(Boolean) && seats.length >= 4, String(seats));
+    for (const id of seats) {
+      const row = storyDay.find(r => r[1] === id), a = station(id, M.furniture, nav, nav.spawn());
+      const life = runtime(i => i === id ? { ...a, path: [] } : { id: i, path: [{ x: 0, y: 0 }] });
+      const frame = () => {
+        life.tick(dt, true, false);
+        const seat = life.sitting?.seat, s = life.stance, end = a.end ?? a.seat;
+        const p = seat || { x: end.x + (s?.dx ?? 0), y: end.y + (s?.dy ?? 0) };
+        avatar.update({ visible: true, dt, x: p.x, z: p.y, yaw: a.yaw ?? a.seat.yaw, seated: !!seat, seatOffset: seat?.seatOffset,
+          life: life.pose, footing: s?.feet && { ...s.feet, x: s.feet.x, z: s.feet.y } });
+      };
+      life.replay((row[0] - 8) * 3600000 + 1000);
+      for (let i = 0, on = 0; i < 14 * fps && on < (id === 'wake' ? WAIT : 2) * fps; i++) { frame(); if (life.sitting) on++; }
+      assert.ok(life.sitting, id + ' sits');
+      life.cancel();
+      const from = feet.map(f => f.getWorldPosition(new T.Vector3())), low = hip.getWorldPosition(v).y;
+      const track = [];
+      for (let i = 0; i < 3 * fps; i++) {
+        frame();
+        track.push({ y: hip.getWorldPosition(v).y, slip: Math.max(...feet.map((f, k) => f.getWorldPosition(v).distanceTo(from[k]))),
+          at: [hip, ...feet].map(b => b.getWorldPosition(new T.Vector3())) });
+      }
+      const top = track.at(-1).y, up = track.findIndex(f => f.y > low + .9 * (top - low)) / fps;
+      const slip = Math.max(...track.slice(0, Math.floor(up * fps)).map(f => f.slip));
+      if (process.env.SHOW) console.log(id, name, 'up', up.toFixed(2), 'slip', slip.toFixed(2), 'step', [0, 1, 2].map(k => Math.max(...track.slice(1).map((f, i) => f.at[k].distanceTo(track[i].at[k]))).toFixed(1)).join('/'));
+      assert.ok(top - low > 8, id + ' rose ' + (top - low));
+      assert.ok(up > .55 && up < 1.3, id + ' stands after ' + up);
+      assert.ok(slip < 1.6, id + ' shoe moved ' + slip + ' cm while rising');
+    }
+  });
+}

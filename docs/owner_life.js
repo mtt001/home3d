@@ -44,7 +44,7 @@ export function storyAt(ms=Date.now(),{holiday=true}={}){
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const ease=t=>t*t*(3-2*t);
 // Seconds he takes to get up from a seat before he walks off (avatar_rig.js SIT_TIME).
-const RISE=1.12;
+const RISE=.92;
 // Getting up: his feet stay on their spots this long; only then does he step away.
 const UP_FEET=1;
 const offset=(p,s,f,yaw=p.yaw)=>({x:p.x+s*Math.cos(yaw)+f*Math.sin(yaw),y:p.y+s*Math.sin(yaw)-f*Math.cos(yaw)});
@@ -471,7 +471,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         if(!current.menu&&!(current.fromKitchen&&elapsed<=SERVE_SECONDS)&&pick()[1]!==current.id){const on=seatedOn();halt();if(choreograph)start(on);else idle=IDLE_START-1;}
       }
       if(last?.carryTime!=null)last.carryTime+=dt;
-      const arrived=current&&!walking&&!current.path?.length&&!depart;
+      const arrived=current&&!walking&&!current.path?.length&&!depart&&!rising;
       if(arrived&&align>0)align=Math.max(0,align-dt);
       if(arrived&&!align){
         if(!elapsed){last={...current,choreography:choreograph,replaying:extendedLife&&replay!==null};elapsed=current.from??0;}

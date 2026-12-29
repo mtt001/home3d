@@ -616,7 +616,7 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
   const leg = [0, 1].map((i) => ({
     thigh: i ? parts.thighR : parts.thighL, shin: i ? parts.shinR : parts.shinL, foot: i ? parts.footR : parts.footL,
     sign: i ? -1 : 1, thighAxis: new THREE.Vector3(), shinAxis: new THREE.Vector3(), restX: 0, thighLen: 1, shinLen: 1,
-    seatMark: new THREE.Vector3(), grounded: false, touch: new THREE.Vector3(), contact: 1, rise: 0, heel: 0, toe: 0, roll: 0, stepLift: 0, lastPhase: -1, q: -1, strike: new THREE.Vector3(),
+    seatMark: new THREE.Vector3(), shoe: new THREE.Vector3(), grounded: false, touch: new THREE.Vector3(), contact: 1, rise: 0, heel: 0, toe: 0, roll: 0, stepLift: 0, lastPhase: -1, q: -1, strike: new THREE.Vector3(),
     plant: new THREE.Vector3(), plantYaw: 0, swing: -1, from: new THREE.Vector3(), fromYaw: 0, pivot: false, stepTime: 0, pivotLift: 0, stepRate: 0,
     target: new THREE.Vector3(), clip: new THREE.Vector3(), oldThigh: new THREE.Quaternion(), oldShin: new THREE.Quaternion()
   }));
@@ -810,10 +810,11 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
   let freeStandSettle = 0;
   // Feet placed on purpose around a seat (see owner_life STAND_F): three small steps,
   // the leading shoe, then the other, then the leading shoe closes. Nothing else moves them.
-  const step = { key: null, footing: null, lead: 0, from: [new THREE.Vector3(), new THREE.Vector3()], to: [new THREE.Vector3(), new THREE.Vector3()] };
+  const step = { sat: false, key: null, footing: null, lead: 0, from: [new THREE.Vector3(), new THREE.Vector3()], to: [new THREE.Vector3(), new THREE.Vector3()] };
   const held = { on: false, w: 0, at: [new THREE.Vector3(), new THREE.Vector3()] };
   const mid = new THREE.Vector3(), spotSide = new THREE.Vector3();
   function findSpots(footing, floorY) {
+    step.sat = false;
     step.key = footing.key;
     spotSide.set(-Math.cos(footing.yaw), 0, -Math.sin(footing.yaw));
     for (let i = 0; i < 2; i++) {
@@ -845,7 +846,11 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
       l.swing = -1;
       l.pivotLift = l.stepLift = 0;
     }
-    if (k >= 1) holdSpots();
+    if (k >= 1) {
+      // Getting up: hold the shoes where he had them on the seat, not on the spots he sat down from.
+      if (step.sat && sitLast < 1) { step.sat = false; leg.forEach((l, i) => l.plant.copy(step.to[i].copy(l.shoe).setY(floorY))); }
+      holdSpots();
+    }
   }
   // The building's flights: both shoes are placed where the footfalls say (journey_stair_steps.js), and the hips ride
   // the line of the stair, high enough that the leading leg lands nearly straight going down.
@@ -1423,6 +1428,7 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
         for(const l of leg)l.shin.updateWorldMatrix(true,false);
       }else bodyBone.updateMatrixWorld(true);
     }
+    if (w === 1) { step.sat = true; for (const l of leg) l.shoe.copy(l.target); }
     solveLegs(w + (1 - w) * held.w, 0, 0,local);
     if (down) leg.forEach((l, i) => {
       l.thigh.quaternion.multiply(qAim.copy(noBend).slerp(stoodBend[i][0], (1 - w) * (1 - held.w)));
