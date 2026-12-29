@@ -26,3 +26,14 @@ test('a dog already eating is not called away from her bowl',()=>{
   social.call(owner,'狗-2');social.tick(.1,{hour:14,owner},false);
   assert.equal(a.state,'eat');assert.equal(a.nextAction,'eat');
 });
+test('no free place to wait at once: she stops all the same and asks again',()=>{
+  const dog=(id,x)=>({item:{id,x,y:0,angle:0},clock:0,path:[],pathIndex:0,state:'stand',speed:0});
+  const a=dog('狗-1',600), b=dog('狗-2',50), owner={x:0,y:0};let free=false;
+  a.path=[{x:700,y:0}];a.nextAction='eat';a.state='walk';
+  const social=createDogSocial([a,b],()=>free?{goal:{x:90,y:0},path:[{x:90,y:0}]}:null,
+    (d,goal,state,heading,path)=>{d.path=path;d.pathIndex=0;d.goal=goal;return true;},()=>{},null,[]);
+  social.call(owner,'狗-2');social.tick(.1,{hour:14,owner},false);
+  assert.equal(a.nextAction,null);assert.equal(a.path.length,0);
+  free=true;a.clock=2.5;social.tick(.1,{hour:14,owner},false);
+  assert.equal(a.nextAction,'waitDog');
+});

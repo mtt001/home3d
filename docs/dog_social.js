@@ -88,14 +88,16 @@ export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=
         }else if(linger){
           if(a.lingerDone===linger)continue;
           if(!start(a,linger,null,'linger'))continue;
-        }else if(callOwner&&first&&a!==first&&distance(first.item,callOwner)<160){
+        }else if(callOwner&&first&&a!==first){
           // Finish the bowl before joining. A visit or a command is never interrupted.
-          if(!start(a,callOwner,first.item,false))continue;
-        }else if(callOwner&&first&&a!==first&&a.nextAction==='eat'){
-          // On her way to the bowl she hears the call: she stops and looks, joins when the other one is there, eats later.
-          releaseLife(a);a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;
-          a.speedTarget=0;a.state='stand';a.until=a.clock+6;
-          continue;
+          if(distance(first.item,callOwner)>=160||!start(a,callOwner,first.item,false)){
+            // On her way to the bowl she hears the call: she stops and looks, joins as soon as she can, eats later.
+            if(a.nextAction==='eat'){
+              releaseLife(a);a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;
+              a.speedTarget=0;a.state='stand';a.until=a.clock+6;
+            }
+            continue;
+          }
         }else continue;
         w=a.waitDog;
       }
