@@ -45,6 +45,22 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     }
   }
   const faces={x:0,z:0,known:false};   // where he has been looking lately: a glance aside is no reason to move
+  // While a place is sought: the dogs where they will be when they arrive, and he turned to the nearest of them.
+  const later=[0,1].map(()=>({x:0,y:0,z:0})), coming=[], ahead={x:0,z:0};
+  let present=null, turned=faces;
+  function foresee(){
+    present=scene.dogs;coming.length=0;turned=faces;
+    let close=Infinity;
+    for(let n=0;n<present.length;n++){
+      const d=present[n],q=later[n]??d;
+      if(!d.going||q===d){coming.push(d);continue;}
+      q.x=d.tx;q.y=d.y;q.z=d.tz;coming.push(q);
+      const dx=q.x-scene.head.x,dz=q.z-scene.head.z,far=Math.hypot(dx,dz);
+      if(scene.greets&&far<NEAR&&far<close){close=far;ahead.x=dx/(far||1);ahead.z=dz/(far||1);turned=ahead;}
+    }
+    scene.dogs=coming;
+  }
+  function today(){scene.dogs=present;turned=faces;}
   let scene=null;   // this frame's {head, dogs, fx, fz, tan, aspect}
 
   // Does something stand between the lens and `p`? The other dog counts, he is asked about apart.
@@ -102,7 +118,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   /** How much a view lacks. 0: face and every dog, from a comfortable distance. */
   function rate(e,a,limit=Infinity){
     const head=scene.head, x=e.x-head.x, z=e.z-head.z, flat=Math.hypot(x,z)||1, far=Math.hypot(flat,e.y-head.y);
-    const front=(faces.x*x+faces.z*z)/flat;
+    const front=(turned.x*x+turned.z*z)/flat;
     let cost=(1-front)*45+BACK*Math.max(0,Math.min(1,(-.1-front)/.35));   // from the side is fine, from behind is not
     cost+=Math.max(0,far-270)*.3+Math.max(0,170-far)*2+Math.max(0,e.y-170)*.2;
     const face=place(e,a,head);
@@ -139,6 +155,11 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     let lost=0;
     for(let n=0;n<scene.dogs.length;n++){
       const v=pace[n], dog=scene.dogs[n];
+      if(dog.going){
+        // Seen on its way too, but where it will sit matters more.
+        if(place(e,a,dog)>EDGE)lost+=70;
+        continue;
+      }
       if(Math.hypot(v.x,v.z)<12)continue;
       point.x=dog.x+v.x*2;point.y=dog.y;point.z=dog.z+v.z*2;
       if(inside(point.x,point.z)&&(place(e,a,point)>1.05||ownerBlocks(e,point,scene.head)||hidden(e,point)))lost+=70;
@@ -248,14 +269,16 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       const tired=dull>=DULL&&since>=SETTLED&&!goal.on;
       if(!bad&&!tired||since<hold-.5&&!(now.urgent&&!on)){if(next)restart();return on;}
       if(next<CANDIDATES){
+        foresee();
         for(let left=now.urgent&&!on?CALLED:MANY;left>0&&next<CANDIDATES;)if(tryOne(next++))left--;
+        today();
         return on;
       }
       if(final<SHORT-1){
         // They have moved on while the places were tried: rate the winners as things stand now.
         for(let left=8;left>0&&final<SHORT-1;left--){
           const f=finalists[++final];
-          if(f.cost<Infinity)f.cost=rate(f,frame(f,aim))+lasting(f,aim);
+          if(f.cost<Infinity){foresee();f.cost=rate(f,frame(f,aim));today();f.cost+=lasting(f,aim);}
         }
         return on;
       }
@@ -264,7 +287,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       const due=now.settled!==false&&(tired||bad>=(goal.on?2.5:BAD)&&since>=hold||now.urgent&&!on&&this.current>GOOD);
       const had=on?this.current+lasting(shot.eye,shot.aim):this.current;
       if(due&&best.cost<had-(tired?MORE:GAIN)&&best.cost<(now.atMost??Infinity)){
-        copy(shot.eye,best);copy(shot.aim,frame(best,aim));
+        copy(shot.eye,best);foresee();copy(shot.aim,frame(best,aim));today();
         on=this.cut=true;since=bad=dull=0;goal.on=false;goal.speed=0;nudge=0;
       }else if(due&&on&&rate(now.base,now.baseAim)<Math.min(GOOD,this.current-GAIN))release();
       // Nothing better now: not another search in every frame.

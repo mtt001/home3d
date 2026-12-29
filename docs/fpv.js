@@ -394,6 +394,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     for(let i=0;i<Math.min(dogs.length,dogMarks.length);i++){
       const d=dogs[i], m=dogMarks[i];
       m.x=d.x-cx;m.y=d.elevation||0;m.z=d.y-cy;m.heading=d.heading??d.angle??0;
+      m.going=!!d.bound;if(m.going){m.tx=d.bound.x-cx;m.tz=d.bound.y-cy;}
       seenDogs.push(m);
     }
     return seenDogs;

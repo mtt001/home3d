@@ -182,3 +182,18 @@ test('a dull view with nothing better in the room is kept, and not searched for 
   const cuts=run(view,now,20);
   assert.ok(cuts<=1);assert.ok(asked<20*60*20,'asked '+asked);
 });
+
+test('the place is chosen for where a called dog will sit, not for where it runs now',()=>{
+  // It starts far behind him to the left and will sit at his right front; the other sits on his left.
+  const going={x:-250,y:36,z:-180,going:true,tx:90,tz:60}, other={x:-110,y:36,z:50};
+  const view=open(), now={...scene([going,other]),urgent:true,greets:true};
+  let cuts=0;
+  for(let i=0;i<60*12;i++){
+    const k=Math.min(1,i/150);
+    going.x=-250+340*k;going.z=-180+240*k;going.going=k<1;
+    view.tick(1/60,now,{allowed:true,moving:false});cuts+=view.cut;now.urgent=false;
+  }
+  assert.ok(view.on);assert.equal(cuts,1,'one change, right the first time');
+  assert.ok(view.shot.eye.z>0,'on the side he turns to');
+  assert.equal(now.dogs.length,2);assert.equal(now.dogs[0],going,'the list of dogs is left as it was');
+});

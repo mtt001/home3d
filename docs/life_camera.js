@@ -672,6 +672,12 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tre
       if(room(d.x,d.z)!==here)continue;
       const mark=marks[i];
       mark.x=d.x+12*Math.cos(d.heading);mark.y=d.y+29;mark.z=d.z+12*Math.sin(d.heading);
+      // Its head at the end of its way, turned to him.
+      mark.going=!!d.going&&room(d.tx,d.tz)===here;
+      if(mark.going){
+        const far=Math.hypot(head.x-d.tx,head.z-d.tz)||1;
+        mark.tx=d.tx+12*(head.x-d.tx)/far;mark.tz=d.tz+12*(head.z-d.tz)/far;
+      }
       now.dogs.push(mark);
     }
   }
@@ -691,7 +697,7 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tre
         heldAim.x=previous.x;heldAim.y=previous.y;heldAim.z=previous.z;}
       seeking+=Math.max(1e-3,dt);
     }
-    now.hold=rest?RESTING:undefined;now.urgent=true;now.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;
+    now.hold=rest?RESTING:undefined;now.greets=!rest;now.urgent=true;now.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;
     now.aspect=camera.aspect;now.atMost=rest?380:Infinity;
     if((treeCheck-=dt)<=0){treeCheck=2;stands=tree();}
     now.tree=stands?treeAt:null;
