@@ -58,7 +58,7 @@ export function drape(THREE,geometry,parts) {
         z=c[2]+(z-c[2])*(1-amount);
         // Keep the width of the deltoid. Ease the outer contour into
         // the narrower sleeve below without shifting the underarm seam.
-        x+=Math.sign(x)*(.006-.024*smooth(.46,.63,y))*smooth(.52,.645,Math.abs(x))*(1-smooth(12,15,ring));
+        x+=Math.sign(x)*(.011-.029*smooth(.46,.63,y))*smooth(.52,.645,Math.abs(x))*(1-smooth(12,15,ring));
         // Turn a flat band just outside the elbow. The last cloth ring
         // overlaps the bare arm rather than flaring into a bell.
         if(ring>=15){
