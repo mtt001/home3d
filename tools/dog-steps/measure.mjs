@@ -66,7 +66,7 @@ export function measure(id,mode){
   let rate=0;for(const t of changes)rate=Math.max(rate,changes.filter(s=>s>=t&&s<t+1).length-1);
   const intervals=touch.map(a=>a.length>1?(a.at(-1)-a[0])/(a.length-1):0);
   const measuredStride=strides.map(a=>a.length>1?(a.at(-1)-a[0])/(a.length-1):0);
-  return {id,mode,slide:+slide.toFixed(3),under:+under.toFixed(3),above:+above.toFixed(3),bodyJump:+jump.toFixed(3),contacts,rate,maxStill:+maxStill.toFixed(3),order:order.slice(0,12),intervals:intervals.map(v=>+v.toFixed(3)),measuredStride:measuredStride.map(v=>+v.toFixed(2)),travel:+travel.toFixed(1),stride:dogStride(mode==='trot'?75:25,id==='狗-2')};
+  return {id,mode,slide:+slide.toFixed(3),under:+under.toFixed(3),above:+above.toFixed(3),bodyJump:+jump.toFixed(3),contacts,rate,maxStill:+maxStill.toFixed(3),order:order.slice(0,12),intervals:intervals.map(v=>+v.toFixed(3)),measuredStride:measuredStride.map(v=>+v.toFixed(2)),travel:+travel.toFixed(1),expectedStride:({slow:dogStride(25,id==='狗-2'),trot:dogStride(75,id==='狗-2'),run:dogStride(150,id==='狗-2'),curve:dogStride(42,id==='狗-2'),back:dogStride(25,id==='狗-2')})[mode]??null};
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
   for(const id of ['狗-1','狗-2'])for(const mode of ['slow','trot','run','curve','pivot','start','stop','step','back'])console.log(JSON.stringify(measure(id,mode)));
