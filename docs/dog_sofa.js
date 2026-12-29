@@ -295,8 +295,11 @@ export function visitPose(v,dt,wake,tv,busy=false){
   }
   // Further to go takes longer.
   const descent=dropDuration(v,D);
+  const landingEnabled=downhill&&!v.fastDescent;
+  const landAtTime=descent-(v.bed?.46:.30);
+  const landClock=landingEnabled&&v.age>=landAtTime?v.age-landAtTime:null;
   if(downhill&&v.age>=descent&&(!v.fastDescent||v.motionClock.complete!==false))return null;
-  const progress=v.phase==='jump'?v.age/RISE:downhill?clamp01((v.age-v.prep)/(descent-v.prep)):0;
+  const progress=v.phase==='jump'?v.age/RISE:downhill?clamp01((v.age-v.prep)/((landingEnabled?landAtTime:descent)-v.prep)):0;
   if(v.phase==='jump')v.heading=v.landing+jumped*smooth((v.age-PUSH*LAUNCH_RATE)/F);
   if(v.phase==='turn'&&!v.street)v.heading=v.landing+jumped+rest*steady(v.age/turning);
   if(v.street&&v.phase==='turn'){
@@ -374,7 +377,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
       progress:drop.walk};
   }
   const glance=v.phase==='settle'?Math.sin(Math.PI*clamp01(v.age/.72))**2:0;
-  return {seatKey:v.key,airborne,pivot,surface,feet,steps,glance,rising,motionClock:v.motionClock,
+  return {landingEnabled,landClock,seatKey:v.key,airborne,pivot,surface,feet,steps,glance,rising,motionClock:v.motionClock,
     wake:downhill&&v.waking&&v.fastDescent?Math.max(.06,smooth(v.age/.06)):null,
     softDrop:downhill&&!v.bed,calledDrop:downhill&&v.fastDescent,ascentRecall:!!v.ascentRecall,calledUp:v.phase==='jump'&&!!v.userExit,flight:Math.min(1,progress),
     load:v.phase==='crouch'?smooth((v.age-lookTime(v))/.14):0,jump,
