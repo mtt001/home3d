@@ -217,7 +217,6 @@ export function buildLevels(T,g,base,ready){
   }
   const order=strands.map((s,i)=>[(i*.6180339887)%1,s]).sort((a,b)=>a[0]-b[0]);
   const kept=order.slice(0,Math.round(order.length*STRANDS)).map(e=>e[1]);
-  
   const capped=solid.filter((_,i)=>{const t=i-i%3;return solid[t]<LOCKS||solid[t]>=CAP});
   // The rest a touch coarser than before pays for the whole eyes kept above.
   // Face triangles as before (13,400 mid and 7,000 far), thinned without folding.
@@ -234,37 +233,12 @@ export function buildLevels(T,g,base,ready){
     const [a,b]=strand;
     bins[scalpSector(g.attributes.position,source,a,b)].push(strand);
   }
-  // A very small tail needs enough whole strands to represent even the
-  // sparsest occupied sector. Allocate proportional quotas with a 40% bound.
-  const total=kept.length;
-  let quota,number=20;
-  for(;number<=total;number++){
-    const low=bins.map(b=>b.length?Math.ceil(number*b.length/total*.6):0);
-    const high=bins.map(b=>Math.floor(number*b.length/total*1.4));
-    if(low.some((v,i)=>v>high[i])||low.reduce((a,b)=>a+b,0)>number||high.reduce((a,b)=>a+b,0)<number)continue;
-    quota=bins.map((b,i)=>Math.max(low[i],Math.min(high[i],Math.round(number*b.length/total))));
-    while(quota.reduce((a,b)=>a+b,0)<number){
-      let best=-1;
-      for(let i=0;i<16;i++)if(quota[i]<high[i]&&(best<0||number*bins[i].length/total-quota[i]>number*bins[best].length/total-quota[best]))best=i;
-      quota[best]++;
-    }
-    while(quota.reduce((a,b)=>a+b,0)>number){
-      let best=-1;
-      for(let i=0;i<16;i++)if(quota[i]>low[i]&&(best<0||quota[i]-number*bins[i].length/total>quota[best]-number*bins[best].length/total))best=i;
-      quota[best]--;
-    }
-    break;
-  }
-  const balanced=[],tinyStrands=[];
-  bins.forEach((bin,sector)=>{
-    // Short strands keep the tiny tier inexpensive. Break ties by source position.
-    bin.sort((a,b)=>(a[1]-a[0])-(b[1]-b[0])||a[0]-b[0]);
-    tinyStrands.push(...bin.splice(0,quota[sector]));
+  const balanced=[];
+  bins.forEach(bin=>{
     bin.sort((a,b)=>((a[0]*.6180339887)%1)-((b[0]*.6180339887)%1));
     bin.forEach((strand,i)=>balanced.push([(i+.5)/bin.length,strand]));
   });
   balanced.sort((a,b)=>a[0]-b[0]);
-  balanced.push(...tinyStrands.map(strand=>[0,strand]));
   const hair=kept.reduce((n,s)=>n+s[1]-s[0],0);
   const index=new Uint32Array(split+hair+far.length);
   index.set(solid);
@@ -277,22 +251,19 @@ export function buildLevels(T,g,base,ready){
   // Pick a whole-strand boundary nearest the desired number of triangles.
   const tailStart=triangles=>boundaries.reduce((best,n)=>
     Math.abs(at-n-triangles*3)<Math.abs(at-best-triangles*3)?n:best,at);
-  const room=tailStart(hair/6),light=tailStart(hair/12),tiny=at-tinyStrands.reduce((n,[a,b])=>n+b-a,0);
+  const room=tailStart(hair/6),light=tailStart(hair/12);
   if(!g.userData.baked){
     const edges=mid||faceThinner(g,simplify(g,capped,.020))(13400,.016);
     smoothHairEdges(g,edges);
   }
   g.setIndex(new T.BufferAttribute(index,1));
   g.userData.levels={near:[0,at],room:[room,at+far.length-room],
-    light:[light,at+far.length-light],tiny:[tiny,at+far.length-tiny],
-    far:[at,far.length],strands:strands.length,kept:kept.length,strandRanges:boundaries.slice(1).map((end,i)=>[boundaries[i],end])};
-
+    light:[light,at+far.length-light],far:[at,far.length],strands:strands.length,kept:kept.length,strandRanges:boundaries.slice(1).map((end,i)=>[boundaries[i],end])};
 }
 // A device that falls behind changes over closer to him.
 export const levelAt=(distance,strain=load.strain)=>{
   if(distance*(1+.35*strain)<NEAR)return 'near';
   if(distance>=ROOM)return 'far';
-  if(strain>=2&&distance>=4.7)return 'tiny';
-  if(strain>=1&&distance>=8)return 'light';
+  if(distance>=(strain>=2?4.7:strain>=1?8:ROOM))return 'light';
   return 'room';
 };

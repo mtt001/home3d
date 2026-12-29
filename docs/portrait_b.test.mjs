@@ -177,9 +177,9 @@ test('room distance and strain choose one contiguous range', {skip:!three},async
   assert.equal(levelAt(22,0),'far');
   assert.equal(levelAt(10.9,1),'light');
   assert.equal(levelAt(11,1),'light');
-  assert.equal(levelAt(10.9,2),'tiny');
-  assert.equal(levelAt(11,2),'tiny');
-  assert.equal(g.userData.levels.room[1]/3,50466);
+  assert.equal(levelAt(10.9,2),'light');
+  assert.equal(levelAt(11,2),'light');
+  assert.equal(g.userData.levels.room[1]/3,50464);
   assert.equal(g.userData.levels.far[1]/3,19102);
 });
 
@@ -208,7 +208,7 @@ test('whole strands remain evenly distributed across the scalp at every room tie
   };
   const full=counts(g.userData.levels.near),total=full.reduce((a,b)=>a+b,0);
   assert.ok(total>100);
-  for(const [level,tolerance] of [['room',.25],['light',.25],['tiny',.40]]){
+  for(const [level,tolerance] of [['room',.25],['light',.25]]){
     const bins=counts(g.userData.levels[level]),n=bins.reduce((a,b)=>a+b,0);
     assert.ok(n>0);
     for(let i=0;i<16;i++)if(full[i]){

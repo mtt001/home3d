@@ -135,11 +135,6 @@ export function mountPortrait(T,root,source,perform){
       // Even the two corners of the scanned smile.
       transformed+=aSmile*expression*(1.-.05*clamp(position.x/.05,-1.,1.))+aBlink*shut;
       if(detail.w< -1.5) detail.y=mix(detail.y,.113,shut);
-      // Existing loose strands cross the nape edge by differing amounts.
-      float napeStrand=(1.-smoothstep(.2,.5,abs(detail.w)))*
-        (1.-smoothstep(-.19,-.15,position.z))*smoothstep(-.15,-.10,position.y)*
-        (1.-smoothstep(-.07,-.02,position.y));
-      transformed.y-=napeStrand*(.004+.010*(.5+.5*sin(position.x*117.+position.z*83.)));
       if(capOn>.5){   // press the hair flat under the crown of the cap (ellipsoid and rim: avatar_outfit.js)
         vec3 q=(transformed-vec3(0.,.10,.045))/vec3(.4967,.575,.4773);
         float r=length(q),rim=1.36-.13*q.z/max(.001,length(q.xz));
@@ -154,14 +149,15 @@ export function mountPortrait(T,root,source,perform){
       .replace('#include <opaque_fragment>',lighting+'\n#include <opaque_fragment>');
     // Fill the small gaps between the back scalp caps, including behind the ears.
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      // The hair at the nape ends in short uneven tips over the skin, not in the straight edge of the cap.
+      if(detail.w<-.5&&detail.w>-1.5&&place.z<-.15){
+        float tip=atan(place.x,-place.z)*150.,one=floor(tip),lean=fract(sin(one*12.9898)*43758.5453);
+        if(place.y<-.105+.045*lean+.03*abs(fract(tip)-.5))discard;
+      }
       float backScalp=(1.-smoothstep(-.18,-.15,place.z))*
         smoothstep(-.09,-.06,place.y)*step(-.5,detail.w);
       outgoingLight=mix(outgoingLight,vec3(.0185,.0122,.0082)*exposure,backScalp);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.0185,.0122,.0082),backScalp);
-      // Soften the solid cap at the nape; the separate short strands keep their colour.
-      float napeCap=step(detail.w,-.5)*step(-1.5,detail.w)*(1.-smoothstep(-.19,-.15,place.z));
-      float napeFade=(1.-smoothstep(-.09,-.057,place.y))*napeCap;
-      outgoingLight=mix(outgoingLight,vec3(.64,.392,.276)*exposure,napeFade);
       #include <opaque_fragment>`);
     const key='outgoingLight=whiten(hairLight(outgoingLight),soft);';
     shader.fragmentShader=shader.fragmentShader.replace(key,key+`
