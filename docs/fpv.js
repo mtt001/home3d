@@ -520,7 +520,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
     boxes:()=>lensGuard.boxes(),ownerBlocks:(e,p,h)=>lifeCam?.ownerBlocks(e,p,h)??false
   });
-  let familyScene='';
+  let familyScene='', sinceLeap=9;   // s since any camera last jumped
   const choiceView=createChoiceView({
     clear(x,z,dx,dz){familyPoint.x=x+cx;familyPoint.y=z+cy;return OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1;},
     inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
@@ -1635,14 +1635,16 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const free=!filming&&picked==='auto'&&smartCamera&&!petView&&!showingToys&&!exState.active&&!exercise.rising&&workout.phase==='off'&&
         !guide.isGuiding&&journey.phase==='idle'&&!cardboard?.isActive()&&!events.isCrouched()&&
         !OWN_SHOTS.includes(life.pose?.id)&&faceOwner();
-      const sharedTake=picked==='auto'&&smartCamera&&!steering&&!hold&&!walking&&!route.length&&
+      // A hand laid on a running shared view turns round it; it does not call up the next camera below.
+      // A scene that brings its own view (the bath, the welcome) keeps it.
+      const sharedTake=picked==='auto'&&smartCamera&&(!steering&&!hold||family.on&&!!familyScene)&&!walking&&!route.length&&
         !showingToys&&!exState.active&&workout.phase==='off'&&!guide.isGuiding&&journey.phase==='idle'&&
-        (!playActor?.fetchFrame&&(playActor?.gesture?.phase==='come'||playActor?.gesture?.phase==='call'||playActor?.gesture?.phase==='pet')?'dog':life.scene==='tv'?'tv':'');
+        (!playActor?.fetchFrame&&!playActor?.gesture?.view&&(playActor?.gesture?.phase==='come'||playActor?.gesture?.phase==='call'||playActor?.gesture?.phase==='pet')?'dog':life.scene==='tv'?'tv':'');
       // Between the parts of one game with the dogs the spot is kept: a new one only when somebody is missing.
       if(sharedTake!==familyScene){if(sharedTake==='tv'||familyScene==='tv'||!family.on)family.reset();familyScene=sharedTake;}
       if(free){familyWith();familyNow.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;familyNow.aspect=camera.aspect;
         familyNow.atMost=life.pose?200:Infinity;}
-      if(viewSteered&&!(steering||hold)&&quiet.seconds<.5)family.reset();
+      if(viewSteered&&!(steering||hold)&&quiet.seconds<.5&&!sharedTake)family.reset();
       else if(!viewSteered&&(steering||hold))family.keep(camera.position,shownAim);
       viewSteered=steering||hold;
       if(!sharedTake)family.tick(Math.min(.1,Math.max(0,dt)),familyNow,{allowed:free,held:steering||hold,
@@ -1695,7 +1697,13 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         }
         if(filmingFetch){family.reset();targets=undefined;if(fetchCamera.cut&&!reducedMotion.matches)softCut();}else resetFetchCamera();
       }else if(fetchCamera){fetchOver=fetchCamera.release(camera,dt);filmingFetch=fetchHeld=false;}
-      if(sharedTake&&familySubjects?.shared(family,seenDogs,camera,dt,lensEye,lensAim))targets=frameDogs(dogs);
+      if(sharedTake&&familySubjects?.shared(family,seenDogs,camera,dt,lensEye,lensAim,sharedTake==='tv',steering||hold,sinceLeap)){
+        targets=frameDogs(dogs);
+        if(steering||hold){
+          const held=OrbitGeometry.orbitShot?.(family.shot,orbit.state,familyClip);
+          if(held){lensEye.copy(held.eye);lensAim.copy(held.aim);}
+        }
+      }
       // Two-finger pan slides the camera sideways / up without turning it.
       const {panX=0,panY=0}=orbit.state;
       if(panX||panY){
@@ -1781,6 +1789,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       hint.show(performance.now()<tapNote&&workout.phase!=='off'?'運動中，要停請按「結束」':workout.phase!=='off'||showingToys||!(picked==='auto'||picked==='family')?'':dogsApart(dogs,dt),
         !!(steered.yaw||steered.pitch||steered.panX||steered.panY));
       if(family.on&&!lensState.cut&&!steering&&!hold)familySubjects?.limit(lensEye,lensAim,camera,shownAim,dt);
+      sinceLeap=camera.position.distanceToSquared(lensEye)>3600?0:sinceLeap+dt;
       camera.position.copy(lensEye);
       camera.lookAt(lensAim);
       shownAim.copy(lensAim);

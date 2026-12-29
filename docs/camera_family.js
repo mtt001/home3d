@@ -90,6 +90,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     const head=scene.head, x=e.x-head.x, z=e.z-head.z, flat=Math.hypot(x,z)||1, far=Math.hypot(flat,e.y-head.y);
     const front=(scene.fx*x+scene.fz*z)/flat;
     let cost=front<0?100-45*front:(1-front)*40;
+    if(scene.facing)cost+=Math.max(0,.3-front)*500+Math.max(0,far-330)*.6;
     cost+=Math.max(0,far-270)*.3+Math.max(0,170-far)*2+Math.max(0,e.y-170)*.2;
     const face=place(e,a,head);
     missing=0;   // how many cannot be seen
@@ -208,7 +209,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       }
       let best=finalists[0];
       for(const f of finalists)if(f.cost<best.cost)best=f;
-      const due=bad>=BAD&&since>=HOLD||now.urgent&&!on&&this.current>GOOD;
+      const due=now.settled!==false&&(bad>=BAD&&since>=HOLD||now.urgent&&!on&&this.current>GOOD);
       const had=on?this.current+lasting(shot.eye,shot.aim):this.current;
       if(due&&best.cost<had-GAIN&&best.cost<(now.atMost??Infinity)){
         copy(shot.eye,best);copy(shot.aim,frame(best,aim));

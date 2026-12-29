@@ -670,12 +670,14 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room}){
       now.dogs.push(mark);
     }
   }
-  const still={allowed:true,moving:false};
-  function shared(family,dogs,camera,dt,eye,aim){
+  const still={allowed:true,moving:false,held:false};
+  // `facing`: what he does is the subject (television), the dogs come second. `held`: a hand is on the view.
+  function shared(family,dogs,camera,dt,eye,aim,facing,held,sinceLeap){
     if(!faceOwner())return false;
     withDogs(dogs);now.urgent=true;now.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;
-    now.aspect=camera.aspect;now.atMost=Infinity;
-    family.tick(Math.min(.1,Math.max(0,dt)),now,still);now.urgent=false;
+    now.aspect=camera.aspect;now.atMost=facing?240:Infinity;
+    now.facing=facing;now.settled=sinceLeap>2.5;still.held=held;
+    family.tick(Math.min(.1,Math.max(0,dt)),now,still);now.urgent=now.facing=false;now.settled=true;
     if(!family.on)return false;
     eye.copy(family.shot.eye);aim.copy(family.shot.aim);return true;
   }
