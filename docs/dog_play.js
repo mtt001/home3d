@@ -662,7 +662,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     else if(!(gesture?.phase==='pet'&&game.knelt))gesture=released.release(dt)??gesture;
     if(!phase&&!actor&&ballView?.gesture)gesture=ballView?.gesture;
     const filmingFetch=game.mode==='fetch'&&!!phase;
-    fetchFrame.liveDogs=filmingFetch?game.participants:null;
+    fetchFrame.liveDogs=filmingFetch?game.participants:null;fetchFrame.lead=lead; // the one he looks at
     fetchFrame.dogs=filmingFetch?(phase==='come'?game.fetchSpots??game.participants:game.participants):null;
     // Called or petted: the picture is his and hers from the call on, not only from his first gesture.
     fpv.setCalling?.(!filmingFetch&&(game.petting||game.mode==='call')&&['come','call','pet'].includes(phase));
