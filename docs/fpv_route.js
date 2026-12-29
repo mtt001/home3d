@@ -216,7 +216,7 @@ function steerFloor(point,route,opts) {
       clear=nav.free(point.x+(x-point.x)*j/n,point.y+(y-point.y)*j/n);
     if(!clear)distance=Math.min(distance,Math.hypot(first.x-point.x,first.y-point.y));
   }
-  return {...turn,speed:nextSpeed,distance};
+  return {...turn,speed:nextSpeed,distance,strideHandled:true};
 }
 
 /** Plan the next stride without consuming the route. The caller can still

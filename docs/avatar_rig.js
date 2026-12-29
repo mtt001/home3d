@@ -2135,7 +2135,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           // A long step has left contact; never stretch a leg to retain it.
           const gap=Math.hypot(dx,dz);
           if(gap<30){
-            const share=floorRoll?Math.min(1,180*dt/Math.max(gap,.001))*smoothStep(clampNumber((30-gap)/12,0,1)):1;
+            const share=1;
             corrected[sides[i]]=foot;ankleRest[sides[i]].copy(foot.position);
             foot.getWorldPosition(soleOrigin);soleOrigin.x+=dx*strength*share;soleOrigin.z+=dz*strength*share;
             foot.position.copy(foot.parent.worldToLocal(soleOrigin));
@@ -2345,6 +2345,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     return loadPromise;
   };
 
+  const drawnAnkles=[new THREE.Vector3(),new THREE.Vector3()];
+  const ankleNow=new THREE.Vector3();
+  let drawnValid=false;
   let floorCorrection=0;
   function update({ posed, life, approach, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
     // Before the pose restores: some of them put the whole body back where they found it.
@@ -3118,6 +3121,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     const floorSupport=floorWalk&&!stairAt&&!exercise&&!play&&!seated&&!crouched&&!leashes&&!(life?.weight>0);
     if(stepFacing||shortContact)soleHeight([footBone('left'),footBone('right')]);
     if(!floorSupport){
+      drawnValid=false;
       lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
       gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0)&&wasVisible&&displacement<90);
     }
@@ -3180,8 +3184,25 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         normalized.position.y+=floorCorrection;
         root.updateMatrixWorld(true);
         lockSoles(supportFeet,wasVisible&&displacement<90,1,true,smoothDt);
+        const support=soleHeight(supportFeet);
+        const planted=support&&support[0]<=support[1]?0:1;
+        if(drawnValid&&wasVisible&&displacement<90&&smoothDt>0){
+          for(let i=0;i<2;i++){
+            if(i===planted)continue;
+            const foot=supportFeet[i];
+            foot.getWorldPosition(ankleNow);
+            const distance=ankleNow.distanceTo(drawnAnkles[i]);
+            if(distance>490*smoothDt){
+              ankleNow.lerp(drawnAnkles[i],1-490*smoothDt/distance);
+              foot.position.copy(foot.parent.worldToLocal(ankleNow));
+              foot.updateMatrixWorld(true);
+            }
+          }
+        }
         gait?.reachLockedFeet(smoothDt,wasVisible&&displacement<90);
         root.updateMatrixWorld(true);
+        for(let i=0;i<2;i++)supportFeet[i].getWorldPosition(drawnAnkles[i]);
+        drawnValid=true;
         // The fixed-length solve can move the support point slightly. Carry
         // the point actually displayed into the next frame.
         for(let i=0;i<2;i++)if(soleLocks[i]){

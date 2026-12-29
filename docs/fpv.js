@@ -1271,6 +1271,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if (moved && nav.free(moved.x, moved.y) && Math.hypot(moved.x - point.x, moved.y - point.y) > 0.001) { point = moved; route = []; }
     }
     if (!length && autoNavigate?.delay > 0) autoNavigate.delay--;
+    const routeWasActive=!!route.length;
     let routeYaw = workoutYaw;
     if (!rising && !length && !life.holding && route.length && !guideHold && (!autoNavigate || autoNavigate.delay <= 0)) {
       const facing = events.avatarEnabled() && avatar.root.visible ? -avatar.root.rotation.y : yaw;
@@ -1288,7 +1289,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       routeYaw = stridePlan?.bodyYaw ?? null;
       routeSpeed = stridePlan?.speed ?? Math.min(routeSpeed + 950 * stepTime, maxSpeed);
       let remaining = stridePlan?.distance ?? routeSpeed * stepTime;
-      if(!autoNavigate?.guide&&(!RouteMotion.floorStrideSupported||leashesEnabled))remaining*=pace;
+      if(!autoNavigate?.guide&&!stridePlan?.strideHandled)remaining*=pace;
       if(autoNavigate?.guide&&guidePath.length>1){
         const dogId=guide.guidedDogId,dog=getDogBrain?.()?.poses?.find(p=>p.id===dogId),total=routeLength(guidePath);
         if(dog){const humanAt=routeProgress(point,guidePath),dogAt=routeProgress(dog,guidePath),limit=dogAt>=total-40?total:Math.max(0,dogAt-38);remaining=Math.min(remaining,Math.max(0,limit-humanAt));}
@@ -1518,7 +1519,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         playActor?.gesture?.prepareArms?.();
         returningArms?.prepareArms?.();
       }
-      avatarState = avatar.update({floorWalk:!!route.length&&walking&&!guide.isGuiding&&!autoNavigate?.guide&&!leashesEnabled&&!footing,freeWalk:!guide.isGuiding&&!autoNavigate,automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,approach:life.scene,walkDistance:travelled,play:ownerTurn&&!playActor?.gesture?.bend&&!playActor?.gesture?.carrying&&!playActor?.gesture?.ballReturning?null:playActor?.gesture?.smoothArms&&(playActor.gesture.reaches.length||playActor.gesture.lean)?playActor.gesture:playActor?.gesture?.carrying||playActor?.gesture?.ballReturning||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:seatSearch?{x:seatSearch.item.x-cx,y:seatSearch.item.h||46,z:seatSearch.item.y-cy}:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
+      avatarState = avatar.update({floorWalk:routeWasActive&&!guide.isGuiding&&!autoNavigate?.guide&&!leashesEnabled&&!footing,freeWalk:!guide.isGuiding&&!autoNavigate,automatic:life.active||!!wander?.item,ahead:route.length?RouteMotion.headingAhead?.(point,route):null,footing,life:life.pose,approach:life.scene,walkDistance:travelled,play:ownerTurn&&!playActor?.gesture?.bend&&!playActor?.gesture?.carrying&&!playActor?.gesture?.ballReturning?null:playActor?.gesture?.smoothArms&&(playActor.gesture.reaches.length||playActor.gesture.lean)?playActor.gesture:playActor?.gesture?.carrying||playActor?.gesture?.ballReturning||playActor?.gesture?.releasing&&!walking&&!seated?playActor.gesture:!life.active&&!walking&&!route.length&&!seated&&!events.isCrouched()?(playActor?.gesture??(toyReady?toyGesture:null)):null,lookAt:seatSearch?{x:seatSearch.item.x-cx,y:seatSearch.item.h||46,z:seatSearch.item.y-cy}:toyReady?toyLook:null,x:actor.x-cx,y:seated ? events.seatOffset() + 40 : events.height(),z:actor.y-cy,yaw:(playActor?.gesture?.turn?.(bodyYaw,dt)??bodyYaw)+clothing.turn,walking,crouched:!rising&&events.isCrouched(),seated,seatOffset:resting?.seatOffset??events.seatOffset(),seatArms:resting?.arms??events.seatArms?.(),exercise:exState.active ? exState : null,dogs,leashDogs,cx,cy,visible:true,dt,leashes:leashesEnabled,viewer:camera.position,still:reducedMotion.matches});
       if(!seated)playActor?.gesture?.groundTurn?.();
       carryLimit?.(dt,walking);
       if(!life.active&&!rising&&!seated)
