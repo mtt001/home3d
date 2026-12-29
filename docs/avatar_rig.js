@@ -2349,6 +2349,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let drawnValid=false;
   let floorCorrection=0;
   const hipSamples=new Float64Array(128),hipTimes=new Float64Array(128);
+  let boneHip=null;
   const hipMeasureL=new THREE.Vector3(),hipMeasureR=new THREE.Vector3();
   let hipSampleCount=0,hipTime=0;
   function update({ posed, life, approach, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
@@ -2795,7 +2796,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     if (plantedTurn) {
       const turnGaze = smoothStep(clampNumber((Math.abs(lookAhead)-.08)/.45,0,1));
       targetYaw += (Math.sign(lookAhead)*.55-targetYaw)*turnGaze + lookAhead*(1-turnGaze);
-    } else targetYaw+=floorWalk&&walking&&!play&&!life ? lookAhead*1.35 : lookAhead;
+    } else targetYaw+=lookAhead;
     // On a walk he looks about now and then: a couple of seconds at the dogs or along the street.
     if (expressive && walking && !life && !play && !lookAt && !own) {
       const turn = gaitState.clock / 9.3, n = Math.floor(turn), into = (turn - n) * 9.3;
@@ -2866,7 +2867,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       } else addGaze(focusBone, gazeYaw, gazePitch);
       changes.push([focusBone.rotation, 'z', focusBone.rotation.z]);
       focusBone.rotation.z += (.033 + .018*Math.sin(gaitState.clock*.93))*idleW*(1-exK);
-      if (bones.torso) addGaze(bones.torso, gaze.torso.x+(sat?.twist??0)+(floorWalk&&walking&&!play&&!life?lookAhead*.18:0), (sat?.spine[1]??0)+seatLean * 0.6+support.chest+ease.leanX*ease.seatK*.6+(sat?.leanX??0)*.4);
+      if (bones.torso) addGaze(bones.torso, gaze.torso.x+(sat?.twist??0), (sat?.spine[1]??0)+seatLean * 0.6+support.chest+ease.leanX*ease.seatK*.6+(sat?.leanX??0)*.4);
       if (bones.abdomen) {
         addGaze(bones.abdomen, 0, (sat?.spine[0]??0)+seatLean * 0.4+support.hips+ease.leanX*ease.seatK*.4+(sat?.leanX??0)*.6);
         if (ease.seatK || sat?.leanZ) {
@@ -3208,17 +3209,18 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
           }
         }
         let hipDrop=0;
-        if(gait?.parts.thighL&&gait.parts.thighR&&walkingNow){
-          gait.parts.thighL.getWorldPosition(hipMeasureL);
-          gait.parts.thighR.getWorldPosition(hipMeasureR);
-          const h=(hipMeasureL.y+hipMeasureR.y)*.5;
+        if(!boneHip)boneHip=normalized?.getObjectByName("Hips");
+        if(boneHip&&walkingNow){
+          boneHip.getWorldPosition(hipMeasureL);
+
+          const h=hipMeasureL.y;
           hipTime+=smoothDt;
           const slot=hipSampleCount++%128;
           hipSamples[slot]=h;hipTimes[slot]=hipTime;
           let low=h;
           for(let j=0;j<Math.min(128,hipSampleCount);j++)
             if(hipTime-hipTimes[j]<=.4)low=Math.min(low,hipSamples[j]);
-          hipDrop=Math.max(0,h-low-4.5);
+          hipDrop=Math.max(0,Math.min(h-68,h-low-4.5));
         }
         gait?.reachLockedFeet(smoothDt,wasVisible&&displacement<90,null,hipDrop);
         root.updateMatrixWorld(true);

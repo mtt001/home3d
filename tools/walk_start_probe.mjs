@@ -97,7 +97,7 @@ export async function run(){
    }
    if(!supported)soleFlight++;
    prevFeet=fp;
-   bone('upperlegl').getWorldPosition(hip);bone('upperlegr').getWorldPosition(other);hip.lerp(other,.5);
+   bone('hips').getWorldPosition(hip);
    hipMin=Math.min(hipMin,hip.y);hipMax=Math.max(hipMax,hip.y);
    bone('upperarml').getWorldPosition(l);bone('upperarmr').getWorldPosition(r);
    const chestYaw=Math.atan2(r.z-l.z,r.x-l.x);
