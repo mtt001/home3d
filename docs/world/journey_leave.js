@@ -149,7 +149,12 @@ export function leaveParty(segments,s,homes){
     const from=segments[enter+1].start,u=(s.time-from)/(segments[close].start-from);
     return homes.map((_,k)=>({leash:1,free:false,place:along(IN[k],u-k*.06),w:smooth(u*5),moving:u<1}));
   }
-  if(close>=0&&i>=close&&i<back)return homes.map((_,k)=>({leash:1,free:true,position:WAIT[k],moving:false}));
+  if(close>=0&&i>=close&&i<back){
+    const start=segments[close].start+segments[close].duration*.2;
+    const end=segments[back].start;
+    const u=smooth((s.time-start)/(end-start));
+    return homes.map((_,k)=>({leash:1,free:true,position:mix(WAIT[k],NEAR[k],u),moving:u<1}));
+  }
   if(i>out&&(back<0||i<back))return null;
   return homes.map((home,k)=>{
     const sign=k?1:-1,via=[860,0,450+sign*30],near=NEAR[k],spot=WAIT[k];

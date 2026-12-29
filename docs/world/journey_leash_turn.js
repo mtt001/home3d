@@ -28,7 +28,9 @@ function ramp(t){
   if(x>1-a)return 1-(1-x)*(1-x)/(2*a*(1-a));
   return (x-a/2)/(1-a);
 }
-export function leashClipWeight(type,t){
+export function leashClipWeight(type,t,brief=false){
+  if(brief&&type==='leash-attach')return ramp(t/.55)*ramp((1-t)/.45);
+  if(brief&&type==='leash-release')return ramp(t/.48)*ramp((1-t)/.48);
   if(type==='leash-attach')return ramp((t-.10)/.20)*ramp((1-t)/.34);
   if(type==='leash-release')return ramp(t/.23)*ramp((.9-t)/.30);
   return 0;

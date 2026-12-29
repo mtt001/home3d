@@ -57,6 +57,11 @@ for(const fps of [60,30,10]){
     const p=V().set(-4,112,m.name.endsWith('0')?-16:16);
     // The rail loop's top is in the geometry's own coordinates.
     p.applyMatrix4(m.matrixWorld).applyMatrix4(inv);
+    if(seg.act==='keys'){
+      const side=m.name.endsWith('0')?0:1;
+      assert.ok(p.clone().applyMatrix4(root.matrixWorld)
+        .distanceTo(pals[side].localToWorld(V().set(0,.18,0)))<=2,'held loop leaves palm');
+    }
     if(['take','clip','release','stow'].includes(seg.act)&&last[n])record(m.name+'Jump',p.distanceTo(last[n]),t,act);last[n]=p;
     const side=m.name.endsWith('0')?0:1;
     const take=j.segments.findIndex(v=>v.act==='take'),clip=j.segments.findIndex(v=>v.act==='clip'),release=j.segments.findIndex(v=>v.act==='release'),stow=j.segments.findIndex(v=>v.act==='stow');
@@ -73,4 +78,15 @@ for(const fps of [60,30,10]){
  assert.ok(worst.gearGripTargetError?.value<=3,JSON.stringify(worst.gearGripTargetError));
 }
 
+});
+
+test('brief buckle reaches begin and end at rest',{
+  skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)
+},async()=>{
+  const {leashClipWeight}=await import('./journey_leash_turn.js');
+  for(const type of ['leash-attach','leash-release']){
+    assert.equal(leashClipWeight(type,0,true),0);
+    assert.equal(leashClipWeight(type,1,true),0);
+    assert.ok(leashClipWeight(type,.5,true)>.9);
+  }
 });
