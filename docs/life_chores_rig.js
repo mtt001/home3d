@@ -360,6 +360,20 @@ export function houseChores(T, k) {
     held.scale.lerp(one, grab);
   }
   const one = v(1, 1, 1);
+  // Fingers run along the hanger shoulders, with the palm faces down.
+  const hookBasis=new T.Matrix4(), hookX=v(), hookY=v(), hookZ=v(0,1,0);
+  const hookTurn=new T.Quaternion(), hookR=new T.Quaternion(), hookL=new T.Quaternion();
+  function hookHands(yaw,amount) {
+    hookTurn.setFromAxisAngle(hookZ,yaw+(Math.cos(yaw)<0?Math.PI:0));
+    for(let i=0;i<2;i++){
+      const s=i?-1:1;
+      hookY.set(-s,0,0);hookX.crossVectors(hookY,hookZ);
+      hookBasis.makeBasis(hookX,hookY,hookZ);
+      const q=i?hookL:hookR;
+      q.setFromRotationMatrix(hookBasis).premultiply(hookTurn);
+      q.slerp(i?k.wrapL:k.wrapR,1-amount);
+    }
+  }
   // One piece: up from his chest to the rod, on, and the next off his shoulder.
   function hang(prop, pose, stop, n, t, weight) {
     pegPoint(pose, n, peg);
@@ -410,6 +424,8 @@ export function houseChores(T, k) {
   const elbow=v(), wrist=v(), foldFrom=v(), foldDest=v(), carryHand=v();
   const armX=v(),armY=v(),armZ=v(),basis=new T.Matrix4();
   const fromQ=new T.Quaternion(),toQ=new T.Quaternion(),boardQ=new T.Quaternion(),boardEuler=new T.Euler();
+  const flatQ=new T.Quaternion(), flatTurn=new T.Quaternion().setFromAxisAngle(v(1,0,0),Math.PI);
+  const faceOffset=v(), rightQ=new T.Quaternion(), leftQ=new T.Quaternion();
   function onArm(mesh,order,fold) {
     root.worldToLocal(arms.sides.L.fore.getWorldPosition(elbow));
     palm('L',wrist);
@@ -439,11 +455,11 @@ export function houseChores(T, k) {
     const lay = ramp(t, 2.6, 3.3), first = n === 0;
     local(spot3, -7, 24, 104);   // the carrying arm, its forearm level across him
     if (first) {
-      to.set(peg.x - sx * Math.cos(yaw), peg.y - HANG.drop, peg.z + sx * Math.sin(yaw));
+      to.set(peg.x - (sx+3*Math.sign(sx)) * Math.cos(yaw), peg.y - HANG.drop + 3.5, peg.z + (sx+3*Math.sign(sx)) * Math.sin(yaw) + 3);
       spot3.lerp(local(peg, -HANG.half, 31, 118), 1 - lay).lerp(to, raised);
       pegPoint(pose, n, peg);
-      local(goal, HANG.half, 31, 118).lerp(to.set(peg.x + sx * Math.cos(yaw), peg.y - HANG.drop, peg.z - sx * Math.sin(yaw)), raised);
-    } else local(goal, 14, 30, 112).lerp(to.copy(peg).setY(peg.y - 4), raised);
+      local(goal, HANG.half, 31, 118).lerp(to.set(peg.x + (sx+3*Math.sign(sx)) * Math.cos(yaw), peg.y - HANG.drop + 3.5, peg.z - (sx+3*Math.sign(sx)) * Math.sin(yaw) + 3), raised);
+    } else local(goal, 14, 30, 112).lerp(to.copy(peg).setY(peg.y - 1).setZ(peg.z + 3), raised);
     // Clear his cheek to the right before lowering the garment. Both hands
     // travel together while it hangs from the hanger.
     const clearFace = ramp(t, 1.46, 1.88) * (1 - ramp(t, 2.35, 2.98));
@@ -452,15 +468,16 @@ export function houseChores(T, k) {
       spot3.x += 26 * clearFace;
     }
     // Onto the arm.
-    goal.lerp(local(to, -3, 27, 115), lay);
-    const up = ramp(t, 0, 0.5), right = weight * up * (1 - ramp(t, 3.4, 4)), left = first ? weight * up : weight;
+    goal.lerp(local(to, 0, 27, 121), lay);
+    const up = ramp(t, 0, 0.5), right = weight * up * (1 - ramp(t, 2.45, 3.15)), left = first ? weight * up : weight;
     const open = ramp(t, 3, 3.4);
+    hookHands(yaw,raised);
     if (right > 0) {
-      k.reach('R', goal, k.wrapR, right, SOFT);
+      k.reach('R', goal, hookR, right, SOFT);
       arms.grip('R', 0.55 * right * (1 - 0.8 * open));
     }
     if (left > 0) {
-      k.reach('L', spot3, k.wrapL, left, SOFT);
+      k.reach('L', spot3, first?hookL:k.wrapL, left, SOFT);
       arms.grip('L', 0.45 * left);
     }
     root.updateWorldMatrix(true, true);
@@ -471,8 +488,11 @@ export function houseChores(T, k) {
     const held = prop.held[n];
     if (held.visible) {
       const off = ramp(t, 1.2, 1.5);
-      held.position.copy(peg).lerp(first ? to.set(mid.x, mid.y + HANG.drop, mid.z) : to.set(R.x, R.y + 4, R.z), off);
       const turn = first ? Math.atan2(-(R.z - L.z), R.x - L.x) + (sx < 0 ? Math.PI : 0) : yaw;
+      const front=Math.cos(turn)>=0?4.5:-4.5;
+      held.position.copy(peg).lerp(first
+        ? to.set(mid.x - front*Math.sin(turn), mid.y + HANG.drop - 3.5, mid.z - front*Math.cos(turn))
+        : to.set(R.x - front*Math.sin(turn), R.y + 1, R.z - front*Math.cos(turn)), off);
       held.rotation.set(0, yaw + Math.atan2(Math.sin(turn - yaw), Math.cos(turn - yaw)) * off, 0);
       held.scale.set(1, 1, 1);
       if (lay > 0) {
@@ -540,7 +560,8 @@ export function houseChores(T, k) {
     const wx=Math.cos(boardYaw),wz=-Math.sin(boardYaw);
     const zx=Math.sin(boardYaw),zz=Math.cos(boardYaw);
     boardQ.setFromEuler(boardEuler.set(-Math.PI/2,boardYaw,0,'YXZ'));
-    const land=ramp(t,0,0.55), transfer=ramp(u,k3===0?0.55:0,k3===0?1.2:1.2);
+    flatQ.copy(boardQ).multiply(flatTurn);
+    const land=ramp(t,0,0.55), transfer=ramp(u,k3===0?0.55:0,1.2);
     const half=ramp(u,1.2,2.2),narrow=ramp(u,2.3,3),place=ramp(u,3.05,3.8),release=ramp(u,3.65,4);
     bend(112,weight*land);
     for(let p=0;p<3;p++){
@@ -586,18 +607,30 @@ export function houseChores(T, k) {
     const over=Math.PI*half,side=Math.PI*narrow;
     const near=spec.length*.25*half+fall*Math.cos(over);
     const shiftX=23*wx-9*zx,shiftZ=23*wz-9*zz;
-    const lift=to.y+fall*Math.sin(over)+2*Math.sin(Math.PI*place);
+    const correction=over?(4.8/over)*(1-Math.cos(over))-2.4*Math.sin(over):0;
+    const lift=to.y+fall*Math.sin(over)+correction+2*Math.sin(Math.PI*place);
     // Hands follow the active garment from the waiting pile to the board.
-    const waitOffset=1-transfer,rx=wide*Math.cos(side)+wide*.5*narrow,lx=-wide;
+    const band=2.4, radius=side?2*band/side:0;
+    const rx=side?-band+radius*Math.sin(side)+(wide-band)*Math.cos(side):wide;
+    const rise=side?radius*(1-Math.cos(side))+(wide-band)*Math.sin(side):0;
+    const waitOffset=1-transfer,lx=-wide;
     const handX=-11*waitOffset-4*transfer+shiftX*place;
     const handZ=-20*waitOffset+9*transfer+shiftZ*place;
     const handY=lift+3*(2-k3)*waitOffset+3*k3*place;
-    goal.set(to.x+rx*wx+near*zx+handX,handY+wide*Math.sin(side),to.z+rx*wz+near*zz+handZ);
+    goal.set(to.x+rx*wx+near*zx+handX,handY+rise,to.z+rx*wz+near*zz+handZ);
     spot3.set(to.x+lx*wx+near*zx+handX,handY,to.z+lx*wz+near*zz+handZ);
     if(t<0.65)spot3.lerp(local(carryHand,-7,24,104),1-ramp(t,0.05,.65));
+    flatQ.copy(boardQ).multiply(flatTurn);
     const leftHand=weight*(1-release),right=leftHand*land;
-    if(right>0){k.reach('R',goal,k.wrapR,right,SOFT);arms.grip('R',.4*right);}
-    if(leftHand>0){k.reach('L',spot3,k.wrapL,leftHand,SOFT);arms.grip('L',.45*leftHand);}
+    // Put the palm faces on the upper face of the panel. The wrist is
+    // behind the contact point along the hand, including as the hem turns.
+    const flatten=ramp(t,0.05,.65);
+    rightQ.copy(k.wrapR).slerp(flatQ,flatten);
+    leftQ.copy(k.wrapL).slerp(flatQ,flatten);
+    goal.sub(faceOffset.set(0,5,-2.2).applyQuaternion(rightQ).multiplyScalar(flatten));
+    spot3.sub(faceOffset.set(0,5,-2.2).applyQuaternion(leftQ).multiplyScalar(flatten));
+    if(right>0){k.reach('R',goal,rightQ,right,SOFT);arms.grip('R',.4*right*(1-flatten)+.04*right*flatten);}
+    if(leftHand>0){k.reach('L',spot3,leftQ,leftHand,SOFT);arms.grip('L',.45*leftHand*(1-flatten)+.04*leftHand*flatten);}
     look(mid,leftHand);
   }
   // ---- the bedding ----
