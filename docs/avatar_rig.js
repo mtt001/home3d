@@ -3039,9 +3039,11 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
           const soles=stepFacing?soleHeight([left,right]):null;
           normalized.position.y += ANKLE_Y - lowestFoot;
           if(soles) normalized.position.y += -Math.min(...soles) - (ANKLE_Y - lowestFoot);
-          // Only the seat handover needs its grounding offset returned before
-          // the next solve. Other actions retain their original grounding.
-          if((!life||!(life.weight>0)||seatLife(life.id))&&(seatFlag||sitT>0||turnHandover>0))groundOffset=soles?-Math.min(...soles):ANKLE_Y-lowestFoot;
+          // The seat handover and the exercises need their grounding offset
+          // returned before the next solve: an exercise pulls the feet back to
+          // its own floor, so a kept offset sinks him a little every frame.
+          // Other actions retain their original grounding.
+          if((!life||!(life.weight>0)||seatLife(life.id))&&(seatFlag||sitT>0||turnHandover>0||exK>.001))groundOffset=soles?-Math.min(...soles):ANKLE_Y-lowestFoot;
         }
         if(walkingNow && freeWalk && !treads && gaitState.stairsW < .01) {
           // Match the rounded outsole, without moving the pelvis with it.
