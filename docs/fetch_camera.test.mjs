@@ -90,3 +90,33 @@ test('once he has turned his back for the squeeze, the view is chosen again, onc
   for(let i=0;i<60;i++)step(Math.PI,'ready');
   assert.equal(asked,2);
 });
+
+test('the squeeze view follows his face, not his body, and never cuts to less of it',()=>{
+  // His body is side-on to the lens; his head is turned to the dog.
+  const run=(dog,next)=>{
+    const film=createFetchCamera(),front={eye:{x:0,y:110,z:-250},aim:{x:0,y:80,z:0}};let asked=0;
+    const op={fetchSpace(){},fetchClear:()=>true,fetchVisible:()=>true,fetchShot:()=>asked++?next:front};
+    const eye={x:0,y:110,z:-250},aim={x:0,y:80,z:0},dogs=[dog];
+    const step=phase=>film.update(1/60,{dogs},op,{x:0,z:0},Math.PI/2,0,0,eye,aim,eye,aim,.45,1.33,phase,{x:dog.x,z:dog.y});
+    for(let i=0;i<60;i++)step('call');
+    for(let i=0;i<60;i++)step('tease');
+    return {asked,eye};
+  };
+  const behind={eye:{x:0,y:110,z:250},aim:{x:0,y:80,z:0}};
+  const seen=run({x:60,y:-100},behind);
+  assert.equal(seen.asked,1,'his face is already in view');assert.ok(seen.eye.z<0);
+  const better=run({x:60,y:100},behind);
+  assert.equal(better.asked,2);assert.ok(better.eye.z>0,'he has turned away: the lens goes round');
+  const worse=run({x:60,y:100},{eye:{x:-20,y:110,z:-250},aim:{x:0,y:80,z:0}});
+  assert.equal(worse.asked,2);assert.ok(worse.eye.x>-1,'a view that shows no more of him is not worth a cut');
+});
+
+test('before he has lifted the ball, his face is judged by the lead dog, wherever it stands in the list',()=>{
+  const film=createFetchCamera(),front={eye:{x:0,y:110,z:-250},aim:{x:0,y:80,z:0}};let asked=0;
+  const op={fetchSpace(){},fetchClear:()=>true,fetchVisible:()=>true,fetchShot:()=>{asked++;return front;}};
+  const eye={x:0,y:110,z:-250},aim={x:0,y:80,z:0},dogs=[{id:'b',x:60,y:120},{id:'a',x:60,y:-100}];
+  const step=phase=>film.update(1/60,{dogs,lead:'a'},op,{x:0,z:0},Math.PI/2,0,0,eye,aim,eye,aim,.45,1.33,phase);
+  for(let i=0;i<60;i++)step('call');
+  for(let i=0;i<60;i++)step('tease');
+  assert.equal(asked,1);
+});
