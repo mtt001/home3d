@@ -14,7 +14,7 @@ import {refused,taipeiHour,whyNot,houseStation} from './life_house.js';
 import {houseLife} from './life_house_fx.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,createCloseShots,closeAllowed,createReturn,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
-import {createGlide} from './camera_glide.js';
+import {createGlide,petHeadroom} from './camera_glide.js';
 import {createFamilyView} from './camera_family.js';
 import {createChoiceView,createLeapGuard,cameraChoice} from './camera_choice.js';
 import {createCameraHint,whereText} from './camera_hint.js';
@@ -1623,7 +1623,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(!pet)petView=undefined;
       else if(petView===undefined){
         // A view the viewer has already chosen stays.
-        petView=steering||hold?null:playActor.gesture.view??petShot(anchor,pet,petClearance)??petShot(anchor,pet,petClip);
+        petView=steering||hold?null:playActor.gesture.view??petHeadroom(
+          petShot(anchor,pet,petClearance)??petShot(anchor,pet,petClip),anchor,pet);
       }else if(petView&&playActor.gesture.view)petView=playActor.gesture.view;   // a scene's next shot
       // Cut to it once; after that changes ease as always.
       const cutTo=!!petView?.cut&&petView!==cutShown;cutShown=petView;
