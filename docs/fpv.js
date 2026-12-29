@@ -1648,8 +1648,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(viewSteered&&!(steering||hold)&&quiet.seconds<.5&&!sharedTake)family.reset();
       else if(!viewSteered&&(steering||hold))family.keep(camera.position,shownAim);
       viewSteered=steering||hold;
+      familyNow.settled=sinceLeap>2.5&&quiet.seconds>4;
+      const wasHeld=family.on&&(steering||hold);
       if(!sharedTake)family.tick(Math.min(.1,Math.max(0,dt)),familyNow,{allowed:free,held:steering||hold,
         moving:walking||!!route.length||!!length||!!turn||!!life.pose&&life.pose.weight<.99});
+      if(wasHeld&&!family.on&&!reducedMotion.matches)softCut();
       if(!sharedTake&&family.on){
         const held=steering||hold?OrbitGeometry.orbitShot?.(family.shot,orbit.state,familyClip)??family.shot:family.shot;
         lensEye.copy(held.eye);lensAim.copy(held.aim);

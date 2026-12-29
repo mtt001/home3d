@@ -671,12 +671,14 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tre
     }
   }
   const still={allowed:true,moving:false,held:false}, treeAt={x:0,z:0};
+  let stands=null, treeCheck=0;
   // `held`: a hand is on the view.
   function shared(family,dogs,camera,dt,eye,aim,held,sinceLeap){
     if(!faceOwner())return false;
     withDogs(dogs);now.urgent=true;now.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;
     now.aspect=camera.aspect;now.atMost=Infinity;
-    const stands=tree();now.tree=stands?treeAt:null;
+    if((treeCheck-=dt)<=0){treeCheck=2;stands=tree();}
+    now.tree=stands?treeAt:null;
     if(stands){treeAt.x=(stands.min.x+stands.max.x)/2;treeAt.z=(stands.min.z+stands.max.z)/2;}
     now.settled=sinceLeap>2.5;still.held=held;
     family.tick(Math.min(.1,Math.max(0,dt)),now,still);now.urgent=false;now.settled=true;
