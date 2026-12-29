@@ -235,12 +235,12 @@ function lunge(o, p, front) {
   R.s = SIDE[rear] * (DIMS.feetS - 4);
   plantToe(R, REAR_TOE * stride);
   shoulderOf(o, sh);
-  const hold = sm(stride * 1.4);
+  const hold = sm(clock / .3);   // from the clock: eased twice over, the hands were flung
   // Arms as in a stride (owner 12/29: the elbows stuck out): folded, close to the ribs, loose fists,
   // the arm opposite the front knee forward.
-  o.run = sm(hold * 2.5);
+  o.run = sm(hold * 1.25);
   for (let i = 0; i < 2; i++) {
-    const h = o.hands[i], hang = DIMS.handHang, arc = (i === front ? -.42 : .5) * hold, fore = mix(-1.35, arc + .12, hold), on = sm(hold * 3);   // the forearm folds up from hanging, not along a chord through the elbow
+    const h = o.hands[i], hang = DIMS.handHang, arc = (i === front ? -.42 : .5) * hold, fore = mix(-1.35, arc + .12, hold), on = hold;   // the forearm folds up from hanging, not along a chord through the elbow
     h.s = mix(SIDE[i] * hang.s, SIDE[i] * 18.5 + o.shift * .7, on);
     h.f = mix(hang.f, sh.f + 25.5 * Math.sin(arc) + 28.1 * Math.cos(fore), on);
     h.u = mix(hang.u, sh.u - 25.5 * Math.cos(arc) + 28.1 * Math.sin(fore), on);

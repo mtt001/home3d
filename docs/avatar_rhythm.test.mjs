@@ -25,7 +25,8 @@ test('jog transfers load to the planted shoe and brings the opposite arm forward
   for (const m of FITNESS){
     movePose(o,jog,.1);
     movePose(o,m,.2);
-    if(m.id==='march'||m.id==='lunge'){assert.ok(o.run>=0&&o.run<1,m.id+' swings the same loose fists, eased in');continue;}
+    if(m.id==='march'){assert.ok(o.run>0&&o.run<1,'the march swings the same loose fists, eased in');continue;}
+    if(m.id==='lunge'){movePose(o,m,m.repTime/2);assert.equal(o.run,1,'loose fists at the bottom of the lunge');continue;}
     assert.equal(o.run,0,m.id);
   }
 });
@@ -109,4 +110,21 @@ test('in the run, the march and the lunge the elbows stay by the ribs',{skip},as
     }
     assert.ok(sum/n<mean,`${move.id} mean ${(sum/n).toFixed(1)}`);
   }
+});
+
+test('the arms of the lunge swing out and back, they are not flung',{skip},async()=>{
+  const {avatar,THREE,bone}=await load(), at=new THREE.Vector3(), pose=makePose(), m=FITNESS.find(x=>x.id==='lunge');
+  const last={},before={};let fast=0,jerk=0;
+  for(let i=0;i<60;i++)avatar.update({x:0,z:0,yaw:0,time:i/60,dt:1/60,visible:true,exercise:null});
+  for(let i=0;i<=60*m.repTime*2+90;i++){
+    movePose(pose,m,i/60);
+    avatar.update({x:0,z:0,yaw:0,time:1+i/60,dt:1/60,visible:true,exercise:{pose}});
+    avatar.root.updateMatrixWorld(true);
+    for(const s of ['l','r']){
+      bone('palm'+s).getWorldPosition(at);
+      if(last[s]&&i>90){const v=at.distanceTo(last[s])*60;fast=Math.max(fast,v);if(before[s]!==undefined)jerk=Math.max(jerk,Math.abs(v-before[s]));before[s]=v;}
+      last[s]=at.clone();
+    }
+  }
+  assert.ok(fast<200,`hand ${fast.toFixed(0)} cm/s`);assert.ok(jerk<30,`changes ${jerk.toFixed(0)} cm/s in one frame`);
 });
