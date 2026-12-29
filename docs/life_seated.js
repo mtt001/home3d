@@ -99,8 +99,8 @@ export function restingHands(T,root){
 
 // Where a hand lies: share of the way from hip to knee, cm above the bone (cloth and palm), fingers turned
 // inwards. Taken from the drawn leg, which moves with every posture: a fixed spot lay inside it.
-const LAY=[null,[[.56,14.2,.22],[.6,13.9,-.1]],null,[[.72,12.2,.12],[.6,13.9,-.1]]], FIST=3;   // cm more with something in the hand
-export const LAP_CURL=.82;const PITCH=.14;   // on cloth the fingers lie nearly straight, their tips a little up
+const LAY=[null,[[.56,14.5,.22],[.6,13.9,-.1]],null,[[.72,12.4,.12],[.6,13.9,-.1]]], FIST=3;   // cm more with something in the hand
+export const LAP_CURL=.9;const PITCH=.14;   // on cloth the fingers lie nearly straight, their tips a little up
 const LAP=[.62,[10.6,17.2],4];   // both hands together, the right on the left: share, cm above the bones, cm to each side
 /** `at`: the hand in his own frame (cm, z backwards); `turn`: its world direction, unless null. */
 export function createLap(T,root){
