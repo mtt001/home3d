@@ -46,3 +46,23 @@ test('two dogs sent off from side by side both set out and arrive',()=>{
     assert.ok(i<900,`place ${k}, room ${r}: somebody never arrived`);
   }
 });
+
+// A dog pushed back as often as it steps forward shakes on the spot.
+test('dogs on their own never shake back and forth',()=>{
+  let shaking=0;
+  for(const [seed,owner] of [[1,null],[3,{x:780,y:330}],[4,null],[6,{x:500,y:540}],[8,{x:780,y:330}]]){
+    const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url))),b=makeDogBrain(m,m.furniture,{seed});
+    b.setLivingRoom({life:true,needs:true,dogLife:true,dogPair:true,hour:14,owner});
+    let was=b.poses.map(p=>({x:p.x,y:p.y})),way=[[0,0,0],[0,0,0]];
+    for(let i=0;i<30*300;i++){
+      const ps=b.update(1/30);
+      ps.forEach((p,k)=>{
+        const dx=p.x-was[k].x,dy=p.y-was[k].y,w=way[k];
+        if(Math.hypot(dx,dy)>.05&&!p.sofa){if(dx*w[0]+dy*w[1]<0)w[2]++;w[0]=dx;w[1]=dy;}
+        if(i%30===29){if(w[2]>=6)shaking++;w[2]=0;}
+        was[k]={x:p.x,y:p.y};
+      });
+    }
+  }
+  assert.ok(shaking<2,`${shaking} s of shaking`);
+});
