@@ -5,6 +5,9 @@ import { cutArmholes, stitchSleeve, swingBone, sleeveWeights, LIFT, SHARES, SWIN
 import { hairCards } from './face_strands.js';
 import { facePerformance } from './face_performance.js';
 import { makeApron } from './outfit_apron.js';
+import { finishGreenShirt,neckWidth } from './shirt_r1.js';
+import { throatPanel } from './shirt_neck.js';
+import { pocketProfile } from './shirt_r1_data.js';
 /** Recolor the GLB outfit and attach limb-following clothing and a stylized face. */
 const HEAD_FIT = 0.78, HEAD_LIFT = 0.16;
 
@@ -349,7 +352,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       }
       return 0;
     };
-    (home ? [.17,.345,.52,.695] : [-0.70, -0.45, -0.20, 0.05, 0.30, 0.55]).forEach((y, index) => {
+    (home ? [-.70,-.425,-.15,.125,.40,.675] : [-0.70, -0.45, -0.20, 0.05, 0.30, 0.55]).forEach((y, index) => {
       const button = add(torso, new THREE.SphereGeometry(home ? .015 : .019, home ? 7 : 8, home ? 5 : 6), buttonMaterial, `shirt-button-${index}`);
       if (button) button.position.set(0, y, 0.035 + radiusAt(y) * 0.72 + 0.008);
     });
@@ -364,13 +367,14 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // only two spans to follow the curve of the chest.
       const panel=chestPocket ? [0,.08,.23,.5,.77,.92,1] : null;
       const steps=panel ? panel.length-1 : 4, shading=[];
+      const rows=name==='placket' ? 24 : steps, cols=name==='placket' ? 2 : steps;
       const corners = points.map(p=>new THREE.Vector3(...p));
       const ray = new THREE.Ray(new THREE.Vector3(),new THREE.Vector3(0,0,-1));
       const index = shirtGeometry.index, pos = shirtGeometry.attributes.position;
       const a = new THREE.Vector3(), b = a.clone(), c = a.clone(), hit = a.clone();
       const forward = b.subVectors(corners[1],corners[0]).cross(c.subVectors(corners[2],corners[0])).z>0;
-      for(let row=0; row<=steps; row++) for(let col=0; col<=steps; col++){
-        const u=panel ? panel[col] : col/steps, v=panel ? panel[row] : row/steps;
+      for(let row=0; row<=rows; row++) for(let col=0; col<=cols; col++){
+        const u=panel ? panel[col] : col/cols, v=panel ? panel[row] : row/rows;
         const p=new THREE.Vector3().lerpVectors(corners[0],corners[1],u).lerp(b.lerpVectors(corners[3],corners[2],u),v);
         // A curved lower corner, folded welt and stitched edge, all in
         // the existing cloth batch so the pocket follows the moving shirt.
@@ -390,9 +394,9 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           vertices.push(hit.x,hit.y,.035+.72*hit.z+lift);
           break;
         }
-        const k=row*(steps+1)+col, next=k+steps+1;
+        const k=row*(cols+1)+col, next=k+cols+1;
         if(vertices.length===3*k) vertices.push(p.x,p.y,p.z);
-        if(row<steps && col<steps) {
+        if(row<rows && col<cols) {
           if(forward) faces.push(k,k+1,next,next,k+1,next+1);
           else faces.push(k,next,k+1,next,next+1,k+1);
         }
@@ -501,12 +505,17 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     if (home) {
       // Folded collar, pearl-button placket and ribbed waistband.
       collarLeaf();
-      patch([[-.034,.767,.32],[.034,.767,.32],[.034,.103,.368],[-.034,.103,.368]], 'placket', 0xb8ab92);
+      patch([[-.034,.704,.32],[.034,.704,.32],[.034,-.83,.368],[-.034,-.83,.368]], 'placket', 0xb8ab92);
       // Wildland travel shirt: two flapped chest pockets.
-      patch([[.151,.40,.393],[.32,.40,.331],[.305,.214,.302],[.162,.209,.37]], 'breast-pocket', 0xbbae95);
-      patch([[-.32,.40,.331],[-.151,.40,.393],[-.162,.209,.37],[-.305,.214,.302]], 'breast-pocket-left', 0xbbae95);
-      for (const sign of [-1, 1]) patch([[sign*.145,.432,.395],[sign*.33,.432,.33],[sign*.325,.372,.332],[sign*.15,.372,.392]],
-        'pocket-flap', 0xb1a389);
+      const [inner,outer,low,high]=pocketProfile;
+      const xi=inner*.42,xo=outer*.42, yl=-.86+1.73*low, yh=-.86+1.73*high;
+      for(const sign of [1,-1]){
+        const panel=(a,b,c,d)=>sign>0?[a,b,c,d]:[b,a,d,c];
+        patch(panel([sign*xi,yh,.39],[sign*xo,yh,.33],[sign*xo,yl,.33],[sign*xi,yl,.39]),
+          sign>0?'breast-pocket':'breast-pocket-left',0xbbae95);
+        patch(panel([sign*(xi-.005),yh+.016,.39],[sign*(xo+.005),yh+.016,.33],
+          [sign*xo,yh-.045,.33],[sign*xi,yh-.045,.39]),'pocket-flap',0xb1a389);
+      }
       // The home waistband is part of the trouser mesh.
       const band = !tailored && add(torso, new THREE.CylinderGeometry(.457,.449,.095,24,1,true),
         new THREE.MeshStandardMaterial({color:0x816046}), 'waistband');
@@ -1177,7 +1186,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       // Not a tube: narrowest under the jaw, then the trapezius runs out to the collar at the sides and
       // the nape, and the whole neck leans forward towards the head.
       const slope = tailored ? THREE.MathUtils.smoothstep(u,.34,.80)*(1-THREE.MathUtils.smoothstep(u,.80,1)) : 0, waist = tailored ? Math.exp(-(((u-.36)/.17)**2)) : 0;
-      const wide = r + .020*slope*x*x - .007*waist, deep = r + (z<0 ? .010*slope : 0) - .006*waist;
+      // The bottom ring is buried in the chest. Start the profile above
+      // that anchor so shoulder rotation cannot pull it outside the yoke.
+      const flare=tailored ? (neckWidth(t)-1)/(neckWidth(0)-1)*Math.sin(Math.PI*t)*THREE.MathUtils.smoothstep(t,.24,.55) : 0;
+      const wide = r + .020*slope*x*x - .007*waist + .018*flare, deep = r + (z<0 ? .010*slope : 0) - .006*waist + .009*flare;
       return [1.14*wide*x, -.414+.54*t, (tailored ? -.036+.026*t : -.045)+.077*t*t-.013*Math.sin(Math.PI*t)+deep*z*(z<0 ? 1.08 : .94)];
     });
     // Match the portrait face (owner_portrait.js, `complexion`), a touch deeper than the arms, so the
@@ -1196,6 +1208,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       neckSkin.vertexColors=true;
     }
     const neckMesh=add(head, neck, neckSkin, 'neck');
+    if(tailored){
+      const skin=neckSkin.clone();skin.vertexColors=false;
+      add(torso,throatPanel(THREE),skin,'throat');
+    }
     const originalEyes = material('Eyes'); if (originalEyes) originalEyes.visible = false;
     // Adult, still stylised face: a broad brow and cheekbones that narrow to a firm round jaw (photo 03).
     const FACE = { cy: .07, cz: .045, rx: .443, ry: .58, rz: .413 };
@@ -1795,8 +1811,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           for (const [slot, w] of panelWeights(p.getX(i), p.getY(i))) { skinIndices.push(w > 0 ? slot : 0); skinWeights.push(w); }
         } else if (mesh.name === 'outfit-neck') {
           const w = THREE.MathUtils.smoothstep(p.getY(i), tailored ? .93 : .85, tailored ? 1.23 : 1.11);
-          skinIndices.push(0,boneSlot(lookup),0,0);
-          skinWeights.push(1-w,w,0,0);
+          const neck = bone(/^neck$/i);
+          const side = bone(new RegExp('^shoulder[._]?' + (p.getX(i)>0?'l':'r') + '$','i'));
+          const share = tailored && side ? (1-w)*.24*THREE.MathUtils.smoothstep(p.getY(i),.77,.9)*THREE.MathUtils.smoothstep(Math.abs(p.getX(i)),.10,.28) : 0;
+          const nw=neck && tailored ? (1-w-share)*THREE.MathUtils.smoothstep(p.getY(i),.88,1.08)*.65 : 0;
+          skinIndices.push(0,boneSlot(lookup),share?boneSlot(side):0,nw?boneSlot(neck):0);
+          skinWeights.push(1-w-share-nw,w,share,nw);
         } else {
           skinIndices.push(boneSlot(lookup), 0, 0, 0); skinWeights.push(1, 0, 0, 0);
         }
@@ -2102,6 +2122,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     };
     material.customProgramCacheKey = () => detailed ? 'home3d-avatar-grain-v9' : 'home3d-avatar-outfit-baked-v3';
     applyBodyFit(merged, parts, gear.pack?.geometry);
+    if(tailored)finishGreenShirt(THREE,merged,parts,gear.pack?.geometry);
     // The fitted shirt and sleeve were draped independently. Sew their
     // shared edge again after fitting, including its skin weights and normals.
     // Ease the normal into the sleeve so the seam cannot make a hard ridge.

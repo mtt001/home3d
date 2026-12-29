@@ -37,7 +37,7 @@ test('R5 binds to the live head, removes only former facial triangles and tracks
     blinks.push(shader.uniforms.life.value.y);
   }
   assert.ok(Math.max(...blinks)>.6);
-  const bytes=gunzipSync(readFileSync(new URL('./assets/owner-v7-r5.bin',import.meta.url)));
+  const bytes=gunzipSync(readFileSync(new URL('./assets/owner-v7-b1.bin',import.meta.url)));
   assert.throws(()=>decodePortrait(T,Uint8Array.from(bytes.subarray(0,-3)).buffer));
 });
 

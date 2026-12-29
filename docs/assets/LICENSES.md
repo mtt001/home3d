@@ -413,6 +413,8 @@ No external assets.
 
 [owner-v7-r5.bin](owner-v7-r5.bin) contains a modified, subdivided [MediaPipe canonical face mesh](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj) © The MediaPipe Authors, under [Apache 2.0](owner-v7-Apache-2.0.txt). The head shape, skull, vertex colours, eyelid and smile morphs were modified for this avatar. Hair and shading are procedural. The binary contains no photographs.
 
+[owner-v7-b1.bin](owner-v7-b1.bin) is a reshaped version of owner-v7-r5.bin with the same sources and the same Apache 2.0 terms. It contains no photographs.
+
 ## Owner-selected dog recordings · 2026-12-25
 
 The owner approved these recordings and selected the final clips on 2026-12-25.
@@ -455,3 +457,5 @@ The 29 a-single, a-double, a-hungry-single, a-hungry-double and a-whine cuts are
 - Source: `GEO-body_male_realistic` from the Human Base Meshes bundle v1.4.1, Blender Studio (Julien Kaspar), https://www.blender.org/download/demo-files/
 - License: CC0. Downloaded 2026-12-26 with the owner's approval.
 - Changes: posed to this figure with `tools/blender/body_pose.py`; only the distances by which the garments move onto that body are stored (`tools/blender/body_fit.mjs`). The mesh itself is not included.
+
+[owner-v7-b1-levels.bin](owner-v7-b1-levels.bin) contains only the far index list for owner-v7-b1.bin and follows the same source terms.

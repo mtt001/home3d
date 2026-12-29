@@ -15,7 +15,7 @@ export const LOOKS={
 };
 
 export function makeWardrobe(root){
-  let mesh=null,apron=null,saved=null,worn='day';
+  let mesh=null,apron=null,saved=null,worn='day',gathered=false;
   const names=['position','normal','color','bodyRegion','skinIndex','skinWeight'];
   function pick(){
     const found=root.getObjectByName('outfit-baked');
@@ -75,7 +75,7 @@ export function makeWardrobe(root){
   }
   // Same colour over a whole part, keeping `keep` of its baked folds and seams.
   function dye(part,hex,keep=1){
-    const s=open(part),base=rgb(part.color),colour=rgb(hex);
+    const s=open(part),base=rgb(part.renderColor??part.color),colour=rgb(hex);
     for(let i=0;i<s.count;i++)paint(s,i,colour,1+(toneOf(s,i,base)-1)*keep);
   }
   // Zero-area triangles are not drawn: the pocket, button or flap is gone until the next change.
@@ -115,6 +115,13 @@ export function makeWardrobe(root){
       const n=[uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx];
       for(const i of v)for(let k=0;k<3;k++)sum[3*(i-s.from)+k]+=n[k];
     }
+    if(s.part.name==='outfit-smooth-shirt-torso'){
+      const rows=s.part.vertexCount/25;
+      for(let i=0;i<3*rows;i++){
+        const other=i+24*rows*3;
+        sum[i]=sum[other]=sum[i]+sum[other];
+      }
+    }
     const out=touch(s,'normal');
     for(let i=begin;i<end;i++){
       const l=Math.hypot(sum[3*i],sum[3*i+1],sum[3*i+2]);
@@ -129,7 +136,7 @@ export function makeWardrobe(root){
   // Rings 0..31 run shoulder to wrist; the everyday shirt is rolled up to ring 19, bare below.
   function sleeve(part,kind){
     if(part.vertexCount!==SIDES*SLEEVE_RINGS)return;
-    const s=open(part),look=LOOKS[kind],base=rgb(part.color),top=rgb(look.top);
+    const s=open(part),look=LOOKS[kind],base=rgb(part.renderColor??part.color),top=rgb(look.top);
     const skin=[0,1,2].map(k=>{let v=0;for(let j=0;j<SIDES;j++)v+=s.data.color[3*(23*SIDES+j)+k]/SIDES;return v;});
     const arm=ring(s,22).radius;
     const each=(r,fn)=>{for(let j=0;j<SIDES;j++)fn(r*SIDES+j,j);};
@@ -217,18 +224,33 @@ export function makeWardrobe(root){
   }
   // The T-shirt's opening, meridian by meridian from the front round his left: a crew neck sits lower at the throat.
   function opening(part){
-    const s=open(part),turns=25,rings=part.vertexCount/turns,sides=part.doubleSided?2:1,p=s.data.position,a=touch(s,'position'),edge=[];
+    const s=open(part),turns=25,rings=part.vertexCount/turns,sides=part.doubleSided?2:1,a=touch(s,'position'),edge=[];
     for(let m=0;m<turns;m++){
-      const front=Math.max(0,Math.cos(m*Math.PI/12))**2;
-      for(const [back,drop] of [[3,.030],[2,.058],[1,.10]]){
-        for(let side=0;side<sides;side++){
-          const i=side*part.vertexCount+m*rings+rings-back;
-          a[3*(s.from+i)+1]=p[3*i+1]-drop*(back===1?1:front);
+      // A pullover has a continuous round opening, independent of the
+      // open shirt's two low front points. Join it to the same shoulder.
+      const angle=m%24*Math.PI/12,z=Math.cos(angle);
+      const level=.89-.05*Math.max(0,z)**2+.047*Math.max(0,-z)**2;
+      for(let side=0;side<sides;side++){
+        const end=side*part.vertexCount+(m+1)*rings;
+        // Replace the descending V under the rib as well as the rim.
+        // Keep every course at its sewn width, including the armhole.
+        const base=3*(s.from+end-7),blend=Math.max(0,Math.min(1,(z-.51)*3));
+        // The sin(2π) endpoint must coincide exactly with the first column.
+        if(m===0||m===24)for(let j=1;j<=6;j++)a[base+3*j]=0;
+        for(let j=1;j<=4;j++){
+          const k=base+3*j,t=j/5;
+          a[k+1]+=blend*(a[base+1]*(1-t)+level*t-a[k+1]-.018*t);
+          a[k+2]+=blend*(a[base+2]*(1-t)+(.03+z*.224)*t-a[k+2]);
+        }
+        for(const [back,r,y] of [[2,.224,level],[1,0,level-.086]]){
+          const k=3*(s.from+end-back);
+          a[k+1]=y;a[k+2]=.03+r*z;
         }
       }
       const i=3*(s.from+m*rings+rings-2);
       edge.push([a[i],a[i+1],a[i+2]]);
     }
+    smooth(s,0,s.count);
     return edge;
   }
   // The band round the neck becomes a ribbed crew neck that stands on that edge all the way round.
@@ -236,31 +258,44 @@ export function makeWardrobe(root){
     dye(part,LOOKS[kind].rib??LOOKS[kind].top,.3);
     const s=open(part),a=touch(s,'position'),columns=28;
     const mid=[0,2].map(k=>(edge[6][k]+edge[18][k]+edge[0][k]+edge[12][k])/4);
+    const rise=kind==='jacket'?.102:kind==='christmas'?.052:0;
     const profile=[[.026,-.036],[.015,.010],[.002,.026],[-.012,.019],[-.020,-.045]];
     for(let i=0;i<s.count;i++){
       const turn=((6-24*(i%part.vertexCount%columns)/columns)%24+24)%24,m=Math.floor(turn),k=turn-m;
       const [x,y,z]=[0,1,2].map(c=>edge[m][c]*(1-k)+edge[m+1][c]*k);
       const dx=x-mid[0],dz=z-mid[1],l=Math.hypot(dx,dz)||1,[out,up]=profile[Math.floor(i%part.vertexCount/columns)];
-      a[3*(s.from+i)]=x+out*dx/l;a[3*(s.from+i)+1]=y+up;a[3*(s.from+i)+2]=z+out*dz/l;
+      a[3*(s.from+i)]=x+out*dx/l;a[3*(s.from+i)+1]=y+up+(up>0?rise:0);a[3*(s.from+i)+2]=z+out*dz/l;
     }
     smooth(s,0,s.count);
   }
   // Pale piping on the folded and free edges, where the baked shading already marks them.
   function piped(part,edge){
-    const s=open(part),base=rgb(part.color),top=rgb(LOOKS.sleep.top),pale=rgb(LOOKS.sleep.piping);
+    const s=open(part),base=rgb(part.renderColor??part.color),top=rgb(LOOKS.sleep.top),pale=rgb(LOOKS.sleep.piping);
     for(let i=0;i<s.count;i++){
       const tone=toneOf(s,i,base);
       if(edge(tone))paint(s,i,pale);else paint(s,i,top,.96);
     }
   }
+  // At the blender both elbows stay close to the ribs. Gather the loose
+  // cloth at the sides under the arms, leaving the front and armholes fixed.
+  function gather(){
+    const s=open(mesh.userData.parts.find(p=>p.name==='outfit-smooth-shirt-torso'));
+    const pos=touch(s,'position'),rows=s.part.vertexCount/25,tucks=[.015,.026,.068,.081];
+    for(let m=0;m<25;m++){
+      const u=Math.sin(m*Math.PI/12),side=u*Math.min(1,Math.abs(u)*1.4);
+      for(let j=7;j<=10;j++)
+        pos[3*(s.from+m*rows+j)]-=tucks[j-7]*side;
+    }
+  }
   function dress(kind){
     const look=LOOKS[kind];
     const collars=mesh.userData.parts.filter(p=>p.name==='outfit-collar');
-    const edge=(kind==='sport'||kind==='home')&&opening(mesh.userData.parts.find(p=>p.name==='outfit-smooth-shirt-torso'));
+    const edge=['sport','home','jacket','christmas'].includes(kind)&&opening(mesh.userData.parts.find(p=>p.name==='outfit-smooth-shirt-torso'));
     const band=collars.reduce((a,b)=>b.vertexCount>a.vertexCount?b:a,collars[0]);
     for(const part of mesh.userData.parts){
       const name=part.name.slice('outfit-'.length);
-      if(name.startsWith('shoulder-cap-'))dye(part,look.top,.6);
+      if(name==='throat'&&kind!=='apron'&&kind!=='sleep')tuckAway(part);
+      else if(name.startsWith('shoulder-cap-'))dye(part,look.top,.6);
       else if(name.startsWith('continuous-sleeve-')){
         if(kind!=='apron')sleeve(part,kind);
         if(kind==='christmas'){
@@ -295,31 +330,18 @@ export function makeWardrobe(root){
               const y=s.data.position[3*i+1],
                 // Wider from the chest down only: at the armholes it would open a gap to the sleeves.
                 low=Math.max(0,Math.min(1,(.12-y)/.3)),flare=1+.035*low*low*(3-2*low)+.035*Math.max(0,Math.min(1,(-y-.45)/.4));
-              a[3*(s.from+i)]=s.data.position[3*i]*flare;
-              a[3*(s.from+i)+2]=.035+(s.data.position[3*i+2]-.035)*flare;
+              a[3*(s.from+i)]*=flare;
+              a[3*(s.from+i)+2]=.035+(a[3*(s.from+i)+2]-.035)*flare;
             }
           }
         }
       }
-      else if(kind==='sport'||kind==='home'){
+      else if(edge){
         if(part===band)crew(part,edge,kind);
         else if(name==='collar'||name==='collar-leaf'||name==='placket'||name==='pocket-flap'||name.startsWith('breast-pocket')||name.startsWith('shirt-button-'))tuckAway(part);
       }else if(kind==='apron'){
         if(name==='placket'||name.startsWith('breast-pocket')||name==='pocket-flap'||name.startsWith('shirt-button-'))tuckAway(part);
         // Keep the everyday shirt and its details under the apron.
-      }else if(kind==='jacket'||kind==='christmas'){
-        if(kind==='christmas'&&part===band)dye(part,look.rib,.3);
-        else if(kind==='christmas'&&(name==='collar-leaf'||name==='placket'||name==='collar'||name==='pocket-flap'||name.startsWith('breast-pocket')||name.startsWith('shirt-button-'))){
-          if(part===band){}else tuckAway(part);
-        }else if(kind==='jacket'&&name==='placket')tuckAway(part);
-        else if(kind==='jacket'&&name==='shirt-button-0')tuckAway(part);
-
-        else if(kind==='jacket'&&part===band){
-          dye(part,look.top,.3);
-          const s=open(part),a=touch(s,'position');
-          for(let i=0;i<s.count;i++)a[3*(s.from+i)+1]=s.data.position[3*i+1]+.045;
-        }
-        else if(kind==='jacket'&&(name==='collar'||name==='collar-leaf'||name==='pocket-flap'||name.startsWith('breast-pocket')||name.startsWith('shirt-button-')))tuckAway(part);
       }else{
         if(part===band)dye(part,look.top,.3);
         else if(name==='collar-leaf')piped(part,tone=>tone<.8);
@@ -332,13 +354,20 @@ export function makeWardrobe(root){
   }
   return {
     get worn(){return worn;},
+    workAtBlender(active){
+      if((active||worn==='apron')!==gathered)this.wear(worn,active);
+    },
     /** Wear a key from LOOKS, or 'day' to restore the original figure. */
-    wear(kind){
+    wear(kind,working=gathered&&worn!=='apron'){
       if(!pick())return false;
-      if(kind===worn)return true;
+      // The strings of the apron gather the shirt as he ties it on, not later when he starts to work.
+      working||=kind==='apron';
+      if(kind===worn&&working===gathered)return true;
       restore();
       if(apron)apron.visible=kind==='apron';
       if(Object.hasOwn(LOOKS,kind))dress(kind);
+      gathered=working;
+      if(gathered)gather();
       worn=Object.hasOwn(LOOKS,kind)?kind:'day';
       return true;
     }
