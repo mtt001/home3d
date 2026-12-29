@@ -1,7 +1,7 @@
 // Stress-test an immediate pet with the dogs initially 20 cm apart.
 // Each case starts with a fresh brain and a valid grid location.
 import {readFileSync} from 'node:fs';
-const root=process.argv[2]||new URL('..',import.meta.url).pathname.replace(/\/$/,'');
+const root=process.argv[2]||new URL('../..',import.meta.url).pathname.replace(/\/$/,'');
 const {makeDogBrain}=await import('file://'+root+'/docs/dog_brain.js');
 const base=JSON.parse(readFileSync(root+'/docs/model.json'));
 let count=0,over=0,worst=0,joined=0;

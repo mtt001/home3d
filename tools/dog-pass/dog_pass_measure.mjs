@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs';
-const root=process.argv[2]||new URL('..',import.meta.url).pathname.replace(/\/$/,''),start=+(process.argv[3]||0),end=+(process.argv[4]||120);
+const root=process.argv[2]||new URL('../..',import.meta.url).pathname.replace(/\/$/,''),start=+(process.argv[3]||0),end=+(process.argv[4]||120);
 const {makeDogBrain}=await import('file://'+root+'/docs/dog_brain.js');
 const sofa={x:810,y:180,yaw:-Math.PI/2,id:'tv',itemId:'客廳-2'};
 let rows=[];
