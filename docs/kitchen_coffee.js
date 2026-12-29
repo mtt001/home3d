@@ -70,8 +70,10 @@ export function coffeeCorner(T, d = 60, register = true) {
   cyl(4.1,4.1,1,steel,gx,28.4,gz+1);
   cyl(4,2.8,3,steel,gx,30,gz+1);
   box(4,3,5,black,gx,15,gz-3);
+  // A shelf from the grinder holds the cup high enough for his little finger to pass under.
+  box(3,.6,2.6,black,gx,3.3,gz-1.8);
   const doseStart=g.children.length;
-  cyl(2.2,1.9,5,'#555b60',gx,4.5,gz-3);
+  cyl(2.2,1.9,5,'#555b60',gx,6.1,gz-3);
   const dose=new T.Group();
   for(const m of g.children.slice(doseStart))dose.add(m);
   mergeKitchen(T,dose);dose.name='brew-dose';park(dose,['brew']);

@@ -38,10 +38,10 @@ export function brewPlan(t){
   // The cup waits under the outlet while the left hand puts the lid back. It
   // still reaches the filter on the same beat. It stands clear of the fingers'
   // way behind it.
-  [0,[GRINDER_X,4.5,GRINDER_Z-5,0,0]],[9.95,[GRINDER_X,4.5,GRINDER_Z-5,0,0]],
-  [10.4,[GRINDER_X,4.5,GRINDER_Z-9.5,0,0]],[10.9,[GRINDER_X-2,20,GRINDER_Z-10,0,0]],
+  [0,[GRINDER_X,6.1,GRINDER_Z-5,0,0]],[9.95,[GRINDER_X,6.1,GRINDER_Z-5,0,0]],
+  [10.4,[GRINDER_X,6.1,GRINDER_Z-9.5,0,0]],[10.9,[GRINDER_X-2,20,GRINDER_Z-10,0,0]],
   [11.8,[-9.8,37.5,-3,1.75,0]],[13.5,[-9.8,37.5,-3,1.75,0]],
-  [14.6,[GRINDER_X-2,20,GRINDER_Z-10,0,0]],[15.3,[GRINDER_X,4.5,GRINDER_Z-9.5,0,0]],[15.9,[GRINDER_X,4.5,GRINDER_Z-5,0,0]]
+  [14.6,[GRINDER_X-2,20,GRINDER_Z-10,0,0]],[15.3,[GRINDER_X,6.1,GRINDER_Z-9.5,0,0]],[15.9,[GRINDER_X,6.1,GRINDER_Z-5,0,0]]
  ]);
  const cone=track(t,[
   [0,[-12,14,-3,0,0]],[27,[-12,14,-3,0,0]],
@@ -192,7 +192,7 @@ function models(T,coffeeCorner){
  const m={
   jar:part(corner,'brew-beans',[6,5,-14]),
   lid:part(corner,'brew-lid',[6,10.5,-14]),
-  dose:part(corner,'brew-dose',[GRINDER_X,4.5,GRINDER_Z-4]),
+  dose:part(corner,'brew-dose',[GRINDER_X,6.1,GRINDER_Z-4]),
   cone:part(corner,'brew-cone',[-12,14,-3]),
   beaker:part(corner,'brew-beaker',[-12,2.2,-3]),
   kettle:part(sink,'kitchen-parked-kettle',[28,82,-12])
