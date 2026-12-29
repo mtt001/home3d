@@ -137,7 +137,7 @@ export function mountPortrait(T,root,source,perform){
       if(detail.w< -1.5) detail.y=mix(detail.y,.113,shut);
       // At the nape the hair cap sinks into the skin, so it ends in a soft hairline and not in its cut edge.
       if(detail.w<-.5&&detail.w>-1.5){
-        float sink=(1.-smoothstep(-.19,-.15,position.z))*(1.-smoothstep(-.115,-.065,position.y+.016*sin(position.x*61.)*sin(position.x*23.+1.)));
+        float sink=(1.-smoothstep(-.10,-.04,position.z))*(1.-smoothstep(-.115,-.065,position.y+.016*sin(position.x*61.)*sin(position.x*23.+1.)));
         transformed.xz*=1.-.16*sink;
       }
       if(capOn>.5){   // press the hair flat under the crown of the cap (ellipsoid and rim: avatar_outfit.js)
