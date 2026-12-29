@@ -52,6 +52,7 @@ export const dogStride=(speed,isSara)=>(speed<=75?20+.2*speed:Math.min(60,35+.3*
 
 const SOLE_EASE=10;   // cm per second
 
+const LAND_TIME=.42;
 export function makeDogRig(THREE, item = {}, softCoat=false) {
   const isSara = item.breed_profile === 'sala' || item.id === '狗-2' || /莎拉|沙拉|sala|sarah/i.test(item.name || '');
   const F = isSara ? DOG_FINE.sara : DOG_FINE.maji;
@@ -1973,6 +1974,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(pose.calledDrop||!coordinatedRecall&&(pose.sofa||pose.jump||pose.feet))coordinatedRelease=coordinatedRecall?.3:.5;
     else coordinatedRelease=Math.max(0,coordinatedRelease-dt);
     if(pose.calledDrop||coordinatedPose||!coordinatedRecall&&(pose.surface||pose.jump||pose.feet))advanceCoordinatedPose(pose,dt);
+    absorbLanding(pose,dt);
     tail.userData.posePlume?.(side,curl,round,swing?plumeHome.copy(tailHome).setZ(tailHome.z+swing):tailHome,minLegY,root);
     pawHold.apply(dtSeconds,dt,pose,state,turnRate);
     if(pose.sofa||pose.surface||pose.steps||pose.feet||pose.jump||pose.airborne||pose.calledDrop||
@@ -2013,6 +2015,29 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       }
     }
   };
+  // The chest gives when the forepaws take the weight of a jump down. It is laid
+  // over the finished pose, from zero back to zero, and the legs do not move.
+  const landMatrix=new THREE.Matrix4(),landTurn=new THREE.Quaternion();
+  let landAge=LAND_TIME,landArmed=false;
+  function absorbLanding(pose,dt){
+    if(pose.calledDrop||pose.feet&&!pose.feet.down||pose.sofa&&!pose.feet)landArmed=false;
+    else if(pose.feet&&pose.feet.progress<.6)landArmed=true;
+    if(landArmed){
+      root.updateWorldMatrix(true,true);
+      const floor=root.matrixWorld.elements[13]-(pose.elevation||0);
+      if(Math.min(minLegY(legs[0].hip),minLegY(legs[1].hip))<floor+1.2){landArmed=false;landAge=0;}
+    }
+    if(landAge>=LAND_TIME)return;
+    landAge=Math.min(LAND_TIME,landAge+dt);
+    const give=Math.sin(Math.PI*(landAge/LAND_TIME)**1.4)**2;
+    if(give<1e-4)return;
+    body.updateMatrix();landMatrix.copy(body.matrix);
+    body.position.y-=2.6*give;body.rotation.z-=.06*give;
+    body.updateMatrix();landMatrix.premultiply(rollInverse.copy(body.matrix).invert());
+    landTurn.setFromRotationMatrix(landMatrix);
+    for(const {hip} of legs){hip.position.applyMatrix4(landMatrix);hip.quaternion.premultiply(landTurn);}
+    root.updateWorldMatrix(true,true);
+  }
   // Advance the skeleton along a shared arc.
   const contactCache=new WeakMap();
   function advanceCoordinatedPose(pose,dt){

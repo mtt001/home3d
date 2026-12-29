@@ -151,7 +151,7 @@ const PALM_S = DIMS.shoulderS + 6.4;
 // Rock forward from the toes as the upper arms move behind the palms.
 // Set the toe anchor at entry so neither endpoint slides during a rep.
 const PLANK_FOOT_F = DIMS.feetF + 7.5;
-const PLANK_HAND_F = PLANK_FOOT_F + Math.sqrt(LINE ** 2 - (TOP_S - PLANK_ANKLE) ** 2) - 11;
+const PLANK_HAND_F = PLANK_FOOT_F + Math.sqrt(LINE ** 2 - (TOP_S - PLANK_ANKLE) ** 2) - 9;
 function lineAt(o, S) {
   stand(o);
   const alpha = Math.asin(clamp((S - PLANK_ANKLE) / LINE, -0.3, 0.9));
@@ -835,14 +835,14 @@ function walkoutPose(o, t, stance) {
       f.u += 5.5*lift;
       o.shift -= SIDE[i]*2.6*lift;
       o.hands[i].f += o.pf-stance.pf+4*shift;
-      o.hands[i].u -= 3*shift - .8*lift;
+      o.hands[i].u -= 3*shift - .25*lift;
     }
     return o;
   }
   if (t < FOLD) {
     const k = sm((t-READY)/(FOLD-READY));
     o.pf = mix(narrowF,track.forward[0],k);
-    o.pu = mix(DIMS.hipU-DIMS.rise-3,track.height[0],k);
+    o.pu = mix(DIMS.hipU-3,track.height[0],k);
     o.trunk = mix(.09,track.tilt[0],k);
     o.headUp = .32*k;
     shoulderOf(o,sh);
