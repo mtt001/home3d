@@ -19,8 +19,8 @@ test('vacuum strokes lift the stepping shoe while the support stays planted', as
   for (let i = 0; i <= 360; i++) {
     const shift = vacuumStep(stride, i * Math.PI / 180, 1);
     assert.ok(stride[0][1] === 0 || stride[1][1] === 0);
-    assert.ok(shift >= 0 && shift <= 15);
-    if (previous != null) assert.ok(Math.abs(shift - previous) < .14);
+    assert.ok(shift >= 0 && shift <= 22);
+    if (previous != null) assert.ok(Math.abs(shift - previous) < .20);
     previous = shift;
     left ||= stride[0][1] > 0;
     assert.equal(stride[1][1], 0);

@@ -1864,7 +1864,8 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
     // Fit the support targets to the actual outsole before solving the knees.
     // The toe can sit below the floor even when the ankle target is correct.
     const heights = grounded && soleHeight?.(stoopSoles);
-    const clearance = heights ? Math.max(0, root.position.y - Math.min(heights[0], heights[1])) : 0;
+    // The right shoe supports the vacuum step even when the left toe is lower.
+    const clearance = heights ? root.position.y - heights[1] : 0;
     leg.forEach((l,i) => {
       l.target.setFromMatrixPosition(l.foot.matrixWorld);
       l.target.y += clearance;
@@ -1884,6 +1885,22 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
       l.foot.quaternion.copy(stoopParent).multiply(stoopFeet[i]);
     });
     root.updateMatrixWorld(true);
+    if (grounded && heights) {
+      // If the supporting ankle was beyond reach, lower the hips and solve
+      // again. Moving the foot alone would stretch the shin.
+      const lift = soleHeight(stoopSoles)?.[1] - root.position.y;
+      if (lift > .15) {
+        vTmp.setFromMatrixPosition(bodyBone.matrixWorld).y -= lift;
+        bodyBone.position.copy(bodyBone.parent.worldToLocal(vTmp));
+        bodyBone.updateMatrixWorld(true);
+        solveLegs(1, 0, 0);
+        leg.forEach((l,i) => {
+          l.foot.parent.getWorldQuaternion(stoopParent).invert();
+          l.foot.quaternion.copy(stoopParent).multiply(stoopFeet[i]);
+        });
+        root.updateMatrixWorld(true);
+      }
+    }
   }
   return { stoop, apply, footing, restore, reachLockedFeet, ready, firstPhase, parts, sit, thighTop, kneel, spine, get kneeling() { return knelt; }, turnLift: i => leg[i].pivotLift || 0, story: (seconds, snap) => { hand.story = seconds; hand.snap = snap; }, heelLift, footRise, exercise, climbs, place: (s, f, u, out) => { root.updateMatrixWorld(true); vForward.set(0, 0, 1).transformDirection(model.matrixWorld); vSide.set(1, 0, 0).transformDirection(model.matrixWorld); exOrigin.setFromMatrixPosition(root.matrixWorld); return placeW(s, f, u, out); } };
 }

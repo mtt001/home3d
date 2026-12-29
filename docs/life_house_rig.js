@@ -61,7 +61,7 @@ export function houseRig(T, k) {
   const GRIP_R = 2, CLEAR = 2.8;   // the motor hangs this much lower, clear of the hand on the handle
   const handle = v(), foot = v(), mine = v(), mineFoot = v(), tilt = Q(), low = v(), neck = v();
   const stride = [[0,0],[0,0]];
-  const freeSwing = v(), freeOptions = { relax: .55, tuck: .25 };
+  const freeSwing = v(), freeOptions = { relax: .55, tuck: .25, bend: v(0, -1, 0), bendWeight: 1 };
   function vacuum(prop, pose, weight) {
     const beat = vacuumBeat(pose), { stop, t } = stopAt(pose);
     const floor = -root.position.y, sweep = beat.sweep, turn = beat.turn * sweep;
@@ -70,15 +70,17 @@ export function houseRig(T, k) {
     const go = sweep * weight;
     if (go) {
       const shift = vacuumStep(stride, (t-1.2)*2.6, go);
-      arms.stoop?.(shift/7-go, stride, shift, true);
+      // Keep the hips over the supporting shoe as the other foot steps.
+      arms.stoop?.(-6 * go, stride, shift * .45, true);
     }
-    k.turnBody(k.spine, v(1, 0, 0), -(0.255 + 0.03 * beat.push) * sweep * weight);
+    k.turnBody(k.spine, v(1, 0, 0), -(.27 + .075 * beat.push) * sweep * weight);
     k.turnBody(k.spine, UP, -0.5 * turn * weight);
+    k.turnBody(k.head, v(1, 0, 0), -.18 * sweep * weight);
     turnY.setFromAxisAngle(UP, -turn);
     // In use: the handle pushes out and pulls back, the head stays flat on the floor ahead.
-    const f = 20 + 9 * beat.push * sweep, h = 90 - 3 * beat.push * sweep;
+    const f = 44 + 17 * beat.push * sweep + 6 * (1 + beat.push) / 2 * sweep, h = 95.4 - 2.7 * beat.push * sweep;
     const use = local(mine, 8, f, h).applyQuaternion(turnY);
-    const far = local(mineFoot, 1, f + Math.sqrt(100 * 100 - (h - 5) ** 2), 0).applyQuaternion(turnY);
+    const far = local(mineFoot, 1, f + Math.sqrt(130 * 130 - (h - 5) ** 2), 0).applyQuaternion(turnY);
     // Carried between places: upright and close, the head just off the floor.
     use.lerp(local(a, 17, 14, 98), 1 - sweep);
     far.lerp(local(b, 14, 27, 7), 1 - sweep);
@@ -96,7 +98,7 @@ export function houseRig(T, k) {
       foot.lerpVectors(b, far, beat.held);
     }
     // The right hand holds the handle; what is drawn follows the palm that is really there.
-    tilt.setFromUnitVectors(UP, up.subVectors(handle, foot).normalize()).slerp(Q(), 0.45);
+    tilt.setFromUnitVectors(UP, up.subVectors(handle, foot).normalize());
     hold('R', handle, tilt, hands, GRIP_R, 0.94, IN_PALM);
     wrap.hands[1].copy(k.frame.hands[1]);
     wrap.grasp(arms, hands);
@@ -108,7 +110,7 @@ export function houseRig(T, k) {
     arms.grip('L', 0.34 * hands);
     // The free arm follows the push softly, leaving the handle hand fixed.
     if (go) {
-      local(freeSwing, -19, 4 - 3 * beat.push * go, 85);
+      local(freeSwing, -17, 21 - 2 * beat.push * go, 81);
       k.reach('L', freeSwing, k.wrapL, go, freeOptions);
     }
     prop.grip.position.copy(handle);

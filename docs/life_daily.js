@@ -1,5 +1,6 @@
 import { restingHands } from './life_seated.js';
 import { freeHandRest } from './owner_daily_stance.js';
+import { phoneSupport } from './standing_work.js';
 // Small everyday activities on top of the household routine: 喝水, 接電話, 聽音樂.
 // Silent on purpose: no ring and no music are played. Poses are in the avatar frame
 // (s: to his right, f: forward, h: above the floor, cm); props are simple shapes.
@@ -339,16 +340,18 @@ export function dailyRig(T, root, arms, model) {
     const palm = v().copy(center).sub(at.set(-1, 12, -3.7).applyQuaternion(rot));
     const pocket = local(v(), 22, 3, 80);
     const from = v().copy(pocket).lerp(palm, beat.up);
-    from.z -= 14 * Math.sin(Math.PI * beat.up);
+    // Keep the wrist in front of the chest as it passes the chin.
+    from.z -= 32 * Math.sin(Math.PI * beat.up);
+    from.y -= 9 * Math.sin(Math.PI * beat.up);
+    from.x -= 6 * Math.sin(Math.PI * beat.up);
     const hand = Q().copy(wrapR).slerp(rot, beat.up);
     const on = weight * smooth(beat.up * 3);
     // The upper arm hangs beside the ribs while the forearm rises to the ear.
-    phonePole.set(.04, -2, .15).applyQuaternion(root.quaternion);
+    phonePole.set(-.15 + .08 * phoneSupport(t), -2, -1.1 * smooth((beat.up - .8) / .2)).applyQuaternion(root.quaternion);
     // Only once the arm has folded: near his pocket the arm hangs along this pole and the elbow swapped sides.
-    const folded = weight * smooth((beat.up - .5) / .5);
     reach('R', from, hand, on, {
       relax: 0.6 * beat.up, tuck: 0.9 * on, elbowOut: -0.15 * (1 - beat.up),
-      palmWeight: smooth(beat.up * 1.4), bend: phonePole, bendWeight: folded,
+      palmWeight: smooth(beat.up * 1.4), bend: phonePole, bendWeight: on, shoulderFollow: false,
     });
     arms.grip('R', 0.60 * on, 2.0, 0, 0.7 * on);
     const palmBone = arms.sides.R.palm;

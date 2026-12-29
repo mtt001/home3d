@@ -95,7 +95,7 @@ export function dinnerBite(T, { root, head, right, left, mesh }, menu) {
     // Hold the bite at the lips, then make a small chewing motion as the hand returns.
     const chew = smooth((time - 2.38) / .22) * (1 - smooth((time - 3.35) / .4));
     const gaze = (-0.3 + 0.17 * up + .018 * chew * Math.sin(time * 18)) * weight + (torso ? 0.055 * lean : 0);
-    arms.turn(head, turn.setFromAxisAngle(axis, gaze));
+    arms.turn(head, turn.setFromAxisAngle(axis, gaze - .22 * up * weight));
     root.worldToLocal(head.localToWorld(lip.set(0, -0.0257, 0.254)));
     hands[0].copy(root.quaternion).multiply(support);
     hands[1]
@@ -103,7 +103,7 @@ export function dinnerBite(T, { root, head, right, left, mesh }, menu) {
       .multiply(turn.setFromAxisAngle(vertical, 0.62 + 0.45 * up))
       .multiply(grip);
     // Cradle the bowl close to the belly, with the supporting elbow low.
-    points[0] = [-10, 12, 84 + 3 * up];
+    points[0] = [-10, 12 + 3 * up, 84 + 9 * up];
     points[1] = [
       11 + 4 * up + 3 * arc,
       20 + (-lip.z - 11) * up + 5 * arc,
