@@ -2707,7 +2707,6 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
           if (h.thigh) {
             // Resting on the thigh above the knee: palm down on the cloth, fingers turned inward over it.
             gait.thighTop(i, exThigh, 5.8+(h.thighLift||0), .64); exTarget.lerp(exThigh, h.thigh);
-            if(h.thighForward)exTarget.addScaledVector(exY,h.thighForward);
             gait.thighTop(i, exD, 5.8+(h.thighLift||0), 1).sub(exThigh).normalize().addScaledVector(exSide, (i ? .85 : -.85)*(h.thighSide || (h.thighLift ? -1 : 1))).addScaledVector(exZ,-.25);
             world(exN,0,0,-1); turn=Math.max(turn,h.thigh);
           }
