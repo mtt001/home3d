@@ -1011,6 +1011,7 @@ function releaseStretch(cursor, floor, from, move, ready, seconds) {
 // An airborne jumping jack cannot turn directly into a step. Play out
 // the same parabola and knee catch, also if another tap arrives in flight.
 function prepareSwitch(floor, from, move, ready, seconds, at) {
+  if (move?.id === 'bdjSky') seconds = Math.max(seconds, 1.25);
   if (from.hop <= 0) return floor.begin(from, move, ready, seconds);
   const end = at < .5 ? .5 : 1;
   const land = jacks(makePose(), end % 1);
@@ -1024,6 +1025,13 @@ function prepareSwitch(floor, from, move, ready, seconds, at) {
       if (t < flight) {
         clock = at + t;
         jacks(out, clock % 1);
+        if (move?.id === 'bdjSky') {
+          const blend=sm(t/flight);
+          for (let i=0;i<2;i++) {
+            const h=out.hands[i], a=from.hands[i];
+            h.s=mix(a.s,h.s,blend); h.f=mix(a.f,h.f,blend); h.u=mix(a.u,h.u,blend);
+          }
+        }
         return '先落地，屈膝緩衝';
       }
       if (after) return after.poseAt(out, t - flight, target);
