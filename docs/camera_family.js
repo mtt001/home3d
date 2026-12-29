@@ -204,7 +204,8 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         bad=(on?missing>0:this.current>GOOD)?bad+.25:0;
       }
       // Look for another place only when one may be needed, and then fast: they keep moving meanwhile.
-      if(!bad||since<HOLD-.5&&!(now.urgent&&!on)){if(next)restart();return on;}
+      const hold=now.hold??HOLD;
+      if(!bad||since<hold-.5&&!(now.urgent&&!on)){if(next)restart();return on;}
       if(next<CANDIDATES){
         for(let left=now.urgent&&!on?CALLED:MANY;left>0&&next<CANDIDATES;)if(tryOne(next++))left--;
         return on;
@@ -219,7 +220,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       }
       let best=finalists[0];
       for(const f of finalists)if(f.cost<best.cost)best=f;
-      const due=now.settled!==false&&(bad>=BAD&&since>=HOLD||now.urgent&&!on&&this.current>GOOD);
+      const due=now.settled!==false&&(bad>=BAD&&since>=hold||now.urgent&&!on&&this.current>GOOD);
       const had=on?this.current+lasting(shot.eye,shot.aim):this.current;
       if(due&&best.cost<had-GAIN&&best.cost<(now.atMost??Infinity)){
         copy(shot.eye,best);copy(shot.aim,frame(best,aim));

@@ -512,6 +512,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   let lensOrbit='', viewSteered=false;
   // Standing or seated and left alone: a spot that holds his face and the dogs with him (camera_family.js).
   const HANDS_AT_WORK=['laundry','takein','bed'];   // a look at a dog would hide the chore
+  const AT_REST=['tv','pad','read','music','coffee'];   // he sits: the dogs belong in the picture
   const OWN_SHOTS=['feed','sleep','wake','cook','wash','fridge','balcony','eat','laundry','takein','bed'];   // composed already: round the dogs, or past a door, hood or rail
   const familyPoint={x:0,y:0}, familyDogs=[{x:0,y:0,z:0},{x:0,y:0,z:0}], shownAim=new THREE.Vector3();
   const familyNow={head:new THREE.Vector3(),fx:0,fz:1,dogs:[],tan:1,aspect:1,
@@ -1645,9 +1646,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       // A scene that brings its own view (the bath, the welcome) keeps it.
       const sharedTake=picked==='auto'&&smartCamera&&(!steering&&!hold||family.on&&!!familyScene)&&!walking&&!route.length&&
         !showingToys&&!exState.active&&workout.phase==='off'&&!guide.isGuiding&&journey.phase==='idle'&&
-        (!playActor?.fetchFrame&&!playActor?.gesture?.view&&(playActor?.gesture?.phase==='come'||playActor?.gesture?.phase==='call'||playActor?.gesture?.phase==='pet')?'dog':'');
+        (!playActor?.fetchFrame&&!playActor?.gesture?.view&&(playActor?.gesture?.phase==='come'||playActor?.gesture?.phase==='call'||playActor?.gesture?.phase==='pet')?'dog':
+          AT_REST.includes(life.activity?.id)&&life.pose?.weight>.99&&!playActor?.fetchFrame?'rest':'');
       // Between the parts of one game with the dogs the spot is kept: a new one only when somebody is missing.
-      if(sharedTake!==familyScene){if(!family.on)family.reset();familyScene=sharedTake;}
+      if(sharedTake!==familyScene){if(!family.on)family.reset();familyScene=sharedTake;familySubjects?.fresh();}
       if(free){familyWith();familyNow.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;familyNow.aspect=camera.aspect;
         familyNow.atMost=life.pose?200:Infinity;}
       if(viewSteered&&!(steering||hold)&&quiet.seconds<.5&&!sharedTake)family.reset();
@@ -1706,7 +1708,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         }
         if(filmingFetch){family.reset();targets=undefined;if(fetchCamera.cut&&!reducedMotion.matches)softCut();}else resetFetchCamera();
       }else if(fetchCamera){fetchOver=fetchCamera.release(camera,dt);filmingFetch=fetchHeld=false;}
-      if(sharedTake&&familySubjects?.shared(family,seenDogs,camera,dt,lensEye,lensAim,steering||hold,sinceLeap)){
+      if(sharedTake&&familySubjects?.shared(family,seenDogs,camera,dt,lensEye,lensAim,steering||hold,sinceLeap,sharedTake==='rest',thirdShown?shownAim:null)){
         targets=frameDogs(dogs);
         if(steering||hold){
           const held=OrbitGeometry.orbitShot?.(family.shot,orbit.state,familyClip);
