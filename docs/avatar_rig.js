@@ -2349,7 +2349,28 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let lastSupport=-1;
   let drawnValid=false;
   let floorCorrection=0;
+  const routeHeadQ=new THREE.Quaternion(),routeParentQ=new THREE.Quaternion(),routeTurnQ=new THREE.Quaternion();
+  const routeDir=new THREE.Vector3(),routeUp=new THREE.Vector3(0,1,0);
+  const routeHeadRest=new THREE.Quaternion();
+  const routeChestRest=new THREE.Quaternion();
+  let routeHeadChanged=null,routeChestChanged=null,routeLead=0;
+  const wrappedYaw=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  let lastChest=NaN,lastHead=NaN;
+  function followYaw(shown,target,previous,rate,dt){
+    const goal=shown+wrappedYaw(target-shown);
+    return Number.isFinite(previous)
+      ? previous+clampNumber(wrappedYaw(goal-previous),-rate*dt,rate*dt) : shown;
+  }
+  function routeYawOffset(bone,offset){
+    bone.getWorldQuaternion(routeHeadQ);
+    bone.parent.getWorldQuaternion(routeParentQ);
+    routeTurnQ.setFromAxisAngle(routeUp,offset);
+    bone.quaternion.copy(routeParentQ).invert().multiply(routeTurnQ).multiply(routeHeadQ);
+    bone.updateMatrixWorld(true);
+  }
   function update({ posed, life, approach, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
+    if(routeChestChanged){routeChestChanged.quaternion.copy(routeChestRest);routeChestChanged=null;}
+    if(routeHeadChanged){routeHeadChanged.quaternion.copy(routeHeadRest);routeHeadChanged=null;}
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
     normalized?.userData.twists?.forEach(settle => settle(lastPose?.visible !== false));   // the frame just shown
@@ -3243,6 +3264,44 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         }
       }
     }
+    const routeHead=focusBones?.head,parts=gait?.parts;
+    const looking=floorSupport&&walking&&!lookAt;
+    if((looking||Number.isFinite(lastHead))&&routeHead?.parent&&parts?.torso&&parts.armL&&parts.armR&&
+        !play&&!seated&&!exercise&&!stairAt&&!leashes&&displacement<30){
+      // Read the drawn shoulder line, not the controller yaw. Compensate
+      // part of the clip's alternating twist so the neck can aim past it.
+      const left=parts.armL.matrixWorld.elements,right=parts.armR.matrixWorld.elements;
+      const chest=Math.atan2(right[14]-left[14],right[12]-left[12]);
+      const course=Math.atan2(dx,-dz);
+      const bend=looking&&Number.isFinite(ahead)?wrappedYaw(ahead-course):0;
+      routeLead+=(clampNumber(bend,-.30,.30)-routeLead)*(1-Math.exp(-smoothDt*16));
+      // At the start of a bend the inside leg may already be forward.
+      // Let the ribs lead that rotation without erasing the normal counter-swing.
+      const l=parts.thighL.matrixWorld.elements,r=parts.thighR.matrixWorld.elements;
+      const hips=Math.atan2(r[14]-l[14],r[12]-l[12]);
+      const sign=Math.sign(routeLead);
+      const twist=Math.min(.145,Math.max(0,sign*wrappedYaw(hips-course)+.055));
+      const lead=sign*Math.max(Math.abs(routeLead)*.22,twist*Math.min(1,Math.abs(routeLead)*4));
+      const goal=looking ? chest-clampNumber(wrappedYaw(chest-course-lead)*.92,-.42,.42) : chest;
+      lastChest=followYaw(chest,goal,lastChest,4.2,smoothDt);
+      lastChest=chest+clampNumber(wrappedYaw(lastChest-chest),-.46,.46);
+      routeChestRest.copy(parts.torso.quaternion);routeChestChanged=parts.torso;
+      routeYawOffset(parts.torso,wrappedYaw(chest-lastChest));
+      routeHeadRest.copy(routeHead.quaternion);routeHeadChanged=routeHead;
+      routeHead.getWorldQuaternion(routeHeadQ);
+      routeDir.set(0,0,1).applyQuaternion(routeHeadQ);
+      const shown=Math.atan2(routeDir.x,-routeDir.z);
+      // Aim past the sternum on the approach. Limit the look to the
+      // direction of travel as the shoulders catch up at the apex.
+      const preview=sign*Math.min(.34,Math.max(Math.abs(routeLead),
+        Math.min(1,(Math.abs(routeLead)*4)**2)*(sign*wrappedYaw(lastChest-course)+.215)));
+      const target=looking ? shown-clampNumber(wrappedYaw(shown-course-preview)*.95,-.87,.87) : shown;
+      lastHead=followYaw(shown,target,lastHead,4.2,smoothDt);
+      lastHead=shown+clampNumber(wrappedYaw(lastHead-shown),-.9,.9);
+      routeYawOffset(routeHead,wrappedYaw(shown-lastHead));
+      if(!looking&&Math.abs(wrappedYaw(shown-lastHead))+Math.abs(wrappedYaw(chest-lastChest))<.001)
+        lastHead=lastChest=NaN;
+    }else{lastHead=lastChest=NaN;routeLead=0;}
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.
@@ -3319,6 +3378,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     root.visible = false;
     gait?.resetFreeStand();
     freePoseWas=false;freePoseHold=freePoseBlend=0;
+    lastHead=lastChest=NaN;routeLead=0;
     playPose?.arms?.resetFree();
     seatFeetReady=false;seatFeetContinuing=false;
     gait?.reachLockedFeet(0,false);

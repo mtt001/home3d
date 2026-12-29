@@ -62,9 +62,9 @@ function weightShift(id,t){
 
 const RESTS = [
   [[-12,58,4],[12,58,4]],
-  [[-24,47,-18],[12,58,4]],
+  [[-14,58,-4],[12,58,4]],   // high on the thigh; beside the knee it hung in the air
   [[-5,32,-13],[5,32,-13]],
-  [[-32,31,10],[12,58,4]],
+  [[-16,58,13],[12,58,4]],   // further down the thigh; hanging outside the seat it touched the folding chair
 ];
 export function seatedRest(t, out, choice=1) {
   const u=ease((t-2)/3.2);

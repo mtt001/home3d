@@ -1840,7 +1840,7 @@ import {fetchArms,fetchEyes} from '../docs/walk3d/fetch_view.js';
 function limbWeights(mesh,i){
   const {skinIndex,skinWeight}=mesh.geometry.attributes,sum={};
   for(let j=0;j<4;j++){
-    const name=mesh.skeleton.bones[skinIndex.getComponent(i,j)].name.replace(/^forearm-twist-([lr])-\d$/,(_,s)=>'LowerArm'+s.toUpperCase());
+    const name=mesh.skeleton.bones[skinIndex.getComponent(i,j)].name.replace(/^(?:forearm-twist-([lr])-\d|sleeve-wrist-([lr]))$/,(_,s,t)=>'LowerArm'+(s||t).toUpperCase());
     sum[name]=(sum[name]||0)+skinWeight.getComponent(i,j);
   }
   return Object.entries(sum);

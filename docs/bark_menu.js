@@ -215,6 +215,7 @@ export function createBarkPage(env, { win = window, doc = document, later = setT
 
   function show(focus) {
     stop(); shown = true;
+    emit('home3d:dog-owner-load', {});
     heading.textContent = '狗叫';
     list.replaceChildren();
     row('返回狗狗', () => env.back());

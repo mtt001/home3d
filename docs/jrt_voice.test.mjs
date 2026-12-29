@@ -63,7 +63,7 @@ test('first touch predecodes all recordings, no autoplay, toggle and visibility 
     assert.equal(h.requests.length,0);
     assert.equal(h.cue('bark').played,false);
     await h.unlock();
-    assert.deepEqual([...h.requests].sort(),Object.keys(durations).sort());
+    assert.deepEqual([...h.requests].sort(),Object.keys(durations).filter(f=>!dogVoiceCuts.ownerSingle.includes(f)).sort());
     assert.equal(h.plays.length,0);
     assert.equal(h.cue('bark').played,true);
     document.hidden=true; h.doc.visibilitychange(); assert.equal(h.stops.length,2);
@@ -250,5 +250,26 @@ test('meal audio stops on hidden and mute and cannot start in quiet hours',async
     document.hidden=false;cue();n=h.stops.length;h.win.mute();assert.ok(h.stops.length>n);
     setClock(()=>new Date('2026-12-21T14:00:00Z'));
     const before=h.plays.length;cue();assert.equal(h.plays.length,before);
+  } finally {h.cleanup()}
+});
+
+test('owner recordings load on demand, rotate only for Maji and obey quiet hours', async () => {
+  const h=setup();
+  try {
+    await h.unlock();
+    assert.ok(dogVoiceCuts.ownerSingle.every(f=>!h.requests.includes(f)));
+    assert.equal(h.cue('bark','狗-2',1).played,true);
+    assert.ok(dogVoiceCuts.ownerSingle.every(f=>!h.requests.includes(f)));
+    h.cue('bark','狗-1',1); await flush();
+    assert.ok(dogVoiceCuts.ownerSingle.every(f=>h.requests.includes(f)));
+    const played=new Set();
+    for(let i=0;i<15;i++){assert.equal(h.cue('bark','狗-1',1).played,true);played.add(h.plays.at(-1).file);}
+    assert.ok(dogVoiceCuts.ownerSingle.every(f=>played.has(f)));
+    setClock(()=>new Date('2026-12-21T14:00:00Z'));
+    const result={},parts=[{file:dogVoiceCuts.ownerSingle[0],level:.72}];
+    h.win['home3d:dog-clip']({detail:{parts,result}});
+    assert.equal(result.played,false);assert.match(result.reason,/安靜時間/);
+    assert.match(h.cue('bark','狗-1',1).reason,/安靜時間/);
+    await h.buttons[1].events.click();assert.match(h.buttons[1].textContent,/安靜時間/);
   } finally {h.cleanup()}
 });

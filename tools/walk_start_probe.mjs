@@ -17,7 +17,8 @@ export const cases=[
  ['sofa-to-balcony',sofaApproach({x:780,y:330}),near(20,600),-Math.PI/2],
  ['half-turn',near(640,330),near(720,330),-Math.PI/2],
  ['start-stop-150',near(640,330),near(790,330),Math.PI/2],
- ['watch-tv-from-kitchen',{x:280,y:600},station('tv',model.furniture,nav,{x:280,y:600}).end,0]
+ ['watch-tv-from-kitchen',{x:280,y:600},station('tv',model.furniture,nav,{x:280,y:600}).end,0],
+ ['tv-from-330-560',{x:330,y:560},station('tv',model.furniture,nav,{x:330,y:560}).end,0]
 ];
 export async function run(hz=30){
  const {avatar,feet,THREE:T,bone}=await load();
@@ -35,11 +36,11 @@ export async function run(hz=30){
  for(const [name,start,goal,initial] of cases){
   let p={...start},yaw=initial,bodyYaw=initial,speed=0,travel=0,first=null,stops=0,wasMoving=false;
   let route=findPath(nav,p,goal);
-  const life=name==='watch-tv-from-kitchen'||name==='living-to-sink';
-  if(name==='watch-tv-from-kitchen')route=station('tv',model.furniture,nav,p).path;
+  const life=name.includes('tv')||name==='living-to-sink';
+  if(name.includes('tv'))route=station('tv',model.furniture,nav,p).path;
   else if(life)route=approach(nav,p,route,Math.PI,false);
   if(!route.length)throw Error('No route '+name);
-  let live=false;avatar.hide();const pose=(walking,dt)=>avatar.update({x:p.x,z:p.y,yaw:bodyYaw,walking,floorWalk:live&&!process.argv.includes('--baseline'),freeWalk:true,ahead:motion.headingAhead(p,route),approach:life?(name.includes("tv")?"tv":"brew"):null,automatic:life,visible:true,dt,walkDistance:travel});
+  let live=false;avatar.hide();const pose=(walking,dt)=>avatar.update({x:p.x,z:p.y,yaw:bodyYaw,walking,floorWalk:live&&!process.argv.includes('--baseline'),freeWalk:true,ahead:motion.headingAhead(p,route,45,live),approach:life?(name.includes("tv")?"tv":"brew"):null,automatic:life,visible:true,dt,walkDistance:travel});
   for(let i=0;i<45;i++)pose(false,1/hz);
   let soleContacts=0,soleFlight=0,soleSlip=0,soleBelow=0,anchorSlip=0,slipAt=null,anchorAt=null,prevSupport=[false,false],anchors=[-1,-1];
   let peak=0,minMoving=Infinity,maxSlip=0,contacts=0,bothAir=0,prevFeet=null,prevSpeed=0,hipMin=Infinity,hipMax=-Infinity,collision=0,final6Speed=0;
