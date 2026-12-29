@@ -723,6 +723,7 @@
 <link rel="modulepreload" href="./shower_detail.js">
 <link rel="modulepreload" href="./wall_tile.js">
 <link rel="modulepreload" href="./wall_offsets.js">
+<link rel="modulepreload" href="./dog_dining_frame.js">
 <link rel="modulepreload" href="./dog_fur_motion.js">
 <link rel="modulepreload" href="./dog_meal_voice.js">
 <link rel="modulepreload" href="./dog_jaw.js">
@@ -1022,6 +1023,7 @@ import {installTouchParity} from './touch_parity.js';
 import {decodeLayout, makeShareUrl, MAX_FRAGMENT_LENGTH} from './layout_share.js';
 import { renderDogView } from './dog_view_camera.js';
 import { gateView } from './life_gate_view.js';
+import { DINING_APPROACH_RAIL } from './dog_dining_frame.js';
 import { createFPV } from './fpv.js';
 import { opensInLife } from './owner_life.js';
 import { installIdleLife } from './owner_wander.js';
@@ -1576,7 +1578,7 @@ function makeFurniture(f) {
     for(const [x,z] of [[-w/2+5,zTip],[w/2-5,zTip],[xSide,zBack],[xLeft,zTip],[xLeft,zBack]]) g.add(box(6,3,6,'#b6b9b9',x,1.5,z));
     // Wire hanging basket carries two rectangular enamel bowls with end handles.
     const basketZ=zTip-10, bx0=-27,bx1=27,bz0=basketZ-12,bz1=basketZ+12;
-    for(const y of [8,23]) { g.add(box(bx1-bx0,1,0.8,'#aeb6b9',(bx0+bx1)/2,y,bz0)); g.add(box(bx1-bx0,1,0.8,'#aeb6b9',(bx0+bx1)/2,y,bz1)); g.add(box(0.8,1,bz1-bz0,'#aeb6b9',bx0,y,basketZ)); g.add(box(0.8,1,bz1-bz0,'#aeb6b9',bx1,y,basketZ)); }
+    for(const y of [8,23]) { g.add(box(bx1-bx0,1,0.8,'#aeb6b9',(bx0+bx1)/2,y===23?DINING_APPROACH_RAIL:y,bz0)); g.add(box(bx1-bx0,1,0.8,'#aeb6b9',(bx0+bx1)/2,y,bz1)); g.add(box(0.8,1,bz1-bz0,'#aeb6b9',bx0,y,basketZ)); g.add(box(0.8,1,bz1-bz0,'#aeb6b9',bx1,y,basketZ)); }
     for(const x of [bx0,bx1]) for(const z of [bz0,bz1]) g.add(box(0.8,15,0.8,'#aeb6b9',x,15.5,z));
     const bowls=[{x:-13,w:23,d:15,color:'#f8f8f5'},{x:14,w:23,d:15,color:'#e9e2d2'}];
     for(const b of bowls) {
