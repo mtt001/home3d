@@ -4,6 +4,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const FETCH=900;   // cm of way: from further off she would come too late
 const pastimes=new Set(['tv','read','pad','music','coffee','飲咖啡']);
 
 export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=0){
@@ -133,7 +134,9 @@ export function createCompanionPlanner(agents,getNav,findPath,pointInPolygon,poi
     const roomAt=p=>nav.rooms.find(r=>pointInPolygon(p.x,p.y,r.points));
     const homeRoom=roomAt(owner),dogRoom=roomAt(a.item);
     const open=r=>r&&(/客廳|餐廳/.test(r.name));
-    if(!homeRoom||!dogRoom||homeRoom!==dogRoom&&!(open(homeRoom)&&open(dogRoom)))return null;
+    // Called for the other one she comes from the next room too; for a pastime only who is there joins.
+    const fetched=!tv&&!!first&&homeRoom!==dogRoom&&!(open(homeRoom)&&open(dogRoom));
+    if(!homeRoom||!dogRoom||homeRoom!==dogRoom&&!(open(homeRoom)&&open(dogRoom))&&!fetched)return null;
     const segment=(p,b,c)=>pointSegmentDistance(p.x,p.y,b.x,b.y,c.x,c.y);
     const forbidden=p=>{
       if(Math.hypot(p.x-owner.x,p.y-owner.y)<48)return true;
@@ -177,6 +180,10 @@ export function createCompanionPlanner(agents,getNav,findPath,pointInPolygon,poi
     }
     for(const {p} of choices){
       const path=findPath(a.item,p,keep);
+      if(fetched){
+        let way=0,from=a.item;for(const q of path){way+=distance(from,q);from=q;}
+        if(!path.length||way>FETCH)return null;
+      }
       if(path.length||distance(a.item,p)<CELL)return {goal:p,path};
     }
     return null;

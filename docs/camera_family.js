@@ -15,6 +15,7 @@ const CELL=45, REACH=10, UP=[150,195,225], LOW=[95,130,180];   // the places tri
 const SIDE=2*REACH+1;   // LOW: he kneels to stroke a dog; from above his hand hides its head
 export const CANDIDATES=SIDE*SIDE*UP.length;
 const MANY=16, CALLED=40, SHORT=24;       // places rated per frame, and when somebody has just been called; finalists
+const PALM=.6, PALMED=150;      // cosine between his reach and the lens; what a covered head costs
 const EDGE=.86, CALM=.6;        // of the half picture: the limit for a head, and where the lens starts to turn
 // Somebody slips out of the picture or behind something: the lens first glides a little way to where it sees them.
 const GLIDE=45, SOON=.5, STEPS=[60,120,170], WAYS=12;   // cm/s; s before it starts; how far, in how many directions
@@ -46,7 +47,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   }
   const faces={x:0,z:0,known:false};   // where he has been looking lately: a glance aside is no reason to move
   // While a place is sought: the dogs where they will be when they arrive, and he turned to the nearest of them.
-  const later=[0,1].map(()=>({x:0,y:0,z:0})), coming=[], ahead={x:0,z:0};
+  const later=[0,1].map(()=>({x:0,y:0,z:0,pet:false})), coming=[], ahead={x:0,z:0};
   const sits={x:0,y:118,z:0};   // his face when he has sat down
   let present=null, stands=null, turned=faces;
   function foresee(){
@@ -62,7 +63,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         close=0;ahead.x=dx/far;ahead.z=dz/far;turned=ahead;
       }
       if(!d.going||q===d){coming.push(d);continue;}
-      q.x=d.tx;q.y=d.y;q.z=d.tz;coming.push(q);
+      q.x=d.tx;q.y=d.y;q.z=d.tz;q.pet=d.pet;coming.push(q);
       const dx=q.x-scene.head.x,dz=q.z-scene.head.z,far=Math.hypot(dx,dz);
       if(!seat&&scene.greets&&far<NEAR&&far<close){close=far;ahead.x=dx/(far||1);ahead.z=dz/(far||1);turned=ahead;}
     }
@@ -146,6 +147,11 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       const near=Math.hypot(tree.x-e.x,tree.z-e.z);
       point.x=tree.x;point.y=95;point.z=tree.z;
       if(near<240&&near<far+60&&place(e,a,point)<1.3)cost+=190;
+    }
+    // From before him the palm lies over the head he strokes: as good as not seen.
+    if(scene.low)for(const dog of scene.dogs)if(dog.pet){
+      const dx=dog.x-head.x, dz=dog.z-head.z, reach=Math.hypot(dx,dz)*flat;
+      if(reach>1&&(dx*x+dz*z)/reach>PALM){cost+=PALMED;missing++;}
     }
     if(cost>limit)return cost;
     if(hidden(e,head)){cost+=600;missing++;}
@@ -289,7 +295,8 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         // They have moved on while the places were tried: rate the winners as things stand now.
         for(let left=8;left>0&&final<SHORT-1;left--){
           const f=finalists[++final];
-          if(f.cost<Infinity){foresee();f.cost=rate(f,frame(f,aim));today();f.cost+=lasting(f,aim);}
+          if(f.cost<Infinity){foresee();f.cost=rate(f,frame(f,aim));today();f.cost+=lasting(f,aim);
+            if(scene.low){rate(f,aim);f.cost+=missing*60;}}   // and somebody hidden just now, while he still goes there
         }
         return on;
       }

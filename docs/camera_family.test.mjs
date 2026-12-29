@@ -222,5 +222,5 @@ test('the petting view is planned round the dog he pets, not round where he stil
   run(view,now,3);
   assert.ok(view.on);
   const x=view.shot.eye.x-now.head.x,z=view.shot.eye.z-now.head.z,front=-z/Math.hypot(x,z);
-  assert.ok(front>-.2&&front<.8,`from the side, not over her back or his: ${front.toFixed(2)}`);
+  assert.ok(front>-.2&&front<.6,`from the side, not over her back or his: ${front.toFixed(2)}`);
 });
