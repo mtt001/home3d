@@ -221,7 +221,7 @@ const yogaStarts = new Map();
 export const isYoga = id => yogaStarts.has(id);
 // Floor work, in yoFloor's own seconds: going down from DOWN, coming back up from UP to STOOD.
 const DOWN = 1, UP = 45, STOOD = 53, RESTING = 26;
-const KNEEL = {f:65, u:32};   // hip sockets over the knees on all fours
+const KNEEL = {f:65, u:36};   // hip sockets over the knees on all fours
 
 function buildYoga() {
   const H = DIMS.hipU, A = DIMS.ankle, hang = DIMS.handHang, P = DIMS.palmU;
@@ -332,21 +332,7 @@ function buildYoga() {
   body(DOWN+2.4,{trunk:1.5, pf:DIMS.hipF-12, pu:H-26, spineBend:.6, headUp:-.1, kneeOut:.1}); both(y,DOWN+2.4,17,38,26);
   body(DOWN+4,{trunk:1.5, pf:10, pu:34, spineBend:.45, headUp:0, kneeOut:.06}); palms(DOWN+4,60); toes(DOWN+4,.7);
   body(DOWN+5.2,{trunk:1.4, pf:38, pu:36, spineBend:.2}); toes(DOWN+5.2,1);
-  const stepPalms = (start, positions) => {
-    for(let i=0;i<2;i++){
-      const side=i?-1:1;
-      let f=positions[0];
-      put(y.hands[i],start,{...flat,s:side*18,f,u:P});
-      for(let n=1;n<positions.length;n++){
-        const a=start+(n-1)*.7+(i ? .35 : 0), b=a+.35;
-        put(y.hands[i],a,{...flat,s:side*18,f,u:P});
-        put(y.hands[i],(a+b)/2,{...flat,s:side*18,f:(f+positions[n])/2,u:P+6});
-        f=positions[n];
-        put(y.hands[i],b,{...flat,s:side*18,f,u:P});
-      }
-    }
-  };
-  stepPalms(DOWN+4,[60,78,93,107,119]);
+  palms(DOWN+4.7,78,[6,0]); palms(DOWN+5.4,93,[0,0]); palms(DOWN+6.1,107,[0,6]); palms(DOWN+6.8,119);
   body(DOWN+7,{trunk:1.27, pf:KNEEL.f, pu:KNEEL.u, spineBend:0, headUp:.05});
   // Cat and cow, three slow rounds.
   let t = DOWN+7;
@@ -355,12 +341,12 @@ function buildYoga() {
     body(t+5.4,{spineBend:.8, headUp:-.55});
     t += 5.6;
   }
-  body(t+1,{pu:KNEEL.u, spineBend:0, headUp:0}); palms(t+1,119);
+  body(t+1,{spineBend:0, headUp:0}); palms(t+1,119);
   // Child's pose: the seat goes back over the heels, the arms stay long.
-  body(t+4,{pf:49, pu:22, trunk:1.71, spineBend:.45, headUp:-.05}); palms(t+4,119);
-  body(UP-2,{pf:49, pu:21.5, trunk:1.72, spineBend:.5, headUp:-.05}); palms(UP-2,119);
+  body(t+4,{pf:41, pu:22, trunk:1.71, spineBend:.45, headUp:-.05}); palms(t+4,145,[0,0],15);
+  body(UP-2,{pf:40, pu:21.5, trunk:1.72, spineBend:.5, headUp:-.05}); palms(UP-2,145,[0,0],15);
   body(UP,{pf:KNEEL.f, pu:KNEEL.u, trunk:1.27, spineBend:0, headUp:.05}); palms(UP,119);
-  stepPalms(UP,[119,107,93,78,60]);
+  palms(UP+.7,107,[6,0]); palms(UP+1.4,93); palms(UP+2.1,78,[0,6]); palms(UP+2.8,60);
   body(UP+1.6,{pf:40, pu:36, trunk:1.4, spineBend:.25}); toes(UP+1.6,1);
   body(UP+3,{pf:10, pu:34, trunk:1.5, spineBend:.45}); toes(UP+3,.7);
   body(UP+4.6,{pf:DIMS.hipF-12, pu:H-26, trunk:1.4, spineBend:.6, kneeOut:.1, headUp:-.1}); both(y,UP+4.6,17,38,28); toes(UP+4.6,0);

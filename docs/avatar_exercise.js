@@ -151,7 +151,7 @@ const PALM_S = DIMS.shoulderS + 6.4;
 // Rock forward from the toes as the upper arms move behind the palms.
 // Set the toe anchor at entry so neither endpoint slides during a rep.
 const PLANK_FOOT_F = DIMS.feetF + 7.5;
-const PLANK_HAND_F = PLANK_FOOT_F + Math.sqrt(LINE ** 2 - (TOP_S - PLANK_ANKLE) ** 2) - 11 + 9.8;
+const PLANK_HAND_F = PLANK_FOOT_F + Math.sqrt(LINE ** 2 - (TOP_S - PLANK_ANKLE) ** 2) - 11 + 7;
 function lineAt(o, S) {
   stand(o);
   const alpha = Math.asin(clamp((S - PLANK_ANKLE) / LINE, -0.3, 0.9));
