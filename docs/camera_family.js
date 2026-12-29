@@ -7,7 +7,8 @@ import {boxEntry} from './fpv_workout_view.js';
 
 export const HOLD=4;            // s at least between two changes of view
 const STILL=1.2, BAD=1;         // s he must have stopped; s the view must have been lacking
-const BACK=60;                  // his back to the lens: worse than his side, better than losing a dog
+const BACK=110;                 // his back to the lens: worse than his side, better than losing a dog beside him
+const NEAR=230, AWAY=430;       // a dog this far off is on its own errand: half as much is given up for it
 const GOOD=140, GAIN=55;        // what a view may lack; how much better the next must be
 const CELL=45, REACH=10, UP=[150,195,225];   // the places tried: a grid over the room, at three heights
 const SIDE=2*REACH+1;
@@ -92,6 +93,11 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     out.x=e.x+Math.sin(turn)*Math.cos(tilt)*far;out.y=e.y+Math.sin(tilt)*far;out.z=e.z+Math.cos(turn)*Math.cos(tilt)*far;
     return out;
   }
+  // What it costs not to see a dog: less the further it is from him, so that he is not filmed small or from behind for it.
+  function worth(dog){
+    const k=Math.max(0,Math.min(1,(Math.hypot(dog.x-scene.head.x,dog.z-scene.head.z)-NEAR)/(AWAY-NEAR)));
+    return 260-150*k;
+  }
   /** How much a view lacks. 0: face and every dog, from a comfortable distance. */
   function rate(e,a,limit=Infinity){
     const head=scene.head, x=e.x-head.x, z=e.z-head.z, flat=Math.hypot(x,z)||1, far=Math.hypot(flat,e.y-head.y);
@@ -104,7 +110,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     let edge=face;
     for(const dog of scene.dogs){
       const at=place(e,a,dog);
-      if(at>EDGE){cost+=260;missing++;}else edge=Math.max(edge,at);
+      if(at>EDGE){cost+=worth(dog);missing++;}else edge=Math.max(edge,at);
     }
     cost+=Math.max(0,edge-CALM)*220;   // no room to move
     // The Christmas tree close before the lens fills the picture, although it is seen through.
@@ -117,7 +123,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     if(cost>limit)return cost;
     if(hidden(e,head)){cost+=600;missing++;}
     for(const dog of scene.dogs)
-      if(place(e,a,dog)<=EDGE&&(ownerBlocks(e,dog,head)||hidden(e,dog))){cost+=260;missing++;}
+      if(place(e,a,dog)<=EDGE&&(ownerBlocks(e,dog,head)||hidden(e,dog))){cost+=worth(dog);missing++;}
     if(cost>limit)return cost;
     for(let i=0;i<solid.length;i++){
       const box=solid[i];
