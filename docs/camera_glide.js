@@ -11,6 +11,22 @@ const ease=(rate,dt)=>1-Math.exp(-rate*dt);
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const step=(gap,rate,limit,dt)=>Math.max(-limit*dt,Math.min(limit*dt,gap*ease(rate,dt)));
 
+// Set the initial petting view with room above his head as he starts down.
+// The shot is composed once, before the bend, and then held.
+export function petHeadroom(shot,owner,dog){
+  if(!shot)return shot;
+  const {eye:e,aim:a}=shot;
+  const dx=dog.x-owner.x,dz=dog.y-owner.y,d=Math.hypot(dx,dz)||1;
+  const ax=a.x-e.x,az=a.z-e.z,flat=Math.hypot(ax,az)||1;
+  const ahead=((owner.x+10*dx/d-e.x)*ax+(owner.y+10*dz/d-e.z)*az)/flat;
+  if(ahead<=0)return shot;
+  const top=Math.atan2(174-e.y,ahead);
+  const pitch=Math.atan2(a.y-e.y,flat);
+  const limit=Math.atan(.85*Math.tan(73*Math.PI/360));
+  if(top-pitch>limit)a.y=e.y+flat*Math.tan(top-limit);
+  return shot;
+}
+
 export function createGlide(){
   let has=false, locked=false, linger=0;
   const at={x:0,y:0,z:0}, aim={x:0,y:0,z:0}, last={x:0,y:0,z:0};
