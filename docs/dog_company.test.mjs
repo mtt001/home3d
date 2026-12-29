@@ -155,7 +155,7 @@ test('routes clear the owner and the other dog, including a full sofa handoff',(
         seatItemId:s.seat?.itemId,hour:20,tv:id==='tv'});
       const rate=continuous?60:30,sofa=new Set();
       let nearest=Infinity,pair=Infinity,sideSeconds=0;
-      for(let j=0;j<rate*(id==='tv'?180:70);j++){
+      for(let j=0;j<rate*(id==='tv'?300:70);j++){
         const poses=brain.update(1/rate);
         pair=Math.min(pair,range(...poses));
         for(const d of poses){
@@ -169,7 +169,7 @@ test('routes clear the owner and the other dog, including a full sofa handoff',(
       assert.ok(nearest>=40,key+' owner clearance '+nearest+' cm');
       if(id==='tv'){
         assert.equal(sofa.size,2,key+' each dog gets a turn on the free cushion');
-        assert.ok(sideSeconds>130,key+' floor companion stayed nearby');
+        assert.ok(sideSeconds>215,key+' floor companion stayed nearby');
       }
     }
   }

@@ -91,7 +91,7 @@ test('each sofa pastime brings free dogs from the dining area within ten seconds
     for(let i=0;i<100;i++){
       b.update(.1);
       b.poses.forEach((p,k)=>{
-        assert.ok(dist(p,last[k])<14,id+' continuous step');
+        assert.ok(dist(p,last[k])<(p.sofa?32:14),id+' continuous step');   // a leap is faster than a walk
         Object.assign(last[k],p);
       });
     }
@@ -138,4 +138,20 @@ test('a dog that is only walking to the bowl can still be asked to join',()=>{
   const social=createDogSocial([a,first],()=>{starts++;return {goal:{x:120,y:0},path:[]};},()=>true,()=>{},null,[]);
   social.call({x:180,y:0},'first');social.tick(.1,{owner:{x:180,y:0}},false);
   assert.equal(starts,1);
+});
+test('at the TV one is up beside him within sixteen seconds from anywhere in the flat, also when she was on her way to the bowl',()=>{
+  let tried=0;const late=[];
+  for(let seed=0;seed<30;seed++){
+    const m=model(),b=makeDogBrain(m,m.furniture,{seed});
+    // Whatever they were at when he sits down.
+    b.setLivingRoom({life:true,needs:true,dogLife:true,dogPair:true,hour:12,owner:{x:780,y:330}});frames(b,5+seed*3);
+    const eating=b.poses.some(p=>p.state==='eat'||p.sofa);
+    b.setLivingRoom({life:true,needs:true,dogLife:true,dogPair:true,tv:true,hour:12,owner:sofa,ownerActivity:sofa,seatItemId:sofa.itemId});
+    let at=0,games=false;for(let i=0;i<400&&!b.poses.some(p=>p.sofa);i++){b.update(.05);at=i*.05;games||=b.poses.some(p=>p.state==='chase'||p.state==='eat');}
+    if(games)continue;   // a chase of their own or a meal ends first
+    tried++;
+    if(at>16&&!eating)late.push(`seed ${seed}: ${at.toFixed(1)} s`);
+  }
+  assert.ok(tried>=15,tried+' tried');
+  assert.ok(late.length<=1,late.join(', '));   // one may have the whole flat to cross
 });

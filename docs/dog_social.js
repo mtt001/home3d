@@ -2,6 +2,10 @@
 // owned by the brain; this layer only chooses a place and a destination.
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
+const fromLine=(p,a,b)=>{
+  const x=b.x-a.x,y=b.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*x+(p.y-a.y)*y)/(x*x+y*y||1)));
+  return Math.hypot(p.x-a.x-t*x,p.y-a.y-t*y);
+};
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const FETCH=900;   // cm of way: from further off she would come too late
@@ -10,7 +14,7 @@ const pastimes=new Set(['tv','read','pad','music','coffee','飲咖啡']);
 
 export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=0){
   let dice=(9327+seed*7919)%2147483646+1,callOwner=null,called='',scene=null,seatId='',serial=0;
-  let linger=null,watching=0,hopper=null;
+  let linger=null,watching=0,hopper=null,urge=0,was=null,relay=false;
   const roll=()=>(dice=dice*48271%2147483647)/2147483647;
   function call(owner,id){
     callOwner=owner;called=id||'';
@@ -19,6 +23,7 @@ export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=
   function cancel(a){
     if(!a.waitDog)return;
     a.waitDog=null;
+    if(a.until===Infinity)a.until=a.clock+.5;   // whatever ended it, she is not left standing for good
     if(a.nextAction==='waitDog'){
       a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;
       a.speed=a.speedTarget=0;a.state='stand';a.until=a.clock+2;
@@ -48,7 +53,7 @@ export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=
     const speed=a.speed;
     releaseLife(a);
     if(!route(a,dest.goal,'walk',null,dest.path))return false;
-    if(agents.some(b=>b!==a&&b.item.visible!==false&&distance(a.item,b.item)<30))a.squeezeUntil=a.clock+1.5;   // on one spot: giving way would hold her there
+    if(agents.some(b=>b!==a&&b.item.visible!==false&&distance(a.item,b.item)<12))a.squeezeUntil=a.clock+1.5;   // on one spot: giving way would hold her there
     a.speed=speed;
     a.speedTarget=85; // walking gait, below the game's running speeds
     a.nextAction='waitDog';
@@ -67,15 +72,39 @@ export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=
     const intent=room?.seatIntent;
     const tv=!!(room?.needs&&(sofa||intent)&&room.hour>=6&&room.hour<21&&!callOwner);
     const key=tv?(sofa?owner.id:'tv'):null,id=tv&&sofa&&key!=='tv'?owner.itemId||'':'';
-    if(key!==scene||id!==seatId){scene=key;seatId=id;serial++;watching=0;hopper=null;}
+    if(key!==scene||id!==seatId){scene=key;seatId=id;serial++;watching=0;hopper=null;urge=0;was=null;relay=false;}
     // At the TV one dog hops up beside him, as she always did; only the other gets a place on the floor.
     let hop=false;
     if(key==='tv'&&agents.length>1){
-      if(sofa)watching+=dt;
+      if(sofa&&!blocked)watching+=dt;   // a chase of their own ends first
       const up=agents.find(a=>a.visit||a.reserved);
-      if(up)hopper=up;
-      else if(!hopper||busy(hopper))hopper=agents.filter(a=>free(a)&&!a.waitDog).sort((a,b)=>distance(a.item,owner||intent)-distance(b.item,owner||intent))[0]||null;
+      if(up){hopper=up;if(up.visit)was=up;}
+      else if(was&&!blocked){   // she has come down: now it is the other's turn
+        const next=agents.find(a=>a!==was&&!busy(a));was=null;
+        if(next){hopper=next;watching=0;urge=1;relay=true;   // once the first has cleared the way
+          if(next.waitDog){cancel(next);next.waitDone=0;}}
+      }
+      if(!up&&(!hopper||busy(hopper)))hopper=agents.filter(a=>free(a)&&!a.waitDog).sort((a,b)=>distance(a.item,owner||intent)-distance(b.item,owner||intent))[0]||null;
       hop=!!up||watching<HOP;
+      // The one on the floor lies where the other goes up or comes down: she takes another place.
+      const line=up&&(up.visit?[up.visit.from,up.visit.seat]:up.goal&&[up.goal,up.reserved.seat]);
+      if(line)for(const a of agents)if(a!==up&&a.waitDog?.goal&&fromLine(a.waitDog.goal,...line)<58){
+        cancel(a);a.waitDone=0;a.waitRetry=0;
+      }
+      // At a change the first goes to its place on the floor before the other sets off: they would meet in the narrow way.
+      if(relay&&!blocked&&!up&&hopper&&free(hopper)&&watching<9&&(watching<1||agents.some(b=>b!==hopper&&(!b.waitDog||b.waitDog.phase==='walk')))){
+        hopper.retry=hopper.clock+.4;urge=watching+.3;
+        if(!hopper.path.length)hopper.until=Math.max(hopper.until||0,hopper.clock+1);
+      }
+      // He has sat down: she goes up now, and not to her bowl first (she eats afterwards).
+      if(hop&&!up&&sofa&&hopper&&watching>=urge&&!blocked&&free(hopper)&&hopper.state!=='eat'&&!(hopper.nextAction==='eat'&&hopper.meal)){   // never from a set meal
+        urge=watching+2;hopper.retry=Math.min(hopper.retry??0,hopper.clock);
+        if(hopper.life)releaseLife(hopper);   // looking out of the window can wait
+        if(hopper.nextAction==='eat'){
+          releaseLife(hopper);hopper.path=[];hopper.pathIndex=0;hopper.goal=null;hopper.nextAction=null;
+          hopper.speedTarget=0;hopper.state='stand';hopper.until=hopper.clock+3;
+        }
+      }
     }
     let first=null;
     if(called)for(const a of agents)if(a.item.id===called){first=a;break;}
@@ -114,7 +143,11 @@ export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=
         }else continue;
         w=a.waitDog;
       }
-      if(w.phase==='walk'&&a.pathIndex>=a.path.length)w.phase='turn';
+      if(w.phase==='walk'&&a.pathIndex>=a.path.length){
+        // Held up on the way and let go of it: not down in the middle of the way, a new route.
+        if(distance(a.item,w.goal)>30&&(a.waitTries=(a.waitTries||0)+1)<5){cancel(a);a.waitRetry=a.clock+.6;continue;}
+        a.waitTries=0;w.phase='turn';
+      }
       if(w.phase==='turn'){
         const delta=wrap(angle(a.item,w.owner)-(a.item.angle||0));
         a.item.angle=wrap((a.item.angle||0)+clamp(delta,-3*dt,3*dt));
@@ -165,7 +198,7 @@ export function createCompanionPlanner(agents,getNav,findPath,pointInPolygon,poi
         (d*distance(first,owner)||1):0;
       if(first&&dot>.5)continue;
       if(tv&&screen&&segment(p,owner,screen)<58)continue;
-      if(agents.some(b=>b!==a&&b.visit?.from&&segment(p,b.visit.from,b.visit.seat)<60))continue;   // her way down stays clear
+      if(agents.some(b=>b!==a&&(b.visit?.from&&segment(p,b.visit.from,b.visit.seat)<60||b.reserved&&b.goal&&segment(p,b.goal,b.reserved.seat)<60)))continue;   // her way down stays clear
       if(agents.some(b=>b!==a&&b.item.visible!==false&&
         Math.hypot(p.x-(b.waitDog?.goal?.x??b.item.x),p.y-(b.waitDog?.goal?.y??b.item.y))<65))continue;
       const room=roomAt(p);
