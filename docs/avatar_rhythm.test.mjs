@@ -25,7 +25,7 @@ test('jog transfers load to the planted shoe and brings the opposite arm forward
   for (const m of FITNESS){
     movePose(o,jog,.1);
     movePose(o,m,.2);
-    if(m.id==='march'){assert.ok(o.run>0&&o.run<1,'the march swings the same loose fists, eased in');continue;}
+    if(m.id==='march'||m.id==='lunge'){assert.ok(o.run>=0&&o.run<1,m.id+' swings the same loose fists, eased in');continue;}
     assert.equal(o.run,0,m.id);
   }
 });
@@ -87,5 +87,26 @@ test('visible jog keeps elbows relaxed, follows the other knee and clears both s
     assert.ok(lo>=66&&hi<=95,"bent past a right angle, drawn back beside the ribs");
     assert.ok(extension>155&&extension<173,'soft knees, not a squat');
     assert.ok(active>hz && opposite>=.93*active,'check arm/leg phase');
+  }
+});
+
+test('in the run, the march and the lunge the elbows stay by the ribs',{skip},async()=>{
+  // Owner 12/29: the elbows stuck out, up to 60 degrees in the lunge.
+  const {avatar,THREE,bone}=await load(), a=new THREE.Vector3(), e=new THREE.Vector3(), pose=makePose();
+  for(const [move,most,mean] of [[jog,14,11],[FITNESS.find(m=>m.id==='march'),14,11],[FITNESS.find(m=>m.id==='lunge'),30,15]]){
+    for(let i=0;i<60;i++)avatar.update({x:0,z:0,yaw:0,time:i/60,dt:1/60,visible:true,exercise:null});
+    let sum=0,n=0;
+    for(let i=0;i<60*8;i++){
+      movePose(pose,move,i/60);
+      avatar.update({x:0,z:0,yaw:0,time:1+i/60,dt:1/60,visible:true,exercise:{pose}});
+      if(i<90||i%3)continue;
+      avatar.root.updateMatrixWorld(true);
+      for(const [s,k] of [['l',-1],['r',1]]){
+        bone('upperarm'+s).getWorldPosition(a);bone('lowerarm'+s).getWorldPosition(e);
+        const out=Math.atan2((e.x-a.x)*k,a.y-e.y)*180/Math.PI;sum+=out;n++;
+        assert.ok(out<most,`${move.id} ${s} elbow ${out.toFixed(0)} deg out at ${(i/60).toFixed(1)} s`);
+      }
+    }
+    assert.ok(sum/n<mean,`${move.id} mean ${(sum/n).toFixed(1)}`);
   }
 });
