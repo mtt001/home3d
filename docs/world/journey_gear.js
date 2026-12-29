@@ -248,7 +248,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         right.set(1,0,0).applyQuaternion(rootQ);
         back.set(0,0,1).applyQuaternion(rootQ);
         control1.set(owner.x,origin.y,owner.z).addScaledVector(right,30).addScaledVector(back,-45);
-        control2.set(owner.x,center.y,owner.z).addScaledVector(right,77).addScaledVector(back,5);
+        control2.set(owner.x,center.y,owner.z).addScaledVector(right,87).addScaledVector(back,5);
         const t=1-u;
         item.p.copy(origin).multiplyScalar(t*t*t)
           .addScaledVector(control1,3*t*t*u).addScaledVector(control2,3*t*u*u)
@@ -256,8 +256,8 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         // Near the worn attachment, leave room for the pack shell while
         // the shoulder and its skinning settle into their final positions.
         if(act==='packOff'){
-          item.p.y+=185*u**8*(1-u);
-          item.p.addScaledVector(back,30*u**8*(1-u));
+          item.p.y+=85*u**5*(1-u);
+          item.p.addScaledVector(back,30*u**5*(1-u));
         }
       }else{
         item.p.copy(origin).lerp(center,u);
