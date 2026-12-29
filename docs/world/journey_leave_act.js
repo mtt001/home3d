@@ -67,8 +67,11 @@ export function createLeaveActs({T,scene,party,cx,cy}){
       }else if(act==='stow'||approachingStow){
         const w=approachingStow?smooth(t):1-smooth((t-.72)/.28);
         reaches=[0,1].map(i=>reach(i?'R':'L',loop(new T.Vector3(),i),w,'grip'));
-      }else if(act==='keys'||act==='keysBack'){
-        const u=act==='keys'?t:1-t;
+      }else if(act==='keysBack'){
+        const goal=own(2,19,88).lerp(at(KEY_AT[0],KEY_AT[1]+1,KEY_AT[2]),smooth((t-.08)/.60));
+        reaches=[reach('R',goal,smooth(t/.08)*(1-smooth((t-.76)/.24)))];
+      }else if(act==='keys'){
+        const u=t;
         const toKeys=hold(u,.05,.4,.52,.68),toPocket=hold(u,.52,.72,.8,1);
         const goal=at(KEY_AT[0],KEY_AT[1]+1,KEY_AT[2]);
         if(toPocket>0)goal.lerp(own(2,19,88),smooth((u-.52)/.2));
@@ -114,7 +117,7 @@ export function createLeaveActs({T,scene,party,cx,cy}){
       if(out>=0){
         if(i<out)k=0;
         else if(i===out){k=t<.42?0:smooth((t-.42)/.1);if(t>.74)k=-1;}
-        else if(i===home){k=t<.26?-1:smooth((.58-t)/.1);}
+        else if(i===home){k=t<.08?-1:t<.68?1:0;}
         else if(i>home)k=0;
       }
       keys.visible=k>=0;dish.visible=out>=0;
