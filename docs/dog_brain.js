@@ -428,7 +428,7 @@ export function makeDogBrain(model, items, options={}) {
   const soon={x:0,y:0,h:0};
   function traceWay(owner,path,dt){
     const moved=Number.isFinite(lastX)?Math.hypot(owner.x-lastX,owner.y-lastY):0;
-    if(moved>.3&&moved<30){velX=(owner.x-lastX)/moved;velY=(owner.y-lastY)/moved;idle=0;}else idle+=dt;
+    if(moved>9*dt&&moved<300*dt){velX=(owner.x-lastX)/moved;velY=(owner.y-lastY)/moved;idle=0;}else idle+=dt;
     lastX=owner.x;lastY=owner.y;wayN=0;
     if(path?.length){
       let x=owner.x,y=owner.y,done=0,next=0;
@@ -518,28 +518,53 @@ export function makeDogBrain(model, items, options={}) {
   function yieldStep(a,pose,dt){
     let d=a.dodge;
     if(!d){
-      if(!wayN||!yields(a))return false;
+      if(!wayN||!yields(a)||wayN===1&&a.play)return false;
       // A dog behind him as he sets off stays where it is, unless his way comes back to it.
-      const behind=(a.item.x-way[0])*stepX+(a.item.y-way[1])*stepY<-6;
-      const walking=a.pathIndex<a.path.length,here=onWay(a.item.x,a.item.y,a.item.angle||0,AHEAD,behind?4:0);
+      const walking=a.pathIndex<a.path.length,here=onWay(a.item.x,a.item.y,a.item.angle||0,AHEAD,0);
       if(here<0){
         // Not in it yet: a dog about to cross in front of his feet lets him by.
         if(!walking)return false;
+        if(wayN===1&&a.goal&&a.clock>=(a.ownerRouteAt||0)){
+          const p=ahead(a,40,soon);
+          if(onWay(p.x,p.y,p.h)>=0){
+            a.ownerRouteAt=a.clock+1;
+            const avoid=new Set();
+            for(const id of nav.cells){
+              const x=nav.minX+(id%nav.cols)*CELL,y=nav.minY+Math.floor(id/nav.cols)*CELL;
+              if(Math.hypot(x-way[0],y-way[1])<55&&Math.hypot(x-a.item.x,y-a.item.y)>CELL)avoid.add(id);
+            }
+            const path=a.goal.entry?bowlPath(a,a.goal,avoid):findPath(a.item,a.goal,avoid);
+            if(path.length){a.path=path;a.pathIndex=0;}
+          }
+          return false;
+        }
+        if(wayN<2)return false;
         for(let k=18;k<=40;k+=22){
           const p=ahead(a,k,soon),s=onWay(p.x,p.y,p.h);
-          if(s>=0&&s<150){a.speed=0;a.stride=0;standFor(a,pose);return true;}
+          if(s>=0&&s<150){
+            a.ownerWaitSince??=a.clock;
+            if(a.clock-a.ownerWaitSince<4){a.speed=0;a.stride=0;standFor(a,pose);return true;}
+            break;
+          }
         }
-        return false;
+        a.ownerWaitSince=null;return false;
       }
-      if(!walking&&atFeet(a.item.x,a.item.y,a.item.angle||0)<=-5&&!closingOn(a.item.x,a.item.y,a.item.angle||0))return false;
+      a.ownerWaitSince=null;
+      if(!walking&&!closingOn(a.item.x,a.item.y,a.item.angle||0)&&
+        !(wayN===1&&!a.play&&atFeet(a.item.x,a.item.y,a.item.angle||0)>-5))return false;
       if(a.clock<a.spotAt)return false;
       const spot=asideSpot(a);
       if(!spot){a.spotAt=a.clock+.3;return false;}
       // Up from the floor first, then the steps.
-      d=a.dodge={x:spot.x,y:spot.y,up:['down','rest','sit','stretch'].includes(pose.state)?.3:0,state:a.state,walking,still:0,h:a.item.angle||0};
+      d=a.dodge={x:spot.x,y:spot.y,up:['down','rest','sit','stretch'].includes(pose.state)?.3:0,state:a.state,walking,still:0,h:a.item.angle||0,ownerX:stepX,ownerY:stepY};
       a.speed=0;
     }
     if(!yields(a)){a.dodge=null;return false;}
+    if(wayN>1&&d.ownerX*stepX+d.ownerY*stepY<.5){
+      d.ownerX=stepX;d.ownerY=stepY;
+      const spot=asideSpot(a);
+      if(spot){d.x=spot.x;d.y=spot.y;d.still=0;}
+    }
     const dx=d.x-a.item.x,dy=d.y-a.item.y,far=Math.hypot(dx,dy);
     if(d.up>0){d.up-=dt;standFor(a,pose);return true;}
     if(far>1){
@@ -555,12 +580,12 @@ export function makeDogBrain(model, items, options={}) {
       if((d.still+=dt)>3)d.x=a.item.x,d.y=a.item.y;
       standFor(a,pose,'walk');return true;
     }
-    a.speed=0;a.item.angle=d.h;
-    if(onWay(a.item.x,a.item.y,d.h)>=0){
+    a.speed=0;
+    if(onWay(a.item.x,a.item.y,a.item.angle||0)>=0){
       // He changed course, or it stopped short: look again.
       a.dodge=null;standFor(a,pose);return true;
     }
-    if(wayN&&onWay(a.item.x,a.item.y,a.item.angle||0,AHEAD+25)>=0){standFor(a,pose);return true;}
+    if(wayN>1&&onWay(a.item.x,a.item.y,a.item.angle||0,AHEAD+25)>=0){standFor(a,pose);return true;}
     a.dodge=null;
     if(d.walking&&a.goal){
       const path=a.goal.entry?bowlPath(a,a.goal):findPath(a.item,a.goal);
