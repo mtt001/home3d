@@ -8,7 +8,7 @@ import {load} from '../tools/motion_fixture.mjs';
 
 const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
 // Hash the actual local joint transforms from the pre-seatstep rig. Keeping
-// every component (cloth bones of the shirt hem and apron aside) catches changes even when a contact remains within tolerance.
+// every component (cloth bones of the shirt hem, sleeve ends and apron aside) catches changes even when a contact remains within tolerance.
 test('unrelated actions retain the original joint transforms', {skip}, async t=>{
   // His face is sleepier at night (face_context.js), which turns the head a little: always the same hour here.
   t.mock.method(Date.prototype,'getHours',()=>3);
@@ -16,7 +16,7 @@ test('unrelated actions retain the original joint transforms', {skip}, async t=>
   const nav=createNav(model,()=>model.furniture);
   const {avatar}=await load();
   const bones=[];
-  avatar.root.traverse(n=>{if(n.isBone&&!/^(hem-\d|bib)$/.test(n.name))bones.push(n);});
+  avatar.root.traverse(n=>{if(n.isBone&&!/^(hem-\d|bib|sleeve-wrist-[lr])$/.test(n.name))bones.push(n);});
   const results={};
   for(const id of ['walk','leash','eat','wash','morning']){
     const lifeId=id==='morning'?'wake':id;
