@@ -1670,6 +1670,7 @@ export function makeDogBrain(model, items, options={}) {
       pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
       if(a.waitDog?.phase==='sit'){
         pose.focus=a.waitDog.focus;pose.activity='tvSide';
+        if(a.waitDog.tv===true)pose.actionTime=a.clock-a.waitDog.start;   // she sits up at the click of the remote (life_watch)
         const t=a.clock-a.waitDog.start-a.waitDog.scratchAt;
         if(a.waitDog.tv==='linger'&&t>=0&&t<2){pose.activity='scratch';pose.actionTime=t;}
       }

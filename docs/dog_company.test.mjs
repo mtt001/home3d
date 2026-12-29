@@ -34,9 +34,9 @@ test('TV from the living room gives the second dog a clear mat, never the occupi
       const last=previous.find(p=>p.id===side.id);
       assert.ok(distance(last,side)<14,'no jump from the bowl');
     }
+    if(side&&settled(side))floorStates.add(side.state);   // she may be down before the other has settled
     if(side&&settled(side)&&mate){
       paired++;
-      floorStates.add(side.state);
       assert.notEqual(side.id,mate.id);
       assert.ok(!side.sofa);
       assert.ok(distance(mate,owner)>=54);
@@ -49,7 +49,7 @@ test('TV from the living room gives the second dog a clear mat, never the occupi
     previous=all.map(p=>({...p}));
   }
   assert.ok(paired>=600,'expected a shared minute, got '+paired/10+' seconds');
-  assert.deepEqual([...floorStates].sort(),['down','sit']);   // she may lie down before the other is settled
+  assert.deepEqual([...floorStates],['sit','down']);
   assert.equal(chewing,0);
 });
 
