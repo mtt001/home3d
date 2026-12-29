@@ -6,13 +6,32 @@ const clamp=t=>Math.max(0,Math.min(1,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t
 const names=['pack','cap'],acts={packOn:'pack',capOn:'cap',capOff:'cap',packOff:'pack'};
 // The west face of the real 4C wall is x=945.2. The tips clear the leash rail.
 export const GEAR_HOOKS={pack:[923,158,455],cap:[928,174,550]};
+// Ease in and out over a quarter of the way, with an even speed between: a
+// long carry then peaks at 1.33 times its mean speed instead of 1.5.
+function even(x,r=.25){
+  x=Math.max(0,Math.min(1,x));
+  const k=1/(1-r);
+  return x<r?k*x*x/(2*r):x>1-r?1-k*(1-x)*(1-x)/(2*r):k*(x-r/2);
+}
+// The straps settle on the shoulders in the last few percent of the carry, where
+// each step of u moves them furthest. The table gives u at even steps of the way
+// the webbing really covers, so that no part of the carry rushes.
+const CARRY=[0,.18,.286,.374,.468,.58,.707,.82,.9,.946,.965,.982,1];
+function carry(x){
+  const n=CARRY.length-1,f=even(x)*n,i=Math.min(n-1,Math.floor(f)),t=f-i;
+  const a=CARRY[i],b=CARRY[i+1],m=j=>j<=0||j>=n?0:(CARRY[j+1]-CARRY[j-1])/2;
+  return a+(b-a)*t*t*(3-2*t)+m(i)*t*(1-t)*(1-t)-m(i+1)*t*t*(1-t);
+}
 function phase(segments,s,name){
   const act=segments[s.segment]?.gear;
   if(acts[act]===name){
-    const on=act.endsWith('On'),edge=name==='pack'?.20:.30,u=smooth((s.t-edge)/(1-2*edge));
-    return {u:on?u:1-u,worn:on?s.t>=1-edge:s.t<=edge,act};
+    const on=act.endsWith('On'),edge=name==='pack'?.20:.30;
+    const x=(s.t-edge)/(1-2*edge),u=name==='pack'?carry(on?x:1-x):on?smooth(x):1-smooth(x);
+    return {u,worn:on?s.t>=1-edge:s.t<=edge,act};
   }
   const on=segments.findIndex(v=>v.gear===name+'On'),off=segments.findIndex(v=>v.gear===name+'Off');
+  // A walk that starts outdoors has no dressing sequence.
+  if(on<0&&off<0&&!segments.some(v=>v.gear))return {u:1,worn:true};
   const worn=on>=0&&off>=0&&s.segment>on&&s.segment<off;
   return {u:+worn,worn};
 }
@@ -112,6 +131,8 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     if(items[name])return items[name];
     const source=avatar.root.getObjectByName('hike-'+name);
     if(!source)return null;
+    // Set the cap's cloth anchor above the fitted hair volume.
+    if(name==='cap')source.position.y=.08;
     avatar.root.updateMatrixWorld(true);
     const geo=source.geometry.clone(),pos=geo.attributes.position;
     const item={source,live:new Float32Array(pos.count*3),base:new Float32Array(pos.count*3),
@@ -154,6 +175,29 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       let far=-Infinity;
       for(let i=0;i<pos.count;i++)far=Math.max(far,v.fromArray(item.base,3*i).applyQuaternion(item.restQ).x);
       item.restP.x=Math.min(item.restP.x,945.2-cx-far);
+      // Both shoulder loops lie over the peg while the pack hangs.
+      // Move the bearing arc of each loop, tapering into the hanging webbing.
+      const hook=at(GEAR_HOOKS.pack),inverse=item.restQ.clone().invert();
+      const ring=V(),offset=V();
+      for(const strap of item.source.geometry.userData.straps??[]){
+        if(strap.steps!==26)continue;
+        let nearest=Infinity,peak=0;
+        for(let step=0;step<=strap.steps;step++)for(let j=0;j<4;j++){
+          ring.fromArray(item.base,3*(strap.start+4*step+j)).applyQuaternion(item.restQ).add(item.restP);
+          const d=ring.distanceToSquared(hook);
+          if(d<nearest){nearest=d;peak=step;offset.copy(hook).sub(ring);}
+        }
+        if(nearest<=1)continue;
+        item.restOffsets??=new Float32Array(item.base.length);
+        offset.applyQuaternion(inverse);
+        for(let step=1;step<strap.steps;step++){
+          const weight=1-smooth(Math.abs(step-peak)/7);
+          for(let j=0;j<4;j++){
+            const i=strap.start+4*step+j;
+            v.copy(offset).multiplyScalar(weight).toArray(item.restOffsets,3*i);
+          }
+        }
+      }
     }
     if(name==='pack'){
       // Leave the bearing point to the hook. Grasp the adjacent part of
@@ -197,6 +241,10 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       }
       geo.setIndex(held);
     }
+    if(item.restOffsets)for(let i=0;i<pos.count;i++){
+      const j=3*i;
+      pos.setXYZ(i,item.base[j]+item.restOffsets[j],item.base[j+1]+item.restOffsets[j+1],item.base[j+2]+item.restOffsets[j+2]);
+    }
     geo.deleteAttribute('skinIndex');geo.deleteAttribute('skinWeight');
     geo.computeVertexNormals();geo.computeBoundingSphere();
     const mesh=new T.Mesh(geo,source.material);
@@ -216,7 +264,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         right.set(1,0,0).applyQuaternion(rootQ);
         back.set(0,0,1).applyQuaternion(rootQ);
         control1.set(owner.x,origin.y,owner.z).addScaledVector(right,30).addScaledVector(back,-45);
-        control2.set(owner.x,center.y,owner.z).addScaledVector(right,77).addScaledVector(back,5);
+        control2.set(owner.x,center.y,owner.z).addScaledVector(right,87).addScaledVector(back,5);
         const t=1-u;
         item.p.copy(origin).multiplyScalar(t*t*t)
           .addScaledVector(control1,3*t*t*u).addScaledVector(control2,3*t*u*u)
@@ -224,8 +272,8 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         // Near the worn attachment, leave room for the pack shell while
         // the shoulder and its skinning settle into their final positions.
         if(act==='packOff'){
-          item.p.y+=185*u**8*(1-u);
-          item.p.addScaledVector(back,30*u**8*(1-u));
+          item.p.y+=85*u**5*(1-u);
+          item.p.addScaledVector(back,30*u**5*(1-u));
         }
       }else{
         item.p.copy(origin).lerp(center,u);
@@ -250,19 +298,28 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         // the same handle point. The tilt vanishes at both attachments.
         pivot.fromBufferAttribute(pos,item.index).applyQuaternion(item.q).add(item.p);
         rootInv.copy(rootQ).invert();
-        tilt.setFromAxisAngle(axisZ,28*Math.PI/180*Math.sin(Math.PI*u));
+        tilt.setFromAxisAngle(axisZ,14*Math.PI/180*Math.sin(Math.PI*u));
         spin.copy(rootQ).multiply(tilt).multiply(rootInv);
         item.q.premultiply(spin);
         local.fromBufferAttribute(pos,item.index).applyQuaternion(item.q);
         item.p.copy(pivot).sub(local);
         clearStraps(item,u);
       }
+      if(item.restOffsets)for(let i=0;i<pos.count;i++){
+        const j=3*i,w=1-u;
+        pos.setXYZ(i,pos.getX(i)+w*item.restOffsets[j],pos.getY(i)+w*item.restOffsets[j+1],pos.getZ(i)+w*item.restOffsets[j+2]);
+      }
       pos.needsUpdate=true;item.geo.computeBoundingSphere();item.resting=false;
     }else{
       item.p.copy(origin);item.q.copy(item.restQ);
       // Restore the resting shape after a transfer.
       if(!item.resting){
-        pos.array.set(item.base);pos.needsUpdate=true;
+        pos.array.set(item.base);
+        if(item.restOffsets)for(let i=0;i<pos.count;i++){
+          const j=3*i;
+          pos.setXYZ(i,item.base[j]+item.restOffsets[j],item.base[j+1]+item.restOffsets[j+1],item.base[j+2]+item.restOffsets[j+2]);
+        }
+        pos.needsUpdate=true;
         item.geo.computeBoundingSphere();item.resting=true;
       }
     }

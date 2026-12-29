@@ -528,7 +528,9 @@ function mobility(o,move,t){
       // Rest the hands on the separate thighs as weight settles sideways.
       hand(i,o.shift+SIDE[i]*24,sh.f+4,sh.u-30+breath,sm(edge/1.9));
       o.hands[i].thigh=sm(edge/1.9);
-      o.hands[i].thighLift=12*o.hands[i].thigh;o.hands[i].thighSide=.9;
+      // Down the sloping bent thigh the fingers point straight to the knee;
+      // turned outwards they would go through the cloth.
+      o.hands[i].thighLift=(i===side?9:7.5)*o.hands[i].thigh;o.hands[i].thighSide=i===side?.01:.9;
     }
   }else if(move.id==='hipFront'){
     // Stay upright while the front leg takes the weight. Roll the rear
@@ -931,7 +933,8 @@ function changeStance(from, to, seconds) {
   if (steps[1].lifted > steps[0].lifted + .08 ||
       steps[0].lifted <= .08 && steps[1].travel > steps[0].travel) steps.reverse();
   const total = steps[0].span + steps[1].span;
-  if (!total && !from.feet.some(f => f.toe > .01) && handTime===seconds) return null;
+  if (!total && !from.feet.some(f => f.toe > .01) &&
+      handTime===seconds && seconds<=TRANSITION) return null;
   const duration = Math.max(handTime, total + .13);
   function sample(out, time) {
     const t = clamp(time / duration, 0, 1);

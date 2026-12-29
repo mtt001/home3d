@@ -508,7 +508,7 @@ export function createArmReach({ THREE, root, parts }) {
   // swing the elbow around a nearly straight arm even when the wrist barely
   // moves. Blend the target and pole before the fixed-length solve instead.
   const motion=hands.map(()=>({
-    wrist:new THREE.Vector3(),elbow:new THREE.Vector3(),shoulder:new THREE.Vector3(),hand:new THREE.Quaternion()
+    wrist:new THREE.Vector3(),elbow:new THREE.Vector3(),shoulder:new THREE.Vector3(),hand:new THREE.Quaternion(),trail:0
   }));
   const mShoulder=new THREE.Vector3(),mElbow=new THREE.Vector3(),mWrist=new THREE.Vector3(),
     mTarget=new THREE.Vector3(),mDir=new THREE.Vector3(),mPole=new THREE.Vector3(),
@@ -542,8 +542,14 @@ export function createArmReach({ THREE, root, parts }) {
         const upper=mShoulder.distanceTo(mGoalElbow),fore=mGoalElbow.distanceTo(mGoalWrist);
         // Track an already reachable drawing exactly. In particular, a page
         // edge and its palm must remain in contact during a slow page turn.
+        // A hand that has trailed closes the last few centimetres over a tenth
+        // of a second, not in the one frame in which it comes within reach.
         if(mGoalElbow.distanceTo(old.elbow)<=elbowSpeed&&mGoalWrist.distanceTo(old.wrist)<=speed&&
-          old.hand.angleTo(mHand)<=10*dt)continue;
+          old.hand.angleTo(mHand)<=10*dt){
+          old.trail=walking?0:Math.max(0,old.trail-dt/.1);
+          if(old.trail<=1e-6)continue;
+        }else old.trail=1;
+        const follow=1-(1-ease)*old.trail;
         pending=true;
         if(walking){
           // Limit the wrist directly. Projecting an interpolated elbow first
@@ -559,7 +565,7 @@ export function createArmReach({ THREE, root, parts }) {
           reachTo(mTarget,i?'R':'L',motionReach);
           continue;
         }
-        let lo=0,hi=ease;
+        let lo=0,hi=follow;
         // Project each candidate onto the two fixed-length segments. This
         // keeps a moving shoulder from sending the elbow around the pole.
         for(let j=0;j<12;j++){
@@ -575,12 +581,13 @@ export function createArmReach({ THREE, root, parts }) {
         mPole.addScaledVector(mDir,-mPole.dot(mDir)).normalize();
         const angle=old.hand.angleTo(mHand);
         mTurn.copy(mHand);
-        mHand.copy(old.hand).slerp(mTurn,angle?Math.min(ease,10*dt/angle):1);
+        mHand.copy(old.hand).slerp(mTurn,angle?Math.min(follow,10*dt/angle):1);
         reachTo(mTarget,i?'R':'L',motionReach);
       }
     }
     for(let i=0;i<2;i++){
       const s=hands[i],m=motion[i];
+      if(!pending)m.trail=0;
       s.palm.getWorldPosition(m.wrist);
       s.arm.getWorldPosition(m.shoulder);
       s.fore.getWorldPosition(m.elbow);
@@ -3095,9 +3102,11 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
           const soles=stepFacing?soleHeight([left,right]):null;
           normalized.position.y += ANKLE_Y - lowestFoot;
           if(soles) normalized.position.y += -Math.min(...soles) - (ANKLE_Y - lowestFoot);
-          // Only the seat handover needs its grounding offset returned before
-          // the next solve. Other actions retain their original grounding.
-          if((!life||!(life.weight>0)||seatLife(life.id))&&(seatFlag||sitT>0||turnHandover>0))groundOffset=soles?-Math.min(...soles):ANKLE_Y-lowestFoot;
+          // The seat handover and the exercises need their grounding offset
+          // returned before the next solve: an exercise pulls the feet back to
+          // its own floor, so a kept offset sinks him a little every frame.
+          // Other actions retain their original grounding.
+          if((!life||!(life.weight>0)||seatLife(life.id))&&(seatFlag||sitT>0||turnHandover>0||exK>.001))groundOffset=soles?-Math.min(...soles):ANKLE_Y-lowestFoot;
         }
         if(walkingNow && freeWalk && !treads && gaitState.stairsW < .01) {
           // Match the rounded outsole, without moving the pelvis with it.

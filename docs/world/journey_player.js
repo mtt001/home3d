@@ -189,7 +189,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const ownerRing=new T.Mesh(new T.RingGeometry(27,35,32),
     new T.MeshBasicMaterial({color:0xffdf68,side:T.DoubleSide,depthTest:false,transparent:true,opacity:.9}));
   ownerRing.rotation.x=-Math.PI/2;ownerRing.renderOrder=100;markers.add(ownerRing);
-  const ringUp=new T.Vector3(),ringAxis=new T.Vector3();
+  const ringUp=new T.Vector3(),ringAxis=new T.Vector3(),clipContact=new T.Vector3(0,.18,0);
   const dogRings=[0,1].map(i=>{const r=createDogRing(T,i);markers.add(r.group);return r.group;});
   const ownerBeam=createOwnerBeam(T);markers.add(ownerBeam.group);
   const viewHeight=createViewHeight(renderer.domElement);
@@ -956,6 +956,13 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(seekView)poseGuard?.reset();
     const wayIn=journey.segments.findIndex(v=>v.leaveBack),atHome=y===0&&(s.time<departureEnd(journey.segments)||wayIn>=0&&s.segment>=wayIn);
     poseGuard?.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null,atHome,wasPlaying?Math.min(dt,.1)*Number(speed.value):0);
+    // The guard limits the body, so the hands may trail the buckles: draw them the
+    // rest of the way as the grip closes, and let go of them as it opens.
+    const hold=clipW*clipW*clipW;
+    if(hold>0&&play?.reaches){
+      for(const r of play.reaches){r.contact=clipContact;r.weight=hold;}
+      avatar.pinHands(play.reaches);
+    }
     // Keep the guarded hips and planted gait unchanged during gear handling.
     // Settling the whole root here lowers the hips when the soles are raised.
     avatar.root.updateMatrixWorld(true);
