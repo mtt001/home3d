@@ -464,7 +464,7 @@ export function houseChores(T, k) {
   function unpeg(prop, pose, stop, n, t, weight) {
     pegPoint(pose, n, peg);
     const yaw = turnOf(stop) - root.rotation.y, sx = Math.cos(yaw) >= 0 ? HANG.half : -HANG.half;
-    const raised = ramp(t, 0.1, 1.2) * (1 - ramp(t, 1.5, 3.2));
+    const raised = ramp(t, 0, 1.2) * (1 - ramp(t, 1.5, 3.2));
     const lay = ramp(t, 2.45, 3.8), first = n === 0;
     local(spot3, -7, 24, 104);   // the carrying arm, its forearm level across him
     if (first) {
@@ -482,7 +482,7 @@ export function houseChores(T, k) {
     }
     // Onto the arm.
     goal.lerp(local(to, 0, 27, 121), lay);
-    const up = ramp(t, 0, 1), right = weight * up * (1 - ramp(t, 2.45, 3.15)), left = first ? weight * up : weight;
+    const up = ramp(t, 0, 1.08), right = weight * up * (1 - ramp(t, 2.45, 3.15)), left = first ? weight * up : weight;
     const open = ramp(t, 3, 3.4);
     hookHands(yaw,raised);
     if (right > 0) {
