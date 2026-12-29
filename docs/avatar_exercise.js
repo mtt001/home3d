@@ -236,11 +236,14 @@ function lunge(o, p, front) {
   plantToe(R, REAR_TOE * stride);
   shoulderOf(o, sh);
   const hold = sm(stride * 1.4);
+  // Arms as in a stride (owner 12/29: the elbows stuck out): folded, close to the ribs, loose fists,
+  // the arm opposite the front knee forward.
+  o.run = sm(hold * 2.5);
   for (let i = 0; i < 2; i++) {
-    const h = o.hands[i], hang = DIMS.handHang;
-    // Balance with the hands in front of the shoulders, leaving room for
-    // the fingers between them instead of folding both hands into one.
-    h.s = mix(SIDE[i] * hang.s, SIDE[i] * 19, hold); h.f = mix(hang.f, sh.f + 18, hold); h.u = mix(hang.u, sh.u - 22, hold);
+    const h = o.hands[i], hang = DIMS.handHang, arc = (i === front ? -.42 : .5) * hold, fore = mix(-1.35, arc + .12, hold), on = sm(hold * 3);   // the forearm folds up from hanging, not along a chord through the elbow
+    h.s = mix(SIDE[i] * hang.s, SIDE[i] * 18.5 + o.shift * .7, on);
+    h.f = mix(hang.f, sh.f + 25.5 * Math.sin(arc) + 28.1 * Math.cos(fore), on);
+    h.u = mix(hang.u, sh.u - 25.5 * Math.cos(arc) + 28.1 * Math.sin(fore), on);
   }
   return o;
 }
