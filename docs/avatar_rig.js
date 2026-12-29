@@ -2116,7 +2116,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
   // Hold the point of contact while the shoe rolls. The ankle itself moves
   // around the toe or heel as weight transfers to the other foot.
-  function lockSoles(feet,live,strength=1,floorRoll=false,dt=0) {
+  function lockSoles(feet,live,strength=1,floorRoll=false) {
     if(!live||!solePoints){soleLocks.fill(null);return;}
     feet.forEach((foot,i)=>{
       foot.updateWorldMatrix(true,false);
@@ -2135,9 +2135,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           // A long step has left contact; never stretch a leg to retain it.
           const gap=Math.hypot(dx,dz);
           if(gap<30){
-            const share=1;
             corrected[sides[i]]=foot;ankleRest[sides[i]].copy(foot.position);
-            foot.getWorldPosition(soleOrigin);soleOrigin.x+=dx*strength*share;soleOrigin.z+=dz*strength*share;
+            foot.getWorldPosition(soleOrigin);soleOrigin.x+=dx*strength;soleOrigin.z+=dz*strength;
             foot.position.copy(foot.parent.worldToLocal(soleOrigin));
             foot.updateWorldMatrix(true,true);
           }
@@ -3183,7 +3182,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         floorCorrection=-Math.min(heights[0],heights[1]);
         normalized.position.y+=floorCorrection;
         root.updateMatrixWorld(true);
-        lockSoles(supportFeet,wasVisible&&displacement<90,1,true,smoothDt);
+        lockSoles(supportFeet,wasVisible&&displacement<90,1,true);
         const support=soleHeight(supportFeet);
         const planted=support&&support[0]<=support[1]?0:1;
         if(drawnValid&&wasVisible&&displacement<90&&smoothDt>0){
@@ -3193,7 +3192,12 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
             foot.getWorldPosition(ankleNow);
             const distance=ankleNow.distanceTo(drawnAnkles[i]);
             if(distance>490*smoothDt){
+              // A delayed swing must clear the floor even if the clip has
+              // already rolled onto the toe. The opposite shoe bears weight.
+              const clearY=ankleNow.y-support[i]+Math.min(3,distance*.15);
               ankleNow.lerp(drawnAnkles[i],1-490*smoothDt/distance);
+              ankleNow.y=Math.max(ankleNow.y,clearY);
+              soleLocks[i]=null;
               foot.position.copy(foot.parent.worldToLocal(ankleNow));
               foot.updateMatrixWorld(true);
             }
