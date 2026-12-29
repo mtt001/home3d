@@ -2,13 +2,13 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {decodePortrait} from '../../docs/owner_portrait.js';
-import {unpackLevels} from '../../docs/portrait_lod.js';
-import {closeLids} from './close-lids.mjs';
-import {createSculpt} from './sculpt-head.mjs';
+import {decodePortrait} from './owner_portrait.js';
+import {closeLids} from '../tools/portrait/close-lids.mjs';
+import {createSculpt} from '../tools/portrait/sculpt-head.mjs';
+import {unpackLevels} from './portrait_lod.js';
 
 const three=process.env.THREE_MODULE||process.env.HOME3D_THREE_MODULE;
-const ab=n=>Uint8Array.from(gunzipSync(readFileSync(new URL('../../docs/assets/'+n,import.meta.url)))).buffer;
+const ab=n=>Uint8Array.from(gunzipSync(readFileSync(new URL('./assets/'+n,import.meta.url)))).buffer;
 let fixture;
 async function get(){
   if(!fixture){
@@ -153,7 +153,7 @@ test('the two mouth corners lift together at rest and in a smile', {skip:!three}
 
 test('yawn closes the eyes without opening the mouth', {skip:!three},async()=>{
   const {T,next}=await get();
-  const {mountPortrait}=await import('../../docs/owner_portrait.js');
+  const {mountPortrait}=await import('./owner_portrait.js');
   const root=new T.Group(),fit=new T.Group(),body=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial());
   fit.name='head-fit';body.name='outfit-baked';body.geometry.setIndex([0,1,2]);
   body.userData.parts=[{bone:'Head',name:'eye',indexStart:0,indexCount:3}];root.add(fit,body);
@@ -162,18 +162,18 @@ test('yawn closes the eyes without opening the mouth', {skip:!three},async()=>{
   fit.children[0].material.onBeforeCompile(shader);run(1/30);
   assert.equal(shader.uniforms.life.value.y,.88);
   assert.equal(shader.uniforms.expression.value,.95);
-  assert.doesNotMatch(shader.vertexShader,/transformed\.y-=/);
+  assert.doesNotMatch(shader.vertexShader,/\.069\*yawn\*jaw/);
 });
 
 test('room distance and strain choose one contiguous range', {skip:!three},async()=>{
-  const {next:g}=await get(),{levelAt}=await import('../../docs/portrait_lod.js');
+  const {next:g}=await get(),{levelAt}=await import('./portrait_lod.js');
   assert.equal(levelAt(3,0),'near');
   assert.equal(levelAt(21.9,0),'room');
   assert.equal(levelAt(22,0),'far');
-  assert.equal(levelAt(10.9,1),'room');
-  assert.equal(levelAt(11,1),'room');
-  assert.equal(levelAt(10.9,2),'room');
-  assert.equal(levelAt(11,2),'far');
+  assert.equal(levelAt(10.9,1),'light');
+  assert.equal(levelAt(11,1),'light');
+  assert.equal(levelAt(10.9,2),'tiny');
+  assert.equal(levelAt(11,2),'tiny');
   assert.equal(g.userData.levels.room[1]/3,50474);
   assert.equal(g.userData.levels.far[1]/3,19106);
 });

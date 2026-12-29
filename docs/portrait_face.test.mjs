@@ -11,8 +11,8 @@ const skip=!three;
 
 test('distant levels keep every eye and lid-rim triangle and drop the loose locks', {skip}, async()=>{
   const T=await import(three);
-  const bytes=gunzipSync(readFileSync(new URL('./assets/owner-v7-r5.bin',import.meta.url)));
-  const g=decodePortrait(T,Uint8Array.from(bytes).buffer);
+  const bytes=gunzipSync(readFileSync(new URL('./assets/owner-v7-b1.bin',import.meta.url)));
+  const g=decodePortrait(T,Uint8Array.from(bytes).buffer,unpackLevels(Uint8Array.from(gunzipSync(readFileSync(new URL('./assets/owner-v7-r5-levels.bin',import.meta.url)))).buffer),true);
   const ix=g.index.array, d=g.attributes.aDetail, p=g.attributes.position;
   const at=i=>[p.getX(i),p.getY(i),p.getZ(i)].map(v=>Math.floor(v/1e-5)).join();
   const rim=i=>d.getW(i)<-1.5||d.getW(i)>0&&d.getZ(i)>.24
@@ -45,8 +45,8 @@ test('the lids rest a little open and his two eyes are matched', ()=>{
 
 test('no triangle of the face is turned over at any level or smile strength', {skip}, async()=>{
   const T=await import(three);
-  const bytes=gunzipSync(readFileSync(new URL('./assets/owner-v7-r5.bin',import.meta.url)));
-  const g=decodePortrait(T,Uint8Array.from(bytes).buffer), ix=g.index.array;
+  const bytes=gunzipSync(readFileSync(new URL('./assets/owner-v7-b1.bin',import.meta.url)));
+  const g=decodePortrait(T,Uint8Array.from(bytes).buffer,unpackLevels(Uint8Array.from(gunzipSync(readFileSync(new URL('./assets/owner-v7-r5-levels.bin',import.meta.url)))).buffer),true), ix=g.index.array;
   // Clustering left 390 (mid) and 227 (far) of them round the mouth, nose and eyes: dark smudges from across a room.
   for(const [name,most] of [['near',Infinity],['mid',47200],['far',19300]]){
     const [start,count]=g.userData.levels[name];
@@ -66,20 +66,20 @@ test('no triangle of the face is turned over at any level or smile strength', {s
 // After a change to the thinning, save the list again: HOME3D_SAVE_LEVELS=1 node --test portrait_face.test.mjs
 test('the saved distant levels are what the thinning gives', {skip}, async()=>{
   const T=await import(three), file=new URL('./assets/owner-v7-r5-levels.bin',import.meta.url);
-  const bytes=Uint8Array.from(gunzipSync(readFileSync(new URL('./assets/owner-v7-r5.bin',import.meta.url)))).buffer;
-  const made=decodePortrait(T,bytes), list=packLevels(made);
+  const bytes=Uint8Array.from(gunzipSync(readFileSync(new URL('./assets/owner-v7-b1.bin',import.meta.url)))).buffer;
+  const made=decodePortrait(T,bytes,undefined,true), list=packLevels(made);
   if(process.env.HOME3D_SAVE_LEVELS)writeFileSync(file,gzipSync(Buffer.from(list.buffer),{level:9}));
   const saved=Uint8Array.from(gunzipSync(readFileSync(file))).buffer;
   assert.deepEqual(new Int32Array(saved),list);
-  const loaded=decodePortrait(T,bytes,unpackLevels(saved));
+  const loaded=decodePortrait(T,bytes,unpackLevels(saved),true);
   assert.deepEqual(loaded.userData.levels,made.userData.levels);
   assert.deepEqual(loaded.index.array,made.index.array);
 });
 
 test('smoothing the parting moves only edge points of the hair caps and adds nothing', {skip}, async()=>{
   const T=await import(three);
-  const bytes=gunzipSync(readFileSync(new URL('./assets/owner-v7-r5.bin',import.meta.url)));
-  const g=decodePortrait(T,Uint8Array.from(bytes).buffer), {mid}=g.userData.levels;
+  const bytes=gunzipSync(readFileSync(new URL('./assets/owner-v7-b1.bin',import.meta.url)));
+  const g=decodePortrait(T,Uint8Array.from(bytes).buffer,unpackLevels(Uint8Array.from(gunzipSync(readFileSync(new URL('./assets/owner-v7-r5-levels.bin',import.meta.url)))).buffer),true), {mid}=g.userData.levels;
   const index=g.index.array, p=g.attributes.position, d=g.attributes.aDetail;
   const before=p.array.slice(), triangles=index.length;
   assert.ok(smoothHairEdges(g,index.subarray(mid[0],mid[0]+mid[1]),1)>0);

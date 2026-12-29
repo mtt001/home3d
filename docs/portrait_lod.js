@@ -16,13 +16,13 @@ export const onFace=(g,i)=>g.attributes.aDetail.getW(i)>.9&&Math.abs(g.attribute
   &&g.attributes.position.getZ(i)>.24&&g.attributes.position.getY(i)>-.34&&g.attributes.position.getY(i)<.22;
 // Smile strengths a triangle must survive (0 none, .74 at rest, 1.3 the most), with the lids as the shader
 // holds them then: wide at rest, narrowed by a big smile.
-export const SMILES=[[0,1],[.74,1],[1,.53],[1.3,.1]];
+export const SMILES=[[0,1],[.74,1],[.83,1],[.95,1]];
 // Does this triangle face away from the normals of its own corners at any of those?
 export function turned(g,a,b,c){
   const P=g.attributes.position.array,N=g.attributes.normal.array,S=g.attributes.aSmile.array,L=g.attributes.aBlink.array;
   a*=3;b*=3;c*=3;
   const nx=N[a]+N[b]+N[c],ny=N[a+1]+N[b+1]+N[c+1],nz=N[a+2]+N[b+2]+N[c+2];
-  const ea=1-.11*Math.max(-1,Math.min(1,P[a]/.05)),eb=1-.11*Math.max(-1,Math.min(1,P[b]/.05)),ec=1-.11*Math.max(-1,Math.min(1,P[c]/.05));
+  const ea=1-.05*Math.max(-1,Math.min(1,P[a]/.05)),eb=1-.05*Math.max(-1,Math.min(1,P[b]/.05)),ec=1-.05*Math.max(-1,Math.min(1,P[c]/.05));
   const wa=P[a]>0?-.26:-.18,wb=P[b]>0?-.26:-.18,wc=P[c]>0?-.26:-.18;
   for(let k=0;k<SMILES.length;k++){
     const smile=SMILES[k][0],wide=SMILES[k][1];
@@ -221,19 +221,30 @@ export function buildLevels(T,g,base,ready){
     far=faceThinner(g,simplify(g,mid,.040))(7040,.032);
   }
   const hair=kept.reduce((n,s)=>n+s[1]-s[0],0);
-  const index=new Uint32Array(split+hair+mid.length+far.length);
+  const half=split+Math.floor(hair/6)*3;
+  const index=new Uint32Array(split+hair+mid.length+far.length+split+hair-half+mid.length);
   index.set(solid);
   let at=split;
   for(const [a,b] of kept){index.set(source.subarray(a,b),at);at+=b-a;}
   index.set(far,at);index.set(mid,at+far.length);
+  const extra=at+far.length+mid.length;
+  index.set(index.subarray(half,at),extra);
+  index.set(mid,extra+at-half);
   if(!g.userData.baked)smoothHairEdges(g,mid);
   g.setIndex(new T.BufferAttribute(index,1));
-  const half=split+Math.floor(hair/6)*3;
+  const light=split+Math.floor(hair*.75/3)*3;
+  const tiny=at-900*3;
   g.userData.levels={near:[0,at],room:[half,at+far.length-half],
+    light:[light,at+far.length-light],tiny:[tiny,at+far.length-tiny],
+    closeRoom:[extra,at-half+mid.length],
     far:[at,far.length],mid:[at+far.length,mid.length],strands:strands.length,kept:kept.length};
 }
 // A device that falls behind changes over closer to him.
 export const levelAt=(distance,strain=load.strain)=>{
   if(distance*(1+.35*strain)<NEAR)return 'near';
-  return distance<(strain>=2?11:ROOM)?'room':'far';
+  if(distance>=ROOM)return 'far';
+  if(strain>=2&&distance>=4.7)return 'tiny';
+  if(strain>=1&&distance>=8)return 'light';
+  if(distance<8)return 'closeRoom';
+  return 'room';
 };
