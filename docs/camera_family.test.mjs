@@ -222,7 +222,9 @@ test('the petting view is planned round the dog he pets, not round where he stil
   run(view,now,3);
   assert.ok(view.on);
   const x=view.shot.eye.x-now.head.x,z=view.shot.eye.z-now.head.z,front=-z/Math.hypot(x,z);
-  assert.ok(front>-.2&&front<.6,`from the side, not over her back or his: ${front.toFixed(2)}`);
+  const right=x/Math.hypot(x,z);   // he reaches towards -z
+  assert.ok(right>0,`from the side where his hand does not cover her head: ${right.toFixed(2)}`);
+  assert.ok(front>-.2&&front<.85,`from the side, not over her back or his: ${front.toFixed(2)}`);
 });
 // Film 12/29: 莎拉 walked round behind him just after the cut and stayed unseen for three seconds.
 test('called: a dog that goes out of sight right after the cut is seen again in under two seconds, by one more cut',()=>{
@@ -243,4 +245,18 @@ test('his legs hide a dog too, not only what is under his face',()=>{
   const now={...scene([{x:-36,y:36,z:38},{x:30,y:36,z:-8}]),head:{x:0,y:160,z:0},legs:{x:15,z:4},fx:-.9,fz:.4,urgent:true,greets:true};
   run(view,now,2);assert.ok(view.on);
   for(const d of now.dogs)assert.ok(!life.ownerBlocks(view.shot.eye,d,{x:15,y:160,z:4}),`${d.x} behind his legs`);
+});
+test('a dog held up on her way does not make the lens change for the place it already has',()=>{
+  // Gate 12/29: the picture went dark and came back unchanged, every two or three seconds.
+  let rnd=77;const dice=()=>(rnd=rnd*48271%2147483647)/2147483647;
+  for(const low of [true,false])for(let k=0;k<40;k++){
+    const boxes=Array.from({length:14},()=>{const x=dice()*440-220,z=dice()*440-220;return {min:{x:x-20,y:0,z:z-20},max:{x:x+20,y:40+dice()*160,z:z+20}};});
+    const view=createFamilyView({clear:()=>1,inside:(x,z)=>Math.abs(x)<220&&Math.abs(z)<220,boxes:()=>boxes,ownerBlocks:life.ownerBlocks});
+    const now={...scene([{x:60,y:36,z:0,pet:low},{x:dice()*400-200,y:36,z:dice()*400-200,going:true,tx:-60,tz:100}]),fx:1,fz:0,urgent:true,greets:true,low,hold:low?2:3};
+    let last=null;
+    for(let i=0;i<600;i++){
+      view.tick(1/30,now,{allowed:true,moving:false});
+      if(view.cut){const e=view.shot.eye;assert.ok(!last||Math.hypot(e.x-last.x,e.y-last.y,e.z-last.z)>30,`room ${k}, ${(i/30).toFixed(1)} s`);last={...e};}
+    }
+  }
 });

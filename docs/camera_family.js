@@ -15,8 +15,7 @@ const CELL=45, REACH=10, UP=[150,195,225], LOW=[95,130,180];   // the places tri
 const SIDE=2*REACH+1;   // LOW: he kneels to stroke a dog; from above his hand hides its head
 export const CANDIDATES=SIDE*SIDE*UP.length;
 const MANY=16, CALLED=40, SHORT=24;       // places rated per frame, and when somebody has just been called; finalists
-const PALM=.6, PALMED=150;      // cosine between his reach and the lens; what a covered head costs
-const SAME=40;                  // cm: no change of view for less
+const SAME=40, BACKTO=15;       // cm: no change of view for less; s before it may return to the last place
 const EDGE=.86, CALM=.6;        // of the half picture: the limit for a head, and where the lens starts to turn
 // Somebody slips out of the picture or behind something: the lens first glides a little way to where it sees them.
 const GLIDE=45, SOON=.5, STEPS=[60,120,170], WAYS=12;   // cm/s; s before it starts; how far, in how many directions
@@ -49,7 +48,8 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   const faces={x:0,z:0,known:false};   // where he has been looking lately: a glance aside is no reason to move
   // While a place is sought: the dogs where they will be when they arrive, and he turned to the nearest of them.
   const later=[0,1].map(()=>({x:0,y:0,z:0,pet:false})), coming=[], ahead={x:0,z:0};
-  const legs={x:0,y:0,z:0};
+  const legs={x:0,y:0,z:0}, left={x:0,y:0,z:0};   // `left`: where the last cut went
+  const apart=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
   const sits={x:0,y:118,z:0};   // his face when he has sat down
   let present=null, stands=null, turned=faces;
   function foresee(){
@@ -137,9 +137,10 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   function rate(e,a,limit=Infinity){
     const head=scene.head, x=e.x-head.x, z=e.z-head.z, flat=Math.hypot(x,z)||1, far=Math.hypot(flat,e.y-head.y);
     const front=(turned.x*x+turned.z*z)/flat;
-    // Stroking: from the side both faces show. From before him the lens is behind her, where his palm covers her head.
+    // Stroking, measured over whole strokes: from one side his hand never covers her head, from the other up to
+    // half the time when the lens is high, from before him a quarter of it.
     const right=(turned.x*z-turned.z*x)/flat;
-    let cost=(scene.low?Math.max(0,Math.abs(front-.1)-.25)*170+Math.max(0,right)*15:(1-front)*45)+BACK*Math.max(0,Math.min(1,(-.1-front)/.35));   // from the side is fine, from behind is not
+    let cost=(scene.low?Math.max(0,front-.7)*200+Math.max(0,-.15-front)*170+Math.max(0,-right)*(e.y>140?45:25):(1-front)*45)+BACK*Math.max(0,Math.min(1,(-.1-front)/.35));   // from the side is fine, from behind is not
     cost+=Math.max(0,far-270)*.3+Math.max(0,170-far)*2+Math.max(0,e.y-(scene.low?110:170))*(scene.low?.6:.2);
     const face=place(e,a,head);
     missing=0;   // how many cannot be seen
@@ -156,11 +157,6 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       const near=Math.hypot(tree.x-e.x,tree.z-e.z);
       point.x=tree.x;point.y=95;point.z=tree.z;
       if(near<240&&near<far+60&&place(e,a,point)<1.3)cost+=190;
-    }
-    // From before him the palm lies over the head he strokes: as good as not seen.
-    if(scene.low)for(const dog of scene.dogs)if(dog.pet){
-      const dx=dog.x-head.x, dz=dog.z-head.z, reach=Math.hypot(dx,dz)*flat;
-      if(reach>1&&(dx*x+dz*z)/reach>PALM){cost+=PALMED;missing++;}
     }
     if(cost>limit)return cost;
     if(hidden(e,head)){cost+=600;missing++;}
@@ -193,7 +189,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     for(const dog of scene.dogs)for(let i=0;i<8;i++){
       const out=i<4?30:75, way=i%4;
       point.x=dog.x+(way===0?out:way===1?-out:0);point.y=dog.y-10;point.z=dog.z+(way===2?out:way===3?-out:0);
-      if(inside(point.x,point.z)&&(inTheWay(e,point)||hidden(e,point)))lost+=i<4?22:9;
+      if(inside(point.x,point.z)&&(inTheWay(e,point)||hidden(e,point)))lost+=i<4?(scene.low?40:22):9;
     }
     return Math.min(scene.seat?260:150,lost);
   }
@@ -224,7 +220,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   }
   // A better place close by, reached in a straight line through the room; false when there is none.
   function nearby(){
-    const now0=rate(shot.eye,shot.aim), head=scene.head;
+    const now0=rate(shot.eye,shot.aim), lack=missing, head=scene.head;
     let best=now0-GAIN, found=false;
     for(const step of STEPS){
       for(let i=0;i<WAYS;i++){
@@ -233,7 +229,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         const flat=Math.hypot(eye.x-head.x,eye.z-head.z);
         if(flat<130||flat>420||!inside(eye.x,eye.z)||clear(shot.eye.x,shot.eye.z,dx,dz)<1)continue;
         const cost=rate(eye,frame(eye,aim),best)+step*.15;
-        if(cost<best){best=cost;goal.x=eye.x;goal.y=eye.y;goal.z=eye.z;found=true;}
+        if(cost<best&&missing<lack){best=cost;goal.x=eye.x;goal.y=eye.y;goal.z=eye.z;found=true;}
       }
       if(found)break;
     }
@@ -322,9 +318,10 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       for(const f of finalists)if(f.cost<best.cost)best=f;
       const due=now.settled!==false&&(tired||bad>=(goal.on&&!now.urgent?2.5:BAD)&&since>=hold||now.urgent&&!on&&this.current>GOOD);
       const had=on?prospect(shot.eye):prospect(now.base,now.baseAim);   // measured as the others are, or it would be changed for itself
-      const same=on&&Math.hypot(best.x-shot.eye.x,best.y-shot.eye.y,best.z-shot.eye.z)<SAME;
+      // Nor back to the place it has just glided away from.
+      const same=on&&(apart(best,shot.eye)<SAME||since<BACKTO&&apart(best,left)<SAME);
       if(due&&!same&&best.cost<had-(tired?MORE:GAIN)&&best.cost<(now.atMost??Infinity)){
-        copy(shot.eye,best);foresee();copy(shot.aim,frame(best,aim));today();
+        copy(shot.eye,best);copy(left,best);foresee();copy(shot.aim,frame(best,aim));today();
         on=this.cut=true;since=bad=dull=0;goal.on=false;goal.speed=0;nudge=0;
       }else if(due&&on&&prospect(now.base,now.baseAim)<Math.min(GOOD,had-GAIN))release();
       // Nothing better now: not another search in every frame.
