@@ -197,3 +197,22 @@ test('the place is chosen for where a called dog will sit, not for where it runs
   assert.ok(view.shot.eye.z>0,'on the side he turns to');
   assert.equal(now.dogs.length,2);assert.equal(now.dogs[0],going,'the list of dogs is left as it was');
 });
+
+test('on the last steps to his seat the lens already stands where it will see his face there',()=>{
+  // He walks away from the lens to a seat behind him, then sits facing -z.
+  const view=open(), now={...scene([{x:-60,y:36,z:-330}]),urgent:true,seat:{x:0,z:-250,fx:0,fz:-1}};
+  let cuts=0;
+  for(let i=0;i<60*10;i++){
+    const k=Math.min(1,i/150);
+    now.head.z=-250*k;now.fz=-1;
+    if(k===1){now.seat=null;now.head.y=118;}
+    view.tick(1/60,now,{allowed:true,moving:false});cuts+=view.cut;now.urgent=false;
+  }
+  assert.ok(view.on);assert.equal(cuts,1);
+  assert.ok(view.shot.eye.z<now.head.z,'before him, not behind him');
+});
+test('while he strokes a dog the lens is lower than when he stands with them',()=>{
+  const high=open(), low=open(), now=scene();
+  run(high,{...now,urgent:true},3);run(low,{...now,urgent:true,low:true},3);
+  assert.ok(low.on&&high.on);assert.ok(low.shot.eye.y<=130&&low.shot.eye.y<high.shot.eye.y,`${low.shot.eye.y} ${high.shot.eye.y}`);
+});

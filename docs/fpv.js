@@ -515,7 +515,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   const HANDS_AT_WORK=['laundry','takein','bed'];   // a look at a dog would hide the chore
   const AT_REST=['tv','pad','read','music','coffee'];   // he sits: the dogs belong in the picture
   const OWN_SHOTS=['feed','sleep','wake','cook','wash','fridge','balcony','eat','laundry','takein','bed'];   // composed already: round the dogs, or past a door, hood or rail
-  const familyPoint={x:0,y:0}, familyDogs=[{x:0,y:0,z:0},{x:0,y:0,z:0}], shownAim=new THREE.Vector3();
+  const familyPoint={x:0,y:0}, familyDogs=[{x:0,y:0,z:0},{x:0,y:0,z:0}], shownAim=new THREE.Vector3(), familySeat={x:0,z:0,fx:0,fz:1};
   const familyNow={head:new THREE.Vector3(),fx:0,fz:1,dogs:[],tan:1,aspect:1,
     lens:camera.position,lensAim:shownAim,base:lensEye,baseAim:lensAim};
   const family=createFamilyView({
@@ -523,7 +523,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
     boxes:()=>lensGuard.boxes(),ownerBlocks:(e,p,h)=>lifeCam?.ownerBlocks(e,p,h)??false
   });
-  let calling=false, familyScene='', sinceLeap=9;   // s since any camera last jumped
+  let calling=false, stroking=false, familyScene='', sinceLeap=9;   // s since any camera last jumped
   const choiceView=createChoiceView({
     clear(x,z,dx,dz){familyPoint.x=x+cx;familyPoint.y=z+cy;return OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1;},
     inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
@@ -1644,12 +1644,19 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const free=!filming&&picked==='auto'&&smartCamera&&!petView&&!showingToys&&!exState.active&&!exercise.rising&&workout.phase==='off'&&
         !guide.isGuiding&&journey.phase==='idle'&&!cardboard?.isActive()&&!events.isCrouched()&&
         !OWN_SHOTS.includes(life.pose?.id)&&faceOwner();
+      // The last few steps to his seat already belong to the picture of him sitting there with the dogs.
+      const seatAt=AT_REST.includes(life.scene)?life.bound:null;
+      const seatWay=seatAt?Math.hypot(seatAt.x-cx-avatarPosition.x,seatAt.y-cy-avatarPosition.z):Infinity;
+      const nearSeat=seatWay<450&&roomAt(seatAt.x,seatAt.y).replace('餐廳','客廳')===roomAt(point.x,point.y).replace('餐廳','客廳');
+      familyNow.seat=nearSeat&&seatWay>25?familySeat:null;
+      if(familyNow.seat){familySeat.x=seatAt.x-cx;familySeat.z=seatAt.y-cy;familySeat.fx=Math.sin(life.boundYaw);familySeat.fz=-Math.cos(life.boundYaw);}
+      familyNow.low=stroking;
       // A hand laid on a running shared view turns round it; it does not call up the next camera below.
       // A scene that brings its own view (the bath, the welcome) keeps it.
-      const sharedTake=picked==='auto'&&smartCamera&&(!steering&&!hold||family.on&&!!familyScene)&&!walking&&!route.length&&
+      const sharedTake=picked==='auto'&&smartCamera&&(!steering&&!hold||family.on&&!!familyScene)&&(nearSeat||!walking&&!route.length)&&
         !showingToys&&!exState.active&&workout.phase==='off'&&!guide.isGuiding&&journey.phase==='idle'&&
         (!playActor?.fetchFrame&&!playActor?.gesture?.view&&(calling||playActor?.gesture?.phase==='come'||playActor?.gesture?.phase==='call'||playActor?.gesture?.phase==='pet')?'dog':
-          AT_REST.includes(life.activity?.id)&&life.pose?.weight>.99&&!playActor?.fetchFrame?'rest':'');
+          (nearSeat||AT_REST.includes(life.activity?.id)&&life.pose?.weight>.99)&&!playActor?.fetchFrame?'rest':'');
       // Between the parts of one game with the dogs the spot is kept: a new one only when somebody is missing.
       if(sharedTake!==familyScene){if(!family.on)family.reset();familyScene=sharedTake;familySubjects?.fresh();}
       if(free){familyWith();familyNow.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;familyNow.aspect=camera.aspect;
@@ -1949,7 +1956,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         }
       }
     },
-    setCalling(on){calling=on;},
+    setCalling(on,stroke=false){calling=on;stroking=on&&stroke;},
     setPlayActor(actor){
       if(!actor&&playActor?.gesture?.smoothArms){returningArms=playActor.gesture;armReturn=.5;}
       if(actor){returningArms=null;armReturn=0;}

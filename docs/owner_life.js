@@ -400,6 +400,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     get sitting(){return seatedOn();},
     get facing(){return current&&!current.path?.length&&!depart?current.yaw:null;},
     get active(){return !!current;},
+    get bound(){return current?.seat?current.end??current.seat:null;},   // where he is going to sit
+    get boundYaw(){return current?.yaw??current?.seat?.yaw??0;},
     get pose(){return fade>0||stay||last?.carryTime!=null?last:null;},
     get activity(){return current&&elapsed>0?current:null;},
     // On the way with the dishes: the dogs go ahead to the feeding place.

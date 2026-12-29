@@ -665,7 +665,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     fetchFrame.liveDogs=filmingFetch?game.participants:null;fetchFrame.lead=lead; // the one he looks at
     fetchFrame.dogs=filmingFetch?(phase==='come'?game.fetchSpots??game.participants:game.participants):null;
     // Called or petted: the picture is his and hers from the call on, not only from his first gesture.
-    fpv.setCalling?.(!filmingFetch&&(game.petting||game.mode==='call')&&['come','call','pet'].includes(phase));
+    fpv.setCalling?.(!filmingFetch&&(game.petting||game.mode==='call')&&['come','call','pet'].includes(phase),!!game.petting);
     fpv.setPlayActor(actor?{...actor,gesture,fetchFrame:filmingFetch?fetchFrame:null}:
       gesture||filmingFetch?{gesture,fetchFrame:filmingFetch?fetchFrame:null}:null);
     const text=actor?.action?'主人走向客廳':phase?(game.pairMeal?'瑪吉和莎拉':lead==='狗-2'?'莎拉':'瑪吉')+' · '+verbs[phase]:'';

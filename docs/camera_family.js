@@ -11,8 +11,8 @@ const BACK=110;                 // his back to the lens: worse than his side, be
 const NEAR=230, AWAY=430;       // a dog this far off is on its own errand: half as much is given up for it
 const DULL=3, SETTLED=8, MORE=90;   // everybody is in it, but from behind or far off: after so long it may change once, for so much better
 const GOOD=140, GAIN=55;        // what a view may lack; how much better the next must be
-const CELL=45, REACH=10, UP=[150,195,225];   // the places tried: a grid over the room, at three heights
-const SIDE=2*REACH+1;
+const CELL=45, REACH=10, UP=[150,195,225], LOW=[95,130,180];   // the places tried: a grid over the room, at three heights
+const SIDE=2*REACH+1;   // LOW: he kneels to stroke a dog; from above his hand hides its head
 export const CANDIDATES=SIDE*SIDE*UP.length;
 const MANY=16, CALLED=40, SHORT=24;       // places rated per frame, and when somebody has just been called; finalists
 const EDGE=.86, CALM=.6;        // of the half picture: the limit for a head, and where the lens starts to turn
@@ -47,20 +47,23 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   const faces={x:0,z:0,known:false};   // where he has been looking lately: a glance aside is no reason to move
   // While a place is sought: the dogs where they will be when they arrive, and he turned to the nearest of them.
   const later=[0,1].map(()=>({x:0,y:0,z:0})), coming=[], ahead={x:0,z:0};
-  let present=null, turned=faces;
+  const sits={x:0,y:118,z:0};   // his face when he has sat down
+  let present=null, stands=null, turned=faces;
   function foresee(){
-    present=scene.dogs;coming.length=0;turned=faces;
+    present=scene.dogs;stands=scene.head;coming.length=0;turned=faces;
+    const seat=scene.seat;
+    if(seat){sits.x=seat.x+seat.fx*10;sits.z=seat.z+seat.fz*10;scene.head=sits;ahead.x=seat.fx;ahead.z=seat.fz;turned=ahead;}
     let close=Infinity;
     for(let n=0;n<present.length;n++){
       const d=present[n],q=later[n]??d;
       if(!d.going||q===d){coming.push(d);continue;}
       q.x=d.tx;q.y=d.y;q.z=d.tz;coming.push(q);
       const dx=q.x-scene.head.x,dz=q.z-scene.head.z,far=Math.hypot(dx,dz);
-      if(scene.greets&&far<NEAR&&far<close){close=far;ahead.x=dx/(far||1);ahead.z=dz/(far||1);turned=ahead;}
+      if(!seat&&scene.greets&&far<NEAR&&far<close){close=far;ahead.x=dx/(far||1);ahead.z=dz/(far||1);turned=ahead;}
     }
     scene.dogs=coming;
   }
-  function today(){scene.dogs=present;turned=faces;}
+  function today(){scene.dogs=present;scene.head=stands;turned=faces;}
   let scene=null;   // this frame's {head, dogs, fx, fz, tan, aspect}
 
   // Does something stand between the lens and `p`? The other dog counts, he is asked about apart.
@@ -120,7 +123,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     const head=scene.head, x=e.x-head.x, z=e.z-head.z, flat=Math.hypot(x,z)||1, far=Math.hypot(flat,e.y-head.y);
     const front=(turned.x*x+turned.z*z)/flat;
     let cost=(1-front)*45+BACK*Math.max(0,Math.min(1,(-.1-front)/.35));   // from the side is fine, from behind is not
-    cost+=Math.max(0,far-270)*.3+Math.max(0,170-far)*2+Math.max(0,e.y-170)*.2;
+    cost+=Math.max(0,far-270)*.3+Math.max(0,170-far)*2+Math.max(0,e.y-(scene.low?110:170))*(scene.low?.6:.2);
     const face=place(e,a,head);
     missing=0;   // how many cannot be seen
     if(face>EDGE){cost+=1200;missing++;}
@@ -153,6 +156,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   // walking one will be in two seconds, lasts longer. `a`: where the lens looks.
   function lasting(e,a){
     let lost=0;
+    if(scene.seat&&(place(e,a,scene.head)>EDGE||hidden(e,scene.head)))lost+=150;   // his last steps to it are seen too
     for(let n=0;n<scene.dogs.length;n++){
       const v=pace[n], dog=scene.dogs[n];
       if(dog.going){
@@ -169,12 +173,12 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       point.x=dog.x+(way===0?out:way===1?-out:0);point.y=dog.y-10;point.z=dog.z+(way===2?out:way===3?-out:0);
       if(inside(point.x,point.z)&&(ownerBlocks(e,point,scene.head)||hidden(e,point)))lost+=i<4?22:9;
     }
-    return Math.min(150,lost);
+    return Math.min(scene.seat?260:150,lost);
   }
   // One place of the grid; false when it is not in the room and cost nothing to look at.
   function tryOne(i){
     const cell=i/UP.length|0;
-    eye.x=x0+(cell%SIDE)*CELL;eye.y=UP[i%UP.length];eye.z=z0+(cell/SIDE|0)*CELL;
+    eye.x=x0+(cell%SIDE)*CELL;eye.y=(scene.low?LOW:UP)[i%UP.length];eye.z=z0+(cell/SIDE|0)*CELL;
     const head=scene.head, dx=eye.x-head.x, dz=eye.z-head.z, flat=Math.hypot(dx,dz);
     if(flat<110||flat>420||!inside(eye.x,eye.z))return false;
     let worst=0;
