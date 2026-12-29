@@ -1223,19 +1223,6 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
         : from.armArc ? lowerArms(floor,from,move,ready,transition)
         : prepareSwitch(floor, from, move, ready, seconds, passage?.jumpingAt ?? state.seconds % 1);
     } else passage=null;
-    if (!passage && move) {
-      const ready=movePose(makePose(),move,at);
-      let distance=0;
-      for(let i=0;i<2;i++){
-        const a=from.hands[i],b=ready.hands[i];
-        distance=Math.max(distance,Math.hypot(b.s-a.s,b.f-a.f,b.u-a.u));
-      }
-      // Smoothstep reaches 1.5 times the mean speed at its midpoint.
-      const duration=Math.max(seconds,1.5*distance/190);
-      if(duration>seconds)passage={duration,poseAt(out,t,target){
-        transferPose(out,from,target,sm(t/duration)); return '調整站姿';
-      }};
-    }
     if (calm && !passage) passage={duration:EXIT, poseAt(out,t){ transferPose(out,from,upright,sm(t/EXIT)); return '調整站姿'; }};
     trans=0;
   }
