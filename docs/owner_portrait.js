@@ -38,7 +38,7 @@ export function easeMouthFolds(g){
   for(const e of out)if(e)n.setXYZ(...e);
 }
 
-export function decodePortrait(T, buffer, levels) {
+export function decodePortrait(T, buffer, levels, baked=false) {
   const bytes=new Uint8Array(buffer);
   const end=bytes.indexOf(10);
   if(end<1 || end>4096) throw Error('Invalid V7 header');
@@ -69,7 +69,8 @@ export function decodePortrait(T, buffer, levels) {
     index[i]=v;
   }
   g.setIndex(new T.BufferAttribute(index,1));
-  easeMouthFolds(g);
+  g.userData.baked=baked;
+  if(!baked)easeMouthFolds(g);
   g.computeBoundingSphere();
   buildLevels(T,g,base,levels);
   return g;
@@ -80,8 +81,8 @@ export function loadPortrait(T){
   const get=name=>fetchData(new URL('./assets/'+name,import.meta.url).href,unpack,
     ()=>({signal:globalThis.AbortSignal?.timeout?.(15000)}));
   // Without the saved levels the head still loads: they are thinned here instead.
-  if(!pending)pending=Promise.all([get('owner-v7-r5.bin'),get('owner-v7-r5-levels.bin').then(unpackLevels).catch(()=>null)])
-    .then(([data,levels])=>decodePortrait(T,data,levels))
+  if(!pending)pending=Promise.all([get('owner-v7-b1.bin'),get('owner-v7-b1-levels.bin').then(unpackLevels).catch(()=>null)])
+    .then(([data,levels])=>decodePortrait(T,data,levels,true))
     .catch(error=>{pending=null;throw error});
   return pending;
 }
@@ -105,9 +106,9 @@ export function mountPortrait(T,root,source,perform){
   for(const [name,attr] of Object.entries(source.attributes))g.setAttribute(name,attr);
   g.setIndex(source.index);
   g.boundingSphere=source.boundingSphere.clone();
-  const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()},capOn={value:0};
+  const life={value:new T.Vector4()},glance={value:new T.Vector2()},expression={value:portraitExpression()+.09},capOn={value:0};
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide});
-  material.customProgramCacheKey=()=> 'owner-v7-r5-matte-cap-scalp-soft-smile';
+  material.customProgramCacheKey=()=> 'owner-v7-b1-brow-temple-grey';
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{life,glance,expression,capOn});
     const eyes=`#define EYE_RIGHT ${EYE_OPEN.right.toFixed(2)}\n#define EYE_LEFT ${EYE_OPEN.left.toFixed(2)}\n`;
@@ -128,17 +129,21 @@ export function mountPortrait(T,root,source,perform){
       // At rest the lids stand a little open, his left a touch more so the two eyes match; a blink
       // still closes them completely.
       float wider=position.x>0.?EYE_LEFT:EYE_RIGHT;
-      // A real smile narrows the eyes a little.
-      wider*=1.-.9*clamp((expression-.74)/.5,0.,1.);
+      // Keep the resting lid aperture through a smile.
       float shut=life.y*(1.+wider)-wider;
       if(aBlink.y>0.)shut+=.105*(1.-life.y);
-      // The scanned smile lifts his left corner a quarter more than his right: evened here.
-      transformed+=aSmile*expression*(1.-.11*clamp(position.x/.05,-1.,1.))+aBlink*shut;
+      // Even the two corners of the scanned smile.
+      transformed+=aSmile*expression*(1.-.05*clamp(position.x/.05,-1.,1.))+aBlink*shut;
       if(detail.w< -1.5) detail.y=mix(detail.y,.113,shut);
+      // At the nape the hair cap sinks into the skin, so it ends in a soft hairline and not in its cut edge.
+      if(detail.w<-.5&&detail.w>-1.5){
+        float sink=(1.-smoothstep(-.10,-.04,position.z))*(1.-smoothstep(-.115,-.065,position.y+.016*sin(position.x*61.)*sin(position.x*23.+1.)));
+        transformed.xz*=1.-.16*sink;
+      }
       if(capOn>.5){   // press the hair flat under the crown of the cap (ellipsoid and rim: avatar_outfit.js)
         vec3 q=(transformed-vec3(0.,.10,.045))/vec3(.4967,.575,.4773);
         float r=length(q),rim=1.36-.13*q.z/max(.001,length(q.xz));
-        float under=1.-smoothstep(rim-.16,rim+.02,acos(clamp(q.y/max(r,.001),-1.,1.)));
+        float under=1.-smoothstep(rim,rim+.08,acos(clamp(q.y/max(r,.001),-1.,1.)));
         transformed=mix(transformed,vec3(0.,.10,.045)+(transformed-vec3(0.,.10,.045))*min(1.,.965/max(r,.001)),under);
       }`);
     shader.fragmentShader=shader.fragmentShader
@@ -147,6 +152,21 @@ export function mountPortrait(T,root,source,perform){
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vRough,0.04,1.);')
       .replace('#include <normal_fragment_maps>',pores)
       .replace('#include <opaque_fragment>',lighting+'\n#include <opaque_fragment>');
+    // Fill the small gaps between the back scalp caps, including behind the ears.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float backScalp=(1.-smoothstep(-.18,-.15,place.z))*
+        smoothstep(-.09,-.06,place.y)*step(-.5,detail.w);
+      outgoingLight=mix(outgoingLight,vec3(.0185,.0122,.0082)*exposure,backScalp);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.0185,.0122,.0082),backScalp);
+      #include <opaque_fragment>`);
+    const key='outgoingLight=whiten(hairLight(outgoingLight),soft);';
+    shader.fragmentShader=shader.fragmentShader.replace(key,key+`
+      {float lum=dot(outgoingLight,vec3(.3,.59,.11));
+       float zone=exp(-pow(abs(abs(place.x)-.19)/.11,2.))*exp(-pow(abs(place.y-.205)/.05,2.))*step(.2,place.z);
+       outgoingLight*=1.-.6*zone*(1.-smoothstep(.22,.40,lum));
+       float temple=exp(-pow(abs(abs(place.x)-.42)/.07,2.))*exp(-pow(abs(place.y-.22)/.17,2.));
+       float strand=pow(max(0.,sin(detail.y*610.+sin(detail.x*23.))),18.);
+       outgoingLight+=.8*vec3(.13,.12,.10)*temple*strand*(1.-smoothstep(.1,.25,lum));}`);
   };
   const mesh=new T.Mesh(g,material);
   mesh.name='owner-v7-r5';
@@ -172,7 +192,7 @@ export function mountPortrait(T,root,source,perform){
     const ctx=state.context;
     life.value.set(t,Math.min(1,state.blink+.88*(ctx?.yawn||0)),.001*Math.sin(2*t),.001*Math.cos(t));
     glance.value.set(state.gaze+(ctx?.look||0),-state.down);
-    expression.value=portraitExpression(state.joy,ctx?.smile,state.strain);
+    expression.value=Math.min(.95,portraitExpression(state.joy,ctx?.smile,state.strain)+.09);
     return state;
   };
 }

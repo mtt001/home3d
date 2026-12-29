@@ -141,7 +141,7 @@ test('a dog that is only walking to the bowl can still be asked to join',()=>{
 });
 test('at the TV one is up beside him within sixteen seconds from anywhere in the flat, also when she was on her way to the bowl',()=>{
   let tried=0;const late=[];
-  for(let seed=0;seed<30;seed++){
+  for(let seed=0;seed<40;seed++){
     const m=model(),b=makeDogBrain(m,m.furniture,{seed});
     // Whatever they were at when he sits down.
     b.setLivingRoom({life:true,needs:true,dogLife:true,dogPair:true,hour:12,owner:{x:780,y:330}});frames(b,5+seed*3);

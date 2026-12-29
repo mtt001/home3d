@@ -1,9 +1,8 @@
 import {load} from './adaptive_load.js';
 // How much of his head to draw at each distance (owner 12/22: the iPad lagged; less hair detail).
-// One index buffer holds four runs, so a level is only a draw range:
-//   [skin, ears and hair caps][strands, evenly thinned in any prefix][mid][far]
+// One index buffer holds the full head followed by far. Room ranges use whole strand suffixes.
 // Distances are in head units, about 18 cm each.
-export const NEAR=4,MID=8;
+export const NEAR=4,ROOM=22;
 export const STRANDS=.4;
 const CAP=89661;          // vertices below this are skin, brows, ears and the solid hair caps
 // The last of them are seven single locks, thinner than a pixel. Without the loose hair round them
@@ -16,13 +15,13 @@ export const onFace=(g,i)=>g.attributes.aDetail.getW(i)>.9&&Math.abs(g.attribute
   &&g.attributes.position.getZ(i)>.24&&g.attributes.position.getY(i)>-.34&&g.attributes.position.getY(i)<.22;
 // Smile strengths a triangle must survive (0 none, .74 at rest, 1.3 the most), with the lids as the shader
 // holds them then: wide at rest, narrowed by a big smile.
-export const SMILES=[[0,1],[.74,1],[1,.53],[1.3,.1]];
+export const SMILES=[[0,1],[.74,1],[.83,1],[.95,1]];
 // Does this triangle face away from the normals of its own corners at any of those?
 export function turned(g,a,b,c){
   const P=g.attributes.position.array,N=g.attributes.normal.array,S=g.attributes.aSmile.array,L=g.attributes.aBlink.array;
   a*=3;b*=3;c*=3;
   const nx=N[a]+N[b]+N[c],ny=N[a+1]+N[b+1]+N[c+1],nz=N[a+2]+N[b+2]+N[c+2];
-  const ea=1-.11*Math.max(-1,Math.min(1,P[a]/.05)),eb=1-.11*Math.max(-1,Math.min(1,P[b]/.05)),ec=1-.11*Math.max(-1,Math.min(1,P[c]/.05));
+  const ea=1-.05*Math.max(-1,Math.min(1,P[a]/.05)),eb=1-.05*Math.max(-1,Math.min(1,P[b]/.05)),ec=1-.05*Math.max(-1,Math.min(1,P[c]/.05));
   const wa=P[a]>0?-.26:-.18,wb=P[b]>0?-.26:-.18,wc=P[c]>0?-.26:-.18;
   for(let k=0;k<SMILES.length;k++){
     const smile=SMILES[k][0],wide=SMILES[k][1];
@@ -149,18 +148,26 @@ function faceThinner(g,index){
     return tri.filter(Boolean).flat();
   };
 }
-// The two thinned levels as one saved list: how long the mid level is, then both, each index as the step
-// from the one before. Thinning takes a quarter of a second or more, so the page loads this instead.
+// Far indices are stored as signed steps from the previous index.
 export function unpackLevels(buffer){
-  const steps=new Int32Array(buffer),n=steps.length-1,all=new Uint32Array(n);
-  for(let i=0,v=0;i<n;i++)all[i]=v+=steps[i+1];
-  return {mid:all.subarray(0,steps[0]),far:all.subarray(steps[0])};
+  const steps=new Int32Array(buffer),far=new Uint32Array(steps.length);
+  for(let i=0,v=0;i<steps.length;i++)far[i]=v+=steps[i];
+  return {far};
 }
 export function packLevels(g){
-  const {mid,far}=g.userData.levels,ix=g.index.array,out=new Int32Array(1+mid[1]+far[1]);
-  out[0]=mid[1];
-  for(let i=0,v=0;i<mid[1]+far[1];i++){out[i+1]=ix[mid[0]+i]-v;v=ix[mid[0]+i];}
+  const {far}=g.userData.levels,ix=g.index.array,out=new Int32Array(far[1]);
+  for(let i=0,v=0;i<out.length;i++){const n=ix[far[0]+i];out[i]=n-v;v=n;}
   return out;
+}
+// Eight azimuth sectors and two height bands about the head centre.
+export function scalpSector(p,indices,start,end){
+  let x=0,y=0,z=0,n=0;
+  const seen=new Set();
+  for(let k=start;k<end;k++)if(!seen.has(indices[k])){
+    const i=indices[k];seen.add(i);x+=p.getX(i);y+=p.getY(i);z+=p.getZ(i);n++;
+  }
+  const angle=(Math.atan2(x/n,z/n-.045)-37*Math.PI/180+Math.PI*4)%(Math.PI*2);
+  return Math.min(7,Math.floor(angle/(Math.PI/4)))+(y/n>=.30?8:0);
 }
 // Thinning leaves the open edges of the hair caps in saw teeth (his parting and hairline). Each point of such
 // an edge on the upper head moves part of the way towards its two neighbours along it: no new triangles.
@@ -210,28 +217,53 @@ export function buildLevels(T,g,base,ready){
   }
   const order=strands.map((s,i)=>[(i*.6180339887)%1,s]).sort((a,b)=>a[0]-b[0]);
   const kept=order.slice(0,Math.round(order.length*STRANDS)).map(e=>e[1]);
-  
   const capped=solid.filter((_,i)=>{const t=i-i%3;return solid[t]<LOCKS||solid[t]>=CAP});
   // The rest a touch coarser than before pays for the whole eyes kept above.
   // Face triangles as before (13,400 mid and 7,000 far), thinned without folding.
   let mid,far;
-  if(ready)({mid,far}=ready);
+  if(ready){far=ready.far;mid=null;}
   else{
     mid=faceThinner(g,simplify(g,capped,.020))(13400,.016);
     far=faceThinner(g,simplify(g,mid,.040))(7040,.032);
   }
+  // Interleave sectors by their fraction of the full set. The tail of this
+  // ordering has approximately the same sector proportions as the whole.
+  const bins=Array.from({length:16},()=>[]);
+  for(const strand of kept){
+    const [a,b]=strand;
+    bins[scalpSector(g.attributes.position,source,a,b)].push(strand);
+  }
+  const balanced=[];
+  bins.forEach(bin=>{
+    bin.sort((a,b)=>((a[0]*.6180339887)%1)-((b[0]*.6180339887)%1));
+    bin.forEach((strand,i)=>balanced.push([(i+.5)/bin.length,strand]));
+  });
+  balanced.sort((a,b)=>a[0]-b[0]);
   const hair=kept.reduce((n,s)=>n+s[1]-s[0],0);
-  const index=new Uint32Array(split+hair+mid.length+far.length);
+  const index=new Uint32Array(split+hair+far.length);
   index.set(solid);
   let at=split;
-  for(const [a,b] of kept){index.set(source.subarray(a,b),at);at+=b-a;}
-  index.set(mid,at);index.set(far,at+mid.length);
-  smoothHairEdges(g,mid);
+  const boundaries=[at];
+  for(const [, [a,b]] of balanced){
+    index.set(source.subarray(a,b),at);at+=b-a;boundaries.push(at);
+  }
+  index.set(far,at);
+  // Pick a whole-strand boundary nearest the desired number of triangles.
+  const tailStart=triangles=>boundaries.reduce((best,n)=>
+    Math.abs(at-n-triangles*3)<Math.abs(at-best-triangles*3)?n:best,at);
+  const room=tailStart(hair/6),light=tailStart(hair/12);
+  if(!g.userData.baked){
+    const edges=mid||faceThinner(g,simplify(g,capped,.020))(13400,.016);
+    smoothHairEdges(g,edges);
+  }
   g.setIndex(new T.BufferAttribute(index,1));
-  g.userData.levels={near:[0,at],mid:[at,mid.length],far:[at+mid.length,far.length],strands:strands.length,kept:kept.length};
+  g.userData.levels={near:[0,at],room:[room,at+far.length-room],
+    light:[light,at+far.length-light],far:[at,far.length],strands:strands.length,kept:kept.length,strandRanges:boundaries.slice(1).map((end,i)=>[boundaries[i],end])};
 }
 // A device that falls behind changes over closer to him.
 export const levelAt=(distance,strain=load.strain)=>{
-  const d=distance*(1+.35*strain);
-  return d<NEAR?'near':d<MID?'mid':'far';
+  if(distance*(1+.35*strain)<NEAR)return 'near';
+  if(distance>=ROOM)return 'far';
+  if(distance>=(strain>=2?4.7:strain>=1?8:ROOM))return 'light';
+  return 'room';
 };

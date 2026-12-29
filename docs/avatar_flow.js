@@ -368,6 +368,22 @@ function buildYoga() {
 
 let yoga = null;
 const yogaBody = {}, yogaFoot = [{}, {}], yogaHand = [{}, {}];
+const palmEase=x=>{ x=Math.max(0,Math.min(1,x)); return x*x*(3-2*x); };
+// A planted palm cannot slide with the body's interpolation. Lift it before
+// translating, then lower it at the new location.
+function yogaPalm(keys, time, out) {
+  sample(keys, time, out);
+  let i=0;
+  while(i<keys.length-2 && time>=keys[i+1][0]) i++;
+  const [t0,a]=keys[i], [t1,b]=keys[i+1];
+  if(a.floor!==1 || b.floor!==1 || (a.s===b.s && a.f===b.f)) return out;
+  const t=Math.max(0,Math.min(1,(time-t0)/(t1-t0)));
+  const travel=palmEase((t-.2)/.6);
+  out.s=a.s+(b.s-a.s)*travel;
+  out.f=a.f+(b.f-a.f)*travel;
+  out.u=a.u+(b.u-a.u)*palmEase(t)+7*Math.min(palmEase(t/.2),palmEase((1-t)/.2));
+  return out;
+}
 /** Fill `o`, already standing, with the yoga pose `move` at `t` seconds. */
 export function yogaPose(o, move, t) {
   yoga ??= buildYoga();
@@ -383,7 +399,7 @@ export function yogaPose(o, move, t) {
     if (pin > .5) { foot.u = footU(foot.toe); foot.f = DIMS.feetF + 19*(1-Math.cos(foot.toe)) + 6.3*Math.sin(foot.toe); }
     else foot.u = Math.max(foot.u, footU(foot.toe));
     Object.assign(o.feet[i], foot);
-    const h = sample(set.hands[i], time, yogaHand[i]), g = o.hands[i];
+    const h = yogaPalm(set.hands[i], time, yogaHand[i]), g = o.hands[i];
     Object.assign(g, h);
     g.s += b.shift * (1 - h.floor); g.u += breath * (1 - h.floor);
   }
