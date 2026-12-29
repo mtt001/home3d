@@ -99,9 +99,10 @@ export function restingHands(T,root){
 
 // Where a hand lies: share of the way from hip to knee, cm above the bone (cloth and palm), fingers turned
 // inwards. Taken from the drawn leg, which moves with every posture: a fixed spot lay inside it.
-const LAY=[null,[[.56,14.5,.22],[.6,13.9,-.1]],null,[[.72,12.4,.12],[.6,13.9,-.1]]], FIST=3;   // cm more with something in the hand
+// One hand lies nearer the knee than the other: a man at ease does not sit symmetrically.
+const LAY=[null,[[.56,14.5,.22],[.76,12.6,-.1]],null,[[.74,12.4,.12],[.54,14.4,-.1]]];
+const HELD=[.6,16.9,-.1];   // the right hand with the remote in it
 export const LAP_CURL=.9;const PITCH=.14;   // on cloth the fingers lie nearly straight, their tips a little up
-const LAP=[.62,[10.6,17.2],4];   // both hands together, the right on the left: share, cm above the bones, cm to each side
 /** `at`: the hand in his own frame (cm, z backwards); `turn`: its world direction, unless null. */
 export function createLap(T,root){
   const leg=[null,null],hip=[new T.Vector3(),new T.Vector3()],knee=[new T.Vector3(),new T.Vector3()];
@@ -122,17 +123,11 @@ export function createLap(T,root){
   }
   return (i,choice,at,turn=null,full=false)=>{
     const lay=LAY[choice];
-    if(!legs())return false;
-    if(!lay){
-      // Together over the gap between the thighs.
-      for(let n=0;n<2;n++)hip[n].lerp(knee[n],LAP[0]);
-      at.copy(hip[0]).add(hip[1]).multiplyScalar(.5);at.x+=i?LAP[2]:-LAP[2];at.y+=LAP[1][i];
-      return true;
-    }
-    const [share,above,inward]=lay[i];
+    if(!lay||!legs())return false;
+    const [share,above,inward]=full?HELD:lay[i];
     along.copy(knee[i]).sub(hip[i]).normalize();
     up.set(0,1,0).addScaledVector(along,-along.y).normalize();
-    at.copy(hip[i]).lerp(knee[i],share).addScaledVector(up,above+(full?FIST:0));
+    at.copy(hip[i]).lerp(knee[i],share).addScaledVector(up,above);
     if(turn){
       fingers.copy(along).applyAxisAngle(up,i?inward:-inward);
       across.crossVectors(fingers,up);
