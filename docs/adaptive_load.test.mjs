@@ -60,7 +60,7 @@ test('a device that falls behind sheds detail first, and earns it back slowly',(
   d.run(2.5,22);assert.equal(load.strain,1);
   for(let i=0;i<230;i++)g.sample(22);
   assert.equal(g.tier.name,'iPad','the picture keeps its resolution');
-  assert.equal(levelAt(3.5,0),'near');assert.equal(levelAt(3.5,1),'closeRoom');
+  assert.equal(levelAt(3.5,0),'near');assert.equal(levelAt(3.5,1),'room');
   d.run(12);assert.equal(load.strain,1,'one quick spell is not enough');
   d.run(12);assert.equal(load.strain,0);
   load.strain=0;
@@ -94,9 +94,9 @@ test('portrait triangles fall at each load and distance tier', {skip:!(process.e
   const {unpackLevels}=await import('./portrait_lod.js');
   const {gunzipSync}=await import('node:zlib');
   const ab=n=>Uint8Array.from(gunzipSync(readFileSync(new URL('./assets/'+n,import.meta.url)))).buffer;
-  const g=decodePortrait(T,ab('owner-v7-b1.bin'),unpackLevels(ab('owner-v7-r5-levels.bin')),true);
-  for(const [distance,strain,count] of [[3,0,238932],[5,0,78404],[10,0,50474],[7,1,78404],
-    [8,1,34790],[21,1,34790],[4.7,2,20006],[10,2,20006],[22,2,19106]]){
+  const g=decodePortrait(T,ab('owner-v7-b1.bin'),unpackLevels(ab('owner-v7-b1-levels.bin')),true);
+  for(const [distance,strain,count] of [[3,0,238932],[5,0,50466],[10,0,50466],[7,1,50466],
+    [8,1,34796],[21,1,34796],[4.7,2,20932],[10,2,20932],[22,2,19102]]){
     assert.equal(g.userData.levels[levelAt(distance,strain)][1]/3,count, distance+' / '+strain);
   }
 });

@@ -4,10 +4,10 @@ import {decodePortrait} from '../../docs/owner_portrait.js';
 import {unpackLevels} from '../../docs/portrait_lod.js';
 const T=await import(process.env.THREE_MODULE);
 const ab=n=>Uint8Array.from(gunzipSync(readFileSync('docs/assets/'+n))).buffer;
-const g=decodePortrait(T,ab('owner-v7-b1.bin'),unpackLevels(ab('owner-v7-r5-levels.bin')),true);
+const g=decodePortrait(T,ab('owner-v7-b1.bin'),unpackLevels(ab('owner-v7-b1-levels.bin')),true);
 const p=g.attributes.position,d=g.attributes.aDetail,ix=g.index.array;
 const focal=1032/(2*Math.tan(Math.PI/8)),v=()=>new T.Vector3(),a=v(),b=v(),c=v(),q=v(),tri=new T.Triangle();
-for(const level of ['far','closeRoom']){
+for(const level of ['far','room']){
  const [start,count]=g.userData.levels[level],verts=new Set(ix.subarray(0,g.userData.levels.near[1]));
  let max=0,face=0,outline=0;
  for(const i of verts){

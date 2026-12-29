@@ -1,7 +1,6 @@
 import {load} from './adaptive_load.js';
 // How much of his head to draw at each distance (owner 12/22: the iPad lagged; less hair detail).
-// One index buffer holds four runs, so a level is only a draw range:
-//   [skin, ears and hair caps][strands, evenly thinned in any prefix][mid][far]
+// One index buffer holds the full head followed by far. Room ranges use whole strand suffixes.
 // Distances are in head units, about 18 cm each.
 export const NEAR=4,ROOM=22;
 export const STRANDS=.4;
@@ -149,18 +148,26 @@ function faceThinner(g,index){
     return tri.filter(Boolean).flat();
   };
 }
-// The two thinned levels as one saved list: how long the mid level is, then both, each index as the step
-// from the one before. Thinning takes a quarter of a second or more, so the page loads this instead.
+// Far indices are stored as signed steps from the previous index.
 export function unpackLevels(buffer){
-  const steps=new Int32Array(buffer),n=steps.length-1,all=new Uint32Array(n);
-  for(let i=0,v=0;i<n;i++)all[i]=v+=steps[i+1];
-  return {mid:all.subarray(0,steps[0]),far:all.subarray(steps[0])};
+  const steps=new Int32Array(buffer),far=new Uint32Array(steps.length);
+  for(let i=0,v=0;i<steps.length;i++)far[i]=v+=steps[i];
+  return {far};
 }
 export function packLevels(g){
-  const {mid,far}=g.userData.levels,ix=g.index.array,out=new Int32Array(1+mid[1]+far[1]);
-  out[0]=mid[1];
-  for(let i=0,v=0;i<mid[1]+far[1];i++){const k=i<mid[1]?mid[0]+i:far[0]+i-mid[1];out[i+1]=ix[k]-v;v=ix[k];}
+  const {far}=g.userData.levels,ix=g.index.array,out=new Int32Array(far[1]);
+  for(let i=0,v=0;i<out.length;i++){const n=ix[far[0]+i];out[i]=n-v;v=n;}
   return out;
+}
+// Eight azimuth sectors and two height bands about the head centre.
+export function scalpSector(p,indices,start,end){
+  let x=0,y=0,z=0,n=0;
+  const seen=new Set();
+  for(let k=start;k<end;k++)if(!seen.has(indices[k])){
+    const i=indices[k];seen.add(i);x+=p.getX(i);y+=p.getY(i);z+=p.getZ(i);n++;
+  }
+  const angle=(Math.atan2(x/n,z/n-.045)-37*Math.PI/180+Math.PI*4)%(Math.PI*2);
+  return Math.min(7,Math.floor(angle/(Math.PI/4)))+(y/n>=.30?8:0);
 }
 // Thinning leaves the open edges of the hair caps in saw teeth (his parting and hairline). Each point of such
 // an edge on the upper head moves part of the way towards its two neighbours along it: no new triangles.
@@ -215,29 +222,71 @@ export function buildLevels(T,g,base,ready){
   // The rest a touch coarser than before pays for the whole eyes kept above.
   // Face triangles as before (13,400 mid and 7,000 far), thinned without folding.
   let mid,far;
-  if(ready)({mid,far}=ready);
+  if(ready){far=ready.far;mid=null;}
   else{
     mid=faceThinner(g,simplify(g,capped,.020))(13400,.016);
     far=faceThinner(g,simplify(g,mid,.040))(7040,.032);
   }
+  // Interleave sectors by their fraction of the full set. The tail of this
+  // ordering has approximately the same sector proportions as the whole.
+  const bins=Array.from({length:16},()=>[]);
+  for(const strand of kept){
+    const [a,b]=strand;
+    bins[scalpSector(g.attributes.position,source,a,b)].push(strand);
+  }
+  // A very small tail needs enough whole strands to represent even the
+  // sparsest occupied sector. Allocate proportional quotas with a 40% bound.
+  const total=kept.length;
+  let quota,number=20;
+  for(;number<=total;number++){
+    const low=bins.map(b=>b.length?Math.ceil(number*b.length/total*.6):0);
+    const high=bins.map(b=>Math.floor(number*b.length/total*1.4));
+    if(low.some((v,i)=>v>high[i])||low.reduce((a,b)=>a+b,0)>number||high.reduce((a,b)=>a+b,0)<number)continue;
+    quota=bins.map((b,i)=>Math.max(low[i],Math.min(high[i],Math.round(number*b.length/total))));
+    while(quota.reduce((a,b)=>a+b,0)<number){
+      let best=-1;
+      for(let i=0;i<16;i++)if(quota[i]<high[i]&&(best<0||number*bins[i].length/total-quota[i]>number*bins[best].length/total-quota[best]))best=i;
+      quota[best]++;
+    }
+    while(quota.reduce((a,b)=>a+b,0)>number){
+      let best=-1;
+      for(let i=0;i<16;i++)if(quota[i]>low[i]&&(best<0||quota[i]-number*bins[i].length/total>quota[best]-number*bins[best].length/total))best=i;
+      quota[best]--;
+    }
+    break;
+  }
+  const balanced=[],tinyStrands=[];
+  bins.forEach((bin,sector)=>{
+    // Short strands keep the tiny tier inexpensive. Break ties by source position.
+    bin.sort((a,b)=>(a[1]-a[0])-(b[1]-b[0])||a[0]-b[0]);
+    tinyStrands.push(...bin.splice(0,quota[sector]));
+    bin.sort((a,b)=>((a[0]*.6180339887)%1)-((b[0]*.6180339887)%1));
+    bin.forEach((strand,i)=>balanced.push([(i+.5)/bin.length,strand]));
+  });
+  balanced.sort((a,b)=>a[0]-b[0]);
+  balanced.push(...tinyStrands.map(strand=>[0,strand]));
   const hair=kept.reduce((n,s)=>n+s[1]-s[0],0);
-  const half=split+Math.floor(hair/6)*3;
-  const index=new Uint32Array(split+hair+mid.length+far.length+split+hair-half+mid.length);
+  const index=new Uint32Array(split+hair+far.length);
   index.set(solid);
   let at=split;
-  for(const [a,b] of kept){index.set(source.subarray(a,b),at);at+=b-a;}
-  index.set(far,at);index.set(mid,at+far.length);
-  const extra=at+far.length+mid.length;
-  index.set(index.subarray(half,at),extra);
-  index.set(mid,extra+at-half);
-  if(!g.userData.baked)smoothHairEdges(g,mid);
+  const boundaries=[at];
+  for(const [, [a,b]] of balanced){
+    index.set(source.subarray(a,b),at);at+=b-a;boundaries.push(at);
+  }
+  index.set(far,at);
+  // Pick a whole-strand boundary nearest the desired number of triangles.
+  const tailStart=triangles=>boundaries.reduce((best,n)=>
+    Math.abs(at-n-triangles*3)<Math.abs(at-best-triangles*3)?n:best,at);
+  const room=tailStart(hair/6),light=tailStart(hair/12),tiny=at-tinyStrands.reduce((n,[a,b])=>n+b-a,0);
+  if(!g.userData.baked){
+    const edges=mid||faceThinner(g,simplify(g,capped,.020))(13400,.016);
+    smoothHairEdges(g,edges);
+  }
   g.setIndex(new T.BufferAttribute(index,1));
-  const light=split+Math.floor(hair*.75/3)*3;
-  const tiny=at-900*3;
-  g.userData.levels={near:[0,at],room:[half,at+far.length-half],
+  g.userData.levels={near:[0,at],room:[room,at+far.length-room],
     light:[light,at+far.length-light],tiny:[tiny,at+far.length-tiny],
-    closeRoom:[extra,at-half+mid.length],
-    far:[at,far.length],mid:[at+far.length,mid.length],strands:strands.length,kept:kept.length};
+    far:[at,far.length],strands:strands.length,kept:kept.length,strandRanges:boundaries.slice(1).map((end,i)=>[boundaries[i],end])};
+
 }
 // A device that falls behind changes over closer to him.
 export const levelAt=(distance,strain=load.strain)=>{
@@ -245,6 +294,5 @@ export const levelAt=(distance,strain=load.strain)=>{
   if(distance>=ROOM)return 'far';
   if(strain>=2&&distance>=4.7)return 'tiny';
   if(strain>=1&&distance>=8)return 'light';
-  if(distance<8)return 'closeRoom';
   return 'room';
 };

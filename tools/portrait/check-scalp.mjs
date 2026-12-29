@@ -5,7 +5,7 @@ import {decodePortrait} from '../../docs/owner_portrait.js';
 import {unpackLevels} from '../../docs/portrait_lod.js';
 const T=await import(process.env.THREE_MODULE);
 const ab=n=>Uint8Array.from(gunzipSync(readFileSync('docs/assets/'+n))).buffer;
-const g=decodePortrait(T,ab('owner-v7-b1.bin'),unpackLevels(ab('owner-v7-r5-levels.bin')),true);
+const g=decodePortrait(T,ab('owner-v7-b1.bin'),unpackLevels(ab('owner-v7-b1-levels.bin')),true);
 const p=g.attributes.position,d=g.attributes.aDetail,ix=g.index.array;
 for(const level of ['near','room','far']){
  let holes=0,uncovered=0,total=0,examples=[],regions={};

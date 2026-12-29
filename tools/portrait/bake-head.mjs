@@ -10,7 +10,7 @@ const T=await import(process.env.THREE_MODULE);
 const dir='docs/assets/';
 const unpack=b=>b[0]===31&&b[1]===139?gunzipSync(b):b;
 const raw=unpack(readFileSync(dir+'owner-v7-r5.bin'));
-const levels=unpack(readFileSync(dir+'owner-v7-r5-levels.bin'));
+const levels=unpack(readFileSync(dir+'owner-v7-b1-levels.bin'));
 const arrayBuffer=b=>Uint8Array.from(b).buffer;
 const g=decodePortrait(T,arrayBuffer(raw),unpackLevels(arrayBuffer(levels)));
 const headerEnd=raw.indexOf(10),header=JSON.parse(raw.subarray(0,headerEnd));

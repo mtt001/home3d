@@ -79,3 +79,10 @@ test('no module is loaded twice under two query strings',()=>{
   const seen=new Map();
   for(const url of preloads){const f=url.split('?')[0];assert.ok(!seen.has(f)||seen.get(f)===url,f+' as '+seen.get(f)+' and '+url);seen.set(f,url);}
 });
+
+test('portrait loading uses the current far-level asset',()=>{
+  const portrait=read('./owner_portrait.js');
+  assert.match(portrait,/owner-v7-b1-levels\.bin/);
+  assert.doesNotMatch(portrait,/owner-v7-r5-levels\.bin/);
+  assert.ok(existsSync(new URL('./assets/owner-v7-b1-levels.bin',import.meta.url)));
+});

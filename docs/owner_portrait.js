@@ -81,7 +81,7 @@ export function loadPortrait(T){
   const get=name=>fetchData(new URL('./assets/'+name,import.meta.url).href,unpack,
     ()=>({signal:globalThis.AbortSignal?.timeout?.(15000)}));
   // Without the saved levels the head still loads: they are thinned here instead.
-  if(!pending)pending=Promise.all([get('owner-v7-b1.bin'),get('owner-v7-r5-levels.bin').then(unpackLevels).catch(()=>null)])
+  if(!pending)pending=Promise.all([get('owner-v7-b1.bin'),get('owner-v7-b1-levels.bin').then(unpackLevels).catch(()=>null)])
     .then(([data,levels])=>decodePortrait(T,data,levels,true))
     .catch(error=>{pending=null;throw error});
   return pending;

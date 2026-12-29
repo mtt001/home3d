@@ -8,7 +8,7 @@ const {THREE:T,avatar,bone}=await load();
 avatar.root.updateMatrixWorld(true);
 const fit=avatar.root.getObjectByName('head-fit'),head=bone('head');
 const ab=name=>Uint8Array.from(gunzipSync(readFileSync('docs/assets/'+name))).buffer;
-const levels=unpackLevels(ab('owner-v7-r5-levels.bin'));
+const levels=unpackLevels(ab('owner-v7-b1-levels.bin'));
 const old=decodePortrait(T,ab('owner-v7-r5.bin'),levels);
 const next=decodePortrait(T,ab('owner-v7-b1.bin'),levels,true);
 const p=old.attributes.position,q=next.attributes.position,ix=old.index.array;

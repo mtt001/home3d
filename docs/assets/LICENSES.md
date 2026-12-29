@@ -457,3 +457,5 @@ The 29 a-single, a-double, a-hungry-single, a-hungry-double and a-whine cuts are
 - Source: `GEO-body_male_realistic` from the Human Base Meshes bundle v1.4.1, Blender Studio (Julien Kaspar), https://www.blender.org/download/demo-files/
 - License: CC0. Downloaded 2026-12-26 with the owner's approval.
 - Changes: posed to this figure with `tools/blender/body_pose.py`; only the distances by which the garments move onto that body are stored (`tools/blender/body_fit.mjs`). The mesh itself is not included.
+
+[owner-v7-b1-levels.bin](owner-v7-b1-levels.bin) contains only the far index list for owner-v7-b1.bin and follows the same source terms.

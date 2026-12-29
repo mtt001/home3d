@@ -12,7 +12,7 @@ const ab=n=>Uint8Array.from(gunzipSync(readFileSync(new URL('./assets/'+n,import
 let fixture;
 async function get(){
   if(!fixture){
-    const T=await import(three),levels=unpackLevels(ab('owner-v7-r5-levels.bin'));
+    const T=await import(three),levels=unpackLevels(ab('owner-v7-b1-levels.bin'));
     fixture={T,old:decodePortrait(T,ab('owner-v7-r5.bin'),levels),
       next:decodePortrait(T,ab('owner-v7-b1.bin'),levels,true)};
   }
@@ -21,8 +21,13 @@ async function get(){
 
 test('B preserves all indices and transports blink and smile endpoints', {skip:!three},async()=>{
   const {old,next}=await get(),sculpt=createSculpt('B');
-  assert.deepEqual(next.index.array,old.index.array);
-  assert.deepEqual(next.userData.levels,old.userData.levels);
+  // Strand order follows the sculpted position. Compare complete triangle multisets.
+  const triangles=g=>{
+    const [start,count]=g.userData.levels.near,ix=g.index.array,out=[];
+    for(let i=start;i<start+count;i+=3)out.push(ix[i]+','+ix[i+1]+','+ix[i+2]);
+    return out.sort();
+  };
+  assert.deepEqual(triangles(next),triangles(old));
   const p=old.attributes.position,q=next.attributes.position,d=old.attributes.aDetail;
   const expected=old.clone();
   const ep=expected.attributes.position,eb=expected.attributes.aBlink,es=expected.attributes.aSmile;
@@ -97,7 +102,7 @@ test('closed lids overlap across both eyes and stay in front of the globe at eve
   }
   assert.ok(checked>20);
   assert.ok(worstDepth<.0001,'lid behind globe '+worstDepth);
-  for(const level of ['near','mid','far']){
+  for(const level of ['near','room','far']){
     const [start,count]=g.userData.levels[level];
     for(const sign of [-1,1]){
       const upper=[],lower=[];
@@ -174,8 +179,8 @@ test('room distance and strain choose one contiguous range', {skip:!three},async
   assert.equal(levelAt(11,1),'light');
   assert.equal(levelAt(10.9,2),'tiny');
   assert.equal(levelAt(11,2),'tiny');
-  assert.equal(g.userData.levels.room[1]/3,50474);
-  assert.equal(g.userData.levels.far[1]/3,19106);
+  assert.equal(g.userData.levels.room[1]/3,50466);
+  assert.equal(g.userData.levels.far[1]/3,19102);
 });
 
 test('scalp fill excludes the ears, surrounding skin, front and lower nape', {skip:!three},async()=>{
@@ -191,4 +196,24 @@ test('scalp fill excludes the ears, surrounding skin, front and lower nape', {sk
     if(z>=0){assert.equal(f,0);front++;}
   }
   assert.ok(ears>100&&nape>100&&front>100);
+});
+
+test('whole strands remain evenly distributed across the scalp at every room tier', {skip:!three},async()=>{
+  const {next:g}=await get(),{scalpSector}=await import('./portrait_lod.js');
+  const p=g.attributes.position,ix=g.index.array,runs=g.userData.levels.strandRanges;
+  const counts=range=>{
+    const bins=Array(16).fill(0);
+    for(const [a,b] of runs)if(a>=range[0]&&b<=range[0]+range[1])bins[scalpSector(p,ix,a,b)]++;
+    return bins;
+  };
+  const full=counts(g.userData.levels.near),total=full.reduce((a,b)=>a+b,0);
+  assert.ok(total>100);
+  for(const [level,tolerance] of [['room',.25],['light',.25],['tiny',.40]]){
+    const bins=counts(g.userData.levels[level]),n=bins.reduce((a,b)=>a+b,0);
+    assert.ok(n>0);
+    for(let i=0;i<16;i++)if(full[i]){
+      const relative=Math.abs(bins[i]/n/(full[i]/total)-1);
+      assert.ok(relative<=tolerance,level+' sector '+i+' relative error '+relative);
+    }
+  }
 });
