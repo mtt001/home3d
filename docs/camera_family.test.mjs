@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFamilyView,CANDIDATES,HOLD} from './camera_family.js';
+import * as life from './life_camera.js';
 
 // Him at the origin facing +z; the follow camera behind him; one dog beside him.
 const scene=(dogs=[{x:80,y:36,z:40}])=>({head:{x:0,y:160,z:0},fx:0,fz:1,dogs,tan:.74,aspect:1.33,
@@ -73,4 +74,22 @@ test('one candidate a frame',()=>{
   view.tick(1/60,now,{allowed:true,moving:false});
   assert.ok(inside-before<=2);
   assert.ok(CANDIDATES<=120);
+});
+
+test('a dog behind his torso prompts a side view even if the furniture is clear',()=>{
+  const view=createFamilyView({clear:()=>1,inside:()=>true,boxes:()=>[],ownerBlocks:life.ownerBlocks}),now=scene([{x:0,y:36,z:-65}]);
+  now.base={x:0,y:150,z:240};now.baseAim={x:0,y:90,z:-20};
+  now.lens=now.base;now.lensAim=now.baseAim;
+  run(view,now,15);
+  assert.ok(view.on&&Math.abs(view.shot.eye.x)>30,'look past his side');
+});
+
+test('a distant same-bearing set-up is one cut',()=>{
+  const view=open(),now=scene();
+  now.base={x:0,y:195,z:600};now.baseAim={x:0,y:90,z:0};
+  now.lens=now.base;now.lensAim=now.baseAim;
+  let cuts=0;
+  for(let i=0;i<900;i++){view.tick(1/60,now,{allowed:true,moving:false});cuts+=view.cut;}
+  assert.ok(view.on);
+  assert.equal(cuts,1);
 });

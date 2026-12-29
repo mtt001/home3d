@@ -6,7 +6,7 @@ import {boxEntry} from './fpv_workout_view.js';
 
 export const HOLD=8;            // s at least between two changes of view
 const STILL=1.2, BAD=1;         // s he must have stopped; s the view must have been lacking
-const GOOD=110, GAIN=80;        // cost of a view that will do, and what a change must be worth
+const GOOD=110, GAIN=55;        // a clear side view is worth taking over a blocked portrait
 const CUT=70*Math.PI/180;       // a bigger swing than this is a cut
 const BACK=60, FAR=420;         // cm/s the held lens draws back for a dog leaving the picture, at most this far out
 // Sides and rear quarters come last: when he faces a wall, the dogs can still be held.
@@ -18,7 +18,7 @@ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
  * `clear(x,z,dx,dz)`: the part of the way from (x,z) that no wall cuts off. `inside(x,z)`: a spot in a room.
  * `boxes()`: furniture boxes standing in the home.
  */
-export function createFamilyView({clear,inside,boxes}){
+export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   const shot={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   const eye={x:0,y:0,z:0}, aim={x:0,y:0,z:0}, best={x:0,y:0,z:0,cost:Infinity};
   const bestAim={x:0,y:0,z:0};
@@ -46,13 +46,13 @@ export function createFamilyView({clear,inside,boxes}){
   function rate(e,a){
     const head=scene.head, x=e.x-head.x, z=e.z-head.z, flat=Math.hypot(x,z)||1, far=Math.hypot(flat,e.y-head.y);
     const front=(scene.fx*x+scene.fz*z)/flat;
-    let cost=front<.2?300-60*front:(1-front)*25;
+    let cost=front<0?100-45*front:(1-front)*45;
     const face=look(e,a,head);
     cost+=face===2?300:face===1?200:0;
     for(const dog of scene.dogs){
       point.x=dog.x;point.y=dog.y;point.z=dog.z;
       const seen=look(e,a,point);
-      cost+=seen===2?160:seen===1?130:0;
+      cost+=seen===2?200:seen===1||ownerBlocks(e,point,scene.head)?200:0;
     }
     cost+=Math.max(0,far-270)*.4+Math.max(0,150-far)*3+Math.max(0,e.y-170)*.3;
     for(let i=0;i<solid.length;i++){
@@ -70,7 +70,7 @@ export function createFamilyView({clear,inside,boxes}){
       x0=Math.min(x0,dog.x);x1=Math.max(x1,dog.x);z0=Math.min(z0,dog.z);z1=Math.max(z1,dog.z);low=Math.min(low,dog.y);
     }
     // Lean the aim to him: he is the taller and the one looked at.
-    out.x=(x0+x1)/2*.6+head.x*.4;out.z=(z0+z1)/2*.6+head.z*.4;
+    out.x=(x0+x1)/2*.85+head.x*.15;out.z=(z0+z1)/2*.85+head.z*.15;
     out.y=scene.dogs.length?(head.y+low)/2+6:head.y-25;
     return out;
   }
@@ -91,7 +91,7 @@ export function createFamilyView({clear,inside,boxes}){
   function spills(){
     for(const dog of scene.dogs){
       point.x=dog.x;point.y=dog.y;point.z=dog.z;
-      if(look(shot.eye,shot.aim,point)===2)return true;
+      if(look(shot.eye,shot.aim,point)!==0||ownerBlocks(shot.eye,point,scene.head))return true;
     }
     return false;
   }
@@ -144,7 +144,7 @@ export function createFamilyView({clear,inside,boxes}){
         const current=on?rate(shot.eye,shot.aim):rate(now.base,now.baseAim);
         bad=current>GOOD?bad+.25:0;
         this.current=current;
-        cramped=on&&spills();
+        if(!on||!spills())cramped=false;
       }
       if(next<CANDIDATES){tryOne(next++);return on;}
       // A sweep is done: use it if the view has lacked something for a while.
@@ -153,11 +153,12 @@ export function createFamilyView({clear,inside,boxes}){
       if(due&&best.cost<Infinity){middle(bestAim);best.cost=rate(best,bestAim);}
       if(due&&best.cost<this.current-GAIN&&best.cost<(now.atMost??Infinity)){
         const from=now.lens, to=Math.atan2(best.x-bestAim.x,best.z-bestAim.z);
-        this.cut=Math.abs(wrap(to-Math.atan2(from.x-now.lensAim.x,from.z-now.lensAim.z)))>CUT;
+        this.cut=Math.hypot(best.x-from.x,best.y-from.y,best.z-from.z)>170||
+          Math.abs(wrap(to-Math.atan2(from.x-now.lensAim.x,from.z-now.lensAim.z)))>CUT;
         take();
       }else if(on&&due&&rate(now.base,now.baseAim)<Math.min(GOOD,this.current-GAIN)){
         release();
-      }
+      }else if(on&&due)cramped=spills(); // draw back only after trying the side views
       next=0;best.cost=Infinity;
       return on;
     },
