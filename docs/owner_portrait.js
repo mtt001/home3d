@@ -611,14 +611,17 @@ if(detail.w>.25&&detail.w<1.5){
   if(detail.w>.5){if(detail.z>-.086)done=mix(bare,portrait(bare),smoothstep(-.080,.197,detail.z));}
   else done=secondarySkin(bare);
   // In a dim room his face catches a little more light than the walls do, as a photographer would light it.
-  outgoingLight=soften(bare,done)*exposure*mix(1.38,1.,smoothstep(.12,.85,bright));
+  vec3 finished=soften(bare,done);
+  outgoingLight=finished*exposure*mix(1.38,1.,smoothstep(.12,.85,bright));
+  // The room adds its lamps by this colour afterwards: give it the painted one, or brows, lashes and lips wash out.
+  diffuseColor.rgb*=clamp(finished/max(bare,vec3(.002)),vec3(0.),vec3(1.3));
   // Scalp under the hair at the back: hair-coloured, so gaps between the locks don't show as pale holes.
   float scalp=(1.-smoothstep(-.20,-.12,place.z))*smoothstep(-.15,-.09,place.y);
   outgoingLight=mix(outgoingLight,vec3(.0165,.011,.0075)*exposure,scalp);
   // The parting's front end: the hair caps do not quite meet there and a spot of bare skin showed.
   outgoingLight=mix(outgoingLight,vec3(.006,.004,.003)*exposure,.985*partingGap());
 }
-if(detail.w< -1.5)outgoingLight=wetEye()*clamp(exposure*1.15,vec3(.12),vec3(1.1));else if(detail.w<-.5) {
+if(detail.w< -1.5){vec3 eye=wetEye();outgoingLight=eye*clamp(exposure*1.15,vec3(.12),vec3(1.1));diffuseColor.rgb=min(eye,vec3(.4));}else if(detail.w<-.5) {
        // Soft light only, evened out, so the lumps of a coarse cap do not show as patches.
        vec3 soft=clamp(mix(vec3(.75),exposure,.5),vec3(.2),vec3(1.1));
        outgoingLight=whiten(hairLight(outgoingLight),soft);
