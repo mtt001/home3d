@@ -59,28 +59,10 @@ export function createJourneyPoseGuard(T,root){
       if(p.node.name.toLowerCase()==='head'){
         world.decompose(v,rotation,scale);
         if(saveLast)p.lastQ.copy(rotation);
-        else if(rotation.angleTo(p.lastQ)>220*Math.PI/180/60*pace-.0001)ok=false;
+        else if(rotation.angleTo(p.lastQ)>Math.PI/30*pace-.0001)ok=false;
       }
     }
     return ok;
-  }
-  const head=probes.find(p=>p.node.name.toLowerCase()==='head');
-  const parentQ=new T.Quaternion(),limitedQ=new T.Quaternion();
-  function limitRouteHead(seconds){
-    if(!head || !valid || !(seconds>0))return;
-    root.updateWorldMatrix(true,false);
-    world.copy(root.matrixWorld);
-    for(const entry of head.path){
-      const n=entry.node;
-      if(n.matrixAutoUpdate)entry.m.compose(n.position,n.quaternion,n.scale);else entry.m.copy(n.matrix);
-      world.multiply(entry.m);
-    }
-    world.decompose(v,rotation,scale);
-    const max=220*Math.PI/180*seconds;
-    if(head.lastQ.angleTo(rotation)<=max)return;
-    limitedQ.copy(head.lastQ).rotateTowards(rotation,max);
-    parentQ.copy(head.node.quaternion).invert().premultiply(rotation).invert();
-    head.node.quaternion.copy(parentQ).multiply(limitedQ);
   }
   function fits(){return root.quaternion.angleTo(previous[0].q)<=Math.PI/30*pace-.0001&&measure();}
   function blend(k){
@@ -100,7 +82,7 @@ export function createJourneyPoseGuard(T,root){
     // holding him back there would leave him behind the dogs and the camera.
     step(time,continuous=true,correct=null,home=true,seconds=1/60){
       pace=Math.max(1,seconds*60);
-      if(!home){if(correct)correct();if(continuous)limitRouteHead(seconds);save();valid=true;pending=false;return;}
+      if(!home){if(correct)correct();save();valid=true;pending=false;return;}
       if(!valid||!continuous){
         // A scrub starts at the requested pose with its hand already fitted.
         if(correct)correct();
