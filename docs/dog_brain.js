@@ -421,7 +421,7 @@ export function makeDogBrain(model, items, options={}) {
   // Making way for him (owner 12/22: the dogs must not be walked through).
   // His next stretch of floor is sampled once a step; a dog on it gets up and
   // steps to the side, one about to cross it waits, and he slows for at most a second.
-  const REACH=200,STEP_CM=10,AHEAD=30,SPOTS=[30,40,50,60,72,84,96];
+  const REACH=200,STEP_CM=10,AHEAD=42,SPOTS=[40,50,60,72,84,96];
   const way=new Float64Array((REACH/STEP_CM+2)*3);
   let wayN=0,stuck=null,stride=1,waited=0,lastX=NaN,lastY=NaN,velX=0,velY=0,idle=0;
   const addWay=(x,y,d)=>{way[wayN*3]=x;way[wayN*3+1]=y;way[wayN*3+2]=d;wayN++;};
@@ -441,6 +441,7 @@ export function makeDogBrain(model, items, options={}) {
       if(next<=REACH&&done>0)addWay(x,y,done);
     }else if(idle<.15&&(velX||velY))   // steered by hand: straight on for a second
       for(let d=0;d<=120;d+=STEP_CM)addWay(owner.x+velX*d,owner.y+velY*d,d);
+    if(!wayN){addWay(owner.x,owner.y,0);stepX=Math.sin(owner.yaw||0);stepY=-Math.cos(owner.yaw||0);}
   }
   function firstStep(){
     const i=wayN>2?2:wayN-1,dx=way[i*3]-way[0],dy=way[i*3+1]-way[1],l=Math.hypot(dx,dy)||1;
@@ -530,7 +531,7 @@ export function makeDogBrain(model, items, options={}) {
         }
         return false;
       }
-      if(!walking&&!closingOn(a.item.x,a.item.y,a.item.angle||0))return false;
+      if(!walking&&atFeet(a.item.x,a.item.y,a.item.angle||0)<=-5&&!closingOn(a.item.x,a.item.y,a.item.angle||0))return false;
       if(a.clock<a.spotAt)return false;
       const spot=asideSpot(a);
       if(!spot){a.spotAt=a.clock+.3;return false;}
