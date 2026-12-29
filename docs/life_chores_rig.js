@@ -424,8 +424,21 @@ export function houseChores(T, k) {
   const elbow=v(), wrist=v(), foldFrom=v(), foldDest=v(), carryHand=v();
   const armX=v(),armY=v(),armZ=v(),basis=new T.Matrix4();
   const fromQ=new T.Quaternion(),toQ=new T.Quaternion(),boardQ=new T.Quaternion(),boardEuler=new T.Euler();
-  const flatQ=new T.Quaternion(), flatTurn=new T.Quaternion().setFromAxisAngle(v(1,0,0),Math.PI);
+  const flatQ=new T.Quaternion();
   const faceOffset=v(), rightQ=new T.Quaternion(), leftQ=new T.Quaternion();
+  const palmAt=v(),foreAxis=v(),handAxis=v(),axisTurn=new T.Quaternion(),worldTurn=new T.Quaternion();
+  function limitWrist(side) {
+    const s=arms.sides[side],knuckle=s.fingers?.[1]?.[0] ?? s.middle;
+    if(!knuckle)return;
+    s.palm.getWorldPosition(palmAt);
+    s.fore.getWorldPosition(foreAxis).subVectors(palmAt,foreAxis).normalize();
+    knuckle.getWorldPosition(handAxis).sub(palmAt).normalize();
+    const angle=handAxis.angleTo(foreAxis),limit=30*Math.PI/180;
+    if(angle<=limit)return;
+    axisTurn.setFromUnitVectors(handAxis,foreAxis);
+    worldTurn.identity().slerp(axisTurn,(angle-limit)/angle);
+    arms.turn(s.palm,worldTurn);
+  }
   function onArm(mesh,order,fold) {
     root.worldToLocal(arms.sides.L.fore.getWorldPosition(elbow));
     palm('L',wrist);
@@ -474,10 +487,12 @@ export function houseChores(T, k) {
     hookHands(yaw,raised);
     if (right > 0) {
       k.reach('R', goal, hookR, right, SOFT);
+      limitWrist('R');
       arms.grip('R', 0.55 * right * (1 - 0.8 * open));
     }
     if (left > 0) {
       k.reach('L', spot3, first?hookL:k.wrapL, left, SOFT);
+      limitWrist('L');
       arms.grip('L', 0.45 * left);
     }
     root.updateWorldMatrix(true, true);
@@ -560,8 +575,8 @@ export function houseChores(T, k) {
     const wx=Math.cos(boardYaw),wz=-Math.sin(boardYaw);
     const zx=Math.sin(boardYaw),zz=Math.cos(boardYaw);
     boardQ.setFromEuler(boardEuler.set(-Math.PI/2,boardYaw,0,'YXZ'));
-    flatQ.copy(boardQ).multiply(flatTurn);
-    const land=ramp(t,0,0.55), transfer=ramp(u,k3===0?0.55:0.85,1.2);
+    flatQ.copy(boardQ);
+    const land=ramp(t,0,0.55), transfer=ramp(u,k3===0?0.55:1.05,1.2);
     const half=ramp(u,1.2,2.2),narrow=ramp(u,2.3,3),place=ramp(u,2.85,3.2),release=ramp(u,3.2,3.98);
     bend(112,weight*land);
     for(let p=0;p<3;p++){
@@ -622,14 +637,15 @@ export function houseChores(T, k) {
     if(t<0.65)spot3.lerp(local(carryHand,-7,24,104),1-ramp(t,0.05,.65));
     // Move from the finished piece to the next one while both remain
     // supported by the board. Keep the hands on a continuous path.
-    if(k3>0&&u<.85){
+    if(k3>0&&u<1.05){
       const prev=GARMENTS[k3-1],w=prev.width*.5,z=-prev.length*.25;
-      const travel=ramp(u,0,.85),y=to.y+3*(k3-1);
-      foldFrom.set(to.x-w*wx+z*zx-4+shiftX,y,to.z-w*wz+z*zz+9+shiftZ);
+      const travel=ramp(u,0,1.05),y=to.y+3*(k3-1),arcHeight=9.6/Math.PI;
+      foldFrom.set(to.x-w*wx+z*zx-4+shiftX,y+2*arcHeight,to.z-w*wz+z*zz+9+shiftZ);
       goal.lerpVectors(foldFrom,goal,travel);
+      foldFrom.y=y+arcHeight;
       spot3.lerpVectors(foldFrom,spot3,travel);
     }
-    flatQ.copy(boardQ).multiply(flatTurn);
+    flatQ.copy(boardQ);
     const leftHand=weight*(1-(k3===2?release:0)),right=leftHand*land;
     // Put the palm faces on the upper face of the panel. The wrist is
     // behind the contact point along the hand, including as the hem turns.
@@ -638,8 +654,8 @@ export function houseChores(T, k) {
     leftQ.copy(k.wrapL).slerp(flatQ,flatten);
     goal.sub(faceOffset.set(0,5,-2.2).applyQuaternion(rightQ).multiplyScalar(flatten));
     spot3.sub(faceOffset.set(0,5,-2.2).applyQuaternion(leftQ).multiplyScalar(flatten));
-    if(right>0){k.reach('R',goal,rightQ,right,SOFT);arms.grip('R',.4*right*(1-flatten)+.04*right*flatten);}
-    if(leftHand>0){k.reach('L',spot3,leftQ,leftHand,SOFT);arms.grip('L',.45*leftHand*(1-flatten)+.04*leftHand*flatten);}
+    if(right>0){k.reach('R',goal,rightQ,right,SOFT);limitWrist('R');arms.grip('R',.4*right*(1-flatten)+.04*right*flatten);}
+    if(leftHand>0){k.reach('L',spot3,leftQ,leftHand,SOFT);limitWrist('L');arms.grip('L',.45*leftHand*(1-flatten)+.04*leftHand*flatten);}
     look(mid,leftHand);
   }
   // ---- the bedding ----

@@ -44,3 +44,38 @@ test('hands travel between the folded pieces at a natural speed', { skip }, asyn
     if (hz === 60) assert.ok(step <= 4, step.toFixed(2) + ' cm in one frame');
   }
 });
+
+test('take-in wrists and palms follow the forearms and panels', { skip }, async (t) => {
+  const { avatar, bone, THREE: T } = await load();
+  const pose = houseStation('takein', model.furniture, nav, { x: 700, y: 300 });
+  const v = () => new T.Vector3(), a = v(), b = v(), c = v(), q = new T.Quaternion();
+  const hands = ['l', 'r'].map(s => [bone('lowerarm' + s), bone('palm' + s), bone('fseg-' + s + '-1-a')]);
+  let wrist = 0, palm = 0, speed = 0;
+  for (let leg = 0; leg < pose.stops.length; leg++) {
+    const stop = pose.stops[leg], last = [null, null], duration = leg === 3 ? 12 : 4;
+    for (let f = 0; f < duration * 60; f++) {
+      const time = f / 60;
+      avatar.update({ visible: true, dt: 1/60, x: stop.end.x, z: stop.end.y, yaw: stop.yaw,
+        time, life: { ...pose, leg, t: stop.at + time, weight: 1, choreography: true, origin: { x: 0, y: 0 } } });
+      if (!f) { await import('./life_chores_rig.js'); await new Promise(done => setTimeout(done, 100)); }
+      avatar.root.updateMatrixWorld(true);
+      for (let h = 0; h < 2; h++) {
+        const [fore, hand, knuckle] = hands[h];
+        hand.getWorldPosition(a);
+        fore.getWorldPosition(b).subVectors(a, b).normalize();
+        knuckle.getWorldPosition(c).sub(a).normalize();
+        if (time > .1 && time < duration - .1) wrist = Math.max(wrist, b.angleTo(c) * 180 / Math.PI);
+        if (leg === 3 && time > 1 && time % 4 < 3.1) {
+          hand.getWorldQuaternion(q);
+          palm = Math.max(palm, c.set(0, 0, -1).applyQuaternion(q).angleTo(b.set(0, -1, 0)) * 180 / Math.PI);
+        }
+        if (last[h] && time > .1) speed = Math.max(speed, a.distanceTo(last[h]) * 60);
+        (last[h] ??= v()).copy(a);
+      }
+    }
+  }
+  t.diagnostic('wrist ' + wrist.toFixed(2) + '°, palm ' + palm.toFixed(2) + '°, speed ' + speed.toFixed(2) + ' cm/s');
+  assert.ok(wrist <= 35, 'wrist ' + wrist);
+  assert.ok(palm <= 40, 'palm ' + palm);
+  assert.ok(speed <= 250, 'speed ' + speed);
+});
