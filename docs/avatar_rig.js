@@ -554,7 +554,8 @@ export function createArmReach({ THREE, root, parts }) {
           mPole.copy(mGoalElbow).sub(mShoulder);
           mPole.addScaledVector(mDir,-mPole.dot(mDir)).normalize();
           const angle=old.hand.angleTo(mHand);
-          mHand.copy(old.hand).slerp(mTurn.copy(mHand),angle?Math.min(1,10*dt/angle):1);
+          mTurn.copy(mHand);
+          mHand.copy(old.hand).slerp(mTurn,angle?Math.min(1,10*dt/angle):1);
           reachTo(mTarget,i?'R':'L',motionReach);
           continue;
         }
