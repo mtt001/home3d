@@ -287,7 +287,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       if(!bad&&!tired||since<hold-.5&&!(now.urgent&&!on)){if(next)restart();return on;}
       if(next<CANDIDATES){
         foresee();
-        for(let left=now.urgent&&!on?CALLED:MANY;left>0&&next<CANDIDATES;)if(tryOne(next++))left--;
+        for(let left=now.urgent&&(!on||bad)?CALLED:MANY;left>0&&next<CANDIDATES;)if(tryOne(next++))left--;
         today();
         return on;
       }
@@ -302,7 +302,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       }
       let best=finalists[0];
       for(const f of finalists)if(f.cost<best.cost)best=f;
-      const due=now.settled!==false&&(tired||bad>=(goal.on?2.5:BAD)&&since>=hold||now.urgent&&!on&&this.current>GOOD);
+      const due=now.settled!==false&&(tired||bad>=(goal.on&&!now.urgent?2.5:BAD)&&since>=hold||now.urgent&&!on&&this.current>GOOD);
       const had=on?this.current+lasting(shot.eye,shot.aim):this.current;
       if(due&&best.cost<had-(tired?MORE:GAIN)&&best.cost<(now.atMost??Infinity)){
         copy(shot.eye,best);foresee();copy(shot.aim,frame(best,aim));today();

@@ -224,3 +224,16 @@ test('the petting view is planned round the dog he pets, not round where he stil
   const x=view.shot.eye.x-now.head.x,z=view.shot.eye.z-now.head.z,front=-z/Math.hypot(x,z);
   assert.ok(front>-.2&&front<.6,`from the side, not over her back or his: ${front.toFixed(2)}`);
 });
+// Film 12/29: 莎拉 walked round behind him just after the cut and stayed unseen for three seconds.
+test('called: a dog that goes out of sight right after the cut is seen again in under two seconds, by one more cut',()=>{
+  let from=null;
+  const view=createFamilyView({clear:()=>1,inside:()=>true,boxes:()=>[],
+    ownerBlocks:(e,p)=>!!from&&p.x===90&&Math.hypot(e.x-from.x,e.z-from.z)<150});
+  const now={...scene([{x:0,y:36,z:60,pet:true},{x:90,y:36,z:-20}]),urgent:true,low:true,hold:2};
+  run(view,now,2.1);assert.ok(view.on);
+  from={x:view.shot.eye.x,z:view.shot.eye.z};
+  let seen=0,cuts=0;
+  for(let i=1;i<=240;i++){view.tick(1/30,now,{allowed:true,moving:false});cuts+=view.cut;
+    if(!seen&&Math.hypot(view.shot.eye.x-from.x,view.shot.eye.z-from.z)>=150)seen=i/30;}
+  assert.ok(seen>0&&seen<2,`${seen} s`);assert.ok(cuts<=1,`${cuts} cuts`);
+});
