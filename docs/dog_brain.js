@@ -361,7 +361,7 @@ export function makeDogBrain(model, items, options={}) {
       let near=Infinity;
       // The leader moves on while the follower covers the same stretch.
       for(const k of [14,30]){
-        const p=ahead(a,k),q=ahead(lead,k*Math.min(1,(lead.speed||0)*(lead.stride??1)/Math.max(a.speed,60)));
+        const p=ahead(a,k),q=ahead(lead,k*Math.min(1,(lead.speed||0)*(lead.stride??1)*(lead.turnEase??1)/Math.max(a.speed,60)));
         near=Math.min(near,bodyGap(p,p.h,q,q.h));
       }
       if(near<here-.5)want=clamp((near-SOLID)/18,0,1);
@@ -591,19 +591,41 @@ export function makeDogBrain(model, items, options={}) {
     else if(want<1&&(waited+=(1-want)*dt)>.9)want=1;
     stride=clamp(want,stride-dt*8,stride+dt*5);
   }
+  // One small step away from the other dog, without turning.
+  function sidestep(a,dt){
+    const b=agents.find(b=>b!==a&&b.item.visible!==false);
+    const h=a.item.angle||0,gap=b?bodyGap(a.item,h,b.item,b.item.angle||0):Infinity;
+    if(gap>=(a.play?34:28))return false;
+    const away=Math.atan2(a.item.y-b.item.y,a.item.x-b.item.x);
+    // Between the chairs a dog may stand on a cell of the grid that counts as taken: then only the furniture itself is in the way.
+    const tight=!clearFloor(a.item.x,a.item.y),ok=p=>tight?!nav.active.some(f=>pointInItem(p.x,p.y,f,2)):clearFloor(p.x,p.y);
+    for(const turn of [0,.7,-.7,1.3,-1.3]){
+      const k=20*dt,p={x:a.item.x+k*Math.cos(away+turn),y:a.item.y+k*Math.sin(away+turn)};
+      if(ok(p)&&bodyGap(p,h,b.item,b.item.angle||0)>gap){a.item.x=p.x;a.item.y=p.y;return true;}
+    }
+    return false;
+  }
   // Returns the share of its stride the dog may take now.
   function giveWay(a,dt){
+    if(!(a.clock-a.wayAt<.3)||Math.abs(a.item.x-a.stillX)+Math.abs(a.item.y-a.stillY)>30){a.stillX=a.item.x;a.stillY=a.item.y;a.stillAt=a.clock;}
+    a.wayAt=a.clock;
     const lead=a.play?.behind&&a.pathIndex<a.path.length&&agents.find(b=>b!==a&&b.item.id===a.play.behind);
     if(lead)return trail(a,lead,dt);
     a.ease=undefined;
     // Going in beside a dog already at its bowl: the two lanes are 39 cm apart, so there is nothing to wait for.
     if(a.goal?.entry&&a.pathIndex<a.path.length&&atGate(a.path[a.path.length-1])&&Math.hypot(a.item.x-a.goal.entry.x,a.item.y-a.goal.entry.y)<46&&
        agents.some(b=>b!==a&&atGate(b.item))){a.blocked=0;return 1;}
-    // Two dogs landed in one another can hold each other for ever: after three
-    // seconds on the same spot a walking dog pushes through for two.
-    if(!(a.clock-a.wayAt<.3)||Math.abs(a.item.x-a.stillX)+Math.abs(a.item.y-a.stillY)>30){a.stillX=a.item.x;a.stillY=a.item.y;a.stillAt=a.clock;}
-    a.wayAt=a.clock;
-    if(!a.play?.trip&&a.play&&a.clock-a.stillAt>3&&agents.some(b=>b!==a&&bodyGap(a.item,a.item.angle||0,b.item,b.item.angle||0)<12)){if(a.clock-a.stillAt>5)a.stillAt=a.clock;a.blocked=0;return 1;}
+    // Two dogs in or beside one another can hold each other for ever (the ball
+    // never came back): after a while on the same spot a dog with an errand
+    // pushes through for two seconds.
+    const mate=agents.find(b=>b!==a),held=a.clock-a.stillAt;
+    // With the ball in her mouth she first looks for a way round a dog that only sits there.
+    if(a.play?.waitForLane&&mate&&a.goal&&held>.8&&mate.pathIndex>=mate.path.length&&a.clock>(a.detourAt||0)){a.detourAt=a.clock+1.5;detour(a,mate);}
+    if(a.play&&mate&&held>(a.play.trip?12:a.play.waitForLane&&!mate.play?.watchFetch?6.5:1)&&
+      bodyGap(a.item,a.item.angle||0,mate.item,mate.item.angle||0)<SOLID+SLOW_BAND){
+      if(!a.play.trip&&held>(a.play.waitForLane&&!mate.play?.watchFetch?8.5:3))a.stillAt=a.clock;
+      a.blocked=0;return 1;
+    }
     // Once it has decided to squeeze past, it goes all the way through.
     if(a.clock<a.squeezeUntil){a.blocked=0;return 1;}
     const solid=keep(a);
@@ -1687,6 +1709,10 @@ export function makeDogBrain(model, items, options={}) {
         // Pivot before a sharp reversal (especially after picking up the ball).
         const next=a.path[a.pathIndex];
         if(next?.back)a.speed=Math.min(a.speed,26);
+        // Two dogs side by side have no room to turn, and waited for each other for ever:
+        // after two seconds one takes a small step away. Brushing past is the last resort.
+        const stuck=a.clock-(a.stillAt??a.clock),clearance=stuck>12?0:24;
+        const shuffle=(a.play?a.play.trip:!a.chase)&&stuck>2&&sidestep(a,dt);
         if(a.play&&!next?.back&&Math.hypot(next.x-a.item.x,next.y-a.item.y)>1){
           const angle=wrap(Math.atan2(next.y-a.item.y,next.x-a.item.x)-(a.item.angle||0));
           if(Math.abs(angle)>.82){
@@ -1695,7 +1721,7 @@ export function makeDogBrain(model, items, options={}) {
               if(b===a||b.visit)return true;
               const q=poses[b.index],j=q.heading??b.item.angle??0;
               const before=bodyGap(a.item,h,q,j),after=bodyGap(a.item,h+t,q,j);
-              return after>=24||after>=before;
+              return after>=clearance||after>=before;
             });
             if(safe(turn)){a.item.angle=wrap(h+turn);a.speed=0;}
             // If turning would sweep the other dog, step away first.
@@ -1705,11 +1731,18 @@ export function makeDogBrain(model, items, options={}) {
           const distance=Math.hypot(next.x-a.item.x,next.y-a.item.y);
           a.speed=Math.min(a.speed,Math.max(23,distance*4));
         }
-        const stride=giveWay(a,dt);
+        const stride=shuffle?0:giveWay(a,dt);
         a.stride=stride;if(!stride)a.speed=0;
-        let remaining = a.speed * stride * dt;
+        // Not yet facing the way it goes: short slow steps and a quicker turn, never a sideways slide.
+        const off=next.back?0:Math.abs(wrap(Math.atan2(next.y-a.item.y,next.x-a.item.x)-(a.item.angle||0)));
+        // Out of the other dog's way comes first.
+        const close=agents.some(b=>b!==a&&b.item.visible!==false&&dist2(a.item,b.item)<(a.play||a.chase?28:80)**2);
+        const old=a.turnEase??1,ease=close||a.play?.trip?1:Math.hypot(next.x-a.item.x,next.y-a.item.y)<2?old:clamp(1-(off-.42)/.7,.15,1);
+        a.turnEase=old+(ease-old)*(1-Math.exp(-dt*(ease<old?25:20)));
+        const rate=a.play?.trip?3:Math.min(a.life?4.3:9,(a.state==='chase'?4:3)+(a.play?3.5:2.5)*(1-a.turnEase));
+        let remaining = a.speed * stride * a.turnEase * dt;
         // Crossing two cells during one tick still gets one steering budget.
-        let steering=a.life?3*dt:Infinity;
+        let steering=a.life?rate*dt:Infinity;
         while (remaining > 0 && a.pathIndex < a.path.length) {
           const p = a.path[a.pathIndex], d = Math.hypot(p.x - a.item.x, p.y - a.item.y);
           const step = Math.min(d, remaining);
@@ -1720,9 +1753,9 @@ export function makeDogBrain(model, items, options={}) {
               const q=poses[b.index],h=a.item.angle||0,j=q.heading??b.item.angle??0;
               if(q.sofa&&q.elevation>15)return false;
               const turn=wrap(Math.atan2(p.y-a.item.y,p.x-a.item.x)-h);
-              const heading=h+clamp(turn*(expressive?1-Math.exp(-dt*14):1),-3*dt,3*dt);
+              const heading=h+clamp(turn*(expressive?1-Math.exp(-dt*14):1),-rate*dt,rate*dt);
               const before=bodyGap(a.item,h,q,j),after=bodyGap(next,heading,q,j);
-              return after<24&&after<before-.001;
+              return after<clearance&&after<before-.001;
             });
             if(hit){
               a.speed=0;a.stride=0;a.tripBlocked=(a.tripBlocked||0)+dt;
@@ -1736,7 +1769,7 @@ export function makeDogBrain(model, items, options={}) {
           if (d > 0) {
             const heading = Math.atan2(p.y - a.item.y, p.x - a.item.x);
             const turn = wrap(heading - (a.item.angle || 0));
-            const limit=Math.min(steering,(a.state==='chase'?4:3)*dt);
+            const limit=Math.min(steering,rate*dt);
             const delta=clamp(expressive?turn*(1-Math.exp(-dt*14)):turn,-limit,limit);
             steering-=Math.abs(delta);
             if(!p?.back)a.item.angle=wrap((a.item.angle||0)+delta);
@@ -1745,7 +1778,7 @@ export function makeDogBrain(model, items, options={}) {
           remaining -= step;
           if (d <= step + 0.01) a.pathIndex++;
         }
-        a.phase = (a.phase + dt * a.speed * stride * 0.18) % TAU;
+        a.phase = (a.phase + dt * a.speed * stride * a.turnEase * 0.18) % TAU;
         if (a.pathIndex >= a.path.length) {
           if (a.goal?.face != null) a.item.angle = a.goal.face;
           if(a.play){a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;a.state='stand';a.until=Infinity;}
@@ -1765,7 +1798,7 @@ export function makeDogBrain(model, items, options={}) {
         if(a.waitDog.tv==='linger'&&t>=0&&t<2){pose.activity='scratch';pose.actionTime=t;}
       }
       pose.playArrived=!!a.play && a.pathIndex>=a.path.length;
-      pose.speed = a.pathIndex < a.path.length ? a.speed*(a.stride??1) : 0; if(a.path[a.pathIndex]?.back)pose.speed=Math.min(pose.speed,6); pose.state = a.blocked>.2&&a.pathIndex<a.path.length&&!a.speed?'stand':a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excitementOf(a, pose.speed); pose.standImmediate = false;
+      pose.speed = a.pathIndex < a.path.length ? a.speed*(a.stride??1)*(a.turnEase??1) : 0; if(a.path[a.pathIndex]?.back)pose.speed=Math.min(pose.speed,6); pose.state = a.blocked>.2&&a.pathIndex<a.path.length&&!a.speed?'stand':a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excitementOf(a, pose.speed); pose.standImmediate = false;
       family.pose(a,pose,dt);
       // The gate's bowls hang 15 cm up: the head stays at bowl height and nods into it, the feet stand.
       if(pose.state==='eat'&&!a.play?.watchFetch&&atGate(a.item))pose.mealBite={pitch:-.4+.07*Math.sin(a.clock*5+a.index*2),drop:2+Math.sin(a.clock*10+a.index*2)*.8};
