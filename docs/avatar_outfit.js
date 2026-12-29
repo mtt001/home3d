@@ -6,6 +6,7 @@ import { hairCards } from './face_strands.js';
 import { facePerformance } from './face_performance.js';
 import { makeApron } from './outfit_apron.js';
 import { finishGreenShirt,neckWidth } from './shirt_r1.js';
+import { throatPanel } from './shirt_neck.js';
 import { pocketProfile } from './shirt_r1_data.js';
 /** Recolor the GLB outfit and attach limb-following clothing and a stylized face. */
 const HEAD_FIT = 0.78, HEAD_LIFT = 0.16;
@@ -504,7 +505,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     if (home) {
       // Folded collar, pearl-button placket and ribbed waistband.
       collarLeaf();
-      patch([[-.034,.767,.32],[.034,.767,.32],[.034,-.83,.368],[-.034,-.83,.368]], 'placket', 0xb8ab92);
+      patch([[-.034,.704,.32],[.034,.704,.32],[.034,-.83,.368],[-.034,-.83,.368]], 'placket', 0xb8ab92);
       // Wildland travel shirt: two flapped chest pockets.
       const [inner,outer,low,high]=pocketProfile;
       const xi=inner*.42,xo=outer*.42, yl=-.86+1.73*low, yh=-.86+1.73*high;
@@ -1207,6 +1208,10 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
       neckSkin.vertexColors=true;
     }
     const neckMesh=add(head, neck, neckSkin, 'neck');
+    if(tailored){
+      const skin=neckSkin.clone();skin.vertexColors=false;
+      add(torso,throatPanel(THREE),skin,'throat');
+    }
     const originalEyes = material('Eyes'); if (originalEyes) originalEyes.visible = false;
     // Adult, still stylised face: a broad brow and cheekbones that narrow to a firm round jaw (photo 03).
     const FACE = { cy: .07, cz: .045, rx: .443, ry: .58, rz: .413 };

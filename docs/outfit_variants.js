@@ -260,7 +260,8 @@ export function makeWardrobe(root){
     const band=collars.reduce((a,b)=>b.vertexCount>a.vertexCount?b:a,collars[0]);
     for(const part of mesh.userData.parts){
       const name=part.name.slice('outfit-'.length);
-      if(name.startsWith('shoulder-cap-'))dye(part,look.top,.6);
+      if(name==='throat'&&kind!=='apron'&&kind!=='sleep')tuckAway(part);
+      else if(name.startsWith('shoulder-cap-'))dye(part,look.top,.6);
       else if(name.startsWith('continuous-sleeve-')){
         if(kind!=='apron')sleeve(part,kind);
         if(kind==='christmas'){

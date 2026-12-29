@@ -78,3 +78,17 @@ py=[v[1] for v in pockets]
 pocket=[min(px)/scale,max(px)/scale,(min(py)-lo)/(hi-lo),(max(py)-lo)/(hi-lo)]
 print('export const pocketProfile='+json.dumps([round(v,4) for v in pocket])+';')
 print('export const normalRG='+json.dumps(base64.b64encode(pixels).decode())+';')
+# The neckline strip has matching columns at the upper fold and turned edge.
+# Normalise each meridian by lateral span and fall, independent of rig units.
+leaf = pose['details'][5]['pos']
+fold, edge = leaf[:33], leaf[-65:-32]
+def section(points):
+    x0 = points[-1][0]
+    half = max(abs(q[0]-x0) for q in points)
+    z0 = points[15][2]
+    depth = points[0][2]-z0
+    drop = points[-1][1]-points[0][1]
+    return [[round((points[i][0]-x0)/half, 4), round((points[i][1]-points[0][1])/drop, 4),
+             round((points[i][2]-z0)/depth, 4)] for i in [0,1,3,6,10,15,18,22,26,29,32]]
+print('export const foldProfile='+json.dumps(section(fold))+';')
+print('export const leafProfile='+json.dumps(section(edge))+';')
