@@ -527,7 +527,8 @@ function mobility(o,move,t){
     for(let i=0;i<2;i++){
       // Rest the hands on the separate thighs as weight settles sideways.
       hand(i,o.shift+SIDE[i]*24,sh.f+4,sh.u-30+breath,sm(edge/1.9));
-      o.hands[i].thigh=sm(edge/1.9);o.hands[i].thighLift=0;o.hands[i].thighSide=.9;
+      o.hands[i].thigh=sm(edge/1.9);
+      o.hands[i].thighLift=12*o.hands[i].thigh;o.hands[i].thighSide=.9;
     }
   }else if(move.id==='hipFront'){
     // Stay upright while the front leg takes the weight. Roll the rear
@@ -661,7 +662,7 @@ function warmPose(o,move,t) {
     }else if(dig){
       const reach=i!==side;
       h.s+=o.shift;
-      h.f=mix(h.f,sh.f+(reach?49:13),drive);
+      h.f=mix(h.f,sh.f+(reach?46:14),drive);
       h.u=mix(h.u,sh.u-(reach?8:24),drive);
     }else{
       const arm=-limb*(.39-.19*ease)*Math.sin(Math.PI*beat-.16);
@@ -903,7 +904,19 @@ function transferPose(out, a, b, t) {
 // Plan once when a new move is selected. The toe is the contact point
 // for a raised heel. The ankle itself must move as that heel settles.
 const stanceToe = f => f.f + toeReach(f.toe);
+// Smoothstep reaches 1.5 times the average speed. Raised arms also
+// travel around the shoulder, so reserve time for the lateral arc.
+function handSeconds(from, to, seconds) {
+  for (let i=0;i<2;i++) {
+    const a=from.hands[i], b=to.hands[i];
+    const arc=sm((a.u-from.pu-DIMS.torso-12)/30) && b.u<to.pu+DIMS.torso;
+    const distance=Math.hypot(a.s-b.s,a.f-b.f,a.u-b.u);
+    seconds=Math.max(seconds,1.5*(distance+(arc?65:0))/210);
+  }
+  return seconds;
+}
 function changeStance(from, to, seconds) {
+  const handTime=handSeconds(from,to,seconds);
   const steps = from.feet.map((foot, i) => {
     const goal = to.feet[i];
     const floor = footU(foot.toe);
@@ -918,8 +931,8 @@ function changeStance(from, to, seconds) {
   if (steps[1].lifted > steps[0].lifted + .08 ||
       steps[0].lifted <= .08 && steps[1].travel > steps[0].travel) steps.reverse();
   const total = steps[0].span + steps[1].span;
-  if (!total && !from.feet.some(f => f.toe > .01)) return null;
-  const duration = Math.max(seconds, total + .13);
+  if (!total && !from.feet.some(f => f.toe > .01) && handTime===seconds) return null;
+  const duration = Math.max(handTime, total + .13);
   function sample(out, time) {
     const t = clamp(time / duration, 0, 1);
     if (!t) return copyPose(out, from);
@@ -1011,6 +1024,7 @@ function releaseStretch(cursor, floor, from, move, ready, seconds) {
 // An airborne jumping jack cannot turn directly into a step. Play out
 // the same parabola and knee catch, also if another tap arrives in flight.
 function prepareSwitch(floor, from, move, ready, seconds, at) {
+  if (move?.id === 'bdjSky') seconds = Math.max(seconds, 1.25);
   if (from.hop <= 0) return floor.begin(from, move, ready, seconds);
   const end = at < .5 ? .5 : 1;
   const land = jacks(makePose(), end % 1);
@@ -1024,6 +1038,13 @@ function prepareSwitch(floor, from, move, ready, seconds, at) {
       if (t < flight) {
         clock = at + t;
         jacks(out, clock % 1);
+        if (move?.id === 'bdjSky') {
+          const blend=sm(t/flight);
+          for (let i=0;i<2;i++) {
+            const h=out.hands[i], a=from.hands[i];
+            h.s=mix(a.s,h.s,blend); h.f=mix(a.f,h.f,blend); h.u=mix(a.u,h.u,blend);
+          }
+        }
         return '先落地，屈膝緩衝';
       }
       if (after) return after.poseAt(out, t - flight, target);
@@ -1100,7 +1121,12 @@ function releaseYoga(cursor, floor, from, move, ready, seconds) {
     cursor.run={...exit, from:copyPose(makePose(),from), at:0};
   }
   const way=cursor.run, done=way.at, left=way.duration-done;
-  const centre=standPose(), after=move?floor?.begin(centre,move,ready,seconds):null;
+  const centre=standPose();
+  // Begin the next hand passage at the palms reached on the way off the floor.
+  const end=makePose();
+  movePose(end,cursor.move,way.time?way.time(way.duration):way.keys[way.keys.length-1][1]);
+  for(let i=0;i<centre.hands.length;i++) Object.assign(centre.hands[i],end.hands[i]);
+  const after=move?floor?.begin(centre,move,ready,seconds):null;
   const a=makePose(), b=makePose();
   const poseOnWay=(out,at)=>{
     if(way.time) { cursor.time=way.time(at); return movePose(out,cursor.move,cursor.time); }
