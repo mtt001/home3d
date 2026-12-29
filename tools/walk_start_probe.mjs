@@ -1,4 +1,3 @@
-const hz=Number(process.argv[2]||30);
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {createNav} from '../docs/fpv_nav.js';
@@ -20,7 +19,7 @@ export const cases=[
  ['start-stop-150',near(640,330),near(790,330),Math.PI/2],
  ['watch-tv-from-kitchen',{x:280,y:600},station('tv',model.furniture,nav,{x:280,y:600}).end,0]
 ];
-export async function run(){
+export async function run(hz=30){
  const {avatar,feet,THREE:T,bone}=await load();
  const mesh=avatar.root.getObjectByName('outfit-baked');
  const soles=feet.map((foot,i)=>{
@@ -105,7 +104,7 @@ export async function run(){
    const hipYaw=Math.atan2(r.z-l.z,r.x-l.x);
    bone('head').getWorldQuaternion(qHead);
    headDir.set(0,0,1).applyQuaternion(qHead);
-   motionFrames.push([frame,hip.y,hipYaw,chestYaw,Math.atan2(headDir.x,-headDir.z),p.x,p.y,hip.x,hip.z]);
+   motionFrames.push([frame,hip.y,hipYaw,chestYaw,Math.atan2(headDir.x,-headDir.z),p.x,p.y,hip.x,hip.z,Number(prevSupport[0])+2*Number(prevSupport[1])]);
    if(!nav.free(p.x,p.y))collision++;
    peak=Math.max(peak,velocity);
    if(velocity>1&&prevSpeed>100)minMoving=Math.min(minMoving,velocity);
@@ -120,7 +119,8 @@ export async function run(){
  return results;
 }
 if(process.argv[1]?.endsWith('walk_start_probe.mjs')){
- const results=await run();
+ const hz=Number(process.argv[2])||30;
+ const results=await run(hz);
  console.log(JSON.stringify(results,null,2));
  if(process.argv.includes('--verify'))for(const r of results){
   assert.ok(r.complete,r.name+' incomplete');
