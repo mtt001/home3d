@@ -2007,6 +2007,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const sides=['left','right'],ankleRest={left:new THREE.Vector3(),right:new THREE.Vector3()};
   const corrected={left:null,right:null};
   const seatFeet=sides.map(()=>({p:new THREE.Vector3(),q:new THREE.Quaternion(),local:new THREE.Quaternion(),toP:new THREE.Vector3(),toQ:new THREE.Quaternion()}));
+  const riseFeet=sides.map(()=>({toP:new THREE.Vector3(),toQ:new THREE.Quaternion()}));
+  let riseReady=false, riseHeld=false;
   let seatFeetReady=false,seatFeetContinuing=false,seatFeetRestore=false;
   const footGoal=new THREE.Vector3(),footQ=new THREE.Quaternion(),footParent=new THREE.Quaternion();
   const seatRoot=new THREE.Vector3();
@@ -3272,6 +3274,20 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         }
       }
     }
+    // Carry the actual seated shoe positions into the rise. The TV posture
+    // can leave the feet staggered when its pose is released.
+    if (seated && gait && life?.remoteReturn!=null && riseReady) riseHeld=true;
+    if (seated && gait && !riseHeld) {
+      root.updateMatrixWorld(true);
+      for (let i=0;i<2;i++) {
+        const f=footBone(i?'right':'left');
+        f?.getWorldPosition(riseFeet[i].toP); f?.getWorldQuaternion(riseFeet[i].toQ);
+      }
+      riseReady=true;
+    } else if (riseReady && (riseHeld && seated || sitT>0) && !walking && !crouched && !play && !exercise) {
+      gait?.reachLockedFeet(smoothDt,true,riseFeet);
+      root.updateMatrixWorld(true);
+    } else { riseReady=false; riseHeld=false; }
     const routeHead=focusBones?.head,parts=gait?.parts;
     const looking=floorSupport&&walking&&!lookAt;
     if((looking||Number.isFinite(lastHead))&&routeHead?.parent&&parts?.torso&&parts.armL&&parts.armR&&
