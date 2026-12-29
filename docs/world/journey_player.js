@@ -899,7 +899,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     // 玄關 leash clip / unclip: crouch and put each hand on its dog's harness buckle (瑪吉 left, 莎拉 right).
     // The avatar is posed at floor 0 and lifted to y afterwards, so the buckles are given relative to y.
     const clipT=['leash-attach','leash-release'].includes(s.type)?s.t:-1;
-    const clipW=clipT<0?0:leashClipWeight(s.type,clipT);
+    const clipW=clipT<0?0:leashClipWeight(s.type,clipT,journey.segments[s.segment].duration<2.1);
     let play=clipW>0?{bend:clipW,reaches:tips.map((tip,i)=>tip&&{side:i?'R':'L',weight:clipW,style:'clip',
       target:new T.Vector3(tip.x,tip.y-y,tip.z)}).filter(Boolean)}:undefined;
     // Face the two dogs while clipping (their buckles are in front of the owner, not behind).
@@ -982,7 +982,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(y===0&&leaveActs)leaveActs.props(journey.segments,s,held);
     else leaveActs?.hide();
     // The ropes' frame is filled in place. His yaw says which side each dog is on; at the clips the hands are fixed.
-    rope.hands=held;rope.tips=tips;rope.dt=dt;rope.yaw=-avatar.root.rotation.y;rope.clipping=clipW>0;
+    rope.hands=held;rope.tips=tips;rope.dt=dt;rope.yaw=-avatar.root.rotation.y;rope.clipping=clipW>0||atHome;
     rope.body=outdoor?ropeBody:null;ropeBody.x=px;ropeBody.z=pz;
     rope.limbs=firstPerson?null:(limbs??=createLimbCapsules(T,avatar.root))();
     for(let i=0;i<rigs.length;i++){rope.amounts[i]=entryDogs[i].leash;rope.taut[i]=s.sniff?.dog===i||i===0&&pullAhead(s.sniffApproach,s.legDistance)>30;}

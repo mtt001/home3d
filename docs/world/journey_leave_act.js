@@ -100,11 +100,11 @@ export function createLeaveActs({T,scene,party,cx,cy}){
       for(const {mesh,side} of bundle??[]){
         let k=-1;                                   // -1 gone, 0 on the rail, 1 in his hand
         if(i<take)k=0;
-        else if(i===take)k=t<.6?0:1;
+        else if(i===take)k=smooth((t-.40)/.20);
         else if(i<clip||i===clip&&t<.3)k=1;
         else if(release>=0&&(i>release||i===release&&t>.75)){
           // The leads return to the rail before he reaches for the gear.
-          k=stow<0||i<stow?1:i===stow&&t<.72?1:0;
+          k=stow<0||i<stow?1:i===stow?1-smooth((t-.60)/.12):0;
         }
         mesh.visible=k>=0;
         if(k<0)continue;
