@@ -56,3 +56,22 @@ test('green shirt remains within budget and restores after other outfits',
   for(const look of ['home','jacket','apron','christmas','sport','sleep','day'])wardrobe.wear(look);
   assert.deepEqual(c.array,before);
 });
+
+test('returning to the green shirt restores its surface and lighting',
+  {skip},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {avatar}=await load();
+  const wardrobe=makeWardrobe(avatar.root);
+  const mesh=avatar.root.getObjectByName('outfit-baked');
+  assert.ok(wardrobe.wear('day'));
+  const attributes=['position','normal','color'];
+  const snapshot=()=>attributes.map(name=>mesh.geometry.attributes[name].array.slice());
+  const before=snapshot();
+  for(const kind of ['jacket','christmas','home','sport','sleep','apron']){
+    assert.ok(wardrobe.wear(kind));
+    wardrobe.workAtBlender(true);
+    wardrobe.workAtBlender(false);
+    assert.ok(wardrobe.wear('day'));
+    assert.deepEqual(snapshot(),before,kind);
+  }
+});
