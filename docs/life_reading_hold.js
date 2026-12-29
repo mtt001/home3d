@@ -32,7 +32,8 @@ export function readingHold(T, root, frame, isBook) {
     frame.quaternion.copy(rotation);
     frame.scale.setScalar(1);
     // Once his hands have come down it grows out of the left one, instead of popping up whole.
-    hold.grow = smooth(((pose.t ?? 0) - (isBook ? 1.1 : 1)) / .6);
+    // The tablet starts as they arrive, so that they do not wait there empty.
+    hold.grow = smooth(((pose.t ?? 0) - (isBook ? 1.1 : .6)) / .6);
     hold.carry = 1 - smooth(((pose.t ?? 0) - (isBook ? 1.7 : 1.6)) / 1.1);
     frame.visible = hold.grow > 0 && (pose.weight ?? 1) > 0;
     frame.updateWorldMatrix(true, false);
