@@ -704,6 +704,8 @@ function conditioning(o,id,p,side,edge){
     // shoulders, opposite to the raised knee. They fold in and out only
     // at the start and end of the set.
     const fade=sm(edge/.64);
+    // The jog's own loose fists and drawn-in elbows; hands left open at the belly looked odd.
+    o.run=fade;
     shoulderOf(o,sh);
     for(let i=0;i<2;i++){
       const h=o.hands[i],arc=(i===side?-.4:.55)*k;

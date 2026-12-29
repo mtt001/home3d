@@ -122,6 +122,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     const root = shoulder.clone().addScaledVector(inward, 0.4);
     const curve = new THREE.CatmullRomCurve3([root, shoulder, elbow, wrist]);
     const bodyRings = 27, cuffRings = 5, rings = bodyRings + cuffRings, sides = sleeveSides;
+    const wristBone = tailored && wristHinge(lower, palm, `sleeve-wrist-${side}`);
     const positions = [], indices = [], skinIndices = [], weights = [], shade = [];
     const smooth = (a, b, x) => {
       const u = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -218,6 +219,12 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           skinIndices.push(0, past ? 4 : 1, past ? 2 : 4, 3);
           if (past) weights.push(0, 1 - outOfElbow, outOfElbow * (1 - wristBlend), outOfElbow * wristBlend);
           else weights.push(0, 1 - intoElbow, intoElbow, 0);
+        } else if (wristBone && t > .84) {
+          // Forearm - wrist - hand. Bent back flat on the floor (push-up, plank) the forearm blended
+          // straight into the hand shut to a point; this ring pair rides a bone that turns half as far.
+          const into = smooth(.84, .955, t), past = smooth(-.35, .42, cuffT) * smooth(.955, 1, t);
+          skinIndices.push(0, 5, 2, 3);
+          weights.push(0, into * (1 - past), 1 - into, into * past);
         } else {
           skinIndices.push(0, 1, 2, 3);
           weights.push(1 - shoulderBlend, shoulderBlend * (1 - elbowBlend),
@@ -257,7 +264,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     sleeve.castShadow = sleeve.receiveShadow = true;
     torso.add(sleeve);
     sleeve.updateWorldMatrix(true, false);
-    sleeve.bind(new THREE.Skeleton([torso, upper, lower, palm, kneeBone(upper, lower, palm, `sleeve-elbow-${side}`, .07)]), sleeve.matrixWorld);
+    sleeve.bind(new THREE.Skeleton([torso, upper, lower, palm, kneeBone(upper, lower, palm, `sleeve-elbow-${side}`, .07), ...(wristBone ? [wristBone] : [])]), sleeve.matrixWorld);
     sleeve.frustumCulled = false;
     // Legacy cap covers the sleeve joint.
     const cap = !tailored && add(torso, new THREE.SphereGeometry(1, 10, 7), sleeveMaterial, `shoulder-cap-${side}`);
@@ -609,6 +616,27 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
     };
     update();
     upper.add(helper);
+    const carry = helper.updateMatrixWorld;
+    helper.updateMatrixWorld = function (force) { update(); carry.call(this, force); };
+    helper.updateWorldMatrix(true, false);
+    return helper;
+  }
+  // The same for the wrist: all of the hand's turn about the forearm, half of its bend.
+  function wristHinge(lower, palm, name) {
+    const helper = new THREE.Bone(); helper.name = name;
+    const undo = palm.quaternion.clone().invert(), axis = palm.position.clone().normalize();
+    const turn = new THREE.Quaternion(), twist = new THREE.Quaternion(), bend = new THREE.Quaternion();
+    const update = () => {
+      helper.position.copy(palm.position);
+      turn.copy(palm.quaternion).multiply(undo);
+      const about = turn.x * axis.x + turn.y * axis.y + turn.z * axis.z;
+      if (Math.hypot(about, turn.w) < 1e-6) twist.identity();
+      else twist.set(axis.x * about, axis.y * about, axis.z * about, turn.w).normalize();
+      bend.copy(twist).invert().premultiply(turn);
+      helper.quaternion.identity().slerp(bend, .5).multiply(twist);
+    };
+    update();
+    lower.add(helper);
     const carry = helper.updateMatrixWorld;
     helper.updateMatrixWorld = function (force) { update(); carry.call(this, force); };
     helper.updateWorldMatrix(true, false);
