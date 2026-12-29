@@ -241,10 +241,18 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       feet:{x:stand.x,y:stand.y,yaw:entry.yaw,k,key:entry.key}};
   }
   function stance(){
+    leftSeat();
     const now=entry&&entering();
     if(!now&&!drift.dx&&!drift.dy&&!sat)return null;
     return {dx:drift.dx+(now?.dx??0),dy:drift.dy+(now?.dy??0),feet:sat?.feet??now?.feet??null};
   }
+  // The moment he leaves a seat, whichever way: he rises where he sat, whoever asks first in that frame.
+  const leftSeat=()=>{
+    const on=seatedOn();
+    if(satOn&&!on&&sat&&!(current?.seat&&distance(satOn.seat,current.seat)<1)){rising=UP_FEET;away=true;drift={dx:sat.dx,dy:sat.dy};}
+    satOn=on;
+    return on;
+  };
   // The seat he is on, or has not yet left.
   const seatedOn=()=>current?.seat&&elapsed>0?current:current&&keep&&(stay||depart>RISE&&fade>0)&&last?.seat?last:
     !current&&depart>RISE&&fade>0?up:null;
@@ -404,7 +412,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     get stance(){return stance();},
     get holding(){return depart>0&&!!(current||up||last?.stow!=null||last?.fromBrew&&last.coffeeExit);},
     get sitting(){return seatedOn();},
-    get rising(){return rising>0;},
+    get rising(){leftSeat();return rising>0;},
+    get leaving(){leftSeat();return rising>0||away;},   // up, or still stepping away from the seat
     get facing(){return current&&!current.path?.length&&!depart?current.yaw:null;},
     get active(){return !!current;},
     get bound(){return current?.seat?current.end??current.seat:null;},   // where he is going to sit
@@ -421,15 +430,12 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     get tvIntent(){return current?.id==='tv'?current.seat:null;},
     get heading(){return current&&!(elapsed>0)?goal:null;},   // set out, not there yet
     tick(dt,available,walking){
-      const on=seatedOn();
-      if(satOn&&!on&&sat&&!(current?.seat&&distance(satOn.seat,current.seat)<1)){rising=UP_FEET;away=true;drift={dx:sat.dx,dy:sat.dy};}
-      else if(rising>0)rising=Math.max(0,rising-dt);
-      satOn=on;
-      if(!on&&!rising)sat=null;
+      if(rising>0)rising=Math.max(0,rising-dt);
+      depart=Math.max(0,depart-dt);
+      if(!leftSeat()&&!rising)sat=null;
       const left=rising?0:Math.hypot(drift.dx,drift.dy);
       if(!rising&&!left)away=false;
       if(left){const k=Math.max(0,1-(away?AWAY:DRIFT)*dt/left);drift={dx:drift.dx*k,dy:drift.dy*k};}
-      depart=Math.max(0,depart-dt);
       if(!current){
         // Between two things of his own he does not wait; left alone he starts after three minutes, sooner when he is seen standing there.
         // 'wait': the clock runs on, but he finishes his steps or a dog's invitation first.

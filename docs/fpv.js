@@ -1317,7 +1317,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     updateTVWalk();
     updateDogPicker(events.dogViewEnabled(),dogs);
     guide.update(point, dt);
-    if (!rising && !length && !route.length && autoSeat) {
+    if (!rising && !life.rising && !length && !route.length && autoSeat) {
       // He turns his back to the seat on his feet first; sitting down then only lowers him.
       const seat = events.avatarEnabled() && avatar.root.visible && seatPose(autoSeat, 0, 0, point), drawn = -avatar.root.rotation.y;
       const gap = seat ? Math.atan2(Math.sin(seat.yaw - drawn), Math.cos(seat.yaw - drawn)) : 0;
@@ -1911,7 +1911,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     stopOwner(){toldToStop=true;afterSet.cancel();if(workout.phase!=='off')stopWorkout();life.cancel();cancelMapNavigation();route=[];autoSeat=null;},
     // A job that needs him kneeling (dog_care.js): put down what he holds and get up, then say when he is free.
     releaseOwner(){if(workout.phase!=='off')stopWorkout();life.cancel(true);events.manual();cancelMapNavigation();route=[];autoSeat=null;},
-    get ownerSettling(){return !active?null:exercise.rising?'運動收操':life.holding?'收好手上的東西':life.pose?'起身':kneeling()?'起身':null;},
+    get ownerSettling(){return !active?null:exercise.rising?'運動收操':life.holding?'收好手上的東西':life.pose||life.leaving?'起身':kneeling()?'起身':null;},
     get menuZoom(){return orbit.total;},
     set menuZoom(value){orbit.state.scale=1;orbit.keep(value);},
     resetBeatVolume(){beat?.setVolume?.(45);},
