@@ -10,7 +10,7 @@ const profile=t=>{
 export function drapePoint(x,y,z) {
   const upper=smooth(.12,.48,y)*(1-smooth(.78,.92,y));
   const depth=1-.105*upper;
-  const shoulder=smooth(.24,.49,Math.abs(x))*smooth(.48,.72,y)*(1-smooth(.78,.91,y));
+  const shoulder=smooth(.24,.49,Math.abs(x))*smooth(.58,.74,y)*(1-smooth(.78,.91,y));
   const t=(y+.86)/1.73;
   const slope=Math.max(0,profile(t)-profile(Math.min(1,t+.08)));
   return [x,y-shoulder*(.018+.055*slope),.035+(z-.035)*depth];

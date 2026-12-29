@@ -1,3 +1,5 @@
+import {fitNeckline} from './shirt_neck.js';
+import {drape} from './shirt_drape.js';
 import {shirtProfile,neckProfile,normalRG} from './shirt_r1_data.js';
 
 const sample=(values,t)=>{
@@ -113,8 +115,10 @@ export function finishGreenShirt(THREE,geometry,parts,pack) {
   const shirt=parts.find(p=>p.name==='outfit-smooth-shirt-torso');
   if(!shirt)return;
   fitShirtOutline(THREE,geometry,shirt,pack);
+  drape(THREE,geometry,parts);
+  fitNeckline(THREE,geometry,parts);
   pinFront(THREE,geometry,parts,shirt);
-  const green=new THREE.Color(0x879575);
+  const green=new THREE.Color(0x81988f);
   const normal=new THREE.Vector3(),tangent=new THREE.Vector3(),up=new THREE.Vector3();
   for(const part of parts){
     const torso=part.name==='outfit-smooth-shirt-torso';
@@ -126,7 +130,8 @@ export function finishGreenShirt(THREE,geometry,parts,pack) {
     for(let i=part.vertexStart;i<end;i++){
       if(sleeve && Math.floor(((i-part.vertexStart)%part.vertexCount)/18)>19)continue;
       const tone=(c.getX(i)/base.r+c.getY(i)/base.g+c.getZ(i)/base.b)/3;
-      const lift=detail?1.06:1;
+      const flap=part.name==='outfit-pocket-flap';
+      const lift=flap?1.20:detail?1.06:1;
       c.setXYZ(i,green.r*tone*lift,green.g*tone*lift,green.b*tone*lift);
       if(!torso)continue;
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i);

@@ -10,8 +10,8 @@ test('upper cloth is flattened with a sloping shoulder',()=>{
 });
 
 test('sleeve narrowing preserves bare forearm and skin weights',
-  {skip:!process.env.THREE_MODULE},async()=>{
-  const T=await import(pathToFileURL(process.env.THREE_MODULE).href);
+  {skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},async()=>{
+  const T=await import(pathToFileURL(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE).href);
   const p=[],n=[],w=[];
   for(let r=0;r<32;r++)for(let j=0;j<18;j++){
     const a=2*Math.PI*j/18;
