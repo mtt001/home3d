@@ -155,6 +155,7 @@ test('a hand bent back on the floor keeps the wrist open: no ring closes to a po
     return out;
   });
   const coach=createExercise({routine:FITNESS});
+  for(let f=0;f<180;f++)avatar.update({x:0,z:0,time:f/60,visible:true,yaw:0,dt:1/60,exercise:null});   // upright, whatever came before
   avatar.root.updateMatrixWorld(true);const rest=rings();
   coach.start();assert.ok(coach.goTo('pushup'));
   let least=1,floor=0;
