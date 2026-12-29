@@ -5,14 +5,14 @@
 // Scene centimetres, y up. Nothing is allocated per frame.
 import {boxEntry} from './fpv_workout_view.js';
 
-export const HOLD=6;            // s at least between two changes of view
+export const HOLD=4;            // s at least between two changes of view
 const STILL=1.2, BAD=1;         // s he must have stopped; s the view must have been lacking
 const GOOD=140, GAIN=55;        // what a view may lack; how much better the next must be
 const CELL=45, REACH=10, UP=[150,195,225];   // the places tried: a grid over the room, at three heights
 const SIDE=2*REACH+1;
 export const CANDIDATES=SIDE*SIDE*UP.length;
-const MANY=16, SHORT=24;       // places rated per frame; finalists
-const EDGE=.86, CALM=.68;       // of the half picture: the limit for a head, and where the lens starts to turn
+const MANY=16, CALLED=40, SHORT=24;       // places rated per frame, and when somebody has just been called; finalists
+const EDGE=.86, CALM=.6;        // of the half picture: the limit for a head, and where the lens starts to turn
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const spot=()=>({x:0,y:0,z:0,cost:Infinity});
 
@@ -24,7 +24,18 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   const shot={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   const eye={x:0,y:0,z:0}, aim={x:0,y:0,z:0}, point={x:0,y:0,z:0};
   const finalists=Array.from({length:SHORT},spot);
-  let on=false, still=0, since=HOLD, bad=0, check=0, next=0, final=-1, x0=0, z0=0, solid=null, missing=0;
+  let on=false, still=0, since=HOLD, bad=0, check=0, next=0, final=-1, x0=0, z0=0, solid=null, missing=0, alone=0;
+  const pace=[0,1].map(()=>({x:0,z:0,lx:0,lz:0,seen:false}));   // how fast each dog goes, cm/s
+  function follow(dt){
+    for(let n=0;n<pace.length;n++){
+      const v=pace[n], dog=scene.dogs[n];
+      if(!dog||!dt){v.seen=false;v.x=v.z=0;continue;}
+      const k=1-Math.exp(-4*dt), dx=(dog.x-v.lx)/dt, dz=(dog.z-v.lz)/dt;
+      // Another dog in this place of the list is not a leap.
+      if(v.seen&&Math.hypot(dx,dz)<400){v.x+=(dx-v.x)*k;v.z+=(dz-v.z)*k;}else v.x=v.z=0;
+      v.lx=dog.x;v.lz=dog.z;v.seen=true;
+    }
+  }
   let scene=null;   // this frame's {head, dogs, fx, fz, tan, aspect}
 
   // Does something stand between the lens and `p`?
@@ -73,7 +84,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     const head=scene.head, x=e.x-head.x, z=e.z-head.z, flat=Math.hypot(x,z)||1, far=Math.hypot(flat,e.y-head.y);
     const front=(scene.fx*x+scene.fz*z)/flat;
     let cost=front<0?100-45*front:(1-front)*40;
-    cost+=Math.max(0,far-270)*.2+Math.max(0,170-far)*2+Math.max(0,e.y-170)*.2;
+    cost+=Math.max(0,far-270)*.3+Math.max(0,170-far)*2+Math.max(0,e.y-170)*.2;
     const face=place(e,a,head);
     missing=0;   // how many cannot be seen
     if(face>EDGE){cost+=1200;missing++;}
@@ -82,7 +93,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       const at=place(e,a,dog);
       if(at>EDGE){cost+=260;missing++;}else edge=Math.max(edge,at);
     }
-    cost+=Math.max(0,edge-CALM)*150;   // no room to move
+    cost+=Math.max(0,edge-CALM)*220;   // no room to move
     if(cost>limit)return cost;
     if(hidden(e,head)){cost+=600;missing++;}
     for(const dog of scene.dogs)
@@ -95,22 +106,29 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     }
     return cost;
   }
-  // They will not stay where they are: a spot that also sees the floor around each dog lasts longer.
-  function lasting(e){
+  // They will not stay where they are: a spot that also sees the floor around each dog, and where a
+  // walking one will be in two seconds, lasts longer. `a`: where the lens looks.
+  function lasting(e,a){
     let lost=0;
+    for(let n=0;n<scene.dogs.length;n++){
+      const v=pace[n], dog=scene.dogs[n];
+      if(Math.hypot(v.x,v.z)<12)continue;
+      point.x=dog.x+v.x*2;point.y=dog.y;point.z=dog.z+v.z*2;
+      if(inside(point.x,point.z)&&(place(e,a,point)>1.05||ownerBlocks(e,point,scene.head)||hidden(e,point)))lost+=70;
+    }
     for(const dog of scene.dogs)for(let i=0;i<8;i++){
       const out=i<4?30:75, way=i%4;
       point.x=dog.x+(way===0?out:way===1?-out:0);point.y=dog.y-10;point.z=dog.z+(way===2?out:way===3?-out:0);
       if(inside(point.x,point.z)&&(ownerBlocks(e,point,scene.head)||hidden(e,point)))lost+=i<4?22:9;
     }
-    return Math.min(110,lost);
+    return Math.min(150,lost);
   }
   // One place of the grid; false when it is not in the room and cost nothing to look at.
   function tryOne(i){
     const cell=i/UP.length|0;
     eye.x=x0+(cell%SIDE)*CELL;eye.y=UP[i%UP.length];eye.z=z0+(cell/SIDE|0)*CELL;
     const head=scene.head, dx=eye.x-head.x, dz=eye.z-head.z, flat=Math.hypot(dx,dz);
-    if(flat<110||flat>520||!inside(eye.x,eye.z))return false;
+    if(flat<110||flat>420||!inside(eye.x,eye.z))return false;
     let worst=0;
     for(let k=1;k<SHORT;k++)if(finalists[k].cost>finalists[worst].cost)worst=k;
     const cost=rate(eye,frame(eye,aim),finalists[worst].cost);
@@ -148,7 +166,10 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       if(held)return on;
       if(!now.urgent&&still<STILL)return on;
       if(!scene){scene=now;restart();}
-      scene=now;solid=boxes();
+      scene=now;solid=boxes();follow(dt);
+      // The dogs have left the room: back to the camera that films him.
+      alone=on&&!scene.dogs.length?alone+dt:0;
+      if(alone>2){release();alone=0;return false;}
       if(on){
         // The lens turns only when somebody nears the edge, and never lets him go.
         let edge=place(shot.eye,shot.aim,scene.head);
@@ -168,21 +189,21 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       // Look for another place only when one may be needed, and then fast: they keep moving meanwhile.
       if(!bad||since<HOLD-.5&&!(now.urgent&&!on)){if(next)restart();return on;}
       if(next<CANDIDATES){
-        for(let left=MANY;left>0&&next<CANDIDATES;)if(tryOne(next++))left--;
+        for(let left=now.urgent&&!on?CALLED:MANY;left>0&&next<CANDIDATES;)if(tryOne(next++))left--;
         return on;
       }
       if(final<SHORT-1){
         // They have moved on while the places were tried: rate the winners as things stand now.
         for(let left=8;left>0&&final<SHORT-1;left--){
           const f=finalists[++final];
-          if(f.cost<Infinity)f.cost=rate(f,frame(f,aim))+lasting(f);
+          if(f.cost<Infinity)f.cost=rate(f,frame(f,aim))+lasting(f,aim);
         }
         return on;
       }
       let best=finalists[0];
       for(const f of finalists)if(f.cost<best.cost)best=f;
       const due=bad>=BAD&&since>=HOLD||now.urgent&&!on&&this.current>GOOD;
-      const had=on?this.current+lasting(shot.eye):this.current;
+      const had=on?this.current+lasting(shot.eye,shot.aim):this.current;
       if(due&&best.cost<had-GAIN&&best.cost<(now.atMost??Infinity)){
         copy(shot.eye,best);copy(shot.aim,frame(best,aim));
         on=this.cut=true;since=bad=0;
