@@ -41,3 +41,15 @@ test('entry fades preserve individual wall face materials and restore them',asyn
   fade(false);
   assert.ok(mesh.material.every(m=>m.opacity===1&&m.depthWrite));
 });
+
+test('a split wall keeps its faces and is drawn in two parts, the named faces in front',{skip:!process.env.THREE_MODULE},async()=>{
+  const T=await import(process.env.THREE_MODULE),{separateWallFaces}=await import('./wall_offsets.js');
+  const plain=new T.BoxGeometry(10,20,30),mesh=new T.Mesh(plain,new T.MeshStandardMaterial());
+  separateWallFaces(mesh,'wall20');
+  assert.equal(mesh.geometry.groups.length,2);assert.equal(mesh.material.length,2);
+  const [,front]=mesh.geometry.groups,index=[...mesh.geometry.index.array];
+  assert.deepEqual([...index].sort((a,b)=>a-b),[...plain.index.array].sort((a,b)=>a-b));
+  const n=mesh.geometry.attributes.normal,seen=new Set(index.slice(front.start,front.start+front.count).map(i=>[n.getX(i),n.getY(i),n.getZ(i)].join()));
+  assert.deepEqual([...seen].sort(),['0,0,-1','1,0,0']);
+  assert.ok(mesh.material[1].polygonOffset&&!mesh.material[0].polygonOffset);
+});

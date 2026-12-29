@@ -16,18 +16,17 @@ export function separateWallFaces(mesh,id){
   const base=mesh.material;
   let cache=materials.get(base);
   if(!cache){cache=new Map();materials.set(base,cache);}
-  mesh.material=Array.from({length:6},(_,i)=>{
-    const rank=faces[i];
-    if(!rank)return base;
-    if(!cache.has(rank)){
-      const mat=base.clone();
-      mat.onBeforeCompile=base.onBeforeCompile;
-      mat.customProgramCacheKey=base.customProgramCacheKey;
-      mat.polygonOffset=true;mat.polygonOffsetFactor=-1;mat.polygonOffsetUnits=-rank;
-      cache.set(rank,mat);
-    }
-    return cache.get(rank);
-  });
+  if(!cache.has(1)){
+    const mat=cloneWallMaterial(base);
+    mat.polygonOffset=true;mat.polygonOffsetFactor=-1;mat.polygonOffsetUnits=-1;
+    cache.set(1,mat);
+  }
+  // Two draws, not six: the plain faces first, the ones in front last.
+  const box=mesh.geometry=mesh.geometry.clone(), index=box.index.array, plain=[], front=[];
+  for(let i=0;i<index.length;i++)(faces[i/6|0]?front:plain).push(index[i]);
+  index.set([...plain,...front]);
+  box.clearGroups();box.addGroup(0,plain.length,0);box.addGroup(plain.length,front.length,1);
+  mesh.material=[base,cache.get(1)];
 }
 
 export function cloneWallMaterial(material){
