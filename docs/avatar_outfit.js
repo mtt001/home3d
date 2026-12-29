@@ -289,7 +289,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
         const tail = Math.max(0, Math.min(1, (-.72 - y) / .1)) * (.062*Math.sin(a)**2 - .012);
         const back = Math.max(0,-Math.cos(a));
         const blade = Math.exp(-(((Math.abs(x)-.245)/.146)**2 + ((y-.47)/.28)**2));
-        const drape = .019*belly + .011*chest + .016*back*blade;
+        const drape = .019*belly + .011*chest + .020*back*blade;
         // Thoracic convexity above a recessed lumbar spine. Leave the hem
         // on the waistband and blend the upper back into the trapezius.
         const lumbar = Math.exp(-(((y+.17)/.36)**2));
@@ -310,8 +310,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
           pos.getZ(i)*(1+drape*2-.035*seam-(tailored ? .075 : .043)*waist)+chestDepth
           + (tailored ? .025*Math.max(0,Math.cos(a))*rib : 0)
           // The second term takes the hump out from under the collar: deepest at the blades.
-          + (tailored ? .034*back*Math.exp(-(((y-.36)/.24)**2)) : 0)
-          - .040*back*Math.exp(-(((y-.57)/.27)**2)) + .056*back*Math.exp(-(((y-.66)/.13)**2))+shape);
+          - .059*back*Math.exp(-(((y-.57)/.27)**2)) + .033*back*Math.exp(-(((y-.66)/.13)**2))+shape);
         const t = home ? 1.08 - .29 * belly - .18 * chest - .07 * hem : 1 - .085 * belly - .05 * chest - .08 * hem;
         const tone = t*(1-.28*seam)*(tailored ? 1+.092*fold+.068*pleat-.065*back*lumbar : 1);
         cols.push(tone, tone, tone * 1.01);
