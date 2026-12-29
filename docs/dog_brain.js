@@ -595,7 +595,7 @@ export function makeDogBrain(model, items, options={}) {
   function sidestep(a,dt){
     const b=agents.find(b=>b!==a&&b.item.visible!==false&&!(poses[b.index].sofa&&poses[b.index].elevation>15));
     const h=a.item.angle||0,gap=b?bodyGap(a.item,h,b.item,b.item.angle||0):Infinity;
-    if(gap>=(a.play?40:32))return false;
+    if(gap>=(a.play?40:30))return false;
     const away=Math.atan2(a.item.y-b.item.y,a.item.x-b.item.x);
     // Between the chairs a dog may stand on a cell of the grid that counts as taken: then only the furniture itself is in the way.
     const tight=!clearFloor(a.item.x,a.item.y),ok=p=>tight?!nav.active.some(f=>pointInItem(p.x,p.y,f,2)):clearFloor(p.x,p.y);
@@ -1733,6 +1733,8 @@ export function makeDogBrain(model, items, options={}) {
           const distance=Math.hypot(next.x-a.item.x,next.y-a.item.y);
           a.speed=Math.min(a.speed,Math.max(23,distance*4));
         }
+        // A step aside has ended: it walks on, and waits again before the next one.
+        if(a.shuffled&&!shuffle)a.stillAt=a.clock;a.shuffled=shuffle;
         const stride=shuffle?0:giveWay(a,dt);
         a.stride=stride;if(!stride)a.speed=0;
         // Not yet facing the way it goes: short slow steps and a quicker turn, never a sideways slide.
