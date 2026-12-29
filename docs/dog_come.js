@@ -45,6 +45,8 @@ export function dogCome(step,ctx,ticket){
     const side=dogs.length>1?(i?40:-40):0;
     return {x:owner.x+Math.cos(ahead)*55-Math.sin(ahead)*side,y:owner.y+Math.sin(ahead)*55+Math.cos(ahead)*side};
   });
+  // Called to be stroked: straight to where he has room to go down beside her.
+  if(step.stroke&&goals.length===1)goals[0]=b.petSpot?.(owner,goals[0],66)??goals[0];   // PET_REACH of dog_play.js
   if(goals.length>1&&b.playPoint)goals[1]=beside(b,goals[0],goals[1]);
   // One called while the other already lies on that spot: stop beside her, not inside her.
   const other=goals.length===1&&b.playPoint&&b.poses.find(p=>p.id!==dogs[0]);

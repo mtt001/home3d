@@ -188,3 +188,18 @@ test('called to be stroked, the picture is told so from the first word, before a
   assert.match(src,/const due=calling\?\.pet&&!phase&&!actor\?calling\.id:null;/);
   assert.match(nl,/play\.attend\?\.\(ids\[queue\[0\]\],\(\)=>ticket\.state==='running',true\)/);
 });
+test('beside the table and the daybed she is sat where he has room to go down, wherever he faces',()=>{
+  let spots=0;
+  for(const [x,y] of [[700,300],[780,330],[760,350],[840,340]])for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2])for(const id of ['狗-1','狗-2']){
+    const {game,brain,advance}=setup(),p={x,y,yaw};
+    const goal=brain.petSpot(p,{x:x+Math.sin(yaw)*55,y:y-Math.cos(yaw)*55},66);
+    assert.ok(goal,`a place at ${x},${y}`);assert.ok(brain.petClear(p,goal));
+    brain.playMove(id,goal,120);for(let i=0;i<400&&!brain.poses.find(d=>d.id===id).playArrived;i++)brain.update(.04);
+    assert.ok(game.start(brain,p,'touch',()=>true,id),`starts at ${x},${y} facing ${yaw.toFixed(1)}`);
+    for(let i=0;i<150&&game.phase!=='pet';i++)advance(1,p);
+    assert.equal(game.phase,'pet');spots++;
+  }
+  assert.equal(spots,32);
+  const {brain}=setup();
+  assert.equal(brain.petSpot({x:840,y:280},{x:840,y:225},66),null);   // against the daybed: he goes where there is room
+});

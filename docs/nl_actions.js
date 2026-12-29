@@ -140,7 +140,7 @@ export function dogPet(step,ctx,ticket){
       if(retried)return ticket.fail(r);
       retried=true;later(()=>come(dog,next),700);
     },done:next,stop(){}};
-    dogCome({...step,kind:'call',dog},ctx,child);
+    dogCome({...step,kind:'call',dog,stroke:true},ctx,child);
   };
   const busy=()=>!!(fpv.ownerActivity||fpv.playBlocked);
   function pet(){
@@ -159,7 +159,7 @@ export function dogPet(step,ctx,ticket){
           // No room to kneel here (the table beside him): go to the living room once, as when she
           // cannot reach him. A new command or a stop is not that.
           // A dog still on her way (just called): wait for her instead of giving up.
-          if(game?.state==='fail'&&!patience()&&ctx.brain?.()?.poses?.some(p=>p.playArrived===false))return later(reach,700);
+          if(game?.state==='fail'&&!patience()&&ctx.brain?.()?.poses?.some(p=>p.id===id&&p.speed>0))return later(reach,700);
           if(game?.state==='fail'&&!moved)return roomier(game.detail);
           if(game?.state!=='done')return ticket.fail(game?.detail||'摸摸中斷了');
           // He walked off in the middle of it (a tap on the floor): leave him to it.
@@ -173,7 +173,12 @@ export function dogPet(step,ctx,ticket){
       again=true;come(queue[0],()=>later(pet));
     })();
   }
-  const start=()=>fpv.cornered?roomier():come(step.dog,()=>later(pet));
+  // Between the table and the daybed he cannot go down at all: to the roomy part at once, not after two tries.
+  const cramped=()=>{
+    const me=fpv.playOwner,b=ctx.brain?.();
+    return !!me&&!!b?.petSpot&&inLiving(me)&&!b.petSpot(me,{x:me.x+Math.sin(me.yaw||0)*55,y:me.y-Math.cos(me.yaw||0)*55},66);
+  };
+  const start=()=>fpv.cornered||cramped()?roomier():come(step.dog,()=>later(pet));
   // Too narrow here (beside the fridge): he goes to the living room and calls them there.
   function roomier(why='狗狗靠不過來，請換個寬一點的地方'){
     const halt=!moved&&fpv.walkOwner?.({x:840,y:340});

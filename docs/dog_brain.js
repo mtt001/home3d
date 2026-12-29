@@ -914,6 +914,21 @@ export function makeDogBrain(model, items, options={}) {
     }
     return true;
   }
+  /** Where she can sit within his hand's reach with room for him to go down: as near as may be to `near`. */
+  function petSpot(owner,near,reach){
+    const base=Math.atan2(near.y-owner.y,near.x-owner.x);
+    for(let k=0;k<=24;k++){
+      const h=base+(k%2?1:-1)*Math.ceil(k/2)*Math.PI/12,p={x:owner.x+Math.cos(h)*reach,y:owner.y+Math.sin(h)*reach},q=playPoint(p);
+      if(!q||Math.abs(Math.hypot(q.x-owner.x,q.y-owner.y)-reach)>=10||!petClear(owner,q))continue;
+      let open=true;
+      for(let i=1;i<9&&open;i++){
+        const m={x:owner.x+(q.x-owner.x)*i/9,y:owner.y+(q.y-owner.y)*i/9},c=playPoint(m);
+        open=!!c&&Math.hypot(c.x-m.x,c.y-m.y)<=14.2;
+      }
+      if(open)return q;
+    }
+    return null;
+  }
   function playPoint(p) {
     const cell=cellOf(p);
     const n=cell&&nav.componentOf?.get(cell.id)===0?cell:nearestNavigable(p);
@@ -1705,7 +1720,7 @@ export function makeDogBrain(model, items, options={}) {
     return poses;
   }
 
-  return { setSocialScene: social.call, finishSocialScene:social.finishCall, getDogItems:()=>agents.map(a=>a.item), get ownerStride(){return stride;}, get ownerBlock(){return stuck;}, get needs(){return agents.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
+  return { petSpot, setSocialScene: social.call, finishSocialScene:social.finishCall, getDogItems:()=>agents.map(a=>a.item), get ownerStride(){return stride;}, get ownerBlock(){return stuck;}, get needs(){return agents.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
     get respondingToOwner(){return !!(room?.life&&room.needs&&Traits.activity?.(room));},
     get pairing(){return agents.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
     rememberInteraction(id,action){const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},

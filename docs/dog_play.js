@@ -29,10 +29,11 @@ export {PET_TIME};
 // She sits a little to the side of the petting (right) hand, not dead ahead.
 const PET_SIDE=.12,TURN_NEAR=140;
 export const faceDog=(owner,dog)=>Math.atan2(dog.x-owner.x,owner.y-dog.y)-PET_SIDE;
-export function withinReach(player,dog,brain){
+/** `turning`: he may turn to her first, so it does not matter which way he faces now. */
+export function withinReach(player,dog,brain,turning=false){
   if(!player||!dog||dist(player,dog)>88)return false;
   const delta=aim(player,dog)-player.yaw+Math.PI/2;
-  if(Math.cos(delta)<.69)return false;
+  if(!turning&&Math.cos(delta)<.69)return false;
   for(let i=1;i<9;i++){
     const p=mix(player,dog,i/9),q=brain.playPoint(p);
     if(!q||dist(q,p)>14.2)return false;
@@ -148,12 +149,17 @@ export function createDogPlay(){
       pack=[d];turn++;set('search');return true;
     }
     if(action==='touch'){
-      const target=dogs.find(p=>withinReach(owner,p,brain));
+      const target=dogs.find(p=>withinReach(owner,p,brain,!!selected));
       if(!target)return false;
       pack=[target];mode='pet';
       // Too near or too far for a soft hand: she comes to where he can reach her.
-      const seat=brain.playPoint(along(owner,aim(owner,target),PET_REACH));
-      const move=Math.abs(dist(owner,target)-PET_REACH)>10&&seat&&Math.abs(dist(owner,seat)-PET_REACH)<10;
+      let seat=brain.playPoint(along(owner,aim(owner,target),PET_REACH));
+      let move=Math.abs(dist(owner,target)-PET_REACH)>10&&seat&&Math.abs(dist(owner,seat)-PET_REACH)<10;
+      // No room to go down on that side (the table, the daybed): she comes round to one where there is.
+      if(brain.petClear?.(owner,move?seat:target)===false){
+        const clear=brain.petSpot?.(owner,target,PET_REACH);
+        if(clear){seat=clear;move=true;}
+      }
       const spot=move?seat:target;
       if(brain.petClear?.(owner,spot)===false||!brain.playHold(target.id,aim(target,owner),'sit')){
         pack=[];return false;
@@ -465,12 +471,12 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   function begin(brain,action){
     loadBallView();
     const origin=actor?{...actor.position,yaw:home.yaw}:player();
-    const started=game.start(brain,origin,action,visible,action==='touch'?touch.dataset.id:who.value,requested);
+    const started=game.start(brain,origin,action,visible,action==='touch'?voiced?.id||touch.dataset.id:who.value,requested);
     if(!started){
       task?.fail(action==="meal"?"飯碗或通道空間不足":"狗狗無法靠近，請在客廳留出空地");cancel();wait=-18;toast(action==='meal'?'請確認飯碗與通道有足夠空間':action==='search'?'玩具放不到那裡，請選空地':'請先到客廳，並留出一段空地');
       return false;
     }
-    const target=action==='touch'?touch.dataset.id:who.value;
+    const target=action==='touch'?voiced?.id||touch.dataset.id:who.value;
     for(const id of target?[target]:['狗-1','狗-2'])brain?.rememberInteraction?.(id,action);
     return true;
   }
@@ -501,14 +507,14 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   for(const btn of ui.querySelectorAll('button[data-play],button[aria-controls]')){
     const press=()=>{
       if(btn===toggle){show(menu.hidden);return;}
-      const action=btn.dataset.play,id=action==='touch'?touch.dataset.id:who.value;
+      const action=btn.dataset.play,id=action==='touch'?voiced?.id||touch.dataset.id:who.value;
       return command(action+':'+id,(id==='狗-1'?'瑪吉':id==='狗-2'?'莎拉':'狗狗')+' → '+(action==='search'?'找球球':btn.textContent),t=>{
         task=t;
         t.stop=()=>{game.automatic=false;cancel();};
         if(id&&!visible(id))return t.fail('狗狗目前不在場');
         const go=()=>{
         if(!context().enabled)return t.fail('現在不能玩：主人正在忙或畫面不在室內，請等一下再試');
-        if(action==='touch'&&touch.dataset.id!==id)return t.fail('請先靠近狗狗');
+        if(action==='touch'&&voiced?.id!==id&&touch.dataset.id!==id)return t.fail('請先靠近狗狗');
         if(action!=='touch')who.value=id;
         // Too tight to throw from here (beside the desk): he steps into the open first.
         if(action==='fetch'&&context().enabled&&stepThenThrow({brain:context().brain,fpv,canFetch:game.canFetch,task:t,then:()=>run(action)}))return;
@@ -689,6 +695,11 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     // Wander tickets are marked own; menu games and toy placement stay busy.
     get autonomous(){return autonomousDogPlay(game.phase,placing,task);},
     // Is this dog within his hand's reach now? (the next frames' search is narrowed to her for a second)
-    canTouch(id){voiced={id,left:1};return !touch.hidden&&touch.dataset.id===id;},
+    canTouch(id){
+      voiced={id,left:1};
+      const {brain,enabled}=context(),me=player();
+      return !!enabled&&!!brain&&!brain.guiding&&fpv.active&&!!inside(me)&&(!game.phase||game.phase==='call')&&visible(id)&&
+        withinReach(me,brain.poses.find(d=>d.id===id),brain,true);
+    },
     runCommand(action,id){if(action==='touch')voiced={id,left:1};else who.value=id;return commands.get(action)?.();},get needs(){return needs;}};
 }
