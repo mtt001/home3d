@@ -194,6 +194,9 @@ export function createCompanionPlanner(agents,getNav,findPath,pointInPolygon,poi
       const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+Math.floor(id/nav.cols)*CELL};
       const d=Math.hypot(p.x-owner.x,p.y-owner.y);
       if(d<(tv===true?80:tv==='linger'?60:100)||d>(tv==='linger'?170:150)||forbidden(p))continue;
+      // Leave the passage between the sofa and the chairs clear of floor
+      // places. The next dog coming down needs room to turn and land there.
+      if(tv===true&&p.x>=710&&p.x<=810&&p.y>=130&&p.y<=310)continue;
       const dot=first?((p.x-owner.x)*(first.x-owner.x)+(p.y-owner.y)*(first.y-owner.y))/
         (d*distance(first,owner)||1):0;
       if(first&&dot>.5)continue;
