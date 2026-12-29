@@ -2116,7 +2116,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
   // Hold the point of contact while the shoe rolls. The ankle itself moves
   // around the toe or heel as weight transfers to the other foot.
-  function lockSoles(feet,live,strength=1,floorRoll=false) {
+  function lockSoles(feet,live,strength=1,floorRoll=false,dt=0) {
     if(!live||!solePoints){soleLocks.fill(null);return;}
     feet.forEach((foot,i)=>{
       foot.updateWorldMatrix(true,false);
@@ -2133,9 +2133,11 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         if(touching){
           const dx=old.point.x-solePoint.x,dz=old.point.z-solePoint.z;
           // A long step has left contact; never stretch a leg to retain it.
-          if(Math.hypot(dx,dz)<30){
+          const gap=Math.hypot(dx,dz);
+          if(gap<30){
+            const share=floorRoll?Math.min(1,180*dt/Math.max(gap,.001))*smoothStep(clampNumber((30-gap)/12,0,1)):1;
             corrected[sides[i]]=foot;ankleRest[sides[i]].copy(foot.position);
-            foot.getWorldPosition(soleOrigin);soleOrigin.x+=dx*strength;soleOrigin.z+=dz*strength;
+            foot.getWorldPosition(soleOrigin);soleOrigin.x+=dx*strength*share;soleOrigin.z+=dz*strength*share;
             foot.position.copy(foot.parent.worldToLocal(soleOrigin));
             foot.updateWorldMatrix(true,true);
           }
@@ -3177,7 +3179,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         floorCorrection=-Math.min(heights[0],heights[1]);
         normalized.position.y+=floorCorrection;
         root.updateMatrixWorld(true);
-        lockSoles(supportFeet,wasVisible&&displacement<90,1,true);
+        lockSoles(supportFeet,wasVisible&&displacement<90,1,true,smoothDt);
         gait?.reachLockedFeet(smoothDt,wasVisible&&displacement<90);
         root.updateMatrixWorld(true);
         // The fixed-length solve can move the support point slightly. Carry

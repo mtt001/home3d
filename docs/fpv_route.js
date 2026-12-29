@@ -180,7 +180,7 @@ function steerFloor(point,route,opts) {
       if(Number.isFinite(previousAngle)){
         const change=Math.abs(difference(angle,previousAngle));
         if(change>.65&&hard===Infinity)hard=walked;
-        if(walked<40)bend+=change;
+        if(walked<65)bend+=change;
       }
       previousAngle=angle;
       walked+=len;
@@ -259,3 +259,5 @@ export function steerRoute(point, route, options) {
   const nextSpeed = ready ? Math.min(speed + 950 * dt, maxSpeed, Math.sqrt(1800 * straight), endLimit) : 0;
   return {...turn, speed: nextSpeed, distance: Math.min(straight, nextSpeed * dt)};
 }
+
+export const floorStrideSupported=true;
