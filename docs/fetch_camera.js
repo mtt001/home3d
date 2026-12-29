@@ -221,7 +221,7 @@ export function createFetchCamera(){
       // dog's position a short way ahead so the 120 cm/s dolly can keep up.
       l=lo=Infinity;r=hi=-Infinity;
       ox=owner.x;oz=owner.z;
-      bounds(ox,172,oz,10,12);bounds(ox+Math.sin(owner.yaw)*25,120,oz-Math.cos(owner.yaw)*25,10,12);
+      bounds(ox,180,oz,10,12);bounds(ox+Math.sin(owner.yaw)*25,120,oz-Math.cos(owner.yaw)*25,10,12);
       for(let i=0;i<Math.min(2,dogs.length);i++){
         const d=dogs[i],z=d.y-owner.cy,x=d.x-owner.cx,y=(d.elevation||0)+20;
         if(seen>0){speed[i].x=clamp((x-prior[i].x)/dt,-250,250);speed[i].z=clamp((z-prior[i].z)/dt,-250,250);}
@@ -237,16 +237,16 @@ export function createFetchCamera(){
       // Solve the perspective inequalities for distance along the fixed side.
       tx=Math.max(.1,tan*aspect*.80);ty=Math.max(.1,tan*.80);
       distance=170;
-      fit(ox,172,oz,10,12);
+      fit(ox,180,oz,10,12);
       fit(ox+Math.sin(owner.yaw)*25,120,oz-Math.cos(owner.yaw)*25,10,12);
       for(let i=0;i<Math.min(2,dogs.length);i++){
         const d=dogs[i],x=d.x-owner.cx,z=d.y-owner.cy,y=(d.elevation||0)+20;
         fit(x,y,z,34,24);fit(x+speed[i].x*.45,y,z+speed[i].z*.45,34,24);
       }
-      // Reserve the bottom 14% for the menu. The head retains 6% above it.
-      aim.x-=up.x*distance*ty*.08/.80;
-      aim.y-=up.y*distance*ty*.08/.80;
-      aim.z-=up.z*distance*ty*.08/.80;
+      // Reserve the bottom 14% for the menu and leave air above the hair.
+      aim.x+=up.x*distance*ty*.05/.80;
+      aim.y+=up.y*distance*ty*.05/.80;
+      aim.z+=up.z*distance*ty*.05/.80;
       add(goal,aim,back,distance);
       // A cut lands where the dolly would settle, with everyone in the picture.
       if(fresh&&space.fetchClear(goal.x,goal.y,goal.z)){copy(eye,goal);sub(dir,aim,eye);norm(dir);}

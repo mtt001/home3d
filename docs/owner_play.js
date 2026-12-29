@@ -292,13 +292,33 @@ export function createPlayPose(T,root,parts,legs=null){
     right.set(1,0,0).applyQuaternion(rootQ);
     forward.set(0,0,-1).applyQuaternion(rootQ);
     if(play.lean>0)leanOut(Math.min(1,play.lean));
-    // Turn the rib cage toward the ball. The neck supplies the downward gaze,
-    // leaving the head level sideways instead of bending it toward the shoulder.
+    // Turn the chest towards the lead dog. The head follows the gaze while
+    // the neck keeps its downward glance brief at the first squeeze.
     const k=squeezeTurn(play);
     if(k>0){
-      arms.turn(parts.torso,q.setFromAxisAngle(up,-.40*k));
-      pitch(neck,-.20*k);
-      pitch(head,-.12*k);
+      let bearing=0;
+      if(play.target){
+        ta.copy(play.target).sub(root.getWorldPosition(tb));ta.y=0;
+        bearing=Math.atan2(ta.dot(right),ta.dot(forward));
+      }
+      const limit=Math.PI*25/180;
+      const turn=limit*(1-2*ramp((-bearing-.15)/.6))*k;
+      arms.turn(parts.torso,q.setFromAxisAngle(up,-turn));
+      // Counter-turn the head toward the dog after the shoulders move.
+      const gaze=Math.max(-Math.PI/3,Math.min(Math.PI/3,bearing))*k-turn;
+      if(neck)arms.turn(neck,q.setFromAxisAngle(up,-gaze*.55));
+      if(head)arms.turn(head,q.setFromAxisAngle(up,-gaze*.45));
+      const glance=play.phase==='tease'?ramp((play.age-.12)/.16)*(1-ramp((play.age-.48)/.18)):0;
+      pitch(neck,-(.08+.16*glance)*k);
+      pitch(head,-(.04+.08*glance)*k);
+      if(head){
+        head.getWorldQuaternion(q);
+        ta.set(1,0,0).applyQuaternion(q);
+        tb.set(0,1,0).applyQuaternion(q);
+        const roll=Math.atan2(ta.y,tb.y);
+        tc.set(0,0,1).applyQuaternion(q);
+        arms.turn(head,q.setFromAxisAngle(tc,-roll*k));
+      }
     }
     playPhasePet=play.phase==='pet'&&!play.normal;
     stroking=play.phase==='pet'&&!!play.normal;sink=!stroking||play.knelt===undefined?0:play.knelt?1.4:2.4;

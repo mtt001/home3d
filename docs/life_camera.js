@@ -1,3 +1,4 @@
+import {ballOnCouplet,squeezeBall} from './squeeze_frame.js';
 // The camera of automatic life mode (owner 12/26: professional, no jumping or shaking, a clear view of him).
 // One composed shot per activity, held. While he walks it follows on damped springs. A change of
 // place is one eased move, or one cut when a wall is in the way; cuts are MIN_SHOT apart.
@@ -406,10 +407,12 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
             };
             // Leave room above the hair and around the ball. Prefer an oblique
             // view so the ball is separated from the wall decorations.
-            point(x,181,z,8);point(x+fx*25,125,z+fz*25,8);
+            point(x,182,z,8);point(x+fx*25,125,z+fz*25,8);
             cost+=Math.max(0,.72-Math.abs((dirX*fz-dirZ*fx)/dirLen))*380;
             // Avoid hanging red decorations directly behind the ball.
-            const bx=x+fx*25,bz=z+fz*25;
+            const ball=squeezeBall(x,z,yaw,{x:0,y:0,z:0});
+            if(ballOnCouplet(eye,ball,now.cx,now.cy))cost+=5000;
+            const bx=ball.x,bz=ball.z;
             if(covered(eye,bx+(bx-eye.x)*1.5,125+(125-eye.y)*1.5,
               bz+(bz-eye.z)*1.5,0,hung))cost+=1200;
             let prevX=0,prevY=0,index=0;
