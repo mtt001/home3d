@@ -1238,7 +1238,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     if(length)wanderPlay?.drop();
     if(length||turn||elevation||cardboard?.isActive()||journey.phase!=='idle')life.cancel(length>0);
     // Seated or crouched counts as left alone too.
-    if(!held)wander?.tick(Math.min(.1,dt),{doing:!!life.activity,ready:!life.active&&!life.holding&&!life.pose&&!route.length&&!rising&&!playActor?.gesture?.carrying});
+    if(!held)wander?.tick(Math.min(.1,dt),{doing:!!life.activity,ready:!life.active&&!life.rising&&!life.holding&&!life.pose&&!route.length&&!rising&&!playActor?.gesture?.carrying});
     life.tick(Math.min(.1,dt),!document.hidden&&!reducedMotion.matches&&
       !events.dogViewEnabled()&&!guide.isGuiding&&
       workout.phase==='off'&&!leashesEnabled&&!host.dataset.dogToys&&!cardboard?.isActive()&&!length&&!turn&&
@@ -1254,7 +1254,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     let walking = false, manualYaw = null;
     if(route.length||events.isSeated()||guide.isGuiding){driveX=driveY=0;}
     if(!route.length||length)routeSpeed=0;
-    if (!rising && !life.holding && (length > 0 || Math.hypot(driveX,driveY)>.01)) {
+    if (!rising && !life.rising && !life.holding && (length > 0 || Math.hypot(driveX,driveY)>.01)) {
       if(length>0){
         guide.cancel(); cancelMapNavigation();
         autoSeat = null; route = []; if (marker) marker.visible = false;
@@ -1279,7 +1279,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     if (!length && autoNavigate?.delay > 0) autoNavigate.delay--;
     const routeWasActive=!!route.length;
     let routeYaw = workoutYaw;
-    if (!rising && !length && !life.holding && route.length && !guideHold && (!autoNavigate || autoNavigate.delay <= 0)) {
+    if (!rising && !life.rising && !length && !life.holding && route.length && !guideHold && (!autoNavigate || autoNavigate.delay <= 0)) {
       const facing = events.avatarEnabled() && avatar.root.visible ? -avatar.root.rotation.y : yaw;
       const maxSpeed = autoNavigate?.guide ? 70 :
         (life.active||autoSeat)&&transitions ? travelSpeed(routeSpeed,point,route,stepTime) : 150;
@@ -1317,7 +1317,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     updateTVWalk();
     updateDogPicker(events.dogViewEnabled(),dogs);
     guide.update(point, dt);
-    if (!rising && !length && !route.length && autoSeat) {
+    if (!rising && !life.rising && !length && !route.length && autoSeat) {
       // He turns his back to the seat on his feet first; sitting down then only lowers him.
       const seat = events.avatarEnabled() && avatar.root.visible && seatPose(autoSeat, 0, 0, point), drawn = -avatar.root.rotation.y;
       const gap = seat ? Math.atan2(Math.sin(seat.yaw - drawn), Math.cos(seat.yaw - drawn)) : 0;
@@ -1911,7 +1911,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     stopOwner(){toldToStop=true;afterSet.cancel();if(workout.phase!=='off')stopWorkout();life.cancel();cancelMapNavigation();route=[];autoSeat=null;},
     // A job that needs him kneeling (dog_care.js): put down what he holds and get up, then say when he is free.
     releaseOwner(){if(workout.phase!=='off')stopWorkout();life.cancel(true);events.manual();cancelMapNavigation();route=[];autoSeat=null;},
-    get ownerSettling(){return !active?null:exercise.rising?'運動收操':life.holding?'收好手上的東西':life.pose?'起身':kneeling()?'起身':null;},
+    get ownerSettling(){return !active?null:exercise.rising?'運動收操':life.holding?'收好手上的東西':life.pose||life.leaving?'起身':kneeling()?'起身':null;},
     get menuZoom(){return orbit.total;},
     set menuZoom(value){orbit.state.scale=1;orbit.keep(value);},
     resetBeatVolume(){beat?.setVolume?.(45);},

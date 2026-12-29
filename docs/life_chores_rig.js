@@ -281,7 +281,18 @@ export function houseChores(T, k) {
     const held = [0, 1, 2].map((n) => garment(group, n, false));
     const folds = pose.id === 'takein'
       ? held.map((g, n) => clothFold(g.children[0].children[1], GARMENTS[n].length)) : null;
-    return { group, held, folds };
+    // What he carries fades with the pose when he is called away, never gone in one frame.
+    const skins = [];
+    for (const g of held) g.traverse((o) => { if (o.material) { o.material.forceSinglePass = true; skins.push(o.material); } });
+    return { group, held, folds, skins };
+  }
+  function fade(skins, weight) {
+    const opacity = Math.min(1, weight), through = opacity < 1;
+    for (let i = 0; i < skins.length; i++) {
+      const m = skins[i];
+      m.opacity = opacity;
+      if (m.transparent !== through) { m.transparent = through; m.needsUpdate = true; }
+    }
   }
   const pegOf = (pose, n) => pose.stops.find((x) => x.spot && x.n === n && x.kind !== 'fold');
   // Our wash has a second, thinner rod beside the pole, `RAIL` cm toward where he stands:
@@ -486,6 +497,7 @@ export function houseChores(T, k) {
   function wash(prop, pose, weight) {
     const { stop, t } = stopAt(pose), left = onLine(pose, stop), taking = pose.id === 'takein';
     const n = stop.n ?? 0, folding = stop.kind === 'fold', k3 = Math.min(2, Math.floor(t / 4)), u = t - 4 * k3;
+    fade(prop.skins, weight);
     for (let p = 0; p < 3; p++) {
       const there = stop.kind === 'load' ? false : stop.kind === 'hang' ? p < n || p === n && t >= 3 :
         stop.kind === 'unpeg' ? p > n || p === n && t < 1.3 : false;
@@ -568,15 +580,19 @@ export function houseChores(T, k) {
     }
     // The panel stays centred as it folds. Grip its near edge, which remains
     // half a folded panel away from that centre.
-    const spec=GARMENTS[k3],wide=spec.width*.5,near=spec.length*.25*(2-half);
+    // The hems go round their creases in an arc and his hands go with them,
+    // or the cloth would turn over through his fingers.
+    const spec=GARMENTS[k3],wide=spec.width*.5,fall=spec.length*.5;
+    const over=Math.PI*half,side=Math.PI*narrow;
+    const near=spec.length*.25*half+fall*Math.cos(over);
     const shiftX=23*wx-9*zx,shiftZ=23*wz-9*zz;
-    const lift=to.y+spec.length*.25*Math.sin(Math.PI*half)+8*Math.sin(Math.PI*narrow)+2*Math.sin(Math.PI*place);
+    const lift=to.y+fall*Math.sin(over)+2*Math.sin(Math.PI*place);
     // Hands follow the active garment from the waiting pile to the board.
-    const waitOffset=1-transfer,rx=wide*(1-narrow),lx=-wide;
+    const waitOffset=1-transfer,rx=wide*Math.cos(side)+wide*.5*narrow,lx=-wide;
     const handX=-11*waitOffset-4*transfer+shiftX*place;
     const handZ=-20*waitOffset+9*transfer+shiftZ*place;
     const handY=lift+3*(2-k3)*waitOffset+3*k3*place;
-    goal.set(to.x+rx*wx+near*zx+handX,handY,to.z+rx*wz+near*zz+handZ);
+    goal.set(to.x+rx*wx+near*zx+handX,handY+wide*Math.sin(side),to.z+rx*wz+near*zz+handZ);
     spot3.set(to.x+lx*wx+near*zx+handX,handY,to.z+lx*wz+near*zz+handZ);
     if(t<0.65)spot3.lerp(local(carryHand,-7,24,104),1-ramp(t,0.05,.65));
     const leftHand=weight*(1-release),right=leftHand*land;
