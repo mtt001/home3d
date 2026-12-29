@@ -633,8 +633,11 @@ export function makeDogBrain(model, items, options={}) {
         // A pair can start already overlapping. Permit the first step away
         // immediately, even when the usual body clearance cannot be met.
         if(dx*(a.item.x-b.item.x)+dy*(a.item.y-b.item.y)>0){a.blocked=0;return 1;}
-        if(!a.life&&!a.reserved&&stepAside(b,a,true)){
-          a.passEscapeUntil=a.clock+2;a.blocked=0;return 1;
+        if(!a.life&&!a.reserved&&a.clock>=(a.overlapAsideAt||0)){
+          a.overlapAsideAt=a.clock+.5;
+          if(stepAside(b,a,true)){
+            a.passEscapeUntil=a.clock+2;a.blocked=0;return 1;
+          }
         }
       }
     }
