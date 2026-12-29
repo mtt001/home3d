@@ -98,5 +98,8 @@ test('calibrated idle skull and hair occupy about one seventh and a half of stan
     if(Math.abs(pos.getY(i)+.10)<.01) waist=Math.max(waist,Math.abs(pos.getX(i)));
     if(Math.abs(pos.getY(i)-.60)<.01) chest=Math.max(chest,Math.abs(pos.getX(i)));
   }
-  assert.ok(waist>0 && chest>1.32*waist,'rib cage broadens above waist');
+  // The selected straight shirt is also the base of the indoor variants.
+  if(mesh.userData.parts.some(p=>p.name==='outfit-throat'))
+    assert.ok(waist>0 && chest/waist>=1.03 && chest/waist<=1.20,'draped shirt chest/waist '+chest/waist);
+  else assert.ok(waist>0 && chest>1.32*waist,'rib cage broadens above waist');
 });
