@@ -98,15 +98,17 @@ export function steerManual(nav, point, {x,y,driveX,driveY,facing,dt}) {
 }
 
 /** Heading of the path `reach` cm further on, so the eyes can go round a corner first. */
-export function headingAhead(point, route, reach = 45) {
-  let last = point, gone = 0;
+export function headingAhead(point, route, reach = 45, finish = false) {
+  let last = point, gone = 0, finalHeading=null;
   for (const next of route) {
     const dx = next.x - last.x, dy = next.y - last.y, length = Math.hypot(dx, dy);
     if (length < 1e-6) continue;
     gone += length; last = next;
     if (gone >= reach) return Math.atan2(dx, -dy);
+    if (finish) finalHeading=Math.atan2(dx,-dy);
   }
-  return null;
+  // A last bend into a seat can start inside the preview distance.
+  return finalHeading;
 }
 
 // Round only ordinary floor routes. Keep the original corner when the same
@@ -116,7 +118,18 @@ const sweepEnd = {x:0,y:0};
 function roundFloorRoute(start, route, nav, preserve) {
   if (rounded.has(route)) return;
   rounded.add(route);
-  if (preserve || route.length < 3) return;
+  if (route.length < 3 || route.round?.size) return;
+  if (preserve) {
+    // The seat approach already has its own arrival tangent. Soften only
+    // intermediate kinks left by grid clearance, keeping both chords legal.
+    for(let i=1;i<route.length-12;i++){
+      const a=route[i-1],b=route[i],c=route[i+1];
+      if(Math.abs(difference(Math.atan2(c.y-b.y,c.x-b.x),Math.atan2(b.y-a.y,b.x-a.x)))<.65)continue;
+      const q={x:(a.x+2*b.x+c.x)/4,y:(a.y+2*b.y+c.y)/4};
+      if(clear(a,q)&&clear(q,c))route[i]=q;
+    }
+    return;
+  }
   const vertices = [start];
   for (let i = 0; i < route.length; i++) {
     const a = vertices.at(-1), b = route[i], c = route[i + 1];
@@ -197,7 +210,11 @@ function steerFloor(point,route,opts) {
   const curveSpeed=150-65*Math.min(1,Math.max(0,(bend-.12)/.7));
   const pace=Math.min(curveSpeed,Math.max(80,150-65*Math.max(0,turn.gap-.3)));
   const endLimit=brakeAtEnd&&remaining<=60?Math.sqrt(2*215*remaining):Infinity;
-  const cornerLimit=Number.isFinite(hard)?Math.sqrt(1800*hard):Infinity;
+  // Life approaches already contain a sampled, clearance-checked curve.
+  // A short change of tangent on that curve is not a stopping point.
+  const cornerLimit=Number.isFinite(hard)
+    ? (opts.preservePath ? Math.max(85,Math.sqrt(1800*hard)) : Math.sqrt(1800*hard))
+    : Infinity;
   // Keep the slower pace until the torso has followed the feet through the bend.
   const accel=speed>=85 ? (turn.gap>.08 ? 0 : 90) : (turn.gap>.08 ? 120 : 340);
   const nextSpeed=ready?Math.min(speed+accel*dt,maxSpeed,pace,endLimit,cornerLimit):0;
