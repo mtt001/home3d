@@ -75,7 +75,7 @@ export function makeWardrobe(root){
   }
   // Same colour over a whole part, keeping `keep` of its baked folds and seams.
   function dye(part,hex,keep=1){
-    const s=open(part),base=rgb(part.color),colour=rgb(hex);
+    const s=open(part),base=rgb(part.renderColor??part.color),colour=rgb(hex);
     for(let i=0;i<s.count;i++)paint(s,i,colour,1+(toneOf(s,i,base)-1)*keep);
   }
   // Zero-area triangles are not drawn: the pocket, button or flap is gone until the next change.
@@ -129,7 +129,7 @@ export function makeWardrobe(root){
   // Rings 0..31 run shoulder to wrist; the everyday shirt is rolled up to ring 19, bare below.
   function sleeve(part,kind){
     if(part.vertexCount!==SIDES*SLEEVE_RINGS)return;
-    const s=open(part),look=LOOKS[kind],base=rgb(part.color),top=rgb(look.top);
+    const s=open(part),look=LOOKS[kind],base=rgb(part.renderColor??part.color),top=rgb(look.top);
     const skin=[0,1,2].map(k=>{let v=0;for(let j=0;j<SIDES;j++)v+=s.data.color[3*(23*SIDES+j)+k]/SIDES;return v;});
     const arm=ring(s,22).radius;
     const each=(r,fn)=>{for(let j=0;j<SIDES;j++)fn(r*SIDES+j,j);};
@@ -247,7 +247,7 @@ export function makeWardrobe(root){
   }
   // Pale piping on the folded and free edges, where the baked shading already marks them.
   function piped(part,edge){
-    const s=open(part),base=rgb(part.color),top=rgb(LOOKS.sleep.top),pale=rgb(LOOKS.sleep.piping);
+    const s=open(part),base=rgb(part.renderColor??part.color),top=rgb(LOOKS.sleep.top),pale=rgb(LOOKS.sleep.piping);
     for(let i=0;i<s.count;i++){
       const tone=toneOf(s,i,base);
       if(edge(tone))paint(s,i,pale);else paint(s,i,top,.96);
