@@ -151,7 +151,7 @@ const PALM_S = DIMS.shoulderS + 6.4;
 // Rock forward from the toes as the upper arms move behind the palms.
 // Set the toe anchor at entry so neither endpoint slides during a rep.
 const PLANK_FOOT_F = DIMS.feetF + 7.5;
-const PLANK_HAND_F = PLANK_FOOT_F + Math.sqrt(LINE ** 2 - (TOP_S - PLANK_ANKLE) ** 2) - 11;
+const PLANK_HAND_F = PLANK_FOOT_F + Math.sqrt(LINE ** 2 - (TOP_S - PLANK_ANKLE) ** 2) - 11 + 9.8;
 function lineAt(o, S) {
   stand(o);
   const alpha = Math.asin(clamp((S - PLANK_ANKLE) / LINE, -0.3, 0.9));
@@ -170,8 +170,7 @@ function lineAt(o, S) {
   return o;
 }
 function pushup(o, p) {
-  lineAt(o, TOP_S + .8 - 22 * cosine(p));
-  o.pf-=9.8*(1-cosine(p))**2;
+  lineAt(o, TOP_S - 22 * cosine(p));
   for(let i=0;i<2;i++){
     const h=o.hands[i];
     h.ew=1;h.es=SIDE[i]*.1;h.ef=-1;h.eu=0;
@@ -179,9 +178,7 @@ function pushup(o, p) {
   return o;
 }
 function plank(o, t) {
-  lineAt(o, TOP_S + .8 - 0.35 * (0.5 - 0.5 * Math.cos(t * 1.3)));
-  // Move the shoulders back over the fixed support without moving the toes.
-  o.pf-=9.8;
+  lineAt(o, TOP_S - 0.35 * (0.5 - 0.5 * Math.cos(t * 1.3)));
   for(let i=0;i<2;i++){
     const h=o.hands[i];
     h.ew=1;h.es=SIDE[i]*0.1;h.ef=-1;h.eu=0;

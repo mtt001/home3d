@@ -45,3 +45,13 @@ test('push-up and plank switches keep wrist speed continuous', {timeout:20000},a
     assert.ok(max<=2.5,side+' switch jump '+max);
   }
 });
+
+test('push-up and plank retain straight knees on both sides', {timeout:20000},async()=>{
+  const {execFile}=await import('node:child_process');
+  const {promisify}=await import('node:util');
+  const {stdout}=await promisify(execFile)(process.execPath,['tools/palms/knees.mjs'],{maxBuffer:4000000});
+  const rows=JSON.parse(stdout);
+  for(const id of ['pushup','plank'])for(const row of rows[id]){
+    assert.ok(row[0]>=168 && row[2]>=168,id+' knee '+row[0]+'/'+row[2]);
+  }
+});
