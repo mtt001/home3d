@@ -304,8 +304,15 @@ export function createPlayPose(T,root,parts,legs=null){
       const limit=Math.PI*25/180;
       const turn=limit*(1-2*ramp((-bearing-.15)/.6))*k;
       arms.turn(parts.torso,q.setFromAxisAngle(up,-turn));
-      // Counter-turn the head toward the dog after the shoulders move.
-      const gaze=Math.max(-Math.PI/3,Math.min(Math.PI/3,bearing))*k-turn;
+      // His everyday gaze has turned the head already, and the shoulders have moved: only the
+      // rest is added, so that the face never points more than 60 degrees from his body.
+      let gaze=Math.max(-Math.PI/3,Math.min(Math.PI/3,bearing))*k-turn;
+      if(head){
+        head.updateWorldMatrix(true,false);
+        ta.set(0,0,1).applyQuaternion(head.getWorldQuaternion(q));
+        const now=Math.atan2(ta.dot(right),ta.dot(forward));
+        gaze=(Math.max(-Math.PI/3,Math.min(Math.PI/3,bearing))-now)*k;
+      }
       if(neck)arms.turn(neck,q.setFromAxisAngle(up,-gaze*.55));
       if(head)arms.turn(head,q.setFromAxisAngle(up,-gaze*.45));
       const glance=play.phase==='tease'?ramp((play.age-.12)/.16)*(1-ramp((play.age-.48)/.18)):0;
