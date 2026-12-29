@@ -182,3 +182,8 @@ test('wherever she sits, he turns until she is in front of him, a little to the 
     assert.ok(ahead>Math.cos(25*Math.PI/180)&&right>0);
   }
 });
+test('called to be stroked, the picture is told so from the first word, before any game',()=>{
+  const src=readFileSync(new URL('./dog_play.js',import.meta.url),'utf8'),nl=readFileSync(new URL('./nl_actions.js',import.meta.url),'utf8');
+  assert.match(src,/const due=calling\?\.pet&&!phase&&!actor\?calling\.id:null;/);
+  assert.match(nl,/play\.attend\?\.\(ids\[queue\[0\]\],\(\)=>ticket\.state==='running',true\)/);
+});

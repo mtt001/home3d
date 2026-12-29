@@ -133,7 +133,7 @@ export function dogPet(step,ctx,ticket){
     if(was==='tv')fpv.runOwnerCommand?.('tv');else if(was)fpv.startScene?.(was,'繼續剛才的事');
   };
   const come=(dog,next)=>{
-    play.attend?.(ids[dog]??ids[0],()=>ticket.state==='running');
+    play.attend?.(ids[queue[0]],()=>ticket.state==='running',true);
     ticket.progress('「'+['瑪吉','莎拉','瑪吉、莎拉'][dog]+'，過來！」');
     child={get state(){return ticket.state;},progress:t=>ticket.progress(t),fail(r){
       // Something else took a dog on the way (the house is still settling in): call once more.

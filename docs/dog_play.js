@@ -165,7 +165,7 @@ export function createDogPlay(){
     const seats=spots(brain.poses.filter(p=>visible(p.id)&&!dogs.includes(p)));if(!seats.length)return false;
     const i=(mode==='pet'?petTurn:turn)%dogs.length;
     pack=[dogs[i],dogs[(i+1)%dogs.length]].slice(0,
-      Math.min(dogs.length,seats.length,mode==='call'||mode==='pet'?1:2));
+      Math.min(dogs.length,seats.length,mode==='pet'?1:2));
     if(pack.length===2&&dist(pack[0],seats[1])+dist(pack[1],seats[0])<dist(pack[0],seats[0])+dist(pack[1],seats[1]))seats.reverse();
     if(mode==='fetch')fetchSpots=seats;
     back=seats[0];
@@ -537,7 +537,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   }
   let stroked='',lookAge=0,calling=null;
   // Calling her by name, before any game: a beckon, his eyes to her at once, the feet a moment later.
-  function attend(id,wanted=()=>true){calling=id?{id,wanted,age:0}:null;}
+  // `pet`: he is going to stroke her, so the picture is chosen for that from the first word.
+  function attend(id,wanted=()=>true,pet=false){calling=id?{id,wanted,age:0,pet}:null;}
   // The view changed (indoors or out): what was going on there is over.
   function sync(){
     const shown=displayed();
@@ -665,7 +666,8 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     fetchFrame.liveDogs=filmingFetch?game.participants:null;fetchFrame.lead=lead; // the one he looks at
     fetchFrame.dogs=filmingFetch?(phase==='come'?game.fetchSpots??game.participants:game.participants):null;
     // Called or petted: the picture is his and hers from the call on, not only from his first gesture.
-    fpv.setCalling?.(!filmingFetch&&(game.petting||game.mode==='call')&&['come','call','pet'].includes(phase),game.petting?lead:null);
+    const due=calling?.pet&&!phase&&!actor?calling.id:null;
+    fpv.setCalling?.(!!due||!filmingFetch&&(game.petting||game.mode==='call')&&['come','call','pet'].includes(phase),game.petting?lead:due);
     fpv.setPlayActor(actor?{...actor,gesture,fetchFrame:filmingFetch?fetchFrame:null}:
       gesture||filmingFetch?{gesture,fetchFrame:filmingFetch?fetchFrame:null}:null);
     const text=actor?.action?'主人走向客廳':phase?(game.pairMeal?'瑪吉和莎拉':lead==='狗-2'?'莎拉':'瑪吉')+' · '+verbs[phase]:'';
