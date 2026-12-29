@@ -6,12 +6,28 @@ const clamp=t=>Math.max(0,Math.min(1,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t
 const names=['pack','cap'],acts={packOn:'pack',capOn:'cap',capOff:'cap',packOff:'pack'};
 // The west face of the real 4C wall is x=945.2. The tips clear the leash rail.
 export const GEAR_HOOKS={pack:[923,158,455],cap:[928,174,550]};
+// Ease in and out over a quarter of the way, with an even speed between: a
+// long carry then peaks at 1.33 times its mean speed instead of 1.5.
+function even(x,r=.25){
+  x=Math.max(0,Math.min(1,x));
+  const k=1/(1-r);
+  return x<r?k*x*x/(2*r):x>1-r?1-k*(1-x)*(1-x)/(2*r):k*(x-r/2);
+}
+// The straps settle on the shoulders in the last few percent of the carry, where
+// each step of u moves them furthest. The table gives u at even steps of the way
+// the webbing really covers, so that no part of the carry rushes.
+const CARRY=[0,.18,.286,.374,.468,.58,.707,.82,.9,.946,.965,.982,1];
+function carry(x){
+  const n=CARRY.length-1,f=even(x)*n,i=Math.min(n-1,Math.floor(f)),t=f-i;
+  const a=CARRY[i],b=CARRY[i+1],m=j=>j<=0||j>=n?0:(CARRY[j+1]-CARRY[j-1])/2;
+  return a+(b-a)*t*t*(3-2*t)+m(i)*t*(1-t)*(1-t)-m(i+1)*t*t*(1-t);
+}
 function phase(segments,s,name){
   const act=segments[s.segment]?.gear;
   if(acts[act]===name){
     const on=act.endsWith('On'),edge=name==='pack'?.20:.30;
-    const u=smooth((s.t-edge)/(1-2*edge));
-    return {u:on?u:1-u,worn:on?s.t>=1-edge:s.t<=edge,act};
+    const x=(s.t-edge)/(1-2*edge),u=name==='pack'?carry(on?x:1-x):on?smooth(x):1-smooth(x);
+    return {u,worn:on?s.t>=1-edge:s.t<=edge,act};
   }
   const on=segments.findIndex(v=>v.gear===name+'On'),off=segments.findIndex(v=>v.gear===name+'Off');
   // A walk that starts outdoors has no dressing sequence.
