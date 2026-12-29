@@ -72,7 +72,7 @@ export function createPlayPose(T,root,parts,legs=null){
   const playHeadQ=new T.Quaternion(),shownHeadQ=new T.Quaternion(),aimHeadQ=new T.Quaternion();
   const headDeltaQ=new T.Quaternion(),headBasis=new T.Matrix4();
   const headX=new T.Vector3(),headY=new T.Vector3(),headZ=new T.Vector3(),headGoal=new T.Vector3();
-  let headPhase='',headAge=0,headDt=1/60,headSeen=false;
+  let headPhase='',headAge=0,headDt=1/60,headSeen=false,squeezeYaw=0,lastChestYaw=NaN;
   const wrapHead=a=>Math.atan2(Math.sin(a),Math.cos(a));
   // The head is restored with the rest of the pose each frame. Keep the
   // displayed world orientation separately while the throw takes over.
@@ -80,13 +80,14 @@ export function createPlayPose(T,root,parts,legs=null){
     const phase=play?.phase;
     if(!head)return;
     if(phase!=='tease'&&phase!=='ready'&&phase!=='throw'){
-      head.getWorldQuaternion(playHeadQ);headPhase='';headSeen=true;return;
+      head.getWorldQuaternion(playHeadQ);headPhase='';headSeen=true;lastChestYaw=NaN;return;
     }
     if(headPhase===phase&&play.age>headAge)headDt=Math.min(.1,play.age-headAge);
     else if(headPhase===phase&&play.age<headAge)headDt=1/60;
     const dt=headDt;
+    const newGame=phase==='tease'&&headPhase==='throw';
     headAge=play.age;headPhase=phase;
-    if(!headSeen||(phase==='tease'&&headPhase==='throw')){
+    if(!headSeen||newGame){
       head.getWorldQuaternion(playHeadQ);headSeen=true;
     }
     // Start at the hand, then track the moving fetch target as the ball
@@ -98,6 +99,7 @@ export function createPlayPose(T,root,parts,legs=null){
     // Limit the look direction relative to the shoulders.
     parts.armR.getWorldPosition(headX).sub(parts.armL.getWorldPosition(headY));
     const chestYaw=Math.atan2(headX.z,-headX.x);
+    lastChestYaw=chestYaw;
     const goalYaw=chestYaw+Math.max(-65*Math.PI/180,Math.min(65*Math.PI/180,
       wrapHead(Math.atan2(headZ.x,headZ.z)-chestYaw)));
     headX.set(0,0,1).applyQuaternion(playHeadQ);
@@ -351,9 +353,19 @@ export function createPlayPose(T,root,parts,legs=null){
         bearing=Math.atan2(ta.dot(right),ta.dot(forward));
       }
       const limit=Math.PI*25/180;
-      const turn=limit*(1-2*ramp((-bearing-.15)/.6))*k;
-      arms.turn(parts.torso,q.setFromAxisAngle(up,-turn));
-
+      const want=Math.max(-limit,Math.min(limit,bearing))*k;
+      const step=Math.PI/2*headDt;
+      squeezeYaw+=Math.max(-step,Math.min(step,want-squeezeYaw));
+      arms.turn(parts.torso,q.setFromAxisAngle(up,-squeezeYaw));
+    }else squeezeYaw=0;
+    // The general gaze can also turn the ribs. Keep that contribution
+    // continuous so the neck can stay within its range without snapping.
+    if(Number.isFinite(lastChestYaw)&&(play.phase==='tease'||play.phase==='ready'||play.phase==='throw')){
+      parts.armR.getWorldPosition(ta).sub(parts.armL.getWorldPosition(tb));
+      const chest=Math.atan2(ta.z,-ta.x),step=120*Math.PI/180*headDt;
+      const delta=wrapHead(chest-lastChestYaw);
+      const fix=Math.max(-step,Math.min(step,delta))-delta;
+      if(fix)arms.turn(parts.torso,q.setFromAxisAngle(up,fix));
     }
     playPhasePet=play.phase==='pet'&&!play.normal;
     stroking=play.phase==='pet'&&!!play.normal;sink=!stroking||play.knelt===undefined?0:play.knelt?1.4:2.4;

@@ -2468,15 +2468,16 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       if(stepFacing||turnIn||walking&&floorWalk&&!stairAt)stepped=true;   // also straight from a walk into the next job
       if(facing===null||!root.visible||!visible||snapFacing||snap)facing=-yaw;
       // An arm coming down after a broken-off throw does not hold his feet: he turns to the next job as usual.
-      else if(play&&!play.ballReturning&&!stepFacing){
+      else if(play&&!play.ballReturning&&!stepFacing&&play.phase!=='tease'&&play.phase!=='ready'){
         // His feet may still be stepping round when the next job starts: bring the rest of the turn in, never at once.
         const rest=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing)),most=6*smoothDt*Math.max(1,playback||1);
         if(stepped&&Math.abs(rest)>most&&displacement<20){facing+=Math.sign(rest)*most;broughtIn=true;}
         else{facing=-yaw;stepped=false;}
       }
       const delta=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing));
+      const ballTurn=play?.phase==='tease'||play?.phase==='ready';
       const onFeet = expressive && wasVisible && !walking && !crouched && !sitE && !exercise &&
-        !life && (!play || play.ballReturning || stepFacing) && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
+        !life && (!play || play.ballReturning || stepFacing || ballTurn) && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
       plantedTurn = onFeet;
       if (onFeet && Math.abs(delta) > .17) turnAge = 0;
       const turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1), automatic, indoorWalk && !automatic) ?? delta * (1 - Math.exp(-smoothDt * 9));
@@ -3188,14 +3189,15 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // On level navigation, ground the rendered outsole before locking its
     // contact point. Leave stairs, leashes and scene poses to their own solvers.
     const floorSupport=floorWalk&&!stairAt&&!exercise&&!play&&!seated&&!crouched&&!leashes&&!(life?.weight>0);
-    if(stepFacing||shortContact)soleHeight([footBone('left'),footBone('right')]);
+    const ballStep=play?.phase==='tease'||play?.phase==='ready';
+    if(stepFacing||shortContact||ballStep)soleHeight([footBone('left'),footBone('right')]);
     if(!floorSupport){
       floorLeft=play&&!seated&&!stairAt&&wasVisible&&displacement<90?floorLeft*Math.exp(-smoothDt*Math.max(1,playback||1)/.06):0;
       if(Math.abs(floorLeft)>.02){floorCorrection=floorLeft;normalized.position.y+=floorLeft;root.updateMatrixWorld(true);}
       lastSupport=-1;
       drawnValid=false;
-      lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
-      gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0)&&wasVisible&&displacement<90);
+      lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0||ballStep)&&wasVisible&&displacement<90,stepFacing||ballStep?1:shortContact,ballStep);
+      gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0||ballStep)&&wasVisible&&displacement<90);
     }
     // Walking can also replace a seat or turn pose abruptly. Keep the drawn
     // feet continuous through the first walking frames and later clip changes.
