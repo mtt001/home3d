@@ -235,5 +235,5 @@ export function buildLevels(T,g,base,ready){
 // A device that falls behind changes over closer to him.
 export const levelAt=(distance,strain=load.strain)=>{
   if(distance*(1+.35*strain)<NEAR)return 'near';
-  return strain<2&&distance*(1+strain)<ROOM?'room':'far';
+  return distance<(strain>=2?11:ROOM)?'room':'far';
 };
