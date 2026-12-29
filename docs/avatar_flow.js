@@ -368,6 +368,7 @@ function buildYoga() {
 
 let yoga = null;
 const yogaBody = {}, yogaFoot = [{}, {}], yogaHand = [{}, {}];
+const palmEase=x=>{ x=Math.max(0,Math.min(1,x)); return x*x*(3-2*x); };
 // A planted palm cannot slide with the body's interpolation. Lift it before
 // translating, then lower it at the new location.
 function yogaPalm(keys, time, out) {
@@ -377,11 +378,10 @@ function yogaPalm(keys, time, out) {
   const [t0,a]=keys[i], [t1,b]=keys[i+1];
   if(a.floor!==1 || b.floor!==1 || (a.s===b.s && a.f===b.f)) return out;
   const t=Math.max(0,Math.min(1,(time-t0)/(t1-t0)));
-  const smooth=x=>{ x=Math.max(0,Math.min(1,x)); return x*x*(3-2*x); };
-  const travel=smooth((t-.2)/.6);
+  const travel=palmEase((t-.2)/.6);
   out.s=a.s+(b.s-a.s)*travel;
   out.f=a.f+(b.f-a.f)*travel;
-  out.u=a.u+(b.u-a.u)*smooth(t)+7*Math.min(smooth(t/.2),smooth((1-t)/.2));
+  out.u=a.u+(b.u-a.u)*palmEase(t)+7*Math.min(palmEase(t/.2),palmEase((1-t)/.2));
   return out;
 }
 /** Fill `o`, already standing, with the yoga pose `move` at `t` seconds. */
