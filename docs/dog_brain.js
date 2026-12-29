@@ -400,7 +400,7 @@ export function makeDogBrain(model, items, options={}) {
   // nose-to-nose moments are meant to touch.
   let crowded=0;
   function makeRoom(dt){
-    const settled=a=>a.pathIndex>=a.path.length&&!a.play&&!a.visit&&!a.reserved&&!a.chase&&!a.guidePaused&&!a.guideRoute&&
+    const settled=a=>a.pathIndex>=a.path.length&&!a.waitDog&&!a.play&&!a.visit&&!a.reserved&&!a.chase&&!a.guidePaused&&!a.guideRoute&&
       a.item.visible!==false&&a.nextAction!=='pair'&&!['meet','waitMate','groom','relax','nest','shelter'].includes(a.life?.kind);
     const [a,b]=agents;
     if(agents.length!==2||!settled(a)||!settled(b)||bodyGap(a.item,a.item.angle||0,b.item,b.item.angle||0)>=20){crowded=0;return;}
@@ -1663,12 +1663,16 @@ export function makeDogBrain(model, items, options={}) {
           else if (a.nextAction === 'bout-lead') { a.path = []; a.goal = null; a.speed = 0; a.speedTarget = 0; a.state = 'idle'; }
           else finishGoal(a);
         }
-      } else if (!(bout && (a === bout.leader || a === bout.follower)) && !a.life && a.clock >= a.until) {
+      } else if (!a.waitDog && !(bout && (a === bout.leader || a === bout.follower)) && !a.life && a.clock >= a.until) {
         if(a.state==='eat'&&life?.afterMeal?.(a,room));
         else if (['rest','sit','down','stretch','eat','idle','stand','sniff'].includes(a.state)) startCycle(a);
       }
       pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
-      if(a.waitDog?.phase==='sit'){pose.focus=a.waitDog.focus;pose.activity='tvSide';}
+      if(a.waitDog?.phase==='sit'){
+        pose.focus=a.waitDog.focus;pose.activity='tvSide';
+        const t=a.clock-a.waitDog.start-a.waitDog.scratchAt;
+        if(a.waitDog.tv==='linger'&&t>=0&&t<2){pose.activity='scratch';pose.actionTime=t;}
+      }
       pose.playArrived=!!a.play && a.pathIndex>=a.path.length;
       pose.speed = a.pathIndex < a.path.length ? a.speed*(a.stride??1) : 0; if(a.path[a.pathIndex]?.back)pose.speed=Math.min(pose.speed,6); pose.state = a.blocked>.2&&a.pathIndex<a.path.length&&!a.speed?'stand':a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excitementOf(a, pose.speed); pose.standImmediate = false;
       family.pose(a,pose,dt);
@@ -1700,7 +1704,7 @@ export function makeDogBrain(model, items, options={}) {
     return poses;
   }
 
-  return { setSocialScene: social.call, getDogItems:()=>agents.map(a=>a.item), get ownerStride(){return stride;}, get ownerBlock(){return stuck;}, get needs(){return agents.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
+  return { setSocialScene: social.call, finishSocialScene:social.finishCall, getDogItems:()=>agents.map(a=>a.item), get ownerStride(){return stride;}, get ownerBlock(){return stuck;}, get needs(){return agents.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
     get respondingToOwner(){return !!(room?.life&&room.needs&&Traits.activity?.(room));},
     get pairing(){return agents.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
     rememberInteraction(id,action){const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},

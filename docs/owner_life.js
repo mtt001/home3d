@@ -409,6 +409,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   get requested(){return !!asked||!!wander?.row?.asked;},
   get ate(){return fed!=null&&mealOf(time()).key===fed;},   // this meal is done
     get scene(){return current?.id??null;},   // also while he is still walking there
+    get tvIntent(){return current?.id==='tv'?current.seat:null;},
     get heading(){return current&&!(elapsed>0)?goal:null;},   // set out, not there yet
     tick(dt,available,walking){
       const left=Math.hypot(drift.dx,drift.dy);

@@ -8,10 +8,12 @@ const pastimes=new Set(['tv','read','pad','music','coffee','飲咖啡']);
 
 export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=0){
   let dice=(9327+seed*7919)%2147483646+1,callOwner=null,called='',scene=null,seatId='',serial=0;
+  let linger=null;
   const roll=()=>(dice=dice*48271%2147483647)/2147483647;
   function call(owner,id){
     callOwner=owner;called=id||'';
   }
+  function finishCall(){linger=callOwner;}
   function cancel(a){
     if(!a.waitDog)return;
     a.waitDog=null;
@@ -20,7 +22,7 @@ export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=
       a.speed=a.speedTarget=0;a.state='stand';a.until=a.clock+2;
     }
   }
-  function command(a){cancel(a);a.waitDone=serial;}
+  function command(a){linger=null;cancel(a);a.waitDone=serial;}
   const busy=a=>a.item.visible===false||a.play||a.chase||a.guidePaused||a.guideTarget||
     a.guideRoute||a.asked||a.reserved||a.visit||a.lapTarget||a.nextAction==='pair';
   function free(a){
@@ -29,6 +31,13 @@ export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=
       a.life?.kind!=='nest'&&a.life?.kind!=='shelter';
   }
   function start(a,owner,first,tv){
+    if(tv==='linger'&&distance(a.item,owner)>=60&&distance(a.item,owner)<=170){
+      releaseLife(a);a.path=[];a.pathIndex=0;a.goal=null;a.nextAction='waitDog';
+      a.speed=a.speedTarget=0;
+      a.waitDog={owner,first,tv,serial,goal:a.item,phase:'turn',duration:20+roll()*15,scratchAt:6+roll()*8,
+        focus:{x:owner.x,y:owner.y,height:105},start:0};
+      return true;
+    }
     if(a.waitRetry>a.clock)return false;
     a.waitRetry=a.clock+2;
     const dest=plan(a,owner,first,tv,roll,screen);
@@ -39,36 +48,45 @@ export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=
     a.speed=speed;
     a.speedTarget=85; // walking gait, below the game's running speeds
     a.nextAction='waitDog';
-    a.waitDog={owner,first,tv,serial,goal:dest.goal,phase:'walk',duration:25+roll()*35,
+    a.waitDog={owner,first,tv,serial,goal:dest.goal,phase:'walk',duration:tv==='linger'?20+roll()*15:25+roll()*35,
       focus:{x:owner.x,y:owner.y,height:105},start:0};
     return true;
   }
   function tick(dt,room,blocked){
     blocked=blocked||!!room?.busy&&!callOwner;
     const owner=room?.ownerActivity;
+    if(linger&&(blocked||owner||room?.ownerScene||room?.hour>=21||room?.hour<6||
+      room?.owner&&distance(room.owner,linger)>55))linger=null;
     let sofa=false;
     if(owner&&pastimes.has(owner.id))for(const f of sofas)
       if(f.id===owner.itemId||!owner.itemId&&distance(f,owner)<170){sofa=true;break;}
-    const tv=!!(room?.needs&&sofa&&room.hour>=6&&room.hour<21&&!callOwner);
-    const key=tv?owner.id:null,id=tv?owner.itemId||'':'';
+    const intent=room?.seatIntent;
+    const tv=!!(room?.needs&&(sofa||intent)&&room.hour>=6&&room.hour<21&&!callOwner);
+    const key=tv?(sofa?owner.id:'tv'):null,id=tv&&sofa&&key!=='tv'?owner.itemId||'':'';
     if(key!==scene||id!==seatId){scene=key;seatId=id;serial++;}
     let first=null;
     if(called)for(const a of agents)if(a.item.id===called){first=a;break;}
     for(const a of agents){
       const w=a.waitDog;
-      if(w&&(busy(a)||blocked||(w.tv?(!tv||w.serial!==serial):
+      if(w&&!w.tv&&linger&&!busy(a)&&!blocked){
+        w.tv='linger';w.owner=linger;w.first=null;w.duration=20+roll()*15;w.start=a.clock;w.scratchAt=6+roll()*8;
+      }
+      if(w&&(busy(a)||blocked||(w.tv==='linger'?(!linger||distance(linger,w.owner)>55):w.tv?(!tv||w.serial!==serial):
         (!callOwner||!first||a===first||distance(callOwner,w.owner)>55)))){
         cancel(a);a.waitDone=serial;
       }
     }
     if(blocked||!room)return;
-    if(!tv&&!callOwner)return;
+    if(!tv&&!callOwner&&!linger)return;
     for(const a of agents){
       let w=a.waitDog;
       if(!w){
         if(!free(a)||a.waitDone===serial&&tv)continue;
         if(tv){
-          if(!start(a,owner,null,true))continue;
+          if(!start(a,sofa?owner:intent,null,true))continue;
+        }else if(linger){
+          if(a.lingerDone===linger)continue;
+          if(!start(a,linger,null,'linger'))continue;
         }else if(callOwner&&first&&a!==first&&distance(first.item,callOwner)<160){
           // Finish the bowl before joining. A visit or a command is never interrupted.
           if(!start(a,callOwner,first.item,false))continue;
@@ -79,12 +97,17 @@ export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=
       if(w.phase==='turn'){
         const delta=wrap(angle(a.item,w.owner)-(a.item.angle||0));
         a.item.angle=wrap((a.item.angle||0)+clamp(delta,-3*dt,3*dt));
-        if(Math.abs(delta)<=3*dt){w.phase='sit';w.start=a.clock;a.state=w.tv&&roll()<.5?'down':'sit';}
+        if(Math.abs(delta)<=3*dt){w.phase='sit';w.start=a.clock;w.posture=w.tv&&roll()<.5?'down':'sit';}
       }
       if(w.phase==='sit'){
+        a.state=w.posture;
+        if(w.tv==='linger'&&!w.first)for(const b of agents)if(b!==a){w.first=b.item;break;}
         const look=w.first&&Math.sin((a.clock-w.start)*.85)>.35?w.first:w.owner;
         w.focus.x=look.x;w.focus.y=look.y;w.focus.height=look===w.first?48:105;
-        if(w.tv&&a.clock-w.start>=w.duration){cancel(a);a.waitDone=serial;}
+        if(w.tv&&a.clock-w.start>=w.duration){
+          if(w.tv==='linger')a.lingerDone=linger;
+          cancel(a);a.waitDone=serial;
+        }
       }
     }
   }
@@ -93,7 +116,7 @@ export function createDogSocial(agents,plan,route,releaseLife,screen,sofas,seed=
     a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
     a.state='stand';a.until=Infinity;return true;
   }
-  return {call,cancel,command,tick,finish};
+  return {call,finishCall,cancel,command,tick,finish};
 }
 
 export function createCompanionPlanner(agents,getNav,findPath,pointInPolygon,pointSegmentDistance,CELL){
@@ -113,16 +136,24 @@ export function createCompanionPlanner(agents,getNav,findPath,pointInPolygon,poi
     for(const id of nav.components?.[0]??[]){
       const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+Math.floor(id/nav.cols)*CELL};
       const d=Math.hypot(p.x-owner.x,p.y-owner.y);
-      if(d<(tv?80:100)||d>(tv?180:150)||forbidden(p))continue;
-      if(first&&(p.x-owner.x)*(first.x-owner.x)+(p.y-owner.y)*(first.y-owner.y)>0)continue;
+      if(d<(tv===true?80:tv==='linger'?60:100)||d>(tv==='linger'?170:150)||forbidden(p))continue;
+      const dot=first?((p.x-owner.x)*(first.x-owner.x)+(p.y-owner.y)*(first.y-owner.y))/
+        (d*distance(first,owner)||1):0;
+      if(first&&dot>.5)continue;
       if(tv&&screen&&segment(p,owner,screen)<58)continue;
       if(agents.some(b=>b!==a&&b.item.visible!==false&&
         Math.hypot(p.x-(b.waitDog?.goal?.x??b.item.x),p.y-(b.waitDog?.goal?.y??b.item.y))<65))continue;
       const room=roomAt(p);
       if(room!==homeRoom&&!(open(room)&&open(homeRoom)))continue;
       const bearing=Math.atan2(p.y-owner.y,p.x-owner.x);
-      choices.push({p,score:Math.cos(bearing-bias)*70-Math.abs(d-(tv?130:125))*.35-
-        Math.hypot(p.x-a.item.x,p.y-a.item.y)*.08});
+      let cover=0;
+      if(tv===true)for(const f of nav.active){
+        if(!['tree','foldchair','sofa','daybed','plant'].includes(f.category))continue;
+        if(segment(f,{x:700,y:310},p)<Math.min(f.w,f.d)/2+12&&
+          distance(f,p)<distance({x:700,y:310},p))cover+=110;
+      }
+      choices.push({p,score:Math.cos(bearing-bias)*35-Math.abs(d-(tv===true?115:125))*.35-
+        Math.abs(dot)*100-cover-Math.hypot(p.x-a.item.x,p.y-a.item.y)*.08});
     }
     if(!choices.length)return null;
     choices.sort((a,b)=>b.score-a.score);

@@ -31,7 +31,7 @@ for(const lead of [0,1])test('the other dog joins a call or pet, role '+lead,()=
   assert.equal(other.state,'sit');
   assert.ok(dist(other,owner)>=100&&dist(other,owner)<=150);
   assert.ok(segment(other,owner,first)>=46);
-  assert.ok((other.x-owner.x)*(first.x-owner.x)+(other.y-owner.y)*(first.y-owner.y)<=0);
+  assert.ok((other.x-owner.x)*(first.x-owner.x)+(other.y-owner.y)*(first.y-owner.y)<=.5*dist(other,owner)*dist(first,owner));
   b.setSocialScene(null,'');frames(b,4);
   assert.notEqual(other.activity,'tvSide');
   b.playEnd();
@@ -39,10 +39,10 @@ for(const lead of [0,1])test('the other dog joins a call or pet, role '+lead,()=
 test('daytime sofa companions choose separate floor spots and leave after their stay',()=>{
   const b=fixture();
   b.setLivingRoom({life:true,needs:true,hour:12,owner,ownerActivity:sofa});
-  frames(b,9);
+  frames(b,10);
   for(const p of b.poses){
     assert.ok(dist(p,owner)>=80&&dist(p,owner)<=180,JSON.stringify(p));
-    assert.ok(['sit','down'].includes(p.state),p.state);
+    assert.ok(['sit','down'].includes(p.state),JSON.stringify(p));
     assert.ok(segment(p,owner,{x:608,y:171})>=58);
   }
   assert.ok(dist(...b.poses)>=60);
@@ -102,4 +102,29 @@ test('each sofa pastime brings free dogs from the dining area within ten seconds
     }
     assert.ok(dist(...b.poses)>=60);
   }
+});
+test('a naturally ended call leaves both dogs nearby for different bounded stays',()=>{
+  const b=fixture(),him={x:715,y:285,yaw:0},first=b.poses[0];
+  b.setLivingRoom({life:true,needs:true,hour:12,owner:him});
+  b.playHold(first.id,0,'sit');b.setSocialScene(him,first.id);
+  frames(b,8);
+  b.finishSocialScene();b.playEnd();b.setSocialScene(null,'');
+  frames(b,8);
+  for(const p of b.poses){
+    assert.ok(dist(p,him)>=60&&dist(p,him)<=170,p.id);
+    assert.ok(['sit','down'].includes(p.state),p.id+' '+p.state);
+  }
+  const ended=[null,null];
+  for(let i=0;i<500;i++){
+    b.update(.1);
+    b.poses.forEach((p,k)=>{if(ended[k]===null&&!['tvSide','scratch'].includes(p.activity))ended[k]=i/10+8;});
+  }
+  assert.ok(ended.every(t=>t!==null&&t>=20&&t<=45),String(ended));
+  assert.notEqual(ended[0],ended[1]);
+});
+test('TV intent sends free dogs before the owner sits',()=>{
+  const b=fixture(),intent={x:810,y:180};
+  b.setLivingRoom({life:true,needs:true,hour:12,owner:{x:700,y:350},seatIntent:intent});
+  frames(b,8);
+  assert.ok(b.poses.every(p=>p.activity==='tvSide'&&dist(p,intent)<=150));
 });

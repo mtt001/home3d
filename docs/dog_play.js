@@ -312,7 +312,10 @@ export function createDogPlay(){
         if(age>.95)beginTease();
         break;
       case 'pet':case 'call':
-        if(age>(phase==='call'?(p.id==='狗-1'?8:6):PET_TIME)){stop();idle=-22;}
+        if(age>(phase==='call'?(p.id==='狗-1'?8:6):PET_TIME)){
+          if(mode==='call'||mode==='pet')brain.finishSocialScene?.();
+          stop();idle=-22;
+        }
         break;
     }
   }
@@ -543,6 +546,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   }
   function tick(dt){
     const {brain,enabled}=context(),shown=displayed();
+    if(fpv.tvIntent&&game.phase&&['fetch','invite'].includes(game.mode))cancel();
     if(daily&&brain&&(brain!==currentBrain||Math.floor(Date.now()/60000)!==lastMinute)){
       currentBrain=brain;lastMinute=Math.floor(Date.now()/60000);
       brain.setRoutine?.(new Date());
