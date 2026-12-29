@@ -7,7 +7,11 @@ export function throatPanel(T) {
   const g=new T.BufferGeometry(),pos=[],tri=[];
   for(let j=0;j<=6;j++)for(let i=0;i<=8;i++){
     const u=i/4-1,v=j/6;
-    pos.push(u*(.119-.114*v),.926-.225*v,.119+.186*v-.014*u*u);
+    // The two leaf tips diverge toward the first button. Carry the skin
+    // under both edges and curve its lower boundary up toward the sides.
+    const w=[.116,.108,.097,.103,.114,.121,.125][j];
+    const z=[.122,.171,.211,.244,.270,.293,.311][j];
+    pos.push(u*w,.926-.231*v+.032*u*u*v*v,z-.022*u*u);
     const k=j*9+i;
     if(i&&j)tri.push(k-10,k-1,k,k-10,k,k-9);
   }
@@ -44,10 +48,30 @@ export function fitNeckline(T,g,parts){
   // The two hidden end rings remain anchored in skull and chest.
   for(let j=1;j<8;j++)for(let i=0;i<24;i++){
     const k=neck.vertexStart+j*24+i;
-    const taper=[1,.99,.974,.957,.927,.886,.89,.95,1][j];
+    const taper=[1,1.047,1.012,.957,.932,.982,1.005,1.022,1][j];
     p.setXYZ(k,p.getX(k)*taper,p.getY(k),.022+(p.getZ(k)-.022)*taper);
   }
+  // softenNape blended the upper rear rings into the hair and scalp before
+  // baking. Fade that shared normal into the refitted surface at the collar.
+  const n=g.attributes.normal,start=neck.vertexStart;
+  const prior=n.array.slice(3*start,3*(start+neck.vertexCount));
   relight(T,g,neck);
+  const a=new T.Vector3(),b=a.clone();
+  for(let j=0;j<neck.vertexCount;j++){
+    const i=start+j;
+    const mix=smooth(-p.getZ(i),.012,.085)*(1-smooth(Math.floor(j/24),4,7));
+    if(!mix)continue;
+    a.fromBufferAttribute(n,i).lerp(b.fromArray(prior,3*j),mix).normalize();
+    n.setXYZ(i,a.x,a.y,a.z);
+  }
+  // Blend the throat into the front of the neck below the jaw.
+  const throat=part('throat');
+  for(let k=0;k<throat.vertexCount;k++){
+    const i=throat.vertexStart+k;
+    const u=k%9/4-1;
+    a.fromBufferAttribute(n,i).lerp(b.set(.6*u,.33,1).normalize(),smooth(p.getY(i),.72,.88)).normalize();
+    n.setXYZ(i,a.x,a.y,a.z);
+  }
   // Lower the cloth beneath the stand. Radial courses turn into the
   // neckline, clearing the opening while the nape retains its support.
   for(let col=0;col<=24;col++){
@@ -69,9 +93,11 @@ export function fitNeckline(T,g,parts){
     const i=band.vertexStart+k,j=k%28,r=Math.floor(k%140/28);
     const a=j*Math.PI/14,front=Math.sin(a),v=Math.max(0,front);
     const top=.927-.064*v*v+.074*Math.max(0,-front)**3;
-    const radius=[.246,.201,.194,.181,.169][r];
+    const radius=[.246,.201,.194,.181,.169][r]+.021*(1-front**4);
     const y=top+[-.115,-.043,0,-.005,-.076][r];
-    if(j===7)p.setXYZ(i,0,.699+[0,.004,.011,.009,-.006][r],.308+[0,.004,.007,.003,-.007][r]);
+    // Tuck the ends of the inner stand behind the exposed throat.
+    if(j===7)p.setXYZ(i,0,.700,.247-.006*r);
+    else if(j===6||j===8)p.setXYZ(i,Math.sign(Math.cos(a))*.078,y,.174-.006*r);
     else p.setXYZ(i,radius*Math.cos(a)*(1+.23*v**5),y,.022+radius*front);
   }
   relight(T,g,band);

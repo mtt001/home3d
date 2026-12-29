@@ -13,10 +13,16 @@ export function drapePoint(x,y,z) {
   // the lumbar cloth below and back toward the nape above.
   const back=smooth(.04,.24,-z)*smooth(.14,.46,y)*(1-smooth(.46,.78,y));
   const depth=1-.105*upper+.023*back;
-  const shoulder=smooth(.24,.49,Math.abs(x))*smooth(.58,.74,y)*(1-smooth(.78,.91,y));
+  // Span the shallow channel down the middle instead of following the spine.
+  const bridge=.010*(1-smooth(0,.13,Math.abs(x)))*smooth(.13,.27,-z)
+    *smooth(.21,.38,y)*(1-smooth(.67,.80,y));
+  // Start the drop lower on the front and rear armhole edges so a
+  // forward reach can unfold the full length of those panels.
+  const side=smooth(.04,.16,Math.abs(z-.035));
+  const shoulder=smooth(.19,.57,Math.abs(x))*smooth(.59-.23*side,.82-.04*side,y);
   const t=(y+.86)/1.73;
   const slope=Math.max(0,profile(t)-profile(Math.min(1,t+.08)));
-  return [x,y-shoulder*(.018+.055*slope),.035+(z-.035)*depth];
+  return [x,y-shoulder*(.077+.018*slope),.035+(z-.035)*depth-bridge];
 }
 
 export function drape(THREE,geometry,parts) {
@@ -43,12 +49,28 @@ export function drape(THREE,geometry,parts) {
         const c=centres[ring];
         // Blend from the sewn edge to a slimmer upper sleeve. Keep the
         // rolled lip flat and leave its inner skin boundary untouched.
-        const amount=.11*smooth(5,12,ring)*(1-smooth(18,20,ring));
+        const slim=.108*smooth(9,12,ring),base=.11*smooth(5,12,ring);
+        const amount=base+slim;
         // Keep room for the deltoid above the narrower sleeve barrel.
-        const lateral=amount*(.07+.93*smooth(13,17,ring));
+        const lateral=base*(.07+.93*smooth(13,17,ring))+slim*smooth(12,15,ring);
         x=c[0]+(x-c[0])*(1-lateral);
         y=c[1]+(y-c[1])*(1-amount);
         z=c[2]+(z-c[2])*(1-amount);
+        // Keep the width of the deltoid. Ease the outer contour into
+        // the narrower sleeve below without shifting the underarm seam.
+        x+=Math.sign(x)*(.011-.029*smooth(.46,.63,y))*smooth(.52,.645,Math.abs(x))*(1-smooth(12,15,ring));
+        // Turn a flat band just outside the elbow. The last cloth ring
+        // overlaps the bare arm rather than flaring into a bell.
+        if(ring>=15){
+          const radius=[.118,.116,.120,.120,.119][ring-15];
+          const scale=radius/Math.max(1e-6,Math.hypot(x-c[0],y-c[1],z-c[2]));
+          // Leave a turned-under return to the skin ring at the elbow.
+          const offset=ring===17?.23:ring===18?.37:ring===19?.76:0;
+          const next=centres[ring===18?17:18];
+          x=c[0]+(x-c[0])*scale+(next[0]-c[0])*offset;
+          y=c[1]+(y-c[1])*scale+(next[1]-c[1])*offset;
+          z=c[2]+(z-c[2])*scale+(next[2]-c[2])*offset;
+        }
       }
       const q=drapePoint(x,y,z);
       p.setXYZ(i,...q);
