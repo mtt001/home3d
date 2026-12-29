@@ -40,7 +40,6 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     }
   }
   const faces={x:0,z:0,known:false};   // where he has been looking lately: a glance aside is no reason to move
-  let behind=false;
   let scene=null;   // this frame's {head, dogs, fx, fz, tan, aspect}
 
   // Does something stand between the lens and `p`? The other dog counts, he is asked about apart.
@@ -95,8 +94,6 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     const head=scene.head, x=e.x-head.x, z=e.z-head.z, flat=Math.hypot(x,z)||1, far=Math.hypot(flat,e.y-head.y);
     const front=(faces.x*x+faces.z*z)/flat;
     let cost=(1-front)*45+BACK*Math.max(0,Math.min(1,(-.1-front)/.35));   // from the side is fine, from behind is not
-    behind=!!scene.facing&&front<0;
-    if(scene.facing)cost+=Math.max(0,.3-front)*500+Math.max(0,far-330)*.6;
     cost+=Math.max(0,far-270)*.3+Math.max(0,170-far)*2+Math.max(0,e.y-170)*.2;
     const face=place(e,a,head);
     missing=0;   // how many cannot be seen
@@ -204,7 +201,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         check=.25;
         this.current=on?rate(shot.eye,shot.aim):rate(now.base,now.baseAim);
         // A spot once taken is kept for as long as it shows everybody, even if he turns his back.
-        bad=(on?missing>0||behind:this.current>GOOD)?bad+.25:0;
+        bad=(on?missing>0:this.current>GOOD)?bad+.25:0;
       }
       // Look for another place only when one may be needed, and then fast: they keep moving meanwhile.
       if(!bad||since<HOLD-.5&&!(now.urgent&&!on)){if(next)restart();return on;}
