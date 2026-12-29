@@ -3432,6 +3432,8 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       routeLead=0;
       if(Math.abs(left)<.001&&!Number.isFinite(lastChest))lastHead=NaN;
     }else{lastHead=lastChest=NaN;routeLead=0;}
+    // The ball-game gaze owns the final head pose after general neck easing.
+    playPose?.head(play);
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.

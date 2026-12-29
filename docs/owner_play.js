@@ -69,6 +69,49 @@ export function createPlayPose(T,root,parts,legs=null){
     else root.updateMatrixWorld(true);
   }
   let count=0,playingTease=false;
+  const playHeadQ=new T.Quaternion(),shownHeadQ=new T.Quaternion(),aimHeadQ=new T.Quaternion();
+  const headDeltaQ=new T.Quaternion(),headBasis=new T.Matrix4();
+  const headX=new T.Vector3(),headY=new T.Vector3(),headZ=new T.Vector3(),headGoal=new T.Vector3();
+  let headPhase='',headAge=0,headDt=1/60;
+  const wrapHead=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  // The head is restored with the rest of the pose each frame. Keep the
+  // displayed world orientation separately while the throw takes over.
+  function playHead(play){
+    const phase=play?.phase;
+    if(!head||(phase!=='tease'&&phase!=='ready'&&phase!=='throw')){headPhase='';return;}
+    if(headPhase===phase&&play.age>headAge)headDt=Math.min(.1,play.age-headAge);
+    else if(headPhase===phase&&play.age<headAge)headDt=1/60;
+    const dt=headDt;
+    headAge=play.age;const previous=!!headPhase;headPhase=phase;
+    head.getWorldQuaternion(shownHeadQ);
+    if(phase!=='throw'||!previous){playHeadQ.copy(shownHeadQ);return;}
+    // Start at the hand, then track the moving fetch target as the ball
+    // leaves it. The lead dog follows the same landing lane.
+    palm.getWorldPosition(headGoal);
+    headGoal.y+=BALL_ABOVE;
+    if(play.target)headGoal.lerp(play.target,ramp((play.age-.08)/.2));
+    headZ.copy(headGoal).sub(head.getWorldPosition(headY)).normalize();
+    // Limit the look direction relative to the shoulders.
+    parts.armR.getWorldPosition(headX).sub(parts.armL.getWorldPosition(headY));
+    const chestYaw=Math.atan2(headX.z,-headX.x);
+    const goalYaw=chestYaw+Math.max(-65*Math.PI/180,Math.min(65*Math.PI/180,
+      wrapHead(Math.atan2(headZ.x,headZ.z)-chestYaw)));
+    headX.set(0,0,1).applyQuaternion(playHeadQ);
+    const oldYaw=Math.atan2(headX.x,headX.z);
+    const yaw=oldYaw+Math.max(-Math.PI*dt,Math.min(Math.PI*dt,wrapHead(goalYaw-oldYaw)));
+    const oldPitch=Math.asin(Math.max(-1,Math.min(1,headX.y)));
+    const goalPitch=Math.asin(Math.max(-.8,Math.min(.8,headZ.y)));
+    const pitch=oldPitch+Math.max(-Math.PI*dt,Math.min(Math.PI*dt,goalPitch-oldPitch));
+    headZ.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
+    headX.crossVectors(up,headZ).normalize();
+    headY.crossVectors(headZ,headX).normalize();
+    aimHeadQ.setFromRotationMatrix(headBasis.makeBasis(headX,headY,headZ));
+    shownHeadQ.copy(aimHeadQ);
+    // Compute the correction against the current posed head.
+    head.getWorldQuaternion(headDeltaQ).invert().premultiply(shownHeadQ);
+    arms.turn(head,headDeltaQ);
+    playHeadQ.copy(shownHeadQ);
+  }
   const unrolled=new Map();
   for(const b of [parts.foreL,parts.palmL])if(b)unrolled.set(b,b.quaternion.clone());
   // How far `bone` is rolled about its own length from the rest pose, about `centre`.
@@ -695,5 +738,5 @@ export function createPlayPose(T,root,parts,legs=null){
     right.set(1,0,0).applyQuaternion(root.getWorldQuaternion(rootQ));
     calibrate();
   }
-  return {restore,apply,palm,arms};
+  return {restore,apply,head:playHead,palm,arms};
 }
