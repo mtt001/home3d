@@ -36,9 +36,9 @@ for(const lead of [0,1])test('the other dog joins a call or pet, role '+lead,()=
   assert.notEqual(other.activity,'tvSide');
   b.playEnd();
 });
-test('daytime sofa companions choose separate floor spots and leave after their stay',()=>{
+test('daytime sofa companions choose separate floor spots and leave after their stay',()=>{   // not at the TV: there one hops up
   const b=fixture();
-  b.setLivingRoom({life:true,needs:true,hour:12,owner,ownerActivity:sofa});
+  b.setLivingRoom({life:true,needs:true,hour:12,owner,ownerActivity:{...sofa,id:'read'}});
   frames(b,10);
   for(const p of b.poses){
     assert.ok(dist(p,owner)>=80&&dist(p,owner)<=180,JSON.stringify(p));
@@ -95,12 +95,15 @@ test('each sofa pastime brings free dogs from the dining area within ten seconds
         Object.assign(last[k],p);
       });
     }
+    const up=id==='tv'?b.poses.filter(p=>p.sofa):[];
+    assert.equal(up.length,id==='tv'?1:0,id+' one hops up beside him, only at the TV');
     for(const p of b.poses){
+      if(up.includes(p))continue;
       assert.equal(p.activity,'tvSide',id+' '+p.id);
       assert.ok(['sit','down'].includes(p.state),id+' '+p.state);
       assert.ok(dist(p,owner)>=80&&dist(p,owner)<=180);
     }
-    assert.ok(dist(...b.poses)>=60);
+    if(!up.length)assert.ok(dist(...b.poses)>=60);
   }
 });
 test('a naturally ended call leaves both dogs nearby for different bounded stays',()=>{
@@ -122,11 +125,11 @@ test('a naturally ended call leaves both dogs nearby for different bounded stays
   assert.ok(ended.every(t=>t!==null&&t>=20&&t<=45),String(ended));
   assert.notEqual(ended[0],ended[1]);
 });
-test('TV intent sends free dogs before the owner sits',()=>{
+test('TV intent sends one dog to the floor before the owner sits, the other is kept for the sofa',()=>{
   const b=fixture(),intent={x:810,y:180};
   b.setLivingRoom({life:true,needs:true,hour:12,owner:{x:700,y:350},seatIntent:intent});
   frames(b,8);
-  assert.ok(b.poses.every(p=>p.activity==='tvSide'&&dist(p,intent)<=150));
+  assert.equal(b.poses.filter(p=>p.activity==='tvSide'&&dist(p,intent)<=150).length,1);
 });
 
 test('a dog that is only walking to the bowl can still be asked to join',()=>{
