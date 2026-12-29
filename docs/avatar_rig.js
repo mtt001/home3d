@@ -2861,13 +2861,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     gazeYaw = gaze.head.x + gaze.neck.x; gazePitch = gaze.headP.x + gaze.neckP.x;
     // Sitting down / standing up: the trunk goes forward over the feet, most at half way, then comes upright.
     turnedSeatT += gazeDt;
-    // The shoulders move over the feet before the pelvis rises. Bias the
-    // existing lean toward the seated end of the transition in both directions.
-    const preserveActivityLean = !!life && (atTable || !life.seat);
-    const seatLean = preserveActivityLean ? (atTable ? Math.sin(Math.PI * clampNumber(turnedSeatT, 0, 1)) * .2 :
-      Math.sin(Math.PI * sitT) * (0.74 - (!life.seat ? .24 * (life.weight ?? 1) : 0))) :
-      Math.sin(Math.PI * Math.pow(sitT, 1.6)) * .74;
-    const tableTurnLean = !preserveActivityLean && atTable ? Math.sin(Math.PI * clampNumber(turnedSeatT, 0, 1)) * .2 * sitE : 0;
+    const seatLean = atTable ? Math.sin(Math.PI * clampNumber(turnedSeatT, 0, 1)) * 0.2 : Math.sin(Math.PI * sitT) * (0.74 - (life && !life.seat ? .24 * (life.weight ?? 1) : 0));   // 42 deg; people rise with 40 to 54 (CMU 13_01, 14_31). Less once a standing scene has his hands.
     if (focusBone) {
       const changes = [];
       const addGaze = (bone, yawPart, pitchPart) => {
@@ -2891,14 +2885,14 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         // The photo retains its bend during the rise.
         if (lower) loweredPose(support,sitE,smoothStep(crouchT),
           play?.phase==='pet'||play?.photo ? bendK : 0,gazePitch,gaze.neckP.x);
-        addGaze(neck, gaze.neck.x, gaze.neckP.x-base-support.neck+(sat?.spine[2]??0)-(preserveActivityLean?0:seatLean*.18));
+        addGaze(neck, gaze.neck.x, gaze.neckP.x-base-support.neck+(sat?.spine[2]??0));
         addGaze(head, gaze.head.x, gaze.headP.x+base+level+support.neck+support.nod);
       } else addGaze(focusBone, gazeYaw, gazePitch);
       changes.push([focusBone.rotation, 'z', focusBone.rotation.z]);
       focusBone.rotation.z += (.033 + .018*Math.sin(gaitState.clock*.93))*idleW*(1-exK);
-      if (bones.torso) addGaze(bones.torso, gaze.torso.x+(sat?.twist??0), (sat?.spine[1]??0)+(seatLean+tableTurnLean) * 0.6+support.chest+ease.leanX*ease.seatK*.6+(sat?.leanX??0)*.4);
+      if (bones.torso) addGaze(bones.torso, gaze.torso.x+(sat?.twist??0), (sat?.spine[1]??0)+seatLean * 0.6+support.chest+ease.leanX*ease.seatK*.6+(sat?.leanX??0)*.4);
       if (bones.abdomen) {
-        addGaze(bones.abdomen, 0, (sat?.spine[0]??0)+(seatLean+tableTurnLean) * 0.4+support.hips+ease.leanX*ease.seatK*.4+(sat?.leanX??0)*.6);
+        addGaze(bones.abdomen, 0, (sat?.spine[0]??0)+seatLean * 0.4+support.hips+ease.leanX*ease.seatK*.4+(sat?.leanX??0)*.6);
         if (ease.seatK || sat?.leanZ) {
           changes.push([bones.abdomen.rotation, 'z', bones.abdomen.rotation.z]);
           bones.abdomen.rotation.z += ease.leanZ*ease.seatK+(sat?.leanZ??0);
