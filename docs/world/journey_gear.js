@@ -132,6 +132,8 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     if(items[name])return items[name];
     const source=avatar.root.getObjectByName('hike-'+name);
     if(!source)return null;
+    // Set the cap's cloth anchor above the fitted hair volume.
+    if(name==='cap')source.position.y=.08;
     avatar.root.updateMatrixWorld(true);
     const geo=source.geometry.clone(),pos=geo.attributes.position;
     const item={source,live:new Float32Array(pos.count*3),base:new Float32Array(pos.count*3),
