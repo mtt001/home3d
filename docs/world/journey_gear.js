@@ -59,10 +59,21 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       if(s.steps===12){
         // Swing each loop around the shoulder while keeping its length.
         const direction=-Math.sign(item.base[3*s.start]);
+        const last=s.start+4*s.steps;
+        // Rotate about the line between the two sewn roots.
+        const anchor=gripA.set(0,0,0),axis=gripB.set(0,0,0);
+        for(let k=0;k<4;k++){
+          anchor.addScaledVector(sv.fromArray(item.base,3*(s.start+k))
+            .lerp(temp.fromArray(item.live,3*(s.start+k)),u),.25);
+          axis.addScaledVector(sv.fromArray(item.base,3*(last+k))
+            .lerp(temp.fromArray(item.live,3*(last+k)),u),.25);
+        }
+        axis.sub(anchor).normalize();
         for(let i=s.start;i<s.start+4*(s.steps+1);i++){
           const along=Math.floor((i-s.start)/4)/s.steps;
-          const rot=spin.setFromAxisAngle(face.set(0,1,0),direction*(1.08+.04*Math.min(1,4*Math.sin(Math.PI*along)))*Math.PI*Math.pow(Math.max(0,Math.sin(Math.PI*u)),.75));
-          sv.fromArray(item.base,3*i).lerp(temp.fromArray(item.live,3*i),u).applyQuaternion(rot);
+          const rot=spin.setFromAxisAngle(axis,direction*1.12*Math.PI*Math.pow(Math.max(0,Math.sin(Math.PI*u)),.75));
+          sv.fromArray(item.base,3*i).lerp(temp.fromArray(item.live,3*i),u);
+          sv.sub(anchor).applyQuaternion(rot).add(anchor);
           pos.setXYZ(i,sv.x,sv.y,sv.z);
         }
         continue;
@@ -77,7 +88,9 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         temp.fromArray(item.live,3*i).applyQuaternion(rootQ).add(center)
           .sub(rootPos).applyQuaternion(iq).sub(torsoCenter);
         pushOutside(wornDelta,temp,rx,ry,rz);
-        sv.add(delta).addScaledVector(restDelta,-((1-u)**8)).addScaledVector(wornDelta,-(u**8))
+        const along=Math.floor((i-s.start)/4)/s.steps;
+        const attach=smooth(along/.2)*smooth((1-along)/.2);
+        sv.addScaledVector(delta,attach).addScaledVector(restDelta,-attach*((1-u)**8)).addScaledVector(wornDelta,-attach*(u**8))
           .add(torsoCenter).applyQuaternion(rootQ).add(rootPos).sub(item.p).applyQuaternion(itemInv);
         pos.setXYZ(i,sv.x,sv.y,sv.z);
       }
