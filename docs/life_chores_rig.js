@@ -451,8 +451,8 @@ export function houseChores(T, k) {
   function unpeg(prop, pose, stop, n, t, weight) {
     pegPoint(pose, n, peg);
     const yaw = turnOf(stop) - root.rotation.y, sx = Math.cos(yaw) >= 0 ? HANG.half : -HANG.half;
-    const raised = ramp(t, 0.1, 1.2) * (1 - ramp(t, 1.5, 2.6));
-    const lay = ramp(t, 2.6, 3.3), first = n === 0;
+    const raised = ramp(t, 0.1, 1.2) * (1 - ramp(t, 1.5, 3.2));
+    const lay = ramp(t, 2.45, 3.8), first = n === 0;
     local(spot3, -7, 24, 104);   // the carrying arm, its forearm level across him
     if (first) {
       to.set(peg.x - (sx+3*Math.sign(sx)) * Math.cos(yaw), peg.y - HANG.drop + 3.5, peg.z + (sx+3*Math.sign(sx)) * Math.sin(yaw) + 3);
@@ -562,7 +562,7 @@ export function houseChores(T, k) {
     boardQ.setFromEuler(boardEuler.set(-Math.PI/2,boardYaw,0,'YXZ'));
     flatQ.copy(boardQ).multiply(flatTurn);
     const land=ramp(t,0,0.55), transfer=ramp(u,k3===0?0.55:0,1.2);
-    const half=ramp(u,1.2,2.2),narrow=ramp(u,2.3,3),place=ramp(u,3.05,3.8),release=ramp(u,3.65,4);
+    const half=ramp(u,1.2,2.2),narrow=ramp(u,2.3,3),place=ramp(u,2.85,3.2),release=ramp(u,3.2,3.98);
     bend(112,weight*land);
     for(let p=0;p<3;p++){
       const mesh=prop.held[p];
