@@ -2349,7 +2349,12 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let lastSupport=-1;
   let drawnValid=false;
   let floorCorrection=0;
+  const routeHeadQ=new THREE.Quaternion(),routeParentQ=new THREE.Quaternion(),routeTurnQ=new THREE.Quaternion();
+  const routeDir=new THREE.Vector3(),routeUp=new THREE.Vector3(0,1,0);
+  const routeHeadRest=new THREE.Quaternion();
+  let routeHeadChanged=null;
   function update({ posed, life, approach, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
+    if(routeHeadChanged){routeHeadChanged.quaternion.copy(routeHeadRest);routeHeadChanged=null;}
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
     normalized?.userData.twists?.forEach(settle => settle(lastPose?.visible !== false));   // the frame just shown
@@ -3242,6 +3247,18 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
           soleLocks[i].point.copy(points[index]).applyMatrix4(m);
         }
       }
+    }
+    const routeHead=focusBones?.head;
+    if(floorWalk&&walking&&!play&&!(life?.weight>0)&&Number.isFinite(ahead)&&routeHead?.parent){
+      routeHeadRest.copy(routeHead.quaternion);routeHeadChanged=routeHead;
+      routeHead.getWorldQuaternion(routeHeadQ);
+      routeDir.set(0,0,1).applyQuaternion(routeHeadQ);
+      const shown=Math.atan2(routeDir.x,-routeDir.z);
+      const error=Math.atan2(Math.sin(shown-ahead),Math.cos(shown-ahead));
+      routeTurnQ.setFromAxisAngle(routeUp,clampNumber(error*.8,-.48,.48));
+      routeHead.parent.getWorldQuaternion(routeParentQ);
+      routeHead.quaternion.copy(routeParentQ).invert().multiply(routeTurnQ).multiply(routeHeadQ);
+      routeHead.updateMatrixWorld(true);
     }
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
