@@ -165,12 +165,24 @@ export function finishGreenShirt(THREE,geometry,parts,pack) {
     const end=part.vertexStart+part.vertexCount*(part.doubleSided?2:1);
     for(let i=part.vertexStart;i<end;i++){
       if(sleeve && Math.floor(((i-part.vertexStart)%part.vertexCount)/18)>19)continue;
-      const tone=(c.getX(i)/base.r+c.getY(i)/base.g+c.getZ(i)/base.b)/3;
+      const cuff=sleeve&&i-part.vertexStart>=17*18;
+      const tone=cuff?1:(c.getX(i)/base.r+c.getY(i)/base.g+c.getZ(i)/base.b)/3;
       const flap=part.name==='outfit-pocket-flap';
       const lift=flap?1.20:detail?1.06:1;
       c.setXYZ(i,green.r*tone*lift,green.g*tone*lift,green.b*tone*lift);
-      if(!torso)continue;
+      if(!torso&&!sleeve)continue;
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      // At the cut edge, the triangles turn down abruptly into the armhole.
+      // Carry a single sloping highlight across the yoke and the sleeve cap.
+      const smooth=THREE.MathUtils.smoothstep;
+      const cap=smooth(Math.abs(x),.18,.35)*smooth(y,.53,.77);
+      if(cap){
+        const slope=.12+.95*smooth(Math.abs(x),.27,.62);
+        tangent.set(Math.sign(x)*slope,1,(z-.035)*4.8).normalize();
+        normal.fromBufferAttribute(n,i).lerp(tangent,.82*cap).normalize();
+        n.setXYZ(i,normal.x,normal.y,normal.z);
+      }
+      if(!torso)continue;
       const u=Math.atan2(x,z-.035)/(2*Math.PI);
       const v=Math.max(0,Math.min(1,(y+.86)/1.7));
       const [du,dv]=clothSlopes(u,v);
