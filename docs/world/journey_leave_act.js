@@ -8,7 +8,7 @@ const clamp=t=>Math.max(0,Math.min(1,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t
 export const hold=(t,a,b,c,d)=>smooth((t-a)/(b-a))*(1-smooth((t-c)/(d-c)));
 export const LEVER_UP_TO=.4;
 const SLIPPERS=[918,515];
-const RAIL_X=HOOKS[0]-4,RAIL_Y=106,SIDE=[-16,16];   // the two loops on dog_care.js's rail (瑪吉's, 莎拉's)
+const RAIL_X=HOOKS[0]-4,RAIL_Y=112,SIDE=[-16,16];   // the two loops on dog_care.js's rail (瑪吉's, 莎拉's)
 
 export function createLeaveActs({T,scene,party,cx,cy}){
   const v=new T.Vector3(),rest=new T.Vector3(),a=new T.Vector3();
@@ -52,7 +52,8 @@ export function createLeaveActs({T,scene,party,cx,cy}){
     /** Before the body is posed: hands for this moment. `owner` = scene x,z and yaw; null when not an act. */
     pose(segments,sample,{x,z,yaw}){
       const seg=segments[sample.segment],act=seg?.act,t=sample.t;
-      if(!act||act==='clip'||act==='release')return null;
+      const approachingStow=!act&&segments[sample.segment+1]?.act==='stow';
+      if((!act&&!approachingStow)||act==='clip'||act==='release')return null;
       const fx=Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=Math.sin(yaw);
       const own=(forward,right,h)=>new T.Vector3(x+fx*forward+rx*right,h,z+fz*forward+rz*right);
       const reach=(side,target,weight,style='cup')=>({side,target,weight,style});
@@ -63,8 +64,8 @@ export function createLeaveActs({T,scene,party,cx,cy}){
       }else if(act==='take'){
         const w=hold(t,.05,.42,.6,.95);
         reaches=[0,1].map(i=>reach(i?'R':'L',loop(new T.Vector3(),i),w,'grip'));
-      }else if(act==='stow'){
-        const w=hold(t,0,.28,.72,1);
+      }else if(act==='stow'||approachingStow){
+        const w=approachingStow?smooth(t):1-smooth((t-.72)/.28);
         reaches=[0,1].map(i=>reach(i?'R':'L',loop(new T.Vector3(),i),w,'grip'));
       }else if(act==='keys'||act==='keysBack'){
         const u=act==='keys'?t:1-t;
@@ -96,11 +97,11 @@ export function createLeaveActs({T,scene,party,cx,cy}){
       for(const {mesh,side} of bundle??[]){
         let k=-1;                                   // -1 gone, 0 on the rail, 1 in his hand
         if(i<take)k=0;
-        else if(i===take)k=smooth((t-.45)/.25);
+        else if(i===take)k=t<.6?0:1;
         else if(i<clip||i===clip&&t<.3)k=1;
         else if(release>=0&&(i>release||i===release&&t>.75)){
           // The leads return to the rail before he reaches for the gear.
-          k=stow<0||i<stow?1:i===stow?1-smooth((t-.25)/.5):0;
+          k=stow<0||i<stow?1:i===stow&&t<.72?1:0;
         }
         mesh.visible=k>=0;
         if(k<0)continue;
