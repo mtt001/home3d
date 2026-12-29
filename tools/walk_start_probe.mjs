@@ -104,8 +104,8 @@ export async function run(){
    bone('upperlegl').getWorldPosition(l);bone('upperlegr').getWorldPosition(r);
    const hipYaw=Math.atan2(r.z-l.z,r.x-l.x);
    bone('head').getWorldQuaternion(qHead);
-   headDir.set(0,0,-1).applyQuaternion(qHead);
-   motionFrames.push([frame,hip.y,hipYaw,chestYaw,Math.atan2(headDir.x,-headDir.z),p.x,p.y]);
+   headDir.set(0,0,1).applyQuaternion(qHead);
+   motionFrames.push([frame,hip.y,hipYaw,chestYaw,Math.atan2(headDir.x,-headDir.z),p.x,p.y,hip.x,hip.z]);
    if(!nav.free(p.x,p.y))collision++;
    peak=Math.max(peak,velocity);
    if(velocity>1&&prevSpeed>100)minMoving=Math.min(minMoving,velocity);

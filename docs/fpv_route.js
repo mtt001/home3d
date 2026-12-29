@@ -199,7 +199,7 @@ function steerFloor(point,route,opts) {
   const endLimit=brakeAtEnd&&remaining<=60?Math.sqrt(2*215*remaining):Infinity;
   const cornerLimit=Number.isFinite(hard)?Math.sqrt(1800*hard):Infinity;
   // Keep the slower pace until the torso has followed the feet through the bend.
-  const accel=turn.gap>.08 ? (speed>=85 ? 0 : 120) : 340;
+  const accel=speed>=85 ? (turn.gap>.08 ? 0 : 90) : (turn.gap>.08 ? 120 : 340);
   const nextSpeed=ready?Math.min(speed+accel*dt,maxSpeed,pace,endLimit,cornerLimit):0;
   let distance=nextSpeed*dt*(opts.stride??1);
   // consumeRoute can cross a sample in one frame. Check the actual chord

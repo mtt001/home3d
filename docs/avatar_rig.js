@@ -1290,7 +1290,7 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
   // The foot targets are independent of the shin in this skeleton.
   let lockedDrop=0;
   const lockedAt=new THREE.Vector3(),lockedQ=new THREE.Quaternion();
-  function reachLockedFeet(dt,active,targets=null,requestedDrop=0){
+  function reachLockedFeet(dt,active,targets=null){
     if(!active){lockedDrop=0;return;}
     // The first sitting frame can precede the gait's own pose pass.
     // Save the current joints before solving toward the carried ankles.
@@ -1308,7 +1308,7 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
       const horizontal=Math.hypot(hipW.x-ankleW.x,hipW.z-ankleW.z);
       drop=Math.max(drop,hipW.y-ankleW.y-Math.sqrt(Math.max(0,reach*reach-horizontal*horizontal)));
     }
-    lockedDrop=Math.max(drop,requestedDrop,lockedDrop-40*dt);
+    lockedDrop=Math.max(drop,lockedDrop-40*dt);
     if(lockedDrop>0&&bodyBone){bodyBone.position.y-=lockedDrop/unit;bodyBone.updateMatrixWorld(true);}
     for(let i=0;i<2;i++){
       const l=leg[i],target=targets?lockedAt.copy(targets[i].toP):lockedAt.setFromMatrixPosition(l.foot.matrixWorld);
@@ -2348,10 +2348,6 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const ankleNow=new THREE.Vector3();
   let drawnValid=false;
   let floorCorrection=0;
-  const hipSamples=new Float64Array(128),hipTimes=new Float64Array(128);
-  let boneHip=null;
-  const hipMeasureL=new THREE.Vector3(),hipMeasureR=new THREE.Vector3();
-  let hipSampleCount=0,hipTime=0;
   function update({ posed, life, approach, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
@@ -2541,7 +2537,12 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           // Shorter free indoor steps leave room for a straight support leg.
           // Guided, scripted and outdoor walks keep their established cadence.
           const shortStride = Math.min(128, Math.max(24, 135 * gaitState.speed * .55));
-          const flatStride = freeWalk && expressive
+          // When leaving a bend the planted foot still belongs to the slower
+          // step. Shorten the cycle before accelerating past that foot, then
+          // open the stride to 58 cm per step without changing bone lengths.
+          const flatStride = floorWalk && !stairAt && !treads
+            ? Math.min(naturalStride, clampNumber(135 * gaitState.speed * .84, 42, 116))
+            : freeWalk && expressive
             ? Math.min(naturalStride, 128) + (Math.min(naturalStride, shortStride) - Math.min(naturalStride, 128)) * turnExit
             : naturalStride;
           // On the building's flights the cycle shortens with the pace, or an unhurried climb plays in slow motion.
@@ -3124,7 +3125,6 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     const floorSupport=floorWalk&&!stairAt&&!exercise&&!play&&!seated&&!crouched&&!leashes&&!(life?.weight>0);
     if(stepFacing||shortContact)soleHeight([footBone('left'),footBone('right')]);
     if(!floorSupport){
-      hipSampleCount=0;hipTime=0;
       drawnValid=false;
       lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
       gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0)&&wasVisible&&displacement<90);
@@ -3208,21 +3208,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
             }
           }
         }
-        let hipDrop=0;
-        if(!boneHip)boneHip=normalized?.getObjectByName("Hips");
-        if(boneHip&&walkingNow){
-          boneHip.getWorldPosition(hipMeasureL);
-
-          const h=hipMeasureL.y;
-          hipTime+=smoothDt;
-          const slot=hipSampleCount++%128;
-          hipSamples[slot]=h;hipTimes[slot]=hipTime;
-          let low=h;
-          for(let j=0;j<Math.min(128,hipSampleCount);j++)
-            if(hipTime-hipTimes[j]<=.4)low=Math.min(low,hipSamples[j]);
-          hipDrop=Math.max(0,Math.min(h-68,h-low-4.5));
-        }
-        gait?.reachLockedFeet(smoothDt,wasVisible&&displacement<90,null,hipDrop);
+        gait?.reachLockedFeet(smoothDt,wasVisible&&displacement<90);
         root.updateMatrixWorld(true);
         for(let i=0;i<2;i++)supportFeet[i].getWorldPosition(drawnAnkles[i]);
         drawnValid=true;
