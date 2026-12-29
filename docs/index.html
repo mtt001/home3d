@@ -3771,7 +3771,7 @@ let exteriorWallsTransparent = true;
 const exteriorWallMaterials = new Map();
 for (const mesh of [...wallMeshes.filter(mesh => mesh.userData.exterior && !entryMeshes.includes(mesh)), ...exteriorOpeningHeaders]) {
   const original = mesh.material;
-  const isolated = cloneWallMaterial(original);
+  const isolated = cloneWallMaterial(original,wallTileMaterials?.copyFinish);
   mesh.material = isolated;
   exteriorWallMaterials.set(mesh, {original, isolated, castShadow:mesh.castShadow});
 }

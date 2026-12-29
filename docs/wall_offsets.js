@@ -17,7 +17,8 @@ export function separateWallFaces(mesh,id){
   let cache=materials.get(base);
   if(!cache){cache=new Map();materials.set(base,cache);}
   if(!cache.has(1)){
-    const mat=cloneWallMaterial(base);
+    const mat=base.clone();
+    mat.onBeforeCompile=base.onBeforeCompile;mat.customProgramCacheKey=base.customProgramCacheKey;
     mat.polygonOffset=true;mat.polygonOffsetFactor=-1;mat.polygonOffsetUnits=-1;
     cache.set(1,mat);
   }
@@ -29,12 +30,13 @@ export function separateWallFaces(mesh,id){
   mesh.material=[base,cache.get(1)];
 }
 
-export function cloneWallMaterial(material){
-  if(Array.isArray(material))return material.map(cloneWallMaterial);
-  const copy=material.clone();
-  copy.onBeforeCompile=material.onBeforeCompile;
-  copy.customProgramCacheKey=material.customProgramCacheKey;
-  return copy;
+// A mesh's own copy, for fading. A material's clone() leaves the shader hooks behind, and the outer walls
+// have always been drawn that way; finish(from,to) puts back what a copy must keep (the tiles).
+export function cloneWallMaterial(material,finish){
+  if(Array.isArray(material))return material.map((m,i)=>{
+    const copy=m.clone();finish?.(material[0],copy);return copy;
+  });
+  const copy=material.clone();finish?.(material,copy);return copy;
 }
 
 export function eachWallMaterial(material,fn){

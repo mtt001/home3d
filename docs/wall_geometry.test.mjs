@@ -53,3 +53,13 @@ test('a split wall keeps its faces and is drawn in two parts, the named faces in
   assert.deepEqual([...seen].sort(),['0,0,-1','1,0,0']);
   assert.ok(mesh.material[1].polygonOffset&&!mesh.material[0].polygonOffset);
 });
+
+test('an outer wall keeps its look: its own copy has no shader hook, unless the finish puts it back',{skip:!process.env.THREE_MODULE},async()=>{
+  const T=await import(process.env.THREE_MODULE),{separateWallFaces,cloneWallMaterial}=await import('./wall_offsets.js');
+  const paint=new T.MeshStandardMaterial(),hook=()=>{};paint.onBeforeCompile=hook;
+  const mesh=new T.Mesh(new T.BoxGeometry(1,1,1),paint);separateWallFaces(mesh,'wall20');
+  assert.ok(mesh.material.every(m=>m.onBeforeCompile===hook));
+  for(const m of [cloneWallMaterial(paint),...cloneWallMaterial(mesh.material)])assert.notEqual(m.onBeforeCompile,hook);
+  const tiled=cloneWallMaterial(mesh.material,(from,to)=>{assert.equal(from,paint);to.onBeforeCompile=from.onBeforeCompile;});
+  assert.ok(tiled.every(m=>m.onBeforeCompile===hook)&&tiled[1].polygonOffset);
+});
