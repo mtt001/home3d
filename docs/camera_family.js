@@ -48,6 +48,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   const faces={x:0,z:0,known:false};   // where he has been looking lately: a glance aside is no reason to move
   // While a place is sought: the dogs where they will be when they arrive, and he turned to the nearest of them.
   const later=[0,1].map(()=>({x:0,y:0,z:0,pet:false})), coming=[], ahead={x:0,z:0};
+  const legs={x:0,y:0,z:0};
   const sits={x:0,y:118,z:0};   // his face when he has sat down
   let present=null, stands=null, turned=faces;
   function foresee(){
@@ -72,6 +73,13 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   function today(){scene.dogs=present;scene.head=stands;turned=faces;}
   let scene=null;   // this frame's {head, dogs, fx, fz, tan, aspect}
 
+  // His face is some 15 cm before his legs, and those hide a dog as well.
+  function inTheWay(e,p){
+    if(ownerBlocks(e,p,scene.head))return true;
+    if(!scene.legs||scene.seat)return false;
+    legs.x=scene.legs.x;legs.y=scene.head.y;legs.z=scene.legs.z;
+    return ownerBlocks(e,p,legs);
+  }
   // Does something stand between the lens and `p`? The other dog counts, he is asked about apart.
   function hidden(e,p){
     const x=p.x-e.x,y=p.y-e.y,z=p.z-e.z;
@@ -156,7 +164,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     if(cost>limit)return cost;
     if(hidden(e,head)){cost+=600;missing++;}
     for(const dog of scene.dogs)
-      if(place(e,a,dog)<=EDGE&&(ownerBlocks(e,dog,head)||hidden(e,dog))){cost+=worth(dog);missing++;}
+      if(place(e,a,dog)<=EDGE&&(inTheWay(e,dog)||hidden(e,dog))){cost+=worth(dog);missing++;}
     if(cost>limit)return cost;
     for(let i=0;i<solid.length;i++){
       const box=solid[i];
@@ -179,12 +187,12 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       }
       if(Math.hypot(v.x,v.z)<12)continue;
       point.x=dog.x+v.x*2;point.y=dog.y;point.z=dog.z+v.z*2;
-      if(inside(point.x,point.z)&&(place(e,a,point)>1.05||ownerBlocks(e,point,scene.head)||hidden(e,point)))lost+=70;
+      if(inside(point.x,point.z)&&(place(e,a,point)>1.05||inTheWay(e,point)||hidden(e,point)))lost+=70;
     }
     for(const dog of scene.dogs)for(let i=0;i<8;i++){
       const out=i<4?30:75, way=i%4;
       point.x=dog.x+(way===0?out:way===1?-out:0);point.y=dog.y-10;point.z=dog.z+(way===2?out:way===3?-out:0);
-      if(inside(point.x,point.z)&&(ownerBlocks(e,point,scene.head)||hidden(e,point)))lost+=i<4?22:9;
+      if(inside(point.x,point.z)&&(inTheWay(e,point)||hidden(e,point)))lost+=i<4?22:9;
     }
     return Math.min(scene.seat?260:150,lost);
   }

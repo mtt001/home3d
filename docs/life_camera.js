@@ -660,6 +660,8 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tre
     const m=headBone.matrixWorld.elements,l=Math.hypot(m[8],m[10])||1;
     const fx=m[8]/l,fz=m[10]/l;now.fx=fx;now.fz=fz;
     head.x+=fx*10;head.y+=8;head.z+=fz*10;
+    const at=avatar.root.matrixWorld?.elements;
+    if(at){now.legs??={x:0,z:0};now.legs.x=at[12];now.legs.z=at[14];}
     return true;
   }
   function withDogs(seenDogs){

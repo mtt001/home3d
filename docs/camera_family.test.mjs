@@ -237,3 +237,10 @@ test('called: a dog that goes out of sight right after the cut is seen again in 
     if(!seen&&Math.hypot(view.shot.eye.x-from.x,view.shot.eye.z-from.z)>=150)seen=i/30;}
   assert.ok(seen>0&&seen<2,`${seen} s`);assert.ok(cuts<=1,`${cuts} cuts`);
 });
+test('his legs hide a dog too, not only what is under his face',()=>{
+  // Film 12/29: his face 15 cm to the left of his legs, 莎拉 behind them, and the lens took them for clear.
+  const view=createFamilyView({clear:()=>1,inside:()=>true,boxes:()=>[],ownerBlocks:life.ownerBlocks});
+  const now={...scene([{x:-36,y:36,z:38},{x:30,y:36,z:-8}]),head:{x:0,y:160,z:0},legs:{x:15,z:4},fx:-.9,fz:.4,urgent:true,greets:true};
+  run(view,now,2);assert.ok(view.on);
+  for(const d of now.dogs)assert.ok(!life.ownerBlocks(view.shot.eye,d,{x:15,y:160,z:4}),`${d.x} behind his legs`);
+});
