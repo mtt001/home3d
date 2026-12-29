@@ -27,9 +27,9 @@ test('walking hands hand over a lead and umbrella at a continuous speed', {skip:
 test('the hand that takes the umbrella turns into its hold',{skip:!three},async()=>{
   const {load}=await import('../tools/motion_fixture.mjs');
   const {avatar,bone,THREE:T}=await load(),scene=avatar.root.parent,palms=[bone('palml'),bone('palmr')];
-  // The same walk twice: umbrella up from the start, and opened after a second.
+  // The same walk twice: without an umbrella, and with one opened after two seconds.
   const walk=from=>{
-    scene.userData.umbrella=false;
+    scene.userData.umbrella=false;scene.userData.leashSide=0;
     for(let i=0;i<30;i++)avatar.update({x:9999,z:0,yaw:0,visible:false,walking:false,walkDistance:0,dt:1/60,holdLeash:[1,1]});
     const turns=[];
     for(let f=0;f<300;f++){
@@ -39,10 +39,10 @@ test('the hand that takes the umbrella turns into its hold',{skip:!three},async(
       avatar.root.updateMatrixWorld(true);
       turns.push(palms.map(p=>p.getWorldQuaternion(new T.Quaternion())));
     }
-    scene.userData.umbrella=false;
+    scene.userData.umbrella=false;scene.userData.leashSide=0;
     return turns;
   };
-  const held=walk(0),opened=walk(60);let worst=0;
-  for(let f=120;f<300;f++)for(let i=0;i<2;i++)worst=Math.max(worst,held[f][i].angleTo(opened[f][i])*180/Math.PI);
-  assert.ok(worst<=15,'a palm is '+worst.toFixed(0)+' degrees off a second later');
+  const dry=walk(1e9),rain=walk(120);let least=180;
+  for(let f=210;f<300;f++)least=Math.min(least,dry[f][1].angleTo(rain[f][1])*180/Math.PI);
+  assert.ok(least>=40,'the umbrella hand has turned only '+least.toFixed(0)+' degrees');
 });
