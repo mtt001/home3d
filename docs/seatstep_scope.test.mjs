@@ -45,10 +45,13 @@ test('unrelated actions retain the original joint transforms', {skip}, async t=>
 // sampled bone displacement is 20.94 cm (FingersL, frame 36); jobs and leash retain their hashes.
 // Morning also produced the new hash on clean 08d180af and 3d61613e here.
 // Compared all sampled bone world positions over 90 frames against both: 0.00 cm.
+// 12/29: in this row wash follows eat, so it begins with him getting up from the table, which is slower now
+// (at most 2.64 cm; morning 1.20 cm until frame 50). Run first in a fresh avatar, wash and morning are
+// identical to ddd18c77 in all bone world positions over 90 frames: 0.00 cm.
 const EXPECTED={
   walk:'1e79fccdaa92d6bcdf96754044382c7836e1ea873acf2a817daeea859ecc144b',
   leash:'d466fc95f22fb38fbefdc108e67a1b7bed30815e81950ec708869d34474243b8',
   eat:'f5b0a1dd0198eb7facbbb97cf805d0f892855afb641268cbb5b9da6db38d0d0d',
-  wash:'2954ebb02fbf53dc7c01228077ce834f4401ef9bd91624f48177448f2c42b94e',
-  morning:'b5c6fc506dc975f06524374a42b3228969b180c7e15ef044b50a96f1adda1ec8'
+  wash:'870c94b2f468bee68473aad93feace582b8ba775c899a2f024aa2fc9690f1609',
+  morning:'370d34b1781e562d276bd4a5cddb52fbdfac21fdd12fcf66a4f7367772975788'
 };
