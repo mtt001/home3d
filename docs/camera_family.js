@@ -127,9 +127,9 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   function rate(e,a,limit=Infinity){
     const head=scene.head, x=e.x-head.x, z=e.z-head.z, flat=Math.hypot(x,z)||1, far=Math.hypot(flat,e.y-head.y);
     const front=(turned.x*x+turned.z*z)/flat;
-    // Stroking: she looks up at him, so from the side both faces show; from his left the stroking hand is behind her head.
+    // Stroking: from the side both faces show. From before him the lens is behind her, where his palm covers her head.
     const right=(turned.x*z-turned.z*x)/flat;
-    let cost=(scene.low?Math.abs(front-.25)*55+Math.max(0,right)*45:(1-front)*45)+BACK*Math.max(0,Math.min(1,(-.1-front)/.35));   // from the side is fine, from behind is not
+    let cost=(scene.low?Math.max(0,Math.abs(front-.1)-.25)*170+Math.max(0,right)*15:(1-front)*45)+BACK*Math.max(0,Math.min(1,(-.1-front)/.35));   // from the side is fine, from behind is not
     cost+=Math.max(0,far-270)*.3+Math.max(0,170-far)*2+Math.max(0,e.y-(scene.low?110:170))*(scene.low?.6:.2);
     const face=place(e,a,head);
     missing=0;   // how many cannot be seen
