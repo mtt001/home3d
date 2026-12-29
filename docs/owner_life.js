@@ -47,6 +47,7 @@ const ease=t=>t*t*(3-2*t);
 const RISE=.92;
 // Getting up: his feet stay on their spots this long; only then does he step away.
 const UP_FEET=1;
+const AWAY=50;   // cm/s, an unhurried step or two from the seat
 const offset=(p,s,f,yaw=p.yaw)=>({x:p.x+s*Math.cos(yaw)+f*Math.sin(yaw),y:p.y+s*Math.sin(yaw)-f*Math.cos(yaw)});
 const toward=(a,b)=>Math.atan2(b.x-a.x,a.y-b.y);
 
@@ -231,7 +232,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   // that step after something else took over. `stay`: same seat, so he does not get up.
   let entry=null,entries=0,drift={dx:0,dy:0},stay=false,keep=false;
   // The seat step in reverse: up onto the spot in front of the seat, over the same two footprints.
-  let sat=null,rising=0,satOn=null;
+  let sat=null,rising=0,satOn=null,away=false;
   let up=null;   // the seat he is still getting up from, on his way to a workout or the dogs
   const standing=(seat,yaw)=>({x:seat.x+Math.sin(yaw)*STAND_F,y:seat.y-Math.cos(yaw)*STAND_F});
   function entering(){
@@ -421,12 +422,13 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     get heading(){return current&&!(elapsed>0)?goal:null;},   // set out, not there yet
     tick(dt,available,walking){
       const on=seatedOn();
-      if(satOn&&!on&&sat&&!(current?.seat&&distance(satOn.seat,current.seat)<1)){rising=UP_FEET;drift={dx:sat.dx,dy:sat.dy};}
+      if(satOn&&!on&&sat&&!(current?.seat&&distance(satOn.seat,current.seat)<1)){rising=UP_FEET;away=true;drift={dx:sat.dx,dy:sat.dy};}
       else if(rising>0)rising=Math.max(0,rising-dt);
       satOn=on;
       if(!on&&!rising)sat=null;
       const left=rising?0:Math.hypot(drift.dx,drift.dy);
-      if(left){const k=Math.max(0,1-DRIFT*dt/left);drift={dx:drift.dx*k,dy:drift.dy*k};}
+      if(!rising&&!left)away=false;
+      if(left){const k=Math.max(0,1-(away?AWAY:DRIFT)*dt/left);drift={dx:drift.dx*k,dy:drift.dy*k};}
       depart=Math.max(0,depart-dt);
       if(!current){
         // Between two things of his own he does not wait; left alone he starts after three minutes, sooner when he is seen standing there.

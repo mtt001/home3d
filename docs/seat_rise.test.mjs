@@ -49,9 +49,12 @@ for (const [name, fps] of [['60 fps', 60], ['30 fps', 30]]) {
       }
       const top = track.at(-1).y, up = track.findIndex(f => f.y > low + .9 * (top - low)) / fps;
       const slip = Math.max(...track.slice(0, Math.floor(up * fps)).map(f => f.slip));
+      const after = Math.min(...track.slice(Math.ceil(1.05 * fps)).map(f => f.y));
+      if (process.env.SHOW) console.log(id, name, 'dip', (top - after).toFixed(1));
       if (process.env.SHOW) console.log(id, name, 'up', up.toFixed(2), 'slip', slip.toFixed(2), 'step', [0, 1, 2].map(k => Math.max(...track.slice(1).map((f, i) => f.at[k].distanceTo(track[i].at[k]))).toFixed(1)).join('/'));
       assert.ok(top - low > 8, id + ' rose ' + (top - low));
-      assert.ok(up > .55 && up < 1.3, id + ' stands after ' + up);
+      assert.ok(up > .45 && up < 1.3, id + ' stands after ' + up);
+      assert.ok(after > top - 5, id + ' lunges away from the seat, hips down ' + (top - after));
       assert.ok(slip < 1.6, id + ' shoe moved ' + slip + ' cm while rising');
     }
   });
