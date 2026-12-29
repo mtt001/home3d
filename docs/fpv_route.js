@@ -192,12 +192,16 @@ function steerFloor(point,route,opts) {
   const turn=turnTo(yaw,facing,heading,dt);
   // Begin the weight transfer during the turn. A reversal still needs a
   // planted pivot, and a sharp unrounded corner retains its stopping limit.
-  const ready=turn.gap<1.95;
+  const ready=turn.gap<1.95 || (opts.preservePath&&speed>0);
   // Brake ahead of curvature, including already-smoothed Life approaches.
   const curveSpeed=150-65*Math.min(1,Math.max(0,(bend-.12)/.7));
   const pace=Math.min(curveSpeed,Math.max(80,150-65*Math.max(0,turn.gap-.3)));
   const endLimit=brakeAtEnd&&remaining<=60?Math.sqrt(2*215*remaining):Infinity;
-  const cornerLimit=Number.isFinite(hard)?Math.sqrt(1800*hard):Infinity;
+  // Life approaches already contain a sampled, clearance-checked curve.
+  // A short change of tangent on that curve is not a stopping point.
+  const cornerLimit=Number.isFinite(hard)
+    ? (opts.preservePath ? Math.max(85,Math.sqrt(1800*hard)) : Math.sqrt(1800*hard))
+    : Infinity;
   // Keep the slower pace until the torso has followed the feet through the bend.
   const accel=speed>=85 ? (turn.gap>.08 ? 0 : 90) : (turn.gap>.08 ? 120 : 340);
   const nextSpeed=ready?Math.min(speed+accel*dt,maxSpeed,pace,endLimit,cornerLimit):0;
@@ -215,7 +219,26 @@ function steerFloor(point,route,opts) {
     let clear=nav.clearsFurniture?.(point,sweepEnd)!==false;
     for(let j=1,n=Math.max(1,Math.ceil(distance));clear&&j<=n;j++)
       clear=nav.free(point.x+(x-point.x)*j/n,point.y+(y-point.y)*j/n);
-    if(!clear)distance=Math.min(distance,Math.hypot(first.x-point.x,first.y-point.y));
+    if(!clear){
+      const floor=Math.min(distance,Math.hypot(first.x-point.x,first.y-point.y));
+      // A chord can clear again beyond a tiny waypoint. Retain the longest
+      // swept-clear advance rather than stopping on that waypoint.
+      let trial=distance-.25;
+      for(;trial>floor;trial-=.25){
+        let rest=trial,tx=point.x,ty=point.y;
+        for(const p of route){
+          const d=Math.hypot(p.x-tx,p.y-ty);
+          if(d>=rest){if(d){tx+=(p.x-tx)*rest/d;ty+=(p.y-ty)*rest/d;}break;}
+          rest-=d;tx=p.x;ty=p.y;
+        }
+        sweepEnd.x=tx;sweepEnd.y=ty;
+        let ok=nav.clearsFurniture?.(point,sweepEnd)!==false;
+        for(let j=1,n=Math.max(1,Math.ceil(trial));ok&&j<=n;j++)
+          ok=nav.free(point.x+(tx-point.x)*j/n,point.y+(ty-point.y)*j/n);
+        if(ok)break;
+      }
+      distance=Math.max(floor,trial);
+    }
   }
   return {...turn,speed:nextSpeed,distance,strideHandled:true};
 }
