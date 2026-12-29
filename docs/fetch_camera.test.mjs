@@ -110,3 +110,13 @@ test('the squeeze view follows his face, not his body, and never cuts to less of
   const worse=run({x:60,y:100},{eye:{x:-20,y:110,z:-250},aim:{x:0,y:80,z:0}});
   assert.equal(worse.asked,2);assert.ok(worse.eye.x>-1,'a view that shows no more of him is not worth a cut');
 });
+
+test('before he has lifted the ball, his face is judged by the lead dog, wherever it stands in the list',()=>{
+  const film=createFetchCamera(),front={eye:{x:0,y:110,z:-250},aim:{x:0,y:80,z:0}};let asked=0;
+  const op={fetchSpace(){},fetchClear:()=>true,fetchVisible:()=>true,fetchShot:()=>{asked++;return front;}};
+  const eye={x:0,y:110,z:-250},aim={x:0,y:80,z:0},dogs=[{id:'b',x:60,y:120},{id:'a',x:60,y:-100}];
+  const step=phase=>film.update(1/60,{dogs,lead:'a'},op,{x:0,z:0},Math.PI/2,0,0,eye,aim,eye,aim,.45,1.33,phase);
+  for(let i=0;i<60;i++)step('call');
+  for(let i=0;i<60;i++)step('tease');
+  assert.equal(asked,1);
+});

@@ -196,7 +196,7 @@ export function createFetchCamera(){
       if(refresh<=0){operator.fetchSpace();refresh=.5;}
       // The view was chosen while he walked up. He has turned to the dogs since: if his face is now
       // turned away, choose once more, before the first squeeze, and cut only to clearly more of it.
-      const dog=frame.dogs[0],face=faceYaw(pos.x,pos.z,yaw,look??{x:dog.x-cx,z:dog.y-cy});
+      const dog=frame.dogs.find(d=>d.id===frame.lead)??frame.dogs[0],face=faceYaw(pos.x,pos.z,yaw,look??{x:dog.x-cx,z:dog.y-cy});
       if(phase!=='tease')faced=false;
       else if(!faced){
         faced=true;

@@ -665,7 +665,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     else if(!(gesture?.phase==='pet'&&game.knelt))gesture=released.release(dt)??gesture;
     if(!phase&&!actor&&ballView?.gesture)gesture=ballView?.gesture;
     const filmingFetch=game.mode==='fetch'&&!!phase;
-    fetchFrame.liveDogs=filmingFetch?game.participants:null;
+    fetchFrame.liveDogs=filmingFetch?game.participants:null;fetchFrame.lead=lead; // the one he looks at
     fetchFrame.dogs=filmingFetch?(phase==='come'?game.fetchSpots??game.participants:game.participants):null;
     fpv.setPlayActor(actor?{...actor,gesture,fetchFrame:filmingFetch?fetchFrame:null}:
       gesture||filmingFetch?{gesture,fetchFrame:filmingFetch?fetchFrame:null}:null);
