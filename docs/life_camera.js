@@ -705,7 +705,7 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room}){
   return {faceOwner,withDogs,shared,limit};
 }
 
-// Test the ray against his torso, including when he is seated. Furniture
+// Test the ray against his torso and head, including when he is seated. Furniture
 // boxes alone cannot tell when his outfit hides a dog's head.
 export function ownerBlocks(e,p,h){
   const dx=p.x-e.x,dz=p.z-e.z,d=dx*dx+dz*dz;
@@ -713,6 +713,6 @@ export function ownerBlocks(e,p,h){
   const t=((h.x-e.x)*dx+(h.z-e.z)*dz)/d;
   if(t<=0||t>=.98)return false;
   const y=e.y+(p.y-e.y)*t;
-  return y>Math.max(10,h.y-125)&&y<h.y-15&&
+  return y>Math.max(10,h.y-125)&&y<h.y+14&&
     Math.hypot(e.x+dx*t-h.x,e.z+dz*t-h.z)<24;
 }

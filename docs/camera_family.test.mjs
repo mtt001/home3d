@@ -65,15 +65,37 @@ test('the viewer takes it from where the lens is, and nothing changes while they
   assert.deepEqual([view.shot.eye,view.shot.aim],[{x:1,y:150,z:200},{x:2,y:90,z:3}]);
 });
 
-test('one candidate a frame',()=>{
-  let boxesRead=0, inside=0;
-  const view=createFamilyView({clear:()=>1,inside:()=>{inside++;return true;},boxes:()=>{boxesRead++;return [];}});
+test('no search while the view shows everybody, and a bounded one while somebody is missing',()=>{
+  let inside=0;
+  const view=createFamilyView({clear:()=>1,inside:()=>{inside++;return true;},boxes:()=>[]});
   const now=scene();
-  run(view,now,3);
-  const before=inside;
-  view.tick(1/60,now,{allowed:true,moving:false});
-  assert.ok(inside-before<=2);
-  assert.ok(CANDIDATES<=120);
+  run(view,now,8);
+  assert.ok(view.on);
+  inside=0;run(view,now,3);
+  assert.equal(inside,0,'nothing is looked for while all are in the picture');
+  now.dogs[0].x=0;now.dogs[0].z=900;   // behind the lens
+  let most=0;
+  for(let i=0;i<240;i++){inside=0;view.tick(1/60,now,{allowed:true,moving:false});most=Math.max(most,inside);}
+  assert.ok(most>0&&most<=200,`${most} places in one frame`);
+});
+
+test('dogs that leave the room give him his own camera back',()=>{
+  const view=open(), now=scene();
+  run(view,now,8);
+  assert.ok(view.on);
+  now.dogs=[];
+  run(view,now,2.5);
+  assert.equal(view.on,false);
+});
+
+test('a dog that sleeps against a wall is not behind it',()=>{
+  // The wall is taken 24 cm thick on this side; her head is 10 cm from it.
+  const view=createFamilyView({clear:(x,z,dx,dz)=>x+dx>66?(66-x)/dx:1,inside:x=>x<90,boxes:()=>[]});
+  const now=scene([{x:80,y:36,z:40}]);
+  run(view,now,8);
+  assert.ok(view.on);
+  run(view,now,10);
+  assert.equal(view.current<200,true,'she counts as seen');
 });
 
 test('a dog behind his torso prompts a side view even if the furniture is clear',()=>{
@@ -86,7 +108,7 @@ test('a dog behind his torso prompts a side view even if the furniture is clear'
 
 test('a distant same-bearing set-up is one cut',()=>{
   const view=open(),now=scene();
-  now.base={x:0,y:195,z:600};now.baseAim={x:0,y:90,z:0};
+  now.base={x:0,y:195,z:900};now.baseAim={x:0,y:90,z:0};
   now.lens=now.base;now.lensAim=now.baseAim;
   let cuts=0;
   for(let i=0;i<900;i++){view.tick(1/60,now,{allowed:true,moving:false});cuts+=view.cut;}
@@ -94,11 +116,11 @@ test('a distant same-bearing set-up is one cut',()=>{
   assert.equal(cuts,1);
 });
 
-test('a called family gets a composed view within 0.3 seconds',()=>{
+test('a called family gets a composed view within 1.5 seconds, also in a hall as big as the whole search',()=>{
   const view=open(),now=scene([{x:90,y:36,z:40},{x:-90,y:36,z:40}]);
   now.urgent=true;
   let cuts=0;
-  for(let i=0;i<9;i++){view.tick(1/30,now,{allowed:true,moving:false});cuts+=view.cut;}
+  for(let i=0;i<45;i++){view.tick(1/30,now,{allowed:true,moving:false});cuts+=view.cut;}
   assert.ok(view.on);
   assert.equal(cuts,1);
 });

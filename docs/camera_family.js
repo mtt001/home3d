@@ -65,7 +65,9 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   function frame(e,out){
     const head=scene.head, yaw=Math.atan2(head.x-e.x,head.z-e.z), pitch=Math.atan2(head.y-e.y,Math.hypot(head.x-e.x,head.z-e.z));
     const wide=2*Math.atan(scene.tan*scene.aspect)*EDGE, high=2*Math.atan(scene.tan)*EDGE;
-    let a0=0,a1=0,b0=pitch,b1=pitch;
+    // Room for his shoulders, not only his face.
+    const beside=Math.atan2(48,Math.hypot(head.x-e.x,head.z-e.z));
+    let a0=-beside,a1=beside,b0=pitch,b1=pitch;
     for(let pass=0;pass<2;pass++)for(let i=0;i<scene.dogs.length;i++){
       const d=scene.dogs[i], a=wrap(Math.atan2(d.x-e.x,d.z-e.z)-yaw), b=Math.atan2(d.y-e.y,Math.hypot(d.x-e.x,d.z-e.z));
       // The dog nearer to him first.
