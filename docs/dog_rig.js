@@ -683,7 +683,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // Secondary motion: tail follow-through, chest breathing, acceleration lean, yawn, head look pitch.
   const tailY=Motion.makeSpring(),tailZ=Motion.makeSpring(),tailX=Motion.makeSpring();
   const tugShake=Motion.makeSpring(),brace=Motion.makeSpring();
-  let shaking=0,shakeTurn=0;const shakeAt=lag=>shaking*(isSara?.93:1)*Math.sin(shakeTurn-lag);
+  let shaking=0,shakeTurn=0,sniffFollow=0,sniffClock=0;const shakeAt=lag=>shaking*(isSara?.93:1)*Math.sin(shakeTurn-lag);
   const workoutTilt=Motion.makeSpring(),workoutNod=Motion.makeSpring();
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
   let headingSet=false,swinging=false,prevSpeed=0,accel=0,stopAge=-1,stopAmp=0,drive=0,breathPhase=isSara?2.1:0,poise=0,heed=1,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1,gripTime=0;
@@ -1174,7 +1174,13 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       rear:state==='stretch'?posed.rear*bow-.12*lunge:posed.rear,
     };
     const beat=pose.actionTime||0;
-    const sniff=pose.activity==='sniff'&&!pose.quietBlocked?smoothstep(0,.55,beat)*(1-smoothstep(1.8,2.6,beat)):0;
+    if(pose.activity==='sniff'&&!pose.quietBlocked){
+      sniffFollow=smoothstep(0,.55,beat)*(1-smoothstep(1.8,2.6,beat));sniffClock=beat;
+    }else if(!isSara&&sniffFollow>0){
+      sniffFollow*=Math.exp(-dt*9);sniffClock+=dt;
+      if(sniffFollow<.001)sniffFollow=0;
+    }else sniffFollow=0;
+    const sniff=sniffFollow;
     if(sniff){
       targets.headY-=h*.17*sniff;
       targets.headZ-=.45*sniff;
@@ -1296,7 +1302,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     stillTime=calm?stillTime+dt:0;
     const lookAround=paired||pose.consider?0:alive.yaw*gazing;
     const quickSniff=state==='sniff'?.85+.15*Math.sin(elapsed*8):!isSara&&stillTime>1&&stillTime<4.2?Math.sin((stillTime-1)/3.2*Math.PI):0;
-    const sniffAmt=pose.activity==='sniff'?sniff*(.85+.15*Math.sin(beat*8)):state==='sit'||pose.activity?alive.sniff*gazing:Math.max(quickSniff,alive.sniff*gazing);
+    const sniffAmt=sniff>0?sniff*(.85+.15*Math.sin(sniffClock*8)):state==='sit'||pose.activity?alive.sniff*gazing:Math.max(quickSniff,alive.sniff*gazing);
     // Idle breathing and a quiet wag continue when brain phase or movement stops.
     const trotBounce=Math.abs(Math.sin(gait*2))*h*(.009+.003*smoothstep(.8,1.6,Math.abs(turn))+.035*stairsBlend)*moveBlend;
     const climbPitch=clamp(climbRate/60,-1,1)*.12*stairsBlend;
