@@ -457,11 +457,11 @@ function tricepsArc(o,clock,breath) {
   const arc=bend*2.45;
   o.overhead=sm((edge-1.32)/.62);
   setHand(side,sign*(22.3+9*Math.sin(a)-10*bend),
-    z-22*Math.sin(arc)-12*bend,high+25*(Math.cos(arc)-1)+breath*bend);
+    z-22*Math.sin(arc)-14*bend,high+25*(Math.cos(arc)-1)+breath*bend);
   // The other hand goes over the top of the head and takes the elbow
   // from behind, so its forearm never crosses the face.
   setHand(1-side,-sign*(22.3+10*Math.sin(a)-37.1*assist),
-    z-14.5*assist-16*Math.sin(Math.PI*assist),high-22.9*assist+breath*assist);
+    z-16.5*assist-16*Math.sin(Math.PI*assist),high-22.9*assist+breath*assist);
 }
 function mobility(o,move,t){
   stand(o);
@@ -543,7 +543,7 @@ function mobility(o,move,t){
     o.pf+=35*step+15.5*settle;
     o.pu-=(7+DIMS.rise)*step+.35*settle;
     o.trunk=.04*step-.035*settle;o.headUp=.02*step;
-    for(let i=0;i<2;i++) hand(i,SIDE[i]*18,o.pf+6,o.pu+13+breath*.4,sm(edge/1.25));
+    for(let i=0;i<2;i++) hand(i,SIDE[i]*23,o.pf+10,o.pu+13+breath*.4,sm(edge/1.25));
   }else if(move.id==='shoulder'){
     // Raise the stretching arm in front before bringing it across.
     // The free hand arrives underneath the upper arm, above the elbow.
@@ -578,13 +578,21 @@ function mobility(o,move,t){
     // needs that leg straight, with its heel down.
     o.pu=DIMS.ankle+Math.sqrt((DIMS.hipU-DIMS.ankle+(1.5-DIMS.rise)*step)**2-travel**2);
     o.trunk=.26*shift;o.headUp=.12*shift;
-    for(let i=0;i<2;i++)hand(i,SIDE[i]*18,o.pf+8,o.pu+13+breath*.4,sm(edge/1.24));
+    for(let i=0;i<2;i++)hand(i,SIDE[i]*23,o.pf+12,o.pu+13+breath*.4,sm(edge/1.24));
   }
   return o;
 }
 // Warm-up cycles begin and finish with two soles planted. In the middle
 // of the march the arms carry through the beat rather than returning to
 // an idle stance on every footfall.
+// Integrate a velocity ramp with a short acceleration and deceleration.
+function travelEase(x) {
+  const ramp=.2;
+  if(x<ramp) return x*x/(2*ramp*(1-ramp));
+  if(x>1-ramp) return 1-(1-x)*(1-x)/(2*ramp*(1-ramp));
+  return (x-ramp/2)/(1-ramp);
+}
+
 function warmPose(o,move,t) {
   stand(o);
   const {id,repTime,reps}=move;
@@ -628,7 +636,7 @@ function warmPose(o,move,t) {
   const rolls=id==='shoulderRoll', dig=id==='heelDig', tap=id==='kneeTouch';
   const beat=rolls?t/.75:t/repTime, side=Math.floor(beat)%2;
   const phase=beat%1, sign=SIDE[side], rising=Math.sin(phase*Math.PI)**2;
-  const drive=dig?sm(phase/.38)*sm((1-phase)/.38):rising;
+  const drive=dig?travelEase(2*Math.min(phase,1-phase)):rising;
   const foot=o.feet[side];
   o.shift=-sign*(tap?11:dig?8:7.2)*drive;
   o.lean=sign*.024*drive; o.kneeOut=.073;
@@ -758,6 +766,12 @@ const forwardGuide = {yoWarrior:.3, kneeTouch:.6, bdjBow:.75};
 const crossingForms = new Set(['yoWarrior','kneeTouch','bdjBow','tcCloud','tcMane']);
 export function movePose(out, move, t) {
   const pose = baseMovePose(out, move, t);
+  if(move.id==='yoTree') {
+    const phase=t%14;
+    const u=phase>=6&&phase<=7.8?(phase-6)/1.8:phase>=9.2&&phase<=10.6?(phase-9.2)/1.4:0;
+    const forward=18*Math.sin(Math.PI*u)**2;
+    for(let i=0;i<2;i++) pose.hands[i].f+=forward;
+  }
   if (crossingForms.has(move.id)) {
     for (const [i, hand] of pose.hands.entries()) {
       const level = clamp((hand.u - pose.pu) / (DIMS.torso * Math.cos(pose.trunk) || 1), 0, 1);
@@ -887,11 +901,13 @@ function walkoutPose(o, t, stance) {
 
 // A straight wrist path from overhead to the hip cuts through the
 // shoulder, where the elbow can flip. Lower a raised arm in a wide arc.
-function transferPose(out, a, b, t) {
+const slowFlowEntries = new Set(['tcCloud','tcClose','tcCrane','tcBrush']);
+function transferPose(out, a, b, t, open=0) {
   if (t <= 0 || t >= 1) return copyPose(out, t <= 0 ? a : b);
   lerpPose(out, a, b, t);
   for (let i = 0; i < 2; i++) {
     const h = a.hands[i], g = b.hands[i];
+    if(open && !h.floor && !g.floor) out.hands[i].f+=open*Math.sin(Math.PI*t);
     const high = sm((h.u - a.pu - DIMS.torso - 12) / 30);
     if (high && g.u < b.pu + DIMS.torso) {
       const arc = high * Math.sin(Math.PI * t);
@@ -917,7 +933,7 @@ function handSeconds(from, to, seconds) {
   }
   return seconds;
 }
-function changeStance(from, to, seconds) {
+function changeStance(from, to, seconds, open=0) {
   const handTime=handSeconds(from,to,seconds);
   const steps = from.feet.map((foot, i) => {
     const goal = to.feet[i];
@@ -941,7 +957,7 @@ function changeStance(from, to, seconds) {
     if (!t) return copyPose(out, from);
     if (t === 1) return copyPose(out, to);
     const k = sm(t);
-    transferPose(out, from, to, k);
+    transferPose(out, from, to, k, open);
     let start = 0;
     for (const { i, span, travel, lifted } of steps) {
       const a = from.feet[i], b = to.feet[i], f = out.feet[i];
@@ -969,7 +985,7 @@ function changeStance(from, to, seconds) {
 // Reverse exactly the portion already travelled, including a second request
 // during release. The tiny residual is the breathing offset at interruption.
 function lowerArms(floor,from,move,ready,seconds){
-  const clock=from.armArc, duration=Math.max(.24,Math.abs(clock)*.73);
+  const clock=from.armArc, duration=Math.max(.3,Math.abs(clock)*2.7);
   const simulated=standPose();
   tricepsArc(simulated,clock,0);
   const residual=from.hands.map((h,i)=>h.u-simulated.hands[i].u);
@@ -980,7 +996,7 @@ function lowerArms(floor,from,move,ready,seconds){
     poseAt(out,t,target){
       if (t<duration) {
         stand(out);
-        const left=1-t/duration;
+        const left=(1-t/duration)**2;
         tricepsArc(out,clock*left,0);
         for (let i=0;i<2;i++) out.hands[i].u+=residual[i]*sm(left);
         return '先抬起手，再放下';
@@ -996,12 +1012,13 @@ function lowerArms(floor,from,move,ready,seconds){
 // performed. A direct blend to running passes through the shoulder and
 // can flip the elbow. The cursor belongs to the player, not the rig.
 const releaseAt = new Map([
-  ['rest',1.6], ['reach',2], ['sideReach',2.74], ['chest',2], ['shoulder',2.61], ['upperBack',2.46]
+  ['rest',1.6], ['reach',2], ['sideReach',2.74], ['chest',2], ['shoulder',2.61], ['upperBack',2.46],
+  ['hipFront',2.74], ['calf',2.62], ['hinge',2], ['adductor',3.26]
 ]);
 function releaseStretch(cursor, floor, from, move, ready, seconds) {
   const {source, side, edge} = cursor;
   const start = side * source.seconds / 2;
-  const duration = Math.max(.15, .68 * edge);
+  const duration = Math.max(.3, 2.7 * edge);
   const sample = movePose(makePose(), source, start + edge);
   const breath = from.hands.map((h,i)=>h.u-sample.hands[i].u);
   const centre = standPose();
@@ -1010,7 +1027,7 @@ function releaseStretch(cursor, floor, from, move, ready, seconds) {
     duration:duration+(after?.duration??(move?seconds:0)),
     poseAt(out,elapsed,target) {
       if(elapsed<duration) {
-        const left=1-elapsed/duration;
+        const left=(1-elapsed/duration)**2;
         cursor.edge=edge*left;
         movePose(out,source,start+cursor.edge);
         for(let i=0;i<2;i++) out.hands[i].u+=breath[i]*sm(left);
@@ -1024,14 +1041,35 @@ function releaseStretch(cursor, floor, from, move, ready, seconds) {
   };
 }
 
+// Return the reaching hand along the knee-tap path before standing.
+function releaseTap(floor, time, seconds) {
+  const move=WARMUP.find(m=>m.id==='kneeTouch');
+  const start=Math.floor(time/move.repTime)*move.repTime;
+  const span=time-start, duration=Math.max(.4,3*span);
+  const centre=movePose(makePose(),move,start);
+  const after=floor?.begin(centre,null,standPose(),seconds);
+  return {
+    duration:duration+(after?.duration??0),
+    poseAt(out,t,target) {
+      if(t<duration) {
+        const k=clamp(t/duration,0,1);
+        movePose(out,move,start+span*(1-k)**2);
+        return '放鬆手臂，回正身體';
+      }
+      if(after) return after.poseAt(out,t-duration,target);
+      return '調整站姿';
+    }
+  };
+}
+
 // An airborne jumping jack cannot turn directly into a step. Play out
 // the same parabola and knee catch, also if another tap arrives in flight.
 function prepareSwitch(floor, from, move, ready, seconds, at) {
   if (move?.id === 'bdjSky') seconds = Math.max(seconds, 1.25);
-  if (from.hop <= 0) return floor.begin(from, move, ready, seconds);
+  if (from.hop <= 0) return floor?.begin(from, move, ready, seconds) ?? null;
   const end = at < .5 ? .5 : 1;
   const land = jacks(makePose(), end % 1);
-  const after = floor.begin(land, move, ready, seconds);
+  const after = floor?.begin(land, move, ready, seconds);
   const flight = end - at;
   let clock = at;
   return {
@@ -1065,7 +1103,7 @@ function floorPassage() {
     const goal=down?OUT:0, start=position;
     if (start===goal) {
       if (down) return null;
-      const transfer = changeStance(from, ready, seconds);
+      const transfer = changeStance(from, ready, seconds, slowFlowEntries.has(move?.id) ? 12 : 0);
       if (!transfer) return null;
       return {duration:transfer.duration, poseAt(out,t) {
         transfer.sample(out,t);
@@ -1143,16 +1181,16 @@ function releaseYoga(cursor, floor, from, move, ready, seconds) {
     return out;
   };
   return {
-    duration:left+(after?.duration??(move?seconds:0)),
+    duration:2*left+(after?.duration??(move?seconds:0)),
     poseAt(out,elapsed,target) {
-      if(elapsed<left) {
-        way.at=done+elapsed;
+      if(elapsed<2*left) {
+        way.at=done+elapsed/2;
         poseOnWay(out,way.at);
         return '慢慢起身';
       }
       cursor.move=null; cursor.run=null;
-      if(after) return after.poseAt(out,elapsed-left,target);
-      transferPose(out,centre,target,move?sm((elapsed-left)/seconds):1);
+      if(after) return after.poseAt(out,elapsed-2*left,target);
+      transferPose(out,centre,target,move?sm((elapsed-2*left)/seconds):1);
       return '調整站姿';
     }
   };
@@ -1244,11 +1282,12 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     copyPose(from,pose);
     // Stopping 瑜伽, 太極 or 八段錦 he lowers his arms and brings his feet in without hurry.
     const calm = !move && (isYoga(state.move) || isFlow(state.move) || isForm(state.move));
-    const seconds = calm ? EXIT : transition;
+    const seconds = slowFlowEntries.has(move?.id) ? Math.max(1.4,transition) : calm ? EXIT : transition;
     if (floor || from.armArc || recovery.source || floorPose.move) {
       const ready = move ? movePose(makePose(), move, at) : upright;
       const up = floorPose.move ? releaseYoga(floorPose, floor, from, move, ready, transition) : null;
-      passage = up ? up : recovery.source ? releaseStretch(recovery,floor,from,move,ready,transition)
+      passage = !move && state.move==='kneeTouch' && !state.preparing
+        ? releaseTap(floor,state.seconds,seconds) : up ? up : recovery.source ? releaseStretch(recovery,floor,from,move,ready,transition)
         : from.armArc ? lowerArms(floor,from,move,ready,transition)
         : prepareSwitch(floor, from, move, ready, seconds, passage?.jumpingAt ?? state.seconds % 1);
     } else passage=null;
