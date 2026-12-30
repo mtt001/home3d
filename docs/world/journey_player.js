@@ -60,7 +60,7 @@ import {createAvatar} from '../avatar_rig.js';
 import {journeyOutfit} from '../outfit_choice.js';
 import {makeDogRig} from '../dog_rig.js';
 import {leashTurn,leashClipWeight} from './journey_leash_turn.js';
-import {createWorldLeashes,worldDogTip,createLimbCapsules} from '../avatar_leashes.js';
+import {createWorldLeashes,worldDogTip,createLimbCapsules,facingOf} from '../avatar_leashes.js';
 const OWNER_TURN=5,DOG_TURN=6;   // rad/s: the fastest either turns round on the spot
 const DOG_TROT=220;              // cm/s: the fastest a dog goes on the street
 const DOG_HALF_CM=24,SOLE_CM=8;  // a dog's eased floor reaches less far than his; half a sole
@@ -982,7 +982,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     if(y===0&&leaveActs)leaveActs.props(journey.segments,s,held);
     else leaveActs?.hide();
     // The ropes' frame is filled in place. His yaw says which side each dog is on; at the clips the hands are fixed.
-    rope.hands=held;rope.tips=tips;rope.dt=dt;rope.yaw=-avatar.root.rotation.y;rope.clipping=clipW>0;
+    rope.hands=held;rope.tips=tips;rope.dt=dt;rope.yaw=-facingOf(avatar.root.quaternion);rope.clipping=clipW>0;
     rope.body=outdoor?ropeBody:null;ropeBody.x=px;ropeBody.z=pz;
     rope.limbs=firstPerson?null:(limbs??=createLimbCapsules(T,avatar.root))();
     for(let i=0;i<rigs.length;i++){rope.amounts[i]=entryDogs[i].leash;rope.taut[i]=s.sniff?.dog===i||i===0&&pullAhead(s.sniffApproach,s.legDistance)>30;}
