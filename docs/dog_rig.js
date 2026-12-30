@@ -2113,7 +2113,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
       if(gaitSeen&&(moving||wasMoving||gaitCatch[i])&&gaitFree){
         riseDelta.copy(paw).sub(gaitPads[i]);
-        const slow=isSara?245:350,mid=isSara?460:510,fast=isSara?490:610;
+        const slow=isSara?245:350,mid=isSara?460:500,fast=isSara?490:610;
         const pace=slow+(mid-slow)*smoothstep(55,70,speed)+(fast-mid)*smoothstep(90,110,speed);
         const limit=pace*dt;
         gaitCatch[i]=riseDelta.lengthSq()>limit*limit;
