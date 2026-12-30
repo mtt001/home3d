@@ -14,7 +14,7 @@ export const LOOKS={
   sleep:{top:0x8497b3,legs:0x76889f,piping:0xe4e0d4,button:0xece8dc}
 };
 
-export function makeWardrobe(root){
+export function makeWardrobe(root,onWear){
   let mesh=null,apron=null,saved=null,worn='day',gathered=false,shirtBlend=null;
   const names=['position','normal','color','bodyRegion','skinIndex','skinWeight'];
   function pick(){
@@ -138,6 +138,8 @@ export function makeWardrobe(root){
     if(part.vertexCount!==SIDES*SLEEVE_RINGS)return;
     const s=open(part),look=LOOKS[kind],base=rgb(part.renderColor??part.color),top=rgb(look.top);
     const skin=[0,1,2].map(k=>{let v=0;for(let j=0;j<SIDES;j++)v+=s.data.color[3*(23*SIDES+j)+k]/SIDES;return v;});
+    // The fitted forearms are one even skin colour; the bare upper arm must meet them without a line.
+    if(mesh.userData.figure==='real')skin.splice(0,3,...rgb(0xd9aa8b));
     const arm=ring(s,22).radius;
     const each=(r,fn)=>{for(let j=0;j<SIDES;j++)fn(r*SIDES+j,j);};
     const cloth=(r,colour,keep)=>{each(r,i=>paint(s,i,colour,1+(toneOf(s,i,base)-1)*keep));region(s,r,1);};
@@ -149,6 +151,11 @@ export function makeWardrobe(root){
       resize(s,14,arm*1.12,hem.centre);
       cloth(14,top,.6);
       for(const [r,k] of [[16,1.06],[17,1.01],[18,1],[19,1],[20,.98]])resize(s,r,arm*k);
+      // The fitted forearm already includes the elbow. Ease the end
+      // of the exposed upper arm inside it, avoiding a second elbow.
+      if(mesh.userData.figure==='real'){
+        for(const [r,k] of [[16,1.04],[17,.94],[18,.89],[19,.81],[20,.62]])resize(s,r,arm*k);
+      }
       // Ring 15 is the skin side of the same edge as the cloth lip.
       // Separate vertices keep the two colours from interpolating down the arm.
       const pos=touch(s,'position');
@@ -326,10 +333,13 @@ export function makeWardrobe(root){
           if(kind==='jacket'){
             const s=open(part),a=touch(s,'position');
             const flag=touch(s,'bodyRegion');if(flag)for(let i=0;i<s.count;i++)flag[s.from+i]=254;
+            // The loose shirt already includes room around the waist.
+            // Preserve the jacket layer without flaring the bottom twice.
+            const allowance=mesh.userData.figure==='real'?.012:.035;
             for(let i=0;i<s.count;i++){
               const y=s.data.position[3*i+1],
                 // Wider from the chest down only: at the armholes it would open a gap to the sleeves.
-                low=Math.max(0,Math.min(1,(.12-y)/.3)),flare=1+.035*low*low*(3-2*low)+.035*Math.max(0,Math.min(1,(-y-.45)/.4));
+                low=Math.max(0,Math.min(1,(.12-y)/.3)),flare=1+allowance*low*low*(3-2*low)+allowance*Math.max(0,Math.min(1,(-y-.45)/.4));
               a[3*(s.from+i)]*=flare;
               a[3*(s.from+i)+2]=.035+(a[3*(s.from+i)+2]-.035)*flare;
             }
@@ -390,6 +400,9 @@ export function makeWardrobe(root){
       shirtBlend=null;
       restore();
       if(apron)apron.visible=kind==='apron';
+      // Relight against the new triangles. Otherwise the rolled cuff's
+      // closing disk tilts an entire ring of normals on a long sleeve.
+      onWear?.selectCut?.(kind);
       if(Object.hasOwn(LOOKS,kind))dress(kind);
       gathered=working;
       if(gathered)gather();
@@ -399,6 +412,9 @@ export function makeWardrobe(root){
         shirtBlend={s:shirt,from,to:a.slice(3*shirt.from,3*(shirt.from+shirt.count)),start:now,lifeClock,elapsed:0,range:{start:3*shirt.from,count:3*shirt.count}};
       }
       worn=Object.hasOwn(LOOKS,kind)?kind:'day';
+      // The faded swap can run between animation ticks. Publish both
+      // layers in this same callback so the first visible frame matches.
+      onWear?.(worn);
       return true;
     }
   };

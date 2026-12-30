@@ -21,19 +21,25 @@ export function makeBlanket(T, root) {
   mesh.receiveShadow = true;
   root.add(mesh);
   const field = new Float32Array(NX * NZ).fill(BED);
-  let read = false, shown = -1;
+  let read = false, shown = -1, trousers;
   function readBody() {
     const outfit = root.getObjectByName('outfit-baked');
     if (!outfit) return;
     const v = new T.Vector3(), top = new Float32Array(NX * NZ).fill(-Infinity);
     root.updateWorldMatrix(true, true);
-    for (const part of outfit.userData.parts) {
-      if (/sleeve|shoulder|palm|hand|finger|thumb|nail/.test(part.name)) continue;   // the arms lie on top
-      for (let i = part.vertexStart; i < part.vertexStart + part.vertexCount; i++) {
-        root.worldToLocal(outfit.localToWorld(outfit.getVertexPosition(i, v)));
+    trousers = root.getObjectByName('real-trousers');
+    function sample(mesh, first, end) {
+      for (let i = first; i < end; i++) {
+        root.worldToLocal(mesh.localToWorld(mesh.getVertexPosition(i, v)));
         const x = Math.round((v.z - 49 - X0) / CELL), z = Math.round((13 - v.x - Z0) / CELL);
         if (x >= 0 && x < NX && z >= 0 && z < NZ) top[z * NX + x] = Math.max(top[z * NX + x], v.y + root.position.y);
       }
+    }
+    if(trousers)sample(trousers,0,trousers.geometry.attributes.position.count);
+    for (const part of outfit.userData.parts) {
+      if(trousers&&!part.indexCount)continue;
+      if (/sleeve|shoulder|palm|hand|finger|thumb|nail/.test(part.name)) continue;   // the arms lie on top
+      sample(outfit,part.vertexStart,part.vertexStart+part.vertexCount);
     }
     for (let z = 0; z < NZ; z++) for (let x = 0; x < NX; x++) {
       let h = BED;
@@ -56,7 +62,10 @@ export function makeBlanket(T, root) {
     const position = geometry.attributes.position, end = FOLDED + (CHEST - FOLDED) * k;
     for (let r = 0, i = 0; r <= ROWS; r++) for (let c = 0; c <= COLS; c++, i++) {
       const along = FOOT + (end - FOOT) * r / ROWS, u = c / COLS;
-      const across = frontEdge(along) + (BACK - frontEdge(along)) * u;
+      // Leave a full cell for the drop beside the outer calf. Keep
+      // the chest edge clear of the sleeping dogs.
+      const edge = frontEdge(along) - (trousers ? 4 * smooth((-along - 16) / 20) : 0);
+      const across = edge + (BACK - edge) * u;
       // A turned-back hem along the top, soft creases, and the two side edges falling to the mattress.
       const hem = 2.2 * smooth((r / ROWS - 0.86) / 0.09);
       const crease = 0.5 * (1 + Math.sin(along * 0.31 + across * 0.17) * Math.sin(across * 0.23));
