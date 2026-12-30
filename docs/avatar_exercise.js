@@ -543,7 +543,7 @@ function mobility(o,move,t){
     o.pf+=35*step+15.5*settle;
     o.pu-=(7+DIMS.rise)*step+.35*settle;
     o.trunk=.04*step-.035*settle;o.headUp=.02*step;
-    for(let i=0;i<2;i++) hand(i,SIDE[i]*18,o.pf+6,o.pu+13+breath*.4,sm(edge/1.25));
+    for(let i=0;i<2;i++) hand(i,SIDE[i]*23,o.pf+10,o.pu+13+breath*.4,sm(edge/1.25));
   }else if(move.id==='shoulder'){
     // Raise the stretching arm in front before bringing it across.
     // The free hand arrives underneath the upper arm, above the elbow.
@@ -578,7 +578,7 @@ function mobility(o,move,t){
     // needs that leg straight, with its heel down.
     o.pu=DIMS.ankle+Math.sqrt((DIMS.hipU-DIMS.ankle+(1.5-DIMS.rise)*step)**2-travel**2);
     o.trunk=.26*shift;o.headUp=.12*shift;
-    for(let i=0;i<2;i++)hand(i,SIDE[i]*18,o.pf+8,o.pu+13+breath*.4,sm(edge/1.24));
+    for(let i=0;i<2;i++)hand(i,SIDE[i]*23,o.pf+12,o.pu+13+breath*.4,sm(edge/1.24));
   }
   return o;
 }
