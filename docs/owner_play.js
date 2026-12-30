@@ -99,7 +99,6 @@ export function createPlayPose(T,root,parts,legs=null){
       headSeen=true;lastChestYaw=NaN;return;
     }
     const dt=frameDt;
-    const newGame=phase==='tease'&&headPhase==='throw';
     headAge=play.age;headPhase=phase;headRelease=0;
     if(!headSeen){
       head.getWorldQuaternion(playHeadQ);headSeen=true;
@@ -267,7 +266,7 @@ export function createPlayPose(T,root,parts,legs=null){
         local.lerpVectors(ta.set(14,125,-25),tb.set(23,82,20),wind);
         local.lerp(tb.set(23,113,-51),t*t*(1.6-.6*t));
       }else{
-        // The hand slows as the ball leaves it, and never overtakes it.
+        // The hand slows as the ball leaves it, so that it does not run past it.
         local.set(23,113,-51).addScaledVector(tb.set(-1,5,-9.5),1-Math.exp(-age/.045));
       }
     }else if(phase==='ready'||phase==='throw'){
@@ -317,7 +316,7 @@ export function createPlayPose(T,root,parts,legs=null){
     if((phase==='ready'||phase==='throw')&&play.swing==null){
       // The other arm opens opposite the throwing arm.
       const back=phase==='ready'?ramp((age-.75)/.55):1-ramp((age-.12)/.43);
-      const balance=root.localToWorld(tc.set(-22-3*back,73,-10+(phase==='throw'?23:8)*back));
+      const balance=root.localToWorld(tc.set(-24-2*back,73,-10+(phase==='throw'?23:8)*back));
       const free=request('L',balance,(phase==='ready'?ramp(age/.15):ramp((.57-age)/.45))*(play.ballReturning?play.weight:1));
       ta.copy(forward).addScaledVector(up,-.5);
       handFrame(free.hand,ta,tc.copy(right).negate());
@@ -427,7 +426,7 @@ export function createPlayPose(T,root,parts,legs=null){
     if(ballPose&&k>0){
       parts.armR.getWorldPosition(ta).sub(parts.armL.getWorldPosition(tb));
       const chest=Math.atan2(ta.z,-ta.x),front=Math.atan2(forward.x,forward.z);
-      const fix=wrapHead(front-squeezeYaw-chest);
+      const fix=wrapHead(front-squeezeYaw-chest)*clamp01(play.weight);
       if(fix)arms.turn(parts.torso,q.setFromAxisAngle(up,fix));
     }
     // The general gaze can also turn the ribs. Keep that contribution
@@ -441,8 +440,8 @@ export function createPlayPose(T,root,parts,legs=null){
     }
     if((play.phase==='ready'||play.phase==='throw')&&play.swing==null&&!play.reaches?.length&&legs?.stoop){
       const age=play.age,ready=play.phase==='ready';
-      const shift=ready?ramp((age-.75)/.55):1-ramp((age-.12)/.43);
-      legs.stoop(1.5*shift,throwStep,8*shift,true);
+      const shift=(ready?ramp((age-.75)/.55):1-ramp((age-.12)/.43))*(play.ballReturning?play.weight:1);
+      if(shift>0)legs.stoop(1.5*shift,throwStep,8*shift,true);
     }
     playPhasePet=play.phase==='pet'&&!play.normal;
     stroking=play.phase==='pet'&&!!play.normal;sink=!stroking||play.knelt===undefined?0:play.knelt?1.4:2.4;

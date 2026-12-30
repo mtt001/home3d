@@ -2050,6 +2050,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   }
   // During a ball turn, keep each support shoe in the room. Only the
   // airborne shoe follows the changing stance heading.
+  const ballGame=play=>!!play&&!play.ballReturning&&play.swing==null&&(play.phase==='tease'||play.phase==='ready'||play.phase==='throw');
   function placeBallFeet(feet,dt,play,dogs,cx,cy){
     root.getWorldQuaternion(ballRootQ);
     ballInvQ.copy(ballRootQ).invert();
@@ -2070,8 +2071,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       }
       ballFeetReady=true;ballSwing=-1;ballTime=0;
     }
-    const lead=play.phase==='ready'&&play.age>=.5||play.phase==='throw'&&play.age<.25;
-    let best=-1,error=0;
+    // The game over or broken off: each shoe steps to where the usual solver has it by now, then goes back to it.
+    const playing=ballGame(play),lead=playing&&(play.phase==='ready'&&play.age>=.5||play.phase==='throw'&&play.age<.25);
+    let best=-1,error=0,lifted=false;
     for(let i=0;i<2;i++){
       const f=ballFeet[i];
       f.goalP.copy(f.localP);
@@ -2079,7 +2081,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       root.localToWorld(f.goalP);
       if(i===0&&lead){
         const x=f.goalP.x+cx,y=f.goalP.z+cy;
-        let blocked=dogs.some(d=>Math.hypot(x-d.x,y-d.y)<30);
+        let blocked=false;
+        for(const d of dogs)if(Math.hypot(x-d.x,y-d.y)<30){blocked=true;break;}
         for(const item of M.furniture||[]){
           if(blocked)break;
           if(item.visible===false||item.hidden||item.category==='dog'||item.solid===false)continue;
@@ -2089,11 +2092,17 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         }
         if(blocked){f.goalP.copy(f.localP);root.localToWorld(f.goalP);}
       }
-      f.goalQ.copy(ballRootQ).multiply(f.localQ);
+      if(playing)f.goalQ.copy(ballRootQ).multiply(f.localQ);
+      else{
+        const floor=f.goalP.y;
+        feet[i].getWorldPosition(f.goalP);feet[i].getWorldQuaternion(f.goalQ);
+        if(f.goalP.y-floor>1)lifted=true;
+        f.goalP.y=floor;
+      }
       const gap=Math.hypot(f.goalP.x-f.toP.x,f.goalP.z-f.toP.z);
       if(gap>error){error=gap;best=i;}
     }
-    if(ballSwing<0&&error>3&&best>=0){
+    if(ballSwing<0&&error>(playing?3:.5)&&best>=0){
       ballSwing=best;ballTime=0;
       const f=ballFeet[best];
       f.fromP.copy(f.toP);f.fromQ.copy(f.toQ);
@@ -2106,7 +2115,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       f.toP.y+=6*Math.sin(Math.PI*ballTime);
       f.toQ.copy(f.fromQ).slerp(f.goalQ,k);
       if(ballTime>=1)ballSwing=-1;
-    }
+    }else if(!playing&&!lifted)ballFeetReady=false;
   }
   // Optional gear from the outfit (a cap on the head, a day pack on the back). The pack comes off while seated.
   const gearWanted = { cap: false, pack: true, shoes: true };
@@ -3147,7 +3156,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
           // returned before the next solve: an exercise pulls the feet back to
           // its own floor, so a kept offset sinks him a little every frame.
           // Other actions retain their original grounding.
-          if((!life||!(life.weight>0)||seatLife(life.id))&&(seatFlag||sitT>0||turnHandover>0||exK>.001))groundOffset=soles?-Math.min(...soles):ANKLE_Y-lowestFoot;
+          if((!life||!(life.weight>0)||seatLife(life.id))&&(seatFlag||sitT>0||turnHandover>0||exK>.001||ballFeetReady||ballGame(play)))groundOffset=soles?-Math.min(...soles):ANKLE_Y-lowestFoot;
         }
         if(walkingNow && freeWalk && !treads && gaitState.stairsW < .01) {
           // Match the rounded outsole, without moving the pelvis with it.
@@ -3294,7 +3303,8 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // On level navigation, ground the rendered outsole before locking its
     // contact point. Leave stairs, leashes and scene poses to their own solvers.
     const floorSupport=floorWalk&&!stairAt&&!exercise&&!play&&!seated&&!crouched&&!leashes&&!(life?.weight>0);
-    const ballStep=!play?.ballReturning&&!walking&&!seated&&play?.swing==null&&(play?.phase==='tease'||play?.phase==='ready'||play?.phase==='throw');
+    const ballStep=!walking&&!seated&&(ballGame(play)||ballFeetReady&&(!play||!!play.ballReturning)&&
+      !exercise&&!crouched&&!(life?.weight>0)&&!snap&&wasVisible&&displacement<20);
     if(stepFacing||shortContact||ballStep)soleHeight([footBone('left'),footBone('right')]);
     if(!floorSupport){
       floorLeft=play&&!seated&&!stairAt&&wasVisible&&displacement<90?floorLeft*Math.exp(-smoothDt*Math.max(1,playback||1)/.06):0;

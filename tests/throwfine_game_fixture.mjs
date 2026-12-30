@@ -18,7 +18,7 @@ export async function make(R){
  function frame(dt){
   const p=game.phase;if(p)game.age+=dt;game.squeeze=p==='tease'?squeezeAt(S.plan,game.age):0;
   const a=game.age;
-  if(p==='throw'){const t=Math.min(1,a/.94);const h=Math.max(0,38*(1-t/.62)+19*Math.sin(Math.PI*Math.min(1,t/.62)));const k=1-(1-t)**1.45;game.ball=()=>({x:S.from.x+(S.land.x-S.from.x)*k,y:S.from.z+(S.land.z-S.from.z)*k,height:3.7+h,weight:0});}else game.ball=()=>null;
+  if(p==='throw'){const t=Math.min(1,a/.94);const h=Math.max(0,38*(1-t/.62)+19*Math.sin(Math.PI*Math.min(1,t/.62)));const k=1-(1-t)**1.45;game.ball=()=>({bounce:{x:S.from.x+(S.land.x-S.from.x)*.88,y:S.from.z+(S.land.z-S.from.z)*.88},x:S.from.x+(S.land.x-S.from.x)*k,y:S.from.z+(S.land.z-S.from.z)*k,height:3.7+h,weight:0});}else game.ball=()=>null;
   let g;const w=p==='tease'?ramp(a/.35):p==='ready'?1:p==='throw'?ramp(1-a/.55):0;
   if(p&&w)g={phase:p,squeeze:game.squeeze,age:a,bend:0,weight:w,target:S.dog.clone(),normal:null};
   view.track(p,a,g);view.tick(dt);if(!p&&view.gesture)g=view.gesture;
