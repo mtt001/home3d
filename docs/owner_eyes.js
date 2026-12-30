@@ -12,7 +12,9 @@ export function createEyes(){
   return (dt,gaze=0,sink=0,look=0,life=null,away=false,watch=0,scan=0)=>{
     // Tiny idle saccades stay as they are; a real look at something travels further.
     const far=Math.sign(gaze)*Math.max(0,Math.abs(gaze)-.003);
-    const aim=gaze+2.1*far+look,follow=away?0:Math.max(0,Math.min(1,watch||0));
+    // On the television his eyes wander over the picture: the idle saccades, drawn out.
+    const screen=life?.id==='tv'&&!away?1.3*Math.max(0,Math.min(1,life.weight??1)):0;
+    const aim=gaze*(1+screen)+2.1*far+look,follow=away?0:Math.max(0,Math.min(1,watch||0));
     out.x=EYE_SIDE*Math.tanh((aim+(1.4*scan-aim)*follow)/EYE_SIDE);
     const busy=life?Math.max(0,Math.min(1,life.weight??1)):0;
     const task=(DOWN[life?.id]||0)*busy*(away?.25:1);
