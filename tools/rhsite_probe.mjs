@@ -295,10 +295,10 @@ function run([name,seconds,args,pre,setup,after],fps){
   }
   times.sort((a,b)=>a-b);
   assert.ok(Number.isFinite(sum+jump+gap+span+armInside));
-  if(real&&!activities){
+  if(real){
     assert.ok(poke<=.3,name+' elbow beyond fabric: '+poke);
     assert.ok(gap<1e-4,name+' seam separation: '+gap);
-    if(fps===30)assert.ok(jump<=6,name+' single frame: '+jump);
+    if(fps===30&&(!activities||name.startsWith("look/")))assert.ok(jump<=6,name+' single frame: '+jump);
   }
   if(changing){
     performance.now=now;

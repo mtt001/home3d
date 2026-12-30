@@ -3577,7 +3577,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       wasVisible&&!snap&&displacement<=90,false,true,exchange?.k>0);
     leashSettling=leashFollow&&(leashWalk||armSettling);
     playPose?.arms?.rememberFree();
-    fitClothing?.(wardrobe.worn,walking,sitE);
+    fitClothing?.(wardrobe.worn,walking,sitE,wasVisible&&!snap?smoothDt:Infinity);
     const canTrackWalk = poseName === 'walk' && activeAction === actions.walk && footBone('left') && footBone('right');
     if (!canTrackWalk) { resetFootTracking(); return { tracked: false, contact: null }; }
     root.updateMatrixWorld(true);

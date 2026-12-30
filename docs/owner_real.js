@@ -202,6 +202,7 @@ function shirt(T,m,normal){
   const lean=new Float32Array(p.count*3);
   const sit=new Float32Array(p.count*3);
   const sideFold=[0,1].map(()=>new Float32Array(p.count*3));
+  const rollEase=[0,1].map(()=>new Float32Array(p.count*3));
   const stride=[0,1].map(()=>new Float32Array(p.count*3));
   const press=[0,1].map(()=>new Float32Array(p.count*3));
   const torso=parts.find(o=>o.name==='outfit-smooth-shirt-torso');
@@ -230,6 +231,9 @@ function shirt(T,m,normal){
           const color=g.attributes.color,trim=i-18;
           color.setXYZ(i,.75*color.getX(trim),.75*color.getY(trim),.75*color.getZ(trim));
         }
+        // A sharply folded elbow flattens the sleeve just above the
+        // roll. Reserve room there only while the arm is folded.
+        v.clone().multiplyScalar(.21*ease((r-13)/2)*(1-ease((r-16)/2))).toArray(rollEase[side],3*i);
         v.multiplyScalar(1-.029*cap+.009*fold*wave-roll).add(c);
         // Fair the sleeve lengthwise, across the change in tangent where
         // the last shoulder ring turns down towards the upper arm.
@@ -327,7 +331,7 @@ function shirt(T,m,normal){
   g.setAttribute('normal',n);
   g.setAttribute('uv1',new T.BufferAttribute(uv,2));
   g.morphTargetsRelative=true;
-  g.morphAttributes.position=[sit,...rise,...press,...stride,...sideFold,lean,...lapLift].map(a=>new T.BufferAttribute(a,3));
+  g.morphAttributes.position=[sit,...rise,...press,...stride,...sideFold,lean,...lapLift,...rollEase].map(a=>new T.BufferAttribute(a,3));
   m.updateMorphTargets();
   m.material.normalMap=normal;m.material.normalScale.set(.78,.78);
   m.material.needsUpdate=true;
@@ -540,7 +544,11 @@ function underHem(T,m,legs,torso){
   const maps=bones.map(()=>new T.Matrix4()),v=new T.Vector3(),d=new T.Vector3();
   const rows=[2,5,6,7],shell=Array.from({length:96},()=>new T.Vector3());
   const origin=new T.Vector3(),up=new T.Vector3(),side=new T.Vector3(),front=new T.Vector3();
-  const around=new T.Matrix4();
+  const around=new T.Matrix4(),upper=new T.Vector3(),chestUp=new T.Vector3();
+  const rim=new Uint8Array(p.count);
+  for(let j=0;j<32;j++){
+    rim[g.index.getX(6*j)]=rim[g.index.getX(6*j+1)]=1;
+  }
   const ids=[],fold=g.morphAttributes.position,weight=legs.morphTargetInfluences;
   for(let i=0;i<p.count;i++)if(p.getY(i)>45)ids.push(i);
   return (reset,seated,vertical)=>{
@@ -561,6 +569,19 @@ function underHem(T,m,legs,torso){
     side.crossVectors(up,front).normalize();front.crossVectors(side,up);
     around.makeBasis(side,up,front).setPosition(origin).invert();
     around.elements[13]-=.91;around.elements[14]+=.04;
+    // In a folded squat the waistband can turn almost perpendicular to
+    // the shirt. Keep its concealed cut above the opening even then.
+    let highest=-Infinity;
+    upper.setScalar(0);
+    for(let j=0;j<96;j+=4){
+      highest=Math.max(highest,shell[j].y);
+      upper.add(shell[j+3]);
+    }
+    upper.multiplyScalar(1/24);
+    upper.y=Math.max(highest+.18,upper.y);
+    const headroom=upper.y-highest-.12;
+    upper.applyMatrix4(around);
+    chestUp.set(0,1,0).transformDirection(around);
     frame.premultiply(around);
     for(let j=0;j<96;j++)shell[j].applyMatrix4(around);
     for(let i=0;i<maps.length;i++)maps[i].multiplyMatrices(bones[i].matrixWorld,inv[i]).premultiply(frame);
@@ -580,6 +601,17 @@ function underHem(T,m,legs,torso){
       for(let k=0;k<3;k++)v.addScaledVector(d.fromBufferAttribute(fold[k],i),weight[k]);
       v.applyMatrix4(blend);
 
+      if(rim[i]){
+        const distance=d.subVectors(upper,v).dot(chestUp);
+        if(distance>headroom){
+          const fraction=1-headroom/distance;
+          blend.invert();
+          p.setXYZ(i,rest[at]+fraction*(b[0]*d.x+b[4]*d.y+b[8]*d.z),
+            rest[at+1]+fraction*(b[1]*d.x+b[5]*d.y+b[9]*d.z),
+            rest[at+2]+fraction*(b[2]*d.x+b[6]*d.y+b[10]*d.z));
+          continue;
+        }
+      }
       const x=v.x,z=v.z-.04,r=Math.sqrt(x*x+z*z);
       if(r<.18)continue;
       const theta=Math.floor(Math.atan2(x,z)*12/Math.PI+24);
@@ -637,7 +669,8 @@ export async function fitReal(T,root,far){
   const head=root.getObjectByName('owner-v7-r5');
   underCap(T,head,far);
   root.add(arms,legs);
-  function correct(name,walking=false,seat=0){
+  const panels=[0,5,6,10,11],previous=new Float32Array(12),target=new Float32Array(12);
+  function correct(name,walking=false,seat=0,dt=Infinity){
     if(released)return;
     const reset=last!==name;
     if(reset){
@@ -655,7 +688,7 @@ export async function fitReal(T,root,far){
       const j=2+6*i;
       const angle=bend(points[j],points[j+1],points[j+2]);
       skin[i]=ease((angle-.2)/1.7);
-      skin[7+i]=(1-skin[6])*ease((angle-1.75)/.5);
+      hem[12+i]=skin[7+i]=(1-skin[6])*ease((angle-1.75)/.5);
       skin[i+2]=ease((bones[j+2].quaternion.angleTo(palms[i])-.15)/1.05);
       cloth[i]=ease((bend(points[j+3],points[j+4],points[j+5])-.18)/1.42);
       const hip=bend(points[0],points[j+3],points[j+4]);
@@ -686,6 +719,19 @@ export async function fitReal(T,root,far){
       const swing=walking?ease((.78-Math.abs(elbow.x))/.23)*ease((.41-Math.abs(elbow.z))/.23):0;
       const ribs=ease((.62-Math.abs(elbow.x))/.29)*(1-ease((Math.abs(elbow.z)-.19)/.32));
       skin[i+4]=hem[i+3]=Math.max(upright*ribs*ease((flex-.5)/1.1)*ease(skin[i]*2),swing*.39,name==='apron'?.115:0);
+    }
+    // At the handoff from walking to sitting a thigh can switch targets
+    // in one tick. Let the loose panels catch up without delaying the
+    // skeleton, or carrying the preceding pose through a scene cut.
+    for(const k of panels){
+      const step=hem[k]-previous[k],limit=dt*(Math.abs(hem[k]-target[k])>.32 ? .24 : 4.5);
+      target[k]=hem[k];
+      if(!reset&&(step<0||seat>.09||seat===0)&&Math.abs(step)>limit)hem[k]=previous[k]+Math.sign(step)*limit;
+      previous[k]=hem[k];
+    }
+    // Let the panel trail a sudden upward hinge for the handoff frame.
+    if(!reset&&seat>.09&&hem[9]>.5)for(let i=0;i<2;i++){
+      hem[10+i]-=.50*ease((target[5+i]-hem[5+i]-.24)/.32);
     }
     drape(reset,ease((seat-.89)/.11)*ease((vertical-.965)/.022)*(1-ease((Math.abs(v.set(1,0,0).transformDirection(bones[0].matrixWorld).y)-.022)/.076)),vertical);
   }
