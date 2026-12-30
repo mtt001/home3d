@@ -75,7 +75,7 @@ export function createDogPlay(){
     phase=s;age=0;kneltAt=null;knelt=false;carryRetried=false;
     brain?.setSocialScene?.(s&&pack.length===1&&(mode==='call'||mode==='pet')?owner:null,
       s&&pack.length===1&&(mode==='call'||mode==='pet')?dog()?.id:'');
-    if(s&&s!=='call'&&s!=='tease'&&s!=='lift'&&!(s==='ready'&&mode==='fetch')&&globalThis.dispatchEvent&&globalThis.CustomEvent)
+    if(s&&s!=='call'&&s!=='tease'&&s!=='lift'&&!(s==='pet'&&mode==='fetch')&&!(s==='ready'&&mode==='fetch')&&globalThis.dispatchEvent&&globalThis.CustomEvent)
       globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:dog()?.id,action:s==='come'?'call':s,recall:s==='come'&&mode==='call'?pack.map(p=>p.id):null}}));
   };
   function stop(){
