@@ -462,7 +462,7 @@ The 29 a-single, a-double, a-hungry-single, a-hungry-double and a-whine cuts are
 
 ## owner-real-v2.bin
 
-The optional realistic figure uses the exposed elbow and forearm surfaces
+The realistic figure uses the exposed elbow and forearm surfaces
 adapted from Blender Studio's Human Base Meshes bundle 1.4.1 (male base),
 released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 The trouser mesh, joint corrections and woven normal atlas are derived from

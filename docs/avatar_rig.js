@@ -12,7 +12,6 @@ import {createRelaxed, sightsFrom} from './owner_relaxed.js';
 
 import {lifeRig} from './owner_life_pose.js';
 import {createPlayPose,squeezeTurn} from './owner_play.js';
-import { attachAvatarOutfit } from './avatar_outfit.js';
 import {createSpine} from './avatar_spine.js';
 import { createAvatarLeashes } from './avatar_leashes.js';
 import * as Motion from './motion_polish.js';
@@ -2403,8 +2402,16 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
   const load = () => {
     if (loadPromise) return loadPromise;
+    // Start both downloads before the rig. A late result must never
+    // mutate an avatar that has already appeared in the room.
+    const real=home&&typeof window!=='undefined'&&new URLSearchParams(globalThis.location?.search).get('figure')?.toLowerCase()!=='b';
+    const body=real?Promise.all([import('./owner_real.js'),
+      fetch(new URL('./assets/owner-real-v2.bin',import.meta.url).href).then(r=>{
+        if(!r.ok)throw Error('Missing fitted figure');
+        return r.arrayBuffer();
+      })]).catch(error=>{console.warn('Using standard figure',error);return null}):null;
     loadPromise = import('./asset_stream.js').then(async stream => {
-      const handTools=await import('./free_hands.js');
+      const [handTools,loader]=await Promise.all([import('./free_hands.js'),import('./avatar_load.js')]);
       makeFreeHands=handTools.createFreeHands;petMotion=handTools.createPetWrists(THREE,root);
       const face = typeof window !== 'undefined' && globalThis.DecompressionStream
         ? import('./owner_portrait.js').then(async mod=>[mod,await mod.loadPortrait(THREE)])
@@ -2415,79 +2422,29 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           .catch(error=>{console.warn('Sculpted hands unavailable',error);return null})
         : null;
       const gltf=await stream.loadCharacter(new URL('./assets/avatar.glb',import.meta.url).href);
-          const model = gltf.scene;
-          // Evaluate the idle animation before measuring skinned vertices.
-          const poseMixer = new THREE.AnimationMixer(model);
-          const idleClip = gltf.animations?.find((clip) => /idle|stand|breath|rest/i.test(clip.name));
-          if (idleClip) {
-            poseMixer.clipAction(idleClip).play();
-            poseMixer.update(3.3);
-            model.updateMatrixWorld(true);
-          }
-          const bounds = new THREE.Box3().setFromObject(model, true);
-          const size = new THREE.Vector3();
-          const center = new THREE.Vector3();
-          bounds.getSize(size);
-          bounds.getCenter(center);
-          if (!(size.y > 0)) throw new Error('Avatar model has no measurable height');
-
-          // Put the feet on the origin and scale adult height to 170 cm.
-          normalized = new THREE.Group();
-          avatarScale = 170 / size.y;
-          normalized.position.set(-center.x * avatarScale, -bounds.min.y * avatarScale, -center.z * avatarScale);
-          normalized.scale.setScalar(avatarScale);
-          // glTF character assets face +Z; align the rig's zero yaw to -Z.
-          normalized.rotation.y = Math.PI;
-          normalized.add(model);
-          root.add(normalized);
-
-          model.traverse((node) => {
-            if (node.isBone) bones[node.name.toLowerCase()] = node;
-          });
-          focusBones=null;
-          portrait = attachAvatarOutfit({ THREE, normalized, bones, home, cmPerUnit: avatarScale });
-          const portraitAsset=await face;
-          if(portraitAsset){
-            const [mod,geometry]=portraitAsset;
-            portrait=mod.mountPortrait(THREE,normalized,geometry,portrait);
-          }
-          secondary = followThrough(normalized);
-          blendHands = handContacts(THREE,root,normalized.getObjectByName('outfit-baked'));
-          // The former hands stay in view until the sculpted pair is ready.
-          // They are far smaller than the portrait and normally here already; a slow line does not hold him up.
-          const handsReady=sculpt?.then(asset=>{if(asset){sculptedHands=asset[0].mountHands(THREE,normalized,asset[1]);root.userData.sculptedHands=sculptedHands?.mesh}})
-            .catch(error=>console.warn('Sculpted hands unavailable',error));
-          if(handsReady)await Promise.race([handsReady,new Promise(done=>setTimeout(done,2500))]);
-          if(home&&handsReady&&new URLSearchParams(globalThis.location?.search).get('figure')==='real'){
-            try{
-              await handsReady;
-              fitClothing=await (await import('./owner_real.js')).fitReal(THREE,root,portraitAsset?.[1].userData.levels.far);
-            }catch(error){console.warn('Using standard figure',error)}
-          }
-          gearMeshes = normalized.userData.gear ?? {};
-          footwear = makeFootwear(root);
-          wardrobe = makeWardrobe(root,fitClothing); dresser = createDresser(wardrobe);
-          gearMeshes.hair = normalized.getObjectByName('owner-v7-r5')?.userData.capOn;
-          leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
-          cacheFootVertices(model);
-          gait = createAvatarGait({ THREE, model, bones, root, soleHeight });
-          if(gait.ready)playPose=createPlayPose(THREE,root,gait.parts,gait);
-          if(playPose?.arms){playPose.arms.stoop=gait.stoop;}
-          if (gltf.animations?.length) {
-            mixer = new THREE.AnimationMixer(model);
-            const named = gltf.animations.map((clip) => [clip.name.toLowerCase(), mixer.clipAction(clip)]);
-            actions.idle = named.find(([name]) => /idle|stand|breath|rest/.test(name))?.[1];
-            actions.walk = named.find(([name]) => /walk|locomotion/.test(name))?.[1];
-            actions.run = named.find(([name]) => /run/.test(name))?.[1];
-            actions.sit = named.find(([name]) => /mansitting|sit|seat/.test(name))?.[1];
-            actions.crouch = named.find(([name]) => /crouch|squat/.test(name))?.[1];
-            if (actions.sit) { actions.sit.setLoop(THREE.LoopOnce, 1); actions.sit.clampWhenFinished = true; }
-            setAction(actions.idle ? 'idle' : Object.keys(actions).find((key) => actions[key]));
-          }
-          loaded = true;
-          update(lastPose);
-          stream.warm(root);
-          return api;
+      const model = gltf.scene;
+      ({normalized,avatarScale,portrait,fitClothing}=await loader.dressAvatar(
+        THREE,root,gltf,bones,home,face,sculpt,body,hands=>{
+          sculptedHands=hands;root.userData.sculptedHands=hands?.mesh;
+        }));
+      focusBones=null;
+      secondary = followThrough(normalized);
+      blendHands = handContacts(THREE,root,normalized.getObjectByName('outfit-baked'));
+      gearMeshes = normalized.userData.gear ?? {};
+      footwear = makeFootwear(root);
+      wardrobe = makeWardrobe(root,fitClothing); dresser = createDresser(wardrobe);
+      gearMeshes.hair = normalized.getObjectByName('owner-v7-r5')?.userData.capOn;
+      leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
+      cacheFootVertices(model);
+      gait = createAvatarGait({ THREE, model, bones, root, soleHeight });
+      if(gait.ready)playPose=createPlayPose(THREE,root,gait.parts,gait);
+      if(playPose?.arms){playPose.arms.stoop=gait.stoop;}
+      mixer=loader.makeActions(THREE,gltf,actions);
+      if(mixer)setAction(actions.idle ? 'idle' : Object.keys(actions).find((key) => actions[key]));
+      loaded = true;
+      update(lastPose);
+      stream.warm(root);
+      return api;
     }).catch((error) => { loadPromise = null; reportError(error); throw error; });
     return loadPromise;
   };
@@ -3577,7 +3534,8 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       wasVisible&&!snap&&displacement<=90,false,true,exchange?.k>0);
     leashSettling=leashFollow&&(leashWalk||armSettling);
     playPose?.arms?.rememberFree();
-    fitClothing?.(wardrobe.worn,walking,sitE,wasVisible&&!snap?smoothDt:Infinity);
+    fitClothing?.(wardrobe.worn,walking,sitE,wasVisible&&!snap?smoothDt:Infinity,
+      play?.carrying&&play.reaches?.[0]?.style==='rest');
     const canTrackWalk = poseName === 'walk' && activeAction === actions.walk && footBone('left') && footBone('right');
     if (!canTrackWalk) { resetFootTracking(); return { tracked: false, contact: null }; }
     root.updateMatrixWorld(true);

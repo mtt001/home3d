@@ -7,9 +7,9 @@ import {fitReal} from './owner_real.js';
 globalThis.window={};globalThis.self=globalThis;
 globalThis.createImageBitmap=async()=>({width:1,height:1});
 
-test('real cut is opt-in, compact and outside the initial page graph',()=>{
+test('real cut is the home default with a B override and parallel loading',()=>{
   const source=readFileSync(new URL('./avatar_rig.js',import.meta.url),'utf8');
-  assert.match(source,/get\('figure'\)===['"]real['"][^{]*\{\s*try\{[^}]*\(await import\('\.\/owner_real.js'\)/);
+  assert.ok(source.includes("get('figure')?.toLowerCase()!=='b'")&&source.indexOf("import('./owner_real.js')")<source.indexOf('await stream.loadCharacter'));
   assert.doesNotMatch(readFileSync(new URL('./index.html',import.meta.url),'utf8'),/owner_real|owner-real-v2/);
   assert.ok(readFileSync(new URL('./assets/owner-real-v2.bin',import.meta.url)).length<=600000);
 });
@@ -19,7 +19,7 @@ test('bad asset leaves B intact, good asset keeps B skin, joints and seams', {
 },async()=>{
   const prior=globalThis.location,fetch=globalThis.fetch;
   try{
-    globalThis.location={search:''};
+    globalThis.location={search:'?figure=B'};
     const {avatar,THREE}=await load(),root=avatar.root,m=root.getObjectByName('outfit-baked');
     assert.equal(m.userData.figure,undefined);
     const g=m.geometry,attrs=g.attributes,base=g.clone(),joints=m.skeleton;
@@ -90,7 +90,7 @@ test('actual load path is atomic, optional and reversible through all seven look
   t.mock.method(console,'warn',(...args)=>warnings.push(args[0]));
   async function build(state){
     mode=state;
-    globalThis.location={search:state==='off'?'?figure=B':'?figure=real'};
+    globalThis.location={search:state==='off'?'?figure=b':''};
     const a=createAvatar({THREE,scene:new THREE.Scene(),onError:e=>{throw e}});
     await a.load();
     a.update({visible:true,x:0,z:0,yaw:0,dt:1/30,time:0});
@@ -112,11 +112,21 @@ test('actual load path is atomic, optional and reversible through all seven look
     assert.equal(requests,2);
     assert.equal(model.userData.figure,'real');
     const original=g.clone(),legs=root.getObjectByName('real-trousers');
+    const pack=root.getObjectByName('hike-pack').geometry.attributes;
+    const oldPack=standard.parent.getObjectByName('hike-pack').geometry.attributes;
+    for(let i=0;i<pack.aCarry.count;i++)if(pack.aCarry.getX(i)>0)
+      for(const axis of ['getX','getY','getZ'])assert.equal(pack.position[axis](i),oldPack.position[axis](i));
+    let invalidations=0;
+    legs.geometry.addEventListener('dispose',()=>invalidations++);
     const index=g.index;
     const cloth=legs.geometry.clone(),cut=legs.userData.cut.slice();
     const oldLegs=model.userData.parts.filter(p=>p.name.includes('trouser'));
     const verify=kind=>{
       assert.equal(g.index,index);
+      if(['home','sport','christmas','jacket'].includes(kind)){
+        for(const part of model.userData.parts.filter(p=>/^outfit-(placket|shirt-button|breast-pocket|pocket-flap)/.test(p.name)))
+          assert.equal(part.indexCount,0,kind+' '+part.name);
+      }
       assert.equal(model.userData.figure,'real');
       assert.equal(root.getObjectByName('real-trousers'),legs);
       assert.ok(legs.visible&&oldLegs.every(part=>part.indexCount===0));
@@ -154,6 +164,7 @@ test('actual load path is atomic, optional and reversible through all seven look
       assert.deepEqual(g.index.array,original.index.array);
     }
     wear('home');
+    assert.equal(invalidations,3);
     const bottom=legs.geometry.index;
     assert.equal(bottom.count,1600*3);
     for(const seated of [false,true]){
@@ -232,4 +243,54 @@ test('actual load path is atomic, optional and reversible through all seven look
     newCloth.geometry.dispose();
     assert.equal(next.root.getObjectByName('real-forearms'),undefined);
   }finally{globalThis.location=prior;globalThis.fetch=fetch}
+});
+
+test('slow, unavailable and malformed clothing stays B for the visit, including mid-load toon',{
+  skip:!(process.env.THREE_MODULE||process.env.HOME3D_THREE_MODULE),timeout:90000
+},async t=>{
+  const {THREE:T}=await load(),{createAvatar}=await import('./avatar_rig.js');
+  const {createToonMode}=await import('./toon.js');
+  const original=globalThis.fetch,doc=globalThis.document,loc=globalThis.location;
+  const bytes=readFileSync(new URL('./assets/owner-real-v2.bin',import.meta.url));
+  const damaged=Buffer.from(bytes);damaged[95]^=1;
+  t.mock.method(console,'warn',()=>{});
+  globalThis.document={createElement:()=>({getContext:()=>({
+    createLinearGradient:()=>({addColorStop(){}}),fillRect(){}
+  })})};
+  try{
+    globalThis.location={search:''};
+    for(const scenario of ['404','html','corrupt','late','hang','ready']){
+      let release,started;
+      const requested=new Promise(done=>{started=done});
+      globalThis.fetch=async req=>{
+        const url=new URL(typeof req==='string'?req:req.url);
+        if(url.protocol==='blob:')return original(url);
+        if(!url.pathname.endsWith('owner-real-v2.bin'))return new Response(readFileSync(url));
+        started();
+        if(scenario==='404')return new Response(null,{status:404});
+        if(scenario==='html')return new Response('<html>missing</html>');
+        if(scenario==='corrupt')return new Response(damaged);
+        return new Promise(done=>{release=()=>done(new Response(bytes))});
+      };
+      const scene=new T.Scene(),a=createAvatar({THREE:T,scene,onError:e=>{throw e}});
+      const mode=createToonMode(T,scene,{addEventListener(){},setAttribute(){},classList:{toggle(){}}});
+      const loading=a.load();
+      await requested;mode.setEnabled(true);
+      if(scenario==='ready')release();
+      let timer;
+      try{
+        await Promise.race([loading,new Promise((_,fail)=>{timer=setTimeout(()=>fail(Error(scenario+' stalled')),12000)})]);
+      }finally{clearTimeout(timer)}
+      mode.applyTree(a.root);
+      const mesh=a.root.getObjectByName('outfit-baked');
+      assert.ok(mesh.material.isMeshToonMaterial);
+      if(scenario==='late'){release();await new Promise(done=>setTimeout(done,100))}
+      a.update({visible:true,x:0,z:0,yaw:0,dt:1/30,time:0});
+      mode.setEnabled(false);
+      assert.equal(!!mesh.userData.figure,scenario==='ready',scenario);
+      assert.equal(!!a.root.getObjectByName('real-trousers'),scenario==='ready');
+      if(scenario==='ready')assert.ok(mesh.material.normalMap);
+      scene.remove(a.root);
+    }
+  }finally{globalThis.fetch=original;globalThis.document=doc;globalThis.location=loc}
 });

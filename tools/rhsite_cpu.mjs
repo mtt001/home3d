@@ -2,7 +2,7 @@ import {performance} from 'node:perf_hooks'
 const avatars=[];
 globalThis.window={};globalThis.self=globalThis;globalThis.createImageBitmap=async()=>({width:1,height:1});
 for(const real of [false,true]){
- globalThis.location={search:real?'?figure=real':''}
+ globalThis.location={search:real?'':'?figure=B'}
  const {load}=await import(process.cwd()+'/tools/motion_fixture.mjs?'+real);
  const {avatar:a}=await load();
  if(!!a.root.getObjectByName('outfit-baked').userData.figure!==real)throw Error('wrong figure')

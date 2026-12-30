@@ -6,10 +6,13 @@ const names=['torso','head',...['l','r'].flatMap(s=>
   ...['l','r'].flatMap(s=>[1,2,3].map(i=>'forearm-twist-'+s+'-'+i)),'body'];
 const ease=x=>(x=Math.max(0,Math.min(x,1)),x*x*(3-2*x));
 
-async function read(T,byName){
-  const r=await fetch(new URL('./assets/owner-real-v2.bin',import.meta.url).href);
-  if(!r.ok)throw Error('Missing fitted figure');
-  const buf=await r.arrayBuffer(),b=new Uint8Array(buf),header=new DataView(buf);
+async function read(T,byName,buf){
+  if(!buf){
+    const r=await fetch(new URL('./assets/owner-real-v2.bin',import.meta.url).href);
+    if(!r.ok)throw Error('Missing fitted figure');
+    buf=await r.arrayBuffer();
+  }
+  const b=new Uint8Array(buf),header=new DataView(buf);
   if(buf.byteLength!==467692||header.getUint32(0)!==0x52484332)throw Error('Wrong figure');
   let crc=-1;
   for(let i=8;i<b.length;i++){
@@ -316,7 +319,10 @@ function shirt(T,m,normal){
   const pack=m.parent.getObjectByName('hike-pack');
   if(pack){
     const a=pack.geometry.attributes.position;
-    for(let i=0;i<a.count;i++)easePanel(a,i,false,true);
+    for(let i=0;i<a.count;i++)if(pack.geometry.attributes.aCarry.getX(i)===0)easePanel(a,i,false,true);
+    // The final box is the orange clip on the shoulder webbing.
+    // Seat its back against the webbing, not out in front of it.
+    for(let i=a.count-24;i<a.count;i++)a.setZ(i,a.getZ(i)-.027);
     a.needsUpdate=true;
   }
   const n=g.attributes.normal;
@@ -396,8 +402,13 @@ function dressLegs(T,g,ids,lower){
   }
   const skin=new T.Color(0xd9aa8b),stripe=new T.Color(LOOKS.sport.stripe);
   const tint=new T.Color();
+  let previousShorts=false;
   return name=>{
     const shorts=name==='home';
+    // r160 caches the morph texture by geometry and target count. A
+    // changed attribute version alone does not upload the new calf folds.
+    if(previousShorts!==shorts)g.dispose();
+    previousShorts=shorts;
     active.array.set(shorts?base:joined);
     active.needsUpdate=true;
     active.count=shorts?full.length:base.length;
@@ -470,12 +481,12 @@ function addBib(T,m,apron){
 
 function patterns(T,m,bib){
   const g=m.geometry,parts=m.userData.parts,base=g.index;
-  function cut(last,apron=false){
+  function cut(last,apron=false,plain=false){
     const list=[],ranges=[];
     for(const part of parts){
       const from=list.length,begin=part.indexStart,end=begin+part.indexCount;
-      if(apron&&/^outfit-(placket|breast-pocket|pocket-flap|shirt-button)/.test(part.name)){
-        // The base wardrobe tucks these under the bib.
+      if((apron||plain)&&/^outfit-(placket|breast-pocket|pocket-flap|shirt-button)/.test(part.name)){
+        // A hidden placket can unfold through a plain top under morphs.
       }else if(last&&part.name.startsWith('outfit-continuous-sleeve-')){
         const rim=part.vertexStart+last*18;
         for(let i=begin;i<end;i+=3){
@@ -491,13 +502,14 @@ function patterns(T,m,bib){
     if(apron)list.push(...bib);
     return [new T.Uint16BufferAttribute(list,1),ranges];
   }
-  const day=cut(20),long=cut(0),work=cut(20,true);
+  const day=cut(20),long=cut(0),work=cut(20,true),tee=cut(20,false,true),coat=cut(0,false,true);
   // One element buffer for the avatar's lifetime. Replacing g.index
   // on every change would leave the previous WebGL buffer unowned.
   const active=new T.BufferAttribute(new Uint16Array(Math.max(day[0].count,long[0].count,work[0].count)),1);
   g.setIndex(active);
   return (name)=>{
-    const [ix,ranges]=name==='apron'?work:['day','home','sport'].includes(name)?day:long;
+    const [ix,ranges]=name==='apron'?work:name==='day'?day:name==='sleep'?long:
+      name==='home'||name==='sport'?tee:coat;
     active.array.set(ix.array);active.array.fill(0,ix.count);
     active.count=ix.count;active.needsUpdate=true;
     g.setDrawRange(0,ix.count);
@@ -538,7 +550,7 @@ function underCap(T,head,far){
 function underHem(T,m,legs,torso){
   const first=m.userData.parts.find(x=>x.name==='outfit-smooth-shirt-torso').vertexStart;
   const g=legs.geometry,{position:p,skinIndex:id,skinWeight:w}=g.attributes;
-  const rest=p.array.slice(),blend=new T.Matrix4(),frame=new T.Matrix4(),tmp=new T.Matrix4();
+  const rest=p.array.slice(),blend=new T.Matrix4(),frame=new T.Matrix4();
   legs.userData.cut=rest;
   const bones=legs.skeleton.bones,inv=legs.skeleton.boneInverses;
   const maps=bones.map(()=>new T.Matrix4()),v=new T.Vector3(),d=new T.Vector3();
@@ -551,13 +563,39 @@ function underHem(T,m,legs,torso){
   }
   const ids=[],fold=g.morphAttributes.position,weight=legs.morphTargetInfluences;
   for(let i=0;i<p.count;i++)if(p.getY(i)>45)ids.push(i);
-  return (reset,seated,vertical)=>{
+  // These four courses use only five joints. Cache each joint transform
+  // once per frame and visit only the morphs that affect each sample.
+  const fabric=m.geometry,attr=fabric.attributes,rig=m.skeleton;
+  const links=new Map(),delta=new T.Vector3();
+  const samples=shell.map((out,n)=>{
+    const i=first+21*Math.floor(n/4)+rows[n%4],bones=[],fields=[];
+    for(let k=4*i;k<4*i+4;k++){
+      const weight=attr.skinWeight.array[k];
+      if(!weight)continue;
+      const j=attr.skinIndex.array[k];
+      if(!links.has(j))links.set(j,new T.Matrix4());
+      bones.push({weight,map:links.get(j)});
+    }
+    fabric.morphAttributes.position.forEach((a,k)=>{
+      const offset=new T.Vector3().fromBufferAttribute(a,i);
+      if(offset.lengthSq())fields.push({offset,k});
+    });
+    return {i,out,bones,fields};
+  });
+  const last=p.array.slice();
+  let pressure=0;
+  return (reset,seated,vertical,dt,lap)=>{
     const bed=Math.max(1-ease((vertical-.74)/.18),weight[2]*(1-ease((vertical-.957)/.038)));
     if(reset)rest.set(p.array);
     else p.array.set(rest);
-    frame.copy(torso.matrixWorld).invert();tmp.multiplyMatrices(frame,m.matrixWorld);
-    for(let j=0;j<24;j++)for(let k=0;k<4;k++){
-      m.getVertexPosition(first+j*21+rows[k],shell[4*j+k]).applyMatrix4(tmp);
+    frame.copy(torso.matrixWorld).invert();
+    for(const [j,map] of links)
+      map.multiplyMatrices(rig.bones[j].matrixWorld,rig.boneInverses[j]).premultiply(frame).multiply(m.bindMatrix);
+    for(const {i,out,bones,fields} of samples){
+      v.fromBufferAttribute(attr.position,i);
+      for(const f of fields)v.addScaledVector(f.offset,m.morphTargetInfluences[f.k]);
+      out.setScalar(0);
+      for(const b of bones)out.addScaledVector(delta.copy(v).applyMatrix4(b.map),b.weight);
     }
     // When rising from a seat the chest leans ahead of the pelvis.
     // Follow the lower shirt rather than the chest around that bend.
@@ -645,16 +683,36 @@ function underHem(T,m,legs,torso){
       p.setXYZ(i,rest[at]+push*(b[0]*x+b[8]*z)+down*b[4],rest[at+1]+push*(b[1]*x+b[9]*z)+down*b[5],
         rest[at+2]+push*(b[2]*x+b[10]*z)+down*b[6]);
     }
+    // The dog settles into the fabric, without moving the supporting
+    // knees or the hands. Both copies of each UV seam follow the load.
+    pressure+=Math.sign(lap-pressure)*Math.min(dt*3,Math.abs(lap-pressure));
+    if(pressure>0)for(const i of ids){
+      const k=i*3,y=rest[k+1],z=rest[k+2];
+      const contact=ease((y-46)/7)*ease((72-y)/11)*ease((-z-14)/6);
+      p.array[k+2]+=2.74*pressure*contact;
+    }
+    // Bound only the cloth displacement in bind space. A scene cut or
+    // wardrobe change starts with the new fit, without dragging old folds.
+    const limit=reset?Infinity:Math.min(2.92,dt*69);
+    if(Number.isFinite(limit))for(const i of ids){
+      const k=i*3,a=p.array,x=a[k]-last[k],y=a[k+1]-last[k+1],z=a[k+2]-last[k+2];
+      const d=x*x+y*y+z*z;
+      if(d>limit*limit){
+        const f=limit/Math.sqrt(d);
+        a[k]=last[k]+x*f;a[k+1]=last[k+1]+y*f;a[k+2]=last[k+2]+z*f;
+      }
+    }
+    last.set(p.array);
     p.needsUpdate=true;
   };
 }
 
-export async function fitReal(T,root,far){
+export async function fitReal(T,root,far,bytes){
   const m=root.getObjectByName('outfit-baked'),hands=root.getObjectByName('owner-hands');
   if(!hands)throw Error('Hand fitting not ready');
   const byName=Object.fromEntries(m.skeleton.bones.map(b=>[b.name.toLowerCase(),b]));
   byName.body=byName.upperlegl.parent;
-  const {arms,legs,bones,normal,dye}=await read(T,byName);
+  const {arms,legs,bones,normal,dye}=await read(T,byName,bytes);
   const apron=root.getObjectByName('outfit-apron');
   arms.material.onBeforeCompile=hands.material.onBeforeCompile;
   arms.material.customProgramCacheKey=hands.material.customProgramCacheKey;
@@ -670,7 +728,7 @@ export async function fitReal(T,root,far){
   underCap(T,head,far);
   root.add(arms,legs);
   const panels=[0,5,6,10,11],previous=new Float32Array(12),target=new Float32Array(12);
-  function correct(name,walking=false,seat=0,dt=Infinity){
+  function correct(name,walking=false,seat=0,dt=Infinity,lap=false){
     if(released)return;
     const reset=last!==name;
     if(reset){
@@ -733,7 +791,7 @@ export async function fitReal(T,root,far){
     if(!reset&&seat>.09&&hem[9]>.5)for(let i=0;i<2;i++){
       hem[10+i]-=.50*ease((target[5+i]-hem[5+i]-.24)/.32);
     }
-    drape(reset,ease((seat-.89)/.11)*ease((vertical-.965)/.022)*(1-ease((Math.abs(v.set(1,0,0).transformDirection(bones[0].matrixWorld).y)-.022)/.076)),vertical);
+    drape(reset,ease((seat-.89)/.11)*ease((vertical-.965)/.022)*(1-ease((Math.abs(v.set(1,0,0).transformDirection(bones[0].matrixWorld).y)-.022)/.076)),vertical,dt,lap?seat:0);
   }
   // The wardrobe, hands and portrait can survive a hide or a synchronous
   // reparent. Only retire the private layers when this body is discarded.

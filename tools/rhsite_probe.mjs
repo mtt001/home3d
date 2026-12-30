@@ -5,7 +5,7 @@ import {writeFileSync} from 'node:fs';
 import {load} from './motion_fixture.mjs';
 import {makePose,movePose,STRETCH} from '../docs/avatar_exercise.js';
 const real=process.argv[2]==='real';
-globalThis.location={search:real?'?figure=real':''};
+globalThis.location={search:real?'':'?figure=B'};
 globalThis.window={};globalThis.self=globalThis;globalThis.createImageBitmap=async()=>({width:1,height:1});
 const {avatar:a,THREE:T,bone}=await load();
 const root=a.root,m=root.getObjectByName('outfit-baked'),g=m.geometry;

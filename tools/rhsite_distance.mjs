@@ -1,7 +1,7 @@
 // Inspect the live portrait ranges, not a replacement camera or a render-time estimate.
 import assert from 'node:assert/strict';
 import {load} from './motion_fixture.mjs';
-globalThis.location={search:process.argv[2]==='real'?'?figure=real':''};
+globalThis.location={search:process.argv[2]==='real'?'':'?figure=B'};
 globalThis.window={};globalThis.self=globalThis;
 globalThis.createImageBitmap=async()=>({width:1,height:1});
 const {avatar:a,THREE:T}=await load();
