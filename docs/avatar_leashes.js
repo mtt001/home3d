@@ -209,8 +209,12 @@ export function worldDogTip(THREE, root, item = {}) {
   return harness.localToWorld(new THREE.Vector3((Number(item.d)||58)*.082,(Number(item.h)||42)*.85+.55,0));
 }
 
+// Which way he faces. rotation.y alone reads 180 degrees minus the turn when the pose was set as a quaternion.
+export const facingOf=q=>Math.atan2(2*(q.w*q.y+q.x*q.z),1-2*(q.x*q.x+q.y*q.y));
+
 // A lead is computed on LEASH_RINGS nodes and drawn as a smooth curve through WORLD_RINGS rings.
 export const WORLD_RINGS=41;
+const SLIDE=420;   // cm a second: the most a lead moves sideways round him
 // Round off the corners that bodies and legs put into the nodes (the ends stay), then take them out of the legs again.
 export function relaxLead(nodes,limbs=null,passes=3){
   for(let round=0;round<2;round++){
@@ -264,7 +268,7 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
   const centerSets=meshes.map(()=>Array.from({length:LEASH_RINGS},()=>new THREE.Vector3()));
   const curves=meshes.map(()=>Array.from({length:WORLD_RINGS},()=>new THREE.Vector3()));
   // How far bodies and legs moved each node last frame, eased so the lead does not twitch from frame to frame.
-  const offsets=meshes.map(()=>({d:new Float64Array(LEASH_RINGS*3),set:false}));
+  const offsets=meshes.map(()=>({d:new Float64Array(LEASH_RINGS*3),set:false,from:new THREE.Vector3(),to:new THREE.Vector3()}));
   const free=new Float64Array(LEASH_RINGS*3);
   const sags=[0,0];
   function update({hands,tips,taut=[],amounts=[],body=null,limbs=null,dt=1/60,yaw=null,clipping=false}={}) {
@@ -296,13 +300,15 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
         if(limbs)clearLimbs(centers,limbs);
         relaxLead(centers,limbs);
         // Ease the displacement, not the lead itself: the ends never lag behind the hand or the dog. A jump
-        // (a seek, a cut) is taken at once.
+        // of the hand or the dog (a seek, a cut) is taken at once; a lead that only changes sides of him slides over.
         let far=0;
         for(let k=0;k<LEASH_RINGS;k++){
           const p=centers[k];
           far=Math.max(far,Math.abs(p.x-free[3*k]-o.d[3*k]),Math.abs(p.y-free[3*k+1]-o.d[3*k+1]),Math.abs(p.z-free[3*k+2]-o.d[3*k+2]));
         }
-        const ease=!o.set||far>25*scale?1:1-Math.exp(-24*dt);
+        const cut=!o.set||o.from.distanceTo(start)>25*scale||o.to.distanceTo(end)>25*scale;
+        const ease=cut?1:Math.min(1-Math.exp(-24*dt),far>0?SLIDE*scale*dt/far:1);
+        o.from.copy(start);o.to.copy(end);
         for(let k=0;k<LEASH_RINGS;k++){
           const p=centers[k],j=3*k;
           o.d[j]+=(p.x-free[j]-o.d[j])*ease;o.d[j+1]+=(p.y-free[j+1]-o.d[j+1])*ease;o.d[j+2]+=(p.z-free[j+2]-o.d[j+2])*ease;
