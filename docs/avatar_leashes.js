@@ -214,7 +214,7 @@ export const facingOf=q=>Math.atan2(2*(q.w*q.y+q.x*q.z),1-2*(q.x*q.x+q.y*q.y));
 
 // A lead is computed on LEASH_RINGS nodes and drawn as a smooth curve through WORLD_RINGS rings.
 export const WORLD_RINGS=41;
-const SLIDE=420;   // cm a second: the most a lead moves sideways round him
+const SLIDE=260;   // cm a second: the most a lead moves sideways round him
 // Round off the corners that bodies and legs put into the nodes (the ends stay), then take them out of the legs again.
 export function relaxLead(nodes,limbs=null,passes=3){
   for(let round=0;round<2;round++){
@@ -304,7 +304,7 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
         let far=0;
         for(let k=0;k<LEASH_RINGS;k++){
           const p=centers[k];
-          far=Math.max(far,Math.abs(p.x-free[3*k]-o.d[3*k]),Math.abs(p.y-free[3*k+1]-o.d[3*k+1]),Math.abs(p.z-free[3*k+2]-o.d[3*k+2]));
+          far=Math.max(far,Math.hypot(p.x-free[3*k]-o.d[3*k],p.y-free[3*k+1]-o.d[3*k+1],p.z-free[3*k+2]-o.d[3*k+2]));
         }
         const cut=!o.set||o.from.distanceTo(start)>25*scale||o.to.distanceTo(end)>25*scale;
         const ease=cut?1:Math.min(1-Math.exp(-24*dt),far>0?SLIDE*scale*dt/far:1);

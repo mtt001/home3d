@@ -197,8 +197,13 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     c+=now.surface?walls*500:walls>1?90:walls*20;
     if(between.contains?.(eye.x,eye.y,eye.z))c+=2400;
     const brush=!!now.key?.startsWith('brush'),work=now.work??(brush?head-22:head<160?75:100), hx=x+fx*32, hz=z+fz*32;
-    if(covered(eye,x,head-12,z,now.surface?5:25))c+=each*1.5;
-    if(covered(eye,x,head*.65,z,now.surface?5:25))c+=each;
+    // At the basin the mirror is within a hand of his head: it counts too, or the lens ends up behind it.
+    const touch=now.surface||brush?5:25;
+    const hidHead=covered(eye,x,head-12,z,touch), hidChest=covered(eye,x,head*.65,z,touch);
+    if(hidHead)c+=each*1.5;
+    if(hidChest)c+=each;
+    // What he is using is never faded: from behind the basin's mirror there is nothing of him to see.
+    if(brush&&hidHead&&hidChest)c+=400;
     if(covered(eye,hx,work,hz,5))c+=each*.7;
     if(off>105)c+=60;                                    // his own back hides his hands
     // Washing across his face spoils a shot more than anything that only has to fade.
@@ -583,9 +588,9 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
           composed.head=head;composed.aspect=now.aspect;wait=null;did='cut';
         }
       }
-      // A working surface cannot be made transparent. If it hides him,
-      // move the camera to a clearer set-up instead.
-      coveredWork=now.surface&&!walking&&key!==null&&
+      // A working surface cannot be made transparent, nor can the basin he is using.
+      // If it hides him, move the camera to a clearer set-up instead.
+      coveredWork=(now.surface||key?.startsWith('brush'))&&!walking&&key!==null&&
         (covered(shot.eye,x,head-12,z,5)||covered(shot.eye,x,head*.65,z,5))?coveredWork+dt:0;
       if(coveredWork>.35){
         coveredWork=0;solid=boxes();
@@ -650,10 +655,21 @@ export function prepareFilm(filmAt,dt,avatarPosition,seated,walking,at,yaw,dogs,
 export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tree=()=>null}){
   let headBone=null;
   const isHead=o=>o.isBone&&/^head$/i.test(o.name);
-  function faceOwner(){
+  function found(){
     let p=headBone;while(p&&p!==avatar.root)p=p.parent;
     if(!p){headBone=null;avatar.root?.traverse?.(o=>{if(!headBone&&isHead(o))headBone=o;});}
-    if(!headBone)return false;
+    return !!headBone;
+  }
+  // The top of his head, for the lens to keep in the picture. Only read: `now` is the family's.
+  function crown(out){
+    if(!found())return false;
+    headBone.getWorldPosition(out);
+    const m=headBone.matrixWorld.elements,l=Math.hypot(m[8],m[10])||1;
+    out.x+=m[8]/l*10;out.y+=18;out.z+=m[10]/l*10;
+    return true;
+  }
+  function faceOwner(){
+    if(!found())return false;
     const head=now.head;
     headBone.getWorldPosition(head);
     // The head bone's +z is where he looks; the face is a little ahead of and above the joint.
@@ -740,7 +756,7 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tre
       aim.set(eye.x+b*(ax*u+bx*v),eye.y+b*(ay*u+by*v),eye.z+b*(az*u+bz*v));
     }
   }
-  return {faceOwner,withDogs,shared,limit,fresh(){seeking=0;}};
+  return {faceOwner,crown,withDogs,shared,limit,fresh(){seeking=0;}};
 }
 
 // Test the ray against his torso and head, including when he is seated. Furniture

@@ -519,12 +519,12 @@ export function createArmReach({ THREE, root, parts }) {
   // the limits are on the swing of the arms, not on how fast he goes.
   const mTravel=new THREE.Matrix4(),mBody=new THREE.Matrix4();
   let motionReady=false;
-  function finishMotion(dt,active,freeTransition=false,walking=false,passing=false){
+  function finishMotion(dt,active,freeTransition=false,walking=false,passing=false,release=false){
     if(!sides.L.arm||!sides.R.arm)return;
     let pending=false;
     if(active&&motionReady&&dt>0){
-      const ease=1-Math.exp(-dt/.07),speed=(walking?(passing?330:240):freeTransition?180:360*.8)*dt,
-        elbowSpeed=(walking?600:freeTransition?120:168)*dt;
+      const ease=1-Math.exp(-dt/.07),speed=(release?70:walking?(passing?330:240):freeTransition?180:360*.8)*dt,
+        elbowSpeed=(release?70:walking?600:freeTransition?120:168)*dt,turnRate=release?3:10;
       if(walking){
         mTravel.multiplyMatrices(root.matrixWorld,mBody);
         mTurn.setFromRotationMatrix(mTravel);
@@ -545,7 +545,7 @@ export function createArmReach({ THREE, root, parts }) {
         // A hand that has trailed closes the last few centimetres over a tenth
         // of a second, not in the one frame in which it comes within reach.
         if(mGoalElbow.distanceTo(old.elbow)<=elbowSpeed&&mGoalWrist.distanceTo(old.wrist)<=speed&&
-          old.hand.angleTo(mHand)<=10*dt){
+          old.hand.angleTo(mHand)<=turnRate*dt){
           old.trail=walking?0:Math.max(0,old.trail-dt/.1);
           if(old.trail<=1e-6)continue;
         }else old.trail=1;
@@ -561,7 +561,7 @@ export function createArmReach({ THREE, root, parts }) {
           mPole.addScaledVector(mDir,-mPole.dot(mDir)).normalize();
           const angle=old.hand.angleTo(mHand);
           mTurn.copy(mHand);
-          mHand.copy(old.hand).slerp(mTurn,angle?Math.min(1,10*dt/angle):1);
+          mHand.copy(old.hand).slerp(mTurn,angle?Math.min(1,turnRate*dt/angle):1);
           reachTo(mTarget,i?'R':'L',motionReach);
           continue;
         }
@@ -581,7 +581,7 @@ export function createArmReach({ THREE, root, parts }) {
         mPole.addScaledVector(mDir,-mPole.dot(mDir)).normalize();
         const angle=old.hand.angleTo(mHand);
         mTurn.copy(mHand);
-        mHand.copy(old.hand).slerp(mTurn,angle?Math.min(follow,10*dt/angle):1);
+        mHand.copy(old.hand).slerp(mTurn,angle?Math.min(follow,turnRate*dt/angle):1);
         reachTo(mTarget,i?'R':'L',motionReach);
       }
     }
@@ -2246,6 +2246,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const travel = { ux: 0, uz: 0, turn: 0, onGround: false, cut: false };
   const leadCarry = { k: [0, 0], live: false, rain: 0 };
   let freePoseWas=false,freePoseHold=0,freePoseBlend=0,strideGate=0,leadsWere=false;
+  let releaseMotion=false,releaseTime=0,previousLeadWeight=0,releaseAge=Infinity,previousReleaseLife='';
   const gaitState = { cycle: 0, lastWalk: null, stride: 92, speed: 1, walkW: 0, stairsW: 0, grade: 0, flight: null, clock: 0, lastRootY: null, lastDt: 1 / 60, climb: 0 };
 
   const resetFootTracking = () => {
@@ -3344,6 +3345,18 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     if(freePose)armSettling=false;
     // The leads gone: his hands travel to the free swing, or to rest, at their own pace.
     const leadsHeld=Array.isArray(leashHeld)?leashHeld.some(Boolean):!!leashHeld;
+    const leadWeight=Array.isArray(leashHeld)?(Number(leashHeld[0])||0)+(Number(leashHeld[1])||0):Number(leashHeld)||0;
+    releaseAge+=smoothDt;
+    if(wasVisible&&!snap&&displacement<=90&&leadWeight<previousLeadWeight-1e-4){releaseMotion=true;releaseAge=0;releaseTime=0;}
+    if(life&&kind!==previousReleaseLife&&releaseAge<.8){releaseMotion=true;releaseTime=0;}
+    // A script, a seat or an exchange drives the hands: nothing of the slow release may stay behind.
+    if(releaseMotion&&(play||seated||crouched||exercise||greet||scene.userData?.leashExchange?.passing)){
+      if(releaseTime>0)armSettling=false;
+      releaseMotion=false;
+    }
+    previousReleaseLife=kind;
+    if(!wasVisible||snap||displacement>90)releaseMotion=false;
+    previousLeadWeight=leadWeight;
     if(leadsWere&&!leadsHeld)freePoseHold=Math.max(freePoseHold,.6);
     leadsWere=leadsHeld;
     const handover=freePoseHold>0 || seatHandover>0 || (turnHandover>0&&stepFacing) || lifeHandover>0 || armSettling;
@@ -3354,7 +3367,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       !(kind==='tv'&&life.choreography&&(life.t??0)<1.2));       // the remote is not in his hand before 1.34 s
     const leashWalk=walking&&leadsHeld;
     const leashFollow=(leashWalk||leashSettling)&&!life&&!play&&!exercise&&!seated&&!crouched&&!greet&&!holdingProp;
-    if(!leashFollow)armSettling=!!playPose?.arms?.finishMotion(smoothDt,
+    if(!leashFollow&&!releaseMotion)armSettling=!!playPose?.arms?.finishMotion(smoothDt,
       wasVisible&&displacement<=90&&playback===1&&handover&&!holdingProp,
       freePoseBlend<1&&freePose||freePoseHold>0,
       // Beside a walking body: against the room his own pace used up the limit, and the hands never caught up.
@@ -3548,7 +3561,13 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // transition into that grounded state emits one contact per side.
     // Solve after the gait, exchange and torso corrections. The leash and
     // umbrella follow these palms, so their contacts move with the hands.
-    if(leashFollow)armSettling=!!playPose?.arms?.finishMotion(smoothDt,
+    if(releaseMotion){
+      const releaseDt=smoothDt*clampNumber(playback||1,1,5);
+      releaseTime+=releaseDt;
+      armSettling=!!playPose?.arms?.finishMotion(releaseDt,wasVisible&&!snap&&displacement<=90,
+        true,walking,exchange?.k>0,releaseTime<.6);
+      if(!armSettling||releaseTime>=.6)releaseMotion=false;
+    }else if(leashFollow)armSettling=!!playPose?.arms?.finishMotion(smoothDt,
       wasVisible&&!snap&&displacement<=90,false,true,exchange?.k>0);
     leashSettling=leashFollow&&(leashWalk||armSettling);
     playPose?.arms?.rememberFree();
