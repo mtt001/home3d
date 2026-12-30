@@ -10,7 +10,7 @@ const axis=d=>{const h=((d.item.d||58)-(d.item.w||24))/2,c=Math.cos(d.heading)*h
 for(const brief of [false,true])test('the two dogs take turns at the door and keep off his legs, short='+brief,{skip:!three},async()=>{
   const {setup,run}=await import('../../tools/home_act_sim.mjs');
   const C=await setup();
-  let dogs=Infinity,legs=Infinity,at='',legAt='';
+  let dogs=Infinity,legs=Infinity,shortOut=Infinity,at='',legAt='';
   for(const span of ['out','back'])run(C,{fps:30,brief,span,onFrame(o){
     const {time,limbs}=o,[x,z]=[o.owner.x,o.owner.z];
     // About the door, on either side of it.
@@ -18,10 +18,13 @@ for(const brief of [false,true])test('the two dogs take turns at the door and ke
     const A=o.dogs.map(axis);
     if(o.dogs.every(door)){const gap=apart(...A[0],...A[1]);if(gap<dogs){dogs=gap;at=span+' '+time.toFixed(2);}}
     // The short way out has no pause for them: they are still in the doorway as he steps off.
-    if(x>860&&z>500&&!['clip','release'].includes(o.seg.act)&&!(brief&&span==='out'))
+    if(x>860&&z>500&&!['clip','release'].includes(o.seg.act))
       o.dogs.forEach((d,i)=>{if(door(d))for(const l of limbs.slice(2)){
-        const v=apart(...A[i],[l.a.x,l.a.z],[l.b.x,l.b.z]);if(v<legs){legs=v;legAt=span+' '+time.toFixed(2)+' dog '+i;}}});
+          const v=apart(...A[i],[l.a.x,l.a.z],[l.b.x,l.b.z]);
+          if(brief&&span==='out')shortOut=Math.min(shortOut,v);
+          if(v<legs){legs=v;legAt=span+' '+time.toFixed(2)+' '+(o.seg.act??o.seg.type)+' dog '+i;}}});
   }});
   assert.ok(dogs>=23,'the dogs come within '+dogs.toFixed(1)+' cm, '+at);
   assert.ok(legs>=8,'a dog passes '+legs.toFixed(1)+' cm from the middle of his leg, '+legAt);
+  if(brief)assert.ok(shortOut>=15,'short departure passes '+shortOut.toFixed(1)+' cm from his leg');
 });

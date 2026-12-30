@@ -202,21 +202,29 @@ export function leaveParty(segments,s,homes){
       const by=gear?AFTER[k]:via,end=gear?spot:near;
       return dog({position:coming>0?mix(spot,near,coming):u<.5?mix(home,by,u*2):mix(by,end,(u-.5)*2),moving:u>0&&u<1||coming>0,excited:s.time<1.2});
     }
+    const wait=act('wait');
     if(i===clip){
       const angle=s.t*Math.PI*4,at=gear?mix(spot,near,coming):near;
+      if(wait<0&&s.t>.60){
+        const u=smooth((s.t-.60)/.40);
+        return dog({position:[(at[0]+Math.sin(angle)*8)*(1-u)+spot[0]*u,
+          (at[1]+Math.abs(Math.sin(angle))*5)*(1-u)+spot[1]*u,
+          (at[2]+Math.sin(angle)*sign*6)*(1-u)+spot[2]*u],leash:clamp((s.t-.25)/.65),moving:u<1});
+      }
       return dog({position:[at[0]+Math.sin(angle)*8,at[1]+Math.abs(Math.sin(angle))*5,at[2]+Math.sin(angle)*sign*6],
         leash:clamp((s.t-.25)/.65),excited:s.t<.75,moving:true});
     }
     // Clipped: they make room and sit by the open door until he says, then go through it on the leads.
-    const open=act('open'),wait=act('wait');
+    const open=act('open');
     // 「好，走吧」 in the full walk; in the short one as soon as the leaf is nearly open.
     const go=wait>=0?segments[wait].start+segments[wait].duration*.45:segments[open].start+.2;
     const start=go+(1-k)*BEHIND;
     if(s.time>=start){
-      const u=run(s.time,start,long(OUT[k])/(wait>=0?TROT:250));
-      return dog({position:along(OUT[k],u),leash:1,moving:u<1});
+      const path=OUT[k];
+      const u=run(s.time,start,long(path)/(wait>=0?TROT:410));
+      return dog({position:along(path,u),leash:1,moving:u<1});
     }
-    const u=i===clip+1?smooth(s.t):1;
+    const u=wait<0?1:i===clip+1?smooth(s.t):1;
     return dog({position:mix(near,spot,u),leash:1,moving:u<1,sit:i===open||i===wait});
   });
 }

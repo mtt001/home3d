@@ -48,10 +48,12 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
   const items={},v=V(),center=V(),local=V(),rootQ=Q(),invQ=Q(),box=new T.Box3();
   const control1=V(),control2=V(),right=V(),back=V();
   const fingers=V(),face=V(),bx=V(),bz=V(),basis=new T.Matrix4(),handQ=Q(),neutralQ=Q(),neutral=V();
+  const roll=Q(),fingerAxis=V(0,1,0);
   const pivot=V(),spin=Q(),rootInv=Q(),tilt=Q(),axisZ=V(0,0,1);
   // Where finger and thumb close on a thing, in palm space (the sculpted fingertip
   // lies at 0.28): towards the thumb, which is on the other side of each hand.
   const pinch={R:V(-.065,.265,-.026),L:V(.06,.265,-.025)};
+  const packPinch=V();
   const gripTri=new T.Triangle(),gripA=V(),gripB=V(),gripC=V();
   const near=V(),hinge=V(),axis=V(),corner=V(),strapTurn=Q(),clasp=V(),drop=Q();
   function clearStraps(item,u){
@@ -383,17 +385,28 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         face.copy(item.p).sub(item.grip).normalize();
         fingers.set(0,1,0).addScaledVector(face,-face.y).normalize();
       }else{
-        face.set(0,-1,0);
-        fingers.set(Math.sin(owner.yaw),0,-Math.cos(owner.yaw));
+        // Approach the hook from above so the forearm stays above the bag.
+        const angle=(1-smooth(u/.45))*Math.PI/2,forward=Math.cos(angle),down=Math.sin(angle);
+        face.set(-Math.sin(owner.yaw)*down,-forward,Math.cos(owner.yaw)*down);
+        fingers.set(Math.sin(owner.yaw)*forward,-down,-Math.cos(owner.yaw)*forward);
       }
       bz.copy(face).negate();bx.crossVectors(fingers,bz).normalize();
       handQ.setFromRotationMatrix(basis.makeBasis(bx,fingers,bz));
+      // At the shoulder the thumb wraps around the outer edge of the pad.
+      // Roll about the finger line while retaining the same contact point.
+      if(name==='pack'){
+        const putting=act==='packOn'||preparing&&next==='packOn';
+        roll.setFromAxisAngle(fingerAxis,putting?-4*Math.PI/9*smooth((u-.72)/.28):0);
+        handQ.multiply(roll);
+        packPinch.copy(pinch.R);if(putting)packPinch.x-=.006*smooth((u-.72)/.28);
+      }
       // Close the thumb as far as it takes to meet the strap or the brim.
       const closing=name==='pack'?1.8:1.25;
       const release=act==='packOff'?1-smooth(u/.2):0;
-      const side=name==='pack'?.3+1.2*release-1.3*(act==='packOff'?Math.sin(Math.PI*u):0):-.3;
-      const forward=act==='packOff'?.8+Math.sin(Math.PI*u):.8;
-      const elbow=V(Math.sin(owner.yaw)*forward+Math.cos(owner.yaw)*side,-1,
+      const hookSide=name==='pack'?1-smooth(u/.35):0;
+      const side=name==='pack'?.3+1.2*release-1.3*(act==='packOff'?Math.sin(Math.PI*u):0)+3*hookSide:-.3;
+      const forward=name==='pack'?.8+(act==='packOff'?Math.sin(Math.PI*u):0)-1.5*hookSide:.8;
+      const elbow=V(Math.sin(owner.yaw)*forward+Math.cos(owner.yaw)*side,-1+2.5*hookSide,
         -Math.cos(owner.yaw)*forward+Math.sin(owner.yaw)*side);
       if(snap){
         // A scrub has no preceding hand pose. Fit the full arm to a target
@@ -405,7 +418,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         neutralQ.setFromRotationMatrix(basis.makeBasis(bx,fingers,bz));
         neutralQ.slerp(handQ,weight);neutral.lerp(item.grip,weight);
         const active={side:name==='pack'?'R':'L',target:neutral.clone(),
-          weight:1,style:'pinch',hand:neutralQ.clone(),contact:pinch[name==='pack'?'R':'L'],
+          weight:1,style:'pinch',hand:neutralQ.clone(),contact:name==='pack'?packPinch:pinch.L,
           bend:elbow,bendWeight:1,grip:weight*closing,shoulderFollow:false};
         const other=-sign;
         neutral.set(owner.x+other*22*rx,82,owner.z+other*22*rz);
@@ -416,7 +429,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
           weight:1,style:'pinch',hand:neutralQ.clone(),contact:pinch[name==='pack'?'L':'R'],grip:0,shoulderFollow:false}]};
       }
       return weight>.001?{bend:0,reaches:[{side:name==='pack'?'R':'L',target:item.grip.clone(),
-        weight,style:'pinch',hand:handQ.clone(),contact:pinch[name==='pack'?'R':'L'],bend:elbow,bendWeight:1,grip:closing}]}:null;
+        weight,style:'pinch',hand:handQ.clone(),contact:name==='pack'?packPinch:pinch.L,bend:elbow,bendWeight:1,grip:closing}]}:null;
     },
     render(segments,s,owner){
       // Do not create hanging gear before the real outfit has loaded.
