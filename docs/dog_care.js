@@ -126,9 +126,9 @@ export function createCare(ctx,props=null){
     if(!(s.token=move(s.dog,spotFor(),s.back?0:Math.PI/2,s.back?'stand':'sit',greeted?130:92)))end('fail','狗狗走不過來，請清出通道');
   }
   // To the bowls as soon as nothing more is wanted of them, while he is still putting the towel back.
-  function toBowls(){
+  function toBowls(state='drink'){
     const b=ctx.brain();
-    return IDS.filter(id=>pose(id)).map(id=>{const bowl=b?.bowlFor(id);return bowl&&move(id,bowl.point,bowl.heading,'drink');}).filter(Boolean);
+    return IDS.filter(id=>pose(id)).map(id=>{const bowl=b?.bowlFor(id);return bowl&&move(id,bowl.point,bowl.heading,state);}).filter(Boolean);
   }
   function enter(s){
     age=0;lift=null;
@@ -142,7 +142,7 @@ export function createCare(ctx,props=null){
         break;
       }
       case 'hop':case 'shake':knelt={x:owner.x,y:owner.y};face=0;break;
-      case 'put':if(kind==='home')drinking=toBowls();break;
+      case 'put':if(kind==='home')drinking=toBowls(steps.some(v=>v.id==='feed')?'eat':'drink');break;
       case 'arrive':{
         if(!walk(AT_HOOKS))return end('fail','主人走不到玄關，請先移開通道上的東西');
         // The dogs make their own way to where they will be looked after. Coming in one behind the
@@ -176,7 +176,8 @@ export function createCare(ctx,props=null){
         // Her rear to him, so he can reach both hind paws.
         if(!(s.token=move(s.dog,spotFor(),-Math.PI/2,'stand')))return end('fail','狗狗走不過來，請清出通道');
         break;
-      case 'drink':s.tokens=drinking??toBowls();break;
+      case 'feed':s.tokens=drinking??toBowls('eat');break;
+      case 'drink':s.tokens=steps.some(v=>v.id==='feed')?toBowls():(drinking??toBowls());break;
     }
   }
   function next(){
@@ -189,7 +190,7 @@ export function createCare(ctx,props=null){
   function label(s){
     const who=NAMES[s.dog]||'';
     return {greetAt:'瑪吉和莎拉跑到門口',hop:who+'繞著跳',shake:'抖抖毛，抬頭看你',stoop:'彎下身',greetPet:'摸摸'+who,ready:'先放下手上的事',arrive:'回到玄關',hang:'掛好牽繩和胸背',kneelAt:'走到門邊',take:kind==='brush'?'拿梳子':'拿小毛巾',seat:who+'過來',turn:who+'轉個身',
-      paw:'幫'+who+'擦腳',brush:'幫'+who+'梳毛',towelBack:'幫'+who+'擦背',put:kind==='brush'?'梳子放回去':'毛巾放回去',rise:'起身',drink:'喝水'}[s.id];
+      paw:'幫'+who+'擦腳',brush:'幫'+who+'梳毛',towelBack:'幫'+who+'擦背',put:kind==='brush'?'梳子放回去':'毛巾放回去',rise:'起身',feed:'吃飯',drink:'喝水'}[s.id];
   }
 
   function start(what,options={}){
@@ -203,6 +204,7 @@ export function createCare(ctx,props=null){
     steps=[{id:'ready'},...plan(kind,dogs,wet)];
     // Home from a walk the welcome comes first, between the leashes and the towel.
     if(options.greet&&kind==='home')steps.splice(steps.findIndex(s=>s.id==='kneelAt'),0,...greeting(dogs,true));outfitChoice.cameIn(kind==='home');
+    if(options.greet&&kind==='home')steps.splice(steps.findIndex(s=>s.id==='drink'),0,{id:'feed',dur:8});
     ticket=options.ticket??null;
     if(ticket)ticket.stop=()=>{ticket=null;cancel();};
     next();
@@ -254,7 +256,7 @@ export function createCare(ctx,props=null){
     total+=dt;
     if(total>120)return end('fail','花太久了，先到這裡');
     // Someone else took him or a dog: give way at once.
-    const walkingStep=s.id==='arrive'||s.id==='kneelAt'||s.id==='greetAt'||s.id==='drink',upright=walkingStep||s.id==='hang';
+    const walkingStep=s.id==='arrive'||s.id==='kneelAt'||s.id==='greetAt'||s.id==='drink'||s.id==='feed',upright=walkingStep||s.id==='hang';
     if(!upright&&(dist(owner,knelt)>3||ctx.fpv.walkPath))return end('fail','主人走開了');
     if(ctx.fpv.workoutState)return end('fail','主人去運動了');
     if(ctx.busy?.())return end('fail','主人去做別的事了');
@@ -357,7 +359,7 @@ export function createCare(ctx,props=null){
       case 'rise':
         kneel=1-ramp(age/s.dur);out.bend=kneel;out.phase='pet';
         out.look.x=knelt.x;out.look.y=knelt.y-REACH;gesture=out;done=age>=s.dur;break;
-      case 'drink':
+      case 'feed':case 'drink':
         // Time at the bowl counts from when they get there.
         if(s.tokens.every(t=>t.arrived))s.there=(s.there||0)+dt;
         out.view=BOWLS;out.phase='';out.bend=0;out.look.x=BOWLS.aim.x;out.look.y=BOWLS.aim.z;gesture=out;
