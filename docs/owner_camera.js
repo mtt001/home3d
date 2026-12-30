@@ -45,6 +45,7 @@ export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,openin
     const dog=mode==='auto'&&watched;
     if (dog) aim.set(dog.x-cx,30+(dog.elevation||0),dog.y-cy);
     const wide=mode==='wide', windowView=mode==='window';
+    if (windowView && lean.shot) return lean.shot;
     if (windowView) {
       // Gradually include the sash and the dogs as the owner reaches the sill.
       const pane=new T.Vector3(opening.x0+138-cx,110,opening.y0-cy);
@@ -114,7 +115,8 @@ export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,openin
   let refresh=0;
   const meshes=[];
   function fade(dt) {
-    if (!roots) return;
+    // The window's own view looks in from outside: the wall under the sill stays.
+    if (!roots||mode==='window'&&lean?.shot) return sight.restore();
     refresh-=dt;
     if (refresh<=0) {
       refresh=.25;

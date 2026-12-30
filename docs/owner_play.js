@@ -74,7 +74,7 @@ export function createPlayPose(T,root,parts,legs=null){
     if(giving||fastNeutral)limb.arm.updateWorldMatrix(true,false);
     else root.updateMatrixWorld(true);
   }
-  let count=0,playingTease=false,ballPose=false;
+  let count=0,playingTease=false,ballPose=false,sillRig;
   const playHeadQ=new T.Quaternion(),shownHeadQ=new T.Quaternion(),aimHeadQ=new T.Quaternion();
   const headDeltaQ=new T.Quaternion(),headBasis=new T.Matrix4();
   const chestQ=new T.Quaternion(),relativeHead=new T.Quaternion(),relativeGoal=new T.Quaternion();
@@ -92,7 +92,7 @@ export function createPlayPose(T,root,parts,legs=null){
       relativeSeen=false;
       head.getWorldQuaternion(aimHeadQ);
       if(headPhase){
-        const angle=playHeadQ.angleTo(aimHeadQ),k=angle?Math.min(1,Math.PI*frameDt/angle):1;
+        const angle=playHeadQ.angleTo(aimHeadQ),k=angle?Math.min(1,(play?.sill?1.6:Math.PI)*frameDt/angle):1;
         shownHeadQ.copy(playHeadQ).slerp(aimHeadQ,k);
         head.getWorldQuaternion(headDeltaQ).invert().premultiply(shownHeadQ);
         arms.turn(head,headDeltaQ);playHeadQ.copy(shownHeadQ);
@@ -103,7 +103,7 @@ export function createPlayPose(T,root,parts,legs=null){
       headSeen=true;lastChestYaw=NaN;return;
     }
     const dt=frameDt;
-    headAge=play.age;headPhase=phase;headRelease=0;
+    headAge=play.age;headPhase=phase||'gaze';headRelease=0;
     if(!headSeen){
       head.getWorldQuaternion(playHeadQ);headSeen=true;
     }
@@ -136,7 +136,7 @@ export function createPlayPose(T,root,parts,legs=null){
       wrapHead(bodyGoal-chestYaw)));
     headX.set(0,0,1).applyQuaternion(playHeadQ);
     const oldYaw=Math.atan2(headX.x,headX.z);
-    const rate=(phase==='tease'||phase==='ready'?150:180)*Math.PI/180;
+    const rate=(phase==='tease'||phase==='ready'?150:play.sill?90:180)*Math.PI/180;
     let yaw=oldYaw+Math.max(-rate*dt,Math.min(rate*dt,wrapHead(goalYaw-oldYaw)));
     yaw=chestYaw+Math.max(-65*Math.PI/180,Math.min(65*Math.PI/180,wrapHead(yaw-chestYaw)));
     const oldPitch=Math.asin(Math.max(-1,Math.min(1,headX.y)));
@@ -422,7 +422,9 @@ export function createPlayPose(T,root,parts,legs=null){
     root.getWorldQuaternion(rootQ);
     right.set(1,0,0).applyQuaternion(rootQ);
     forward.set(0,0,-1).applyQuaternion(rootQ);
-    if(play.lean>0)leanOut(Math.min(1,play.lean));
+    // At the sill alone (window_sill.js), else leaning out.
+    if(play.sill)play.sill.pose(sillRig??={arms,parts,neck,pitch,crouch,handFrame,right,forward,up},Math.min(1,play.lean));
+    else if(play.lean>0)leanOut(Math.min(1,play.lean));
     // Turn the chest towards the lead dog. The head follows the gaze while
     // the neck keeps its downward glance brief at the first squeeze.
     const k=squeezeTurn(play);
