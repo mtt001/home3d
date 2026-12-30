@@ -501,7 +501,6 @@ export function createArmReach({ THREE, root, parts }) {
     palm.updateWorldMatrix(true,false);
     return true;
   }
-  const freeHand=(side,weight,phase,dt,walking,blend)=>freeHands?.(side,weight,phase,dt,walking,blend);
   const freeHands=makeFreeHands?.({THREE,parts,sides,turn,clampNumber,root});
   // Keep target history in world space. Interpolating joint rotations can
   // swing the elbow around a nearly straight arm even when the wrist barely
@@ -518,12 +517,12 @@ export function createArmReach({ THREE, root, parts }) {
   // the limits are on the swing of the arms, not on how fast he goes.
   const mTravel=new THREE.Matrix4(),mBody=new THREE.Matrix4();
   let motionReady=false;
-  function finishMotion(dt,active,freeTransition=false,walking=false,passing=false,release=false){
+  function finishMotion(dt,active,freeTransition=false,walking=false,passing=false,release=false,prop=false){
     if(!sides.L.arm||!sides.R.arm)return;
     let pending=false;
     if(active&&motionReady&&dt>0){
-      const ease=1-Math.exp(-dt/.07),speed=(release?70:walking?(passing?330:240):freeTransition?180:360*.8)*dt,
-        elbowSpeed=(release?70:walking?600:freeTransition?120:168)*dt,turnRate=release?3:10;
+      const ease=1-Math.exp(-dt/.07),speed=(prop?147:release?70:walking?(passing?330:240):freeTransition?180:360*.8)*dt,
+        elbowSpeed=(release?70:walking?600:freeTransition?120:168)*dt,turnRate=prop?6.2:release?3:10;
       if(walking){
         mTravel.multiplyMatrices(root.matrixWorld,mBody);
         mTurn.setFromRotationMatrix(mTravel);
@@ -548,7 +547,7 @@ export function createArmReach({ THREE, root, parts }) {
           old.trail=walking?0:Math.max(0,old.trail-dt/.1);
           if(old.trail<=1e-6)continue;
         }else old.trail=1;
-        const follow=1-(1-ease)*old.trail;
+        const follow=prop?1:1-(1-ease)*old.trail;
         pending=true;
         if(walking){
           // Limit the wrist directly. Projecting an interpolated elbow first
@@ -596,7 +595,7 @@ export function createArmReach({ THREE, root, parts }) {
     motionReady=true;
     return pending;
   }
-  return { rememberFree:()=>freeHands?.remember(), resetFree:()=>freeHands?.reset(), reachTo, finishMotion, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, boundCarryWrist, settleFingers, aimThumb, shiftThumb, freeHand, stride:(side,weight,cycle,pace)=>freeHands?.stride(side,weight,cycle,pace), tuck:(side,weight)=>freeHands?.tuck(side,weight) };
+  return { rememberFree:()=>freeHands?.remember(), resetFree:()=>freeHands?.reset(), reachTo, finishMotion, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, boundCarryWrist, settleFingers, aimThumb, shiftThumb, freeHand:freeHands, stride:freeHands?.stride, tuck:(side,weight)=>freeHands?.tuck(side,weight) };
 }
 
 /**
@@ -2228,7 +2227,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const headLevelQ=new THREE.Quaternion();
   const seatTmp = new THREE.Vector3(), armRest = { half: 0, top: 0 };
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
-  const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
+  let supportHand;
   const seatLife=id=>id==='read'||id==='pad'||id==='takein';
   let legacySeat=false, wasSeated=false;
   let readFollow=true, seatHandover=0, turnHandover=0, lastLifeKind='', lastLaundryLeg=-1, lifeHandover=0, armSettling=false, leashSettling=false;
@@ -2412,6 +2411,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       })]).catch(error=>{console.warn('Using standard figure',error);return null}):null;
     loadPromise = import('./asset_stream.js').then(async stream => {
       const [handTools,loader]=await Promise.all([import('./free_hands.js'),import('./avatar_load.js')]);
+      supportHand=handTools.supportHand;
       makeFreeHands=handTools.createFreeHands;petMotion=handTools.createPetWrists(THREE,root);
       const face = typeof window !== 'undefined' && globalThis.DecompressionStream
         ? import('./owner_portrait.js').then(async mod=>[mod,await mod.loadPortrait(THREE)])
@@ -3032,22 +3032,8 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       armsT += ((seated && seatArms && Number.isFinite(seatArms.half) && Number.isFinite(seatArms.top) ? 1 : 0) - armsT) * (1 - Math.exp(-smoothDt * 6));
       for (let i = 0; i < 2; i++) {
         const reach = seatPlay.reaches[i];
-        // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
-
-        // Activity poses retain the original seated support beneath their own reaches.
-        reach.legacySeat=legacySeat && (seated || !!life || !!sat?.on);
-        reach.surfaceEligible=!life&&!sat?.on&&!play;
-        reach.armRest=armsT;
-        reach.neutral=Math.abs(seatMemo)<20&&!life&&!sat?.on&&!play;
-        gait.thighTop(i, reach.target, reach.legacySeat ? 6.8 : 9.5, reach.legacySeat ? SEAT_HAND : .95);
-        reach.weight = k; reach.wrist = .5;
-        if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
-        if (armsT > 0.01) {
-          root.worldToLocal(seatTmp.copy(reach.target));
-          seatTmp.set((seatTmp.x < 0 ? -1 : 1) * armRest.half, 0, seatTmp.z - 4);
-          root.localToWorld(seatTmp); seatTmp.y = armRest.top + 0.4;
-          reach.target.lerp(seatTmp, smoothStep(armsT));
-        }
+        supportHand(gait,root,reach,i,k,seatMemo,armsT,armRest,seatTmp,expressive,fitClothing,
+          legacySeat && (seated || !!life || !!sat?.on),!life&&!sat?.on&&!play);
       }
       playNow = seatPlay;
     }
@@ -3091,8 +3077,8 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         const roll=(.056*sideSwing+running*(-.269+.056*leading))*(1-held);
         const rest = stroll * (1-held) * (1-running);
         if (held || loose || rest) playPose.arms.grip(side, loose+(1-loose)*held, LEASH_FIST, roll,
-          running*(.93+.065*leading)*(1-held) + .88*held, rest, .025*Math.sin(gaitState.clock*.93+i*.7) + .09*sideSwing, .324);
-        if (freePose && !held && !running) playPose.arms.freeHand(side,stroll*smoothStep(freePoseBlend),sideSwing,smoothDt,armWalk?gaitState.walkW:0,freePoseBlend);
+          running*(.93+.065*leading)*(1-held) + .88*held, rest, .025*Math.sin(gaitState.clock*.93+i*.7) + .09*sideSwing, .324+(fitClothing && freePose && !walking && !running && !held ? .08*(1-gaitState.walkW)*freePoseBlend : 0));
+        if (freePose && !held && !running) playPose.arms.freeHand?.(side,stroll*smoothStep(freePoseBlend),sideSwing,smoothDt,armWalk?gaitState.walkW:0,freePoseBlend,fitClothing ? gaitState.clock : undefined);
       }
     }
     // Free arms take the measured walking swing: every level walk, indoors and
@@ -3106,7 +3092,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       const open=smoothStep(strideGate)*smoothStep(gaitState.walkW)*(1-gaitState.stairsW)*(1-exK)*(1-sitE);
       for (let i=0;i<2;i++) {
         const held=clampNumber(Number(Array.isArray(hands) ? hands[i] : hands)||0,0,1);
-        playPose.arms.stride(i?'R':'L',open*(1-held),cyclePhase ?? gaitState.cycle,pace);
+        playPose.arms.stride?.(i?'R':'L',open*(1-held),cyclePhase ?? gaitState.cycle,pace,freePose && !!fitClothing,smoothStep((135*gaitState.speed-65)/25));
         playPose.arms.tuck(i?'R':'L',open*held);
       }
     }
@@ -3339,11 +3325,15 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       !(kind==='tv'&&life.choreography&&(life.t??0)<1.2));       // the remote is not in his hand before 1.34 s
     const leashWalk=walking&&leadsHeld;
     const leashFollow=(leashWalk||leashSettling)&&!life&&!play&&!exercise&&!seated&&!crouched&&!greet&&!holdingProp;
+    // Only limit the handover. Once the hand is on its prop the
+    // activity owns the contact, including the original finger grip.
+    const propBlend=life?.choreography && (life.weight<1||armSettling) && !seated && !play && !leadsHeld &&
+      (kind==='brush'||kind==='phone'||kind==='coffee'||kind==='drink');
     if(!leashFollow&&!releaseMotion)armSettling=!!playPose?.arms?.finishMotion(smoothDt,
-      wasVisible&&displacement<=90&&playback===1&&handover&&!holdingProp,
+      wasVisible&&displacement<=90&&playback===1&&(propBlend||handover&&!holdingProp),
       freePoseBlend<1&&freePose||freePoseHold>0,
       // Beside a walking body: against the room his own pace used up the limit, and the hands never caught up.
-      walking&&strideGate>0);
+      walking&&strideGate>0,false,false,propBlend);
     freePoseHold=Math.max(0,freePoseHold-smoothDt);
     const exchange=scene.userData?.leashExchange;
     if(exchange){
