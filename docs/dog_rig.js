@@ -1507,7 +1507,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       for(const {hip,front} of legs)if(front)hip.rotation.x+=scratch*.1;
       const paw=legs[3].hip;
       // The working hip rolls out from under the rump so the leg passes outside the flank.
-      paw.position.x+=scratch*length*.08;paw.position.y+=scratch*h*.05;paw.position.z+=scratch*w*(isSara?.78:.56);
+      paw.position.x+=scratch*length*(isSara?.14:.08);paw.position.y+=scratch*h*.05;paw.position.z+=scratch*w*(isSara?.78:.56);
       paw.children[0].rotation.z*=1-scratch;
       const hockScale=paw.children[0].scale;
       hockScale.x+=(1-hockScale.x)*scratch;
@@ -2034,7 +2034,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     // The final gait solve can move a sole below the plane after the swing
     // and stance corrections. Lift the attached limb without changing its length.
-    if(moving&&!flying&&!crouch&&!pose.pawFloor&&!pose.surface&&
+    if(moving&&!flying&&!crouch&&!pose.pawFloor&&!pose.surface&&!coordinatedPose&&!coordinatedRecall&&!pose.calledDrop&&
        Math.abs(root.rotation.x)<.02&&Math.abs(root.rotation.z)<.02){
       body.updateWorldMatrix(true,false);
       rollInverse.copy(body.matrixWorld).invert();
@@ -2449,7 +2449,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     root.updateWorldMatrix(true,false);body.updateWorldMatrix(true,false);head.updateWorldMatrix(false,false);
     const tap=elapsed*(isSara?31:34);
     // Under the ear and behind the jaw, in the head's own space.
-    scratchAim.set(length*.045+1.1*Math.sin(tap),h*.02+(isSara?1.15:1.5)*Math.cos(tap),w*.3).applyMatrix4(head.matrixWorld);
+    scratchAim.set(2+1.1*Math.sin(tap),2+(isSara?1.15:1.5)*Math.cos(tap),8).applyMatrix4(head.matrixWorld);
     body.worldToLocal(scratchAim).sub(hip.position);
     // Where the toes are with the hock bent (as `bend` draws it), so they still reach the ear.
     const a=1.3*.6*amount,c=Math.cos(a),n=Math.sin(a),below=long-7;
