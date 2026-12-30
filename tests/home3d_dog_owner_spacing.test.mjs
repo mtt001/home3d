@@ -2,10 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {makeDogBrain} from '../docs/dog_brain.js';
-let three=false;
-try { if(process.env.THREE_MODULE) {await import(process.env.THREE_MODULE);three=true;} } catch {}
 const raw=readFileSync(new URL('../docs/model.json',import.meta.url),'utf8');
-test('dogs leave room as the owner walks and waits stay brief',{skip:!three},t=>{
+test('dogs leave room as the owner walks and waits stay brief',t=>{
   let overlap=0,near=0,minGap=Infinity,minCase="",seconds=0,longest=0,shaking=0;
   for(let seed=0;seed<40;seed++)for(const hour of [8,14,19]){
     const m=JSON.parse(raw),b=makeDogBrain(m,m.furniture,{seed});

@@ -3,10 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {makeDogBrain} from '../docs/dog_brain.js';
 import {createDogPlay} from '../docs/dog_play.js';
-let three=false;
-try { if(process.env.THREE_MODULE) {await import(process.env.THREE_MODULE);three=true;} } catch {}
 const raw=readFileSync(new URL('../docs/model.json',import.meta.url),'utf8');
-test('every accepted fetch returns the ball',{skip:!three},()=>{
+test('every accepted fetch returns the ball',()=>{
   let started=0,returned=0;
   for(let seed=0;seed<90;seed++){
     const m=JSON.parse(raw),b=makeDogBrain(m,m.furniture,{seed}),g=createDogPlay();
