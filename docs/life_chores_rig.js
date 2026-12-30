@@ -466,10 +466,10 @@ export function houseChores(T, k) {
     const yaw = turnOf(stop) - root.rotation.y, sx = Math.cos(yaw) >= 0 ? HANG.half : -HANG.half;
     const raised = ramp(t, 0, 1.2) * (1 - ramp(t, 1.5, 3.2));
     const lay = ramp(t, 2.45, 3.8), first = n === 0;
-    local(spot3, -7, 24, 104);   // the carrying arm, its forearm level across him
+    local(spot3, -7, 34, 104);   // the carrying arm, its forearm level across him
     if (first) {
       to.set(peg.x - (sx+3*Math.sign(sx)) * Math.cos(yaw), peg.y - HANG.drop + 3.5, peg.z + (sx+3*Math.sign(sx)) * Math.sin(yaw) + 3);
-      spot3.lerp(local(peg, -HANG.half, 31, 118), 1 - lay).lerp(to, raised);
+      spot3.lerp(local(peg, -HANG.half, 32, 118), 1 - lay).lerp(to, raised);
       pegPoint(pose, n, peg);
       local(goal, HANG.half, 31, 118).lerp(to.set(peg.x + (sx+3*Math.sign(sx)) * Math.cos(yaw), peg.y - HANG.drop + 3.5, peg.z - (sx+3*Math.sign(sx)) * Math.sin(yaw) + 3), raised);
     } else local(goal, 14, 30, 112).lerp(to.copy(peg).setY(peg.y - 1).setZ(peg.z + 3), raised);
