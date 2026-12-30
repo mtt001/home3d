@@ -1984,7 +1984,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   scene.add(root);
 
   let loadPromise = null;
-  let portrait, secondary, fitClothing;
+  let portrait, secondary, fitClothing, bridge;
   const launch = Motion.makeSpring();
   let mixer = null;
   let actions = {};
@@ -2427,6 +2427,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         THREE,root,gltf,bones,home,face,sculpt,body,hands=>{
           sculptedHands=hands;root.userData.sculptedHands=hands?.mesh;
         }));
+      if(home)bridge=loader.seatBridge(THREE,bones,solveTwoBone);
       focusBones=null;
       secondary = followThrough(normalized);
       blendHands = handContacts(THREE,root,normalized.getObjectByName('outfit-baked'));
@@ -2474,6 +2475,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     bone.updateMatrixWorld(true);
   }
   function update({ posed, life, approach, x, z, yaw, stairAt, stairBackwards, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, watch = null, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
+    // Capture before restoring the standing sway. Leave lying down and
+    // swinging the legs out of bed to the bed motion.
+    bridge?.remember(root.visible&&visible!==false&&!snap&&playback===1&&
+      !inBed(life)&&!walking&&(seated?sitT<1:sitT>0),Boolean(seated)!==seatFlag);
     if(routeChestChanged){routeChestChanged.quaternion.copy(routeChestRest);routeChestChanged=null;}
     if(routeHeadChanged){routeHeadChanged.quaternion.copy(routeHeadRest);routeHeadChanged=null;}
     // Before the pose restores: some of them put the whole body back where they found it.
@@ -3184,6 +3189,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       }
       root.updateMatrixWorld(true);
     }else for(const side of sides){stairFeet[side].live=false;stairFeet[side].hold=null;}
+    bridge?.apply(smoothDt);
     if(life && playPose?.arms)lifePose ??= lifeRig(THREE,root,playPose.arms,normalized);
     lifePose?.(life,x,z,yaw,sat,cx,cy);
     blendHands?.(playPose?.arms,life,play,leashHeld);
