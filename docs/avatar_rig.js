@@ -2451,6 +2451,10 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
             const [mod,geometry]=portraitAsset;
             portrait=mod.mountPortrait(THREE,normalized,geometry,portrait);
           }
+          if(home&&new URLSearchParams(globalThis.location?.search).get('figure')==='real'){
+            try{await (await import('./owner_real.js')).fitReal(normalized)}
+            catch(error){console.warn('Using standard figure',error)}
+          }
           secondary = followThrough(normalized);
           blendHands = handContacts(THREE,root,normalized.getObjectByName('outfit-baked'));
           // The former hands stay in view until the sculpted pair is ready.
