@@ -2058,6 +2058,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     // Follow the final paw after posture and contact corrections. End the
     // follower by distance, including a rise interrupted by another state.
+    if(gaitSeen&&root.position.distanceTo(gaitRoot)>30){risingPaws.fill(false);wasSitting=false;tailSeen=false;}
     const freeRise=!pose.sofa&&!pose.surface&&!pose.jump&&!pose.feet&&!pose.calledDrop&&
       (!pose.activity||pose.activity==='gaze')&&
       (state==='stand'||state==='idle'||moving)&&!coordinatedPose&&!coordinatedRecall;
