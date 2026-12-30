@@ -314,6 +314,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       alone=on&&!scene.dogs.length?alone+dt:0;
       if(alone>2){release();alone=0;return false;}
       if(on){
+        turns?.remember(shot.aim);
         glide(dt);
         // The lens turns only when somebody nears the edge, and never lets him go.
         let edge=place(shot.eye,shot.aim,scene.head);
@@ -322,6 +323,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         const k=1-Math.exp(-dt*2.2*Math.max(0,Math.min(1,(edge-CALM)/(EDGE-CALM))));
         shot.aim.x+=(aim.x-shot.aim.x)*k;shot.aim.y+=(aim.y-shot.aim.y)*k;shot.aim.z+=(aim.z-shot.aim.z)*k;
         if(place(shot.eye,shot.aim,scene.head)>.95)copy(shot.aim,aim);
+        if(turns?.gliding)turns.limit(shot.eye,shot.aim,dt);
       }
       const dn=!!scene.lap&&!scene.seat, sd=on&&dn, view=on?shot.eye:now.base, at=on?shot.aim:now.baseAim;
       let aw2=false;rest-=dt;

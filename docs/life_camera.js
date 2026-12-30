@@ -738,7 +738,7 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tre
   }
   // Cap only automatic family motion. A hand on the view and a cut take precedence.
   function limit(eye,aim,camera,previous,dt){
-    const from=camera.position, step=Math.min(16,Math.max(0,dt)*480);
+    const from=camera.position, step=Math.min(16,Math.max(0,dt)*100);
     let dx=eye.x-from.x,dy=eye.y-from.y,dz=eye.z-from.z;
     const dist=Math.hypot(dx,dy,dz), k=dist>step?step/dist:1;
     dx*=k;dy*=k;dz*=k;
@@ -749,7 +749,7 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tre
     let bx=aim.x-eye.x,by=aim.y-eye.y,bz=aim.z-eye.z;
     const a=Math.hypot(ax,ay,az)||1,b=Math.hypot(bx,by,bz)||1;
     ax/=a;ay/=a;az/=a;bx/=b;by/=b;bz/=b;
-    const angle=Math.acos(Math.max(-1,Math.min(1,ax*bx+ay*by+az*bz))), cap=Math.min(4*Math.PI/180,Math.max(0,dt)*120*Math.PI/180);
+    const angle=Math.acos(Math.max(-1,Math.min(1,ax*bx+ay*by+az*bz))), cap=Math.min(4*Math.PI/180,Math.max(0,dt)*40*Math.PI/180);
     if(angle>=Math.PI-1e-6&&angle>cap){
       const n=Math.hypot(ax,az);
       bx=n?-az/n:1;by=0;bz=n?ax/n:0;
