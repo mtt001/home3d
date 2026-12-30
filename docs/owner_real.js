@@ -488,9 +488,15 @@ function patterns(T,m,bib){
     return [new T.Uint16BufferAttribute(list,1),ranges];
   }
   const day=cut(20),long=cut(0),work=cut(20,true);
+  // One element buffer for the avatar's lifetime. Replacing g.index
+  // on every change would leave the previous WebGL buffer unowned.
+  const active=new T.BufferAttribute(new Uint16Array(Math.max(day[0].count,long[0].count,work[0].count)),1);
+  g.setIndex(active);
   return (name)=>{
     const [ix,ranges]=name==='apron'?work:['day','home','sport'].includes(name)?day:long;
-    g.setIndex(ix);
+    active.array.set(ix.array);active.array.fill(0,ix.count);
+    active.count=ix.count;active.needsUpdate=true;
+    g.setDrawRange(0,ix.count);
     for(let i=0;i<parts.length;i++)[parts[i].indexStart,parts[i].indexCount]=ranges[i];
   };
 }
@@ -627,10 +633,12 @@ export async function fitReal(T,root,far){
   const inChest=new T.Matrix4(),elbow=new T.Vector3();
   const skin=arms.morphTargetInfluences,cloth=legs.morphTargetInfluences;
   const drape=underHem(T,m,legs,bones[0]);
-  let last;
-  underCap(T,root.getObjectByName('owner-v7-r5'),far);
+  let last,released=false;
+  const head=root.getObjectByName('owner-v7-r5');
+  underCap(T,head,far);
   root.add(arms,legs);
   function correct(name,walking=false,seat=0){
+    if(released)return;
     const reset=last!==name;
     if(reset){
       change(name);last=name;
@@ -681,6 +689,37 @@ export async function fitReal(T,root,far){
     }
     drape(reset,ease((seat-.89)/.11)*ease((vertical-.965)/.022)*(1-ease((Math.abs(v.set(1,0,0).transformDirection(bones[0].matrixWorld).y)-.022)/.076)),vertical);
   }
+  // The wardrobe, hands and portrait can survive a hide or a synchronous
+  // reparent. Only retire the private layers when this body is discarded.
+  // Capture the original materials since toon temporarily substitutes its own.
+  const skinMat=arms.material,pantMat=legs.material,top=m.material;
+  function detached(){
+    queueMicrotask(()=>{if(!root.parent||!m.parent)dispose()});
+  }
+  function dispose(event){
+    if(released)return;
+    released=true;
+    root.removeEventListener('removed',detached);
+    m.removeEventListener('removed',detached);
+    m.geometry.removeEventListener('dispose',dispose);
+    arms.removeFromParent();legs.removeFromParent();
+    top.normalMap=pantMat.normalMap=null;
+    normal.dispose();arms.skeleton.dispose();
+    arms.geometry.dispose();legs.geometry.dispose();
+    skinMat.dispose();pantMat.dispose();
+    if(event?.target!==m.geometry)m.geometry.dispose();
+    top.dispose();
+    if(head&&far){
+      // The source portrait owns its shared vertex attributes. Dispose
+      // the instance's private cap index without retiring those attributes.
+      const g=head.geometry;
+      for(const key in g.attributes)g.deleteAttribute(key);
+      g.dispose();
+    }
+  }
+  root.addEventListener('removed',detached);
+  m.addEventListener('removed',detached);
+  m.geometry.addEventListener('dispose',dispose);
   correct('day');
   return correct;
 }

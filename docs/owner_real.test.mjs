@@ -112,9 +112,11 @@ test('actual load path is atomic, optional and reversible through all seven look
     assert.equal(requests,2);
     assert.equal(model.userData.figure,'real');
     const original=g.clone(),legs=root.getObjectByName('real-trousers');
+    const index=g.index;
     const cloth=legs.geometry.clone(),cut=legs.userData.cut.slice();
     const oldLegs=model.userData.parts.filter(p=>p.name.includes('trouser'));
     const verify=kind=>{
+      assert.equal(g.index,index);
       assert.equal(model.userData.figure,'real');
       assert.equal(root.getObjectByName('real-trousers'),legs);
       assert.ok(legs.visible&&oldLegs.every(part=>part.indexCount===0));
@@ -206,5 +208,28 @@ test('actual load path is atomic, optional and reversible through all seven look
     assert.deepEqual(legs.userData.cut,cut);
     for(const k of ['normal','color','uv1'])assert.deepEqual(legs.geometry.attributes[k].array,cloth.attributes[k].array);
     assert.equal(requests,2);
+
+    const arm=root.getObjectByName('real-forearms'),woven=legs.material.normalMap;
+    const resources=[g,model.material,arm.geometry,legs.geometry,arm.material,legs.material,
+      woven,head.geometry];
+    arm.skeleton.computeBoneTexture();
+    resources.push(arm.skeleton.boneTexture);
+    const freed=[];
+    for(const resource of resources)resource.addEventListener('dispose',()=>freed.push(resource));
+    const scene=new THREE.Scene();
+    a.hide();scene.add(root);await Promise.resolve();
+    assert.equal(freed.length,0,'hide and reparent preserve the figure');
+    root.removeFromParent();await Promise.resolve();
+    assert.equal(freed.length,resources.length);
+    assert.equal(new Set(freed).size,resources.length);
+    assert.equal(root.getObjectByName('real-trousers'),undefined);
+    assert.equal(arm.skeleton.boneTexture,null);
+    const next=await build('real');
+    const newCloth=mesh(next.root);
+    assert.notEqual(newCloth.material.normalMap,woven);
+    assert.ok(next.root.getObjectByName('owner-v7-r5').geometry.attributes.position);
+    assert.equal(requests,3);
+    newCloth.geometry.dispose();
+    assert.equal(next.root.getObjectByName('real-forearms'),undefined);
   }finally{globalThis.location=prior;globalThis.fetch=fetch}
 });
