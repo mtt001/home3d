@@ -2014,6 +2014,22 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         }
       }
     }
+    // The final gait solve can move a sole below the plane after the swing
+    // and stance corrections. Lift the attached limb without changing its length.
+    if(!isSara&&moving&&!flying&&!crouch&&!pose.pawFloor&&!pose.surface&&
+       Math.abs(root.rotation.x)<.02&&Math.abs(root.rotation.z)<.02){
+      body.updateWorldMatrix(true,false);
+      rollInverse.copy(body.matrixWorld).invert();
+      solePoint.set(0,0,0).applyMatrix4(rollInverse);
+      const ox=solePoint.x,oy=solePoint.y,oz=solePoint.z,floor=root.matrixWorld.elements[13]-.05;
+      for(const {hip} of legs){
+        const dy=floor-minLegY(hip);
+        if(dy>0){
+          targetPaw.set(0,dy,0).applyMatrix4(rollInverse);
+          hip.position.x+=targetPaw.x-ox;hip.position.y+=targetPaw.y-oy;hip.position.z+=targetPaw.z-oz;
+        }
+      }
+    }
   };
   // The chest gives when the forepaws take the weight of a jump down. It is laid
   // over the finished pose, from zero back to zero, and the legs do not move.
