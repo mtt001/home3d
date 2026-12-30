@@ -766,6 +766,12 @@ const forwardGuide = {yoWarrior:.3, kneeTouch:.6, bdjBow:.75};
 const crossingForms = new Set(['yoWarrior','kneeTouch','bdjBow','tcCloud','tcMane']);
 export function movePose(out, move, t) {
   const pose = baseMovePose(out, move, t);
+  if(move.id==='yoTree') {
+    const phase=t%14;
+    const u=phase>=6&&phase<=7.8?(phase-6)/1.8:phase>=9.2&&phase<=10.6?(phase-9.2)/1.4:0;
+    const forward=18*Math.sin(Math.PI*u)**2;
+    for(let i=0;i<2;i++) pose.hands[i].f+=forward;
+  }
   if (crossingForms.has(move.id)) {
     for (const [i, hand] of pose.hands.entries()) {
       const level = clamp((hand.u - pose.pu) / (DIMS.torso * Math.cos(pose.trunk) || 1), 0, 1);
