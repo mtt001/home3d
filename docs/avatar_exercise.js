@@ -1006,7 +1006,8 @@ function lowerArms(floor,from,move,ready,seconds){
 // performed. A direct blend to running passes through the shoulder and
 // can flip the elbow. The cursor belongs to the player, not the rig.
 const releaseAt = new Map([
-  ['rest',1.6], ['reach',2], ['sideReach',2.74], ['chest',2], ['shoulder',2.61], ['upperBack',2.46]
+  ['rest',1.6], ['reach',2], ['sideReach',2.74], ['chest',2], ['shoulder',2.61], ['upperBack',2.46],
+  ['hipFront',2.74], ['calf',2.62], ['hinge',2], ['adductor',3.26]
 ]);
 function releaseStretch(cursor, floor, from, move, ready, seconds) {
   const {source, side, edge} = cursor;
