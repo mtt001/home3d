@@ -317,7 +317,7 @@ export function createPlayPose(T,root,parts,legs=null){
     if((phase==='ready'||phase==='throw')&&play.swing==null){
       // The other arm opens opposite the throwing arm.
       const back=phase==='ready'?ramp((age-.75)/.55):1-ramp((age-.12)/.43);
-      const balance=root.localToWorld(tc.set(-25-4*back,72,-10+(phase==='throw'?23:8)*back));
+      const balance=root.localToWorld(tc.set(-22-3*back,73,-10+(phase==='throw'?23:8)*back));
       const free=request('L',balance,(phase==='ready'?ramp(age/.15):ramp((.57-age)/.45))*(play.ballReturning?play.weight:1));
       ta.copy(forward).addScaledVector(up,-.5);
       handFrame(free.hand,ta,tc.copy(right).negate());

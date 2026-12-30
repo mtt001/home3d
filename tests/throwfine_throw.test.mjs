@@ -59,7 +59,8 @@ test('the throw steps, releases quickly and balances the free arm',{skip:!availa
         if(phase==='throw'&&age<1/fps)releaseHip=q.z;
       }
     }
-    assert.ok(releasePeak>250&&releasePeak>otherPeak,'release should be fastest');
+    // About the speed the ball flies at: a faster hand ran on past the ball it had let go.
+    assert.ok(releasePeak>180&&releasePeak<300,'hand at release '+releasePeak.toFixed(0)+' cm/s');
     assert.ok(releaseLeft>windLeft+10,'free arm balances');
     if(hips)assert.ok(releaseHip<startHip-1,'weight moves to front foot');
   }

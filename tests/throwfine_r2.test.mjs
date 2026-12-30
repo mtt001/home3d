@@ -27,7 +27,8 @@ for(const fps of [10,30,60])for(const part of ['wind','release','head','free'])t
  if(part==='wind')for(const x of samples.wind){assert.ok(x.drop>=16&&x.out<=15&&x.below>=0&&x.ahead<=1,'wind '+JSON.stringify(x));}
  if(part==='release')for(const x of samples.release){assert.ok(x.height>=90&&x.height<=125&&x.mid>=-5&&x.forward<0,'release '+JSON.stringify(x));}
  if(part==='head')for(const x of samples.head){assert.ok(Math.abs(x.tilt)<=5.1&&x.pitch>=-30.1,'head '+JSON.stringify(x));}
- if(part==='free')for(const x of samples.free){assert.ok(x.distance<=25,'free '+JSON.stringify(x));}
+ // From the middle of the pelvis: 25 put the hand inside his belly.
+ if(part==='free')for(const x of samples.free){assert.ok(x.distance>=18&&x.distance<=33,'free '+JSON.stringify(x));}
 });
 for(const fps of [10,30,60])test('tease gaze stays upright at '+fps+' fps',{skip},async()=>{
  const {avatar,THREE:T,bone}=await load(),q=new T.Quaternion(),v=new T.Vector3();
