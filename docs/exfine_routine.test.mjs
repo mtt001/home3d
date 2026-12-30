@@ -32,7 +32,7 @@ test('stop at five percent intervals of each complete stretch programme',{skip},
     for(let part=1;part<20;part++){
       const ex=createExercise({routine:FITNESS,coached:true});ex.start();ex.goTo(program);
       for(let i=0;i<fps;i++)show(null);
-      const peaks={},clear={head:null,trunk:null};
+      const peaks={},stopPeaks={},clear={head:null,trunk:null};
       let stopped=false,previous=false,frame=0;
       for(;frame<(total+60)*fps;frame++){
         const s=ex.update(1/fps);
@@ -41,6 +41,7 @@ test('stop at five percent intervals of each complete stretch programme',{skip},
           for(const n of names.slice(0,7)){
             const speed=p[n].distanceTo(prev[n])*fps;
             if(!peaks[n]||speed>peaks[n].speed)peaks[n]={speed,time:frame/fps,move:s.move,moveTime:s.seconds,stopped};
+            if(stopped&&(!stopPeaks[n]||speed>stopPeaks[n].speed))stopPeaks[n]={speed,time:frame/fps,move:s.move,moveTime:s.seconds};
           }
         }
         for(const side of ['l','r']){
@@ -56,7 +57,7 @@ test('stop at five percent intervals of each complete stretch programme',{skip},
         if(stopped&&!s.active)break;
       }
       if(!stopped||frame>=(total+60)*fps)throw Error('Missing stop '+set+' '+part);
-      appendFileSync(process.env.EXFINE_ROUTINE_OUT,JSON.stringify({set,fps,fraction:part/20,peaks,clear})+'\n');
+      appendFileSync(process.env.EXFINE_ROUTINE_OUT,JSON.stringify({set,fps,fraction:part/20,peaks,stopPeaks,clear})+'\n');
     }
   }
 });

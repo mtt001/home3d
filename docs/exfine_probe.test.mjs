@@ -58,6 +58,7 @@ test('exercise world motion probe',{skip},async()=>{
         const peaks={},clear={head:null,trunk:null};
         const limit=Math.ceil((cycle*1.5+30)*fps);
         for(;frame<limit;frame++){
+          const wasStopped=stopped, wasSwitched=switched;
           const s=ex.update(1/fps);
           if(!stopped&&!switched&&!s.preparing&&s.move===move.id){
             local=s.seconds;
@@ -69,7 +70,8 @@ test('exercise world motion probe',{skip},async()=>{
           if(switched)phase='change';
           show(s,1/fps);
           if(previous){
-            const key=phase;
+            // Commands apply on the next update, after this rendered pose.
+            const key=(stopped&&!wasStopped)||(switched&&!wasSwitched)?'cycle':phase;
             peaks[key]??=Object.fromEntries(names.map(n=>[n,{speed:0}]));
             for(const n of names){
               const speed=p[n].distanceTo(prev[n])*fps;
