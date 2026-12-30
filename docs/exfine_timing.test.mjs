@@ -73,6 +73,20 @@ test('measure command clocks without the rig',{skip:!process.env.EXFINE_CLOCKS_O
    appendFileSync(process.env.EXFINE_CLOCKS_OUT,JSON.stringify({set,move:move.id,fraction,change,seconds:frames/60-arrival})+'\n');
   }
 });
+test('measure standing before a floor entry',{skip:!process.env.EXFINE_FLOOR_ENTRY_OUT},()=>{
+ for(const fraction of [.25,.5,.75]){
+  const ex=E.createExercise({routine:E.FITNESS,coached:true});
+  ex.start();ex.goTo('upper-set');ex.goTo('triceps');
+  let s;for(let i=0;i<1800;i++){
+   s=ex.update(1/60);
+   if(!s.preparing&&s.move==='triceps'&&s.seconds>=32*fraction-1e-8)break;
+  }
+  assert.ok(ex.goTo('pushup'));
+  let frames=0;do{s=ex.update(1/60);frames++;}
+  while(s.tip==='先抬起手，再放下'&&frames<180);
+  appendFileSync(process.env.EXFINE_FLOOR_ENTRY_OUT,JSON.stringify({fraction,standSeconds:frames/60})+'\n');
+ }
+});
 test('stop and change timings',{skip:skip||!process.env.EXFINE_TIMES_OUT},async()=>{
  const {avatar,THREE:T,bone}=await load();
  const fps=Number(process.env.EXFINE_FPS||60),dt=1/fps;
