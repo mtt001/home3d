@@ -14,7 +14,7 @@ export const LOOKS={
   sleep:{top:0x8497b3,legs:0x76889f,piping:0xe4e0d4,button:0xece8dc}
 };
 
-export function makeWardrobe(root){
+export function makeWardrobe(root,onWear){
   let mesh=null,apron=null,saved=null,worn='day',gathered=false,shirtBlend=null;
   const names=['position','normal','color','bodyRegion','skinIndex','skinWeight'];
   function pick(){
@@ -149,6 +149,11 @@ export function makeWardrobe(root){
       resize(s,14,arm*1.12,hem.centre);
       cloth(14,top,.6);
       for(const [r,k] of [[16,1.06],[17,1.01],[18,1],[19,1],[20,.98]])resize(s,r,arm*k);
+      // The fitted forearm already includes the elbow. Ease the end
+      // of the exposed upper arm inside it, avoiding a second elbow.
+      if(mesh.userData.figure==='real'){
+        for(const [r,k] of [[16,1.04],[17,.94],[18,.89],[19,.81],[20,.62]])resize(s,r,arm*k);
+      }
       // Ring 15 is the skin side of the same edge as the cloth lip.
       // Separate vertices keep the two colours from interpolating down the arm.
       const pos=touch(s,'position');
@@ -399,6 +404,9 @@ export function makeWardrobe(root){
         shirtBlend={s:shirt,from,to:a.slice(3*shirt.from,3*(shirt.from+shirt.count)),start:now,lifeClock,elapsed:0,range:{start:3*shirt.from,count:3*shirt.count}};
       }
       worn=Object.hasOwn(LOOKS,kind)?kind:'day';
+      // The faded swap can run between animation ticks. Publish both
+      // layers in this same callback so the first visible frame matches.
+      onWear?.(worn);
       return true;
     }
   };

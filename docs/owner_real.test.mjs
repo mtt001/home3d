@@ -37,7 +37,7 @@ test('bad asset leaves B intact, good asset keeps B skin, joints and seams', {
     assert.equal(m.skeleton,joints);
     assert.ok(g.index.count<base.index.count);
     for(const key of ['skinWeight','skinIndex','bodyRegion'])if(attrs[key])
-      assert.deepEqual(attrs[key].array,base.attributes[key].array);
+      assert.deepEqual(attrs[key].array.slice(0,base.attributes[key].array.length),base.attributes[key].array);
     const at=name=>m.userData.parts.find(p=>p.name==='outfit-'+name).vertexStart;
     const range=(a,i,n)=>a.array.slice(3*i,3*(i+n));
     const p=attrs.position,b=base.attributes.position;
@@ -53,7 +53,7 @@ test('bad asset leaves B intact, good asset keeps B skin, joints and seams', {
     assert.equal(legs.geometry.index.count/3,1504);
     assert.equal(skin.geometry.attributes.position.count,678);
     assert.equal(skin.skeleton,legs.skeleton);
-    assert.equal(skin.morphTargetInfluences.length,6);
+    assert.equal(skin.morphTargetInfluences.length,7);
     assert.equal(legs.morphTargetInfluences.length,3);
     assert.ok(skin.skeleton.bones.every(b=>joints.bones.includes(b)||b.name==='Body'));
     assert.equal(legs.material.normalMap.image.width,512);
@@ -111,15 +111,29 @@ test('actual load path is atomic, optional and reversible through all seven look
     const a=await build('real'),root=a.root,model=mesh(root),g=model.geometry;
     assert.equal(requests,2);
     assert.equal(model.userData.figure,'real');
-    const original=g.clone();
+    const original=g.clone(),legs=root.getObjectByName('real-trousers');
+    const cloth=legs.geometry.clone();
+    const oldLegs=model.userData.parts.filter(p=>p.name.includes('trouser'));
+    const verify=kind=>{
+      assert.equal(model.userData.figure,'real');
+      assert.equal(root.getObjectByName('real-trousers'),legs);
+      assert.ok(legs.visible&&oldLegs.every(part=>part.indexCount===0));
+      assert.equal(root.getObjectByName('outfit-apron').visible,false);
+      assert.equal(root.getObjectByName('real-forearms').visible,['day','home','sport','apron'].includes(kind));
+      assert.ok(!g.index.array.some(i=>oldLegs.some(p=>i>=p.vertexStart&&i<p.vertexStart+p.vertexCount)));
+      if(kind==='home')assert.notDeepEqual(legs.geometry.attributes.position.array,cloth.attributes.position.array);
+      else assert.deepEqual(legs.geometry.attributes.position.array,cloth.attributes.position.array);
+    };
     let clock=performance.now();
     t.mock.method(performance,"now",()=>clock);
     const wear=kind=>{
       a.hide();a.setOutfit(kind);clock+=500;
+      verify(kind);
       a.update({visible:true,x:0,z:0,yaw:0,dt:1/30,time:0});
       assert.equal(a.outfit,kind);
-      assert.equal(root.getObjectByName('real-trousers').visible,kind==='sleep'||kind==='day');
-      assert.equal(root.getObjectByName('real-forearms').visible,kind==='day');
+      verify(kind);
+      assert.equal(root.getObjectByName('real-trousers').visible,true);
+      assert.equal(root.getObjectByName('real-forearms').visible,['day','home','sport','apron'].includes(kind));
     };
     for(const kind of Object.keys(LOOKS)){
       wear(kind);
@@ -128,6 +142,14 @@ test('actual load path is atomic, optional and reversible through all seven look
         assert.deepEqual(g.attributes[k].array,original.attributes[k].array,kind+' '+k);
       assert.deepEqual(g.index.array,original.index.array);
     }
+    // Visible change, including the instant between the swap callback
+    // and the next tick. Exercise successive looks without hiding.
+    for(const kind of [...Object.keys(LOOKS),'day']){
+      clock+=600;a.setOutfit(kind);verify(kind);
+      a.update({visible:true,x:1,z:1,walking:true,walkDistance:7,yaw:0,dt:1/30,time:1});
+      verify(kind);
+    }
+    for(const k of ['position','normal','color','uv1'])assert.deepEqual(legs.geometry.attributes[k].array,cloth.attributes[k].array);
     assert.equal(requests,2);
   }finally{globalThis.location=prior;globalThis.fetch=fetch}
 });

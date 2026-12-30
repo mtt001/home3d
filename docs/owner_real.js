@@ -1,3 +1,4 @@
+import {LOOKS} from './outfit_variants.js';
 // R3 in the production skeleton. The closed source is fitted offline. Only
 // exposed faces, bind transforms, joint corrections and woven slopes ship.
 const names=['torso','head',...['l','r'].flatMap(s=>
@@ -25,6 +26,7 @@ async function read(T,byName){
   const bones=names.map(n=>byName[n]);
   if(bones.some(n=>!n))throw Error('Missing joint');
   const rig=new T.Skeleton(bones,inverses);
+  let dye;
   function layer(skin){
     const [n,count]=take(Uint32Array,2),g=new T.BufferGeometry();
     const order=skin?null:take(Uint16Array,n);
@@ -34,12 +36,13 @@ async function read(T,byName){
     g.morphTargetsRelative=true;
     for(const key of ['position','normal'])g.morphAttributes[key]=Array.from({length:skin?4:3},()=>floats(3));
     g.setIndex(new T.BufferAttribute(take(Uint16Array,count),1));
-    if(!skin)trouserUV(T,g,order);
+    if(!skin)dye=trouserUV(T,g,order);
     else{
       // The top of the study arm was tucked tightly into a hollow roll.
       // Fill out the first exposed section, then fade into the CC0 belly.
       const p=g.attributes.position,axis=new T.Vector3(),v=new T.Vector3();
       const press=[0,1].map(()=>new Float32Array(3*p.count));
+      const exposed=new Float32Array(p.count*3);
       const rest=inverses.map(b=>new T.Vector3().setFromMatrixPosition(b.clone().invert()));
       for(let i=0;i<p.count;i++){
         v.fromBufferAttribute(p,i);
@@ -49,6 +52,9 @@ async function read(T,byName){
         const along=v.dot(axis),l=1-ease((along-4)/5);
         press[j===3?0:1][3*i]=(j===3?-1:1)*7.1*(1-ease((along-4)/23));
         v.addScaledVector(axis,-along).multiplyScalar(1+.18*l*ease((along-2)/4)-.14*ease((along-1)/2)*l);
+        // With a short sleeve there is no roll compressing the elbow.
+        // Restore the proximal volume while leaving the wrist registered.
+        v.clone().multiplyScalar(.52*l*ease((along+1)/3)).toArray(exposed,3*i);
         // The study's cut boundary is several sections inside the
         // turned-back sleeve. Draw it towards the elbow pivot so that a
         // tightly folded arm cannot show that hidden cut through the cloth.
@@ -67,12 +73,12 @@ async function read(T,byName){
         }
         p.setXYZ(i,v.x,v.y,v.z);
       }
-      for(const field of press){
+      for(const field of [...press,exposed]){
         g.morphAttributes.position.push(new T.BufferAttribute(field,3));
         g.morphAttributes.normal.push(new T.BufferAttribute(new Float32Array(field.length),3));
       }
     }
-    const mat=new T.MeshStandardMaterial({color:skin?0xd9aa8b:0x63666b,vertexColors:!skin,roughness:skin?.86:.93,side:T.DoubleSide});
+    const mat=new T.MeshStandardMaterial({color:skin?0xd9aa8b:0xffffff,vertexColors:!skin,roughness:skin?.86:.93,side:T.DoubleSide});
     const m=new T.SkinnedMesh(g,mat);
     m.name=skin?'real-forearms':'real-trousers';
     m.bind(rig,new T.Matrix4());m.frustumCulled=false;
@@ -93,13 +99,13 @@ async function read(T,byName){
   normal.generateMipmaps=true;normal.minFilter=T.LinearMipmapLinearFilter;
   normal.magFilter=T.LinearFilter;normal.needsUpdate=true;normal.channel=1;
   legs.material.normalMap=normal;
-  return {arms,legs,bones,normal};
+  return {arms,legs,bones,normal,dye};
 }
 
 // Split only the UV seams. Retain identical weights and normal corrections
 // on either side of each seam, including the saddle between the legs.
 function trouserUV(T,g,order){
-  const index=g.index.array,ids=[],uv=[],map=new Map();
+  const index=g.index.array,ids=[],uv=[],lower=[],map=new Map();
   for(let i=0;i<index.length;i++){
     const q=Math.floor(i/6),zone=q<128?0:q<440?1:2,cols=zone?24:32;
     const start=zone===2?440:zone?128:0;
@@ -107,9 +113,12 @@ function trouserUV(T,g,order){
     const corner=(zone===2?[3,2,1,1,0,3]:[0,1,2,2,3,0])[i%6];
     const u=(col+(corner===1||corner===2?1:0))/cols;
     const v=(row+(corner>=2?1:0))/(zone?13:4);
-    const k=zone+':'+order[index[i]]+':'+(u===1);
+    // Duplicate the shorts edge, but keep the same weights on both
+    // sides. Interpolating a skin vertex into a fabric vertex makes a fade.
+    const below=zone>0&&row>=4;
+    const k=zone+':'+order[index[i]]+':'+(u===1)+':'+below;
     if(!map.has(k)){
-      map.set(k,ids.length);ids.push(index[i]);
+      map.set(k,ids.length);ids.push(index[i]);lower.push(below);
       uv.push((zone===2?.5:0)+(2+u*(zone?252:508))/512,(zone?2+316*v:322+60*v)/512);
     }
     index[i]=map.get(k);
@@ -157,6 +166,7 @@ function trouserUV(T,g,order){
   for(const k in g.attributes)g.setAttribute(k,expand(g.attributes[k]));
   for(const k in g.morphAttributes)g.morphAttributes[k]=g.morphAttributes[k].map(expand);
   g.setAttribute('uv1',new T.Float32BufferAttribute(uv,2));
+  return dressLegs(T,g,ids.map(i=>order[i]),lower);
 }
 
 // The R3 top uses the site's collar, sleeve and articulated front hem.
@@ -254,15 +264,109 @@ function shirt(T,m,normal){
   return m.morphTargetInfluences;
 }
 
-function patterns(T,m){
+// All seven looks use the same simulation cage. Below the short hem, take
+// out the cloth ease at the calf and fade the knee creases into bare skin.
+// Use the original cage ids so both sides of each UV split move together.
+function dressLegs(T,g,ids,lower){
+  const {position:p,color:c,normal:n,uv1:uv}=g.attributes;
+  const rest=p.array.slice(),tones=c.array.slice(),normals=n.array.slice(),map=uv.array.slice();
+  const fold=g.morphAttributes.position,offsets=fold.map(a=>a.array.slice());
+  const calf=rest.slice(),centre=new T.Vector3(),v=new T.Vector3();
+  const ring=new Map(ids.map((id,i)=>[id,i]));
+  for(const start of [167,479])for(let r=3;r<13;r++){
+    const first=start+24*r;
+    centre.setScalar(0);
+    for(let j=0;j<24;j++)centre.add(v.fromBufferAttribute(p,ring.get(first+j)));
+    centre.divideScalar(24);
+    const radius=[6.65,5.15,5.45,5.5,4.95,3.88,3.33,3.10,3.03,2.99][r-3];
+    for(let i=0;i<ids.length;i++)if(ids[i]>=first&&ids[i]<first+24){
+      v.fromBufferAttribute(p,i).sub(centre);
+      const y=v.y;
+      v.y=0;v.setLength(radius);v.z*=1.08;
+      v.y=y*(r===3?1:.28);
+      v.add(centre).toArray(calf,3*i);
+    }
+  }
+  const skin=new T.Color(0xd9aa8b),stripe=new T.Color(LOOKS.sport.stripe);
+  const tint=new T.Color();
+  return name=>{
+    const shorts=name==='home';
+    tint.set(LOOKS[name]?.legs??0x63666b);
+    p.array.set(shorts?calf:rest);uv.array.set(map);
+    for(let k=0;k<fold.length;k++)fold[k].array.set(offsets[k]);
+    for(let i=0;i<ids.length;i++){
+      const id=ids[i],row=id<167?-1:Math.floor((id-167)%312/24);
+      const bare=shorts&&lower[i];
+      const col=(id-167)%24;
+      const pigment=bare?skin:name==='sport'&&row>=0&&col===8?stripe:tint;
+      const shade=bare?1:tones[3*i];
+      c.setXYZ(i,pigment.r*shade,pigment.g*shade,pigment.b*shade);
+      if(bare){
+        uv.setXY(i,0,0);
+        if(row>3)for(const a of fold)a.setXYZ(i,0,0,0);
+      }
+    }
+    if(shorts){
+      g.computeVertexNormals();
+      // The two sides of a UV seam are one physical surface.
+      for(let i=0;i<ids.length;i++)if(lower[i]){
+        const j=ring.get(ids[i]);
+        if(i!==j)n.copyAt(i,n,j);
+      }
+    }else n.array.set(normals);
+    for(const a of [p,c,n,uv,...fold])a.needsUpdate=true;
+  };
+}
+
+// Put the apron on the shirt skeleton in the same draw. Keep its original
+// bib and articulated hem. The narrow straps and tie only need one strip.
+// The material is front-sided, so orient each strip towards the wearer’s outside.
+function addBib(T,m,apron){
+  const g=m.geometry,a=apron.geometry,offset=g.attributes.position.count;
+  if(a.attributes.position.count!==610)throw Error('Unexpected apron');
+  const faces=[];
+  function panel(first,width,rows,cols,reverse){
+    for(let r=1;r<rows.length;r++)for(let j=1;j<cols.length;j++){
+      const i=first+rows[r-1]*width,k=first+rows[r]*width,x=cols[j-1],y=cols[j];
+      if(reverse)faces.push(i+x,k+x,i+y,i+y,k+x,k+y);
+      else faces.push(i+x,i+y,k+x,i+y,k+y,k+x);
+    }
+  }
+  const seq=(n,step=1)=>Array.from({length:n/step+1},(_,i)=>step*i);
+  panel(0,13,seq(18),seq(12),true);
+  for(const start of [247,340])panel(start,3,seq(30),[0,2],false);
+  panel(433,41,[0,2],seq(40),false);
+  panel(556,9,[0,1,3,5],[0,2,4,6,8],true);
+  for(const [key,attr] of Object.entries(g.attributes)){
+    const size=attr.itemSize,values=new attr.array.constructor((offset+610)*size);
+    values.set(attr.array);
+    if(a.attributes[key])values.set(a.attributes[key].array,offset*size);
+    if(key==='normal')for(let i=0;i<610;i++)if(i<247||i>=556){
+      for(let k=0;k<3;k++)values[3*(offset+i)+k]*=-1;
+    }
+    if(key==='aRough')values.fill(.92,offset);
+    if(key==='bodyRegion')values.fill(1,offset);
+    const next=new T.BufferAttribute(values,size,attr.normalized);
+    next.setUsage(attr.usage);g.setAttribute(key,next);
+  }
+  const p=g.attributes.position;
+  for(let i=offset;i<p.count;i++){
+    const y=p.getY(i),z=p.getZ(i);
+    if(z>0)p.setZ(i,z+.023*ease((-.55-y)/.3));
+  }
+  return faces.map(i=>i+offset);
+}
+
+function patterns(T,m,bib){
   const g=m.geometry,parts=m.userData.parts,base=g.index;
-  const original=parts.map(p=>[p.indexStart,p.indexCount]);
-  function cut(short){
+  function cut(last,apron=false){
     const list=[],ranges=[];
     for(const part of parts){
       const from=list.length,begin=part.indexStart,end=begin+part.indexCount;
-      if(short&&part.name.startsWith('outfit-continuous-sleeve-')){
-        const rim=part.vertexStart+20*18;
+      if(apron&&/^outfit-(placket|breast-pocket|pocket-flap|shirt-button)/.test(part.name)){
+        // The base wardrobe tucks these under the bib.
+      }else if(last&&part.name.startsWith('outfit-continuous-sleeve-')){
+        const rim=part.vertexStart+last*18;
         for(let i=begin;i<end;i+=3){
           const a=base.array[i],b=base.array[i+1],c=base.array[i+2];
           if(Math.max(a,b,c)<rim+18)list.push(a,b,c);
@@ -273,11 +377,12 @@ function patterns(T,m){
       }else if(!part.name.includes('trouser'))list.push(...base.array.subarray(begin,end));
       ranges.push([from,list.length-from]);
     }
+    if(apron)list.push(...bib);
     return [new T.Uint16BufferAttribute(list,1),ranges];
   }
-  const day=cut(true),night=cut(false),other=[base,original];
+  const day=cut(20),long=cut(0),work=cut(20,true);
   return (name)=>{
-    const [ix,ranges]=name==='day'?day:name==='sleep'?night:other;
+    const [ix,ranges]=name==='apron'?work:['day','home','sport'].includes(name)?day:long;
     g.setIndex(ix);
     for(let i=0;i<parts.length;i++)[parts[i].indexStart,parts[i].indexCount]=ranges[i];
   };
@@ -288,10 +393,11 @@ export async function fitReal(T,root){
   if(!hands)throw Error('Hand fitting not ready');
   const byName=Object.fromEntries(m.skeleton.bones.map(b=>[b.name.toLowerCase(),b]));
   byName.body=byName.upperlegl.parent;
-  const {arms,legs,bones,normal}=await read(T,byName);
+  const {arms,legs,bones,normal,dye}=await read(T,byName);
+  const apron=root.getObjectByName('outfit-apron');
   arms.material.onBeforeCompile=hands.material.onBeforeCompile;
   arms.material.customProgramCacheKey=hands.material.customProgramCacheKey;
-  const change=patterns(T,m),hem=shirt(T,m,normal);
+  const change=patterns(T,m,addBib(T,m,apron)),hem=shirt(T,m,normal);
   const points=bones.map(()=>new T.Vector3()),u=new T.Vector3(),v=new T.Vector3();
   const bend=(a,b,c)=>u.subVectors(b,a).angleTo(v.subVectors(c,b));
   const palms=[bones[4].quaternion.clone(),bones[10].quaternion.clone()];
@@ -302,11 +408,12 @@ export async function fitReal(T,root){
   function correct(name){
     if(last!==name){
       change(name);last=name;
-      arms.visible=name==='day';legs.visible=arms.visible||name==='sleep';
-      legs.material.color.set(name==='sleep'?0x76889f:0x63666b);
-      m.userData.figure=legs.visible?'real':'B';
+      arms.visible=name==='day'||name==='home'||name==='sport'||name==='apron';
+      skin[6]=name==='home'||name==='sport'?1:0;
+      dye(name);
+      m.userData.figure='real';
     }
-    if(!legs.visible)return;
+    apron.visible=false;
     root.updateMatrixWorld(true);
     for(let i=0;i<14;i++)points[i].setFromMatrixPosition(bones[i].matrixWorld);
     let flex=0;
@@ -321,7 +428,7 @@ export async function fitReal(T,root){
       // triggering the stride correction intended for a raised thigh.
       const forward=v.subVectors(points[j+4],points[j+3]).normalize()
         .dot(u.set(0,0,1).transformDirection(bones[0].matrixWorld));
-      hem[5+i]=ease((forward-.07)/.30);
+      hem[5+i]=name==='apron'?0:ease((forward-.07)/.30);
       hem[1+i]=ease((bend(points[j+3],points[j],points[j+1])-1.3)/1.45);
     }
     cloth[2]=hem[0]=flex*.5;

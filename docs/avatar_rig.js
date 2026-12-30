@@ -2466,7 +2466,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           }
           gearMeshes = normalized.userData.gear ?? {};
           footwear = makeFootwear(root);
-          wardrobe = makeWardrobe(root); dresser = createDresser(wardrobe);
+          wardrobe = makeWardrobe(root,fitClothing); dresser = createDresser(wardrobe);
           gearMeshes.hair = normalized.getObjectByName('owner-v7-r5')?.userData.capOn;
           leashRig = createAvatarLeashes({ THREE, scene, bones, avatarRoot:root });
           cacheFootVertices(model);
