@@ -283,9 +283,9 @@ export function makeDogBrain(model, items, options={}) {
     if(!room?.owner||room.ownerActivity||room.ownerPath?.length||
       Math.hypot(room.owner.x-stoodX,room.owner.y-stoodY)>=4||a.play||a.guideRoute)return false;
     const p=a.item,o=room.owner,dx=next.x-p.x,dy=next.y-p.y,d=Math.hypot(dx,dy);
-    if(a.ownerSqueezeUntil>a.clock){a.speed=Math.min(a.speed,18);return false;}
     // Thunder: she is on her way to him, he is not in her way.
-    if(a.state==='chase'||a.life?.kind==='shelter')return false;
+    if(a.state==='chase'||a.life?.kind==='shelter'){a.ownerSqueezeUntil=null;return false;}
+    if(a.ownerSqueezeUntil>a.clock){a.speed=Math.min(a.speed,18);return false;}
     // Social errands need to reach their companion or destination.
     if(a.life&&['company','follow','welcome'].includes(a.life.kind))return false;
     if(d<.01||(o.x-p.x)*dx+(o.y-p.y)*dy<=0)return false;
@@ -892,6 +892,7 @@ export function makeDogBrain(model, items, options={}) {
   function setRoute(agent, point, state = 'walk', face = null, planned) {
     if (!point) return false;
     agent.mealWaitAt=null;
+    agent.ownerSqueezeUntil=null;
     if(state==='walk'&&!planned)point=apart(agent,point);
     let path = planned??findPath(agent.item, point, undefined, state==='chase');
     if (!path.length && Math.hypot(point.x - agent.item.x, point.y - agent.item.y) > CELL) return false;
@@ -1833,6 +1834,7 @@ export function makeDogBrain(model, items, options={}) {
           a.acceleration=((a.speed>0?a.acceleration:0)||0)*Math.exp(-dt*13)+want*(1-Math.exp(-dt*13));
           a.speed=clamp(a.speed+a.acceleration*dt,0,Math.max(a.speed,a.speedTarget));
         }else a.speed += (a.speedTarget - a.speed) * Math.min(1, dt * 2.8);
+        if(a.state==='chase'||a.life?.kind==='shelter')a.ownerSqueezeUntil=null;
         if(a.ownerSqueezeUntil>a.clock)a.speed=Math.min(a.speed,18);
         // There is no room to turn round between the gate's sides: back straight out first.
         backOut(a);
