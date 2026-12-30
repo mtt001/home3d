@@ -9,6 +9,35 @@ const sets={fitness:E.FITNESS,warmup:E.WARMUP,stretch:E.STRETCH,mobility:E.MOBIL
   baduanjin:E.BADUANJIN,dynamic:E.DYNAMIC,taichi:E.TAICHI,yoga:E.YOGA,
   jog:[{id:'jog',repTime:2/3,reps:3}],cool:[{id:'easeMarch',repTime:2/3,reps:450}],...Object.fromEntries(Object.entries(E.AREAS).map(([k,v])=>['area-'+k,v.moves]))};
 
+test('core knee taps retain their own period after the warm-up count', {skip}, async()=>{
+  const {avatar,THREE:T,bone}=await load();
+  const bones=['lowerlegl','lowerlegr','footl','footr'].map(bone);
+  const p=bones.map(()=>new T.Vector3()),old=p.map(v=>v.clone()),velocity=p.map(v=>v.clone());
+  function show(s){
+    avatar.update({x:0,z:0,yaw:0,visible:true,dt:1/60,exercise:s?.active?s:null});
+    avatar.root.updateMatrixWorld(true);
+    bones.forEach((b,i)=>b.getWorldPosition(p[i]));
+  }
+  for(let part=0;part<10;part++){
+    const ex=E.createExercise({routine:E.FITNESS,coached:true});
+    ex.start();ex.goTo('core-set');ex.goTo('kneeTouch');
+    avatar.update({x:0,z:0,yaw:0,visible:true,dt:0,snap:()=>{},time:0});
+    for(let i=0;i<60;i++)show(null);
+    let s;
+    for(let i=0;i<2400;i++){
+      old.forEach((v,j)=>v.copy(p[j]));s=ex.update(1/60);show(s);
+      p.forEach((v,j)=>velocity[j].subVectors(v,old[j]));
+      if(!s.preparing&&s.move==='kneeTouch'&&s.seconds>=30+(part+.5)/5-1e-8)break;
+    }
+    assert.ok(s.seconds>=30,'core tap reached the second count range');
+    ex.stop();old.forEach((v,j)=>v.copy(p[j]));s=ex.update(1/60);show(s);
+    for(let j=0;j<4;j++){
+      const change=Math.hypot(p[j].x-old[j].x-velocity[j].x,p[j].y-old[j].y-velocity[j].y,p[j].z-old[j].z-velocity[j].z);
+      assert.ok(change<=1,'core tap velocity change '+change+' cm');
+    }
+  }
+});
+
 test('stop knee and foot velocity changes at ten points',{skip:skip||!process.env.EXFINE_KNEES_OUT},async()=>{
   const {avatar,THREE:T,bone}=await load();
   const exceeds=[];
