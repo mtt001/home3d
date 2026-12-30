@@ -19,9 +19,13 @@ function even(x,r=.25){
 // little otherwise to take it off, so that way has its own table.
 const CARRY_ON=[0,.213,.325,.406,.481,.56,.652,.746,.815,.857,.89,.918,.943,.961,.978,.992,1];
 const CARRY_OFF=[0,.128,.217,.291,.361,.431,.505,.587,.68,.771,.856,.931,.96,.976,.987,.995,1];
+// Where the thumb and fingers meet the strap going on and coming off, from pinch.R in palm space, and how far
+// the hand swings out on its way to and from the hook: up, towards him and to his right (cm).
+const PINCH_ON={x:-.024,y:-.04,z:.019},PINCH_OFF={x:-.07,y:.02,z:-.01};
+const PATH_ON=[-29.09,25.13,3.21],PATH_OFF=[-3.81,18.31,-6.5];
 // The share of a pack act before the pack leaves and after it arrives; taking it
 // off he hangs it a little sooner, so that his hand is down before he walks on.
-const PACK_EDGE=.12,PACK_HUNG=.16;
+const PACK_EDGE=.12,PACK_HUNG=.16,PACK_SETTLE=.006;
 function carry(x,table){
   const n=table.length-1,f=even(x,.2)*n,i=Math.min(n-1,Math.floor(f)),t=f-i;
   const a=table[i],b=table[i+1],m=j=>(table[Math.min(n,j+1)]-table[Math.max(0,j-1)])/(j<=0||j>=n?1:2);
@@ -31,7 +35,7 @@ function phase(segments,s,name){
   const act=segments[s.segment]?.gear;
   if(acts[act]===name){
     const on=act.endsWith('On'),edge=name==='pack'?PACK_EDGE:.30;
-    const late=act==='packOff'?PACK_HUNG:edge,x=(s.t-edge)/(1-edge-late),u=name==='pack'?carry(on?x:1-x,on?CARRY_ON:CARRY_OFF):on?smooth(x):1-smooth(x);
+    const late=act==='packOff'?PACK_HUNG:edge,hold=name==='pack'?PACK_SETTLE:0,x=(s.t-edge-(on?0:hold))/(1-edge-late-hold),u=name==='pack'?carry(on?x:1-x,on?CARRY_ON:CARRY_OFF):on?smooth(x):1-smooth(x);
     return {u,worn:on?s.t>=1-late:s.t<=edge,act};
   }
   const on=segments.findIndex(v=>v.gear===name+'On'),off=segments.findIndex(v=>v.gear===name+'Off');
@@ -377,7 +381,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       // Reach before the act starts so the hand meets the stationary
       // handle before the equipment moves.
       // Release only after the item has reached its worn or hooked state.
-      const free=act==='packOff'?.76:name==='pack'?1-PACK_EDGE:.70;
+      const free=act==='packOff'?.66:name==='pack'?1-PACK_EDGE:.70;
       const weight=preparing?.7*smooth(s.t):(.7+.3*smooth(s.t/.22))*(1-smooth((s.t-free)/(1-free)));
       // Fingers meet the edge. Aim the palm face at the thin surface, with
       // the elbow below and in front of the hand.
@@ -386,7 +390,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         fingers.set(0,1,0).addScaledVector(face,-face.y).normalize();
       }else{
         // Approach the hook from above so the forearm stays above the bag.
-        const angle=(1-smooth(u/.45))*Math.PI/2,forward=Math.cos(angle),down=Math.sin(angle);
+        const angle=(1-smooth(u/.323))*Math.PI/2*.415,forward=Math.cos(angle),down=Math.sin(angle);
         face.set(-Math.sin(owner.yaw)*down,-forward,Math.cos(owner.yaw)*down);
         fingers.set(Math.sin(owner.yaw)*forward,-down,-Math.cos(owner.yaw)*forward);
       }
@@ -394,19 +398,20 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       handQ.setFromRotationMatrix(basis.makeBasis(bx,fingers,bz));
       // At the shoulder the thumb wraps around the outer edge of the pad.
       // Roll about the finger line while retaining the same contact point.
+      // The point that closes on the strap is not the same going on and off.
       if(name==='pack'){
-        const putting=act==='packOn'||preparing&&next==='packOn';
-        roll.setFromAxisAngle(fingerAxis,putting?-4*Math.PI/9*smooth((u-.72)/.28):0);
+        const putting=act==='packOn'||preparing&&next==='packOn',k=smooth((u-.72)/.28);
+        roll.setFromAxisAngle(fingerAxis,putting?-4*Math.PI/9*k:0);
         handQ.multiply(roll);
-        packPinch.copy(pinch.R);if(putting)packPinch.x-=.006*smooth((u-.72)/.28);
+        packPinch.copy(pinch.R).addScaledVector(putting?PINCH_ON:PINCH_OFF,k);
       }
       // Close the thumb as far as it takes to meet the strap or the brim.
       const closing=name==='pack'?1.8:1.25;
       const release=act==='packOff'?1-smooth(u/.2):0;
-      const hookSide=name==='pack'?1-smooth(u/.35):0;
-      const side=name==='pack'?.3+1.2*release-1.3*(act==='packOff'?Math.sin(Math.PI*u):0)+3*hookSide:-.3;
-      const forward=name==='pack'?.8+(act==='packOff'?Math.sin(Math.PI*u):0)-1.5*hookSide:.8;
-      const elbow=V(Math.sin(owner.yaw)*forward+Math.cos(owner.yaw)*side,-1+2.5*hookSide,
+      const hookSide=name==='pack'?1-smooth(u/.43):0,off=act==='packOff';
+      const side=name==='pack'?.3+1.2*release-1.3*(off?Math.sin(Math.PI*u):0)+(off?-.144:3.04)*hookSide:-.3;
+      const forward=name==='pack'?.8+(off?Math.sin(Math.PI*u):0)-(off?2.96:3.146)*hookSide:.8;
+      const elbow=V(Math.sin(owner.yaw)*forward+Math.cos(owner.yaw)*side,-1+(off?2.885:3.785)*hookSide,
         -Math.cos(owner.yaw)*forward+Math.sin(owner.yaw)*side);
       if(snap){
         // A scrub has no preceding hand pose. Fit the full arm to a target
@@ -428,7 +433,15 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         return {bend:0,reaches:[active,{side:name==='pack'?'L':'R',target:neutral.clone(),
           weight:1,style:'pinch',hand:neutralQ.clone(),contact:pinch[name==='pack'?'L':'R'],grip:0,shoulderFollow:false}]};
       }
-      return weight>.001?{bend:0,reaches:[{side:name==='pack'?'R':'L',target:item.grip.clone(),
+      // Between the rest of his arm and the hung pack the hand goes round the straps, not through them.
+      const aim=item.grip.clone();
+      if(name==='pack'){
+        const bump=4*weight*(1-weight)*(1-smooth(u/.35));
+        const [up,towards,aside]=act==='packOff'&&s.t>.5?PATH_OFF:PATH_ON;
+        const sin=Math.sin(owner.yaw),cos=Math.cos(owner.yaw);
+        aim.x+=(-sin*towards+cos*aside)*bump;aim.y+=up*bump;aim.z+=(cos*towards+sin*aside)*bump;
+      }
+      return weight>.001?{bend:0,reaches:[{side:name==='pack'?'R':'L',target:aim,
         weight,style:'pinch',hand:handQ.clone(),contact:name==='pack'?packPinch:pinch.L,bend:elbow,bendWeight:1,grip:closing}]}:null;
     },
     render(segments,s,owner){
