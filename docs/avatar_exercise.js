@@ -628,7 +628,7 @@ function warmPose(o,move,t) {
   const rolls=id==='shoulderRoll', dig=id==='heelDig', tap=id==='kneeTouch';
   const beat=rolls?t/.75:t/repTime, side=Math.floor(beat)%2;
   const phase=beat%1, sign=SIDE[side], rising=Math.sin(phase*Math.PI)**2;
-  const drive=dig?sm(phase/.5)*sm((1-phase)/.5):rising;
+  const drive=dig?sm(phase/.38)*sm((1-phase)/.38):rising;
   const foot=o.feet[side];
   o.shift=-sign*(tap?11:dig?8:7.2)*drive;
   o.lean=sign*.024*drive; o.kneeOut=.073;
@@ -1001,7 +1001,7 @@ const releaseAt = new Map([
 function releaseStretch(cursor, floor, from, move, ready, seconds) {
   const {source, side, edge} = cursor;
   const start = side * source.seconds / 2;
-  const duration = Math.max(.3, 1.65 * edge);
+  const duration = Math.max(.15, .68 * edge);
   const sample = movePose(makePose(), source, start + edge);
   const breath = from.hands.map((h,i)=>h.u-sample.hands[i].u);
   const centre = standPose();
@@ -1026,18 +1026,12 @@ function releaseStretch(cursor, floor, from, move, ready, seconds) {
 
 // An airborne jumping jack cannot turn directly into a step. Play out
 // the same parabola and knee catch, also if another tap arrives in flight.
-export function prepareSwitch(floor, from, move, ready, seconds, at) {
-  const begin = (pose) => floor?.begin(pose, move, ready, seconds) ?? {
-    duration: seconds, poseAt(out,t) {
-      transferPose(out,pose,ready,sm(t/seconds));
-      return '調整站姿';
-    }
-  };
+function prepareSwitch(floor, from, move, ready, seconds, at) {
   if (move?.id === 'bdjSky') seconds = Math.max(seconds, 1.25);
-  if (from.hop <= 0) return begin(from);
+  if (from.hop <= 0) return floor.begin(from, move, ready, seconds);
   const end = at < .5 ? .5 : 1;
   const land = jacks(makePose(), end % 1);
-  const after = begin(land);
+  const after = floor.begin(land, move, ready, seconds);
   const flight = end - at;
   let clock = at;
   return {
