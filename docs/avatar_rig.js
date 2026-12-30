@@ -946,13 +946,6 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
     }
     handover(turnedRound ? 'back' : 'stairs', w, unit, clock);
     solveLegs(w, 0, root.rotation.y);
-    for(let i=0;i<2;i++){
-      const f=feet[turnedRound?1-i:i];
-      if(Number.isFinite(f.yaw)){
-        const angle=f.yaw+(turnedRound?Math.PI:0)-root.rotation.y;
-        rotate(leg[i].foot,Y,Math.atan2(Math.sin(angle),Math.cos(angle))*w);
-      }
-    }
   }
 
   function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low, levelMix, pace, freeWalk, turnExit, keepPlants) {
@@ -2265,22 +2258,19 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
   // Hold the point of contact while the shoe rolls. The ankle itself moves
   // around the toe or heel as weight transfers to the other foot.
-  function lockSoles(feet,live,strength=1,floorRoll=false,ground=null) {
+  function lockSoles(feet,live,strength=1,floorRoll=false) {
     if(!live||!solePoints){soleLocks.fill(null);return;}
     feet.forEach((foot,i)=>{
       foot.updateWorldMatrix(true,false);
       const points=solePoints[i],old=soleLocks[i],m=foot.matrixWorld;
       if(old){
         solePoint.copy(points[old.index]).applyMatrix4(m);
-        const height=solePoint.y-(ground?ground(solePoint.x,solePoint.z):0);
-        let touching=height<=(ground?1.5:.5);
-        if(floorRoll&&!touching&&height<=3){
+        let touching=solePoint.y<=.5;
+        if(floorRoll&&!touching&&solePoint.y<=3){
           for(const p of points){
             const e=m.elements;
-            solePoint.copy(p).applyMatrix4(m);
-            if(solePoint.y-(ground?ground(solePoint.x,solePoint.z):0)<=.5){touching=true;break;}
+            if(e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13]<=.5){touching=true;break;}
           }
-          solePoint.copy(points[old.index]).applyMatrix4(m);
         }
         if(touching){
           const dx=old.point.x-solePoint.x,dz=old.point.z-solePoint.z;
@@ -2301,7 +2291,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       }
       const record=soleRecords[i];
       record.index=index;record.point.copy(points[index]).applyMatrix4(foot.matrixWorld);
-      soleLocks[i]=low-(ground?ground(record.point.x,record.point.z):0)<=(ground?1.5:.5)?record:null;
+      soleLocks[i]=low<=.5?record:null;
     });
   }
 
@@ -3328,11 +3318,8 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       lastSupport=-1;
       drawnValid=false;
       if(!ballStep){
-        if(treads&&!treads.feet&&wasVisible&&displacement<90&&!play&&!seated&&!exercise&&!life){
-          soleHeight([footBone('left'),footBone('right')]);
-          lockSoles([footBone('left'),footBone('right')],true,1,true,treads);
-        }else lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
-        gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0||!!(treads&&!treads.feet&&!play&&!seated&&!exercise&&!life))&&wasVisible&&displacement<90);
+        lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
+        gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0)&&wasVisible&&displacement<90);
       }
     }
     // Walking can also replace a seat or turn pose abruptly. Keep the drawn
@@ -3362,7 +3349,11 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     releaseAge+=smoothDt;
     if(wasVisible&&!snap&&displacement<=90&&leadWeight<previousLeadWeight-1e-4){releaseMotion=true;releaseAge=0;releaseTime=0;}
     if(life&&kind!==previousReleaseLife&&releaseAge<.8){releaseMotion=true;releaseTime=0;}
-    if(play||seated||crouched||exercise||greet||scene.userData?.leashExchange?.passing)releaseMotion=false;
+    // A script, a seat or an exchange drives the hands: nothing of the slow release may stay behind.
+    if(releaseMotion&&(play||seated||crouched||exercise||greet||scene.userData?.leashExchange?.passing)){
+      if(releaseTime>0)armSettling=false;
+      releaseMotion=false;
+    }
     previousReleaseLife=kind;
     if(!wasVisible||snap||displacement>90)releaseMotion=false;
     previousLeadWeight=leadWeight;

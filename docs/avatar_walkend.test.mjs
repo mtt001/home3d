@@ -30,43 +30,6 @@ for(const kind of ['drop','activity'])for(const fps of [30,60])test(kind+' hando
   assert.ok(jump*fps<120,kind+' '+fps+': '+jump.toFixed(2)+' cm');
 });
 
-function soles(avatar,feet,T){
-  const mesh=avatar.root.getObjectByName('outfit-baked');
-  return feet.map((foot,i)=>{
-    const part=mesh.userData.parts.find(p=>p.name==='outfit-sneaker-sole-'+'lr'[i]);
-    const inv=mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(foot)];
-    return Array.from({length:part.vertexCount},(_,j)=>new T.Vector3()
-      .fromBufferAttribute(mesh.geometry.attributes.position,part.vertexStart+j).applyMatrix4(mesh.bindMatrix).applyMatrix4(inv));
-  });
-}
-for(const fps of [30,60])test('outdoor braking keeps the support shoe in place at '+fps+' fps',{skip},async()=>{
-  const {avatar,feet,THREE:T}=await load(),points=soles(avatar,feet,T),dt=1/fps;
-  avatar.hide();
-  const locks=[null,null];let slide=0,contacts=0;
-  for(let i=0;i<Math.ceil((halt+1)*fps);i++){
-    const t=i*dt,d=pace.distAt(t);
-    avatar.update({x:0,z:-d,yaw:0,walking:t<halt,walkDistance:d,visible:true,dt,time:t,stairAt:Object.assign(()=>0,{y:0,solve:true,most:0}),holdLeash:[1,1]});
-    avatar.root.updateMatrixWorld(true);
-    feet.forEach((foot,k)=>{
-      const m=foot.matrixWorld,e=m.elements;
-      let low=Infinity,index=0;
-      points[k].forEach((p,j)=>{const h=e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13];if(h<low){low=h;index=j;}});
-      if(Math.abs(low)>1.5){locks[k]=null;return;}
-      const old=locks[k];
-      if(old){
-        const pos=points[k][old.index].clone().applyMatrix4(m);
-        if(Math.abs(pos.y)<=1.5){
-          if(t>halt-1.4){slide=Math.max(slide,Math.hypot(pos.x-old.pos.x,pos.z-old.pos.z));contacts++;}
-          return;
-        }
-      }
-      locks[k]={index,pos:points[k][index].clone().applyMatrix4(m)};
-    });
-  }
-  console.log('brake',fps,'slide cm',slide.toFixed(2),'contacts',contacts);
-  assert.ok(contacts>0&&slide<8,'support slides '+slide.toFixed(2)+' cm');
-});
-
 for(const fps of [30,60])test('a lead sliding around the hips moves smoothly at '+fps+' fps',{skip},async()=>{
   const {THREE:T}=await load();
   const {createWorldLeashes}=await import('./avatar_leashes.js');

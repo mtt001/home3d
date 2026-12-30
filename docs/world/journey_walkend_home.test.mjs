@@ -44,11 +44,14 @@ for(const fps of [30,60])for(const speed of [1,2,4]){
   last=own;
  }}}
 
+// Every pace on its own, at the moment the hand gives the thing up: a mean or a best value hides a miss.
 for(const act of ['stow','keysBack']){
- const samples=rows.filter(r=>r.act===act&&r.err.length);
- assert.ok(samples.length,act+' reach samples');
- const best=Math.min(...samples.map(r=>Math.max(...r.err)));
- console.log(act,'best reach error',best);
- assert.ok(best<5,act+' reach error '+best);
+ const runs=new Map();
+ for(const r of rows)if(r.act===act&&r.err.length){const k=[r.brief,r.fps,r.speed].join(' ');(runs.get(k)??runs.set(k,[]).get(k)).push(r);}
+ assert.equal(runs.size,12,act+' runs');
+ for(const [k,list] of runs){
+  const at=list.reduce((a,b)=>Math.abs(b.u-.58)<Math.abs(a.u-.58)?b:a),miss=Math.max(...at.err);
+  assert.ok(miss<3.5,act+' '+k+': hand '+miss+' cm from its place');
+ }
 }
 });

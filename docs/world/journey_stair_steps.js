@@ -47,15 +47,13 @@ export function createStairSteps(points,lengths,surface){
       let k=0;while(k<holds.length-1&&land[k+1]<=d)k++;
       const lead=holds[k],next=holds[k+1],back=holds[Math.max(0,k-1)];
       const span=next?land[k+1]-land[k]:1,w=next?clamp((d-land[k]-OFF_GROUND*span)/((1-OFF_GROUND)*span)):0;
-      const planted={x:lead.x,y:lead.h,z:lead.z,pitch:0,yaw:Math.atan2(lead.f[0],lead.f[1])};
-      let moving={x:back.x,y:back.h,z:back.z,pitch:0,yaw:Math.atan2(back.f[0],back.f[1])};
+      const planted={x:lead.x,y:lead.h,z:lead.z,pitch:0};
+      let moving={x:back.x,y:back.h,z:back.z,pitch:0};
       if(next){
         const rise=next.h-back.h,along=ease(w);
         // Up: at the new height before the nose. Down: lowered evenly, low over the edges, and set down toe first.
         const h=rise>0?ease(clamp(w*1.5)):ease(clamp((w-0)/(1-0)));
-        const a=Math.atan2(back.f[0],back.f[1]),b=Math.atan2(next.f[0],next.f[1]);
         moving={x:back.x+(next.x-back.x)*along,y:back.h+rise*h+1*Math.sin(Math.PI*w),z:back.z+(next.z-back.z)*along,
-          yaw:a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*along,
           pitch:rise<-3?.35*ease(w):0};
       }
       if(lead.h<back.h-3)planted.pitch=.35*(1-ease(clamp((d-land[k])/(.35*span))));
