@@ -36,7 +36,7 @@ import {expressive} from './motion_dynamics.js';
 // Raise the arms on an arc around the shoulders, so they stay long from wide to overhead.
 // A straight line between those two wrist points folded the elbows into a goalpost.
 export function stretchHands(t){
-  const up=(8+68*(.5-.5*Math.cos(t*.45)))*Math.PI/180,reach=54;
+  const up=(8+68*(.5-.5*Math.cos(t*.9)))*Math.PI/180,reach=54;
   return [-1,1].map(s=>[s*(19+reach*Math.cos(up)),6,142+reach*Math.sin(up)]);
 }
 export function hands(id,t){
