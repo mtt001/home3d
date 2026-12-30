@@ -53,7 +53,7 @@ test('bad asset leaves B intact, good asset keeps B skin, joints and seams', {
     assert.equal(legs.geometry.index.count/3,1504);
     assert.equal(skin.geometry.attributes.position.count,678);
     assert.equal(skin.skeleton,legs.skeleton);
-    assert.equal(skin.morphTargetInfluences.length,7);
+    assert.equal(skin.morphTargetInfluences.length,9);
     assert.equal(legs.morphTargetInfluences.length,3);
     assert.ok(skin.skeleton.bones.every(b=>joints.bones.includes(b)||b.name==='Body'));
     assert.equal(legs.material.normalMap.image.width,512);
@@ -142,6 +142,36 @@ test('actual load path is atomic, optional and reversible through all seven look
         assert.deepEqual(g.attributes[k].array,original.attributes[k].array,kind+' '+k);
       assert.deepEqual(g.index.array,original.index.array);
     }
+    wear('home');
+    const bottom=legs.geometry.index;
+    assert.equal(bottom.count,1600*3);
+    for(const seated of [false,true]){
+      for(let i=1;i<=60;i++)a.update({visible:true,x:0,z:0,yaw:0,dt:1/30,time:i/30,seated});
+      root.updateMatrixWorld(true);
+      const at=k=>legs.getVertexPosition(bottom.getX(k),new THREE.Vector3()).applyMatrix4(legs.matrixWorld);
+      for(let k=1504*3;k<bottom.count;k+=6){
+        const lip=at(k).distanceTo(at(k+4));
+        assert.ok(lip>=1&&lip<=1.5,'shorts return '+lip);
+      }
+    }
+    wear('jacket');
+    const head=root.getObjectByName('owner-v7-r5'),cam=new THREE.PerspectiveCamera();
+    cam.position.set(245,118,-410);cam.updateMatrixWorld();
+    function triangles(cap){
+      a.setGear({cap,pack:cap});
+      for(let i=1;i<=60;i++)a.update({visible:true,x:0,z:0,yaw:0,dt:1/30,time:i/30,freeWalk:true});
+      root.updateMatrixWorld(true);head.onBeforeRender(null,null,cam);
+      let total=0;
+      root.traverseVisible(o=>{
+        if(o.isMesh&&o.material.visible)total+=Math.min(o.geometry.drawRange.count,
+          o.geometry.index?.count??o.geometry.attributes.position.count)/3;
+      });
+      return total;
+    }
+    const bare=triangles(false);
+    assert.ok(triangles(true)<=35100);
+    assert.equal(triangles(false),bare);
+    wear('day');
     // Visible change, including the instant between the swap callback
     // and the next tick. Exercise successive looks without hiding.
     for(const kind of [...Object.keys(LOOKS),'day']){

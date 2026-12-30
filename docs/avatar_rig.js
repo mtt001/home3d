@@ -2461,7 +2461,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           if(home&&handsReady&&new URLSearchParams(globalThis.location?.search).get('figure')==='real'){
             try{
               await handsReady;
-              fitClothing=await (await import('./owner_real.js')).fitReal(THREE,root);
+              fitClothing=await (await import('./owner_real.js')).fitReal(THREE,root,portraitAsset?.[1].userData.levels.far);
             }catch(error){console.warn('Using standard figure',error)}
           }
           gearMeshes = normalized.userData.gear ?? {};

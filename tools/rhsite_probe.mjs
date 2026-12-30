@@ -187,7 +187,7 @@ function checkEdges(){
   return [cuffMargin,beltMargin,poke];
 }
 seams.push([shirt+1,shirt+505]);
-const split=[];
+const split=[],returns=new Set();
 if(real){
   const pos=pants.geometry.attributes.position,seen=new Map();
   for(let i=0;i<pos.count;i++){
@@ -196,6 +196,18 @@ if(real){
     else seen.set(key,i);
   }
   assert.equal(pos.count-split.length,791);
+  // A turned shorts edge bridges the old UV split with real triangles.
+  // Only the pairs linked by that return can be separate in this look.
+  const ix=pants.geometry.index;
+  for(let i=ix.count;i<ix.array.length;i+=6){
+    const k=ix.getX(i);
+    returns.add([pos.getX(k),pos.getY(k),pos.getZ(k)].join(','));
+  }
+  for(const pair of split){
+    const k=pair[0];
+    pair.push(returns.has([pos.getX(k),pos.getY(k),pos.getZ(k)].join(','))&&
+      pants.geometry.attributes.uv1.getY(k)===pants.geometry.attributes.uv1.getY(pair[1]));
+  }
 }else seams.push([legs[0]+6,legs[1]+3],[legs[0]+12,legs[1]+15]);
 const seamPoint=V();
 // Check exposed forearm skin against the shirt, in torso space. Slice
@@ -263,7 +275,8 @@ function run([name,seconds,args,pre,setup,after],fps){
     for(const [l,r] of seams){
       seamPoint.copy(sample(l));gap=Math.max(gap,seamPoint.distanceTo(sample(r))*scale);
     }
-    for(const [l,r] of split){
+    for(const [l,r,turn] of split){
+      if(turn&&a.outfit==='home')continue;
       pants.getVertexPosition(l,seamPoint).applyMatrix4(toLeg);
       pants.getVertexPosition(r,q).applyMatrix4(toLeg);
       gap=Math.max(gap,seamPoint.distanceTo(q)*scale);

@@ -42,6 +42,7 @@ async function read(T,byName){
       // Fill out the first exposed section, then fade into the CC0 belly.
       const p=g.attributes.position,axis=new T.Vector3(),v=new T.Vector3();
       const press=[0,1].map(()=>new Float32Array(3*p.count));
+      const inside=press.map(a=>a.slice());
       const exposed=new Float32Array(p.count*3);
       const rest=inverses.map(b=>new T.Vector3().setFromMatrixPosition(b.clone().invert()));
       for(let i=0;i<p.count;i++){
@@ -66,6 +67,10 @@ async function read(T,byName){
         // The study wrist is offset towards the back of the scanned
         // hand. Re-centre the last few millimetres on the live palm and
         // tuck the open edge just under it, without editing the fingers.
+        // Deep bends bring the inner roll up against the forearm.
+        // Compress only the covered portion towards the pivot.
+        const squeeze=.46*ease(along/2)*(1-ease((along-4)/3));
+        v.clone().sub(rest[j]).multiplyScalar(-squeeze).toArray(inside[j===3?0:1],3*i);
         const wrist=rest[j+1],end=along-rest[j].distanceTo(wrist);
         const blend=ease((end+4)/4.6);
         if(blend){
@@ -75,7 +80,7 @@ async function read(T,byName){
         }
         p.setXYZ(i,v.x,v.y,v.z);
       }
-      for(const field of [...press,exposed]){
+      for(const field of [...press,exposed,...inside]){
         g.morphAttributes.position.push(new T.BufferAttribute(field,3));
         g.morphAttributes.normal.push(new T.BufferAttribute(new Float32Array(field.length),3));
       }
@@ -156,7 +161,7 @@ function trouserUV(T,g,order){
       const ankle=ease((r-7)/2)*(1-ease(r-11));
       const fold=Math.sin(phase)*(.42*ankle+.255*ease((r-1)/2)*(1-ease((r-4)/2)));
       v.addScaledVector(new T.Vector3().fromBufferAttribute(g.attributes.normal,i),fold);
-      tone+=.22*line*tip+.58*fold;
+      tone+=.19*line*tip+.35*fold*ease((r-3)/4);
     }
     p.setXYZ(i,v.x,v.y,v.z);
     tones.push(tone,tone,tone);
@@ -180,6 +185,7 @@ function shirt(T,m,normal){
   const g=m.geometry,p=g.attributes.position,parts=m.userData.parts;
   const uv=new Float32Array(p.count*2),rise=[0,1].map(()=>new Float32Array(p.count*3));
   const sit=new Float32Array(p.count*3);
+  const sideFold=[0,1].map(()=>new Float32Array(p.count*3));
   const stride=[0,1].map(()=>new Float32Array(p.count*3));
   const press=[0,1].map(()=>new Float32Array(p.count*3));
   const torso=parts.find(o=>o.name==='outfit-smooth-shirt-torso');
@@ -229,6 +235,10 @@ function shirt(T,m,normal){
       const t=3*i+k,mean=(source[t-63]+source[t+63])*.5;
       if(w)p.array[t]+=(mean-source[t])*w*(.31-back*.18);
     }
+    // A relaxed hand alongside a gym top presses the side in, rather
+    // than moving the elbow or changing any of the hand targets.
+    const x=p.getX(i);
+    sideFold[x<0?0:1][3*i]=-Math.sign(x)*.105*ease((Math.abs(x)-.25)/.16)*(1-ease((r-4)/5));
     // The two live hem hinges already lift the lap independently.
     // Let compression gather above them, not at the back edge.
     sit[3*i+2]=.021*w*Math.sin(2.5*r+2*Math.cos(a))*ease((r-1)/3);
@@ -260,7 +270,7 @@ function shirt(T,m,normal){
   g.setAttribute('normal',n);
   g.setAttribute('uv1',new T.BufferAttribute(uv,2));
   g.morphTargetsRelative=true;
-  g.morphAttributes.position=[sit,...rise,...press,...stride].map(a=>new T.BufferAttribute(a,3));
+  g.morphAttributes.position=[sit,...rise,...press,...stride,...sideFold].map(a=>new T.BufferAttribute(a,3));
   m.updateMorphTargets();
   m.material.normalMap=normal;m.material.normalScale.set(.78,.78);
   m.material.needsUpdate=true;
@@ -273,11 +283,37 @@ function shirt(T,m,normal){
 // Use the original cage ids so both sides of each UV split move together.
 function dressLegs(T,g,ids,lower){
   const {position:p,color:c,normal:n,uv1:uv}=g.attributes;
+  // Join the shading across the panel cut. The shorts use the same
+  // pairs as two separate edges, linked by a narrow return under the leg.
+  const base=g.index.array,full=new Uint16Array(base.length+2*24*6);
+  full.set(base);
+  const turn=[];
+  for(const panel of [128,440])for(let j=0;j<24;j++){
+    const k=(panel+3*24+j)*6;
+    const left=panel===128;
+    // Keep both UV endpoints at the back seam on each leg.
+    const a=base[k+(left?4:0)],b=base[k+(left?2:1)];
+    const c=base[k+144+(left?1:3)],d=base[k+144+(left?0:4)];
+    if(left)turn.push(a,b,c,c,d,a);
+    else turn.push(b,a,d,d,c,b);
+  }
+  full.set(turn,base.length);
+  // The long trouser has no split at the knee. Share adjacent triangles
+  // there so recalculating normals also works in flat preview renderers.
+  const joined=base.slice(),weld=new Map();
+  for(let i=0;i<ids.length;i++){
+    const key=ids[i]+':'+uv.getX(i);
+    if(lower[i]&&Math.floor((ids[i]-167)%312/24)===3)weld.set(i,weld.get(key));
+    else weld.set(key,i);
+  }
+  for(let i=0;i<joined.length;i++)joined[i]=weld.get(joined[i])??joined[i];
+  const active=new T.BufferAttribute(full,1);
+  g.setIndex(active);
   const rest=p.array.slice(),tones=c.array.slice(),normals=n.array.slice(),map=uv.array.slice();
   const fold=g.morphAttributes.position,offsets=fold.map(a=>a.array.slice());
   const calf=rest.slice(),centre=new T.Vector3(),v=new T.Vector3();
   const ring=new Map(ids.map((id,i)=>[id,i]));
-  for(const start of [167,479])for(let r=3;r<13;r++){
+  for(const start of [167,479])for(let r=2;r<13;r++){
     const first=start+24*r;
     centre.setScalar(0);
     for(let j=0;j<24;j++)centre.add(v.fromBufferAttribute(p,ring.get(first+j)));
@@ -286,8 +322,14 @@ function dressLegs(T,g,ids,lower){
     for(let i=0;i<ids.length;i++)if(ids[i]>=first&&ids[i]<first+24){
       v.fromBufferAttribute(p,i).sub(centre);
       const y=v.y;
+      if(r===2){
+        v.y=0;v.setLength(v.length()+.78);v.y=y;
+        v.add(centre).toArray(calf,3*i);
+        continue;
+      }
       v.y=0;v.setLength(radius);v.z*=1.08;
-      v.y=y*(r===3?1:.28);
+      if(r===3&&!lower[i])v.setLength(v.length()+1.33);
+      v.y=r===3?y+(lower[i]?.32:0):y*.28;
       v.add(centre).toArray(calf,3*i);
     }
   }
@@ -295,6 +337,10 @@ function dressLegs(T,g,ids,lower){
   const tint=new T.Color();
   return name=>{
     const shorts=name==='home';
+    active.array.set(shorts?base:joined);
+    active.needsUpdate=true;
+    active.count=shorts?full.length:base.length;
+    g.setDrawRange(0,active.count);
     tint.set(LOOKS[name]?.legs??0x63666b);
     p.array.set(shorts?calf:rest);uv.array.set(map);
     for(let k=0;k<fold.length;k++)fold[k].array.set(offsets[k]);
@@ -392,7 +438,33 @@ function patterns(T,m,bib){
   };
 }
 
-export async function fitReal(T,root){
+// The portrait shader presses the hair into the crown. Cull only fully
+// covered triangles, leaving a generous border at the brim. The near
+// strand levels and the shared portrait buffers are never modified.
+function underCap(T,head,far){
+  if(!head||!far)return;
+  const [start,count]=far,g=head.geometry,p=g.attributes.position;
+  const ix=g.index.array.slice(),hidden=[],render=head.onBeforeRender;
+  function covered(k){
+    const x=p.getX(k)/.4967,y=(p.getY(k)-.10)/.575,z=(p.getZ(k)-.045)/.4773;
+    const d=Math.hypot(x,z);
+    return Math.atan2(d,y)<1.17-.13*z/Math.max(.001,d);
+  }
+  let next=start;
+  for(let i=start;i<start+count;i+=3){
+    const a=ix[i],b=ix[i+1],c=ix[i+2];
+    if(covered(a)&&covered(b)&&covered(c))hidden.push(a,b,c);
+    else{ix[next++]=a;ix[next++]=b;ix[next++]=c}
+  }
+  ix.set(hidden,next);
+  g.setIndex(new T.BufferAttribute(ix,1));
+  head.onBeforeRender=function(renderer,scene,camera){
+    render(renderer,scene,camera);
+    if(head.userData.capOn.value&&g.drawRange.start===start)g.drawRange.count=next-start;
+  };
+}
+
+export async function fitReal(T,root,far){
   const m=root.getObjectByName('outfit-baked'),hands=root.getObjectByName('owner-hands');
   if(!hands)throw Error('Hand fitting not ready');
   const byName=Object.fromEntries(m.skeleton.bones.map(b=>[b.name.toLowerCase(),b]));
@@ -408,6 +480,7 @@ export async function fitReal(T,root){
   const inChest=new T.Matrix4(),elbow=new T.Vector3();
   const skin=arms.morphTargetInfluences,cloth=legs.morphTargetInfluences;
   let last;
+  underCap(T,root.getObjectByName('owner-v7-r5'),far);
   root.add(arms,legs);
   function correct(name){
     if(last!==name){
@@ -423,7 +496,9 @@ export async function fitReal(T,root){
     let flex=0;
     for(let i=0;i<2;i++){
       const j=2+6*i;
-      skin[i]=ease((bend(points[j],points[j+1],points[j+2])-.2)/1.7);
+      const angle=bend(points[j],points[j+1],points[j+2]);
+      skin[i]=ease((angle-.2)/1.7);
+      skin[7+i]=(1-skin[6])*ease((angle-1.75)/.5);
       skin[i+2]=ease((bones[j+2].quaternion.angleTo(palms[i])-.15)/1.05);
       cloth[i]=ease((bend(points[j+3],points[j+4],points[j+5])-.18)/1.42);
       const hip=bend(points[0],points[j+3],points[j+4]);
@@ -442,6 +517,9 @@ export async function fitReal(T,root){
     const upright=ease((v.set(0,1,0).transformDirection(bones[0].matrixWorld).y-.10)/.4);
     for(let i=0;i<2;i++){
       elbow.copy(points[3+i*6]).applyMatrix4(inChest);
+      const hand=points[4+i*6].applyMatrix4(inChest);
+      hem[8-i]=name==='sport'?ease((.70-Math.abs(hand.x))/.18)*ease((.41-Math.abs(hand.z))/.17)
+        *ease((-.35-hand.y)/.25)*upright:0;
       const ribs=ease((.62-Math.abs(elbow.x))/.29)*(1-ease((Math.abs(elbow.z)-.19)/.32));
       skin[i+4]=hem[i+3]=upright*ribs*ease((flex-.5)/1.1)*ease(skin[i]*2);
     }
