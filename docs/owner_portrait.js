@@ -1,6 +1,7 @@
 // V7 R5, strength 70. Bone-local portrait shared by indoor and outdoor avatars.
 // Compressed columns: JSON header, per-component delta bytes (low plane first),
 // then four little-endian planes of signed index deltas. No image textures.
+import {createEyes} from './owner_eyes.js';
 import {unpack,fetchData} from './asset_stream.js';
 import {buildLevels,levelAt,unpackLevels} from './portrait_lod.js';
 
@@ -185,13 +186,18 @@ export function mountPortrait(T,root,source,perform){
   idx.needsUpdate=true;
   fit.add(mesh);
   let t=0;
+  const eyes=createEyes();
   return (...args)=>{
     const state=perform(...args);
     if(!state)return state;
     t+=args[0]||0;
     const ctx=state.context;
-    life.value.set(t,Math.min(1,state.blink+.88*(ctx?.yawn||0)),.001*Math.sin(2*t),.001*Math.cos(t));
-    glance.value.set(state.gaze+(ctx?.look||0),-state.down);
+    const activity=args[6];
+    // A dog within two metres gives a direction of zero while he is busy: only a real turn is a look.
+    const away=Math.abs(args[3]||0)>.04||(activity?.readerGlance||0)>.3;
+    const e=eyes(args[0],state.gaze,state.down,ctx?.look||0,activity,away,state.watch,state.scan),shut=Math.min(1,state.blink+.88*(ctx?.yawn||0));
+    life.value.set(t,shut+(1-shut)*e.lid,.001*Math.sin(2*t),.001*Math.cos(t));
+    glance.value.set(e.x,e.y);
     expression.value=Math.min(.95,portraitExpression(state.joy,ctx?.smile,state.strain)+.09);
     return state;
   };
