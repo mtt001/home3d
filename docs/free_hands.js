@@ -206,7 +206,7 @@ export function supportHand(gait,root,reach,i,k,seatMemo,armsT,armRest,seatTmp,e
   // The hanging trousers sit below the old padded thigh surface.
   if(onCloth){
     const high=Math.max(0,seatMemo-7);
-    reach.target.y-=((i?1.32:2.08)-.084*seatMemo-high*(i ? .125 : .105))*k*k;
+    reach.target.y-=((i?1.32:2.08)-.084*Math.max(0,seatMemo)-high*(i ? .125 : .105))*k*k;
   }
   reach.weight = k; reach.wrist = .5;
   if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);

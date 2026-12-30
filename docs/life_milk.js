@@ -123,7 +123,7 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head, pull) 
     // Lift the released cap clear of the neck, then hold it low and close.
     // The cap hand may sit anywhere round the cap: turn it in line with the
     // forearm, about the cap, without turning the cap itself.
-    const capTurn = wrap ? 0.3 : 0;
+    const capTurn = wrap ? -.28 + .58 * pulse(t, 4.1, 8.7, .59) : 0;
     offset.set(8, -3, 1.8).multiplyScalar(1.004).applyQuaternion(twist).applyAxisAngle(y, capTurn);
     v.set(
       3.4 - 11 * smooth(open),
@@ -132,6 +132,7 @@ export function makeMilk(T, { base, left, right, mesh, cup }, root, head, pull) 
     ).sub(offset);
     down = pulse(t, 4.95, 7.95, 0.95);
     const holding = reach * (1 - down);
+    hands[0][0] -= 1.5 * (1 - holding);
     for (const [i, n] of [v.x, -v.z, v.y].entries()) hands[0][i] += (n - hands[0][i]) * holding;
     capPalm = arms.sides.L.palm;
     frame.hands[0].copy(root.quaternion).multiply(tilt.clone().setFromAxisAngle(y, capTurn)).multiply(twist).multiply(leftGrip);

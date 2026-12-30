@@ -237,7 +237,7 @@ export function houseStation(id, items, nav, start) {
 /** Where a loose thing is: 0 lying about or home, 1 in his hands; `home` once it has been moved. */
 export function thingBeat(pose, k) {
   const { i, t } = stopAt(pose);
-  if (i === 2 * k) return { held: smooth((t - 1.2) / 0.9), home: false, hands: smooth(t / 1.1) };
+  if (i === 2 * k) return { held: smooth((t - 1.1) / 1.25), home: false, hands: smooth(t / 1.1) };
   if (i === 2 * k + 1) return { held: 1 - smooth((t - 0.7) / 1.1), home: true, hands: 1 - smooth((t - 2.1) / 0.8) };
   return { held: 0, home: i > 2 * k, hands: 0 };
 }

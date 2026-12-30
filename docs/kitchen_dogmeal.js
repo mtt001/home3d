@@ -244,6 +244,11 @@ export function createDogMeal(T,{base,left,right,root}){
       const d=inBase(pose,[i?B[0]:A[0],0,i?B[2]:A[2]]);
       const at=[d[0],-d[2]-HAND.back,d[1]-1];
       const goal=liftPath(at,i,plan.lift);
+      // After replacing the jar, pass the empty hand over the counter
+      // rather than across his stomach. Support the second dish nearer
+      // its centre until it clears the edge.
+      if(i)points[i][1]+=16*Math.max(1-ease((t-1.6)/1.2),ease((t-31.5)/2));
+      if(i)goal[1]+=HAND.back*(1-ease(plan.lift));
       points[i]=lerp(points[i],goal,plan.take);
       points[i][2]+=7*Math.sin(Math.PI*plan.take)*(1-plan.lift);
     }
@@ -284,7 +289,10 @@ export function createDogMeal(T,{base,left,right,root}){
       const from=pair[d].position.clone();
       if(plan.take>0){
         const to=goal.copy((d?right:left).position).sub(base.position);
-        to.z-=HAND.back;to.y+=HAND.under;
+        // The right palm starts under the side rim. Rotate the support
+        // back to the short end as the dish clears the grinder.
+        const side=d?HAND.back*.5*(1-ease(plan.lift)):0;
+        to.x-=side;to.z-=HAND.back-side;to.y+=HAND.under;
         const k=plan.lift>0?1:ease((plan.take-.9)/.1);
         pair[d].position.lerp(to,k*Math.min(1,plan.take));
         // A dish looks the same turned half round: take the short way to straight ahead.

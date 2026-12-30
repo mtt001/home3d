@@ -51,8 +51,8 @@ export function sipPose(T, root, head) {
     // Cradle the base from below, leaving the cheek and nose clear. His fingers
     // touch it: 4 cm lower the palm hovered open under the cup.
     offset.set(-10, -9 + 2 * pulse(beat, 2.12, 5.55, 0.4), 1.5).applyQuaternion(tilt);
-    hands[0][0] = -15;
-    hands[0][1] += 13;
+    hands[0][0] = -21;
+    hands[0][1] += 22;
     hands[0][2] -= 11;
     const support = [hand[0] + offset.x, hand[1] - offset.z, hand[2] + offset.y];
     for (let j = 0; j < 3; j++) hands[0][j] += (support[j] - hands[0][j]) * brace;

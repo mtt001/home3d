@@ -44,7 +44,11 @@ test('empty hands meet the actual hanging trousers at different seat heights',{s
     }
     return gap;
   }
-  for(const seatOffset of [0,1,5,7,10.5,13.5]){
+  // A prior seated activity leaves the planner allocated. Returning later
+  // with empty hands must still use the fitted lap, even on a flat chair.
+  const read=station('read',M.furniture,nav,nav.spawn());
+  a.update({...base,seated:true,life:{...read,id:'read',t:1,weight:1}});
+  for(const seatOffset of [-10,0,1,5,7,10.5,13.5]){
     a.hide();
     for(let i=0;i<120;i++)a.update(base);
     for(let i=0;i<=300;i++){
@@ -153,4 +157,38 @@ test('cap crown encloses the pressed scalp and leaves the side and back locks vi
     else if(Math.abs(p.getX(i))>.32)sides++;
   }
   assert.ok(roots>100&&sides>100&&back>100,[roots,sides,back].join(' '));
+});
+
+test('wake cancellation releases the corrected arm through the last fade frame',{skip},async t=>{
+  const {avatar:a,THREE:T,bone}=await loadFigure('real');
+  const elbow=bone('lowerarmr'),hand=bone('palmr');
+  const spot=station('wake',M.furniture,nav,nav.spawn());
+  for(const fps of [30,60])for(const stop of [.5,1,1.5])for(const replace of [false,true]){
+    const life=runtime(id=>id==='wake'?{...spot,path:[]}:{id,path:[{x:0,y:0}]});
+    const dt=1/fps,input={...base,x:spot.end.x,z:spot.end.y,yaw:spot.yaw,dt};
+    a.hide();
+    for(let f=0;f<30;f++)a.update(input);
+    assert.ok(life.ask('wake'));
+    let last,prior,start,ended=false,step=0,turn=0,exit=0;
+    for(let f=0;f<6*fps;f++){
+      if(start==null&&life.pose?.t>=stop){
+        start=f;
+        if(replace)assert.ok(life.ask('tv'));else life.cancel();
+      }
+      life.tick(dt,true,false);
+      const seat=life.sitting?.seat,s=life.stance;
+      a.update({...input,x:seat?.x??input.x+(s?.dx||0),z:seat?.y??input.z+(s?.dy||0),
+        life:life.pose,seated:!!seat,seatOffset:seat?.seatOffset,footing:s?.feet&&{...s.feet,z:s.feet.y}});
+      const p=elbow.getWorldPosition(new T.Vector3()),q=hand.getWorldQuaternion(new T.Quaternion());
+      if(start!=null){
+        const d=p.distanceTo(last);
+        step=Math.max(step,d);turn=Math.max(turn,q.angleTo(prior)*180/Math.PI);
+        if(life.pose?.id!=='wake'){ended=true;exit=Math.max(exit,d);}
+        if(f-start>fps*1.25)break;
+      }
+      last=p;prior=q;
+    }
+    t.diagnostic([fps,stop,replace,step,turn,exit].join(' '));
+    assert.ok(ended&&step<240/fps&&exit<150/fps&&turn<720/fps);
+  }
 });
