@@ -194,7 +194,7 @@ export function leanViolations(g, spec, pts, {radius = 11} = {}) {
  * Builds the window from its spec with the caller's `piece(len,h,t,mat,px,py,y,ang)` helper
  * (plan coordinates). Every part is a plain mesh so the wall-height slider can rescale it.
  */
-export function buildSlidingWindow(T, {o, spec, piece, ang, clearMat}) {
+export function buildSlidingWindow(T, {o, spec, piece, ang, clearMat, shadeFrost}) {
   const g = windowGeometry(o, spec);
   const frame = new T.MeshStandardMaterial({color: spec.frame, roughness: .38, metalness: .22});
   const handleMat = new T.MeshLambertMaterial({color: spec.handle});
@@ -217,6 +217,7 @@ export function buildSlidingWindow(T, {o, spec, piece, ang, clearMat}) {
   map.needsUpdate = true;
   const frost = new T.MeshLambertMaterial({color: spec.frost, map, emissive: '#424846',
     transparent: true, opacity: .975, depthWrite: false});
+  shadeFrost?.(frost);
   const clear = clearMat || new T.MeshLambertMaterial({color: '#d7e7ec', transparent: true, opacity: .12, depthWrite: false});
   const meshes = [];
   const bar = (len, h, t, mat, along, inset, y) => {

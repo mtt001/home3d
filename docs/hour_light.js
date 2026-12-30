@@ -40,6 +40,13 @@ export function twilightSky(elevation,clear,out){
   return amount;
 }
 
+export function etchedSky(h,out){
+  const night=ramp(-18,-8,h),warm=ramp(-8,4,h),day=ramp(4,12,h);
+  out[0]=mix(mix(mix(.035,.12,night),.72,warm),.85,day);
+  out[1]=mix(mix(mix(.05,.22,night),.43,warm),.88,day);
+  out[2]=mix(mix(mix(.075,.38,night),.25,warm),.9,day);
+}
+
 // sky: {elevation, azimuth, vector (x east, y up, z south), sky, wet}. curtain:
 // 1 open, 0 drawn. overcast: 0..1 from the real weather outside.
 export function hourState(sky,{curtain=1,overcast=0}={},out={colour:[1,1,1],living:[0,.7,-.7],kitchen:[-.7,.7,0]}){
@@ -198,6 +205,7 @@ export function createHourLight(T,M,cx,cy,windows){
   lamps.forEach(([,[x,y],h],i)=>spots[i].value.set(x,M.wallHeight*h,y,0));
   // Window panes: the light the glass itself gives to the picture.
   const pane={value:new T.Vector3()},paneShare={value:1},paneTwilight={value:0};
+  const frost={value:new T.Vector3()},frostDay={value:1},frostRGB=[0,0,0];
   const skyRGB=[0,0,0];
   const state={colour:[1,1,1],living:[0,.7,-.7],kitchen:[-.7,.7,0],dusk:0};
   const changing=[u.hourTwilight,u.hourSoft,u.hourDiffuse,u.hourSun,u.hourColour,u.hourSky,
@@ -259,6 +267,11 @@ export function createHourLight(T,M,cx,cy,windows){
     const r=state.colour[0],g=state.colour[1],b=state.colour[2],day=Math.max(glow,.3*state.cast)*(.4+.6*state.cast),night=state.night;
     const blue=night*state.dusk;   // the blue hour still shows in the glass
     const k=state.twilight;
+    etchedSky(sky.elevation,frostRGB);
+    const weather=mix(.7,1,state.clear);
+    frost.value.set(mix(frost.value.x??0,frostRGB[0]*weather,ease),
+      mix(frost.value.y??0,frostRGB[1]*weather,ease),mix(frost.value.z??0,frostRGB[2]*weather,ease));
+    frostDay.value=mix(frostDay.value,ramp(-12,10,sky.elevation),ease);
     paneTwilight.value=mix(paneTwilight.value,k,ease);
     pane.value.set(mix(pane.value.x??0,mix(.5*r*day+.035*night+.10*blue,skyRGB[0],k),ease),
       mix(pane.value.y??0,mix(.74*g*day+.11*night+.14*blue,skyRGB[1],k),ease),
@@ -281,6 +294,8 @@ export function createHourLight(T,M,cx,cy,windows){
       '#include <project_vertex>\nprobeWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
     shader.fragmentShader='varying vec3 probeWorld;uniform vec2 probeOrigin;\n'+shader.fragmentShader;
     attach(shader,true);
+    shader.fragmentShader=shader.fragmentShader.replace('outgoingLight=mix(before,outgoingLight,hourOn);',
+      'outgoingLight=mix(before,outgoingLight,hourOn*max(hourNight,hourTwilight));');
   }
-  return {attach,attachMat,update,share,grade,key,pane,paneShare,paneTwilight,uniforms:u,dispose(){globalThis.removeEventListener?.('home3d:solar',hear);}};
+  return {attach,attachMat,update,share,grade,key,pane,paneShare,paneTwilight,frost,frostDay,uniforms:u,dispose(){globalThis.removeEventListener?.('home3d:solar',hear);}};
 }

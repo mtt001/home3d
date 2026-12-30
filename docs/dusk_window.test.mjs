@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as hours from './hour_light.js';
-const {hourState,skyOf,createHourLight,twilightSky}=hours;
+const {hourState,skyOf,createHourLight,twilightSky,etchedSky}=hours;
 import * as toon from './toon.js';
 const {eveningPalette}=toon;
 import {apertures} from './solar_math.js';
@@ -14,6 +14,20 @@ class V {
 }
 const make=()=>createHourLight({Vector2:V,Vector3:V,Vector4:V},M,472,341,apertures(M));
 const rgb=v=>[v.x,v.y,v.z];
+test('etched glass darkens steadily from day to night',()=>{
+  const c=[],luma=()=>.2126*c[0]+.7152*c[1]+.0722*c[2];
+  let last=Infinity,night,day;
+  for(let h=42;h>=-18;h-=.1){
+    etchedSky(h,c);
+    const v=luma();
+    assert.ok(v<=last+1e-8,'height '+h);
+    if(h===42)day=v;
+    last=night=v;
+  }
+  assert.ok(night<day*.25);
+  etchedSky(4,c);assert.ok(c[0]>c[2]);
+  etchedSky(-8,c);assert.ok(c[2]>c[0]);
+});
 const sky=h=>({elevation:h,azimuth:242,vector:[.88*Math.cos(h*Math.PI/180),Math.sin(h*Math.PI/180),.47*Math.cos(h*Math.PI/180)]});
 
 test('twilight goes from warm to blue without a colour discontinuity',()=>{
@@ -54,7 +68,7 @@ test('mats use the same floor pool calculation and coordinates',()=>{
   l.attachMat(mat);l.attach(floor,true);
   assert.equal(mat.uniforms.hourLampA,floor.uniforms.hourLampA);
   assert.match(mat.vertexShader,/probeWorld=\(modelMatrix/);
-  assert.equal(mat.fragmentShader.slice(mat.fragmentShader.indexOf('if(hourOn>')),floor.fragmentShader.slice(floor.fragmentShader.indexOf('if(hourOn>')));
+  assert.equal(mat.fragmentShader.slice(mat.fragmentShader.indexOf('if(hourOn>')),floor.fragmentShader.slice(floor.fragmentShader.indexOf('if(hourOn>')).replace('outgoingLight=mix(before,outgoingLight,hourOn);','outgoingLight=mix(before,outgoingLight,hourOn*max(hourNight,hourTwilight));'));
   l.dispose();
 });
 
