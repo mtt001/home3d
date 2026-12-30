@@ -30,7 +30,7 @@ for(const fps of [30,60])test(`no cut to the seat while he walks by under the ne
   for(let i=0;i<3*fps;i++){now.urgent=true;view.tick(1/fps,now,{allowed:true,moving:false});}
   assert.ok(!view.on,JSON.stringify(view.shot));
 });
-for(const fps of [30,60])test(`a dog that leaves the seated picture is not left out for 7 s at ${fps} fps`,()=>{
+for(const fps of [30,60])test(`a dog that leaves the seated picture is sought after 3 s at ${fps} fps`,()=>{
   const view=createFamilyView({clear:()=>1,inside:()=>true,boxes:()=>[chair]});
   const lap={x:0,z:0,fx:0,fz:1}, dog={x:60,y:29,z:30};
   const now={head:{x:0,y:118,z:-8},fx:0,fz:1,dogs:[dog],tan:.74,aspect:4/3,
@@ -39,7 +39,9 @@ for(const fps of [30,60])test(`a dog that leaves the seated picture is not left 
   run(4);assert.ok(view.on);
   const before={...view.shot.eye};
   // Off to one side, out of this picture.
-  dog.x=-200;dog.z=0;
-  run(3.5);   // some 6.4 s after the cut: before the 7 s of a view at rest
+  dog.x=300;dog.z=200;
+  run(2.5);
+  assert.deepEqual({...view.shot.eye},before,'not at once: it may only be passing');
+  run(4);
   assert.ok(Math.hypot(view.shot.eye.x-before.x,view.shot.eye.y-before.y,view.shot.eye.z-before.z)>30,JSON.stringify([before,view.shot.eye]));
 });

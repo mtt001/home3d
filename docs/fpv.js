@@ -469,7 +469,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   const chest=new THREE.Vector3(), toyEye=new THREE.Vector3();
   const followDoors=M.openings.filter(o=>o.type==='door'),followFace=new THREE.Vector3();
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
-  const viewHandoff=createViewHandoff(), headKeeper=createHeadKeeper(), tiltAim=new THREE.Vector3(), crown=new THREE.Vector3();
+  const hv=createViewHandoff(), keeper=createHeadKeeper(), tiltAim=new THREE.Vector3(), crown=new THREE.Vector3();
   // Life mode has its own camera operator (life_camera.js); these are reused every frame.
   // It is fetched after the first picture; until then, or if that fails, the other cameras film.
   let lifeCam=null, operator=null, askedLifeCam=false, filmReach=null;
@@ -516,7 +516,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   const HANDS_AT_WORK=['laundry','takein','bed'];   // a look at a dog would hide the chore
   const AT_REST=['tv','pad','read','music','coffee'];   // he sits: the dogs belong in the picture
   const OWN_SHOTS=['feed','sleep','wake','cook','wash','fridge','balcony','eat','laundry','takein','bed'];   // composed already: round the dogs, or past a door, hood or rail
-  const familyPoint={x:0,y:0}, familyDogs=[{x:0,y:0,z:0},{x:0,y:0,z:0}], shownAim=new THREE.Vector3(), familySeat={x:0,z:0,fx:0,fz:1};
+  const familyPoint={x:0,y:0}, familyDogs=[{x:0,y:0,z:0},{x:0,y:0,z:0}], shownAim=new THREE.Vector3(), fSeat={x:0,z:0,fx:0,fz:1};
   const familyNow={head:new THREE.Vector3(),fx:0,fz:1,dogs:[],tan:1,aspect:1,
     lens:camera.position,lensAim:shownAim,base:lensEye,baseAim:lensAim};
   const family=createFamilyView({
@@ -524,7 +524,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
     boxes:()=>lensGuard.boxes(),ownerBlocks:(e,p,h)=>lifeCam?.ownerBlocks(e,p,h)??false
   });
-  let seatFor=null, seatPut=null;
+  let halted=null, putAt=null;
   let calling=false, stroking=null, familyScene='', sinceLeap=9;   // s since any camera last jumped
   const choiceView=createChoiceView({
     clear(x,z,dx,dz){familyPoint.x=x+cx;familyPoint.y=z+cy;return OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1;},
@@ -1648,15 +1648,14 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         !guide.isGuiding&&journey.phase==='idle'&&!cardboard?.isActive()&&!events.isCrouched()&&
         !OWN_SHOTS.includes(life.pose?.id)&&faceOwner();
       // The last few steps to his seat already belong to the picture of him sitting there with the dogs.
-      // `bound` is where he stops before he steps back onto the seat, some 60 cm short of it.
-      const seatStop=AT_REST.includes(life.scene)?life.bound:null;
-      if(seatStop!==seatFor){seatFor=seatStop;const item=seatStop&&furniture.find(i=>i.id==='客廳-2');seatPut=item?seatPose(item,0,0,seatStop):null;}
-      const seatAt=seatStop&&(seatPut??seatStop);
+      const halt=AT_REST.includes(life.scene)?life.bound:null;
+      if(halt!==halted){const item=furniture.find(i=>i.id==='客廳-2');halted=halt;putAt=halt&&item&&seatPose(item,0,0,halt);}
+      const seatAt=halt&&(putAt||halt);
       const seatWay=seatAt?Math.hypot(seatAt.x-cx-avatarPosition.x,seatAt.y-cy-avatarPosition.z):Infinity;
       const nearSeat=seatWay<450&&roomAt(seatAt.x,seatAt.y).replace('餐廳','客廳')===roomAt(point.x,point.y).replace('餐廳','客廳');
-      familyNow.seat=nearSeat&&seatWay>25?familySeat:null;
-      familyNow.lap=nearSeat?familySeat:null;
-      if(nearSeat){familySeat.x=seatAt.x-cx;familySeat.z=seatAt.y-cy;familySeat.fx=Math.sin(life.boundYaw);familySeat.fz=-Math.cos(life.boundYaw);}
+      familyNow.seat=nearSeat&&seatWay>25?fSeat:null;
+      familyNow.lap=nearSeat?fSeat:null;
+      if(nearSeat){fSeat.x=seatAt.x-cx;fSeat.z=seatAt.y-cy;fSeat.fx=Math.sin(life.boundYaw);fSeat.fz=-Math.cos(life.boundYaw);}
       familyNow.low=!!stroking;
       // A hand laid on a running shared view turns round it; it does not call up the next camera below.
       // A scene that brings its own view (the bath, the welcome) keeps it.
@@ -1826,12 +1825,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         !exState.active&&!seated&&(filming||walking||!!route.length||!life.pose);
       if(!onHim||!familySubjects?.crown(crown))crown.copy(lensEye);
       const hand=steering||hold;
-      if(hand)headKeeper.reset();
-      headKeeper.keep(Math.min(.1,Math.max(0,dt)),lensEye,tiltAim,crown,Math.tan(camera.fov*Math.PI/360)/camera.zoom,
+      if(hand)keeper.reset();
+      keeper.keep(Math.min(.1,Math.max(0,dt)),lensEye,tiltAim,crown,Math.tan(camera.fov*Math.PI/360)/camera.zoom,
         camera.aspect,sinceLeap===0);
-      // A new shot, a workout or an outing owes nothing to the correction of the one before.
-      if(!hand&&sinceLeap===0||exState.active||journey.phase!=='idle'||cardboard?.isActive())viewHandoff.reset();
-      viewHandoff.apply(dt,lensEye,lensAim,tiltAim,hand);
+      if(!hand&&sinceLeap===0||exState.active||journey.phase!=='idle'||cardboard?.isActive())hv.reset();
+      hv.apply(dt,lensEye,lensAim,tiltAim,hand);
       camera.lookAt(tiltAim);
       shownAim.copy(lensAim);
       if(shot)dogAim.set(shot.dog.x-cx,26+(shot.dog.elevation||0),shot.dog.y-cy);
@@ -1873,7 +1871,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       resetFetchCamera(); // First person owns the lens. A later fetch starts a new take.
       glide.reset();operator?.reset();family.reset();
       if(hung){hung=false;syncOccluders(true);}
-      choiceView.reset();hint.hide();leaps.reset();headKeeper.reset();viewHandoff.reset();thirdShown=false;
+      choiceView.reset();hint.hide();leaps.reset();keeper.reset();hv.reset();thirdShown=false;
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
       const pose=selectedDog || (events.dogViewEnabled() && dogs[0]);
       const view=dogCamera(pose,cx,cy);

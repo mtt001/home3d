@@ -39,10 +39,10 @@ export function petHeadroom(shot,owner,dog){
 const TOP=.84, SIDE=.9;            // how far out the crown may stand (1: the edge)
 const RAISE=.9, PANNING=1.4, BACK=.35;   // rad/s the aim may tilt up, turn aside, and go back
 export function createHeadKeeper(){
-  let tilt=0,pan=0,last=null,filtered=null;
+  let tilt=0,pan=0,last=null,eased=null;
   const toward=(now,want,fast,step)=>now+Math.max(-fast*step,Math.min(fast*step,want-now));
   return {
-    reset(){tilt=pan=0;last=filtered=null;},
+    reset(){tilt=pan=0;last=eased=null;},
     /**
      * `aim` is changed in place. `crown`: the top of his head; `tan`: tan of half the vertical view;
      * `cut`: a new spot, so there is nothing to turn smoothly from.
@@ -70,10 +70,8 @@ export function createHeadKeeper(){
           if(ahead>10)up=Math.max(0,Math.atan2(crown.y-eye.y,ahead)-Math.atan(TOP*tan)-Math.atan2(y,flat));
         }
       }
-      // Follow the framing requirement over time, ignoring the small vertical
-      // oscillation of the head at close range.
-      filtered=cut||filtered===null||up===0?up:filtered+(up-filtered)*ease(2.5,step);
-      tilt=cut?up:toward(tilt,filtered,filtered>tilt?RAISE:BACK,step);
+      eased=cut||eased===null||up===0?up:eased+(up-eased)*ease(2.5,step);
+      tilt=cut?up:toward(tilt,eased,eased>tilt?RAISE:BACK,step);
       const out=Math.abs(aside)>Math.abs(pan);
       pan=cut?aside:out?toward(pan,aside,1,Math.max(0,PANNING*step-turned)):toward(pan,aside,lost?PANNING:BACK,step);
       if(flat>1&&(tilt||pan)){
@@ -143,29 +141,24 @@ export function createGlide(){
   };
 }
 
-// Carry the last displayed correction through a hand takeover. The user's
-// orbit changes the underlying view immediately; only the correction eases
-// away after release.
 export function createViewHandoff(){
-  let yaw=0,pitch=0,lastYaw=0,lastPitch=0,held=false,known=false;
-  const angles=(e,a)=>Math.atan2(a.x-e.x,a.z-e.z);
-  const elevation=(e,a)=>Math.atan2(a.y-e.y,Math.hypot(a.x-e.x,a.z-e.z));
-  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
-  return {
-    reset(){yaw=pitch=lastYaw=lastPitch=0;held=known=false;},
-    apply(dt,eye,base,draw,manual){
-      if(manual&&!held&&known){yaw=lastYaw;pitch=lastPitch;}
-      held=manual;
-      if(!manual){const k=Math.exp(-2.5*Math.max(0,dt));yaw*=k;pitch*=k;}
-      if(manual||Math.abs(yaw)+Math.abs(pitch)>1e-6){
-        const x=draw.x-eye.x,y=draw.y-eye.y,z=draw.z-eye.z;
-        const length=Math.hypot(x,y,z),a=angles(eye,draw)+yaw,b=elevation(eye,draw)+pitch;
-        draw.x=eye.x+length*Math.cos(b)*Math.sin(a);
-        draw.y=eye.y+length*Math.sin(b);
-        draw.z=eye.z+length*Math.cos(b)*Math.cos(a);
-      }
-      lastYaw=wrap(angles(eye,draw)-angles(eye,base));
-      lastPitch=elevation(eye,draw)-elevation(eye,base);known=true;
-    }
-  };
+ let yaw=0,pitch=0,ly=0,lp=0,held=false,known=false;
+ const turn=(e,a)=>Math.atan2(a.x-e.x,a.z-e.z), rise=(e,a)=>Math.atan2(a.y-e.y,Math.hypot(a.x-e.x,a.z-e.z));
+ return {
+  reset(){yaw=pitch=ly=lp=0;held=known=false;},
+  apply(dt,eye,base,draw,manual){
+   if(manual&&!held&&known){yaw=ly;pitch=lp;}
+   held=manual;
+   if(!manual){const k=Math.exp(-2.5*Math.max(0,dt));yaw*=k;pitch*=k;}
+   if(manual||Math.abs(yaw)+Math.abs(pitch)>1e-6){
+    const length=Math.hypot(draw.x-eye.x,draw.y-eye.y,draw.z-eye.z),a=turn(eye,draw)+yaw,b=rise(eye,draw)+pitch;
+    draw.x=eye.x+length*Math.cos(b)*Math.sin(a);
+    draw.y=eye.y+length*Math.sin(b);
+    draw.z=eye.z+length*Math.cos(b)*Math.cos(a);
+   }
+   const d=turn(eye,draw)-turn(eye,base);
+   ly=Math.atan2(Math.sin(d),Math.cos(d));
+   lp=rise(eye,draw)-rise(eye,base);known=true;
+  }
+ };
 }

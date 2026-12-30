@@ -23,7 +23,7 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
   const ray=new T.Raycaster(), target=new T.Vector3(), near=new T.Vector3(), hits=[];
   ray.camera=camera;
   const blocked=new Map();
-  let cooldown=0, haze=false, clearTime=0;
+  let cooldown=0, haze=false, gap=0;
   // A held film shot decides once what to look through, so nothing flickers as he sways.
   let latch=null, last=null;
   const spot=new T.Vector3();
@@ -34,7 +34,7 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
   }
   function restore() {
     for (const pair of faded) release(...pair);
-    blocked.clear(); cooldown=0; latch=null; haze=false; clearTime=0;
+    blocked.clear(); cooldown=0; latch=null; haze=false; gap=0;
   }
   function trace(meshes,origin,end,visit) {
     ray.far=origin.distanceTo(end)-1;
@@ -124,10 +124,8 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
     // taken away instead. The lens does not move for it.
     let walls=0;
     for (const mesh of blocked.keys()) if (mesh.userData.h!==undefined) walls++;
-    // A grazing edge may alternate between two and three walls. Keep the
-    // reduced opacity until the lower count has remained clear for 1.5 s.
-    if(walls>=HAZE){haze=true;clearTime=0;}
-    else if(haze){clearTime+=instant?1.5:Math.max(0,dt);if(clearTime>=1.5){haze=false;clearTime=0;}}
+    if(walls>=HAZE){haze=true;gap=0;}
+    else if(haze){gap+=instant?1.5:Math.max(0,dt);if(gap>=1.5){haze=false;gap=0;}}
     if (haze) for (const [mesh,limit] of blocked) if (mesh.userData.h!==undefined&&limit>CLEAR) blocked.set(mesh,CLEAR);
     for (const [mesh,entry] of faded) if (mesh.material!==entry.temp||usedSurface(mesh,using)) release(mesh,entry);
     for (const [mesh,limit] of blocked) {
