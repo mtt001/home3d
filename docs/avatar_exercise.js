@@ -1011,7 +1011,7 @@ function returnClock(sample) {
 
 function lowerArms(floor,from,move,ready,seconds){
   const clock=from.armArc, route=returnClock((out,k)=>{stand(out);tricepsArc(out,clock*k,0);}),
-    duration=move?Math.min(1.85,route.duration):Math.max(1.55,route.duration);
+    duration=move?Math.min(1.85,route.duration):Math.max(1.55,route.duration*1.06);
   const simulated=standPose();
   tricepsArc(simulated,clock,0);
   const residual=from.hands.map((h,i)=>h.u-simulated.hands[i].u);
@@ -1045,7 +1045,7 @@ function releaseStretch(cursor, floor, from, move, ready, seconds) {
   const {source, side, edge} = cursor;
   const start = side * source.seconds / 2;
   const route=returnClock((out,k)=>movePose(out,source,start+edge*k));
-  const duration=Math.min(move?(source.id==='rest'?1.35:1.85):2.05,Math.max(source.id==='rest'?1.35:1.4,route.duration));
+  const duration=source.id==='rest'?1.35:Math.min(move?1.85:2.05,Math.max(1.4,route.duration));
   const sample = movePose(makePose(), source, start + edge);
   const breath = from.hands.map((h,i)=>h.u-sample.hands[i].u);
   const centre = standPose();
