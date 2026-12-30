@@ -222,7 +222,7 @@ export function createDogPlay(){
       if(dist(player,kneltAt)>2){stop();return;}
     }
     age+=dt;
-    if(age>(mode==='fetch'&&phase==='come'?30:14)){stop();return;}
+    if(age>(mode==='fetch'&&(phase==='come'||phase==='throw')?30:14)){stop();return;}
     const p=dog(),other=pack[1],arrived=age>.08&&p.playArrived;
     switch(phase){
       case 'supper':
@@ -299,6 +299,10 @@ export function createDogPlay(){
         if(arrived){hold(p,landing,'eat');set('pick');}
         break;
       case 'throw':
+        if(mode==='fetch'&&!arrived&&age>4&&p.speed<1&&!carryRetried){
+          carryRetried=true;
+          if(!brain.playMove(p.id,goal,145,{polite:true,waitForLane:true})){stop();break;}
+        }
         if(age>.95&&arrived){hold(p,landing,'eat');set('pick');}
         break;
       case 'pick':
@@ -319,7 +323,7 @@ export function createDogPlay(){
         if(invited&&mode==='fetch'&&throws===1&&age>1.25){set('lift');break;}
         if(age>GIVE_TIME){
           if(mode==='invite'){mode='fetch';hold(p,owner,'stand');beginTease();}
-          else{hold(p,owner,'sit');set('pet');knelt=mode!=='fetch';}
+          else{hold(p,owner,'sit');set('pet');knelt=mode!=='fetch'||brain.petClear?.(owner,p)!==false;}
         }
         break;
       case 'lift':
@@ -379,7 +383,11 @@ export function createDogPlay(){
     const ok=inside(owner)&&plan();
     [brain,owner,mode]=was;return ok;
   }
-  return {canFetch,start,tick,stop,pose,ball,warmSound,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get squeeze(){return phase==='tease'?squeezeAt(planTease,age):0;},get mode(){return mode;},get knelt(){return knelt&&phase==='pet';},get lead(){return dog()?.id;},get participants(){return pack;},get fetchSpots(){return fetchSpots;},get petting(){return mode==='pet'&&(phase==='come'||phase==='pet');},get pairMeal(){return mode==='meal'&&pack.length>1;},
+  function flightGaze(out,cx,cy,way,t){
+    const h=t<.62?38*(1-t/.62)+19*Math.sin(Math.PI*t/.62):t<.87?10*Math.sin(Math.PI*(t-.62)/.25):3*Math.sin(Math.PI*(t-.87)/.13);
+    out.set(from.x+(landing.x-from.x)*way-cx,BALL_RADIUS+h,from.y+(landing.y-from.y)*way-cy);
+  }
+  return {flightGaze,canFetch,start,tick,stop,pose,ball,warmSound,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get squeeze(){return phase==='tease'?squeezeAt(planTease,age):0;},get mode(){return mode;},get knelt(){return knelt&&phase==='pet';},get lead(){return dog()?.id;},get participants(){return pack;},get fetchSpots(){return fetchSpots;},get petting(){return mode==='pet'&&(phase==='come'||phase==='pet');},get pairMeal(){return mode==='meal'&&pack.length>1;},
     get automatic(){return auto;},set automatic(on){auto=on;idle=0;}};
 }
 
@@ -677,11 +685,18 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       if(!petting&&from&&(pet||give||phase==='carry'&&game.mode!=='search'&&dist(from,dog)<TURN_NEAR))
         gesture={...gesture??{phase,age,bend:0,weight:0},face:faceDog(from,dog)};
     }
-    if(game.mode==='fetch'&&dog&&['tease','ready','throw','pick','carry','give','pet'].includes(phase)){
-      const ball=phase==='throw'?game.ball():null;
-      const at=ball||(['pick','carry','give'].includes(phase)?dog:game.landing);
-      if(at){
-        fetchGaze.set(at.x-cx,ball?ball.height:phase==='tease'||phase==='ready'?BALL_RADIUS+80:45,at.y-cy);
+    if(game.mode==='fetch'&&dog&&(phase==='tease'||phase==='ready'||phase==='throw'||phase==='pick'||phase==='carry'||phase==='give'||phase==='pet')){
+      let at=dog,height=45;
+      if(phase==='tease'&&fpv.playHand){
+        fpv.playHand.getWorldPosition(fetchGaze);at=null;
+      }else if(phase==='ready'||phase==='tease'){at=game.landing;height=BALL_RADIUS+80;}
+      else if(phase==='throw'){
+        const t=Math.min(1,age/.94),roll=Math.max(0,(t-.62)/.38);
+        const way=t<.62?.88*t/.62:.88+.12*(1-(1-roll)**2);
+        game.flightGaze(fetchGaze,cx,cy,way,t);
+      }
+      if(at||phase==='throw'||phase==='tease'){
+        if(at)fetchGaze.set(at.x-cx,height,at.y-cy);
         gesture??={phase,age,bend:0,weight:0};
         gesture.gazeTarget=fetchGaze;
       }

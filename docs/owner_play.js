@@ -416,8 +416,8 @@ export function createPlayPose(T,root,parts,legs=null){
     const k=squeezeTurn(play);
     if(k>0){
       let bearing=0;
-      if(play.target){
-        ta.copy(play.target).sub(root.getWorldPosition(tb));ta.y=0;
+      if(play.gazeTarget||play.target){
+        ta.copy(play.gazeTarget||play.target).sub(root.getWorldPosition(tb));ta.y=0;
         bearing=Math.atan2(ta.dot(right),ta.dot(forward));
       }
       const limit=Math.PI*25/180;
