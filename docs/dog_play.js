@@ -556,7 +556,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const ramp=t=>ease(Math.min(1,Math.max(0,t)));
   const shoulder=new T.Vector3();
   const stroke=createPetStroke(T),petAt=new T.Vector3(),petUp=new T.Vector3();
-  const taken=new T.Vector3(),fetchGaze=new T.Vector3();
+  const taken=new T.Vector3(),fetchGaze=new T.Vector3(),fetchWatch={phase:'',age:0,gazeTarget:fetchGaze};
   const released=createPetRelease();
   let ballView=null,loadingBallView=null;
   function loadBallView(){
@@ -690,6 +690,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       if(!petting&&from&&(pet||give||phase==='carry'&&game.mode!=='search'&&dist(from,dog)<TURN_NEAR))
         gesture={...gesture??{phase,age,bend:0,weight:0},face:faceDog(from,dog)};
     }
+    fetchFrame.watch=null;
     if(game.mode==='fetch'&&dog&&(phase==='tease'||phase==='ready'||phase==='throw'||phase==='pick'||phase==='carry'||phase==='give'||phase==='pet')){
       let at=dog,height=45;
       if(phase==='tease'&&game.teaseProgress<.6&&fpv.playHand){
@@ -703,8 +704,10 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       }
       if(at||phase==='throw'||phase==='tease'){
         if(at)fetchGaze.set(at.x-cx,height,at.y-cy);
-        gesture??={phase,age,bend:0,weight:0};
-        gesture.gazeTarget=fetchGaze;
+        if(gesture)gesture.gazeTarget=fetchGaze;
+        else{   // his body has nothing to do: only his eyes follow, the arms hang as they always do
+          fetchWatch.phase=phase;fetchWatch.age=age;fetchFrame.watch=fetchWatch;
+        }
       }
     }
     if(phase!=='pet'||!dog)stroked='';
