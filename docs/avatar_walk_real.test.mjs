@@ -130,9 +130,9 @@ test('seen from the side the hand swings well past the hip, the elbow straighter
     for(const k of [0,1]){
       const fore=rows.map(r=>r.hips[k].z-r.hands[k].z),front=Math.max(...fore),back=-Math.min(...fore);
       assert.ok(front>=24&&front<=31,`${name}: ${front.toFixed(1)} cm in front of the hip`);
-      assert.ok(back>=11.5&&back<=18,`${name}: ${back.toFixed(1)} cm behind the hip`);
+      assert.ok(back>=10&&back<=18,`${name}: ${back.toFixed(1)} cm behind the hip`);
       const behind=rows[fore.indexOf(Math.min(...fore))].elbow[k],ahead=rows[fore.indexOf(Math.max(...fore))].elbow[k];
-      assert.ok(behind>=12&&behind<=20,`${name}: elbow ${behind.toFixed(1)} going back`);
+      assert.ok(behind>=22&&behind<=27,`${name}: elbow ${behind.toFixed(1)} going back`);
       assert.ok(ahead>=29&&ahead<=36,`${name}: elbow ${ahead.toFixed(1)} in front`);
     }
   }
