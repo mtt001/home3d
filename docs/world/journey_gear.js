@@ -19,9 +19,10 @@ function even(x,r=.25){
 // little otherwise to take it off, so that way has its own table.
 const CARRY_ON=[0,.213,.325,.406,.481,.56,.652,.746,.815,.857,.89,.918,.943,.961,.978,.992,1];
 const CARRY_OFF=[0,.128,.217,.291,.361,.431,.505,.587,.68,.771,.856,.931,.96,.976,.987,.995,1];
-// Where the thumb and fingers meet the strap going on and coming off, from pinch.R in palm space, and how far
+// How the hand holds the strap going on and coming off: the point in palm space that meets it (within 3 cm of
+// the fingertip), the turns of the hand about its own axes (degrees) and how far the thumb closes. And how far
 // the hand swings out on its way to and from the hook: up, towards him and to his right (cm).
-const PINCH_ON={x:-.024,y:-.04,z:.019},PINCH_OFF={x:-.07,y:.02,z:-.01};
+const GRIP_ON={at:[-.044,.231,.042],turn:[0,-86,0],close:2.4},GRIP_OFF={at:[.006,.293,.059],turn:[25.5,-44,72],close:2.04};
 const PATH_ON=[-29.09,25.13,3.21],PATH_OFF=[-3.81,18.31,-6.5];
 // The share of a pack act before the pack leaves and after it arrives; taking it
 // off he hangs it a little sooner, so that his hand is down before he walks on.
@@ -52,7 +53,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
   const items={},v=V(),center=V(),local=V(),rootQ=Q(),invQ=Q(),box=new T.Box3();
   const control1=V(),control2=V(),right=V(),back=V();
   const fingers=V(),face=V(),bx=V(),bz=V(),basis=new T.Matrix4(),handQ=Q(),neutralQ=Q(),neutral=V();
-  const roll=Q(),fingerAxis=V(0,1,0);
+  const roll=Q(),fingerAxis=V(0,1,0),sideAxis=V(1,0,0),palmAxis=V(0,0,1);
   const pivot=V(),spin=Q(),rootInv=Q(),tilt=Q(),axisZ=V(0,0,1);
   // Where finger and thumb close on a thing, in palm space (the sculpted fingertip
   // lies at 0.28): towards the thumb, which is on the other side of each hand.
@@ -400,13 +401,13 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       // Roll about the finger line while retaining the same contact point.
       // The point that closes on the strap is not the same going on and off.
       if(name==='pack'){
-        const putting=act==='packOn'||preparing&&next==='packOn',k=smooth((u-.72)/.28);
-        roll.setFromAxisAngle(fingerAxis,putting?-4*Math.PI/9*k:0);
-        handQ.multiply(roll);
-        packPinch.copy(pinch.R).addScaledVector(putting?PINCH_ON:PINCH_OFF,k);
+        const grip=act==='packOn'||preparing&&next==='packOn'?GRIP_ON:GRIP_OFF,k=smooth((u-.72)/.28),[tx,ty,tz]=grip.turn;
+        for(const [axis,degrees] of [[sideAxis,tx],[palmAxis,tz],[fingerAxis,ty]])
+          handQ.multiply(roll.setFromAxisAngle(axis,degrees*Math.PI/180*k));
+        packPinch.fromArray(grip.at).sub(pinch.R).multiplyScalar(k).add(pinch.R);
       }
       // Close the thumb as far as it takes to meet the strap or the brim.
-      const closing=name==='pack'?1.8:1.25;
+      const closing=name==='pack'?(act==='packOff'?GRIP_OFF:GRIP_ON).close:1.25;
       const release=act==='packOff'?1-smooth(u/.2):0;
       const hookSide=name==='pack'?1-smooth(u/.43):0,off=act==='packOff';
       const side=name==='pack'?.3+1.2*release-1.3*(off?Math.sin(Math.PI*u):0)+(off?-.144:3.04)*hookSide:-.3;
