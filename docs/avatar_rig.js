@@ -3337,7 +3337,9 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     const leashFollow=(leashWalk||leashSettling)&&!life&&!play&&!exercise&&!seated&&!crouched&&!greet&&!holdingProp;
     if(!leashFollow)armSettling=!!playPose?.arms?.finishMotion(smoothDt,
       wasVisible&&displacement<=90&&playback===1&&handover&&!holdingProp,
-      freePoseBlend<1&&freePose||freePoseHold>0);
+      freePoseBlend<1&&freePose||freePoseHold>0,
+      // Beside a walking body: against the room his own pace used up the limit, and the hands never caught up.
+      walking&&strideGate>0);
     freePoseHold=Math.max(0,freePoseHold-smoothDt);
     const exchange=scene.userData?.leashExchange;
     if(exchange){
