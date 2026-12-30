@@ -58,7 +58,8 @@ test('failed eater searches are limited to twice a second',()=>{
 test('a guide route clears the previous owner wait',()=>{
   const block=source.slice(source.indexOf('  function setGuideRoute('),source.indexOf('  function setGuideProgress('));
   const a={item:{id:'dog'},ownerStopSince:2,mealWaitAt:{},ownerSqueezeUntil:5};
-  const run=Function('agents','return ('+block.trim()+')')([a]);
+  const fresh=source.match(/  function freshWay\(a\)\{.*\}\n/)[0];
+  const run=Function('agents',fresh+'return ('+block.trim()+')')([a]);
   run('dog',null);
   assert.equal(a.ownerStopSince,null);assert.equal(a.mealWaitAt,null);
   assert.equal(a.ownerSqueezeUntil,null);
@@ -73,4 +74,11 @@ test('an eater against the owner is moved out',()=>{
   run([a],()=>0,{x:0,y:0},{yaw:0},()=>({x:80,y:0}),
     (p,q)=>(p.x-q.x)**2+(p.y-q.y)**2,()=>{moved++;return true;});
   assert.equal(moved,1);assert.equal(a.nextAction,'wander');
+});
+test('a new command, a guide target and a rebuild all forget the old wait',()=>{
+  assert.match(source,/function playCommand\(id\)\{[\s\S]{0,260}freshWay\(a\)/);
+  assert.match(source,/function setGuideTarget\([\s\S]{0,160}freshWay\(a\)/);
+  const a={ownerStopSince:1,mealWaitAt:{},ownerSqueezeUntil:9,failedOwnerWaits:1};
+  Function('a',source.match(/  function freshWay\(a\)\{.*\}\n/)[0]+'freshWay(a)')(a);
+  assert.deepEqual(a,{ownerStopSince:null,mealWaitAt:null,ownerSqueezeUntil:null,failedOwnerWaits:0});
 });

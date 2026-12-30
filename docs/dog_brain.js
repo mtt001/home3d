@@ -284,7 +284,8 @@ export function makeDogBrain(model, items, options={}) {
       Math.hypot(room.owner.x-stoodX,room.owner.y-stoodY)>=4||a.play||a.guideRoute)return false;
     const p=a.item,o=room.owner,dx=next.x-p.x,dy=next.y-p.y,d=Math.hypot(dx,dy);
     if(a.ownerSqueezeUntil>a.clock){a.speed=Math.min(a.speed,18);return false;}
-    if(a.state==='chase')return false;
+    // Thunder: she is on her way to him, he is not in her way.
+    if(a.state==='chase'||a.life?.kind==='shelter')return false;
     if(d<.01||(o.x-p.x)*dx+(o.y-p.y)*dy<=0)return false;
     // Already against him (he stopped on her): she walks out, she does not wait in his legs.
     if(bodyGap(p,p.angle||0,o,o.yaw||0,0)<24)return false;
@@ -1023,7 +1024,7 @@ export function makeDogBrain(model, items, options={}) {
       agent.path=[];agent.pathIndex=0;agent.nextAction=null;
       agent.state='stand';agent.speed=agent.speedTarget=0;agent.until=agent.clock+24;return;
     }
-    if(standing&&room?.owner&&room.hour>=6&&room.hour<21&&dist2(agent.item,standing)<45**2&&!agent.play&&
+    if(standing&&room?.owner&&room.hour>=6&&room.hour<21&&dist2(agent.item,standing)<45**2&&!agent.play&&agent.life?.kind!=='shelter'&&
       ['eat','rest','life'].includes(agent.nextAction)){
       const spot=apart(agent,{x:agent.item.x,y:agent.item.y});
       if(dist2(spot,standing)>=58**2&&setRoute(agent,spot)){agent.nextAction='wander';return;}
@@ -1108,13 +1109,15 @@ export function makeDogBrain(model, items, options={}) {
       a.state='stand';a.until=a.clock+2;a.nextAction=null;
     }
   }
+  // Something new begins: what she remembers of waiting for him belongs to the old errand.
+  function freshWay(a){a.ownerStopSince=a.mealWaitAt=a.ownerSqueezeUntil=null;a.failedOwnerWaits=0;}
   function playCommand(id){
     const a=agents.find(d=>d.item.id===id);
     if(!a||a.guidePaused||a.guideTarget||a.guideRoute)return null;
     social.command(a);
     if(a.visit)a.visit.userExit=true;
     if(bout)endBout();
-    a.ownerStopSince=null;a.mealWaitAt=null;
+    freshWay(a);
     a.chase=null;a.nextAction=null;a.role=null;
     a.asked=false;a.want=0;   // the newer command replaces a sofa request
     return a;
@@ -1224,7 +1227,7 @@ export function makeDogBrain(model, items, options={}) {
     if(f>=1&&!t.done){t.done=true;pose.flight=0;}
   }
   function rebuild(nextItems,moved=new Set()) {
-    for(const a of agents){a.ownerStopSince=null;a.mealWaitAt=null;}
+    for(const a of agents)freshWay(a);
     const oldPoses=new Map(poses.map(p=>[p.id,{...p}]));
     duet.cancel();
     workout?.stop?.(poses);
@@ -1295,7 +1298,7 @@ export function makeDogBrain(model, items, options={}) {
   function clearChaseTarget(dogId) { return setChaseTarget(dogId, null); }
   function setGuideTarget(dogId, target) {
     const a = agents.find(x => x.item.id === dogId); if (!a) return false;
-    a.ownerStopSince=null;a.mealWaitAt=null;
+    freshWay(a);
     if(target){if(bout)endBout();playEnd();}
     a.guideTarget = target ? {x:target.x,y:target.y} : null;
     a.chase = a.guideTarget ? {...a.guideTarget} : null;
@@ -1314,7 +1317,7 @@ export function makeDogBrain(model, items, options={}) {
   }
   function setGuideRoute(dogId, route, progress=0) {
     const a=agents.find(x=>x.item.id===dogId); if(!a)return false;
-    a.ownerStopSince=a.mealWaitAt=a.ownerSqueezeUntil=null;a.failedOwnerWaits=0;
+    freshWay(a);
     if(!Array.isArray(route)||!route.length){a.guideRoute=null;a.guideProgress=0;a.guideDistance=0;a.speed=0;a.speedTarget=0;return true;}
     if(a.visit)a.visit.userExit=true;
     if(bout)endBout();
@@ -1760,7 +1763,7 @@ export function makeDogBrain(model, items, options={}) {
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i], pose = poses[i]; a.clock += dt;pose.prep=0;pose.bound=a.reserved&&!a.reserved.chair?a.reserved.seat:a.visit&&!a.visit.chair&&['crouch','jump'].includes(a.visit.phase)?a.visit.seat:a.pathIndex<a.path.length?a.path[a.path.length-1]:null;   // where it is going: the cushion, not the floor before it
       pose.boundRise=pose.bound&&(pose.bound===a.reserved?.seat?a.reserved.height:pose.bound===a.visit?.seat?a.visit.height:0)||0;
-      if(routine?.phase==='sleep'||routine?.phase==='nap'){a.ownerStopSince=null;a.mealWaitAt=null;}
+      if(routine?.phase==='sleep'||routine?.phase==='nap')freshWay(a);
       if(a.mealWaitAt&&(!room?.owner||dist2(room.owner,a.mealWaitAt)>65**2)){
         a.mealWaitAt=null;a.until=a.clock;a.failedOwnerWaits=0;
       }
