@@ -1328,10 +1328,11 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
 
   // Re-aim the two bones after a shoe's contact point has been held.
   // The foot targets are independent of the shin in this skeleton.
-  let lockedDrop=0;
+  let lockedDrop=0,ballLock=false;
   const lockedAt=new THREE.Vector3(),lockedQ=new THREE.Quaternion();
-  function reachLockedFeet(dt,active,targets=null){
-    if(!active){lockedDrop=0;return;}
+  function reachLockedFeet(dt,active,targets=null,ball=false){
+    if(!active){lockedDrop=0;ballLock=false;return;}
+    if(ball!==ballLock){lockedDrop=0;ballLock=ball;}
     // The first sitting frame can precede the gait's own pose pass.
     // Save the current joints before solving toward the carried ankles.
     if(targets&&!touched&&legAxesReady)saveRest();
@@ -2002,6 +2003,11 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let footVertices = { left: [], right: [] };
   const soleLocks=[null,null],solePoint=new THREE.Vector3(),soleOrigin=new THREE.Vector3();
   const soleRecords=[0,1].map(()=>({index:0,point:new THREE.Vector3()}));
+  const ballFeet=[0,1].map(()=>({toP:new THREE.Vector3(),toQ:new THREE.Quaternion(),
+    localP:new THREE.Vector3(),localQ:new THREE.Quaternion(),fromP:new THREE.Vector3(),
+    fromQ:new THREE.Quaternion(),goalP:new THREE.Vector3(),goalQ:new THREE.Quaternion()}));
+  const ballRootQ=new THREE.Quaternion(),ballInvQ=new THREE.Quaternion();
+  let ballFeetReady=false,ballSwing=-1,ballTime=0;
   let solePoints = null, shortTravel = 0;
   // The shoe soles are rigidly bound to the feet. Use their actual support
   // points during a planted journey turn, including the rolled toe.
@@ -2029,6 +2035,54 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       supportHeight[i]=y;
     }
     return supportHeight;
+  }
+  // During a ball turn, keep each support shoe in the room. Only the
+  // airborne shoe follows the changing stance heading.
+  function placeBallFeet(feet,dt,play){
+    root.getWorldQuaternion(ballRootQ);
+    ballInvQ.copy(ballRootQ).invert();
+    if(!ballFeetReady){
+      for(let i=0;i<2;i++){
+        const f=ballFeet[i],foot=feet[i];
+        foot.getWorldPosition(f.toP);foot.getWorldQuaternion(f.toQ);
+        if(solePoints?.[i]?.length){
+          let low=Infinity;
+          for(const p of solePoints[i]){
+            solePoint.copy(p).applyMatrix4(foot.matrixWorld);
+            low=Math.min(low,solePoint.y);
+          }
+          f.toP.y-=low-root.position.y;
+        }
+        root.worldToLocal(f.localP.copy(f.toP));
+        f.localQ.copy(ballInvQ).multiply(f.toQ);
+      }
+      ballFeetReady=true;ballSwing=-1;ballTime=0;
+    }
+    const lead=play.phase==='ready'&&play.age>=.5||play.phase==='throw'&&play.age<.25;
+    let best=-1,error=0;
+    for(let i=0;i<2;i++){
+      const f=ballFeet[i];
+      f.goalP.copy(f.localP);
+      if(i===0&&lead)f.goalP.z-=12;
+      root.localToWorld(f.goalP);
+      f.goalQ.copy(ballRootQ).multiply(f.localQ);
+      const gap=Math.hypot(f.goalP.x-f.toP.x,f.goalP.z-f.toP.z);
+      if(gap>error){error=gap;best=i;}
+    }
+    if(ballSwing<0&&error>3&&best>=0){
+      ballSwing=best;ballTime=0;
+      const f=ballFeet[best];
+      f.fromP.copy(f.toP);f.fromQ.copy(f.toQ);
+    }
+    if(ballSwing>=0){
+      const f=ballFeet[ballSwing];
+      ballTime=Math.min(1,ballTime+dt/.26);
+      const u=clampNumber((ballTime-.2)/.6,0,1),k=u*u*(3-2*u);
+      f.toP.lerpVectors(f.fromP,f.goalP,k);
+      f.toP.y+=6*Math.sin(Math.PI*ballTime);
+      f.toQ.copy(f.fromQ).slerp(f.goalQ,k);
+      if(ballTime>=1)ballSwing=-1;
+    }
   }
   // Optional gear from the outfit (a cap on the head, a day pack on the back). The pack comes off while seated.
   const gearWanted = { cap: false, pack: true, shoes: true };
@@ -2475,18 +2529,20 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       if(stepFacing||turnIn||walking&&floorWalk&&!stairAt)stepped=true;   // also straight from a walk into the next job
       if(facing===null||!root.visible||!visible||snapFacing||snap)facing=-yaw;
       // An arm coming down after a broken-off throw does not hold his feet: he turns to the next job as usual.
-      else if(play&&!play.ballReturning&&!stepFacing){
+      else if(play&&!play.ballReturning&&!stepFacing&&(play.swing!=null||play.phase!=='tease'&&play.phase!=='ready'&&play.phase!=='throw')){
         // His feet may still be stepping round when the next job starts: bring the rest of the turn in, never at once.
         const rest=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing)),most=6*smoothDt*Math.max(1,playback||1);
         if(stepped&&Math.abs(rest)>most&&displacement<20){facing+=Math.sign(rest)*most;broughtIn=true;}
         else{facing=-yaw;stepped=false;}
       }
       const delta=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing));
+      const ballTurn=play?.swing==null&&(play?.phase==='tease'||play?.phase==='ready'||play?.phase==='throw');
       const onFeet = expressive && wasVisible && !walking && !crouched && !sitE && !exercise &&
-        !life && (!play || play.ballReturning || stepFacing) && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
+        !life && (!play || play.ballReturning || stepFacing || ballTurn) && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
       plantedTurn = onFeet;
       if (onFeet && Math.abs(delta) > .17) turnAge = 0;
-      const turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1), automatic, indoorWalk && !automatic) ?? delta * (1 - Math.exp(-smoothDt * 9));
+      let turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1), automatic, ballTurn||indoorWalk && !automatic) ?? delta * (1 - Math.exp(-smoothDt * 9));
+      if(ballTurn&&onFeet)turned=clampNumber(turned,-1.5*smoothDt,1.5*smoothDt);
       if(!broughtIn)facing += turned;
       // Walking towards a corner, the head goes round it before the body does.
       const next = walking && Number.isFinite(ahead) ? Math.atan2(Math.sin(-ahead-facing),Math.cos(-ahead-facing)) : 0;
@@ -3197,20 +3253,24 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // On level navigation, ground the rendered outsole before locking its
     // contact point. Leave stairs, leashes and scene poses to their own solvers.
     const floorSupport=floorWalk&&!stairAt&&!exercise&&!play&&!seated&&!crouched&&!leashes&&!(life?.weight>0);
-    if(stepFacing||shortContact)soleHeight([footBone('left'),footBone('right')]);
+    const ballStep=play?.swing==null&&(play?.phase==='tease'||play?.phase==='ready'||play?.phase==='throw');
+    if(stepFacing||shortContact||ballStep)soleHeight([footBone('left'),footBone('right')]);
     if(!floorSupport){
       floorLeft=play&&!seated&&!stairAt&&wasVisible&&displacement<90?floorLeft*Math.exp(-smoothDt*Math.max(1,playback||1)/.06):0;
       if(Math.abs(floorLeft)>.02){floorCorrection=floorLeft;normalized.position.y+=floorLeft;root.updateMatrixWorld(true);}
       lastSupport=-1;
       drawnValid=false;
-      lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
-      gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0)&&wasVisible&&displacement<90);
+      if(!ballStep){
+        lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
+        gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0)&&wasVisible&&displacement<90);
+      }
     }
     // Walking can also replace a seat or turn pose abruptly. Keep the drawn
     // feet continuous through the first walking frames and later clip changes.
     // An activity on his feet places them itself; a walk played faster than real time has no seats.
     const seatAllowed=!life||!(life.weight>0)||seatLife(life.id);
-    easeSeatFeet(true,playback>1||!wasVisible||stepFacing&&(!seatAllowed||turnHandover<=0)||!!life&&!seated,smoothDt,poseName==='walk'&&activeAction===actions.walk,seatAllowed);
+    if(ballStep){seatFeetReady=false;seatFeetContinuing=false;}
+    else easeSeatFeet(true,playback>1||!wasVisible||stepFacing&&(!seatAllowed||turnHandover<=0)||!!life&&!seated,smoothDt,poseName==='walk'&&activeAction===actions.walk,seatAllowed);
     // Carry the last drawn wrist, elbow pole and hand turn across pose changes.
     // The fixed-length arm is solved toward the blended target.
     const kind=life?.id??'', laundryLeg=kind==='takein'?((life.leg??0)*10+Math.floor(Math.max(0,(life.t??0)-(life.stops?.[life.leg??0]?.at??0))/4)):-1;
@@ -3405,6 +3465,17 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       routeLead=0;
       if(Math.abs(left)<.001&&!Number.isFinite(lastChest))lastHead=NaN;
     }else{lastHead=lastChest=NaN;routeLead=0;}
+    // Lock the soles after all stance corrections, before the final arm and head fits.
+    if(ballStep){
+      supportFeet[0]=footBone('left');supportFeet[1]=footBone('right');
+      if(!wasVisible||displacement>=90)ballFeetReady=false;
+      placeBallFeet(supportFeet,smoothDt,play);
+      gait?.reachLockedFeet(smoothDt,true,ballFeet,true);
+
+    }else ballFeetReady=false;
+    // The ball-game gaze owns the final head pose after general neck easing.
+    playPose?.head(play);
+    playPose?.hand(play);
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.
