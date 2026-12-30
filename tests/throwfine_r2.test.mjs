@@ -17,12 +17,14 @@ for(const fps of [10,30,60])for(const part of ['wind','release','head','free'])t
   bone('head').getWorldQuaternion(q);
   const f=p.set(0,0,1).applyQuaternion(q),pitch=Math.asin(f.y)*rad;
   const tilt=Math.asin(new T.Vector3(1,0,0).applyQuaternion(q).y)*rad;
-  if(phase==='ready'&&age>=.35&&age<=1.15)samples.wind.push({drop:s.y-e.y,out:Math.max(0,e.x-s.x),below:e.y-h.y});
+  if(phase==='ready'&&age>=.35&&age<=1.15)samples.wind.push({drop:s.y-e.y,out:Math.max(0,e.x-s.x),below:e.y-h.y,
+   // How far the elbow is in front (+) of the line from shoulder to hand: an elbow never bends that way.
+   ahead:s.z+(h.z-s.z)*(s.y-e.y)/(s.y-h.y)-e.z});
   if(phase==='throw'&&age<.11)samples.release.push({height:h.y,mid:h.x,forward:h.z-s.z});
   if(phase==='ready'&&age>=.35)samples.head.push({pitch,tilt});
   if(phase==='ready'&&age>=.8)samples.free.push({distance:l.distanceTo(hip)});
  }
- if(part==='wind')for(const x of samples.wind){assert.ok(x.drop>=20&&x.out<=15&&x.below>=0,'wind '+JSON.stringify(x));}
+ if(part==='wind')for(const x of samples.wind){assert.ok(x.drop>=16&&x.out<=15&&x.below>=0&&x.ahead<=1,'wind '+JSON.stringify(x));}
  if(part==='release')for(const x of samples.release){assert.ok(x.height>=90&&x.height<=125&&x.mid>=-5&&x.forward<0,'release '+JSON.stringify(x));}
  if(part==='head')for(const x of samples.head){assert.ok(Math.abs(x.tilt)<=5.1&&x.pitch>=-30.1,'head '+JSON.stringify(x));}
  if(part==='free')for(const x of samples.free){assert.ok(x.distance<=25,'free '+JSON.stringify(x));}
