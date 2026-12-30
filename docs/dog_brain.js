@@ -283,6 +283,7 @@ export function makeDogBrain(model, items, options={}) {
     if(!room?.owner||room.ownerActivity||room.ownerPath?.length||
       Math.hypot(room.owner.x-stoodX,room.owner.y-stoodY)>=4||a.play||a.guideRoute)return false;
     const p=a.item,o=room.owner,dx=next.x-p.x,dy=next.y-p.y,d=Math.hypot(dx,dy);
+    if(a.ownerSqueezeUntil>a.clock){a.speed=Math.min(a.speed,18);return false;}
     if(a.state==='chase')return false;
     if(d<.01||(o.x-p.x)*dx+(o.y-p.y)*dy<=0)return false;
     // Already against him (he stopped on her): she walks out, she does not wait in his legs.
@@ -298,6 +299,11 @@ export function makeDogBrain(model, items, options={}) {
     const h=p.angle||0;
     p.angle=wrap(h+clamp(wrap(Math.atan2(o.y-p.y,o.x-p.x)-h),-4*dt,4*dt));
     if(a.clock-a.ownerStopSince>=4){
+      a.failedOwnerWaits=(a.failedOwnerWaits||0)+1;
+      if(a.failedOwnerWaits>=2&&(a.nextAction!=='eat'||a.goal&&dist2(a.goal,o)>=58**2)){
+        a.failedOwnerWaits=0;a.ownerSqueezeUntil=a.clock+3;a.speed=Math.min(a.speed,18);
+        a.ownerStopSince=null;return false;
+      }
       if(a.life)life?.release?.(a);
       if(a.nextAction==='eat'&&a.goal)a.mealWaitAt={x:a.goal.x,y:a.goal.y};
       // An empty path means "at the take-off" to a dog with a seat kept for it: she leapt from where she stood.
@@ -1308,6 +1314,7 @@ export function makeDogBrain(model, items, options={}) {
   }
   function setGuideRoute(dogId, route, progress=0) {
     const a=agents.find(x=>x.item.id===dogId); if(!a)return false;
+    a.ownerStopSince=a.mealWaitAt=a.ownerSqueezeUntil=null;a.failedOwnerWaits=0;
     if(!Array.isArray(route)||!route.length){a.guideRoute=null;a.guideProgress=0;a.guideDistance=0;a.speed=0;a.speedTarget=0;return true;}
     if(a.visit)a.visit.userExit=true;
     if(bout)endBout();
@@ -1755,7 +1762,7 @@ export function makeDogBrain(model, items, options={}) {
       pose.boundRise=pose.bound&&(pose.bound===a.reserved?.seat?a.reserved.height:pose.bound===a.visit?.seat?a.visit.height:0)||0;
       if(routine?.phase==='sleep'||routine?.phase==='nap'){a.ownerStopSince=null;a.mealWaitAt=null;}
       if(a.mealWaitAt&&(!room?.owner||dist2(room.owner,a.mealWaitAt)>65**2)){
-        a.mealWaitAt=null;a.until=a.clock;
+        a.mealWaitAt=null;a.until=a.clock;a.failedOwnerWaits=0;
       }
       if(a.item.visible===false){pose.activity=null;pose.sofa=null;pose.elevation=0;pose.speed=0;continue;}
       pose.playArrived=false;
@@ -1815,6 +1822,7 @@ export function makeDogBrain(model, items, options={}) {
           a.acceleration=((a.speed>0?a.acceleration:0)||0)*Math.exp(-dt*13)+want*(1-Math.exp(-dt*13));
           a.speed=clamp(a.speed+a.acceleration*dt,0,Math.max(a.speed,a.speedTarget));
         }else a.speed += (a.speedTarget - a.speed) * Math.min(1, dt * 2.8);
+        if(a.ownerSqueezeUntil>a.clock)a.speed=Math.min(a.speed,18);
         // There is no room to turn round between the gate's sides: back straight out first.
         backOut(a);
         // Pivot before a sharp reversal (especially after picking up the ball).

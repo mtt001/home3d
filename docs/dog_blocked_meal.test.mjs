@@ -33,6 +33,8 @@ test('a blocked sofa approach never launches from the waiting spot',()=>{
   for(let i=0;i<2000;i++){
     const p=b.update(.05).find(p=>p.id===id);
     assert.ok(Math.hypot(p.x-prev.x,p.y-prev.y)<150,'no distant launch');
+    if(p.sofa==='jump'&&p.surface&&p.bound)
+      assert.ok(Math.hypot(p.surface.x-p.bound.x,p.surface.y-p.bound.y)<=150,'takeoff near seat');
     prev={...p};
   }
 });
