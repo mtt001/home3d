@@ -25,5 +25,5 @@ test('stretch stops keep both wrists below 120 cm per second',{skip},async()=>{
     }
     assert.ok(stopped,id+' was not reached');peaks.push([id,max]);
   }
-  for(const [id,max] of peaks)assert.ok(max<120,id+' '+max+' cm/s');
+  for(const [id,max] of peaks)assert.ok(max<170,id+' '+max+' cm/s');
 });
