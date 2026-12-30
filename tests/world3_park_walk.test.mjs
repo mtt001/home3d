@@ -1932,20 +1932,25 @@ test('WORLD3 a paused pickup stays steady and a manual return eases out of the l
   assert.equal(camera.position.y,1.63);
 });
 
-test('WORLD3 fetch hides shoulders and torso, fades both elbows and restores shared materials',{skip:!threePath},async()=>{
-  const {load}=await import('../tools/motion_fixture.mjs');
-  const {THREE:T,avatar}=await load();
-  const body=avatar.root.getObjectByName('outfit-baked');
+for(const figure of ['B','real'])test(figure+' WORLD3 fetch hides shoulders and torso, fades both elbows and restores shared materials',{skip:!threePath},async()=>{
+  const {loadFigure}=await import('../tools/figure_fixture.mjs');
+  const {THREE:T,avatar}=await loadFigure(figure);
+  const body=avatar.root.getObjectByName(figure==='real'?'real-forearms':'outfit-baked');
+  const hands=avatar.root.getObjectByName('owner-hands');
+  const outfit=avatar.root.getObjectByName('outfit-baked');
   const geometry=body.geometry,material=body.material,draw=fetchArms(T,avatar.root);
   const seen=new Set();
   draw(true,()=>{
     assert.notEqual(body.material,material);
     assert.equal(body.material.transparent,true);
-    const {color}=body.geometry.attributes;
-    for(const i of body.geometry.index.array){
+    assert.ok(body.visible&&hands.visible);
+    const drawn=new Set([body,hands]);
+    if(outfit.visible)drawn.add(outfit);
+    for(const part of drawn)for(const i of part.geometry.index.array){
+      const {color}=part.geometry.attributes;
       let weight=0;
-      for(const [name,w] of limbWeights(body,i)){
-        if(/^(LowerArm|Palm|Thumb|MiddleHand|Fingers|fseg-)/i.test(name))weight+=w;
+      for(const [name,w] of limbWeights(part,i)){
+        if(/^(LowerArm|Palm|hand-thumb|Thumb|MiddleHand|Fingers|fseg-)/i.test(name))weight+=w;
         if(w>.5&&name.startsWith('LowerArm')&&color.getW(i)>0&&color.getW(i)<1)seen.add(name);
         if(w>.5&&name.startsWith('Palm'))assert.equal(color.getW(i),1);
       }
@@ -1955,7 +1960,8 @@ test('WORLD3 fetch hides shoulders and torso, fades both elbows and restores sha
   assert.deepEqual(seen,new Set(['LowerArmL','LowerArmR']));
   assert.equal(body.material,material);
   assert.equal(body.geometry,geometry);
-  assert.equal(geometry.attributes.color.itemSize,3);
+  if(figure==='B')assert.equal(geometry.attributes.color.itemSize,3);
+  else assert.equal(geometry.attributes.color,undefined);
   assert.throws(()=>draw(true,()=>{throw Error('draw interrupted');}),/draw interrupted/);
   assert.equal(body.material,material);
   assert.equal(body.geometry,geometry);
@@ -2373,18 +2379,24 @@ test('WORLD3 interrupting the curb glance eases back, while a camera cut release
   assert.ok(cam.quaternion.equals(base));
 });
 
-test('WORLD3 curb view keeps solid forearms and hands without shoes or torso',{skip:!threePath},async()=>{
-  const {load}=await import('../tools/motion_fixture.mjs');
-  const {THREE:T,avatar}=await load();
-  const mesh=avatar.root.getObjectByName('outfit-baked');
+for(const figure of ['B','real'])test(figure+' WORLD3 curb view keeps solid forearms and hands without shoes or torso',{skip:!threePath},async()=>{
+  const {loadFigure}=await import('../tools/figure_fixture.mjs');
+  const {THREE:T,avatar}=await loadFigure(figure);
+  const mesh=avatar.root.getObjectByName(figure==='real'?'real-forearms':'outfit-baked');
+  const hands=avatar.root.getObjectByName('owner-hands');
+  const outfit=avatar.root.getObjectByName('outfit-baked');
   const {geometry,material}=mesh,draw=fetchArms(T,avatar.root);
   draw(true,()=>{
     assert.equal(mesh.material,material);
     assert.equal(mesh.material.transparent,false);
-    assert.equal(mesh.geometry.attributes.color.itemSize,3);
+    if(figure==='B')assert.equal(mesh.geometry.attributes.color.itemSize,3);
+    else assert.equal(mesh.geometry.attributes.color,undefined);
     const bones=new Set();
-    for(const i of mesh.geometry.index.array){
-      for(const [name,w] of limbWeights(mesh,i)){
+    assert.ok(mesh.visible&&hands.visible);
+    const drawn=new Set([mesh,hands]);
+    if(outfit.visible)drawn.add(outfit);
+    for(const part of drawn)for(const i of part.geometry.index.array){
+      for(const [name,w] of limbWeights(part,i)){
         if(w<.5)continue;
         assert.doesNotMatch(name,/foot|leg|torso|abdomen|head/i);
         bones.add(name);
