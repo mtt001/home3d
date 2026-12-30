@@ -45,7 +45,7 @@ for(const fps of [30,60])test('outdoor braking keeps the support shoe in place a
   const locks=[null,null];let slide=0,contacts=0;
   for(let i=0;i<Math.ceil((halt+1)*fps);i++){
     const t=i*dt,d=pace.distAt(t);
-    avatar.update({x:0,z:-d,yaw:0,walking:t<halt,walkDistance:d,visible:true,dt,time:t,routeSupport:true,holdLeash:[1,1]});
+    avatar.update({x:0,z:-d,yaw:0,walking:t<halt,walkDistance:d,visible:true,dt,time:t,stairAt:Object.assign(()=>0,{y:0,solve:true,most:0}),holdLeash:[1,1]});
     avatar.root.updateMatrixWorld(true);
     feet.forEach((foot,k)=>{
       const m=foot.matrixWorld,e=m.elements;

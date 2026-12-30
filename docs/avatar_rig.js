@@ -946,6 +946,13 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
     }
     handover(turnedRound ? 'back' : 'stairs', w, unit, clock);
     solveLegs(w, 0, root.rotation.y);
+    for(let i=0;i<2;i++){
+      const f=feet[turnedRound?1-i:i];
+      if(Number.isFinite(f.yaw)){
+        const angle=f.yaw+(turnedRound?Math.PI:0)-root.rotation.y;
+        rotate(leg[i].foot,Y,Math.atan2(Math.sin(angle),Math.cos(angle))*w);
+      }
+    }
   }
 
   function plantLegs(level, idle, phase, cycle, dt, clock, floor, seatedWeight, moving, travel, mayStand, scene, ease, tread, slope, low, levelMix, pace, freeWalk, turnExit, keepPlants) {
@@ -2246,7 +2253,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const travel = { ux: 0, uz: 0, turn: 0, onGround: false, cut: false };
   const leadCarry = { k: [0, 0], live: false, rain: 0 };
   let freePoseWas=false,freePoseHold=0,freePoseBlend=0,strideGate=0,leadsWere=false;
-  let releaseMotion=false,previousLeadWeight=0,releaseAge=Infinity,previousReleaseLife='';
+  let releaseMotion=false,releaseTime=0,previousLeadWeight=0,releaseAge=Infinity,previousReleaseLife='';
   const gaitState = { cycle: 0, lastWalk: null, stride: 92, speed: 1, walkW: 0, stairsW: 0, grade: 0, flight: null, clock: 0, lastRootY: null, lastDt: 1 / 60, climb: 0 };
 
   const resetFootTracking = () => {
@@ -2258,19 +2265,22 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 
   // Hold the point of contact while the shoe rolls. The ankle itself moves
   // around the toe or heel as weight transfers to the other foot.
-  function lockSoles(feet,live,strength=1,floorRoll=false) {
+  function lockSoles(feet,live,strength=1,floorRoll=false,ground=null) {
     if(!live||!solePoints){soleLocks.fill(null);return;}
     feet.forEach((foot,i)=>{
       foot.updateWorldMatrix(true,false);
       const points=solePoints[i],old=soleLocks[i],m=foot.matrixWorld;
       if(old){
         solePoint.copy(points[old.index]).applyMatrix4(m);
-        let touching=solePoint.y<=.5;
-        if(floorRoll&&!touching&&solePoint.y<=3){
+        const height=solePoint.y-(ground?ground(solePoint.x,solePoint.z):0);
+        let touching=height<=(ground?1.5:.5);
+        if(floorRoll&&!touching&&height<=3){
           for(const p of points){
             const e=m.elements;
-            if(e[1]*p.x+e[5]*p.y+e[9]*p.z+e[13]<=.5){touching=true;break;}
+            solePoint.copy(p).applyMatrix4(m);
+            if(solePoint.y-(ground?ground(solePoint.x,solePoint.z):0)<=.5){touching=true;break;}
           }
+          solePoint.copy(points[old.index]).applyMatrix4(m);
         }
         if(touching){
           const dx=old.point.x-solePoint.x,dz=old.point.z-solePoint.z;
@@ -2291,7 +2301,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       }
       const record=soleRecords[i];
       record.index=index;record.point.copy(points[index]).applyMatrix4(foot.matrixWorld);
-      soleLocks[i]=low<=.5?record:null;
+      soleLocks[i]=low-(ground?ground(record.point.x,record.point.z):0)<=(ground?1.5:.5)?record:null;
     });
   }
 
@@ -2510,7 +2520,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     bone.quaternion.copy(routeParentQ).invert().multiply(routeTurnQ).multiply(routeHeadQ);
     bone.updateMatrixWorld(true);
   }
-  function update({ posed, life, approach, x, z, yaw, stairAt, stairBackwards, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, routeSupport = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
+  function update({ posed, life, approach, x, z, yaw, stairAt, stairBackwards, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
     if(routeChestChanged){routeChestChanged.quaternion.copy(routeChestRest);routeChestChanged=null;}
     if(routeHeadChanged){routeHeadChanged.quaternion.copy(routeHeadRest);routeHeadChanged=null;}
     // Before the pose restores: some of them put the whole body back where they found it.
@@ -3308,7 +3318,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
     // On level navigation, ground the rendered outsole before locking its
     // contact point. Leave stairs, leashes and scene poses to their own solvers.
-    const floorSupport=(floorWalk||routeSupport)&&!stairAt&&!exercise&&!play&&!seated&&!crouched&&!leashes&&!(life?.weight>0);
+    const floorSupport=floorWalk&&!stairAt&&!exercise&&!play&&!seated&&!crouched&&!leashes&&!(life?.weight>0);
     const ballStep=!walking&&!seated&&(ballGame(play)||ballFeetReady&&(!play||!!play.ballReturning)&&
       !exercise&&!crouched&&!(life?.weight>0)&&!snap&&wasVisible&&displacement<20);
     if(stepFacing||shortContact||ballStep)soleHeight([footBone('left'),footBone('right')]);
@@ -3318,8 +3328,11 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       lastSupport=-1;
       drawnValid=false;
       if(!ballStep){
-        lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
-        gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0)&&wasVisible&&displacement<90);
+        if(treads&&!treads.feet&&wasVisible&&displacement<90&&!play&&!seated&&!exercise&&!life){
+          soleHeight([footBone('left'),footBone('right')]);
+          lockSoles([footBone('left'),footBone('right')],true,1,true,treads);
+        }else lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
+        gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0||!!(treads&&!treads.feet&&!play&&!seated&&!exercise&&!life))&&wasVisible&&displacement<90);
       }
     }
     // Walking can also replace a seat or turn pose abruptly. Keep the drawn
@@ -3347,8 +3360,9 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     const leadsHeld=Array.isArray(leashHeld)?leashHeld.some(Boolean):!!leashHeld;
     const leadWeight=Array.isArray(leashHeld)?(Number(leashHeld[0])||0)+(Number(leashHeld[1])||0):Number(leashHeld)||0;
     releaseAge+=smoothDt;
-    if(wasVisible&&!snap&&displacement<=90&&leadWeight<previousLeadWeight-1e-4){releaseMotion=true;releaseAge=0;}
-    if(life&&kind!==previousReleaseLife&&releaseAge<.8)releaseMotion=true;
+    if(wasVisible&&!snap&&displacement<=90&&leadWeight<previousLeadWeight-1e-4){releaseMotion=true;releaseAge=0;releaseTime=0;}
+    if(life&&kind!==previousReleaseLife&&releaseAge<.8){releaseMotion=true;releaseTime=0;}
+    if(play||seated||crouched||exercise||greet||scene.userData?.leashExchange?.passing)releaseMotion=false;
     previousReleaseLife=kind;
     if(!wasVisible||snap||displacement>90)releaseMotion=false;
     previousLeadWeight=leadWeight;
@@ -3557,9 +3571,11 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // Solve after the gait, exchange and torso corrections. The leash and
     // umbrella follow these palms, so their contacts move with the hands.
     if(releaseMotion){
-      armSettling=!!playPose?.arms?.finishMotion(smoothDt,wasVisible&&!snap&&displacement<=90,
-        true,walking,exchange?.k>0,true);
-      if(!armSettling)releaseMotion=false;
+      const releaseDt=smoothDt*clampNumber(playback||1,1,5);
+      releaseTime+=releaseDt;
+      armSettling=!!playPose?.arms?.finishMotion(releaseDt,wasVisible&&!snap&&displacement<=90,
+        true,walking,exchange?.k>0,releaseTime<.6);
+      if(!armSettling||releaseTime>=.6)releaseMotion=false;
     }else if(leashFollow)armSettling=!!playPose?.arms?.finishMotion(smoothDt,
       wasVisible&&!snap&&displacement<=90,false,true,exchange?.k>0);
     leashSettling=leashFollow&&(leashWalk||armSettling);
