@@ -894,7 +894,7 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
   // HANDOVER s of story time: what was drawn minus what is wanted now, dying away. Kept in his own frame.
   const HANDOVER = 0.35;
   const hand = { mode: null, t: 1, clock: 0, story: 0, snap: true, last: new Float64Array(9), from: new Float64Array(9), now: new Float64Array(9) };
-  let turnedRound = false;
+  let turnedRound = false, stairReverse;
   function handover(mode, w, unit, clock) {
     const cos = Math.cos(root.rotation.y), sin = Math.sin(root.rotation.y), at = root.position, now = hand.now;
     now[0] = (hipW.setFromMatrixPosition(leg[0].thigh.matrixWorld).y + vTmp.setFromMatrixPosition(leg[1].thigh.matrixWorld).y) / 2 - at.y;
@@ -922,7 +922,8 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
     // Walking the flights backwards in time (回家 pressed there) he faces the other way: the shoes change sides,
     // what was a climb is a descent, and no toe points down.
     const side = (feet[0].x - feet[1].x) * vSide.x + (feet[0].z - feet[1].z) * vSide.z;
-    if (side < -8 * unit / CM_PER_MODEL) turnedRound = true; else if (side > 8 * unit / CM_PER_MODEL) turnedRound = false;
+    if (stairReverse !== undefined) turnedRound = stairReverse;
+    else if (side < -8 * unit / CM_PER_MODEL) turnedRound = true; else if (side > 8 * unit / CM_PER_MODEL) turnedRound = false;
     const climb = turnedRound ? -tread.feet.climb : tread.feet.climb;
     const riser = 7.3;     // how far the line of the stair is above the tread he steps down to
     const want = climb < 0 ? Math.sqrt(Math.max(0, (.987 * long) ** 2 - 14 ** 2)) - riser : (climb > 0 ? .94 : .975) * long;
@@ -1328,10 +1329,11 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
 
   // Re-aim the two bones after a shoe's contact point has been held.
   // The foot targets are independent of the shin in this skeleton.
-  let lockedDrop=0;
+  let lockedDrop=0,ballLock=false;
   const lockedAt=new THREE.Vector3(),lockedQ=new THREE.Quaternion();
-  function reachLockedFeet(dt,active,targets=null){
-    if(!active){lockedDrop=0;return;}
+  function reachLockedFeet(dt,active,targets=null,ball=false){
+    if(!active){lockedDrop=0;ballLock=false;return;}
+    if(ball!==ballLock){lockedDrop=0;ballLock=ball;}
     // The first sitting frame can precede the gait's own pose pass.
     // Save the current joints before solving toward the carried ankles.
     if(targets&&!touched&&legAxesReady)saveRest();
@@ -1566,7 +1568,8 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
    * @param {object} [s.travel] ground contact, heading and position discontinuities
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ serveLow: low = 0, phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false, freeWalk = false, armWalk = freeWalk, turnExit = 0, keepPlants = false, calm = 1 } = {}) {
+  function apply({ stairBackwards, serveLow: low = 0, phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false, freeWalk = false, armWalk = freeWalk, turnExit = 0, keepPlants = false, calm = 1 } = {}) {
+    stairReverse=stairBackwards;
     const settleTarget = freeWalk && !moving && walk < .001 && !scene && !keepPlants && seatedWeight < .001 ? 1 : 0;
     freeStandSettle += (settleTarget-freeStandSettle)*(1-Math.exp(-Math.max(0,dt)/.45));
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
@@ -2014,6 +2017,11 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let footVertices = { left: [], right: [] };
   const soleLocks=[null,null],solePoint=new THREE.Vector3(),soleOrigin=new THREE.Vector3();
   const soleRecords=[0,1].map(()=>({index:0,point:new THREE.Vector3()}));
+  const ballFeet=[0,1].map(()=>({toP:new THREE.Vector3(),toQ:new THREE.Quaternion(),
+    localP:new THREE.Vector3(),localQ:new THREE.Quaternion(),fromP:new THREE.Vector3(),
+    fromQ:new THREE.Quaternion(),goalP:new THREE.Vector3(),goalQ:new THREE.Quaternion()}));
+  const ballRootQ=new THREE.Quaternion(),ballInvQ=new THREE.Quaternion();
+  let ballFeetReady=false,ballSwing=-1,ballTime=0,swingLead=false,swingPlaying=false,leadOn=false;
   let solePoints = null, shortTravel = 0;
   // The shoe soles are rigidly bound to the feet. Use their actual support
   // points during a planted journey turn, including the rolled toe.
@@ -2041,6 +2049,78 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       supportHeight[i]=y;
     }
     return supportHeight;
+  }
+  // During a ball turn, keep each support shoe in the room. Only the
+  // airborne shoe follows the changing stance heading.
+  const ballGame=play=>!!play&&!play.ballReturning&&play.swing==null&&(play.phase==='tease'||play.phase==='ready'||play.phase==='throw');
+  function placeBallFeet(feet,dt,play,dogs,cx,cy){
+    root.getWorldQuaternion(ballRootQ);
+    ballInvQ.copy(ballRootQ).invert();
+    if(!ballFeetReady){
+      for(let i=0;i<2;i++){
+        const f=ballFeet[i],foot=feet[i];
+        foot.getWorldPosition(f.toP);foot.getWorldQuaternion(f.toQ);
+        if(solePoints?.[i]?.length){
+          let low=Infinity;
+          for(const p of solePoints[i]){
+            solePoint.copy(p).applyMatrix4(foot.matrixWorld);
+            low=Math.min(low,solePoint.y);
+          }
+          f.toP.y-=low-root.position.y;
+        }
+        root.worldToLocal(f.localP.copy(f.toP));
+        f.localQ.copy(ballInvQ).multiply(f.toQ);
+      }
+      ballFeetReady=true;ballSwing=-1;ballTime=0;
+    }
+    // The game over or broken off: each shoe steps to where the usual solver has it by now, then goes back to it.
+    const playing=ballGame(play),lead=playing&&(play.phase==='ready'&&play.age>=.5||play.phase==='throw'&&play.age<.25);
+    let best=-1,error=0,lifted=false;
+    for(let i=0;i<2;i++){
+      const f=ballFeet[i];
+      f.goalP.copy(f.localP);
+      // A step once begun is finished: its landing spot does not change in the air.
+      const begun=ballSwing===i,front=i===0&&(begun?swingLead:lead),own=begun?swingPlaying:playing;
+      if(front)f.goalP.z-=12;
+      root.localToWorld(f.goalP);
+      if(i===0)leadOn=front;
+      if(front&&!begun){
+        const x=f.goalP.x+cx,y=f.goalP.z+cy;
+        let blocked=false;
+        for(const d of dogs)if(Math.hypot(x-d.x,y-d.y)<30){blocked=true;break;}
+        for(const item of M.furniture||[]){
+          if(blocked)break;
+          if(item.visible===false||item.hidden||item.category==='dog'||item.solid===false)continue;
+          const a=item.angle||0,dx=x-item.x,dy=y-item.y;
+          const u=dx*Math.cos(a)+dy*Math.sin(a),v=-dx*Math.sin(a)+dy*Math.cos(a);
+          blocked=Math.hypot(Math.max(0,Math.abs(u)-(item.w||0)/2),Math.max(0,Math.abs(v)-(item.d||0)/2))<30;
+        }
+        if(blocked){leadOn=false;f.goalP.copy(f.localP);root.localToWorld(f.goalP);}
+      }
+      if(own)f.goalQ.copy(ballRootQ).multiply(f.localQ);
+      else{
+        const floor=f.goalP.y;
+        feet[i].getWorldPosition(f.goalP);feet[i].getWorldQuaternion(f.goalQ);
+        if(f.goalP.y-floor>1)lifted=true;
+        f.goalP.y=floor;
+      }
+      const gap=Math.hypot(f.goalP.x-f.toP.x,f.goalP.z-f.toP.z);
+      if(gap>error){error=gap;best=i;}
+    }
+    if(ballSwing<0&&error>(playing?3:.5)&&best>=0){
+      ballSwing=best;ballTime=0;swingLead=best===0&&leadOn;swingPlaying=playing;
+      const f=ballFeet[best];
+      f.fromP.copy(f.toP);f.fromQ.copy(f.toQ);
+    }
+    if(ballSwing>=0){
+      const f=ballFeet[ballSwing];
+      ballTime=Math.min(1,ballTime+dt/.26);
+      const u=clampNumber((ballTime-.2)/.6,0,1),k=u*u*(3-2*u);
+      f.toP.lerpVectors(f.fromP,f.goalP,k);
+      f.toP.y+=6*Math.sin(Math.PI*ballTime);
+      f.toQ.copy(f.fromQ).slerp(f.goalQ,k);
+      if(ballTime>=1)ballSwing=-1;
+    }else if(!playing&&!lifted)ballFeetReady=false;
   }
   // Optional gear from the outfit (a cap on the head, a day pack on the back). The pack comes off while seated.
   const gearWanted = { cap: false, pack: true, shoes: true };
@@ -2165,7 +2245,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const smoothStep = (v) => { const u = clampNumber(v, 0, 1); return u * u * (3 - 2 * u); };
   const travel = { ux: 0, uz: 0, turn: 0, onGround: false, cut: false };
   const leadCarry = { k: [0, 0], live: false, rain: 0 };
-  let freePoseWas=false,freePoseHold=0,freePoseBlend=0,strideGate=0;
+  let freePoseWas=false,freePoseHold=0,freePoseBlend=0,strideGate=0,leadsWere=false;
   const gaitState = { cycle: 0, lastWalk: null, stride: 92, speed: 1, walkW: 0, stairsW: 0, grade: 0, flight: null, clock: 0, lastRootY: null, lastDt: 1 / 60, climb: 0 };
 
   const resetFootTracking = () => {
@@ -2429,7 +2509,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     bone.quaternion.copy(routeParentQ).invert().multiply(routeTurnQ).multiply(routeHeadQ);
     bone.updateMatrixWorld(true);
   }
-  function update({ posed, life, approach, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
+  function update({ posed, life, approach, x, z, yaw, stairAt, stairBackwards, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
     if(routeChestChanged){routeChestChanged.quaternion.copy(routeChestRest);routeChestChanged=null;}
     if(routeHeadChanged){routeHeadChanged.quaternion.copy(routeHeadRest);routeHeadChanged=null;}
     // Before the pose restores: some of them put the whole body back where they found it.
@@ -2488,17 +2568,21 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       if(facing===null||!root.visible||!visible||snapFacing||snap)facing=-yaw;
       // An arm coming down after a broken-off throw does not hold his feet: he turns to the next job as usual.
       else if(play&&!play.ballReturning&&!stepFacing){
+        if(play.swing!=null||play.phase!=='tease'&&play.phase!=='ready'&&play.phase!=='throw'){
         // His feet may still be stepping round when the next job starts: bring the rest of the turn in, never at once.
         const rest=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing)),most=6*smoothDt*Math.max(1,playback||1);
         if(stepped&&Math.abs(rest)>most&&displacement<20){facing+=Math.sign(rest)*most;broughtIn=true;}
         else{facing=-yaw;stepped=false;}
+        }
       }
       const delta=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing));
+      const ballTurn=play?.swing==null&&(play?.phase==='tease'||play?.phase==='ready'||play?.phase==='throw');
       const onFeet = expressive && wasVisible && !walking && !crouched && !sitE && !exercise &&
-        !life && (!play || play.ballReturning || stepFacing) && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
+        !life && (!play || play.ballReturning || stepFacing || ballTurn) && !(stairAt && !stairAt.solve) && displacement < .1 && playback === 1;
       plantedTurn = onFeet;
       if (onFeet && Math.abs(delta) > .17) turnAge = 0;
-      const turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1), automatic, indoorWalk && !automatic) ?? delta * (1 - Math.exp(-smoothDt * 9));
+      let turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1), automatic, ballTurn||indoorWalk && !automatic) ?? delta * (1 - Math.exp(-smoothDt * 9));
+      if(ballTurn&&onFeet)turned=clampNumber(turned,-2.1*smoothDt,2.1*smoothDt);
       if(!broughtIn)facing += turned;
       // Walking towards a corner, the head goes round it before the body does.
       const next = walking && Number.isFinite(ahead) ? Math.atan2(Math.sin(-ahead-facing),Math.cos(-ahead-facing)) : 0;
@@ -2724,7 +2808,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacement > 90);
       if(snap)figureBlend=life||play?0:1;
       else figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
-      gait.apply({ freeWalk, keepPlants:stepFacing, calm:snap?1:smoothStep(strideGate), armWalk: indoorWalk === true && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      gait.apply({ stairBackwards, freeWalk, keepPlants:stepFacing, calm:snap?1:smoothStep(strideGate), armWalk: indoorWalk === true && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease: dailyStance(life?.id, life?.weight ?? 0, walkingNow, life?.t ?? 0) ?? ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
@@ -3077,7 +3161,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
           // returned before the next solve: an exercise pulls the feet back to
           // its own floor, so a kept offset sinks him a little every frame.
           // Other actions retain their original grounding.
-          if((!life||!(life.weight>0)||seatLife(life.id))&&(seatFlag||sitT>0||turnHandover>0||exK>.001))groundOffset=soles?-Math.min(...soles):ANKLE_Y-lowestFoot;
+          if(playPose?.stooping||(!life||!(life.weight>0)||seatLife(life.id))&&(seatFlag||sitT>0||turnHandover>0||exK>.001||ballFeetReady||ballGame(play)))groundOffset=soles?-Math.min(...soles):ANKLE_Y-lowestFoot;
         }
         if(walkingNow && freeWalk && !treads && gaitState.stairsW < .01) {
           // Match the rounded outsole, without moving the pelvis with it.
@@ -3224,20 +3308,25 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // On level navigation, ground the rendered outsole before locking its
     // contact point. Leave stairs, leashes and scene poses to their own solvers.
     const floorSupport=floorWalk&&!stairAt&&!exercise&&!play&&!seated&&!crouched&&!leashes&&!(life?.weight>0);
-    if(stepFacing||shortContact)soleHeight([footBone('left'),footBone('right')]);
+    const ballStep=!walking&&!seated&&(ballGame(play)||ballFeetReady&&(!play||!!play.ballReturning)&&
+      !exercise&&!crouched&&!(life?.weight>0)&&!snap&&wasVisible&&displacement<20);
+    if(stepFacing||shortContact||ballStep)soleHeight([footBone('left'),footBone('right')]);
     if(!floorSupport){
       floorLeft=play&&!seated&&!stairAt&&wasVisible&&displacement<90?floorLeft*Math.exp(-smoothDt*Math.max(1,playback||1)/.06):0;
       if(Math.abs(floorLeft)>.02){floorCorrection=floorLeft;normalized.position.y+=floorLeft;root.updateMatrixWorld(true);}
       lastSupport=-1;
       drawnValid=false;
-      lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
-      gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0)&&wasVisible&&displacement<90);
+      if(!ballStep){
+        lockSoles([footBone('left'),footBone('right')],(stepFacing||shortContact>0)&&wasVisible&&displacement<90,stepFacing?1:shortContact);
+        gait?.reachLockedFeet(smoothDt,(stepFacing||shortContact>0)&&wasVisible&&displacement<90);
+      }
     }
     // Walking can also replace a seat or turn pose abruptly. Keep the drawn
     // feet continuous through the first walking frames and later clip changes.
     // An activity on his feet places them itself; a walk played faster than real time has no seats.
     const seatAllowed=!life||!(life.weight>0)||seatLife(life.id);
-    easeSeatFeet(true,playback>1||!wasVisible||stepFacing&&(!seatAllowed||turnHandover<=0)||!!life&&!seated,smoothDt,poseName==='walk'&&activeAction===actions.walk,seatAllowed);
+    if(ballStep){seatFeetContinuing=false;}
+    else easeSeatFeet(true,playback>1||!wasVisible||stepFacing&&(!seatAllowed||turnHandover<=0)||!!life&&!seated,smoothDt,poseName==='walk'&&activeAction===actions.walk,seatAllowed);
     // Carry the last drawn wrist, elbow pole and hand turn across pose changes.
     // The fixed-length arm is solved toward the blended target.
     const kind=life?.id??'', laundryLeg=kind==='takein'?((life.leg??0)*10+Math.floor(Math.max(0,(life.t??0)-(life.stops?.[life.leg??0]?.at??0))/4)):-1;
@@ -3253,13 +3342,17 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       lastLifeKind=kind;lastLaundryLeg=laundryLeg;
     }
     if(freePose)armSettling=false;
+    // The leads gone: his hands travel to the free swing, or to rest, at their own pace.
+    const leadsHeld=Array.isArray(leashHeld)?leashHeld.some(Boolean):!!leashHeld;
+    if(leadsWere&&!leadsHeld)freePoseHold=Math.max(freePoseHold,.6);
+    leadsWere=leadsHeld;
     const handover=freePoseHold>0 || seatHandover>0 || (turnHandover>0&&stepFacing) || lifeHandover>0 || armSettling;
     // Only the requested changes hand over the arms. A held prop owns its
     // contact once acquired, and all other actions retain their original pose.
     const holdingProp=!!play?.carrying || ((life?.weight??0)>0.001 && (kind!=='read'||(!readFollow && (life?.weight??0)>=1)) && kind!=='takein' &&
       !((kind==='music'||kind==='desk')&&life.choreography) && !(kind==='pad'&&((life?.weight??0)<1||(life.t??9)<1.7)) &&
       !(kind==='tv'&&life.choreography&&(life.t??0)<1.2));       // the remote is not in his hand before 1.34 s
-    const leashWalk=walking&&(Array.isArray(leashHeld)?leashHeld.some(Boolean):!!leashHeld);
+    const leashWalk=walking&&leadsHeld;
     const leashFollow=(leashWalk||leashSettling)&&!life&&!play&&!exercise&&!seated&&!crouched&&!greet&&!holdingProp;
     if(!leashFollow)armSettling=!!playPose?.arms?.finishMotion(smoothDt,
       wasVisible&&displacement<=90&&playback===1&&handover&&!holdingProp,
@@ -3434,6 +3527,22 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       routeLead=0;
       if(Math.abs(left)<.001&&!Number.isFinite(lastChest))lastHead=NaN;
     }else{lastHead=lastChest=NaN;routeLead=0;}
+    // Lock the soles after all stance corrections, before the final arm and head fits.
+    if(ballStep){
+      supportFeet[0]=footBone('left');supportFeet[1]=footBone('right');
+      if(!wasVisible||displacement>=90)ballFeetReady=false;
+      placeBallFeet(supportFeet,smoothDt,play,dogs,cx,cy);
+      gait?.reachLockedFeet(smoothDt,true,ballFeet,true);
+      for(let i=0;i<2;i++){
+        supportFeet[i].getWorldPosition(seatFeet[i].p);
+        supportFeet[i].getWorldQuaternion(seatFeet[i].q);
+      }
+      seatRoot.copy(root.position);seatFeetReady=true;
+
+    }else ballFeetReady=false;
+    // The ball-game gaze owns the final head pose after general neck easing.
+    playPose?.head(play,smoothDt);
+    playPose?.hand(play,smoothDt);
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.

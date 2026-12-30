@@ -20,3 +20,20 @@ test('taking over in mid-walk moves no hand at a jump',{skip},async()=>{
     assert.ok(most<200,`${fps} fps, start ${n}: a hand moves at ${most.toFixed(0)} cm/s`);
   }
 });
+
+test('leads put away just after he stops move no hand at a jump',{skip},async()=>{
+  const {avatar,bone,THREE:T}=await load(),hands=['palml','palmr'].map(bone),dt=1/60;
+  for(const after of [.05,.1])for(let n=0;n<4;n++){
+    const stop=4+n*.13;let d=0,most=0,last=null;avatar.hide();
+    for(let i=0;i<(stop+1.5)*60;i++){
+      const t=i*dt,walking=t>1&&t<stop;if(walking)d+=95*dt;
+      avatar.update({x:0,z:-d,yaw:0,walking,walkDistance:d,visible:true,dt,time:t,freeWalk:true,floorWalk:true,
+        ...(t<stop+after?{holdLeash:[1,1]}:{})});
+      avatar.root.updateMatrixWorld(true);
+      const now=hands.map(h=>avatar.root.worldToLocal(h.getWorldPosition(new T.Vector3())));
+      if(last&&t>=stop)now.forEach((p,k)=>{most=Math.max(most,p.distanceTo(last[k])*60);});
+      last=now;
+    }
+    assert.ok(most<300,`${after} s after the halt: a hand moves at ${most.toFixed(0)} cm/s`);
+  }
+});

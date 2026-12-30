@@ -1,9 +1,10 @@
 import {BALL_RADIUS} from './dog_jaw.js';
 import {createBallReturn} from './ball_return.js';
 
+const FLIGHT=.62*.94;   // seconds to the first bounce (dog_play.js)
 export function createBallView({T,ball,game,fpv,groups,cx,cy,ramp,GIVE_TIME,GIVE_LATER}){
   const socket=new T.Vector3(),release=new T.Vector3(),grip=new T.Vector3();
-  const velocity=new T.Vector3(),previous=new T.Vector3(),ballReturn=createBallReturn();
+  const velocity=new T.Vector3(),end=new T.Vector3(),previous=new T.Vector3(),ballReturn=createBallReturn();
   let releaseReady=false,lastBallPhase='',lastBallAge=0,lastBallWeight=0,lastSqueeze=0;
   let lastBallTarget=null,lastBallBend=0,looseReady=false;
   function stop(){
@@ -43,6 +44,12 @@ export function createBallView({T,ball,game,fpv,groups,cx,cy,ramp,GIVE_TIME,GIVE
         velocity.x*=Math.exp(-dt*2);velocity.z*=Math.exp(-dt*2);
         if(velocity.y<18)velocity.y=0;
       }
+      // Broken off in the air it still comes to rest where it was thrown, not behind the wall.
+      const speed=Math.hypot(velocity.x,velocity.z),ahead=(end.x-ball.position.x)*velocity.x+(end.z-ball.position.z)*velocity.z;
+      if(speed>0){
+        const most=Math.max(0,ahead/speed)*4;
+        if(speed>most){velocity.x*=most/speed;velocity.z*=most/speed;}
+      }
       if(Math.hypot(velocity.x,velocity.z)<1&&ball.position.y<=BALL_RADIUS+.01)velocity.x=velocity.z=0;
       ball.rotation.x+=dt*Math.hypot(velocity.x,velocity.z)/BALL_RADIUS;
       return;
@@ -55,9 +62,12 @@ export function createBallView({T,ball,game,fpv,groups,cx,cy,ramp,GIVE_TIME,GIVE
     }else{
       ball.position.set(b.x-cx,b.height,b.y-cy);
       if(b.weight)ball.position.lerp(anchor.getWorldPosition(socket),b.weight);
-      if(hand&&releaseReady&&phase==='throw'&&age<.58){
-        const t=age/.58;
-        ball.position.lerp(release,1-t*t);ball.position.y+=16*Math.sin(Math.PI*t);
+      if(hand&&releaseReady&&phase==='throw'&&age<FLIGHT){
+        // Tossed: from the hand to the first bounce under gravity alone.
+        const t=age/FLIGHT;
+        end.set((game.landing??b.bounce).x-cx,0,(game.landing??b.bounce).y-cy);
+        ball.position.set(b.bounce.x-cx,BALL_RADIUS,b.bounce.y-cy).lerp(release,1-t);
+        ball.position.y+=490*FLIGHT*FLIGHT*t*(1-t);
       }
       if(hand&&phase==='give')ball.position.lerp(palmBall(hand),ramp((age-GIVE_LATER-.32)/.26)*ramp((GIVE_TIME-age)/.4));
     }
