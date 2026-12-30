@@ -683,7 +683,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // Secondary motion: tail follow-through, chest breathing, acceleration lean, yawn, head look pitch.
   const tailY=Motion.makeSpring(),tailZ=Motion.makeSpring(),tailX=Motion.makeSpring();
   const tugShake=Motion.makeSpring(),brace=Motion.makeSpring();
-  let shaking=0,shakeTurn=0,sniffFollow=0,sniffClock=0;const shakeAt=lag=>shaking*(isSara?.93:1)*Math.sin(shakeTurn-lag);
+  let shaking=0,shakeTurn=0,sniffFollow=0,sniffClock=0,backArch=0;const shakeAt=lag=>shaking*(isSara?.93:1)*Math.sin(shakeTurn-lag);
   const workoutTilt=Motion.makeSpring(),workoutNod=Motion.makeSpring();
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
   let headingSet=false,swinging=false,prevSpeed=0,accel=0,stopAge=-1,stopAmp=0,drive=0,breathPhase=isSara?2.1:0,poise=0,heed=1,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1,gripTime=0;
@@ -1396,13 +1396,17 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       for(const {hip} of legs)hip.rotation.x=-body.rotation.x;
       for(const ear of earFlop)ear.ax.v+=dt*260*shakeAt(.9)*ear.side;
     }
-    if(pose.activity==='backStretch'){
-      const arch=Math.sin(Math.PI*clamp(beat/3,0,1))**2;
+    if(pose.activity==='backStretch')backArch=Math.sin(Math.PI*clamp(beat/3,0,1))**2;
+    else if(!isSara&&backArch>0){backArch*=Math.exp(-dt*6);if(backArch<.001)backArch=0;}
+    else backArch=0;
+    if(backArch>0){
+      const arch=backArch;
       body.rotation.z+=.17*arch;
       body.position.y-=h*.048*arch;
       head.rotation.z+=.19*arch;
       for(const leg of legs)leg.hip.rotation.z+=arch*(leg.front?-.24:-.94);
-    }else if(pose.activity==='groom'){
+    }
+    if(pose.activity==='groom'){
       head.rotation.z-=weight*(.24+.12*Math.sin(beat*8));
     }else if(pose.activity==='window'||pose.activity==='welcome'){
       head.rotation.z+=weight*.16;head.rotation.x+=weight*.12*Math.sin(beat*2);
