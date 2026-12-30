@@ -286,6 +286,8 @@ export function makeDogBrain(model, items, options={}) {
     if(a.ownerSqueezeUntil>a.clock){a.speed=Math.min(a.speed,18);return false;}
     // Thunder: she is on her way to him, he is not in her way.
     if(a.state==='chase'||a.life?.kind==='shelter')return false;
+    // Social errands need to reach their companion or destination.
+    if(a.life&&['company','follow','welcome'].includes(a.life.kind))return false;
     if(d<.01||(o.x-p.x)*dx+(o.y-p.y)*dy<=0)return false;
     // Already against him (he stopped on her): she walks out, she does not wait in his legs.
     if(bodyGap(p,p.angle||0,o,o.yaw||0,0)<24)return false;
@@ -300,6 +302,10 @@ export function makeDogBrain(model, items, options={}) {
     const h=p.angle||0;
     p.angle=wrap(h+clamp(wrap(Math.atan2(o.y-p.y,o.x-p.x)-h),-4*dt,4*dt));
     if(a.clock-a.ownerStopSince>=4){
+      if(a.life&&a.nextAction==='life'){
+        a.ownerSqueezeUntil=a.clock+6;a.ownerStopSince=null;
+        a.speed=Math.min(a.speed,18);return false;
+      }
       a.failedOwnerWaits=(a.failedOwnerWaits||0)+1;
       if(a.failedOwnerWaits>=2&&(a.nextAction!=='eat'||a.goal&&dist2(a.goal,o)>=58**2)){
         a.failedOwnerWaits=0;a.ownerSqueezeUntil=a.clock+3;a.speed=Math.min(a.speed,18);
@@ -885,6 +891,7 @@ export function makeDogBrain(model, items, options={}) {
   }
   function setRoute(agent, point, state = 'walk', face = null, planned) {
     if (!point) return false;
+    agent.mealWaitAt=null;
     if(state==='walk'&&!planned)point=apart(agent,point);
     let path = planned??findPath(agent.item, point, undefined, state==='chase');
     if (!path.length && Math.hypot(point.x - agent.item.x, point.y - agent.item.y) > CELL) return false;
@@ -1024,7 +1031,8 @@ export function makeDogBrain(model, items, options={}) {
       agent.path=[];agent.pathIndex=0;agent.nextAction=null;
       agent.state='stand';agent.speed=agent.speedTarget=0;agent.until=agent.clock+24;return;
     }
-    if(standing&&room?.owner&&room.hour>=6&&room.hour<21&&dist2(agent.item,standing)<45**2&&!agent.play&&agent.life?.kind!=='shelter'&&
+    if(standing&&room?.owner&&room.hour>=6&&room.hour<21&&dist2(agent.item,standing)<45**2&&!agent.play&&
+      !['shelter','company','follow','welcome','meet','window'].includes(agent.life?.kind)&&
       ['eat','rest','life'].includes(agent.nextAction)){
       const spot=apart(agent,{x:agent.item.x,y:agent.item.y});
       if(dist2(spot,standing)>=58**2&&setRoute(agent,spot)){agent.nextAction='wander';return;}
