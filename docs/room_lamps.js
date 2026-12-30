@@ -5,7 +5,7 @@
 export const ROOMS={
   living:{match:/^客廳/,x:null,y:null,h:.72,power:60000},
   dining:{match:/^餐廳/,x:null,y:null,h:.72,power:58000},
-  kitchen:{match:/^廚房/,x:285,y:590,h:.9,power:27000},
+  kitchen:{match:/^廚房/,x:285,y:560,h:.9,power:27000},
   bath:{match:/^浴廁/,x:105,y:385,h:.88,power:30000},
   bed:{match:/^(臥室1|凸窗)/,x:null,y:null,h:.72,power:52000},
   tatami:{match:/^和室/,x:null,y:null,h:.8,power:40000},

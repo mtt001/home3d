@@ -39,6 +39,8 @@ export function hourState(sky,{curtain=1,overcast=0}={},out={colour:[1,1,1],livi
   }
   out.cast=dayness*(.45+.55*clear);
   out.night=1-ramp(-8,0,elevation);
+  // How much twilight is left: rooms and panes sink into night over an evening.
+  out.dusk=ramp(-18,-3,elevation);
   // The sky is brighter on the sun's side, so the patch leans away from it.
   const flat=Math.hypot(vector[0],vector[2])||1;
   const east=clamp(vector[0]/flat,-1,1),south=clamp(vector[2]/flat,-1,1);
@@ -62,7 +64,7 @@ function aim(out,x,y,z,sun,k){
 }
 
 const pars=`
-uniform float hourOn,hourNight,hourCast;
+uniform float hourOn,hourNight,hourCast,hourDusk;
 uniform vec3 hourColour,hourRayL,hourRayK;
 uniform vec2 hourGain,hourPlane;
 uniform vec4 hourWin,hourDoor,hourLampA,hourLampB,hourLampC;
@@ -90,6 +92,9 @@ if(hourOn>0.){
     vec3 before=outgoingLight;
     vec3 n=inverseTransformDirection(normal,viewMatrix);
     float spill=0.;
+    // By day the light comes from the opening: brighter by it, softer deep in the room.
+    float deep=liv>0.?max(0.,p.z-hourPlane.x):max(0.,p.x-hourPlane.y);
+    outgoingLight*=1.+hourCast*(.09-.25*smoothstep(30.,liv>0.?560.:380.,deep));
     if(liv>0.&&hourRayL.z<-.1){
       float t=max(0.,p.z-hourPlane.x)/-hourRayL.z;
       vec3 h=p+hourRayL*t;
@@ -118,10 +123,14 @@ if(hourOn>0.){
     outgoingLight*=mix(.84,1.,smoothstep(0.,95.,p.y));`}
     // Night: warm round the lamps, dim and cooler away from them.
     float pool=min(1.,hourPool(p,hourLampA)+hourPool(p,hourLampB)+hourPool(p,hourLampC));
-    outgoingLight*=mix(vec3(1.),mix(vec3(.38,.36,.38),vec3(1.42,1.13,.78),pool),hourNight);
+    // Away from the lamps a warm dim, not grey; at dusk the sky still lifts it.
+    vec3 dim=mix(vec3(.45,.38,.32),vec3(.64,.52,.45),hourDusk);
+    outgoingLight*=mix(vec3(1.),mix(dim,vec3(1.42,1.13,.78),pool),hourNight);
     outgoingLight+=diffuseColor.rgb*vec3(1.,.62,.30)*pool*hourNight*${floor?'.55':'.16'};
     float pane=liv>0.?length(vec2(p.x-.5*(hourWin.x+hourWin.y),p.z-hourPlane.x)):length(vec2(p.x-hourPlane.y,p.z-.5*(hourDoor.x+hourDoor.y)));
     outgoingLight+=diffuseColor.rgb*vec3(.006,.012,.028)*hourNight*exp(-pane*pane/20000.);
+    // Dusk: the last low, warm light still reaches in from the opening.
+    outgoingLight+=diffuseColor.rgb*vec3(.20,.085,.025)*hourDusk*hourNight*exp(-pane/260.)*(1.-.7*smoothstep(30.,230.,p.y));
     ${floor?`// A soft, rough reflection of the opening and of the lamps, not a mirror.
     vec3 r=reflect(normalize(probeWorld-cameraPosition),vec3(0.,1.,0.));
     if(r.y>0.){
@@ -150,9 +159,9 @@ export function createHourLight(T,M,cx,cy,windows){
     return [0,1].map(i=>points.reduce((s,p)=>s+p[i],0)/points.length);
   };
   // Where the three lamps hang (room_lamps.js).
-  const lamps=[['living',centre('客廳'),.72],['dining',centre('餐廳'),.72],['kitchen',[285,590],.9]];
+  const lamps=[['living',centre('客廳'),.72],['dining',centre('餐廳'),.72],['kitchen',[285,560],.9]];
   const u={
-    hourOn:{value:0},hourNight:{value:0},hourFace:{value:0},hourCast:{value:0},
+    hourOn:{value:0},hourNight:{value:0},hourFace:{value:0},hourCast:{value:0},hourDusk:{value:0},
     hourColour:{value:new T.Vector3(1,1,1)},
     hourRayL:{value:new T.Vector3(0,.7,-.7)},hourRayK:{value:new T.Vector3(-.7,.7,0)},
     hourGain:{value:new T.Vector2()},
@@ -166,7 +175,7 @@ export function createHourLight(T,M,cx,cy,windows){
   lamps.forEach(([,[x,y],h],i)=>spots[i].value.set(x,M.wallHeight*h,y,0));
   // Window panes: the light the glass itself gives to the picture.
   const pane={value:new T.Vector3()},paneShare={value:1};
-  const state={colour:[1,1,1],living:[0,.7,-.7],kitchen:[-.7,.7,0]};
+  const state={colour:[1,1,1],living:[0,.7,-.7],kitchen:[-.7,.7,0],dusk:0};
   // What the uniforms were last worked out from; compared as values, every frame.
   let sun=null,on=false,stale=true,was,drawn,cover;
   const hear=event=>{sun=event.detail;stale=true;};
@@ -189,12 +198,13 @@ export function createHourLight(T,M,cx,cy,windows){
       u.hourColour.value.set(...state.colour);
       u.hourRayL.value.set(...state.living);u.hourRayK.value.set(...state.kitchen);
       u.hourGain.value.set(state.gainLiving,state.gainKitchen);
-      u.hourCast.value=state.cast;u.hourNight.value=state.night;
+      u.hourCast.value=state.cast;u.hourNight.value=state.night;u.hourDusk.value=state.dusk;
     }
     u.hourFace.value=state.night*power;   // his face glows only while lamps are lit
     for(let i=0;i<3;i++)spots[i].value.w=power*(level?level(lamps[i][0]):1);
     const r=state.colour[0],g=state.colour[1],b=state.colour[2],day=Math.max(glow,.3*state.cast)*(.4+.6*state.cast),night=state.night;
-    pane.value.set(.5*r*day+.035*night,.74*g*day+.11*night,b*day+.32*night);
+    const blue=night*state.dusk;   // the blue hour still shows in the glass
+    pane.value.set(.5*r*day+.035*night+.10*blue,.74*g*day+.11*night+.14*blue,b*day+.32*night+.30*blue);
   }
   // The bedtime dimmer and a walk away from home take the whole effect with them.
   const share=(k,glass=k)=>{u.hourOn.value=on?k:0;paneShare.value=glass;};
