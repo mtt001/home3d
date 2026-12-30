@@ -2050,7 +2050,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   }
   // During a ball turn, keep each support shoe in the room. Only the
   // airborne shoe follows the changing stance heading.
-  function placeBallFeet(feet,dt,play){
+  function placeBallFeet(feet,dt,play,dogs,cx,cy){
     root.getWorldQuaternion(ballRootQ);
     ballInvQ.copy(ballRootQ).invert();
     if(!ballFeetReady){
@@ -2077,6 +2077,18 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       f.goalP.copy(f.localP);
       if(i===0&&lead)f.goalP.z-=12;
       root.localToWorld(f.goalP);
+      if(i===0&&lead){
+        const x=f.goalP.x+cx,y=f.goalP.z+cy;
+        let blocked=dogs.some(d=>Math.hypot(x-d.x,y-d.y)<30);
+        for(const item of M.furniture||[]){
+          if(blocked)break;
+          if(item.visible===false||item.hidden||item.category==='dog'||item.solid===false)continue;
+          const a=item.angle||0,dx=x-item.x,dy=y-item.y;
+          const u=dx*Math.cos(a)+dy*Math.sin(a),v=-dx*Math.sin(a)+dy*Math.cos(a);
+          blocked=Math.hypot(Math.max(0,Math.abs(u)-(item.w||0)/2),Math.max(0,Math.abs(v)-(item.d||0)/2))<30;
+        }
+        if(blocked){f.goalP.copy(f.localP);root.localToWorld(f.goalP);}
+      }
       f.goalQ.copy(ballRootQ).multiply(f.localQ);
       const gap=Math.hypot(f.goalP.x-f.toP.x,f.goalP.z-f.toP.z);
       if(gap>error){error=gap;best=i;}
@@ -2541,11 +2553,13 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       if(stepFacing||turnIn||walking&&floorWalk&&!stairAt)stepped=true;   // also straight from a walk into the next job
       if(facing===null||!root.visible||!visible||snapFacing||snap)facing=-yaw;
       // An arm coming down after a broken-off throw does not hold his feet: he turns to the next job as usual.
-      else if(play&&!play.ballReturning&&!stepFacing&&(play.swing!=null||play.phase!=='tease'&&play.phase!=='ready'&&play.phase!=='throw')){
+      else if(play&&!play.ballReturning&&!stepFacing){
+        if(play.swing!=null||play.phase!=='tease'&&play.phase!=='ready'&&play.phase!=='throw'){
         // His feet may still be stepping round when the next job starts: bring the rest of the turn in, never at once.
         const rest=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing)),most=6*smoothDt*Math.max(1,playback||1);
         if(stepped&&Math.abs(rest)>most&&displacement<20){facing+=Math.sign(rest)*most;broughtIn=true;}
         else{facing=-yaw;stepped=false;}
+        }
       }
       const delta=Math.atan2(Math.sin(-yaw-facing),Math.cos(-yaw-facing));
       const ballTurn=play?.swing==null&&(play?.phase==='tease'||play?.phase==='ready'||play?.phase==='throw');
@@ -2554,7 +2568,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       plantedTurn = onFeet;
       if (onFeet && Math.abs(delta) > .17) turnAge = 0;
       let turned = turnHips?.(delta, smoothDt, onFeet, Math.max(1, playback || 1), automatic, ballTurn||indoorWalk && !automatic) ?? delta * (1 - Math.exp(-smoothDt * 9));
-      if(ballTurn&&onFeet)turned=clampNumber(turned,-1.5*smoothDt,1.5*smoothDt);
+      if(ballTurn&&onFeet)turned=clampNumber(turned,-2.1*smoothDt,2.1*smoothDt);
       if(!broughtIn)facing += turned;
       // Walking towards a corner, the head goes round it before the body does.
       const next = walking && Number.isFinite(ahead) ? Math.atan2(Math.sin(-ahead-facing),Math.cos(-ahead-facing)) : 0;
@@ -3280,7 +3294,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // On level navigation, ground the rendered outsole before locking its
     // contact point. Leave stairs, leashes and scene poses to their own solvers.
     const floorSupport=floorWalk&&!stairAt&&!exercise&&!play&&!seated&&!crouched&&!leashes&&!(life?.weight>0);
-    const ballStep=play?.swing==null&&(play?.phase==='tease'||play?.phase==='ready'||play?.phase==='throw');
+    const ballStep=!play?.ballReturning&&!walking&&!seated&&play?.swing==null&&(play?.phase==='tease'||play?.phase==='ready'||play?.phase==='throw');
     if(stepFacing||shortContact||ballStep)soleHeight([footBone('left'),footBone('right')]);
     if(!floorSupport){
       floorLeft=play&&!seated&&!stairAt&&wasVisible&&displacement<90?floorLeft*Math.exp(-smoothDt*Math.max(1,playback||1)/.06):0;
@@ -3296,7 +3310,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // feet continuous through the first walking frames and later clip changes.
     // An activity on his feet places them itself; a walk played faster than real time has no seats.
     const seatAllowed=!life||!(life.weight>0)||seatLife(life.id);
-    if(ballStep){seatFeetReady=false;seatFeetContinuing=false;}
+    if(ballStep){seatFeetContinuing=false;}
     else easeSeatFeet(true,playback>1||!wasVisible||stepFacing&&(!seatAllowed||turnHandover<=0)||!!life&&!seated,smoothDt,poseName==='walk'&&activeAction===actions.walk,seatAllowed);
     // Carry the last drawn wrist, elbow pole and hand turn across pose changes.
     // The fixed-length arm is solved toward the blended target.
@@ -3496,13 +3510,18 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     if(ballStep){
       supportFeet[0]=footBone('left');supportFeet[1]=footBone('right');
       if(!wasVisible||displacement>=90)ballFeetReady=false;
-      placeBallFeet(supportFeet,smoothDt,play);
+      placeBallFeet(supportFeet,smoothDt,play,dogs,cx,cy);
       gait?.reachLockedFeet(smoothDt,true,ballFeet,true);
+      for(let i=0;i<2;i++){
+        supportFeet[i].getWorldPosition(seatFeet[i].p);
+        supportFeet[i].getWorldQuaternion(seatFeet[i].q);
+      }
+      seatRoot.copy(root.position);seatFeetReady=true;
 
     }else ballFeetReady=false;
     // The ball-game gaze owns the final head pose after general neck easing.
-    playPose?.head(play);
-    playPose?.hand(play);
+    playPose?.head(play,smoothDt);
+    playPose?.hand(play,smoothDt);
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a
     // transition into that grounded state emits one contact per side.
