@@ -1372,8 +1372,14 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     head.rotation.z+=streetLook*.18;
     // A dog shakes from the nose back: head first, then the shoulders and ribs, the tail and ears last,
     // three or four times a second with the eyes screwed up.
-    shaking=pose.activity==='shake'?smoothstep(0,.22,beat)*(1-smoothstep(1.1,1.6,beat)):0;
-    shakeTurn=beat*(isSara?23.5:22.5);
+    if(pose.activity==='shake'){
+      shaking=smoothstep(0,.22,beat)*(1-smoothstep(1.1,1.6,beat));
+      shakeTurn=beat*(isSara?23.5:22.5);
+    }else if(!isSara&&shaking>0){
+      // Let the last ripple travel down the spine when a call interrupts it.
+      shaking*=Math.exp(-dt*12);shakeTurn+=dt*22.5;
+      if(shaking<.001)shaking=0;
+    }else shaking=0;
     if(shaking>0){
       body.rotation.x+=.27*shakeAt(1.15);
       head.rotation.x+=.54*shakeAt(0);head.rotation.y+=.08*shakeAt(1.6);
