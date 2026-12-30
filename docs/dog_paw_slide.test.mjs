@@ -103,6 +103,36 @@ test('walking in place keeps every paw its whole stride',{skip},async()=>{
   }
 });
 
+// Once a pose holds still, every paw is where that pose puts it: none waits behind for a turn to step.
+// The reference is a second rig with no pins (`aloft`), given the same frames. Tug's pose rocks on its
+// planted paws, so there a paw may stay within the 2.5 cm that starts a still step.
+const SOFA={x:740,y:200,dx:.394,dy:-.919,edge:58.6,height:48.65},BED={x:780,y:180,dx:.86,dy:-.511,edge:63.4,height:42,support:{x:896,y:163,w:98,d:191,angle:0}};
+const HELD={
+  'watching the street from the sofa':{state:'sit',activity:'street',sofa:'street',surface:SOFA,elevation:48.65},
+  'asleep on the sofa':{state:'down',sofa:'sleep',surface:BED,elevation:42},
+  lie:{state:'down'},sit:{state:'sit'},scratch:{state:'sit',activity:'scratch'},stretch:{state:'stretch'},
+  tug:{state:'stand',tug:1},drink:{state:'eat'},carried:{state:'stand',elevation:60,aloft:60},
+};
+for(const [id,name] of [['狗-1','瑪吉'],['狗-2','莎拉']]){
+  test(`${name}: no paw is left behind in a held pose`,{skip},async()=>{
+    for(const [label,pose] of Object.entries(HELD))for(const fps of [30,60]){
+      const d=await dog(id),posed=await dog(id),both=[d,posed];
+      posed.rig.root.userData.aloft=999;
+      const frame=p=>both.forEach(e=>{e.rig.root.position.y=p.elevation||0;e.rig.update(1/fps,p);e.rig.root.updateMatrixWorld(true);});
+      const at={x:0,y:0,heading:0,speed:0,state:'stand'};
+      // Standing, then a turn on the spot (the paws are planted), then the pose.
+      for(let i=0;i<fps*2;i++)frame({...at,heading:Math.min(1,i/fps)*1.5});
+      let far=0;
+      for(let i=0;i<fps*3;i++){
+        d.rig.root.userData.aloft=pose.aloft||0;
+        frame({...at,heading:1.5,...pose,actionTime:1.5});
+        if(i>=fps*1.5){const want=posed.sole();d.sole().forEach((q,k)=>far=Math.max(far,Math.hypot(q.x-want[k].x,q.z-want[k].z)));}
+      }
+      assert.ok(far<=(label==='tug'?2.5:1),`${label} at ${fps} fps: a paw ${far.toFixed(1)} cm from its place`);
+    }
+  });
+}
+
 // (The rig's own short steps still trail by a few cm, as they did before the pins.)
 test('paws travel with a dog carried in his arms',{skip},async()=>{
   for(const id of ['狗-1','狗-2']){
