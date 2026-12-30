@@ -166,6 +166,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   let current=null,idle=0,free=0,elapsed=0,check=0,fade=0,last=null;
   let asked=null;   // a scene the owner asked for by name holds for a few minutes, then the schedule resumes
   requestsByHost.set(host,()=>!!asked||!!wander?.row?.asked);
+  let roused=false;
   let held=null;    // an everyday activity another one was put in front of: taken up again afterwards
   let fed=null;   // the meal he has had, so the clock does not sit him down to it again
   const did=new Set();   // chores done, by day
@@ -373,12 +374,15 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     toggle(){if(current||wander?.item)cancel();else start();},cancel,
     /** The page was opened: he is found in the living room. */
     open(){if(current||wander?.item)return;wander?.open?.();start();},
+    /** Told to get up: up until three quiet minutes, at any hour. */
+    rouse(){cancel(true);roused=true;},
     ask(id){
       // A dish asked for by name is a meal with that on the plate.
       const named=DISHES[id],dish=named&&dishOf(id,time());
       if(dish)id='eat';
       // Watering is the balcony scene now: 'water' is its old name.
       if(id==='water')id='balcony';
+      if(id==='sleep')roused=false;
       // A meal is one thing from the counter to the empty dishes: asked again, he carries on.
       if(choreograph&&(id==='feed'||id==='bowls')){
         if(atMeal()&&!eaten())return true;
@@ -447,7 +451,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         idle=available?idle+dt:0;
         // A dog with him, or steps still to go: only then does the short wait begin.
         free=available===true?free+dt:0;
-        if(available&&available!=='wait'&&(wander?.row||idle>=IDLE_START||free>=patience())){start();return;}
+        if(available&&available!=='wait'&&(wander?.row||idle>=IDLE_START||free>=(roused?IDLE_START:patience()))){roused=false;start();return;}
       }else if((check+=dt)>=1||current.id==='bowls'&&elapsed>=MEAL_SECONDS){
         check=0;
         // What the owner asked for (or put into 今天的安排) runs at any hour; his own jobs keep theirs.
@@ -475,6 +479,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then on to the next one below
         if(asked&&elapsed>(current.lasts??lasts(asked[1]))){
           if(held){const on=seatedOn(),next=held;held=null;halt();asked=next;start(on);return;}
+          if(roused){halt();return;}
           wander?.begin(asked[1]);asked=null;
         }
         if(!asked&&wander?.item?.kind){   // he gets up to work out or play

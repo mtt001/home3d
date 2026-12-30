@@ -1,5 +1,5 @@
 // The sentence of a chain: cut it at its joints and read each piece (activity_plan.js runs them).
-import {negated,suggest} from './nl_grammar.js';
+import {negated,suggest,finished} from './nl_grammar.js';
 import {speechGuard} from './voice_safety.js';
 
 export const MAX=5;
@@ -66,6 +66,8 @@ function unglue(part,interpret){
   };
   const found=cut(0);
   if(!found)return [part];
+  // 「瑪吉起床」 is not 「瑪吉過來」 and then he gets up: his own act said to a dog stays refused.
+  if(/^(?:瑪吉|莎拉)$/.test(found[0])&&/不適用於狗狗/.test(interpret(found[0]+found[1]).error))return [part];
   // 「開冰箱拿牛奶」 says one thing twice.
   const what=s=>interpret(s).steps.map(x=>x.kind+x.dog).join();
   return found.filter((s,i)=>!i||what(s)!==what(found[i-1]));
@@ -77,7 +79,7 @@ function unglue(part,interpret){
  * the command module's own readers: no step is ever guessed here.
  */
 export function read(text,{interpret,resolve}){
-  if(text.length>80||STORY.test(text)||negated(text)||speechGuard(text)==='other')return null;
+  if(text.length>80||STORY.test(text)||negated(text)||finished(text)||speechGuard(text)==='other')return null;
   const parts=split(text).flatMap(part=>unglue(part,interpret));
   if(parts.length<2)return null;
   const steps=[];

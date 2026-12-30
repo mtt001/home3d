@@ -326,6 +326,8 @@ export function pressButton({kind,value},ctx,ticket){
   }
   if(!fpv.active)fpv.setActive(true,{avatar:true});
   if(!fpv.active)return ticket.fail('請先進入走動模式');
+  // Out of bed at any hour, not to be sent back by the timetable a few seconds later.
+  if(kind==='stand'&&fpv.ownerScene==='sleep'&&fpv.getUp){fpv.getUp();return ticket.done();}
   const [selector,on,wanted]=kind==='window'?['.window-lean button',b=>b.getAttribute('aria-pressed')==='true',!!value]
     :kind==='life'?['.quick [data-action="life"]',()=>stage.dataset.fpvLife==='1',true]
     :['.fpv-events .posture',b=>b.textContent.includes('站起'),kind==='crouch'];
