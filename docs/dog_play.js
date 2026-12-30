@@ -71,7 +71,7 @@ export function createDogPlay(){
   const bark=(id,times)=>globalThis.CustomEvent&&globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id,action:'bark',times}}));
   const dog=()=>pack[0];
   const set=s=>{
-    if(s==='pet'&&brain.petClear?.(owner,dog())===false){stop();return;}
+    if(s==='pet'&&mode!=='fetch'&&brain.petClear?.(owner,dog())===false){stop();return;}
     phase=s;age=0;kneltAt=null;knelt=false;carryRetried=false;
     brain?.setSocialScene?.(s&&pack.length===1&&(mode==='call'||mode==='pet')?owner:null,
       s&&pack.length===1&&(mode==='call'||mode==='pet')?dog()?.id:'');
@@ -292,7 +292,7 @@ export function createDogPlay(){
         if(age>1.30&&!player?.turning){   // not before he faces where it goes
           if(!brain.playMove(p.id,goal,145,{polite:true,waitForLane:true})){stop();break;}
           if(other)brain.playHold(other.id,aim(other,landing),'stand',true);
-          throws++;set('throw');
+          throws++;barked=false;set('throw');
         }
         break;
       case 'invite':
@@ -319,13 +319,14 @@ export function createDogPlay(){
         if(invited&&mode==='fetch'&&throws===1&&age>1.25){set('lift');break;}
         if(age>GIVE_TIME){
           if(mode==='invite'){mode='fetch';hold(p,owner,'stand');beginTease();}
-          else{hold(p,owner,'sit');set('pet');knelt=true;}
+          else{hold(p,owner,'sit');set('pet');knelt=mode!=='fetch';}
         }
         break;
       case 'lift':
         if(age>.95)beginTease();
         break;
       case 'pet':case 'call':
+        if(phase==='pet'&&mode==='fetch'&&!barked&&age>.7){barked=true;bark(p.id,2);}
         if(age>(phase==='call'?(p.id==='狗-1'?8:6):PET_TIME)){
           if(mode==='call'||mode==='pet')brain.finishSocialScene?.();
           stop();idle=-22;
@@ -369,7 +370,7 @@ export function createDogPlay(){
     if(phase==='drop')return {...mix(back,owner,.52),height:BALL_RADIUS,weight:1-ease(Math.min(1,Math.max(0,(age-.15)/.5)))};
     if(phase==='proud')return {...mix(back,owner,.52),height:BALL_RADIUS,weight:0};
     if(phase==='give')return {...mix(back,owner,.63),height:BALL_RADIUS,weight:1-ease(Math.min(1,Math.max(0,(age-GIVE_LATER-.6)/.55)))};
-    if(phase==='pet'&&mode==='fetch')return {...mix(back,owner,.63),height:BALL_RADIUS,weight:0};
+    if(phase==='pet'&&mode==='fetch')return {...mix(back,owner,.80),height:BALL_RADIUS,weight:0};
     return null;
   }
   // Could a throw start with him standing there? Asks only; fetch_step.js looks for such a spot.
@@ -545,7 +546,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
   const ramp=t=>ease(Math.min(1,Math.max(0,t)));
   const shoulder=new T.Vector3();
   const stroke=createPetStroke(T),petAt=new T.Vector3(),petUp=new T.Vector3();
-  const taken=new T.Vector3();
+  const taken=new T.Vector3(),fetchGaze=new T.Vector3();
   const released=createPetRelease();
   let ballView=null,loadingBallView=null;
   function loadBallView(){
@@ -675,6 +676,15 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       const from=actor?.position??player();
       if(!petting&&from&&(pet||give||phase==='carry'&&game.mode!=='search'&&dist(from,dog)<TURN_NEAR))
         gesture={...gesture??{phase,age,bend:0,weight:0},face:faceDog(from,dog)};
+    }
+    if(game.mode==='fetch'&&dog&&['tease','ready','throw','pick','carry','give','pet'].includes(phase)){
+      const ball=phase==='throw'?game.ball():null;
+      const at=ball||(['pick','carry','give'].includes(phase)?dog:game.landing);
+      if(at){
+        fetchGaze.set(at.x-cx,ball?ball.height:phase==='tease'||phase==='ready'?BALL_RADIUS+80:45,at.y-cy);
+        gesture??={phase,age,bend:0,weight:0};
+        gesture.gazeTarget=fetchGaze;
+      }
     }
     if(phase!=='pet'||!dog)stroked='';
     ballView?.track(phase,age,gesture);

@@ -86,10 +86,10 @@ export function createPlayPose(T,root,parts,legs=null){
     frameTime=frameDt;
     const phase=play?.phase;
     if(!head)return;
-    if(play?.swing!=null||(phase!=='tease'&&phase!=='ready'&&phase!=='throw')){
+    if(play?.swing!=null||(!play?.gazeTarget&&phase!=='tease'&&phase!=='ready'&&phase!=='throw')){
       head.getWorldQuaternion(aimHeadQ);
       if(headPhase){
-        const angle=playHeadQ.angleTo(aimHeadQ),k=angle?Math.min(1,Math.PI*frameDt/angle):1;
+        const angle=playHeadQ.angleTo(aimHeadQ),k=angle?Math.min(1,(200*Math.PI/180)*frameDt/angle):1;
         shownHeadQ.copy(playHeadQ).slerp(aimHeadQ,k);
         head.getWorldQuaternion(headDeltaQ).invert().premultiply(shownHeadQ);
         arms.turn(head,headDeltaQ);playHeadQ.copy(shownHeadQ);
@@ -116,6 +116,7 @@ export function createPlayPose(T,root,parts,legs=null){
       headGoal.lerp(headFlight,ramp((play.age-.04)/.14));
       if(play.target)headGoal.lerp(play.target,ramp((play.age-.43)/.12));
     }
+    if(play.gazeTarget)headGoal.copy(play.gazeTarget);
     headZ.copy(headGoal).sub(head.getWorldPosition(headY)).normalize();
     if(play.ballReturning){
       headX.set(0,0,1).applyQuaternion(head.getWorldQuaternion(aimHeadQ));
@@ -132,7 +133,7 @@ export function createPlayPose(T,root,parts,legs=null){
       wrapHead(bodyGoal-chestYaw)));
     headX.set(0,0,1).applyQuaternion(playHeadQ);
     const oldYaw=Math.atan2(headX.x,headX.z);
-    const rate=phase==='throw'?Math.PI:150*Math.PI/180;
+    const rate=200*Math.PI/180;
     let yaw=oldYaw+Math.max(-rate*dt,Math.min(rate*dt,wrapHead(goalYaw-oldYaw)));
     yaw=chestYaw+Math.max(-65*Math.PI/180,Math.min(65*Math.PI/180,wrapHead(yaw-chestYaw)));
     const oldPitch=Math.asin(Math.max(-1,Math.min(1,headX.y)));
@@ -145,7 +146,7 @@ export function createPlayPose(T,root,parts,legs=null){
     aimHeadQ.setFromRotationMatrix(headBasis.makeBasis(headX,headY,headZ));
     shownHeadQ.copy(aimHeadQ);
     const turnAngle=playHeadQ.angleTo(shownHeadQ);
-    if(turnAngle>Math.PI*dt)shownHeadQ.copy(playHeadQ).slerp(aimHeadQ,Math.PI*dt/turnAngle);
+    if(turnAngle>rate*dt)shownHeadQ.copy(playHeadQ).slerp(aimHeadQ,rate*dt/turnAngle);
     // Compute the correction against the current posed head.
     head.getWorldQuaternion(headDeltaQ).invert().premultiply(shownHeadQ);
     arms.turn(head,headDeltaQ);
