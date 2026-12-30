@@ -81,6 +81,10 @@ test('起床 at night keeps him up until three quiet minutes',()=>{
       assert.ok(up);
       run(IDLE_START-2);assert.equal(life.scene,null,hour+' h');
       run(4);assert.equal(life.scene,'sleep');
+      // 生活模式 pressed after 起床 forgets it: he goes on after the next request instead of standing.
+      life.rouse();life.toggle();life.ask('drink');
+      let stood=0;for(let i=0;i<120;i++){run(1);if(!life.scene)stood++;}
+      assert.ok(stood<20,`stood ${stood} s at ${hour} h`);
     }
   }finally{[globalThis.window,globalThis.document]=original;}
 });

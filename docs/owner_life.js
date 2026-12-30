@@ -313,7 +313,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     // Only someone still on a seat stays on it while the last thing is put down.
     keep=!!on;up=null;
     idle=free=0;
-    if(!asked&&replay===null)wander?.begin();
+    if(!asked&&replay===null){wander?.begin();roused=false;}
     if(wander?.item?.kind)return;
     const [,id,label,options]=pick();
     goal=label;
