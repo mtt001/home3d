@@ -1654,7 +1654,7 @@ export function makeDogBrain(model, items, options={}) {
        (!requested&&(a.nextAction==='eat'||a.state==='eat'))||agents.some(b=>b.reserved||b.visit&&['crouch','jump','downhill'].includes(b.visit.phase)))return false;
     a.retry=a.clock+(bedtime?4:18+a.random()*18);
     const hour=room.hour,quiet=hour>=19||hour<6||hour>=13&&hour<15;
-    if(!requested&&!bedtime&&!tvOwner&&a.random()>=(room.needs&&a.needs?.rest>.58?.89:quiet?.68:.21))return false;
+    if(!requested&&!bedtime&&!tvOwner&&a.random()>=(room.needs&&a.needs?.rest>.58?.89:quiet?.68:.21)*(globalThis.__season?.sofa??1))return false;
     // Rotate options after a visit. Start on the familiar sofa during naps.
     const options=nav.active.flatMap(f=>sofaSeats(f,model.version).map(slot=>({slot,f})));
     const preferChair=a.preferChair??(!quiet&&a.index===1);

@@ -12,6 +12,7 @@ export function autoOutfit({ms=Date.now(),exercising=false,scene=null,outdoors=f
   if(hour>=PYJAMAS_FROM||hour<PYJAMAS_UNTIL||scene==='sleep')return 'sleep';
   // Three days only: the rest of December he keeps the shirt the owner chose for him.
   if(date.getUTCMonth()===11&&date.getUTCDate()>=24&&date.getUTCDate()<=26)return 'christmas';
+  if(Number.isFinite(temp)&&temp<16)return 'jacket';   // a cold day indoors
   return scene==='home'?'home':'day';
 }
 

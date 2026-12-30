@@ -206,8 +206,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     // A row the owner put in takes precedence over the holiday timetable.
     const own=replay===null&&wander?.row;
     const raw=own||select(time());
-    const row=selectRow===storyAt?morning.select(raw,time()):raw;
+    let row=selectRow===storyAt?morning.select(raw,time()):raw;
     if(replay!==null||selectRow!==storyAt)return row;
+    row=globalThis.__season?.row(row,time())??row;
     // A chore already done today, or washing in the rain: he does not set out on it.
     const chore=once(row);
     if(chore){

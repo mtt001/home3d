@@ -101,7 +101,7 @@ export function installSeasons({T,scene,groups,getItems,cx,cy,now=()=>new Date()
     storage=globalThis.localStorage,select=globalThis.document?.getElementById('weatherSeason')}){
   const root=new T.Group();root.name='season-decor';root.userData.excludeFromAR=true;scene.add(root);
   const made={},fanHub=()=>{const f=getItems().find(i=>i.id===SPOTS.fan.on);return f?f.h-f.w*.48-1:0;};
-  let choice='auto',season='original',wanted=[],age=0,day='',spinning=null;
+  let choice='auto',season='original',wanted=[],age=0,day='',spinning=null,hot=false;
   try{const v=storage?.getItem(KEY);if(CHOICES.some(([id])=>id===v))choice=v;}catch{}
   function fan(on){
     const group=groups.get(SPOTS.fan.on);
@@ -132,6 +132,7 @@ export function installSeasons({T,scene,groups,getItems,cx,cy,now=()=>new Date()
     const meant=plan(choice,now());
     // The festival belongs to the date or the choice, not to a season picked elsewhere.
     wanted=decorOf(season,meant.season===season?meant.festival:null);
+    if(hot&&choice==='auto'&&!wanted.includes('fan'))wanted.push('fan');
     arrange();
   }
   function apply(){
@@ -170,6 +171,7 @@ export function installSeasons({T,scene,groups,getItems,cx,cy,now=()=>new Date()
       if(made.fan?.visible)made.fan.rotation.z+=dt*19;
       if((age+=dt)<1)return;
       age=0;
+      if(hot!==!!globalThis.__season?.hot()){hot=!hot;show(season);}
       if(taipeiDay(now())!==day)apply();
       else if(wanted.length)arrange();
     },
