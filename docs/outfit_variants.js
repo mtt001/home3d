@@ -331,10 +331,13 @@ export function makeWardrobe(root,onWear){
           if(kind==='jacket'){
             const s=open(part),a=touch(s,'position');
             const flag=touch(s,'bodyRegion');if(flag)for(let i=0;i<s.count;i++)flag[s.from+i]=254;
+            // The loose shirt already includes room around the waist.
+            // Preserve the jacket layer without flaring the bottom twice.
+            const allowance=mesh.userData.figure==='real'?.012:.035;
             for(let i=0;i<s.count;i++){
               const y=s.data.position[3*i+1],
                 // Wider from the chest down only: at the armholes it would open a gap to the sleeves.
-                low=Math.max(0,Math.min(1,(.12-y)/.3)),flare=1+.035*low*low*(3-2*low)+.035*Math.max(0,Math.min(1,(-y-.45)/.4));
+                low=Math.max(0,Math.min(1,(.12-y)/.3)),flare=1+allowance*low*low*(3-2*low)+allowance*Math.max(0,Math.min(1,(-y-.45)/.4));
               a[3*(s.from+i)]*=flare;
               a[3*(s.from+i)+2]=.035+(a[3*(s.from+i)+2]-.035)*flare;
             }

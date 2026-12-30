@@ -112,7 +112,7 @@ test('actual load path is atomic, optional and reversible through all seven look
     assert.equal(requests,2);
     assert.equal(model.userData.figure,'real');
     const original=g.clone(),legs=root.getObjectByName('real-trousers');
-    const cloth=legs.geometry.clone();
+    const cloth=legs.geometry.clone(),cut=legs.userData.cut.slice();
     const oldLegs=model.userData.parts.filter(p=>p.name.includes('trouser'));
     const verify=kind=>{
       assert.equal(model.userData.figure,'real');
@@ -121,8 +121,17 @@ test('actual load path is atomic, optional and reversible through all seven look
       assert.equal(root.getObjectByName('outfit-apron').visible,false);
       assert.equal(root.getObjectByName('real-forearms').visible,['day','home','sport','apron'].includes(kind));
       assert.ok(!g.index.array.some(i=>oldLegs.some(p=>i>=p.vertexStart&&i<p.vertexStart+p.vertexCount)));
-      if(kind==='home')assert.notDeepEqual(legs.geometry.attributes.position.array,cloth.attributes.position.array);
-      else assert.deepEqual(legs.geometry.attributes.position.array,cloth.attributes.position.array);
+      // Compare the actual cut before contact pressure. The top of the
+      // trousers now deforms every tick to follow the untucked shirt.
+      if(kind==='home')assert.notDeepEqual(legs.userData.cut,cut);
+      else assert.deepEqual(legs.userData.cut,cut);
+      const current=legs.geometry.attributes.position.array;
+      for(let i=0;i<current.length;i+=3){
+        assert.ok(Number.isFinite(current[i]+current[i+1]+current[i+2]));
+        if(legs.userData.cut[i+1]<60){
+          for(let k=i;k<i+3;k++)assert.equal(current[k],legs.userData.cut[k]);
+        }
+      }
     };
     let clock=performance.now();
     t.mock.method(performance,"now",()=>clock);
@@ -169,6 +178,21 @@ test('actual load path is atomic, optional and reversible through all seven look
       return total;
     }
     const bare=triangles(false);
+    // Standing: the turned edge must overlap the top band all round.
+    // Compare local garment features, independent of the avatar scale.
+    const torso=model.userData.parts.find(o=>o.name==='outfit-smooth-shirt-torso');
+    const inverse=g=>g.matrixWorld.clone().invert();
+    const chest=model.skeleton.bones.find(o=>o.name.toLowerCase()==='torso');
+    const point=(o,i)=>o.getVertexPosition(i,new THREE.Vector3())
+      .applyMatrix4(o.matrixWorld).applyMatrix4(inverse(chest));
+    const opening=Array.from({length:24},(_,j)=>point(model,torso.vertexStart+21*j+2));
+    const belt=Array.from({length:32},(_,j)=>point(legs,bottom.getX(6*j)));
+    const width=ring=>Math.max(...ring.map(v=>v.x))-Math.min(...ring.map(v=>v.x));
+    const depth=ring=>Math.max(...ring.map(v=>v.z))-Math.min(...ring.map(v=>v.z));
+    assert.ok(Math.max(...opening.map(v=>v.y))<Math.min(...belt.map(v=>v.y)));
+    assert.ok(width(belt)<width(opening)&&depth(belt)<depth(opening));
+    const seat=Array.from({length:32},(_,j)=>point(legs,bottom.getX(3*192+6*j+4)));
+    assert.ok(width(seat)>.89*width(opening),'seat must support the shirt edge '+width(seat)+' '+width(opening));
     assert.ok(triangles(true)<=35100);
     assert.equal(triangles(false),bare);
     wear('day');
@@ -179,7 +203,8 @@ test('actual load path is atomic, optional and reversible through all seven look
       a.update({visible:true,x:1,z:1,walking:true,walkDistance:7,yaw:0,dt:1/30,time:1});
       verify(kind);
     }
-    for(const k of ['position','normal','color','uv1'])assert.deepEqual(legs.geometry.attributes[k].array,cloth.attributes[k].array);
+    assert.deepEqual(legs.userData.cut,cut);
+    for(const k of ['normal','color','uv1'])assert.deepEqual(legs.geometry.attributes[k].array,cloth.attributes[k].array);
     assert.equal(requests,2);
   }finally{globalThis.location=prior;globalThis.fetch=fetch}
 });

@@ -130,24 +130,38 @@ function trouserUV(T,g,order){
     }
     index[i]=map.get(k);
   }
-  // Take in the covered waistband, not the visible hip. Otherwise the
-  // seated corrective can put the top of the trousers over the placket.
-  const p=g.attributes.position,c=new T.Vector3(),tones=[];
-  for(let i=0;i<order.length;i++)if(order[i]<32)c.add(new T.Vector3().fromBufferAttribute(p,i));
-  c.divideScalar(32);
+  // Cut a straight waistband and a full seat. Compress the covered
+  // cloth only as the thighs approach the torso, never while standing.
+  const p=g.attributes.position,tones=[];
+  const rings=[[13.8,8.8],[15.24,11.72],[15.2,11.8],[15.5,12],[16.68,12.55]];
+  const centres=rings.map(()=>new T.Vector3());
+  for(let i=0;i<order.length;i++)if(order[i]<160)
+    centres[order[i]>>5].add(new T.Vector3().fromBufferAttribute(p,i));
+  for(const c of centres)c.divideScalar(32);
   for(let i=0;i<order.length;i++){
     const id=order[i],v=new T.Vector3().fromBufferAttribute(p,i);
-    const waist=id<167?1:.085*(Math.floor((id-167)%312/24)===0);
-    v.x+=(c.x-v.x)*.083*waist;
-    // The concealed yoke follows the pelvis. Prevent a lifting thigh
-    // from carrying its top edge forward through the walking shirt.
     if(id<160){
       const w=g.attributes.skinWeight,si=g.attributes.skinIndex;
       const rib=ease((v.y-84)/32);
       si.setXYZW(i,20,0,0,0);w.setXYZW(i,1-rib,rib,0,0);
-      g.morphAttributes.position[2].setXYZ(i,0,0,0);
+      const row=id>>5,c=centres[row],[rx,rz]=rings[row];
+      const angle=Math.atan2((v.x-c.x)*.66,v.z-c.z);
+      const dx=Math.sin(angle)*rx,dz=Math.cos(angle)*rz;
+      v.x=c.x+dx;v.z=c.z+dz;
+      g.morphAttributes.position[2].setXYZ(i,-.135*dx,0,-.32*dz);
     }
-    v.z+=(c.z-v.z)*.195*waist;
+    if(id>=167){
+      const row=Math.floor((id-167)%312/24);
+      const centre=centres[4],dx=v.x-centre.x,dz=v.z-centre.z;
+      const side=ease((Math.abs(dx)-6)/9);
+      const hip=row===0?1:row===1?.22:0;
+      v.x-=dx*side*hip*.088;
+      v.z+=dz*.12*hip;
+      const a=g.morphAttributes.position[2];
+      const tuck=row===0?1:row===1?.64:row===2?.16:0;
+      a.setX(i,a.getX(i)-dx*side*.088*tuck);
+      a.setZ(i,a.getZ(i)-Math.min(0,dz)*.18*tuck);
+    }
     // Leave enough underlap when the spine folds over both raised knees.
     if(id<32)v.y+=1.9;
     let tone=1;
@@ -184,6 +198,8 @@ function trouserUV(T,g,order){
 function shirt(T,m,normal){
   const g=m.geometry,p=g.attributes.position,parts=m.userData.parts;
   const uv=new Float32Array(p.count*2),rise=[0,1].map(()=>new Float32Array(p.count*3));
+  const lapLift=[0,1].map(()=>new Float32Array(p.count*3));
+  const lean=new Float32Array(p.count*3);
   const sit=new Float32Array(p.count*3);
   const sideFold=[0,1].map(()=>new Float32Array(p.count*3));
   const stride=[0,1].map(()=>new Float32Array(p.count*3));
@@ -258,6 +274,47 @@ function shirt(T,m,normal){
       }
     }
   }
+  // The top hangs outside the waistband. Carry the placket, buttons,
+  // tie and apron pocket with the panel instead of stretching the edges.
+  function easePanel(p,i,bib=false,pack=false){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    const f=ease((-.094-y)/.39),low=ease((-.64-y)/.22);
+    const extra=ease((-.10-y)/.19)*(1-ease((-.34-y)/.22));
+    const length=bib||pack?0:low*(.102+.049*(1-ease(Math.abs(z-.04)/.28)));
+    const dx=x*(.043*f+.008*extra+.016*low);
+    const dz=(z-.039)*(.121*f+.176*extra)*(bib?1-ease((-y-.79)/.47):1);
+    p.setXYZ(i,x+dx,y-length,z+dz);
+    // As he leans to leave the chair, the lower panels swing out
+    // over the knees instead of travelling back with the shoulders.
+    if(!pack){
+      for(let j=0;j<2;j++){
+        const h=ease((-.38-y)/.46)*ease((z+.18)/.43)*ease((.18+(j?-x:x))/.36);
+        lapLift[j][3*i+1]=h*.099;
+        lapLift[j][3*i+2]=h*.048;
+        lapLift[j][3*i]=h*x*.12;
+      }
+      const lower=ease((-.15-y)/.73);
+      lean[3*i+1]=lower*(.138+.248*(z-.04));
+      lean[3*i+2]=lower*.30;
+    }
+    if(!bib&&!pack){
+      const lap=ease((z+.08)/.31);
+      sit[3*i+1]+=length*.93+f*lap*.082;
+      sit[3*i]+=x*.08*f;
+      sit[3*i+2]+=lap*.03*f;
+    }
+  }
+  for(const part of parts){
+    if(!/^outfit-(smooth-shirt-torso|placket|shirt-button-)/.test(part.name))continue;
+    for(let i=part.vertexStart;i<part.vertexStart+part.vertexCount;i++)easePanel(p,i);
+  }
+  for(let i=p.count-610;i<p.count;i++)easePanel(p,i,true);
+  const pack=m.parent.getObjectByName('hike-pack');
+  if(pack){
+    const a=pack.geometry.attributes.position;
+    for(let i=0;i<a.count;i++)easePanel(a,i,false,true);
+    a.needsUpdate=true;
+  }
   const n=g.attributes.normal;
   g.deleteAttribute('normal');g.computeVertexNormals();
   for(const part of sleeves)for(let i=18*4;i<18*20;i++){
@@ -270,7 +327,7 @@ function shirt(T,m,normal){
   g.setAttribute('normal',n);
   g.setAttribute('uv1',new T.BufferAttribute(uv,2));
   g.morphTargetsRelative=true;
-  g.morphAttributes.position=[sit,...rise,...press,...stride,...sideFold].map(a=>new T.BufferAttribute(a,3));
+  g.morphAttributes.position=[sit,...rise,...press,...stride,...sideFold,lean,...lapLift].map(a=>new T.BufferAttribute(a,3));
   m.updateMorphTargets();
   m.material.normalMap=normal;m.material.normalScale.set(.78,.78);
   m.material.needsUpdate=true;
@@ -464,6 +521,96 @@ function underCap(T,head,far){
   };
 }
 
+// Press the trousers under the hanging shirt in the current pose. Sample
+// four courses of the shirt in chest space. Transfer only the excess at
+// the hip back through each vertex's blended skin matrix. The trousers
+// below the opening and every joint remain free to travel with the leg.
+function underHem(T,m,legs,torso){
+  const first=m.userData.parts.find(x=>x.name==='outfit-smooth-shirt-torso').vertexStart;
+  const g=legs.geometry,{position:p,skinIndex:id,skinWeight:w}=g.attributes;
+  const rest=p.array.slice(),blend=new T.Matrix4(),frame=new T.Matrix4(),tmp=new T.Matrix4();
+  legs.userData.cut=rest;
+  const bones=legs.skeleton.bones,inv=legs.skeleton.boneInverses;
+  const maps=bones.map(()=>new T.Matrix4()),v=new T.Vector3(),d=new T.Vector3();
+  const rows=[2,5,6,7],shell=Array.from({length:96},()=>new T.Vector3());
+  const origin=new T.Vector3(),up=new T.Vector3(),side=new T.Vector3(),front=new T.Vector3();
+  const around=new T.Matrix4();
+  const ids=[],fold=g.morphAttributes.position,weight=legs.morphTargetInfluences;
+  for(let i=0;i<p.count;i++)if(p.getY(i)>45)ids.push(i);
+  return (reset,seated,vertical)=>{
+    const bed=Math.max(1-ease((vertical-.74)/.18),weight[2]*(1-ease((vertical-.957)/.038)));
+    if(reset)rest.set(p.array);
+    else p.array.set(rest);
+    frame.copy(torso.matrixWorld).invert();tmp.multiplyMatrices(frame,m.matrixWorld);
+    for(let j=0;j<24;j++)for(let k=0;k<4;k++){
+      m.getVertexPosition(first+j*21+rows[k],shell[4*j+k]).applyMatrix4(tmp);
+    }
+    // When rising from a seat the chest leans ahead of the pelvis.
+    // Follow the lower shirt rather than the chest around that bend.
+    origin.setScalar(0);up.setScalar(0);
+    for(let j=0;j<96;j+=12){origin.add(shell[j]);up.add(shell[j+2])}
+    origin.multiplyScalar(.125);
+    up.multiplyScalar(.125).sub(origin).normalize();
+    front.subVectors(shell[0],shell[48]);
+    side.crossVectors(up,front).normalize();front.crossVectors(side,up);
+    around.makeBasis(side,up,front).setPosition(origin).invert();
+    around.elements[13]-=.91;around.elements[14]+=.04;
+    frame.premultiply(around);
+    for(let j=0;j<96;j++)shell[j].applyMatrix4(around);
+    for(let i=0;i<maps.length;i++)maps[i].multiplyMatrices(bones[i].matrixWorld,inv[i]).premultiply(frame);
+    for(let h=0;h<ids.length;h++){
+      const i=ids[h],at=3*i,b=blend.elements;
+      if(rest[at+1]<=61-16*bed)continue;
+      b[0]=b[1]=b[2]=b[4]=b[5]=b[6]=b[8]=b[9]=b[10]=b[12]=b[13]=b[14]=b[15]=0;
+      for(let k=4*i;k<4*i+4;k++){
+        const f=w.array[k];if(!f)continue;
+        const mat=maps[id.array[k]].elements;
+        b[0]+=mat[0]*f;b[1]+=mat[1]*f;b[2]+=mat[2]*f;
+        b[4]+=mat[4]*f;b[5]+=mat[5]*f;b[6]+=mat[6]*f;
+        b[8]+=mat[8]*f;b[9]+=mat[9]*f;b[10]+=mat[10]*f;
+        b[12]+=mat[12]*f;b[13]+=mat[13]*f;b[14]+=mat[14]*f;b[15]+=f;
+      }
+      v.fromArray(rest,at);
+      for(let k=0;k<3;k++)v.addScaledVector(d.fromBufferAttribute(fold[k],i),weight[k]);
+      v.applyMatrix4(blend);
+
+      const x=v.x,z=v.z-.04,r=Math.sqrt(x*x+z*z);
+      if(r<.18)continue;
+      const theta=Math.floor(Math.atan2(x,z)*12/Math.PI+24);
+      let limit=10,lip=-10;
+      for(let j=theta-2;j<=theta+3;j++){
+        let k=j%24*4;
+        const h=shell[k].y;
+        if(v.y<h-.35)continue;
+        if(v.y>shell[k+1].y)k++;
+        if(v.y>shell[k+1].y)k++;
+        const a=shell[k],b=shell[k+1],f=Math.min(1,Math.max(0,(v.y-a.y)/Math.max(.01,b.y-a.y)));
+        const px=a.x+(b.x-a.x)*f,pz=a.z+(b.z-a.z)*f-.04;
+        const proj=(px*x+pz*z)/r;
+        if(proj<=0)continue;
+        const bound=(px*px+pz*pz)/proj;
+        if(bound<limit){limit=bound;lip=h}
+      }
+      if(limit>r+.28)continue;
+      const flex=ease((lip+.98)/.29);
+      const excess=r-limit+.030-.013*ease((Math.abs(x)-.30)/.10)*(1-ease((v.y+.92)/.12))+.024*flex+.052*weight[2]+.158*ease((z-.13)/.24)*ease((r-.43)/.22);
+      if(excess<=0)continue;
+      // Above a raised thigh the lip lies on the lap. Release the cloth
+      // towards the knee below it rather than folding the thigh back.
+      const thigh=ease((80-rest[at+1])/9);
+      const release=thigh*ease((r-limit+.07)/.15);
+      const drop=Math.max(0,v.y-lip+.22);
+      const free=(1-seated*ease((81-rest[at+1])/9))*ease((rest[at+1]-61+16*bed)/7);
+      const down=-Math.min(.19+.33*bed,drop)*release*free;
+      const push=-Math.min(.19+.51*bed,excess)*ease((v.y-lip+.28)/.15)*(1-.55*release)*free/r;
+      blend.invert();
+      p.setXYZ(i,rest[at]+push*(b[0]*x+b[8]*z)+down*b[4],rest[at+1]+push*(b[1]*x+b[9]*z)+down*b[5],
+        rest[at+2]+push*(b[2]*x+b[10]*z)+down*b[6]);
+    }
+    p.needsUpdate=true;
+  };
+}
+
 export async function fitReal(T,root,far){
   const m=root.getObjectByName('outfit-baked'),hands=root.getObjectByName('owner-hands');
   if(!hands)throw Error('Hand fitting not ready');
@@ -479,11 +626,13 @@ export async function fitReal(T,root,far){
   const palms=[bones[4].quaternion.clone(),bones[10].quaternion.clone()];
   const inChest=new T.Matrix4(),elbow=new T.Vector3();
   const skin=arms.morphTargetInfluences,cloth=legs.morphTargetInfluences;
+  const drape=underHem(T,m,legs,bones[0]);
   let last;
   underCap(T,root.getObjectByName('owner-v7-r5'),far);
   root.add(arms,legs);
-  function correct(name){
-    if(last!==name){
+  function correct(name,walking=false,seat=0){
+    const reset=last!==name;
+    if(reset){
       change(name);last=name;
       arms.visible=name==='day'||name==='home'||name==='sport'||name==='apron';
       skin[6]=name==='home'||name==='sport'?1:0;
@@ -507,6 +656,8 @@ export async function fitReal(T,root,far){
       // triggering the stride correction intended for a raised thigh.
       const forward=v.subVectors(points[j+4],points[j+3]).normalize()
         .dot(u.set(0,0,1).transformDirection(bones[0].matrixWorld));
+      const raised=v.dot(u.set(0,1,0).transformDirection(bones[0].matrixWorld));
+      hem[10+i]=ease((forward-.54)/.41)+ease((raised+.12)/.7);
       hem[5+i]=name==='apron'?0:ease((forward-.07)/.30);
       hem[1+i]=ease((bend(points[j+3],points[j],points[j+1])-1.3)/1.45);
     }
@@ -514,15 +665,21 @@ export async function fitReal(T,root,far){
     inChest.copy(bones[0].matrixWorld).invert();
     // A reclined sleeper rests the elbows on the bed. Only an upright
     // trunk puts lateral pressure on the folded sleeve.
-    const upright=ease((v.set(0,1,0).transformDirection(bones[0].matrixWorld).y-.10)/.4);
+    const pitch=-v.set(0,0,1).transformDirection(bones[0].matrixWorld).y;
+    hem[9]=ease((pitch-.16)/.53)*ease(seat/.087);
+    const vertical=v.set(0,1,0).transformDirection(bones[0].matrixWorld).y;
+    for(let i=10;i<12;i++)hem[i]*=1-ease(seat/.24);
+    const upright=ease((vertical-.10)/.4);
     for(let i=0;i<2;i++){
       elbow.copy(points[3+i*6]).applyMatrix4(inChest);
       const hand=points[4+i*6].applyMatrix4(inChest);
       hem[8-i]=name==='sport'?ease((.70-Math.abs(hand.x))/.18)*ease((.41-Math.abs(hand.z))/.17)
         *ease((-.35-hand.y)/.25)*upright:0;
+      const swing=walking?ease((.78-Math.abs(elbow.x))/.23)*ease((.41-Math.abs(elbow.z))/.23):0;
       const ribs=ease((.62-Math.abs(elbow.x))/.29)*(1-ease((Math.abs(elbow.z)-.19)/.32));
-      skin[i+4]=hem[i+3]=upright*ribs*ease((flex-.5)/1.1)*ease(skin[i]*2);
+      skin[i+4]=hem[i+3]=Math.max(upright*ribs*ease((flex-.5)/1.1)*ease(skin[i]*2),swing*.39,name==='apron'?.115:0);
     }
+    drape(reset,ease((seat-.89)/.11)*ease((vertical-.965)/.022)*(1-ease((Math.abs(v.set(1,0,0).transformDirection(bones[0].matrixWorld).y)-.022)/.076)),vertical);
   }
   correct('day');
   return correct;
