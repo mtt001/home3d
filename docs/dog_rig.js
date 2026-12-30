@@ -688,6 +688,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const lookPitch=Motion.makeSpring(),leanSpring=Motion.makeSpring();
   let headingSet=false,swinging=false,prevSpeed=0,accel=0,stopAge=-1,stopAmp=0,drive=0,breathPhase=isSara?2.1:0,poise=0,heed=1,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1,gripTime=0;
   const footOffsets=legs.map(()=>0);
+  const risePads=legs.map(()=>new THREE.Vector3()),riseDelta=new THREE.Vector3();
+  let wasSitting=false,riseTime=0;
   const blinkRanges=[];
   {
     const merged=head.children.find(child=>child.userData.mergedRanges?.['glossy-eye-1']);
@@ -2042,6 +2044,24 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         }
       }
     }
+    if(!isSara&&wasSitting&&state!=='sit'&&(state==='stand'||state==='idle'))riseTime=1;
+    if(!isSara&&(state==='sit'||riseTime>0)&&!pose.sofa&&!moving){
+      body.updateWorldMatrix(true,true);rollInverse.copy(body.matrixWorld).invert();
+      for(let i=0;i<4;i++){
+        const hip=legs[i].hip;
+        paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
+        if(riseTime>0){
+          riseDelta.copy(paw).sub(risePads[i]).clampLength(0,55*dt).add(risePads[i]);
+          targetPaw.copy(riseDelta).applyMatrix4(rollInverse);
+          paw.applyMatrix4(rollInverse);
+          hip.position.x+=targetPaw.x-paw.x;hip.position.y+=targetPaw.y-paw.y;hip.position.z+=targetPaw.z-paw.z;
+          paw.copy(riseDelta);
+        }
+        risePads[i].copy(paw);
+      }
+      riseTime=Math.max(0,riseTime-dt);
+    }else riseTime=0;
+    wasSitting=state==='sit';
   };
   // The chest gives when the forepaws take the weight of a jump down. It is laid
   // over the finished pose, from zero back to zero, and the legs do not move.
