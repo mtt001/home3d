@@ -12,7 +12,7 @@ export const RAIL_SPOT=[906,0,506],FOYER=[905,0,605],KEY_SPOT=[912,0,575],DOOR_S
 export const KEY_AT=[888,107,578];                  // the corner of the 鞋櫃 top
 const HINGE=[953,641],HANDLE_R=64,HANDLE_Y=85,LIVING=[740,0,350];
 // Out of his way while he works: west of the line he walks between the hooks, the rail and the door.
-const NEAR=[[862,0,521],[912,0,552]],WAIT=[[792,0,515],[840,0,476]];
+const NEAR=[[854,0,524],[912,0,552]],WAIT=[[792,0,515],[840,0,476]];
 // Their own ways through the doorway, one behind the other: 狗-2, waiting nearer, goes out first; 狗-1 comes in first.
 const OUT=[[WAIT[0],[855,0,500],[888,0,525],[894,0,602],[962,0,602],[1040,0,515]],
   [WAIT[1],[888,0,520],[894,0,602],[962,0,604],[1030,0,640]]];
