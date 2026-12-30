@@ -2085,6 +2085,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           hip.position.add(targetPaw.sub(riseLocal));
           paw.copy(riseDelta);
           if(riseOffsets[i].lengthSq()<.0004)risingPaws[i]=false;
+          else contacts[i]=false;
         }else{
         riseMoving[i]=false;
         riseDelta.copy(paw).sub(risePads[i]);
@@ -2093,6 +2094,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         else riseSettled[i]=0;
         if(riseSettled[i]>.65)risingPaws[i]=false;
         if(riseDelta.lengthSq()>limit*limit){
+          contacts[i]=false;
           riseDelta.clampLength(0,limit).add(risePads[i]);
           targetPaw.copy(riseDelta).applyMatrix4(rollInverse);
           riseLocal.copy(paw).applyMatrix4(rollInverse);
@@ -2107,7 +2109,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // change of gait. Carry just that paw through the discontinuity.
     const gaitFree=!pose.sofa&&!pose.surface&&!pose.jump&&!pose.feet&&!pose.calledDrop&&!pose.wake&&
       !pose.activity&&!coordinatedPose&&!coordinatedRecall&&afterStretch<=0&&
-      (!gaitSeen||root.position.distanceTo(gaitRoot)<=Math.max(1,speed*dt*1.6));
+      (!gaitSeen||root.position.distanceTo(gaitRoot)<=Math.min(300*dt,Math.max(1,speed*dt*1.6)));
     for(let i=0;i<4;i++){
       const hip=legs[i].hip;
       hip.updateWorldMatrix(true,false);
@@ -2123,7 +2125,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           targetPaw.copy(riseDelta).applyMatrix4(rollInverse);
           riseLocal.copy(paw).applyMatrix4(rollInverse);
           hip.position.add(targetPaw.sub(riseLocal));
-          paw.copy(riseDelta);
+          paw.copy(riseDelta);contacts[i]=false;
         }
       }else gaitCatch[i]=false;
       gaitPads[i].copy(paw);
