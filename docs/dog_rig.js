@@ -2057,10 +2057,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // Follow the final paw after posture and contact corrections. End the
     // follower by distance, including a rise interrupted by another state.
     if(wasSitting&&state!=='sit'){risingPaws.fill(true);riseSettled.fill(0);}
-    body.updateWorldMatrix(true,true);
+    body.updateWorldMatrix(true,false);
     rollInverse.copy(body.matrixWorld).invert();
     for(let i=0;i<4;i++){
       const hip=legs[i].hip;
+      hip.updateWorldMatrix(false,false);
       paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
       if(riseSeen&&risingPaws[i]&&!pose.sofa&&!pose.jump&&!pose.feet){
         riseDelta.copy(paw).sub(risePads[i]);
@@ -2086,7 +2087,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
       if(gaitSeen&&(moving||wasMoving||gaitCatch[i])&&!pose.sofa&&!pose.jump&&!pose.feet){
         riseDelta.copy(paw).sub(gaitPads[i]);
-        const limit=650*dt;
+        const slow=isSara?280:400,mid=isSara?690:590,fast=isSara?545:685;
+        const pace=slow+(mid-slow)*smoothstep(45,75,speed)+(fast-mid)*smoothstep(85,130,speed);
+        const limit=pace*dt;
         gaitCatch[i]=riseDelta.lengthSq()>limit*limit;
         if(gaitCatch[i]){
           riseDelta.clampLength(0,limit).add(gaitPads[i]);
