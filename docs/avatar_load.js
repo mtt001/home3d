@@ -76,3 +76,112 @@ export function makeActions(THREE,gltf,actions){
     return mixer;
   }
 }
+
+// The standing solver shifts the pelvis sideways and sets the knee pole.
+// Both disappear when the sit clip takes over. Bridge from the last drawn
+// pose, including a reversal, rather than from the idle clip's rest pose.
+// Keep the ankle targets in world space and solve the two rigid links again.
+export function seatBridge(T,bones,solve){
+  const body=bones.body,V=()=>new T.Vector3(),Q=()=>new T.Quaternion();
+  if(!body||!bones.lowerlegl||!bones.lowerlegr)return;
+  const joints=[body],legs=['l','r'].map(side=>{
+    const hip=bones['upperleg'+side],knee=bones['lowerleg'+side],foot=bones['foot'+side];
+    joints.push(hip,knee,foot);
+    // The foot is an independent IK control, not a child of the shin.
+    // Capture its bind direction in shin space before the first animation.
+    const shinAxis=knee.worldToLocal(foot.getWorldPosition(V())).normalize();
+    return {hip,knee,foot,shinAxis,h:V(),k:V(),f:V(),end:V(),pole:V(),goal:V(),at:V(),bend:V(),correction:V(),turn:Q()};
+  });
+  const rest=joints.map(b=>({b,p:V(),q:Q()}));
+  const from=V(),to=V(),start=Q(),finish=Q(),rotation=Q(),centre=V(),axis=V(),dir=V(),q=Q(),delta=Q();
+  const out={elbow:{},wrist:{}};
+  let active=false,changed=false,tail=0,holding=false;
+  const shift=V(),offset=Q(),neutral=Q();
+  function remember(now,enter,moving,stepping){
+    // Footing can be released before the last frame of the rise. Only
+    // the correction already on screen belongs to us after that frame.
+    const track=now&&moving&&!stepping;
+    if(enter||!now)tail=0;
+    else if(holding&&!track&&changed)tail=.35;
+    holding=track&&(enter||holding);
+    active=holding||tail>0;
+    if(active){
+      body.getWorldPosition(from);body.getWorldQuaternion(start);
+      for(const l of legs){
+        l.hip.getWorldPosition(l.h);l.knee.getWorldPosition(l.k);l.foot.getWorldPosition(l.f);
+      }
+    }
+    if(changed)for(const {b,p,q} of rest){b.position.copy(p);b.quaternion.copy(q);}
+    changed=false;
+  }
+  function aim(b,localAxis,point){
+    b.getWorldQuaternion(q);
+    axis.copy(localAxis).normalize().applyQuaternion(q);
+    dir.subVectors(point,centre.setFromMatrixPosition(b.matrixWorld)).normalize();
+    delta.setFromUnitVectors(axis,dir);
+    b.quaternion.copy(b.parent.getWorldQuaternion(rotation)).invert().multiply(delta).multiply(q);
+    b.updateWorldMatrix(false,false);
+  }
+  function apply(dt){
+    if(!active||!(dt>0))return;
+    const max=89*dt;
+    body.getWorldPosition(to);body.getWorldQuaternion(finish);
+    if(from.distanceTo(to)>150)return; // an instant move to another room
+    const unit=body.matrixWorld.getMaxScaleOnAxis();
+    let distance=0;
+    for(const l of legs){
+      l.knee.getWorldPosition(l.pole);l.foot.getWorldPosition(l.end);
+      distance=Math.max(distance,l.h.distanceTo(l.hip.getWorldPosition(axis)),l.k.distanceTo(l.pole),l.f.distanceTo(l.end));
+    }
+    if(tail>0){
+      tail=Math.max(0,tail-dt);
+      if(!tail)return;
+      const k=tail/.35,w=k*k*(3-2*k);
+      centre.copy(to).addScaledVector(shift,w);
+      rotation.slerpQuaternions(neutral,offset,w).multiply(finish);
+      for(const l of legs){
+        l.at.copy(l.hip.position).multiplyScalar(unit).applyQuaternion(rotation).add(centre);
+        l.goal.copy(l.end);
+        dir.copy(l.pole).addScaledVector(l.correction,w).sub(l.at);
+        solve(l.at,l.h.distanceTo(l.k),l.k.distanceTo(l.f),l.goal,dir,out,1);
+        l.bend.copy(out.elbow);
+      }
+    }else{
+      if(distance<=max)return;
+      // Near full extension even a small pelvis drop can turn a knee too
+      // fast. Check the solved joints, not just the interpolated endpoints.
+      let t=max/distance;
+      for(let n=0;n<10;n++){
+        rotation.slerpQuaternions(start,finish,t);
+        centre.lerpVectors(from,to,t);
+        let step=0;
+        for(const l of legs){
+          l.at.copy(l.hip.position).multiplyScalar(unit).applyQuaternion(rotation).add(centre);
+          l.goal.lerpVectors(l.f,l.end,t);
+          dir.lerpVectors(l.k,l.pole,t).sub(l.at);
+          solve(l.at,l.h.distanceTo(l.k),l.k.distanceTo(l.f),l.goal,dir,out,1);
+          l.bend.copy(out.elbow);
+          step=Math.max(step,l.at.distanceTo(l.h),l.bend.distanceTo(l.k));
+        }
+        if(step<=max)break;
+        t*=.985*max/step;
+      }
+      shift.subVectors(centre,to);
+      offset.copy(rotation).multiply(finish.invert());
+      for(const l of legs)l.correction.subVectors(l.bend,l.pole);
+    }
+    for(const {b,p,q} of rest){p.copy(b.position);q.copy(b.quaternion);}
+    changed=true;
+    for(const l of legs)l.foot.getWorldQuaternion(l.turn);
+    body.position.copy(body.parent.worldToLocal(centre));
+    body.quaternion.copy(body.parent.getWorldQuaternion(q)).invert().multiply(rotation);
+    body.updateMatrixWorld(true);
+    for(const l of legs){
+      aim(l.hip,l.knee.position,l.bend);aim(l.knee,l.shinAxis,l.goal);
+      l.foot.position.copy(l.foot.parent.worldToLocal(l.goal));
+      l.foot.quaternion.copy(l.foot.parent.getWorldQuaternion(q)).invert().multiply(l.turn);
+      l.foot.updateMatrixWorld(true);
+    }
+  }
+  return {remember,apply};
+}

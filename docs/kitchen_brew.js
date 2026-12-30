@@ -70,6 +70,7 @@ export function brewPlan(t){
 // Swivel the elbow about the shoulder-wrist line until the arm is clear of the
 // shirt, its back plane and the fridge beside the worktop. The hand stays put.
 export function armGuard(T,root,arms){
+ const fitted=!!root.getObjectByName('real-forearms');
  const last={},prevElbow={},v=()=>new T.Vector3(),S=v(),E=v(),W=v(),axis=v(),p=v(),el=v(),a=v();
  const q=new T.Quaternion(),palm=new T.Quaternion(),inv=new T.Quaternion(),finger=v();
  let torso=null;root.traverse(b=>{if(b.isBone&&/^torso$/i.test(b.name))torso=b;});
@@ -99,6 +100,9 @@ export function armGuard(T,root,arms){
    return d*d*3000;
   };
   const filterClearance=pose.id==='brew'?Math.max(span(pose.t,12,17,1),span(pose.t,26,37,1)):0;
+  // The returning right forearm sweeps past the shirt as the beaker
+  // comes home. Give it room without changing the wrist target.
+  const returning=fitted&&pose.id==='brew'&&side==='R'?span(pose.t,42.7,44,.35):0;
   const cost=angle=>{
    el.copy(E).sub(S).applyAxisAngle(axis,angle).add(S);
    let sum=0;
@@ -116,8 +120,8 @@ export function armGuard(T,root,arms){
     local(a,p);
     if(a.y<-32||a.y>36||u>.85)continue;
     // Give the elbow more room beside the shirt while the filter is set down.
-    const d=Math.hypot(a.x/(18+r+2*filterClearance),(a.z-1.3)/(19+r));
-    if(d<1)sum+=((1-d)*16)**2*(3+30*filterClearance);
+    const d=Math.hypot(a.x/(18+r+2*filterClearance+returning),(a.z-1.3)/(19+r));
+    if(d<1)sum+=((1-d)*16)**2*(3+30*filterClearance+8*returning);
    }
    const back=over(-local(a,el).z,0);sum+=back*back*16;
    // When lifting the filter, let the elbow descend under the wrist.

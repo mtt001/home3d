@@ -47,7 +47,9 @@ test('dog gait allocates no Three vectors, quaternions or matrices over 120 fram
   assert.equal(count,0);
 });
 
-test('compressed avatar walks and climbs without allocating Three math objects',{skip:!T},async()=>{
+import {withFigure} from '../tools/figure_fixture.mjs';
+let portraitLoaded=false;
+for(const figure of ['B','real'])test(figure+' compressed avatar walks and climbs without allocating Three math objects',{skip:!T},async()=>{
   const {register}=await import('node:module');
   const base=new URL('../examples/jsm/',pathToFileURL(path)).href;
   register('data:text/javascript,'+encodeURIComponent(`export async function resolve(s,c,n){
@@ -59,6 +61,7 @@ test('compressed avatar walks and climbs without allocating Three math objects',
   // Packed fetch passes a URL; Three's FileLoader passes a Request.
   globalThis.fetch=async input=>{
     const {url}=new Request(input);
+    if(url.startsWith('blob:'))return saved(input);
     urls.push(url);
     return new Response(readFileSync(new URL(url)));
   };
@@ -70,9 +73,16 @@ test('compressed avatar walks and climbs without allocating Three math objects',
     };
     const {createAvatar}=await import('../docs/avatar_rig.js');
     const rig=createAvatar({THREE:tracked,scene:new T.Scene()});
-    await rig.load();
+    await withFigure(figure,()=>rig.load());
     const expected=globalThis.DecompressionStream?packed['avatar.opt.glb']:'avatar.opt.glb';
-    assert.deepEqual(urls,[new URL('../docs/assets/'+expected,import.meta.url).href]);
+    // The portrait is decoded once per page and shared by later avatars.
+    const files=[expected,'owner-hand.glb'];
+    if(!portraitLoaded)files.push('owner-v7-b1.bin','owner-v7-b1-levels.bin');
+    portraitLoaded=!!rig.root.getObjectByName('owner-v7-r5');
+    assert.ok(portraitLoaded);
+    if(figure==='real')files.push('owner-real-v2.bin');
+    assert.deepEqual(urls.sort(),files.map(f=>new URL('../docs/assets/'+f,import.meta.url).href).sort());
+    assert.equal(!!rig.root.getObjectByName('real-trousers'),figure==='real');
     const pose={visible:true,x:0,z:0,yaw:0,walking:true,walkDistance:0,dt:1/60,stairAt:()=>2};
     rig.update(pose);assert.ok(count>0);count=0;
     for(let i=1;i<=120;i++){pose.walkDistance=i;pose.z=-i;rig.update(pose);}

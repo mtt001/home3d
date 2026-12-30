@@ -70,6 +70,18 @@ export function decodePortrait(T, buffer, levels, baked=false) {
     index[i]=v;
   }
   g.setIndex(new T.BufferAttribute(index,1));
+  // Lower envelope of the scanned locks every ten degrees, left and
+  // right from the parting. Hair has no eyelids: reuse its unused zone.z.
+  const left=[.462,.462,.424,.347,.291,.265,.188,.093,.131,.137,.10,-.088,-.138,-.147,-.145,-.15,-.16,-.166,-.167];
+  const right=[.462,.496,.514,.493,.414,.338,.211,.117,.101,.143,.144,-.027,-.108,-.121,-.132,-.143,-.153,-.164,-.167];
+  const {position:p,aDetail:d,aZone:z}=g.attributes;
+  for(let i=0;i<count;i++){
+    const w=d.getW(i);
+    if(w<=-1.5||w>=-.5)continue;
+    const x=p.getX(i),y=p.getY(i),a=Math.abs(Math.atan2(x,p.getZ(i)-.04))*18/Math.PI;
+    const j=Math.min(17,Math.floor(a)),edge=x<0?left:right;
+    z.setZ(i,y-edge[j]-(edge[j+1]-edge[j])*(a-j));
+  }
   g.userData.baked=baked;
   if(!baked)easeMouthFolds(g);
   g.computeBoundingSphere();
@@ -139,13 +151,15 @@ export function mountPortrait(T,root,source,perform){
       // At the nape the hair cap sinks into the skin, so it ends in a soft hairline and not in its cut edge.
       if(detail.w<-.5&&detail.w>-1.5){
         float sink=(1.-smoothstep(-.10,-.04,position.z))*(1.-smoothstep(-.115,-.065,position.y+.016*sin(position.x*61.)*sin(position.x*23.+1.)));
-        transformed.xz*=1.-.16*sink;
+        float temple=smoothstep(.27,.39,abs(position.x))*(1.-smoothstep(.16,.42,position.y));
+        float tip=1.-smoothstep(-.018,.07,zone.z+.011*sin(position.x*83.+position.z*107.));
+        transformed.xz*=1.-.16*sink-.009*temple-.013*tip;
       }
       if(capOn>.5){   // press the hair flat under the crown of the cap (ellipsoid and rim: avatar_outfit.js)
         vec3 q=(transformed-vec3(0.,.10,.045))/vec3(.4967,.575,.4773);
         float r=length(q),rim=1.36-.13*q.z/max(.001,length(q.xz));
-        float under=1.-smoothstep(rim,rim+.08,acos(clamp(q.y/max(r,.001),-1.,1.)));
-        transformed=mix(transformed,vec3(0.,.10,.045)+(transformed-vec3(0.,.10,.045))*min(1.,.965/max(r,.001)),under);
+        float under=1.-smoothstep(rim+.018,rim+.13,acos(clamp(q.y/max(r,.001),-1.,1.)));
+        transformed=mix(transformed,vec3(0.,.10,.045)+(transformed-vec3(0.,.10,.045))*min(1.,.945/max(r,.001)),under);
       }`);
     shader.fragmentShader=shader.fragmentShader
       .replace('#include <common>', '#include <common>\n'+skin+silver+beauty)
@@ -641,7 +655,7 @@ if(detail.w>.25&&detail.w<1.5){
   // The room adds its lamps by this colour afterwards: give it the painted one, or brows, lashes and lips wash out.
   diffuseColor.rgb*=clamp(soften(bare,done)/max(bare,vec3(.002)),vec3(0.),vec3(1.3));
   // Scalp under the hair at the back: hair-coloured, so gaps between the locks don't show as pale holes.
-  float scalp=(1.-smoothstep(-.20,-.12,place.z))*smoothstep(-.15,-.09,place.y);
+  float scalp=(1.-smoothstep(-.20,-.12,place.z))*smoothstep(-.154,-.076,place.y+.003*sin(place.x*103.)+.004*sin(place.x*43.+.7));
   outgoingLight=mix(outgoingLight,vec3(.0165,.011,.0075)*exposure,scalp);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.0165,.011,.0075),scalp);
   // The parting's front end: the hair caps do not quite meet there and a spot of bare skin showed.
@@ -652,6 +666,12 @@ if(detail.w< -1.5){outgoingLight=wetEye()*clamp(exposure*1.15,vec3(.12),vec3(1.1
        vec3 soft=clamp(mix(vec3(.75),exposure,.5),vec3(.2),vec3(1.1));
        outgoingLight=whiten(hairLight(outgoingLight),soft);
        outgoingLight*=1.+.3*clamp((detail.w+1.)*2.36,0.,1.);   // a little lighter at the thin roots
+       // Feather roots into the scalp. Suppress subpixel streaks in distant views.
+       float row=place.x*317.+place.z*241.+place.y*49.;
+       float fringe=zone.z+.014*sin(row)*(1.-smoothstep(.6,2.,fwidth(row)));
+       float density=1.-smoothstep(-.014,.061,fringe);
+       outgoingLight=mix(outgoingLight,vec3(.31,.164,.095)*soft,.52*density);
+       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.31,.164,.095),.52*density);
        outgoingLight*=.85+.5*smoothstep(.3,.72,place.y);        // and on the crown, for volume
      }
 `;
