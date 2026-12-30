@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url';
 import {makeDogRig} from './dog_rig.js';
 const path=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
 const skip=!path&&'Set THREE_MODULE or HOME3D_THREE_MODULE';
-for(const id of ['狗-1'])for(const hz of [30,60])
+for(const id of ['狗-1','狗-2'])for(const hz of [30,60])
   test(id+' rises from sitting without a paw snap at '+hz+' Hz',{skip},async()=>{
     const T=await import(pathToFileURL(path).href),{root,update}=makeDogRig(T,{id});
     const hips=['front-near','front-far','rear-near','rear-far'].map(n=>root.getObjectByName(n+'-hip'));

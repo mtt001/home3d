@@ -2044,8 +2044,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         }
       }
     }
-    if(!isSara&&wasSitting&&state!=='sit'&&(state==='stand'||state==='idle'))riseTime=1;
-    if(!isSara&&(state==='sit'||riseTime>0)&&!pose.sofa&&!moving){
+    if(wasSitting&&state!=='sit'&&(state==='stand'||state==='idle'))riseTime=1;
+    if((state==='sit'||riseTime>0)&&!pose.sofa&&!moving){
       body.updateWorldMatrix(true,true);rollInverse.copy(body.matrixWorld).invert();
       for(let i=0;i<4;i++){
         const hip=legs[i].hip;
