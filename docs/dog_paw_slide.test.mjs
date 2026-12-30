@@ -72,6 +72,53 @@ for(const [id,name] of [['狗-1','瑪吉'],['狗-2','莎拉']])for(const fps of 
   });
 }
 
+// A dog that is standing about never floats: the pins' steps wait for the paws the pose already lifts.
+// (Tug is left out: its pose alone lifts all four.)
+for(const [id,name] of [['狗-1','瑪吉'],['狗-2','莎拉']])for(const fps of [30,60]){
+  test(`${name}: a slow dog keeps paws on the floor, stretching and turning on the spot at ${fps} fps`,{skip},async()=>{
+    for(const [label,pose] of [['stretch',{state:'stretch'}],...['gaze','sniff','lick','shake'].map(a=>[a+' turning',{activity:a,turn:2}])]){
+      const d=await dog(id),{rig}=d,at={state:'stand',x:0,y:0,heading:0,speed:0};
+      for(let i=0;i<fps*2;i++)rig.update(1/fps,at);
+      let floating=0;
+      for(let i=0;i<fps*4;i++){
+        rig.update(1/fps,{...at,...pose,actionTime:i/fps,heading:(pose.turn||0)*i/fps});rig.root.updateMatrixWorld(true);
+        // (The first frame changes the pose at once.)
+        if(i&&d.sole().every(p=>p.low-rig.root.position.y>.9))floating++;
+      }
+      assert.equal(floating,0,label+': frames with all four paws up');
+    }
+  });
+}
+
+// The ground runs back under a dog that only walks in place: a planted paw goes back with it, its whole stride.
+test('walking in place keeps every paw its whole stride',{skip},async()=>{
+  for(const [id,least] of [['狗-1',24],['狗-2',26]]){
+    const d=await dog(id),{rig}=d,lo=[1e9,1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9,-1e9];
+    rig.update(1/30,{state:'stand',x:0,y:0,heading:0,speed:0});
+    for(let i=0;i<150;i++){
+      rig.update(1/30,{state:'walk',x:0,y:0,heading:0,speed:90,phase:i*.54});rig.root.updateMatrixWorld(true);
+      if(i>60)d.sole().forEach((p,k)=>{lo[k]=Math.min(lo[k],p.x);hi[k]=Math.max(hi[k],p.x);});
+    }
+    hi.forEach((v,k)=>assert.ok(v-lo[k]>least,id+' paw '+k+' sweeps only '+(v-lo[k]).toFixed(1)));
+  }
+});
+
+// (The rig's own short steps still trail by a few cm, as they did before the pins.)
+test('paws travel with a dog carried in his arms',{skip},async()=>{
+  for(const id of ['狗-1','狗-2']){
+    const d=await dog(id),{rig}=d,pose={state:'stand',x:0,y:0,heading:0,speed:0};
+    for(let i=0;i<60;i++)rig.update(1/30,pose);
+    rig.root.updateMatrixWorld(true);
+    const first=d.sole().map(p=>p.x);
+    let far=0;
+    for(let i=1;i<=60;i++){
+      rig.update(1/30,{...pose,x:i});rig.root.position.y=60;rig.root.userData.aloft=60;rig.root.updateMatrixWorld(true);
+      if(i>20)d.sole().forEach((p,k)=>far=Math.max(far,Math.abs(p.x-i-first[k])));
+    }
+    assert.ok(far<7,id+' paw left behind '+far.toFixed(1));
+  }
+});
+
 test('a paw is not dragged after the dog is moved elsewhere or a jump is cut off',{skip},async()=>{
   for(const id of ['狗-1','狗-2']){
     const d=await dog(id),{rig}=d;
