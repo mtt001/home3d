@@ -48,5 +48,5 @@ test('only the family view is held by the wall-aware limiter: the follow boom ma
   const page=readFileSync(new URL('./fpv.js',import.meta.url),'utf8');
   const calls=page.split('\n').filter(line=>line.includes('familySubjects?.limit('));
   assert.equal(calls.length,1);
-  assert.match(calls[0],/if\(family\.on&&!lensState\.cut&&!steering&&!hold\)/);
+  assert.match(calls[0],/if\(family\.on&&!shot&&!opens&&!lensState\.cut&&!steering&&!hold\)/);
 });

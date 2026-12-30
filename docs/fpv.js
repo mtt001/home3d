@@ -1814,7 +1814,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const steered=orbit.state;
       hint.show(performance.now()<tapNote&&workout.phase!=='off'?'運動中，要停請按「結束」':workout.phase!=='off'||showingToys||!(picked==='auto'||picked==='family')?'':dogsApart(dogs,dt),
         !!(steered.yaw||steered.pitch||steered.panX||steered.panY));
-      if(family.on&&!lensState.cut&&!steering&&!hold)familySubjects?.limit(lensEye,lensAim,camera,shownAim,dt);
+      if(family.on&&!shot&&!opens&&!lensState.cut&&!steering&&!hold)familySubjects?.limit(lensEye,lensAim,camera,shownAim,dt);
       sinceLeap=camera.position.distanceToSquared(lensEye)>3600?0:sinceLeap+dt;
       camera.position.copy(lensEye);
       // He is on his feet and an automatic camera is on him: the top of his head stays in the picture.
