@@ -154,7 +154,9 @@ function checkEdges(){
   let cuffMargin=Infinity,beltMargin=Infinity,poke=0;
   for(let side=0;side<2;side++){
     const base=arms[side];
-    poke=Math.max(poke,protrusion(base,side));
+    if(!fore.visible)continue;
+    // On a T-shirt rows 15–20 are exposed upper arm, not cloth.
+    if(a.outfit!=='home'&&a.outfit!=='sport')poke=Math.max(poke,protrusion(base,side));
     lip.setScalar(0);direction.setScalar(0);
     for(let j=0;j<18;j++){
       lip.add(sample(base+20*18+j));
@@ -207,8 +209,8 @@ function intrusion(){
     minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);
   }
   const point=V();
-  for(let k=0;k<(real?forePos.count:216);k++){
-    if(real)fore.getVertexPosition(k,point).applyMatrix4(toFore);
+  for(let k=0;k<(real&&fore.visible?forePos.count:216);k++){
+    if(real&&fore.visible)fore.getVertexPosition(k,point).applyMatrix4(toFore);
     else point.copy(sample(arms[Math.floor(k/108)]+20*18+k%108));
     const {x,y,z}=point;
     if(x<minX||x>maxX)continue;
@@ -234,14 +236,16 @@ function intrusion(){
   return worst;
 }
 const scale=new T.Vector3().setFromMatrixScale(torso.matrixWorld).y;
-function run([name,seconds,args,pre,setup],fps){
-  reset(pre,fps);setup?.(a);
+const activities=process.argv[4];
+function run([name,seconds,args,pre,setup,after],fps){
+  reset(pre,fps);const cleanup=setup?.(a);
+  if(activities)console.log(name,a.outfit,seconds);
   let armInside=0,jump=0,edge=0,cuff=0,where='',gap=0,span=0,sum=0;
   let poke=0,cuffOverlap=Infinity,waistOverlap=Infinity;
   const times=[];
   for(let i=0;i<=seconds*fps;i++){
     const t=i/fps,arg=args(t,a),start=performance.now();
-    update(arg,t,1/fps);
+    update(arg,t,1/fps);after?.();
     times.push(performance.now()-start);
     frame.copy(torso.matrixWorld).invert().multiply(m.matrixWorld);
     for(let j=0;j<ids.length;j++){
@@ -272,12 +276,21 @@ function run([name,seconds,args,pre,setup],fps){
   }
   times.sort((a,b)=>a-b);
   assert.ok(Number.isFinite(sum+jump+gap+span+armInside));
-  if(real){
+  if(real&&!activities){
     assert.ok(poke<=.3,name+' elbow beyond fabric: '+poke);
     assert.ok(gap<1e-4,name+' seam separation: '+gap);
     if(fps===30)assert.ok(jump<=6,name+' single frame: '+jump);
   }
+  cleanup?.();
   runs.push({name,fps,poke,cuffOverlap,waistOverlap,jump,edge,cuff,where,gap,armInside,sum,p95:times[Math.floor(times.length*.95)],look:a.outfit});
 }
-for(const fps of [10,30,60])for(const entry of cases)run(entry,fps);
+if(activities){
+  const {extra}=await import('./rhsite_activities.mjs');
+  const first=/^(auto\/(tv|read|pad|coffee|brew|wash|cook|vacuum|sleep|bed|towel)|sport\/(pushup|plank|squat|lunge|jog|yoFloor)|pet|both leads|hike|rain|carry\/.*|sofa)$/;
+  for(const entry of extra({T,pet,sit,pose})){
+    if(activities==='first'&&!first.test(entry[0]))continue;
+    if(activities==='rest'&&first.test(entry[0]))continue;
+    run(entry,30);
+  }
+}else for(const fps of [10,30,60])for(const entry of cases)run(entry,fps);
 writeFileSync(process.argv[3],JSON.stringify({body,total,draws,widths,runs},null,2));

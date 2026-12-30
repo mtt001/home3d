@@ -54,7 +54,9 @@ async function read(T,byName){
         v.addScaledVector(axis,-along).multiplyScalar(1+.18*l*ease((along-2)/4)-.14*ease((along-1)/2)*l);
         // With a short sleeve there is no roll compressing the elbow.
         // Restore the proximal volume while leaving the wrist registered.
-        v.clone().multiplyScalar(.52*l*ease((along+1)/3)).toArray(exposed,3*i);
+        const roll=.21*ease((along-1)/2)*(1-ease((along-6)/3));
+        v.clone().multiplyScalar(.52*l*ease((along+1)/3)+roll).toArray(exposed,3*i);
+        v.multiplyScalar(1-roll);
         // The study's cut boundary is several sections inside the
         // turned-back sleeve. Draw it towards the elbow pivot so that a
         // tightly folded arm cannot show that hidden cut through the cloth.
@@ -141,6 +143,8 @@ function trouserUV(T,g,order){
       g.morphAttributes.position[2].setXYZ(i,0,0,0);
     }
     v.z+=(c.z-v.z)*.195*waist;
+    // Leave enough underlap when the spine folds over both raised knees.
+    if(id<32)v.y+=1.9;
     let tone=1;
     if(id>=167){
       const j=(id-167)%24,r=Math.floor((id-167)%312/24);
@@ -199,7 +203,7 @@ function shirt(T,m,normal){
         const cap=ease(r/8)*(1-ease((r-11)/4));
         const fold=ease((r-9)/3)*(1-ease((r-14)/3));
         v.clone().multiplyScalar(fold*.046*wave).toArray(rise[side],3*i);
-        const roll=r===20?.095:r===19?-.04:0;
+        const roll=r===20?-.018:r===19?-.04:0;
         if(r===20){
           const color=g.attributes.color,trim=i-18;
           color.setXYZ(i,.75*color.getX(trim),.75*color.getY(trim),.75*color.getZ(trim));
