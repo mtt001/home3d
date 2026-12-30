@@ -1412,6 +1412,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     if (ending) {
       t+=step;
       const duration = passage?.duration ?? transition;
+      if(t>duration-1e-8)t=duration;
       trans = Math.min(1, t / duration);
       // Finish the rig blend while the root is still planted. A movement
       // command can accelerate this clock independently of wall time.
