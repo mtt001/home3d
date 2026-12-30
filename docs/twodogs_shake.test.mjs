@@ -5,7 +5,7 @@ import {makeDogRig} from './dog_rig.js';
 
 const path=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
 const skip=!path&&'Set THREE_MODULE or HOME3D_THREE_MODULE';
-for(const id of ['狗-1'])
+for(const id of ['狗-1','狗-2'])
   test(id+' releases a shake without snapping the head to centre',{skip},async()=>{
     const T=await import(pathToFileURL(path).href);
     let fastest=0;

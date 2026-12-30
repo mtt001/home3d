@@ -1375,9 +1375,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     if(pose.activity==='shake'){
       shaking=smoothstep(0,.22,beat)*(1-smoothstep(1.1,1.6,beat));
       shakeTurn=beat*(isSara?23.5:22.5);
-    }else if(!isSara&&shaking>0){
+    }else if(shaking>0){
       // Let the last ripple travel down the spine when a call interrupts it.
-      shaking*=Math.exp(-dt*12);shakeTurn+=dt*22.5;
+      shaking*=Math.exp(-dt*12);shakeTurn+=dt*(isSara?23.5:22.5);
       if(shaking<.001)shaking=0;
     }else shaking=0;
     if(shaking>0){
