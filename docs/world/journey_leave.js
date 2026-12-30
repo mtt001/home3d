@@ -8,7 +8,7 @@ const clamp=t=>Math.max(0,Math.min(1,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 
 export const HOOKS=[944,506];                       // dog_care.js's rail by the door
-export const RAIL_SPOT=[906,0,506],FOYER=[905,0,605],KEY_SPOT=[912,0,575],DOOR_SPOT=[926,0,547],PULL_SPOT=[975,0,603];
+export const RAIL_SPOT=[906,0,506],FOYER=[905,0,605],KEY_SPOT=[912,0,575],DOOR_SPOT=[926,0,550],PULL_SPOT=[975,0,603];
 export const KEY_AT=[888,107,578];                  // the corner of the 鞋櫃 top
 const HINGE=[953,641],HANDLE_R=64,HANDLE_Y=85,LIVING=[740,0,350];
 // Out of his way while he works: west of the line he walks between the hooks, the rail and the door.
@@ -16,7 +16,7 @@ const NEAR=[[862,0,536],[912,0,552]],WAIT=[[792,0,515],[840,0,476]];
 // Their own ways through the doorway, one behind the other: 狗-2, waiting nearer, goes out first; 狗-1 comes in first.
 const OUT=[[WAIT[0],[855,0,500],[888,0,525],[894,0,602],[962,0,602],[1040,0,515]],
   [WAIT[1],[888,0,520],[894,0,602],[962,0,604],[1030,0,640]]];
-const IN=[[[1044,0,576],[958,0,602],[915,0,612],[888,0,602],[884,0,535],[855,0,505],WAIT[0]],
+const IN=[[[1044,0,576],[958,0,611],[915,0,612],[888,0,611],[884,0,535],[855,0,505],WAIT[0]],
   [[1110,0,606],[958,0,606],[915,0,614],[888,0,604],[884,0,540],WAIT[1]]];
 // The short way out has no pause: they wait close by the door, and go as soon as the leaf is out of their way.
 const STAGE=[[868,0,536],[844,0,594]],SOON=[[STAGE[0],[874,0,578],[896,0,601],[962,0,601],[1040,0,515]],
@@ -27,7 +27,7 @@ const AFTER=[[760,0,430],[800,0,400]],BACK=[[850,0,430],[876,0,408]];
 const BEHIND=.4,TROT=210;
 // When each sets out in the short way, after he takes the handle (s), and its pace: the player shows a dog at home
 // no faster than 300 cm/s.
-const PAUSE=.2,STEP_OUT=.88;     // the short way: he lets them past, then steps out a little quicker
+const PAUSE=.18,STEP_OUT=.9;     // the short way: he lets them past, then steps out a little quicker
 const SHORT_GO=[.45,.68],TROT_SHORT=300;
 const long=points=>points.slice(1).reduce((n,p,i)=>n+Math.hypot(p[0]-points[i][0],p[2]-points[i][2]),0);
 // 0..1 over `seconds` from `from`, picking up and slowing down in a fifth of the time each.

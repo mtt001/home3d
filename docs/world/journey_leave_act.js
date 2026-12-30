@@ -119,7 +119,8 @@ export function createLeaveActs({T,scene,party,cx,cy}){
         reaches=[reach('R',h,near*span,'clip')];
       }else if(act==='wait'){
         // 「等一下」: a palm held low towards them; it drops as he says go.
-        reaches=[reach('L',own(36,-14,92),hold(t,0,.22,.66,.85))];
+        // Only once he has turned away from the rail: reaching out before that puts his arm through it.
+        reaches=[reach('L',own(36,-14,92),hold(t,.16,.4,.66,.85))];
       }
       reaches=reaches.filter(r=>r.weight>.001);
       return reaches.length||bend?{bend,reaches}:null;
