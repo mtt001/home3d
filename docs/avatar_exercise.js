@@ -895,7 +895,7 @@ function walkoutPose(o, t, stance) {
 
 // A straight wrist path from overhead to the hip cuts through the
 // shoulder, where the elbow can flip. Lower a raised arm in a wide arc.
-const slowFlowEntries = new Set(['tcClose','tcCrane','tcBrush']);
+const slowFlowEntries = new Set(['tcCloud','tcClose','tcCrane','tcBrush']);
 function transferPose(out, a, b, t, open=0) {
   if (t <= 0 || t >= 1) return copyPose(out, t <= 0 ? a : b);
   lerpPose(out, a, b, t);
