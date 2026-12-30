@@ -168,7 +168,7 @@ export function lifeRig(T,root,arms,model){
   // During a release the body can begin turning or walking before the hands
   // reach rest. Keep the last body-space contacts while they come down.
   const releaseHands=[0,1].map(()=>({wrist:new T.Vector3(),elbow:new T.Vector3(),
-    pole:new T.Vector3(),goal:new T.Vector3(),hand:new T.Quaternion()}));
+    pole:new T.Vector3(),live:new T.Vector3(),goal:new T.Vector3(),hand:new T.Quaternion()}));
   for(const h of releaseHands)h.options={hand:h.hand,bend:h.pole,bendWeight:1,shoulderFollow:false};
   let releaseId=null,releaseWeight=null,releaseDt=1/60,releasing=false,releaseAge=0;
   const lastRoot=new T.Vector3(),rootAt=new T.Vector3();
@@ -180,16 +180,17 @@ export function lifeRig(T,root,arms,model){
     root.worldToLocal(s.palm.getWorldPosition(h.goal));
     const speed=170;
     const distance=h.goal.distanceTo(h.wrist);
-    const elbow=root.worldToLocal(s.fore.getWorldPosition(washAxis)).distanceTo(h.elbow);
+    const elbow=root.worldToLocal(s.fore.getWorldPosition(h.live)).distanceTo(h.elbow);
+    const u=releasing?Math.max(0,Math.min(1,(releaseAge-.2)/.3)):0,blend=u*u*(3-2*u);
     if(limit&&(distance>speed*releaseDt||elbow>speed*releaseDt)){
       if(distance>speed*releaseDt){
-        const blend=releasing?Math.max(0,Math.min(1,(releaseAge-.35)/.15)):0;
-        h.goal.sub(h.wrist).multiplyScalar(speed*releaseDt/distance+(1-speed*releaseDt/distance)*blend*blend*(3-2*blend)).add(h.wrist);
+        h.goal.sub(h.wrist).multiplyScalar(speed*releaseDt/distance+(1-speed*releaseDt/distance)*blend).add(h.wrist);
       }
       root.localToWorld(h.goal);
       const sideSign=Math.sign(root.worldToLocal(s.arm.getWorldPosition(washAxis)).x)||1;
       h.pole.copy(h.elbow);
       h.pole.x=sideSign*Math.max(17,sideSign*h.pole.x);
+      h.pole.lerp(h.live,blend);   // the elbow comes home together with the hand
       root.localToWorld(h.pole).sub(s.arm.getWorldPosition(washAxis));
       s.palm.getWorldQuaternion(h.hand);
       arms.reachTo(h.goal,side,h.options);
@@ -200,7 +201,6 @@ export function lifeRig(T,root,arms,model){
   function finishRelease(){
     if(!releaseId)return;
     if(releasing)releaseAge+=releaseDt;
-    if(releaseId==='stretch'&&releasing){releaseId=null;releasing=false;return;}
     const limit=releasing&&releaseAge<=.5;
     const l=releaseHand(0,limit),r=releaseHand(1,limit);
     if(releaseAge>.5){releaseId=null;releasing=false;return;}
@@ -331,10 +331,10 @@ export function lifeRig(T,root,arms,model){
       if(releasing)finishRelease();else releaseId=null;
       return;
     }
-    const limited=pose.id==='sleep'||pose.id==='vacuum';
+    const limited=pose.id==='vacuum';
     if(limited){
-      if(releaseId===pose.id&&releaseWeight!=null&&pose.weight<releaseWeight){
-        const rate=pose.id==='sleep'?1:1.6;
+      if(releaseId===pose.id&&releaseWeight!=null&&(pose.weight<releaseWeight||releasing&&pose.weight===releaseWeight)){
+        const rate=1.6;
         releaseDt=Math.max(.001,(unEase(releaseWeight)-unEase(pose.weight))/rate);
         releasing=true;
       }else if(releaseId!==pose.id||pose.weight>=releaseWeight)releasing=false;

@@ -394,6 +394,7 @@ export function makeWardrobe(root){
       gathered=working;
       if(gathered)gather();
       if(shirt){
+        touch(shirt,'position');   // restore() must know that the blend writes here
         const a=mesh.geometry.attributes.position.array;
         shirtBlend={s:shirt,from,to:a.slice(3*shirt.from,3*(shirt.from+shirt.count)),start:now,lifeClock,elapsed:0,range:{start:3*shirt.from,count:3*shirt.count}};
       }

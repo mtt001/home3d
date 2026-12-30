@@ -42,5 +42,8 @@ test('walking releases stay in the body frame in five directions',{skip},async()
   const wash=Math.max(...Object.entries(rows).filter(([k])=>k.startsWith('wash:')).map(([,v])=>v));
   assert.ok(wash<8,'wash body step '+wash);
   assert.ok(worst<15,'body step '+worst+' '+where);
+  // Putting the vacuum down at 60 fps: the live version moved an elbow 13.7 cm in one frame.
+  const vacuum=Math.max(...Object.entries(rows).filter(([k])=>k.startsWith('vacuum:60:')).map(([,v])=>v));
+  assert.ok(vacuum<9,'vacuum body step '+vacuum);
  }
 });
