@@ -66,3 +66,34 @@ test('a ball broken off in the air stays on this side of where it was thrown',{s
     assert.ok(A.ball.position.z>95&&A.ball.position.z<250,`stopped at ${age}: rests at ${A.ball.position.z.toFixed(0)}, thrown to 100`);
   }
 });
+
+test('walking off from a stopped game does not raise his body either',{skip},async()=>{
+  const {A,watch,to,fresh}=await stage(60),bone=A.avatar.root.getObjectByName('Bone')??A.bone('hips').parent;
+  const height=()=>A.avatar.root.worldToLocal(bone.getWorldPosition(new A.T.Vector3())).y;
+  fresh();const first=height();
+  for(let n=0;n<3;n++){
+    to('tease',1.2);to('ready',1.3);to('throw',.1);A.cancel();
+    A.S.walk=true;watch(1.2);fresh();
+  }
+  assert.ok(Math.abs(height()-first)<.5,`raised by ${(height()-first).toFixed(1)} cm`);
+});
+
+test('another command in mid-throw drops no hip',{skip},async()=>{
+  const {A,watch,to,fresh}=await stage(60);
+  for(const [phase,age] of [['ready',1.29],['throw',.1]]){
+    fresh();to('tease',1.2);if(phase==='throw')to('ready',1.3);
+    to(phase,age);A.cancel();A.set('come');A.view.clear();
+    // The first frame counts here.
+    let most=0;for(let i=0;i<60;i++)most=Math.max(most,A.frame(1/60).d.hips);
+    assert.ok(most<2.5,`${phase} ${age}: the hips move ${most.toFixed(1)} cm in a frame`);
+  }
+});
+
+test('a lead step once begun is finished',{skip},async()=>{
+  const {A,to,fresh}=await stage(60);
+  for(const age of [.65,.7,.75]){
+    fresh();to('tease',1.2);to('ready',age);A.cancel();
+    let most=0;for(let i=0;i<60;i++)most=Math.max(most,A.frame(1/60).d.footl);
+    assert.ok(most<4,`stopped at ${age}: the shoe moves ${most.toFixed(1)} cm in a frame`);
+  }
+});

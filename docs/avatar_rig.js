@@ -2019,7 +2019,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     localP:new THREE.Vector3(),localQ:new THREE.Quaternion(),fromP:new THREE.Vector3(),
     fromQ:new THREE.Quaternion(),goalP:new THREE.Vector3(),goalQ:new THREE.Quaternion()}));
   const ballRootQ=new THREE.Quaternion(),ballInvQ=new THREE.Quaternion();
-  let ballFeetReady=false,ballSwing=-1,ballTime=0;
+  let ballFeetReady=false,ballSwing=-1,ballTime=0,swingLead=false,swingPlaying=false,leadOn=false;
   let solePoints = null, shortTravel = 0;
   // The shoe soles are rigidly bound to the feet. Use their actual support
   // points during a planted journey turn, including the rolled toe.
@@ -2077,9 +2077,12 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     for(let i=0;i<2;i++){
       const f=ballFeet[i];
       f.goalP.copy(f.localP);
-      if(i===0&&lead)f.goalP.z-=12;
+      // A step once begun is finished: its landing spot does not change in the air.
+      const begun=ballSwing===i,front=i===0&&(begun?swingLead:lead),own=begun?swingPlaying:playing;
+      if(front)f.goalP.z-=12;
       root.localToWorld(f.goalP);
-      if(i===0&&lead){
+      if(i===0)leadOn=front;
+      if(front&&!begun){
         const x=f.goalP.x+cx,y=f.goalP.z+cy;
         let blocked=false;
         for(const d of dogs)if(Math.hypot(x-d.x,y-d.y)<30){blocked=true;break;}
@@ -2090,9 +2093,9 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           const u=dx*Math.cos(a)+dy*Math.sin(a),v=-dx*Math.sin(a)+dy*Math.cos(a);
           blocked=Math.hypot(Math.max(0,Math.abs(u)-(item.w||0)/2),Math.max(0,Math.abs(v)-(item.d||0)/2))<30;
         }
-        if(blocked){f.goalP.copy(f.localP);root.localToWorld(f.goalP);}
+        if(blocked){leadOn=false;f.goalP.copy(f.localP);root.localToWorld(f.goalP);}
       }
-      if(playing)f.goalQ.copy(ballRootQ).multiply(f.localQ);
+      if(own)f.goalQ.copy(ballRootQ).multiply(f.localQ);
       else{
         const floor=f.goalP.y;
         feet[i].getWorldPosition(f.goalP);feet[i].getWorldQuaternion(f.goalQ);
@@ -2103,7 +2106,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       if(gap>error){error=gap;best=i;}
     }
     if(ballSwing<0&&error>(playing?3:.5)&&best>=0){
-      ballSwing=best;ballTime=0;
+      ballSwing=best;ballTime=0;swingLead=best===0&&leadOn;swingPlaying=playing;
       const f=ballFeet[best];
       f.fromP.copy(f.toP);f.fromQ.copy(f.toQ);
     }
@@ -3156,7 +3159,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
           // returned before the next solve: an exercise pulls the feet back to
           // its own floor, so a kept offset sinks him a little every frame.
           // Other actions retain their original grounding.
-          if((!life||!(life.weight>0)||seatLife(life.id))&&(seatFlag||sitT>0||turnHandover>0||exK>.001||ballFeetReady||ballGame(play)))groundOffset=soles?-Math.min(...soles):ANKLE_Y-lowestFoot;
+          if((!life||!(life.weight>0)||seatLife(life.id))&&(seatFlag||sitT>0||turnHandover>0||exK>.001||ballFeetReady||playPose?.stooping||ballGame(play)))groundOffset=soles?-Math.min(...soles):ANKLE_Y-lowestFoot;
         }
         if(walkingNow && freeWalk && !treads && gaitState.stairsW < .01) {
           // Match the rounded outsole, without moving the pelvis with it.

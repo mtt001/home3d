@@ -83,6 +83,7 @@ export function createPlayPose(T,root,parts,legs=null){
   // The head is restored with the rest of the pose each frame. Keep the
   // displayed world orientation separately while the throw takes over.
   function playHead(play,frameDt=1/60){
+    frameTime=frameDt;
     const phase=play?.phase;
     if(!head)return;
     if(play?.swing!=null||(phase!=='tease'&&phase!=='ready'&&phase!=='throw')){
@@ -371,6 +372,18 @@ export function createPlayPose(T,root,parts,legs=null){
   }
   let giving=false;
   let chairMode=false,fastNeutral=false,rising=false;
+  let stoopShown=0,frameTime=1/60;
+  // The weight on his front foot: it comes and goes per second, also when the game is gone at once.
+  function leanInto(play){
+    let want=0;
+    if(play&&(play.phase==='ready'||play.phase==='throw')&&play.swing==null&&!play.reaches?.length){
+      const age=play.age;
+      want=(play.phase==='ready'?ramp((age-.75)/.55):1-ramp((age-.12)/.43))*(play.ballReturning?play.weight:1);
+    }
+    stoopShown=Math.max(want,stoopShown-4*frameTime);
+    if(play&&play.bend>0)stoopShown=want;
+    if(stoopShown>0&&legs?.stoop)legs.stoop(1.5*stoopShown,throwStep,8*stoopShown,true);
+  }
   function apply(play,mode='activity',neutral=false){
     if(play?.phase===headPhase&&play.age>headAge)headDt=Math.min(.1,play.age-headAge);
     else if(play?.phase===headPhase&&play.age<headAge)headDt=1/60;
@@ -382,7 +395,8 @@ export function createPlayPose(T,root,parts,legs=null){
     chairMode=mode==='chair'||mode==='rising';
     rising=mode==='rising';
     fastNeutral=neutral;
-    if(!play||!palm||!parts.armR||!parts.foreR)return;
+    if(!play){if(mode==='activity')leanInto(null);else stoopShown=0;return;}
+    if(!palm||!parts.armR||!parts.foreR)return;
     count=0;playingTease=play.phase==='tease';
     ballPose=play.swing==null&&(play.phase==='tease'||play.phase==='ready'||play.phase==='throw');
     giving=play.phase==='give';
@@ -438,11 +452,7 @@ export function createPlayPose(T,root,parts,legs=null){
       const fix=Math.max(-step,Math.min(step,delta))-delta;
       if(fix)arms.turn(parts.torso,q.setFromAxisAngle(up,fix));
     }
-    if((play.phase==='ready'||play.phase==='throw')&&play.swing==null&&!play.reaches?.length&&legs?.stoop){
-      const age=play.age,ready=play.phase==='ready';
-      const shift=(ready?ramp((age-.75)/.55):1-ramp((age-.12)/.43))*(play.ballReturning?play.weight:1);
-      if(shift>0)legs.stoop(1.5*shift,throwStep,8*shift,true);
-    }
+    leanInto(play);
     playPhasePet=play.phase==='pet'&&!play.normal;
     stroking=play.phase==='pet'&&!!play.normal;sink=!stroking||play.knelt===undefined?0:play.knelt?1.4:2.4;
     // Down since the ball, the free hand lies on his thigh wherever the other strokes.
@@ -840,5 +850,5 @@ export function createPlayPose(T,root,parts,legs=null){
     right.set(1,0,0).applyQuaternion(root.getWorldQuaternion(rootQ));
     calibrate();
   }
-  return {restore,apply,head:playHead,hand:limitPlayHand,palm,arms};
+  return {restore,apply,head:playHead,hand:limitPlayHand,palm,arms,get stooping(){return stoopShown>0;}};
 }
