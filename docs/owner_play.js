@@ -92,7 +92,7 @@ export function createPlayPose(T,root,parts,legs=null){
       relativeSeen=false;
       head.getWorldQuaternion(aimHeadQ);
       if(headPhase){
-        const angle=playHeadQ.angleTo(aimHeadQ),k=angle?Math.min(1,(200*Math.PI/180)*frameDt/angle):1;
+        const angle=playHeadQ.angleTo(aimHeadQ),k=angle?Math.min(1,Math.PI*frameDt/angle):1;
         shownHeadQ.copy(playHeadQ).slerp(aimHeadQ,k);
         head.getWorldQuaternion(headDeltaQ).invert().premultiply(shownHeadQ);
         arms.turn(head,headDeltaQ);playHeadQ.copy(shownHeadQ);
@@ -136,7 +136,7 @@ export function createPlayPose(T,root,parts,legs=null){
       wrapHead(bodyGoal-chestYaw)));
     headX.set(0,0,1).applyQuaternion(playHeadQ);
     const oldYaw=Math.atan2(headX.x,headX.z);
-    const rate=(play.gazeTarget&&phase==='tease'?186:play.gazeTarget?200:phase==='ready'?150:200)*Math.PI/180;
+    const rate=(phase==='tease'||phase==='ready'?150:180)*Math.PI/180;
     let yaw=oldYaw+Math.max(-rate*dt,Math.min(rate*dt,wrapHead(goalYaw-oldYaw)));
     yaw=chestYaw+Math.max(-65*Math.PI/180,Math.min(65*Math.PI/180,wrapHead(yaw-chestYaw)));
     const oldPitch=Math.asin(Math.max(-1,Math.min(1,headX.y)));
