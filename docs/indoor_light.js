@@ -558,7 +558,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
       s.vertexShader='varying float paneHeight;\n'+s.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\npaneHeight=(modelMatrix*vec4(transformed,1.)).y;');
       s.fragmentShader='uniform vec3 paneLight,frostLight;uniform float paneShare,paneTwilight,paneFrost,paneNight,frostDay,paneLamp,frostShare; varying float paneHeight;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\nfloat etched=paneFrost*frostShare*max(paneTwilight,paneNight);\ndiffuseColor.rgb*=mix(1.,.07,etched);\ndiffuseColor.rgb*=mix(1.,frostDay,paneFrost*frostShare);\ntotalEmissiveRadiance*=1.-paneFrost*frostShare;\ndiffuseColor.a=mix(diffuseColor.a,.42,paneTwilight*paneShare*(1.-paneFrost));\ntotalEmissiveRadiance+=mix(paneLight*(.18+1.6*smoothstep(68.,205.,paneHeight)),(frostLight*.85+vec3(.025,.013,.005)*paneLamp)*frostShare,paneFrost)*paneShare;\n');
+        '#include <emissivemap_fragment>\nfloat etched=paneFrost*frostShare*max(paneTwilight,paneNight);\ndiffuseColor.rgb*=mix(1.,.07,etched);\ndiffuseColor.rgb*=mix(1.,frostDay,paneFrost*frostShare);\ntotalEmissiveRadiance*=1.-paneFrost*frostShare;\ndiffuseColor.a=mix(diffuseColor.a,.42,paneTwilight*paneShare*(1.-paneFrost));\ntotalEmissiveRadiance+=mix(paneLight*paneShare*(.18+1.6*smoothstep(68.,205.,paneHeight)),(frostLight*.85+vec3(.025,.013,.005)*paneLamp)*frostShare*paneShare,paneFrost);\n');
     };
   }
   function mat(mesh){
