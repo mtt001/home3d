@@ -23,8 +23,8 @@ export const HOOKS={x:944,y:506},AT_HOOKS={x:908,y:506};
 const BEYOND={x:10,y:-145},ASIDE={x:-70,y:-140},BASKET={dx:40,dy:-14};
 // One steady shot from the dining side, plan cm from his knees (y is height, z is the plan's y).
 const VIEW={aim:{dx:15,y:50,dy:-75},eye:{dx:-185,y:148,dy:-75}};
-// From beyond the bowls, high enough to see them drink and him by the door.
-const BOWLS={aim:{x:655,y:40,z:470},eye:{x:825,y:235,z:280}};
+// Over the bowls from the room's side, near enough to see both faces and what is in the bowls.
+const BOWLS={aim:{x:492,y:20,z:474},eye:{x:578,y:88,z:432}};
 const shot=at=>({aim:{x:at.x+VIEW.aim.dx,y:VIEW.aim.y,z:at.y+VIEW.aim.dy},eye:{x:at.x+VIEW.eye.dx,y:VIEW.eye.y,z:at.y+VIEW.eye.dy}});
 // The welcome is framed wide from its first moment (fpv.js cuts to it once).
 const WELCOME={...shot(KNEEL),cut:true};
@@ -70,11 +70,20 @@ export function plan(kind,dogs,wet){
 }
 
 
+function homeSteps(kind,dogs,wet,greet){
+  const steps=plan(kind,dogs,wet);
+  if(greet&&kind==='home'){
+    steps.splice(steps.findIndex(s=>s.id==='kneelAt'),0,...greeting(dogs,true));
+    steps.splice(steps.findIndex(s=>s.id==='drink'),0,{id:'feed',dur:8});
+  }
+  return steps;
+}
+
 /** The controller. `ctx`: fpv, brain(), groups, cx, cy, resume() (normal life), stopPlay(). `props` may be null. */
 export function createCare(ctx,props=null){
   ctx.cx??=0;ctx.cy??=0;
   let steps=[],index=-1,age=0,total=0,ticket=null,kind='',wet=false,dogs=[],knelt=null,face=0,holds=new Set();
-  let drinking=null,greeted=false,kneel=0,gesture=null,lift=null,lifted=0,lastLift=null,walking=null,halt=null,afterLife=false;
+  let optionsGreet=false,drinking=null,greeted=false,kneel=0,gesture=null,lift=null,lifted=0,lastLift=null,walking=null,halt=null,afterLife=false;
   const released=createPetRelease();
   const T=ctx.T,target=T?new T.Vector3():{},other=T?new T.Vector3():{},normal=T?new T.Vector3(0,1,0):null;
   const out={phase:'pet',age:0,bend:0,weight:0,hand:0,target:null,normal:null,face:0,look:{x:0,y:0},reaches:[]};
@@ -126,9 +135,9 @@ export function createCare(ctx,props=null){
     if(!(s.token=move(s.dog,spotFor(),s.back?0:Math.PI/2,s.back?'stand':'sit',greeted?130:92)))end('fail','狗狗走不過來，請清出通道');
   }
   // To the bowls as soon as nothing more is wanted of them, while he is still putting the towel back.
-  function toBowls(){
+  function toBowls(state='drink'){
     const b=ctx.brain();
-    return IDS.filter(id=>pose(id)).map(id=>{const bowl=b?.bowlFor(id);return bowl&&move(id,bowl.point,bowl.heading,'drink');}).filter(Boolean);
+    return IDS.filter(id=>pose(id)).map(id=>{const bowl=b?.bowlFor(id);return bowl&&move(id,bowl.point,bowl.heading,state);}).filter(Boolean);
   }
   function enter(s){
     age=0;lift=null;
@@ -142,13 +151,13 @@ export function createCare(ctx,props=null){
         break;
       }
       case 'hop':case 'shake':knelt={x:owner.x,y:owner.y};face=0;break;
-      case 'put':if(kind==='home')drinking=toBowls();break;
+      case 'put':if(kind==='home')drinking=toBowls(steps.some(v=>v.id==='feed')?'eat':'drink');break;
       case 'arrive':{
         if(!walk(AT_HOOKS))return end('fail','主人走不到玄關，請先移開通道上的東西');
         // The dogs make their own way to where they will be looked after. Coming in one behind the
         // other, the one ahead goes first and farther, and the other sets off once there is room.
         const [a,b]=dogs.map(pose),close=a&&b&&dist(a,b)<ROOM;
-        if(close&&dist(b,KNEEL)<dist(a,KNEEL)){dogs=[dogs[1],dogs[0]];steps=[...steps.slice(0,index),...plan(kind,dogs,wet)];}
+        if(close&&dist(b,KNEEL)<dist(a,KNEEL)){dogs=[dogs[1],dogs[0]];steps=[...steps.slice(0,index),...homeSteps(kind,dogs,wet,optionsGreet)];}
         move(dogs[0],{x:KNEEL.x,y:KNEEL.y-REACH-20},Math.PI/2);
         if(close)step().follow=dogs[1];
         else if(dogs[1])move(dogs[1],WAIT,aim(WAIT,KNEEL));
@@ -176,7 +185,13 @@ export function createCare(ctx,props=null){
         // Her rear to him, so he can reach both hind paws.
         if(!(s.token=move(s.dog,spotFor(),-Math.PI/2,'stand')))return end('fail','狗狗走不過來，請清出通道');
         break;
-      case 'drink':s.tokens=drinking??toBowls();break;
+      case 'feed':s.tokens=drinking??toBowls('eat');break;
+      case 'drink':
+        s.tokens=drinking??toBowls();
+        for(const token of s.tokens)if(token.arrived&&ctx.brain().ownsMove(token)){
+          token.pose='drink';ctx.brain().playHold(token.care,token.facing,'drink',false,token);
+        }
+        break;
     }
   }
   function next(){
@@ -189,7 +204,7 @@ export function createCare(ctx,props=null){
   function label(s){
     const who=NAMES[s.dog]||'';
     return {greetAt:'瑪吉和莎拉跑到門口',hop:who+'繞著跳',shake:'抖抖毛，抬頭看你',stoop:'彎下身',greetPet:'摸摸'+who,ready:'先放下手上的事',arrive:'回到玄關',hang:'掛好牽繩和胸背',kneelAt:'走到門邊',take:kind==='brush'?'拿梳子':'拿小毛巾',seat:who+'過來',turn:who+'轉個身',
-      paw:'幫'+who+'擦腳',brush:'幫'+who+'梳毛',towelBack:'幫'+who+'擦背',put:kind==='brush'?'梳子放回去':'毛巾放回去',rise:'起身',drink:'喝水'}[s.id];
+      paw:'幫'+who+'擦腳',brush:'幫'+who+'梳毛',towelBack:'幫'+who+'擦背',put:kind==='brush'?'梳子放回去':'毛巾放回去',rise:'起身',feed:'吃飯',drink:'喝水'}[s.id];
   }
 
   function start(what,options={}){
@@ -198,11 +213,10 @@ export function createCare(ctx,props=null){
     const here=list.filter(id=>pose(id));
     if(!here.length)return '狗狗目前不在場';
     end('cancel');ctx.stopPlay?.();(fpv.releaseOwner??fpv.stopOwner)?.call(fpv);drinking=null;
-    kind=what;wet=!!options.wet;dogs=here;knelt={x:fpv.playOwner.x,y:fpv.playOwner.y};kneel=0;total=0;
+    kind=what;optionsGreet=!!options.greet;wet=!!options.wet;dogs=here;knelt={x:fpv.playOwner.x,y:fpv.playOwner.y};kneel=0;total=0;
     afterLife=options.resume??true;out.view=null;
-    steps=[{id:'ready'},...plan(kind,dogs,wet)];
-    // Home from a walk the welcome comes first, between the leashes and the towel.
-    if(options.greet&&kind==='home')steps.splice(steps.findIndex(s=>s.id==='kneelAt'),0,...greeting(dogs,true));outfitChoice.cameIn(kind==='home');
+    steps=[{id:'ready'},...homeSteps(kind,dogs,wet,options.greet)];
+    outfitChoice.cameIn(kind==='home');
     ticket=options.ticket??null;
     if(ticket)ticket.stop=()=>{ticket=null;cancel();};
     next();
@@ -254,12 +268,19 @@ export function createCare(ctx,props=null){
     total+=dt;
     if(total>120)return end('fail','花太久了，先到這裡');
     // Someone else took him or a dog: give way at once.
-    const walkingStep=s.id==='arrive'||s.id==='kneelAt'||s.id==='greetAt'||s.id==='drink',upright=walkingStep||s.id==='hang';
+    const walkingStep=s.id==='arrive'||s.id==='kneelAt'||s.id==='greetAt'||s.id==='drink'||s.id==='feed',upright=walkingStep||s.id==='hang';
     if(!upright&&(dist(owner,knelt)>3||ctx.fpv.walkPath))return end('fail','主人走開了');
     if(ctx.fpv.workoutState)return end('fail','主人去運動了');
     if(ctx.busy?.())return end('fail','主人去做別的事了');
     for(const token of holds)if(!b.ownsMove(token)&&!b.isPlaying(token.care))holds.delete(token);
     settle();
+    if(s.id==='feed'){
+      props?.hideFood?.();
+      for(const token of s.tokens)if(token.arrived&&b.ownsMove(token)&&dist(pose(token.care),token.spot)<12){
+        token.ate=(token.ate||0)+dt;   // each empties its own bowl, whether or not the other has come
+        props?.food?.(token.care,token.spot,token.facing,Math.max(0,1-token.ate/s.dur));
+      }
+    }else props?.hideFood?.();
     // Tail going and eyes up at him for as long as the welcome lasts.
     if(greeted&&s.id!=='shake')for(const id of dogs)b.playGreet?.(id,{x:owner.x,y:owner.y,height:150});
     if(s.dog&&!b.isPlaying(s.dog)&&(s.token||s.id!=='seat'))return end('fail',NAMES[s.dog]+'跑開了');
@@ -357,7 +378,7 @@ export function createCare(ctx,props=null){
       case 'rise':
         kneel=1-ramp(age/s.dur);out.bend=kneel;out.phase='pet';
         out.look.x=knelt.x;out.look.y=knelt.y-REACH;gesture=out;done=age>=s.dur;break;
-      case 'drink':
+      case 'feed':case 'drink':
         // Time at the bowl counts from when they get there.
         if(s.tokens.every(t=>t.arrived))s.there=(s.there||0)+dt;
         out.view=BOWLS;out.phase='';out.bend=0;out.look.x=BOWLS.aim.x;out.look.y=BOWLS.aim.z;gesture=out;
@@ -373,7 +394,7 @@ export function createCare(ctx,props=null){
     }
     // Walking about he is left to the walk; otherwise the gesture carries his face, look and hands.
     // (Walking, the body ignores it; only the camera reads it.)
-    ctx.fpv.setPlayActor(gesture&&(!walkingStep||s.id==='drink'||s.id==='greetAt')?{gesture}:null);
+    ctx.fpv.setPlayActor(gesture&&(!walkingStep||s.id==='drink'||s.id==='feed'||s.id==='greetAt')?{gesture}:null);
     if(done)next();
   }
   return {
@@ -431,6 +452,17 @@ export function createProps(T,scene,cx,cy){
     loop(m,[[63,z+1.2*s],[58,z-5],[50,z-6.4],[46,z-1],[52,z+1.2],[46,z+4],[51,z+7],[59,z+5]],1.25,-4.2);
     add(hung,new T.BoxGeometry(1,5.5,6.5),m,-4.4,52,z+.6);
   });
+  const foodMat=mat(0x996037),foodGeo=new T.CylinderGeometry(1,1,1,16);
+  const food=[0,1].map(()=>{const m=add(root,foodGeo,foodMat);m.visible=false;return m;});
+  function showFood(id,point,heading,amount){
+    const m=food[IDS.indexOf(id)];if(!m)return;
+    m.visible=!!point&&amount>0;
+    if(!m.visible)return;
+    m.position.set(point.x+Math.cos(heading)*Math.sqrt(29**2-6**2)-cx,15.6+amount*.65,
+      point.y+Math.sin(heading)*Math.sqrt(29**2-6**2)-cy);
+    m.rotation.y=-heading+Math.PI/2;m.scale.set(9,amount*1.3,5);
+  }
+  function hideFood(){for(const m of food)m.visible=false;}
   // A low basket beside his right knee keeps the towel and the brush.
   const basket=new T.Group();root.add(basket);
   add(basket,new T.CylinderGeometry(11,9,11,20,1,true),wicker,0,5.5,0).material.side=T.DoubleSide;
@@ -476,12 +508,13 @@ export function createProps(T,scene,cx,cy){
   }
   const api={
     root,
+    food:showFood,hideFood,
     hang(on){hung.visible=on;},
     place(owner,offset){place({x:owner.x+offset.dx,y:owner.y+offset.dy});},
     hookPoint(out){return out.set(HOOKS.x-cx-5,106,HOOKS.y-cy);},
     basketPoint(out){return out.set(basket.position.x,14,basket.position.z);},
     tool(name,inHand){holding=inHand?name:'';for(const k in held){held[k].visible=k===holding;spare[k].visible=k!==holding;}},
-    reset(){api.tool('',false);place(home);hung.visible=true;},
+    reset(){hideFood();api.tool('',false);place(home);hung.visible=true;},
     pawWorld(rig,leg,out){const hip=rig.getObjectByName(leg);if(!hip)return null;hip.updateWorldMatrix(true,false);return hip.localToWorld(out.copy(pawLocal(hip)));},
     // The rig sets its legs afresh every frame, so this is added on top and leaves nothing behind.
     liftPaw(rig,leg,amount){

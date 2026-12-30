@@ -381,7 +381,6 @@ export function createPlayPose(T,root,parts,legs=null){
       want=(play.phase==='ready'?ramp((age-.75)/.55):1-ramp((age-.12)/.43))*(play.ballReturning?play.weight:1);
     }
     stoopShown=Math.max(want,stoopShown-4*frameTime);
-    if(play&&play.bend>0)stoopShown=want;
     if(stoopShown>0&&legs?.stoop)legs.stoop(1.5*stoopShown,throwStep,8*stoopShown,true);
   }
   function apply(play,mode='activity',neutral=false){

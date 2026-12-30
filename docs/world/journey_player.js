@@ -25,6 +25,7 @@ import {createContactShadows} from './journey_contact_shadows.js';
 import {routeCrossings} from './journey_crossings.js';
 import {createJourneySignals} from './journey_signals.js';
 import {createUmbrella} from './journey_umbrella.js';
+import {createRainTrip} from './journey_rain_trip.js';
 import {createJourneyTransport} from './journey_transport.js';
 import {leaveParty,leaveDoor,departureEnd,shoesOn} from './journey_leave.js';
 import {createLeaveActs,createLeaveLens,leaveView} from './journey_leave_act.js';
@@ -205,6 +206,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const timeOfDay=hud.querySelector('select[aria-label="時段"]');
   const weather=document.getElementById('weatherRain');
   let umbrella;
+  const rainTrip=createRainTrip();
   access.value=preferences.access;speed.value=preferences.speed;mode.value=preferences.camera;timeOfDay.value=preferences.time;
   routes.onchange=()=>remember({route:routes.value});
   access.onchange=()=>remember({access:access.value});
@@ -272,7 +274,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   for(const b of hud.querySelectorAll('[data-zoom]'))b.onclick=()=>zoom.by(b.dataset.zoom==='in'?1/1.25:1.25,mode.value);
   function stopJourney(){
     // Finished walks only: coming home starts the care scene (dog_care.js).
-    const cameHome=active&&!!journey?.sample?.().finished&&journey.departed,wet=document.getElementById('weatherRain')?.value==='rain';
+    const cameHome=active&&!!journey?.sample?.().finished&&journey.departed,wet=rainTrip.wet;
     touch.disable();leadView=null;
     active=false;help.close();hurry=false;skipLeave.hidden=true;leaveActs?.hide();leaveLens.reset();streetView.stop();displayAvatar.restore();if(world.world)world.world.context.journeyActive=false;hud.hidden=true;transport.show(false);returnButton.hidden=true;complete.hidden=true;curtain.hidden=true;transition=null;markers.visible=false;map.show(false);shadows.reset();
     resetQuality();
@@ -296,6 +298,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     homeDogs.forEach((s,i)=>{s.visible=dogVisibility?.[i]??s.visible;});
     if(party)party.visible=false;
     journeyGear?.home();
+    umbrella?.update(null,false);rainTrip.reset();
     leashes?.hide();entry?.(0);core?.userData.setLobbyOpen(1);core?.userData.setLiftState({height:CORE.floorHeights[parkedFloor],floor:parkedFloor,open:0,moving:false});core?.userData.setDusk?.(0);
     officeGate(0);
     core?.userData.setShaftVisible(true);shaftVisible=true;
@@ -531,6 +534,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       await Promise.race([renderer.compileAsync(child,camera,scene)?.catch(()=>{}),new Promise(r=>setTimeout(r,300))]);
       await nextTask();
     }
+    rainTrip.reset();
     await nextTask();
     if(!previous)return; // the walk was ended meanwhile
     active=true;party.visible=true;api.update(0);
@@ -568,7 +572,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   };
   stop.onclick=stopJourney;
   home.onclick=stopJourney;
-  again.onclick=()=>{recorded=false;complete.hidden=true;landmarks?.reset();journey.reset();speed.value=preferences.speed;
+  again.onclick=()=>{rainTrip.reset();recorded=false;complete.hidden=true;landmarks?.reset();journey.reset();speed.value=preferences.speed;
     journey.setSpeed(speed.value);journey.play();returnButton.hidden=false;transport.held(false);};
   slider.oninput=()=>{journey?.seek(Number(slider.value)/1000*journey.total);seekView=true;};
   speed.onchange=()=>{remember({speed:speed.value});journey?.setSpeed(speed.value);};
@@ -663,6 +667,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     lobbyOpen=lobbyDoorTarget([s.position,...lastDogs],lastCamera,lobbyOpen);
     setLiftDoors(journeyLiftState(journey.segments,s,departureFloor),lobbyOpen);
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
+    const cameFrom=turnTime??0;
     const turnJump=seekView||turnTime===null||Math.abs(s.time-turnTime)>.4;turnTime=s.time;
     const bodyHeading=bodyTurn.step(heading,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump);
     // Outdoors the camera swings round a corner at a limited rate instead of following the path's heading frame by
@@ -676,7 +681,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     hint.hidden=!name;
     signals?.update([px,y,pz],s.crossing);
     const exterior=outdoorAmount(s.position,s.type);
-    const rainy=weather?.value==='rain' && exterior>0;
+    if(seekView&&weather?.value==='rain'){   // the slider went past the whole way outdoors
+      const out=journey.segments.find(v=>v.type==='outdoor-route')?.start??Infinity;
+      if(cameFrom<out&&s.time>=out)rainTrip.update(true,1);
+    }
+    const rainy=rainTrip.update(weather?.value==='rain',exterior);
     const outdoorLight=lightFade.step(exterior,dt,seekView);
     if(world.world)world.world.context.journeyOutdoor=outdoorLight;   // the page's tone curve follows it (indoor_light.js)
     lighting?.update?.([px,y,pz],outdoorLight,rainy,dt,s.type,Number(weather?.dataset?.cloud)||0);
@@ -920,6 +929,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       gearPlay=journeyGear?.pose(journey.segments,s,gearOwner,seekView);
       if(firstPerson)avatar.root.visible=true;
       return {x:px,z:pz,yaw:ownerYaw,play:gearPlay??leaveActs?.pose(journey.segments,s,gearOwner)??play,holdLeash:entryDogs.map(d=>d.leash),
+      stairBackwards:!!s.reversed,
       stairAt:s.type==='stairs'?stairFooting(journey.segments[s.segment],s.pathT,y,cx,cy):onTreads?footing.tread:null,
       stepFacing:!!leadTurn.turning,turnIn:!!journey.segments[s.segment].act,snapFacing:!!leadTurn.turning&&(turnJump||!wasPlaying),
       walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:true,dt:seekView?0:dt,
