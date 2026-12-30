@@ -895,11 +895,13 @@ function walkoutPose(o, t, stance) {
 
 // A straight wrist path from overhead to the hip cuts through the
 // shoulder, where the elbow can flip. Lower a raised arm in a wide arc.
-function transferPose(out, a, b, t) {
+const slowFlowEntries = new Set(['tcBrush']);
+function transferPose(out, a, b, t, open=0) {
   if (t <= 0 || t >= 1) return copyPose(out, t <= 0 ? a : b);
   lerpPose(out, a, b, t);
   for (let i = 0; i < 2; i++) {
     const h = a.hands[i], g = b.hands[i];
+    if(open && !h.floor && !g.floor) out.hands[i].f+=open*Math.sin(Math.PI*t);
     const high = sm((h.u - a.pu - DIMS.torso - 12) / 30);
     if (high && g.u < b.pu + DIMS.torso) {
       const arc = high * Math.sin(Math.PI * t);
@@ -925,7 +927,7 @@ function handSeconds(from, to, seconds) {
   }
   return seconds;
 }
-function changeStance(from, to, seconds) {
+function changeStance(from, to, seconds, open=0) {
   const handTime=handSeconds(from,to,seconds);
   const steps = from.feet.map((foot, i) => {
     const goal = to.feet[i];
@@ -949,7 +951,7 @@ function changeStance(from, to, seconds) {
     if (!t) return copyPose(out, from);
     if (t === 1) return copyPose(out, to);
     const k = sm(t);
-    transferPose(out, from, to, k);
+    transferPose(out, from, to, k, open);
     let start = 0;
     for (const { i, span, travel, lifted } of steps) {
       const a = from.feet[i], b = to.feet[i], f = out.feet[i];
@@ -1073,7 +1075,7 @@ function floorPassage() {
     const goal=down?OUT:0, start=position;
     if (start===goal) {
       if (down) return null;
-      const transfer = changeStance(from, ready, seconds);
+      const transfer = changeStance(from, ready, seconds, slowFlowEntries.has(move?.id) ? 12 : 0);
       if (!transfer) return null;
       return {duration:transfer.duration, poseAt(out,t) {
         transfer.sample(out,t);
@@ -1252,7 +1254,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     copyPose(from,pose);
     // Stopping 瑜伽, 太極 or 八段錦 he lowers his arms and brings his feet in without hurry.
     const calm = !move && (isYoga(state.move) || isFlow(state.move) || isForm(state.move));
-    const seconds = calm ? EXIT : transition;
+    const seconds = slowFlowEntries.has(move?.id) ? Math.max(1.4,transition) : calm ? EXIT : transition;
     if (floor || from.armArc || recovery.source || floorPose.move) {
       const ready = move ? movePose(makePose(), move, at) : upright;
       const up = floorPose.move ? releaseYoga(floorPose, floor, from, move, ready, transition) : null;
