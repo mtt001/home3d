@@ -338,7 +338,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         seen=pen(on?shot.eye:now.base);
         this.current=(on?rate(shot.eye,shot.aim):rate(now.base,now.baseAim))+seen;
         // A spot once taken is kept while it shows everybody, also when he turns his back for a moment.
-        bad=(sd||turns?.near?hid||sh:on?missing>0||losing(shot.eye,shot.aim):this.current>GOOD)?bad+.25:0;
+        bad=(on&&turns?.aside(shot.eye,scene)||(sd||turns?.near?hid||sh:on?missing>0||losing(shot.eye,shot.aim):this.current>GOOD))?bad+.25:0;
         dull=!sd&&on&&!missing&&this.current>GOOD?dull+.25:Math.min(dull,0);
         // Not at once after a cut, and one glide at a time.
         // Nor for a dog on her way: the place was chosen for where she will be.

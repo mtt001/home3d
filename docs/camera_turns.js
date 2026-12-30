@@ -1,14 +1,18 @@
 // Seated tripod views. Keep the front composition until a room dog has been lost
 // for eight seconds. Search incrementally; the running view stays on screen.
+// Where no spot meets every rule, step down: a wider or higher front view, then one with his face and as
+// many dogs as can be had, and at last leave the seat to the older search.
 const HOLD=12, LOST=8, SETTLE=2.5, CHANGE=40;
 const TURNS=[0,20,-20,35,-35,50,-50], FAR=[235,260,285,320,350], HIGH=[135,165];
-const SPOTS=TURNS.length*FAR.length*HIGH.length;
+const LOW=TURNS.length*FAR.length*HIGH.length, UP=[195,225], SPOTS=LOW+TURNS.length*FAR.length*UP.length;
+const STEP=1e4, DOG=1e3, SEEK=6, YIELD=8;   // a step down; a dog less; s without a view, then s left to the older search
+const step=v=>Math.floor(v/STEP);
 export function createTurns({place,frame,hidden,inside,trunk,EDGE}){
   const at=()=>({x:0,y:0,z:0});
   const copy=(a,b)=>{a.x=b.x;a.y=b.y;a.z=b.z;};
   const pick=at(), trial=at(), aim=at(), point=at(), was=at(), home=at(), start=at(), target=at(), prior=at(), empty=[];
   const cut={eye:pick,aim};
-  let scene, solid, calm=0, lost=0, next=-1, best=Infinity, wide=false, age=0, glide=0, duration=0, retry=0;
+  let scene, solid, calm=0, lost=0, next=-1, best=Infinity, wide=false, age=0, glide=0, duration=0, retry=0, level=0, seek=0, away=0;
   function clear(e,a){
     const h=scene.head,l=scene.lap;
     if(place(e,a,h)>EDGE||hidden(e,h))return false;
@@ -49,16 +53,20 @@ export function createTurns({place,frame,hidden,inside,trunk,EDGE}){
     const l=scene.lap, t=TURNS[i%TURNS.length]*Math.PI/180, f=FAR[(i/TURNS.length|0)%FAR.length];
     trial.x=l.x+(l.fx*Math.cos(t)-l.fz*Math.sin(t))*f;
     trial.z=l.z+(l.fz*Math.cos(t)+l.fx*Math.sin(t))*f;
-    trial.y=HIGH[i/(TURNS.length*FAR.length)|0];return trial;
+    const h=i/(TURNS.length*FAR.length)|0;
+    trial.y=h<HIGH.length?HIGH[h]:UP[h-HIGH.length];return trial;
   }
   function score(e,wideView){
     const l=scene.lap,dx=e.x-l.x,dz=e.z-l.z,dist=Math.hypot(dx,dz)||1;
-    if(!inside(e.x,e.z)||(dx*l.fx+dz*l.fz)/dist<.55||nearObject(e,frame(e,aim)))return Infinity;
-    if(!clear(e,aim))return Infinity;
-    for(const d of scene.dogs)if(place(e,aim,d)>EDGE||hidden(e,d))return Infinity;
+    const front=(dx*l.fx+dz*l.fz)/dist;
+    if(!inside(e.x,e.z)||front<.5||!clear(e,frame(e,aim)))return Infinity;
+    let missing=0;
+    for(const d of scene.dogs)if(place(e,aim,d)>EDGE||hidden(e,d))missing++;
+    const near=nearObject(e,aim);
+    const cost=Math.abs(dist-(wideView?320:250))+Math.abs(dx*l.fz-dz*l.fx)*.2+Math.max(0,e.y-165);
+    if(front<.55||near||missing)return 2*STEP+missing*DOG+(near?DOG/2:0)+cost;
     // The far corner in R5 was about 5 m from his face.
-    if(wideView?dist>350:dist>300)return Infinity;
-    return Math.abs(dist-(wideView?320:250))+Math.abs(dx*l.fz-dz*l.fx)*.2;
+    return (e.y>165||dist>(wideView?350:300)?STEP:0)+cost;
   }
   const turns={
     near:false,home,
@@ -76,7 +84,12 @@ export function createTurns({place,frame,hidden,inside,trunk,EDGE}){
       }
     },
     aimAt(e){return frame(e,aim);},
-    reset(){turns.near=false;calm=lost=age=glide=retry=0;next=-1;wide=false;},
+    // Until the seat has its own view, one from his side or back is a poor one.
+    aside(e,now){
+      const l=now.lap;
+      return !turns.near&&!!l&&!now.seat&&(e.x-l.x)*l.fx+(e.z-l.z)*l.fz<.5*Math.hypot(e.x-l.x,e.z-l.z);
+    },
+    reset(){turns.near=false;calm=lost=age=glide=retry=level=seek=away=0;next=-1;wide=false;},
     step(dt,{scene:now,solid:boxes,shot,since,free}){
       scene=now;solid=boxes;
       const h=scene.head;
@@ -97,15 +110,15 @@ export function createTurns({place,frame,hidden,inside,trunk,EDGE}){
       lost=all?0:lost+dt;
       const flat=Math.hypot(shot.eye.x-scene.lap.x,shot.eye.z-scene.lap.z);
       const facing=((shot.eye.x-scene.lap.x)*scene.lap.fx+(shot.eye.z-scene.lap.z)*scene.lap.fz)/(flat||1)>=.55;
-      if(!turns.near&&facing&&flat>=215&&flat<=300&&clear(shot.eye,a)&&all){turns.near=true;wide=false;age=0;}
-      if(turns.near&&!wide&&lost<LOST){
+      if(!turns.near&&facing&&flat>=215&&flat<=300&&clear(shot.eye,a)&&all){turns.near=true;wide=false;age=level=0;}
+      if(turns.near&&!wide&&!level&&lost<LOST){
         next=-1;
         if(age>CHANGE&&calm>=SETTLE&&free&&retry<=0){
           retry=4;
           // A second front angle, eased over the whole move. No cut.
           for(let i=1;i<5;i++){
             const e=spot(i);
-            if(score(e,false)<Infinity&&Math.hypot(e.x-shot.eye.x,e.y-shot.eye.y,e.z-shot.eye.z)>30){
+            if(score(e,false)<STEP&&Math.hypot(e.x-shot.eye.x,e.y-shot.eye.y,e.z-shot.eye.z)>30){
               copy(start,shot.eye);copy(target,e);
               duration=Math.max(1,1.5*Math.hypot(e.x-start.x,e.y-start.y,e.z-start.z)/10,1.5*20/4);
               glide=dt;break;
@@ -114,23 +127,40 @@ export function createTurns({place,frame,hidden,inside,trunk,EDGE}){
         }
         return 1;
       }
+      // Nothing found, or he never settles: the older search has the seat for a while.
+      if(!turns.near){
+        if(away>0){away-=dt;return 0;}
+        seek+=dt;
+        if(seek>SEEK){seek=0;away=YIELD;next=-1;return 0;}
+      }
       if(calm<.5||(turns.near&&since<HOLD)||!free)return 1;
       const wantWide=lost>=LOST;
-      const wantFront=(!turns.near||wide&&all);
+      const wantFront=(!turns.near||level>0||wide&&all);
       if(!wantWide&&!wantFront)return 1;
       if(next<0){next=0;best=Infinity;}
       if(next<SPOTS){
-        const e=spot(next++), cost=score(e,wantWide);
-        if(cost<best){best=cost;copy(pick,e);}
+        // By time, not by frame. The high spots are only for a seat the others cannot serve.
+        for(let n=Math.ceil(dt*90);n>0&&next<SPOTS;n--){
+          const e=spot(next++), cost=score(e,wantWide);
+          if(cost<best){best=cost;copy(pick,e);}
+          if(next===LOW&&best<STEP)next=SPOTS;
+        }
         return 1;
       }
       if(calm<SETTLE)return 1;
       next=-1;
-      if(best<Infinity&&score(pick,wantWide)<Infinity){
-        frame(pick,aim);turns.near=true;wide=wantWide;age=0;lost=0;
-        return cut;
+      const found=best<Infinity?score(pick,wantWide):Infinity;
+      if(found===Infinity){
+        if(turns.near)return 1;
+        seek=0;away=YIELD;return 0;
       }
-      return 1;
+      // A lesser view is only worth a cut when it is a real step up from the one on screen.
+      if(step(found)){
+        const now=score(shot.eye,wantWide);
+        if(now<Infinity&&step(found)>=step(now)&&found>now-DOG*.9){turns.near=true;level=step(now);seek=0;return 1;}
+      }else if(turns.near&&level&&!wantWide&&score(shot.eye,false)<STEP){level=0;return 1;}
+      frame(pick,aim);turns.near=true;wide=wantWide;level=step(found);age=lost=seek=0;
+      return cut;
     }
   };
   return turns;
