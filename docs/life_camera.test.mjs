@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
-import {createOperator,MIN_SHOT} from './life_camera.js';
+import {createOperator,createFamilySubjects,MIN_SHOT} from './life_camera.js';
 
 // The life-mode camera (owner 12/26): no jumping, no shaking, a clear view of him.
 const DT=1/60;
@@ -187,4 +187,33 @@ test('fetch composition keeps both dogs and the hand above the toolbar and stays
   assert.ok(shot&&shot.fit<.001,JSON.stringify(shot));
   assert.ok(Math.abs(shot.eye.x)<500&&Math.abs(shot.eye.z)<500);
   assert.deepEqual(op.fetchShot({x:100,z:100,yaw:0,dogs,cx:720,cy:200,tan:Math.tan(73*Math.PI/360),aspect:4/3}),shot);
+});
+
+// Owner 12/31: a move that is not a cut is never a rush.
+const view=s=>({head:Math.atan2(s.aim.x-s.eye.x,s.aim.z-s.eye.z),rise:Math.atan2(s.aim.y-s.eye.y,Math.hypot(s.aim.x-s.eye.x,s.aim.z-s.eye.z))});
+for(const fps of [30,60])test(`following him at a brisk walk the lens keeps to 100 cm/s and 40 deg/s (${fps} fps)`,()=>{
+  const operator=createOperator({boxes:()=>[]}),dt=1/fps;
+  for(let i=0;i<fps*8;i++)operator.tick({...base,dt,key:'a',yaw:0});
+  // Away from the lens, so that nothing is in its way.
+  const e0=operator.shot.eye,l=Math.hypot(e0.x,e0.z),dx=-e0.x/l,dz=-e0.z/l;
+  let e={...operator.shot.eye},was=view(operator.shot),moved=0;
+  for(let i=1;i<=fps*4;i++){
+    const did=operator.tick({...base,dt,x:dx*150*i*dt,z:dz*150*i*dt,walking:true});
+    assert.notEqual(did,'cut');
+    const now=view(operator.shot),p=operator.shot.eye,far=Math.hypot(p.x-e.x,p.y-e.y,p.z-e.z);
+    assert.ok(far<=100*dt+1e-6,'lens '+far/dt+' cm/s');
+    const turn=Math.hypot(Math.atan2(Math.sin(now.head-was.head),Math.cos(now.head-was.head)),now.rise-was.rise)/dt*180/Math.PI;
+    assert.ok(turn<=40.5,'turns '+turn+' deg/s');
+    moved+=far;e={...p};was=now;
+  }
+  assert.ok(moved>150,'and it goes with him '+moved);
+});
+
+test('a steep view turns its heading no faster than 40 deg/s',()=>{
+  const {limit}=createFamilySubjects({avatar:null,now:{},marks:[],point:{},cx:0,cy:0,wall:()=>1,room:()=>null});
+  const v=(x,y,z)=>({x,y,z,set(a,b,c){this.x=a;this.y=b;this.z=c;return this;}});
+  const eye=v(0,200,0),aim=v(Math.sin(.5)*100,30,Math.cos(.5)*100),camera={position:v(0,200,0)};
+  limit(eye,aim,camera,v(0,30,100),1/60);
+  const turned=Math.atan2(aim.x,aim.z)*60*180/Math.PI;
+  assert.ok(turned>20&&turned<=40.5,String(turned));
 });
