@@ -123,3 +123,63 @@ test('setting off, halting, turning on the spot and rounding a bend never jump a
   assert.ok(most<=5,`${where}: a hand moves ${most.toFixed(1)} cm in a frame`);
   for(const k of [0,1])assert.ok(still[0][k].distanceTo(still.at(-1)[k])<2,'no swing at a standstill');
 });
+
+test('seen from the side the hand swings well past the hip, the elbow straighter going back',{skip},async()=>{
+  for(const [name,speed,extra] of WALKS){
+    const rows=await walk(speed,extra);
+    for(const k of [0,1]){
+      const fore=rows.map(r=>r.hips[k].z-r.hands[k].z),front=Math.max(...fore),back=-Math.min(...fore);
+      assert.ok(front>=24&&front<=31,`${name}: ${front.toFixed(1)} cm in front of the hip`);
+      assert.ok(back>=11.5&&back<=18,`${name}: ${back.toFixed(1)} cm behind the hip`);
+      const behind=rows[fore.indexOf(Math.min(...fore))].elbow[k],ahead=rows[fore.indexOf(Math.max(...fore))].elbow[k];
+      assert.ok(behind>=12&&behind<=20,`${name}: elbow ${behind.toFixed(1)} going back`);
+      assert.ok(ahead>=29&&ahead<=36,`${name}: elbow ${ahead.toFixed(1)} in front`);
+    }
+  }
+  const slow=await walk(45,{freeWalk:true});
+  assert.ok(-Math.min(...slow.map(r=>r.hips[0].z-r.hands[0].z))<9,'a slow arm goes less far back');
+});
+
+test('a swinging hand is loosely curled, its palm square to the thigh',{skip},async()=>{
+  const {avatar,bone,T,at,settle}=await rig(),dt=1/60;
+  for(const speed of [45,100]){
+    settle({freeWalk:true});
+    for(let i=0;i<300;i++){
+      const d=(i+1)*speed*dt;
+      avatar.update({freeWalk:true,x:0,z:-d,yaw:0,walking:true,walkDistance:d,lookAt:AHEAD,visible:true,dt});
+      if(i<150)continue;
+      avatar.root.updateMatrixWorld(true);
+      for(const s of ['l','r']){
+        const palm=bone('palm'+s).getWorldQuaternion(new T.Quaternion()),face=new T.Vector3(0,0,-1).applyQuaternion(palm);
+        assert.ok(face.x*(s==='l'?1:-1)>.98&&Math.abs(face.z)<.07&&Math.abs(face.y)<.12,`${s} palm faces ${face.toArray().map(v=>v.toFixed(2))}`);
+        const along=new T.Vector3(0,1,0).applyQuaternion(palm);
+        for(let f=0;f<4;f++){
+          const curl=new T.Vector3(0,1,0).applyQuaternion(bone(`fseg-${s}-${f}-c`).getWorldQuaternion(new T.Quaternion())).angleTo(along)*DEG;
+          assert.ok(curl>=42&&curl<=90,`${s} finger ${f} curled ${curl.toFixed(1)} degrees`);
+        }
+      }
+    }
+  }
+});
+
+test('with a lead in each hand the elbows stay in, and setting off or halting jumps nothing',{skip},async()=>{
+  const {avatar,at,own,settle}=await rig(),dt=1/60,speed=105;
+  settle({holdLeash:[1,1]});
+  let d=0,most=0,out=0,last=null;
+  for(let i=0;i<420;i++){
+    const walking=i<300;
+    if(walking)d+=speed*dt;
+    avatar.update({holdLeash:[1,1],x:0,z:-d,yaw:0,walking,walkDistance:d,lookAt:AHEAD,visible:true,dt});
+    avatar.root.updateMatrixWorld(true);
+    const now=['l','r'].flatMap(s=>[own(at('palm'+s)),own(at('lowerarm'+s))]);
+    if(last)now.forEach((p,k)=>most=Math.max(most,p.distanceTo(last[k])));
+    last=now;
+    if(i<150||!walking)continue;
+    for(const s of ['l','r']){
+      const upper=own(at('lowerarm'+s)).sub(own(at('upperarm'+s)));
+      out=Math.max(out,Math.atan2((s==='l'?-1:1)*upper.x,-upper.y)*DEG);
+    }
+  }
+  assert.ok(out<=10,`upper arm ${out.toFixed(1)} degrees out`);
+  assert.ok(most<=5,`a hand or elbow moves ${most.toFixed(1)} cm in a frame`);
+});

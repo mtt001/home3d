@@ -1,10 +1,12 @@
 export {createPetWrists} from './pet_wrists.js';
 // Free hands follow the trouser seam in the plane of the gait.
 // One stride of each free arm: a few harmonics after a measured walk (CMU
-// 16_19), angles in radians forward of hanging. Upper-arm swing, elbow bend
-// (more on the forward swing, trailing the shoulder) and a little second
-// harmonic. `at` is the share of the walk cycle where this hand is in front.
-const STRIDE={at:{L:.77,R:.27},upper:[-.075,.248,.008],elbow:[.485,.115,.085],trail:.07,out:.48,inward:1.6};
+// 16_19), angles in radians forward of hanging. Upper-arm swing (well back
+// past the hip, then a little past it in front), elbow bend (straighter going
+// back, more on the forward swing, trailing the shoulder). `at` is the share of the walk cycle where this hand is in front.
+const STRIDE={at:{L:.77,R:.27},upper:[-.206,.29,.006],elbow:[.485,.155,-.03],trail:.07,out:.48,inward:1.6};
+// Extra curl of a swinging hand's fingers, index to little, over its joints.
+const LOOSE=[.3,.24,.15,.05],SHARE=[.36,.4,.24];
 export function createFreeHands({THREE,parts,sides,turn,clampNumber,root}){
   const bodyQ=new THREE.Quaternion(),hipA=new THREE.Vector3(),hipB=new THREE.Vector3(),seamDir=new THREE.Vector3();
   const shoulder=new THREE.Vector3(),elbow=new THREE.Vector3(),wrist=new THREE.Vector3();
@@ -24,7 +26,7 @@ export function createFreeHands({THREE,parts,sides,turn,clampNumber,root}){
     out.y=-vertical*Math.cos(angle);
   }
   // Turn the arm onto seamUpper / seamFore, the palm towards the thigh.
-  function lay(s,weight,walking){
+  function lay(s,weight,walking,most=Math.PI/9){
     s.arm.getWorldPosition(shoulder);
     s.fore.getWorldPosition(elbow);
     seamNow.copy(elbow).sub(shoulder).normalize();
@@ -48,7 +50,7 @@ export function createFreeHands({THREE,parts,sides,turn,clampNumber,root}){
       s.thumb.getWorldPosition(thumbDir);s.palm.getWorldPosition(wrist);
       thumbDir.sub(wrist).normalize();
       const roll=Math.atan2(seamY.dot(thumbCross.crossVectors(thumbDir,seamForward)),thumbDir.dot(seamForward));
-      turn(s.palm,qc.setFromAxisAngle(seamY,clampNumber(roll,-Math.PI/9,Math.PI/9)),weight);
+      turn(s.palm,qc.setFromAxisAngle(seamY,clampNumber(roll,-most,most)),weight);
     }
     // During a stride, open the thumb web just enough to keep the thumb forward.
     if(s.thumb&&walking>0){
@@ -88,7 +90,7 @@ export function createFreeHands({THREE,parts,sides,turn,clampNumber,root}){
     const a=STRIDE.upper,e=STRIDE.elbow;
     const swing=pace*(a[0]+a[1]*forward+a[2]*Math.cos(2*turnAt));
     // A slow arm hangs straighter; the bend never leaves 10 to 35 degrees.
-    const bend=clampNumber(.26+pace*(e[0]-.26+e[1]*late+e[2]*Math.max(0,late)**2),.2,.6);
+    const bend=clampNumber(.26+pace*(e[0]-.26+e[1]*late+e[2]*(2*late*late-1)),.2,.6);
     // Wrist the same small way outside the hip all through the stride, coming
     // in a touch in front; the elbow stays a shade further out than the hand.
     const reach=upper+lower,scale=hipWidth/21.6;
@@ -100,7 +102,15 @@ export function createFreeHands({THREE,parts,sides,turn,clampNumber,root}){
     direction(seamUpper,swing);
     abduction=low;vertical=Math.sqrt(1-abduction*abduction);
     direction(seamFore,swing+bend);
-    lay(s,weight,weight);
+    // Palm square to the thigh, turned neither up nor forward.
+    // The thumb's root eases forward only once the swing is nearly all in.
+    lay(s,weight,clampNumber((weight-.85)/.15,0,1),0);
+    s.palm.getWorldQuaternion(qd);
+    seamX.set(1,0,0).applyQuaternion(qd);
+    for(let f=0;f<s.fingers?.length;f++)for(let j=0;j<3;j++){
+      const joint=s.fingers[f]?.[j];
+      if(joint)turn(joint,qc.setFromAxisAngle(seamX,-LOOSE[f]*SHARE[j]*weight));
+    }
   }
   function freeHand(side,weight,phase,dt,walking,blend=1) {
     const s=sides[side];
@@ -142,6 +152,32 @@ export function createFreeHands({THREE,parts,sides,turn,clampNumber,root}){
     }
 
   }
+  // A hand on a lead: swing the elbow in round the line from shoulder to wrist,
+  // to at most 9 degrees out. The wrist and the hand do not move at all.
+  function tuck(side,weight){
+    const s=sides[side];
+    if(!s?.arm||!s.fore||!s.palm||weight<=0)return;
+    root.getWorldQuaternion(bodyQ);
+    seamAcross.set(s.sign,0,0).applyQuaternion(bodyQ).setY(0).normalize();
+    s.arm.getWorldPosition(shoulder);
+    s.fore.getWorldPosition(elbow).sub(shoulder);
+    s.palm.getWorldPosition(wrist).sub(shoulder).normalize();
+    // The elbow is `seamUpper` on the line plus `seamFore` off it, which turns.
+    seamUpper.copy(wrist).multiplyScalar(elbow.dot(wrist));
+    seamFore.copy(elbow).sub(seamUpper);
+    seamNow.crossVectors(wrist,seamFore);
+    const goal=Math.tan(9*Math.PI/180)*Math.max(0,-elbow.y),a=seamFore.dot(seamAcross),b=seamNow.dot(seamAcross);
+    const off=elbow.dot(seamAcross),most=Math.hypot(a,b);
+    if(off<=goal||most<1e-6)return;
+    const middle=Math.atan2(b,a),half=Math.acos(clampNumber((goal-seamUpper.dot(seamAcross))/most,-1,1));
+    const wrap=v=>Math.atan2(Math.sin(v),Math.cos(v));
+    const one=wrap(middle+half),two=wrap(middle-half),angle=Math.abs(one)<Math.abs(two)?one:two;
+    s.palm.getWorldQuaternion(seamHand);
+    turn(s.arm,qc.setFromAxisAngle(wrist,clampNumber(angle,-1.6,1.6)*weight));
+    s.palm.getWorldQuaternion(qd);
+    turn(s.palm,qc.copy(seamHand).multiply(qd.invert()));
+  }
+  freeHand.tuck=tuck;
   freeHand.stride=stride;
   freeHand.remember=()=>{
     for(let i=0;i<2;i++){

@@ -597,7 +597,7 @@ export function createArmReach({ THREE, root, parts }) {
     motionReady=true;
     return pending;
   }
-  return { rememberFree:()=>freeHands?.remember(), resetFree:()=>freeHands?.reset(), reachTo, finishMotion, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, boundCarryWrist, settleFingers, aimThumb, shiftThumb, freeHand, stride:(side,weight,cycle,pace)=>freeHands?.stride(side,weight,cycle,pace) };
+  return { rememberFree:()=>freeHands?.remember(), resetFree:()=>freeHands?.reset(), reachTo, finishMotion, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, boundCarryWrist, settleFingers, aimThumb, shiftThumb, freeHand, stride:(side,weight,cycle,pace)=>freeHands?.stride(side,weight,cycle,pace), tuck:(side,weight)=>freeHands?.tuck(side,weight) };
 }
 
 /**
@@ -3051,6 +3051,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       for (let i=0;i<2;i++) {
         const held=clampNumber(Number(Array.isArray(hands) ? hands[i] : hands)||0,0,1);
         playPose.arms.stride(i?'R':'L',open*(1-held),cyclePhase ?? gaitState.cycle,pace);
+        playPose.arms.tuck(i?'R':'L',open*held);
       }
     }
     // Ground the animated feet after each moving or lowered pose.
