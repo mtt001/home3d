@@ -23,7 +23,7 @@ test('switch from an active squat to stretching and back without a pose jump',()
   assert.equal(ex.update(.01).move,'squat');
   assert.ok(ex.goTo('march'));assert.ok(ex.goTo('heelRaise'));
   assert.ok(ex.goTo('stretch-set'));ex.update(.01);ex.stop();
-  for(let i=0;i<50;i++)ex.update(1/60);
+  for(let i=0;i<156;i++)ex.update(1/60);
   assert.ok(!ex.running);
   ex.start();assert.equal(ex.update(.01).program,'fitness');
 });

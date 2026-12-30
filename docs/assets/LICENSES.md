@@ -459,3 +459,12 @@ The 29 a-single, a-double, a-hungry-single, a-hungry-double and a-whine cuts are
 - Changes: posed to this figure with `tools/blender/body_pose.py`; only the distances by which the garments move onto that body are stored (`tools/blender/body_fit.mjs`). The mesh itself is not included.
 
 [owner-v7-b1-levels.bin](owner-v7-b1-levels.bin) contains only the far index list for owner-v7-b1.bin and follows the same source terms.
+
+## owner-real-v2.bin
+
+The realistic figure uses the exposed elbow and forearm surfaces
+adapted from Blender Studio's Human Base Meshes bundle 1.4.1 (male base),
+released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The trouser mesh, joint corrections and woven normal atlas are derived from
+the project's own garment simulations, fitted to the existing Quaternius
+skeleton. No photography, motion tracks or covered body mesh are included.

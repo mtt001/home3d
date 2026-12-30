@@ -108,12 +108,12 @@ test('jog faces relaxed palms inwards, tucks each thumb and gives control back o
     };
   });
   coach.start();assert.ok(coach.goTo('jog-set'));
-  for(let frame=0;frame<180;frame++){
+  for(let frame=0;frame<200;frame++){
     if(frame===128)coach.stop();
     const state=coach.update(1/60);
     avatar.update({x:0,z:0,time:frame/60,visible:true,yaw:0,dt:1/60,exercise:state.active?state:null});
     avatar.root.updateMatrixWorld(true);
-    for (const read of probe)read(frame>=65&&frame<128,frame===179);
+    for (const read of probe)read(frame>=65&&frame<128,frame===199);
   }
 });
 
