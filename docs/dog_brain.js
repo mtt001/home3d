@@ -1508,6 +1508,9 @@ export function makeDogBrain(model, items, options={}) {
       (o.elev||0)<slot.height+45&&(o.elev||0)+o.h>slot.height-1&&
       pointInItem(slot.seat.x,slot.seat.y,o,13));
     if(!room&&!a.visit&&!a.reserved)return false;
+    // The other dog's place, or too near it for two bodies.
+    const lain=seat=>agents.some(b=>b!==a&&b.visit&&dist2(b.visit.seat,seat)<50**2);
+    const taken=seat=>lain(seat)||agents.some(b=>b!==a&&b.reserved&&dist2(b.reserved.seat,seat)<50**2);
     const near=seat=>him?dist2(him,seat)<40**2:tvOwner?dist2(tvOwner,seat)<54**2:room?.owner&&dist2(room.owner,seat)<95**2;
     if(a.settleUntil>a.clock||a.waitForDrop&&agents.some(b=>b!==a&&b.visit?.phase==='downhill')){
       Object.assign(pose,{state:'stand',x:a.item.x,y:a.item.y,speed:0,heading:a.item.angle});
@@ -1518,8 +1521,16 @@ export function makeDogBrain(model, items, options={}) {
     const bedtime=!!room&&(room.hour>=21||room.hour<6);
     if(a.visit)a.visit.careful??=a.item.id==='狗-2';   // 莎拉 weighs a jump first
     if(a.visit?.bed){
+      let wait=a.visit.phase==='crouch'&&lain(a.visit.seat);
+      // Taken: she goes to a free place.
+      if(wait&&!room.ownerActivity&&(!a.play||a.play.life)){
+        const {visit,play}=a;a.visit=a.play=null;
+        sofaStep(a,pose,0,false,true);
+        if(a.reserved)return false;
+        a.visit=visit;a.play=play;
+      }
       // companions decides when this one gets up; both may get down at once, each to its own cell.
-      const next=visitPose(a.visit,dt,false,false,a.visit.phase==='crouch'&&inFlight);
+      const next=visitPose(a.visit,dt,false,false,a.visit.phase==='crouch'&&(wait||inFlight));
       if(next){Object.assign(pose,next);return true;}
       a.item.angle=a.visit.landing+Math.PI;
       a.visit=null;a.retry=a.clock+45;
@@ -1637,11 +1648,14 @@ export function makeDogBrain(model, items, options={}) {
         pointSegmentDistance(b.item.x,b.item.y,a.goal?.x??a.item.x,a.goal?.y??a.item.y,a.reserved.seat.x,a.reserved.seat.y)<60){
         clearRunUp(a,b,a.goal||a.item,a.reserved.seat);
       }
-      if(blocked||near(a.reserved.seat)||occupied(a.reserved)){
+      if(blocked||near(a.reserved.seat)||occupied(a.reserved)||lain(a.reserved.seat)){
         a.reserved=null;
         if(a.nextAction==='sofa'){
           a.path=[];a.goal=null;a.nextAction=null;a.state='idle';a.until=a.clock;
         }
+      }else if(!a.path.length&&dist2(a.item,a.reserved.seat)<a.reserved.least**2){
+        // Too close: the leap would go through the chair.
+        a.reserved=null;a.goal=a.nextAction=null;a.state='idle';a.until=a.clock;
       }else if(!a.path.length){
         a.visit=beginVisit(a.reserved,a.item,a.random,!bedtime&&!tvOwner&&room.tv,screen);
         a.visit.careful=a.item.id==='狗-2';
@@ -1672,7 +1686,7 @@ export function makeDogBrain(model, items, options={}) {
         if(tvOwner&&!beside(slot)&&!(asked&&squeeze(slot)))continue;
         if(!slot.chair&&!pointInPolygon(f.x,f.y,lounge.points))continue;
         if(occupied(slot))continue;
-        if(near(slot.seat)||agents.some(b=>b.visit?.key===slot.key))continue;
+        if(near(slot.seat)||taken(slot.seat)||agents.some(b=>b.visit?.key===slot.key))continue;
         let takeoff=playPoint(slot.approach);
         // If the chairs funnel both dogs to one grid cell, reserve distinct
         // run-ups so simultaneous recalls do not land on the same spot.
@@ -1683,9 +1697,15 @@ export function makeDogBrain(model, items, options={}) {
              agents.some(b=>b.visit&&dist2(b.visit.from,takeoff)<32**2))continue;
         }else if(!takeoff||dist2(takeoff,slot.approach)>45**2)continue;
         if(slot.chair){
-          const dx=slot.approach.x-slot.seat.x,dy=slot.approach.y-slot.seat.y;
+          const dx=slot.approach.x-slot.seat.x,dy=slot.approach.y-slot.seat.y,len=Math.hypot(dx,dy);
+          // Crouch clear of an armchair's seat.
+          const least=f.d/2+(f.category==='armchair'?30:12),along=p=>((p.x-slot.seat.x)*dx+(p.y-slot.seat.y)*dy)/len;
+          for(let back=8;back<=24&&takeoff&&along(takeoff)<least;back+=8)
+            takeoff=playPoint({x:slot.approach.x+dx*back/len,y:slot.approach.y+dy*back/len});
+          if(!takeoff)continue;
           const x=takeoff.x-slot.seat.x,y=takeoff.y-slot.seat.y;
-          if((x*dx+y*dy)/Math.hypot(dx,dy)<f.d/2+12||Math.abs(dx*y-dy*x)/Math.hypot(dx,dy)>18)continue;
+          if(along(takeoff)<least||Math.abs(dx*y-dy*x)/len>18)continue;
+          if(f.category==='armchair')slot.least=least-4;
         }
         // Reject approaches obstructed after a furniture edit.
         if(nav.active.some(other=>other!==f&&(slot.chair?[.1,.2,.3,.4,.5,.6,.7,.8,.9,1]:[.25,.5,.75,1]).some(t=>

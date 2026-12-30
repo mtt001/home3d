@@ -1038,7 +1038,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   root.userData.pawHold=pawHold;   // restore() gives back the pose without the held paws
   // A planted paw turns its leg at the hip, or steps, instead of sliding.
   const V=()=>new THREE.Vector3(),pins=legs.map(()=>({ox:0,oy:0,oz:0,lx:0,lz:0,rest:0,low:0,up:0,wait:0,at:V(),p:V(),q:new THREE.Quaternion()}));
-  let hush=0;const from=V(),to=V(),was=V(),spin=new THREE.Quaternion(),inv=new THREE.Matrix4();
+  let hush=0,lay=0;const from=V(),to=V(),was=V(),still0=new THREE.Quaternion(),spin=new THREE.Quaternion(),inv=new THREE.Matrix4();
   // Height of a paw's lowest point above the floor.
   const sole=s=>{
     const v=s.mesh.geometry.attributes.position.array,m=s.mesh.matrixWorld.elements;let low=Infinity;
@@ -1061,8 +1061,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   };
   function pinPaws(rawDt,dt,pose,speed,aloft){
     const cut=rawDt>.2||was.distanceTo(root.position)>40,still=speed<8;was.copy(root.position);
-    // Not in jumps or floor lies (pawHold's).
-    hush=pose.jump||pose.airborne||pose.feet||pose.calledDrop||/^[dc]/.test(pose.sofa)?.8:!pose.sofa&&/^(down|rest)$/.test(pose.state)?2:hush-dt;
+    // Not in jumps or floor lies (pawHold's). `lies`: the moments of lying down on a seat.
+    lay=/^s[el]/.test(pose.sofa)?lay+dt:0;const lies=lay>0&&lay<1.8;
+    hush=pose.jump||pose.airborne||pose.feet||pose.calledDrop||/^[dc]/.test(pose.sofa)?.8:lies?0:!pose.sofa&&/^(down|rest)$/.test(pose.state)?2:hush-dt;
     // (`aloft`: she is in his arms, dog_carry.js.)
     const ground=!cut&&!aloft&&!(root.userData.aloft>1)&&speed<140&&dt>0&&!(hush>0)&&!pose.steps;
     body.updateWorldMatrix(true,false);inv.copy(body.matrixWorld).invert();
@@ -1082,20 +1083,24 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       if(!s.mesh)continue;
       const moved=Math.hypot(at.x-s.lx,at.z-s.lz),px=s.lx,pz=s.lz;s.lx=at.x;s.lz=at.z;s.rest=moved<3*dt?s.rest+dt:0;
       if(cut)s.on=s.ox=s.oy=s.oz=s.up=0;let far=Math.hypot(s.ox,s.oz);
-      if(ground&&(contacts[i]||still&&!feet[i].on&&low<.8)){
+      if(ground&&(contacts[i]||still&&(lies||!feet[i].on)&&low<(lies?1.5:.8))){
         if(!s.on){s.on=true;s.t=-1;s.len=0;s.held=far>0;s.x=(far?px:at.x)+s.ox;s.z=(far?pz:at.z)+s.oz;}
-        else if(!s.held&&(s.len+=moved)>(still?.8:1.05)){s.held=true;s.x=px;s.z=pz;}
+        else if(!s.held&&(s.len+=moved)>(lies?.15:still?.8:1.05)){s.held=true;s.x=px;s.z=pz;}
         let x=s.held?s.x:at.x,z=s.held?s.z:at.z;s.oy=0;
-        const late=Math.hypot(x-at.x,z-at.z),free=mayLift(i);
+        // Lying on a seat the body carries it, so any paw may step.
+        const late=Math.hypot(x-at.x,z-at.z),free=lies||mayLift(i),
+          down=pins.some((o,j)=>j!==i&&o.t<0&&o.low+o.oy<.9);
         // No turn for .3 s: it comes home barely off the floor.
         s.wait=s.t<0&&!free&&late>.8?s.wait+dt:0;
-        if(s.t<0&&(free&&(late>(still?2.5:4)||late>.3&&s.rest>(pose.tug?.3:.2))||s.wait>.3)){s.t=0;s.flat=!free;s.fx=x;s.fz=z;}
+        // Left far behind it cannot wait for its turn: it steps now.
+        const must=down&&late>3.8&&s.wait>.03;
+        if(s.t<0&&(free&&(late>(still?2.5:4)||late>.3&&s.rest>(pose.tug?.3:.2))||must||s.wait>(late>3.8?.14:.3)||free&&lay>1.1&&late>.9)){s.t=0;s.must=must;s.flat=!free&&!must;s.fx=x;s.fz=z;}
         // The pose lifted others meanwhile: this paw stays where it was drawn.
-        else if(s.t>=0&&!s.flat&&!free){s.t=-1;s.held=true;x=s.x=px+s.ox;z=s.z=pz+s.oz;}
+        else if(s.t>=0&&!s.flat&&!s.must&&!free){s.t=-1;s.held=true;x=s.x=px+s.ox;z=s.z=pz+s.oz;}
         if(s.t>=0){
           s.t+=dt;const k=Math.min(1,s.t/.22),u=smoothstep(.15,.85,k);
           x=s.fx+(at.x-s.fx)*u;z=s.fz+(at.z-s.fz)*u;
-          if(k<1){s.oy=Math.sin(Math.PI*k)*(s.flat?Math.max(0,.85-low):1.6);contacts[i]=false;}else{s.t=-1;s.flat=s.held=false;s.len=0;}
+          if(k<1){s.oy=Math.sin(Math.PI*k)*(s.flat?Math.max(0,.85-low):lies?2.2+Math.max(0,-low):1.6);contacts[i]=false;}else{s.t=-1;s.flat=s.held=false;s.len=0;}
         }
         s.ox=x-at.x;s.oz=z-at.z;far=Math.hypot(s.ox,s.oz);
         // A paw waiting its turn is not stretched further than the leg reaches.
@@ -1107,10 +1112,15 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         if(ground&&!contacts[i]&&moved>.4)s.oy=Math.max(s.oy,(mayLift(i)?1.1:.85)-low);
       }
       if(Math.abs(s.ox)+Math.abs(s.oz)+s.oy<.05)continue;
+      // Nor is the leg turned far to hold its place.
+      hip.getWorldPosition(to);far=Math.hypot(s.ox,s.oz);
+      const most=Math.max(3,.55*to.distanceTo(at));if(far>most){s.ox*=most/far;s.oz*=most/far;}
       s.p.copy(hip.position);s.q.copy(hip.quaternion);s.used=true;from.copy(at).applyMatrix4(inv).sub(hip.position);
       to.set(at.x+s.ox,at.y+s.oy,at.z+s.oz).applyMatrix4(inv).sub(hip.position);
       const more=to.length()-from.length();
-      hip.quaternion.premultiply(spin.setFromUnitVectors(from.normalize(),to.normalize()));hip.position.addScaledVector(to,more);
+      spin.setFromUnitVectors(from.normalize(),to.normalize());
+      const bent=2*Math.acos(Math.min(1,Math.abs(spin.w)));if(bent>.6)spin.slerp(still0,1-.6/bent);
+      hip.quaternion.premultiply(spin);hip.position.addScaledVector(to,more);
       // Turning the leg must not raise or sink the sole.
       s.mesh.updateWorldMatrix(true,false);
       const off=sole(s)-low-s.oy;
