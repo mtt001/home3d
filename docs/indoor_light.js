@@ -474,7 +474,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
     gi.power.value.x=unscaled.x*share*(1-.94*dark);
     gi.power.value.y=unscaled.y*share*(1-dark);
     glow.value=savedGlow*share*(1-.94*dark);
-    hours.share(share*(1-dark),share*(1-.94*dark));
+    hours.share(share*(1-dark),share*(1-.94*dark),share);
   }
   // For one picture of a walk: the home's sun and sky in the flat, a warm lit
   // corridor and lift outside it. The walk's own values come back afterwards.

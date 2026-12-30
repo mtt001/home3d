@@ -291,7 +291,8 @@ export function createHourLight(T,M,cx,cy,windows){
       mix(pane.value.z??0,mix(b*day+.32*night+.30*blue,skyRGB[2],k),ease));
   }
   // The bedtime dimmer and a walk away from home take the whole effect with them.
-  const share=(k,glass=k)=>{u.hourOn.value=on?k:0;paneShare.value=glass;frostShare.value=on?k:0;};
+  // The etched pane goes with the walk only: at bedtime it darkens through `glass`, like the clear one.
+  const share=(k,glass=k,etched=k)=>{u.hourOn.value=on?k:0;paneShare.value=glass;frostShare.value=on?etched:0;};
   // Where the light on his face comes from at night: the lamp of his room, else the living one.
   const key=spot=>{
     if(spot)u.hourKey.value.set(spot.x,M.wallHeight*spot.h,spot.y);

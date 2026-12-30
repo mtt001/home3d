@@ -33,6 +33,7 @@ test('etched lighting restores outside and fades on walks in either direction',(
   for(const period of ['night','day']){
     l.update({active:true,period,power:1});
     for(const k of [1,.5,0,.5,1]){l.share(k);assert.equal(l.frostShare.value,k);}
+    l.share(0,.06,1);assert.equal(l.frostShare.value,1,'lights out in the flat: the etched pane must not go back to its outside grey');assert.equal(l.paneShare.value,.06);l.share(1);
     l.update({active:false,period:period==='day'?'night':'day'});
     assert.deepEqual(rgb(l.frost.value),base);
     assert.equal(l.uniforms.hourNight.value,0);
