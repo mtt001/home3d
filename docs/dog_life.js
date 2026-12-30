@@ -223,13 +223,28 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
       }
       return;
     }
+    for(const a of agents)if(a.life?.kind==='gaze'&&(a.guidePaused||a.guideRoute||a.guideTarget||a.dodge||a.path?.length||a.play||!quiet)){
+      if(a.guidePaused||a.guideRoute||a.guideTarget||a.dodge||a.path?.length||a.play){
+        a.life=null;if(a.nextAction==='life')a.nextAction=null;
+      }else clear(a);
+    }
     for(const a of agents)if(a.life?.kind==='gaze'&&a.life.facing!=null){
       const angle=a.item.angle||0,turn=Math.atan2(Math.sin(a.life.facing-angle),Math.cos(a.life.facing-angle));
       const step=Math.min(Math.abs(turn),Math.max(0,a.clock-(a.life.turned??a.life.start))*2.6);
-      a.item.angle=angle+Math.sign(turn)*step;a.life.turned=a.clock;
+      const heading=angle+Math.sign(turn)*step;
+      let blockedTurn=false;
+      for(const b of agents){
+        if(b===a||b.item.visible===false||Math.hypot(a.item.x-b.item.x,a.item.y-b.item.y)>=65)continue;
+        for(let u=-19;u<=19;u+=19){
+          if(Math.hypot(a.item.x+u*Math.cos(heading)-b.item.x,a.item.y+u*Math.sin(heading)-b.item.y)<24){blockedTurn=true;break;}
+        }
+        if(blockedTurn)break;
+      }
+      if(blockedTurn){a.life.facing=null;a.state='stand';a.until=a.clock+2;continue;}
+      a.item.angle=heading;a.life.turned=a.clock;
       if(Math.abs(turn)-step<1e-6){
         a.life.facing=null;a.state='sit';
-        a.until=a.clock+4.2;   // hold the look
+        a.until=a.clock+4;   // hold the look
         if(a.item.id==='狗-2'){a.life.consider=true;a.life.wait=a.clock+3.6;}   // her head on one side
         // He hears no sound; the page lets him look round (avatar_rig.js).
         if(globalThis.dispatchEvent&&globalThis.CustomEvent)
@@ -302,7 +317,8 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
       go(a,'window',{x:windowPoint.x+(a.index?40:-40),y:windowPoint.y+115},windowPoint,56))return;
     if(quiet){
       // Now and then, instead of the next one: look up at him and hold it.
-      const gaze=owner&&dist(owner,a.item)<230&&a.clock>=(a.gazeAt??0)&&a.random()<.25;
+      const gazeRoll=owner&&dist(owner,a.item)<230&&a.clock>=(a.gazeAt??0)&&a.random()<.25;
+      const gaze=agents.length===1&&gazeRoll;
       if(gaze)a.gazeAt=a.clock+120;
       const kind=gaze?'gaze':chooseIdle(a);
       if(!roomForClip(a,kind)){next=now+3;return;}
@@ -321,8 +337,8 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
   // follow a few seconds later; 莎拉 looks with her head on one side. Never both at the same moment.
   let stood=null,glanceAt=6,second=null,die=(523+seed*31)%2147483646+1;
   const chance=()=>(die=die*48271%2147483647)/2147483647;
-  const canLook=(a,owner)=>!a.asked&&!a.visit&&!a.reserved&&!a.play&&!a.life&&!a.path.length&&a.item.visible!==false&&
-    (a.state==='idle'||a.state==='stand'||a.state==='sniff')&&dist(a.item,owner)>30&&dist(a.item,owner)<170&&roomForClip(a,'gaze');
+  const canLook=(a,owner)=>!a.asked&&!a.visit&&!a.reserved&&!a.play&&!a.life&&!a.guidePaused&&!a.guideRoute&&!a.guideTarget&&!a.dodge&&!a.path.length&&a.item.visible!==false&&
+    (a.state==='idle'||a.state==='stand'||a.state==='sniff')&&dist(a.item,owner)>30&&dist(a.item,owner)<250&&roomForClip(a,'gaze');
   function glance(a,owner){
     rest(a,'gaze',...gazeClip,{x:owner.x,y:owner.y,height:155});
     a.life.quiet=true;a.life.facing=Math.atan2(owner.y-a.item.y,owner.x-a.item.x);a.state='stand';a.gazeAt=a.clock+45;
@@ -332,15 +348,20 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     if(!stood||dist(stood,owner)>10){stood={x:owner.x,y:owner.y,since:now};second=null;return;}
     if(second){
       if(now<second.at)return;
-      if(canLook(second.dog,owner))glance(second.dog,owner);
+      if(!agents.some(a=>a.life?.kind==='gaze')&&canLook(second.dog,owner))glance(second.dog,owner);
       second=null;return;
     }
-    if(now<glanceAt||now-stood.since<1.5||agents.some(a=>a.life?.kind==='gaze'))return;
-    const ready=agents.filter(a=>canLook(a,owner));
-    if(!ready.length)return;
-    const maji=ready.find(a=>a.item.id==='狗-1');
-    const first=maji&&(ready.length<2||chance()<.75)?maji:ready.find(a=>a!==maji);
-    glance(first,owner);glanceAt=now+25+chance()*25;
+    if(now<glanceAt||now-stood.since<1.5)return;
+    let ready=0,maji=null,otherReady=null;
+    for(const a of agents){
+      if(a.life?.kind==='gaze')return;
+      if(!canLook(a,owner))continue;
+      ready++;
+      if(a.item.id==='狗-1')maji=a;else otherReady=a;
+    }
+    if(!ready)return;
+    const first=maji&&(ready<2||chance()<.75)?maji:otherReady;
+    glance(first,owner);glanceAt=now+16+chance()*20;
     const other=agents.find(a=>a!==first);
     if(other&&chance()<.7)second={dog:other,at:now+1.8+chance()*2};
   }
