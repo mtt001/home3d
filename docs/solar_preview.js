@@ -95,8 +95,10 @@ export function installSolar({T,toon,scene,renderer,sun,hemisphere,interiorFill,
     interiorLights.forEach(l=>{l.color.setHex(0xffcfa0);l.intensity=power*58000;});
     const background=new T.Color(0x111d35).lerp(new T.Color(sky.value==='sunny'?0xd5e9fa:0xcad2dc),day).lerp(new T.Color(seasons.profiles[name].sky),day*.23)
       .lerp(new T.Color(0x365897),twilight*.84);
+    const peach=T.MathUtils.smoothstep(elevation,-3,2)*(1-T.MathUtils.smoothstep(elevation,4,10));
+    if(azimuth>180)background.lerp(new T.Color(sky.value==='sunny'?0xf4ad79:0x8799ae),peach*.65);
     const period=elevation<-5?'night':elevation<10?(azimuth<180?'morning':'dusk'):'day';
-    if(toon)toon.setDaylightPeriod(period,background);
+    if(toon)toon.setDaylightPeriod(period,background,azimuth>180?elevation:undefined);
     else scene.background=background;
     const wet=sky.value==='rain';
     weather.setRain(wet);rain.value=wet?'rain':'sunny';
