@@ -637,19 +637,21 @@ function warmPose(o,move,t) {
   const beat=rolls?t/.75:t/repTime, side=Math.floor(beat)%2;
   const phase=beat%1, sign=SIDE[side], rising=Math.sin(phase*Math.PI)**2;
   const drive=dig?travelEase(2*Math.min(phase,1-phase)):rising;
+  // Hips and heel share the held curve, or the leg runs out of reach and
+  // the knee snaps. The arms alone keep the even one.
+  const body=dig?sm(phase/.38)*sm((1-phase)/.38):drive;
   const foot=o.feet[side];
-  o.shift=-sign*(tap?11:dig?8:7.2)*drive;
-  o.lean=sign*.024*drive; o.kneeOut=.073;
-  o.pu-=(dig?4.8:tap?1.05:.82)*drive+(rolls?0:DIMS.rise*fade);
-  o.trunk=(dig ? .065 : tap ? .073 : .022)*drive;
+  o.shift=-sign*(tap?11:dig?8:7.2)*body;
+  o.lean=sign*.024*body; o.kneeOut=.073;
+  o.pu-=(dig?4.8:tap?1.05:.82)*body+(rolls?0:DIMS.rise*fade);
+  o.trunk=(dig ? .065 : tap ? .073 : .022)*body;
   if (tap) o.kneeTap=sign*sm(drive/.78);
   if(dig){
     // The heel reaches forward before weight returns to centre. Hold a
     // quiet contact while the toe remains up and the opposite arm extends.
-    const plant=sm((phase-.16)/.24)*(1-sm((phase-.60)/.24));
-    foot.toe=-.32*plant;
-    foot.f+=27*plant;
-    foot.u=footU(foot.toe)+7*Math.sin(Math.PI*plant);
+    foot.toe=-.32*body;
+    foot.f+=27*body;
+    foot.u=footU(foot.toe)+7*Math.sin(Math.PI*body);
   }else{
     const amplitude=rolls?6:tap?34:cooling?mix(12,5,ease):8+5*sm(t/60);
     foot.u+=amplitude*drive;
