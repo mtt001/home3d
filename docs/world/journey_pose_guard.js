@@ -29,6 +29,9 @@ function createArmPace(T,root){
       face:new T.Quaternion(),aim:new T.Quaternion(),hand:new T.Vector3(),arm:new T.Vector3(),last:new T.Vector3(),wantHand:new T.Vector3(),nowHand:new T.Vector3(),speed:0};
   }).filter(a=>a.upper&&a.elbow&&a.palm);
   let held=false;
+  // What a hand is holding reads here how far the pace limit moved the hand: where the palm was posed
+  // (`posed`, world) and that this is a new one (`paced`).
+  for(const a of sides){a.palm.userData.posed=new T.Matrix4();a.palm.userData.paced=false;}
   // Where a joint is, seen from him.
   function seen(bone,out){
     bone.updateWorldMatrix(true,false);
@@ -80,8 +83,12 @@ function createArmPace(T,root){
     step(seconds){
       root.updateWorldMatrix(true,false);inverse.copy(root.matrixWorld).invert();
       for(const a of sides){
+        // A reach that begins before the body takes part in it (journey_gear.js) is posed here, arm only.
+        const lead=a.palm.userData.lead;
+        if(lead){a.palm.userData.lead=null;lead();}
         a.bones.forEach((n,i)=>a.want[i].copy(n.quaternion));
         seen(a.palm,a.nowHand);facing(a.palm,a.aim);
+        a.palm.userData.posed.copy(a.palm.matrixWorld);a.palm.userData.paced=true;
         if(!held)a.speed=0;
         // No time has passed: the arm stays as it was shown.
         else if(!(seconds>0))a.bones.forEach((n,i)=>n.quaternion.copy(a.shown[i]));

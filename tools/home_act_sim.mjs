@@ -1,9 +1,10 @@
 // The journey player's own order of work at home, headless, for tests of the going out and coming home.
 import {readFileSync} from 'node:fs';
 const ROOT=new URL('../',import.meta.url);
-export async function setup(){
+// `figure` is one of the page's body choices ('real' or 'b'); without it, the plain headless figure.
+export async function setup(figure){
   const imp=p=>import(new URL(p,ROOT));
-  const {load}=await imp('tools/motion_fixture.mjs');
+  const load=figure?async()=>(await imp('tools/figure_fixture.mjs')).loadFigure(figure):(await imp('tools/motion_fixture.mjs')).load;
   const {THREE:T,avatar,bone}=await load();
   const m={};
   for(const n of ['journey','journey_gear','journey_pose_guard','journey_stairs','journey_leave_act','journey_leave','journey_leash_turn','journey_entry','journey_indoor','journey_continuity','journey_hands','journey_gait'])m[n]=await imp('docs/world/'+n+'.js');

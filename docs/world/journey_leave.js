@@ -18,9 +18,10 @@ const OUT=[[WAIT[0],[855,0,500],[888,0,525],[894,0,602],[962,0,602],[1040,0,515]
   [WAIT[1],[888,0,520],[894,0,602],[962,0,604],[1030,0,640]]];
 const IN=[[[1044,0,576],[958,0,611],[915,0,612],[888,0,611],[884,0,535],[855,0,505],WAIT[0]],
   [[1110,0,606],[958,0,606],[915,0,614],[888,0,604],[884,0,540],WAIT[1]]];
-// The short way out has no pause: they wait close by the door, and go as soon as the leaf is out of their way.
-const STAGE=[[868,0,536],[844,0,594]],SOON=[[STAGE[0],[874,0,578],[896,0,601],[962,0,601],[1040,0,515]],
-  [STAGE[1],[896,0,615],[962,0,615],[1038,0,650]]];
+// The short way out has no pause: they wait north of the door, clear of the 鞋櫃 and far enough from where he
+// stands not to be moved aside (journey_indoor.roundOwner), and go as soon as the leaf is out of their way.
+const STAGE=[[859,0,507],[913,0,502]],SOON=[[STAGE[0],[879,0,546],[909,0,607],[962,0,601],[1040,0,515]],
+  [STAGE[1],[880,0,545],[889,0,602],[962,0,615],[1038,0,650]]];
 // Between their places and their spots, clear of the corner he walks round.
 const AFTER=[[760,0,430],[800,0,400]],BACK=[[850,0,430],[876,0,408]];
 // How long the second dog holds back for the first (s), and how fast each trots through (cm/s).
@@ -28,7 +29,7 @@ const BEHIND=.4,TROT=210;
 // When each sets out in the short way, after he takes the handle (s), and its pace: the player shows a dog at home
 // no faster than 300 cm/s.
 const PAUSE=.18,STEP_OUT=.9;     // the short way: he lets them past, then steps out a little quicker
-const SHORT_GO=[.45,.68],TROT_SHORT=300;
+const SHORT_GO=[.34,.45],TROT_SHORT=300;
 const long=points=>points.slice(1).reduce((n,p,i)=>n+Math.hypot(p[0]-points[i][0],p[2]-points[i][2]),0);
 // 0..1 over `seconds` from `from`, picking up and slowing down in a fifth of the time each.
 const run=(time,from,seconds)=>{
@@ -60,10 +61,11 @@ function gearTurn(add,back=false){
   seg.gearView=true;
   seg.face=back?[928,550]:[928,425];
 }
-function gearAct(add,name,seconds){
+// `wait` (s) is time added at the start: hurrying, he has turned to the hook before his hand is up there.
+function gearAct(add,name,seconds,wait=0){
   const at=name.startsWith('pack')?GEAR_SPOT:CAP_SPOT;
-  const seg=add('indoor-walk',[at,at],seconds,name==='packOn'?'背上背包':name==='capOn'?'戴上帽子':name==='capOff'?'脫下帽子':'放下背包');
-  seg.gear=name;seg.face=name.startsWith('pack')?[928,425]:[928,550];
+  const seg=add('indoor-walk',[at,at],seconds+wait,name==='packOn'?'背上背包':name==='capOn'?'戴上帽子':name==='capOff'?'脫下帽子':'放下背包');
+  seg.gear=name;if(wait)seg.wait=wait;seg.face=name.startsWith('pack')?[928,425]:[928,550];
 }
 function betweenHooks(add,back=false){
   const seg=add('indoor-walk',back?[CAP_SPOT,GEAR_SPOT]:[GEAR_SPOT,CAP_SPOT],.73,'走到另一個壁鉤');
@@ -75,7 +77,7 @@ export function leaveOut(add,{brief,gear=false,inside,door,outside,clearEntry}){
     act(add,'call',LIVING,brief?.25:.9,'叫瑪吉、莎拉過來',[860,480]);
     add('indoor-walk',[LIVING,[790,0,480],GEAR_SPOT]);
     gearTurn(add);
-    gearAct(add,'packOn',brief?1.69:1.89);
+    gearAct(add,'packOn',brief?1.69:1.89,brief?.3:0);
     betweenHooks(add);
     gearAct(add,'capOn',brief?1.65:1.85);
     add('indoor-walk',[CAP_SPOT,RAIL_SPOT]);
