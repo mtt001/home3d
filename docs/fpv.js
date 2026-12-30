@@ -14,7 +14,7 @@ import {refused,taipeiHour,whyNot,houseStation} from './life_house.js';
 import {houseLife} from './life_house_fx.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,createCloseShots,closeAllowed,createReturn,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
-import {createGlide,petHeadroom} from './camera_glide.js';
+import {createGlide,createHeadKeeper,petHeadroom} from './camera_glide.js';
 import {createFamilyView} from './camera_family.js';
 import {createChoiceView,createLeapGuard,cameraChoice} from './camera_choice.js';
 import {createCameraHint,whereText} from './camera_hint.js';
@@ -469,6 +469,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   const chest=new THREE.Vector3(), toyEye=new THREE.Vector3();
   const followDoors=M.openings.filter(o=>o.type==='door'),followFace=new THREE.Vector3();
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
+  const headKeeper=createHeadKeeper(), tiltAim=new THREE.Vector3(), crown=new THREE.Vector3();
   // Life mode has its own camera operator (life_camera.js); these are reused every frame.
   // It is fetched after the first picture; until then, or if that fails, the other cameras film.
   let lifeCam=null, operator=null, askedLifeCam=false, filmReach=null;
@@ -1812,7 +1813,16 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       if(family.on&&!lensState.cut&&!steering&&!hold)familySubjects?.limit(lensEye,lensAim,camera,shownAim,dt);
       sinceLeap=camera.position.distanceToSquared(lensEye)>3600?0:sinceLeap+dt;
       camera.position.copy(lensEye);
-      camera.lookAt(lensAim);
+      // He is on his feet and an automatic camera is on him: the top of his head stays in the picture.
+      // Only what is drawn is tilted; the cameras go on from their own aim.
+      tiltAim.copy(lensAim);
+      // For any other view (his own hand on it too) the tilt eases away, without a jerk.
+      const onHim=!steering&&!hold&&!chosen&&!shot&&smartCamera&&!opens&&!petView&&!fetchFrame&&!filmingFetch&&!showingToys&&
+        !exState.active&&!seated&&(filming||walking||!!route.length||!life.pose);
+      if(!onHim||!familySubjects?.crown(crown))crown.copy(lensEye);
+      headKeeper.keep(Math.min(.1,Math.max(0,dt)),lensEye,tiltAim,crown,Math.tan(camera.fov*Math.PI/360)/camera.zoom,
+        camera.aspect,sinceLeap===0);
+      camera.lookAt(tiltAim);
       shownAim.copy(lensAim);
       if(shot)dogAim.set(shot.dog.x-cx,26+(shot.dog.elevation||0),shot.dog.y-cy);
       const veiled=smartCamera&&!exState.active&&(filming||shot||family.on||chosen||!seated&&(!life.pose||lifeLook>.5));
@@ -1844,7 +1854,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
             Math.tan(camera.fov*Math.PI/360)/camera.zoom,camera.aspect,filming,workSet)]:lensGuard,
         film:filming?{still:!walking&&!route.length&&!steering&&!hold, yaw:filmAt.yaw, head:filmAt.head, broad:lensGuard.veil.broad}:undefined,
         working:!!life.pose,
-        linger:filming?.6:0, using:workSet,
+        linger:filming?.6:!life.pose&&!seated?.4:0, using:workSet,
+        body:smartCamera&&!seated&&!exState.active&&(walking||!life.pose),
         dogs:smartCamera&&!exState.active?seenDogs:undefined, whole:lensGuard.whole,
         seated, targets, refresh:crossing,dt:smartCamera?dt:undefined, seatOffset:events.seatOffset(), seatId:resting?life.sitting.itemId:events.seatItemId()
       });
@@ -1852,7 +1863,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       resetFetchCamera(); // First person owns the lens. A later fetch starts a new take.
       glide.reset();operator?.reset();family.reset();
       if(hung){hung=false;syncOccluders(true);}
-      choiceView.reset();hint.hide();leaps.reset();thirdShown=false;
+      choiceView.reset();hint.hide();leaps.reset();headKeeper.reset();thirdShown=false;
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
       const pose=selectedDog || (events.dogViewEnabled() && dogs[0]);
       const view=dogCamera(pose,cx,cy);

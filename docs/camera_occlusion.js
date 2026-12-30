@@ -15,6 +15,10 @@ export function createPetClip(clip){
 // Muzzle, back, rump and legs: cm along her heading and above the floor.
 const DOG=[[24,36],[0,30],[-18,24],[10,9]];
 const CLEAR=.04;   // filming: what a wall or a large panel keeps
+// Standing or walking, the middle rays miss a door's edge or a post that hides one side of him
+// (owner 12/30): these go to both sides of him too. cm across the line of sight, and above the floor.
+const ACROSS=[-18,-9,9,18], HEIGHTS=[145,111,70];
+const HAZE=3;
 export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
   const ray=new T.Raycaster(), target=new T.Vector3(), near=new T.Vector3(), hits=[];
   ray.camera=camera;
@@ -39,7 +43,7 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
     ray.intersectObjects(meshes,false,hits);
     for (const {object,distance} of hits) if (visible(object)) visit(object,distance);
   }
-  function update(meshes,feet,{seated,seatOffset=0,seatId,targets=[],dt,demonstrating=false,lens,working=false,dogs,whole,refresh=false,linger=0,using,film}={}) {
+  function update(meshes,feet,{seated,seatOffset=0,seatId,targets=[],dt,demonstrating=false,lens,working=false,dogs,whole,refresh=false,linger=0,using,film,body=false}={}) {
     const instant=dt===undefined;
     cooldown-=dt||0;
     // The shot has ended: the lens moves, he walks off, or the viewer takes over.
@@ -75,6 +79,13 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
           mark(object,distance);
         });
       }
+      if (body && feet) {
+        const ax=feet.x-camera.position.x, az=feet.z-camera.position.z, flat=Math.hypot(ax,az)||1;
+        for (const height of HEIGHTS) for (const side of ACROSS) {
+          target.set(feet.x-az/flat*side,feet.y+height,feet.z+ax/flat*side);
+          trace(meshes,camera.position,target,mark);
+        }
+      }
       for (const end of targets) trace(meshes,camera.position,end,mark);
       // Several points of each dog: one ray slips between the slats of a chair
       // that hides most of her. The whole piece goes, except what he works at.
@@ -109,6 +120,11 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
       if (lens) for (const mesh of lens()) if (visible(mesh)&&!usedSurface(mesh,using))
         blocked.set(mesh,film&&(mesh.userData.h!==undefined||film.broad?.has(mesh))?CLEAR:.08);
     }
+    // Three or more see-through walls lie over one another as a haze (owner 12/30): they are all but
+    // taken away instead. The lens does not move for it.
+    let walls=0;
+    for (const mesh of blocked.keys()) if (mesh.userData.h!==undefined) walls++;
+    if (walls>=HAZE) for (const [mesh,limit] of blocked) if (mesh.userData.h!==undefined&&limit>CLEAR) blocked.set(mesh,CLEAR);
     for (const [mesh,entry] of faded) if (mesh.material!==entry.temp||usedSurface(mesh,using)) release(mesh,entry);
     for (const [mesh,limit] of blocked) {
       if (faded.has(mesh)) continue;
