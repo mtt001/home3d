@@ -6,7 +6,6 @@ import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {makeDogBrain} from './dog_brain.js';
 import {sofaSeats,beginVisit,visitPose} from './dog_sofa.js';
-import {bedPlace} from './life_night.js';
 
 const model=()=>JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
 const IDS=['狗-1','狗-2'],DT=1/30;
@@ -161,12 +160,17 @@ test('no leg grows past 1.08 of its length in a leap',{skip},async()=>{
   }
 });
 
-test('the night leap to the first bed place passes beside the armchair, not through it',()=>{
-  const m=model(),bed=m.furniture.find(f=>f.id==='客廳-2'),chair=m.furniture.find(f=>f.id==='客廳-1');
-  const {seat,takeoff}=bedPlace(bed,0),c=Math.cos(chair.angle),s=Math.sin(chair.angle);
-  for(let t=0;t<=1;t+=.02){
-    const dx=takeoff.x+(seat.x-takeoff.x)*t-chair.x,dy=takeoff.y+(seat.y-takeoff.y)*t-chair.y;
-    // The dog's middle stays outside the chair.
-    assert.ok(Math.hypot(Math.max(0,Math.abs(dx*c+dy*s)-chair.w/2),Math.max(0,Math.abs(dy*c-dx*s)-chair.d/2))>=6,`at ${t.toFixed(2)} of the leap`);
-  }
+// Called down at 22:00 with the other one asleep up there, then sent back up.
+test('at night each dog can be asked back onto the sofa beside the other',()=>{
+  for(const id of IDS)for(const at of [{x:820,y:300},{x:640,y:330}])for(const seed of [1,2])seeded(seed,()=>{
+    const m=model(),b=makeDogBrain(m,m.furniture,{seed}),dt=1/30;let job=null,took=null;
+    for(let i=0;i<40/dt;i++){
+      b.setLivingRoom({hour:22,tuckIn:true,life:true,dogLife:true,dogPair:true,needs:b.needs,tv:false,awake:false,ownerActivity:null,owner:null});
+      if(i===60)b.playMove(id,at,110);
+      if(i===Math.round(13/dt)){b.playEnd();job=b.requestSofa(id);}
+      b.update(dt);
+      if(job&&took===null&&job.state!=='running')took=job.state==='done'?i*dt-13:Infinity;
+    }
+    assert.ok(took!==null&&took<=15,`${id} seed ${seed} from ${at.x}: ${job?.state} ${took}`);
+  });
 });
