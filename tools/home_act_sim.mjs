@@ -13,14 +13,15 @@ export async function setup(figure){
   const items=['狗-1','狗-2'].map(id=>model.furniture.find(x=>x.id===id));
   return {T,avatar,bone,m,createProps,L,makeDogRig,items};
 }
-export function run(C,{fps=60,brief=false,span,onFrame}){
+// `drag:[from,to]` in place of `span`: the slider is dragged to `from`, as journey_player.js takes it, and it plays on.
+export function run(C,{fps=60,brief=false,span,drag,onFrame}){
   const {T,avatar,m,createProps,L,makeDogRig,items}=C;
   const scene=new T.Scene(),party=new T.Group();scene.add(party);createProps(T,scene,0,0);
   const gear=m.journey_gear.createJourneyGear({T,party,avatar}),acts=m.journey_leave_act.createLeaveActs({T,scene,party,cx:0,cy:0});
   const j=m.journey.createJourney({route:{p:[[0,0],[1,0],[0,0]],total:2},toScene:(x,y,z)=>[x,y,z],ground:()=>0,leave:{gear:true,brief}});
   const S=j.segments,out=S.find(s=>s.leaveEnd),back=S.find(s=>s.leaveBack);
   const spans={out:[0,out.start+out.duration],back:[back.start,j.total]};
-  const [a,b]=spans[span];
+  const [a,b]=drag??spans[span];
   const guard=m.journey_pose_guard.createJourneyPoseGuard(T,avatar.root);
   const H=m.journey_stairs.createHeadingSmoother,bodyTurn=H({rate:14}),ownerTurn=H({rate:14}),dogTurns=[H({rate:9}),H({rate:9})];
   const gaitFeeds=[m.journey_gait.createGaitFeed(),m.journey_gait.createGaitFeed()];
@@ -86,14 +87,22 @@ export function run(C,{fps=60,brief=false,span,onFrame}){
     let gearPlay=null;
     ownerYaw=ownerTurn.step(ownerYaw,dt,!f||leadTurn.turning,14,5);
     gearOwner.yaw=ownerYaw;
-    gearPlay=gear.pose(S,s,gearOwner,false);
+    const seek=Boolean(drag)&&!f;
+    gearPlay=gear.pose(S,s,gearOwner,seek);
     const actPlay=gearPlay?null:acts.pose(S,s,gearOwner);
     const usePlay=gearPlay??actPlay??play;
-    avatar.update({x:px,z:pz,yaw:ownerYaw,play:usePlay,holdLeash:entryDogs.map(d=>d.leash),stairBackwards:false,stairAt:null,
-      stepFacing:!!leadTurn.turning,turnIn:!!seg.act,snapFacing:!!leadTurn.turning&&!f,walking:!!s.moving,walkDistance:s.walkDistance,playback:1,visible:true,dt,
-      dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx:0,cy:0,greet:false,time:s.time,snap:false});
+    const body={x:px,z:pz,yaw:ownerYaw,play:usePlay,holdLeash:entryDogs.map(d=>d.leash),stairBackwards:false,stairAt:null,
+      stepFacing:!!leadTurn.turning,turnIn:!!seg.act,snapFacing:!!leadTurn.turning&&!f,walking:!!s.moving,walkDistance:s.walkDistance,playback:1,visible:true,dt:seek?0:dt,
+      dogs:!s.moving?dogPositions.map(([a,,c])=>({x:a,y:c})):[],cx:0,cy:0,greet:false,time:s.time,snap:seek&&guard.snap};
+    avatar.update(body);
+    if(seek&&(gearPlay||S[s.segment-1]?.gear))for(let i=0;i<3;i++){
+      avatar.root.position.y=y;avatar.root.updateMatrixWorld(true);
+      if(gearPlay){gearPlay=gear.pose(S,s,gearOwner,true);body.play=gearPlay;}
+      avatar.update(body);
+    }
     avatar.root.position.y=y;
-    if(gearPlay||seg.gear){avatar.root.updateMatrixWorld(true);gearPlay=gear.pose(S,s,gearOwner,false);}
+    if(gearPlay||seg.gear){avatar.root.updateMatrixWorld(true);gearPlay=gear.pose(S,s,gearOwner,seek);}
+    if(seek)guard.reset();
     guard.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null,true,dt);
     const hold=clipW*clipW*clipW;
     if(hold>0&&play?.reaches){for(const r of play.reaches){r.contact=clipContact;r.weight=hold;}avatar.pinHands(play.reaches);}

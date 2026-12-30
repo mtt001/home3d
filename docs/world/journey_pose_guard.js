@@ -28,7 +28,9 @@ function createArmPace(T,root){
       shown:bones.map(()=>new T.Quaternion()),want:bones.map(()=>new T.Quaternion()),
       face:new T.Quaternion(),aim:new T.Quaternion(),hand:new T.Vector3(),arm:new T.Vector3(),last:new T.Vector3(),wantHand:new T.Vector3(),nowHand:new T.Vector3(),speed:0};
   }).filter(a=>a.upper&&a.elbow&&a.palm);
-  let held=false;
+  // After a start from nowhere (the slider) the first two poses are taken as they are: the first is fitted
+  // without an earlier hand, the second is the one that playing goes on from.
+  let held=false,fresh=0;
   // What a hand is holding reads here how far the pace limit moved the hand: where the palm was posed
   // (`posed`, world), that this is a new one (`paced`) and the time since the last (`seconds`, none: Infinity).
   for(const a of sides){a.palm.userData.posed=new T.Matrix4();a.palm.userData.paced=false;}
@@ -79,8 +81,11 @@ function createArmPace(T,root){
     a.palm.quaternion.copy(a.elbow.getWorldQuaternion(parent).invert()).multiply(turn);
   }
   return {
-    reset(){held=false;},
+    reset(){held=false;fresh=0;},
+    restart(){held=false;fresh=1;},
     step(seconds){
+      const free=!held||fresh>0;
+      if(held)fresh=0;
       root.updateWorldMatrix(true,false);inverse.copy(root.matrixWorld).invert();
       for(const a of sides){
         // A reach that begins before the body takes part in it (journey_gear.js) is posed here, arm only.
@@ -89,8 +94,9 @@ function createArmPace(T,root){
         a.bones.forEach((n,i)=>a.want[i].copy(n.quaternion));
         seen(a.palm,a.nowHand);facing(a.palm,a.aim);
         a.palm.userData.posed.copy(a.palm.matrixWorld);a.palm.userData.paced=true;
-        a.palm.userData.seconds=held?seconds:Infinity;
-        if(!held)a.speed=0;
+        a.palm.userData.seconds=free?Infinity:seconds;
+        // Already under way at the second of those, it may go on at full pace.
+        if(free)a.speed=held?ARM_SPEED:0;
         // No time has passed: the arm stays as it was shown.
         else if(!(seconds>0))a.bones.forEach((n,i)=>n.quaternion.copy(a.shown[i]));
         else{
@@ -136,7 +142,8 @@ export function createJourneyPoseGuard(T,root){
   const previous=states(),target=states(),arms=nodes.filter(n=>/^(shoulder|upperarm|lowerarm|palm)[lr]$/i.test(n.name));
   const before=arms.map(()=>new T.Quaternion()),after=arms.map(()=>new T.Quaternion());
   // How many 60 fps frames of the story one drawn frame covers: at 30 fps or at 5x he moves further.
-  let valid=false,pending=false,pace=1;
+  // `again`: the pose after a reset is to be taken as it is, if the hands are paced (calm) here.
+  let valid=false,pending=false,pace=1,again=false,paced=false;
   function save(){
     nodes.forEach((n,i)=>{const a=previous[i];a.p.copy(n.position);a.q.copy(n.quaternion);a.s.copy(n.scale);});
     measure(true);
@@ -177,15 +184,16 @@ export function createJourneyPoseGuard(T,root){
   }
   const armPace=createArmPace(T,root);
   return {
-    calm:seconds=>armPace.step(seconds),
+    calm:seconds=>{paced=true;armPace.step(seconds);},
     snap:snapGaze,
     get pending(){return pending;},
-    reset(){valid=false;pending=false;armPace.reset();},
+    reset(){valid=false;pending=false;again=true;paced=false;armPace.restart();},
     observe(){save();valid=true;pending=false;},
     // Only the gear steps at home (`home`) are limited. On the route the journey owns where he is:
     // holding him back there would leave him behind the dogs and the camera.
     step(time,continuous=true,correct=null,home=true,seconds=1/60){
       pace=Math.max(1,seconds*60);
+      if(valid&&again){valid=!paced;again=false;}
       if(!home){armPace.reset();if(correct)correct();save();valid=true;pending=false;return;}
       if(!valid||!continuous){
         // A scrub starts at the requested pose with its hand already fitted.
