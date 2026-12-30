@@ -143,7 +143,8 @@ export function grasp(pose, side, goal) {
   if (pose.setDown != null) {
     t = Math.min(t, 1.55 - 0.93 * Math.min(1, pose.setDown / setDownTime));
   }
-  const reach = smooth(t / 0.62),
+  // Raise the supporting hand during the last part of sitting. Finish at the same tray contact.
+  const reach = pose.id === "eat" && !side ? smooth((t + .45) / 1.07) : smooth(t / 0.62),
     hold = smooth((t - 0.62) / 0.21),
     lift = smooth((t - 0.83) / 0.72);
   const aim = start.map((v, i) => v + (goal[i] - v) * lift);

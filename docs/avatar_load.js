@@ -185,3 +185,173 @@ export function seatBridge(T,bones,solve){
   }
   return {remember,apply};
 }
+
+// A swivel about the shoulder-to-grip line leaves the wrist position
+// unchanged. Undo its rotation at the palm, keeping every fingertip on
+// the prop. Restore the authored pose before the next animation sample.
+export function armRoom(T,bones,root){
+  const trunk=bones.torso;
+  if(!trunk)return;
+  const V=()=>new T.Vector3(),Q=()=>new T.Quaternion();
+  const limbs=['l','r'].map((side,i)=>({
+    arm:bones['upperarm'+side],fore:bones['lowerarm'+side],palm:bones['palm'+side],
+    sign:i?-1:1,upper:Q(),hand:Q(),last:V(),live:false,changed:false
+  }));
+  if(limbs.some(l=>!l.arm||!l.fore||!l.palm))return;
+  const inv=new T.Matrix4(),shoulder=V(),elbow=V(),wrist=V(),axis=V(),along=V(),across=V(),centre=V();
+  const trial=V(),world=V(),grip=Q(),turn=Q(),parent=Q(),q=Q(),finger=V(),side=V(),back=V();
+  // Small contact folds on the shirt cage, in bind space. Restore the
+  // original coordinates even when the next action changes his outfit.
+  const clamp=x=>Math.max(0,Math.min(1,x));
+  const top=root.getObjectByName('outfit-baked');
+  const first=top?.userData.parts.find(p=>p.name==='outfit-smooth-shirt-torso')?.vertexStart;
+  const p=top?.geometry.attributes.position;
+  const folds=[];
+  if(p&&first!=null)for(let j=0;j<25;j++)for(let r=1;r<14;r++){
+    const i=first+j*21+r,x=p.getX(i),z=p.getZ(i);
+    if(x<-.15||z>.10)folds.push({i,x,z,r});
+  }
+  let pressed=false;
+  function releaseCloth(){
+    if(pressed){
+      for(const f of folds)p.setXYZ(f.i,f.x,p.getY(f.i),f.z);
+      p.needsUpdate=true;pressed=false;
+    }
+  }
+  function restore(){
+    releaseCloth();
+    for(const l of limbs)if(l.changed){
+      l.arm.quaternion.copy(l.upper);l.palm.quaternion.copy(l.hand);
+      l.changed=false;
+    }
+  }
+  function apply(life,dt){
+    const id=life?.id;
+    if(!id||!life.weight||!(/^(towel|read|coffee|sleep|wake|vacuum|fridge|balcony|drink|phone|music|feed|water|eat|brush)$/.test(id))){
+      for(const l of limbs)l.live=false;
+      return;
+    }
+    const pour=id==='water'||id==='balcony',milk=id==='fridge',wash=id==='brush';
+    const sip=id==='coffee'||id==='drink',time=life.t??0;
+    const right=id==='phone'||wash||id==='drink';
+    if(pour||milk||sip||right||id==='eat'||id==='music'||id==='read'){
+      for(const f of folds){
+        const {i,r}=f,x=f.x=p.getX(i),z=f.z=p.getZ(i);
+        const high=Math.max(0,1-Math.abs(r-11)/6);
+        const low=Math.max(0,1-Math.abs(r-4)/6);
+        const left=clamp((x-.08)*7),front=clamp((z-.10)*7);
+        const side=clamp((-x-.10)*8);
+        let dx=0,dz=0;
+        if(pour){
+          dz=-.024*low*Math.max(0,1-Math.abs(x)*3)*clamp((z-.1)*6);
+          dx=.032*high*side;
+        }else if(milk)dx=.11*Math.max(low,high)*side;
+        else if(id==='coffee')dx=-.035*high*clamp((x-.1)*8);
+        else if(right){
+          dx=(wash?.085:.14)*high*clamp((-x-.15)*6);
+          if(id==='phone'&&x>0)dx-=.05*low;
+        }else{
+          dz=-(id==='music'?.089:.077)*low*left*front;
+          if(id==='read')dz-=.032*high*front*clamp(-x*6);
+        }
+        p.setXYZ(i,x+dx*life.weight,p.getY(i),z+dz*life.weight);
+      }
+      pressed=true;p.needsUpdate=true;
+    }
+    // The two-handed book turn is already constrained during seat changes.
+    if(id==='read'){
+      for(const l of limbs)l.live=false;
+      return;
+    }
+    trunk.updateWorldMatrix(true,false);
+    inv.copy(trunk.matrixWorld).invert();
+    const scale=trunk.matrixWorld.getMaxScaleOnAxis();
+    for(const l of limbs){
+      const {arm,fore,palm,sign}=l;
+
+      const listening=id==='phone'&&sign<0;
+      const nearEar=listening?Math.max(0,Math.min(1,(time-3.2)*1.5,(27.25-time)*1.5)):0;
+
+      arm.getWorldPosition(shoulder).applyMatrix4(inv).multiplyScalar(scale);
+      fore.getWorldPosition(elbow).applyMatrix4(inv).multiplyScalar(scale);
+      palm.getWorldPosition(wrist).applyMatrix4(inv).multiplyScalar(scale);
+      palm.getWorldQuaternion(grip);
+      finger.set(0,1,0).applyQuaternion(grip).transformDirection(inv);
+      side.set(1,0,0).applyQuaternion(grip).transformDirection(inv);
+      back.crossVectors(side,finger);
+      axis.subVectors(wrist,shoulder).normalize();
+      along.subVectors(elbow,shoulder);
+      centre.copy(shoulder).addScaledVector(axis,along.dot(axis));
+      along.subVectors(elbow,centre);
+      across.crossVectors(axis,along);
+      const active=l.live===id&&dt<.12;
+      const can=pour&&sign>0;
+
+      // The approach and release at the fridge turn the wrist farther
+      // sideways than the pull. Reserve some swivel for those phases.
+      const t=time%14;
+      const release=Math.max(0,Math.min(1,Math.max((.8-t)*2,(t-12)*2),(13.1-t)*4));
+      // Ratios of sideways and normal components to the forearm's
+      // longitudinal component are tangents of the two wrist angles.
+      const lateral=milk?(sign>0?.51:.52-.04*release):id==='drink'?.52:pour?1.48:wash?1.09:id==='coffee'?1.04:0;
+      const flex=wash?1.21:pour?4.7:2.65;
+      let best=Infinity,angle=0;
+      function consider(a){
+        trial.copy(centre).addScaledVector(along,Math.cos(a)).addScaledVector(across,Math.sin(a));
+        // Distance of the forearm centreline from the ellipse of the shirt.
+        const dx=wrist.x-trial.x,dz=wrist.z-trial.z,dy=wrist.y-trial.y;
+        let depth=0;
+        for(let k=0;k<=5;k++){
+          const u=k*.18,y=trial.y+dy*u;
+          if(y>25||y< -31)continue;
+          const x=(trial.x+dx*u)*.76,z=trial.z+dz*u-1;
+          depth=Math.max(depth,18.5-1.3*u+(id==='brush'?1:0)-Math.sqrt(x*x+z*z)-Math.max(0,y-19)*.55);
+        }
+        const wing=Math.max(0,trial.x*sign-(30-10.3*nearEar));
+        const inside=Math.max(0,(id==="fridge"&&sign<0?21:15)-trial.x*sign);
+
+        // Alignment is the forearm projection on the fingertip axis.
+        const minimum=milk?(sign<0?21.7:21.35):can?13:sip?15.5:0;
+        const line=finger.x*dx+finger.y*dy+finger.z*dz;
+        const bend=minimum?Math.max(0,minimum-line):0;
+        const acrossPalm=Math.abs(side.x*dx+side.y*dy+side.z*dz);
+        const flexion=back.x*dx+back.y*dy+back.z*dz;
+        const strain=lateral?Math.max(0,acrossPalm-lateral*line,flexion-flex*line,-flexion-2.65*line):0;
+        const high=listening?Math.max(0,trial.y-shoulder.y+20.5*nearEar):0;
+        const distance=active?trial.distanceTo(l.last):0;
+        const over=Math.max(0,distance-(milk?(sign<0?58:70):105)*dt);
+        const loss=strain*strain*1200+depth*depth*30+wing*wing*(id==='fridge'?800:10+nearEar*5000)+inside*inside*(milk?20:.6)+bend*bend*(milk?2000:1800)+high*high*300+
+          trial.distanceToSquared(elbow)*.015+distance*distance*.16+over*over*1800;
+        if(loss<best){best=loss;angle=a;}
+      }
+      consider(0);
+      if(best>.001){
+        // Bracket on the swivel circle, then bisect only the best arc.
+        for(let k=1;k<=24;k++){consider(k*Math.PI/24);consider(-k*Math.PI/24);}
+        for(let step=Math.PI/48;step>.001;step*=.5){
+          const a=angle;consider(a-step);consider(a+step);
+        }
+      }
+      const blend=clamp(life.weight);
+      angle*=id==='coffee'?blend*blend*(3-2*blend):Math.min(1,2*blend);
+      if(pour&&sign<0){
+        // The handle first moves into his grip. Follow that original
+        // reach, then roll the elbow as the can leaves the shelf.
+        angle*=Math.max(0,Math.min(1,(t-.8)*1.5,(13.8-t)*1.5));
+      }
+      l.last.copy(centre).addScaledVector(along,Math.cos(angle)).addScaledVector(across,Math.sin(angle));
+      l.live=id;
+      if(!angle)continue;
+      l.upper.copy(arm.quaternion);l.hand.copy(palm.quaternion);l.changed=true;
+      world.copy(axis).transformDirection(trunk.matrixWorld);
+      arm.parent.getWorldQuaternion(parent);
+      turn.setFromAxisAngle(world,angle);
+      arm.quaternion.premultiply(q.copy(parent).invert().multiply(turn).multiply(parent));
+      palm.parent.getWorldQuaternion(parent);
+      // In bed the hand is free and rolls with the forearm.
+      if(id!=='wake'&&id!=='sleep')palm.quaternion.copy(parent.invert().multiply(grip));
+      arm.updateMatrixWorld(true);
+    }
+  }
+  return {apply,restore,releaseCloth};
+}

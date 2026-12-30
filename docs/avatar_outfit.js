@@ -2111,7 +2111,7 @@ export function attachAvatarOutfit({ THREE, normalized, bones, home = false, cmP
             outgoingLight += bodyDetail*(1.-smoothstep(.64,.90,vRough))*sheen*(0.026+0.08*rim)*sqrt(max(outgoingLight,vec3(0.0)));
           } else if (vBody.w > 0.5) {
             outgoingLight += bodyDetail*0.095*rim*rim*diffuseColor.rgb;
-          } else if (abs(vRough-0.9)<0.005 && diffuseColor.r>diffuseColor.g) {
+          } else if ((abs(vRough-0.9)<0.005 || abs(vRough-.86)<.001) && diffuseColor.r>diffuseColor.g) {
             // Warm diffuse fill on shadowed skin and thin edges.
             vec3 wrap = diffuseColor.rgb*vec3(.42,.33,.28);
             outgoingLight += bodyDetail*(.34*max(wrap-outgoingLight,vec3(0.0))

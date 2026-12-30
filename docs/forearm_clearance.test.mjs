@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {loadFigure} from '../tools/figure_fixture.mjs';
+import {makePose} from './avatar_exercise.js';
+import {extra} from '../tools/rhsite_activities.mjs';
+
+const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
+// Run through the movement, including the frames either side of contact.
+// Set ARM_SWEEP=1 for all the scheduled station windows at 60 Hz.
+const windows={coffee:7.6,fridge:9,water:9,sleep:5,drink:13,phone:10,eat:2,wake:3,music:2,tidy:2};
+for(const figure of ['real','B'])test(figure+' forearms clear the shirt without elbow jumps',{skip},async()=>{
+  const real=figure==='real',fps=60;
+  const {avatar:a,THREE:T,bone}=await loadFigure(figure);
+  const root=a.root,m=root.getObjectByName('outfit-baked');
+  assert.equal(m.userData.figure==='real',real);
+  const part=n=>m.userData.parts.find(p=>p.name==='outfit-'+n);
+  const shirt=part('smooth-shirt-torso').vertexStart;
+  const arms=['l','r'].map(s=>part('continuous-sleeve-'+s).vertexStart);
+  const V=()=>new T.Vector3(),v=V(),torso=bone('torso'),frame=new T.Matrix4();
+  const sample=i=>m.getVertexPosition(i,v).applyMatrix4(frame);
+  const update=(arg,time,dt)=>{a.update({x:0,z:0,yaw:0,visible:true,dt,time,...arg});root.updateMatrixWorld(true)};
+  const reset=(pre={})=>{
+    a.hide();a.setGear({cap:false,pack:false,shoes:true});a.setOutfit('day');
+    for(let i=0;i<fps*2;i++)update(pre,(i+1)/fps,1/fps);
+  };
+  const fore=root.getObjectByName('real-forearms');
+  const inv=new T.Matrix4(),toFore=new T.Matrix4(),forePos=fore?.geometry.attributes.position;
+  // Cut a horizontal polygon through the 24 torso meridians at each skinned
+  // forearm vertex. Only measure an enclosed point, to its nearest edge.
+  const columns=Array.from({length:24},()=>Array.from({length:12},V));
+  function intrusion(){
+    let worst=0,minX=Infinity,maxX=-Infinity;
+    for(let j=0;j<24;j++)for(let k=0;k<12;k++){
+      const p=columns[j][k].copy(sample(shirt+j*21+k+2));
+      minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);
+    }
+    const point=V();
+    for(let k=0;k<(real&&fore.visible?forePos.count:216);k++){
+      if(real&&fore.visible)fore.getVertexPosition(k,point).applyMatrix4(toFore);
+      else point.copy(sample(arms[Math.floor(k/108)]+20*18+k%108));
+      const {x,y,z}=point;
+      if(x<minX||x>maxX)continue;
+      let n=0,depth=Infinity,x0,z0;
+      for(let j=0;j<=24;j++){
+        const col=columns[j%24];
+        for(let r=1;r<12;r++){
+          const a=col[r-1],b=col[r];
+          if((a.y>y)===(b.y>y))continue;
+          const f=(y-a.y)/(b.y-a.y),u=a.x+f*(b.x-a.x),w=a.z+f*(b.z-a.z);
+          if(j&&x0!==undefined){
+            if((x0>x)!==(u>x)&&z<z0+(w-z0)*(x-x0)/(u-x0))n++;
+            const dx=u-x0,dz=w-z0;
+            const t=Math.min(1,Math.max(0,((x-x0)*dx+(z-z0)*dz)/(dx*dx+dz*dz||1)));
+            depth=Math.min(depth,(x-x0-dx*t)**2+(z-z0-dz*t)**2);
+          }
+          x0=u;z0=w;break;
+        }
+        if(y<col[0].y||y>col[11].y){depth=0;break}
+      }
+      if(n%2&&Number.isFinite(depth)&&Math.sqrt(depth)*scale>worst){worst=Math.sqrt(depth)*scale}
+    }
+    return worst;
+  }
+  const scale=new T.Vector3().setFromMatrixScale(torso.matrixWorld).y;
+
+  for(const [name,seconds,args,pre,setup] of extra({T,pose:makePose()})){
+    if(!name.startsWith('auto/'))break;
+    const id=name.slice(5);
+    if(!process.env.ARM_SWEEP&&!windows[id])continue;
+    reset(pre);setup?.(a);
+    let depth=0,peak=0,prev,jump=0,at=0,bend=0;
+    const end=process.env.ARM_SWEEP?seconds:windows[id];
+    for(let i=0;i<=end*fps;i++){
+      const t=i/fps;update(args(t,a),t,1/fps);
+      inv.copy(torso.matrixWorld).invert();frame.multiplyMatrices(inv,m.matrixWorld);
+      if(real)toFore.multiplyMatrices(inv,fore.matrixWorld);
+      const elbows=['lowerarml','lowerarmr'].map(k=>bone(k).getWorldPosition(V()));
+      if(i)for(const k of [0,1]){
+        const d=elbows[k].distanceTo(prev[k]);
+        if(d>jump){jump=d;at=t}
+      }
+      prev=elbows;
+      if(id==='coffee'||id==='drink'){
+        for(const k of [0,1]){
+          const palm=bone(k?'palmr':'palml'),axis=V().set(0,1,0).transformDirection(palm.matrixWorld);
+          bend=Math.max(bend,axis.angleTo(palm.getWorldPosition(V()).sub(elbows[k]))*180/Math.PI);
+        }
+      }
+      const z=intrusion();
+      if(z>depth){depth=z;peak=t}
+    }
+    if(process.env.ARM_SWEEP)console.log(figure,id,depth,peak,jump,at,bend);
+    assert.ok(depth<=(id==='sleep'?3:1.5),id+' penetration '+depth+' cm at '+peak);
+    assert.ok(jump<=2.5,id+' elbow '+jump+' cm at '+at);
+    assert.ok(bend<60,id+' wrist '+bend+' degrees');
+  }
+});
