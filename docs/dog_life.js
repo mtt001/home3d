@@ -272,7 +272,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
     const a=lead(candidates),b=candidates.find(o=>o!==a);turn++;
     const hour=room.hour,pick=a.random();
     // Now and then one goes and lies down alongside the other, both facing the same way.
-    if(b&&now>=besideAt&&dist(a.item,b.item)>=55&&roll()<.45){
+    if(b&&now>=besideAt&&dist(a.item,b.item)>=55&&roll()<(globalThis.__season?.beside??.45)){
       const t=b.item.angle||0;
       for(const side of roll()<.5?[1,-1]:[-1,1]){
         const spot=free({x:b.item.x-side*34*Math.sin(t),y:b.item.y+side*34*Math.cos(t)});
