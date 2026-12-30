@@ -585,6 +585,14 @@ function mobility(o,move,t){
 // Warm-up cycles begin and finish with two soles planted. In the middle
 // of the march the arms carry through the beat rather than returning to
 // an idle stance on every footfall.
+// Integrate a velocity ramp with a short acceleration and deceleration.
+function travelEase(x) {
+  const ramp=.2;
+  if(x<ramp) return x*x/(2*ramp*(1-ramp));
+  if(x>1-ramp) return 1-(1-x)*(1-x)/(2*ramp*(1-ramp));
+  return (x-ramp/2)/(1-ramp);
+}
+
 function warmPose(o,move,t) {
   stand(o);
   const {id,repTime,reps}=move;
@@ -628,7 +636,7 @@ function warmPose(o,move,t) {
   const rolls=id==='shoulderRoll', dig=id==='heelDig', tap=id==='kneeTouch';
   const beat=rolls?t/.75:t/repTime, side=Math.floor(beat)%2;
   const phase=beat%1, sign=SIDE[side], rising=Math.sin(phase*Math.PI)**2;
-  const drive=dig?sm(phase/.38)*sm((1-phase)/.38):rising;
+  const drive=dig?travelEase(2*Math.min(phase,1-phase)):rising;
   const foot=o.feet[side];
   o.shift=-sign*(tap?11:dig?8:7.2)*drive;
   o.lean=sign*.024*drive; o.kneeOut=.073;
