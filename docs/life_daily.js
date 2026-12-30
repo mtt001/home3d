@@ -51,7 +51,7 @@ export function drinkBeat(t) {
     tip: span(t, 2.4, 3.0, 4.4, 5.0), // bottle tipped
     stream: span(t, 2.9, 3.1, 4.3, 4.5),
     raise: span(t, 6.6, 8.2, 12.0, 13.6), // glass to his lips
-    tilt: span(t, 7.6, 8.8, 11.4, 12.4),
+    tilt: span(t, 7.6, 8.8, 11.7, 12.9),
     water: smooth((t - 3) / 1.5) * (1 - 0.9 * smooth((t - 8.6) / 3)),
   };
 }
@@ -269,12 +269,20 @@ export function dailyRig(T, root, arms, model) {
     turnBody(spine, X, -0.2 * w * (1 - smooth(beat.raise * 1.6)));
     tilt.setFromAxisAngle(X, 0.8 * beat.tilt);
     // Right palm: beside the glass; at the lips the near rim sits on the lower lip.
-    const palm = v(7, 0, 0).add(glassRest);
+    // Roll the palm around the far side as he lifts the glass. The
+    // elbow can hang below the wrist while all four pads stay in reach.
+    const h=beat.raise;
+    const px=8+4.17*h-4.67*h*h,dy=2.19+1.04*h-2.93*h*h,pz=.64-.60*h+.15*h*h;
+    const turn=1.43*h;
+    const contact=prop.glass.userData;
+    contact.raise=h;contact.turn=turn;contact.held=weight*span(t,.85,1.4,14.2,14.75);
+    const dx=px*Math.cos(turn)+pz*Math.sin(turn),dz=pz*Math.cos(turn)-px*Math.sin(turn);
+    const palm = v(dx, dy, dz).add(glassRest);
     if (head) {
       inHead(lip, 0, -0.0257, 0.254);
-      lip.sub(at.set(-7, 5, 4.4).applyQuaternion(tilt));
+      lip.sub(at.set(-dx, 5-dy, 4.4-dz).applyQuaternion(tilt));
       palm.lerp(lip, beat.raise);
-      palm.z -= 3 * Math.sin(Math.PI * beat.raise);
+      palm.z -= 3 * Math.sin(Math.PI * beat.raise) * smooth(beat.raise * 8);
     }
     rot.copy(wrapR).premultiply(tilt);
     // The wrist alignment axis reverses near the lips. Ease out the
@@ -286,14 +294,16 @@ export function dailyRig(T, root, arms, model) {
     const lifted = beat.raise > 0.001;
     prop.glass.quaternion.copy(tilt);
     if (held && lifted) {
-      prop.glass.position.copy(at.set(-7, 0, 0).applyQuaternion(tilt).add(held));
+      prop.glass.position.copy(at.set(-dx, -dy, -dz).applyQuaternion(tilt).add(held));
       // Set down exactly, not merely nearly.
-      prop.glass.position.lerp(glassRest, 1 - smooth(beat.raise * 8));
+      prop.glass.position.lerp(glassRest, 1 - smooth(beat.raise * 60));
     } else prop.glass.position.copy(glassRest);
-    if (held && w > 0.99) stats.R = prop.glass.position.distanceTo(at.copy(held).add(v(-7, 0, 0).applyQuaternion(tilt)));
+    if (held && w > 0.99) stats.R = prop.glass.position.distanceTo(at.copy(held).add(v(-dx, -dy, -dz).applyQuaternion(tilt)));
     // Left palm: round the bottle; tipped, its mouth comes over the glass.
     const tip = -1.75 * beat.tip;
-    rot.setFromAxisAngle(Z, tip);
+    // Pour diagonally from the far side of the glass so the supporting
+    // elbow need not fold against the ribs to keep the wrist straight.
+    rot.setFromAxisAngle(Z, tip).premultiply(lean.setFromAxisAngle(v(0,1,0),-.55*beat.tip));
     mouth.copy(glassRest).add(at.set(-1.2, 13, 0));
     const center = v().copy(mouth).sub(at.set(0, 12, 0).applyQuaternion(rot));
     center.lerp(v().copy(bottleRest).add(at.set(0, 12 * beat.lift, 0)), 1 - smooth(beat.tip));
@@ -379,6 +389,8 @@ export function dailyRig(T, root, arms, model) {
     if (held && w > 0.99) stats.R = prop.phone.position.distanceTo(center);
     // The free hand hangs beside the thigh while he listens; it comes up in small turns of the wrist as he explains.
     const speak = weight * smooth(beat.talk);
+    // The relaxed hand hangs outside the shirt before the talking gesture.
+    reach("L", local(v(), -24, 7, 84), wrapL, weight-speak, {palmWeight:0, tuck:.5});
     if (speak > 0) {
       const to = local(v(), -18 + 3 * beat.wave, 21 + 2 * Math.cos(t * 2.1), 102 + 4 * beat.wave);
       const open = Q().setFromAxisAngle(Z, -0.5 - 0.25 * beat.wave).multiply(wrapL);
