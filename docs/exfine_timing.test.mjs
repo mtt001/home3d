@@ -11,6 +11,24 @@ test('reach releases within 2.6 seconds',()=>{
  e.stop();let frames=0;do{s=e.update(1/60);frames++;}while(s.active&&frames<1200);
  assert.ok(frames/60<=2.6,'stop took '+frames/60);
 });
+test('all stretch and knee-tap stops finish within 2.6 seconds',()=>{
+ for(const [program,moves] of [['stretch-set',E.STRETCH],['mobility-set',E.MOBILITY],
+   ['warmup-set',E.WARMUP.filter(m=>m.id==='kneeTouch')]]){
+  for(const move of moves)for(const fraction of [.25,.5,.75]){
+   const ex=E.createExercise({routine:E.FITNESS,coached:true});
+   ex.start();ex.goTo(program);ex.goTo(move.id);
+   const cycle=move.seconds??move.repTime*2;
+   let s;for(let i=0;i<1800;i++){
+    s=ex.update(1/60);
+    if(!s.preparing&&s.move===move.id&&s.seconds>=cycle*fraction-1e-8)break;
+   }
+   assert.equal(s.move,move.id);
+   ex.stop();let frames=0;
+   do{s=ex.update(1/60);frames++;}while(s.active&&frames<180);
+   assert.ok(frames/60<=2.6,move.id+' '+fraction+' took '+frames/60);
+  }
+ }
+});
 test('stop and change timings',{skip:skip||!process.env.EXFINE_TIMES_OUT},async()=>{
  const {avatar,THREE:T,bone}=await load();
  const fps=Number(process.env.EXFINE_FPS||60),dt=1/fps;
