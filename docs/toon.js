@@ -23,6 +23,7 @@ export function createToonMode(THREE, scene, button) {
   const originals = new Map();
   const toonMaterials = new Set();
   const materialToons = new Map();
+  const toonTint=new THREE.Color('#f0e5d2');
   const gradient = new THREE.DataTexture(new Uint8Array([74, 132, 205, 255]), 4, 1, THREE.RedFormat);
   gradient.minFilter = THREE.NearestFilter;
   gradient.magFilter = THREE.NearestFilter;
@@ -82,7 +83,8 @@ export function createToonMode(THREE, scene, button) {
       else if (value?.isTexture || typeof value !== 'object') toon[key] = value;
     }
     toon.gradientMap = gradient;
-    toon.color.multiply(new THREE.Color('#f0e5d2'));
+    if(material.userData.windowGlow)toon.onBeforeCompile=material.onBeforeCompile;
+    toon.color.multiply(toonTint);
     if (outlined && !toon.transparent) {
       const prior = toon.onBeforeCompile;
       toon.onBeforeCompile = shader => {
@@ -165,5 +167,9 @@ export function createToonMode(THREE, scene, button) {
       else sync(original);
     }
   }
-  return { applyTree, setEnabled, setDaylightPeriod, syncTransparency, setBeforeEnable(callback) { beforeEnable = callback || (() => {}); }, get enabled() { return enabled; } };
+  function syncColor(material){
+    const toon=materialToons.get(material);
+    if(toon)toon.color.copy(material.color).multiply(toonTint);
+  }
+  return { applyTree, setEnabled, setDaylightPeriod, syncTransparency, syncColor, setBeforeEnable(callback) { beforeEnable = callback || (() => {}); }, get enabled() { return enabled; } };
 }

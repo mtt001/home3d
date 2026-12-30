@@ -536,11 +536,12 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
     }
     // Furniture and people take the hour too. Only the sky light's colour is
     // scaled, which restoreBalance puts back; lamps are put back by restoreLamps.
-    const hour=active&&hours.grade();
+    const hour=active&&hours.grade()&&hours.uniforms;
     if(hour){
-      const k=walking?flat:1,tint=.95*hour.cast*k,c=hemisphere.color,night=hour.night*k;
-      c.r*=1+(hour.colour[0]-1)*tint;c.g*=1+(hour.colour[1]-1)*tint;c.b*=1+(hour.colour[2]-1)*tint;
-      c.multiplyScalar(1-.5*night*(1-.6*hour.dusk));   // dusk keeps faces readable
+      const k=walking?flat:1,tint=.95*hour.hourCast.value*k,c=hemisphere.color,night=hour.hourNight.value*k;
+      const colour=hour.hourColour.value;
+      c.r*=1+(colour.x-1)*tint;c.g*=1+(colour.y-1)*tint;c.b*=1+(colour.z-1)*tint;
+      c.multiplyScalar(1-.5*night*(1-.6*hour.hourDusk.value));
       if(evening)for(let i=0;i<evening.lights.length;i++)evening.lights[i].intensity*=1+.5*night;
       hours.key(evening?.lamps.spots[evening.lamps.here]);
     }
@@ -548,15 +549,16 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
   function pane(mat,frost=false){
     if(mat.userData.windowGlow)return;
     mat.userData.windowGlow=true;
-    mat.emissive.set(0);
+    if(!frost)mat.emissive.set(0);
     mat.onBeforeCompile=s=>{
       s.uniforms.paneLight=hours.pane;s.uniforms.paneShare=hours.paneShare;s.uniforms.paneTwilight=hours.paneTwilight;
       s.uniforms.paneFrost={value:frost?1:0};s.uniforms.paneNight=hours.uniforms.hourNight;
       s.uniforms.frostLight=hours.frost;s.uniforms.frostDay=hours.frostDay;s.uniforms.paneLamp=hours.uniforms.hourFace;
+      s.uniforms.frostShare=hours.frostShare;
       s.vertexShader='varying float paneHeight;\n'+s.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\npaneHeight=(modelMatrix*vec4(transformed,1.)).y;');
-      s.fragmentShader='uniform vec3 paneLight,frostLight;uniform float paneShare,paneTwilight,paneFrost,paneNight,frostDay,paneLamp; varying float paneHeight;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\nfloat etched=paneFrost*max(paneTwilight,paneNight);\ndiffuseColor.rgb*=mix(1.,.07,etched);\ndiffuseColor.rgb*=mix(1.,frostDay,paneFrost);\ntotalEmissiveRadiance*=1.-etched;\ndiffuseColor.a=mix(diffuseColor.a,.42,paneTwilight*paneShare*(1.-paneFrost));\ntotalEmissiveRadiance+=mix(paneLight*(.18+1.6*smoothstep(68.,205.,paneHeight)),(frostLight*.85+vec3(.025,.013,.005)*paneLamp),paneFrost)*paneShare;\n');
+      s.fragmentShader='uniform vec3 paneLight,frostLight;uniform float paneShare,paneTwilight,paneFrost,paneNight,frostDay,paneLamp,frostShare; varying float paneHeight;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\nfloat etched=paneFrost*frostShare*max(paneTwilight,paneNight);\ndiffuseColor.rgb*=mix(1.,.07,etched);\ndiffuseColor.rgb*=mix(1.,frostDay,paneFrost*frostShare);\ntotalEmissiveRadiance*=1.-paneFrost*frostShare;\ndiffuseColor.a=mix(diffuseColor.a,.42,paneTwilight*paneShare*(1.-paneFrost));\ntotalEmissiveRadiance+=mix(paneLight*(.18+1.6*smoothstep(68.,205.,paneHeight)),(frostLight*.85+vec3(.025,.013,.005)*paneLamp)*frostShare,paneFrost)*paneShare;\n');
     };
   }
   function mat(mesh){

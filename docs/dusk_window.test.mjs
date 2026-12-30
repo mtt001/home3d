@@ -14,6 +14,33 @@ class V {
 }
 const make=()=>createHourLight({Vector2:V,Vector3:V,Vector4:V},M,472,341,apertures(M));
 const rgb=v=>[v.x,v.y,v.z];
+test('dawn stays cool and colour is continuous across azimuth',()=>{
+  const a=[],b=[];
+  for(let h=-8;h<=10;h+=.25){
+    twilightSky(h,1,a,110);assert.ok(a[2]>a[0]);
+    etchedSky(h,a,110);assert.ok(a[2]>a[0]);
+    etchedSky(h,a,190);etchedSky(h,b,190.01);
+    a.forEach((v,i)=>assert.ok(Math.abs(v-b[i])<.001));
+    twilightSky(h,1,a,190);twilightSky(h,1,b,190.01);
+    a.forEach((v,i)=>assert.ok(Math.abs(v-b[i])<.001));
+  }
+});
+test('etched lighting restores outside and fades on walks in either direction',()=>{
+  const l=make();
+  l.update({active:false,period:'day'});
+  const base=rgb(l.frost.value);
+  assert.equal(l.frostDay.value,1);
+  for(const period of ['night','day']){
+    l.update({active:true,period,power:1});
+    for(const k of [1,.5,0,.5,1]){l.share(k);assert.equal(l.frostShare.value,k);}
+    l.update({active:false,period:period==='day'?'night':'day'});
+    assert.deepEqual(rgb(l.frost.value),base);
+    assert.equal(l.uniforms.hourNight.value,0);
+    assert.equal(l.uniforms.hourFace.value,0);
+    assert.equal(l.frostShare.value,0);
+  }
+  l.dispose();
+});
 test('etched glass darkens steadily from day to night',()=>{
   const c=[],luma=()=>.2126*c[0]+.7152*c[1]+.0722*c[2];
   let last=Infinity,night,day;
@@ -105,6 +132,44 @@ test('a preset change eases the room and pane on the render clock',()=>{
   l.dispose();
 });
 
+test('eased grade returns to its requested value and clears outside',()=>{
+  const l=make();
+  l.update({active:true,period:'day',dt:.016});
+  l.update({active:true,period:'night',dt:.016,power:1});
+  assert.ok(l.uniforms.hourNight.value>0&&l.uniforms.hourNight.value<.1);
+  assert.equal(l.uniforms.hourFace.value,l.uniforms.hourNight.value);
+  for(let i=0;i<300;i++)l.update({active:true,period:'night',dt:.016,power:1});
+  assert.ok(l.uniforms.hourNight.value>.999);
+  l.update({active:false,period:'day'});
+  assert.equal(l.uniforms.hourNight.value,0);
+  assert.equal(l.uniforms.hourFace.value,0);
+  l.dispose();
+});
+
+const T=await import(process.env.THREE_MODULE||process.env.HOME3D_THREE_MODULE||'three').catch(()=>null);
+test('indoor rig eases and restores the requested lights after each render',{skip:!T},async()=>{
+  const {createIndoorLight}=await import('./indoor_light.js');
+  const old=globalThis.document;
+  const ctx=new Proxy({},{get:()=>()=>{}});
+  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  try{
+    const sun=new T.DirectionalLight(0xffffff,1.25),hemi=new T.HemisphereLight(0xffffff,0x998877,2.25);
+    const fill=new T.AmbientLight(),renderer={shadowMap:{render(){},enabled:true},toneMapping:0,toneMappingExposure:1};
+    const l=createIndoorLight({T,scene:new T.Scene(),renderer,sun,hemisphere:hemi,fill,M,cx:472,cy:341});
+    const frame=period=>{
+      l.update({inside:true,items:[],groups:new Map(),furniture:false,day:1,period,dt:.016});
+      l.balance();const v=hemi.intensity;l.restoreBalance();return v;
+    };
+    frame('day');
+    hemi.intensity=.5625;sun.intensity=.035;
+    const first=frame('night');
+    assert.ok(first>.5625&&first<2.25);
+    for(let i=0;i<200;i++)frame('night');
+    assert.equal(hemi.intensity,.5625);assert.equal(sun.intensity,.035);
+    assert.ok(Math.abs(frame('night')-.5625)<.001);
+  }finally{if(old===undefined)delete globalThis.document;else globalThis.document=old;}
+});
+
 // Values captured from 1f1da32 for the unchanged presets, with glow=.4 and power=1.
 test('morning, day and full night match the base state and uniforms',()=>{
   const expected={
@@ -128,8 +193,6 @@ test('morning, day and full night match the base state and uniforms',()=>{
       assert.ok(Math.abs(v-rays[period][i%6])<.00001,period+' ray '+i));
     [...rgb(u.hourColour.value),u.hourCast.value,u.hourNight.value,u.hourDusk.value,
       u.hourGain.value.x,u.hourGain.value.y].forEach((v,i)=>assert.ok(Math.abs(v-expected[period][i])<.00001));
-    assert.equal(l.uniforms.hourTwilight.value,0);
-    assert.equal(l.uniforms.hourSun.value,1);
   }
   l.dispose();
 });

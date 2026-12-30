@@ -3092,6 +3092,7 @@ function addLivingStreetView() {
   window.addEventListener('home3d:solar',({detail})=>{
     const k=detail?THREE.MathUtils.smoothstep(detail.elevation,-18,8):1;
     metal.color.copy(railNight).lerp(railDay,k);
+    toonMode?.syncColor?.(metal);
   });
   // Close square-grid planter guard, with three green boxes clipped to its outer face.
   for (const y of [30,72,railTop]) add(new THREE.BoxGeometry(gWindowWidth(),4,5),metal,centerX,y,outsideZ);

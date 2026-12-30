@@ -31,20 +31,23 @@ const veil={rain:.14,overcast:.22,cloudy:.6};
 // Linear light from the sky. The low sun lights the horizon before the
 // shorter wavelengths dominate. Fade back to the established day/night
 // values outside the twilight interval.
-export function twilightSky(elevation,clear,out){
+export function twilightSky(elevation,clear,out,azimuth=242){
   const amount=ramp(-18,-12,elevation)*(1-ramp(4,10,elevation));
-  const warm=ramp(-6,4,elevation),weather=clamp(clear);
-  out[0]=mix(.19,mix(.10,.72,warm),weather);
-  out[1]=mix(.23,mix(.24,.38,warm),weather);
-  out[2]=mix(.29,mix(.52,.18,warm),weather);
+  const pm=ramp(170,215,azimuth),warm=ramp(-6,4,elevation),weather=clamp(clear);
+  out[0]=mix(.19,mix(.10,mix(.34,.72,pm),warm),weather);
+  out[1]=mix(.23,mix(.24,mix(.46,.38,pm),warm),weather);
+  out[2]=mix(.29,mix(.52,mix(.65,.18,pm),warm),weather);
   return amount;
 }
 
-export function etchedSky(h,out){
+export function etchedSky(h,out,azimuth=242){
   const night=ramp(-18,-8,h),warm=ramp(-8,4,h),day=ramp(4,12,h);
-  out[0]=mix(mix(mix(.035,.12,night),.72,warm),.85,day);
-  out[1]=mix(mix(mix(.05,.22,night),.43,warm),.88,day);
-  out[2]=mix(mix(mix(.075,.38,night),.25,warm),.9,day);
+  const pm=ramp(170,215,azimuth);
+  out[0]=mix(mix(mix(.035,.12,night),.72,warm),mix(.80,.85,pm),day);
+  out[1]=mix(mix(mix(.05,.22,night),.43,warm),mix(.90,.88,pm),day);
+  out[2]=mix(mix(mix(.075,.38,night),.25,warm),mix(.98,.9,pm),day);
+  const dawn=(1-ramp(170,215,azimuth))*warm*(1-day);
+  out[0]=mix(out[0],.50,dawn);out[1]=mix(out[1],.73,dawn);out[2]=mix(out[2],.98,dawn);
 }
 
 // sky: {elevation, azimuth, vector (x east, y up, z south), sky, wet}. curtain:
@@ -205,7 +208,10 @@ export function createHourLight(T,M,cx,cy,windows){
   lamps.forEach(([,[x,y],h],i)=>spots[i].value.set(x,M.wallHeight*h,y,0));
   // Window panes: the light the glass itself gives to the picture.
   const pane={value:new T.Vector3()},paneShare={value:1},paneTwilight={value:0};
-  const frost={value:new T.Vector3()},frostDay={value:1},frostRGB=[0,0,0];
+  const linear=n=>((n/255+.055)/1.055)**2.4;
+  const oldFrost={r:linear(66),g:linear(72),b:linear(70)};
+  const frost={value:new T.Vector3(oldFrost.r/.85,oldFrost.g/.85,oldFrost.b/.85)},frostDay={value:1},frostRGB=[0,0,0];
+  const frostShare={value:0};
   const skyRGB=[0,0,0];
   const state={colour:[1,1,1],living:[0,.7,-.7],kitchen:[-.7,.7,0],dusk:0};
   const changing=[u.hourTwilight,u.hourSoft,u.hourDiffuse,u.hourSun,u.hourColour,u.hourSky,
@@ -240,13 +246,20 @@ export function createHourLight(T,M,cx,cy,windows){
     const sky=provided??sun??skyOf(period);
     on=!!(active&&sky);
     u.hourOn.value=on?1:0;
-    if(!on){initialized=false;paneTwilight.value=0;pane.value.set(.5*glow,.74*glow,glow);return;}
+    if(!on){
+      initialized=false;paneTwilight.value=0;pane.value.set(.5*glow,.74*glow,glow);
+      frost.value.set(oldFrost.r/.85,oldFrost.g/.85,oldFrost.b/.85);
+      frostDay.value=1;frostShare.value=0;
+      u.hourNight.value=u.hourFace.value=0;
+      return;
+    }
+    frostShare.value=1;
     const ease=initialized&&dt!=null?1-Math.exp(-Math.max(0,dt)*4):1;
     if(stale||sky!==lastSky||period!==was||curtain!==drawn||overcast!==cover){
       readValues(previous);
       stale=false;was=period;drawn=curtain;cover=overcast;lastSky=sky;
       hourState(sky,{curtain,overcast},state);
-      state.twilight=twilightSky(sky.elevation,state.clear,skyRGB);
+      state.twilight=twilightSky(sky.elevation,state.clear,skyRGB,sky.azimuth);
       u.hourTwilight.value=state.twilight;
       u.hourSky.value.set(...skyRGB);
       u.hourSoft.value=u.hourTwilight.value*(1-clamp(curtain)*state.clear)*45;
@@ -267,7 +280,7 @@ export function createHourLight(T,M,cx,cy,windows){
     const r=state.colour[0],g=state.colour[1],b=state.colour[2],day=Math.max(glow,.3*state.cast)*(.4+.6*state.cast),night=state.night;
     const blue=night*state.dusk;   // the blue hour still shows in the glass
     const k=state.twilight;
-    etchedSky(sky.elevation,frostRGB);
+    etchedSky(sky.elevation,frostRGB,sky.azimuth);
     const weather=mix(.7,1,state.clear);
     frost.value.set(mix(frost.value.x??0,frostRGB[0]*weather,ease),
       mix(frost.value.y??0,frostRGB[1]*weather,ease),mix(frost.value.z??0,frostRGB[2]*weather,ease));
@@ -278,7 +291,7 @@ export function createHourLight(T,M,cx,cy,windows){
       mix(pane.value.z??0,mix(b*day+.32*night+.30*blue,skyRGB[2],k),ease));
   }
   // The bedtime dimmer and a walk away from home take the whole effect with them.
-  const share=(k,glass=k)=>{u.hourOn.value=on?k:0;paneShare.value=glass;};
+  const share=(k,glass=k)=>{u.hourOn.value=on?k:0;paneShare.value=glass;frostShare.value=on?k:0;};
   // Where the light on his face comes from at night: the lamp of his room, else the living one.
   const key=spot=>{
     if(spot)u.hourKey.value.set(spot.x,M.wallHeight*spot.h,spot.y);
@@ -297,5 +310,5 @@ export function createHourLight(T,M,cx,cy,windows){
     shader.fragmentShader=shader.fragmentShader.replace('outgoingLight=mix(before,outgoingLight,hourOn);',
       'outgoingLight=mix(before,outgoingLight,hourOn*max(hourNight,hourTwilight));');
   }
-  return {attach,attachMat,update,share,grade,key,pane,paneShare,paneTwilight,frost,frostDay,uniforms:u,dispose(){globalThis.removeEventListener?.('home3d:solar',hear);}};
+  return {attach,attachMat,update,share,grade,key,pane,paneShare,paneTwilight,frost,frostDay,frostShare,uniforms:u,dispose(){globalThis.removeEventListener?.('home3d:solar',hear);}};
 }
