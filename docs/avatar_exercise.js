@@ -1028,10 +1028,10 @@ function releaseStretch(cursor, floor, from, move, ready, seconds) {
 // the same parabola and knee catch, also if another tap arrives in flight.
 function prepareSwitch(floor, from, move, ready, seconds, at) {
   if (move?.id === 'bdjSky') seconds = Math.max(seconds, 1.25);
-  if (from.hop <= 0) return floor.begin(from, move, ready, seconds);
+  if (from.hop <= 0) return floor?.begin(from, move, ready, seconds) ?? null;
   const end = at < .5 ? .5 : 1;
   const land = jacks(makePose(), end % 1);
-  const after = floor.begin(land, move, ready, seconds);
+  const after = floor?.begin(land, move, ready, seconds);
   const flight = end - at;
   let clock = at;
   return {
