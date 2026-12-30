@@ -33,6 +33,56 @@ export function petHeadroom(shot,owner,dog){
   return shot;
 }
 
+// A lens that has come close while he walks to it fills the picture with his chest and loses his head,
+// and a new spot can be taken before he has walked into it (owner 12/30). The last step of every
+// automatic view: turn the aim just enough to keep the top of his head in. The lens does not move.
+const TOP=.84, SIDE=.9;            // how far out the crown may stand (1: the edge)
+const RAISE=.9, PANNING=1.4, BACK=.35;   // rad/s the aim may tilt up, turn aside, and go back
+export function createHeadKeeper(){
+  let tilt=0,pan=0,last=null;
+  const toward=(now,want,fast,step)=>now+Math.max(-fast*step,Math.min(fast*step,want-now));
+  return {
+    reset(){tilt=pan=0;last=null;},
+    /**
+     * `aim` is changed in place. `crown`: the top of his head; `tan`: tan of half the vertical view;
+     * `cut`: a new spot, so there is nothing to turn smoothly from.
+     */
+    keep(dt,eye,aim,crown,tan,aspect,cut=false){
+      const x=aim.x-eye.x,y=aim.y-eye.y,z=aim.z-eye.z,flat=Math.hypot(x,z);
+      const step=Math.max(0,dt),heading=Math.atan2(z,x);
+      // How far the camera under this one turned by itself: what is added to it comes out of the same speed.
+      const turned=last===null?0:Math.abs(Math.atan2(Math.sin(heading-last),Math.cos(heading-last)));
+      last=heading;
+      let up=0,aside=0,lost=true;
+      if(flat>1){
+        const cx=crown.x-eye.x,cz=crown.z-eye.z;
+        const off=Math.atan2(x*cz-z*cx,x*cx+z*cz),wide=Math.atan(SIDE*tan*aspect);
+        // Behind the lens there is no small turn that shows him.
+        // Nor when he is right under it, where every side is beside him.
+        if(Math.abs(off)<Math.PI/2&&Math.hypot(cx,cz)>25){
+          lost=false;
+          // The camera under this one has swung past him: the pan held from before never takes him out itself.
+          // Giving it back as fast as that swing holds the picture still.
+          if(pan>0&&pan>off+wide)pan=toward(pan,Math.max(0,off+wide),1,turned+PANNING*step);
+          else if(pan<0&&pan<off-wide)pan=toward(pan,Math.min(0,off-wide),1,turned+PANNING*step);
+          aside=Math.sign(off)*Math.max(0,Math.abs(off)-wide);
+          const ahead=Math.hypot(cx,cz)*Math.cos(off-aside);
+          if(ahead>10)up=Math.max(0,Math.atan2(crown.y-eye.y,ahead)-Math.atan(TOP*tan)-Math.atan2(y,flat));
+        }
+      }
+      tilt=cut?up:toward(tilt,up,up>tilt?RAISE:BACK,step);
+      const out=Math.abs(aside)>Math.abs(pan);
+      pan=cut?aside:out?toward(pan,aside,1,Math.max(0,PANNING*step-turned)):toward(pan,aside,lost?PANNING:BACK,step);
+      if(flat>1&&(tilt||pan)){
+        const c=Math.cos(pan),n=Math.sin(pan);
+        aim.x=eye.x+x*c-z*n;aim.z=eye.z+x*n+z*c;
+        aim.y=eye.y+flat*Math.tan(Math.min(1.3,Math.atan2(y,flat)+tilt));
+      }
+      return tilt;
+    }
+  };
+}
+
 export function createGlide(){
   let has=false, locked=false, linger=0;
   const at={x:0,y:0,z:0}, aim={x:0,y:0,z:0}, last={x:0,y:0,z:0};

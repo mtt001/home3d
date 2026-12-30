@@ -1,8 +1,29 @@
+// Evening sky stops in sRGB, ordered from zenith to horizon.
+export function eveningPalette(elevation){
+  const stops=[
+    [-18,0x06122d,0x0a1a39,0x17294a],
+    [-8,0x173263,0x31558a,0x607fa6],
+    [-3,0x345580,0x697fa3,0xb6a1a0],
+    [2,0x6289ae,0xd6a48a,0xf5b080],
+    [6,0x88afd0,0xdab6a1,0xf2bd94],
+    [10,0xa9d9f5,0xd9e8f3,0xf2c6b8]
+  ];
+  const h=Math.max(-18,Math.min(10,elevation));
+  let i=1;
+  while(i<stops.length-1&&h>stops[i][0])i++;
+  const a=stops[i-1],b=stops[i],v=(h-a[0])/(b[0]-a[0]),t=v*v*(3-2*v);
+  return [1,2,3].map(k=>{
+    const rgb=[16,8,0].map(s=>Math.round(((a[k]>>s)&255)*(1-t)+((b[k]>>s)&255)*t));
+    return '#'+rgb.map(n=>n.toString(16).padStart(2,'0')).join('');
+  });
+}
+
 // Optional, reversible warm toon pass for the Home3D scene.
 export function createToonMode(THREE, scene, button) {
   const originals = new Map();
   const toonMaterials = new Set();
   const materialToons = new Map();
+  const toonTint=new THREE.Color('#f0e5d2');
   const gradient = new THREE.DataTexture(new Uint8Array([74, 132, 205, 255]), 4, 1, THREE.RedFormat);
   gradient.minFilter = THREE.NearestFilter;
   gradient.magFilter = THREE.NearestFilter;
@@ -20,8 +41,8 @@ export function createToonMode(THREE, scene, button) {
     dusk: ['#e46b37', '#f29a58', '#f6c49a'],
     night: ['#06122d', '#0a1a39', '#17294a']
   };
-  function paintSky(period) {
-    const colors = skyPalettes[period] || skyPalettes.default;
+  function paintSky(period, elevation) {
+    const colors = elevation>=-18&&elevation<=10 ? eveningPalette(elevation) : skyPalettes[period] || skyPalettes.default;
     const gradient = ctx.createLinearGradient(0, 0, 0, 256);
     gradient.addColorStop(0, colors[0]);
     gradient.addColorStop(.58, colors[1]);
@@ -62,7 +83,8 @@ export function createToonMode(THREE, scene, button) {
       else if (value?.isTexture || typeof value !== 'object') toon[key] = value;
     }
     toon.gradientMap = gradient;
-    toon.color.multiply(new THREE.Color('#f0e5d2'));
+    if(material.userData.windowGlow)toon.onBeforeCompile=material.onBeforeCompile;
+    toon.color.multiply(toonTint);
     if (outlined && !toon.transparent) {
       const prior = toon.onBeforeCompile;
       toon.onBeforeCompile = shader => {
@@ -122,10 +144,10 @@ export function createToonMode(THREE, scene, button) {
     button.title = enabled ? '關閉動畫風' : '開啟動畫風';
   }
 
-  function setDaylightPeriod(period, background) {
+  function setDaylightPeriod(period, background, eveningElevation) {
     daylightPeriod = skyPalettes[period] ? period : 'default';
     if (background) backgroundBeforeEnable = background.clone?.() ?? background;
-    paintSky(daylightPeriod);
+    paintSky(daylightPeriod, eveningElevation);
     if (enabled) scene.background = sky;
     else if (background) scene.background = backgroundBeforeEnable;
   }
@@ -145,5 +167,9 @@ export function createToonMode(THREE, scene, button) {
       else sync(original);
     }
   }
-  return { applyTree, setEnabled, setDaylightPeriod, syncTransparency, setBeforeEnable(callback) { beforeEnable = callback || (() => {}); }, get enabled() { return enabled; } };
+  function syncColor(material){
+    const toon=materialToons.get(material);
+    if(toon)toon.color.copy(material.color).multiply(toonTint);
+  }
+  return { applyTree, setEnabled, setDaylightPeriod, syncTransparency, syncColor, setBeforeEnable(callback) { beforeEnable = callback || (() => {}); }, get enabled() { return enabled; } };
 }
