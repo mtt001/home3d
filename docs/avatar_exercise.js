@@ -1042,20 +1042,8 @@ const releaseAt = new Map([
 function releaseStretch(cursor, floor, from, move, ready, seconds) {
   const {source, side, edge} = cursor;
   const start = side * source.seconds / 2;
-  if(['hinge','calf','hipFront','adductor','upperBack','chest','shoulder'].includes(source.id)){
-    const centre=standPose(), transfer=changeStance(from,centre,1.9,12);
-    const after=floor?.begin(centre,move,ready,seconds);
-    const duration=transfer?.duration??1.9;
-    return {duration:duration+(after?.duration??(move?seconds:0)),poseAt(out,t,target){
-      if(t<duration){if(transfer)transfer.sample(out,t);else transferPose(out,from,centre,sm(t/duration));return '調整站姿';}
-      if(after)return after.poseAt(out,t-duration,target);
-      transferPose(out,centre,target,move?sm((t-duration)/seconds):1);
-      return '調整站姿';
-    }};
-  }
-
   const route=returnClock((out,k)=>movePose(out,source,start+edge*k));
-  const duration=route.duration;
+  const duration=Math.min(move?1.85:2.05,Math.max(source.id==='rest'?1.35:1.4,route.duration));
   const sample = movePose(makePose(), source, start + edge);
   const breath = from.hands.map((h,i)=>h.u-sample.hands[i].u);
   const centre = standPose();
@@ -1319,12 +1307,13 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     copyPose(from,pose);
     // Stopping 瑜伽, 太極 or 八段錦 he lowers his arms and brings his feet in without hurry.
     const calm = !move && (isYoga(state.move) || isFlow(state.move) || isForm(state.move));
-    const seconds = slowFlowEntries.has(move?.id) ? Math.max(1.1,transition) : calm ? EXIT : transition;
+    const seconds = slowFlowEntries.has(move?.id) ? Math.max(1.1,transition) : calm ? EXIT :
+      !move && coached ? transition + .3 : transition;
     if (floor || from.armArc || recovery.source || floorPose.move) {
       const ready = move ? movePose(makePose(), move, at) : upright;
       const up = floorPose.move ? releaseYoga(floorPose, floor, from, move, ready, transition) : null;
       passage = !move && state.move==='kneeTouch' && !state.preparing
-        ? releaseTap(floor,state.seconds,seconds) : up ? up : recovery.source ? releaseStretch(recovery,floor,from,move,ready,transition)
+        ? releaseTap(floor,state.seconds,transition) : up ? up : recovery.source ? releaseStretch(recovery,floor,from,move,ready,transition)
         : from.armArc ? lowerArms(floor,from,move,ready,transition)
         : prepareSwitch(floor, from, move, ready, seconds, passage?.jumpingAt ?? state.seconds % 1);
     } else passage=null;

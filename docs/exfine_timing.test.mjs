@@ -13,6 +13,7 @@ test('reach releases within 2.6 seconds',()=>{
 });
 test('stop and change timings',{skip:skip||!process.env.EXFINE_TIMES_OUT},async()=>{
  const {avatar,THREE:T,bone}=await load();
+ const fps=Number(process.env.EXFINE_FPS||60),dt=1/fps;
  const palms=['palml','palmr'].map(bone),p=palms.map(()=>new T.Vector3()),old=p.map(()=>new T.Vector3());
  const sets={fitness:E.FITNESS,warmup:E.WARMUP,jog:[{id:'jog',repTime:2/3,reps:3}],cool:[{id:'easeMarch',repTime:2/3,reps:450}],
  stretch:E.STRETCH,mobility:E.MOBILITY,baduanjin:E.BADUANJIN,dynamic:E.DYNAMIC,taichi:E.TAICHI,yoga:E.YOGA,
@@ -24,14 +25,14 @@ test('stop and change timings',{skip:skip||!process.env.EXFINE_TIMES_OUT},async(
    const program=set.startsWith('area-')?(set==='area-stretch'?'stretch-area-set':set.slice(5)+'-set'):set+'-set';
    if(!['fitness','cool'].includes(set))ex.goTo(program);
    if(index)ex.goTo(move.id);
-   const show=s=>{avatar.update({x:0,z:0,yaw:0,visible:true,dt:1/60,exercise:s?.active?s:null});avatar.root.updateMatrixWorld(true);palms.forEach((b,i)=>b.getWorldPosition(p[i]));};
+   const show=s=>{avatar.update({x:0,z:0,yaw:0,visible:true,dt,exercise:s?.active?s:null});avatar.root.updateMatrixWorld(true);palms.forEach((b,i)=>b.getWorldPosition(p[i]));};
    avatar.update({x:0,z:0,yaw:0,visible:true,dt:0,snap:()=>{},time:0});
-   for(let i=0;i<60;i++)show(null);
+   for(let i=0;i<fps;i++)show(null);
    let commanded=false,frames=0,peak=0;
-   for(let i=0;i<(Number.isFinite(cycle)?cycle*60:0)+1800;i++){
-    const s=ex.update(1/60);show(s);
+   for(let i=0;i<(Number.isFinite(cycle)?cycle*fps:0)+30*fps;i++){
+    const s=ex.update(dt);show(s);
     if(commanded){
-     frames++;for(let j=0;j<2;j++)peak=Math.max(peak,60*p[j].distanceTo(old[j]));
+     frames++;for(let j=0;j<2;j++)peak=Math.max(peak,fps*p[j].distanceTo(old[j]));
      if(change?!s.preparing&&s.move===moves[(index+1)%moves.length].id&&s.seconds>.1:!s.active)break;
     }else if(!s.preparing&&s.move===move.id&&s.seconds>=cycle*fraction-1e-8){
      if(change)ex.goTo(moves[(index+1)%moves.length].id);else ex.stop();
@@ -40,7 +41,7 @@ test('stop and change timings',{skip:skip||!process.env.EXFINE_TIMES_OUT},async(
     p.forEach((v,j)=>old[j].copy(v));
    }
    if(!commanded)throw Error(set+' '+move.id);
-   appendFileSync(process.env.EXFINE_TIMES_OUT,JSON.stringify({set,move:move.id,fraction,change,seconds:frames/60,wrist:peak})+'\n');
+   appendFileSync(process.env.EXFINE_TIMES_OUT,JSON.stringify({set,move:move.id,fraction,change,seconds:frames/fps,wrist:peak})+'\n');
   }
  }
 });
