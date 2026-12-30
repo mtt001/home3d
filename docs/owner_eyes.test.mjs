@@ -37,3 +37,15 @@ test('on the television his eyes wander a little over the picture',()=>{
   const x=run(createEyes(),30,.003,.006,0,{id:'tv',weight:1}).x;
   assert.ok(x>.006&&x<.009,'x '+x);
 });
+test('standing beside a dog his lids stay open',()=>{
+  const o=run(createEyes(),90,.008,.006,0,null,true);
+  assert.equal(o.lid,0);assert.ok(o.y<-.007);
+});
+test('a camera at his side does not draw his eyes off the television or the desk',()=>{
+  for(const id of ['tv','desk'])assert.ok(Math.abs(run(createEyes(),60,.011,0,0,{id,weight:1}).x)<.008,id);
+});
+test('leaving a page the eyes glide, in tens of milliseconds, not in one frame',()=>{
+  const eyes=createEyes(),life={id:'read',weight:1};run(eyes,60,.003,0,0,life,false,1,-.008);
+  const a=eyes(1/60,.003,0,0,life,false,1,-.008).x,b=eyes(1/60,.003,0,0,life,true,1,-.008).x;
+  assert.ok(Math.abs(b-a)<.006,'step '+Math.abs(b-a));
+});
