@@ -2016,7 +2016,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     // The final gait solve can move a sole below the plane after the swing
     // and stance corrections. Lift the attached limb without changing its length.
-    if(!isSara&&moving&&!flying&&!crouch&&!pose.pawFloor&&!pose.surface&&
+    if(moving&&!flying&&!crouch&&!pose.pawFloor&&!pose.surface&&
        Math.abs(root.rotation.x)<.02&&Math.abs(root.rotation.z)<.02){
       body.updateWorldMatrix(true,false);
       rollInverse.copy(body.matrixWorld).invert();

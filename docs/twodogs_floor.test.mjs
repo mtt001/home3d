@@ -25,7 +25,7 @@ async function fixture(id,seed){
   });
   return {rig,brain,k,dt};
 }
-for(const [id,seed] of [['狗-1',21]])
+for(const [id,seed] of [['狗-1',21],['狗-2',12]])
   test(id+' clears the level floor during a chase',{skip},async()=>{
     const {rig,brain,k,dt}=await fixture(id,seed);
     let low=Infinity;
