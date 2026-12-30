@@ -690,11 +690,13 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const footOffsets=legs.map(()=>0);
   const risePads=legs.map(()=>new THREE.Vector3()),riseDelta=new THREE.Vector3();
   const risingPaws=legs.map(()=>false),riseSettled=legs.map(()=>0),riseLocal=new THREE.Vector3();
+  const riseMoving=legs.map(()=>false),riseOffsets=legs.map(()=>new THREE.Vector3());
   let wasSitting=false,riseSeen=false;
   const tailAnchor=new THREE.Vector3(),tailGoal=new THREE.Vector3(),tailShift=new THREE.Vector3();
   let tailSeen=false,tailFollowing=false;
   const gaitPads=legs.map(()=>new THREE.Vector3()),gaitCatch=legs.map(()=>false);
   let gaitSeen=false,wasMoving=false;
+  const gaitRoot=new THREE.Vector3();
   let armLanding=false,armAge=-1,armDone=false;
   const blinkRanges=[];
   {
@@ -1877,7 +1879,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const low=minLegY(body);
       if(axis>1e-6&&Number.isFinite(low)){
         const lift=(floor()-low)/axis;
-        body.position.y+=lift*lie;
+        body.position.y+=lift*(pose.sofa==='sleep'?lie:1);
         root.updateMatrixWorld(true);
       }
       settle(head,rest);settle(head,rest);
@@ -1890,7 +1892,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           for(let k=0;k<p.length;k+=3)hi=Math.max(hi,p[k]*e[1]+p[k+1]*e[5]+p[k+2]*e[9]+e[13]);});
         if(hi<bestTop){bestTop=hi;best=a;}
       }
-      tail.rotation.y=best*lie;if(!tail.userData.posePlume)settle(tail,lie);
+      tail.rotation.y=best*lie;if(!tail.userData.posePlume)settle(tail,pose.sofa==='sleep'?lie:1);
     }
     if(state==='sit'||state==='down'||state==='rest'){
       // The tail laid on the floor beside a seated or lying dog must not sink into it.
@@ -2056,16 +2058,36 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     // Follow the final paw after posture and contact corrections. End the
     // follower by distance, including a rise interrupted by another state.
-    if(wasSitting&&state!=='sit'){risingPaws.fill(true);riseSettled.fill(0);}
+    const freeRise=!pose.sofa&&!pose.surface&&!pose.jump&&!pose.feet&&!pose.calledDrop&&
+      (!pose.activity||pose.activity==='gaze')&&
+      (state==='stand'||state==='idle'||moving)&&!coordinatedPose&&!coordinatedRecall;
+    if(wasSitting&&state!=='sit'&&freeRise){risingPaws.fill(true);riseSettled.fill(0);riseMoving.fill(false);}
     body.updateWorldMatrix(true,false);
     rollInverse.copy(body.matrixWorld).invert();
     for(let i=0;i<4;i++){
       const hip=legs[i].hip;
       hip.updateWorldMatrix(false,false);
       paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
-      if(riseSeen&&risingPaws[i]&&!pose.sofa&&!pose.jump&&!pose.feet){
+      if(riseSeen&&risingPaws[i]&&freeRise){
+        if(moving){
+          if(!riseMoving[i]){
+            riseDelta.copy(paw).sub(risePads[i]).clampLength(0,110*dt).add(risePads[i]);
+            riseOffsets[i].copy(riseDelta).sub(paw);
+            riseMoving[i]=true;
+          }else{
+            const distance=riseOffsets[i].length();
+            if(distance>0)riseOffsets[i].multiplyScalar(Math.max(0,1-Math.max(55,8*distance)*dt/distance));
+          }
+          riseDelta.copy(paw).add(riseOffsets[i]);
+          targetPaw.copy(riseDelta).applyMatrix4(rollInverse);
+          riseLocal.copy(paw).applyMatrix4(rollInverse);
+          hip.position.add(targetPaw.sub(riseLocal));
+          paw.copy(riseDelta);
+          if(riseOffsets[i].lengthSq()<.0004)risingPaws[i]=false;
+        }else{
+        riseMoving[i]=false;
         riseDelta.copy(paw).sub(risePads[i]);
-        const limit=(moving?110:55)*dt;
+        const limit=(moving||state==='down'||state==='rest'?110:55)*dt;
         if(riseDelta.lengthSq()<=limit*limit)riseSettled[i]+=dt;
         else riseSettled[i]=0;
         if(riseSettled[i]>.65)risingPaws[i]=false;
@@ -2076,19 +2098,23 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           hip.position.add(targetPaw.sub(riseLocal));
           paw.copy(riseDelta);
         }
-      }else if(pose.sofa||pose.jump||pose.feet)risingPaws[i]=false;
+        }
+      }else if(!freeRise)risingPaws[i]=false;
       risePads[i].copy(paw);
     }
     // A lock can be exhausted on a single frame during a turn or a
     // change of gait. Carry just that paw through the discontinuity.
+    const gaitFree=!pose.sofa&&!pose.surface&&!pose.jump&&!pose.feet&&!pose.calledDrop&&!pose.wake&&
+      !pose.activity&&!coordinatedPose&&!coordinatedRecall&&afterStretch<=0&&
+      (!gaitSeen||root.position.distanceTo(gaitRoot)<=Math.max(1,speed*dt*1.6));
     for(let i=0;i<4;i++){
       const hip=legs[i].hip;
       hip.updateWorldMatrix(true,false);
       paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
-      if(gaitSeen&&(moving||wasMoving||gaitCatch[i])&&!pose.sofa&&!pose.jump&&!pose.feet){
+      if(gaitSeen&&(moving||wasMoving||gaitCatch[i])&&gaitFree){
         riseDelta.copy(paw).sub(gaitPads[i]);
-        const slow=isSara?280:400,mid=isSara?690:590,fast=isSara?545:685;
-        const pace=slow+(mid-slow)*smoothstep(45,75,speed)+(fast-mid)*smoothstep(85,130,speed);
+        const slow=isSara?245:350,mid=isSara?460:510,fast=isSara?490:610;
+        const pace=slow+(mid-slow)*smoothstep(55,70,speed)+(fast-mid)*smoothstep(90,110,speed);
         const limit=pace*dt;
         gaitCatch[i]=riseDelta.lengthSq()>limit*limit;
         if(gaitCatch[i]){
@@ -2101,11 +2127,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       }else gaitCatch[i]=false;
       gaitPads[i].copy(paw);
     }
-    gaitSeen=true;wasMoving=moving;
+    gaitSeen=true;wasMoving=moving;gaitRoot.copy(root.position);
     // On a chair descent the forefeet take the weight before the hind feet.
     // Keep the rear pads clear until the chest has had time to give.
-    if(pose.feet?.down&&!pose.surface?.support&&!pose.calledDrop&&!armDone)armLanding=true;
-    else if(pose.sofa&&pose.sofa!=='downhill'||pose.calledDrop) {armLanding=false;armAge=-1;armDone=false;}
+    if(pose.surface&&(pose.feet?.down||pose.calledDrop)&&!pose.surface.support&&!armDone)armLanding=true;
+    else if(pose.sofa&&pose.sofa!=='downhill'||pose.calledDrop&&pose.surface?.support) {armLanding=false;armAge=-1;armDone=false;}
     if(armLanding){
       const floor=root.matrixWorld.elements[13]-(pose.elevation||0);
       if(armAge<0&&Math.min(minLegY(legs[0].hip),minLegY(legs[1].hip))<floor+.8)armAge=0;

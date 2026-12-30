@@ -7,8 +7,8 @@ import {sofaSeats,beginVisit,visitPose} from './dog_sofa.js';
 import * as looks from './dog_looks.js';
 const path=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
 const skip=!path&&'Set THREE_MODULE or HOME3D_THREE_MODULE';
-for(const id of ['狗-1','狗-2'])for(const hz of [30,60])
-  test(id+' lands forefeet first from the armchair at '+hz+' Hz',{skip},async()=>{
+for(const id of ['狗-1','狗-2'])for(const hz of [30,60])for(const fast of [false,true])
+  test(id+' lands forefeet first from the armchair at '+hz+' Hz '+(fast?'called':'normal'),{skip},async()=>{
     const T=await import(pathToFileURL(path).href);
     const {GLTFLoader}=await import(pathToFileURL(path.replace('/build/three.module.js','/examples/jsm/loaders/GLTFLoader.js')).href);
     const b=readFileSync('docs/'+DOG_SCULPT[id==='狗-1'?'maji':'sara'].url);
@@ -25,7 +25,7 @@ for(const id of ['狗-1','狗-2'])for(const hz of [30,60])
     for(let n=0;n<hz;n++)feed();
     for(let n=0;n<hz*40&&!['sleep','perch','watch','settle'].includes(v.phase);n++){p=visitPose(v,1/hz,false,false);if(!p)break;feed();}
     for(let n=0;n<2*hz;n++){p=visitPose(v,1/hz,false,false);if(!p)break;feed();}
-    v.leaving=true;
+    v.leaving=true;v.userExit=fast;
     for(let n=0;n<4*hz;n++){
       p=visitPose(v,1/hz,false,false)||{...origin,heading:v.landing+Math.PI,state:'stand',elevation:0};feed();
       if(fore===null&&hips.slice(0,2).some(h=>r.root.userData.lowest(h)<.8))fore=n/hz;
