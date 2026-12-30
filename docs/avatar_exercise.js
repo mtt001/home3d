@@ -1090,9 +1090,9 @@ function releaseTap(floor, time, seconds) {
 
 // An airborne jumping jack cannot turn directly into a step. Play out
 // the same parabola and knee catch, also if another tap arrives in flight.
-function prepareSwitch(floor, from, move, ready, seconds, at) {
+function prepareSwitch(floor, from, move, ready, seconds, at, speed) {
   if (move?.id === 'bdjSky') seconds = Math.max(seconds, 1.25);
-  if (from.hop <= 0) return floor?.begin(from, move, ready, seconds) ?? null;
+  if (from.hop <= 0) return floor?.begin(from, move, ready, seconds, speed) ?? null;
   const end = at < .5 ? .5 : 1;
   const land = jacks(makePose(), end % 1);
   const after = floor?.begin(land, move, ready, seconds, 210);
@@ -1317,7 +1317,8 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
       passage = !move && state.move==='kneeTouch' && !state.preparing
         ? releaseTap(floor,state.seconds,transition) : up ? up : recovery.source ? releaseStretch(recovery,floor,from,move,ready,transition)
         : from.armArc ? lowerArms(floor,from,move,ready,transition)
-        : prepareSwitch(floor, from, move, ready, seconds, passage?.jumpingAt ?? state.seconds % 1);
+        : prepareSwitch(floor, from, move, ready, seconds, passage?.jumpingAt ?? state.seconds % 1,
+          !move && state.move==='jacks'?210:undefined);
     } else passage=null;
     if (calm && !passage) passage={duration:seconds, poseAt(out,t){ transferPose(out,from,upright,sm(t/seconds)); return '調整站姿'; }};
     trans=0;
