@@ -48,7 +48,7 @@ for(const fps of [30,60])for(const speed of [1,2,4]){
 for(const act of ['stow','keysBack']){
  const runs=new Map();
  for(const r of rows)if(r.act===act&&r.err.length){const k=[r.brief,r.fps,r.speed].join(' ');(runs.get(k)??runs.set(k,[]).get(k)).push(r);}
- assert.equal(runs.size,12,act+' runs');
+ assert.equal(runs.size,act==='stow'?12:6,act+' runs');   // the short way home has no keys
  for(const [k,list] of runs){
   const at=list.reduce((a,b)=>Math.abs(b.u-.58)<Math.abs(a.u-.58)?b:a),miss=Math.max(...at.err);
   assert.ok(miss<3.5,act+' '+k+': hand '+miss+' cm from its place');
