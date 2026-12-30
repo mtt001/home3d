@@ -814,6 +814,7 @@ export const moveLength = (move) => move.seconds ?? move.reps * move.repTime;
 // path runs backwards on the way up or if the owner changes the exercise.
 // Measurements are in the same local frame as lineAt(), not mesh offsets.
 const READY = .84, FOLD = 1.98, PLANT = .44, OUT = FOLD + 5 * PLANT;
+const WALKOUT_PACE = 1.18;
 const topPlank = lineAt(makePose(), TOP_S);
 const toeReach = toe => 19*Math.cos(toe) - 6.3*Math.sin(toe);
 const toeAnchor = PLANK_FOOT_F + toeReach(PLANK_TOE);
@@ -1094,7 +1095,7 @@ function prepareSwitch(floor, from, move, ready, seconds, at) {
   if (from.hop <= 0) return floor?.begin(from, move, ready, seconds) ?? null;
   const end = at < .5 ? .5 : 1;
   const land = jacks(makePose(), end % 1);
-  const after = floor?.begin(land, move, ready, seconds);
+  const after = floor?.begin(land, move, ready, seconds, 210);
   const flight = end - at;
   let clock = at;
   return {
@@ -1123,12 +1124,12 @@ function prepareSwitch(floor, from, move, ready, seconds, at) {
 function floorPassage() {
   let position=0;
   const stance=standPose();
-  function begin(from, move, ready, seconds) {
+  function begin(from, move, ready, seconds, speed=move?210:160) {
     const down=move?.id==='pushup'||move?.id==='plank';
     const goal=down?OUT:0, start=position;
     if (start===goal) {
       if (down) return null;
-      const transfer = changeStance(from, ready, seconds, slowFlowEntries.has(move?.id) ? 12 : 0, move?210:160);
+      const transfer = changeStance(from, ready, seconds, slowFlowEntries.has(move?.id) ? 12 : 0, speed);
       if (!transfer) return null;
       return {duration:transfer.duration, poseAt(out,t) {
         transfer.sample(out,t);
@@ -1152,7 +1153,8 @@ function floorPassage() {
     const exit = !down ? changeStance(stance, ready, .55) : null;
     const before = start === 0 ? entry?.duration ?? .55 : start === OUT ? .50 : 0;
     const length=Math.abs(goal-start);
-    const duration=before+length+(down?0:exit?.duration ?? .55);
+    const travel=length*WALKOUT_PACE;
+    const duration=before+travel+(down?0:exit?.duration ?? .55);
     function poseAt(out, elapsed, target) {
       if(elapsed<before) {
         const amount=sm(elapsed/before);
@@ -1161,11 +1163,11 @@ function floorPassage() {
         else lineAt(out,mix(from.pu+DIMS.torso*Math.cos(from.trunk),TOP_S,amount));
         return down?'站穩雙腳':'推起上身';
       }
-      const walked=clamp(elapsed-before,0,length);
+      const walked=clamp((elapsed-before)/WALKOUT_PACE,0,length);
       position=walked>=length?goal:start+(down?walked:-walked);
-      if(elapsed>before+length && !down){
-        if(exit)exit.sample(out,elapsed-before-length);
-        else lerpPose(out,stance,target,sm((elapsed-before-length)/.55));
+      if(elapsed>before+travel && !down){
+        if(exit)exit.sample(out,elapsed-before-travel);
+        else lerpPose(out,stance,target,sm((elapsed-before-travel)/.55));
         return '回到站姿';
       }
       walkoutPose(out,position,stance);
