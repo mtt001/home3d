@@ -695,6 +695,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   let tailSeen=false,tailFollowing=false;
   const gaitPads=legs.map(()=>new THREE.Vector3()),gaitCatch=legs.map(()=>false);
   let gaitSeen=false,wasMoving=false;
+  let armLanding=false,armAge=-1,armDone=false;
   const blinkRanges=[];
   {
     const merged=head.children.find(child=>child.userData.mergedRanges?.['glossy-eye-1']);
@@ -2098,6 +2099,24 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       gaitPads[i].copy(paw);
     }
     gaitSeen=true;wasMoving=moving;
+    // On a chair descent the forefeet take the weight before the hind feet.
+    // Keep the rear pads clear until the chest has had time to give.
+    if(pose.feet?.down&&!pose.surface?.support&&!pose.calledDrop&&!armDone)armLanding=true;
+    else if(pose.sofa&&pose.sofa!=='downhill'||pose.calledDrop) {armLanding=false;armAge=-1;armDone=false;}
+    if(armLanding){
+      const floor=root.matrixWorld.elements[13]-(pose.elevation||0);
+      if(armAge<0&&Math.min(minLegY(legs[0].hip),minLegY(legs[1].hip))<floor+.8)armAge=0;
+      const clear=3.5-4.2*smoothstep(.045,.095,armAge);
+      for(let i=2;i<4;i++){
+        const hip=legs[i].hip,low=minLegY(hip),up=floor+clear-low;
+        if(up>0){
+          targetPaw.set(0,up,0).applyMatrix4(rollInverse);
+          riseLocal.set(0,0,0).applyMatrix4(rollInverse);
+          hip.position.add(targetPaw.sub(riseLocal));
+        }
+      }
+      if(armAge>=0){armAge+=dt;if(armAge>.13){armLanding=false;armAge=-1;armDone=true;}}
+    }
     riseSeen=true;wasSitting=state==='sit';
     // A sleep-to-descent transfer can rotate the torso faster than the
     // tail attachment can follow. Carry the attachment in world space.
