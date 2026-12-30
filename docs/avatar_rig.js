@@ -2510,7 +2510,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     bone.quaternion.copy(routeParentQ).invert().multiply(routeTurnQ).multiply(routeHeadQ);
     bone.updateMatrixWorld(true);
   }
-  function update({ posed, life, approach, x, z, yaw, stairAt, stairBackwards, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
+  function update({ posed, life, approach, x, z, yaw, stairAt, stairBackwards, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, routeSupport = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
     if(routeChestChanged){routeChestChanged.quaternion.copy(routeChestRest);routeChestChanged=null;}
     if(routeHeadChanged){routeHeadChanged.quaternion.copy(routeHeadRest);routeHeadChanged=null;}
     // Before the pose restores: some of them put the whole body back where they found it.
@@ -3308,7 +3308,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     leashRig?.update({ enabled:leashes, dogs, leashDogs, cx, cy, rooms:M.rooms || [], walls:M.walls || [] });
     // On level navigation, ground the rendered outsole before locking its
     // contact point. Leave stairs, leashes and scene poses to their own solvers.
-    const floorSupport=floorWalk&&!stairAt&&!exercise&&!play&&!seated&&!crouched&&!leashes&&!(life?.weight>0);
+    const floorSupport=(floorWalk||routeSupport)&&!stairAt&&!exercise&&!play&&!seated&&!crouched&&!leashes&&!(life?.weight>0);
     const ballStep=!walking&&!seated&&(ballGame(play)||ballFeetReady&&(!play||!!play.ballReturning)&&
       !exercise&&!crouched&&!(life?.weight>0)&&!snap&&wasVisible&&displacement<20);
     if(stepFacing||shortContact||ballStep)soleHeight([footBone('left'),footBone('right')]);

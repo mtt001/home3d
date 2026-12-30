@@ -930,6 +930,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       if(firstPerson)avatar.root.visible=true;
       return {x:px,z:pz,yaw:ownerYaw,play:gearPlay??leaveActs?.pose(journey.segments,s,gearOwner)??play,holdLeash:entryDogs.map(d=>d.leash),
       stairBackwards:!!s.reversed,
+      routeSupport:s.type==='outdoor-route',
       stairAt:s.type==='stairs'?stairFooting(journey.segments[s.segment],s.pathT,y,cx,cy):onTreads?footing.tread:null,
       stepFacing:!!leadTurn.turning,turnIn:!!journey.segments[s.segment].act,snapFacing:!!leadTurn.turning&&(turnJump||!wasPlaying),
       walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:true,dt:seekView?0:dt,
