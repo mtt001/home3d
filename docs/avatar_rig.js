@@ -2243,7 +2243,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const smoothStep = (v) => { const u = clampNumber(v, 0, 1); return u * u * (3 - 2 * u); };
   const travel = { ux: 0, uz: 0, turn: 0, onGround: false, cut: false };
   const leadCarry = { k: [0, 0], live: false, rain: 0 };
-  let freePoseWas=false,freePoseHold=0,freePoseBlend=0,strideGate=0;
+  let freePoseWas=false,freePoseHold=0,freePoseBlend=0,strideGate=0,leadsWere=false;
   const gaitState = { cycle: 0, lastWalk: null, stride: 92, speed: 1, walkW: 0, stairsW: 0, grade: 0, flight: null, clock: 0, lastRootY: null, lastDt: 1 / 60, climb: 0 };
 
   const resetFootTracking = () => {
@@ -3159,7 +3159,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
           // returned before the next solve: an exercise pulls the feet back to
           // its own floor, so a kept offset sinks him a little every frame.
           // Other actions retain their original grounding.
-          if((!life||!(life.weight>0)||seatLife(life.id))&&(seatFlag||sitT>0||turnHandover>0||exK>.001||ballFeetReady||playPose?.stooping||ballGame(play)))groundOffset=soles?-Math.min(...soles):ANKLE_Y-lowestFoot;
+          if(playPose?.stooping||(!life||!(life.weight>0)||seatLife(life.id))&&(seatFlag||sitT>0||turnHandover>0||exK>.001||ballFeetReady||ballGame(play)))groundOffset=soles?-Math.min(...soles):ANKLE_Y-lowestFoot;
         }
         if(walkingNow && freeWalk && !treads && gaitState.stairsW < .01) {
           // Match the rounded outsole, without moving the pelvis with it.
@@ -3340,13 +3340,17 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       lastLifeKind=kind;lastLaundryLeg=laundryLeg;
     }
     if(freePose)armSettling=false;
+    // The leads gone: his hands travel to the free swing, or to rest, at their own pace.
+    const leadsHeld=Array.isArray(leashHeld)?leashHeld.some(Boolean):!!leashHeld;
+    if(leadsWere&&!leadsHeld)freePoseHold=Math.max(freePoseHold,.6);
+    leadsWere=leadsHeld;
     const handover=freePoseHold>0 || seatHandover>0 || (turnHandover>0&&stepFacing) || lifeHandover>0 || armSettling;
     // Only the requested changes hand over the arms. A held prop owns its
     // contact once acquired, and all other actions retain their original pose.
     const holdingProp=!!play?.carrying || ((life?.weight??0)>0.001 && (kind!=='read'||(!readFollow && (life?.weight??0)>=1)) && kind!=='takein' &&
       !((kind==='music'||kind==='desk')&&life.choreography) && !(kind==='pad'&&((life?.weight??0)<1||(life.t??9)<1.7)) &&
       !(kind==='tv'&&life.choreography&&(life.t??0)<1.2));       // the remote is not in his hand before 1.34 s
-    const leashWalk=walking&&(Array.isArray(leashHeld)?leashHeld.some(Boolean):!!leashHeld);
+    const leashWalk=walking&&leadsHeld;
     const leashFollow=(leashWalk||leashSettling)&&!life&&!play&&!exercise&&!seated&&!crouched&&!greet&&!holdingProp;
     if(!leashFollow)armSettling=!!playPose?.arms?.finishMotion(smoothDt,
       wasVisible&&displacement<=90&&playback===1&&handover&&!holdingProp,

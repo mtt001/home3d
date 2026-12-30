@@ -97,3 +97,14 @@ test('a lead step once begun is finished',{skip},async()=>{
     assert.ok(most<4,`stopped at ${age}: the shoe moves ${most.toFixed(1)} cm in a frame`);
   }
 });
+
+test('a standing activity right after a stopped throw keeps his height',{skip},async()=>{
+  const {A,watch,to,fresh}=await stage(60),bone=A.avatar.root.getObjectByName('Bone')??A.bone('hips').parent;
+  const height=()=>A.avatar.root.worldToLocal(bone.getWorldPosition(new A.T.Vector3())).y;
+  fresh();const first=height();
+  for(let n=0;n<3;n++){
+    to('tease',1.2);to('ready',1.3);to('throw',.1);A.cancel();
+    A.S.extra={life:{id:'wash',weight:1,t:2}};watch(1);fresh();
+  }
+  assert.ok(Math.abs(height()-first)<.5,`moved by ${(height()-first).toFixed(1)} cm`);
+});
