@@ -1206,16 +1206,16 @@ function releaseYoga(cursor, floor, from, move, ready, seconds) {
     return out;
   };
   return {
-    duration:1.3*left+(after?.duration??(move?seconds:0)),
+    duration:1.45*left+(after?.duration??(move?seconds:0)),
     poseAt(out,elapsed,target) {
-      if(elapsed<1.3*left) {
-        way.at=done+elapsed/1.3;
+      if(elapsed<1.45*left) {
+        way.at=done+elapsed/1.45;
         poseOnWay(out,way.at);
         return '慢慢起身';
       }
       cursor.move=null; cursor.run=null;
-      if(after) return after.poseAt(out,elapsed-1.3*left,target);
-      transferPose(out,centre,target,move?sm((elapsed-1.3*left)/seconds):1);
+      if(after) return after.poseAt(out,elapsed-1.45*left,target);
+      transferPose(out,centre,target,move?sm((elapsed-1.45*left)/seconds):1);
       return '調整站姿';
     }
   };
@@ -1307,7 +1307,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     copyPose(from,pose);
     // Stopping 瑜伽, 太極 or 八段錦 he lowers his arms and brings his feet in without hurry.
     const calm = !move && (isYoga(state.move) || isFlow(state.move) || isForm(state.move));
-    const seconds = slowFlowEntries.has(move?.id) ? Math.max(1.1,transition) : calm ? EXIT :
+    const seconds = slowFlowEntries.has(move?.id) ? Math.max(1.1,transition) : calm ? EXIT + .3 :
       !move && coached ? transition + .3 : transition;
     if (floor || from.armArc || recovery.source || floorPose.move) {
       const ready = move ? movePose(makePose(), move, at) : upright;
@@ -1317,7 +1317,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
         : from.armArc ? lowerArms(floor,from,move,ready,transition)
         : prepareSwitch(floor, from, move, ready, seconds, passage?.jumpingAt ?? state.seconds % 1);
     } else passage=null;
-    if (calm && !passage) passage={duration:EXIT, poseAt(out,t){ transferPose(out,from,upright,sm(t/EXIT)); return '調整站姿'; }};
+    if (calm && !passage) passage={duration:seconds, poseAt(out,t){ transferPose(out,from,upright,sm(t/seconds)); return '調整站姿'; }};
     trans=0;
   }
   const stageLabel = (move, time) => {
