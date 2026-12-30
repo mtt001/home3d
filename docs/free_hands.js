@@ -4,7 +4,7 @@ export {createPetWrists} from './pet_wrists.js';
 // 16_19), angles in radians forward of hanging. Upper-arm swing (well back
 // past the hip, then a little past it in front), elbow bend (straighter going
 // back, more on the forward swing, trailing the shoulder). `at` is the share of the walk cycle where this hand is in front.
-const STRIDE={at:{L:.77,R:.27},upper:[-.206,.29,.006],elbow:[.485,.155,-.03],trail:.07,out:.48,inward:1.6};
+const STRIDE={at:{L:.77,R:.27},upper:[-.23,.293,.006],elbow:[.512,.09,0],trail:.07,out:.48,inward:1.6};
 // Extra curl of a swinging hand's fingers, index to little, over its joints.
 const LOOSE=[.3,.24,.15,.05],SHARE=[.36,.4,.24];
 export function createFreeHands({THREE,parts,sides,turn,clampNumber,root}){

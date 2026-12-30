@@ -48,13 +48,13 @@ test('unrelated actions retain the original joint transforms', {skip}, async t=>
 // 12/29: in this row wash follows eat, so it begins with him getting up from the table, which is slower now
 // (at most 2.64 cm; morning 1.20 cm until frame 50). Run first in a fresh avatar, wash and morning are
 // identical to ddd18c77 in all bone world positions over 90 frames: 0.00 cm.
-// 12/30: the walk itself changed (arms, shoulders, head: at most 11.09 cm free, 6.63 cm with leads). Eat follows
+// 12/30: the walk itself changed (arms, shoulders, head: at most 11.70 cm free, 6.63 cm with leads). Eat follows
 // the walk with leads here and differs until frame 10; run first in a fresh avatar it is identical to a69c2b7a
 // in all bone world positions over 90 frames: 0.00 cm.
 const EXPECTED={
-  walk:'3ac8c8bef32b5987e2bbb9c4a352209dfb7cb680d501e7b282c2195f7ae3352c',
+  walk:'a411fdacb68e2ca85a9d35a353bddc05944225e1e948e57e84d0aa1b7f43179c',
   leash:'9a1c4e99e3189df936dea4953a475ace5fc3948f8a06ec48ff2fe1380f978226',
-  eat:'5410f3aa41146d7327ae305dfd15f1b1e66d87761602bff440fb450b51f8b850',
+  eat:'c47c3b882a088469f6c6ba11aa4770bf108e3a123042430103dd1d4ae4d2f405',
   wash:'870c94b2f468bee68473aad93feace582b8ba775c899a2f024aa2fc9690f1609',
   morning:'370d34b1781e562d276bd4a5cddb52fbdfac21fdd12fcf66a4f7367772975788'
 };
