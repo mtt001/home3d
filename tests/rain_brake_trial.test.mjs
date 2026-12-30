@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-test('building stairs support ankle stays within 6 cm', {skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)}, async()=>{
+test('support ankle on flat ground, walking to a stop', {skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)}, async()=>{
 const root=process.cwd();
 const {load}=await import(root+'/tools/motion_fixture.mjs');
 const {createJourney}=await import(root+'/docs/world/journey.js');
@@ -51,7 +51,9 @@ for(const slope of [0,1])for(const withTreads of [false])for(const leash of [[1,
  for(let i=0;i<seg.duration*fps;i++){const s=j.seek(seg.start+i/fps);const [x,y,z]=s.position;const v=pv?Math.hypot(x-pv[0],z-pv[1])*fps:0;pv=[x,z];const a=Math.atan2(s.direction[0],-s.direction[2]);if(Number.isFinite(a))yw=a;
   const tr=withTreads?Object.assign((a)=>h(a)-y,{y,solve:true,most:0}):null;
   fr.push({x,y,z,yaw:yw,walkDistance:s.walkDistance,walking:s.moving,stairAt:tr,floor:a=>h(a),warm:i<fps,v,at:i/fps});}
- const r=probe(fr,fps,1,leash);console.log('fixture',slope?'slope':'flat','treads',withTreads,'leash',leash[0],'speeds',Math.min(...fr.map(f=>f.v)).toFixed(0),Math.max(...fr.map(f=>f.v)).toFixed(0),'y',exit[1].toFixed(0),sum(r),'worst',JSON.stringify(r.steps.sort((a,b)=>b.net-a.net).slice(0,3).map(s=>[+s.net.toFixed(1),Math.round(s.v),s.at?.toFixed(1)])));
+ const r=probe(fr,fps,1,leash);
+ if(!slope)for(const v of r.steps)assert.ok(Math.hypot(v.ax,v.az)<=6,`ankle slid ${Math.hypot(v.ax,v.az).toFixed(1)} cm`);
+ console.log('fixture',slope?'slope':'flat','treads',withTreads,'leash',leash[0],'speeds',Math.min(...fr.map(f=>f.v)).toFixed(0),Math.max(...fr.map(f=>f.v)).toFixed(0),'y',exit[1].toFixed(0),sum(r),'worst',JSON.stringify(r.steps.sort((a,b)=>b.net-a.net).slice(0,3).map(s=>[+s.net.toFixed(1),Math.round(s.v),s.at?.toFixed(1)])));
 }
 
 });

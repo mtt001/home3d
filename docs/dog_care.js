@@ -23,8 +23,8 @@ export const HOOKS={x:944,y:506},AT_HOOKS={x:908,y:506};
 const BEYOND={x:10,y:-145},ASIDE={x:-70,y:-140},BASKET={dx:40,dy:-14};
 // One steady shot from the dining side, plan cm from his knees (y is height, z is the plan's y).
 const VIEW={aim:{dx:15,y:50,dy:-75},eye:{dx:-185,y:148,dy:-75}};
-// From beyond the bowls, high enough to see them drink and him by the door.
-const BOWLS={aim:{x:655,y:40,z:470},eye:{x:825,y:235,z:280}};
+// Over the bowls from the room's side, near enough to see both faces and what is in the bowls.
+const BOWLS={aim:{x:492,y:20,z:474},eye:{x:578,y:88,z:432}};
 const shot=at=>({aim:{x:at.x+VIEW.aim.dx,y:VIEW.aim.y,z:at.y+VIEW.aim.dy},eye:{x:at.x+VIEW.eye.dx,y:VIEW.eye.y,z:at.y+VIEW.eye.dy}});
 // The welcome is framed wide from its first moment (fpv.js cuts to it once).
 const WELCOME={...shot(KNEEL),cut:true};
@@ -276,8 +276,10 @@ export function createCare(ctx,props=null){
     settle();
     if(s.id==='feed'){
       props?.hideFood?.();
-      for(const token of s.tokens)if(token.arrived&&b.ownsMove(token)&&dist(pose(token.care),token.spot)<12)
-        props?.food?.(token.care,token.spot,token.facing,Math.max(0,1-(s.there||0)/s.dur));
+      for(const token of s.tokens)if(token.arrived&&b.ownsMove(token)&&dist(pose(token.care),token.spot)<12){
+        token.ate=(token.ate||0)+dt;   // each empties its own bowl, whether or not the other has come
+        props?.food?.(token.care,token.spot,token.facing,Math.max(0,1-token.ate/s.dur));
+      }
     }else props?.hideFood?.();
     // Tail going and eyes up at him for as long as the welcome lasts.
     if(greeted&&s.id!=='shake')for(const id of dogs)b.playGreet?.(id,{x:owner.x,y:owner.y,height:150});

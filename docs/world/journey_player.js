@@ -667,6 +667,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     lobbyOpen=lobbyDoorTarget([s.position,...lastDogs],lastCamera,lobbyOpen);
     setLiftDoors(journeyLiftState(journey.segments,s,departureFloor),lobbyOpen);
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
+    const cameFrom=turnTime??0;
     const turnJump=seekView||turnTime===null||Math.abs(s.time-turnTime)>.4;turnTime=s.time;
     const bodyHeading=bodyTurn.step(heading,wasPlaying?Math.min(dt,.1)*Number(speed.value):0,turnJump);
     // Outdoors the camera swings round a corner at a limited rate instead of following the path's heading frame by
@@ -680,7 +681,10 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     hint.hidden=!name;
     signals?.update([px,y,pz],s.crossing);
     const exterior=outdoorAmount(s.position,s.type);
-    if(seekView&&weather?.value==='rain'&&s.time>=(journey.segments.find(v=>v.type==='outdoor-route')?.start??Infinity))rainTrip.update(true,1);
+    if(seekView&&weather?.value==='rain'){   // the slider went past the whole way outdoors
+      const out=journey.segments.find(v=>v.type==='outdoor-route')?.start??Infinity;
+      if(cameFrom<out&&s.time>=out)rainTrip.update(true,1);
+    }
     const rainy=rainTrip.update(weather?.value==='rain',exterior);
     const outdoorLight=lightFade.step(exterior,dt,seekView);
     if(world.world)world.world.context.journeyOutdoor=outdoorLight;   // the page's tone curve follows it (indoor_light.js)
