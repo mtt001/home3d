@@ -28,3 +28,25 @@ test('the dogs walk round him where he stands, and still get their rest',()=>{
   assert.ok(walking/time<.33,`on their feet ${(100*walking/time).toFixed(0)} % of the time`);
   assert.ok(longest<40,`one walk of ${longest.toFixed(0)} s`);
 });
+
+test('at night a dog asleep on the floor gets up no more often when he stops beside it',()=>{
+  const dt=1/30;
+  const night=beside=>{
+    let naps=0,up=0;
+    for(let seed=0;seed<8;seed++){
+      const m=JSON.parse(model);m.furniture=m.furniture.filter(f=>!/沙發|床/.test(f.name||''));
+      const brain=makeDogBrain(m,m.furniture,{seed});
+      const room={hour:23,life:true,needs:true,dogLife:true,dogPair:true,owner:{x:300,y:450,yaw:0},ownerPath:null};
+      brain.setLivingRoom(room);
+      for(let i=0;i<90/dt;i++)brain.update(dt);
+      const k=brain.poses.findIndex(p=>['down','rest','sleep'].includes(p.state)&&!p.sofa&&!(p.elevation>2));if(k<0)continue;
+      naps++;if(beside)room.owner={x:brain.poses[k].x+12,y:brain.poses[k].y,yaw:0};
+      let woke=false;for(let i=0;i<3/dt;i++)if(brain.update(dt)[k].state==='walk')woke=true;
+      if(woke)up++;
+    }
+    return {naps,up};
+  };
+  const near=night(true),far=night(false);
+  assert.ok(near.naps>=3,near.naps+' asleep on the floor');
+  assert.ok(near.up<=far.up,`${near.up} of ${near.naps} got up beside him, ${far.up} by themselves`);
+});

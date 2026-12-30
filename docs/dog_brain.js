@@ -456,7 +456,8 @@ export function makeDogBrain(model, items, options={}) {
     if(!(Math.hypot(owner.x-stoodX,owner.y-stoodY)<4)){stoodX=owner.x;stoodY=owner.y;stoodFor=0;standing=null;return;}
     stoodFor+=dt;
     if(standing){
-      // He stopped against a dog that was already there: after a moment she gets up and gives him room.
+      // He stopped against a dog that was already there: after a moment she gets up and gives him room. A sleeping dog sleeps on.
+      if(routine&&['sleep','nap'].includes(routine.phase)||room&&(room.hour>=21||room.hour<6))return;
       for(const a of agents){
         const near=!a.asked&&!a.play&&!a.dodge&&!a.visit&&!a.reserved&&!a.waitDog&&!a.guidePaused&&!a.guideRoute&&!a.guideTarget&&a.item.visible!==false&&
           a.pathIndex>=a.path.length&&a.nextAction!=='eat'&&a.state!=='eat'&&a.nextAction!=='pair'&&bodyGap(a.item,a.item.angle||0,standing,owner.yaw||0,0)<24;
