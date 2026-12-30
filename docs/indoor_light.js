@@ -271,6 +271,8 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
   const home={sun:0,sunColor:new T.Color(),sunPosition:new T.Vector3(),sky:0,skyColor:new T.Color(),ground:new T.Color(),fill:0,exposure:1,lamps:0};
   let walking=false,step=1,flat=1,outdoor=0,dark=null,dimmed=1,away=false;
   const scaled=new Map(),real={sunColor:new T.Color(),sunPosition:new T.Vector3(),skyColor:new T.Color(),ground:new T.Color()};
+  const eased={sunColor:new T.Color(),sunPosition:new T.Vector3(),skyColor:new T.Color(),ground:new T.Color()};
+  let lightEaseReady=false,lightDt=0;
   let lit=false;
   // Room reflections fade by strength: swapping the map away would rebuild shaders.
   function reflections(k){
@@ -404,6 +406,8 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
     }
   }
   function update({inside,items,groups,furniture,day,solar=false,beams=true,tier,dt=.016,lamps=0,walkOutdoor=0,period,curtain=1}){
+    lightDt=dt;
+    if(!inside||walking)lightEaseReady=false;
     rainy=inside&&!walking?rainyDay(day,hemisphere.userData?.overcast):walking?rainy:0;
     outdoor=walkOutdoor;away=walking&&flat<.5;
     if(active!==inside){
@@ -440,7 +444,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
       else gi.disable();
     }else if(away)rays(false,sun);
     // On a walk the room keeps the hour it had, like the rest of its light.
-    if(!walking)hours.update({active,period:solar?undefined:period,curtain,overcast:hemisphere.userData?.overcast??0,
+    if(!walking)hours.update({active,period:solar?undefined:period,curtain,dt,overcast:hemisphere.userData?.overcast??0,
       glow:glow.value,power:Math.min(1,lamps),level:evening?.lamps.level});
     if(!active)return;
     portrait.desk(furniture&&groups.get('臥室1-2'),dt);
@@ -489,10 +493,34 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
     hemisphere.groundColor.lerp(home.ground,flat).lerp(corridorFloor,.6*warm);
     if(fill)fill.intensity=mix(fill.intensity,home.fill,flat);
   }
+  // Save the requested rig before easing it. The render finally block restores
+  // these values so the daylight controls retain their own settings.
+  function easeLights(){
+    lit=true;
+    real.sun=sun.intensity;real.sky=hemisphere.intensity;real.fill=fill?.intensity??0;
+    real.sunColor.copy(sun.color);real.sunPosition.copy(sun.position);
+    real.skyColor.copy(hemisphere.color);real.ground.copy(hemisphere.groundColor);
+    const k=lightEaseReady?1-Math.exp(-Math.max(0,lightDt)*4):1;
+    lightEaseReady=true;
+    eased.sun= k===1?real.sun:mix(eased.sun,real.sun,k);
+    eased.sky= k===1?real.sky:mix(eased.sky,real.sky,k);
+    eased.fill=k===1?real.fill:mix(eased.fill,real.fill,k);
+    if(k===1){
+      eased.sunColor.copy(real.sunColor);eased.sunPosition.copy(real.sunPosition);
+      eased.skyColor.copy(real.skyColor);eased.ground.copy(real.ground);
+    }else{
+      eased.sunColor.lerp(real.sunColor,k);eased.sunPosition.lerp(real.sunPosition,k);
+      eased.skyColor.lerp(real.skyColor,k);eased.ground.lerp(real.ground,k);
+    }
+    sun.intensity=eased.sun;sun.color.copy(eased.sunColor);sun.position.copy(eased.sunPosition);
+    hemisphere.intensity=eased.sky;hemisphere.color.copy(eased.skyColor);hemisphere.groundColor.copy(eased.ground);
+    if(fill)fill.intensity=eased.fill;
+  }
   function balance(){
     unscaled.copy(gi.power.value);savedGlow=glow.value;
     share=walking?flat:1;
     if(walking){walkLights();gi.power.value.multiplyScalar(share);glow.value*=share;}
+    else if(active)easeLights();
     white.copy(hemisphere.color);
     if(active){
       // A rainy day is a little cooler than a clear one.
@@ -522,14 +550,20 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
     mat.userData.windowGlow=true;
     mat.emissive.set(0);
     mat.onBeforeCompile=s=>{
-      s.uniforms.paneLight=hours.pane;s.uniforms.paneShare=hours.paneShare;
+      s.uniforms.paneLight=hours.pane;s.uniforms.paneShare=hours.paneShare;s.uniforms.paneTwilight=hours.paneTwilight;
       s.vertexShader='varying float paneHeight;\n'+s.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\npaneHeight=(modelMatrix*vec4(transformed,1.)).y;');
-      s.fragmentShader='uniform vec3 paneLight;uniform float paneShare; varying float paneHeight;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=paneLight*paneShare*(.18+1.6*smoothstep(68.,205.,paneHeight));');
+      s.fragmentShader='uniform vec3 paneLight;uniform float paneShare,paneTwilight; varying float paneHeight;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ndiffuseColor.a=mix(diffuseColor.a,.42,paneTwilight*paneShare);\ntotalEmissiveRadiance+=paneLight*paneShare*(.18+1.6*smoothstep(68.,205.,paneHeight));');
     };
   }
-  return {balance,dim,
+  function mat(mesh){
+    // The room furniture shares this material, so isolate the mats before
+    // adding the floor lighting. Geometry and draw count stay unchanged.
+    mesh.material=mesh.material.clone();
+    mesh.material.onBeforeCompile=hours.attachMat;
+  }
+  return {balance,dim,mat,
     // Room lamps for the next pictures; restoreLamps runs after the bedtime dimmer is undone.
     evening(state){evening=state},restoreLamps(){evening?.lamps.restore()},restoreBalance(){
       hemisphere.color.copy(white);gi.power.value.copy(unscaled);glow.value=savedGlow;hours.share(active?1:0,1);

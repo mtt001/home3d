@@ -1196,7 +1196,9 @@ for (const r of M.rooms) {
   const m = new THREE.Mesh(g,finish);
   m.receiveShadow = true; scene.add(m);
 }
-scene.add(roomsPhoto.floorMats(THREE,cx,cy));
+const roomMats=roomsPhoto.floorMats(THREE,cx,cy);
+indoorLight?.mat?.(roomMats);
+scene.add(roomMats);
 scene.add(roomsPhoto.hallWall(THREE,cx,cy));
 // A single inward-facing cap for walk mode. The open cutaway is unchanged.
 const roomCeiling=new THREE.Mesh(new THREE.ShapeGeometry(M.rooms
@@ -3461,6 +3463,7 @@ const tickFailed=new Set();
 function household(name,run,dt){
   try{return run(dt);}catch(error){if(!tickFailed.has(name)){tickFailed.add(name);console.error('[home3d] '+name,error);}}
 }
+let easedLampPower=0;
 function loop(now=0, frame=null) {
   if(pacer.skip(now,!!quality?.tier&&!cinema?.active&&!xrSession.isPresenting()&&!!document.documentElement.dataset.home3dDrawn))return;
   const dt = lastFrame ? Math.min(0.5, (now-lastFrame)/1000) : 0;
@@ -3553,8 +3556,11 @@ function loop(now=0, frame=null) {
     performancePanel.onXRChange(xrPresenting);
   }
   fpvCardboard.refresh();
-  const lampsNow=solarButton.getAttribute('aria-pressed')==='true'
+  const lampTarget=solarButton.getAttribute('aria-pressed')==='true'
     ? (interiorLights[0]?.intensity??0)/58000 : Number(daylight.period==='night'||daylight.period==='dusk'||interiorLights[0]?.intensity>0);
+  easedLampPower+=(lampTarget-easedLampPower)*(1-Math.exp(-dt*3));
+  if(Math.abs(lampTarget-easedLampPower)<.001)easedLampPower=lampTarget;
+  const lampsNow=easedLampPower;
   // A walk leaves the home's lamps and light as they were until the lens is out of the front door.
   const walking=!!homeWorld.world?.context.journeyActive;
   const atHome=indoorLight?.walk?.({on:walking,camera,target:controls.target,dt,lamps:lampsNow});

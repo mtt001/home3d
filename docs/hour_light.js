@@ -16,15 +16,29 @@ export const PRESETS={
   dusk:{elevation:1,azimuth:242},
   night:{elevation:-35,azimuth:300},
 };
+const presetSkies=Object.create(null);
 export const skyOf=period=>{
   const p=PRESETS[period];
   if(!p)return null;
+  if(presetSkies[period])return presetSkies[period];
   const a=p.azimuth*RAD,h=p.elevation*RAD;
-  return {...p,vector:[Math.sin(a)*Math.cos(h),Math.sin(h),-Math.cos(a)*Math.cos(h)]};
+  return presetSkies[period]={...p,vector:[Math.sin(a)*Math.cos(h),Math.sin(h),-Math.cos(a)*Math.cos(h)]};
 };
 
 const COOL=[.88,.97,1.11],NOON=[1.03,1,.95],AMBER=[1.34,.83,.42],GREY=[.92,.96,1.04];
 const veil={rain:.14,overcast:.22,cloudy:.6};
+
+// Linear light from the sky. The low sun lights the horizon before the
+// shorter wavelengths dominate. Fade back to the established day/night
+// values outside the twilight interval.
+export function twilightSky(elevation,clear,out){
+  const amount=ramp(-18,-12,elevation)*(1-ramp(4,10,elevation));
+  const warm=ramp(-6,4,elevation),weather=clamp(clear);
+  out[0]=mix(.19,mix(.10,.72,warm),weather);
+  out[1]=mix(.23,mix(.24,.38,warm),weather);
+  out[2]=mix(.29,mix(.52,.18,warm),weather);
+  return amount;
+}
 
 // sky: {elevation, azimuth, vector (x east, y up, z south), sky, wet}. curtain:
 // 1 open, 0 drawn. overcast: 0..1 from the real weather outside.
@@ -32,6 +46,7 @@ export function hourState(sky,{curtain=1,overcast=0}={},out={colour:[1,1,1],livi
   const {elevation,azimuth,vector}=sky;
   const low=1-ramp(9,34,elevation),pm=ramp(170,215,azimuth);
   const clear=Math.min(sky.wet?veil.rain:veil[sky.sky]??1,1-.75*clamp(overcast));
+  out.clear=clear;
   const dayness=ramp(-7,2,elevation);
   for(let i=0;i<3;i++){
     const hue=mix(NOON[i],mix(COOL[i],AMBER[i],pm),low);
@@ -64,8 +79,8 @@ function aim(out,x,y,z,sun,k){
 }
 
 const pars=`
-uniform float hourOn,hourNight,hourCast,hourDusk;
-uniform vec3 hourColour,hourRayL,hourRayK;
+uniform float hourOn,hourNight,hourCast,hourDusk,hourTwilight,hourSoft,hourDiffuse,hourSun;
+uniform vec3 hourColour,hourRayL,hourRayK,hourSky;
 uniform vec2 hourGain,hourPlane;
 uniform vec4 hourWin,hourDoor,hourLampA,hourLampB,hourLampC;
 float hourRect(vec2 at,vec4 r,float blur){
@@ -98,10 +113,10 @@ if(hourOn>0.){
     if(liv>0.&&hourRayL.z<-.1){
       float t=max(0.,p.z-hourPlane.x)/-hourRayL.z;
       vec3 h=p+hourRayL*t;
-      float blur=6.+.13*t;
+      float blur=6.+.13*t+hourSoft;
       float bars=(1.-.5*(1.-smoothstep(1.,blur+5.,abs(h.x-.5*(hourWin.x+hourWin.y)))))
         *(1.-.4*(1.-smoothstep(1.,blur+5.,abs(h.y-mix(hourWin.z,hourWin.w,.667)))));
-      spill=hourGain.x*hourRect(h.xy,hourWin,blur)*bars*smoothstep(0.,.45,dot(n,hourRayL))*exp(-t/520.);
+      spill=hourSun*hourGain.x*hourRect(h.xy,hourWin,blur)*bars*smoothstep(0.,.45,dot(n,hourRayL))*exp(-t/520.);
     }else if(kit>0.&&hourRayK.x<-.1){
       float t=max(0.,p.x-hourPlane.y)/-hourRayK.x;
       vec3 h=p+hourRayK*t;
@@ -130,7 +145,14 @@ if(hourOn>0.){
     float pane=liv>0.?length(vec2(p.x-.5*(hourWin.x+hourWin.y),p.z-hourPlane.x)):length(vec2(p.x-hourPlane.y,p.z-.5*(hourDoor.x+hourDoor.y)));
     outgoingLight+=diffuseColor.rgb*vec3(.006,.012,.028)*hourNight*exp(-pane*pane/20000.);
     // Dusk: the last low, warm light still reaches in from the opening.
-    outgoingLight+=diffuseColor.rgb*vec3(.20,.085,.025)*hourDusk*hourNight*exp(-pane/260.)*(1.-.7*smoothstep(30.,230.,p.y));
+    if(hourTwilight>0.){
+      vec3 duskHue=mix(vec3(.20,.085,.025),hourSky*.42,hourTwilight);
+      outgoingLight+=diffuseColor.rgb*duskHue*hourDusk*hourNight*mix(1.,hourDiffuse,hourTwilight)
+        *exp(-pane/mix(260.,420.,hourTwilight))*(1.-.7*smoothstep(30.,230.,p.y));
+      // Diffuse sky still reaches the room through cloth and cloud.
+      outgoingLight+=diffuseColor.rgb*hourSky*.12*hourTwilight*(1.-hourNight)*hourDiffuse
+        *exp(-pane/420.)*(1.-.7*smoothstep(30.,230.,p.y));
+    }
     ${floor?`// A soft, rough reflection of the opening and of the lamps, not a mirror.
     vec3 r=reflect(normalize(probeWorld-cameraPosition),vec3(0.,1.,0.));
     if(r.y>0.){
@@ -162,6 +184,7 @@ export function createHourLight(T,M,cx,cy,windows){
   const lamps=[['living',centre('客廳'),.72],['dining',centre('餐廳'),.72],['kitchen',[285,560],.9]];
   const u={
     hourOn:{value:0},hourNight:{value:0},hourFace:{value:0},hourCast:{value:0},hourDusk:{value:0},
+    hourTwilight:{value:0},hourSky:{value:new T.Vector3()},hourSoft:{value:0},hourDiffuse:{value:1},hourSun:{value:1},
     hourColour:{value:new T.Vector3(1,1,1)},
     hourRayL:{value:new T.Vector3(0,.7,-.7)},hourRayK:{value:new T.Vector3(-.7,.7,0)},
     hourGain:{value:new T.Vector2()},
@@ -174,10 +197,28 @@ export function createHourLight(T,M,cx,cy,windows){
   const spots=[u.hourLampA,u.hourLampB,u.hourLampC];
   lamps.forEach(([,[x,y],h],i)=>spots[i].value.set(x,M.wallHeight*h,y,0));
   // Window panes: the light the glass itself gives to the picture.
-  const pane={value:new T.Vector3()},paneShare={value:1};
+  const pane={value:new T.Vector3()},paneShare={value:1},paneTwilight={value:0};
+  const skyRGB=[0,0,0];
   const state={colour:[1,1,1],living:[0,.7,-.7],kitchen:[-.7,.7,0],dusk:0};
+  const changing=[u.hourTwilight,u.hourSoft,u.hourDiffuse,u.hourSun,u.hourColour,u.hourSky,
+    u.hourRayL,u.hourRayK,u.hourGain,u.hourCast,u.hourNight,u.hourDusk];
+  const components=['x','y','z'],previous=new Float64Array(changing.length*3),goals=new Float64Array(changing.length*3);
+  function readValues(out){
+    for(let i=0;i<changing.length;i++){
+      const v=changing[i].value;
+      if(typeof v==='number')out[3*i]=v;
+      else for(let j=0;j<3;j++)out[3*i+j]=v[components[j]]??0;
+    }
+  }
+  function blendValues(from,to,k){
+    for(let i=0;i<changing.length;i++){
+      const u=changing[i],v=u.value,n=3*i;
+      if(typeof v==='number')u.value=mix(from[n],to[n],k);
+      else for(let j=0;j<3;j++)if(components[j] in v)v[components[j]]=mix(from[n+j],to[n+j],k);
+    }
+  }
   // What the uniforms were last worked out from; compared as values, every frame.
-  let sun=null,on=false,stale=true,was,drawn,cover;
+  let sun=null,on=false,stale=true,was,drawn,cover,lastSky,initialized=false;
   const hear=event=>{sun=event.detail;stale=true;};
   globalThis.addEventListener?.('home3d:solar',hear);
 
@@ -187,24 +228,41 @@ export function createHourLight(T,M,cx,cy,windows){
     shader.fragmentShader=pars+shader.fragmentShader.replace('#include <opaque_fragment>',body(floor)+'#include <opaque_fragment>');
   }
   // active: indoors; glow: the day's brightness on the glass; level(id): lamp 0..1.
-  function update({active,period,curtain=1,overcast=0,glow=0,power=0,level}){
-    const sky=sun??skyOf(period);
+  function update({active,period,curtain=1,overcast=0,glow=0,power=0,level,sky:provided,dt}){
+    const sky=provided??sun??skyOf(period);
     on=!!(active&&sky);
     u.hourOn.value=on?1:0;
-    if(!on){pane.value.set(.5*glow,.74*glow,glow);return;}
-    if(stale||period!==was||curtain!==drawn||overcast!==cover){
-      stale=false;was=period;drawn=curtain;cover=overcast;
+    if(!on){initialized=false;paneTwilight.value=0;pane.value.set(.5*glow,.74*glow,glow);return;}
+    const ease=initialized&&dt!=null?1-Math.exp(-Math.max(0,dt)*4):1;
+    if(stale||sky!==lastSky||period!==was||curtain!==drawn||overcast!==cover){
+      readValues(previous);
+      stale=false;was=period;drawn=curtain;cover=overcast;lastSky=sky;
       hourState(sky,{curtain,overcast},state);
+      state.twilight=twilightSky(sky.elevation,state.clear,skyRGB);
+      u.hourTwilight.value=state.twilight;
+      u.hourSky.value.set(...skyRGB);
+      u.hourSoft.value=u.hourTwilight.value*(1-clamp(curtain)*state.clear)*45;
+      u.hourDiffuse.value=mix(.12,1,clamp(curtain))*(.25+.75*state.clear);
+      u.hourSun.value=mix(1,clamp(curtain)*ramp(.3,.65,state.clear)*ramp(-1,1,sky.elevation),u.hourTwilight.value);
       u.hourColour.value.set(...state.colour);
       u.hourRayL.value.set(...state.living);u.hourRayK.value.set(...state.kitchen);
       u.hourGain.value.set(state.gainLiving,state.gainKitchen);
       u.hourCast.value=state.cast;u.hourNight.value=state.night;u.hourDusk.value=state.dusk;
+      readValues(goals);
+      blendValues(previous,goals,0);
     }
-    u.hourFace.value=state.night*power;   // his face glows only while lamps are lit
+    readValues(previous);
+    blendValues(previous,goals,ease);
+    initialized=true;
+    u.hourFace.value=u.hourNight.value*power;   // his face glows only while lamps are lit
     for(let i=0;i<3;i++)spots[i].value.w=power*(level?level(lamps[i][0]):1);
     const r=state.colour[0],g=state.colour[1],b=state.colour[2],day=Math.max(glow,.3*state.cast)*(.4+.6*state.cast),night=state.night;
     const blue=night*state.dusk;   // the blue hour still shows in the glass
-    pane.value.set(.5*r*day+.035*night+.10*blue,.74*g*day+.11*night+.14*blue,b*day+.32*night+.30*blue);
+    const k=state.twilight;
+    paneTwilight.value=mix(paneTwilight.value,k,ease);
+    pane.value.set(mix(pane.value.x??0,mix(.5*r*day+.035*night+.10*blue,skyRGB[0],k),ease),
+      mix(pane.value.y??0,mix(.74*g*day+.11*night+.14*blue,skyRGB[1],k),ease),
+      mix(pane.value.z??0,mix(b*day+.32*night+.30*blue,skyRGB[2],k),ease));
   }
   // The bedtime dimmer and a walk away from home take the whole effect with them.
   const share=(k,glass=k)=>{u.hourOn.value=on?k:0;paneShare.value=glass;};
@@ -215,5 +273,14 @@ export function createHourLight(T,M,cx,cy,windows){
   };
   // The hour's colour for the lights everything else in the room is lit by.
   const grade=()=>on?state:null;
-  return {attach,update,share,grade,key,pane,paneShare,uniforms:u,dispose(){globalThis.removeEventListener?.('home3d:solar',hear);}};
+  // Mats have their own shared material. Supply the same world coordinates
+  // as the floor without adding the floor's reflection sampling.
+  function attachMat(shader){
+    shader.uniforms.probeOrigin={value:new T.Vector2(cx,cy)};
+    shader.vertexShader='varying vec3 probeWorld;\n'+shader.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\nprobeWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+    shader.fragmentShader='varying vec3 probeWorld;uniform vec2 probeOrigin;\n'+shader.fragmentShader;
+    attach(shader,true);
+  }
+  return {attach,attachMat,update,share,grade,key,pane,paneShare,paneTwilight,uniforms:u,dispose(){globalThis.removeEventListener?.('home3d:solar',hear);}};
 }
