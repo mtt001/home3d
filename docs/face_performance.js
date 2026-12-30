@@ -34,6 +34,12 @@ export function facePerformance(T,mesh,fit,grain,surface){
     // Eyes a little lower on the carried dog.
     if(dt>0)state.down+=.004*Math.max(0,Math.min(1,carryLook));
     if(!(dt>0))return state;
+    const side=life?.id==='read' ? readerSide : life?.id==='pad' ? ()=>.5 : life?.id==='cook' ? stoveSide : life?.id==='balcony' ? plantSide : watchSide;
+    const glance=life?.readerGlance??0;
+    const horizontal=watching ? side(life.t+.12) : 0;
+    const targetX=.008*(1-2*(horizontal+(1-horizontal)*glance));
+    // The scanned head draws its own eyes from this, at any distance.
+    state.watch=watching;state.scan=targetX;
     const w=grain.value;
     state.context=context;
     if(!w && !previous)return state;
@@ -43,10 +49,6 @@ export function facePerformance(T,mesh,fit,grain,surface){
     const parting=Math.min(1,yawn+.17*effortFace);
     const blink=state.blink, close=(1-blink)*Math.min(1,.15*smile+.25*focus+.93*yawn+.21*effortFace);
     const shut=blink+close;
-    const side=life?.id==='read' ? readerSide : life?.id==='pad' ? ()=>.5 : life?.id==='cook' ? stoveSide : life?.id==='balcony' ? plantSide : watchSide;
-    const glance=life?.readerGlance??0;
-    const horizontal=watching ? side(life.t+.12) : 0;
-    const targetX=.008*(1-2*(horizontal+(1-horizontal)*glance));
     for(const p of cards){
       let dx=0,dy=0,dz=0;
       if(p.name==='mouth-opening'){

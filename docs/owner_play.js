@@ -77,6 +77,8 @@ export function createPlayPose(T,root,parts,legs=null){
   let count=0,playingTease=false,ballPose=false;
   const playHeadQ=new T.Quaternion(),shownHeadQ=new T.Quaternion(),aimHeadQ=new T.Quaternion();
   const headDeltaQ=new T.Quaternion(),headBasis=new T.Matrix4();
+  const chestQ=new T.Quaternion(),relativeHead=new T.Quaternion(),relativeGoal=new T.Quaternion();
+  let relativeSeen=false;
   const headX=new T.Vector3(),headY=new T.Vector3(),headZ=new T.Vector3(),headGoal=new T.Vector3(),headFlight=new T.Vector3();
   let headPhase='',headAge=0,headDt=1/60,headSeen=false,headRelease=0,squeezeYaw=0,lastChestYaw=NaN;
   const wrapHead=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -86,7 +88,8 @@ export function createPlayPose(T,root,parts,legs=null){
     frameTime=frameDt;
     const phase=play?.phase;
     if(!head)return;
-    if(play?.swing!=null||(phase!=='tease'&&phase!=='ready'&&phase!=='throw')){
+    if(play?.swing!=null||(!play?.gazeTarget&&phase!=='tease'&&phase!=='ready'&&phase!=='throw')){
+      relativeSeen=false;
       head.getWorldQuaternion(aimHeadQ);
       if(headPhase){
         const angle=playHeadQ.angleTo(aimHeadQ),k=angle?Math.min(1,Math.PI*frameDt/angle):1;
@@ -116,6 +119,7 @@ export function createPlayPose(T,root,parts,legs=null){
       headGoal.lerp(headFlight,ramp((play.age-.04)/.14));
       if(play.target)headGoal.lerp(play.target,ramp((play.age-.43)/.12));
     }
+    if(play.gazeTarget)headGoal.copy(play.gazeTarget);
     headZ.copy(headGoal).sub(head.getWorldPosition(headY)).normalize();
     if(play.ballReturning){
       headX.set(0,0,1).applyQuaternion(head.getWorldQuaternion(aimHeadQ));
@@ -132,7 +136,7 @@ export function createPlayPose(T,root,parts,legs=null){
       wrapHead(bodyGoal-chestYaw)));
     headX.set(0,0,1).applyQuaternion(playHeadQ);
     const oldYaw=Math.atan2(headX.x,headX.z);
-    const rate=phase==='throw'?Math.PI:150*Math.PI/180;
+    const rate=(phase==='tease'||phase==='ready'?150:180)*Math.PI/180;
     let yaw=oldYaw+Math.max(-rate*dt,Math.min(rate*dt,wrapHead(goalYaw-oldYaw)));
     yaw=chestYaw+Math.max(-65*Math.PI/180,Math.min(65*Math.PI/180,wrapHead(yaw-chestYaw)));
     const oldPitch=Math.asin(Math.max(-1,Math.min(1,headX.y)));
@@ -145,7 +149,16 @@ export function createPlayPose(T,root,parts,legs=null){
     aimHeadQ.setFromRotationMatrix(headBasis.makeBasis(headX,headY,headZ));
     shownHeadQ.copy(aimHeadQ);
     const turnAngle=playHeadQ.angleTo(shownHeadQ);
-    if(turnAngle>Math.PI*dt)shownHeadQ.copy(playHeadQ).slerp(aimHeadQ,Math.PI*dt/turnAngle);
+    if(turnAngle>rate*dt)shownHeadQ.copy(playHeadQ).slerp(aimHeadQ,rate*dt/turnAngle);
+    parts.torso.getWorldQuaternion(chestQ);
+    if(play.gazeTarget&&phase==='tease'){
+      if(!relativeSeen)relativeHead.copy(playHeadQ).premultiply(headDeltaQ.copy(chestQ).invert());
+      relativeGoal.copy(shownHeadQ).premultiply(headDeltaQ.copy(chestQ).invert());
+      const angle=relativeHead.angleTo(relativeGoal);
+      relativeHead.slerp(relativeGoal,angle?Math.min(1,(186*Math.PI/180)*dt/angle):1);
+      shownHeadQ.copy(relativeHead).premultiply(chestQ);
+    }else relativeHead.copy(shownHeadQ).premultiply(headDeltaQ.copy(chestQ).invert());
+    relativeSeen=true;
     // Compute the correction against the current posed head.
     head.getWorldQuaternion(headDeltaQ).invert().premultiply(shownHeadQ);
     arms.turn(head,headDeltaQ);
@@ -555,6 +568,7 @@ export function createPlayPose(T,root,parts,legs=null){
       for(let i=0;i<count;i++)if(!slots[i].rest&&!slots[i].idle)low=Math.min(low,root.worldToLocal(ta.copy(slots[i].goal)).y);
       // A ball returned at nose height needs a continuous knee bend.
       // Measuring the moving wrist instead delays the descent half a beat.
+      if(play.rise&&play.riseTarget)low=root.worldToLocal(ta.copy(play.riseTarget)).y;
       if(play.underhand&&play.target)low=root.worldToLocal(ta.copy(play.target)).y-BALL_ABOVE;
       // Petting he goes down with hips and knees and keeps his back, so the shoulder drops further.
       // So he does for a ball brought back to him: bent from the waist he lay flat in the air (owner 12/24).
@@ -565,7 +579,7 @@ export function createPlayPose(T,root,parts,legs=null){
       // A late corrective bend at the reach limit bobs the head abruptly.
       const receive=play.underhand&&!!legs?.kneel;
       // Staying down after taking the ball, his hips and back come over to the stroke, not in one frame.
-      const taking=play.phase==='give'||play.phase==='lift'?1:play.knelt&&play.phase==='pet'?1-settled:0;
+      const taking=play.rise?1:play.phase==='give'||play.phase==='lift'?1:play.knelt&&play.phase==='pet'?1-settled:0;
       // Lean over the supporting knee before lowering the hips, and unwind
       // the same lean as the hand pushes him back up.
       const leanFirst=play.phase==='pet'&&play.knelt?bend*(1-bend)*.4:0;

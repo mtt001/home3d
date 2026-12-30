@@ -45,7 +45,8 @@ export function createClothingGate(notice=()=>{}){
       if(moving)notice('等他做完這個動作就換');
     }else if(!manual||wanted===worn)pending=null;
     if(manual)return !moving||now-since>=5000;
-    return !moving&&(!pose||pose.weight<.05||pose.t<.6||['tv','sleep'].includes(pose.id));
+    if(moving&&worn==='apron'&&wanted!=='apron')return true;
+  return !moving&&(!pose||pose.weight<.05||pose.t<.6||['tv','sleep'].includes(pose.id));
   };
 }
 
