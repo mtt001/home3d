@@ -11,6 +11,25 @@ test('reach releases within 2.6 seconds',()=>{
  e.stop();let frames=0;do{s=e.update(1/60);frames++;}while(s.active&&frames<1200);
  assert.ok(frames/60<=2.6,'stop took '+frames/60);
 });
+test('reach return target travels below 170 cm/s',()=>{
+ const ex=E.createExercise({routine:E.FITNESS,coached:true});
+ ex.start();ex.goTo('stretch-set');ex.goTo('reach');
+ let s;for(let i=0;i<1200;i++){
+  s=ex.update(1/60);
+  if(!s.preparing&&s.move==='reach'&&s.seconds>=6)break;
+ }
+ const previous=s.pose.hands.map(h=>[h.s,h.f,h.u]);
+ ex.stop();let peak=0;
+ do{
+  s=ex.update(1/60);
+  s.pose.hands.forEach((h,i)=>{
+   const p=previous[i];
+   peak=Math.max(peak,60*Math.hypot(h.s-p[0],h.f-p[1],h.u-p[2]));
+   p[0]=h.s;p[1]=h.f;p[2]=h.u;
+  });
+ }while(s.active);
+ assert.ok(peak<170,'reach target '+peak+' cm/s');
+});
 test('all stretch and knee-tap stops finish within 2.6 seconds',()=>{
  for(const [program,moves] of [['stretch-set',E.STRETCH],['mobility-set',E.MOBILITY],
    ['warmup-set',E.WARMUP.filter(m=>m.id==='kneeTouch')]]){
