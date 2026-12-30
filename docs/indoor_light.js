@@ -65,6 +65,14 @@ export function walkLook(flat,outdoor,home=1){
   const building=(1-flat)*(1-outdoor);
   return {building,exposure:1+(home-1)*flat+(BUILDING_EXPOSURE-1)*building};
 }
+// Plan x0, x1, y0, y1 and top (cm) of the foam mats and the hall runners, which lie
+// on the boards (rooms_photo.js). A contact shadow under them is never seen.
+export const MATS=[[668,848,224,359,.8],[240,352,443,489,1.1],[238,274,447,487,1.65]];
+export function matTop(x,y){
+  let top=0;
+  for(const [x0,x1,y0,y1,h] of MATS)if(x>=x0&&x<=x1&&y>=y0&&y<=y1)top=Math.max(top,h);
+  return top;
+}
 const large=new Set('storage basecab stove sink fridge pantry washer platform studydesk wardrobe shoecab armchair daybed lvtable hutch mobilecab workdesk'.split(' '));
 export function casts(f){
   return large.has(f.category)&&!f.elev&&f.visible!==false&&f.w*f.d>=1200;
@@ -347,7 +355,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
   function contact(x,z,w,d,yaw,alpha,blur) {
     if(soft.count>=profiles.count)return;
     profiles.setXY(soft.count,alpha,blur);
-    put(soft,x,.13,z,w,1,d,yaw);
+    put(soft,x,.13+matTop(x+cx,z+cy),z,w,1,d,yaw);
   }
   const cross=new T.Vector3(), along=new T.Vector3(), normal=new T.Vector3();
   const vertical=new T.Vector3(0,1,0),basis=new T.Matrix4();
@@ -385,7 +393,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
     if(!dog && track){ track(); return; }
     if(!g.userData.airborne && soft.count<profiles.count){
       profiles.setXY(soft.count,up/200-1,dog?1:0);
-      put(soft,x,(dog&&!up?Math.max(0,y):0)+.65,z,dog?82+up/6:74,1,dog?53+up/9:58,a);
+      put(soft,x,(dog&&!up?Math.max(0,y):0)+.65+matTop(x+cx,z+cy),z,dog?82+up/6:74,1,dog?53+up/9:58,a);
     }
     if(dog){
       put(shapes,x,y+21,z,35,17,14,a);
@@ -504,7 +512,7 @@ export function createIndoorLight({T,scene,renderer,sun,hemisphere,fill,M,cx,cy}
     if(hour){
       const k=walking?flat:1,tint=.95*hour.cast*k,c=hemisphere.color,night=hour.night*k;
       c.r*=1+(hour.colour[0]-1)*tint;c.g*=1+(hour.colour[1]-1)*tint;c.b*=1+(hour.colour[2]-1)*tint;
-      c.multiplyScalar(1-.5*night);
+      c.multiplyScalar(1-.5*night*(1-.6*hour.dusk));   // dusk keeps faces readable
       if(evening)for(let i=0;i<evening.lights.length;i++)evening.lights[i].intensity*=1+.5*night;
       hours.key(evening?.lamps.spots[evening.lamps.here]);
     }
