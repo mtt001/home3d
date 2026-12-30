@@ -203,7 +203,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     if(hidHead)c+=each*1.5;
     if(hidChest)c+=each;
     // What he is using is never faded: from behind the basin's mirror there is nothing of him to see.
-    if(brush&&hidHead&&hidChest)c+=400;
+    if(brush&&(hidHead||hidChest))c+=5000;
     if(covered(eye,hx,work,hz,5))c+=each*.7;
     if(off>105)c+=60;                                    // his own back hides his hands
     // Washing across his face spoils a shot more than anything that only has to fade.
@@ -414,11 +414,12 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
             };
             // Leave room above the hair and around the ball. Prefer an oblique
             // view so the ball is separated from the wall decorations.
-            point(x,182,z,8);point(x+fx*25,125,z+fz*25,8);
+            point(x,182,z,8);
+            cost+=Math.max(0,project(eye,aim,x,190,z).y-.75)*30;point(x+fx*25,125,z+fz*25,8);
             cost+=Math.max(0,.72-Math.abs((dirX*fz-dirZ*fx)/dirLen))*380;
             // Avoid hanging red decorations directly behind the ball.
             const ball=squeezeBall(x,z,yaw,{x:0,y:0,z:0});
-            if(ballOnCouplet(eye,ball,now.cx,now.cy))cost+=5000;
+            if(ballOnCouplet(eye,ball,now.cx,now.cy))cost+=15000;
             const bx=ball.x,bz=ball.z;
             if(covered(eye,bx+(bx-eye.x)*1.5,125+(125-eye.y)*1.5,
               bz+(bz-eye.z)*1.5,0,hung))cost+=1200;
@@ -530,7 +531,10 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
         let done;
         // A work shot must show his hands as soon as he arrives. Cut from
         // behind him instead of travelling around his back during the task.
-        if(wait&&now.surface&&key!==composed.key&&
+        if(wait&&key?.startsWith('brush')&&key!==composed.key&&
+          (covered(shot.eye,x,head-12,z,5)||covered(shot.eye,x,head*.65,z,5))){
+          aimFor(wait);cut();done='cut';
+        }else if(wait&&now.surface&&key!==composed.key&&
           (shot.eye.x-x)*Math.sin(now.yaw||0)-(shot.eye.z-z)*Math.cos(now.yaw||0)<0){
           aimFor(wait);cut();done='cut';
         }else if(wait)done=go(wait,lost>.5||wait.urgent);

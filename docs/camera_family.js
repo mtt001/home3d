@@ -151,6 +151,13 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     const right=(turned.x*z-turned.z*x)/flat;
     let cost=(scene.low?Math.max(0,front-.6)*300+Math.max(0,-.15-front)*170+Math.max(0,-right)*(e.y>140?45:25):(1-front)*45)+BACK*Math.max(0,Math.min(1,(-.1-front)/.35));   // from the side is fine, from behind is not
     cost+=Math.max(0,far-270)*.3+Math.max(0,170-far)*2+Math.max(0,e.y-(scene.low?110:170))*(scene.low?.6:.2);
+    // A seated figure extends forward from the seat. Prefer a view
+    // that also clears the knees and shins past the coffee table.
+    if(scene.seat){
+      const seat=scene.seat;
+      point.x=seat.x+seat.fx*48;point.y=45;point.z=seat.z+seat.fz*48;
+      if(hidden(e,point)){cost+=180;missing++;}
+    }
     const face=place(e,a,head);
     missing=0;   // how many cannot be seen
     if(face>EDGE){cost+=1200;missing++;}

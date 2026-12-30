@@ -14,7 +14,7 @@ import {refused,taipeiHour,whyNot,houseStation} from './life_house.js';
 import {houseLife} from './life_house_fx.js';
 import {FOLLOW_AFTER,createQuiet,createDogShots,createCloseShots,closeAllowed,createReturn,settle} from './idle_camera.js';
 import {petShot} from './dog_play.js';
-import {createGlide,createHeadKeeper,petHeadroom} from './camera_glide.js';
+import {createGlide,createHeadKeeper,createViewHandoff,petHeadroom} from './camera_glide.js';
 import {createFamilyView} from './camera_family.js';
 import {createChoiceView,createLeapGuard,cameraChoice} from './camera_choice.js';
 import {createCameraHint,whereText} from './camera_hint.js';
@@ -469,7 +469,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   const chest=new THREE.Vector3(), toyEye=new THREE.Vector3();
   const followDoors=M.openings.filter(o=>o.type==='door'),followFace=new THREE.Vector3();
   const glide=createGlide(), lensEye=new THREE.Vector3(), lensAim=new THREE.Vector3();
-  const headKeeper=createHeadKeeper(), tiltAim=new THREE.Vector3(), crown=new THREE.Vector3();
+  const viewHandoff=createViewHandoff(), headKeeper=createHeadKeeper(), tiltAim=new THREE.Vector3(), crown=new THREE.Vector3();
   // Life mode has its own camera operator (life_camera.js); these are reused every frame.
   // It is fetched after the first picture; until then, or if that fails, the other cameras film.
   let lifeCam=null, operator=null, askedLifeCam=false, filmReach=null;
@@ -1820,8 +1820,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const onHim=!steering&&!hold&&!chosen&&!shot&&smartCamera&&!opens&&!petView&&!fetchFrame&&!filmingFetch&&!showingToys&&
         !exState.active&&!seated&&(filming||walking||!!route.length||!life.pose);
       if(!onHim||!familySubjects?.crown(crown))crown.copy(lensEye);
-      headKeeper.keep(Math.min(.1,Math.max(0,dt)),lensEye,tiltAim,crown,Math.tan(camera.fov*Math.PI/360)/camera.zoom,
-        camera.aspect,sinceLeap===0);
+      const hand=steering||hold;
+      if(hand||!onHim||sinceLeap===0)headKeeper.reset();
+      if(onHim)headKeeper.keep(sinceLeap===0?0:Math.min(.1,Math.max(0,dt)),lensEye,tiltAim,crown,Math.tan(camera.fov*Math.PI/360)/camera.zoom,
+        camera.aspect,false);
+      viewHandoff.apply(dt,lensEye,lensAim,tiltAim,hand);
       camera.lookAt(tiltAim);
       shownAim.copy(lensAim);
       if(shot)dogAim.set(shot.dog.x-cx,26+(shot.dog.elevation||0),shot.dog.y-cy);
@@ -1863,7 +1866,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       resetFetchCamera(); // First person owns the lens. A later fetch starts a new take.
       glide.reset();operator?.reset();family.reset();
       if(hung){hung=false;syncOccluders(true);}
-      choiceView.reset();hint.hide();leaps.reset();headKeeper.reset();thirdShown=false;
+      choiceView.reset();hint.hide();leaps.reset();headKeeper.reset();viewHandoff.reset();thirdShown=false;
       const selectedDog=events.dogViewEnabled() && dogs.find(d=>d.id===povDogId);
       const pose=selectedDog || (events.dogViewEnabled() && dogs[0]);
       const view=dogCamera(pose,cx,cy);
