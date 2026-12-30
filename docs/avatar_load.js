@@ -53,7 +53,7 @@ export async function dressAvatar(THREE,root,gltf,bones,home,face,sculpt,body,mo
   // Do not expose an unfinished material to a toon toggle while
   // the portrait, hands or wardrobe are still on the network.
   root.add(normalized);
-  if(ready?.[1]&&sculptedHands){
+  if(ready?.[1]&&sculptedHands&&portraitAsset){
     const [mod,bytes]=ready[1];
     try{
       fitClothing=await mod.fitReal(THREE,root,portraitAsset?.[1].userData.levels.far,bytes);
