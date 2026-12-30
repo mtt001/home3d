@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import {createDaylight} from '../docs/daylight.js';
 import {contactCases} from "./rhsite_contacts.mjs";
 // S2 inputs for the live controller. Includes station targets and the same
 // time windows as the exercise library. No page, renderer or network.
@@ -20,8 +22,29 @@ function toon(T,a,period){
   })})};
   try{
     const mode=createToonMode(T,a.root.parent,{addEventListener(){},setAttribute(){},classList:{toggle(){}}});
-    mode.setEnabled(true);mode.setDaylightPeriod(period);
-    return ()=>mode.setEnabled(false);
+    const scene=a.root.parent,sky=scene.background,sun=new T.DirectionalLight();
+    const events=new EventTarget(),add=globalThis.addEventListener,remove=globalThis.removeEventListener;
+    globalThis.addEventListener=events.addEventListener.bind(events);
+    globalThis.removeEventListener=events.removeEventListener.bind(events);
+    scene.background=new T.Color();
+    const lamp=new T.PointLight(),coat=a.root.getObjectByName('outfit-baked');
+    const original=coat.material;
+    const lights=createDaylight({THREE:T,scene,hemisphere:new T.HemisphereLight(),sun,
+      fill:new T.DirectionalLight(),interiorLights:[lamp],toon:mode});
+    lights.setPeriod(period);
+    assert.equal(lamp.intensity>0,period==='night');
+    assert.equal(sun.intensity>1,period==='day');
+    mode.setEnabled(true);
+    assert.ok(coat.material.isMeshToonMaterial);
+    const leg=a.root.getObjectByName('real-trousers');
+    if(leg)assert.ok(leg.material.isMeshToonMaterial&&leg.material.vertexColors);
+    return ()=>{
+      mode.setEnabled(false);
+      assert.equal(coat.material,original);
+      if(leg)assert.equal(leg.material.normalMap,coat.material.normalMap);
+      lights.dispose();scene.background=sky;
+      globalThis.addEventListener=add;globalThis.removeEventListener=remove;
+    };
   }finally{globalThis.document=old}
 }
 

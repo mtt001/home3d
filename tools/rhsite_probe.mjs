@@ -250,15 +250,21 @@ function intrusion(){
 const scale=new T.Vector3().setFromMatrixScale(torso.matrixWorld).y;
 const activities=process.argv[4];
 function run([name,seconds,args,pre,setup,after],fps){
+  const changing=name.startsWith('change/');
+  // Exercise the production cooldown against simulated playback time.
+  const now=performance.now;
+  let clock=performance.now();
+  if(changing)performance.now=()=>clock;
   reset(pre,fps);const cleanup=setup?.(a);
   if(activities)console.log(name,a.outfit,seconds);
   let armInside=0,jump=0,edge=0,cuff=0,where='',gap=0,span=0,sum=0;
   let poke=0,cuffOverlap=Infinity,waistOverlap=Infinity;
   const times=[];
   for(let i=0;i<=seconds*fps;i++){
-    const t=i/fps,arg=args(t,a),start=performance.now();
+    if(changing)clock+=1000/fps;
+    const t=i/fps,arg=args(t,a),start=now.call(performance);
     update(arg,t,1/fps);after?.();
-    times.push(performance.now()-start);
+    times.push(now.call(performance)-start);
     frame.copy(torso.matrixWorld).invert().multiply(m.matrixWorld);
     for(let j=0;j<ids.length;j++){
       const point=sample(ids[j]),d=i?point.distanceTo(last[j])*scale:0;
@@ -293,6 +299,10 @@ function run([name,seconds,args,pre,setup,after],fps){
     assert.ok(poke<=.3,name+' elbow beyond fabric: '+poke);
     assert.ok(gap<1e-4,name+' seam separation: '+gap);
     if(fps===30)assert.ok(jump<=6,name+' single frame: '+jump);
+  }
+  if(changing){
+    performance.now=now;
+    assert.equal(a.outfit,name.slice(7));
   }
   cleanup?.();
   runs.push({name,fps,poke,cuffOverlap,waistOverlap,jump,edge,cuff,where,gap,armInside,sum,p95:times[Math.floor(times.length*.95)],look:a.outfit});
