@@ -924,17 +924,17 @@ function transferPose(out, a, b, t, open=0) {
 const stanceToe = f => f.f + toeReach(f.toe);
 // Smoothstep reaches 1.5 times the average speed. Raised arms also
 // travel around the shoulder, so reserve time for the lateral arc.
-function handSeconds(from, to, seconds) {
+function handSeconds(from, to, seconds, speed=210) {
   for (let i=0;i<2;i++) {
     const a=from.hands[i], b=to.hands[i];
     const arc=sm((a.u-from.pu-DIMS.torso-12)/30) && b.u<to.pu+DIMS.torso;
     const distance=Math.hypot(a.s-b.s,a.f-b.f,a.u-b.u);
-    seconds=Math.max(seconds,1.5*(distance+(arc?65:0))/160);
+    seconds=Math.max(seconds,1.5*(distance+(arc?65:0))/speed);
   }
   return seconds;
 }
-function changeStance(from, to, seconds, open=0) {
-  const handTime=handSeconds(from,to,seconds);
+function changeStance(from, to, seconds, open=0, speed=210) {
+  const handTime=handSeconds(from,to,seconds,speed);
   const steps = from.feet.map((foot, i) => {
     const goal = to.feet[i];
     const floor = footU(foot.toe);
@@ -1009,7 +1009,7 @@ function returnClock(sample) {
 }
 
 function lowerArms(floor,from,move,ready,seconds){
-  const clock=from.armArc, route=returnClock((out,k)=>{stand(out);tricepsArc(out,clock*k,0);}), duration=route.duration;
+  const clock=from.armArc, route=returnClock((out,k)=>{stand(out);tricepsArc(out,clock*k,0);}), duration=move?Math.min(1.85,route.duration):route.duration;
   const simulated=standPose();
   tricepsArc(simulated,clock,0);
   const residual=from.hands.map((h,i)=>h.u-simulated.hands[i].u);
@@ -1043,7 +1043,7 @@ function releaseStretch(cursor, floor, from, move, ready, seconds) {
   const {source, side, edge} = cursor;
   const start = side * source.seconds / 2;
   const route=returnClock((out,k)=>movePose(out,source,start+edge*k));
-  const duration=Math.min(move?1.85:2.05,Math.max(source.id==='rest'?1.35:1.4,route.duration));
+  const duration=Math.min(move?(source.id==='rest'?1.35:1.85):2.05,Math.max(source.id==='rest'?1.35:1.4,route.duration));
   const sample = movePose(makePose(), source, start + edge);
   const breath = from.hands.map((h,i)=>h.u-sample.hands[i].u);
   const centre = standPose();
@@ -1128,7 +1128,7 @@ function floorPassage() {
     const goal=down?OUT:0, start=position;
     if (start===goal) {
       if (down) return null;
-      const transfer = changeStance(from, ready, seconds, slowFlowEntries.has(move?.id) ? 12 : 0);
+      const transfer = changeStance(from, ready, seconds, slowFlowEntries.has(move?.id) ? 12 : 0, move?210:160);
       if (!transfer) return null;
       return {duration:transfer.duration, poseAt(out,t) {
         transfer.sample(out,t);
@@ -1206,16 +1206,16 @@ function releaseYoga(cursor, floor, from, move, ready, seconds) {
     return out;
   };
   return {
-    duration:1.45*left+(after?.duration??(move?seconds:0)),
+    duration:1.4*left+(after?.duration??(move?seconds:0)),
     poseAt(out,elapsed,target) {
-      if(elapsed<1.45*left) {
-        way.at=done+elapsed/1.45;
+      if(elapsed<1.4*left) {
+        way.at=done+elapsed/1.4;
         poseOnWay(out,way.at);
         return '慢慢起身';
       }
       cursor.move=null; cursor.run=null;
-      if(after) return after.poseAt(out,elapsed-1.45*left,target);
-      transferPose(out,centre,target,move?sm((elapsed-1.45*left)/seconds):1);
+      if(after) return after.poseAt(out,elapsed-1.4*left,target);
+      transferPose(out,centre,target,move?sm((elapsed-1.4*left)/seconds):1);
       return '調整站姿';
     }
   };
@@ -1308,7 +1308,7 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     // Stopping 瑜伽, 太極 or 八段錦 he lowers his arms and brings his feet in without hurry.
     const calm = !move && (isYoga(state.move) || isFlow(state.move) || isForm(state.move));
     const seconds = slowFlowEntries.has(move?.id) ? Math.max(1.1,transition) : calm ? EXIT + .3 :
-      !move && coached ? transition + .3 : transition;
+      !move && coached && from.hop<=0 ? transition + .3 : transition;
     if (floor || from.armArc || recovery.source || floorPose.move) {
       const ready = move ? movePose(makePose(), move, at) : upright;
       const up = floorPose.move ? releaseYoga(floorPose, floor, from, move, ready, transition) : null;

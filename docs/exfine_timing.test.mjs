@@ -43,6 +43,36 @@ test('measure slow flow entry times',{skip:!process.env.EXFINE_ENTRIES_OUT},()=>
    appendFileSync(process.env.EXFINE_ENTRIES_OUT,JSON.stringify({from:from.id,fraction,to,seconds:frames/60-s.seconds})+'\n');
   }
 });
+test('measure command clocks without the rig',{skip:!process.env.EXFINE_CLOCKS_OUT},()=>{
+ const sets={fitness:E.FITNESS,warmup:E.WARMUP,jog:[{id:'jog',repTime:2/3,reps:3}],
+   cool:[{id:'easeMarch',repTime:2/3,reps:450}],stretch:E.STRETCH,mobility:E.MOBILITY,
+   baduanjin:E.BADUANJIN,dynamic:E.DYNAMIC,taichi:E.TAICHI,yoga:E.YOGA,
+   ...Object.fromEntries(Object.entries(E.AREAS).map(([k,v])=>['area-'+k,v.moves]))};
+ for(const [set,moves] of Object.entries(sets))for(let index=0;index<moves.length;index++)
+  for(const fraction of [.25,.5,.75])for(const change of [false,true]){
+   const move=moves[index],cycle=move.repTime?Math.min(move.repTime*2,E.moveLength(move)):move.seconds;
+   const ex=E.createExercise({routine:set==='cool'?moves:E.FITNESS,coached:true});ex.start();
+   const program=set.startsWith('area-')?(set==='area-stretch'?'stretch-area-set':set.slice(5)+'-set'):set+'-set';
+   if(!['fitness','cool'].includes(set))assert.ok(ex.goTo(program));
+   if(index)assert.ok(ex.goTo(move.id));
+   let s,commanded=false,frames=0,arrival=0;
+   for(let i=0;i<((Number.isFinite(cycle)?cycle:0)+30)*60;i++){
+    s=ex.update(1/60);
+    if(commanded){
+     frames++;
+     if(change?!s.preparing&&s.move===moves[(index+1)%moves.length].id&&s.seconds>.1:!s.active){
+      if(change)arrival=s.seconds;
+      break;
+     }
+    }else if(!s.preparing&&s.move===move.id&&s.seconds>=cycle*fraction-1e-8){
+     if(change)assert.ok(ex.goTo(moves[(index+1)%moves.length].id));else ex.stop();
+     commanded=true;
+    }
+   }
+   assert.ok(commanded);
+   appendFileSync(process.env.EXFINE_CLOCKS_OUT,JSON.stringify({set,move:move.id,fraction,change,seconds:frames/60-arrival})+'\n');
+  }
+});
 test('stop and change timings',{skip:skip||!process.env.EXFINE_TIMES_OUT},async()=>{
  const {avatar,THREE:T,bone}=await load();
  const fps=Number(process.env.EXFINE_FPS||60),dt=1/fps;
