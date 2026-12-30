@@ -868,9 +868,10 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
     for (let i = 0; i < 2; i++) {
       const l = leg[i], first = i === step.lead;
       mid.copy(step.from[i]).lerp(step.to[i], .5);
-      let a = step.from[i], b = step.to[i], s = k * 3 - 1;
+      // The middle step covers twice the distance.
+      let a = step.from[i], b = step.to[i], s = (k-.3)*2.5;
       if (first) {
-        if (k < 2 / 3) { b = mid; s = k * 3; } else { a = mid; s = k * 3 - 2; }
+        if (k < .7) { b = mid; s = k/.3; } else { a = mid; s = (k-.7)/.3; }
       }
       s = clampNumber(s, 0, 1);
       l.plant.lerpVectors(a, b, smooth01(s));
@@ -1082,6 +1083,8 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
           l.roll = Math.asin(heel / (FOOT_ARM * unit)) + (slope?.step ? (slope.step.up ? 0 : .3) : -.31) * strike;
           // The ankle rolls forward around a stationary toe at push-off.
           push = roll * (9 + 1.4 * stepGain);
+          // Extra toe roll when seat drift adds to route speed.
+          if(travel?.exiting)push+=5*roll*briskWalk;
           rel += push;
         } else if (q < STANCE) {
           rel = cycleW * (STANCE / 2 - q);
@@ -1983,7 +1986,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   scene.add(root);
 
   let loadPromise = null;
-  let portrait, secondary, fitClothing, bridge;
+  let portrait, secondary, fitClothing, bridge, hadFooting=false;
   const launch = Motion.makeSpring();
   let mixer = null;
   let actions = {};
@@ -2478,7 +2481,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Capture before restoring the standing sway. Leave lying down and
     // swinging the legs out of bed to the bed motion.
     bridge?.remember(root.visible&&visible!==false&&!snap&&playback===1&&
-      !inBed(life),Boolean(seated)!==seatFlag,seated?sitT<1:sitT>0,seated);
+      !inBed(life),Boolean(seated)!==seatFlag,seated?sitT<1:sitT>0,!seated&&(walking||(!(footing?.k>0)&&hadFooting)));
+    hadFooting=footing?.k>0;
     if(routeChestChanged){routeChestChanged.quaternion.copy(routeChestRest);routeChestChanged=null;}
     if(routeHeadChanged){routeHeadChanged.quaternion.copy(routeHeadRest);routeHeadChanged=null;}
     // Before the pose restores: some of them put the whole body back where they found it.
@@ -2633,6 +2637,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // distance so speed changes and seeking keep the feet in phase. Stairs use a
     // longer cycle, so the cadence there is slower and each step lifts the knee.
     if(snap)gaitState.lastWalk=null,gaitState.stride=104;
+    travel.exiting=turnHandover>0&&walking;
     let cyclePhase = null;
     if (mixer && activeAction === actions.walk) {
       const duration = activeAction.getClip().duration;
@@ -2640,7 +2645,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
       const rate = Math.max(1, playback || 1);
       // Free play and the core preview supply only world positions. A
       // centred avatar (walk3d) instead receives route metres as cm.
-      const travelled = measured && gaitState.lastWalk !== null ?
+      const travelled = measured && gaitState.lastWalk !== null && !(travel.exiting&&displacement<=220*dtStep) ?
         Math.abs(walkDistance - gaitState.lastWalk) : displacement;
       travel.onGround = !snap && expressive && displacement > .001 && displacement <= 26 && rate <= 5 &&
         Math.abs(travelled - displacement) < 1.5;
@@ -3044,7 +3049,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     const chairSupport = playNow===seatPlay && (risingChair || (!life && !sat?.on && !play && (Math.abs(seatMemo)>0.001 || !!seatArms || legacySeat || Math.abs(seatMemo)<0.001)));
     // The dog is already a world-space target. Solve the lap before
     // bringing the hands to her, so the correction cannot pull them away.
-    if(play?.carrying)bridge?.apply(smoothDt,walking);
+    if(play?.carrying)bridge?.apply(smoothDt);
     playPose?.apply(playNow,chairSupport?(risingChair?'rising':'chair'):'activity',!life&&!sat?.on&&!play&&playNow===seatPlay);
     // Use the same support blend as the torso. The last 0.3 seconds
     // used to uncurl the fingers fully, then snap to the idle grip one
@@ -3178,7 +3183,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       }
       root.updateMatrixWorld(true);
     }else for(const side of sides){stairFeet[side].live=false;stairFeet[side].hold=null;}
-    if(!play?.carrying)bridge?.apply(smoothDt,walking);
+    if(!play?.carrying)bridge?.apply(smoothDt);
     if(life && playPose?.arms)lifePose ??= lifeRig(THREE,root,playPose.arms,normalized);
     lifePose?.(life,x,z,yaw,sat,cx,cy);
     blendHands?.(playPose?.arms,life,play,leashHeld);

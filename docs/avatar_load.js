@@ -90,22 +90,21 @@ export function seatBridge(T,bones,solve){
     // The foot is an independent IK control, not a child of the shin.
     // Capture its bind direction in shin space before the first animation.
     const shinAxis=knee.worldToLocal(foot.getWorldPosition(V())).normalize();
-    return {hip,knee,foot,shinAxis,h:V(),k:V(),f:V(),end:V(),pole:V(),goal:V(),at:V(),bend:V(),turn:Q()};
+    return {hip,knee,foot,shinAxis,h:V(),k:V(),f:V(),end:V(),pole:V(),goal:V(),at:V(),bend:V(),correction:V(),turn:Q()};
   });
   const rest=joints.map(b=>({b,p:V(),q:Q()}));
   const from=V(),to=V(),start=Q(),finish=Q(),rotation=Q(),centre=V(),axis=V(),dir=V(),q=Q(),delta=Q();
   const out={elbow:{},wrist:{}};
-  let active=false,changed=false,tail=0,stride=0;
-  function remember(now,enter,moving,seated){
-    // The footprints start moving before the rise ends. Carry the displayed
-    // joint positions until the gait has taken up the last of the offset.
-    // Keep checking through the short step back to the route (life.stance).
-    // This is a guard interval, not a delay: intact steps pass unchanged.
-    if(enter||moving)tail=seated?.35:1.4;
-    if(enter)stride=0;
-    active=now&&(enter||active&&(moving||tail>0||changed));
-    if(!active)tail=0;
-
+  let active=false,changed=false,tail=0,holding=false;
+  const shift=V(),offset=Q(),neutral=Q();
+  function remember(now,enter,moving,stepping){
+    // Footing can be released before the last frame of the rise. Only
+    // the correction already on screen belongs to us after that frame.
+    const track=now&&moving&&!stepping;
+    if(enter||!now)tail=0;
+    else if(holding&&!track&&changed)tail=.35;
+    holding=track&&(enter||holding);
+    active=holding||tail>0;
     if(active){
       body.getWorldPosition(from);body.getWorldQuaternion(start);
       for(const l of legs){
@@ -123,13 +122,9 @@ export function seatBridge(T,bones,solve){
     b.quaternion.copy(b.parent.getWorldQuaternion(rotation)).invert().multiply(delta).multiply(q);
     b.updateWorldMatrix(false,false);
   }
-  function apply(dt,walking){
+  function apply(dt){
     if(!active||!(dt>0))return;
-    tail-=dt;
-    // Give the first stride its full swing gradually, never drop the
-    // correction just because the walking flag changed.
-    stride=walking?Math.min(1,stride+dt/.35):0;
-    const max=(89+stride*170)*dt;
+    const max=89*dt;
     body.getWorldPosition(to);body.getWorldQuaternion(finish);
     if(from.distanceTo(to)>150)return; // an instant move to another room
     const unit=body.matrixWorld.getMaxScaleOnAxis();
@@ -138,24 +133,42 @@ export function seatBridge(T,bones,solve){
       l.knee.getWorldPosition(l.pole);l.foot.getWorldPosition(l.end);
       distance=Math.max(distance,l.h.distanceTo(l.hip.getWorldPosition(axis)),l.k.distanceTo(l.pole),l.f.distanceTo(l.end));
     }
-    if(distance<=max)return;
-    // Near full extension even a small pelvis drop can turn a knee too
-    // fast. Check the solved joints, not just the interpolated endpoints.
-    let t=max/distance;
-    for(let n=0;n<10;n++){
-      rotation.slerpQuaternions(start,finish,t);
-      centre.lerpVectors(from,to,t);
-      let step=0;
+    if(tail>0){
+      tail=Math.max(0,tail-dt);
+      if(!tail)return;
+      const k=tail/.35,w=k*k*(3-2*k);
+      centre.copy(to).addScaledVector(shift,w);
+      rotation.slerpQuaternions(neutral,offset,w).multiply(finish);
       for(const l of legs){
         l.at.copy(l.hip.position).multiplyScalar(unit).applyQuaternion(rotation).add(centre);
-        l.goal.lerpVectors(l.f,l.end,t);
-        dir.lerpVectors(l.k,l.pole,t).sub(l.at);
+        l.goal.copy(l.end);
+        dir.copy(l.pole).addScaledVector(l.correction,w).sub(l.at);
         solve(l.at,l.h.distanceTo(l.k),l.k.distanceTo(l.f),l.goal,dir,out,1);
         l.bend.copy(out.elbow);
-        step=Math.max(step,l.at.distanceTo(l.h),l.bend.distanceTo(l.k));
       }
-      if(step<=max)break;
-      t*=.985*max/step;
+    }else{
+      if(distance<=max)return;
+      // Near full extension even a small pelvis drop can turn a knee too
+      // fast. Check the solved joints, not just the interpolated endpoints.
+      let t=max/distance;
+      for(let n=0;n<10;n++){
+        rotation.slerpQuaternions(start,finish,t);
+        centre.lerpVectors(from,to,t);
+        let step=0;
+        for(const l of legs){
+          l.at.copy(l.hip.position).multiplyScalar(unit).applyQuaternion(rotation).add(centre);
+          l.goal.lerpVectors(l.f,l.end,t);
+          dir.lerpVectors(l.k,l.pole,t).sub(l.at);
+          solve(l.at,l.h.distanceTo(l.k),l.k.distanceTo(l.f),l.goal,dir,out,1);
+          l.bend.copy(out.elbow);
+          step=Math.max(step,l.at.distanceTo(l.h),l.bend.distanceTo(l.k));
+        }
+        if(step<=max)break;
+        t*=.985*max/step;
+      }
+      shift.subVectors(centre,to);
+      offset.copy(rotation).multiply(finish.invert());
+      for(const l of legs)l.correction.subVectors(l.bend,l.pole);
     }
     for(const {b,p,q} of rest){p.copy(b.position);q.copy(b.quaternion);}
     changed=true;
