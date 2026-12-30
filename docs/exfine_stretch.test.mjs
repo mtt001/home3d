@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {load} from '../tools/motion_fixture.mjs';
 import {createExercise,FITNESS} from './avatar_exercise.js';
 const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
-test('stretch stops keep both wrists below 120 cm per second',{skip},async()=>{
+test('stretch stops keep both wrists below 170 cm per second',{skip},async()=>{
   const {avatar,THREE:T,bone}=await load();
   const palms=['palml','palmr'].map(bone),p=palms.map(()=>new T.Vector3()),old=p.map(()=>new T.Vector3());
   const peaks=[];
