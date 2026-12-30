@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {appendFileSync} from 'node:fs';
+import {load} from '../tools/motion_fixture.mjs';
+import * as E from './avatar_exercise.js';
+const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
+test('reach releases within 2.6 seconds',()=>{
+ const e=E.createExercise({routine:E.FITNESS,coached:true});
+ e.start();e.goTo('stretch-set');e.goTo('reach');
+ let s;for(let i=0;i<1200;i++){s=e.update(1/60);if(!s.preparing&&s.move==='reach'&&s.seconds>=6)break;}
+ e.stop();let frames=0;do{s=e.update(1/60);frames++;}while(s.active&&frames<1200);
+ assert.ok(frames/60<=2.6,'stop took '+frames/60);
+});
+test('stop and change timings',{skip:skip||!process.env.EXFINE_TIMES_OUT},async()=>{
+ const {avatar,THREE:T,bone}=await load();
+ const palms=['palml','palmr'].map(bone),p=palms.map(()=>new T.Vector3()),old=p.map(()=>new T.Vector3());
+ const sets={fitness:E.FITNESS,warmup:E.WARMUP,jog:[{id:'jog',repTime:2/3,reps:3}],cool:[{id:'easeMarch',repTime:2/3,reps:450}],
+ stretch:E.STRETCH,mobility:E.MOBILITY,baduanjin:E.BADUANJIN,dynamic:E.DYNAMIC,taichi:E.TAICHI,yoga:E.YOGA,
+ ...Object.fromEntries(Object.entries(E.AREAS).map(([k,v])=>['area-'+k,v.moves]))};
+ for(const [set,moves] of Object.entries(sets))for(let index=0;index<moves.length;index++){
+  const move=moves[index],cycle=move.repTime?Math.min(move.repTime*2,E.moveLength(move)):move.seconds;
+  for(const fraction of [.25,.5,.75])for(const change of [false,true]){
+   const ex=E.createExercise({routine:set==='cool'?moves:E.FITNESS,coached:true});ex.start();
+   const program=set.startsWith('area-')?(set==='area-stretch'?'stretch-area-set':set.slice(5)+'-set'):set+'-set';
+   if(!['fitness','cool'].includes(set))ex.goTo(program);
+   if(index)ex.goTo(move.id);
+   const show=s=>{avatar.update({x:0,z:0,yaw:0,visible:true,dt:1/60,exercise:s?.active?s:null});avatar.root.updateMatrixWorld(true);palms.forEach((b,i)=>b.getWorldPosition(p[i]));};
+   avatar.update({x:0,z:0,yaw:0,visible:true,dt:0,snap:()=>{},time:0});
+   for(let i=0;i<60;i++)show(null);
+   let commanded=false,frames=0,peak=0;
+   for(let i=0;i<(Number.isFinite(cycle)?cycle*60:0)+1800;i++){
+    const s=ex.update(1/60);show(s);
+    if(commanded){
+     frames++;for(let j=0;j<2;j++)peak=Math.max(peak,60*p[j].distanceTo(old[j]));
+     if(change?!s.preparing&&s.move===moves[(index+1)%moves.length].id&&s.seconds>.1:!s.active)break;
+    }else if(!s.preparing&&s.move===move.id&&s.seconds>=cycle*fraction-1e-8){
+     if(change)ex.goTo(moves[(index+1)%moves.length].id);else ex.stop();
+     commanded=true;
+    }
+    p.forEach((v,j)=>old[j].copy(v));
+   }
+   if(!commanded)throw Error(set+' '+move.id);
+   appendFileSync(process.env.EXFINE_TIMES_OUT,JSON.stringify({set,move:move.id,fraction,change,seconds:frames/60,wrist:peak})+'\n');
+  }
+ }
+});
