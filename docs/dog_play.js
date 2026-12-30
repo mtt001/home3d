@@ -22,6 +22,7 @@ const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
 const inside=p=>p&&p.x>=640&&p.x<=920&&p.y>=75&&p.y<=370;
 const home={x:840,y:340,yaw:-Math.PI/2};
 const ease=t=>t*t*(3-2*t);
+export const fetchRiseBend=age=>1-ease(Math.min(1,Math.max(0,age/.9)));
 // Petting: he stands this far from her (nearer and she is under his knee), and the whole
 // scene is long enough to go down, stroke, lift the hand and only then stand up.
 export const PET_REACH=66;
@@ -59,7 +60,7 @@ export function petShot(owner,dog,clip=()=>1){
 }
 
 export function createDogPlay(){
-  let brain,pack=[],phase='',age=0,idle=0,turn=0,petTurn=0,owner,goal,landing,from,back,mode,auto=true,greet=true,knelt=false;
+  let brain,pack=[],phase='',age=0,idle=0,turn=0,petTurn=0,owner,goal,landing,from,back,finishBall,mode,auto=true,greet=true,knelt=false;
   let trail=[],bowls=[],barked=false,kneltAt=null;
   let sound=null,loadingSound=null;
   function warmSound(){
@@ -75,7 +76,7 @@ export function createDogPlay(){
     phase=s;age=0;kneltAt=null;knelt=false;carryRetried=false;
     brain?.setSocialScene?.(s&&pack.length===1&&(mode==='call'||mode==='pet')?owner:null,
       s&&pack.length===1&&(mode==='call'||mode==='pet')?dog()?.id:'');
-    if(s&&s!=='call'&&s!=='tease'&&s!=='lift'&&!(s==='pet'&&mode==='fetch')&&!(s==='ready'&&mode==='fetch')&&globalThis.dispatchEvent&&globalThis.CustomEvent)
+    if(s&&s!=='call'&&s!=='tease'&&s!=='lift'&&!(s==='ready'&&mode==='fetch')&&globalThis.dispatchEvent&&globalThis.CustomEvent)
       globalThis.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id:dog()?.id,action:s==='come'?'call':s,recall:s==='come'&&mode==='call'?pack.map(p=>p.id):null}}));
   };
   function stop(){
@@ -179,6 +180,7 @@ export function createDogPlay(){
     if(pack.length===2&&dist(pack[0],seats[1])+dist(pack[1],seats[0])<dist(pack[0],seats[0])+dist(pack[1],seats[1]))seats.reverse();
     if(mode==='fetch')fetchSpots=seats;
     back=seats[0];
+    finishBall=mode==='fetch'?(brain.playPoint(mix(back,owner,.80))||owner):null;
     if(mode==='invite'){
       // Fetch the resting ball first. The owner only throws after receiving it.
       pack=[pack[0]];
@@ -299,7 +301,7 @@ export function createDogPlay(){
         if(arrived){hold(p,landing,'eat');set('pick');}
         break;
       case 'throw':
-        if(mode==='fetch'&&!arrived&&age>4&&p.speed<1&&!carryRetried){
+        if(mode==='fetch'&&!arrived&&age>2&&p.speed<1&&!carryRetried){
           carryRetried=true;
           if(!brain.playMove(p.id,goal,145,{polite:true,waitForLane:true})){stop();break;}
         }
@@ -373,8 +375,8 @@ export function createDogPlay(){
     // On the floor at his feet, where her mouth is when she stops.
     if(phase==='drop')return {...mix(back,owner,.52),height:BALL_RADIUS,weight:1-ease(Math.min(1,Math.max(0,(age-.15)/.5)))};
     if(phase==='proud')return {...mix(back,owner,.52),height:BALL_RADIUS,weight:0};
-    if(phase==='give')return {...mix(back,owner,.63),height:BALL_RADIUS,weight:1-ease(Math.min(1,Math.max(0,(age-GIVE_LATER-.6)/.55)))};
-    if(phase==='pet'&&mode==='fetch')return {...mix(back,owner,.80),height:BALL_RADIUS,weight:0};
+    if(phase==='give')return {...(mode==='fetch'?finishBall:mix(back,owner,.63)),height:BALL_RADIUS,weight:1-ease(Math.min(1,Math.max(0,(age-GIVE_LATER-.6)/.55)))};
+    if(phase==='pet'&&mode==='fetch')return {...finishBall,height:BALL_RADIUS,weight:0};
     return null;
   }
   // Could a throw start with him standing there? Asks only; fetch_step.js looks for such a spot.
@@ -387,7 +389,7 @@ export function createDogPlay(){
     const h=t<.62?38*(1-t/.62)+19*Math.sin(Math.PI*t/.62):t<.87?10*Math.sin(Math.PI*(t-.62)/.25):3*Math.sin(Math.PI*(t-.87)/.13);
     out.set(from.x+(landing.x-from.x)*way-cx,BALL_RADIUS+h,from.y+(landing.y-from.y)*way-cy);
   }
-  return {flightGaze,canFetch,start,tick,stop,pose,ball,warmSound,get age(){return age;},get landing(){return landing;},get phase(){return phase;},get squeeze(){return phase==='tease'?squeezeAt(planTease,age):0;},get mode(){return mode;},get knelt(){return knelt&&phase==='pet';},get lead(){return dog()?.id;},get participants(){return pack;},get fetchSpots(){return fetchSpots;},get petting(){return mode==='pet'&&(phase==='come'||phase==='pet');},get pairMeal(){return mode==='meal'&&pack.length>1;},
+  return {flightGaze,canFetch,start,tick,stop,pose,ball,warmSound,get teaseProgress(){return planTease?Math.min(1,age/planTease.duration):0;},get age(){return age;},get landing(){return landing;},get phase(){return phase;},get squeeze(){return phase==='tease'?squeezeAt(planTease,age):0;},get mode(){return mode;},get knelt(){return knelt&&phase==='pet';},get lead(){return dog()?.id;},get participants(){return pack;},get fetchSpots(){return fetchSpots;},get petting(){return mode==='pet'&&(phase==='come'||phase==='pet');},get pairMeal(){return mode==='meal'&&pack.length>1;},
     get automatic(){return auto;},set automatic(on){auto=on;idle=0;}};
 }
 
@@ -644,7 +646,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
       if(!game.petting)waveAge=0;
       const pet=phase==='pet',give=phase==='give',lift=phase==='lift';
       // Down on a knee for the ball, and he stays down to stroke her; only for the next throw does he get up.
-      const bend=pet?(game.knelt?1:ramp(age/.9))*ramp((PET_TIME-age)/.9):lift?1-ramp(age/.95):give?ramp(age/.9)*(game.mode==='invite'?ramp((GIVE_TIME-age)/.6):1):0;
+      const bend=pet?(game.mode==='fetch'&&!game.knelt?fetchRiseBend(age):(game.knelt?1:ramp(age/.9))*ramp((PET_TIME-age)/.9)):lift?1-ramp(age/.95):give?ramp(age/.9)*(game.mode==='invite'?ramp((GIVE_TIME-age)/.6):1):0;
       const petting=game.petting;
       // The beckoning hand is let down again, never dropped in one frame.
       if(petting&&phase==='come'){waveAge+=dt;wave=Math.max(0,Math.min(1,wave+dt*(waveAge<1?3:-2.5)));}
@@ -659,7 +661,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         // From the ball to her head without a jolt.
         if(give&&target)taken.copy(target);
         else if(target&&pet&&game.knelt)target.lerpVectors(taken,target,ramp(age/.38));
-        if(target&&pet&&rig){
+        if(target&&pet&&rig&&(game.mode!=='fetch'||game.knelt)){
           // Already down since the ball, his hand need not wait for him: half a second sooner.
           const t=game.knelt?age+.5*(1-ramp(age-1.5)):age;
           hand=petHandWeight(t);
@@ -672,6 +674,9 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
         }
         const taking=give?ramp((age-.25)/.6)*ramp((GIVE_TIME-age)/.35):weight;
         gesture={phase,squeeze:game.squeeze,knelt:game.knelt,rest:give&&game.mode!=='invite'?ramp((age-.25)/.6):undefined,age:give?Math.max(0,age-GIVE_LATER):age,bend,weight:taking,target,normal,hand,wave:ramp(wave),waveAge};
+      }
+      if(pet&&game.mode==='fetch'&&!game.knelt){
+        gesture={phase,age,bend,weight:0,carrying:true,rise:true,riseTarget:taken,target:null};
       }
       if(petting){
         // He turns to her and watches her, not whichever dog is nearest.
@@ -687,9 +692,10 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     }
     if(game.mode==='fetch'&&dog&&(phase==='tease'||phase==='ready'||phase==='throw'||phase==='pick'||phase==='carry'||phase==='give'||phase==='pet')){
       let at=dog,height=45;
-      if(phase==='tease'&&fpv.playHand){
+      if(phase==='tease'&&game.teaseProgress<.6&&fpv.playHand){
         fpv.playHand.getWorldPosition(fetchGaze);at=null;
-      }else if(phase==='ready'||phase==='tease'){at=game.landing;height=BALL_RADIUS+80;}
+      }else if(phase==='ready'){at=game.landing;height=BALL_RADIUS+80;}
+      else if(phase==='tease'){at=dog;height=45;}
       else if(phase==='throw'){
         const t=Math.min(1,age/.94),roll=Math.max(0,(t-.62)/.38);
         const way=t<.62?.88*t/.62:.88+.12*(1-(1-roll)**2);
@@ -705,7 +711,7 @@ export function installDogPlay({T,host,scene,groups,cx,cy,fpv,context,toast}){
     ballView?.track(phase,age,gesture);
     // Broken off while he is down for the ball or stroking her, he gets up in his own time too.
     const down=gesture?.bend>0&&((gesture.phase==='give'||gesture.phase==='lift')&&gesture.target||gesture.phase==='pet'&&gesture.normal);
-    if(down)released.keep(gesture,age);
+    if(down||gesture?.rise)released.keep(gesture,age);
     else if(!(gesture?.phase==='pet'&&game.knelt))gesture=released.release(dt)??gesture;
     if(!phase&&!actor&&ballView?.gesture)gesture=ballView?.gesture;
     const filmingFetch=game.mode==='fetch'&&!!phase;
