@@ -65,7 +65,8 @@ export function createLeaveActs({T,scene,party,cx,cy}){
         const w=hold(t,.05,.42,.6,.95);
         reaches=[0,1].map(i=>reach(i?'R':'L',loop(new T.Vector3(),i),w,'grip'));
       }else if(act==='stow'||approachingStow){
-        const w=approachingStow?smooth(t):1-smooth((t-.72)/.28);
+        // The hands stay at the rail until the loops are on it; they come away afterwards, at their own pace.
+        const w=approachingStow?smooth(t):1;
         reaches=[0,1].map(i=>reach(i?'R':'L',loop(new T.Vector3(),i),w,'grip'));
       }else if(act==='keysBack'){
         const goal=own(2,19,88).lerp(at(KEY_AT[0],KEY_AT[1]+1,KEY_AT[2]),smooth((t-.08)/.60));
@@ -104,7 +105,7 @@ export function createLeaveActs({T,scene,party,cx,cy}){
         else if(i<clip||i===clip&&t<.3)k=1;
         else if(release>=0&&(i>release||i===release&&t>.75)){
           // The leads return to the rail before he reaches for the gear.
-          k=stow<0||i<stow?1:i===stow?1-smooth((t-.60)/.12):0;
+          k=stow<0||i<stow?1:i===stow?1-smooth((t-.72)/.28):0;
         }
         mesh.visible=k>=0;
         if(k<0)continue;
@@ -117,7 +118,8 @@ export function createLeaveActs({T,scene,party,cx,cy}){
       if(out>=0){
         if(i<out)k=0;
         else if(i===out){k=t<.42?0:smooth((t-.42)/.1);if(t>.74)k=-1;}
-        else if(i===home){k=t<.08?-1:t<.68?1:0;}
+        // Laid on the dish over a few frames: the palm holds them a little off where they lie.
+        else if(i===home){k=t<.08?-1:1-smooth((t-.64)/.12);}
         else if(i>home)k=0;
       }
       keys.visible=k>=0;dish.visible=out>=0;

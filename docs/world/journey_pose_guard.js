@@ -12,6 +12,100 @@ function snapGaze(g,yaw,pitch){
     spring.x=x;spring.v=0;
   }
 }
+// Arm travel in his own frame, per second: the fastest a hand goes (cm/s), how fast that is picked up and shed
+// (cm/s²), the fastest an elbow swings round the line from shoulder to hand, and a hand turns over (rad/s).
+export const ARM_SPEED=148,ARM_EASE=900,ELBOW_SPEED=260,WRIST_SPEED=12;
+// The last word on his arms at home: whatever posed them, each hand sets off, travels and stops at a person's pace.
+// It keeps its own memory of the arm it showed, so it goes after every correction of the pose.
+function createArmPace(T,root){
+  const inverse=new T.Matrix4(),v=new T.Vector3(),w=new T.Vector3(),axis=new T.Vector3(),now=new T.Vector3(),was=new T.Vector3();
+  const turn=new T.Quaternion(),parent=new T.Quaternion(),palmQ=new T.Quaternion();
+  const sides=['l','r'].map(side=>{
+    const bones=[];
+    root.traverse(n=>{const m=n.isBone&&/^(upperarm|lowerarm|palm)([lr])$/i.exec(n.name);if(m&&m[2].toLowerCase()===side)bones.push(n);});
+    const joint=name=>bones.find(n=>n.name.toLowerCase()===name+side);
+    return {bones,upper:joint('upperarm'),elbow:joint('lowerarm'),palm:joint('palm'),
+      shown:bones.map(()=>new T.Quaternion()),want:bones.map(()=>new T.Quaternion()),
+      face:new T.Quaternion(),aim:new T.Quaternion(),hand:new T.Vector3(),arm:new T.Vector3(),last:new T.Vector3(),wantHand:new T.Vector3(),nowHand:new T.Vector3(),speed:0};
+  }).filter(a=>a.upper&&a.elbow&&a.palm);
+  let held=false;
+  // Where a joint is, seen from him.
+  function seen(bone,out){
+    bone.updateWorldMatrix(true,false);
+    return out.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(inverse);
+  }
+  // As far towards the wanted pose as lets the hand move `most` from where it was last seen, his body's own
+  // motion included; against that motion it still gets a third of its way.
+  function hand(a,most){
+    let lo=0,hi=1;
+    for(let k=0;k<8;k++){
+      const mid=(lo+hi)/2;
+      a.bones.forEach((n,i)=>n.quaternion.copy(a.shown[i]).slerp(a.want[i],mid));
+      const own=seen(a.palm,v).distanceTo(a.hand);
+      if(own<=most&&(own<=most/3||v.distanceTo(a.last)<=most))lo=mid;else hi=mid;
+    }
+    a.bones.forEach((n,i)=>n.quaternion.copy(a.shown[i]).slerp(a.want[i],lo));
+  }
+  // Roll the arm about the line from shoulder to hand: the elbow moves, the hand stays where it is.
+  function elbow(a,most){
+    if(seen(a.elbow,v).distanceTo(a.arm)<=most)return;
+    seen(a.upper,w);seen(a.palm,axis).sub(w).normalize();
+    now.copy(v).sub(w);now.addScaledVector(axis,-now.dot(axis));
+    was.copy(a.arm).sub(w);was.addScaledVector(axis,-was.dot(axis));
+    const radius=now.length();
+    if(radius<.5||was.length()<.5)return;
+    const angle=Math.atan2(v.crossVectors(now,was).dot(axis),now.dot(was)),spare=Math.abs(angle)-most/radius;
+    if(spare<=0)return;
+    a.palm.getWorldQuaternion(palmQ);
+    // The same turn in the frame the upper arm hangs in.
+    root.getWorldQuaternion(turn);axis.applyQuaternion(turn);
+    a.upper.parent.getWorldQuaternion(parent).invert();axis.applyQuaternion(parent);
+    a.upper.quaternion.premultiply(turn.setFromAxisAngle(axis,Math.sign(angle)*spare));
+    a.elbow.updateWorldMatrix(true,false);
+    a.palm.quaternion.copy(a.elbow.getWorldQuaternion(parent).invert()).multiply(palmQ);
+  }
+  // A hand that is still on its way there is already turned as it will be, so that it arrives with finger
+  // and thumb in place.
+  function facing(bone,out){
+    root.getWorldQuaternion(turn).invert();
+    return bone.getWorldQuaternion(out).premultiply(turn);
+  }
+  function wrist(a,most){
+    a.face.rotateTowards(a.aim,most);
+    root.getWorldQuaternion(turn).multiply(a.face);
+    a.palm.quaternion.copy(a.elbow.getWorldQuaternion(parent).invert()).multiply(turn);
+  }
+  return {
+    reset(){held=false;},
+    step(seconds){
+      root.updateWorldMatrix(true,false);inverse.copy(root.matrixWorld).invert();
+      for(const a of sides){
+        a.bones.forEach((n,i)=>a.want[i].copy(n.quaternion));
+        seen(a.palm,a.nowHand);facing(a.palm,a.aim);
+        if(!held)a.speed=0;
+        // No time has passed: the arm stays as it was shown.
+        else if(!(seconds>0))a.bones.forEach((n,i)=>n.quaternion.copy(a.shown[i]));
+        else{
+          // Where the arm shown last would put them on his body as it is now:
+          // only what the arm itself does is held back, never the step or the stoop.
+          a.bones.forEach((n,i)=>n.quaternion.copy(a.shown[i]));
+          seen(a.palm,a.hand);seen(a.elbow,a.arm);
+          a.bones.forEach((n,i)=>n.quaternion.copy(a.want[i]));
+          const far=a.nowHand.distanceTo(a.hand);
+          // Slow down for where the pose is going to rest, not for one that is still travelling.
+          const going=a.nowHand.distanceTo(a.wantHand)/seconds;
+          const top=Math.min(ARM_SPEED,a.speed+ARM_EASE*seconds,going+Math.sqrt(2*ARM_EASE*far));
+          if(far>top/3*seconds+.001){hand(a,top*seconds);a.speed=top;}else a.speed=far/seconds;
+          elbow(a,ELBOW_SPEED*seconds);
+          wrist(a,WRIST_SPEED*seconds);
+        }
+        a.wantHand.copy(a.nowHand);seen(a.palm,a.last);facing(a.palm,a.face);
+        a.bones.forEach((n,i)=>a.shown[i].copy(n.quaternion));
+      }
+      held=true;
+    }
+  };
+}
 // A change of activity can replace the rig's whole pose in one update. Limit
 // displayed travel at home without walking the mesh tree during each trial.
 export function createJourneyPoseGuard(T,root){
@@ -73,16 +167,18 @@ export function createJourneyPoseGuard(T,root){
       n.quaternion.copy(a.q).slerp(b.q,k);n.scale.copy(a.s).lerp(b.s,k);
     });
   }
+  const armPace=createArmPace(T,root);
   return {
+    calm:seconds=>armPace.step(seconds),
     snap:snapGaze,
     get pending(){return pending;},
-    reset(){valid=false;pending=false;},
+    reset(){valid=false;pending=false;armPace.reset();},
     observe(){save();valid=true;pending=false;},
     // Only the gear steps at home (`home`) are limited. On the route the journey owns where he is:
     // holding him back there would leave him behind the dogs and the camera.
     step(time,continuous=true,correct=null,home=true,seconds=1/60){
       pace=Math.max(1,seconds*60);
-      if(!home){if(correct)correct();save();valid=true;pending=false;return;}
+      if(!home){armPace.reset();if(correct)correct();save();valid=true;pending=false;return;}
       if(!valid||!continuous){
         // A scrub starts at the requested pose with its hand already fitted.
         if(correct)correct();
