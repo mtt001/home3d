@@ -693,6 +693,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   let wasSitting=false,riseSeen=false;
   const tailAnchor=new THREE.Vector3(),tailGoal=new THREE.Vector3(),tailShift=new THREE.Vector3();
   let tailSeen=false,tailFollowing=false;
+  const gaitPads=legs.map(()=>new THREE.Vector3()),gaitCatch=legs.map(()=>false);
+  let gaitSeen=false,wasMoving=false;
   const blinkRanges=[];
   {
     const merged=head.children.find(child=>child.userData.mergedRanges?.['glossy-eye-1']);
@@ -2075,6 +2077,27 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       }else if(pose.sofa||pose.jump||pose.feet)risingPaws[i]=false;
       risePads[i].copy(paw);
     }
+    // A lock can be exhausted on a single frame during a turn or a
+    // change of gait. Carry just that paw through the discontinuity.
+    for(let i=0;i<4;i++){
+      const hip=legs[i].hip;
+      hip.updateWorldMatrix(true,false);
+      paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
+      if(gaitSeen&&(moving||wasMoving||gaitCatch[i])&&!pose.sofa&&!pose.jump&&!pose.feet){
+        riseDelta.copy(paw).sub(gaitPads[i]);
+        const limit=650*dt;
+        gaitCatch[i]=riseDelta.lengthSq()>limit*limit;
+        if(gaitCatch[i]){
+          riseDelta.clampLength(0,limit).add(gaitPads[i]);
+          targetPaw.copy(riseDelta).applyMatrix4(rollInverse);
+          riseLocal.copy(paw).applyMatrix4(rollInverse);
+          hip.position.add(targetPaw.sub(riseLocal));
+          paw.copy(riseDelta);
+        }
+      }else gaitCatch[i]=false;
+      gaitPads[i].copy(paw);
+    }
+    gaitSeen=true;wasMoving=moving;
     riseSeen=true;wasSitting=state==='sit';
     // A sleep-to-descent transfer can rotate the torso faster than the
     // tail attachment can follow. Carry the attachment in world space.
