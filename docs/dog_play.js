@@ -66,12 +66,13 @@ export function createDogPlay(){
     if(sound){sound.unlockBallSqueak();return;}
     if(!loadingSound)loadingSound=import('./ball_squeak_live.js').then(m=>{sound=m;m.unlockBallSqueak();}).catch(()=>{loadingSound=null;});
   }
+  let carryRetried=false;
   let planTease=null,throws=0,teaseCursor=0,eventsTease=null,teaseLook=null,invited=false,fetchSpots=null;
   const bark=(id,times)=>globalThis.CustomEvent&&globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id,action:'bark',times}}));
   const dog=()=>pack[0];
   const set=s=>{
     if(s==='pet'&&brain.petClear?.(owner,dog())===false){stop();return;}
-    phase=s;age=0;kneltAt=null;knelt=false;
+    phase=s;age=0;kneltAt=null;knelt=false;carryRetried=false;
     brain?.setSocialScene?.(s&&pack.length===1&&(mode==='call'||mode==='pet')?owner:null,
       s&&pack.length===1&&(mode==='call'||mode==='pet')?dog()?.id:'');
     if(s&&s!=='call'&&s!=='tease'&&s!=='lift'&&!(s==='ready'&&mode==='fetch')&&globalThis.dispatchEvent&&globalThis.CustomEvent)
@@ -221,7 +222,7 @@ export function createDogPlay(){
       if(dist(player,kneltAt)>2){stop();return;}
     }
     age+=dt;
-    if(age>14){stop();return;}
+    if(age>(mode==='fetch'&&phase==='come'?30:14)){stop();return;}
     const p=dog(),other=pack[1],arrived=age>.08&&p.playArrived;
     switch(phase){
       case 'supper':
@@ -308,6 +309,10 @@ export function createDogPlay(){
         }
         break;
       case 'carry':
+        if(mode==='fetch'&&age>4&&p.speed<1&&!carryRetried){
+          carryRetried=true;
+          if(!brain.playMove(p.id,back,106,{polite:true})){stop();break;}
+        }
         if(arrived){hold(p,owner,'stand');set(mode==='search'?'drop':'give');}
         break;
       case 'give':
@@ -355,7 +360,9 @@ export function createDogPlay(){
     if(phase==='throw'){
       const t=Math.min(1,age/.94);
       const h=t<.62?38*(1-t/.62)+19*Math.sin(Math.PI*t/.62):t<.87?10*Math.sin(Math.PI*(t-.62)/.25):3*Math.sin(Math.PI*(t-.87)/.13);
-      return {...mix(from,landing,1-(1-t)**1.45),height:BALL_RADIUS+h,weight:0};
+      // An even flight to the first bounce, then a short roll that dies out.
+      const roll=Math.max(0,(t-.62)/.38),way=t<.62?.88*t/.62:.88+.12*(1-(1-roll)**2);
+      return {...mix(from,landing,way),height:BALL_RADIUS+h,weight:0,bounce:mix(from,landing,.88)};
     }
     if(phase==='pick'||phase==='carry')return {...landing,height:BALL_RADIUS,weight:phase==='carry'?1:ease(Math.min(1,Math.max(0,(age-.35)/.49)))};
     // On the floor at his feet, where her mouth is when she stops.

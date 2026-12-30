@@ -16,7 +16,7 @@ const bedSpots = [
 // He lies still on the pillow from this many seconds into the scene.
 export const SETTLED = 5.6;
 // The places behind him are reached across the open mattress, so the dogs go up first: he sits on the
-// edge and waits for them, ten seconds at most. Once he is lying every way up is over him or through
+// edge and waits for them, fourteen seconds at most (one crossing the flat needs up to thirteen). Once he is lying every way up is over him or through
 // where his legs swing, so a later dog keeps to its mat.
 export const EDGE = 0.9;   // seconds into going to bed: sitting on the edge, legs still down
 export const SAT_UP = 3.6;  // seconds into waking: his legs are over the side, the foot of the bed is clear
@@ -26,7 +26,7 @@ export const bedWait = { dogs: false, spent: 0, stir: false };
 export function heldAtEdge(elapsed, dt) {
   if (!(elapsed > 0)) bedWait.spent = 0;
   if (bedWait.stir && elapsed > EDGE) return Math.max(EDGE, Math.min(elapsed, SETTLED - 0.3) - dt * 1.5);
-  if (!bedWait.dogs || elapsed + dt <= EDGE || bedWait.spent >= 10) return elapsed + dt;
+  if (!bedWait.dogs || elapsed + dt <= EDGE || bedWait.spent >= 14) return elapsed + dt;
   bedWait.spent += dt;
   return Math.max(elapsed, EDGE);
 }
