@@ -41,7 +41,7 @@ async function measure(set,index,fps,fraction){
   }
   if(commanded){
    if(fraction===null?!s.preparing&&s.move===next.id&&s.seconds>.1:!s.active)return peaks;
-  }else if(phase==='cycle'&&s.move===move.id&&s.seconds>=cycle*(fraction??1)-1e-8){
+  }else if(phase==='cycle'&&s.move===move.id&&s.seconds>=(fraction===null?cycle-1.5/fps:cycle*fraction-1e-8)){
    if(fraction===null){assert.ok(ex.goTo(next.id));phase='change';}
    else{ex.stop();phase='stop';}
    commanded=true;
