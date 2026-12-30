@@ -5,7 +5,7 @@ import {isHouse,allowed,refused,mealOf,HOUSE,DISHES,dishOf} from './life_house.j
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee,exitPace,exitSeconds} from './life_saucer.js';
-import {createMorningBrew,STOW,BREW_STOW,MEAL_SECONDS,SERVE_FROM,SERVE_SECONDS,SERVE_STOW} from './life_brew_schedule.js';
+import {createMorningBrew,STOW,JUICE_STOW,BREW_STOW,MEAL_SECONDS,SERVE_FROM,SERVE_SECONDS,SERVE_STOW} from './life_brew_schedule.js';
 import {carryDinner} from './life_carry.js';
 import {approach,transitions,setDownTime} from './life_transition.js';
 import {additions,frames,extendedLife,FRIDGE_STAND} from './life_story.js';
@@ -287,7 +287,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     if(choreograph&&elapsed>0)depart=fade/fadeOut(last??current)+(current.seat ? RISE : 0);
     // Return the brewed mug to its actual support before releasing this pose,
     // including when the owner stops the scene mid-sip.
-    if(choreograph&&elapsed>0&&(current.id==='brew'&&last.t<44||current.id==='juice'&&last.t<52||current.id==='bowls'&&last.t<MEAL_SECONDS)&&last.stow==null){last.stow=0;depart+=current.id==='brew'?BREW_STOW:STOW;}
+    if(choreograph&&elapsed>0&&(current.id==='brew'&&last.t<44||current.id==='juice'&&last.t<52||current.id==='bowls'&&last.t<MEAL_SECONDS)&&last.stow==null){last.stow=0;depart+=current.id==='brew'?BREW_STOW:current.id==='juice'?JUICE_STOW:STOW;}
     // Dishes in his hands: he sets them down in front of him before anything else.
     if(choreograph&&current.fromKitchen&&last?.stow==null&&(last.carry||last.t<10.8)){
       last.stow=0;
@@ -495,7 +495,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         last.t=exit.end-exit.direction*exit.remaining;
         blendDt-=used/pace;
       }
-      const stowFor=last?.fromKitchen?SERVE_STOW:last?.id==='brew'?BREW_STOW:STOW;
+      const stowFor=last?.fromKitchen?SERVE_STOW:last?.id==='brew'?BREW_STOW:last?.id==='juice'?JUICE_STOW:STOW;
       if(depart>0&&last?.stow<stowFor){
         const used=Math.min(dt,stowFor-last.stow);
         last.stow+=used;

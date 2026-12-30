@@ -45,6 +45,8 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     Array.from({ length: count }, () => cup(parent, color, 0, 0, 0, 0.75, 2));
   if (id === 'fridge') {
     // The prop cabinet stays on the real fridge wherever he stands (FRIDGE_STAND).
+    // The cabinet stays full size while the temporary open door fades.
+    const fadeMaterials=[];
     const cabinet = group(base);
     cabinet.position.set(FRIDGE_STAND.x, 0, FRIDGE_STAND.z);
     const door = group(cabinet);
@@ -57,10 +59,20 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     if (!pull) box(door, enamel, -24, 119, 2, 1.6, 19, 2);
     for (const x of [10, 38]) box(cabinet, steel, x, 127, -38, 1, 84, 10);
     box(door, blue, -11, 148, 1.1, 13, 6, 0.3);
+    cabinet.traverse(o=>{
+      if(o.material){o.material.transparent=true;fadeMaterials.push(o.material);}
+    });
+    const fadeDoor=w=>{for(const m of fadeMaterials)m.opacity=w;};
     if(milkSip&&head&&root){
       const update=makeMilk(T,{base,left,right,mesh,cup},root,head,pull);
       const cold = stocked && coldShelf(T, cabinet, back, shelves);
-      const animate=t=>{
+      cabinet.traverse(o=>{
+        if(o.material&&!fadeMaterials.includes(o.material)){
+          o.material.transparent=true;fadeMaterials.push(o.material);
+        }
+      });
+      const animate=(t,w=1)=>{
+        fadeDoor(w);
         const open = pull ? pull.open(t) : action(id,t).door;
         door.rotation.y=(pull?.angle ?? 1.34)*open;
         update(t);
@@ -75,6 +87,7 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     cup(milk, enamel, 0, 9, 0, 2, 3, 3.5);
     cup(milk, blue, 0, 11, 0, 2.1, 2);
     cup(milk, blue, 0, 1, 0, 3.6, 5);
+    milk.traverse(o=>{if(o.material){o.material.transparent=true;fadeMaterials.push(o.material);}});
     return (t, w) => {
       const a = action(id, t);
       door.rotation.y = 1.34 * a.door;

@@ -41,6 +41,7 @@ export function createMorningBrew(store = globalThis.window?.localStorage) {
 
 // Stopped in the middle of the pour-over: first his hands carry what they hold back to its place (s).
 export const STOW = 1.5;
+export const JUICE_STOW = 1.2;
 // Juice: he works at the worktop beside the sink, and side-steps towards it to wash the fruit
 // and to rinse the bell under the tap (cm along the counter).
 export const JUICE_STEP = 44;
@@ -58,7 +59,7 @@ export function juiceStep(life) {
   const ease = x => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
   const there = (from, to) => ease((life.t - from) / 1.4) * ease((to - life.t) / 1.4);
   return (JUICE_STEP * Math.max(there(1.9, 6.2), there(30.4, 37.4), there(35.8, 40.4) * 14 / JUICE_STEP) - JUICE_BACK * there(7, 21.6) - JUICE_POUR * ease((life.t - 39.2) / 1.4) * ease((52 - life.t) / .9)) *
-    (life.stow == null ? 1 : 1 - ease(life.stow / STOW));
+    (life.stow == null ? 1 : 1 - ease(life.stow / JUICE_STOW));
 }
 export const BREW_STOW = 2.6;
 // The dogs' meal at the counter (s).

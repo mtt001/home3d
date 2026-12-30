@@ -3,7 +3,7 @@ import {kitchenSink} from './kitchen_static.js';
 import {vesselGrip} from './life_grip.js';
 import {shaftGrip} from './life_tool_grip.js';
 import {juiceMotor as motor} from './juice_audio.js';
-import {STOW,juiceStep,juiceAway} from './life_brew_schedule.js';
+import {JUICE_STOW as STOW,juiceStep,juiceAway} from './life_brew_schedule.js';
 export const JUICE_SECONDS=52;
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
@@ -77,6 +77,15 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
  const stream=mesh(base,new T.CylinderGeometry(.35,.35,1,8),0xf2d298,0,0,0);
  const water=mesh(base,new T.CylinderGeometry(.35,.35,1,8),0x9dccde,0,0,0);
  stream.name='life-juice-stream';water.name='life-juice-water';
+ // These pieces have no parked counterpart. Fade them with the hands on
+ // entry and exit; keep the beaker and bell full size against the worktop.
+ const fading=[];
+ for(const obj of [fruit,milk,glass,knife,board,...bits,stream,water]){
+  obj.traverse(m=>{
+   if(!m.isMesh)return;
+   m.material=m.material.clone();m.material.transparent=true;fading.push(m.material);
+  });
+ }
  const axis=new T.Vector3(0,1,0),q=new T.Quaternion();
  // Object transforms in the fitted palm frame. The GLB palm is scaled.
  const attachments=new Map();
@@ -108,7 +117,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
   return [local,aq.clone()];
  }
  // Told to stop, he has each thing back in its place before the pose ends: the palm lets it go there.
- const letGo=()=>now?.stopping?1-ease(((now.stow??0)/STOW-.5)*2):1;
+ const letGo=()=>now?.stopping?1-ease(((now.stow??0)/STOW-.78)/.22):1;
  // The right hand takes the bell and the glass from their side, the way he takes his water glass
  // (life_daily drink): forearm level and in line with the hand, elbow down, wrist all but straight.
  // The right hand takes the bell and the glass from their side, the way he takes his water glass
@@ -465,7 +474,8 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    handQ[side]=orient;strength[side]=strengthK*(pose.weight??1);
   }
 
-  p.stopping=pose.stow!=null;p.stow=pose.stow;
+  p.stopping=pose.stow!=null;p.stow=pose.stow;p.weight=(pose.weight??1)*(pose.stow==null?1:1-ease((pose.stow/STOW-.78)/.22));
+  beaker.visible=blender.visible=pose.stow==null||pose.stow<STOW;
   state={handQ,strength,held};now=p;
   root.userData.juiceThumb=held.map((obj,i)=>thumbTargets.has(obj)?{at:thumbTargets.get(obj),k:strength[i]}:null);
   if(held[1]===glass)root.userData.juiceThumb[1]={at:glassThumb,k:strength[1]*(1-ease(p.raise*(t<48?8:3)))*(t<48?.82:1)};
@@ -473,6 +483,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
  function finishVisuals(){
   if(!now)return;
   const p=now;
+  for(const material of fading)material.opacity=p.weight??1;
   const whole=1-ease((p.t-7.7)/1.3);
   for(const obj of [apple,stem,banana]){obj.visible=whole>.01;obj.scale.setScalar(Math.max(.001,whole));}
   mixLiquid.visible=p.milkFill>0||p.pieces>0;
