@@ -278,36 +278,33 @@ export function makeDogBrain(model, items, options={}) {
       best=Math.min(best,Math.hypot(p.x+u*Math.cos(h)-q.x-v*Math.cos(j),p.y+u*Math.sin(h)-q.y-v*Math.sin(j)));
     return best;
   }
-  // Test the next stretch before stepping into a stationary person's legs.
-  // The projection also catches a crossing between two navigation cells.
-  function ownerOnRoute(p,q,radius){
-    const o=room?.ownerActivity||room?.owner;
-    if(!o)return false;
-    // For a seated person the floor endpoint must be clear. The seat itself
-    // is shared by design when the dogs are called up.
-    if(room?.ownerActivity)return dist2(o,p)<radius*radius;
-    const dx=q.x-p.x,dy=q.y-p.y;
-    const t=clamp(((o.x-p.x)*dx+(o.y-p.y)*dy)/(dx*dx+dy*dy||1),0,1);
-    return Math.hypot(p.x+dx*t-o.x,p.y+dy*t-o.y)<radius;
-  }
   function ownerStops(a,next,dt){
+    if(routine?.phase==='sleep'||room&&(room.hour>=21||room.hour<6))return false;
     if(!room?.owner||room.ownerActivity||room.ownerPath?.length||
       Math.hypot(room.owner.x-stoodX,room.owner.y-stoodY)>=4||a.play||a.guideRoute)return false;
     const p=a.item,o=room.owner,dx=next.x-p.x,dy=next.y-p.y,d=Math.hypot(dx,dy);
     if(a.state==='chase')return false;
     if(d<.01||(o.x-p.x)*dx+(o.y-p.y)*dy<=0)return false;
+    // Already against him (he stopped on her): she walks out, she does not wait in his legs.
+    if(bodyGap(p,p.angle||0,o,o.yaw||0,0)<24)return false;
     const reach=65,endX=p.x+dx/d*reach,endY=p.y+dy/d*reach;
-    if(pointSegmentDistance(o.x,o.y,p.x,p.y,endX,endY)>=30||
-       Math.hypot(p.x-o.x,p.y-o.y)>55+a.speed*dt)return false;
+    const waiting=a.ownerStopSince!=null;
+    if(waiting&&a.clock-a.ownerStopSince>=.6&&
+      pointSegmentDistance(o.x,o.y,p.x,p.y,endX,endY)>=38)return false;
+    if(!waiting&&(pointSegmentDistance(o.x,o.y,p.x,p.y,endX,endY)>=30||
+       Math.hypot(p.x-o.x,p.y-o.y)>55+a.speed*dt))return false;
     a.ownerStopSince??=a.clock;
     a.speed=0;a.stride=0;
     const h=p.angle||0;
     p.angle=wrap(h+clamp(wrap(Math.atan2(o.y-p.y,o.x-p.x)-h),-4*dt,4*dt));
     if(a.clock-a.ownerStopSince>=4){
       if(a.life)life?.release?.(a);
+      if(a.nextAction==='eat'&&a.goal)a.mealWaitAt={x:a.goal.x,y:a.goal.y};
+      // An empty path means "at the take-off" to a dog with a seat kept for it: she leapt from where she stood.
+      if(a.reserved){a.reserved=null;if(a.asked)a.retry=a.clock+3;}
       a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;
       if(a.chase){a.state='chase';a.chaseRetryAt=a.clock+3;}
-      else {a.state='idle';a.until=a.clock+3+a.index;}
+      else {a.state='idle';a.until=a.clock+(a.mealWaitAt?24:3+a.index);}
       a.speedTarget=0;
       a.ownerStopSince=null;
     }
@@ -495,6 +492,8 @@ export function makeDogBrain(model, items, options={}) {
       if(routine&&['sleep','nap'].includes(routine.phase)||room&&(room.hour>=21||room.hour<6))return;
       for(const a of agents){
         if(a.state==='eat'&&!a.play&&bodyGap(a.item,a.item.angle||0,standing,owner.yaw||0,0)<19){
+          if(a.ownerMealSearchAt> a.clock)continue;
+          a.ownerMealSearchAt=a.clock+.5;
           const spot=apart(a,{x:a.item.x,y:a.item.y});
           if(dist2(spot,standing)>=58**2&&setRoute(a,spot)){
             a.nextAction='wander';a.lastMeal=null;
@@ -1013,11 +1012,17 @@ export function makeDogBrain(model, items, options={}) {
   const life=lifeModule.household?.(model,agents,playPoint,setRoute,restingCell,roomForClip,options.seed||0);
   const companionPlan=createCompanionPlanner(agents,()=>nav,findPath,pointInPolygon,pointSegmentDistance,CELL);
   function finishGoal(agent) {
-    if(standing&&room?.owner&&dist2(agent.item,standing)<45**2&&!agent.play&&
+    if(agent.nextAction==='eat'&&room?.owner&&dist2(agent.item,room.owner)<58**2){
+      agent.mealWaitAt={x:agent.item.x,y:agent.item.y};
+      agent.path=[];agent.pathIndex=0;agent.nextAction=null;
+      agent.state='stand';agent.speed=agent.speedTarget=0;agent.until=agent.clock+24;return;
+    }
+    if(standing&&room?.owner&&room.hour>=6&&room.hour<21&&dist2(agent.item,standing)<45**2&&!agent.play&&
       ['eat','rest','life'].includes(agent.nextAction)){
       const spot=apart(agent,{x:agent.item.x,y:agent.item.y});
       if(dist2(spot,standing)>=58**2&&setRoute(agent,spot)){agent.nextAction='wander';return;}
-      agent.path=[];agent.pathIndex=0;agent.state='stand';agent.until=agent.clock+3;
+      if(agent.life)life?.release?.(agent);
+      agent.path=[];agent.pathIndex=0;agent.nextAction=null;agent.state='stand';agent.until=agent.clock+3;
       return;
     }
     if(social.finish(agent))return;
@@ -1103,6 +1108,7 @@ export function makeDogBrain(model, items, options={}) {
     social.command(a);
     if(a.visit)a.visit.userExit=true;
     if(bout)endBout();
+    a.ownerStopSince=null;a.mealWaitAt=null;
     a.chase=null;a.nextAction=null;a.role=null;
     a.asked=false;a.want=0;   // the newer command replaces a sofa request
     return a;
@@ -1212,6 +1218,7 @@ export function makeDogBrain(model, items, options={}) {
     if(f>=1&&!t.done){t.done=true;pose.flight=0;}
   }
   function rebuild(nextItems,moved=new Set()) {
+    for(const a of agents){a.ownerStopSince=null;a.mealWaitAt=null;}
     const oldPoses=new Map(poses.map(p=>[p.id,{...p}]));
     duet.cancel();
     workout?.stop?.(poses);
@@ -1282,6 +1289,7 @@ export function makeDogBrain(model, items, options={}) {
   function clearChaseTarget(dogId) { return setChaseTarget(dogId, null); }
   function setGuideTarget(dogId, target) {
     const a = agents.find(x => x.item.id === dogId); if (!a) return false;
+    a.ownerStopSince=null;a.mealWaitAt=null;
     if(target){if(bout)endBout();playEnd();}
     a.guideTarget = target ? {x:target.x,y:target.y} : null;
     a.chase = a.guideTarget ? {...a.guideTarget} : null;
@@ -1745,6 +1753,10 @@ export function makeDogBrain(model, items, options={}) {
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i], pose = poses[i]; a.clock += dt;pose.prep=0;pose.bound=a.reserved&&!a.reserved.chair?a.reserved.seat:a.visit&&!a.visit.chair&&['crouch','jump'].includes(a.visit.phase)?a.visit.seat:a.pathIndex<a.path.length?a.path[a.path.length-1]:null;   // where it is going: the cushion, not the floor before it
       pose.boundRise=pose.bound&&(pose.bound===a.reserved?.seat?a.reserved.height:pose.bound===a.visit?.seat?a.visit.height:0)||0;
+      if(routine?.phase==='sleep'||routine?.phase==='nap'){a.ownerStopSince=null;a.mealWaitAt=null;}
+      if(a.mealWaitAt&&(!room?.owner||dist2(room.owner,a.mealWaitAt)>65**2)){
+        a.mealWaitAt=null;a.until=a.clock;
+      }
       if(a.item.visible===false){pose.activity=null;pose.sofa=null;pose.elevation=0;pose.speed=0;continue;}
       pose.playArrived=false;
       const mate=agents[1-i];
@@ -1846,7 +1858,8 @@ export function makeDogBrain(model, items, options={}) {
         const old=a.turnEase??1,ease=close||a.play?.trip?1:Math.hypot(next.x-a.item.x,next.y-a.item.y)<2?old:clamp(1-(off-.42)/.7,.15,1);
         a.turnEase=old+(ease-old)*(1-Math.exp(-dt*(ease<old?25:20)));
         const rate=a.play?.trip?3:Math.min(a.life?4.3:9,(a.state==='chase'?4:3)+(a.play?3.5:2.5)*(1-a.turnEase));
-        let remaining = a.speed * stride * a.turnEase * dt;
+        let remaining = a.speed * stride * a.turnEase * dt *
+          (room?.owner&&a.state==='chase'&&!a.play&&off>.3?.7:1);
         // Crossing two cells during one tick still gets one steering budget.
         let steering=a.life?rate*dt:Infinity;
         while (remaining > 0 && a.pathIndex < a.path.length) {
