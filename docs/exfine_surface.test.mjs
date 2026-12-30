@@ -60,7 +60,7 @@ test('measure forearm axes against head and torso triangles',{skip},async()=>{
     };
     for(let part=1;part<20;part++){
       const ex=createExercise({routine:FITNESS,coached:true});ex.start();ex.goTo(program);
-      avatar.update({x:0,z:0,yaw:0,visible:true,dt:0,snap:true,time:0});
+      avatar.update({x:0,z:0,yaw:0,visible:true,dt:0,snap:()=>{},time:0});
       for(let i=0;i<fps;i++)show(null);
       let stopped=false,frame=0;
       for(;frame<(total+60)*fps;frame++){
