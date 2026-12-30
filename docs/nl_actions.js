@@ -326,6 +326,8 @@ export function pressButton({kind,value},ctx,ticket){
   }
   if(!fpv.active)fpv.setActive(true,{avatar:true});
   if(!fpv.active)return ticket.fail('請先進入走動模式');
+  // Out of bed at any hour, not to be sent back by the timetable a few seconds later.
+  if(kind==='stand'&&fpv.ownerScene==='sleep'&&fpv.getUp){fpv.getUp();return ticket.done();}
   const [selector,on,wanted]=kind==='window'?['.window-lean button',b=>b.getAttribute('aria-pressed')==='true',!!value]
     :kind==='life'?['.quick [data-action="life"]',()=>stage.dataset.fpvLife==='1',true]
     :['.fpv-events .posture',b=>b.textContent.includes('站起'),kind==='crouch'];
@@ -394,6 +396,12 @@ export function dispatch(step,ctx){
     if(!fpv.active)fpv.setActive(true,{avatar:true});
     if(!fpv.active)return explain(kind,label,'請先進入走動模式');
     return fpv.chooseExercise(step.value+'-set');
+  }
+  // 「深蹲」: that movement of the workout. Started afresh, so that it is found whatever set was running.
+  if(kind==='move'){
+    if(!fpv.active)fpv.setActive(true,{avatar:true});
+    if(!fpv.active)return explain(kind,label,'請先進入走動模式');
+    return fpv.chooseExercise(step.value,{replay:true});
   }
   // Both are sets of the indoor workout, not a scene at a piece of furniture.
   if(kind==='stretch'||kind==='baduanjin'||kind==='taichi'||kind==='yoga'){

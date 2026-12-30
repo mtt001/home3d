@@ -9,7 +9,7 @@ export {MAX,split,read} from './activity_split.js';
 export const LINGER=150;   // seconds: what never ends by itself, when something follows
 // Scripted rounds of the household scenes (their poses repeat); anything not here runs LINGER.
 const ROUND={towel:7,wash:14,brew:44,juice:52,fridge:14,brush:14,bowls:14,feed:22,balcony:20,coffee:40,cook:42,eat:40};
-const SETS=['workout','stretch','baduanjin','taichi','yoga','area'];
+const SETS=['workout','stretch','baduanjin','taichi','yoga','area','move'];
 /** Whether an after-set step (after_set.js) is left to the list: the list does it itself, or has more to do
  * after the set. 擦汗 is waited for; a drink or a dog called over would break off the list's next step. */
 export const covers=(items,kind)=>items.some(i=>i.state!=='skip'&&(i.step.kind===kind||
@@ -283,7 +283,7 @@ export function createPlans(ctx,{card,every=setInterval,stopEvery=clearInterval,
     if(steps[0].kind==='putdown')for(const i of items)
       if(i.state!=='done'&&['hold','lap'].includes(i.step.kind))Object.assign(i,{state:'skip',why:'已取消'});
     // Asked for now what was waiting anyway: once is enough.
-    items=items.filter((i,n)=>n<at||i.state!=='wait'||i.step.kind!==steps[0].kind||i.step.dog!==steps[0].dog);
+    items=items.filter((i,n)=>n<at||i.state!=='wait'||i.step.kind!==steps[0].kind||i.step.dog!==steps[0].dog||i.step.value!==steps[0].value);
     const list=steps.map(item),held=paused&&items.slice(at).find(i=>i.state==='wait');
     items.splice(at,0,...list);
     if(held)held.hold=true;
