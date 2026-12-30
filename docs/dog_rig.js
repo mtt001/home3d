@@ -691,6 +691,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const risePads=legs.map(()=>new THREE.Vector3()),riseDelta=new THREE.Vector3();
   const risingPaws=legs.map(()=>false),riseSettled=legs.map(()=>0),riseLocal=new THREE.Vector3();
   let wasSitting=false,riseSeen=false;
+  const tailAnchor=new THREE.Vector3(),tailGoal=new THREE.Vector3(),tailShift=new THREE.Vector3();
+  let tailSeen=false,tailFollowing=false;
   const blinkRanges=[];
   {
     const merged=head.children.find(child=>child.userData.mergedRanges?.['glossy-eye-1']);
@@ -1872,7 +1874,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const low=minLegY(body);
       if(axis>1e-6&&Number.isFinite(low)){
         const lift=(floor()-low)/axis;
-        body.position.y+=lift;
+        body.position.y+=lift*lie;
         root.updateMatrixWorld(true);
       }
       settle(head,rest);settle(head,rest);
@@ -1885,7 +1887,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           for(let k=0;k<p.length;k+=3)hi=Math.max(hi,p[k]*e[1]+p[k+1]*e[5]+p[k+2]*e[9]+e[13]);});
         if(hi<bestTop){bestTop=hi;best=a;}
       }
-      tail.rotation.y=best*lie;if(!tail.userData.posePlume)settle(tail);
+      tail.rotation.y=best*lie;if(!tail.userData.posePlume)settle(tail,lie);
     }
     if(state==='sit'||state==='down'||state==='rest'){
       // The tail laid on the floor beside a seated or lying dog must not sink into it.
@@ -2074,6 +2076,23 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       risePads[i].copy(paw);
     }
     riseSeen=true;wasSitting=state==='sit';
+    // A sleep-to-descent transfer can rotate the torso faster than the
+    // tail attachment can follow. Carry the attachment in world space.
+    tail.updateWorldMatrix(true,false);
+    tailGoal.setFromMatrixPosition(tail.matrixWorld);
+    if(pose.sofa==='sleep'||pose.wake!=null)tailFollowing=true;
+    if(tailSeen&&tailFollowing){
+      tailShift.copy(tailGoal).sub(tailAnchor);
+      const limit=195*dt;
+      if(tailShift.lengthSq()>limit*limit){
+        tailShift.clampLength(0,limit).add(tailAnchor);
+        tailGoal.applyMatrix4(rollInverse);
+        tailShift.applyMatrix4(rollInverse);
+        tail.position.add(tailShift.sub(tailGoal));
+      }else if(pose.sofa!=='sleep'&&pose.wake==null)tailFollowing=false;
+    }
+    tail.updateWorldMatrix(true,false);
+    tailAnchor.setFromMatrixPosition(tail.matrixWorld);tailSeen=true;
   };
   // The chest gives when the forepaws take the weight of a jump down. It is laid
   // over the finished pose, from zero back to zero, and the legs do not move.
