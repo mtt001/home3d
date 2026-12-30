@@ -53,6 +53,7 @@ test('exercise world motion probe',{skip},async()=>{
         if(set!=='fitness'&&set!=='cool'&&!ex.goTo(program)) throw Error('Cannot select '+program);
         if(index&&!ex.goTo(move.id)) throw Error('Cannot select '+move.id);
         // Settle the rig's fade before beginning the measured start.
+        avatar.update({x:0,z:0,yaw:0,visible:true,dt:0,snap:true,time:0});
         for(let i=0;i<fps;i++)show(null,1/fps);
         let phase='start',previous=false,frame=0,local=0,switched=false,stopped=false,oldHands=null;
         const peaks={},clear={head:null,trunk:null};

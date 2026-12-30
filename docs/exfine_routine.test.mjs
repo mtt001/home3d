@@ -31,6 +31,7 @@ test('stop at five percent intervals of each complete stretch programme',{skip},
     for(const m of moves){offsets.set(m.id,total);total+=m.seconds;}
     for(let part=1;part<20;part++){
       const ex=createExercise({routine:FITNESS,coached:true});ex.start();ex.goTo(program);
+      avatar.update({x:0,z:0,yaw:0,visible:true,dt:0,snap:true,time:0});
       for(let i=0;i<fps;i++)show(null);
       const peaks={},stopPeaks={},clear={head:null,trunk:null};
       let stopped=false,previous=false,frame=0;
