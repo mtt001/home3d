@@ -3333,7 +3333,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // Only limit the handover. Once the hand is on its prop the
     // activity owns the contact, including the original finger grip.
     const propBlend=life?.choreography && (life.weight<1||armSettling) && !seated && !play && !leadsHeld &&
-      (kind==='brush'||kind==='phone'||kind==='coffee'||kind==='drink');
+      (kind==='brush'||kind==='phone'||kind==='coffee'&&!life.fromBrew||kind==='drink');
     if(!leashFollow&&!releaseMotion)armSettling=!!playPose?.arms?.finishMotion(smoothDt,
       wasVisible&&displacement<=90&&playback===1&&(propBlend||handover&&!holdingProp),
       freePoseBlend<1&&freePose||freePoseHold>0,
