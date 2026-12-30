@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP_NAME="3D Home - 內湖-金湖路4C"
+APP_NAME="MT 3D Home - 內湖-金湖路4C"
 OUT="${1:-/tmp/HOME3D-APP1}"
 APP="$OUT/$APP_NAME.app"
 ICONSET="$OUT/Home3D.iconset"
