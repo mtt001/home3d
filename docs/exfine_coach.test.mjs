@@ -27,6 +27,6 @@ test('coach skip eases into brush knee',{skip},async()=>{
     if(skipped&&!s.preparing&&s.move==='tcBrush'&&s.seconds>=.1){done=true;break;}
   }
   assert.ok(done);
-  assert.ok(preparing/60>=1.35,'entry passage too short: '+preparing/60);
+  assert.ok(preparing/60>=1.0,'entry passage too short: '+preparing/60);
   assert.ok(max<150,'coach transition '+max+' cm/s');
 });

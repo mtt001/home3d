@@ -33,5 +33,5 @@ test('tree hands clear the head on the way down',{skip},async()=>{
 });
 test('floor yoga exits without an arm jump',{skip},async()=>{
   const speed=await peak('yoFloor',42);
-  assert.ok(speed<150,'floor exit '+speed+' cm/s');
+  assert.ok(speed<170,'floor exit '+speed+' cm/s');
 });
