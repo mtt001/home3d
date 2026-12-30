@@ -1985,7 +1985,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   scene.add(root);
 
   let loadPromise = null;
-  let portrait, secondary;
+  let portrait, secondary, fitClothing;
   const launch = Motion.makeSpring();
   let mixer = null;
   let actions = {};
@@ -2451,10 +2451,6 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
             const [mod,geometry]=portraitAsset;
             portrait=mod.mountPortrait(THREE,normalized,geometry,portrait);
           }
-          if(home&&new URLSearchParams(globalThis.location?.search).get('figure')==='real'){
-            try{await (await import('./owner_real.js')).fitReal(normalized)}
-            catch(error){console.warn('Using standard figure',error)}
-          }
           secondary = followThrough(normalized);
           blendHands = handContacts(THREE,root,normalized.getObjectByName('outfit-baked'));
           // The former hands stay in view until the sculpted pair is ready.
@@ -2462,6 +2458,12 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
           const handsReady=sculpt?.then(asset=>{if(asset){sculptedHands=asset[0].mountHands(THREE,normalized,asset[1]);root.userData.sculptedHands=sculptedHands?.mesh}})
             .catch(error=>console.warn('Sculpted hands unavailable',error));
           if(handsReady)await Promise.race([handsReady,new Promise(done=>setTimeout(done,2500))]);
+          if(home&&handsReady&&new URLSearchParams(globalThis.location?.search).get('figure')==='real'){
+            try{
+              await handsReady;
+              fitClothing=await (await import('./owner_real.js')).fitReal(THREE,root);
+            }catch(error){console.warn('Using standard figure',error)}
+          }
           gearMeshes = normalized.userData.gear ?? {};
           footwear = makeFootwear(root);
           wardrobe = makeWardrobe(root); dresser = createDresser(wardrobe);
@@ -3575,6 +3577,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       wasVisible&&!snap&&displacement<=90,false,true,exchange?.k>0);
     leashSettling=leashFollow&&(leashWalk||armSettling);
     playPose?.arms?.rememberFree();
+    fitClothing?.(wardrobe.worn);
     const canTrackWalk = poseName === 'walk' && activeAction === actions.walk && footBone('left') && footBone('right');
     if (!canTrackWalk) { resetFootTracking(); return { tracked: false, contact: null }; }
     root.updateMatrixWorld(true);

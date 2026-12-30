@@ -87,11 +87,114 @@ for(const arm of arms)for(let j=0;j<18;j++){
   assert.ok(join(u,u+18)&&join(u,arm+19*18+(j+1)%18));
   assert.ok(join(u+18,arm+20*18+(j+1)%18));
 }
-for(let j=0;j<=24;j++){
-  const belt=j<=12?legs[0]+(24-j)%18:legs[1]+27-j;
-  if(real)assert.ok(join(shirt+21*j+1,belt));
+// Identify the top open edges in the two exported meshes. They must
+// stay behind the sleeve and waistband throughout flexion.
+const fore=root.getObjectByName('real-forearms'),pants=root.getObjectByName('real-trousers');
+const inv=new T.Matrix4(),toFore=new T.Matrix4(),toLeg=new T.Matrix4();
+const forePos=fore?.geometry.attributes.position,foreIds=[[],[]],beltIds=[];
+if(real){
+  const ix=fore.geometry.index.array,edges=new Map();
+  for(let i=0;i<ix.length;i+=3)for(let j=0;j<3;j++){
+    const a=ix[i+j],b=ix[i+(j+1)%3],key=Math.min(a,b)*65536+Math.max(a,b);
+    if(edges.has(key))edges.delete(key);else edges.set(key,[a,b]);
+  }
+  for(const i of new Set([...edges.values()].flat()))if(forePos.getY(i)>100)
+    foreIds[forePos.getX(i)<0?0:1].push(i);
+  for(let i=0;i<32;i++)beltIds.push(pants.geometry.index.getX(i*6));
+  assert.ok(foreIds.every(ids=>ids.length>=35));
 }
-seams.push([legs[0]+6,legs[1]+3],[legs[0]+12,legs[1]+15],[shirt+1,shirt+505]);
+const lip=V(),direction=V(),seat=V(),axis=V(),q=V();
+// Project the covered elbow onto each of the four short sleeve segments.
+// Compare to the actual 18-sided section in that direction (not its average
+// radius). A negative margin indicates skin outside the corresponding edge.
+const tubes=Array.from({length:7},()=>Array.from({length:18},V)),centres=tubes.map(V);
+const skinPoints=[[],[]];
+if(real)for(let k=0;k<forePos.count;k++){
+  if(forePos.getY(k)>107.9)skinPoints[forePos.getX(k)<0?0:1].push(k);
+}
+const u=V(),rad=V(),tangent=V(),offset=V(),edge=V();
+function protrusion(base,side){
+  for(let i=0;i<7;i++){
+    centres[i].setScalar(0);
+    for(let j=0;j<18;j++)centres[i].add(tubes[i][j].copy(sample(base+(14+i)*18+j)));
+    centres[i].divideScalar(18);
+  }
+  let worst=0;
+  for(const k of skinPoints[side]){
+    fore.getVertexPosition(k,q).applyMatrix4(toFore);
+    let best=Infinity,seg=0,mix=0;
+    for(let i=0;i<6;i++){
+      u.subVectors(centres[i+1],centres[i]);
+      const t=Math.max(0,Math.min(1,offset.subVectors(q,centres[i]).dot(u)/u.lengthSq()));
+      const ds=offset.addScaledVector(u,-t).lengthSq();
+      if(ds<best){best=ds;seg=i;mix=t}
+    }
+    const i=seg;
+    if(i===5&&mix===1)continue;
+    u.subVectors(centres[i+1],centres[i]).normalize();
+    offset.lerpVectors(centres[i],centres[i+1],mix);
+    rad.subVectors(q,offset);
+    tangent.crossVectors(u,rad).normalize();
+    const length=rad.length();rad.normalize();
+    let r=0,prev,px;
+    for(let j=0;j<=18;j++){
+      edge.lerpVectors(tubes[i][j%18],tubes[i+1][j%18],mix).sub(offset);
+      const z=edge.dot(tangent),x=edge.dot(rad);
+      if(j&&(z>0)!==(prev>0))r=Math.max(r,x-z*(px-x)/(prev-z));
+      prev=z;px=x;
+    }
+    worst=Math.max(worst,(length-r)*scale);
+  }
+  return worst;
+}
+function checkEdges(){
+  inv.copy(torso.matrixWorld).invert();
+  toFore.multiplyMatrices(inv,fore.matrixWorld);
+  toLeg.multiplyMatrices(inv,pants.matrixWorld);
+  let cuffMargin=Infinity,beltMargin=Infinity,poke=0;
+  for(let side=0;side<2;side++){
+    const base=arms[side];
+    poke=Math.max(poke,protrusion(base,side));
+    lip.setScalar(0);direction.setScalar(0);
+    for(let j=0;j<18;j++){
+      lip.add(sample(base+20*18+j));
+      direction.add(sample(base+16*18+j));
+    }
+    lip.divideScalar(18);direction.divideScalar(18).sub(lip).normalize();
+    for(const i of foreIds[side]){
+      fore.getVertexPosition(i,q).applyMatrix4(toFore).sub(lip);
+      cuffMargin=Math.min(cuffMargin,q.dot(direction)*scale);
+    }
+  }
+  // Pair each of the 32 points of the hidden top edge with the nearest
+  // azimuth on the opening. Compare in shirt space, not world height.
+  seat.setScalar(0);
+  const ring=columns.map((col,j)=>col[0].copy(sample(shirt+21*j+2)));
+  for(const pt of ring)seat.add(pt);
+  seat.divideScalar(24);
+  for(const i of beltIds){
+    pants.getVertexPosition(i,q).applyMatrix4(toLeg);
+    axis.subVectors(q,seat);axis.y=0;axis.normalize();
+    let best=-Infinity;
+    for(const h of ring){
+      const f=direction.subVectors(h,seat);f.y=0;f.normalize();
+      if(f.dot(axis)>best){best=f.dot(axis);lip.copy(h)}
+    }
+    beltMargin=Math.min(beltMargin,(q.y-lip.y)*scale);
+  }
+  return [cuffMargin,beltMargin,poke];
+}
+seams.push([shirt+1,shirt+505]);
+const split=[];
+if(real){
+  const pos=pants.geometry.attributes.position,seen=new Map();
+  for(let i=0;i<pos.count;i++){
+    const key=[pos.getX(i),pos.getY(i),pos.getZ(i)].join(',');
+    if(seen.has(key))split.push([seen.get(key),i]);
+    else seen.set(key,i);
+  }
+  assert.equal(pos.count-split.length,791);
+}else seams.push([legs[0]+6,legs[1]+3],[legs[0]+12,legs[1]+15]);
 const seamPoint=V();
 // Check exposed forearm skin against the shirt, in torso space. Slice
 // the actual skinned panel along its meridians at the sample height.
@@ -104,8 +207,9 @@ function intrusion(){
     minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);
   }
   const point=V();
-  for(const arm of arms)for(let k=20*18;k<26*18;k++){
-    point.copy(sample(arm+k));
+  for(let k=0;k<(real?forePos.count:216);k++){
+    if(real)fore.getVertexPosition(k,point).applyMatrix4(toFore);
+    else point.copy(sample(arms[Math.floor(k/108)]+20*18+k%108));
     const {x,y,z}=point;
     if(x<minX||x>maxX)continue;
     let n=0,depth=Infinity,x0,z0;
@@ -133,6 +237,7 @@ const scale=new T.Vector3().setFromMatrixScale(torso.matrixWorld).y;
 function run([name,seconds,args,pre,setup],fps){
   reset(pre,fps);setup?.(a);
   let armInside=0,jump=0,edge=0,cuff=0,where='',gap=0,span=0,sum=0;
+  let poke=0,cuffOverlap=Infinity,waistOverlap=Infinity;
   const times=[];
   for(let i=0;i<=seconds*fps;i++){
     const t=i/fps,arg=args(t,a),start=performance.now();
@@ -145,9 +250,19 @@ function run([name,seconds,args,pre,setup],fps){
       if(j<hem.length)edge=Math.max(edge,d);else cuff=Math.max(cuff,d);
       last[j].copy(point);
     }
+    if(real){
+      const [cu,wa,depth]=checkEdges();poke=Math.max(poke,depth);
+      cuffOverlap=Math.min(cuffOverlap,cu);waistOverlap=Math.min(waistOverlap,wa);
+      gap=Math.max(gap,-cu,-wa);
+    }
     armInside=Math.max(armInside,intrusion());
     for(const [l,r] of seams){
       seamPoint.copy(sample(l));gap=Math.max(gap,seamPoint.distanceTo(sample(r))*scale);
+    }
+    for(const [l,r] of split){
+      pants.getVertexPosition(l,seamPoint).applyMatrix4(toLeg);
+      pants.getVertexPosition(r,q).applyMatrix4(toLeg);
+      gap=Math.max(gap,seamPoint.distanceTo(q)*scale);
     }
     for(const j of joints){
       const e=j.matrixWorld.elements;
@@ -157,10 +272,12 @@ function run([name,seconds,args,pre,setup],fps){
   }
   times.sort((a,b)=>a-b);
   assert.ok(Number.isFinite(sum+jump+gap+span+armInside));
-  runs.push({name,fps,jump,edge,cuff,where,gap,armInside,sum,p95:times[Math.floor(times.length*.95)],look:a.outfit});
+  if(real){
+    assert.ok(poke<=.3,name+' elbow beyond fabric: '+poke);
+    assert.ok(gap<1e-4,name+' seam separation: '+gap);
+    if(fps===30)assert.ok(jump<=6,name+' single frame: '+jump);
+  }
+  runs.push({name,fps,poke,cuffOverlap,waistOverlap,jump,edge,cuff,where,gap,armInside,sum,p95:times[Math.floor(times.length*.95)],look:a.outfit});
 }
-if(process.argv[4]){
-  const {extra}=await import('./rhsite_activities.mjs');
-  for(const entry of extra({T,pet,sit,pose}))run(entry,30);
-}else for(const fps of [10,30,60])for(const entry of cases)run(entry,fps);
+for(const fps of [10,30,60])for(const entry of cases)run(entry,fps);
 writeFileSync(process.argv[3],JSON.stringify({body,total,draws,widths,runs},null,2));
