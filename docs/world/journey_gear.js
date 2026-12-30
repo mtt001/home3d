@@ -13,21 +13,39 @@ function even(x,r=.25){
   const k=1/(1-r);
   return x<r?k*x*x/(2*r):x>1-r?1-k*(1-x)*(1-x)/(2*r):k*(x-r/2);
 }
-// The straps settle on the shoulders in the last few percent of the carry, where
-// each step of u moves them furthest. The table gives u at even steps of the way
-// the webbing really covers, so that no part of the carry rushes.
-const CARRY=[0,.18,.286,.374,.468,.58,.707,.82,.9,.946,.965,.982,1];
-function carry(x){
-  const n=CARRY.length-1,f=even(x)*n,i=Math.min(n-1,Math.floor(f)),t=f-i;
-  const a=CARRY[i],b=CARRY[i+1],m=j=>j<=0||j>=n?0:(CARRY[j+1]-CARRY[j-1])/2;
+// The handle in his hand goes further for each step of u at some parts of the
+// carry than at others. The table gives u at even steps of its way, so that the
+// hand never has to rush: about 135 cm in three fifths of the act. He stands a
+// little otherwise to take it off, so that way has its own table.
+const CARRY_ON=[0,.213,.325,.406,.481,.56,.652,.746,.815,.857,.89,.918,.943,.961,.978,.992,1];
+const CARRY_OFF=[0,.128,.217,.291,.361,.431,.505,.587,.68,.771,.856,.931,.96,.976,.987,.995,1];
+// How the hand holds the strap going on and coming off: the point in palm space that meets it (within 3 cm of
+// the fingertip), the turns of the hand about its own axes (degrees) and how far the thumb closes. And how far
+// the hand swings out on its way to and from the hook: up, towards him and to his right (cm).
+const GRIP_ON={at:[-.044,.231,.042],turn:[0,-86,0],close:2.4},GRIP_OFF={at:[.006,.293,.059],turn:[25.5,-44,72],close:2.04};
+const PATH_ON=[-29.09,25.13,3.21],PATH_OFF=[15,60,0];
+// The share of a pack act before the pack leaves and after it arrives; taking it
+// off he hangs it a little sooner, so that his hand is down before he walks on.
+const PACK_EDGE=.12,PACK_HUNG=.16,PACK_SETTLE=.006;
+// How long before the turn to the hook his hand sets out for the pack (s): it is a long way up, and the pack
+// may not leave before the hand is there.
+const PACK_LEAD=.7;
+// The fastest a carried thing makes up for a hand that is not where it was posed (cm/s).
+const FOLLOW=200;
+function carry(x,table){
+  const n=table.length-1,f=even(x,.2)*n,i=Math.min(n-1,Math.floor(f)),t=f-i;
+  const a=table[i],b=table[i+1],m=j=>(table[Math.min(n,j+1)]-table[Math.max(0,j-1)])/(j<=0||j>=n?1:2);
   return a+(b-a)*t*t*(3-2*t)+m(i)*t*(1-t)*(1-t)-m(i+1)*t*t*(1-t);
 }
+// How far through a gear act the things are. An act that begins with a wait (journey_leave.js) holds them
+// still for it, while the hand is on its way.
+function into(seg,t){return seg?.wait?Math.max(0,(t*seg.duration-seg.wait)/(seg.duration-seg.wait)):t;}
 function phase(segments,s,name){
-  const act=segments[s.segment]?.gear;
+  const act=segments[s.segment]?.gear,t=into(segments[s.segment],s.t);
   if(acts[act]===name){
-    const on=act.endsWith('On'),edge=name==='pack'?.20:.30;
-    const x=(s.t-edge)/(1-2*edge),u=name==='pack'?carry(on?x:1-x):on?smooth(x):1-smooth(x);
-    return {u,worn:on?s.t>=1-edge:s.t<=edge,act};
+    const on=act.endsWith('On'),edge=name==='pack'?PACK_EDGE:.30;
+    const late=act==='packOff'?PACK_HUNG:edge,hold=name==='pack'?PACK_SETTLE:0,x=(t-edge-(on?0:hold))/(1-edge-late-hold),u=name==='pack'?carry(on?x:1-x,on?CARRY_ON:CARRY_OFF):on?smooth(x):1-smooth(x);
+    return {u,worn:on?t>=1-late:t<=edge,act};
   }
   const on=segments.findIndex(v=>v.gear===name+'On'),off=segments.findIndex(v=>v.gear===name+'Off');
   // A walk that starts outdoors has no dressing sequence.
@@ -43,11 +61,27 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
   const items={},v=V(),center=V(),local=V(),rootQ=Q(),invQ=Q(),box=new T.Box3();
   const control1=V(),control2=V(),right=V(),back=V();
   const fingers=V(),face=V(),bx=V(),bz=V(),basis=new T.Matrix4(),handQ=Q(),neutralQ=Q(),neutral=V();
+  const roll=Q(),fingerAxis=V(0,1,0),sideAxis=V(1,0,0),palmAxis=V(0,0,1);
   const pivot=V(),spin=Q(),rootInv=Q(),tilt=Q(),axisZ=V(0,0,1);
-  // The sculpted hand's fingertip lies at 0.28 in palm space.
-  const fingertip=V(0,.28,-.005);
+  // Where finger and thumb close on a thing, in palm space (the sculpted fingertip
+  // lies at 0.28): towards the thumb, which is on the other side of each hand.
+  const pinch={R:V(-.065,.265,-.026),L:V(.06,.265,-.025)};
+  const packPinch=V(),shown=V(),posed=V();
+  // The thing pose() last put a hand on (pack: right, cap: left); render() takes it up once.
+  let handR=null,handL=null,carrying=null,ahead=null;
+  // The reach of the last steps to the hook. It moves the arm only: journey_pose_guard.js calls it on top of the
+  // walk, so that his stride and hips stay the walk's own.
+  const lead=()=>avatar.pinHands(ahead);
+  function rightPalm(){
+    if(!handR)avatar.root.traverse(n=>{if(n.isBone&&/^palmr$/i.test(n.name))handR=n;});
+    return handR;
+  }
+  function leftPalm(){
+    if(!handL)avatar.root.traverse(n=>{if(n.isBone&&/^palml$/i.test(n.name))handL=n;});
+    return handL;
+  }
   const gripTri=new T.Triangle(),gripA=V(),gripB=V(),gripC=V();
-  const hinge=V(),axis=V(),corner=V(),strapTurn=Q(),clasp=V(),drop=Q();
+  const near=V(),hinge=V(),axis=V(),corner=V(),strapTurn=Q(),clasp=V(),drop=Q();
   function clearStraps(item,u){
     if(u<=0||u>=1)return;
     const pos=item.geo.attributes.position;
@@ -114,14 +148,19 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       beam([x+8,y-3,z],[x,y,z],1.5);
     }
   }
+  function onFace(pos,ids,point,out){
+    return gripTri.set(gripA.fromBufferAttribute(pos,ids[0]),gripB.fromBufferAttribute(pos,ids[1]),gripC.fromBufferAttribute(pos,ids[2]))
+      .closestPointToPoint(point,out);
+  }
   function sample(item){
     const {source,live}=item;
     avatar.root.getWorldQuaternion(rootQ);invQ.copy(rootQ).invert();
-    box.makeEmpty();
+    box.makeEmpty();item.mean.set(0,0,0);
     for(let i=0;i<live.length/3;i++){
       source.getVertexPosition(i,v).applyMatrix4(source.matrixWorld);
-      box.expandByPoint(v);v.toArray(live,3*i);
+      box.expandByPoint(v);v.toArray(live,3*i);item.mean.add(v);
     }
+    item.mean.multiplyScalar(3/live.length);
     box.getCenter(center);
     for(let i=0;i<live.length;i+=3){
       local.fromArray(live,i).sub(center).applyQuaternion(invQ).toArray(live,i);
@@ -136,8 +175,10 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     avatar.root.updateMatrixWorld(true);
     const geo=source.geometry.clone(),pos=geo.attributes.position;
     const item={source,live:new Float32Array(pos.count*3),base:new Float32Array(pos.count*3),
-      p:V(),q:Q(),grip:V(),index:0,geo,resting:true};
+      p:V(),q:Q(),grip:V(),index:0,geo,resting:true,mean:V(),baseMean:V()};
     sample(item);item.base.set(item.live);
+    for(let i=0;i<pos.count;i++)item.baseMean.add(v.fromArray(item.base,3*i));
+    item.baseMean.divideScalar(pos.count);
     if(name==='cap'){
       const sourceQ=source.getWorldQuaternion(Q());
       item.capBasis=rootQ.clone().invert().multiply(sourceQ).invert();
@@ -170,6 +211,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       if(rank>score){score=rank;anchor.copy(v);item.anchorIndex=i;}
     }
     item.restP=at(GEAR_HOOKS[name]).sub(anchor);
+    item.drift=V();   // how far off its own way it is shown, with a hand that is late
     // Keep the back clear of the wall while the handle bears on the hook.
     if(name==='pack'){
       let far=-Infinity;
@@ -257,6 +299,12 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       // The caller has updated the rig. Sample its actual deformed vertices,
       // then express them in the same centred frame as the resting item.
       sample(item);
+      // The box round a tipped cap is not centred where the cap is. Take the
+      // place that lays the rigid copy exactly on the worn one.
+      if(name==='cap'){
+        item.source.getWorldQuaternion(item.capTarget).multiply(item.capBasis);
+        center.copy(item.mean).sub(local.copy(item.baseMean).applyQuaternion(item.capTarget));
+      }
       if(name==='pack'){
         // The hand carries the pack around the shoulder, clear of the chest.
         // Carry the upright pack outside the right shoulder. The two controls
@@ -283,7 +331,6 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       if(name==='cap'){
         // The cap is rigid. Rotate its original shape with the head instead
         // of blending two differently oriented sets of brim vertices.
-        item.source.getWorldQuaternion(item.capTarget).multiply(item.capBasis);
         turnFromHook(item.q,item.restQ,item.capTarget,u);
       }else item.q.copy(item.restQ).slerp(rootQ,smooth(u/.5));
       for(let i=0;i<pos.count;i++){
@@ -327,10 +374,11 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
     const i=item.index;
     item.grip.fromBufferAttribute(pos,i).applyQuaternion(item.q).add(item.p);
     if(name==='pack'&&u>.8){
-      const t=smooth((u-.8)/.2),ids=item.gripFaces[Math.round(t*32)];
+      const t=smooth((u-.8)/.2),n=Math.min(31,Math.floor(t*32));
       local.fromBufferAttribute(pos,item.index).lerp(gripA.fromBufferAttribute(pos,item.wornIndex),t);
-      gripTri.set(gripA.fromBufferAttribute(pos,ids[0]),gripB.fromBufferAttribute(pos,ids[1]),gripC.fromBufferAttribute(pos,ids[2]))
-        .closestPointToPoint(local,item.grip);
+      // Between two neighbouring faces, so that the grip slides and never hops.
+      onFace(pos,item.gripFaces[n],local,near);
+      onFace(pos,item.gripFaces[n+1],local,item.grip).lerp(near,1-(t*32-n));
       item.grip.applyQuaternion(item.q).add(item.p);
     }
   }
@@ -346,8 +394,14 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       if(hooks)hooks.visible=true;
     },
     pose(segments,s,owner,snap=false){
-      const act=segments[s.segment]?.gear;
-      const next=segments[s.segment+1]?.gear;
+      carrying=null;
+      if(handR)handR.userData.lead=null;
+      const seg=segments[s.segment],act=seg?.gear;
+      // Going for the pack he begins to reach on the last steps to its hook, before he turns to it.
+      const turn=segments[s.segment+1];
+      const early=!act&&!seg?.gearView&&turn?.gearView&&segments[s.segment+2]?.gear==='packOn'
+        &&s.t*seg.duration>seg.duration-PACK_LEAD;
+      const next=early?'packOn':turn?.gear;
       const preparing=!act&&next;
       const name=acts[act??(preparing?next:null)],item=name&&items[name];
       if(!item)return null;
@@ -356,22 +410,50 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       // Reach before the act starts so the hand meets the stationary
       // handle before the equipment moves.
       // Release only after the item has reached its worn or hooked state.
-      const weight=preparing?.7*smooth(s.t):(.7+.3*smooth(s.t/.22))*(1-smooth((s.t-.70)/.30));
+      // The hand lets go only when the pack is on him or on the hook, and off the hook it is down again before he
+      // walks on.
+      const free=act==='packOff'?.84:name==='pack'?1-PACK_EDGE:.70,down=act==='packOff'?.975:1;
+      // How far into the way there: the last steps, if the pack is next, and the turn to the hook.
+      let ready=s.t;
+      if(preparing&&next==='packOn'){
+        const whole=PACK_LEAD+(early?turn.duration:seg.duration);
+        ready=(early?s.t*seg.duration-(seg.duration-PACK_LEAD):PACK_LEAD+s.t*seg.duration)/whole;
+      }
+      const weight=preparing?.7*smooth(ready):(.7+.3*smooth(s.t/.22))*(1-smooth((into(seg,s.t)-free)/(down-free)));
       // Fingers meet the edge. Aim the palm face at the thin surface, with
       // the elbow below and in front of the hand.
       if(name==='cap'){
         face.copy(item.p).sub(item.grip).normalize();
         fingers.set(0,1,0).addScaledVector(face,-face.y).normalize();
       }else{
-        face.set(0,-1,0);
-        fingers.set(Math.sin(owner.yaw),0,-Math.cos(owner.yaw));
+        // Approach the hook from above so the forearm stays above the bag.
+        // Coming off, the elbow stays low: the hand comes to the hook a little from below and turned instead,
+        // which keeps the forearm clear of the hanging straps.
+        const off=act==='packOff';
+        const angle=off?-.1*Math.PI/2:(1-smooth(u/.323))*Math.PI/2*.415,forward=Math.cos(angle),down=Math.sin(angle);
+        const heading=owner.yaw-(off?1.7*(1-smooth(u/.43)):0);
+        face.set(-Math.sin(heading)*down,-forward,Math.cos(heading)*down);
+        fingers.set(Math.sin(heading)*forward,-down,-Math.cos(heading)*forward);
       }
       bz.copy(face).negate();bx.crossVectors(fingers,bz).normalize();
       handQ.setFromRotationMatrix(basis.makeBasis(bx,fingers,bz));
+      // At the shoulder the thumb wraps around the outer edge of the pad.
+      // Roll about the finger line while retaining the same contact point.
+      // The point that closes on the strap is not the same going on and off.
+      if(name==='pack'){
+        const grip=act==='packOn'||preparing&&next==='packOn'?GRIP_ON:GRIP_OFF,k=smooth((u-.72)/.28),[tx,ty,tz]=grip.turn;
+        for(const [axis,degrees] of [[sideAxis,tx],[palmAxis,tz],[fingerAxis,ty]])
+          handQ.multiply(roll.setFromAxisAngle(axis,degrees*Math.PI/180*k));
+        packPinch.fromArray(grip.at).sub(pinch.R).multiplyScalar(k).add(pinch.R);
+      }
+      // Close the thumb as far as it takes to meet the strap or the brim.
+      const closing=name==='pack'?(act==='packOff'?GRIP_OFF:GRIP_ON).close:1.25;
       const release=act==='packOff'?1-smooth(u/.2):0;
-      const side=name==='pack'?.3+1.2*release-1.3*(act==='packOff'?Math.sin(Math.PI*u):0):-.3;
-      const forward=act==='packOff'?.8+Math.sin(Math.PI*u):.8;
-      const elbow=V(Math.sin(owner.yaw)*forward+Math.cos(owner.yaw)*side,-1,
+      const hookSide=name==='pack'?1-smooth(u/.43):0,off=act==='packOff';
+      // At the hook the elbow swings out and up going on, and stays low coming off.
+      const side=name==='pack'?.3+1.2*release-1.3*(off?Math.sin(Math.PI*u):0)+(off?-2.5:3.04)*hookSide:-.3;
+      const forward=name==='pack'?.8+(off?Math.sin(Math.PI*u):0)+(off?.75:-3.146)*hookSide:.8;
+      const elbow=V(Math.sin(owner.yaw)*forward+Math.cos(owner.yaw)*side,-1+(off?-1.1:3.785)*hookSide,
         -Math.cos(owner.yaw)*forward+Math.sin(owner.yaw)*side);
       if(snap){
         // A scrub has no preceding hand pose. Fit the full arm to a target
@@ -383,18 +465,31 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         neutralQ.setFromRotationMatrix(basis.makeBasis(bx,fingers,bz));
         neutralQ.slerp(handQ,weight);neutral.lerp(item.grip,weight);
         const active={side:name==='pack'?'R':'L',target:neutral.clone(),
-          weight:1,style:'pinch',hand:neutralQ.clone(),contact:fingertip,
-          bend:elbow,bendWeight:1,grip:weight,shoulderFollow:false};
+          weight:1,style:'pinch',hand:neutralQ.clone(),contact:name==='pack'?packPinch:pinch.L,
+          bend:elbow,bendWeight:1,grip:weight*closing,shoulderFollow:false};
         const other=-sign;
         neutral.set(owner.x+other*22*rx,82,owner.z+other*22*rz);
         face.set(-other*rx,0,-other*rz);bz.copy(face).negate();
         bx.crossVectors(fingers.set(0,-1,0),bz).normalize();
         neutralQ.setFromRotationMatrix(basis.makeBasis(bx,fingers,bz));
         return {bend:0,reaches:[active,{side:name==='pack'?'L':'R',target:neutral.clone(),
-          weight:1,style:'pinch',hand:neutralQ.clone(),contact:fingertip,grip:0,shoulderFollow:false}]};
+          weight:1,style:'pinch',hand:neutralQ.clone(),contact:pinch[name==='pack'?'L':'R'],grip:0,shoulderFollow:false}]};
       }
-      return weight>.001?{bend:0,reaches:[{side:name==='pack'?'R':'L',target:item.grip.clone(),
-        weight,style:'pinch',hand:handQ.clone(),contact:fingertip,bend:elbow,bendWeight:1}]}:null;
+      // Between the rest of his arm and the hung pack the hand goes round the straps, not through them.
+      const aim=item.grip.clone();
+      if(name==='pack'){
+        const bump=4*weight*(1-weight)*(1-smooth(u/.35));
+        const [up,towards,aside]=act==='packOff'&&s.t>.5?PATH_OFF:PATH_ON;
+        const sin=Math.sin(owner.yaw),cos=Math.cos(owner.yaw);
+        aim.x+=(-sin*towards+cos*aside)*bump;aim.y+=up*bump;aim.z+=(cos*towards+sin*aside)*bump;
+      }
+      carrying=!preparing&&u>0?name:null;
+      if(weight<=.001)return null;
+      const reaches=[{side:name==='pack'?'R':'L',target:aim,weight,style:'pinch',hand:handQ.clone(),
+        contact:name==='pack'?packPinch:pinch.L,bend:elbow,bendWeight:1,grip:closing}];
+      if(!early)return {bend:0,reaches};
+      if(rightPalm()){ahead=reaches;reaches[0].shoulderFollow=false;handR.userData.lead=lead;}
+      return null;
     },
     render(segments,s,owner){
       // Do not create hanging gear before the real outfit has loaded.
@@ -404,8 +499,27 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
         const {u,worn,act}=phase(segments,s,name);
         if(!worn)place(name,item,u,owner,act);
         item.source.visible=worn;item.mesh.visible=!worn;
-        if(!worn){item.mesh.position.copy(item.p);item.mesh.quaternion.copy(item.q);}
+        if(!worn){
+          item.mesh.position.copy(item.p);item.mesh.quaternion.copy(item.q);
+          // The hand he is shown with can be behind the one that was posed (journey_pose_guard.js keeps it to
+          // a person's pace): a thing that is off its hook and off him goes with the shown hand.
+          // It gets there, and back to its own way, over a few frames: never from one frame to the next.
+          const hand=name==='pack'?rightPalm():leftPalm(),point=name==='pack'?packPinch:pinch.L;
+          shown.set(0,0,0);
+          if(carrying===name&&u>0&&hand?.userData.paced){
+            hand.updateWorldMatrix(true,false);
+            shown.copy(point).applyMatrix4(hand.matrixWorld)
+              .sub(posed.copy(point).applyMatrix4(hand.userData.posed));
+          }
+          const most=FOLLOW*(hand?.userData.paced?hand.userData.seconds:Infinity);
+          shown.sub(item.drift);
+          if(shown.lengthSq()>most*most)shown.setLength(most);
+          item.mesh.position.add(item.drift.add(shown));
+        }else item.drift.set(0,0,0);
       }
+      if(handR)handR.userData.paced=false;
+      if(handL)handL.userData.paced=false;
+      carrying=null;
       if(hooks)hooks.visible=true;
     },
     hide(){if(hooks)hooks.visible=false;for(const item of Object.values(items))item.mesh.visible=false;},

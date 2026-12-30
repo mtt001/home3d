@@ -232,7 +232,7 @@ export function makeDogBrain(model, items, options={}) {
   const besideHim=p=>{
     if(!standing)return 0;
     const d=Math.hypot(p.x-standing.x,p.y-standing.y);
-    return d<36?8:d<52?3:0;
+    return d<36?16:d<52?4:0;
   };
   function findPath(from, to, keepOut, straight=false) {
     const start = nearestFree(from), goal = nearestFree(to);

@@ -8,13 +8,34 @@ const clamp=t=>Math.max(0,Math.min(1,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 
 export const HOOKS=[944,506];                       // dog_care.js's rail by the door
-export const RAIL_SPOT=[906,0,506],FOYER=[905,0,605],KEY_SPOT=[912,0,575],DOOR_SPOT=[926,0,547],PULL_SPOT=[975,0,603];
+export const RAIL_SPOT=[906,0,506],FOYER=[905,0,605],KEY_SPOT=[912,0,575],DOOR_SPOT=[926,0,550],PULL_SPOT=[975,0,603];
 export const KEY_AT=[888,107,578];                  // the corner of the 鞋櫃 top
 const HINGE=[953,641],HANDLE_R=64,HANDLE_Y=85,LIVING=[740,0,350];
-const NEAR=[[872,0,540],[912,0,550]],WAIT=[[884,0,488],[828,0,508]];
-// Their own way through the doorway (瑪吉, 莎拉), so both are on the far side before the leaf moves again.
-const OUT=[[WAIT[0],[896,0,604],[962,0,602],[1040,0,515]],[WAIT[1],[884,0,610],[962,0,606],[1030,0,640]]];
-const IN=[[[1045,0,590],[958,0,602],[900,0,608],[868,0,540],WAIT[0]],[[1085,0,600],[958,0,612],[890,0,606],[826,0,580],WAIT[1]]];
+// Out of his way while he works: west of the line he walks between the hooks, the rail and the door.
+const NEAR=[[854,0,524],[912,0,552]],WAIT=[[792,0,515],[840,0,476]];
+// Their own ways through the doorway, one behind the other: 狗-2, waiting nearer, goes out first; 狗-1 comes in first.
+const OUT=[[WAIT[0],[855,0,500],[888,0,525],[894,0,602],[962,0,602],[1040,0,515]],
+  [WAIT[1],[888,0,520],[894,0,602],[962,0,604],[1030,0,640]]];
+const IN=[[[1044,0,576],[958,0,611],[915,0,612],[888,0,611],[884,0,535],[855,0,505],WAIT[0]],
+  [[1110,0,606],[958,0,606],[915,0,614],[888,0,604],[884,0,540],WAIT[1]]];
+// The short way out has no pause: they wait north of the door, clear of the 鞋櫃 and far enough from where he
+// stands not to be moved aside (journey_indoor.roundOwner), and go as soon as the leaf is out of their way.
+const STAGE=[[859,0,507],[913,0,502]],SOON=[[STAGE[0],[879,0,546],[909,0,607],[962,0,601],[1040,0,515]],
+  [STAGE[1],[880,0,545],[889,0,602],[962,0,615],[1038,0,650]]];
+// Between their places and their spots, clear of the corner he walks round.
+const AFTER=[[760,0,430],[800,0,400]],BACK=[[850,0,430],[876,0,408]];
+// How long the second dog holds back for the first (s), and how fast each trots through (cm/s).
+const BEHIND=.4,TROT=210;
+// When each sets out in the short way, after he takes the handle (s), and its pace: the player shows a dog at home
+// no faster than 300 cm/s.
+const PAUSE=.18,STEP_OUT=.9;     // the short way: he lets them past, then steps out a little quicker
+const SHORT_GO=[.34,.45],TROT_SHORT=300;
+const long=points=>points.slice(1).reduce((n,p,i)=>n+Math.hypot(p[0]-points[i][0],p[2]-points[i][2]),0);
+// 0..1 over `seconds` from `from`, picking up and slowing down in a fifth of the time each.
+const run=(time,from,seconds)=>{
+  const x=clamp((time-from)/seconds),r=.2;
+  return x<r?x*x/(2*r*(1-r)):x>1-r?1-(1-x)*(1-x)/(2*r*(1-r)):(x-r/2)/(1-r);
+};
 const along=(points,u)=>{
   const lengths=points.slice(1).map((p,i)=>Math.hypot(p[0]-points[i][0],p[2]-points[i][2]));
   let d=clamp(u)*lengths.reduce((a,b)=>a+b,0),i=0;
@@ -40,10 +61,11 @@ function gearTurn(add,back=false){
   seg.gearView=true;
   seg.face=back?[928,550]:[928,425];
 }
-function gearAct(add,name,seconds){
+// `wait` (s) is time added at the start: hurrying, he has turned to the hook before his hand is up there.
+function gearAct(add,name,seconds,wait=0){
   const at=name.startsWith('pack')?GEAR_SPOT:CAP_SPOT;
-  const seg=add('indoor-walk',[at,at],seconds,name==='packOn'?'背上背包':name==='capOn'?'戴上帽子':name==='capOff'?'脫下帽子':'放下背包');
-  seg.gear=name;seg.face=name.startsWith('pack')?[928,425]:[928,550];
+  const seg=add('indoor-walk',[at,at],seconds+wait,name==='packOn'?'背上背包':name==='capOn'?'戴上帽子':name==='capOff'?'脫下帽子':'放下背包');
+  seg.gear=name;if(wait)seg.wait=wait;seg.face=name.startsWith('pack')?[928,425]:[928,550];
 }
 function betweenHooks(add,back=false){
   const seg=add('indoor-walk',back?[CAP_SPOT,GEAR_SPOT]:[GEAR_SPOT,CAP_SPOT],.73,'走到另一個壁鉤');
@@ -55,7 +77,7 @@ export function leaveOut(add,{brief,gear=false,inside,door,outside,clearEntry}){
     act(add,'call',LIVING,brief?.25:.9,'叫瑪吉、莎拉過來',[860,480]);
     add('indoor-walk',[LIVING,[790,0,480],GEAR_SPOT]);
     gearTurn(add);
-    gearAct(add,'packOn',brief?1.69:1.89);
+    gearAct(add,'packOn',1.69,brief?.3:.2);
     betweenHooks(add);
     gearAct(add,'capOn',brief?1.65:1.85);
     add('indoor-walk',[CAP_SPOT,RAIL_SPOT]);
@@ -65,25 +87,33 @@ export function leaveOut(add,{brief,gear=false,inside,door,outside,clearEntry}){
   }
   act(add,'take',RAIL_SPOT,brief?.9:1.5,'拿牽繩和胸背',HOOKS,undefined,brief?.45:.6);
   add('indoor-walk',[RAIL_SPOT,FOYER]);
-  act(add,'clip',FOYER,brief?1.45:2,'玄關扣牽繩',[905,550],'leash-attach',brief?.5:.6);
+  act(add,'clip',FOYER,brief?1.45:2.4,'玄關扣牽繩',[905,550],'leash-attach',brief?.5:.6);
   if(!brief){
     add('indoor-walk',[FOYER,KEY_SPOT],.4,'拿鑰匙');
     act(add,'keys',KEY_SPOT,1.2,'拿鑰匙',[KEY_AT[0],KEY_AT[2]]);
     add('indoor-walk',[KEY_SPOT,DOOR_SPOT],.3,'開家門');
   }else add('indoor-walk',[FOYER,DOOR_SPOT],undefined,'開家門');
   act(add,'open',DOOR_SPOT,brief?.85:1.6,'開家門',[966,547],'entry-open');
-  if(!brief)act(add,'wait',DOOR_SPOT,1.3,'等一下，好，走吧',[845,530]);
-  add('indoor-walk',[DOOR_SPOT,[932,0,598],door,outside,PULL_SPOT],undefined,'走出家門');
+  if(!brief)act(add,'wait',DOOR_SPOT,1.7,'等一下，好，走吧',[845,530]);
+  // He lets both of them through the door before he follows. (The short way has no time for it: they set out
+  // while the leaf is still swinging.)
+  if(!brief)add('indoor-walk',[DOOR_SPOT,DOOR_SPOT],.6,'開家門').face=[966,600];
+  if(brief){
+    add('indoor-walk',[DOOR_SPOT,DOOR_SPOT],PAUSE,'開家門').face=[966,600];
+    add('indoor-walk',[DOOR_SPOT,[932,0,598],door,outside,PULL_SPOT],STEP_OUT,'走出家門');
+  }else add('indoor-walk',[DOOR_SPOT,[932,0,598],door,outside,PULL_SPOT],undefined,'走出家門');
   act(add,'shut',PULL_SPOT,brief?.7:.9,'關家門',[935,603],'entry-close');
   add('indoor-walk',[PULL_SPOT,clearEntry],undefined,'走出家門').leaveEnd=true;
 }
 export function leaveBack(add,{brief,gear=false,inside,door,outside}){
   add('indoor-walk',[outside,PULL_SPOT],undefined,'回家').leaveBack=true;
   act(add,'enter',PULL_SPOT,.8,'開家門',[935,603],'entry-open');
-  add('indoor-walk',[PULL_SPOT,outside,door,[932,0,598],DOOR_SPOT],undefined,'回家');
+  add('indoor-walk',[PULL_SPOT,outside,door,[932,0,598],DOOR_SPOT],1.35,'回家');
+  // He waits inside for both of them before the leaf moves.
+  add('indoor-walk',[DOOR_SPOT,DOOR_SPOT],.6,'回家').face=[966,600];
   act(add,'close',DOOR_SPOT,brief?.8:1.2,'關家門',[966,547],'entry-close');
   add('indoor-walk',[DOOR_SPOT,FOYER],undefined,'回家');
-  act(add,'release',FOYER,brief?1.4:2,'玄關解牽繩',[905,550],'leash-release');
+  act(add,'release',FOYER,brief?1.8:2.4,'玄關解牽繩',[905,550],'leash-release');
   if(gear){
     // Hang both leads before handling the cap and pack.
     add('indoor-walk',[FOYER,RAIL_SPOT]);
@@ -144,42 +174,70 @@ export function leaveParty(segments,s,homes){
   const i=s.segment,seg=segments[i];
   if(out<0)return null;
   const act=name=>segments.findIndex(v=>v.act===name),enter=act('enter'),close=act('close');
-  // Coming in: they follow him through the open door (`place` is blended over where the walk had them).
-  if(enter>=0&&i>enter&&i<close){
-    const from=segments[enter+1].start,u=(s.time-from)/(segments[close].start-from);
-    return homes.map((_,k)=>({leash:1,free:false,place:along(IN[k],u-k*.06),w:smooth(u*5),moving:u<1}));
+  // Coming in: they follow him through the open door, one and then the other (`place` is blended over where the
+  // walk had them), and go on to their spots while he shuts it.
+  if(enter>=0&&i>enter&&i<back){
+    const from=segments[enter+1].start;
+    return homes.map((_,k)=>{
+      // The short way has no pause at the door, so they hold back a moment longer.
+      const start=from+(segments.some(v=>v.act==='wait')?.65:.75)+k*BEHIND*.85,u=run(s.time,start,long(IN[k])/TROT),moving=u>0&&u<1;
+      return i<close?{leash:1,free:false,place:along(IN[k],u),w:smooth((s.time-from)/.3),moving}:
+        {leash:1,free:true,position:along(IN[k],u),moving};
+    });
   }
-  if(close>=0&&i>=close&&i<back)return homes.map((_,k)=>({leash:1,free:true,position:WAIT[k],moving:false}));
   if(i>out&&(back<0||i<back))return null;
+  const gear=segments.some(v=>v.gear);
   return homes.map((home,k)=>{
-    const sign=k?1:-1,via=[860,0,450+sign*30],near=NEAR[k],spot=WAIT[k];
+    const sign=k?1:-1,via=[860,0,450+sign*30],near=NEAR[k];
+    const spot=WAIT[k];
     const dog=extra=>({position:near,leash:0,free:true,moving:false,...extra});
     if(i>out){                                     // indoors again: unclipped, left by the door, then home
-      if(seg.act==='release')return dog({leash:1-smooth(s.t)});
-      if(seg.leaveHome){
-        const u=smooth(s.t);
-        return dog({position:u<.5?mix(spot,via,u*2):mix(via,home,(u-.5)*2),moving:u<1});
+      // Off the lead, each steps aside at once: he walks to the rail right past where they stood.
+      const rel=segments[back],aside=rel.start+rel.duration-.3;
+      const clearing=run(s.time,aside+k*.08,.7);
+      if(seg.leaveHome){                            // they go home behind him, each by its own way
+        const u=run(s.time,seg.start+.5+(1-k)*.35,seg.duration-.9),by=gear?BACK[k]:via;
+        return dog({position:u<.5?mix(spot,by,u*2):mix(by,home,(u-.5)*2),moving:u>0&&u<1});
       }
-      const first=i===back+1;
-      return dog({position:first?mix(near,spot,smooth(s.t)):spot,moving:first});
+      // They come up to his hands together, each in the same time, so their ways do not cross.
+      const up=run(s.time,rel.start,.45);
+      return dog({position:mix(mix(spot,near,up),spot,clearing),leash:seg.act==='release'?1-smooth(s.t):0,
+        moving:up>0&&up<1||clearing>0&&clearing<1});
     }
     const clip=segments.findIndex(v=>v.act==='clip');
+    // With the pack and cap to put on first, they wait aside and come to him when he goes to clip the leads on.
+    const last=segments[clip-1];
+    const from=last.start+.3,arrive=segments[clip].start+.5,coming=gear?run(s.time,from,arrive-from):0;
     if(i<clip){                                    // called: they come to him
       const called=segments.find(v=>v.act==='call');
-      const u=smooth(s.time/(segments.some(v=>v.gear)?Math.min(segments[clip].start,(called?.duration??0)+2.5):segments[clip].start));
-      return dog({position:u<.5?mix(home,via,u*2):mix(via,near,(u-.5)*2),moving:true,excited:s.time<1.2});
+      // With the gear on the way, they set out behind him and do not cross where he is about to walk.
+      const u=gear?run(s.time,.9+k*.2,(called?.duration??0)+2.4):smooth(s.time/segments[clip].start);
+      const by=gear?AFTER[k]:via,end=gear?spot:near;
+      return dog({position:coming>0?mix(spot,near,coming):u<.5?mix(home,by,u*2):mix(by,end,(u-.5)*2),moving:u>0&&u<1||coming>0,excited:s.time<1.2});
     }
+    const wait=act('wait');
     if(i===clip){
-      const angle=s.t*Math.PI*4;
-      return dog({position:[near[0]+Math.sin(angle)*8,near[1]+Math.abs(Math.sin(angle))*5,near[2]+Math.sin(angle)*sign*6],
+      const angle=s.t*Math.PI*4,at=gear?mix(spot,near,coming):near;
+      if(wait<0&&s.t>.60){
+        const u=smooth((s.t-.60)/.40);
+        return dog({position:[(at[0]+Math.sin(angle)*8)*(1-u)+STAGE[k][0]*u,
+          (at[1]+Math.abs(Math.sin(angle))*5)*(1-u)+STAGE[k][1]*u,
+          (at[2]+Math.sin(angle)*sign*6)*(1-Math.min(1,u*1.7))+STAGE[k][2]*Math.min(1,u*1.7)],leash:clamp((s.t-.25)/.65),moving:u<1});
+      }
+      return dog({position:[at[0]+Math.sin(angle)*8,at[1]+Math.abs(Math.sin(angle))*5,at[2]+Math.sin(angle)*sign*6],
         leash:clamp((s.t-.25)/.65),excited:s.t<.75,moving:true});
     }
     // Clipped: they make room and sit by the open door until he says, then go through it on the leads.
-    const open=act('open'),wait=act('wait'),gate=segments[wait>=0?wait:open],go=gate.start+gate.duration*.7;
-    if(s.time>=go){
-      const u=(s.time-go)/(segments[act('shut')].start-go);
-      return dog({position:along(OUT[k],u-k*.05),leash:1,moving:u<1});
+    const open=act('open');
+    // 「好，走吧」 in the full walk; in the short one they set out as the leaf starts, reach the doorway as it
+    // is nearly open, and go close behind one another so that both are clear before he steps off.
+    const start=wait>=0?segments[wait].start+segments[wait].duration*.45+(1-k)*BEHIND:segments[open].start+SHORT_GO[k];
+    if(s.time>=start){
+      const path=wait>=0?OUT[k]:SOON[k];
+      const u=run(s.time,start,long(path)/(wait>=0?TROT:TROT_SHORT));
+      return dog({position:along(path,u),leash:1,moving:u<1});
     }
+    if(wait<0)return dog({position:STAGE[k],leash:1,sit:i===open});
     const u=i===clip+1?smooth(s.t):1;
     return dog({position:mix(near,spot,u),leash:1,moving:u<1,sit:i===open||i===wait});
   });

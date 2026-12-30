@@ -12,6 +12,9 @@ const RAIL_X=HOOKS[0]-4,RAIL_Y=112,SIDE=[-16,16];   // the two loops on dog_care
 
 export function createLeaveActs({T,scene,party,cx,cy}){
   const v=new T.Vector3(),rest=new T.Vector3(),a=new T.Vector3();
+  const keyGoal=new T.Vector3(),keyAt=new T.Vector3(KEY_AT[0]-cx,KEY_AT[1]+1,KEY_AT[2]-cy);
+  const keyReach={side:'R',target:keyGoal,weight:0,style:'cup'};
+  const keyPlay={bend:0,reaches:[keyReach]};
   let bundle=null,keys=null,dish=null,slippers=null;
   const at=(x,h,z)=>new T.Vector3(x-cx,h,z-cy);
   function build(){
@@ -37,12 +40,33 @@ export function createLeaveActs({T,scene,party,cx,cy}){
     const rail=root?.children.find(o=>Math.abs(o.position.z-(HOOKS[1]-cy))<1&&o.children.some(c=>c.isGroup));
     const hung=rail?.children.find(c=>c.isGroup);
     if(!hung)return;
-    bundle=hung.children.map(mesh=>{
-      const copy=mesh.clone();copy.geometry.computeBoundingBox();
-      const side=copy.geometry.boundingBox.getCenter(v).z<0?0:1;
-      copy.name='leave-lead-'+side;copy.frustumCulled=false;party.add(copy);
-      return {mesh:copy,side};
-    });
+    // The rail batches by material, including both leads in each batch.
+    // Separate its triangles once so each hand carries only its own lead.
+    bundle=[];
+    for(const mesh of hung.children){
+      const pos=mesh.geometry.attributes.position;
+      for(let side=0;side<2;side++){
+        const indices=[];
+        for(let i=0;i<pos.count;i+=3){
+          const z=pos.getZ(i)+pos.getZ(i+1)+pos.getZ(i+2);
+          if((z<0?0:1)===side)indices.push(i,i+1,i+2);
+        }
+        if(!indices.length)continue;
+        const copy=mesh.clone();copy.geometry=mesh.geometry.clone();copy.geometry.setIndex(indices);
+        // Bounds must describe this lead alone, including for contact probes.
+        const geo=copy.geometry;
+        for(const name of Object.keys(geo.attributes)){
+          const attr=geo.attributes[name],data=new Float32Array(indices.length*attr.itemSize);
+          for(let j=0;j<indices.length;j++)for(let k=0;k<attr.itemSize;k++)
+            data[j*attr.itemSize+k]=attr.array[indices[j]*attr.itemSize+k];
+          geo.setAttribute(name,new T.BufferAttribute(data,attr.itemSize));
+        }
+        geo.setIndex(null);geo.computeBoundingBox();geo.computeBoundingSphere();
+        copy.name='leave-lead-'+side;copy.frustumCulled=false;party.add(copy);
+        bundle.push({mesh:copy,side});
+      }
+    }
+    hung.visible=false;
   }
   // Where on the rail a loop is held, in the scene.
   const loop=(out,side)=>out.set(RAIL_X-cx,RAIL_Y,HOOKS[1]+SIDE[side]-cy);
@@ -53,7 +77,9 @@ export function createLeaveActs({T,scene,party,cx,cy}){
     pose(segments,sample,{x,z,yaw}){
       const seg=segments[sample.segment],act=seg?.act,t=sample.t;
       const approachingStow=!act&&segments[sample.segment+1]?.act==='stow';
-      if((!act&&!approachingStow)||act==='clip'||act==='release')return null;
+      const nextAct=segments[sample.segment+1]?.act;
+      const approachingKeys=!act&&(nextAct==='keys'||nextAct==='keysBack');
+      if((!act&&!approachingStow&&!approachingKeys)||act==='clip'||act==='release')return null;
       const fx=Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=Math.sin(yaw);
       const own=(forward,right,h)=>new T.Vector3(x+fx*forward+rx*right,h,z+fz*forward+rz*right);
       const reach=(side,target,weight,style='cup')=>({side,target,weight,style});
@@ -65,17 +91,23 @@ export function createLeaveActs({T,scene,party,cx,cy}){
         const w=hold(t,.05,.42,.6,.95);
         reaches=[0,1].map(i=>reach(i?'R':'L',loop(new T.Vector3(),i),w,'grip'));
       }else if(act==='stow'||approachingStow){
-        const w=approachingStow?smooth(t):1-smooth((t-.72)/.28);
+        // The hands stay at the rail until the loops are on it; they come away afterwards, at their own pace.
+        const w=approachingStow?smooth(t/.65):1;
         reaches=[0,1].map(i=>reach(i?'R':'L',loop(new T.Vector3(),i),w,'grip'));
-      }else if(act==='keysBack'){
-        const goal=own(2,19,88).lerp(at(KEY_AT[0],KEY_AT[1]+1,KEY_AT[2]),smooth((t-.08)/.60));
-        reaches=[reach('R',goal,smooth(t/.08)*(1-smooth((t-.76)/.24)))];
-      }else if(act==='keys'){
-        const u=t;
-        const toKeys=hold(u,.05,.4,.52,.68),toPocket=hold(u,.52,.72,.8,1);
-        const goal=at(KEY_AT[0],KEY_AT[1]+1,KEY_AT[2]);
-        if(toPocket>0)goal.lerp(own(2,19,88),smooth((u-.52)/.2));
-        reaches=[reach('R',goal,Math.max(toKeys,toPocket))];
+      }else if(act==='keysBack'||act==='keys'||approachingKeys){
+        const kind=approachingKeys?segments[sample.segment+1].act:act;
+        let toDish,weight;
+        if(approachingKeys){
+          toDish=kind==='keysBack'?0:1;weight=smooth(t);
+        }else if(kind==='keysBack'){
+          toDish=smooth((t-.08)/.60);weight=1-smooth((t-.76)/.24);
+        }else{
+          toDish=1-smooth((t-.52)/.20);
+          weight=Math.max(hold(t,.05,.4,.52,.68),hold(t,.52,.72,.8,1));
+        }
+        const goal=keyGoal.set(x+fx*2+rx*19,88,z+fz*2+rz*19).lerp(keyAt,toDish);
+        keyReach.weight=weight;
+        return weight>.001?keyPlay:null;
       }else if(act==='open'||act==='shut'||act==='enter'||act==='close'){
         const amount=leaveDoor(segments,sample),outer=act==='shut'||act==='enter';
         const [hx,hy,hz]=doorHandle(amount,outer?1:-1),h=at(hx,hy,hz);
@@ -87,7 +119,8 @@ export function createLeaveActs({T,scene,party,cx,cy}){
         reaches=[reach('R',h,near*span,'clip')];
       }else if(act==='wait'){
         // 「等一下」: a palm held low towards them; it drops as he says go.
-        reaches=[reach('L',own(36,-14,92),hold(t,0,.22,.66,.85))];
+        // Only once he has turned away from the rail: reaching out before that puts his arm through it.
+        reaches=[reach('L',own(36,-14,92),hold(t,.16,.4,.66,.85))];
       }
       reaches=reaches.filter(r=>r.weight>.001);
       return reaches.length||bend?{bend,reaches}:null;
@@ -104,7 +137,7 @@ export function createLeaveActs({T,scene,party,cx,cy}){
         else if(i<clip||i===clip&&t<.3)k=1;
         else if(release>=0&&(i>release||i===release&&t>.75)){
           // The leads return to the rail before he reaches for the gear.
-          k=stow<0||i<stow?1:i===stow?1-smooth((t-.60)/.12):0;
+          k=stow<0||i<stow?1:i===stow?1-smooth((t-.30)/.55):0;
         }
         mesh.visible=k>=0;
         if(k<0)continue;
@@ -117,7 +150,8 @@ export function createLeaveActs({T,scene,party,cx,cy}){
       if(out>=0){
         if(i<out)k=0;
         else if(i===out){k=t<.42?0:smooth((t-.42)/.1);if(t>.74)k=-1;}
-        else if(i===home){k=t<.08?-1:t<.68?1:0;}
+        // Laid on the dish over a few frames: the palm holds them a little off where they lie.
+        else if(i===home){k=t<.08?-1:1-smooth((t-.64)/.12);}
         else if(i>home)k=0;
       }
       keys.visible=k>=0;dish.visible=out>=0;

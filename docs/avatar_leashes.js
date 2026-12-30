@@ -33,6 +33,7 @@ export function matchLeashHands(hands, dogs) {
 // Which hand holds which lead on a walk: each the lead of the dog on its side of him. He changes hands only after
 // the dogs have stayed swapped for a moment, and then in one move that passes in front of him.
 export const SWAP_JUMP=60,SWAP_MARGIN=20,SWAP_WAIT=.35,SWAP_SECONDS=1,SWAP_FRONT=18,PASS_FROM=.44;   // cm, s, s, cm
+const PASS_SPEED=110;   // cm/s: a lead on its way from one parted hand to the other
 export function createLeashSides(THREE,scale=1){
   let crossed=null,blend=1,wait=0,last=0;
   const motion={blend:1,crossed:0,free:undefined,passing:false};
@@ -253,6 +254,7 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
   scene.userData.oneHandLeash=true;
   const gathered=[new THREE.Vector3(),new THREE.Vector3()];
   const passed=[new THREE.Vector3(),new THREE.Vector3()];
+  const over=[0,0];             // how far each lead has gone to its new hand, 0..1
   let beside=0,seen=0,held=0;   // the side both dogs are on (-1 his left, 1 his right, 0 one each)
   function sideOfDogs(hands,tips,yaw,dt){
     const rx=Math.cos(yaw),rz=Math.sin(yaw),mx=(hands[0].x+hands[1].x)/2,mz=(hands[0].z+hands[1].z)/2;
@@ -285,7 +287,9 @@ export function createWorldLeashes({THREE,scene,scale=1}) {
       // reach, using the drawn palm positions for both ends of the exchange.
       if(!assignment&&!clipping&&sides.motion.passing&&sides.motion.blend<1&&!(carry?.[0]>.01||carry?.[1]>.01)){
         const to=i^sides.motion.crossed,k=Math.min(1,Math.max(0,(sides.motion.blend-PASS_FROM)/.12));
-        start=passed[i].copy(hands[to^1]).lerp(hands[to],k);
+        // An umbrella opening early takes one hand away from the other: cross that gap at a hand's pace.
+        over[i]=Math.min(k,over[i]+Math.max(0,dt)*PASS_SPEED*scale/Math.max(1e-6,hands[0].distanceTo(hands[1])));
+        start=passed[i].copy(hands[to^1]).lerp(hands[to],over[i]);
       }
       if(carry&&(carry[0]>0||carry[1]>0))start=gathered[i].copy(start).lerp(hands[0],carry[0]).lerp(hands[1],carry[1]);
       // A dog that sniffs or lags pulls the rope tight; otherwise it hangs in a soft curve.

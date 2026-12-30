@@ -973,6 +973,8 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       for(const r of play.reaches){r.contact=clipContact;r.weight=hold;}
       avatar.pinHands(play.reaches);
     }
+    // Last, so that whatever posed them, his hands at home move at a person's pace.
+    if(atHome)poseGuard?.calm(wasPlaying?Math.min(dt,.1)*Number(speed.value):0);
     // Keep the guarded hips and planted gait unchanged during gear handling.
     // Settling the whole root here lowers the hips when the soles are raised.
     avatar.root.updateMatrixWorld(true);

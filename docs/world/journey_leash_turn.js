@@ -7,9 +7,20 @@ const face=(p,x,z,cx,cy)=>Math.atan2(p[0]-cx-x,-(p[1]-cy-z));
 export function leashTurn({segments,s,x,z,cx=0,cy=0,yaw}){
   const seg=segments[s.segment],dir=s.reversed?-1:1;
   const next=segments[s.segment+dir],previous=segments[s.segment-dir];
+  if(seg.act==='stow'){
+    if(seg.face)yaw=face(seg.face,x,z,cx,cy);
+    return {yaw,turning:true};
+  }
   if(seg.turnLead){
     if(seg.face)yaw=face(seg.face,x,z,cx,cy);
     return {yaw,turning:true};
+  }
+  // Hanging the leads up he has no moment to turn first: he comes round in the last steps, so that the rail
+  // does not sweep past his hands while they reach for it.
+  if(next?.act==='stow'&&next.face){
+    const left=s.reversed?s.time-seg.start:seg.start+seg.duration-s.time;
+    yaw+=delta(face(next.face,x,z,cx,cy),yaw)*smooth(1-left/.55);
+    return {yaw,turning:left<.55};
   }
   if(next?.turnLead&&next.face){
     const left=s.reversed?s.time-seg.start:seg.start+seg.duration-s.time;
