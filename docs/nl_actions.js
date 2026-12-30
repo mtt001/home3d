@@ -395,6 +395,12 @@ export function dispatch(step,ctx){
     if(!fpv.active)return explain(kind,label,'請先進入走動模式');
     return fpv.chooseExercise(step.value+'-set');
   }
+  // 「深蹲」: that movement of the workout. Started afresh, so that it is found whatever set was running.
+  if(kind==='move'){
+    if(!fpv.active)fpv.setActive(true,{avatar:true});
+    if(!fpv.active)return explain(kind,label,'請先進入走動模式');
+    return fpv.chooseExercise(step.value,{replay:true});
+  }
   // Both are sets of the indoor workout, not a scene at a piece of furniture.
   if(kind==='stretch'||kind==='baduanjin'||kind==='taichi'||kind==='yoga'){
     if(!fpv.active)fpv.setActive(true,{avatar:true});

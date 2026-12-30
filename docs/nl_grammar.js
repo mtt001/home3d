@@ -18,8 +18,11 @@ export const scenes=['towel','drink','phone','music','pad','read','sleep','desk'
 // Each pattern is the bare command; polite and filler words around it are taken off by variants().
 // ─── New words go here (PLAY, HOUSE): [kind,'label',/^(?:…)$/] rows, tried after the ones below.
 // An activity of his own (no dog can be asked to do it) also lists its kind in OWN_MORE.
-const MORE=[];
-const OWN_MORE=['juice'];
+const MORE=[
+  ...[['深蹲','squat'],['伏地挺身','pushup']].map(([zh,id])=>['move',zh,
+    RegExp('^(?:主人)?(?:開始|去)?(?:(?:做|練習?)(?:[\\d一二兩三四五六七八九十幾]+[下次])?)?'+zh+'$'),id])
+];
+const OWN_MORE=['juice','move'];
 // ───
 const actions=[
   ['tv','主人看電視',/^(?:主人|owner)?\s*(?:去)?(?:(?:看|看看)(?:個)?(?:電視(?:節目)?|tv|新聞|卡通)|watch (?:the )?(?:tv|television))$/],
@@ -167,6 +170,39 @@ const REWRITES=[
 ];
 // 「先餵狗再自己吃飯」: 自己 eating is him, unless a dog is named right before it.
 export const himself=s=>s.replace(/(?<!瑪吉|莎拉|狗狗?|牠|牠們|它|它們)(?:我|你)?自己(?=(?:再|要|去|該|也|才)*(?:吃|用餐))/g,'主人');
+// Other everyday words for what he can already do: [whole phrase, the words above that run it].
+const DOG='(?:瑪吉|莎拉|兩隻狗?|狗狗?|牠們)(?:[和跟、]?(?:瑪吉|莎拉))?';
+const ALSO=[
+  ['曬+衣服?|晾一?晾衣服|(?:把)?衣服(?:拿去)?[曬晾](?:一?[曬晾]|起來|好)?','晾衣服'],
+  ['收收衣服','收衣服'],
+  ['(?:拖+|掃+)地板?|打掃(?:家裡?|房子|房間|屋子|客廳|地板?)?','吸地板'],
+  ['起床','站起來'],
+  ['看看?(?:外面)?的?風景','看窗外'],
+  ['煮麵條?(?:來?吃)?','煮飯'],
+  ['[看滑玩]+手機','看 ipad'],
+  ['洗澡澡','洗澡'],
+  ['盆栽澆水|澆盆栽','澆花'],
+  [`(?:做|準備|弄|煮)(?:狗餐|狗飯|飯飯|${DOG}的?(?:飯飯?|餐|晚餐|早餐|食物))|${DOG}的?(?:做|準備|弄)(?:飯飯?|餐|晚餐|早餐)|(?:兩隻狗?|狗狗|牠們)肚子餓`,'餵飯'],
+  [`下樓[遛蹓]+(?:狗狗?)?|[遛蹓]{2,}狗狗?|(?:帶著?|陪|跟)?${DOG}(?:去|出去|出門|下樓)?(?:(?:公園)?(?:走一?走|走走|散步)|尿尿|大便|便便|上廁所)`,'散步']
+].map(([words,say])=>[RegExp('^(?:'+words+')$'),say]);
+// No such thing to do here: say so, with the nearest things he can say. Nothing runs.
+const NOT_YET=[
+  [`(?:${DOG})?換(?:一下)?(?:${DOG}的?)?水|(?:${DOG}的)?水碗(?:加|換)水`,'狗狗的水碗還不能換',['餵飯','瑪吉過來','喝水']],
+  ['洗+(?:臉|手)','洗臉洗手還不會',['刷牙','洗碗']],
+  ['倒垃圾|(?:把)?垃圾(?:拿去)?(?:倒|丟)掉?|丟垃圾','倒垃圾還不會',['吸地板','整理客廳','洗碗']],
+  ['泡+(?:茶)','泡茶還不會',['喝水','泡咖啡']],
+  ['擦+桌子|(?:把)?桌子擦(?:乾淨)?','擦桌子還不會',['整理客廳','吸地板','洗碗']],
+  ['打電動|玩(?:電動|遊戲)','家裡沒有電動',['看 iPad','用電腦','看電視']],
+  ['抽[菸煙]','家裡不抽菸',['開窗','喝水','休息一下']],
+  ['曬被子','曬被子還不會',['晾衣服','整理床鋪']],
+  ['換衣服','要換哪一套？',['換睡衣','換運動服','換回平常的衣服']]
+].map(([words,why,options])=>[RegExp('^(?:主人)?(?:'+words+')$'),why,options]);
+function notYet(clause){
+  for(const s of variants(clause)){
+    const found=NOT_YET.find(([r])=>r.test(s));
+    if(found)return {error:found[1]+(found[1].endsWith('？')?'':'，可以試試下面這些'),options:[...found[2]]};
+  }
+}
 export function variants(text,places=true){
   if(negated(text)||isQuestion(text))return [text];
   const bare=himself(text).replace(/爸爸|爸比|把拔|爹地|阿爸/g,'主人').replace(POLITE,'').replace(FILLER,'')
@@ -184,9 +220,18 @@ export function variants(text,places=true){
     for(const rewrite of REWRITES)add(rewrite(s),owner);
     if(places)add(s.replace(PLACE,''),owner);
   }
+  // Tried last: a phrase that already means something keeps that meaning.
+  for(const s of [...found]){
+    const also=ALSO.find(([r])=>r.test(s));
+    if(also)found.add(also[1]);
+    // 「瑪吉來」: `places` is off for what is left beside a dog's name.
+    else if(!places&&s==='來')found.add('過來');
+  }
   return [...found];
 }
-const clean=s=>himself(s.normalize('NFKC').toLowerCase().trim()).replace(/(瑪吉|莎拉|過來|下來|幫我|那個)\1+/g,'$1').replace(/[。!.,，、]+$/,'').replace(/\s+/g,' ').replace(/^(?:請|幫我|please )/,'').trim();
+// A dog's bowl is washed with the other dishes: it is his job, not hers.
+const BOWL=/幫(?:瑪吉|莎拉|狗狗?)[洗刷](?:一下)?飯?碗|[洗刷]+(?:一下)?(?:瑪吉|莎拉|狗狗?)的?飯?碗|(?:瑪吉|莎拉|狗狗?)的?飯?碗(?:拿去)?[洗刷](?:一?[洗刷]|乾淨|一下)?/;
+const clean=s=>himself(s.normalize('NFKC').toLowerCase().trim()).replace(BOWL,'洗碗').replace(/(瑪吉|莎拉|過來|下來|幫我|那個)\1+/g,'$1').replace(/[。!.,，、]+$/,'').replace(/\s+/g,' ').replace(/^(?:請|幫我|please )/,'').trim();
 // One step as said: the first variant that is a whole command.
 function read(clause){
   // 「坐好不要動」: hold still is part of the command before it.
@@ -220,13 +265,17 @@ export function parse(text,choice){
   const whole=clean(text)
     .replace(/^((?:不要|別|不用|停止|停下)(?:再)?抱(?:瑪吉|莎拉|狗狗?))過來$/,'$1')
     .replace(HUG_SLEEP,(m,a,b)=>(a||b)+'抱起然後'+(a||b)+'抱著坐沙發');
-  const parts=whole.replace(/^(?:先|再(?!來|一次|見|做一次|看一次|示範)|first )/,'').split(/然後|接著|(?<!別|不要|不用|(?:停止|停下)(?=再抱))再(?!說|做一次|看一次|示範一次)|[，,、；;]|(?<=過來|來這裡)(?=[^\s，,、；;])|\b(?:and )?then\b/);
+  const parts=whole.replace(/^(?:先|再(?!來|一次|見|做一次|看一次|示範)|first )/,'').split(/然後|接著|(?<!別|不要|不用|(?:停止|停下)(?=再抱))再(?!說|做一次|看一次|示範一次)|[，,、；;]|(?<=過來|來這裡)(?!(?:一下下?|好不好|[啦啊喔吧嘛呀囉])*$)(?=[^\s，,、；;])|\b(?:and )?then\b/);
   if(parts.length>6)return {error:'一次最多六步'};
   let previous=choice;
   const steps=[];
   for(const [i,raw] of parts.entries()){
     const found=read(clean(raw.replace(/^[,，、 ]+/,'')));
-    if(!found)return {error:'第 '+(i+1)+' 步還沒看懂，試試下方例句'};
+    if(!found){
+      const why=notYet(clean(raw));
+      if(why&&parts.length===1)return why;
+      return {error:'第 '+(i+1)+' 步'+(why?'：'+why.error:'還沒看懂，試試下方例句')};
+    }
     const {time,camera,room,action,matches}=found;
     let dog=matches?.[1];
     if(time){steps.push(time);continue;}
@@ -238,7 +287,7 @@ export function parse(text,choice){
     if(kind==='stop'){steps.push({kind,label:verb});continue;}
     if(['tv','workout','rest','stop','off','on','brew','wash','balcony','crouch','stand','window','outfit','life','break','coach','area','fireworks',...scenes,...OWN_MORE].includes(kind)){
       if(matches)return {error:'這個動作不適用於狗狗'};
-      steps.push(['window','outfit','coach','area'].includes(kind)?{kind,label:verb,value:action[3]}:{kind,label:verb});continue;
+      steps.push(['window','outfit','coach','area','move'].includes(kind)?{kind,label:verb,value:action[3]}:{kind,label:verb});continue;
     }
     if(dog===3&&!['room','sofa'].includes(kind))dog=2;   // 「餵狗」 means both
     dog=dog===3?choice:dog??previous??(['room','sofa','pet'].includes(kind)?undefined:2);
