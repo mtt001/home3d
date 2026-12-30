@@ -4,15 +4,17 @@ const KEY='home3d.outfit';
 const known=id=>OUTFITS.some(o=>o[0]===id);
 export const PYJAMAS_FROM=21.5,PYJAMAS_UNTIL=6;
 const EXERCISE_SCENES=['stretch','baduanjin','taichi','yoga'];
-export function autoOutfit({ms=Date.now(),exercising=false,scene=null,outdoors=false,temp=null}={}){
+export function autoOutfit({ms=Date.now(),exercising=false,scene=null,outdoors=false,temp=null,cold=null}={}){
   if(exercising||EXERCISE_SCENES.includes(scene))return 'sport';
   const date=new Date(ms+8*3600000),hour=date.getUTCHours()+date.getUTCMinutes()/60;
   if(['cook','wash','feed','bowls','brew','juice'].includes(scene))return 'apron';
-  if(outdoors||scene==='walk'||scene==='balcony'&&Number.isFinite(temp)&&temp<16)return 'jacket';
+  // fpv.js turns an empty reading into 0: that is no reading.
+  cold??=Number.isFinite(temp)&&temp<16&&!(temp===0&&globalThis.document?.getElementById?.('homeWeather')?.dataset.temp==='');
+  if(outdoors||scene==='walk'||scene==='balcony'&&cold)return 'jacket';
   if(hour>=PYJAMAS_FROM||hour<PYJAMAS_UNTIL||scene==='sleep')return 'sleep';
   // Three days only: the rest of December he keeps the shirt the owner chose for him.
   if(date.getUTCMonth()===11&&date.getUTCDate()>=24&&date.getUTCDate()<=26)return 'christmas';
-  if(Number.isFinite(temp)&&temp<16)return 'jacket';   // a cold day indoors
+  if(cold)return 'jacket';   // a cold day indoors
   return scene==='home'?'home':'day';
 }
 
@@ -29,7 +31,10 @@ export function createOutfitChoice(storage=()=>globalThis.localStorage){
     },
     /** Just in from a walk (dog_care.js): day clothes until the dogs are seen to, whatever the hour. */
     cameIn(on){out=on;},
-    wanted(moment){return id!=='auto'?id:out&&!moment?.exercising&&!moment?.outdoors&&!moment?.scene?'day':autoOutfit(moment);}
+    wanted(moment){
+      moment=globalThis.__season?.dress(moment)??moment;   // cold, with a margin, held for the scene
+      return id!=='auto'?id:out&&!moment?.exercising&&!moment?.outdoors&&!moment?.scene?moment?.cold?'jacket':'day':autoOutfit(moment);
+    }
   };
 }
 export const outfitChoice=createOutfitChoice();

@@ -13,7 +13,7 @@ globalThis.__homeRain=()=>!!sky.wet;
 const {createLife,storyAt}=await import('./owner_life.js');
 const {createWander,choices}=await import('./owner_wander.js');
 const {allowed}=await import('./life_house.js');
-const {autoOutfit}=await import('./outfit_choice.js');
+const {autoOutfit,createOutfitChoice,journeyOutfit}=await import('./outfit_choice.js');
 const {createSeasonLife,weather}=await import('./season_life.js');
 const installed=globalThis.__season;
 assert.ok(installed,'loading the module installs it');
@@ -149,4 +149,125 @@ test('a hot day starts the standing fan in any season, and it stops when it cool
   s.set('spring');assert.ok(!s.wanted.includes('fan'),'a season picked by hand is left as picked');
   s.set('auto');sky={temp:25};s.tick(1);assert.ok(!s.wanted.includes('fan'));
   s.dispose();
+});
+
+test('back from a cold walk he keeps the jacket on while he sees to the dogs',()=>{
+  const choice=createOutfitChoice(()=>({getItem:()=>null,setItem(){}})),ms=at(SEASONS[3],14);
+  globalThis.__season=createSeasonLife();sky=SKIES.cold;
+  const worn=[journeyOutfit([{}],{segment:0,t:.5,time:5},choice)];
+  choice.cameIn(true);
+  worn.push(choice.wanted({ms,temp:11}),journeyOutfit([{leaveHome:true}],{segment:0,t:1,time:5},choice));
+  assert.deepEqual(worn,['jacket','jacket','jacket']);
+  sky=SKIES.sunny;assert.equal(choice.wanted({ms,temp:24}),'day');
+  globalThis.__season=installed;
+});
+
+test('a season picked from the 季節 list on a hot day gets no fan',
+  {skip:process.env.HOME3D_THREE_MODULE?false:'needs HOME3D_THREE_MODULE'},async()=>{
+  const T=await import(process.env.HOME3D_THREE_MODULE);
+  const {installSeasons}=await import('./seasons_home.js');
+  const {createWeather}=await import('./weather.js');
+  const weatherView=createWeather(T,{}),select={value:'original',dispatchEvent(){weatherView.setSeason(this.value);}};
+  sky=SKIES.hot;globalThis.__season=createSeasonLife();
+  const s=installSeasons({T,scene:new T.Scene(),groups:new Map(),getItems:()=>[],cx:0,cy:0,storage:null,select,
+    now:()=>new Date('2026-10-13T12:00:00+08:00')});
+  s.tick(1);assert.ok(s.wanted.includes('fan'),'自動: the fan runs');
+  for(const season of ['winter','original']){
+    weatherView.setSeason(season);s.tick(1);
+    assert.ok(!s.wanted.includes('fan'),season);
+  }
+  s.dispose();globalThis.__season=installed;
+});
+
+// He lives from `from`; `meet` looks at every step.
+function drive(day,from,hours,meet){
+  let now=at(day,from);
+  const life=createLife({host:{append(){},dataset:{}},begin:id=>({id}),stop(){},clock:()=>now,select:storyAt});
+  life.toggle();
+  for(let i=0;i<hours*1800;i++){now+=2000;life.tick(2,true,false);if(!life.active)life.toggle();meet(life,(now+8*3600000)%86400000/3600000);}
+}
+
+test('the rules arriving while he waters in the rain do not cut him off',()=>{
+  sky=SKIES.rain;globalThis.__season=undefined;
+  const seen=[];
+  drive(SEASONS[0],13.9,.4,(life,hour)=>{
+    if(!globalThis.__season&&life.activity?.id==='balcony')globalThis.__season=createSeasonLife();
+    if(globalThis.__season&&hour<14.25)seen.push(life.scene);
+  });
+  assert.ok(seen.length>10);
+  assert.deepEqual([...new Set(seen)],['balcony']);
+  globalThis.__season=installed;
+});
+
+test('a job of his own in the middle of the watering hour does not send him out into the rain',async()=>{
+  const {add}=await import('./day_edits.js');
+  const data=new Map();
+  globalThis.localStorage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  try{
+    sky=SKIES.rain;globalThis.__season=createSeasonLife();
+    add('juice','打果汁',14+2/60,at(SEASONS[0],8));
+    const seen=[];
+    drive(SEASONS[0],13.95,.5,life=>{if(life.scene&&life.scene!==seen.at(-1))seen.push(life.scene);});
+    assert.ok(seen.includes('juice'),seen.join());
+    assert.ok(!seen.includes('balcony'),seen.join());
+  }finally{delete globalThis.localStorage;globalThis.__season=installed;}
+});
+
+test('an empty temperature is no reading, not 0 degrees',()=>{
+  const ms=at(SEASONS[3],14);
+  sky={temp:'',cloud:0};
+  assert.ok(Number.isNaN(weather().temp));
+  assert.equal(createSeasonLife().beside,.45);
+  assert.equal(autoOutfit({ms,temp:Number('')}),'day');
+  assert.equal(autoOutfit({ms,temp:Number(''),scene:'balcony'}),'day');
+  sky={temp:0};assert.equal(autoOutfit({ms,temp:0}),'jacket');
+});
+
+test('a margin: cold until above 17, hot until below 29',()=>{
+  const rules=createSeasonLife(),run=(list,see)=>list.map(temp=>{sky={temp};return see();});
+  assert.deepEqual(run([16,15,16,17,18,16],()=>rules.beside>.45),[false,true,true,true,false,false]);
+  assert.deepEqual(run([29,30,29,28,29],()=>rules.hot()),[false,true,true,false,false]);
+});
+
+test('the clothes wait for the next scene when the cold comes or goes',()=>{
+  globalThis.__season=createSeasonLife();
+  const choice=createOutfitChoice(()=>({getItem:()=>null,setItem(){}})),ms=at(SEASONS[3],14);
+  const wear=(temp,scene)=>{sky={temp};return choice.wanted({ms,temp,scene});};
+  assert.deepEqual([wear(20,'tv'),wear(12,'tv'),wear(12,null),wear(20,'read'),wear(20,'read'),wear(20,null),wear(12,'tv'),wear(20,'tv')],
+    ['day','day','jacket','day','day','day','jacket','jacket']);
+  globalThis.__season=installed;
+});
+
+test('dog_life.js: the odds of lying down against each other are the day\'s',async()=>{
+  const {household}=await import('./dog_life.js');
+  const pairs=beside=>{
+    globalThis.__season=beside===undefined?undefined:{beside};
+    let n=0;
+    for(let seed=0;seed<200;seed++){
+      const dogs=['狗-1','狗-2'].map((id,i)=>({index:i,item:{id,x:i*100,y:0,angle:0},clock:100,state:'idle',path:[],random:()=>.9}));
+      household({},dogs,p=>p,()=>true,null,()=>true,seed).tick({life:true,hour:14},false,'active');
+      if(dogs.some(a=>a.life?.kind==='beside'))n++;
+    }
+    globalThis.__season=installed;
+    return n;
+  };
+  const never=pairs(0),usual=pairs(undefined),cold=pairs(.85),always=pairs(1);
+  assert.equal(never,0);
+  assert.ok(usual>0&&usual<cold&&cold<=always,[usual,cold,always].join());
+});
+
+test('dog_brain.js: how readily they get up on the sofa by day is the day\'s',async()=>{
+  const {makeDogBrain}=await import('./dog_brain.js');
+  const up=sofa=>{
+    globalThis.__season={sofa,beside:.45};
+    const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+    const brain=makeDogBrain(m,m.furniture);
+    brain.setLivingRoom({hour:14});
+    let found=false;
+    for(let i=0;i<480*20&&!found;i++)found=brain.update(.05).some(p=>p.sofa);
+    globalThis.__season=installed;
+    return found;
+  };
+  assert.equal(up(0),false);
+  assert.equal(up(1),true);
 });

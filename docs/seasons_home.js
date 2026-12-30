@@ -132,7 +132,7 @@ export function installSeasons({T,scene,groups,getItems,cx,cy,now=()=>new Date()
     const meant=plan(choice,now());
     // The festival belongs to the date or the choice, not to a season picked elsewhere.
     wanted=decorOf(season,meant.season===season?meant.festival:null);
-    if(hot&&choice==='auto'&&!wanted.includes('fan'))wanted.push('fan');
+    if(hot&&choice==='auto'&&meant.season===season&&!wanted.includes('fan'))wanted.push('fan');
     arrange();
   }
   function apply(){
