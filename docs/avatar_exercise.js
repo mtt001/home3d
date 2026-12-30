@@ -1181,16 +1181,16 @@ function releaseYoga(cursor, floor, from, move, ready, seconds) {
     return out;
   };
   return {
-    duration:left+(after?.duration??(move?seconds:0)),
+    duration:2*left+(after?.duration??(move?seconds:0)),
     poseAt(out,elapsed,target) {
-      if(elapsed<left) {
-        way.at=done+elapsed;
+      if(elapsed<2*left) {
+        way.at=done+elapsed/2;
         poseOnWay(out,way.at);
         return '慢慢起身';
       }
       cursor.move=null; cursor.run=null;
-      if(after) return after.poseAt(out,elapsed-left,target);
-      transferPose(out,centre,target,move?sm((elapsed-left)/seconds):1);
+      if(after) return after.poseAt(out,elapsed-2*left,target);
+      transferPose(out,centre,target,move?sm((elapsed-2*left)/seconds):1);
       return '調整站姿';
     }
   };
