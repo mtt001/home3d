@@ -28,7 +28,8 @@ function createArmPace(T,root){
       shown:bones.map(()=>new T.Quaternion()),want:bones.map(()=>new T.Quaternion()),
       face:new T.Quaternion(),aim:new T.Quaternion(),hand:new T.Vector3(),arm:new T.Vector3(),last:new T.Vector3(),wantHand:new T.Vector3(),nowHand:new T.Vector3(),speed:0};
   }).filter(a=>a.upper&&a.elbow&&a.palm);
-  let held=false;
+  // `from`: the pace the hands take up again from, after the next pose taken as it is.
+  let held=false,from=0;
   // What a hand is holding reads here how far the pace limit moved the hand: where the palm was posed
   // (`posed`, world), that this is a new one (`paced`) and the time since the last (`seconds`, none: Infinity).
   for(const a of sides){a.palm.userData.posed=new T.Matrix4();a.palm.userData.paced=false;}
@@ -79,7 +80,9 @@ function createArmPace(T,root){
     a.palm.quaternion.copy(a.elbow.getWorldQuaternion(parent).invert()).multiply(turn);
   }
   return {
-    reset(){held=false;},
+    reset(){held=false;from=0;},
+    // After the slider what he holds is already under way, and so may his hand be.
+    restart(){held=false;from=ARM_SPEED;},
     step(seconds){
       root.updateWorldMatrix(true,false);inverse.copy(root.matrixWorld).invert();
       for(const a of sides){
@@ -90,7 +93,7 @@ function createArmPace(T,root){
         seen(a.palm,a.nowHand);facing(a.palm,a.aim);
         a.palm.userData.posed.copy(a.palm.matrixWorld);a.palm.userData.paced=true;
         a.palm.userData.seconds=held?seconds:Infinity;
-        if(!held)a.speed=0;
+        if(!held)a.speed=from;
         // No time has passed: the arm stays as it was shown.
         else if(!(seconds>0))a.bones.forEach((n,i)=>n.quaternion.copy(a.shown[i]));
         else{
@@ -113,6 +116,18 @@ function createArmPace(T,root){
       held=true;
     }
   };
+}
+// The slider puts him somewhere with no frame before it. The pose that fits there (`body`, already applied) is not
+// yet the one the next frame would take: take that one too, before anything is drawn, so that the picture after a
+// seek is the final one. `gearPose(fitted)` and `actPose()` are the reaches, `floor` his height. Returns the gear's.
+export function settleScrub({avatar,body,gearPose,actPose,play,floor,dt}){
+  const stand=()=>{avatar.root.position.y=floor;avatar.root.updateMatrixWorld(true);};
+  stand();
+  const gear=gearPose(false);
+  body.play=gear??actPose()??play;body.dt=dt;body.snap=false;
+  avatar.update(body);
+  stand();
+  return gear&&gearPose(false);
 }
 // A change of activity can replace the rig's whole pose in one update. Limit
 // displayed travel at home without walking the mesh tree during each trial.
@@ -180,7 +195,7 @@ export function createJourneyPoseGuard(T,root){
     calm:seconds=>armPace.step(seconds),
     snap:snapGaze,
     get pending(){return pending;},
-    reset(){valid=false;pending=false;armPace.reset();},
+    reset(){valid=false;pending=false;armPace.restart();},
     observe(){save();valid=true;pending=false;},
     // Only the gear steps at home (`home`) are limited. On the route the journey owns where he is:
     // holding him back there would leave him behind the dogs and the camera.

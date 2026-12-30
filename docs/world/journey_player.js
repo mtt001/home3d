@@ -150,7 +150,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
   const transport=createJourneyTransport(document,{back:returnButton,pause,end:stop});
   // 略過 the departure; having skipped once (or asking for a walk twice) the next ones are short (journey_leave.js).
   const SKIPPED='home3d.journey.leaveSkipped';
-  let leaveActs=null,journeyGear=null,gearApi=null,poseGuard=null,hurry=false,headFit=null;
+  let leaveActs=null,journeyGear=null,gearApi=null,poseGuard=null,settle=null,hurry=false,headFit=null;
   const leaveLens=createLeaveLens();
   const skipLeave=document.createElement('button');
   skipLeave.type='button';skipLeave.textContent='略過 ▸▸';skipLeave.className='journey-skip';skipLeave.hidden=true;
@@ -379,9 +379,9 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     try{
       // Load the walker alongside the route. Don't start the clip with empty hands.
       await buildParty();
-      const [{createJourneyPoseGuard},gear]=await Promise.all([
+      const [{createJourneyPoseGuard,settleScrub},gear]=await Promise.all([
         import('./journey_pose_guard.js'),import('./journey_gear.js')]);
-      gearApi=gear;
+      gearApi=gear;settle=settleScrub;
       journeyGear??=gear.createJourneyGear({T,party:scene,avatar,cx,cy});
       const ready=avatar.load().then(()=>{
         poseGuard??=createJourneyPoseGuard(T,avatar.root);poseGuard.reset();
@@ -963,8 +963,11 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     }
     // A deliberate scrub changes the displayed frame. Playback, turns and
     // paused updates at home still pass through the guard.
-    if(seekView)poseGuard?.reset();
     const wayIn=journey.segments.findIndex(v=>v.leaveBack),atHome=y===0&&(s.time<departureEnd(journey.segments)||wayIn>=0&&s.segment>=wayIn);
+    if(seekView&&atHome&&settle)gearPlay=settle({avatar,body:avatarPose,play,floor:ownerFloor,dt:0,
+      gearPose:fitted=>journeyGear?.pose(journey.segments,s,gearOwner,fitted),
+      actPose:()=>leaveActs?.pose(journey.segments,s,gearOwner)});
+    if(seekView)poseGuard?.reset();
     poseGuard?.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null,atHome,wasPlaying?Math.min(dt,.1)*Number(speed.value):0);
     // The guard limits the body, so the hands may trail the buckles: draw them the
     // rest of the way as the grip closes, and let go of them as it opens.
