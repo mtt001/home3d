@@ -1176,7 +1176,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const beat=pose.actionTime||0;
     if(pose.activity==='sniff'&&!pose.quietBlocked){
       sniffFollow=smoothstep(0,.55,beat)*(1-smoothstep(1.8,2.6,beat));sniffClock=beat;
-    }else if(!isSara&&sniffFollow>0){
+    }else if(sniffFollow>0){
       sniffFollow*=Math.exp(-dt*9);sniffClock+=dt;
       if(sniffFollow<.001)sniffFollow=0;
     }else sniffFollow=0;
