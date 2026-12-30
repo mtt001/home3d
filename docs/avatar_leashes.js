@@ -214,7 +214,7 @@ export const facingOf=q=>Math.atan2(2*(q.w*q.y+q.x*q.z),1-2*(q.x*q.x+q.y*q.y));
 
 // A lead is computed on LEASH_RINGS nodes and drawn as a smooth curve through WORLD_RINGS rings.
 export const WORLD_RINGS=41;
-const SLIDE=420;   // cm a second: the most a lead moves sideways round him
+const SLIDE=180;   // cm a second: the most a lead moves sideways round him
 // Round off the corners that bodies and legs put into the nodes (the ends stay), then take them out of the legs again.
 export function relaxLead(nodes,limbs=null,passes=3){
   for(let round=0;round<2;round++){
