@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {load} from '../tools/motion_fixture.mjs';
 import {createLife,station,storyAt,storyDay} from './owner_life.js';
 import {createNav} from './fpv_nav.js';
@@ -15,6 +16,20 @@ const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
 const items=applyKitchenPhoto(model.furniture),nav=createNav(model,()=>items);
 const ids=[...new Set([...storyDay.map(r=>r[1]),...Object.keys(DAILY)])].filter(id=>id!=='water');
 const stations=new Map(),routes=new Map();
+async function freshRig(){
+ const {THREE:T}=await load(),{createAvatar}=await import('./avatar_rig.js');
+ const oldWindow=globalThis.window,fetchOriginal=globalThis.fetch;
+ globalThis.window=undefined;
+ globalThis.fetch=async request=>{
+  const url=new URL(typeof request==='string'?request:request.url??request);
+  if(url.protocol!=='file:')throw Error('Only local fixtures are allowed');
+  return new Response(readFileSync(fileURLToPath(url)),{status:200});
+ };
+ const avatar=createAvatar({THREE:T,scene:new T.Scene(),onError:e=>{throw e;}});
+ try{await avatar.load();}finally{globalThis.fetch=fetchOriginal;globalThis.window=oldWindow;}
+ const bone=name=>{let found;avatar.root.traverse(n=>{if(n.isBone&&n.name.toLowerCase()===name)found=n;});return found;};
+ return {avatar,THREE:T,bone};
+}
 function initial(id){
  if(!stations.has(id))stations.set(id,station(id,items,nav,nav.spawn()));
  return stations.get(id);
@@ -31,7 +46,7 @@ function routeTo(from,id){
 }
 async function measure(id,fraction,next,fps){
  const a=initial(id);if(!a)return {id,fraction,next,fps,blocked:'no station'};
- const {avatar,THREE:T,bone}=await load(),root=avatar.root,dt=1/fps;
+ const {avatar,THREE:T,bone}=await freshRig(),root=avatar.root,dt=1/fps;
  globalThis.window={addEventListener(){}};
  globalThis.document={createElement:()=>({style:{}})};
  let point={...a.end},yaw=a.yaw,bodyYaw=a.yaw,route=[],speed=0,travel=0,first=true;
