@@ -72,6 +72,8 @@ rigTest('no new tone steps across or along either sleeve or the trunk',()=>{
           // The real cut ends at ring 20. No triangle joins it to the
           // unused bare arm underneath, which is a separate mesh.
           if(roll&&r===20&&k===at(21,j))continue;
+          // The short sleeve ends here: cloth on one side, the forearm's skin on the other.
+          if(!trunk&&['sport','home'].includes(name)&&(r===14&&k===at(15,j)||r===20&&k===at(21,j)))continue;
           const limit=roll&&r===19 ? .12 : Math.max(.12,step(light(b,i),light(b,k)));
           assert.ok(step(light(c,i),light(c,k))<=limit+1e-6,`${name} ${part.name} ${r}/${j}`);
         }
@@ -117,4 +119,17 @@ rigTest('all ordered outfit pairs and the night sequence restore exact colours',
   }
   for(const name of ['day','sleep','day','christmas','jacket','home','sport','apron','day'])check(name);
   for(const a of names)for(const b of names){check(a);check(b);}
+});
+
+rigTest('the bare upper arm has the colour of the forearm it meets',()=>{
+  const skin=arms.material.color.toArray();
+  for(const name of ['sport','home']){
+    wear(real,name);
+    const c=real.g.attributes.color.array;
+    for(const p of sleeves)for(let r=15;r<=20;r++)for(let j=0;j<18;j++){
+      const i=p.vertexStart+r*18+j;
+      for(let k=0;k<3;k++)assert.ok(Math.abs(c[3*i+k]-skin[k])<.01,name+' ring '+r+' '+c[3*i+k]+' vs '+skin[k]);
+    }
+  }
+  wear(real,'day');
 });
