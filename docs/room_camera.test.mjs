@@ -123,3 +123,16 @@ test('the head kept in the picture is only read: the family camera keeps its own
   assert.deepEqual(out,{x:30,y:188,z:50});
   assert.deepEqual(now,{head:{x:1,y:2,z:3},fx:0,fz:1,dogs:[]});
 });
+
+for(const fps of [30,60])test(`the head tilt and the camera under it turn at 40 deg/s together (${fps} fps)`,()=>{
+  const keeper=glide.createHeadKeeper(), eye=v(0,150,0), crown=v(0,182,100), under=.5;   // rad/s it swings by itself
+  let was=null,fast=0;
+  for(let i=0;i<fps;i++){
+    const h=under*i/fps, aim=v(Math.sin(h)*100,120,Math.cos(h)*100);
+    keeper.keep(1/fps,eye,aim,v(Math.sin(h)*100,crown.y,Math.cos(h)*100),TAN,4/3);
+    const now=[Math.atan2(aim.x,aim.z),Math.atan2(aim.y-eye.y,Math.hypot(aim.x,aim.z))];
+    if(was)fast=Math.max(fast,Math.hypot(now[0]-was[0],now[1]-was[1])*fps);
+    was=now;
+  }
+  assert.ok(fast<=.71,String(fast*180/Math.PI));
+});
