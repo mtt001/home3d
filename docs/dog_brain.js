@@ -294,6 +294,7 @@ export function makeDogBrain(model, items, options={}) {
     if(!room?.owner||room.ownerActivity||room.ownerPath?.length||
       Math.hypot(room.owner.x-stoodX,room.owner.y-stoodY)>=4||a.play||a.guideRoute)return false;
     const p=a.item,o=room.owner,dx=next.x-p.x,dy=next.y-p.y,d=Math.hypot(dx,dy);
+    if(a.state==='chase')return false;
     if(d<.01||(o.x-p.x)*dx+(o.y-p.y)*dy<=0)return false;
     const reach=65,endX=p.x+dx/d*reach,endY=p.y+dy/d*reach;
     if(pointSegmentDistance(o.x,o.y,p.x,p.y,endX,endY)>=30||
@@ -305,7 +306,9 @@ export function makeDogBrain(model, items, options={}) {
     if(a.clock-a.ownerStopSince>=4){
       if(a.life)life?.release?.(a);
       a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;
-      a.chase=null;a.state='idle';a.speedTarget=0;a.until=a.clock+3+a.index;
+      if(a.chase){a.state='chase';a.chaseRetryAt=a.clock+3;}
+      else {a.state='idle';a.until=a.clock+3+a.index;}
+      a.speedTarget=0;
       a.ownerStopSince=null;
     }
     return true;
@@ -491,6 +494,13 @@ export function makeDogBrain(model, items, options={}) {
       // He stopped against a dog that was already there: after a moment she gets up and gives him room. A sleeping dog sleeps on.
       if(routine&&['sleep','nap'].includes(routine.phase)||room&&(room.hour>=21||room.hour<6))return;
       for(const a of agents){
+        if(a.state==='eat'&&!a.play&&bodyGap(a.item,a.item.angle||0,standing,owner.yaw||0,0)<19){
+          const spot=apart(a,{x:a.item.x,y:a.item.y});
+          if(dist2(spot,standing)>=58**2&&setRoute(a,spot)){
+            a.nextAction='wander';a.lastMeal=null;
+          }
+          continue;
+        }
         const near=!a.asked&&!a.play&&!a.dodge&&!a.visit&&!a.reserved&&!a.waitDog&&!a.guidePaused&&!a.guideRoute&&!a.guideTarget&&a.item.visible!==false&&
           a.pathIndex>=a.path.length&&a.nextAction!=='eat'&&a.state!=='eat'&&a.nextAction!=='pair'&&bodyGap(a.item,a.item.angle||0,standing,owner.yaw||0,0)<24;
         if(!near){a.againstHim=0;continue;}
@@ -1003,6 +1013,13 @@ export function makeDogBrain(model, items, options={}) {
   const life=lifeModule.household?.(model,agents,playPoint,setRoute,restingCell,roomForClip,options.seed||0);
   const companionPlan=createCompanionPlanner(agents,()=>nav,findPath,pointInPolygon,pointSegmentDistance,CELL);
   function finishGoal(agent) {
+    if(standing&&room?.owner&&dist2(agent.item,standing)<45**2&&!agent.play&&
+      ['eat','rest','life'].includes(agent.nextAction)){
+      const spot=apart(agent,{x:agent.item.x,y:agent.item.y});
+      if(dist2(spot,standing)>=58**2&&setRoute(agent,spot)){agent.nextAction='wander';return;}
+      agent.path=[];agent.pathIndex=0;agent.state='stand';agent.until=agent.clock+3;
+      return;
+    }
     if(social.finish(agent))return;
     if(agent.life&&agent.nextAction==='life'){life?.arrive?.(agent);return;}
     agent.path = []; agent.pathIndex = 0;
@@ -1256,6 +1273,10 @@ export function makeDogBrain(model, items, options={}) {
   function setChaseTarget(dogId, target) {
     const a = agents.find(x => x.item.id === dogId); if (!a) return false;
     if(a.play)return false;
+    if(target&&room?.owner&&dist2(target,room.owner)<1){
+      const dx=a.item.x-target.x,dy=a.item.y-target.y,d=Math.hypot(dx,dy)||1;
+      target={x:target.x+dx/d*60,y:target.y+dy/d*60};
+    }
     a.chase = target&&!a.asked ? { x: target.x, y: target.y } : null; return true;   // a sofa request beats following him
   }
   function clearChaseTarget(dogId) { return setChaseTarget(dogId, null); }
@@ -1553,7 +1574,7 @@ export function makeDogBrain(model, items, options={}) {
           (!(v.fastDescent&&b.visit.fastDescent)||!canOverlapDrop(v,b.visit))));
       const next=visitPose(a.visit,dt,blocked||near(a.visit.seat)||occupied(a.visit),room?.tv,
         a.visit.phase==='downhill'||a.visit.leaving||a.visit.age>=a.visit.duration?
-          v=>dropBusy(v)||ownerOnRoute(v.from,v.seat,58):inFlight);
+          dropBusy:inFlight);
       if(next){
         Object.assign(pose,next);
         if(next.sofa==='sleep')watchTV(room,pose,a.visit);
@@ -1634,7 +1655,6 @@ export function makeDogBrain(model, items, options={}) {
           if(!takeoff||dist2(takeoff,slot.seat)>160**2||
              agents.some(b=>b.visit&&dist2(b.visit.from,takeoff)<32**2))continue;
         }else if(!takeoff||dist2(takeoff,slot.approach)>45**2)continue;
-        if(ownerOnRoute(takeoff,slot.seat,58))continue;
         if(slot.chair){
           const dx=slot.approach.x-slot.seat.x,dy=slot.approach.y-slot.seat.y;
           const x=takeoff.x-slot.seat.x,y=takeoff.y-slot.seat.y;
