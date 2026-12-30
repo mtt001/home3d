@@ -398,6 +398,9 @@ export function makeWardrobe(root,onWear){
       shirtBlend=null;
       restore();
       if(apron)apron.visible=kind==='apron';
+      // Relight against the new triangles. Otherwise the rolled cuff's
+      // closing disk tilts an entire ring of normals on a long sleeve.
+      onWear?.selectCut?.(kind);
       if(Object.hasOwn(LOOKS,kind))dress(kind);
       gathered=working;
       if(gathered)gather();

@@ -178,7 +178,8 @@ function trouserUV(T,g,order){
       const ankle=ease((r-7)/2)*(1-ease(r-11));
       const fold=Math.sin(phase)*(.42*ankle+.255*ease((r-1)/2)*(1-ease((r-4)/2)));
       v.addScaledVector(new T.Vector3().fromBufferAttribute(g.attributes.normal,i),fold);
-      tone+=.19*line*tip+.35*fold*ease((r-3)/4);
+      // Keep the woven contrast subtle. Geometry already catches light at the crease.
+      tone+=.044*line*tip+.09*fold*ease((r-3)/4);
     }
     p.setXYZ(i,v.x,v.y,v.z);
     tones.push(tone,tone,tone);
@@ -231,8 +232,9 @@ function shirt(T,m,normal){
         v.clone().multiplyScalar(fold*.046*wave).toArray(rise[side],3*i);
         const roll=r===20?-.018:r===19?-.04:0;
         if(r===20){
-          const color=g.attributes.color,trim=i-18;
-          color.setXYZ(i,.75*color.getX(trim),.75*color.getY(trim),.75*color.getZ(trim));
+          // The inward return is the same fabric. Its shadow comes from the fold.
+          const color=g.attributes.color;
+          color.copyAt(i,color,i-18);
         }
         // A sharply folded elbow flattens the sleeve just above the
         // roll. Reserve room there only while the arm is folded.
@@ -507,7 +509,10 @@ function patterns(T,m,bib){
   // on every change would leave the previous WebGL buffer unowned.
   const active=new T.BufferAttribute(new Uint16Array(Math.max(day[0].count,long[0].count,work[0].count)),1);
   g.setIndex(active);
+  let selected;
   return (name)=>{
+    if(selected===name)return;
+    selected=name;
     const [ix,ranges]=name==='apron'?work:name==='day'?day:name==='sleep'?long:
       name==='home'||name==='sport'?tee:coat;
     active.array.set(ix.array);active.array.fill(0,ix.count);
@@ -824,6 +829,7 @@ export async function fitReal(T,root,far,bytes){
   root.addEventListener('removed',detached);
   m.addEventListener('removed',detached);
   m.geometry.addEventListener('dispose',dispose);
+  correct.selectCut=change;
   correct('day');
   return correct;
 }
