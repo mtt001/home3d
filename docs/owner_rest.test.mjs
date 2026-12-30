@@ -44,6 +44,10 @@ test('empty hands meet the actual hanging trousers at different seat heights',{s
     }
     return gap;
   }
+  // A prior seated activity leaves the planner allocated. Returning later
+  // with empty hands must still use the fitted lap, even on a flat chair.
+  const read=station('read',M.furniture,nav,nav.spawn());
+  a.update({...base,seated:true,life:{...read,id:'read',t:1,weight:1}});
   for(const seatOffset of [0,1,5,7,10.5,13.5]){
     a.hide();
     for(let i=0;i<120;i++)a.update(base);

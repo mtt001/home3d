@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadFigure} from '../tools/figure_fixture.mjs';
+import {loadDogMeal} from './kitchen_coffee.js';
+import {prepareJuice} from './life_kitchen.js';
 import {makePose} from './avatar_exercise.js';
 import {extra} from '../tools/rhsite_activities.mjs';
 
@@ -9,6 +11,7 @@ const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
 // Set ARM_SWEEP=1 for all the scheduled station windows at 60 Hz.
 const windows={coffee:7.6,fridge:9,water:9,sleep:5,drink:13,phone:10,eat:2,wake:3,music:2,tidy:2};
 for(const figure of ['real','B'])test(figure+' forearms clear the shirt without elbow jumps',{skip},async()=>{
+  if(process.env.ARM_SWEEP)await Promise.all([prepareJuice(),loadDogMeal()]);
   const real=figure==='real',fps=60;
   const {avatar:a,THREE:T,bone}=await loadFigure(figure);
   const root=a.root,m=root.getObjectByName('outfit-baked');
@@ -68,6 +71,11 @@ for(const figure of ['real','B'])test(figure+' forearms clear the shirt without 
     const id=name.slice(5);
     if(!process.env.ARM_SWEEP&&!windows[id])continue;
     reset(pre);setup?.(a);
+    if(['bed','laundry','takein'].includes(id)){
+      update(args(0,a),0,1/fps);
+      await import('./life_chores_rig.js');
+      await new Promise(resolve=>setImmediate(resolve));
+    }
     let depth=0,peak=0,prev,jump=0,at=0,bend=0;
     const end=process.env.ARM_SWEEP?seconds:windows[id];
     for(let i=0;i<=end*fps;i++){

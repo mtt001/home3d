@@ -2481,6 +2481,14 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Capture before restoring the standing sway. Leave lying down and
     // swinging the legs out of bed to the bed motion.
     armSpace?.restore();
+    // When rolling into the wake-up pose, spend more of the fade on the
+    // middle of the turn. Ease in and out without changing its duration.
+    if(life?.id==='wake'&&life.t<.625&&life.weight>0&&life.weight<1){
+      const t=1.6*life.t;
+      const u=.81*t+.036*(1-(1-t)**6)+.154*t**7;
+      // Interrupted fades and externally posed samples own their clock.
+      if(Math.abs(life.weight-t*t*(3-2*t))<1e-5)life={...life,t:u/1.6,weight:u*u*(3-2*u)};
+    }
     bridge?.remember(root.visible&&visible!==false&&!snap&&playback===1&&
       !inBed(life),Boolean(seated)!==seatFlag,seated?sitT<1:sitT>0,!seated&&(walking||(!(footing?.k>0)&&hadFooting)));
     hadFooting=footing?.k>0;
@@ -3024,9 +3032,10 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         clearGazePose = () => {};
       };
     }
+    // A cached seated planner returns an inactive result even after a scene ends.
     if(!seated)legacySeat=false;
-    else if(!wasSeated)legacySeat=!!(life||sat||play);
-    if(life||sat||play)legacySeat=true;
+    else if(!wasSeated)legacySeat=!!(life||sat?.on||play);
+    if(life||sat?.on||play)legacySeat=true;
     wasSeated=!!seated;
     let playNow = play;
     if (!play && playPose && gait && sitE > 0.02 && !crouched && exK < 0.001) {

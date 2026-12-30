@@ -195,13 +195,14 @@ export function armRoom(T,bones,root){
   const V=()=>new T.Vector3(),Q=()=>new T.Quaternion();
   const limbs=['l','r'].map((side,i)=>({
     arm:bones['upperarm'+side],fore:bones['lowerarm'+side],palm:bones['palm'+side],
-    sign:i?-1:1,upper:Q(),hand:Q(),last:V(),live:false,changed:false
+    sign:i?-1:1,upper:Q(),lower:Q(),hand:Q(),last:V(),lastWorld:V(),live:false,changed:false
   }));
   if(limbs.some(l=>!l.arm||!l.fore||!l.palm))return;
   const inv=new T.Matrix4(),shoulder=V(),elbow=V(),wrist=V(),axis=V(),along=V(),across=V(),centre=V();
   const trial=V(),world=V(),grip=Q(),turn=Q(),parent=Q(),q=Q(),finger=V(),side=V(),back=V();
   // Small contact folds on the shirt cage, in bind space. Restore the
   // original coordinates even when the next action changes his outfit.
+  const pole=V(),desired=V(),from=V(),to=V();
   const clamp=x=>Math.max(0,Math.min(1,x));
   const top=root.getObjectByName('outfit-baked');
   const first=top?.userData.parts.find(p=>p.name==='outfit-smooth-shirt-torso')?.vertexStart;
@@ -221,20 +222,20 @@ export function armRoom(T,bones,root){
   function restore(){
     releaseCloth();
     for(const l of limbs)if(l.changed){
-      l.arm.quaternion.copy(l.upper);l.palm.quaternion.copy(l.hand);
+      l.arm.quaternion.copy(l.upper);l.fore.quaternion.copy(l.lower);l.palm.quaternion.copy(l.hand);
       l.changed=false;
     }
   }
   function apply(life,dt){
     const id=life?.id;
-    if(!id||!life.weight||!(/^(towel|read|coffee|sleep|wake|vacuum|fridge|balcony|drink|phone|music|feed|water|eat|brush)$/.test(id))){
+    if(!id||!life.weight||!(/^(takein|bowls|juice|brew|cook|tidy|towel|read|coffee|sleep|wake|vacuum|fridge|balcony|drink|phone|music|feed|water|eat|brush)$/.test(id))){
       for(const l of limbs)l.live=false;
       return;
     }
     const pour=id==='water'||id==='balcony',milk=id==='fridge',wash=id==='brush';
     const sip=id==='coffee'||id==='drink',time=life.t??0;
     const right=id==='phone'||wash||id==='drink';
-    if(pour||milk||sip||right||id==='eat'||id==='music'||id==='read'){
+    if(id==='bowls'||pour||milk||sip||right||id==='eat'||id==='music'||id==='read'){
       for(const f of folds){
         const {i,r}=f,x=f.x=p.getX(i),z=f.z=p.getZ(i);
         const high=Math.max(0,1-Math.abs(r-11)/6);
@@ -242,7 +243,12 @@ export function armRoom(T,bones,root){
         const left=clamp((x-.08)*7),front=clamp((z-.10)*7);
         const side=clamp((-x-.10)*8);
         let dx=0,dz=0;
-        if(pour){
+        if(id==='bowls'){
+          // Brief pressure at the front when tipping the jar and then
+          // gathering both dishes, released before carrying them away.
+          const touch=Math.max(clamp((time-23)*.8)*clamp(28-time),clamp(time-34)*clamp(38-time));
+          dz=-.051*touch*front*clamp(1.4-Math.abs(x)*3)*Math.max(high,low);
+        }else if(pour){
           dz=-.024*low*Math.max(0,1-Math.abs(x)*3)*clamp((z-.1)*6);
           dx=.032*high*side;
         }else if(milk)dx=.11*Math.max(low,high)*side;
@@ -286,6 +292,7 @@ export function armRoom(T,bones,root){
       across.crossVectors(axis,along);
       const active=l.live===id&&dt<.12;
       const can=pour&&sign>0;
+      const onlySpeed=id==='takein'&&wrist.y>15||id==='juice'||id==='brew'||id==='cook'||id==='tidy';
 
       // The approach and release at the fridge turn the wrist farther
       // sideways than the pull. Reserve some swivel for those phases.
@@ -298,6 +305,11 @@ export function armRoom(T,bones,root){
       let best=Infinity,angle=0;
       function consider(a){
         trial.copy(centre).addScaledVector(along,Math.cos(a)).addScaledVector(across,Math.sin(a));
+        // Skip arcs already ruled out by the travel cost alone. Most
+        // samples stay near the preceding frame during a held grip.
+        const distance=active?trial.distanceTo(l.last):0;
+        const over=Math.max(0,distance-(milk?(sign<0?58:70):105)*dt);
+        if(over*over*1800>=best)return;
         // Distance of the forearm centreline from the ellipse of the shirt.
         const dx=wrist.x-trial.x,dz=wrist.z-trial.z,dy=wrist.y-trial.y;
         let depth=0;
@@ -305,7 +317,7 @@ export function armRoom(T,bones,root){
           const u=k*.18,y=trial.y+dy*u;
           if(y>25||y< -31)continue;
           const x=(trial.x+dx*u)*.76,z=trial.z+dz*u-1;
-          depth=Math.max(depth,18.5-1.3*u+(id==='brush'?1:0)-Math.sqrt(x*x+z*z)-Math.max(0,y-19)*.55);
+          depth=Math.max(depth,18.5-1.3*u+(id==='brush'?1:id==='bowls'?1.65:0)-Math.sqrt(x*x+z*z)-Math.max(0,y-19)*.55);
         }
         const wing=Math.max(0,trial.x*sign-(30-10.3*nearEar));
         const inside=Math.max(0,(id==="fridge"&&sign<0?21:15)-trial.x*sign);
@@ -318,14 +330,12 @@ export function armRoom(T,bones,root){
         const flexion=back.x*dx+back.y*dy+back.z*dz;
         const strain=lateral?Math.max(0,acrossPalm-lateral*line,flexion-flex*line,-flexion-2.65*line):0;
         const high=listening?Math.max(0,trial.y-shoulder.y+20.5*nearEar):0;
-        const distance=active?trial.distanceTo(l.last):0;
-        const over=Math.max(0,distance-(milk?(sign<0?58:70):105)*dt);
         const loss=strain*strain*1200+depth*depth*30+wing*wing*(id==='fridge'?800:10+nearEar*5000)+inside*inside*(milk?20:.6)+bend*bend*(milk?2000:1800)+high*high*300+
           trial.distanceToSquared(elbow)*.015+distance*distance*.16+over*over*1800;
         if(loss<best){best=loss;angle=a;}
       }
-      consider(0);
-      if(best>.001){
+      if(!onlySpeed)consider(0);
+      if(!onlySpeed&&best>.001){
         // Bracket on the swivel circle, then bisect only the best arc.
         for(let k=1;k<=24;k++){consider(k*Math.PI/24);consider(-k*Math.PI/24);}
         for(let step=Math.PI/48;step>.001;step*=.5){
@@ -333,20 +343,78 @@ export function armRoom(T,bones,root){
         }
       }
       const blend=clamp(life.weight);
+      if(id==='takein')angle*=clamp((15-wrist.y)/15);
       angle*=id==='coffee'?blend*blend*(3-2*blend):Math.min(1,2*blend);
       if(pour&&sign<0){
         // The handle first moves into his grip. Follow that original
         // reach, then roll the elbow as the can leaves the shelf.
         angle*=Math.max(0,Math.min(1,(t-.8)*1.5,(13.8-t)*1.5));
       }
+      // A scene opened already in progress has no approach to carry
+      // over. When the fade ends, finish catching up on the same arc.
+      const entering=(id==='eat'||id==='wake'&&sign<0)&&(l.entered||blend<1);
+      const limitTravel=active&&(onlySpeed||id==='takein'||id==='bowls'||entering||blend<1&&id==='coffee');
+      // The grip defines a circle of reachable elbows. Restrict the arc
+      // to the part inside the travel sphere about the last world elbow.
+      if(limitTravel){
+        trial.copy(l.lastWorld).applyMatrix4(inv).multiplyScalar(scale).sub(centre);
+        const x=trial.dot(along),y=trial.dot(across),r2=along.lengthSq();
+        const maxTravel=144*dt;
+        const cut=(trial.lengthSq()+r2-maxTravel*maxTravel)*.5;
+        if(x*Math.cos(angle)+y*Math.sin(angle)<cut&&r2>.001){
+          const mid=Math.atan2(y,x),arc=Math.acos(Math.min(1,cut/(Math.hypot(x,y)||1e-9)));
+          const d=Math.atan2(Math.sin(angle-mid),Math.cos(angle-mid));
+          angle=mid+Math.sign(d)*arc;
+        }
+      }
       l.last.copy(centre).addScaledVector(along,Math.cos(angle)).addScaledVector(across,Math.sin(angle));
+      // Near full extension this circle can collapse in one sample.
+      // Round that cusp on the upper-arm sphere; the forearm points back
+      // to the same grip. Refuse any correction that would move the palm
+      // more than four millimetres, except for the free hand in bed.
+      let rounded=false;
+      if(limitTravel){
+        pole.copy(l.lastWorld).applyMatrix4(inv).multiplyScalar(scale);
+        const travel=pole.distanceTo(l.last);
+        if(travel>147*dt){
+          desired.copy(pole).lerp(l.last,143*dt/travel).sub(shoulder)
+            .setLength(elbow.distanceTo(shoulder)).add(shoulder);
+          if(id==='wake'){
+            // During the roll the shoulder itself is translating. Keep
+            // the free elbow inside the arc reachable from its last point.
+            from.subVectors(pole,shoulder);
+            const r=elbow.distanceTo(shoulder),h=from.length();
+            const c=Math.max(-1,Math.min(1,(r*r+h*h-(143*dt)**2)/(2*r*h||1e-9)));
+            from.normalize();
+            to.subVectors(l.last,shoulder).projectOnPlane(from).normalize();
+            desired.copy(shoulder).addScaledVector(from,r*c).addScaledVector(to,r*Math.sqrt(1-c*c));
+          }
+          rounded=id==='wake'||Math.abs(desired.distanceTo(wrist)-elbow.distanceTo(wrist))<.4;
+          if(rounded)l.last.copy(desired);
+        }
+      }
+      l.lastWorld.copy(l.last).multiplyScalar(1/scale).applyMatrix4(trunk.matrixWorld);
+      if(!active)l.entered=blend<1;
       l.live=id;
-      if(!angle)continue;
-      l.upper.copy(arm.quaternion);l.hand.copy(palm.quaternion);l.changed=true;
-      world.copy(axis).transformDirection(trunk.matrixWorld);
+      if(!angle&&!rounded)continue;
+      l.upper.copy(arm.quaternion);l.lower.copy(fore.quaternion);l.hand.copy(palm.quaternion);l.changed=true;
       arm.parent.getWorldQuaternion(parent);
-      turn.setFromAxisAngle(world,angle);
+      if(rounded){
+        from.subVectors(elbow,shoulder).transformDirection(trunk.matrixWorld);
+        to.subVectors(desired,shoulder).transformDirection(trunk.matrixWorld);
+        turn.setFromUnitVectors(from,to);
+      }else{
+        world.copy(axis).transformDirection(trunk.matrixWorld);
+        turn.setFromAxisAngle(world,angle);
+      }
       arm.quaternion.premultiply(q.copy(parent).invert().multiply(turn).multiply(parent));
+      if(rounded){
+        from.subVectors(wrist,elbow).transformDirection(trunk.matrixWorld).applyQuaternion(turn);
+        to.subVectors(wrist,desired).transformDirection(trunk.matrixWorld);
+        fore.parent.getWorldQuaternion(parent);
+        turn.setFromUnitVectors(from,to);
+        fore.quaternion.premultiply(q.copy(parent).invert().multiply(turn).multiply(parent));
+      }
       palm.parent.getWorldQuaternion(parent);
       // In bed the hand is free and rolls with the forearm.
       if(id!=='wake'&&id!=='sleep')palm.quaternion.copy(parent.invert().multiply(grip));
