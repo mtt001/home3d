@@ -227,7 +227,14 @@ export function makeDogBrain(model, items, options={}) {
       a.state = 'idle'; a.until = a.clock;
     }
   }
-  function findPath(from, to, keepOut) {
+  // Where he stands still: a way through the room bends round his feet, and only a goal beside him leads up to them.
+  let standing=null;
+  const besideHim=p=>{
+    if(!standing)return 0;
+    const d=Math.hypot(p.x-standing.x,p.y-standing.y);
+    return d<36?8:d<52?3:0;
+  };
+  function findPath(from, to, keepOut, straight=false) {
     const start = nearestFree(from), goal = nearestFree(to);
     if (!start || !goal) return [];
     const open = new Map([[start.id, { ...start, g: 0, f: Math.hypot(goal.gx - start.gx, goal.gy - start.gy) }]]);
@@ -249,7 +256,7 @@ export function makeDogBrain(model, items, options={}) {
         if (!free(next)||keepOut?.has(id)) continue;
         if (dx && dy && (!free({ ...next, gx: current.gx + dx, gy: current.gy, id: current.gy * nav.cols + current.gx + dx }) ||
           !free({ ...next, gx: current.gx, gy: current.gy + dy, id: (current.gy + dy) * nav.cols + current.gx }))) continue;
-        const g = current.g + cost;
+        const g = current.g + cost + (straight ? 0 : besideHim(next));
         if (g >= (scores.get(id) ?? Infinity)) continue;
         parent.set(id, current.id); scores.set(id, g);
         open.set(id, { ...next, g, f: g + Math.hypot(goal.gx - gx, goal.gy - gy) });
@@ -265,9 +272,9 @@ export function makeDogBrain(model, items, options={}) {
   // Lengths in cm. A walk keeps 22 between the body lines, a chase 21.
   const BODY=19,SOLID=22,SLOW_BAND=14,HOLD=.4,PATIENCE=1.5,LAST_RESORT=8;
   const keep=a=>a.chase?SOLID-1:SOLID;
-  function bodyGap(p,h,q,j){
+  function bodyGap(p,h,q,j,other=BODY){
     let best=Infinity;
-    for(let u=-BODY;u<=BODY;u+=BODY/2)for(let v=-BODY;v<=BODY;v+=BODY/2)
+    for(let u=-BODY;u<=BODY;u+=BODY/2)for(let v=-other;v<=other;v+=BODY/2)
       best=Math.min(best,Math.hypot(p.x+u*Math.cos(h)-q.x-v*Math.cos(j),p.y+u*Math.sin(h)-q.y-v*Math.sin(j)));
     return best;
   }
@@ -299,7 +306,7 @@ export function makeDogBrain(model, items, options={}) {
       const near=[-BODY,0,BODY].some(k=>Math.hypot(p.x-b.item.x-k*Math.cos(h),p.y-b.item.y-k*Math.sin(h))<SOLID+8);
       if(near&&dist2(p,a.item)>CELL**2)keepOut.add(id);
     }
-    const path=a.goal.entry?bowlPath(a,a.goal,keepOut):findPath(a.item,a.goal,keepOut);
+    const path=a.goal.entry?bowlPath(a,a.goal,keepOut):findPath(a.item,a.goal,keepOut,a.state==='chase');
     if(path.length){a.path=path;a.pathIndex=0;}
   }
   // Make room: `mover` leaves the way of `walker`, when it is only standing
@@ -428,7 +435,7 @@ export function makeDogBrain(model, items, options={}) {
   const soon={x:0,y:0,h:0};
   function traceWay(owner,path,dt){
     const moved=Number.isFinite(lastX)?Math.hypot(owner.x-lastX,owner.y-lastY):0;
-    if(moved>.3&&moved<30){velX=(owner.x-lastX)/moved;velY=(owner.y-lastY)/moved;idle=0;}else idle+=dt;
+    if(moved>9*dt&&moved<300*dt){velX=(owner.x-lastX)/moved;velY=(owner.y-lastY)/moved;idle=0;}else idle+=dt;
     lastX=owner.x;lastY=owner.y;wayN=0;
     if(path?.length){
       let x=owner.x,y=owner.y,done=0,next=0;
@@ -441,6 +448,34 @@ export function makeDogBrain(model, items, options={}) {
       if(next<=REACH&&done>0)addWay(x,y,done);
     }else if(idle<.15&&(velX||velY))   // steered by hand: straight on for a second
       for(let d=0;d<=120;d+=STEP_CM)addWay(owner.x+velX*d,owner.y+velY*d,d);
+  }
+  // Once he has stood for a moment, a dog already heading through him takes the way round.
+  let stoodX=NaN,stoodY=NaN,stoodFor=0;
+  function standHere(owner,dt){
+    if(!owner){standing=null;stoodFor=0;stoodX=NaN;return;}
+    if(!(Math.hypot(owner.x-stoodX,owner.y-stoodY)<4)){stoodX=owner.x;stoodY=owner.y;stoodFor=0;standing=null;return;}
+    stoodFor+=dt;
+    if(standing){
+      // He stopped against a dog that was already there: after a moment she gets up and gives him room.
+      for(const a of agents){
+        const near=!a.asked&&!a.play&&!a.dodge&&!a.visit&&!a.reserved&&!a.waitDog&&!a.guidePaused&&!a.guideRoute&&!a.guideTarget&&a.item.visible!==false&&
+          a.pathIndex>=a.path.length&&a.nextAction!=='eat'&&a.state!=='eat'&&a.nextAction!=='pair'&&bodyGap(a.item,a.item.angle||0,standing,owner.yaw||0,0)<24;
+        if(!near){a.againstHim=0;continue;}
+        if((a.againstHim=(a.againstHim||0)+dt)<1.2)continue;
+        a.againstHim=-6;
+        const spot=apart(a,{x:a.item.x,y:a.item.y});
+        if(dist2(spot,standing)>dist2(a.item,standing)){a.life=null;setRoute(a,spot,'walk');a.nextAction='wander';}
+      }
+      return;
+    }
+    if(stoodFor<.3)return;
+    standing={x:stoodX,y:stoodY};
+    for(const a of agents){
+      if(!a.goal||a.state==='chase'||a.play||a.dodge||a.visit||a.reserved||a.guideRoute||a.guideTarget||a.pathIndex>=a.path.length)continue;
+      if(!a.path.some((p,i)=>i>=a.pathIndex&&Math.hypot(p.x-stoodX,p.y-stoodY)<36))continue;
+      const path=a.goal.entry?bowlPath(a,a.goal):findPath(a.item,a.goal);
+      if(path.length){a.path=path;a.pathIndex=0;}
+    }
   }
   function firstStep(){
     const i=wayN>2?2:wayN-1,dx=way[i*3]-way[0],dy=way[i*3+1]-way[1],l=Math.hypot(dx,dy)||1;
@@ -526,10 +561,16 @@ export function makeDogBrain(model, items, options={}) {
         if(!walking)return false;
         for(let k=18;k<=40;k+=22){
           const p=ahead(a,k,soon),s=onWay(p.x,p.y,p.h);
-          if(s>=0&&s<150){a.speed=0;a.stride=0;standFor(a,pose);return true;}
+          if(s>=0&&s<150){
+            // One wait per crossing: after four seconds she goes on.
+            a.ownerWaitSince??=a.clock;
+            if(a.clock-a.ownerWaitSince>=4)return false;
+            a.speed=0;a.stride=0;standFor(a,pose);return true;
+          }
         }
-        return false;
+        a.ownerWaitSince=null;return false;
       }
+      a.ownerWaitSince=null;
       if(!walking&&!closingOn(a.item.x,a.item.y,a.item.angle||0))return false;
       if(a.clock<a.spotAt)return false;
       const spot=asideSpot(a);
@@ -562,7 +603,7 @@ export function makeDogBrain(model, items, options={}) {
     if(wayN&&onWay(a.item.x,a.item.y,a.item.angle||0,AHEAD+25)>=0){standFor(a,pose);return true;}
     a.dodge=null;
     if(d.walking&&a.goal){
-      const path=a.goal.entry?bowlPath(a,a.goal):findPath(a.item,a.goal);
+      const path=a.goal.entry?bowlPath(a,a.goal):findPath(a.item,a.goal,undefined,d.state==='chase');
       if(path.length){a.path=path;a.pathIndex=0;}
     }else{a.path=[];a.pathIndex=0;a.until=Math.max(a.until,a.clock+2);}
     return false;
@@ -783,18 +824,20 @@ export function makeDogBrain(model, items, options={}) {
     const taken=agents.filter(b=>b!==agent&&b.item.visible!==false&&!b.visit)
       .map(b=>b.pathIndex<b.path.length&&b.goal||b.item);
     const clear=p=>taken.every(q=>Math.hypot(p.x-q.x,p.y-q.y)>=50);
-    if(clear(point))return point;
-    let best=null,score=45;
+    // Not at his feet either, where he is standing.
+    const his=!standing||agent.play||dist2(point,standing)>=58**2;
+    if(his&&clear(point))return point;
+    let best=null,score=his?45:83;
     for(const id of nav.cells){
       const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+Math.floor(id/nav.cols)*CELL},d=Math.hypot(p.x-point.x,p.y-point.y);
-      if(d<score&&clear(p)&&findPath(agent.item,p).length){best=p;score=d;}
+      if(d<score&&(his||dist2(p,standing)>=58**2)&&clear(p)&&findPath(agent.item,p).length){best=p;score=d;}
     }
     return best||point;
   }
   function setRoute(agent, point, state = 'walk', face = null, planned) {
     if (!point) return false;
     if(state==='walk'&&!planned)point=apart(agent,point);
-    let path = planned??findPath(agent.item, point);
+    let path = planned??findPath(agent.item, point, undefined, state==='chase');
     if (!path.length && Math.hypot(point.x - agent.item.x, point.y - agent.item.y) > CELL) return false;
     // A goal in the same grid cell still needs a one-cell waypoint so its
     // timed rest/eat state can complete instead of leaving a stationary walk.
@@ -1641,6 +1684,7 @@ export function makeDogBrain(model, items, options={}) {
       return;
     }
     life?.tick?.(room,blocked||socialActive,routine?.phase);
+    standHere(!exercise&&!room?.ownerActivity&&!room?.ownerPath?.length?room?.owner:null,dt);
     const walker=!exercise&&room?.owner;
     if(walker){traceWay(walker,room.ownerPath,dt);if(wayN>1)firstStep();ownerPace(walker,dt);}else{wayN=0;stride=1;lastX=NaN;}
     for (let i = 0; i < agents.length; i++) {
