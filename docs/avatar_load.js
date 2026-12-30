@@ -95,9 +95,17 @@ export function seatBridge(T,bones,solve){
   const rest=joints.map(b=>({b,p:V(),q:Q()}));
   const from=V(),to=V(),start=Q(),finish=Q(),rotation=Q(),centre=V(),axis=V(),dir=V(),q=Q(),delta=Q();
   const out={elbow:{},wrist:{}};
-  let active=false,changed=false;
-  function remember(now,enter){
-    active=now&&(enter||active);
+  let active=false,changed=false,tail=0,stride=0;
+  function remember(now,enter,moving,seated){
+    // The footprints start moving before the rise ends. Carry the displayed
+    // joint positions until the gait has taken up the last of the offset.
+    // Keep checking through the short step back to the route (life.stance).
+    // This is a guard interval, not a delay: intact steps pass unchanged.
+    if(enter||moving)tail=seated?.35:1.4;
+    if(enter)stride=0;
+    active=now&&(enter||active&&(moving||tail>0||changed));
+    if(!active)tail=0;
+
     if(active){
       body.getWorldPosition(from);body.getWorldQuaternion(start);
       for(const l of legs){
@@ -115,11 +123,15 @@ export function seatBridge(T,bones,solve){
     b.quaternion.copy(b.parent.getWorldQuaternion(rotation)).invert().multiply(delta).multiply(q);
     b.updateWorldMatrix(false,false);
   }
-  function apply(dt){
+  function apply(dt,walking){
     if(!active||!(dt>0))return;
-    const max=89*dt;
+    tail-=dt;
+    // Give the first stride its full swing gradually, never drop the
+    // correction just because the walking flag changed.
+    stride=walking?Math.min(1,stride+dt/.35):0;
+    const max=(89+stride*170)*dt;
     body.getWorldPosition(to);body.getWorldQuaternion(finish);
-    if(from.distanceTo(to)>25)return; // an instant move to another room
+    if(from.distanceTo(to)>150)return; // an instant move to another room
     const unit=body.matrixWorld.getMaxScaleOnAxis();
     let distance=0;
     for(const l of legs){

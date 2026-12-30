@@ -2478,7 +2478,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     // Capture before restoring the standing sway. Leave lying down and
     // swinging the legs out of bed to the bed motion.
     bridge?.remember(root.visible&&visible!==false&&!snap&&playback===1&&
-      !inBed(life)&&!walking&&(seated?sitT<1:sitT>0),Boolean(seated)!==seatFlag);
+      !inBed(life),Boolean(seated)!==seatFlag,seated?sitT<1:sitT>0,seated);
     if(routeChestChanged){routeChestChanged.quaternion.copy(routeChestRest);routeChestChanged=null;}
     if(routeHeadChanged){routeHeadChanged.quaternion.copy(routeHeadRest);routeHeadChanged=null;}
     // Before the pose restores: some of them put the whole body back where they found it.
@@ -3056,6 +3056,9 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     if(playPose?.arms){playPose.arms.onFeet=!seated;playPose.arms.carryBlend=1-sitE;}
     const risingChair=!seated && Math.abs(seatMemo)>0.001 && !life && !sat?.on && !play;
     const chairSupport = playNow===seatPlay && (risingChair || (!life && !sat?.on && !play && (Math.abs(seatMemo)>0.001 || !!seatArms || legacySeat || Math.abs(seatMemo)<0.001)));
+    // The dog is already a world-space target. Solve the lap before
+    // bringing the hands to her, so the correction cannot pull them away.
+    if(play?.carrying)bridge?.apply(smoothDt,walking);
     playPose?.apply(playNow,chairSupport?(risingChair?'rising':'chair'):'activity',!life&&!sat?.on&&!play&&playNow===seatPlay);
     // Use the same support blend as the torso. The last 0.3 seconds
     // used to uncurl the fingers fully, then snap to the idle grip one
@@ -3189,7 +3192,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       }
       root.updateMatrixWorld(true);
     }else for(const side of sides){stairFeet[side].live=false;stairFeet[side].hold=null;}
-    bridge?.apply(smoothDt);
+    if(!play?.carrying)bridge?.apply(smoothDt,walking);
     if(life && playPose?.arms)lifePose ??= lifeRig(THREE,root,playPose.arms,normalized);
     lifePose?.(life,x,z,yaw,sat,cx,cy);
     blendHands?.(playPose?.arms,life,play,leashHeld);
