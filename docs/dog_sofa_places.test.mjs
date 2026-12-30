@@ -117,3 +117,60 @@ test('after a change of pose no paw trails for long and no leg is twisted to hol
     }
   }
 });
+
+test('a dog gets down from the armchair onto free floor, never onto the other one',()=>{
+  for(const seed of [4,7])seeded(seed,()=>{
+    const m=model(),furniture=m.furniture.filter(f=>!['sofa','daybed','foldchair'].includes(f.category));
+    const b=makeDogBrain(m,furniture,{seed});
+    b.setLivingRoom({hour:14,life:true,dogLife:true,dogPair:true,needs:b.needs,tv:false});
+    let down=0;
+    for(let i=0;i<150*60;i++){
+      const ps=b.update(1/60);
+      for(const [k,p] of ps.entries()){
+        const q=ps[1-k];
+        if(p.sofa!=='downhill'||q.sofa||p.elevation>30)continue;
+        down++;
+        assert.ok(gap(p,q)>=35,`seed ${seed} t=${(i/60).toFixed(1)}: ${gap(p,q).toFixed(0)} cm from the other dog`);
+      }
+    }
+    assert.ok(down>0,'somebody got down with the other on the floor');
+  });
+});
+
+// Off the daybed and the armchair, called down or in her own time.
+test('no leg grows past 1.08 of its length in a leap',{skip},async()=>{
+  const m=model(),cx=600,cy=280;
+  for(const id of IDS)for(const fid of ['客廳-2','客廳-1'])for(const called of [false,true]){
+    const d=await dog(id),f=m.furniture.find(f=>f.id===fid),slot=sofaSeats(f,'v13').at(-1);
+    const from=f.category==='armchair'?{x:720,y:165}:slot.approach,v=beginVisit(slot,from,()=>.5,false,null);
+    const frame=p=>d.step(1/60,{...p,x:p.x-cx,y:p.y-cy,rigOrigin:{x:cx,y:cy}});
+    for(let i=0;i<60;i++)frame({x:from.x,y:from.y,state:'stand',speed:0,heading:v.landing});
+    let leapt=0;
+    for(let i=0;i<60*30;i++){
+      if(i===60*8){v.leaving=true;v.userExit=called;}
+      const p=visitPose(v,1/60,false,false,false);
+      if(!p)break;
+      frame(p);
+      if(!p.jump)continue;
+      leapt++;
+      d.legs.forEach(({hip},k)=>assert.ok(hip.scale.y<=1.085,
+        `${id} ${fid} ${called?'called':'by herself'} ${p.sofa} t=${(i/60).toFixed(2)}: leg ${k} is ${hip.scale.y.toFixed(2)} long`));
+    }
+    assert.ok(leapt>60,'up and down again');
+  }
+});
+
+// Called down at 22:00 with the other one asleep up there, then sent back up.
+test('at night each dog can be asked back onto the sofa beside the other',()=>{
+  for(const id of IDS)for(const at of [{x:820,y:300},{x:640,y:330}])for(const seed of [1,2])seeded(seed,()=>{
+    const m=model(),b=makeDogBrain(m,m.furniture,{seed}),dt=1/30;let job=null,took=null;
+    for(let i=0;i<40/dt;i++){
+      b.setLivingRoom({hour:22,tuckIn:true,life:true,dogLife:true,dogPair:true,needs:b.needs,tv:false,awake:false,ownerActivity:null,owner:null});
+      if(i===60)b.playMove(id,at,110);
+      if(i===Math.round(13/dt)){b.playEnd();job=b.requestSofa(id);}
+      b.update(dt);
+      if(job&&took===null&&job.state!=='running')took=job.state==='done'?i*dt-13:Infinity;
+    }
+    assert.ok(took!==null&&took<=15,`${id} seed ${seed} from ${at.x}: ${job?.state} ${took}`);
+  });
+});
