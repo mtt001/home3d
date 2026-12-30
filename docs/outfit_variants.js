@@ -364,7 +364,12 @@ export function makeWardrobe(root){
         if(first)shirtBlend=null;
       }
       if(!shirtBlend)return;
-      const now=stamp??(shirtBlend.lifeClock?(root.userData.juiceClock??0)*1000:performance.now());
+      if(shirtBlend.lifeClock&&root.userData.juiceClock==null){
+        shirtBlend.start=performance.now()-shirtBlend.elapsed;
+        shirtBlend.lifeClock=false;
+      }
+      const now=stamp??(shirtBlend.lifeClock?root.userData.juiceClock*1000:performance.now());
+      shirtBlend.elapsed=Math.max(0,now-shirtBlend.start);
       const {s,from,to,start}=shirtBlend,p=mesh.geometry.attributes.position;
       const t=Math.max(0,Math.min(1,(now-start)/400)),k=t*t*(3-2*t);
       const a=p.array,offset=3*s.from;
@@ -390,7 +395,7 @@ export function makeWardrobe(root){
       if(gathered)gather();
       if(shirt){
         const a=mesh.geometry.attributes.position.array;
-        shirtBlend={s:shirt,from,to:a.slice(3*shirt.from,3*(shirt.from+shirt.count)),start:now,lifeClock,range:{start:3*shirt.from,count:3*shirt.count}};
+        shirtBlend={s:shirt,from,to:a.slice(3*shirt.from,3*(shirt.from+shirt.count)),start:now,lifeClock,elapsed:0,range:{start:3*shirt.from,count:3*shirt.count}};
       }
       worn=Object.hasOwn(LOOKS,kind)?kind:'day';
       return true;

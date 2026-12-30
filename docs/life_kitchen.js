@@ -65,6 +65,11 @@ export function kitchen(T, id, { base, left, right, box, cup, mesh, root, head }
     const fadeDoor=w=>{for(const m of fadeMaterials)m.opacity=w;};
     if(milkSip&&head&&root){
       const update=makeMilk(T,{base,left,right,mesh,cup},root,head,pull);
+      base.traverse(o=>{
+        if(o.material&&!fadeMaterials.includes(o.material)){
+          o.material=o.material.clone();o.material.transparent=true;fadeMaterials.push(o.material);
+        }
+      });
       const cold = stocked && coldShelf(T, cabinet, back, shelves);
       cabinet.traverse(o=>{
         if(o.material&&!fadeMaterials.includes(o.material)){

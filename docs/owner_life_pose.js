@@ -36,7 +36,7 @@ import {expressive} from './motion_dynamics.js';
 // Raise the arms on an arc around the shoulders, so they stay long from wide to overhead.
 // A straight line between those two wrist points folded the elbows into a goalpost.
 export function stretchHands(t){
-  const up=(8+68*(.5-.5*Math.cos(t*.9)))*Math.PI/180,reach=54;
+  const up=(8+68*(.5-.5*Math.cos(t*.45)))*Math.PI/180,reach=54;
   return [-1,1].map(s=>[s*(19+reach*Math.cos(up)),6,142+reach*Math.sin(up)]);
 }
 export function hands(id,t){
@@ -166,31 +166,44 @@ function build(T,id,extra,root,head,menu,fromBrew=false){
 export function lifeRig(T,root,arms,model){
   const washAxis=new T.Vector3(),washPalm=new T.Quaternion(),washTurn=new T.Quaternion();
   // During a release the body can begin turning or walking before the hands
-  // reach rest. Keep the last world-space contacts while they come down.
+  // reach rest. Keep the last body-space contacts while they come down.
   const releaseHands=[0,1].map(()=>({wrist:new T.Vector3(),elbow:new T.Vector3(),
     pole:new T.Vector3(),goal:new T.Vector3(),hand:new T.Quaternion()}));
   for(const h of releaseHands)h.options={hand:h.hand,bend:h.pole,bendWeight:1,shoulderFollow:false};
-  let releaseId=null,releaseWeight=null,releaseDt=1/60,releasing=false;
+  let releaseId=null,releaseWeight=null,releaseDt=1/60,releasing=false,releaseAge=0;
+  const lastRoot=new T.Vector3(),rootAt=new T.Vector3();
+  let rootSeen=false;
   const unEase=w=>.5-Math.sin(Math.asin(Math.max(-1,Math.min(1,1-2*w)))/3);
   function releaseHand(i,limit){
     const side=i?'R':'L',s=arms.sides[side],h=releaseHands[i];
     if(!s?.palm||!s.fore||!s.arm)return false;
-    s.palm.getWorldPosition(h.goal);
-    const speed=releaseId==='wash'?110:170;
+    root.worldToLocal(s.palm.getWorldPosition(h.goal));
+    const speed=170;
     const distance=h.goal.distanceTo(h.wrist);
-    const elbow=s.fore.getWorldPosition(washAxis).distanceTo(h.elbow);
+    const elbow=root.worldToLocal(s.fore.getWorldPosition(washAxis)).distanceTo(h.elbow);
     if(limit&&(distance>speed*releaseDt||elbow>speed*releaseDt)){
-      if(distance>speed*releaseDt)h.goal.sub(h.wrist).setLength(speed*releaseDt).add(h.wrist);
-      h.pole.copy(h.elbow).sub(s.arm.getWorldPosition(washAxis));
+      if(distance>speed*releaseDt){
+        const blend=releasing?Math.max(0,Math.min(1,(releaseAge-.35)/.15)):0;
+        h.goal.sub(h.wrist).multiplyScalar(speed*releaseDt/distance+(1-speed*releaseDt/distance)*blend*blend*(3-2*blend)).add(h.wrist);
+      }
+      root.localToWorld(h.goal);
+      const sideSign=Math.sign(root.worldToLocal(s.arm.getWorldPosition(washAxis)).x)||1;
+      h.pole.copy(h.elbow);
+      h.pole.x=sideSign*Math.max(17,sideSign*h.pole.x);
+      root.localToWorld(h.pole).sub(s.arm.getWorldPosition(washAxis));
       s.palm.getWorldQuaternion(h.hand);
       arms.reachTo(h.goal,side,h.options);
     }
-    s.palm.getWorldPosition(h.wrist);s.fore.getWorldPosition(h.elbow);
+    root.worldToLocal(s.palm.getWorldPosition(h.wrist));root.worldToLocal(s.fore.getWorldPosition(h.elbow));
     return limit&&(distance>speed*releaseDt||elbow>speed*releaseDt);
   }
   function finishRelease(){
     if(!releaseId)return;
-    const l=releaseHand(0,releasing),r=releaseHand(1,releasing);
+    if(releasing)releaseAge+=releaseDt;
+    if(releaseId==='stretch'&&releasing){releaseId=null;releasing=false;return;}
+    const limit=releasing&&releaseAge<=.5;
+    const l=releaseHand(0,limit),r=releaseHand(1,limit);
+    if(releaseAge>.5){releaseId=null;releasing=false;return;}
     if(releasing&&!l&&!r&&releaseWeight==null){releaseId=null;releasing=false;}
   }
   const greet=morningGreeting(T,root,model,arms);
@@ -276,6 +289,11 @@ export function lifeRig(T,root,arms,model){
     s.palm.getWorldQuaternion(last.q);last.t=t;
   }
   function animate(pose,x,z,yaw,seated,cx,cy){
+    root.getWorldPosition(rootAt);
+    if(rootSeen&&rootAt.distanceTo(lastRoot)>90){
+      releaseId=releaseWeight=null;releasing=false;releaseAge=0;
+    }
+    lastRoot.copy(rootAt);rootSeen=true;
     root.userData.juiceClock=pose?.id==='juice'?pose.t+(pose.stow??0):null;
     sleeveFrame++;brewTwist=pose?.id==='brew';
     if(brewTwist&&!sleeveHooked)easeBrewSleeve();
@@ -313,13 +331,14 @@ export function lifeRig(T,root,arms,model){
       if(releasing)finishRelease();else releaseId=null;
       return;
     }
-    const limited=pose.id==='wash'||pose.id==='stretch'||pose.id==='sleep'||pose.id==='vacuum';
+    const limited=pose.id==='sleep'||pose.id==='vacuum';
     if(limited){
       if(releaseId===pose.id&&releaseWeight!=null&&pose.weight<releaseWeight){
         const rate=pose.id==='sleep'?1:1.6;
         releaseDt=Math.max(.001,(unEase(releaseWeight)-unEase(pose.weight))/rate);
         releasing=true;
       }else if(releaseId!==pose.id||pose.weight>=releaseWeight)releasing=false;
+      if(!releasing)releaseAge=0;
       releaseId=pose.id;releaseWeight=pose.weight;
     }else{releaseId=releaseWeight=null;releasing=false;}
     // 'water' is the balcony scene's old name: one watering can, held by its handle.
