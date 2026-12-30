@@ -6,7 +6,7 @@ import {makeDogRig,DOG_SCULPT} from './dog_rig.js';
 
 const path=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
 const skip=!path&&'Set THREE_MODULE or HOME3D_THREE_MODULE';
-for(const [id,limit] of [['狗-1',1.5]])
+for(const [id,limit] of [['狗-1',1.5],['狗-2',1.8]])
   test(id+' keeps the scratching paw outside the flank',{skip},async()=>{
     const T=await import(pathToFileURL(path).href);
     const {GLTFLoader}=await import(pathToFileURL(path.replace('/build/three.module.js','/examples/jsm/loaders/GLTFLoader.js')).href);

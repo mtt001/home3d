@@ -1489,7 +1489,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       for(const {hip,front} of legs)if(front)hip.rotation.x+=scratch*.1;
       const paw=legs[3].hip;
       // The working hip rolls out from under the rump so the leg passes outside the flank.
-      paw.position.x+=scratch*length*.08;paw.position.y+=scratch*h*.05;paw.position.z+=scratch*w*(isSara?.3:.56);
+      paw.position.x+=scratch*length*.08;paw.position.y+=scratch*h*.05;paw.position.z+=scratch*w*(isSara?.78:.56);
       paw.children[0].rotation.z*=1-scratch;
       const hockScale=paw.children[0].scale;
       hockScale.x+=(1-hockScale.x)*scratch;
