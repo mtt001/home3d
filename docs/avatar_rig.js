@@ -2228,7 +2228,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   let atTable = false, turnedSeatT = 9;
   const offerTarget = new THREE.Vector3(), offerHead = new THREE.Vector3();
   const headLevelQ=new THREE.Quaternion();
-  const seatShift = new THREE.Vector3(), seatTmp = new THREE.Vector3(), armRest = { half: 0, top: 0 };
+  const seatTmp = new THREE.Vector3(), armRest = { half: 0, top: 0 };
   const slide = { x: 0, z: 0 }, seatTopPoint = { y: 0 };
   let supportHand;
   const seatLife=id=>id==='read'||id==='pad'||id==='takein';
@@ -2480,15 +2480,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   function update({ posed, life, approach, x, z, yaw, stairAt, stairBackwards, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, watch = null, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
     // Capture before restoring the standing sway. Leave lying down and
     // swinging the legs out of bed to the bed motion.
-    armSpace?.restore();
-    // When rolling into the wake-up pose, spend more of the fade on the
-    // middle of the turn. Ease in and out without changing its duration.
-    if(life?.id==='wake'&&life.t<.625&&life.weight>0&&life.weight<1){
-      const t=1.6*life.t;
-      const u=.81*t+.036*(1-(1-t)**6)+.154*t**7;
-      // Interrupted fades and externally posed samples own their clock.
-      if(Math.abs(life.weight-t*t*(3-2*t))<1e-5)life={...life,t:u/1.6,weight:u*u*(3-2*u)};
-    }
+    if(armSpace)life=armSpace.restore(life);
     bridge?.remember(root.visible&&visible!==false&&!snap&&playback===1&&
       !inBed(life),Boolean(seated)!==seatFlag,seated?sitT<1:sitT>0,!seated&&(walking||(!(footing?.k>0)&&hadFooting)));
     hadFooting=footing?.k>0;
@@ -3049,23 +3041,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         const reach = seatPlay.reaches[i];
         supportHand(gait,root,reach,i,k,seatMemo,armsT,armRest,seatTmp,expressive,fitClothing,
           legacySeat && (seated || !!life || !!sat?.on),!life&&!sat?.on&&!play);
-        // Keep the wrist beyond the untucked hem while the pad rests on the thigh.
-        if(fitClothing&&reach.neutral&&!reach.legacySeat){
-          gait.thighTop(i,seatTmp,0,1);
-          gait.thighTop(i,seatShift,0,.83);
-          const support=k*k*(1-armsT);
-
-          // A high seat pitches the thighs down. Both wrists move forward
-          // together but the two tilted palms have different contact pads.
-          const high=clampNumber((seatMemo-7)/3.5,0,1);
-          const tall=clampNumber((seatMemo-10.5)/3,0,1);
-          const slide=.85-.55*high-.30*tall;
-          reach.target.addScaledVector(seatTmp.sub(seatShift),slide*support);
-          const slope=-.5*high-.41*tall;
-          const bib=1.33-.37*i+2.74*clampNumber(1-seatMemo/7,0,1)
-            -high*.35+tall*.86;
-          reach.target.y+=support*((wardrobe.worn==='apron'?bib:0)-.91-slope);
-        }
+        if(fitClothing)armSpace?.lap(gait,reach,i,k,seatMemo,armsT,wardrobe.worn);
       }
       playNow = seatPlay;
     }

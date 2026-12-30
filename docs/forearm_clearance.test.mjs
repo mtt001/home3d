@@ -9,7 +9,7 @@ import {extra} from '../tools/rhsite_activities.mjs';
 const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
 // Run through the movement, including the frames either side of contact.
 // Set ARM_SWEEP=1 for all the scheduled station windows at 60 Hz.
-const windows={coffee:7.6,fridge:9,water:9,sleep:5,drink:13,phone:10,eat:2,wake:3,music:2,tidy:2};
+const windows={coffee:7.6,fridge:9,water:9,sleep:5,drink:14.3,phone:10,eat:2,wake:3,music:2,tidy:2};
 for(const figure of ['real','B'])test(figure+' forearms clear the shirt without elbow jumps',{skip},async()=>{
   if(process.env.ARM_SWEEP)await Promise.all([prepareJuice(),loadDogMeal()]);
   const real=figure==='real',fps=60;
@@ -26,6 +26,32 @@ for(const figure of ['real','B'])test(figure+' forearms clear the shirt without 
     a.hide();a.setGear({cap:false,pack:false,shoes:true});a.setOutfit('day');
     for(let i=0;i<fps*2;i++)update(pre,(i+1)/fps,1/fps);
   };
+  // Use the sculpted hand that is drawn, not the old hidden fingers.
+  const hand=root.getObjectByName('owner-hands'),pads=[[],[],[],[],[]];
+  const {skinIndex:si,skinWeight:sw}=hand.geometry.attributes;
+  for(let i=0;i<si.count;i++){
+    let b=0;
+    for(let j=1;j<4;j++)if(sw.getComponent(i,j)>sw.getComponent(i,b))b=j;
+    const name=hand.skeleton.bones[si.getComponent(i,b)].name;
+    const digit=/fseg-r-([0-3])/.exec(name);
+    if(digit)pads[+digit[1]].push(i);
+    if(/thumb-r-/.test(name))pads[4].push(i);
+  }
+  const local=new T.Matrix4(),tip=V();
+  function holdGlass(t){
+    const glass=root.getObjectByName('daily-glass');
+    local.copy(glass.matrixWorld).invert().multiply(hand.matrixWorld);
+    for(const [n,vertices] of pads.entries()){
+      let gap=Infinity;
+      for(const i of vertices){
+        hand.getVertexPosition(i,tip).applyMatrix4(local);
+        const {x,y,z}=tip;
+        gap=Math.min(gap,Math.max(Math.hypot(x,z)-4.2-.04*y,Math.abs(y)-5));
+      }
+      // Include the sagitta of the 24-sided glass in the upper bound.
+      assert.ok(gap>=-.55&&gap+.038<=(n===4?1.5:.8),'glass pad '+n+' at '+t+': '+gap);
+    }
+  }
   const fore=root.getObjectByName('real-forearms');
   const inv=new T.Matrix4(),toFore=new T.Matrix4(),forePos=fore?.geometry.attributes.position;
   // Cut a horizontal polygon through the 24 torso meridians at each skinned
@@ -94,6 +120,7 @@ for(const figure of ['real','B'])test(figure+' forearms clear the shirt without 
           bend=Math.max(bend,axis.angleTo(palm.getWorldPosition(V()).sub(elbows[k]))*180/Math.PI);
         }
       }
+      if(id==='drink'&&t>=1.4&&t<=14.2)holdGlass(t);
       const z=intrusion();
       if(z>depth){depth=z;peak=t}
     }

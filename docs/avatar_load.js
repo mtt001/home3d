@@ -202,6 +202,12 @@ export function armRoom(T,bones,root){
   const trial=V(),world=V(),grip=Q(),turn=Q(),parent=Q(),q=Q(),finger=V(),side=V(),back=V();
   // Small contact folds on the shirt cage, in bind space. Restore the
   // original coordinates even when the next action changes his outfit.
+  // Palm orientations in the glass frame at the counter, halfway up
+  // and at the lips. The fingers keep their original local grip.
+  const glassGrip=new T.Quaternion(.532558,-.690978,.279306,-.401148).normalize();
+  const midGrip=Q().set(.705381,-.49755,.279835,-.420207).normalize();
+  const worldGrip=Q(),lowGrip=Q().set(.773626,-.348336,.407021,-.338377).normalize();
+  let glass;
   const pole=V(),desired=V(),from=V(),to=V();
   const clamp=x=>Math.max(0,Math.min(1,x));
   const top=root.getObjectByName('outfit-baked');
@@ -219,12 +225,21 @@ export function armRoom(T,bones,root){
       p.needsUpdate=true;pressed=false;
     }
   }
-  function restore(){
+  function restore(life){
     releaseCloth();
     for(const l of limbs)if(l.changed){
       l.arm.quaternion.copy(l.upper);l.fore.quaternion.copy(l.lower);l.palm.quaternion.copy(l.hand);
       l.changed=false;
     }
+    // When rolling into the wake-up pose, spend more of the fade on the
+    // middle of the turn. Ease in and out without changing its duration.
+    if(life?.id==='wake'&&life.t<.625&&life.weight>0&&life.weight<1){
+      const t=1.6*life.t;
+      const u=.81*t+.036*(1-(1-t)**6)+.154*t**7;
+      // Interrupted fades and externally posed samples own their clock.
+      if(Math.abs(life.weight-t*t*(3-2*t))<1e-5)life={...life,t:u/1.6,weight:u*u*(3-2*u)};
+    }
+    return life;
   }
   function apply(life,dt){
     const id=life?.id;
@@ -282,6 +297,18 @@ export function armRoom(T,bones,root){
       fore.getWorldPosition(elbow).applyMatrix4(inv).multiplyScalar(scale);
       palm.getWorldPosition(wrist).applyMatrix4(inv).multiplyScalar(scale);
       palm.getWorldQuaternion(grip);
+      let glassHold=0;
+      if(id==='drink'&&sign<0){
+        glass??=root.getObjectByName('daily-glass');
+        glassHold=glass?.userData.held??0;
+        if(glassHold){
+          const h=glass.userData.raise;
+          if(h<.5)worldGrip.copy(lowGrip).slerp(midGrip,2*h);
+          else worldGrip.copy(midGrip).slerp(glassGrip,2*h-1);
+          worldGrip.premultiply(turn.setFromAxisAngle(trial.set(0,1,0),glass.userData.turn));
+          grip.slerp(glass.getWorldQuaternion(q).multiply(worldGrip),glassHold);
+        }
+      }
       finger.set(0,1,0).applyQuaternion(grip).transformDirection(inv);
       side.set(1,0,0).applyQuaternion(grip).transformDirection(inv);
       back.crossVectors(side,finger);
@@ -300,7 +327,7 @@ export function armRoom(T,bones,root){
       const release=Math.max(0,Math.min(1,Math.max((.8-t)*2,(t-12)*2),(13.1-t)*4));
       // Ratios of sideways and normal components to the forearm's
       // longitudinal component are tangents of the two wrist angles.
-      const lateral=milk?(sign>0?.51:.52-.04*release):id==='drink'?.52:pour?1.48:wash?1.09:id==='coffee'?1.04:0;
+      const lateral=milk?(sign>0?.51:.52-.04*release):id==='drink'?.49:pour?1.48:wash?1.09:id==='coffee'?1.04:0;
       const flex=wash?1.21:pour?4.7:2.65;
       let best=Infinity,angle=0;
       function consider(a){
@@ -396,7 +423,7 @@ export function armRoom(T,bones,root){
       l.lastWorld.copy(l.last).multiplyScalar(1/scale).applyMatrix4(trunk.matrixWorld);
       if(!active)l.entered=blend<1;
       l.live=id;
-      if(!angle&&!rounded)continue;
+      if(!angle&&!rounded&&!glassHold)continue;
       l.upper.copy(arm.quaternion);l.lower.copy(fore.quaternion);l.hand.copy(palm.quaternion);l.changed=true;
       arm.parent.getWorldQuaternion(parent);
       if(rounded){
@@ -421,5 +448,25 @@ export function armRoom(T,bones,root){
       arm.updateMatrixWorld(true);
     }
   }
-  return {apply,restore,releaseCloth};
+  const seatTmp=V(),seatShift=V();
+  function lap(gait,reach,i,k,seatMemo,armsT,look){
+    // Keep the wrist beyond the untucked hem while the pad rests on the thigh.
+    if(reach.neutral&&!reach.legacySeat){
+      gait.thighTop(i,seatTmp,0,1);
+      gait.thighTop(i,seatShift,0,.83);
+      const support=k*k*(1-armsT);
+
+      // A high seat pitches the thighs down. Both wrists move forward
+      // together but the two tilted palms have different contact pads.
+      const high=clamp((seatMemo-7)/3.5);
+      const tall=clamp((seatMemo-10.5)/3);
+      const slide=.85-.55*high-.30*tall;
+      reach.target.addScaledVector(seatTmp.sub(seatShift),slide*support);
+      const slope=-.5*high-.41*tall;
+      const bib=1.33-.37*i+2.74*clamp(1-seatMemo/7)
+        -high*.35+tall*.86;
+      reach.target.y+=support*((look==='apron'?bib:0)-.91-slope);
+    }
+  }
+  return {apply,restore,releaseCloth,lap};
 }
