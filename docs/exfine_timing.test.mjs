@@ -29,6 +29,20 @@ test('all stretch and knee-tap stops finish within 2.6 seconds',()=>{
   }
  }
 });
+test('measure slow flow entry times',{skip:!process.env.EXFINE_ENTRIES_OUT},()=>{
+ for(const from of E.TAICHI)for(const fraction of [.25,.5,.75])
+  for(const to of ['tcCloud','tcClose','tcCrane','tcBrush']){
+   const ex=E.createExercise({routine:E.FITNESS,coached:true});
+   ex.start();ex.goTo('taichi-set');ex.goTo(from.id);
+   let s;for(let i=0;i<2400;i++){
+    s=ex.update(1/60);
+    if(!s.preparing&&s.move===from.id&&s.seconds>=from.seconds*fraction-1e-8)break;
+   }
+   assert.ok(ex.goTo(to));
+   let frames=0;do{s=ex.update(1/60);frames++;}while((s.preparing||s.seconds<=0)&&frames<600);
+   appendFileSync(process.env.EXFINE_ENTRIES_OUT,JSON.stringify({from:from.id,fraction,to,seconds:frames/60-s.seconds})+'\n');
+  }
+});
 test('stop and change timings',{skip:skip||!process.env.EXFINE_TIMES_OUT},async()=>{
  const {avatar,THREE:T,bone}=await load();
  const fps=Number(process.env.EXFINE_FPS||60),dt=1/fps;
@@ -46,20 +60,23 @@ test('stop and change timings',{skip:skip||!process.env.EXFINE_TIMES_OUT},async(
    const show=s=>{avatar.update({x:0,z:0,yaw:0,visible:true,dt,exercise:s?.active?s:null});avatar.root.updateMatrixWorld(true);palms.forEach((b,i)=>b.getWorldPosition(p[i]));};
    avatar.update({x:0,z:0,yaw:0,visible:true,dt:0,snap:()=>{},time:0});
    for(let i=0;i<fps;i++)show(null);
-   let commanded=false,frames=0,peak=0;
+   let commanded=false,frames=0,peak=0,arrival=0;
    for(let i=0;i<(Number.isFinite(cycle)?cycle*fps:0)+30*fps;i++){
     const s=ex.update(dt);show(s);
     if(commanded){
      frames++;for(let j=0;j<2;j++)peak=Math.max(peak,fps*p[j].distanceTo(old[j]));
-     if(change?!s.preparing&&s.move===moves[(index+1)%moves.length].id&&s.seconds>.1:!s.active)break;
+     if(change?!s.preparing&&s.move===moves[(index+1)%moves.length].id&&s.seconds>.1:!s.active){
+       if(change)arrival=s.seconds;
+       break;
+     }
     }else if(!s.preparing&&s.move===move.id&&s.seconds>=cycle*fraction-1e-8){
-     if(change)ex.goTo(moves[(index+1)%moves.length].id);else ex.stop();
+     if(change)assert.ok(ex.goTo(moves[(index+1)%moves.length].id),'next move not selected');else ex.stop();
      commanded=true;
     }
     p.forEach((v,j)=>old[j].copy(v));
    }
    if(!commanded)throw Error(set+' '+move.id);
-   appendFileSync(process.env.EXFINE_TIMES_OUT,JSON.stringify({set,move:move.id,fraction,change,seconds:frames/fps,wrist:peak})+'\n');
+   appendFileSync(process.env.EXFINE_TIMES_OUT,JSON.stringify({set,move:move.id,fraction,change,seconds:frames/fps-arrival,wrist:peak})+'\n');
   }
  }
 });
