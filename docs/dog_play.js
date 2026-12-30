@@ -180,7 +180,15 @@ export function createDogPlay(){
     if(pack.length===2&&dist(pack[0],seats[1])+dist(pack[1],seats[0])<dist(pack[0],seats[0])+dist(pack[1],seats[1]))seats.reverse();
     if(mode==='fetch')fetchSpots=seats;
     back=seats[0];
-    finishBall=mode==='fetch'?(brain.playPoint(mix(back,owner,.80))||owner):null;
+    // A game that a dog began turns into fetch later, so she needs the spot too. Never under his feet.
+    finishBall=null;
+    if(mode==='fetch'||mode==='invite'){
+      for(const k of [.80,.72,.63]){
+        const p=brain.playPoint(mix(back,owner,k));
+        if(p&&dist(p,owner)>=12){finishBall=p;break;}
+      }
+      finishBall??=mix(back,owner,.63);
+    }
     if(mode==='invite'){
       // Fetch the resting ball first. The owner only throws after receiving it.
       pack=[pack[0]];

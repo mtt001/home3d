@@ -16,7 +16,7 @@ test('fetch finishes seated with the ball at his feet in tight places',()=>{
     assert.equal(game.phase,'pet');
     brain.update(1/fps);
     assert.equal(brain.poses.find(p=>p.id===id).state,'sit');
-    const ball=game.ball();assert.ok(ball&&Math.hypot(ball.x-owner.x,ball.y-owner.y)<15);
+    const ball=game.ball();assert.ok(ball&&Math.hypot(ball.x-owner.x,ball.y-owner.y)<26);   // beside his shoe, not under it
     assert.equal(ball.weight,0);
   }
 });
