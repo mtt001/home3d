@@ -95,6 +95,8 @@ export function createPlayPose(T,root,parts,legs=null){
     // Follow the flight along the facing direction, then the running dog.
     palm.getWorldPosition(headGoal);
     headGoal.y+=BALL_ABOVE;
+    if(phase==='tease')headGoal.y-=12*ramp(play.age/.35);
+    if(phase==='ready'&&play.target)headGoal.lerp(play.target,ramp(play.age/.45));
     if(phase==='throw'){
       const t=clamp01(play.age/.94);
       root.getWorldPosition(headFlight).addScaledVector(forward,20+120*(1-(1-t)**1.45));
@@ -115,7 +117,8 @@ export function createPlayPose(T,root,parts,legs=null){
     let yaw=oldYaw+Math.max(-rate*dt,Math.min(rate*dt,wrapHead(goalYaw-oldYaw)));
     yaw=chestYaw+Math.max(-65*Math.PI/180,Math.min(65*Math.PI/180,wrapHead(yaw-chestYaw)));
     const oldPitch=Math.asin(Math.max(-1,Math.min(1,headX.y)));
-    const goalPitch=Math.asin(Math.max(-.8,Math.min(.8,headZ.y)));
+    const down=phase==='tease'?25*Math.PI/180:30*Math.PI/180;
+    const goalPitch=Math.asin(Math.max(-Math.sin(down),Math.min(.8,headZ.y)));
     const pitch=oldPitch+Math.max(-rate*dt,Math.min(rate*dt,goalPitch-oldPitch));
     headZ.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
     headX.crossVectors(up,headZ).normalize();
@@ -239,12 +242,12 @@ export function createPlayPose(T,root,parts,legs=null){
       // Wind beside the hip, accelerate through release, then carry the arm
       // onward while the fingers open.
       if(phase==='ready'){
-        const wind=ramp(age/.83),t=clamp01((age-.83)/.47);
-        local.lerpVectors(ta.set(14,125,-25),tb.set(30,98,18),wind);
-        local.lerp(tb.set(23,123,-51),t*t*t);
+        const wind=ramp(age/.50),t=clamp01((age-.83)/.47);
+        local.lerpVectors(ta.set(14,125,-25),tb.set(23,82,20),wind);
+        local.lerp(tb.set(23,113,-51),t*t*t);
       }else{
         const t=clamp01(age/.12),follow=1-(1-t)**3;
-        local.set(23,123,-51).addScaledVector(tb.set(-7,25,-69),.12/.47*follow);
+        local.set(23,113,-51).addScaledVector(tb.set(-7,19,-69),.12/.47*follow);
       }
     }else if(phase==='ready'||phase==='throw'){
       const t=play.swing??(phase==='ready'?Math.max(0,(age-.83)/.47):1);
@@ -293,8 +296,8 @@ export function createPlayPose(T,root,parts,legs=null){
     if((phase==='ready'||phase==='throw')&&play.swing==null){
       // The other arm opens opposite the throwing arm.
       const back=phase==='ready'?ramp((age-.75)/.55):1-ramp((age-.12)/.43);
-      const balance=root.localToWorld(tc.set(-31,103,-29+57*back));
-      const free=request('L',balance,phase==='ready'?ramp(age/.35):ramp((.57-age)/.45));
+      const balance=root.localToWorld(tc.set(-2-3*back,72,-9+(phase==='throw'?17:7)*back));
+      const free=request('L',balance,phase==='ready'?ramp(age/.15):ramp((.57-age)/.45));
       ta.copy(forward).addScaledVector(up,-.5);
       handFrame(free.hand,ta,tc.copy(right).negate());
       free.oriented=true;free.contact=contacts.face;free.out=.3;free.grip=.12;
@@ -418,7 +421,7 @@ export function createPlayPose(T,root,parts,legs=null){
     if((play.phase==='ready'||play.phase==='throw')&&play.swing==null&&!play.reaches?.length&&legs?.stoop){
       const age=play.age,ready=play.phase==='ready';
       const shift=ready?ramp((age-.75)/.55):1-ramp((age-.12)/.43);
-      legs.stoop(1.5*shift,throwStep,5*shift,true);
+      legs.stoop(1.5*shift,throwStep,8*shift,true);
     }
     playPhasePet=play.phase==='pet'&&!play.normal;
     stroking=play.phase==='pet'&&!!play.normal;sink=!stroking||play.knelt===undefined?0:play.knelt?1.4:2.4;
@@ -689,9 +692,9 @@ export function createPlayPose(T,root,parts,legs=null){
       }else if(s.supportWrist){
         chairPole.set(0,-1,0).applyQuaternion(s.hand);
         opts.bend=chairPole;opts.bendWeight=s.supportWrist;
-      }else if(playingTease&&s.side==='R'){
+      }else if(ballPose&&s.side==='R'){
         // With a ball at his chest the elbow hangs beside the ribs.
-        tc.copy(up).negate().addScaledVector(right,.12).addScaledVector(forward,-.35);
+        tc.copy(up).negate().addScaledVector(right,.04);
         opts.bend=tc;opts.bendWeight=1;
       }else if(s.rest && giving){
         tc.copy(right).multiplyScalar(.15).addScaledVector(up,-.4).addScaledVector(forward,-1);
