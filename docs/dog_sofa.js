@@ -111,7 +111,7 @@ function leapPose(v,t,D){
     const from=s0+11,to=L-3;
     // Leaves with the speed of the push, comes down with the speed of the fall.
     q=curve(p,[[0,from],[.5,(from+to)*.5+1],[1,to]]);
-    elevation=5+(H+3-5)*p+4*(v.chair?21:17)*p*(1-p);
+    elevation=5+(H+3-5)*p+4*(v.chair?28:17)*p*(1-p);
   }else{
     const a=t-TAKE;
     q=a<ABSORB?L-3+3*smooth(a/.12):L+(D-L)*smooth((a-ABSORB)/SETTLE);
