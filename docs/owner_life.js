@@ -196,7 +196,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   }
   // What the day has him at underneath a row of the owner's: the last one he did not put in (熄燈 always counts,
   // also at the very same time: 22:00 is the hour the list offers in the evening).
-  const under=row=>edited(storyDay,time()).findLast(r=>r[0]<row[0]&&!r.asked||r[1]==='sleep'&&r[0]<=row[0])??storyDay.at(-1);
+  const seasonal=r=>globalThis.__season?.row(r,time(),current?.id)??r;
+  const under=row=>seasonal(edited(storyDay,time()).findLast(r=>r[0]<row[0]&&!r.asked||r[1]==='sleep'&&r[0]<=row[0])??storyDay.at(-1));
   // Done once and over: the day's one-off jobs, a job the owner timed, and anything with an end that he timed
   // into the night. Sitting over a book or a screen has none, so that stays until the next row.
   // One-off jobs end before the next row.
@@ -206,8 +207,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     // A row the owner put in takes precedence over the holiday timetable.
     const own=replay===null&&wander?.row;
     const raw=own||select(time());
-    const row=selectRow===storyAt?morning.select(raw,time()):raw;
+    let row=selectRow===storyAt?morning.select(raw,time()):raw;
     if(replay!==null||selectRow!==storyAt)return row;
+    row=seasonal(row);
     // A chore already done today, or washing in the rain: he does not set out on it.
     const chore=once(row);
     if(chore){

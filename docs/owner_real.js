@@ -712,6 +712,102 @@ function underHem(T,m,legs,torso){
   };
 }
 
+// Fit the last few centimetres to the same palm section as the scanned
+// hand. The study and the outfit use different bind poses and units.
+function armEdges(T,m,arms){
+  const g=m.geometry,skin=arms.geometry;
+  const {position:p,normal:n}=skin.attributes;
+  const {position,normal,aRough}=g.attributes;
+  const V=()=>new T.Vector3(),v=V(),r=V(),target=V(),dir=V();
+  const parts=m.userData.parts.filter(a=>a.name.startsWith('outfit-continuous-sleeve-'));
+  const slot=(mesh,b)=>mesh.skeleton.bones.indexOf(b);
+  const rest=b=>arms.skeleton.boneInverses[b].clone().invert();
+  const exposed=skin.morphAttributes.position[6],light=skin.morphAttributes.normal[6];
+  for(const part of parts){
+    const j=part.name.endsWith('-l')?3:9,first=part.vertexStart;
+    const elbow=V().setFromMatrixPosition(rest(j)),wrist=V().setFromMatrixPosition(rest(j+1));
+    const axis=wrist.clone().sub(elbow).normalize(),length=wrist.distanceTo(elbow);
+    const intoStudy=rest(j+1).multiply(m.skeleton.boneInverses[slot(m,arms.skeleton.bones[j+1])]).multiply(m.bindMatrix);
+    const ring=[];
+    for(let k=0;k<18;k++){
+      const id=first+31*18+k;
+      const at=V().fromBufferAttribute(position,id).applyMatrix4(intoStudy).sub(wrist);
+      at.addScaledVector(axis,-at.dot(axis));
+      ring.push({at,ray:at.clone().normalize(),normal:V().fromBufferAttribute(normal,id).transformDirection(intoStudy)});
+    }
+    for(let i=0;i<p.count;i++){
+      v.fromBufferAttribute(p,i).sub(elbow);
+      const h=v.dot(axis),end=h-length;
+      r.copy(v).addScaledVector(axis,-h);
+      if(r.length()>10)continue;
+      dir.copy(r).normalize();
+      if(end> -5){
+        let a=0,b=1;
+        for(let k=1;k<18;k++)if(dir.dot(ring[k].ray)>dir.dot(ring[a].ray))a=k;
+        b=dir.dot(ring[(a+1)%18].ray)>dir.dot(ring[(a+17)%18].ray)?(a+1)%18:(a+17)%18;
+        const u=dir.angleTo(ring[a].ray)/ring[a].ray.angleTo(ring[b].ray);
+        const w=ease((end+5)/5);
+        target.lerpVectors(ring[a].at,ring[b].at,u);
+        v.lerp(target.multiplyScalar(.99).addScaledVector(axis,h-Math.max(0,end-.45)*.73),w).add(elbow);
+        p.setXYZ(i,v.x,v.y,v.z);
+        target.lerpVectors(ring[a].normal,ring[b].normal,u);
+        v.fromBufferAttribute(n,i).lerp(target,w).normalize();
+        n.setXYZ(i,v.x,v.y,v.z);
+      }else if(h<9){
+        // The elbow and sleeve overlap. Use a round section with a
+        // shared radial normal through the overlap, fading to the scan.
+        const w=ease((h+1)/3)*ease((9-h)/4);
+        target.fromBufferAttribute(exposed,i);
+        target.lerp(dir.clone().multiplyScalar(3.32+.12*h).sub(r),w);
+        exposed.setXYZ(i,target.x,target.y,target.z);
+        target.fromBufferAttribute(n,i);
+        dir.sub(target).multiplyScalar(w);
+        light.setXYZ(i,dir.x,dir.y,dir.z);
+      }
+    }
+  }
+  // Both rims turn with the forearm through the overlap. The sleeve
+  // helper still rounds the upper elbow, away from the seam.
+  const {skinIndex,skinWeight}=g.attributes;
+  const rims=parts.map(part=>{
+    const j=part.name.endsWith('-l')?3:9;
+    const start=4*(part.vertexStart+18*18),end=start+3*18*4;
+    return {start,end,joint:slot(m,arms.skeleton.bones[j]),indices:skinIndex.array.slice(start,end),weights:skinWeight.array.slice(start,end)};
+  });
+  const rough=parts.map(({vertexStart:i})=>aRough.array.slice(i+270,i+378));
+  return short=>{
+    parts.forEach(({vertexStart:start},k)=>{
+      const rim=rims[k];
+      if(short)for(let at=rim.start;at<rim.end;at+=4){
+        const blend=at-rim.start<72?.20:0;
+        skinIndex.setXYZW(at/4,rim.joint,rim.indices[at-rim.start],0,0);
+        skinWeight.setXYZW(at/4,1-blend,blend,0,0);
+      }else{
+        skinIndex.array.set(rim.indices,rim.start);
+        skinWeight.array.set(rim.weights,rim.start);
+      }
+      for(const attribute of [skinIndex,skinWeight]){
+        attribute.addUpdateRange(rim.start,rim.end-rim.start);attribute.needsUpdate=true;
+      }
+      const begin=start+270;
+      if(short)aRough.array.fill(.86,begin,begin+108);
+      else aRough.array.set(rough[k],begin);
+      aRough.addUpdateRange(begin,108);
+      if(short)for(let row=17;row<=20;row++){
+        const base=start+row*18,c=V();
+        for(let i=base;i<base+18;i++)c.add(v.fromBufferAttribute(position,i));
+        c.divideScalar(18);
+        for(let i=base;i<base+18;i++){
+          dir.fromBufferAttribute(position,i).sub(c).normalize();
+          normal.setXYZ(i,dir.x,dir.y,dir.z);
+        }
+      }
+    });
+    aRough.needsUpdate=true;
+    if(short)normal.needsUpdate=true;
+  };
+}
+
 export async function fitReal(T,root,far,bytes){
   const m=root.getObjectByName('outfit-baked'),hands=root.getObjectByName('owner-hands');
   if(!hands)throw Error('Hand fitting not ready');
@@ -722,6 +818,7 @@ export async function fitReal(T,root,far,bytes){
   arms.material.onBeforeCompile=hands.material.onBeforeCompile;
   arms.material.customProgramCacheKey=hands.material.customProgramCacheKey;
   const change=patterns(T,m,addBib(T,m,apron)),hem=shirt(T,m,normal);
+  const edges=armEdges(T,m,arms);
   const points=bones.map(()=>new T.Vector3()),u=new T.Vector3(),v=new T.Vector3();
   const bend=(a,b,c)=>u.subVectors(b,a).angleTo(v.subVectors(c,b));
   const palms=[bones[4].quaternion.clone(),bones[10].quaternion.clone()];
@@ -740,6 +837,7 @@ export async function fitReal(T,root,far,bytes){
       change(name);last=name;
       arms.visible=name==='day'||name==='home'||name==='sport'||name==='apron';
       skin[6]=name==='home'||name==='sport'?1:0;
+      edges(!!skin[6]);
       dye(name);
       m.userData.figure='real';
     }

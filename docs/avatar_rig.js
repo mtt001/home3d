@@ -522,7 +522,7 @@ export function createArmReach({ THREE, root, parts }) {
     let pending=false;
     if(active&&motionReady&&dt>0){
       const ease=1-Math.exp(-dt/.07),speed=(prop?147:release?70:walking?(passing?330:240):freeTransition?180:360*.8)*dt,
-        elbowSpeed=(release?70:walking?600:freeTransition?120:168)*dt,turnRate=prop?6.2:release?3:10;
+        elbowSpeed=(release?70:walking?600:freeTransition?120:168)*dt,turnRate=prop||(release?3:10);
       if(walking){
         mTravel.multiplyMatrices(root.matrixWorld,mBody);
         mTurn.setFromRotationMatrix(mTravel);
@@ -1084,7 +1084,7 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
           // The ankle rolls forward around a stationary toe at push-off.
           push = roll * (9 + 1.4 * stepGain);
           // Extra toe roll when seat drift adds to route speed.
-          if(travel?.exiting)push+=5*roll*briskWalk;
+          if(travel?.exiting)push+=7*roll*briskWalk;
           rel += push;
         } else if (q < STANCE) {
           rel = cycleW * (STANCE / 2 - q);
@@ -1986,7 +1986,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   scene.add(root);
 
   let loadPromise = null;
-  let portrait, secondary, fitClothing, bridge, hadFooting=false;
+  let portrait, secondary, fitClothing, bridge, armSpace, hadFooting=false;
   const launch = Motion.makeSpring();
   let mixer = null;
   let actions = {};
@@ -2430,7 +2430,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
         THREE,root,gltf,bones,home,face,sculpt,body,hands=>{
           sculptedHands=hands;root.userData.sculptedHands=hands?.mesh;
         }));
-      if(home)bridge=loader.seatBridge(THREE,bones,solveTwoBone);
+      if(home){bridge=loader.seatBridge(THREE,bones,solveTwoBone,root);armSpace=loader.armRoom(THREE,bones,root);}
       focusBones=null;
       secondary = followThrough(normalized);
       blendHands = handContacts(THREE,root,normalized.getObjectByName('outfit-baked'));
@@ -2480,14 +2480,15 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   function update({ posed, life, approach, x, z, yaw, stairAt, stairBackwards, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, watch = null, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
     // Capture before restoring the standing sway. Leave lying down and
     // swinging the legs out of bed to the bed motion.
+    normalized?.userData.twists?.forEach(settle => settle(lastPose?.visible !== false));   // the frame just shown
+    if(armSpace)life=armSpace.restore(life);
     bridge?.remember(root.visible&&visible!==false&&!snap&&playback===1&&
-      !inBed(life),Boolean(seated)!==seatFlag,seated?sitT<1:sitT>0,!seated&&(walking||(!(footing?.k>0)&&hadFooting)));
+      !inBed(life),Boolean(seated)!==seatFlag,seated?sitT<1:sitT>0,!seated&&(walking||exercise&&sitT<.5||(!(footing?.k>0)&&hadFooting)));
     hadFooting=footing?.k>0;
     if(routeChestChanged){routeChestChanged.quaternion.copy(routeChestRest);routeChestChanged=null;}
     if(routeHeadChanged){routeHeadChanged.quaternion.copy(routeHeadRest);routeHeadChanged=null;}
     // Before the pose restores: some of them put the whole body back where they found it.
     neckEase?.restore();
-    normalized?.userData.twists?.forEach(settle => settle(lastPose?.visible !== false));   // the frame just shown
     if(normalized)normalized.position.y-=groundOffset+floorCorrection;
     floorCorrection=0;
     groundOffset=0;
@@ -3023,9 +3024,10 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         clearGazePose = () => {};
       };
     }
+    // A cached seated planner returns an inactive result even after a scene ends.
     if(!seated)legacySeat=false;
-    else if(!wasSeated)legacySeat=!!(life||sat||play);
-    if(life||sat||play)legacySeat=true;
+    else if(!wasSeated)legacySeat=!!(life||sat?.on||play);
+    if(life||sat?.on||play)legacySeat=true;
     wasSeated=!!seated;
     let playNow = play;
     if (!play && playPose && gait && sitE > 0.02 && !crouched && exK < 0.001) {
@@ -3039,6 +3041,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         const reach = seatPlay.reaches[i];
         supportHand(gait,root,reach,i,k,seatMemo,armsT,armRest,seatTmp,expressive,fitClothing,
           legacySeat && (seated || !!life || !!sat?.on),!life&&!sat?.on&&!play);
+        if(fitClothing)armSpace?.lap(gait,reach,i,k,seatMemo,armsT,wardrobe.worn);
       }
       playNow = seatPlay;
     }
@@ -3332,8 +3335,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     const leashFollow=(leashWalk||leashSettling)&&!life&&!play&&!exercise&&!seated&&!crouched&&!greet&&!holdingProp;
     // Only limit the handover. Once the hand is on its prop the
     // activity owns the contact, including the original finger grip.
-    const propBlend=life?.choreography && (life.weight<1||armSettling) && !seated && !play && !leadsHeld &&
-      (kind==='brush'||kind==='phone'||kind==='coffee'&&!life.fromBrew||kind==='drink');
+    const propBlend=!seated&&!play&&!leadsHeld&&armSpace?.pickupRate(life,armSettling);
     if(!leashFollow&&!releaseMotion)armSettling=!!playPose?.arms?.finishMotion(smoothDt,
       wasVisible&&displacement<=90&&playback===1&&(propBlend||handover&&!holdingProp),
       freePoseBlend<1&&freePose||freePoseHold>0,
@@ -3538,6 +3540,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
       wasVisible&&!snap&&displacement<=90,false,true,exchange?.k>0);
     leashSettling=leashFollow&&(leashWalk||armSettling);
     playPose?.arms?.rememberFree();
+    armSpace?.apply(life,wasVisible&&!snap?smoothDt:Infinity);
     fitClothing?.(wardrobe.worn,walking,sitE,wasVisible&&!snap?smoothDt:Infinity,
       play?.carrying&&play.reaches?.[0]?.style==='rest');
     const canTrackWalk = poseName === 'walk' && activeAction === actions.walk && footBone('left') && footBone('right');
@@ -3632,6 +3635,8 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
   /** 'day', 'sport' or 'sleep' (outfit_choice.js decides); behind a soft cut while he is on screen. */
   function setOutfit(name,between=true,activity="") {
     if(!dresser)return;
+    // Release any temporary contact fold before replacing the underlying cut.
+    if(name!==wardrobe.worn)armSpace?.releaseCloth();
     // The first visible frame must already have the right clothes.
     dresser(name,!dressed||!root.visible||between,activity,dressed&&root.visible);
     dressed=true;

@@ -45,7 +45,7 @@ function sideHandle(T, right, mesh, cup) {
 export const pots = [-12, 11];
 // He stands this much further back and holds the can this much further out, so the
 // pouring elbow stays beside his ribs. The planter does not move in the room.
-export const POUR_BACK = watering ? 5 : 0;
+export const POUR_BACK = watering ? 8 : 0;
 export const PLANTER_Z = -39 - POUR_BACK;
 const starts = [2.6, 8];
 const tiltTime = 3.3,

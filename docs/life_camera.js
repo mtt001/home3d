@@ -8,6 +8,8 @@ export {createFetchCamera} from './fetch_camera.js';
 
 export const MIN_SHOT=6;                 // s a shot is held, unless he is out of it
 const TURN=45*Math.PI/180;               // rad/s the lens may go round him
+const GO=100, PAN=40*Math.PI/180;        // cm/s the lens may move, rad/s its view may turn, short of a cut
+const NEAR=150;                          // cm: walking, a limit holding the lens this near him gives way
 const DEAD=8;                            // cm he may sway before the camera cares
 const AHEAD=45, FAR=240, HIGH=165, CHEST=110;
 const DEG=180/Math.PI;
@@ -121,6 +123,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
   const shot={eye:{x:0,y:0,z:0},aim:{x:0,y:0,z:0}};
   // The lens stands at centre + (az, rad) at height `high` and looks at `aim`.
   const cx=axis(),cz=axis(),az=axis(),rad=axis(),high=axis(),ax=axis(),ay=axis(),az2=axis();
+  const springs=[cx,cz,az,rad,high,ax,ay,az2], last=new Float64Array(8);
   const goal={x:0,z:0,turn:0,rad:FAR,high:HIGH,ax:0,ay:CHEST,az:0};
   const held={x:0,z:0}, way={x:0,z:0}, composed={x:0,z:0,key:null,head:160,aspect:0};
   let on=false,since=0,check=0,hidden=0,lost=0,missing=0,barrier=0,coveredWork=0,wait=null,solid=null,following=false,jump=false,none=false,theirs=null,tall=.74,wide=.98,others=null,hung=[];
@@ -203,7 +206,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     if(hidHead)c+=each*1.5;
     if(hidChest)c+=each;
     // What he is using is never faded: from behind the basin's mirror there is nothing of him to see.
-    if(brush&&hidHead&&hidChest)c+=400;
+    if(brush&&(hidHead||hidChest))c+=5000;
     if(covered(eye,hx,work,hz,5))c+=each*.7;
     if(off>105)c+=60;                                    // his own back hides his hands
     // Washing across his face spoils a shot more than anything that only has to fade.
@@ -274,6 +277,31 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
   function place(){
     shot.eye.x=cx.p+Math.sin(az.p)*rad.p;shot.eye.y=high.p;shot.eye.z=cz.p+Math.cos(az.p)*rad.p;
     shot.aim.x=ax.p;shot.aim.y=ay.p;shot.aim.z=az2.p;
+  }
+  // Holds this frame's eased step to GO and PAN; `last` is where the springs stood before it.
+  // Walking: never held nearer to `him` than the free step would take it, or he walks into the lens.
+  function pace(dt,him,walking){
+    const ex=last[0]+Math.sin(last[2])*last[3], ey=last[4], ez=last[1]+Math.cos(last[2])*last[3];
+    const far=Math.hypot(cx.p+Math.sin(az.p)*rad.p-ex,high.p-ey,cz.p+Math.cos(az.p)*rad.p-ez);
+    if(far>GO*dt){
+      const k=GO*dt/far;
+      if(walking){
+        const fx=cx.p+Math.sin(az.p)*rad.p, fz=cz.p+Math.cos(az.p)*rad.p;
+        const held=Math.hypot(ex+(fx-ex)*k-him.x,ez+(fz-ez)*k-him.z);
+        if(held<NEAR&&held<Math.hypot(fx-him.x,fz-him.z))return;
+      }
+      for(let i=0;i<5;i++){const s=springs[i];s.p=last[i]+(s.p-last[i])*k;s.v*=k;}
+    }
+    place();
+    const x=shot.eye.x, y=shot.eye.y, z=shot.eye.z;
+    const u=last[5]-ex, v=last[6]-ey, w=last[7]-ez, a=ax.p-x, b=ay.p-y, c=az2.p-z;
+    const before=Math.hypot(u,v,w)||1, after=Math.hypot(a,b,c)||1;
+    const turn=Math.hypot(wrap(Math.atan2(a,c)-Math.atan2(u,w)),Math.asin(b/after)-Math.asin(v/before));
+    if(turn>PAN*dt){
+      const k=PAN*dt/turn, q=after/before;
+      ax.p=x+u*q+(a-u*q)*k;ay.p=y+v*q+(b-v*q)*k;az2.p=z+w*q+(c-w*q)*k;
+      ax.v*=k;ay.v*=k;az2.v*=k;
+    }
   }
   // Cut: everything is where it was going, at rest.
   function cut(){
@@ -530,7 +558,10 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
         let done;
         // A work shot must show his hands as soon as he arrives. Cut from
         // behind him instead of travelling around his back during the task.
-        if(wait&&now.surface&&key!==composed.key&&
+        if(wait&&key?.startsWith('brush')&&key!==composed.key&&
+          (covered(shot.eye,x,head-12,z,5)||covered(shot.eye,x,head*.65,z,5))){
+          aimFor(wait);cut();done='cut';
+        }else if(wait&&now.surface&&key!==composed.key&&
           (shot.eye.x-x)*Math.sin(now.yaw||0)-(shot.eye.z-z)*Math.cos(now.yaw||0)<0){
           aimFor(wait);cut();done='cut';
         }else if(wait)done=go(wait,lost>.5||wait.urgent);
@@ -610,6 +641,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
         // Reduced motion: no drifting, only the shot itself.
         cx.p=goal.x;cz.p=goal.z;az.p=goal.turn;rad.p=goal.rad;high.p=goal.high;ax.p=goal.ax;ay.p=goal.ay;az2.p=goal.az;
       }else if(did!=='cut'&&dt>0){
+        for(let i=0;i<8;i++)last[i]=springs[i].p;
         spring(cx,goal.x,3,dt);spring(cz,goal.z,3,dt);
         // Round him no faster than TURN.
         const from=az.p;
@@ -618,6 +650,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
         if(Math.abs(step)>TURN*dt){az.p=from+Math.sign(step)*TURN*dt;az.v=Math.sign(step)*TURN;}
         spring(rad,goal.rad,2.6,dt);spring(high,goal.high,2.6,dt);
         spring(ax,goal.ax,4,dt);spring(ay,goal.ay,4,dt);spring(az2,goal.az,4,dt);
+        pace(dt,now,walking);
       }
       place();
       if(!now.steered&&!inside(shot.eye.x,shot.eye.z)){
@@ -735,7 +768,7 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tre
   }
   // Cap only automatic family motion. A hand on the view and a cut take precedence.
   function limit(eye,aim,camera,previous,dt){
-    const from=camera.position, step=Math.min(16,Math.max(0,dt)*480);
+    const from=camera.position, step=Math.min(16,Math.max(0,dt)*100);
     let dx=eye.x-from.x,dy=eye.y-from.y,dz=eye.z-from.z;
     const dist=Math.hypot(dx,dy,dz), k=dist>step?step/dist:1;
     dx*=k;dy*=k;dz*=k;
@@ -746,13 +779,15 @@ export function createFamilySubjects({avatar,now,marks,point,cx,cy,wall,room,tre
     let bx=aim.x-eye.x,by=aim.y-eye.y,bz=aim.z-eye.z;
     const a=Math.hypot(ax,ay,az)||1,b=Math.hypot(bx,by,bz)||1;
     ax/=a;ay/=a;az/=a;bx/=b;by/=b;bz/=b;
-    const angle=Math.acos(Math.max(-1,Math.min(1,ax*bx+ay*by+az*bz))), cap=Math.min(4*Math.PI/180,Math.max(0,dt)*120*Math.PI/180);
+    const angle=Math.acos(Math.max(-1,Math.min(1,ax*bx+ay*by+az*bz))), cap=Math.min(4*Math.PI/180,Math.max(0,dt)*40*Math.PI/180);
+    // At a steep view the picture turns by the change of heading, more than the angle between the two lines.
+    const turned=Math.max(angle,Math.hypot(wrap(Math.atan2(bx,bz)-Math.atan2(ax,az)),Math.asin(by)-Math.asin(ay)));
     if(angle>=Math.PI-1e-6&&angle>cap){
       const n=Math.hypot(ax,az);
       bx=n?-az/n:1;by=0;bz=n?ax/n:0;
       aim.set(eye.x+b*(ax*Math.cos(cap)+bx*Math.sin(cap)),eye.y+b*ay*Math.cos(cap),eye.z+b*(az*Math.cos(cap)+bz*Math.sin(cap)));
-    }else if(angle>cap){
-      const u=Math.sin(angle-cap)/Math.sin(angle),v=Math.sin(cap)/Math.sin(angle);
+    }else if(turned>cap&&angle>1e-6){
+      const part=angle*cap/turned, u=Math.sin(angle-part)/Math.sin(angle),v=Math.sin(part)/Math.sin(angle);
       aim.set(eye.x+b*(ax*u+bx*v),eye.y+b*(ay*u+by*v),eye.z+b*(az*u+bz*v));
     }
   }

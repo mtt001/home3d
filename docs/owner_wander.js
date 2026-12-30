@@ -48,7 +48,8 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
     // Turned in for the evening (今天的安排 may bring it forward): nothing else gets him up.
     if(row[1]!==timetable||row[1]==='sleep'&&row[0]>=18)return fixed();
     const meal=Math.floor((clock()+8*3600000)/86400000)+(hour()<10.5?'早':'午');
-    const list=choices(hour()).filter(c=>c.id==='eat'?fed!==meal:c.kind?run[c.kind]:true);
+    let list=choices(hour()).filter(c=>c.id==='eat'?fed!==meal:c.kind?run[c.kind]:true);
+    list=globalThis.__season?.free(list,hour())??list;
     const due=list.find(c=>c.id==='eat');
     if(due){fed=meal;return due;}   // breakfast and lunch are not left to chance
     if(!list.length)return fixed();

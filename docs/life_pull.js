@@ -31,7 +31,7 @@ export function fridgePull(T, door, root, cup, box) {
     if (t >= 1.77 && t < 2.55) return 1.80 + .24 * (t - 1.77) / .78;
     if (t >= 10 && t < 10.81) return 10.54 + .24 * (t - 10) / .81;
     if (t >= 11.81 && t < 12.55) return 11.81 + .24 * (t - 11.81) / .74;
-    if (t >= 12.55 && t < 13.15) return 12.05 + (t - 12.55);
+    if (t >= 12.55 && t < 13.20) return 12.05 + .93 * (t - 12.55);
     return t;
   }
   const closeAt = t => {
