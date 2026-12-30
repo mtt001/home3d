@@ -1397,7 +1397,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       for(const ear of earFlop)ear.ax.v+=dt*260*shakeAt(.9)*ear.side;
     }
     if(pose.activity==='backStretch')backArch=Math.sin(Math.PI*clamp(beat/3,0,1))**2;
-    else if(!isSara&&backArch>0){backArch*=Math.exp(-dt*6);if(backArch<.001)backArch=0;}
+    else if(backArch>0){backArch*=Math.exp(-dt*6);if(backArch<.001)backArch=0;}
     else backArch=0;
     if(backArch>0){
       const arch=backArch;
