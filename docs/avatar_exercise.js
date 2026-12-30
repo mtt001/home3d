@@ -979,7 +979,7 @@ function changeStance(from, to, seconds, open=0) {
 // Reverse exactly the portion already travelled, including a second request
 // during release. The tiny residual is the breathing offset at interruption.
 function lowerArms(floor,from,move,ready,seconds){
-  const clock=from.armArc, duration=Math.max(.24,Math.abs(clock)*.73);
+  const clock=from.armArc, duration=Math.max(.3,Math.abs(clock)*2.7);
   const simulated=standPose();
   tricepsArc(simulated,clock,0);
   const residual=from.hands.map((h,i)=>h.u-simulated.hands[i].u);
@@ -990,7 +990,7 @@ function lowerArms(floor,from,move,ready,seconds){
     poseAt(out,t,target){
       if (t<duration) {
         stand(out);
-        const left=1-t/duration;
+        const left=(1-t/duration)**2;
         tricepsArc(out,clock*left,0);
         for (let i=0;i<2;i++) out.hands[i].u+=residual[i]*sm(left);
         return '先抬起手，再放下';
@@ -1011,7 +1011,7 @@ const releaseAt = new Map([
 function releaseStretch(cursor, floor, from, move, ready, seconds) {
   const {source, side, edge} = cursor;
   const start = side * source.seconds / 2;
-  const duration = Math.max(.15, .68 * edge);
+  const duration = Math.max(.3, 2.7 * edge);
   const sample = movePose(makePose(), source, start + edge);
   const breath = from.hands.map((h,i)=>h.u-sample.hands[i].u);
   const centre = standPose();
@@ -1020,7 +1020,7 @@ function releaseStretch(cursor, floor, from, move, ready, seconds) {
     duration:duration+(after?.duration??(move?seconds:0)),
     poseAt(out,elapsed,target) {
       if(elapsed<duration) {
-        const left=1-elapsed/duration;
+        const left=(1-elapsed/duration)**2;
         cursor.edge=edge*left;
         movePose(out,source,start+cursor.edge);
         for(let i=0;i<2;i++) out.hands[i].u+=breath[i]*sm(left);
