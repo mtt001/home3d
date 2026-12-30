@@ -14,8 +14,9 @@ export function createEyes(){
     const far=Math.sign(gaze)*Math.max(0,Math.abs(gaze)-.003);
     const aim=gaze+2.1*far+look,follow=away?0:Math.max(0,Math.min(1,watch||0));
     out.x=EYE_SIDE*Math.tanh((aim+(1.4*scan-aim)*follow)/EYE_SIDE);
-    const task=(DOWN[life?.id]||0)*Math.max(0,Math.min(1,life?.weight??1))*(away?.25:1);
-    const goal=Math.max(EYE_DOWN*task,Math.min(EYE_DOWN,sink*1.4));
+    const busy=life?Math.max(0,Math.min(1,life.weight??1)):0;
+    const task=(DOWN[life?.id]||0)*busy*(away?.25:1);
+    const goal=Math.max(EYE_DOWN*task,Math.min(EYE_DOWN,sink*1.4)*(away?1:1-busy));
     if(dt>0)down+=(goal-down)*(1-Math.exp(-Math.min(dt,.1)*10));
     out.y=-down;
     out.lid=LID*down/EYE_DOWN;

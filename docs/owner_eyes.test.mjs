@@ -29,3 +29,7 @@ test('his eyes follow the lines of a page and leave them for a dog',()=>{
   assert.ok(l>.009&&r<-.009&&l<.013);
   assert.ok(run(eyes,30,.008,.006,0,life,true,1,-.008).x>.01);
 });
+test('a dog lying near does not pull his eyes from the television',()=>{
+  const o=run(createEyes(),90,.003,.006,0,{id:'tv',weight:1},false,1,-.008);
+  assert.ok(o.x<-.009&&o.y>-1e-4&&o.lid<1e-3);
+});

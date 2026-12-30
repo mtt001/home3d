@@ -192,7 +192,9 @@ export function mountPortrait(T,root,source,perform){
     if(!state)return state;
     t+=args[0]||0;
     const ctx=state.context;
-    const activity=args[6],away=args[3]!=null||!!activity?.readerGlance;
+    const activity=args[6];
+    // A dog within two metres gives a direction of zero while he is busy: only a real turn is a look.
+    const away=Math.abs(args[3]||0)>.04||(activity?.readerGlance||0)>.3;
     const e=eyes(args[0],state.gaze,state.down,ctx?.look||0,activity,away,state.watch,state.scan),shut=Math.min(1,state.blink+.88*(ctx?.yawn||0));
     life.value.set(t,shut+(1-shut)*e.lid,.001*Math.sin(2*t),.001*Math.cos(t));
     glance.value.set(e.x,e.y);
