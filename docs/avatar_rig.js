@@ -2510,7 +2510,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     bone.quaternion.copy(routeParentQ).invert().multiply(routeTurnQ).multiply(routeHeadQ);
     bone.updateMatrixWorld(true);
   }
-  function update({ posed, life, approach, x, z, yaw, stairAt, stairBackwards, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
+  function update({ posed, life, approach, x, z, yaw, stairAt, stairBackwards, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, watch = null, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
     if(routeChestChanged){routeChestChanged.quaternion.copy(routeChestRest);routeChestChanged=null;}
     if(routeHeadChanged){routeHeadChanged.quaternion.copy(routeHeadRest);routeHeadChanged=null;}
     // Before the pose restores: some of them put the whole body back where they found it.
@@ -3554,7 +3554,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
 
     }else ballFeetReady=false;
     // The ball-game gaze owns the final head pose after general neck easing.
-    playPose?.head(play,smoothDt);
+    playPose?.head(play||(walking||seated||life||exercise?null:watch),smoothDt);
     playPose?.hand(play,smoothDt);
     // Contact comes from the real Man_Walk foot joints after mixer and
     // grounding updates. The lower of the two feet is the planted foot; a

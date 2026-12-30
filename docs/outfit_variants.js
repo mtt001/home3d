@@ -15,7 +15,7 @@ export const LOOKS={
 };
 
 export function makeWardrobe(root){
-  let mesh=null,apron=null,saved=null,worn='day',gathered=false;
+  let mesh=null,apron=null,saved=null,worn='day',gathered=false,shirtBlend=null;
   const names=['position','normal','color','bodyRegion','skinIndex','skinWeight'];
   function pick(){
     const found=root.getObjectByName('outfit-baked');
@@ -354,20 +354,50 @@ export function makeWardrobe(root){
   }
   return {
     get worn(){return worn;},
-    workAtBlender(active){
-      if((active||worn==='apron')!==gathered)this.wear(worn,active);
+    workAtBlender(active,stamp){
+      // The first visible pose has no preceding shirt to blend from.
+      const first=!mesh;
+      if(first&&!pick())return;
+      if((active||worn==='apron')!==gathered){
+        const now=stamp??(active?(root.userData.juiceClock??0)*1000:performance.now());
+        this.wear(worn,active,now,active);
+        if(first)shirtBlend=null;
+      }
+      if(!shirtBlend)return;
+      if(shirtBlend.lifeClock&&root.userData.juiceClock==null){
+        shirtBlend.start=performance.now()-shirtBlend.elapsed;
+        shirtBlend.lifeClock=false;
+      }
+      const now=stamp??(shirtBlend.lifeClock?root.userData.juiceClock*1000:performance.now());
+      shirtBlend.elapsed=Math.max(0,now-shirtBlend.start);
+      const {s,from,to,start}=shirtBlend,p=mesh.geometry.attributes.position;
+      const t=Math.max(0,Math.min(1,(now-start)/400)),k=t*t*(3-2*t);
+      const a=p.array,offset=3*s.from;
+      for(let i=0;i<from.length;i++)a[offset+i]=from[i]+(to[i]-from[i])*k;
+      if(!p.updateRanges.includes(shirtBlend.range))p.updateRanges.push(shirtBlend.range);
+      p.needsUpdate=true;
+      if(t===1)shirtBlend=null;
     },
     /** Wear a key from LOOKS, or 'day' to restore the original figure. */
-    wear(kind,working=gathered&&worn!=='apron'){
+    wear(kind,working=gathered&&worn!=='apron',now=performance.now(),lifeClock=false){
       if(!pick())return false;
       // The strings of the apron gather the shirt as he ties it on, not later when he starts to work.
       working||=kind==='apron';
       if(kind===worn&&working===gathered)return true;
+      const apronChange=(kind==='apron')!==(worn==='apron');
+      const shirt=apronChange||((working||kind==='apron')!==gathered)?open(mesh.userData.parts.find(p=>p.name==='outfit-smooth-shirt-torso')):null;
+      const from=shirt?mesh.geometry.attributes.position.array.slice(3*shirt.from,3*(shirt.from+shirt.count)):null;
+      shirtBlend=null;
       restore();
       if(apron)apron.visible=kind==='apron';
       if(Object.hasOwn(LOOKS,kind))dress(kind);
       gathered=working;
       if(gathered)gather();
+      if(shirt){
+        touch(shirt,'position');   // restore() must know that the blend writes here
+        const a=mesh.geometry.attributes.position.array;
+        shirtBlend={s:shirt,from,to:a.slice(3*shirt.from,3*(shirt.from+shirt.count)),start:now,lifeClock,elapsed:0,range:{start:3*shirt.from,count:3*shirt.count}};
+      }
       worn=Object.hasOwn(LOOKS,kind)?kind:'day';
       return true;
     }

@@ -92,12 +92,14 @@ test('leaving the blender restores each garment without cumulative tucks',{skip}
     assert.ok(wardrobe.wear(kind));
     const before=pos.slice();
     wardrobe.workAtBlender(true);
+    wardrobe.workAtBlender(true,performance.now()+500);
     // The apron strings gather the shirt as he ties them, so nothing may move when the work starts.
     assert.equal(pos.some((x,i)=>x!==before[i]),kind!=='apron',kind);
     const working=pos.slice();
     wardrobe.workAtBlender(true);
     assert.deepEqual(pos,working);
     wardrobe.workAtBlender(false);
+    wardrobe.workAtBlender(false,performance.now()+500);
     assert.deepEqual(pos,before);
   }
 });

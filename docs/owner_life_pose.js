@@ -1,4 +1,4 @@
-import {serveLow,STOW,juiceStep,juiceAway} from './life_brew_schedule.js';
+import {serveLow,JUICE_STOW as STOW,juiceStep,juiceAway} from './life_brew_schedule.js';
 import {setKitchenActivity} from './kitchen_static.js';
 import { fitBowlThumb } from './life_bowl_hold.js';
 import {bowlHold,bowlPickup,bowlSupport,cradleThumb} from './life_bowl_hold.js';
@@ -14,6 +14,7 @@ import {slipperPair} from './life_socks.js';
 import {makeBlanket} from './life_blanket.js';
 import {brushing,toothbrush,rinseElbow} from './life_brush.js';
 import {watering,wateringHands,wateringGrip} from './life_pour.js';
+import {returnTime} from './life_remote.js';
 import {atCounter,coffeeBeat,makeSaucer} from './life_saucer.js';
 import {sipping,sipPose,coffeeMug,brewMug} from './life_sip.js';
 import {armGuard} from './kitchen_brew.js';
@@ -164,6 +165,47 @@ function build(T,id,extra,root,head,menu,fromBrew=false){
 
 export function lifeRig(T,root,arms,model){
   const washAxis=new T.Vector3(),washPalm=new T.Quaternion(),washTurn=new T.Quaternion();
+  // During a release the body can begin turning or walking before the hands
+  // reach rest. Keep the last body-space contacts while they come down.
+  const releaseHands=[0,1].map(()=>({wrist:new T.Vector3(),elbow:new T.Vector3(),
+    pole:new T.Vector3(),live:new T.Vector3(),goal:new T.Vector3(),hand:new T.Quaternion()}));
+  for(const h of releaseHands)h.options={hand:h.hand,bend:h.pole,bendWeight:1,shoulderFollow:false};
+  let releaseId=null,releaseWeight=null,releaseDt=1/60,releasing=false,releaseAge=0;
+  const lastRoot=new T.Vector3(),rootAt=new T.Vector3();
+  let rootSeen=false;
+  const unEase=w=>.5-Math.sin(Math.asin(Math.max(-1,Math.min(1,1-2*w)))/3);
+  function releaseHand(i,limit){
+    const side=i?'R':'L',s=arms.sides[side],h=releaseHands[i];
+    if(!s?.palm||!s.fore||!s.arm)return false;
+    root.worldToLocal(s.palm.getWorldPosition(h.goal));
+    const speed=170;
+    const distance=h.goal.distanceTo(h.wrist);
+    const elbow=root.worldToLocal(s.fore.getWorldPosition(h.live)).distanceTo(h.elbow);
+    const u=releasing?Math.max(0,Math.min(1,(releaseAge-.2)/.3)):0,blend=u*u*(3-2*u);
+    if(limit&&(distance>speed*releaseDt||elbow>speed*releaseDt)){
+      if(distance>speed*releaseDt){
+        h.goal.sub(h.wrist).multiplyScalar(speed*releaseDt/distance+(1-speed*releaseDt/distance)*blend).add(h.wrist);
+      }
+      root.localToWorld(h.goal);
+      const sideSign=Math.sign(root.worldToLocal(s.arm.getWorldPosition(washAxis)).x)||1;
+      h.pole.copy(h.elbow);
+      h.pole.x=sideSign*Math.max(17,sideSign*h.pole.x);
+      h.pole.lerp(h.live,blend);   // the elbow comes home together with the hand
+      root.localToWorld(h.pole).sub(s.arm.getWorldPosition(washAxis));
+      s.palm.getWorldQuaternion(h.hand);
+      arms.reachTo(h.goal,side,h.options);
+    }
+    root.worldToLocal(s.palm.getWorldPosition(h.wrist));root.worldToLocal(s.fore.getWorldPosition(h.elbow));
+    return limit&&(distance>speed*releaseDt||elbow>speed*releaseDt);
+  }
+  function finishRelease(){
+    if(!releaseId)return;
+    if(releasing)releaseAge+=releaseDt;
+    const limit=releasing&&releaseAge<=.5;
+    const l=releaseHand(0,limit),r=releaseHand(1,limit);
+    if(releaseAge>.5){releaseId=null;releasing=false;return;}
+    if(releasing&&!l&&!r&&releaseWeight==null){releaseId=null;releasing=false;}
+  }
   const greet=morningGreeting(T,root,model,arms);
   const rest=recliner(T,model),sleeper=sideSleeper(T,root,model,arms);
   const cache=new Map(),target=new T.Vector3(),restAt=new T.Vector3();
@@ -247,11 +289,17 @@ export function lifeRig(T,root,arms,model){
     s.palm.getWorldQuaternion(last.q);last.t=t;
   }
   function animate(pose,x,z,yaw,seated,cx,cy){
+    root.getWorldPosition(rootAt);
+    if(rootSeen&&rootAt.distanceTo(lastRoot)>90){
+      releaseId=releaseWeight=null;releasing=false;releaseAge=0;
+    }
+    lastRoot.copy(rootAt);rootSeen=true;
+    root.userData.juiceClock=pose?.id==='juice'?pose.t+(pose.stow??0):null;
     sleeveFrame++;brewTwist=pose?.id==='brew';
     if(brewTwist&&!sleeveHooked)easeBrewSleeve();
     // Carrying the dogs' dishes from the counter has its own props and hands: nothing of the jug's.
     if(pose?.id==='feed'&&pose.fromKitchen)pose={...pose,id:'serve'};
-    setKitchenActivity(pose?.id);
+    setKitchenActivity(pose?.id==='juice'&&pose.stow>=STOW?null:pose?.id);
     setBrewMugTaken(pose?.id==='coffee'&&!!pose.fromBrew);
     thumbFit=null;
     if(pose?.id!=='coffee')for(const turn of cupTurns)turn.t=null;
@@ -278,13 +326,27 @@ export function lifeRig(T,root,arms,model){
       parked.matrixAutoUpdate=true;
       parked=departure=null;
     }
-    if(!pose)return;
+    if(!pose){
+      releaseWeight=null;
+      if(releasing)finishRelease();else releaseId=null;
+      return;
+    }
+    const limited=pose.id==='vacuum';
+    if(limited){
+      if(releaseId===pose.id&&releaseWeight!=null&&(pose.weight<releaseWeight||releasing&&pose.weight===releaseWeight)){
+        const rate=1.6;
+        releaseDt=Math.max(.001,(unEase(releaseWeight)-unEase(pose.weight))/rate);
+        releasing=true;
+      }else if(releaseId!==pose.id||pose.weight>=releaseWeight)releasing=false;
+      if(!releasing)releaseAge=0;
+      releaseId=pose.id;releaseWeight=pose.weight;
+    }else{releaseId=releaseWeight=null;releasing=false;}
     // 'water' is the balcony scene's old name: one watering can, held by its handle.
     if(watering&&pose.id==='water')pose={...pose,id:'balcony'};
     if(isDaily(pose.id)){
       blanket.update();
       previous=(daily??=dailyRig(T,root,arms,model))(pose,x,z,yaw,seated);
-      return;
+      finishRelease();return;
     }
     const {id,t,weight}=pose,extra=id==='balcony'?undefined:pose.extra,key=id+extra+(pose.menu?.food??'')+(pose.fromBrew?'brewMug':'');
     if(id==='juice'&&pose.end)pose={...pose,sceneOrigin:{x:pose.end.x-x,z:pose.end.y-z}};
@@ -365,7 +427,7 @@ export function lifeRig(T,root,arms,model){
     if(remote&&seated?.rests){
       const beat=t%40,u=Math.min(1,Math.max(0,(beat-7.2)/1.5)),
         v=Math.min(1,Math.max(0,(40-beat)/1.5));
-      remote.restK=u*u*(3-2*u)*v*v*(3-2*v)*(pose.remoteReturn!=null?1-remote.pick:1);
+      remote.restK=u*u*(3-2*u)*v*v*(3-2*v)*(pose.remoteReturn!=null?1-(Math.min(1,pose.remoteReturn/returnTime)**2*(3-2*Math.min(1,pose.remoteReturn/returnTime))):1);
       if(remote.restK){
         prop.restHands??=restingHands(T,root);
         const hands=prop.restHands(t,seated.restChoice);
@@ -378,7 +440,7 @@ export function lifeRig(T,root,arms,model){
           p[0]+=(s-p[0])*k;p[1]+=(-z-p[1])*k;p[2]+=(h+root.position.y-p[2])*k;
           // The handset rests with the right hand on the thigh. Keep its grip
           // until the original return sequence puts it back on the tray.
-          if(i&&pose.remoteReturn==null)continue;
+          if(i)continue;
           remote.hands[i]??=hands[i].clone();
           remote.hands[i].slerp(hands[i],k);
         }
@@ -454,7 +516,7 @@ export function lifeRig(T,root,arms,model){
       if(weight!==prop.was){prop.leaving=weight<prop.was;prop.was=weight;}
       // Fade in at full height instead of growing through the knees.
       for(const part of base.children)part.material.opacity=weight;
-    }else base.scale.setScalar(counter||id==='brew'||id==='juice'||id==='bowls'||id==='serve'?1:weight);
+    }else base.scale.setScalar(counter||id==='brew'||id==='juice'||id==='bowls'||id==='serve'||id==='fridge'?1:weight);
     for(const [i,side] of ['L','R'].entries()){
       const carrying=!i&&motion;
       if(i)update?.guide?.(t,points,pose);
@@ -688,6 +750,7 @@ export function lifeRig(T,root,arms,model){
     if(keys)keys.anchor(pose,x,z,yaw);
     if(remote)remote.settle(pose,x,z,yaw);
     if(prop.reader)prop.reader(pose,arms);
+    finishRelease();
     if(update)update(t,weight,motion,pose,plates,finish);
     update?.refine?.();
     if(id==='water')right.rotation.x=-.52-.32*Math.sin(t*2);

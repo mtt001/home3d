@@ -83,7 +83,8 @@ export function makeRemote(T, { right, root, head, box, cup, mesh, base }) {
   let fading = false;
   frame.settle = (pose, x, z, yaw) => {
     if (!tray) return;
-    const alpha = onSofa(pose) ? pose.weight : 1;
+    const release=pose.remoteReturn==null?1:1-smooth((pose.remoteReturn/returnTime-.75)/.25);
+    const alpha = onSofa(pose) ? pose.weight*release : 1;
     if (alpha < 1 || fading) {
       const fade = part => {
         if (!part.material) return;
