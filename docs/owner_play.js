@@ -694,7 +694,8 @@ export function createPlayPose(T,root,parts,legs=null){
         opts.bend=chairPole;opts.bendWeight=s.supportWrist;
       }else if(ballPose&&s.side==='R'){
         // With a ball at his chest the elbow hangs beside the ribs.
-        tc.copy(up).negate().addScaledVector(right,.04);
+        // It bends one way only: behind him while the arm hangs or winds back, below it in front.
+        tc.copy(s.goal).sub(parts.armR.getWorldPosition(ta)).normalize().cross(right).addScaledVector(right,.04);
         opts.bend=tc;opts.bendWeight=1;
       }else if(s.rest && giving){
         tc.copy(right).multiplyScalar(.15).addScaledVector(up,-.4).addScaledVector(forward,-1);
