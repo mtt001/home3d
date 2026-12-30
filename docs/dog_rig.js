@@ -873,7 +873,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // Advance gait phase by distance traveled.
   const STRIDE_CM=F.strideCm;
   // Stance share of the cycle: walk (four-beat, mostly on the ground), trot, gallop.
-  const HIP_PLAY=5.5, WALK_DUTY=.62, TROT_DUTY=.48, GALLOP_DUTY=.29, SWING_EASE=.15;
+  const HIP_PLAY=5.5, LEAP=1.08, WALK_DUTY=.62, TROT_DUTY=.48, GALLOP_DUTY=.29, SWING_EASE=.15;
   const gaitLength=v=>dogStride(v,isSara);
   let strideNow=gaitLength(0);
   // How far the toes hang below the pad point at each swing angle, per leg, so a planted paw
@@ -2289,6 +2289,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   function advanceCoordinatedPose(pose,dt){
     const parts=wakeParts,hips=legs.map(l=>l.hip);
     root.updateWorldMatrix(true,true);
+    const longest=pose.sofa==='jump'||pose.sofa==='downhill'?LEAP:1.25;
     // Express the old contact correction as rotation and bounded leg length
     // around the shoulder attachment.
     hips.forEach((hip,i)=>{
@@ -2297,7 +2298,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       const px=restPaw[i].x-baseHip[i].x,py=h*.401;
       const goal=new THREE.Vector3(px,-py*hip.scale.y,0).applyQuaternion(hip.quaternion).add(offset);
       hip.position.copy(baseHip[i]);
-      hip.scale.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,1.25);
+      hip.scale.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,longest);
       hip.quaternion.setFromUnitVectors(new THREE.Vector3(px,-py*hip.scale.y,0).normalize(),goal.normalize());
     });
     root.updateWorldMatrix(true,true);
@@ -2430,11 +2431,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         const mark=prior[i+3].clone();
         if(level)mark.y=level[i+3].y;   // held in x and z, never hung above the seat
         const goal=mark.applyMatrix4(inv).sub(baseHip[i]);
-        if(!coordinatedRecall)l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,level?1.12:1.25);
+        if(!coordinatedRecall)l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,level?LEAP:longest);
         const source=new THREE.Vector3(px,-py*l.s.y,0).applyQuaternion(l.q);
         const turn=new THREE.Quaternion().setFromUnitVectors(source.clone().normalize(),goal.clone().normalize());
         l.q.premultiply(turn);
-        if(coordinatedRecall)l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,1.25);
+        if(coordinatedRecall)l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,longest);
       });
       clearContact(r);
       if(coordinatedRecall&&!(pose.ascentRecall&&pose.surface)){
@@ -2447,7 +2448,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
           pad.x=root.position.x+dx*31/reach;pad.z=root.position.z+dz*31/reach;
           const goal=pad.applyMatrix4(inv).sub(baseHip[i]);
           l.p.copy(baseHip[i]);
-          l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,1.25);
+          l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,longest);
           const source=new THREE.Vector3(px,-py*l.s.y,0).applyQuaternion(l.q).normalize();
           l.q.premultiply(new THREE.Quaternion().setFromUnitVectors(source,goal.normalize()));
         });
@@ -2623,7 +2624,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     const local=target.clone().applyMatrix4(inv).sub(baseHip[i]);
     const len=clamp(Math.sqrt(Math.max(1,local.lengthSq()-px*px))/py,.6,1.5);
-    hip.position.copy(baseHip[i]);hip.scale.y=clamp(len,.9,1.12);
+    hip.position.copy(baseHip[i]);hip.scale.y=clamp(len,.9,jumping?LEAP:1.12);
     hip.quaternion.setFromUnitVectors(new THREE.Vector3(px,-py*len,0).normalize(),local.clone().normalize()).slerp(new THREE.Quaternion(),.65);
     if(lastSofaRotations[i]&&sofaDt>0)hip.quaternion.copy(lastSofaRotations[i].clone().rotateTowards(hip.quaternion,10*sofaDt));
     hip.updateWorldMatrix(false,true);
@@ -2726,10 +2727,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     legs.forEach((leg,i)=>{
       const {hip,front}=leg,o=front?j.fore:j.hind,rest=restPaw[i],px=rest.x-baseHip[i].x,py=h*.401;
       // Going down the forepaws reach one just ahead of the other.
-      let angle=o.angle-(i===1&&pose.feet?.down?.14:0),len=o.len;
+      // In a leap no leg grows past LEAP: a paw that cannot reach its mark stops short of it.
+      let angle=o.angle-(i===1&&pose.feet?.down?.14:0),len=Math.min(o.len,LEAP);
       if(o.free<1){
         paw.set(rest.x+o.ds,rest.y+o.dh,baseHip[i].z).applyMatrix4(toBody.copy(body.matrix).invert()).sub(baseHip[i]);
-        const sy=clamp(Math.sqrt(Math.max(0,paw.x*paw.x+paw.y*paw.y-px*px))/py,.5,1.25);
+        const sy=clamp(Math.sqrt(Math.max(0,paw.x*paw.x+paw.y*paw.y-px*px))/py,.5,LEAP);
         angle=mix(clamp(Math.atan2(paw.y,paw.x)-Math.atan2(-sy*py,px),-1.25,1.25),angle,o.free);
         len=mix(sy,len,o.free);
       }

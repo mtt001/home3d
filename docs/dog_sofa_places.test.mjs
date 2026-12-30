@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {makeDogBrain} from './dog_brain.js';
 import {sofaSeats,beginVisit,visitPose} from './dog_sofa.js';
+import {bedPlace} from './life_night.js';
 
 const model=()=>JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
 const IDS=['狗-1','狗-2'],DT=1/30;
@@ -115,5 +116,57 @@ test('after a change of pose no paw trails for long and no leg is twisted to hol
         assert.ok(turn<=36,`${id} ${fps} fps ${p.sofa}: leg ${k} turned ${turn.toFixed(0)} degrees from its pose`);
       });
     }
+  }
+});
+
+test('a dog gets down from the armchair onto free floor, never onto the other one',()=>{
+  for(const seed of [4,7])seeded(seed,()=>{
+    const m=model(),furniture=m.furniture.filter(f=>!['sofa','daybed','foldchair'].includes(f.category));
+    const b=makeDogBrain(m,furniture,{seed});
+    b.setLivingRoom({hour:14,life:true,dogLife:true,dogPair:true,needs:b.needs,tv:false});
+    let down=0;
+    for(let i=0;i<150*60;i++){
+      const ps=b.update(1/60);
+      for(const [k,p] of ps.entries()){
+        const q=ps[1-k];
+        if(p.sofa!=='downhill'||q.sofa||p.elevation>30)continue;
+        down++;
+        assert.ok(gap(p,q)>=35,`seed ${seed} t=${(i/60).toFixed(1)}: ${gap(p,q).toFixed(0)} cm from the other dog`);
+      }
+    }
+    assert.ok(down>0,'somebody got down with the other on the floor');
+  });
+});
+
+// Off the daybed and the armchair, called down or in her own time.
+test('no leg grows past 1.08 of its length in a leap',{skip},async()=>{
+  const m=model(),cx=600,cy=280;
+  for(const id of IDS)for(const fid of ['客廳-2','客廳-1'])for(const called of [false,true]){
+    const d=await dog(id),f=m.furniture.find(f=>f.id===fid),slot=sofaSeats(f,'v13').at(-1);
+    const from=f.category==='armchair'?{x:720,y:165}:slot.approach,v=beginVisit(slot,from,()=>.5,false,null);
+    const frame=p=>d.step(1/60,{...p,x:p.x-cx,y:p.y-cy,rigOrigin:{x:cx,y:cy}});
+    for(let i=0;i<60;i++)frame({x:from.x,y:from.y,state:'stand',speed:0,heading:v.landing});
+    let leapt=0;
+    for(let i=0;i<60*30;i++){
+      if(i===60*8){v.leaving=true;v.userExit=called;}
+      const p=visitPose(v,1/60,false,false,false);
+      if(!p)break;
+      frame(p);
+      if(!p.jump)continue;
+      leapt++;
+      d.legs.forEach(({hip},k)=>assert.ok(hip.scale.y<=1.085,
+        `${id} ${fid} ${called?'called':'by herself'} ${p.sofa} t=${(i/60).toFixed(2)}: leg ${k} is ${hip.scale.y.toFixed(2)} long`));
+    }
+    assert.ok(leapt>60,'up and down again');
+  }
+});
+
+test('the night leap to the first bed place passes beside the armchair, not through it',()=>{
+  const m=model(),bed=m.furniture.find(f=>f.id==='客廳-2'),chair=m.furniture.find(f=>f.id==='客廳-1');
+  const {seat,takeoff}=bedPlace(bed,0),c=Math.cos(chair.angle),s=Math.sin(chair.angle);
+  for(let t=0;t<=1;t+=.02){
+    const dx=takeoff.x+(seat.x-takeoff.x)*t-chair.x,dy=takeoff.y+(seat.y-takeoff.y)*t-chair.y;
+    // The dog's middle stays outside the chair.
+    assert.ok(Math.hypot(Math.max(0,Math.abs(dx*c+dy*s)-chair.w/2),Math.max(0,Math.abs(dy*c-dx*s)-chair.d/2))>=6,`at ${t.toFixed(2)} of the leap`);
   }
 });

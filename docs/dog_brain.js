@@ -1469,7 +1469,7 @@ export function makeDogBrain(model, items, options={}) {
   const outlook=street&&{x:(street.x0+street.x1)/2,y:(street.y0+street.y1)/2};
   // Move a floor companion out of the run-up before committing to a jump.
   // The route is walked normally and keeps the approaching dog's body clear.
-  function clearRunUp(hopper,b,from,to){
+  function clearRunUp(hopper,b,from,to,at=hopper.item){
     if(b.visit||b.reserved||b.play||b.chase||b.asked||b.guideRoute||b.guidePaused||
        b.state==='eat'||b.nextAction==='eat'||b.item.visible===false)return false;
     if(b.pathIndex<b.path.length&&b.goal&&
@@ -1480,8 +1480,8 @@ export function makeDogBrain(model, items, options={}) {
     const keepOut=new Set(),spots=[];
     for(const id of nav.components[0]||[]){
       const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+Math.floor(id/nav.cols)*CELL};
-      if(dist2(p,hopper.item)<42**2&&dist2(p,b.item)>CELL**2)keepOut.add(id);
-      if(line(p)>=85&&dist2(p,from)>=85**2&&dist2(p,hopper.item)>=60**2)
+      if(dist2(p,at)<42**2&&dist2(p,b.item)>CELL**2)keepOut.add(id);
+      if(line(p)>=85&&dist2(p,from)>=85**2&&dist2(p,at)>=60**2)
         spots.push({p,d:dist2(p,b.item)});
     }
     spots.sort((a,c)=>a.d-c.d);
@@ -1609,10 +1609,13 @@ export function makeDogBrain(model, items, options={}) {
       }
       const dropBusy=v=>agents.some(b=>b!==a&&b.visit&&!b.visit.waiting&&
         (b.visit.phase==='jump'||b.visit.phase==='downhill'&&
-          (!(v.fastDescent&&b.visit.fastDescent)||!canOverlapDrop(v,b.visit))));
+          (!(v.fastDescent&&b.visit.fastDescent)||!canOverlapDrop(v,b.visit))))||
+        // Off a chair only onto free floor: the other one is sent aside, unless lying there. Never held for over 6 s.
+        v.chair&&a.clock-(v.blockedAt??=a.clock)<6&&agents.some(b=>b!==a&&!b.visit&&b.item.visible!==false&&
+          pointSegmentDistance(b.item.x,b.item.y,v.seat.x,v.seat.y,v.from.x,v.from.y)<45&&(b.state==='down'||clearRunUp(a,b,v.from,v.seat,v.seat),true));
+      // Also on the very frame it turns to get down.
       const next=visitPose(a.visit,dt,blocked||near(a.visit.seat)||occupied(a.visit),room?.tv,
-        a.visit.phase==='downhill'||a.visit.leaving||a.visit.age>=a.visit.duration?
-          dropBusy:inFlight);
+        a.visit.phase==='crouch'?inFlight:dropBusy);
       if(next){
         Object.assign(pose,next);
         if(next.sofa==='sleep')watchTV(room,pose,a.visit);

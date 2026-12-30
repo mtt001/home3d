@@ -9,7 +9,7 @@ export const mats = [
 // Where each dog sleeps: open side of the daybed, clear of the backrest. `from` is the
 // floor cell each one jumps from, on the open room side; neither way crosses him.
 const bedSpots = [
-  { at: [-35, -55], from: [-136, -30], height: 41, loaf: true },
+  { at: [-35, -55], from: [-136, 17], height: 41, loaf: true },   // past the armchair, not through it
   // Past the foot of where he sits and lies, so neither pose puts her inside him.
   { at: [-35, 68], from: [4, 137], height: 36 },
 ];
