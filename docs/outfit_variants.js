@@ -138,6 +138,8 @@ export function makeWardrobe(root,onWear){
     if(part.vertexCount!==SIDES*SLEEVE_RINGS)return;
     const s=open(part),look=LOOKS[kind],base=rgb(part.renderColor??part.color),top=rgb(look.top);
     const skin=[0,1,2].map(k=>{let v=0;for(let j=0;j<SIDES;j++)v+=s.data.color[3*(23*SIDES+j)+k]/SIDES;return v;});
+    // The fitted forearms are one even skin colour; the bare upper arm must meet them without a line.
+    if(mesh.userData.figure==='real')skin.splice(0,3,...rgb(0xd9aa8b));
     const arm=ring(s,22).radius;
     const each=(r,fn)=>{for(let j=0;j<SIDES;j++)fn(r*SIDES+j,j);};
     const cloth=(r,colour,keep)=>{each(r,i=>paint(s,i,colour,1+(toneOf(s,i,base)-1)*keep));region(s,r,1);};
