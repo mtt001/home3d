@@ -70,7 +70,7 @@ export function createHeadKeeper(){
           if(ahead>10)up=Math.max(0,Math.atan2(crown.y-eye.y,ahead)-Math.atan(TOP*tan)-Math.atan2(y,flat));
         }
       }
-      eased=cut||eased===null||up===0?up:eased+(up-eased)*ease(2.5,step);
+      eased=cut||eased===null||up===0||up>eased?up:eased+(up-eased)*ease(2.5,step);
       tilt=cut?up:toward(tilt,eased,eased>tilt?RAISE:BACK,step);
       const out=Math.abs(aside)>Math.abs(pan);
       pan=cut?aside:out?toward(pan,aside,1,Math.max(0,PANNING*step-turned)):toward(pan,aside,lost?PANNING:BACK,step);

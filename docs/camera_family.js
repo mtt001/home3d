@@ -7,9 +7,9 @@ import {boxEntry} from './fpv_workout_view.js';
 
 export const HOLD=4;            // s at least between two changes of view
 const STILL=1.2, BAD=1;         // s he must have stopped; s the view must have been lacking
-const TK=[[-15,55,0],[-14,90,0]], LG=[[25,50,0],[32,10,-13],[32,10,13]], LEG=120, LO=30, RM=280, PASS=150;
-const OUT=3, STAY=8, RETRY=4, GAP=90;
-const ONE=0, ALL=1, FR=2;
+const TK=[[-15,55,0],[-14,90,0]], LG=[[25,50,0],[32,10,-13],[32,10,13]], LEG=120, LO=30, RM=220, PASS=150;
+const OUT=3, RETRY=4, GAP=90;
+const ONE=0, ALL=1;
 const BACK=110;                 // his back to the lens: worse than his side, better than losing a dog beside him
 const NEAR=230, AWAY=430;       // a dog this far off is on its own errand: half as much is given up for it
 const DULL=3, SETTLED=8, MORE=90;   // everybody is in it, but from behind or far off: after so long it may change once, for so much better
@@ -34,7 +34,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   const eye={x:0,y:0,z:0}, aim={x:0,y:0,z:0}, point={x:0,y:0,z:0};
   const finalists=Array.from({length:SHORT},spot);
   const goal={x:0,y:0,z:0,on:false,speed:0};
-  let had=null, nudge=0, seen=0, dull=0, job=ONE, aw=false, rest=0, hid=false, sh=false, br=false, on=false, still=0, since=HOLD, bad=0, check=0, next=0, final=-1, x0=0, z0=0, solid=null, missing=0, alone=0;
+  let had=null, nudge=0, seen=0, dull=0, job=ONE, back=false, rest=0, hid=false, sh=false, on=false, still=0, since=HOLD, bad=0, check=0, next=0, final=-1, x0=0, z0=0, solid=null, missing=0, alone=0;
   const pace=[0,1].map(()=>({x:0,z:0,lx:0,lz:0,seen:false}));   // how fast each dog goes, cm/s
   function follow(dt){
     const turn=faces.known?1-Math.exp(-dt/1.5):1;
@@ -141,12 +141,12 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     return out;
   }
   function pen(e){
-    sh=br=false;const lap=scene.lap;let cost=0;
+    sh=false;const lap=scene.lap;let cost=0;
     if(lap)for(let i=0;i<TK.length+LG.length;i++){
       const trunk=i<TK.length, l=trunk?TK[i]:LG[i-TK.length];
       point.x=lap.x+lap.fx*l[0]-lap.fz*l[2];point.y=l[1];point.z=lap.z+lap.fz*l[0]+lap.fx*l[2];
       if(!hidden(e,point))continue;
-      if(trunk){if(!sh)cost+=600;sh=true;}else{br=true;cost+=job===ALL?LO:LEG;}
+      if(trunk){if(!sh)cost+=600;sh=true;}else{cost+=job===ALL?LO:LEG;}
     }
     return cost;
   }
@@ -223,6 +223,10 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   function prospect(e,fixed=null){
     foresee();const a=fixed??frame(e,aim);let cost=rate(e,a);today();
     cost+=lasting(e,a)+pen(e);
+    if(scene.lap){
+      const h=scene.lap, dx=e.x-h.x, dz=e.z-h.z, flat=Math.hypot(dx,dz)||1, front=(h.fx*dx+h.fz*dz)/flat;
+      cost+=Math.max(0,flat-300)*1.2+(1-front)*60+(front<-.25?600:0);
+    }
     if(scene.low){rate(e,a);cost+=missing*60;}
     return cost;
   }
@@ -232,6 +236,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     eye.x=x0+(cell%SIDE)*CELL;eye.y=(scene.low?LOW:UP)[i%UP.length];eye.z=z0+(cell/SIDE|0)*CELL;
     const head=scene.head, dx=eye.x-head.x, dz=eye.z-head.z, flat=Math.hypot(dx,dz);
     if(flat<110||flat>420||!inside(eye.x,eye.z))return false;
+    if(scene.lap&&scene.lap.fx*dx+scene.lap.fz*dz<-.35*flat)return false;   // never from behind him
     let worst=0;
     for(let k=1;k<SHORT;k++)if(finalists[k].cost>finalists[worst].cost)worst=k;
     const cost=rate(eye,frame(eye,aim),finalists[worst].cost);
@@ -274,7 +279,10 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     shot.eye.x+=dx*k;shot.eye.y+=dy*k;shot.eye.z+=dz*k;
   }
   const gn=[0,0];
-  function release(){if(on){on=false;since=0;}goal.on=false;goal.speed=0;nudge=0;bad=dull=0;job=ONE;aw=false;rest=0;gn.fill(0);restart();}
+  let turns=null;
+  const ready=import('./camera_turns.js').then(m=>{turns=m.createTurns({place,frame,hidden,inside,trunk:TK,EDGE});});
+  function cutTo(e,a){copy(shot.eye,e);copy(left,e);copy(shot.aim,a);on=true;since=bad=dull=0;gn.fill(0);goal.on=false;goal.speed=0;nudge=0;restart();}
+  function release(){if(on){on=false;since=0;}goal.on=false;goal.speed=0;nudge=0;bad=dull=0;job=ONE;back=false;turns?.reset();rest=0;gn.fill(0);restart();}
   const copy=(a,b)=>{a.x=b.x;a.y=b.y;a.z=b.z;};
   return {
     shot,
@@ -292,6 +300,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
      */
     cut:false,
     current:0,
+    ready,
     tick(dt,now,{allowed,moving,held=false}){
       this.cut=false;
       since+=dt;
@@ -309,7 +318,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         // The lens turns only when somebody nears the edge, and never lets him go.
         let edge=place(shot.eye,shot.aim,scene.head);
         for(const dog of scene.dogs)edge=Math.max(edge,Math.min(1.2,place(shot.eye,shot.aim,dog)));
-        frame(shot.eye,aim);
+        if(turns?.near)copy(aim,turns.aimAt(shot.eye));else frame(shot.eye,aim);
         const k=1-Math.exp(-dt*2.2*Math.max(0,Math.min(1,(edge-CALM)/(EDGE-CALM))));
         shot.aim.x+=(aim.x-shot.aim.x)*k;shot.aim.y+=(aim.y-shot.aim.y)*k;shot.aim.z+=(aim.z-shot.aim.z)*k;
         if(place(shot.eye,shot.aim,scene.head)>.95)copy(shot.aim,aim);
@@ -327,7 +336,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         seen=pen(on?shot.eye:now.base);
         this.current=(on?rate(shot.eye,shot.aim):rate(now.base,now.baseAim))+seen;
         // A spot once taken is kept while it shows everybody, also when he turns his back for a moment.
-        bad=(sd?hid||sh:on?missing>0||losing(shot.eye,shot.aim):this.current>GOOD)?bad+.25:0;
+        bad=(sd||turns?.near?hid||sh:on?missing>0||losing(shot.eye,shot.aim):this.current>GOOD)?bad+.25:0;
         dull=!sd&&on&&!missing&&this.current>GOOD?dull+.25:Math.min(dull,0);
         // Not at once after a cut, and one glide at a time.
         // Nor for a dog on her way: the place was chosen for where she will be.
@@ -337,7 +346,13 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       // Look for another place only when one may be needed, and then fast: they keep moving meanwhile.
       const hold=sd?HOLD:now.hold??HOLD;
       const tired=dull>=DULL&&since>=SETTLED&&!goal.on;
-      const want=aw2&&rest<=0?ALL:!sd?ONE:bad&&since>=hold-.5?ONE:aw&&since>=STAY&&rest<=0?FR:-1;
+      if(!dn){back=false;turns?.reset();}
+      else if(on&&!back&&turns){
+        const t=turns.step(dt,{scene,solid,shot,since,free:check<.25,urgent:bad>=BAD});
+        if(t===2)back=true;
+        else if(t){if(t!==1){cutTo(t.eye,t.aim);this.cut=true;}return on;}
+      }
+      const want=back||aw2&&rest<=0&&since>=7?ALL:!sd?ONE:bad&&since>=hold-.5?ONE:-1;
       if(want<0||want===ONE&&!sd&&(!bad&&!tired||since<hold-.5&&!(now.urgent&&!on))){if(next)restart();job=ONE;return on;}
       if(want!=job){job=want;restart();}
       if(next<CANDIDATES){
@@ -352,8 +367,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
           const f=finalists[++final];
           if(f.cost===Infinity)continue;
           f.cost=prospect(f);f.lost=hid||sh;const lap=scene.lap;
-          if(lap)for(const q of[coming,scene.dogs])for(const d of q)if(place(f,aim,d)>EDGE)f.lost=true;
-          f.side=!!lap&&(br||lap.fx*(f.x-scene.head.x)+lap.fz*(f.z-scene.head.z)<.3*Math.hypot(f.x-scene.head.x,f.z-scene.head.z));
+          if(lap)for(const q of[coming,scene.dogs])for(const d of q)if(!d.going&&place(f,aim,d)>EDGE)f.lost=true;
         }
         return on;
       }
@@ -361,13 +375,15 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       let best=finalists[0], fl=null;
       for(const f of finalists){
         if(f.cost<best.cost)best=f;
-        if(f.cost<Infinity&&!f.lost&&!(job==FR&&f.side)&&(!fl||f.cost<fl.cost))fl=f;
+        if(f.cost<Infinity&&!f.lost&&(!fl||f.cost<fl.cost))fl=f;
       }
       if(job!=ONE){
-        if(fl&&apart(fl,on?shot.eye:now.base)>=SAME){
-          copy(shot.eye,fl);copy(left,fl);copy(shot.aim,frame(fl,aim));
-          on=this.cut=true;since=bad=dull=0;gn.fill(0);aw=fl.side;goal.on=false;goal.speed=0;
-        }else rest=RETRY;
+        if(since<8&&!back){rest=8-since;}
+        else if(fl&&apart(fl,on?shot.eye:now.base)>=SAME){
+          copy(shot.aim,frame(fl,aim));cutTo(fl,shot.aim);this.cut=true;
+        }else if(back){copy(shot.aim,frame(turns.home,aim));cutTo(turns.home,shot.aim);this.cut=true;}
+        else rest=RETRY;
+        back=false;
         restart();job=ONE;
         return on;
       }
@@ -377,7 +393,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       // Nor back to the place it has just glided away from.
       const same=on&&(apart(best,shot.eye)<SAME||since<BACKTO&&apart(best,left)<SAME);
       let g2=!!scene.lap&&best===fl&&(hid||sh);
-      if(scene.lap&&best===fl)for(const d of scene.dogs)if(place(view,at,d)>EDGE)g2=true;
+      if(scene.lap&&best===fl)for(const d of scene.dogs)if(!d.going&&place(view,at,d)>EDGE)g2=true;
       // A view of the seat waits until he is in its picture, not walking by under the lens.
       let early=false;
       if(due&&scene.seat){
@@ -386,7 +402,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       }
       if(due&&!early&&!same&&(g2||best.cost<had-(tired?MORE:GAIN)&&best.cost<(now.atMost??Infinity))){
         copy(shot.eye,best);copy(left,best);foresee();copy(shot.aim,frame(best,aim));today();
-        on=this.cut=true;since=bad=dull=0;gn.fill(0);aw=!!scene.lap&&best.side;goal.on=false;goal.speed=0;nudge=0;
+        on=this.cut=true;since=bad=dull=0;gn.fill(0);goal.on=false;goal.speed=0;nudge=0;
       }else if(due&&on&&prospect(now.base,now.baseAim)<Math.min(GOOD,had-GAIN))release();
       // Nothing better now: not another search in every frame.
       else if(tired)dull=-4;

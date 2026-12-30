@@ -39,9 +39,27 @@ for(const fps of [30,60])test(`a dog that leaves the seated picture is sought af
   run(4);assert.ok(view.on);
   const before={...view.shot.eye};
   // Off to one side, out of this picture.
-  dog.x=300;dog.z=200;
+  dog.x=-330;dog.z=150;
   run(2.5);
   assert.deepEqual({...view.shot.eye},before,'not at once: it may only be passing');
-  run(4);
+  run(8);
   assert.ok(Math.hypot(view.shot.eye.x-before.x,view.shot.eye.y-before.y,view.shot.eye.z-before.z)>30,JSON.stringify([before,view.shot.eye]));
+});
+
+for(const fps of [30,60])test(`the settled seated man is shown near and from before, then wide again, at ${fps} fps`,async()=>{
+  const view=createFamilyView({clear:()=>1,inside:()=>true,boxes:()=>[chair]});
+  await view.ready;
+  const lap={x:0,z:0,fx:0,fz:1}, dogs=[{x:200,y:29,z:-60},{x:-200,y:29,z:-60}];
+  const now={head:{x:0,y:118,z:-8},fx:0,fz:1,dogs,tan:.74,aspect:4/3,
+    base:{x:0,y:150,z:-200},baseAim:{x:0,y:100,z:0},seat:null,lap,urgent:true,settled:true,hold:7};
+  const cuts=[];
+  for(let i=0;i<32*fps;i++){
+    now.urgent=true;view.tick(1/fps,now,{allowed:true,moving:false});
+    const e=view.shot.eye, flat=Math.hypot(e.x,e.z+8);
+    if(view.cut)cuts.push({at:i/fps,far:flat,front:(e.z+8)/flat});
+  }
+  const close=cuts.findIndex(c=>c.far<=300&&c.front>=.55);
+  assert.ok(close>0&&cuts[close+1],JSON.stringify(cuts));
+  assert.equal(cuts[close+1].front,cuts[close-1].front,'back to the wide view it came from: '+JSON.stringify(cuts));
+  for(let n=1;n<cuts.length;n++)assert.ok(cuts[n].at-cuts[n-1].at>=7.9,JSON.stringify(cuts));
 });
