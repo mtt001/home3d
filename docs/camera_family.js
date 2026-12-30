@@ -280,7 +280,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   }
   const gn=[0,0];
   let turns=null;
-  const ready=import('./camera_turns.js').then(m=>{turns=m.createTurns({place,frame,hidden,inside,trunk:TK,EDGE});});
+  const ready=import('./camera_turns.js').then(m=>{turns=m.createTurns({place,frame,hidden,inside,trunk:TK,EDGE});}).catch(()=>{});   // without it the older search goes on
   function cutTo(e,a){copy(shot.eye,e);copy(left,e);copy(shot.aim,a);on=true;since=bad=dull=0;gn.fill(0);goal.on=false;goal.speed=0;nudge=0;restart();}
   function release(){if(on){on=false;since=0;}goal.on=false;goal.speed=0;nudge=0;bad=dull=0;job=ONE;back=false;turns?.reset();rest=0;gn.fill(0);restart();}
   const copy=(a,b)=>{a.x=b.x;a.y=b.y;a.z=b.z;};

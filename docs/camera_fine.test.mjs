@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
@@ -41,4 +42,11 @@ test('manual handover retains the displayed correction',()=>{
   h.apply(1/30,e,base,{x:0,y:10,z:100},false);
   const draw={...base};h.apply(1/30,e,base,draw,true);
   assert.ok(Math.abs(Math.atan2(draw.y,draw.z)-Math.atan2(10,100))<1e-8);
+});
+
+test('only the family view is held by the wall-aware limiter: the follow boom may cross inner walls',()=>{
+  const page=readFileSync(new URL('./fpv.js',import.meta.url),'utf8');
+  const calls=page.split('\n').filter(line=>line.includes('familySubjects?.limit('));
+  assert.equal(calls.length,1);
+  assert.match(calls[0],/if\(family\.on&&!lensState\.cut&&!steering&&!hold\)/);
 });
