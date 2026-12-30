@@ -39,16 +39,14 @@ function shell(T,m,frame){
   return d;
  }};
 }
-test('brew and served coffee: arm clearance, back plane and resting elbow at 30 fps',{skip:!three},async t=>{
- const {load}=await import('../tools/motion_fixture.mjs');
- const {sculptedHands}=await import('../tools/hands_fixture.mjs');
+for(const figure of ['B','real'])test(figure+' brew and served coffee: arm clearance, back plane and resting elbow at 30 fps',{skip:!three},async t=>{
+ const {loadFigure}=await import('../tools/figure_fixture.mjs');
  const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
  applyKitchenPhoto(model.furniture);
  const nav=createNav(model,()=>model.furniture),spot=station('brew',model.furniture,nav,nav.spawn());
  assert.ok(spot);
- const {avatar,THREE:T,bone}=await load(),root=avatar.root;
- const hands=await sculptedHands(T,root);
- assert.ok(hands?.mesh,'sculpted hands loaded');
+ const {avatar,THREE:T,bone}=await loadFigure(figure),root=avatar.root;
+ assert.ok(root.getObjectByName('owner-hands'),'sculpted hands loaded');
  const fps=30,opts={x:spot.end.x,z:spot.end.y,yaw:spot.yaw,visible:true,dt:1/fps};
  const v=new T.Vector3(),q=new T.Vector3();
  const meshes=[];
@@ -72,7 +70,7 @@ test('brew and served coffee: arm clearance, back plane and resting elbow at 30 
  let shirt;
  function check(life,phase){
   avatar.update({...opts,x:life.end.x,z:life.end.y,yaw:life.yaw,life});
-  hands.update(life,1/fps,life.t===0);root.updateMatrixWorld(true);
+  root.updateMatrixWorld(true);
   torso.getWorldScale(q);
   frame.makeScale(q.x,q.y,q.z).multiply(inv.copy(torso.matrixWorld).invert());
   shirt??=shell(T,root.getObjectByName('outfit-baked'),frame);
@@ -101,7 +99,7 @@ test('brew and served coffee: arm clearance, back plane and resting elbow at 30 
    for(let f=0;f<=Math.round(stop*fps);f++){
     life.t=f/fps;life.weight=ease(1.6*life.t);
     if(stop===stops[0])check(life,id);
-    else {avatar.update({...opts,life});hands.update(life,1/fps,f===0);}
+    else {avatar.update({...opts,life});}
    }
    const phase=id+' exit '+stop;
    if(id==='coffee'){

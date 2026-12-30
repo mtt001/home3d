@@ -184,7 +184,9 @@ export function posture(id,t,out){
   const at=n<0?t-.5:t-onset(id,4,n),span=n<0?1.9:s.quiet*.9;
   const to=postureOf(id,n+1),from=n<0?null:postureOf(id,n);
   out.moving=n>=0&&at<s.quiet;
-  const u=at/span,body=ease(u);
+  // The torso can settle early, but both shoes support the descent
+  // for .9 s. Take the first two steps only once the hips are seated.
+  const u=n<0?(t-.9)/1.5:at/span,body=ease(at/span);
   for(let i=0;i<3;i++)out.spine[i]=k*((from?.spine[i]??0)*(1-body)+to.spine[i]*body);
   out.leanZ=k*((from?.leanZ??0)*(1-body)+to.leanZ*body);
   out.hip=k*((from?.hip??0)*(1-body)+to.hip*body);

@@ -6,7 +6,7 @@ export {createPetWrists} from './pet_wrists.js';
 // back, more on the forward swing, trailing the shoulder). `at` is the share of the walk cycle where this hand is in front.
 const STRIDE={at:{L:.77,R:.27},upper:[-.23,.293,.006],elbow:[.512,.09,0],trail:.07,out:.48,inward:1.6};
 // Extra curl of a swinging hand's fingers, index to little, over its joints.
-const LOOSE=[.3,.24,.15,.05],SHARE=[.36,.4,.24];
+const RELAX=[.10,.145,.19,.24],LOOSE=[.3,.24,.15,.05],SHARE=[.36,.4,.24];
 export function createFreeHands({THREE,parts,sides,turn,clampNumber,root}){
   const bodyQ=new THREE.Quaternion(),hipA=new THREE.Vector3(),hipB=new THREE.Vector3(),seamDir=new THREE.Vector3();
   const shoulder=new THREE.Vector3(),elbow=new THREE.Vector3(),wrist=new THREE.Vector3();
@@ -73,7 +73,7 @@ export function createFreeHands({THREE,parts,sides,turn,clampNumber,root}){
   // The walking arm: it swings fore and aft beside the hip, in his own frame,
   // with the hand just outside the line of the thigh. `pace` is 0 at a
   // standstill and 1 at an ordinary indoor walk.
-  function stride(side,weight,cycle,pace){
+  function stride(side,weight,cycle,pace,free,brisk){
     const s=sides[side];
     if(!s?.arm||!s.fore||!s.palm||!parts.thighL||!parts.thighR||weight<=0)return;
     root.getWorldQuaternion(bodyQ);
@@ -96,7 +96,7 @@ export function createFreeHands({THREE,parts,sides,turn,clampNumber,root}){
     const reach=upper+lower,scale=hipWidth/21.6;
     const lateral=hipA.add(hipB).multiplyScalar(.5).sub(shoulder).dot(seamAcross)
       +s.sign*(hipWidth*(.5+STRIDE.out)-STRIDE.inward*scale*pace*Math.max(0,forward));
-    const limit=Math.sin(9*Math.PI/180),line=clampNumber(lateral/reach,-limit,limit),high=clampNumber(line+s.sign*.045,-limit,limit);
+    const limit=Math.sin((free?7.2:9)*Math.PI/180),line=clampNumber(lateral/reach,-limit,limit),high=clampNumber(line+s.sign*.045,-limit,limit);
     const low=clampNumber((line*reach-high*upper)/lower,-limit*1.5,limit*1.5);
     abduction=high;vertical=Math.sqrt(1-abduction*abduction);
     direction(seamUpper,swing);
@@ -109,10 +109,10 @@ export function createFreeHands({THREE,parts,sides,turn,clampNumber,root}){
     seamX.set(1,0,0).applyQuaternion(qd);
     for(let f=0;f<s.fingers?.length;f++)for(let j=0;j<3;j++){
       const joint=s.fingers[f]?.[j];
-      if(joint)turn(joint,qc.setFromAxisAngle(seamX,-LOOSE[f]*SHARE[j]*weight));
+      if(joint)turn(joint,qc.setFromAxisAngle(seamX,-(free?LOOSE[f]+brisk*(RELAX[f]-LOOSE[f]):LOOSE[f])*SHARE[j]*weight));
     }
   }
-  function freeHand(side,weight,phase,dt,walking,blend=1) {
+  function freeHand(side,weight,phase,dt,walking,blend=1,clock) {
     const s=sides[side];
     if(!s?.arm||!s.fore||!s.palm||!parts.thighL||!parts.thighR||weight<=0)return;
     parts.thighR.getWorldPosition(seamAcross);
@@ -130,8 +130,9 @@ export function createFreeHands({THREE,parts,sides,turn,clampNumber,root}){
     // Opposite arms use the existing step clock, with a longer forward arc.
     const swing=phase*(phase<0?15:25)*Math.PI/180;
     parts['thigh'+side].getWorldPosition(seamNow);
-    const lateral=seamNow.sub(shoulder).dot(seamAcross)+s.sign*hipWidth*.60;
-    abduction=clampNumber(lateral/(upper+lower)+s.sign*.012,-Math.sin(8*Math.PI/180),Math.sin(8*Math.PI/180));
+    const lateral=seamNow.sub(shoulder).dot(seamAcross)+s.sign*hipWidth*(clock==null ? .60 : .575);
+    const limit=Math.sin((clock==null?8:7.2)*Math.PI/180);
+    abduction=clampNumber(lateral/(upper+lower)+s.sign*.012,-limit,limit);
     vertical=Math.sqrt(1-abduction*abduction);
     // A small bend straddles the seam at rest. Both wrist and middle finger
     // stay in the sagittal plane of the swing.
@@ -140,6 +141,7 @@ export function createFreeHands({THREE,parts,sides,turn,clampNumber,root}){
     direction(seamUpper,fore-bend);
     direction(seamFore,fore);
     lay(s,weight,walking);
+    if(clock!=null)turn(s.palm,qc.setFromAxisAngle(seamY,.021*Math.sin(clock*.84+s.sign)),weight*(1-walking));
     // Limit the local joints from the last displayed frame while the free pose
     // takes over. Once it has, the arms must keep up with the stride.
     if(ready&&dt>0){
@@ -188,4 +190,30 @@ export function createFreeHands({THREE,parts,sides,turn,clampNumber,root}){
   };
   freeHand.reset=()=>{ready=false;};
   return freeHand;
+}
+
+export function supportHand(gait,root,reach,i,k,seatMemo,armsT,armRest,seatTmp,expressive,real,legacy,idle){
+  const SEAT_HAND = .8; // how far from hip to knee a resting hand lies
+  // Towards the knees, so the arms hang nearly straight and the elbows stay by his sides.
+
+  // Activity poses retain the original seated support beneath their own reaches.
+  reach.legacySeat=legacy;
+  reach.surfaceEligible=idle;
+  reach.armRest=armsT;
+  reach.neutral=Math.abs(seatMemo)<20&&idle;
+  const onCloth=real && reach.neutral && !reach.legacySeat;
+  gait.thighTop(i, reach.target, reach.legacySeat ? 6.8 : 9.5, reach.legacySeat ? SEAT_HAND : onCloth ? .83 : .95);
+  // The hanging trousers sit below the old padded thigh surface.
+  if(onCloth){
+    const high=Math.max(0,seatMemo-7);
+    reach.target.y-=((i?1.32:2.08)-.084*seatMemo-high*(i ? .125 : .105))*k*k;
+  }
+  reach.weight = k; reach.wrist = .5;
+  if(expressive)reach.target.y += 2.5*Math.sin(Math.PI*k);
+  if (armsT > 0.01) {
+    root.worldToLocal(seatTmp.copy(reach.target));
+    seatTmp.set((seatTmp.x < 0 ? -1 : 1) * armRest.half, 0, seatTmp.z - 4);
+    root.localToWorld(seatTmp); seatTmp.y = armRest.top + 0.4;
+    reach.target.lerp(seatTmp, armsT*armsT*(3-2*armsT));
+  }
 }

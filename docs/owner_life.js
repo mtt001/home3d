@@ -435,7 +435,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       if(!leftSeat()&&!rising)sat=null;
       const left=rising?0:Math.hypot(drift.dx,drift.dy);
       if(!rising&&!left)away=false;
-      if(left){const k=Math.max(0,1-(away?AWAY:DRIFT)*dt/left);drift={dx:drift.dx*k,dy:drift.dy*k};}
+      // A walk already takes him forward. Do not add the entire speed of
+      // a separate standing step to the route and make his first stride a run.
+      const speed=away?(walking?36:AWAY):DRIFT;
+      if(left){const k=Math.max(0,1-speed*dt/left);drift={dx:drift.dx*k,dy:drift.dy*k};}
       if(!current){
         // Between two things of his own he does not wait; left alone he starts after three minutes, sooner when he is seen standing there.
         // 'wait': the clock runs on, but he finishes his steps or a dog's invitation first.

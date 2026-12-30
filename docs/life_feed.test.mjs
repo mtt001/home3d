@@ -6,8 +6,9 @@ import { readFileSync } from 'node:fs';
 import { station } from './owner_life.js';
 import { createNav } from './fpv_nav.js';
 const skip = !(process.env.HOME3D_THREE_MODULE || process.env.THREE_MODULE);
-test(
-  '4C feeding: both palms follow the jar, measured portions land before either dog eats',
+import {loadFigure} from '../tools/figure_fixture.mjs';
+for(const figure of ['fallback','B','real'])test(
+  figure+' 4C feeding: both palms follow the jar, measured portions land before either dog eats',
   { skip },
   async (testCase) => {
     const oldDocument = globalThis.document;
@@ -18,7 +19,7 @@ test(
     const M = JSON.parse(readFileSync(new URL('./model.json', import.meta.url)));
     const nav = createNav(M, () => M.furniture);
     const meal = station('feed', M.furniture, nav, nav.spawn());
-    const { avatar, THREE: T, bone } = await load();
+    const { avatar, THREE: T, bone } = figure==='fallback'?await load():await loadFigure(figure);
     // Night idle yawns must not close the eyes during the first pour.
     globalThis.document = {
       getElementById: (id) => (id === 'daylightToggle' ? { textContent: '夜晚' } : null),
@@ -50,6 +51,11 @@ test(
         u.add(outfit.localToWorld(outfit.getVertexPosition(p.vertexStart + i, v)));
       return head.worldToLocal(u.divideScalar(p.vertexCount));
     };
+    // The scanned portrait paints the irises in its shader. The old
+    // almond meshes stay in the buffer but no longer have drawn triangles.
+    const portrait=avatar.root.getObjectByName('owner-v7-r5');
+    const shader={...T.ShaderLib.standard,uniforms:{}};
+    portrait?.material.onBeforeCompile(shader);
     const samples = [];
     const previous = [0, 0];
     for (let i = 0; i < 840; i++) {
@@ -59,7 +65,7 @@ test(
       cam.updateMatrixWorld();
       outfit.onBeforeRender(null, null, cam);
       if ([282, 570, 744].includes(i))
-        samples.push(pupils.map((p, j) => center(p).sub(center(whites[j])).toArray()));
+        samples.push(pupils.map((p,j)=>portrait ? shader.uniforms.glance.value.toArray() : center(p).sub(center(whites[j])).toArray()));
       const jar = find('feed-jar'),
         grains = find('feed-grains'),
         spout = find('feed-spout');
