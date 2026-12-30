@@ -503,7 +503,7 @@ export function createArmReach({ THREE, root, parts }) {
     return true;
   }
   const freeHand=(side,weight,phase,dt,walking,blend)=>freeHands?.(side,weight,phase,dt,walking,blend);
-  const freeHands=makeFreeHands?.({THREE,parts,sides,turn,clampNumber});
+  const freeHands=makeFreeHands?.({THREE,parts,sides,turn,clampNumber,root});
   // Keep target history in world space. Interpolating joint rotations can
   // swing the elbow around a nearly straight arm even when the wrist barely
   // moves. Blend the target and pole before the fixed-length solve instead.
@@ -597,7 +597,7 @@ export function createArmReach({ THREE, root, parts }) {
     motionReady=true;
     return pending;
   }
-  return { rememberFree:()=>freeHands?.remember(), resetFree:()=>freeHands?.reset(), reachTo, finishMotion, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, boundCarryWrist, settleFingers, aimThumb, shiftThumb, freeHand };
+  return { rememberFree:()=>freeHands?.remember(), resetFree:()=>freeHands?.reset(), reachTo, finishMotion, grip, restore, turn, sides, cupElbow, supportSleeve, limitWrist, boundCarryWrist, settleFingers, aimThumb, shiftThumb, freeHand, stride:(side,weight,cycle,pace)=>freeHands?.stride(side,weight,cycle,pace) };
 }
 
 /**
@@ -1566,7 +1566,7 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
    * @param {object} [s.travel] ground contact, heading and position discontinuities
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ serveLow: low = 0, phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false, freeWalk = false, armWalk = freeWalk, turnExit = 0, keepPlants = false } = {}) {
+  function apply({ serveLow: low = 0, phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false, freeWalk = false, armWalk = freeWalk, turnExit = 0, keepPlants = false, calm = 1 } = {}) {
     const settleTarget = freeWalk && !moving && walk < .001 && !scene && !keepPlants && seatedWeight < .001 ? 1 : 0;
     freeStandSettle += (settleTarget-freeStandSettle)*(1-Math.exp(-Math.max(0,dt)/.45));
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
@@ -1599,6 +1599,8 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
     rotate(hipsBone, Y, -(0.05+.035*brisk) * legL * gain);
     rotate(parts.abdomen, Y, (0.095+.035*brisk) * legL * gain);
     rotate(parts.torso, Y, 0.05 * legL * gain);
+    // Shoulders turn against the hips by about as much as the hips turn, not twice it.
+    if (expressive) rotate(parts.torso, Y, -0.095 * legL * level * calm);
     // The pelvis shifts over the stance leg (walking) and over the resting leg (standing), a couple of cm.
     if (bodyBone) bodyBone.position.x += (flat ? .06 + (freeWalk ? .04*Number(figureIdle) : 0) : .04) * sway * gain + (0.03 * Math.sin(clock * TAU / 9.5 + 0.6) * (1 - loose) + (loose ? (freeWalk ? .123-.003*freeStandSettle:.11) * ease.side * loose : 0)) * idle * (tread ? 0 : 1);
     rotate(parts.abdomen, Z, -(flat ? .009 : .037) * sway * gain + 0.016 * shift * idle);
@@ -1699,6 +1701,15 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
       aimPitch(fore, palm, aimed + flex + (walkFlex - flex) * stroll + lag + (soft ? .19 - .05 * side * ease.side : 0) * soft, armWeight);
       if(expressive&&figureIdle)rotate(fore,Z,side*.20*figureIdle*idle*(1-seatedWeight));
     }
+    // The head looks where he is going while the shoulders turn under it.
+    if (expressive && neckBone && headBone && level > .001) {
+      headBone.updateWorldMatrix(true, false);
+      tip.set(0, 0, 1).transformDirection(headBone.matrixWorld);
+      vForward.set(0, 0, 1).transformDirection(model.matrixWorld);
+      vSide.set(1, 0, 0).transformDirection(model.matrixWorld);
+      rotate(neckBone, Y, -.85 * level * Math.atan2(tip.dot(vSide), tip.dot(vForward)));
+      neckBone.updateMatrixWorld(true);
+    }
     return { legL, sway };
   }
 
@@ -1709,6 +1720,7 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
   let neckBone = null, headBone = null;
   parts.torso?.traverse((n) => { if (!n.isBone) return; if (!neckBone && /^neck/i.test(n.name)) neckBone = n; if (!headBone && /^head$/i.test(n.name)) headBone = n; });
   const exNeck = new THREE.Quaternion(), exHead = new THREE.Quaternion();
+  if (neckBone) saved.set(neckBone, new THREE.Quaternion());
   let exSaved = false;
   const exOrigin = new THREE.Vector3(), exHip = new THREE.Vector3(), exShoulder = new THREE.Vector3(), exDir = new THREE.Vector3(), exTmp = new THREE.Vector3();
   const exSnap = { body: new THREE.Vector3(), bodyQ: new THREE.Quaternion(), thigh: [new THREE.Quaternion(), new THREE.Quaternion()], shin: [new THREE.Quaternion(), new THREE.Quaternion()],
@@ -2153,7 +2165,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
   const smoothStep = (v) => { const u = clampNumber(v, 0, 1); return u * u * (3 - 2 * u); };
   const travel = { ux: 0, uz: 0, turn: 0, onGround: false, cut: false };
   const leadCarry = { k: [0, 0], live: false, rain: 0 };
-  let freePoseWas=false,freePoseHold=0,freePoseBlend=0;
+  let freePoseWas=false,freePoseHold=0,freePoseBlend=0,strideGate=0;
   const gaitState = { cycle: 0, lastWalk: null, stride: 92, speed: 1, walkW: 0, stairsW: 0, grade: 0, flight: null, clock: 0, lastRootY: null, lastDt: 1 / 60, climb: 0 };
 
   const resetFootTracking = () => {
@@ -2712,7 +2724,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacement > 90);
       if(snap)figureBlend=life||play?0:1;
       else figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
-      gait.apply({ freeWalk, keepPlants:stepFacing, armWalk: indoorWalk === true && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      gait.apply({ freeWalk, keepPlants:stepFacing, calm:snap?1:smoothStep(strideGate), armWalk: indoorWalk === true && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease: dailyStance(life?.id, life?.weight ?? 0, walkingNow, life?.t ?? 0) ?? ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
@@ -3025,6 +3037,20 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
         if (held || loose || rest) playPose.arms.grip(side, loose+(1-loose)*held, LEASH_FIST, roll,
           running*(.93+.065*leading)*(1-held) + .88*held, rest, .025*Math.sin(gaitState.clock*.93+i*.7) + .09*sideSwing, .324);
         if (freePose && !held && !running) playPose.arms.freeHand(side,stroll*smoothStep(freePoseBlend),sideSwing,smoothDt,armWalk?gaitState.walkW:0,freePoseBlend);
+      }
+    }
+    // Free arms take the measured walking swing: every level walk, indoors and
+    // out. Anything held, led or carried, a scene, a game or a flight keeps the
+    // hands it had. A game takes them at once; after a job the swing comes in
+    // a moment late, so a hand on its way down from the stove is not hurried.
+    const swingOpen=home && expressive && !play && !life && !exercise && !crouched && !seated && !greet && !flight && !stairAt?.feet;
+    strideGate=snap ? Number(swingOpen) : play ? -.4 : clampNumber(strideGate+(swingOpen?1.5:-5)*smoothDt,-.4,1);
+    if (playPose?.arms && gait && strideGate>0 && gaitState.walkW>.001) {
+      const pace=smoothStep(135*gaitState.speed/80);
+      const open=smoothStep(strideGate)*smoothStep(gaitState.walkW)*(1-gaitState.stairsW)*(1-exK)*(1-sitE);
+      for (let i=0;i<2;i++) {
+        const held=clampNumber(Number(Array.isArray(hands) ? hands[i] : hands)||0,0,1);
+        playPose.arms.stride(i?'R':'L',open*(1-held),cyclePhase ?? gaitState.cycle,pace);
       }
     }
     // Ground the animated feet after each moving or lowered pose.
