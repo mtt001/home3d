@@ -30,6 +30,8 @@ const PACK_EDGE=.12,PACK_HUNG=.16,PACK_SETTLE=.006;
 // How long before the turn to the hook his hand sets out for the pack (s): it is a long way up, and the pack
 // may not leave before the hand is there.
 const PACK_LEAD=.7;
+// The fastest a carried thing makes up for a hand that is not where it was posed (cm/s).
+const FOLLOW=200;
 function carry(x,table){
   const n=table.length-1,f=even(x,.2)*n,i=Math.min(n-1,Math.floor(f)),t=f-i;
   const a=table[i],b=table[i+1],m=j=>(table[Math.min(n,j+1)]-table[Math.max(0,j-1)])/(j<=0||j>=n?1:2);
@@ -209,6 +211,7 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
       if(rank>score){score=rank;anchor.copy(v);item.anchorIndex=i;}
     }
     item.restP=at(GEAR_HOOKS[name]).sub(anchor);
+    item.drift=V();   // how far off its own way it is shown, with a hand that is late
     // Keep the back clear of the wall while the handle bears on the hook.
     if(name==='pack'){
       let far=-Infinity;
@@ -500,16 +503,19 @@ export function createJourneyGear({T,party,avatar,cx=0,cy=0}){
           item.mesh.position.copy(item.p);item.mesh.quaternion.copy(item.q);
           // The hand he is shown with can be behind the one that was posed (journey_pose_guard.js keeps it to
           // a person's pace): a thing that is off its hook and off him goes with the shown hand.
-          if(carrying===name&&u>0){
-            const hand=name==='pack'?rightPalm():leftPalm(),point=name==='pack'?packPinch:pinch.L;
-            if(hand?.userData.paced){
-              hand.updateWorldMatrix(true,false);
-              shown.copy(point).applyMatrix4(hand.matrixWorld);
-              posed.copy(point).applyMatrix4(hand.userData.posed);
-              item.mesh.position.add(shown.sub(posed));
-            }
+          // It gets there, and back to its own way, over a few frames: never from one frame to the next.
+          const hand=name==='pack'?rightPalm():leftPalm(),point=name==='pack'?packPinch:pinch.L;
+          shown.set(0,0,0);
+          if(carrying===name&&u>0&&hand?.userData.paced){
+            hand.updateWorldMatrix(true,false);
+            shown.copy(point).applyMatrix4(hand.matrixWorld)
+              .sub(posed.copy(point).applyMatrix4(hand.userData.posed));
           }
-        }
+          const most=FOLLOW*(hand?.userData.paced?hand.userData.seconds:Infinity);
+          shown.sub(item.drift);
+          if(shown.lengthSq()>most*most)shown.setLength(most);
+          item.mesh.position.add(item.drift.add(shown));
+        }else item.drift.set(0,0,0);
       }
       if(handR)handR.userData.paced=false;
       if(handL)handL.userData.paced=false;

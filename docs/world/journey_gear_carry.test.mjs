@@ -19,7 +19,7 @@ for(const figure of ['real','b'])test('the hand stays on what it moves, figure '
   // Every few vertices of each hand are enough: a fingertip has dozens.
   for(const side of ['L','R'])digits[side]=digits[side].filter((_,i,all)=>i%Math.ceil(all.length/140)===0);
   const palm=C.bone('palmr');
-  for(const fps of [60,30])for(const brief of [false,true]){
+  for(const fps of [60,30,120])for(const brief of [false,true]){
     const far={},moved={};let pace=0,paceAt='',jump=0,jumpAt='';
     for(const span of ['out','back']){
       let last=null,lastHand=null;
