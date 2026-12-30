@@ -278,6 +278,38 @@ export function makeDogBrain(model, items, options={}) {
       best=Math.min(best,Math.hypot(p.x+u*Math.cos(h)-q.x-v*Math.cos(j),p.y+u*Math.sin(h)-q.y-v*Math.sin(j)));
     return best;
   }
+  // Test the next stretch before stepping into a stationary person's legs.
+  // The projection also catches a crossing between two navigation cells.
+  function ownerOnRoute(p,q,radius){
+    const o=room?.ownerActivity||room?.owner;
+    if(!o)return false;
+    // For a seated person the floor endpoint must be clear. The seat itself
+    // is shared by design when the dogs are called up.
+    if(room?.ownerActivity)return dist2(o,p)<radius*radius;
+    const dx=q.x-p.x,dy=q.y-p.y;
+    const t=clamp(((o.x-p.x)*dx+(o.y-p.y)*dy)/(dx*dx+dy*dy||1),0,1);
+    return Math.hypot(p.x+dx*t-o.x,p.y+dy*t-o.y)<radius;
+  }
+  function ownerStops(a,next,dt){
+    if(!room?.owner||room.ownerActivity||room.ownerPath?.length||
+      Math.hypot(room.owner.x-stoodX,room.owner.y-stoodY)>=4||a.play||a.guideRoute)return false;
+    const p=a.item,o=room.owner,dx=next.x-p.x,dy=next.y-p.y,d=Math.hypot(dx,dy);
+    if(d<.01||(o.x-p.x)*dx+(o.y-p.y)*dy<=0)return false;
+    const reach=65,endX=p.x+dx/d*reach,endY=p.y+dy/d*reach;
+    if(pointSegmentDistance(o.x,o.y,p.x,p.y,endX,endY)>=30||
+       Math.hypot(p.x-o.x,p.y-o.y)>55+a.speed*dt)return false;
+    a.ownerStopSince??=a.clock;
+    a.speed=0;a.stride=0;
+    const h=p.angle||0;
+    p.angle=wrap(h+clamp(wrap(Math.atan2(o.y-p.y,o.x-p.x)-h),-4*dt,4*dt));
+    if(a.clock-a.ownerStopSince>=4){
+      if(a.life)life?.release?.(a);
+      a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;
+      a.chase=null;a.state='idle';a.speedTarget=0;a.until=a.clock+3+a.index;
+      a.ownerStopSince=null;
+    }
+    return true;
+  }
   // How near the other dog comes if this one takes the next few steps.
   function inTheWay(a){
     const slow=keep(a)+SLOW_BAND;
@@ -1520,7 +1552,8 @@ export function makeDogBrain(model, items, options={}) {
         (b.visit.phase==='jump'||b.visit.phase==='downhill'&&
           (!(v.fastDescent&&b.visit.fastDescent)||!canOverlapDrop(v,b.visit))));
       const next=visitPose(a.visit,dt,blocked||near(a.visit.seat)||occupied(a.visit),room?.tv,
-        a.visit.phase==='downhill'||a.visit.leaving||a.visit.age>=a.visit.duration?dropBusy:inFlight);
+        a.visit.phase==='downhill'||a.visit.leaving||a.visit.age>=a.visit.duration?
+          v=>dropBusy(v)||ownerOnRoute(v.from,v.seat,58):inFlight);
       if(next){
         Object.assign(pose,next);
         if(next.sofa==='sleep')watchTV(room,pose,a.visit);
@@ -1601,6 +1634,7 @@ export function makeDogBrain(model, items, options={}) {
           if(!takeoff||dist2(takeoff,slot.seat)>160**2||
              agents.some(b=>b.visit&&dist2(b.visit.from,takeoff)<32**2))continue;
         }else if(!takeoff||dist2(takeoff,slot.approach)>45**2)continue;
+        if(ownerOnRoute(takeoff,slot.seat,58))continue;
         if(slot.chair){
           const dx=slot.approach.x-slot.seat.x,dy=slot.approach.y-slot.seat.y;
           const x=takeoff.x-slot.seat.x,y=takeoff.y-slot.seat.y;
@@ -1782,6 +1816,9 @@ export function makeDogBrain(model, items, options={}) {
         if(a.shuffled&&!shuffle)a.stillAt=a.clock;a.shuffled=shuffle;
         const stride=shuffle?0:giveWay(a,dt);
         a.stride=stride;if(!stride)a.speed=0;
+        if(stride&&ownerStops(a,next,dt)){
+          if(!a.path.length)continue;
+        }else a.ownerStopSince=null;
         // Not yet facing the way it goes: short slow steps and a quicker turn, never a sideways slide.
         const off=next.back?0:Math.abs(wrap(Math.atan2(next.y-a.item.y,next.x-a.item.x)-(a.item.angle||0)));
         // Out of the other dog's way comes first.
