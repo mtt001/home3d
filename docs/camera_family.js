@@ -7,6 +7,7 @@ import {boxEntry} from './fpv_workout_view.js';
 
 export const HOLD=4;            // s at least between two changes of view
 const STILL=1.2, BAD=1;         // s he must have stopped; s the view must have been lacking
+const LEGS=[[25,50],[32,10]], LEG=170, ROOMY=280, PASSING=150;   // seated: knees and feet, [cm ahead of the seat, height]; cm the lens stands off
 const BACK=110;                 // his back to the lens: worse than his side, better than losing a dog beside him
 const NEAR=230, AWAY=430;       // a dog this far off is on its own errand: half as much is given up for it
 const DULL=3, SETTLED=8, MORE=90;   // everybody is in it, but from behind or far off: after so long it may change once, for so much better
@@ -55,7 +56,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   function foresee(){
     present=scene.dogs;stands=scene.head;coming.length=0;turned=faces;
     const seat=scene.seat;
-    if(seat){sits.x=seat.x+seat.fx*10;sits.z=seat.z+seat.fz*10;scene.head=sits;ahead.x=seat.fx;ahead.z=seat.fz;turned=ahead;}
+    if(seat){sits.x=seat.x-seat.fx*8;sits.z=seat.z-seat.fz*8;scene.head=sits;ahead.x=seat.fx;ahead.z=seat.fz;turned=ahead;}
     let close=Infinity;
     for(let n=0;n<present.length;n++){
       const d=present[n],q=later[n]??d;
@@ -151,13 +152,6 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     const right=(turned.x*z-turned.z*x)/flat;
     let cost=(scene.low?Math.max(0,front-.6)*300+Math.max(0,-.15-front)*170+Math.max(0,-right)*(e.y>140?45:25):(1-front)*45)+BACK*Math.max(0,Math.min(1,(-.1-front)/.35));   // from the side is fine, from behind is not
     cost+=Math.max(0,far-270)*.3+Math.max(0,170-far)*2+Math.max(0,e.y-(scene.low?110:170))*(scene.low?.6:.2);
-    // A seated figure extends forward from the seat. Prefer a view
-    // that also clears the knees and shins past the coffee table.
-    if(scene.seat){
-      const seat=scene.seat;
-      point.x=seat.x+seat.fx*48;point.y=45;point.z=seat.z+seat.fz*48;
-      if(hidden(e,point)){cost+=180;missing++;}
-    }
     const face=place(e,a,head);
     missing=0;   // how many cannot be seen
     if(face>EDGE){cost+=1200;missing++;}
@@ -176,6 +170,14 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     }
     if(cost>limit)return cost;
     if(hidden(e,head)){cost+=600;missing++;}
+    // He sits, or is about to: his knees and feet belong in the picture, not behind a chair.
+    const lap=scene.lap;
+    // The dogs gather round him: room for them, and his face rather than the back of his head.
+    if(lap)cost+=Math.max(0,ROOMY-far)+Math.max(0,.3-front)*250;
+    if(lap)for(let i=0;i<2;i++){
+      point.x=lap.x+lap.fx*LEGS[i][0];point.y=LEGS[i][1];point.z=lap.z+lap.fz*LEGS[i][0];
+      if(hidden(e,point))cost+=LEG;
+    }
     for(const dog of scene.dogs)
       if(place(e,a,dog)<=EDGE&&(inTheWay(e,dog)||hidden(e,dog))){cost+=worth(dog);missing++;}
     if(cost>limit)return cost;
@@ -338,7 +340,13 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       const had=on?prospect(shot.eye):prospect(now.base,now.baseAim);   // measured as the others are, or it would be changed for itself
       // Nor back to the place it has just glided away from.
       const same=on&&(apart(best,shot.eye)<SAME||since<BACKTO&&apart(best,left)<SAME);
-      if(due&&!same&&best.cost<had-(tired?MORE:GAIN)&&best.cost<(now.atMost??Infinity)){
+      // A view of the seat waits until he is in its picture, not walking by under the lens.
+      let early=false;
+      if(due&&scene.seat){
+        foresee();frame(best,aim);today();
+        early=place(best,aim,scene.head)>1||Math.hypot(best.x-scene.head.x,best.z-scene.head.z)<PASSING;
+      }
+      if(due&&!early&&!same&&best.cost<had-(tired?MORE:GAIN)&&best.cost<(now.atMost??Infinity)){
         copy(shot.eye,best);copy(left,best);foresee();copy(shot.aim,frame(best,aim));today();
         on=this.cut=true;since=bad=dull=0;goal.on=false;goal.speed=0;nudge=0;
       }else if(due&&on&&prospect(now.base,now.baseAim)<Math.min(GOOD,had-GAIN))release();

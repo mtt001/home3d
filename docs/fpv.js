@@ -524,6 +524,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     inside(x,z){for(let i=0;i<rooms.length;i++)if(inRoom(x+cx,z+cy,rooms[i]))return true;return false;},
     boxes:()=>lensGuard.boxes(),ownerBlocks:(e,p,h)=>lifeCam?.ownerBlocks(e,p,h)??false
   });
+  let seatFor=null, seatPut=null;
   let calling=false, stroking=null, familyScene='', sinceLeap=9;   // s since any camera last jumped
   const choiceView=createChoiceView({
     clear(x,z,dx,dz){familyPoint.x=x+cx;familyPoint.y=z+cy;return OrbitGeometry.wallFraction?.(cameraWalls,familyPoint,dx,dz)??1;},
@@ -1647,11 +1648,15 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         !guide.isGuiding&&journey.phase==='idle'&&!cardboard?.isActive()&&!events.isCrouched()&&
         !OWN_SHOTS.includes(life.pose?.id)&&faceOwner();
       // The last few steps to his seat already belong to the picture of him sitting there with the dogs.
-      const seatAt=AT_REST.includes(life.scene)?life.bound:null;
+      // `bound` is where he stops before he steps back onto the seat, some 60 cm short of it.
+      const seatStop=AT_REST.includes(life.scene)?life.bound:null;
+      if(seatStop!==seatFor){seatFor=seatStop;const item=seatStop&&furniture.find(i=>i.id==='客廳-2');seatPut=item?seatPose(item,0,0,seatStop):null;}
+      const seatAt=seatStop&&(seatPut??seatStop);
       const seatWay=seatAt?Math.hypot(seatAt.x-cx-avatarPosition.x,seatAt.y-cy-avatarPosition.z):Infinity;
       const nearSeat=seatWay<450&&roomAt(seatAt.x,seatAt.y).replace('餐廳','客廳')===roomAt(point.x,point.y).replace('餐廳','客廳');
       familyNow.seat=nearSeat&&seatWay>25?familySeat:null;
-      if(familyNow.seat){familySeat.x=seatAt.x-cx;familySeat.z=seatAt.y-cy;familySeat.fx=Math.sin(life.boundYaw);familySeat.fz=-Math.cos(life.boundYaw);}
+      familyNow.lap=nearSeat?familySeat:null;
+      if(nearSeat){familySeat.x=seatAt.x-cx;familySeat.z=seatAt.y-cy;familySeat.fx=Math.sin(life.boundYaw);familySeat.fz=-Math.cos(life.boundYaw);}
       familyNow.low=!!stroking;
       // A hand laid on a running shared view turns round it; it does not call up the next camera below.
       // A scene that brings its own view (the bath, the welcome) keeps it.
@@ -1821,9 +1826,11 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         !exState.active&&!seated&&(filming||walking||!!route.length||!life.pose);
       if(!onHim||!familySubjects?.crown(crown))crown.copy(lensEye);
       const hand=steering||hold;
-      if(hand||!onHim||sinceLeap===0)headKeeper.reset();
-      if(onHim)headKeeper.keep(sinceLeap===0?0:Math.min(.1,Math.max(0,dt)),lensEye,tiltAim,crown,Math.tan(camera.fov*Math.PI/360)/camera.zoom,
-        camera.aspect,false);
+      if(hand)headKeeper.reset();
+      headKeeper.keep(Math.min(.1,Math.max(0,dt)),lensEye,tiltAim,crown,Math.tan(camera.fov*Math.PI/360)/camera.zoom,
+        camera.aspect,sinceLeap===0);
+      // A new shot, a workout or an outing owes nothing to the correction of the one before.
+      if(!hand&&sinceLeap===0||exState.active||journey.phase!=='idle'||cardboard?.isActive())viewHandoff.reset();
       viewHandoff.apply(dt,lensEye,lensAim,tiltAim,hand);
       camera.lookAt(tiltAim);
       shownAim.copy(lensAim);
