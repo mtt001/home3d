@@ -50,6 +50,7 @@ test('the throw steps, releases quickly and balances the free arm',{skip:!availa
       }
       previous=p.clone();
       left.getWorldPosition(q);avatar.root.worldToLocal(q);
+      if(phase==='ready'&&age>.4||phase==='throw'&&age<.2)assert.ok(q.x<-15,'the free hand is beside him, not inside him: '+q.x.toFixed(1));
       if(phase==='ready'&&age>=.8&&windLeft===null)windLeft=q.z;
       if(phase==='throw'&&age<1/fps)releaseLeft=q.z;
       if(hips){

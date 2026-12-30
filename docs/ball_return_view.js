@@ -1,6 +1,7 @@
 import {BALL_RADIUS} from './dog_jaw.js';
 import {createBallReturn} from './ball_return.js';
 
+const FLIGHT=.62*.94;   // seconds to the first bounce (dog_play.js)
 export function createBallView({T,ball,game,fpv,groups,cx,cy,ramp,GIVE_TIME,GIVE_LATER}){
   const socket=new T.Vector3(),release=new T.Vector3(),grip=new T.Vector3();
   const velocity=new T.Vector3(),previous=new T.Vector3(),ballReturn=createBallReturn();
@@ -55,9 +56,11 @@ export function createBallView({T,ball,game,fpv,groups,cx,cy,ramp,GIVE_TIME,GIVE
     }else{
       ball.position.set(b.x-cx,b.height,b.y-cy);
       if(b.weight)ball.position.lerp(anchor.getWorldPosition(socket),b.weight);
-      if(hand&&releaseReady&&phase==='throw'&&age<.58){
-        const t=age/.58;
-        ball.position.lerp(release,1-t*t);ball.position.y+=16*Math.sin(Math.PI*t);
+      if(hand&&releaseReady&&phase==='throw'&&age<FLIGHT){
+        // Tossed: from the hand to the first bounce under gravity alone.
+        const t=age/FLIGHT;
+        ball.position.set(b.bounce.x-cx,BALL_RADIUS,b.bounce.y-cy).lerp(release,1-t);
+        ball.position.y+=490*FLIGHT*FLIGHT*t*(1-t);
       }
       if(hand&&phase==='give')ball.position.lerp(palmBall(hand),ramp((age-GIVE_LATER-.32)/.26)*ramp((GIVE_TIME-age)/.4));
     }

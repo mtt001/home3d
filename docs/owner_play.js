@@ -265,10 +265,10 @@ export function createPlayPose(T,root,parts,legs=null){
       if(phase==='ready'){
         const wind=ramp(age/.50),t=clamp01((age-.83)/.47);
         local.lerpVectors(ta.set(14,125,-25),tb.set(23,82,20),wind);
-        local.lerp(tb.set(23,113,-51),t*t*t);
+        local.lerp(tb.set(23,113,-51),t*t*(1.6-.6*t));
       }else{
-        const t=clamp01(age/.12),follow=1-(1-t)**3;
-        local.set(23,113,-51).addScaledVector(tb.set(-7,19,-69),.12/.47*follow);
+        // The hand slows as the ball leaves it, and never overtakes it.
+        local.set(23,113,-51).addScaledVector(tb.set(-1,5,-9.5),1-Math.exp(-age/.045));
       }
     }else if(phase==='ready'||phase==='throw'){
       const t=play.swing??(phase==='ready'?Math.max(0,(age-.83)/.47):1);
@@ -317,7 +317,7 @@ export function createPlayPose(T,root,parts,legs=null){
     if((phase==='ready'||phase==='throw')&&play.swing==null){
       // The other arm opens opposite the throwing arm.
       const back=phase==='ready'?ramp((age-.75)/.55):1-ramp((age-.12)/.43);
-      const balance=root.localToWorld(tc.set(-2-3*back,72,-12+(phase==='throw'?23:8)*back));
+      const balance=root.localToWorld(tc.set(-25-4*back,72,-10+(phase==='throw'?23:8)*back));
       const free=request('L',balance,(phase==='ready'?ramp(age/.15):ramp((.57-age)/.45))*(play.ballReturning?play.weight:1));
       ta.copy(forward).addScaledVector(up,-.5);
       handFrame(free.hand,ta,tc.copy(right).negate());
