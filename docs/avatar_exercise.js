@@ -1034,6 +1034,27 @@ function releaseStretch(cursor, floor, from, move, ready, seconds) {
   };
 }
 
+// Return the reaching hand along the knee-tap path before standing.
+function releaseTap(floor, time, seconds) {
+  const move=WARMUP.find(m=>m.id==='kneeTouch');
+  const start=Math.floor(time/move.repTime)*move.repTime;
+  const span=time-start, duration=Math.max(.4,3*span);
+  const centre=movePose(makePose(),move,start);
+  const after=floor?.begin(centre,null,standPose(),seconds);
+  return {
+    duration:duration+(after?.duration??0),
+    poseAt(out,t,target) {
+      if(t<duration) {
+        const k=clamp(t/duration,0,1);
+        movePose(out,move,start+span*(1-k)**2);
+        return '放鬆手臂，回正身體';
+      }
+      if(after) return after.poseAt(out,t-duration,target);
+      return '調整站姿';
+    }
+  };
+}
+
 // An airborne jumping jack cannot turn directly into a step. Play out
 // the same parabola and knee catch, also if another tap arrives in flight.
 function prepareSwitch(floor, from, move, ready, seconds, at) {
@@ -1258,7 +1279,8 @@ export function createExercise({ routine = ROUTINE, transition = TRANSITION, coa
     if (floor || from.armArc || recovery.source || floorPose.move) {
       const ready = move ? movePose(makePose(), move, at) : upright;
       const up = floorPose.move ? releaseYoga(floorPose, floor, from, move, ready, transition) : null;
-      passage = up ? up : recovery.source ? releaseStretch(recovery,floor,from,move,ready,transition)
+      passage = !move && state.move==='kneeTouch' && !state.preparing
+        ? releaseTap(floor,state.seconds,seconds) : up ? up : recovery.source ? releaseStretch(recovery,floor,from,move,ready,transition)
         : from.armArc ? lowerArms(floor,from,move,ready,transition)
         : prepareSwitch(floor, from, move, ready, seconds, passage?.jumpingAt ?? state.seconds % 1);
     } else passage=null;
