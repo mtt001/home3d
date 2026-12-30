@@ -689,7 +689,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   let headingSet=false,swinging=false,prevSpeed=0,accel=0,stopAge=-1,stopAmp=0,drive=0,breathPhase=isSara?2.1:0,poise=0,heed=1,winded=0,puff=0,warm=0,earFold=0,yawnAt=16+seed*30,yawnT=-1,gripTime=0;
   const footOffsets=legs.map(()=>0);
   const risePads=legs.map(()=>new THREE.Vector3()),riseDelta=new THREE.Vector3();
-  let wasSitting=false,riseTime=0;
+  const risingPaws=legs.map(()=>false),riseSettled=legs.map(()=>0),riseLocal=new THREE.Vector3();
+  let wasSitting=false,riseSeen=false;
   const blinkRanges=[];
   {
     const merged=head.children.find(child=>child.userData.mergedRanges?.['glossy-eye-1']);
@@ -2048,24 +2049,31 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         }
       }
     }
-    if(wasSitting&&state!=='sit'&&(state==='stand'||state==='idle'))riseTime=1;
-    if((state==='sit'||riseTime>0)&&!pose.sofa&&!moving){
-      body.updateWorldMatrix(true,true);rollInverse.copy(body.matrixWorld).invert();
-      for(let i=0;i<4;i++){
-        const hip=legs[i].hip;
-        paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
-        if(riseTime>0){
-          riseDelta.copy(paw).sub(risePads[i]).clampLength(0,55*dt).add(risePads[i]);
+    // Follow the final paw after posture and contact corrections. End the
+    // follower by distance, including a rise interrupted by another state.
+    if(wasSitting&&state!=='sit'){risingPaws.fill(true);riseSettled.fill(0);}
+    body.updateWorldMatrix(true,true);
+    rollInverse.copy(body.matrixWorld).invert();
+    for(let i=0;i<4;i++){
+      const hip=legs[i].hip;
+      paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
+      if(riseSeen&&risingPaws[i]&&!pose.sofa&&!pose.jump&&!pose.feet){
+        riseDelta.copy(paw).sub(risePads[i]);
+        const limit=(moving?110:55)*dt;
+        if(riseDelta.lengthSq()<=limit*limit)riseSettled[i]+=dt;
+        else riseSettled[i]=0;
+        if(riseSettled[i]>.65)risingPaws[i]=false;
+        if(riseDelta.lengthSq()>limit*limit){
+          riseDelta.clampLength(0,limit).add(risePads[i]);
           targetPaw.copy(riseDelta).applyMatrix4(rollInverse);
-          paw.applyMatrix4(rollInverse);
-          hip.position.x+=targetPaw.x-paw.x;hip.position.y+=targetPaw.y-paw.y;hip.position.z+=targetPaw.z-paw.z;
+          riseLocal.copy(paw).applyMatrix4(rollInverse);
+          hip.position.add(targetPaw.sub(riseLocal));
           paw.copy(riseDelta);
         }
-        risePads[i].copy(paw);
-      }
-      riseTime=Math.max(0,riseTime-dt);
-    }else riseTime=0;
-    wasSitting=state==='sit';
+      }else if(pose.sofa||pose.jump||pose.feet)risingPaws[i]=false;
+      risePads[i].copy(paw);
+    }
+    riseSeen=true;wasSitting=state==='sit';
   };
   // The chest gives when the forepaws take the weight of a jump down. It is laid
   // over the finished pose, from zero back to zero, and the legs do not move.
