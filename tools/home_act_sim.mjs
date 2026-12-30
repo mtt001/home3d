@@ -14,10 +14,12 @@ export async function setup(figure){
   return {T,avatar,bone,m,createProps,L,makeDogRig,items};
 }
 // `drag:[from,to]` in place of `span`: the slider is dragged to `from`, as journey_player.js takes it, and it plays on.
-export function run(C,{fps=60,brief=false,span,drag,onFrame}){
+// With `slide:{every,step}` it stays paused instead, and the slider goes on by `step` s every `every` frames.
+export function run(C,{fps=60,brief=false,span,drag,slide,onFrame}){
   const {T,avatar,m,createProps,L,makeDogRig,items}=C;
   const scene=new T.Scene(),party=new T.Group();scene.add(party);createProps(T,scene,0,0);
   const gear=m.journey_gear.createJourneyGear({T,party,avatar}),acts=m.journey_leave_act.createLeaveActs({T,scene,party,cx:0,cy:0});
+  if(drag)gear.home();   // the page has built them before there is a slider to drag
   const j=m.journey.createJourney({route:{p:[[0,0],[1,0],[0,0]],total:2},toScene:(x,y,z)=>[x,y,z],ground:()=>0,leave:{gear:true,brief}});
   const S=j.segments,out=S.find(s=>s.leaveEnd),back=S.find(s=>s.leaveBack);
   const spans={out:[0,out.start+out.duration],back:[back.start,j.total]};
@@ -34,9 +36,10 @@ export function run(C,{fps=60,brief=false,span,drag,onFrame}){
   avatar.root.position.set(0,0,0);avatar.hide?.();
   const dt=1/fps,clipContact=new T.Vector3(0,.18,0);
   for(let f=0;;f++){
-    const time=Math.min(b,a+f*dt);
-    const s=f?j.update(dt):j.seek(a);
+    const time=Math.min(b,a+(slide?Math.floor(f/slide.every)*slide.step:f*dt));
+    const s=slide?j.seek(time):f?j.update(dt):j.seek(a);
       if(Math.abs(s.time-time)>1e-6&&f)Object.assign(s,j.seek(time));
+    const seek=Boolean(drag)&&(slide?f%slide.every===0:!f),passed=slide?0:dt;   // story time that goes by
     const [x,y,z]=s.position,seg=S[s.segment];
     const heading=Math.atan2(s.direction[2],s.direction[0])||0;
     const bodyHeading=bodyTurn.step(heading,dt,!f);
@@ -85,9 +88,8 @@ export function run(C,{fps=60,brief=false,span,drag,onFrame}){
     avatar.setGear({shoes:m.journey_leave.shoesOn(S,s),...m.journey_gear.gearState(S,s)});
     const gearOwner={x:px,z:pz,yaw:0};
     let gearPlay=null;
-    ownerYaw=ownerTurn.step(ownerYaw,dt,!f||leadTurn.turning,14,5);
+    ownerYaw=ownerTurn.step(ownerYaw,passed,!f||leadTurn.turning,14,5);
     gearOwner.yaw=ownerYaw;
-    const seek=Boolean(drag)&&!f;
     gearPlay=gear.pose(S,s,gearOwner,seek);
     const actPlay=gearPlay?null:acts.pose(S,s,gearOwner);
     const usePlay=gearPlay??actPlay??play;
@@ -102,11 +104,15 @@ export function run(C,{fps=60,brief=false,span,drag,onFrame}){
     }
     avatar.root.position.y=y;
     if(gearPlay||seg.gear){avatar.root.updateMatrixWorld(true);gearPlay=gear.pose(S,s,gearOwner,seek);}
-    if(seek)guard.reset();
-    guard.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null,true,dt);
+    if(seek){
+      gearPlay=m.journey_pose_guard.settleScrub?.({avatar,body,play,floor:y,dt:0,
+        gearPose:fitted=>gear.pose(S,s,gearOwner,fitted),actPose:()=>acts.pose(S,s,gearOwner)})??null;
+      guard.reset();
+    }
+    guard.step(s.time,true,gearPlay?()=>avatar.pinHands(gearPlay.reaches):null,true,passed);
     const hold=clipW*clipW*clipW;
     if(hold>0&&play?.reaches){for(const r of play.reaches){r.contact=clipContact;r.weight=hold;}avatar.pinHands(play.reaches);}
-    guard.calm?.(f?dt:0);
+    guard.calm?.(f?passed:0);
     avatar.root.updateMatrixWorld(true);
     gear.render(S,s,gearOwner);
     const {held}=readPalms(px,pz,y,heading);
@@ -117,6 +123,6 @@ export function run(C,{fps=60,brief=false,span,drag,onFrame}){
     leashes.update(rope);
     party.updateMatrixWorld(true);
     onFrame({f,s,seg,time:s.time,j,S,gear,party,scene,dogs,leashes,limbs:rope.limbs,entryDogs,play:usePlay,gearPlay,held,owner:gearOwner,rigs,tips});
-    if(time>=b)break;
+    if(slide?f*slide.step>=(b-a+slide.step)*slide.every:time>=b)break;
   }
 }
