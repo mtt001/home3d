@@ -22,7 +22,7 @@ test('unrelated actions retain the original joint transforms', {skip}, async t=>
     const lifeId=id==='morning'?'wake':id;
     const spot=['eat','wash','morning'].includes(id)?station(lifeId,model.furniture,nav,nav.spawn()):null;
     avatar.hide();
-    const hash=createHash('sha256');
+    const hash=createHash('sha256'),retained=createHash('sha256');
     const buf=Buffer.alloc(7*8);
     for(let i=0;i<90;i++){
       const walking=id==='walk'||id==='leash';
@@ -35,9 +35,12 @@ test('unrelated actions retain the original joint transforms', {skip}, async t=>
         const v=[b.position.x,b.position.y,b.position.z,b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w];
         for(let k=0;k<7;k++)buf.writeDoubleLE(v[k],k*8);
         hash.update(buf);
+        if(id==='morning'&&!/^UpperArm[LR]$/.test(b.name))retained.update(buf);
+        if(id==='eat'&&!mealReach.test(b.name))retained.update(buf);
       }
     }
     results[id]=hash.digest('hex');
+    if(UNTOUCHED[id])assert.equal(retained.digest('hex'),UNTOUCHED[id],id+' unaffected joints');
   }
   assert.deepEqual(results,EXPECTED);
 });
@@ -51,10 +54,19 @@ test('unrelated actions retain the original joint transforms', {skip}, async t=>
 // 12/30: the walk itself changed (arms, shoulders, head: at most 11.70 cm free, 6.63 cm with leads). Eat follows
 // the walk with leads here and differs until frame 10; run first in a fresh avatar it is identical to a69c2b7a
 // in all bone world positions over 90 frames: 0.00 cm.
+// S6 deliberately swivels both upper arms in wake and brings the tray
+// reach forward in eat. Keep the full post-change hash below. Additionally
+// pin all 78 other wake bones and 50 other meal bones to 975a0eb7.
+// The pack lag samples matrix updates during the arm solve, even indoors.
+const mealReach=/^(UpperArm[LR]|LowerArmL|Palm[LR]|Thumb1L|forearm-twist-[lr]-[123]|fseg-l-[0-3]-[abc]|hike-pack-bob|shirt-lift-l|shirt-swing-l-[012]|sleeve-elbow-l)$/;
+const UNTOUCHED={
+  eat:'42c591a68716e692e0d731e2b3abd5d7f7f5d1196cafd75ae71f33382afb552d',
+  morning:'e9f8c244d82fb1f66847468edf29a79ebf20470996946d0faaa5850592ae18e0'
+};
 const EXPECTED={
   walk:'a411fdacb68e2ca85a9d35a353bddc05944225e1e948e57e84d0aa1b7f43179c',
   leash:'9a1c4e99e3189df936dea4953a475ace5fc3948f8a06ec48ff2fe1380f978226',
-  eat:'c47c3b882a088469f6c6ba11aa4770bf108e3a123042430103dd1d4ae4d2f405',
+  eat:'05956fb26aeb7cc040f73b6282375b6afc7c87514afc4170f81816f80bf9fc39',
   wash:'870c94b2f468bee68473aad93feace582b8ba775c899a2f024aa2fc9690f1609',
-  morning:'370d34b1781e562d276bd4a5cddb52fbdfac21fdd12fcf66a4f7367772975788'
+  morning:'3439c7570360b4947b4b204eb205e86bcbf6c2714610a97d09cbdb8659f7d1b3'
 };
