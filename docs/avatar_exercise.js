@@ -1010,7 +1010,8 @@ function returnClock(sample) {
 }
 
 function lowerArms(floor,from,move,ready,seconds){
-  const clock=from.armArc, route=returnClock((out,k)=>{stand(out);tricepsArc(out,clock*k,0);}), duration=move?Math.min(1.85,route.duration):route.duration;
+  const clock=from.armArc, route=returnClock((out,k)=>{stand(out);tricepsArc(out,clock*k,0);}),
+    duration=move?Math.min(1.85,route.duration):Math.max(1.55,route.duration);
   const simulated=standPose();
   tricepsArc(simulated,clock,0);
   const residual=from.hands.map((h,i)=>h.u-simulated.hands[i].u);
