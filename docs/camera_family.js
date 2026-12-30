@@ -7,7 +7,10 @@ import {boxEntry} from './fpv_workout_view.js';
 
 export const HOLD=4;            // s at least between two changes of view
 const STILL=1.2, BAD=1;         // s he must have stopped; s the view must have been lacking
-const LEGS=[[25,50],[32,10]], LEG=170, ROOMY=280, PASSING=150;   // seated: knees and feet, [cm ahead of the seat, height]; cm the lens stands off
+// Seated: his hips, knees and each foot [cm ahead of the seat, height, to the side]; cm the lens stands off; s a missing
+// dog is waited for; finalists rated per frame (four sight tests for each finalist:
+// with the check of the running view, 12 more in a frame at most).
+const LEGS=[[-15,52,0],[25,50,0],[32,10,-13],[32,10,13]], LEG=120, ROOMY=280, PASSING=150, SOONER=3, BUDGET=2, APART=90;
 const BACK=110;                 // his back to the lens: worse than his side, better than losing a dog beside him
 const NEAR=230, AWAY=430;       // a dog this far off is on its own errand: half as much is given up for it
 const DULL=3, SETTLED=8, MORE=90;   // everybody is in it, but from behind or far off: after so long it may change once, for so much better
@@ -32,7 +35,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   const eye={x:0,y:0,z:0}, aim={x:0,y:0,z:0}, point={x:0,y:0,z:0};
   const finalists=Array.from({length:SHORT},spot);
   const goal={x:0,y:0,z:0,on:false,speed:0};
-  let nudge=0, dull=0, on=false, still=0, since=HOLD, bad=0, check=0, next=0, final=-1, x0=0, z0=0, solid=null, missing=0, alone=0;
+  let nudge=0, seen=0, dull=0, on=false, still=0, since=HOLD, bad=0, check=0, next=0, final=-1, x0=0, z0=0, solid=null, missing=0, alone=0;
   const pace=[0,1].map(()=>({x:0,z:0,lx:0,lz:0,seen:false}));   // how fast each dog goes, cm/s
   function follow(dt){
     const turn=faces.known?1-Math.exp(-dt/1.5):1;
@@ -138,10 +141,20 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     out.x=e.x+Math.sin(turn)*Math.cos(tilt)*far;out.y=e.y+Math.sin(tilt)*far;out.z=e.z+Math.cos(turn)*Math.cos(tilt)*far;
     return out;
   }
+  // He sits, or is about to: his knees and feet belong in the picture, not behind a chair.
+  function lapCost(e){
+    const lap=scene.lap;let cost=0;
+    if(lap)for(let i=0;i<LEGS.length;i++){
+      const l=LEGS[i];
+      point.x=lap.x+lap.fx*l[0]-lap.fz*l[2];point.y=l[1];point.z=lap.z+lap.fz*l[0]+lap.fx*l[2];
+      if(hidden(e,point))cost+=LEG;
+    }
+    return cost;
+  }
   // What it costs not to see a dog: less the further it is from him, so that he is not filmed small or from behind for it.
   function worth(dog){
     const k=Math.max(0,Math.min(1,(Math.hypot(dog.x-scene.head.x,dog.z-scene.head.z)-NEAR)/(AWAY-NEAR)));
-    return 260-150*k;
+    return (260-150*k)*(scene.lap?1.4:1);
   }
   /** How much a view lacks. 0: face and every dog, from a comfortable distance. */
   function rate(e,a,limit=Infinity){
@@ -170,14 +183,8 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     }
     if(cost>limit)return cost;
     if(hidden(e,head)){cost+=600;missing++;}
-    // He sits, or is about to: his knees and feet belong in the picture, not behind a chair.
-    const lap=scene.lap;
     // The dogs gather round him: room for them, and his face rather than the back of his head.
-    if(lap)cost+=Math.max(0,ROOMY-far)+Math.max(0,.3-front)*250;
-    if(lap)for(let i=0;i<2;i++){
-      point.x=lap.x+lap.fx*LEGS[i][0];point.y=LEGS[i][1];point.z=lap.z+lap.fz*LEGS[i][0];
-      if(hidden(e,point))cost+=LEG;
-    }
+    if(scene.lap)cost+=Math.max(0,ROOMY-far)+Math.max(0,.3-front)*250;
     for(const dog of scene.dogs)
       if(place(e,a,dog)<=EDGE&&(inTheWay(e,dog)||hidden(e,dog))){cost+=worth(dog);missing++;}
     if(cost>limit)return cost;
@@ -217,7 +224,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
   // `fixed`: a camera that does not turn to them.
   function prospect(e,fixed=null){
     foresee();const a=fixed??frame(e,aim);let cost=rate(e,a);today();
-    cost+=lasting(e,a);
+    cost+=lasting(e,a)+lapCost(e);
     if(scene.low){rate(e,a);cost+=missing*60;}
     return cost;
   }
@@ -230,6 +237,11 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     let worst=0;
     for(let k=1;k<SHORT;k++)if(finalists[k].cost>finalists[worst].cost)worst=k;
     const cost=rate(eye,frame(eye,aim),finalists[worst].cost);
+    // His legs are only looked for among the finalists, so these must not all stand in one corner.
+    if(scene.lap)for(let k=1;k<SHORT;k++){
+      const f=finalists[k];
+      if(f.cost<Infinity&&Math.hypot(f.x-eye.x,f.z-eye.z)<APART){worst=k;break;}
+    }
     if(cost<finalists[worst].cost){const f=finalists[worst];f.x=eye.x;f.y=eye.y;f.z=eye.z;f.cost=cost;}
     return true;
   }
@@ -307,17 +319,19 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       check-=dt;
       if(check<=0){
         check=.25;
-        this.current=on?rate(shot.eye,shot.aim):rate(now.base,now.baseAim);
+        seen=lapCost(on?shot.eye:now.base);
+        this.current=(on?rate(shot.eye,shot.aim):rate(now.base,now.baseAim))+seen;
         // A spot once taken is kept while it shows everybody, also when he turns his back for a moment.
         bad=(on?missing>0||losing(shot.eye,shot.aim):this.current>GOOD)?bad+.25:0;
         dull=on&&!missing&&this.current>GOOD?dull+.25:Math.min(dull,0);
         // Not at once after a cut, and one glide at a time.
         // Nor for a dog on her way: the place was chosen for where she will be.
         let awaited=false;for(const d of scene.dogs)if(d.going)awaited=true;
-        if(on&&!awaited&&bad>=SOON&&since>1&&!goal.on&&(nudge-=.25)<=0){nudge=.5;if(nearby()){goal.on=true;goal.speed=0;}}
+        if(on&&!awaited&&bad>=SOON&&since>1&&!goal.on&&(nudge-=.25)<=0){nudge=.5;if(nearby()&&!(scene.lap&&lapCost(goal)>seen)){goal.on=true;goal.speed=0;}}
       }
       // Look for another place only when one may be needed, and then fast: they keep moving meanwhile.
-      const hold=now.hold??HOLD;
+      // Seated, he stays put: a dog left out of the picture is not waited for so long.
+      const hold=scene.lap&&!scene.seat?SOONER:now.hold??HOLD;
       const tired=dull>=DULL&&since>=SETTLED&&!goal.on;
       if(!bad&&!tired||since<hold-.5&&!(now.urgent&&!on)){if(next)restart();return on;}
       if(next<CANDIDATES){
@@ -328,7 +342,8 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       }
       if(final<SHORT-1){
         // They have moved on while the places were tried: rate the winners as things stand now.
-        for(let left=8;left>0&&final<SHORT-1;left--){
+        // Not in the frame that has just looked at the legs for the running view.
+        for(let left=!scene.lap?8:check<.25?BUDGET:0;left>0&&final<SHORT-1;left--){
           const f=finalists[++final];
           if(f.cost<Infinity)f.cost=prospect(f);
         }
