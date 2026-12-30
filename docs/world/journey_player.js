@@ -680,6 +680,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
     hint.hidden=!name;
     signals?.update([px,y,pz],s.crossing);
     const exterior=outdoorAmount(s.position,s.type);
+    if(seekView&&weather?.value==='rain'&&s.time>=(journey.segments.find(v=>v.type==='outdoor-route')?.start??Infinity))rainTrip.update(true,1);
     const rainy=rainTrip.update(weather?.value==='rain',exterior);
     const outdoorLight=lightFade.step(exterior,dt,seekView);
     if(world.world)world.world.context.journeyOutdoor=outdoorLight;   // the page's tone curve follows it (indoor_light.js)
@@ -924,6 +925,7 @@ export function installJourney({THREE:T,scene,camera,controls,world,model,cx,cy,
       gearPlay=journeyGear?.pose(journey.segments,s,gearOwner,seekView);
       if(firstPerson)avatar.root.visible=true;
       return {x:px,z:pz,yaw:ownerYaw,play:gearPlay??leaveActs?.pose(journey.segments,s,gearOwner)??play,holdLeash:entryDogs.map(d=>d.leash),
+      stairBackwards:!!s.reversed,
       stairAt:s.type==='stairs'?stairFooting(journey.segments[s.segment],s.pathT,y,cx,cy):onTreads?footing.tread:null,
       stepFacing:!!leadTurn.turning,turnIn:!!journey.segments[s.segment].act,snapFacing:!!leadTurn.turning&&(turnJump||!wasPlaying),
       walking:pose.walking,walkDistance:s.walkDistance,playback:Number(speed.value),visible:true,dt:seekView?0:dt,

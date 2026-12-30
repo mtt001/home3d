@@ -126,3 +126,15 @@ for(const access of ['lift','stairs'])test(access+': interrupt at each route sta
     j.pause();
   }
 });
+test('reversed nearby dogs retain greeting, towel and visible feeding',()=>{
+  const w=world();w.poses[0].x=930;w.poses[0].y=570;
+  w.poses[1].x=906;w.poses[1].y=550;
+  w.care.start('home',{wet:true,greet:true});
+  const seen=new Set();let view=false;
+  for(let i=0;i<1500&&w.care.active;i++){
+    seen.add(w.care.stepId);w.tick();
+    if(w.care.stepId==='feed'&&w.gesture?.view)view=true;
+  }
+  for(const id of ['greetAt','greetPet','paw','towelBack','feed','drink'])assert.ok(seen.has(id),id);
+  assert.ok(view,'feeding must show the bowls');
+});

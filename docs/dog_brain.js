@@ -108,7 +108,7 @@ export function makeDogBrain(model, items, options={}) {
     if(routine&&routine.phase!=='active'&&bout)endBout();
     // A free-roam trip to the bowl may already be under way at switch-on.
     for(const a of agents){
-      if(routine?.phase==='meal'&&a.state==='eat'&&!a.play?.drink)a.lastMeal=routine.slot;
+      if(routine?.phase==='meal'&&a.state==='eat'&&!a.play?.drink&&!a.play?.care)a.lastMeal=routine.slot;
       if(a.nextAction==='eat')a.mealSlot=routine?.phase==='meal'?routine.slot:null;
     }
   }
@@ -1068,7 +1068,7 @@ export function makeDogBrain(model, items, options={}) {
   function playHold(id,heading,state='stand',watchFetch=false,token){
     const a=playCommand(id);if(!a)return false;
     a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=a.launchPrep=0;
-    if(state==='eat'&&routine?.phase==='meal')a.lastMeal=routine.slot;
+    if(state==='eat'&&routine?.phase==='meal'&&!token?.care)a.lastMeal=routine.slot;
     // 'drink' is the same head-in-the-bowl pose, and no meal.
     a.play=Object.assign(token??{},{heading,watchFetch,drink:state==='drink'});a.state=state==='drink'?'eat':state;a.until=Infinity;return true;
   }

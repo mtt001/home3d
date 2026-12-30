@@ -894,7 +894,7 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
   // HANDOVER s of story time: what was drawn minus what is wanted now, dying away. Kept in his own frame.
   const HANDOVER = 0.35;
   const hand = { mode: null, t: 1, clock: 0, story: 0, snap: true, last: new Float64Array(9), from: new Float64Array(9), now: new Float64Array(9) };
-  let turnedRound = false;
+  let turnedRound = false, stairReverse;
   function handover(mode, w, unit, clock) {
     const cos = Math.cos(root.rotation.y), sin = Math.sin(root.rotation.y), at = root.position, now = hand.now;
     now[0] = (hipW.setFromMatrixPosition(leg[0].thigh.matrixWorld).y + vTmp.setFromMatrixPosition(leg[1].thigh.matrixWorld).y) / 2 - at.y;
@@ -922,7 +922,8 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
     // Walking the flights backwards in time (回家 pressed there) he faces the other way: the shoes change sides,
     // what was a climb is a descent, and no toe points down.
     const side = (feet[0].x - feet[1].x) * vSide.x + (feet[0].z - feet[1].z) * vSide.z;
-    if (side < -8 * unit / CM_PER_MODEL) turnedRound = true; else if (side > 8 * unit / CM_PER_MODEL) turnedRound = false;
+    if (stairReverse !== undefined) turnedRound = stairReverse;
+    else if (side < -8 * unit / CM_PER_MODEL) turnedRound = true; else if (side > 8 * unit / CM_PER_MODEL) turnedRound = false;
     const climb = turnedRound ? -tread.feet.climb : tread.feet.climb;
     const riser = 7.3;     // how far the line of the stair is above the tread he steps down to
     const want = climb < 0 ? Math.sqrt(Math.max(0, (.987 * long) ** 2 - 14 ** 2)) - riser : (climb > 0 ? .94 : .975) * long;
@@ -1567,7 +1568,8 @@ export function createAvatarGait({ THREE, model, bones, root = model, soleHeight
    * @param {object} [s.travel] ground contact, heading and position discontinuities
    * @param {number} [s.floor]   world height of the ankle on the floor (default: the lowest clip ankle); set while standing up from a seat
    */
-  function apply({ serveLow: low = 0, phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false, freeWalk = false, armWalk = freeWalk, turnExit = 0, keepPlants = false, calm = 1 } = {}) {
+  function apply({ stairBackwards, serveLow: low = 0, phase = 0, walk = 0, idle = 0, stairs = 0, hold = 0, carried = null, shade = 0, speed = 1, clock = 0, cycle = 0, dt = 1 / 60, floor, drive = 0, seatedWeight = 0, moving = walk > .5, travel, tread, slope = null, mayStand = true, scene = false, ease = null, figureIdle = false, freeWalk = false, armWalk = freeWalk, turnExit = 0, keepPlants = false, calm = 1 } = {}) {
+    stairReverse=stairBackwards;
     const settleTarget = freeWalk && !moving && walk < .001 && !scene && !keepPlants && seatedWeight < .001 ? 1 : 0;
     freeStandSettle += (settleTarget-freeStandSettle)*(1-Math.exp(-Math.max(0,dt)/.45));
     if (!ready || (walk <= 0.001 && idle <= 0.001)) return null;
@@ -2507,7 +2509,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     bone.quaternion.copy(routeParentQ).invert().multiply(routeTurnQ).multiply(routeHeadQ);
     bone.updateMatrixWorld(true);
   }
-  function update({ posed, life, approach, x, z, yaw, stairAt, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
+  function update({ posed, life, approach, x, z, yaw, stairAt, stairBackwards, walking, walkDistance, playback = 1, crouched, seated, visible, dt, dogs = [], leashDogs = dogs, cx = 0, cy = 0, seatOffset = 0, seatArms, exercise, leashes: leashesInput, holdLeash, play, greet = false, time = 0, lookAt, footing, ahead, viewer, automatic = false, floorWalk = false, stepFacing = false, snapFacing = false, turnIn, freeWalk: indoorWalk = undefined, still = false, snap = false } = {}) {
     if(routeChestChanged){routeChestChanged.quaternion.copy(routeChestRest);routeChestChanged=null;}
     if(routeHeadChanged){routeHeadChanged.quaternion.copy(routeHeadRest);routeHeadChanged=null;}
     // Before the pose restores: some of them put the whole body back where they found it.
@@ -2806,7 +2808,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacement > 90);
       if(snap)figureBlend=life||play?0:1;
       else figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
-      gait.apply({ freeWalk, keepPlants:stepFacing, calm:snap?1:smoothStep(strideGate), armWalk: indoorWalk === true && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      gait.apply({ stairBackwards, freeWalk, keepPlants:stepFacing, calm:snap?1:smoothStep(strideGate), armWalk: indoorWalk === true && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease: dailyStance(life?.id, life?.weight ?? 0, walkingNow, life?.t ?? 0) ?? ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }
