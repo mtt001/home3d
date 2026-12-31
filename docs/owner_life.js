@@ -651,7 +651,7 @@ export function direct(view,p,walls,pose,still=false){
       turn=open(FOLD_TURN)<.5&&open(-FOLD_TURN)>open(FOLD_TURN)?-FOLD_TURN:FOLD_TURN;
       far=FOLD_REACH;high=190;aim=110;ahead=18;
     }
-    angle=yaw+turn+(at==='fold'?.05:.1)*Math.sin(time/44*Math.PI*2);
+    angle=id==='wipe'?yaw+turn:yaw+turn+(at==='fold'?.05:.1)*Math.sin(time/44*Math.PI*2);
     radius=far;
     y=high;
     focus=aim;
@@ -738,6 +738,11 @@ export function direct(view,p,walls,pose,still=false){
     const up=Math.atan2(headTop(seat)-eye,Math.hypot(x*k,z*k));
     const need=eye+Math.hypot(x*k-targetX,z*k-targetZ)*Math.tan(up-headAngle);
     targetY+=weight*Math.max(0,need-targetY);
+  }
+  if(id==='wipe'&&pose.stops?.[0]) {
+    const first=pose.stops[0].end;
+    const dx=first.x-p.x,dz=first.y-p.y;
+    return {dx:x*k+dx,dz:z*k+dz,y:eye,targetX:targetX+dx/2,targetZ:targetZ+dz/2,targetY};
   }
   return {dx:x*k,dz:z*k,y:eye,targetX,targetZ,targetY};
 }

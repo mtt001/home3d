@@ -50,7 +50,7 @@ const range = (key, x) => {
 const max = (key,x) => maxima[key]=Math.max(maxima[key]??0,x);
 const count = key => counts[key]=(counts[key]??0)+1;
 const up = v(0,1,0), soles = ['footl','footr'];
-let prior=null, planted=null;
+let prior=null, planted=null, lastRight=null;
 const first=s.stops[0];
 for(let f=0;f<90;f++)avatar.update({visible:true,dt:1/60,x:first.end.x,z:first.end.y,yaw:first.yaw,life:null});
 const flatFeet=soles.map(n=>bone(n).getWorldQuaternion(q()));
@@ -76,6 +76,13 @@ function inTable(a,b,h) {
   if(h>=17.5&&h<=20.5&&Math.abs(a)<52&&Math.abs(b)<33)return true;
   return h>=0&&h<=47&&Math.abs(Math.abs(a)-52)<4.1&&Math.abs(Math.abs(b)-33)<4.1;
 }
+// Find the drawn vertices dominated by each right distal finger bone.
+const digits = Array.from({length:4},(_,d)=>{
+  const boneIndex=mesh.skeleton.bones.findIndex(b=>b.name.toLowerCase()==='fseg-r-'+d+'-b');
+  const ids=[], si=mesh.geometry.attributes.skinIndex, sw=mesh.geometry.attributes.skinWeight;
+  for(let j=0;j<si.count;j++)for(let k=0;k<4;k++)if(si.getComponent(j,k)===boneIndex&&sw.getComponent(j,k)>.5){ids.push(j);break;}
+  return ids;
+});
 function frame(x,z,yaw,life, mode, f) {
   avatar.update({visible:true,dt:1/60,x,z,yaw,life});
   avatar.root.parent.updateMatrixWorld(true);
@@ -86,11 +93,12 @@ function frame(x,z,yaw,life, mode, f) {
   const contact=mode==='wipe' && life.t-life.stops[life.leg].at>=2 && life.t-life.stops[life.leg].at<=7.7;
   if(contact) {
     count('contactFrames');
+    if(lastRight)max('contactSpeed',R.distanceTo(lastRight)*60);
     range('rightPalmAboveTable',R.y-table.h); range('rightPalmGapToCloth',R.y-table.h-.725); range('leftPalmAboveTable',L.y-table.h);
     for(const [side,p] of [['r',R],['l',L]]) {
       const w=wrist(side); range(side+'Flex',w[0]);range(side+'Side',w[1]);
       const elbow=pos('lowerarm'+side), end=pos('palm'+side);
-      for(let j=0;j<=12;j++) if(blocked(elbow.clone().lerp(end,j/12)))count('forearmHits');
+      for(let j=0;j<=12;j++) if(blocked(elbow.clone().lerp(end,j/12))){count('forearmHits');}
     }
     range('backDegrees',Math.atan2(trunk.dot(ahead),trunk.y)*180/Math.PI);
     for(const side of ['l','r']) {
@@ -111,7 +119,21 @@ function frame(x,z,yaw,life, mode, f) {
         count('drawnVertices');
       }
       const cloth=avatar.root.getObjectByName('wipe-cloth');
-      if(cloth)for(const a of [-6,0,6])for(const b of [-5,0,5])if(blocked(cloth.localToWorld(v(a,0,b))))count('clothObstacleHits');
+      if(cloth) {
+        const pq=bone('palmr').getWorldQuaternion(q()), inv=pq.clone().invert();
+        let covered=0;
+        for(const ids of digits) {
+          let tip=null, far=-Infinity;
+          for(const j of ids) {
+            mesh.getVertexPosition(j,vert).applyMatrix4(mesh.matrixWorld);
+            const along=vert.clone().sub(pos('palmr')).applyQuaternion(inv).y;
+            if(along>far){far=along;tip=vert.clone();}
+          }
+          if(tip){const p=cloth.worldToLocal(tip);if(Math.abs(p.x)<=6&&Math.abs(p.z)<=8&&p.y>=-.5&&p.y<=5)covered++;}
+        }
+        count('tipFrames');if(covered===4)count('allTipsCovered');
+      }
+      if(cloth)for(const a of [-6,0,6])for(const b of [-8,0,8])if(blocked(cloth.localToWorld(v(a,0,b))))count('clothObstacleHits');
       for(const j of bodyVertices){
         outfit.getVertexPosition(j,vert).applyMatrix4(outfit.matrixWorld);
         const [a,b]=onTable(vert);
@@ -124,6 +146,7 @@ function frame(x,z,yaw,life, mode, f) {
       }
     }
   } else planted=null;
+  lastRight=contact?R.clone():null;
 }
 const pose=(leg,t,more={})=>({...s,origin:{x:0,y:0},id:'wipe',choreography:true,weight:1,leg,t,...more});
 for(const [leg,stop] of s.stops.entries()) {

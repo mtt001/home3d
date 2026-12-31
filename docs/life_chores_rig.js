@@ -910,9 +910,9 @@ export function houseWipingAndTidy(T, k) {
   function buildWipe(group) {
     const cloth = new T.Group();
     cloth.name = 'wipe-cloth'; group.add(cloth);
-    part(cloth, new T.BoxGeometry(12, 0.9, 10), 0x73a9a2);
-    part(cloth, new T.BoxGeometry(11.8, 0.35, 9.7), 0x90bdb4, 0, 0.55, 0);
-    part(cloth, new T.BoxGeometry(11.5, 0.12, 0.45), 0x527f79, 0, 0.76, 4.1);
+    part(cloth, new T.BoxGeometry(12, 0.9, 16), 0x73a9a2);
+    part(cloth, new T.BoxGeometry(11.8, 0.35, 15.7), 0x90bdb4, 0, 0.55, 0);
+    part(cloth, new T.BoxGeometry(11.5, 0.12, 0.45), 0x527f79, 0, 0.76, 7.1);
     return { group, cloth };
   }
   const flat = Q().setFromRotationMatrix(new T.Matrix4().makeBasis(v(1,0,0), v(0,0,-1), v(0,1,0)));
@@ -952,11 +952,13 @@ export function houseWipingAndTidy(T, k) {
     k.turnBody(k.head, v(1,0,0), -0.12 * bend);
     // Three slow passes, offset across the strip. Cosine eases both ends of each stroke.
     const phase = Math.max(0, Math.min(1, (t-1.9)/5.9));
-    const wave = -Math.cos(phase * Math.PI * 6);
+    const wave = -Math.cos(phase * Math.PI * 4);
     const angle = stop.yaw, right = { x: Math.cos(angle), y: Math.sin(angle) };
     const forward = { x: Math.sin(angle), y: -Math.cos(angle) };
-    const spot = { x: stop.spot.x + right.x*8*wave + forward.x*(phase-.5)*5,
-      y: stop.spot.y + right.y*8*wave + forward.y*(phase-.5)*5 };
+    const spot = { x: stop.spot.x + right.x*14*wave + forward.x*(phase-.5)*12,
+      y: stop.spot.y + right.y*14*wave + forward.y*(phase-.5)*12 };
+    k.turnBody(k.spine, UP, .065 * wave * press * (1-retract) * weight);
+    k.turnBody(k.head, UP, .12 * wave * press * (1-retract) * weight);
     // Plan coordinates are stationary even if the root shifts as the knees bend.
     const surface = planned(pose, spot, stop.height + 2.0, contact);
     // The left hand rests on the clear edge while the right makes contact.
@@ -977,7 +979,7 @@ export function houseWipingAndTidy(T, k) {
       const q = arms.sides.R.palm.getWorldQuaternion(hand);
       const localQ = root.getWorldQuaternion(Q()).invert().multiply(q);
       prop.cloth.quaternion.copy(localQ).multiply(flat.clone().invert());
-      prop.cloth.position.copy(p).add(a.copy(palmOffset).applyQuaternion(localQ));
+      prop.cloth.position.copy(p).add(a.set(0,9,-2.2).applyQuaternion(localQ));
       // When pocketed the cloth is entirely inside the body and no longer drawn.
       prop.cloth.scale.setScalar(Math.max(.001, 1-smooth((pocket-.65)/.35)));
       prop.cloth.visible = pocket < .995;

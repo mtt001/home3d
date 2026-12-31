@@ -63,11 +63,17 @@ test('the live rig and sculpted hands meet the wipe contact and clearance limits
   const out=execFileSync(process.execPath,[fileURLToPath(new URL('../tools/life_wipe_probe.mjs',import.meta.url))],{encoding:'utf8'});
   const {ranges:r,maxima:m,counts:c}=JSON.parse(out.trim().split('\n').at(-1));
   assert.ok(c.contactFrames>0&&c.drawnVertices>0);assert.equal(c.stopCases,10);
+  assert.ok(c.tipFrames>0&&c.allTipsCovered/c.tipFrames>=.95);
+  const station=houseStation('wipe',M.furniture,nav,{x:700,y:300});
+  const [a,b]=station.stops;
+  assert.ok(Math.hypot(a.end.x-b.end.x,a.end.y-b.end.y)>=55);
+  assert.ok(Math.abs(a.yaw-b.yaw)<Math.PI/6);
+  assert.ok(m.contactSpeed<=60);
   for(const key of ['rightPalmGapToCloth','leftPalmAboveTable'])assert.ok(r[key][0]>=0&&r[key][1]<=1.5,key);
   assert.ok(r.drawnHandAboveTable[0]>=-.5);
   for(const key of ['rFlex','lFlex'])assert.ok(r[key][0]>=-75&&r[key][1]<=75,key);
   for(const key of ['rSide','lSide'])assert.ok(Math.max(...r[key].map(Math.abs))<=30,key);
   assert.ok(r.backDegrees[1]<=70);
-  for(const [key,value] of Object.entries(m))assert.ok(value<=8,key+' '+value);
+  for(const [key,value] of Object.entries(m))if(key!=='contactSpeed')assert.ok(value<=8,key+' '+value);
   for(const key of ['forearmHits','drawnHandObstacleHits','clothObstacleHits','handTablePenetrations','bodyTableHits','bodyChairHits'])assert.equal(c[key],0,key);
 });

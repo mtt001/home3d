@@ -1375,6 +1375,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       }
     }
     let bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw;
+    if(walking&&life.pose?.id==='wipe'&&life.pose.leg===1)bodyYaw=life.pose.yaw;
     if(ownerTurn&&(length||turn||walking||route.length||life.active||events.isSeated()))ownerTurn=null;
     if(ownerTurn){
       const gap=Math.atan2(Math.sin(ownerTurn.to-ownerTurn.from),Math.cos(ownerTurn.to-ownerTurn.from));
