@@ -4,7 +4,7 @@ import {speechGuard,guardedSpeech,SORRY} from './voice_safety.js';
 import {intent} from './voice_intent.js';
 import {need} from './voice_needs.js';
 import {SOUNDS} from './voice_sounds.js';
-import {isQuestion,HUG_SLEEP} from './nl_grammar.js';
+import {isQuestion,HUG_SLEEP,finished} from './nl_grammar.js';
 
 const sound=new Map();
 for(const group of SOUNDS.split(' ')){
@@ -127,6 +127,7 @@ export function reword(text){
 // Returns {text,result} to run, or {choices:[…]} to offer.
 export function match(texts,understand){
   if(/^(?:請|幫我)?[包飽](?:起來|起(?:瑪吉|莎拉)|(?:瑪吉|莎拉)起)/.test(texts[0].replace(/\s/g,'')))return {choices:[]};
+  if(finished(texts[0]))return {choices:[]};
   // 抱歉 sounds close to 抱起: an apology lifts nobody.
   if(SORRY.test(texts[0]))return {choices:[]};
   let choices=[];
