@@ -161,3 +161,18 @@ test('closing the window: indoors before the sash and the curtain hide him, with
   for(let i=0;i<900&&lean.phase!=='idle';i++){w.step(1/60);const k=lean.phase+(lean.shot?' out':' in');if(seen.at(-1)!==k)seen.push(k);}
   assert.deepEqual(seen.slice(0,5),['unlean out','reachBack out','slideBack in','releaseBack in','curtainBack in']);
 });
+
+test('told to close while the sash still opens: the picture stays indoors, no flash of the outside view',{skip},async()=>{
+  const {windowWorld}=await load();
+  const w=await windowWorld(),{lean}=w;
+  lean.eyeView=false;
+  for(const phase of ['slide','release']){
+    lean.cancel();for(let i=0;i<180;i++)w.step(1/60);
+    w.fpv.placeOwner({x:760,y:400,yaw:0});lean.start(false);
+    for(let i=0;i<2400&&lean.phase!==phase;i++)w.step(1/60);
+    assert.equal(lean.phase,phase);w.step(1/60);lean.close();
+    assert.equal(lean.phase,'reachBack');
+    for(let i=0;i<900&&lean.phase!=='idle';i++){assert.equal(lean.shot,null,phase+' → '+lean.phase);w.step(1/60);}
+    assert.equal(lean.phase,'idle');
+  }
+});

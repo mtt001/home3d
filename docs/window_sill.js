@@ -87,7 +87,8 @@ export function createSill({T, g, world, cx, cy, brain}) {
   // The follow camera's own pose, put back before it moves again: it never starts out from out here.
   const own = {eye: new T.Vector3(), turn: new T.Quaternion(), fov: 0, zoom: 1, taken: false};
   const seats = [];
-  return {shot, viewed: phase => VIEWED.includes(phase),
+  let leaned = false;   // told to close before he leaned out: no half second of the street side for the sash alone
+  return {shot, viewed: phase => VIEWED.includes(phase) && (phase !== 'reachBack' || leaned),
     view(camera) {
       own.eye.copy(camera.position); own.turn.copy(camera.quaternion); own.fov = camera.fov; own.zoom = camera.zoom;
       own.taken = true;
@@ -106,6 +107,7 @@ export function createSill({T, g, world, cx, cy, brain}) {
     /** s: the window sequence's snapshot (the stand point is moved in it); gesture: what the rig is told. */
     tick(dt, s, gesture, told) {
       gesture.sill = gesture.gazeTarget = gesture.look = undefined;
+      leaned = LEANING.includes(s.phase) || leaned && s.phase === 'reachBack';
       if (!told.alone) { pose.t = 0; return; }
       if (LEANING.includes(s.phase)) s.inset = told.slideTo.inset + (SILL.inset - told.slideTo.inset) * s.lean;
       if (!(s.lean > 0)) { pose.t = 0; return; }
