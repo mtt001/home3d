@@ -1,0 +1,323 @@
+// 狗狗換水: he squats, takes the dogs' water bowl in both hands, pours the old water into the kitchen sink,
+// rinses and fills it at the tap, carries it back level and sets it down; a dog then drinks. At night the dogs
+// sleep on and he just does it. Loaded late by dog_care.js. No tap sound exists here, so there is none.
+import {findMapPath} from './fpv_map_path.js';
+import {createNav} from './fpv_nav.js';
+import {createArmContinuity} from './arm_continuity.js';
+import {quietHour} from './dog_bath.js';
+
+// Plan cm. The bowl stands on the floor just off the south corner of the feeding place; he squats east of it.
+export const WATER={
+  bowl:{x:558,y:508}, stand:{x:598,y:508,yaw:-Math.PI/2}, sink:{x:308,y:608,yaw:Math.PI},
+  // Where the bowl is from him while held: to his right, height of the rim, ahead (cm).
+  carry:{r:0,h:100,f:32}, over:{r:-2,h:95,f:50},
+  spout:{x:314,y:101,z:662}, basin:67,
+  floorView:{eye:{x:622,y:130,z:376},aim:{x:572,y:40,z:506}},
+  sinkView:{eye:{x:268,y:160,z:536},aim:{x:308,y:98,z:632}}
+};
+export const BOWL={w:23,d:15,h:6};
+const TUNE={gx:1.8,gy:-2,gz:2,fy:-.5,fz:-.9,grip:.16};
+const NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ramp=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const TILT=75*Math.PI/180,tip=u=>ramp(u/.4)*ramp((1-u)/.3);
+
+/** The rectangular enamel bowl of the feeding place (index.html), open, as a third one. Origin: rim top. */
+export function createBowl(T){
+  const group=new T.Group();group.name='dog-water-bowl';group.userData.excludeFromAR=true;
+  const enamel=new T.MeshStandardMaterial({color:'#f8f8f5',roughness:.4,transparent:true});
+  const blue=new T.MeshStandardMaterial({color:'#7cbedd',roughness:.2,transparent:true});
+  const add=(w,h,d,x,y,z,m=enamel)=>{const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.raycast=()=>{};group.add(o);return o;};
+  const {w,d,h}=BOWL;
+  add(w-1,1,d-1,0,.5-h,0);
+  for(const s of [-1,1]){add(1.6,h,d,s*(w/2-.8),-h/2,0);add(w-3.2,h,1.6,0,-h/2,s*(d/2-.8));}
+  const water=add(w-3.4,.4,d-3.4,0,-2,0,blue);water.name='dog-water';water.castShadow=false;
+  return {group,water,materials:[enamel,blue]};
+}
+
+/**
+ * ctx: T, fpv, brain(), M, items(), cx, cy, scene, hour(), stopPlay().
+ * start(ticket) returns '' or why not; cancel() puts the bowl back and empties his hands.
+ */
+export function createWater(ctx){
+  const {T,fpv,cx,cy}=ctx,bowl=createBowl(T);
+  const stream=new T.Mesh(new T.CylinderGeometry(.7,.7,1,8),new T.MeshBasicMaterial({color:'#a9d8ee',transparent:true,opacity:.75}));
+  stream.name='dog-water-stream';stream.visible=false;stream.raycast=()=>{};
+  ctx.scene.add(bowl.group,stream);
+  const floorAt=new T.Vector3(WATER.bowl.x-cx,BOWL.h,WATER.bowl.y-cy);
+  const floorQ=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-WATER.stand.yaw);
+  bowl.group.position.copy(floorAt);bowl.group.quaternion.copy(floorQ);
+  const held=new T.Vector3(),turned=new T.Quaternion(),tipQ=new T.Quaternion(),X=new T.Vector3(1,0,0);
+  const at=new T.Vector3(),fingers=new T.Vector3(),face=new T.Vector3(),hand=new T.Quaternion(),palm=new T.Vector3(0,.2,-.075);
+  const gazeAt=new T.Vector3(),lip=new T.Vector3();
+  const reach={weight:0,hand,contact:palm,palmWeight:0,elbowOut:.2};
+  const v={low:0,hands:0,hold:0,lean:0,reach:0,tilt:0,level:.45,run:false,opacity:1};
+  const gesture={phase:'',age:0,bend:0,weight:0,hand:0,target:null,normal:null,reaches:[],look:{x:WATER.bowl.x,y:WATER.bowl.y},
+    carrying:false,low:0,view:null,gazeTarget:undefined,sill:null};
+  const pos={x:0,y:0,yaw:0},actor={position:pos,walking:false,gesture},freed={gesture};
+  let armRoot=null,limit=null;
+  gesture.smoothArms=(dt,walking)=>{
+    const root=fpv.avatarRoot;if(!root)return;
+    if(root!==armRoot){armRoot=root;limit=createArmContinuity(root);}
+    return limit(dt,walking);
+  };
+  // The bowl, from the floor place to his hands, and the water with it.
+  function place(root){
+    const h=ramp(v.hold),a=WATER.carry,b=WATER.over,k=ramp(v.reach);
+    bowl.group.position.copy(floorAt);bowl.group.quaternion.copy(floorQ);
+    if(h>0&&root){
+      held.set(a.r+(b.r-a.r)*k,0,-(a.f+(b.f-a.f)*k)).applyQuaternion(root.quaternion).add(root.position);
+      held.y=a.h+(b.h-a.h)*k;
+      bowl.group.position.lerp(held,h);
+      bowl.group.quaternion.slerp(turned.copy(root.quaternion),h);
+    }
+    if(v.tilt)bowl.group.quaternion.multiply(tipQ.setFromAxisAngle(X,-v.tilt));
+    bowl.group.updateMatrixWorld(true);
+    water();
+  }
+  function water(){
+    const w=bowl.water;
+    w.visible=v.level>.02;w.position.y=-BOWL.h+1.2+3.3*v.level;
+    // Tipped, what is left lies along the low side.
+    w.rotation.x=v.tilt*.9;w.scale.z=1-.5*v.tilt/TILT;
+    bowl.materials[0].opacity=v.opacity;bowl.materials[1].opacity=.85*v.opacity;
+    const pouring=v.tilt>.6&&v.level>.02;
+    stream.visible=v.run||pouring;
+    if(!stream.visible)return;
+    let top,bottom;
+    if(pouring){bowl.group.localToWorld(lip.set(0,0,-BOWL.d/2));stream.position.x=lip.x;stream.position.z=lip.z;top=lip.y;bottom=WATER.basin;}
+    else{
+      const s=WATER.spout;stream.position.x=s.x-cx;stream.position.z=s.z-cy;top=s.y;
+      bottom=Math.hypot(bowl.group.position.x-stream.position.x,bowl.group.position.z-stream.position.z)<BOWL.d/2?
+        bowl.group.position.y-BOWL.h+1.5+3*v.level:WATER.basin;
+    }
+    stream.position.y=(top+bottom)/2;stream.scale.y=top-bottom;
+  }
+  // owner_play.js's own-pose hook (window_sill.js): the bowl first, then both palms on its end walls.
+  gesture.sill={pose(rig){
+    const root=fpv.avatarRoot;
+    rig.pitch(rig.parts.abdomen,-.62*v.lean);rig.pitch(rig.parts.torso,-.3*v.lean);rig.pitch(rig.neck,.25*v.lean);
+    place(root);
+    if(!(v.hands>0))return;
+    const w=ramp(v.hands),{arms}=rig;
+    for(const side of ['L','R']){
+      const s=side==='L'?-1:1;
+      bowl.group.localToWorld(at.set(s*(BOWL.w/2+TUNE.gx),TUNE.gy,TUNE.gz));
+      fingers.set(0,TUNE.fy,TUNE.fz).normalize().applyQuaternion(bowl.group.quaternion);
+      face.set(-s,0,0).applyQuaternion(bowl.group.quaternion);
+      rig.handFrame(hand,fingers,face);
+      reach.weight=reach.palmWeight=w;
+      arms.reachTo(at,side,reach);
+      arms.grip(side,TUNE.grip*w);
+    }
+  }};
+
+  let steps=[],index=-1,age=0,ticket=null,path=null,speed=0,dog=null,token=null,drank=0,gone=null;
+  const active=()=>index>=0;
+  const owner=()=>fpv.playOwner;
+  const night=()=>quietHour(ctx.hour?.()??(new Date().getUTCHours()+8)%24);
+
+  // --- walking: his own pace, round the furniture and the dogs ------------------------------------
+  const blockers=[];
+  const nav=createNav(ctx.M,()=>blockers.length?[...ctx.items(),...blockers]:ctx.items());
+  function plan(goal){
+    blockers.length=0;
+    for(const d of ctx.brain()?.poses??[])if(dist(d,goal)>34&&dist(d,pos)>30)blockers.push({x:d.x,y:d.y,w:22,d:22,h:40,solid:true,category:'box'});
+    for(let tries=0;;tries++){
+      nav.refresh();
+      const found=findMapPath(nav,pos,goal,ctx.M);
+      if(found?.length&&dist(found.at(-1),goal)<9){found[found.length-1]={x:goal.x,y:goal.y};return found;}
+      if(tries||!blockers.length)return null;
+      blockers.length=0;
+    }
+  }
+  const clear=q=>{for(let k=.25;k<=1;k+=.25)if(!nav.free(pos.x+(q.x-pos.x)*k,pos.y+(q.y-pos.y)*k))return false;return true;};
+  const dogAhead=(dx,dy)=>ctx.brain()?.poses.find(d=>{const x=d.x-pos.x,y=d.y-pos.y,along=x*dx+y*dy;return along>0&&along<38&&Math.abs(x*dy-y*dx)<24;});
+  let waited=0,settled=0;const aside={water:true};
+  function walk(s,dt){
+    actor.walking=false;
+    if(!path){
+      settled=0;
+      if(dist(pos,s.goal)<5)path=[];
+      else if(!(path=plan(s.goal))){fail('主人走不過去，請清出通道');return false;}
+    }
+    // Look ahead along the way, but never cut a corner into the furniture.
+    while(path.length>1&&dist(pos,path[0])<20&&(dist(pos,path[0])<3||clear(path[1])))path.shift();
+    const to=path[0],left=to?dist(pos,to)+(path.length-1)*4:0;
+    let want=s.goal.yaw,dx=0,dy=0;
+    if(to&&left>.3){const d=dist(pos,to);dx=(to.x-pos.x)/d;dy=(to.y-pos.y)/d;want=Math.atan2(dx,-dy);}
+    const off=wrap(want-pos.yaw),turn=clamp(off*6,-2,2);
+    pos.yaw=wrap(pos.yaw+turn*dt);
+    if(!to||left<=.3){
+      speed=0;
+      if(Math.abs(off)>.02)return false;
+      // His shoes come to rest before anything else starts.
+      pos.yaw=s.goal.yaw;return (settled+=dt)>=.4;
+    }
+    const d=dogAhead(dx,dy);
+    if(d){
+      speed=0;waited+=dt;
+      // She is asked to step out of the way; asleep or busy, he finds a way round.
+      if(waited>.4){
+        waited=0;
+        const b=ctx.brain(),side=(d.x-pos.x)*dy-(d.y-pos.y)*dx>0?-1:1;
+        const spot={x:d.x-dy*55*side,y:d.y+dx*55*side};
+        if(night()||d.state==='sleep'||b.isPlaying(d.id)||!b.playMove?.(d.id,spot,80,aside))path=null;
+      }
+      return false;
+    }
+    waited=0;
+    // With the bowl, turning and going share one budget, so the bowl never races.
+    const top=Math.min(s.speed,v.hold?80-Math.abs(turn)*36:s.speed,12+left*3)*clamp(1-(Math.abs(off)-.25)/.9,0,1);
+    speed=Math.max(0,Math.min(top,speed+120*dt));
+    const step=Math.min(speed*dt,dist(pos,to));
+    pos.x+=dx*step;pos.y+=dy*step;
+    if(path.length===1&&dist(pos,to)<.3){pos.x=to.x;pos.y=to.y;path.shift();}
+    actor.walking=speed>3;
+    return false;
+  }
+
+  // --- the act ------------------------------------------------------------------------------------
+  const timed=(id,dur,view,label,run)=>({id,dur,view,label,run});
+  const go=(id,goal,pace,label)=>({id,goal,speed:pace,view:null,label});
+  const F=WATER.floorView,S=WATER.sinkView;
+  function script(){
+    return [
+      {id:'ready',label:'先放下手上的事',view:null},
+      go('toBowl',WATER.stand,110,'走到狗狗的水碗'),
+      timed('down',1.5,F,'蹲下拿水碗',u=>{v.low=v.lean=ramp(u);v.hands=ramp((u-.35)/.65);}),
+      timed('grab',.35,F,'拿穩水碗',()=>{}),
+      timed('up',1.8,F,'端起水碗',u=>{v.hold=u;v.low=v.lean=1-ramp(u);}),
+      go('toSink',WATER.sink,80,'端去水槽'),
+      timed('over',.9,S,'到水槽前',u=>{v.reach=u;v.lean=.5*ramp(u);}),
+      timed('empty',1.6,S,'倒掉舊水',u=>{v.tilt=TILT*tip(u);v.level=Math.min(v.level,.45*(1-ramp((u-.3)/.35)));}),
+      timed('rinse',1.4,S,'沖一沖水碗',u=>{v.run=u>.05&&u<.85;v.level=.3*ramp((u-.15)/.6);}),
+      timed('drain',1.2,S,'倒掉沖碗的水',u=>{v.tilt=TILT*tip(u);v.level=.3*(1-ramp((u-.3)/.35));}),
+      timed('fill',2.4,S,'接乾淨的水',u=>{v.run=u>.03&&u<.9;v.level=.85*ramp((u-.05)/.85);}),
+      timed('back',.9,S,'端穩',u=>{v.reach=1-u;v.lean=.5*(1-ramp(u));}),
+      go('toFloor',WATER.stand,66,'端回去，不要灑出來'),
+      timed('set',1.8,F,'蹲下放水碗',u=>{v.low=v.lean=ramp(u);v.hold=1-u;}),
+      timed('let',.5,F,'放手',u=>{v.hands=1-u;}),
+      timed('rise',1.4,F,'起身',u=>{v.low=v.lean=1-ramp(u);}),
+      {id:'drink',view:F,label:'狗狗來喝水'}
+    ];
+  }
+  // A dog that is awake and free comes to the new water, from the north side of the bowl.
+  function callDog(){
+    const b=ctx.brain();
+    if(!b?.playMove||night())return false;
+    const free=b.poses.filter(d=>NAMES[d.id]&&d.state!=='sleep'&&!b.isPlaying(d.id)&&!b.isHeld?.(d.id))
+      .sort((p,q)=>dist(p,WATER.bowl)-dist(q,WATER.bowl));
+    for(const d of free)for(const [x,y] of [[0,-30],[28,-12],[30,8]]){
+      const want={x:WATER.bowl.x+x,y:WATER.bowl.y+y},spot=b.playPoint(want);
+      if(!spot||dist(spot,want)>9||dist(spot,pos)<30)continue;
+      token={water:d.id,heading:Math.atan2(WATER.bowl.y-spot.y,WATER.bowl.x-spot.x),held:false};
+      if(b.playMove(d.id,spot,130,token)){dog=d.id;return true;}
+    }
+    token=null;return false;
+  }
+  function drink(dt){
+    const b=ctx.brain(),d=b?.poses.find(p=>p.id===dog);
+    if(!d||!b.ownsMove(token))return true;
+    if(!token.held&&d.playArrived){token.held=true;b.playHold(dog,token.heading,'drink',false,token);}
+    gesture.look.x=d.x;gesture.look.y=d.y;
+    if(token.held){drank+=dt;v.level=Math.max(.6,v.level-.03*dt);}
+    return drank>4||age>18;
+  }
+
+  function release(){
+    const b=ctx.brain();
+    if(token)b?.playEnd(token);   // never without one: that would end every dog's play
+    b?.playEnd(aside);token=null;dog=null;
+  }
+  function stopWatching(){for(const name of ['home3d:walk-manual','home3d:walk-stopped','home3d:order'])globalThis.removeEventListener?.(name,interrupted);}
+  function interrupted(e){if(e.type!=='home3d:order'||e.moves!==false)cancel();}
+  function settle(state,why){
+    const t=ticket;ticket=null;
+    if(t?.state!=='running')return;
+    t.stop=()=>{};
+    if(state==='done')t.done();else if(state==='fail')t.fail(why);else t.cancel();
+  }
+  // The end of it, however it came: what is left is put right by `tick` within a second.
+  function finish(state,why){
+    if(!active())return;
+    const started=index>0;
+    index=-1;steps=[];path=null;speed=0;actor.walking=false;gesture.view=null;v.run=false;
+    release();stopWatching();
+    if(started)fpv.endOwnerSync?.();
+    if(state!=='done'&&(v.hold||v.hands||v.low||v.tilt))gone={age:0,low:v.low,lean:v.lean,hands:v.hands,level:v.level};
+    else{gesture.carrying=false;if(fpv.playGesture===gesture)fpv.setPlayActor(null);}
+    settle(state,why);
+  }
+  const cancel=()=>finish('cancel');
+  const fail=why=>finish('fail',why);
+  /** Out of his hands: the bowl fades where it is and comes back in its place; his arms and legs come up. */
+  function putAway(dt){
+    gone.age+=dt;
+    const t=gone.age,k=1-ramp(t/.7);
+    v.hands=gone.hands*k;v.low=gone.low*k;v.lean=gone.lean*k;
+    if(t<.3)v.opacity=1-t/.3;
+    else{v.hold=v.reach=v.tilt=0;v.level=gone.level;v.opacity=ramp((t-.3)/.35);}
+    // Sent somewhere else meanwhile: the body is theirs at once.
+    const theirs=fpv.playGesture&&fpv.playGesture!==gesture||fpv.walkPath||fpv.ownerActivity||!fpv.active;
+    if(theirs&&gesture.carrying){gesture.carrying=false;if(fpv.playGesture===gesture)fpv.setPlayActor(null);}
+    else if(gesture.carrying){gesture.low=v.low;fpv.setPlayActor(freed);}
+    // It never moves while it can be seen.
+    if(!gesture.carrying){if(t<.3)water();else place(null);}
+    if(t<.75)return;
+    gone=null;v.opacity=1;v.hands=v.low=v.lean=0;gesture.carrying=false;
+    if(fpv.playGesture===gesture)fpv.setPlayActor(null);
+    place(null);
+  }
+
+  function enter(){
+    age=0;path=null;
+    const s=steps[index];
+    ticket?.progress(s.label);
+    if(s.id==='drink'&&!callDog())finish('done');
+  }
+  function tick(dt){
+    if(gone)putAway(dt);
+    if(index<0)return;
+    const s=steps[index],p=owner();
+    if(!fpv.active||!p||ctx.brain()?.guiding)return fail('目前不在室內活動');
+    age+=dt;
+    if(s.id==='ready'){
+      if(fpv.ownerSettling){if(age>25)fail('主人還在忙，請稍後再試');return;}
+      pos.x=p.x;pos.y=p.y;pos.yaw=p.yaw;index++;enter();
+      return;
+    }
+    // Someone else has him now: give way.
+    if(fpv.walkPath||fpv.ownerActivity||fpv.workoutState||fpv.seated||dist(p,pos)>25)return cancel();
+    let done;
+    if(s.goal)done=walk(s,dt);
+    else if(s.id==='drink')done=drink(dt);
+    else{const u=clamp(age/s.dur,0,1);s.run(u);done=u>=1;actor.walking=false;}
+    if(index<0)return;
+    gesture.age+=dt;gesture.view=s.view;gesture.low=v.low;
+    gesture.carrying=v.hands>0||v.low>0;
+    if(s.id!=='drink'){gesture.look.x=bowl.group.position.x+cx;gesture.look.y=bowl.group.position.z+cy;}
+    gesture.gazeTarget=s.goal?undefined:gazeAt.set(gesture.look.x-cx,bowl.group.position.y-(s.id==='drink'?0:4),gesture.look.y-cy);
+    if(!gesture.carrying)place(null);
+    fpv.syncOwner(pos);fpv.setPlayActor(actor);
+    if(done){
+      if(++index>=steps.length)finish('done');
+      else enter();
+    }
+  }
+  function start(t){
+    if(!owner()||!ctx.brain())return '請先回到室內';
+    finish('cancel');
+    if(gone){gone=null;Object.assign(v,{low:0,lean:0,hands:0,hold:0,reach:0,tilt:0,opacity:1});gesture.carrying=false;place(null);}
+    ctx.stopPlay?.();(fpv.releaseOwner??fpv.stopOwner)?.call(fpv);
+    Object.assign(v,{low:0,lean:0,hands:0,hold:0,reach:0,tilt:0,run:false,opacity:1,level:Math.min(v.level,.45)});
+    drank=0;waited=0;ticket=t??null;steps=script();index=0;age=0;
+    if(ticket)ticket.stop=()=>{ticket=null;cancel();};
+    for(const name of ['home3d:walk-manual','home3d:walk-stopped','home3d:order'])globalThis.addEventListener?.(name,interrupted);
+    place(null);ticket?.progress(steps[0].label);
+    return '';
+  }
+  place(null);
+  return {start,cancel,tick,get active(){return active();},get stepId(){return steps[index]?.id??'';},
+    get dog(){return dog;},get busy(){return !!gone;},bowl:bowl.group,water:bowl.water,stream,values:v};
+}

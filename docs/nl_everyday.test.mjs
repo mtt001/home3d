@@ -6,9 +6,9 @@ import {dispatch} from './nl_actions.js';
 // Plain sentences said to him on the iPad (12/31): sentence=kind[:value][@dog], or the choices offered.
 const TABLE=`準備狗餐=meal@2
 做狗餐=meal@2
-換水=ask 餵飯/瑪吉過來/喝水
-幫狗換水=ask 餵飯/瑪吉過來/喝水
-換狗狗的水=ask 餵飯/瑪吉過來/喝水
+換水=dogwater
+幫狗換水=dogwater
+換狗狗的水=dogwater
 曬衣服=laundry
 洗臉=ask 刷牙/洗碗
 洗手=ask 刷牙/洗碗
@@ -89,8 +89,8 @@ const TABLE=`準備狗餐=meal@2
 換一下衣服好不好=ask 換睡衣/換運動服/換回平常的衣服
 瑪吉去散步=walk
 帶瑪吉去散步=walk
-幫狗狗換一下水=ask 餵飯/瑪吉過來/喝水
-水碗加水=ask 餵飯/瑪吉過來/喝水
+幫狗狗換一下水=dogwater
+水碗加水=dogwater
 可以幫我吸一下地嗎=vacuum
 收一下玩具=toys@2
 幫我把燈打開=on:1
@@ -106,7 +106,7 @@ test('everyday sentences reach the activity he has, or say what can be asked ins
 });
 
 test('what is offered instead runs, and nothing runs by itself',()=>{
-  for(const said of ['換水','洗臉','倒垃圾','泡茶','擦桌子','打電動','抽菸','曬被子','換衣服']){
+  for(const said of ['洗臉','倒垃圾','泡茶','擦桌子','打電動','抽菸','曬被子','換衣服']){
     const result=understand(said);
     assert.equal(result.steps,undefined,said);
     for(const option of result.options)assert.ok(understand(option).steps,said+' → '+option);

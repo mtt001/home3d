@@ -554,7 +554,7 @@ export function restoreRailOnStop(props,care,target=globalThis){
   return ()=>target.removeEventListener?.('home3d:walk-stopped',restore);
 }
 
-export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,door,cameHome,elsewhere,items,clock=()=>new Date()}){
+export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,door,cameHome,elsewhere,items,M,clock=()=>new Date()}){
   const props=createProps(T,scene,cx,cy);
   const resume=()=>{
     const stage=host;
@@ -566,10 +566,28 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
   restoreRailOnStop(props,care);
   const wash=installBath({T,host,scene,groups,cx,cy,fpv,play,brain});
   const hold=installCarry({T,host,groups,cx,cy,fpv,play,brain,items,free:p=>{const q=brain()?.playPoint(p);return !!q&&Math.hypot(q.x-p.x,q.y-p.y)<22;}});
+  // 換水 (dog_water.js), fetched once the care is in: from then on the bowl stands there.
+  let water=null;
+  const loading=M&&import('./dog_water.js').then(m=>water=m.createWater({T,scene,fpv,brain,cx,cy,M,items,hour:()=>wash.hour(),stopPlay:()=>play?.game?.stop()})).catch(e=>console.warn('dog water',e));
+  function freshWater(){
+    care.cancel();wash.bath.cancel();hold.carry.cancel();
+    return command('care','狗狗 → 換水',t=>{
+      if(!fpv.active)fpv.setActive(true,{avatar:true});
+      if(!fpv.active)return t.fail('請先進入走動模式');
+      let tries=0;
+      const go=()=>{
+        if(t.state!=='running')return;
+        if((!water||!fpv.playOwner||!brain()||!fpv.playHand)&&tries++<80)return void setTimeout(go,100);
+        const why=water?water.start(t):'這裡還不能換水';
+        if(why)t.fail(why);
+      };
+      loading?loading.then(go):go();
+    },'care');
+  }
   // One thing at a time, and the page asks only whether any care is going on.
   // coming: the walk is over and the welcome has not started yet; a running list waits for it.
   let coming=false;
-  const any=Object.create(care,{active:{get:()=>care.active||wash.bath.active},coming:{get:()=>coming}});
+  const any=Object.create(care,{active:{get:()=>care.active||wash.bath.active||!!water?.active},coming:{get:()=>coming}});
   const button=globalThis.document?.createElement('button');
   if(button){
     button.type='button';button.textContent='略過照護 ▸▸';button.hidden=true;button.className='care-skip';
@@ -578,12 +596,13 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
     style.textContent='.care-skip{position:absolute;right:14px;bottom:96px;z-index:43;min-height:44px;padding:0 16px;border-radius:14px;border:1px solid #a46e4030;background:#fffaf2f0;color:#49361f;font:600 15px system-ui}'+
       '.care-skip[hidden]{display:none}html.as-touch .care-skip{bottom:116px}@media(any-pointer:coarse){.care-skip{bottom:116px}}';
     host.append(style);
-    button.onclick=()=>{care.skip();wash.bath.skip();};host.append(button);
+    button.onclick=()=>{care.skip();wash.bath.skip();};
+    button.addEventListener?.('click',()=>water?.cancel());host.append(button);
   }
   function run(what,dogs,options={}){
     // Another kind or another dog is another request, not the one already running shown again.
     const command=(key,...rest)=>send(key+':'+what+':'+dogs.join(),...rest);
-    wash.bath.cancel();hold.carry.cancel();
+    wash.bath.cancel();hold.carry.cancel();water?.cancel();
     const label=(dogs.length>1?'兩隻狗':NAMES[dogs[0]])+' → '+({brush:'梳毛',wipe:'擦腳',home:'回家照護',greet:'歡迎回家'})[what];
     return command('care',label,t=>{
       if(!fpv.active)fpv.setActive(true,{avatar:true});
@@ -661,6 +680,8 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
     get holding(){return hold.carry.active;},
     /** kind: groom, wipe, bath (洗澡) or dry (吹毛); dog: 0 瑪吉, 1 莎拉, anything else both. */
     command:(kind,dog)=>{
+      if(kind==='dogwater')return freshWater();
+      water?.cancel();
       if(kind==='hold'||kind==='putdown'||kind==='lap'){
         if(kind==='hold'){care.cancel();wash.bath.cancel();}
         return hold.run(kind,dog);
@@ -672,6 +693,7 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
     },
     tick(dt){
       care.tick(dt);wash.tick(dt);hold.tick(dt);
+      if(water){if(water.active&&(elsewhere?.()||globalThis.document?.body?.matches?.('.journey-active,.journey-starting')))water.cancel();water.tick(dt);}
       if(button&&button.hidden===any.active)button.hidden=!any.active;
     },
     render(){

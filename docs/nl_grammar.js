@@ -103,6 +103,7 @@ const actions=[
   ['lap','抱著坐沙發',/^抱著?(?:去)?坐(?:沙發|下來?)$/],
   ['together','一起看窗外',/^(?:一起|(?:陪|跟|和)(?:狗狗?|牠們))(?:去)?看(?:看)?(?:窗外(?:面)?|外面)(?:的?風景)?$/],
   ['fireworks','放煙火',/^(?:(?:來)?(?:放(?:一?下)?|看)?煙火|放煙火|跨年(?:倒數|煙火)?|倒數跨年|fireworks)$/],
+  ['dogwater','換水',/^換水$/],
   ['wipe','擦腳',/^(?:擦(?:擦)?(?:腳腳?|腳掌|爪子?)|wipe (?:the )?paws?)$/],
   ['bath','洗澡',/^(?:(?:去)?洗(?:個|一下|一洗)?澡|洗香香|洗白白|(?:take )?(?:a )?bath|wash)$/],
   ['dry','吹毛',/^(?:吹(?:一?吹)?(?:毛毛?|乾|身體)|吹乾(?:毛毛?|身體)|(?:把)?毛(?:毛)?吹乾|blow ?dry|dry)$/],
@@ -173,6 +174,7 @@ export const himself=s=>s.replace(/(?<!瑪吉|莎拉|狗狗?|牠|牠們|它|它�
 // Other everyday words for what he can already do: [whole phrase, the words above that run it].
 const DOG='(?:瑪吉|莎拉|兩隻狗?|狗狗?|牠們)(?:[和跟、]?(?:瑪吉|莎拉))?';
 const ALSO=[
+  [`(?:幫|給)?(?:${DOG}的?)?(?:換(?:一下)?(?:${DOG}的?)?水|水碗(?:加|換)水)|給${DOG}喝水|加水給${DOG}`,'換水'],
   ['曬+衣服?|晾一?晾衣服|(?:把)?衣服(?:拿去)?[曬晾](?:一?[曬晾]|起來|好)?','晾衣服'],
   // 飯飯 is his own cooking; only beside a dog's name (last field) is it the dogs' meal.
   ['(?:做|煮|準備|弄)飯飯','煮飯','餵飯'],
@@ -194,7 +196,6 @@ export const finished=text=>!/^(?:把|幫|請|快|去)/.test(text)&&
   /(?:[曬晾掃拖洗煮做泡澆吸收摺折鋪理拾備餵遛]|衣服)(?:好|完|乾淨)了[啦喔啊]?$|[掃拖曬晾煮洗澆餵遛](?:過(?:地|衣服|碗)?|(?:地|衣服|碗)?過)了[啦喔啊]?$|^(?:衣服|地板?|碗)(?:[曬晾掃拖洗])了[啦喔啊]?$|^我(?:起床|掃地|拖地|打掃|曬衣服|煮麵)了|(?:尿尿|大便|便便|上廁所)過?了[啦喔啊]?$/.test(text.replace(/[\s。.!！~～]+$/,''));
 // No such thing to do here: say so, with the nearest things he can say. Nothing runs.
 const NOT_YET=[
-  [`(?:${DOG})?換(?:一下)?(?:${DOG}的?)?水|(?:${DOG}的)?水碗(?:加|換)水`,'狗狗的水碗還不能換',['餵飯','瑪吉過來','喝水']],
   ['洗+(?:臉|手)','洗臉洗手還不會',['刷牙','洗碗']],
   ['倒垃圾|(?:把)?垃圾(?:拿去)?(?:倒|丟)掉?|丟垃圾','倒垃圾還不會',['吸地板','整理客廳','洗碗']],
   ['泡+(?:茶)','泡茶還不會',['喝水','泡咖啡']],
@@ -292,8 +293,8 @@ export function parse(text,choice){
     if(kind==='getdown'){kind='call';verb='下來';dog??=2;}        // calling her is what brings her down
     if(!matches&&kind==='sit'&&/^(?:爸爸|主人)/.test(clean(raw))){kind='tv';verb='主人坐下看電視';}
     if(kind==='stop'){steps.push({kind,label:verb});continue;}
-    if(['tv','workout','rest','stop','off','on','brew','wash','balcony','crouch','stand','window','outfit','life','break','coach','area','fireworks',...scenes,...OWN_MORE].includes(kind)){
-      if(matches)return {error:'這個動作不適用於狗狗'};
+    if(['tv','workout','rest','stop','off','on','brew','wash','balcony','crouch','stand','window','outfit','life','break','coach','area','fireworks','dogwater',...scenes,...OWN_MORE].includes(kind)){
+      if(matches&&kind!=='dogwater')return {error:'這個動作不適用於狗狗'};
       steps.push(['window','outfit','coach','area','move'].includes(kind)?{kind,label:verb,value:action[3]}:{kind,label:verb});continue;
     }
     if(dog===3&&!['room','sofa'].includes(kind))dog=2;   // 「餵狗」 means both
