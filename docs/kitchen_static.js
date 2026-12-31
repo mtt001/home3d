@@ -199,6 +199,8 @@ export function kitchenSink(T,w,d,h,register=true){
   tube([[x,h+8,z],[x,h+17,z-1],[x,h+22,z-8],[x,h+21,z-16],[x,h+20,z-16]],1.45,bright,.6);
   cyl(1.6,1.6,1.5,dark,x,h+19.75,z-16,.5);
   box(1.6,1.5,9,bright,x+2.2,h+13,z-2,.6);
+  // Where water leaves the tap and where it lands (dog_water.js).
+  g.userData={spout:[x,h+19,z-16],basin:{x:-6,z:-2,w:47,d:36,rim:h+.18,floor:h-15}};
   // Gooseneck kettle on the narrow dry strip beside the sink.
   const kettleStart=g.children.length;
   const kx=28,kz=-12;

@@ -9,7 +9,9 @@ export async function waterWorld({hour=10,dogs=true,elsewhere}={}){
   const {makeDogBrain}=await import('../docs/dog_brain.js');
   const {createNav}=await import('../docs/fpv_nav.js');
   const M=JSON.parse(readFileSync(new URL('../docs/model.json',import.meta.url)));
-  const items=M.furniture.map(f=>({visible:true,...f}));
+  // The kitchen as the page places it (photo-checked positions).
+  const {applyKitchenPhoto}=await import('../docs/kitchen_photo.js');
+  const items=applyKitchenPhoto(M.furniture.map(f=>({visible:true,...f})));
   const brain=dogs?makeDogBrain(M,items):null;brain?.setLivingRoom({hour});
   const home=createNav(M,()=>items);
   let pt={x:760,y:400,yaw:0},play=null,synced=null;

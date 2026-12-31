@@ -192,7 +192,9 @@ const ALSO=[
 ].map(([words,...say])=>[RegExp('^(?:'+words+')$'),...say]);
 const WENT=/(?:尿尿|大便|便便|上廁所|散步|走走|走一走)過?了[啦喔啊]?$/;
 // Work reported as done asks for nothing: 「衣服曬好了」「地掃完了」「瑪吉的碗洗乾淨了」.
-export const finished=text=>!/^(?:把|幫|請|快|去)/.test(text)&&
+// 「換水了」「水換好了」 alone report it done.
+const WATER_DONE=/^(?:(?:瑪吉|莎拉|狗狗?)的?)?(?:換(?:好|完)?水[了囉啦]|水換(?:好|完)?了)[啦喔啊囉]?[。!！]*$/;
+export const finished=text=>WATER_DONE.test(text)||!/^(?:把|幫|請|快|去)/.test(text)&&
   /(?:[曬晾掃拖洗煮做泡澆吸收摺折鋪理拾備餵遛]|衣服)(?:好|完|乾淨)了[啦喔啊]?$|[掃拖曬晾煮洗澆餵遛](?:過(?:地|衣服|碗)?|(?:地|衣服|碗)?過)了[啦喔啊]?$|^(?:衣服|地板?|碗)(?:[曬晾掃拖洗])了[啦喔啊]?$|^我(?:起床|掃地|拖地|打掃|曬衣服|煮麵)了|(?:尿尿|大便|便便|上廁所)過?了[啦喔啊]?$/.test(text.replace(/[\s。.!！~～]+$/,''));
 // No such thing to do here: say so, with the nearest things he can say. Nothing runs.
 const NOT_YET=[

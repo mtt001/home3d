@@ -6,9 +6,9 @@ import {activities} from './activity_panel.js';
 
 test('換水 is a command of its own; remarks, questions and his own water are not',()=>{
   const kinds=said=>understand(said).steps?.map(s=>s.kind).join();
-  for(const said of ['換水','狗狗換水','幫狗狗換水','幫瑪吉換水','幫莎拉換水','給狗狗喝水','加水給狗狗'])assert.equal(kinds(said),'dogwater',said);
+  for(const said of ['換水','狗狗換水','幫狗狗換水','幫瑪吉換水','幫莎拉換水','給狗狗喝水','加水給狗狗','換水吧'])assert.equal(kinds(said),'dogwater',said);
   assert.equal(kinds('換水然後看電視'),'dogwater,tv');
-  for(const said of ['昨天換水了','狗狗喝水了嗎','廚房要換水管','不要換水'])assert.equal(understand(said).steps,undefined,said);
+  for(const said of ['換水了','換水囉','水換了','水換好了','狗狗的水換了','昨天換水了','狗狗喝水了嗎','廚房要換水管','不要換水'])assert.equal(understand(said).steps,undefined,said);
   assert.equal(kinds('喝水'),'drink');
 });
 
@@ -47,7 +47,9 @@ test('the whole act: hands on the rim, level on the way, planted feet, no jumps,
       }
       if((id==='empty'||id==='drain')&&w.water.stream.visible){
         const s=w.water.stream.position;poured=true;
-        assert.ok(s.x>284.5&&s.x<331.5&&s.z>633&&s.z<669,`pour at ${s.x} ${s.z} is outside the basin`);
+        // The basin of the drawn sink, where 廚房-8 stands.
+        const {group,basin}=w.W.sinkSite(T,w.items.find(i=>i.id==='廚房-8')),q=group.worldToLocal(new T.Vector3(s.x,basin.floor,s.z));
+        assert.ok(Math.abs(q.x-basin.x)<basin.w/2&&Math.abs(q.z-basin.z)<basin.d/2,`pour at ${s.x} ${s.z} is outside the basin`);
       }
       if(id==='fill'&&w.water.values.level>.8)filled=true;
       if(id&&id!=='ready')assert.ok([[0,0],[1,0],[-1,0],[0,1],[0,-1]].some(([x,y])=>w.home.free(w.pos.x+x,w.pos.y+y)),`${fps} fps ${id}: in the furniture ${w.pos.x} ${w.pos.y}`);
@@ -98,4 +100,102 @@ test('stopped at any moment, the bowl is back and his hands empty within 2.6 s',
     assert.equal(w.water.active||w.water.busy,false,stage+' '+name);
     assert.equal(ticket.state,'cancel');home(w);
   }
+});
+
+const AT_SINK=['over','empty','rinse','drain','fill','back'];
+
+test('the sink is the drawn one: tap mouth, basin, and nothing of the sink or coffee corner in his hands or the bowl',{skip},async()=>{
+  const {waterWorld,run}=await load();
+  const {coffeeCorner}=await import('./kitchen_coffee.js');
+  const w=await waterWorld({hour:10}),{T}=w;
+  const item=w.items.find(i=>i.id==='廚房-8'),east=w.items.find(i=>i.id==='廚房-9');
+  assert.equal(item.x,278,'the page stands the sink here');
+  const site=w.W.sinkSite(T,item);
+  // The numbers he uses are those of the geometry: a ray down meets the basin floor, the tap ends at the mouth.
+  const down=new T.Raycaster(new T.Vector3(item.x-6,90,item.y+6),new T.Vector3(0,-1,0));
+  assert.ok(Math.abs(down.intersectObject(site.group,true)[0].point.y-site.floor)<1.5,'basin floor');
+  const up=new T.Raycaster(new T.Vector3(site.spout.x,site.spout.y-4,site.spout.z),new T.Vector3(0,1,0));
+  assert.ok(up.intersectObject(site.group,true)[0].distance<5,'tap mouth');
+  // Every point standing on the worktop: tap, lever, kettle, blender, beaker, grinder, dripper, jars.
+  const corner=coffeeCorner(T,east.d,false);corner.position.set(east.x,east.h,east.y);
+  const things=[];
+  for(const root of [site.group,corner]){
+    root.updateMatrixWorld(true);
+    root.traverse(m=>{if(!m.isMesh)return;const a=m.geometry.attributes.position;
+      for(let i=0;i<a.count;i++){const p=new T.Vector3().fromBufferAttribute(a,i).applyMatrix4(m.matrixWorld);if(p.y>site.rim+.6)things.push(p);}});
+  }
+  const skin=w.root.getObjectByName('owner-hands'),q=new T.Vector3(),{BOWL}=w.W;
+  run(w,30,(w,i)=>{
+    const id=w.water.stepId;
+    if(!AT_SINK.includes(id)||i%6)return;
+    assert.ok(Math.hypot(w.pos.x-site.stand.x,w.pos.y-site.stand.y)<.5,'at the basin');
+    w.water.bowl.updateMatrixWorld(true);
+    const inverse=w.water.bowl.matrixWorld.clone().invert();
+    for(const p of things){
+      q.copy(p).applyMatrix4(inverse);
+      assert.ok(!(Math.abs(q.x)<BOWL.w/2&&q.y<0&&q.y>-BOWL.h&&Math.abs(q.z)<BOWL.d/2),`${id}: bowl through ${p.toArray().map(Math.round)}`);
+    }
+    for(const x of [-1,1])for(const y of [-1,0])for(const z of [-1,1])
+      assert.ok(w.water.bowl.localToWorld(q.set(x*BOWL.w/2,y*BOWL.h,z*BOWL.d/2)).y>site.rim,id+': bowl into the rim');
+    skin.skeleton.update();
+    const near=things.filter(p=>p.distanceTo(w.bone('palml'))<20||p.distanceTo(w.bone('palmr'))<20);
+    for(let k=0;k<skin.geometry.attributes.position.count;k+=3){
+      skin.getVertexPosition(k,q).applyMatrix4(skin.matrixWorld);
+      for(const p of near)assert.ok(q.distanceTo(p)>.6,`${id}: hand through ${p.toArray().map(Math.round)}`);
+    }
+    if(id==='fill'&&w.water.stream.visible){
+      const s=w.water.stream.position,b=w.water.bowl.position;
+      assert.ok(Math.hypot(s.x-site.spout.x,s.z-site.spout.z)<.1,'water from the tap');
+      assert.ok(Math.hypot(b.x-s.x,b.z-s.z)<BOWL.d/2-1,'the bowl under the tap');
+    }
+  });
+});
+
+test('at the sink and from the rise on, head, hands, bowl and drinking dog are in the picture',{skip},async()=>{
+  const {waterWorld,run}=await load();
+  const w=await waterWorld({hour:10}),{T}=w,site=w.W.sinkSite(T,w.items.find(i=>i.id==='廚房-8'));
+  // What stands between the lens and him: tall furniture, the wall cabinets and the hood over the stove.
+  const solids=w.items.filter(i=>['fridge','rack','wallcab','pantry','stove','basecab','cabinet','shelf'].includes(i.category)).map(i=>{
+    const c=Math.abs(Math.cos(i.angle||0)),s=Math.abs(Math.sin(i.angle||0)),hx=(i.w*c+i.d*s)/2,hz=(i.w*s+i.d*c)/2,low=i.elev||0;
+    return {id:i.id,box:new T.Box3(new T.Vector3(i.x-hx,low,i.y-hz),new T.Vector3(i.x+hx,i.category==='stove'?158:low+i.h,i.y+hz))};
+  });
+  const cameras=[4/3,3/4].map(a=>new T.PerspectiveCamera(73,a,10,3000));
+  const ray=new T.Ray(),hit=new T.Vector3(),seen=new Set(),worst={};
+  let last=null;
+  run(w,30,w=>{
+    const id=w.water.stepId,view=w.play?.gesture?.view;
+    const sink=AT_SINK.includes(id),stood=id==='rise'||id==='drink';
+    if(!sink&&!stood||!view){last=null;return;}
+    // One view, never a cut.
+    if(stood&&last)assert.ok(Math.hypot(view.eye.x-last.x,view.eye.y-last.y,view.eye.z-last.z)<8,id+': the lens jumps');
+    last={...view.eye};
+    const head=w.bone('head'),points=[head,head.clone().setY(head.y+14),w.water.bowl.position.clone()];
+    if(sink)points.push(w.bone('palml'),w.bone('palmr'),new T.Vector3(site.spout.x,site.spout.y,site.spout.z),
+      new T.Vector3().copy(site.group.localToWorld(new T.Vector3(site.basin.x,site.floor,site.basin.z))));
+    if(id==='drink')for(const d of w.brain.poses)if(d.id===w.water.dog&&d.state==='eat'){
+      const at=w.W.WATER.bowl;points.push(new T.Vector3(at.x+(d.x-at.x)*.3,20,at.y+(d.y-at.y)*.3));seen.add('dog');}
+    seen.add(id);
+    for(const camera of cameras){
+      camera.position.copy(view.eye);camera.lookAt(view.aim.x,view.aim.y,view.aim.z);camera.updateMatrixWorld();
+      points.forEach((p,k)=>{
+        const n=p.clone().project(camera);
+        const far=Math.max(Math.abs(n.x),Math.abs(n.y)),key=(sink?'sink':'stand')+' '+camera.aspect.toFixed(2);
+        worst[key]=Math.max(worst[key]??0,far);
+        assert.ok(n.z<1&&far<=.9,`${id} ${camera.aspect.toFixed(2)}: point ${k} at ${n.x.toFixed(2)} ${n.y.toFixed(2)}`);
+      });
+    }
+    if(sink){
+      // His face in profile: the lens is to his side, not behind him.
+      const facing=new T.Vector3(Math.sin(w.pos.yaw),0,-Math.cos(w.pos.yaw)),to=new T.Vector3().copy(view.eye).sub(head).setY(0).normalize();
+      assert.ok(Math.abs(facing.dot(to))<.45,id+': from his side '+facing.dot(to));
+      const eye=new T.Vector3().copy(view.eye);
+      for(const p of points.slice(0,5))for(const {id:what,box} of solids){
+        if(what==='廚房-8')continue;
+        ray.set(eye,p.clone().sub(eye).normalize());
+        assert.ok(!ray.intersectBox(box,hit)||hit.distanceTo(eye)>p.distanceTo(eye),`${id}: ${what} in front of him`);
+      }
+    }
+  });
+  assert.equal(seen.size,AT_SINK.length+3,[...seen].join());
+  if(process.env.SHOW_FRAMES)console.log(worst);
 });

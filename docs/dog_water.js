@@ -5,16 +5,30 @@ import {findMapPath} from './fpv_map_path.js';
 import {createNav} from './fpv_nav.js';
 import {createArmContinuity} from './arm_continuity.js';
 import {quietHour} from './dog_bath.js';
+import {kitchenSink} from './kitchen_static.js';
 
 // Plan cm. The bowl stands on the floor just off the south corner of the feeding place; he squats east of it.
 export const WATER={
-  bowl:{x:558,y:508}, stand:{x:598,y:508,yaw:-Math.PI/2}, sink:{x:308,y:608,yaw:Math.PI},
-  // Where the bowl is from him while held: to his right, height of the rim, ahead (cm).
-  carry:{r:0,h:100,f:32}, over:{r:-2,h:95,f:50},
-  spout:{x:314,y:101,z:662}, basin:67,
+  bowl:{x:558,y:508}, stand:{x:598,y:508,yaw:-Math.PI/2},
+  // Where the bowl is from him while held: to his right, height of the rim, ahead (cm). `above`: over the sink's rim.
+  carry:{r:0,h:100,f:32}, over:{r:0,above:13,f:54},
   floorView:{eye:{x:622,y:130,z:376},aim:{x:572,y:40,z:506}},
-  sinkView:{eye:{x:268,y:160,z:536},aim:{x:308,y:98,z:632}}
+  // From the far side of him once he stands: his head, the bowl and the drinking dog.
+  standView:{eye:{x:645,y:165,z:345},aim:{x:580,y:88,z:500}},
+  // At the sink, in the sink's own frame (x along the counter, z to the wall): from his side.
+  sinkView:{eye:[-86,152,-24],aim:[0,118,-22]},
+  // How far in front of the cabinet he stands.
+  back:18
 };
+/** The drawn sink where `item` (廚房-8) now is: where he stands, the tap's mouth, the basin, the side view. Plan cm. */
+export function sinkSite(T,item){
+  const g=kitchenSink(T,item.w,item.d,item.h,false),{spout,basin}=g.userData,a=item.angle||0;
+  g.position.set(item.x,0,item.y);g.rotation.y=-a;g.updateMatrixWorld(true);
+  const at=(x,y,z)=>g.localToWorld(new T.Vector3(x,y,z));
+  const stand=at(0,0,-item.d/2-WATER.back),{eye,aim}=WATER.sinkView;
+  return {group:g,stand:{x:stand.x,y:stand.z,yaw:Math.PI+a},spout:at(...spout),rim:basin.rim,floor:basin.floor,
+    basin,view:{eye:at(...eye),aim:at(...aim)}};
+}
 export const BOWL={w:23,d:15,h:6};
 const TUNE={gx:1.8,gy:-2,gz:2,fy:-.5,fz:-.9,grip:.16};
 const NAMES={'狗-1':'瑪吉','狗-2':'莎拉'};
@@ -63,11 +77,11 @@ export function createWater(ctx){
   };
   // The bowl, from the floor place to his hands, and the water with it.
   function place(root){
-    const h=ramp(v.hold),a=WATER.carry,b=WATER.over,k=ramp(v.reach);
+    const h=ramp(v.hold),a=WATER.carry,b=WATER.over,k=ramp(v.reach),over=(site?.rim??a.h)+b.above;
     bowl.group.position.copy(floorAt);bowl.group.quaternion.copy(floorQ);
     if(h>0&&root){
       held.set(a.r+(b.r-a.r)*k,0,-(a.f+(b.f-a.f)*k)).applyQuaternion(root.quaternion).add(root.position);
-      held.y=a.h+(b.h-a.h)*k;
+      held.y=a.h+(over-a.h)*k;
       bowl.group.position.lerp(held,h);
       bowl.group.quaternion.slerp(turned.copy(root.quaternion),h);
     }
@@ -85,11 +99,12 @@ export function createWater(ctx){
     stream.visible=v.run||pouring;
     if(!stream.visible)return;
     let top,bottom;
-    if(pouring){bowl.group.localToWorld(lip.set(0,0,-BOWL.d/2));stream.position.x=lip.x;stream.position.z=lip.z;top=lip.y;bottom=WATER.basin;}
+    if(pouring){bowl.group.localToWorld(lip.set(0,0,-BOWL.d/2));stream.position.x=lip.x;stream.position.z=lip.z;top=lip.y;bottom=site.floor;}
     else{
-      const s=WATER.spout;stream.position.x=s.x-cx;stream.position.z=s.z-cy;top=s.y;
+      const s=site.spout;stream.position.x=s.x-cx;stream.position.z=s.z-cy;top=s.y;
+      // Into the bowl while it is under the mouth, else down to the basin.
       bottom=Math.hypot(bowl.group.position.x-stream.position.x,bowl.group.position.z-stream.position.z)<BOWL.d/2?
-        bowl.group.position.y-BOWL.h+1.5+3*v.level:WATER.basin;
+        bowl.group.position.y-BOWL.h+1.5+3*v.level:site.floor;
     }
     stream.position.y=(top+bottom)/2;stream.scale.y=top-bottom;
   }
@@ -112,7 +127,7 @@ export function createWater(ctx){
     }
   }};
 
-  let steps=[],index=-1,age=0,ticket=null,path=null,speed=0,dog=null,token=null,drank=0,gone=null;
+  let site=null,steps=[],index=-1,age=0,ticket=null,path=null,speed=0,dog=null,token=null,drank=0,gone=null;
   const active=()=>index>=0;
   const owner=()=>fpv.playOwner;
   const night=()=>quietHour(ctx.hour?.()??(new Date().getUTCHours()+8)%24);
@@ -131,7 +146,7 @@ export function createWater(ctx){
       blockers.length=0;
     }
   }
-  const clear=q=>{for(let k=.25;k<=1;k+=.25)if(!nav.free(pos.x+(q.x-pos.x)*k,pos.y+(q.y-pos.y)*k))return false;return true;};
+  const clear=q=>{for(let i=1,n=Math.ceil(dist(pos,q)/2);i<=n;i++)if(!nav.free(pos.x+(q.x-pos.x)*i/n,pos.y+(q.y-pos.y)*i/n))return false;return true;};
   const dogAhead=(dx,dy)=>ctx.brain()?.poses.find(d=>{const x=d.x-pos.x,y=d.y-pos.y,along=x*dx+y*dy;return along>0&&along<38&&Math.abs(x*dy-y*dx)<24;});
   let waited=0,settled=0;const aside={water:true};
   function walk(s,dt){
@@ -180,15 +195,23 @@ export function createWater(ctx){
   // --- the act ------------------------------------------------------------------------------------
   const timed=(id,dur,view,label,run)=>({id,dur,view,label,run});
   const go=(id,goal,pace,label)=>({id,goal,speed:pace,view:null,label});
-  const F=WATER.floorView,S=WATER.sinkView;
+  const F=WATER.floorView;
+  // The squat view, moved out to the standing one over 1.5 s as he rises.
+  const moving={eye:{...F.eye},aim:{...F.aim}},R=WATER.standView;
+  function rising(){
+    const k=ramp(age/1.5);
+    for(const end of ['eye','aim'])for(const axis of ['x','y','z'])moving[end][axis]=F[end][axis]+(R[end][axis]-F[end][axis])*k;
+    return moving;
+  }
   function script(){
+    const S=site.view;
     return [
       {id:'ready',label:'先放下手上的事',view:null},
       go('toBowl',WATER.stand,110,'走到狗狗的水碗'),
       timed('down',1.5,F,'蹲下拿水碗',u=>{v.low=v.lean=ramp(u);v.hands=ramp((u-.35)/.65);}),
       timed('grab',.35,F,'拿穩水碗',()=>{}),
-      timed('up',1.8,F,'端起水碗',u=>{v.hold=u;v.low=v.lean=1-ramp(u);}),
-      go('toSink',WATER.sink,80,'端去水槽'),
+      timed('up',1.8,rising,'端起水碗',u=>{v.hold=u;v.low=v.lean=1-ramp(u);}),
+      go('toSink',site.stand,80,'端去水槽'),
       timed('over',.9,S,'到水槽前',u=>{v.reach=u;v.lean=.5*ramp(u);}),
       timed('empty',1.6,S,'倒掉舊水',u=>{v.tilt=TILT*tip(u);v.level=Math.min(v.level,.45*(1-ramp((u-.3)/.35)));}),
       timed('rinse',1.4,S,'沖一沖水碗',u=>{v.run=u>.05&&u<.85;v.level=.3*ramp((u-.15)/.6);}),
@@ -198,8 +221,8 @@ export function createWater(ctx){
       go('toFloor',WATER.stand,66,'端回去，不要灑出來'),
       timed('set',1.8,F,'蹲下放水碗',u=>{v.low=v.lean=ramp(u);v.hold=1-u;}),
       timed('let',.5,F,'放手',u=>{v.hands=1-u;}),
-      timed('rise',1.4,F,'起身',u=>{v.low=v.lean=1-ramp(u);}),
-      {id:'drink',view:F,label:'狗狗來喝水'}
+      timed('rise',1.6,rising,'起身',u=>{v.low=v.lean=1-ramp(u);}),
+      {id:'drink',view:R,label:'狗狗來喝水'}
     ];
   }
   // A dog that is awake and free comes to the new water, from the north side of the bowl.
@@ -294,7 +317,7 @@ export function createWater(ctx){
     else if(s.id==='drink')done=drink(dt);
     else{const u=clamp(age/s.dur,0,1);s.run(u);done=u>=1;actor.walking=false;}
     if(index<0)return;
-    gesture.age+=dt;gesture.view=s.view;gesture.low=v.low;
+    gesture.age+=dt;gesture.view=typeof s.view==='function'?s.view():s.view;gesture.low=v.low;
     gesture.carrying=v.hands>0||v.low>0;
     if(s.id!=='drink'){gesture.look.x=bowl.group.position.x+cx;gesture.look.y=bowl.group.position.z+cy;}
     gesture.gazeTarget=s.goal?undefined:gazeAt.set(gesture.look.x-cx,bowl.group.position.y-(s.id==='drink'?0:4),gesture.look.y-cy);
@@ -307,8 +330,11 @@ export function createWater(ctx){
   }
   function start(t){
     if(!owner()||!ctx.brain())return '請先回到室內';
+    const item=ctx.items().find(i=>i.id==='廚房-8'&&i.visible!==false);
+    if(!item)return '找不到水槽';
     finish('cancel');
     if(gone){gone=null;Object.assign(v,{low:0,lean:0,hands:0,hold:0,reach:0,tilt:0,opacity:1});gesture.carrying=false;place(null);}
+    site=sinkSite(T,item);
     ctx.stopPlay?.();(fpv.releaseOwner??fpv.stopOwner)?.call(fpv);
     Object.assign(v,{low:0,lean:0,hands:0,hold:0,reach:0,tilt:0,run:false,opacity:1,level:Math.min(v.level,.45)});
     drank=0;waited=0;ticket=t??null;steps=script();index=0;age=0;
