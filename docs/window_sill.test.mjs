@@ -149,3 +149,15 @@ test('without window_sill.js the dogs still come; one that arrives late serves f
   lean.cancel();late.step(1/60);late.fpv.placeOwner({x:760,y:400,yaw:0});toLook(late,30);
   assert.ok(lean.shot);
 });
+
+test('closing the window: indoors before the sash and the curtain hide him, with one cut only',{skip},async()=>{
+  const {windowWorld,toLook}=await load();
+  const w=await windowWorld(),{lean}=w;
+  toLook(w,60);
+  for(let i=0;i<120;i++)w.step(1/60);
+  assert.ok(lean.shot);
+  lean.close();
+  const seen=[];
+  for(let i=0;i<900&&lean.phase!=='idle';i++){w.step(1/60);const k=lean.phase+(lean.shot?' out':' in');if(seen.at(-1)!==k)seen.push(k);}
+  assert.deepEqual(seen.slice(0,5),['unlean out','reachBack out','slideBack in','releaseBack in','curtainBack in']);
+});
