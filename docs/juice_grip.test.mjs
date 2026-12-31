@@ -37,7 +37,7 @@ for(let f=0;f<=52*60;f++){
  life.t=f/60;avatar.update({...opts,life});hands.update(life,1/60,false,avatar.root.userData.juiceThumb);avatar.root.userData.juicePost?.(life);avatar.root.updateMatrixWorld(true);
 
  // He leaves the beaker on the worktop while he rinses the bell at the sink.
- for(const [key,side,start,end] of [['beaker','L',5.2,31.8],['beaker','L',37,46.3],['blender','R',18.8,40.2],['glass','R',44.45,52]]){
+ for(const [key,side,start,end] of [['beaker','L',5.2,31.8],['beaker','L',37,46.3],['blender','R',19.6,40.2],['glass','R',44.45,52]]){
   if(life.t<start||life.t>end)continue;
   const obj=avatar.root.getObjectByName('life-juice-'+key),inv=obj.matrixWorld.clone().invert();
   const ramp=key==='glass'?.65:key==='beaker'?1.9:1.1;

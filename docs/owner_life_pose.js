@@ -641,8 +641,8 @@ export function lifeRig(T,root,arms,model){
         const pourReach=i?pulse(t,44.5,46.8,.5):0;
         const releaseReach=i?pulse(t,38.5,40.5,.6):0;
         // The right shoulder goes with the hand to the hook at the back of the worktop.
-        const hook=i?Math.max(pulse(t,18.4,21.8,.7),pulse(t,37,40.6,1)):0;
-        const outward=new T.Vector3(i?1+.4*pourReach:-1.08-.2*pulse(t,0,6,1),-.15,.45+.3*pourReach-.3*pulse(t,17.5,21.5,.7)-.2*releaseReach-(i?1.2*pulse(t,38,48,1.5)+.9*hook:0)).applyQuaternion(root.quaternion).normalize();
+        const hook=i?Math.max(pulse(t,19,22.4,.7),pulse(t,37,40.6,1)):0;
+        const outward=new T.Vector3(i?1+.4*pourReach:-1.08-.2*pulse(t,0,6,1),-.15,.45+.3*pourReach-.3*pulse(t,18.3,22.1,.7)-.2*releaseReach-(i?1.2*pulse(t,38,48,1.5)+.9*hook:0)).applyQuaternion(root.quaternion).normalize();
         const follow=new T.Quaternion().setFromUnitVectors(ray.normalize(),outward);
         const turn=2*Math.acos(Math.min(1,Math.abs(follow.w)));
         arms.turn(shoulder,follow,weight*juiceWork*pulse(t,1.6,i?52.6:49.4,.8)*(i?1:1-juiceAway(t))*Math.min(1,(.8+.2*pourReach+.3*hook)/Math.max(.001,turn)));

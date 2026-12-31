@@ -43,7 +43,7 @@ test('the beaker stands on a worktop, parked things stay in place, arms and feet
   assert.ok(Math.abs(q.x)<.9&&q.y<.9&&q.y>-.8&&q.z<1,n+' out of the picture '+q.toArray().map(v=>v.toFixed(2)));
   if(['fruit-bowl','milk','glass'].includes(n))assert.ok(off(p)<off(at(bone('head')))-10,n+' farther off than he is');
  }
- const worst={released:0,hand:0,flex:0,side:0,rightFlex:0,rightSide:0,forearms:Infinity,bothUp:0,footLift:0,wing:0,behind:0};
+ const worst={released:0,hand:0,flex:0,side:0,rightFlex:0,rightSide:0,forearms:Infinity,bothUp:0,footLift:0,wing:0,behind:0,alone:0};
  function segments(a,b,c,d){
   let best=Infinity;
   for(let i=0;i<=20;i++)for(let j=0;j<=20;j++)best=Math.min(best,a.clone().lerp(b,i/20).distanceTo(c.clone().lerp(d,j/20)));
@@ -88,6 +88,13 @@ test('the beaker stands on a worktop, parked things stay in place, arms and feet
     if(el.dot(ac)>12&&el.dot(fw)<2)worst.wing++;
     if(ha.dot(fw)<0)worst.behind++;
    }
+   // The plate, the knife and the milk move only with a hand on them.
+   if(stop===null)for(const n of ['fruit-bowl','knife','milk']){
+    const p=at(prop(n)),key='at-'+n;
+    if(prev[key]&&p.distanceTo(prev[key])>.08)
+     worst.alone=Math.max(worst.alone,Math.min(...['l','r'].map(h=>arm[h][1].distanceTo(prop(n).localToWorld(new T.Vector3(0,n==='milk'?7:0,0))))));
+    prev[key]=p;
+   }
    worst.forearms=Math.min(worst.forearms,segments(...arm.l,...arm.r));
    const feet=['footl','footr'].map(n=>at(bone(n)).y);
    floor??=Math.min(...feet);
@@ -106,6 +113,7 @@ test('the beaker stands on a worktop, parked things stay in place, arms and feet
  for(const key of ['side','rightSide'])assert.ok(worst[key]<=30,key+' '+worst[key]);
  assert.ok(worst.wing<=120,'right elbow out behind him for frames: '+worst.wing);
  assert.ok(worst.behind<=30,'right hand behind him for frames: '+worst.behind);
+ assert.ok(worst.alone<18,'something moves with his hand this far off: '+worst.alone);
  assert.ok(worst.forearms>4,'forearms cross '+worst.forearms);
  assert.equal(worst.bothUp,0,'both shoes off the floor');
 });
