@@ -32,6 +32,17 @@ test('the beaker stands on a worktop, parked things stay in place, arms and feet
   const parked=at(sink.getObjectByName('juice-'+n));
   assert.ok(parked.distanceTo(home[n])<.01,n+' jumps at the start: '+parked.distanceTo(home[n]));
  }
+ // Filmed from his right: his face and all he works with are in a 4:3 picture, clear of the menu at
+ // its foot, and the fruit, the milk and the glass lie in front of him (across the floor).
+ const {counterShot}=await imp('docs/life_camera.js'),shot=counterShot({...spot,id:'juice'});
+ const off=p=>Math.hypot(p.x-shot.eye.x,p.z-shot.eye.z);
+ const lens=new T.PerspectiveCamera(70,4/3,1,2000);
+ lens.position.copy(shot.eye);lens.lookAt(shot.aim.x,shot.aim.y,shot.aim.z);lens.updateMatrixWorld(true);
+ for(const [n,p] of [['face',at(bone('head'))],...Object.entries(home)]){
+  const q=p.clone().project(lens);
+  assert.ok(Math.abs(q.x)<.9&&q.y<.9&&q.y>-.8&&q.z<1,n+' out of the picture '+q.toArray().map(v=>v.toFixed(2)));
+  if(['fruit-bowl','milk','glass'].includes(n))assert.ok(off(p)<off(at(bone('head')))-10,n+' farther off than he is');
+ }
  const worst={released:0,hand:0,flex:0,side:0,rightFlex:0,rightSide:0,forearms:Infinity,bothUp:0,footLift:0};
  function segments(a,b,c,d){
   let best=Infinity;

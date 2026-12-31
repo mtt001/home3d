@@ -40,7 +40,9 @@ export function counterShot(pose,cx=0,cy=0){
   if(pose.id==='juice'){
     const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
     const at=(right,ahead,y)=>({x:pose.end.x+right*c+ahead*s-cx,y,z:pose.end.y+right*s-ahead*c-cy});
-    return {eye:at(-112,68,176),aim:at(-14,28,104)};
+    // From his right: the fruit, the cup and the board lie in front, both hands and his face are open.
+    // Nearer than this the counter fades out of the lens's way.
+    return {eye:at(90,60,150),aim:at(2,17,109)};
   }
   const a=pose.anchor.angle||0,c=Math.cos(a),s=Math.sin(a);
   const at=(x,y,z)=>({x:pose.anchor.x+x*c+z*s-cx,y,z:pose.anchor.y-x*s+z*c-cy});
