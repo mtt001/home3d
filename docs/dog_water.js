@@ -9,14 +9,14 @@ import {kitchenSink} from './kitchen_static.js';
 
 // Plan cm. The bowl stands on the floor just east of the feeding place, clear of the cart and chair; he squats east of it.
 export const WATER={
-  bowl:{x:554,y:470}, stand:{x:594,y:470,yaw:-Math.PI/2},
+  bowl:{x:552,y:470}, stand:{x:592,y:470,yaw:-Math.PI/2},
   // Where the bowl is from him while held: to his right, height of the rim, ahead (cm). `above`: over the sink's rim.
   carry:{r:0,h:100,f:32}, over:{r:0,above:13,f:71},
   floorView:{eye:{x:618,y:130,z:338},aim:{x:568,y:40,z:468}},
   // From the far side of him once he stands: his head, the bowl and the drinking dog.
   standView:{eye:{x:641,y:165,z:307},aim:{x:576,y:88,z:462}},
   // At the sink, in the sink's own frame (x along the counter, z to the wall): from his side.
-  sinkView:{eye:[-86,152,-24],aim:[0,118,-22]},
+  sinkView:{eye:[-86,152,-24],aim:[0,118,-24]},
   // How far in front of the cabinet he stands.
   back:35,
   // Extra size of the gate for his way past it (his stride and arms reach past the walker's circle).

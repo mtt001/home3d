@@ -275,6 +275,8 @@ export function installMenu(ctx,controls,project){
       for(const [key,label] of Object.entries(dogWords)){
         row(label,()=>{send(dogText(key,dog));});
         if(key==='call')row('狗叫',showBarks);
+        if(key==='meal')row('換水',()=>send('換水'));
+        if(key==='sit')row('上沙發',()=>send((dog===2?'兩隻狗':dogs[dog])+'上沙發'));
       }
       for(const [kind,label] of [['bath','洗澡'],['dry','吹毛']])row(label,()=>execute(()=>ctx.care?.command(kind,dog)));
       for(const [kind,label] of ctx.care?.holding?[['putdown','放下'],['lap','抱著坐沙發']]:[['hold','抱起']])

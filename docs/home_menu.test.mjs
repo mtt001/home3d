@@ -16,6 +16,14 @@ test('all dog targets share the typed intent and preserve the chosen dog',()=>{
     assert.deepEqual(steps?.map(s=>[s.kind,s.dog]),[[key,dog]]);
   }
 });
+test('the dogs page has 換水 and 上沙發, for the chosen dog',()=>{
+  const menu=read('./home_menu.js');
+  assert.ok(menu.includes("row('換水',()=>send('換水'))"));
+  assert.ok(menu.includes("row('上沙發',()=>send((dog===2?'兩隻狗':dogs[dog])+'上沙發'))"));
+  assert.deepEqual(understand('換水').steps?.map(s=>s.kind),['dogwater']);
+  for(const [who,dog] of [['瑪吉',0],['莎拉',1],['兩隻狗',2]])
+    assert.deepEqual(understand(who+'上沙發').steps?.map(s=>[s.kind,s.dog]),[['sofa',dog]]);
+});
 test('the daybed offers sitting and TV, not sleep or editing through a tap',()=>{
   assert.deepEqual(furnitureActions('沙發床'),['seat','tv','pad','read']);
   assert.deepEqual(furnitureActions('冰箱'),['fridge']);
