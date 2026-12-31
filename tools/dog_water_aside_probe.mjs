@@ -43,7 +43,7 @@ function runTrial(seed){
   for(let t=0;t<5400&&ticket.state==='running';t++){
     const owner=fpv.playOwner;
     b.setLivingRoom({hour,life:true,tuckIn:true,dogLife:true,dogPair:true,owner,
-      ownerPath:actor?.gesture?.ownerPath||null,waterRoute:!!actor?.gesture?.waterRoute,busy:false});
+      ownerPath:w.way?.path||null,waterRoute:!!w.way,busy:false});
     b.update(1/30);
     const start=performance.now();w.tick(1/30);const ms=performance.now()-start;
     worst=Math.max(worst,ms);if(ms>8)slow++;

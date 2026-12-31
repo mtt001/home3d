@@ -74,8 +74,7 @@ export function createWater(ctx){
   const reach={weight:0,hand,contact:palm,palmWeight:0,elbowOut:.2};
   const v={low:0,hands:0,hold:0,lean:0,reach:0,tilt:0,level:.45,run:false,opacity:1};
   const gesture={phase:'',age:0,bend:0,weight:0,hand:0,target:null,normal:null,reaches:[],look:{x:WATER.bowl.x,y:WATER.bowl.y},
-    carrying:false,low:0,view:null,gazeTarget:undefined,sill:null,
-    waterRoute:true,get ownerPath(){return path;}};
+    carrying:false,low:0,view:null,gazeTarget:undefined,sill:null};
   const pos={x:0,y:0,yaw:0},actor={position:pos,walking:false,gesture},freed={gesture};
   let armRoot=null,limit=null;
   gesture.smoothArms=(dt,walking)=>{
@@ -437,5 +436,7 @@ export function createWater(ctx){
   }
   place(null);
   return {start,cancel,tick,get active(){return active();},get stepId(){return steps[index]?.id??'';},
+    // His way, for the dogs: read here, since dog_play.js clears his gesture each frame before they move.
+    get way(){return index>0?{path}:null;},
     get dog(){return dog;},get busy(){return !!gone;},bowl:bowl.group,water:bowl.water,stream,values:v};
 }

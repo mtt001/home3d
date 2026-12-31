@@ -267,3 +267,21 @@ test('a dog beside the detour does not stop the water carrier',async()=>{
   assert.equal(waterDogAhead({x:30,y:21},{x:0,y:0},1,0),false);
   assert.equal(waterDogAhead({x:30,y:19},{x:0,y:0},1,0),true);
 });
+
+// The page clears his gesture each frame before the dogs move: they must not learn his way from it.
+test('the dogs are told his way while he fetches the water',{skip},async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {waterWorld}=await load();
+  const w=await waterWorld({hour:10});
+  assert.equal(w.water.way,null);
+  const ticket={state:'running',progress(){},done(){},fail(){},cancel(){}};
+  assert.equal(w.water.start(ticket),'');
+  for(let i=0;i<30*60&&w.water.stepId!=='toSink';i++)w.step(1/30);
+  for(let i=0;i<5;i++)w.step(1/30);
+  w.fpv.setPlayActor?.(null);
+  assert.ok(w.water.way.path.length,'his way to the sink');
+  w.water.cancel();
+  assert.equal(w.water.way,null);
+  assert.match(readFileSync(new URL('./dog_care.js',import.meta.url),'utf8'),/waterWay:\{get:\(\)=>water\?\.way\?\?null\}/);
+  assert.match(readFileSync(new URL('./index.html',import.meta.url),'utf8'),/ownerPath:fpv\.walkPath\|\|care\?\.care\.waterWay\?\.path,waterRoute:!!care\?\.care\.waterWay,/);
+});

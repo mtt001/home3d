@@ -587,7 +587,7 @@ export function installCare({T,host,scene,groups,cx,cy,fpv,play,brain,wetNow,doo
   // One thing at a time, and the page asks only whether any care is going on.
   // coming: the walk is over and the welcome has not started yet; a running list waits for it.
   let coming=false;
-  const any=Object.create(care,{active:{get:()=>care.active||wash.bath.active||!!water?.active},coming:{get:()=>coming}});
+  const any=Object.create(care,{active:{get:()=>care.active||wash.bath.active||!!water?.active},coming:{get:()=>coming},waterWay:{get:()=>water?.way??null}});
   const button=globalThis.document?.createElement('button');
   if(button){
     button.type='button';button.textContent='略過照護 ▸▸';button.hidden=true;button.className='care-skip';
