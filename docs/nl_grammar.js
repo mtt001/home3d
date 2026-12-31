@@ -14,7 +14,7 @@ const rooms=[
   ['和室','tatami room'],['走道','hallway','hall'],
   ['浴廁','浴室','廁所','bathroom'],['後陽台','陽台','balcony']
 ];
-export const scenes=['towel','drink','phone','music','pad','read','sleep','desk','cook','breakfast','noodles','fruit','eat','vacuum','tidy','laundry','takein','bed','brush','stretch','baduanjin','taichi','yoga','fridge'];
+export const scenes=['towel','drink','phone','music','pad','read','sleep','desk','cook','breakfast','noodles','fruit','eat','vacuum','wipe','tidy','laundry','takein','bed','brush','stretch','baduanjin','taichi','yoga','fridge'];
 // Each pattern is the bare command; polite and filler words around it are taken off by variants().
 // ─── New words go here (PLAY, HOUSE): [kind,'label',/^(?:…)$/] rows, tried after the ones below.
 // An activity of his own (no dog can be asked to do it) also lists its kind in OWN_MORE.
@@ -40,6 +40,7 @@ const actions=[
   ['drink','喝水',/^(?:主人)?(?:去)?(?:喝(?:個|口|一?杯)?(?:溫|開|冰|熱)?水|倒(?:個|一?杯)?水(?:來?喝)?|(?:我)?(?:好|有點)?(?:口)?渴|drink (?:some )?water)$/],
   ['phone','接電話',/^(?:主人)?(?:去)?(?:(?:接|講|打)(?:個|一下|一通)?電話|(?:answer|take) (?:the )?(?:phone|call))$/],
   ['vacuum','吸地板',/^(?:主人)?(?:去)?(?:(?:幫忙)?吸(?:一下)?地(?:板)?|用吸塵器|vacuum(?: the floor)?)$/],
+  ['wipe','擦桌子',/^(?:主人)?(?:去)?(?:擦(?:一下)?(?:客廳桌|桌子)|把(?:客廳桌|桌子)擦(?:乾淨|一下)|wipe the table)$/],
   ['tidy','整理客廳',/^(?:主人)?(?:去)?(?:整理|收拾|收)(?:一下)?客廳$|^tidy(?: up)?(?: the living room)?$/],
   ['laundry','晾衣服',/^(?:主人)?(?:去)?(?:洗衣服|晾衣服?|(?:把)?衣服晾(?:一下|起來|好)|把衣服晾|hang (?:up |out )?the (?:wash|laundry))$/],
   ['takein','收衣服',/^(?:主人)?(?:去)?(?:收衣服?|[摺折疊]衣服|(?:幫我)?把衣服[摺折疊](?:一[摺折疊]|一下|好|起來)?|把衣服收|(?:把)?衣服收(?:一下|進來|起來|好)|(?:take in|fold) the (?:wash|laundry|clothes))$/],
@@ -201,7 +202,6 @@ const NOT_YET=[
   ['洗+(?:臉|手)','洗臉洗手還不會',['刷牙','洗碗']],
   ['倒垃圾|(?:把)?垃圾(?:拿去)?(?:倒|丟)掉?|丟垃圾','倒垃圾還不會',['吸地板','整理客廳','洗碗']],
   ['泡+(?:茶)','泡茶還不會',['喝水','泡咖啡']],
-  ['擦+桌子|(?:把)?桌子擦(?:乾淨)?','擦桌子還不會',['整理客廳','吸地板','洗碗']],
   ['打電動|玩(?:電動|遊戲)','家裡沒有電動',['看 iPad','用電腦','看電視']],
   ['抽[菸煙]','家裡不抽菸',['開窗','喝水','休息一下']],
   ['曬被子','曬被子還不會',['晾衣服','整理床鋪']],
@@ -295,7 +295,7 @@ export function parse(text,choice){
     if(kind==='getdown'){kind='call';verb='下來';dog??=2;}        // calling her is what brings her down
     if(!matches&&kind==='sit'&&/^(?:爸爸|主人)/.test(clean(raw))){kind='tv';verb='主人坐下看電視';}
     if(kind==='stop'){steps.push({kind,label:verb});continue;}
-    if(['tv','workout','rest','stop','off','on','brew','wash','balcony','crouch','stand','window','outfit','life','break','coach','area','fireworks','dogwater',...scenes,...OWN_MORE].includes(kind)){
+    if(['tv','workout','rest','stop','off','on','brew','wash','balcony','crouch','stand','window','outfit','life','break','coach','area','fireworks','dogwater',...scenes,...OWN_MORE].includes(kind)&&!(kind==='wipe'&&verb==='擦腳')){
       if(matches&&kind!=='dogwater')return {error:'這個動作不適用於狗狗'};
       steps.push(['window','outfit','coach','area','move'].includes(kind)?{kind,label:verb,value:action[3]}:{kind,label:verb});continue;
     }

@@ -6,6 +6,7 @@ import { approach } from './life_transition.js';
 
 export const HOUSE = {
   vacuum: { label: '吸地板 Vacuuming', lasts: 46, head: 0.14, hours: [7, 21] },
+  wipe: { label: '擦桌子 Wiping the table', lasts: 22, head: 0.3, once: true },
   tidy: { label: '整理客廳 Tidying up', lasts: 18, head: 0.16 },
   // `dry`: not in the rain. `once`: the day's plan does it once and goes on.
   laundry: { label: '晾衣服 Hanging the wash', lasts: 23, head: 0.12, hours: [6, 18], dry: true, once: true },
@@ -187,6 +188,26 @@ export function houseStation(id, items, nav, start) {
     const back = beside(nav, from, dock, [34, 40, 48]);
     if (!back) return null;
     stops.push({ ...back, kind: 'put', wall: dock, for: 3.5 });
+    return scene(id, items, nav, start, stops);
+  }
+  if (id === 'wipe') {
+    const table = byId('客廳-4');
+    if (!table) return null;
+    const angle = table.angle || 0, c = Math.cos(angle), s = Math.sin(angle);
+    const point = (x, z) => ({ x: table.x + c*x - s*z, y: table.y + s*x + c*z });
+    const stops = [];
+    let from = start;
+    // The clear strip beside the near edge; the remote, cup and bottles stay behind it.
+    for (const x of [-38, 0]) {
+      const goal = point(x - 8, table.d/2 + 40), target = point(x, table.d/2 - 12);
+      if (!nav.free(goal.x, goal.y)) return null;
+      const path = distance(from, goal) < 5 ? [] : findPath(nav, from, goal);
+      const end = path.at(-1) || from;
+      if (distance(end, goal) > 7) return null;
+      stops.push({ path, end: { x: end.x, y: end.y }, yaw: angle, kind: 'wipe',
+        spot: target, support: point(x - 20, table.d/2 - 2), height: table.h, for: 11 });
+      from = end;
+    }
     return scene(id, items, nav, start, stops);
   }
   if (id === 'tidy') {

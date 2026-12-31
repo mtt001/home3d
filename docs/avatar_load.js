@@ -356,7 +356,7 @@ export function armRoom(T,bones,root){
       trial.distanceToSquared(elbow)*.015+distance*distance*.16+over*over*1800;
     if(loss<best){best=loss;angle=a;}
   }
-  const supported=/^(takein|bowls|juice|cook|tidy|towel|read|coffee|sleep|wake|vacuum|fridge|balcony|drink|phone|music|feed|water|eat|brush)$/;
+  const supported=/^(takein|bowls|juice|cook|tidy|wipe|towel|read|coffee|sleep|wake|vacuum|fridge|balcony|drink|phone|music|feed|water|eat|brush)$/;
   function apply(life,dt){
     const id=life?.id;
     if(dt>=.12){previousJob=null;returning=false;}
@@ -459,7 +459,7 @@ export function armRoom(T,bones,root){
       across.crossVectors(axis,along);
       const active=l.live===id&&dt<.12;
       const can=pour&&sign>0;
-      const onlySpeed=id==='bowls'||id==='takein'||id==='juice'||id==='cook'||id==='tidy';
+      const onlySpeed=id==='bowls'||id==='takein'||id==='juice'||id==='cook'||id==='tidy'||id==='wipe';
 
       // The approach and release at the fridge turn the wrist farther
       // sideways than the pull. Reserve some swivel for those phases.

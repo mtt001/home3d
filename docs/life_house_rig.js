@@ -125,70 +125,15 @@ export function houseRig(T, k) {
       right && hands > 0.99 ? right.distanceTo(a.set(GRIP_R + IN_PALM.off, 0, IN_PALM.ahead).applyQuaternion(tilt).add(handle)) : null];
   }
 
-  const ball = (parent, color, x, y, z, r, sx = 1, sy = 1, sz = 1) => {
-    const m = part(parent, new T.SphereGeometry(r, 12, 8), color, x, y, z);
-    m.scale.set(sx, sy, sz);
-    return m;
-  };
-  const disc = (parent, color, x, y, z, r, h, r1 = r) => part(parent, new T.CylinderGeometry(r, r1, h, 24), color, x, y, z);
-  const at = v();
-
-  // ---- tidying: three loose things, each carried home ----
-  const THINGS = ['cushion', 'magazine', 'cup'];
-  function buildTidy(group) {
-    const things = THINGS.map((name) => {
-      const g = new T.Group();
-      g.name = 'tidy-' + name;
-      group.add(g);
-      return g;
-    });
-    const [cushion, magazine, cup] = things;
-    ball(cushion, 0x2f7d8c, 0, 0, 0, 10, 1.7, 0.6, 1.5);
-    ball(cushion, 0xf0d9a8, 0, 5.6, 0, 1.4, 1, 0.5, 1);
-    part(magazine, new T.BoxGeometry(20, 1.2, 27), 0xf4f1ea);
-    part(magazine, new T.BoxGeometry(18, 0.2, 12), 0xc4503a, 0, 0.7, -5);
-    disc(cup, 0x2f6f95, 0, 0, 0, 3.6, 9, 3.2);
-    part(cup, new T.TorusGeometry(2.6, 0.6, 8, 16), 0x2f6f95, 4.2, 0, 0);
-    return { group, things };
-  }
-  // Each hand: offset from the middle of the thing (s right, f forward, h up).
-  const GRIPS = { cushion: [['L', -19, 0, 0], ['R', 19, 0, 0]], magazine: [['R', 12, -6, 0]], cup: [['R', 6, -1, 0]] };
-  const HOLD = { cushion: [0, 30, 100], magazine: [2, 24, 98], cup: [8, 25, 100] };
-  function tidy(prop, pose, weight) {
-    let off = null;
-    THINGS.forEach((name, k2) => {
-      const beat = thingBeat(pose, k2), stop = pose.stops[2 * k2 + (beat.home ? 1 : 0)];
-      const spot = beat.home ? stop.lives : stop.lies, thing = prop.things[k2];
-      planned(pose, spot, spot.h, thing.position);
-      const hands = weight * beat.hands;
-      if (beat.held > 0) thing.position.lerp(local(a, ...HOLD[name]), beat.held);
-      thing.position.y += 8 * Math.sin(Math.PI * beat.held);
-      thing.rotation.y = beat.held > 0.5 ? 0 : -root.rotation.y + (beat.home ? 0 : 0.7);
-      if (hands <= 0) return;
-      // Bend to what is low; straighten as it comes up.
-      const low2 = clamp((95 - spot.h) / 50) * (1 - beat.held) * hands;
-      // Knees first, the back less: not a straight-legged fold.
-      arms.stoop?.(16 * low2);
-      k.turnBody(k.spine, v(1, 0, 0), -0.48 * low2);
-      for (const [side, s, f, h] of GRIPS[name]) {
-        at.copy(thing.position).add(b.set(s, h, -f));
-        k.reach(side, at, side === 'R' ? k.wrapR : k.wrapL, hands, { relax: 0.35, tuck: 0.3 * hands });
-        arms.grip(side, (name === 'cup' ? 0.66 : 0.3) * hands);
-        const p = palm(side, low);
-        if (p && beat.held > 0.99 && hands > 0.99) off = p.distanceTo(at);
-      }
-    });
-    prop.group.userData.off = [off];
-  }
-
-  const jobs = { tidy: [buildTidy, tidy], vacuum: [buildVacuum, vacuum] };
+  const jobs = { vacuum: [buildVacuum, vacuum] };
   // The wash and the bedding are fetched the first time he sets out on one of them.
-  const CHORES = ['laundry', 'takein', 'bed'], idle = new T.Group();
+  const CHORES = ['laundry', 'takein', 'bed', 'tidy', 'wipe'], idle = new T.Group();
   let fetching = null, chores = null;
   const fetchChores = () => fetching ??= import('./life_chores_rig.js').then((m) => {
     const c = chores = m.houseChores(T, { ...k, planned });
     jobs.laundry = jobs.takein = [c.buildWash, c.wash];
     jobs.bed = [c.buildBed, c.bed];
+    Object.assign(jobs, m.houseWipingAndTidy(T, { ...k, planned, palm }));
   }).catch((e) => { fetching = null; console.warn('chores', e); });
   const props = new Map();
   const draw = (pose, weight) => {

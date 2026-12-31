@@ -16,6 +16,7 @@ const FREE=[
   {id:'music',label:'聽音樂 Listening to music',time:90,from:6,to:21},
   {id:'eat',label:'吃早餐 Breakfast',time:80,from:7,to:9.5},
   {id:'eat',label:'吃午餐 Lunch',time:80,from:11.5,to:14},
+  {id:'wipe',label:'擦桌子 Wiping the table',time:240,from:12,to:14},
   {id:'tidy',label:'整理客廳 Tidying up',time:240,from:7,to:21},
   {id:'vacuum',label:'吸地板 Vacuuming',time:240,from:9,to:21},
   {kind:'workout',id:'workout',time:180,from:7,to:21},
@@ -40,7 +41,8 @@ export function choices(hour){
 // `select(ms)` is the timetable. `run` starts and watches what is not a household scene:
 // {workout:{start,busy,stop}, taichi:{…}, play:{start,busy,stop}}; start() returns false when it cannot be done now.
 export function createWander({select,clock=()=>Date.now(),random=()=>Math.random(),run={}}){
-  let on=false,item=null,left=0,timetable=null,bag=[],waiting=0,failed=0,fed='';
+  let on=false,item=null,left=0,timetable=null,bag=[],waiting=0,failed=0,fed='',mealDone='',wiped='';
+  const day=()=>Math.floor((clock()+8*3600000)/86400000);
   const hour=()=>{const d=new Date(clock()+8*3600000);return d.getUTCHours()+d.getUTCMinutes()/60;};
   const fixed=()=>{const row=select(clock());timetable=row[1];return {id:row[1],label:row[2],row,time:SCHEDULED};};
   function next(avoid=item?.id){
@@ -48,7 +50,7 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
     // Turned in for the evening (今天的安排 may bring it forward): nothing else gets him up.
     if(row[1]!==timetable||row[1]==='sleep'&&row[0]>=18)return fixed();
     const meal=Math.floor((clock()+8*3600000)/86400000)+(hour()<10.5?'早':'午');
-    let list=choices(hour()).filter(c=>c.id==='eat'?fed!==meal:c.kind?run[c.kind]:true);
+    let list=choices(hour()).filter(c=>c.id==='wipe'?mealDone===day()&&wiped!==day():c.id==='eat'?fed!==meal:c.kind?run[c.kind]:true);
     list=globalThis.__season?.free(list,hour())??list;
     const due=list.find(c=>c.id==='eat');
     if(due){fed=meal;return due;}   // breakfast and lunch are not left to chance
@@ -59,7 +61,7 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
     bag=bag.filter(b=>b!==c);
     return c;
   }
-  const take=c=>{item=c;left=c.time;waiting=0;};
+  const take=c=>{item=c;left=c.time;waiting=0;if(c.id==='wipe')wiped=day();};
   return {
     get on(){return on;},
     get item(){return on?item:null;},

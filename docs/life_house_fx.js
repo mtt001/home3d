@@ -131,7 +131,17 @@ export function houseLife({ host = null, sound = houseSound(undefined, undefined
     const spot = beat.sweep > 0.3 ? ahead(stop.end, stop.yaw, 92, side * 34) : ahead(stop.end, stop.yaw, 62, side * 40);
     move(MAGGIE, spot, 150);
   }
-  let rung = -1;
+  // Both dogs stay away from the low table while he works at its edge.
+  function wiping(pose) {
+    if (!brain) return;
+    const places = [...WATCH].sort((a,b) => {
+      const clear = p => Math.min(...pose.stops.map(s => distance(p,s.end)));
+      return clear(b)-clear(a);
+    });
+    if (!tokens.has(MAGGIE)) move(MAGGIE, places[0], 120);
+    if (!tokens.has(SARA)) move(SARA, places[1], 120);
+  }
+  let rung = -1, wipingNow = false;
   function phone(pose) {
     if (pose.t >= 2.4) return;
     const n = Math.floor(pose.t / 0.9);
@@ -150,6 +160,11 @@ export function houseLife({ host = null, sound = houseSound(undefined, undefined
         return;
       }
       rung = -1;
+      if (id === 'wipe') {
+        if (!wipingNow) release();
+        brain = dogBrain; running = wipingNow = true; wiping(pose); return;
+      }
+      if (wipingNow) { release(); running = wipingNow = false; }
       if (id !== 'vacuum') {
         if (!running) return;
         running = false;

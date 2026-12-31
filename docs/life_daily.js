@@ -28,6 +28,7 @@ export const dailyShots = {
   music: [0.5, 140, 130, 92, 14],
   towel: [-0.6, 135, 165, 130, 6],   // from his left: the wiping arm does not cover his face
   vacuum: [0.85, 165, 205, 55, 42],   // from above his shoulder: head, both hands and face
+  wipe: [0.65, 175, 170, 85, 30],
   tidy: [0.95, 165, 185, 70, 32],
   laundry: [1.15, 170, 185, 118, 22],   // along the narrow balcony, beside him
   takein: [1.15, 170, 185, 118, 22],
