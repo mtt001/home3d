@@ -631,7 +631,7 @@ export function lifeRig(T,root,arms,model){
         const torso=root.getObjectByName('Torso');
         // With nothing in it the left elbow points back, not out.
         if(!i)counterPole.set(1+5*juiceWork,-1-.2*juiceWork,1.2-juiceWork).lerp(new T.Vector3(.6,-.7,-.7),juiceAway(t)).applyQuaternion(torso.getWorldQuaternion(new T.Quaternion()));
-        else counterPole.set(1,-.85,-.35).applyQuaternion(root.getWorldQuaternion(new T.Quaternion()));
+        else counterPole.set(.5,-1,-.3).applyQuaternion(root.getWorldQuaternion(new T.Quaternion()));
       }
       if(id==='juice'){
         // Protract the shoulder slightly before solving the elbow toward its own side.

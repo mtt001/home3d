@@ -43,7 +43,7 @@ test('the beaker stands on a worktop, parked things stay in place, arms and feet
   assert.ok(Math.abs(q.x)<.9&&q.y<.9&&q.y>-.8&&q.z<1,n+' out of the picture '+q.toArray().map(v=>v.toFixed(2)));
   if(['fruit-bowl','milk','glass'].includes(n))assert.ok(off(p)<off(at(bone('head')))-10,n+' farther off than he is');
  }
- const worst={released:0,hand:0,flex:0,side:0,rightFlex:0,rightSide:0,forearms:Infinity,bothUp:0,footLift:0};
+ const worst={released:0,hand:0,flex:0,side:0,rightFlex:0,rightSide:0,forearms:Infinity,bothUp:0,footLift:0,wing:0,behind:0};
  function segments(a,b,c,d){
   let best=Infinity;
   for(let i=0;i<=20;i++)for(let j=0;j<=20;j++)best=Math.min(best,a.clone().lerp(b,i/20).distanceTo(c.clone().lerp(d,j/20)));
@@ -80,6 +80,14 @@ test('the beaker stands on a worktop, parked things stay in place, arms and feet
     if(flex>worst[key[0]])worst[key[0]]=flex;
     if(side>worst[key[1]])worst[key[1]]=side;
    }
+   // Seen from above, against the line of his shoulders: the right elbow neither juts out behind him,
+   // nor does the hand hang back while he works.
+   if(stop===null&&life.t>1.5&&life.t<50.5){
+    const sh=at(bone('upperarmr')),ac=sh.clone().sub(at(bone('upperarml'))).setY(0).normalize(),fw=new T.Vector3(ac.z,0,-ac.x);
+    const el=arm.r[0].clone().sub(sh),ha=arm.r[1].clone().sub(sh);
+    if(el.dot(ac)>12&&el.dot(fw)<2)worst.wing++;
+    if(ha.dot(fw)<0)worst.behind++;
+   }
    worst.forearms=Math.min(worst.forearms,segments(...arm.l,...arm.r));
    const feet=['footl','footr'].map(n=>at(bone(n)).y);
    floor??=Math.min(...feet);
@@ -96,6 +104,8 @@ test('the beaker stands on a worktop, parked things stay in place, arms and feet
  assert.ok(worst.hand<=8,'hand step '+worst.hand);
  for(const key of ['flex','rightFlex'])assert.ok(worst[key]<=75,key+' '+worst[key]);
  for(const key of ['side','rightSide'])assert.ok(worst[key]<=30,key+' '+worst[key]);
+ assert.ok(worst.wing<=120,'right elbow out behind him for frames: '+worst.wing);
+ assert.ok(worst.behind<=30,'right hand behind him for frames: '+worst.behind);
  assert.ok(worst.forearms>4,'forearms cross '+worst.forearms);
  assert.equal(worst.bothUp,0,'both shoes off the floor');
 });

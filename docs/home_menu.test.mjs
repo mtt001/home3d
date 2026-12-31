@@ -106,6 +106,11 @@ test('a panel opened from its tab takes the focus, and closing gives it back',()
   assert.match(src,/panel\.hidden=false;[^\n]*\n[^\n]*\n\s*if\(nav\.contains\(document\.activeElement\)\)panel\.querySelector\('button'\)\.focus/);
   assert.match(src,/if\(panel\.contains\(document\.activeElement\)\)opener\?\.focus/);
 });
+test('an open menu keeps its side: only opening it chooses left or right',()=>{
+  const code=readFileSync(new URL('./home_menu.js',import.meta.url),'utf8');
+  assert.equal(code.split("panel.classList.toggle('left'").length-1,1);
+  assert.match(code,/panel\.hidden=false;panel\.classList\.toggle\('left',project\(\)>0\);/);
+});
 test('暫停 and 結束 stay while he walks to an activity or between two spots of it',()=>{
   for(const id of ['laundry','takein','bed','tidy','read','vacuum','meal','phone']){
     assert.equal(ownerDoing({ownerActivity:null,ownerScene:id}),id);

@@ -507,9 +507,7 @@ export function installMenu(ctx,controls,project){
       const box=card.getBoundingClientRect();
       if(covers(box,stage.faceRect?.()))place(tapped);
     }
-    if(!panel.hidden){
-      const x=project();if(Math.abs(x)>.08)panel.classList.toggle('left',x>0);
-    }
+    // An open menu stays on the side it opened on: changing over, it slid away from under his finger.
   }
   const saveZoom=()=>{
     try{localStorage.setItem('home3d.ui.zoom',String(fpv.menuZoom));}catch{}
