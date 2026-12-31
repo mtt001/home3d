@@ -18,7 +18,7 @@ function track(t,keys){
 }
 // Places in cm from the sink's centre (+x past the sink, +z to the wall); y is above the counter.
 // The worktop he uses runs from x -97 to -37; the sink opening starts at x -30.
-const B0=[-45,0,8,0], H0=[-31,40,25.3,0], G0=[-60,0,-2,0], F0=[-70,3,16,0], M0=[-62,0,7,0];
+const B0=[-45,0,8,0], H0=[-31,40,25.3,0], G0=[-60,0,-2,0], F0=[-70,3,16,0], M0=[-54,0,16,0];
 // Where the beaker stands for the fruit and milk, and for blending.
 const FILL=[-42,0,4,0], BLEND=[-42,0,4,0];
 const over=(p,x,y,z,roll=0)=>[p[0]+x,p[1]+y,p[2]+z,roll];
@@ -41,6 +41,9 @@ export function juicePlan(t){
  // The fruit bowl and milk jug are lifted only while the corresponding hand is on them.
  const fruit=track(t,[[0,F0],[2,F0],[3.8,[-4,6,9,0]],[4.7,[-4,6,9,0]],[6.2,F0],[10,F0],
   [11,over(FILL,-6,22,0,-2.15)],[12.3,over(FILL,-6,22,0,-2.15)],[13.1,over(FILL,-20,22,8)],[14,F0]]);
+ // To the sink and back, and to the beaker: over what stands there, not through it.
+ const hop=(a,b,r=.45)=>ease((t-a)/r)*ease((b-t)/r);
+ fruit[1]+=17*(hop(2,3.8)+hop(4.7,6.2))+7*hop(10,11,.35);
  const milk=track(t,[[0,M0],[15.2,M0],[16,over(FILL,-18,21,-4)],[16.6,over(FILL,-5,23,0,-1.8)],
   [17.5,over(FILL,-5,23,0,-1.8)],[18.2,over(FILL,-18,21,-4)],[19,M0]]);
  // The glass stays on the worktop; drinking carries it with the hand (see glassHand).
