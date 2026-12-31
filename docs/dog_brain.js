@@ -687,6 +687,7 @@ export function makeDogBrain(model, items, options={}) {
     else if(want<1&&(waited+=(1-want)*dt)>.9)want=1;
     stride=clamp(want,stride-dt*8,stride+dt*5);
   }
+  const paws={get nav(){return nav;},CELL,findPath,clearFloor,release:a=>life?.release?.(a)};
   // One small step away from the other dog, without turning.
   function sidestep(a,dt){
     const b=agents.find(b=>b!==a&&b.item.visible!==false&&!(poses[b.index].sofa&&poses[b.index].elevation>15));
@@ -1909,8 +1910,10 @@ export function makeDogBrain(model, items, options={}) {
         while (remaining > 0 && a.pathIndex < a.path.length) {
           const p = a.path[a.pathIndex], d = Math.hypot(p.x - a.item.x, p.y - a.item.y);
           const step = Math.min(d, remaining);
-          // Never into him while he carries the water (dog_water.js).
-          if(d>0&&room?.waterStops?.(a.item,{x:a.item.x+(p.x-a.item.x)*step/d,y:a.item.y+(p.y-a.item.y)*step/d})){a.speed=0;a.stride=0;break;}
+          // Round his legs while he carries the water (dog_water.js).
+          const met=d>0&&room?.waterStops?.(a,p,step,rate,dt,paws);
+          if(met==='wait')a.speed=a.stride=0;
+          if(met)break;
           if(a.play?.trip&&d>0){
             const next={x:a.item.x+(p.x-a.item.x)*step/d,y:a.item.y+(p.y-a.item.y)*step/d};
             const hit=agents.find(b=>{

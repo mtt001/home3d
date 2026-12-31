@@ -58,6 +58,40 @@ export function entersWaterOwner(from,to,owner){
   return after<24**2&&after<before;
 }
 
+// Stopped at his legs while he fetches the water. She edges round him, or takes
+// another way; with neither, a stroll is given up, and an errand goes on after a
+// moment, or he and she would wait for each other for good.
+export function meetHim(a,p,step,owner,rate,dt,{nav,CELL,findPath,clearFloor,release}){
+  const far=Math.hypot(p.x-a.item.x,p.y-a.item.y);
+  if(!entersWaterOwner(a.item,{x:a.item.x+(p.x-a.item.x)*step/far,y:a.item.y+(p.y-a.item.y)*step/far},owner))return '';
+  const ox=a.item.x-owner.x,oy=a.item.y-owner.y,r=Math.hypot(ox,oy)||1,side=(ox*(p.y-a.item.y)-oy*(p.x-a.item.x))>=0?1:-1;
+  if(!(a.clock-a.atHimAt<.5))a.atHimFor=0;
+  a.atHimAt=a.clock;a.atHimFor+=dt;
+  if(a.atHimFor>1.5){
+    if(a.play||a.chase||a.reserved||a.nextAction==='eat')return '';
+    if(a.life)release(a);
+    a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;a.state='idle';a.until=a.clock+3+a.index;a.speedTarget=0;
+    return 'wait';
+  }
+  if(!(a.clock<a.roundHimAt)&&!a.goal?.entry){
+    a.roundHimAt=a.clock+.5;
+    const keepOut=new Set();
+    for(const id of nav.cells)if(Math.hypot(nav.minX+id%nav.cols*CELL-owner.x,nav.minY+Math.floor(id/nav.cols)*CELL-owner.y)<28)keepOut.add(id);
+    const way=findPath(a.item,a.path[a.path.length-1],keepOut,true);
+    if(way.length){a.path=way;a.pathIndex=0;return 'wait';}
+  }
+  // Along the edge of his circle, nose first.
+  const h=Math.atan2(ox*side,-oy*side),k=step/r,c=Math.cos(k*side),n=Math.sin(k*side),out=Math.max(r,Math.min(24,r+step))/r;   // never thrown out in one frame
+  const x=owner.x+(ox*c-oy*n)*out,y=owner.y+(ox*n+oy*c)*out;
+  // From inside it any step out will do; on it, only one that brings her nearer.
+  if(r>=23.9&&Math.hypot(x-p.x,y-p.y)>=far-step*.2||!clearFloor(x,y))return 'wait';
+  const turn=wrap(h-(a.item.angle||0));
+  a.item.angle=wrap((a.item.angle||0)+clamp(turn,-rate*dt,rate*dt));
+  if(Math.abs(turn)>.8)return 'wait';
+  a.item.x=x;a.item.y=y;a.atHimFor=Math.max(0,a.atHimFor-2*dt);
+  return 'round';
+}
+
 export function waterDogAhead(d,pos,dx,dy){
   const x=d.x-pos.x,y=d.y-pos.y,along=x*dx+y*dy;
   return along>0&&along<38&&Math.abs(x*dy-y*dx)<20;
@@ -166,7 +200,7 @@ export function createWater(ctx){
   }
   const clear=q=>{for(let i=1,n=Math.ceil(dist(pos,q)/2);i<=n;i++)if(!nav.free(pos.x+(q.x-pos.x)*i/n,pos.y+(q.y-pos.y)*i/n))return false;return true;};
   const dogAhead=(dx,dy)=>ctx.brain()?.poses.find(d=>waterDogAhead(d,pos,dx,dy));
-  const stops=(from,to)=>entersWaterOwner(from,to,pos);
+  const stops=(a,p,step,rate,dt,paws)=>meetHim(a,p,step,pos,rate,dt,paws);
   let waited=0,settled=0,blocked=0;const aside=new Map(),stopped=new Map();
   const segmentGap=(p,a,b)=>{
     const x=b.x-a.x,y=b.y-a.y,t=clamp(((p.x-a.x)*x+(p.y-a.y)*y)/(x*x+y*y||1),0,1);

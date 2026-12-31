@@ -285,3 +285,35 @@ test('the dogs are told his way while he fetches the water',{skip},async()=>{
   assert.match(readFileSync(new URL('./dog_care.js',import.meta.url),'utf8'),/waterWay:\{get:\(\)=>water\?\.way\?\?null\}/);
   assert.match(readFileSync(new URL('./index.html',import.meta.url),'utf8'),/ownerPath:fpv\.walkPath\|\|care\?\.care\.waterWay\?\.path,waterStops:care\?\.care\.waterWay\?\.stops,/);
 });
+
+// She stopped at his legs for good: no drink at the end, and he waited for her as she for him.
+test('a dog sent past him while he fetches the water goes round and arrives',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {makeDogBrain}=await import('./dog_brain.js');
+  const {applyKitchenPhoto}=await import('./kitchen_photo.js');
+  const {meetHim}=await import('./dog_water.js');
+  const M=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  for(const [from,to,owner] of [[{x:620,y:490},{x:560,y:440},{x:592,y:470,yaw:0}],[{x:610,y:488},{x:560,y:440},{x:592,y:470,yaw:0}],[{x:500,y:400},{x:440,y:460},{x:475,y:425,yaw:0}]]){
+    const items=applyKitchenPhoto(M.furniture.map(f=>({visible:true,...f}))),dogs=items.filter(f=>f.category==='dog');
+    Object.assign(dogs[0],from);Object.assign(dogs[1],{x:740,y:300});
+    const b=makeDogBrain(M,items,{seed:3,storage:null}),token={},id=dogs[0].id;
+    b.setLivingRoom({hour:10,owner,waterStops:(a,p,step,rate,dt,paws)=>meetHim(a,p,step,owner,rate,dt,paws)});
+    assert.ok(b.playMove(id,to,130,token));
+    const pose=()=>b.poses.find(d=>d.id===id);let near=Infinity,t=0;
+    for(;t<30*8&&!pose().playArrived;t++){b.update(1/30);near=Math.min(near,Math.hypot(pose().x-owner.x,pose().y-owner.y));}
+    assert.ok(pose().playArrived,'she never arrives');
+    assert.ok(near>20,'through him: '+near);
+  }
+});
+
+test('a dog already at his feet walks out of there, never in one jump',async()=>{
+  const {meetHim}=await import('./dog_water.js');
+  const a={item:{x:8,y:0,angle:Math.PI/2},path:[{x:-40,y:30}],goal:{entry:true},clock:1},paws={nav:{cells:[]},CELL:10,findPath:()=>[],clearFloor:()=>true,release(){}};
+  let rounds=0;
+  for(let i=0;i<30;i++){
+    const x=a.item.x,y=a.item.y;a.clock+=1/30;
+    if(meetHim(a,a.path[0],3,{x:0,y:0},9,1/30,paws)==='round')rounds++;
+    assert.ok(Math.hypot(a.item.x-x,a.item.y-y)<5,'jumps '+Math.hypot(a.item.x-x,a.item.y-y));
+  }
+  assert.ok(rounds>0,'she goes round him');
+});
