@@ -15,9 +15,12 @@ export async function waterWorld({hour=10,dogs=true,elsewhere}={}){
   const brain=dogs?makeDogBrain(M,items):null;brain?.setLivingRoom({hour});
   const home=createNav(M,()=>items);
   let pt={x:760,y:400,yaw:0},play=null,synced=null;
+  // As fpv.js: its own wrist limit while he carries; the gesture's rests while he rises, then runs on for half a second.
+  const back={g:null,t:0};let carryLimit=null;
+  const {createWristContinuity}=await import('../docs/wrist_continuity.js');
   const fpv={active:true,get playOwner(){return{...pt};},avatarRoot:root,walkPath:null,ownerActivity:null,
     get playGesture(){return play?.gesture??null;},
-    setPlayActor(a){play=a;},syncOwner(p){synced={...p};},endOwnerSync(){synced=null;},releaseOwner(){}};
+    setPlayActor(a){if(!a&&play?.gesture)Object.assign(back,{g:play.gesture,t:.5});if(a)back.g=null;play=a;},syncOwner(p){synced={...p};},endOwnerSync(){synced=null;},releaseOwner(){}};
   const scene=new T.Group();
   const water=W.createWater({T,scene,fpv,brain:()=>brain,cx:0,cy:0,M,items:()=>items,hour:()=>hour,stopPlay(){}});
   // One drawn frame, in the page's order: the owner is moved, the act ticks, the walk draws him.
@@ -26,8 +29,11 @@ export async function waterWorld({hour=10,dogs=true,elsewhere}={}){
     if(synced)pt={...synced};
     water.tick(dt);
     const p=play?.position||pt,g=play?.gesture,walking=!!play?.walking;
+    carryLimit=g?.carrying?carryLimit??createWristContinuity(root):null;
     avatar.update({x:p.x,y:0,z:p.y,yaw:p.yaw,walking,play:g?.carrying?g:!walking?g:null,visible:true,dt,dogs:brain?.poses||[],cx:0,cy:0});
-    g?.smoothArms?.(dt,walking&&!g.reaches.length);
+    carryLimit?.(dt,walking);
+    if(!g?.releasing)g?.smoothArms?.(dt,walking&&!g.reaches.length);
+    if(back.g&&!back.g.smoothArms(dt,false)&&(back.t-=dt)<=0)back.g=null;
     root.updateMatrixWorld(true);
   }
   // Each drawn hand (real figure) against the bowl's walls, which are boxes: gap and depth in cm.

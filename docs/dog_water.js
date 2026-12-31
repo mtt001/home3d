@@ -305,6 +305,8 @@ export function createWater(ctx){
     if(!gesture.carrying){if(t<.3)water();else place(null);}
     if(t<.75)return;
     gone=null;v.opacity=1;v.hands=v.low=v.lean=0;gesture.carrying=gesture.releasing=false;
+    // fpv.js does not run the arm limiter while he rises: it would pull his hands back to where it last saw them.
+    armRoot=null;
     if(fpv.playGesture===gesture)fpv.setPlayActor(null);
     place(null);
   }
@@ -324,6 +326,7 @@ export function createWater(ctx){
     if(s.id==='ready'){
       if(gone||fpv.ownerSettling){if(age>25)fail('主人還在忙，請稍後再試');return;}
       Object.assign(v,{low:0,lean:0,hands:0,hold:0,reach:0,tilt:0,run:false,opacity:1,level:Math.min(v.level,.45)});
+      armRoot=null;   // its last wrists are those of the act before
       pos.x=p.x;pos.y=p.y;pos.yaw=p.yaw;index++;enter();
       return;
     }
