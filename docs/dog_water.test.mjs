@@ -247,3 +247,10 @@ test('another command, or 換水 again, while he squats or stands at the sink: h
     }
   }
 });
+
+test('dogs clear the remaining water route on the previously blocked starts',{skip},async()=>{
+  const {trial}=await import('../tools/dog_water_aside_probe.mjs');
+  const failures=[7,21,46,66,73,89,94,112,247,281,289,292,304,323]
+    .map(seed=>trial(seed)).filter(result=>result.state!=='done');
+  assert.deepEqual(failures,[]);
+});

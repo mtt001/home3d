@@ -140,19 +140,70 @@ export function createWater(ctx){
   let wide=true;
   const roomy=list=>wide?list.map(i=>i.category==='doggate'?{...i,x:i.x-4,d:i.d+8,y:i.y-WATER.room/2,w:i.w+WATER.room}:i.id==='廚房-8'?{...i,y:i.y-3,d:i.d+6}:i):list;
   const nav=createNav(ctx.M,()=>roomy(blockers.length?[...ctx.items(),...blockers]:ctx.items()));
-  function plan(goal){
+  function plan(goal,avoid=null){
     blockers.length=0;wide=true;
     for(const d of ctx.brain()?.poses??[])if(dist(d,goal)>34&&dist(d,pos)>30)blockers.push({x:d.x,y:d.y,w:22,d:22,h:40,solid:true,category:'box'});
-    for(let tries=0;;tries++){
+    const fixed=avoid?{x:avoid.x,y:avoid.y,w:16,d:16,h:40,solid:true,category:'box'}:null;
+    for(;;){
+      if(fixed&&!blockers.includes(fixed))blockers.push(fixed);
       nav.refresh();
       const found=findMapPath(nav,pos,goal,ctx.M);
       if(found?.length&&dist(found.at(-1),goal)<9){found[found.length-1]={x:goal.x,y:goal.y};return found;}
-      if(blockers.length)blockers.length=0;else if(wide)wide=false;else return null;
+      if(blockers.length>(fixed?1:0))blockers.length=0;else if(wide)wide=false;else return null;
     }
   }
   const clear=q=>{for(let i=1,n=Math.ceil(dist(pos,q)/2);i<=n;i++)if(!nav.free(pos.x+(q.x-pos.x)*i/n,pos.y+(q.y-pos.y)*i/n))return false;return true;};
   const dogAhead=(dx,dy)=>ctx.brain()?.poses.find(d=>{const x=d.x-pos.x,y=d.y-pos.y,along=x*dx+y*dy;return along>0&&along<38&&Math.abs(x*dy-y*dx)<24;});
-  let waited=0,settled=0,blocked=0;const aside={water:true},stopped=new Map();
+  let waited=0,settled=0,blocked=0;const aside=new Map(),stopped=new Map();
+  const segmentGap=(p,a,b)=>{
+    const x=b.x-a.x,y=b.y-a.y,t=clamp(((p.x-a.x)*x+(p.y-a.y)*y)/(x*x+y*y||1),0,1);
+    return Math.hypot(p.x-a.x-t*x,p.y-a.y-t*y);
+  };
+  // Choose a reachable patch clear of every remaining segment, including the
+  // turn at the sink. A snapped grid point can otherwise leave her in his way.
+  function asidePoint(b,d){
+    const route=[pos,...(path??[])],other=b.poses.filter(q=>q.id!==d.id);
+    let best=null,cost=Infinity;
+    for(const radius of [55,75,95])for(let i=0;i<16;i++){
+      const h=i*Math.PI/8,q=b.playPoint({x:d.x+radius*Math.cos(h),y:d.y+radius*Math.sin(h)});
+      if(!q||dist(q,d)<35||other.some(o=>dist(o,q)<45))continue;
+      if(route.slice(1).some((v,k)=>segmentGap(q,route[k],v)<40))continue;
+      // Leave room to turn and walk away from the stopping place.
+      let exits=0;
+      for(let j=0;j<8;j++){
+        const a=j*Math.PI/4,p={x:q.x+26*Math.cos(a),y:q.y+26*Math.sin(a)},n=b.playPoint(p);
+        if(n&&dist(n,p)<8&&dist(n,pos)>32&&!other.some(o=>dist(n,o)<35))exits++;
+      }
+      if(exits<3)continue;
+      const way=b.findDogPath(d.id,q);
+      if(!way.length||dist(way.at(-1),q)>10)continue;
+      let length=0,open=true;
+      for(let j=1;j<way.length&&open;j++){
+        const a=way[j-1],z=way[j];length+=dist(a,z);
+        // The initial position may already be close to him. Allow only
+        // increasing separation until she is clear.
+        for(let k=1,n=Math.max(1,Math.ceil(dist(a,z)/4));k<=n;k++){
+          const p={x:a.x+(z.x-a.x)*k/n,y:a.y+(z.y-a.y)*k/n};
+          if(dist(p,pos)<Math.min(26,dist(a,pos)-.1)||other.some(o=>dist(p,o)<28)){open=false;break;}
+        }
+      }
+      if(open&&length<cost){best=q;cost=length;}
+    }
+    return best;
+  }
+  // If her route starts too close to him, give her room by stepping back.
+  function makeRoom(d,b){
+    let best=null,score=Infinity;
+    for(let i=0;i<16;i++){
+      const h=i*Math.PI/8,q={x:pos.x+32*Math.cos(h),y:pos.y+32*Math.sin(h)};
+      if(dist(q,d)<dist(pos,d)+16||!clear(q))continue;
+      if(b.poses.some(o=>segmentGap(o,pos,q)<Math.min(26,dist(o,pos)-.1)))continue;
+      const cost=dist(q,path[0]);
+      if(cost<score){score=cost;best=q;}
+    }
+    if(best)path.unshift(best);
+    return !!best;
+  }
   function walk(s,dt){
     actor.walking=false;
     if(!path){
@@ -161,7 +212,8 @@ export function createWater(ctx){
       else if(!(path=plan(s.goal))){fail('主人走不過去，請清出通道');return false;}
     }
     // Look ahead along the way, but never cut a corner into the furniture.
-    while(path.length>1&&dist(pos,path[0])<20&&(dist(pos,path[0])<3||clear(path[1])))path.shift();
+    while(path.length>1&&dist(pos,path[0])<20&&(dist(pos,path[0])<3||
+      clear(path[1])&&!(ctx.brain()?.poses??[]).some(d=>segmentGap(d,pos,path[1])<26)))path.shift();
     const to=path[0],left=to?dist(pos,to)+(path.length-1)*4:0;
     let want=s.goal.yaw,dx=0,dy=0;
     if(to&&left>.3){const d=dist(pos,to);dx=(to.x-pos.x)/d;dy=(to.y-pos.y)/d;want=Math.atan2(dx,-dy);}
@@ -189,10 +241,18 @@ export function createWater(ctx){
       // She is asked to step out of the way; asleep or busy, he finds a way round.
       if(waited>.4){
         waited=0;
-        if(stopped.has(d.id))b.playEnd(stopped.get(d.id));   // she is the one in the way: let her go on
-        const side=(d.x-pos.x)*dy-(d.y-pos.y)*dx>0?-1:1;
-        const spot={x:d.x-dy*55*side,y:d.y+dx*55*side};
-        if(night()||d.state==='sleep'||b.isPlaying(d.id)||!b.playMove?.(d.id,spot,80,aside))path=null;
+        if(stopped.has(d.id)){b.playEnd(stopped.get(d.id));stopped.delete(d.id);}   // she is the one in the way: let her go on
+        const own=aside.get(d.id);
+        if(night()||d.state==='sleep'||d.sofa==='sleep'||b.isPlaying(d.id)&&(!own||!b.ownsMove(own))){
+          // Keep the dog in place and route around her, even when she is
+          // already close to his feet. Never drop this obstacle on fallback.
+          const detour=plan(s.goal,d);
+          if(detour)path=detour;
+        }else if(!own||!b.ownsMove(own)||d.playArrived){
+          const spot=asidePoint(b,d),token=own||{water:true};
+          if(spot&&b.playMove(d.id,spot,80,token))aside.set(d.id,token);
+          else if(!makeRoom(d,b)){const detour=plan(s.goal,d);if(detour)path=detour;}
+        }
       }
       return false;
     }
@@ -266,7 +326,7 @@ export function createWater(ctx){
   function release(){
     const b=ctx.brain();
     if(token)b?.playEnd(token);   // never without one: that would end every dog's play
-    b?.playEnd(aside);for(const held of stopped.values())b?.playEnd(held);stopped.clear();token=null;dog=null;
+    for(const token of aside.values())b?.playEnd(token);aside.clear();for(const held of stopped.values())b?.playEnd(held);stopped.clear();token=null;dog=null;
   }
   function stopWatching(){for(const name of ['home3d:walk-manual','home3d:walk-stopped','home3d:order'])globalThis.removeEventListener?.(name,interrupted);}
   function interrupted(e){if(e.type!=='home3d:order'||e.moves!==false)cancel();}
