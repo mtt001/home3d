@@ -16,7 +16,7 @@ test('the entire blending interval keeps the bell inside the upright beaker',{sk
  for(let f=0;f<=3120;f++){
   life.t=f/60;avatar.update(opts);hands.update(life,1/60,false,avatar.root.userData.juiceThumb);
   avatar.root.userData.juicePost?.(life);avatar.root.updateMatrixWorld(true);
-  if(life.t>=11.1&&life.t<=23.2){
+  if(life.t>=12.5&&life.t<=23.2){
    const cup=avatar.root.getObjectByName('life-juice-beaker'),inv=cup.matrixWorld.clone().invert();
    for(let j=0;j<12;j++){
     const piece=avatar.root.getObjectByName('life-juice-piece-'+j),pos=piece.geometry.attributes.position;
@@ -56,5 +56,5 @@ test('the entire blending interval keeps the bell inside the upright beaker',{sk
  assert.ok(count>1000);assert.ok(bottom>.6&&top<16.3);assert.ok(clearance>0,'wall clearance '+clearance);
  assert.ok(tilt<3,'tilt '+tilt);
  assert.ok(sipFrames>20&&lipGap<1,'lip gap '+lipGap);
- assert.ok(pieceFrames>700&&pieceMargin>0,'fruit margin '+pieceMargin);
+ assert.ok(pieceFrames>600&&pieceMargin>0,'fruit margin '+pieceMargin);
 });

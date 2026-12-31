@@ -32,7 +32,18 @@ test('the beaker stands on a worktop, parked things stay in place, arms and feet
   const parked=at(sink.getObjectByName('juice-'+n));
   assert.ok(parked.distanceTo(home[n])<.01,n+' jumps at the start: '+parked.distanceTo(home[n]));
  }
- const worst={released:0,hand:0,flex:0,side:0,rightFlex:0,rightSide:0,forearms:Infinity,bothUp:0,footLift:0};
+ // Filmed from his right: his face and all he works with are in a 4:3 picture, clear of the menu at
+ // its foot, and the fruit, the milk and the glass lie in front of him (across the floor).
+ const {counterShot}=await imp('docs/life_camera.js'),shot=counterShot({...spot,id:'juice'});
+ const off=p=>Math.hypot(p.x-shot.eye.x,p.z-shot.eye.z);
+ const lens=new T.PerspectiveCamera(70,4/3,1,2000);
+ lens.position.copy(shot.eye);lens.lookAt(shot.aim.x,shot.aim.y,shot.aim.z);lens.updateMatrixWorld(true);
+ for(const [n,p] of [['face',at(bone('head'))],...Object.entries(home)]){
+  const q=p.clone().project(lens);
+  assert.ok(Math.abs(q.x)<.9&&q.y<.9&&q.y>-.8&&q.z<1,n+' out of the picture '+q.toArray().map(v=>v.toFixed(2)));
+  if(['fruit-bowl','milk','glass'].includes(n))assert.ok(off(p)<off(at(bone('head')))-10,n+' farther off than he is');
+ }
+ const worst={released:0,hand:0,flex:0,side:0,rightFlex:0,rightSide:0,forearms:Infinity,bothUp:0,footLift:0,wing:0,behind:0,alone:0,through:0};
  function segments(a,b,c,d){
   let best=Infinity;
   for(let i=0;i<=20;i++)for(let j=0;j<=20;j++)best=Math.min(best,a.clone().lerp(b,i/20).distanceTo(c.clone().lerp(d,j/20)));
@@ -69,6 +80,30 @@ test('the beaker stands on a worktop, parked things stay in place, arms and feet
     if(flex>worst[key[0]])worst[key[0]]=flex;
     if(side>worst[key[1]])worst[key[1]]=side;
    }
+   // Seen from above, against the line of his shoulders: the right elbow neither juts out behind him,
+   // nor does the hand hang back while he works.
+   if(stop===null&&life.t>1.5&&life.t<50.5){
+    const sh=at(bone('upperarmr')),ac=sh.clone().sub(at(bone('upperarml'))).setY(0).normalize(),fw=new T.Vector3(ac.z,0,-ac.x);
+    const el=arm.r[0].clone().sub(sh),ha=arm.r[1].clone().sub(sh);
+    if(el.dot(ac)>12&&el.dot(fw)<2)worst.wing++;
+    if(ha.dot(fw)<0)worst.behind++;
+   }
+   // Palm and knuckles, forearm and plate go round what stands on the worktop, not through it.
+   if(stop===null){
+    const wrist=arm.r[1],palmr=bone('palmr'),pts=[[wrist,1.5],[palmr.localToWorld(new T.Vector3(0,.09,0)),1]];
+    for(let k=0;k<9;k++)pts.push([arm.r[0].clone().lerp(wrist,k/10),4-.13*k]);
+    const plate=prop('fruit-bowl');
+    for(let a=0;a<16;a++)pts.push([plate.localToWorld(new T.Vector3(7*Math.cos(a*Math.PI/8),2,7*Math.sin(a*Math.PI/8))),0]);
+    for(const [n,R,h,free] of [['milk',3.3,13,life.t<14.6||life.t>19.9],['glass',3.1,10,life.t<40.9],['beaker',3.6,16.5,life.t<22]])
+     if(free)for(const [q,r] of pts){const l=prop(n).worldToLocal(q.clone());worst.through=Math.max(worst.through,Math.min(R+r-Math.hypot(l.x,l.z),h+r-l.y,l.y+r));}
+   }
+   // The plate, the knife and the milk move only with a hand on them.
+   if(stop===null)for(const n of ['fruit-bowl','knife','milk']){
+    const p=at(prop(n)),key='at-'+n;
+    if(prev[key]&&p.distanceTo(prev[key])>.08)
+     worst.alone=Math.max(worst.alone,Math.min(...['l','r'].map(h=>arm[h][1].distanceTo(prop(n).localToWorld(new T.Vector3(0,n==='milk'?7:0,0))))));
+    prev[key]=p;
+   }
    worst.forearms=Math.min(worst.forearms,segments(...arm.l,...arm.r));
    const feet=['footl','footr'].map(n=>at(bone(n)).y);
    floor??=Math.min(...feet);
@@ -85,6 +120,10 @@ test('the beaker stands on a worktop, parked things stay in place, arms and feet
  assert.ok(worst.hand<=8,'hand step '+worst.hand);
  for(const key of ['flex','rightFlex'])assert.ok(worst[key]<=75,key+' '+worst[key]);
  for(const key of ['side','rightSide'])assert.ok(worst[key]<=30,key+' '+worst[key]);
+ assert.ok(worst.wing<=120,'right elbow out behind him for frames: '+worst.wing);
+ assert.ok(worst.behind<=30,'right hand behind him for frames: '+worst.behind);
+ assert.ok(worst.alone<18,'something moves with his hand this far off: '+worst.alone);
+ assert.ok(worst.through<1.2,'arm or plate goes through a cup or the milk by '+worst.through);
  assert.ok(worst.forearms>4,'forearms cross '+worst.forearms);
  assert.equal(worst.bothUp,0,'both shoes off the floor');
 });

@@ -18,17 +18,19 @@ function track(t,keys){
 }
 // Places in cm from the sink's centre (+x past the sink, +z to the wall); y is above the counter.
 // The worktop he uses runs from x -97 to -37; the sink opening starts at x -30.
-const B0=[-45,0,8,0], H0=[-31,40,25.3,0], G0=[-60,0,-2,0], F0=[-70,3,22,0], M0=[-62,0,15,0];
+const B0=[-45,0,8,0], H0=[-31,40,25.3,0], G0=[-60,0,-2,0], F0=[-70,3,16,0], M0=[-54,0,16,0];
 // Where the beaker stands for the fruit and milk, and for blending.
 const FILL=[-42,0,4,0], BLEND=[-42,0,4,0];
 const over=(p,x,y,z,roll=0)=>[p[0]+x,p[1]+y,p[2]+z,roll];
+// He works the bell gently up and down in the fruit (cm).
+const pump=t=>span(t,23.6,29.6,.8)*.9*(1-Math.cos((t-23.6)*2.6));
 export function juicePlan(t){
  t=Math.max(0,Math.min(JUICE_SECONDS,t));
  const beaker=track(t,[[0,B0],[6.8,B0],[8.8,FILL],[19.2,FILL],[22.4,BLEND],[37.8,BLEND],
   // Lifted in the left hand and rolled towards the glass standing at his right.
   [38.8,BLEND],[40.2,[-44,19,-1,0]],[41.9,[-44.4,19,3,1.9]],[43.7,[-44.4,19,3,1.9]],
   [44.3,[-43,16,0,0]],[45.2,B0]]);
- const blender=track(t,[[0,H0],[19.8,H0],[20.8,over(H0,0,4,-6)],[22.1,[-38,38,10,0]],
+ const blender=track(t,[[0,H0],[20.4,H0],[21.2,over(H0,0,4,-6)],[22.2,[-38,38,10,0]],
   [23.2,over(BLEND,0,26,0)],[29.7,over(BLEND,0,26,0)],[31,over(BLEND,6,39,2)],
   // Rinse with the bell under the spout.
   [32.7,[0,38,5,0]],[34.7,[0,38,5,0]],[36,[-14,46,12,0]],[37.7,over(H0,0,12,0)],[39.2,H0]]);
@@ -37,15 +39,18 @@ export function juicePlan(t){
  blender[0]+=blend*.85*Math.cos(t*4);blender[2]+=blend*.85*Math.sin(t*4);
  blender[3]=blend*.022*Math.sin(t*23);
  // The fruit bowl and milk jug are lifted only while the corresponding hand is on them.
- const fruit=track(t,[[0,F0],[2,F0],[3.8,[-4,6,9,0]],[4.8,[-4,6,9,0]],[6.3,F0],[7,F0],[8.2,F0],
-  [9,over(FILL,-6,22,0,-2.15)],[11,over(FILL,-6,22,0,-2.15)],[12.8,over(FILL,-20,22,10)],[14,F0]]);
- const milk=track(t,[[0,M0],[14.5,M0],[15.3,over(FILL,-18,21,-4)],[16,over(FILL,-5,23,0,-1.8)],
-  [17.3,over(FILL,-5,23,0,-1.8)],[18.3,over(FILL,-18,21,-4)],[19.4,M0]]);
+ const fruit=track(t,[[0,F0],[2,F0],[3.8,[-4,6,9,0]],[4.7,[-4,6,9,0]],[6.2,F0],[10,F0],
+  [11,over(FILL,-6,22,0,-2.15)],[12.3,over(FILL,-6,22,0,-2.15)],[13.1,over(FILL,-20,22,8)],[14,F0]]);
+ // To the sink and back, and to the beaker: over what stands there, not through it.
+ const hop=(a,b,r=.45)=>ease((t-a)/r)*ease((b-t)/r);
+ fruit[1]+=17*(hop(2,3.8)+hop(4.7,6.2))+7*hop(10,11,.35);
+ const milk=track(t,[[0,M0],[15.2,M0],[16,over(FILL,-18,21,-4)],[16.6,over(FILL,-5,23,0,-1.8)],
+  [17.5,over(FILL,-5,23,0,-1.8)],[18.2,over(FILL,-18,21,-4)],[19,M0]]);
  // The glass stays on the worktop; drinking carries it with the hand (see glassHand).
  const glass=G0.slice();
  const raise=ease((t-45.3)/2.2)*ease((51.1-t)/1.1)*(1-.2*span(t,48.1,49.3,.55));
  return {t,beaker,blender,fruit,milk,glass,raise,blend,rinse:span(t,32.2,35.4,.6),
-  pieces:ease((t-9.2)/1.7),liquid:ease((t-23.7)/5),milkFill:ease((t-16)/1.4),
+  pieces:ease((t-11)/1.4),liquid:ease((t-23.7)/5),milkFill:ease((t-16.5)/1.1),
   poured:ease((t-42)/2),sipped:.16*ease((t-47)/.6)+.16*ease((t-49.2)/.6)};
 }
 export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
@@ -62,7 +67,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
  cup(milk,0xe4ddd0,0,6,0,3.3,12,3);
  cup(milk,0x82969c,0,12,0,2.2,1);
  cup(glass,0xb4d0d1,0,5,0,3.1,10,2.6);
- const board=box(base,0xa87645,-70,.75,22,20,1.5,11);
+ const board=box(base,0xa87645,-70,.75,16,20,1.5,11);
  const apple=mesh(fruit,new T.SphereGeometry(2.5,14,10),0xc43b2d,-2.7,3,0);
  const stem=box(fruit,0x624322,-2.7,5.4,0,.35,1.3,.35);
  const curve=new T.CatmullRomCurve3([[-1,0,0],[1,-1,1],[4,-.6,1.5],[6,1,1]].map(a=>new T.Vector3(...a)));
@@ -236,7 +241,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
   beaker.quaternion.slerp(beakerAimQ,beakerFit);
   const blendFit=span(now.t,22.7,30.4,.5)*(now.stopping?1-ease((now.stow??0)/STOW):1);
   if(blendFit>0){
-   const pos=new T.Vector3(.035*Math.cos(now.t*4),30.6,.035*Math.sin(now.t*4))
+   const pos=new T.Vector3(.035*Math.cos(now.t*4),30.6+pump(now.t),.035*Math.sin(now.t*4))
     .applyQuaternion(beaker.quaternion).add(beaker.position);
    blender.position.lerp(pos,blendFit);
    blender.quaternion.slerp(beaker.quaternion,blendFit);
@@ -342,7 +347,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
  }
  for(const g of grips){g.frame.weight=1;g.frame.close=1;}
  let now=null, state=null, activeArms=null,priorAim=null,priorTime=null;
- const knifeHome=[-77,3,22,0];
+ const knifeHome=[-77,3,16,0];
  const point=(obj,p)=>new T.Vector3(...p).applyQuaternion(obj.quaternion).add(obj.position);
  const place=(obj,p)=>{
   obj.position.set(p[0],p[1],p[2]);
@@ -355,7 +360,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
   // Predict the next bell target from the last solved vessel frame.
   const fit=span(t,22.7,30.4,.5);
   if(fit&&now&&Math.abs(now.t-t)<.12){
-   const target=new T.Vector3(.035*Math.cos(t*4),30.6,.035*Math.sin(t*4))
+   const target=new T.Vector3(.035*Math.cos(t*4),30.6+pump(t),.035*Math.sin(t*4))
     .applyQuaternion(beaker.quaternion).add(beaker.position);
    for(let i=0;i<3;i++)p.blender[i]+=(target.getComponent(i)-p.blender[i])*fit;
   }
@@ -388,10 +393,9 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
     }
    }
   }
-  const cut=span(p.t,6.8,9.3,.45);
-  const up=[-71,10,22,0],down=[-71,7,22,0];
-  const knifePose=track(p.t,[[0,knifeHome],[6.6,knifeHome],[7.1,up],[7.5,down],[7.8,up],[8.2,down],
-    [8.5,up],[8.9,down],[9.3,knifeHome]]);
+  const up=[-71,10,16,0],down=[-71,7,16,0];
+  const knifePose=track(p.t,[[0,knifeHome],[7.4,knifeHome],[7.65,up],[7.9,down],[8.1,up],[8.35,down],
+    [8.55,up],[8.8,down],[9.05,knifeHome]]);
   if(pose.stow!=null){
    const k=ease(pose.stow/STOW);
    for(let i=0;i<4;i++)knifePose[i]+=(knifeHome[i]-knifePose[i])*k;
@@ -415,15 +419,18 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
    const arc=toAim(local.clone().add(out));
    return aim.map((v,i)=>v+arc[i]-dest[i]);
   }
-  // The free left arm hangs by his side.
-  const hang=juiceAway(t),idle=[mix([-23,8,87],[-25,3,74],hang),[23,8,87]];
+  // The free left arm hangs by his side. The right hand stays in front of him between two things:
+  // drawn back to the hip, its elbow would stick out behind him.
+  const hang=juiceAway(t),idle=[mix([-23,8,87],[-25,3,74],hang),mix([23,8,87],[16,40,98],
+   ease((t-.2)/1.3)*ease((51-t)/1.2)*(pose.stow==null?1:1-ease(pose.stow/STOW)))];
   // Each hand visits only objects it can reach. Between visits the wrist travels
   // in an arc above the worktop.
   const visits=[
    // The left hand leaves the beaker on the worktop while he is away at the sink.
    [[5.2,31.8,beaker,[3,7,0]],[37,46.3,beaker,[3,7,0]]],
-   [[.05,6.2,fruit,[0,1,0]],[6.2,9.3,knife,[0,0,0]],[9.3,14.5,fruit,[0,1,0]],[14,19.2,milk,[0,7,0]],[18,40.2,blender,[0,0,0]],
-    [43.6,52,glass,[2.8,5,0]]]
+   // Nothing moves before his hand is on it, nor after it has let go.
+   [[.05,7.2,fruit,[0,1,0]],[6.5,9.9,knife,[0,0,0]],[9,15,fruit,[0,1,0]],[14.2,19.9,milk,[0,7,0]],[18.8,40.2,blender,[0,0,0]],
+    [40.4,52,glass,[2.8,5,0]]]
   ];
   const handQ=[],strength=[],held=[];
   for(let side=0;side<2;side++){
@@ -431,7 +438,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
 
    for(const [start,end,obj,off] of visits[side]){
     const k=obj===glass?ease((t-start)/1.5)*ease((end-t)/.65):obj===beaker?ease((t-start)/1.9)*ease((end-t)/(start>30?1.1:1.9)):
-     obj===knife?span(t,start,end,1.55):obj===milk?ease((t-start)/1.6)*ease((end-t)/1.1):obj===blender?ease((t-start)/1.8)*ease((end-t)/1.1):
+     obj===knife?span(t,start,end,.85):obj===milk?ease((t-start)/1)*ease((end-t)/.9):obj===blender?ease((t-start)/1.8)*ease((end-t)/1.1):
      obj===fruit&&start<1?ease((t-start)/1.5)*ease((end-t)/1.1):span(t,start,end,Math.min(1.1,(end-start)/3));
     if(!k)continue;
     if(obj===glass||obj===blender){
@@ -491,7 +498,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
   mixLiquid.scale.y=Math.max(.01,10*level);mixLiquid.position.y=.5+5*level;
   mixLiquid.material.color.setHex(0xf5dc99).lerp(new T.Color(0xf2d298),p.liquid);
   bits.forEach((m,i)=>{
-   const a=i*2.4,r=1.6,leave=9.35+i*.095,k=ease((p.t-leave)/.65);
+   const a=i*2.4,r=1.6,leave=10.9+i*.08,k=ease((p.t-leave)/.65);
    m.visible=p.t>=7.7&&p.liquid<.98;
    if(!m.visible)return;
    const from=point(fruit,[r*Math.cos(a),1+i%3*.35,r*Math.sin(a)]);
@@ -529,7 +536,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
   // The bell follows the corrected beaker frame during blending.
   const blendFit=now&&span(now.t,22.7,30.4,.5)*(now.stopping?1-ease((now.stow??0)/STOW):1);
   if(blendFit){
-   const pos=new T.Vector3(.035*Math.cos(now.t*4),30.6,.035*Math.sin(now.t*4))
+   const pos=new T.Vector3(.035*Math.cos(now.t*4),30.6+pump(now.t),.035*Math.sin(now.t*4))
     .applyQuaternion(beaker.quaternion).add(beaker.position);
    blender.position.lerp(pos,blendFit);blender.quaternion.slerp(beaker.quaternion,blendFit);
   }
