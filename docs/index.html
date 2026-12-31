@@ -3506,7 +3506,7 @@ function loop(now=0, frame=null) {
       workout:()=>fpv.workoutState,
       onWorkoutBark:id=>window.dispatchEvent(new CustomEvent('home3d:dog-cue',{detail:{id,action:'invite'}})),
       owner:fpv.playOwner||(fpv.displayAvatar?fpv.displayPoint:null),
-      ownerPath:fpv.walkPath||care?.care.waterWay?.path,waterRoute:!!care?.care.waterWay,
+      ownerPath:fpv.walkPath||care?.care.waterWay?.path,waterStops:care?.care.waterWay?.stops,
       busy:!!play.game.phase||!!games?.active||document.body.classList.contains('journey-active')||towerMode
     }:null);
     if(!cinema?.posing)household('dogs',()=>runtimeBrain.update(dt));

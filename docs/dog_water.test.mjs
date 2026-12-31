@@ -256,7 +256,7 @@ test('dogs clear the remaining water route on the previously blocked starts',{sk
 });
 
 test('a dog resuming her walk stops before entering his legs',async()=>{
-  const {entersWaterOwner}=await import('./dog_brain.js');
+  const {entersWaterOwner}=await import('./dog_water.js');
   const owner={x:425,y:429};
   assert.equal(entersWaterOwner({x:401,y:450},{x:424,y:430},owner),true);
   assert.equal(entersWaterOwner({x:424,y:430},{x:400,y:450},owner),false);
@@ -283,5 +283,5 @@ test('the dogs are told his way while he fetches the water',{skip},async()=>{
   w.water.cancel();
   assert.equal(w.water.way,null);
   assert.match(readFileSync(new URL('./dog_care.js',import.meta.url),'utf8'),/waterWay:\{get:\(\)=>water\?\.way\?\?null\}/);
-  assert.match(readFileSync(new URL('./index.html',import.meta.url),'utf8'),/ownerPath:fpv\.walkPath\|\|care\?\.care\.waterWay\?\.path,waterRoute:!!care\?\.care\.waterWay,/);
+  assert.match(readFileSync(new URL('./index.html',import.meta.url),'utf8'),/ownerPath:fpv\.walkPath\|\|care\?\.care\.waterWay\?\.path,waterStops:care\?\.care\.waterWay\?\.stops,/);
 });

@@ -51,15 +51,22 @@ export function createBowl(T){
   return {group,water,materials:[enamel,blue]};
 }
 
-/**
- * ctx: T, fpv, brain(), M, items(), cx, cy, scene, hour(), stopPlay().
- * start(ticket) returns '' or why not; cancel() puts the bowl back and empties his hands.
- */
+// A water-carrying owner has priority over a dog's next walking step.
+export function entersWaterOwner(from,to,owner){
+  const before=(from.x-owner.x)**2+(from.y-owner.y)**2;
+  const after=(to.x-owner.x)**2+(to.y-owner.y)**2;
+  return after<24**2&&after<before;
+}
+
 export function waterDogAhead(d,pos,dx,dy){
   const x=d.x-pos.x,y=d.y-pos.y,along=x*dx+y*dy;
   return along>0&&along<38&&Math.abs(x*dy-y*dx)<20;
 }
 
+/**
+ * ctx: T, fpv, brain(), M, items(), cx, cy, scene, hour(), stopPlay().
+ * start(ticket) returns '' or why not; cancel() puts the bowl back and empties his hands.
+ */
 export function createWater(ctx){
   const {T,fpv,cx,cy}=ctx,bowl=createBowl(T);
   const stream=new T.Mesh(new T.CylinderGeometry(.7,.7,1,8),new T.MeshBasicMaterial({color:'#a9d8ee',transparent:true,opacity:.75}));
@@ -159,6 +166,7 @@ export function createWater(ctx){
   }
   const clear=q=>{for(let i=1,n=Math.ceil(dist(pos,q)/2);i<=n;i++)if(!nav.free(pos.x+(q.x-pos.x)*i/n,pos.y+(q.y-pos.y)*i/n))return false;return true;};
   const dogAhead=(dx,dy)=>ctx.brain()?.poses.find(d=>waterDogAhead(d,pos,dx,dy));
+  const stops=(from,to)=>entersWaterOwner(from,to,pos);
   let waited=0,settled=0,blocked=0;const aside=new Map(),stopped=new Map();
   const segmentGap=(p,a,b)=>{
     const x=b.x-a.x,y=b.y-a.y,t=clamp(((p.x-a.x)*x+(p.y-a.y)*y)/(x*x+y*y||1),0,1);
@@ -437,6 +445,6 @@ export function createWater(ctx){
   place(null);
   return {start,cancel,tick,get active(){return active();},get stepId(){return steps[index]?.id??'';},
     // His way, for the dogs: read here, since dog_play.js clears his gesture each frame before they move.
-    get way(){return index>0?{path}:null;},
+    get way(){return index>0?{path,stops}:null;},
     get dog(){return dog;},get busy(){return !!gone;},bowl:bowl.group,water:bowl.water,stream,values:v};
 }
