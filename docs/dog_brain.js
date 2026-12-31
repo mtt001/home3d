@@ -579,20 +579,22 @@ export function makeDogBrain(model, items, options={}) {
     }
     return false;
   }
+  const pastFeet=(p,x,y)=>pointSegmentDistance(way[0],way[1],p.x,p.y,x,y)<Math.min(30,Math.hypot(p.x-way[0],p.y-way[1]))-.01;
+  // A free place off his way, reached in a straight line: the shortest walk
+  // first, and rather out to the side than back towards him.
   function asideSpot(a,strict=true){
     let best=null,score=Infinity;
     const ox=way[0],oy=way[1],now=Math.max(-4,atFeet(a.item.x,a.item.y,a.item.angle||0));
     for(const out of SPOTS)for(let n=0;n<16;n++){
       const h=n*Math.PI/8,c=Math.cos(h),sn=Math.sin(h),x=a.item.x+c*out,y=a.item.y+sn*out;
+      // Sideways from his first step, not along it.
       const cost=out+Math.max(0,45-Math.hypot(x-ox,y-oy))*3+Math.abs(wrap(h-(a.item.angle||0)))*4+Math.max(0,c*stepX+sn*stepY)*30;
       if(cost>=score||onWay(x,y,h)>=0||!clearFloor(x,y))continue;
-      // The route to the spot must also clear his feet. If already inside
-      // the circle, only take a route that increases the distance.
-      const px=a.item.x-ox,py=a.item.y-oy;
-      if(pointSegmentDistance(ox,oy,a.item.x,a.item.y,x,y)<Math.min(30,Math.hypot(px,py))-.01)continue;
+      if(pastFeet(a.item,x,y))continue;   // or only outward
       if(agents.some(b=>b!==a&&(bodyGap({x,y},h,b.item,b.item.angle||0)<SOLID||b.dodge&&Math.hypot(b.dodge.x-x,b.dodge.y-y)<40)))continue;
       let open=true;
       for(let d=CELL/2;d<out&&open;d+=CELL/2)open=d<CELL||clearFloor(a.item.x+c*d,a.item.y+sn*d);
+      // Getting there, she does not push further into his legs than she is.
       for(let d=0;strict&&d<=out&&open;d+=8)open=atFeet(a.item.x+c*d,a.item.y+sn*d,h)<=now+3;
       if(open){score=cost;best={x,y};}
     }
@@ -603,17 +605,21 @@ export function makeDogBrain(model, items, options={}) {
     pose.state=state;pose.phase=a.phase;pose.role=null;pose.excitement=excitementOf(a,a.speed);pose.standImmediate=false;
     pose.activity=undefined;pose.focus=null;
   }
+  // True while this dog is busy getting out of the way.
   function yieldStep(a,pose,dt){
     let d=a.dodge;
     if(!d){
       if(!wayN||!yields(a))return false;
+      // A dog behind him as he sets off stays where it is, unless his way comes back to it.
       const behind=(a.item.x-way[0])*stepX+(a.item.y-way[1])*stepY<-6;
       const walking=a.pathIndex<a.path.length,here=onWay(a.item.x,a.item.y,a.item.angle||0,AHEAD,behind?4:0);
       if(here<0){
+        // Not in it yet: a dog about to cross in front of his feet lets him by.
         if(!walking)return false;
         for(let k=18;k<=40;k+=22){
           const p=ahead(a,k,soon),s=onWay(p.x,p.y,p.h);
           if(s>=0&&s<150){
+            // One wait per crossing: after four seconds she goes on.
             a.ownerWaitSince??=a.clock;
             if(a.clock-a.ownerWaitSince>=4)return false;
             a.speed=0;a.stride=0;standFor(a,pose);return true;
@@ -626,6 +632,7 @@ export function makeDogBrain(model, items, options={}) {
       if(a.clock<a.spotAt)return false;
       const spot=asideSpot(a);
       if(!spot){a.spotAt=a.clock+.3;return false;}
+      // Up from the floor first, then the steps.
       d=a.dodge={x:spot.x,y:spot.y,up:['down','rest','sit','stretch'].includes(pose.state)?.3:0,state:a.state,walking,still:0,h:a.item.angle||0};
       a.speed=0;
     }
@@ -633,20 +640,15 @@ export function makeDogBrain(model, items, options={}) {
     const dx=d.x-a.item.x,dy=d.y-a.item.y,far=Math.hypot(dx,dy);
     if(d.up>0){d.up-=dt;standFor(a,pose);return true;}
     if(far>1){
+      // Its own heading: a resting dog's routine would otherwise turn it back.
       const turn=wrap(Math.atan2(dy,dx)-d.h);
       d.h=a.item.angle=wrap(d.h+clamp(turn,-dt*7,dt*7));
+      // Paws go where the nose points: turn first, then walk, easing in and out.
       const want=Math.abs(turn)<.5?Math.min(85,Math.max(25,far*4)):0;
       a.speed=clamp(want,a.speed-dt*400,a.speed+dt*260);
       let step=Math.min(far,a.speed*dt);
-      // Turning can send the first paw toward him even on a clear route.
-      // Keep turning until the actual step clears him or takes her out.
-      if(wayN&&step>0){
-        const nx=a.item.x+Math.cos(d.h)*step,ny=a.item.y+Math.sin(d.h)*step;
-        if(pointSegmentDistance(way[0],way[1],a.item.x,a.item.y,nx,ny)<
-            Math.min(30,Math.hypot(a.item.x-way[0],a.item.y-way[1]))-.001){
-          step=0;a.speed=0;
-        }
-      }
+      // Not at him while still turning.
+      if(wayN&&pastFeet(a.item,a.item.x+Math.cos(d.h)*step,a.item.y+Math.sin(d.h)*step))step=a.speed=0;
       a.item.x+=Math.cos(d.h)*step;a.item.y+=Math.sin(d.h)*step;
       a.phase=(a.phase+dt*a.speed*.18)%TAU;
       if((d.still+=dt)>3)d.x=a.item.x,d.y=a.item.y;
