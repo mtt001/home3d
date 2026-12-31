@@ -9,7 +9,8 @@ export const SILL = {
   // How far the hips come down, the bends (radians), and elbows / wrists either side of him (cm).
   drop: .2, abdomen: .3, torso: .24, neck: .22, elbow: 21, wrist: 7
 };
-const VIEWED = ['lean', 'look', 'unlean', 'reachBack', 'slideBack', 'releaseBack', 'curtainBack'];
+// Seen from outside until he has hold of the sash; then a cut indoors, before the sash and curtain hide him.
+const VIEWED = ['lean', 'look', 'unlean', 'reachBack'];
 const LEANING = ['lean', 'look', 'unlean'], SIDES = ['L', 'R'];
 const clamp01 = t => Math.max(0, Math.min(1, t));
 const ramp = t => { t = clamp01(t); return t * t * (3 - 2 * t); };
