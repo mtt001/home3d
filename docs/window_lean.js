@@ -341,7 +341,7 @@ const LABEL_OPEN = '🪟 開窗看外面', LABEL_CLOSE = '關窗';
  * the walking owner (display avatar), arm reach / lean on the rig, the sash, curtain, dogs and
  * the eye-view camera. Call tick(dt) after dog play's tick and render(dt) before controls.update.
  */
-export function installWindowLean({T, host, camera, controls, fpv, groups, cx, cy, M, getItems = () => [], isFurnitureLocked = () => false, built, spec, getBrain, toast, canvas, curtainApi = null}) {
+export function installWindowLean({T, host, camera, controls, fpv, groups, cx, cy, M, getItems = () => [], isFurnitureLocked = () => false, built, spec, getBrain, toast, canvas, curtainApi = null, load = () => import('./window_sill.js')}) {
   const g = built.geometry, seq = createWindowLean(spec);
   const ui = document.createElement('div'); ui.className = 'window-lean';
   ui.innerHTML = `<style>
@@ -363,9 +363,13 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   const reachL = {side: 'L', target: sillL, weight: 0, style: 'rest'}, reachR = {side: 'R', target: sillR, weight: 0, style: 'rest'};
   const pullReach = {side: 'R', target: handle, weight: 0, style: 'grip', grip: 0};
   const gesture = {reaches: [], lean: 0};
-  // Alone at the sill: the pose, the dogs by him and the one view of it.
-  let sill, steered = false;
-  import('./window_sill.js').then(m => sill = m.createSill({T, g, world, cx, cy, brain: () => getBrain?.()}));
+  // Alone at the sill: window_sill.js, from the visit after it arrives; without it, `plain`.
+  const send = what => { const b = getBrain?.(); if (b) for (const s of spec.dogSeats) b[what]?.(s.id, planOf(s.along, s.inset), 90, s); };
+  const plain = {viewed() {}, tick() {}, back() {}, hold() {},
+    send() { send('playMove'); return true; }, release() { for (const s of spec.dogSeats) getBrain?.()?.playEnd?.(s); }};
+  let loaded = plain, sill = plain, steered = false;
+  const told = {alone: false, closing: false, slideTo: spec.slideTo};
+  load().then(m => loaded = m.createSill({T, g, world, cx, cy, brain: () => getBrain?.()})).catch(() => {});
   // A reach can switch between equivalent elbow solutions near full extension.
   // Limit the drawn arm rotations during the window task so the hands follow
   // that change over several frames.
@@ -503,7 +507,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     newYearGather = !!options.newYearGather;
     // Chairs still aside for him are where this visit wants them.
     if (seq.busy || chairShown && !clearing) return;
-    together = withDogs; clearing = false; steered = false;
+    together = withDogs; clearing = false; steered = false; sill = loaded;
     const wasFPV = fpv.active;
     if (wasFPV) fpv.releaseOwner?.();   // up from whatever seat he is on, to where he sat down from
     const from = wasFPV ? fpv.playOwner : null;
@@ -554,7 +558,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     // Sent elsewhere from the window: the chairs come back once he is past them.
     clearing = walkingView && fpv.active; leaving = [...actor.back];
     fpv.endOwnerSync?.();
-    task?.fail("窗邊動作中斷"); reopen=false; beside.end(true); leaveEye(); seq.cancel(); built.setSash(0); curtainSet(0); sill?.release(); actor = null; if(!(fpv.playGesture?.carrying||fpv.playGesture?.turningToPickup))fpv.setPlayActor(null);
+    task?.fail("窗邊動作中斷"); reopen=false; beside.end(true); leaveEye(); seq.cancel(); built.setSash(0); curtainSet(0); sill.release(); actor = null; if(!(fpv.playGesture?.carrying||fpv.playGesture?.turningToPickup))fpv.setPlayActor(null);
     composed=false; inShot=false; if (!clearing) chairStep(1); chairVisibility(false); fpv.restoreOcclusion?.();
     sync();
   }
@@ -618,6 +622,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
   }
 
   function tick(dt) {
+    sill.back(camera, fpv.active);
     const blocked = document.body.classList.contains('journey-active');
     const hide = blocked || (fpv.active && !nearWindow());
     if (ui.hidden !== hide) ui.hidden = hide;
@@ -663,7 +668,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
       if(s.phase==='look'||(s.phase==='idle'&&!reopen))task.done();
       else task.progress(s.phase==='walk'&&actor.path.length?'走向窗邊 '+distance(actor.position,actor.path.at(-1)):seq.closing?'關窗返回中':'拉開窗簾與窗扇');
     }
-    sill?.tick(dt, s, gesture, {alone: !together, closing: seq.closing, slideTo: spec.slideTo, plan: planOf});
+    told.alone = !together; told.closing = seq.closing; sill.tick(dt, s, gesture, told);
     if (s.phase !== 'walk' && s.phase !== 'idle' && s.phase !== 'leave') {
       const p = planOf(s.along, s.inset);
       actor.position.x = p.x; actor.position.y = p.y;
@@ -675,9 +680,9 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     }
     built.setSash(s.sash * Math.sign(g.moving?.slide || -1));
     curtainSet(s.curtain);
-    if (s.phase === 'look' && !seatsSent && !together) seatsSent = !!sill?.send(spec.dogSeats, planOf);
-    if (seatsSent) sill.hold(planOf(spec.lean.along, spec.lean.inset));
-    if (s.phase === 'idle') { fpv.endOwnerSync?.(); composed=false; inShot=false; chairVisibility(false); sill?.release(); beside.end(); actor = null; fpv.setPlayActor(null); sync(); return; }
+    if (s.phase === 'look' && !seatsSent && !together) seatsSent = sill.send(spec.dogSeats, planOf);
+    if (seatsSent) sill.hold(spec.lean);
+    if (s.phase === 'idle') { fpv.endOwnerSync?.(); composed=false; inShot=false; chairVisibility(false); sill.release(); beside.end(); actor = null; fpv.setPlayActor(null); sync(); return; }
     // Hand targets: the pull on the moving sash, then both palms on the sill either side of the body.
     if (built.pull) built.pull.getWorldPosition(handle);
     const leanAlong = s.along;
@@ -703,7 +708,7 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     const solo = walkingView && soloShot();
     inShot = shot || !!solo;
     chairVisibility(shot);
-    if (solo) { camera.position.copy(solo.eye); camera.lookAt(solo.aim); }
+    if (solo) sill.view(camera);
     if (shot) {
       const c=TOGETHER,p=planOf(c.along,c.inset),q=planOf(c.target.along,c.target.inset);
       camera.position.set(p.x-cx,c.height,p.y-cy);
@@ -719,8 +724,8 @@ export function installWindowLean({T, host, camera, controls, fpv, groups, cx, c
     dir.normalize();
     if (placeEye()) controls.target.copy(camera.position).add(dir);
   }
-  // His own view, from leaning until he walks away; the overview camera (owner_camera.js) takes it from `shot`.
-  function soloShot() { return !together && !steered && !eyeOn && seq.busy && sill?.viewed(seq.phase) ? sill.shot : null; }
+  // His own view; owner_camera.js takes it from `shot`.
+  function soloShot() { return !together && !steered && !eyeOn && seq.busy && sill.viewed(seq.phase) ? sill.shot : null; }
   return {tick, render, start, close, cancel, built, beside, get shot() { return soloShot(); }, get together() { return together && seq.busy; },
     get eyeView() { return eyeWanted; }, set eyeView(on) { eyeWanted = !!on; }, get busy() { return seq.busy; }, get phase() { return seq.phase; }, sequence: seq};
 }

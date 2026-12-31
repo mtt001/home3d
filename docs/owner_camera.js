@@ -115,7 +115,7 @@ export function installOwnerCamera({T,host,camera,controls,fpv,cx,cy,lean,openin
   let refresh=0;
   const meshes=[];
   function fade(dt) {
-    // The window's own view looks in from outside: the wall under the sill stays.
+    // Looking in from outside, the wall stays.
     if (!roots||mode==='window'&&lean?.shot) return sight.restore();
     refresh-=dt;
     if (refresh<=0) {

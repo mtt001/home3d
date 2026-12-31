@@ -3,7 +3,7 @@
 import {readFileSync} from 'node:fs';
 import {loadFigure} from './figure_fixture.mjs';
 
-export async function windowWorld({dogs=false}={}){
+export async function windowWorld({dogs=false,load}={}){
   const rig=await loadFigure('real'),T=rig.THREE,avatar=rig.avatar,root=avatar.root;
   const W=await import('../docs/window_lean.js');
   const {makeDogBrain}=await import('../docs/dog_brain.js');
@@ -26,7 +26,7 @@ export async function windowWorld({dogs=false}={}){
   const camera=new T.PerspectiveCamera(50,1376/1032,1,5000),controls={target:new T.Vector3(),update(){}};
   camera.position.set(760,240,520);
   const lean=W.installWindowLean({T,host:new Surface(),canvas,camera,controls,fpv,groups,cx:0,cy:0,M:model,
-    getItems:()=>items,built:{geometry:g,setSash(){},meshes:[],sashes:[]},spec,getBrain:()=>brain,toast(){}});
+    getItems:()=>items,load,built:{geometry:g,setSash(){},meshes:[],sashes:[]},spec,getBrain:()=>brain,toast(){}});
   await import('../docs/window_sill.js').catch(()=>{});await new Promise(r=>setTimeout(r,0));   // loaded late by the page
   // One drawn frame, in the page's order: window tick, the walk (avatar) update, window render.
   function step(dt){
@@ -36,6 +36,7 @@ export async function windowWorld({dogs=false}={}){
     gesture?.prepareArms?.();
     avatar.update({x:p.x,y:0,z:p.y,yaw:p.yaw,walking:!!play?.walking,play:drawn,visible:true,dt,dogs:brain?.poses||[],cx:0,cy:0});
     gesture?.smoothArms?.(dt,!!play?.walking&&!gesture.reaches.length&&!gesture.lean);
+    api.follow?.(camera,p,dt);
     lean.render(dt);
     root.updateMatrixWorld(true);
   }
@@ -97,8 +98,9 @@ export async function windowWorld({dogs=false}={}){
     }
     return bad;
   }
-  return{T,rig,g,spec,lean,camera,controls,fpv,brain,step,measure,headAngles,chinPoint,clipping,head,root,canvas,window:win,
+  const api={T,rig,g,spec,lean,camera,controls,fpv,brain,step,measure,headAngles,chinPoint,clipping,head,root,canvas,window:win,
     get play(){return play}};
+  return api;
 }
 /** Walk to the window at `fps` until he is looking. */
 export function toLook(w,fps){
