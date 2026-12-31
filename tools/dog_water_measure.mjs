@@ -61,6 +61,63 @@ export async function waterWorld({hour=10,dogs=true,elsewhere}={}){
     get pos(){return pt;},set pos(p){pt={...p};},get play(){return play;}};
 }
 
+/** The walls, and every furniture part near `items` as index.html builds it (furniture_audit's way),
+ * after the page's own moves: [{id, box}] in plan cm. */
+export async function drawnBoxes(T,M,items){
+  const {placeDining}=await import('../docs/dining_placement.js'),photo=await import('../docs/rooms_photo.js');
+  const list=items.map(f=>({...f}));placeDining(list);
+  const html=readFileSync(new URL('../docs/index.html',import.meta.url),'utf8');
+  const body=html.slice(html.indexOf('function makeFurniture(f)'),html.indexOf('const furnRoot ='));
+  const box=(w,h,d,c,x,y,z)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d));m.position.set(x,y,z);return m;};
+  const {coffeeCorner,CORNER_ID}=await import('../docs/kitchen_coffee.js'),{kitchenSink}=await import('../docs/kitchen_static.js');
+  const names={THREE:T,M,FCOL:{},box,makeR1Shelf:()=>null,makeWindowFurniture:()=>false,
+    roomsPhoto:{...photo,refineRoomItem:(three,g,f)=>photo.refineRoomItem(three,g,f,{merge:false})},
+    surface:(key,color)=>color,gateView:mesh=>mesh,DINING_APPROACH_RAIL:23,CORNER_ID,coffeeCorner,kitchenSink};
+  const build=new Function(...Object.keys(names),body+';return makeFurniture;')(...Object.values(names));
+  const out=[],skipped=[];
+  for(const f of list){
+    if(f.visible===false||f.category==='dog'||f.x<100||f.x>720||f.y<360)continue;
+    let g;try{g=build(f);}catch(error){skipped.push(f.id+" "+error.message);continue;}
+    g.position.set(f.x,f.elev||0,f.y);g.rotation.y=-(f.angle||0);g.updateMatrixWorld(true);
+    // The gate is one U of wire with the dishes inside: its whole box.
+    const parts=[];
+    if(f.category==='doggate')parts.push(new T.Box3().setFromObject(g));
+    // Flat things on the floor (mats) are stepped on.
+    else g.traverse(o=>{if(o.isMesh)parts.push(new T.Box3().setFromObject(o));});
+    for(const b of parts)if(b.max.y>3)out.push({id:f.id,box:b});
+  }
+  M.walls.forEach((w,i)=>{
+    const t=(w.t||0)/2,x=[w.x0,w.x1],z=[w.y0,w.y1];
+    out.push({id:'wall'+i,box:new T.Box3(new T.Vector3(Math.min(...x)-(w.x0===w.x1?t:0),0,Math.min(...z)-(w.y0===w.y1?t:0)),
+      new T.Vector3(Math.max(...x)+(w.x0===w.x1?t:0),w.h||280,Math.max(...z)+(w.y0===w.y1?t:0)))});
+  });
+  out.skipped=skipped;
+  return out;
+}
+
+/** About `per` drawn vertices of each part of the figure (head, body, arms, hands, legs, shoes), posed. */
+export function bodyPoints(w,per=500){
+  const {T}=w,out=[],v=new T.Vector3();
+  w.root.traverse(o=>{
+    if(!o.isMesh||o.material.visible===false)return;
+    // The head's meshes wait for their textures here, which the page has: they count.
+    for(let up=o;up&&up!==w.root;up=up.parent)if(!up.visible&&up.name!=='head-fit')return;
+    o.skeleton?.update();
+    const n=o.geometry.attributes.position.count,step=Math.max(1,Math.ceil(n/per));
+    for(let i=0;i<n;i+=step){
+      o.getVertexPosition(i,v).applyMatrix4(o.matrixWorld);
+      out.push({x:v.x,y:v.y,z:v.z,part:o.name||o.parent?.name||''});
+    }
+  });
+  return out;
+}
+
+/** How far outside `box` the point is; negative inside it. */
+export function outside(p,{min,max}){
+  const x=Math.max(min.x-p.x,p.x-max.x),y=Math.max(min.y-p.y,p.y-max.y),z=Math.max(min.z-p.z,p.z-max.z);
+  return x<0&&y<0&&z<0?Math.max(x,y,z):Math.hypot(Math.max(x,0),Math.max(y,0),Math.max(z,0));
+}
+
 /** The whole act once, at `fps`. every(w, frame) sees each frame. */
 export function run(w,fps,every,{from={x:600,y:420,yaw:0},limit=90}={}){
   w.pos=from;

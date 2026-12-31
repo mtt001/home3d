@@ -7,26 +7,28 @@ import {createArmContinuity} from './arm_continuity.js';
 import {quietHour} from './dog_bath.js';
 import {kitchenSink} from './kitchen_static.js';
 
-// Plan cm. The bowl stands on the floor just off the south corner of the feeding place; he squats east of it.
+// Plan cm. The bowl stands on the floor just east of the feeding place, clear of the cart and chair; he squats east of it.
 export const WATER={
-  bowl:{x:558,y:508}, stand:{x:598,y:508,yaw:-Math.PI/2},
+  bowl:{x:554,y:470}, stand:{x:594,y:470,yaw:-Math.PI/2},
   // Where the bowl is from him while held: to his right, height of the rim, ahead (cm). `above`: over the sink's rim.
-  carry:{r:0,h:100,f:32}, over:{r:0,above:13,f:54},
-  floorView:{eye:{x:622,y:130,z:376},aim:{x:572,y:40,z:506}},
+  carry:{r:0,h:100,f:32}, over:{r:0,above:13,f:71},
+  floorView:{eye:{x:618,y:130,z:338},aim:{x:568,y:40,z:468}},
   // From the far side of him once he stands: his head, the bowl and the drinking dog.
-  standView:{eye:{x:645,y:165,z:345},aim:{x:580,y:88,z:500}},
+  standView:{eye:{x:641,y:165,z:307},aim:{x:576,y:88,z:462}},
   // At the sink, in the sink's own frame (x along the counter, z to the wall): from his side.
   sinkView:{eye:[-86,152,-24],aim:[0,118,-22]},
   // How far in front of the cabinet he stands.
-  back:18
+  back:35,
+  // Extra size of the gate for his way past it (his stride and arms reach past the walker's circle).
+  room:12
 };
 /** The drawn sink where `item` (廚房-8) now is: where he stands, the tap's mouth, the basin, the side view. Plan cm. */
 export function sinkSite(T,item){
   const g=kitchenSink(T,item.w,item.d,item.h,false),{spout,basin}=g.userData,a=item.angle||0;
   g.position.set(item.x,0,item.y);g.rotation.y=-a;g.updateMatrixWorld(true);
   const at=(x,y,z)=>g.localToWorld(new T.Vector3(x,y,z));
-  const stand=at(0,0,-item.d/2-WATER.back),{eye,aim}=WATER.sinkView;
-  return {group:g,stand:{x:stand.x,y:stand.z,yaw:Math.PI+a},spout:at(...spout),rim:basin.rim,floor:basin.floor,
+  const stand=at(-1.5,0,-item.d/2-WATER.back),{eye,aim}=WATER.sinkView;
+    return {group:g,stand:{x:stand.x,y:stand.z,yaw:Math.PI+a},spout:at(...spout),rim:basin.rim,floor:basin.floor,
     basin,view:{eye:at(...eye),aim:at(...aim)}};
 }
 export const BOWL={w:23,d:15,h:6};
@@ -134,21 +136,23 @@ export function createWater(ctx){
 
   // --- walking: his own pace, round the furniture and the dogs ------------------------------------
   const blockers=[];
-  const nav=createNav(ctx.M,()=>blockers.length?[...ctx.items(),...blockers]:ctx.items());
+  // His stride and arms reach past the walker's circle: more room round the gate's wire and the counter.
+  let wide=true;
+  const roomy=list=>wide?list.map(i=>i.category==='doggate'?{...i,x:i.x-4,d:i.d+8,y:i.y-WATER.room/2,w:i.w+WATER.room}:i.id==='廚房-8'?{...i,y:i.y-3,d:i.d+6}:i):list;
+  const nav=createNav(ctx.M,()=>roomy(blockers.length?[...ctx.items(),...blockers]:ctx.items()));
   function plan(goal){
-    blockers.length=0;
+    blockers.length=0;wide=true;
     for(const d of ctx.brain()?.poses??[])if(dist(d,goal)>34&&dist(d,pos)>30)blockers.push({x:d.x,y:d.y,w:22,d:22,h:40,solid:true,category:'box'});
     for(let tries=0;;tries++){
       nav.refresh();
       const found=findMapPath(nav,pos,goal,ctx.M);
       if(found?.length&&dist(found.at(-1),goal)<9){found[found.length-1]={x:goal.x,y:goal.y};return found;}
-      if(tries||!blockers.length)return null;
-      blockers.length=0;
+      if(blockers.length)blockers.length=0;else if(wide)wide=false;else return null;
     }
   }
   const clear=q=>{for(let i=1,n=Math.ceil(dist(pos,q)/2);i<=n;i++)if(!nav.free(pos.x+(q.x-pos.x)*i/n,pos.y+(q.y-pos.y)*i/n))return false;return true;};
   const dogAhead=(dx,dy)=>ctx.brain()?.poses.find(d=>{const x=d.x-pos.x,y=d.y-pos.y,along=x*dx+y*dy;return along>0&&along<38&&Math.abs(x*dy-y*dx)<24;});
-  let waited=0,settled=0;const aside={water:true};
+  let waited=0,settled=0;const aside={water:true},stopped=new Map();
   function walk(s,dt){
     actor.walking=false;
     if(!path){
@@ -169,13 +173,23 @@ export function createWater(ctx){
       // His shoes come to rest before anything else starts.
       pos.yaw=s.goal.yaw;return (settled+=dt)>=.4;
     }
+    // One trotting up to him stops short until he is well by.
+    const b=ctx.brain();
+    for(const q of b?.poses??[]){
+      const held=stopped.get(q.id),far=dist(q,pos);
+      if(held){if(far>60){b.playEnd(held);stopped.delete(q.id);}}
+      else if(far<36&&q.state==='walk'&&!night()&&!b.isPlaying(q.id)){
+        const stay={water:q.id};if(b.playHold?.(q.id,q.heading??0,'stand',false,stay))stopped.set(q.id,stay);
+      }
+    }
     const d=dogAhead(dx,dy);
     if(d){
       speed=0;waited+=dt;
       // She is asked to step out of the way; asleep or busy, he finds a way round.
       if(waited>.4){
         waited=0;
-        const b=ctx.brain(),side=(d.x-pos.x)*dy-(d.y-pos.y)*dx>0?-1:1;
+        if(stopped.has(d.id))b.playEnd(stopped.get(d.id));   // she is the one in the way: let her go on
+        const side=(d.x-pos.x)*dy-(d.y-pos.y)*dx>0?-1:1;
         const spot={x:d.x-dy*55*side,y:d.y+dx*55*side};
         if(night()||d.state==='sleep'||b.isPlaying(d.id)||!b.playMove?.(d.id,spot,80,aside))path=null;
       }
@@ -251,7 +265,7 @@ export function createWater(ctx){
   function release(){
     const b=ctx.brain();
     if(token)b?.playEnd(token);   // never without one: that would end every dog's play
-    b?.playEnd(aside);token=null;dog=null;
+    b?.playEnd(aside);for(const held of stopped.values())b?.playEnd(held);stopped.clear();token=null;dog=null;
   }
   function stopWatching(){for(const name of ['home3d:walk-manual','home3d:walk-stopped','home3d:order'])globalThis.removeEventListener?.(name,interrupted);}
   function interrupted(e){if(e.type!=='home3d:order'||e.moves!==false)cancel();}

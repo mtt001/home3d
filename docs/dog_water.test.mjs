@@ -53,7 +53,7 @@ test('the whole act: hands on the rim, level on the way, planted feet, no jumps,
       }
       if(id==='fill'&&w.water.values.level>.8)filled=true;
       if(id&&id!=='ready')assert.ok([[0,0],[1,0],[-1,0],[0,1],[0,-1]].some(([x,y])=>w.home.free(w.pos.x+x,w.pos.y+y)),`${fps} fps ${id}: in the furniture ${w.pos.x} ${w.pos.y}`);
-      for(const d of w.brain.poses)assert.ok(Math.hypot(d.x-w.pos.x,d.y-w.pos.y)>24,`${fps} fps ${id}: through ${d.id}`);
+      for(const d of w.brain.poses)assert.ok(Math.hypot(d.x-w.pos.x,d.y-w.pos.y)>24,`${fps} fps ${id}: through ${d.id} ${[d.x,d.y,d.state,w.pos.x,w.pos.y].map(v=>v.toFixed?v.toFixed(1):v)}`);
       if(id==='drink')for(const d of w.brain.poses)if(d.id===w.water.dog&&d.state==='eat')drank=true;
     });
     assert.equal(out.ticket.state,'done',out.ticket.detail);
@@ -141,7 +141,7 @@ test('the sink is the drawn one: tap mouth, basin, and nothing of the sink or co
     const near=things.filter(p=>p.distanceTo(w.bone('palml'))<20||p.distanceTo(w.bone('palmr'))<20);
     for(let k=0;k<skin.geometry.attributes.position.count;k+=3){
       skin.getVertexPosition(k,q).applyMatrix4(skin.matrixWorld);
-      for(const p of near)assert.ok(q.distanceTo(p)>.6,`${id}: hand through ${p.toArray().map(Math.round)}`);
+      for(const p of near)assert.ok(q.distanceTo(p)>2,`${id}: hand through ${p.toArray().map(Math.round)}`);
     }
     if(id==='fill'&&w.water.stream.visible){
       const s=w.water.stream.position,b=w.water.bowl.position;
@@ -198,4 +198,30 @@ test('at the sink and from the rise on, head, hands, bowl and drinking dog are i
   });
   assert.equal(seen.size,AT_SINK.length+3,[...seen].join());
   if(process.env.SHOW_FRAMES)console.log(worst);
+});
+
+test('arms, legs, body and head stay 2 cm outside the furniture, gate and walls as drawn',{skip},async()=>{
+  const {waterWorld,run,drawnBoxes,bodyPoints,outside}=await import('../tools/dog_water_measure.mjs');
+  const w=await waterWorld({hour:10}),{T}=w;
+  const item=w.items.find(i=>i.id==='廚房-8'),z=item.y-item.d/2;
+  // One box per mesh. The sink's own top is one mesh with the tap (its box would hold the air over the basin):
+  // its worktop edge and the cabinet under it are listed by hand; tap, kettle and cups have the test above.
+  const things=new Map();
+  for(const {id,box} of await drawnBoxes(T,w.M,w.items)){
+    if(id==='廚房-8')continue;
+    if(!things.has(id))things.set(id,{all:new T.Box3(),parts:[]});
+    things.get(id).all.union(box);things.get(id).parts.push(box);
+  }
+  const counter=[[item.h-4,item.h,z],[10,item.h-4,z+1]].map(([low,high,front])=>
+    new T.Box3(new T.Vector3(item.x-item.w/2,low,front),new T.Vector3(item.x+item.w/2,high,item.y+item.d/2)));
+  things.set('廚房-8',{all:counter[0].clone().union(counter[1]),parts:counter});
+  const out=run(w,30,w=>{
+    const id=w.water.stepId;
+    if(!id||id==='ready')return;
+    for(const p of bodyPoints(w,200))for(const [name,{all,parts}] of things){
+      if(outside(p,all)>=2)continue;
+      for(const box of parts){const d=outside(p,box);assert.ok(d>=2,`${id}: ${p.part} ${d.toFixed(1)} cm from ${name} at ${[p.x,p.y,p.z].map(Math.round)}`);}
+    }
+  });
+  assert.equal(out.ticket.state,'done',out.ticket.detail);
 });
