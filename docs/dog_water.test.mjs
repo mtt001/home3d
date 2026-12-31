@@ -225,3 +225,25 @@ test('arms, legs, body and head stay 2 cm outside the furniture, gate and walls 
   });
   assert.equal(out.ticket.state,'done',out.ticket.detail);
 });
+
+test('another command, or 換水 again, while he squats or stands at the sink: he gets up, and nothing jumps',{skip},async()=>{
+  const {waterWorld}=await load();
+  const w=await waterWorld({hour:10}),names=['head','palml','palmr'],ticket=()=>({state:'running',progress(){},done(){},fail(){},cancel(){}});
+  const ends={stop:()=>w.water.cancel(),scene:()=>{w.fpv.walkPath=[{x:0,y:0}];},again:()=>w.water.start(ticket())};
+  for(const stage of ['grab','up','empty','fill','set','let','rise'])for(const [name,end] of Object.entries(ends)){
+    w.water.cancel();w.fpv.walkPath=null;w.pos={x:600,y:420,yaw:0};
+    for(let i=0;i<90;i++)w.step(1/60);
+    w.water.start(ticket());
+    for(let i=0;i<60*60&&w.water.stepId!==stage;i++)w.step(1/60);
+    for(let i=0;i<18;i++)w.step(1/60);
+    let last=names.map(w.bone),bowl=w.water.bowl.position.clone(),seen=1;
+    end();
+    for(let i=0;i<60;i++){
+      w.step(1/60);
+      const now=names.map(w.bone),opacity=w.water.bowl.children[0].material.opacity;
+      now.forEach((p,k)=>assert.ok(p.distanceTo(last[k])<8,`${stage} ${name}: ${names[k]} jumps ${p.distanceTo(last[k]).toFixed(0)} cm`));
+      if(Math.min(seen,opacity)>.05)assert.ok(w.water.bowl.position.distanceTo(bowl)<3,`${stage} ${name}: the bowl jumps`);
+      last=now;seen=opacity;bowl.copy(w.water.bowl.position);
+    }
+  }
+});

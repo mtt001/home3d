@@ -152,7 +152,7 @@ export function createWater(ctx){
   }
   const clear=q=>{for(let i=1,n=Math.ceil(dist(pos,q)/2);i<=n;i++)if(!nav.free(pos.x+(q.x-pos.x)*i/n,pos.y+(q.y-pos.y)*i/n))return false;return true;};
   const dogAhead=(dx,dy)=>ctx.brain()?.poses.find(d=>{const x=d.x-pos.x,y=d.y-pos.y,along=x*dx+y*dy;return along>0&&along<38&&Math.abs(x*dy-y*dx)<24;});
-  let waited=0,settled=0;const aside={water:true},stopped=new Map();
+  let waited=0,settled=0,blocked=0;const aside={water:true},stopped=new Map();
   function walk(s,dt){
     actor.walking=false;
     if(!path){
@@ -185,6 +185,7 @@ export function createWater(ctx){
     const d=dogAhead(dx,dy);
     if(d){
       speed=0;waited+=dt;
+      if((blocked+=dt)>20){fail('狗狗擋住了路，請先叫開');return false;}
       // She is asked to step out of the way; asleep or busy, he finds a way round.
       if(waited>.4){
         waited=0;
@@ -282,7 +283,7 @@ export function createWater(ctx){
     index=-1;steps=[];path=null;speed=0;actor.walking=false;gesture.view=null;v.run=false;
     release();stopWatching();
     if(started)fpv.endOwnerSync?.();
-    if(state!=='done'&&(v.hold||v.hands||v.low||v.tilt))gone={age:0,low:v.low,lean:v.lean,hands:v.hands,level:v.level};
+    if(state!=='done'&&(v.hold||v.hands||v.low||v.tilt))gone??={age:0,low:v.low,lean:v.lean,hands:v.hands,level:v.level};
     else{gesture.carrying=false;if(fpv.playGesture===gesture)fpv.setPlayActor(null);}
     settle(state,why);
   }
@@ -292,23 +293,24 @@ export function createWater(ctx){
   function putAway(dt){
     gone.age+=dt;
     const t=gone.age,k=1-ramp(t/.7);
-    v.hands=gone.hands*k;v.low=gone.low*k;v.lean=gone.lean*k;
+    // His hands are off it before it leaves them, or they would reach after it.
+    v.hands=gone.hands*(1-ramp(t/.3));v.low=gone.low*k;v.lean=gone.lean*k;
     if(t<.3)v.opacity=1-t/.3;
     else{v.hold=v.reach=v.tilt=0;v.level=gone.level;v.opacity=ramp((t-.3)/.35);}
-    // Sent somewhere else meanwhile: the body is theirs at once.
-    const theirs=fpv.playGesture&&fpv.playGesture!==gesture||fpv.walkPath||fpv.ownerActivity||!fpv.active;
+    // Sent somewhere else meanwhile: he is up first (fpv.js holds the way for `releasing`), then goes.
+    const theirs=!fpv.active;
     if(theirs&&gesture.carrying){gesture.carrying=false;if(fpv.playGesture===gesture)fpv.setPlayActor(null);}
-    else if(gesture.carrying){gesture.low=v.low;fpv.setPlayActor(freed);}
+    else if(gesture.carrying){gesture.low=v.low;gesture.releasing=true;fpv.setPlayActor(freed);}
     // It never moves while it can be seen.
     if(!gesture.carrying){if(t<.3)water();else place(null);}
     if(t<.75)return;
-    gone=null;v.opacity=1;v.hands=v.low=v.lean=0;gesture.carrying=false;
+    gone=null;v.opacity=1;v.hands=v.low=v.lean=0;gesture.carrying=gesture.releasing=false;
     if(fpv.playGesture===gesture)fpv.setPlayActor(null);
     place(null);
   }
 
   function enter(){
-    age=0;path=null;
+    age=blocked=0;path=null;
     const s=steps[index];
     ticket?.progress(s.label);
     if(s.id==='drink'&&!callDog())finish('done');
@@ -320,7 +322,8 @@ export function createWater(ctx){
     if(!fpv.active||!p||ctx.brain()?.guiding)return fail('目前不在室內活動');
     age+=dt;
     if(s.id==='ready'){
-      if(fpv.ownerSettling){if(age>25)fail('主人還在忙，請稍後再試');return;}
+      if(gone||fpv.ownerSettling){if(age>25)fail('主人還在忙，請稍後再試');return;}
+      Object.assign(v,{low:0,lean:0,hands:0,hold:0,reach:0,tilt:0,run:false,opacity:1,level:Math.min(v.level,.45)});
       pos.x=p.x;pos.y=p.y;pos.yaw=p.yaw;index++;enter();
       return;
     }
@@ -347,14 +350,12 @@ export function createWater(ctx){
     const item=ctx.items().find(i=>i.id==='廚房-8'&&i.visible!==false);
     if(!item)return '找不到水槽';
     finish('cancel');
-    if(gone){gone=null;Object.assign(v,{low:0,lean:0,hands:0,hold:0,reach:0,tilt:0,opacity:1});gesture.carrying=false;place(null);}
     site=sinkSite(T,item);
     ctx.stopPlay?.();(fpv.releaseOwner??fpv.stopOwner)?.call(fpv);
-    Object.assign(v,{low:0,lean:0,hands:0,hold:0,reach:0,tilt:0,run:false,opacity:1,level:Math.min(v.level,.45)});
     drank=0;waited=0;ticket=t??null;steps=script();index=0;age=0;
     if(ticket)ticket.stop=()=>{ticket=null;cancel();};
     for(const name of ['home3d:walk-manual','home3d:walk-stopped','home3d:order'])globalThis.addEventListener?.(name,interrupted);
-    place(null);ticket?.progress(steps[0].label);
+    if(!gone)place(null);ticket?.progress(steps[0].label);
     return '';
   }
   place(null);
