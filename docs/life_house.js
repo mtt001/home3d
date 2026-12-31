@@ -198,14 +198,14 @@ export function houseStation(id, items, nav, start) {
     const stops = [];
     let from = start;
     // The clear strip beside the near edge; the remote, cup and bottles stay behind it.
-    for (const x of [-45, 10]) {
+    for (const x of [-28, 12]) {
       const goal = point(x - 8, table.d/2 + 40), target = point(x, table.d/2 - 8);
       if (!nav.free(goal.x, goal.y)) return null;
       const path = distance(from, goal) < 5 ? [] : findPath(nav, from, goal);
       const end = path.at(-1) || from;
       if (distance(end, goal) > 7) return null;
       stops.push({ path, end: { x: end.x, y: end.y }, yaw: angle, kind: 'wipe',
-        spot: target, support: point(Math.max(-54, x - 20), table.d/2 - 2), height: table.h, for: x === 10 ? 11.4 : 9.4 });
+        spot: target, support: point(x - 31, table.d/2 - 2), height: table.h, for: x === 12 ? 11.4 : 9.4 });
       from = end;
     }
     return scene(id, items, nav, start, stops);

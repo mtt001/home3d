@@ -66,11 +66,12 @@ test('the live rig and sculpted hands meet the wipe contact and clearance limits
   assert.ok(c.tipFrames>0&&c.allTipsCovered/c.tipFrames>=.95);
   const station=houseStation('wipe',M.furniture,nav,{x:700,y:300});
   const [a,b]=station.stops;
-  assert.ok(Math.hypot(a.end.x-b.end.x,a.end.y-b.end.y)>=55);
+  assert.ok(Math.hypot(a.end.x-b.end.x,a.end.y-b.end.y)>=38);
   assert.ok(Math.abs(a.yaw-b.yaw)<Math.PI/6);
   assert.ok(m.contactSpeed<=60);
   for(const key of ['rightPalmGapToCloth','leftPalmAboveTable'])assert.ok(r[key][0]>=0&&r[key][1]<=1.5,key);
   assert.ok(r.drawnHandAboveTable[0]>=-.5);
+  assert.ok(r.palmsApart[0]>=14,'the wiping hand reaches the hand he leans on');
   for(const key of ['rFlex','lFlex'])assert.ok(r[key][0]>=-75&&r[key][1]<=75,key);
   for(const key of ['rSide','lSide'])assert.ok(Math.max(...r[key].map(Math.abs))<=30,key);
   assert.ok(r.backDegrees[1]<=70);

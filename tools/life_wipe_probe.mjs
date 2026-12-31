@@ -92,7 +92,7 @@ function frame(x,z,yaw,life, mode, f) {
   prior=[R.clone(),L.clone()];
   const contact=mode==='wipe' && life.t-life.stops[life.leg].at>=2 && life.t-life.stops[life.leg].at<=7.7;
   if(contact) {
-    count('contactFrames');
+    count('contactFrames'); range('palmsApart',R.distanceTo(L));
     if(lastRight)max('contactSpeed',R.distanceTo(lastRight)*60);
     range('rightPalmAboveTable',R.y-table.h); range('rightPalmGapToCloth',R.y-table.h-.725); range('leftPalmAboveTable',L.y-table.h);
     for(const [side,p] of [['r',R],['l',L]]) {
