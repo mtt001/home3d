@@ -94,6 +94,13 @@ export function rememberedToy(history, fallback=null){
   const ball=count('球球'),hidden=count('藏起的玩具');
   return ball>hidden?'球球':hidden>ball?'藏起的玩具':fallback;
 }
+// A water-carrying owner has priority over a dog's next walking step.
+export function entersWaterOwner(from,to,owner){
+  const before=(from.x-owner.x)**2+(from.y-owner.y)**2;
+  const after=(to.x-owner.x)**2+(to.y-owner.y)**2;
+  return after<24**2&&after<before;
+}
+
 export function makeDogBrain(model, items, options={}) {
   const mealVoice = createMealVoice(detail => {
     if (globalThis.CustomEvent && globalThis.dispatchEvent)
@@ -1909,6 +1916,14 @@ export function makeDogBrain(model, items, options={}) {
         while (remaining > 0 && a.pathIndex < a.path.length) {
           const p = a.path[a.pathIndex], d = Math.hypot(p.x - a.item.x, p.y - a.item.y);
           const step = Math.min(d, remaining);
+          // During the water carry the owner's route belongs to the act.
+          // Stop before entering his body even if a dog just resumed a trip.
+          if(room?.waterRoute&&room.owner&&d>0){
+            const o=room.owner,dx=(p.x-a.item.x)*step/d,dy=(p.y-a.item.y)*step/d;
+            if(entersWaterOwner(a.item,{x:a.item.x+dx,y:a.item.y+dy},o)){
+              a.speed=0;a.stride=0;break;
+            }
+          }
           if(a.play?.trip&&d>0){
             const next={x:a.item.x+(p.x-a.item.x)*step/d,y:a.item.y+(p.y-a.item.y)*step/d};
             const hit=agents.find(b=>{

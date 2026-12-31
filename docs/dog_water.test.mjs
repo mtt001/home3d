@@ -254,3 +254,16 @@ test('dogs clear the remaining water route on the previously blocked starts',{sk
     .map(seed=>trial(seed)).filter(result=>result.state!=='done');
   assert.deepEqual(failures,[]);
 });
+
+test('a dog resuming her walk stops before entering his legs',async()=>{
+  const {entersWaterOwner}=await import('./dog_brain.js');
+  const owner={x:425,y:429};
+  assert.equal(entersWaterOwner({x:401,y:450},{x:424,y:430},owner),true);
+  assert.equal(entersWaterOwner({x:424,y:430},{x:400,y:450},owner),false);
+});
+
+test('a dog beside the detour does not stop the water carrier',async()=>{
+  const {waterDogAhead}=await import('./dog_water.js');
+  assert.equal(waterDogAhead({x:30,y:21},{x:0,y:0},1,0),false);
+  assert.equal(waterDogAhead({x:30,y:19},{x:0,y:0},1,0),true);
+});

@@ -37,16 +37,36 @@ function runTrial(seed){
   const w=createWater({T,scene:new T.Group(),fpv,brain:()=>b,cx:0,cy:0,M,items:()=>items,hour:()=>hour});
   const ticket={state:'running',progress(){},done(){this.state='done';},fail(detail){this.state='fail';this.detail=detail;},cancel(){this.state='cancel';}};
   w.start(ticket);
-  let wait=0,prev=null,events=[],maxWait=0;
-  for(let t=0;t<1800&&ticket.state==='running';t++){
-    b.update(.1);const old={...p};w.tick(.1);
+  let wait=0,maxWait=0,hold=0,maxHold=0,close=0,him=0,she=0,min=Infinity,worst=0,slow=0;
+  const seen=new Set(dogs.filter(d=>Math.hypot(d.x-p.x,d.y-p.y)<20).map(d=>d.id));
+  let prev=b.poses.map(d=>({...d})),old={...p},held=new Map();
+  for(let t=0;t<5400&&ticket.state==='running';t++){
+    const owner=fpv.playOwner;
+    b.setLivingRoom({hour,life:true,tuckIn:true,dogLife:true,dogPair:true,owner,
+      ownerPath:actor?.gesture?.ownerPath||null,waterRoute:!!actor?.gesture?.waterRoute,busy:false});
+    b.update(1/30);
+    const start=performance.now();w.tick(1/30);const ms=performance.now()-start;
+    worst=Math.max(worst,ms);if(ms>8)slow++;
+    for(const [i,d] of b.poses.entries()){
+      const gap=Math.hypot(d.x-p.x,d.y-p.y);
+      if(gap>=20)seen.delete(d.id);
+      if(w.stepId==='drink'||seen.has(d.id))continue;
+      min=Math.min(min,gap);
+      if(gap<20){
+        close++;
+        if(Math.hypot(p.x-old.x,p.y-old.y)>Math.hypot(d.x-prev[i].x,d.y-prev[i].y))him++;else she++;
+      }
+      if(b.isPlaying(d.id)&&Math.hypot(d.x-prev[i].x,d.y-prev[i].y)<.01&&!d.playArrived){
+        const n=(held.get(d.id)||0)+1/30;held.set(d.id,n);maxHold=Math.max(maxHold,n);
+      }else held.delete(d.id);
+    }
     const stopped=actor&&!actor.walking&&['toBowl','toSink','toFloor'].includes(w.stepId);
-    if(stopped){wait+=.1;maxWait=Math.max(maxWait,wait);
-      const near=b.poses.filter(d=>Math.hypot(d.x-p.x,d.y-p.y)<65).map(d=>d.id+':'+d.state+':'+(b.isPlaying(d.id)?'playing':'free')).join(',');
-      if(near!==prev&&near){events.push([+(t/10).toFixed(1),w.stepId,near]);prev=near;}
-    }else{wait=0;prev=null;}
+    if(stopped){wait+=1/30;maxWait=Math.max(maxWait,wait);}else wait=0;
+    prev=b.poses.map(d=>({...d}));old={...p};
   }
-  return {seed,hour,state:ticket.state,detail:ticket.detail,wait:+maxWait.toFixed(1),...(ticket.state!=='done'?{events:events.slice(-12),moves:moves.slice(-12)}:{})};
+  return {seed,state:ticket.state,detail:ticket.detail,wait:+maxWait.toFixed(2),
+    close,him,she,min:+min.toFixed(2),hold:+maxHold.toFixed(2),worst:+worst.toFixed(2),slow,
+    playing:b.poses.filter(d=>b.isPlaying(d.id)).length};
 }
 if(process.argv[2]==='--part'){
   const start=+process.argv[3],end=+process.argv[4];
@@ -61,5 +81,11 @@ if(process.argv[2]==='--part'){
   })));
   results.sort((a,b)=>a.seed-b.seed);
   const waits=results.map(x=>x.wait).sort((a,b)=>a-b);
-  console.log(JSON.stringify({runs:results.length,failures:results.filter(x=>x.state!=='done'),median:waits[Math.floor(waits.length/2)],worst:waits.at(-1)},null,2));
+  console.log(JSON.stringify({runs:results.length,failures:results.filter(x=>x.state!=='done'),
+    median:waits[Math.floor(waits.length/2)],worstWait:waits.at(-1),
+    closeRuns:results.filter(x=>x.close).length,closeFrames:results.reduce((s,x)=>s+x.close,0),
+    him:results.reduce((s,x)=>s+x.him,0),she:results.reduce((s,x)=>s+x.she,0),
+    min:Math.min(...results.map(x=>x.min)),hold:Math.max(...results.map(x=>x.hold)),
+    worstWalk:Math.max(...results.map(x=>x.worst)),over8:results.reduce((s,x)=>s+x.slow,0),
+    heldAtEnd:results.filter(x=>x.playing).length},null,2));
 }

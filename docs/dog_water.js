@@ -55,6 +55,11 @@ export function createBowl(T){
  * ctx: T, fpv, brain(), M, items(), cx, cy, scene, hour(), stopPlay().
  * start(ticket) returns '' or why not; cancel() puts the bowl back and empties his hands.
  */
+export function waterDogAhead(d,pos,dx,dy){
+  const x=d.x-pos.x,y=d.y-pos.y,along=x*dx+y*dy;
+  return along>0&&along<38&&Math.abs(x*dy-y*dx)<20;
+}
+
 export function createWater(ctx){
   const {T,fpv,cx,cy}=ctx,bowl=createBowl(T);
   const stream=new T.Mesh(new T.CylinderGeometry(.7,.7,1,8),new T.MeshBasicMaterial({color:'#a9d8ee',transparent:true,opacity:.75}));
@@ -69,7 +74,8 @@ export function createWater(ctx){
   const reach={weight:0,hand,contact:palm,palmWeight:0,elbowOut:.2};
   const v={low:0,hands:0,hold:0,lean:0,reach:0,tilt:0,level:.45,run:false,opacity:1};
   const gesture={phase:'',age:0,bend:0,weight:0,hand:0,target:null,normal:null,reaches:[],look:{x:WATER.bowl.x,y:WATER.bowl.y},
-    carrying:false,low:0,view:null,gazeTarget:undefined,sill:null};
+    carrying:false,low:0,view:null,gazeTarget:undefined,sill:null,
+    waterRoute:true,get ownerPath(){return path;}};
   const pos={x:0,y:0,yaw:0},actor={position:pos,walking:false,gesture},freed={gesture};
   let armRoot=null,limit=null;
   gesture.smoothArms=(dt,walking)=>{
@@ -153,7 +159,7 @@ export function createWater(ctx){
     }
   }
   const clear=q=>{for(let i=1,n=Math.ceil(dist(pos,q)/2);i<=n;i++)if(!nav.free(pos.x+(q.x-pos.x)*i/n,pos.y+(q.y-pos.y)*i/n))return false;return true;};
-  const dogAhead=(dx,dy)=>ctx.brain()?.poses.find(d=>{const x=d.x-pos.x,y=d.y-pos.y,along=x*dx+y*dy;return along>0&&along<38&&Math.abs(x*dy-y*dx)<24;});
+  const dogAhead=(dx,dy)=>ctx.brain()?.poses.find(d=>waterDogAhead(d,pos,dx,dy));
   let waited=0,settled=0,blocked=0;const aside=new Map(),stopped=new Map();
   const segmentGap=(p,a,b)=>{
     const x=b.x-a.x,y=b.y-a.y,t=clamp(((p.x-a.x)*x+(p.y-a.y)*y)/(x*x+y*y||1),0,1);
@@ -204,6 +210,15 @@ export function createWater(ctx){
     if(best)path.unshift(best);
     return !!best;
   }
+  // A search that finds no way round is the slowest one there is (a second on a
+  // fast Mac): not again until she or he stands somewhere else.
+  let shut=null;
+  function detourRound(goal,d){
+    if(shut&&shut.id===d.id&&shut.goal===goal&&dist(shut.dog,d)<10&&dist(shut.him,pos)<10)return;
+    const detour=plan(goal,d);
+    shut=detour?null:{id:d.id,goal,dog:{x:d.x,y:d.y},him:{x:pos.x,y:pos.y}};
+    if(detour)path=detour;
+  }
   function walk(s,dt){
     actor.walking=false;
     if(!path){
@@ -246,12 +261,11 @@ export function createWater(ctx){
         if(night()||d.state==='sleep'||d.sofa==='sleep'||b.isPlaying(d.id)&&(!own||!b.ownsMove(own))){
           // Keep the dog in place and route around her, even when she is
           // already close to his feet. Never drop this obstacle on fallback.
-          const detour=plan(s.goal,d);
-          if(detour)path=detour;
+          detourRound(s.goal,d);
         }else if(!own||!b.ownsMove(own)||d.playArrived){
           const spot=asidePoint(b,d),token=own||{water:true};
           if(spot&&b.playMove(d.id,spot,80,token))aside.set(d.id,token);
-          else if(!makeRoom(d,b)){const detour=plan(s.goal,d);if(detour)path=detour;}
+          else if(!makeRoom(d,b))detourRound(s.goal,d);
         }
       }
       return false;
@@ -372,7 +386,7 @@ export function createWater(ctx){
   }
 
   function enter(){
-    age=blocked=0;path=null;
+    age=blocked=0;path=shut=null;
     const s=steps[index];
     ticket?.progress(s.label);
     if(s.id==='drink'&&!callDog())finish('done');
