@@ -6,7 +6,7 @@ import { approach } from './life_transition.js';
 
 export const HOUSE = {
   vacuum: { label: '吸地板 Vacuuming', lasts: 46, head: 0.14, hours: [7, 21] },
-  wipe: { label: '擦桌子 Wiping the table', lasts: 25, head: 0.3, once: true },
+  wipe: { label: '擦桌子 Wiping the table', lasts: 20.8, head: 0.3, once: true },
   tidy: { label: '整理客廳 Tidying up', lasts: 18, head: 0.16 },
   // `dry`: not in the rain. `once`: the day's plan does it once and goes on.
   laundry: { label: '晾衣服 Hanging the wash', lasts: 23, head: 0.12, hours: [6, 18], dry: true, once: true },
@@ -205,7 +205,7 @@ export function houseStation(id, items, nav, start) {
       const end = path.at(-1) || from;
       if (distance(end, goal) > 7) return null;
       stops.push({ path, end: { x: end.x, y: end.y }, yaw: angle, kind: 'wipe',
-        spot: target, support: point(Math.max(-54, x - 20), table.d/2 - 2), height: table.h, for: x === 10 ? 14 : 11 });
+        spot: target, support: point(Math.max(-54, x - 20), table.d/2 - 2), height: table.h, for: x === 10 ? 11.4 : 9.4 });
       from = end;
     }
     return scene(id, items, nav, start, stops);
