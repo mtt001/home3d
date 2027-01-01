@@ -89,7 +89,7 @@ for(const [name,triangles] of Object.entries(surfaces)){
     }
   }
 }
-const closest=V(), delta=V();
+const closest=V(), delta=V(), rayHit=V(), frontRay=new T.Ray(V(),V(0,0,-1));
 function distance(p,name){
   const map=grid[name],x=Math.floor(p.x/cell),y=Math.floor(p.y/cell);
   let best=Infinity,sign=1;
@@ -99,6 +99,14 @@ function distance(p,name){
       const d=delta.copy(p).sub(closest),len=d.lengthSq();
       if(len<best){best=len;sign=d.dot(normal)<0?-1:1;}
     }
+  // A nearest point on the edge of the oval can lie behind its tangent
+  // plane even when the query is beside the head. Require projected
+  // surface coverage before calling it penetration.
+  if(sign<0&&Number.isFinite(best)){
+    frontRay.origin.set(p.x,p.y,100);
+    const covered=(map.get(x+','+y)||[]).some(({tri})=>frontRay.intersectTriangle(tri.a,tri.b,tri.c,false,rayHit)!==null);
+    if(!covered)sign=1;
+  }
   return Math.sqrt(best)*sign;
 }
 const attrs=hand.geometry.attributes,sk=hand.skeleton;
@@ -285,10 +293,34 @@ function sample(t,mode='main',stow=null){
       for(let j=0;j<vertices[side].length;j+=16){
         const {i,palm}=vertices[side][j];if(!palm)continue;
         const p=hand.getVertexPosition(i,V()).applyMatrix4(hand.matrixWorld);
-        for(const c of points)nearest=Math.min(nearest,p.distanceTo(c));
+        for(const c of points){
+          const d=p.distanceToSquared(c);
+          if(d<nearest*nearest)nearest=Math.sqrt(d);
+        }
       }
       range('towelGrip'+side+'Cm',nearest);
       range('towelGrip'+side+'_s'+Math.floor(t),nearest);
+      if(beat.towel>.98&&beat.pat>.98){
+        // Find the cloth directly beneath the centre of the drawn palm,
+        // using the skinned palm surface and the deformed cloth triangles.
+        const center=V();let n=0;
+        for(const {i,palm} of vertices[side])if(palm){
+          center.add(hand.getVertexPosition(i,V()).applyMatrix4(hand.matrixWorld));n++;
+        }
+        center.multiplyScalar(1/n);
+        const ix=cloth.geometry.index,tri=new T.Triangle(),near=V(),under=V();
+        let best=Infinity;
+        for(let j=0;j<ix.count;j+=3){
+          tri.a.copy(points[ix.getX(j)]);tri.b.copy(points[ix.getX(j+1)]);tri.c.copy(points[ix.getX(j+2)]);
+          tri.closestPointToPoint(center,near);
+          const d=near.distanceToSquared(center);
+          if(d<best){best=d;under.copy(near);}
+        }
+        const h=under.applyMatrix4(head.matrixWorld.clone().invert()).multiplyScalar(scale);
+        const d=distance(h,'face');
+        range('underPalm'+side+'Cm',d);
+        max('underPalm'+side+'InsideCm',-d);
+      }
     }
   }
   if(beat.towel>.98){
@@ -304,6 +336,12 @@ function sample(t,mode='main',stow=null){
         const d=distance(p,'face');
         if(d>=-.5)gap=Math.min(gap,d);
         if(d<0&&Number.isFinite(d))inside=Math.max(inside,-d);
+        if(Math.round(t*60)%6===0){
+          for(const part of ['nose','eye']){
+            const depth=distance(p,part);
+            if(depth<0)max('towel'+part+'InsideCm',-depth);
+          }
+        }
       }
       range('towelGapCm',gap);max('towelInsideCm',inside);
       if(Math.round(t*60)%6===0){
@@ -409,10 +447,15 @@ export function verifyFacewash(r,{quick=false}={}){
   assert.equal(m.washEyeInsideCm??0,0);
   assert.ok(g.towelGapCm[0]>=-.5&&g.towelGapCm[1]<=1.5,JSON.stringify(g.towelGapCm));
   assert.ok((m.towelInsideCm??0)<=.3);
+  for(const part of ['nose','eye'])assert.ok((m['towel'+part+'InsideCm']??0)<=.3,part);
   if(!quick){
     assert.equal(c.stopCases,29);
     assert.equal(c.missingGrip??0,0);
     for(const k of ['towelGrip0Cm','towelGrip1Cm'])assert.ok(g[k][1]<=2,k);
+    for(const side of [0,1]){
+      const r=g['underPalm'+side+'Cm'];
+      assert.ok(r&&r[0]>=-.3&&r[1]<=1.5,'under palm '+side+': '+JSON.stringify(r));
+    }
     for(const k of ['clothforeheadCm','clotheyesCm','clothnoseCm','clothmouthCm'])assert.ok(g[k]?.[0]<=1.5,k);
     for(const side of [0,1])assert.ok(m['dryVerticalTravel'+side+'Cm']>=4);
     assert.ok(m.tapFlexDeg<45);

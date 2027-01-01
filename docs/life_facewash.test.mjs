@@ -32,7 +32,9 @@ test('two lifts, towel return and interruption close the tap',()=>{
   assert.equal(facewashBeat(5.5).lift,1);
   assert.equal(facewashBeat(10.5).lift,1);
   assert.equal(facewashBeat(8.1).lift,0);
+  assert.equal(facewashBeat(17).towel,1);
   assert.equal(facewashBeat(18).towel,1);
+  assert.equal(facewashBeat(22).towel,0);
   assert.equal(facewashBeat(22.5).towel,0);
   for(let t=0;t<=24;t+=1/60){
     for(const n of Object.values(facewashBeat(t)))assert.ok(n>=0&&n<=1);
@@ -65,7 +67,7 @@ test('asking and stopping retain cleanup before release',()=>{
       for(let f=0;f<Math.ceil(t*60);f++)life.tick(1/60,true,false);
       assert.equal(life.pose.id,'facewash');
       life.cancel();
-      if(t<21.7)assert.equal(life.pose.stow,0);
+      if(t<24)assert.equal(life.pose.stow,0);
       for(let f=0;f<360;f++)life.tick(1/60,true,false);
       assert.equal(life.scene,null);assert.equal(life.pose,null);
     }
@@ -94,7 +96,10 @@ test('sculpted palms and towel meet the fitted face',{skip:!three},async()=>{
   const {probe,verifyFacewash}=await import('../tools/life_facewash_probe.mjs');
   const result=await probe({quick:true});
   verifyFacewash(result,{quick:true});
-  for(const side of [0,1])assert.ok(result.ranges['towelGrip'+side+'Cm'][0]<=2);
+  for(const side of [0,1]){
+    assert.ok(result.ranges['towelGrip'+side+'Cm'][0]<=2);
+    assert.ok(result.ranges['underPalm'+side+'Cm'][1]<=1.5);
+  }
 });
 
 test('the basin camera stays on the same side throughout the action',()=>{

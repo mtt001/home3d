@@ -9,10 +9,10 @@ export function facewashBeat(t,stow=null){
   const tap=pulse(t,.65,14.1,.8)*(1-smooth((out-.20)*4));
   const cup=pulse(t,1.5,13.6,1.05);
   const lift=Math.max(pulse(t,3.55,7.85,1.25),pulse(t,8.55,12.85,1.25));
-  const towel=pulse(t,16.4,22.4,1.05);
+  const towel=pulse(t,15.7,22,1.3)*(1-smooth(out/.68));
   const pat=pulse(t,17,20.6,.8);
   const bend=pulse(t,1.65,14.5,1.55)*(1-smooth(out));
-  const shut=Math.max(lift,pulse(t,15.3,20.6,.55))*(1-smooth(out*2));
+  const shut=Math.max(lift,smooth(towel/.3));
   return {tap,cup,lift,towel,pat,bend,shut,out};
 }
 
@@ -22,7 +22,7 @@ export function createFacewash(T,root,head,base){
   const rot=(axis,a)=>Q().setFromAxisAngle(axis,a);
   const basis=(x,y,z)=>Q().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
   const waterQ=basis(V(1,0,0),V(0,0,1),V(0,-1,0));
-  const clothQ=rot(Y,-Math.PI/2);
+  const clothQ=Q();
   const mat=(color,opts={})=>new T.MeshStandardMaterial({color,...opts});
   const add=(parent,geo,material,name)=>{const m=new T.Mesh(geo,material);m.name=name;parent.add(m);return m;};
   const group=(parent,name)=>{const g=new T.Group();g.name=name;parent.add(g);return g;};
@@ -38,12 +38,12 @@ export function createFacewash(T,root,head,base){
   handle.position.set(-5.3,.45,-7.13);
   // A small rail on the basin's right edge supports the folded towel.
   const bar=add(base,new T.TorusGeometry(8,.65,10,32),metal,'facewash-rail');
-  bar.rotation.y=Math.PI/2;bar.position.set(-12,106,-14);
-  for(const z of [-14]){
+  bar.rotation.y=Math.PI/2;bar.position.set(0,120,-20);
+  for(const z of [-20]){
     const bracket=add(base,new T.BoxGeometry(8,1.2,1.2),metal,'rail-bracket');
-    bracket.position.set(-8,85,z);
-    const post=add(base,new T.CylinderGeometry(.55,.55,16,8),metal,'rail-post');
-    post.position.set(-12,93,z);
+    bracket.position.set(4,85,z);
+    const post=add(base,new T.CylinderGeometry(.55,.55,27,8),metal,'rail-post');
+    post.position.set(0,98.5,z);
   }
   const cloth=group(base,'facewash-towel');
   const fabric=mat(0x86aeb2,{side:T.DoubleSide,roughness:1});
@@ -62,24 +62,45 @@ export function createFacewash(T,root,head,base){
   back.computeVertexNormals();
   add(cloth,back,fabric,'facewash-fold');
   const hems=[];
-  let draped=-1;
-  function drape(amount){
-    if(amount===draped)return;
-    draped=amount;
+  // Front of the fitted oval in head-space centimetres. The nose is a
+  // separate, narrower ridge. Extend the cloth softly beyond the jaw.
+  const rows=[
+    [ -4,8.56,7.76,5.72,2.9,0 ],
+    [ -2,8.77,8.39,7.25,5.14,1.0 ],
+    [  0,9.27,8.91,7.84,6.11,2.0 ],
+    [  2,9.82,9.61,9.07,7.46,1.95 ],
+    [  4,10.07,9.93,9.82,8.39,4.11 ],
+    [  6,10.06,9.71,8.89,7.53,3.22 ],
+    [  8,10.06,9.72,8.75,6.87,3.0 ]
+  ];
+  function profile(x,y){
+    const xx=Math.min(8,Math.abs(x))/2, ix=Math.min(3,Math.floor(xx)), u=xx-ix;
+    const yy=Math.max(-4,Math.min(8,y)), j=Math.min(rows.length-2,Math.floor((yy+4)/2));
+    const v=(yy-rows[j][0])/2;
+    const at=r=>mix(rows[r][ix+1],rows[r][ix+2],u);
+    const edge=Math.max(0,Math.abs(x)-8);
+    const jaw=Math.max(0,-4-y), brow=Math.max(0,y-8);
+    return mix(at(j),at(j+1),v)-.6*edge-.65*jaw-.3*brow
+      +1.85*Math.exp(-((x/1.65)**2)-(((y-3.2)/2.6)**2));
+  }
+  let draped=-1,previousY=Infinity,previousZ=Infinity;
+  function drape(amount,centerY=0,centerZ=0){
+    if(amount===draped&&centerY===previousY&&centerZ===previousZ)return;
+    draped=amount;previousY=centerY;previousZ=centerZ;
+    const deform=(x,y)=>mix(.35*Math.cos(x*.9)+.12*Math.sin(y*1.4),
+      profile(x,y+centerY)+.48-centerZ+.09*Math.cos(x*1.8),amount);
     for(let i=0;i<pos.count;i++){
-      const [x,y]=restShape[i];
-      const curve=-.012*x*x-.003*y*y;
-      const ripple=.35*Math.cos(x*.9)+.12*Math.sin(y*1.4);
-      pos.setZ(i,ripple+amount*curve);
-      layers.setZ(i,ripple+amount*curve+.7);
+      const [x,y]=restShape[i], z=deform(x,y);
+      pos.setZ(i,z);layers.setZ(i,z+.7);
     }
     for(const geo of hems){
       const a=geo.attributes.position;
-      for(let i=0;i<a.count;i++)a.setZ(i,geo.userData.z[i]+amount*(-.012*a.getX(i)**2-.003*a.getY(i)**2));
+      for(let i=0;i<a.count;i++)a.setZ(i,deform(a.getX(i),a.getY(i)));
       a.needsUpdate=true;
     }
     pos.needsUpdate=layers.needsUpdate=true;
     sheet.computeVertexNormals();back.computeVertexNormals();
+    sheet.computeBoundingSphere();back.computeBoundingSphere();
   }
   const seam=mat(0xb4ceca,{roughness:1});
   for(const y of [-14,-13.4]){
@@ -91,7 +112,7 @@ export function createFacewash(T,root,head,base){
   const goals=[V(),V()], hands=[Q(),Q()];
   const palmOffset=V(0,5,-2.2);
   const rest=[V(),V()], face=[V(),V()], waterAt=[V(),V()];
-  const anchor=V(-12,83,-14), anchorQ=clothQ.clone();
+  const anchor=V(0,97,-20), anchorQ=clothQ.clone();
   const worldP=(p)=>base.localToWorld(p.clone());
   const baseQ=Q(),headQ=Q(),rootQ=Q(),tmp=V();
   function wrist(out,center,orientation){
@@ -137,16 +158,13 @@ export function createFacewash(T,root,head,base){
     const sweep= Math.max(-1,Math.min(1,(t-18.1)/1.55));
     const patY=-.02-.115*sweep+.022*Math.cos(patPhase);
     const cheek=head.localToWorld(V(0,patY,.291+.008*(1-Math.cos(patPhase))));
-    drape(b.towel);
+    const headScale=head.getWorldScale(V()).x;
+    drape(b.towel,patY*headScale,.291*headScale);
     const clothPos=parked.clone().lerp(cheek,b.towel);
     const clothRot=parkedQ.clone().slerp(dryQ,b.towel);
     // Follow the same arc on pickup and return, clear of the basin lip.
     clothPos.addScaledVector(V(0,1,0),12*Math.sin(Math.PI*b.towel));
-    clothPos.addScaledVector(V(0,0,-1).applyQuaternion(baseQ),8*Math.sin(Math.PI*b.towel));
-    if(b.out>0&&t>=15.0){
-      const back=smooth(b.out*1.85);
-      clothPos.lerp(parked,back);clothRot.slerp(parkedQ,back);
-    }
+    clothPos.addScaledVector(V(0,0,1).applyQuaternion(baseQ),8*Math.sin(Math.PI*b.towel));
     cloth.position.copy(base.worldToLocal(clothPos.clone()));
     cloth.quaternion.copy(baseQ).invert().multiply(clothRot);
     lever.rotation.z=-.22*b.tap;
@@ -211,36 +229,32 @@ export function createFacewash(T,root,head,base){
       }
       {
         const normal=Z.clone().applyQuaternion(clothRot);
-        const grip=clothPos.clone().addScaledVector(normal,1.8)
-          .add(V(s*12,0,-1.7*b.towel).applyQuaternion(clothRot));
-        const g=wrist(V(),grip,clothRot);
-        const k=(i?smooth((t-14.65)/1.75):smooth((t-13.7)/2.7))*smooth((23.7-t)/1.3);
-        goal.lerp(g,k);hands[i].slerp(clothRot,k);
+        const gx=s*mix(7.5,5.25,b.towel);
+        const gz=mix(0,profile(gx,patY*headScale)+.48-.291*headScale,b.towel);
+        const grip=clothPos.clone().addScaledVector(normal,gz+1.8)
+          .add(V(gx,0,0).applyQuaternion(clothRot));
+        const grasp=clothRot.clone().multiply(rot(X,.55*b.towel)).multiply(rot(Y,-s*.25*b.towel));
+        const g=wrist(V(),grip,grasp);
+        const k=(i?smooth((t-14.2)/1.5):smooth((t-13.9)/1.8))*smooth((23.3-t)/1.3);
+        // Turn the fingers out around the folded edge as the palms close.
+        goal.lerp(g,k);goal.y+=10*Math.sin(Math.PI*k);hands[i].slerp(grasp,k);
       }
       if(b.out>0){
         const before=goal.clone(),beforeQ=hands[i].clone();
-        const release=smooth((b.out-.42)/.58);
+        const release=smooth((b.out-.68)/.32);
+        const close=i&&facewashBeat(t).tap>0?smooth(b.out/.43)*(1-release):0;
         const g=i?wrist(V(),tapAt,tapQ):wrist(V(),rest[i],restQ);
-        if(b.towel>0){
-          // Keep the cloth in his grasp until it reaches the rail.
-          const grip=clothPos.clone().addScaledVector(Z.clone().applyQuaternion(clothRot),1.8).add(V(s*12,0,-1.7*b.towel).applyQuaternion(clothRot));
-          goal.copy(wrist(V(),grip,clothRot));hands[i].copy(clothRot);
-          const letGo=smooth((b.out-.55)/.45);
-          goal.lerp(wrist(V(),rest[i],restQ),letGo);hands[i].slerp(restQ,letGo);
-        }else{
-          const close=i&&facewashBeat(t).tap>0?smooth(b.out/.43)*(1-release):0;
-          goal.lerp(g,close);
-          if(i)hands[i].slerp(tapQ,close);
-          goal.lerp(wrist(V(),rest[i],restQ),release);
-          hands[i].slerp(restQ,release);
-        }
+        goal.lerp(g,close);
+        if(i)hands[i].slerp(tapQ,close);
+        // Release only after the cloth has returned to the rail.
+        goal.lerp(wrist(V(),rest[i],restQ),release);hands[i].slerp(restQ,release);
         const engage=smooth(b.out/.27);
         goal.lerp(before,1-engage);hands[i].slerp(beforeQ,1-engage);
       }
       // Fade in the IK with the scene, keeping the props in the room.
       goals[i].lerp(root.localToWorld(V(i?26:-26,85-root.position.y,-7)),1-weight);
     }
-    return {goals,hands,beat:b,grip:[.12*b.cup*(1-b.lift)+.035*b.lift+.55*b.towel,.12*b.cup*(1-b.lift)+.035*b.lift+.55*b.towel]};
+    return {goals,hands,beat:b,grip:[.12*b.cup*(1-b.lift)+.035*b.lift+.30*b.towel,.12*b.cup*(1-b.lift)+.035*b.lift+.30*b.towel]};
   }
   return {prepare,idle};
 }
@@ -288,7 +302,10 @@ export function facewashRig(T,root,arms,model){
       }
       (last[i]??=f.goals[i].clone()).copy(f.goals[i]);
       const working=pulse(pose.t,12.55,14.8,.52);
+      const towel=facewashBeat(pose.t,pose.stow).towel;
       const pole=new T.Vector3(i?.82:-.82,-1,-.25+(i?1.05*working:0)).applyQuaternion(root.quaternion);
+      const towelPole=new T.Vector3(i?-.8:.8,-1,-.5).applyQuaternion(head.getWorldQuaternion(new T.Quaternion()));
+      pole.lerp(towelPole,towel);
       const target=f.goals[i].clone(),offset=new T.Vector3(0,5,-2.2);
       const center=target.clone().add(offset.clone().applyQuaternion(f.hands[i]));
       for(let pass=0;pass<(pose.weight>=.999?3:1);pass++){
