@@ -12,7 +12,7 @@ import {createPartitions} from './camera_occlusion.js';
 import {counterShot,createOperator,prepareFilm} from './life_camera.js';
 
 test('face washing is a command, finished sentences are not, and hand washing stays honest',()=>{
-  for(const text of ['洗臉','洗一下臉','洗洗臉','去洗臉','把臉洗一下'])
+  for(const text of ['洗臉','洗把臉','該洗臉了','開始洗臉','洗一下臉','洗洗臉','去洗臉','把臉洗一下'])
     assert.equal(parse(text).steps?.[0]?.kind,'facewash',text);
   for(const text of ['臉洗好了','洗臉好了','我洗臉了','洗臉了','洗完臉了'])
     assert.notEqual(parse(text).steps?.[0]?.kind,'facewash',text);
@@ -21,6 +21,8 @@ test('face washing is a command, finished sentences are not, and hand washing st
 test('voice commands, reports and pause use the same actions as typing',()=>{
   const said=text=>match([text],understand).result?.steps?.map(step=>step.kind);
   assert.deepEqual(said('洗臉'),['facewash']);
+  for(const t of ['洗把臉','該洗臉了','開始洗臉'])assert.deepEqual(said(t),['facewash']);
+  for(const t of ['先洗臉再刷牙','洗臉，刷牙'])assert.deepEqual(said(t),['facewash','brush']);
   assert.deepEqual(said('桌子擦好了，然後洗臉'),['facewash']);
   assert.deepEqual(said('擦桌子然後洗臉'),['wipe','facewash']);
   assert.deepEqual(said('刷牙然後洗臉'),['brush','facewash']);
@@ -146,6 +148,13 @@ test('both scheduled and requested dawn washes stay in the dim morning until six
     const rows=washTimeline('05:30:00','06:00:00',command);
     assert.deepEqual(rows.map(([id])=>id),['wake','brush','facewash','coffee','desk']);
     assert.ok(rows.every(([,dawn])=>dawn));
+  }
+});
+
+test('only a wash requested from 20:00 counts for the evening',()=>{
+  for(const command of ['19:59:55','20:00:00']){
+    const rows=washTimeline('19:59:50','21:44:00',command);
+    assert.equal(rows.filter(([id])=>id==='facewash').length,command==='20:00:00'?1:2,command);
   }
 });
 

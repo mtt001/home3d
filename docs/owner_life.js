@@ -173,7 +173,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   const had=menu=>{if(menu?.key===mealOf(time()).key)fed=menu.key;};
   // By the day the row began on, not the calendar day: one done before midnight is still done at 00:00.
   const choreKey=row=>Math.floor((time()+(8-row[0])*3600000)/86400000)+row[1]+(row.asked?'@'+row[0]:'');
-  const facewashKey=()=>{const ms=time();return Math.floor((ms+8*3600000)/86400000)+'facewash'+(taipeiHour(ms)<12?'am':'pm');};
+  const facewashKey=(ms=time())=>Math.floor((ms+8*3600000)/86400000)+'facewash'+(taipeiHour(ms)<12?'am':'pm');
   const mealKey=row=>Math.floor((time()+(8-row[0])*3600000)/86400000)+'meal@'+row[0];
   const atMeal=()=>current?.id==='bowls'||current?.id==='feed'&&current.fromKitchen;
   const eaten=()=>current?.fromKitchen&&last?.fromKitchen&&!!last.dining?.eaten.every(v=>v>=.99);
@@ -325,6 +325,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     const [,id,label,options]=pick();
     goal=label;
     current=begin(id,options);
+    if(current&&id==='facewash')current.washStart=time();
     if(current&&options)Object.assign(current,options);
     if(current?.id==='eat')current.menu??=mealOf(time());
     if(current?.dawn&&taipeiHour(time())>=6)delete current.dawn;   // asked for by day: the lamps stay up
@@ -483,7 +484,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
           morning.complete(current.id,elapsed,select(time()),time());
         if(current.id==='facewash'&&elapsed>long){
           if(current.dawn&&select(time())[1]==='brush')did.add(facewashKey()+'brush');
-          did.add(facewashKey());
+          const hour=taipeiHour(current.washStart);
+          if(hour<12||hour>=20)did.add(facewashKey(current.washStart));
         }
         const row=asked?null:pick();
         if(choreograph&&current.id==='bowls'&&elapsed>=MEAL_SECONDS&&serve())return;
