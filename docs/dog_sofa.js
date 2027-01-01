@@ -6,6 +6,16 @@ export const sofaPoint=(f,x,z)=>{
   const a=f.angle||0,c=Math.cos(a),s=Math.sin(a);
   return {x:f.x+x*c-z*s,y:f.y+x*s+z*c};
 };
+// Local rectangles follow the tops of the cushions and blankets in the room mesh.
+export function seatSupport(f){
+  const {w,d}=f,base=f.elev||0
+  const rect=(x,z,w,d,y)=>({x,z,w,d,y:base+y});
+  const rects=f.category==='daybed'?
+    [rect(0,0,w,d,22),rect(0,0,w-4,d-4,36),rect(w/2-6,0,12,d,40),
+      ...blankets.map(([,x,z,bw,bd])=>rect(x,z,Math.min(bw,w-16),Math.min(bd,d/3),38+blanketThickness(z)/2)),
+      rect(30,28,10,28,47)].sort((a,b)=>b.y-a.y):[rect(0,4,w-10,d-14,48.65)];
+  return {x:f.x,y:f.y,w,d,angle:f.angle||0,rects};
+}
 // Local cushion centres match the geometry builders. The ladder chair faces -Z.
 export function sofaSeats(f,version){
   const kind=f.category;
@@ -18,7 +28,7 @@ export function sofaSeats(f,version){
     const [top,z]=kind==='armchair'?[f.id==='客廳-1'?48.65:46,6]:
       kind==='woodchair'?[50.5,-f.d*.05]:kind==='foldchair'?[53.5,5]:
       [Math.min(46,f.h*.5)+(floral?6.5:3),floral?0:2];
-    return [{key:f.id+':0',chair:true,itemId:f.id,seat:sofaPoint(f,0,z),
+    return [{key:f.id+':0',chair:true,itemId:f.id,top:kind==='armchair'?seatSupport(f):undefined,seat:sofaPoint(f,0,z),
       approach:sofaPoint(f,0,sign*(f.d/2+42)),run:Math.abs(sign*(f.d/2+42)-z),height:top+(f.elev||0)}];
   }
   const bed=f.category==='daybed';
@@ -35,7 +45,7 @@ export function sofaSeats(f,version){
       .map(([, ,bz])=>38+blanketThickness(bz)/2)):f.h*.5;
     const approach=bed?sofaPoint(f,-f.w/2-42,along*.12):sofaPoint(f,x,f.d/2+42);
     return {itemId:f.id,key:f.id+':'+i,seat:sofaPoint(f,x,z),height:top+(f.elev||0),
-      support:{x:f.x,y:f.y,w:f.w,d:f.d,angle:f.angle||0},
+      top:bed?seatSupport(f):undefined,support:{x:f.x,y:f.y,w:f.w,d:f.d,angle:f.angle||0},
       bedAngle:bed?f.angle||0:null,approach,run:bed?f.w/2+42+x:f.d*.375+42};
   });
 }
@@ -46,7 +56,7 @@ const smooth=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t);};
 // the way it will lie, so nothing turns on the spot next to him.
 export function beginBedVisit(place,from,extra){
   const landing=angle(from,place.seat);
-  return {...extra,bed:true,run:place.run,lip:place.lip,seat:place.seat,height:place.height,loaf:place.loaf,from:{x:from.x,y:from.y},landing,
+  return {...extra,top:place.top,bed:true,run:place.run,lip:place.lip,seat:place.seat,height:place.height,loaf:place.loaf,from:{x:from.x,y:from.y},landing,
     spin:wrap(place.facing-landing),phase:'crouch',age:0,duration:Infinity,heading:landing,watch:false};
 }
 export function beginVisit(slot,from,random,tv,screen){
@@ -339,7 +349,7 @@ export function visitPose(v,dt,wake,tv,busy=false){
   }
   const pivot=v.phase==='turn'?v.heading:null;
   const surface={x:v.from.x,y:v.from.y,dx:(v.seat.x-v.from.x)/(D||1),
-    dy:(v.seat.y-v.from.y)/(D||1),edge:edgeAt(v,D),height:v.height,support:v.support};
+    dy:(v.seat.y-v.from.y)/(D||1),edge:edgeAt(v,D),height:v.height,support:downhill?v.top||v.support:v.support};
   let feet=null;
   if(v.phase==='jump'){
     feet={from:{...v.from,height:0,heading:v.landing},
@@ -355,8 +365,8 @@ export function visitPose(v,dt,wake,tv,busy=false){
     const u=feet.progress;
     // Off a sofa or a chair the paws come down when the floor is there: the fore pair first.
     const low=downhill&&!v.bed;
-    feet.fore=paws?paws.fore:clamp01(u/(low?.88:.75));
-    feet.hind=paws?paws.hind:clamp01((u-(low?.14:.12))/(low?.84:.85));
+    feet.fore=paws?paws.fore:clamp01(u/(low?.82:.75));
+    feet.hind=paws?paws.hind:clamp01((u-(low?.17:.12))/(low?.81:.85));
     const free=t=>smooth(t/.10)*(1-smooth((t-.90)/.10));
     jump.fore.free=free(feet.fore);jump.hind.free=free(feet.hind);
   }

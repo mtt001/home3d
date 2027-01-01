@@ -2134,7 +2134,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     // The final gait solve can move a sole below the plane after the swing
     // and stance corrections. Lift the attached limb without changing its length.
-    if(moving&&!flying&&!crouch&&!pose.pawFloor&&!pose.surface&&!coordinatedPose&&!coordinatedRecall&&!pose.calledDrop&&
+    if((moving||coordinatedRelease>0)&&!flying&&!crouch&&!pose.pawFloor&&!pose.surface&&!pose.calledDrop&&
        Math.abs(root.rotation.x)<.02&&Math.abs(root.rotation.z)<.02){
       body.updateWorldMatrix(true,false);
       rollInverse.copy(body.matrixWorld).invert();
@@ -2225,8 +2225,9 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     gaitSeen=true;wasMoving=moving;gaitRoot.copy(root.position);
     // On a chair descent the forefeet take the weight before the hind feet.
     // Keep the rear pads clear until the chest has had time to give.
-    if(pose.surface&&(pose.feet?.down||pose.calledDrop)&&!pose.surface.support&&!armDone)armLanding=true;
-    else if(pose.sofa&&pose.sofa!=='downhill'||pose.calledDrop&&pose.surface?.support) {armLanding=false;armAge=-1;armDone=false;}
+    if(pose.surface&&(pose.feet?.down||pose.calledDrop)&&
+       (!pose.surface.support||pose.surface.support.rects)&&!armDone)armLanding=true;
+    else if(pose.sofa&&pose.sofa!=='downhill'||pose.calledDrop&&pose.surface?.support&&!pose.surface.support.rects) {armLanding=false;armAge=-1;armDone=false;}
     if(armLanding){
       const floor=root.matrixWorld.elements[13]-(pose.elevation||0);
       if(armAge<0&&Math.min(minLegY(legs[0].hip),minLegY(legs[1].hip))<floor+.8)armAge=0;
@@ -2266,10 +2267,10 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const landMatrix=new THREE.Matrix4(),landTurn=new THREE.Quaternion();
   let landAge=LAND_TIME,landArmed=false;
   function absorbLanding(pose,dt){
-    if(pose.calledDrop||pose.feet&&!pose.feet.down||pose.sofa&&!pose.feet)landArmed=false;
-    else if(pose.feet&&pose.feet.progress<.6)landArmed=true;
+    if(pose.feet&&!pose.feet.down||pose.sofa&&!pose.feet&&!pose.calledDrop)landArmed=false;
+    else if(pose.calledDrop&&pose.surface?.support?.rects||pose.feet&&pose.feet.progress<.6)landArmed=true;
     if(landArmed){
-      root.updateWorldMatrix(true,true);
+      root.updateWorldMatrix(true,false);
       const floor=root.matrixWorld.elements[13]-(pose.elevation||0);
       if(Math.min(minLegY(legs[0].hip),minLegY(legs[1].hip))<floor+1.2){landArmed=false;landAge=0;}
     }
@@ -2285,219 +2286,177 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     root.updateWorldMatrix(true,true);
   }
   // Advance the skeleton along a shared arc.
-  const contactCache=new WeakMap();
   function advanceCoordinatedPose(pose,dt){
-    const parts=wakeParts,hips=legs.map(l=>l.hip);
-    root.updateWorldMatrix(true,true);
-    const longest=pose.sofa==='jump'||pose.sofa==='downhill'?LEAP:1.25;
-    // Express the old contact correction as rotation and bounded leg length
+    const V=THREE.Vector3,M=THREE.Matrix4,Q=THREE.Quaternion,{surface,calledDrop,sofa,feet,elevation,jump,rigOrigin,steps,motionClock:mc}=pose,recall=coordinatedRecall;
+    const parts=wakeParts,hips=legs.map(l=>l.hip),ids=hips.map(h=>parts.indexOf(h)-1),pxs=hips.map((_,i)=>restPaw[i].x-baseHip[i].x);
+    const cap=sofa==='downhill'&&surface?.support?.rects; const longest=cap?1.05:sofa==='jump'||sofa==='downhill'?LEAP:1.25;
+    // Express the old contact correction as rotation and cap leg length
     // around the shoulder attachment.
     hips.forEach((hip,i)=>{
       const offset=hip.position.clone().sub(baseHip[i]);
       if(offset.lengthSq()<1e-8)return;
-      const px=restPaw[i].x-baseHip[i].x,py=h*.401;
-      const goal=new THREE.Vector3(px,-py*hip.scale.y,0).applyQuaternion(hip.quaternion).add(offset);
+      const px=pxs[i],py=h*.401; const goal=new V(px,-py*hip.scale.y,0).applyQuaternion(hip.quaternion).add(offset);
       hip.position.copy(baseHip[i]);
       hip.scale.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,longest);
-      hip.quaternion.setFromUnitVectors(new THREE.Vector3(px,-py*hip.scale.y,0).normalize(),goal.normalize());
+      hip.quaternion.setFromUnitVectors(new V(px,-py*hip.scale.y,0).normalize(),goal.normalize());
     });
     root.updateWorldMatrix(true,true);
-    if(pose.surface&&(pose.jump||pose.steps||pose.calledDrop)){
-      const s=localMark(pose.surface,pose.rigOrigin),base=root.matrixWorld.elements[13]-(pose.elevation||0);
-      const support=pose.surface.support;
-      const supportX=support? support.x-(pose.rigOrigin?.x||0):0;
-      const supportY=support? support.y-(pose.rigOrigin?.y||0):0;
-      const ca=Math.cos(support?.angle||0),sa=Math.sin(support?.angle||0);
-      let lift=0;
-      hips.forEach(hip=>hip.traverse(m=>{
-        if(!m.isMesh||!m.layers.mask)return;
-        const a=m.geometry.attributes.position,e=m.matrixWorld.elements;
-        for(let n=0;n<a.count;n++){
-          const x=a.getX(n),y=a.getY(n),z=a.getZ(n);
-          const wx=x*e[0]+y*e[4]+z*e[8]+e[12],wy=x*e[1]+y*e[5]+z*e[9]+e[13],
-            wz=x*e[2]+y*e[6]+z*e[10]+e[14];
-          const along=(wx-s.x)*s.dx+(wz-s.y)*s.dy;
-          const sx=(wx-supportX)*ca+(wz-supportY)*sa,sz=-(wx-supportX)*sa+(wz-supportY)*ca;
-          const inside=support?Math.min(support.w/2-Math.abs(sx),support.d/2-Math.abs(sz)):0;
-          const floor=base+s.height*(support?smoothstep(-3,0,inside):smoothstep(s.edge-3,s.edge,along));
-          lift=Math.max(lift,floor-wy);
-        }
-      }));
-      if(lift>0){
-        const inv=root.matrixWorld.clone().invert(),a=new THREE.Vector3(0,lift+.2,0).applyMatrix4(inv),
-          b=new THREE.Vector3().applyMatrix4(inv);
-        body.position.add(a.sub(b));
-        root.updateWorldMatrix(true,true);
-      }
-    }
-    if(pose.sofa==='downhill'&&!coordinatedRecall&&!pose.calledDrop&&pose.jump&&pose.elevation<3){
-      const dip=(pose.softDrop?2:7)*(1-smoothstep(0,3,pose.elevation||0))*smoothstep(0,2,-pose.jump.rise);
+    if(sofa==='downhill'&&!recall&&!calledDrop&&jump&&elevation<3){
+      const dip=(pose.softDrop?2:7)*(1-smoothstep(0,3,elevation||0))*smoothstep(0,2,-jump.rise);
       body.position.y-=dip;
-      root.updateWorldMatrix(true,true);
-      const floor=root.matrixWorld.elements[13]-(pose.elevation||0)+.2;
+      root.updateWorldMatrix(true,false);
+      const floor=root.matrixWorld.elements[13]-(elevation||0)+.2;
       for(const hip of hips){
         for(let n=0;n<12&&minLegY(hip)<floor;n++){
           hip.scale.y=Math.max(.6,hip.scale.y-.025);
-          hip.updateWorldMatrix(false,true);
         }
       }
     }
-    const bp=body.getWorldPosition(new THREE.Vector3()),bq=body.getWorldQuaternion(new THREE.Quaternion()),
-      bs=body.getWorldScale(new THREE.Vector3());
+    const bp=body.getWorldPosition(new V()),bq=body.getWorldQuaternion(new Q()),bs=body.getWorldScale(new V());
     const locals=parts.slice(1).map(o=>({p:o.position.clone(),q:o.quaternion.clone(),s:o.scale.clone()}));
-    const target={p:bp,q:bq,s:bs,locals};
-    const pointsAt=(p,q,s,ls)=>{
-      const mat=new THREE.Matrix4().compose(p,q,s);
-      const pts=[new THREE.Vector3(0,pivotY,0),new THREE.Vector3(-.3*h,pivotY,0),
-        new THREE.Vector3(.3*h,pivotY,0)].map(v=>v.applyMatrix4(mat));
+    const target={p:bp,q:bq,s:bs,locals}; const pointsAt=(p,q,s,ls)=>{
+      const mat=new M().compose(p,q,s); const pts=[new V(0,pivotY,0),new V(-.3*h,pivotY,0),new V(.3*h,pivotY,0)].map(v=>v.applyMatrix4(mat));
       hips.forEach((hip,i)=>{
-        const l=ls[parts.indexOf(hip)-1],m=new THREE.Matrix4().compose(l.p,l.q,l.s);
-        pts.push(new THREE.Vector3(restPaw[i].x-baseHip[i].x,-h*.401,0).applyMatrix4(m).applyMatrix4(mat));
+        const l=ls[ids[i]],m=new M().compose(l.p,l.q,l.s);
+        pts.push(new V(pxs[i],-h*.401,0).applyMatrix4(m).applyMatrix4(mat));
       });
       return pts;
     };
-    const old=coordinatedPose;
-    const level=pose.sofa==='jump'&&!pose.calledUp&&!coordinatedRecall?pointsAt(bp,bq,bs,locals):null;
-    const contacts=hips.map((hip,i)=>{
-      if(!coordinatedRecall&&pose.sofa==='crouch')return true;
-      if(pose.feet)return ((i<2?pose.jump?.fore:pose.jump?.hind)?.free??1)<.01;
-      if(!pose.steps)return false;
-      const {from,to,progress}=pose.steps;
-      const count=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)/14),
+    const old=coordinatedPose; const level=sofa==='jump'&&!pose.calledUp&&!recall?pointsAt(bp,bq,bs,locals):null; const contacts=hips.map((hip,i)=>{
+      if(!recall&&sofa==='crouch')return true;
+      if(feet)return ((i<2?jump?.fore:jump?.hind)?.free??1)<.01;
+      if(!steps)return false;
+      const {from,to,progress}=steps; const count=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)/14),
         Math.ceil(Math.abs(to.heading-from.heading)/(Math.PI/6)));
-      const phase=clamp(progress,0,1)*count,part=phase-Math.min(count-1,Math.floor(phase));
-      const t=clamp((part-(i===0||i===3?0:.5))*2,0,1);
+      const phase=clamp(progress,0,1)*count,part=phase-Math.min(count-1,Math.floor(phase)); const t=clamp((part-(i===0||i===3?0:.5))*2,0,1);
       return t===0||t===1;
     });
     target.contacts=contacts;
     // Cache visible limb vertices in hip space for the contact constraint.
-    const contactVertices=pose.surface&&!coordinatedRecall?hips.map(hip=>{
+    const verts=surface&&(!recall||calledDrop&&surface.support?.rects)?hips.map(hip=>{
       const inverse=hip.matrixWorld.clone().invert(),points=[];
       hip.traverse(m=>{
         if(!m.isMesh||!m.layers.mask)return;
         const a=m.geometry.attributes.position,mat=inverse.clone().multiply(m.matrixWorld);
-        let entry=contactCache.get(m);
-        if(!entry||entry.attribute!==a||entry.version!==a.version||!entry.matrix.equals(mat)){
-          if(!entry||entry.points.length!==a.count)entry={points:Array.from({length:a.count},()=>new THREE.Vector3()),matrix:new THREE.Matrix4()};
-          entry.attribute=a;entry.version=a.version;entry.matrix.copy(mat);
-          for(let n=0;n<a.count;n++)entry.points[n].fromBufferAttribute(a,n).applyMatrix4(mat);
-          contactCache.set(m,entry);
-        }
-        points.push(...entry.points);
+        points.push({matrix:mat,bounds:boundsOf(a,m.geometry.userData.skinCount)});
       });
       return points;
     }):null;
-    const contactSurface=contactVertices&&localMark(pose.surface,pose.rigOrigin);
-    const contactBase=root.matrixWorld.elements[13]-(pose.elevation||0);
-    const clearContact=r=>{
-      if(!contactVertices)return;
-      const world=new THREE.Matrix4().compose(r.p,r.q,r.s),m=new THREE.Matrix4();
+    const cs=verts&&localMark(surface,rigOrigin); const base=root.matrixWorld.elements[13]-(elevation||0); const floorAt=cs?.support&&floorFor(cs,rigOrigin);
+    const ceil=cs?.support?.rects?.[0]?.y??cs?.height??0; const clear=r=>{
+      if(!verts)return;
+      const pad=cap&&!calledDrop?.9:.2,world=new M().compose(r.p,r.q,r.s),m=new M(),w=new M(),s=cs;
       let lift=0;
       hips.forEach((hip,i)=>{
-        const l=r.locals[parts.indexOf(hip)-1];
+        const l=r.locals[ids[i]];
         m.compose(l.p,l.q,l.s).premultiply(world);
-        const e=m.elements,s=contactSurface;
-        for(const point of contactVertices[i]){
-          const x=point.x*e[0]+point.y*e[4]+point.z*e[8]+e[12];
-          const y=point.x*e[1]+point.y*e[5]+point.z*e[9]+e[13];
-          const z=point.x*e[2]+point.y*e[6]+point.z*e[10]+e[14];
-          const along=(x-s.x)*s.dx+(z-s.y)*s.dy;
-          const support=pose.surface.support;
-          let height=smoothstep(s.edge-3,s.edge,along);
-          if(support){
-            const dx=x-support.x+(pose.rigOrigin?.x||0),dz=z-support.y+(pose.rigOrigin?.y||0);
-            const c=Math.cos(support.angle||0),n=Math.sin(support.angle||0);
-            const inside=Math.min(support.w/2-Math.abs(dx*c+dz*n),support.d/2-Math.abs(-dx*n+dz*c));
-            height=smoothstep(-3,0,inside);
+        for(const {matrix,bounds:{box:b,array:p,runs,count}} of verts[i]){
+          w.multiplyMatrices(m,matrix);
+          const e=w.elements,ax=Math.abs(e[1]),ay=Math.abs(e[5]),az=Math.abs(e[9]);
+          for(let j=0;j<runs;j++){
+            const o=j*6,low=b[o]*e[1]+b[o+1]*e[5]+b[o+2]*e[9]+e[13]-b[o+3]*ax-b[o+4]*ay-b[o+5]*az;
+            if(low>=base+ceil+pad-lift)continue;
+            const f=s.support;
+            let high=ceil;
+            if(f&&!f.angle&&Math.abs(b[o]*e[0]+b[o+1]*e[4]+b[o+2]*e[8]+e[12]-f.x+(rigOrigin?.x||0))>
+              f.w/2+3+b[o+3]*Math.abs(e[0])+b[o+4]*Math.abs(e[4])+b[o+5]*Math.abs(e[8]))high=0;
+            if(low>=base+high+pad-lift)continue;
+            for(let k=j*RUN*3,end=Math.min(count*3,(j+1)*RUN*3);k<end;k+=3){
+              const y=p[k]*e[1]+p[k+1]*e[5]+p[k+2]*e[9]+e[13];
+              if(y>=base+high+pad-lift)continue;
+              const x=p[k]*e[0]+p[k+1]*e[4]+p[k+2]*e[8]+e[12],z=p[k]*e[2]+p[k+1]*e[6]+p[k+2]*e[10]+e[14];
+              const height=floorAt?floorAt(x,z,y-base-pad+lift):s.height*smoothstep(s.edge-3,s.edge,(x-s.x)*s.dx+(z-s.y)*s.dy);
+              lift=Math.max(lift,base+height+pad-y);
+            }
           }
-          const floor=contactBase+s.height*height;
-          lift=Math.max(lift,floor+.2-y);
         }
       });
       r.p.y+=lift;
     };
+    const prior=old&&pointsAt(old.p,old.q,old.s,old.locals);
     const blend=t=>{
-      const r={p:old.p.clone().lerp(target.p,t),q:old.q.clone().slerp(target.q,t),
-      s:old.s.clone().lerp(target.s,t),locals:locals.map((l,i)=>({
+      const r={p:old.p.clone().lerp(target.p,t),q:old.q.clone().slerp(target.q,t),s:old.s.clone().lerp(target.s,t),locals:locals.map((l,i)=>({
         p:old.locals[i].p.clone().lerp(l.p,t),q:old.locals[i].q.clone().slerp(l.q,t),
         s:old.locals[i].s.clone().lerp(l.s,t)})),contacts};
       // A planted pad is an IK constraint on the attached leg, with the
       // previous contact as its mark. The shared clock still controls travel.
-      const inv=new THREE.Matrix4().compose(r.p,r.q,r.s).invert();
-      const prior=pointsAt(old.p,old.q,old.s,old.locals);
+      const inv=new M().compose(r.p,r.q,r.s).invert();
       hips.forEach((hip,i)=>{
         if(!contacts[i]||!old.contacts?.[i])return;
-        const l=r.locals[parts.indexOf(hip)-1],px=restPaw[i].x-baseHip[i].x,py=h*.401;
-        const mark=prior[i+3].clone();
+        const l=r.locals[ids[i]],px=pxs[i],py=h*.401; const mark=prior[i+3].clone();
         if(level)mark.y=level[i+3].y;   // held in x and z, never hung above the seat
         const goal=mark.applyMatrix4(inv).sub(baseHip[i]);
-        if(!coordinatedRecall)l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,level?LEAP:longest);
-        const source=new THREE.Vector3(px,-py*l.s.y,0).applyQuaternion(l.q);
-        const turn=new THREE.Quaternion().setFromUnitVectors(source.clone().normalize(),goal.clone().normalize());
+        if(!recall)l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,level?LEAP:longest);
+        const source=new V(px,-py*l.s.y,0).applyQuaternion(l.q); const turn=new Q().setFromUnitVectors(source.clone().normalize(),goal.clone().normalize());
         l.q.premultiply(turn);
-        if(coordinatedRecall)l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,longest);
+        if(recall)l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,longest);
       });
-      clearContact(r);
-      if(coordinatedRecall&&!(pose.ascentRecall&&pose.surface)){
-        const world=new THREE.Matrix4().compose(r.p,r.q,r.s),inv=world.clone().invert();
+      if(cap)hips.forEach((hip,i)=>{
+        const l=r.locals[ids[i]];
+        l.s.y=Math.min(l.s.y,1.05);
+      });
+      if(recall&&!(pose.ascentRecall&&surface)){
+        const world=new M().compose(r.p,r.q,r.s),inv=world.clone().invert();
         hips.forEach((hip,i)=>{
-          const l=r.locals[parts.indexOf(hip)-1],px=restPaw[i].x-baseHip[i].x,py=h*.401;
-          const pad=new THREE.Vector3(px,-py,0).applyMatrix4(new THREE.Matrix4().compose(l.p,l.q,l.s)).applyMatrix4(world);
+          const l=r.locals[ids[i]],px=pxs[i],py=h*.401; const pad=new V(px,-py,0).applyMatrix4(new M().compose(l.p,l.q,l.s)).applyMatrix4(world);
           const dx=pad.x-root.position.x,dz=pad.z-root.position.z,reach=Math.hypot(dx,dz);
           if(reach<=31)return;
           pad.x=root.position.x+dx*31/reach;pad.z=root.position.z+dz*31/reach;
           const goal=pad.applyMatrix4(inv).sub(baseHip[i]);
           l.p.copy(baseHip[i]);
           l.s.y=clamp(Math.sqrt(Math.max(1,goal.lengthSq()-px*px))/py,.6,longest);
-          const source=new THREE.Vector3(px,-py*l.s.y,0).applyQuaternion(l.q).normalize();
-          l.q.premultiply(new THREE.Quaternion().setFromUnitVectors(source,goal.normalize()));
+          const source=new V(px,-py*l.s.y,0).applyQuaternion(l.q).normalize();
+          l.q.premultiply(new Q().setFromUnitVectors(source,goal.normalize()));
         });
       }
       return r;
     };
+    if(calledDrop)clear(target);
     let result=target,full=true;
     if(old&&dt>0){
-      const prior=pointsAt(old.p,old.q,old.s,old.locals),limit=(coordinatedRecall?180:174)*dt;
-      const fits=r=>pointsAt(r.p,r.q,r.s,r.locals).every((p,i)=>p.distanceTo(prior[i])<=limit)&&
-        r.locals.every((l,i)=>l.q.angleTo(old.locals[i].q)<= (coordinatedRecall?18:12)*dt);
+      const limit=(recall?(surface?180:150):cap?165:174)*dt; const fits=r=>{
+        if(!r.locals.every((l,i)=>l.q.angleTo(old.locals[i].q)<=(recall?18:12)*dt))return false;
+        const pts=pointsAt(r.p,r.q,r.s,r.locals),y=r.p.y;
+        if(pts.some((p,i)=>(p.x-prior[i].x)**2+(p.z-prior[i].z)**2>limit*limit))return false;
+        clear(r);
+        return pts.every((p,i)=>{p.y+=r.p.y-y;return p.distanceTo(prior[i])<=limit});
+      };
       result=blend(1);
       if(!fits(result)){
         let lo=0,hi=1;
-        for(let i=0;i<14;i++){const t=(lo+hi)/2;if(fits(blend(t)))lo=t;else hi=t;}
-        result=blend(lo);full=false;
+        for(let i=0;i<8;i++){const t=(lo+hi)/2;const r=blend(t);if(fits(r)){lo=t;result=r}else hi=t;}
+        if(!lo){result=blend(0);clear(result)}full=false;
       }
-    }
-    const inv=root.matrixWorld.clone().invert(),parentQ=root.getWorldQuaternion(new THREE.Quaternion()).invert();
+
+    }else clear(result);
+    const inv=root.matrixWorld.clone().invert(),parentQ=root.getWorldQuaternion(new Q()).invert();
     body.position.copy(result.p).applyMatrix4(inv);
     body.quaternion.copy(parentQ.multiply(result.q));
-    const parentS=root.getWorldScale(new THREE.Vector3());
+    const parentS=root.getWorldScale(new V());
     body.scale.copy(result.s).divide(parentS);
     parts.slice(1).forEach((o,i)=>{
       const l=result.locals[i];o.position.copy(l.p);o.quaternion.copy(l.q);o.scale.copy(l.s);
     });
-    if(pose.motionClock&&(coordinatedRecall||pose.calledDrop)){
-      pose.motionClock.advance=1;
-      const actual=pointsAt(result.p,result.q,result.s,result.locals);
-      const goal=pointsAt(target.p,target.q,target.s,target.locals);
+    if(mc&&(recall||calledDrop)){
+      mc.advance=1;
+      const actual=pointsAt(result.p,result.q,result.s,result.locals); const goal=pointsAt(target.p,target.q,target.s,target.locals);
       // Verify the visible sole against the floor as well as the target
       // skeleton before handing off to walking.
-      body.updateWorldMatrix(true,true);
       const sole=Math.min(...hips.map(hip=>minLegY(hip)));
-      pose.motionClock.complete=actual.every((p,i)=>p.distanceTo(goal[i])<=3 &&
+      mc.complete=actual.every((p,i)=>p.distanceTo(goal[i])<=3 &&
         Math.abs(p.y-goal[i].y)<=1.5) &&
         sole<=root.matrixWorld.elements[13]+1.5;
     }
-    if(pose.sofa==='sleep'&&pose.surface&&!coordinatedRecall){
+    if(sofa==='sleep'&&surface&&!recall){
       body.updateWorldMatrix(true,true);
-      const low=minLegY(body),axis=root.matrixWorld.elements[5];
-      const floor=root.matrixWorld.elements[13]+.1;
+      const low=minLegY(body),axis=root.matrixWorld.elements[5]; const floor=root.matrixWorld.elements[13]+.1;
       if(axis>1e-6&&Number.isFinite(low)){
         const dy=floor-low;
         body.position.y+=dy/axis;
         result.p.y+=dy;
       }
     }
-    coordinatedPose=(!coordinatedRecall&&(pose.surface||pose.sofa))||pose.calledDrop||coordinatedRelease>0||!full?result:null;
+    coordinatedPose=(!recall&&(surface||sofa))||calledDrop||coordinatedRelease>0||!full?result:null;
   }
   // A change of posture may solve the legs differently from one frame to the next (a move ends, or is
   // interrupted). The difference is carried over and fades out, so that no leg jumps.
@@ -2659,6 +2618,23 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   }
   // Brain marks use the floor plan's coordinates. The rendered room may be
   // centred elsewhere, so convert every mark into the rig's parent space.
+  // Evaluate each cushion in its own frame, with a short outside ramp at its lip.
+  function floorFor(s,o){
+    const f=s.support,c=Math.cos(f.angle),n=Math.sin(f.angle); const ox=f.x-(o?.x||0),oz=f.y-(o?.y||0),rects=f.rects;
+    return (x,z,min)=>{
+      const dx=x-ox,dz=z-oz,u=dx*c+dz*n,v=-dx*n+dz*c;
+      if(Math.abs(u)>f.w/2+3||Math.abs(v)>f.d/2+3)return 0;
+      if(!rects)return s.height*smoothstep(-3,0,Math.min(f.w/2-Math.abs(u),f.d/2-Math.abs(v)));
+      let y=0;
+      for(const r of rects){
+        if(r.y<=min)break;
+        const d=Math.min(r.w/2-Math.abs(u-r.x),r.d/2-Math.abs(v-r.z));
+        if(d>=0)return Math.max(y,r.y);
+        if(d>-3)y=Math.max(y,r.y*smoothstep(-3,0,d));
+      }
+      return y;
+    };
+  }
   function localMark(mark,origin){
     return origin?{...mark,x:mark.x-origin.x,y:mark.y-origin.y}:mark;
   }

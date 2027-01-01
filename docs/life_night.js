@@ -1,7 +1,7 @@
 // Centimetres in the sofa frame. Shared by the bed meshes and dog navigation.
 import { extendedLife, smooth } from './life_story.js';
 import { makePillow, sideRest, bedMotion, reclineAmount } from './life_rest.js';
-import { sofaPoint } from './dog_sofa.js';
+import { sofaPoint, seatSupport } from './dog_sofa.js';
 export const mats = [
   [36, 107],
   [-64, 87],
@@ -33,6 +33,7 @@ export function heldAtEdge(elapsed, dt) {
 export function bedPlace(bed, index) {
   const spot = bedSpots[index % 2];
   return {
+    top: seatSupport(bed),
     seat: sofaPoint(bed, ...spot.at),
     takeoff: sofaPoint(bed, ...spot.from),
     height: spot.height + (bed.elev || 0),
