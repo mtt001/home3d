@@ -251,7 +251,7 @@ export function createFacewash(T,root,head,base){
         goal.lerp(g,on);goal.y+=12*Math.sin(Math.PI*on);goal.addScaledVector(V(-1,0,0).applyQuaternion(baseQ),10*Math.sin(Math.PI*on));
         hands[i].slerp(tapQ,on);
         const off=pulse(t,12.72,14.64,.72);
-        goal.lerp(g,off);goal.addScaledVector(V(0,0,-1).applyQuaternion(baseQ),3*Math.sin(Math.PI*off));goal.y+=8*Math.sin(Math.PI*off);goal.addScaledVector(V(-1,0,0).applyQuaternion(baseQ),10*Math.sin(Math.PI*off));hands[i].slerp(tapQ,off);
+        goal.lerp(g,off);hands[i].slerp(tapQ,off);
       }
       {
         const normal=Z.clone().applyQuaternion(clothRot);
@@ -331,7 +331,9 @@ export function facewashRig(T,root,arms,model){
       (last[i]??=f.goals[i].clone()).copy(f.goals[i]);
       const working=pulse(pose.t,12.55,14.8,.52);
       const pickup=pulse(pose.t,14.45,23.3,.85)*(1-f.beat.towel);
-      const pole=new T.Vector3(i?.82:-.82-1.2*pickup,-1,-.25+(i?1.05*working:-1.5*pickup)).applyQuaternion(root.quaternion);
+      const returnPath=Math.max(pulse(pose.t,12.3,17,.5),pulse(pose.t,20.7,23.3,.5));
+      const pole=new T.Vector3(i?.82:-.82-1.2*pickup,-1,-.25+(i?1.05*working:-1.5*pickup))
+        .lerp(new T.Vector3(i?.95:-.95,-1,1.35),returnPath).applyQuaternion(root.quaternion);
       const target=f.goals[i].clone(),offset=new T.Vector3(0,5,-2.2);
       const center=target.clone().add(offset.clone().applyQuaternion(f.hands[i]));
       for(let pass=0;pass<(pose.weight>=.999?3:1);pass++){
