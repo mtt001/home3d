@@ -68,3 +68,49 @@ for(const kind of ['ordinary','night','chair']){
     baselineMsPerFrame:perFrame[0],candidateMsPerFrame:perFrame[1],ratio:perFrame[1]/perFrame[0],
     samples:samples.map(rows=>rows.map(r=>r[kind]))}));
 }
+
+// Both sculpted dogs, including their shared brain. Replay the same input at
+// 60 Hz, keeping mesh loading, rig creation and initial placement out of time.
+const scenes=[];
+for(const url of [pathToFileURL(baseline.replace(/\/$/,'')+'/'),new URL('../docs/',import.meta.url)]){
+  const {makeDogBrain}=await import(new URL('dog_brain.js',url));
+  const {applyKitchenPhoto}=await import(new URL('kitchen_photo.js',url));
+  scenes.push({makeDogBrain,applyKitchenPhoto,makeDogRig:groups[scenes.length].makeDogRig});
+}
+function walk({makeDogBrain,makeDogRig,applyKitchenPhoto}){
+  let ms=0,frames=0;
+  for(const seed of [4,13,32,39,93,249]){
+    const items=applyKitchenPhoto(model.furniture.map(f=>({...f,visible:true})));
+    const brain=makeDogBrain(model,items,{seed,storage:null});
+    const rigs=items.filter(f=>f.category==='dog').map((d,i)=>{
+      const rig=makeDogRig(T,d);
+      if(sculpts)rig.root.userData.mountSculpt(sculpts[i?'sara':'maji']);
+      return rig;
+    });
+    const points=[{x:600,y:420},{x:680,y:480},{x:480,y:510},{x:560,y:550}];
+    let owner=points[seed%4],target=0,start;
+    for(let n=-90;n<600;n++){
+      if(n===0)start=performance.now();
+      const p=points[target%4],dx=p.x-owner.x,dy=p.y-owner.y;
+      const k=Math.min(1,100*dt/(Math.hypot(dx,dy)||1));
+      owner={x:owner.x+dx*k,y:owner.y+dy*k,yaw:Math.atan2(dx,-dy)};
+      if(k===1)target++;
+      brain.setLivingRoom({hour:10,life:true,owner,ownerPath:[p],dogLife:true,dogPair:true});
+      for(const [i,pose] of brain.update(dt).entries()){
+        const {root,update}=rigs[i];
+        root.position.y=pose.elevation||0;
+        root.userData.airborne=!!pose.airborne;
+        update(dt,pose);
+        root.updateMatrixWorld(true);
+      }
+    }
+    ms+=performance.now()-start;frames+=600;
+  }
+  return ms/frames;
+}
+for(const scene of scenes)walk(scene);
+const walking=[[],[]];
+for(let i=0;i<8;i++)for(const j of i%2?[1,0]:[0,1])walking[j].push(walk(scenes[j]));
+const [before,after]=walking.map(median);
+console.log(JSON.stringify({kind:'two dogs walking',sculpt:!!sculpts,baselineMsPerFrame:before,
+  candidateMsPerFrame:after,ratio:after/before,samples:walking}));

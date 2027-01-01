@@ -2200,16 +2200,17 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     // A lock can be exhausted on a single frame during a turn or a
     // change of gait. Carry just that paw through the discontinuity.
     const gaitFree=!pose.sofa&&!pose.surface&&!pose.jump&&!pose.feet&&!pose.calledDrop&&!pose.wake&&
-      !pose.activity&&!coordinatedPose&&!coordinatedRecall&&afterStretch<=0&&
-      (!gaitSeen||root.position.distanceTo(gaitRoot)<=Math.min(300*dt,Math.max(1,speed*dt*1.6)));
+      (!pose.activity||/^(window|meet|stretch)$/.test(pose.activity))&&!coordinatedPose&&!coordinatedRecall&&
+      (!gaitSeen||root.position.distanceTo(gaitRoot)<=Math.min(300*dt,Math.max(2,speed*dt*1.6)));
     for(let i=0;i<4;i++){
       const hip=legs[i].hip;
       hip.updateWorldMatrix(true,false);
       paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
-      if(gaitSeen&&(moving||wasMoving||gaitCatch[i])&&gaitFree){
+      if(gaitSeen&&((moving||wasMoving||gaitCatch[i]||paw.distanceToSquared(gaitPads[i])>63)&&gaitFree||pose.sofa==='crouch'&&root.position.distanceTo(gaitRoot)<1)){
         riseDelta.copy(paw).sub(gaitPads[i]);
-        const slow=isSara?245:350,mid=isSara?460:500,fast=isSara?490:610;
-        const pace=slow+(mid-slow)*smoothstep(55,70,speed)+(fast-mid)*smoothstep(90,110,speed);
+        // Leave room for sole rotation after the hip step.
+        const slow=isSara?245:350;
+        const pace=slow+(420-slow)*smoothstep(55,70,speed);
         const limit=pace*dt;
         gaitCatch[i]=riseDelta.lengthSq()>limit*limit;
         if(gaitCatch[i]){
