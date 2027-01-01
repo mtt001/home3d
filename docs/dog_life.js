@@ -211,7 +211,7 @@ export function household(model,agents,free,route,restingCell,roomForClip=()=>tr
       a.item.angle=a.life.heading+nesting(t);
       a.state=t>=6?'down':'stand';
     }
-    if(activity==='tv')return; // Floor companions are planned by dog_social.
+    if(activity==='tv'||room.ownerActivity?.id==='read'&&agents.some(b=>b.want>b.clock))return; // Floor companions are planned by dog_social.
     if((activity==='beg'||activity==='desk')&&!bedtime){
       // Give 瑪吉 a one-body-length head start. Skip sorting every
       // frame once both companions are on their way or settled.

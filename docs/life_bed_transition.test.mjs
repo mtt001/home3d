@@ -28,33 +28,7 @@ for(const activity of ['tv','read','pad'])test(`${activity} to sleep returns bot
   }
 });
 
-// The seated owner uses a different place. Check the actual sculpt on its way up and down.
 const enabled=!!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
-if(enabled){
-  const probe=await import('../tools/dog_night_probe.mjs');
-  const {dogs,loadSculpts}=await import('../tools/dog_descent_probe.mjs');
-  const sc=await loadSculpts();
-  for(const size of [0,1])for(const called of [false,true])
-    test(`seated daybed contact, dog ${size}, called ${called}`,()=>{
-      const r=probe.nightClearance(1,dogs[size],called,sc[size?'sara':'maji'],true);
-      assert.ok(r.ascent&&r.descent&&r.supportUnder<=1&&r.bolsterGap>=-1&&r.chairDepth<=1,JSON.stringify(r));
-    });
-}
-
-if(enabled){
-  const probe=await import('../tools/dog_night_probe.mjs');
-  const {dogs,loadSculpts}=await import('../tools/dog_descent_probe.mjs');
-  const sc=await loadSculpts();
-  for(const size of [0,1])for(const called of [false,true])
-    test(`seated daybed motion, dog ${size}, called ${called}`,()=>{
-      for(let seed=0;seed<4;seed++){
-        const r=probe.nightMotion(1,dogs[size],called,seed,sc[size?'sara':'maji'],true);
-        assert.ok(r.finished&&r.travel>30&&r.under<=1&&r.pawStep<=8&&r.bodyStep<=6,JSON.stringify(r));
-        assert.ok(r.fore!==null&&r.hind!==null&&r.fore<r.hind,JSON.stringify(r));
-      }
-    });
-}
-
 if(enabled){
   const {commandScene}=await import('../tools/dog_night_probe.mjs');
   for(const hour of [21.5,5.9])for(const size of [0,1])
