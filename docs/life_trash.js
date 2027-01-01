@@ -1,0 +1,171 @@
+// The bin lives on the kitchen floor. The tied bag follows his right hand on
+// the walk to the entry. All dimensions and plan coordinates are centimetres.
+import { TRASH_BIN as bin } from './fpv_nav.js';
+
+export const TRASH_LID_ANGLE=1.47;
+const clamp = x => Math.max(0, Math.min(1, x));
+const ease = x => { const t=clamp(x); return t*t*(3-2*t); };
+const ramp = (t,a,b) => ease((t-a)/(b-a));
+
+export function trashBeat(pose) {
+  const t=pose?.t??0, leg=pose?.leg??0;
+  const stop=pose?.stops?.[leg], u=Math.max(0,t-(stop?.at??0));
+  // On a walk the activity clock is held at the beginning of the next stop.
+  const stow=pose?.stow==null?0:clamp(pose.stow/6);
+  const lidTime=leg===0?t*(1-ease(stow)):t;
+  const open=ramp(lidTime,.65,1.9)*(1-ramp(lidTime,14.7,15.8))*(1-ramp(stow,.65,1));
+  return {t,leg,u,stow,open,
+    gather:ramp(t,2.1,3.5), tie:ramp(t,3.5,5.9), lift:ramp(t,5.9,8),
+    deposit:leg===1?ramp(u,.65,2.4):leg>1?1:0,
+    line:leg===2?ramp(u,.35,3.1):0};
+}
+
+// Persistent kitchen fixture. The moving lid pivots at its rear edge.
+export function trashBin(T, scene, cx, cy) {
+  const group=new T.Group(); group.name='kitchen-bin';
+  group.position.set(bin.x-cx,0,bin.y-cy); scene.add(group);
+  const part=(parent,geo,color,x=0,y=0,z=0,extra={})=>{
+    const m=new T.Mesh(geo,new T.MeshStandardMaterial({color,roughness:.78,...extra}));
+    m.position.set(x,y,z); parent.add(m); return m;
+  };
+  part(group,new T.CylinderGeometry(13,10.5,42,24,1,true),0x747e81,0,21,0,{side:T.DoubleSide});
+  part(group,new T.CylinderGeometry(10.5,10.5,1,24),0x525c60,0,.5,0);
+  part(group,new T.CylinderGeometry(12.4,11.8,5,24,1,true),0x41494b,0,42,0,{side:T.DoubleSide});
+  const rim=part(group,new T.TorusGeometry(12.5,.7,8,24),0x545f62,0,44,0);
+  rim.rotation.x=Math.PI/2;
+  const liner=part(group,new T.CylinderGeometry(11.7,8,23,24,1,true),0x33383a,0,32.5,0,{side:T.DoubleSide});
+  const hinge=new T.Group(); group.add(hinge); hinge.position.set(0,44,-12);
+  part(hinge,new T.CylinderGeometry(13,13,.9,24),0x899296,0,0,12);
+  part(hinge,new T.BoxGeometry(7,1.6,2.4),0x657073,0,1,21);
+  return pose => {
+    const beat=pose?.id==='trash'?trashBeat(pose):null;
+    hinge.rotation.x=beat?-TRASH_LID_ANGLE*beat.open:0;
+    liner.visible=!beat||beat.t<8||beat.leg===2&&beat.u>=3.1||beat.stow>.65;
+  };
+}
+
+// The neck is the origin. The soft sides hang below the hand.
+export function trashRig(T,k) {
+  const {root,arms,v,part,local,planned,palm,reach,turnBody,spine,head,wrapR,wrapL}=k;
+  const q=()=>new T.Quaternion(), up=v(0,1,0), a=v(), b=v(), c=v();
+  const gripQ=q(), rootQ=q(), orient=q();
+  function bag(parent,name) {
+    const g=new T.Group();g.name=name;parent.add(g);
+    const profile=[[0,-29],[6,-28.8],[10,-26],[11.5,-20],[10.5,-11],[6,-6],[2,-3],[1.7,0]];
+    part(g,new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),20),0x40474a);
+    part(g,new T.TorusGeometry(2,0.65,8,14),0x535b5d,0,-1,0).rotation.x=Math.PI/2;
+    part(g,new T.ConeGeometry(2.5,4,10),0x464e51,0,1,0);
+    return g;
+  }
+  function build(group) {
+    const full=bag(group,'trash-bag');
+    const liner=new T.Group();liner.name='trash-liner';group.add(liner);
+    part(liner,new T.CylinderGeometry(11.7,8,23,24,1,true),0x33383a,0,-11.5,0,{side:T.DoubleSide});
+    return {group,full,liner};
+  }
+  const offset=v(0,5,-2.2), limits={flexion:74.5,extension:69.5,side:29.5};
+  function hand(side,point,w,close) {
+    if(w<=0)return null;
+    const rot=side==='R'?wrapR:wrapL;
+    reach(side,b.copy(point).sub(a.copy(offset).applyQuaternion(rot)),rot,w,
+      {relax:.45,tuck:.2*w,palmWeight:w*w,wristLimits:limits});
+    arms.grip(side,close*w);
+    const p=arms.sides[side].palm;
+    return p?root.worldToLocal(p.getWorldPosition(c).add(a.copy(offset).applyQuaternion(p.getWorldQuaternion(q())))):null;
+  }
+  // The tied neck sits in the curled fingers, beyond the heel of the palm.
+  const neckInHand=v(-5.75,1.25,5), gripOffset=v().copy(neckInHand).applyQuaternion(wrapR);
+  function gripNeck(point,w) {
+    const actual=hand('R',point.clone().sub(gripOffset),w,.82);
+    if(!actual)return null;
+    const p=arms.sides.R.palm;
+    return actual.add(a.copy(neckInHand).applyQuaternion(p.getWorldQuaternion(q()))
+      .applyQuaternion(root.getWorldQuaternion(q()).invert()));
+  }
+  function draw(prop,pose,weight) {
+    const beat=trashBeat(pose), {leg,stow}=beat;
+    const t=leg===0?beat.t*(1-ease(stow)):beat.t;
+    const u=leg===2?beat.u*(1-ease(stow)):beat.u;
+    const binSpot=pose.stops[0].spot, door=pose.stops[1].spot;
+    const w=weight, lift=ramp(t,5.9,8), neckHeight=39.5+14.5*ramp(t,2.1,3.5);
+    const dep=leg===1?ramp(u,.65,2.4):leg>1?1:0;
+    const neck=prop.full.position;
+    planned(pose,binSpot,neckHeight,neck);
+    neck.lerp(local(v(),38,24,91),lift);
+    neck.x+=18*Math.sin(Math.PI*lift);neck.z-=7*Math.sin(Math.PI*lift);
+    neck.lerp(planned(pose,door,29),dep);
+    neck.x+=8*Math.sin(Math.PI*dep);
+    const worldQ=root.getWorldQuaternion(rootQ).invert();
+    prop.full.quaternion.copy(worldQ);
+    if(leg===0)prop.full.quaternion.multiply(gripQ.setFromAxisAngle(up,ramp(t,3.5,5.9)*Math.PI*2));
+    if(leg===1)prop.full.quaternion.multiply(gripQ.setFromAxisAngle(v(0,0,1),-.12*Math.sin(beat.t*5)*(1-dep)));
+    const dist=Math.hypot(root.position.x+(pose.origin?.x??0)-door.x,
+      root.position.z+(pose.origin?.y??0)-door.y);
+    prop.full.visible=w>.001&&(leg<2||dist<150);
+    prop.liner.visible=false;
+    let bend=0;
+    if(leg===0){
+      const lidHand=ramp(t,.08,.65)*(1-ramp(t,1.7,2.1));
+      const gather=ramp(t,2.1,3.2);
+      const twist=ramp(t,3.5,5.9)*Math.PI*2;
+      bend=Math.max(ramp(t,.05,.7)*(1-ramp(t,1.4,2.35)),ramp(t,1.35,3.1)*(1-lift));
+      turnBody(spine,v(1,0,0),-.65*bend*w);
+      arms.stoop?.(24*bend*w,null,0,true);
+      turnBody(head,v(1,0,0),-.12*bend*w);
+      if(lidHand>0){
+        const angle=-TRASH_LID_ANGLE*beat.open;
+        const edge=planned(pose,{x:binSpot.x,y:binSpot.y-12+21*Math.cos(angle)+Math.sin(angle)-.4*Math.sin(angle)},
+          44+1.4*Math.cos(angle)-21*Math.sin(angle));
+        gripNeck(edge,lidHand*w);
+      }
+      if(gather>0){
+        const n=planned(pose,binSpot,neckHeight).lerp(local(v(),38,24,91),lift);
+        n.x+=18*Math.sin(Math.PI*lift);n.z-=7*Math.sin(Math.PI*lift);
+        const side=v(4.7*Math.cos(twist),0,4.7*Math.sin(twist)).multiplyScalar(1-lift);
+        const actual=gripNeck(n.clone().add(side),gather*w);
+        hand('L',n.clone().sub(side),gather*(1-ramp(t,5.7,6.4))*w,.7);
+        if(actual)neck.lerp(actual,lift*gather*w);
+      }
+    } else if(leg===1){
+      const db=ramp(u,.1,1.7)*(1-ramp(u,2.45,3));
+      arms.stoop?.(24*db*w,null,0,true);
+      turnBody(spine,v(1,0,0),-.62*db*w);
+      const hw=(1-ramp(u,2.45,3))*w;
+      // During a stop the bag is lowered beside the shoe before the hand opens.
+      if(stow>0&&dep<.98){
+        const lower=ramp(stow,0,.73);
+        neck.lerp(local(v(),34,16,29),lower);
+        arms.stoop?.(24*lower*w,null,0,true);
+        turnBody(spine,v(1,0,0),-.62*lower*w);
+      }
+      const actual=gripNeck(neck.clone(),hw*(1-ramp(stow,.73,1)));
+      if(actual&&dep<1)neck.lerp(actual,hw*(1-dep)*(1-ramp(stow,.73,1)));
+    } else if(leg===2){
+      const work=ramp(u,0,.85)*(1-ramp(u,2.9,3.25));
+      const closeBend=ramp(u,3.25,3.7)*(1-ramp(u,4.65,5));
+      bend=Math.max(work*(1-.65*ramp(u,.35,3.1)),closeBend);
+      arms.stoop?.(22*bend*w,null,0,true);
+      turnBody(spine,v(1,0,0),-.62*bend*w);
+      const line=ramp(u,.35,3.1), point=planned(pose,binSpot,44);
+      point.lerp(local(v(),-12,6,86),1-line);
+      const liner=prop.liner;
+      liner.position.copy(point);liner.quaternion.copy(worldQ);
+      const size=(.15+.85*line)*ramp(u,0,.2);
+      liner.scale.set(size,Math.max(.08,line),size);
+      liner.visible=u>0&&u<3.1&&w>.001;
+      if(work>0){
+        const side=v(5*line,0,0);
+        hand('R',point.clone().add(side),work*w,.35);
+        hand('L',point.clone().sub(side),work*w,.35);
+      }
+      const close=ramp(u,3.25,3.7)*(1-ramp(u,4.7,5));
+      if(close>0){
+        const angle=-TRASH_LID_ANGLE*beat.open;
+        const edge=planned(pose,{x:binSpot.x,y:binSpot.y-12+21*Math.cos(angle)+Math.sin(angle)-.4*Math.sin(angle)},
+          44+1.4*Math.cos(angle)-21*Math.sin(angle));
+        gripNeck(edge,close*w);
+      }
+    }
+  }
+  return [build,draw];
+}

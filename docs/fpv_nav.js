@@ -1,5 +1,8 @@
 // First-person navigation on the apartment's centimetre plan coordinates.
 // Plan +y points down the page; yaw 0 faces -y and positive yaw turns right.
+// A small freestanding kitchen bin, in the clear strip west of the rack.
+export const TRASH_BIN = {x:120,y:554,w:26,d:26,h:46,solid:true};
+
 export function createNav(M, getFurniture = () => []) {
   const R = 13;                    // approximate shoulder radius, in cm
   const WALL_PAD = 1.5;
@@ -47,7 +50,7 @@ export function createNav(M, getFurniture = () => []) {
   }
   function refresh() {
     const list = typeof getFurniture === 'function' ? getFurniture() : [];
-    furniture = (Array.isArray(list) ? list : []).filter(furnitureBlocks).map(f => {
+    furniture = [...(Array.isArray(list) ? list : []), TRASH_BIN].filter(furnitureBlocks).map(f => {
       const a = Number(f.angle) || 0, c = Math.cos(a), s = Math.sin(a);
       const inBayWindow = f.category === 'studydesk' && rooms.some(r => r.name === '凸窗' && insidePoly(f.x, f.y, r.points));
       // Only the desk face toward bedroom 1 gets 9.5 cm of dog/person clearance.

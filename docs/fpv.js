@@ -515,7 +515,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   // Standing or seated and left alone: a spot that holds his face and the dogs with him (camera_family.js).
   const HANDS_AT_WORK=['laundry','takein','bed'];   // a look at a dog would hide the chore
   const AT_REST=['tv','pad','read','music','coffee'];   // he sits: the dogs belong in the picture
-  const OWN_SHOTS=['feed','sleep','wake','cook','wash','fridge','balcony','eat','laundry','takein','bed'];   // composed already: round the dogs, or past a door, hood or rail
+  const OWN_SHOTS=['feed','sleep','wake','cook','wash','fridge','balcony','eat','laundry','takein','bed','trash'];   // composed already: round the dogs, or past a door, hood or rail
   const familyPoint={x:0,y:0}, familyDogs=[{x:0,y:0,z:0},{x:0,y:0,z:0}], shownAim=new THREE.Vector3(), fSeat={x:0,z:0,fx:0,fz:1};
   const familyNow={head:new THREE.Vector3(),fx:0,fz:1,dogs:[],tan:1,aspect:1,
     lens:camera.position,lensAim:shownAim,base:lensEye,baseAim:lensAim};
@@ -757,6 +757,8 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   }});
   const house=houseLife({host});
   // On his feet and in the picture he soon finds something to do; seated, or seen through his own eyes, not.
+  let updateTrashBin=null;
+  import('./life_trash.js').then(m=>{updateTrashBin=m.trashBin(THREE,scene,cx,cy);}).catch(e=>console.warn('kitchen bin',e));
   let toldToStop=false, company=false;
   const life=createLife({host,patience:()=>!thirdShown||events.isSeated()||kneeling()?IDLE_START:toldToStop?STOPPED_START:company?COMPANY_START:STANDING_START,select:storyAt,wander:wander&&{
     get row(){return wander.row;},get item(){return wander.item;},
@@ -775,14 +777,14 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       };
       point={...back,...standBeside(open,sat)};
     }
-    const next=station(id,getFurniture(),nav,id==='towel'?{...point,yaw}:point,options);
+    const next=station(id,getFurniture(),nav,id==='towel'?{...point,yaw}:point,id==='trash'?{...options,dogs:getDogBrain?.()?.poses??[]}:options);
     if(next)next.origin={x:cx,y:cy};
     if(!next){events.showHint('目前沒有可抵達的生活區域');return null;}
     wanderPlay?.drop();
     stopWorkout();guide.cancel();cancelMapNavigation();autoSeat=null;
     if(marker)marker.visible=false;
     if(!events.avatarEnabled())events.setAvatarEnabled(true);
-    route=next.path;miniMap.setRoute?.([]);
+    route=next.path;if(id==='trash')route.pace=next.pace;miniMap.setRoute?.([]);
     return next;
   },stop(){route=[];hud.wake();}});
   // After a finished set (after_set.js). Any command, or a tap that is not on the camera or menus, ends it.
@@ -1191,7 +1193,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     // unseen, spent the frame and moved the camera under the walk. He is out, so he is not also at his desk.
     if (document.body?.classList?.contains('journey-active')) { life.cancel(); house.tick(0); avatar.hide(); return; }
     washPin?.();
-    if (!active) { house.tick(0); updateDisplayAvatar(dt); return; }
+    if (!active) { updateTrashBin?.(null); house.tick(0); updateDisplayAvatar(dt); return; }
     const {forward, right, turn, elevation} = input.read();
     if(seatSearch){
       if(Math.hypot(forward,right)||turn||elevation)seatSearch=null;
@@ -1251,6 +1253,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     const doing=life.activity?.id;
     laid=doing==='bowls'||laid&&doing!=='brew'&&roomAt(point.x,point.y)==='廚房';
     setMealSet(laid);
+    updateTrashBin?.(life.pose);
     house.tick(stepTime,life.pose,getDogBrain?.(),life.wiping);
     if(life.facing!=null)yaw+=Math.atan2(Math.sin(life.facing-yaw),Math.cos(life.facing-yaw))*(1-Math.exp(-dt*6));
     let walking=false,manualYaw=null;

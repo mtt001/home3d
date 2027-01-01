@@ -28,6 +28,7 @@ export const dailyShots = {
   music: [0.5, 140, 130, 92, 14],
   towel: [-0.6, 135, 165, 130, 6],   // from his left: the wiping arm does not cover his face
   vacuum: [0.85, 165, 205, 55, 42],   // from above his shoulder: head, both hands and face
+  trash: [-1.3, 135, 155, 90, 18],
   wipe: [0.65, 175, 175, 68, 30],
   tidy: [0.95, 165, 185, 70, 32],
   laundry: [1.15, 170, 185, 118, 22],   // along the narrow balcony, beside him
@@ -85,8 +86,8 @@ const offset = (item, x, y) => {
 };
 
 /** Where he does it, from the edited layout. Music uses the sofa (see owner_life station). */
-export function dailyStation(id, items, nav, start) {
-  if (isHouse(id)) return houseStation(id, items, nav, start);
+export function dailyStation(id, items, nav, start, options={}) {
+  if (isHouse(id)) return houseStation(id, items, nav, start, options);
   const visible = items.filter((i) => !i.hidden && i.visible !== false);
   const byId = (name) => visible.find((i) => i.id === name);
   const make = (item, end, path, yaw, more) => ({

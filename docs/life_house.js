@@ -1,10 +1,12 @@
 // Home3D · Living Home P3: vacuuming the floor (life_house_rig.js draws it, life_house_fx.js
 // is its sound and the dogs). A house job is a row of stops: he walks to each and does one
 // thing there, so pausing or cancelling leaves him standing on open floor.
+import { TRASH_BIN } from './fpv_nav.js';
 import { findPath } from './fpv_path.js';
 import { approach } from './life_transition.js';
 
 export const HOUSE = {
+  trash: { label: '倒垃圾 Taking out the rubbish', lasts: 16, head: 0.3, hours: [18, 21], once: true },
   vacuum: { label: '吸地板 Vacuuming', lasts: 46, head: 0.14, hours: [7, 21] },
   wipe: { label: '擦桌子 Wiping the table', lasts: 20.8, head: 0.3, once: true },
   tidy: { label: '整理客廳 Tidying up', lasts: 18, head: 0.16 },
@@ -165,7 +167,7 @@ function scene(id, items, nav, start, stops) {
   };
 }
 
-export function houseStation(id, items, nav, start) {
+export function houseStation(id, items, nav, start, options={}) {
   const visible = items.filter((i) => !i.hidden && i.visible !== false);
   const byId = (name) => visible.find((i) => i.id === name);
   if (id === 'vacuum') {
@@ -189,6 +191,32 @@ export function houseStation(id, items, nav, start) {
     if (!back) return null;
     stops.push({ ...back, kind: 'put', wall: dock, for: 3.5 });
     return scene(id, items, nav, start, stops);
+  }
+  if (id === 'trash') {
+    // Set the tied bag beside the entry, outside the door's swing. Walk back
+    // to the same bin to fit the liner.
+    // Dogs are not displaced for this quiet job. Route around their current
+    // positions, including a sleeping dog on the floor.
+    const dogs=options.dogs??[];
+    const walk={...nav,free:(x,y)=>nav.free(x,y)&&!dogs.some(d=>!d.sofa&&Math.hypot(x-d.x,y-d.y)<42)};
+    const bin = TRASH_BIN, door = {x:925,y:550};
+    const stops = [];
+    let from = start;
+    for (const [kind, spot, goal, seconds] of [
+      ['lift', bin, {x:120,y:598}, 8],
+      ['deposit', door, {x:900,y:585}, 3],
+      ['line', bin, {x:120,y:598}, 5],
+    ]) {
+      if (!walk.free(goal.x, goal.y)) return null;
+      const path = distance(from, goal) < 5 ? [] : findPath(walk, from, goal);
+      const end = path.at(-1) || from;
+      if (distance(end, goal) > 7) return null;
+      stops.push({path, end:{x:end.x,y:end.y}, yaw:toward(end,kind==='deposit'?{x:900,y:550}:spot), kind, spot:{x:spot.x,y:spot.y}, for:seconds});
+      from = end;
+    }
+    const result = scene(id, items, walk, start, stops);
+    result.pace = 120;
+    return result;
   }
   if (id === 'wipe') {
     const table = byId('客廳-4');

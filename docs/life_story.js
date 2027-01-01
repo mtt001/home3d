@@ -24,6 +24,7 @@ export const additions = [
   [16.5, 'takein', '收衣服 Folding the wash'],
   [18, 'feed', '狗狗晚餐 Dinner for two'],
   [19.5, 'wash', '清洗餐具 Wash the dishes'],
+  [20, 'trash', '倒垃圾 Taking out the rubbish'],
 ];
 export const clamp01 = (x) => Math.max(0, Math.min(1, x));
 export function smooth(x) {

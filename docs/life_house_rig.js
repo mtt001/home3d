@@ -127,7 +127,7 @@ export function houseRig(T, k) {
 
   const jobs = { vacuum: [buildVacuum, vacuum] };
   // The wash and the bedding are fetched the first time he sets out on one of them.
-  const CHORES = ['laundry', 'takein', 'bed', 'tidy', 'wipe'], idle = new T.Group();
+  const CHORES = ['laundry', 'takein', 'bed', 'tidy', 'wipe', 'trash'], idle = new T.Group();
   let fetching = null, chores = null;
   const fetchChores = () => fetching ??= import('./life_chores_rig.js').then((m) => {
     const c = chores = m.houseChores(T, { ...k, planned });
@@ -135,11 +135,15 @@ export function houseRig(T, k) {
     jobs.bed = [c.buildBed, c.bed];
     Object.assign(jobs, m.houseWipingAndTidy(T, { ...k, planned, palm }));
   }).catch((e) => { fetching = null; console.warn('chores', e); });
+  let trashFetch=null;
+  const fetchTrash=()=>trashFetch??=import('./life_trash.js').then(m=>{
+    jobs.trash=m.trashRig(T,{...k,planned,palm});
+  }).catch(e=>{trashFetch=null;console.warn('trash',e);});
   const props = new Map(), firstDraw = new WeakMap();
   const draw = (pose, weight) => {
     const job = jobs[pose.id], key = pose.id;
     if (!job && CHORES.includes(key)) {
-      fetchChores();
+      if(key==='trash')fetchTrash();else fetchChores();
       for (const other of props.values()) other.group.visible = false;
       return idle;
     }

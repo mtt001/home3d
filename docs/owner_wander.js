@@ -16,6 +16,7 @@ const FREE=[
   {id:'music',label:'聽音樂 Listening to music',time:90,from:6,to:21},
   {id:'eat',label:'吃早餐 Breakfast',time:80,from:7,to:9.5},
   {id:'eat',label:'吃午餐 Lunch',time:80,from:11.5,to:14},
+  {id:'trash',label:'倒垃圾 Taking out the rubbish',time:240,from:18,to:21},
   {id:'wipe',label:'擦桌子 Wiping the table',time:240,from:12,to:14},
   {id:'tidy',label:'整理客廳 Tidying up',time:240,from:7,to:21},
   {id:'vacuum',label:'吸地板 Vacuuming',time:240,from:9,to:21},
@@ -41,7 +42,7 @@ export function choices(hour){
 // `select(ms)` is the timetable. `run` starts and watches what is not a household scene:
 // {workout:{start,busy,stop}, taichi:{…}, play:{start,busy,stop}}; start() returns false when it cannot be done now.
 export function createWander({select,clock=()=>Date.now(),random=()=>Math.random(),run={}}){
-  let on=false,item=null,left=0,timetable=null,bag=[],waiting=0,failed=0,fed='',mealDone,wiped;
+  let on=false,item=null,left=0,timetable=null,bag=[],waiting=0,failed=0,fed='',mealDone,dinnerDone,wiped,trashed;
   const local=()=>clock()+28800000;
   const day=()=>Math.floor(local()/86400000);
   const hour=()=>Math.floor(local()/60000)%1440/60;
@@ -51,7 +52,7 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
     // Turned in for the evening (今天的安排 may bring it forward): nothing else gets him up.
     if(row[1]!==timetable||row[1]==='sleep'&&row[0]>=18)return fixed();
     const meal=day()+(hour()<10.5?'早':'午');
-    let list=choices(hour()).filter(c=>c.id==='wipe'?mealDone===day()&&wiped!==day():c.id==='eat'?fed!==meal:c.kind?run[c.kind]:true);
+    let list=choices(hour()).filter(c=>c.id==='trash'?dinnerDone===day()&&trashed!==day():c.id==='wipe'?mealDone===day()&&wiped!==day():c.id==='eat'?fed!==meal:c.kind?run[c.kind]:true);
     list=globalThis.__season?.free(list,hour())??list;
     const due=list.find(c=>c.id==='eat');
     if(due){fed=meal;return due;}   // breakfast and lunch are not left to chance
@@ -81,7 +82,7 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
     },
     stop(){on=false;item=null;},
     /** A job with its own end is finished: on to something else. */
-    done(id){if(id==='eat')mealDone=day();if(id==='wipe')wiped=day();if(item?.id===id)take(next());},
+    done(id){if(id==='eat'){mealDone=day();if(hour()>=15)dinnerDone=day();}if(id==='wipe')wiped=day();if(id==='trash')trashed=day();if(item?.id===id)take(next());},
     /** The scene could not be reached: try another, but not for ever. */
     refused(){if(!on)return;if(++failed>4){on=false;item=null;return;}take(next());},
     /** ready: he stands free and may start; doing: the household scene is under way. */
