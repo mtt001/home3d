@@ -64,7 +64,7 @@ test('both dogs are sent clear once and released when wiping stops',()=>{
 
 test('a wipe leaves a sleeping dog alone while sending the awake dog clear on departure',()=>{
   const moved=[];
-  const brain={poses:[{id:'狗-1',state:'down'},{id:'狗-2',state:'stand'}],guiding:false,
+  const brain={poses:[{id:'狗-1',state:'down',sofa:'sleep'},{id:'狗-2',state:'stand'}],guiding:false,
     isPlaying:()=>false,ownsMove:()=>true,playMove(id){moved.push(id);return true;},playEnd(){}};
   const fx=houseLife({sound:{stop(){},motor(){}}});
   fx.tick(1/60,null,brain,houseStation('wipe',M.furniture,nav,{x:700,y:300}));

@@ -583,5 +583,25 @@ export function armRoom(T,bones,root){
       reach.target.y+=support*((look==='apron'?bib:0)-.91-slope);
     }
   }
-  return {apply,restore,releaseCloth,lap,pickupRate};
+  function applyRoom(life,dt){
+    apply(life,dt);
+    if(life?.id!=='wipe'||life.stow==null)return;
+    // The final room correction can turn the forearm after the cloth solve.
+    const {fore,palm}=limbs[0];
+    palm.getWorldPosition(wrist);fore.getWorldPosition(elbow);
+    along.copy(wrist).sub(elbow).normalize();
+    palm.getWorldQuaternion(grip);
+    across.copy(along).applyQuaternion(q.copy(grip).invert());
+    const x=Math.atan2(across.x,across.y),z=Math.atan2(across.z,across.y);
+    const cx=Math.max(-29.5,Math.min(29.5,x*180/Math.PI))*Math.PI/180;
+    const cz=Math.max(-69.5,Math.min(74.5,z*180/Math.PI))*Math.PI/180;
+    if(Math.abs(cx-x)+Math.abs(cz-z)<1e-6)return;
+    side.set(Math.tan(cx),1,Math.tan(cz)).normalize();
+    turn.setFromUnitVectors(side,across);
+    grip.multiply(turn);
+    palm.parent.getWorldQuaternion(parent);
+    palm.quaternion.copy(parent.invert().multiply(grip));
+    palm.updateMatrixWorld(true);
+  }
+  return {apply:applyRoom,restore,releaseCloth,lap,pickupRate};
 }

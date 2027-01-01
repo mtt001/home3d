@@ -21,6 +21,8 @@ test('face washing is a command, finished sentences are not, and hand washing st
 test('voice commands, reports and pause use the same actions as typing',()=>{
   const said=text=>match([text],understand).result?.steps?.map(step=>step.kind);
   assert.deepEqual(said('洗臉'),['facewash']);
+  assert.deepEqual(said('桌子擦好了，然後洗臉'),['facewash']);
+  assert.deepEqual(said('擦桌子然後洗臉'),['wipe','facewash']);
   assert.deepEqual(said('刷牙然後洗臉'),['brush','facewash']);
   for(const t of ['臉洗好了','洗臉好了','我洗臉了','洗臉了','洗完臉了','不要洗臉','他昨天洗臉'])
     assert.equal(said(t),undefined,t);

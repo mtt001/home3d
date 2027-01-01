@@ -4,7 +4,7 @@ import {speechGuard,guardedSpeech,SORRY} from './voice_safety.js';
 import {intent} from './voice_intent.js';
 import {need} from './voice_needs.js';
 import {SOUNDS} from './voice_sounds.js';
-import {isQuestion,HUG_SLEEP,finished} from './nl_grammar.js';
+import {isQuestion,HUG_SLEEP,finished,dropWipeDone} from './nl_grammar.js';
 
 const sound=new Map();
 for(const group of SOUNDS.split(' ')){
@@ -145,7 +145,9 @@ export function match(texts,understand){
     const same=(a,b)=>b&&a.kind===b.kind&&a.dog===b.dog&&a.value===b.value&&a.room===b.room&&a.view===b.view;
     return {text:t,result:again?result:{...result,steps:result.steps.filter((s,i,all)=>!same(s,all[i-1]))}};
   };
-  for(const raw of texts){
+  for(const transcript of texts){
+    // Drop a reported wipe before intent matching can turn it back into a command.
+    const raw=transcript.includes('臉')?dropWipeDone(transcript):transcript;
     again=/再|然後|接著/.test(raw);
     if(/嗎[?？。!！\s]*$/.test(raw)&&isQuestion(raw))continue;
     const named=names0(raw);

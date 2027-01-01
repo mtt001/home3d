@@ -81,7 +81,7 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
     },
     stop(){on=false;item=null;},
     /** A job with its own end is finished: on to something else. */
-    done(id){if(id==='eat')mealDone=day();if(item?.id===id)take(next());},
+    done(id){if(id==='eat')mealDone=day();if(id==='wipe')wiped=day();if(item?.id===id)take(next());},
     /** The scene could not be reached: try another, but not for ever. */
     refused(){if(!on)return;if(++failed>4){on=false;item=null;return;}take(next());},
     /** ready: he stands free and may start; doing: the household scene is under way. */
