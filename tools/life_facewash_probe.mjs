@@ -247,7 +247,7 @@ function sample(t,mode='main',stow=null){
     const shoulder=bone('upperarm'+side).getWorldPosition(V());
     if((t>=12.3&&t<=14.7)||(t>=14.7&&t<=17)||(t>=20.7&&t<=23.3)){
       const forward=localBasin(elbow).z-localBasin(palmPoint(side)).z;
-      max(t<=14.7?'returnElbowForwardCm':'railElbowForwardCm',forward);
+      range(t<=14.7?'returnElbowForwardCm':t<=17?'pickupElbowForwardCm':'hangElbowForwardCm',forward);
     }
     const d=elbow.clone().sub(shoulder).applyQuaternion(rootQ);
     max('elbowAboveShoulderCm',d.y);
@@ -486,6 +486,7 @@ export function verifyFacewash(r,{quick=false}={}){
     }
     for(const k of ['clothforeheadCm','clotheyesCm','clothnoseCm','clothmouthCm'])assert.ok(g[k]?.[1]<=1.5,k);
     for(const side of [0,1])assert.ok(m['dryVerticalTravel'+side+'Cm']>=4);
+    for(const key of ['returnElbowForwardCm','pickupElbowForwardCm','hangElbowForwardCm'])assert.ok(g[key][1]<=0,key);
     assert.ok(m.tapFlexDeg<45);
     assert.ok((m.tapElbowAboveShoulderCm??0)<=0);
     assert.ok((m.tapElbowAcrossBodyCm??0)<=0);

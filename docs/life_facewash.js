@@ -239,10 +239,11 @@ export function createFacewash(T,root,head,base){
       const goal=wrist(goals[i],rest[i],restQ);
       hands[i].copy(restQ);
       // The fixture faces him. Its positive X is his left, the opposite of root X.
-      const waterW=b.cup*(1-smooth((t-12.1)/.7));
+      const waterW=b.cup*(i?1:1-pulse(t,12.55,14.8,.52));
       const scoop=wq.clone().multiply(rot(Z,s*.16));
       const gw=wrist(V(),waterAt[i],scoop);
       goal.lerp(gw,waterW);goal.addScaledVector(V(s,0,0).applyQuaternion(baseQ),10*Math.sin(Math.PI*waterW));goal.y+=12*Math.sin(Math.PI*waterW)*(1-b.lift);hands[i].slerp(scoop,waterW);
+      if(!i)goal.addScaledVector(Z.clone().applyQuaternion(baseQ),21*pulse(t,12.46,14.3,.55));
       const gf=wrist(V(),face[i],palmFace[i]);
       goal.lerp(gf,b.lift);
       // Pull out from the cheeks on the way up and down.
@@ -255,7 +256,7 @@ export function createFacewash(T,root,head,base){
         const on=pulse(t,.05,2.15,.65);
         goal.lerp(g,on);goal.y+=12*Math.sin(Math.PI*on);goal.addScaledVector(V(-1,0,0).applyQuaternion(baseQ),10*Math.sin(Math.PI*on));
         hands[i].slerp(tapQ,on);
-        const off=pulse(t,12.3,14.64,.85);
+        const off=smooth((t-12.05)/1.07)*smooth((14.64-t)/.72);
         goal.lerp(g,off);hands[i].slerp(tapQ,off);
       }
       {
@@ -336,12 +337,34 @@ export function facewashRig(T,root,arms,model){
       (last[i]??=f.goals[i].clone()).copy(f.goals[i]);
       const working=pulse(pose.t,12.55,14.8,.52);
       const pickup=pulse(pose.t,14.45,23.3,.85)*(1-f.beat.towel);
-      const returnPath=Math.max(pulse(pose.t,12.3,17,.5),pulse(pose.t,20.7,23.3,.5));
+      const returnPath=pulse(pose.t,12.15,14.75,.4);
       const pole=new T.Vector3(i?.82:-.82-1.2*pickup,-1,-.25+(i?1.05*working:-1.5*pickup))
-        .lerp(new T.Vector3(i?3:-3,-1,9),returnPath).applyQuaternion(root.quaternion);
+        .lerp(new T.Vector3(i?.95:-1.4,-1,1.45),returnPath).applyQuaternion(root.quaternion);
+      const nearFace=smooth((f.beat.towel-.38)/.42)*Math.max(pulse(pose.t,15.8,17.55,.42),pulse(pose.t,20.2,22,.42));
+      pole.lerp(new T.Vector3(i?1.5:-1.5,-1,.05).applyQuaternion(root.quaternion),nearFace);
+      pole.lerp(new T.Vector3(-1.35,-1,.75).applyQuaternion(root.quaternion),i?0:pulse(pose.t,22.6,23.95,.4));
+      pole.lerp(new T.Vector3(.85,-1,.4).applyQuaternion(root.quaternion),i?pulse(pose.t,22.6,23.95,.4):0);
       const target=f.goals[i].clone(),offset=new T.Vector3(0,5,-2.2);
       const center=target.clone().add(offset.clone().applyQuaternion(f.hands[i]));
       for(let pass=0;pass<(pose.weight>=.999?3:1);pass++){
+        // Project the backward direction into the elbow's plane of
+        // rotation. Keep the elbow behind the palm as the wrist turns.
+        const phase=Math.max(pulse(pose.t,14.3,17.5,.4),pulse(pose.t,20.2,23.85,.4));
+        if(phase){
+          const shoulder=arms.sides[side].arm.getWorldPosition(new T.Vector3());
+          const along=target.clone().sub(shoulder).normalize();
+          const back=new T.Vector3(0,0,1).applyQuaternion(root.quaternion);
+          const normal=back.clone().addScaledVector(along,-along.dot(back));
+          const bend=pole.clone().addScaledVector(along,-along.dot(pole)).normalize();
+          const clearance=target.clone().sub(shoulder).dot(back)*.5-center.clone().sub(shoulder).dot(back);
+          const required=Math.min(.92,Math.max(-.92,(.8-clearance)/26/Math.max(.08,normal.length())));
+          normal.normalize();
+          const k=bend.dot(normal);
+          if(k<required&&normal.lengthSq()>.1){
+            const adjusted=bend.addScaledVector(normal,-k).normalize().multiplyScalar(Math.sqrt(1-required*required)).addScaledVector(normal,required);
+            pole.lerp(adjusted,phase);
+          }
+        }
         arms.reachTo(target,side,{hand:f.hands[i],bend:pole,bendWeight:1,weight:pose.weight});
 
         constrain(side,!!i&&(pose.t<2.2||working>0));
