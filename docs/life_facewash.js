@@ -48,7 +48,7 @@ export function createFacewash(T,root,head,base){
   const cloth=group(base,'facewash-towel');
   const fabric=mat(0x86aeb2,{side:T.DoubleSide,roughness:1});
   // Folded towel, with a flexible front and back joined along the hem.
-  const sheet=new T.PlaneGeometry(28,30,28,30), pos=sheet.attributes.position;
+  const sheet=new T.PlaneGeometry(28,30,28,45), pos=sheet.attributes.position;
   const restShape=[];
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i), y=pos.getY(i);
@@ -96,33 +96,37 @@ export function createFacewash(T,root,head,base){
     draped=amount;previousY=centerY;previousZ=centerZ;
     const deform=(x,y)=>mix(.35*Math.cos(x*.9)+.12*Math.sin(y*1.4),
       profile(x,y+centerY)+.48-centerZ+.09*Math.cos(x*1.8),amount);
-    for(let i=0;i<pos.count;i++){
-      const [x,y]=restShape[i], z=deform(x,y);
-      const fold=1-smooth(amount/.78);
+    const fold=1-smooth(amount/.78);
+    // Gather the free panels around the cheeks. Use the same mapping
+    // for both layers and the stitching so the hem follows each fold.
+    const place=(a,i,x,y,thickness=0)=>{
       const drop=mix(y,7.5-Math.abs(y),fold);
       const width=x*(1-.25*fold);
       const curl=fold*Math.tanh(y)*1.1;
-      // The surplus above the forehead folds back over the crown. Side
-      // panels gather near the cheeks and the corners round into the hem.
-      const faceY=drop+centerY;
-      const crown=Math.max(0,faceY-8)*amount;
-      const side=smooth((Math.abs(x)-6)/8)*amount;
-      const corner=smooth((Math.abs(x)-9)/5)*smooth((Math.abs(y)-9)/6)*amount;
-      const px=width-Math.sign(x)*(2.2*side+1.5*corner);
-      const py=drop-.32*crown-Math.sign(y)*1.6*corner
-        +.35*amount*smooth((-y-10)/5)*Math.cos(x*1.15);
-      const pz=z+curl+amount*(profile(px,py+centerY)-profile(x,drop+centerY))
-        -.035*crown*crown+.10*amount;
-      pos.setXYZ(i,px,py,pz);layers.setXYZ(i,px,py,pz+.45);
+      const fy=y+centerY, ax=Math.abs(x);
+      const corner=smooth((ax-9)/5)*smooth((Math.abs(y)-9)/6);
+      const edge=smooth((ax-5)/8);
+      const up=Math.max(0,fy-8);
+      const high=smooth(up/6);
+      const side=Math.min(ax,5)+2.3*Math.tanh(Math.max(0,ax-5)/3.5);
+      const dx=Math.sign(x)*(side*(1-.22*high)-.50*corner-2.7*edge*smooth((-fy-1)/3)+.2*edge*Math.sin(y*1.09));
+      const dy=y-up+6.7*Math.tanh(up/7.5)-Math.sign(y)*1.1*corner
+        +.45*smooth((-y-10)/5)*Math.cos(x*1.15)+.25*edge*Math.sin(x*.7)+.4*edge*Math.sin(1.9*y);
+      const h=dy+centerY;
+      const z=profile(dx,h)+.48+.09*Math.cos(x*1.8);
+      const top=10.6-.37*(h-8)-.086*dx*dx+.6*Math.sin(up*.99)+.32*Math.cos(x*1.5);
+      const edgeDrape=mix(z,top,smooth((h-7)/3))+.27*edge*Math.sin(y*1.4)+.46*smooth((ax-4)/3)+.56*edge*smooth((h+1)/2)+.42*edge*Math.sin(y*2.12);
+      const depth=mix(edgeDrape,8.1+.92*(-h-4)+.78*Math.sin(y*1.27),smooth((ax-4)/7)*smooth((-h-1)/3));
+      const pz=mix(deform(x,y),depth-centerZ,smooth((amount-.68)/.32))+curl;
+      a.setXYZ(i,mix(width,dx,amount),mix(drop,dy,amount),pz+thickness);
+    };
+    for(let i=0;i<pos.count;i++){
+      const [x,y]=restShape[i];
+      place(pos,i,x,y);layers.setXYZ(i,pos.getX(i),pos.getY(i),pos.getZ(i)+.45);
     }
     for(const geo of hems){
-      const a=geo.attributes.position;
-      const fold=1-smooth(amount/.78);
-      const orig=geo.userData.original;
-      for(let i=0;i<a.count;i++){
-        const x=orig.getX(i),y=orig.getY(i);
-        a.setXYZ(i,x*(1-.25*fold),y+7.5*fold,deform(x,y)-1.1*fold);
-      }
+      const a=geo.attributes.position, orig=geo.userData.original;
+      for(let i=0;i<a.count;i++)place(a,i,orig.getX(i),orig.getY(i),.48+orig.getZ(i)*.25);
       a.needsUpdate=true;
     }
     pos.needsUpdate=layers.needsUpdate=true;
