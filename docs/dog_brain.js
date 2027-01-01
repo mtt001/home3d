@@ -17,30 +17,25 @@ import {createDogSocial,createCompanionPlanner} from './dog_social.js';
 *navigation grid is rebuilt only when an obstacle changes. Two-dog chase
 *bouts are automatic; explicit chase-target hooks remain available.
  */
-
 import * as Traits from './dog_traits.js';
 import * as Workout from './dog_workout.js';
 import {sofaSeats,beginVisit,visitPose,canOverlapDrop} from './dog_sofa.js';
 import {bedPlace} from './life_night.js';
 import {createMealVoice} from './dog_meal_voice.js';
 import {createDogMemory} from './dog_memory.js';
-
 const CELL=20;
 const DOG_RADIUS=13;
 const SQRT2=Math.SQRT2;
 const TAU=PI*2;
-
 const clamp=(v,lo,hi)=>max(lo,min(hi,v));
 const wrap=a=>((a+PI) % TAU+TAU) % TAU-PI;
 const dist2=(a,b)=>(a.x-b.x) ** 2+(a.y-b.y) ** 2;
-
 const pointSegmentDistance=segD;
 function segD(px,py,x0,y0,x1,y1) {
   const dx=x1-x0,dy=y1-y0;
   const t = clamp(((px - x0) * dx + (py - y0) * dy) / (dx * dx + dy * dy || 1), 0, 1);
   return hypot(px-(x0+t*dx),py-(y0+t*dy));
 }
-
 function inPoly(x,y,points) {
   let inside=false;
   for (let i=0,j=points.length-1; i < points.length; j=i++) {
@@ -49,12 +44,10 @@ function inPoly(x,y,points) {
   }
   return inside;
 }
-
 function itemPoint(item,lx=0,ly=0) {
   const a=item.angle||0,c=cos(a),s=sin(a);
   return { x: item.x+lx*c-ly*s,y: item.y+lx*s+ly*c };
 }
-
 function hits(x,y,item,margin=DOG_RADIUS) {
   const dx=x-item.x,dy=y-item.y,a=item.angle||0;
   const lx=dx*cos(a)+dy*sin(a);
@@ -63,20 +56,17 @@ function hits(x,y,item,margin=DOG_RADIUS) {
   const ox=max(abs(lx)-hx,0),oy=max(abs(ly)-hy,0);
   return ox*ox+oy*oy < margin*margin||(abs(lx) < hx+margin&&abs(ly) < hy+margin);
 }
-
 // Wag/ear excitement 0..1 for the rig: chasing is wild, trotting is cheerful, resting is calm.
 function excite(agent,speed=agent.speed) {
   if (agent.state==='chase') return 1;
   if (agent.state === 'walk') return clamp(.42 + speed / 320 + (agent.guideRoute || agent.guideTarget ? .15 : 0), 0, .85);
   return { eat: .35,stand: .3,idle: .2,stretch: .4,sit: .1,down: .05,rest: .05 }[agent.state] ?? .2;
 }
-
 function seeded(seed) {
   let n=2166136261;
   for (const ch of String(seed)) n=imul(n ^ ch.charCodeAt(0),16777619);
   return () => { n += 0x6D2B79F5; let t = n; t = imul(t ^ t >>> 15, t | 1); t ^= t + imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
-
 // Optional Taipei household schedule. Only free dogs start a new activity.
 export function dailyPeriod(now){
   const local=new Date(+now+28800000),h=local.getUTCHours();
@@ -119,12 +109,10 @@ export function makeDogBrain(model,items,options={}) {
     goal: null,state: 'idle',speed: 0,speedTarget: 0,phase: 0,clock: 0,until: 0,restSpot: null,
     restState: index % 2 ? 'down' : 'sit',chase: null,routeFailed: false,
   }));
-
   const agents=ds;
   let indoorTrips=false;
   let nav=null,gridBuilds=0,gridKey='';
   let bout=null,nextBoutAt=24,nextLeader=0;
-
   function buildGrid(nextItems) {
     gridBuilds++;
     const rooms=model.rooms||[],walls=model.walls||[],openings=model.openings||[];
@@ -186,7 +174,6 @@ export function makeDogBrain(model,items,options={}) {
     nav.componentOf=new Map();
     nav.components.forEach((component,index)=>component.forEach(id=>nav.componentOf.set(id,index)));
   }
-
   function cellOf(p) {
     if (!nav) return null;
     const gx = round((p.x - nav.minX) / CELL), gy = round((p.y - nav.minY) / CELL);
@@ -266,7 +253,6 @@ export function makeDogBrain(model,items,options={}) {
     }
     return [];
   }
-
   // Walking right of way (owner: the dogs must not pass through each other).
   // A dog is a capsule along its heading. Games and commands keep their own
   // choreography unless their move says `polite` (called over, sent to the
@@ -1077,13 +1063,11 @@ export function makeDogBrain(model,items,options={}) {
     } else { agent.state='idle'; agent.speed=0; agent.speedTarget=0; agent.until=agent.clock+1.5+agent.random()*3; }
     agent.nextAction=null;
   }
-
   gridKey=JSON.stringify(items.filter(f=>f.category!=='dog').map(f=>[f.id,f.category,f.x,f.y,f.w,f.d,f.angle,f.elev,f.visible]));
   buildGrid(items);
   recoverInvalidAgents();
   for (const a of ds) startCycle(a,a.index===0);
   const poses=ds.map(a=>({ id: a.item.id,x: a.item.x,y: a.item.y,heading: a.item.angle||0,speed: 0,state: 'idle',phase: 0 }));
-
   // One short sniffing walk on the opening screen. No timer or play lock:
   // normal commands may take over immediately, including a workout or fetch.
   function exploreLounge(){
@@ -1097,7 +1081,6 @@ export function makeDogBrain(model,items,options={}) {
       if(setRoute(a,target))a.nextAction='investigate';
     }
   }
-
   // Play uses exactly the same clearance grid and waypoint follower as roaming.
   // Swept space for the kneeling owner, forearms and dog. Use the current
   // rotated footprints so moving furniture also moves the exclusion zone.
@@ -1396,7 +1379,6 @@ export function makeDogBrain(model,items,options={}) {
     if (a.until===Infinity) { a.until=a.clock; a.state='idle'; }
     return true;
   }
-
   function startBout() {
     if (ds.length < 2||bout||ds.some(a=>a.guidePaused||a.guideTarget)) return;
     const leader=ds[nextLeader % 2],follower=ds[(nextLeader+1) % 2];
@@ -1422,7 +1404,6 @@ export function makeDogBrain(model,items,options={}) {
     }
     bout=null; nextBoutAt=max(...ds.map(a=>a.clock))+35;
   }
-
   // Keep virtual couch positions separate from the pathfinding grid. Only the
   // indoor renderer enables visits; travel and guide brains stay ground-based.
   const tvWall=model.openings?.find(o=>o.type==='tvwall');
@@ -1706,7 +1687,8 @@ export function makeDogBrain(model,items,options={}) {
     const hour=room.hour,quiet=hour>=19||hour<6||hour>=13&&hour<15;
     if(!requested&&!bedtime&&!tvOwner&&a.random()>=(room.needs&&a.needs?.rest>.58?.89:quiet?.68:.21)*(globalThis.__season?.sofa??1))return false;
     // Rotate options after a visit. Start on the familiar sofa during naps.
-    const options=nav.active.flatMap(f=>sofaSeats(f,model.version).map(slot=>({slot,f})));
+    const options=nav.active.flatMap(f=>sofaSeats(f,model.version,
+      room.ownerActivity?.itemId===f.id&&['tv','read','pad'].includes(room.ownerActivity?.id)).map(slot=>({slot,f})));
     const preferChair=a.preferChair??(!quiet&&a.index===1);
     options.sort((a,b)=>Number(!!b.slot.chair===preferChair)-Number(!!a.slot.chair===preferChair));
     const observe=room.dogLife&&outlook&&!tvOwner&&!room.tv&&hour>=6&&hour<19;
@@ -1732,7 +1714,6 @@ export function makeDogBrain(model,items,options={}) {
           if(!takeoff||dist2(takeoff,slot.seat)>160**2||
              ds.some(b=>b.visit&&!(b.visit.bed&&b.visit.phase==='sleep')&&dist2(b.visit.from,takeoff)<32**2))continue;
         }else if(!takeoff||dist2(takeoff,slot.approach)>45**2)continue;
-
         if(slot.chair){
           const dx=slot.approach.x-slot.seat.x,dy=slot.approach.y-slot.seat.y,len=hypot(dx,dy);
           // Crouch clear of an armchair's seat.
@@ -1755,7 +1736,6 @@ export function makeDogBrain(model,items,options={}) {
     }
     return false;
   }
-
   const duet=pairRoutine(ds,poses,()=>{
     if(!lounge)return false;
     for(let x=660;x<=900;x+=20)for(let y=280;y<=360;y+=20){
@@ -1795,7 +1775,6 @@ export function makeDogBrain(model,items,options={}) {
       if(bout)endBout();
       workout.begin?.(nav,cue);
     }else workout?.stop?.(poses);
-
     if (!exercise&&(!routine||routine.phase==='active')&&!bout&&ds.length >= 2&&ds.every(a=>a.nextAction!=='pair'&&!a.life&&!a.visit&&!a.reserved&&!a.play&&!a.guidePaused&&!a.guideTarget&&!a.guideRoute)&&min(...ds.map(a=>a.clock)) >= nextBoutAt &&
       ds.every(a=>!a.path.length&&['idle','rest','eat'].includes(a.state))) startBout();
     if (bout) {
@@ -2036,7 +2015,6 @@ export function makeDogBrain(model,items,options={}) {
     if(!exercise)makeRoom(dt);
       return poses;
   }
-
   function update(dtSeconds) {
     let remaining = clamp(Number(dtSeconds) || 0, 0, 0.5);
     while (remaining > 0) {
@@ -2046,7 +2024,6 @@ export function makeDogBrain(model,items,options={}) {
     }
     return poses;
   }
-
   return { petSpot, setSocialScene: social.call, finishSocialScene:social.finishCall, getDogItems:()=>ds.map(a=>a.item), get ownerStride(){return stride;}, get ownerBlock(){return stuck;}, get needs(){return ds.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
     get respondingToOwner(){return !!(room?.life&&room.needs&&Traits.activity?.(room));},
     get pairing(){return ds.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),

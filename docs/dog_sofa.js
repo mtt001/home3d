@@ -17,7 +17,7 @@ export function seatSupport(f){
   return {x:f.x,y:f.y,w,d,angle:f.angle||0,rects};
 }
 // Local cushion centres match the geometry builders. The ladder chair faces -Z.
-export function sofaSeats(f,version){
+export function sofaSeats(f,version,occupied=false){
   const kind=f.category;
   if(['armchair','woodchair','chair','foldchair'].includes(kind)){
     if(f.visible===false||f.w<36||f.d<38)return [];
@@ -43,10 +43,12 @@ export function sofaSeats(f,version){
     const top=bed?Math.max(36,...blankets.filter(([,bx,bz,w,d])=>
       Math.abs(z-bz)<=Math.min(d,f.d/3)/2&&Math.abs(x-bx)<=w/2)
       .map(([, ,bz])=>38+blanketThickness(bz)/2)):f.h*.5;
-    const approach=bed?sofaPoint(f,-f.w/2-42,along*.12):sofaPoint(f,x,f.d/2+42);
+    const side=bed&&occupied&&i===0;
+    const approach=side?sofaPoint(f,-156,17):bed?sofaPoint(f,-f.w/2-42,along*.12):sofaPoint(f,x,f.d/2+42);
     return {itemId:f.id,key:f.id+':'+i,seat:sofaPoint(f,x,z),height:top+(f.elev||0),
       top:bed?seatSupport(f):undefined,support:{x:f.x,y:f.y,w:f.w,d:f.d,angle:f.angle||0},
-      bedAngle:bed?f.angle||0:null,approach,run:bed?f.w/2+42+x:f.d*.375+42};
+      bedAngle:bed?f.angle||0:null,approach,exitChecked:side,lip:side?156-f.w/2:undefined,
+      run:side?156+x:bed?f.w/2+42+x:f.d*.375+42};
   });
 }
 const angle=(p,q)=>Math.atan2(q.y-p.y,q.x-p.x);
