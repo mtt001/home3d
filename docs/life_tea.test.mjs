@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {understand} from './companion.js';
 import {parse} from './nl_grammar.js';
 import {station,createLife,storyAt} from './owner_life.js';
 import {createNav} from './fpv_nav.js';
@@ -9,8 +10,9 @@ import {teaBeat} from './life_tea.js';
 
 test('tea commands, completed statements and negatives',()=>{
   for(const text of ['泡茶','我想喝茶','泡杯茶','熱茶','請泡一杯茶'])
-    assert.equal(parse(text).steps?.[0]?.kind,'tea',text);
-  for(const text of ['泡茶了','茶泡好了','不要泡茶','泡茶了嗎'])assert.ok(!parse(text).steps?.some(s=>s.kind==='tea'),text);
+    for(const interpret of [parse,understand])assert.equal(interpret(text).steps?.[0]?.kind,'tea',text);
+  for(const text of ['泡茶了','茶泡好了','不要泡茶','泡茶了嗎','已經泡茶了','我泡完茶了','茶已經泡好了'])
+    for(const interpret of [parse,understand])assert.ok(!interpret(text).steps?.some(s=>s.kind==='tea'),text);
 });
 test('tea follows the brew station from four starts',()=>{
   const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));applyKitchenPhoto(m.furniture);
@@ -39,6 +41,26 @@ test('requested tea counts for the afternoon only on completion',()=>{
     assert.equal(calls.filter(id=>id==='tea').length,1);
   }finally{[globalThis.window,globalThis.document]=saved;}
 });
+for(const request of [false,true])test(request?'morning request satisfies afternoon tea':'scheduled tea finishes once and leaves juice on time',()=>{
+  const saved=[globalThis.window,globalThis.document];
+  globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};
+  try{
+    const at=t=>Date.parse('2027-01-04T'+t+':00+08:00');
+    let now=at(request?'09:00':'15:12');
+    const calls=[];
+    const life=createLife({select:storyAt,host:{append(){},dataset:{}},clock:()=>now,
+      begin:id=>{calls.push(id);return {id,path:[],lasts:id==='tea'?36:undefined};},stop(){}});
+    const run=()=>{life.settle();for(let i=0;i<480;i++){now+=250;life.tick(.25,true,false);}};
+    life.open();
+    if(request){assert.ok(life.ask('tea'));run();now=at('15:12');}
+    run();
+    assert.equal(calls.filter(id=>id==='tea').length,1);
+    assert.notEqual(calls.at(-1),'tea');
+    now=at('15:30');run();assert.ok(calls.includes('juice'));
+    now=at('15:12')+86400000;run();
+    assert.equal(calls.filter(id=>id==='tea').length,2);
+  }finally{[globalThis.window,globalThis.document]=saved;}
+});
 test('stopping tea returns the pose before another activity begins',()=>{
   const saved=[globalThis.window,globalThis.document];
   globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};
@@ -64,4 +86,26 @@ test('drawn tea rig motion and contact measurements',{skip:!three},async()=>{
   verifyTea(r);
   assert.equal(r.routes.length,4);assert.equal(r.stopCases,4);assert.ok(r.hidden);
   assert.ok(r.counts.cup&&r.counts.kettle&&r.counts.tag);
+});
+
+test('a night request leaves both resting dogs asleep on the way to tea and at the counter',async()=>{
+  const {makeDogBrain}=await import('./dog_brain.js');
+  const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  applyKitchenPhoto(m.furniture);
+  const brain=makeDogBrain(m,m.furniture,{seed:1});
+  const room={hour:23,tuckIn:true,life:true,dogLife:true,dogPair:true,needs:brain.needs,tv:false,awake:false};
+  brain.setLivingRoom(room);
+  for(let i=0;i<180;i++)brain.update(1/30);
+  assert.equal(brain.poses.length,2);
+  const nav=createNav(m,()=>m.furniture),start=station('desk',m.furniture,nav,nav.spawn()).end;
+  const tea=station('tea',m.furniture,nav,start);
+  for(let i=0;i<tea.path.length+36*30;i++){
+    const owner=tea.path[i]??tea.end;
+    brain.setLivingRoom({...room,owner,ownerActivity:{...owner,id:'tea',itemId:tea.itemId,yaw:tea.yaw,
+      t:Math.max(0,i-tea.path.length)/30,weight:i<tea.path.length?0:1}});
+    for(const dog of brain.update(1/30)){
+      assert.equal(dog.sofa,'sleep',dog.id+' at '+i);
+      assert.ok(Math.hypot(dog.x-owner.x,dog.y-owner.y)>40,dog.id+' at '+i);
+    }
+  }
 });

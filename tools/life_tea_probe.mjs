@@ -72,7 +72,7 @@ export async function probe({quick=false}={}){
       for(let j=0;j<n;j+=3){
         const pts=[0,1,2].map(k=>V().fromBufferAttribute(p,idx?idx.getX(j+k):j+k).applyMatrix4(m));
         const tri=new T.Triangle(...pts),center=tri.getMidpoint(V());
-        if(kind==='cup'&&!(o.geometry.type==='TorusGeometry'&&center.x< -4))continue;
+        if(kind==='cup'&&!(o.geometry.type==='TorusGeometry'&&o.scale.y>1))continue;
         if(kind==='kettle'&&!(center.x< -5&&center.y>1&&center.y<9))continue;
         tris.push(tri);
       }
@@ -80,19 +80,61 @@ export async function probe({quick=false}={}){
     return tris;
   }
   const triangles=Object.fromEntries(Object.entries(objects).map(([k,g])=>[k,surface(g,k)]));
-  const near=V(),point=V(),local=V();
+  // Both handle loops lie in XY. The two Z crossings bound the drawn
+  // tube at this vertex. Only test triangles in the local centimetre cell.
+  const cells={};
+  for(const kind of ['cup','kettle']){
+    const grid=cells[kind]=new Map();
+    for(const tri of triangles[kind]){
+      const box=new T.Box3().setFromPoints([tri.a,tri.b,tri.c]);
+      for(let x=Math.floor(box.min.x);x<=box.max.x;++x)
+        for(let y=Math.floor(box.min.y);y<=box.max.y;++y){
+          const key=x*100+y;
+          if(!grid.has(key))grid.set(key,[]);
+          grid.get(key).push(tri);
+        }
+    }
+  }
+  const rayZ=new T.Ray(V(),V(0,0,1)),hit=V();
+  function penetration(kind,p){
+    const bucket=cells[kind]?.get(Math.floor(p.x)*100+Math.floor(p.y));
+    if(!bucket||Math.abs(p.z)>1)return 0;
+    rayZ.origin.set(p.x,p.y,-2);
+    let lo=Infinity,hi=-Infinity;
+    for(const {a,b,c} of bucket)if(rayZ.intersectTriangle(a,b,c,false,hit)){
+      lo=Math.min(lo,hit.z);hi=Math.max(hi,hit.z);
+    }
+    if(p.z<=lo||p.z>=hi)return 0;
+    let d=Infinity;
+    for(const tri of triangles[kind])d=Math.min(d,tri.closestPointToPoint(p,near).distanceToSquared(p));
+    return Math.sqrt(d);
+  }
+  const boxes={};
+  for(const [kind,tris] of Object.entries(triangles)){
+    boxes[kind]=new T.Box3();
+    for(const tri of tris){
+      tri.box=new T.Box3().setFromPoints([tri.a,tri.b,tri.c]);
+      boxes[kind].union(tri.box);
+    }
+  }
+  const near=V(),point=V();
   function gap(side,kind){
     const inv=objects[kind].matrixWorld.clone().invert();
     let best=Infinity;
-    // Subsample drawn skinned vertices, retaining the exact nearest triangle.
-    for(let j=0;j<vertices[side].length;j+=6){
+    // Prune only when the bounding box proves this vertex cannot improve the result.
+    for(let j=0;j<vertices[side].length;j++){
       const i=vertices[side][j];
       hand.getVertexPosition(i,point).applyMatrix4(hand.matrixWorld).applyMatrix4(inv);
+      const bound=boxes[kind].distanceToPoint(point);
+      if(!bound&&kind!=='tag')max(kind+'InsideCm',penetration(kind,point));
+      if(bound*bound>=best)continue;
       for(const tri of triangles[kind]){
+        if(tri.box.distanceToPoint(point)**2>=best)continue;
         tri.closestPointToPoint(point,near);
         best=Math.min(best,near.distanceToSquared(point));
       }
     }
+    max(kind+"InsideCm",0);
     return Math.sqrt(best);
   }
   const fixtures=new T.Group(),between=createPartitions(model);
@@ -105,6 +147,11 @@ export async function probe({quick=false}={}){
   }
   fixtures.updateMatrixWorld(true);
   const ray=new T.Raycaster(),shot=counterShot({...place,id:'tea'}),eye=V(shot.eye.x,shot.eye.y,shot.eye.z);
+  const lenses=[.75,4/3].map(aspect=>{
+    const camera=new T.PerspectiveCamera(70,aspect,3,18000);
+    camera.position.copy(eye);camera.lookAt(shot.aim.x,shot.aim.y,shot.aim.z);
+    camera.updateMatrixWorld();return camera;
+  });
   // Project the skinned shirt triangles in the avatar frame. Paired ray
   // crossings give the actual shirt volume at each sampled hand vertex.
   const outfit=avatar.root.getObjectByName('outfit-baked');
@@ -142,6 +189,16 @@ export async function probe({quick=false}={}){
       return depth;
     };
   }
+  // Station-local coordinates of the visible steel and ceramic shells.
+  const shells=['cup','kettle'].map(kind=>{
+    const obj=objects[kind],points=[],inv=obj.matrixWorld.clone().invert();
+    obj.traverse(o=>{
+      if(!o.isMesh||!o.visible)return;
+      const attr=o.geometry.attributes.position,mat=inv.clone().multiply(o.matrixWorld);
+      for(let i=0;i<attr.count;i++)points.push(V().fromBufferAttribute(attr,i).applyMatrix4(mat));
+    });
+    return {kind,obj,points};
+  });
   const maxima={},contacts={},counts={},worst={},minima={};let prev=null,previousProps=null,feet=null;
   const max=(k,v)=>{if(Number.isFinite(v))maxima[k]=Math.max(maxima[k]??0,v);};
   function sample(t,mode,stow=null){
@@ -157,6 +214,17 @@ export async function probe({quick=false}={}){
     });
     if(prev)for(let i=0;i<2;i++){const d=p[i].distanceTo(prev[i]),key=mode+'HandStepCm';if(d>(maxima[key]??0))worst[key]={t,stow,side:i};max(key,d);}
     prev=p;
+    if(mode==='main'||mode==='stop'){
+      for(const {kind,obj,points} of shells){
+        const v=V();
+        for(const p of points){
+          v.copy(p).applyMatrix4(obj.matrix);
+          max(kind+'BelowCounterCm',-v.y);
+          // A cylinder enclosing the coffee filter, its base and beaker.
+          if(v.y<25&&v.y>0)max(kind+'DripperOverlapCm',6.3-Math.hypot(v.x+12,v.z+3));
+        }
+      }
+    }
     const propPos=Object.values(objects).map(o=>o.getWorldPosition(V()));
     if(previousProps)propPos.forEach((p,i)=>max(mode+'PropStepCm',p.distanceTo(previousProps[i])));
     previousProps=propPos;
@@ -174,6 +242,11 @@ export async function probe({quick=false}={}){
           cup:objects.cup.getWorldPosition(V()),kettle:objects.kettle.getWorldPosition(V())};
         for(const [name,target] of Object.entries(targets)){
           if(name==='kettle'&&!teaBeat(t).kettleReach)continue;
+          for(const camera of lenses){
+            const projected=target.clone().project(camera);
+            const extent=Math.max(Math.abs(projected.x),Math.abs(projected.y));
+            max((camera.aspect<1?'portrait':'landscape')+'Extent',extent);
+          }
           const dir=target.clone().sub(eye),len=dir.length();
           ray.set(eye,dir.normalize());ray.far=Math.max(0,len-.5);
           const hits=ray.intersectObject(fixtures,true).filter(h=>{
@@ -184,26 +257,34 @@ export async function probe({quick=false}={}){
         }
       }
     }
-    if(mode==='main'&&Math.round(t*60)%6===0){
-      if(Math.round(t*60)%30===0){
+    const returning=mode==='stop'&&stow<2.25&&(b.kettle>0&&stow<1.45||t>22&&t<35.1||t>1&&t<2.5||t>3.2&&t<5.3||t>15.8&&t<20.5);
+    if(mode==='main'&&(!quick||Math.round(t*60)%6===0)||returning&&(!quick||Math.round(stow*60)%6===0)){
+      if(Math.round((stow??t)*60)%(quick?30:6)===0){
         const depth=shirtDepth(),inv=avatar.root.matrixWorld.clone().invert();
         for(const side of vertices)for(let j=0;j<side.length;j+=6){
           hand.getVertexPosition(side[j],point).applyMatrix4(hand.matrixWorld).applyMatrix4(inv);
           const d=depth(point);
-          if(d>(maxima.handShirtDepthCm??0))worst.shirt={t,side:vertices.indexOf(side),point:point.toArray(),depth:d};
+          if(d>(maxima.handShirtDepthCm??0))worst.shirt={t,stow,side:vertices.indexOf(side),point:point.toArray(),depth:d};
           max('handShirtDepthCm',d);
         }
       }
-      if(b.sip>.98){
-        const rim=V(0,9.6,4.3).applyMatrix4(objects.cup.matrixWorld);
+      if(mode==='main'&&b.sip>.98){
+        const head=avatar.root.getObjectByName('Head');
+        const face=V(0,0,1).applyQuaternion(head.getWorldQuaternion(Q()));
+        const center=V(0,9,0).applyMatrix4(objects.cup.matrixWorld);
+        const forward=center.sub(sipLip(head,V())).dot(face);
+        minima.rimAheadCm=Math.min(minima.rimAheadCm??Infinity,forward);
+        const rim=V(0,9,-4.7).applyMatrix4(objects.cup.matrixWorld);
         max('sipRimLipCm',rim.distanceTo(sipLip(avatar.root.getObjectByName('Head'),V())));
         counts.sip=(counts.sip??0)+1;
       }
       const stream=scene.getObjectByName('tea-stream');
       if(stream.visible){
         const a=V(0,-.5,0).applyMatrix4(stream.matrixWorld),z=V(0,.5,0).applyMatrix4(stream.matrixWorld);
+        max('streamOffsetCm',Math.hypot(a.x-z.x,a.z-z.z));
+        max('streamEndCm',z.distanceTo(scene.getObjectByName('tea-water').getWorldPosition(V())));
         const axis=z.clone().sub(a),len=axis.lengthSq();
-        for(let side=0;side<2;side++)for(let j=0;j<vertices[side].length;j+=6){
+        for(let side=0;side<2;side++)for(let j=0;j<vertices[side].length;j++){
           hand.getVertexPosition(vertices[side][j],point).applyMatrix4(hand.matrixWorld);
           const u=Math.max(0,Math.min(1,point.clone().sub(a).dot(axis)/len));
           const d=point.distanceTo(a.clone().addScaledVector(axis,u));
@@ -215,8 +296,10 @@ export async function probe({quick=false}={}){
       if(b.kettleReach>.99)checks.push([1,'kettle']);
       if(b.bagReach>.99)checks.push([1,'tag']);
       for(const [side,kind] of checks){
+        const before=maxima[kind+'InsideCm']??0;
         const d=gap(side,kind),r=contacts[kind]??=[Infinity,0];
         r[0]=Math.min(r[0],d);r[1]=Math.max(r[1],d);
+        if(maxima[kind+'InsideCm']>before)worst[kind+'Depth']=t;
         counts[kind]=(counts[kind]??0)+1;
         if(kind==='tag'){
           const box=objects.tag.children[0],inv=box.matrixWorld.clone().invert(),dim=box.geometry.parameters;
@@ -226,32 +309,45 @@ export async function probe({quick=false}={}){
             max('tagInsideCm',depth);
           }
         }
-        if(d>1.5)(worst[kind]??=[]).push([t,+d.toFixed(2)]);
+        if(d>1.5)(worst[kind]??=[]).push([t,stow,+d.toFixed(2)]);
       }
     }
   }
-  for(let f=0;f<=36*60;f++){const t=f/60;update(t);sample(t,'main');}
+  const fade=f=>{const k=Math.min(1,f*1.6/60);return k*k*(3-2*k);};
+  const stops=quick?[1,8,17,28]:[.5,1.5,3,4.5,6.5,8.5,10.5,13,15.5,17.5,19.5,22.5,24.5,28,31,34];
+  function release(t,stow){
+    for(let f=1;f<=38;f++){update(t,stow,1-fade(f));sample(t,'release',stow);}
+    max('cupParkErrorCm',objects.cup.position.distanceTo(V(-12,0,-20)));
+    max('potParkErrorCm',objects.kettle.getWorldPosition(V()).distanceTo(V(place.kettleAnchor.x+28,place.kettleAnchor.h,place.kettleAnchor.y-12)));
+    update(null);sample(t,'release',stow);
+    assert.equal(scene.getObjectByName('life-tea').visible,false);
+  }
+  for(let f=0;f<=36*60;f++){
+    const t=f/60;update(t,null,fade(f));sample(t,'main');
+    if(stops.includes(t))for(let i=0;i<12;i++){update(t,null,fade(f));sample(t,'pause');}
+  }
   const cupEnd=objects.cup.getWorldPosition(V());
   const saucer=scene.getObjectByName('tea-saucer').getWorldPosition(V());
   const bagEnd=scene.getObjectByName('tea-bag').getWorldPosition(V());
   const support={cupHeightCm:cupEnd.y-place.height,bagToSaucerCm:bagEnd.distanceTo(saucer)};
-  const stops=quick?[1,8,17,28]:[.5,1.5,3,4.5,6.5,8.5,10.5,13,15.5,17.5,19.5,22.5,24.5,28,31,34];
+  release(36,null);
   for(const t of stops){
     prev=previousProps=null;
-    for(let f=0;f<=Math.ceil(t*60);f++)update(f/60);
+    for(let f=0;f<=Math.ceil(t*60);f++)update(f/60,null,fade(f));
     sample(t,'stop');
-    for(let f=1;f<=204;f++){update(t,f/60);sample(t,'stop',f/60);}
+    for(let f=1;f<=204;f++){update(t,f/60,fade(t*60));sample(t,'stop',f/60);}
+    release(t,3.4);
   }
   update(null);
   const hidden=!scene.getObjectByName('life-tea').visible;
   return {routes,maxima,minima,support,contacts,counts,worst,stopCases:stops.length,hidden,
     limits:{gapCm:[0,1.5],insideCm:.5,handStepCm:8,flexDeg:75,sideDeg:30},
-    unverified:['signed penetration except tag box','body and dog clearance','all furniture and camera visibility','feet during walking']};
+    unverified:['body and dog clearance','all furniture and camera visibility','feet during walking']};
 }
 export function verifyTea(r){
   assert.equal(r.routes.length,4);assert.ok(r.hidden);
   const m=r.maxima;
-  for(const mode of ['main','stop']){
+  for(const mode of ['main','stop','pause','release']){
     assert.ok(m[mode+'HandStepCm']<=8,mode+' hand step');
     assert.ok(m[mode+'FlexDeg']<=75,mode+' flexion');
     assert.ok(m[mode+'SideDeg']<=30,mode+' side bend');
@@ -261,13 +357,22 @@ export function verifyTea(r){
     assert.ok(r.counts[name]>0,name+' samples');
     assert.ok(r.contacts[name][1]<=1.5,name+' gap '+r.contacts[name][1]);
   }
-  assert.ok((m.tagInsideCm??0)<=.5);
+  for(const kind of ['cup','kettle','tag'])
+    assert.ok(m[kind+'InsideCm']<=.5,kind+' penetration '+m[kind+'InsideCm']);
   assert.ok(Math.abs(r.support.cupHeightCm)<.1&&r.support.bagToSaucerCm<3);
+  assert.ok(m.cupParkErrorCm<.01&&m.potParkErrorCm<.01);
+  for(const kind of ['cup','kettle']){
+    assert.ok(m[kind+'BelowCounterCm']<.01,kind+' below counter');
+    assert.ok(m[kind+'DripperOverlapCm']<.01,kind+' near dripper');
+  }
   assert.ok(m.plantedFootDriftCm<.5);
   assert.ok(m.plantedFootRotationDeg<.1);
   assert.ok((m.handShirtDepthCm??0)<=.5);
   assert.ok(r.counts.sip>0&&m.sipRimLipCm<1.5);
+  assert.ok(m.streamOffsetCm<.5&&m.streamEndCm<.01);
+  assert.ok(m.portraitExtent<1&&m.landscapeExtent<1);
   assert.ok(r.minima.streamHandCm>1);
+  assert.ok(r.minima.rimAheadCm>3,'cup must be in front of the lips');
   for(const [key,value] of Object.entries(r.counts))
     if(/^(fixture|partition)Occluded_/.test(key))assert.equal(value,0,key);
 }

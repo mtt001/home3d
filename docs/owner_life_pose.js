@@ -304,8 +304,9 @@ export function lifeRig(T,root,arms,model){
     if(washTwist&&!sleeveHooked.R)easeSleeve('R');
     // Carrying the dogs' dishes from the counter has its own props and hands: nothing of the jug's.
     if(pose?.id==='feed'&&pose.fromKitchen)pose={...pose,id:'serve'};
-    setKitchenActivity(pose?.id==='juice'&&pose.stow>=STOW?null:pose?.id);
-    setBrewMugTaken(pose?.id==='coffee'&&!!pose.fromBrew);
+    const teaReady=pose?.id==='tea'&&typeof tea==='function';
+    setKitchenActivity(pose?.id==='juice'&&pose.stow>=STOW||pose?.id==='tea'&&!teaReady?null:pose?.id);
+    setBrewMugTaken(teaReady||pose?.id==='coffee'&&!!pose.fromBrew);
     thumbFit=null;
     if(pose?.id!=='coffee')for(const turn of cupTurns)turn.t=null;
     if(pose?.id!=='brew'&&pose?.id!=='juice'){
