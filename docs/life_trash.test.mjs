@@ -7,6 +7,7 @@ import { createNav, TRASH_BIN } from './fpv_nav.js';
 import { houseStation, allowed } from './life_house.js';
 import { createLife, storyAt } from './owner_life.js';
 import { createWander } from './owner_wander.js';
+import { match } from './voice_match.js';
 import { understand } from './companion.js';
 
 const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
@@ -14,11 +15,15 @@ const nav=createNav(model,()=>model.furniture);
 const starts=[[896,163],[776,600],[400,320],[314,653]];
 
 test('trash commands, reports and refusals',()=>{
-  for(const text of ['倒垃圾','去倒垃圾','幫我倒一下垃圾','把垃圾拿去','把垃圾倒掉','丟垃圾','take out the trash','take the rubbish out'])
+  for(const text of ['倒垃圾','去倒垃圾','幫我倒一下垃圾','把垃圾拿去','把垃圾拿去倒掉','把垃圾拿去丟','垃圾拿去倒','把垃圾倒掉','丟垃圾','take out the trash','take the rubbish out'])
     assert.deepEqual(understand(text).steps?.map(s=>s.kind),['trash'],text);
   for(const text of ['垃圾倒好了','倒垃圾了','垃圾丟掉了','倒完垃圾了','不要倒垃圾','別倒垃圾'])
     assert.ok(!understand(text).steps?.some(s=>s.kind==='trash'),text);
   assert.deepEqual(understand('垃圾倒好了，然後喝水').steps?.map(s=>s.kind),['drink']);
+  const voice=text=>match([text],understand).result?.steps?.map(step=>step.kind);
+  for(const text of ['幫我倒一下垃圾','該倒垃圾了','把垃圾拿去丟掉'])assert.deepEqual(voice(text),['trash']);
+  for(const text of ['我倒垃圾了','不要倒垃圾','垃圾倒好了'])assert.ok(!voice(text)?.includes('trash'));
+  for(const text of ['停止','暫停'])assert.deepEqual(voice(text),['stop']);
   for(const h of [0,6,18,20,23])assert.equal(allowed('trash',h),h>=18&&h<21);
 });
 
