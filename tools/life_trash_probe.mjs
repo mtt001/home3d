@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { load } from './motion_fixture.mjs';
+import { applyKitchenPhoto } from '../docs/kitchen_photo.js';
 import { createNav } from '../docs/fpv_nav.js';
 import { houseStation } from '../docs/life_house.js';
 import { trashBeat, TRASH_LID_ANGLE } from '../docs/life_trash.js';
@@ -12,6 +13,7 @@ import { travelSpeed } from '../docs/life_transition.js';
 import { createStride } from '../docs/fpv_stride.js';
 
 const model=JSON.parse(readFileSync(new URL('../docs/model.json',import.meta.url)));
+applyKitchenPhoto(model.furniture);
 const nav=createNav(model,()=>model.furniture);
 const starts=[[896,163],[776,600],[400,320],[314,653]];
 const stations=starts.map(([x,y])=>houseStation('trash',model.furniture,nav,nav.nearestFree({x,y})));
@@ -48,11 +50,14 @@ const outfit=avatar.root.getObjectByName('outfit-baked');
 const bodyIndices=outfit?[...new Set(outfit.geometry.index.array)].filter((_,i)=>i%32===0):[];
 Object.assign(result,{binBodyHits:0,binHandShellHits:0,bagBodyHits:0,lidFrames:0,
   lidMaxGap:0,lidMinGap:Infinity,closeMaxGap:0,closeMinGap:Infinity,closeFrames:0,tripSeconds:0,walkSeconds:0});
-let previous=null, previousFeet=null, previousPose=null;
+let previous=null, previousFeet=null, previousPose=null, wasWalking=false, stillFrames=0, previousYaw=null;
+Object.assign(result,{rimViolations:0,minExitBottom:Infinity,walkSwing:0,settledFootDrift:0});
 function sample(p,yaw,pose,walking,footing,walked,measure=true){
   avatar.update({visible:true,dt:1/60,x:p.x,z:p.y,yaw,life:pose,walking,footing,
     floorWalk:walking,freeWalk:true,walkDistance:walked,automatic:true,approach:pose?.id});
   avatar.root.parent.updateMatrixWorld(true);
+  stillFrames=walking||previousYaw!=null&&Math.abs(Math.atan2(Math.sin(yaw-previousYaw),Math.cos(yaw-previousYaw)))>.0001?0:stillFrames+1;
+  previousYaw=yaw;
   const hands=[palm('l'),palm('r')];
   const feet=[pos('footl'),pos('footr')];
   if(measure){
@@ -71,8 +76,22 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true){
       }
       const trunk=pos('neck').sub(pos('upperlegl').add(pos('upperlegr')).multiplyScalar(.5));
       result.maxBack=Math.max(result.maxBack,Math.abs(Math.atan2(trunk.dot(v(Math.sin(yaw),0,-Math.cos(yaw))),trunk.y)*180/Math.PI));
-      if(!walking&&previousFeet)for(let i=0;i<2;i++)result.maxFootDrift=Math.max(result.maxFootDrift,feet[i].distanceTo(previousFeet[i]));
+      if(!walking&&previousFeet)for(let i=0;i<2;i++){
+        const drift=feet[i].distanceTo(previousFeet[i]);
+        result.maxFootDrift=Math.max(result.maxFootDrift,drift);
+        if(!wasWalking&&stillFrames>18&&drift>result.settledFootDrift){result.settledFootDrift=drift;result.footAt=JSON.stringify({leg:pose.leg,t:pose.t,stow:pose.stow,stillFrames});}
+      }
       const bag=avatar.root.getObjectByName('trash-bag');
+      if(bag?.visible&&bag.parent.visible){
+        const centre=bag.getWorldPosition(v()), bottom=centre.y-29;
+        const offset=Math.hypot(centre.x-120,centre.z-554);
+        if((pose.leg??0)===0&&pose.t>=5.9&&offset>1){
+          result.minExitBottom=Math.min(result.minExitBottom,bottom);
+          if(bottom<44)result.rimViolations++;
+        }
+        if(walking&&pose.leg===1&&pose.stow==null)
+          result.walkSwing=Math.max(result.walkSwing,Math.abs(bag.quaternion.z));
+      }
       // Sample drawn clothing and hands against the bin's tapered shell.
       if(result.frames%10===0){
         const shell=p=>{
@@ -138,7 +157,7 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true){
       }
     }
   }
-  previous=hands;previousFeet=feet;previousPose={id:pose?.id,leg:pose?.leg??0,t:pose?.t,stow:pose?.stow};
+  wasWalking=walking;previous=hands;previousFeet=feet;previousPose={id:pose?.id,leg:pose?.leg??0,t:pose?.t,stow:pose?.stow};
 }
 globalThis.window={addEventListener(){}};
 globalThis.document={createElement:()=>({style:{}})};

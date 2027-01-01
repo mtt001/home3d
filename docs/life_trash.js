@@ -36,6 +36,7 @@ export function trashBin(T, scene, cx, cy) {
   const liner=part(group,new T.CylinderGeometry(11.7,8,23,24,1,true),0x33383a,0,32.5,0,{side:T.DoubleSide});
   const hinge=new T.Group(); group.add(hinge); hinge.position.set(0,44,-12);
   part(hinge,new T.CylinderGeometry(13,13,.9,24),0x899296,0,0,12);
+  part(hinge,new T.BoxGeometry(3,.8,1.8),0x657073,0,.8,21);
   part(hinge,new T.BoxGeometry(7,.8,2.4),0x657073,0,1,21);
   return pose => {
     const beat=pose?.id==='trash'?trashBeat(pose):null;
@@ -97,18 +98,23 @@ export function trashRig(T,k) {
     const t=leg===0?beat.t*(1-ease(stow)):beat.t;
     const u=leg===2?beat.u*(1-ease(stow)):beat.u;
     const binSpot=pose.stops[0].spot, door=pose.stops[1].spot;
-    const w=weight, lift=ramp(t,5.9,8), neckHeight=39.5+14.5*ramp(t,2.1,3.5);
+    const w=weight, lift=ramp(t,5.9,8), out=ramp(t,7.1,8), neckHeight=39.5+14.5*ramp(t,2.1,3.5);
     const dep=leg===1?ramp(u,.65,2.4):leg>1?1:0;
     const neck=prop.full.position;
     planned(pose,binSpot,neckHeight,neck);
-    neck.lerp(local(v(),46,26,94),lift);
-    neck.x+=18*Math.sin(Math.PI*lift);neck.z-=7*Math.sin(Math.PI*lift);
+    neck.y+=21*ramp(t,5.9,7.1);
+    neck.lerp(local(v(),46,26,94),out);
+    neck.x+=18*Math.sin(Math.PI*out);neck.z-=7*Math.sin(Math.PI*out);
     neck.lerp(planned(pose,door,29),dep);
     neck.x+=8*Math.sin(Math.PI*dep);
+    const walkDistance=Math.hypot(root.position.x+(pose.origin?.x??0)-binSpot.x,
+      root.position.z+(pose.origin?.y??0)-binSpot.y);
+    const swing=leg===1?Math.sin(walkDistance*.105)*ramp(walkDistance,55,95)*(1-ramp(u,.1,.65))*(1-ramp(stow,0,.3)):0;
+    neck.z+=2.2*swing;
     const worldQ=root.getWorldQuaternion(rootQ).invert();
     prop.full.quaternion.copy(worldQ);
     if(leg===0)prop.full.quaternion.multiply(gripQ.setFromAxisAngle(up,ramp(t,3.5,5.9)*Math.PI*2));
-    if(leg===1)prop.full.quaternion.multiply(gripQ.setFromAxisAngle(v(0,0,1),-.12*Math.sin(beat.t*5)*(1-dep)));
+    if(leg===1)prop.full.quaternion.multiply(gripQ.setFromAxisAngle(v(0,0,1),-.12*swing*(1-dep)));
     const dist=Math.hypot(root.position.x+(pose.origin?.x??0)-door.x,
       root.position.z+(pose.origin?.y??0)-door.y);
     prop.full.visible=w>.001&&(leg<2||dist<150);
@@ -127,12 +133,13 @@ export function trashRig(T,k) {
         lidGrip(pose,binSpot,angle,lidHand*w);
       }
       if(gather>0){
-        const n=planned(pose,binSpot,neckHeight).lerp(local(v(),46,26,94),lift);
-        n.x+=18*Math.sin(Math.PI*lift);n.z-=7*Math.sin(Math.PI*lift);
+        const n=planned(pose,binSpot,neckHeight);
+        n.y+=21*ramp(t,5.9,7.1);n.lerp(local(v(),46,26,94),out);
+        n.x+=18*Math.sin(Math.PI*out);n.z-=7*Math.sin(Math.PI*out);
         const side=v(4.7*Math.cos(twist),0,4.7*Math.sin(twist)).multiplyScalar(1-lift);
         const actual=gripNeck(n.clone().add(side),gather*w);
         hand('L',n.clone().sub(side),gather*(1-ramp(t,5.7,6.4))*w,.7);
-        if(actual)neck.lerp(actual,lift*gather*w);
+        if(actual)neck.lerp(actual,out*gather*w);
       }
     } else if(leg===1){
       const db=ramp(u,.1,1.7)*(1-ramp(u,2.45,3));
