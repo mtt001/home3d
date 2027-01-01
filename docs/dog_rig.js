@@ -30,18 +30,18 @@ const {expressive}=Motion;
  */
 export const DOG_FINE = {
   maji: {
-    lengthK: 1.02, bellyLift: .06, chestFull: .10, coatBump: .042, coatWidth: .05, legFluff: 1.2, tailK: 1.25, tailFluff: 1.18,
-    headStand: .70, headWalk: .68, headSit: .68, tailStand: .10, tailWalk: .12, tailCurl: .15, tailSit: .75,
-    wagBase: 1.4, wagGain: 3.2, wagAmp0: .12, wagAmp1: .28, strideCm: 35, sitPitch: .85, sitRear: .95, sitHeadZ: -.85, hockFold: 1.0, hockSquash: .4,
-    measured: { bodyLenOverWithers: 1.09, legOverWithers: .34, chestDepthOverWithers: .62, headLenOverBody: .30,
-      muzzleOverHead: .42, tailLenOverBody: .55, strideHz: 2.2, wagHz: 3.0, sitPitchRad: .85 },
+   lengthK: 1.02, bellyLift: .06, chestFull: .10, coatBump: .042, coatWidth: .05, legFluff: 1.2, tailK: 1.25, tailFluff: 1.18,
+   headStand: .70, headWalk: .68, headSit: .68, tailStand: .10, tailWalk: .12, tailCurl: .15, tailSit: .75,
+   wagBase: 1.4, wagGain: 3.2, wagAmp0: .12, wagAmp1: .28, strideCm: 35, sitPitch: .85, sitRear: .95, sitHeadZ: -.85, hockFold: 1.0, hockSquash: .4,
+   measured: { bodyLenOverWithers: 1.09, legOverWithers: .34, chestDepthOverWithers: .62, headLenOverBody: .30,
+     muzzleOverHead: .42, tailLenOverBody: .55, strideHz: 2.2, wagHz: 3.0, sitPitchRad: .85 },
   },
   sara: {
-    lengthK: 1.05, bellyLift: .22, chestFull: 0, coatBump: .012, coatWidth: 0, legFluff: 1, tailK: 1.1, tailFluff: 1.3,
-    headStand: .68, headWalk: .66, headSit: .70, tailStand: -.08, tailWalk: -.02, tailCurl: 1.0, tailSit: .75,
-    wagBase: 1.4, wagGain: 3.2, wagAmp0: .1, wagAmp1: .22, strideCm: 35, sitPitch: .85, sitRear: .95, sitHeadZ: -.85, hockFold: 1.0, hockSquash: .4,
-    measured: { bodyLenOverWithers: 1.12, legOverWithers: .40, chestDepthOverWithers: .57, headLenOverBody: .31,
-      muzzleOverHead: .45, tailLenOverBody: .45, strideHz: 2.1, wagHz: 3.0, sitPitchRad: .85 },
+   lengthK: 1.05, bellyLift: .22, chestFull: 0, coatBump: .012, coatWidth: 0, legFluff: 1, tailK: 1.1, tailFluff: 1.3,
+   headStand: .68, headWalk: .66, headSit: .70, tailStand: -.08, tailWalk: -.02, tailCurl: 1.0, tailSit: .75,
+   wagBase: 1.4, wagGain: 3.2, wagAmp0: .1, wagAmp1: .22, strideCm: 35, sitPitch: .85, sitRear: .95, sitHeadZ: -.85, hockFold: 1.0, hockSquash: .4,
+   measured: { bodyLenOverWithers: 1.12, legOverWithers: .40, chestDepthOverWithers: .57, headLenOverBody: .31,
+     muzzleOverHead: .45, tailLenOverBody: .45, strideHz: 2.1, wagHz: 3.0, sitPitchRad: .85 },
   },
 };
 // Short legs, quick steps: the stride grows with speed (27 cm ambling, 35 at the guided 75 cm/s,
@@ -74,89 +74,89 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(t, 0, 1));
   const smooth=(a,b,x)=>{ const t=clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); };
   const spot=(x,z,cx,cz,rx,rz,seed)=>{
-    const angle=Math.atan2(z-cz,x-cx);
-    const wobble=1+.10*Math.sin(angle*3+seed)+.055*Math.sin(angle*5-seed*1.7)+.035*Math.cos(angle*8+seed);
-    const d=Math.sqrt(((x-cx)/rx)**2+((z-cz)/rz)**2)/wobble;
-    return 1-smooth(.73,1.20,d);
+   const angle=Math.atan2(z-cz,x-cx);
+   const wobble=1+.10*Math.sin(angle*3+seed)+.055*Math.sin(angle*5-seed*1.7)+.035*Math.cos(angle*8+seed);
+   const d=Math.sqrt(((x-cx)/rx)**2+((z-cz)/rz)**2)/wobble;
+   return 1-smooth(.73,1.20,d);
   };
   function ellipsoid(parent, name, material, pos, scale, colorA = white, colorB = colorA, segments = 6, rings = 4) {
-    const geo = new THREE.SphereGeometry(1, segments, rings), colors = [];
-    const p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i), x = p.getX(i), z = p.getZ(i);
-      const shade = 0.94 + 0.08 * Math.max(0, y) + 0.035 * Math.sin(x * 11 + z * 7);
-      const c = mix(colorA, colorB, clamp((x + 1) * 0.5, 0, 1)).multiplyScalar(shade);
-      colors.push(c.r, c.g, c.b);
-    }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    const mesh = new THREE.Mesh(geo, material); mesh.name = name;
-    mesh.position.set(...pos); mesh.scale.set(...scale); mesh.castShadow = mesh.receiveShadow = true;
-    parent.add(mesh); return mesh;
+   const geo = new THREE.SphereGeometry(1, segments, rings), colors = [];
+   const p = geo.attributes.position;
+   for (let i = 0; i < p.count; i++) {
+     const y = p.getY(i), x = p.getX(i), z = p.getZ(i);
+     const shade = 0.94 + 0.08 * Math.max(0, y) + 0.035 * Math.sin(x * 11 + z * 7);
+     const c = mix(colorA, colorB, clamp((x + 1) * 0.5, 0, 1)).multiplyScalar(shade);
+     colors.push(c.r, c.g, c.b);
+   }
+   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+   const mesh = new THREE.Mesh(geo, material); mesh.name = name;
+   mesh.position.set(...pos); mesh.scale.set(...scale); mesh.castShadow = mesh.receiveShadow = true;
+   parent.add(mesh); return mesh;
   }
   function furMesh(parent, name, geometry) {
-    const mesh = new THREE.Mesh(geometry, furMat); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; parent.add(mesh); return mesh;
+   const mesh = new THREE.Mesh(geometry, furMat); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; parent.add(mesh); return mesh;
   }
   // Each torso section defines the back, underside and width independently.
   const loftGeo = new THREE.BufferGeometry(), verts = [], cols = [], inds = [];
   const baseRings = [
-    [-.39,.025,.025,.035],[-.38,.12,.10,.14],[-.365,.205,.14,.245],[-.29,.225,.155,.302],
-    [-.15,.24,.145,.277],[0,.261,.19,.315],[.105,.29,.23,.325],[.19,.345,.244,.296],
-    [.255,.37,.18,.244],[.28,.30,.08,.18],[.30,.025,.025,.035]
+   [-.39,.025,.025,.035],[-.38,.12,.10,.14],[-.365,.205,.14,.245],[-.29,.225,.155,.302],
+   [-.15,.24,.145,.277],[0,.261,.19,.315],[.105,.29,.23,.325],[.19,.345,.244,.296],
+   [.255,.37,.18,.244],[.28,.30,.08,.18],[.30,.025,.025,.035]
   ].map(([x,back,belly,width]) => {
-    const mid=smooth(-.36,-.2,x)*(1-smooth(.2,.29,x)), chest=smooth(0,.2,x)*(1-smooth(.2,.29,x));
-    return [x,back,belly*(1-F.bellyLift*mid),width*(1+F.chestFull*chest+F.coatWidth*mid)];
+   const mid=smooth(-.36,-.2,x)*(1-smooth(.2,.29,x)), chest=smooth(0,.2,x)*(1-smooth(.2,.29,x));
+   return [x,back,belly*(1-F.bellyLift*mid),width*(1+F.chestFull*chest+F.coatWidth*mid)];
   });
   const tailBrown = 0x92502e;
   function bodyPigment(x, y, z) {
-    const along=x/length, height=y/h, across=z/(w*.32);
-    if(isSara) {
+   const along=x/length, height=y/h, across=z/(w*.32);
+   if(isSara) {
       // The saddle straddles the top of the rump and meets the mobile tail.
-      const saddle=spot(along,across,-.352,0,.072,.8,2.7);
-      return mix(white,tailBrown,saddle*smooth(.545,.64,height));
-    }
-    const haunch=spot(along,across,-.246,.58,.087,.45,1.1);
-    const shoulder=spot(along,across,.042,-.62,.085,.425,2.4);
-    return mix(white,0xd29250,Math.max(haunch,shoulder)*smooth(.44,.60,height));
+     const saddle=spot(along,across,-.352,0,.072,.8,2.7);
+     return mix(white,tailBrown,saddle*smooth(.545,.64,height));
+   }
+   const haunch=spot(along,across,-.246,.58,.087,.45,1.1);
+   const shoulder=spot(along,across,.042,-.62,.085,.425,2.4);
+   return mix(white,0xd29250,Math.max(haunch,shoulder)*smooth(.44,.60,height));
   }
   function bodyPoint(profile, angle) {
-    const [x,back,belly,width] = profile;
-    const cs = Math.cos(angle), sn = Math.sin(angle);
+   const [x,back,belly,width] = profile;
+   const cs = Math.cos(angle), sn = Math.sin(angle);
     // Fuller ruff on 瑪吉, a lighter waist and closer coat on 莎拉.
-    const waist = Math.exp(-(((x+.13)/.12)**2));
-    const coat = F.coatBump*Math.sin(7*angle+31*x)*Math.cos(3*angle-17*x);
-    return [x*length, h*(.52+(cs>0?back:belly)*(1+coat)*cs),
-      w*width*sn*(1+coat+waist*(isSara?-.05:.06))];
+   const waist = Math.exp(-(((x+.13)/.12)**2));
+   const coat = F.coatBump*Math.sin(7*angle+31*x)*Math.cos(3*angle-17*x);
+   return [x*length, h*(.52+(cs>0?back:belly)*(1+coat)*cs),
+     w*width*sn*(1+coat+waist*(isSara?-.05:.06))];
   }
   function sectionAt(profiles, x) {
-    const next = profiles.findIndex(section => section[0] >= x);
-    if(next < 0) return profiles.at(-1);
-    if(next === 0) return profiles[0];
-    const a = profiles[next-1], b = profiles[next], t = (x-a[0])/(b[0]-a[0]);
-    return a.map((v,i) => v+(b[i]-v)*t);
+   const next = profiles.findIndex(section => section[0] >= x);
+   if(next < 0) return profiles.at(-1);
+   if(next === 0) return profiles[0];
+   const a = profiles[next-1], b = profiles[next], t = (x-a[0])/(b[0]-a[0]);
+   return a.map((v,i) => v+(b[i]-v)*t);
   }
   // Sample both coats evenly so the pigment follows the silhouette without
   // protruding strands. Share the top vertex across the seam of each ring.
   const rings=[];
   for(let j=0;j<baseRings.length-1;j++) {
-    const start=baseRings[j][0], end=baseRings[j+1][0];
-    const steps=Math.ceil((end-start)*(isSara?60:(start>-.16&&start<.13?70:46)));
-    for(let i=0;i<steps;i++) rings.push(sectionAt(baseRings,start+(end-start)*i/steps));
+   const start=baseRings[j][0], end=baseRings[j+1][0];
+   const steps=Math.ceil((end-start)*(isSara?60:(start>-.16&&start<.13?70:46)));
+   for(let i=0;i<steps;i++) rings.push(sectionAt(baseRings,start+(end-start)*i/steps));
   }
   rings.push(baseRings.at(-1));
   const radial = 24;
   for (let j=0;j<rings.length;j++) {
-    for (let i=0;i<radial;i++) {
-      const a=i/radial*Math.PI*2, cs=Math.cos(a);
-      const [x,y,z]=bodyPoint(rings[j],a);
-      verts.push(x,y,z);
-      const grain=Math.sin(a*9+x*.22)+.48*Math.sin(a*11+x*.35);
-      const c=bodyPigment(x,y,z).multiplyScalar(.935+.065*Math.max(0,cs)+.012*grain);
-      cols.push(c.r,c.g,c.b);
-      if(j<rings.length-1) {
-        const k=j*radial+i, next=j*radial+(i+1)%radial;
-        inds.push(k,next,k+radial,next,next+radial,k+radial);
-      }
-    }
+   for (let i=0;i<radial;i++) {
+     const a=i/radial*Math.PI*2, cs=Math.cos(a);
+     const [x,y,z]=bodyPoint(rings[j],a);
+     verts.push(x,y,z);
+     const grain=Math.sin(a*9+x*.22)+.48*Math.sin(a*11+x*.35);
+     const c=bodyPigment(x,y,z).multiplyScalar(.935+.065*Math.max(0,cs)+.012*grain);
+     cols.push(c.r,c.g,c.b);
+     if(j<rings.length-1) {
+       const k=j*radial+i, next=j*radial+(i+1)%radial;
+       inds.push(k,next,k+radial,next,next+radial,k+radial);
+     }
+   }
   }
   const capStart=verts.length/3;
   verts.push(-.39*length,h*.52,0); cols.push(1,1,1);
@@ -170,165 +170,165 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   furMesh(body,'sculpted-ribcage-waist-haunch-neck',loftGeo);
   // Closed ring surfaces for parts whose coloration follows their anatomy.
   function sculptRings(parent, name, profile, radial, point, pigment) {
-    const positions=[], colors=[], indices=[];
-    for(let j=0;j<profile.length;j++) {
-      for(let i=0;i<radial;i++) {
-        const xyz=point(profile[j],i/radial*Math.PI*2);
-        positions.push(...xyz);
-        const c=pigment(...xyz);
-        colors.push(c.r,c.g,c.b);
-        if(j<profile.length-1) {
-          const k=j*radial+i, n=j*radial+(i+1)%radial;
-          indices.push(k,n,k+radial,n,n+radial,k+radial);
-        }
-      }
-    }
-    const end=(profile.length-1)*radial;
-    for(let i=1;i<radial-1;i++) indices.push(0,i+1,i,end,end+i,end+i+1);
-    const geometry=new THREE.BufferGeometry();
-    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-    geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    furMesh(parent,name,geometry);
+   const positions=[], colors=[], indices=[];
+   for(let j=0;j<profile.length;j++) {
+     for(let i=0;i<radial;i++) {
+       const xyz=point(profile[j],i/radial*Math.PI*2);
+       positions.push(...xyz);
+       const c=pigment(...xyz);
+       colors.push(c.r,c.g,c.b);
+       if(j<profile.length-1) {
+         const k=j*radial+i, n=j*radial+(i+1)%radial;
+         indices.push(k,n,k+radial,n,n+radial,k+radial);
+       }
+     }
+   }
+   const end=(profile.length-1)*radial;
+   for(let i=1;i<radial-1;i++) indices.push(0,i+1,i,end,end+i,end+i+1);
+   const geometry=new THREE.BufferGeometry();
+   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+   geometry.setIndex(indices);
+   geometry.computeVertexNormals();
+   furMesh(parent,name,geometry);
   }
   // Sleeves of coat follow the forelegs and the bent, more muscular hind legs.
   const legs=[], hipFluff=[];
   for (const front of [true,false]) for (const side of [-1,1]) {
-    const hip=new THREE.Group(); hip.name=`${front?'front':'rear'}-${side<0?'near':'far'}-hip`;
-    hip.position.set(length*(front?.165:-.265),h*.405,side*w*(front?.201:.205)); body.add(hip);
-    const upper=front
-      ? [[.088,-.014,-.028,.11,.091],[.035,-.005,-.015,.133,.102],[-.054,.009,-.005,.108,.078],[-.145,.008,.003,.077,.059]]
-      : [[.105,-.038,-.022,.127,.091],[.026,-.030,-.012,.153,.105],[-.060,.029,.002,.122,.087],[-.151,.060,.006,.082,.060]];
-    const ankle=front ? .005 : -.063;
-    const profile=[...upper,[-.231,ankle,.008,.087,.081],[-.315,ankle+.016,.008,.095,.091],
-      [-.365,ankle+.051,.008,.126,.106],[-.392,ankle+.046,.008,.122,.102],[-.403,ankle+.040,.008,.065,.059]];
-    sculptRings(hip,`${hip.name}-leg`,profile,isSara?10:8,([y,x,z,rx,rz],a) => {
-      const f=1+(F.legFluff-1)*smooth(.1,-.2,y);
-      return [w*(x+rx*Math.cos(a)*f),h*y,w*(side*z+rz*Math.sin(a)*f)];},
-      (x,y,z)=>mix(white,0xe2d7bb,.09+.08*Math.sin(z*3+y*.8)**2));
-    ellipsoid(hip,`${hip.name}-dark-paw-pad`,detailMat,[w*(ankle+.04),-h*.401,0],
-      [w*.066,h*.006,w*.061]);
-    hipFluff.push({hip,front,side});
-    legs.push({hip,front,side});
+   const hip=new THREE.Group(); hip.name=`${front?'front':'rear'}-${side<0?'near':'far'}-hip`;
+   hip.position.set(length*(front?.165:-.265),h*.405,side*w*(front?.201:.205)); body.add(hip);
+   const upper=front
+     ? [[.088,-.014,-.028,.11,.091],[.035,-.005,-.015,.133,.102],[-.054,.009,-.005,.108,.078],[-.145,.008,.003,.077,.059]]
+     : [[.105,-.038,-.022,.127,.091],[.026,-.030,-.012,.153,.105],[-.060,.029,.002,.122,.087],[-.151,.060,.006,.082,.060]];
+   const ankle=front ? .005 : -.063;
+   const profile=[...upper,[-.231,ankle,.008,.087,.081],[-.315,ankle+.016,.008,.095,.091],
+     [-.365,ankle+.051,.008,.126,.106],[-.392,ankle+.046,.008,.122,.102],[-.403,ankle+.040,.008,.065,.059]];
+   sculptRings(hip,`${hip.name}-leg`,profile,isSara?10:8,([y,x,z,rx,rz],a) => {
+     const f=1+(F.legFluff-1)*smooth(.1,-.2,y);
+     return [w*(x+rx*Math.cos(a)*f),h*y,w*(side*z+rz*Math.sin(a)*f)];},
+     (x,y,z)=>mix(white,0xe2d7bb,.09+.08*Math.sin(z*3+y*.8)**2));
+   ellipsoid(hip,`${hip.name}-dark-paw-pad`,detailMat,[w*(ankle+.04),-h*.401,0],
+     [w*.066,h*.006,w*.061]);
+   hipFluff.push({hip,front,side});
+   legs.push({hip,front,side});
   }
   // One continuous surface from the back of the skull through the muzzle.
   // Markings tint the underlying coat, so the blaze has no raised edge.
   head.position.set(length*.235,h*F.headStand,0);
   const skull=[
-    [-.119,.074,.04,.073],[-.100,.084,.119,.197],[-.067,.097,.163,.269],
-    [-.027,.109,.164,.277],[.015,.113,.154,.269],[.048,.105,.15,.248],
-    [.065,.094,.152,.237],[.076,.085,.138,.220],[.085,.067,.125,.209],[.096,.053,.108,.198],[.119,.031,.076,.190],
-    [.146,.023,.081,.182],[.173,.020,.072,.163],[.198,.020,.054,.119],[.212,.025,.023,.060]
+   [-.119,.074,.04,.073],[-.100,.084,.119,.197],[-.067,.097,.163,.269],
+   [-.027,.109,.164,.277],[.015,.113,.154,.269],[.048,.105,.15,.248],
+   [.065,.094,.152,.237],[.076,.085,.138,.220],[.085,.067,.125,.209],[.096,.053,.108,.198],[.119,.031,.076,.190],
+   [.146,.023,.081,.182],[.173,.020,.072,.163],[.198,.020,.054,.119],[.212,.025,.023,.060]
   ];
   function facePoint([x,y,ry,rz],a) {
-    const cs=Math.cos(a), sn=Math.sin(a);
-    const cheek = smooth(-.08,.01,x)*(1-smooth(.085,.15,x));
-    const fluff = (isSara?.016:.038)*Math.cos(11*a+27*x);
-    return [length*x,h*(y+ry*cs*(1+fluff)),w*rz*sn*(1.015+.045*cs+fluff+cheek*(isSara?-.018:.085))];
+   const cs=Math.cos(a), sn=Math.sin(a);
+   const cheek = smooth(-.08,.01,x)*(1-smooth(.085,.15,x));
+   const fluff = (isSara?.016:.038)*Math.cos(11*a+27*x);
+   return [length*x,h*(y+ry*cs*(1+fluff)),w*rz*sn*(1.015+.045*cs+fluff+cheek*(isSara?-.018:.085))];
   }
   function facePigment(x,y,z) {
-    const px=x/length, py=y/h, pz=z/w;
-    const fuzz=.009*Math.sin(py*211+pz*97)+.007*Math.sin(px*283-pz*151);
+   const px=x/length, py=y/h, pz=z/w;
+   const fuzz=.009*Math.sin(py*211+pz*97)+.007*Math.sin(px*283-pz*151);
     // 莎拉 · a white blaze continuous from the crown down the muzzle.
-    const blaze=.048+.016*smooth(.16,.25,py)+.048*(1-smooth(.05,.14,py));
-    const mask=(1-smooth(.10,.13,px+fuzz*.4))*smooth(-.024,.028,py)
+   const blaze=.048+.016*smooth(.16,.25,py)+.048*(1-smooth(.05,.14,py));
+   const mask=(1-smooth(.10,.13,px+fuzz*.4))*smooth(-.024,.028,py)
       *Math.max(1-smooth(-.08,-.04,px),smooth(blaze-.007,blaze+.007,Math.abs(pz)+fuzz*.25));
     // 瑪吉 · warm eye surrounds, stronger on one side.
-    const eyePatch=spot(px,py,.053,.142,.108,.112,2.4)*smooth(.065,.137,Math.abs(pz)+fuzz);
-    const amber=isSara?mask:(pz<0?eyePatch:.43*spot(px,py,.079,.128,.065,.058,1.5)*smooth(.09,.16,pz));
-    const brow=spot(px,py,.076,.135,.049,.038,1.5)*smooth(.065,.14,Math.abs(pz));
-    return mix(white,mix(tan,darkTan,.08+brow*(isSara?.32:.12)+.14*Math.sin(px*17+py*14)**2),amber)
-      .multiplyScalar(.97+.025*Math.sin(pz*125+px*68)*Math.sin(py*146+px*83));
+   const eyePatch=spot(px,py,.053,.142,.108,.112,2.4)*smooth(.065,.137,Math.abs(pz)+fuzz);
+   const amber=isSara?mask:(pz<0?eyePatch:.43*spot(px,py,.079,.128,.065,.058,1.5)*smooth(.09,.16,pz));
+   const brow=spot(px,py,.076,.135,.049,.038,1.5)*smooth(.065,.14,Math.abs(pz));
+   return mix(white,mix(tan,darkTan,.08+brow*(isSara?.32:.12)+.14*Math.sin(px*17+py*14)**2),amber)
+     .multiplyScalar(.97+.025*Math.sin(pz*125+px*68)*Math.sin(py*146+px*83));
   }
   sculptRings(head,'cranium',skull,isSara?40:36,facePoint,facePigment);
   // 瑪吉 fluffy volume: a smooth, gently lumpy shell a little outside the skin gives the big rounded coat silhouette.
   // Pigment follows the body, so her patches show through it. The harness is lifted by the same amount.
   const coatLift=isSara?0:.85;
   if(!isSara){
-    const sp=[],sc=[],si=[],pick=rings.filter((_,j)=>j%2===0||j===rings.length-1);
-    for(const ring of pick) for(let i=0;i<radial;i++){
-      const a=i/radial*Math.PI*2, cs=Math.cos(a), sn=Math.sin(a), [x,y,z]=bodyPoint(ring,a);
-      const edge=smooth(-.39,-.34,ring[0])*(1-smooth(.24,.29,ring[0]));
-      const lump=(.8+.7*Math.sin(a*4+x*.6)*Math.cos(x*.33+a*2)+.2*Math.sin(a*9-x*1.3))*edge;
-      sp.push(x,y+cs*lump,z+sn*lump);
-      const c=bodyPigment(x,y,z).multiplyScalar(.975+.045*Math.max(0,cs)+.012*Math.sin(a*7+x*.4)); sc.push(c.r,c.g,c.b);
-    }
-    for(let j=0;j<pick.length-1;j++) for(let i=0;i<radial;i++){
-      const k=j*radial+i, n=j*radial+(i+1)%radial;
-      si.push(k,n,k+radial,n,n+radial,k+radial);
-    }
-    const g=new THREE.BufferGeometry();
-    g.setAttribute('position',new THREE.Float32BufferAttribute(sp,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(sc,3));
-    g.setIndex(si); g.computeVertexNormals(); furMesh(body,'fluff-shell',g);
+   const sp=[],sc=[],si=[],pick=rings.filter((_,j)=>j%2===0||j===rings.length-1);
+   for(const ring of pick) for(let i=0;i<radial;i++){
+     const a=i/radial*Math.PI*2, cs=Math.cos(a), sn=Math.sin(a), [x,y,z]=bodyPoint(ring,a);
+     const edge=smooth(-.39,-.34,ring[0])*(1-smooth(.24,.29,ring[0]));
+     const lump=(.8+.7*Math.sin(a*4+x*.6)*Math.cos(x*.33+a*2)+.2*Math.sin(a*9-x*1.3))*edge;
+     sp.push(x,y+cs*lump,z+sn*lump);
+     const c=bodyPigment(x,y,z).multiplyScalar(.975+.045*Math.max(0,cs)+.012*Math.sin(a*7+x*.4)); sc.push(c.r,c.g,c.b);
+   }
+   for(let j=0;j<pick.length-1;j++) for(let i=0;i<radial;i++){
+     const k=j*radial+i, n=j*radial+(i+1)%radial;
+     si.push(k,n,k+radial,n,n+radial,k+radial);
+   }
+   const g=new THREE.BufferGeometry();
+   g.setAttribute('position',new THREE.Float32BufferAttribute(sp,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(sc,3));
+   g.setIndex(si); g.computeVertexNormals(); furMesh(body,'fluff-shell',g);
   }
   // Blend overlapping coat lobes into their segment.
   const fluffBase=new THREE.SphereGeometry(1,6,3);
   function fluffBlobs(parent,name,blobs){
-    const pos=[],nor=[],col=[],idx=[],bp=fluffBase.attributes.position,bn=fluffBase.attributes.normal,bi=fluffBase.index;
-    const q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),v=new THREE.Vector3(),nn=new THREE.Vector3();
-    let off=0;
-    for(const b of blobs){
-      q.setFromUnitVectors(up,b.axis);
-      for(let i=0;i<bp.count;i++){
-        v.set(bp.getX(i)*b.rw,bp.getY(i)*b.rl,bp.getZ(i)*b.rw).applyQuaternion(q).add(b.p);
-        nn.set(bn.getX(i),bn.getY(i),bn.getZ(i)).applyQuaternion(q).multiplyScalar(.4).addScaledVector(b.n,.9).normalize();
-        pos.push(v.x,v.y,v.z); nor.push(nn.x,nn.y,nn.z);
-        const shade=(.975+.035*(.5+.5*bp.getY(i)))*b.tint;
-        col.push(b.color.r*shade,b.color.g*shade,b.color.b*shade);
-      }
-      for(let i=0;i<bi.count;i++) idx.push(bi.getX(i)+off);
-      off+=bp.count;
-    }
-    const geo=new THREE.BufferGeometry();
-    for(const [key,data] of [['position',pos],['normal',nor],['color',col]]) geo.setAttribute(key,new THREE.Float32BufferAttribute(data,3));
-    geo.setIndex(idx);
-    return furMesh(parent,name,geo);
+   const pos=[],nor=[],col=[],idx=[],bp=fluffBase.attributes.position,bn=fluffBase.attributes.normal,bi=fluffBase.index;
+   const q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),v=new THREE.Vector3(),nn=new THREE.Vector3();
+   let off=0;
+   for(const b of blobs){
+     q.setFromUnitVectors(up,b.axis);
+     for(let i=0;i<bp.count;i++){
+       v.set(bp.getX(i)*b.rw,bp.getY(i)*b.rl,bp.getZ(i)*b.rw).applyQuaternion(q).add(b.p);
+       nn.set(bn.getX(i),bn.getY(i),bn.getZ(i)).applyQuaternion(q).multiplyScalar(.4).addScaledVector(b.n,.9).normalize();
+       pos.push(v.x,v.y,v.z); nor.push(nn.x,nn.y,nn.z);
+       const shade=(.975+.035*(.5+.5*bp.getY(i)))*b.tint;
+       col.push(b.color.r*shade,b.color.g*shade,b.color.b*shade);
+     }
+     for(let i=0;i<bi.count;i++) idx.push(bi.getX(i)+off);
+     off+=bp.count;
+   }
+   const geo=new THREE.BufferGeometry();
+   for(const [key,data] of [['position',pos],['normal',nor],['color',col]]) geo.setAttribute(key,new THREE.Float32BufferAttribute(data,3));
+   geo.setIndex(idx);
+   return furMesh(parent,name,geo);
   }
   const lie=(dir,n)=>dir.addScaledVector(n,-dir.dot(n)).normalize();
   function coatBlobs(face){
-    const blobs=[], profile=face?skull:baseRings;
-    let seed=face?405:504;
-    const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-    const count=face?48:72;
-    for(let i=0;i<count;i++){
-      const t=rand();
+   const blobs=[], profile=face?skull:baseRings;
+   let seed=face?405:504;
+   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+   const count=face?48:72;
+   for(let i=0;i<count;i++){
+     const t=rand();
       // Leave the webbing, eyes and nose exposed.
-      let x=face ? -.09+.269*t : (i<44 ? -.36+.32*t : -.03+.2*t);
-      let a=i*2.399963+rand()*.23;
-      if(!face&&i>=44) {
-        a=Math.PI*(.68+.64*rand());                                      // belly and brisket, clear of the webbing
-        if(Math.abs(x-.047)<.028) x+=.05;
-        if(Math.abs(x-(.184+.045*(1-Math.cos(a))))<.03) x-=.07;
-      }                      // chest and brisket
-      if(!face&&x>.113&&Math.abs(Math.sin(a))<.22) a+=.4;
-      if(face&&x>.035)a=(i%2?1:-1)*(1.58+rand()*1.55);
-      const section=sectionAt(profile,x);
-      const p=new THREE.Vector3(...(face?facePoint:bodyPoint)(section,a));
-      const n=new THREE.Vector3(0,Math.cos(a),Math.sin(a));
-      const axis=lie(new THREE.Vector3(face&&x>.092 ? .3 : -1,-.5-rand()*.5,0),n);
-      const rw=(face?1.0:1.6)*(.85+rand()*.45), rl=rw*(face?1.8:1.9)*(.85+rand()*.4);
-      p.addScaledVector(n,rw*.2);
-      const base=(face?facePigment:bodyPigment)(p.x,p.y,p.z);
-      blobs.push({p,n,axis,rw,rl,color:base,tint:.985+rand()*.03});
-    }
-    return blobs;
+     let x=face ? -.09+.269*t : (i<44 ? -.36+.32*t : -.03+.2*t);
+     let a=i*2.399963+rand()*.23;
+     if(!face&&i>=44) {
+       a=Math.PI*(.68+.64*rand());                                      // belly and brisket, clear of the webbing
+       if(Math.abs(x-.047)<.028) x+=.05;
+       if(Math.abs(x-(.184+.045*(1-Math.cos(a))))<.03) x-=.07;
+     }                      // chest and brisket
+     if(!face&&x>.113&&Math.abs(Math.sin(a))<.22) a+=.4;
+     if(face&&x>.035)a=(i%2?1:-1)*(1.58+rand()*1.55);
+     const section=sectionAt(profile,x);
+     const p=new THREE.Vector3(...(face?facePoint:bodyPoint)(section,a));
+     const n=new THREE.Vector3(0,Math.cos(a),Math.sin(a));
+     const axis=lie(new THREE.Vector3(face&&x>.092 ? .3 : -1,-.5-rand()*.5,0),n);
+     const rw=(face?1.0:1.6)*(.85+rand()*.45), rl=rw*(face?1.8:1.9)*(.85+rand()*.4);
+     p.addScaledVector(n,rw*.2);
+     const base=(face?facePigment:bodyPigment)(p.x,p.y,p.z);
+     blobs.push({p,n,axis,rw,rl,color:base,tint:.985+rand()*.03});
+   }
+   return blobs;
   }
   // Long coat along each leg (瑪吉): rounded lobes hanging from the elbow and hock down to the paw.
   function legBlobs(front){
-    const blobs=[],ankle=front?.005:-.063;
-    for(let k=0;k<4;k++)for(const dir of [-1,0,1]){
-      const y=h*(-.045-.1*k), ang=dir*1.15, n=new THREE.Vector3(-Math.cos(ang)*.75-.25,0,Math.sin(ang)).normalize();
-      const r=w*(.085+.01*(3-k)*.3);
-      blobs.push({p:new THREE.Vector3(w*ankle+n.x*r,y,n.z*r),n,axis:new THREE.Vector3(-.12,-1,0).normalize(),
-        rw:1.65-.08*k,rl:3.2-.1*k,color:new THREE.Color(0xf1e9d9),tint:.995+.01*dir});
-    }
-    return blobs;
+   const blobs=[],ankle=front?.005:-.063;
+   for(let k=0;k<4;k++)for(const dir of [-1,0,1]){
+     const y=h*(-.045-.1*k), ang=dir*1.15, n=new THREE.Vector3(-Math.cos(ang)*.75-.25,0,Math.sin(ang)).normalize();
+     const r=w*(.085+.01*(3-k)*.3);
+     blobs.push({p:new THREE.Vector3(w*ankle+n.x*r,y,n.z*r),n,axis:new THREE.Vector3(-.12,-1,0).normalize(),
+       rw:1.65-.08*k,rl:3.2-.1*k,color:new THREE.Color(0xf1e9d9),tint:.995+.01*dir});
+   }
+   return blobs;
   }
   if(!isSara){
-    fluffBlobs(body,'wire-coat-body',coatBlobs(false));
-    fluffBlobs(head,'wire-coat-face',coatBlobs(true));
-    for(const {hip,front} of hipFluff) fluffBlobs(hip,`${hip.name}-fluff`,legBlobs(front));
+   fluffBlobs(body,'wire-coat-body',coatBlobs(false));
+   fluffBlobs(head,'wire-coat-face',coatBlobs(true));
+   for(const {hip,front} of hipFluff) fluffBlobs(hip,`${hip.name}-fluff`,legBlobs(front));
   }
   // A lightweight, rig-local fetch anchor sits just beyond the front lip.
   const fetchSocket=new THREE.Object3D(); fetchSocket.name='fetchSocket';
@@ -340,117 +340,117 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   root.userData.ballSocket=ballSocket;
   // The upper fold overlaps the skull. A slim outer rim tapers toward the cheek.
   const earRings=[
-    [-.036,.252,.176,.012,.009],[-.032,.246,.199,.047,.057],
-    [-.024,.229,.232,.068,.086],[-.006,.204,.263,.075,.082],
-    [.018,.169,.289,.061,.054],[.046,.125,.293,.042,.029],
-    [.066,.094,.278,.023,.015],[.070,.083,.264,.006,.005]
+   [-.036,.252,.176,.012,.009],[-.032,.246,.199,.047,.057],
+   [-.024,.229,.232,.068,.086],[-.006,.204,.263,.075,.082],
+   [.018,.169,.289,.061,.054],[.046,.125,.293,.042,.029],
+   [.066,.094,.278,.023,.015],[.070,.083,.264,.006,.005]
   ];
   for(const side of [-1,1]) {
-    const earRoot=isSara?0x9a6035:side<0?0xe3cba3:0xebd8b6;
-    const earTip=isSara?0x5f3a24:side<0?0xd8bd90:0xe0c89f;
-    sculptRings(head,`folded-ear-${side}`,earRings,14,
-      ([x,y,z,rx,rz],a)=>[length*(x+rx*Math.cos(a)),h*(y+(isSara?.018:-.008)*smooth(.23,.09,y)),w*(side*z+rz*Math.sin(a))],
-      (x,y)=>mix(earRoot,earTip,1-smooth(.11,.256,y/h))
-        .multiplyScalar(.94+.045*Math.sin(x*2+y*.8)));
-    const eye=new THREE.Vector3(length*.085,h*.126,side*w*.158);
-    const facing=new THREE.Vector3(.86,.16,side*.49).normalize();
-    const orient=mesh=>mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),facing);
+   const earRoot=isSara?0x9a6035:side<0?0xe3cba3:0xebd8b6;
+   const earTip=isSara?0x5f3a24:side<0?0xd8bd90:0xe0c89f;
+   sculptRings(head,`folded-ear-${side}`,earRings,14,
+     ([x,y,z,rx,rz],a)=>[length*(x+rx*Math.cos(a)),h*(y+(isSara?.018:-.008)*smooth(.23,.09,y)),w*(side*z+rz*Math.sin(a))],
+     (x,y)=>mix(earRoot,earTip,1-smooth(.11,.256,y/h))
+       .multiplyScalar(.94+.045*Math.sin(x*2+y*.8)));
+   const eye=new THREE.Vector3(length*.085,h*.126,side*w*.158);
+   const facing=new THREE.Vector3(.86,.16,side*.49).normalize();
+   const orient=mesh=>mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),facing);
     // Slightly bigger eyes than the first rig (cuter), with a main and a small second catch-light.
-    orient(ellipsoid(head,`eye-rim-${side}`,furMat,eye.toArray(),[w*.073,w*.059,w*.030],
-      isSara?0x523121:0x82654e,isSara?0x523121:0x82654e,8,5));
-    orient(ellipsoid(head,`glossy-eye-${side}`,eyeGlossMat,eye.clone().addScaledVector(facing,w*.013).toArray(),
-      [w*.060,w*(isSara?.048:.053),w*.038],white,white,12,8));
-    orient(ellipsoid(head,`eye-glint-${side}`,shineMat,eye.clone().addScaledVector(facing,w*.049)
-      .add(new THREE.Vector3(0,w*.020,-w*.010)).toArray(),[w*.015,w*.015,w*.007],0xffffff,0xffffff,6,4));
-    orient(ellipsoid(head,`eye-glint-small-${side}`,shineMat,eye.clone().addScaledVector(facing,w*.047)
-      .add(new THREE.Vector3(0,-w*.016,w*.008)).toArray(),[w*.007,w*.007,w*.004],0xf3ebe0,0xf3ebe0));
+   orient(ellipsoid(head,`eye-rim-${side}`,furMat,eye.toArray(),[w*.073,w*.059,w*.030],
+     isSara?0x523121:0x82654e,isSara?0x523121:0x82654e,8,5));
+   orient(ellipsoid(head,`glossy-eye-${side}`,eyeGlossMat,eye.clone().addScaledVector(facing,w*.013).toArray(),
+     [w*.060,w*(isSara?.048:.053),w*.038],white,white,12,8));
+   orient(ellipsoid(head,`eye-glint-${side}`,shineMat,eye.clone().addScaledVector(facing,w*.049)
+     .add(new THREE.Vector3(0,w*.020,-w*.010)).toArray(),[w*.015,w*.015,w*.007],0xffffff,0xffffff,6,4));
+   orient(ellipsoid(head,`eye-glint-small-${side}`,shineMat,eye.clone().addScaledVector(facing,w*.047)
+     .add(new THREE.Vector3(0,-w*.016,w*.008)).toArray(),[w*.007,w*.007,w*.004],0xf3ebe0,0xf3ebe0));
   }
   ellipsoid(head,'leather-nose',noseMat,[length*.205,h*.032,0],[w*.060,h*.039,w*.086],white,white,12,8);
   ellipsoid(head,'nose-shine',shineMat,[length*.205+w*.014,h*.032+h*.034,-w*.022],[w*.024,h*.009,w*.022],0xd9d2cc,0xd9d2cc,8,4);
   for(const side of [-1,1]) {
-    ellipsoid(head,`nostril-${side}`,furMat,[length*.225,h*.039,side*w*.047],
-      [w*.014,w*.013,w*.027],0x15110f,0x201a17,8,4);
-    const points=[[length*.194,-h*.017,side*w*.064],[length*.153,-h*.046,side*w*.126],
-      [length*.105,-h*.036,side*w*.137],[length*.084,-h*.006,side*w*.121]];
-    const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
-    const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,7,w*.011,4,false),detailMat);
-    mesh.name=`mouth-crease-${side}`; head.add(mesh);
+   ellipsoid(head,`nostril-${side}`,furMat,[length*.225,h*.039,side*w*.047],
+     [w*.014,w*.013,w*.027],0x15110f,0x201a17,8,4);
+   const points=[[length*.194,-h*.017,side*w*.064],[length*.153,-h*.046,side*w*.126],
+     [length*.105,-h*.036,side*w*.137],[length*.084,-h*.006,side*w*.121]];
+   const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+   const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,7,w*.011,4,false),detailMat);
+   mesh.name=`mouth-crease-${side}`; head.add(mesh);
   }
   ellipsoid(head,'open-mouth',detailMat,[length*.153,-h*.042,0],
-    [length*.044,h*.025,w*.116],white,white,12,6);
+   [length*.044,h*.025,w*.116],white,white,12,6);
   // Fine, tapered cream whiskers rooted in each muzzle pad.
   for(const side of [-1,1])for(let k=0;k<4;k++){
-    const start=new THREE.Vector3(length*(.154+k*.008),h*(.005-k*.005),side*w*.143);
-    const end=start.clone().add(new THREE.Vector3(1.1-k*.47,-.55-k*.22,side*(isSara?2.1:2.8)));
-    const delta=end.clone().sub(start);
-    const hair=new THREE.Mesh(new THREE.CylinderGeometry(.018,.078,delta.length(),4,1,true),new THREE.MeshStandardMaterial({color:0xd2bda1}));
-    hair.position.lerpVectors(start,end,.5);hair.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
-    hair.name='muzzle-hair-'+side+'-'+k;head.add(hair);
+   const start=new THREE.Vector3(length*(.154+k*.008),h*(.005-k*.005),side*w*.143);
+   const end=start.clone().add(new THREE.Vector3(1.1-k*.47,-.55-k*.22,side*(isSara?2.1:2.8)));
+   const delta=end.clone().sub(start);
+   const hair=new THREE.Mesh(new THREE.CylinderGeometry(.018,.078,delta.length(),4,1,true),new THREE.MeshStandardMaterial({color:0xd2bda1}));
+   hair.position.lerpVectors(start,end,.5);hair.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
+   hair.name='muzzle-hair-'+side+'-'+k;head.add(hair);
   }
   // Rough-coated Jack Russells wear a small beard and whisker puffs on the muzzle.
   ellipsoid(head,'rough-coat-beard',furMat,[length*.128,-h*.074,0],[length*.056,h*(isSara?.034:.050),w*.121],0xf1ebdf,white,10,6);
   for(const side of [-1,1]) ellipsoid(head,`whisker-puff-${side}`,furMat,[length*.168,h*.006,side*w*.104],
-    [length*.043,h*(isSara?.041:.058),w*.067],isSara?0xf3eee4:white,white,8,6);
+   [length*.043,h*(isSara?.041:.058),w*.067],isSara?0xf3eee4:white,white,8,6);
   // Layered cheek locks are merged with the face, not extra meshes per frame.
   for(const side of [-1,1]) for(let i=0;i<4;i++){
-    const size=isSara?.72:1;
-    const lock=ellipsoid(head,`cheek-lock-${side}-${i}`,furMat,
-      [length*(.072+i*.028),h*(.035-i*.015),side*w*(.185-.014*i)],
-      [1.65*size,(2.25-.16*i)*size,1.09*size],0xe5dccb,white,4,3);
-    lock.rotation.z=-.36+i*.18;
+   const size=isSara?.72:1;
+   const lock=ellipsoid(head,`cheek-lock-${side}-${i}`,furMat,
+     [length*(.072+i*.028),h*(.035-i*.015),side*w*(.185-.014*i)],
+     [1.65*size,(2.25-.16*i)*size,1.09*size],0xe5dccb,white,4,3);
+   lock.rotation.z=-.36+i*.18;
   }
   ellipsoid(head,'lower-jaw',furMat,[length*.116,-h*.031,0],[length*.068,h*.039,w*.142],
-    0xeee4d3,white,10,6);
+   0xeee4d3,white,10,6);
   ellipsoid(head,'visible-pink-tongue',furMat,[length*.174,-h*(isSara?.068:.052),0],[length*.033,h*(isSara?.047:.025),w*.055],
-    0xc35d7a,0xe5809e,10,6);
+   0xc35d7a,0xe5809e,10,6);
   const tail=new THREE.Group(); tail.name='tail';
   tail.position.set(-length*.34,h*.65,0); body.add(tail);
   // 莎拉 has a shorter white plume. Its root meets the brown saddle.
   const plume=isSara ? [
-    [0,0,.067],[.055,-.023,.077],[.095,-.043,.080],[.120,-.057,.078],
-    [.144,-.072,.084],[.179,-.089,.096],[.218,-.103,.101],
-    [.254,-.114,.091],[.281,-.117,.069],[.301,-.113,.042],[.309,-.108,.008]
+   [0,0,.067],[.055,-.023,.077],[.095,-.043,.080],[.120,-.057,.078],
+   [.144,-.072,.084],[.179,-.089,.096],[.218,-.103,.101],
+   [.254,-.114,.091],[.281,-.117,.069],[.301,-.113,.042],[.309,-.108,.008]
   ] : [
-    [0,0,.063],[.06,-.029,.076],[.13,-.053,.082],[.20,-.060,.106],
-    [.252,-.050,.113],[.294,-.035,.099],[.328,-.016,.079],
-    [.351,-.003,.059],[.364,.004,.036],[.371,.008,.008]
+   [0,0,.063],[.06,-.029,.076],[.13,-.053,.082],[.20,-.060,.106],
+   [.252,-.050,.113],[.294,-.035,.099],[.328,-.016,.079],
+   [.351,-.003,.059],[.364,.004,.036],[.371,.008,.008]
   ];
   sculptRings(tail,'curved-white-tail',plume,isSara?16:12,([rise,x,radius],angle) =>
-    [length*x*F.tailK+w*radius*F.tailFluff*Math.cos(angle), h*rise*F.tailK,
-      w*((isSara?.08:0)*rise-radius*F.tailFluff*Math.sin(angle))],
-    (x,y,z)=>mix(white,tailBrown,isSara?1-smooth(.13,.156,y/h+.009*Math.sin(z*1.5+x)):0));
+   [length*x*F.tailK+w*radius*F.tailFluff*Math.cos(angle), h*rise*F.tailK,
+     w*((isSara?.08:0)*rise-radius*F.tailFluff*Math.sin(angle))],
+   (x,y,z)=>mix(white,tailBrown,isSara?1-smooth(.13,.156,y/h+.009*Math.sin(z*1.5+x)):0));
   // Fuller plume: soft lobes around the tail, hair lying along it toward the tip.
   {
-    const blobs=[], K=F.tailK, pts=plume.map(([rise,x,radius])=>new THREE.Vector3(length*x*K,h*rise*K,0));
-    let seed=77; const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-    for(let e=2;e<plume.length-1;e++){
-      const axis=pts[e+1].clone().sub(pts[e-1]).normalize(), side=new THREE.Vector3(0,0,1);
-      const perp=new THREE.Vector3().crossVectors(axis,side).normalize();
-      for(let k=0;k<3;k++){
-        const ang=e*1.7+k*(Math.PI*2/3), n=perp.clone().multiplyScalar(Math.cos(ang)).addScaledVector(side,Math.sin(ang)).normalize();
-        const r=w*plume[e][2]*F.tailFluff*(isSara?.85:.95);
-        const rw=(isSara?1.85:1.9)*(.85+.3*rand());
-        const rootY=plume[e][0]*F.tailK;
-        const col=isSara&&rootY<.15?new THREE.Color(tailBrown):new THREE.Color(0xf6f1e6);
-        blobs.push({p:pts[e].clone().addScaledVector(n,r*.85),n,axis:axis.clone().addScaledVector(n,.45).normalize(),rw,rl:rw*1.45,color:col,tint:.985+.03*rand()});
-      }
-    }
-    fluffBlobs(tail,'plume-fluff',blobs);
+   const blobs=[], K=F.tailK, pts=plume.map(([rise,x,radius])=>new THREE.Vector3(length*x*K,h*rise*K,0));
+   let seed=77; const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+   for(let e=2;e<plume.length-1;e++){
+     const axis=pts[e+1].clone().sub(pts[e-1]).normalize(), side=new THREE.Vector3(0,0,1);
+     const perp=new THREE.Vector3().crossVectors(axis,side).normalize();
+     for(let k=0;k<3;k++){
+       const ang=e*1.7+k*(Math.PI*2/3), n=perp.clone().multiplyScalar(Math.cos(ang)).addScaledVector(side,Math.sin(ang)).normalize();
+       const r=w*plume[e][2]*F.tailFluff*(isSara?.85:.95);
+       const rw=(isSara?1.85:1.9)*(.85+.3*rand());
+       const rootY=plume[e][0]*F.tailK;
+       const col=isSara&&rootY<.15?new THREE.Color(tailBrown):new THREE.Color(0xf6f1e6);
+       blobs.push({p:pts[e].clone().addScaledVector(n,r*.85),n,axis:axis.clone().addScaledVector(n,.45).normalize(),rw,rl:rw*1.45,color:col,tint:.985+.03*rand()});
+     }
+   }
+   fluffBlobs(tail,'plume-fluff',blobs);
   }
   // Overlapping, tapered tufts baked into the existing head and tail segments.
   for(let i=0;i<8;i++){
-    const a=i*2.4, t=i/8;
-    const tuft=ellipsoid(tail,`plume-lock-${i}`,furMat,
-      [length*(isSara?-.094:-.046+t*.024)+1.63*Math.cos(a),h*(.165+t*.105)*F.tailK,1.72*Math.sin(a)*F.tailFluff],
-      [.89,2.5,.83],0xf0e9db,white,4,3);
-    tuft.rotation.z=(isSara?.28:-.12)-.28*Math.cos(a);
-    tuft.rotation.x=.32*Math.sin(a);
+   const a=i*2.4, t=i/8;
+   const tuft=ellipsoid(tail,`plume-lock-${i}`,furMat,
+     [length*(isSara?-.094:-.046+t*.024)+1.63*Math.cos(a),h*(.165+t*.105)*F.tailK,1.72*Math.sin(a)*F.tailFluff],
+     [.89,2.5,.83],0xf0e9db,white,4,3);
+   tuft.rotation.z=(isSara?.28:-.12)-.28*Math.cos(a);
+   tuft.rotation.x=.32*Math.sin(a);
   }
   if(!isSara) for(let i=-4;i<=4;i+=2){
-    const tuft=ellipsoid(head,`beard-tip-${i}`,furMat,
-      [length*(.139+.009*Math.cos(i*2)), -h*.066, i*.67],
-      [.76,2.42+.5*Math.cos(i*3),.78],0xede3ce,white,4,3);
-    tuft.rotation.x=-i*.064;tuft.rotation.z=.19;
+   const tuft=ellipsoid(head,`beard-tip-${i}`,furMat,
+     [length*(.139+.009*Math.cos(i*2)), -h*.066, i*.67],
+     [.76,2.42+.5*Math.cos(i*3),.78],0xede3ce,white,4,3);
+   tuft.rotation.x=-i*.064;tuft.rotation.z=.19;
   }
   // Two webbing loops follow the sculpted coat. The rear loop sits behind the
   // forelegs; the angled front loop crosses the breast ahead of them.
@@ -458,21 +458,21 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const rear=()=>.047;
   const front=a=>.184+.045*(1-Math.cos(a));
   function makeBand(name,path,offset,width,material,lift) {
-    const positions=[], indices=[], segments=24;
-    for(let edge=0;edge<2;edge++) for(let i=0;i<segments;i++) {
-      const a=i/segments*Math.PI*2;
-      const rx=path(a)+(offset+(edge-.5)*width)/length;
-      const [x,y,z]=bodyPoint(sectionAt(baseRings,rx),a);
-      positions.push(x,y+lift*Math.cos(a),z+lift*Math.sin(a));
-    }
-    for(let i=0;i<segments;i++) {
-      const n=(i+1)%segments;
-      indices.push(i,n,segments+i,n,segments+n,segments+i);
-    }
-    const g=new THREE.BufferGeometry();
-    g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-    g.setIndex(indices); g.computeVertexNormals();
-    const mesh=new THREE.Mesh(g,material); mesh.name=name; mesh.castShadow=mesh.receiveShadow=true; straps.add(mesh);
+   const positions=[], indices=[], segments=24;
+   for(let edge=0;edge<2;edge++) for(let i=0;i<segments;i++) {
+     const a=i/segments*Math.PI*2;
+     const rx=path(a)+(offset+(edge-.5)*width)/length;
+     const [x,y,z]=bodyPoint(sectionAt(baseRings,rx),a);
+     positions.push(x,y+lift*Math.cos(a),z+lift*Math.sin(a));
+   }
+   for(let i=0;i<segments;i++) {
+     const n=(i+1)%segments;
+     indices.push(i,n,segments+i,n,segments+n,segments+i);
+   }
+   const g=new THREE.BufferGeometry();
+   g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+   g.setIndex(indices); g.computeVertexNormals();
+   const mesh=new THREE.Mesh(g,material); mesh.name=name; mesh.castShadow=mesh.receiveShadow=true; straps.add(mesh);
   }
   makeBand('ribcage-ellipse-webbing',rear,0,3.7,isSara?trimMat:strapMat,.34+coatLift);
   makeBand('breast-webbing',front,0,4.2,strapMat,.34+coatLift);
@@ -480,22 +480,22 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   makeBand('harness-second-trim',front,1.56,.61,trimMat,.48+coatLift);
   makeBand('rear-webbing-edge',rear,-1.5,.55,trimMat,.48+coatLift);
   function connector(name,angle,material,width) {
-    const positions=[], indices=[];
+   const positions=[], indices=[];
     // Follow the curved chest instead of spanning the two edges with a flat chord.
-    const rows=5, sections=Math.ceil(width*8), row=sections+1;
-    for(let j=0;j<=rows;j++) for(let i=0;i<=sections;i++) {
-      const a=angle+(2*i/sections-1)*width, rx=rear()+(front(a)-rear())*j/rows;
-      const [x,y,z]=bodyPoint(sectionAt(baseRings,rx),a);
-      positions.push(x,y+(.57+coatLift)*Math.cos(a),z+(.57+coatLift)*Math.sin(a));
-      if(j<rows&&i<sections) {
-        const k=j*row+i;
-        indices.push(k,k+1,k+row,k+1,k+row+1,k+row);
-      }
-    }
-    const geometry=new THREE.BufferGeometry();
-    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-    geometry.setIndex(indices); geometry.computeVertexNormals();
-    const mesh=new THREE.Mesh(geometry,material); mesh.name=name; mesh.castShadow=mesh.receiveShadow=true; straps.add(mesh);
+   const rows=5, sections=Math.ceil(width*8), row=sections+1;
+   for(let j=0;j<=rows;j++) for(let i=0;i<=sections;i++) {
+     const a=angle+(2*i/sections-1)*width, rx=rear()+(front(a)-rear())*j/rows;
+     const [x,y,z]=bodyPoint(sectionAt(baseRings,rx),a);
+     positions.push(x,y+(.57+coatLift)*Math.cos(a),z+(.57+coatLift)*Math.sin(a));
+     if(j<rows&&i<sections) {
+       const k=j*row+i;
+       indices.push(k,k+1,k+row,k+1,k+row+1,k+row);
+     }
+   }
+   const geometry=new THREE.BufferGeometry();
+   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+   geometry.setIndex(indices); geometry.computeVertexNormals();
+   const mesh=new THREE.Mesh(geometry,material); mesh.name=name; mesh.castShadow=mesh.receiveShadow=true; straps.add(mesh);
   }
   connector('dorsal-harness-panel',0,strapMat,1.28);
   connector('sternum-harness-link',Math.PI,strapMat,.35);
@@ -511,51 +511,51 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // Bake each articulated segment into one vertex-colored draw.
   const dogMat=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1});
   dogMat.onBeforeCompile=shader=>{
-    shader.vertexShader=shader.vertexShader
-      .replace('#include <common>','#include <common>\nattribute float aRough;\nvarying float vRough;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nvRough=aRough;');
-    shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>','#include <common>\nvarying float vRough;')
-      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(vRough,.04,1.);');
+   shader.vertexShader=shader.vertexShader
+     .replace('#include <common>','#include <common>\nattribute float aRough;\nvarying float vRough;')
+     .replace('#include <begin_vertex>','#include <begin_vertex>\nvRough=aRough;');
+   shader.fragmentShader=shader.fragmentShader
+     .replace('#include <common>','#include <common>\nvarying float vRough;')
+     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(vRough,.04,1.);');
   };
   dogMat.customProgramCacheKey=()=>'home3d-dog-baked-v1';
   // Bake the harness into the body; retain its anchor.
   for(const child of [...straps.children]) if(child.isMesh) { child.userData.partGroup='harness'; body.add(child); }
   function bakeSegment(group) {
-    const meshes=group.children.filter(child=>child.isMesh&&child.geometry);
-    if(!meshes.length) return;
-    const positions=[], normals=[], colors=[], rough=[], indices=[]; let offset=0;
-    const ranges={}, parts=[]; const tmp=new THREE.Color();
-    for(const mesh of meshes) {
-      const g=mesh.geometry.clone(), src=mesh.material;
-      g.applyMatrix4(new THREE.Matrix4().compose(mesh.position,mesh.quaternion,mesh.scale));
-      const p=g.attributes.position, n=g.attributes.normal, c=g.attributes.color, ix=g.index;
-      const indexStart=indices.length;
-      for(let i=0;i<p.count;i++) {
-        positions.push(p.getX(i),p.getY(i),p.getZ(i));
-        normals.push(n.getX(i),n.getY(i),n.getZ(i));
-        if(src.vertexColors&&c) tmp.setRGB(c.getX(i),c.getY(i),c.getZ(i)).multiply(src.color);
-        else tmp.copy(src.color);
-        colors.push(tmp.r,tmp.g,tmp.b); rough.push(src.roughness);
-      }
-      if(ix) for(let i=0;i<ix.count;i++) indices.push(ix.getX(i)+offset);
-      else for(let i=0;i<p.count;i++) indices.push(i+offset);
-      ranges[mesh.name]=[offset,offset+p.count];
-      parts.push({name:mesh.name,vertexStart:offset,vertexCount:p.count,indexStart,indexCount:indices.length-indexStart,
-        color:src.color.getHex(),roughness:src.roughness,group:mesh.userData.partGroup||null});
-      offset+=p.count; g.dispose();
-    }
-    const merged=new THREE.BufferGeometry();
-    merged.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-    merged.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
-    merged.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-    merged.setAttribute('aRough',new THREE.Float32BufferAttribute(rough,1));
-    merged.setIndex(indices);
-    const mesh=new THREE.Mesh(merged,dogMat); mesh.name=`${group.name}-merged-${meshes[0].name}`;
-    mesh.userData.mergedSources=meshes.map(old=>old.name); mesh.userData.mergedRanges=ranges; mesh.userData.parts=parts;
-    mesh.castShadow=mesh.receiveShadow=true;
-    for(const old of meshes) { group.remove(old); old.geometry.dispose(); }
-    group.add(mesh);
+   const meshes=group.children.filter(child=>child.isMesh&&child.geometry);
+   if(!meshes.length) return;
+   const positions=[], normals=[], colors=[], rough=[], indices=[]; let offset=0;
+   const ranges={}, parts=[]; const tmp=new THREE.Color();
+   for(const mesh of meshes) {
+     const g=mesh.geometry.clone(), src=mesh.material;
+     g.applyMatrix4(new THREE.Matrix4().compose(mesh.position,mesh.quaternion,mesh.scale));
+     const p=g.attributes.position, n=g.attributes.normal, c=g.attributes.color, ix=g.index;
+     const indexStart=indices.length;
+     for(let i=0;i<p.count;i++) {
+       positions.push(p.getX(i),p.getY(i),p.getZ(i));
+       normals.push(n.getX(i),n.getY(i),n.getZ(i));
+       if(src.vertexColors&&c) tmp.setRGB(c.getX(i),c.getY(i),c.getZ(i)).multiply(src.color);
+       else tmp.copy(src.color);
+       colors.push(tmp.r,tmp.g,tmp.b); rough.push(src.roughness);
+     }
+     if(ix) for(let i=0;i<ix.count;i++) indices.push(ix.getX(i)+offset);
+     else for(let i=0;i<p.count;i++) indices.push(i+offset);
+     ranges[mesh.name]=[offset,offset+p.count];
+     parts.push({name:mesh.name,vertexStart:offset,vertexCount:p.count,indexStart,indexCount:indices.length-indexStart,
+       color:src.color.getHex(),roughness:src.roughness,group:mesh.userData.partGroup||null});
+     offset+=p.count; g.dispose();
+   }
+   const merged=new THREE.BufferGeometry();
+   merged.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+   merged.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+   merged.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+   merged.setAttribute('aRough',new THREE.Float32BufferAttribute(rough,1));
+   merged.setIndex(indices);
+   const mesh=new THREE.Mesh(merged,dogMat); mesh.name=`${group.name}-merged-${meshes[0].name}`;
+   mesh.userData.mergedSources=meshes.map(old=>old.name); mesh.userData.mergedRanges=ranges; mesh.userData.parts=parts;
+   mesh.castShadow=mesh.receiveShadow=true;
+   for(const old of meshes) { group.remove(old); old.geometry.dispose(); }
+   group.add(mesh);
   }
   const bakeTree=group=>{ for(const child of [...group.children]) if(child.isGroup) bakeTree(child); bakeSegment(group); };
   bakeTree(root);
@@ -573,81 +573,81 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // without adding meshes, materials, or per-frame allocations.
   const pivotY=h*.52, baseHip=legs.map(({hip})=>hip.position.clone());
   const poseTargets={
-    stand:{bodyY:0,bodyZ:0,front:0,rear:0},
-    down:{bodyY:-h*.20,bodyZ:-.025,front:1.25,rear:.92},
-    sit:{bodyY:-h*.105,bodyZ:F.sitPitch,front:.05-F.sitPitch,rear:F.sitRear},
-    stretch:{bodyY:-h*.26,bodyZ:-.54,front:1.5,rear:-.16},
-    eat:{bodyY:-h*.06,bodyZ:-.30,front:.34,rear:.04},
+   stand:{bodyY:0,bodyZ:0,front:0,rear:0},
+   down:{bodyY:-h*.20,bodyZ:-.025,front:1.25,rear:.92},
+   sit:{bodyY:-h*.105,bodyZ:F.sitPitch,front:.05-F.sitPitch,rear:F.sitRear},
+   stretch:{bodyY:-h*.26,bodyZ:-.54,front:1.5,rear:-.16},
+   eat:{bodyY:-h*.06,bodyZ:-.30,front:.34,rear:.04},
   };
   const setBodyPose=(y,z)=>{body.rotation.z=z;body.position.set(Math.sin(z)*pivotY,y+pivotY*(1-Math.cos(z)),0);};
   // Lowest world point of a part. Each geometry is cut into short runs of vertices with their own
   // bounds; a run that cannot go below the minimum so far is skipped. The result is the same.
   const RUN=48,bounds=new WeakMap();
   const boundsOf=(attribute,count=attribute.count)=>{
-    let got=bounds.get(attribute);
-    if(got&&got.version===attribute.version&&got.array===attribute.array)return got;
-    const p=attribute.array,runs=Math.ceil(count/RUN),box=new Float64Array(runs*6);
-    for(let r=0;r<runs;r++){
-      const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
-      for(let i=r*RUN*3,end=Math.min(count*3,(r+1)*RUN*3);i<end;i++){const k=i%3;if(p[i]<lo[k])lo[k]=p[i];if(p[i]>hi[k])hi[k]=p[i];}
-      for(let k=0;k<3;k++){box[r*6+k]=(lo[k]+hi[k])/2;box[r*6+3+k]=(hi[k]-lo[k])/2;}
-    }
-    got={version:attribute.version,array:p,box,runs,count,first:0};bounds.set(attribute,got);return got;
+   let got=bounds.get(attribute);
+   if(got&&got.version===attribute.version&&got.array===attribute.array)return got;
+   const p=attribute.array,runs=Math.ceil(count/RUN),box=new Float64Array(runs*6);
+   for(let r=0;r<runs;r++){
+     const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+     for(let i=r*RUN*3,end=Math.min(count*3,(r+1)*RUN*3);i<end;i++){const k=i%3;if(p[i]<lo[k])lo[k]=p[i];if(p[i]>hi[k])hi[k]=p[i];}
+     for(let k=0;k<3;k++){box[r*6+k]=(lo[k]+hi[k])/2;box[r*6+3+k]=(hi[k]-lo[k])/2;}
+   }
+   got={version:attribute.version,array:p,box,runs,count,first:0};bounds.set(attribute,got);return got;
   };
   const minLegY=hip=>{
-    hip.updateWorldMatrix(true,true);let min=Infinity;
-    hip.traverse(mesh=>{if(!mesh.isMesh||!mesh.layers.mask||mesh.userData.dogDetail)return;
-      const attribute=mesh.geometry.attributes.position,p=attribute.array,e=mesh.matrixWorld.elements,got=boundsOf(attribute,mesh.geometry.userData.skinCount),box=got.box;
-      const x=e[1],y=e[5],z=e[9],t=e[13],ax=Math.abs(x),ay=Math.abs(y),az=Math.abs(z);
+   hip.updateWorldMatrix(true,true);let min=Infinity;
+   hip.traverse(mesh=>{if(!mesh.isMesh||!mesh.layers.mask||mesh.userData.dogDetail)return;
+     const attribute=mesh.geometry.attributes.position,p=attribute.array,e=mesh.matrixWorld.elements,got=boundsOf(attribute,mesh.geometry.userData.skinCount),box=got.box;
+     const x=e[1],y=e[5],z=e[9],t=e[13],ax=Math.abs(x),ay=Math.abs(y),az=Math.abs(z);
       // The run that held the minimum last time goes first, so most others are skipped.
-      for(let n=-1;n<got.runs;n++){
-        const r=n<0?got.first:n,o=r*6;
-        if(n===got.first||box[o]*x+box[o+1]*y+box[o+2]*z+t-box[o+3]*ax-box[o+4]*ay-box[o+5]*az>=min)continue;
-        for(let i=r*RUN*3,end=Math.min(got.count*3,(r+1)*RUN*3);i<end;i+=3){
-          const v=p[i]*x+p[i+1]*y+p[i+2]*z+t;if(v<min){min=v;got.first=r;}}
-      }});
-    return min;
+     for(let n=-1;n<got.runs;n++){
+       const r=n<0?got.first:n,o=r*6;
+       if(n===got.first||box[o]*x+box[o+1]*y+box[o+2]*z+t-box[o+3]*ax-box[o+4]*ay-box[o+5]*az>=min)continue;
+       for(let i=r*RUN*3,end=Math.min(got.count*3,(r+1)*RUN*3);i<end;i+=3){
+         const v=p[i]*x+p[i+1]*y+p[i+2]*z+t;if(v<min){min=v;got.first=r;}}
+     }});
+   return min;
   };
   root.userData.lowest=minLegY;
   // Fold the hocks while keeping the pads down.
   const foldHock=(leg,pitch,still=1)=>{
-    if(leg.front)return;
+   if(leg.front)return;
     // The sculpted leg folds at its own soft hock (see bend), so its carrier stays unrotated and unsquashed.
-    if(leg.skin)still=0;
-    const hock=leg.hip.children[0], fold=still*clamp(pitch/poseTargets.sit.bodyZ,0,1);
-    hock.rotation.z=-F.hockFold*fold;
-    hock.scale.set(1+F.hockSquash*fold,1-F.hockSquash*fold,1);
+   if(leg.skin)still=0;
+   const hock=leg.hip.children[0], fold=still*clamp(pitch/poseTargets.sit.bodyZ,0,1);
+   hock.rotation.z=-F.hockFold*fold;
+   hock.scale.set(1+F.hockSquash*fold,1-F.hockSquash*fold,1);
   };
   // Sitting: the rump rests on the floor. Solve the body height from the coat itself so the rump touches the floor.
   {
-    const loft=body.children.find(c=>c.userData.mergedRanges?.['sculpted-ribcage-waist-haunch-neck']);
-    if(loft){
-      const [a,b]=loft.userData.mergedRanges['sculpted-ribcage-waist-haunch-neck'], pos=loft.geometry.attributes.position;
-      setBodyPose(0,poseTargets.sit.bodyZ); root.updateMatrixWorld(true);
-      const point=new THREE.Vector3(); let min=Infinity;
-      for(let i=a;i<b;i++){point.fromBufferAttribute(pos,i).applyMatrix4(loft.matrixWorld);min=Math.min(min,point.y);}
-      poseTargets.sit.bodyY=.2-min;
-    }
+   const loft=body.children.find(c=>c.userData.mergedRanges?.['sculpted-ribcage-waist-haunch-neck']);
+   if(loft){
+     const [a,b]=loft.userData.mergedRanges['sculpted-ribcage-waist-haunch-neck'], pos=loft.geometry.attributes.position;
+     setBodyPose(0,poseTargets.sit.bodyZ); root.updateMatrixWorld(true);
+     const point=new THREE.Vector3(); let min=Infinity;
+     for(let i=a;i<b;i++){point.fromBufferAttribute(pos,i).applyMatrix4(loft.matrixWorld);min=Math.min(min,point.y);}
+     poseTargets.sit.bodyY=.2-min;
+   }
   }
   // An upright seat is taller than the standing legs reach from the raised shoulder, so the straight forelegs lengthen to the floor.
   const sitStretch=legs.map(()=>1);
   {
-    const t=poseTargets.sit; setBodyPose(t.bodyY,t.bodyZ);
-    legs.forEach((leg,i)=>{
-      if(!leg.front)return;
-      leg.hip.position.copy(baseHip[i]); leg.hip.rotation.z=t.front; leg.hip.scale.y=1; root.updateMatrixWorld(true);
-      const hy=new THREE.Vector3().setFromMatrixPosition(leg.hip.matrixWorld).y;
-      sitStretch[i]=clamp((hy-.25)/Math.max(1,hy-minLegY(leg.hip)),1,1.7);
-      leg.hip.scale.y=1;
-    });
+   const t=poseTargets.sit; setBodyPose(t.bodyY,t.bodyZ);
+   legs.forEach((leg,i)=>{
+     if(!leg.front)return;
+     leg.hip.position.copy(baseHip[i]); leg.hip.rotation.z=t.front; leg.hip.scale.y=1; root.updateMatrixWorld(true);
+     const hy=new THREE.Vector3().setFromMatrixPosition(leg.hip.matrixWorld).y;
+     sitStretch[i]=clamp((hy-.25)/Math.max(1,hy-minLegY(leg.hip)),1,1.7);
+     leg.hip.scale.y=1;
+   });
   }
   const floorOffsets={};
   for(const [state,target] of Object.entries(poseTargets)){
-    setBodyPose(target.bodyY,target.bodyZ);
-    floorOffsets[state]=legs.map((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=leg.front?target.front:target.rear;
-      leg.hip.scale.y=target===poseTargets.sit?sitStretch[i]:1;
-      foldHock(leg,target.bodyZ);
-      return (.25-minLegY(leg.hip))/Math.cos(target.bodyZ);});
+   setBodyPose(target.bodyY,target.bodyZ);
+   floorOffsets[state]=legs.map((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=leg.front?target.front:target.rear;
+     leg.hip.scale.y=target===poseTargets.sit?sitStretch[i]:1;
+     foldHock(leg,target.bodyZ);
+     return (.25-minLegY(leg.hip))/Math.cos(target.bodyZ);});
   }
   legs.forEach((leg,i)=>{leg.hip.position.copy(baseHip[i]);leg.hip.rotation.z=0;leg.hip.scale.y=1;foldHock(leg,0);});setBodyPose(0,0);root.updateMatrixWorld(true);
   // Hip-to-ground length of each standing leg, used to keep a planted paw on the spot.
@@ -664,7 +664,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   let wakePose=null;
   let coordinatedPose=null,coordinatedRelease=0,coordinatedRecall=false;
   const wakeParts=[body,head,tail,...legs.flatMap(({hip})=>{
-    const parts=[];hip.traverse(o=>{if(!o.isMesh)parts.push(o);});return parts;
+   const parts=[];hip.traverse(o=>{if(!o.isMesh)parts.push(o);});return parts;
   })];
   let poseBlend={bodyY:0,bodyZ:0,headZ:0,headX:0,headY:h*F.headStand,front:0,rear:0,elbow:0,trail:0};
   // Second-order (critically damped) pose follow: a state change eases in and out, no velocity pop.
@@ -689,11 +689,11 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   let armLanding=false,armAge=-1,armDone=false;
   const blinkRanges=[];
   {
-    const merged=head.children.find(child=>child.userData.mergedRanges?.['glossy-eye-1']);
-    if(merged) for(const side of [-1,1]) for(const name of [`eye-rim-${side}`,`glossy-eye-${side}`,`eye-glint-${side}`,`eye-glint-small-${side}`]) {
-      const [a,b]=merged.userData.mergedRanges[name], pos=merged.geometry.attributes.position;
-      blinkRanges.push({a,b,pos,rest:pos.array.slice(a*3,b*3)});
-    }
+   const merged=head.children.find(child=>child.userData.mergedRanges?.['glossy-eye-1']);
+   if(merged) for(const side of [-1,1]) for(const name of [`eye-rim-${side}`,`glossy-eye-${side}`,`eye-glint-${side}`,`eye-glint-small-${side}`]) {
+     const [a,b]=merged.userData.mergedRanges[name], pos=merged.geometry.attributes.position;
+     blinkRanges.push({a,b,pos,rest:pos.array.slice(a*3,b*3)});
+   }
   }
   root.userData.fetchSocket=fetchSocket;
   const foldSpring=Motion.makeSpring(0);
@@ -703,21 +703,21 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   let naps=String(item.id)==='狗-2'?1:0,nap=0,wasAsleep=false;
   // Independent leg buffers support sit, limp and bow poses.
   function bend(leg,amount,sit=0,limp=0,bow=0){
-    const skin=leg.skin,key=amount+sit*10+limp*100+bow*1000;
-    if(!skin||Math.abs(key-skin.last)<.001)return;
-    const {geometry,rest}=skin,p=geometry.attributes.position;
-    for(let i=0;i<p.count;i++){
-      const x=rest[3*i],y=rest[3*i+1],joint=leg.front?6:7;
-      const a=((leg.front?.32:-1.12)*amount-1.25*sit+1.3*limp+.45*bow)*smoothstep(joint-2.5,joint+2.5,-y);
-      const c=Math.cos(a),s=Math.sin(a);
+   const skin=leg.skin,key=amount+sit*10+limp*100+bow*1000;
+   if(!skin||Math.abs(key-skin.last)<.001)return;
+   const {geometry,rest}=skin,p=geometry.attributes.position;
+   for(let i=0;i<p.count;i++){
+     const x=rest[3*i],y=rest[3*i+1],joint=leg.front?6:7;
+     const a=((leg.front?.32:-1.12)*amount-1.25*sit+1.3*limp+.45*bow)*smoothstep(joint-2.5,joint+2.5,-y);
+     const c=Math.cos(a),s=Math.sin(a);
       // Counter-rotate the toes so the pads, not the knuckles, meet the floor.
-      const toe=(leg.front?-1.42*Math.min(amount,1.2)-2.5*limp-1.35*bow:-.5*sit)*smoothstep(10.5,14,-y);
-      const u=Math.cos(toe)*x-Math.sin(toe)*(y+13);
-      const v=Math.sin(toe)*x+Math.cos(toe)*(y+13)-13;
-      p.setXYZ(i,c*u-s*(v+joint),s*u+c*(v+joint)-joint,rest[3*i+2]);
-    }
-    p.needsUpdate=true;geometry.computeBoundingSphere();skin.last=key;
-    skin.bent=p.array.slice();skin.sunk='';
+     const toe=(leg.front?-1.42*Math.min(amount,1.2)-2.5*limp-1.35*bow:-.5*sit)*smoothstep(10.5,14,-y);
+     const u=Math.cos(toe)*x-Math.sin(toe)*(y+13);
+     const v=Math.sin(toe)*x+Math.cos(toe)*(y+13)-13;
+     p.setXYZ(i,c*u-s*(v+joint),s*u+c*(v+joint)-joint,rest[3*i+2]);
+   }
+   p.needsUpdate=true;geometry.computeBoundingSphere();skin.last=key;
+   skin.bent=p.array.slice();skin.sunk='';
   }
   // Lying down, the body drops and the coat settles while the hind paws stay on the floor, which
   // left each thigh standing above the back like a ball. Draw what is outside the flank back into it.
@@ -726,112 +726,112 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   // of the skin from a line along the middle of the body, every 2 cm and every 15 degrees.
   const STEP=Math.PI/12;
   function flankProfile(){
-    const mesh=body.getObjectByName('sculpt-body')?.children[0];
-    if(!mesh?.isMesh)return null;
-    const s=mesh.parent.scale,geometry=mesh.geometry.clone(),a=geometry.attributes.position;
-    for(let i=0;i<a.count;i++){
-      const y=a.getY(i),under=1-smoothstep(12,24,y);
-      a.setXYZ(i,a.getX(i)*s.x,(y-.13*Math.max(0,y-12))*s.y,a.getZ(i)*s.z*(1+.105*under));
-    }
-    geometry.computeBoundingSphere();
-    const skin=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
-    const ray=new THREE.Raycaster(),from=new THREE.Vector3(),along=new THREE.Vector3(),rows=new Map();
-    for(let k=-16;k<=0;k++){
-      let top=-Infinity,low=Infinity;
-      for(let i=0;i<a.count;i++)if(Math.abs(a.getX(i)-k*2)<1.5){top=Math.max(top,a.getY(i));low=Math.min(low,a.getY(i));}
-      if(top<=low)continue;
-      const mid=(top+low)/2,radius=[];
-      for(let j=-6;j<=6;j++){
-        ray.set(from.set(k*2,mid,0),along.set(0,Math.cos(j*STEP),Math.sin(j*STEP)));
-        const hit=ray.intersectObject(skin).pop();
-        radius.push(hit?hit.distance:0);
-      }
-      if(radius[6])rows.set(k,{mid,radius});
-    }
-    geometry.dispose();skin.material.dispose();
-    if(!rows.size)return null;
-    return {rows,first:Math.min(...rows.keys()),last:Math.max(...rows.keys())};
+   const mesh=body.getObjectByName('sculpt-body')?.children[0];
+   if(!mesh?.isMesh)return null;
+   const s=mesh.parent.scale,geometry=mesh.geometry.clone(),a=geometry.attributes.position;
+   for(let i=0;i<a.count;i++){
+     const y=a.getY(i),under=1-smoothstep(12,24,y);
+     a.setXYZ(i,a.getX(i)*s.x,(y-.13*Math.max(0,y-12))*s.y,a.getZ(i)*s.z*(1+.105*under));
+   }
+   geometry.computeBoundingSphere();
+   const skin=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+   const ray=new THREE.Raycaster(),from=new THREE.Vector3(),along=new THREE.Vector3(),rows=new Map();
+   for(let k=-16;k<=0;k++){
+     let top=-Infinity,low=Infinity;
+     for(let i=0;i<a.count;i++)if(Math.abs(a.getX(i)-k*2)<1.5){top=Math.max(top,a.getY(i));low=Math.min(low,a.getY(i));}
+     if(top<=low)continue;
+     const mid=(top+low)/2,radius=[];
+     for(let j=-6;j<=6;j++){
+       ray.set(from.set(k*2,mid,0),along.set(0,Math.cos(j*STEP),Math.sin(j*STEP)));
+       const hit=ray.intersectObject(skin).pop();
+       radius.push(hit?hit.distance:0);
+     }
+     if(radius[6])rows.set(k,{mid,radius});
+   }
+   geometry.dispose();skin.material.dispose();
+   if(!rows.size)return null;
+   return {rows,first:Math.min(...rows.keys()),last:Math.max(...rows.keys())};
   }
   // Sitting, a foreleg is not a post stuck under the chest: its upper half widens into the shoulder and elbow.
   // Only the vertices move; the leg meshes are copied once for each dog.
   function shoulder(leg,weight){
-    const amount=Math.round(clamp(weight,0,1)*10)/10,mesh=leg.hip.getObjectByName('sculpt-'+leg.hip.name)?.children[0];
-    if(!mesh?.isMesh||(leg.wide||0)===amount)return;
-    leg.wide=amount;
-    if(!leg.slim){mesh.geometry=mesh.geometry.clone();leg.slim=mesh.geometry.attributes.position.array.slice();}
-    const p=mesh.geometry.attributes.position,a=p.array,from=leg.slim;
-    for(let i=0;i<a.length;i+=3){
-      const up=smoothstep(-13,-1,from[i+1])*amount;
+   const amount=Math.round(clamp(weight,0,1)*10)/10,mesh=leg.hip.getObjectByName('sculpt-'+leg.hip.name)?.children[0];
+   if(!mesh?.isMesh||(leg.wide||0)===amount)return;
+   leg.wide=amount;
+   if(!leg.slim){mesh.geometry=mesh.geometry.clone();leg.slim=mesh.geometry.attributes.position.array.slice();}
+   const p=mesh.geometry.attributes.position,a=p.array,from=leg.slim;
+   for(let i=0;i<a.length;i+=3){
+     const up=smoothstep(-13,-1,from[i+1])*amount;
       // More toward the chest behind and above the elbow than to the side, so the elbows stay in.
-      a[i]=.8+(from[i]-.8)*(1+.85*up)-1.3*up;
-      a[i+2]=from[i+2]*(1+.4*up);
-    }
-    p.needsUpdate=true;mesh.geometry.computeBoundingSphere();
+     a[i]=.8+(from[i]-.8)*(1+.85*up)-1.3*up;
+     a[i+2]=from[i+2]*(1+.4*up);
+   }
+   p.needsUpdate=true;mesh.geometry.computeBoundingSphere();
   }
   function tuckHaunch(leg,weight){
-    const skin=leg.skin;
-    if(!skin)return;
-    const w=Math.round(clamp(weight,0,1)*50)/50,hip=leg.hip,hock=hip.children[0];
-    const holder=hock.getObjectByName(`sculpt-${hip.name}`),mesh=holder?.children[0];
-    if(!mesh||!(flank??=flankProfile()))return;
-    const key=w&&[w,hip.position.y.toFixed(1),hip.rotation.z.toFixed(2),hip.rotation.x.toFixed(2),hip.scale.y.toFixed(2),skin.last.toFixed(2)].join();
-    if(key===skin.sunk||!w&&!skin.sunk)return;
-    const g=skin.geometry,p=g.attributes.position,from=skin.bent||skin.rest;
-    const toBody=new THREE.Matrix4(),v=new THREE.Vector3();
-    for(const node of [hip,hock,holder,mesh]){node.updateMatrix();toBody.multiply(node.matrix);}
-    const back=toBody.clone().invert();
-    for(let i=0;i<p.count;i++){
-      v.set(from[3*i],from[3*i+1],from[3*i+2]);
-      if(w){
-        v.applyMatrix4(toBody);
-        const row=v.x<2&&flank.rows.get(clamp(Math.round(v.x/2),flank.first,flank.last));
-        const up=row?v.y-row.mid:0;
-        if(up>0){
+   const skin=leg.skin;
+   if(!skin)return;
+   const w=Math.round(clamp(weight,0,1)*50)/50,hip=leg.hip,hock=hip.children[0];
+   const holder=hock.getObjectByName(`sculpt-${hip.name}`),mesh=holder?.children[0];
+   if(!mesh||!(flank??=flankProfile()))return;
+   const key=w&&[w,hip.position.y.toFixed(1),hip.rotation.z.toFixed(2),hip.rotation.x.toFixed(2),hip.scale.y.toFixed(2),skin.last.toFixed(2)].join();
+   if(key===skin.sunk||!w&&!skin.sunk)return;
+   const g=skin.geometry,p=g.attributes.position,from=skin.bent||skin.rest;
+   const toBody=new THREE.Matrix4(),v=new THREE.Vector3();
+   for(const node of [hip,hock,holder,mesh]){node.updateMatrix();toBody.multiply(node.matrix);}
+   const back=toBody.clone().invert();
+   for(let i=0;i<p.count;i++){
+     v.set(from[3*i],from[3*i+1],from[3*i+2]);
+     if(w){
+       v.applyMatrix4(toBody);
+       const row=v.x<2&&flank.rows.get(clamp(Math.round(v.x/2),flank.first,flank.last));
+       const up=row?v.y-row.mid:0;
+       if(up>0){
           // Just inside the skin, so the two surfaces never fight; eased in above mid height.
-          const r=Math.hypot(up,v.z),at=clamp(Math.atan2(v.z,up)/STEP+6,0,12),j=Math.min(11,Math.floor(at));
-          const limit=(.82-(isSara?.1*(1-smoothstep(-18,-12,v.x)):0))*(row.radius[j]+(row.radius[j+1]-row.radius[j])*(at-j));
-          if(limit&&r>limit){const k=1-(1-limit/r)*w*smoothstep(0,3,up);v.y=row.mid+up*k;v.z*=k;}
-        }
-        v.applyMatrix4(back);
-      }
-      p.setXYZ(i,v.x,v.y,v.z);
-    }
-    p.needsUpdate=true;g.computeBoundingSphere();
-    skin.sunk=key||'';
+         const r=Math.hypot(up,v.z),at=clamp(Math.atan2(v.z,up)/STEP+6,0,12),j=Math.min(11,Math.floor(at));
+         const limit=(.82-(isSara?.1*(1-smoothstep(-18,-12,v.x)):0))*(row.radius[j]+(row.radius[j+1]-row.radius[j])*(at-j));
+         if(limit&&r>limit){const k=1-(1-limit/r)*w*smoothstep(0,3,up);v.y=row.mid+up*k;v.z*=k;}
+       }
+       v.applyMatrix4(back);
+     }
+     p.setXYZ(i,v.x,v.y,v.z);
+   }
+   p.needsUpdate=true;g.computeBoundingSphere();
+   skin.sunk=key||'';
   }
   let nextBlink=(isSara?1.4:2.8)+seed,blink=0,attention=0;
   // Ears: the folded-ear vertices live inside the merged head mesh, so they flop by
   // rewriting those vertices in place (no extra meshes or draw calls).
   const earFlop=[],zero=[0,0,0],poseKeys=Object.keys(poseBlend);
   {
-    const merged=head.children.find(child=>child.userData.mergedRanges?.['folded-ear-1']);
-    if(merged) for(const side of [-1,1]) {
-      const [a,b]=merged.userData.mergedRanges[`folded-ear-${side}`];
-      const pos=merged.geometry.attributes.position, nor=merged.geometry.attributes.normal;
-      earFlop.push({side,a,b,pos,nor,restPos:pos.array.slice(a*3,b*3),restNor:nor.array.slice(a*3,b*3),
-        pivot:[-length*.018,h*.255,side*w*.185],az:Motion.makeSpring(),ax:Motion.makeSpring(),shownX:0,shownZ:0});
-    }
+   const merged=head.children.find(child=>child.userData.mergedRanges?.['folded-ear-1']);
+   if(merged) for(const side of [-1,1]) {
+     const [a,b]=merged.userData.mergedRanges[`folded-ear-${side}`];
+     const pos=merged.geometry.attributes.position, nor=merged.geometry.attributes.normal;
+     earFlop.push({side,a,b,pos,nor,restPos:pos.array.slice(a*3,b*3),restNor:nor.array.slice(a*3,b*3),
+       pivot:[-length*.018,h*.255,side*w*.185],az:Motion.makeSpring(),ax:Motion.makeSpring(),shownX:0,shownZ:0});
+   }
   }
   function flopEars(dt,vy,yawRate,speedFactor,perk=0) {
-    for(const ear of earFlop) {
-      const tz=clamp(-vy*.012,-.4,.4)-.22*speedFactor+.11*perk;
-      const tx=.05+clamp(yawRate*.05*ear.side,-.25,.25)+.04*speedFactor;
-      const az=clamp(Motion.stepSpring(ear.az,tz,dt,isSara?10.8:12.4,.52),-.6,.6),ax=clamp(Motion.stepSpring(ear.ax,tx,dt,isSara?10.8:12.4,.52),-.4,.5);
-      if(Math.abs(ax-ear.shownX)<.002&&Math.abs(az-ear.shownZ)<.002) continue;
-      ear.shownX=ax; ear.shownZ=az;
-      const thetaX=-ear.side*ax, cx=Math.cos(thetaX), sx=Math.sin(thetaX), cz=Math.cos(az), sz=Math.sin(az);
-      const rotate=(x,y,z,out,i,offset)=>{
-        x-=offset[0]; y-=offset[1]; z-=offset[2];
-        const y1=y*cx-z*sx, z1=y*sx+z*cx;          // swing outward about the front-back axis
-        const x2=x*cz-y1*sz, y2=x*sz+y1*cz;        // flick forward/back about the side axis
-        out[i]=x2+offset[0]; out[i+1]=y2+offset[1]; out[i+2]=z1+offset[2];
-      };
-      for(let i=0;i<ear.restPos.length;i+=3) {
-        rotate(ear.restPos[i],ear.restPos[i+1],ear.restPos[i+2],ear.pos.array,ear.a*3+i,ear.pivot);
-        rotate(ear.restNor[i],ear.restNor[i+1],ear.restNor[i+2],ear.nor.array,ear.a*3+i,zero);
-      }
-      ear.pos.needsUpdate=ear.nor.needsUpdate=true;
-    }
+   for(const ear of earFlop) {
+     const tz=clamp(-vy*.012,-.4,.4)-.22*speedFactor+.11*perk;
+     const tx=.05+clamp(yawRate*.05*ear.side,-.25,.25)+.04*speedFactor;
+     const az=clamp(Motion.stepSpring(ear.az,tz,dt,isSara?10.8:12.4,.52),-.6,.6),ax=clamp(Motion.stepSpring(ear.ax,tx,dt,isSara?10.8:12.4,.52),-.4,.5);
+     if(Math.abs(ax-ear.shownX)<.002&&Math.abs(az-ear.shownZ)<.002) continue;
+     ear.shownX=ax; ear.shownZ=az;
+     const thetaX=-ear.side*ax, cx=Math.cos(thetaX), sx=Math.sin(thetaX), cz=Math.cos(az), sz=Math.sin(az);
+     const rotate=(x,y,z,out,i,offset)=>{
+       x-=offset[0]; y-=offset[1]; z-=offset[2];
+       const y1=y*cx-z*sx, z1=y*sx+z*cx;          // swing outward about the front-back axis
+       const x2=x*cz-y1*sz, y2=x*sz+y1*cz;        // flick forward/back about the side axis
+       out[i]=x2+offset[0]; out[i+1]=y2+offset[1]; out[i+2]=z1+offset[2];
+     };
+     for(let i=0;i<ear.restPos.length;i+=3) {
+       rotate(ear.restPos[i],ear.restPos[i+1],ear.restPos[i+2],ear.pos.array,ear.a*3+i,ear.pivot);
+       rotate(ear.restNor[i],ear.restNor[i+1],ear.restNor[i+2],ear.nor.array,ear.a*3+i,zero);
+     }
+     ear.pos.needsUpdate=ear.nor.needsUpdate=true;
+   }
   }
   const smoothstep=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
   const wrapAngle=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -869,37 +869,37 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const SOLE_STEPS=13,SOLE_MAX=.9,soles=legs.map(()=>({skin:null,drop:new Float32Array(SOLE_STEPS),ready:false}));
   const solePoint=new THREE.Vector3();
   function soleDrop(i,theta){
-    const leg=legs[i],table=soles[i];
-    if(!table.ready||table.skin!==leg.skin){
-      const {hip,front}=leg,rz=hip.rotation.z,rx=hip.rotation.x,sy=hip.scale.y;
-      for(let k=0;k<SOLE_STEPS;k++){
-        const a=(k/(SOLE_STEPS-1)*2-1)*SOLE_MAX;
-        hip.rotation.z=a;hip.rotation.x=0;hip.scale.y=1/Math.cos(a);
-        const low=minLegY(hip);
-        solePoint.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
-        table.drop[k]=Number.isFinite(low)?solePoint.y-low:0;
-      }
-      hip.rotation.z=rz;hip.rotation.x=rx;hip.scale.y=sy;hip.updateWorldMatrix(false,true);
-      table.skin=leg.skin;table.ready=true;
-    }
-    const u=(clamp(theta/SOLE_MAX,-1,1)+1)/2*(SOLE_STEPS-1),k=Math.min(SOLE_STEPS-2,Math.floor(u));
-    return table.drop[k]+(table.drop[k+1]-table.drop[k])*(u-k);
+   const leg=legs[i],table=soles[i];
+   if(!table.ready||table.skin!==leg.skin){
+     const {hip,front}=leg,rz=hip.rotation.z,rx=hip.rotation.x,sy=hip.scale.y;
+     for(let k=0;k<SOLE_STEPS;k++){
+       const a=(k/(SOLE_STEPS-1)*2-1)*SOLE_MAX;
+       hip.rotation.z=a;hip.rotation.x=0;hip.scale.y=1/Math.cos(a);
+       const low=minLegY(hip);
+       solePoint.set(w*(front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
+       table.drop[k]=Number.isFinite(low)?solePoint.y-low:0;
+     }
+     hip.rotation.z=rz;hip.rotation.x=rx;hip.scale.y=sy;hip.updateWorldMatrix(false,true);
+     table.skin=leg.skin;table.ready=true;
+   }
+   const u=(clamp(theta/SOLE_MAX,-1,1)+1)/2*(SOLE_STEPS-1),k=Math.min(SOLE_STEPS-2,Math.floor(u));
+   return table.drop[k]+(table.drop[k+1]-table.drop[k])*(u-k);
   }
   const legCycle=(angle,out,duty,flat)=>{
-    const u=((angle/(Math.PI*2))%1+1)%1;
-    if(u<duty){out.x=1-2*u/duty;out.lift=0;}
+   const u=((angle/(Math.PI*2))%1+1)%1;
+   if(u<duty){out.x=1-2*u/duty;out.lift=0;}
     // In the swing the paw leaves and lands at rest on the ground, not moving with the body:
     // from where the dog is, it first trails a little further and reaches a little past its mark.
-    else{
-      const v=(u-duty)/(1-duty);out.x=-1+2/duty*(v*v*(3-2*v)-(1-duty)*v);out.lift=Math.sin(Math.PI*v)**.6;out.swing=v;
-      if(flat){
+   else{
+     const v=(u-duty)/(1-duty);out.x=-1+2/duty*(v*v*(3-2*v)-(1-duty)*v);out.lift=Math.sin(Math.PI*v)**.6;out.swing=v;
+     if(flat){
         // The same speed at both ends, with a flat top, so the fastest point is no faster.
-        const m=2*(1-duty)/duty,R=SWING_EASE,peak=(2+m)/(1-R)-m;
-        const half=t=>{if(t>R)return (peak+m)*(t-R/2)-m*t;const q=t/R;return (peak+m)*R*(q*q*q-q*q*q*q/2)-m*t;};
-        out.x=-1+(v<.5?half(v):2-half(1-v));
-      }
-    }
-    return out;
+       const m=2*(1-duty)/duty,R=SWING_EASE,peak=(2+m)/(1-R)-m;
+       const half=t=>{if(t>R)return (peak+m)*(t-R/2)-m*t;const q=t/R;return (peak+m)*R*(q*q*q-q*q*q*q/2)-m*t;};
+       out.x=-1+(v<.5?half(v):2-half(1-v));
+     }
+   }
+   return out;
   };
   const cycleOut={x:0,lift:0,swing:0};
   const tailHome=tail.position.clone(),plumeHome=tailHome.clone();
@@ -910,38 +910,38 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   const BOUND_WINDOW=.45, BOUND_LAG=.12, STAIR_KICK=.55;
   function treadLine(floor,x,z,dx,dz){
     // Nosings along the way it is heading, in cm along that line.
-    const here=x*dx+z*dz,at=q=>floor(x+dx*(q-here),z+dz*(q-here)),edges=[];
-    let last=at(here-75);
-    for(let q=here-72;q<=here+75;q+=3){
-      const next=at(q);
-      if(Number.isFinite(next)&&Number.isFinite(last)&&Math.abs(next-last)>3){
-        let lo=q-3,hi=q;for(let k=0;k<5;k++){const mid=(lo+hi)/2;if(Math.abs(at(mid)-last)>3)hi=mid;else lo=mid;}
-        edges.push((lo+hi)/2);
-      }
-      last=next;
-    }
-    const nearest=edges.reduce((d,e)=>Math.min(d,Math.abs(e-here)),Infinity);
-    if(nearest>=42)return null;
+   const here=x*dx+z*dz,at=q=>floor(x+dx*(q-here),z+dz*(q-here)),edges=[];
+   let last=at(here-75);
+   for(let q=here-72;q<=here+75;q+=3){
+     const next=at(q);
+     if(Number.isFinite(next)&&Number.isFinite(last)&&Math.abs(next-last)>3){
+       let lo=q-3,hi=q;for(let k=0;k<5;k++){const mid=(lo+hi)/2;if(Math.abs(at(mid)-last)>3)hi=mid;else lo=mid;}
+       edges.push((lo+hi)/2);
+     }
+     last=next;
+   }
+   const nearest=edges.reduce((d,e)=>Math.min(d,Math.abs(e-here)),Infinity);
+   if(nearest>=42)return null;
     // Synthetic treads extend the rhythm onto a landing, but their last
     // positional correction must reach zero before the sampler lets go.
-    const printWeight=1-smoothstep(24,42,nearest);
-    const gaps=edges.slice(1).map((e,i)=>e-edges[i]).filter(g=>g>18&&g<45).sort((a,b)=>a-b);
-    const tread=gaps.length?gaps[gaps.length>>1]:stairs.tread;stairs.tread=tread;
+   const printWeight=1-smoothstep(24,42,nearest);
+   const gaps=edges.slice(1).map((e,i)=>e-edges[i]).filter(g=>g>18&&g<45).sort((a,b)=>a-b);
+   const tread=gaps.length?gaps[gaps.length>>1]:stairs.tread;stairs.tread=tread;
     // A landing is walked as treads of the same depth, so the rhythm carries across it.
-    const all=[edges[0]];
-    for(const e of edges.slice(1)){
-      const from=all[all.length-1],n=Math.max(1,Math.round((e-from)/tread));
-      for(let k=1;k<=n;k++)all.push(from+(e-from)*k/n);
-    }
-    while(all[0]>here-75)all.unshift(all[0]-tread);
-    while(all[all.length-1]<here+75)all.push(all[all.length-1]+tread);
-    return {here,at,all,tread,printWeight};
+   const all=[edges[0]];
+   for(const e of edges.slice(1)){
+     const from=all[all.length-1],n=Math.max(1,Math.round((e-from)/tread));
+     for(let k=1;k<=n;k++)all.push(from+(e-from)*k/n);
+   }
+   while(all[0]>here-75)all.unshift(all[0]-tread);
+   while(all[all.length-1]<here+75)all.push(all[all.length-1]+tread);
+   return {here,at,all,tread,printWeight};
   }
   // Where a pair's paws are when its own mark along the flight is q: on a tread, or crossing to the next.
   function printAt(line,q){
-    const {all,at,tread}=line,W=tread*BOUND_WINDOW;
-    let k=1;while(k<all.length-2&&Math.abs(all[k+1]-q)<Math.abs(all[k]-q))k++;
-    const u=clamp((q-all[k]+W/2)/W,0,1),a=(all[k-1]+all[k])/2,b=(all[k]+all[k+1])/2,from=at(a),to=at(b);
+   const {all,at,tread}=line,W=tread*BOUND_WINDOW;
+   let k=1;while(k<all.length-2&&Math.abs(all[k+1]-q)<Math.abs(all[k]-q))k++;
+   const u=clamp((q-all[k]+W/2)/W,0,1),a=(all[k-1]+all[k])/2,b=(all[k]+all[k+1])/2,from=at(a),to=at(b);
     const move=smoothstep(0,1,u),up=to>from;
     return {q:a+(b-a)*move,ground:from+(to-from)*move,
       // Up rises before the nosing and down falls after it, so the paw goes over the edge.
@@ -2241,6 +2241,17 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     tail.updateWorldMatrix(true,false);
     tailAnchor.setFromMatrixPosition(tail.matrixWorld);tailSeen=true;
     pinPaws(dtSeconds,dt,pose,speed,flying||crouch||!level||pose.pawFloor);
+    // A planted rear pad must stay down while the chase gathers speed.
+    if(state==='chase'&&speed<1&&!flying&&!crouch&&!pose.sofa){
+      body.updateWorldMatrix(true,false);
+      const axis=body.matrixWorld.elements[5],floor=root.matrixWorld.elements[13];
+      if(axis>1e-6)for(let i=0;i<4;i++)if(contacts[i]){
+        const hip=legs[i].hip;
+        hip.updateWorldMatrix(true,false);
+        paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
+        if(paw.y>floor+1.8)hip.position.y+=(floor+1.5-paw.y)/axis;
+      }
+    }
     // Keep scaled hips attached after contact.
     if(scaled&&moving&&speed>=130&&!flying&&!crouch&&!pose.pawFloor)for(let i=0;i<4;i++)fromJoint(i);
   };
