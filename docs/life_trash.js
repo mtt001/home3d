@@ -36,7 +36,7 @@ export function trashBin(T, scene, cx, cy) {
   const liner=part(group,new T.CylinderGeometry(11.7,8,23,24,1,true),0x33383a,0,32.5,0,{side:T.DoubleSide});
   const hinge=new T.Group(); group.add(hinge); hinge.position.set(0,44,-12);
   part(hinge,new T.CylinderGeometry(13,13,.9,24),0x899296,0,0,12);
-  part(hinge,new T.BoxGeometry(7,1.6,2.4),0x657073,0,1,21);
+  part(hinge,new T.BoxGeometry(7,.8,2.4),0x657073,0,1,21);
   return pose => {
     const beat=pose?.id==='trash'?trashBeat(pose):null;
     hinge.rotation.x=beat?-TRASH_LID_ANGLE*beat.open:0;
@@ -82,6 +82,16 @@ export function trashRig(T,k) {
     return actual.add(a.copy(neckInHand).applyQuaternion(p.getWorldQuaternion(q()))
       .applyQuaternion(root.getWorldQuaternion(q()).invert()));
   }
+  // Compensate the curled fingertips as the handle rotates around its hinge.
+  function lidGrip(pose,spot,angle,w) {
+    const k=Math.sin(angle)**4;
+    const mid=Math.sin(Math.PI*Math.abs(angle)/TRASH_LID_ANGLE);
+    const shift=v(6*k+2*mid,7*k+2.5*mid+2.5, 2*k).applyAxisAngle(v(1,0,0),angle);
+    const edge=planned(pose,{x:spot.x,y:spot.y-12+21*Math.cos(angle)+Math.sin(angle)-.4*Math.sin(angle)},
+      44+1.4*Math.cos(angle)-21*Math.sin(angle));
+    edge.add(shift);
+    gripNeck(edge,w);
+  }
   function draw(prop,pose,weight) {
     const beat=trashBeat(pose), {leg,stow}=beat;
     const t=leg===0?beat.t*(1-ease(stow)):beat.t;
@@ -91,7 +101,7 @@ export function trashRig(T,k) {
     const dep=leg===1?ramp(u,.65,2.4):leg>1?1:0;
     const neck=prop.full.position;
     planned(pose,binSpot,neckHeight,neck);
-    neck.lerp(local(v(),38,24,91),lift);
+    neck.lerp(local(v(),46,26,94),lift);
     neck.x+=18*Math.sin(Math.PI*lift);neck.z-=7*Math.sin(Math.PI*lift);
     neck.lerp(planned(pose,door,29),dep);
     neck.x+=8*Math.sin(Math.PI*dep);
@@ -114,12 +124,10 @@ export function trashRig(T,k) {
       turnBody(head,v(1,0,0),-.12*bend*w);
       if(lidHand>0){
         const angle=-TRASH_LID_ANGLE*beat.open;
-        const edge=planned(pose,{x:binSpot.x,y:binSpot.y-12+21*Math.cos(angle)+Math.sin(angle)-.4*Math.sin(angle)},
-          44+1.4*Math.cos(angle)-21*Math.sin(angle));
-        gripNeck(edge,lidHand*w);
+        lidGrip(pose,binSpot,angle,lidHand*w);
       }
       if(gather>0){
-        const n=planned(pose,binSpot,neckHeight).lerp(local(v(),38,24,91),lift);
+        const n=planned(pose,binSpot,neckHeight).lerp(local(v(),46,26,94),lift);
         n.x+=18*Math.sin(Math.PI*lift);n.z-=7*Math.sin(Math.PI*lift);
         const side=v(4.7*Math.cos(twist),0,4.7*Math.sin(twist)).multiplyScalar(1-lift);
         const actual=gripNeck(n.clone().add(side),gather*w);
@@ -134,7 +142,7 @@ export function trashRig(T,k) {
       // During a stop the bag is lowered beside the shoe before the hand opens.
       if(stow>0&&dep<.98){
         const lower=ramp(stow,0,.73);
-        neck.lerp(local(v(),34,16,29),lower);
+        neck.lerp(local(v(),46,18,29),lower);
         arms.stoop?.(24*lower*w,null,0,true);
         turnBody(spine,v(1,0,0),-.62*lower*w);
       }
@@ -161,9 +169,7 @@ export function trashRig(T,k) {
       const close=ramp(u,3.25,3.7)*(1-ramp(u,4.7,5));
       if(close>0){
         const angle=-TRASH_LID_ANGLE*beat.open;
-        const edge=planned(pose,{x:binSpot.x,y:binSpot.y-12+21*Math.cos(angle)+Math.sin(angle)-.4*Math.sin(angle)},
-          44+1.4*Math.cos(angle)-21*Math.sin(angle));
-        gripNeck(edge,close*w);
+        lidGrip(pose,binSpot,angle,close*w);
       }
     }
   }

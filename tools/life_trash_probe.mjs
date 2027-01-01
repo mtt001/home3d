@@ -42,7 +42,7 @@ const wrist=side=>{
 };
 const result={starts:stations.length,stops:0,frames:0,contactFrames:0,maxHandStep:0,maxFlex:0,maxSide:0,
   maxGap:0,minGap:Infinity,maxBack:0,maxFootDrift:0,bagAfterStop:0};
-const vert=v(), local=v(), hits={};
+const vert=v(), local=v(), hits={}, angles={};
 function hit(key,pose,p){if(!process.env.TRASH_HITS)return;const k=key+'/'+(pose.leg??0)+'/'+Math.floor(pose.t*2)/2;if(Object.keys(hits).length<45)hits[k]=[...p.toArray().map(x=>+x.toFixed(1))];}
 const outfit=avatar.root.getObjectByName('outfit-baked');
 const bodyIndices=outfit?[...new Set(outfit.geometry.index.array)].filter((_,i)=>i%32===0):[];
@@ -98,16 +98,17 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true){
       const closing=pose.leg===2&&pose.t>=14.9&&pose.t<=15.55;
       if(pose.stow==null&&(opening||closing)){
         const angle=-TRASH_LID_ANGLE*trashBeat(pose).open, axis=v(1,0,0);
-        let gap=Infinity;
+        let gap=Infinity,nearest=null;
         for(let j=0;j<mesh.geometry.attributes.position.count;j+=4){
           mesh.getVertexPosition(j,vert).applyMatrix4(mesh.matrixWorld);
           if(vert.distanceTo(hands[1])>25)continue;
           local.copy(vert).sub(v(120,44,542)).applyAxisAngle(axis,-angle).sub(v(0,1,21));
-          const x=Math.abs(local.x)-3.5,y=Math.abs(local.y)-.8,z=Math.abs(local.z)-1.2;
+          const x=Math.abs(local.x)-3.5,y=Math.abs(local.y)-.4,z=Math.abs(local.z)-1.2;
           const d=Math.hypot(Math.max(0,x),Math.max(0,y),Math.max(0,z))+Math.min(0,Math.max(x,y,z));
-          gap=Math.min(gap,d);
+          if(d<gap){gap=d;nearest=local.clone();}
         }
         if(Number.isFinite(gap)){
+          if(process.env.TRASH_ANGLES)angles[(opening?'open':'close')+':'+Math.round(-angle*10)]=[gap,...nearest.toArray()].map(n=>+n.toFixed(2));
           if(opening){result.lidFrames++;result.lidMaxGap=Math.max(result.lidMaxGap,gap);
             result.lidMinGap=Math.min(result.lidMinGap,gap);}
           else{result.closeFrames++;result.closeMaxGap=Math.max(result.closeMaxGap,gap);
@@ -209,3 +210,5 @@ console.log(JSON.stringify(result));
 
 
 if(process.env.TRASH_HITS)console.error(hits);
+
+if(process.env.TRASH_ANGLES)console.error(angles);
