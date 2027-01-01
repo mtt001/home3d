@@ -44,6 +44,7 @@ export function episodes(base,ms=Date.now()){
     for(const e of all){
       if(e.set||e.row[1]==='sleep'||e.row[0]<18)continue;
       if(e.row[1]==='brush')e.row=[bed-.25,...e.row.slice(1)];
+      else if(e.row[1]==='facewash')e.row=[bed-.25-4/60,...e.row.slice(1)];
       else if(e.row[0]>=bed&&!e.skip)e.skip=e.late=true;
     }
   }
