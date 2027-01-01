@@ -213,7 +213,7 @@ export function lifeRig(T,root,arms,model){
   const spine=model?.getObjectByName('Abdomen'),lean=new T.Quaternion();
   const head=model?.getObjectByName('Head');
   const sip=sipping&&head&&sipPose(T,root,head);
-  let handGrip,panGrip,daily,thumbFit,facewash;
+  let handGrip,panGrip,daily,thumbFit,facewash,tea;
   let previous,dinner,parked,departure,canGrip,activeReader;
   const counterWorld=new T.Matrix4();
   const slippers=slipperPair(T,root),blanket=makeBlanket(T,root);
@@ -290,6 +290,7 @@ export function lifeRig(T,root,arms,model){
     s.palm.getWorldQuaternion(last.q);last.t=t;
   }
   function animate(pose,x,z,yaw,seated,cx,cy){
+    if(pose?.id!=='tea')tea?.idle?.();
     if(pose?.id!=='facewash')facewash?.idle?.();
     root.getWorldPosition(rootAt);
     if(rootSeen&&rootAt.distanceTo(lastRoot)>90){
@@ -347,6 +348,13 @@ export function lifeRig(T,root,arms,model){
     }else{releaseId=releaseWeight=null;releasing=false;}
     // 'water' is the balcony scene's old name: one watering can, held by its handle.
     if(watering&&pose.id==='water')pose={...pose,id:'balcony'};
+    if(pose.id==='tea'){
+      blanket.update();
+      tea??=import('./life_tea.js').then(m=>tea=m.teaRig(T,root,arms,model))
+        .catch(e=>{tea=null;console.warn('tea',e);});
+      if(typeof tea==='function')tea(pose,x,z,cx,cy);
+      return;
+    }
     if(pose.id==='facewash'){
       blanket.update();
       facewash??=import('./life_facewash.js').then(m=>facewash=m.facewashRig(T,root,arms,model))
@@ -790,6 +798,6 @@ export function lifeRig(T,root,arms,model){
       activeReader.hold.follow(root.worldToLocal(arms.sides.L.palm.getWorldPosition(restAt)),size,along);
   };
   animate.fitThumb=()=>thumbFit?.();
-  animate.restore=()=>{facewash?.idle?.();slippers.visible=blanket.mesh.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;daily?.restore();rest.restore();sleeper?.restore();};
+  animate.restore=()=>{tea?.idle?.();facewash?.idle?.();slippers.visible=blanket.mesh.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;daily?.restore();rest.restore();sleeper?.restore();};
   return animate;
 }

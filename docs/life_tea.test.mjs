@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parse} from './nl_grammar.js';
+import {station,createLife,storyAt} from './owner_life.js';
+import {createNav} from './fpv_nav.js';
+import {applyKitchenPhoto} from './kitchen_photo.js';
+import {readFileSync} from 'node:fs';
+import {teaBeat} from './life_tea.js';
+
+test('tea commands, completed statements and negatives',()=>{
+  for(const text of ['泡茶','我想喝茶','泡杯茶','熱茶','請泡一杯茶'])
+    assert.equal(parse(text).steps?.[0]?.kind,'tea',text);
+  for(const text of ['泡茶了','茶泡好了','不要泡茶','泡茶了嗎'])assert.ok(!parse(text).steps?.some(s=>s.kind==='tea'),text);
+});
+test('tea follows the brew station from four starts',()=>{
+  const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));applyKitchenPhoto(m.furniture);
+  const nav=createNav(m,()=>m.furniture),bed=m.furniture.find(i=>i.id==='和室-4');
+  for(const id of ['tv','desk','bed','cook']){
+    const start=id==='bed'?nav.nearestFree({x:bed.x+bed.w/2+20,y:bed.y}):station(id,m.furniture,nav,nav.spawn())?.end;
+    const s=station('tea',m.furniture,nav,start);
+    assert.ok(s&&nav.free(s.end.x,s.end.y),id);
+    assert.equal(s.lasts,36);assert.ok(s.kettleAnchor);
+  }
+});
+test('tea beats and stop return to support',()=>{
+  assert.equal(teaBeat(0).level,0);assert.equal(teaBeat(14).level,1);
+  assert.ok(teaBeat(10).pour>0);assert.ok(teaBeat(28).sip>0);
+  for(let t=0;t<=36;t++)assert.equal(teaBeat(t,3.4).out,1);
+});
+test('requested tea counts for the afternoon only on completion',()=>{
+  const saved=[globalThis.window,globalThis.document];
+  globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};
+  try{
+    let now=Date.parse('2027-01-02T15:11:50+08:00');const calls=[];
+    const life=createLife({select:storyAt,host:{append(){},dataset:{}},clock:()=>now,
+      begin:id=>{calls.push(id);return {id,path:[],lasts:id==='tea'?36:undefined};},stop(){}});
+    life.open();assert.ok(life.ask('tea'));life.settle();
+    for(let i=0;i<480;i++){now+=250;life.tick(.25,true,false);}
+    assert.equal(calls.filter(id=>id==='tea').length,1);
+  }finally{[globalThis.window,globalThis.document]=saved;}
+});
+test('stopping tea returns the pose before another activity begins',()=>{
+  const saved=[globalThis.window,globalThis.document];
+  globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};
+  try{
+    const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+    const nav=createNav(m,()=>m.furniture);
+    for(const t of [.5,1.5,3,4.5,6.5,8.5,10.5,13,15.5,17.5,19.5,22.5,24.5,28,31,34]){
+      const life=createLife({select:storyAt,host:{append(){},dataset:{}},
+        clock:()=>Date.parse('2027-01-02T23:00:00+08:00'),
+        begin:id=>id==='tea'?station(id,m.furniture,nav,nav.spawn()):null,stop(){}});
+      assert.ok(life.ask('tea'));life.settle();
+      for(let f=0;f<Math.ceil(t*60);f++)life.tick(1/60,true,false);
+      life.cancel();assert.equal(life.pose.stow,0);
+      for(let f=0;f<480;f++)life.tick(1/60,true,false);
+      assert.equal(life.pose,null);
+    }
+  }finally{[globalThis.window,globalThis.document]=saved;}
+});
+const three=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
+test('drawn tea rig motion and contact measurements',{skip:!three},async()=>{
+  const {probe,verifyTea}=await import('../tools/life_tea_probe.mjs');
+  const r=await probe({quick:true});
+  verifyTea(r);
+  assert.equal(r.routes.length,4);assert.equal(r.stopCases,4);assert.ok(r.hidden);
+  assert.ok(r.counts.cup&&r.counts.kettle&&r.counts.tag);
+});

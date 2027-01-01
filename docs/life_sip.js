@@ -5,6 +5,10 @@ export const sipping = extendedLife && new URLSearchParams(globalThis.location?.
 
 // In the mug frame the palm is on the right, the near rim at
 // (-7,5,4.8). Solve the wrist from the rim, so tipping never moves the lip.
+export function sipLip(head,out) {
+  return head.localToWorld(out.set(0,-.0257,.254));
+}
+
 export function sipPose(T, root, head) {
   const lip = new T.Vector3(),
     offset = new T.Vector3();
@@ -39,7 +43,7 @@ export function sipPose(T, root, head) {
     const angle = 0.59 * pulse(beat, 1.97, 5.03, 0.85);
     tilt.setFromAxisAngle(axis, angle);
     // Lower lip centre of the fitted Home3D portrait, in Head bind units.
-    root.worldToLocal(head.localToWorld(lip.set(0, -0.0257, 0.254)));
+    root.worldToLocal(sipLip(head,lip));
     lip.y += root.position.y;
     lip.sub(offset.set(-7, 5, 4.8).applyQuaternion(tilt));
     const hand = hands[1];

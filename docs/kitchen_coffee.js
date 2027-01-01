@@ -146,7 +146,7 @@ export function coffeeCorner(T, d = 60, register = true) {
   const mugHandle=add(new T.TorusGeometry(2.5,.65,6,18),cream,-17.2,5,-20);
   mugHandle.scale.y=1.2;
   // The coffee scene replaces this exact cup with the one in his hand.
-  part(mugStart,'parked-brew-mug',[]);
+  part(mugStart,'parked-brew-mug',['tea']);
   for(const key of ['bowlA','bowlB']){
     const bowlStart=g.children.length;
     const [x,,z]=SPOT[key];
