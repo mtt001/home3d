@@ -111,7 +111,7 @@ export function createFacewash(T,root,head,base){
       const px=width-Math.sign(x)*(2.2*side+1.5*corner);
       const py=drop-.32*crown-Math.sign(y)*1.6*corner
         +.35*amount*smooth((-y-10)/5)*Math.cos(x*1.15);
-      const pz=z+curl-1.15*crown-1.3*side;
+      const pz=z+curl-.10*crown*crown-.45*side;
       pos.setXYZ(i,px,py,pz);layers.setXYZ(i,px,py,pz+.45);
     }
     for(const geo of hems){
