@@ -40,7 +40,7 @@ export function makePortrait(THREE, outfit, fit, grain = null) {
     if (grain) grain.value = 1 - THREE.MathUtils.smoothstep(v.length(), 3, 9);
     targetDetail = Math.min(1, Math.max(0,(32-v.length())/12));
   };
-  return (dt, play, effort, dogYaw, idle, turn = 0) => {
+  return (dt, play, effort, dogYaw, idle, turn = 0, life) => {
     if (!(dt > 0)) return state;
     clock += Math.min(.04,dt);
     const k = 1-Math.exp(-Math.min(dt,.05)*8);
@@ -50,6 +50,11 @@ export function makePortrait(THREE, outfit, fit, grain = null) {
     }
     const pulse = Math.max(0,1-Math.abs(clock-blinkAt)/.15);
     state.blink = pulse*pulse*(3-2*pulse);
+    if(life?.id==='facewash'){
+      const t=life.t, ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+      const close=(a,b)=>ease((t-a)/.35)*ease((b-t)/.35);
+      state.blink=Math.max(state.blink,Math.max(close(3.2,8.1),close(8.2,13.1),close(15.3,20.6))*(1-ease(((life.stow??0)/3.4-.4)/.58)));
+    }
     state.joy += ((play ? 1 : 0)-state.joy)*k;
     state.strain += (effort-state.strain)*k;
     const glance = (dogYaw ?? cameraX*idle) + .85*turn;

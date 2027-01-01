@@ -96,6 +96,24 @@ test('real GLB wrists carry props and release on cancel', { skip }, async () => 
   for (const id of new Set(storyDay.map((r) => r[1]).filter((id) => !isDaily(id)))) {
     const a = station(id, M.furniture, nav, nav.spawn());
     const pose = { ...a, weight: 1 };
+    if (id === 'facewash') {
+      // The water and towel stay with the basin, outside the generic prop groups.
+      const frame = t => avatar.update({ visible: true, dt: 1/60, x: a.end.x, z: a.end.y,
+        yaw: a.yaw, life: { ...pose, choreography: true, t } });
+      frame(0);
+      await import('./life_facewash.js');
+      await new Promise(resolve => setImmediate(resolve));
+      frame(3);
+      const stream = avatar.root.parent.getObjectByName('facewash-stream');
+      assert.ok(stream?.visible);
+      frame(17);
+      assert.equal(stream.visible, false);
+      const towel = avatar.root.parent.getObjectByName('facewash-towel');
+      const lifted = towel.position.clone();
+      frame(23);
+      assert.ok(towel.position.distanceTo(lifted) > 30);
+      continue;
+    }
     for (let i = 0; i < 144; i++) {
       pose.t = i / 10;
       avatar.update({

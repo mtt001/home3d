@@ -44,6 +44,11 @@ export function counterShot(pose,cx=0,cy=0){
     // Nearer than this the counter fades out of the lens's way.
     return {eye:at(90,60,150),aim:at(2,17,109)};
   }
+  if(pose.id==='facewash'){
+    const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
+    const at=(r,f,y)=>({x:pose.end.x+r*c+f*s-cx,y,z:pose.end.y+r*s-f*c-cy});
+    return {eye:at(-100,45,157),aim:at(0,24,124),urgent:true};
+  }
   if(pose.id==='wipe'){
     const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw),o=pose.stops[0].end;
     const at=(right,ahead,y)=>({x:o.x+right*c+ahead*s-cx,y,z:o.y+right*s-ahead*c-cy});
@@ -686,7 +691,7 @@ export function prepareFilm(filmAt,dt,avatarPosition,seated,walking,at,yaw,dogs,
   const eating=!!at?.fromKitchen&&at.t>11.3;
   filmAt.key=at?at.id+':'+(eating?'eat':at.id==='wipe'?0:at.leg??0):null;
   companions(filmAt.others,at,dogs,cx,cy);
-  filmAt.fixed=at?.id==='bowls'||at?.id==='juice'||at?.id==='wipe'?counterShot(at,cx,cy):eating?mealShot(at,cx,cy):null;
+  filmAt.fixed=at?.id==='bowls'||at?.id==='juice'||at?.id==='wipe'||at?.id==='facewash'?counterShot(at,cx,cy):eating?mealShot(at,cx,cy):null;
   filmAt.eye=camera.position;filmAt.aim=shownAim;filmAt.still=reducedMotion.matches;
   filmAt.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;filmAt.aspect=camera.aspect;
   filmAt.fresh=!thirdShown;filmAt.steered=steering||hold;

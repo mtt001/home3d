@@ -4,7 +4,7 @@ import {speechGuard,guardedSpeech,SORRY} from './voice_safety.js';
 import {intent} from './voice_intent.js';
 import {need} from './voice_needs.js';
 import {SOUNDS} from './voice_sounds.js';
-import {isQuestion,HUG_SLEEP,finished} from './nl_grammar.js';
+import {isQuestion,HUG_SLEEP,finished,dropWipeDone} from './nl_grammar.js';
 
 const sound=new Map();
 for(const group of SOUNDS.split(' ')){
@@ -127,6 +127,11 @@ export function reword(text){
 // Returns {text,result} to run, or {choices:[…]} to offer.
 export function match(texts,understand){
   if(/^(?:請|幫我)?[包飽](?:起來|起(?:瑪吉|莎拉)|(?:瑪吉|莎拉)起)/.test(texts[0].replace(/\s/g,'')))return {choices:[]};
+  // Keep both actions before the voice intent pass reduces them to brushing.
+  if(/^(?:該洗臉了|開始洗臉|洗把臉|先洗臉再刷牙|洗臉，刷牙)$/.test(texts[0])){
+    const result=understand(texts[0]);
+    if(result?.steps)return {text:texts[0],result};
+  }
   if(finished(texts[0]))return {choices:[]};
   // 抱歉 sounds close to 抱起: an apology lifts nobody.
   if(SORRY.test(texts[0]))return {choices:[]};
@@ -145,7 +150,9 @@ export function match(texts,understand){
     const same=(a,b)=>b&&a.kind===b.kind&&a.dog===b.dog&&a.value===b.value&&a.room===b.room&&a.view===b.view;
     return {text:t,result:again?result:{...result,steps:result.steps.filter((s,i,all)=>!same(s,all[i-1]))}};
   };
-  for(const raw of texts){
+  for(const transcript of texts){
+    // Drop a reported wipe before intent matching can turn it back into a command.
+    const raw=transcript.includes('臉')?dropWipeDone(transcript):transcript;
     again=/再|然後|接著/.test(raw);
     if(/嗎[?？。!！\s]*$/.test(raw)&&isQuestion(raw))continue;
     const named=names0(raw);

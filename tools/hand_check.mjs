@@ -12,19 +12,20 @@ const model = JSON.parse(readFileSync(new URL('../docs/model.json', import.meta.
 applyKitchenPhoto(model.furniture);
 const nav = createNav(model, () => model.furniture);
 const SIDES = ['L', 'R'];
-const OWNED = new Set(['eat', 'feed', 'bowls', 'wash', 'phone', 'play', 'yoga', 'taichi', 'sleeves', 'hair', 'dogbrush', 'wipe', 'towel']);
+const OWNED = new Set(['eat', 'feed', 'bowls', 'wash', 'phone', 'play', 'yoga', 'taichi', 'sleeves', 'hair', 'dogbrush', 'wipe', 'towel', 'facewash']);
 const v = (T) => new T.Vector3();
 const xyz = (o, out) => o.getWorldPosition(out);
 
-export async function auditHands({ ids = [...new Set(['bowls',...day.map(r=>r[1]),...storyDay.map(r=>r[1])].concat(Object.keys(DAILY),
-  ...Array.from({length:24},(_,h)=>choices(h).filter(c=>!c.kind).map(c=>c.id))))], step = 0.1, seconds = 18 } = {}) {
+export async function auditHands({ ids = [...new Set(['bowls',...day.map(r=>r[1]),...storyDay.map(r=>r[1]).filter(id=>id!=='facewash')].concat(Object.keys(DAILY),
+  ...Array.from({length:24},(_,h)=>choices(h).filter(c=>!c.kind).map(c=>c.id)),['facewash']))], step = 0.1, seconds = 18 } = {}) {
   const { avatar, THREE: T, bone } = await load();
   const rows = [];
   for (const id of ids) {
     const place = station(id, model.furniture, nav, nav.spawn());
     if (!place) { rows.push({ id, status: 'unsupported: no real station', supportedSamples: 0 }); continue; }
     const pose = { ...place, id, weight: 1, choreography: true };
-    if(id==='juice'){
+    if(id==='facewash')await import('../docs/life_facewash.js');
+    if(id==='juice'||id==='facewash'){
       avatar.update({visible:true,dt:1/60,x:place.end.x,z:place.end.y,yaw:place.yaw,life:{...pose,t:0,weight:0}});
       await new Promise(r=>setTimeout(r,10));
     }

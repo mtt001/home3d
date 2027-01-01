@@ -14,7 +14,7 @@ const rooms=[
   ['和室','tatami room'],['走道','hallway','hall'],
   ['浴廁','浴室','廁所','bathroom'],['後陽台','陽台','balcony']
 ];
-export const scenes=['towel','drink','phone','music','pad','read','sleep','desk','cook','breakfast','noodles','fruit','eat','vacuum','wipe','tidy','laundry','takein','bed','brush','stretch','baduanjin','taichi','yoga','fridge'];
+export const scenes=['towel','drink','phone','music','pad','read','sleep','desk','cook','breakfast','noodles','fruit','eat','vacuum','wipe','tidy','laundry','takein','bed','brush','facewash','stretch','baduanjin','taichi','yoga','fridge'];
 // Each pattern is the bare command; polite and filler words around it are taken off by variants().
 // ─── New words go here (PLAY, HOUSE): [kind,'label',/^(?:…)$/] rows, tried after the ones below.
 // An activity of his own (no dog can be asked to do it) also lists its kind in OWN_MORE.
@@ -56,6 +56,7 @@ const actions=[
   ['noodles','主人吃麵',/^(?:主人)?(?:去)?吃(?:一?碗)?(?:陽春)?麵(?:條)?$/],
   ['fruit','主人吃水果',/^(?:主人)?(?:去)?吃(?:點|一?盤)?水果$/],
   ['eat','主人吃飯',/^(?:主人(?:去)?(?:吃飯|吃晚餐|吃晚飯|吃午餐|用餐)|(?:去)?(?:吃飯飯?|吃晚餐|吃晚飯|吃午餐|用餐)|have dinner)$/],
+  ['facewash','洗臉',/^(?:主人)?(?:去)?(?:洗(?:個|一下|一洗|洗)?臉|把臉洗(?:一下|一洗)?)$/],
   ['brush','刷牙',/^(?:主人)?(?:去)?(?:刷(?:個|刷)?牙|brush (?:your |his )?teeth)$/],
   ['baduanjin','八段錦',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)八段錦$/],
   ['taichi','太極',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)太極(?:拳)?$/],
@@ -195,14 +196,15 @@ const WENT=/(?:尿尿|大便|便便|上廁所|散步|走走|走一走)過?了[�
 // Work reported as done asks for nothing: 「衣服曬好了」「地掃完了」「瑪吉的碗洗乾淨了」.
 // 「換水了」「水換好了」 alone report it done.
 const WATER_DONE=/^(?:(?:瑪吉|莎拉|狗狗?)的?)?(?:換(?:好|完)?水[了囉啦]|水換(?:好|完)?了)[啦喔啊囉]?[。!！]*$/;
+const FACE_DONE=/(?:洗(?:完|好|過)?臉(?:好|完|過)?|臉洗(?:好|完|乾淨)?)[了囉啦][喔啊啦囉。!！\s]*$/;
 const WIPE_DONE=/^(?:(?:客廳的?)?桌子(?:都|已經|已)?擦(?:乾淨|好|完)|擦桌子)了[啦喔啊囉]?[。!！]*$/;
 // Said before or after something else, it is left out and the rest is done: 「桌子擦乾淨了，然後去看電視」.
 export const dropWipeDone=text=>{const rest=text.replace(/(^|[，,、；;\s]|然後|接著|再)(?:(?:客廳的?)?桌子(?:都|已經|已)?擦(?:乾淨|好|完)|擦桌子)了[啦喔啊囉]?(?:[，,、；;。\s]*(?:然後|接著|就|再(?!來|一次|見|做一次|看一次|示範))|[，,、；;。\s]+|(?=去)|[。!！]*$)/g,'$1');return rest!==text&&rest.replace(/^[，,、；;。\s]+|(?:[，,、；;。\s]|然後|接著|再)+$/g,'')||text;};
-export const finished=text=>WIPE_DONE.test(text)||WATER_DONE.test(text)||!/^(?:把|幫|請|快|去)/.test(text)&&
+export const finished=text=>WIPE_DONE.test(text)||WATER_DONE.test(text)||FACE_DONE.test(text)||!/^(?:把|幫|請|快|去)/.test(text)&&
   /(?:[曬晾掃拖洗煮做泡澆吸收摺折鋪理拾備餵遛]|衣服)(?:好|完|乾淨)了[啦喔啊]?$|[掃拖曬晾煮洗澆餵遛](?:過(?:地|衣服|碗)?|(?:地|衣服|碗)?過)了[啦喔啊]?$|^(?:衣服|地板?|碗)(?:[曬晾掃拖洗])了[啦喔啊]?$|^我(?:起床|掃地|拖地|打掃|曬衣服|煮麵)了|(?:尿尿|大便|便便|上廁所)過?了[啦喔啊]?$/.test(text.replace(/[\s。.!！~～]+$/,''));
 // No such thing to do here: say so, with the nearest things he can say. Nothing runs.
 const NOT_YET=[
-  ['洗+(?:臉|手)','洗臉洗手還不會',['刷牙','洗碗']],
+  ['洗+手','洗手還不會',['刷牙','洗碗']],
   ['倒垃圾|(?:把)?垃圾(?:拿去)?(?:倒|丟)掉?|丟垃圾','倒垃圾還不會',['吸地板','整理客廳','洗碗']],
   ['泡+(?:茶)','泡茶還不會',['喝水','泡咖啡']],
   ['打電動|玩(?:電動|遊戲)','家裡沒有電動',['看 iPad','用電腦','看電視']],
@@ -273,6 +275,7 @@ function read(clause){
 // 「抱瑪吉睡覺」: he picks her up and takes her to the sofa, on his lap. There is no pose that lays her there asleep.
 export const HUG_SLEEP=/^(?!(?:瑪吉|莎拉)抱著坐)(?:把)?(?:抱著?(瑪吉|莎拉)|(瑪吉|莎拉)抱(?:抱|著|起來?)?)(?:去|到|上)?(?:(?:沙發上?)?睡(?:覺覺?|午覺)?|坐(?:在)?沙發上?)$/;
 export function parse(text,choice){
+  if(/^(?:該洗臉了|開始洗臉|洗把臉)$/.test(text))text='洗臉';
   if(text.length>200)return {error:'指令過長，請分次輸入'};
   // Voice has no punctuation: 「瑪吉過來坐下」 is two steps, split after 過來 and at commas.
   const whole=clean(text)
@@ -312,7 +315,7 @@ export function parse(text,choice){
   return steps.length?{steps}:{error:'這句話描述已完成的動作'};
 }
 const examples=['瑪吉握手','莎拉等一下','藏零食','合照','收玩具','瑪吉過來','幫莎拉梳毛','幫瑪吉擦腳','瑪吉過來坐下','瑪吉叫','瑪吉去玩玩','莎拉找球球','瑪吉蹦蹦轉一圈','莎拉趴下','摸摸瑪吉','帶瑪吉去廚房','莎拉上沙發','丟球','餵飯',
-  '看電視','開始健身','停止運動','停止','泡咖啡','煮飯','主人吃飯','吃早餐','吃麵','吃水果','用電腦','睡覺','洗碗','澆花','看 iPad','看書','喝水','接電話','聽音樂','開冰箱','刷牙','拉筋','八段錦','打太極','蹲下','站起來','生活模式','換睡衣','換運動服','換回平常的衣服',
+  '看電視','開始健身','停止運動','停止','泡咖啡','煮飯','主人吃飯','吃早餐','吃麵','吃水果','用電腦','睡覺','洗碗','澆花','看 iPad','看書','喝水','接電話','聽音樂','開冰箱','刷牙','洗臉','拉筋','八段錦','打太極','蹲下','站起來','生活模式','換睡衣','換運動服','換回平常的衣服',
   '開燈','關燈','燈調暗','燈調亮','打開電視','關掉電視','打開窗簾','拉上窗簾','開窗','關窗','看瑪吉','看客廳','看廚房','看全家','鳥瞰','自動鏡頭','散步','今天做什麼運動','晚上八點','先去廚房再上沙發',
   'walk the dogs to the bedroom','Sara on the sofa','watch TV','lights off','play fetch','feed the dogs','lights on then start workout',
   ...names.flatMap(n=>rooms.map(([r])=>n+'去'+r.replace('1',''))),

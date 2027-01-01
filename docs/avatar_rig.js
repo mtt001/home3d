@@ -2959,7 +2959,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
     // Head leads, neck follows a beat later, the torso joins only for big turns.
     if(life){
       targetYaw *= 1-life.weight;
-      const pitch=({drink:.1,phone:0,music:.04,stretch:-.26,tv:0,sleep:.55,desk:.16,bowls:1.05,brew:1,juice:1,wash:.9})[life.id]??.38;
+      const pitch=life.id==='facewash'?.06+.34*smoothStep(clampNumber((life.t-1.3)/1.8,0,1))*smoothStep(clampNumber((14.8-life.t)/1.8,0,1))*(1-Math.min(1,(life.stow??0)/2)):({drink:.1,phone:0,music:.04,stretch:-.26,tv:0,sleep:.55,desk:.16,bowls:1.05,brew:1,juice:1,wash:.9})[life.id]??.38;
       targetPitch+=(pitch-targetPitch)*life.weight;
     }
     // Let the dogs catch a small glance, not pull the head and supporting

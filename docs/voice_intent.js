@@ -139,6 +139,8 @@ const sure=list=>list.length&&!list[0].left&&(!list[1]||list[1].left||list[0].si
 
 /** text without spaces, names already spelled 瑪吉/莎拉 → {say:'莎拉過來再莎拉坐下'} to run, or {near:[…]} to offer. */
 export function intent(text){
+  // Keep the second clause of 刷牙然後洗臉. A report must not lose its final 了.
+  if(/^(?:主人)?(?:去)?洗(?:個|一下|洗)?臉$/.test(text))return {say:'洗臉'};
   const s=fold(text).replace(WHY,'');
   // 「停止抱」 is not 停止 everything, nor 「抱她睡覺」 two loose commands: the grammar reads both.
   if(s.length>20||/(?:停止|停下|不要|別|不用)(?:再)?抱|抱.*睡|抱.*坐/.test(s))return {near:[]};
