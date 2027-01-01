@@ -257,7 +257,7 @@ export function createFacewash(T,root,head,base){
         const normal=Z.clone().applyQuaternion(clothRot);
         const gx=s*mix(10,5.25,b.towel);
         const gz=mix(0,profile(gx,patY*headScale)+.48-.291*headScale,b.towel);
-        const grip=clothPos.clone().addScaledVector(normal,gz+.85-.55*Math.sin(Math.PI*b.towel)+.65*b.towel*smooth((.09-patY)/.08))
+        const grip=clothPos.clone().addScaledVector(normal,gz+.85+11*(1-b.towel)+1.15*Math.sin(Math.PI*b.towel)+.65*b.towel*smooth((.09-patY)/.08))
           .add(V(gx,0,0).applyQuaternion(clothRot));
         const grasp=clothRot.clone().multiply(rot(Y,s*.43*b.towel)).multiply(rot(Z,s*.25*b.towel));
         const g=wrist(V(),grip,grasp);
@@ -281,7 +281,7 @@ export function createFacewash(T,root,head,base){
       goals[i].lerp(root.localToWorld(V(i?26:-26,85-root.position.y,-7)),1-weight);
     }
     const curl=.12*b.cup*(1-b.lift)+.035*b.lift+.07*b.towel+
-      .38*pulse(t,15.1,22.55,.55)*(1-smooth(b.towel))*(1-smooth((b.out-.68)/.32));
+      .15*pulse(t,15.1,22.55,.55)*(1-smooth(b.towel))*(1-smooth((b.out-.68)/.32));
     return {goals,hands,beat:b,grip:[curl,curl]};
   }
   return {prepare,idle};
