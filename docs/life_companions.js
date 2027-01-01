@@ -262,8 +262,8 @@ export function companions(agents, move, end, bowlFor, bedOf) {
     if (stirred > 25) for (const a of agents) a.askedUp = false;   // she cannot get there: he does not sit all night
     bedWait.stir = stir && stirred <= 25;
     // Is he still to wait at the edge of the bed for one of them?
-    bedWait.dogs = !!bed && agents.some((a) => a.item.visible !== false &&
-      !(a.visit?.bed && !['crouch', 'jump'].includes(a.visit.phase)));
+    bedWait.dogs = !!bed && agents.some((a) => a.item.visible !== false && !asked(a) && !a.askedUp &&
+      (!settled(a) || a.visit.phase === 'turn'));
   }
   // 21:00 to 06:00 a dog's place is on the daybed, whether or not he is in it (owner 12/24).
   function onto(a, bed, token, asleep) {
