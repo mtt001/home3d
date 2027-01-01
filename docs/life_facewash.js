@@ -80,7 +80,10 @@ export function createFacewash(T,root,head,base){
     const at=r=>mix(rows[r][ix+1],rows[r][ix+2],u);
     const edge=Math.max(0,Math.abs(x)-8);
     const jaw=Math.max(0,-4-y), brow=Math.max(0,y-8);
-    return mix(at(j),at(j+1),v)-.6*edge-.65*jaw-.3*brow
+    // Below the jaw the free hem hangs clear of the collar and chest.
+    // The corners open out beside the neck as the wrists turn.
+    const hem=smooth((-y-3-1.5*(1-smooth((Math.abs(x)-2)/2)))/2.4);
+    return mix(mix(at(j),at(j+1),v)-.6*edge-.3*brow,11+1.35*jaw,hem)
       // Leave room for the lips and chin of the detailed portrait, and
       // let the upper corners fall forward instead of clipping the temples.
       +1.48*Math.exp(-(((x-.65)/3.5)**2)-(((y+3)/3.7)**2))
