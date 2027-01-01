@@ -108,6 +108,11 @@ test('understand preserves non-wipe clauses and skips completed wipes',async()=>
   assert.deepEqual(fn('桌子擦乾淨了再去看電視').steps?.map(x=>x.kind),['tv']);
   assert.ok(fn('桌子擦乾淨了').error);
  }
+ // The done clause is left out wherever it stands, and the rest still runs.
+ for(const [s,kinds] of [['桌子擦乾淨了，然後去看電視',['tv']],['桌子擦乾淨了再看電視',['tv']],['桌子擦乾淨了再去散步',['walk']],
+  ['打果汁然後桌子擦乾淨了',['juice']],['打果汁，桌子擦好了，看電視',['juice','tv']]])
+  assert.deepEqual(understand(s).steps?.map(x=>x.kind),kinds,s);
+ for(const s of ['桌子擦乾淨了。','擦桌子了'])assert.ok(understand(s).error,s);
 });
 
 test('carried glass stays with the hand during stops',
