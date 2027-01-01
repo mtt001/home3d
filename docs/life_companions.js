@@ -99,7 +99,7 @@ export function companions(agents, move, end, bowlFor, bedOf) {
       // 06:00 they sleep on, unless he comes to sit on that very seat or fills their bowls.
       const sleepOn = asleepTime && id !== 'feed';   // their places are behind him, he may sit there
       // At 06:00 they stay until he has sat up: before that the way down is across his feet.
-      const stirring = id === 'wake' && owner.t < SAT_UP+1.8*a.index;
+      const stirring = id === 'wake' && owner.t < SAT_UP;
       if (a.visit?.bed && asked(a)) a.askedUp = true;   // back up when she has done what he asked
       else if (a.askedUp && settled(a) && !a.play) a.askedUp = false;
       if (a.visit?.bed && ((!bed && !sleepOn && !stirring) ||

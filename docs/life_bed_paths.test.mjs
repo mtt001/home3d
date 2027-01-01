@@ -44,7 +44,7 @@ for(const index of [0,1])for(const size of [0,1])for(const called of [false,true
     const r=probe.nightClearance(index,descent.dogs[size],called,sculpt[size?'sara':'maji']);
     console.log('NIGHT CLEARANCE',index,size,called,JSON.stringify(r));
     assert.ok(r.ascent&&r.descent);
-    assert.ok(r.bolsterGap>=(index?-12:-1),'bolster envelope '+JSON.stringify(r));
+    assert.ok(r.bolsterGap>=(index?-11.999:-1),'bolster envelope '+JSON.stringify(r));
     assert.ok(r.chairDepth<=1,'chair boxes '+JSON.stringify(r));
     assert.ok(r.pillowDepth<=(index?11.3:1),'pillow '+JSON.stringify(r));
     assert.ok(r.supportUnder<=(index?22:1),'quilt and mattress '+JSON.stringify(r));
