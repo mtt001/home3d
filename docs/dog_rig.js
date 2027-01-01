@@ -1772,7 +1772,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       let lift=0;
       if(foot.t>0){
         foot.t=Math.max(0,foot.t-dt);
-        const k=1-foot.t/STEP_S,across=smoothstep(.15,.85,k);
+        const k=1-foot.t/STEP_S,across=smoothstep(.05,.95,k);
         foot.x=foot.fx+(aheadX-foot.fx)*across;foot.z=foot.fz+(aheadZ-foot.fz)*across;
         lift=2.4*Math.sin(Math.PI*Math.min(1,k*.9+.05));
       }
