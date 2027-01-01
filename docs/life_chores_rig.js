@@ -965,10 +965,13 @@ export function houseWipingAndTidy(T, k) {
     const support = planned(pose, stop.support, stop.height + 1.5, low);
     const down = smooth((t-1.05)/.85) * (1-smooth((t-7.8)/.85));
     const lift = Math.max(1-down, retract);
-    support.y += 10 * lift;
+    support.y += 10 * lift + 30 * retract;
+    const clearCloth = 12 * smooth(exit/.4);
+    support.x -= right.x * clearCloth;
+    support.z -= right.y * clearCloth;
     support.z += 4 * smooth((t-6.4)/.6);
     const leftWeight = smooth((t-.15)/.9) * (1-smooth((t-8.05)/.9)) *
-      (1-smooth((exit-.55)/.45)) * weight;
+      (1-smooth(exit)) * weight;
     if (leftWeight > .001) layPalm('L', support, leftWeight, 1-lift*.9);
     arms.grip('L', 0);
     const amount = press * (1-retract);

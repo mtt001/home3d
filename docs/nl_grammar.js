@@ -40,7 +40,7 @@ const actions=[
   ['drink','喝水',/^(?:主人)?(?:去)?(?:喝(?:個|口|一?杯)?(?:溫|開|冰|熱)?水|倒(?:個|一?杯)?水(?:來?喝)?|(?:我)?(?:好|有點)?(?:口)?渴|drink (?:some )?water)$/],
   ['phone','接電話',/^(?:主人)?(?:去)?(?:(?:接|講|打)(?:個|一下|一通)?電話|(?:answer|take) (?:the )?(?:phone|call))$/],
   ['vacuum','吸地板',/^(?:主人)?(?:去)?(?:(?:幫忙)?吸(?:一下)?地(?:板)?|用吸塵器|vacuum(?: the floor)?)$/],
-  ['wipe','擦桌子',/^(?:主人)?去?(?:[擦抹](?:一下)?(?:客廳桌|桌子)|把?(?:客廳桌|桌子)擦(?:乾淨|一下|一擦)|wipe (the )?table( down)?)$/],
+  ['wipe','擦桌子',/^(?:主人)?去?(?:[擦抹](?:一下)?(?:客廳桌|桌子)|把?(?:客廳桌|桌子)擦(?:乾淨|好|一下|一擦)|wipe (the )?table( down)?)$/],
   ['tidy','整理客廳',/^(?:主人)?(?:去)?(?:整理|收拾|收)(?:一下)?客廳$|^tidy(?: up)?(?: the living room)?$/],
   ['laundry','晾衣服',/^(?:主人)?(?:去)?(?:洗衣服|晾衣服?|(?:把)?衣服晾(?:一下|起來|好)|把衣服晾|hang (?:up |out )?the (?:wash|laundry))$/],
   ['takein','收衣服',/^(?:主人)?(?:去)?(?:收衣服?|[摺折疊]衣服|(?:幫我)?把衣服[摺折疊](?:一[摺折疊]|一下|好|起來)?|把衣服收|(?:把)?衣服收(?:一下|進來|起來|好)|(?:take in|fold) the (?:wash|laundry|clothes))$/],
@@ -195,7 +195,10 @@ const WENT=/(?:尿尿|大便|便便|上廁所|散步|走走|走一走)過?了[�
 // Work reported as done asks for nothing: 「衣服曬好了」「地掃完了」「瑪吉的碗洗乾淨了」.
 // 「換水了」「水換好了」 alone report it done.
 const WATER_DONE=/^(?:(?:瑪吉|莎拉|狗狗?)的?)?(?:換(?:好|完)?水[了囉啦]|水換(?:好|完)?了)[啦喔啊囉]?[。!！]*$/;
-export const finished=text=>WATER_DONE.test(text)||!/^(?:把|幫|請|快|去)/.test(text)&&
+const WIPE_DONE=/^(?:(?:客廳的?)?桌子(?:都|已經|已)?擦(?:乾淨|好|完)|擦桌子)了[啦喔啊囉]?[。!！]*$/;
+// Said before or after something else, it is left out and the rest is done: 「桌子擦乾淨了，然後去看電視」.
+export const dropWipeDone=text=>{const rest=text.replace(/(^|[，,、；;\s]|然後|接著|再)(?:(?:客廳的?)?桌子(?:都|已經|已)?擦(?:乾淨|好|完)|擦桌子)了[啦喔啊囉]?(?:[，,、；;。\s]*(?:然後|接著|就|再(?!來|一次|見|做一次|看一次|示範))|[，,、；;。\s]+|(?=去)|[。!！]*$)/g,'$1');return rest!==text&&rest.replace(/^[，,、；;。\s]+|(?:[，,、；;。\s]|然後|接著|再)+$/g,'')||text;};
+export const finished=text=>WIPE_DONE.test(text)||WATER_DONE.test(text)||!/^(?:把|幫|請|快|去)/.test(text)&&
   /(?:[曬晾掃拖洗煮做泡澆吸收摺折鋪理拾備餵遛]|衣服)(?:好|完|乾淨)了[啦喔啊]?$|[掃拖曬晾煮洗澆餵遛](?:過(?:地|衣服|碗)?|(?:地|衣服|碗)?過)了[啦喔啊]?$|^(?:衣服|地板?|碗)(?:[曬晾掃拖洗])了[啦喔啊]?$|^我(?:起床|掃地|拖地|打掃|曬衣服|煮麵)了|(?:尿尿|大便|便便|上廁所)過?了[啦喔啊]?$/.test(text.replace(/[\s。.!！~～]+$/,''));
 // No such thing to do here: say so, with the nearest things he can say. Nothing runs.
 const NOT_YET=[
@@ -275,11 +278,12 @@ export function parse(text,choice){
   const whole=clean(text)
     .replace(/^((?:不要|別|不用|停止|停下)(?:再)?抱(?:瑪吉|莎拉|狗狗?))過來$/,'$1')
     .replace(HUG_SLEEP,(m,a,b)=>(a||b)+'抱起然後'+(a||b)+'抱著坐沙發');
-  const parts=whole.replace(/^(?:先|再(?!來|一次|見|做一次|看一次|示範)|first )/,'').split(/然後|接著|(?<!別|不要|不用|(?:停止|停下)(?=再抱))再(?!說|做一次|看一次|示範一次)|[，,、；;]|(?<=過來|來這裡)(?!(?:一下下?|好不好|[啦啊喔吧嘛呀囉])*$)(?=[^\s，,、；;])|\b(?:and )?then\b/);
+  const parts=dropWipeDone(whole).replace(/^(?:先|再(?!來|一次|見|做一次|看一次|示範)|first )/,'').split(/然後|接著|(?<!別|不要|不用|(?:停止|停下)(?=再抱))再(?!說|做一次|看一次|示範一次)|[，,、；;]|(?<=過來|來這裡)(?!(?:一下下?|好不好|[啦啊喔吧嘛呀囉])*$)(?=[^\s，,、；;])|\b(?:and )?then\b/);
   if(parts.length>6)return {error:'一次最多六步'};
   let previous=choice;
   const steps=[];
   for(const [i,raw] of parts.entries()){
+    if(WIPE_DONE.test(clean(raw)))continue;
     const found=read(clean(raw.replace(/^[,，、 ]+/,'')));
     if(!found){
       const why=notYet(clean(raw));
@@ -305,7 +309,7 @@ export function parse(text,choice){
     previous=dog;
     steps.push({kind,dog,room:room?.[0],label:names[dog]+' → '+verb});
   }
-  return {steps};
+  return steps.length?{steps}:{error:'這句話描述已完成的動作'};
 }
 const examples=['瑪吉握手','莎拉等一下','藏零食','合照','收玩具','瑪吉過來','幫莎拉梳毛','幫瑪吉擦腳','瑪吉過來坐下','瑪吉叫','瑪吉去玩玩','莎拉找球球','瑪吉蹦蹦轉一圈','莎拉趴下','摸摸瑪吉','帶瑪吉去廚房','莎拉上沙發','丟球','餵飯',
   '看電視','開始健身','停止運動','停止','泡咖啡','煮飯','主人吃飯','吃早餐','吃麵','吃水果','用電腦','睡覺','洗碗','澆花','看 iPad','看書','喝水','接電話','聽音樂','開冰箱','刷牙','拉筋','八段錦','打太極','蹲下','站起來','生活模式','換睡衣','換運動服','換回平常的衣服',
