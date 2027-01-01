@@ -10,8 +10,8 @@ export const mats= [
 // floor cell each one jumps from, on the open room side; neither way crosses him.
 const bedSpots= [
   [-35,-55,-116,17,41],
-  // On the quilt, clear of the bolster and pillow.
-  [-22.8,32.5,-136,57,43.5],
+  // Past the foot of where he sits and lies, so neither pose puts her inside him. Up from the foot end.
+  [-35,68,4,137,36],
 ];
 // He lies still on the pillow from this many seconds into the scene.
 export const SETTLED= 5.6;
@@ -33,11 +33,11 @@ export function heldAtEdge(elapsed,dt) {
 export function bedPlace(bed,index){
   const [x,z,fx,fz,height]=bedSpots[index%2];
   return {top:seatSupport(bed),seat:sofaPoint(bed,x,z),takeoff:sofaPoint(bed,fx,fz),
-    height:height+(bed.elev||0),loaf:true,
+    height:height+(bed.elev||0),loaf:!(index%2),
     // Across the mattress from take-off to seat, and how much of that is floor (dog_sofa.js jumps by it).
-    run:x-fx,lip:Math.max(12,-fx-bed.w/2),
-    // Face diagonally out so the paws stay on the quilt.
-    facing:(bed.angle||0)+(index%2?1.62:Math.PI/2)};
+    ...(index%2?{run:fz-z,lip:fz-bed.d/2}:{run:x-fx,lip:Math.max(12,-fx-bed.w/2)}),
+    // Sara faces the other way, tail clear of the quilt.
+    facing:(bed.angle||0)+(index%2?-Math.PI/2:Math.PI/2)};
 }
 // Waking, both stand where his hands reach them: one each side of his knees, the second clear of the
 // folding chair (客廳-3).
