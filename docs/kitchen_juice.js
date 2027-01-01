@@ -550,7 +550,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
   // Stopped, the thing is back in its place: the hand leaves it as the arm comes down, not at the end.
   if(obj===blender||obj===glass){
    const grip=ease(state.strength[1]/(now.t>30&&now.t<42?.75:.4));
-   sideGrip(obj,grip*(1-.4*ease((now.stow??0)/STOW)),blendFit);
+   sideGrip(obj,grip*(obj===blender?1-.4*ease((now.stow??0)/STOW):1),blendFit);
   }
  };
  // Rotate the elbow around the shoulder–wrist axis toward its previous position.

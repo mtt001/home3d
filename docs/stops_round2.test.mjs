@@ -97,3 +97,44 @@ test('the stopped blender bell lifts clear of the beaker rim before moving sidew
  console.log('blender crossing / hand step cm',worst,at,jump,jumpAt);
  assert.ok(worst<=.5&&jump<=8);
 });
+
+test('understand preserves non-wipe clauses and skips completed wipes',async()=>{
+ const {understand}=await import('./companion.js');
+ for(const s of ['瑪吉吃飽了去睡覺','瑪吉吃飽了去陽台','莎拉起床了去玩玩','吃飽了去看電視','起床了去看電視']){
+  const {parse}=await import('./nl_grammar.js');
+  assert.deepEqual(understand(s),parse(s),s);
+ }
+ for(const fn of [understand,parse]){
+  assert.deepEqual(fn('桌子擦乾淨了再去看電視').steps?.map(x=>x.kind),['tv']);
+  assert.ok(fn('桌子擦乾淨了').error);
+ }
+});
+
+test('carried glass stays with the hand during stops',
+ {skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},async()=>{
+ const {setup,stopFrames}=await import('../tools/stop_motion_fixture.mjs');
+ const rig=await setup('juice'),{s,step,avatar,fadeOut}=rig;
+ const {juicePlan}=await import('./kitchen_juice.js');
+ let peak=0,at;
+ for(const fps of [60,30])for(let k=440;k<=512;k++){
+  const t=k/10,b={...s,id:'juice',choreography:true,weight:1};let hands;
+  const advance=life=>{
+   if(fps===60)return step(life);
+   const {avatar,hands}=rig;
+   avatar.update({visible:true,dt:1/fps,x:s.end.x,z:s.end.y,yaw:s.yaw,life});
+   hands.update(life,1/fps,false,avatar.root.userData.juiceThumb);
+   avatar.root.userData.juicePost?.(life);avatar.root.parent.updateMatrixWorld(true);
+   return [rig.palm('r'),rig.palm('l')];
+  };
+  for(let f=40;f>=0;f--){b.t=Math.max(0,t-f/fps);hands=advance(b);}
+  const glass=avatar.root.getObjectByName('life-juice-glass'),v=hands[0].clone();
+  const carried=hands[0].distanceTo(glass.getWorldPosition(v))<5.2;
+  let frame=0;
+  for(const p of stopFrames({...b},1.2,fadeOut)){
+   if(fps===30&&frame++%2===0)continue;
+   hands=advance(Object.assign(b,p));
+   if(carried&&juicePlan(t).raise*(1-(p.stow/1.2)**2*(3-2*p.stow/1.2))>.6&&p.stow<.78){const d=hands[0].distanceTo(glass.getWorldPosition(v));if(d>peak){peak=d;at=[t,p.stow];}}
+  }
+ }
+ console.log('glass carried gap cm',peak,at);assert.ok(peak<=5.2);
+});
