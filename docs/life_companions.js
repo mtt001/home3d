@@ -9,11 +9,9 @@ import { dispenser, release, flight, eatenFraction, bitePortions } from './life_
 import { extendedLife, smooth, pulse } from './life_story.js';
 const lapReading = pageTurns && new URLSearchParams(globalThis.location?.search).get('lifeLap') !== 'off';
 const followFood = watchBowls && new URLSearchParams(globalThis.location?.search).get('lifeFeedWatch') !== 'off';
-
 const options = new URLSearchParams(globalThis.location?.search);
 const afterMeal = followFood && options.get('lifeAfterMeal') !== 'off';
 const bites = options.get('lifeServe') !== 'off' && options.get('lifeFeedBites') !== 'off';
-
 // Lead the damped neck by a fraction of a beat. Keep the paws planted
 // while the dogs take turns lifting their muzzles between mouthfuls.
 function biteTarget(time, index, target) {
@@ -24,7 +22,6 @@ function biteTarget(time, index, target) {
   const reach = bitePortions ? 1.1 * smooth((t - 11.84) / 1.12) : 0;
   target.drop = reach - 0.76 - index * 1.28 + 4.62 * eaten - 3.7 * lift;
 }
-
 // Follow the jar until the stream reaches this dog's bowl. Look up again
 // between portions, then settle on the food before the eating pose takes over.
 function mealFocus(owner, index, target) {
@@ -39,7 +36,6 @@ function mealFocus(owner, index, target) {
   target.y = owner.y + s * x - c * depth;
   target.height = jar.height + (14 - jar.height) * down;
 }
-
 // Keep the first arrival intact. Between servings, glance at the other
 // dog's muzzle before sitting and following the dispenser again.
 function exchange(a, other, slot, peer) {
@@ -60,7 +56,6 @@ function exchange(a, other, slot, peer) {
   food.y += (y + 15 * Math.sin(angle) - food.y) * glance;
   food.height += (other.item.h * 0.7 - food.height) * glance;
 }
-
 // Plan point at (right, forward) of him.
 const beside = (owner, s, f) => ({ x: owner.x + s * Math.cos(owner.yaw) + f * Math.sin(owner.yaw),
   y: owner.y + s * Math.sin(owner.yaw) - f * Math.cos(owner.yaw) });
@@ -84,7 +79,6 @@ export function aheadSpot(owner, index) {
   const point = beside(owner, -25, 142);
   return { point, heading: owner.yaw + 0.6, low: 5.5 }; // along his way, not across it
 }
-
 export function companions(agents, move, end, bowlFor, bedOf) {
   const slots = new Map();
   let rising = 0, stirred = 0;
@@ -124,7 +118,7 @@ export function companions(agents, move, end, bowlFor, bedOf) {
       const ahead = id === 'bowls' && owner.to;
       if (slot?.ahead && id === 'feed') slot.id = id;
       const night = id === 'sleep' || (id === 'wake' && !owner.alone);
-      const requested = night || id === 'feed' || id === 'bowls' || (id === 'read' && key === '狗-2' && !asleepTime);
+      const requested = night || id === 'feed' || id === 'bowls' || (id === 'read' && key === '狗-2' && !asleepTime && !a.matStay && !agents.some(b=>b.want>b.clock));
       if (slot && (!requested || id !== slot.id || slot.token !== a.play)) {
         end(slot.token);
         slots.delete(key);

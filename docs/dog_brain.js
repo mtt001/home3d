@@ -8,12 +8,12 @@ import * as lifeModule from './dog_life.js';
 import {createDogSocial,createCompanionPlanner} from './dog_social.js';
 /*
 *Lightweight deterministic navigation and behavior for the model's dog items.
-*Usage: const brain=makeDogBrain(model,items); brain.update(dtSeconds);
- * Read brain.poses in dog item order and apply x/y/heading to the rendered dogs.
-*World coordinates use model plan units (cm here): +x is right,+y is down in
- * the plan, heading is radians from +plan x toward +plan y, and speed is units/s.
+*Usage:const brain=makeDogBrain(model,items); brain.update(dtSeconds);
+*Read brain.poses in dog item order and apply x/y/heading to the rendered dogs.
+*World coordinates use model plan units (cm here):+x is right,+y is down in
+*the plan,heading is radians from +plan x toward +plan y,and speed is units/s.
 *phase is a continuous radian value suitable for gait animation. Call
- * rebuild(items) after furniture placement/visibility changes; the 20 cm
+*rebuild(items) after furniture placement/visibility changes; the 20 cm
 *navigation grid is rebuilt only when an obstacle changes. Two-dog chase
 *bouts are automatic; explicit chase-target hooks remain available.
  */
@@ -33,26 +33,26 @@ const dist2=(a,b)=>(a.x-b.x) ** 2+(a.y-b.y) ** 2;
 const pointSegmentDistance=segD;
 function segD(px,py,x0,y0,x1,y1) {
   const dx=x1-x0,dy=y1-y0;
-  const t = clamp(((px - x0) * dx + (py - y0) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+  const t=clamp(((px-x0)*dx+(py-y0)*dy)/(dx*dx+dy*dy || 1),0,1);
   return hypot(px-(x0+t*dx),py-(y0+t*dy));
 }
 function inPoly(x,y,points) {
   let inside=false;
   for (let i=0,j=points.length-1; i < points.length; j=i++) {
-    const [xi,yi]=points[i],[xj,yj]=points[j];
-    if (((yi > y) !== (yj > y)) && x < (xj - xi) * (y - yi) / (yj - yi || 1e-12) + xi) inside = !inside;
+   const [xi,yi]=points[i],[xj,yj]=points[j];
+   if (((yi > y) !== (yj > y)) && x < (xj-xi)*(y-yi)/(yj-yi || 1e-12)+xi) inside=!inside;
   }
   return inside;
 }
 function itemPoint(item,lx=0,ly=0) {
   const a=item.angle||0,c=cos(a),s=sin(a);
-  return { x: item.x+lx*c-ly*s,y: item.y+lx*s+ly*c };
+  return { x:item.x+lx*c-ly*s,y:item.y+lx*s+ly*c };
 }
 function hits(x,y,item,margin=DOG_RADIUS) {
   const dx=x-item.x,dy=y-item.y,a=item.angle||0;
   const lx=dx*cos(a)+dy*sin(a);
   const ly=-dx*sin(a)+dy*cos(a);
-  const hx = (item.w || 0) / 2, hy = (item.d || 0) / 2;
+  const hx=(item.w || 0)/2,hy=(item.d || 0)/2;
   const ox=max(abs(lx)-hx,0),oy=max(abs(ly)-hy,0);
   return ox*ox+oy*oy < margin*margin||(abs(lx) < hx+margin&&abs(ly) < hy+margin);
 }
@@ -60,12 +60,12 @@ function hits(x,y,item,margin=DOG_RADIUS) {
 function excite(agent,speed=agent.speed) {
   if (agent.state==='chase') return 1;
   if (agent.state === 'walk') return clamp(.42 + speed / 320 + (agent.guideRoute || agent.guideTarget ? .15 : 0), 0, .85);
-  return { eat: .35,stand: .3,idle: .2,stretch: .4,sit: .1,down: .05,rest: .05 }[agent.state] ?? .2;
+  return { eat:.35,stand:.3,idle:.2,stretch:.4,sit:.1,down:.05,rest:.05 }[agent.state] ?? .2;
 }
 function seeded(seed) {
   let n=2166136261;
   for (const ch of String(seed)) n=imul(n ^ ch.charCodeAt(0),16777619);
-  return () => { n += 0x6D2B79F5; let t = n; t = imul(t ^ t >>> 15, t | 1); t ^= t + imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  return ()=>{ n += 0x6D2B79F5; let t=n; t=imul(t ^ t >>> 15,t | 1); t ^= t+imul(t ^ t >>> 7,t | 61); return ((t ^ t >>> 14) >>> 0)/4294967296; };
 }
 // Optional Taipei household schedule. Only free dogs start a new activity.
 export function dailyPeriod(now){
@@ -88,170 +88,170 @@ export function rememberedToy(history,fallback=null){
 }
 export function makeDogBrain(model,items,options={}) {
   const mealVoice=createMealVoice(detail=>{
-    if (globalThis.CustomEvent&&globalThis.dispatchEvent)
-      globalThis.dispatchEvent(new CustomEvent('home3d:dog-meal-voice',{detail}));
+   if (globalThis.CustomEvent&&globalThis.dispatchEvent)
+   globalThis.dispatchEvent(new CustomEvent('home3d:dog-meal-voice',{detail}));
   });
   const memory=options.memory||createDogMemory(options.storage);
   const workout=Workout.createWorkout?.(CELL);
   let room=null;
   let routine=null;
   function setRoutine(now){
-    routine=now?dailyPeriod(now):null;
-    if(routine&&routine.phase!=='active'&&bout)endBout();
+   routine=now?dailyPeriod(now):null;
+   if(routine&&routine.phase!=='active'&&bout)endBout();
     // A free-roam trip to the bowl may already be under way at switch-on.
-    for(const a of ds){
-      if(routine?.phase==='meal'&&a.state==='eat'&&!a.play?.drink&&!a.play?.care)a.lastMeal=routine.slot;
-      if(a.nextAction==='eat')a.mealSlot=routine?.phase==='meal'?routine.slot:null;
-    }
+   for(const a of ds){
+   if(routine?.phase==='meal'&&a.state==='eat'&&!a.play?.drink&&!a.play?.care)a.lastMeal=routine.slot;
+   if(a.nextAction==='eat')a.mealSlot=routine?.phase==='meal'?routine.slot:null;
+   }
   }
   const ds=(items||[]).filter(f=>f.category==='dog').map((item,index)=>({
-    item,index,random: seeded((item.id||item.name||index)+(options.seed||'')),path: [],pathIndex: 0,
-    goal: null,state: 'idle',speed: 0,speedTarget: 0,phase: 0,clock: 0,until: 0,restSpot: null,
-    restState: index % 2 ? 'down' : 'sit',chase: null,routeFailed: false,
+   item,index,random: seeded((item.id||item.name||index)+(options.seed||'')),path: [],pathIndex: 0,
+   goal: null,state: 'idle',speed: 0,speedTarget: 0,phase: 0,clock: 0,until: 0,restSpot: null,
+   restState: index % 2 ? 'down' : 'sit',chase: null,routeFailed: false,
   }));
   const agents=ds;
   let indoorTrips=false;
   let nav=null,gridBuilds=0,gridKey='';
   let bout=null,nextBoutAt=24,nextLeader=0;
   function buildGrid(nextItems) {
-    gridBuilds++;
-    const rooms=model.rooms||[],walls=model.walls||[],openings=model.openings||[];
-    const active=(nextItems||[]).filter(f=>f.visible!==false&&f.category!=='dog' &&
-      (f.elev == null||f.elev < 20)&&f.category!=='curtain'&&f.category!=='doordeco');
-    const xs=rooms.flatMap(r=>(r.points||[]).map(p=>p[0]));
-    const ys=rooms.flatMap(r=>(r.points||[]).map(p=>p[1]));
-    if (!xs.length||!ys.length) { nav={ cells: new Set(),minX: 0,minY: 0,cols: 0,rows: 0,active,rooms,walls,openings }; return; }
-    const minX = floor(min(...xs) / CELL) * CELL, minY = floor(min(...ys) / CELL) * CELL;
-    const maxX = ceil(max(...xs) / CELL) * CELL, maxY = ceil(max(...ys) / CELL) * CELL;
-    const cols = round((maxX - minX) / CELL) + 1, rows = round((maxY - minY) / CELL) + 1;
-    const openDoors=openings.filter(o=>['door','slide'].includes(o.type)&&!(o.type==='door'&&o.style==='entry'));
-    const closedDoors=openings.filter(o=>o.type==='door'&&o.style==='entry');
+   gridBuilds++;
+   const rooms=model.rooms||[],walls=model.walls||[],openings=model.openings||[];
+   const active=(nextItems||[]).filter(f=>f.visible!==false&&f.category!=='dog' &&
+   (f.elev == null||f.elev < 20)&&f.category!=='curtain'&&f.category!=='doordeco');
+   const xs=rooms.flatMap(r=>(r.points||[]).map(p=>p[0]));
+   const ys=rooms.flatMap(r=>(r.points||[]).map(p=>p[1]));
+   if (!xs.length||!ys.length) { nav={ cells:new Set(),minX:0,minY:0,cols:0,rows:0,active,rooms,walls,openings }; return; }
+   const minX=floor(min(...xs)/CELL)*CELL,minY=floor(min(...ys)/CELL)*CELL;
+   const maxX=ceil(max(...xs)/CELL)*CELL,maxY=ceil(max(...ys)/CELL)*CELL;
+   const cols=round((maxX-minX)/CELL)+1,rows=round((maxY-minY)/CELL)+1;
+   const openDoors=openings.filter(o=>['door','slide'].includes(o.type)&&!(o.type==='door'&&o.style==='entry'));
+   const closedDoors=openings.filter(o=>o.type==='door'&&o.style==='entry');
     // Room polygons stop at the jambs. Bridge only the kitchen slider's
     // actual threshold, otherwise a whole grid row disappears between rooms.
-    const threshold=openDoors.find(o=>o.type==='slide'&&o.name?.startsWith('廚房'));
-    const doors=indoorTrips?openDoors.filter(o=>o.type==="door"):[];
-    const inRoom=(x,y)=>rooms.some(r=>inPoly(x,y,r.points||[]))||
-      doors.some(o=>segD(x,y,o.x0,o.y0,o.x1,o.y1)<=(o.t||15)/2+1)||
-      (threshold&&x>=(threshold.x0+threshold.x1)/2&&x<=max(threshold.x0,threshold.x1)&&
-        abs(y-threshold.y0)<=(threshold.t||15)/2+1);
-    const roomClear = (x, y) => inRoom(x, y) && Array.from({ length: 8 }, (_, i) => i * PI / 4)
-      .every(a=>inRoom(x+cos(a)*DOG_RADIUS,y+sin(a)*DOG_RADIUS));
-    const cells=new Set();
-    const isOpenAperture=(x,y,wall)=>openDoors.some(o=>{
-      const dx=wall.x1-wall.x0,dy=wall.y1-wall.y0,len=hypot(dx,dy);
-      if (len < 1||hypot(o.x1-o.x0,o.y1-o.y0) < 1) return false;
-      const lineDistance = (px, py) => abs((px - wall.x0) * dy - (py - wall.y0) * dx) / len;
-      const wallHalf = (wall.t || 15) / 2, openingHalf = (o.t || 15) / 2;
-      if (lineDistance(o.x0,o.y0) > wallHalf+openingHalf+2||lineDistance(o.x1,o.y1) > wallHalf+openingHalf+2) return false;
-      const project = (px, py) => ((px - wall.x0) * dx + (py - wall.y0) * dy) / len;
-      const a=project(o.x0,o.y0),b=project(o.x1,o.y1),p=project(x,y);
-      return p >= min(a,b)-DOG_RADIUS-wallHalf&&p <= max(a,b)+DOG_RADIUS+wallHalf;
-    });
-    for (let gy=0; gy < rows; gy++) for (let gx=0; gx < cols; gx++) {
-      const x=minX+gx*CELL,y=minY+gy*CELL;
-      if (!roomClear(x,y)) continue;
-      let blocked=active.some(f=>hits(x,y,f));
-      if (!blocked) blocked = closedDoors.some(o => segD(x, y, o.x0, o.y0, o.x1, o.y1) < (o.t || 15) / 2 + DOG_RADIUS);
-      if (!blocked) blocked = walls.some(w => segD(x, y, w.x0, w.y0, w.x1, w.y1) < (w.t || 15) / 2 + DOG_RADIUS && !isOpenAperture(x, y, w));
-      if (!blocked) cells.add(gy*cols+gx);
-    }
-    nav={ cells,minX,minY,cols,rows,active,rooms,walls,openings,components: [] };
-    const unseen=new Set(cells);
-    while (unseen.size) {
-      const seed=unseen.values().next().value,component=[],queue=[seed]; unseen.delete(seed);
-      for (let q=0; q < queue.length; q++) {
-        const id = queue[q], gx = id % cols, gy = floor(id / cols); component.push(id);
-        for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
-          const nx=gx+dx,ny=gy+dy,next=ny*cols+nx;
-          if (nx < 0||ny < 0||nx >= cols||ny >= rows||!unseen.has(next)) continue;
-          if (dx&&dy&&(!cells.has(gy*cols+nx)||!cells.has(ny*cols+gx))) continue;
-          unseen.delete(next); queue.push(next);
-        }
-      }
-      nav.components.push(component);
-    }
-    nav.components.sort((a,b)=>b.length-a.length);
-    nav.componentOf=new Map();
-    nav.components.forEach((component,index)=>component.forEach(id=>nav.componentOf.set(id,index)));
+   const threshold=openDoors.find(o=>o.type==='slide'&&o.name?.startsWith('廚房'));
+   const doors=indoorTrips?openDoors.filter(o=>o.type==="door"):[];
+   const inRoom=(x,y)=>rooms.some(r=>inPoly(x,y,r.points||[]))||
+   doors.some(o=>segD(x,y,o.x0,o.y0,o.x1,o.y1)<=(o.t||15)/2+1)||
+   (threshold&&x>=(threshold.x0+threshold.x1)/2&&x<=max(threshold.x0,threshold.x1)&&
+     abs(y-threshold.y0)<=(threshold.t||15)/2+1);
+   const roomClear=(x,y)=>inRoom(x,y) && Array.from({ length:8 },(_,i)=>i*PI/4)
+   .every(a=>inRoom(x+cos(a)*DOG_RADIUS,y+sin(a)*DOG_RADIUS));
+   const cells=new Set();
+   const isOpenAperture=(x,y,wall)=>openDoors.some(o=>{
+   const dx=wall.x1-wall.x0,dy=wall.y1-wall.y0,len=hypot(dx,dy);
+   if (len < 1||hypot(o.x1-o.x0,o.y1-o.y0) < 1) return false;
+   const lineDistance=(px,py)=>abs((px-wall.x0)*dy-(py-wall.y0)*dx)/len;
+   const wallHalf=(wall.t || 15)/2,openingHalf=(o.t || 15)/2;
+   if (lineDistance(o.x0,o.y0) > wallHalf+openingHalf+2||lineDistance(o.x1,o.y1) > wallHalf+openingHalf+2) return false;
+   const project=(px,py)=>((px-wall.x0)*dx+(py-wall.y0)*dy)/len;
+   const a=project(o.x0,o.y0),b=project(o.x1,o.y1),p=project(x,y);
+   return p >= min(a,b)-DOG_RADIUS-wallHalf&&p <= max(a,b)+DOG_RADIUS+wallHalf;
+   });
+   for (let gy=0; gy < rows; gy++) for (let gx=0; gx < cols; gx++) {
+   const x=minX+gx*CELL,y=minY+gy*CELL;
+   if (!roomClear(x,y)) continue;
+   let blocked=active.some(f=>hits(x,y,f));
+   if (!blocked) blocked=closedDoors.some(o=>segD(x,y,o.x0,o.y0,o.x1,o.y1) < (o.t || 15)/2+DOG_RADIUS);
+   if (!blocked) blocked=walls.some(w=>segD(x,y,w.x0,w.y0,w.x1,w.y1) < (w.t || 15)/2+DOG_RADIUS && !isOpenAperture(x,y,w));
+   if (!blocked) cells.add(gy*cols+gx);
+   }
+   nav={ cells,minX,minY,cols,rows,active,rooms,walls,openings,components:[] };
+   const unseen=new Set(cells);
+   while (unseen.size) {
+   const seed=unseen.values().next().value,component=[],queue=[seed]; unseen.delete(seed);
+   for (let q=0; q < queue.length; q++) {
+     const id=queue[q],gx=id % cols,gy=floor(id/cols); component.push(id);
+     for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
+       const nx=gx+dx,ny=gy+dy,next=ny*cols+nx;
+       if (nx < 0||ny < 0||nx >= cols||ny >= rows||!unseen.has(next)) continue;
+       if (dx&&dy&&(!cells.has(gy*cols+nx)||!cells.has(ny*cols+gx))) continue;
+       unseen.delete(next); queue.push(next);
+     }
+   }
+   nav.components.push(component);
+   }
+   nav.components.sort((a,b)=>b.length-a.length);
+   nav.componentOf=new Map();
+   nav.components.forEach((component,index)=>component.forEach(id=>nav.componentOf.set(id,index)));
   }
   function cellOf(p) {
-    if (!nav) return null;
-    const gx = round((p.x - nav.minX) / CELL), gy = round((p.y - nav.minY) / CELL);
-    if (gx < 0||gy < 0||gx >= nav.cols||gy >= nav.rows) return null;
-    return { gx,gy,id: gy*nav.cols+gx,x: nav.minX+gx*CELL,y: nav.minY+gy*CELL };
+   if (!nav) return null;
+   const gx=round((p.x-nav.minX)/CELL),gy=round((p.y-nav.minY)/CELL);
+   if (gx < 0||gy < 0||gx >= nav.cols||gy >= nav.rows) return null;
+   return { gx,gy,id:gy*nav.cols+gx,x:nav.minX+gx*CELL,y:nav.minY+gy*CELL };
   }
   const free=c=>!!c&&nav.cells.has(c.id);
   const connected=c=>nav.componentOf.get(c?.id)===0;
   // Reject disconnected routes in findPath.
   function nearestFree(p){
-    const c=cellOf(p);
-    if(free(c))return c;
-    if(!c)return nearestNavigable(p);
-    for(let r=1;r<max(nav.cols,nav.rows);r++)for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++){
-      if(max(abs(x),abs(y))!==r)continue;
-      const n=cellOf({x:c.x+x*CELL,y:c.y+y*CELL});
-      if(free(n))return n;
-    }
-    return null;
+   const c=cellOf(p);
+   if(free(c))return c;
+   if(!c)return nearestNavigable(p);
+   for(let r=1;r<max(nav.cols,nav.rows);r++)for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++){
+   if(max(abs(x),abs(y))!==r)continue;
+   const n=cellOf({x:c.x+x*CELL,y:c.y+y*CELL});
+   if(free(n))return n;
+   }
+   return null;
   }
   function nearestNavigable(p) {
-    if (!nav?.cells.size) return null;
-    let best=null,bestD=Infinity;
-    for (const id of (nav.components[0]||[])) {
-      const gx = id % nav.cols, gy = floor(id / nav.cols);
-      const x=nav.minX+gx*CELL,y=nav.minY+gy*CELL;
-      const d=(x-p.x) ** 2+(y-p.y) ** 2;
-      if (d < bestD) { bestD=d; best={ gx,gy,id,x,y }; }
-    }
-    return best;
+   if (!nav?.cells.size) return null;
+   let best=null,bestD=Infinity;
+   for (const id of (nav.components[0]||[])) {
+   const gx=id % nav.cols,gy=floor(id/nav.cols);
+   const x=nav.minX+gx*CELL,y=nav.minY+gy*CELL;
+   const d=(x-p.x) ** 2+(y-p.y) ** 2;
+   if (d < bestD) { bestD=d; best={ gx,gy,id,x,y }; }
+   }
+   return best;
   }
   function recoverInvalidAgents(supported=new Set()) {
-    for (const a of ds) {
-      if(supported.has(a)||a.item.visible===false)continue;
-      const cell=cellOf(a.item);
-      if (free(cell)&&nav.componentOf.get(cell.id)===0) continue;
-      const safe=nearestNavigable(a.item);
-      if (!safe) continue;
-      a.item.x=safe.x; a.item.y=safe.y;
-      a.path=[]; a.pathIndex=0; a.goal=null; a.speed=0; a.speedTarget=0;
-      a.state='idle'; a.until=a.clock;
-    }
+   for (const a of ds) {
+   if(supported.has(a)||a.item.visible===false)continue;
+   const cell=cellOf(a.item);
+   if (free(cell)&&nav.componentOf.get(cell.id)===0) continue;
+   const safe=nearestNavigable(a.item);
+   if (!safe) continue;
+   a.item.x=safe.x; a.item.y=safe.y;
+   a.path=[]; a.pathIndex=0; a.goal=null; a.speed=0; a.speedTarget=0;
+   a.state='idle'; a.until=a.clock;
+   }
   }
   // Where he stands still: a way through the room bends round his feet, and only a goal beside him leads up to them.
   let standing=null;
   const besideHim=(p,q)=>{
-    if(!standing)return 0;
-    const d=dist2(p,standing);
-    return d<2500&&!stepOK(q,p)?100:d<1296?16:d<2704?4:0;
+   if(!standing)return 0;
+   const d=dist2(p,standing);
+   return d<2500&&!stepOK(q,p)?100:d<1296?16:d<2704?4:0;
   };
   function findPath(from,to,keepOut,straight=false) {
-    const start=nearestFree(from),goal=nearestFree(to);
-    if (!connected(start)||!connected(goal)) return [];
-    const open=new Map([[start.id,{...start,g:0,f:hypot(goal.gx-start.gx,goal.gy-start.gy)}]]);
-    const parent=new Map(),scores=new Map([[start.id,0]]),closed=new Set();
-    const moves=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,SQRT2],[1,-1,SQRT2],[-1,1,SQRT2],[-1,-1,SQRT2]];
-    while (open.size) {
-      let current;
-      for (const n of open.values()) if (!current||n.f < current.f) current=n;
-      open.delete(current.id);
-      if(current.id===goal.id){
-        const ids=[current.id]; while (parent.has(ids[0])) ids.unshift(parent.get(ids[0]));
-        return ids.slice(1).map(id => ({ gx: id % nav.cols, gy: floor(id / nav.cols), id, x: nav.minX+id%nav.cols*CELL,y:nav.minY+floor(id/nav.cols)*CELL }));
-      }
-      closed.add(current.id);
-      for (const [dx,dy,cost] of moves) {
-        const gx=current.gx+dx,gy=current.gy+dy,id=gy*nav.cols+gx;
-        if (gx < 0||gy < 0||gx >= nav.cols||gy >= nav.rows||closed.has(id)) continue;
-        const next={gx,gy,id,x:nav.minX+gx*CELL,y:nav.minY+gy*CELL};
-        if (!free(next)||keepOut?.has(id)) continue;
-        if(dx&&dy&&(!nav.cells.has(current.id+dx)||!nav.cells.has(current.id+dy*nav.cols)))continue;
-        const g=current.g+cost+(straight?0:besideHim(next,current));
-        if (g >= (scores.get(id) ?? Infinity)) continue;
-        parent.set(id,current.id); scores.set(id,g);
-        open.set(id,{ ...next,g,f: g+hypot(goal.gx-gx,goal.gy-gy) });
-      }
-    }
-    return [];
+   const start=nearestFree(from),goal=nearestFree(to);
+   if (!connected(start)||!connected(goal)) return [];
+   const open=new Map([[start.id,{...start,g:0,f:hypot(goal.gx-start.gx,goal.gy-start.gy)}]]);
+   const parent=new Map(),scores=new Map([[start.id,0]]),closed=new Set();
+   const moves=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,SQRT2],[1,-1,SQRT2],[-1,1,SQRT2],[-1,-1,SQRT2]];
+   while (open.size) {
+   let current;
+   for (const n of open.values()) if (!current||n.f < current.f) current=n;
+   open.delete(current.id);
+   if(current.id===goal.id){
+     const ids=[current.id]; while (parent.has(ids[0])) ids.unshift(parent.get(ids[0]));
+     return ids.slice(1).map(id=>({ gx:id % nav.cols,gy:floor(id/nav.cols),id,x:nav.minX+id%nav.cols*CELL,y:nav.minY+floor(id/nav.cols)*CELL }));
+   }
+   closed.add(current.id);
+   for (const [dx,dy,cost] of moves) {
+     const gx=current.gx+dx,gy=current.gy+dy,id=gy*nav.cols+gx;
+     if (gx < 0||gy < 0||gx >= nav.cols||gy >= nav.rows||closed.has(id)) continue;
+     const next={gx,gy,id,x:nav.minX+gx*CELL,y:nav.minY+gy*CELL};
+     if (!free(next)||keepOut?.has(id)) continue;
+     if(dx&&dy&&(!nav.cells.has(current.id+dx)||!nav.cells.has(current.id+dy*nav.cols)))continue;
+     const g=current.g+cost+(straight?0:besideHim(next,current));
+     if (g >= (scores.get(id) ?? Infinity)) continue;
+     parent.set(id,current.id); scores.set(id,g);
+     open.set(id,{ ...next,g,f:g+hypot(goal.gx-gx,goal.gy-gy) });
+   }
+   }
+   return [];
   }
   // Walking right of way (owner: the dogs must not pass through each other).
   // A dog is a capsule along its heading. Games and commands keep their own
@@ -261,156 +261,156 @@ export function makeDogBrain(model,items,options={}) {
   const BODY=19,SOLID=22,SLOW_BAND=14,HOLD=.4,PATIENCE=1.5,LAST_RESORT=8;
   const keep=a=>a.chase?SOLID-1:SOLID;
   function bodyGap(p,h,q,j,other=BODY){
-    let best=Infinity;
-    for(let u=-BODY;u<=BODY;u+=BODY/2)for(let v=-other;v<=other;v+=BODY/2)
-      best=min(best,hypot(p.x+u*cos(h)-q.x-v*cos(j),p.y+u*sin(h)-q.y-v*sin(j)));
-    return best;
+   let best=Infinity;
+   for(let u=-BODY;u<=BODY;u+=BODY/2)for(let v=-other;v<=other;v+=BODY/2)
+   best=min(best,hypot(p.x+u*cos(h)-q.x-v*cos(j),p.y+u*sin(h)-q.y-v*sin(j)));
+   return best;
   }
   function ownerStops(a,next,dt){
-    if(routine?.phase==='sleep'||room&&(room.hour>=21||room.hour<6))return false;
-    if(!room?.owner||room.ownerActivity||room.ownerPath?.length||
-      Math.hypot(room.owner.x-stoodX,room.owner.y-stoodY)>=4||a.play||a.guideRoute)return false;
-    const p=a.item,o=room.owner,dx=next.x-p.x,dy=next.y-p.y,d=Math.hypot(dx,dy);
+   if(routine?.phase==='sleep'||room&&(room.hour>=21||room.hour<6))return false;
+   if(!room?.owner||room.ownerActivity||room.ownerPath?.length||
+   Math.hypot(room.owner.x-stoodX,room.owner.y-stoodY)>=4||a.play||a.guideRoute)return false;
+   const p=a.item,o=room.owner,dx=next.x-p.x,dy=next.y-p.y,d=Math.hypot(dx,dy);
     // Thunder: she is on her way to him, he is not in her way.
-    if(a.state==='chase'||a.life?.kind==='shelter'){a.ownerSqueezeUntil=null;return false;}
-    if(a.ownerSqueezeUntil>a.clock){a.speed=Math.min(a.speed,18);return false;}
+   if(a.state==='chase'||a.life?.kind==='shelter'){a.ownerSqueezeUntil=null;return false;}
+   if(a.ownerSqueezeUntil>a.clock){a.speed=Math.min(a.speed,18);return false;}
     // Social errands need to reach their companion or destination.
-    if(a.life&&['company','follow','welcome'].includes(a.life.kind))return false;
-    if(d<.01||(o.x-p.x)*dx+(o.y-p.y)*dy<=0)return false;
+   if(a.life&&['company','follow','welcome'].includes(a.life.kind))return false;
+   if(d<.01||(o.x-p.x)*dx+(o.y-p.y)*dy<=0)return false;
     // Already against him (he stopped on her): she walks out, she does not wait in his legs.
-    if(bodyGap(p,p.angle||0,o,o.yaw||0,0)<24)return false;
-    const reach=65,endX=p.x+dx/d*reach,endY=p.y+dy/d*reach;
-    const waiting=a.ownerStopSince!=null;
-    if(waiting&&a.clock-a.ownerStopSince>=.6&&
-      pointSegmentDistance(o.x,o.y,p.x,p.y,endX,endY)>=38)return false;
-    if(!waiting&&(pointSegmentDistance(o.x,o.y,p.x,p.y,endX,endY)>=30||
-       Math.hypot(p.x-o.x,p.y-o.y)>55+a.speed*dt))return false;
-    a.ownerStopSince??=a.clock;
-    a.speed=0;a.stride=0;
-    const h=p.angle||0;
-    p.angle=wrap(h+clamp(wrap(Math.atan2(o.y-p.y,o.x-p.x)-h),-4*dt,4*dt));
-    if(a.clock-a.ownerStopSince>=4){
-      if(a.life&&a.nextAction==='life'){
-        a.ownerSqueezeUntil=a.clock+6;a.ownerStopSince=null;
-        a.speed=Math.min(a.speed,18);return false;
-      }
-      a.failedOwnerWaits=(a.failedOwnerWaits||0)+1;
-      if(a.failedOwnerWaits>=2&&(a.nextAction!=='eat'||a.goal&&dist2(a.goal,o)>=58**2)){
-        a.failedOwnerWaits=0;a.ownerSqueezeUntil=a.clock+3;a.speed=Math.min(a.speed,18);
-        a.ownerStopSince=null;return false;
-      }
-      if(a.life)life?.release?.(a);
-      if(a.nextAction==='eat'&&a.goal)a.mealWaitAt={x:a.goal.x,y:a.goal.y};
+   if(bodyGap(p,p.angle||0,o,o.yaw||0,0)<24)return false;
+   const reach=65,endX=p.x+dx/d*reach,endY=p.y+dy/d*reach;
+   const waiting=a.ownerStopSince!=null;
+   if(waiting&&a.clock-a.ownerStopSince>=.6&&
+   pointSegmentDistance(o.x,o.y,p.x,p.y,endX,endY)>=38)return false;
+   if(!waiting&&(pointSegmentDistance(o.x,o.y,p.x,p.y,endX,endY)>=30||
+    Math.hypot(p.x-o.x,p.y-o.y)>55+a.speed*dt))return false;
+   a.ownerStopSince??=a.clock;
+   a.speed=0;a.stride=0;
+   const h=p.angle||0;
+   p.angle=wrap(h+clamp(wrap(Math.atan2(o.y-p.y,o.x-p.x)-h),-4*dt,4*dt));
+   if(a.clock-a.ownerStopSince>=4){
+   if(a.life&&a.nextAction==='life'){
+     a.ownerSqueezeUntil=a.clock+6;a.ownerStopSince=null;
+     a.speed=Math.min(a.speed,18);return false;
+   }
+   a.failedOwnerWaits=(a.failedOwnerWaits||0)+1;
+   if(a.failedOwnerWaits>=2&&(a.nextAction!=='eat'||a.goal&&dist2(a.goal,o)>=58**2)){
+     a.failedOwnerWaits=0;a.ownerSqueezeUntil=a.clock+3;a.speed=Math.min(a.speed,18);
+     a.ownerStopSince=null;return false;
+   }
+   if(a.life)life?.release?.(a);
+   if(a.nextAction==='eat'&&a.goal)a.mealWaitAt={x:a.goal.x,y:a.goal.y};
       // An empty path means "at the take-off" to a dog with a seat kept for it: she leapt from where she stood.
-      if(a.reserved){a.reserved=null;if(a.asked)a.retry=a.clock+3;}
-      a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;
-      if(a.chase){a.state='chase';a.chaseRetryAt=a.clock+3;}
-      else {a.state='idle';a.until=a.clock+(a.mealWaitAt?24:3+a.index);}
-      a.speedTarget=0;
-      a.ownerStopSince=null;
-    }
-    return true;
+   if(a.reserved){a.reserved=null;if(a.asked)a.retry=a.clock+3;}
+   a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;
+   if(a.chase){a.state='chase';a.chaseRetryAt=a.clock+3;}
+   else {a.state='idle';a.until=a.clock+(a.mealWaitAt?24:3+a.index);}
+   a.speedTarget=0;
+   a.ownerStopSince=null;
+   }
+   return true;
   }
   // How near the other dog comes if this one takes the next few steps.
   function inTheWay(a){
-    const slow=keep(a)+SLOW_BAND;
-    const next=a.path[a.pathIndex],dx=next.x-a.item.x,dy=next.y-a.item.y,d=hypot(dx,dy);
-    if(d<.01)return null;
-    const h=atan2(dy,dx),now=a.item.angle||0;
-    let worst=null;
-    for(const b of ds){
-      if(b===a||b.item.visible===false||b.visit&&b.visit.phase!=='crouch')continue;
-      const here=bodyGap(a.item,now,b.item,b.item.angle||0);
-      for(const far of [8,16]){
+   const slow=keep(a)+SLOW_BAND;
+   const next=a.path[a.pathIndex],dx=next.x-a.item.x,dy=next.y-a.item.y,d=hypot(dx,dy);
+   if(d<.01)return null;
+   const h=atan2(dy,dx),now=a.item.angle||0;
+   let worst=null;
+   for(const b of ds){
+   if(b===a||b.item.visible===false||b.visit&&b.visit.phase!=='crouch')continue;
+   const here=bodyGap(a.item,now,b.item,b.item.angle||0);
+   for(const far of [8,16]){
         // A dog called to a spot stops there: do not look past its last step.
-        const k=a.play&&a.pathIndex===a.path.length-1?min(far,d):far;
+     const k=a.play&&a.pathIndex===a.path.length-1?min(far,d):far;
         // It turns while it walks, so try the heading it has part-way round too.
-        const p={x:a.item.x+dx/d*k,y:a.item.y+dy/d*k};
-        const gap=min(...[h,now+clamp(wrap(h-now),-k*.05,k*.05)].map(j=>bodyGap(p,j,b.item,b.item.angle||0)));
-        if(gap<slow&&gap<here-.5&&(!worst||gap<worst.gap))worst={dog:b,gap};
-      }
-    }
-    return worst;
+     const p={x:a.item.x+dx/d*k,y:a.item.y+dy/d*k};
+     const gap=min(...[h,now+clamp(wrap(h-now),-k*.05,k*.05)].map(j=>bodyGap(p,j,b.item,b.item.angle||0)));
+     if(gap<slow&&gap<here-.5&&(!worst||gap<worst.gap))worst={dog:b,gap};
+   }
+   }
+   return worst;
   }
   function detour(a,b){
-    const keepOut=new Set(),h=b.item.angle||0;
-    for(const id of nav.cells){
-      const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+floor(id/nav.cols)*CELL};
-      const near=[-BODY,0,BODY].some(k=>hypot(p.x-b.item.x-k*cos(h),p.y-b.item.y-k*sin(h))<SOLID+8);
-      if(near&&dist2(p,a.item)>CELL**2)keepOut.add(id);
-    }
-    const path=a.goal.entry?bowlPath(a,a.goal,keepOut):findPath(a.item,a.goal,keepOut,a.state==='chase');
-    if(path.length){a.path=path;a.pathIndex=0;}
+   const keepOut=new Set(),h=b.item.angle||0;
+   for(const id of nav.cells){
+   const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+floor(id/nav.cols)*CELL};
+   const near=[-BODY,0,BODY].some(k=>hypot(p.x-b.item.x-k*cos(h),p.y-b.item.y-k*sin(h))<SOLID+8);
+   if(near&&dist2(p,a.item)>CELL**2)keepOut.add(id);
+   }
+   const path=a.goal.entry?bowlPath(a,a.goal,keepOut):findPath(a.item,a.goal,keepOut,a.state==='chase');
+   if(path.length){a.path=path;a.pathIndex=0;}
   }
   // Make room: `mover` leaves the way of `walker`, when it is only standing
   // about, or (backing off) when the two have walked into each other head-on.
   function stepAside(walker,mover,backOff){
     // A dog on its way up to the sofa keeps its run-up: moved off it, it would leap from the wrong spot.
-    const teammate=walker.play?.waitForLane&&mover.play?.watchFetch;
-    if((mover.play&&!teammate)||mover.visit||mover.reserved||mover.guidePaused||mover.guideRoute||mover.nextAction==='pair'||
-       !backOff&&(mover.pathIndex<mover.path.length||mover.life))return false;
-    const way=walker.path.slice(walker.pathIndex,walker.pathIndex+8);
+   const teammate=walker.play?.waitForLane&&mover.play?.watchFetch;
+   if((mover.play&&!teammate)||mover.visit||mover.reserved||mover.guidePaused||mover.guideRoute||mover.nextAction==='pair'||
+     !backOff&&(mover.pathIndex<mover.path.length||mover.life))return false;
+   const way=walker.path.slice(walker.pathIndex,walker.pathIndex+8);
     // Nearest places first, so only one or two need a path search (one for every cell took 40-60 ms).
-    const spots=[];
-    for(const id of nav.components[0]||[]){
-      const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+floor(id/nav.cols)*CELL};
-      const d=dist2(p,mover.item);
-      if(d<40**2||dist2(p,walker.item)<50**2||way.some(q=>dist2(p,q)<(backOff?26:44)**2))continue;
-      spots.push({p,d:mover.waitDog&&walker.play?dist2(p,mover.waitDog.goal):d});
-    }
-    spots.sort((x,y)=>x.d-y.d);
-    let best=null;
-    for(let i=0;i<spots.length&&i<24;i++){
-      const {p}=spots[i],path=findPath(mover.item,p);
-      if(mover.waitDog&&walker.play&&dist2(mover.item,walker.item)<25**2&&path.length&&
-        (path[0].x-mover.item.x)*(mover.item.x-walker.item.x)+
-        (path[0].y-mover.item.y)*(mover.item.y-walker.item.y)<=0)continue;
+   const spots=[];
+   for(const id of nav.components[0]||[]){
+     const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+floor(id/nav.cols)*CELL};
+     const d=dist2(p,mover.item);
+     if(d<40**2||dist2(p,walker.item)<50**2||way.some(q=>dist2(p,q)<(backOff?26:44)**2))continue;
+     spots.push({p,d:mover.waitDog&&walker.play?dist2(p,mover.waitDog.goal):d});
+   }
+   spots.sort((x,y)=>x.d-y.d);
+   let best=null;
+   for(let i=0;i<spots.length&&i<24;i++){
+     const {p}=spots[i],path=findPath(mover.item,p);
+     if(mover.waitDog&&walker.play&&dist2(mover.item,walker.item)<25**2&&path.length&&
+       (path[0].x-mover.item.x)*(mover.item.x-walker.item.x)+
+       (path[0].y-mover.item.y)*(mover.item.y-walker.item.y)<=0)continue;
       // Already standing in the other one, the first steps out are allowed to be close.
-      if(!path.length||path.some(q=>dist2(q,walker.item)<SOLID**2&&dist2(q,mover.item)>=(CELL*2)**2))continue;
-      best={p,path};break;
-    }
-    if(!best||!setRoute(mover,best.p,'walk',null,best.path))return false;
-    if(mover.waitDog){
-      mover.waitDog=null;mover.nextAction=null;mover.waitRetry=mover.clock+3;
-    }
-    if(teammate)delete mover.play.heading;
-    mover.chaseRetryAt=mover.clock+3;
-    if(!backOff)mover.nextAction=null;
-    return true;
+     if(!path.length||path.some(q=>dist2(q,walker.item)<SOLID**2&&dist2(q,mover.item)>=(CELL*2)**2))continue;
+     best={p,path};break;
+   }
+   if(!best||!setRoute(mover,best.p,'walk',null,best.path))return false;
+   if(mover.waitDog){
+     mover.waitDog=null;mover.nextAction=null;mover.waitRetry=mover.clock+3;
+   }
+   if(teammate)delete mover.play.heading;
+   mover.chaseRetryAt=mover.clock+3;
+   if(!backOff)mover.nextAction=null;
+   return true;
   }
   // Where the dog will be after `k` more centimetres of its route.
   function ahead(a,k,out={}){
-    let x=a.item.x,y=a.item.y,h=a.item.angle||0;
-    for(let i=a.pathIndex;i<a.path.length&&k>0;i++){
-      const n=a.path[i],d=hypot(n.x-x,n.y-y);
-      if(d<.01)continue;
-      const s=min(1,k/d);h=atan2(n.y-y,n.x-x);x+=(n.x-x)*s;y+=(n.y-y)*s;k-=d;
-    }
-    out.x=x;out.y=y;out.h=h;return out;
+   let x=a.item.x,y=a.item.y,h=a.item.angle||0;
+   for(let i=a.pathIndex;i<a.path.length&&k>0;i++){
+     const n=a.path[i],d=hypot(n.x-x,n.y-y);
+     if(d<.01)continue;
+     const s=min(1,k/d);h=atan2(n.y-y,n.x-x);x+=(n.x-x)*s;y+=(n.y-y)*s;k-=d;
+   }
+   out.x=x;out.y=y;out.h=h;return out;
   }
   // Follow-the-leader for two dogs sent the same way (`play.behind`): one sets
   // off first and the other keeps its distance, easing off and on again instead
   // of stopping and starting like a polite stranger.
   function trail(a,lead,dt){
-    let want=1;
+   let want=1;
     // The follower also waits for a leader that is slow to set off (just down from the sofa).
-    if(lead.speed>1||lead.pathIndex>=lead.path.length)a.play.off=true;
-    if(a.play.trip&&(a.clock-(a.play.since??=a.clock)<.9||!a.play.off&&a.clock-a.play.since<6))want=0;
-    else{
-      const here=bodyGap(a.item,a.item.angle||0,lead.item,lead.item.angle||0);
-      let near=Infinity;
+   if(lead.speed>1||lead.pathIndex>=lead.path.length)a.play.off=true;
+   if(a.play.trip&&(a.clock-(a.play.since??=a.clock)<.9||!a.play.off&&a.clock-a.play.since<6))want=0;
+   else{
+     const here=bodyGap(a.item,a.item.angle||0,lead.item,lead.item.angle||0);
+     let near=Infinity;
       // The leader moves on while the follower covers the same stretch.
-      for(const k of [14,30]){
-        const p=ahead(a,k),q=ahead(lead,k*min(1,(lead.speed||0)*(lead.stride??1)*(lead.turnEase??1)/max(a.speed,60)));
-        near=min(near,bodyGap(p,p.h,q,q.h));
-      }
-      if(near<here-.5)want=clamp((near-SOLID)/18,0,1);
-    }
+     for(const k of [14,30]){
+       const p=ahead(a,k),q=ahead(lead,k*min(1,(lead.speed||0)*(lead.stride??1)*(lead.turnEase??1)/max(a.speed,60)));
+       near=min(near,bodyGap(p,p.h,q,q.h));
+     }
+     if(near<here-.5)want=clamp((near-SOLID)/18,0,1);
+   }
     // In a race it keeps trotting behind a running leader rather than stutter.
-    const running=!a.play.trip&&lead.speed>40;
-    if(running)want=max(want,.3);
-    else if(!a.ease&&want<.35)want=0;
-    a.ease=clamp(want,(a.ease??0)-dt*8,(a.ease??0)+dt*2.2);
+   const running=!a.play.trip&&lead.speed>40;
+   if(running)want=max(want,.3);
+   else if(!a.ease&&want<.35)want=0;
+   a.ease=clamp(want,(a.ease??0)-dt*8,(a.ease??0)+dt*2.2);
     if(want>0||a.ease>=.08){a.blocked=max(0,(a.blocked||0)-dt);return max(a.ease,.08);}
     a.ease=0;a.blocked=(a.blocked||0)+dt;
     // Parked in the way: walk round it. Never a deadlock.
@@ -803,7 +803,7 @@ export function makeDogBrain(model,items,options={}) {
     const candidates=[];
     for (const bed of beds) {
       const sides = bed.category === 'petbed' ? [itemPoint(bed, 0, bed.d / 2 + DOG_RADIUS + 8), itemPoint(bed, 0, -bed.d / 2 - DOG_RADIUS - 8)] :
-        [itemPoint(bed, bed.w / 2 + DOG_RADIUS + 8, 0), itemPoint(bed, -bed.w / 2 - DOG_RADIUS - 8, 0)];
+        [itemPoint(bed,bed.w/2+DOG_RADIUS+8,0),itemPoint(bed,-bed.w/2-DOG_RADIUS-8,0)];
       for (const p of sides) {
         const free=nearestFree(p);
         if (free&&reserved.every(q=>hypot(free.x-q.x,free.y-q.y) >= 48) &&
@@ -820,7 +820,7 @@ export function makeDogBrain(model,items,options={}) {
     if (!list.length) return null;
     for (let i=0; i < 40; i++) {
       const id=list[floor(agent.random()*list.length)];
-      const p = { x: nav.minX+id%nav.cols*CELL,y:nav.minY+floor(id/nav.cols)*CELL };
+      const p={ x:nav.minX+id%nav.cols*CELL,y:nav.minY+floor(id/nav.cols)*CELL };
       if (hypot(p.x-agent.item.x,p.y-agent.item.y) > 100) return p;
     }
     return null;
@@ -829,13 +829,13 @@ export function makeDogBrain(model,items,options={}) {
     const gate=nav.active.find(f=>f.category==='doggate');
     if (!gate) return null;
     // Where a dog stands for the meal he serves (life_companions.js): his bowls, outside the gate.
-    const bowls = [itemPoint(gate, 5, gate.d / 2 - 15), itemPoint(gate, -16, gate.d / 2 - 15)];
+    const bowls=[itemPoint(gate,5,gate.d/2-15),itemPoint(gate,-16,gate.d/2-15)];
     const bowl=bowls[agent.index % bowls.length];
     // The open side is local +y (the bowls sit along local +y), independent
     // of the gate's rotation. Approach from outside that open edge.
-    const bowlLocalX=agent.index % 2 ? 26 : -26;
-    const approach = itemPoint(gate, bowlLocalX, gate.d / 2 + DOG_RADIUS + 12);
-    return { point: nearestFree(approach),face: wrap(atan2(bowl.y-approach.y,bowl.x-approach.x)) };
+    const bowlLocalX=agent.index % 2 ? 26:-26;
+    const approach=itemPoint(gate,bowlLocalX,gate.d/2+DOG_RADIUS+12);
+    return { point:nearestFree(approach),face:wrap(atan2(bowl.y-approach.y,bowl.x-approach.x)) };
   }
   function servingSpot(id){
     const agent=ds.find(a=>a.item.id===id);
@@ -912,7 +912,7 @@ export function makeDogBrain(model,items,options={}) {
   function startCycle(agent,guaranteeWalk=false) {
     if (guaranteeWalk) {
       const origin=nearestFree(agent.item);
-      const destination = [...nav.cells].map(id => ({ x: nav.minX+id%nav.cols*CELL,y:nav.minY+floor(id/nav.cols)*CELL }))
+      const destination=[...nav.cells].map(id=>({ x:nav.minX+id%nav.cols*CELL,y:nav.minY+floor(id/nav.cols)*CELL }))
         .filter(p=>hypot(p.x-agent.item.x,p.y-agent.item.y) > CELL)
         .sort((a,b)=>hypot(a.x-agent.item.x,a.y-agent.item.y)-hypot(b.x-agent.item.x,b.y-agent.item.y));
       if (origin) for (const p of destination) {
@@ -1295,7 +1295,7 @@ export function makeDogBrain(model,items,options={}) {
     }
     poses.length=0;
     for (const a of ds) poses.push(preserved.has(a)&&oldPoses.has(a.item.id)?oldPoses.get(a.item.id):
-      { id: a.item.id,x: a.item.x,y: a.item.y,heading: a.item.angle||0,speed: 0,state: a.state,phase: a.phase });
+      { id:a.item.id,x:a.item.x,y:a.item.y,heading:a.item.angle||0,speed:0,state:a.state,phase:a.phase });
   }
   function setChaseTarget(dogId,target) {
     const a=ds.find(x=>x.item.id===dogId); if (!a) return false;
@@ -1311,8 +1311,8 @@ export function makeDogBrain(model,items,options={}) {
     const a=ds.find(x=>x.item.id===dogId); if (!a) return false;
     freshWay(a);
     if(target){if(bout)endBout();playEnd();}
-    a.guideTarget=target ? {x:target.x,y:target.y} : null;
-    a.chase=a.guideTarget ? {...a.guideTarget} : null;
+    a.guideTarget=target ? {x:target.x,y:target.y}:null;
+    a.chase=a.guideTarget ? {...a.guideTarget}:null;
     return true;
   }
   function clearGuideTarget(dogId) { return setGuideTarget(dogId,null); }
@@ -1353,10 +1353,10 @@ export function makeDogBrain(model,items,options={}) {
     const agent=ds.find(a=>a.item.id===dogId);
     if (!agent||!Array.isArray(points)||points.length < 3||!nav?.componentOf) return null;
     if (!nearestFree(agent.item)) return null;
-    const center = points.reduce((sum, p) => ({x:sum.x + p[0] / points.length,y:sum.y + p[1] / points.length}), {x:0,y:0});
+    const center=points.reduce((sum,p)=>({x:sum.x+p[0]/points.length,y:sum.y+p[1]/points.length}),{x:0,y:0});
     let best=null,bestScore=Infinity;
     for (const id of nav.components[0]||[]) {
-      const gx = id % nav.cols, gy = floor(id / nav.cols);
+      const gx=id % nav.cols,gy=floor(id/nav.cols);
       const x=nav.minX+gx*CELL,y=nav.minY+gy*CELL;
       if (!inPoly(x,y,points)||(avoid&&dist2(avoid,{x,y})<65**2)) continue;
       const score=(x-center.x) ** 2+(y-center.y) ** 2;
@@ -1387,9 +1387,9 @@ export function makeDogBrain(model,items,options={}) {
     leader.speedTarget=92+leader.random()*17;
     leader.nextAction='bout-lead';
     leader.role='lead'; follower.role='follow';
-    follower.chase={ x: destination.x,y: destination.y };
+    follower.chase={ x:destination.x,y:destination.y };
     follower.state='idle'; follower.until=0;
-    bout={ leader,follower,destination,started: max(...ds.map(a=>a.clock)),elapsed: 0 };
+    bout={ leader,follower,destination,started:max(...ds.map(a=>a.clock)),elapsed:0 };
     nextLeader++;
   }
   function endBout() {
@@ -1435,7 +1435,7 @@ export function makeDogBrain(model,items,options={}) {
     if(bout)endBout();   // a request also ends their own game
     a.chase=null;
     if(a.play){a.play=null;a.path=[];a.pathIndex=0;a.goal=null;}
-    a.asked=true;
+    a.matStay=false;a.asked=true;
     if(room.ownerActivity?.id==='sleep')a.askedUp=true;   // he sits up for her to get up behind him
     // Off a chair first; on its way down but not yet off, turn back.
     if(a.reserved?.chair){a.reserved=null;a.path=[];a.goal=a.nextAction=null;a.state='idle';a.until=a.clock;}
@@ -1443,19 +1443,20 @@ export function makeDogBrain(model,items,options={}) {
     else if(a.visit?.leaving&&a.visit.phase!=='downhill'){a.visit.leaving=a.visit.quickExit=false;a.visit.duration+=60;}
     // A place may only come free in a moment (a dog landing, him shifting): keep trying.
     a.want=a.clock+50;
-    const seek=()=>{if(!a.visit&&!a.reserved)sofaStep(a,{},0,false,true);};
+    const seek=()=>{if(!a.visit&&!a.reserved&&!a.matStay)sofaStep(a,{},0,false,true);};
     seek();
-    const up=()=>a.visit&&!a.visit.chair&&!a.visit.leaving,settled=()=>up()&&['sleep','watch'].includes(a.visit.phase);
+    const up=()=>a.visit&&(!a.visit.chair||a.visit.dayFallback)&&!a.visit.leaving,settled=()=>up()&&['sleep','watch','perch'].includes(a.visit.phase);
     return {
       reason:'沙發上的位置都被佔住了，請等主人起身再試',
+      get destination(){return a.matStay?'地板':a.visit?.chair?'扶手椅':'沙發';},
       get state(){
-        if(settled()){a.want=0;return 'done';}
+        if(settled()||a.matStay&&a.state==='down'){a.want=0;return 'done';}
         if(up()||a.reserved)return 'running';
         if(!(a.clock<a.want)){a.want=0;return 'fail';}
         seek();return 'running';
       },
       cancel(){
-        a.want=0;
+        a.want=0;a.matStay=false;
         // A dog already settled up there stays.
         if(a.reserved){a.reserved=null;a.path=[];a.goal=a.nextAction=null;a.state='idle';a.until=a.clock;}
         else if(a.visit&&!settled())a.visit.leaving=true;
@@ -1494,12 +1495,13 @@ export function makeDogBrain(model,items,options={}) {
     }
     return false;
   }
-  function sofaStep(a,pose,dt,blocked,requested=false){
+  function sofaStep(a,pose,dt,blocked,req=false){
     pose.sofa=null;pose.loaf=false;pose.elevation=0;pose.airborne=false;pose.seatKey=null;pose.jump=null;
+    const day=room?.hour>=6&&room.hour<21&&['tv','read','pad'].includes(room.ownerScene||room.ownerActivity?.id)&&'客廳-2';
     const inFlight=ds.some(b=>b!==a&&b.visit&&!b.visit.waiting&&['jump','downhill'].includes(b.visit.phase));
-    const tvOwner=room?.needs&&Traits.activity?.(room)==='tv'?room.ownerActivity:null;
+    const tvOwner=room?.needs&&(Traits.activity?.(room)==='tv'||day)?room.ownerActivity:null;
     // Told to come up, a dog may sit closer to him than it would choose to by itself.
-    const asked=requested||a.asked,him=asked&&(room?.ownerActivity||room?.owner);
+    const ask=req||a.asked,him=ask&&(room?.ownerActivity||room?.owner);
     const squeeze=slot=>!slot.chair&&him&&dist2(him,slot.seat)>=40**2;
     const beside=slot=>tvOwner&&!slot.chair&&dist2(tvOwner,slot.seat)>=54**2&&dist2(tvOwner,slot.seat)<=155**2;
     const occupied=slot=>(slot.itemId===room?.seatItemId&&!beside(slot)&&!squeeze(slot))||slot.chair&&items.some(o=>
@@ -1518,6 +1520,10 @@ export function makeDogBrain(model,items,options={}) {
     a.waitForDrop=false;
     // Bedtime 21:00–06:00 (owner 12/21): the dogs go to the sofa and sleep there until morning.
     const bedtime=!!room&&(room.hour>=21||room.hour<6);
+    if(day&&a.visit?.key===day+':1')a.visit.leaving=true;
+    if(day&&a.reserved?.key===day+':1'){
+      a.reserved=null;a.path=[];a.goal=a.nextAction=null;a.state='idle';
+    }
     if(a.visit)a.visit.careful??=a.item.id==='狗-2';   // 莎拉 weighs a jump first
     if(a.visit?.bed){
       let wait=a.visit.phase==='crouch'&&lain(a.visit.seat);
@@ -1681,58 +1687,73 @@ export function makeDogBrain(model,items,options={}) {
       }
       return false;
     }
-    if(blocked||a.play||!lounge||a.item.visible===false||(!requested&&!bedtime&&a.clock<(a.retry??(5+6*a.index)))||
-       (!requested&&(a.nextAction==='eat'||a.state==='eat'))||ds.some(b=>b.reserved||b.visit&&['crouch','jump','downhill'].includes(b.visit.phase)))return false;
+    if(blocked||a.play||!lounge||a.item.visible===false||(!ask&&!bedtime&&a.clock<(a.retry??(5+6*a.index)))||
+       (!req&&(a.nextAction==='eat'||a.state==='eat'))||ds.some(b=>b.reserved||b.visit&&['crouch','jump','downhill'].includes(b.visit.phase)))return false;
     a.retry=a.clock+(bedtime?4:18+a.random()*18);
     const hour=room.hour,quiet=hour>=19||hour<6||hour>=13&&hour<15;
-    if(!requested&&!bedtime&&!tvOwner&&a.random()>=(room.needs&&a.needs?.rest>.58?.89:quiet?.68:.21)*(globalThis.__season?.sofa??1))return false;
-    // Rotate options after a visit. Start on the familiar sofa during naps.
-    const options=nav.active.flatMap(f=>sofaSeats(f,model.version,
-      room.ownerActivity?.itemId===f.id&&['tv','read','pad'].includes(room.ownerActivity?.id)).map(slot=>({slot,f})));
-    const preferChair=a.preferChair??(!quiet&&a.index===1);
-    options.sort((a,b)=>Number(!!b.slot.chair===preferChair)-Number(!!a.slot.chair===preferChair));
+    if(!req&&!bedtime&&!tvOwner&&a.random()>=(room.needs&&a.needs?.rest>.58?.89:quiet?.68:.21)*(globalThis.__season?.sofa??1))return false;
+    // Rotate opts after a visit. Start on the familiar sofa during naps.
+    const mate=day&&ask&&ds.find(b=>b!==a&&b.visit?.key===day+':0'&&!b.visit.dayFallback);
+    if(mate){mate.visit.leaving=true;return false;}
+    const opts=nav.active.flatMap(f=>sofaSeats(f,model.version,f.id===day)
+      .filter(s=>!day||(f.id===day?s.key.endsWith(':0'):!ask||f.category==='armchair')).map(slot=>({slot,f})));
+    const pref=a.preferChair??(!quiet&&a.index===1);
+    opts.sort((a,b)=>ask&&day?Number(b.f.id===day)-Number(a.f.id===day):
+      Number(!!b.slot.chair===pref)-Number(!!a.slot.chair===pref));
     const observe=room.dogLife&&outlook&&!tvOwner&&!room.tv&&hour>=6&&hour<19;
-    if(observe&&(!standing||a.preferChair!==false))options.sort((a,b)=>dist2(a.slot.seat,outlook)-dist2(b.slot.seat,outlook));
-    for(const {slot,f} of options){
-        if((requested||bedtime)&&slot.chair)continue;
-        // He is lying on it: the only places there are the two beside him (life_night.js).
-        if(room.ownerActivity?.id==='sleep'&&slot.itemId===room.ownerActivity.itemId)continue;
-        if(observe&&slot.chair&&dist2(slot.seat,outlook)<145**2){
-          slot.street=outlook;
-          slot.barkAt=a.random()<(a.index?.24:.65)?4+a.random()*7:Infinity;
+    if(!ask&&observe&&(!standing||a.preferChair!==false))opts.sort((a,b)=>dist2(a.slot.seat,outlook)-dist2(b.slot.seat,outlook));
+    for(const {slot,f} of opts){
+      if((ask||bedtime)&&slot.chair&&!(ask&&day&&f.category==='armchair'))continue;
+      // He is lying on it: the only places there are the two beside him (life_night.js).
+      if(room.ownerActivity?.id==='sleep'&&slot.itemId===room.ownerActivity.itemId)continue;
+      if(observe&&slot.chair&&dist2(slot.seat,outlook)<145**2){
+        slot.street=outlook;
+        slot.barkAt=a.random()<(a.index?.24:.65)?4+a.random()*7:Infinity;
+      }
+      if(tvOwner&&!beside(slot)&&!(ask&&squeeze(slot))&&!(day&&ask&&f.category==='armchair'))continue;
+      if(!slot.chair&&!inPoly(f.x,f.y,lounge.points))continue;
+      if(occupied(slot))continue;
+      if(near(slot.seat)||taken(slot.seat)||ds.some(b=>b.visit?.key===slot.key))continue;
+      let from=playPoint(slot.approach);
+      // If the chairs funnel both dogs to one grid cell, reserve distinct
+      // run-ups so simultaneous recalls do not land on the same spot.
+      const clash=p=>ds.some(b=>b.visit&&!(b.visit.bed&&b.visit.phase==='sleep')&&dist2(b.visit.from,p)<32**2);
+      if(from&&!(day&&ask&&slot.chair)&&clash(from)){
+        const dx=from.x-slot.seat.x,dy=from.y-slot.seat.y,k=40/hypot(dx,dy);
+        from=playPoint({x:from.x+dx*k,y:from.y+dy*k});
+        if(!from||dist2(from,slot.seat)>160**2||
+           clash(from))continue;
+      }else if(!from||dist2(from,slot.approach)>45**2)continue;
+      if(slot.chair){
+        const dx=slot.approach.x-slot.seat.x,dy=slot.approach.y-slot.seat.y,len=hypot(dx,dy);
+        // Crouch clear of an armchair's seat.
+        const least=f.d/2+(f.category==='armchair'?30:12),along=p=>((p.x-slot.seat.x)*dx+(p.y-slot.seat.y)*dy)/len;
+        if(day&&ask&&f.category==='armchair')from=playPoint({x:slot.seat.x+dx*(least+8)/len,y:slot.seat.y+dy*(least+8)/len});
+        for(let back=8;back<=24&&from&&along(from)<least;back+=8)
+          from=playPoint({x:slot.approach.x+dx*back/len,y:slot.approach.y+dy*back/len});
+        if(!from)continue;
+        const x=from.x-slot.seat.x,y=from.y-slot.seat.y;
+        if(along(from)<least||abs(dx*y-dy*x)/len>18)continue;
+        if(f.category==='armchair')slot.least=least-4;
+      }
+      // Reject approaches obstructed after a furniture edit.
+      if(nav.active.some(other=>other!==f&&(slot.chair?[.1,.2,.3,.4,.5,.6,.7,.8,.9,1]:[.25,.5,.75,1]).some(t=>
+        hits(from.x+(slot.seat.x-from.x)*t,
+                    from.y+(slot.seat.y-from.y)*t,other,slot.chair?13:5))))continue;
+      if(!ask&&!launchOK(from,slot.seat))continue;
+      const heading=atan2(slot.seat.y-from.y,slot.seat.x-from.x);
+      if(!setRoute(a,from,'walk',heading,day&&ask?findPath(a.item,from):undefined))continue;
+      if(day&&ask)slot.dayFallback=true;
+      a.reserved=slot;a.nextAction='sofa';return false;
+    }
+    if(day&&ask&&room.ownerActivity){
+      const o=room.ownerActivity;
+      for(const d of [90,120])for(const s of [0,40,-40,80,-80]){
+        const p=playPoint({x:o.x+d*sin(o.yaw)+s*cos(o.yaw),y:o.y-d*cos(o.yaw)+s*sin(o.yaw)});
+        if(p&&dist2(p,o)>=75**2&&!taken(p)&&!ds.some(b=>b!==a&&dist2(b.item,p)<60**2)&&setRoute(a,p,'walk',atan2(o.y-p.y,o.x-p.x))){
+          a.matStay=true;a.nextAction=null;return false;
         }
-        if(tvOwner&&!beside(slot)&&!(asked&&squeeze(slot)))continue;
-        if(!slot.chair&&!inPoly(f.x,f.y,lounge.points))continue;
-        if(occupied(slot))continue;
-        if(near(slot.seat)||taken(slot.seat)||ds.some(b=>b.visit?.key===slot.key))continue;
-        let takeoff=playPoint(slot.approach);
-        // If the chairs funnel both dogs to one grid cell, reserve distinct
-        // run-ups so simultaneous recalls do not land on the same spot.
-        if(takeoff&&ds.some(b=>b.visit&&!(b.visit.bed&&b.visit.phase==='sleep')&&dist2(b.visit.from,takeoff)<32**2)){
-          const dx=takeoff.x-slot.seat.x,dy=takeoff.y-slot.seat.y,k=40/hypot(dx,dy);
-          takeoff=playPoint({x:takeoff.x+dx*k,y:takeoff.y+dy*k});
-          if(!takeoff||dist2(takeoff,slot.seat)>160**2||
-             ds.some(b=>b.visit&&!(b.visit.bed&&b.visit.phase==='sleep')&&dist2(b.visit.from,takeoff)<32**2))continue;
-        }else if(!takeoff||dist2(takeoff,slot.approach)>45**2)continue;
-        if(slot.chair){
-          const dx=slot.approach.x-slot.seat.x,dy=slot.approach.y-slot.seat.y,len=hypot(dx,dy);
-          // Crouch clear of an armchair's seat.
-          const least=f.d/2+(f.category==='armchair'?30:12),along=p=>((p.x-slot.seat.x)*dx+(p.y-slot.seat.y)*dy)/len;
-          for(let back=8;back<=24&&takeoff&&along(takeoff)<least;back+=8)
-            takeoff=playPoint({x:slot.approach.x+dx*back/len,y:slot.approach.y+dy*back/len});
-          if(!takeoff)continue;
-          const x=takeoff.x-slot.seat.x,y=takeoff.y-slot.seat.y;
-          if(along(takeoff)<least||abs(dx*y-dy*x)/len>18)continue;
-          if(f.category==='armchair')slot.least=least-4;
-        }
-        // Reject approaches obstructed after a furniture edit.
-        if(nav.active.some(other=>other!==f&&(slot.chair?[.1,.2,.3,.4,.5,.6,.7,.8,.9,1]:[.25,.5,.75,1]).some(t=>
-          hits(takeoff.x+(slot.seat.x-takeoff.x)*t,
-                      takeoff.y+(slot.seat.y-takeoff.y)*t,other,slot.chair?13:5))))continue;
-        if(!asked&&!launchOK(takeoff,slot.seat))continue;
-        const heading=atan2(slot.seat.y-takeoff.y,slot.seat.x-takeoff.x);
-        if(!setRoute(a,takeoff,'walk',heading))continue;
-        a.reserved=slot;a.nextAction='sofa';return false;
+      }
     }
     return false;
   }
@@ -1780,7 +1801,7 @@ export function makeDogBrain(model,items,options={}) {
       bout.elapsed += dt;
       // The follower tracks the leader's current position and re-plans through
       // the same obstacle-aware A* grid whenever the target moves a cell.
-      if (!bout.follower.guidePaused&&!bout.follower.guideTarget) bout.follower.chase={ x: bout.leader.item.x,y: bout.leader.item.y };
+      if (!bout.follower.guidePaused&&!bout.follower.guideTarget) bout.follower.chase={ x:bout.leader.item.x,y:bout.leader.item.y };
       if (bout.elapsed > 45||(!bout.leader.path.length&&hypot(bout.follower.item.x-bout.leader.item.x,bout.follower.item.y-bout.leader.item.y) < 34)) endBout();
     }
     family.step(!exercise&&!room?.busy?room?.ownerActivity:null,dt,!!room&&(room.hour>=21||room.hour<6));
@@ -1835,9 +1856,17 @@ export function makeDogBrain(model,items,options={}) {
       pose.actionTime=fidget?a.clock-fidget.start:a.life?.start==null?0:a.clock-a.life.start;
       if(a.play?.act){pose.activity=a.play.act;pose.actionTime=a.clock-a.play.since;}
       if(!exercise&&workout?.land?.(pose,dt))continue;
-      if(a.asked&&!(a.clock<a.want)&&!a.visit&&!a.reserved)a.asked=false;
+      if(a.asked&&!(a.clock<a.want)&&!a.visit&&!a.reserved&&!a.matStay)a.asked=false;
+      if(a.matStay){
+        if(a.play||a.guideRoute||a.guideTarget||!['tv','read','pad'].includes(room?.ownerActivity?.id)||room.hour>=21||room.hour<6)a.matStay=false;
+        else if(a.pathIndex>=a.path.length||dist2(a.item,a.path.at(-1))<1){
+          a.state='down';a.speed=a.speedTarget=0;a.until=a.clock+1;
+          Object.assign(pose,{state:'down',x:a.item.x,y:a.item.y,heading:a.item.angle||0,speed:0,sofa:null,elevation:0});
+          continue;
+        }
+      }
       const sofaBlocked=a.asked?exercise||!room||room.busy||bout||ds.some(b=>b.item.visible!==false&&(held(b)||b.guidePaused||b.guideTarget||b.guideRoute)):blocked;
-      if(!a.life&&!a.waitDog&&sofaStep(a,pose,dt,sofaBlocked))continue;
+      if(!a.life&&!a.waitDog&&!a.matStay&&sofaStep(a,pose,dt,sofaBlocked))continue;
       if(exercise){a.dodge=null;workout.update?.(a,pose,cue,dt,room.onWorkoutBark);continue;}
       if(yieldStep(a,pose,dt))continue;
       if(a.play?.trick==='spin'&&!a.play.done)trickStep(a,pose);
@@ -1987,7 +2016,7 @@ export function makeDogBrain(model,items,options={}) {
         if(a.state==='eat'&&life?.afterMeal?.(a,room));
         else if (['rest','sit','down','stretch','eat','idle','stand','sniff'].includes(a.state)) startCycle(a);
       }
-      pose.id = a.item.id; pose.x = a.item.x; pose.y = a.item.y; pose.heading = a.item.angle || 0;
+      pose.id=a.item.id; pose.x=a.item.x; pose.y=a.item.y; pose.heading=a.item.angle || 0;
       if(a.waitDog?.phase==='sit'){
         pose.focus=a.waitDog.focus;pose.activity='tvSide';
         if(a.waitDog.tv===true)pose.actionTime=a.clock-a.waitDog.start;   // she sits up at the click of the remote (life_watch)
@@ -2006,30 +2035,30 @@ export function makeDogBrain(model,items,options={}) {
       if(pose.activity==='desk')deskResponse(room,pose);
     }
     const first = ds.find(a => a.item.id === '狗-1');
-    const voiceDog = first && {...poses[first.index], visible: first.item.visible,
-      mealWaiting: !!first.play?.meal && first.pathIndex >= first.path.length,
-      interrupted: !!(first.asked || first.play && !first.play.life || first.guidePaused || first.guideTarget || first.guideRoute || exercise || room?.busy)};
+    const voiceDog=first && {...poses[first.index],visible:first.item.visible,
+      mealWaiting:!!first.play?.meal && first.pathIndex >= first.path.length,
+      interrupted:!!(first.asked || first.play && !first.play.life || first.guidePaused || first.guideTarget || first.guideRoute || exercise || room?.busy)};
     const quietHours=room&&(room.hour>=21||room.hour<6);
-    mealVoice(dt, !quietHours&&!exercise && !room?.busy ? room?.ownerActivity : null, voiceDog);
+    mealVoice(dt,!quietHours&&!exercise && !room?.busy ? room?.ownerActivity:null,voiceDog);
     if(!exercise)makeRoom(dt);
       return poses;
   }
   function update(dtSeconds) {
-    let remaining = clamp(Number(dtSeconds) || 0, 0, 0.5);
+    let remaining=clamp(Number(dtSeconds) || 0,0,0.5);
     while (remaining > 0) {
-      const step = min(0.1, remaining);
+      const step=min(0.1,remaining);
       advance(step);
       remaining -= step;
     }
     return poses;
   }
-  return { petSpot, setSocialScene: social.call, finishSocialScene:social.finishCall, getDogItems:()=>ds.map(a=>a.item), get ownerStride(){return stride;}, get ownerBlock(){return stuck;}, get needs(){return ds.map(a=>({...a.needs}));}, get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};}, setLivingRoom(value){room=value;},
+  return { petSpot,setSocialScene:social.call,finishSocialScene:social.finishCall,getDogItems:()=>ds.map(a=>a.item),get ownerStride(){return stride;},get ownerBlock(){return stuck;},get needs(){return ds.map(a=>({...a.needs}));},get toyGrid(){return {walls:nav.walls,active:nav.active,openings:nav.openings};},setLivingRoom(value){room=value;},
     get respondingToOwner(){return !!(room?.life&&room.needs&&Traits.activity?.(room));},
     get pairing(){return ds.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
     rememberInteraction(id,action){const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},
     get onSofa(){return ds.some(a=>a.visit||a.reserved);},
     // A meal under way (on the way to the bowl or eating): nothing that starts by itself takes a dog from it.
     get dining(){return ds.some(a=>a.play?.meal||!a.play&&a.meal&&(a.state==='eat'||a.nextAction==='eat'&&a.pathIndex<a.path.length));},
-    wakeForGather, isSofaRequested:id=>ds.some(a=>a.item.id===id&&(a.asked||a.want>a.clock||a.reserved||a.visit)), get guiding(){return ds.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,playConsider,playCarry, playGround, ownsMove:token=>!!token&&ds.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playEnter,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>ds.some(a=>a.item.id===id&&a.play),isHeld:id=>ds.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, clearFloor:freeAt, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; },
+    wakeForGather,isSofaRequested:id=>ds.some(a=>a.item.id===id&&(a.asked||a.want>a.clock||a.reserved||a.visit)),get guiding(){return ds.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);},tripGoal,tripPlan,requestSofa,playConsider,playCarry,playGround,ownsMove:token=>!!token&&ds.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playEnter,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>ds.some(a=>a.item.id===id&&a.play),isHeld:id=>ds.some(a=>a.item.id===id&&held(a)),update,rebuild,poses,setChaseTarget,clearChaseTarget,setGuideTarget,clearGuideTarget,setGuideRoute,setGuideProgress,findDogPath,findRoomGoal,clearFloor:freeAt,pauseDog,resumeDog,get gridBuilds() { return gridBuilds; },
     walkGrid:()=>({minX:nav.minX,minY:nav.minY,cols:nav.cols,rows:nav.rows,cells:[...nav.cells]}) };
 }

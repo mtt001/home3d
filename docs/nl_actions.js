@@ -55,6 +55,7 @@ export function dogTrip(step,ctx,ticket){
         for(const j of jobs)Object.assign(j.token,{trip:false,soft:true});
         setTimeout(stop,STAY);
       }
+      if(step.kind==='sofa')ticket.reply='完成　'+jobs.map((j,i)=>(dogs[i]===ids[0]?'瑪吉':'莎拉')+' → '+(j.destination||'沙發')).join('，');
       ticket.done();return;
     }
     // The landing zone can only serve one jump at a time.

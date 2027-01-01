@@ -66,7 +66,7 @@ export function install(ctx){
       const message=busy?(ticket.waiting?ticket.detail:en?'On it…':'好，正在進行。'):ticket?.state==='cancel'?(en?'Cancelled.':'已取消。'):
         ticket?.state!=='done'?(ticket?.detail||'動作尚未就緒'):
         steps.some(s=>s.kind==='idea')?idea(new Date().getDate(),en):
-        en?'Done.':steps.map(s=>s.label.replace(' → ','')).join('，')+'，完成了。';
+        en?'Done.':ticket.reply||steps.map(s=>s.label.replace(' → ','')).join('，')+'，完成了。';
       reply.textContent=message;
       chat.scrollTop=chat.scrollHeight;
       if(busy)setTimeout(paint,350);
@@ -321,7 +321,7 @@ export function install(ctx){
       const detail=ticket?.detail&&st!=='done'?'　'+ticket.detail:'';
       // While the scene loads, say so instead of 「執行中」; the 30 s watch starts after it.
       if(ticket?.waiting)started=performance.now();
-      hudState.textContent=ticket?.waiting?ticket.detail:(STATE[st]||STATE.running)+detail;hudState.hidden=false;
+      hudState.textContent=ticket?.waiting?ticket.detail:(st==='done'&&ticket.reply?ticket.reply:(STATE[st]||STATE.running)+detail);hudState.hidden=false;
       hud.dataset.mode=st==='fail'?'miss':st==='done'?'done':'got';
       if(!ticket||['done','fail','cancel'].includes(st)||performance.now()-started>30000){clearInterval(watch);later(st==='fail'?7000:4000);}
     },250);
