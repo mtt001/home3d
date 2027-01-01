@@ -21,15 +21,16 @@ export function teaBeat(t,stow=null){
   const cup=track(t,[
     [0,[-12,0,-20,0]],[1,[-12,0,-20,0]],[1.7,[-12,5,-18,0]],[2.5,[-12,0,-16,0]],
     [22,[-12,0,-16,0]],[23.5,[-12,14,-10,0]],
-    [33.1,[-12,14,-10,0]],[35.1,[-12,0,-16,0]]
+    [33.1,[-12,14,-10,0]],[34.1,[-12,8,-20,0]],[35.1,[-12,0,-20,0]]
   ]);
   const kettle=span(t,6,15,1.25);
   const pour=span(t,8.1,12.7,.9);
   const steep=ease((t-9)/4.2);
   const bag=track(t,[
-    [0,[-25,2.5,-20]],[2.7,[-25,2.5,-20]],[4,[-12,10,-16]],[5,[-12,3,-16]],
+    [0,[-25,2.5,-20]],[3.2,[-25,2.5,-20]],[3.8,[-25,14,-20]],
+    [4.6,[-12,14,-16]],[5.3,[-12,3,-16]],
     [15,[-12,3,-16]],[17.4,[-12,15,-16]],[18.4,[-12,15,-16]],
-    [20.5,[-25,2.5,-20]],[21.3,[-25,2.5,-20]]
+    [19.3,[-25,15,-20]],[20.5,[-25,2.5,-20]],[21.3,[-25,2.5,-20]]
   ]);
   const smell=span(t,23.3,26.6,1);
   const sip=Math.max(span(t,26.7,29.9,.9),span(t,30,33.1,.9));
@@ -114,11 +115,11 @@ export function teaRig(T,root,arms,model){
     cupP.addScaledVector(forward,8*Math.sin(Math.PI*drink));
     let cupQ=Q().slerp(relativeQ,drink);
     const kettleP=parked.clone().lerp(V(-12,30,-10),b.kettle);
-    const kettleQ=rot(Y,sa-aa).multiply(rot(X,.95*b.pour));
+    const kettleQ=rot(Y,sa-aa).multiply(rot(V(0,0,1),-.95*b.pour));
     // The gooseneck tip is over the cup, away from the hand.
     if(b.pour>0){
       const tip=V(10,11,0).applyQuaternion(kettleQ);
-      const goal=V(-12,10,-16).sub(tip);
+      const goal=V(-12,12,-16).sub(tip);
       kettleP.lerp(goal,b.pour);
     }
     // On a stop, return only objects that are in flight. A bag already
@@ -131,21 +132,24 @@ export function teaRig(T,root,arms,model){
       kettleP.lerp(parked,kw);kettleP.y+=8*Math.sin(Math.PI*kw)*b.kettle;
       kettleQ.slerp(rot(Y,sa-aa),kw);
       if(cupReturning){
-        cupP.lerp(t<3?V(-12,0,-20):V(-12,0,-16),cw);
+        cupP.lerp(V(-12,0,-20),cw);
         cupP.y+=5*Math.sin(Math.PI*cw);cupQ.slerp(Q(),cw);
       }
       if(bagReturning){
-        bagP.lerp(V(-25,2.5,-20),bw);bagP.y+=4*Math.sin(Math.PI*bw);
+        const high=V(bagP.x,Math.max(15,bagP.y),bagP.z);
+        if(bw<.3)bagP.lerp(high,bw/.3);
+        else if(bw<.7)bagP.copy(high).lerp(V(-25,15,-20),(bw-.3)/.4);
+        else bagP.set(-25,15,-20).lerp(V(-25,2.5,-20),(bw-.7)/.3);
       }
     }
     kettle.position.copy(kettleP);kettle.quaternion.copy(kettleQ);
     cup.position.copy(cupP);cup.quaternion.copy(cupQ);
     surface(t,sipAngle,1);if(liquid)liquid.visible=false;
     bag.position.copy(bagP);
-    const tagP=V(...track(t,[[0,[-22,3.5,-18.8]],[2.7,[-22,3.5,-18.8]],
-      [4.4,[-6.8,8,-16]],[15,[-6.8,8,-16]],[17.4,[-6.8,20,-16]],
-      [18.4,[-6.8,20,-16]],[20.5,[-22,3.5,-18.8]] ]));
-    if(pose.stow!=null&&bagReturning)tagP.lerp(V(7,3.5,-15.8),bw);
+    const onRim=span(t,4.6,15.2,.6);
+    const tagP=bagP.clone().add(V(3,1,1.2));
+    tagP.lerp(cupP.clone().add(V(5.2,8,0)),onRim);
+
     tag.position.copy(tagP);
     const rimP=cupP.clone().add(V(4.6,10,0).applyQuaternion(cupQ));
     rimP.lerp(bagP.clone().lerp(tagP,.5),1-span(t,3,17.4,1.4));
@@ -158,7 +162,7 @@ export function teaRig(T,root,arms,model){
     water.material.color.set(0xe3d09b).lerp(new T.Color(0x9d5421),b.steep);
     const tip=V(10,11,0).applyQuaternion(kettleQ).add(kettleP),end=cupP.clone().add(V(0,8,0));
     const line=end.clone().sub(tip);
-    stream.visible=b.pour*(1-kw)>.2;
+    stream.visible=b.pour>.99&&pose.stow==null;
     stream.position.copy(tip).addScaledVector(line,.5);
     stream.scale.y=Math.max(.01,line.length());
     stream.quaternion.setFromUnitVectors(Y,line.normalize());
