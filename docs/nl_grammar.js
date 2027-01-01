@@ -195,7 +195,8 @@ const WENT=/(?:尿尿|大便|便便|上廁所|散步|走走|走一走)過?了[�
 // Work reported as done asks for nothing: 「衣服曬好了」「地掃完了」「瑪吉的碗洗乾淨了」.
 // 「換水了」「水換好了」 alone report it done.
 const WATER_DONE=/^(?:(?:瑪吉|莎拉|狗狗?)的?)?(?:換(?:好|完)?水[了囉啦]|水換(?:好|完)?了)[啦喔啊囉]?[。!！]*$/;
-export const finished=text=>WATER_DONE.test(text)||!/^(?:把|幫|請|快|去)/.test(text)&&
+const WIPE_DONE=/^(?:客廳)?桌子(?:已經|已)?擦(?:乾淨|好|完)了[啦喔啊囉]?[。!！]*$/;
+export const finished=text=>WIPE_DONE.test(text)||WATER_DONE.test(text)||!/^(?:把|幫|請|快|去)/.test(text)&&
   /(?:[曬晾掃拖洗煮做泡澆吸收摺折鋪理拾備餵遛]|衣服)(?:好|完|乾淨)了[啦喔啊]?$|[掃拖曬晾煮洗澆餵遛](?:過(?:地|衣服|碗)?|(?:地|衣服|碗)?過)了[啦喔啊]?$|^(?:衣服|地板?|碗)(?:[曬晾掃拖洗])了[啦喔啊]?$|^我(?:起床|掃地|拖地|打掃|曬衣服|煮麵)了|(?:尿尿|大便|便便|上廁所)過?了[啦喔啊]?$/.test(text.replace(/[\s。.!！~～]+$/,''));
 // No such thing to do here: say so, with the nearest things he can say. Nothing runs.
 const NOT_YET=[
@@ -270,6 +271,7 @@ function read(clause){
 // 「抱瑪吉睡覺」: he picks her up and takes her to the sofa, on his lap. There is no pose that lays her there asleep.
 export const HUG_SLEEP=/^(?!(?:瑪吉|莎拉)抱著坐)(?:把)?(?:抱著?(瑪吉|莎拉)|(瑪吉|莎拉)抱(?:抱|著|起來?)?)(?:去|到|上)?(?:(?:沙發上?)?睡(?:覺覺?|午覺)?|坐(?:在)?沙發上?)$/;
 export function parse(text,choice){
+  if(WIPE_DONE.test(clean(text)))return {error:'這句話描述已完成的動作'};
   if(text.length>200)return {error:'指令過長，請分次輸入'};
   // Voice has no punctuation: 「瑪吉過來坐下」 is two steps, split after 過來 and at commas.
   const whole=clean(text)

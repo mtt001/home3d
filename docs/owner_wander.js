@@ -69,7 +69,7 @@ export function createWander({select,clock=()=>Date.now(),random=()=>Math.random
     /** The household scene he should be doing, as a timetable row; null while he works out or plays. */
     get row(){return on&&item&&!item.kind?item.row??[0,item.id,item.label]:null;},
     /** After a scene asked for by name (`after`) he goes on with something else, not back to the timetable. */
-    begin(after){if(on)return;on=true;failed=0;timetable=null;take(fixed());if(after)take(next(after));},
+    begin(after){if(after==='wipe')wiped=day();if(on)return;on=true;failed=0;timetable=null;take(fixed());if(after)take(next(after));},
     /** The page has just been opened: in the living room first, then the timetable. */
     open(){
       if(on)return;

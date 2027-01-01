@@ -44,6 +44,8 @@ export function juicePlan(t){
  // To the sink and back, and to the beaker: over what stands there, not through it.
  const hop=(a,b,r=.45)=>ease((t-a)/r)*ease((b-t)/r);
  fruit[1]+=17*(hop(2,3.8)+hop(4.7,6.2))+7*hop(10,11,.35);
+ // Keep the tip beside the spout while the bowl passes underneath it.
+ fruit[0]-=2.5*ease((t-2)/.7)*ease((6.2-t)/.7);
  const milk=track(t,[[0,M0],[15.2,M0],[16,over(FILL,-18,21,-4)],[16.6,over(FILL,-5,23,0,-1.8)],
   [17.5,over(FILL,-5,23,0,-1.8)],[18.2,over(FILL,-18,21,-4)],[19,M0]]);
  // The glass stays on the worktop; drinking carries it with the hand (see glassHand).
@@ -388,7 +390,8 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
     }
     else {
      a[1]+=8*arc*rise;
-     if(key==='milk')shift(a,20*arc,20*arc,1);
+     if(key==='fruit'){a[1]+=24*arc;a[2]-=24*arc;}
+     if(key==='milk'){shift(a,20*arc,20*arc,1);a[2]+=20*arc;}
      if(key==='glass')shift(a,10*arc,28*arc,1);
     }
    }
@@ -542,8 +545,10 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
   }
   const obj=state?.held[1];
   // Stopped, the thing is back in its place: the hand leaves it as the arm comes down, not at the end.
-  if(obj===blender||obj===glass)sideGrip(obj,now.stopping&&(now.stow??0)>=STOW-1e-3?ease(state.strength[1])**2
-   :ease(state.strength[1]/(now.t>30&&now.t<42?.75:.4)),blendFit);
+  if(obj===blender||obj===glass){
+   const grip=ease(state.strength[1]/(now.t>30&&now.t<42?.75:.4));
+   sideGrip(obj,grip*(1-.4*ease((now.stow??0)/STOW)),blendFit);
+  }
  };
  // Rotate the elbow around the shoulder–wrist axis toward its previous position.
  update.limitElbow=(S,E,axis,previous,angle,cap,moved)=>{

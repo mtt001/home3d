@@ -1,7 +1,7 @@
 import {updateDining} from './life_dining.js';
 import {edited} from './day_edits.js';
 import {DAILY,isDaily,lasts,dailyShots,dailyStation,takeLeg} from './life_daily.js';
-import {isHouse,allowed,refused,mealOf,HOUSE,DISHES,dishOf} from './life_house.js';
+import {isHouse,allowed,refused,mealOf,HOUSE,DISHES,dishOf,taipeiHour} from './life_house.js';
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
 // Home3D · Taipei household routine. Plan positions and distances are centimetres.
 import {atCounter,finishCoffee,exitPace,exitSeconds} from './life_saucer.js';
@@ -24,7 +24,6 @@ export const day = [
   [16,'stretch','伸展 Stretching'], [17,'cook','下廚 Cooking'],
   [19,'eat','晚餐 Dinner'], [20,'tv','看電視 Watching TV'], [22,'sleep','熄燈 Lights out']
 ];
-function taipeiHour(ms){const date=new Date(ms+8*3600000);return date.getUTCHours()+date.getUTCMinutes()/60;}
 export function scheduled(ms=Date.now()){
   const hour=taipeiHour(ms);
   for(let i=day.length-1;i>=0;i--)if(hour>=day[i][0])return day[i];
