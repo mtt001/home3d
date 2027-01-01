@@ -1257,7 +1257,7 @@ export function makeDogBrain(model,items,options={}) {
     const supported=(a,visit)=>{
       const item=items.find(f=>f.id===visit?.itemId&&f.visible!==false);
       if(!item||!visit.seat)return false;
-      const spot=visit.bed?bedPlace(item,a.index,visit.seated):
+      const spot=visit.bed?bedPlace(item,a.index):
         sofaSeats(item,model.version).find(s=>s.key===visit.key);
       return !!spot&&hypot(spot.seat.x-visit.seat.x,spot.seat.y-visit.seat.y)<.01&&
         abs(spot.height-visit.height)<.01;
@@ -1506,7 +1506,7 @@ export function makeDogBrain(model,items,options={}) {
       o.id!==slot.itemId&&o.visible!==false&&o.category!=='dog'&&
       (o.elev||0)<slot.height+45&&(o.elev||0)+o.h>slot.height-1&&
       hits(slot.seat.x,slot.seat.y,o,13));
-    if(!room&&!a.visit&&!a.reserved)return false;
+    if(!a.visit&&!a.reserved&&(!room||room.tuckIn&&!a.asked&&(room.hour>=20.95||room.hour<6)))return false;
     // The other dog's place, or too near it for two bodies.
     const lain=seat=>ds.some(b=>b!==a&&b.visit&&dist2(b.visit.seat,seat)<50**2);
     const taken=seat=>lain(seat)||ds.some(b=>b!==a&&b.reserved&&dist2(b.reserved.seat,seat)<50**2);
@@ -1745,8 +1745,7 @@ export function makeDogBrain(model,items,options={}) {
     return true;
   });
   const daybed=id=>items.find(f=>f.id===id&&f.category==='daybed'&&f.visible!==false&&f.w>=90&&f.d>=180);
-  const family=companions(ds,playMove,playEnd,servingSpot,
-    daybed);
+  const family=companions(ds,playMove,playEnd,servingSpot,daybed);
   // Night on the page (`room.tuckIn`): asleep from the first picture, and back to bed after being up.
   let tucked=false;
   function night(){

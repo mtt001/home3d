@@ -1,77 +1,76 @@
 // Centimetres in the sofa frame. Shared by the bed meshes and dog navigation.
-import { extendedLife, smooth } from './life_story.js';
-import { makePillow, sideRest, bedMotion, reclineAmount } from './life_rest.js';
-import { sofaPoint, seatSupport } from './dog_sofa.js';
+import { extendedLife,smooth } from './life_story.js';
+import { makePillow,sideRest,bedMotion,reclineAmount } from './life_rest.js';
+import { sofaPoint,seatSupport } from './dog_sofa.js';
 export const mats= [
-  [36, 107],
-  [-64, 87],
+  [36,107],
+  [-64,87],
 ];
 // Where each dog sleeps: open side of the daybed, clear of the backrest. `from` is the
 // floor cell each one jumps from, on the open room side; neither way crosses him.
 const bedSpots= [
   [-35,-55,-116,17,41],
   // On the quilt, clear of the bolster and pillow.
-  [-32,-2,-136,37,42.5],
-  [-10,50,-136,37,43.5],
+  [-22.8,32.5,-136,57,43.5],
 ];
 // He lies still on the pillow from this many seconds into the scene.
 export const SETTLED= 5.6;
 // The places behind him are reached across the open mattress, so the dogs go up first: he sits on the
 // edge and waits for them, fourteen seconds at most (one crossing the flat needs up to thirteen). Once he is lying every way up is over him or through
 // where his legs swing, so a later dog keeps to its mat. Stay past the foot of where he sits and lies.
-export const EDGE = 0.9;   // seconds into going to bed: sitting on the edge, legs still down
-export const SAT_UP = 3.6;  // seconds into waking: his legs are over the side, the foot of the bed is clear
+export const EDGE=0.9;   // seconds into going to bed: sitting on the edge, legs still down
+export const SAT_UP=3.6;  // seconds into waking: his legs are over the side, the foot of the bed is clear
 // `stir`: a dog was asked for at night (life_companions.js). He sits up on the edge so that she gets down,
 // or back up, behind him, and then lies down again.
-export const bedWait= { dogs: false, spent: 0, stir: false };
+export const bedWait= { dogs: false,spent: 0,stir: false };
 export function heldAtEdge(elapsed,dt) {
   if (!(elapsed > 0)) bedWait.spent=0;
-  if (bedWait.stir&&elapsed > EDGE) return Math.max(EDGE, Math.min(elapsed, SETTLED-0.3)-dt*1.5);
+  if (bedWait.stir&&elapsed > EDGE) return Math.max(EDGE,Math.min(elapsed,SETTLED-0.3)-dt*1.5);
   if (!bedWait.dogs|| elapsed+dt <= EDGE||bedWait.spent >= 14) return elapsed+dt;
   bedWait.spent += dt;
   return Math.max(elapsed,EDGE);
 }
-export function bedPlace(bed,index,seated=false){
-  const [x,z,fx,fz,height]=bedSpots[seated&&index%2?2:index%2];
-  return {top:seatSupport(bed),seat:sofaPoint(bed,x,z-(seated&&!index)*5),takeoff:sofaPoint(bed,fx,fz),
+export function bedPlace(bed,index){
+  const [x,z,fx,fz,height]=bedSpots[index%2];
+  return {top:seatSupport(bed),seat:sofaPoint(bed,x,z),takeoff:sofaPoint(bed,fx,fz),
     height:height+(bed.elev||0),loaf:true,
     // Across the mattress from take-off to seat, and how much of that is floor (dog_sofa.js jumps by it).
     run:x-fx,lip:Math.max(12,-fx-bed.w/2),
     // Face diagonally out so the paws stay on the quilt.
-    facing:(bed.angle||0)+(index%2?(seated?2.9:1.2):Math.PI/2)};
+    facing:(bed.angle||0)+(index%2?1.62:Math.PI/2)};
 }
 // Waking, both stand where his hands reach them: one each side of his knees, the second clear of the
 // folding chair (客廳-3).
-export function rendezvous(owner, index) {
-  if (owner.id === 'sleep') return spot(owner, ...mats[index % 2]);
-  if (!index) return spot(owner, 16, 87);
+export function rendezvous(owner,index) {
+  if (owner.id === 'sleep') return spot(owner,...mats[index % 2]);
+  if (!index) return spot(owner,16,87);
   // The walking grid puts 莎拉 either out of his reach or nose-first into the chair, so from the floor
   // cell she shifts the last 8 cm to where she greets him.
-  const { point }=spot(owner, -24, 87);
-  const greet=spot(owner, -20, 76);
-  return { ...greet, point, stand: greet.point };
+  const { point }=spot(owner,-24,87);
+  const greet=spot(owner,-20,76);
+  return { ...greet,point,stand: greet.point };
 }
 // After the petting 莎拉 is on the side he leaves by: she moves out of his way, lying along his route.
 export const MAKE_WAY=17.5;
-export const wakeAside=(owner) => spot(owner, -78, 70, owner.yaw+0.63);
-function spot(owner, side, forward, heading) {
+export const wakeAside=(owner) => spot(owner,-78,70,owner.yaw+0.63);
+function spot(owner,side,forward,heading) {
   const c=Math.cos(owner.yaw),
     s=Math.sin(owner.yaw);
-  const point={ x: owner.x+side*c+forward*s, y: owner.y+side*s-forward*c };
-  return { point, owner, heading: heading ?? Math.atan2(owner.y-point.y, owner.x-point.x) };
+  const point={ x: owner.x+side*c+forward*s,y: owner.y+side*s-forward*c };
+  return { point,owner,heading: heading ?? Math.atan2(owner.y-point.y,owner.x-point.x) };
 }
 export function dim(p) {
   if (!p) return 0;
-  if (!extendedLife) return p.id === 'sleep' ? p.weight * Math.min(1, Math.max(0, (p.t - 1) / 3)) : 0;
-  if (p.id === 'sleep') return p.weight * (0.32 + 0.54 * smooth((p.t - 1) / 4));
+  if (!extendedLife) return p.id === 'sleep' ? p.weight*Math.min(1,Math.max(0,(p.t - 1) / 3)) : 0;
+  if (p.id === 'sleep') return p.weight*(0.32+0.54*smooth((p.t - 1) / 4));
   // Before 06:00 only a low light: the dogs are still asleep.
-  if (p.dawn) return p.weight * (p.id === 'wake' ? 0.86 - 0.36 * smooth(p.t / 5) : 0.5);
-  if (p.id === 'wake') return p.weight * 0.86 * (1 - smooth(p.t / 5));
-  return p.weight*({ tv: 0.18, brush: 0.32 }[p.id]||0);
+  if (p.dawn) return p.weight*(p.id === 'wake' ? 0.86 - 0.36*smooth(p.t / 5) : 0.5);
+  if (p.id === 'wake') return p.weight*0.86*(1 - smooth(p.t / 5));
+  return p.weight*({ tv: 0.18,brush: 0.32 }[p.id]||0);
 }
-export function nightProps(T, id, { base, right, left, cup, box, mesh }) {
+export function nightProps(T,id,{ base,right,left,cup,box,mesh }) {
   if (id === 'brush') {
-    box(right, 0x41abb9, 0, 0, 4, 1.4, 1.4, 17);
+    box(right,0x41abb9,0,0,4,1.4,1.4,17);
     box(right, 0xf8f8ee, 0, 1, 11, 1.5, 1.7, 3);
     cup(left, 0x517483, 0, 0, 0, 3.6, 9, 3);
     return (t) => {
