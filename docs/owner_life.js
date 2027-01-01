@@ -653,6 +653,11 @@ export function direct(view,p,walls,pose,still=false){
     let [turn,far,high,aim,ahead]=dailyShots[id];
     // At the pole the lens goes along the narrow balcony, a little ahead of him, clear of what hangs on it.
     const at=pose.stops?.[pose.leg??0]?.kind;
+    // Look down the entry aisle over the bag, clear of the shoe cabinet.
+    if(id==='trash'){
+      const k=ease(clamp01((p.x-745)/150));
+      turn+=1.31*k;far+=40*k;aim-=22*k;
+    }
     if(AT_POLE.has(at))turn=1.3;
     if(at in WASHER_TURNS){
       let best=-1;

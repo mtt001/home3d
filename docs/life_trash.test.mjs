@@ -5,8 +5,9 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createNav, TRASH_BIN } from './fpv_nav.js';
 import { houseStation, allowed } from './life_house.js';
-import { createLife, storyAt } from './owner_life.js';
+import { createLife, storyAt, direct, station } from './owner_life.js';
 import { createWander } from './owner_wander.js';
+import { applyKitchenPhoto } from './kitchen_photo.js';
 import { match } from './voice_match.js';
 import { understand } from './companion.js';
 
@@ -42,6 +43,24 @@ test('bin and entry are reachable on the actual floor from four starts',()=>{
   const dog={x:500,y:400,state:'down',activity:'sleep'};
   const s=houseStation('trash',model.furniture,nav,{x:700,y:300},{dogs:[dog]});
   assert.ok(s);for(const stop of s.stops)for(const p of stop.path)assert.ok(Math.hypot(p.x-dog.x,p.y-dog.y)>=42);
+});
+
+test('furnished kitchen routes and entry camera keep the cabinet out of the foreground',()=>{
+  const home=structuredClone(model);
+  applyKitchenPhoto(home.furniture);
+  const map=createNav(home,()=>home.furniture);
+  const bed=home.furniture.find(i=>i.id==='和室-4');
+  const points=['tv','desk','cook'].map(id=>station(id,home.furniture,map,map.spawn()).end);
+  points.push(map.nearestFree({x:bed.x+bed.w/2+20,y:bed.y}));
+  for(const point of points)assert.equal(station('trash',home.furniture,map,point).stops.length,3);
+  const scene=station('trash',home.furniture,map,points[0]), entry=scene.stops[1];
+  const view={dx:0,dz:140,y:150,targetY:85};
+  const shot=t=>direct(view,entry.end,home.walls,{...scene,yaw:entry.yaw,leg:1,t,weight:1});
+  const lens=shot(9);
+  assert.deepEqual(lens,shot(10));
+  const cabinet=home.furniture.find(i=>i.id==='玄關-4');
+  assert.ok(entry.end.x+lens.dx>cabinet.x+cabinet.d/2);
+  assert.ok(lens.dz<-130);
 });
 
 test('manual completion prevents the scheduled trip that evening',()=>{
