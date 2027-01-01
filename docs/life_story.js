@@ -1,4 +1,5 @@
 // Optional extended Taipei schedule. Keep the original public day API available.
+import { facewashTargets } from './life_facewash.js';
 import { coffeeTargets } from './kitchen_coffee.js';
 export const extendedLife = new URLSearchParams(globalThis.location?.search).get('life') !== 'classic';
 export const additions = [
@@ -79,6 +80,7 @@ export function targets(id, time) {
   const { t, door, bottle, side, pour, drawer } = action(id, time);
   const wave = Math.sin(time * 3);
   const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
+  if (id === 'facewash') return facewashTargets(time);
   if (id === 'brush') {
     const scrub = pulse(t, 0.25, 13.75, 1.8);
     return [

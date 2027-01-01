@@ -12,7 +12,7 @@ const model = JSON.parse(readFileSync(new URL('../docs/model.json', import.meta.
 applyKitchenPhoto(model.furniture);
 const nav = createNav(model, () => model.furniture);
 const SIDES = ['L', 'R'];
-const OWNED = new Set(['eat', 'feed', 'bowls', 'wash', 'phone', 'play', 'yoga', 'taichi', 'sleeves', 'hair', 'dogbrush', 'wipe', 'towel']);
+const OWNED = new Set(['eat', 'feed', 'bowls', 'wash', 'phone', 'play', 'yoga', 'taichi', 'sleeves', 'hair', 'dogbrush', 'wipe', 'towel', 'facewash']);
 const v = (T) => new T.Vector3();
 const xyz = (o, out) => o.getWorldPosition(out);
 

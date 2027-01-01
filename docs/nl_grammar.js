@@ -14,7 +14,7 @@ const rooms=[
   ['和室','tatami room'],['走道','hallway','hall'],
   ['浴廁','浴室','廁所','bathroom'],['後陽台','陽台','balcony']
 ];
-export const scenes=['towel','drink','phone','music','pad','read','sleep','desk','cook','breakfast','noodles','fruit','eat','vacuum','wipe','tidy','laundry','takein','bed','brush','stretch','baduanjin','taichi','yoga','fridge'];
+export const scenes=['towel','drink','phone','music','pad','read','sleep','desk','cook','breakfast','noodles','fruit','eat','vacuum','wipe','tidy','laundry','takein','bed','brush','facewash','stretch','baduanjin','taichi','yoga','fridge'];
 // Each pattern is the bare command; polite and filler words around it are taken off by variants().
 // ─── New words go here (PLAY, HOUSE): [kind,'label',/^(?:…)$/] rows, tried after the ones below.
 // An activity of his own (no dog can be asked to do it) also lists its kind in OWN_MORE.
@@ -56,6 +56,7 @@ const actions=[
   ['noodles','主人吃麵',/^(?:主人)?(?:去)?吃(?:一?碗)?(?:陽春)?麵(?:條)?$/],
   ['fruit','主人吃水果',/^(?:主人)?(?:去)?吃(?:點|一?盤)?水果$/],
   ['eat','主人吃飯',/^(?:主人(?:去)?(?:吃飯|吃晚餐|吃晚飯|吃午餐|用餐)|(?:去)?(?:吃飯飯?|吃晚餐|吃晚飯|吃午餐|用餐)|have dinner)$/],
+  ['facewash','洗臉',/^(?:主人)?(?:去)?洗(?:個|一下|一洗)?臉$/],
   ['brush','刷牙',/^(?:主人)?(?:去)?(?:刷(?:個|刷)?牙|brush (?:your |his )?teeth)$/],
   ['baduanjin','八段錦',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)八段錦$/],
   ['taichi','太極',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)太極(?:拳)?$/],
@@ -199,7 +200,7 @@ export const finished=text=>WATER_DONE.test(text)||!/^(?:把|幫|請|快|去)/.t
   /(?:[曬晾掃拖洗煮做泡澆吸收摺折鋪理拾備餵遛]|衣服)(?:好|完|乾淨)了[啦喔啊]?$|[掃拖曬晾煮洗澆餵遛](?:過(?:地|衣服|碗)?|(?:地|衣服|碗)?過)了[啦喔啊]?$|^(?:衣服|地板?|碗)(?:[曬晾掃拖洗])了[啦喔啊]?$|^我(?:起床|掃地|拖地|打掃|曬衣服|煮麵)了|(?:尿尿|大便|便便|上廁所)過?了[啦喔啊]?$/.test(text.replace(/[\s。.!！~～]+$/,''));
 // No such thing to do here: say so, with the nearest things he can say. Nothing runs.
 const NOT_YET=[
-  ['洗+(?:臉|手)','洗臉洗手還不會',['刷牙','洗碗']],
+  ['洗+手','洗手還不會',['刷牙','洗碗']],
   ['倒垃圾|(?:把)?垃圾(?:拿去)?(?:倒|丟)掉?|丟垃圾','倒垃圾還不會',['吸地板','整理客廳','洗碗']],
   ['泡+(?:茶)','泡茶還不會',['喝水','泡咖啡']],
   ['打電動|玩(?:電動|遊戲)','家裡沒有電動',['看 iPad','用電腦','看電視']],

@@ -393,6 +393,7 @@ export function lifeRig(T,root,arms,model){
     if(id==='juice'&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(0,1,0).applyQuaternion(root.quaternion),weight*juiceWork*(.23*pulse(t,19,32,2)+.23*pulse(t,38,48,1.5)+.23*pulse(t,49.9,52.8,1))));
     const low0=id==='serve'?serveLow({...pose,fromKitchen:true}):0;
     if(low0&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-.95*low0*weight));
+    if(id==='facewash'&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),-.35*weight*pulse(t,1,14,1.4)));
     if(id==='feed'&&spine)arms.turn(spine,lean.setFromAxisAngle(target.set(1,0,0).applyQuaternion(root.quaternion),.12*weight*smooth(t-1.3)));
     // Meet the rising cup halfway, before solving the rim from the lip.
     if(counter&&spine&&ELBOW.coffeeR){
