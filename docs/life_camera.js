@@ -47,7 +47,7 @@ export function counterShot(pose,cx=0,cy=0){
   if(pose.id==='facewash'){
     const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
     const at=(r,f,y)=>({x:pose.end.x+r*c+f*s-cx,y,z:pose.end.y+r*s-f*c-cy});
-    return {eye:at(-100,45,157),aim:at(0,24,124)};
+    return {eye:at(-100,45,157),aim:at(0,24,124),urgent:true};
   }
   if(pose.id==='wipe'){
     const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw),o=pose.stops[0].end;

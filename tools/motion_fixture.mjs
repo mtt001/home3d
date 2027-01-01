@@ -28,6 +28,8 @@ export async function load() {
   };
   const THREE = await import('three');
   const { createAvatar } = await import('../docs/avatar_rig.js');
+  const { prepareTyping } = await import('../docs/owner_life_pose.js');
+  await prepareTyping();
   const scene = new THREE.Scene();
   const avatar = createAvatar({
     THREE,

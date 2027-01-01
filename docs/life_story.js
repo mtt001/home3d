@@ -1,5 +1,4 @@
 // Optional extended Taipei schedule. Keep the original public day API available.
-import { facewashTargets } from './life_facewash.js';
 import { coffeeTargets } from './kitchen_coffee.js';
 export const extendedLife = new URLSearchParams(globalThis.location?.search).get('life') !== 'classic';
 export const additions = [
@@ -7,6 +6,7 @@ export const additions = [
   // low, `alone` leaves the dogs where they are, `from` starts the 06:00 greeting already sitting up.
   [5.5, 'wake', '起床 Up quietly', {alone: true, dawn: true}],
   [5 + 32 / 60, 'brush', '晨間盥洗 Wash up', {dawn: true}],
+  [5 + 36 / 60, 'facewash', '洗臉 Washing face', {dawn: true}],
   [5 + 40 / 60, 'coffee', '喝咖啡 Coffee time', {dawn: true}],
   [5 + 50 / 60, 'desk', '晨間閱讀 Morning reading', {dawn: true}],
   [6, 'wake', '早安 Wake up together', {from: 5}],
@@ -14,6 +14,7 @@ export const additions = [
   [6.25, 'brew', '手沖咖啡 Pour-over'],
   [6.5, 'coffee', '喝咖啡 Coffee time'],
   [21.75, 'brush', '睡前刷牙 Brush teeth'],
+  [21 + 50 / 60, 'facewash', '洗臉 Washing face'],
   [7, 'fridge', '拿鮮奶 Milk from the fridge'],
   [10, 'laundry', '晾衣服 Hanging the wash'],
   [12, 'feed', '準備狗狗午餐 Fill the bowls'],
@@ -80,7 +81,6 @@ export function targets(id, time) {
   const { t, door, bottle, side, pour, drawer } = action(id, time);
   const wave = Math.sin(time * 3);
   const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
-  if (id === 'facewash') return facewashTargets(time);
   if (id === 'brush') {
     const scrub = pulse(t, 0.25, 13.75, 1.8);
     return [

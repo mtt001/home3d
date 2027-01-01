@@ -1,7 +1,7 @@
 // 「可以這樣說」: eight things worth saying right now (the room, the hour, the dogs asleep or not,
 // out on a walk). One tap says it. Shown by nl_command.js in the voice box and the command panel.
 
-const ROOM={'廚房':['煮飯','泡咖啡'],'客廳':['看電視','丟球'],'後陽台':['澆花'],'陽台':['澆花'],'浴廁':['刷牙'],
+const ROOM={'廚房':['煮飯','泡咖啡'],'客廳':['看電視','丟球'],'後陽台':['澆花'],'陽台':['澆花'],'浴廁':['刷牙','洗臉'],
   '和室':['打太極','拉上窗簾'],'臥室':['睡覺','關燈'],'餐廳':['主人吃飯','洗碗']};
 // Whole sentences that run as they stand; one of each hour shows that several go in one breath.
 const HOURS=[
@@ -9,10 +9,10 @@ const HOURS=[
   [11,['煮飯然後吃飯','餵飯','洗碗','喝水休息一下','瑪吉過來坐下','聽音樂','拉上窗簾','看全家']],
   [14,['澆花然後喝水','帶狗狗去散步','丟球','看 iPad','做伸展','泡咖啡','瑪吉過來坐下','看全家']],
   [18,['吃飯然後洗碗','帶狗狗去散步','瑪吉梳毛','看電視','做瑜伽','拉上窗簾','煮飯','開燈']],
-  [21,['刷牙然後睡覺','喝水','看書','聽音樂','看電視','燈調暗','拉上窗簾','關燈']]
+  [21,['刷牙然後洗臉','喝水','看書','聽音樂','看電視','燈調暗','拉上窗簾','關燈']]
 ];
 // Out walking nothing indoors can start: these wait until he is home.
-const WALKING=['先喝水再看電視','回家後先喝水再打太極','洗碗然後澆花','泡咖啡然後看書','喝水休息一下','刷牙然後睡覺','做伸展然後喝水','看書然後聽音樂'];
+const WALKING=['先喝水再看電視','回家後先喝水再打太極','洗碗然後澆花','泡咖啡然後看書','喝水休息一下','刷牙然後洗臉','做伸展然後喝水','看書然後聽音樂'];
 
 export function examples({now=Date.now(),room='',walking=false}={}){
   if(walking)return WALKING.slice();

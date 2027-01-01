@@ -1,0 +1,322 @@
+// The live 60 Hz avatar, including the fitted hand mesh. No remote assets.
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
+import {load} from './motion_fixture.mjs';
+import {station} from '../docs/owner_life.js';
+import {createNav} from '../docs/fpv_nav.js';
+import {facewashBeat} from '../docs/life_facewash.js';
+
+export async function probe({quick=false}={}){
+const model=JSON.parse(readFileSync(new URL('../docs/model.json',import.meta.url)));
+const nav=createNav(model,()=>model.furniture);
+const routes=['tv','desk','sleep','cook'].map(id=>{
+  const from=station(id,model.furniture,nav,nav.spawn());
+  if(!from)throw Error('No start station '+id);
+  const pose=station('facewash',model.furniture,nav,from.end);
+  if(!pose)throw Error('No basin route from '+id+' '+JSON.stringify(from.end));
+  return {start:id,from:from.end,waypoints:pose.path.length,endpoint:pose.end};
+});
+const place=station('facewash',model.furniture,nav,nav.spawn());
+if(!place)throw Error('No basin station');
+const {THREE:T,avatar,bone}=await load();
+const nativeFetch=globalThis.fetch;
+globalThis.fetch=async request=>{
+  const url=typeof request==='string'?request:request.url;
+  if(!url.startsWith('file:'))throw Error('Network disabled');
+  return new Response(readFileSync(fileURLToPath(url)));
+};
+try{
+  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+  const {mountHands}=await import('../docs/owner_hands.js');
+  const loader=new GLTFLoader().register(()=>({name:'no-textures',loadTexture:()=>Promise.resolve(new T.Texture())}));
+  const bytes=readFileSync(new URL('../docs/assets/owner-hand.glb',import.meta.url));
+  if(!mountHands(T,avatar.root,await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'')))
+    throw Error('Sculpted hands unavailable');
+}finally{globalThis.fetch=nativeFetch;}
+const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), Q=()=>new T.Quaternion();
+const head=bone('head'), hand=avatar.root.getObjectByName('owner-hands');
+const body=avatar.root.getObjectByName('outfit-baked');
+const pose={...place,id:'facewash',choreography:true,weight:1,t:0};
+function update(t,weight=1,stow=null){
+  avatar.update({visible:true,dt:1/60,x:place.end.x,z:place.end.y,yaw:place.yaw,
+    automatic:true,life:{...pose,t,weight,...(stow==null?{}:{stow})}});
+  avatar.root.parent.updateMatrixWorld(true);
+}
+for(let i=0;i<60;i++)update(0,0);
+update(0,0);
+await import('../docs/life_facewash.js');
+await new Promise(r=>setImmediate(r));
+// The fixture's fitted face triangles are stored in head space. Use centimetres
+// for distance queries, independent of the avatar's bone scale.
+const scale=head.getWorldScale(V()).x;
+const inv=head.matrixWorld.clone().invert();
+const toHead=p=>p.applyMatrix4(inv).multiplyScalar(scale);
+const index=body.geometry.index;
+const surfaces={};
+for(const [name,pattern] of Object.entries({face:/^outfit-oval-face$/,nose:/^outfit-nose$/,eye:/^outfit-eye-white$/})){
+  const triangles=[];
+  for(const part of body.userData.parts.filter(p=>pattern.test(p.name))){
+    for(let j=part.indexStart;j<part.indexStart+part.indexCount;j+=3){
+      const points=[0,1,2].map(k=>toHead(body.getVertexPosition(index.getX(j+k),V()).applyMatrix4(body.matrixWorld)));
+      const tri=new T.Triangle(...points), normal=tri.getNormal(V());
+      if(normal.z<0)normal.negate();
+      if(normal.lengthSq()>.5)triangles.push({tri,normal});
+    }
+  }
+  surfaces[name]=triangles;
+}
+if(!surfaces.face.length)throw Error('No face triangles');
+const grid={};
+const cell=2;
+for(const [name,triangles] of Object.entries(surfaces)){
+  const map=new Map();grid[name]=map;
+  for(const entry of triangles){
+    const {a,b,c}=entry.tri;
+    const x0=Math.floor(Math.min(a.x,b.x,c.x)/cell),x1=Math.floor(Math.max(a.x,b.x,c.x)/cell);
+    const y0=Math.floor(Math.min(a.y,b.y,c.y)/cell),y1=Math.floor(Math.max(a.y,b.y,c.y)/cell);
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){
+      const key=x+','+y;
+      if(!map.has(key))map.set(key,[]);
+      map.get(key).push(entry);
+    }
+  }
+}
+const closest=V(), delta=V();
+function distance(p,name){
+  const map=grid[name],x=Math.floor(p.x/cell),y=Math.floor(p.y/cell);
+  let best=Infinity,sign=1;
+  for(let i=x-2;i<=x+2;i++)for(let j=y-2;j<=y+2;j++)
+    for(const {tri,normal} of map.get(i+','+j)||[]){
+      tri.closestPointToPoint(p,closest);
+      const d=delta.copy(p).sub(closest),len=d.lengthSq();
+      if(len<best){best=len;sign=d.dot(normal)<0?-1:1;}
+    }
+  return Math.sqrt(best)*sign;
+}
+const attrs=hand.geometry.attributes,sk=hand.skeleton;
+const vertices=[[],[]];
+for(let i=0;i<attrs.position.count;i++){
+  let k=0;for(let n=1;n<4;n++)if(attrs.skinWeight.getComponent(i,n)>attrs.skinWeight.getComponent(i,k))k=n;
+  const name=sk.bones[attrs.skinIndex.getComponent(i,k)].name.toLowerCase();
+  const side=/(?:-l-|palml|middlehandl|thumb-l-)/.test(name)?0:1;
+  const palm=/^(palm|middlehand)/.test(name);
+  if(i%4===0)vertices[side].push({i,palm,name});
+}
+const ranges={},counts={},maxima={};
+function range(k,n){if(!Number.isFinite(n))return;const a=ranges[k]??=[Infinity,-Infinity];a[0]=Math.min(a[0],n);a[1]=Math.max(a[1],n);}
+const worst={},jumps=[],hits=[],clearanceAt={};let faceWorst=null;let now=0,prevBone=null;
+function max(k,n){if(Number.isFinite(n)&&n>(maxima[k]??0)){maxima[k]=n;worst[k]=+now.toFixed(3);}}
+function count(k){counts[k]=(counts[k]??0)+1;}
+const palmPoint=(side)=>bone('palm'+side).getWorldPosition(V())
+  .add(V(0,5,-2.2).applyQuaternion(bone('palm'+side).getWorldQuaternion(Q())));
+const wrist=(side)=>{
+  const d=bone('palm'+side).getWorldPosition(V()).sub(bone('lowerarm'+side).getWorldPosition(V()))
+    .normalize().applyQuaternion(bone('palm'+side).getWorldQuaternion(Q()).invert());
+  return [Math.atan2(d.z,d.y)*180/Math.PI,Math.atan2(d.x,d.y)*180/Math.PI];
+};
+let prev=null,feet=null;
+const localBasin=p=>{
+  const a=place.anchor.angle||0,x=p.x-place.anchor.x,z=p.z-place.anchor.y;
+  return V(x*Math.cos(a)+z*Math.sin(a),p.y,-x*Math.sin(a)+z*Math.cos(a));
+};
+function solid(p){
+  const {x,y,z}=localBasin(p);
+  // The same slab, stem, spout and mirror dimensions as the drawn basin.
+  if(Math.abs(x)<52*.33&&Math.abs(z)<42*.29&&y>83&&y<85)return 'slab';
+  if(Math.abs(x)<1.4&&Math.abs(z-42*.32)<1.4&&y>84&&y<98)return 'tap';
+  if(Math.abs(x)<1.1&&Math.abs(z-42*.22)<6&&y>96&&y<98)return 'tap';
+  if(Math.abs(x)<1.3&&Math.abs(z-42*.08)<4&&y>94.7&&y<97.3)return 'tap';
+  if(Math.abs(x)<31&&Math.abs(z-20)<1.1&&y>100&&y<163)return 'mirror';
+  const radius=Math.hypot(x/1,(z)*52/42);
+  const shell= y>=66&&y<=85 ? (y<67?2:y<73?10.4+(y-67)*.95:y<82?17.6+(y-73)*.52:22.36+(y-82)*.34): -1;
+  if(shell>0&&Math.abs(radius-shell)<.6)return 'bowl';
+  return null;
+}
+// Intersect a ray with the actual skinned shirt triangles. The projection is
+// in the basin frame, so front/back crossings remain comparable in centimetres.
+const shirt=body.userData.parts.find(p=>p.name==='outfit-smooth-shirt-torso');
+const sleeves=body.userData.parts.filter(p=>p.name.startsWith('outfit-continuous-sleeve-'));
+function shirtGrid(){
+  if(!shirt)throw Error('No shirt surface');
+  const map=new Map(),cache=new Map(),cell=4;
+  const point=i=>{
+    if(!cache.has(i))cache.set(i,localBasin(body.getVertexPosition(i,V()).applyMatrix4(body.matrixWorld)));
+    return cache.get(i);
+  };
+  for(let j=shirt.indexStart;j<shirt.indexStart+shirt.indexCount;j+=3){
+    const a=point(index.getX(j)),b=point(index.getX(j+1)),c=point(index.getX(j+2));
+    const det=(b.y-c.y)*(a.x-c.x)+(c.x-b.x)*(a.y-c.y);
+    if(Math.abs(det)<1e-8)continue;
+    const tri={a,b,c,det};
+    for(let x=Math.floor(Math.min(a.x,b.x,c.x)/cell);x<=Math.floor(Math.max(a.x,b.x,c.x)/cell);x++)
+      for(let y=Math.floor(Math.min(a.y,b.y,c.y)/cell);y<=Math.floor(Math.max(a.y,b.y,c.y)/cell);y++){
+        const k=x+','+y;if(!map.has(k))map.set(k,[]);map.get(k).push(tri);
+      }
+  }
+  return p=>{
+    const zs=[];
+    for(const {a,b,c,det} of map.get(Math.floor(p.x/cell)+','+Math.floor(p.y/cell))||[]){
+      const u=((b.y-c.y)*(p.x-c.x)+(c.x-b.x)*(p.y-c.y))/det;
+      const v=((c.y-a.y)*(p.x-c.x)+(a.x-c.x)*(p.y-c.y))/det;
+      if(u>=0&&v>=0&&u+v<=1)zs.push(u*a.z+v*b.z+(1-u-v)*c.z);
+    }
+    zs.sort((a,b)=>a-b);
+    const unique=zs.filter((z,i)=>!i||z-zs[i-1]>1e-4);
+    let depth=0;
+    for(let i=0;i+1<unique.length;i+=2)
+      if(p.z>unique[i]&&p.z<unique[i+1])depth=Math.max(depth,Math.min(p.z-unique[i],unique[i+1]-p.z));
+    return depth;
+  };
+}
+function armClearance(){
+  const depth=shirtGrid(),ih=head.matrixWorld.clone().invert();
+  const shoulders=['upperarml','upperarmr'].map(s=>bone(s).getWorldPosition(V()));
+  const check=(p,kind)=>{
+    const d=depth(localBasin(p));
+    if(d>.5){count(kind+'ShirtHits');if(d>(maxima[kind+'ShirtDepthCm']??0))clearanceAt[kind+'Shirt']={t:now,p:localBasin(p).toArray().map(n=>+n.toFixed(1)),d:+d.toFixed(2)};max(kind+'ShirtDepthCm',d);}
+    if(d>.5)count(kind+'Shirt_s'+Math.floor(now));
+    const h=p.clone().applyMatrix4(ih).multiplyScalar(scale),hd=distance(h,'face');
+    if(h.z>3&&hd<-.5&&Number.isFinite(hd)){count(kind+'HeadHits');if(-hd>(maxima[kind+'HeadDepthCm']??0))clearanceAt[kind+'Head']={t:now,h:h.toArray().map(n=>+n.toFixed(1)),d:+(-hd).toFixed(2)};max(kind+'HeadDepthCm',-hd);count(kind+'Head_s'+Math.floor(now));}
+  };
+  for(const side of vertices)for(const {i} of side)check(hand.getVertexPosition(i,V()).applyMatrix4(hand.matrixWorld),'hand');
+  for(const part of sleeves)for(let i=part.vertexStart;i<part.vertexStart+part.vertexCount;i+=12){
+    const p=body.getVertexPosition(i,V()).applyMatrix4(body.matrixWorld);
+    // The sleeve seam deliberately joins the shirt at the shoulder.
+    if(Math.min(...shoulders.map(s=>s.distanceTo(p)))>18)check(p,'sleeve');
+  }
+}
+function sample(t,mode='main',stow=null){
+  now=t+(stow??0);
+  const beat=facewashBeat(t,stow);
+  const palms=['l','r'].map(palmPoint);
+  const bs=['l','r'].map(s=>({p:bone('palm'+s).getWorldPosition(V()),q:bone('palm'+s).getWorldQuaternion(Q())}));
+  if(prev)for(let i=0;i<2;i++){const d=palms[i].distanceTo(prev[i]);max(mode+'HandStepCm',d);if(d>8&&jumps.length<35)jumps.push({mode,t,stow,i,d:+d.toFixed(2),from:prev[i].toArray().map(Math.round),to:palms[i].toArray().map(Math.round),wrist:bs[i].p.distanceTo(prevBone[i].p),turn:bs[i].q.angleTo(prevBone[i].q)*180/Math.PI});}
+  prev=palms.map(p=>p.clone());prevBone=bs;
+  for(const side of ['l','r']){
+    const w=wrist(side);max(mode+'FlexAbsDeg',Math.abs(w[0]));max(mode+'SideAbsDeg',Math.abs(w[1]));
+  }
+  if(mode!=='main')return;
+  count('frames');
+  const active=beat.lift>.98, dry=beat.towel>.98&&beat.pat>.98;
+  if(active||dry){
+    const ih=head.matrixWorld.clone().invert();
+    for(let s=0;s<2;s++){
+      let palmGap=Infinity,inside=0,nose=Infinity,eye=Infinity,noseInside=0,eyeInside=0;
+      for(const {i,palm} of vertices[s]){
+        const p=hand.getVertexPosition(i,V()).applyMatrix4(hand.matrixWorld);
+        const h=p.clone().applyMatrix4(ih).multiplyScalar(scale);
+        const d=distance(h,'face');
+        if(palm&&d>=-.5)palmGap=Math.min(palmGap,d);
+        if(d<0&&Number.isFinite(d)){inside=Math.max(inside,-d);if(!faceWorst||-d>faceWorst.depth)faceWorst={t,side:s,vertex:i,palm,name:sk.bones[attrs.skinIndex.getComponent(i,0)].name,point:h.toArray(),depth:-d};}
+        const n=distance(h,'nose'),e=distance(h,'eye');
+        nose=Math.min(nose,Math.abs(n));eye=Math.min(eye,Math.abs(e));
+        if(n<0&&n> -3)noseInside=Math.max(noseInside,-n);
+        if(e<0&&e> -3)eyeInside=Math.max(eyeInside,-e);
+      }
+      const label=active?'wash':'dry';
+      if(Number.isFinite(palmGap)){range(label+'PalmGapCm',palmGap);count(label+'PalmContactFrames');}
+      else count(label+'MissingPalmFrames');
+      max(label+'FaceInsideCm',inside);max(label+'NoseInsideCm',noseInside);max(label+'EyeInsideCm',eyeInside);
+      range(label+'NoseNearestCm',nose);range(label+'EyeNearestCm',eye);
+    }
+  }
+  if(beat.cup>.98&&beat.lift<.02){
+    for(let side=0;side<2;side++){
+      const p=palms[side];let stream=Infinity;
+      for(const {i} of vertices[side]){const v=localBasin(hand.getVertexPosition(i,V()).applyMatrix4(hand.matrixWorld));if(v.y>=85.3&&v.y<=95.3)stream=Math.min(stream,Math.hypot(v.x,v.z+1.3));}
+      range('cupHandStreamNearestCm',stream);
+      const b=localBasin(p);
+      range('cupStreamHorizontalCm',Math.hypot(b.x,b.z+1.3));
+      range('cupHeightCm',b.y);
+    }
+  }
+  if(beat.towel>.98){
+    const cloth=avatar.root.parent.getObjectByName('facewash-fabric');
+    if(!cloth?.parent.visible)count('missingTowelFrames');
+    else if(dry){
+      // Actual cloth vertices against the head surface.
+      const attr=cloth.geometry.attributes.position;
+      let gap=Infinity,inside=0;
+      for(let i=0;i<attr.count;i++){
+        const p=V().fromBufferAttribute(attr,i).applyMatrix4(cloth.matrixWorld);
+        p.applyMatrix4(head.matrixWorld.clone().invert()).multiplyScalar(scale);
+        const d=distance(p,'face');
+        if(d>=-.5)gap=Math.min(gap,d);
+        if(d<0&&Number.isFinite(d))inside=Math.max(inside,-d);
+      }
+      range('towelGapCm',gap);max('towelInsideCm',inside);
+    }
+  }
+  if(!feet)feet=['footl','footr'].map(n=>bone(n).getWorldPosition(V()));
+  if(beat.bend>.98)for(let i=0;i<2;i++)
+    max('plantedAnkleDriftCm',bone(i?'footr':'footl').getWorldPosition(V()).distanceTo(feet[i]));
+  // Check actual hand and clothing vertices against fixture solids at 10 Hz.
+  if(Math.round(t*60)%6===0){
+    armClearance();
+    for(const side of vertices)for(const {i} of side){
+      const p=hand.getVertexPosition(i,V()).applyMatrix4(hand.matrixWorld);
+      const hit=solid(p);if(hit){count('handSolid_'+hit);count('handSolid_'+hit+'_s'+Math.floor(t));if(hits.length<25)hits.push({hit,t,p:localBasin(p).toArray().map(n=>+n.toFixed(1))});}
+    }
+    const drawn=new Set(body.geometry.index.array);
+    let n=0;
+    for(const i of drawn){
+      if(n++%40)continue;
+      const p=body.getVertexPosition(i,V()).applyMatrix4(body.matrixWorld),hit=solid(p);
+      if(hit){count('bodySolid_'+hit);count('bodySolid_'+hit+'_s'+Math.floor(t));}
+    }
+  }
+}
+prev=null;
+for(let f=0;f<=24*60;f++){
+  const t=f/60;
+  update(t);
+  if(!quick||[330,630,1050].some(at=>Math.abs(f-at)<=2))sample(t);
+  else {prev=null;prevBone=null;}
+}
+for(let k=0;k<(quick?0:12);k++){
+  const stop=.35+k*2.08;
+  prev=null;
+  // Warm the final approach to the interrupted pose at the same frame rate.
+  for(let f=0;f<=90;f++){
+    const t=Math.max(0,stop-1.5)+f/90*Math.min(1.5,stop);
+    update(t);sample(t,'stop');
+  }
+  for(let f=1;f<=300;f++){
+    const out=f/60,weight=out<3.4?1:Math.max(0,1-(out-3.4)/1.6);
+    update(stop,weight,out);sample(stop,'stop',out);
+  }
+  count('stopCases');
+}
+for(const r of Object.values(ranges))for(let i=0;i<2;i++)r[i]=+r[i].toFixed(3);
+for(const k of Object.keys(maxima))maxima[k]=+maxima[k].toFixed(3);
+return {routes,scale,ranges,maxima,worst,counts,jumps,hits,faceWorst,clearanceAt};
+}
+
+export function verifyFacewash(r,{quick=false}={}){
+  const {ranges:g,maxima:m,counts:c}=r;
+  assert.equal(r.routes.length,4);
+  assert.ok(c.washPalmContactFrames>0);
+  assert.ok(g.washPalmGapCm[0]>=-.5&&g.washPalmGapCm[1]<=1.5,JSON.stringify(g.washPalmGapCm));
+  assert.ok((m.washFaceInsideCm??0)<=.5,JSON.stringify(m));
+  assert.equal(m.washNoseInsideCm??0,0);
+  assert.equal(m.washEyeInsideCm??0,0);
+  assert.ok(g.towelGapCm[0]>=-.5&&g.towelGapCm[1]<=1.5,JSON.stringify(g.towelGapCm));
+  assert.ok((m.towelInsideCm??0)<=.5);
+  if(!quick){
+    assert.equal(c.stopCases,12);
+    for(const mode of ['main','stop']){
+      assert.ok(m[mode+'HandStepCm']<=8,mode+' hand step');
+      assert.ok(m[mode+'FlexAbsDeg']<=75,mode+' wrist flexion');
+      assert.ok(m[mode+'SideAbsDeg']<=30,mode+' wrist side');
+    }
+    assert.ok(m.plantedAnkleDriftCm<.5);
+    assert.ok(g.cupHandStreamNearestCm[1]<=.85,JSON.stringify(g.cupHandStreamNearestCm));
+    for(const k of Object.keys(c).filter(k=>/^(handSolid|bodySolid|missingTowel|handShirtHits|sleeveShirtHits|handHeadHits|sleeveHeadHits)/.test(k)))assert.equal(c[k],0,k);
+  }
+}
+if(process.argv[1]?.endsWith('/life_facewash_probe.mjs')){
+  const result=await probe();
+  console.log(JSON.stringify(result,null,2));
+  verifyFacewash(result);
+}
