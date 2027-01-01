@@ -148,85 +148,84 @@ export function makeDogBrain(model, items, options={}) {
         abs(y-threshold.y0)<=(threshold.t||15)/2+1);
     const roomClear = (x, y) => inRoom(x, y) && Array.from({ length: 8 }, (_, i) => i * PI / 4)
       .every(a => inRoom(x + cos(a) * DOG_RADIUS, y + sin(a) * DOG_RADIUS));
-    const cells = new Set();
-    const isOpenAperture = (x, y, wall) => openDoors.some(o => {
-      const dx = wall.x1 - wall.x0, dy = wall.y1 - wall.y0, len = hypot(dx, dy);
-      if (len < 1 || hypot(o.x1 - o.x0, o.y1 - o.y0) < 1) return false;
+    const cells=new Set();
+    const isOpenAperture=(x,y,wall)=>openDoors.some(o=>{
+      const dx=wall.x1-wall.x0,dy=wall.y1-wall.y0,len=hypot(dx,dy);
+      if (len < 1||hypot(o.x1-o.x0,o.y1-o.y0) < 1) return false;
       const lineDistance = (px, py) => abs((px - wall.x0) * dy - (py - wall.y0) * dx) / len;
       const wallHalf = (wall.t || 15) / 2, openingHalf = (o.t || 15) / 2;
-      if (lineDistance(o.x0, o.y0) > wallHalf + openingHalf + 2 || lineDistance(o.x1, o.y1) > wallHalf + openingHalf + 2) return false;
+      if (lineDistance(o.x0,o.y0) > wallHalf+openingHalf+2||lineDistance(o.x1,o.y1) > wallHalf+openingHalf+2) return false;
       const project = (px, py) => ((px - wall.x0) * dx + (py - wall.y0) * dy) / len;
-      const a = project(o.x0, o.y0), b = project(o.x1, o.y1), p = project(x, y);
-      return p >= min(a, b) - DOG_RADIUS - wallHalf && p <= max(a, b) + DOG_RADIUS + wallHalf;
+      const a=project(o.x0,o.y0),b=project(o.x1,o.y1),p=project(x,y);
+      return p >= min(a,b)-DOG_RADIUS-wallHalf&&p <= max(a,b)+DOG_RADIUS+wallHalf;
     });
-    for (let gy = 0; gy < rows; gy++) for (let gx = 0; gx < cols; gx++) {
-      const x = minX + gx * CELL, y = minY + gy * CELL;
-      if (!roomClear(x, y)) continue;
-      let blocked = active.some(f => hits(x, y, f));
+    for (let gy=0; gy < rows; gy++) for (let gx=0; gx < cols; gx++) {
+      const x=minX+gx*CELL,y=minY+gy*CELL;
+      if (!roomClear(x,y)) continue;
+      let blocked=active.some(f=>hits(x,y,f));
       if (!blocked) blocked = closedDoors.some(o => segD(x, y, o.x0, o.y0, o.x1, o.y1) < (o.t || 15) / 2 + DOG_RADIUS);
       if (!blocked) blocked = walls.some(w => segD(x, y, w.x0, w.y0, w.x1, w.y1) < (w.t || 15) / 2 + DOG_RADIUS && !isOpenAperture(x, y, w));
-      if (!blocked) cells.add(gy * cols + gx);
+      if (!blocked) cells.add(gy*cols+gx);
     }
-    nav = { cells, minX, minY, cols, rows, active, rooms, walls, openings, components: [] };
-    const unseen = new Set(cells);
+    nav={ cells,minX,minY,cols,rows,active,rooms,walls,openings,components: [] };
+    const unseen=new Set(cells);
     while (unseen.size) {
-      const seed = unseen.values().next().value, component = [], queue = [seed]; unseen.delete(seed);
-      for (let q = 0; q < queue.length; q++) {
+      const seed=unseen.values().next().value,component=[],queue=[seed]; unseen.delete(seed);
+      for (let q=0; q < queue.length; q++) {
         const id = queue[q], gx = id % cols, gy = floor(id / cols); component.push(id);
-        for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
-          const nx = gx + dx, ny = gy + dy, next = ny * cols + nx;
-          if (nx < 0 || ny < 0 || nx >= cols || ny >= rows || !unseen.has(next)) continue;
-          if (dx && dy && (!cells.has(gy * cols + nx) || !cells.has(ny * cols + gx))) continue;
+        for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
+          const nx=gx+dx,ny=gy+dy,next=ny*cols+nx;
+          if (nx < 0||ny < 0||nx >= cols||ny >= rows||!unseen.has(next)) continue;
+          if (dx&&dy&&(!cells.has(gy*cols+nx)||!cells.has(ny*cols+gx))) continue;
           unseen.delete(next); queue.push(next);
         }
       }
       nav.components.push(component);
     }
-    nav.components.sort((a, b) => b.length - a.length);
-    nav.componentOf = new Map();
-    nav.components.forEach((component, index) => component.forEach(id => nav.componentOf.set(id, index)));
+    nav.components.sort((a,b)=>b.length-a.length);
+    nav.componentOf=new Map();
+    nav.components.forEach((component,index)=>component.forEach(id=>nav.componentOf.set(id,index)));
   }
 
   function cellOf(p) {
     if (!nav) return null;
     const gx = round((p.x - nav.minX) / CELL), gy = round((p.y - nav.minY) / CELL);
-    if (gx < 0 || gy < 0 || gx >= nav.cols || gy >= nav.rows) return null;
-    return { gx, gy, id: gy * nav.cols + gx, x: nav.minX + gx * CELL, y: nav.minY + gy * CELL };
+    if (gx < 0||gy < 0||gx >= nav.cols||gy >= nav.rows) return null;
+    return { gx,gy,id: gy*nav.cols+gx,x: nav.minX+gx*CELL,y: nav.minY+gy*CELL };
   }
-  const free = c => !!c && nav.cells.has(c.id);
-  function nearestFree(p) {
-    const c = cellOf(p);
-    if (!c) return nearestNavigable(p);
-    if (free(c)) return c;
-    for (let r = 1; r < max(nav.cols, nav.rows); r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-      if (max(abs(dx), abs(dy)) !== r) continue;
-      const gx = c.gx + dx, gy = c.gy + dy;
-      if (gx < 0 || gy < 0 || gx >= nav.cols || gy >= nav.rows) continue;
-      const n = { gx, gy, id: gy * nav.cols + gx, x: nav.minX + gx * CELL, y: nav.minY + gy * CELL };
-      if (free(n)) return n;
+  const free=c=>!!c&&nav.cells.has(c.id);
+  const connected=c=>nav.componentOf.get(c?.id)===0;
+  function nearestFree(p){
+    const c=cellOf(p);
+    if(connected(c))return c;
+    if(!c)return nearestNavigable(p);
+    for(let r=1;r<max(nav.cols,nav.rows);r++)for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++){
+      if(max(abs(x),abs(y))!==r)continue;
+      const n=cellOf({x:c.x+x*CELL,y:c.y+y*CELL});
+      if(connected(n))return n;
     }
     return null;
   }
   function nearestNavigable(p) {
     if (!nav?.cells.size) return null;
-    let best = null, bestD = Infinity;
-    for (const id of (nav.components[0] || [])) {
+    let best=null,bestD=Infinity;
+    for (const id of (nav.components[0]||[])) {
       const gx = id % nav.cols, gy = floor(id / nav.cols);
-      const x = nav.minX + gx * CELL, y = nav.minY + gy * CELL;
-      const d = (x - p.x) ** 2 + (y - p.y) ** 2;
-      if (d < bestD) { bestD = d; best = { gx, gy, id, x, y }; }
+      const x=nav.minX+gx*CELL,y=nav.minY+gy*CELL;
+      const d=(x-p.x) ** 2+(y-p.y) ** 2;
+      if (d < bestD) { bestD=d; best={ gx,gy,id,x,y }; }
     }
     return best;
   }
   function recoverInvalidAgents(supported=new Set()) {
     for (const a of ds) {
       if(supported.has(a)||a.item.visible===false)continue;
-      const cell = cellOf(a.item);
-      if (free(cell) && nav.componentOf.get(cell.id) === 0) continue;
-      const safe = nearestNavigable(a.item);
+      const cell=cellOf(a.item);
+      if (free(cell)&&nav.componentOf.get(cell.id)===0) continue;
+      const safe=nearestNavigable(a.item);
       if (!safe) continue;
-      a.item.x = safe.x; a.item.y = safe.y;
-      a.path = []; a.pathIndex = 0; a.goal = null; a.speed = 0; a.speedTarget = 0;
+      a.item.x=safe.x; a.item.y=safe.y;
+      a.path=[]; a.pathIndex=0; a.goal=null; a.speed=0; a.speedTarget=0;
       a.state = 'idle'; a.until = a.clock;
     }
   }
@@ -237,31 +236,31 @@ export function makeDogBrain(model, items, options={}) {
     const d=dist2(p,standing);
     return d<2500&&!stepOK(q,p)?100:d<1296?16:d<2704?4:0;
   };
-  function findPath(from, to, keepOut, straight=false) {
-    const start = nearestFree(from), goal = nearestFree(to);
-    if (!start || !goal) return [];
+  function findPath(from,to,keepOut,straight=false) {
+    const start=nearestFree(from),goal=nearestFree(to);
+    if (!start||!goal) return [];
     const open=new Map([[start.id,{...start,g:0,f:hypot(goal.gx-start.gx,goal.gy-start.gy)}]]);
     const parent=new Map(),scores=new Map([[start.id,0]]),closed=new Set();
     const moves=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,SQRT2],[1,-1,SQRT2],[-1,1,SQRT2],[-1,-1,SQRT2]];
     while (open.size) {
       let current;
-      for (const n of open.values()) if (!current || n.f < current.f) current = n;
+      for (const n of open.values()) if (!current||n.f < current.f) current=n;
       open.delete(current.id);
       if(current.id===goal.id){
-        const ids = [current.id]; while (parent.has(ids[0])) ids.unshift(parent.get(ids[0]));
+        const ids=[current.id]; while (parent.has(ids[0])) ids.unshift(parent.get(ids[0]));
         return ids.slice(1).map(id => ({ gx: id % nav.cols, gy: floor(id / nav.cols), id, x: nav.minX+id%nav.cols*CELL,y:nav.minY+floor(id/nav.cols)*CELL }));
       }
       closed.add(current.id);
-      for (const [dx, dy, cost] of moves) {
+      for (const [dx,dy,cost] of moves) {
         const gx=current.gx+dx,gy=current.gy+dy,id=gy*nav.cols+gx;
-        if (gx < 0 || gy < 0 || gx >= nav.cols || gy >= nav.rows || closed.has(id)) continue;
+        if (gx < 0||gy < 0||gx >= nav.cols||gy >= nav.rows||closed.has(id)) continue;
         const next={gx,gy,id,x:nav.minX+gx*CELL,y:nav.minY+gy*CELL};
         if (!free(next)||keepOut?.has(id)) continue;
         if(dx&&dy&&(!nav.cells.has(current.id+dx)||!nav.cells.has(current.id+dy*nav.cols)))continue;
         const g=current.g+cost+(straight?0:besideHim(next,current));
         if (g >= (scores.get(id) ?? Infinity)) continue;
-        parent.set(id, current.id); scores.set(id, g);
-        open.set(id, { ...next, g, f: g + hypot(goal.gx - gx, goal.gy - gy) });
+        parent.set(id,current.id); scores.set(id,g);
+        open.set(id,{ ...next,g,f: g+hypot(goal.gx-gx,goal.gy-gy) });
       }
     }
     return [];
@@ -510,7 +509,7 @@ export function makeDogBrain(model, items, options={}) {
           if(a.ownerMealSearchAt> a.clock)continue;
           a.ownerMealSearchAt=a.clock+.5;
           const spot=apart(a,{x:a.item.x,y:a.item.y});
-          if(dist2(spot,standing)>=58**2&&setRoute(a,spot)){
+          if(spot&&dist2(spot,standing)>=58**2&&setRoute(a,spot)){
             a.nextAction='wander';a.lastMeal=null;
           }
           continue;
@@ -521,7 +520,7 @@ export function makeDogBrain(model, items, options={}) {
         if((a.againstHim=(a.againstHim||0)+dt)<1.2)continue;
         a.againstHim=-6;
         const spot=apart(a,{x:a.item.x,y:a.item.y});
-        if(dist2(spot,standing)>dist2(a.item,standing)){a.life=null;setRoute(a,spot,'walk');a.nextAction='wander';}
+        if(spot&&dist2(spot,standing)>dist2(a.item,standing)){a.life=null;setRoute(a,spot,'walk');a.nextAction='wander';}
       }
       return;
     }
@@ -560,7 +559,7 @@ export function makeDogBrain(model, items, options={}) {
   const yields=a=>!a.visit&&!(a.reserved&&a.pathIndex>=a.path.length&&!a.dodge)&&!a.guidePaused&&!a.guideRoute&&!a.guideTarget&&a.item.visible!==false&&
     a.nextAction!=='pair'&&a.state!=='eat'&&!a.lapTarget&&!a.play?.life&&!a.play?.trip&&!a.play?.polite&&!a.play?.come&&!(a.play&&a.pathIndex<a.path.length);
   function freeAt(x,y){
-    return free(cellOf({x,y}))&&!nav.active.some(f=>hits(x,y,f,2));
+    return connected(cellOf({x,y}))&&!nav.active.some(f=>hits(x,y,f,2));
   }
   // How far a dog lying at (x,y,h) is inside his legs and feet as he stands now,
   // facing his first step: 10 cm behind to 16 ahead, 12 wide, against an 11 cm body.
@@ -828,8 +827,8 @@ export function makeDogBrain(model, items, options={}) {
   function chooseWander(agent) {
     const list = [...nav.cells];
     if (!list.length) return null;
-    for (let i = 0; i < 40; i++) {
-      const id = list[floor(agent.random() * list.length)];
+    for (let i=0; i < 40; i++) {
+      const id=list[floor(agent.random()*list.length)];
       const p = { x: nav.minX+id%nav.cols*CELL,y:nav.minY+floor(id/nav.cols)*CELL };
       if (hypot(p.x - agent.item.x, p.y - agent.item.y) > 100) return p;
     }
@@ -901,29 +900,30 @@ export function makeDogBrain(model, items, options={}) {
       const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+floor(id/nav.cols)*CELL},d=hypot(p.x-point.x,p.y-point.y);
       if(d<score&&(his||dist2(p,standing)>=58**2)&&clear(p)&&findPath(agent.item,p).length){best=p;score=d;}
     }
-    return best||point;
+    return best||(taken.some(q=>dist2(point,q)<20**2)?null:point);
   }
   function setRoute(agent, point, state = 'walk', face = null, planned) {
     if (!point) return false;
     agent.mealWaitAt=null;
     agent.ownerSqueezeUntil=null;
     if(state==='walk'&&!planned)point=apart(agent,point);
+    if(!point)return false;
     let path = planned??findPath(agent.item, point, undefined, state==='chase');
-    if (!path.length && hypot(point.x - agent.item.x, point.y - agent.item.y) > CELL) return false;
+    if (!path.length&&hypot(point.x-agent.item.x,point.y-agent.item.y) > CELL) return false;
     // A goal in the same grid cell still needs a one-cell waypoint so its
     // timed rest/eat state can complete instead of leaving a stationary walk.
-    if (!path.length) { const goalCell = nearestFree(point); if (goalCell) path = [goalCell]; }
-    agent.goal = { ...point, face, state };
-    agent.path = path; agent.pathIndex = 0; agent.state = state; agent.routeFailed = false;
+    if (!path.length) { const goalCell=nearestFree(point); if (goalCell) path=[goalCell]; }
+    agent.goal={ ...point,face,state };
+    agent.path=path; agent.pathIndex=0; agent.state=state; agent.routeFailed=false;
     agent.speedTarget = state === 'walk' ? 50 + agent.random() * 14 : state === 'chase' ? (agent.guideTarget ? 170 : 68 + agent.random() * 10) : 0;
     return true;
   }
-  function startCycle(agent, guaranteeWalk = false) {
+  function startCycle(agent,guaranteeWalk=false) {
     if (guaranteeWalk) {
-      const origin = nearestFree(agent.item);
+      const origin=nearestFree(agent.item);
       const destination = [...nav.cells].map(id => ({ x: nav.minX+id%nav.cols*CELL,y:nav.minY+floor(id/nav.cols)*CELL }))
-        .filter(p => hypot(p.x - agent.item.x, p.y - agent.item.y) > CELL)
-        .sort((a, b) => hypot(a.x - agent.item.x, a.y - agent.item.y) - hypot(b.x - agent.item.x, b.y - agent.item.y));
+        .filter(p=>hypot(p.x-agent.item.x,p.y-agent.item.y) > CELL)
+        .sort((a,b)=>hypot(a.x-agent.item.x,a.y-agent.item.y)-hypot(b.x-agent.item.x,b.y-agent.item.y));
       if (origin) for (const p of destination) {
         if (setRoute(agent, p, 'walk')) { agent.nextAction = 'wander'; return; }
       }
@@ -954,7 +954,7 @@ export function makeDogBrain(model, items, options={}) {
         agent.state='stretch';agent.until=agent.clock+2.3;agent.nextAction='zoomies';return;
       }
     }
-    const pick = agent.random();
+    const pick=agent.random();
     const history=memory.get(agent.item.id)?.latestInteractions||[];
     const favoriteToy=rememberedToy(history,memory.get(agent.item.id)?.favoriteToy);
     const {x,y,id}=agent.item;
@@ -982,20 +982,20 @@ export function makeDogBrain(model, items, options={}) {
       }
     }
     const companionResting=ds.some(other=>other!==agent&&['sit','down','stretch'].includes(other.state));
-    if (pick < 0.10 && !companionResting) {
+    if (pick < 0.10&&!companionResting) {
       agent.state='stretch';agent.speed=0;agent.speedTarget=0;agent.until=agent.clock+2.2+agent.random()*1.2;agent.nextAction=null;return;
     }
     if (pick < 0.52) {
-      const spot = chooseRestSpot(agent);
+      const spot=chooseRestSpot(agent);
       if (spot && setRoute(agent, spot, 'walk')) { agent.restSpot = spot; agent.nextAction = 'rest'; return; }
     }
     // Don't repeatedly divert a companion to the bowl for a random snack.
     // Scheduled meals and actual hunger are handled first, above.
-    if (!routine && pick < 0.82 && !(room?.life && room.needs && Traits.activity?.(room))) {
-      const food = bowlFor(agent.item.id);
+    if (!routine&&pick < 0.82&&!(room?.life&&room.needs&&Traits.activity?.(room))) {
+      const food=bowlFor(agent.item.id);
       if (food && setRoute(agent, food.point, 'walk', food.heading, bowlPath(agent, food.point))) { agent.nextAction = 'eat'; agent.meal=false; return; }
     }
-    const wander = chooseWander(agent);
+    const wander=chooseWander(agent);
     if (wander && setRoute(agent, wander, 'walk')) { agent.nextAction = 'wander'; return; }
     agent.state = 'idle'; agent.speed = 0; agent.speedTarget = 0; agent.until = agent.clock + 3;
   }
@@ -1015,7 +1015,7 @@ export function makeDogBrain(model, items, options={}) {
       const a=atan2(owner.y-p.y,owner.x-p.x);
       const fits=offset=>{
         const x=p.x+offset*cos(a),y=p.y+offset*sin(a);
-        return free(cellOf({x,y}))&&!nav.active.some(f=>hits(x,y,f,11));
+        return freeAt(x,y)&&!nav.active.some(f=>hits(x,y,f,11));
       };
       if(fits(-14)&&fits(20))choices.push(p);
     }
@@ -1050,14 +1050,14 @@ export function makeDogBrain(model, items, options={}) {
       !['shelter','company','follow','welcome','meet','window'].includes(agent.life?.kind)&&
       ['eat','rest','life'].includes(agent.nextAction)){
       const spot=apart(agent,{x:agent.item.x,y:agent.item.y});
-      if(dist2(spot,standing)>=58**2&&setRoute(agent,spot)){agent.nextAction='wander';return;}
+      if(spot&&dist2(spot,standing)>=58**2&&setRoute(agent,spot)){agent.nextAction='wander';return;}
       if(agent.life)life?.release?.(agent);
       agent.path=[];agent.pathIndex=0;agent.nextAction=null;agent.state='stand';agent.until=agent.clock+3;
       return;
     }
     if(social.finish(agent))return;
     if(agent.life&&agent.nextAction==='life'){life?.arrive?.(agent);return;}
-    agent.path = []; agent.pathIndex = 0;
+    agent.path=[]; agent.pathIndex=0;
     if(agent.nextAction==='investigate'||(agent.nextAction==='wander'&&agent.clock>12)){
       agent.state='sniff';agent.speed=agent.speedTarget=0;agent.until=agent.clock+(agent.index?1.3:2.5);
     }else if (agent.nextAction === 'rest') {
@@ -1065,18 +1065,18 @@ export function makeDogBrain(model, items, options={}) {
       const companionResting=ds.some(other=>other!==agent&&['sit','down','stretch'].includes(other.state));
       if(companionResting) { agent.state='stand';agent.until=agent.clock+2+agent.random()*2; }
       else { agent.state=agent.restState;agent.restState=agent.restState==='sit'?'down':'sit';agent.until=agent.clock+8+agent.random()*18; }
-      agent.speed = 0; agent.speedTarget = 0;
+      agent.speed=0; agent.speedTarget=0;
     } else if (agent.nextAction === 'eat') {
       if(agent.mealSlot){agent.lastMeal=agent.mealSlot;agent.mealSlot=null}
       agent.state = 'eat'; agent.speed = 0; agent.speedTarget = 0; agent.until = agent.clock + 5 + agent.random() * 7;
     } else { agent.state = 'idle'; agent.speed = 0; agent.speedTarget = 0; agent.until = agent.clock + 1.5 + agent.random() * 3; }
-    agent.nextAction = null;
+    agent.nextAction=null;
   }
 
   gridKey = JSON.stringify(items.filter(f => f.category !== 'dog').map(f => [f.id, f.category, f.x, f.y, f.w, f.d, f.angle, f.elev, f.visible]));
   buildGrid(items);
   recoverInvalidAgents();
-  for (const a of ds) startCycle(a, a.index === 0);
+  for (const a of ds) startCycle(a,a.index===0);
   const poses = ds.map(a => ({ id: a.item.id, x: a.item.x, y: a.item.y, heading: a.item.angle || 0, speed: 0, state: 'idle', phase: 0 }));
 
   // One short sniffing walk on the opening screen. No timer or play lock:
@@ -1255,18 +1255,18 @@ export function makeDogBrain(model, items, options={}) {
     duet.cancel();
     workout?.stop?.(poses);
     for(const a of ds)if(a.play?.layoutSensitive)playEnd(a.play);
-    items = nextItems || [];
+    items=nextItems||[];
     const dogsNow = items.filter(f => f.category === 'dog');
-    const byId = new Map(ds.map(a => [a.item.id, a]));
-    ds.splice(0, ds.length, ...dogsNow.map((d, index) => {
+    const byId=new Map(ds.map(a=>[a.item.id,a]));
+    ds.splice(0,ds.length,...dogsNow.map((d,index)=>{
       const a = byId.get(d.id) || { item: d, index, random: seeded(d.id), path: [], pathIndex: 0, goal: null, state: 'idle', speed: 0, speedTarget: 0, phase: 0, clock: 0, until: 0, restSpot: null, restState: index % 2 ? 'down' : 'sit', chase: null, routeFailed: false };
-      a.item = d; a.index = index; return a;
+      a.item=d; a.index=index; return a;
     }));
-    if (bout) { bout.leader.chase = null; bout.follower.chase = null; bout.leader.role = null; bout.follower.role = null; bout = null; }
-    nextBoutAt = max(nextBoutAt, ...ds.map(a => a.clock + 15));
+    if (bout) { bout.leader.chase=null; bout.follower.chase=null; bout.leader.role=null; bout.follower.role=null; bout=null; }
+    nextBoutAt=max(nextBoutAt,...ds.map(a=>a.clock+15));
     const obstacleKey = JSON.stringify(items.filter(f => f.category !== 'dog').map(f => [f.id, f.category, f.x, f.y, f.w, f.d, f.angle, f.elev, f.visible]));
-    if (!nav || obstacleKey !== gridKey) { gridKey = obstacleKey; buildGrid(items); }
-    const supported = (a,visit) => {
+    if (!nav||obstacleKey!==gridKey) { gridKey=obstacleKey; buildGrid(items); }
+    const supported=(a,visit)=>{
       const item=items.find(f=>f.id===visit?.itemId&&f.visible!==false);
       if(!item||!visit.seat)return false;
       const spot=visit.bed?bedPlace(item,a.index,visit.seated):
@@ -1303,14 +1303,14 @@ export function makeDogBrain(model, items, options={}) {
     recoverInvalidAgents(preserved);
     for (const a of ds) {
       if(preserved.has(a))continue;
-      a.path = []; a.goal = null; a.speed = 0; a.speedTarget = 0; startCycle(a, a.index === 0);
+      a.path=[]; a.goal=null; a.speed=0; a.speedTarget=0; startCycle(a,a.index===0);
     }
-    poses.length = 0;
+    poses.length=0;
     for (const a of ds) poses.push(preserved.has(a)&&oldPoses.has(a.item.id)?oldPoses.get(a.item.id):
-      { id: a.item.id, x: a.item.x, y: a.item.y, heading: a.item.angle || 0, speed: 0, state: a.state, phase: a.phase });
+      { id: a.item.id,x: a.item.x,y: a.item.y,heading: a.item.angle||0,speed: 0,state: a.state,phase: a.phase });
   }
-  function setChaseTarget(dogId, target) {
-    const a = ds.find(x => x.item.id === dogId); if (!a) return false;
+  function setChaseTarget(dogId,target) {
+    const a=ds.find(x=>x.item.id===dogId); if (!a) return false;
     if(a.play)return false;
     if(target&&room?.owner&&dist2(target,room.owner)<1){
       const dx=a.item.x-target.x,dy=a.item.y-target.y,d=hypot(dx,dy)||1;
@@ -1318,27 +1318,27 @@ export function makeDogBrain(model, items, options={}) {
     }
     a.chase = target&&!a.asked ? { x: target.x, y: target.y } : null; return true;   // a sofa request beats following him
   }
-  function clearChaseTarget(dogId) { return setChaseTarget(dogId, null); }
-  function setGuideTarget(dogId, target) {
-    const a = ds.find(x => x.item.id === dogId); if (!a) return false;
+  function clearChaseTarget(dogId) { return setChaseTarget(dogId,null); }
+  function setGuideTarget(dogId,target) {
+    const a=ds.find(x=>x.item.id===dogId); if (!a) return false;
     freshWay(a);
     if(target){if(bout)endBout();playEnd();}
-    a.guideTarget = target ? {x:target.x,y:target.y} : null;
-    a.chase = a.guideTarget ? {...a.guideTarget} : null;
+    a.guideTarget=target ? {x:target.x,y:target.y} : null;
+    a.chase=a.guideTarget ? {...a.guideTarget} : null;
     return true;
   }
-  function clearGuideTarget(dogId) { return setGuideTarget(dogId, null); }
-  function findDogPath(dogId, target) {
+  function clearGuideTarget(dogId) { return setGuideTarget(dogId,null); }
+  function findDogPath(dogId,target) {
     const a=ds.find(x=>x.item.id===dogId); if(!a||!target)return [];
-    const start=nearestFree(a.item), path=findPath(a.item,target);
+    const start=nearestFree(a.item),path=findPath(a.item,target);
     return start?[{x:a.item.x,y:a.item.y},...path.map(p=>({x:p.x,y:p.y}))]:[];
   }
-  function pointOnGuide(a, distance) {
+  function pointOnGuide(a,distance) {
     const r=a.guideRoute; if(!r?.length)return null;
     for(let i=1;i<r.length;i++){const p=r[i-1],q=r[i],d=hypot(q.x-p.x,q.y-p.y);if(distance<=d)return{x:p.x+(q.x-p.x)*distance/(d||1),y:p.y+(q.y-p.y)*distance/(d||1)};distance-=d;}
     return {...r.at(-1)};
   }
-  function setGuideRoute(dogId, route, progress=0) {
+  function setGuideRoute(dogId,route,progress=0) {
     const a=agents.find(x=>x.item.id===dogId); if(!a)return false;
     freshWay(a);
     if(!Array.isArray(route)||!route.length){a.guideRoute=null;a.guideProgress=0;a.guideDistance=0;a.speed=0;a.speedTarget=0;return true;}
@@ -1351,7 +1351,7 @@ export function makeDogBrain(model, items, options={}) {
     for(let i=1;i<a.guideRoute.length;i++){const p=a.guideRoute[i-1],q=a.guideRoute[i],dx=q.x-p.x,dy=q.y-p.y,l=dx*dx+dy*dy,t=clamp(((a.item.x-p.x)*dx+(a.item.y-p.y)*dy)/(l||1),0,1),d=(a.item.x-p.x-dx*t)**2+(a.item.y-p.y-dy*t)**2;if(d<best){best=d;along=offset+sqrt(l)*t;}offset+=sqrt(l);}
     a.guideDistance=along;a.guideProgress=max(along,Number(progress)||0);a.guidePaused=true;a.guideTarget=null;a.chase=null;a.path=[];a.pathIndex=0;a.goal=null;a.speed=0;a.speedTarget=75;a.state='walk';a.until=Infinity;return true;
   }
-  function setGuideProgress(dogId, progress) { const a=ds.find(x=>x.item.id===dogId);if(!a||!a.guideRoute)return false;a.guideProgress=max(a.guideDistance,Number(progress)||0);return true; }
+  function setGuideProgress(dogId,progress) { const a=ds.find(x=>x.item.id===dogId);if(!a||!a.guideRoute)return false;a.guideProgress=max(a.guideDistance,Number(progress)||0);return true; }
   function tripGoal(id,points,avoid){
     const goal=findRoomGoal(id,points,avoid);
     if(goal||indoorTrips)return goal;
@@ -1361,62 +1361,61 @@ export function makeDogBrain(model, items, options={}) {
     buildGrid(items);
     return findRoomGoal(id,points,avoid);
   }
-  function findRoomGoal(dogId, points, avoid) {
-    const agent = ds.find(a => a.item.id === dogId);
-    if (!agent || !Array.isArray(points) || points.length < 3 || !nav?.componentOf) return null;
-    const start = nearestFree(agent.item), component = start && nav.componentOf.get(start.id);
-    if (component == null) return null;
+  function findRoomGoal(dogId,points,avoid) {
+    const agent=ds.find(a=>a.item.id===dogId);
+    if (!agent||!Array.isArray(points)||points.length < 3||!nav?.componentOf) return null;
+    if (!nearestFree(agent.item)) return null;
     const center = points.reduce((sum, p) => ({x:sum.x + p[0] / points.length,y:sum.y + p[1] / points.length}), {x:0,y:0});
-    let best = null, bestScore = Infinity;
-    for (const id of nav.components[component] || []) {
+    let best=null,bestScore=Infinity;
+    for (const id of nav.components[0]||[]) {
       const gx = id % nav.cols, gy = floor(id / nav.cols);
-      const x = nav.minX + gx * CELL, y = nav.minY + gy * CELL;
-      if (!inPoly(x, y, points) || (avoid&&dist2(avoid,{x,y})<65**2)) continue;
-      const score = (x - center.x) ** 2 + (y - center.y) ** 2;
-      if (score < bestScore) { best = {x,y}; bestScore = score; }
+      const x=nav.minX+gx*CELL,y=nav.minY+gy*CELL;
+      if (!inPoly(x,y,points)||(avoid&&dist2(avoid,{x,y})<65**2)) continue;
+      const score=(x-center.x) ** 2+(y-center.y) ** 2;
+      if (score < bestScore) { best={x,y}; bestScore=score; }
     }
     return best;
   }
   function pauseDog(dogId) {
     playEnd();
-    const a = ds.find(x => x.item.id === dogId); if (!a) return false;
-    a.guidePaused = true;
-    a.guideTarget = null; a.guideRoute=null; a.guideProgress=0; a.guideDistance=0;
-    a.chase = null; a.path = []; a.pathIndex = 0; a.goal = null;
+    const a=ds.find(x=>x.item.id===dogId); if (!a) return false;
+    a.guidePaused=true;
+    a.guideTarget=null; a.guideRoute=null; a.guideProgress=0; a.guideDistance=0;
+    a.chase=null; a.path=[]; a.pathIndex=0; a.goal=null;
     a.speed = 0; a.speedTarget = 0; a.state = 'idle'; a.until = Infinity;
     return true;
   }
   function resumeDog(dogId) {
-    const a = ds.find(x => x.item.id === dogId); if (!a) return false;
-    a.guidePaused = false; a.guideTarget = null; a.chase = null;
+    const a=ds.find(x=>x.item.id===dogId); if (!a) return false;
+    a.guidePaused=false; a.guideTarget=null; a.chase=null;
     if (a.until === Infinity) { a.until = a.clock; a.state = 'idle'; }
     return true;
   }
 
   function startBout() {
-    if (ds.length < 2 || bout || ds.some(a => a.guidePaused || a.guideTarget)) return;
-    const leader = ds[nextLeader % 2], follower = ds[(nextLeader + 1) % 2];
-    const destination = chooseWander(leader);
+    if (ds.length < 2||bout||ds.some(a=>a.guidePaused||a.guideTarget)) return;
+    const leader=ds[nextLeader % 2],follower=ds[(nextLeader+1) % 2];
+    const destination=chooseWander(leader);
     if (!destination || !setRoute(leader, destination, 'chase')) { nextBoutAt += 8; return; }
     leader.speedTarget=92+leader.random()*17;
     leader.nextAction = 'bout-lead';
     leader.role = 'lead'; follower.role = 'follow';
-    follower.chase = { x: destination.x, y: destination.y };
+    follower.chase={ x: destination.x,y: destination.y };
     follower.state = 'idle'; follower.until = 0;
-    bout = { leader, follower, destination, started: max(...ds.map(a => a.clock)), elapsed: 0 };
+    bout={ leader,follower,destination,started: max(...ds.map(a=>a.clock)),elapsed: 0 };
     nextLeader++;
   }
   function endBout() {
     if (!bout) return;
-    for (const a of [bout.leader, bout.follower]) {
+    for (const a of [bout.leader,bout.follower]) {
       if (a.guideTarget) {
-        a.path = []; a.pathIndex = 0; a.goal = null; a.speed = 0; a.speedTarget = 0;
+        a.path=[]; a.pathIndex=0; a.goal=null; a.speed=0; a.speedTarget=0;
         a.state = 'idle'; a.role = null; continue;
       }
-      a.chase = null; a.path = []; a.pathIndex = 0; a.goal = null; a.speed = 0; a.speedTarget = 0;
+      a.chase=null; a.path=[]; a.pathIndex=0; a.goal=null; a.speed=0; a.speedTarget=0;
       a.state = 'stand'; a.until = a.clock + 8 + a.random() * 8; a.nextAction = null; a.role = null;
     }
-    bout = null; nextBoutAt = max(...ds.map(a => a.clock)) + 35;
+    bout=null; nextBoutAt=max(...ds.map(a=>a.clock))+35;
   }
 
   // Keep virtual couch positions separate from the pathfinding grid. Only the
@@ -1580,15 +1579,20 @@ export function makeDogBrain(model, items, options={}) {
             }
             if(clear&&lip!==null){best={p,d,lip};score=d;}
           }
-                    if(best){
+          if(best){
             // The grid cell is only a navigation anchor. Move the landing
             // along the same clear line to the nearest supported stance.
-            for(let trim=12;trim>=.5;trim-=.5){
-              const p={x:best.p.x+(v.seat.x-best.p.x)*trim/best.d,
-                y:best.p.y+(v.seat.y-best.p.y)*trim/best.d};
-              if(freeAt(p.x,p.y)&&!hits(p.x,p.y,f,32)&&(!avoid||dropOK(v.seat,p))){
-                best.p=p;best.d-=trim;best.lip=max(0,best.lip-trim);break;
+            for(const margin of [18,2]){
+              let trimmed=false;
+              for(let trim=12;trim>=.5;trim-=.5){
+                const p={x:best.p.x+(v.seat.x-best.p.x)*trim/best.d,
+                  y:best.p.y+(v.seat.y-best.p.y)*trim/best.d};
+                if(freeAt(p.x,p.y)&&!hits(p.x,p.y,f,32)&&
+                  !nav.active.some(o=>o!==f&&hits(p.x,p.y,o,margin))&&(!avoid||dropOK(v.seat,p))){
+                  best.p=p;best.d-=trim;best.lip=max(0,best.lip-trim);trimmed=true;break;
+                }
               }
+              if(trimmed)break;
             }
             v.from=best.p;v.run=best.d;v.lip=best.lip;
             v.landing=atan2(v.seat.y-v.from.y,v.seat.x-v.from.x);
@@ -1717,12 +1721,13 @@ export function makeDogBrain(model, items, options={}) {
         let takeoff=playPoint(slot.approach);
         // If the chairs funnel both dogs to one grid cell, reserve distinct
         // run-ups so simultaneous recalls do not land on the same spot.
-        if(takeoff&&ds.some(b=>b.visit&&dist2(b.visit.from,takeoff)<32**2)){
+        if(takeoff&&ds.some(b=>b.visit&&!(b.visit.bed&&b.visit.phase==='sleep')&&dist2(b.visit.from,takeoff)<32**2)){
           const dx=takeoff.x-slot.seat.x,dy=takeoff.y-slot.seat.y,k=40/hypot(dx,dy);
           takeoff=playPoint({x:takeoff.x+dx*k,y:takeoff.y+dy*k});
           if(!takeoff||dist2(takeoff,slot.seat)>160**2||
-             ds.some(b=>b.visit&&dist2(b.visit.from,takeoff)<32**2))continue;
+             ds.some(b=>b.visit&&!(b.visit.bed&&b.visit.phase==='sleep')&&dist2(b.visit.from,takeoff)<32**2))continue;
         }else if(!takeoff||dist2(takeoff,slot.approach)>45**2)continue;
+
         if(slot.chair){
           const dx=slot.approach.x-slot.seat.x,dy=slot.approach.y-slot.seat.y,len=hypot(dx,dy);
           // Crouch clear of an armchair's seat.
@@ -2035,6 +2040,6 @@ export function makeDogBrain(model, items, options={}) {
     get onSofa(){return ds.some(a=>a.visit||a.reserved);},
     // A meal under way (on the way to the bowl or eating): nothing that starts by itself takes a dog from it.
     get dining(){return ds.some(a=>a.play?.meal||!a.play&&a.meal&&(a.state==='eat'||a.nextAction==='eat'&&a.pathIndex<a.path.length));},
-    wakeForGather, isSofaRequested:id=>ds.some(a=>a.item.id===id&&(a.asked||a.want>a.clock||a.reserved||a.visit)), get guiding(){return ds.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,playConsider,playCarry, playGround, ownsMove:token=>!!token&&ds.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playEnter,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>ds.some(a=>a.item.id===id&&a.play),isHeld:id=>ds.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; },
+    wakeForGather, isSofaRequested:id=>ds.some(a=>a.item.id===id&&(a.asked||a.want>a.clock||a.reserved||a.visit)), get guiding(){return ds.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);}, tripGoal,tripPlan,requestSofa,playConsider,playCarry, playGround, ownsMove:token=>!!token&&ds.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playEnter,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>ds.some(a=>a.item.id===id&&a.play),isHeld:id=>ds.some(a=>a.item.id===id&&held(a)),update, rebuild, poses, setChaseTarget, clearChaseTarget, setGuideTarget, clearGuideTarget, setGuideRoute, setGuideProgress, findDogPath, findRoomGoal, clearFloor:freeAt, pauseDog, resumeDog, get gridBuilds() { return gridBuilds; },
     walkGrid:()=>({minX:nav.minX,minY:nav.minY,cols:nav.cols,rows:nav.rows,cells:[...nav.cells]}) };
 }
