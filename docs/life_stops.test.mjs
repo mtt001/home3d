@@ -28,7 +28,7 @@ test('2 awake lying dogs leave the table, sleeping and seated dogs stay',()=>{
 test('3 an owner-requested wipe counts for the day',()=>{
   let now=at(1);
   const w=createWander({select:()=>[10,'tv','TV'],clock:()=>now,random:()=>0});
-  w.begin('wipe');
+  w.done('wipe');w.begin('wipe');
   const choices=[];
   for(let i=0;i<14;i++){choices.push(w.item.id);w.done(w.item.id);}
   console.log('3 choices after requested wipe',choices);

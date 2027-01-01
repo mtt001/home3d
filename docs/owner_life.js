@@ -26,8 +26,7 @@ export const day = [
 ];
 export function scheduled(ms=Date.now()){
   const hour=taipeiHour(ms);
-  for(let i=day.length-1;i>=0;i--)if(hour>=day[i][0])return day[i];
-  return day.at(-1);
+  return day.findLast(row=>hour>=row[0])??day.at(-1);
 }
 export const storyDay=[...additions,...day.filter(row=>!additions.some(a=>a[0]===row[0]))].sort((a,b)=>a[0]-b[0]);
 export function storyAt(ms=Date.now(),{holiday=true}={}){
@@ -403,6 +402,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       const on=seatedOn();
       replay=null;cancel();
       asked=row;
+      if(id==='wipe')wander?.done?.(id);
       start(on);
       if(!current)asked=null;
       held=current?paused:null;

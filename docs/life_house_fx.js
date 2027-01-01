@@ -92,7 +92,7 @@ export function houseLife({ host = null, sound = houseSound(undefined, undefined
     if (token && brain.ownsMove(token)) return true;
     if (token) return false;
     const dog = brain.poses?.find((p) => p.id === id);
-    return !!dog&&!dog.sofa&&!(wipingNow&&(quietHours()||dog.state==='down'&&dog.x==null||['sleep','nest'].includes(dog.activity)))&&!brain.guiding&&!brain.isPlaying(id);
+    return !!dog&&!dog.sofa&&!(wipingNow&&(quietHours()&&dog.state==='down'||['sleep','nest'].includes(dog.activity)))&&!brain.guiding&&!brain.isPlaying(id);
   }
   function move(id, point, speed) {
     if (!free(id)) return false;
