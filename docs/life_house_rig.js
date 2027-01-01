@@ -135,7 +135,7 @@ export function houseRig(T, k) {
     jobs.bed = [c.buildBed, c.bed];
     Object.assign(jobs, m.houseWipingAndTidy(T, { ...k, planned, palm }));
   }).catch((e) => { fetching = null; console.warn('chores', e); });
-  const props = new Map();
+  const props = new Map(), firstDraw = new WeakMap();
   const draw = (pose, weight) => {
     const job = jobs[pose.id], key = pose.id;
     if (!job && CHORES.includes(key)) {
@@ -152,7 +152,10 @@ export function houseRig(T, k) {
     for (const other of props.values()) other.group.visible = false;
     const prop = props.get(key);
     prop.group.visible = true;
-    job[1](prop, pose, weight);
+    if (key === 'wipe' || key === 'tidy') {
+      if (!firstDraw.has(pose)) firstDraw.set(pose, pose.t);
+      job[1](prop, pose, weight * smooth((pose.t-firstDraw.get(pose))/1.15));
+    } else job[1](prop, pose, weight);
     return prop.group;
   };
   draw.rest = () => { wrap.restore(); chores?.rest(); };

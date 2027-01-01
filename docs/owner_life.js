@@ -291,7 +291,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     // Return the brewed mug to its actual support before releasing this pose,
     // including when the owner stops the scene mid-sip.
     if(choreograph&&elapsed>0&&(current.id==='brew'&&last.t<44||current.id==='juice'&&last.t<52||current.id==='bowls'&&last.t<MEAL_SECONDS)&&last.stow==null){last.stow=0;depart+=current.id==='brew'?BREW_STOW:current.id==='juice'?JUICE_STOW:STOW;}
-    if(choreograph&&elapsed>0&&current.id==='wipe'&&last.stow==null){last.stow=0;depart+=2.2;}
+    if(choreograph&&elapsed>0&&last.id==='wipe'&&last.t<current.lasts-.5&&last.stow==null){last.stow=0;depart+=2.2;}
     // Dishes in his hands: he sets them down in front of him before anything else.
     if(choreograph&&current.fromKitchen&&last?.stow==null&&(last.carry||last.t<10.8)){
       last.stow=0;
@@ -453,7 +453,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         // A dog with him, or steps still to go: only then does the short wait begin.
         free=available===true?free+dt:0;
         if(available&&available!=='wait'&&(wander?.row||idle>=IDLE_START||free>=(roused?IDLE_START:patience()))){roused=false;start();return;}
-      }else if((check+=dt)>=1||current.id==='bowls'&&elapsed>=MEAL_SECONDS){
+      }else if((check+=dt)>=(current.id==='wipe'?.1:1)||current.id==='bowls'&&elapsed>=MEAL_SECONDS){
         check=0;
         // What the owner asked for (or put into 今天的安排) runs at any hour; his own jobs keep theirs.
         const mine=asked?asked[1]===current.id:pick()[1]===current.id&&pick().asked;

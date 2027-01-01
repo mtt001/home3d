@@ -4,6 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { load } from './motion_fixture.mjs';
 import { houseStation } from '../docs/life_house.js';
 import { createNav } from '../docs/fpv_nav.js';
+import { steerRoute, consumeRoute } from '../docs/fpv_route.js';
+import { travelSpeed } from '../docs/life_transition.js';
+import { createStride } from '../docs/fpv_stride.js';
+import { createLife, storyAt } from '../docs/owner_life.js';
 const M = JSON.parse(readFileSync(new URL('../docs/model.json', import.meta.url)));
 const nav = createNav(M, () => M.furniture);
 const s = houseStation('wipe', M.furniture, nav, { x: 700, y: 300 });
@@ -24,6 +28,7 @@ try {
 }
 finally { globalThis.fetch = fetchLocal; }
 const mesh = avatar.root.getObjectByName('owner-hands');
+
 if (!mesh) throw Error('Sculpted hands unavailable');
 const v = (x=0,y=0,z=0) => new T.Vector3(x,y,z), q = () => new T.Quaternion();
 const pos = n => bone(n).getWorldPosition(v());
@@ -50,7 +55,7 @@ const range = (key, x) => {
 const max = (key,x) => maxima[key]=Math.max(maxima[key]??0,x);
 const count = key => counts[key]=(counts[key]??0)+1;
 const up = v(0,1,0), soles = ['footl','footr'];
-let prior=null, planted=null, lastRight=null;
+let prior=null, planted=null, lastRight=null, walking=false, footing=null, walked=0, previousFeet=null;
 const first=s.stops[0];
 for(let f=0;f<90;f++)avatar.update({visible:true,dt:1/60,x:first.end.x,z:first.end.y,yaw:first.yaw,life:null});
 const flatFeet=soles.map(n=>bone(n).getWorldQuaternion(q()));
@@ -83,14 +88,101 @@ const digits = Array.from({length:4},(_,d)=>{
   for(let j=0;j<si.count;j++)for(let k=0;k<4;k++)if(si.getComponent(j,k)===boneIndex&&sw.getComponent(j,k)>.5){ids.push(j);break;}
   return ids;
 });
+// Partition the sculpted mesh by its dominant hand bone. Test the drawn
+// vertices against the opposite hand's triangles only when their bounds meet.
+const geo=mesh.geometry, si=geo.attributes.skinIndex, sw=geo.attributes.skinWeight;
+const sides=Array.from({length:si.count},(_,j)=>{
+  let k=0;for(let n=1;n<4;n++)if(sw.getComponent(j,n)>sw.getComponent(j,k))k=n;
+  return mesh.skeleton.bones[si.getComponent(j,k)].name.toLowerCase().includes('l') &&
+    /(?:-l-|palml|middlehandl)/.test(mesh.skeleton.bones[si.getComponent(j,k)].name.toLowerCase())?1:0;
+});
+const triangles=[[],[]], ix=geo.index;
+for(let j=0;j<ix.count;j+=3){
+  const ids=[ix.getX(j),ix.getX(j+1),ix.getX(j+2)];
+  triangles[sides[ids[0]]].push(ids);
+}
+const vertices=Array.from({length:si.count},()=>v()), boxes=[new T.Box3(),new T.Box3()];
+const clothPoint=v(), rayHit=v(), ray=new T.Ray(v(),v(1,0,0));
+function inside(p, side){
+  if(!boxes[side].containsPoint(p))return false;
+  ray.origin.copy(p);ray.origin.y+=.00013;ray.origin.z+=.00027;
+  let hits=0;
+  for(const [a,b,c] of triangles[side])
+    if(ray.intersectTriangle(vertices[a],vertices[b],vertices[c],false,rayHit))hits++;
+  return hits%2===1;
+}
+function drawnClearance(life){
+  boxes[0].makeEmpty();boxes[1].makeEmpty();
+  const cloth=avatar.root.getObjectByName('wipe-cloth');
+  const visible=cloth&&cloth.visible&&cloth.parent.visible;
+  const inverse=visible?cloth.matrixWorld.clone().invert():null;
+  for(let j=0;j<vertices.length;j++){
+    const p=vertices[j];mesh.getVertexPosition(j,p).applyMatrix4(mesh.matrixWorld);
+    boxes[sides[j]].expandByPoint(p);
+    const [a,b]=onTable(p);
+    if(Math.abs(a)<61&&Math.abs(b)<42&&p.y>=39&&p.y<51.5)count('wholeTableHits');
+    if(blocked(p))count('wholeObstacleHits');
+    if(visible&&sides[j]===1){
+      clothPoint.copy(p).applyMatrix4(inverse);
+      if(Math.abs(clothPoint.x)<=6&&Math.abs(clothPoint.z)<=8&&clothPoint.y>=-.45&&clothPoint.y<=.725)count('leftClothVertices');
+    }
+  }
+  if(boxes[0].intersectsBox(boxes[1])){
+    count('handBoundsOverlap');
+    for(let j=0;j<vertices.length;j++)if(inside(vertices[j],1-sides[j]))count('handInsideVertices');
+  }
+}
 function frame(x,z,yaw,life, mode, f) {
-  avatar.update({visible:true,dt:1/60,x,z,yaw,life});
+  avatar.update({visible:true,dt:1/60,x,z,yaw,life,walking,footing,floorWalk:walking,freeWalk:true,walkDistance:walked,automatic:true,approach:life?.id});
   avatar.root.parent.updateMatrixWorld(true);
   const R=palm('r'), L=palm('l'), ahead=v(Math.sin(yaw),0,-Math.cos(yaw));
   const feet=soles.map(pos), trunk=pos('neck').sub(pos('upperlegl').add(pos('upperlegr')).multiplyScalar(.5));
-  if(prior) { max(mode+'RightStep',R.distanceTo(prior[0])); max(mode+'LeftStep',L.distanceTo(prior[1])); }
+  if(prior) {
+    const dr=R.distanceTo(prior[0]),dl=L.distanceTo(prior[1]);
+    max(mode+'RightStep',dr); max(mode+'LeftStep',dl);
+  }
   prior=[R.clone(),L.clone()];
-  const contact=mode==='wipe' && life.t-life.stops[life.leg].at>=2 && life.t-life.stops[life.leg].at<=7.7;
+  if(life?.id==='wipe') {
+    count('wholeFrames');
+    for(const side of ['r','l']) {
+      const w=wrist(side); range('whole'+side+'Flex',w[0]);range('whole'+side+'Side',w[1]);
+    }
+    drawnClearance(life);
+    for(const side of ['r','l']){
+      const elbow=pos('lowerarm'+side), end=pos('palm'+side);
+      for(let j=0;j<=12;j++)if(blocked(elbow.clone().lerp(end,j/12)))count('wholeForearmHits');
+    }
+    const cloth=avatar.root.getObjectByName('wipe-cloth');
+    if(cloth?.visible&&cloth.parent.visible)
+      for(const x of [-6,0,6])for(const z of [-8,0,8])
+        if(blocked(cloth.localToWorld(v(x,0,z))))count('wholeClothHits');
+    for(const j of bodyVertices){
+      outfit.getVertexPosition(j,vert).applyMatrix4(outfit.matrixWorld);
+      const [a,b]=onTable(vert);
+      if(chairs.some(i=>inChair(vert,i)))count('wholeChairHits');
+      if(inTable(a,b,vert.y)&&vert.y<table.h-.5)count('wholeBodyHits');
+    }
+    if(process.env.WIPE_DEBUG) {
+      const delta=[counts.handInsideVertices??0,counts.leftClothVertices??0,counts.wholeTableHits??0].map((n,i)=>n-before[i]);
+      if(delta.some(Boolean)){
+        const local=life.t-(life.stops?.[life.leg??0]?.at??0);
+        const key=mode+':'+(life.stow!=null?'stow'+Math.floor(life.stow*4):'t'+Math.floor(local*4)/4);
+        const b=buckets[key]??=[0,0,0];delta.forEach((n,i)=>b[i]+=n);
+      }
+    }
+    const trunkAngle=Math.atan2(trunk.dot(ahead),trunk.y)*180/Math.PI;
+    range('wholeBackDegrees',trunkAngle);
+  }
+  if(life?.id==='wipe'&&life.leg===1&&walking&&previousFeet){
+    const feet=soles.map(pos);
+    for(let j=0;j<2;j++){
+      const a=feet[j],b=previousFeet[j];
+      if(Math.abs(a.y-b.y)<.15&&a.y<12&&b.y<12)
+        max('sideGroundStep',Math.hypot(a.x-b.x,a.z-b.z));
+    }
+  }
+  previousFeet=soles.map(pos);
+  const contact=mode==='wipe' && life?.id==='wipe' && life.t-life.stops[life.leg??0].at>=2 && life.t-life.stops[life.leg??0].at<=7.7;
   if(contact) {
     count('contactFrames'); range('palmsApart',R.distanceTo(L));
     if(lastRight)max('contactSpeed',R.distanceTo(lastRight)*60);
@@ -110,7 +202,7 @@ function frame(x,z,yaw,life, mode, f) {
       max('footDrift',feet[j].distanceTo(planted[j]));
       range('footRotationFromStanding',bone(soles[j]).getWorldQuaternion(q()).angleTo(flatFeet[j])*180/Math.PI);
     }
-    if(f%5===0){
+    {
       for(let j=0;j<mesh.geometry.attributes.position.count;j+=8){
         mesh.getVertexPosition(j,vert).applyMatrix4(mesh.matrixWorld);
         range('drawnHandAboveTable',vert.y-table.h);
@@ -148,27 +240,74 @@ function frame(x,z,yaw,life, mode, f) {
   } else planted=null;
   lastRight=contact?R.clone():null;
 }
-const pose=(leg,t,more={})=>({...s,origin:{x:0,y:0},id:'wipe',choreography:true,weight:1,leg,t,...more});
-for(const [leg,stop] of s.stops.entries()) {
-  if(leg) {
-    // Follow the actual station path at the house-job pace before the next stop.
-    const pts=[s.stops[leg-1].end,...stop.path]; let p={...pts[0]};
-    for(const dest of pts.slice(1)) {
-      const d=Math.hypot(dest.x-p.x,dest.y-p.y), n=Math.max(1,Math.ceil(d/75*60));
-      for(let k=1;k<=n;k++)frame(p.x+(dest.x-p.x)*k/n,p.y+(dest.y-p.y)*k/n,stop.yaw,pose(leg,stop.at),'walk',k);
-      p={...dest};
+globalThis.window={addEventListener(){}};
+globalThis.document={createElement:()=>({style:{}})};
+const dt=1/60, timeline=[];
+// Replay the pre-fix FPV heading rule when measuring the old revision.
+const legacyHeading=process.argv.includes('--legacy-heading');
+function run(stopAt=null, record=false) {
+  let scene, p={...first.end}, yaw=first.yaw, bodyYaw=yaw, speed=0, stopped=false, frames=0, released=0, priorYaw=yaw, pocketAt=null;
+  const stride=createStride();walked=0;walking=false;footing=null;
+  const life=createLife({host:{append(){},dataset:{}},select:storyAt,
+    begin(id){if(id!=='wipe')return null;scene=structuredClone(s);scene.path=[];return scene;},stop(){}});
+  if(!life.ask('wipe'))throw Error('Cannot start wipe');
+  prior=null;planted=null;lastRight=null;
+  for(let f=0;f<4200;f++){
+    if(!stopped&&stopAt!==null&&f>=Math.round(stopAt*60)){
+      if(scene.path?.length&&life.pose?.leg===1)count('sideStopCases');
+      life.cancel();stopped=true;
     }
+    const path=scene.path, from={...p};
+    if(life.facing!=null)yaw+=Math.atan2(Math.sin(life.facing-yaw),Math.cos(life.facing-yaw))*(1-Math.exp(-dt*6));
+    let routeYaw=null;
+    if(path?.length&&!stopped&&!life.holding){
+      const plan=steerRoute(p,path,{yaw,facing:bodyYaw,speed,maxSpeed:travelSpeed(speed,p,path,dt),
+        dt,nav,preservePath:true,brakeAtEnd:false});
+      yaw=plan.yaw;routeYaw=plan.bodyYaw;speed=plan.speed;
+      p=consumeRoute(p,path,plan.distance);
+    } else speed=0;
+    life.tick(dt,true,!!path?.length&&!stopped);
+    const pose=life.pose;
+    if(!stopped&&record&&life.scene&&life.scene!=='wipe'&&pose?.id!=='wipe')break;
+    if(pose&&pose.id!=='wipe')break;
+    walking=Math.hypot(p.x-from.x,p.y-from.y)>0;
+    bodyYaw=routeYaw??yaw;
+    if(pose?.id==='wipe'&&pose.leg===1){
+      if(legacyHeading){if(walking&&pose.weight>.99)bodyYaw=pose.yaw;}
+      else yaw=bodyYaw=pose.yaw;
+    }
+    const steps=walking?stride.advance({x:p.x,y:p.y,fromX:from.x,fromY:from.y,yaw:bodyYaw,dt}):null;
+    if(!steps)stride.reset();
+    footing=null;walked+=Math.hypot(p.x-from.x,p.y-from.y);
+    if(record){
+      timeline.push({f,side:!!path?.length&&pose?.leg===1});
+      const turn=Math.abs(Math.atan2(Math.sin(bodyYaw-priorYaw),Math.cos(bodyYaw-priorYaw)))*180/Math.PI;
+      if(pose?.id==='wipe'&&pose.leg===1){
+        max('sideTurnDegrees',turn);
+        max('sideHeadingError',Math.abs(Math.atan2(Math.sin(bodyYaw-pose.yaw),Math.cos(bodyYaw-pose.yaw)))*180/Math.PI);
+      }
+      if(pose?.id==='wipe'&&pose.t>=s.lasts-.5&&pocketAt===null)pocketAt=f;
+      if(pocketAt!==null&&(!pose||pose.weight<.99)){max('naturalWait',(f-pocketAt)/60);pocketAt=null;}
+    }
+    priorYaw=bodyYaw;
+    if(record||stopped&&released<180){
+      frame(p.x,p.y,bodyYaw,pose,stopped?'stop':'wipe',f);
+      if(stopped)released++;
+    }
+    if(stopped&&!pose||!stopped&&!life.active&&!pose)break;
+    frames++;
   }
-  for(let f=0;f<660;f++)frame(stop.end.x,stop.end.y,stop.yaw,pose(leg,stop.at+f/60),'wipe',f);
+  life.reset();
+  return frames;
 }
-for(const t of [0,.5,1.2,2,3,4,5,7,8.5,10]) {
-  const stop=s.stops[0]; prior=null;
-  for(let f=0;f<=Math.round(t*60);f++)frame(stop.end.x,stop.end.y,stop.yaw,pose(0,t>0?f/60:0),'beforeStop',f);
-  for(let f=0;f<=132;f++)frame(stop.end.x,stop.end.y,stop.yaw,pose(0,t,{stow:f/60}),'stop',f);
-  for(let f=1;f<=100;f++)frame(stop.end.x,stop.end.y,stop.yaw,pose(0,t,{stow:2.2,weight:1-f/100}),'release',f);
-  count('stopCases');
-}
-for(const key of ['forearmHits','drawnHandObstacleHits','clothObstacleHits','handTablePenetrations','bodyTableHits','bodyChairHits']) counts[key]??=0;
+run(null,true);
+const end=timeline.at(-1).f, side=timeline.filter(x=>x.side);
+if(!side.length)throw Error('No side step observed');
+const targets=Array.from({length:19},(_,i)=>Math.round(end*i/19));
+targets.push(side[Math.floor(side.length/2)].f);
+for(const f of targets){run(f/60,false);count('stopCases');}
+counts.sideStopCases??=0;
+for(const key of ['forearmHits','drawnHandObstacleHits','clothObstacleHits','handTablePenetrations','bodyTableHits','bodyChairHits','wholeTableHits','wholeObstacleHits','leftClothVertices','handInsideVertices','wholeForearmHits','wholeClothHits','wholeChairHits','wholeBodyHits']) counts[key]??=0;
 const rounded = x=>+x.toFixed(2);
 for(const r of Object.values(ranges)){r[0]=rounded(r[0]);r[1]=rounded(r[1]);}
 for(const k of Object.keys(maxima))maxima[k]=rounded(maxima[k]);

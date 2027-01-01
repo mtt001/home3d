@@ -92,7 +92,7 @@ export function houseLife({ host = null, sound = houseSound(undefined, undefined
     if (token && brain.ownsMove(token)) return true;
     if (token) return false;
     const dog = brain.poses?.find((p) => p.id === id);
-    return !!dog && !dog.sofa && !brain.guiding && !brain.isPlaying(id);
+    return !!dog&&!dog.sofa&&!(wipingNow&&dog.state==='down')&&!brain.guiding&&!brain.isPlaying(id);
   }
   function move(id, point, speed) {
     if (!free(id)) return false;
@@ -152,7 +152,7 @@ export function houseLife({ host = null, sound = houseSound(undefined, undefined
   }
   return {
     get dogs() { return tokens; },
-    tick(dt, pose, dogBrain) {
+    tick(dt, pose, dogBrain, intent) {
       const id = pose && (pose.weight > 0.5 || pose.id === 'phone' && pose.weight > 0) ? pose.id : null;
       if (id === 'phone') {
         brain = dogBrain;
@@ -160,9 +160,9 @@ export function houseLife({ host = null, sound = houseSound(undefined, undefined
         return;
       }
       rung = -1;
-      if (id === 'wipe') {
+      if (id === 'wipe' || intent === 'wipe') {
         if (!wipingNow) release();
-        brain = dogBrain; running = wipingNow = true; wiping(pose); return;
+        brain = dogBrain; running = wipingNow = true; wiping(pose?.id==='wipe'?pose:{stops:[]}); return;
       }
       if (wipingNow) { release(); running = wipingNow = false; }
       if (id !== 'vacuum') {

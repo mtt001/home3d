@@ -13,9 +13,13 @@ const M=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
 const nav=createNav(M,()=>M.furniture);
 
 test('wiping is understood in Chinese and English and offered on the living table',()=>{
-  for(const text of ['擦桌子','擦一下桌子','把桌子擦乾淨','擦客廳桌','wipe the table'])
+  for(const text of ['擦桌子','擦一下桌子','把桌子擦乾淨','擦客廳桌','wipe the table','把桌子擦一擦','桌子擦乾淨','桌子擦一下','桌子擦一擦','抹桌子','抹一下桌子','wipe table','wipe the table down'])
     assert.deepEqual(understand(text).steps?.map(s=>s.kind),['wipe'],text);
   assert.ok(furnitureActions('客廳桌').includes('wipe'));
+  for(const [text,kind] of [['洗碗','wash'],['擦腳','wipe'],['擦汗','towel'],['整理客廳','tidy'],
+    ['瑪吉','call'],['莎拉','call'],['停止','stop'],['pause','stop']])
+    assert.equal(understand(text).steps?.[0]?.kind,kind,text);
+  for(const text of ['擦餐桌','擦書桌','不要擦桌子'])assert.notEqual(understand(text).steps?.[0]?.kind,'wipe',text);
   assert.equal(understand('暫停').steps[0].kind,'stop');
   for(const h of [0,6,12,18,23])assert.ok(allowed('wipe',h));
 });
@@ -58,11 +62,21 @@ test('both dogs are sent clear once and released when wiping stops',()=>{
   fx.tick(1/60,null,brain);assert.equal(ended.length,2);
 });
 
+test('a wipe leaves a sleeping dog alone while sending the awake dog clear on departure',()=>{
+  const moved=[];
+  const brain={poses:[{id:'狗-1',state:'down'},{id:'狗-2',state:'stand'}],guiding:false,
+    isPlaying:()=>false,ownsMove:()=>true,playMove(id){moved.push(id);return true;},playEnd(){}};
+  const fx=houseLife({sound:{stop(){},motor(){}}});
+  fx.tick(1/60,null,brain,'wipe');
+  assert.deepEqual(moved,['狗-2']);
+  fx.tick(1/60,null,brain,null);
+});
+
 const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);
 test('the live rig and sculpted hands meet the wipe contact and clearance limits',{skip},()=>{
   const out=execFileSync(process.execPath,[fileURLToPath(new URL('../tools/life_wipe_probe.mjs',import.meta.url))],{encoding:'utf8'});
   const {ranges:r,maxima:m,counts:c}=JSON.parse(out.trim().split('\n').at(-1));
-  assert.ok(c.contactFrames>0&&c.drawnVertices>0);assert.equal(c.stopCases,10);
+  assert.ok(c.contactFrames>0&&c.drawnVertices>0);assert.equal(c.stopCases,20);assert.equal(c.sideStopCases,1);
   assert.ok(c.tipFrames>0&&c.allTipsCovered/c.tipFrames>=.95);
   const station=houseStation('wipe',M.furniture,nav,{x:700,y:300});
   const [a,b]=station.stops;
@@ -71,10 +85,61 @@ test('the live rig and sculpted hands meet the wipe contact and clearance limits
   assert.ok(m.contactSpeed<=60);
   for(const key of ['rightPalmGapToCloth','leftPalmAboveTable'])assert.ok(r[key][0]>=0&&r[key][1]<=1.5,key);
   assert.ok(r.drawnHandAboveTable[0]>=-.5);
+  for(const key of ['wholerFlex','wholelFlex'])assert.ok(Math.max(...r[key].map(Math.abs))<=75,key);
+  for(const key of ['wholerSide','wholelSide'])assert.ok(Math.max(...r[key].map(Math.abs))<=30,key);
+  assert.ok(r.wholeBackDegrees[1]<=70);
+  assert.ok(m.sideTurnDegrees<=30&&m.sideHeadingError<=.01);
+  assert.ok(m.naturalWait<=.8);
+  assert.ok(r.footRotationFromStanding[1]<=5);
+  for(const key of ['wholeTableHits','wholeObstacleHits','wholeForearmHits','wholeClothHits',
+    'wholeChairHits','wholeBodyHits','leftClothVertices','handInsideVertices'])assert.equal(c[key],0,key);
   assert.ok(r.palmsApart[0]>=14,'the wiping hand reaches the hand he leans on');
   for(const key of ['rFlex','lFlex'])assert.ok(r[key][0]>=-75&&r[key][1]<=75,key);
   for(const key of ['rSide','lSide'])assert.ok(Math.max(...r[key].map(Math.abs))<=30,key);
   assert.ok(r.backDegrees[1]<=70);
   for(const [key,value] of Object.entries(m))if(key!=='contactSpeed')assert.ok(value<=8,key+' '+value);
   for(const key of ['forearmHits','drawnHandObstacleHits','clothObstacleHits','handTablePenetrations','bodyTableHits','bodyChairHits'])assert.equal(c[key],0,key);
+});
+
+test('200 days offer one wipe only after a completed meal',async t=>{
+  const {createWander}=await import('./owner_wander.js');
+  const source=readFileSync(new URL('./owner_wander.js',import.meta.url),'utf8');
+  const without=source.replace(/^  \{id:'wipe',.*\n/m,'');
+  assert.notEqual(source,without);
+  const {createWander:baseline}=await import('data:text/javascript;base64,'+Buffer.from(without).toString('base64'));
+  function simulate(make){
+    let seed=17,now=Date.UTC(2026,0,1,-8),day=0,mealDay=-1,wipes=0,previous=null,since=0;
+    const seen=new Map(), wiped=new Set();
+    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    const w=make({select:()=>[0,'read','Reading'],clock:()=>now,random});
+    w.begin();
+    for(let d=0;d<200;d++){
+      day=d;
+      for(let seconds=0;seconds<86400;seconds+=20){
+        const item=w.item;
+        if(item!==previous){
+          previous=item;since=now;
+          seen.set(item.id,(seen.get(item.id)??0)+1);
+          if(item.id==='wipe'){
+            assert.equal(mealDay,day,'wipe before meal');assert.ok(!wiped.has(day),'second wipe');
+            wiped.add(day);wipes++;
+          }
+        }
+        if(item.id==='eat'&&now-since+20000>=item.time*1000){
+          now+=20000;mealDay=day;w.done('eat');continue;
+        }
+        w.tick(20,{ready:true,doing:true});now+=20000;
+      }
+    }
+    return {seen,wipes};
+  }
+  const actual=simulate(createWander),old=simulate(baseline);
+  assert.ok(actual.wipes>0&&actual.wipes<=200);
+  const total=m=>[...m.values()].reduce((a,b)=>a+b,0);
+  const differences={};
+  for(const [id,n] of old.seen){
+    const diff=Math.abs(n/total(old.seen)-((actual.seen.get(id)??0)/(total(actual.seen)-actual.wipes)));
+    differences[id]=+diff.toFixed(3);assert.ok(diff<.03,id+' frequency difference '+diff);
+  }
+  t.diagnostic(JSON.stringify({wipes:actual.wipes,days:200,frequencyDifferences:differences}));
 });

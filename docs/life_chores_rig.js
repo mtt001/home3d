@@ -942,7 +942,7 @@ export function houseWipingAndTidy(T, k) {
     if (!stop) return;
     const last = i === pose.stops.length - 1;
     const press = smooth((t - .35)/1.55) * (1-smooth((t-7.8)/1.3));
-    const tuck = last ? smooth((t-9.0)/1.9) : 0;
+    const tuck = Math.max(i===0 ? 1-smooth(t/.8) : 0, last ? smooth((t-9.0)/1.9) : 0);
     const exit = pose.stow == null ? 0 : clamp(pose.stow/2.2);
     const retract = smooth(exit/.56), pocket = Math.max(tuck, smooth((exit-.48)/.52));
     const bend = press * (1-retract) * weight;
@@ -952,7 +952,7 @@ export function houseWipingAndTidy(T, k) {
     k.turnBody(k.head, v(1,0,0), -0.12 * bend);
     // Three slow passes, offset across the strip. Cosine eases both ends of each stroke.
     const phase = Math.max(0, Math.min(1, (t-1.9)/5.9));
-    const wave = -Math.cos(phase * Math.PI * 4);
+    const wave = -Math.cos((phase + .25*(1-smooth((t-1.9)/2.1))) * Math.PI * 4);
     const angle = stop.yaw, right = { x: Math.cos(angle), y: Math.sin(angle) };
     const forward = { x: Math.sin(angle), y: -Math.cos(angle) };
     const spot = { x: stop.spot.x + right.x*14*wave + forward.x*(phase-.5)*12,
@@ -960,11 +960,16 @@ export function houseWipingAndTidy(T, k) {
     k.turnBody(k.spine, UP, .065 * wave * press * (1-retract) * weight);
     k.turnBody(k.head, UP, .12 * wave * press * (1-retract) * weight);
     // Plan coordinates are stationary even if the root shifts as the knees bend.
-    const surface = planned(pose, spot, stop.height + 2.0, contact);
+    const surface = planned(pose, spot, stop.height + 2.05, contact);
     // The left hand rests on the clear edge while the right makes contact.
     const support = planned(pose, stop.support, stop.height + 1.5, low);
-    support.sub(a.copy(palmOffset).applyQuaternion(flat));
-    if (bend > .001) layPalm('L', support.add(a.copy(palmOffset).applyQuaternion(flat)), bend);
+    const down = smooth((t-1.05)/.85) * (1-smooth((t-7.8)/.85));
+    const lift = Math.max(1-down, retract);
+    support.y += 10 * lift;
+    support.z += 4 * smooth((t-6.4)/.6);
+    const leftWeight = smooth((t-.15)/.9) * (1-smooth((t-8.05)/.9)) *
+      (1-smooth((exit-.55)/.45)) * weight;
+    if (leftWeight > .001) layPalm('L', support, leftWeight, 1-lift*.9);
     arms.grip('L', 0);
     const amount = press * (1-retract);
     const carryQ = orient.copy(flat).premultiply(pitch.setFromAxisAngle(v(1,0,0), -.85));
@@ -981,8 +986,8 @@ export function houseWipingAndTidy(T, k) {
       prop.cloth.quaternion.copy(localQ).multiply(flat.clone().invert());
       prop.cloth.position.copy(p).add(a.set(0,9,-2.2).applyQuaternion(localQ));
       // When pocketed the cloth is entirely inside the body and no longer drawn.
-      prop.cloth.scale.setScalar(Math.max(.001, 1-smooth((pocket-.65)/.35)));
-      prop.cloth.visible = pocket < .995;
+      prop.cloth.scale.setScalar(Math.max(.001, (1-smooth((pocket-.65)/.35))*smooth(weight/.25)));
+      prop.cloth.visible = pocket < .995 && weight > .001;
     }
   }
 

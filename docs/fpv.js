@@ -1251,9 +1251,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     const doing=life.activity?.id;
     laid=doing==='bowls'||laid&&doing!=='brew'&&roomAt(point.x,point.y)==='廚房';
     setMealSet(laid);
-    house.tick(stepTime,life.pose,getDogBrain?.());
+    house.tick(stepTime,life.pose,getDogBrain?.(),life.scene);
     if(life.facing!=null)yaw+=Math.atan2(Math.sin(life.facing-yaw),Math.cos(life.facing-yaw))*(1-Math.exp(-dt*6));
-    let walking = false, manualYaw = null;
+    let walking=false,manualYaw=null;
     if(route.length||events.isSeated()||guide.isGuiding){driveX=driveY=0;}
     if(!route.length||length)routeSpeed=0;
     if (!rising && !life.rising && !life.holding && (length > 0 || Math.hypot(driveX,driveY)>.01)) {
@@ -1374,10 +1374,10 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         petYaw=null;
       }
     }
-    let bodyYaw = !events.isSeated() && routeYaw !== null ? routeYaw : manualYaw ?? travelYaw ?? petYaw ?? stopHeading ?? yaw;
+    let bodyYaw=!events.isSeated()&&routeYaw!=null?routeYaw:manualYaw??travelYaw??petYaw??stopHeading??yaw;
     // A side step along the table: he keeps facing it and the lens stays.
-    const sidestep=walking&&life.pose?.id==='wipe'&&life.pose.leg===1&&life.pose.weight>.99;
-    if(sidestep)bodyYaw=life.pose.yaw;
+    const side=life.pose?.id==='wipe'&&life.pose.leg===1,sidestep=walking&&side;
+    if(side)yaw=bodyYaw=life.pose.yaw;
     if(ownerTurn&&(length||turn||walking||route.length||life.active||events.isSeated()))ownerTurn=null;
     if(ownerTurn){
       const gap=Math.atan2(Math.sin(ownerTurn.to-ownerTurn.from),Math.cos(ownerTurn.to-ownerTurn.from));
