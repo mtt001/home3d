@@ -32,8 +32,8 @@ test('two lifts, towel return and interruption close the tap',()=>{
   assert.equal(facewashBeat(5.5).lift,1);
   assert.equal(facewashBeat(10.5).lift,1);
   assert.equal(facewashBeat(8.1).lift,0);
-  assert.equal(facewashBeat(17).towel,1);
-  assert.equal(facewashBeat(22).towel,0);
+  assert.equal(facewashBeat(18).towel,1);
+  assert.equal(facewashBeat(22.5).towel,0);
   for(let t=0;t<=24;t+=1/60){
     for(const n of Object.values(facewashBeat(t)))assert.ok(n>=0&&n<=1);
     assert.equal(facewashBeat(t,3.4).tap,0);
@@ -92,7 +92,9 @@ test('an owner wash counts for the morning or evening row',()=>{
 const three=process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE;
 test('sculpted palms and towel meet the fitted face',{skip:!three},async()=>{
   const {probe,verifyFacewash}=await import('../tools/life_facewash_probe.mjs');
-  verifyFacewash(await probe({quick:true}),{quick:true});
+  const result=await probe({quick:true});
+  verifyFacewash(result,{quick:true});
+  for(const side of [0,1])assert.ok(result.ranges['towelGrip'+side+'Cm'][0]<=2);
 });
 
 test('the basin camera stays on the same side throughout the action',()=>{

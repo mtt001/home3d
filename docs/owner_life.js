@@ -291,7 +291,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     // Return the brewed mug to its actual support before releasing this pose,
     // including when the owner stops the scene mid-sip.
     if(choreograph&&elapsed>0&&(current.id==='brew'&&last.t<44||current.id==='juice'&&last.t<52||current.id==='bowls'&&last.t<MEAL_SECONDS)&&last.stow==null){last.stow=0;depart+=current.id==='brew'?BREW_STOW:current.id==='juice'?JUICE_STOW:STOW;}
-    if(choreograph&&elapsed>0&&last.id==='facewash'&&last.t<21.7&&last.stow==null){last.stow=0;depart+=3.4;}
+    if(choreograph&&elapsed>0&&last.id==='facewash'&&last.t<22.5&&last.stow==null){last.stow=0;depart+=3.4;}
     if(choreograph&&elapsed>0&&last.id==='wipe'&&last.t<current.lasts-.5&&last.stow==null){last.stow=0;depart+=2.2;}
     // Dishes in his hands: he sets them down in front of him before anything else.
     if(choreograph&&current.fromKitchen&&last?.stow==null&&(last.carry||last.t<10.8)){

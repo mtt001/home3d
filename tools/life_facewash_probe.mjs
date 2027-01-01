@@ -126,7 +126,8 @@ const feet=['footl','footr'].map(name=>{
   const foot=bone(name);
   return {foot,start:foot.getWorldPosition(V()),flat:foot.getWorldQuaternion(Q())};
 });
-let prev=null;
+let prev=null,prevCloth=null;
+const dryY=[[],[]];
 const localBasin=p=>{
   const a=place.anchor.angle||0,x=p.x-place.anchor.x,z=p.z-place.anchor.y;
   return V(x*Math.cos(a)+z*Math.sin(a),p.y,-x*Math.sin(a)+z*Math.cos(a));
@@ -207,7 +208,29 @@ function sample(t,mode='main',stow=null){
   for(const side of ['l','r']){
     const w=wrist(side);max(mode+'FlexAbsDeg',Math.abs(w[0]));max(mode+'SideAbsDeg',Math.abs(w[1]));
   }
+  const towel=avatar.root.parent.getObjectByName('facewash-towel');
+  if(towel){
+    const p=towel.getWorldPosition(V());
+    if(prevCloth)max(mode+'ClothStepCm',p.distanceTo(prevCloth));
+    prevCloth=p;
+  }
   if(mode!=='main')return;
+  const rootQ=avatar.root.getWorldQuaternion(Q()).invert();
+  const mid=bone('upperarml').getWorldPosition(V()).lerp(bone('upperarmr').getWorldPosition(V()),.5);
+  for(const side of ['l','r']){
+    const elbow=bone('lowerarm'+side).getWorldPosition(V());
+    const shoulder=bone('upperarm'+side).getWorldPosition(V());
+    const d=elbow.clone().sub(shoulder).applyQuaternion(rootQ);
+    max('elbowAboveShoulderCm',d.y);
+    const lateral=elbow.clone().sub(mid).applyQuaternion(rootQ).x*(side==='l'?-1:1);
+    if(lateral<0)max('elbowAcrossBodyCm',-lateral);
+    if(t>=12.7&&t<=14.7){
+      max('tapElbowAboveShoulderCm',d.y);
+      if(lateral<0)max('tapElbowAcrossBodyCm',-lateral);
+      if(side==='l')max('freeHandHipDistanceCm',palms[0].distanceTo(bone('upperlegl').getWorldPosition(V())));
+    }
+    if((t<2.2||t>12.7&&t<14.7)&&side==='r')max('tapFlexDeg',Math.abs(wrist(side)[0]));
+  }
   count('frames');
   const active=beat.lift>.98, dry=beat.towel>.98&&beat.pat>.98;
   if(active||dry){
@@ -242,27 +265,31 @@ function sample(t,mode='main',stow=null){
       range('cupHeightCm',b.y);
     }
   }
-  if((t>=.8&&t<=1.35)||(t>=13.45&&t<=13.9)||beat.towel>.05){
-    const drying=beat.towel>.05;
-    const object=avatar.root.parent.getObjectByName(drying?'facewash-fold':'facewash-handle');
-    const local=object.matrixWorld.clone().invert();
+  if((t>=.8&&t<=1.35)||(t>=13.45&&t<=13.9)){
+    const object=avatar.root.parent.getObjectByName('facewash-handle');
+    const local=object.matrixWorld.clone().invert(),box=object.geometry.parameters;
     let nearest=Infinity;
     for(const {i} of vertices[1]){
       const v=hand.getVertexPosition(i,V()).applyMatrix4(hand.matrixWorld).applyMatrix4(local);
-      if(drying){
-        const edge=Math.min(4.5-Math.abs(v.x),3-v.y,11+v.y);
-        if(edge<0)continue;
-        const u=Math.min(1,edge/1.5),height=1.95*u*u*(3-2*u)+.22*Math.cos(v.x*1.35)+.08*Math.sin(v.y*2);
-        nearest=Math.min(nearest,Math.abs(v.z-height));
-      }else{
-        const box=object.geometry.parameters;
-        nearest=Math.min(nearest,Math.hypot(Math.max(0,Math.abs(v.x)-box.width/2),
-          Math.max(0,Math.abs(v.y)-box.height/2),Math.max(0,Math.abs(v.z)-box.depth/2)));
-      }
+      nearest=Math.min(nearest,Math.hypot(Math.max(0,Math.abs(v.x)-box.width/2),
+        Math.max(0,Math.abs(v.y)-box.height/2),Math.max(0,Math.abs(v.z)-box.depth/2)));
     }
-    range(drying?'towelGripCm':t<2?'tapOnCm':'tapOffCm',nearest);
-    if(!Number.isFinite(nearest))count('missingGrip');
-    if(drying&&nearest>1.5)count('looseGrip_s'+Math.floor(t));
+    range(t<2?'tapOnCm':'tapOffCm',nearest);
+  }
+  if(beat.towel>.05&&Math.round(t*60)%6===0){
+    const cloth=avatar.root.parent.getObjectByName('facewash-fabric');
+    const attr=cloth.geometry.attributes.position,points=[];
+    for(let j=0;j<attr.count;j++)points.push(V().fromBufferAttribute(attr,j).applyMatrix4(cloth.matrixWorld));
+    for(let side=0;side<2;side++){
+      let nearest=Infinity;
+      for(let j=0;j<vertices[side].length;j+=16){
+        const {i,palm}=vertices[side][j];if(!palm)continue;
+        const p=hand.getVertexPosition(i,V()).applyMatrix4(hand.matrixWorld);
+        for(const c of points)nearest=Math.min(nearest,p.distanceTo(c));
+      }
+      range('towelGrip'+side+'Cm',nearest);
+      range('towelGrip'+side+'_s'+Math.floor(t),nearest);
+    }
   }
   if(beat.towel>.98){
     const cloth=avatar.root.parent.getObjectByName('facewash-fabric');
@@ -279,6 +306,23 @@ function sample(t,mode='main',stow=null){
         if(d<0&&Number.isFinite(d))inside=Math.max(inside,-d);
       }
       range('towelGapCm',gap);max('towelInsideCm',inside);
+      if(Math.round(t*60)%6===0){
+        const ih=head.matrixWorld.clone().invert();
+        const points=[];
+        for(let i=0;i<attr.count;i++)points.push(V().fromBufferAttribute(attr,i).applyMatrix4(cloth.matrixWorld).applyMatrix4(ih).multiplyScalar(scale));
+        // Compare the drawn fabric with the fitted face triangles in each band.
+        const bands={forehead:[3,8],eyes:[0,3],nose:[-3,0],mouth:[-6,-3],chin:[-10,-6]};
+        for(const [name,[lo,hi]] of Object.entries(bands)){
+          let nearest=Infinity;
+          for(const {tri} of surfaces.face){
+            const c=tri.getMidpoint(V());
+            if(Math.abs(c.x)>2||c.y<lo||c.y>hi)continue;
+            for(const p of points)nearest=Math.min(nearest,p.distanceTo(c));
+          }
+          range('cloth'+name+'Cm',nearest);
+        }
+        for(let side=0;side<2;side++)dryY[side].push(palms[side].clone().applyMatrix4(ih).y*scale);
+      }
     }
   }
   for(const {foot,start,flat} of feet){
@@ -306,7 +350,7 @@ for(let f=0;f<=24*60;f++){
   const t=f/60;
   const fade=Math.min(1,t*1.6);
   update(t,fade*fade*(3-2*fade));
-  if(!quick||[330,630,1050].some(at=>Math.abs(f-at)<=2))sample(t);
+  if(!quick||[330,630,1110].some(at=>Math.abs(f-at)<=2))sample(t);
   else {prev=null;prevBone=null;}
 }
 if(!quick){
@@ -318,12 +362,12 @@ if(!quick){
   globalThis.window={addEventListener(){}};
   globalThis.document={createElement:()=>({style:{}})};
   try{
-    for(const stop of [24,.35,2.43,4.51,6.59,8.67,10.75,12.83,14.91,16.99,19.07,21.15,23.23]){
+    for(const stop of [24,0,.5,1,1.5,2,...Array.from({length:24},(_,i)=>12+i*.5)]){
       const life=createLife({select:storyAt,host:{append(){},dataset:{}},begin:()=>structuredClone(place),stop(){}});
       assert.ok(life.ask('facewash'));
       life.settle();
-      const frames=Math.round(stop*60);
-      if(stop!==24)prev=null;
+      const frames=Math.max(1,Math.round(stop*60));
+      if(stop!==24){prev=null;prevCloth=null;}
       for(let f=1;f<=frames;f++){
         life.tick(1/60,true,false);
         if(stop===24||f<frames-90)continue;
@@ -331,7 +375,7 @@ if(!quick){
         update(p.t,p.weight);sample(p.t,'stop');
       }
       life.cancel();
-      if(stop<21.7)assert.equal(life.pose.stow,0);
+      if(stop>0&&stop<21.7)assert.equal(life.pose.stow,0);
       for(let f=1;f<=275;f++){
         life.tick(1/60,false,false);
         const p=life.pose;
@@ -346,6 +390,7 @@ if(!quick){
     }
   }finally{[globalThis.window,globalThis.document]=saved;}
 }
+for(let side=0;side<2;side++)if(dryY[side].length)maxima['dryVerticalTravel'+side+'Cm']=Math.max(...dryY[side])-Math.min(...dryY[side]);
 for(const r of Object.values(ranges))for(let i=0;i<2;i++)r[i]=+r[i].toFixed(3);
 for(const k of Object.keys(maxima))maxima[k]=+maxima[k].toFixed(3);
 return {routes,scale,ranges,maxima,worst,counts,jumps,hits,faceWorst,clearanceAt};
@@ -363,14 +408,19 @@ export function verifyFacewash(r,{quick=false}={}){
   assert.equal(m.washNoseInsideCm??0,0);
   assert.equal(m.washEyeInsideCm??0,0);
   assert.ok(g.towelGapCm[0]>=-.5&&g.towelGapCm[1]<=1.5,JSON.stringify(g.towelGapCm));
-  assert.ok((m.towelInsideCm??0)<=.5);
+  assert.ok((m.towelInsideCm??0)<=.3);
   if(!quick){
-    assert.equal(c.stopCases,12);
+    assert.equal(c.stopCases,29);
     assert.equal(c.missingGrip??0,0);
-    assert.ok(g.towelGripCm[1]<=1.5);
+    for(const k of ['towelGrip0Cm','towelGrip1Cm'])assert.ok(g[k][1]<=2,k);
+    for(const k of ['clothforeheadCm','clotheyesCm','clothnoseCm','clothmouthCm'])assert.ok(g[k]?.[0]<=1.5,k);
+    for(const side of [0,1])assert.ok(m['dryVerticalTravel'+side+'Cm']>=4);
+    assert.ok(m.tapFlexDeg<45);
+    assert.ok((m.tapElbowAboveShoulderCm??0)<=0);
+    assert.ok((m.tapElbowAcrossBodyCm??0)<=0);
     for(const k of ['tapOnCm','tapOffCm'])assert.ok(g[k][1]<1,k);
     for(const mode of ['main','stop']){
-      assert.ok(m[mode+'HandStepCm']<=8,mode+' hand step');
+      assert.ok(m[mode+'HandStepCm']<=(mode==='stop'?4.5:8),mode+' hand step');
       assert.ok(m[mode+'FlexAbsDeg']<=75,mode+' wrist flexion');
       assert.ok(m[mode+'SideAbsDeg']<=30,mode+' wrist side');
     }

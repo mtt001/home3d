@@ -9,8 +9,8 @@ export function facewashBeat(t,stow=null){
   const tap=pulse(t,.65,14.1,.8)*(1-smooth((out-.20)*4));
   const cup=pulse(t,1.5,13.6,1.05);
   const lift=Math.max(pulse(t,3.55,7.85,1.25),pulse(t,8.55,12.85,1.25));
-  const towel=pulse(t,15.0,21.4,1.15);
-  const pat=pulse(t,16.2,19.8,.8);
+  const towel=pulse(t,16.4,22.4,1.05);
+  const pat=pulse(t,17,20.6,.8);
   const bend=pulse(t,1.65,14.5,1.55)*(1-smooth(out));
   const shut=Math.max(lift,pulse(t,15.3,20.6,.55))*(1-smooth(out*2));
   return {tap,cup,lift,towel,pat,bend,shut,out};
@@ -37,42 +37,61 @@ export function createFacewash(T,root,head,base){
   handle.rotation.y=-.93;
   handle.position.set(-5.3,.45,-7.13);
   // A small rail on the basin's right edge supports the folded towel.
-  const bar=add(base,new T.CylinderGeometry(.65,.65,12,10),metal,'facewash-rail');
-  bar.rotation.x=Math.PI/2;bar.position.set(-24,90,-3);
-  for(const z of [-8,2]){
+  const bar=add(base,new T.TorusGeometry(8,.65,10,32),metal,'facewash-rail');
+  bar.rotation.y=Math.PI/2;bar.position.set(-12,106,-14);
+  for(const z of [-14]){
     const bracket=add(base,new T.BoxGeometry(8,1.2,1.2),metal,'rail-bracket');
-    bracket.position.set(-20,85,z);
-    const post=add(base,new T.CylinderGeometry(.55,.55,5,8),metal,'rail-post');
-    post.position.set(-24,87.5,z);
+    bracket.position.set(-8,85,z);
+    const post=add(base,new T.CylinderGeometry(.55,.55,16,8),metal,'rail-post');
+    post.position.set(-12,93,z);
   }
   const cloth=group(base,'facewash-towel');
   const fabric=mat(0x86aeb2,{side:T.DoubleSide,roughness:1});
-  // A soft folded hand towel. The top edge is at y=3 in the grip frame.
-  const sheet=new T.PlaneGeometry(9,14,12,18), pos=sheet.attributes.position;
+  // Folded towel, with a flexible front and back joined along the hem.
+  const sheet=new T.PlaneGeometry(28,30,28,30), pos=sheet.attributes.position;
+  const restShape=[];
   for(let i=0;i<pos.count;i++){
-    const x=pos.getX(i), y=pos.getY(i)-4;
-    pos.setXYZ(i,x,y,.22*Math.cos(x*1.35)+.08*Math.sin(y*2));
+    const x=pos.getX(i), y=pos.getY(i);
+    restShape.push([x,y]);
+    pos.setXYZ(i,x,y,.35*Math.cos(x*.9)+.12*Math.sin(y*1.4));
   }
   sheet.computeVertexNormals();
   add(cloth,sheet,fabric,'facewash-fabric');
-  // Folded layers meet at the hem and thicken under his palm.
   const back=sheet.clone(),layers=back.attributes.position;
-  for(let i=0;i<layers.count;i++){
-    const x=layers.getX(i),y=layers.getY(i);
-    const edge=Math.min(4.5-Math.abs(x),3-y,11+y);
-    layers.setZ(i,pos.getZ(i)+1.95*smooth(edge/1.5));
-  }
+  for(let i=0;i<layers.count;i++)layers.setZ(i,pos.getZ(i)+.7);
   back.computeVertexNormals();
   add(cloth,back,fabric,'facewash-fold');
+  const hems=[];
+  let draped=-1;
+  function drape(amount){
+    if(amount===draped)return;
+    draped=amount;
+    for(let i=0;i<pos.count;i++){
+      const [x,y]=restShape[i];
+      const curve=-.012*x*x-.003*y*y;
+      const ripple=.35*Math.cos(x*.9)+.12*Math.sin(y*1.4);
+      pos.setZ(i,ripple+amount*curve);
+      layers.setZ(i,ripple+amount*curve+.7);
+    }
+    for(const geo of hems){
+      const a=geo.attributes.position;
+      for(let i=0;i<a.count;i++)a.setZ(i,geo.userData.z[i]+amount*(-.012*a.getX(i)**2-.003*a.getY(i)**2));
+      a.needsUpdate=true;
+    }
+    pos.needsUpdate=layers.needsUpdate=true;
+    sheet.computeVertexNormals();back.computeVertexNormals();
+  }
   const seam=mat(0xb4ceca,{roughness:1});
-  for(const y of [-10,-9.4]){
-    const pts=Array.from({length:13},(_,i)=>V(-4.4+i*8.8/12,y,.24*Math.cos((-4.4+i*8.8/12)*1.35)+.09));
-    add(cloth,new T.TubeGeometry(new T.CatmullRomCurve3(pts),16,.11,5,false),seam,'hem');
+  for(const y of [-14,-13.4]){
+    const pts=Array.from({length:13},(_,i)=>V(-13.5+i*27/12,y,.24*Math.cos((-13.5+i*27/12)*1.35)+.09));
+    const geo=new T.TubeGeometry(new T.CatmullRomCurve3(pts),16,.11,5,false);
+    geo.userData.z=Array.from({length:geo.attributes.position.count},(_,i)=>geo.attributes.position.getZ(i));
+    hems.push(geo);add(cloth,geo,seam,'hem');
   }
   const goals=[V(),V()], hands=[Q(),Q()];
   const palmOffset=V(0,5,-2.2);
   const rest=[V(),V()], face=[V(),V()], waterAt=[V(),V()];
-  const anchor=V(-24,87,-3), anchorQ=clothQ.clone();
+  const anchor=V(-12,83,-14), anchorQ=clothQ.clone();
   const worldP=(p)=>base.localToWorld(p.clone());
   const baseQ=Q(),headQ=Q(),rootQ=Q(),tmp=V();
   function wrist(out,center,orientation){
@@ -82,7 +101,7 @@ export function createFacewash(T,root,head,base){
     stream.visible=false;
     for(const drop of drops)drop.visible=false;
     lever.rotation.z=0;
-    cloth.position.copy(anchor);cloth.quaternion.copy(anchorQ);
+    cloth.position.copy(anchor);cloth.quaternion.copy(anchorQ);drape(0);
   }
   function prepare(pose,x,z,weight,cx=0,cy=0){
     const t=pose.t||0, b=facewashBeat(t,pose.stow);
@@ -112,12 +131,13 @@ export function createFacewash(T,root,head,base){
     const tapQ=baseQ.clone().multiply(rot(X,-Math.PI/2));
     const tapAt=worldP(V(-12,103,mix(3,-3,smooth((t-2)/2))));
     const parked=worldP(anchor), parkedQ=baseQ.clone().multiply(anchorQ);
-    // The cloth is lifted from its rail and stays attached to the right palm.
-    const cheek=head.localToWorld(V(-.155,-.005,.218));
-    const dryQ=headQ.clone().multiply(rot(Y,-.52)).multiply(rot(Z,-.25));
-    const dryNormal=Z.clone().applyQuaternion(dryQ);
-    cheek.addScaledVector(V(0,0,1).applyQuaternion(headQ),1.25);
-    cheek.addScaledVector(dryNormal,.65+.65*(1-Math.cos((t-16)*Math.PI*2/1.05))*.5);
+    // Both palms follow the same folded cloth frame.
+    const dryQ=headQ.clone();
+    const patPhase=(t-16)*Math.PI*2/1.05;
+    const sweep= Math.max(-1,Math.min(1,(t-18.1)/1.55));
+    const patY=-.02-.115*sweep+.022*Math.cos(patPhase);
+    const cheek=head.localToWorld(V(0,patY,.291+.008*(1-Math.cos(patPhase))));
+    drape(b.towel);
     const clothPos=parked.clone().lerp(cheek,b.towel);
     const clothRot=parkedQ.clone().slerp(dryQ,b.towel);
     // Follow the same arc on pickup and return, clear of the basin lip.
@@ -170,7 +190,7 @@ export function createFacewash(T,root,head,base){
       const goal=wrist(goals[i],rest[i],restQ);
       hands[i].copy(restQ);
       // The fixture faces him. Its positive X is his left, the opposite of root X.
-      const waterW=b.cup;
+      const waterW=b.cup*(i?1:1-pulse(t,12.55,14.8,.52));
       const scoop=wq.clone().multiply(rot(Z,s*.16));
       const gw=wrist(V(),waterAt[i],scoop);
       goal.lerp(gw,waterW);goal.addScaledVector(V(s,0,0).applyQuaternion(baseQ),10*Math.sin(Math.PI*waterW));goal.y+=12*Math.sin(Math.PI*waterW)*(1-b.lift);hands[i].slerp(scoop,waterW);
@@ -189,20 +209,21 @@ export function createFacewash(T,root,head,base){
         const off=pulse(t,12.72,14.64,.72);
         goal.lerp(g,off);goal.addScaledVector(V(0,0,-1).applyQuaternion(baseQ),3*Math.sin(Math.PI*off));goal.y+=8*Math.sin(Math.PI*off);goal.addScaledVector(V(-1,0,0).applyQuaternion(baseQ),10*Math.sin(Math.PI*off));hands[i].slerp(tapQ,off);
       }
-      if(i){
+      {
         const normal=Z.clone().applyQuaternion(clothRot);
-        const grip=clothPos.clone().addScaledVector(normal,2.3);
+        const grip=clothPos.clone().addScaledVector(normal,1.8)
+          .add(V(s*12,0,-1.7*b.towel).applyQuaternion(clothRot));
         const g=wrist(V(),grip,clothRot);
-        const k=smooth((t-14.3)/.7)*smooth((22.55-t)/1.1);
+        const k=(i?smooth((t-14.65)/1.75):smooth((t-13.7)/2.7))*smooth((23.7-t)/1.3);
         goal.lerp(g,k);hands[i].slerp(clothRot,k);
       }
       if(b.out>0){
         const before=goal.clone(),beforeQ=hands[i].clone();
         const release=smooth((b.out-.42)/.58);
         const g=i?wrist(V(),tapAt,tapQ):wrist(V(),rest[i],restQ);
-        if(i&&b.towel>0){
+        if(b.towel>0){
           // Keep the cloth in his grasp until it reaches the rail.
-          const grip=clothPos.clone().addScaledVector(Z.clone().applyQuaternion(clothRot),2.3);
+          const grip=clothPos.clone().addScaledVector(Z.clone().applyQuaternion(clothRot),1.8).add(V(s*12,0,-1.7*b.towel).applyQuaternion(clothRot));
           goal.copy(wrist(V(),grip,clothRot));hands[i].copy(clothRot);
           const letGo=smooth((b.out-.55)/.45);
           goal.lerp(wrist(V(),rest[i],restQ),letGo);hands[i].slerp(restQ,letGo);
@@ -219,7 +240,7 @@ export function createFacewash(T,root,head,base){
       // Fade in the IK with the scene, keeping the props in the room.
       goals[i].lerp(root.localToWorld(V(i?26:-26,85-root.position.y,-7)),1-weight);
     }
-    return {goals,hands,beat:b,grip:[.12*b.cup*(1-b.lift)+.035*b.lift,.12*b.cup*(1-b.lift)+.035*b.lift+.26*b.towel]};
+    return {goals,hands,beat:b,grip:[.12*b.cup*(1-b.lift)+.035*b.lift+.55*b.towel,.12*b.cup*(1-b.lift)+.035*b.lift+.55*b.towel]};
   }
   return {prepare,idle};
 }
@@ -232,7 +253,7 @@ export function facewashRig(T,root,arms,model){
   const face=createFacewash(T,root,head,base);
   const axis=new T.Vector3(),q=new T.Quaternion();
   const dir=new T.Vector3(),bounded=new T.Vector3(),swing=new T.Quaternion(),world=new T.Quaternion(),parent=new T.Quaternion();
-  function constrain(side){
+  function constrain(side,tap=false){
     const s=arms.sides[side];
     s.palm.getWorldQuaternion(world);
     dir.copy(s.palm.getWorldPosition(bounded)).sub(s.fore.getWorldPosition(new T.Vector3()))
@@ -242,7 +263,7 @@ export function facewashRig(T,root,arms,model){
     const x=radial?dir.x/radial:0,z=radial?dir.z/radial:1;
     const slope=1/Math.sqrt((x/Math.tan(29.5*Math.PI/180))**2+
       (z/Math.tan((z<0?69.5:74.5)*Math.PI/180))**2);
-    const angle=Math.atan2(radial,dir.y),limit=Math.atan(slope);
+    const angle=Math.atan2(radial,dir.y),limit=Math.min(Math.atan(slope),tap?44*Math.PI/180:Infinity);
     if(angle<=limit)return;
     bounded.set(x*Math.sin(limit),Math.cos(limit),z*Math.sin(limit));
     swing.setFromUnitVectors(bounded,dir);
@@ -250,10 +271,10 @@ export function facewashRig(T,root,arms,model){
     s.palm.quaternion.copy(parent).multiply(world).multiply(swing);
     s.palm.updateMatrixWorld(true);
   }
-  const last=[null,null],lastQ=[null,null],drawn=[null,null];let clock=null;
+  const last=[null,null],lastQ=[null,null],drawn=[null,null],centres=[null,null];let clock=null;
   const apply=(pose,x,z,cx,cy)=>{
     const time=(pose.t??0)+(pose.stow??0),dt=clock==null?Infinity:time-clock;
-    if(dt<0||dt>.12){last.fill(null);lastQ.fill(null);drawn.fill(null);}
+    if(dt<0||dt>.12){last.fill(null);lastQ.fill(null);drawn.fill(null);centres.fill(null);}
     const bend=facewashBeat(pose.t,pose.stow).bend*pose.weight;
     if(bend)arms.stoop?.(4.2*bend,null,0,true);
     if(spine)arms.turn(spine,q.setFromAxisAngle(axis.set(1,0,0).applyQuaternion(root.quaternion),-.54*bend));
@@ -261,18 +282,19 @@ export function facewashRig(T,root,arms,model){
     for(const [i,side] of ['L','R'].entries()){
       // Bound the wrist path as the elbow folds around the tap and on cancellation.
       if(last[i]&&dt>=0&&dt<=.12){
-        const d=last[i].distanceTo(f.goals[i]),step=215*dt;
+        const d=last[i].distanceTo(f.goals[i]),step=175*dt;
         if(d>step)f.goals[i].lerp(last[i],1-step/d);
         f.hands[i].copy(lastQ[i].clone().rotateTowards(f.hands[i],8*dt));
       }
       (last[i]??=f.goals[i].clone()).copy(f.goals[i]);
-      const pole=new T.Vector3(i?.82:-.82,-1,-.25+(i?1.05*pulse(pose.t,12.55,14.8,.52):0)).applyQuaternion(root.quaternion);
+      const working=pulse(pose.t,12.55,14.8,.52);
+      const pole=new T.Vector3(i?.82:-.82,-1,-.25+(i?1.05*working:0)).applyQuaternion(root.quaternion);
       const target=f.goals[i].clone(),offset=new T.Vector3(0,5,-2.2);
       const center=target.clone().add(offset.clone().applyQuaternion(f.hands[i]));
       for(let pass=0;pass<(pose.weight>=.999?3:1);pass++){
         arms.reachTo(target,side,{hand:f.hands[i],bend:pole,bendWeight:1,weight:pose.weight});
 
-        constrain(side);
+        constrain(side,!!i&&(pose.t<2.2||working>0));
         if(pose.weight<.999)break;
         const palm=arms.sides[side].palm;
         const actual=palm.getWorldPosition(new T.Vector3()).add(offset.clone().applyQuaternion(palm.getWorldQuaternion(new T.Quaternion())));
@@ -285,13 +307,26 @@ export function facewashRig(T,root,arms,model){
       // go of the rail. Follow the previous drawn hand through this point.
       const palm=arms.sides[side].palm;
       palm.getWorldQuaternion(world);
-      if(drawn[i]&&dt>0&&dt<=.12&&drawn[i].angleTo(world)>15*dt){
-        drawn[i].rotateTowards(world,15*dt);
+      if(drawn[i]&&dt>0&&dt<=.12&&drawn[i].angleTo(world)>10*dt){
+        drawn[i].rotateTowards(world,10*dt);
         palm.parent.getWorldQuaternion(parent).invert();
         palm.quaternion.copy(parent).multiply(drawn[i]);
         palm.updateMatrixWorld(true);
-        constrain(side);
+        constrain(side,!!i&&(pose.t<2.2||working>0));
       }
+      // Limit the drawn palm centre as well as the requested wrist path.
+      const actual=palm.getWorldPosition(new T.Vector3()).add(offset.clone().applyQuaternion(palm.getWorldQuaternion(new T.Quaternion())));
+      if(centres[i]&&dt>0&&dt<=.12){
+        const delta=actual.clone().sub(centres[i]);
+        if(delta.length()>250*dt){
+          const goal=centres[i].clone().add(delta.setLength(250*dt))
+            .sub(offset.clone().applyQuaternion(palm.getWorldQuaternion(new T.Quaternion())));
+          arms.reachTo(goal,side,{hand:palm.getWorldQuaternion(new T.Quaternion()),bend:pole,bendWeight:1,weight:1});
+          constrain(side,!!i&&(pose.t<2.2||working>0));
+        }
+      }
+      (centres[i]??=new T.Vector3()).copy(palm.getWorldPosition(new T.Vector3()))
+        .add(offset.clone().applyQuaternion(palm.getWorldQuaternion(new T.Quaternion())));
       palm.getWorldQuaternion(drawn[i]??=new T.Quaternion());
       arms.grip(side,pose.weight*f.grip[i]);
     }
