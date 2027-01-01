@@ -102,7 +102,17 @@ export function createFacewash(T,root,head,base){
       const drop=mix(y,7.5-Math.abs(y),fold);
       const width=x*(1-.25*fold);
       const curl=fold*Math.tanh(y)*1.1;
-      pos.setXYZ(i,width,drop,z+curl);layers.setXYZ(i,width,drop,z+curl+.45);
+      // The surplus above the forehead folds back over the crown. Side
+      // panels gather near the cheeks and the corners round into the hem.
+      const faceY=drop+centerY;
+      const crown=Math.max(0,faceY-8)*amount;
+      const side=smooth((Math.abs(x)-6)/8)*amount;
+      const corner=smooth((Math.abs(x)-9)/5)*smooth((Math.abs(y)-9)/6)*amount;
+      const px=width-Math.sign(x)*(2.2*side+1.5*corner);
+      const py=drop-.32*crown-Math.sign(y)*1.6*corner
+        +.35*amount*smooth((-y-10)/5)*Math.cos(x*1.15);
+      const pz=z+curl-1.15*crown-1.3*side;
+      pos.setXYZ(i,px,py,pz);layers.setXYZ(i,px,py,pz+.45);
     }
     for(const geo of hems){
       const a=geo.attributes.position;
