@@ -219,22 +219,23 @@ export function lifeRig(T,root,arms,model){
   const slippers=slipperPair(T,root),blanket=makeBlanket(T,root);
   // Per rig and arm: neither hand inherits the other hand's last swivel.
   let guard,rinseArm;
-  let sleeveFrame=0,brewTwist=false,sleeveHooked=false;
+  let sleeveFrame=0,brewTwist=false,washTwist=false,sleeveHooked={};
   // Ease the sleeve swivel without moving the palm off the solved grip.
-  function easeBrewSleeve(){
-    const forearm=arms.sides.L.fore;
+  function easeSleeve(side){
+    const forearm=arms.sides[side].fore;
     if(!forearm)return;
-    sleeveHooked=true;
+    sleeveHooked[side]=true;
     for(const joint of forearm.children){
-      if(!joint.name.startsWith('forearm-twist-l-'))continue;
+      if(!joint.name.startsWith('forearm-twist-'))continue;
       const updateWorld=joint.updateMatrixWorld,rotation=joint.quaternion.clone();
       let lastFrame=-1,settling=true;
       joint.updateMatrixWorld=function(force){
         updateWorld.call(this,force);
-        if(!brewTwist&&!settling)return;
+        const active=washTwist||side==='L'&&brewTwist;
+        if(!active&&!settling)return;
         if(lastFrame!==sleeveFrame){
           const angle=rotation.angleTo(this.quaternion);
-          settling=brewTwist||angle>.18;
+          settling=active||angle>.18;
           if(settling&&angle>.18)rotation.slerp(this.quaternion,.18/angle);
           else rotation.copy(this.quaternion);
           lastFrame=sleeveFrame;
@@ -297,7 +298,9 @@ export function lifeRig(T,root,arms,model){
     lastRoot.copy(rootAt);rootSeen=true;
     root.userData.juiceClock=pose?.id==='juice'?pose.t+(pose.stow??0):null;
     sleeveFrame++;brewTwist=pose?.id==='brew';
-    if(brewTwist&&!sleeveHooked)easeBrewSleeve();
+    washTwist=pose?.id==='facewash';
+    if((brewTwist||washTwist)&&!sleeveHooked.L)easeSleeve('L');
+    if(washTwist&&!sleeveHooked.R)easeSleeve('R');
     // Carrying the dogs' dishes from the counter has its own props and hands: nothing of the jug's.
     if(pose?.id==='feed'&&pose.fromKitchen)pose={...pose,id:'serve'};
     setKitchenActivity(pose?.id==='juice'&&pose.stow>=STOW?null:pose?.id);

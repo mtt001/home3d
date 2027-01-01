@@ -98,6 +98,9 @@ test('sculpted palms and towel meet the fitted face',{skip:!three},async()=>{
   const {probe,verifyFacewash}=await import('../tools/life_facewash_probe.mjs');
   const result=await probe({quick:true});
   verifyFacewash(result,{quick:true});
+  assert.ok(result.maxima.mainElbowStepCm<=4);
+  assert.ok(result.maxima.mainSleeveStepCm<=4);
+  assert.ok(!result.maxima.elbowAboveShoulderCm);
   for(const side of [0,1]){
     assert.ok(result.ranges['towelGrip'+side+'Cm'][1]<=2);
     assert.ok(result.ranges['underPalm'+side+'Cm'][1]<=1.5);

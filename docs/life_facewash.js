@@ -195,7 +195,7 @@ export function createFacewash(T,root,head,base){
     const clothRot=parkedQ.clone().slerp(dryQ,b.towel);
     // Follow the same arc on pickup and return, clear of the basin lip.
     clothPos.addScaledVector(V(0,1,0),12*Math.sin(Math.PI*b.towel));
-    clothPos.addScaledVector(V(0,0,1).applyQuaternion(baseQ),8*Math.sin(Math.PI*b.towel));
+    clothPos.addScaledVector(V(0,0,1).applyQuaternion(baseQ),9.6*Math.sin(Math.PI*b.towel));
     cloth.position.copy(base.worldToLocal(clothPos.clone()));
     cloth.quaternion.copy(baseQ).invert().multiply(clothRot);
     lever.rotation.z=-.22*b.tap;
@@ -263,9 +263,10 @@ export function createFacewash(T,root,head,base){
         const normal=Z.clone().applyQuaternion(clothRot);
         const gx=s*mix(10.15,5.25,b.towel);
         const gz=mix(0,profile(gx,patY*headScale)+.48-.291*headScale,b.towel);
-        const grip=clothPos.clone().addScaledVector(normal,gz+.85-.55*Math.sin(Math.PI*b.towel)+.65*b.towel*smooth((.09-patY)/.08))
-          .add(V(gx,0,0).applyQuaternion(clothRot));
-        const grasp=clothRot.clone().multiply(rot(Y,s*.43*b.towel)).multiply(rot(Z,s*.25*b.towel));
+        const edge=smooth((b.towel-.18)/.44)*Math.max(pulse(t,15.7,17.58,.52),pulse(t,20.1,21.85,.48));
+        const grip=clothPos.clone().addScaledVector(normal,gz+.85-(i?0:.31)*edge-.55*Math.sin(Math.PI*b.towel)+.65*b.towel*smooth((.09-patY)/.08))
+          .add(V(gx+(i?-.34:1.12+1.02*smooth((b.towel-.68)/.29))*edge,0,0).applyQuaternion(clothRot));
+        const grasp=clothRot.clone().multiply(rot(Y,s*.43*b.towel)).multiply(rot(Z,s*(.25*b.towel+(i?.18:.81)*edge)));
         const g=wrist(V(),grip,grasp);
         const k=(i?smooth((t-14.2)/1.5):smooth((t-13.9)/1.8))*smooth((23.3-t)/1.3);
         // Turn the fingers out around the folded edge as the palms close.
@@ -347,13 +348,14 @@ export function facewashRig(T,root,arms,model){
     s.palm.quaternion.copy(parent).multiply(world).multiply(swing);
     s.palm.updateMatrixWorld(true);
   }
-  const last=[null,null],lastQ=[null,null],drawn=[null,null],centres=[null,null];let clock=null;
+  const wrists=[null,null],roll=[[],[]],elbows=[null,null],last=[null,null],lastQ=[null,null],drawn=[null,null],centres=[null,null];let clock=null;
   const apply=(pose,x,z,cx,cy)=>{
     const time=(pose.t??0)+(pose.stow??0),dt=clock==null?Infinity:time-clock;
-    if(dt<0||dt>.12){last.fill(null);lastQ.fill(null);drawn.fill(null);centres.fill(null);}
-    const bend=facewashBeat(pose.t,pose.stow).bend*pose.weight;
+    if(dt<0||dt>.12){wrists.fill(null);roll[0]=[];roll[1]=[];elbows.fill(null);last.fill(null);lastQ.fill(null);drawn.fill(null);centres.fill(null);}
+    const beat=facewashBeat(pose.t,pose.stow),bend=beat.bend*pose.weight;
+    const transfer=beat.towel*Math.max(pulse(pose.t,15.7,17.58,.52),pulse(pose.t,20.1,21.85,.48));
     if(bend)arms.stoop?.(4.2*bend,null,0,true);
-    if(spine)arms.turn(spine,q.setFromAxisAngle(axis.set(1,0,0).applyQuaternion(root.quaternion),-.54*bend));
+    if(spine)arms.turn(spine,q.setFromAxisAngle(axis.set(1,0,0).applyQuaternion(root.quaternion),-(.54+.225*transfer)*bend));
     const f=face.prepare(pose,x,z,pose.weight,cx,cy);
     for(const [i,side] of ['L','R'].entries()){
       // Bound the wrist path as the elbow folds around the tap and on cancellation.
@@ -377,8 +379,8 @@ export function facewashRig(T,root,arms,model){
       for(let pass=0;pass<(pose.weight>=.999?3:1);pass++){
         // Project the backward direction into the elbow's plane of
         // rotation. Keep the elbow behind the palm as the wrist turns.
-        const phase=Math.max(pulse(pose.t,14.3,17.5,.4),pulse(pose.t,20.2,23.85,.4));
-        if(phase){
+        const phase=Math.max(pulse(pose.t,14.3,17.5,.5),pulse(pose.t,20.10,23.85,.48));
+        if(phase&&f.beat.towel<.48){
           const shoulder=arms.sides[side].arm.getWorldPosition(new T.Vector3());
           const along=target.clone().sub(shoulder).normalize();
           const back=new T.Vector3(0,0,1).applyQuaternion(root.quaternion);
@@ -389,9 +391,26 @@ export function facewashRig(T,root,arms,model){
           normal.normalize();
           const k=bend.dot(normal);
           if(k<required&&normal.lengthSq()>.1){
-            const adjusted=bend.addScaledVector(normal,-k).normalize().multiplyScalar(Math.sqrt(1-required*required)).addScaledVector(normal,required);
+            const across=along.clone().cross(normal).multiplyScalar(i?1:-1);
+            const adjusted=across.multiplyScalar(Math.sqrt(1-required*required)).addScaledVector(normal,required);
             pole.lerp(adjusted,phase);
           }
+        }
+        // When the towel comes up, use the outward intersection of the
+        // elbow circle with a plane just below shoulder height. This keeps
+        // both arm lengths and the hand target, including on the way down.
+        const lift=smooth((f.beat.towel-.15)/.32)*phase;
+        if(lift){
+          const {arm,fore,palm}=arms.sides[side],v=()=>new T.Vector3();
+          const shoulder=arm.getWorldPosition(v()),joint=fore.getWorldPosition(v());
+          const a=joint.distanceTo(shoulder),b=joint.distanceTo(palm.getWorldPosition(v()));
+          const line=target.clone().sub(shoulder),d=line.length();
+          const mid=(a*a-b*b+d*d)/(2*d),radius=Math.sqrt(Math.max(.01,a*a-mid*mid));
+          line.normalize();
+          const up=v().set(0,1,0).addScaledVector(line,-line.y);
+          const h=Math.max(-.96,Math.min(.96,(-.7-mid*line.y)/(radius*up.length())));
+          const out=v().crossVectors(up,line).normalize().multiplyScalar((i?-1:1)*Math.sqrt(1-h*h));
+          pole.normalize().lerp(out.addScaledVector(up.normalize(),h),lift);
         }
         arms.reachTo(target,side,{hand:f.hands[i],bend:pole,bendWeight:1,weight:pose.weight});
 
@@ -426,6 +445,53 @@ export function facewashRig(T,root,arms,model){
           constrain(side,!!i&&(pose.t<2.2||working>0));
         }
       }
+      // Move the elbow along the upper-arm sphere without stretching the
+      // forearm. Hold the wrist target and reapply its orientation afterwards.
+      const {arm,fore}=arms.sides[side];
+      const pos=o=>o.getWorldPosition(new T.Vector3());
+      const shoulder=pos(arm),elbow=pos(fore),want=elbow.clone();
+      const handQ=palm.getWorldQuaternion(new T.Quaternion()),wrist=pos(palm);
+      want.y=Math.min(want.y,shoulder.y-.6);
+      if(elbows[i]&&dt>0&&dt<=.12){
+        const step=want.clone().sub(elbows[i]);
+        if(step.length()>155*dt)want.copy(elbows[i]).add(step.setLength(155*dt));
+      }
+      const prior=wrists[i];
+      const slow=prior&&dt>0&&dt<=.12&&prior.distanceTo(wrist)>158*dt;
+      if(slow)wrist.sub(prior).setLength(158*dt).add(prior);
+      if(slow||want.distanceToSquared(elbow)>1e-8){
+        const aim=(joint,tip,p)=>{
+          const a=pos(joint);
+          arms.turn(joint,new T.Quaternion().setFromUnitVectors(pos(tip).sub(a).normalize(),p.clone().sub(a).normalize()));
+        };
+        aim(arm,fore,want);
+        aim(fore,palm,wrist);
+        palm.quaternion.copy(palm.parent.getWorldQuaternion(parent).invert()).multiply(handQ);
+        palm.updateMatrixWorld(true);
+        constrain(side,!!i&&(pose.t<2.2||working>0));
+      }
+      // Preserve the solved joint positions as the sleeves follow the
+      // arm's long axis. Limit only the twist about that axis.
+      const wristQ=palm.getWorldQuaternion(new T.Quaternion());
+      const savedFore=fore.getWorldQuaternion(new T.Quaternion());
+      const orient=(b,q)=>{
+        b.quaternion.copy(b.parent.getWorldQuaternion(parent).invert()).multiply(q);
+        b.updateMatrixWorld(true);
+      };
+      for(const [k,joint,tip] of [[0,arm,fore],[1,fore,palm]]){
+        if(k)orient(fore,savedFore);
+        const dir=pos(tip).sub(pos(joint)).normalize();
+        const goal=joint.getWorldQuaternion(new T.Quaternion()),prev=roll[i][k];
+        if(prev&&dt>0&&dt<=.12){
+          const carried=new T.Quaternion().setFromUnitVectors(prev.dir,dir).multiply(prev.q);
+          carried.rotateTowards(goal,5*dt);
+          orient(joint,carried);
+          goal.copy(carried);
+        }
+        roll[i][k]={dir,q:goal};
+      }
+      orient(palm,wristQ);
+      elbows[i]=pos(fore);wrists[i]=pos(palm);
       (centres[i]??=new T.Vector3()).copy(palm.getWorldPosition(new T.Vector3()))
         .add(offset.clone().applyQuaternion(palm.getWorldQuaternion(new T.Quaternion())));
       palm.getWorldQuaternion(drawn[i]??=new T.Quaternion());

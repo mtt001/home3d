@@ -120,7 +120,7 @@ for(let i=0;i<attrs.position.count;i++){
 }
 const ranges={},counts={},maxima={};
 function range(k,n){if(!Number.isFinite(n))return;const a=ranges[k]??=[Infinity,-Infinity];a[0]=Math.min(a[0],n);a[1]=Math.max(a[1],n);}
-const worst={},jumps=[],hits=[],clearanceAt={};let faceWorst=null;let now=0,prevBone=null;
+const worst={},jumps=[],hits=[],clearanceAt={};let faceWorst=null;let now=0,prevBone=null,prevElbows=null;
 function max(k,n){if(Number.isFinite(n)&&n>(maxima[k]??0)){maxima[k]=n;worst[k]=+now.toFixed(3);}}
 function count(k){counts[k]=(counts[k]??0)+1;}
 const palmPoint=(side)=>bone('palm'+side).getWorldPosition(V())
@@ -207,9 +207,29 @@ function armClearance(){
     if(Math.min(...shoulders.map(s=>s.distanceTo(p)))>18)check(p,'sleeve');
   }
 }
+const garment=sleeves.flatMap(part=>Array.from({length:part.vertexCount},(_,j)=>part.vertexStart+j));
+const clothPoints=garment.map(()=>V()),point=V();
+function armSteps(t,mode){
+  now=t;
+  const elbows=['l','r'].map(side=>{
+    const elbow=bone('lowerarm'+side).getWorldPosition(V());
+    max('elbowAboveShoulderCm',elbow.y-bone('upperarm'+side).getWorldPosition(V()).y);
+    return elbow;
+  });
+  if(prevElbows)for(let i=0;i<2;i++)max(mode+'ElbowStepCm',elbows[i].distanceTo(prevElbows[i]));
+  let d=0;
+  for(let i=0;i<garment.length;i++){
+    body.getVertexPosition(garment[i],point).applyMatrix4(body.matrixWorld);
+    if(prevElbows)d=Math.max(d,clothPoints[i].distanceToSquared(point));
+    clothPoints[i].copy(point);
+  }
+  max(mode+'SleeveStepCm',Math.sqrt(d));
+  prevElbows=elbows;
+}
 function sample(t,mode='main',stow=null){
   now=t+(stow??0);
   const beat=facewashBeat(t,stow);
+  if(mode==='stop')armSteps(now,mode);
   const palms=['l','r'].map(palmPoint);
   const bs=['l','r'].map(s=>({p:bone('palm'+s).getWorldPosition(V()),q:bone('palm'+s).getWorldQuaternion(Q())}));
   if(prev)for(let i=0;i<2;i++){const d=palms[i].distanceTo(prev[i]);max(mode+'HandStepCm',d);if(d>8&&jumps.length<35)jumps.push({mode,t,stow,i,d:+d.toFixed(2),from:prev[i].toArray().map(Math.round),to:palms[i].toArray().map(Math.round),wrist:bs[i].p.distanceTo(prevBone[i].p),turn:bs[i].q.angleTo(prevBone[i].q)*180/Math.PI});}
@@ -427,6 +447,7 @@ for(let f=0;f<=24*60;f++){
   const t=f/60;
   const fade=Math.min(1,t*1.6);
   update(t,fade*fade*(3-2*fade));
+  armSteps(t,'main');
   if(!quick||[330,630,1050,1110].some(at=>Math.abs(f-at)<=2))sample(t);
   else {prev=null;prevBone=null;}
 }
@@ -444,7 +465,7 @@ if(!quick){
       assert.ok(life.ask('facewash'));
       life.settle();
       const frames=Math.max(1,Math.round(stop*60));
-      if(stop!==24){prev=null;prevCloth=null;}
+      if(stop!==24){prevElbows=null;prev=null;prevCloth=null;}
       for(let f=1;f<=frames;f++){
         life.tick(1/60,true,false);
         if(stop===24||f<frames-90)continue;
@@ -487,6 +508,9 @@ export function verifyFacewash(r,{quick=false}={}){
   assert.ok(g.towelGapCm[0]>=-.5&&g.towelGapCm[1]<=1.5,JSON.stringify(g.towelGapCm));
   assert.ok((m.towelInsideCm??0)<=.3);
   for(const part of ['nose','eye'])assert.ok((m['towel'+part+'InsideCm']??0)<=.3,part);
+  for(const mode of quick?['main']:['main','stop'])for(const joint of ['Elbow','Sleeve'])
+    assert.ok(m[mode+joint+'StepCm']<=4,mode+joint+' step');
+  assert.ok((m.elbowAboveShoulderCm??0)<=0,'elbow above shoulder');
   if(!quick){
     assert.ok((m.fabricHandDepthCm??0)<=1.5,'cloth through hand');
     assert.equal(c.stopCases,41);
