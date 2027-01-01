@@ -731,92 +731,78 @@ export function makeDogBrain(model, items, options={}) {
   }
   // Returns the share of its stride the dog may take now.
   function giveWay(a,dt){
-    if(!(a.clock-a.wayAt<.3)||abs(a.item.x-a.stillX)+abs(a.item.y-a.stillY)>30){a.stillX=a.item.x;a.stillY=a.item.y;a.stillAt=a.clock;}
-    a.wayAt=a.clock;
-    const lead=a.play?.behind&&a.pathIndex<a.path.length&&ds.find(b=>b!==a&&b.item.id===a.play.behind);
-    if(lead)return trail(a,lead,dt);
-    a.ease=undefined;
+    const me=a.item,play=a.play,now=a.clock,walking=a.pathIndex<a.path.length,next=walking?a.path[a.pathIndex]:null,mate=ds.find(b=>b!==a);
+    if(!(now-a.wayAt<.3)||abs(me.x-a.stillX)+abs(me.y-a.stillY)>30){a.stillX=me.x;a.stillY=me.y;a.stillAt=now;}
+    a.wayAt=now;const lead=play?.behind&&walking&&mate?.item.id===play.behind&&mate;if(lead)return trail(a,lead,dt);a.ease=undefined;
     // Going in beside a dog already at its bowl: the two lanes are 39 cm apart, so there is nothing to wait for.
-    if(a.goal?.entry&&a.pathIndex<a.path.length&&atGate(a.path[a.path.length-1])&&hypot(a.item.x-a.goal.entry.x,a.item.y-a.goal.entry.y)<46&&
-       ds.some(b=>b!==a&&atGate(b.item))){a.blocked=0;return 1;}
+    if(a.goal?.entry&&walking&&atGate(a.path[a.path.length-1])&&hypot(me.x-a.goal.entry.x,me.y-a.goal.entry.y)<46&&
+       mate&&atGate(mate.item)){a.blocked=0;return 1;}
     // Two dogs in or beside one another can hold each other for ever (the ball
     // never came back): after a while on the same spot a dog with an errand
     // pushes through for two seconds.
-    const mate=ds.find(b=>b!==a),held=a.clock-a.stillAt;
+    const held=now-a.stillAt;
     // With the ball in her mouth she first looks for a way round a dog that only sits there.
-    if(a.play?.waitForLane&&mate&&a.goal&&held>.8&&mate.pathIndex>=mate.path.length&&a.clock>(a.detourAt||0)){a.detourAt=a.clock+1.5;detour(a,mate);}
-    if(a.play&&mate&&held>(a.play.trip?12:a.play.waitForLane&&!mate.play?.watchFetch?6.5:1)&&
-      bodyGap(a.item,a.item.angle||0,mate.item,mate.item.angle||0)<SOLID+SLOW_BAND){
-      if(!a.play.trip&&held>(a.play.waitForLane&&!mate.play?.watchFetch?8.5:3))a.stillAt=a.clock;
-      a.blocked=0;return 1;
+    if(play?.waitForLane&&mate&&a.goal&&held>.8&&mate.pathIndex>=mate.path.length&&now>(a.detourAt||0)){a.detourAt=now+1.5;detour(a,mate);}
+    if(play&&mate&&held>(play.trip?12:play.waitForLane&&!mate.play?.watchFetch?6.5:1)&&
+      bodyGap(me,me.angle||0,mate.item,mate.item.angle||0)<SOLID+SLOW_BAND){
+      if(!play.trip&&held>(play.waitForLane&&!mate.play?.watchFetch?8.5:3))a.stillAt=now;a.blocked=0;return 1;
     }
     // Once it has decided to squeeze past, it goes all the way through.
-    if(a.clock<a.squeezeUntil){a.blocked=0;return 1;}
-    const solid=keep(a);
-    const tvPass=(room?.tv||Traits.activity?.(room)==='tv')&&
-      a.item.x>=650&&a.item.x<=950&&a.item.y>=100&&a.item.y<=350;
-    if(tvPass&&!a.play&&!a.chase&&a.pathIndex<a.path.length){
-      const b=ds[1-a.index],p=a.path[a.pathIndex];
+    if(now<a.squeezeUntil){a.blocked=0;return 1;}
+    // Let the first dog turn before the second follows through the passage.
+    if(room?.ownerActivity?.id==='wake'&&a.index===1&&play?.life&&walking&&dist2(me,mate.item)<85**2&&
+      (mate.pathIndex<mate.path.length||cos((mate.item.angle||0)-mate.play?.heading)<.94))return 0;
+    const solid=keep(a);const tvPass=(room?.tv||Traits.activity?.(room)==='tv')&&
+      me.x>=650&&me.x<=950&&me.y>=100&&me.y<=350;
+    if(tvPass&&!play&&!a.chase&&walking){
+      const b=mate,p=next;
       // When two routes meet, the dog stepping away clears the passage first.
-      if(b&&dist2(a.item,b.item)<85**2&&
-        (p.x-a.item.x)*(a.item.x-b.item.x)+(p.y-a.item.y)*(a.item.y-b.item.y)>0){
+      if(b&&dist2(me,b.item)<85**2&&
+        (p.x-me.x)*(me.x-b.item.x)+(p.y-me.y)*(me.y-b.item.y)>0){
         a.blocked=0;return 1;
       }
     }
-    if(tvPass&&a.reserved&&a.pathIndex<a.path.length){
-      const p=a.path[a.pathIndex],dx=p.x-a.item.x,dy=p.y-a.item.y,d=hypot(dx,dy);
-      const b=ds[1-a.index];
-      if(b&&d>0){
-        const k=min(16,d)/d;
-        if(hypot(a.item.x+dx*k-b.item.x,a.item.y+dy*k-b.item.y)>=32)return 1;
+    if(tvPass&&a.reserved&&walking){
+      const p=next,dx=p.x-me.x,dy=p.y-me.y,d=hypot(dx,dy);const b=mate;if(b&&d>0){
+        const k=min(16,d)/d;if(hypot(me.x+dx*k-b.item.x,me.y+dy*k-b.item.y)>=32)return 1;
       }
     }
-    if(a.passEscapeUntil>a.clock)return 1;
-    if(!a.play&&!a.chase&&!a.guideRoute&&a.nextAction!=='eat'&&a.pathIndex<a.path.length){
-      const b=ds[1-a.index];
-      if(b&&b.item.visible!==false&&dist2(a.item,b.item)<25**2){
-        const p=a.path[a.pathIndex],dx=p.x-a.item.x,dy=p.y-a.item.y;
+    if(a.passEscapeUntil>now)return 1;if(!play&&!a.chase&&!a.guideRoute&&a.nextAction!=='eat'&&walking){
+      const b=mate;if(b&&b.item.visible!==false&&dist2(me,b.item)<25**2){
+        const p=next,dx=p.x-me.x,dy=p.y-me.y;
         // A pair can start already overlapping. Permit the first step away
         // immediately, even when the usual body clearance cannot be met.
-        if(dx*(a.item.x-b.item.x)+dy*(a.item.y-b.item.y)>0){a.blocked=0;return 1;}
-        if(!a.life&&!a.reserved&&a.clock>=(a.overlapAsideAt||0)){
-          a.overlapAsideAt=a.clock+.5;
-          if(stepAside(b,a,true)){
-            a.passEscapeUntil=a.clock+2;a.blocked=0;return 1;
+        if(dx*(me.x-b.item.x)+dy*(me.y-b.item.y)>0){a.blocked=0;return 1;}
+        if(!a.life&&!a.reserved&&now>=(a.overlapAsideAt||0)){
+          a.overlapAsideAt=now+.5;if(stepAside(b,a,true)){
+            a.passEscapeUntil=now+2;a.blocked=0;return 1;
           }
         }
       }
     }
-    const other=(!a.play||a.play.polite||a.play.trip)&&!a.guideRoute&&a.pathIndex<a.path.length&&inTheWay(a);
-    if(!other||other.gap>=solid){
+    const other=(!play||play.polite||play.trip)&&!a.guideRoute&&walking&&inTheWay(a);if(!other||other.gap>=solid){
       a.blocked=max(0,(a.blocked||0)-dt);
       // A wait left over from strolling does not hold back a game or a command.
-      if(a.clock<a.holdUntil&&(!a.play||a.play.polite))return 0;
-      if(a.stride===0)a.resumed=a.clock;
+      if(now<a.holdUntil&&(!play||play.polite))return 0;if(a.stride===0)a.resumed=now;
       return other?.gap<solid+SLOW_BAND?max(a.chase?.15:.55,(other.gap-solid)/SLOW_BAND):1;
     }
     a.blocked=(a.blocked||0)+dt;
     // Stopped again right after setting off: wait longer each time, not creep and stop.
-    if(a.stride!==0)a.hold=a.clock-(a.resumed??-9)<1.5?min(3,(a.hold||HOLD)*2):HOLD;
-    a.holdUntil=a.clock+a.hold;
-    const b=other.dog;
-    if(a.blocked>PATIENCE&&a.clock>(a.asideAt||0)){
-      a.asideAt=a.clock+2;
-      if(b.pathIndex>=b.path.length)stepAside(a,b,false);
+    if(a.stride!==0)a.hold=now-(a.resumed??-9)<1.5?min(3,(a.hold||HOLD)*2):HOLD;a.holdUntil=now+a.hold;const b=other.dog;
+    if(a.blocked>PATIENCE&&now>(a.asideAt||0)){
+      a.asideAt=now+2;if(b.pathIndex>=b.path.length)stepAside(a,b,false);
       else if(b.blocked>0&&(a.index>b.index||a.blocked>PATIENCE+2.5)&&!a.life&&!a.reserved&&stepAside(b,a,true))return 0;
     }
     // A roaming dog held up by one that was told to stay there goes elsewhere.
-    if(a.blocked>PATIENCE+1.5&&b.play&&b.pathIndex>=b.path.length&&!a.play&&!a.chase&&!a.life&&!a.reserved){
-      a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;a.speed=a.speedTarget=0;
-      a.state='idle';a.until=a.clock+3;a.blocked=0;return 0;
+    if(a.blocked>PATIENCE+1.5&&b.play&&b.pathIndex>=b.path.length&&!play&&!a.chase&&!a.life&&!a.reserved){
+      a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;a.speed=a.speedTarget=0;a.state='idle';a.until=now+3;a.blocked=0;return 0;
     }
     // Never a deadlock: when nothing else has worked for long, a walking dog
     // squeezes past, sooner when a game is waiting for it. A follower just
     // waits, the owner's next step moves it on.
     // A ball chase can time out, but must never tunnel through a seated dog.
-    const last=a.play?LAST_RESORT/2:LAST_RESORT;
-    if(!a.play?.trip&&!a.play?.waitForLane&&!a.chase&&a.blocked>last){a.squeezeUntil=a.clock+1.5;return 1;}
-    if(a.goal&&a.blocked>.4+a.index*.3&&a.clock>(a.detourAt||0)){a.detourAt=a.clock+1;detour(a,other.dog);}
+    const last=play?LAST_RESORT/2:LAST_RESORT;if(!play?.trip&&!play?.waitForLane&&!a.chase&&a.blocked>last){a.squeezeUntil=now+1.5;return 1;}
+    if(a.goal&&a.blocked>.4+a.index*.3&&now>(a.detourAt||0)){a.detourAt=now+1;detour(a,other.dog);}
     return 0;
   }
   function chooseRestSpot(agent) {

@@ -11,7 +11,6 @@ import {bendNeck,CURL} from './dog_fur_motion.js';
 import * as Motion from './motion_polish.js';
 import {makePawHold} from './dog_paw_hold.js';
 const {expressive}=Motion;
-
 /**
  * Per-dog proportions, coat and motion parameters, measured from the owner's two home videos
  * (IMG_0178 / IMG_0179; see tests/home3d_dog_fine.test.mjs). Both dogs share one rig; only these numbers differ.
@@ -45,13 +44,10 @@ export const DOG_FINE = {
       muzzleOverHead: .45, tailLenOverBody: .45, strideHz: 2.1, wagHz: 3.0, sitPitchRad: .85 },
   },
 };
-
 // Short legs, quick steps: the stride grows with speed (27 cm ambling, 35 at the guided 75 cm/s,
 // about 60 flat out). 瑪吉 steps a touch quicker than 莎拉. Centimetres of travel per leg cycle.
 export const dogStride=(speed,isSara)=>(speed<=75?20+.2*speed:Math.min(60,35+.3*(speed-75)))*(isSara?1.04:.96);
-
 const SOLE_EASE=10;   // cm per second
-
 const LAND_TIME=.42;
 export function makeDogRig(THREE, item = {}, softCoat=false) {
   const isSara = item.breed_profile === 'sala' || item.id === '狗-2' || /莎拉|沙拉|sala|sarah/i.test(item.name || '');
@@ -196,7 +192,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     geometry.computeVertexNormals();
     furMesh(parent,name,geometry);
   }
-
   // Sleeves of coat follow the forelegs and the bent, more muscular hind legs.
   const legs=[], hipFluff=[];
   for (const front of [true,false]) for (const side of [-1,1]) {
@@ -217,7 +212,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     hipFluff.push({hip,front,side});
     legs.push({hip,front,side});
   }
-
   // One continuous surface from the back of the skull through the muzzle.
   // Markings tint the underlying coat, so the blaze has no raised edge.
   head.position.set(length*.235,h*F.headStand,0);
@@ -409,7 +403,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     0xeee4d3,white,10,6);
   ellipsoid(head,'visible-pink-tongue',furMat,[length*.174,-h*(isSara?.068:.052),0],[length*.033,h*(isSara?.047:.025),w*.055],
     0xc35d7a,0xe5809e,10,6);
-
   const tail=new THREE.Group(); tail.name='tail';
   tail.position.set(-length*.34,h*.65,0); body.add(tail);
   // 莎拉 has a shorter white plume. Its root meets the brown saddle.
@@ -426,7 +419,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     [length*x*F.tailK+w*radius*F.tailFluff*Math.cos(angle), h*rise*F.tailK,
       w*((isSara?.08:0)*rise-radius*F.tailFluff*Math.sin(angle))],
     (x,y,z)=>mix(white,tailBrown,isSara?1-smooth(.13,.156,y/h+.009*Math.sin(z*1.5+x)):0));
-
   // Fuller plume: soft lobes around the tail, hair lying along it toward the tip.
   {
     const blobs=[], K=F.tailK, pts=plume.map(([rise,x,radius])=>new THREE.Vector3(length*x*K,h*rise*K,0));
@@ -445,7 +437,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     }
     fluffBlobs(tail,'plume-fluff',blobs);
   }
-
   // Overlapping, tapered tufts baked into the existing head and tail segments.
   for(let i=0;i<8;i++){
     const a=i*2.4, t=i/8;
@@ -517,7 +508,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   clip.name='buckle-ring';clip.position.set(bx,by+1.12+coatLift,0);clip.rotation.y=Math.PI/2;straps.add(clip);
   // The leash clips onto the top of this buckle (read by worldDogTip in avatar_leashes.js).
   straps.userData.leashClip=[bx,by+.73+.5+coatLift,0];
-
   // Bake each articulated segment into one vertex-colored draw.
   const dogMat=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1});
   dogMat.onBeforeCompile=shader=>{
@@ -571,7 +561,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   bakeTree(root);
   // Off by default: the page puts the harness on with the leash.
   wearable(root,body.children.find(child=>child.userData.parts?.some(p=>p.group==='harness')));
-
   let elapsed=0, gaitAcc=0, lastPoseGait=null, lookYaw=0, moveBlend=0, stairsBlend=0, climbRate=0, lastRootY=null, floorSettle=0;
   const soleLift=[0,0,0,0];   // cm each hip is moved so its sole meets the floor
   root.userData.soleLift=soleLift;
@@ -837,7 +826,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         const x2=x*cz-y1*sz, y2=x*sz+y1*cz;        // flick forward/back about the side axis
         out[i]=x2+offset[0]; out[i+1]=y2+offset[1]; out[i+2]=z1+offset[2];
       };
-
       for(let i=0;i<ear.restPos.length;i+=3) {
         rotate(ear.restPos[i],ear.restPos[i+1],ear.restPos[i+2],ear.pos.array,ear.a*3+i,ear.pivot);
         rotate(ear.restNor[i],ear.restNor[i+1],ear.restNor[i+2],ear.nor.array,ear.a*3+i,zero);
@@ -1127,7 +1115,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       if(Math.abs(off)>.05)hip.position.add(to.set(at.x,at.y-off,at.z).applyMatrix4(inv).sub(from.copy(at).applyMatrix4(inv)));
     }
   }
-  const step=(dtSeconds=0,pose={})=>{
+  const step=(dtSeconds=0,pose={},scaled=false)=>{
     const dt=Number.isFinite(dtSeconds)?clamp(dtSeconds,0,.5):0;
     pins.forEach((s,i)=>{if(s.used){legs[i].hip.position.copy(s.p);legs[i].hip.quaternion.copy(s.q);s.used=false;}});
     pawHold.restore();
@@ -1468,7 +1456,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     head.rotation.z=poseBlend.headZ+attention*(.24+.07*Math.sin(elapsed*5))+moodTilt+Math.sin(elapsed*.72)*.008-.32*sniffAmt+Math.sin(gait*2+1.1)*(.010-.004*trot)*moveBlend+Math.sin(elapsed*17)*.03*sniffAmt;
     head.position.y=poseBlend.headY+Math.sin(elapsed*1.65)*h*.0025+bob-h*.05*sniffAmt;
     head.rotation.z+=.36*yawnAmt;head.position.y+=h*.028*yawnAmt;
-
     const weight=Math.min(1,beat*4);
     const game=pose.workout&&pose.activity;
     const tilt=game==='watch'?.27*Math.sin(beat*2.6):0;
@@ -2203,25 +2190,17 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       (!pose.activity||/^(window|meet|stretch)$/.test(pose.activity))&&!coordinatedPose&&!coordinatedRecall&&
       (!gaitSeen||root.position.distanceTo(gaitRoot)<=Math.min(300*dt,Math.max(2,speed*dt*1.6)));
     for(let i=0;i<4;i++){
-      const hip=legs[i].hip;
-      hip.updateWorldMatrix(true,false);
-      paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
+      const hip=legs[i].hip;hip.updateWorldMatrix(true,false);paw.set(w*(legs[i].front?.045:-.023),-h*.401,0).applyMatrix4(hip.matrixWorld);
       if(gaitSeen&&((moving||wasMoving||gaitCatch[i]||paw.distanceToSquared(gaitPads[i])>63)&&gaitFree||pose.sofa==='crouch'&&root.position.distanceTo(gaitRoot)<1)){
         riseDelta.copy(paw).sub(gaitPads[i]);
         // Leave room for sole rotation after the hip step.
-        const slow=isSara?245:350;
-        const pace=slow+(420-slow)*smoothstep(55,70,speed);
-        const limit=pace*dt;
-        gaitCatch[i]=riseDelta.lengthSq()>limit*limit;
-        if(gaitCatch[i]){
-          riseDelta.clampLength(0,limit).add(gaitPads[i]);
-          targetPaw.copy(riseDelta).applyMatrix4(rollInverse);
-          riseLocal.copy(paw).applyMatrix4(rollInverse);
-          hip.position.add(targetPaw.sub(riseLocal));
-          paw.copy(riseDelta);contacts[i]=false;
+        const slow=isSara?245:350;const pace=slow+(420-slow)*smoothstep(55,70,speed);
+        const limit=(moving&&afterStretch>0&&!legs[i].front?180:pace)*dt;gaitCatch[i]=riseDelta.lengthSq()>limit*limit;if(gaitCatch[i]){
+          riseDelta.clampLength(0,limit).add(gaitPads[i]);targetPaw.copy(riseDelta).applyMatrix4(rollInverse);
+          riseLocal.copy(paw).applyMatrix4(rollInverse);hip.position.add(targetPaw.sub(riseLocal));
+          if(moving&&afterStretch>0&&!legs[i].front)fromJoint(i);paw.copy(riseDelta);contacts[i]=false;
         }
-      }else gaitCatch[i]=false;
-      gaitPads[i].copy(paw);
+      }else gaitCatch[i]=false;gaitPads[i].copy(paw);
     }
     gaitSeen=true;wasMoving=moving;gaitRoot.copy(root.position);
     // On a chair descent the forefeet take the weight before the hind feet.
@@ -2262,6 +2241,8 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     tail.updateWorldMatrix(true,false);
     tailAnchor.setFromMatrixPosition(tail.matrixWorld);tailSeen=true;
     pinPaws(dtSeconds,dt,pose,speed,flying||crouch||!level||pose.pawFloor);
+    // Keep scaled hips attached after contact.
+    if(scaled&&moving&&speed>=130&&!flying&&!crouch&&!pose.pawFloor)for(let i=0;i<4;i++)fromJoint(i);
   };
   // The chest gives when the forepaws take the weight of a jump down. It is laid
   // over the finished pose, from zero back to zero, and the legs do not move.
@@ -2428,7 +2409,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
         for(let i=0;i<8;i++){const t=(lo+hi)/2;const r=blend(t);if(fits(r)){lo=t;result=r}else hi=t;}
         if(!lo){result=blend(0);clear(result)}full=false;
       }
-
     }else clear(result);
     const inv=root.matrixWorld.clone().invert(),parentQ=root.getWorldQuaternion(new Q()).invert();
     body.position.copy(result.p).applyMatrix4(inv);
@@ -2595,7 +2575,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
       hip.scale.y=Math.max(.6,hip.scale.y-.05);
       hip.updateWorldMatrix(false,true);
     }
-
   }
   // The hind paw goes up under the ear on the same side and digs there, five times a second.
   const scratchAim=new THREE.Vector3(),scratchRest=new THREE.Vector3(),scratchTurn=new THREE.Quaternion();
@@ -2747,7 +2726,7 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
     const parent=root.parent,{x,y,z}=root.position,t=pose.viewTarget;
     root.parent=null;root.scale.setScalar(1);root.position.divideScalar(unit);
     if(t)pose={...pose,viewTarget:{...t,x:t.x+root.position.x-x,z:t.z+root.position.z-z,y:t.y+root.position.y-y}};
-    step(dt,pose);
+    step(dt,pose,true);
     root.parent=parent;root.scale.setScalar(unit);root.position.multiplyScalar(unit);
     root.updateMatrixWorld(true);
   };
@@ -2756,7 +2735,6 @@ export function makeDogRig(THREE, item = {}, softCoat=false) {
   attachSculpt(THREE, root, {isSara, length, h, w, body, head, tail, legs});
   return {root,update};
 }
-
 /**
  * Sculpted coat (HOME3D-TRIPO 12/19): a photo-matched GLB per dog, split into the same parts as this rig
  * (body, head, tail, four hips) and authored at the default size (length 59.16 / 57.75, h 42, w 24 / 23 cm).
