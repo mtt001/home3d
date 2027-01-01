@@ -111,7 +111,8 @@ export function createFacewash(T,root,head,base){
       const px=width-Math.sign(x)*(2.2*side+1.5*corner);
       const py=drop-.32*crown-Math.sign(y)*1.6*corner
         +.35*amount*smooth((-y-10)/5)*Math.cos(x*1.15);
-      const pz=z+curl-.10*crown*crown-.45*side;
+      const pz=z+curl+amount*(profile(px,py+centerY)-profile(x,drop+centerY))
+        -.035*crown*crown+.10*amount;
       pos.setXYZ(i,px,py,pz);layers.setXYZ(i,px,py,pz+.45);
     }
     for(const geo of hems){
@@ -234,7 +235,7 @@ export function createFacewash(T,root,head,base){
       const goal=wrist(goals[i],rest[i],restQ);
       hands[i].copy(restQ);
       // The fixture faces him. Its positive X is his left, the opposite of root X.
-      const waterW=b.cup*(i?1:1-pulse(t,12.55,14.8,.52));
+      const waterW=b.cup*(1-smooth((t-12.1)/.7));
       const scoop=wq.clone().multiply(rot(Z,s*.16));
       const gw=wrist(V(),waterAt[i],scoop);
       goal.lerp(gw,waterW);goal.addScaledVector(V(s,0,0).applyQuaternion(baseQ),10*Math.sin(Math.PI*waterW));goal.y+=12*Math.sin(Math.PI*waterW)*(1-b.lift);hands[i].slerp(scoop,waterW);
@@ -250,16 +251,16 @@ export function createFacewash(T,root,head,base){
         const on=pulse(t,.05,2.15,.65);
         goal.lerp(g,on);goal.y+=12*Math.sin(Math.PI*on);goal.addScaledVector(V(-1,0,0).applyQuaternion(baseQ),10*Math.sin(Math.PI*on));
         hands[i].slerp(tapQ,on);
-        const off=pulse(t,12.72,14.64,.72);
+        const off=pulse(t,12.3,14.64,.85);
         goal.lerp(g,off);hands[i].slerp(tapQ,off);
       }
       {
         const normal=Z.clone().applyQuaternion(clothRot);
-        const gx=s*mix(10,5.25,b.towel);
+        const gx=s*mix(12.5,5.25,b.towel);
         const gz=mix(0,profile(gx,patY*headScale)+.48-.291*headScale,b.towel);
-        const grip=clothPos.clone().addScaledVector(normal,gz+.85+11*(1-b.towel)+1.15*Math.sin(Math.PI*b.towel)+.65*b.towel*smooth((.09-patY)/.08))
+        const grip=clothPos.clone().addScaledVector(normal,gz+.85+7.6*(1-b.towel)+1.15*Math.sin(Math.PI*b.towel)+.65*b.towel*smooth((.09-patY)/.08))
           .add(V(gx,0,0).applyQuaternion(clothRot));
-        const grasp=clothRot.clone().multiply(rot(Y,s*.43*b.towel)).multiply(rot(Z,s*.25*b.towel));
+        const grasp=clothRot.clone().multiply(rot(Y,s*.43*b.towel)).multiply(rot(Z,s*.25*b.towel-s*1.2*(1-b.towel)));
         const g=wrist(V(),grip,grasp);
         const k=(i?smooth((t-14.2)/1.5):smooth((t-13.9)/1.8))*smooth((23.3-t)/1.3);
         // Turn the fingers out around the folded edge as the palms close.
@@ -333,7 +334,7 @@ export function facewashRig(T,root,arms,model){
       const pickup=pulse(pose.t,14.45,23.3,.85)*(1-f.beat.towel);
       const returnPath=Math.max(pulse(pose.t,12.3,17,.5),pulse(pose.t,20.7,23.3,.5));
       const pole=new T.Vector3(i?.82:-.82-1.2*pickup,-1,-.25+(i?1.05*working:-1.5*pickup))
-        .lerp(new T.Vector3(i?.95:-.95,-1,1.35),returnPath).applyQuaternion(root.quaternion);
+        .lerp(new T.Vector3(i?3:-3,-1,9),returnPath).applyQuaternion(root.quaternion);
       const target=f.goals[i].clone(),offset=new T.Vector3(0,5,-2.2);
       const center=target.clone().add(offset.clone().applyQuaternion(f.hands[i]));
       for(let pass=0;pass<(pose.weight>=.999?3:1);pass++){

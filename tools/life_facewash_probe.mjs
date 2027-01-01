@@ -245,6 +245,10 @@ function sample(t,mode='main',stow=null){
   for(const side of ['l','r']){
     const elbow=bone('lowerarm'+side).getWorldPosition(V());
     const shoulder=bone('upperarm'+side).getWorldPosition(V());
+    if((t>=12.3&&t<=14.7)||(t>=14.7&&t<=17)||(t>=20.7&&t<=23.3)){
+      const forward=localBasin(elbow).z-localBasin(palmPoint(side)).z;
+      max(t<=14.7?'returnElbowForwardCm':'railElbowForwardCm',forward);
+    }
     const d=elbow.clone().sub(shoulder).applyQuaternion(rootQ);
     max('elbowAboveShoulderCm',d.y);
     const lateral=elbow.clone().sub(mid).applyQuaternion(rootQ).x*(side==='l'?-1:1);
