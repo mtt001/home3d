@@ -187,21 +187,23 @@ export function teaRig(T,root,arms,model){
     });
     if(spine)arms.turn(spine,rot(V(1,0,0).applyQuaternion(root.quaternion),
       -.22*pose.weight*(b.kettleReach+b.bagReach)*(1-b.out)));
-    const handFrame=(i,point,amount)=>{
+    const handFrame=(i,point,amount,objQ=Q())=>{
       const g=grip[i],q=bq.clone().multiply(rot(Y,Math.PI)).multiply(g.hand);
       const dest=world(point);
       const shoulder=arms.sides[i?'R':'L'].arm.getWorldPosition(V());
       const dir=dest.clone().sub(shoulder).normalize();
       const finger=Y.clone().applyQuaternion(q);
+      // Keep the palm facing the grip while aligning the approach.
       q.premultiply(Q().setFromUnitVectors(finger,dir));
+      q.slerp(bq.clone().multiply(objQ).multiply(rot(Y,Math.PI)).multiply(g.hand),ease(amount));
       const wrist=dest.clone().sub(offset.clone().applyQuaternion(q));
       return {q,wrist,amount};
     };
     const frames=[];
     // Left hand places and later lifts the handle. Right hand takes the kettle
     // and then the tag, approaching each from the outside.
-    frames[0]=handFrame(0,V(-10,5,-4).applyQuaternion(cupQ).add(cupP),Math.max(b.cupReach,b.handle));
-    frames[1]=handFrame(1,V(-8.5,5,2).applyQuaternion(kettleQ).add(kettleP),b.kettleReach);
+    frames[0]=handFrame(0,V(-10,5,-4).applyQuaternion(cupQ).add(cupP),Math.max(b.cupReach,b.handle),cupQ);
+    frames[1]=handFrame(1,V(-8.5,5,2).applyQuaternion(kettleQ).add(kettleP),b.kettleReach,kettleQ);
     if(b.bagReach>0){
       const f=handFrame(1,tagP,b.bagReach);
       if(f.amount>frames[1].amount)frames[1]=f;
@@ -226,7 +228,8 @@ export function teaRig(T,root,arms,model){
       arms.reachTo(target,side,{hand,bend:pole,bendWeight:1,weight:pose.weight,
         wristLimits:{flexion:74.5,extension:69.5,side:29.5}});
       grip[i].frame.hands[i].copy(hand);
-      grip[i].frame.grasp(arms,w*(i&&b.bagReach>0?.45:1));
+      // Close the live finger joints after the wrist solve.
+      arms.grip(side,w*(i&&b.bagReach>0?.45:1),2.5);
     }
     clock=time;
   }

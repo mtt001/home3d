@@ -8,7 +8,7 @@ const RELAXED=[-.1560,.2560,-.0560], FIST=[-.0600,.2110,-.1140], ELBOW=[-.90,0,.
 // Where the thumb lies when the former one is no guide: along the toothbrush, beside the mug's handle,
 // and round the outside of a handle, across the fingers that hold it.
 const ROUND=[-.1000,.1200,-.1100];
-const HOLDS={brush:{L:[-.07,.116,-.055],R:[-.1080,.2190,-.0980]},coffee:{R:[-.1620,.2640,-.0360]},
+const HOLDS={tea:{L:[-.162,.264,-.036],R:ROUND},brush:{L:[-.07,.116,-.055],R:[-.1080,.2190,-.0980]},coffee:{R:[-.1620,.2640,-.0360]},
   balcony:{R:ROUND},water:{R:ROUND},bowls:{R:[-.0700,.1300,-.1500]},wipe:{R:[0,.05,-.02]},vacuum:{R:ROUND}};
 const OLD=/^outfit-(smooth-hand|hand-fingers|thumb|finger|nail)-[lr]/;
 const smooth=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
