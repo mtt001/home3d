@@ -220,7 +220,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     const chore=once(row);
     if(chore){
       // A job he was asked to put in is done once, then the day goes on as it was: at night, back to bed.
-      const done=did.has(row[1]==='facewash'?facewashKey():choreKey(row));
+      const done=did.has(choreKey(row))||row[1]==='facewash'&&did.has(facewashKey());
       if(done&&row.asked)return under(row);
       if(done||(row.asked?refused(row[1]):!allowed(row[1],taipeiHour(time()))))return [row[0],'tv','看電視 Watching TV'];
     }
@@ -485,7 +485,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         if(current.id==='facewash'&&elapsed>long){
           if(current.dawn&&select(time())[1]==='brush')did.add(facewashKey()+'brush');
           const hour=taipeiHour(current.washStart);
-          if(hour<12||hour>=20)did.add(facewashKey(current.washStart));
+          // A wash he was given for the afternoon ends its own row; the evening one stays.
+          if(hour<12||hour>=20||!asked&&!pick().asked)did.add(facewashKey(current.washStart));
         }
         const row=asked?null:pick();
         if(choreograph&&current.id==='bowls'&&elapsed>=MEAL_SECONDS&&serve())return;

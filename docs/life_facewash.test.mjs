@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {facewashBeat} from './life_facewash.js';
+import {useStorage,add,move,keyOf} from './day_edits.js';
 import {match} from './voice_match.js';
 import {understand} from './companion.js';
 import {parse} from './nl_grammar.js';
-import {station,createLife,storyAt} from './owner_life.js';
+import {station,createLife,storyAt,storyDay} from './owner_life.js';
 import {applyKitchenPhoto} from './kitchen_photo.js';
 import {createNav} from './fpv_nav.js';
 import {createPartitions} from './camera_occlusion.js';
@@ -159,6 +160,24 @@ test('only a wash requested from 20:00 counts for the evening',()=>{
     const rows=washTimeline('19:59:50','21:44:00',command);
     assert.equal(rows.filter(([id])=>id==='facewash').length,command==='20:00:00'?1:2,command);
   }
+});
+
+test('a wash he is given for the afternoon ends, and the evening keeps its own',()=>{
+  const day=t=>Date.parse('2027-01-05T'+t+':00+08:00');
+  const edits=()=>{const m=new Map();const s={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};useStorage(()=>s);};
+  const washes=rows=>rows.filter(([id])=>id==='facewash').length;
+  try{
+    edits();add('facewash','洗臉 Washing face',15,day('12:00'));
+    let rows=washTimeline('14:59:50','15:04:00');
+    assert.equal(washes(rows),1);assert.notEqual(rows.at(-1)[0],'facewash');
+    assert.equal(washes(washTimeline('14:59:50','21:44:00')),2);
+    edits();move(keyOf(storyDay.find(r=>r[1]==='facewash'&&r[0]>12)),15,day('12:00'));
+    rows=washTimeline('14:59:50','21:44:00');
+    assert.equal(washes(rows),1);assert.notEqual(rows.at(-1)[0],'facewash');
+    edits();move(keyOf(storyDay.find(r=>r[1]==='sleep')),20,day('12:00'));
+    rows=washTimeline('19:40:50','19:44:00');
+    assert.equal(washes(rows),1);assert.notEqual(rows.at(-1)[0],'facewash');
+  }finally{const m=new Map();useStorage(()=>({getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)}));}
 });
 
 test('an early dawn wash keeps the quiet coffee row',()=>{
