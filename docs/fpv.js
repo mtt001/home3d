@@ -1251,7 +1251,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
     const doing=life.activity?.id;
     laid=doing==='bowls'||laid&&doing!=='brew'&&roomAt(point.x,point.y)==='廚房';
     setMealSet(laid);
-    house.tick(stepTime,life.pose,getDogBrain?.(),life.scene);
+    house.tick(stepTime,life.pose,getDogBrain?.(),life.wiping);
     if(life.facing!=null)yaw+=Math.atan2(Math.sin(life.facing-yaw),Math.cos(life.facing-yaw))*(1-Math.exp(-dt*6));
     let walking=false,manualYaw=null;
     if(route.length||events.isSeated()||guide.isGuiding){driveX=driveY=0;}

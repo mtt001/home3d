@@ -67,9 +67,32 @@ test('a wipe leaves a sleeping dog alone while sending the awake dog clear on de
   const brain={poses:[{id:'狗-1',state:'down'},{id:'狗-2',state:'stand'}],guiding:false,
     isPlaying:()=>false,ownsMove:()=>true,playMove(id){moved.push(id);return true;},playEnd(){}};
   const fx=houseLife({sound:{stop(){},motor(){}}});
-  fx.tick(1/60,null,brain,'wipe');
+  fx.tick(1/60,null,brain,houseStation('wipe',M.furniture,nav,{x:700,y:300}));
   assert.deepEqual(moved,['狗-2']);
   fx.tick(1/60,null,brain,null);
+});
+
+test('on his way to the table the dogs are already sent clear of both places',()=>{
+  const s=houseStation('wipe',M.furniture,nav,{x:700,y:300}),sent=[];
+  const brain={poses:[{id:'狗-1',x:700,y:300},{id:'狗-2',x:750,y:300}],guiding:false,
+    isPlaying:()=>false,ownsMove:()=>true,playMove(id,p){sent.push(p);return true;},playEnd(){}};
+  const fx=houseLife({sound:{stop(){},motor(){}}});
+  for(let i=0;i<30;i++)fx.tick(1/60,null,brain,s);
+  for(let i=0;i<30;i++)fx.tick(1/60,{...s,id:'wipe',weight:1},brain,s);
+  assert.equal(sent.length,2);
+  for(const p of sent)for(const stop of s.stops)assert.ok(Math.hypot(p.x-stop.end.x,p.y-stop.end.y)>200,JSON.stringify(p));
+});
+
+test('asked for while he vacuums, the motor stops as he leaves for the table',()=>{
+  const s=houseStation('wipe',M.furniture,nav,{x:700,y:300}),v=houseStation('vacuum',M.furniture,nav,{x:700,y:300});
+  assert.ok(v);
+  const brain={poses:[],guiding:false,isPlaying:()=>false,ownsMove:()=>false,playMove:()=>false,playEnd(){}};
+  let on=false;const fx=houseLife({sound:{stop(){on=false;},motor(x){on=x;}}});
+  const at=v.stops[1].at;
+  for(let t=0;t<6&&!on;t+=.1)fx.tick(.1,{...v,id:'vacuum',weight:1,leg:1,t:at+t},brain);
+  assert.ok(on,'the motor runs');
+  fx.tick(.1,{...v,id:'vacuum',weight:.9,leg:1,t:at+3},brain,s);assert.equal(on,false);
+  fx.tick(.1,null,brain,null);assert.equal(on,false);
 });
 
 const skip=!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE);

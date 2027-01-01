@@ -131,13 +131,12 @@ export function houseLife({ host = null, sound = houseSound(undefined, undefined
     const spot = beat.sweep > 0.3 ? ahead(stop.end, stop.yaw, 92, side * 34) : ahead(stop.end, stop.yaw, 62, side * 40);
     move(MAGGIE, spot, 150);
   }
+  function quiet() { sound.stop(); release(); watch = null; running = sat = false; }
   // Both dogs stay away from the low table while he works at its edge.
   function wiping(pose) {
     if (!brain) return;
-    const places = [...WATCH].sort((a,b) => {
-      const clear = p => Math.min(...pose.stops.map(s => distance(p,s.end)));
-      return clear(b)-clear(a);
-    });
+    const clear = p => Math.min(...pose.stops.map(s => distance(p,s.end)));
+    const places = [...WATCH].sort((a,b) => clear(b)-clear(a));
     if (!tokens.has(MAGGIE)) move(MAGGIE, places[0], 120);
     if (!tokens.has(SARA)) move(SARA, places[1], 120);
   }
@@ -152,7 +151,8 @@ export function houseLife({ host = null, sound = houseSound(undefined, undefined
   }
   return {
     get dogs() { return tokens; },
-    tick(dt, pose, dogBrain, intent) {
+    // wipe: that scene, from setting out.
+    tick(dt, pose, dogBrain, wipe) {
       const id = pose && (pose.weight > 0.5 || pose.id === 'phone' && pose.weight > 0) ? pose.id : null;
       if (id === 'phone') {
         brain = dogBrain;
@@ -160,18 +160,14 @@ export function houseLife({ host = null, sound = houseSound(undefined, undefined
         return;
       }
       rung = -1;
-      if (id === 'wipe' || intent === 'wipe') {
-        if (!wipingNow) release();
-        brain = dogBrain; running = wipingNow = true; wiping(pose?.id==='wipe'?pose:{stops:[]}); return;
+      if (id === 'wipe' || wipe) {
+        if (!wipingNow) quiet();
+        brain = dogBrain; running = wipingNow = true; wiping(wipe || pose); return;
       }
-      if (wipingNow) { release(); running = wipingNow = false; }
+      if (wipingNow) { quiet(); wipingNow = false; }
       if (id !== 'vacuum') {
         if (!running) return;
-        running = false;
-        sound.stop();
-        release();
-        watch = null;
-        sat = false;
+        quiet();
         return;
       }
       brain = dogBrain;
