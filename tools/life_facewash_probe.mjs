@@ -221,6 +221,23 @@ function sample(t,mode='main',stow=null){
     const p=towel.getWorldPosition(V());
     if(prevCloth)max(mode+'ClothStepCm',p.distanceTo(prevCloth));
     prevCloth=p;
+    // Check every carried frame, including the reverse trip after a cancel.
+    // A nearest vertex gives an upper bound on distance to the fabric.
+    if(beat.towel>0&&t<22&&towel.position.y>97.001){
+      const axis=palms[0].clone().sub(palms[1]);
+      range(mode+'ClothBetween',p.clone().sub(palms[1]).dot(axis)/axis.lengthSq());
+      const local=towel.matrixWorld.clone().invert();
+      const layers=towel.children.filter(o=>['facewash-fabric','facewash-fold'].includes(o.name));
+      for(const [side,point] of palms.entries()){
+        const center=point.clone().applyMatrix4(local),v=V();
+        let best=Infinity;
+        for(const mesh of layers){
+          const a=mesh.geometry.attributes.position;
+          for(let j=0;j<a.count;j++)best=Math.min(best,v.fromBufferAttribute(a,j).distanceToSquared(center));
+        }
+        max(mode+'GripCenter'+side+'Cm',Math.sqrt(best));
+      }
+    }
   }
   if(mode!=='main')return;
   const rootQ=avatar.root.getWorldQuaternion(Q()).invert();
@@ -233,6 +250,8 @@ function sample(t,mode='main',stow=null){
     const lateral=elbow.clone().sub(mid).applyQuaternion(rootQ).x*(side==='l'?-1:1);
     if(lateral<0)max('elbowAcrossBodyCm',-lateral);
     if(t>=12.7&&t<=14.7){
+      range('tapElbowHeightCm',d.y);
+      range('tapElbowLateralCm',lateral);
       max('tapElbowAboveShoulderCm',d.y);
       if(lateral<0)max('tapElbowAcrossBodyCm',-lateral);
       if(side==='l')max('freeHandHipDistanceCm',palms[0].distanceTo(bone('upperlegl').getWorldPosition(V())));
@@ -243,7 +262,7 @@ function sample(t,mode='main',stow=null){
   const active=beat.lift>.98, dry=beat.towel>.98&&beat.pat>.98;
   if(active||dry){
     const ih=head.matrixWorld.clone().invert();
-    for(let s=dry?1:0;s<2;s++){
+    for(let s=0;s<2;s++){
       let palmGap=Infinity,inside=0,nose=Infinity,eye=Infinity,noseInside=0,eyeInside=0;
       for(const {i,palm} of vertices[s]){
         const p=hand.getVertexPosition(i,V()).applyMatrix4(hand.matrixWorld);
@@ -288,18 +307,22 @@ function sample(t,mode='main',stow=null){
     const cloth=avatar.root.parent.getObjectByName('facewash-fabric');
     const attr=cloth.geometry.attributes.position,points=[];
     for(let j=0;j<attr.count;j++)points.push(V().fromBufferAttribute(attr,j).applyMatrix4(cloth.matrixWorld));
+    const outer=cloth.parent.getObjectByName('facewash-fold');
+    const both=points.slice(),back=outer.geometry.attributes.position;
+    for(let j=0;j<back.count;j++)both.push(V().fromBufferAttribute(back,j).applyMatrix4(outer.matrixWorld));
     for(let side=0;side<2;side++){
       let nearest=Infinity;
-      for(let j=0;j<vertices[side].length;j+=16){
+      for(let j=0;j<vertices[side].length;j+=4){
         const {i,palm}=vertices[side][j];if(!palm)continue;
         const p=hand.getVertexPosition(i,V()).applyMatrix4(hand.matrixWorld);
-        for(const c of points){
+        for(const c of both){
           const d=p.distanceToSquared(c);
           if(d<nearest*nearest)nearest=Math.sqrt(d);
         }
       }
       range('towelGrip'+side+'Cm',nearest);
-      range('towelGrip'+side+'_s'+Math.floor(t),nearest);
+      if(!Number.isFinite(nearest))count('missingGrip');
+      if(side===1)range('towelGripCm',nearest);
       if(beat.towel>.98&&beat.pat>.98){
         // Find the cloth directly beneath the centre of the drawn palm,
         // using the skinned palm surface and the deformed cloth triangles.
@@ -388,7 +411,7 @@ for(let f=0;f<=24*60;f++){
   const t=f/60;
   const fade=Math.min(1,t*1.6);
   update(t,fade*fade*(3-2*fade));
-  if(!quick||[330,630,1110].some(at=>Math.abs(f-at)<=2))sample(t);
+  if(!quick||[330,630,1050,1110].some(at=>Math.abs(f-at)<=2))sample(t);
   else {prev=null;prevBone=null;}
 }
 if(!quick){
@@ -400,7 +423,7 @@ if(!quick){
   globalThis.window={addEventListener(){}};
   globalThis.document={createElement:()=>({style:{}})};
   try{
-    for(const stop of [24,0,.5,1,1.5,2,...Array.from({length:24},(_,i)=>12+i*.5)]){
+    for(const stop of [24,.35,2.43,4.51,6.59,8.67,10.75,12.83,14.91,16.99,19.07,21.15,23.23,0,.5,1,1.5,2,...Array.from({length:24},(_,i)=>12+i*.5)]){
       const life=createLife({select:storyAt,host:{append(){},dataset:{}},begin:()=>structuredClone(place),stop(){}});
       assert.ok(life.ask('facewash'));
       life.settle();
@@ -413,7 +436,7 @@ if(!quick){
         update(p.t,p.weight);sample(p.t,'stop');
       }
       life.cancel();
-      if(stop>0&&stop<21.7)assert.equal(life.pose.stow,0);
+      if(stop>0&&stop<24)assert.equal(life.pose.stow,0);
       for(let f=1;f<=275;f++){
         life.tick(1/60,false,false);
         const p=life.pose;
@@ -449,20 +472,25 @@ export function verifyFacewash(r,{quick=false}={}){
   assert.ok((m.towelInsideCm??0)<=.3);
   for(const part of ['nose','eye'])assert.ok((m['towel'+part+'InsideCm']??0)<=.3,part);
   if(!quick){
-    assert.equal(c.stopCases,29);
+    assert.equal(c.stopCases,41);
     assert.equal(c.missingGrip??0,0);
+    assert.ok(g.towelGripCm[1]<=1.5);
     for(const k of ['towelGrip0Cm','towelGrip1Cm'])assert.ok(g[k][1]<=2,k);
     for(const side of [0,1]){
       const r=g['underPalm'+side+'Cm'];
       assert.ok(r&&r[0]>=-.3&&r[1]<=1.5,'under palm '+side+': '+JSON.stringify(r));
     }
-    for(const k of ['clothforeheadCm','clotheyesCm','clothnoseCm','clothmouthCm'])assert.ok(g[k]?.[0]<=1.5,k);
+    for(const k of ['clothforeheadCm','clotheyesCm','clothnoseCm','clothmouthCm'])assert.ok(g[k]?.[1]<=1.5,k);
     for(const side of [0,1])assert.ok(m['dryVerticalTravel'+side+'Cm']>=4);
     assert.ok(m.tapFlexDeg<45);
     assert.ok((m.tapElbowAboveShoulderCm??0)<=0);
     assert.ok((m.tapElbowAcrossBodyCm??0)<=0);
     for(const k of ['tapOnCm','tapOffCm'])assert.ok(g[k][1]<1,k);
     for(const mode of ['main','stop']){
+      const between=g[mode+'ClothBetween'];
+      assert.ok(between[0]>=0&&between[1]<=1);
+      for(const side of [0,1])assert.ok(m[mode+'GripCenter'+side+'Cm']<=2,mode+' carried towel');
+      assert.ok(m[mode+'ClothStepCm']<=4.5);
       assert.ok(m[mode+'HandStepCm']<=(mode==='stop'?4.5:8),mode+' hand step');
       assert.ok(m[mode+'FlexAbsDeg']<=75,mode+' wrist flexion');
       assert.ok(m[mode+'SideAbsDeg']<=30,mode+' wrist side');

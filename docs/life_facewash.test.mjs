@@ -97,7 +97,7 @@ test('sculpted palms and towel meet the fitted face',{skip:!three},async()=>{
   const result=await probe({quick:true});
   verifyFacewash(result,{quick:true});
   for(const side of [0,1]){
-    assert.ok(result.ranges['towelGrip'+side+'Cm'][0]<=2);
+    assert.ok(result.ranges['towelGrip'+side+'Cm'][1]<=2);
     assert.ok(result.ranges['underPalm'+side+'Cm'][1]<=1.5);
   }
 });
