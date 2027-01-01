@@ -2,6 +2,7 @@ import {serveLow,JUICE_STOW as STOW,juiceStep,juiceAway} from './life_brew_sched
 import {setKitchenActivity} from './kitchen_static.js';
 import { fitBowlThumb } from './life_bowl_hold.js';
 import {bowlHold,bowlPickup,bowlSupport,cradleThumb} from './life_bowl_hold.js';
+import {typing,keyboard} from './life_typing.js';
 import {remoteEnabled,makeRemote} from './life_remote.js';
 import {readerGaze} from './life_reader.js';
 import {watchBook} from './life_feed_gaze.js';
@@ -31,10 +32,6 @@ import {isDaily,dailyRig} from './life_daily.js';
 import {nightProps,recliner} from './life_night.js';
 import {kitchen} from './life_kitchen.js';
 import {targets,extendedLife,pulse,stir,smooth} from './life_story.js';
-// The desk is warmed after the first picture, and requested again on approach.
-let typingModule;
-export const prepareTyping=()=>import('./life_typing.js').then(m=>typingModule=m).catch(e=>console.warn('typing',e));
-
 import {expressive} from './motion_dynamics.js';
 // Raise the arms on an arc around the shoulders, so they stay long from wide to overhead.
 // A straight line between those two wrist points folded the elbows into a goalpost.
@@ -148,10 +145,8 @@ function build(T,id,extra,root,head,menu,fromBrew=false){
     }
   }else if(id==='tv'&&!remoteEnabled){
     box(right,ink,0,0,-4,5,2,17);box(right,0xff6843,0,1,-10,2,.5,2);
-  }else if(id==='desk'&&extendedLife&&new URLSearchParams(globalThis.location?.search).get('lifeTyping')!=='off'){
-    let keys=typingModule?.keyboard(T,base,root,head,box);
-    if(!keys)prepareTyping().then(m=>{keys=m?.keyboard(T,base,root,head,box);});
-    type=(...args)=>keys?.(...args);
+  }else if(id==='desk'&&typing){
+    type=keyboard(T,base,root,head,box);
   }else if(id==='desk'){
     box(base,ink,0,77,-32,35,1,12);
     for(let i=0;i<4;i++)box(base,0x98acba,0,77.6,-36+i*2.7,31,.4,1.9);
@@ -294,7 +289,6 @@ export function lifeRig(T,root,arms,model){
     s.palm.getWorldQuaternion(last.q);last.t=t;
   }
   function animate(pose,x,z,yaw,seated,cx,cy){
-    if(pose?.id==='desk'&&!typingModule)prepareTyping();
     if(pose?.id!=='facewash')facewash?.idle?.();
     root.getWorldPosition(rootAt);
     if(rootSeen&&rootAt.distanceTo(lastRoot)>90){
@@ -354,7 +348,7 @@ export function lifeRig(T,root,arms,model){
       blanket.update();
       facewash??=import('./life_facewash.js').then(m=>facewash=m.facewashRig(T,root,arms,model))
         .catch(e=>{facewash=null;console.warn('facewash',e);});
-      if(typeof facewash==='function')previous=facewash(pose,x,z,cx,cy);
+      if(typeof facewash==='function')facewash(pose,x,z,cx,cy);
       return;
     }
     if(isDaily(pose.id)){

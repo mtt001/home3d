@@ -3,15 +3,19 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {load} from './motion_fixture.mjs';
-import {station} from '../docs/owner_life.js';
+import {station,createLife,storyAt} from '../docs/owner_life.js';
+import {applyKitchenPhoto} from '../docs/kitchen_photo.js';
 import {createNav} from '../docs/fpv_nav.js';
 import {facewashBeat} from '../docs/life_facewash.js';
 
 export async function probe({quick=false}={}){
 const model=JSON.parse(readFileSync(new URL('../docs/model.json',import.meta.url)));
+applyKitchenPhoto(model.furniture);
 const nav=createNav(model,()=>model.furniture);
-const routes=['tv','desk','sleep','cook'].map(id=>{
-  const from=station(id,model.furniture,nav,nav.spawn());
+const routes=['tv','desk','bed','cook'].map(id=>{
+  // TV and sleep use the same sofa bed. Start beside the separate mattress too.
+  const bed=model.furniture.find(i=>i.id==='和室-4');
+  const from=id==='bed'?{end:nav.nearestFree({x:bed.x+bed.w/2+20,y:bed.y})}:station(id,model.furniture,nav,nav.spawn());
   if(!from)throw Error('No start station '+id);
   const pose=station('facewash',model.furniture,nav,from.end);
   if(!pose)throw Error('No basin route from '+id+' '+JSON.stringify(from.end));
@@ -26,12 +30,14 @@ globalThis.fetch=async request=>{
   if(!url.startsWith('file:'))throw Error('Network disabled');
   return new Response(readFileSync(fileURLToPath(url)));
 };
+let mounted;
 try{
   const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
   const {mountHands}=await import('../docs/owner_hands.js');
   const loader=new GLTFLoader().register(()=>({name:'no-textures',loadTexture:()=>Promise.resolve(new T.Texture())}));
   const bytes=readFileSync(new URL('../docs/assets/owner-hand.glb',import.meta.url));
-  if(!mountHands(T,avatar.root,await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'')))
+  mounted=mountHands(T,avatar.root,await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),''));
+  if(!mounted)
     throw Error('Sculpted hands unavailable');
 }finally{globalThis.fetch=nativeFetch;}
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), Q=()=>new T.Quaternion();
@@ -39,8 +45,9 @@ const head=bone('head'), hand=avatar.root.getObjectByName('owner-hands');
 const body=avatar.root.getObjectByName('outfit-baked');
 const pose={...place,id:'facewash',choreography:true,weight:1,t:0};
 function update(t,weight=1,stow=null){
-  avatar.update({visible:true,dt:1/60,x:place.end.x,z:place.end.y,yaw:place.yaw,
-    automatic:true,life:{...pose,t,weight,...(stow==null?{}:{stow})}});
+  const life=t==null?null:{...pose,t,weight,...(stow==null?{}:{stow})};
+  avatar.update({visible:true,dt:1/60,x:place.end.x,z:place.end.y,yaw:place.yaw,automatic:true,life});
+  mounted.update(life,1/60,false);
   avatar.root.parent.updateMatrixWorld(true);
 }
 for(let i=0;i<60;i++)update(0,0);
@@ -101,7 +108,7 @@ for(let i=0;i<attrs.position.count;i++){
   const name=sk.bones[attrs.skinIndex.getComponent(i,k)].name.toLowerCase();
   const side=/(?:-l-|palml|middlehandl|thumb-l-)/.test(name)?0:1;
   const palm=/^(palm|middlehand)/.test(name);
-  if(i%4===0)vertices[side].push({i,palm,name});
+  vertices[side].push({i,palm,name});
 }
 const ranges={},counts={},maxima={};
 function range(k,n){if(!Number.isFinite(n))return;const a=ranges[k]??=[Infinity,-Infinity];a[0]=Math.min(a[0],n);a[1]=Math.max(a[1],n);}
@@ -115,7 +122,11 @@ const wrist=(side)=>{
     .normalize().applyQuaternion(bone('palm'+side).getWorldQuaternion(Q()).invert());
   return [Math.atan2(d.z,d.y)*180/Math.PI,Math.atan2(d.x,d.y)*180/Math.PI];
 };
-let prev=null,feet=null;
+const feet=['footl','footr'].map(name=>{
+  const foot=bone(name);
+  return {foot,start:foot.getWorldPosition(V()),flat:foot.getWorldQuaternion(Q())};
+});
+let prev=null;
 const localBasin=p=>{
   const a=place.anchor.angle||0,x=p.x-place.anchor.x,z=p.z-place.anchor.y;
   return V(x*Math.cos(a)+z*Math.sin(a),p.y,-x*Math.sin(a)+z*Math.cos(a));
@@ -201,7 +212,7 @@ function sample(t,mode='main',stow=null){
   const active=beat.lift>.98, dry=beat.towel>.98&&beat.pat>.98;
   if(active||dry){
     const ih=head.matrixWorld.clone().invert();
-    for(let s=0;s<2;s++){
+    for(let s=dry?1:0;s<2;s++){
       let palmGap=Infinity,inside=0,nose=Infinity,eye=Infinity,noseInside=0,eyeInside=0;
       for(const {i,palm} of vertices[s]){
         const p=hand.getVertexPosition(i,V()).applyMatrix4(hand.matrixWorld);
@@ -231,6 +242,28 @@ function sample(t,mode='main',stow=null){
       range('cupHeightCm',b.y);
     }
   }
+  if((t>=.8&&t<=1.35)||(t>=13.45&&t<=13.9)||beat.towel>.05){
+    const drying=beat.towel>.05;
+    const object=avatar.root.parent.getObjectByName(drying?'facewash-fold':'facewash-handle');
+    const local=object.matrixWorld.clone().invert();
+    let nearest=Infinity;
+    for(const {i} of vertices[1]){
+      const v=hand.getVertexPosition(i,V()).applyMatrix4(hand.matrixWorld).applyMatrix4(local);
+      if(drying){
+        const edge=Math.min(4.5-Math.abs(v.x),3-v.y,11+v.y);
+        if(edge<0)continue;
+        const u=Math.min(1,edge/1.5),height=1.95*u*u*(3-2*u)+.22*Math.cos(v.x*1.35)+.08*Math.sin(v.y*2);
+        nearest=Math.min(nearest,Math.abs(v.z-height));
+      }else{
+        const box=object.geometry.parameters;
+        nearest=Math.min(nearest,Math.hypot(Math.max(0,Math.abs(v.x)-box.width/2),
+          Math.max(0,Math.abs(v.y)-box.height/2),Math.max(0,Math.abs(v.z)-box.depth/2)));
+      }
+    }
+    range(drying?'towelGripCm':t<2?'tapOnCm':'tapOffCm',nearest);
+    if(!Number.isFinite(nearest))count('missingGrip');
+    if(drying&&nearest>1.5)count('looseGrip_s'+Math.floor(t));
+  }
   if(beat.towel>.98){
     const cloth=avatar.root.parent.getObjectByName('facewash-fabric');
     if(!cloth?.parent.visible)count('missingTowelFrames');
@@ -248,9 +281,10 @@ function sample(t,mode='main',stow=null){
       range('towelGapCm',gap);max('towelInsideCm',inside);
     }
   }
-  if(!feet)feet=['footl','footr'].map(n=>bone(n).getWorldPosition(V()));
-  if(beat.bend>.98)for(let i=0;i<2;i++)
-    max('plantedAnkleDriftCm',bone(i?'footr':'footl').getWorldPosition(V()).distanceTo(feet[i]));
+  for(const {foot,start,flat} of feet){
+    max('plantedAnkleDriftCm',foot.getWorldPosition(V()).distanceTo(start));
+    max('footAngleFromStandingDeg',foot.getWorldQuaternion(Q()).angleTo(flat)*180/Math.PI);
+  }
   // Check actual hand and clothing vertices against fixture solids at 10 Hz.
   if(Math.round(t*60)%6===0){
     armClearance();
@@ -270,23 +304,47 @@ function sample(t,mode='main',stow=null){
 prev=null;
 for(let f=0;f<=24*60;f++){
   const t=f/60;
-  update(t);
+  const fade=Math.min(1,t*1.6);
+  update(t,fade*fade*(3-2*fade));
   if(!quick||[330,630,1050].some(at=>Math.abs(f-at)<=2))sample(t);
   else {prev=null;prevBone=null;}
 }
-for(let k=0;k<(quick?0:12);k++){
-  const stop=.35+k*2.08;
-  prev=null;
-  // Warm the final approach to the interrupted pose at the same frame rate.
-  for(let f=0;f<=90;f++){
-    const t=Math.max(0,stop-1.5)+f/90*Math.min(1.5,stop);
-    update(t);sample(t,'stop');
-  }
-  for(let f=1;f<=300;f++){
-    const out=f/60,weight=out<3.4?1:Math.max(0,1-(out-3.4)/1.6);
-    update(stop,weight,out);sample(stop,'stop',out);
-  }
-  count('stopCases');
+if(!quick){
+  // Exercise the player's real cancellation clock, including the last frame
+  // before the ordinary idle pose takes over. Pause shares the stop intent.
+  const scene=avatar.root.parent;
+  const towel=scene.getObjectByName('facewash-towel'),parked=towel.position.clone();
+  const saved=[globalThis.window,globalThis.document];
+  globalThis.window={addEventListener(){}};
+  globalThis.document={createElement:()=>({style:{}})};
+  try{
+    for(const stop of [24,.35,2.43,4.51,6.59,8.67,10.75,12.83,14.91,16.99,19.07,21.15,23.23]){
+      const life=createLife({select:storyAt,host:{append(){},dataset:{}},begin:()=>structuredClone(place),stop(){}});
+      assert.ok(life.ask('facewash'));
+      life.settle();
+      const frames=Math.round(stop*60);
+      if(stop!==24)prev=null;
+      for(let f=1;f<=frames;f++){
+        life.tick(1/60,true,false);
+        if(stop===24||f<frames-90)continue;
+        const p=life.pose;
+        update(p.t,p.weight);sample(p.t,'stop');
+      }
+      life.cancel();
+      if(stop<21.7)assert.equal(life.pose.stow,0);
+      for(let f=1;f<=275;f++){
+        life.tick(1/60,false,false);
+        const p=life.pose;
+        update(p?.t,p?.weight,p?.stow);sample(stop,'stop',p?.stow);
+      }
+      assert.equal(life.pose,null);
+      assert.equal(scene.getObjectByName('facewash-stream').visible,false);
+      assert.equal(scene.getObjectByName('facewash-lever').rotation.z,0);
+      assert.ok(towel.position.distanceTo(parked)<.01);
+      scene.traverse(o=>{if(o.name==='facewash-drop')assert.equal(o.visible,false);});
+      if(stop!==24)count('stopCases');
+    }
+  }finally{[globalThis.window,globalThis.document]=saved;}
 }
 for(const r of Object.values(ranges))for(let i=0;i<2;i++)r[i]=+r[i].toFixed(3);
 for(const k of Object.keys(maxima))maxima[k]=+maxima[k].toFixed(3);
@@ -296,7 +354,10 @@ return {routes,scale,ranges,maxima,worst,counts,jumps,hits,faceWorst,clearanceAt
 export function verifyFacewash(r,{quick=false}={}){
   const {ranges:g,maxima:m,counts:c}=r;
   assert.equal(r.routes.length,4);
+  assert.equal(new Set(r.routes.map(p=>p.from.x+','+p.from.y)).size,4);
   assert.ok(c.washPalmContactFrames>0);
+  assert.equal(c.washMissingPalmFrames??0,0);
+  for(const part of ['Face','Nose','Eye'])assert.ok((m['dry'+part+'InsideCm']??0)<=(part==='Face'?.5:0));
   assert.ok(g.washPalmGapCm[0]>=-.5&&g.washPalmGapCm[1]<=1.5,JSON.stringify(g.washPalmGapCm));
   assert.ok((m.washFaceInsideCm??0)<=.5,JSON.stringify(m));
   assert.equal(m.washNoseInsideCm??0,0);
@@ -305,6 +366,9 @@ export function verifyFacewash(r,{quick=false}={}){
   assert.ok((m.towelInsideCm??0)<=.5);
   if(!quick){
     assert.equal(c.stopCases,12);
+    assert.equal(c.missingGrip??0,0);
+    assert.ok(g.towelGripCm[1]<=1.5);
+    for(const k of ['tapOnCm','tapOffCm'])assert.ok(g[k][1]<1,k);
     for(const mode of ['main','stop']){
       assert.ok(m[mode+'HandStepCm']<=8,mode+' hand step');
       assert.ok(m[mode+'FlexAbsDeg']<=75,mode+' wrist flexion');

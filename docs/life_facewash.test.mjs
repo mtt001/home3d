@@ -2,17 +2,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {facewashBeat} from './life_facewash.js';
+import {match} from './voice_match.js';
+import {understand} from './companion.js';
 import {parse} from './nl_grammar.js';
-import {station,createLife} from './owner_life.js';
+import {station,createLife,storyAt} from './owner_life.js';
+import {applyKitchenPhoto} from './kitchen_photo.js';
 import {createNav} from './fpv_nav.js';
-import {counterShot} from './life_camera.js';
+import {createPartitions} from './camera_occlusion.js';
+import {counterShot,createOperator,prepareFilm} from './life_camera.js';
 
 test('face washing is a command, finished sentences are not, and hand washing stays honest',()=>{
   for(const text of ['洗臉','洗一下臉','洗洗臉','去洗臉','把臉洗一下'])
     assert.equal(parse(text).steps?.[0]?.kind,'facewash',text);
-  for(const text of ['臉洗好了','洗臉好了','我洗臉了'])
+  for(const text of ['臉洗好了','洗臉好了','我洗臉了','洗臉了','洗完臉了'])
     assert.notEqual(parse(text).steps?.[0]?.kind,'facewash',text);
   assert.match(parse('洗手').error,/洗手還不會/);
+});
+test('voice commands, reports and pause use the same actions as typing',()=>{
+  const said=text=>match([text],understand).result?.steps?.map(step=>step.kind);
+  assert.deepEqual(said('洗臉'),['facewash']);
+  assert.deepEqual(said('刷牙然後洗臉'),['brush','facewash']);
+  for(const t of ['臉洗好了','洗臉好了','我洗臉了','洗臉了','洗完臉了','不要洗臉','他昨天洗臉'])
+    assert.equal(said(t),undefined,t);
+  for(const t of ['停止','暫停','pause'])assert.deepEqual(said(t),['stop']);
 });
 test('two lifts, towel return and interruption close the tap',()=>{
   assert.equal(facewashBeat(5.5).lift,1);
@@ -27,10 +39,13 @@ test('two lifts, towel return and interruption close the tap',()=>{
   }
 });
 const M=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+applyKitchenPhoto(M.furniture);
 const nav=createNav(M,()=>M.furniture);
 test('the basin is reachable from four household locations',()=>{
-  for(const id of ['tv','desk','sleep','cook']){
-    const from=station(id,M.furniture,nav,nav.spawn());
+  for(const id of ['tv','desk','bed','cook']){
+    // TV and sleep use the same sofa bed. Start beside the separate mattress too.
+    const bed=M.furniture.find(i=>i.id==='和室-4');
+    const from=id==='bed'?{end:nav.nearestFree({x:bed.x+bed.w/2+20,y:bed.y})}:station(id,M.furniture,nav,nav.spawn());
     assert.ok(from,id);
     const s=station('facewash',M.furniture,nav,from.end);
     assert.ok(s,id);assert.equal(s.itemId,'浴廁-1');assert.equal(s.lasts,24);
@@ -42,11 +57,13 @@ test('asking and stopping retain cleanup before release',()=>{
   globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};
   try{
     const s=station('facewash',M.furniture,nav,nav.nearestFree({x:700,y:300}));
-    const life=createLife({host:{append(){},dataset:{}},begin:()=>structuredClone(s),stop(){}});
+    const life=createLife({select:storyAt,host:{append(){},dataset:{}},begin:()=>structuredClone(s),stop(){}});
     for(const t of [.1,1,2,4,5.5,7,8.5,10,12,13.5,15,18,20,22]){
-      assert.ok(life.ask('facewash'));
+      assert.ok(life.ask('facewash'));life.settle();
       for(let f=0;f<Math.ceil(t*60);f++)life.tick(1/60,true,false);
+      assert.equal(life.pose.id,'facewash');
       life.cancel();
+      if(t<21.7)assert.equal(life.pose.stow,0);
       for(let f=0;f<360;f++)life.tick(1/60,true,false);
       assert.equal(life.scene,null);assert.equal(life.pose,null);
     }
@@ -57,9 +74,11 @@ test('an owner wash counts for the morning or evening row',()=>{
   const saved=[globalThis.window,globalThis.document];
   globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};
   try{
-    for(const hour of ['05:37','21:51']){
+    for(const hour of ['05:37','21:42']){
       const calls=[];
-      const life=createLife({host:{append(){},dataset:{}},clock:()=>Date.parse('2027-01-01T'+hour+':00+08:00'),
+      const at=Date.parse('2027-01-02T'+hour+':00+08:00');
+      assert.equal(storyAt(at)[1],'facewash');
+      const life=createLife({select:storyAt,host:{append(){},dataset:{}},clock:()=>at,
         begin:id=>{calls.push(id);return station(id,M.furniture,nav,nav.spawn());},stop(){}});
       assert.ok(life.ask('facewash'));life.settle();
       for(let f=0;f<27*60;f++)life.tick(1/60,true,false);
@@ -77,5 +96,21 @@ test('sculpted palms and towel meet the fitted face',{skip:!three},async()=>{
 test('the basin camera stays on the same side throughout the action',()=>{
   const s=station('facewash',M.furniture,nav,nav.spawn());
   const a=counterShot({...s,t:5,id:'facewash'}),b=counterShot({...s,t:18,id:'facewash'});
-  assert.deepEqual(a,b);assert.ok(a.urgent);assert.ok(a.eye.y> a.aim.y);
+  assert.deepEqual(a,b);assert.ok(a.urgent);assert.ok(a.eye.y>a.aim.y);
+  const between=createPartitions(M,0,0);
+  const room=M.rooms.find(r=>r.name==='浴廁').points;
+  const inside=(x,z)=>x>room[0][0]&&x<room[2][0]&&z>room[0][1]&&z<room[2][1];
+  assert.ok(inside(a.eye.x,a.eye.z));
+  assert.equal(between(a.eye.x,a.eye.y,a.eye.z,s.end.x,s.end.y),0);
+  for(const aspect of [.75,4/3,16/9]){
+    const op=createOperator({boxes:()=>[],between,inside}),now={others:[]};
+    const camera={position:{x:150,y:160,z:450},aspect,fov:60,zoom:1};
+    for(let f=0;f<1440;f++){
+      prepareFilm(now,1/60,{x:s.end.x,z:s.end.y},false,false,{...s,t:f/60},s.yaw,[],0,0,
+        camera,{x:150,y:110,z:405},{matches:false},true,false,false);
+      const change=op.tick(now);
+      if(f)assert.notEqual(change,'cut');
+      assert.deepEqual(op.shot.eye,a.eye);
+    }
+  }
 });
