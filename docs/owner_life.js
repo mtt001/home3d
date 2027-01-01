@@ -210,6 +210,11 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     const raw=own||select(time());
     let row=selectRow===storyAt?morning.select(raw,time()):raw;
     if(replay!==null||selectRow!==storyAt)return row;
+    // A command can finish before the scheduled wash. Only skip the
+    // remaining brush time if that command interrupted brushing at dawn.
+    if(row[3]?.dawn&&did.has(facewashKey())&&
+       (row[1]==='facewash'||row[1]==='brush'&&did.has(facewashKey()+'brush')))
+      return storyDay.find(r=>r[1]==='coffee'&&r[3]?.dawn);
     row=seasonal(row);
     // A chore already done today, or washing in the rain: he does not set out on it.
     const chore=once(row);
@@ -476,7 +481,10 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         }
         if(!asked&&selectRow===storyAt)
           morning.complete(current.id,elapsed,select(time()),time());
-        if(current.id==='facewash'&&elapsed>long)did.add(facewashKey());
+        if(current.id==='facewash'&&elapsed>long){
+          if(current.dawn&&select(time())[1]==='brush')did.add(facewashKey()+'brush');
+          did.add(facewashKey());
+        }
         const row=asked?null:pick();
         if(choreograph&&current.id==='bowls'&&elapsed>=MEAL_SECONDS&&serve())return;
         if(elapsed>long&&(row?.[1]===current.id&&(row.asked||current.id==='juice'||HOUSE[current.id]?.once)||asked&&HOUSE[current.id]?.once))

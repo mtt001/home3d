@@ -123,3 +123,42 @@ test('the basin camera stays on the same side throughout the action',()=>{
     }
   }
 });
+
+function washTimeline(from,to,command){
+  const saved=[globalThis.window,globalThis.document];
+  globalThis.window={addEventListener(){}};
+  globalThis.document={createElement:()=>({style:{}})};
+  try{
+    const at=t=>Date.parse('2027-01-05T'+t+'+08:00');
+    let now=at(from);
+    const rows=[],life=createLife({select:storyAt,host:{append(){},dataset:{}},clock:()=>now,
+      begin:(id,options)=>{rows.push([id,options?.dawn]);return {id,path:[],lasts:id==='facewash'?24:undefined};},stop(){}});
+    life.open();
+    for(;now<at(to);now+=250){
+      if(command&&now===at(command))assert.ok(life.ask('facewash'));
+      life.tick(.25,true,false);
+    }
+    return rows;
+  }finally{[globalThis.window,globalThis.document]=saved;}
+}
+test('both scheduled and requested dawn washes stay in the dim morning until six',()=>{
+  for(const command of [null,'05:33:00']){
+    const rows=washTimeline('05:30:00','06:00:00',command);
+    assert.deepEqual(rows.map(([id])=>id),['wake','brush','facewash','coffee','desk']);
+    assert.ok(rows.every(([,dawn])=>dawn));
+  }
+});
+
+test('an early dawn wash keeps the quiet coffee row',()=>{
+  const saved=[globalThis.window,globalThis.document];
+  globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};
+  try{
+    const at=Date.parse('2027-01-02T05:33:00+08:00');
+    const calls=[];
+    const life=createLife({select:storyAt,host:{append(){},dataset:{}},clock:()=>at,
+      begin:id=>{calls.push(id);return station(id,M.furniture,nav,nav.spawn());},stop(){}});
+    assert.ok(life.ask('facewash'));life.settle();
+    for(let f=0;f<40*60;f++)life.tick(1/60,true,false);
+    assert.ok(!calls.includes('tv'));
+  }finally{[globalThis.window,globalThis.document]=saved;}
+});
