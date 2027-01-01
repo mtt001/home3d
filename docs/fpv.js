@@ -1374,9 +1374,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         petYaw=null;
       }
     }
-    let bodyYaw=!events.isSeated()&&routeYaw!=null?routeYaw:manualYaw??travelYaw??petYaw??stopHeading??yaw;
+    let bodyYaw=!events.isSeated()&&routeYaw!=null?routeYaw:manualYaw??travelYaw??petYaw ?? stopHeading ?? yaw;
     // A side step along the table: he keeps facing it and the lens stays.
-    const side=life.pose?.id==='wipe'&&life.pose.leg===1,sidestep=walking&&side;
+    const side=life.pose?.id==='wipe'&&life.pose.leg===1;
     if(side)yaw=bodyYaw=life.pose.yaw;
     if(ownerTurn&&(length||turn||walking||route.length||life.active||events.isSeated()))ownerTurn=null;
     if(ownerTurn){
@@ -1698,9 +1698,9 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         targets=undefined;
       }
       if(filming){
-        const at=life.activity&&life.pose&&(sidestep||!walking&&!route.length)?life.pose:null;
+        const at=life.activity&&life.pose&&(side||!walking&&!route.length)?life.pose:null;
         film={pose:life.pose,anchor};
-        lifeCam.prepareFilm(filmAt,dt,avatarPosition,seated,walking&&!sidestep,at,yaw,dogs,cx,cy,camera,shownAim,reducedMotion,thirdShown,steering,hold);
+        lifeCam.prepareFilm(filmAt,dt,avatarPosition,seated,walking&&!(side&&at),at,yaw,dogs,cx,cy,camera,shownAim,reducedMotion,thirdShown,steering,hold);
         // Taking over a view that is already turned: start from it as it was before the turn.
         if(filmAt.steered&&!operator.on&&thirdShown)
           filmAt.eye=OrbitGeometry.orbitShot?.({eye:camera.position,aim:shownAim},{yaw:-turned,pitch:-raised,scale:1/zoomed}).eye??camera.position;
