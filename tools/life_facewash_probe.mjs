@@ -157,14 +157,15 @@ function solid(p){
 // in the basin frame, so front/back crossings remain comparable in centimetres.
 const shirt=body.userData.parts.find(p=>p.name==='outfit-smooth-shirt-torso');
 const sleeves=body.userData.parts.filter(p=>p.name.startsWith('outfit-continuous-sleeve-'));
-function shirtGrid(){
-  if(!shirt)throw Error('No shirt surface');
+function depthGrid(mesh,part){
+  const index=mesh.geometry.index;
+  if(!part)throw Error('No contact surface');
   const map=new Map(),cache=new Map(),cell=4;
   const point=i=>{
-    if(!cache.has(i))cache.set(i,localBasin(body.getVertexPosition(i,V()).applyMatrix4(body.matrixWorld)));
+    if(!cache.has(i))cache.set(i,localBasin(mesh.getVertexPosition(i,V()).applyMatrix4(mesh.matrixWorld)));
     return cache.get(i);
   };
-  for(let j=shirt.indexStart;j<shirt.indexStart+shirt.indexCount;j+=3){
+  for(let j=part.indexStart;j<part.indexStart+part.indexCount;j+=3){
     const a=point(index.getX(j)),b=point(index.getX(j+1)),c=point(index.getX(j+2));
     const det=(b.y-c.y)*(a.x-c.x)+(c.x-b.x)*(a.y-c.y);
     if(Math.abs(det)<1e-8)continue;
@@ -190,7 +191,7 @@ function shirtGrid(){
   };
 }
 function armClearance(){
-  const depth=shirtGrid(),ih=head.matrixWorld.clone().invert();
+  const depth=depthGrid(body,shirt),ih=head.matrixWorld.clone().invert();
   const shoulders=['upperarml','upperarmr'].map(s=>bone(s).getWorldPosition(V()));
   const check=(p,kind)=>{
     const d=depth(localBasin(p));
@@ -306,6 +307,17 @@ function sample(t,mode='main',stow=null){
         Math.max(0,Math.abs(v.y)-box.height/2),Math.max(0,Math.abs(v.z)-box.depth/2)));
     }
     range(t<2?'tapOnCm':'tapOffCm',nearest);
+  }
+  // Measure both layers at 60 Hz, including the first and last rail contact.
+  if(t>=15.7&&t<=22){
+    const depth=depthGrid(hand,{indexStart:0,indexCount:hand.geometry.index.count});
+    for(const name of ['facewash-fabric','facewash-fold']){
+      const mesh=towel.getObjectByName(name),attr=mesh.geometry.attributes.position;
+      for(let j=0;j<attr.count;j++){
+        const p=V().fromBufferAttribute(attr,j).applyMatrix4(mesh.matrixWorld);
+        max('fabricHandDepthCm',depth(localBasin(p)));
+      }
+    }
   }
   if(beat.towel>.05&&Math.round(t*60)%6===0){
     const cloth=avatar.root.parent.getObjectByName('facewash-fabric');
@@ -476,6 +488,7 @@ export function verifyFacewash(r,{quick=false}={}){
   assert.ok((m.towelInsideCm??0)<=.3);
   for(const part of ['nose','eye'])assert.ok((m['towel'+part+'InsideCm']??0)<=.3,part);
   if(!quick){
+    assert.ok((m.fabricHandDepthCm??0)<=1.5,'cloth through hand');
     assert.equal(c.stopCases,41);
     assert.equal(c.missingGrip??0,0);
     assert.ok(g.towelGripCm[1]<=1.5);

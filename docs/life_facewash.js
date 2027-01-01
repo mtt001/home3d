@@ -261,11 +261,11 @@ export function createFacewash(T,root,head,base){
       }
       {
         const normal=Z.clone().applyQuaternion(clothRot);
-        const gx=s*mix(12.5,5.25,b.towel);
+        const gx=s*mix(10.15,5.25,b.towel);
         const gz=mix(0,profile(gx,patY*headScale)+.48-.291*headScale,b.towel);
-        const grip=clothPos.clone().addScaledVector(normal,gz+.85+7.6*(1-b.towel)+1.15*Math.sin(Math.PI*b.towel)+.65*b.towel*smooth((.09-patY)/.08))
+        const grip=clothPos.clone().addScaledVector(normal,gz+.85-.55*Math.sin(Math.PI*b.towel)+.65*b.towel*smooth((.09-patY)/.08))
           .add(V(gx,0,0).applyQuaternion(clothRot));
-        const grasp=clothRot.clone().multiply(rot(Y,s*.43*b.towel)).multiply(rot(Z,s*.25*b.towel-s*1.2*(1-b.towel)));
+        const grasp=clothRot.clone().multiply(rot(Y,s*.43*b.towel)).multiply(rot(Z,s*.25*b.towel));
         const g=wrist(V(),grip,grasp);
         const k=(i?smooth((t-14.2)/1.5):smooth((t-13.9)/1.8))*smooth((23.3-t)/1.3);
         // Turn the fingers out around the folded edge as the palms close.
@@ -287,10 +287,38 @@ export function createFacewash(T,root,head,base){
       goals[i].lerp(root.localToWorld(V(i?26:-26,85-root.position.y,-7)),1-weight);
     }
     const curl=.12*b.cup*(1-b.lift)+.035*b.lift+.07*b.towel+
-      .15*pulse(t,15.1,22.55,.55)*(1-smooth(b.towel))*(1-smooth((b.out-.68)/.32));
+      .38*pulse(t,15.1,22.55,.55)*(1-smooth(b.towel))*(1-smooth((b.out-.68)/.32));
     return {goals,hands,beat:b,grip:[curl,curl]};
   }
-  return {prepare,idle};
+  function wrap(centres,drawn,b,t){
+    const weight=(1-smooth((b.towel-.44)/.4))*pulse(t,15,22.75,.65)*(1-smooth((b.out-.68)/.28));
+    if(!weight)return;
+    // The grip is solved after the cloth is positioned. In each palm's
+    // frame ease nearby fabric out of the palm while the edge is held.
+    cloth.updateMatrix();
+    const w=base.matrixWorld.clone().multiply(cloth.matrix);
+    const inv=w.clone().invert(), q=Q().setFromRotationMatrix(w).invert();
+    const contact=centres.map((p,i)=>({p:p.clone().applyMatrix4(inv),q:q.clone().multiply(drawn[i])}));
+    const v=V(),d=V(),local=V();
+    for(const a of [pos,layers,...hems.map(g=>g.attributes.position)]){
+      for(let j=0;j<a.count;j++){
+        v.fromBufferAttribute(a,j);
+        for(const grip of contact){
+          d.copy(v).sub(grip.p);
+          if(d.lengthSq()>289)continue;
+          local.copy(d).applyQuaternion(tmpQ.copy(grip.q).invert());
+          const influence=smooth((7.5-Math.abs(local.x))/3)*smooth((9-Math.abs(local.y))/3)*smooth((17-d.length())/4);
+          if(local.z>-.3)v.addScaledVector(tmp.set(0,0,1).applyQuaternion(grip.q),-weight*influence*(local.z+.3));
+        }
+        a.setXYZ(j,v.x,v.y,v.z);
+      }
+      a.needsUpdate=true;
+    }
+    sheet.computeVertexNormals();back.computeVertexNormals();
+    draped=-1;
+  }
+  const tmpQ=Q();
+  return {prepare,idle,wrap};
 }
 
 export function facewashRig(T,root,arms,model){
@@ -403,6 +431,7 @@ export function facewashRig(T,root,arms,model){
       palm.getWorldQuaternion(drawn[i]??=new T.Quaternion());
       arms.grip(side,pose.weight*f.grip[i]);
     }
+    face.wrap(centres,drawn,f.beat,pose.t);
     clock=time;
   };
   apply.idle=()=>{if(base.visible)face.idle();};
