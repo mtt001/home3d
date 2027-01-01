@@ -1269,7 +1269,7 @@ export function makeDogBrain(model, items, options={}) {
     const supported = (a,visit) => {
       const item=items.find(f=>f.id===visit?.itemId&&f.visible!==false);
       if(!item||!visit.seat)return false;
-      const spot=visit.bed?bedPlace(item,a.index):
+      const spot=visit.bed?bedPlace(item,a.index,visit.seated):
         sofaSeats(item,model.version).find(s=>s.key===visit.key);
       return !!spot&&hypot(spot.seat.x-visit.seat.x,spot.seat.y-visit.seat.y)<.01&&
         abs(spot.height-visit.height)<.01;
@@ -1762,7 +1762,7 @@ export function makeDogBrain(model, items, options={}) {
   function night(){
     if(!room?.tuckIn)return;
     const dark=room.hour>=21||room.hour<6,bed=daybed('客廳-2');
-    if(!tucked){tucked=true;if(dark&&!room.busy)family.tuckIn(bed,playPoint);}
+    if(!tucked){tucked=true;if(dark&&!room.busy)family.tuckIn(bed,playPoint,room.ownerActivity);}
     if(!dark){family.home(null,null);return;}
     // Called over and then left alone for about a minute: she goes back to bed by herself.
     for(const a of ds){

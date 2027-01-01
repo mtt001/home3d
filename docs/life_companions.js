@@ -85,12 +85,13 @@ export function aheadSpot(owner, index) {
   return { point, heading: owner.yaw + 0.6, low: 5.5 }; // along his way, not across it
 }
 
+const atBed=(o,b)=>o?.itemId===b?.id&&['tv','read','pad'].includes(o?.id);
 export function companions(agents, move, end, bowlFor, bedOf) {
   const slots = new Map();
   let rising = 0, stirred = 0;
   // Asked for by the owner: not a household scene's own token.
   const asked = (a) => !!a.play && !a.play.life && a.play !== a.visit?.token;
-  const settled = (a) => !!a.visit?.bed && !['crouch', 'jump'].includes(a.visit.phase);
+  const settled=a=>!!a.visit?.bed&&!a.visit.leaving&&!['crouch','jump'].includes(a.visit.phase);
   function step(owner, dt, asleepTime = false) {
     const id = extendedLife && Number.isFinite(owner?.t) ? owner.id : null;
     const bed = id === 'sleep' ? bedOf?.(owner.itemId) : null;
@@ -105,7 +106,7 @@ export function companions(agents, move, end, bowlFor, bedOf) {
       // 06:00 they sleep on, unless he comes to sit on that very seat or fills their bowls.
       const sleepOn = asleepTime && id !== 'feed';   // their places are behind him, he may sit there
       // At 06:00 they stay until he has sat up: before that the way down is across his feet.
-      const stirring = id === 'wake' && owner.t < SAT_UP;
+      const stirring = id === 'wake' && owner.t < SAT_UP+1.8*a.index;
       if (a.visit?.bed && asked(a)) a.askedUp = true;   // back up when she has done what he asked
       else if (a.askedUp && settled(a) && !a.play) a.askedUp = false;
       if (a.visit?.bed && ((!bed && !sleepOn && !stirring) ||
@@ -113,7 +114,7 @@ export function companions(agents, move, end, bowlFor, bedOf) {
       // 06:00: a dog still asleep elsewhere on the sofa gets down to greet him too.
       if (id === 'wake' && !owner.alone && a.visit && !a.visit.bed && !a.visit.chair && !a.asked) a.visit.leaving = true;
       // Anyone else up there, or on the way, makes room before he lies down.
-      if (bed && a.visit && !a.visit.bed) a.visit.leaving = true;
+      if (bed && a.visit && (!a.visit.bed || a.visit.seated)) a.visit.leaving = true;
       if (bed && a.reserved) {
         a.reserved = a.goal = a.nextAction = null;
         a.path = [];
@@ -266,47 +267,49 @@ export function companions(agents, move, end, bowlFor, bedOf) {
       (!settled(a) || a.visit.phase === 'turn'));
   }
   // 21:00 to 06:00 a dog's place is on the daybed, whether or not he is in it (owner 12/24).
-  function onto(a, bed, token, asleep) {
-    const place = bedPlace(bed, a.index);
-    a.visit = beginBedVisit(place, a.item, { token, key: 'bed:' + a.index, itemId: bed.id });
-    if (asleep) Object.assign(a.visit, { phase: 'sleep', age: 10 });
+  function onto(a, bed, token, asleep, seated) {
+    a.visit=beginBedVisit(bedPlace(bed,a.index,seated),a.item,{token,key:'bed:'+a.index,itemId:bed.id,seated});
+    if(asleep)Object.assign(a.visit,{phase:'sleep',age:10});
   }
   // A page opened at night shows them asleep from the first picture: no walk, no jump.
-  function tuckIn(bed, free) {
+  function tuckIn(bed, free, owner) {
+    const seated=atBed(owner,bed);
     for (const a of agents) {
-      const spot = bed && a.item.visible !== false && free(bedPlace(bed, a.index).takeoff);
+      const spot=bed&&a.item.visible!==false&&free(bedPlace(bed,a.index).takeoff);
       if (!spot) continue;
-      Object.assign(a.item, { x: spot.x, y: spot.y });
+      Object.assign(a.item,{x:spot.x,y:spot.y});
       a.state = 'down';
-      onto(a, bed, { life: true }, true);
+      onto(a,bed,{life:true},true,seated);
     }
   }
   // A dog that was up in the night walks back and jumps to her place.
   function home(owner, bed) {
     // Morning, his own bedtime and feeding take over from a walk that is still under way.
     // While he lies there or is getting up, nobody jumps to the places behind him: that is over him.
-    const off = !bed || owner?.id === 'sleep' || owner?.id === 'wake' || owner?.id === 'feed';
+    const seated=atBed(owner,bed);
+    const off=!bed||['sleep','wake','feed'].includes(owner?.id);
     for (const a of agents) {
       if (off) {
         if (a.homing && a.play === a.homing) end(a.homing);
         a.homing = null;
         continue;
       }
-      const walking = a.homing && a.play === a.homing;
-      if (!walking) a.homing = null;
+      if(seated&&a.visit?.bed&&!a.visit.seated)a.visit.leaving=true;
+      const walking=a.homing&&a.play===a.homing;
+      if(!walking)a.homing=null;
       if (a.visit || a.reserved || a.asked || a.guidePaused || a.guideRoute || a.chase || slots.has(a.item.id) ||
         a.item.visible === false || (a.play && !walking) || a.pathIndex < a.path.length) continue;
-      const place = bedPlace(bed, a.index);
+      const place=bedPlace(bed,a.index,seated);
       if (!walking) {
-        const token = { life: true };
-        if (move(a.item.id, place.takeoff, 80, token)) a.homing = token;
+        const token={life:true};
+        if(move(a.item.id,place.takeoff,80,token))a.homing=token;
         continue;
       }
       delete a.homing.heading;
-      if (agents.some((b) => b !== a && b.visit && ['crouch', 'jump'].includes(b.visit.phase))) continue;
-      a.item.angle = Math.atan2(place.seat.y - a.item.y, place.seat.x - a.item.x);
+      if(agents.some(b=>b!==a&&b.visit&&['crouch','jump'].includes(b.visit.phase)))continue;
+      a.item.angle=Math.atan2(place.seat.y-a.item.y,place.seat.x-a.item.x);
       end(a.homing); // arrived: no longer on a command
-      onto(a, bed, { life: true });
+      onto(a,bed,{life:true},false,seated);
       a.homing = null;
     }
   }

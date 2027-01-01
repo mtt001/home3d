@@ -23,8 +23,8 @@ export function nightPaths(){
     return {place,cell,path};
   });
 }
-export function nightMotion(index,dog,called,seed,sculpt){
-  const f=model.furniture.find(f=>f.category==='daybed'),place=bedPlace(f,index);
+export function nightMotion(index,dog,called,seed,sculpt,seated=false){
+  const f=model.furniture.find(f=>f.category==='daybed'),place=bedPlace(f,index,seated);
   return measure({dog,called,seed,sculpt,scenario:{f,bed:true,slot:{...place,approach:place.takeoff,key:'bed:'+index}}});
 }
 export function commandScene(hour,seed){
@@ -49,8 +49,8 @@ const {beginBedVisit,visitPose}=await import(new URL('dog_sofa.js',url));
 const {surfaces,surfaceHeight}=await import('./dog_descent_probe.mjs');
 // Sample the visible sculpt against the quilt and the occupied sleeping space.
 // The bolster capsule is a simplified envelope. Chair boxes follow the seat and arms.
-export function nightClearance(index,dog,called,sculpt){
-  const bed=model.furniture.find(f=>f.category==='daybed'),place=bedPlace(bed,index);
+export function nightClearance(index,dog,called,sculpt,seated=false){
+  const bed=model.furniture.find(f=>f.category==='daybed'),place=bedPlace(bed,index,seated);
   const {top}=surfaces(bed,model.version);
   const rig=makeDogRig(T,dog);
   rig.root.userData.mountSculpt(sculpt);

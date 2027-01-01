@@ -9,15 +9,16 @@ export const mats = [
 // Where each dog sleeps: open side of the daybed, clear of the backrest. `from` is the
 // floor cell each one jumps from, on the open room side; neither way crosses him.
 const bedSpots = [
-  { at: [-35, -55], from: [-116, 17], height: 41, loaf: true },
+  [-35,-55,-116,17,41],
   // On the quilt, clear of the bolster and pillow.
-  { at: [-19, 40], from: [-136, 77], height: 43, loaf: true },
+  [-32,-2,-136,37,42.5],
+  [-10,50,-136,37,43.5],
 ];
 // He lies still on the pillow from this many seconds into the scene.
 export const SETTLED = 5.6;
 // The places behind him are reached across the open mattress, so the dogs go up first: he sits on the
 // edge and waits for them, fourteen seconds at most (one crossing the flat needs up to thirteen). Once he is lying every way up is over him or through
-// where his legs swing, so a later dog keeps to its mat.
+// where his legs swing, so a later dog keeps to its mat. Stay past the foot of where he sits and lies.
 export const EDGE = 0.9;   // seconds into going to bed: sitting on the edge, legs still down
 export const SAT_UP = 3.6;  // seconds into waking: his legs are over the side, the foot of the bed is clear
 // `stir`: a dog was asked for at night (life_companions.js). He sits up on the edge so that she gets down,
@@ -30,21 +31,14 @@ export function heldAtEdge(elapsed, dt) {
   bedWait.spent += dt;
   return Math.max(elapsed, EDGE);
 }
-export function bedPlace(bed, index) {
-  const spot = bedSpots[index % 2];
-  return {
-    top: seatSupport(bed),
-    seat: sofaPoint(bed, ...spot.at),
-    takeoff: sofaPoint(bed, ...spot.from),
-    height: spot.height + (bed.elev || 0),
-    loaf: !!spot.loaf,
+export function bedPlace(bed,index,seated=false){
+  const [x,z,fx,fz,height]=bedSpots[seated&&index%2?2:index%2];
+  return {top:seatSupport(bed),seat:sofaPoint(bed,x,z-(seated&&!index)*5),takeoff:sofaPoint(bed,fx,fz),
+    height:height+(bed.elev||0),loaf:true,
     // Across the mattress from take-off to seat, and how much of that is floor (dog_sofa.js jumps by it).
-    ...(Math.abs(spot.from[1]) > bed.d / 2
-      ? { run: Math.abs(spot.at[1] - spot.from[1]), lip: Math.abs(spot.from[1]) - bed.d / 2 }
-      : { run: Math.abs(spot.at[0] - spot.from[0]), lip: Math.max(12, Math.abs(spot.from[0]) - bed.w / 2) }),
+    run:x-fx,lip:Math.max(12,-fx-bed.w/2),
     // Face diagonally out so the paws stay on the quilt.
-    facing: (bed.angle || 0) + (index % 2 ? 2.27 : Math.PI / 2),
-  };
+    facing:(bed.angle||0)+(index%2?(seated?2.9:1.2):Math.PI/2)};
 }
 // Waking, both stand where his hands reach them: one each side of his knees, the second clear of the
 // folding chair (客廳-3).
