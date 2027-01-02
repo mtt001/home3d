@@ -215,7 +215,7 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true,normal=false){
         if(outfit&&touches(outfit)){result.rackBodyHits++;hit('rack',pose,vert);}
         if(touches(mesh)){result.rackHandHits++;hit('rackHand',pose,vert);}
       }
-      if(result.frames%10===0){
+      if(FULL||result.frames%10===0){
         const shell=p=>{
           if(p.y<.5||p.y>42)return false;
           const k=.8+.2*p.y/42, d=Math.max(Math.abs(p.x-TRASH_BIN.x)-15.25*k,Math.abs(p.z-TRASH_BIN.y)-12.5*k);
@@ -291,6 +291,8 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true,normal=false){
 }
 globalThis.window={addEventListener(){}};
 globalThis.document={createElement:()=>({style:{}})};
+// TRASH_FULL: every frame and every start, without the stops.
+const FULL=!!process.env.TRASH_FULL;
 const dt=1/60, station=stations[0];
 // Start at the bin so all three stops and both long walks are covered.
 function run(stopFrame=null,startIndex=-1,compareWalk=false,baseline=false){
@@ -329,7 +331,7 @@ function run(stopFrame=null,startIndex=-1,compareWalk=false,baseline=false){
       sample(p,bodyYaw,baseline?null:pose,walking,footing,walked,false,baseline);
     }else{
       const before=previousFeet;
-      sample(p,bodyYaw,baseline?null:pose,walking,footing,walked,startIndex<0&&!baseline,baseline);
+      sample(p,bodyYaw,baseline?null:pose,walking,footing,walked,(FULL||startIndex<0)&&!baseline,baseline);
       if(compareWalk&&stopped&&before&&after<120){
         const d=Math.max(...previousFeet.map((p,i)=>p.distanceTo(before[i])));
         const key=baseline?'normalStopStep':'carryStopStep';
@@ -342,7 +344,7 @@ function run(stopFrame=null,startIndex=-1,compareWalk=false,baseline=false){
     }
     if(startIndex>=0&&pose?.id==='trash'&&pose.t>.15){
       const key=startIndex<starts.length?'arrivals':'furnishedArrivals';
-      result[key]=(result[key]??0)+1;break;
+      result[key]=(result[key]??0)+1;if(!FULL)break;
     }
     if(stopped&&++after>480){
       const bag=avatar.root.getObjectByName('trash-bag');
@@ -369,10 +371,10 @@ const walk=timeline.filter(p=>p.leg===1&&p.walking);
 const targets=[...[[0,.4],[0,1.5],[0,2.8],[0,4.5],[0,6.8],[1,8],[1,9.5],[2,11.7],[2,13],[2,14.7],[2,15.5]].map(([l,t])=>pick(l,t)),
   walk[Math.floor(walk.length/2)]?.frame];
 if(targets.some(n=>n==null))throw Error('Missing interruption phase');
-for(const f of targets)run(f,-1,f===walk[Math.floor(walk.length/2)]?.frame);
+for(const f of FULL?[]:targets)run(f,-1,f===walk[Math.floor(walk.length/2)]?.frame);
 // How far a foot slides depends on where in the stride he is stopped: compare over a whole stride.
-for(const n of [14,28,42])run(walk[Math.floor(walk.length/2)+n].frame,-1,true);
-for(const n of [0,14,28,42])run(walk[Math.floor(walk.length/2)+n].frame,-1,true,true);
+for(const n of FULL?[]:[14,28,42])run(walk[Math.floor(walk.length/2)+n].frame,-1,true);
+for(const n of FULL?[]:[0,14,28,42])run(walk[Math.floor(walk.length/2)+n].frame,-1,true,true);
 for(let i=0;i<stations.length;i++)if(stations[i])run(null,i);
 for(let i=stations.length;i<allStations.length;i++)if(allStations[i])run(null,i);
 result.unreachable=stations.map((s,i)=>s?null:i).filter(i=>i!==null).join(',')||'none';

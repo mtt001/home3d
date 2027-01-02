@@ -107,7 +107,7 @@ export function trashRig(T,k) {
       const twist=ramp(t,3.5,5.9)*Math.PI*2;
       bend=Math.max(ramp(t,.05,.7)*(1-ramp(t,1.4,2.35)),ramp(t,1.35,3.1)*(1-lift));
       turnBody(spine,v(1,0,0),-.65*bend*w);
-      arms.stoop?.(24*bend*w,null,0,true);
+      arms.stoop?.(18*bend*w,null,0,true);
       turnBody(head,v(1,0,0),-.12*bend*w);
       if(lidHand>0){
         const angle=-TRASH_LID_ANGLE*beat.open;
@@ -146,7 +146,7 @@ export function trashRig(T,k) {
       const work=ramp(u,0,.85)*(1-ramp(u,2.9,3.25));
       const closeBend=ramp(u,3.25,3.7)*(1-ramp(u,4.65,5));
       bend=Math.max(work*(.55+.45*ramp(u,.35,3.1)),closeBend);
-      arms.stoop?.(22*bend*w,null,0,true);
+      arms.stoop?.(18*bend*w,null,0,true);
       turnBody(spine,v(1,0,0),-.62*bend*w);
       const line=ramp(u,.35,3.1), point=planned(pose,binSpot,44);
       point.lerp(local(v(),-12,6,86),1-line);
