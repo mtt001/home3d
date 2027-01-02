@@ -1,6 +1,5 @@
-// The owner's changes to today's routine (今天的安排): a moved, skipped, removed or added episode.
-// Kept on this device for that Taipei day only. owner_life.js reads the day through `edited`, so
-// there is one schedule, not two.
+// 今天的安排: episodes moved, skipped, removed or added, kept on this device for that Taipei day.
+// owner_life.js reads the day through `edited`, so there is one schedule.
 export const KEY='home3d.dayplan';
 export const dayOf=ms=>new Date(ms+8*3600000).toISOString().slice(0,10);
 export const keyOf=row=>row[1]+'@'+row[0];
@@ -29,7 +28,7 @@ function write(data){
 export function episodes(base,ms=Date.now()){
   routine=base;
   const {changes,added}=read(ms);
-  const all=[...base.map(row=>({key:keyOf(row),row})),...added.map(a=>({key:a.key,row:[a.hour,a.id,a.label],added:true}))]
+  const all=[...base.map(row=>({key:keyOf(row),row})),...added.map(a=>({key:a.key,row:[a.hour,a.id,a.label],added:true,once:a.once}))]
     .map(e=>{
       const c=changes[e.key]??{};
       return {...e,row:c.hour==null?e.row:[c.hour,...e.row.slice(1)],skip:!!c.skip,gone:!!c.gone,set:e.added||c.hour!=null||!!c.keep};
@@ -59,7 +58,7 @@ export function edited(base,ms=Date.now()){
   let rows=base;
   if(added.length||Object.keys(changes).length){
     // `asked`: he put it there or timed it himself, so it runs at any hour.
-    rows=episodes(base,ms).filter(e=>!e.skip).map(e=>e.set?Object.assign([...e.row],{asked:true}):e.row);
+    rows=episodes(base,ms).filter(e=>!e.skip).map(e=>e.set?Object.assign([...e.row],{asked:true,once:e.once}):e.row);
     if(!rows.length)rows=base;
   }
   cache={day,version,base,rows};
@@ -80,9 +79,9 @@ export function skip(key,on=true,ms=Date.now()){
 }
 export const remove=(key,ms=Date.now())=>change(key,{gone:true},ms);
 export const move=(key,hour,ms=Date.now())=>change(key,{hour:Math.max(0,Math.min(23.5,hour))},ms);
-export function add(id,label,hour,ms=Date.now()){
+export function add(id,label,hour,ms=Date.now(),once){
   const data=read(ms);
-  data.added.push({key:'+'+data.added.length+'-'+id,id,label,hour});
+  data.added.push({key:'+'+data.added.length+'-'+id,id,label,hour,once});
   write(data);
 }
 export const reset=(ms=Date.now())=>write(blank(dayOf(ms)));

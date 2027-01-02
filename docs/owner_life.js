@@ -73,7 +73,7 @@ export function station(id,items,nav,start,options={}){
       const a=item.angle||0,fx=-Math.sin(a),fy=-Math.cos(a),rx=fy,ry=-fx,side=item.w/2-38-FRIDGE_STAND.x;
       const at=k=>({x:item.x+fx*k+rx*side,y:item.y+fy*k+ry*side});
       goals=[at(item.d/2+43-FRIDGE_STAND.z)];focus=at(item.d/2);break;}
-    // He stands before the worktop next to the sink (廚房-7); the coffee equipment is beyond the sink.
+    // He stands at the worktop (廚房-7); the coffee things are beyond the sink.
     case 'juice': goals=[local(-48,-item.d/2-13),local(-48,-item.d/2-17),local(-48,-item.d/2-23)];focus=local(-48,4);break;
     case 'wash': goals=[local(0,-item.d/2-23)];break;
     case 'coffee':
@@ -81,7 +81,7 @@ export function station(id,items,nav,start,options={}){
     case 'tea':
     case 'brew': goals=[0,6,12].map(k=>local(-19,-item.d/2-STAND-14-k));focus=local(-8,-3);break;
     case 'bowls': goals=[0,6,12].map(k=>local(-15,-item.d/2-STAND-k));break;
-    // Carrying the dishes over he stands further back and to 莎拉's side: room for the dogs beside them.
+    // With the dishes he stands back, towards 莎拉: room for the dogs.
     case 'feed': goals=[options?.fromKitchen?local(11,item.d/2+70):local(0,item.d/2+48)];break;
     case 'balcony': goals=[local(-70,-67-POUR_BACK)];focus=local(-70,-28);extra='plant';break;
     case 'cook': goals=[local(0,-item.d/2-23)];break;
@@ -141,7 +141,7 @@ const clamp01=t=>Math.max(0,Math.min(1,t));
 const chrome='.six,.activities [data-act],.fpv-orbit,.home-dock nav [data-group],.home-dock nav [data-do=help],.guide-sheet,.after-set,.plan-card,.say-list,.day-plan,.context-sheet,.dock-tip,.fpv-mini-map .head,.restore-ui';
 // So does anything outside the 3D stage: the page header, another tab of the page.
 export const looking=target=>target?.id==='view3d'||!!target?.closest?.(chrome)||!!target?.isConnected&&!!target.closest&&!target.closest('#stage');
-// Only the keys that walk him, or change his stance or the view (C, V), take over. ⌘⇧4 for a screenshot, or typing, leaves him be (owner 12/24).
+// Only walking, stance and view (C, V) keys take over; ⌘⇧4 or typing leaves him be.
 const walks=e=>!e.metaKey&&!e.ctrlKey&&!e.altKey&&/^(?:[wasdcv]|arrow(?:up|down|left|right))$/i.test(e.key??'')&&!e.target?.closest?.('input,textarea,select');
 
 // Launch and reload open on the household routine (owner 12/22). Links that ask for a
@@ -198,14 +198,14 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     elapsed=check=0;fade=1;align=.28;entry=null;
     return true;
   }
-  // What the day has him at underneath a row of the owner's: the last one he did not put in (熄燈 always counts,
+  // Underneath a row of the owner's: the last one he did not put in (熄燈 counts,
   // also at the very same time: 22:00 is the hour the list offers in the evening).
   const seasonal=r=>globalThis.__season?.row(r,time(),current?.id)??r;
   const under=row=>seasonal(edited(storyDay,time()).findLast(r=>r[0]<row[0]&&!r.asked||r[1]==='sleep'&&r[0]<=row[0])??storyDay.at(-1));
   // Done once and over: one-off jobs, a job the owner timed, and anything with an end that he timed
   // into the night. A book or a screen has none and stays until the next row.
   // One-off jobs end early.
-  const once=row=>row[1]==='facewash'||row[1]==='tea'||row[1]==='juice'||HOUSE[row[1]]?.once||row.asked&&(isHouse(row[1])||!PASTIME.has(row[1])&&under(row)[1]==='sleep');
+  const once=row=>row.once&&!PASTIME.has(row[1])||row[1]==='facewash'||row[1]==='tea'||row[1]==='juice'||HOUSE[row[1]]?.once||row.asked&&(isHouse(row[1])||!PASTIME.has(row[1])&&under(row)[1]==='sleep');
   function pick(){
     if(asked)return asked;
     // A row the owner put in comes before the holiday timetable.
@@ -213,6 +213,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     const raw=own||select(time());
     let row=selectRow===storyAt?morning.select(raw,time()):raw;
     if(replay!==null||selectRow!==storyAt)return row;
+    // Asked for at a time and done: back to the routine, not the same thing at that hour.
+    if(row.once&&once(row)&&did.has(choreKey(row)))row=edited(storyDay,time()).findLast(r=>r[0]<=taipeiHour(time())&&!r.once&&(r[0]!==row[0]||r[1]!==row[1]))??storyDay.at(-1);
     // A command can finish before the scheduled wash. Only skip the
     // remaining brush time if that command interrupted brushing at dawn.
     if(row[3]?.dawn&&did.has(facewashKey())&&
@@ -223,7 +225,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     const chore=once(row);
     if(chore){
       // A job he put in is done once; then the day goes on (at night, bed).
-      const done=did.has(choreKey(row))||row[1]==='trash'&&did.has(trashKey())||row[1]==='tea'&&(did.has(teaKey())||did.has(teaKey()+row[0]))||row[1]==='facewash'&&did.has(facewashKey());
+      const done=did.has(choreKey(row))||row[1]==='tea'&&did.has(teaKey()+row[0])||!row.once&&(row[1]==='trash'&&did.has(trashKey())||row[1]==='tea'&&did.has(teaKey())||row[1]==='facewash'&&did.has(facewashKey()));
       if(done&&(row.asked||row[1]==='tea'))return under(row);
       if(done||(row.asked?refused(row[1]):!allowed(row[1],taipeiHour(time()))))return [row[0],'tv','看電視 Watching TV'];
     }
@@ -242,7 +244,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   // His body offset from the walking point: stepping back to a seat, or what is left of
   // that step after something else took over. `stay`: same seat, so he does not get up.
   let entry=null,entries=0,drift={dx:0,dy:0},stay=false,keep=false;
-  // The seat step in reverse: up onto the spot in front of the seat, over the same two footprints.
+  // The seat step in reverse, over the same two footprints.
   let sat=null,rising=0,satOn=null,away=false;
   let up=null;   // the seat he is still getting up from, on his way to a workout or the dogs
   const standing=(seat,yaw)=>({x:seat.x+Math.sin(yaw)*STAND_F,y:seat.y-Math.cos(yaw)*STAND_F});
@@ -257,7 +259,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     if(!now&&!drift.dx&&!drift.dy&&!sat)return null;
     return {dx:drift.dx+(now?.dx??0),dy:drift.dy+(now?.dy??0),feet:sat?.feet??now?.feet??null};
   }
-  // The moment he leaves a seat, whichever way: he rises where he sat, whoever asks first in that frame.
+  // Leaving a seat, he rises where he sat, whoever asks first in that frame.
   const leftSeat=()=>{
     const on=seatedOn();
     if(satOn&&!on&&sat&&!(current?.seat&&distance(satOn.seat,current.seat)<1)){rising=UP_FEET;away=true;drift={dx:sat.dx,dy:sat.dy};}
@@ -464,7 +466,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       const speed=away?(walking?36:AWAY):DRIFT;
       if(left){const k=Math.max(0,1-speed*dt/left);drift={dx:drift.dx*k,dy:drift.dy*k};}
       if(!current){
-        // Between two things of his own he does not wait; left alone he starts after three minutes, sooner when he is seen standing there.
+        // Left alone he starts after a wait, shorter when seen standing there.
         // 'wait': the clock runs on, but he finishes his steps or a dog's invitation first.
         idle=available?idle+dt:0;
         // A dog with him, or steps still to go: only then does the short wait begin.
@@ -472,7 +474,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         if(available&&available!=='wait'&&(wander?.row||idle>=IDLE_START||free>=(roused?IDLE_START:patience()))){roused=false;start();return;}
       }else if((check+=dt)>=(current.id==='wipe'?.1:1)||current.id==='bowls'&&elapsed>=MEAL_SECONDS){
         check=0;
-        // What the owner asked for (or put into 今天的安排) runs at any hour; his own jobs keep theirs.
+        // What the owner asked for runs at any hour; his own jobs keep theirs.
         const mine=asked?asked[1]===current.id:pick()[1]===current.id&&pick().asked;
         if(mine?refused(current.id):!allowed(current.id,taipeiHour(time()))){asked=null;wander?.done?.(current.id);halt();return;}
         // A meal ends when the bowl is empty; the dishes then go to the sink.
