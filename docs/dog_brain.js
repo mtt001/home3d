@@ -1690,6 +1690,9 @@ export function makeDogBrain(model,items,options={}) {
         if(a.nextAction==='sofa'){
           a.path=[];a.goal=null;a.nextAction=null;a.state='idle';a.until=a.clock;
         }
+      }else if(!a.path.length&&(!a.goal||dist2(a.item,a.goal)>30**2)){
+        // Turned aside on the way: no leap from wherever that left her.
+        a.reserved=null;a.goal=a.nextAction=null;a.state='idle';a.retry=a.clock+3;
       }else if(!a.path.length&&!a.asked&&!a.play&&!a.guideRoute&&!launchOK(a.item,a.reserved.seat)){
         a.reserved=null;a.goal=a.nextAction=null;a.state='idle';a.retry=a.clock+3;
       }else if(!a.path.length&&dist2(a.item,a.reserved.seat)<a.reserved.least**2){
