@@ -317,10 +317,6 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
     // The rubbish route crosses the passage beside the bathroom. Never ease
     // the lens through a partition on that walk.
     if(him.trashWalk&&!clearRoute({x:ex,y:ey,z:ez},shot.eye)){
-      if(!between.contains?.(goal.x+Math.sin(goal.turn)*goal.rad,goal.high,goal.z+Math.cos(goal.turn)*goal.rad)&&
-        !between(goal.x+Math.sin(goal.turn)*goal.rad,goal.high,goal.z+Math.cos(goal.turn)*goal.rad,him.x,him.z)){
-        cut();return 'cut';
-      }
       for(let i=0;i<8;i++){springs[i].p=last[i];springs[i].v=0;}
       place();return;
     }
@@ -376,6 +372,8 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
       !between(now.fixed.eye.x,now.fixed.eye.y,now.fixed.eye.z,x,z))return {...now.fixed,cost:0,cut:true};
     const offer=(v,extra)=>{
       if(!inside(v.eye.x,v.eye.z)||between.contains?.(v.eye.x,v.eye.y,v.eye.z))return;
+      // At a doorway pick a side that also sees the next fraction of a stride.
+      if(now.trashWalk&&between(v.eye.x,v.eye.y,v.eye.z,x+way.x*.18,z+way.z*.18))extra+=500;
       // The same side of him as before, when there is a choice.
       const side=Math.abs(wrap(Math.atan2(v.eye.x-v.aim.x,v.eye.z-v.aim.z)-az.p));
       const c=extra+side*8+score(v.eye,v.aim,now);
@@ -681,10 +679,12 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
         if(Math.abs(step)>TURN*dt){az.p=from+Math.sign(step)*TURN*dt;az.v=Math.sign(step)*TURN;}
         spring(rad,goal.rad,2.6,dt);spring(high,goal.high,2.6,dt);
         spring(ax,goal.ax,4,dt);spring(ay,goal.ay,4,dt);spring(az2,goal.az,4,dt);
-        if(pace(dt,now,walking)==='cut')did='cut';
+        pace(dt,now,walking);
       }
       place();
-      if(!now.steered&&!inside(shot.eye.x,shot.eye.z)){
+      const eye=shot.eye;
+      const blockedWalk=now.trashWalk&&(between.contains?.(eye.x,eye.y,eye.z)||between(eye.x,eye.y,eye.z,x,z));
+      if(!now.steered&&(blockedWalk||!inside(eye.x,eye.z))){
         solid=boxes();
         const safe=choose(now);
         if(safe){aimFor(safe);cut();did='cut';}
