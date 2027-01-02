@@ -199,7 +199,7 @@ const WATER_DONE=/^(?:(?:瑪吉|莎拉|狗狗?)的?)?(?:換(?:好|完)?水[了�
 const FACE_DONE=/(?:洗(?:完|好|過)?臉(?:好|完|過)?|臉洗(?:好|完|乾淨)?)[了囉啦][喔啊啦囉。!！\s]*$/;
 const WIPE_DONE=/^(?:(?:客廳的?)?桌子(?:都|已經|已)?擦(?:乾淨|好|完)|擦桌子)了[啦喔啊囉]?[。!！]*$/;
 // Said before or after something else, it is left out and the rest is done: 「桌子擦乾淨了，然後去看電視」.
-export const dropWipeDone=text=>{const rest=text.replace(/(^|[，,、；;\s]|然後|接著|再)(?:(?:客廳的?)?桌子(?:都|已經|已)?擦(?:乾淨|好|完)|擦桌子)了[啦喔啊囉]?(?:[，,、；;。\s]*(?:然後|接著|就|再(?!來|一次|見|做一次|看一次|示範))|[，,、；;。\s]+|(?=去)|[。!！]*$)/g,'$1');return rest!==text&&rest.replace(/^[，,、；;。\s]+|(?:[，,、；;。\s]|然後|接著|再)+$/g,'')||text;};
+export const dropWipeDone=text=>{const rest=text.replace(/(^|[，,、；;\s]|然後|接著|再)(?:(?:先|幫我|請)\s*)*(?:(?:客廳的?)?桌子(?:都|已經|已)?擦(?:乾淨|好|完)|擦桌子)了[啦喔啊囉]?(?:[，,、；;。\s]*(?:然後|接著|就|再(?!來|一次|見|做一次|看一次|示範)|(?:and )?then\b)|[，,、；;。\s]+|(?=去)|[。!！]*$)/g,'$1');return rest!==text&&rest.replace(/^[，,、；;。\s]+|(?:[，,、；;。\s]|然後|接著|再)+$/g,'')||text;};
 export const finished=text=>WIPE_DONE.test(text)||WATER_DONE.test(text)||FACE_DONE.test(text)||!/^(?:把|幫|請|快|去)/.test(text)&&
   /(?:[曬晾掃拖洗煮做泡澆吸收摺折鋪理拾備餵遛]|衣服)(?:好|完|乾淨)了[啦喔啊]?$|[掃拖曬晾煮洗澆餵遛](?:過(?:地|衣服|碗)?|(?:地|衣服|碗)?過)了[啦喔啊]?$|^(?:衣服|地板?|碗)(?:[曬晾掃拖洗])了[啦喔啊]?$|^我(?:起床|掃地|拖地|打掃|曬衣服|煮麵)了|(?:尿尿|大便|便便|上廁所)過?了[啦喔啊]?$/.test(text.replace(/[\s。.!！~～]+$/,''));
 // No such thing to do here: say so, with the nearest things he can say. Nothing runs.
