@@ -13,7 +13,13 @@ const KEYS=[[0,'rest',0],[0,'tapOn',1.05],[1.15,'low',.55],[1.7,'wet',.5],[3,'so
   [9.25,'backL',.75],[11.35,'rinse',.75],[13.3,'low',.45],[13.75,'tapOff',.5],[14.55,'grab',.85],[15.45,'dryR',.75],
   [16.95,'dryL',.65],[18.15,'grab',.6],[18.75,'clear',.45],[19.2,'rest',.75]];
 const STREAM={x:0,z:-1.3,top:95.3};
-const PUMP={x:17,z:-7};
+// The pump bottle stands beside the tap, past his hands as the camera sees them.
+export const PUMP={x:15,z:9.5};
+// How far the trunk and the neck lean, in radians: nearly upright, looking down at his hands.
+// The towel's way round a hand, across and through the palm, in palm space: hanging, under, over.
+const WRAP=[[7.5,-9],[6.6,-5.6],[3.8,-3.5],[0,-3.4],[-3.8,-3.3],[-5.9,-1.4],[-5.6,1],[-3.4,2.6],[0,2.8],[2.8,2.5],[5,.9]];
+const TOGETHER=[-.05,0,.05,.09];
+const LEAN=.31,NECK=.2,HEAD=.14;
 
 export function handwashBeat(t,stow=null){
   const out=stow==null?0:clamp(stow/HANDWASH_STOW);
@@ -26,7 +32,7 @@ export function handwashBeat(t,stow=null){
 }
 
 export function handwashRig(T,root,arms,model){
-  const head=model.getObjectByName('Head'),spine=model.getObjectByName('Abdomen');
+  const head=model.getObjectByName('Head'),spine=model.getObjectByName('Abdomen'),neck=model.getObjectByName('Neck');
   const {base,face}=basinSet(T,root,head);
   const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),Q=()=>new T.Quaternion();
   const X=V(1,0,0),Y=V(0,1,0);
@@ -37,22 +43,60 @@ export function handwashRig(T,root,arms,model){
   const add=(parent,geo,color,name,opts={})=>{
     const m=new T.Mesh(geo,new T.MeshStandardMaterial({color,roughness:.45,...opts}));m.name=name;parent.add(m);return m;
   };
-  // The pump bottle on the rim at his left, its spout towards the bowl.
-  const bottle=add(stand,new T.CylinderGeometry(2.6,2.9,10,18),0xd9b98c,'handwash-bottle');
-  bottle.position.set(PUMP.x,90,PUMP.z);
-  add(stand,new T.CylinderGeometry(1.2,1.2,2,12),0xf4f1ea,'handwash-neck').position.set(PUMP.x,96,PUMP.z);
+  // A 6 by 15 cm bottle with a short spout towards the bowl.
+  const bottle=add(stand,new T.CylinderGeometry(2.7,3,10.5,18),0xd9b98c,'handwash-bottle');
+  bottle.position.set(PUMP.x,90.25,PUMP.z);
+  add(stand,new T.CylinderGeometry(1.2,1.2,1.6,12),0xf4f1ea,'handwash-neck').position.set(PUMP.x,96.3,PUMP.z);
   const pump=new T.Group();pump.name='handwash-pump';stand.add(pump);
-  add(pump,new T.CylinderGeometry(.45,.45,3,8),0xf4f1ea,'handwash-stem').position.set(PUMP.x,97.5,PUMP.z);
-  add(pump,new T.CylinderGeometry(1.7,1.7,1.2,14),0xf4f1ea,'handwash-cap').position.set(PUMP.x,99,PUMP.z);
-  add(pump,new T.BoxGeometry(11,.8,1),0xf4f1ea,'handwash-spout').position.set(PUMP.x-6,98.8,PUMP.z);
+  add(pump,new T.CylinderGeometry(.45,.45,2,8),0xf4f1ea,'handwash-stem').position.set(PUMP.x,97.8,PUMP.z);
+  add(pump,new T.CylinderGeometry(1.5,1.5,1.2,14),0xf4f1ea,'handwash-cap').position.set(PUMP.x,99.2,PUMP.z);
+  const spout=add(pump,new T.BoxGeometry(3.6,.8,1),0xf4f1ea,'handwash-spout');
+  spout.position.set(PUMP.x-2.2,99.2,PUMP.z-1.8);spout.rotation.y=-.7;
   const soap=add(group,new T.SphereGeometry(1,10,8),0xf7f3e6,'handwash-soap');
-  // Foam sits on the skin: places on the palm face and the back of the hand.
-  const white=new T.MeshStandardMaterial({color:0xffffff,roughness:.9,transparent:true,opacity:.9});
-  const ball=new T.SphereGeometry(1,8,6);
-  const SPOTS=[[-1.6,3.2,-2],[.6,4.6,-2],[2.2,6.4,-1.7],[-.4,7.4,-2.1],[-3,6.6,-2],[1.2,9.6,-1.4],[-1.8,9.4,-1.6],
-    [-1.4,4,1.2],[1.4,5.6,1.2],[-.2,8,1.1],[2.4,8.4,.9],[-2.6,7.4,1],[.6,2.6,1.3],[3.2,4.8,0]];
-  const foam=['l','r'].map(()=>SPOTS.map(()=>{const m=new T.Mesh(ball,white);m.name='handwash-foam';group.add(m);return m;}));
+  // Lather: a thin film and small flat bubbles of many sizes, all one instanced mesh, riding on the skin.
+  const FILM=60,BUBBLES=130,EACH=FILM+BUBBLES;
+  const lather=new T.InstancedMesh(new T.SphereGeometry(1,8,5),
+    new T.MeshStandardMaterial({color:0xffffff,emissive:0x777a7c,roughness:.8,transparent:true,opacity:.66,depthWrite:false}),2*EACH);
+  lather.name='handwash-foam';lather.frustumCulled=false;group.add(lather);
+  const spots=[null,null];
+  // Triangles of one drawn hand, spread over palm, back and fingers.
+  function pick(mesh,i){
+    const index=mesh.geometry.index.array,half=index.length/2,from=i?0:half;
+    const bone=arms.sides[i?'R':'L'].palm,o=bone.getWorldPosition(V()),q=bone.getWorldQuaternion(Q()).invert();
+    const out=[],p=V(),{skinIndex,skinWeight}=mesh.geometry.attributes;
+    const thumbed=id=>[0,1,2,3].some(c=>skinWeight.getComponent(id,c)>.05&&/thumb/.test(mesh.skeleton.bones[skinIndex.getComponent(id,c)].name));
+    // Evenly over the skin: the film first, well apart, then the bubbles between.
+    for(let n=0;out.length<EACH&&n<6000;n++){
+      const j=from+3*Math.floor((n*.6180339887%1)*half/3),ids=[index[j],index[j+1],index[j+2]];
+      mesh.getVertexPosition(ids[0],p).applyMatrix4(mesh.matrixWorld).sub(o).applyQuaternion(q);
+      const apart=out.length<FILM?1.4:.4;
+      // (Not the thumb: its two joints are set after this act has run.)
+      if(p.y>3.5&&p.y<16.5&&!ids.some(thumbed)&&(n>4000||out.every(k=>k.at.distanceTo(p)>apart)))out.push({ids,y:p.y,at:p.clone()});
+    }
+    return out;
+  }
+  const A=V(),B=V(),C=V(),N=V(),AB=V(),SIZE=V(),M=new T.Matrix4(),turned=Q(),Z=V(0,0,1);
+  // `grown` 0..1 while he rubs; `washed` 0..1 takes it off from the fingertips down.
+  function foamUp(mesh,grown,washed,inv){
+    const front=18-16*washed;
+    for(const i of [0,1]){
+      spots[i]??=pick(mesh,i);
+      for(let j=0;j<EACH;j++){
+        const spot=spots[i][j],film=j<FILM,birth=j*.7548776662%1;
+        const k=spot?smooth((grown-birth*.7)/.3)*smooth((front-spot.y)/1.5):0;
+        if(k<.02){lather.setMatrixAt(i*EACH+j,M.makeScale(0,0,0));continue;}
+        for(const [v,id] of [[A,spot.ids[0]],[B,spot.ids[1]],[C,spot.ids[2]]])mesh.getVertexPosition(id,v).applyMatrix4(mesh.matrixWorld).applyMatrix4(inv);
+        N.copy(C).sub(A).cross(AB.copy(B).sub(A)).normalize();
+        const vary=j*.5698402909%1,r=k*(film?(spot.y<9?1.25:.7)+.3*vary:.12+.23*vary*vary),thick=film?.08:r*.8;
+        A.add(B).add(C).divideScalar(3).addScaledVector(N,thick*.5);
+        turned.setFromUnitVectors(Z,N);
+        lather.setMatrixAt(i*EACH+j,M.compose(A,turned,SIZE.set(r,r,thick)));
+      }
+    }
+    lather.instanceMatrix.needsUpdate=true;
+  }
 
+  const wrap=new T.SplineCurve(WRAP.map(([x,z])=>new T.Vector2(x,z))),at=new T.Vector2();
   const basis=(finger,palm)=>{
     const z=palm.clone().normalize().negate(),y=finger.clone().addScaledVector(z,-finger.dot(z)).normalize();
     return Q().setFromRotationMatrix(new T.Matrix4().makeBasis(y.clone().cross(z),y,z));
@@ -66,8 +110,8 @@ export function handwashRig(T,root,arms,model){
     const L={palm:n.clone(),finger:low[1]},U={palm:n.clone(),finger:high[1]};
     if(turnLow)L.palm.negate();
     if(turnHigh)U.palm.negate();
-    const a=hand(c.clone().addScaledVector(n,-sep/2).addScaledVector(slide,-.35),low[1],L.palm);
-    const b=hand(c.clone().addScaledVector(n,sep/2).addScaledVector(slide,.65),high[1],U.palm);
+    const a=hand(c.clone().addScaledVector(n,-sep/2).addScaledVector(slide,-.5),low[1],L.palm);
+    const b=hand(c.clone().addScaledVector(n,sep/2).addScaledVector(slide,.5),high[1],U.palm);
     const left=lower==='l'?a:b,right=lower==='l'?b:a;
     return {L:left,R:right,meet:{n,lower:lower==='l'?0:1,gap,w:1}};
   }
@@ -79,41 +123,49 @@ export function handwashRig(T,root,arms,model){
   };
   const tapHand=()=>{
     const q=Q().setFromAxisAngle(X,-Math.PI/2);
-    return {p:V(-12,103,-3).sub(V(0,5,-2.2).applyQuaternion(q)),q};
+    return {p:V(-12,105.5,2).sub(V(0,5,-2.2).applyQuaternion(q)),q};
   };
   const waiting=(s,y=97)=>hand(V(s*10,y,-12),V(-s*.4,-.4,.8),V(-s,0,0));
-  // Palm to palm, the fingers of one hand across the other's.
-  function rubbing(c,t,reach){
-    const a=t*Math.PI*2/.85,slide=V(Math.sin(a)*.4*reach,0,Math.cos(a)*reach);
-    return pair(c,V(.4,.92,0),'r',[0,V(.5,-.15,.85)],[1,V(-.5,-.15,.85)],{slide});
+  // Palm to palm, hands nearly along each other, sliding about one and a half times a second.
+  function rubbing(c,t,reach,dip=-.25){
+    const a=t*Math.PI*3,slide=V(Math.sin(a)*.25*reach,0,Math.sin(a)*reach);
+    const q=pair(c,V(.4,.92,0),'r',[0,V(.17,dip,.95)],[1,V(-.17,dip,.95)],{slide});
+    q.curl={L:.75,R:.75};
+    return q;
   }
+  // Low and flat, so they pass under the spout.
+  const wetting=(t,reach)=>{const q=rubbing(V(0,91.15,-7.7),t,reach,-.03);q.curl={L:.4,R:.4};return q;};
   function backOf(c,t,lower){
-    const s=lower==='r'?1:-1,a=t*Math.PI*2/.9;
-    // The upper palm strokes along the back of the lower hand.
-    const under=V(s*.35,-.25,.9),over=V(-s*.75,-.25,.6);
-    return pair(c,V(0,1,0),lower,[0,under],[1,over],{turnLow:true,slide:V(s*Math.sin(a)*.8,0,Math.sin(a)*1.9),sep:4.2});
+    const s=lower==='r'?1:-1,a=t*Math.PI*3;
+    // The upper palm strokes along the back of the lower hand, its fingers over the edge.
+    const q=pair(c,V(0,1,0),lower,[0,V(s*.15,-.3,.94)],[1,V(-s*.22,-.3,.93)],
+      {turnLow:true,slide:V(s*Math.sin(a)*.5,0,Math.sin(a)*2.4),sep:4.2});
+    q.curl=lower==='r'?{L:1.15,R:.25}:{L:.25,R:1.15};
+    return q;
   }
   function drying(t,lower){
     const s=lower==='l'?1:-1,a=t*Math.PI*2/.75;
-    return pair(V(0,101.8,-12.5),V(0,1,0),lower,[0,V(-s*.5,-.15,.85)],[1,V(s*.5,-.15,.85)],
-      {slide:V(Math.sin(a)*2,0,Math.cos(a)*1.6),gap:1.5,sep:5.6});
+    const q=pair(V(0,101,-12),V(0,1,0),lower,[0,V(-s*.3,-.15,.9)],[1,V(s*.3,-.15,.9)],
+      {turnLow:lower==='r',slide:V(Math.sin(a)*1.5,0,Math.cos(a)*2.2),gap:1.2+.5*Math.max(0,Math.sin(a*1.5)),sep:5.4});
+    q.curl={L:.55,R:.55};
+    return q;
   }
   const POSES={
     rest:()=>({L:rest(0),R:rest(1)}),
     tapOn:()=>({L:waiting(1),R:tapHand()}),
     tapOff:()=>({L:waiting(1),R:tapHand()}),
     // Down from the lever and in under the spout from below.
-    clear:()=>({L:hand(V(15,97,-13),V(-.3,-.3,.9),V(-1,0,0)),R:hand(V(-17,97,-13),V(.3,-.3,.9),V(1,0,0))}),
-    low:()=>({L:waiting(1),R:hand(V(-9,97,-11),V(.35,-.2,.92),V(1,0,0))}),
-    wet:t=>rubbing(V(0,92.9,-5.2),t*.75,1.2),
-    rinse:t=>rubbing(V(0,92.9,-5.2),t,2),
-    rub:t=>rubbing(V(0,94,-10),t,2.3),
-    backR:t=>backOf(V(0,93.5,-10),t,'r'),
-    backL:t=>backOf(V(0,93.5,-10),t,'l'),
+    clear:()=>({L:hand(V(15,97,-13),V(-.3,-.3,.9),V(-1,0,0)),R:hand(V(-11,98,-9),V(.3,-.3,.9),V(1,0,0))}),
+    low:()=>({L:waiting(1),R:hand(V(-5.5,96,-8.5),V(.35,-.2,.92),V(1,0,0))}),
+    wet:t=>wetting(t*.75,1.6),
+    rinse:t=>wetting(t,2.4),
+    rub:t=>rubbing(V(0,96,-11.5),t,2.6),
+    backR:t=>backOf(V(0,96,-11.5),t,'r'),
+    backL:t=>backOf(V(0,96,-11.5),t,'l'),
     // The right hand is under the spout while the left presses the pump.
     soap:(t,b)=>({
-      R:hand(V(PUMP.x-13,93.8,PUMP.z-1),V(.65,-.1,.75),V(0,1,0)),
-      L:hand(V(PUMP.x,101.9-b.press,PUMP.z),V(-.35,-.1,.93),V(0,-1,0))
+      R:hand(V(PUMP.x-7.8,90.8,PUMP.z-5.6),V(-.06,0,1),V(-.25,1,0)),
+      L:hand(V(PUMP.x+.5,101.9-b.press,PUMP.z-.5),V(-.3,-.1,.95),V(0,-1,0))
     }),
     grab:()=>({L:hand(V(-8.5,101,-15.6),V(-.75,0,.65),V(0,0,1)),R:hand(V(-17,101,-15.6),V(-.2,.1,.97),V(0,0,1))}),
     dryR:t=>drying(t,'l'),
@@ -138,14 +190,21 @@ export function handwashRig(T,root,arms,model){
       p.x+=s*(pairs*5+far*(i?8:11))*bump;
       p.z+=far*(i?6:8)*bump;
       p.z-=(pairs*2+(/^tap/.test(from+to)||/tap(On|Off)/.test(to)||to==='wet'||to==='soap'||to==='rub'||to==='low'||from==='rinse'?7:0))*bump;
-      if(to==='wet'||from==='rinse')p.y+=6*bump;
+      if(from==='rinse')p.y+=6*bump;
+      if(to==='wet')p.z-=7*bump;
       if(to==='grab'&&!i)p.z+=6*bump;
-      if(to==='tapOff'&&i)p.y+=8*bump;
+      if(to==='tapOff'&&i){p.y+=8*bump;p.z+=4*bump;}
+      if(to==='soap')p.z-=6*bump;
+      if(from==='rinse'&&!i)p.z-=4*bump;
+      if(from==='soap')p.z-=6*bump;
+      if(from==='was'&&i)p.z-=7*bump;
       if(from==='rub'||to==='soap')p.y+=3*bump;
       if(pairs&&a.meet.lower!==z.meet.lower&&to!=='rinse'||from==='wet'&&to==='soap')p.y+=4*bump;
       if(pairs)p.y+=(a.meet.lower===i?1:-1)*(a.meet.lower!==z.meet.lower?-1:0)*bump;
       out[k]={p,q:a[k].q.clone().slerp(z[k].q,u)};
     }
+    const ca=a.curl??{L:.25,R:.25},cz=z.curl??{L:.25,R:.25};
+    out.curl={L:mix(ca.L,cz.L,u),R:mix(ca.R,cz.R,u)};
     // Contact is held only while both ends of the move are the same hold.
     const m=z.meet&&u>.5?z.meet:a.meet;
     if(m){
@@ -216,8 +275,12 @@ export function handwashRig(T,root,arms,model){
     if(!near){last.fill(null);lastQ.fill(null);lift=0;}
     clock=time;
     const bend=b.bend*weight;
-    if(bend)arms.stoop?.(3.6*bend,null,0,true);
-    if(spine)arms.turn(spine,Q().setFromAxisAngle(V(1,0,0).applyQuaternion(root.quaternion),-.5*bend));
+    const lean=(bone,a,axis=X)=>{if(bone&&a)arms.turn(bone,Q().setFromAxisAngle(axis.clone().applyQuaternion(root.quaternion),-a));};
+    if(bend)arms.stoop?.(1.2*bend,null,0,true);
+    lean(spine,LEAN*bend);
+    // The right shoulder comes forward to take the soap from beside the tap.
+    lean(spine,-.3*bend*pulse(t,3,5.1,.7)*(stow==null?1:1-smooth(stow)),Y);
+    lean(neck,NECK*bend);lean(head,HEAD*bend);
     face.stand(pose,x,z,cx,cy);
     face.idle();
     group.visible=stand.visible=true;
@@ -235,18 +298,26 @@ export function handwashRig(T,root,arms,model){
       return {p,q};
     });
     const tap=pulse(t,.1,1.95,.6)+pulse(t,13.2,15,.6);
+    // Fingers together and a little curled round the other hand.
+    const fingers=(side,curl)=>{
+      const s=arms.sides[side];
+      arms.grip(side,weight,curl*b.bend+.4*(1-b.bend));
+      const axis=V(0,0,1).applyQuaternion(s.palm.getWorldQuaternion(Q()));
+      for(let f=0;f<s.fingers.length;f++)if(s.fingers[f]?.[0])
+        arms.turn(s.fingers[f][0],Q().setFromAxisAngle(axis,s.sign*TOGETHER[f]*b.bend*weight));
+    };
     const solve=(i,offset,free=false)=>{
       const side=i?'R':'L',p=targets[i].p.clone();
       if(offset)p.add(offset);
-      const pole=V(i?1:-1,-.85,-.1).applyQuaternion(root.quaternion);
+      // Elbows in while the hands work together, out at the tap and the towel.
+      const pole=V((i?1:-1)*mix(.7,.25,pulse(t,1.6,14,.5)*(1-pulse(t,3,5.6,.7))*(1-smooth((stow??0)*2))),-.85,.45).applyQuaternion(root.quaternion);
       arms.reachTo(p,side,{hand:targets[i].q,bend:pole,bendWeight:1,weight});
       // Leave room for the small turn the closing of the gap adds.
       if(!free)constrain(side,!!i&&tap>0,goal.meet?26:29.5);
     };
     for(const i of [0,1]){
       solve(i);
-      // Fingers easy and nearly straight, so the palms can meet.
-      arms.grip(i?'R':'L',.2*weight,-1.6+(goal.meet?0:2.4)*(1-b.bend));
+      fingers(i?'R':'L',goal.curl?.[i?'R':'L']??.25);
     }
     // Close the two drawn hands to the gap between them.
     const meet=goal.meet;measured=null;
@@ -283,18 +354,24 @@ export function handwashRig(T,root,arms,model){
     face.stream.visible=flow>.015;
     face.stream.position.set(STREAM.x,(top+bottom)/2,STREAM.z);
     face.stream.scale.set(1,Math.max(.001,top-bottom),1);
-    const splash=floor>86?flow:0;
+    const splash=flow;
+    // Water also drips from his fingertips while his hands are wet.
+    const wet=Math.max(pulse(t,2,3.6,.3),pulse(t,11.6,13.8,.3))*(stow==null?1:1-smooth(stow*2))*weight;
     for(let j=0;j<face.drops.length;j++){
       const d=face.drops[j],k=(waterTime*1.7+j*.6180339)%1;
-      d.visible=flow>.15&&(j<10||splash>.15);
-      if(j<10){
+      d.visible=j<18?flow>.15:wet>.15;
+      if(j>=18){
+        const f=frames[j&1],from=V((j%4-1.5)*1.3,12+(j%3)*2,-1).applyQuaternion(f.q).add(f.o).applyMatrix4(inv),k2=(waterTime*2.3+j*.6180339)%1;
+        d.position.set(from.x,Math.max(85.2,from.y-1-k2*k2*11),from.z);
+        d.scale.set(.25*wet,.45*wet,.25*wet);
+      }else if(j<10){
         const edge=smooth(k/.12)*smooth((1-k)/.12);
         d.position.set(.45*Math.sin(j*2.1+waterTime*9),top-(top-bottom)*k,STREAM.z+.45*Math.cos(j*2.1+waterTime*9));
         d.scale.set(.2*edge,.65*edge,.2*edge);
       }else{
         const a=j*2.4;
-        d.position.set(Math.cos(a)*4*k,floor+4*k-6*k*k,STREAM.z+Math.sin(a)*4*k);
-        d.scale.setScalar(.28*splash*smooth(k/.15)*(1-k));
+        d.position.set(Math.cos(a)*6*k,floor+7*k-9*k*k,STREAM.z+Math.sin(a)*6*k);
+        d.scale.setScalar(.5*splash*smooth(k/.12)*(1-.7*k));
       }
     }
     // Pump, soap and foam.
@@ -303,38 +380,28 @@ export function handwashRig(T,root,arms,model){
     const fall=smooth((t-4)/.35);
     soap.visible=drop>.02;
     const cup=frames[1].o.clone().add(V(0,6,-2.4).applyQuaternion(frames[1].q)).applyMatrix4(inv);
-    soap.position.set(PUMP.x-11,98.2,PUMP.z).lerp(cup,fall);
+    soap.position.set(PUMP.x-3.6,98.6,PUMP.z-2.9).lerp(cup,fall);
     soap.scale.set(.7*drop,.45*drop,.7*drop);
-    // Each dab is set on the nearest point of the drawn skin, once, in palm space.
-    if(mesh&&b.foam>0)for(const i of [0,1])onSkin[i]??=(skinNow=>SPOTS.map(a=>{const want=V(i?a[0]:-a[0],a[1],a[2]);
-      return skinNow.reduce((best,p)=>p.distanceToSquared(want)<best.distanceToSquared(want)?p:best);}))(read(mesh,i).filter(p=>p.y<8.5&&Math.abs(p.x)<2.8));   // the palm: fingers and thumb move
-    for(const [i,set] of foam.entries())for(const [j,m] of set.entries()){
-      const size=b.foam*weight*(.5+.25*((j*7)%4)/3)*(.9+.1*Math.sin(t*5+j));
-      m.visible=size>.04;
-      if(!m.visible)continue;
-      if(!onSkin[i]){m.visible=false;continue;}
-      m.position.copy(onSkin[i][j]).applyQuaternion(frames[i].q).add(frames[i].o).applyMatrix4(inv);
-      m.scale.setScalar(size);
-    }
-    // The towel comes off the rail into his hands and goes back.
+    const grown=smooth((t-4.5)/2.4)*(1-smooth((stow??0)/1.1))*weight,washed=smooth((t-11.7)/1.5);
+    lather.visible=!!mesh&&grown>.02&&washed<1;
+    if(lather.visible)foamUp(mesh,grown,washed,inv);
+    // The towel comes off the rail, lies in his upper palm and goes round that hand, and goes back.
     if(b.held>0){
-      const k=b.held*weight,m=measured?.gap<Infinity?measured:null;
-      const grips=frames.map(f=>f.o.clone().add(V(0,7,-2.6).applyQuaternion(f.q)).applyMatrix4(inv));
-      const c=grips[0].clone().add(grips[1]).multiplyScalar(.5);
+      const k=b.held*weight,turn=smooth((t-16.95)/.65);
+      const wraps=[1,0].map(i=>({o:frames[i].o,q:frames[i].q,e:i?1:-1}));   // right hand first, then left
+      const round=(w,s,px)=>{
+        // Across the hand: hanging, under the palm, round its edge, over its back.
+        const c=wrap.getPoint(clamp(s/30),at);
+        // The edges lie a little closer than the middle, so it sits round the hand like cloth.
+        const snug=1-.12*(px/14)**2;
+        return V(w.e*c.x*snug,9.5+px*.43,c.y*snug).applyQuaternion(w.q).add(w.o).applyMatrix4(inv);
+      };
       face.shape((p,px,py,layer)=>{
         const rx=face.anchor.x+p.x,ry=face.anchor.y+p.y,rz=face.anchor.z+p.z;
-        const dx=px*.62,dz=py*.55;
-        const out=Math.max(0,Math.hypot(dx*.8,dz)-4.5);
-        let y=c.y+.3-out*.95+layer*.35;
-        const hx=c.x+dx*(1-.012*out*out),hz=c.z+dz*(1-.02*out);
-        // Over the lower hand and under the upper one.
-        if(m){
-          const key=Math.floor(V(hx,y,hz).dot(m.u)/CELL)*1000+Math.floor(V(hx,y,hz).dot(m.w)/CELL);
-          const low=m.low.get(key),high=m.high.get(key);
-          if(high!==undefined)y=Math.min(y,high-.5+layer*.35);
-          if(low!==undefined)y=Math.max(y,low+.2+layer*.35);
-        }
-        p.set(mix(rx,hx,k),mix(ry,y,k)+3*Math.sin(Math.PI*k),mix(rz,hz,k)-4*Math.sin(Math.PI*k));
+        const s=py+15+layer*.4,q=round(wraps[0],s,px);
+        if(turn>0)q.lerp(round(wraps[1],s,px),turn);
+        q.y+=.12*Math.sin(px*.6+py*.35)+layer*.3;
+        p.set(mix(rx,q.x,k),mix(ry,q.y,k)+3*Math.sin(Math.PI*k),mix(rz,q.z,k)-4*Math.sin(Math.PI*k));
       });
     }
   };

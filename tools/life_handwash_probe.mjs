@@ -3,6 +3,8 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {load} from './motion_fixture.mjs';
+import {PUMP} from '../docs/life_handwash.js';
+import {counterShot} from '../docs/life_camera.js';
 import {station,createLife,storyAt} from '../docs/owner_life.js';
 import {applyKitchenPhoto} from '../docs/kitchen_photo.js';
 import {createNav} from '../docs/fpv_nav.js';
@@ -106,7 +108,7 @@ export async function probe({stops=[.3,1.2,2.2,3.9,6,8.4,9.8,12.5,14.2,15.6,16.8
     if(Math.abs(x)<1.1&&Math.abs(z-9.24)<6&&y>96&&y<98)return 'tap';
     if(Math.abs(x)<1.3&&Math.abs(z-3.36)<4&&y>94.7&&y<97.3)return 'tap';
     if(Math.abs(x)<31&&Math.abs(z-20)<1.1&&y>100&&y<163)return 'mirror';
-    if(Math.hypot(x-17,z+7)<2.5&&y>85&&y<95)return 'bottle';
+    if(Math.hypot(x-PUMP.x,z-PUMP.z)<2.9&&y>85&&y<96)return 'bottle';
     return null;
   }
   let prev=null;
@@ -120,7 +122,7 @@ export async function probe({stops=[.3,1.2,2.2,3.9,6,8.4,9.8,12.5,14.2,15.6,16.8
   function detail(t){
     const hands=[verts(0,2),verts(1,2)];
     for(const [side,set] of hands.entries())for(const q of set){
-      const s=solid(q);if(s){bump('through_'+s);worst['through_'+s]??=[t,side,...q.toArray().map(n=>+n.toFixed(1))];}
+      const s=solid(q);if(s){bump('through_'+s);worst['through_'+s]??=[t,side,...q.toArray().map(n=>+n.toFixed(1))];((worst.when??={})[s]??=new Set()).add(t);}
     }
     const drawn=new Set(body.geometry.index.array),toBase=base.matrixWorld.clone().invert().multiply(body.matrixWorld);
     let n=0;
@@ -129,9 +131,27 @@ export async function probe({stops=[.3,1.2,2.2,3.9,6,8.4,9.8,12.5,14.2,15.6,16.8
     for(const [si,set] of hands.entries())for(let i=0;i<set.length;i+=3){const d=depth(set[i]);max('handShirtCm',d);}
     for(const s of ['l','r']){
       const a=base.worldToLocal(at(bone('lowerarm'+s))),b=base.worldToLocal(at(palm(s)));
-      for(let k=0;k<=1;k+=.1)max('forearmShirtCm',depth(a.clone().lerp(b,k)));
+      for(let k=0;k<=1;k+=.1){const d=depth(a.clone().lerp(b,k));if(d>1)(worst.arm??=[]).push([now,s,+k.toFixed(1),+d.toFixed(1)]);max('forearmShirtCm',d);}
     }
   }
+  // From the film camera: does the bottle, or the towel on its rail, come between it and a hand?
+  const shot=counterShot({...place,id:'handwash'}),eye=V(shot.eye.x,shot.eye.y,shot.eye.z),ray=new T.Raycaster();
+  // The pump's small spout and cap, which he holds a hand under, are counted apart from the bottle.
+  function sight(t){
+    const stand=named('handwash-bottle-stand'),targets=[named('handwash-bottle'),named('handwash-neck')];
+    if(t<15.1||t>18.9)targets.push(named('facewash-towel'));
+    let hidden=0,spout=0;
+    for(const s of ['l','r'])for(const [y,z] of [[0,0],[5,-1],[10,-1],[15,-2]]){
+      const goal=palm(s).localToWorld(V()).add(V(0,y,z).applyQuaternion(palm(s).getWorldQuaternion(Q())));
+      ray.set(eye,goal.clone().sub(eye).normalize());ray.far=eye.distanceTo(goal);
+      const hit=ray.intersectObjects(targets,true).find(h=>h.object.isMesh);
+      if(hit){hidden++;(worst.blocker??={})[hit.object.name+' '+s]??=t;}
+      else if(ray.intersectObject(stand,true).length){spout++;(worst.spoutAt??=new Set()).add(t);}
+    }
+    bump('sightFrames');if(hidden){bump('hiddenFrames');worst.hidden??=t;}
+    if(spout)bump('spoutFrames');
+  }
+  const strokes={};
   const N={palm:V(.4,.92,0).normalize(),back:V(0,1,0)};
   const feetStart=()=>feet.forEach(f=>f.p=at(f.o));
   prev=null;
@@ -160,10 +180,49 @@ export async function probe({stops=[.3,1.2,2.2,3.9,6,8.4,9.8,12.5,14.2,15.6,16.8
       }
     }
     if(f%12===0)detail(+t.toFixed(2));
+    if(t>=2.1&&t<=13.3&&(rubbing||wet)){
+      // How the forearms meet, how the hands lie along each other, and how upright he stands.
+      const along=s=>V(0,1,0).applyQuaternion(palm(s).getWorldQuaternion(Q()));
+      const arm=s=>at(palm(s)).sub(at(bone('lowerarm'+s)));
+      range('forearmsDeg',arm('l').angleTo(arm('r'))*180/Math.PI);
+      range('crossingDeg',along('l').angleTo(along('r'))*180/Math.PI);
+      const trunk=at(bone('neck')).sub(at(bone('hips')));
+      range('trunkDeg',Math.acos(trunk.y/trunk.length())*180/Math.PI);
+      if(rubbing){
+        const mean=along('l').add(along('r')).normalize();
+        (strokes[rubbing]??=[]).push(centre('r').sub(centre('l')).dot(mean));
+      }
+    }
+    if(f>=72&&f<=19*60&&f%6===0)sight(t);
+    // The soap leaves the spout into his right palm, not into the air beside it.
+    if(t>=4.4&&t<=4.6&&f%3===0){
+      const cup=base.worldToLocal(at(palm('r')).add(V(0,6,-2.4).applyQuaternion(palm('r').getWorldQuaternion(Q()))));
+      max('soapOffSpoutCm',Math.hypot(cup.x-(PUMP.x-3.6),cup.z-(PUMP.z-2.9)));
+    }
     if(f%12===0){
       const skin=[...verts(0),...verts(1)];
-      named('handwash-things').traverse(o=>{if(o.name==='handwash-foam'&&o.visible)
-        max('foamOffSkinCm',Math.sqrt(Math.min(...skin.map(q=>q.distanceToSquared(o.position))))-o.scale.x);});
+      const foam=named('handwash-foam'),M4=new T.Matrix4(),o=V(),size=V();
+      let shown=0;
+      if(foam.visible&&named('handwash-things').visible)for(let j=0;j<foam.count;j+=3){
+        foam.getMatrixAt(j,M4);M4.decompose(o,Q(),size);if(!size.x)continue;shown++;
+        let off=Math.sqrt(Math.min(...skin.map(q=>q.distanceToSquared(o))))-size.x;
+        // The drawn triangles are up to 2 cm across: near none of their corners, measure to the face.
+        if(off>.3){
+          const index=hand.geometry.index.array,tri=new T.Triangle(),near=V();
+          const vertex=j=>hand.getVertexPosition(j,V()).applyMatrix4(base.matrixWorld.clone().invert().multiply(hand.matrixWorld));
+          const cache=new Map(),at2=j=>cache.get(j)??cache.set(j,vertex(j)).get(j);
+          let d=Infinity;
+          for(let k=0;k<index.length;k+=3){
+            tri.set(at2(index[k]),at2(index[k+1]),at2(index[k+2]));
+            d=Math.min(d,tri.closestPointToPoint(o,near).distanceToSquared(o));
+          }
+          off=Math.sqrt(d)-size.x;
+        }
+        max('foamOffSkinCm',off);
+        max('bubbleCm',size.z<.09?0:size.x*2);
+      }
+      if(t>=6&&t<=11)range('foamShown',shown);
+      if(t>=13.4)max('foamLeft',shown);
     }
     if(t>=15.9&&t<=17.9&&f%6===0){
       const cloth=named('facewash-fabric'),a=cloth.geometry.attributes.position;
@@ -179,7 +238,7 @@ export async function probe({stops=[.3,1.2,2.2,3.9,6,8.4,9.8,12.5,14.2,15.6,16.8
   const rail=named('facewash-towel').position.clone();
   const clean=label=>{
     assert.equal(named('facewash-stream').visible,false,label+' stream');
-    assert.equal(named('facewash-lever').rotation.z,0,label+' lever');
+    assert.ok(!named('facewash-lever').rotation.z,label+' lever');
     assert.ok(named('facewash-towel').position.distanceTo(V(-17,97,-12))<.01,label+' towel');
     scene.traverse(o=>{if(/^(handwash-(foam|soap)|facewash-drop)$/.test(o.name)&&o.visible){
       for(let q=o;q;q=q.parent)if(!q.visible)return;
@@ -212,8 +271,17 @@ export async function probe({stops=[.3,1.2,2.2,3.9,6,8.4,9.8,12.5,14.2,15.6,16.8
     }
   }finally{[globalThis.window,globalThis.document]=saved;}
   clean('end');
+  // A stroke: one hand's travel along the other, end to end, and how often.
+  for(const [name,v] of Object.entries(strokes)){
+    const lo=Math.min(...v),hi=Math.max(...v),mid=(lo+hi)/2;
+    range('strokeCm',hi-lo);
+    let turns=0;for(let i=1;i<v.length;i++)if((v[i]-mid)*(v[i-1]-mid)<0)turns++;
+    range('strokeHz',turns/2/(v.length/60));
+  }
   for(const r of Object.values(g))for(let i=0;i<2;i++)r[i]=+r[i].toFixed(2);
   for(const k of Object.keys(m))m[k]=+m[k].toFixed(2);
+  if(worst.spoutAt)worst.spoutAt=[...worst.spoutAt];
+  for(const k of Object.keys(worst.when??{}))worst.when[k]=[...worst.when[k]];
   return {routes,ranges:g,maxima:m,counts:c,worst};
 }
 
@@ -229,7 +297,18 @@ export function verifyHandwash({routes,ranges:g,maxima:m,counts:c}){
   assert.ok((m.forearmShirtCm??0)<=1,'forearm through the shirt');
   assert.ok((m.handShirtCm??0)<=1,'hand through the shirt');
   assert.ok(m.footDriftCm<.5);
+  assert.ok(m.soapOffSpoutCm<=6,'soap into the palm '+m.soapOffSpoutCm);
   assert.ok(m.foamOffSkinCm<=.5,'foam off the skin '+m.foamOffSkinCm);
+  assert.ok(g.foamShown[1]>60,'lather');
+  assert.equal(m.foamLeft??0,0,'foam left after rinsing');
+  assert.ok(g.trunkDeg[0]>=10&&g.trunkDeg[1]<=18,'trunk '+g.trunkDeg);
+  assert.ok(g.forearmsDeg[0]>=45&&g.forearmsDeg[1]<=75,'forearms '+g.forearmsDeg);
+  assert.ok(g.crossingDeg[1]<=35,'crossing '+g.crossingDeg);
+  assert.ok(g.strokeCm[0]>=4&&g.strokeCm[1]<=6,'stroke '+g.strokeCm);
+  assert.ok(c.sightFrames>100);
+  assert.equal(c.hiddenFrames??0,0,'hands hidden from the camera');
+  // Only while the soap drops into his hand.
+  assert.ok((c.spoutFrames??0)/c.sightFrames<=.1,'spout over the hands '+c.spoutFrames);
   assert.equal(c.body_solid??0,0,'body in the basin');
   for(const k of Object.keys(c).filter(k=>k.startsWith('through_')))assert.equal(c[k],0,k);
 }
