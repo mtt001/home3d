@@ -195,10 +195,10 @@ export function houseStation(id, items, nav, start, options={}) {
   if (id === 'trash') {
     // Set the tied bag beside the entry, outside the door's swing. Walk back
     // to the same bin to fit the liner.
-    // Dogs are not displaced for this quiet job. Route around their current
-    // positions, including a sleeping dog on the floor.
-    const dogs=options.dogs??[];
-    const walk={...nav,free:(x,y)=>nav.free(x,y)&&!dogs.some(d=>!d.sofa&&Math.hypot(x-d.x,y-d.y)<42)};
+    // Round the dogs where there is room; past one in a doorway, who then makes way.
+    const onDog=p=>options.dogs?.some(d=>!d.sofa&&distance(p,d)<42), seen={};
+    const floor={...nav,free:(x,y)=>seen[x+','+y]??=nav.free(x,y)};
+    const walk={...floor,free:(x,y)=>floor.free(x,y)&&!onDog({x,y})};
     const bin = TRASH_BIN, door = {x:925,y:550}, stand = {x:bin.x,y:bin.y+52};
     const stops = [];
     let from = start;
@@ -207,15 +207,19 @@ export function houseStation(id, items, nav, start, options={}) {
       ['deposit', door, {x:900,y:585}, 3],
       ['line', bin, stand, 5],
     ]) {
-      if (!walk.free(goal.x, goal.y)) return null;
-      const path = distance(from, goal) < 5 ? [] : findPath(walk, from, goal);
+      if (!nav.free(goal.x, goal.y)) return null;
+      let path = distance(from, goal) < 5 ? [] : findPath(floor, from, goal);
+      if (path.some(onDog)) {
+        const round = findPath(walk, from, goal);
+        if (round.length && distance(round.at(-1), goal) < 7) path = round;
+      }
       if (kind!=='deposit' && path.length && distance(path.at(-1),goal) <= 7) path.push({...goal});   // the grid is too coarse for the knot
       const end = path.at(-1) || from;
       if (distance(end, goal) > 7) return null;
       stops.push({path, end:{x:end.x,y:end.y}, yaw:toward(end,kind==='deposit'?{x:900,y:550}:spot), kind, spot:{x:spot.x,y:spot.y}, for:seconds});
       from = end;
     }
-    const result = scene(id, items, walk, start, stops);
+    const result = scene(id, items, nav, start, stops);
     result.pace = 120;
     return result;
   }

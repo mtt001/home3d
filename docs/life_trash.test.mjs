@@ -46,6 +46,13 @@ test('bin and entry are reachable on the actual floor from four starts',()=>{
   const dog={x:500,y:400,state:'down',activity:'sleep'};
   const s=houseStation('trash',model.furniture,nav,{x:700,y:300},{dogs:[dog]});
   assert.ok(s);for(const stop of s.stops)for(const p of stop.path)assert.ok(Math.hypot(p.x-dog.x,p.y-dog.y)>=42);
+  // Seen live: watering by the back door, with a dog lying in it, 「主人走不到那裡」. She makes room instead.
+  for(const [x,y] of [[60,560],[40,590],[10,592],[900,585],[500,560]])for(const from of [{x:24,y:568},{x:700,y:300},{x:-32,y:384}]){
+    const way=houseStation('trash',model.furniture,nav,from,{dogs:[{x,y},{x:x+35,y}]});
+    assert.ok(way,`a dog at ${x},${y}, from ${from.x},${from.y}`);
+    assert.ok(Math.hypot(way.stops[0].end.x-10,way.stops[0].end.y-592)<1);
+    for(const stop of way.stops)for(const p of stop.path)assert.ok(nav.free(p.x,p.y));
+  }
 });
 
 test('furnished kitchen routes and entry camera keep the cabinet out of the foreground',()=>{
