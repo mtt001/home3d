@@ -484,6 +484,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         // The living and dining rooms are open to each other.
         room:(x,z)=>roomAt(x+cx,z+cy).replace('餐廳','客廳'),
         tree:()=>treeBoxes(getFurniture?.()||[],cx,cy)[0]});
+      fadePack=m.packFade(THREE,scene,camera);
       operator=m.createOperator({boxes:()=>lensGuard.boxes(),between,inside:(x,z)=>rooms.some(room=>inRoom(x+cx,z+cy,room)),
         standing:()=>{
           const out=treeBoxes(withRoomPieces(getFurniture?.()||[]),cx,cy);
@@ -495,6 +496,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         hanging:()=>m.hangingBoxes(THREE,getFurniture?.()||[],scene,cx,cy)});
     }).catch(e=>console.warn('life camera',e));
   }
+  let fadePack;
   let workId,workItem,workFromBrew,workSet;
   const lastWorkAim=new THREE.Vector3();
   const filmAt={dt:0,x:0,z:0,head:172,walking:false,key:null,compose:null,others:[],eye:null,aim:null,still:false,tan:.74,aspect:1};
@@ -1852,6 +1854,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         }
       }
       if(activity)lastWorkAim.copy(lensAim);
+      fadePack?.();
       // The finished stack remains in the last shot after the activity ends.
       // Release its furniture only when the lens has moved to another subject.
       if(!activity&&workSet&&lensAim.distanceToSquared(lastWorkAim)>160**2){

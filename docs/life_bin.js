@@ -1,4 +1,4 @@
-// The bin lives on the kitchen floor. The tied bag follows his right hand on
+// The bin lives on the back balcony. The tied bag follows his right hand on
 // the walk to the entry. All dimensions and plan coordinates are centimetres.
 import { TRASH_BIN as bin } from './fpv_nav.js';
 

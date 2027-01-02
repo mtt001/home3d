@@ -84,6 +84,7 @@ export function trashRig(T,k) {
       root.position.z+(pose.origin?.y??0)-binSpot.y);
     const swing=leg===1?Math.sin(walkDistance*.105)*ramp(walkDistance,55,95)*(1-ramp(u,.1,.65))*(1-ramp(stow,0,.3)):0;
     neck.z+=2.2*swing;
+    if(leg===1)neck.x+=2*ramp(stow,0,.05)*(1-ramp(stow,.25,.5))*(1-dep);   // clear of the knee as it is set down
     const worldQ=root.getWorldQuaternion(rootQ).invert();
     prop.full.quaternion.copy(worldQ);
     const narrow=1-.42*out;

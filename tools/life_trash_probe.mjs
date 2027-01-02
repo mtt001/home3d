@@ -321,7 +321,9 @@ const targets=[...[[0,.4],[0,1.5],[0,2.8],[0,4.5],[0,6.8],[1,8],[1,9.5],[2,11.7]
   walk[Math.floor(walk.length/2)]?.frame];
 if(targets.some(n=>n==null))throw Error('Missing interruption phase');
 for(const f of targets)run(f,-1,f===walk[Math.floor(walk.length/2)]?.frame);
-run(walk[Math.floor(walk.length/2)].frame,-1,true,true);
+// How far a foot slides depends on where in the stride he is stopped: compare over a whole stride.
+for(const n of [14,28,42])run(walk[Math.floor(walk.length/2)+n].frame,-1,true);
+for(const n of [0,14,28,42])run(walk[Math.floor(walk.length/2)+n].frame,-1,true,true);
 for(let i=0;i<stations.length;i++)if(stations[i])run(null,i);
 for(let i=stations.length;i<allStations.length;i++)if(allStations[i])run(null,i);
 result.unreachable=stations.map((s,i)=>s?null:i).filter(i=>i!==null).join(',')||'none';

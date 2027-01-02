@@ -1,7 +1,7 @@
 // First-person navigation on the apartment's centimetre plan coordinates.
 // Plan +y points down the page; yaw 0 faces -y and positive yaw turns right.
-// A small freestanding kitchen bin, in the clear strip east of the rack.
-export const TRASH_BIN = {x:300,y:550,w:26,d:26,h:46,solid:true};
+// The bin stands on the back balcony, just past the kitchen door: nobody's way leads there, and the open door hides none of it.
+export const TRASH_BIN = {x:10,y:540,w:26,d:26,h:46,solid:true};
 
 export function createNav(M, getFurniture = () => []) {
   const R = 13;                    // approximate shoulder radius, in cm

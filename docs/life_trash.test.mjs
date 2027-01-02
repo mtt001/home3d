@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -139,7 +140,7 @@ test('even after supper only the timetable may select trash',()=>{
 test('real rig, sculpted hands and interruption probe',{skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},()=>{
   const out=execFileSync(process.execPath,[fileURLToPath(new URL('../tools/life_trash_probe.mjs',import.meta.url))],{encoding:'utf8'});
   const r=JSON.parse(out.trim().split('\n').at(-1));
-  assert.equal(r.starts,4);assert.equal(r.arrivals,4);assert.equal(r.stops,12);assert.ok(r.frames>0);
+  assert.equal(r.starts,4);assert.equal(r.arrivals,4);assert.equal(r.stops,15);assert.ok(r.frames>0);
   assert.equal(r.furnishedArrivals,4);
   assert.ok(r.maxHandStep<=8,JSON.stringify(r));
   assert.ok(r.maxFlex<=75.01&&r.maxSide<=30.01,JSON.stringify(r));
@@ -184,7 +185,7 @@ test('dog grid keeps the bin solid after furniture edits and allows kitchen trip
   assert.ok(Math.hypot(dogs.poses[0].x-200,dogs.poses[0].y-620)<30);
   for(let i=0;i<2;i++){
     if(i){m.furniture.find(f=>f.id==='玄關-4').x++;dogs.rebuild(m.furniture);}
-    assert.equal(dogs.clearFloor(300,550),false);
+    assert.equal(dogs.clearFloor(TRASH_BIN.x,TRASH_BIN.y),false);
     for(const room of m.rooms.filter(r=>/廚房|後陽台/.test(r.name)))
       assert.equal(dogs.tripPlan(['狗-1','狗-2'],room.points)?.length,2,room.name);
     for(const id of ['狗-1','狗-2']){
@@ -198,13 +199,13 @@ test('late trash hands and carrying stop on the real rig',{skip:!(process.env.HO
   const {load}=await import('../tools/motion_fixture.mjs');
   const {THREE:T,avatar,bone}=await load();
   const right=bone('palmr'), left=bone('palml');
-  let x=300,z=598;
+  let x=TRASH_BIN.x,z=TRASH_BIN.y+52;
   const frame=pose=>{
     avatar.update({visible:true,dt:1/60,x,z,yaw:0,automatic:true,life:pose});
     avatar.root.updateMatrixWorld(true);
     return [right,left].map(b=>b.getWorldPosition(new T.Vector3()).add(new T.Vector3(0,5,-2.2).applyQuaternion(b.getWorldQuaternion(new T.Quaternion()))));
   };
-  const scene=()=>({...houseStation('trash',model.furniture,nav,{x:300,y:598}),choreography:true,weight:1});
+  const scene=()=>({...houseStation('trash',model.furniture,nav,{x:TRASH_BIN.x,y:TRASH_BIN.y+52}),choreography:true,weight:1});
   await t.test('an offline motion import retries on the next request, with the bin still present',async()=>{
     const {register}=await import('node:module');
     const {trashBin}=await import('./life_bin.js');
@@ -241,7 +242,7 @@ test('late trash hands and carrying stop on the real rig',{skip:!(process.env.HO
     let worst=0;
     for(const at of [.1,.6,1.5,3,5,7,8,12,16,19,23,26,28]){
       const pose=scene();
-      x=at>=16&&at<23?900:300;z=x===900?585:598;
+      x=at>=16&&at<23?900:TRASH_BIN.x;z=x===900?585:TRASH_BIN.y+52;
       let prev;
       for(let i=0;i<30;i++)prev=frame(null);
       for(let i=0;i<90;i++){
@@ -288,4 +289,15 @@ test('wander leaves time for the 19:54 trip after supper',()=>{
     w.done('trash');
     assert.notEqual(w.row?.[1],'trash');
   }
+});
+
+test('the pack by the door fades only while the lens is close, and never the one on his back',{skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},async()=>{
+  const T=await import(pathToFileURL(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE));
+  const {packFade}=await import('./life_camera.js');
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(),worn=new T.MeshStandardMaterial();
+  const fade=packFade(T,scene,camera);fade();
+  const pack=new T.Mesh(new T.BoxGeometry(20,20,20),worn);pack.name='held-pack';scene.add(pack);
+  const at=x=>{camera.position.set(x,0,0);camera.updateMatrixWorld(true);fade();return pack.material.opacity;};
+  assert.equal(at(0),0);assert.ok(at(55)>0&&at(55)<1);assert.equal(at(200),1);
+  assert.equal(pack.material.transparent,false);assert.equal(worn.opacity,1);assert.notEqual(pack.material,worn);
 });

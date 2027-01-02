@@ -199,16 +199,17 @@ export function houseStation(id, items, nav, start, options={}) {
     // positions, including a sleeping dog on the floor.
     const dogs=options.dogs??[];
     const walk={...nav,free:(x,y)=>nav.free(x,y)&&!dogs.some(d=>!d.sofa&&Math.hypot(x-d.x,y-d.y)<42)};
-    const bin = TRASH_BIN, door = {x:925,y:550};
+    const bin = TRASH_BIN, door = {x:925,y:550}, stand = {x:bin.x,y:bin.y+52};
     const stops = [];
     let from = start;
     for (const [kind, spot, goal, seconds] of [
-      ['lift', bin, {x:300,y:598}, 8],
+      ['lift', bin, stand, 8],
       ['deposit', door, {x:900,y:585}, 3],
-      ['line', bin, {x:300,y:598}, 5],
+      ['line', bin, stand, 5],
     ]) {
       if (!walk.free(goal.x, goal.y)) return null;
       const path = distance(from, goal) < 5 ? [] : findPath(walk, from, goal);
+      if (kind!=='deposit' && path.length && distance(path.at(-1),goal) <= 7) path.push({...goal});   // the grid is too coarse for the knot
       const end = path.at(-1) || from;
       if (distance(end, goal) > 7) return null;
       stops.push({path, end:{x:end.x,y:end.y}, yaw:toward(end,kind==='deposit'?{x:900,y:550}:spot), kind, spot:{x:spot.x,y:spot.y}, for:seconds});

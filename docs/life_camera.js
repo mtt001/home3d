@@ -41,7 +41,7 @@ export function counterShot(pose,cx=0,cy=0){
     const stop=pose.stops[pose.leg??0], p=stop.end, bin=stop.spot;
     // One setup for each visit. Aim high enough to keep the rim above the controls.
     const door=stop.kind==='deposit';
-    const angle=Math.PI-stop.yaw+(door?35:-50)*Math.PI/180;
+    const angle=Math.PI-stop.yaw+(door?35:-100)*Math.PI/180;
     return {eye:{x:p.x+170*Math.sin(angle)-cx,y:150,z:p.y+170*Math.cos(angle)-cy},
       aim:{x:(p.x+bin.x)/2-cx,y:65,z:(p.y+bin.y)/2-cy},urgent:true};
   }
@@ -131,6 +131,21 @@ export function hangingBoxes(T,furniture,scene,cx=0,cy=0){
     }
   }
   return out;
+}
+
+/** The pack on its hook by the door fades while the lens glides past it: near, it would fill the picture. */
+export function packFade(T,scene,camera){
+  let pack=null;const box=new T.Box3(),eye=new T.Vector3();
+  return ()=>{
+    if(!pack){
+      pack=scene.children.find(o=>o.name==='held-pack')??null;
+      if(pack)pack.material=pack.material.clone();   // the one on his back keeps its own
+    }
+    if(!pack?.visible)return;
+    const near=box.setFromObject(pack).distanceToPoint(camera.getWorldPosition(eye));
+    const m=pack.material,o=Math.min(1,Math.max(0,(near-25)/45));
+    m.transparent=o<1;m.opacity=o;m.depthWrite=o>.5;
+  };
 }
 
 // Critically damped spring, exact for any frame length.
