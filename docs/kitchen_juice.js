@@ -393,7 +393,7 @@ export function createJuice(T,{base:parent,mesh,cup,box,root,head}){
     }
     else {
      a[1]+=8*arc*rise;
-     if(key==='fruit'){a[1]+=24*arc;a[2]-=24*arc;}
+     if(key==='fruit'){a[1]+=21*arc;a[2]-=24*arc;}
      if(key==='milk')a[1]+=16*arc;
      if(key==='glass')shift(a,10*arc,28*arc,1);
     }
