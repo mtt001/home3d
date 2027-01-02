@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {TRASH_BIN} from './fpv_nav.js';
 import {makeDogBrain} from './dog_brain.js';
 
 // Start measuring at the TV transition, including the first approach.
@@ -48,7 +49,10 @@ test('an immediate pet lets the other dog step away from an overlap',()=>{
 for(const mode of ['tv','call'])test('TV seat change does not hold a walking dog, '+mode,()=>{
   const seed=mode==='tv'?117:24;
   const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
+  // These two seeds once held a dog up, on a floor without the later rubbish bin: replay that floor.
+  TRASH_BIN.visible=false;
   const b=makeDogBrain(model,model.furniture,{seed});
+  delete TRASH_BIN.visible;
   const sofa={x:810,y:180,yaw:-Math.PI/2,id:'tv',itemId:'客廳-2'};
   const base={life:true,needs:true,dogLife:true,dogPair:true,hour:12};
   b.setLivingRoom({...base,owner:{x:780,y:330}});

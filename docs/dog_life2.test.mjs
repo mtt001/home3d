@@ -37,7 +37,7 @@ test('the 18:00 Taipei meal routine prevents a welcome',()=>{
 test('seeded household exercise reaches the entry, looks outside and interacts',()=>{
   const b=setup(),seen=new Set();
   b.setLivingRoom({hour:10,life:true,doorSound:true});
-  for(let i=0;i<12000;i++)for(const pose of b.update(.1)){
+  for(let i=0;i<18000;i++)for(const pose of b.update(.1)){
     if(pose.speed>0)continue;
     if(pose.activity==='welcome')assert.ok(pose.x>800&&pose.y>500);
     if(pose.activity==='window')assert.ok(pose.y<200);

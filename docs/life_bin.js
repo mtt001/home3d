@@ -1,4 +1,4 @@
-// The bin lives on the back balcony. The tied bag follows his right hand on
+// The bin stands beside the kitchen's iron rack. The tied bag follows his right hand on
 // the walk to the entry. All dimensions and plan coordinates are centimetres.
 import { TRASH_BIN as bin } from './fpv_nav.js';
 
@@ -20,7 +20,12 @@ export function trashBeat(pose) {
     line:leg===2?ramp(u,.35,3.1):0};
 }
 
-// Persistent kitchen fixture. The moving lid pivots at its rear edge.
+/** Four tapered sides; a square ring. */
+export const sides=(T,w,d,h,taper=.8,open=true)=>
+  new T.CylinderGeometry(Math.SQRT1_2,Math.SQRT1_2*taper,h,4,1,open).rotateY(Math.PI/4).scale(w,1,d);
+export const ring=(T,w,d)=>new T.TorusGeometry(Math.SQRT1_2,.024,6,4).rotateX(Math.PI/2).rotateY(Math.PI/4).scale(w,w,d);
+
+// The moving lid pivots at its rear edge.
 export function trashBin(T, scene, cx, cy) {
   const group=new T.Group(); group.name='kitchen-bin';
   group.position.set(bin.x-cx,0,bin.y-cy); scene.add(group);
@@ -28,17 +33,15 @@ export function trashBin(T, scene, cx, cy) {
     const m=new T.Mesh(geo,new T.MeshStandardMaterial({color,roughness:.78,...extra}));
     m.position.set(x,y,z); parent.add(m); return m;
   };
-  part(group,new T.CylinderGeometry(13,10.5,42,24,1,true),0x747e81,0,21,0,{side:T.DoubleSide});
-  part(group,new T.CylinderGeometry(10.5,10.5,1,24),0x525c60,0,.5,0);
-  part(group,new T.CylinderGeometry(12.4,11.8,5,24,1,true),0x41494b,0,42,0,{side:T.DoubleSide});
-  const rim=part(group,new T.TorusGeometry(12.5,.7,8,24),0x545f62,0,44,0);
-  rim.rotation.x=Math.PI/2;
-  const liner=part(group,new T.CylinderGeometry(11.7,8,23,24,1,true),0x779895,0,32.5,0,{side:T.DoubleSide});
-  const fold=part(group,new T.TorusGeometry(11.65,.42,6,24),0xa7c1ba,0,44,0);
-  fold.rotation.x=Math.PI/2;
-  const hinge=new T.Group(); group.add(hinge); hinge.position.set(0,44,-12);
-  part(hinge,new T.CylinderGeometry(13,13,.9,24),0x899296,0,0,12);
-  part(hinge,new T.BoxGeometry(3,1.2,1.8),0x657073,0,.6,21);
+  const two={side:T.DoubleSide,flatShading:true};
+  part(group,sides(T,31.5,25,42),0x747e81,0,21,0,two);
+  part(group,sides(T,25.2,20,1,1,false),0x525c60,0,.5,0);
+  part(group,sides(T,30.4,24,5,.97),0x41494b,0,42,0,two);
+  part(group,ring(T,30.6,24.2),0x545f62,0,44,0);
+  const liner=part(group,sides(T,29,22.6,23,.84),0x779895,0,32.5,0,two);
+  const fold=part(group,ring(T,29.4,23),0xa7c1ba,0,44.4,0);
+  const hinge=new T.Group(); group.add(hinge); hinge.position.set(0,44.4,-12);
+  part(hinge,new T.BoxGeometry(32,1,25.4),0x899296,0,.3,12.3);
   part(hinge,new T.BoxGeometry(7,.8,2.4),0x657073,0,1,21);
   return pose => {
     const beat=pose?.id==='trash'?trashBeat(pose):null;

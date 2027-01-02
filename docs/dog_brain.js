@@ -50,7 +50,6 @@ function itemPoint(item,lx=0,ly=0) {
   return { x:item.x+lx*c-ly*s,y:item.y+lx*s+ly*c };
 }
 function hits(x,y,item,margin=DOG_RADIUS) {
-  if(item===TRASH_BIN)return hypot(x-item.x,y-item.y)<item.w/2+margin+6; // round bin, plus room to turn
   const dx=x-item.x,dy=y-item.y,a=item.angle||0;
   const lx=dx*cos(a)+dy*sin(a);
   const ly=-dx*sin(a)+dy*cos(a);

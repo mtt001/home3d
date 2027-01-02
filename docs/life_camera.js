@@ -41,7 +41,7 @@ export function counterShot(pose,cx=0,cy=0){
     const stop=pose.stops[pose.leg??0], p=stop.end, bin=stop.spot;
     // One setup for each visit. Aim high enough to keep the rim above the controls.
     const door=stop.kind==='deposit';
-    const angle=Math.PI-stop.yaw+(door?35:-100)*Math.PI/180;
+    const angle=Math.PI-stop.yaw+(door?35:-70)*Math.PI/180;
     return {eye:{x:p.x+170*Math.sin(angle)-cx,y:150,z:p.y+170*Math.cos(angle)-cy},
       aim:{x:(p.x+bin.x)/2-cx,y:65,z:(p.y+bin.y)/2-cy},urgent:true};
   }

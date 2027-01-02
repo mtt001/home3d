@@ -122,7 +122,8 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true,normal=false){
         result.maxFootDrift=Math.max(result.maxFootDrift,drift);
         // Report the braking interval above as well as work after both feet land.
         if(stillFrames>=40){
-          result.plantedStep=Math.max(result.plantedStep,drift);
+          // A foot he lifts to square his stance is a step; only one on the floor can slide.
+          if(feet[i].y<5&&previousFeet[i].y<5)result.plantedStep=Math.max(result.plantedStep,drift);
           if(!i)result.plantedFrames++;
         }
         if(!wasWalking&&stillFrames>18&&drift>result.settledFootDrift){result.settledFootDrift=drift;result.footAt=JSON.stringify({leg:pose.leg,t:pose.t,stow:pose.stow,stillFrames});}

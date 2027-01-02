@@ -213,7 +213,7 @@ export function houseStation(id, items, nav, start, options={}) {
         const round = findPath(walk, from, goal);
         if (round.length && distance(round.at(-1), goal) < 7) path = round;
       }
-      if (kind!=='deposit' && path.length && distance(path.at(-1),goal) <= 7) path.push({...goal});   // the grid is too coarse for the knot
+      if (kind!=='deposit' && path.length && distance(path.at(-1),goal) <= 7) path[path.length-1] = {...goal};   // the grid is too coarse for the knot
       const end = path.at(-1) || from;
       if (distance(end, goal) > 7) return null;
       stops.push({path, end:{x:end.x,y:end.y}, yaw:toward(end,kind==='deposit'?{x:900,y:550}:spot), kind, spot:{x:spot.x,y:spot.y}, for:seconds});

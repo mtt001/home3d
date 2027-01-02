@@ -1,4 +1,4 @@
-import {trashBeat, TRASH_LID_ANGLE} from './life_bin.js';
+import {trashBeat, TRASH_LID_ANGLE, sides, ring} from './life_bin.js';
 export {trashBin, trashBeat, TRASH_LID_ANGLE} from './life_bin.js';
 
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -21,9 +21,8 @@ export function trashRig(T,k) {
   function build(group) {
     const full=bag(group,'trash-bag');
     const liner=new T.Group();liner.name='trash-liner';group.add(liner);
-    part(liner,new T.CylinderGeometry(11.7,8,23,24,1,true),0x779895,0,-11.5,0,{side:T.DoubleSide});
-    const lip=part(liner,new T.TorusGeometry(11.65,.42,6,24),0xa7c1ba);
-    lip.rotation.x=Math.PI/2;
+    part(liner,sides(T,29,22.6,23,.84),0x779895,0,-11.5,0,{side:T.DoubleSide,flatShading:true});
+    part(liner,ring(T,29.4,23),0xa7c1ba);
     return {group,full,liner};
   }
   const offset=v(0,5,-2.2), limits={flexion:74.5,extension:69.5,side:29.5};
