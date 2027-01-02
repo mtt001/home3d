@@ -193,8 +193,11 @@ export function createWater(ctx){
     for(;;){
       if(fixed&&!blockers.includes(fixed))blockers.push(fixed);
       nav.refresh();
-      const found=findMapPath(nav,pos,goal,ctx.M);
-      if(found?.length&&dist(found.at(-1),goal)<9){found[found.length-1]={x:goal.x,y:goal.y};return found;}
+      // Starting inside the extra room, step out of it and keep it for the rest of the way.
+      let from=wide?nav.nearestFree(pos):pos;
+      if(dist(from,pos)>20)from=pos;
+      const found=findMapPath(nav,from,goal,ctx.M);
+      if(found?.length&&dist(found.at(-1),goal)<9){found[found.length-1]={x:goal.x,y:goal.y};if(from!==pos)found.unshift(from);return found;}
       if(blockers.length>(fixed?1:0))blockers.length=0;else if(wide)wide=false;else return null;
     }
   }
