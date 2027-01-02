@@ -135,14 +135,14 @@ test('「渴了喝茶了」 reports; a refused act starts nothing',t=>{
 test('said in one breath: a stop word and a name belong to what follows them',t=>{
   clock(t,'14:00');
   for(const [text,want] of [['睡覺停止看電視',['sleep','stop']],['喝茶停止看電視',['tea','stop']],['喝茶停止運動',['tea','rest']],['看書停止抱瑪吉',['read','putdown']],
-    ['停止洗碗瑪吉過來',['stop','call']],['停止看電視喝茶',['stop','tea']],['停止洗手洗臉',['stop','facewash']],['停止摸瑪吉喝水',['stop','drink']],['停止摸瑪吉幫瑪吉梳毛',['stop','groom']]])
+    ['停止洗碗瑪吉過來',['stop','call']],['停止看電視喝茶',['stop','tea']],['停止洗手洗臉',['stop','facewash']],['運動停止去喝水',['rest','drink']],['健身停止休息',['rest','break']],['停止摸瑪吉喝水',['stop','drink']],['停止摸瑪吉幫瑪吉梳毛',['stop','groom']]])
     assert.deepEqual(kinds(heard(text)),want,text);
   assert.equal(heard('停止洗碗瑪吉過來').steps[1].dog,0);
   assert.equal(heard('停止泡茶莎拉握手').steps.at(-1).dog,1);
 });
 test('a dog’s name before the stop word: she is not called over, and nothing starts',t=>{
   clock(t,'14:00');
-  for(const who of ['瑪吉','莎拉','狗狗'])for(const act of ['停止叫','停止轉圈','停止睡覺','停止坐下','停止握手','停止去客廳','停止趴下','暫停轉圈']){
+  for(const who of ['瑪吉','莎拉','狗狗','叫瑪吉','叫莎拉','讓狗狗'])for(const act of ['停止叫','停止吃飯','停止轉圈','停止睡覺','停止坐下','停止握手','停止去客廳','停止趴下','暫停轉圈']){
     const text=who+act;
     for(const r of [heard(text),match([text],understand).result])assert.ok(!r?.steps?.some(s=>s.kind!=='stop'),text+' '+kinds(r));
   }

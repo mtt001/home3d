@@ -68,7 +68,7 @@ function unglue(part,interpret){
   // the washing up being his own; 「停止摸瑪吉過來」 is about her.
   const early=s=>{
     const act=s.match(/^(.+?)(?:停止|停下來?|暫停|取消)$/)?.[1],his=s.match(/^.*(?:停止|暫停|取消|結束)(.+?)(?:瑪吉|莎拉|兩隻狗|狗狗?)$/)?.[1];
-    return !!act&&one(act)||!!his&&one(his)&&interpret(his).steps[0].dog==null;
+    return !!act&&one(act)&&interpret(s).steps?.[0].kind!=='rest'||!!his&&one(his)&&interpret(his).steps[0].dog==null;
   };
   const cut=at=>{
     if(at===part.length)return [];

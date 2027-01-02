@@ -260,7 +260,7 @@ const BOWL=/幫(?:瑪吉|莎拉|狗狗?)[洗刷](?:一下)?飯?碗|[洗刷]+(?:�
 const clean=s=>himself(s.normalize('NFKC').toLowerCase().trim()).replace(BOWL,(m,at,all)=>finished(all)?m:'洗碗').replace(/(瑪吉|莎拉|過來|下來|幫我|那個)\1+/g,'$1').replace(/[。!.,，、]+$/,'').replace(/\s+/g,' ').replace(/^(?:請|幫我|please )/,'').trim();
 // 「停止洗手」「取消餵狗」「健身取消」: that only ends what runs, and never starts the act again.
 // 「停下來喝茶」「停一停喝茶」「暫停一下喝水」 are two things: stop, and then the act.
-const HALT=/^(?:(?:請|麻煩你?|拜託|幫我|先|快|主人|爸爸|瑪吉|莎拉|兩隻狗|狗狗?|牠們?)\s*)*(?:(?:停止|暫停|取消|結束|停(?![下一]))(?!一下)(.+?)|(.+?)(?:停止|停下來?|暫停|取消))[了吧啊啦喔]*$/;
+const HALT=/^(?:(?:請|麻煩你?|拜託|幫我|先|快|主人|爸爸|(?:叫|讓|要)?(?:瑪吉|莎拉|兩隻狗|狗狗?|牠們?))\s*)*(?:(?:停止|暫停|取消|結束|停(?![下一]))(?!一下)(.+?)|(.+?)(?:停止|停下來?|暫停|取消))[了吧啊啦喔]*$/;
 // The acts a phrase means, a dog's name left out of it.
 const meant=text=>variants(text).flatMap(v=>{
   const who=[2,0,1,3].map(j=>actors[j]).find(r=>r.test(v));
