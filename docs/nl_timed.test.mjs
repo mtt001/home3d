@@ -5,7 +5,8 @@ import {understand} from './companion.js';
 import {parse} from './nl_grammar.js';
 import {read as chain} from './activity_split.js';
 import {ADDABLE,book,when} from './nl_timed.js';
-import {dispatch} from './nl_actions.js';
+import {dispatch,runPlan} from './nl_actions.js';
+import {installFeedback} from './command_feedback.js';
 import {createPlans} from './activity_plan.js';
 import {useStorage,read,remove,move} from './day_edits.js';
 import {listing} from './day_view.js';
@@ -108,6 +109,25 @@ test('a timed request leaves what is going on alone',t=>{
   const plans=createPlans({allowed:()=>true,clock:()=>at('14:00'),fpv:{}});
   const next=plans.go(parse('下午三點泡茶').steps,previous);
   assert.equal(stopped,0);next();assert.equal(stopped,1);
+});
+
+test('the chip at the top: booked, not done; a refusal once; no 重播',t=>{
+  fresh();clock(t,'14:00');t.mock.timers.enable({apis:['setTimeout']});
+  const saved=globalThis.document,chips=[];
+  const element=()=>({dataset:{},children:[{},{},{}],append(){},prepend(){},remove(){},set innerHTML(v){}});
+  globalThis.document={createElement:()=>{const node=element();chips.push(node);return node;}};
+  try{
+    installFeedback(element());
+    const ctx={clock:()=>at('14:00'),loading:()=>true,fpv:{}};
+    for(const [text,chip,reply] of [['下午三點泡茶','已安排 ・ 15:00 泡茶','好，15:00 泡茶'],['早上三點泡茶','03:00 已經過了，沒有安排']]){
+      const {ticket}=runPlan(understand(text).steps,ctx);
+      t.mock.timers.tick(600);
+      const [shown,action]=chips.at(-1).children;
+      assert.equal(shown.textContent,chip);assert.equal(action.hidden,true);
+      // The chat reads these, as before.
+      assert.equal(ticket.reply,reply);assert.equal(ticket.detail,reply?'':chip);
+    }
+  }finally{globalThis.document=saved;}
 });
 
 // His day around the entry: `begun` lists what he set out to do and when.

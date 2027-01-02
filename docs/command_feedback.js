@@ -67,9 +67,9 @@ export function installFeedback(host) {
         const state=['fail','cancel'].includes(t.state)?t.state:elapsed<220?'received':elapsed<490?'running':t.state;
         const busy=['received','running'].includes(t.state);
         node.dataset.state=state;
-        text.textContent=plain(t.label)+' ・ '+states[state]+(state!=='received'&&t.detail?'　'+t.detail:'');
+        text.textContent=t.chip??plain(t.label)+' ・ '+states[state]+(state!=='received'&&t.detail?'　'+t.detail:'');
         hide.hidden=busy;
-        action.hidden=!busy&&state!==t.state;
+        action.hidden=!!t.chip||!busy&&state!==t.state;
         action.textContent=busy?'取消':t.offer?.cta||'重播';
         // A finished command clears itself; a failure stays until dismissed.
         if(state==='done'&&!expiry)expiry=setTimeout(remove,5000);
@@ -85,8 +85,7 @@ export function installFeedback(host) {
   };
 }
 
-// Observe the original controls before their own handlers, preserving user activation
-// for fullscreen and file pickers. Replays use the same native control.
+// Capture phase keeps user activation for fullscreen and file pickers.
 export function observeControls(root) {
   function acknowledge(e) {
     const b=e.target.closest?.('button,input,select');
