@@ -239,6 +239,7 @@ export function installMenu(ctx,controls,project){
       for(const [id,text] of [['breakfast','吃早餐'],['noodles','吃麵'],['fruit','吃水果']])row(text,()=>execute(()=>fpv.startScene(id,'主人'+text)));
       return;
     }
+    if(key==='tea')return row('泡茶',()=>execute(()=>fpv.startScene('tea','泡茶')));
     if(key==='facewash')return row('洗臉',()=>execute(()=>fpv.startScene('facewash','洗臉')));
     if(key==='trash')return row('倒垃圾',()=>execute(()=>fpv.startScene('trash','倒垃圾')));
     if(key==='wipe')return row('擦桌子',()=>execute(()=>fpv.startScene('wipe','擦桌子')));
@@ -269,7 +270,7 @@ export function installMenu(ctx,controls,project){
       if(!item||item.owner)outfits();
       if(!item||item.owner)row('今天的安排',()=>{close();window.dispatchEvent(new Event('home3d:open-day'));});
       if(!item||item.owner)row('今日生活回顧',()=>{close();window.dispatchEvent(new Event('home3d:open-timeline'));});
-      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','juice','drink','desk','cook','fridge','balcony','phone','music','tidy','wipe','trash','facewash','vacuum','laundry','takein','bed','crouch','sleep'])life(key);
+      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','juice','drink','desk','cook','fridge','balcony','phone','music','tidy','wipe','trash','facewash','tea','vacuum','laundry','takein','bed','crouch','sleep'])life(key);
       if(item?.owner)row('運動',()=>open('exercise'));
       if(item&&!item.owner)row('查看家具',()=>{close();ctx.inspect(item);});
     }

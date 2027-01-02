@@ -17,7 +17,7 @@ const TABLE=`準備狗餐=meal@2
 掃地=vacuum
 打掃=vacuum
 倒垃圾=trash
-泡茶=ask 喝水/泡咖啡
+泡茶=tea
 看手機=pad
 滑手機=pad
 換衣服=ask 換睡衣/換運動服/換回平常的衣服
@@ -79,8 +79,8 @@ const TABLE=`準備狗餐=meal@2
 瑪吉的碗洗一洗=wash
 爸爸幫我倒一下垃圾=trash
 垃圾拿去丟=trash
-泡個茶=ask 喝水/泡咖啡
-可以幫我泡茶嗎=ask 喝水/泡咖啡
+泡個茶=tea
+可以幫我泡茶嗎=tea
 去洗個臉=facewash
 洗洗手=ask 刷牙/洗碗
 擦一下桌子=wipe
@@ -106,12 +106,15 @@ test('everyday sentences reach the activity he has, or say what can be asked ins
 });
 
 test('what is offered instead runs, and nothing runs by itself',()=>{
-  for(const said of ['洗手','泡茶','打電動','抽菸','曬被子','換衣服']){
+  for(const said of ['洗手','打電動','抽菸','曬被子','換衣服']){
     const result=understand(said);
     assert.equal(result.steps,undefined,said);
     for(const option of result.options)assert.ok(understand(option).steps,said+' → '+option);
   }
   assert.equal(kind(understand('看電視然後倒垃圾')),'tv trash');
+  const calls=[];
+  dispatch(understand('泡茶').steps[0],{allowed:()=>true,fpv:{active:true,startScene:(...args)=>calls.push(args)}});
+  assert.equal(calls[0][0],'tea');
 });
 
 test('talk that only contains the words runs nothing, and dog words keep their meaning',()=>{

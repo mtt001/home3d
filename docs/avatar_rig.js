@@ -3612,7 +3612,7 @@ gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacem
 
   function hide() {
     leashSettling=false;
-    if(lifePose)setKitchenActivity(null);
+    if(lifePose){setKitchenActivity(null);lifePose.idle();}
     petMotion?.reset();
     lastPose = { ...lastPose, visible: false };
     root.visible = false;

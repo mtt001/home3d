@@ -255,7 +255,7 @@ export function kitchenSink(T,w,d,h,register=true){
   for(let i=1;i<=7;i++)box(i%2?1.15:1.8,.14,.18,'#688587',cx-.3,h+1.4+i*1.9,z1-3.35);
   const beaker=lift(cup,'juice-beaker',cx,h,z1,true);
   mergeKitchen(T,g);
-  kettle.name='kitchen-parked-kettle';if(register)parkKitchen(kettle,['brew','wash']);
+  kettle.name='kitchen-parked-kettle';if(register)parkKitchen(kettle,['brew','wash','tea']);
   if(register){parkKitchen(blender,['juice']);parkKitchen(beaker,['juice']);}
   g.add(kettle,blender,beaker);
   return g;
