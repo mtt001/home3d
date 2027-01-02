@@ -247,6 +247,8 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
     if(cost<finalists[worst].cost){const f=finalists[worst];f.x=eye.x;f.y=eye.y;f.z=eye.z;f.cost=cost;}
     return true;
   }
+  // No dog: only a camera blind to him is replaced, or they take turns.
+  const blind=()=>(rate(scene.base,scene.baseAim),hid);
   function restart(){had=null;
     next=0;final=-1;for(const f of finalists)f.cost=Infinity;
     // The same grid wherever he stands, so that the choice does not flicker.
@@ -312,7 +314,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
       scene=now;solid=boxes();follow(dt);
       // The dogs have left the room: back to the camera that films him.
       alone=on&&!scene.dogs.length?alone+dt:0;
-      if(alone>2){release();alone=0;return false;}
+      if(alone>2&&!blind()){release();alone=0;return false;}
       if(on){
         turns?.remember(shot.aim);
         glide(dt);
@@ -355,7 +357,7 @@ export function createFamilyView({clear,inside,boxes,ownerBlocks=()=>false}){
         else if(t){if(t!==1){cutTo(t.eye,t.aim);this.cut=true;}return on;}
       }
       const want=back||aw2&&rest<=0&&since>=7?ALL:!sd?ONE:bad&&since>=hold-.5?ONE:-1;
-      if(want<0||want===ONE&&!sd&&(!bad&&!tired||since<hold-.5&&!(now.urgent&&!on))){if(next)restart();job=ONE;return on;}
+      if(want<0||want===ONE&&!sd&&(!bad&&!tired||since<hold-.5&&!(now.urgent&&!on))||!on&&!scene.dogs.length&&!scene.seat&&!blind()){if(next)restart();job=ONE;return on;}
       if(want!=job){job=want;restart();}
       if(next<CANDIDATES){
         foresee();

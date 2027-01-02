@@ -10,8 +10,7 @@ export function createPetClip(clip){
   };
 }
 
-// The render pipeline (including toon) owns the originals. Only temporary,
-// per-mesh copies participate in the alpha ramp.
+// The pipeline (toon too) owns the originals: only per-mesh copies fade.
 // Muzzle, back, rump and legs: cm along her heading and above the floor.
 const DOG=[[24,36],[0,30],[-18,24],[10,9]];
 const CLEAR=.04;   // filming: what a wall or a large panel keeps
@@ -167,11 +166,9 @@ export function createSightline(T,camera,visible=o=>o.visible,faded=new Map()) {
   return {update,restore,obstructed,has:o=>faded.has(o)};
 }
 
-// The rays above fade what hides him or the dogs. They miss a piece the boom
-// ended inside, which fills the picture beside him (owner 12/22). One cached box
-// per piece: no mesh raycasts, nothing allocated unless a piece appears or moves.
-// A lens above a piece's top is not in it: the counter, sink and tap he works at
-// stay solid however close the camera looks down on them.
+// The rays above miss a piece the boom ended inside, which fills the picture
+// beside him (owner 12/22). One cached box per piece, no mesh raycasts. A lens
+// above a piece's top is not in it: the counter he works at stays solid.
 export function createLensGuard(T,camera,roots) {
   const cache=new WeakMap();
   const found=[];
@@ -196,22 +193,20 @@ export function createLensGuard(T,camera,roots) {
       if (!root.visible || data.isDog || !(data.id || data.furniture)) continue;
       const e=piece(root), {box}=e;
       const reach=e.held?35:25;
-      // The whole piece's box is mostly air (a desk under its screen), so a
-      // real part of it must be that close too.
+      // Its box is mostly air (a desk under its screen): a part must be close too.
       let near=!box.isEmpty() && eye.y<box.max.y+(e.held?8:0) && box.distanceToPoint(eye)<reach;
       if (near) {
         near=false;
         for (const part of e.parts) if (part.distanceToPoint(eye)<reach) {near=true;break;}
       }
-      // A tall piece just under the lens (the coffee cabinet beside the fridge) is not in it, but
-      // its upper shelves fill the foot of the picture. A counter and its tap stay solid.
+      // A tall piece just under the lens (the coffee cabinet) still fills the foot of the picture.
       near||=box.max.y>150 && eye.y-box.max.y<40 && eye.x>box.min.x && eye.x<box.max.x && eye.z>box.min.z && eye.z<box.max.z;
       e.held=near;
       if (e.held) for (const mesh of e.meshes) found.push(mesh);
     }
     return found;
   }
-  // The street behind an outer wall would only distract: the lens never stands out there.
+  // The lens never stands out in the street, behind an outer wall.
   pick.veil=createVeil({roots,piece,outer:root=>!!root.userData.exterior});
   const boxes=[];
   // Boxes of the furniture standing in the room, for choosing a clear spot.
@@ -227,8 +222,7 @@ export function createLensGuard(T,camera,roots) {
     }
     return boxes;
   };
-  // Every solid part standing above the floor, built-in cabinets included, for
-  // the workout camera. Walls are bare meshes: the boom is already clipped there.
+  // Every solid part above the floor, for the workout camera. Not walls: clipped already.
   pick.solids=()=>{
     const solids=[];
     for (const root of roots()) {
@@ -237,8 +231,7 @@ export function createLensGuard(T,camera,roots) {
     }
     return solids;
   };
-  // The way from one workout shot to the next can pass behind a cabinet. While
-  // near furniture fills more than a tenth of the picture, hand it to the fade.
+  // Between two workout shots: near furniture filling a tenth of the picture fades.
   const crowd=[], solid=[], owners=new Map(), forward=new T.Vector3();
   let crowded=false;
   pick.crowding=target=>{
@@ -265,10 +258,9 @@ export function createLensGuard(T,camera,roots) {
   return pick;
 }
 
-// Probe from the requested boom, never from the last corrected angle. This
-// avoids hunting between the two sides of the same bookcase. Given the
-// furniture boxes it may also come closer: a clear spot is better than fading
-// more things (owner 12/22).
+// Probe from the requested boom, never from the last corrected angle: else it
+// hunts between two sides of a bookcase. Given furniture boxes it may also come
+// closer: a clear spot beats fading more things (owner 12/22).
 // What stands between the lens and him, in plan centimetres: walls, the pieces above the doors, the
 // glass cabinet and the sliding screens. It is faded, but two of them together hide him (owner 12/23).
 export function createPartitions(M,cx=0,cy=0) {
@@ -331,10 +323,12 @@ export function createPartitions(M,cx=0,cy=0) {
 }
 
 const NEARBY=[0,20,-20,40,-40], ROUND=[...NEARBY,70,-70,100,-100,135,-135,180];
+// Standing: seconds a place is kept, and the gain the next needs.
+const STAY=6, BETTER=100;
 export function createAvoidance(T,sight) {
   const eye=new T.Vector3(), point=new T.Vector3(), hit=new T.Vector3(), ray=new T.Ray();
-  let elapsed=0, angle=0, goal=0, reach=1, want=1, fresh=true, walled=0;
-  function reset(){elapsed=angle=goal=walled=0;reach=want=1;fresh=true;}
+  let elapsed=0, angle=0, goal=0, reach=1, want=1, fresh=true, walled=0, calm=0;
+  function reset(){elapsed=angle=goal=walled=calm=0;reach=want=1;fresh=true;}
   // Does a box stand between the eye and `point`? One that holds the point
   // (a dog under the table) does not count unless asked for.
   function hidden(boxes,holding) {
@@ -379,8 +373,8 @@ export function createAvoidance(T,sight) {
     if (k!==1) {v.dx*=k;v.dz*=k;v.y=v.targetY+(v.y-v.targetY)*(v.level?k:.5+.5*k);}
     return v;
   }
-  function choose(dt,pose,feet,meshes,{boxes,dogs,between,hold=false,off=false}={}) {
-    elapsed-=dt;
+  function choose(dt,pose,feet,meshes,{boxes,dogs,between,hold=false,off=false,still=false}={}) {
+    elapsed-=dt;calm-=dt;
     // A wall passing by is nothing; one that stays between them for longer is a reason to move.
     const hid=between&&!off&&!hold&&behind(closer(pose(angle),reach),feet,between)>0;
     if(!hid)walled=0;
@@ -392,19 +386,22 @@ export function createAvoidance(T,sight) {
     else if (elapsed<=0 && !hold) {
       elapsed=.2;
       if (boxes) {
-        const held=closer(pose(goal),want), moved=walled>.4;
-        const keep=score(held,feet,boxes,dogs)+(moved?behind(held,feet,between):0)+Math.abs(goal)*34+(1-want)*120;
-        let best=keep-40, a=goal, r=want;
+        // Standing, no pane between them for a look at a dog.
+        const held=closer(pose(goal),want), wall=still?5:1, shut=still&&behind(held,feet,between)>0, moved=shut||walled>.4;
+        const close=held.level&&Math.hypot(held.dx,held.dz)<held.room*.5;   // too close to keep
+        const keep=score(held,feet,boxes,dogs)+(moved?wall*behind(held,feet,between):0)+Math.abs(goal)*34+(1-want)*120;
+        let best=keep-(still?BETTER:40), a=goal, r=want;
         const first=pose(goal), cramped=first.level&&Math.hypot(first.dx,first.dz)<first.room;
-        for (const k of [1,.8,.62]) for (const degrees of cramped||moved||Math.abs(goal)>.7?ROUND:NEARBY) {
+        for (const k of still&&!shut&&!close&&calm>0?[]:[1,.8,.62]) for (const degrees of cramped||moved||Math.abs(goal)>.7?ROUND:NEARBY) {
           const offset=degrees*Math.PI/180;
           // Not from one side of him to the other and back: a long swing has to be worth it.
           const extra=Math.abs(degrees)*.6+(1-k)*120+(between&&!fresh?Math.abs(offset-goal)*100:0);
           if (extra>=best) continue;
           const tried=closer(pose(offset),k);
-          const cost=extra+score(tried,feet,boxes,dogs)+behind(tried,feet,between);
+          const cost=extra+score(tried,feet,boxes,dogs)+wall*behind(tried,feet,between);
           if (cost<best) {best=cost;a=offset;r=k;}
         }
+        if(still&&(a!==goal||r!==want))calm=STAY;
         goal=a;want=r;
       } else {
         let best=Infinity;

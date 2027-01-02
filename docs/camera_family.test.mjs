@@ -276,3 +276,13 @@ test('a dog about to hop up where this view loses her: the lens has moved before
   Object.assign(still.dogs[0],{going:true,tx:-e.x/far*45,tz:-e.z/far*45,up:0,ty:36});
   assert.equal(run(calm,still,3),0);
 });
+
+// By the kitchen counter, no dog about, his own camera behind a wall: a cut to the front view and back every 4 s.
+test('with no dog about, a camera that cannot see him is not given back to',()=>{
+  const wall=-100;   // between the camera behind him and him
+  const view=createFamilyView({clear:(x,z,dx,dz)=>z<wall&&z+dz>wall?(wall-z)/dz:1,inside:(x,z)=>z>wall,boxes:()=>[]});
+  const now=scene([]);
+  let changes=0,was=false;
+  for(let i=0;i<60*60;i++){view.tick(1/60,now,{allowed:true,moving:false});if(view.on!==was){changes++;was=view.on;}}
+  assert.equal(changes,1,'taken once and kept');
+});

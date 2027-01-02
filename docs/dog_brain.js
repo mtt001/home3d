@@ -257,7 +257,7 @@ export function makeDogBrain(model,items,options={}) {
   // Walking right of way (owner: dogs must not pass through each other). A dog is
   // a capsule along its heading; games and commands keep their own moves unless
   // `polite`, and dogs on the sofa don't count. A walk keeps 22 cm, a chase 21.
-  const BODY=19,SOLID=22,SLOW_BAND=14,HOLD=.4,PATIENCE=1.5,LAST_RESORT=8;
+  const BODY=19,SOLID=22,SLOW_BAND=14,HOLD=.4,PATIENCE=1.5,LAST_RESORT=8,ASK_AGAIN=10;
   const keep=a=>a.chase?SOLID-1:SOLID;
   function bodyGap(p,h,q,j,other=BODY){
    let best=Infinity;
@@ -514,7 +514,7 @@ export function makeDogBrain(model,items,options={}) {
         const path=spot&&dist2(spot,standing)>dist2(a.item,standing)&&findPath(a.item,spot,keepOut);
         if(path?.length)leave(a,spot,path);
         // No way clear of her mate: the mate moves.
-        else if(!stepOut(a,keepOut)){a.againstHim=-1;if(movable(mate))stepAside(a,mate,true);}
+        else if(!stepOut(a,keepOut)){a.againstHim=-1;if(movable(mate))askMate(a,mate);}
       }
       return;
     }
@@ -526,6 +526,12 @@ export function makeDogBrain(model,items,options={}) {
       const path=a.goal.entry?bowlPath(a,a.goal):findPath(a.item,a.goal);
       if(path.length){a.path=path;a.pathIndex=0;}
     }
+  }
+  // Asked twice, the mate is then left be.
+  function askMate(a,mate){
+    if(a.clock<mate.askRest||!stepAside(a,mate,true))return false;
+    if(a.clock-mate.askedAway<ASK_AGAIN)mate.askRest=a.clock+ASK_AGAIN;
+    mate.askedAway=a.clock;return true;
   }
   function leave(a,p,path){
     a.life=null;setRoute(a,p,'walk',null,path);a.nextAction='wander';a.makingRoom=a.clock+6;
@@ -814,7 +820,7 @@ export function makeDogBrain(model,items,options={}) {
     if(a.stride!==0)a.hold=now-(a.resumed??-9)<1.5?min(3,(a.hold||HOLD)*2):HOLD;a.holdUntil=now+a.hold;const b=other.dog;
     // Held up beside him: her mate moves, or she drops the errand and leaves him.
     if(a.blocked>.8&&!play&&!a.chase&&(a.makingRoom>now||standing&&dist2(me,standing)<40**2)){
-      if(now>(a.asideAt||0)){a.asideAt=now+2;if(movable(b)&&stepAside(a,b,true))return 0;}
+      if(now>(a.asideAt||0)){a.asideAt=now+2;if(movable(b)&&askMate(a,b))return 0;}
       else if(a.blocked>PATIENCE&&!a.reserved&&!a.asked&&movable(a)&&a.nextAction!=='pair'){
         if(a.life)life?.release?.(a);a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;a.speed=a.speedTarget=0;
         a.state='idle';a.until=now+3;a.blocked=a.makingRoom=0;a.againstHim=1.2;return 0;

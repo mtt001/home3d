@@ -98,3 +98,20 @@ test('he walks round a dog that is eating, in one smooth bend',()=>{
   assert.deepEqual(route.at(-1),{x:900,y:320});
   assert.equal(goRound(point,route,dog,()=>true),false,'once per dog');
 });
+
+// He stands at the table, 瑪吉 against his legs with 莎拉 across her way out (seed 521, 93–107 s):
+// 莎拉 was sent 40 cm to and fro every 2 s.
+test('a dog asked twice to make room for her mate is left alone for ten seconds',()=>{
+  const m=model(),owner={x:760,y:160,yaw:-Math.PI/2},at=[[740,160,2.21],[760,215,-1.57]];
+  m.furniture.filter(f=>f.category==='dog').forEach((f,i)=>Object.assign(f,{x:at[i][0],y:at[i][1],angle:at[i][2]}));
+  const brain=makeDogBrain(m,m.furniture,{seed:521,storage:null});
+  brain.setLivingRoom({hour:14,owner,ownerActivity:{id:'wipe',afoot:true,...owner,t:1,weight:1}});
+  const moves=[];let was={...brain.poses[1]},going=false;
+  for(let i=0;i<25*30;i++){
+    const p=brain.update(1/30)[1],moving=Math.hypot(p.x-was.x,p.y-was.y)>.1;
+    if(moving&&!going)moves.push(+(i/30).toFixed(1));
+    going=moving;was={...p};
+  }
+  // Two asks, then one walk of her own; she set off five times in ten seconds before.
+  assert.ok(moves.filter(t=>t<10).length<=3,'sent to and fro: '+moves.join());
+});

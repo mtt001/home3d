@@ -1579,7 +1579,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const hold=!!(turned||raised||slid||lifted)||zoomed!==1;
       // A directed life shot eases the correction out rather than dropping it.
       const normal=smartCamera&&!seated
-        ?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes,{boxes:lensGuard.boxes(),between,dogs:seenDogs,hold,off:!!life.pose&&!walking&&!route.length}):pose(0);   // a shot fading as he walks off is no reason to stay behind a wall
+        ?avoidance.choose(dt,pose,avatarPosition,occlusionMeshes,{boxes:lensGuard.boxes(),between,dogs:seenDogs,hold,off:!!life.pose&&!walking&&!route.length,still:!life.pose&&!walking&&!route.length}):pose(0);   // a shot fading as he walks off is no reason to stay behind a wall
       // Once the viewer orbits, pans or zooms, ease from the directed shots to a plain
       // follow camera; ⟲ hands the camera back to the director (owner 12/22).
       const {yaw:lookYaw,pitch:lookPitch,scale:lookScale,panX:lookX=0,panY:lookY=0}=orbit.state;

@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {windowShelf} from './living_finish.js';
 import {followPose,wallFraction} from './fpv_orbit.js';
 import {createFormView} from './fpv_workout.js';
-import {createSightline,createAvoidance,createLensGuard} from './camera_occlusion.js';
+import {createSightline,createAvoidance,createLensGuard,createPartitions} from './camera_occlusion.js';
 const model=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));
 const walls=model.walls.concat(model.openings.filter(o=>['pier','window','tvwall'].includes(o.type)));
 const three=process.env.HOME3D_THREE_MODULE;
@@ -164,4 +164,27 @@ test('a tall cabinet just under the lens fades; a counter it looks down on stays
   camera.position.set(0,182,0);assert.deepEqual(lens(),[cabinet.children[0]]);
   camera.position.set(200,125,0);assert.deepEqual(lens(),[],'the counter stays');
   camera.position.set(0,230,0);assert.deepEqual(lens(),[],'far above, it is only furniture seen from above');
+});
+
+// He stands by the dog gate after changing the water, a dog walking round him: the lens went to and fro
+// through the 和室 sliding door every second or two.
+test('standing by the dog gate, dogs walking round him, the view keeps one side of the sliding door',{skip:!three},async()=>{
+  const T=await import(pathToFileURL(three).href),between=createPartitions(model);
+  const box=(x,y,w,h,d)=>new T.Box3(new T.Vector3(x-w/2,0,y-d/2),new T.Vector3(x+w/2,h,y+d/2));
+  const boxes=[box(510,470,92,80,52),box(700,648,120,76,66)];
+  for(const [x,y] of [[520,480],[560,500]]){
+    const avoidance=createAvoidance(T,{}),feet=new T.Vector3(x,0,y),point={x,y},eye=new T.Vector3();
+    const pose=o=>followPose({point,yaw:Math.PI,seated:false,smartCamera:true,orbit:{yaw:o,pitch:0,scale:1},walls});
+    let anchor,moves=0,behind=0;
+    for(let i=0;i<60*30;i++){
+      const dogs=[0,1].map(k=>{const a=i/60+k*2.5;return {x:x+70*Math.cos(a),y:0,z:y+70*Math.sin(a)};});
+      const v=avoidance.choose(1/30,pose,feet,[],{boxes,between,dogs,still:true});
+      eye.set(x+v.dx,v.y,y+v.dz);
+      if(i<2*30)continue;
+      if(between(eye.x,eye.y,eye.z,x,y))behind++;
+      anchor??=eye.clone();if(eye.distanceTo(anchor)>60){moves++;anchor.copy(eye);}
+    }
+    assert.ok(moves<=8,`${moves} changes of place in a minute at ${x},${y}`);
+    assert.equal(behind,0,'nothing between him and the lens');
+  }
 });
