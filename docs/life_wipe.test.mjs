@@ -169,8 +169,10 @@ test('200 days offer one wipe only after a completed meal',async t=>{
 
 test('completed wipes are omitted while requests remain actionable',()=>{
   for(const text of ['先擦桌子了再看電視','幫我擦桌子了然後看電視','請擦桌子了再看電視',
-    '桌子擦乾淨了 then watch tv'])
+    '桌子擦乾淨了 then watch tv','桌子擦乾淨了耶，看電視'])
     assert.deepEqual(understand(text).steps?.map(s=>s.kind),['tv'],text);
+  for(const text of ['桌子擦乾淨了吧','客廳桌擦乾淨了'])
+    assert.ok(!understand(text).steps?.some(s=>s.kind==='wipe'),text);
   assert.equal(understand('先擦桌子再看電視').steps?.[0]?.kind,'wipe');
   assert.ok(!understand('不要擦桌子').steps?.some(s=>s.kind==='wipe'));
 });
