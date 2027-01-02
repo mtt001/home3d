@@ -58,8 +58,8 @@ function unglue(part,interpret){
   if(hasTime(part)){
     for(let i=2;i<part.length-2;i++){
       const head=part.slice(0,i),tail=part.slice(i),word=tail.match(/^(?:停止|停下來?|暫停)/)?.[0];
-      // 「健身停止三點泡茶」: the stop word ends the act before it.
-      if(hasTime(head)||!one(head)||word&&/rest|stop/.test(interpret(head+word).steps?.[0].kind))continue;
+      // 「健身停止三點泡茶」: a workout ends. After any other act the stop word cancels the booking.
+      if(hasTime(head)||!one(head)||word&&interpret(head+word).steps?.[0].kind==='rest')continue;
       const later=interpret(tail).steps;
       if(later?.every(x=>x.kind==='timed'&&!x.fail))return [head,tail];
     }

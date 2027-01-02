@@ -32,7 +32,13 @@ test('a command and a time without a comma: both parts',t=>{
   assert.deepEqual(kinds(heard('關燈三點泡茶')),['off','timed']);
   assert.deepEqual(kinds(heard('健身停止三點泡茶')),['rest','timed']);
   assert.deepEqual(kinds(heard('健身暫停三點泡茶')),['stop','timed']);
-  assert.deepEqual(kinds(heard('洗手停止三點泡茶')),['stop','timed']);
+  assert.deepEqual(kinds(heard('運動停止三點泡茶')),['rest','timed']);
+  // After anything but a workout, 停止＋time＋act cancels the booking, as it did.
+  for(const [head,kind] of [['關燈','off'],['開燈','on'],['放音樂','music'],['瑪吉坐下','sit'],['餵狗','meal'],['洗碗','wash'],['洗手','handwash']])
+    for(const tail of ['停止三點泡茶','停止三點的泡茶']){
+      const steps=heard(head+tail).steps;
+      assert.deepEqual(steps.map(s=>[s.kind,/取消/.test(s.label)]),[[kind,false],['timed',true]],head+tail);
+    }
   assert.deepEqual(kinds(heard('取消下午三點的泡茶')),['timed']);
 });
 test('開始洗手 and 該洗手了 wash the hands, as for the face',t=>{
