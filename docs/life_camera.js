@@ -144,7 +144,8 @@ export function packFade(T,scene,camera){
     if(!pack?.visible)return;
     const near=box.setFromObject(pack).distanceToPoint(camera.getWorldPosition(eye));
     const m=pack.material,o=Math.min(1,Math.max(0,(near-25)/45));
-    m.transparent=o<1;m.opacity=o;m.depthWrite=o>.5;
+    if(m.transparent!==o<1){m.transparent=o<1;m.needsUpdate=true;}   // or the shader keeps drawing it solid
+    m.opacity=o;m.depthWrite=o>.5;
   };
 }
 

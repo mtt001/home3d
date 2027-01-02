@@ -298,6 +298,9 @@ test('the pack by the door fades only while the lens is close, and never the one
   const fade=packFade(T,scene,camera);fade();
   const pack=new T.Mesh(new T.BoxGeometry(20,20,20),worn);pack.name='held-pack';scene.add(pack);
   const at=x=>{camera.position.set(x,0,0);camera.updateMatrixWorld(true);fade();return pack.material.opacity;};
-  assert.equal(at(0),0);assert.ok(at(55)>0&&at(55)<1);assert.equal(at(200),1);
+  at(200);const solid=pack.material.version;
+  assert.equal(at(0),0);assert.equal(pack.material.version,solid+1,'the shader is rebuilt as it turns see-through');
+  assert.ok(at(55)>0&&at(55)<1);assert.equal(pack.material.version,solid+1,'and not on every frame');
+  assert.equal(at(200),1);assert.equal(pack.material.version,solid+2);
   assert.equal(pack.material.transparent,false);assert.equal(worn.opacity,1);assert.notEqual(pack.material,worn);
 });
