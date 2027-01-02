@@ -213,7 +213,8 @@ export function lifeRig(T,root,arms,model){
   const spine=model?.getObjectByName('Abdomen'),lean=new T.Quaternion();
   const head=model?.getObjectByName('Head');
   const sip=sipping&&head&&sipPose(T,root,head);
-  let handGrip,panGrip,daily,thumbFit,facewash,tea;
+  let handGrip,panGrip,daily,thumbFit,facewash,tea,seen=0,fails=0;
+  const late=n=>import(`./life_${n}.js${fails?'?r='+fails:''}`).then(m=>m[n+'Rig'](T,root,arms,model),e=>{fails++;console.warn(n,e);});
   let previous,dinner,parked,departure,canGrip,activeReader;
   const counterWorld=new T.Matrix4();
   const slippers=slipperPair(T,root),blanket=makeBlanket(T,root);
@@ -352,15 +353,13 @@ export function lifeRig(T,root,arms,model){
     if(watering&&pose.id==='water')pose={...pose,id:'balcony'};
     if(pose.id==='tea'){
       blanket.update();
-      tea??=import('./life_tea.js').then(m=>tea=m.teaRig(T,root,arms,model))
-        .catch(e=>{tea=null;console.warn('tea',e);});
+      tea||seen===pose.anchor||(seen=pose.anchor,tea=late('tea').then(r=>tea=r));
       if(typeof tea==='function')tea(pose,x,z,cx,cy);
       return;
     }
     if(basin){
       blanket.update();
-      facewash??=import('./life_facewash.js').then(m=>facewash=m.facewashRig(T,root,arms,model))
-        .catch(e=>{facewash=null;console.warn('facewash',e);});
+      facewash||seen===pose.anchor||(seen=pose.anchor,facewash=late('facewash').then(r=>facewash=r));
       if(typeof facewash==='function')facewash(pose,x,z,cx,cy);
       return;
     }

@@ -538,11 +538,12 @@ export function facewashRig(T,root,arms,model){
     clock=time;
   };
   // 洗手 is the other act here (life_handwash.js), fetched with this one.
-  let hands=null;
-  import('./life_handwash.js').then(m=>hands=m.handwashRig(T,root,arms,model))
-    .catch(e=>console.warn('handwash',e));
+  let hands=null,pending=null,tried=0,fails=0;
+  const fetchHands=()=>pending??=import('./life_handwash.js'+(fails?'?retry='+fails:'')).then(m=>hands=m.handwashRig(T,root,arms,model))
+    .catch(e=>{pending=null;fails++;console.warn('handwash',e);});
+  fetchHands();
   const act=(pose,x,z,cx,cy)=>{
-    if(pose.id==='handwash'){clock=null;hands?.(pose,x,z,cx,cy);return;}
+    if(pose.id==='handwash'){clock=null;if(tried!==pose.anchor){tried=pose.anchor;fetchHands();}hands?.(pose,x,z,cx,cy);return;}
     hands?.idle();apply(pose,x,z,cx,cy);
   };
   act.idle=()=>{if(base.visible){hands?.idle();face.idle();}};
