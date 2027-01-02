@@ -64,12 +64,18 @@ function unglue(part,interpret){
     }
     return [part];
   }
+  // 「睡覺停止看電視」: the stop word belongs to what follows it. 「停止洗碗瑪吉過來」: so does her name,
+  // the washing up being his own; 「停止摸瑪吉過來」 is about her.
+  const early=s=>{
+    const act=s.match(/^(.+?)(?:停止|停下來?|暫停|取消)$/)?.[1],his=s.match(/^.*(?:停止|暫停|取消|結束)(.+?)(?:瑪吉|莎拉|兩隻狗|狗狗?)$/)?.[1];
+    return !!act&&one(act)||!!his&&one(his)&&interpret(his).steps[0].dog==null;
+  };
   const cut=at=>{
     if(at===part.length)return [];
     if(memo.has(at))return memo.get(at);
     let found=null;
     for(let end=Math.min(part.length,at+10);end>=at+2&&!found;end--){
-      const rest=one(part.slice(at,end))&&cut(end);
+      const rest=one(part.slice(at,end))&&!(end<part.length&&early(part.slice(at,end)))&&cut(end);
       if(rest)found=[part.slice(at,end),...rest];
     }
     memo.set(at,found);
