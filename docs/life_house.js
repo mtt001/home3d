@@ -199,7 +199,7 @@ export function houseStation(id, items, nav, start, options={}) {
     const onDog=p=>options.dogs?.some(d=>!d.sofa&&distance(p,d)<42), seen={};
     const floor={...nav,free:(x,y)=>seen[x+','+y]??=nav.free(x,y)};
     const walk={...floor,free:(x,y)=>floor.free(x,y)&&!onDog({x,y})};
-    const bin = TRASH_BIN, door = {x:925,y:550}, stand = {x:bin.x,y:bin.y+52};
+    const bin = TRASH_BIN, door = {x:925,y:550}, stand = {x:bin.x,y:bin.y+53.3};
     const stops = [];
     let from = start;
     for (const [kind, spot, goal, seconds] of [

@@ -85,8 +85,9 @@ function tip(name){
 }
 function hit(key,pose,p){if(!process.env.TRASH_HITS)return;const k=key+'/'+(pose.leg??0)+'/'+pose.t.toFixed(3)+'/'+pose.stow?.toFixed(3);if(Object.keys(hits).length<45)hits[k]=[...p.toArray().map(x=>+x.toFixed(1))];}
 const outfit=avatar.root.getObjectByName('outfit-baked');
-const bodyIndices=outfit?[...new Set(outfit.geometry.index.array)].filter((_,i)=>i%32===0):[];
-Object.assign(result,{binBodyHits:0,binHandShellHits:0,bagBodyHits:0,lidFrames:0,
+const clothing=outfit?[...new Set(outfit.geometry.index.array)]:[];
+const bodyIndices=clothing.filter((_,i)=>i%32===0);
+Object.assign(result,{binBodyHits:0,binDepth:0,binHandShellHits:0,bagBodyHits:0,lidFrames:0,
   lidMaxGap:0,lidMinGap:Infinity,closeMaxGap:0,closeMinGap:Infinity,closeFrames:0,tripSeconds:0,walkSeconds:0});
 // What stands round the bin: the iron rack as rooms_home.js draws it, its hanging board, and the glass pane.
 const around=[], rack=model.furniture.find(f=>f.id==='廚房-12');
@@ -220,9 +221,15 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true,normal=false){
           const k=.8+.2*p.y/42, d=Math.max(Math.abs(p.x-TRASH_BIN.x)-15.25*k,Math.abs(p.z-TRASH_BIN.y)-12.5*k);
           return d>-.8&&d<.4;
         };
+        // Every clothing vertex against the whole tapered bin, not only its skin.
+        if(Math.hypot(p.x-TRASH_BIN.x,p.y-TRASH_BIN.y)<75)for(const j of clothing){
+          outfit.getVertexPosition(j,vert).applyMatrix4(outfit.matrixWorld);
+          if(vert.y<.5||vert.y>42)continue;
+          const k=.8+.2*vert.y/42, d=Math.max(Math.abs(vert.x-TRASH_BIN.x)-15.25*k,Math.abs(vert.z-TRASH_BIN.y)-12.5*k);
+          if(d<0){result.binBodyHits++;result.binDepth=Math.max(result.binDepth,-d);hit('body',pose,vert);}
+        }
         for(const j of bodyIndices){
           outfit.getVertexPosition(j,vert).applyMatrix4(outfit.matrixWorld);
-          if(shell(vert)){result.binBodyHits++;hit('body',pose,vert);}
           if(bag?.visible&&bag.parent.visible){
             local.copy(vert).applyMatrix4(bag.matrixWorld.clone().invert());
             if(local.y>=-26&&local.y<=-6&&Math.hypot(local.x,local.z)<Math.max(7,11.5-Math.max(0,-20-local.y)*.25-Math.max(0,local.y+20)/9-Math.max(0,local.y+11)*.79)){result.bagBodyHits++;hit('bag',pose,vert);}

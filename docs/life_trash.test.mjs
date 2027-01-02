@@ -50,7 +50,7 @@ test('bin and entry are reachable on the actual floor from four starts',()=>{
   for(const [x,y] of [[60,560],[100,600],[266,594],[900,585],[500,560]])for(const from of [{x:24,y:568},{x:700,y:300},{x:-32,y:384}]){
     const way=houseStation('trash',model.furniture,nav,from,{dogs:[{x,y},{x:x+35,y}]});
     assert.ok(way,`a dog at ${x},${y}, from ${from.x},${from.y}`);
-    assert.ok(Math.hypot(way.stops[0].end.x-TRASH_BIN.x,way.stops[0].end.y-TRASH_BIN.y-52)<1);
+    assert.ok(Math.hypot(way.stops[0].end.x-TRASH_BIN.x,way.stops[0].end.y-TRASH_BIN.y-53.3)<1);
     for(const stop of way.stops)for(const p of stop.path)assert.ok(nav.free(p.x,p.y));
   }
 });
@@ -207,13 +207,13 @@ test('late trash hands and carrying stop on the real rig',{skip:!(process.env.HO
   const {load}=await import('../tools/motion_fixture.mjs');
   const {THREE:T,avatar,bone}=await load();
   const right=bone('palmr'), left=bone('palml');
-  let x=TRASH_BIN.x,z=TRASH_BIN.y+52;
+  let x=TRASH_BIN.x,z=TRASH_BIN.y+53.3;
   const frame=pose=>{
     avatar.update({visible:true,dt:1/60,x,z,yaw:0,automatic:true,life:pose});
     avatar.root.updateMatrixWorld(true);
     return [right,left].map(b=>b.getWorldPosition(new T.Vector3()).add(new T.Vector3(0,5,-2.2).applyQuaternion(b.getWorldQuaternion(new T.Quaternion()))));
   };
-  const scene=()=>({...houseStation('trash',model.furniture,nav,{x:TRASH_BIN.x,y:TRASH_BIN.y+52}),choreography:true,weight:1});
+  const scene=()=>({...houseStation('trash',model.furniture,nav,{x:TRASH_BIN.x,y:TRASH_BIN.y+53.3}),choreography:true,weight:1});
   await t.test('an offline motion import retries on the next request, with the bin still present',async()=>{
     const {register}=await import('node:module');
     const {trashBin}=await import('./life_bin.js');
@@ -250,7 +250,7 @@ test('late trash hands and carrying stop on the real rig',{skip:!(process.env.HO
     let worst=0;
     for(const at of [.1,.6,1.5,3,5,7,8,12,16,19,23,26,28]){
       const pose=scene();
-      x=at>=16&&at<23?900:TRASH_BIN.x;z=x===900?585:TRASH_BIN.y+52;
+      x=at>=16&&at<23?900:TRASH_BIN.x;z=x===900?585:TRASH_BIN.y+53.3;
       let prev;
       for(let i=0;i<30;i++)prev=frame(null);
       for(let i=0;i<90;i++){
