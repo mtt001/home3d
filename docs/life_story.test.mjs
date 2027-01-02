@@ -96,6 +96,32 @@ test('real GLB wrists carry props and release on cancel', { skip }, async () => 
   for (const id of new Set(storyDay.map((r) => r[1]).filter((id) => !isDaily(id)))) {
     const a = station(id, M.furniture, nav, nav.spawn());
     const pose = { ...a, weight: 1 };
+    if (id === 'tea') {
+      const {coffeeCorner}=await import('./kitchen_coffee.js');
+      const {kitchenSink}=await import('./kitchen_static.js');
+      const parkedCup=coffeeCorner(T).getObjectByName('parked-brew-mug');
+      const parkedPot=kitchenSink(T,72,60,82).getObjectByName('kitchen-parked-kettle');
+      const frame=t=>avatar.update({visible:true,dt:1/60,x:a.end.x,z:a.end.y,
+        yaw:a.yaw,life:{...pose,choreography:true,t}});
+      frame(0);
+      await import('./life_tea.js');
+      await new Promise(resolve=>setImmediate(resolve));
+      frame(10);
+      const kettle=avatar.root.parent.getObjectByName('tea-kettle');
+      const cup=avatar.root.parent.getObjectByName('tea-cup');
+      assert.ok(kettle&&cup);
+      assert.equal(parkedCup.visible,false);
+      assert.equal(parkedPot.visible,false);
+      assert.ok(avatar.root.parent.getObjectByName('tea-stream').visible);
+      frame(28);
+      const raised=cup.position.clone();
+      frame(36);
+      assert.ok(cup.position.distanceTo(raised)>5);
+      avatar.update({visible:true,dt:1/60,x:a.end.x,z:a.end.y,yaw:a.yaw,life:null});
+      assert.equal(avatar.root.parent.getObjectByName('life-tea').visible,false);
+      assert.ok(parkedCup.visible&&parkedPot.visible);
+      continue;
+    }
     if (id === 'facewash') {
       // The water and towel stay with the basin, outside the generic prop groups.
       const frame = t => avatar.update({ visible: true, dt: 1/60, x: a.end.x, z: a.end.y,

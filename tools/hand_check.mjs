@@ -12,7 +12,7 @@ const model = JSON.parse(readFileSync(new URL('../docs/model.json', import.meta.
 applyKitchenPhoto(model.furniture);
 const nav = createNav(model, () => model.furniture);
 const SIDES = ['L', 'R'];
-const OWNED = new Set(['eat', 'feed', 'bowls', 'wash', 'phone', 'play', 'yoga', 'taichi', 'sleeves', 'hair', 'dogbrush', 'wipe', 'towel', 'facewash']);
+const OWNED = new Set(['eat', 'feed', 'bowls', 'wash', 'phone', 'play', 'yoga', 'taichi', 'sleeves', 'hair', 'dogbrush', 'wipe', 'towel', 'facewash', 'tea']);
 const v = (T) => new T.Vector3();
 const xyz = (o, out) => o.getWorldPosition(out);
 
@@ -24,8 +24,9 @@ export async function auditHands({ ids = [...new Set(['bowls',...day.map(r=>r[1]
     const place = station(id, model.furniture, nav, nav.spawn());
     if (!place) { rows.push({ id, status: 'unsupported: no real station', supportedSamples: 0 }); continue; }
     const pose = { ...place, id, weight: 1, choreography: true };
+    if(id==='tea')await import('../docs/life_tea.js');
     if(id==='facewash')await import('../docs/life_facewash.js');
-    if(id==='juice'||id==='facewash'){
+    if(id==='juice'||id==='facewash'||id==='tea'){
       avatar.update({visible:true,dt:1/60,x:place.end.x,z:place.end.y,yaw:place.yaw,life:{...pose,t:0,weight:0}});
       await new Promise(r=>setTimeout(r,10));
     }

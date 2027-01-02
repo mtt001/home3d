@@ -37,6 +37,11 @@ export function shotOf({direct,frame},pose,anchor,walls,clip,t,cx=0,cy=0){
 /** The counter's side view from the sink end, as the morning brew is filmed: for the dogs' meal there,
  * where a scored set-up stood behind the fridge wall. Scene cm; `pose.anchor` is the counter. */
 export function counterShot(pose,cx=0,cy=0){
+  if(pose.id==='tea'){
+    const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
+    const at=(r,f,y)=>({x:pose.end.x+r*c+f*s-cx,y,z:pose.end.y+r*s-f*c-cy});
+    return {eye:at(-90,70,165),aim:at(0,24,120),urgent:true};
+  }
   if(pose.id==='juice'){
     const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
     const at=(right,ahead,y)=>({x:pose.end.x+right*c+ahead*s-cx,y,z:pose.end.y+right*s-ahead*c-cy});
@@ -691,7 +696,7 @@ export function prepareFilm(filmAt,dt,avatarPosition,seated,walking,at,yaw,dogs,
   const eating=!!at?.fromKitchen&&at.t>11.3;
   filmAt.key=at?at.id+':'+(eating?'eat':at.id==='wipe'?0:at.leg??0):null;
   companions(filmAt.others,at,dogs,cx,cy);
-  filmAt.fixed=at?.id==='bowls'||at?.id==='juice'||at?.id==='wipe'||at?.id==='facewash'?counterShot(at,cx,cy):eating?mealShot(at,cx,cy):null;
+  filmAt.fixed=at?.id==='bowls'||at?.id==='juice'||at?.id==='wipe'||at?.id==='facewash'||at?.id==='tea'?counterShot(at,cx,cy):eating?mealShot(at,cx,cy):null;
   filmAt.eye=camera.position;filmAt.aim=shownAim;filmAt.still=reducedMotion.matches;
   filmAt.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;filmAt.aspect=camera.aspect;
   filmAt.fresh=!thirdShown;filmAt.steered=steering||hold;
