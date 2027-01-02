@@ -795,7 +795,19 @@ export function makeDogBrain(model,items,options={}) {
     // squeezes past, sooner when a game is waiting for it. A follower just
     // waits, the owner's next step moves it on.
     // A ball chase can time out, but must never tunnel through a seated dog.
-    const last=play?LAST_RESORT/2:LAST_RESORT;if(!play?.trip&&!play?.waitForLane&&!a.chase&&a.blocked>last){a.squeezeUntil=now+1.5;return 1;}
+    const last=play?LAST_RESORT/2:LAST_RESORT;if(!play?.trip&&!play?.waitForLane&&!a.chase&&a.blocked>last){
+      const close=bodyGap(me,me.angle||0,b.item,b.item.angle||0)<SOLID-4,night=!room||room.hour>=21||room.hour<6;
+      const byHim=d=>['shelter','follow','welcome','company','beg','desk'].includes(d.life?.kind);
+      // Nothing that matters: she turns back instead of walking through the other one. Once in a while only, or two face to face take turns at it for ever.
+      if(!close&&!play&&!a.asked&&!(a.turnedBackAt>now-90)&&!(a.reserved&&(room?.tv||Traits.activity?.(room)==='tv'))&&!night&&a.nextAction!=='eat'&&a.nextAction!=='pair'&&!byHim(a)){
+        if(a.life)life?.release?.(a);if(a.reserved){a.reserved=null;a.retry=now+3;}a.turnedBackAt=now;
+        a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;a.speed=a.speedTarget=0;a.state='idle';a.until=now+3+a.index;a.blocked=0;return 0;
+      }
+      if(b.pathIndex>=b.path.length&&!byHim(b)&&now>(a.askedRoomAt||-99)+20){a.askedRoomAt=now;
+        if(stepAside(a,b,true)){if(b.life){life?.release?.(b);}a.blocked=last-3;return 0;}
+      }
+      a.squeezeUntil=now+1.5;return 1;
+    }
     if(a.goal&&a.blocked>.4+a.index*.3&&now>(a.detourAt||0)){a.detourAt=now+1;detour(a,other.dog);}
     return 0;
   }
@@ -1629,8 +1641,8 @@ export function makeDogBrain(model,items,options={}) {
       const dropBusy=v=>ds.some(b=>b!==a&&b.visit&&!b.visit.waiting&&
         (b.visit.phase==='jump'||b.visit.phase==='downhill'&&
           (!(v.fastDescent&&b.visit.fastDescent)||!canOverlapDrop(v,b.visit))))||
-        // Off a chair only onto free floor: the other one is sent aside, unless lying there. Never held for over 6 s.
-        v.chair&&a.clock-(v.blockedAt??=a.clock)<6&&ds.some(b=>b!==a&&!b.visit&&b.item.visible!==false&&
+        // Down only onto free floor (off the sofa unless called): the other one is sent aside, unless lying there. Never held for over 6 s.
+        (v.chair||!a.asked&&!v.fastDescent&&!a.play)&&a.clock-(v.blockedAt??=a.clock)<6&&ds.some(b=>b!==a&&!b.visit&&b.item.visible!==false&&
           segD(b.item.x,b.item.y,v.seat.x,v.seat.y,v.from.x,v.from.y)<45&&(b.state==='down'||clearRunUp(a,b,v.from,v.seat,v.seat),true));
       // Let him pass the landing before committing to the drop.
       if(wayN>1&&room?.ownerPath?.length&&!dropOK(v.seat,v.from))v.dropAt??=a.clock;
@@ -2028,6 +2040,7 @@ export function makeDogBrain(model,items,options={}) {
         if(a.waitDog.tv==='linger'&&t>=0&&t<2){pose.activity='scratch';pose.actionTime=t;}
       }
       pose.playArrived=!!a.play && a.pathIndex>=a.path.length;
+      pose.turnedBackAt=a.turnedBackAt;
       pose.speed = a.pathIndex < a.path.length ? a.speed*(a.stride??1)*(a.turnEase??1) : 0; if(a.path[a.pathIndex]?.back)pose.speed=min(pose.speed,6); pose.state = a.pathIndex<a.path.length&&(a.stride===0||a.blocked>.2&&!a.speed)?'stand':a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excite(a, pose.speed); pose.standImmediate = false;
       family.pose(a,pose,dt);
       // The gate's bowls hang 15 cm up: the head stays at bowl height and nods into it, the feet stand.

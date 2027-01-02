@@ -417,8 +417,8 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       const on=seatedOn();
       replay=null;cancel();
       asked=row;
-      if(id==='wipe')wander?.done?.(id);
       start(on);
+      if(id==='wipe'&&current)wander?.done?.(id);
       if(!current)asked=null;
       held=current?paused:null;
       return !!current;
