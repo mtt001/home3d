@@ -1,4 +1,4 @@
-// The bin stands beside the kitchen's iron rack. The tied bag follows his right hand on
+// The bin stands by the iron rack. The tied bag follows his right hand on
 // the walk to the entry. All dimensions and plan coordinates are centimetres.
 import { TRASH_BIN as bin } from './fpv_nav.js';
 

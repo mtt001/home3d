@@ -1,6 +1,6 @@
 // First-person navigation on the apartment's centimetre plan coordinates.
 // Plan +y points down the page; yaw 0 faces -y and positive yaw turns right.
-// The bin stands beside the iron rack, against the fixed glass pane (owner 2027-01-02); its front stays behind the rack's.
+// Beside the iron rack (owner 2027-01-02).
 export const TRASH_BIN = {x:266,y:542,w:32,d:25,h:46,solid:true};
 
 export function createNav(M, getFurniture = () => []) {

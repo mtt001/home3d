@@ -47,3 +47,25 @@ test('the dogs give him room while he works on his feet',()=>{
 test('the page tells the dogs when he is on his feet',()=>{
   assert.match(readFileSync(new URL('./fpv.js',import.meta.url),'utf8'),/afoot:!a\.seat&&!\['bowls','feed'\]/);
 });
+
+test('beside him at the sink or the table no dog trembles on the spot or stays in his legs, at 60 frames a second',()=>{
+  const dt=1/60;
+  for(const [id,x,y,seeds] of [['wash',280,600,[921,955]],['wipe',760,200,[71,88]]])for(const seed of seeds){
+    const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));applyKitchenPhoto(m.furniture);
+    const b=makeDogBrain(m,m.furniture,{seed,storage:null}),was={};
+    for(let i=0;i<420*60;i++){
+      const t=i*dt,on=t>=60,owner=on?{x,y,yaw:0}:{x:780,y:560,yaw:0};
+      b.setLivingRoom({hour:10,life:true,dogLife:true,dogPair:true,needs:true,tv:false,owner,ownerPath:null,
+        ownerScene:on?id:null,ownerActivity:on?{id,x,y,yaw:0,t:t%30,weight:1,afoot:true}:null,busy:false});
+      for(const p of b.update(dt)){
+        if(!on)continue;
+        const w=was[p.id]??={go:false,flips:0,last:-9,inside:0},go=p.speed>.5;
+        if(go!==w.go){w.flips=t-w.last<.6?w.flips+1:0;w.last=t;w.go=go;}
+        assert.ok(w.flips<20,`${id} ${seed}: ${p.id} trembles at ${t.toFixed(0)} s`);
+        const c=Math.cos(p.heading),s=Math.sin(p.heading),k=Math.max(-16,Math.min(24,(x-p.x)*c+(y-p.y)*s));
+        w.inside=!p.sofa&&Math.hypot(x-p.x-k*c,y-p.y-k*s)<12?w.inside+dt:0;
+        assert.ok(w.inside<20,`${id} ${seed}: ${p.id} stays in him at ${t.toFixed(0)} s`);
+      }
+    }
+  }
+});

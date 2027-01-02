@@ -267,7 +267,7 @@ export function makeDogBrain(model,items,options={}) {
    best=min(best,hypot(p.x+u*cos(h)-q.x-v*cos(j),p.y+u*sin(h)-q.y-v*sin(j)));
    return best;
   }
-  // Busy on a seat or with them. On his feet he is given room, as when idle.
+  // On his feet he is given room, as when idle.
   const atRest=()=>room?.ownerActivity&&!room.ownerActivity.afoot;
   function ownerStops(a,next,dt){
    if(routine?.phase==='sleep'||room&&(room.hour>=21||room.hour<6))return false;
@@ -276,12 +276,12 @@ export function makeDogBrain(model,items,options={}) {
    const p=a.item,o=room.owner,dx=next.x-p.x,dy=next.y-p.y,d=Math.hypot(dx,dy);
     // Thunder: she is on her way to him, he is not in her way.
    if(a.state==='chase'||a.life?.kind==='shelter'){a.ownerSqueezeUntil=null;return false;}
-   if(a.ownerSqueezeUntil>a.clock){a.speed=Math.min(a.speed,18);return false;}
+   if(a.ownerSqueezeUntil>a.clock||a.makingRoom>a.clock){a.speed=Math.min(a.speed,18);return false;}
     // Social errands need to reach their companion or destination.
    if(a.life&&['company','follow','welcome'].includes(a.life.kind))return false;
    if(d<.01||(o.x-p.x)*dx+(o.y-p.y)*dy<=0)return false;
     // Already against him (he stopped on her): she walks out, she does not wait in his legs.
-   if(bodyGap(p,p.angle||0,o,o.yaw||0,0)<24)return false;
+   if(bodyGap(p,p.angle||0,o,o.yaw||0,0)<24){if(a.ownerStopSince!=null)a.ownerSqueezeUntil=a.clock+1.5;return false;}
    const reach=65,endX=p.x+dx/d*reach,endY=p.y+dy/d*reach;
    const waiting=a.ownerStopSince!=null;
    if(waiting&&a.clock-a.ownerStopSince>=.6&&
@@ -512,7 +512,7 @@ export function makeDogBrain(model,items,options={}) {
         if((a.againstHim=(a.againstHim||0)+dt)<1.2)continue;
         a.againstHim=-6;
         const spot=apart(a,{x:a.item.x,y:a.item.y});
-        if(spot&&dist2(spot,standing)>dist2(a.item,standing)){a.life=null;setRoute(a,spot,'walk');a.nextAction='wander';}
+        if(spot&&dist2(spot,standing)>dist2(a.item,standing)){a.life=null;setRoute(a,spot,'walk');a.nextAction='wander';a.makingRoom=a.clock+6;}
       }
       return;
     }
@@ -2013,10 +2013,10 @@ export function makeDogBrain(model,items,options={}) {
             steering-=abs(delta);
             if(!p?.back)a.item.angle=wrap((a.item.angle||0)+delta);
             const nx=a.item.x+(p.x-a.item.x)*step/d,ny=a.item.y+(p.y-a.item.y)*step/d;
-            if(a.goal&&!a.play&&!a.guideRoute&&a.life?.kind!=='follow'&&!stepOK(a.item,{x:nx,y:ny})){
+            if(a.goal&&!a.play&&!a.guideRoute&&a.life?.kind!=='follow'&&!(a.makingRoom>a.clock)&&!stepOK(a.item,{x:nx,y:ny})){
               a.speed=0;a.stride=0;
               if(a.life)life?.release?.(a);
-              a.reserved=a.goal=a.nextAction=null;a.path=[];a.state='idle';a.until=a.clock+2;
+              a.reserved=a.goal=a.nextAction=null;a.path=[];a.state='idle';a.until=a.clock+2;a.chaseRetryAt=a.clock+3;
               break;
             }
             a.item.x=nx;a.item.y=ny;
