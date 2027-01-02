@@ -2,16 +2,28 @@
 // next row. --live loads only the pinned brain from local Git; --raw emits
 // every overlapping sample. Distances are projected centimetres.
 import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {createNav} from '../docs/fpv_nav.js';
 import {station,storyAt} from '../docs/owner_life.js';
 import {applyKitchenPhoto} from '../docs/kitchen_photo.js';
 import {makeDogBrain as current} from '../docs/dog_brain.js';
 const args=new Set(process.argv.slice(2));
+// Run the same schedule serially, isolating mutable state between brains.
+// Use --live or --new alone for individual event logs.
+if(!args.has('--live')&&!args.has('--new')){
+  for(const mode of ['--live','--new']){
+    const output=execFileSync(process.execPath,[fileURLToPath(import.meta.url),mode,...args],
+      {encoding:'utf8',maxBuffer:32*1024*1024});
+    if(args.has('--raw'))process.stdout.write(output);
+    else console.log(output.trimEnd().split('\n').at(-1));
+  }
+  process.exit(0);
+}
 const url=new URL('../docs/dog_brain.js',import.meta.url);
 let makeDogBrain=current;
 if(args.has('--live')){
-  const src=execFileSync('git',['show','254958be:docs/dog_brain.js'],{encoding:'utf8'})
+  const src=execFileSync('git',['show','254958be:docs/dog_brain.js'],{cwd:new URL('../',import.meta.url),encoding:'utf8'})
     .replace(/from (['"])(\.\/[^'"]+)\1/g,(_,q,p)=>'from '+q+new URL(p,url).href+q);
   ({makeDogBrain}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64')));
 }
@@ -27,7 +39,8 @@ const reached=[new Set(),new Set()];
 const doors=(model.openings||[]).filter(o=>o.type==='door')
   .map(o=>({x:(o.x0+o.x1)/2,y:(o.y0+o.y1)/2}));
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x));
-// Fitted longitudinal discs, expressed in the default sculpt's local frame.
+// Shared standing envelope estimated from sculpt sections. Seated heads and
+// individual posture changes are not resolved by this diagnostic.
 const discs=[[-13,12],[0,12],[11,11],[21,10],[28,7],[32,3]];
 function depth(a,b){
   if(Math.abs((a.elevation||0)-(b.elevation||0))>20)return 0;
