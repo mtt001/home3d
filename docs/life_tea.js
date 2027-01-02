@@ -1,6 +1,5 @@
 import { kitchenSink } from './kitchen_static.js';
 import { brewMug, sipPose, sipLip } from './life_sip.js';
-import { shaftGrip } from './life_tool_grip.js';
 
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>{x=clamp(x);return x*x*(3-2*x);};
@@ -38,7 +37,7 @@ export function teaBeat(t,stow=null){
     level:ease((t-8.95)/2.9),cupReach:span(t,.15,3.1,.75),
     bagReach:Math.max(span(t,2.45,5.95,.65),span(t,15,21.6,.75)),
     kettleReach:span(t,5.95,15,.65),
-    handle:span(t,21.2,35.8,.9)};
+    handle:span(t,21.2,35.8,.9),lift:span(t,22,35.1,1.5)};
 }
 
 export function teaRig(T,root,arms,model){
@@ -60,6 +59,20 @@ export function teaRig(T,root,arms,model){
   };
   brewMug(T,mug,mesh);
   mug.getObjectByName('life-coffee-surface').visible=false;
+  // The stock loop is a complete torus. Keep its outside arc only: the
+  // hidden return through the opaque mug would show through the clear tea.
+  const loop=mug.children.find(o=>o.geometry?.type==='TorusGeometry'&&o.scale.y>1);
+  const geo=loop.geometry,idx=geo.index,keep=[];
+  for(let i=0;i<idx.count;i+=3){
+    const tri=[idx.getX(i),idx.getX(i+1),idx.getX(i+2)];
+    if(tri.some(j=>geo.attributes.position.getX(j)>-.6))keep.push(...tri);
+  }
+  geo.setIndex(keep);
+  const positions=geo.attributes.position;
+  for(const j of keep){
+    const wall=4+.8*(5+positions.getY(j)*loop.scale.y)/9;
+    positions.setX(j,Math.max(positions.getX(j),wall-5.2));
+  }
   // The mug's bottom is at -5 cm in the shared ceramic frame.
   mug.position.y=5;
   const saucer=group(base,'tea-saucer');saucer.position.set(-27,0,-24);
@@ -77,19 +90,22 @@ export function teaRig(T,root,arms,model){
     const curve=new T.CatmullRomCurve3(Array.from({length:6},(_,j)=>V(.6*Math.sin(j*1.5+i),j*1.35,.2*Math.cos(j))));
     return add(base,new T.TubeGeometry(curve,12,.12,5,false),mat(0xfff4df,{transparent:true,depthWrite:false}),'tea-steam');
   });
-  const grip=[shaftGrip(T,false,0),shaftGrip(T)];
   const head=model.getObjectByName('Head'),spine=model.getObjectByName('Abdomen');
   const sharedSip=sipPose(T,root,head),sipPoints=[[],[]];
   const sipTilt=sharedSip(3.5,sipPoints,true).angle;
-  const offset=V(0,7.5,-2.2);
+  // A closed fist surrounds the vertical bar. X spans the knuckles, -Z faces the grip.
+  const hold=Q().setFromRotationMatrix(new T.Matrix4().makeBasis(V(0,-1,0),V(0,0,1),V(-1,0,0)));
+  const jugGrip=rot(Y,-0.031).multiply(hold).multiply(rot(Y,-0.68));
+  const cupGrip=rot(Y,-0.714).multiply(hold).multiply(rot(Y,-0.74));
+  const pinch=rot(X,Math.PI/2).multiply(rot(Y,Math.PI));
   // Fade the loose tea things as the kitchen takes back the parked mug and pot.
   const loose=[saucer,bag,tag,thread,water];
   const looseMaterials=loose.map(o=>o.material??o.children[0].material);
   for(const m of looseMaterials){m.transparent=true;m.userData.opacity=m.opacity;}
   const last=[null,null],lastQ=[null,null];let clock=null;
-  function idle(){for(const g of grip)g.frame.restore?.();base.visible=false;clock=null;last.fill(null);lastQ.fill(null);}
+  function idle(){base.visible=false;clock=null;last.fill(null);lastQ.fill(null);}
   function apply(pose,x,z,cx=0,cy=0){
-    for(const g of grip)g.frame.restore?.();
+
     const t=pose.t??0,b=teaBeat(t,pose.stow),time=t+(pose.stow??0),dt=clock==null?0:time-clock;
     if(dt<0||dt>.12){last.fill(null);lastQ.fill(null);}
     const a=pose.anchor;
@@ -156,10 +172,13 @@ export function teaRig(T,root,arms,model){
     const onRim=span(t,4.55,17.4,.6)*(bagReturning?1-ease(elapsed/.55):1);
     const held=span(t,3.2,20.5,.6)*(bagReturning?1-ease((elapsed-1.7)/.55):1);
     const tagP=bagP.clone().add(V(2.8,mix(-1.075,5.2,held),.65));
-    tagP.lerp(cupP.clone().add(V(5.6,8+Math.max(0,bagP.y-3),0)),onRim);
+    // Lay the string over the near rim. The pinching hand stays outside
+    // the ceramic while lowering the tag and picking it back up.
+    const pinchLift=b.bagReach*(1-b.out);
+    tagP.lerp(cupP.clone().add(V(0,8+3*pinchLift+Math.max(0,bagP.y-3),-5.1-3.5*pinchLift)),onRim);
 
     tag.position.copy(tagP);
-    const rimP=cupP.clone().add(V(4.7,9.3,0).applyQuaternion(cupQ));
+    const rimP=cupP.clone().add(V(0,9.3,-4.7).applyQuaternion(cupQ));
     rimP.lerp(bagP.clone().lerp(tagP,.5),1-onRim);
     const linePoints=thread.geometry.attributes.position;
     for(const [i,p] of [bagP.clone().add(V(0,1.9,0)),rimP,tagP].entries())linePoints.setXYZ(i,p.x,p.y,p.z);
@@ -185,25 +204,23 @@ export function teaRig(T,root,arms,model){
       s.position.copy(cupP).add(V((i-1)*1.8,9+phase*5,0));
       s.material.opacity=.25*Math.sin(Math.PI*phase)*pose.weight;
     });
+    // Keep leaning until the mug is down even if he stopped in mid-sip.
+    const lean=Math.max(b.kettleReach+b.bagReach,b.cupReach,b.handle*(1-b.lift*(1-cw)));
+    const release=pose.stow==null?1:1-ease((elapsed-2.25)/1.15);
     if(spine)arms.turn(spine,rot(V(1,0,0).applyQuaternion(root.quaternion),
-      -.22*pose.weight*(b.kettleReach+b.bagReach)*(1-b.out)));
+      -.22*pose.weight*lean*release));
     const handFrame=(i,point,amount,objQ=Q())=>{
-      const g=grip[i],q=bq.clone().multiply(rot(Y,Math.PI)).multiply(g.hand);
-      const dest=world(point);
-      const shoulder=arms.sides[i?'R':'L'].arm.getWorldPosition(V());
-      const dir=dest.clone().sub(shoulder).normalize();
-      const finger=Y.clone().applyQuaternion(q);
-      // Keep the palm facing the grip while aligning the approach.
-      q.premultiply(Q().setFromUnitVectors(finger,dir));
-      q.slerp(bq.clone().multiply(objQ).multiply(rot(Y,Math.PI)).multiply(g.hand),ease(amount));
-      const wrist=dest.clone().sub(offset.clone().applyQuaternion(q));
-      return {q,wrist,amount};
+      const tag=i&&b.bagReach>0;
+      const q=bq.clone().multiply(objQ).multiply(tag?pinch:i?jugGrip:cupGrip);
+      const offset=tag?V(-2.3,7,-4):i?V(-2.25,6.257,-3.486):V(0.14,5.838,-3.628);
+      const wrist=world(point).sub(offset.clone().applyQuaternion(q));
+      return {q,wrist,amount,offset};
     };
     const frames=[];
     // Left hand places and later lifts the handle. Right hand takes the kettle
     // and then the tag, approaching each from the outside.
-    frames[0]=handFrame(0,V(-10,5,-4).applyQuaternion(cupQ).add(cupP),Math.max(b.cupReach,b.handle),cupQ);
-    frames[1]=handFrame(1,V(-8.5,5,2).applyQuaternion(kettleQ).add(kettleP),b.kettleReach,kettleQ);
+    frames[0]=handFrame(0,V(-7.7,3.862,0).applyQuaternion(cupQ).add(cupP),Math.max(b.cupReach,b.handle),cupQ);
+    frames[1]=handFrame(1,V(-7.7,4.711,0).applyQuaternion(kettleQ).add(kettleP),b.kettleReach,kettleQ);
     if(b.bagReach>0){
       const f=handFrame(1,tagP,b.bagReach);
       if(f.amount>frames[1].amount)frames[1]=f;
@@ -211,11 +228,10 @@ export function teaRig(T,root,arms,model){
     for(let i=0;i<2;i++){
       const side=i?'R':'L',f=frames[i];
       const neutral=root.localToWorld(V(i?23:-23,85-root.position.y, -7));
-      const release=pose.stow==null?1:1-ease((elapsed-2.25)/1.15);
       const w=f.amount*pose.weight*release;
       const target=neutral.clone().lerp(f.wrist,w);
       target.y+=12*Math.sin(Math.PI*w);
-      target.addScaledVector(V(0,0,-1).applyQuaternion(root.quaternion),10*Math.sin(Math.PI*w));
+      target.addScaledVector(V(0,0,-1).applyQuaternion(root.quaternion),15*Math.sin(Math.PI*w));
       const idleQ=root.getWorldQuaternion(Q()).multiply(rot(Y,i?Math.PI/2:-Math.PI/2)).multiply(rot(V(0,0,1),Math.PI));
       const hand=idleQ.slerp(f.q,w);
       if(last[i]&&dt>=0&&dt<=.12){
@@ -225,15 +241,33 @@ export function teaRig(T,root,arms,model){
       }
       (last[i]??=V()).copy(target);(lastQ[i]??=Q()).copy(hand);
       const pole=V(i?.85:-.85,-1,-.25).applyQuaternion(root.quaternion);
-      arms.reachTo(target,side,{hand,bend:pole,bendWeight:1,weight:pose.weight,
-        wristLimits:{flexion:74.5,extension:69.5,side:29.5}});
-      grip[i].frame.hands[i].copy(hand);
-      // Close the live finger joints after the wrist solve.
-      arms.grip(side,w*(i&&b.bagReach>0?.45:1),2.5);
+      const opts={hand,bend:pole,bendWeight:1,weight:pose.weight,
+        wristLimits:{flexion:74.5,extension:69.5,side:29.5}};
+      arms.reachTo(target,side,opts);
+      // The wrist limit can rotate the grip off the handle. Re-solve around
+      // the same point using the orientation the forearm can actually reach.
+      const k=ease((w-.65)/.33);
+      if(k>0){
+        const pivot=target.clone().add(f.offset.clone().applyQuaternion(hand));
+        for(let j=0;j<3;j++){
+          const actual=arms.sides[side].palm.getWorldQuaternion(Q());
+          const corrected=pivot.clone().sub(f.offset.clone().applyQuaternion(actual));
+          arms.reachTo(target.clone().lerp(corrected,k),side,opts);
+        }
+      }
+      const curl=i&&b.bagReach>0?2.65:i?2.564:2.919;
+      arms.grip(side,w,curl);
+      // Close the fingers around the same narrow loop without driving
+      // the shorter ring and little fingers through the metal or ceramic.
+      if(w>0&&!(i&&b.bagReach>0)){
+        const arm=arms.sides[side],axis=X.clone().applyQuaternion(arm.palm.getWorldQuaternion(Q()));
+        for(let n=1;n<4;n++)for(let j=0;j<3;j++)
+          arms.turn(arm.fingers[n][j],rot(axis,w*curl*[0,.07,.135,.195][n]*[.36,.4,.24][j]));
+      }
     }
     clock=time;
   }
   apply.idle=idle;
-  apply.restore=()=>{idle();for(const g of grip)g.frame.restore?.();};
+  apply.restore=idle;
   return apply;
 }

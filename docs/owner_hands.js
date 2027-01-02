@@ -8,7 +8,7 @@ const RELAXED=[-.1560,.2560,-.0560], FIST=[-.0600,.2110,-.1140], ELBOW=[-.90,0,.
 // Where the thumb lies when the former one is no guide: along the toothbrush, beside the mug's handle,
 // and round the outside of a handle, across the fingers that hold it.
 const ROUND=[-.1000,.1200,-.1100];
-const HOLDS={tea:{L:[-.162,.264,-.036],R:ROUND},brush:{L:[-.07,.116,-.055],R:[-.1080,.2190,-.0980]},coffee:{R:[-.1620,.2640,-.0360]},
+const HOLDS={tea:{L:[-.085,.138,-.063],R:[-.085,.138,-.063]},brush:{L:[-.07,.116,-.055],R:[-.1080,.2190,-.0980]},coffee:{R:[-.1620,.2640,-.0360]},
   balcony:{R:ROUND},water:{R:ROUND},bowls:{R:[-.0700,.1300,-.1500]},wipe:{R:[0,.05,-.02]},vacuum:{R:ROUND}};
 const OLD=/^outfit-(smooth-hand|hand-fingers|thumb|finger|nail)-[lr]/;
 const smooth=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
@@ -175,6 +175,7 @@ function thumbs(T,rigs){
     if(left)q.set(q.x,-q.y,-q.z,q.w);
     bone.quaternion.copy(q);
   };
+  const teaPinch=V([-.066,.168,-.102]);
   const holds=Object.fromEntries(Object.entries(HOLDS).map(([id,h])=>[id,Object.fromEntries(Object.entries(h).map(([s,a])=>[s,V(a)]))]));
   // Without a time step (first frame, a cut) the thumb goes straight to its place.
   return Object.assign((life,dt=0,cut=false,juice=null)=>{
@@ -192,7 +193,7 @@ function thumbs(T,rigs){
       const follow=life?.id==='eat'?1:.25+.75*smooth(.42,.58,curl);
       goal.lerp(at,smooth(.018,.055,moved)*sane*follow);
       goal.lerp(fist,smooth(1.02,1.40,curl)*smooth(.5,.9,knuckle));
-      const hold=holds[life?.id]?.[r.left?'L':'R'];
+      const hold=life?.id==='tea'&&!r.left&&(life.t<5.95||life.t>=15)?teaPinch:holds[life?.id]?.[r.left?'L':'R'];
       if(hold)goal.lerp(hold,Math.max(0,Math.min(1,life.weight||0)));
       const fitted=life?.id==='juice'&&juice?.[r.left?0:1];
       if(fitted)goal.lerp(fitted.at,fitted.k);

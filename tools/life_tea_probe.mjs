@@ -117,14 +117,19 @@ export async function probe({quick=false}={}){
       boxes[kind].union(tri.box);
     }
   }
-  const near=V(),point=V();
+  const near=V(),point=V(),cupPoint=V(),potPoint=V();
   function gap(side,kind){
     const inv=objects[kind].matrixWorld.clone().invert();
+    const toCup=objects.cup.matrixWorld.clone().invert().multiply(objects[kind].matrixWorld);
+    const toPot=objects.kettle.matrixWorld.clone().invert().multiply(objects[kind].matrixWorld);
     let best=Infinity;
     // Prune only when the bounding box proves this vertex cannot improve the result.
     for(let j=0;j<vertices[side].length;j++){
       const i=vertices[side][j];
       hand.getVertexPosition(i,point).applyMatrix4(hand.matrixWorld).applyMatrix4(inv);
+      const c=cupPoint.copy(point).applyMatrix4(toCup),k=potPoint.copy(point).applyMatrix4(toPot);
+      max(kind+'InCupCm',Math.min(c.y,9.25-c.y,4+c.y*.8/9-Math.hypot(c.x,c.z)));
+      max(kind+'InPotCm',Math.min(k.y,10.2-k.y,4.2+k.y*.04-Math.hypot(k.x,k.z)));
       const bound=boxes[kind].distanceToPoint(point);
       if(!bound&&kind!=='tag')max(kind+'InsideCm',penetration(kind,point));
       if(bound*bound>=best)continue;
@@ -138,40 +143,53 @@ export async function probe({quick=false}={}){
     return Math.sqrt(best);
   }
   // Classify drawn distal vertices by their dominant skin joint.
-  const pads=[{},{}];
+  const pads=[{},{}],distal=new Map();
   for(let side=0;side<2;side++)for(const i of vertices[side]){
     let k=0;for(let j=1;j<4;j++)if(attrs.skinWeight.getComponent(i,j)>attrs.skinWeight.getComponent(i,k))k=j;
     const name=hand.skeleton.bones[attrs.skinIndex.getComponent(i,k)].name.toLowerCase();
-    const finger=/hand-thumb-/.test(name)?'thumb':name.match(/fseg-[lr]-(\d+)-b/)?.[1];
-    if(finger!=null)(pads[side][finger]??=[]).push(i);
+    const finger=/hand-thumb-[lr]-b/.test(name)?'thumb':name.match(/fseg-[lr]-(\d+)-c/)?.[1];
+    if(finger!=null){
+      distal.set(i,hand.skeleton.bones[attrs.skinIndex.getComponent(i,k)]);
+      (pads[side][finger]??=[]).push(i);
+    }
   }
   function gripMetrics(side,obj,tris){
-    const inv=obj.matrixWorld.clone().invert(),center=V(),p=V(),nearest=V();
-    const palm=bone('palm'+(side?'r':'l')),origin=palm.getWorldPosition(V());
+    const inv=obj.matrixWorld.clone().invert(),p=V(),nearest=V();
+    const palm=bone('palm'+(side?'r':'l')),origin=palm.localToWorld(V(0,.14,0));
     const normal=V(0,0,-1).applyQuaternion(palm.getWorldQuaternion(Q()));
-    const result={},points={};
+    const result={},points={},tips={},centres={};
     for(const [name,ids] of Object.entries(pads[side])){
-      let best=Infinity;
+      let best=Infinity,far=-1;
+      const centre=centres[name]=V();
+      const joint=distal.get(ids[0]).getWorldPosition(V());
       for(const i of ids){
-        hand.getVertexPosition(i,p).applyMatrix4(hand.matrixWorld).applyMatrix4(inv);
+        hand.getVertexPosition(i,p).applyMatrix4(hand.matrixWorld);
+        const radius=p.distanceToSquared(joint);
+        if(radius>far){far=radius;tips[name]=p.clone();}
+        centre.add(p);
+        p.applyMatrix4(inv);
         for(const tri of tris){
+          if(tri.box&&tri.box.distanceToPoint(p)**2>=best)continue;
           tri.closestPointToPoint(p,nearest);
           const d=p.distanceToSquared(nearest);
           if(d<best){best=d;points[name]={pad:p.clone().applyMatrix4(obj.matrixWorld),surface:nearest.clone().applyMatrix4(obj.matrixWorld)};}
         }
       }
+      centre.divideScalar(ids.length);
       result[name+'GapCm']=Math.sqrt(best);
     }
     if(points.thumb){
-      const candidates=Object.keys(points).filter(k=>k!=='thumb');
       const t=points.thumb;
+      result.tipToThumbCm=[0,1,2,3].map(k=>tips[k].distanceTo(tips.thumb));
       let pair=null;
-      for(const k of candidates){
+      for(const k of ['0','1']){
         const f=points[k],c=t.surface.clone().lerp(f.surface,.5);
-        const a=t.pad.clone().sub(c).normalize(),b=f.pad.clone().sub(c).normalize();
+        const a=centres.thumb.clone().sub(c).normalize(),b=centres[k].clone().sub(c).normalize();
+        // The pads must face each other across the bar, not just graze one surface.
         const opposite=a.dot(b);
-        if(!pair||opposite<pair.opposite)pair={finger:k,opposite,thumbDistanceCm:t.pad.distanceTo(f.pad),
-          palmAngleDeg:normal.angleTo(c.sub(origin))*180/Math.PI};
+        const angle=normal.angleTo(c.clone().sub(origin))*180/Math.PI;
+        const score=Math.max(result[k+'GapCm'],result.thumbGapCm)+Math.max(0,opposite)*5+Math.max(0,angle-50)/10;
+        if(!pair||score<pair.score)pair={finger:k,opposite,score,thumbDistanceCm:t.pad.distanceTo(f.pad),palmAngleDeg:angle};
       }
       result.opposition=pair;
     }
@@ -183,10 +201,10 @@ export async function probe({quick=false}={}){
     return result;
   }
   const gripReadings={};
-  function recordGrip(label,side,obj,tris,t=null){
+  function recordGrip(label,side,obj,tris,t=null,stow=null){
     if(!obj||!tris.length)return;
     const r=gripMetrics(side,obj,tris);
-    (gripReadings[label]??=[]).push({t,...r});
+    (gripReadings[label]??=[]).push({t,stow,...r});
   }
   const fixtures=new T.Group(),between=createPartitions(model);
   for(const [id,build] of [['廚房-9',i=>coffeeCorner(T,i.d,false)],['廚房-8',i=>kitchenSink(T,i.w,i.d,i.h,false)]]){
@@ -347,11 +365,12 @@ export async function probe({quick=false}={}){
       if(b.kettleReach>.99)checks.push([1,'kettle']);
       if(b.bagReach>.99)checks.push([1,'tag']);
       for(const [side,kind] of checks){
-        const before=maxima[kind+'InsideCm']??0;
-        if(Math.round(t*60)%60===0)recordGrip(kind,side,objects[kind],triangles[kind],t);
+        const before=maxima[kind+'InsideCm']??0,wall=maxima[kind+'InCupCm']??0;
+        if(!quick||Math.round(t*60)%30===0)recordGrip(kind,side,objects[kind],triangles[kind],t,stow);
         const d=gap(side,kind),r=contacts[kind]??=[Infinity,0];
+        if(maxima[kind+'InCupCm']>wall)worst[kind+'Wall']={t,stow};
         r[0]=Math.min(r[0],d);r[1]=Math.max(r[1],d);
-        if(maxima[kind+'InsideCm']>before)worst[kind+'Depth']=t;
+        if(maxima[kind+'InsideCm']>before)worst[kind+'Depth']={t,stow};
         counts[kind]=(counts[kind]??0)+1;
         if(kind==='tag'){
           const box=objects.tag.children[0],inv=box.matrixWorld.clone().invert(),dim=box.geometry.parameters;
@@ -432,6 +451,18 @@ export function verifyTea(r){
   }
   for(const kind of ['cup','kettle','tag'])
     assert.ok(m[kind+'InsideCm']<=.5,kind+' penetration '+m[kind+'InsideCm']);
+  for(const label of ['coffeePour','coffeeSip'])assert.ok(r.gripReadings[label]?.length,label);
+  for(const kind of ['cup','tag','kettle']){
+    assert.ok(m[kind+'InCupCm']<=.5&&m[kind+'InPotCm']<=.5,kind+' vessel penetration');
+    const rows=r.gripReadings[kind];
+    assert.ok(rows?.length,kind+' grip samples');
+    for(const row of rows){
+      const o=row.opposition,at=kind+' at '+row.t+' stow '+row.stow;
+      assert.ok(row.thumbGapCm<=1&&row[o.finger+'GapCm']<=1&&o.opposite<0,at+' opposing pads');
+      assert.ok(o.palmAngleDeg<=50,at+' palm direction');
+      if(kind!=='tag')assert.ok(row.bendDeg.every(x=>x>=110),at+' finger bend');
+    }
+  }
   assert.ok(Math.abs(r.support.cupHeightCm)<.1&&r.support.bagToSaucerCm<3);
   assert.ok(m.cupParkErrorCm<.01&&m.potParkErrorCm<.01);
   for(const kind of ['cup','kettle']){
@@ -451,8 +482,6 @@ export function verifyTea(r){
 }
 if(process.argv[1]?.endsWith('/life_tea_probe.mjs')){
   const r=await probe();
-  for(const [label,rows] of Object.entries(r.gripReadings))
-    console.log(JSON.stringify({grip:label,rows}));
-  console.log(JSON.stringify({...r,gripReadings:undefined}));
+  await new Promise((resolve,reject)=>process.stdout.write(JSON.stringify(r)+'\n',err=>err?reject(err):resolve()));
   verifyTea(r);
 }
