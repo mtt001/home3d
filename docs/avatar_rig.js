@@ -2621,6 +2621,8 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
     if (scene.userData) scene.userData.leashCarry = leadCarry.k;
     // Outdoor steps (`stairAt.solve`) keep the level-ground gait, with each foot carried to its own tread.
     const treads = stairAt?.solve ? stairAt : null, flight = treads ? null : stairAt;
+    // Keep the normal walking leg cycle through braking before the squat.
+    const bagWalk=life?.id==='trash'&&life.leg===1&&life.t<8.1&&(life.stow??0)<.6;
     const freeWalk = indoorWalk === true && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld) && home && !automatic && !life && !play && !stairAt && playback === 1;
     // The extra outsole correction is for short indoor moves. Fade it out
     // over the next half metre so a longer walk retains its fitted stride.
@@ -2783,7 +2785,7 @@ export function createAvatar({ THREE, scene, M = {}, home = true, onError } = {}
 gait.story(dtStep * Math.max(1, playback || 1), snap || !wasVisible || displacement > 90);
       if(snap)figureBlend=life||play?0:1;
       else figureBlend=clampNumber(figureBlend+((life||play)?-1:1)*dtStep/0.8,0,1);
-      gait.apply({ stairBackwards, freeWalk, keepPlants:stepFacing, calm:snap?1:smoothStep(strideGate), armWalk: indoorWalk === true && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: play?.low??serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life), drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
+      gait.apply({ stairBackwards, freeWalk, keepPlants:stepFacing, calm:snap?1:smoothStep(strideGate), armWalk: indoorWalk === true && home && !automatic && playback === 1 && !stairAt && !life && !play && !exercise && !(Array.isArray(leashHeld) ? leashHeld.some(Boolean) : leashHeld), turnExit, figureIdle:figureBlend, carried: leadCarry.k, shade: leadCarry.rain, serveLow: play?.low??serveLow(life)*(life?.weight??1), mayStand: life?.id !== 'feed', scene: Boolean(life) && !bagWalk, drive, seatedWeight: sitE, phase: cyclePhase ?? gaitState.cycle, walk: gaitState.walkW, idle: 1 - gaitState.walkW, stairs: gaitState.stairsW,
         hold: hands, speed: speedScale, clock: gaitState.clock,
         cycle: gaitState.stride, moving: walkingNow, travel, tread: treads, slope: !treads ? null : treads.feet ? { g: treads.feet.climb < 0 ? -.1 : 0, step: null } : { g: gaitState.grade, step: gaitState.flight }, ease: dailyStance(life?.id, life?.weight ?? 0, walkingNow, life?.t ?? 0) ?? ease, dt: dtStep || 1 / 60, floor: gaitState.stairsW < 0.01 ? ANKLE_Y : undefined });
     }

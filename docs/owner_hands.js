@@ -164,6 +164,7 @@ function withdraw(T,outfit){
 // Two joints and a little play in the saddle joint take the thumb tip where the former one points.
 function thumbs(T,rigs){
   const V=a=>new T.Vector3(...a), [J1,J2,TIP]=JOINTS.map(V), saddle=V(SADDLE), relaxed=V(RELAXED), fist=V(FIST), elbow=V(ELBOW);
+  const carry=V([-.07,.23,-.154]),pinch=V([-.086,.22,-.15]);
   const D1=J2.clone().sub(J1).normalize(), D2=TIP.clone().sub(J2).normalize(), A=J1.distanceTo(J2), B=J2.distanceTo(TIP);
   const near=Math.sqrt(A*A+B*B-2*A*B*Math.cos(Math.PI-1.25)), far=(A+B)*.998;
   const m=new T.Matrix4(), at=new T.Vector3(), goal=new T.Vector3(), base=new T.Vector3(), aim=new T.Vector3(), out=new T.Vector3(), knee=new T.Vector3();
@@ -194,6 +195,11 @@ function thumbs(T,rigs){
       goal.lerp(fist,smooth(1.02,1.40,curl)*smooth(.5,.9,knuckle));
       const hold=holds[life?.id]?.[r.left?'L':'R'];
       if(hold)goal.lerp(hold,Math.max(0,Math.min(1,life.weight||0)));
+      if(life?.id==='trash'){
+        const t=life.t, k=smooth(2.8,3.55,t)*(1-smooth(5.65,6.3,t));
+        if(!r.left)goal.lerp(carry,smooth(5.3,6.5,t)*(1-smooth(10.35,11,t))*life.weight);
+        goal.lerp(pinch,k*life.weight);
+      }
       const fitted=life?.id==='juice'&&juice?.[r.left?0:1];
       if(fitted)goal.lerp(fitted.at,fitted.k);
       if(r.goal)goal.copy(r.goal.lerp(goal,ease));else r.goal=goal.clone();

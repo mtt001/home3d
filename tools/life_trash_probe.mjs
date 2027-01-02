@@ -30,12 +30,13 @@ globalThis.fetch=async request=>{
   if(!url.startsWith('file:'))throw Error('Only local fixtures are permitted');
   return new Response(readFileSync(fileURLToPath(url)));
 };
+let sculpt;
 try{
   const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
   const {mountHands}=await import('../docs/owner_hands.js');
   const loader=new GLTFLoader().register(()=>({name:'no-textures',loadTexture:()=>Promise.resolve(new T.Texture())}));
   const bytes=readFileSync(new URL('../docs/assets/owner-hand.glb',import.meta.url));
-  mountHands(T,avatar.root,await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),''));
+  sculpt=mountHands(T,avatar.root,await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),''));
 }finally{globalThis.fetch=fetchLocal;}
 const mesh=avatar.root.getObjectByName('owner-hands');
 if(!mesh)throw Error('Sculpted hands missing');
@@ -94,6 +95,7 @@ Object.assign(result,{carryStopStep:0,normalStopStep:0,normalSettledStep:0,carry
 function sample(p,yaw,pose,walking,footing,walked,measure=true,normal=false){
   avatar.update({visible:true,dt:1/60,x:p.x,z:p.y,yaw,life:pose,walking,footing,
     floorWalk:walking,freeWalk:true,walkDistance:walked,automatic:!normal,approach:pose?.id});
+  sculpt.update(pose,1/60,false);
   avatar.root.parent.updateMatrixWorld(true);
   stillFrames=walking||previousYaw!=null&&Math.abs(Math.atan2(Math.sin(yaw-previousYaw),Math.cos(yaw-previousYaw)))>.0001?0:stillFrames+1;
   previousYaw=yaw;
@@ -138,7 +140,17 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true,normal=false){
         if(pose.leg===1&&pose.stow==null&&pose.t<8.5){
           const down=pos('upperlegr').sub(pos('neck')).normalize();
           const arm=pos('lowerarmr').sub(pos('upperarmr')).normalize();
-          result.carryArmMax=Math.max(result.carryArmMax,down.angleTo(arm)*180/Math.PI);
+          const spine=pos('upperlegr').lerp(pos('upperlegl'),.5).sub(pos('neck'));
+          const trunkAngle=spine.angleTo(arm)*180/Math.PI;
+          if(trunkAngle>(result.trunkArmMax||0)){
+            result.trunkArmMax=trunkAngle;
+            result.trunkAt={t:pose.t,walking,x:p.x,y:p.y,yaw};
+          }
+          const degrees=down.angleTo(arm)*180/Math.PI;
+          if(degrees>result.carryArmMax){
+            result.carryArmMax=degrees;
+            result.armAt={t:pose.t,walking,arm:arm.toArray(),down:down.toArray()};
+          }
           for(let f=0;f<4;f++)result.fistBendMin=Math.min(result.fistBendMin,bendOf('r',f));
           const palmBone=bone('palmr'), normal=v(0,0,-1).applyQuaternion(palmBone.getWorldQuaternion(q()));
           const towards=centre.clone().sub(palmBone.getWorldPosition(v())).normalize();
@@ -166,7 +178,7 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true,normal=false){
           if(shell(vert)){result.binBodyHits++;hit('body',pose,vert);}
           if(bag?.visible&&bag.parent.visible){
             local.copy(vert).applyMatrix4(bag.matrixWorld.clone().invert());
-            if(local.y>=-26&&local.y<=-6&&Math.hypot(local.x,local.z)<7){result.bagBodyHits++;hit('bag',pose,vert);}
+            if(local.y>=-26&&local.y<=-6&&Math.hypot(local.x,local.z)<Math.max(7,11.5-Math.max(0,-20-local.y)*.25-Math.max(0,local.y+20)/9-Math.max(0,local.y+11)*.79)){result.bagBodyHits++;hit('bag',pose,vert);}
           }
         }
         for(let j=0;j<mesh.geometry.attributes.position.count;j+=12){
@@ -263,7 +275,7 @@ function run(stopFrame=null,startIndex=-1,compareWalk=false,baseline=false){
       if(compareWalk&&stopped&&before&&after<120){
         const d=Math.max(...previousFeet.map((p,i)=>p.distanceTo(before[i])));
         const key=baseline?'normalStopStep':'carryStopStep';
-        result[key]=Math.max(result[key],d);
+        if(result[key]<d){result[key]=d;result[key+'At']=after;}
         if(after>=40){
           const settled=baseline?'normalSettledStep':'carrySettledStep';
           result[settled]=Math.max(result[settled],d);

@@ -152,7 +152,7 @@ test('real rig, sculpted hands and interruption probe',{skip:!(process.env.HOME3
   assert.equal(r.rimViolations,0);
   assert.ok(r.minExitBottom>=44&&r.walkSwing>0,JSON.stringify(r));
   assert.ok(Number.isFinite(r.settledFootDrift)&&r.settledFootDrift<=r.maxFootDrift,JSON.stringify(r));
-  assert.ok(r.carryArmMax<=20&&r.fistBendMin>=110&&r.palmAngleMax<=50,JSON.stringify(r));
+  assert.ok(r.trunkArmMax<=20&&r.carryArmMax<=20&&r.fistBendMin>=110&&r.palmAngleMax<=50,JSON.stringify(r));
   assert.ok(r.knotFrames>0&&r.knotTipMax<=2&&r.knotOpposed===r.knotFrames,JSON.stringify(r));
-  assert.ok(r.carryStopStep<=r.normalStopStep+.2,JSON.stringify(r));
+  assert.ok(r.carryStopStep<=r.normalStopStep,JSON.stringify(r));
 });

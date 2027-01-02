@@ -65,9 +65,8 @@ export function trashRig(T,k) {
     return {group,full,liner};
   }
   const offset=v(0,5,-2.2), limits={flexion:74.5,extension:69.5,side:29.5};
-  function hand(side,point,w,close,curl=2.5) {
+  function hand(side,point,w,close,curl=2.5,rot=side==='R'?wrapR:wrapL) {
     if(w<=0)return null;
-    const rot=side==='R'?wrapR:wrapL;
     reach(side,b.copy(point).sub(a.copy(offset).applyQuaternion(rot)),rot,w,
       {relax:.45,tuck:.2*w,palmWeight:w*w,wristLimits:limits});
     arms.grip(side,close*w,curl);
@@ -75,10 +74,14 @@ export function trashRig(T,k) {
     return p?root.worldToLocal(p.getWorldPosition(c).add(a.copy(offset).applyQuaternion(p.getWorldQuaternion(q())))):null;
   }
   // The tied neck sits in the curled fingers, beyond the heel of the palm.
-  const neckInHand=v(-6.5,1.25,5.5), lidInHand=v(-5.75,1.25,5);
-  function gripNeck(point,w,lid=false) {
+  const neckInHand=v(-2,4,-5.9), lidInHand=v(-5.75,1.25,5);
+  // Turn the palm down to gather, then roll the fist as the arm drops.
+  const carryQ=wrapR.clone().multiply(q().setFromAxisAngle(v(0,0,1),-1.45));
+  const pinchL=wrapL.clone().multiply(q().setFromAxisAngle(v(0,0,1),1.45));
+  function gripNeck(point,w,lid=false,carryTurn=0) {
+    const rot=lid?wrapR:carryQ.clone().multiply(q().setFromAxisAngle(up,1.25*carryTurn));
     const fit=lid?lidInHand:neckInHand;
-    const actual=hand('R',point.clone().sub(a.copy(fit).applyQuaternion(wrapR)),w,.82,lid?2.5:2.65);
+    const actual=hand('R',point.clone().sub(a.copy(fit).applyQuaternion(rot)),w,.82,lid?2.5:2.65,rot);
     if(!actual)return null;
     const p=arms.sides.R.palm;
     return actual.add(a.copy(fit).applyQuaternion(p.getWorldQuaternion(q()))
@@ -103,9 +106,9 @@ export function trashRig(T,k) {
     const dep=leg===1?ramp(u,.65,2.4):leg>1?1:0;
     const neck=prop.full.position;
     planned(pose,binSpot,neckHeight,neck);
-    neck.y+=21*ramp(t,5.9,7.1);
-    neck.lerp(local(v(),29,5,84),out);
-    neck.x+=18*Math.sin(Math.PI*out);neck.z-=7*Math.sin(Math.PI*out);
+    neck.y+=32*ramp(t,5.9,7.1);
+    neck.lerp(local(v(),21,7,55),out);
+    neck.x+=26*Math.sin(Math.PI*out);neck.z-=7*Math.sin(Math.PI*out);
     neck.lerp(planned(pose,door,29),dep);
     neck.x+=8*Math.sin(Math.PI*dep);
     const walkDistance=Math.hypot(root.position.x+(pose.origin?.x??0)-binSpot.x,
@@ -114,10 +117,15 @@ export function trashRig(T,k) {
     neck.z+=2.2*swing;
     const worldQ=root.getWorldQuaternion(rootQ).invert();
     prop.full.quaternion.copy(worldQ);
-    const narrow=1-.27*out*(1-dep);
+    const narrow=1-.42*out;
     prop.full.scale.set(narrow,1,narrow);
     if(leg===0)prop.full.quaternion.multiply(gripQ.setFromAxisAngle(up,ramp(t,3.5,5.9)*Math.PI*2));
-    if(leg===1)prop.full.quaternion.multiply(gripQ.setFromAxisAngle(v(0,0,1),-.12*swing*(1-dep)));
+    if(leg<=1){
+      // A slight outward hang clears the knee. The pendulum follows the stride.
+      const k=ramp(out,.2,.75)*(1-dep);
+      prop.full.quaternion.premultiply(gripQ.setFromAxisAngle(v(0,0,1),.40*k));
+      prop.full.quaternion.premultiply(gripQ.setFromAxisAngle(v(1,0,0),.09*swing*(1-dep)));
+    }
     const dist=Math.hypot(root.position.x+(pose.origin?.x??0)-door.x,
       root.position.z+(pose.origin?.y??0)-door.y);
     prop.full.visible=w>.001&&(leg<2||dist<150);
@@ -137,17 +145,22 @@ export function trashRig(T,k) {
       }
       if(gather>0){
         const n=planned(pose,binSpot,neckHeight);
-        n.y+=21*ramp(t,5.9,7.1);n.lerp(local(v(),29,5,84),out);
-        n.x+=18*Math.sin(Math.PI*out);n.z-=7*Math.sin(Math.PI*out);
-        const side=v(4.7*Math.cos(twist),0,4.7*Math.sin(twist)).multiplyScalar(1-lift);
-        const actual=gripNeck(n.clone().add(side),gather*w);
-        hand('L',n.clone().sub(side),gather*(1-ramp(Math.max(t,beat.t),5.7,6.4))*w,.7);
+        n.y+=32*ramp(t,5.9,7.1);n.lerp(local(v(),21,7,55),out);
+        n.x+=26*Math.sin(Math.PI*out);n.z-=7*Math.sin(Math.PI*out);
+        const side=v(.15*Math.cos(twist),0,.15*Math.sin(twist)).multiplyScalar(1-lift);
+        const fit=ramp(t,2.1,3.5)*(1-ramp(t,5.65,7));
+        // Midpoints of the posed thumb and index pads, in palm centimetres.
+        const r=v(-3,8.32,-5.86), l=v(3,8.32,-5.86);
+        const right=n.clone().add(side).addScaledVector(r.sub(offset).sub(neckInHand).applyQuaternion(carryQ),-fit);
+        const actual=gripNeck(right,gather*w,false,out);
+        hand('L',n.clone().sub(side).sub(l.sub(offset).applyQuaternion(pinchL)),gather*(1-ramp(t,5.7,6.4))*w,.82,2.65,pinchL);
         if(actual)neck.lerp(actual,out*gather*w);
       }
     } else if(leg===1){
       const db=ramp(u,.1,1.7)*(1-ramp(u,2.45,3));
       arms.stoop?.(24*db*w,null,0,true);
       turnBody(spine,v(1,0,0),-.62*db*w);
+      turnBody(spine,v(0,0,1),.04*ramp(walkDistance,55,95)*(1-db)*(1-ramp(stow,0,.3))*w);
       const hw=(1-ramp(u,2.45,3))*w;
       // During a stop the bag is lowered beside the shoe before the hand opens.
       if(stow>0&&dep<.98){
@@ -157,7 +170,7 @@ export function trashRig(T,k) {
         arms.stoop?.(24*lower*w,null,0,true);
         turnBody(spine,v(1,0,0),-.62*lower*w);
       }
-      const actual=gripNeck(neck.clone(),hw*(1-ramp(stow,.73,1)));
+      const actual=gripNeck(neck.clone(),hw*(1-ramp(stow,.73,1)),false,1-dep);
       if(actual&&dep<1)neck.lerp(actual,hw*(1-dep)*(1-ramp(stow,.73,1)));
     } else if(leg===2){
       const work=ramp(u,0,.85)*(1-ramp(u,2.9,3.25));
