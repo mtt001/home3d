@@ -21,8 +21,8 @@ export function trashRig(T,k) {
   function build(group) {
     const full=bag(group,'trash-bag');
     const liner=new T.Group();liner.name='trash-liner';group.add(liner);
-    part(liner,sides(T,29,22.6,23,.84),0x779895,0,-11.5,0,{side:T.DoubleSide,flatShading:true});
-    part(liner,ring(T,29.4,23),0xa7c1ba);
+    part(liner,sides(T,28.4,22.6,23,.84),0x779895,0,-11.5,0,{side:T.DoubleSide,flatShading:true});
+    part(liner,ring(T,28.8,23),0xa7c1ba);
     return {group,full,liner};
   }
   const offset=v(0,5,-2.2), limits={flexion:74.5,extension:69.5,side:29.5};

@@ -18,14 +18,14 @@ test('wall rendering preserves the base geometry and both collision grids',()=>{
     for(let y=-100;y<=800;y+=4)for(let x=-50;x<=1000;x+=4)cells.push(+nav.free(x,y));
     return cells;
   };
-  // The rubbish bin came later: it takes the 93 cells it stands on, and without it the grid is as captured.
+  // The rubbish bin came later: it takes the 142 cells it stands on, and without it the grid is as captured.
   const withBin=grid();
   TRASH_BIN.visible=false;
   const owner=grid(), dogs=makeDogBrain(m,m.furniture).walkGrid();
   delete TRASH_BIN.visible;
-  assert.equal(owner.filter((free,i)=>free!==withBin[i]).length,93);
+  assert.equal(owner.filter((free,i)=>free!==withBin[i]).length,142);
   // 263 cells to a row, 4 cm apart: each of them is within reach of the bin beside the iron rack.
-  owner.forEach((free,i)=>free===withBin[i]||assert.ok(Math.hypot(-50+4*(i%263)-266,-100+4*Math.floor(i/263)-542)<40));
+  owner.forEach((free,i)=>free===withBin[i]||assert.ok(Math.hypot(-50+4*(i%263)-280,-100+4*Math.floor(i/263)-544)<40));
   assert.equal(hash(owner),'e21302f1623bf2aa1d6a72cc28a4785329ae54d870729824e21efd4fababed69');
   assert.equal(hash(dogs),'e4f883ea726205c865e74275953b8c659f5c4f572ff58311d08d29eb75aa9c4d');
 });

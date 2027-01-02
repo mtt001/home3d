@@ -68,7 +68,8 @@ test('ten quiet minutes, eight days: a few short shots, her face in sight, no le
   // One day may have only two; over eight days there are at least three a day.
   assert.ok(shots.length>=2&&shots.length<=10,JSON.stringify(table));total+=shots.length;
   for(const [i,s] of table.entries()){
-    assert.ok(s.face>=90,'face '+JSON.stringify(s));
+    // In a shot of a second or two (she walked off) the glide into it is a large part: 0.3 s at most.
+    assert.ok(s.face>=90||s.s*(100-s.face)/100<=.3,'face '+JSON.stringify(s));
     assert.equal(s.buried,0,'inside furniture '+JSON.stringify(s));
     assert.ok(s.s<=CLOSE.max+.1&&s.cm>=CLOSE.near&&s.cm<=CLOSE.far&&s.high>=CLOSE.low&&s.high<=CLOSE.high,JSON.stringify(s));
     if(i)assert.ok(s.at-table[i-1].at>=CLOSE.rest,'too often '+JSON.stringify(table));

@@ -155,6 +155,7 @@ test('real rig, sculpted hands and interruption probe',{skip:!(process.env.HOME3
   assert.ok(r.lidFrames>0&&r.lidMaxGap<=1.5&&r.lidMinGap>=-.5,JSON.stringify(r));
   assert.ok(r.closeFrames>0&&r.closeMaxGap<=1.5&&r.closeMinGap>=-.5,JSON.stringify(r));
   assert.equal(r.binBodyHits+r.binHandShellHits+r.bagBodyHits,0,JSON.stringify(r));
+  assert.ok(r.standFrames>100);assert.equal(r.rackBodyHits+r.rackHandHits,0,JSON.stringify(r));
   assert.ok(r.plantedFrames>0&&r.plantedStep<.2,JSON.stringify(r));
   assert.equal(r.bagAfterStop,0);
   assert.ok(r.stopGrip<=7.5&&Math.abs(r.stopRelease)<.5,JSON.stringify(r));

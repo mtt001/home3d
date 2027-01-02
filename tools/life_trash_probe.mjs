@@ -88,6 +88,42 @@ const outfit=avatar.root.getObjectByName('outfit-baked');
 const bodyIndices=outfit?[...new Set(outfit.geometry.index.array)].filter((_,i)=>i%32===0):[];
 Object.assign(result,{binBodyHits:0,binHandShellHits:0,bagBodyHits:0,lidFrames:0,
   lidMaxGap:0,lidMinGap:Infinity,closeMaxGap:0,closeMinGap:Infinity,closeFrames:0,tripSeconds:0,walkSeconds:0});
+// What stands round the bin: the iron rack as rooms_home.js draws it, its hanging board, and the glass pane.
+const around=[], rack=model.furniture.find(f=>f.id==='廚房-12');
+{
+  const {x,y,w,d}=rack, ex=w/2-2, ez=d/2-2;
+  for(const sx of [-1,1])for(const sz of [-1,1])around.push([x+sx*ex-1.2,x+sx*ex+1.2,8,180,y+sz*ez-1.2,y+sz*ez+1.2]);
+  for(let k=0;k<4;k++){
+    const h=15+k*160/3;
+    for(const side of [-1,1]){
+      around.push([x-ex,x+ex,h-1.1,h+1.1,y+side*ez-.5,y+side*ez+.5]);
+      around.push([x+side*ex-.5,x+side*ex+.5,h-1.1,h+1.1,y-ez,y+ez]);
+    }
+  }
+  around.push([219,239,84.7,114.7,573,575.4],[253,352,2,205,520.3,521.3]);
+}
+// Does the edge a-b (indices into `at`) pass through the box?
+function through(at,a,b,box){
+  let t0=0,t1=1;
+  for(let i=0;i<3;i++){
+    const o=at[a+i],d=at[b+i]-o,lo=box[2*i],hi=box[2*i+1];
+    if(Math.abs(d)<1e-9){if(o<lo||o>hi)return false;continue;}
+    const u=(lo-o)/d,w=(hi-o)/d;t0=Math.max(t0,Math.min(u,w));t1=Math.min(t1,Math.max(u,w));
+    if(t0>t1)return false;
+  }
+  return true;
+}
+function touches(m){
+  const n=m.geometry.attributes.position.count, at=new Float32Array(n*3), index=m.geometry.index.array;
+  for(let i=0;i<n;i++)m.getVertexPosition(i,vert).applyMatrix4(m.matrixWorld).toArray(at,i*3);
+  for(let i=0;i<index.length;i+=3)for(let e=0;e<3;e++){
+    const a=index[i+e]*3,b=index[i+(e+1)%3]*3;
+    if(at[a]>262&&at[a+2]>535||at[a+2]>590)continue;   // nowhere near either of them
+    if(around.some(box=>through(at,a,b,box)))return true;
+  }
+  return false;
+}
+result.standFrames=result.rackBodyHits=result.rackHandHits=0;
 let previous=null, previousFeet=null, previousPose=null, wasWalking=false, stillFrames=0, previousYaw=null;
 Object.assign(result,{rimViolations:0,minExitBottom:Infinity,walkSwing:0,settledFootDrift:0,plantedStep:0,plantedFrames:0});
 Object.assign(result,{carryArmMax:0,fistBendMin:Infinity,palmAngleMax:0,knotTipMax:0,knotOpposed:0,knotFrames:0});
@@ -173,11 +209,16 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true,normal=false){
         }
       }
       // Sample drawn clothing and hands against the bin's tapered shell.
+      if(!walking&&result.frames%10===0&&Math.hypot(p.x-TRASH_BIN.x,p.y-TRASH_BIN.y)<70){
+        result.standFrames++;
+        if(outfit&&touches(outfit)){result.rackBodyHits++;hit('rack',pose,vert);}
+        if(touches(mesh)){result.rackHandHits++;hit('rackHand',pose,vert);}
+      }
       if(result.frames%10===0){
         const shell=p=>{
           if(p.y<.5||p.y>42)return false;
-          const r=10.5+2.5*p.y/42, d=Math.hypot(p.x-TRASH_BIN.x,p.z-TRASH_BIN.y);
-          return d>r-.8&&d<r+.4;
+          const k=.8+.2*p.y/42, d=Math.max(Math.abs(p.x-TRASH_BIN.x)-15.25*k,Math.abs(p.z-TRASH_BIN.y)-12.5*k);
+          return d>-.8&&d<.4;
         };
         for(const j of bodyIndices){
           outfit.getVertexPosition(j,vert).applyMatrix4(outfit.matrixWorld);

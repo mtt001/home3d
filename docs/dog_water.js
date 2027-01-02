@@ -182,9 +182,9 @@ export function createWater(ctx){
 
   // --- walking: his own pace, round the furniture and the dogs ------------------------------------
   const blockers=[];
-  // His stride and arms reach past the walker's circle: more room round the gate's wire and the counter.
+  // His stride and arms reach past the walker's circle: more room round the gate's wire, the counter and the coffee cabinet.
   let wide=true;
-  const roomy=list=>wide?list.map(i=>i.category==='doggate'?{...i,x:i.x-4,d:i.d+8,y:i.y-WATER.room/2,w:i.w+WATER.room}:i.id==='廚房-8'?{...i,y:i.y-3,d:i.d+6}:i):list;
+  const roomy=list=>wide?list.map(i=>i.category==='doggate'?{...i,x:i.x-4,d:i.d+8,y:i.y-WATER.room/2,w:i.w+WATER.room}:i.id==='廚房-8'?{...i,y:i.y-3,d:i.d+6}:i.id==='廚房-13'?{...i,w:i.w+38,d:i.d+38}:i):list;
   const nav=createNav(ctx.M,()=>roomy(blockers.length?[...ctx.items(),...blockers]:ctx.items()));
   function plan(goal,avoid=null){
     blockers.length=0;wide=true;

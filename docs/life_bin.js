@@ -34,14 +34,14 @@ export function trashBin(T, scene, cx, cy) {
     m.position.set(x,y,z); parent.add(m); return m;
   };
   const two={side:T.DoubleSide,flatShading:true};
-  part(group,sides(T,31.5,25,42),0x747e81,0,21,0,two);
+  part(group,sides(T,30.5,25,42),0x747e81,0,21,0,two);
   part(group,sides(T,25.2,20,1,1,false),0x525c60,0,.5,0);
-  part(group,sides(T,30.4,24,5,.97),0x41494b,0,42,0,two);
-  part(group,ring(T,30.6,24.2),0x545f62,0,44,0);
-  const liner=part(group,sides(T,29,22.6,23,.84),0x779895,0,32.5,0,two);
-  const fold=part(group,ring(T,29.4,23),0xa7c1ba,0,44.4,0);
+  part(group,sides(T,29.6,24,5,.97),0x41494b,0,42,0,two);
+  part(group,ring(T,29.8,24.2),0x545f62,0,44,0);
+  const liner=part(group,sides(T,28.4,22.6,23,.84),0x779895,0,32.5,0,two);
+  const fold=part(group,ring(T,28.8,23),0xa7c1ba,0,44.4,0);
   const hinge=new T.Group(); group.add(hinge); hinge.position.set(0,44.4,-12);
-  part(hinge,new T.BoxGeometry(32,1,25.4),0x899296,0,.3,12.3);
+  part(hinge,new T.BoxGeometry(31,1,25.4),0x899296,0,.3,12.3);
   part(hinge,new T.BoxGeometry(7,.8,2.4),0x657073,0,1,21);
   return pose => {
     const beat=pose?.id==='trash'?trashBeat(pose):null;
