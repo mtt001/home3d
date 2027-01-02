@@ -799,6 +799,8 @@ export function lifeRig(T,root,arms,model){
       activeReader.hold.follow(root.worldToLocal(arms.sides.L.palm.getWorldPosition(restAt)),size,along);
   };
   animate.fitThumb=()=>thumbFit?.();
+  // The tea things stand beside him in the scene, so they go when he is hidden.
+  animate.idle=()=>{tea?.idle?.();setBrewMugTaken(false);};
   animate.restore=()=>{tea?.idle?.();facewash?.idle?.();slippers.visible=blanket.mesh.visible=false;handGrip?.restore();panGrip?.restore();handGrip=panGrip=null;daily?.restore();rest.restore();sleeper?.restore();};
   return animate;
 }

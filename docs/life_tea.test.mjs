@@ -88,6 +88,33 @@ test('drawn tea rig motion and contact measurements',{skip:!three},async()=>{
   assert.ok(r.counts.cup&&r.counts.kettle&&r.counts.tag);
 });
 
+test('tea that arrives late eases into his hands, and hiding him takes its things along',{skip:!three},async()=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {THREE:T,avatar,bone}=await load();
+  const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));applyKitchenPhoto(m.furniture);
+  const nav=createNav(m,()=>m.furniture),s=station('tea',m.furniture,nav,nav.spawn());
+  const scene=avatar.root.parent;let was=null,step=0;
+  const frame=t=>{
+    avatar.update({visible:true,dt:1/60,x:s.end.x,z:s.end.y,yaw:s.yaw,automatic:true,
+      life:t==null?null:{...s,choreography:true,weight:1,t}});
+    scene.updateMatrixWorld(true);
+    const now=['palml','palmr'].map(n=>bone(n).localToWorld(new T.Vector3(0,.1,0)));
+    if(was)now.forEach((p,i)=>{step=Math.max(step,p.distanceTo(was[i]));});
+    was=now;
+  };
+  for(let i=0;i<30;i++)frame(null);
+  // He is already 28 s into the act when the file is there.
+  let t=28;frame(t);
+  for(let i=0;i<200&&!scene.getObjectByName('life-tea');i++)await new Promise(r=>setTimeout(r,20));
+  const start=was.map(p=>p.clone());step=0;
+  for(let i=0;i<90;i++)frame(t+=1/60);
+  assert.ok(scene.getObjectByName('life-tea').visible);
+  assert.ok(step<5,'hand step '+step);
+  assert.ok(Math.max(...was.map((p,i)=>p.distanceTo(start[i])))>20,'the hand does reach the cup');
+  avatar.hide();
+  assert.equal(scene.getObjectByName('life-tea').visible,false);
+});
+
 test('a night request leaves both resting dogs asleep on the way to tea and at the counter',async()=>{
   const {makeDogBrain}=await import('./dog_brain.js');
   const m=JSON.parse(readFileSync(new URL('./model.json',import.meta.url)));

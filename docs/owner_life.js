@@ -328,7 +328,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     const [,id,label,options]=pick();
     goal=label;
     current=begin(id,options);
-    if(current&&id==='tea')current.teaStart=time();
+    if(current&&id==='tea'){current.teaStart=time();import('./life_tea.js').catch(()=>{});}   // fetched on the way there
     if(current&&id==='facewash')current.washStart=time();
     if(current&&options)Object.assign(current,options);
     if(current?.id==='eat')current.menu??=mealOf(time());

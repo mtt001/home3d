@@ -102,12 +102,17 @@ export function teaRig(T,root,arms,model){
   const loose=[saucer,bag,tag,thread,water];
   const looseMaterials=loose.map(o=>o.material??o.children[0].material);
   for(const m of looseMaterials){m.transparent=true;m.userData.opacity=m.opacity;}
-  const last=[null,null],lastQ=[null,null];let clock=null;
+  const last=[null,null],lastQ=[null,null];let clock=null,seen=null,joined=null;
   function idle(){base.visible=false;clock=null;last.fill(null);lastQ.fill(null);}
   function apply(pose,x,z,cx=0,cy=0){
 
     const t=pose.t??0,b=teaBeat(t,pose.stow),time=t+(pose.stow??0),dt=clock==null?0:time-clock;
     if(dt<0||dt>.12){last.fill(null);lastQ.fill(null);}
+    // This file came late: his arms and back ease into the running act.
+    // `restore` clears the rest every frame, so this has its own memory.
+    if(seen==null||time<seen||time>seen+3)joined=time>.05?time:null;
+    seen=time;
+    const join=joined==null?1:ease((time-joined)/1.2);
     const a=pose.anchor;
     base.visible=true;
     for(const m of looseMaterials)m.opacity=m.userData.opacity*pose.weight;
@@ -208,7 +213,7 @@ export function teaRig(T,root,arms,model){
     const lean=Math.max(b.kettleReach+b.bagReach,b.cupReach,b.handle*(1-b.lift*(1-cw)));
     const release=pose.stow==null?1:1-ease((elapsed-2.25)/1.15);
     if(spine)arms.turn(spine,rot(V(1,0,0).applyQuaternion(root.quaternion),
-      -.22*pose.weight*lean*release));
+      -.22*pose.weight*join*lean*release));
     const handFrame=(i,point,amount,objQ=Q())=>{
       const tag=i&&b.bagReach>0;
       const q=bq.clone().multiply(objQ).multiply(tag?pinch:i?jugGrip:cupGrip);
@@ -234,6 +239,11 @@ export function teaRig(T,root,arms,model){
       target.addScaledVector(V(0,0,-1).applyQuaternion(root.quaternion),15*Math.sin(Math.PI*w));
       const idleQ=root.getWorldQuaternion(Q()).multiply(rot(Y,i?Math.PI/2:-Math.PI/2)).multiply(rot(V(0,0,1),Math.PI));
       const hand=idleQ.slerp(f.q,w);
+      if(join<1){
+        const palm=arms.sides[side].palm;
+        target.lerp(palm.getWorldPosition(V()),1-join);
+        hand.slerp(palm.getWorldQuaternion(Q()),1-join);
+      }
       if(last[i]&&dt>=0&&dt<=.12){
         const d=target.distanceTo(last[i]);
         if(d>160*dt)target.lerp(last[i],1-160*dt/d);
@@ -241,12 +251,12 @@ export function teaRig(T,root,arms,model){
       }
       (last[i]??=V()).copy(target);(lastQ[i]??=Q()).copy(hand);
       const pole=V(i?.85:-.85,-1,-.25).applyQuaternion(root.quaternion);
-      const opts={hand,bend:pole,bendWeight:1,weight:pose.weight,
+      const opts={hand,bend:pole,bendWeight:join,weight:pose.weight,
         wristLimits:{flexion:74.5,extension:69.5,side:29.5}};
       arms.reachTo(target,side,opts);
       // The wrist limit can rotate the grip off the handle. Re-solve around
       // the same point using the orientation the forearm can actually reach.
-      const k=ease((w-.65)/.33);
+      const k=ease((w*join-.65)/.33);
       if(k>0){
         const pivot=target.clone().add(f.offset.clone().applyQuaternion(hand));
         for(let j=0;j<3;j++){
