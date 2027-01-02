@@ -23,7 +23,7 @@ if(!args.has('--live')&&!args.has('--new')){
 const url=new URL('../docs/dog_brain.js',import.meta.url);
 let makeDogBrain=current;
 if(args.has('--live')){
-  const src=execFileSync('git',['show','254958be:docs/dog_brain.js'],{cwd:new URL('../',import.meta.url),encoding:'utf8'})
+  const src=execFileSync('git',['show','origin/main:docs/dog_brain.js'],{cwd:new URL('../',import.meta.url),encoding:'utf8'})
     .replace(/from (['"])(\.\/[^'"]+)\1/g,(_,q,p)=>'from '+q+new URL(p,url).href+q);
   ({makeDogBrain}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64')));
 }
@@ -100,6 +100,6 @@ for(let i=0;i<seconds/dt;i++){
 }
 if(run){longest=Math.max(longest,run.seconds);console.log(JSON.stringify({event:run}));}
 console.log(JSON.stringify({summary:{source:'reconstructed storyDay; station holds, no travel interpolation',
-  version:args.has('--live')?'254958be':'candidate',seed:+process.env.SEED||1,dt,hours:38,events,overlapSeconds:+overlap.toFixed(1),
+  version:args.has('--live')?'origin/main':'candidate',seed:+process.env.SEED||1,dt,hours:38,events,overlapSeconds:+overlap.toFixed(1),
   deepestCm:+deepest.toFixed(2),frontWaitSeconds:+frontWait.toFixed(1),
   doorwayWaitSeconds:+doorWait.toFixed(1),reached:reached.map(s=>[...s]),longestSeconds:+longest.toFixed(1),maxSpeed:+maxSpeed.toFixed(2),maxTurn:+maxTurn.toFixed(2)}}));

@@ -37,10 +37,11 @@ async function home(){
   return {T,solids,slabs,meshes:[...slabs,...solidMeshes]};
 }
 
-test('ten quiet minutes: a few short shots, her face in sight, no lens inside anything',{skip:!threePath},async()=>{
-  const {T,solids,meshes}=await home();
+test('ten quiet minutes, four days: a few short shots, her face in sight, no lens inside anything',{skip:!threePath},async()=>{
+  const {T,solids,meshes}=await home();let total=0;
+  for(const seed of ['',1,2,3]){
   const dogs=items.filter(f=>f.category==='dog').map(f=>({...f}));
-  const brain=makeDogBrain(M,items.filter(f=>f.category!=='dog').concat(dogs));
+  const brain=makeDogBrain(M,items.filter(f=>f.category!=='dog').concat(dogs),{seed});
   brain.setLivingRoom({life:true,dogLife:true,dogPair:true,hour:14,owner,needs:false,ownerActivity:{id:'tv',x:owner.x,y:owner.y}});
   const close=createCloseShots({clear,inside,solids:()=>solids});
   // What the page shows: the shot eased into from where it follows him, high behind him.
@@ -64,13 +65,16 @@ test('ten quiet minutes: a few short shots, her face in sight, no lens inside an
   }
   const table=shots.map(s=>({at:Math.round(s.at),dog:s.dog,doing:s.doing,s:+(s.frames*dt).toFixed(1),face:Math.round(s.seen/s.frames*100),cm:Math.round(s.far),high:Math.round(s.high),buried:s.buried}));
   if(process.env.CLOSE_TABLE)console.log(JSON.stringify(table));
-  assert.ok(shots.length>=3&&shots.length<=10,JSON.stringify(table));
+  // One day may have only two; over four days there are at least three a day.
+  assert.ok(shots.length>=2&&shots.length<=10,JSON.stringify(table));total+=shots.length;
   for(const [i,s] of table.entries()){
     assert.ok(s.face>=90,'face '+JSON.stringify(s));
     assert.equal(s.buried,0,'inside furniture '+JSON.stringify(s));
     assert.ok(s.s<=CLOSE.max+.1&&s.cm>=CLOSE.near&&s.cm<=CLOSE.far&&s.high>=CLOSE.low&&s.high<=CLOSE.high,JSON.stringify(s));
     if(i)assert.ok(s.at-table[i-1].at>=CLOSE.rest,'too often '+JSON.stringify(table));
   }
+  }
+  assert.ok(total>=12,total+' shots in four days');
 });
 
 test('any input hands the camera back at once, and his own moments are never cut away from',()=>{

@@ -794,9 +794,9 @@ export function makeDogBrain(model,items,options={}) {
     const last=play?LAST_RESORT/2:LAST_RESORT;if(!play?.trip&&!play?.waitForLane&&!a.chase&&a.blocked>last){
       const close=bodyGap(me,me.angle||0,b.item,b.item.angle||0)<SOLID-4,night=!room||room.hour>=21||room.hour<6;
       const byHim=d=>['shelter','follow','welcome','company','beg','desk'].includes(d.life?.kind);
-      // Nothing that matters, or the first try for a seat: she turns back instead of walking through the other one.
-      if(!close&&!play&&!a.asked&&!(a.reserved&&(a.reserved.chair&&a.turnedBackAt>now-90||room?.tv||Traits.activity?.(room)==='tv'))&&!night&&a.nextAction!=='eat'&&a.nextAction!=='pair'&&!byHim(a)){
-        if(a.life)life?.release?.(a);if(a.reserved){a.reserved=null;a.retry=now+3;a.turnedBackAt=now;}
+      // Nothing that matters: she turns back instead of walking through the other one. Once in a while only, or two face to face take turns at it for ever.
+      if(!close&&!play&&!a.asked&&!(a.turnedBackAt>now-90)&&!(a.reserved&&(room?.tv||Traits.activity?.(room)==='tv'))&&!night&&a.nextAction!=='eat'&&a.nextAction!=='pair'&&!byHim(a)){
+        if(a.life)life?.release?.(a);if(a.reserved){a.reserved=null;a.retry=now+3;}a.turnedBackAt=now;
         a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;a.speed=a.speedTarget=0;a.state='idle';a.until=now+3+a.index;a.blocked=0;return 0;
       }
       if(b.pathIndex>=b.path.length&&!byHim(b)&&now>(a.askedRoomAt||-99)+20){a.askedRoomAt=now;
@@ -2036,6 +2036,7 @@ export function makeDogBrain(model,items,options={}) {
         if(a.waitDog.tv==='linger'&&t>=0&&t<2){pose.activity='scratch';pose.actionTime=t;}
       }
       pose.playArrived=!!a.play && a.pathIndex>=a.path.length;
+      pose.turnedBackAt=a.turnedBackAt;
       pose.speed = a.pathIndex < a.path.length ? a.speed*(a.stride??1)*(a.turnEase??1) : 0; if(a.path[a.pathIndex]?.back)pose.speed=min(pose.speed,6); pose.state = a.pathIndex<a.path.length&&(a.stride===0||a.blocked>.2&&!a.speed)?'stand':a.state; pose.phase = a.phase; pose.role = a.role || null; pose.excitement = excite(a, pose.speed); pose.standImmediate = false;
       family.pose(a,pose,dt);
       // The gate's bowls hang 15 cm up: the head stays at bowl height and nods into it, the feet stand.
