@@ -192,7 +192,7 @@ export function trashRig(T,k) {
       if(work>0){
         const side=v(9*size,0,0);
         point.z+=7*size;
-        point.y-=4.5;
+        point.y+=12*ramp(line,.48,.95);
         hand('R',point.clone().add(side),work*w,.35);
         hand('L',point.clone().sub(side),work*w,.35);
       }
