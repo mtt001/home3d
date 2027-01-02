@@ -24,6 +24,8 @@ test('wall rendering preserves the base geometry and both collision grids',()=>{
   const owner=grid();
   delete TRASH_BIN.visible;
   assert.equal(owner.filter((free,i)=>free!==withBin[i]).length,32);
+  // 263 cells to a row, 4 cm apart: each of them is within reach of the bin on the back balcony.
+  owner.forEach((free,i)=>free===withBin[i]||assert.ok(Math.hypot(-50+4*(i%263)-10,-100+4*Math.floor(i/263)-540)<35));
   assert.equal(hash(owner),'e21302f1623bf2aa1d6a72cc28a4785329ae54d870729824e21efd4fababed69');
   assert.equal(hash(makeDogBrain(m,m.furniture).walkGrid()),'e4f883ea726205c865e74275953b8c659f5c4f572ff58311d08d29eb75aa9c4d');
 });

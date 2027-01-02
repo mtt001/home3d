@@ -20,6 +20,8 @@ export async function armCycles(only, fps=60, starts=3){
   const {avatar,THREE:T,bone}=await load();
   // The rig's idle clock spans activities. Append the new rows so the
   // established cycles retain their three original starting phases.
+  // Trash also leaves a bent pose that five idle frames do not clear: here he jumps straight to the
+  // next activity, at home he walks there first.
   const ids=only||[...new Set([...day,...storyDay].map(r=>r[1]).concat(Object.keys(DAILY),
     ...Array.from({length:24},(_,h)=>choices(h).filter(c=>!c.kind).map(c=>c.id)))
     .filter(id=>!['facewash','trash'].includes(id)).concat('facewash','trash'))];

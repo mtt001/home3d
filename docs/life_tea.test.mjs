@@ -11,7 +11,7 @@ import {teaBeat} from './life_tea.js';
 test('tea commands, completed statements and negatives',()=>{
   for(const text of ['泡茶','我想喝茶','泡杯茶','熱茶','請泡一杯茶','來杯茶','來一杯熱茶','泡一杯熱茶','泡熱茶'])
     for(const interpret of [parse,understand])assert.equal(interpret(text).steps?.[0]?.kind,'tea',text);
-  for(const text of ['泡茶了','茶泡好了','不要泡茶','泡茶了嗎','已經泡茶了','我泡完茶了','茶已經泡好了'])
+  for(const text of ['泡茶了','泡熱茶了','來杯茶了','泡杯茶了','茶泡好了','不要泡茶','泡茶了嗎','已經泡茶了','我泡完茶了','茶已經泡好了'])
     for(const interpret of [parse,understand])assert.ok(!interpret(text).steps?.some(s=>s.kind==='tea'),text);
 });
 test('tea follows the brew station from four starts',()=>{
