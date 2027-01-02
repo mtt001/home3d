@@ -30,7 +30,7 @@ if(args.has('--live')){
 const model=JSON.parse(readFileSync(new URL('../docs/model.json',import.meta.url)));
 applyKitchenPhoto(model.furniture);
 const nav=createNav(model,()=>model.furniture);
-const brain=makeDogBrain(model,model.furniture,{seed:1,storage:null});
+const brain=makeDogBrain(model,model.furniture,{seed:+process.env.SEED||1,storage:null});
 const dt=.1,start=Date.parse('2027-01-01T05:30:00+08:00'),seconds=38*3600;
 let owner=nav.spawn(),activity=null,rowId=null,minute=-1,run=null;
 let overlap=0,deepest=0,longest=0,events=0,maxSpeed=0,maxTurn=0,prev=null;
@@ -100,6 +100,6 @@ for(let i=0;i<seconds/dt;i++){
 }
 if(run){longest=Math.max(longest,run.seconds);console.log(JSON.stringify({event:run}));}
 console.log(JSON.stringify({summary:{source:'reconstructed storyDay; station holds, no travel interpolation',
-  version:args.has('--live')?'254958be':'candidate',seed:1,dt,hours:38,events,overlapSeconds:+overlap.toFixed(1),
+  version:args.has('--live')?'254958be':'candidate',seed:+process.env.SEED||1,dt,hours:38,events,overlapSeconds:+overlap.toFixed(1),
   deepestCm:+deepest.toFixed(2),frontWaitSeconds:+frontWait.toFixed(1),
   doorwayWaitSeconds:+doorWait.toFixed(1),reached:reached.map(s=>[...s]),longestSeconds:+longest.toFixed(1),maxSpeed:+maxSpeed.toFixed(2),maxTurn:+maxTurn.toFixed(2)}}));
