@@ -73,12 +73,16 @@ test('manual completion prevents the scheduled trip that evening',()=>{
     assert.ok(life.ask('trash'));
     for(let i=0;i<1200;i++){life.tick(1/60,true,false);now+=1000/60;}
     assert.equal(starts,1);
-    now=Date.UTC(2027,0,2,12,1);
+    now=Date.UTC(2027,0,2,11,55);
+    assert.equal(storyAt(now)[1],'trash');
     for(let i=0;i<1200;i++){life.tick(1/60,true,false);now+=1000/60;}
     assert.equal(starts,1,'scheduled scene must not repeat after manual completion');
-    now=Date.UTC(2027,0,3,12,0);
+    now=Date.UTC(2027,0,3,11,54);
     for(let i=0;i<1200;i++)life.tick(1/60,true,false);
-    assert.ok(starts>=2,'next day can run');
+    for(let i=0;i<2400;i++)life.tick(1/60,true,false);
+    assert.equal(starts,2,'next day runs exactly once');
+    assert.equal(storyAt(Date.UTC(2027,0,3,12))[1],'tv');
+    assert.ok(life.ask('tv'));
   }finally{[globalThis.window,globalThis.document]=saved;}
 });
 
@@ -106,6 +110,7 @@ test('real rig, sculpted hands and interruption probe',{skip:!(process.env.HOME3
   assert.ok(r.lidFrames>0&&r.lidMaxGap<=1.5&&r.lidMinGap>=-.5,JSON.stringify(r));
   assert.ok(r.closeFrames>0&&r.closeMaxGap<=1.5&&r.closeMinGap>=-.5,JSON.stringify(r));
   assert.equal(r.binBodyHits+r.binHandShellHits+r.bagBodyHits,0,JSON.stringify(r));
+  assert.ok(r.plantedFrames>0&&r.plantedStep<.2,JSON.stringify(r));
   assert.equal(r.bagAfterStop,0);
   assert.equal(r.rimViolations,0);
   assert.ok(r.minExitBottom>=44&&r.walkSwing>0,JSON.stringify(r));
