@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {createNav} from './fpv_nav.js';
+import {createNav,TRASH_BIN} from './fpv_nav.js';
 import {makeDogBrain} from './dog_brain.js';
 import {wallOffsets} from './wall_offsets.js';
 import {auditWalls} from '../tools/wall_faces.mjs';
@@ -13,8 +13,17 @@ const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 test('wall rendering preserves the base geometry and both collision grids',()=>{
   const m=model;
   assert.equal(hash([m.rooms,m.walls,m.openings,m.wallHeight]),'9a6113775923a61538285dbb2ce33c60b3fa453be14b8e2c3a7cee888f8ad1d7');
-  const nav=createNav(m,()=>m.furniture),owner=[];
-  for(let y=-100;y<=800;y+=4)for(let x=-50;x<=1000;x+=4)owner.push(+nav.free(x,y));
+  const grid=()=>{
+    const nav=createNav(m,()=>m.furniture),cells=[];
+    for(let y=-100;y<=800;y+=4)for(let x=-50;x<=1000;x+=4)cells.push(+nav.free(x,y));
+    return cells;
+  };
+  // The rubbish bin came later: it takes the 32 cells it stands on, and without it the grid is as captured.
+  const withBin=grid();
+  TRASH_BIN.visible=false;
+  const owner=grid();
+  delete TRASH_BIN.visible;
+  assert.equal(owner.filter((free,i)=>free!==withBin[i]).length,32);
   assert.equal(hash(owner),'e21302f1623bf2aa1d6a72cc28a4785329ae54d870729824e21efd4fababed69');
   assert.equal(hash(makeDogBrain(m,m.furniture).walkGrid()),'e4f883ea726205c865e74275953b8c659f5c4f572ff58311d08d29eb75aa9c4d');
 });

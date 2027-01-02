@@ -164,7 +164,7 @@ test('omitting refresh keeps the original 100 ms cache and exponential fade', {s
 });
 
 import {createChoiceView,createLeapGuard,PLACES} from './camera_choice.js';
-import {createNav} from './fpv_nav.js';
+import {createNav,TRASH_BIN} from './fpv_nav.js';
 import {exerciseSpots,viewBarriers} from './fpv_workout.js';
 import {isSeatFurniture,seatPose,standBeside} from './fpv_seats.js';
 
@@ -177,7 +177,8 @@ test('every fixed shot returns to auto without sticking on short partitions', {s
   const V=(...xyz)=>new T.Vector3(...xyz);
   const orbit={yaw:0,pitch:0,scale:1},turns=[0,Math.PI/2,Math.PI,3*Math.PI/2];
   const free=[],counts={};
-  for(let x=0;x<950;x+=35)for(let y=0;y<690;y+=35)if(nav.free(x,y))free.push({x,y});
+  // The spot under the rubbish bin stays in the list, or every later sample would move by one.
+  for(let x=0;x<950;x+=35)for(let y=0;y<690;y+=35)if(nav.free(x,y)||Math.hypot(x-TRASH_BIN.x,y-TRASH_BIN.y)<20)free.push({x,y});
   const exhaustive=process.env.DOORCAM_ALL==='1';
   const fpv=readFileSync(new URL('./fpv.js',import.meta.url),'utf8');
   assert.match(fpv,/if\(leavingFixedPose.*\)glide\.reset\(\)/);

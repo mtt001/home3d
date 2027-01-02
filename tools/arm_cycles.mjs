@@ -18,11 +18,11 @@ const nav = createNav(model, () => model.furniture);
 export async function armCycles(only, fps=60, starts=3){
   await prepareJuice();
   const {avatar,THREE:T,bone}=await load();
-  // The rig's idle clock spans activities. Append the new row so the
+  // The rig's idle clock spans activities. Append the new rows so the
   // established cycles retain their three original starting phases.
   const ids=only||[...new Set([...day,...storyDay].map(r=>r[1]).concat(Object.keys(DAILY),
     ...Array.from({length:24},(_,h)=>choices(h).filter(c=>!c.kind).map(c=>c.id)))
-    .filter(id=>id!=='facewash').concat('facewash'))];
+    .filter(id=>!['facewash','trash'].includes(id)).concat('facewash','trash'))];
   const result={};
   for(const id of ids){
     const spot=station(id,model.furniture,nav,nav.spawn());
