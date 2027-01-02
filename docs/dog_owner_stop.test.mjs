@@ -82,3 +82,15 @@ test('a new command, a guide target and a rebuild all forget the old wait',()=>{
   Function('a',source.match(/  function freshWay\(a\)\{.*\}\n/)[0]+'freshWay(a)')(a);
   assert.deepEqual(a,{ownerStopSince:null,mealWaitAt:null,ownerSqueezeUntil:null,failedOwnerWaits:0});
 });
+
+test('a dog approaching from behind waits while he works at the bin',()=>{
+  const {room,a,stop}=setup();
+  room.ownerActivity={id:'trash'};
+  room.hour=19;
+  a.asked=false;
+  a.reserved=null;
+  assert.equal(stop(a,{x:0,y:0},1/60),true);
+  assert.equal(a.speed,0);
+  room.ownerPath=[{x:1,y:1}];
+  assert.equal(stop(a,{x:0,y:0},1/60),false);
+});

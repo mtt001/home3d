@@ -268,7 +268,7 @@ export function makeDogBrain(model,items,options={}) {
   }
   function ownerStops(a,next,dt){
    if(routine?.phase==='sleep'||room&&(room.hour>=21||room.hour<6))return false;
-   if(!room?.owner||room.ownerActivity||room.ownerPath?.length||
+   if(!room?.owner||(room.ownerActivity&&room.ownerActivity.id!=='trash')||room.ownerPath?.length||
    Math.hypot(room.owner.x-stoodX,room.owner.y-stoodY)>=4||a.play||a.guideRoute)return false;
    const p=a.item,o=room.owner,dx=next.x-p.x,dy=next.y-p.y,d=Math.hypot(dx,dy);
     // Thunder: she is on her way to him, he is not in her way.
@@ -526,8 +526,8 @@ export function makeDogBrain(model,items,options={}) {
     const i=wayN>2?2:wayN-1,dx=way[i*3]-way[0],dy=way[i*3+1]-way[1],l=hypot(dx,dy)||1;
     stepX=dx/l;stepY=dy/l;
   }
-  const stepOK=(p,q,o=room?.owner)=>!o||room.ownerActivity||segD(o.x,o.y,p.x,p.y,q.x,q.y)>=min(20,sqrt(dist2(p,o))-1e-8);
-  const launchOK=(p,q,o=room?.owner)=>!o||room.ownerActivity||segD(o.x,o.y,p.x,p.y,q.x,q.y)>=35;
+  const stepOK=(p,q,o=room?.owner)=>!o||(room.ownerActivity&&room.ownerActivity.id!=='trash')||segD(o.x,o.y,p.x,p.y,q.x,q.y)>=min(20,sqrt(dist2(p,o))-1e-8);
+  const launchOK=(p,q,o=room?.owner)=>!o||(room.ownerActivity&&room.ownerActivity.id!=='trash')||segD(o.x,o.y,p.x,p.y,q.x,q.y)>=35;
   function dropOK(seat,p,o=room?.owner){
     if(!wayN&&o)return segD(o.x,o.y,seat.x,seat.y,p.x,p.y)>=min(30,sqrt(dist2(o,seat)))-.01;
     for(let i=0;i<wayN;i++){
