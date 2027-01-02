@@ -148,7 +148,8 @@ export function trashRig(T,k) {
       const hw=(1-ramp(u,2.45,3))*w;
       // During a stop the bag is lowered beside the shoe before the hand opens.
       if(stow>0&&dep<.98){
-        const lower=ramp(stow,0,.73);
+        // Let the final stride land before solving a planted squat.
+        const lower=ramp(stow,.11,.73);
         neck.lerp(local(v(),46,18,29),lower);
         arms.stoop?.(24*lower*w,null,0,true);
         turnBody(spine,v(1,0,0),-.62*lower*w);

@@ -51,7 +51,7 @@ const bodyIndices=outfit?[...new Set(outfit.geometry.index.array)].filter((_,i)=
 Object.assign(result,{binBodyHits:0,binHandShellHits:0,bagBodyHits:0,lidFrames:0,
   lidMaxGap:0,lidMinGap:Infinity,closeMaxGap:0,closeMinGap:Infinity,closeFrames:0,tripSeconds:0,walkSeconds:0});
 let previous=null, previousFeet=null, previousPose=null, wasWalking=false, stillFrames=0, previousYaw=null;
-Object.assign(result,{rimViolations:0,minExitBottom:Infinity,walkSwing:0,settledFootDrift:0});
+Object.assign(result,{rimViolations:0,minExitBottom:Infinity,walkSwing:0,settledFootDrift:0,plantedStep:0,plantedFrames:0});
 function sample(p,yaw,pose,walking,footing,walked,measure=true){
   avatar.update({visible:true,dt:1/60,x:p.x,z:p.y,yaw,life:pose,walking,footing,
     floorWalk:walking,freeWalk:true,walkDistance:walked,automatic:true,approach:pose?.id});
@@ -79,6 +79,11 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true){
       if(!walking&&previousFeet)for(let i=0;i<2;i++){
         const drift=feet[i].distanceTo(previousFeet[i]);
         result.maxFootDrift=Math.max(result.maxFootDrift,drift);
+        // Report the braking interval above as well as work after both feet land.
+        if(stillFrames>=40){
+          result.plantedStep=Math.max(result.plantedStep,drift);
+          if(!i)result.plantedFrames++;
+        }
         if(!wasWalking&&stillFrames>18&&drift>result.settledFootDrift){result.settledFootDrift=drift;result.footAt=JSON.stringify({leg:pose.leg,t:pose.t,stow:pose.stow,stillFrames});}
       }
       const bag=avatar.root.getObjectByName('trash-bag');
