@@ -136,3 +136,7 @@ test('a night request leaves both resting dogs asleep on the way to tea and at t
     }
   }
 });
+test('a tea report is dropped and what follows it still runs',()=>{
+  for(const text of ['泡杯茶了然後看電視','茶泡好了，看電視','泡茶了，接著看電視'])assert.deepEqual(understand(text).steps?.map(s=>s.kind),['tv'],text);
+  assert.equal(understand('泡茶然後看電視').steps.length,2);
+});

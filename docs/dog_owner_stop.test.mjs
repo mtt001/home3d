@@ -85,7 +85,7 @@ test('a new command, a guide target and a rebuild all forget the old wait',()=>{
 
 test('a dog approaching from behind waits while he works at the bin',()=>{
   const {room,a,stop}=setup();
-  room.ownerActivity={id:'trash'};
+  room.ownerActivity={id:'trash',afoot:true};
   room.hour=19;
   a.asked=false;
   a.reserved=null;

@@ -2112,7 +2112,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
       const a=life.activity,p=a?.seat||point;
       // Where the dishes will go, from the moment he takes them up: the dogs go ahead.
       if(a?.id==='bowls'&&life.pose?.t>=35.2)a.to??=station('feed',getFurniture(),nav,a.end,{fromKitchen:true});
-      return active&&a?{to:a.to&&{...a.to.end,yaw:a.to.yaw},serve:!!a.fromKitchen,id:a.id,t:life.pose?.t||0,weight:life.pose?.weight??0,x:p.x,y:p.y,yaw,itemId:a.itemId,alone:a.alone}:null;
+      return active&&a?{to:a.to&&{...a.to.end,yaw:a.to.yaw},serve:!!a.fromKitchen,id:a.id,t:life.pose?.t||0,weight:life.pose?.weight??0,x:p.x,y:p.y,yaw,itemId:a.itemId,alone:a.alone,afoot:!a.seat&&!['bowls','feed'].includes(a.id)}:null;
     },
     get workoutState(){return active&&point&&lastWorkoutMove?{active:true,move:lastWorkoutMove,x:point.x,y:point.y,yaw,space:reachSpace(exercise.routine)}:null;},
     // `turning`: still stepping round to the way he throws.
