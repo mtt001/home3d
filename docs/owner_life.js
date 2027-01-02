@@ -500,7 +500,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
           if(current.dawn&&select(time())[1]==='brush')did.add(facewashKey()+'brush');
           const hour=taipeiHour(current.washStart);
           // A wash he was given for the afternoon ends its own row; the evening one stays.
-          if(hour<12||hour>=20||!asked&&!pick().asked)did.add(facewashKey(current.washStart));
+          if(hour<12||hour>=20||!asked&&!current.booking&&!pick().asked)did.add(facewashKey(current.washStart));
         }
         if(current.id==='trash'&&elapsed>long){did.add(trashKey());wander?.done?.('trash');}
         const row=asked?null:pick();

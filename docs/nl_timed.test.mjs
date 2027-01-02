@@ -301,3 +301,21 @@ test('one he stopped is not started again by itself, reload or not',t=>{
     assert.equal(count(home.begun,'wipe','14:40','15:15'),1,JSON.stringify(home.begun));
   }finally{home.end();}
 });
+
+test('an afternoon wash leaves the evening one; at the routine’s own hour the job before is not repeated',t=>{
+  for(const [text,asked,id,from,to,times,before] of [
+    ['下午三點洗臉','14:40','facewash','20:30','22:10',1],
+    ['傍晚六點餵狗','17:20','bowls','17:40','18:55',1,'cook'],
+    ['下午四點半收衣服','16:05','takein','16:20','17:00',1,'stretch'],
+  ]){
+    fresh();const clockAt=t.mock.method(Date,'now',()=>at(asked));
+    const {steps}=understand(text);assert.ok(book(steps[0],at(asked)).say,text);
+    const d=day(at(asked));
+    try{
+      d.until(at(from));const n=before&&d.begun.filter(([x])=>x===before).length;
+      d.until(at(to));
+      assert.equal(count(d.begun,id,from,to),times,text+' '+JSON.stringify(d.begun));
+      if(before)assert.equal(d.begun.filter(([x])=>x===before).length,n,text+' again '+before+' '+JSON.stringify(d.begun));
+    }finally{d.end();clockAt.mock.restore();}
+  }
+});

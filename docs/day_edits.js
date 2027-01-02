@@ -35,8 +35,7 @@ export function episodes(base,ms=Date.now()){
       return {...e,done:c.done,started:c.started,row:c.hour==null?e.row:[c.hour,...e.row.slice(1)],skip:!!c.skip,gone:!!c.gone,set:e.added||c.hour!=null||!!c.keep};
     })
     .filter(e=>!e.gone);
-  // After the earliest evening 熄燈 no routine row gets him up: brushing stays just before bed, the
-  // rest are left out. What the owner timed or added stays.
+  // After the earliest evening 熄燈 only brushing, just before it, and what he timed stay.
   const beds=all.filter(e=>e.row[1]==='sleep'&&e.row[0]>=18&&!e.skip).map(e=>e.row[0]);
   if(beds.length){
     const bed=Math.min(...beds);
@@ -50,16 +49,17 @@ export function episodes(base,ms=Date.now()){
   return all.sort((a,b)=>a.row[0]-b.row[0]);
 }
 
-/** The rows the life day follows. The same array until something changes: it is asked often. */
+/** The rows the day follows: the same array until something changes. */
 export function edited(base,ms=Date.now()){
   const day=Math.floor((ms+8*3600000)/86400000);
   if(cache.day===day&&cache.version===version&&cache.base===base)return cache.rows;
   const {changes,added}=read(ms);
   let rows=base;
   if(added.length||Object.keys(changes).length){
-    // `asked`: he put it there or timed it himself, so it runs at any hour.
-    const all=episodes(base,ms);   // bookings wait, they are not rows
-    rows=all.filter(e=>!e.skip&&!e.once&&!all.some(o=>o.done&&o.row[1]===e.row[1]&&o.row[0]===e.row[0])).map(e=>e.set?Object.assign([...e.row],{asked:true}):e.row);
+    // `asked`: he timed it, so it runs at any hour. Bookings are no rows.
+    const all=episodes(base,ms);
+    const did=e=>!['read','pad','tv','sleep'].includes(e.row[1])&&all.some(o=>o.done&&o.row[1]===e.row[1]&&o.row[0]===e.row[0]);
+    rows=all.filter(e=>!e.skip&&!e.once).map(e=>did(e)?[e.row[0],'tv','看電視 Watching TV']:e.set?Object.assign([...e.row],{asked:true}):e.row);
     if(!rows.length)rows=base;
   }
   cache={day,version,base,rows};
