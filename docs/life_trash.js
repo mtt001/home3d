@@ -1,51 +1,9 @@
-// The bin lives on the kitchen floor. The tied bag follows his right hand on
-// the walk to the entry. All dimensions and plan coordinates are centimetres.
-import { TRASH_BIN as bin } from './fpv_nav.js';
+import {trashBeat, TRASH_LID_ANGLE} from './life_bin.js';
+export {trashBin, trashBeat, TRASH_LID_ANGLE} from './life_bin.js';
 
-export const TRASH_LID_ANGLE=1.47;
 const clamp = x => Math.max(0, Math.min(1, x));
 const ease = x => { const t=clamp(x); return t*t*(3-2*t); };
 const ramp = (t,a,b) => ease((t-a)/(b-a));
-
-export function trashBeat(pose) {
-  const t=pose?.t??0, leg=pose?.leg??0;
-  const stop=pose?.stops?.[leg], u=Math.max(0,t-(stop?.at??0));
-  // On a walk the activity clock is held at the beginning of the next stop.
-  const stow=pose?.stow==null?0:clamp(pose.stow/6);
-  const lidTime=leg===0?t*(1-ease(stow)):t;
-  const open=ramp(lidTime,.65,1.9)*(1-ramp(lidTime,14.7,15.8))*(1-ramp(stow,.65,1));
-  return {t,leg,u,stow,open,
-    gather:ramp(t,2.1,3.5), tie:ramp(t,3.5,5.9), lift:ramp(t,5.9,8),
-    deposit:leg===1?ramp(u,.65,2.4):leg>1?1:0,
-    line:leg===2?ramp(u,.35,3.1):0};
-}
-
-// Persistent kitchen fixture. The moving lid pivots at its rear edge.
-export function trashBin(T, scene, cx, cy) {
-  const group=new T.Group(); group.name='kitchen-bin';
-  group.position.set(bin.x-cx,0,bin.y-cy); scene.add(group);
-  const part=(parent,geo,color,x=0,y=0,z=0,extra={})=>{
-    const m=new T.Mesh(geo,new T.MeshStandardMaterial({color,roughness:.78,...extra}));
-    m.position.set(x,y,z); parent.add(m); return m;
-  };
-  part(group,new T.CylinderGeometry(13,10.5,42,24,1,true),0x747e81,0,21,0,{side:T.DoubleSide});
-  part(group,new T.CylinderGeometry(10.5,10.5,1,24),0x525c60,0,.5,0);
-  part(group,new T.CylinderGeometry(12.4,11.8,5,24,1,true),0x41494b,0,42,0,{side:T.DoubleSide});
-  const rim=part(group,new T.TorusGeometry(12.5,.7,8,24),0x545f62,0,44,0);
-  rim.rotation.x=Math.PI/2;
-  const liner=part(group,new T.CylinderGeometry(11.7,8,23,24,1,true),0x779895,0,32.5,0,{side:T.DoubleSide});
-  const fold=part(group,new T.TorusGeometry(11.65,.42,6,24),0xa7c1ba,0,44,0);
-  fold.rotation.x=Math.PI/2;
-  const hinge=new T.Group(); group.add(hinge); hinge.position.set(0,44,-12);
-  part(hinge,new T.CylinderGeometry(13,13,.9,24),0x899296,0,0,12);
-  part(hinge,new T.BoxGeometry(3,1.2,1.8),0x657073,0,.6,21);
-  part(hinge,new T.BoxGeometry(7,.8,2.4),0x657073,0,1,21);
-  return pose => {
-    const beat=pose?.id==='trash'?trashBeat(pose):null;
-    hinge.rotation.x=beat?-TRASH_LID_ANGLE*beat.open:0;
-    fold.visible=liner.visible=!beat||beat.t<8||beat.leg===2&&beat.u>=3.1||beat.stow>.65;
-  };
-}
 
 // The neck is the origin. The soft sides hang below the hand.
 export function trashRig(T,k) {
@@ -101,12 +59,19 @@ export function trashRig(T,k) {
     edge.add(shift);
     gripNeck(edge,w,true);
   }
+  // The clock holds at each walking leg. Keep joining through those frames,
+  // independent of the per-frame reset of the avatar's resting pose.
+  let seen=null, trip=null, joined=0;
   function draw(prop,pose,weight) {
     const beat=trashBeat(pose), {leg,stow}=beat;
     const t=leg===0?beat.t*(1-ease(stow)):beat.t;
     const u=leg===2?beat.u*(1-ease(stow)):beat.u;
     const binSpot=pose.stops[0].spot, door=pose.stops[1].spot;
-    const w=weight, lift=ramp(t,5.9,8), out=ramp(t,7.1,8), neckHeight=39.5+14.5*ramp(t,2.1,3.5);
+    const time=beat.t+(pose.stow??0);
+    if(trip!==pose.stops||time<seen||time>seen+3)joined=time>.05&&weight>.1?0:1;
+    else joined=Math.min(1,joined+(time-seen||1/60)/1.2);
+    trip=pose.stops;seen=time;
+    const w=weight*ease(joined), lift=ramp(t,5.9,8), out=ramp(t,7.1,8), neckHeight=39.5+14.5*ramp(t,2.1,3.5);
     const dep=leg===1?ramp(u,.65,2.4):leg>1?1:0;
     const neck=prop.full.position;
     planned(pose,binSpot,neckHeight,neck);
@@ -126,8 +91,9 @@ export function trashRig(T,k) {
     if(leg===0)prop.full.quaternion.multiply(gripQ.setFromAxisAngle(up,ramp(t,3.5,5.9)*Math.PI*2));
     if(leg<=1){
       // A slight outward hang clears the knee. The pendulum follows the stride.
-      const k=ramp(out,.2,.75)*(1-dep);
-      prop.full.quaternion.premultiply(gripQ.setFromAxisAngle(v(0,0,1),.40*k));
+      const k=ramp(out,.2,.75)*(1-dep)*(leg===1?1-ramp(stow,.11,.68):1);
+      const clearance=.12*(1-ramp(walkDistance,50,75));
+      prop.full.quaternion.premultiply(gripQ.setFromAxisAngle(v(0,0,1),(.40+clearance)*k));
       prop.full.quaternion.premultiply(gripQ.setFromAxisAngle(v(1,0,0),.09*swing*(1-dep)));
     }
     const dist=Math.hypot(root.position.x+(pose.origin?.x??0)-door.x,
@@ -167,15 +133,15 @@ export function trashRig(T,k) {
       turnBody(spine,v(0,0,1),.04*ramp(walkDistance,55,95)*(1-db)*(1-ramp(stow,0,.3))*w);
       const hw=(1-ramp(u,2.45,3))*w;
       // During a stop the bag is lowered beside the shoe before the hand opens.
+      const lower=ramp(stow,.11,.68);
       if(stow>0&&dep<.98){
         // Let the final stride land before solving a planted squat.
-        const lower=ramp(stow,.11,.73);
-        neck.lerp(local(v(),46,18,29),lower);
-        arms.stoop?.(24*lower*w,null,0,true);
-        turnBody(spine,v(1,0,0),-.62*lower*w);
+        neck.lerp(local(v(),25,35,29),lower);
+        arms.stoop?.(44*lower*(1-db)*w,null,0,true);
+        turnBody(spine,v(1,0,0),-.72*lower*(1-db)*w);
       }
-      const actual=gripNeck(neck.clone(),hw*(1-ramp(stow,.73,1)),false,1-dep);
-      if(actual&&dep<1)neck.lerp(actual,hw*(1-dep)*(1-ramp(stow,.73,1)));
+      const actual=gripNeck(neck.clone(),hw*(1-ramp(stow,.73,1)),false,(1-dep)*(1-lower));
+      if(actual&&dep<1)neck.lerp(actual,hw*(1-dep)*(1-ramp(stow,.62,.68)));
     } else if(leg===2){
       const work=ramp(u,0,.85)*(1-ramp(u,2.9,3.25));
       const closeBend=ramp(u,3.25,3.7)*(1-ramp(u,4.65,5));

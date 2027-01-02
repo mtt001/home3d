@@ -1,4 +1,5 @@
 const {hypot,cos,sin,atan2,abs,min,max,floor,sqrt,ceil,PI,exp,round,imul}=Math;
+import {TRASH_BIN} from './fpv_nav.js';
 import {deskResponse} from './life_desk_pause.js';
 import {watchTogether} from './life_watch.js';
 import {pairRoutine} from './dog_pair.js';
@@ -49,6 +50,7 @@ function itemPoint(item,lx=0,ly=0) {
   return { x:item.x+lx*c-ly*s,y:item.y+lx*s+ly*c };
 }
 function hits(x,y,item,margin=DOG_RADIUS) {
+  if(item===TRASH_BIN)return hypot(x-item.x,y-item.y)<item.w/2+margin+6; // round bin, plus room to turn
   const dx=x-item.x,dy=y-item.y,a=item.angle||0;
   const lx=dx*cos(a)+dy*sin(a);
   const ly=-dx*sin(a)+dy*cos(a);
@@ -116,7 +118,7 @@ export function makeDogBrain(model,items,options={}) {
   function buildGrid(nextItems) {
    gridBuilds++;
    const rooms=model.rooms||[],walls=model.walls||[],openings=model.openings||[];
-   const active=(nextItems||[]).filter(f=>f.visible!==false&&f.category!=='dog' &&
+   const active=[...(nextItems||[]),TRASH_BIN].filter(f=>f.visible!==false&&f.category!=='dog' &&
    (f.elev == null||f.elev < 20)&&f.category!=='curtain'&&f.category!=='doordeco');
    const xs=rooms.flatMap(r=>(r.points||[]).map(p=>p[0]));
    const ys=rooms.flatMap(r=>(r.points||[]).map(p=>p[1]));

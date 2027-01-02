@@ -83,7 +83,7 @@ function tip(name){
   for(const j of ids){mesh.getVertexPosition(j,vert).applyMatrix4(mesh.matrixWorld);out.add(vert);}
   return out.multiplyScalar(1/(ids.length||1));
 }
-function hit(key,pose,p){if(!process.env.TRASH_HITS)return;const k=key+'/'+(pose.leg??0)+'/'+Math.floor(pose.t*2)/2;if(Object.keys(hits).length<45)hits[k]=[...p.toArray().map(x=>+x.toFixed(1))];}
+function hit(key,pose,p){if(!process.env.TRASH_HITS)return;const k=key+'/'+(pose.leg??0)+'/'+pose.t.toFixed(3)+'/'+pose.stow?.toFixed(3);if(Object.keys(hits).length<45)hits[k]=[...p.toArray().map(x=>+x.toFixed(1))];}
 const outfit=avatar.root.getObjectByName('outfit-baked');
 const bodyIndices=outfit?[...new Set(outfit.geometry.index.array)].filter((_,i)=>i%32===0):[];
 Object.assign(result,{binBodyHits:0,binHandShellHits:0,bagBodyHits:0,lidFrames:0,
@@ -130,6 +130,11 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true,normal=false){
       const bag=avatar.root.getObjectByName('trash-bag');
       if(bag?.visible&&bag.parent.visible){
         const centre=bag.getWorldPosition(v()), bottom=centre.y-29;
+        if(pose.leg===1&&pose.t<8.1&&pose.stow!=null){
+          const gap=hands[1].distanceTo(centre);
+          if(bottom>.5)result.stopGrip=Math.max(result.stopGrip??0,gap);
+          if(gap>10)result.stopRelease??=bottom;
+        }
         const offset=Math.hypot(centre.x-TRASH_BIN.x,centre.z-TRASH_BIN.y);
         if((pose.leg??0)===0&&pose.t>=5.9&&offset>1){
           result.minExitBottom=Math.min(result.minExitBottom,bottom);
@@ -269,7 +274,11 @@ function run(stopFrame=null,startIndex=-1,compareWalk=false,baseline=false){
     // Record the normal trip. For each interruption sample the preceding
     // second and the complete return of the hands.
     if(stopFrame!==null&&frame===Math.max(0,stopFrame-60)){previous=null;previousFeet=null;}
-    if(startIndex>=0||stopFrame===null||frame>=stopFrame-60){
+    // Draw the approach too. Skipping it makes a ready rig look like an
+    // import that arrived one second before the interruption.
+    if(stopFrame!==null&&frame<stopFrame-60){
+      sample(p,bodyYaw,baseline?null:pose,walking,footing,walked,false,baseline);
+    }else{
       const before=previousFeet;
       sample(p,bodyYaw,baseline?null:pose,walking,footing,walked,startIndex<0&&!baseline,baseline);
       if(compareWalk&&stopped&&before&&after<120){

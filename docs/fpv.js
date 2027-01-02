@@ -24,6 +24,7 @@ import {createAvoidance,createLensGuard,createPetClip,createPartitions} from './
 import {workSurfaces} from './camera_veil.js';
 import {createOrbit, followPose, orbitButtons, createSightline} from './fpv_orbit.js';
 import { createHomeDogJourney, dogCamera, indoorDepartureTargets } from './home_dog_journey.js';
+import { trashBin } from './life_bin.js';
 import { createNav } from './fpv_nav.js';
 import { createInput } from './fpv_input.js';
 import { findPath } from './fpv_path.js';
@@ -757,8 +758,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   }});
   const house=houseLife({host});
   // On his feet and in the picture he soon finds something to do; seated, or seen through his own eyes, not.
-  let updateTrashBin=null;
-  import('./life_trash.js').then(m=>{updateTrashBin=m.trashBin(THREE,scene,cx,cy);}).catch(e=>console.warn('kitchen bin',e));
+  const updateTrashBin=trashBin(THREE,scene,cx,cy);
   let toldToStop=false, company=false;
   const life=createLife({host,patience:()=>!thirdShown||events.isSeated()||kneeling()?IDLE_START:toldToStop?STOPPED_START:company?COMPANY_START:STANDING_START,select:storyAt,wander:wander&&{
     get row(){return wander.row;},get item(){return wander.item;},

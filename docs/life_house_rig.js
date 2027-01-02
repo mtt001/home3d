@@ -135,15 +135,17 @@ export function houseRig(T, k) {
     jobs.bed = [c.buildBed, c.bed];
     Object.assign(jobs, m.houseWipingAndTidy(T, { ...k, planned, palm }));
   }).catch((e) => { fetching = null; console.warn('chores', e); });
-  let trashFetch=null;
-  const fetchTrash=()=>trashFetch??=import('./life_trash.js').then(m=>{
+  let trashFetch=null, attempted=null, retries=0;
+  const fetchTrash=()=>trashFetch??=import(retries ? './life_trash.js?retry='+retries : './life_trash.js').then(m=>{
     jobs.trash=m.trashRig(T,{...k,planned,palm});
-  }).catch(e=>{trashFetch=null;console.warn('trash',e);});
+  }).catch(e=>{trashFetch=null;retries++;console.warn('trash',e);});
   const props = new Map(), firstDraw = new WeakMap();
   const draw = (pose, weight) => {
     const job = jobs[pose.id], key = pose.id;
     if (!job && CHORES.includes(key)) {
-      if(key==='trash')fetchTrash();else fetchChores();
+      if(key==='trash'){
+        if(attempted!==pose.stops){attempted=pose.stops;fetchTrash();}
+      }else fetchChores();
       for (const other of props.values()) other.group.visible = false;
       return idle;
     }

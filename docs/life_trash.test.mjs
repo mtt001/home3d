@@ -122,7 +122,7 @@ test('manual completion prevents the scheduled trip that evening',()=>{
   }finally{[globalThis.window,globalThis.document]=saved;}
 });
 
-test('the evening wander offers trash only after a completed meal and once per day',()=>{
+test('even after supper only the timetable may select trash',()=>{
   let now=Date.UTC(2027,0,2,12,10), seed=8;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const w=createWander({select:()=>[0,'read','Reading'],clock:()=>now,random});
@@ -133,7 +133,7 @@ test('the evening wander offers trash only after a completed meal and once per d
     if(w.item!==prev&&w.item?.id==='trash'){n++;w.done('trash');}
     prev=w.item;
   }
-  assert.equal(n,1);
+  assert.equal(n,0);
 });
 
 test('real rig, sculpted hands and interruption probe',{skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},()=>{
@@ -149,10 +149,143 @@ test('real rig, sculpted hands and interruption probe',{skip:!(process.env.HOME3
   assert.equal(r.binBodyHits+r.binHandShellHits+r.bagBodyHits,0,JSON.stringify(r));
   assert.ok(r.plantedFrames>0&&r.plantedStep<.2,JSON.stringify(r));
   assert.equal(r.bagAfterStop,0);
+  assert.ok(r.stopGrip<=7.5&&Math.abs(r.stopRelease)<.5,JSON.stringify(r));
   assert.equal(r.rimViolations,0);
   assert.ok(r.minExitBottom>=44&&r.walkSwing>0,JSON.stringify(r));
   assert.ok(Number.isFinite(r.settledFootDrift)&&r.settledFootDrift<=r.maxFootDrift,JSON.stringify(r));
   assert.ok(r.trunkArmMax<=20&&r.carryArmMax<=20&&r.fistBendMin>=110&&r.palmAngleMax<=50,JSON.stringify(r));
   assert.ok(r.knotFrames>0&&r.knotTipMax<=2&&r.knotOpposed===r.knotFrames,JSON.stringify(r));
   assert.ok(r.carryStopStep<=r.normalStopStep,JSON.stringify(r));
+});
+
+test('completed rubbish clauses leave only subsequent commands',()=>{
+  const kinds=text=>understand(text).steps?.map(s=>s.kind)??[];
+  for(const report of ['垃圾倒了','垃圾丟了','垃圾都倒了','垃圾拿去倒了']){
+    assert.deepEqual(kinds(report),[],report);
+    assert.deepEqual(kinds(report+'，去看電視'),['tv']);
+  }
+});
+
+test('take out requests in both word orders',()=>{
+  for(const text of ['把垃圾拿出去','take the trash out','take out the rubbish'])
+    assert.deepEqual(understand(text).steps?.map(s=>s.kind),['trash'],text);
+});
+
+test('dog grid keeps the bin solid after furniture edits and allows kitchen trips',async()=>{
+  const {makeDogBrain}=await import('./dog_brain.js');
+  const m=structuredClone(model);
+  applyKitchenPhoto(m.furniture);
+  const dogs=makeDogBrain(m,m.furniture);
+  assert.ok(dogs.playMove('狗-1',{x:200,y:620},94,{polite:true}));
+  for(let frame=0;frame<500;frame++){
+    const [dog]=dogs.update(.05);
+    assert.ok(Math.hypot(dog.x-TRASH_BIN.x,dog.y-TRASH_BIN.y)>=26);
+  }
+  assert.ok(Math.hypot(dogs.poses[0].x-200,dogs.poses[0].y-620)<30);
+  for(let i=0;i<2;i++){
+    if(i){m.furniture.find(f=>f.id==='玄關-4').x++;dogs.rebuild(m.furniture);}
+    assert.equal(dogs.clearFloor(300,550),false);
+    for(const room of m.rooms.filter(r=>/廚房|後陽台/.test(r.name)))
+      assert.equal(dogs.tripPlan(['狗-1','狗-2'],room.points)?.length,2,room.name);
+    for(const id of ['狗-1','狗-2']){
+      const p=dogs.findDogPath(id,{x:510,y:470}).at(-1);
+      assert.ok(Math.hypot(p.x-510,p.y-470)<65);
+    }
+  }
+});
+
+test('late trash hands and carrying stop on the real rig',{skip:!(process.env.HOME3D_THREE_MODULE||process.env.THREE_MODULE)},async t=>{
+  const {load}=await import('../tools/motion_fixture.mjs');
+  const {THREE:T,avatar,bone}=await load();
+  const right=bone('palmr'), left=bone('palml');
+  let x=300,z=598;
+  const frame=pose=>{
+    avatar.update({visible:true,dt:1/60,x,z,yaw:0,automatic:true,life:pose});
+    avatar.root.updateMatrixWorld(true);
+    return [right,left].map(b=>b.getWorldPosition(new T.Vector3()).add(new T.Vector3(0,5,-2.2).applyQuaternion(b.getWorldQuaternion(new T.Quaternion()))));
+  };
+  const scene=()=>({...houseStation('trash',model.furniture,nav,{x:300,y:598}),choreography:true,weight:1});
+  await t.test('an offline motion import retries on the next request, with the bin still present',async()=>{
+    const {register}=await import('node:module');
+    const {trashBin}=await import('./life_bin.js');
+    const room=new T.Scene();
+    trashBin(T,room,0,0);
+    assert.ok(room.getObjectByName('kitchen-bin')?.visible);
+    register('data:text/javascript,'+encodeURIComponent(`
+      export async function resolve(id,context,next){
+        if(id==='./life_trash.js'&&context.parentURL.endsWith('/life_house_rig.js'))throw Error('offline');
+        return next(id,context);
+      }`));
+    const first={...scene(),leg:0,t:0}, warn=console.warn;
+    let errors=0;
+    console.warn=(...args)=>{if(args[0]==='trash')errors++;else warn(...args);};
+    try{
+      for(let i=0;i<4;i++){
+        frame(first);
+        await new Promise(r=>setTimeout(r,20));
+      }
+      assert.equal(errors,1);
+      assert.ok(!avatar.root.getObjectByName('trash-bag'));
+      const retry={...scene(),leg:0,t:0};
+      for(let i=0;i<50&&!avatar.root.getObjectByName('trash-bag');i++){
+        frame(retry);
+        await new Promise(r=>setTimeout(r,10));
+      }
+      assert.ok(avatar.root.getObjectByName('trash-bag'));
+      assert.equal(errors,1);
+    }finally{console.warn=warn;}
+  });
+  await import('./life_trash.js');
+  await new Promise(r=>setImmediate(r));
+  await t.test('late module joins from the resting palms',()=>{
+    let worst=0;
+    for(const at of [.1,.6,1.5,3,5,7,8,12,16,19,23,26,28]){
+      const pose=scene();
+      x=at>=16&&at<23?900:300;z=x===900?585:598;
+      let prev;
+      for(let i=0;i<30;i++)prev=frame(null);
+      for(let i=0;i<90;i++){
+        const s=at+i/60;
+        pose.t=s<8?s:s<17?8:s<20?s-9:s<25?11:Math.min(16,s-14);
+        pose.leg=s<8?0:s<20?1:2;
+        const hands=frame(pose);
+        hands.forEach((p,j)=>worst=Math.max(worst,p.distanceTo(prev[j])));
+        prev=hands;
+      }
+    }
+    t.diagnostic("late step cm "+worst);
+    assert.ok(worst<=8,'late step cm '+worst);
+  });
+  await t.test('carry stop keeps the neck in hand until grounded',()=>{
+    const pose={...scene(),leg:1,t:8};
+    for(let i=0;i<100;i++)frame(pose);
+    const bag=avatar.root.getObjectByName('trash-bag');
+    let release=null;
+    for(let i=0;i<=360;i++){
+      pose.stow=i/60;
+      const [hand]=frame(pose),neck=bag.getWorldPosition(new T.Vector3());
+      if(neck.y>29.5)assert.ok(hand.distanceTo(neck)<7.5,'grip lost before landing');
+      if(hand.distanceTo(neck)>10)release??=neck.y-29;
+    }
+    t.diagnostic("release height cm "+release);
+    assert.ok(release!=null&&Math.abs(release)<.5,'release height cm '+release);
+  });
+});
+
+test('wander leaves time for the 19:54 trip after supper',()=>{
+  for(const random of [0,.5,.85,.99]){
+    let now=Date.UTC(2027,0,2,11,49);
+    const job={start:()=>true,busy:()=>true,stop(){}};
+    const w=createWander({select:storyAt,clock:()=>now,random:()=>random,run:{play:job,workout:job}});
+    w.begin();
+    w.done('eat');
+    for(let i=0;i<300;i++){
+      now+=1000;
+      w.tick(1,{ready:true,doing:true});
+      if(i<299)assert.notEqual(w.row?.[1],'trash');
+    }
+    assert.equal(w.row?.[1],'trash');
+    w.done('trash');
+    assert.notEqual(w.row?.[1],'trash');
+  }
 });
