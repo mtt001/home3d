@@ -182,6 +182,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   const mealKey=row=>Math.floor((time()+(8-row[0])*3600000)/86400000)+'meal@'+row[0];
   const atMeal=()=>current?.id==='bowls'||current?.id==='feed'&&current.fromKitchen;
   const eaten=()=>current?.fromKitchen&&last?.fromKitchen&&!!last.dining?.eaten.every(v=>v>=.99);
+  const owed={};
   // The counter work done: with the dishes in his hands he walks to the feeding place.
   function serve(){
     const next=begin('feed',{fromKitchen:true});
@@ -216,6 +217,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     let row=selectRow===storyAt?morning.select(raw,time()):raw;
     if(replay!==null||selectRow!==storyAt)return row;
     if(row.booking)return bookings.as(row,choreograph);
+    row=bookings.owing?.(owed,row,did,time())??row;
     // A command can finish before the scheduled wash. Only skip the
     // remaining brush time if that command interrupted brushing at dawn.
     if(row[3]?.dawn&&did.has(facewashKey())&&
@@ -289,6 +291,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     // Stopped: this tea is not planned again, one at another hour is.
     const row=select(time());
     if(current?.id==='tea'&&row[1]==='tea')did.add(teaKey(current.teaStart)+row[0]);
+    if(current?.id===owed.row?.[1])owed.row=0;
     if(replay===null)bookings.finish?.(current?.booking,time());
     up=null;halt(stow===true);
   }
@@ -423,7 +426,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       // Asked for what he is already doing: he carries on.
       if(choreograph&&id!=='juice'&&current?.id===id&&(!dish||current.menu?.food===dish.food)&&!(id==='feed'&&eaten())){replay=null;asked=row;return true;}
       const on=seatedOn();
-      replay=null;cancel();
+      const due=owed.row;replay=null;cancel();owed.row=due;
       asked=row;
       start(on);
       if(id==='wipe'&&current)wander?.done?.(id);
@@ -437,7 +440,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       current.path?.splice(0);depart=align=0;fade=1;
       return {...current.end,yaw:current.yaw};
     },
-    reset(){replay=null;cancel();morning.reset();held=null;depart=align=fade=0;last=entry=null;drift={dx:0,dy:0};stay=false;sat=satOn=null;rising=0;},
+    reset(){replay=null;cancel();owed.row=0;morning.reset();held=null;depart=align=fade=0;last=entry=null;drift={dx:0,dy:0};stay=false;sat=satOn=null;rising=0;},
     get stance(){return stance();},
     get holding(){return depart>0&&!!(current||up||last?.stow!=null||last?.fromBrew&&last.coffeeExit);},
     get sitting(){return seatedOn();},
@@ -478,6 +481,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         if(available&&available!=='wait'&&(wander?.row||idle>=IDLE_START||free>=(roused?IDLE_START:patience()))){roused=false;start();return;}
       }else if((check+=dt)>=(current.id==='wipe'?.1:1)||current.id==='bowls'&&elapsed>=MEAL_SECONDS){
         check=0;
+        if(selectRow===storyAt&&(asked||current.booking))bookings.owe?.(owed,storyDay,current.id,time());
         // What the owner asked for runs at any hour; his own jobs keep theirs.
         const mine=asked?asked[1]===current.id:pick()[1]===current.id&&pick().asked;
         if(mine?refused(current.id):!allowed(current.id,taipeiHour(time()))){asked=null;wander?.done?.(current.id);halt();return;}
@@ -515,7 +519,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
           if(roused){halt();return;}
           wander?.begin(asked[1]);asked=null;
         }
-        if(!asked&&wander?.item?.kind){   // he gets up to work out or play
+        if(!asked&&!current.booking&&wander?.item?.kind){   // he gets up to work out or play
           up=current.seat&&elapsed>0?current:null;halt(true);return;
         }
         // A meal under way is finished first; the dishes follow it anyway.

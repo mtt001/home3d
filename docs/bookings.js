@@ -3,7 +3,7 @@
 // started, done or stopped is written on the entry, so a reload does not bring it back.
 // owner_life.js asks through `bookings`.
 import {bookings,edited,episodes,read,change} from './day_edits.js';
-import {refused} from './life_house.js';
+import {refused,allowed,taipeiHour} from './life_house.js';
 import {lasts} from './life_daily.js';
 
 // These have no end of their own: done when the day has moved on, or another booking waits.
@@ -24,9 +24,32 @@ function ready(base,ms){
 function mark(key,patch,ms){
   if(key&&read(ms).added.some(a=>a.key===key))change(key,patch,ms);
 }
+const dayOf=ms=>Math.floor((ms+8*3600000)/86400000);
+const OWED=/^(tea|trash)$/,TV=['tv','看電視 Watching TV'];
+// What comes in place of a routine row whose job a booking has done. At dawn the next one starts early:
+// no minutes of TV between. Never the pour-over: it would be made twice.
+function after(live,i,did){
+  const e=live[i],n=live[i+1];
+  if(!(e.row[0]<7)||!n||n.row[1]==='brew')return TV;
+  if(did(n))return after(live,i+1,did);
+  return e.row[1]==='brew'?[n.row[1],n.row[2],{...n.row[3],fromBrew:true}]:n.row.slice(1);
+}
 const row=e=>e&&Object.assign([...e.row],{asked:true,booking:e.key});
 
 Object.assign(bookings,{
+  after,
+  /** Planned tea or rubbish whose time passes during a request is noted (`owed`)… */
+  owe(owed,base,doing,ms){
+    const hour=taipeiHour(ms),r=edited(base,ms).findLast(x=>hour>=x[0]);
+    if(r&&!r.asked&&OWED.test(r[1])&&r[1]!==doing)Object.assign(owed,{row:r,day:dayOf(ms)});
+  },
+  /** …and follows afterwards, once. `did`: the day's chores done. */
+  owing(owed,wanted,did,ms){
+    const r=owed.row,day=dayOf(ms);
+    if(!r)return;
+    if(owed.day!==day||!allowed(r[1],taipeiHour(ms))||did.has(day+r[1])||did.has(day+r[1]+r[0]))owed.row=0;
+    else if(!OWED.test(wanted[1]))return r;
+  },
   due:(base,ms)=>row(ready(base,ms)[0]),
   /** The dogs' meal starts with the bowls at the counter. */
   as:(r,choreograph)=>choreograph&&r[1]==='feed'?Object.assign([r[0],'bowls',...r.slice(2)],{asked:true,booking:r.booking}):r,
