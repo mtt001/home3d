@@ -370,10 +370,12 @@ export function dispatch(step,ctx){
   });
   // Only the day's list is written: nothing is started, from anywhere.
   if(kind==='timed')return command(label,label,t=>{
-    const {say,error}=book(step,ctx.clock?.());
+    const done=(step.all??[step]).map(s=>book(s,ctx.clock?.()));
     // `chip`: the whole text at the top, with no 重播 (it would book again).
+    const good=done.filter(d=>d.say),error=done.find(d=>d.error)?.error;
     if(error){t.chip=error;return t.fail(error);}
-    t.chip='已安排 ・ '+say.slice(2);t.reply=say;t.done();
+    t.chip=good.length>1?'已安排 ・ '+good.map(d=>d.what??d.say).join(' › '):good[0].chip;
+    t.reply=good.map(d=>d.say).join('；');t.done();
   },'timed');
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
   const handled=ctx.companion?.handle(step,ctx);
@@ -466,7 +468,10 @@ export function runPlan(steps,ctx){
     globalThis.dispatchEvent?.(new CustomEvent('home3d:dog-cue',{detail:{id:ids[dog.dog]||ids[0],action:'bark',times:1}}));
   const run=step=>dispatch(step,ctx);
   // Booking needs no picture and replaces nothing that waits for it.
-  if(steps.length===1&&steps[0].kind==='timed')return sequence(steps,run);
+  if(steps.every(s=>s.kind==='timed')){
+    const ticket=run(steps.length>1?{kind:'timed',all:steps,label:steps.map(s=>s.label).join(' › ')}:steps[0]);
+    return Object.assign(()=>ticket.cancel(),{ticket});
+  }
   waiting?.cancel();   // only the newest command counts
   waiting=null;
   if(sceneLoading(ctx))return runWhenReady(steps,ctx,run);

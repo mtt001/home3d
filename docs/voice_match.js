@@ -4,7 +4,8 @@ import {speechGuard,guardedSpeech,SORRY} from './voice_safety.js';
 import {intent} from './voice_intent.js';
 import {need} from './voice_needs.js';
 import {SOUNDS} from './voice_sounds.js';
-import {isQuestion,HUG_SLEEP,finished,dropWipeDone} from './nl_grammar.js';
+import {isQuestion,HUG_SLEEP,finished,dropWipeDone,negated} from './nl_grammar.js';
+import {hasTime} from './nl_timed.js';
 
 const sound=new Map();
 for(const group of SOUNDS.split(' ')){
@@ -135,13 +136,16 @@ export function match(texts,understand){
   if(finished(texts[0]))return {choices:[]};
   // 抱歉 sounds close to 抱起: an apology lifts nobody.
   if(SORRY.test(texts[0]))return {choices:[]};
+  // With a time named, a guess starts nothing now; a report, refusal or question books nothing either.
+  const clocked=hasTime(texts[0]);
+  if(clocked&&(negated(texts[0])||isQuestion(texts[0])||/已經|了/.test(texts[0].replace(/[點点]半?了/g,''))))return {choices:[]};
   let choices=[];
   // Do not allow a fallback or a lower-ranked transcript to redirect a
   // named command to her companion or silently expand it to both dogs.
   let target, dimRequested=false, again=false;
   const attempt=t=>{
     const result=t&&understand(t);
-    if(!result?.steps)return null;
+    if(!result?.steps||clocked&&result.steps.some(s=>!['timed','time','camera'].includes(s.kind)))return null;
     // 「麻吉過來吃水果」 is said to the dog, not an order for his own snack.
     if(/過來再?(?:去)?吃/.test(t)&&result.steps.some(s=>['breakfast','noodles','fruit'].includes(s.kind)))return null;
     if(dimRequested&&result.steps.some(s=>s.kind==='on'||s.kind==='bright'))return null;

@@ -1,7 +1,7 @@
 // Questions about the home, answered in one short line in the voice box (no sound): where a dog is,
 // what he is doing, what comes next, what was done today. Only from what the page already knows.
 import {storyDay} from './owner_life.js';
-import {edited} from './day_edits.js';
+import {episodes} from './day_edits.js';
 import {dailyBook} from './companion_journal.js';
 
 const NOW='(?:現在|目前)?';
@@ -49,6 +49,6 @@ export function facts(ctx,plans){
     plan:plans.active?plans.items.filter(i=>i.state==='wait'||i.state==='ask').map(i=>i.label):[],
     hour:taipei.getUTCHours()+taipei.getUTCMinutes()/60,
     today:dailyBook().read().entries,
-    day:edited(storyDay)
+    day:episodes(storyDay).filter(e=>!e.skip).map(e=>e.row)
   };
 }

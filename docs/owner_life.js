@@ -1,5 +1,5 @@
 import {updateDining} from './life_dining.js';
-import {edited} from './day_edits.js';
+import {edited,bookings} from './day_edits.js';
 import {DAILY,isDaily,lasts,dailyShots,dailyStation,takeLeg} from './life_daily.js';
 import {isHouse,allowed,refused,mealOf,HOUSE,DISHES,dishOf,taipeiHour} from './life_house.js';
 import {onSofa,returnTime,remoteClock} from './life_remote.js';
@@ -36,8 +36,9 @@ export function storyAt(ms=Date.now(),{holiday=true}={}){
  const at=ms+shift,date=new Date(at+8*3600000),hour=date.getUTCHours()+date.getUTCMinutes()/60;
  const today=edited(storyDay,at);   // 今天的安排
  // Before the first row it is still last night: today's edits do not reach back into it.
- const row=today.findLast(row=>hour>=row[0])||storyDay.at(-1);
- return holiday?nightRow(at,row,0):row;
+ const due=holiday&&bookings.due?.(storyDay,at);
+ const row=due||today.findLast(row=>hour>=row[0])||storyDay.at(-1);
+ return holiday&&!due?nightRow(at,row,0):row;
 }
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const ease=t=>t*t*(3-2*t);
@@ -164,7 +165,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   const morning=createMorningBrew();
   let goal='';   // the label of what he set out to do
   let current=null,idle=0,free=0,elapsed=0,check=0,fade=0,last=null;
-  let asked=null;   // a scene the owner asked for by name holds for a few minutes, then the schedule resumes
+  let asked=null;   // asked for by name: holds a few minutes, then the schedule
   requestsByHost.set(host,()=>!!asked||!!wander?.row?.asked);
   let roused=false;
   let held=null;    // an everyday activity another one was put in front of: taken up again afterwards
@@ -190,7 +191,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     if(next.path?.length)next.path.splice(0,next.path.length,
       {x:from.x+10*Math.cos(a)-22*Math.sin(a),y:from.y+10*Math.sin(a)+22*Math.cos(a)},...next.path.filter(q=>distance(q,from)>45));
     const row=asked??pick();
-    did.add(mealKey(row));
+    did.add(mealKey(row));bookings.finish?.(row.booking,time());
     Object.assign(next,{fromKitchen:true,from:SERVE_FROM,lasts:SERVE_SECONDS});
     asked=[row[0],'feed','餵狗狗 Feeding the dogs',{fromKitchen:true}];
     current=next;goal=asked[2];chip.textContent=goal;
@@ -205,16 +206,15 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   // Done once and over: one-off jobs, a job the owner timed, and anything with an end that he timed
   // into the night. A book or a screen has none and stays until the next row.
   // One-off jobs end early.
-  const once=row=>row.once&&!PASTIME.has(row[1])||row[1]==='facewash'||row[1]==='tea'||row[1]==='juice'||HOUSE[row[1]]?.once||row.asked&&(isHouse(row[1])||!PASTIME.has(row[1])&&under(row)[1]==='sleep');
+  const once=row=>row[1]==='facewash'||row[1]==='tea'||row[1]==='juice'||HOUSE[row[1]]?.once||row.asked&&(isHouse(row[1])||!PASTIME.has(row[1])&&under(row)[1]==='sleep');
   function pick(){
     if(asked)return asked;
     // A row the owner put in comes before the holiday timetable.
     const own=replay===null&&wander?.row;
-    const raw=own||select(time());
+    const now=select(time()),raw=now.booking||own?.booking?now:own||now;
     let row=selectRow===storyAt?morning.select(raw,time()):raw;
     if(replay!==null||selectRow!==storyAt)return row;
-    // Asked for at a time and done: back to the routine, not the same thing at that hour.
-    if(row.once&&once(row)&&did.has(choreKey(row)))row=edited(storyDay,time()).findLast(r=>r[0]<=taipeiHour(time())&&!r.once&&(r[0]!==row[0]||r[1]!==row[1]))??storyDay.at(-1);
+    if(row.booking)return bookings.as(row,choreograph);
     // A command can finish before the scheduled wash. Only skip the
     // remaining brush time if that command interrupted brushing at dawn.
     if(row[3]?.dawn&&did.has(facewashKey())&&
@@ -225,7 +225,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     const chore=once(row);
     if(chore){
       // A job he put in is done once; then the day goes on (at night, bed).
-      const done=did.has(choreKey(row))||row[1]==='tea'&&did.has(teaKey()+row[0])||!row.once&&(row[1]==='trash'&&did.has(trashKey())||row[1]==='tea'&&did.has(teaKey())||row[1]==='facewash'&&did.has(facewashKey()));
+      const done=did.has(choreKey(row))||row[1]==='trash'&&did.has(trashKey())||row[1]==='tea'&&(did.has(teaKey())||did.has(teaKey()+row[0]))||row[1]==='facewash'&&did.has(facewashKey());
       if(done&&(row.asked||row[1]==='tea'))return under(row);
       if(done||(row.asked?refused(row[1]):!allowed(row[1],taipeiHour(time()))))return [row[0],'tv','看電視 Watching TV'];
     }
@@ -288,6 +288,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     // Stopped: this tea is not planned again, one at another hour is.
     const row=select(time());
     if(current?.id==='tea'&&row[1]==='tea')did.add(teaKey(current.teaStart)+row[0]);
+    if(replay===null)bookings.finish?.(current?.booking,time());
     up=null;halt(stow===true);
   }
   // Nothing to put back until the hand clears the tray.
@@ -331,10 +332,11 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     idle=free=0;
     if(!asked&&replay===null){wander?.begin();roused=false;}
     if(wander?.item?.kind)return;
-    const [,id,label,options]=pick();
+    const row=pick(),[,id,label,options]=row;
     goal=label;
     current=begin(id,options);
-    if(current&&id==='tea'){current.teaStart=time();import('./life_tea.js').catch(()=>{});}   // fetched on the way there
+    if(current)current.booking=row.booking;
+    if(current&&id==='tea'){current.teaStart=time();import('./life_tea.js').catch(()=>{});}   // fetched en route
     if(current&&id==='facewash')current.washStart=time();
     if(current&&options)Object.assign(current,options);
     if(current?.id==='eat')current.menu??=mealOf(time());
@@ -412,7 +414,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       const paused=current&&isDaily(current.id)&&current.id!=='towel'&&current.id!==id&&elapsed<lasts(current.id)?
         [0,current.id,DAILY[current.id].label]:held&&held[1]!==id?held:null;
       const hour=taipeiHour(time()),last=rows.findLast(row=>row[0]<=hour)??rows[0];
-      // An early-morning row asked for later in the day: the normal lamps, and no 「晨間閱讀」 at night.
+      // An early-morning row asked for later: normal lamps, no 「晨間閱讀」 at night.
       const timed=last[3]?.dawn&&!last[3].alone&&(hour<5||hour>=7)?[last[0],id,id==='desk'?'用電腦 At the computer':last[2]]:last;
       const row=dish?[timed[0],id,named.label,{menu:dish}]:
         choreograph&&id==='feed'?[timed[0],'bowls','準備狗狗的飯 Making the dogs’ meal']:timed;
@@ -446,7 +448,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     get pose(){return fade>0||stay||last?.carryTime!=null?last:null;},
     get activity(){return current&&elapsed>0?current:null;},
     // On the way with the dishes: the dogs go ahead to the feeding place.
-    // The meal from the counter to the empty dishes: 'doing', 'eaten', or null when he is at something else.
+    // The meal, counter to empty dishes: 'doing', 'eaten', or null.
     get meal(){return atMeal()?eaten()?'eaten':current.fromKitchen?'serving':'making':null;},
     get serving(){return current?.fromKitchen&&last?.carry&&!(elapsed>0)?current:null;},
   get requested(){return !!asked||!!wander?.row?.asked;},
@@ -479,6 +481,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         if(mine?refused(current.id):!allowed(current.id,taipeiHour(time()))){asked=null;wander?.done?.(current.id);halt();return;}
         // A meal ends when the bowl is empty; the dishes then go to the sink.
         const then=current.menu?'wash':null,long=then?MEAL:current.lasts??lasts(current.id);
+        bookings.watch?.(storyDay,current,asked?null:pick(),elapsed,time());
         if(then&&elapsed>long){
           // He gets up and takes the dishes to the sink.
           const menu=current.menu,was=current.id,on=seatedOn();
@@ -504,7 +507,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
         if(choreograph&&current.id==='bowls'&&elapsed>=MEAL_SECONDS&&serve())return;
         if(elapsed>long&&(row?.[1]===current.id&&(row.asked||current.id==='juice'||HOUSE[current.id]?.once)||asked&&HOUSE[current.id]?.once))
           did.add(choreKey(row??asked));
-        if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then on to the next one below
+        if(!asked&&isHouse(current.id)&&elapsed>long)wander?.done?.(current.id);   // then the next
         if(asked&&elapsed>(current.lasts??lasts(asked[1]))){
           if(held){const on=seatedOn(),next=held;held=null;halt();asked=next;start(on);return;}
           if(roused){halt();return;}
@@ -514,7 +517,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
           up=current.seat&&elapsed>0?current:null;halt(true);return;
         }
         // A meal under way is finished first; the dishes follow it anyway.
-        if(!current.menu&&!(current.fromKitchen&&elapsed<=SERVE_SECONDS)&&pick()[1]!==current.id){const on=seatedOn();halt();if(choreograph)start(on);else idle=IDLE_START-1;}
+        if(!current.menu&&!(current.fromKitchen&&elapsed<=SERVE_SECONDS)&&(pick()[1]!==current.id||bookings.other?.(current,pick()))){const on=seatedOn();halt();if(choreograph)start(on);else idle=IDLE_START-1;}
       }
       if(last?.carryTime!=null)last.carryTime+=dt;
       const arrived=current&&!walking&&!current.path?.length&&!depart&&!rising;
@@ -660,7 +663,7 @@ export function direct(view,p,walls,pose,still=false){
     angle=yaw-.87;radius=111;y=176;focus=92;forward=-11;
   }else if(dailyShots[id]){
     let [turn,far,high,aim,ahead]=dailyShots[id];
-    // At the pole the lens goes along the narrow balcony, a little ahead of him, clear of what hangs on it.
+    // At the pole the lens runs along the balcony, just ahead of him.
     const at=pose.stops?.[pose.leg??0]?.kind;
     // Look down the entry aisle over the bag, clear of the shoe cabinet.
     if(id==='trash'){

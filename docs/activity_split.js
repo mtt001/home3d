@@ -1,7 +1,7 @@
 // The sentence of a chain: cut it at its joints and read each piece (activity_plan.js runs them).
 import {negated,suggest,finished} from './nl_grammar.js';
 import {speechGuard} from './voice_safety.js';
-import {joinTime,mixed} from './nl_timed.js';
+import {joinTime,mixed,hasTime} from './nl_timed.js';
 
 export const MAX=5;
 const NAMES=['瑪吉','莎拉','兩隻狗'];
@@ -51,7 +51,7 @@ function subjectOf(clause,dog){
 // Said in one breath (「換睡衣刷牙睡覺」): a piece that is no command but is nothing but whole
 // commands end to end. The longest first; anything left over and it stays as it was said.
 function unglue(part,interpret){
-  if(part.length<4||part.length>24||interpret(part).steps)return [part];
+  if(part.length<4||part.length>24||hasTime(part)||interpret(part).steps)return [part];
   // 「給瑪吉玩」 is the end of a command, never one by itself.
   const one=s=>!/^[給讓把跟和]/.test(s)&&interpret(s).steps?.length===1,memo=new Map();
   const cut=at=>{

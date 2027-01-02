@@ -293,7 +293,7 @@ export function parse(text,choice){
   const steps=[];
   for(const [i,raw] of parts.entries()){
     if(TRASH_DONE.test(clean(raw))||WIPE_DONE.test(clean(raw)))continue;
-    const said=clean(raw.replace(/^[,，、 ]+/,'')),at=timed(said,{parse,negated,isQuestion});
+    const said=clean(raw.replace(/^[,，、 ]+/,'')),at=timed(said,{parse,variants,negated,isQuestion});
     if(at){steps.push(at);continue;}
     const found=read(said);
     if(!found){

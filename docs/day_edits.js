@@ -1,6 +1,7 @@
 // 今天的安排: episodes moved, skipped, removed or added, kept on this device for that Taipei day.
 // owner_life.js reads the day through `edited`, so there is one schedule.
 export const KEY='home3d.dayplan';
+export const bookings={};   // bookings.js: what was asked for at a time
 export const dayOf=ms=>new Date(ms+8*3600000).toISOString().slice(0,10);
 export const keyOf=row=>row[1]+'@'+row[0];
 
@@ -10,7 +11,7 @@ let store=device,memory=null,version=0,cache={},routine=[];
 export function useStorage(get){store=get;memory=null;cache={};version++;}
 
 const blank=day=>({day,changes:{},added:[]});
-// What is kept may be old or half written: an entry that cannot be a row is left out, never thrown on.
+// Old or half-written entries that cannot be rows are left out.
 const usable=a=>!!a&&typeof a.key==='string'&&Number.isFinite(a.hour)&&typeof a.id==='string';
 export function read(ms=Date.now()){
   const day=dayOf(ms);
@@ -31,12 +32,11 @@ export function episodes(base,ms=Date.now()){
   const all=[...base.map(row=>({key:keyOf(row),row})),...added.map(a=>({key:a.key,row:[a.hour,a.id,a.label],added:true,once:a.once}))]
     .map(e=>{
       const c=changes[e.key]??{};
-      return {...e,row:c.hour==null?e.row:[c.hour,...e.row.slice(1)],skip:!!c.skip,gone:!!c.gone,set:e.added||c.hour!=null||!!c.keep};
+      return {...e,done:c.done,started:c.started,row:c.hour==null?e.row:[c.hour,...e.row.slice(1)],skip:!!c.skip,gone:!!c.gone,set:e.added||c.hour!=null||!!c.keep};
     })
     .filter(e=>!e.gone);
-  // Once he has turned in for the evening (the earliest 熄燈) no routine row gets him up again. The
-  // brushing keeps its quarter hour just before bed, early or late; other routine rows after bed are
-  // left out. What the owner timed or added himself stays.
+  // After the earliest evening 熄燈 no routine row gets him up: brushing stays just before bed, the
+  // rest are left out. What the owner timed or added stays.
   const beds=all.filter(e=>e.row[1]==='sleep'&&e.row[0]>=18&&!e.skip).map(e=>e.row[0]);
   if(beds.length){
     const bed=Math.min(...beds);
@@ -58,14 +58,15 @@ export function edited(base,ms=Date.now()){
   let rows=base;
   if(added.length||Object.keys(changes).length){
     // `asked`: he put it there or timed it himself, so it runs at any hour.
-    rows=episodes(base,ms).filter(e=>!e.skip).map(e=>e.set?Object.assign([...e.row],{asked:true,once:e.once}):e.row);
+    const all=episodes(base,ms);   // bookings wait, they are not rows
+    rows=all.filter(e=>!e.skip&&!e.once&&!all.some(o=>o.done&&o.row[1]===e.row[1]&&o.row[0]===e.row[0])).map(e=>e.set?Object.assign([...e.row],{asked:true}):e.row);
     if(!rows.length)rows=base;
   }
   cache={day,version,base,rows};
   return rows;
 }
 
-function change(key,patch,ms){
+export function change(key,patch,ms){
   const data=read(ms);
   const next={...data.changes[key],...patch};
   if(next.skip===false)delete next.skip;   // 恢復 leaves no edit behind
@@ -78,7 +79,7 @@ export function skip(key,on=true,ms=Date.now()){
   if(!on&&episodes(routine,ms).find(e=>e.key===key)?.late)change(key,{keep:true},ms);
 }
 export const remove=(key,ms=Date.now())=>change(key,{gone:true},ms);
-export const move=(key,hour,ms=Date.now())=>change(key,{hour:Math.max(0,Math.min(23.5,hour))},ms);
+export const move=(key,hour,ms=Date.now())=>change(key,{hour:Math.max(0,Math.min(23.5,hour)),done:0,started:0},ms);
 export function add(id,label,hour,ms=Date.now(),once){
   const data=read(ms);
   data.added.push({key:'+'+data.added.length+'-'+id,id,label,hour,once});
