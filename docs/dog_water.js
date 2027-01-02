@@ -184,8 +184,27 @@ export function createWater(ctx){
   const blockers=[];
   // His stride and arms reach past the walker's circle: more room round the gate's wire, the counter and the coffee cabinet.
   let wide=true;
-  const roomy=list=>wide?list.map(i=>i.category==='doggate'?{...i,x:i.x-4,d:i.d+8,y:i.y-WATER.room/2,w:i.w+WATER.room}:i.id==='廚房-8'?{...i,y:i.y-3,d:i.d+6}:i.id==='廚房-13'?{...i,w:i.w+38,d:i.d+38}:i):list;
+  const roomy=list=>wide?list.map(i=>i.category==='doggate'?{...i,d:i.d+16,y:i.y-WATER.room/2,w:i.w+WATER.room}:i.id==='廚房-8'?{...i,y:i.y-3,d:i.d+6}:i.id==='廚房-13'?{...i,w:i.w+38,d:i.d+38}:i):list;
   const nav=createNav(ctx.M,()=>roomy(blockers.length?[...ctx.items(),...blockers]:ctx.items()));
+  // Standing by the gate (a hand would swing into its wire as he turned): first straight away from it,
+  // facing as he is, his shoes stepping; only then does he turn.
+  function wayOut(){
+    const g=ctx.items().find(i=>i.category==='doggate'&&i.visible!==false);
+    if(!g)return null;
+    const c=Math.cos(g.angle||0),s=Math.sin(g.angle||0),x=pos.x-g.x,y=pos.y-g.y,lx=x*c+y*s,ly=y*c-x*s;
+    const ox=lx-clamp(lx,-g.w/2,g.w/2),oy=ly-clamp(ly,-g.d/2,g.d/2),far=Math.hypot(ox,oy);
+    const [big]=roomy([g]),inside=q=>{
+      const x=q.x-big.x,y=q.y-big.y;
+      return Math.abs(x*c+y*s)<big.w/2+13&&Math.abs(y*c-x*s)<big.d/2+13;
+    };
+    if(!far||!inside(pos))return null;
+    const ux=(ox*c-oy*s)/far,uy=(ox*s+oy*c)/far;
+    // 8 cm past the extra room, so that turning there does not carry a hand back over the wire.
+    const at=k=>({x:pos.x+ux*k,y:pos.y+uy*k,back:true});
+    let k=1;while(k<40&&inside(at(k)))k++;
+    for(const over of [8,0]){const q=at(k+over);if(!inside(q)&&nav.free(q.x,q.y))return q;}
+    return null;
+  }
   function plan(goal,avoid=null){
     blockers.length=0;wide=true;
     for(const d of ctx.brain()?.poses??[])if(dist(d,goal)>34&&dist(d,pos)>30)blockers.push({x:d.x,y:d.y,w:22,d:22,h:40,solid:true,category:'box'});
@@ -194,8 +213,9 @@ export function createWater(ctx){
       if(fixed&&!blockers.includes(fixed))blockers.push(fixed);
       nav.refresh();
       // Starting inside the extra room, step out of it and keep it for the rest of the way.
-      let from=wide?nav.nearestFree(pos):pos;
-      if(dist(from,pos)>20)from=pos;
+      const out=wide?wayOut():null;
+      let from=out??(wide?nav.nearestFree(pos):pos);
+      if(!out&&dist(from,pos)>20)from=pos;
       const found=findMapPath(nav,from,goal,ctx.M);
       if(found?.length&&dist(found.at(-1),goal)<9){found[found.length-1]={x:goal.x,y:goal.y};if(from!==pos)found.unshift(from);return found;}
       if(blockers.length>(fixed?1:0))blockers.length=0;else if(wide)wide=false;else return null;
@@ -271,11 +291,11 @@ export function createWater(ctx){
       else if(!(path=plan(s.goal))){fail('主人走不過去，請清出通道');return false;}
     }
     // Look ahead along the way, but never cut a corner into the furniture.
-    while(path.length>1&&dist(pos,path[0])<20&&(dist(pos,path[0])<3||
+    while(path.length>1&&!path[0].back&&dist(pos,path[0])<20&&(dist(pos,path[0])<3||
       clear(path[1])&&!(ctx.brain()?.poses??[]).some(d=>segmentGap(d,pos,path[1])<26)))path.shift();
     const to=path[0],left=to?dist(pos,to)+(path.length-1)*4:0;
     let want=s.goal.yaw,dx=0,dy=0;
-    if(to&&left>.3){const d=dist(pos,to);dx=(to.x-pos.x)/d;dy=(to.y-pos.y)/d;want=Math.atan2(dx,-dy);}
+    if(to&&left>.3){const d=dist(pos,to);dx=(to.x-pos.x)/d;dy=(to.y-pos.y)/d;want=to.back?pos.yaw:Math.atan2(dx,-dy);}
     const off=wrap(want-pos.yaw),turn=clamp(off*6,-2,2);
     pos.yaw=wrap(pos.yaw+turn*dt);
     if(!to||left<=.3){
@@ -317,11 +337,12 @@ export function createWater(ctx){
     waited=0;
     // With the bowl, turning and going share one budget, so the bowl never races.
     const top=Math.min(s.speed,v.hold?80-Math.abs(turn)*36:s.speed,12+left*3)*clamp(1-(Math.abs(off)-.25)/.9,0,1);
-    speed=Math.max(0,Math.min(top,speed+120*dt));
+    speed=to.back?40:Math.max(0,Math.min(top,speed+120*dt));
     const step=Math.min(speed*dt,dist(pos,to));
     pos.x+=dx*step;pos.y+=dy*step;
-    if(path.length===1&&dist(pos,to)<.3){pos.x=to.x;pos.y=to.y;path.shift();}
-    actor.walking=speed>3;
+    if((path.length===1||to.back)&&dist(pos,to)<.3){pos.x=to.x;pos.y=to.y;path.shift();if(to.back)speed=0;}
+    // Backing or edging away he is not in his walking stride: each shoe is planted, lifted and set down again.
+    actor.walking=!to.back&&speed>3;
     return false;
   }
 
