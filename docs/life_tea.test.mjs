@@ -86,6 +86,25 @@ test('tea stopped at tea time stays stopped that day; tea asked for still starts
     const before=teas();now=at('15:18')+2*86400000;run(900);assert.equal(teas(),before+1);
   }finally{[globalThis.window,globalThis.document]=saved;}
 });
+test('a stopped tea leaves the one he puts in at another hour later that day',async()=>{
+  const {add}=await import('./day_edits.js');
+  const saved=[globalThis.window,globalThis.document,globalThis.localStorage];
+  globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};
+  try{
+    for(const added of [18.5,10]){
+      const kept={};globalThis.localStorage={getItem:k=>kept[k]??null,setItem(k,v){kept[k]=String(v);},removeItem(k){delete kept[k];}};
+      const base=Date.parse('2027-01-04T00:00:00+08:00'),at=h=>base+h*3600000,[first,second]=[added,15.3].sort((a,b)=>a-b);
+      let now=at(9);const calls=[];
+      if(added<15)add('tea','泡茶',added,now);
+      const life=createLife({select:storyAt,host:{append(){},dataset:{}},clock:()=>now,
+        begin:id=>{calls.push(id);return {id,path:[],lasts:id==='tea'?36:undefined};},stop(){}});
+      const run=(n=480)=>{for(let i=0;i<n;i++){now+=250;life.tick(.25,true,false);}},teas=()=>calls.filter(id=>id==='tea').length;
+      now=at(first)+60000;life.open();run(20);assert.equal(teas(),1,'first '+first);life.cancel();run(900);assert.equal(teas(),1,'not again');
+      if(added>15)add('tea','泡茶',added,now);
+      now=at(second)+60000;run(900);assert.equal(teas(),2,`${first} stopped, ${second} brews`);
+    }
+  }finally{[globalThis.window,globalThis.document,globalThis.localStorage]=saved;}
+});
 test('stopping tea returns the pose before another activity begins',()=>{
   const saved=[globalThis.window,globalThis.document];
   globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};

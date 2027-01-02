@@ -202,13 +202,13 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   // also at the very same time: 22:00 is the hour the list offers in the evening).
   const seasonal=r=>globalThis.__season?.row(r,time(),current?.id)??r;
   const under=row=>seasonal(edited(storyDay,time()).findLast(r=>r[0]<row[0]&&!r.asked||r[1]==='sleep'&&r[0]<=row[0])??storyDay.at(-1));
-  // Done once and over: the day's one-off jobs, a job the owner timed, and anything with an end that he timed
-  // into the night. Sitting over a book or a screen has none, so that stays until the next row.
-  // One-off jobs end before the next row.
+  // Done once and over: one-off jobs, a job the owner timed, and anything with an end that he timed
+  // into the night. A book or a screen has none and stays until the next row.
+  // One-off jobs end early.
   const once=row=>row[1]==='facewash'||row[1]==='tea'||row[1]==='juice'||HOUSE[row[1]]?.once||row.asked&&(isHouse(row[1])||!PASTIME.has(row[1])&&under(row)[1]==='sleep');
   function pick(){
     if(asked)return asked;
-    // A row the owner put in takes precedence over the holiday timetable.
+    // A row the owner put in comes before the holiday timetable.
     const own=replay===null&&wander?.row;
     const raw=own||select(time());
     let row=selectRow===storyAt?morning.select(raw,time()):raw;
@@ -223,7 +223,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     const chore=once(row);
     if(chore){
       // A job he put in is done once; then the day goes on (at night, bed).
-      const done=did.has(choreKey(row))||row[1]==='trash'&&did.has(trashKey())||row[1]==='tea'&&did.has(teaKey())||row[1]==='facewash'&&did.has(facewashKey());
+      const done=did.has(choreKey(row))||row[1]==='trash'&&did.has(trashKey())||row[1]==='tea'&&(did.has(teaKey())||did.has(teaKey()+row[0]))||row[1]==='facewash'&&did.has(facewashKey());
       if(done&&(row.asked||row[1]==='tea'))return under(row);
       if(done||(row.asked?refused(row[1]):!allowed(row[1],taipeiHour(time()))))return [row[0],'tv','看電視 Watching TV'];
     }
@@ -283,8 +283,9 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     if(stow===true&&!current&&up&&depart>0)return; // held key during return
     if(!asked&&!wander?.row&&selectRow===storyAt)
       morning.interrupt(current?.id,elapsed,select(time()),time());
-    // Stopped at tea time: not planned again today.
-    if(current?.id==='tea'&&(!asked||select(time())[1]==='tea'))did.add(teaKey(current.teaStart));
+    // Stopped: this tea is not planned again, one at another hour is.
+    const row=select(time());
+    if(current?.id==='tea'&&row[1]==='tea')did.add(teaKey(current.teaStart)+row[0]);
     up=null;halt(stow===true);
   }
   // Nothing to put back until the hand clears the tray.
