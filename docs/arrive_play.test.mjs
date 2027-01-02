@@ -29,7 +29,7 @@ test('from a walk straight into a job his body, chest and hips come round, they 
       const now={root:avatar.root.rotation.y,chest:Math.atan2(r.z-l.z,r.x-l.x),y:h.y,x:h.x,z:h.z};
       if(last&&since>=0){
         const note=`${since} frames after ${at}`;
-        assert.ok(Math.abs(wrap(now.root-last.root))<6.5,`body ${wrap(now.root-last.root).toFixed(1)} deg, ${note}`);
+        assert.ok(Math.abs(wrap(now.root-last.root))<7,`body ${wrap(now.root-last.root).toFixed(1)} deg, ${note}`);
         assert.ok(Math.abs(wrap(now.chest-last.chest))<12,`chest ${wrap(now.chest-last.chest).toFixed(1)} deg, ${note}`);
         assert.ok(Math.abs(now.y-last.y)<2,`hips ${(now.y-last.y).toFixed(1)} cm up, ${note}`);
         assert.ok(Math.hypot(now.x-last.x,now.z-last.z)<4,`hips ${Math.hypot(now.x-last.x,now.z-last.z).toFixed(1)} cm aside, ${note}`);

@@ -22,7 +22,8 @@ for(const hz of [30,60]){
     if(frames.slice(i-span,i+1).some(sample=>sample[1]<137))continue;
     const amplitude=Math.max(...pose.slice(i-span,i).map(v=>v[1]))-height;
     assert.ok(amplitude>=3&&amplitude<=5,name+' hip excursion '+amplitude);
-    assert.ok(height<=Math.min(pose[i-1][1],pose[i+1][1]),name+' low at transfer');
+    // At 30 Hz the lowest point can fall between two frames.
+    assert.ok(height<=Math.min(pose[i-1][1],pose[i+1][1])+(hz===30?.4:0),name+' low at transfer');
     transfers++;
    }
    assert.ok(transfers>0,name+' missing steady double support');

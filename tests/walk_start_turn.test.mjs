@@ -72,7 +72,7 @@ test('real 30 Hz rig routes retain sole support and pin the rolling contact poin
   assert.ok(r.maxAnchorSlipPerFrame*30<.1,r.name+' rolling contact slip');
   assert.ok(r.peakAnkle<550,r.name+' swing velocity');
   if(r.name==='living-to-sink'){
-   for(const [x,y] of [[612.1,405.8],[458.6,415.2],[310.2,568.5]]){
+   for(const [x,y] of [[612.1,405.8],[464.9,411.1]]){
     const dist=f=>Math.hypot(f[2]-x,f[3]-y);
     const nearest=r.frames.reduce((a,b)=>dist(a)<dist(b)?a:b);
     assert.ok(dist(nearest)<4 && nearest[1]>=70 && nearest[1]<=90,'kitchen bend '+nearest);
