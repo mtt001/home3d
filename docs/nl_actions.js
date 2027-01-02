@@ -1,4 +1,5 @@
 import {outfitChoice} from './outfit_choice.js';
+import {book} from './nl_timed.js';
 import {scenes} from './nl_grammar.js';
 import {cameraChoice} from './camera_choice.js';
 import {command,explain} from './command_feedback.js';
@@ -367,6 +368,12 @@ export function dispatch(step,ctx){
     stopWalk();
     t.done();
   });
+  // Only the day's list is written: nothing is started, from anywhere.
+  if(kind==='timed')return command(label,label,t=>{
+    const {say,error}=book(step,ctx.clock?.());
+    if(error)return t.fail(error);
+    t.reply=say;t.done();
+  },'timed');
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');
   const handled=ctx.companion?.handle(step,ctx);
   if(handled)return handled;

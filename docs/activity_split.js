@@ -1,6 +1,7 @@
 // The sentence of a chain: cut it at its joints and read each piece (activity_plan.js runs them).
 import {negated,suggest,finished} from './nl_grammar.js';
 import {speechGuard} from './voice_safety.js';
+import {joinTime,mixed} from './nl_timed.js';
 
 export const MAX=5;
 const NAMES=['瑪吉','莎拉','兩隻狗'];
@@ -26,7 +27,7 @@ const FILLER=/^(?:嗯+|好|好的|好了|拜託|謝謝|那個|那|欸|喂|幫我
 
 /** The sentence cut into what may be separate steps. */
 export function split(text){
-  let s=text.normalize('NFKC').trim();
+  let s=joinTime(text.normalize('NFKC').trim());
   for(const [re,to] of CUTS)s=s.replace(re,to);
   const out=[];
   let called='';
@@ -108,6 +109,6 @@ export function read(text,{interpret,resolve}){
   }
   if(!clear||steps.length-clear>clear)return null;
   if(steps.length>MAX)return {error:'一次最多五步，請分兩次說'};
-  return {steps};
+  return mixed(steps)??{steps};
 }
 

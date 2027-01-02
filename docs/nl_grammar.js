@@ -1,4 +1,5 @@
 // Closed vocabulary. Never dispatch a recognised substring of an unknown clause.
+import {timed,joinTime,mixed} from './nl_timed.js';
 const names=['瑪吉','莎拉','兩隻狗'];
 const actors=[
   /[瑪馬媽嗎]吉|magg?ie|maggey|maggy/,
@@ -283,7 +284,7 @@ export function parse(text,choice){
   if(/^(?:該洗臉了|開始洗臉|洗把臉)$/.test(text))text='洗臉';
   if(text.length>200)return {error:'指令過長，請分次輸入'};
   // Voice has no punctuation: 「瑪吉過來坐下」 is two steps, split after 過來 and at commas.
-  const whole=clean(text)
+  const whole=joinTime(clean(text))
     .replace(/^((?:不要|別|不用|停止|停下)(?:再)?抱(?:瑪吉|莎拉|狗狗?))過來$/,'$1')
     .replace(HUG_SLEEP,(m,a,b)=>(a||b)+'抱起然後'+(a||b)+'抱著坐沙發');
   const parts=dropWipeDone(dropTrashDone(whole)).replace(/^(?:先|再(?!來|一次|見|做一次|看一次|示範)|first )/,'').split(/然後|接著|(?<!別|不要|不用|(?:停止|停下)(?=再抱))再(?!說|做一次|看一次|示範一次)|[，,、；;]|(?<=過來|來這裡)(?!(?:一下下?|好不好|[啦啊喔吧嘛呀囉])*$)(?=[^\s，,、；;])|\b(?:and )?then\b/);
@@ -292,7 +293,9 @@ export function parse(text,choice){
   const steps=[];
   for(const [i,raw] of parts.entries()){
     if(TRASH_DONE.test(clean(raw))||WIPE_DONE.test(clean(raw)))continue;
-    const found=read(clean(raw.replace(/^[,，、 ]+/,'')));
+    const said=clean(raw.replace(/^[,，、 ]+/,'')),at=timed(said,{parse,negated,isQuestion});
+    if(at){steps.push(at);continue;}
+    const found=read(said);
     if(!found){
       const why=notYet(clean(raw));
       if(why&&parts.length===1)return why;
@@ -317,7 +320,7 @@ export function parse(text,choice){
     previous=dog;
     steps.push({kind,dog,room:room?.[0],label:names[dog]+' → '+verb});
   }
-  return steps.length?{steps}:{error:'這句話描述已完成的動作'};
+  return mixed(steps)??(steps.length?{steps}:{error:'這句話描述已完成的動作'});
 }
 const examples=['瑪吉握手','莎拉等一下','藏零食','合照','收玩具','瑪吉過來','幫莎拉梳毛','幫瑪吉擦腳','瑪吉過來坐下','瑪吉叫','瑪吉去玩玩','莎拉找球球','瑪吉蹦蹦轉一圈','莎拉趴下','摸摸瑪吉','帶瑪吉去廚房','莎拉上沙發','丟球','餵飯',
   '看電視','開始健身','停止運動','停止','泡咖啡','煮飯','主人吃飯','吃早餐','吃麵','吃水果','用電腦','睡覺','洗碗','澆花','看 iPad','看書','喝水','接電話','聽音樂','開冰箱','刷牙','洗臉','拉筋','八段錦','打太極','蹲下','站起來','生活模式','換睡衣','換運動服','換回平常的衣服',
