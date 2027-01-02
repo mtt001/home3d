@@ -120,6 +120,8 @@ const actions=[
   ['sofa','上沙發',/^(?:(?:跳?上(?:去|來)?|跳上去|去|坐|到)沙發(?:上)?(?:坐|休息|睡覺?)?|(?:jump |get |hop )?on(?:to)? (?:the )?(?:sofa|couch))$/]
 ];
 actions.push(...MORE);
+// For the tests: every act there is.
+export const ACTS=[...actions];
 // Where to look (owner 12/23). Whole phrases only, checked before a dog's name is taken out.
 // 「看X」, 「鏡頭看X」, 「切到X」, 「跟著X」 or 「X鏡頭」.
 const see=(who,english)=>RegExp('^(?:(?:鏡頭)?(?:看看?|切到?|切換到|換到|轉到|跟著?)(?:鏡頭)?(?:'+who+')(?:鏡頭|視角)?|(?:'+who+')(?:鏡頭|視角))$'+(english?'|^(?:look at|watch|show) '+english+'$':''));
@@ -211,7 +213,7 @@ export const dropTrashDone=text=>{
   const rest=text.replace(/(^|[，,、；;\s]|然後|接著|再)(?:垃圾(?:已經|已|都)?(?:拿去)?[倒丟](?:好|完|掉)?|(?:倒|丟)(?:完|好)垃圾|(?:倒|丟)垃圾|(?:[泡來]|(?:我們?|主人|爸爸)?喝)(?:一?杯)?熱?茶|茶泡好)了[啦喔啊囉]?(?:[，,、；;。\s]*(?:然後|接著|就|再(?!來|一次|見|做一次|看一次|示範))|[，,、；;。\s]+|[。!！]*$)/g,'$1');
   return rest!==text&&rest.replace(/^[，,、；;。\s]+|(?:[，,、；;。\s]|然後|接著|再)+$/g,'')||text;
 };
-export const finished=text=>TRASH_DONE.test(text)||/^(?:(?:[泡來]|(?:我們?|主人|爸爸)?喝)(?:一?杯)?熱?茶|茶泡好|泡好茶)了[啦喔啊囉]?[。!！\s]*$/.test(text)||WIPE_DONE.test(text)||WATER_DONE.test(text)||FACE_DONE.test(text)||HAND_DONE.test(text)||!/^(?:把|幫|請|快|去)/.test(text)&&
+export const finished=text=>TRASH_DONE.test(text)||/^(?:(?:我|主人)?(?:好|有點)?口?渴了)?(?:(?:[泡來]|(?:我們?|主人|爸爸)?喝)(?:一?杯)?熱?茶|茶泡好|泡好茶)了[啦喔啊囉]?[。!！\s]*$/.test(text)||WIPE_DONE.test(text)||WATER_DONE.test(text)||FACE_DONE.test(text)||HAND_DONE.test(text)||!/^(?:把|幫|請|快|去)/.test(text)&&
   /(?:[曬晾掃拖洗煮做泡澆吸收摺折鋪理拾備餵遛]|衣服)(?:好|完|乾淨)了[啦喔啊]?$|[掃拖曬晾煮洗澆餵遛](?:過(?:地|衣服|碗)?|(?:地|衣服|碗)?過)了[啦喔啊]?$|^(?:衣服|地板?|碗)(?:[曬晾掃拖洗])了[啦喔啊]?$|^我(?:起床|掃地|拖地|打掃|曬衣服|煮麵)了|(?:尿尿|大便|便便|上廁所)過?了[啦喔啊]?$/.test(text.replace(/[\s。.!！~～]+$/,''));
 // No such thing to do here: say so, with the nearest things he can say. Nothing runs.
 const NOT_YET=[
@@ -256,12 +258,23 @@ export function variants(text,places=true){
 // A dog's bowl is washed with the other dishes: it is his job, not hers.
 const BOWL=/幫(?:瑪吉|莎拉|狗狗?)[洗刷](?:一下)?飯?碗|[洗刷]+(?:一下)?(?:瑪吉|莎拉|狗狗?)的?飯?碗|(?:瑪吉|莎拉|狗狗?)的?飯?碗(?:拿去)?[洗刷](?:一?[洗刷]|乾淨|一下)?/;
 const clean=s=>himself(s.normalize('NFKC').toLowerCase().trim()).replace(BOWL,(m,at,all)=>finished(all)?m:'洗碗').replace(/(瑪吉|莎拉|過來|下來|幫我|那個)\1+/g,'$1').replace(/[。!.,，、]+$/,'').replace(/\s+/g,' ').replace(/^(?:請|幫我|please )/,'').trim();
-// 「停止洗手」「取消泡茶」「健身取消」: that only ends what runs, and never starts the act again.
-const HALT=/^(?:(?:請|麻煩你?|拜託|幫我|先|快|主人|爸爸)\s*)*(?:(?:停止|停下來?|停一停|暫停|取消|結束|停)(?:做|在)?(.+?)|(.+?)(?:停止|停下來?|暫停|取消))[了吧啊啦喔]*$/;
-const HALTS=['tv','workout','brew','wash','balcony','area','break','meal','bath','dry','groom','wipe','dogwater','fetch','romp','toys','sofa',...scenes,...OWN_MORE];
+// 「停止洗手」「取消餵狗」「健身取消」: that only ends what runs, and never starts the act again.
+// 「停下來喝茶」「停一停喝茶」「暫停一下喝水」 are two things: stop, and then the act.
+const HALT=/^(?:(?:請|麻煩你?|拜託|幫我|先|快|主人|爸爸)\s*)*(?:(?:停止|暫停|取消|結束|停(?![下一]))(?!一下)(.+?)|(.+?)(?:停止|停下來?|暫停|取消))[了吧啊啦喔]*$/;
+// The acts a phrase means, a dog's name left out of it.
+const meant=text=>variants(text).flatMap(v=>{
+  const who=[2,0,1,3].map(j=>actors[j]).find(r=>r.test(v));
+  return (who?[v,...variants(v.replace(who,'').replace(/\s+/g,' ').trim(),false)]:[v]).flatMap(s=>{
+    const place=s.replace(/^(?:走到|走去|前往|回到|進去|去|到|回|進)/,'');
+    return /^(?:散步|遛狗|走走)$/.test(s)||rooms.some(r=>r.includes(place))?['walk']:actions.filter(a=>a[2].test(s)).map(a=>a[0]);
+  });
+});
 function halts(clause){
-  const m=!variants(clause).some(v=>actions.some(a=>a[2].test(v)))&&clause.match(HALT);
-  return !!m&&variants(m[1]||m[2]).some(v=>/^(?:散步|遛狗|走走)$/.test(v)||actions.some(a=>HALTS.includes(a[0])&&a[2].test(v)));
+  const m=clause.match(HALT);
+  // 「停止健身」「停止抱瑪吉」「停止看電視」 already mean something of their own.
+  if(!m||meant(clause).some(k=>/^(?:stop|rest|putdown)$/.test(k)))return false;
+  const rest=m[1]||m[2];
+  return meant(rest).length>0||meant(rest.replace(/^(?:做|在)/,'')).length>0;
 }
 // One step as said: the first variant that is a whole command.
 function read(clause){

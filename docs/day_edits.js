@@ -59,8 +59,9 @@ export function edited(base,ms=Date.now()){
     // `asked`: he timed it, so it runs at any hour. Bookings are no rows.
     const all=episodes(base,ms);
     const did=e=>!['read','pad','tv','sleep'].includes(e.row[1])&&all.some(o=>o.done&&o.row[1]===e.row[1]&&o.row[0]===e.row[0]);
+    const g=bookings.gone?.(all,did)??did;
     const live=all.filter(e=>!e.skip&&!e.once);
-    rows=live.map((e,i)=>did(e)?[e.row[0],...bookings.after?.(live,i,did)??['tv','看電視 Watching TV']]:e.set?Object.assign([...e.row],{asked:true}):e.row);
+    rows=live.map((e,i)=>g(e)?[e.row[0],...bookings.after?.(live,i,g)??['tv','看電視 Watching TV']]:e.set?Object.assign([...e.row],{asked:true}):e.row);
     if(!rows.length)rows=base;
   }
   cache={day,version,base,rows};

@@ -1,7 +1,7 @@
 // 停止X, 開始／該…了, reports of tea, one booked and one refused, and the alarm there is none of.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parse} from './nl_grammar.js';
+import {parse,ACTS as GRAMMAR} from './nl_grammar.js';
 import {understand} from './companion.js';
 import {read} from './activity_split.js';
 import {match} from './voice_match.js';
@@ -70,4 +70,64 @@ test('one booked, one refused: both told; the refusal goes by itself',t=>{
       t.mock.timers.tick(2000);assert.equal(row.gone,true,text);
     }
   }finally{globalThis.document=saved;}
+});
+
+// Every phrase a command pattern of the grammar accepts, made from the pattern itself.
+function phrases(source){
+  let i=0;
+  const cap=list=>list.length>120?list.filter((_,k)=>k%Math.ceil(list.length/120)===0):list;
+  const join=(a,b)=>cap(a.flatMap(x=>b.map(y=>x+y)));
+  const any=()=>{let all=seq();while(source[i]==='|'){i++;all=all.concat(seq());}return all;};
+  const seq=()=>{
+    let out=[''];
+    while(i<source.length&&source[i]!=='|'&&source[i]!==')'){
+      let c=source[i++],atom;
+      if(c==='^'||c==='$')continue;
+      if(c==='('){if(source[i]==='?')i+=2;atom=any();i++;}
+      else if(c==='['){const end=source.indexOf(']',i);atom=[...source.slice(i,end).replace('\\d','3')];i=end+1;}
+      else if(c==='\\'){const e=source[i++];atom=[e==='d'?'3':e==='s'?' ':e];}
+      else atom=[c];
+      const q=source.slice(i).match(/^(?:[?*+]|\{(\d+),\d*\})/);
+      if(q){i+=q[0].length;atom=q[0]==='?'||q[0]==='*'?[''].concat(atom):q[1]?Array.from({length:+q[1]},()=>atom).reduce(join,['']):atom;}
+      out=join(out,atom);
+    }
+    return out;
+  };
+  return any();
+}
+
+test('停止／取消／暫停 any act of the grammar, dogs’ too, only stops',()=>{
+  const wrong=[];let tried=0;
+  for(const [kind,label,pattern] of GRAMMAR){
+    if(/^(?:stop|rest|putdown)$/.test(kind))continue;   // they mean stopping themselves
+    for(const said of new Set(phrases(pattern.source))){
+      if(understand(said).steps?.[0]?.kind===undefined&&!understand('瑪吉'+said).steps)continue;
+      for(const verb of ['停止','取消','暫停'])for(const who of ['','瑪吉','幫瑪吉']){
+        const text=verb+who+said,r=understand(text);tried++;
+        if(who&&!understand(who+said).steps)continue;
+        // A room or a camera view of the same words is none of the acts.
+        if(r.steps?.some(s=>!['stop','rest','putdown'].includes(s.kind)))wrong.push(text+' '+r.steps.map(s=>s.kind));
+        else if(!r.steps&&understand(who+said).steps)wrong.push(text+' '+r.error);
+      }
+    }
+  }
+  assert.ok(tried>2000,String(tried));
+  assert.deepEqual(wrong.slice(0,20),[],wrong.length+' of '+tried);
+  for(const text of ['停止餵狗','停止餵瑪吉','停止幫瑪吉梳毛','停止幫狗洗澡','停止陪狗玩','停止摸瑪吉','停止丟球','停止做飯','取消散步','停止遛狗'])
+    assert.deepEqual(kinds(heard(text)),['stop'],text);
+  assert.deepEqual(kinds(heard('停止抱瑪吉')),['putdown']);
+});
+
+test('停下來, 停一停 and a verb with 一下 are no prefix of the act: both are done',t=>{
+  clock(t,'14:00');
+  for(const [text,act] of [['停下來喝茶','tea'],['停下來休息','break'],['停下來喝水','drink'],['停下來吃飯','eat'],['停下來看書','read'],['停一停喝茶','tea'],['暫停一下喝水','drink'],['停下喝茶','tea']])
+    assert.deepEqual(kinds(heard(text)),['stop',act],text);
+});
+
+test('「渴了喝茶了」 reports; a refused act starts nothing',t=>{
+  clock(t,'14:00');
+  for(const text of ['渴了喝茶了','口渴了喝茶了','我渴了喝茶了','不洗手了','不要洗手','不洗臉了','不要泡茶','不餵狗了','別丟球','不要看書']){
+    assert.ok(!heard(text)?.steps?.some(s=>s.kind!=='stop'),text);
+    assert.ok(!match([text],understand).result?.steps?.some(s=>s.kind!=='stop'),text);
+  }
 });

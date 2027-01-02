@@ -38,16 +38,20 @@ const row=e=>e&&Object.assign([...e.row],{asked:true,booking:e.key});
 
 Object.assign(bookings,{
   after,
+  /** Rows of the day to leave out: done, or at dawn a job that a booking is waiting to do. */
+  gone:(all,did)=>e=>did(e)||!e.set&&e.row[0]<7&&all.some(o=>o.once&&!o.done&&o.row[0]<7&&o.row[1]===e.row[1]),
   /** Planned tea or rubbish whose time passes during a request is noted (`owed`)… */
   owe(owed,base,doing,ms){
     const hour=taipeiHour(ms),r=edited(base,ms).findLast(x=>hour>=x[0]);
-    if(r&&!r.asked&&OWED.test(r[1])&&r[1]!==doing)Object.assign(owed,{row:r,day:dayOf(ms)});
+    if(r&&!r.asked&&OWED.test(r[1])&&r[1]!==doing)Object.assign(owed,{row:r,day:dayOf(ms),base});
   },
   /** …and follows afterwards, once. `did`: the day's chores done. */
   owing(owed,wanted,did,ms){
     const r=owed.row,day=dayOf(ms);
     if(!r)return;
-    if(owed.day!==day||!allowed(r[1],taipeiHour(ms))||did.has(day+r[1])||did.has(day+r[1]+r[0]))owed.row=0;
+    // Removed, skipped or moved in 今天的安排, or he is in bed: the list is followed.
+    const listed=edited(owed.base,ms).some(x=>x[0]===r[0]&&x[1]===r[1]);
+    if(owed.day!==day||!listed||wanted[1]==='sleep'||!allowed(r[1],taipeiHour(ms))||did.has(day+r[1])||did.has(day+r[1]+r[0]))owed.row=0;
     else if(!OWED.test(wanted[1]))return r;
   },
   due:(base,ms)=>row(ready(base,ms)[0]),

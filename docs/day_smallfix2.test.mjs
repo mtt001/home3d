@@ -3,11 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {understand} from './companion.js';
 import {book} from './nl_timed.js';
-import {useStorage} from './day_edits.js';
-import {createLife,storyAt} from './owner_life.js';
+import {useStorage,episodes,remove,skip,move} from './day_edits.js';
+import {createLife,storyAt,storyDay} from './owner_life.js';
 import {HOUSE} from './life_house.js';
 
-const at=t=>Date.parse('2027-01-04T'+t+':00+08:00');
+const at=t=>Date.parse('2027-01-04T'+t+(t.length>5?'':':00')+'+08:00');
 const LASTS={tea:36,juice:52,facewash:24,brew:44};
 /** His day from `from` to `to`; acts: [time, what to say or do]. Returns what he set out to do. */
 function day(from,to,acts=[],wander=null){
@@ -56,4 +56,32 @@ test('a workout of his own does not cut a booked tea off, so it is not begun twi
   const begun=day('14:40','15:10',[['14:41','下午三點泡茶'],['15:00',()=>{item=null;}],
     ['15:00',()=>{item={kind:'workout'};}],['15:03',()=>{item=null;}]],wander);
   assert.equal(count(begun,'tea'),1,String(begun.map(b=>b[0])));
+});
+
+const edit=(id,how,...a)=>()=>how(episodes(storyDay,Date.now()).find(e=>e.row[1]===id&&!e.once&&e.row[0]>=12).key,...a);
+test('owed tea or rubbish follows 今天的安排: removed or skipped is not made, moved only at its new time',()=>{
+  const covered=(id,from,to,how,at_,...a)=>day(from,to,[...asks(...at_,7).slice(0,id==='tea'?7:5),[id==='tea'?'15:24':'19:58',edit(id,how,...a)]].sort((x,y)=>x[0].localeCompare(y[0])));
+  for(const how of [remove,skip]){
+    assert.equal(count(covered('tea','15:10','16:00',how,[15,16]),'tea'),0,how.name);
+    assert.equal(count(covered('trash','19:45','20:30',how,[19,53]),'trash'),0,how.name);
+  }
+  const moved=covered('tea','15:10','16:30',move,[15,16],16.2);
+  assert.equal(count(moved,'tea'),1);assert.ok(moved.find(b=>b[0]==='tea')[1]>=at('16:12'));
+});
+test('one request over tea time, the tea removed meanwhile: none',()=>{
+  const begun=day('15:10','15:40',[['15:17','ask read'],['15:19',edit('tea',remove)]]);
+  assert.equal(count(begun,'tea'),0,String(begun.map(b=>b[0])));
+});
+test('owed tea once begun is done: a request that cuts it off does not bring it back',()=>{
+  const begun=day('15:10','16:00',[...asks(15,16,7),['15:34:10','ask read']]);
+  assert.equal(count(begun,'tea'),1,String(begun.map(b=>b[0])));
+});
+test('two dawn bookings: one face washing',()=>{
+  const begun=day('05:00','06:00',[['05:01','早上五點三十二分刷牙'],['05:02','早上五點三十六分洗臉']]);
+  assert.equal(count(begun,'facewash'),1,String(begun.map(b=>b[0])));
+  assert.equal(count(begun,'brush'),1);
+});
+test('an owed job does not cross the night or wake him',()=>{
+  const begun=day('15:10','23:00',[...asks(15,16,7),['15:32',edit('sleep',move,15.5)]]);
+  assert.ok(!ids(begun,'15:34','23:00').includes('tea'),String(begun.map(b=>b[0])));
 });

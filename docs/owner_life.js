@@ -291,7 +291,6 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     // Stopped: this tea is not planned again, one at another hour is.
     const row=select(time());
     if(current?.id==='tea'&&row[1]==='tea')did.add(teaKey(current.teaStart)+row[0]);
-    if(current?.id===owed.row?.[1])owed.row=0;
     if(replay===null)bookings.finish?.(current?.booking,time());
     up=null;halt(stow===true);
   }
@@ -305,6 +304,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   function halt(stow){
     idle=free=0;asked=null;
     if(!current)return;
+    if(current.id===owed.row?.[1])owed.row=0;
     if(choreograph&&elapsed>0)depart=fade/fadeOut(last??current)+(current.seat ? RISE : 0);
     // Put the mug back before releasing this pose, also if stopped mid-sip.
     if(choreograph&&elapsed>0&&(current.id==='brew'&&last.t<44||current.id==='juice'&&last.t<52||current.id==='bowls'&&last.t<MEAL_SECONDS)&&last.stow==null){last.stow=0;depart+=current.id==='brew'?BREW_STOW:current.id==='juice'?JUICE_STOW:STOW;}
@@ -426,7 +426,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       // Asked for what he is already doing: he carries on.
       if(choreograph&&id!=='juice'&&current?.id===id&&(!dish||current.menu?.food===dish.food)&&!(id==='feed'&&eaten())){replay=null;asked=row;return true;}
       const on=seatedOn();
-      const due=owed.row;replay=null;cancel();owed.row=due;
+      replay=null;cancel();
       asked=row;
       start(on);
       if(id==='wipe'&&current)wander?.done?.(id);
