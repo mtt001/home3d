@@ -71,8 +71,8 @@ export function installFeedback(host) {
         hide.hidden=busy;
         action.hidden=!!t.chip||!busy&&state!==t.state;
         action.textContent=busy?'取消':t.offer?.cta||'重播';
-        // A finished command clears itself; a failure stays until dismissed.
-        if(state==='done'&&!expiry)expiry=setTimeout(remove,5000);
+        // A finished command clears itself; a failure stays (timed: 8 s).
+        if(state==='done'&&!expiry)expiry=setTimeout(remove,5000);else if(t.chip&&!busy)expiry||=setTimeout(remove,8e3);
         action.onclick=busy?()=>t.cancel():t.offer?.run||t.replay;
       }
       rows.set(t,{remove,paint,node});

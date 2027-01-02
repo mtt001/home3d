@@ -373,8 +373,10 @@ export function dispatch(step,ctx){
     const done=(step.all??[step]).map(s=>book(s,ctx.clock?.()));
     // `chip`: the whole text at the top, with no 重播 (it would book again).
     const good=done.filter(d=>d.say),error=done.find(d=>d.error)?.error;
-    if(error){t.chip=error;return t.fail(error);}
-    t.chip=good.length>1?'已安排 ・ '+good.map(d=>d.what??d.say).join(' › '):good[0].chip;
+    const said=good.length>1?'已安排 ・ '+good.map(d=>d.what??d.say).join(' › '):good[0]?.chip;
+    // One booked and one refused: both are told.
+    if(error){t.chip=said?said+'；'+error:error;return t.fail(t.chip);}
+    t.chip=said;
     t.reply=good.map(d=>d.say).join('；');t.done();
   },'timed');
   if(!allowed())return explain(kind,label,'請先返回室內並結束編輯');

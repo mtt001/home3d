@@ -164,6 +164,7 @@ export const isQuestion=text=>/[嗎呢][?？。!！\s]*$/.test(text)&&!/可以|�
 // Ways one sentence wraps a command: what comes before it, what sits inside it, what trails it.
 const PLACE=/^(?:去|到|在)?(?:廚房|陽台|客廳|房間|臥室|和室|浴室|書桌|電腦前|冰箱)(?:的|裡)?(?=.)/;
 const REWRITES=[
+  s=>s.replace(/^(?:我|主人)?(?:好|有點)?口?渴了(?=[喝泡倒打拿來])/,''),                          // 「渴了喝茶」: the tea
   s=>s.replace(/^(?:坐著|坐下來?|躺著|坐在沙發上?|坐沙發)(?=看|滑|吃|玩|用|讀)/,''),                        // posture first
   s=>s.replace(/^(?:(?:起床|下班|飯後|睡前)了?|[吃洗煮做忙][完飽][飯碗]?了?|運動(?:做)?完了?|起來)(?=.)/,''),  // after something
   s=>s.replace(/[一兩]?[個杯瓶顆份口]|一下+|一會兒?|熱(?=咖啡)|(?<=[煮喝泡做吃拿])點/g,''),                      // verb 個 object
@@ -207,16 +208,17 @@ const WIPE_DONE=/^(?:(?:客廳的?桌子?|桌子)(?:都|已經|已)?擦(?:乾淨
 export const dropWipeDone=text=>{const rest=text.replace(/(^|[，,、；;\s]|然後|接著|再)(?:(?:先|幫我|請)\s*)*(?:(?:客廳的?桌子?|桌子)(?:都|已經|已)?擦(?:乾淨|好|完)|擦桌子)了[啦喔啊囉吧耶]?(?:[，,、；;。\s]*(?:然後|接著|就|再(?!來|一次|見|做一次|看一次|示範)|(?:and )?then\b)|[，,、；;。\s]+|(?=去)|[。!！]*$)/g,'$1');return rest!==text&&rest.replace(/^[，,、；;。\s]+|(?:[，,、；;。\s]|然後|接著|再)+$/g,'')||text;};
 const TRASH_DONE=/^(?:垃圾(?:已經|已|都)?(?:拿去)?[倒丟](?:好|完|掉)?|(?:倒|丟)(?:完|好)垃圾|(?:倒|丟)垃圾)了[啦喔啊囉]?[。!！]*$/;
 export const dropTrashDone=text=>{
-  const rest=text.replace(/(^|[，,、；;\s]|然後|接著|再)(?:垃圾(?:已經|已|都)?(?:拿去)?[倒丟](?:好|完|掉)?|(?:倒|丟)(?:完|好)垃圾|(?:倒|丟)垃圾|(?:[泡來]|(?:我|主人)?喝)(?:一?杯)?熱?茶|茶泡好)了[啦喔啊囉]?(?:[，,、；;。\s]*(?:然後|接著|就|再(?!來|一次|見|做一次|看一次|示範))|[，,、；;。\s]+|[。!！]*$)/g,'$1');
+  const rest=text.replace(/(^|[，,、；;\s]|然後|接著|再)(?:垃圾(?:已經|已|都)?(?:拿去)?[倒丟](?:好|完|掉)?|(?:倒|丟)(?:完|好)垃圾|(?:倒|丟)垃圾|(?:[泡來]|(?:我們?|主人|爸爸)?喝)(?:一?杯)?熱?茶|茶泡好)了[啦喔啊囉]?(?:[，,、；;。\s]*(?:然後|接著|就|再(?!來|一次|見|做一次|看一次|示範))|[，,、；;。\s]+|[。!！]*$)/g,'$1');
   return rest!==text&&rest.replace(/^[，,、；;。\s]+|(?:[，,、；;。\s]|然後|接著|再)+$/g,'')||text;
 };
-export const finished=text=>TRASH_DONE.test(text)||/^(?:(?:[泡來]|(?:我|主人)?喝)(?:一?杯)?熱?茶|茶泡好|泡好茶)了[啦喔啊囉]?[。!！\s]*$/.test(text)||WIPE_DONE.test(text)||WATER_DONE.test(text)||FACE_DONE.test(text)||HAND_DONE.test(text)||!/^(?:把|幫|請|快|去)/.test(text)&&
+export const finished=text=>TRASH_DONE.test(text)||/^(?:(?:[泡來]|(?:我們?|主人|爸爸)?喝)(?:一?杯)?熱?茶|茶泡好|泡好茶)了[啦喔啊囉]?[。!！\s]*$/.test(text)||WIPE_DONE.test(text)||WATER_DONE.test(text)||FACE_DONE.test(text)||HAND_DONE.test(text)||!/^(?:把|幫|請|快|去)/.test(text)&&
   /(?:[曬晾掃拖洗煮做泡澆吸收摺折鋪理拾備餵遛]|衣服)(?:好|完|乾淨)了[啦喔啊]?$|[掃拖曬晾煮洗澆餵遛](?:過(?:地|衣服|碗)?|(?:地|衣服|碗)?過)了[啦喔啊]?$|^(?:衣服|地板?|碗)(?:[曬晾掃拖洗])了[啦喔啊]?$|^我(?:起床|掃地|拖地|打掃|曬衣服|煮麵)了|(?:尿尿|大便|便便|上廁所)過?了[啦喔啊]?$/.test(text.replace(/[\s。.!！~～]+$/,''));
 // No such thing to do here: say so, with the nearest things he can say. Nothing runs.
 const NOT_YET=[
   ['打電動|玩(?:電動|遊戲)','家裡沒有電動',['看 iPad','用電腦','看電視']],
   ['抽[菸煙]','家裡不抽菸',['開窗','喝水','休息一下']],
   ['曬被子','曬被子還不會',['晾衣服','整理床鋪']],
+  ['(?:取消|刪掉|刪除|停止|停掉|關掉).{0,10}鬧[鐘鈴]了?|.{0,10}鬧[鐘鈴](?:取消|刪掉|關掉)了?','這裡沒有鬧鐘，要取消安排請說例如「取消三點的泡茶」',['今天的安排']],
   ['換衣服','要換哪一套？',['換睡衣','換運動服','換回平常的衣服']]
 ].map(([words,why,options])=>[RegExp('^(?:主人)?(?:'+words+')$'),why,options]);
 function notYet(clause){
@@ -254,11 +256,19 @@ export function variants(text,places=true){
 // A dog's bowl is washed with the other dishes: it is his job, not hers.
 const BOWL=/幫(?:瑪吉|莎拉|狗狗?)[洗刷](?:一下)?飯?碗|[洗刷]+(?:一下)?(?:瑪吉|莎拉|狗狗?)的?飯?碗|(?:瑪吉|莎拉|狗狗?)的?飯?碗(?:拿去)?[洗刷](?:一?[洗刷]|乾淨|一下)?/;
 const clean=s=>himself(s.normalize('NFKC').toLowerCase().trim()).replace(BOWL,(m,at,all)=>finished(all)?m:'洗碗').replace(/(瑪吉|莎拉|過來|下來|幫我|那個)\1+/g,'$1').replace(/[。!.,，、]+$/,'').replace(/\s+/g,' ').replace(/^(?:請|幫我|please )/,'').trim();
+// 「停止洗手」「取消泡茶」「健身取消」: that only ends what runs, and never starts the act again.
+const HALT=/^(?:(?:請|麻煩你?|拜託|幫我|先|快|主人|爸爸)\s*)*(?:(?:停止|停下來?|停一停|暫停|取消|結束|停)(?:做|在)?(.+?)|(.+?)(?:停止|停下來?|暫停|取消))[了吧啊啦喔]*$/;
+const HALTS=['tv','workout','brew','wash','balcony','area','break','meal','bath','dry','groom','wipe','dogwater','fetch','romp','toys','sofa',...scenes,...OWN_MORE];
+function halts(clause){
+  const m=!variants(clause).some(v=>actions.some(a=>a[2].test(v)))&&clause.match(HALT);
+  return !!m&&variants(m[1]||m[2]).some(v=>/^(?:散步|遛狗|走走)$/.test(v)||actions.some(a=>HALTS.includes(a[0])&&a[2].test(v)));
+}
 // One step as said: the first variant that is a whole command.
 function read(clause){
   // 「坐好不要動」: hold still is part of the command before it.
   const head=clause.replace(/(?:不要|別)亂?動了?$/,'');
   if(head&&head!==clause&&!negated(head)){const found=read(head);if(found)return found;}
+  if(halts(clause))return {action:['stop','停止']};
   for(const s of variants(clause)){
     const time=clock(s);
     if(time)return {time};
@@ -282,7 +292,7 @@ function read(clause){
 // 「抱瑪吉睡覺」: he picks her up and takes her to the sofa, on his lap. There is no pose that lays her there asleep.
 export const HUG_SLEEP=/^(?!(?:瑪吉|莎拉)抱著坐)(?:把)?(?:抱著?(瑪吉|莎拉)|(瑪吉|莎拉)抱(?:抱|著|起來?)?)(?:去|到|上)?(?:(?:沙發上?)?睡(?:覺覺?|午覺)?|坐(?:在)?沙發上?)$/;
 export function parse(text,choice){
-  if(/^(?:該洗臉了|開始洗臉|洗把臉)$/.test(text))text='洗臉';
+  text=text.replace(/^(?:該洗([臉手])了|開始洗([臉手])|洗把([臉手]))$/,(m,a,b,c)=>'洗'+(a||b||c));
   if(text.length>200)return {error:'指令過長，請分次輸入'};
   // Voice has no punctuation: 「瑪吉過來坐下」 is two steps, split after 過來 and at commas.
   const whole=joinTime(clean(text))

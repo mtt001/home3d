@@ -51,9 +51,19 @@ function subjectOf(clause,dog){
 // Said in one breath (「換睡衣刷牙睡覺」): a piece that is no command but is nothing but whole
 // commands end to end. The longest first; anything left over and it stays as it was said.
 function unglue(part,interpret){
-  if(part.length<4||part.length>24||hasTime(part)||interpret(part).steps)return [part];
+  if(part.length<4||part.length>24||interpret(part).steps)return [part];
   // 「給瑪吉玩」 is the end of a command, never one by itself.
   const one=s=>!/^[給讓把跟和]/.test(s)&&interpret(s).steps?.length===1,memo=new Map();
+  // 「停止健身三點泡茶」「關燈三點泡茶」: one command, then a request with a time.
+  if(hasTime(part)){
+    for(let i=2;i<part.length-2;i++){
+      const head=part.slice(0,i),tail=part.slice(i);
+      if(hasTime(head)||!one(head))continue;
+      const later=interpret(tail).steps;
+      if(later?.every(x=>x.kind==='timed'&&!x.fail))return [head,tail];
+    }
+    return [part];
+  }
   const cut=at=>{
     if(at===part.length)return [];
     if(memo.has(at))return memo.get(at);
