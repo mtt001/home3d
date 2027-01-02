@@ -137,6 +137,57 @@ export async function probe({quick=false}={}){
     max(kind+"InsideCm",0);
     return Math.sqrt(best);
   }
+  // Classify drawn distal vertices by their dominant skin joint.
+  const pads=[{},{}];
+  for(let side=0;side<2;side++)for(const i of vertices[side]){
+    let k=0;for(let j=1;j<4;j++)if(attrs.skinWeight.getComponent(i,j)>attrs.skinWeight.getComponent(i,k))k=j;
+    const name=hand.skeleton.bones[attrs.skinIndex.getComponent(i,k)].name.toLowerCase();
+    const finger=/hand-thumb-/.test(name)?'thumb':name.match(/fseg-[lr]-(\d+)-b/)?.[1];
+    if(finger!=null)(pads[side][finger]??=[]).push(i);
+  }
+  function gripMetrics(side,obj,tris){
+    const inv=obj.matrixWorld.clone().invert(),center=V(),p=V(),nearest=V();
+    const palm=bone('palm'+(side?'r':'l')),origin=palm.getWorldPosition(V());
+    const normal=V(0,0,-1).applyQuaternion(palm.getWorldQuaternion(Q()));
+    const result={},points={};
+    for(const [name,ids] of Object.entries(pads[side])){
+      let best=Infinity;
+      for(const i of ids){
+        hand.getVertexPosition(i,p).applyMatrix4(hand.matrixWorld).applyMatrix4(inv);
+        for(const tri of tris){
+          tri.closestPointToPoint(p,nearest);
+          const d=p.distanceToSquared(nearest);
+          if(d<best){best=d;points[name]={pad:p.clone().applyMatrix4(obj.matrixWorld),surface:nearest.clone().applyMatrix4(obj.matrixWorld)};}
+        }
+      }
+      result[name+'GapCm']=Math.sqrt(best);
+    }
+    if(points.thumb){
+      const candidates=Object.keys(points).filter(k=>k!=='thumb');
+      const t=points.thumb;
+      let pair=null;
+      for(const k of candidates){
+        const f=points[k],c=t.surface.clone().lerp(f.surface,.5);
+        const a=t.pad.clone().sub(c).normalize(),b=f.pad.clone().sub(c).normalize();
+        const opposite=a.dot(b);
+        if(!pair||opposite<pair.opposite)pair={finger:k,opposite,thumbDistanceCm:t.pad.distanceTo(f.pad),
+          palmAngleDeg:normal.angleTo(c.sub(origin))*180/Math.PI};
+      }
+      result.opposition=pair;
+    }
+    const letter=side?'r':'l';
+    result.bendDeg=Array.from({length:4},(_,i)=>['a','b'].reduce((sum,j)=>{
+      const q=hand.skeleton.bones.find(b=>b.name.toLowerCase()==='fseg-'+letter+'-'+i+'-'+j)?.quaternion;
+      return sum+(q?Math.abs(2*Math.atan2(q.x,q.w))*180/Math.PI:0);
+    },0));
+    return result;
+  }
+  const gripReadings={};
+  function recordGrip(label,side,obj,tris,t=null){
+    if(!obj||!tris.length)return;
+    const r=gripMetrics(side,obj,tris);
+    (gripReadings[label]??=[]).push({t,...r});
+  }
   const fixtures=new T.Group(),between=createPartitions(model);
   for(const [id,build] of [['廚房-9',i=>coffeeCorner(T,i.d,false)],['廚房-8',i=>kitchenSink(T,i.w,i.d,i.h,false)]]){
     const item=model.furniture.find(i=>i.id===id),g=build(item);
@@ -297,6 +348,7 @@ export async function probe({quick=false}={}){
       if(b.bagReach>.99)checks.push([1,'tag']);
       for(const [side,kind] of checks){
         const before=maxima[kind+'InsideCm']??0;
+        if(Math.round(t*60)%60===0)recordGrip(kind,side,objects[kind],triangles[kind],t);
         const d=gap(side,kind),r=contacts[kind]??=[Infinity,0];
         r[0]=Math.min(r[0],d);r[1]=Math.max(r[1],d);
         if(maxima[kind+'InsideCm']>before)worst[kind+'Depth']=t;
@@ -339,8 +391,29 @@ export async function probe({quick=false}={}){
     release(t,3.4);
   }
   update(null);
+  // Run the live coffee poses with the same mounted hand and triangle metric.
+  for(const [label,id,options,seconds,at,kind,side,name] of [
+    ['coffeePour','brew',{},44,23,'kettle',1,'life-kettle'],
+    ['coffeeSip','coffee',{fromBrew:true},10,3.5,'cup',1,'life-brew-mug-center']
+  ]){
+    const stationPose=station(id,model.furniture,nav,nav.spawn(),options);
+    if(!stationPose)throw Error('No comparison station '+id);
+    const life={...stationPose,...options,id,choreography:true,weight:1};
+    for(let f=0;f<=seconds*60;f++){
+      const p={...life,t:f/60};
+      avatar.update({visible:true,dt:1/60,x:stationPose.end.x,z:stationPose.end.y,
+        yaw:stationPose.yaw,automatic:true,life:p});
+      mounted.update(p,1/60,false);avatar.root.parent.updateMatrixWorld(true);
+      if(f===Math.round(at*60)){
+        const marker=scene.getObjectByName(name),obj=kind==='cup'?marker?.parent:marker;
+        if(!obj)throw Error('Missing comparison prop '+name);
+        recordGrip(label,side,obj,surface(obj,kind),at);
+      }
+    }
+  }
+  update(null);
   const hidden=!scene.getObjectByName('life-tea').visible;
-  return {routes,maxima,minima,support,contacts,counts,worst,stopCases:stops.length,hidden,
+  return {routes,maxima,minima,support,contacts,counts,worst,gripReadings,stopCases:stops.length,hidden,
     limits:{gapCm:[0,1.5],insideCm:.5,handStepCm:8,flexDeg:75,sideDeg:30},
     unverified:['body and dog clearance','all furniture and camera visibility','feet during walking']};
 }
@@ -377,5 +450,9 @@ export function verifyTea(r){
     if(/^(fixture|partition)Occluded_/.test(key))assert.equal(value,0,key);
 }
 if(process.argv[1]?.endsWith('/life_tea_probe.mjs')){
-  const r=await probe();console.log(JSON.stringify(r,null,2));verifyTea(r);
+  const r=await probe();
+  for(const [label,rows] of Object.entries(r.gripReadings))
+    console.log(JSON.stringify({grip:label,rows}));
+  console.log(JSON.stringify({...r,gripReadings:undefined}));
+  verifyTea(r);
 }
