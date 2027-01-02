@@ -291,7 +291,8 @@ export function lifeRig(T,root,arms,model){
   }
   function animate(pose,x,z,yaw,seated,cx,cy){
     if(pose?.id!=='tea')tea?.idle?.();
-    if(pose?.id!=='facewash')facewash?.idle?.();
+    const basin=pose?.id==='facewash'||pose?.id==='handwash';
+    if(!basin)facewash?.idle?.();
     root.getWorldPosition(rootAt);
     if(rootSeen&&rootAt.distanceTo(lastRoot)>90){
       releaseId=releaseWeight=null;releasing=false;releaseAge=0;
@@ -299,7 +300,7 @@ export function lifeRig(T,root,arms,model){
     lastRoot.copy(rootAt);rootSeen=true;
     root.userData.juiceClock=pose?.id==='juice'?pose.t+(pose.stow??0):null;
     sleeveFrame++;brewTwist=pose?.id==='brew';
-    washTwist=pose?.id==='facewash';
+    washTwist=basin;
     if((brewTwist||washTwist)&&!sleeveHooked.L)easeSleeve('L');
     if(washTwist&&!sleeveHooked.R)easeSleeve('R');
     // Carrying the dogs' dishes from the counter has its own props and hands: nothing of the jug's.
@@ -356,7 +357,7 @@ export function lifeRig(T,root,arms,model){
       if(typeof tea==='function')tea(pose,x,z,cx,cy);
       return;
     }
-    if(pose.id==='facewash'){
+    if(basin){
       blanket.update();
       facewash??=import('./life_facewash.js').then(m=>facewash=m.facewashRig(T,root,arms,model))
         .catch(e=>{facewash=null;console.warn('facewash',e);});

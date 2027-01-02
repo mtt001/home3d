@@ -11,7 +11,7 @@ const TABLE=`準備狗餐=meal@2
 換狗狗的水=dogwater
 曬衣服=laundry
 洗臉=facewash
-洗手=ask 刷牙/洗碗
+洗手=handwash
 起床=stand
 拖地=vacuum
 掃地=vacuum
@@ -82,7 +82,7 @@ const TABLE=`準備狗餐=meal@2
 泡個茶=tea
 可以幫我泡茶嗎=tea
 去洗個臉=facewash
-洗洗手=ask 刷牙/洗碗
+洗洗手=handwash
 擦一下桌子=wipe
 去打電動=ask 看 iPad/用電腦/看電視
 主人換衣服=ask 換睡衣/換運動服/換回平常的衣服
@@ -106,7 +106,7 @@ test('everyday sentences reach the activity he has, or say what can be asked ins
 });
 
 test('what is offered instead runs, and nothing runs by itself',()=>{
-  for(const said of ['洗手','打電動','抽菸','曬被子','換衣服']){
+  for(const said of ['打電動','抽菸','曬被子','換衣服']){
     const result=understand(said);
     assert.equal(result.steps,undefined,said);
     for(const option of result.options)assert.ok(understand(option).steps,said+' → '+option);

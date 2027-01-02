@@ -239,15 +239,8 @@ export function installMenu(ctx,controls,project){
       for(const [id,text] of [['breakfast','吃早餐'],['noodles','吃麵'],['fruit','吃水果']])row(text,()=>execute(()=>fpv.startScene(id,'主人'+text)));
       return;
     }
-    if(key==='tea')return row('泡茶',()=>execute(()=>fpv.startScene('tea','泡茶')));
-    if(key==='facewash')return row('洗臉',()=>execute(()=>fpv.startScene('facewash','洗臉')));
-    if(key==='trash')return row('倒垃圾',()=>execute(()=>fpv.startScene('trash','倒垃圾')));
-    if(key==='wipe')return row('擦桌子',()=>execute(()=>fpv.startScene('wipe','擦桌子')));
-    if(key==='tidy')return row('整理客廳',()=>execute(()=>fpv.startScene('tidy','整理客廳')));
-    if(key==='vacuum')return row('吸地板',()=>execute(()=>fpv.startScene('vacuum','吸地板')));
-    if(key==='laundry')return row('晾衣服',()=>execute(()=>fpv.startScene('laundry','晾衣服')));
-    if(key==='takein')return row('收衣服',()=>execute(()=>fpv.startScene('takein','收衣服')));
-    if(key==='bed')return row('整理床鋪',()=>execute(()=>fpv.startScene('bed','整理床鋪')));
+    const job={tea:'泡茶',facewash:'洗臉',handwash:'洗手',trash:'倒垃圾',wipe:'擦桌子',tidy:'整理客廳',vacuum:'吸地板',laundry:'晾衣服',takein:'收衣服',bed:'整理床鋪'}[key];
+    if(job)return row(job,()=>execute(()=>fpv.startScene(key,job)));
     const a=activity(key);
     row(a.zh,()=>send(a.text));
   }
@@ -270,7 +263,7 @@ export function installMenu(ctx,controls,project){
       if(!item||item.owner)outfits();
       if(!item||item.owner)row('今天的安排',()=>{close();window.dispatchEvent(new Event('home3d:open-day'));});
       if(!item||item.owner)row('今日生活回顧',()=>{close();window.dispatchEvent(new Event('home3d:open-timeline'));});
-      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','juice','drink','desk','cook','fridge','balcony','phone','music','tidy','wipe','trash','facewash','tea','vacuum','laundry','takein','bed','crouch','sleep'])life(key);
+      for(const key of item&&!item.owner?furnitureActions(item.name):['tv','pad','read','coffee','juice','drink','desk','cook','fridge','balcony','phone','music','tidy','wipe','trash','facewash','handwash','tea','vacuum','laundry','takein','bed','crouch','sleep'])life(key);
       if(item?.owner)row('運動',()=>open('exercise'));
       if(item&&!item.owner)row('查看家具',()=>{close();ctx.inspect(item);});
     }

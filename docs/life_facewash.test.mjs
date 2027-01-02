@@ -12,12 +12,12 @@ import {createNav} from './fpv_nav.js';
 import {createPartitions} from './camera_occlusion.js';
 import {counterShot,createOperator,prepareFilm} from './life_camera.js';
 
-test('face washing is a command, finished sentences are not, and hand washing stays honest',()=>{
+test('face washing is a command, finished sentences are not, and hand washing is its own act',()=>{
   for(const text of ['洗臉','洗把臉','該洗臉了','開始洗臉','洗一下臉','洗洗臉','去洗臉','把臉洗一下'])
     assert.equal(parse(text).steps?.[0]?.kind,'facewash',text);
   for(const text of ['臉洗好了','洗臉好了','我洗臉了','洗臉了','洗完臉了'])
     assert.notEqual(parse(text).steps?.[0]?.kind,'facewash',text);
-  assert.match(parse('洗手').error,/洗手還不會/);
+  assert.equal(parse('洗手').steps[0].kind,'handwash');
 });
 test('voice commands, reports and pause use the same actions as typing',()=>{
   const said=text=>match([text],understand).result?.steps?.map(step=>step.kind);

@@ -155,8 +155,7 @@ export function createFacewash(T,root,head,base){
     lever.rotation.z=0;
     cloth.position.copy(anchor);cloth.quaternion.copy(anchorQ);drape(0);
   }
-  function prepare(pose,x,z,weight,cx=0,cy=0){
-    const t=pose.t||0, b=facewashBeat(t,pose.stow);
+  function stand(pose,x,z,cx=0,cy=0){
     const a=pose.anchor?.angle||0;
     root.updateWorldMatrix(true,false);
     base.scale.setScalar(1);
@@ -167,6 +166,10 @@ export function createFacewash(T,root,head,base){
     parent.getWorldQuaternion(baseQ).invert();
     base.quaternion.copy(baseQ).multiply(rot(Y,-a));
     base.updateWorldMatrix(true,true);
+  }
+  function prepare(pose,x,z,weight,cx=0,cy=0){
+    const t=pose.t||0, b=facewashBeat(t,pose.stow);
+    stand(pose,x,z,cx,cy);
     base.getWorldQuaternion(baseQ);
     head.getWorldQuaternion(headQ);
     // Actual fitted head frame is evaluated after the spine and planted-leg solve.
@@ -319,18 +322,44 @@ export function createFacewash(T,root,head,base){
     draped=-1;
   }
   const tmpQ=Q();
-  return {prepare,idle,wrap};
+  // place(x, y, layer) gives a towel point in the basin frame; the layer is 0 front, 1 back.
+  function shape(place){
+    cloth.position.set(0,0,0);cloth.quaternion.identity();
+    const p=V();
+    for(let i=0;i<pos.count;i++){
+      const [x,y]=restShape[i];
+      for(const [a,k] of [[pos,0],[layers,1]]){place(p.fromBufferAttribute(a,i),x,y,k);a.setXYZ(i,p.x,p.y,p.z);}
+    }
+    for(const geo of hems){
+      const a=geo.attributes.position, orig=geo.userData.original;
+      for(let i=0;i<a.count;i++){place(p.fromBufferAttribute(a,i),orig.getX(i),orig.getY(i),1.3);a.setXYZ(i,p.x,p.y,p.z);}
+      a.needsUpdate=true;
+    }
+    pos.needsUpdate=layers.needsUpdate=true;
+    sheet.computeVertexNormals();back.computeVertexNormals();
+    sheet.computeBoundingSphere();back.computeBoundingSphere();
+    draped=-1;
+  }
+  return {prepare,idle,wrap,stand,shape,anchor,lever,stream,drops,sheet,back,hems};
 }
 
-export function facewashRig(T,root,arms,model){
-  const base=new T.Group();
-  // The rail and returned towel stay at the basin when he walks away.
-  root.parent.add(base);base.visible=false;
-  const head=model.getObjectByName('Head'),spine=model.getObjectByName('Abdomen');
-  const face=createFacewash(T,root,head,base);
-  const axis=new T.Vector3(),q=new T.Quaternion();
+// One rail, towel and tap for both acts at the basin.
+const basins=new WeakMap();
+export function basinSet(T,root,head){
+  let set=basins.get(root);
+  if(!set){
+    const base=new T.Group();
+    // The rail and returned towel stay at the basin when he walks away.
+    root.parent.add(base);base.visible=false;
+    basins.set(root,set={base,face:createFacewash(T,root,head,base)});
+  }
+  return set;
+}
+
+// The wrist bends no further than a wrist does, with the hand's position kept.
+export function wristLimit(T,arms){
   const dir=new T.Vector3(),bounded=new T.Vector3(),swing=new T.Quaternion(),world=new T.Quaternion(),parent=new T.Quaternion();
-  function constrain(side,tap=false){
+  return function constrain(side,tap=false,sideways=29.5){
     const s=arms.sides[side];
     s.palm.getWorldQuaternion(world);
     dir.copy(s.palm.getWorldPosition(bounded)).sub(s.fore.getWorldPosition(new T.Vector3()))
@@ -338,7 +367,7 @@ export function facewashRig(T,root,arms,model){
     const radial=Math.hypot(dir.x,dir.z);
     if(radial<1e-6&&dir.y>0)return;
     const x=radial?dir.x/radial:0,z=radial?dir.z/radial:1;
-    const slope=1/Math.sqrt((x/Math.tan(29.5*Math.PI/180))**2+
+    const slope=1/Math.sqrt((x/Math.tan(sideways*Math.PI/180))**2+
       (z/Math.tan((z<0?69.5:74.5)*Math.PI/180))**2);
     const angle=Math.atan2(radial,dir.y),limit=Math.min(Math.atan(slope),tap?44*Math.PI/180:Infinity);
     if(angle<=limit)return;
@@ -348,6 +377,14 @@ export function facewashRig(T,root,arms,model){
     s.palm.quaternion.copy(parent).multiply(world).multiply(swing);
     s.palm.updateMatrixWorld(true);
   }
+}
+
+export function facewashRig(T,root,arms,model){
+  const head=model.getObjectByName('Head'),spine=model.getObjectByName('Abdomen');
+  const {base,face}=basinSet(T,root,head);
+  const axis=new T.Vector3(),q=new T.Quaternion();
+  const world=new T.Quaternion(),parent=new T.Quaternion();
+  const constrain=wristLimit(T,arms);
   const wrists=[null,null],roll=[[],[]],elbows=[null,null],last=[null,null],lastQ=[null,null],drawn=[null,null],centres=[null,null];let clock=null;
   const apply=(pose,x,z,cx,cy)=>{
     const time=(pose.t??0)+(pose.stow??0),dt=clock==null?Infinity:time-clock;
@@ -500,6 +537,14 @@ export function facewashRig(T,root,arms,model){
     face.wrap(centres,drawn,f.beat,pose.t);
     clock=time;
   };
-  apply.idle=()=>{if(base.visible)face.idle();};
-  return apply;
+  // 洗手 is the other act here (life_handwash.js), fetched with this one.
+  let hands=null;
+  import('./life_handwash.js').then(m=>hands=m.handwashRig(T,root,arms,model))
+    .catch(e=>console.warn('handwash',e));
+  const act=(pose,x,z,cx,cy)=>{
+    if(pose.id==='handwash'){clock=null;hands?.(pose,x,z,cx,cy);return;}
+    hands?.idle();apply(pose,x,z,cx,cy);
+  };
+  act.idle=()=>{if(base.visible){hands?.idle();face.idle();}};
+  return act;
 }

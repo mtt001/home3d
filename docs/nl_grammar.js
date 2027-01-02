@@ -15,7 +15,7 @@ const rooms=[
   ['和室','tatami room'],['走道','hallway','hall'],
   ['浴廁','浴室','廁所','bathroom'],['後陽台','陽台','balcony']
 ];
-export const scenes=['towel','drink','phone','music','pad','read','sleep','desk','cook','breakfast','noodles','fruit','eat','vacuum','wipe','trash','tidy','laundry','takein','bed','brush','facewash','stretch','baduanjin','taichi','yoga','fridge'];
+export const scenes=['towel','drink','phone','music','pad','read','sleep','desk','cook','breakfast','noodles','fruit','eat','vacuum','wipe','trash','tidy','laundry','takein','bed','brush','facewash','handwash','stretch','baduanjin','taichi','yoga','fridge'];
 // Each pattern is the bare command; polite and filler words around it are taken off by variants().
 // ─── New words go here (PLAY, HOUSE): [kind,'label',/^(?:…)$/] rows, tried after the ones below.
 // An activity of his own (no dog can be asked to do it) also lists its kind in OWN_MORE.
@@ -60,6 +60,7 @@ const actions=[
   ['fruit','主人吃水果',/^(?:主人)?(?:去)?吃(?:點|一?盤)?水果$/],
   ['eat','主人吃飯',/^(?:主人(?:去)?(?:吃飯|吃晚餐|吃晚飯|吃午餐|用餐)|(?:去)?(?:吃飯飯?|吃晚餐|吃晚飯|吃午餐|用餐)|have dinner)$/],
   ['facewash','洗臉',/^(?:主人)?(?:去)?(?:洗(?:個|一下|一洗|洗)?臉|把臉洗(?:一下|一洗)?)$/],
+  ['handwash','洗手',/^(?:主人)?(?:去)?(?:洗(?:個|一下|一洗|洗)?手|把手洗(?:一下|一洗)?)$/],
   ['brush','刷牙',/^(?:主人)?(?:去)?(?:刷(?:個|刷)?牙|brush (?:your |his )?teeth)$/],
   ['baduanjin','八段錦',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)八段錦$/],
   ['taichi','太極',/^(?:主人)?(?:(?:開始|去)?(?:(?:做|打|練)(?:一?套)?)?)太極(?:拳)?$/],
@@ -200,6 +201,7 @@ const WENT=/(?:尿尿|大便|便便|上廁所|散步|走走|走一走)過?了[�
 // 「換水了」「水換好了」 alone report it done.
 const WATER_DONE=/^(?:(?:瑪吉|莎拉|狗狗?)的?)?(?:換(?:好|完)?水[了囉啦]|水換(?:好|完)?了)[啦喔啊囉]?[。!！]*$/;
 const FACE_DONE=/(?:洗(?:完|好|過)?臉(?:好|完|過)?|臉洗(?:好|完|乾淨)?)[了囉啦][喔啊啦囉。!！\s]*$/;
+const HAND_DONE=/(?:洗(?:完|好|過)?手(?:好|完|過)?|手洗(?:好|完|過|乾淨)?)[了囉啦][喔啊啦囉。!！\s]*$/;
 const WIPE_DONE=/^(?:(?:客廳的?桌子?|桌子)(?:都|已經|已)?擦(?:乾淨|好|完)|擦桌子)了[啦喔啊囉吧耶]?[。!！]*$/;
 // Said before or after something else, it is left out and the rest is done: 「桌子擦乾淨了，然後去看電視」.
 export const dropWipeDone=text=>{const rest=text.replace(/(^|[，,、；;\s]|然後|接著|再)(?:(?:先|幫我|請)\s*)*(?:(?:客廳的?桌子?|桌子)(?:都|已經|已)?擦(?:乾淨|好|完)|擦桌子)了[啦喔啊囉吧耶]?(?:[，,、；;。\s]*(?:然後|接著|就|再(?!來|一次|見|做一次|看一次|示範)|(?:and )?then\b)|[，,、；;。\s]+|(?=去)|[。!！]*$)/g,'$1');return rest!==text&&rest.replace(/^[，,、；;。\s]+|(?:[，,、；;。\s]|然後|接著|再)+$/g,'')||text;};
@@ -208,11 +210,10 @@ export const dropTrashDone=text=>{
   const rest=text.replace(/(^|[，,、；;\s]|然後|接著|再)(?:垃圾(?:已經|已|都)?(?:拿去)?[倒丟](?:好|完|掉)?|(?:倒|丟)(?:完|好)垃圾|(?:倒|丟)垃圾|(?:[泡來]|(?:我|主人)?喝)(?:一?杯)?熱?茶|茶泡好)了[啦喔啊囉]?(?:[，,、；;。\s]*(?:然後|接著|就|再(?!來|一次|見|做一次|看一次|示範))|[，,、；;。\s]+|[。!！]*$)/g,'$1');
   return rest!==text&&rest.replace(/^[，,、；;。\s]+|(?:[，,、；;。\s]|然後|接著|再)+$/g,'')||text;
 };
-export const finished=text=>TRASH_DONE.test(text)||/^(?:(?:[泡來]|(?:我|主人)?喝)(?:一?杯)?熱?茶|茶泡好|泡好茶)了[啦喔啊囉]?[。!！\s]*$/.test(text)||WIPE_DONE.test(text)||WATER_DONE.test(text)||FACE_DONE.test(text)||!/^(?:把|幫|請|快|去)/.test(text)&&
+export const finished=text=>TRASH_DONE.test(text)||/^(?:(?:[泡來]|(?:我|主人)?喝)(?:一?杯)?熱?茶|茶泡好|泡好茶)了[啦喔啊囉]?[。!！\s]*$/.test(text)||WIPE_DONE.test(text)||WATER_DONE.test(text)||FACE_DONE.test(text)||HAND_DONE.test(text)||!/^(?:把|幫|請|快|去)/.test(text)&&
   /(?:[曬晾掃拖洗煮做泡澆吸收摺折鋪理拾備餵遛]|衣服)(?:好|完|乾淨)了[啦喔啊]?$|[掃拖曬晾煮洗澆餵遛](?:過(?:地|衣服|碗)?|(?:地|衣服|碗)?過)了[啦喔啊]?$|^(?:衣服|地板?|碗)(?:[曬晾掃拖洗])了[啦喔啊]?$|^我(?:起床|掃地|拖地|打掃|曬衣服|煮麵)了|(?:尿尿|大便|便便|上廁所)過?了[啦喔啊]?$/.test(text.replace(/[\s。.!！~～]+$/,''));
 // No such thing to do here: say so, with the nearest things he can say. Nothing runs.
 const NOT_YET=[
-  ['洗+手','洗手還不會',['刷牙','洗碗']],
   ['打電動|玩(?:電動|遊戲)','家裡沒有電動',['看 iPad','用電腦','看電視']],
   ['抽[菸煙]','家裡不抽菸',['開窗','喝水','休息一下']],
   ['曬被子','曬被子還不會',['晾衣服','整理床鋪']],

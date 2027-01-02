@@ -81,7 +81,8 @@ export function when(at,ms){
   if(next===undefined)return {error:clockText(all.at(-1))+' 已經過了，沒有安排'};
   return next<1440?{minute:next}:{error:'那已經是明天了，只能安排今天的事'};
 }
-const nameFor=(id,minute)=>id!=='eat'?ADDABLE[id]:minute<630?'早餐':minute<900?'午餐':'晚餐';
+// 洗手 can be timed but is no row of the day, so it is not in the panel's list.
+const nameFor=(id,minute)=>id!=='eat'?ADDABLE[id]??'洗手':minute<630?'早餐':minute<900?'午餐':'晚餐';
 
 const ELSE=/散步|遛|蹓|走走|出門|健身|運動|超慢跑|玩|燈.*[暗亮]|[暗亮]一?[點些]/;
 const OFF='(?:取消|停止|刪除|刪掉)',UNDO='(?:不要|別|不用)';
@@ -112,7 +113,7 @@ export function timed(clause,{parse,variants,negated,isQuestion},ms=Date.now()){
   // A dog named with it is only for her meal.
   const id=one?.kind==='meal'?'feed':one&&one.dog==null&&!(one.kind==='wipe'&&/腳/.test(one.label))?one.kind:null;
   const no=why=>({kind:'timed',fail:why,label:why});
-  if(!Object.hasOwn(ADDABLE,id))return no('這件事不能指定時間，沒有安排');
+  if(!Object.hasOwn(ADDABLE,id)&&id!=='handwash')return no('這件事不能指定時間，沒有安排');
   const time=when(at,ms);
   if(undo){
     const minute=time.minute??meant(at,ms).at(-1);

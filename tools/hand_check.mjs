@@ -12,12 +12,12 @@ const model = JSON.parse(readFileSync(new URL('../docs/model.json', import.meta.
 applyKitchenPhoto(model.furniture);
 const nav = createNav(model, () => model.furniture);
 const SIDES = ['L', 'R'];
-const OWNED = new Set(['eat', 'feed', 'bowls', 'wash', 'phone', 'play', 'yoga', 'taichi', 'sleeves', 'hair', 'dogbrush', 'wipe', 'trash', 'towel', 'facewash', 'tea']);
+const OWNED = new Set(['eat', 'feed', 'bowls', 'wash', 'phone', 'play', 'yoga', 'taichi', 'sleeves', 'hair', 'dogbrush', 'wipe', 'trash', 'towel', 'facewash', 'handwash', 'tea']);
 const v = (T) => new T.Vector3();
 const xyz = (o, out) => o.getWorldPosition(out);
 
-export async function auditHands({ ids = [...new Set(['bowls',...day.map(r=>r[1]),...storyDay.map(r=>r[1]).filter(id=>id!=='facewash'&&id!=='trash')].concat(Object.keys(DAILY),
-  ...Array.from({length:24},(_,h)=>choices(h).filter(c=>!c.kind).map(c=>c.id)),['facewash','trash']))], step = 0.1, seconds = 18 } = {}) {
+export async function auditHands({ ids = [...new Set(['bowls',...day.map(r=>r[1]),...storyDay.map(r=>r[1]).filter(id=>id!=='facewash'&&id!=='handwash'&&id!=='trash')].concat(Object.keys(DAILY),
+  ...Array.from({length:24},(_,h)=>choices(h).filter(c=>!c.kind).map(c=>c.id)),['facewash','trash','handwash']))], step = 0.1, seconds = 18 } = {}) {
   const { avatar, THREE: T, bone } = await load();
   const rows = [];
   for (const id of ids) {
@@ -26,8 +26,9 @@ export async function auditHands({ ids = [...new Set(['bowls',...day.map(r=>r[1]
     const pose = { ...place, id, weight: 1, choreography: true };
     if(id==='tea')await import('../docs/life_tea.js');
     if(id==='facewash')await import('../docs/life_facewash.js');
+    if(id==='handwash')await Promise.all([import('../docs/life_facewash.js'),import('../docs/life_handwash.js')]);
     if(id==='trash')await import('../docs/life_trash.js');
-    if(id==='juice'||id==='facewash'||id==='trash'||id==='tea'){
+    if(id==='juice'||id==='facewash'||id==='handwash'||id==='trash'||id==='tea'){
       avatar.update({visible:true,dt:1/60,x:place.end.x,z:place.end.y,yaw:place.yaw,life:{...pose,t:0,weight:0}});
       await new Promise(r=>setTimeout(r,10));
     }
