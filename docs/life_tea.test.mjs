@@ -33,7 +33,7 @@ test('requested tea counts for the afternoon only on completion',()=>{
   const saved=[globalThis.window,globalThis.document];
   globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};
   try{
-    let now=Date.parse('2027-01-02T15:11:50+08:00');const calls=[];
+    let now=Date.parse('2027-01-02T15:17:50+08:00');const calls=[];
     const life=createLife({select:storyAt,host:{append(){},dataset:{}},clock:()=>now,
       begin:id=>{calls.push(id);return {id,path:[],lasts:id==='tea'?36:undefined};},stop(){}});
     life.open();assert.ok(life.ask('tea'));life.settle();
@@ -46,18 +46,18 @@ for(const request of [false,true])test(request?'morning request satisfies aftern
   globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};
   try{
     const at=t=>Date.parse('2027-01-04T'+t+':00+08:00');
-    let now=at(request?'09:00':'15:12');
+    let now=at(request?'09:00':'15:18');
     const calls=[];
     const life=createLife({select:storyAt,host:{append(){},dataset:{}},clock:()=>now,
       begin:id=>{calls.push(id);return {id,path:[],lasts:id==='tea'?36:undefined};},stop(){}});
     const run=()=>{life.settle();for(let i=0;i<480;i++){now+=250;life.tick(.25,true,false);}};
     life.open();
-    if(request){assert.ok(life.ask('tea'));run();now=at('15:12');}
+    if(request){assert.ok(life.ask('tea'));run();now=at('15:18');}
     run();
     assert.equal(calls.filter(id=>id==='tea').length,1);
     assert.notEqual(calls.at(-1),'tea');
     now=at('15:30');run();assert.ok(calls.includes('juice'));
-    now=at('15:12')+86400000;run();
+    now=at('15:18')+86400000;run();
     assert.equal(calls.filter(id=>id==='tea').length,2);
   }finally{[globalThis.window,globalThis.document]=saved;}
 });

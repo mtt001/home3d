@@ -50,7 +50,7 @@ test('the edit survives a reload and a blocked store does not break anything',()
 test('the list says what is past, running and next',()=>{
   fresh();
   const rows=listing(NOW,'pad'),one=state=>rows.find(r=>r.state===state);
-  assert.equal(one('now').id,'pad');assert.equal(one('next').id,'juice');
+  assert.equal(one('now').id,'pad');assert.equal(one('next').id,'tea');
   assert.ok(rows.filter(r=>r.state==='past').length>5);
   assert.equal(listing(NOW,null).find(r=>r.id==='pad').state,'due');
   assert.equal(episodes(storyDay,NOW).length,storyDay.length);
