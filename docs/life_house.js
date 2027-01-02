@@ -203,9 +203,9 @@ export function houseStation(id, items, nav, start, options={}) {
     const stops = [];
     let from = start;
     for (const [kind, spot, goal, seconds] of [
-      ['lift', bin, {x:120,y:598}, 8],
+      ['lift', bin, {x:300,y:598}, 8],
       ['deposit', door, {x:900,y:585}, 3],
-      ['line', bin, {x:120,y:598}, 5],
+      ['line', bin, {x:300,y:598}, 5],
     ]) {
       if (!walk.free(goal.x, goal.y)) return null;
       const path = distance(from, goal) < 5 ? [] : findPath(walk, from, goal);

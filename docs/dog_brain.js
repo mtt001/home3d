@@ -492,6 +492,8 @@ export function makeDogBrain(model,items,options={}) {
       // He stopped against a dog that was already there: after a moment she gets up and gives him room. A sleeping dog sleeps on.
       if(routine&&['sleep','nap'].includes(routine.phase)||room&&(room.hour>=21||room.hour<6))return;
       for(const a of ds){
+        // A resting dog keeps her place while he works at the bin.
+        if(room?.ownerActivity?.id==='trash'&&['down','rest'].includes(a.state))continue;
         if(a.state==='eat'&&!a.play&&bodyGap(a.item,a.item.angle||0,standing,owner.yaw||0,0)<19){
           if(a.ownerMealSearchAt> a.clock)continue;
           a.ownerMealSearchAt=a.clock+.5;
@@ -1823,7 +1825,7 @@ export function makeDogBrain(model,items,options={}) {
       return;
     }
     life?.tick?.(room,blocked||socialActive,routine?.phase);
-    standHere(!exercise&&!room?.ownerActivity&&!room?.ownerPath?.length?room?.owner:null,dt);
+    standHere(!exercise&&(!room?.ownerActivity||room.ownerActivity.id==='trash')&&!room?.ownerPath?.length?room?.owner:null,dt);
     const walker=!exercise&&room?.owner;
     if(walker){traceWay(walker,room.ownerPath,dt);if(wayN>1)firstStep();ownerPace(walker,dt);}else{wayN=0;stride=1;lastX=NaN;}
     for (let i=0; i < ds.length; i++) {

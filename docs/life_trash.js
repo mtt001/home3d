@@ -36,7 +36,7 @@ export function trashBin(T, scene, cx, cy) {
   const liner=part(group,new T.CylinderGeometry(11.7,8,23,24,1,true),0x33383a,0,32.5,0,{side:T.DoubleSide});
   const hinge=new T.Group(); group.add(hinge); hinge.position.set(0,44,-12);
   part(hinge,new T.CylinderGeometry(13,13,.9,24),0x899296,0,0,12);
-  part(hinge,new T.BoxGeometry(3,.8,1.8),0x657073,0,.8,21);
+  part(hinge,new T.BoxGeometry(3,1.2,1.8),0x657073,0,.6,21);
   part(hinge,new T.BoxGeometry(7,.8,2.4),0x657073,0,1,21);
   return pose => {
     const beat=pose?.id==='trash'?trashBeat(pose):null;
@@ -65,33 +65,34 @@ export function trashRig(T,k) {
     return {group,full,liner};
   }
   const offset=v(0,5,-2.2), limits={flexion:74.5,extension:69.5,side:29.5};
-  function hand(side,point,w,close) {
+  function hand(side,point,w,close,curl=2.5) {
     if(w<=0)return null;
     const rot=side==='R'?wrapR:wrapL;
     reach(side,b.copy(point).sub(a.copy(offset).applyQuaternion(rot)),rot,w,
       {relax:.45,tuck:.2*w,palmWeight:w*w,wristLimits:limits});
-    arms.grip(side,close*w);
+    arms.grip(side,close*w,curl);
     const p=arms.sides[side].palm;
     return p?root.worldToLocal(p.getWorldPosition(c).add(a.copy(offset).applyQuaternion(p.getWorldQuaternion(q())))):null;
   }
   // The tied neck sits in the curled fingers, beyond the heel of the palm.
-  const neckInHand=v(-5.75,1.25,5), gripOffset=v().copy(neckInHand).applyQuaternion(wrapR);
-  function gripNeck(point,w) {
-    const actual=hand('R',point.clone().sub(gripOffset),w,.82);
+  const neckInHand=v(-6.5,1.25,5.5), lidInHand=v(-5.75,1.25,5);
+  function gripNeck(point,w,lid=false) {
+    const fit=lid?lidInHand:neckInHand;
+    const actual=hand('R',point.clone().sub(a.copy(fit).applyQuaternion(wrapR)),w,.82,lid?2.5:2.65);
     if(!actual)return null;
     const p=arms.sides.R.palm;
-    return actual.add(a.copy(neckInHand).applyQuaternion(p.getWorldQuaternion(q()))
+    return actual.add(a.copy(fit).applyQuaternion(p.getWorldQuaternion(q()))
       .applyQuaternion(root.getWorldQuaternion(q()).invert()));
   }
   // Compensate the curled fingertips as the handle rotates around its hinge.
   function lidGrip(pose,spot,angle,w) {
     const k=Math.sin(angle)**4;
     const mid=Math.sin(Math.PI*Math.abs(angle)/TRASH_LID_ANGLE);
-    const shift=v(6*k+2*mid,7*k+2.5*mid+2.5, 2*k).applyAxisAngle(v(1,0,0),angle);
+    const shift=v(6*k+2*mid-.5*k**4,7*k+2.5*mid+2.5-.5*k**4, 2*k).applyAxisAngle(v(1,0,0),angle);
     const edge=planned(pose,{x:spot.x,y:spot.y-12+21*Math.cos(angle)+Math.sin(angle)-.4*Math.sin(angle)},
       44+1.4*Math.cos(angle)-21*Math.sin(angle));
     edge.add(shift);
-    gripNeck(edge,w);
+    gripNeck(edge,w,true);
   }
   function draw(prop,pose,weight) {
     const beat=trashBeat(pose), {leg,stow}=beat;
@@ -103,7 +104,7 @@ export function trashRig(T,k) {
     const neck=prop.full.position;
     planned(pose,binSpot,neckHeight,neck);
     neck.y+=21*ramp(t,5.9,7.1);
-    neck.lerp(local(v(),46,26,94),out);
+    neck.lerp(local(v(),29,5,84),out);
     neck.x+=18*Math.sin(Math.PI*out);neck.z-=7*Math.sin(Math.PI*out);
     neck.lerp(planned(pose,door,29),dep);
     neck.x+=8*Math.sin(Math.PI*dep);
@@ -113,6 +114,8 @@ export function trashRig(T,k) {
     neck.z+=2.2*swing;
     const worldQ=root.getWorldQuaternion(rootQ).invert();
     prop.full.quaternion.copy(worldQ);
+    const narrow=1-.27*out*(1-dep);
+    prop.full.scale.set(narrow,1,narrow);
     if(leg===0)prop.full.quaternion.multiply(gripQ.setFromAxisAngle(up,ramp(t,3.5,5.9)*Math.PI*2));
     if(leg===1)prop.full.quaternion.multiply(gripQ.setFromAxisAngle(v(0,0,1),-.12*swing*(1-dep)));
     const dist=Math.hypot(root.position.x+(pose.origin?.x??0)-door.x,
@@ -134,11 +137,11 @@ export function trashRig(T,k) {
       }
       if(gather>0){
         const n=planned(pose,binSpot,neckHeight);
-        n.y+=21*ramp(t,5.9,7.1);n.lerp(local(v(),46,26,94),out);
+        n.y+=21*ramp(t,5.9,7.1);n.lerp(local(v(),29,5,84),out);
         n.x+=18*Math.sin(Math.PI*out);n.z-=7*Math.sin(Math.PI*out);
         const side=v(4.7*Math.cos(twist),0,4.7*Math.sin(twist)).multiplyScalar(1-lift);
         const actual=gripNeck(n.clone().add(side),gather*w);
-        hand('L',n.clone().sub(side),gather*(1-ramp(t,5.7,6.4))*w,.7);
+        hand('L',n.clone().sub(side),gather*(1-ramp(Math.max(t,beat.t),5.7,6.4))*w,.7);
         if(actual)neck.lerp(actual,out*gather*w);
       }
     } else if(leg===1){

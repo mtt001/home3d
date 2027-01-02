@@ -37,6 +37,14 @@ export function shotOf({direct,frame},pose,anchor,walls,clip,t,cx=0,cy=0){
 /** The counter's side view from the sink end, as the morning brew is filmed: for the dogs' meal there,
  * where a scored set-up stood behind the fridge wall. Scene cm; `pose.anchor` is the counter. */
 export function counterShot(pose,cx=0,cy=0){
+  if(pose.id==='trash'){
+    const stop=pose.stops[pose.leg??0], p=stop.end, bin=stop.spot;
+    // One setup for each visit. Aim high enough to keep the rim above the controls.
+    const door=stop.kind==='deposit';
+    const angle=Math.PI-stop.yaw+(door?35:-50)*Math.PI/180;
+    return {eye:{x:p.x+170*Math.sin(angle)-cx,y:150,z:p.y+170*Math.cos(angle)-cy},
+      aim:{x:(p.x+bin.x)/2-cx,y:65,z:(p.y+bin.y)/2-cy},urgent:true};
+  }
   if(pose.id==='juice'){
     const s=Math.sin(pose.yaw),c=Math.cos(pose.yaw);
     const at=(right,ahead,y)=>({x:pose.end.x+right*c+ahead*s-cx,y,z:pose.end.y+right*s-ahead*c-cy});
@@ -306,6 +314,16 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
       for(let i=0;i<5;i++){const s=springs[i];s.p=last[i]+(s.p-last[i])*k;s.v*=k;}
     }
     place();
+    // The rubbish route crosses the passage beside the bathroom. Never ease
+    // the lens through a partition on that walk.
+    if(him.trashWalk&&!clearRoute({x:ex,y:ey,z:ez},shot.eye)){
+      if(!between.contains?.(goal.x+Math.sin(goal.turn)*goal.rad,goal.high,goal.z+Math.cos(goal.turn)*goal.rad)&&
+        !between(goal.x+Math.sin(goal.turn)*goal.rad,goal.high,goal.z+Math.cos(goal.turn)*goal.rad,him.x,him.z)){
+        cut();return 'cut';
+      }
+      for(let i=0;i<8;i++){springs[i].p=last[i];springs[i].v=0;}
+      place();return;
+    }
     const x=shot.eye.x, y=shot.eye.y, z=shot.eye.z;
     const u=last[5]-ex, v=last[6]-ey, w=last[7]-ez, a=ax.p-x, b=ay.p-y, c=az2.p-z;
     const before=Math.hypot(u,v,w)||1, after=Math.hypot(a,b,c)||1;
@@ -663,7 +681,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
         if(Math.abs(step)>TURN*dt){az.p=from+Math.sign(step)*TURN*dt;az.v=Math.sign(step)*TURN;}
         spring(rad,goal.rad,2.6,dt);spring(high,goal.high,2.6,dt);
         spring(ax,goal.ax,4,dt);spring(ay,goal.ay,4,dt);spring(az2,goal.az,4,dt);
-        pace(dt,now,walking);
+        if(pace(dt,now,walking)==='cut')did='cut';
       }
       place();
       if(!now.steered&&!inside(shot.eye.x,shot.eye.z)){
@@ -691,7 +709,7 @@ export function prepareFilm(filmAt,dt,avatarPosition,seated,walking,at,yaw,dogs,
   const eating=!!at?.fromKitchen&&at.t>11.3;
   filmAt.key=at?at.id+':'+(eating?'eat':at.id==='wipe'?0:at.leg??0):null;
   companions(filmAt.others,at,dogs,cx,cy);
-  filmAt.fixed=at?.id==='bowls'||at?.id==='juice'||at?.id==='wipe'||at?.id==='facewash'?counterShot(at,cx,cy):eating?mealShot(at,cx,cy):null;
+  filmAt.fixed=at?.id==='trash'||at?.id==='bowls'||at?.id==='juice'||at?.id==='wipe'||at?.id==='facewash'?counterShot(at,cx,cy):eating?mealShot(at,cx,cy):null;
   filmAt.eye=camera.position;filmAt.aim=shownAim;filmAt.still=reducedMotion.matches;
   filmAt.tan=Math.tan(camera.fov*Math.PI/360)/camera.zoom;filmAt.aspect=camera.aspect;
   filmAt.fresh=!thirdShown;filmAt.steered=steering||hold;

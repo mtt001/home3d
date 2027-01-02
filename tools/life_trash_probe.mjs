@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { load } from './motion_fixture.mjs';
 import { applyKitchenPhoto } from '../docs/kitchen_photo.js';
-import { createNav } from '../docs/fpv_nav.js';
+import { createNav, TRASH_BIN } from '../docs/fpv_nav.js';
 import { houseStation } from '../docs/life_house.js';
 import { trashBeat, TRASH_LID_ANGLE } from '../docs/life_trash.js';
-import { createLife, storyAt } from '../docs/owner_life.js';
+import { createLife, storyAt, station as housePoint } from '../docs/owner_life.js';
 import { steerRoute, consumeRoute } from '../docs/fpv_route.js';
 import { travelSpeed } from '../docs/life_transition.js';
 import { createStride } from '../docs/fpv_stride.js';
@@ -16,7 +16,12 @@ const model=JSON.parse(readFileSync(new URL('../docs/model.json',import.meta.url
 applyKitchenPhoto(model.furniture);
 const nav=createNav(model,()=>model.furniture);
 const starts=[[896,163],[776,600],[400,320],[314,653]];
-const stations=starts.map(([x,y])=>houseStation('trash',model.furniture,nav,nav.nearestFree({x,y})));
+const bed=model.furniture.find(f=>f.id==='和室-4');
+const furnished=['tv','desk','cook'].map(id=>housePoint(id,model.furniture,nav,nav.spawn()).end);
+furnished.push(nav.nearestFree({x:bed.x+bed.w/2+20,y:bed.y}));
+const allStarts=[...starts.map(([x,y])=>nav.nearestFree({x,y})),...furnished.map(p=>nav.nearestFree(p))];
+const allStations=allStarts.map(p=>houseStation('trash',model.furniture,nav,p));
+const stations=allStations.slice(0,starts.length);
 if(!stations[0])throw Error('Unreachable reference station');
 const {THREE:T,avatar,bone}=await load();
 const fetchLocal=globalThis.fetch;
@@ -45,6 +50,38 @@ const wrist=side=>{
 const result={starts:stations.length,stops:0,frames:0,contactFrames:0,maxHandStep:0,maxFlex:0,maxSide:0,
   maxGap:0,minGap:Infinity,maxBack:0,maxFootDrift:0,bagAfterStop:0};
 const vert=v(), local=v(), hits={}, angles={};
+const handBones=new Map(mesh.skeleton.bones.map(b=>[b.name,b]));
+const hb=name=>handBones.get(name);
+const bind=mesh.skeleton.boneInverses;
+const bindWorld=new Map(mesh.skeleton.bones.map((b,i)=>[b,bind[i].clone().invert()]));
+const restQ=new Map(mesh.skeleton.bones.map(b=>{
+  const m=bindWorld.get(b).clone(), parent=bindWorld.get(b.parent);
+  if(parent)m.premultiply(parent.clone().invert());
+  return [b,q().setFromRotationMatrix(m)];
+}));
+const bendOf=(side,f)=>['a','b','c'].reduce((n,j)=>{
+  const b=hb('fseg-'+side+'-'+f+'-'+j);
+  return n+(b?b.quaternion.angleTo(restQ.get(b))*180/Math.PI:0);
+},0);
+// Select the drawn vertices at each distal tip in bind space. Their posed
+// centroid follows the sculpted surface, including the fitted thumb.
+const tips=new Map(), si=mesh.geometry.attributes.skinIndex, sw=mesh.geometry.attributes.skinWeight;
+for(const side of ['l','r'])for(const name of ['fseg-'+side+'-0-c','hand-thumb-'+side+'-b']){
+  const b=hb(name), idx=mesh.skeleton.bones.indexOf(b), origin=bindWorld.get(b), at=v().setFromMatrixPosition(origin);
+  const candidates=[];
+  for(let j=0;j<si.count;j++){
+    let weight=0;for(let k=0;k<4;k++)if(si.getComponent(j,k)===idx)weight+=sw.getComponent(j,k);
+    if(weight<.65)continue;
+    const p=v().fromBufferAttribute(mesh.geometry.attributes.position,j).applyMatrix4(mesh.bindMatrix);
+    candidates.push([j,p.distanceToSquared(at)]);
+  }
+  candidates.sort((a,b)=>b[1]-a[1]);tips.set(name,candidates.slice(0,12).map(a=>a[0]));
+}
+function tip(name){
+  const out=v(), ids=tips.get(name);
+  for(const j of ids){mesh.getVertexPosition(j,vert).applyMatrix4(mesh.matrixWorld);out.add(vert);}
+  return out.multiplyScalar(1/(ids.length||1));
+}
 function hit(key,pose,p){if(!process.env.TRASH_HITS)return;const k=key+'/'+(pose.leg??0)+'/'+Math.floor(pose.t*2)/2;if(Object.keys(hits).length<45)hits[k]=[...p.toArray().map(x=>+x.toFixed(1))];}
 const outfit=avatar.root.getObjectByName('outfit-baked');
 const bodyIndices=outfit?[...new Set(outfit.geometry.index.array)].filter((_,i)=>i%32===0):[];
@@ -52,9 +89,11 @@ Object.assign(result,{binBodyHits:0,binHandShellHits:0,bagBodyHits:0,lidFrames:0
   lidMaxGap:0,lidMinGap:Infinity,closeMaxGap:0,closeMinGap:Infinity,closeFrames:0,tripSeconds:0,walkSeconds:0});
 let previous=null, previousFeet=null, previousPose=null, wasWalking=false, stillFrames=0, previousYaw=null;
 Object.assign(result,{rimViolations:0,minExitBottom:Infinity,walkSwing:0,settledFootDrift:0,plantedStep:0,plantedFrames:0});
-function sample(p,yaw,pose,walking,footing,walked,measure=true){
+Object.assign(result,{carryArmMax:0,fistBendMin:Infinity,palmAngleMax:0,knotTipMax:0,knotOpposed:0,knotFrames:0});
+Object.assign(result,{carryStopStep:0,normalStopStep:0,normalSettledStep:0,carrySettledStep:0});
+function sample(p,yaw,pose,walking,footing,walked,measure=true,normal=false){
   avatar.update({visible:true,dt:1/60,x:p.x,z:p.y,yaw,life:pose,walking,footing,
-    floorWalk:walking,freeWalk:true,walkDistance:walked,automatic:true,approach:pose?.id});
+    floorWalk:walking,freeWalk:true,walkDistance:walked,automatic:!normal,approach:pose?.id});
   avatar.root.parent.updateMatrixWorld(true);
   stillFrames=walking||previousYaw!=null&&Math.abs(Math.atan2(Math.sin(yaw-previousYaw),Math.cos(yaw-previousYaw)))>.0001?0:stillFrames+1;
   previousYaw=yaw;
@@ -89,19 +128,37 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true){
       const bag=avatar.root.getObjectByName('trash-bag');
       if(bag?.visible&&bag.parent.visible){
         const centre=bag.getWorldPosition(v()), bottom=centre.y-29;
-        const offset=Math.hypot(centre.x-120,centre.z-554);
+        const offset=Math.hypot(centre.x-TRASH_BIN.x,centre.z-TRASH_BIN.y);
         if((pose.leg??0)===0&&pose.t>=5.9&&offset>1){
           result.minExitBottom=Math.min(result.minExitBottom,bottom);
           if(bottom<44)result.rimViolations++;
         }
         if(walking&&pose.leg===1&&pose.stow==null)
           result.walkSwing=Math.max(result.walkSwing,Math.abs(bag.quaternion.z));
+        if(pose.leg===1&&pose.stow==null&&pose.t<8.5){
+          const down=pos('upperlegr').sub(pos('neck')).normalize();
+          const arm=pos('lowerarmr').sub(pos('upperarmr')).normalize();
+          result.carryArmMax=Math.max(result.carryArmMax,down.angleTo(arm)*180/Math.PI);
+          for(let f=0;f<4;f++)result.fistBendMin=Math.min(result.fistBendMin,bendOf('r',f));
+          const palmBone=bone('palmr'), normal=v(0,0,-1).applyQuaternion(palmBone.getWorldQuaternion(q()));
+          const towards=centre.clone().sub(palmBone.getWorldPosition(v())).normalize();
+          result.palmAngleMax=Math.max(result.palmAngleMax,normal.angleTo(towards)*180/Math.PI);
+        }
+      }
+      if((pose.leg??0)===0&&pose.t>=3.8&&pose.t<=5.6&&pose.stow==null){
+        for(const side of ['l','r']){
+          const index=tip('fseg-'+side+'-0-c'), thumb=tip('hand-thumb-'+side+'-b');
+          const neck=bag.getWorldPosition(v()), gap=index.distanceTo(thumb);
+          result.knotTipMax=Math.max(result.knotTipMax,gap);
+          if(index.clone().sub(neck).dot(thumb.clone().sub(neck))<0)result.knotOpposed++;
+          result.knotFrames++;
+        }
       }
       // Sample drawn clothing and hands against the bin's tapered shell.
       if(result.frames%10===0){
         const shell=p=>{
           if(p.y<.5||p.y>42)return false;
-          const r=10.5+2.5*p.y/42, d=Math.hypot(p.x-120,p.z-554);
+          const r=10.5+2.5*p.y/42, d=Math.hypot(p.x-TRASH_BIN.x,p.z-TRASH_BIN.y);
           return d>r-.8&&d<r+.4;
         };
         for(const j of bodyIndices){
@@ -126,7 +183,7 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true){
         for(let j=0;j<mesh.geometry.attributes.position.count;j+=4){
           mesh.getVertexPosition(j,vert).applyMatrix4(mesh.matrixWorld);
           if(vert.distanceTo(hands[1])>25)continue;
-          local.copy(vert).sub(v(120,44,542)).applyAxisAngle(axis,-angle).sub(v(0,1,21));
+          local.copy(vert).sub(v(TRASH_BIN.x,44,TRASH_BIN.y-12)).applyAxisAngle(axis,-angle).sub(v(0,1,21));
           const x=Math.abs(local.x)-3.5,y=Math.abs(local.y)-.4,z=Math.abs(local.z)-1.2;
           const d=Math.hypot(Math.max(0,x),Math.max(0,y),Math.max(0,z))+Math.min(0,Math.max(x,y,z));
           if(d<gap){gap=d;nearest=local.clone();}
@@ -143,7 +200,7 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true){
       // during the carry, in the bag's own frame.
       if(bag?.visible&&bag.parent.visible&&pose.leg===1&&pose.stow==null&&pose.t>=8&&pose.t<8.5){
         const inv=bag.matrixWorld.clone().invert();
-        let gap=Infinity;
+        let gap=Infinity,nearest=null;
         for(let j=0;j<mesh.geometry.attributes.position.count;j+=4){
           mesh.getVertexPosition(j,vert).applyMatrix4(mesh.matrixWorld).applyMatrix4(inv);
           if(vert.y>=-29&&vert.y<=3){
@@ -153,10 +210,12 @@ function sample(p,yaw,pose,walking,footing,walked,measure=true){
               const [a,r]=profile[k-1],[b,s]=profile[k];radius=r+(s-r)*(vert.y-a)/(b-a);break;
             }
             const d=Math.hypot(vert.x,vert.z)-radius;
-            gap=Math.min(gap,d);
+            if(d<gap){gap=d;nearest=vert.clone();}
           }
         }
         if(Number.isFinite(gap)){
+            if(process.env.TRASH_ANGLES&&gap<result.minGap)
+              angles['bag:'+gap.toFixed(2)]=[pose.t,nearest.x,nearest.y,nearest.z].map(n=>+n.toFixed(2));
             result.contactFrames++;result.maxGap=Math.max(result.maxGap,gap);result.minGap=Math.min(result.minGap,gap);
         }
       }
@@ -168,17 +227,17 @@ globalThis.window={addEventListener(){}};
 globalThis.document={createElement:()=>({style:{}})};
 const dt=1/60, station=stations[0];
 // Start at the bin so all three stops and both long walks are covered.
-function run(stopFrame=null,startIndex=-1){
-  let scene,p=startIndex<0?{...station.stops[0].end}:nav.nearestFree({x:starts[startIndex][0],y:starts[startIndex][1]}),yaw=startIndex<0?station.stops[0].yaw:0,bodyYaw=yaw,speed=0,walked=0,walkSeconds=0;
+function run(stopFrame=null,startIndex=-1,compareWalk=false,baseline=false){
+  let scene,p=startIndex<0?{...station.stops[0].end}:{...allStarts[startIndex]},yaw=startIndex<0?station.stops[0].yaw:0,bodyYaw=yaw,speed=0,walked=0,walkSeconds=0;
   const stride=createStride();
   const life=createLife({host:{append(){},dataset:{}},select:storyAt,
-    begin(id){if(id!=='trash')return null;scene=structuredClone(stations[startIndex<0?0:startIndex]);if(startIndex<0)scene.path=[];else scene.path.pace=scene.pace;scene.end=scene.stops[0].end;return scene;},stop(){}});
+    begin(id){if(id!=='trash')return null;scene=structuredClone(allStations[startIndex<0?0:startIndex]);if(startIndex<0)scene.path=[];else scene.path.pace=scene.pace;scene.end=scene.stops[0].end;return scene;},stop(){}});
   if(!life.ask('trash'))throw Error('Cannot start trash');
   previous=null;previousFeet=null;
   for(let i=0;i<90;i++)sample(p,yaw,null,false,null,0,false);
   let stopped=false,after=0,frame=0;
   for(;frame<6000;frame++){
-    if(stopFrame!==null&&frame===stopFrame){life.cancel();stopped=true;result.stops++;}
+    if(stopFrame!==null&&frame===stopFrame){life.cancel();stopped=true;if(!baseline)result.stops++;}
     const path=scene.path, from={...p};
     if(life.facing!=null)yaw+=Math.atan2(Math.sin(life.facing-yaw),Math.cos(life.facing-yaw))*(1-Math.exp(-dt*6));
     let routeYaw=null;
@@ -198,9 +257,23 @@ function run(stopFrame=null,startIndex=-1){
     // Record the normal trip. For each interruption sample the preceding
     // second and the complete return of the hands.
     if(stopFrame!==null&&frame===Math.max(0,stopFrame-60)){previous=null;previousFeet=null;}
-    if(startIndex>=0||stopFrame===null||frame>=stopFrame-60)
-      sample(p,bodyYaw,pose,walking,footing,walked,startIndex<0);
-    if(startIndex>=0&&pose?.id==='trash'&&pose.t>.15){result.arrivals=(result.arrivals??0)+1;break;}
+    if(startIndex>=0||stopFrame===null||frame>=stopFrame-60){
+      const before=previousFeet;
+      sample(p,bodyYaw,baseline?null:pose,walking,footing,walked,startIndex<0&&!baseline,baseline);
+      if(compareWalk&&stopped&&before&&after<120){
+        const d=Math.max(...previousFeet.map((p,i)=>p.distanceTo(before[i])));
+        const key=baseline?'normalStopStep':'carryStopStep';
+        result[key]=Math.max(result[key],d);
+        if(after>=40){
+          const settled=baseline?'normalSettledStep':'carrySettledStep';
+          result[settled]=Math.max(result[settled],d);
+        }
+      }
+    }
+    if(startIndex>=0&&pose?.id==='trash'&&pose.t>.15){
+      const key=startIndex<starts.length?'arrivals':'furnishedArrivals';
+      result[key]=(result[key]??0)+1;break;
+    }
     if(stopped&&++after>480){
       const bag=avatar.root.getObjectByName('trash-bag');
       if(pose?.id==='trash'||bag?.visible&&bag.parent.visible)result.bagAfterStop++;
@@ -226,8 +299,10 @@ const walk=timeline.filter(p=>p.leg===1&&p.walking);
 const targets=[...[[0,.4],[0,1.5],[0,2.8],[0,4.5],[0,6.8],[1,8],[1,9.5],[2,11.7],[2,13],[2,14.7],[2,15.5]].map(([l,t])=>pick(l,t)),
   walk[Math.floor(walk.length/2)]?.frame];
 if(targets.some(n=>n==null))throw Error('Missing interruption phase');
-for(const f of targets)run(f);
+for(const f of targets)run(f,-1,f===walk[Math.floor(walk.length/2)]?.frame);
+run(walk[Math.floor(walk.length/2)].frame,-1,true,true);
 for(let i=0;i<stations.length;i++)if(stations[i])run(null,i);
+for(let i=stations.length;i<allStations.length;i++)if(allStations[i])run(null,i);
 result.unreachable=stations.map((s,i)=>s?null:i).filter(i=>i!==null).join(',')||'none';
 for(const k of Object.keys(result))if(typeof result[k]==='number'){if(!Number.isFinite(result[k]))result[k]=null;else result[k]=+result[k].toFixed(3);}
 console.log(JSON.stringify(result));

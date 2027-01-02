@@ -513,7 +513,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
   const lensState={weight:0,cut:false,clip:lensRoom};
   let lensOrbit='', viewSteered=false;
   // Standing or seated and left alone: a spot that holds his face and the dogs with him (camera_family.js).
-  const HANDS_AT_WORK=['laundry','takein','bed'];   // a look at a dog would hide the chore
+  const HANDS_AT_WORK=['laundry','takein','bed','trash'];   // a look at a dog would hide the chore
   const AT_REST=['tv','pad','read','music','coffee'];   // he sits: the dogs belong in the picture
   const OWN_SHOTS=['feed','sleep','wake','cook','wash','fridge','balcony','eat','laundry','takein','bed','trash'];   // composed already: round the dogs, or past a door, hood or rail
   const familyPoint={x:0,y:0}, familyDogs=[{x:0,y:0,z:0},{x:0,y:0,z:0}], shownAim=new THREE.Vector3(), fSeat={x:0,z:0,fx:0,fz:1};
@@ -1704,6 +1704,7 @@ export function createFPV({THREE, cameraRoots, cameraRevision, loadJogBeat, load
         const at=life.activity&&life.pose&&(side||!walking&&!route.length)?life.pose:null;
         film={pose:life.pose,anchor};
         lifeCam.prepareFilm(filmAt,dt,avatarPosition,seated,walking&&!(side&&at),at,yaw,dogs,cx,cy,camera,shownAim,reducedMotion,thirdShown,steering,hold);
+        filmAt.trashWalk=life.pose?.id==='trash'&&walking;
         // Taking over a view that is already turned: start from it as it was before the turn.
         if(filmAt.steered&&!operator.on&&thirdShown)
           filmAt.eye=OrbitGeometry.orbitShot?.({eye:camera.position,aim:shownAim},{yaw:-turned,pitch:-raised,scale:1/zoomed}).eye??camera.position;

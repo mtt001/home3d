@@ -8,6 +8,8 @@ import { houseStation, allowed } from './life_house.js';
 import { createLife, storyAt, direct, station } from './owner_life.js';
 import { createWander } from './owner_wander.js';
 import { applyKitchenPhoto } from './kitchen_photo.js';
+import { createPartitions } from './camera_occlusion.js';
+import { counterShot, createOperator, prepareFilm } from './life_camera.js';
 import { match } from './voice_match.js';
 import { understand } from './companion.js';
 
@@ -63,6 +65,40 @@ test('furnished kitchen routes and entry camera keep the cabinet out of the fore
   assert.ok(lens.dz<-130);
 });
 
+test('trash holds a clear fixed shot from arrival through each visit',()=>{
+  const home=structuredClone(model);applyKitchenPhoto(home.furniture);
+  const map=createNav(home,()=>home.furniture), between=createPartitions(home);
+  const scene=station('trash',home.furniture,map,map.nearestFree({x:314,y:653}));
+  const op=createOperator({boxes:()=>[],between}), frame={others:[]};
+  const camera={position:{x:0,y:150,z:0},fov:73,zoom:1,aspect:1.39};
+  for(let leg=0;leg<3;leg++){
+    const stop=scene.stops[leg], pose={...scene,id:'trash',leg,yaw:stop.yaw};
+    const fixed=counterShot(pose), e=fixed.eye, a=fixed.aim;
+    assert.ok(Math.abs(Math.hypot(e.x-stop.end.x,e.z-stop.end.y)-170)<1e-6);
+    assert.equal(between(e.x,e.y,e.z,stop.end.x,stop.end.y),0);
+    assert.equal(between.contains(e.x,e.y,e.z),false);
+    const eye=[e.x,e.y,e.z], aim=[a.x,a.y,a.z];
+    const forward=aim.map((x,i)=>x-eye[i]), len=Math.hypot(...forward);
+    const f=forward.map(x=>x/len), up=[-f[0]*f[1],1-f[1]*f[1],-f[2]*f[1]];
+    const dot=(x,y)=>x.reduce((n,v,i)=>n+v*y[i],0);
+    for(const point of [[stop.spot.x,0,stop.spot.y],[stop.end.x,160,stop.end.y]]){
+      const d=point.map((x,i)=>x-eye[i]);
+      const y=dot(d,up)/Math.hypot(up[0],up[1],up[2])/(dot(d,f)*Math.tan(73*Math.PI/360));
+      assert.ok(y>=-.5&&y<=.95,JSON.stringify({leg,y}));
+    }
+    for(let i=0;i<30;i++){
+      pose.t=(stop.at||0)+i/30;
+      prepareFilm(frame,1/60,{x:stop.end.x,z:stop.end.y},false,false,pose,stop.yaw,[],0,0,camera,
+        {x:0,y:100,z:0},{matches:false},true,false,false);
+      op.tick(frame);
+      for(const k of ['x','y','z']){
+        assert.ok(Math.abs(op.shot.eye[k]-e[k])<1e-6);
+        assert.ok(Math.abs(op.shot.aim[k]-a[k])<1e-6);
+      }
+    }
+  }
+});
+
 test('manual completion prevents the scheduled trip that evening',()=>{
   const saved=[globalThis.window,globalThis.document];
   globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};
@@ -104,6 +140,7 @@ test('real rig, sculpted hands and interruption probe',{skip:!(process.env.HOME3
   const out=execFileSync(process.execPath,[fileURLToPath(new URL('../tools/life_trash_probe.mjs',import.meta.url))],{encoding:'utf8'});
   const r=JSON.parse(out.trim().split('\n').at(-1));
   assert.equal(r.starts,4);assert.equal(r.arrivals,4);assert.equal(r.stops,12);assert.ok(r.frames>0);
+  assert.equal(r.furnishedArrivals,4);
   assert.ok(r.maxHandStep<=8,JSON.stringify(r));
   assert.ok(r.maxFlex<=75.01&&r.maxSide<=30.01,JSON.stringify(r));
   assert.ok(r.contactFrames>0&&r.maxGap<=1.5&&r.minGap>=-.5,JSON.stringify(r));
@@ -115,4 +152,7 @@ test('real rig, sculpted hands and interruption probe',{skip:!(process.env.HOME3
   assert.equal(r.rimViolations,0);
   assert.ok(r.minExitBottom>=44&&r.walkSwing>0,JSON.stringify(r));
   assert.ok(Number.isFinite(r.settledFootDrift)&&r.settledFootDrift<=r.maxFootDrift,JSON.stringify(r));
+  assert.ok(r.carryArmMax<=20&&r.fistBendMin>=110&&r.palmAngleMax<=50,JSON.stringify(r));
+  assert.ok(r.knotFrames>0&&r.knotTipMax<=2&&r.knotOpposed===r.knotFrames,JSON.stringify(r));
+  assert.ok(r.carryStopStep<=r.normalStopStep+.2,JSON.stringify(r));
 });
