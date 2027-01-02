@@ -53,25 +53,28 @@ export function handwashRig(T,root,arms,model){
   const spout=add(pump,new T.BoxGeometry(3.6,.8,1),0xf4f1ea,'handwash-spout');
   spout.position.set(PUMP.x-2.2,99.2,PUMP.z-1.8);spout.rotation.y=-.7;
   const soap=add(group,new T.SphereGeometry(1,10,8),0xf7f3e6,'handwash-soap');
-  // Lather: a thin film and small flat bubbles of many sizes, all one instanced mesh, riding on the skin.
-  const FILM=60,BUBBLES=130,EACH=FILM+BUBBLES;
+  // Lather: small flat bubbles of many sizes, close together, one instanced mesh, riding on the skin.
+  const EACH=340;
   const lather=new T.InstancedMesh(new T.SphereGeometry(1,8,5),
-    new T.MeshStandardMaterial({color:0xffffff,emissive:0x777a7c,roughness:.8,transparent:true,opacity:.66,depthWrite:false}),2*EACH);
+    new T.MeshStandardMaterial({color:0xffffff,emissive:0x777a7c,roughness:.8,transparent:true,opacity:.8,depthWrite:false}),2*EACH);
   lather.name='handwash-foam';lather.frustumCulled=false;group.add(lather);
   const spots=[null,null];
   // Triangles of one drawn hand, spread over palm, back and fingers.
   function pick(mesh,i){
     const index=mesh.geometry.index.array,half=index.length/2,from=i?0:half;
     const bone=arms.sides[i?'R':'L'].palm,o=bone.getWorldPosition(V()),q=bone.getWorldQuaternion(Q()).invert();
-    const out=[],p=V(),{skinIndex,skinWeight}=mesh.geometry.attributes;
+    const out=[],p=V(),corner=V(),{skinIndex,skinWeight}=mesh.geometry.attributes;
     const thumbed=id=>[0,1,2,3].some(c=>skinWeight.getComponent(id,c)>.05&&/thumb/.test(mesh.skeleton.bones[skinIndex.getComponent(id,c)].name));
-    // Evenly over the skin: the film first, well apart, then the bubbles between.
-    for(let n=0;out.length<EACH&&n<6000;n++){
+    // Evenly over the skin, at a point inside each triangle.
+    for(let n=0;out.length<EACH&&n<9000;n++){
       const j=from+3*Math.floor((n*.6180339887%1)*half/3),ids=[index[j],index[j+1],index[j+2]];
-      mesh.getVertexPosition(ids[0],p).applyMatrix4(mesh.matrixWorld).sub(o).applyQuaternion(q);
-      const apart=out.length<FILM?1.4:.4;
+      let u=n*.7548776662%1,v=n*.5698402909%1;if(u+v>1){u=1-u;v=1-v;}
+      const at=[1-u-v,u,v];p.set(0,0,0);
+      ids.forEach((id,c)=>p.addScaledVector(mesh.getVertexPosition(id,corner),at[c]));
+      p.applyMatrix4(mesh.matrixWorld).sub(o).applyQuaternion(q);
+      const apart=out.length<200?.75:.45;
       // (Not the thumb: its two joints are set after this act has run.)
-      if(p.y>3.5&&p.y<16.5&&!ids.some(thumbed)&&(n>4000||out.every(k=>k.at.distanceTo(p)>apart)))out.push({ids,y:p.y,at:p.clone()});
+      if(p.y>3.5&&p.y<16.5&&!ids.some(thumbed)&&(n>7000||out.every(k=>k.p.distanceTo(p)>apart)))out.push({ids,y:p.y,p:p.clone(),at});
     }
     return out;
   }
@@ -82,13 +85,13 @@ export function handwashRig(T,root,arms,model){
     for(const i of [0,1]){
       spots[i]??=pick(mesh,i);
       for(let j=0;j<EACH;j++){
-        const spot=spots[i][j],film=j<FILM,birth=j*.7548776662%1;
+        const spot=spots[i][j],birth=j*.7548776662%1;
         const k=spot?smooth((grown-birth*.7)/.3)*smooth((front-spot.y)/1.5):0;
         if(k<.02){lather.setMatrixAt(i*EACH+j,M.makeScale(0,0,0));continue;}
         for(const [v,id] of [[A,spot.ids[0]],[B,spot.ids[1]],[C,spot.ids[2]]])mesh.getVertexPosition(id,v).applyMatrix4(mesh.matrixWorld).applyMatrix4(inv);
         N.copy(C).sub(A).cross(AB.copy(B).sub(A)).normalize();
-        const vary=j*.5698402909%1,r=k*(film?(spot.y<9?1.25:.7)+.3*vary:.12+.23*vary*vary),thick=film?.08:r*.8;
-        A.add(B).add(C).divideScalar(3).addScaledVector(N,thick*.5);
+        const vary=j*.5698402909%1,r=k*(.15+.35*vary*vary),thick=r*.5,w=spot.at;
+        A.multiplyScalar(w[0]).addScaledVector(B,w[1]).addScaledVector(C,w[2]).addScaledVector(N,thick*.5);
         turned.setFromUnitVectors(Z,N);
         lather.setMatrixAt(i*EACH+j,M.compose(A,turned,SIZE.set(r,r,thick)));
       }
