@@ -218,7 +218,7 @@ export function makeDogBrain(model,items,options={}) {
    a.state='idle'; a.until=a.clock;
    }
   }
-  // Where he stands still: a way through the room bends round his feet, and only a goal beside him leads up to them.
+  // Where he stands still, ways bend round his feet.
   let standing=null;
   const besideHim=(p,q)=>{
    if(!standing)return 0;
@@ -254,11 +254,9 @@ export function makeDogBrain(model,items,options={}) {
    }
    return [];
   }
-  // Walking right of way (owner: the dogs must not pass through each other).
-  // A dog is a capsule along its heading. Games and commands keep their own
-  // choreography unless their move says `polite` (called over, sent to the
-  // bowls), and dogs up on the sofa are out of the way.
-  // Lengths in cm. A walk keeps 22 between the body lines, a chase 21.
+  // Walking right of way (owner: dogs must not pass through each other). A dog is
+  // a capsule along its heading; games and commands keep their own moves unless
+  // `polite`, and dogs on the sofa don't count. A walk keeps 22 cm, a chase 21.
   const BODY=19,SOLID=22,SLOW_BAND=14,HOLD=.4,PATIENCE=1.5,LAST_RESORT=8;
   const keep=a=>a.chase?SOLID-1:SOLID;
   function bodyGap(p,h,q,j,other=BODY){
@@ -304,7 +302,7 @@ export function makeDogBrain(model,items,options={}) {
    }
    if(a.life)life?.release?.(a);
    if(a.nextAction==='eat'&&a.goal)a.mealWaitAt={x:a.goal.x,y:a.goal.y};
-      // An empty path means "at the take-off" to a dog with a seat kept for it: she leapt from where she stood.
+      // A dog with a seat kept would leap from here on an empty path.
    if(a.reserved){a.reserved=null;if(a.asked)a.retry=a.clock+3;}
    a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;
    if(a.chase){a.state='chase';a.chaseRetryAt=a.clock+3;}
@@ -391,9 +389,8 @@ export function makeDogBrain(model,items,options={}) {
    }
    out.x=x;out.y=y;out.h=h;return out;
   }
-  // Follow-the-leader for two dogs sent the same way (`play.behind`): one sets
-  // off first and the other keeps its distance, easing off and on again instead
-  // of stopping and starting like a polite stranger.
+  // Two dogs sent the same way (`play.behind`): the follower keeps its distance,
+  // easing instead of stop-and-start.
   function trail(a,lead,dt){
    let want=1;
     // The follower also waits for a leader that is slow to set off (just down from the sofa).
@@ -444,9 +441,7 @@ export function makeDogBrain(model,items,options={}) {
     }
     return best.list;
   }
-  // Two dogs left standing in one another (a jump down, a walk given up): the
-  // one that can spare the move gets up and finds its own place. Friendly
-  // nose-to-nose moments are meant to touch.
+  // Two dogs left standing in one another: one moves. Nose-to-nose is meant.
   let crowded=0,asideAt=0;
   function makeRoom(dt){
     const settled=a=>a.pathIndex>=a.path.length&&!a.waitDog&&!a.play&&!a.visit&&!a.reserved&&!a.chase&&!a.guidePaused&&!a.guideRoute&&
@@ -461,12 +456,11 @@ export function makeDogBrain(model,items,options={}) {
     for(const mover of [...ds].sort((x,y)=>keen(x)-keen(y)||y.index-x.index))
       if(stepAside(mover===a?b:a,mover,true)){mover.nextAction=null;return;}
   }
-  // Making way for him (owner 12/22: the dogs must not be walked through).
-  // His next stretch of floor is sampled once a step; a dog on it gets up and
-  // steps to the side, one about to cross it waits, and he slows for at most a second.
+  // Making way for him (owner 12/22): a dog on his next stretch steps aside, one
+  // about to cross waits, and he slows for at most a second.
   const REACH=200,STEP_CM=10,AHEAD=30,SPOTS=[30,40,50,60,72,84,96];
   const way=new Float64Array((REACH/STEP_CM+2)*3);
-  let wayN=0,stuck=null,stride=1,waited=0,lastX=NaN,lastY=NaN,velX=0,velY=0,idle=0;
+  let wayN=0,stuck=null,stride=1,waited=0,mealWait=0,lastX=NaN,lastY=NaN,velX=0,velY=0,idle=0;
   const addWay=(x,y,d)=>{way[wayN*3]=x;way[wayN*3+1]=y;way[wayN*3+2]=d;wayN++;};
   const soon={x:0,y:0,h:0};
   function traceWay(owner,path,dt){
@@ -492,7 +486,7 @@ export function makeDogBrain(model,items,options={}) {
     if(!(hypot(owner.x-stoodX,owner.y-stoodY)<4)){stoodX=owner.x;stoodY=owner.y;stoodFor=0;standing=null;return;}
     stoodFor+=dt;
     if(standing){
-      // He stopped against a dog that was already there: after a moment she gets up and gives him room. A sleeping dog sleeps on.
+      // He stopped against her: she gives him room. Sleepers sleep on.
       if(routine&&['sleep','nap'].includes(routine.phase)||room&&(room.hour>=21||room.hour<6))return;
       for(const a of ds){
         // A resting dog keeps her place while he works at the bin.
@@ -513,6 +507,7 @@ export function makeDogBrain(model,items,options={}) {
         a.againstHim=-6;
         const spot=apart(a,{x:a.item.x,y:a.item.y});
         if(spot&&dist2(spot,standing)>dist2(a.item,standing)){a.life=null;setRoute(a,spot,'walk');a.nextAction='wander';a.makingRoom=a.clock+6;}
+        else if(!stepOut(a))a.againstHim=-2;
       }
       return;
     }
@@ -524,6 +519,22 @@ export function makeDogBrain(model,items,options={}) {
       const path=a.goal.entry?bowlPath(a,a.goal):findPath(a.item,a.goal);
       if(path.length){a.path=path;a.pathIndex=0;}
     }
+  }
+  // Nearest place clear of him and her mate, not through him.
+  function stepOut(a){
+    const near=min(20,sqrt(dist2(a.item,standing))-1),spots=[];
+    for(const id of nav.cells){
+      const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+floor(id/nav.cols)*CELL};
+      if(dist2(p,standing)>=45**2&&ds.every(b=>b===a||dist2(p,b.item)>=32**2))spots.push(p);
+    }
+    spots.sort((p,q)=>dist2(p,a.item)-dist2(q,a.item));
+    for(const p of spots.slice(0,12)){
+      const path=findPath(a.item,p);
+      let q=a.item;
+      if(!path.length||!path.every(r=>segD(standing.x,standing.y,q.x,q.y,r.x,r.y)>=near&&(q=r)))continue;
+      a.life=null;setRoute(a,p,'walk',null,path);a.nextAction='wander';a.makingRoom=a.clock+6;return true;
+    }
+    return false;
   }
   function firstStep(){
     const i=wayN>2?2:wayN-1,dx=way[i*3]-way[0],dy=way[i*3+1]-way[1],l=hypot(dx,dy)||1;
@@ -566,10 +577,10 @@ export function makeDogBrain(model,items,options={}) {
     return 23-sqrt(best);
   }
   // How far he can still walk before his feet come within 5 cm of her, or -1.
-  function toContact(x,y,h){
+  function toContact(x,y,h,by=-5){
     for(let i=1;i<wayN&&way[i*3+2]<=60;i++){
       const dx=way[i*3]-way[i*3-3],dy=way[i*3+1]-way[i*3-2],l=hypot(dx,dy)||1;
-      if(atFeet(x,y,h,dx/l,dy/l,way[i*3],way[i*3+1])>-5)return way[i*3+2];
+      if(atFeet(x,y,h,dx/l,dy/l,way[i*3],way[i*3+1])>by)return way[i*3+2];
     }
     return -1;
   }
@@ -684,7 +695,7 @@ export function makeDogBrain(model,items,options={}) {
   }
   // The share of his stride he takes: less behind a dog still in the way, for a second at most.
   function ownerPace(owner,dt){
-    let want=1;stuck=null;
+    let want=1,meal=1;stuck=null;
     // One that stays where it is, for him to walk round.
     for(let i=0;i<ds.length;i++){
       const a=ds[i];
@@ -693,8 +704,14 @@ export function makeDogBrain(model,items,options={}) {
     }
     const fx=Number.isFinite(owner.yaw)?sin(owner.yaw):stepX,fy=Number.isFinite(owner.yaw)?-cos(owner.yaw):stepY;
     if(wayN>1)for(const a of ds){
-      if(a.item.visible===false||a.visit&&a.visit.phase!=='crouch'||a.lapTarget||a.play?.trip||a.state==='eat'&&!a.dodge)continue;   // waiting for a meal to end helps nobody
+      if(a.item.visible===false||a.visit&&a.visit.phase!=='crouch'||a.lapTarget||a.play?.trip)continue;
       const h=a.item.angle||0;
+      // Eating, no way round: he waits (on a planned walk).
+      if(a.state==='eat'&&!a.dodge){
+        const s=room.ownerPath?.length&&atFeet(a.item.x,a.item.y,h,fx,fy)<=3?toContact(a.item.x,a.item.y,h,3):-1;
+        if(s>=0)meal=min(meal,clamp((s-STEP_CM)/35,0,1));
+        continue;
+      }
       // Already against her, standing still only keeps them together: walk on.
       if(atFeet(a.item.x,a.item.y,h,fx,fy)>-5){
         if(!a.play&&crossing(a.item)&&waited<.89)stride=want=0;
@@ -705,8 +722,10 @@ export function makeDogBrain(model,items,options={}) {
       want=min(want,clamp((s-STEP_CM)/35,0,1));
     }
     // A second in all for each walk; it starts afresh once he has stopped.
-    if(wayN<2)waited=0;
+    if(wayN<2)waited=mealWait=0;
     else if(want<1&&(waited+=(1-want)*dt)>.9)want=1;
+    // A meal ends within 12 s.
+    if(meal<want&&(mealWait+=(1-meal)*dt)<13)want=meal;
     stride=clamp(want,stride-dt*8,stride+dt*5);
   }
   const paws={get nav(){return nav;},CELL,findPath,clearFloor:freeAt,release:a=>life?.release?.(a)};
@@ -716,7 +735,7 @@ export function makeDogBrain(model,items,options={}) {
     const h=a.item.angle||0,gap=b?bodyGap(a.item,h,b.item,b.item.angle||0):Infinity;
     if(gap>=(a.play?40:30))return false;
     const away=atan2(a.item.y-b.item.y,a.item.x-b.item.x);
-    // Between the chairs a dog may stand on a cell of the grid that counts as taken: then only the furniture itself is in the way.
+    // On a taken cell between the chairs, only furniture counts.
     const tight=!freeAt(a.item.x,a.item.y),ok=p=>tight?!nav.active.some(f=>hits(p.x,p.y,f,2)):freeAt(p.x,p.y);
     for(const turn of [0,.7,-.7,1.3,-1.3]){
       const k=20*dt,p={x:a.item.x+k*cos(away+turn),y:a.item.y+k*sin(away+turn)};
@@ -729,12 +748,10 @@ export function makeDogBrain(model,items,options={}) {
     const me=a.item,play=a.play,now=a.clock,walking=a.pathIndex<a.path.length,next=walking?a.path[a.pathIndex]:null,mate=ds.find(b=>b!==a);
     if(!(now-a.wayAt<.3)||abs(me.x-a.stillX)+abs(me.y-a.stillY)>30){a.stillX=me.x;a.stillY=me.y;a.stillAt=now;}
     a.wayAt=now;const lead=play?.behind&&walking&&mate?.item.id===play.behind&&mate;if(lead)return trail(a,lead,dt);a.ease=undefined;
-    // Going in beside a dog already at its bowl: the two lanes are 39 cm apart, so there is nothing to wait for.
+    // The two lanes to the bowls are 39 cm apart: no waiting.
     if(a.goal?.entry&&walking&&atGate(a.path[a.path.length-1])&&hypot(me.x-a.goal.entry.x,me.y-a.goal.entry.y)<46&&
        mate&&atGate(mate.item)){a.blocked=0;return 1;}
-    // Two dogs in or beside one another can hold each other for ever (the ball
-    // never came back): after a while on the same spot a dog with an errand
-    // pushes through for two seconds.
+    // Two dogs can hold each other for ever: an errand pushes through after a while.
     const held=now-a.stillAt;
     // With the ball in her mouth she first looks for a way round a dog that only sits there.
     if(play?.waitForLane&&mate&&a.goal&&held>.8&&mate.pathIndex>=mate.path.length&&now>(a.detourAt||0)){a.detourAt=now+1.5;detour(a,mate);}
@@ -782,6 +799,8 @@ export function makeDogBrain(model,items,options={}) {
       return other?.gap<solid+SLOW_BAND?max(a.chase?.15:.55,(other.gap-solid)/SLOW_BAND):1;
     }
     a.blocked=(a.blocked||0)+dt;
+    // Leaving him comes first: brush past her mate.
+    if((a.makingRoom>now||standing&&dist2(me,standing)<40**2)&&a.blocked>PATIENCE){a.squeezeUntil=now+1.5;return 1;}
     // Stopped again right after setting off: wait longer each time, not creep and stop.
     if(a.stride!==0)a.hold=now-(a.resumed??-9)<1.5?min(3,(a.hold||HOLD)*2):HOLD;a.holdUntil=now+a.hold;const b=other.dog;
     if(a.blocked>PATIENCE&&now>(a.asideAt||0)){
@@ -792,14 +811,12 @@ export function makeDogBrain(model,items,options={}) {
     if(a.blocked>PATIENCE+1.5&&b.play&&b.pathIndex>=b.path.length&&!play&&!a.chase&&!a.life&&!a.reserved){
       a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;a.speed=a.speedTarget=0;a.state='idle';a.until=now+3;a.blocked=0;return 0;
     }
-    // Never a deadlock: when nothing else has worked for long, a walking dog
-    // squeezes past, sooner when a game is waiting for it. A follower just
-    // waits, the owner's next step moves it on.
-    // A ball chase can time out, but must never tunnel through a seated dog.
+    // Never a deadlock: after long enough a walker squeezes past (a follower waits;
+    // a ball chase never tunnels through a seated dog).
     const last=play?LAST_RESORT/2:LAST_RESORT;if(!play?.trip&&!play?.waitForLane&&!a.chase&&a.blocked>last){
       const close=bodyGap(me,me.angle||0,b.item,b.item.angle||0)<SOLID-4,night=!room||room.hour>=21||room.hour<6;
       const byHim=d=>['shelter','follow','welcome','company','beg','desk'].includes(d.life?.kind);
-      // Nothing that matters: she turns back instead of walking through the other one. Once in a while only, or two face to face take turns at it for ever.
+      // Nothing that matters: she turns back, once in a while only.
       if(!close&&!play&&!a.asked&&!(a.turnedBackAt>now-90)&&!(a.reserved&&(room?.tv||Traits.activity?.(room)==='tv'))&&!night&&a.nextAction!=='eat'&&a.nextAction!=='pair'&&!byHim(a)){
         if(a.life)life?.release?.(a);if(a.reserved){a.reserved=null;a.retry=now+3;}a.turnedBackAt=now;
         a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;a.speed=a.speedTarget=0;a.state='idle';a.until=now+3+a.index;a.blocked=0;return 0;
@@ -860,10 +877,9 @@ export function makeDogBrain(model,items,options={}) {
     if(!spot?.point)return null;
     return {point:spot.point,heading:spot.face};
   }
-  // The gate's own two bowls (index.html draws them) sit just inside its front panel, and the gate is
-  // open on the other side. A dog walks in there and stops with its muzzle over its bowl: 瑪吉 and 莎拉
-  // side by side, angled a little apart. `entry` is the way in; the grid does not cover the inside.
-  // BOWL_CLEAR: how far before the open side the way in starts, and where a dog has backed to when it turns.
+  // The gate's bowls sit inside its front panel; the other side is open. A dog walks
+  // in (`entry`; no grid inside) and stops muzzle over bowl, side by side.
+  // BOWL_CLEAR: where the way in starts, and where she backs to.
   const BOWL_REACH=29,BOWL_SPLAY=6,BOWL_CLEAR=6;
   function bowlFor(id){
     const agent=ds.find(a=>a.item.id===id);
@@ -1484,8 +1500,7 @@ export function makeDogBrain(model,items,options={}) {
   function lookUp(at,seconds=3){for(const a of ds)a.notice={at:{x:at.x,y:at.y,height:at.height??150},until:a.clock+seconds};}
   const street=model.openings?.find(o=>o.style==='living_street');
   const outlook=street&&{x:(street.x0+street.x1)/2,y:(street.y0+street.y1)/2};
-  // Move a floor companion out of the run-up before committing to a jump.
-  // The route is walked normally and keeps the approaching dog's body clear.
+  // Clear the run-up, keeping clear of the approaching dog.
   function clearRunUp(hopper,b,from,to,at=hopper.item){
     if(b.visit||b.reserved||b.play||b.chase||b.asked||b.guideRoute||b.guidePaused||
        b.state==='eat'||b.nextAction==='eat'||b.item.visible===false)return false;
@@ -1563,8 +1578,7 @@ export function makeDogBrain(model,items,options={}) {
       const v=a.visit;
       if(v.leaving&&(a.asked||a.play||a.guideRoute||a.guideTarget))v.userExit=true;
       if(blocked&&ds.some(b=>b!==a&&b.visit))v.quickExit=true;
-      // The take-off line is already committed during a leap. Replanning
-      // its origin here would teleport the dog across the room.
+      // Mid-leap: replanning the origin would teleport her.
       const avoid=(wayN>1&&room?.ownerPath?.length||v.dropAt&&room?.owner)&&
         !['crouch','jump'].includes(v.phase)&&!v.startedDrop&&
         !dropOK(v.seat,v.from);
@@ -1936,8 +1950,7 @@ export function makeDogBrain(model,items,options={}) {
         // Pivot before a sharp reversal (especially after picking up the ball).
         const next=a.path[a.pathIndex];
         if(next?.back)a.speed=min(a.speed,26);
-        // Two dogs side by side have no room to turn, and waited for each other for ever:
-        // after two seconds one takes a small step away. Brushing past is the last resort.
+        // No room to turn side by side: after 2 s one takes a small step away.
         const stuck=a.clock-(a.stillAt??a.clock),clearance=stuck>(a.play?9:12)?0:24;
         // Only a dog that really stood still for the other one; the time it lay resting does not count.
         const held=a.stride===0&&a.clock-(a.wayAt??-9)<3;
