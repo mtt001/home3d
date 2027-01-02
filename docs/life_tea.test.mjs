@@ -67,6 +67,25 @@ for(const request of [false,true])test(request?'morning request satisfies aftern
     assert.equal(calls.filter(id=>id==='tea').length,2);
   }finally{[globalThis.window,globalThis.document]=saved;}
 });
+test('tea stopped at tea time stays stopped that day; tea asked for still starts',()=>{
+  const saved=[globalThis.window,globalThis.document];
+  globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};
+  try{
+    const at=t=>Date.parse('2027-01-04T'+t+':00+08:00');
+    let now=at('15:18');const calls=[];
+    const life=createLife({select:storyAt,host:{append(){},dataset:{}},clock:()=>now,
+      begin:id=>{calls.push(id);return {id,path:[],lasts:id==='tea'?36:undefined};},stop(){}});
+    const run=(n=480)=>{for(let i=0;i<n;i++){now+=250;life.tick(.25,true,false);}};
+    const teas=()=>calls.filter(id=>id==='tea').length;
+    life.open();run(20);assert.equal(teas(),1);assert.equal(life.scene,'tea');
+    life.cancel();run(900);assert.equal(teas(),1);
+    assert.ok(life.ask('tea'));assert.equal(teas(),2);life.cancel();run(900);assert.equal(teas(),2);
+    now=at('15:18')+86400000;run(20);assert.equal(teas(),3);
+    // A morning cup he breaks off leaves the afternoon one.
+    now=at('09:00')+2*86400000;life.reset();assert.ok(life.ask('tea'));run(20);life.cancel();
+    const before=teas();now=at('15:18')+2*86400000;run(900);assert.equal(teas(),before+1);
+  }finally{[globalThis.window,globalThis.document]=saved;}
+});
 test('stopping tea returns the pose before another activity begins',()=>{
   const saved=[globalThis.window,globalThis.document];
   globalThis.window={addEventListener(){}};globalThis.document={createElement:()=>({style:{}})};

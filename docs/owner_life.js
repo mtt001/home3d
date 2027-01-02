@@ -172,7 +172,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
   const did=new Set();   // chores done, by day
   // A dish asked for after a real meal must not make the day forget that meal.
   const had=menu=>{if(menu?.key===mealOf(time()).key)fed=menu.key;};
-  // By the day the row began on, not the calendar day: one done before midnight is still done at 00:00.
+  // The day the row began: done before midnight is still done at 00:00.
   const choreKey=row=>Math.floor((time()+(8-row[0])*3600000)/86400000)+row[1]+(row.asked?'@'+row[0]:'');
   const trashKey=(ms=time())=>Math.floor((ms+8*3600000)/86400000)+'trash';
   const teaKey=(ms=time())=>Math.floor((ms+8*3600000)/86400000)+'tea';
@@ -222,7 +222,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     // A chore already done today, or washing in the rain: he does not set out on it.
     const chore=once(row);
     if(chore){
-      // A job he was asked to put in is done once, then the day goes on as it was: at night, back to bed.
+      // A job he put in is done once; then the day goes on (at night, bed).
       const done=did.has(choreKey(row))||row[1]==='trash'&&did.has(trashKey())||row[1]==='tea'&&did.has(teaKey())||row[1]==='facewash'&&did.has(facewashKey());
       if(done&&(row.asked||row[1]==='tea'))return under(row);
       if(done||(row.asked?refused(row[1]):!allowed(row[1],taipeiHour(time()))))return [row[0],'tv','看電視 Watching TV'];
@@ -283,9 +283,11 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     if(stow===true&&!current&&up&&depart>0)return; // held key during return
     if(!asked&&!wander?.row&&selectRow===storyAt)
       morning.interrupt(current?.id,elapsed,select(time()),time());
+    // Stopped at tea time: not planned again today.
+    if(current?.id==='tea'&&(!asked||select(time())[1]==='tea'))did.add(teaKey(current.teaStart));
     up=null;halt(stow===true);
   }
-  // Before the hand clears the tray there is nothing to put back.
+  // Nothing to put back until the hand clears the tray.
   function stowRemote(){
     if(!onSofa(last)||last.remoteReturn!=null||remoteClock(last)<=.62)return false;
     last.remoteReturn=0;
@@ -296,8 +298,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
     idle=free=0;asked=null;
     if(!current)return;
     if(choreograph&&elapsed>0)depart=fade/fadeOut(last??current)+(current.seat ? RISE : 0);
-    // Return the brewed mug to its actual support before releasing this pose,
-    // including when the owner stops the scene mid-sip.
+    // Put the mug back before releasing this pose, also if stopped mid-sip.
     if(choreograph&&elapsed>0&&(current.id==='brew'&&last.t<44||current.id==='juice'&&last.t<52||current.id==='bowls'&&last.t<MEAL_SECONDS)&&last.stow==null){last.stow=0;depart+=current.id==='brew'?BREW_STOW:current.id==='juice'?JUICE_STOW:STOW;}
     if(choreograph&&elapsed>0&&last.id==='tea'&&last.t<36&&last.stow==null){last.stow=0;depart+=3.4;}
     if(choreograph&&elapsed>0&&last.id==='facewash'&&last.t<24&&last.stow==null){last.stow=0;depart+=3.4;}
@@ -404,7 +405,7 @@ export function createLife({host,begin,stop,getMealDogs,clock=Date.now,select:se
       }
       const rows=isDaily(id)?[[0,id,DAILY[id].label]]:storyDay.filter(row=>row[1]===id);
       if(!rows.length||refused(id))return false;   // asked for: at any hour
-      // A wipe of the forehead is not taken up again after the next thing: it was done.
+      // A wipe of the forehead is done: not taken up again.
       const paused=current&&isDaily(current.id)&&current.id!=='towel'&&current.id!==id&&elapsed<lasts(current.id)?
         [0,current.id,DAILY[current.id].label]:held&&held[1]!==id?held:null;
       const hour=taipeiHour(time()),last=rows.findLast(row=>row[0]<=hour)??rows[0];
