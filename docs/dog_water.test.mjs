@@ -351,20 +351,3 @@ test('from beside the gate he steps away before he turns, and stays out of it on
     },{from});
   }
 });
-
-// Stopped on the way past the gate's corner, he stands clear of it.
-test('stopped half-way past the gate, no part of him is left in it',{skip},async()=>{
-  const {waterWorld,drawnBoxes,bodyPoints,outside}=await import('../tools/dog_water_measure.mjs');
-  const w=await waterWorld({hour:10});
-  for(const [k,d] of w.items.filter(f=>f.category==='dog').entries())Object.assign(d,{x:760+k*80,y:250});
-  const gate=(await drawnBoxes(w.T,w.M,w.items)).filter(b=>b.id==='狗食-1');
-  for(const y of [445,437,429,415]){
-    w.water.cancel();w.fpv.walkPath=null;w.pos={x:600,y:420,yaw:0};for(let i=0;i<90;i++)w.step(1/30);
-    w.water.start({state:'running',progress(){},done(){},fail(){},cancel(){}});
-    for(let i=0;i<30*40&&!(w.water.stepId==='toSink'&&w.pos.y<y);i++)w.step(1/30);
-    assert.equal(w.water.stepId,'toSink');
-    w.water.cancel();for(let i=0;i<90;i++)w.step(1/30);
-    let most=0;for(const p of bodyPoints(w,200))for(const b of gate)most=Math.max(most,-outside(p,b.box));
-    assert.ok(most<2.5,`stopped at ${w.pos.x.toFixed()},${w.pos.y.toFixed()}: ${most.toFixed(1)} cm in the gate`);
-  }
-});

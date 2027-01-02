@@ -71,3 +71,24 @@ test('a dog beside him while he works gets out within a few seconds',()=>{
     assert.ok(longest<most,`${id}: beside him for ${longest.toFixed(1)} s`);
   }
 });
+
+// Leaving him never takes her through the other dog: lines under 7 cm while one of them moves.
+test('a dog beside him gets out without walking through her mate',()=>{
+  const at=(o,k,r)=>({x:o.x+r*Math.cos(k*Math.PI/6),y:o.y+r*Math.sin(k*Math.PI/6)});
+  const line=p=>[-16,0,24].map(t=>({x:p.x+t*Math.cos(p.heading),y:p.y+t*Math.sin(p.heading)}));
+  for(const [id,k,h,r,mk,mr,seed] of [['wipe',6,1,14,10,36,5],['juice',9,3,14,6,36,3],['wipe',7,2,26,11,60,5]]){
+    const s=station(id,furniture,nav,{x:520,y:390}),work=(s.stops??[s])[0],o={...work.end,yaw:work.yaw},angle=h*Math.PI/2;
+    const brain=flat({...at(o,k,r),angle},at(o,mk,mr),seed),token={};
+    brain.playHold(brain.poses[0].id,angle,'stand',false,token);brain.update(1/30);brain.playEnd(token);
+    let held=0,longest=0,through=0;
+    for(let i=0;i<30*40;i++){
+      brain.setLivingRoom({hour:10,life:true,dogLife:true,dogPair:true,needs:brain.needs,owner:o,ownerPath:null,ownerScene:id,
+        ownerActivity:{id,afoot:true,...o,t:i/30,weight:1},busy:false});
+      const [a,b]=brain.update(1/30);
+      if([a,b].some(p=>p.speed>5)&&Math.min(...line(a).map(q=>gap(b,q)),...line(b).map(q=>gap(a,q)))<7)through+=1/30;
+      held=gap(a,o)<24&&a.state!=='down'&&!a.sofa?held+1/30:0;longest=Math.max(longest,held);
+    }
+    assert.ok(through<.3,`${id}: through her mate for ${through.toFixed(1)} s`);
+    assert.ok(longest<9,`${id}: beside him for ${longest.toFixed(1)} s`);
+  }
+});

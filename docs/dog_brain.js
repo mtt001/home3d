@@ -57,7 +57,7 @@ function hits(x,y,item,margin=DOG_RADIUS) {
   const ox=max(abs(lx)-hx,0),oy=max(abs(ly)-hy,0);
   return ox*ox+oy*oy < margin*margin||(abs(lx) < hx+margin&&abs(ly) < hy+margin);
 }
-// Wag/ear excitement 0..1 for the rig: chasing is wild, trotting is cheerful, resting is calm.
+// Wag/ear excitement 0..1 for the rig.
 function excite(agent,speed=agent.speed) {
   if (agent.state==='chase') return 1;
   if (agent.state === 'walk') return clamp(.42 + speed / 320 + (agent.guideRoute || agent.guideTarget ? .15 : 0), 0, .85);
@@ -278,7 +278,7 @@ export function makeDogBrain(model,items,options={}) {
     // Social errands need to reach their companion or destination.
    if(a.life&&['company','follow','welcome'].includes(a.life.kind))return false;
    if(d<.01||(o.x-p.x)*dx+(o.y-p.y)*dy<=0)return false;
-    // Already against him (he stopped on her): she walks out, she does not wait in his legs.
+    // Already against him: she walks out of his legs.
    if(bodyGap(p,p.angle||0,o,o.yaw||0,0)<24){if(a.ownerStopSince!=null)a.ownerSqueezeUntil=a.clock+1.5;return false;}
    const reach=65,endX=p.x+dx/d*reach,endY=p.y+dy/d*reach;
    const waiting=a.ownerStopSince!=null;
@@ -333,25 +333,29 @@ export function makeDogBrain(model,items,options={}) {
    }
    return worst;
   }
-  function detour(a,b){
-   const keepOut=new Set(),h=b.item.angle||0;
+  // Cells a way round her mate stays out of.
+  function around(a,b){
+    const keepOut=new Set(),h=b.item.angle||0;
    for(const id of nav.cells){
    const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+floor(id/nav.cols)*CELL};
    const near=[-BODY,0,BODY].some(k=>hypot(p.x-b.item.x-k*cos(h),p.y-b.item.y-k*sin(h))<SOLID+8);
-   if(near&&dist2(p,a.item)>CELL**2)keepOut.add(id);
-   }
-   const path=a.goal.entry?bowlPath(a,a.goal,keepOut):findPath(a.item,a.goal,keepOut,a.state==='chase');
+      if(near&&dist2(p,a.item)>CELL**2)keepOut.add(id);
+    }
+    return keepOut;
+  }
+  function detour(a,b){
+    const keepOut=around(a,b),path=a.goal.entry?bowlPath(a,a.goal,keepOut):findPath(a.item,a.goal,keepOut,a.state==='chase');
    if(path.length){a.path=path;a.pathIndex=0;}
   }
   // Make room: `mover` leaves the way of `walker`, when it is only standing
   // about, or (backing off) when the two have walked into each other head-on.
   function stepAside(walker,mover,backOff){
-    // A dog on its way up to the sofa keeps its run-up: moved off it, it would leap from the wrong spot.
+    // Moved off her run-up, she would leap from the wrong spot.
    const teammate=walker.play?.waitForLane&&mover.play?.watchFetch;
    if((mover.play&&!teammate)||mover.visit||mover.reserved||mover.guidePaused||mover.guideRoute||mover.nextAction==='pair'||
      !backOff&&(mover.pathIndex<mover.path.length||mover.life))return false;
    const way=walker.path.slice(walker.pathIndex,walker.pathIndex+8);
-    // Nearest places first, so only one or two need a path search (one for every cell took 40-60 ms).
+    // Nearest first, to spare path searches.
    const spots=[];
    for(const id of nav.components[0]||[]){
      const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+floor(id/nav.cols)*CELL};
@@ -366,7 +370,7 @@ export function makeDogBrain(model,items,options={}) {
      if(mover.waitDog&&walker.play&&dist2(mover.item,walker.item)<25**2&&path.length&&
        (path[0].x-mover.item.x)*(mover.item.x-walker.item.x)+
        (path[0].y-mover.item.y)*(mover.item.y-walker.item.y)<=0)continue;
-      // Already standing in the other one, the first steps out are allowed to be close.
+      // Already in the other one: first steps out may be close.
      if(!path.length||path.some(q=>dist2(q,walker.item)<SOLID**2&&dist2(q,mover.item)>=(CELL*2)**2))continue;
      best={p,path};break;
    }
@@ -393,7 +397,7 @@ export function makeDogBrain(model,items,options={}) {
   // easing instead of stop-and-start.
   function trail(a,lead,dt){
    let want=1;
-    // The follower also waits for a leader that is slow to set off (just down from the sofa).
+    // Also waits for a leader slow off the sofa.
    if(lead.speed>1||lead.pathIndex>=lead.path.length)a.play.off=true;
    if(a.play.trip&&(a.clock-(a.play.since??=a.clock)<.9||!a.play.off&&a.clock-a.play.since<6))want=0;
    else{
@@ -479,13 +483,14 @@ export function makeDogBrain(model,items,options={}) {
     }else if(idle<.15&&(velX||velY))   // steered by hand: straight on for a second
       for(let d=0;d<=120;d+=STEP_CM)addWay(owner.x+velX*d,owner.y+velY*d,d);
   }
-  // Once he has stood for a moment, a dog already heading through him takes the way round.
+  // He stood a moment: ways through him now go round.
   let stoodX=NaN,stoodY=NaN,stoodFor=0;
   function standHere(owner,dt){
     if(!owner){standing=null;stoodFor=0;stoodX=NaN;return;}
     if(!(hypot(owner.x-stoodX,owner.y-stoodY)<4)){stoodX=owner.x;stoodY=owner.y;stoodFor=0;standing=null;return;}
     stoodFor+=dt;
     if(standing){
+      let looked=false;
       // He stopped against her: she gives him room. Sleepers sleep on.
       if(routine&&['sleep','nap'].includes(routine.phase)||room&&(room.hour>=21||room.hour<6))return;
       for(const a of ds){
@@ -503,11 +508,13 @@ export function makeDogBrain(model,items,options={}) {
         const near=!a.asked&&!a.play&&!a.dodge&&!a.visit&&!a.reserved&&!a.waitDog&&!a.guidePaused&&!a.guideRoute&&!a.guideTarget&&a.item.visible!==false&&
           a.pathIndex>=a.path.length&&a.nextAction!=='eat'&&a.state!=='eat'&&a.nextAction!=='pair'&&bodyGap(a.item,a.item.angle||0,standing,owner.yaw||0,0)<24;
         if(!near){a.againstHim=0;continue;}
-        if((a.againstHim=(a.againstHim||0)+dt)<1.2)continue;
-        a.againstHim=-6;
-        const spot=apart(a,{x:a.item.x,y:a.item.y});
-        if(spot&&dist2(spot,standing)>dist2(a.item,standing)){a.life=null;setRoute(a,spot,'walk');a.nextAction='wander';a.makingRoom=a.clock+6;}
-        else if(!stepOut(a))a.againstHim=-2;
+        if((a.againstHim=(a.againstHim||0)+dt)<1.2||looked)continue;
+        looked=true;a.againstHim=-6;
+        const mate=ds.find(b=>b!==a),spot=apart(a,{x:a.item.x,y:a.item.y}),keepOut=around(a,mate);
+        const path=spot&&dist2(spot,standing)>dist2(a.item,standing)&&findPath(a.item,spot,keepOut);
+        if(path?.length)leave(a,spot,path);
+        // No way clear of her mate: the mate moves.
+        else if(!stepOut(a,keepOut)){a.againstHim=-1;if(movable(mate))stepAside(a,mate,true);}
       }
       return;
     }
@@ -520,8 +527,12 @@ export function makeDogBrain(model,items,options={}) {
       if(path.length){a.path=path;a.pathIndex=0;}
     }
   }
+  function leave(a,p,path){
+    a.life=null;setRoute(a,p,'walk',null,path);a.nextAction='wander';a.makingRoom=a.clock+6;
+  }
+  const movable=d=>d.state!=='eat'&&d.nextAction!=='eat'&&!['sleep','nap','rest','down'].includes(d.state);
   // Nearest place clear of him and her mate, not through him.
-  function stepOut(a){
+  function stepOut(a,keepOut){
     const near=min(20,sqrt(dist2(a.item,standing))-1),spots=[];
     for(const id of nav.cells){
       const p={x:nav.minX+(id%nav.cols)*CELL,y:nav.minY+floor(id/nav.cols)*CELL};
@@ -529,10 +540,10 @@ export function makeDogBrain(model,items,options={}) {
     }
     spots.sort((p,q)=>dist2(p,a.item)-dist2(q,a.item));
     for(const p of spots.slice(0,12)){
-      const path=findPath(a.item,p);
+      const path=findPath(a.item,p,keepOut);
       let q=a.item;
       if(!path.length||!path.every(r=>segD(standing.x,standing.y,q.x,q.y,r.x,r.y)>=near&&(q=r)))continue;
-      a.life=null;setRoute(a,p,'walk',null,path);a.nextAction='wander';a.makingRoom=a.clock+6;return true;
+      leave(a,p,path);return true;
     }
     return false;
   }
@@ -628,7 +639,7 @@ export function makeDogBrain(model,items,options={}) {
     let d=a.dodge;
     if(!d){
       if(!wayN||!yields(a))return false;
-      // A dog behind him as he sets off stays where it is, unless his way comes back to it.
+      // A dog behind him stays, unless his way comes back.
       const behind=(a.item.x-way[0])*stepX+(a.item.y-way[1])*stepY<-6;
       const walking=a.pathIndex<a.path.length,here=onWay(a.item.x,a.item.y,a.item.angle||0,AHEAD,behind&&hypot(a.item.x-way[0],a.item.y-way[1])>30?4:0);
       if(here<0){
@@ -693,7 +704,7 @@ export function makeDogBrain(model,items,options={}) {
     }
     return false;
   }
-  // The share of his stride he takes: less behind a dog still in the way, for a second at most.
+  // His stride's share: less behind a dog, for a second at most.
   function ownerPace(owner,dt){
     let want=1,meal=1;stuck=null;
     // One that stays where it is, for him to walk round.
@@ -753,7 +764,7 @@ export function makeDogBrain(model,items,options={}) {
        mate&&atGate(mate.item)){a.blocked=0;return 1;}
     // Two dogs can hold each other for ever: an errand pushes through after a while.
     const held=now-a.stillAt;
-    // With the ball in her mouth she first looks for a way round a dog that only sits there.
+    // Ball in mouth: first round a dog that only sits there.
     if(play?.waitForLane&&mate&&a.goal&&held>.8&&mate.pathIndex>=mate.path.length&&now>(a.detourAt||0)){a.detourAt=now+1.5;detour(a,mate);}
     if(play&&mate&&held>(play.trip?12:play.waitForLane&&!mate.play?.watchFetch?6.5:1)&&
       bodyGap(me,me.angle||0,mate.item,mate.item.angle||0)<SOLID+SLOW_BAND){
@@ -799,12 +810,18 @@ export function makeDogBrain(model,items,options={}) {
       return other?.gap<solid+SLOW_BAND?max(a.chase?.15:.55,(other.gap-solid)/SLOW_BAND):1;
     }
     a.blocked=(a.blocked||0)+dt;
-    // Leaving him comes first: brush past her mate.
-    if((a.makingRoom>now||standing&&dist2(me,standing)<40**2)&&a.blocked>PATIENCE){a.squeezeUntil=now+1.5;return 1;}
-    // Stopped again right after setting off: wait longer each time, not creep and stop.
+// Stopped again right after setting off: wait longer each time, not creep and stop.
     if(a.stride!==0)a.hold=now-(a.resumed??-9)<1.5?min(3,(a.hold||HOLD)*2):HOLD;a.holdUntil=now+a.hold;const b=other.dog;
+    // Held up beside him: her mate moves, or she drops the errand and leaves him.
+    if(a.blocked>.8&&!play&&!a.chase&&(a.makingRoom>now||standing&&dist2(me,standing)<40**2)){
+      if(now>(a.asideAt||0)){a.asideAt=now+2;if(movable(b)&&stepAside(a,b,true))return 0;}
+      else if(a.blocked>PATIENCE&&!a.reserved&&!a.asked&&movable(a)&&a.nextAction!=='pair'){
+        if(a.life)life?.release?.(a);a.path=[];a.pathIndex=0;a.goal=null;a.nextAction=null;a.speed=a.speedTarget=0;
+        a.state='idle';a.until=now+3;a.blocked=a.makingRoom=0;a.againstHim=1.2;return 0;
+      }
+    }
     if(a.blocked>PATIENCE&&now>(a.asideAt||0)){
-      a.asideAt=now+2;if(b.pathIndex>=b.path.length)stepAside(a,b,false);
+a.asideAt=now+2;if(b.pathIndex>=b.path.length)stepAside(a,b,false);
       else if(b.blocked>0&&(a.index>b.index||a.blocked>PATIENCE+2.5)&&!a.life&&!a.reserved&&stepAside(b,a,true))return 0;
     }
     // A roaming dog held up by one that was told to stay there goes elsewhere.
@@ -862,7 +879,7 @@ export function makeDogBrain(model,items,options={}) {
   function chooseServing(agent) {
     const gate=nav.active.find(f=>f.category==='doggate');
     if (!gate) return null;
-    // Where a dog stands for the meal he serves (life_companions.js): his bowls, outside the gate.
+    // Where a dog stands for his meal: the bowls.
     const bowls=[itemPoint(gate,5,gate.d/2-15),itemPoint(gate,-16,gate.d/2-15)];
     const bowl=bowls[agent.index % bowls.length];
     // The open side is local +y (the bowls sit along local +y), independent
@@ -891,7 +908,7 @@ export function makeDogBrain(model,items,options={}) {
     if(!findPath(agent.item,entry).length&&hypot(agent.item.x-entry.x,agent.item.y-entry.y)>60)return null;
     return {point,heading:atan2(bowl.y-point.y,bowl.x-point.x)};
   }
-  // Already inside (at its bowl), it only steps to the spot; otherwise round to the open side and in.
+  // At its bowl already: just step there; else in by the open side.
   const atGate=p=>nav.active.some(f=>f.category==='doggate'&&hits(p.x,p.y,f,0));
   function backOut(a){
     if(!atGate(a.item)){a.docked=false;return;}
@@ -1153,7 +1170,7 @@ export function makeDogBrain(model,items,options={}) {
       a.state='stand';a.until=a.clock+2;a.nextAction=null;
     }
   }
-  // Something new begins: what she remembers of waiting for him belongs to the old errand.
+  // New errand: forget the old waiting.
   function freshWay(a){a.ownerStopSince=a.mealWaitAt=a.ownerSqueezeUntil=null;a.failedOwnerWaits=0;}
   function playCommand(id){
     const a=ds.find(d=>d.item.id===id);
@@ -1172,7 +1189,7 @@ export function makeDogBrain(model,items,options={}) {
     if(expressive&&a.speed<1)a.launchPrep=.12;
     a.play=token;a.speedTarget=speed;return true;
   }
-  // `token`: a caller that sent her with its own token keeps it, so its playEnd still finds her.
+  // A caller's token is kept, so its playEnd finds her.
   function playHold(id,heading,state='stand',watchFetch=false,token){
     const a=playCommand(id);if(!a)return false;
     a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=a.launchPrep=0;
@@ -1185,7 +1202,7 @@ export function makeDogBrain(model,items,options={}) {
     if(!playHold(id,heading))return false;
     ds.find(d=>d.item.id===id).play.consider=true;return true;
   }
-  // A way the grid does not cover (the bathroom, dog_bath.js): walk the grid to `entry`, then the given points.
+  // Off the grid (dog_bath.js): to `entry`, then the points.
   function playGo(id,entry,then,speed,token={}){
     const a=playCommand(id);if(!a)return false;
     const to=entry&&playPoint(entry),first=to?findPath(a.item,to):[];
@@ -1214,7 +1231,7 @@ export function makeDogBrain(model,items,options={}) {
     playCarry(token,best);
     return playGo(id,to,then,speed,token);
   }
-  // Change how a held dog waits, keeping the caller's token. `act` is a clip such as 'shake', timed from now.
+  // Change a held dog's `act` (a clip), same token.
   function playPose(token,{state,heading,act}){
     const a=ds.find(d=>d.play===token);if(!a)return false;
     if(state&&a.pathIndex>=a.path.length)a.state=state;
@@ -1222,7 +1239,7 @@ export function makeDogBrain(model,items,options={}) {
     if(act!==undefined){token.act=act;token.since=a.clock;}
     return true;
   }
-  // In his arms (dog_carry.js): she is wherever he holds her, and the night's call home does not take her.
+  // In his arms (dog_carry.js), not called home.
   function playCarry(token,at){
     const a=ds.find(d=>d.play===token);if(!a)return false;
     a.path=[];a.pathIndex=0;a.calm=null;a.item.x=at.x;a.item.y=at.y;
@@ -1235,14 +1252,14 @@ export function makeDogBrain(model,items,options={}) {
     const a=ds.find(d=>d.item.id===id),q=a&&playPoint(a.item);
     if(q&&hypot(a.item.x-q.x,a.item.y-q.y)>22){a.item.x=q.x;a.item.y=q.y;}
   }
-  // 迎接 (dog_care.js): a held or running dog wags hard and looks up at him; release lets her go.
+  // 迎接: wags and looks up until released.
   function playGreet(id,focus,act){
     const a=ds.find(d=>d.item.id===id),p=a?.play;if(!p)return;
     p.greet=true;p.focus=focus;
     if(act!==undefined&&p.act!==act){p.act=act;p.since=a.clock;}
   }
   function playRelease(id){const p=ds.find(d=>d.item.id===id)?.play;if(p?.greet)playEnd(p);}
-  // Voice tricks: sit / down hold in place, spin = two little hops 「蹦蹦」 while turning one full circle.
+  // Voice tricks: sit/down hold; spin = two hops in a full circle.
   function playTrick(id,kind,more){
     const a=playCommand(id);if(!a)return null;
     a.path=[];a.pathIndex=0;a.goal=null;a.speed=a.speedTarget=0;
@@ -1367,7 +1384,7 @@ export function makeDogBrain(model,items,options={}) {
     if(bout)endBout();
     playEnd();
     a.guideRoute=route.map(p=>({x:p.x,y:p.y}));
-    // Start from the closest projection so a dog joining the shared route never jumps.
+    // From the closest projection, so she never jumps.
     let offset=0,best=Infinity,along=0;
     for(let i=1;i<a.guideRoute.length;i++){const p=a.guideRoute[i-1],q=a.guideRoute[i],dx=q.x-p.x,dy=q.y-p.y,l=dx*dx+dy*dy,t=clamp(((a.item.x-p.x)*dx+(a.item.y-p.y)*dy)/(l||1),0,1),d=(a.item.x-p.x-dx*t)**2+(a.item.y-p.y-dy*t)**2;if(d<best){best=d;along=offset+sqrt(l)*t;}offset+=sqrt(l);}
     a.guideDistance=along;a.guideProgress=max(along,Number(progress)||0);a.guidePaused=true;a.guideTarget=null;a.chase=null;a.path=[];a.pathIndex=0;a.goal=null;a.speed=0;a.speedTarget=75;a.state='walk';a.until=Infinity;return true;
@@ -1447,7 +1464,7 @@ export function makeDogBrain(model,items,options={}) {
     (items||[]).filter(f=>['sofa','daybed'].includes(f.category)),options.seed||0);
   const lounge=model.rooms?.find(r=>r.name?.startsWith('客廳'));
   // An explicit request bypasses only the spontaneous nap lottery.
-  // The household scenes hold the dogs at their bowls or beside him; a request comes first.
+  // Household scenes yield to a request.
   // A voice sit / come that is only lingering (`soft`) gives way to the next command.
   const held=a=>!!a.play&&!a.play.life&&!a.play.soft;
   // A festival invitation may wake an unclaimed sleeper. Let the normal
@@ -1642,7 +1659,7 @@ export function makeDogBrain(model,items,options={}) {
           v.leaving=true;
         }
       }
-      // He is close to the straight way down: take it a little further from him. Settled before it starts.
+      // He is near the straight way down: land further off.
       if(v.phase!=='downhill'||!v.startedDrop){
         const by=room?.ownerActivity?.id==='sleep'?null:room?.ownerActivity||room?.owner,f=v.from,t=v.seat,vx=t.x-f.x,vy=t.y-f.y,len=hypot(vx,vy)||1;
         v.swerve=null;
@@ -1738,7 +1755,7 @@ export function makeDogBrain(model,items,options={}) {
     if(!ask&&observe&&(!standing||a.preferChair!==false))opts.sort((a,b)=>dist2(a.slot.seat,outlook)-dist2(b.slot.seat,outlook));
     for(const {slot,f} of opts){
       if((ask||bedtime)&&slot.chair&&!(ask&&day&&f.category==='armchair'))continue;
-      // He is lying on it: the only places there are the two beside him (life_night.js).
+      // He lies on it: only the places beside him.
       if(room.ownerActivity?.id==='sleep'&&slot.itemId===room.ownerActivity.itemId)continue;
       if(observe&&slot.chair&&dist2(slot.seat,outlook)<145**2){
         slot.street=outlook;
@@ -1808,7 +1825,7 @@ export function makeDogBrain(model,items,options={}) {
     const dark=room.hour>=21||room.hour<6,bed=daybed('客廳-2');
     if(!tucked){tucked=true;if(dark&&!room.busy)family.tuckIn(bed,playPoint,room.ownerActivity);}
     if(!dark){family.home(null,null);return;}
-    // Called over and then left alone for about a minute: she goes back to bed by herself.
+    // Called, then left a minute: back to bed.
     for(const a of ds){
       if(!a.play||a.play.life||room.busy||room.awake||a.pathIndex<a.path.length){a.calm=null;continue;}
       if(a.calm?.play!==a.play)a.calm={play:a.play,at:a.clock};
@@ -2091,7 +2108,7 @@ export function makeDogBrain(model,items,options={}) {
     get pairing(){return ds.some(a=>a.nextAction==='pair');}, memory: id=>memory.get(id), clearMemory:()=>memory.clear(),
     rememberInteraction(id,action){const key=action==='touch'?'pet':action;const toy=key==='fetch'?'球球':key==='search'?'藏起的玩具':null;return memory.record(id,key,{toy});},
     get onSofa(){return ds.some(a=>a.visit||a.reserved);},
-    // A meal under way (on the way to the bowl or eating): nothing that starts by itself takes a dog from it.
+    // Nothing self-started takes a dog from a meal.
     get dining(){return ds.some(a=>a.play?.meal||!a.play&&a.meal&&(a.state==='eat'||a.nextAction==='eat'&&a.pathIndex<a.path.length));},
     wakeForGather,isSofaRequested:id=>ds.some(a=>a.item.id===id&&(a.asked||a.want>a.clock||a.reserved||a.visit)),get guiding(){return ds.some(a=>a.play?.trip||a.guidePaused||a.guideTarget||a.guideRoute);},tripGoal,tripPlan,requestSofa,playConsider,playCarry,playGround,ownsMove:token=>!!token&&ds.some(a=>a.play===token),exploreLounge,setRoutine,bowlFor,petClear,lookUp,playPoint,playMove,playHold,playGo,playEnter,playPose,playTrick,playGreet,playRelease,playEnd,isPlaying:id=>ds.some(a=>a.item.id===id&&a.play),isHeld:id=>ds.some(a=>a.item.id===id&&held(a)),update,rebuild,poses,setChaseTarget,clearChaseTarget,setGuideTarget,clearGuideTarget,setGuideRoute,setGuideProgress,findDogPath,findRoomGoal,clearFloor:freeAt,pauseDog,resumeDog,get gridBuilds() { return gridBuilds; },
     walkGrid:()=>({minX:nav.minX,minY:nav.minY,cols:nav.cols,rows:nav.rows,cells:[...nav.cells]}) };
