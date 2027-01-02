@@ -30,6 +30,9 @@ test('a command and a time without a comma: both parts',t=>{
   clock(t,'14:00');
   assert.deepEqual(kinds(heard('停止健身三點泡茶')),['rest','timed']);
   assert.deepEqual(kinds(heard('關燈三點泡茶')),['off','timed']);
+  assert.deepEqual(kinds(heard('健身停止三點泡茶')),['rest','timed']);
+  assert.deepEqual(kinds(heard('健身暫停三點泡茶')),['stop','timed']);
+  assert.deepEqual(kinds(heard('洗手停止三點泡茶')),['stop','timed']);
   assert.deepEqual(kinds(heard('取消下午三點的泡茶')),['timed']);
 });
 test('開始洗手 and 該洗手了 wash the hands, as for the face',t=>{
