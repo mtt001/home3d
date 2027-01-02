@@ -598,7 +598,7 @@ export function createOperator({boxes,between=()=>0,inside=()=>true,hanging=()=>
       }else if(walking||key===null){
         wait=null;composed.key=null;
         const speed=Math.hypot(way.x,way.z),lead=speed>15?Math.min(AHEAD,speed*.45)/speed:0;
-        goal.x=held.x;goal.z=held.z;goal.ax=held.x+way.x*lead;goal.az=held.z+way.z*lead;goal.ay=CHEST;
+        goal.x=held.x;goal.z=held.z;goal.ax=held.x+way.x*lead;goal.az=held.z+way.z*lead;goal.ay=now.trashCarry?70:CHEST;
         // Lead him three-quarters from the front or go beside him; never straight behind his neck.
         const heading=speed>40?Math.atan2(way.x,way.z):null;
         const neck=heading!==null&&Math.abs(wrap(goal.turn-heading-Math.PI))<Math.PI/6;

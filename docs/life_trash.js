@@ -33,7 +33,9 @@ export function trashBin(T, scene, cx, cy) {
   part(group,new T.CylinderGeometry(12.4,11.8,5,24,1,true),0x41494b,0,42,0,{side:T.DoubleSide});
   const rim=part(group,new T.TorusGeometry(12.5,.7,8,24),0x545f62,0,44,0);
   rim.rotation.x=Math.PI/2;
-  const liner=part(group,new T.CylinderGeometry(11.7,8,23,24,1,true),0x33383a,0,32.5,0,{side:T.DoubleSide});
+  const liner=part(group,new T.CylinderGeometry(11.7,8,23,24,1,true),0x779895,0,32.5,0,{side:T.DoubleSide});
+  const fold=part(group,new T.TorusGeometry(11.65,.42,6,24),0xa7c1ba,0,44,0);
+  fold.rotation.x=Math.PI/2;
   const hinge=new T.Group(); group.add(hinge); hinge.position.set(0,44,-12);
   part(hinge,new T.CylinderGeometry(13,13,.9,24),0x899296,0,0,12);
   part(hinge,new T.BoxGeometry(3,1.2,1.8),0x657073,0,.6,21);
@@ -41,7 +43,7 @@ export function trashBin(T, scene, cx, cy) {
   return pose => {
     const beat=pose?.id==='trash'?trashBeat(pose):null;
     hinge.rotation.x=beat?-TRASH_LID_ANGLE*beat.open:0;
-    liner.visible=!beat||beat.t<8||beat.leg===2&&beat.u>=3.1||beat.stow>.65;
+    fold.visible=liner.visible=!beat||beat.t<8||beat.leg===2&&beat.u>=3.1||beat.stow>.65;
   };
 }
 
@@ -61,7 +63,9 @@ export function trashRig(T,k) {
   function build(group) {
     const full=bag(group,'trash-bag');
     const liner=new T.Group();liner.name='trash-liner';group.add(liner);
-    part(liner,new T.CylinderGeometry(11.7,8,23,24,1,true),0x33383a,0,-11.5,0,{side:T.DoubleSide});
+    part(liner,new T.CylinderGeometry(11.7,8,23,24,1,true),0x779895,0,-11.5,0,{side:T.DoubleSide});
+    const lip=part(liner,new T.TorusGeometry(11.65,.42,6,24),0xa7c1ba);
+    lip.rotation.x=Math.PI/2;
     return {group,full,liner};
   }
   const offset=v(0,5,-2.2), limits={flexion:74.5,extension:69.5,side:29.5};
@@ -175,7 +179,7 @@ export function trashRig(T,k) {
     } else if(leg===2){
       const work=ramp(u,0,.85)*(1-ramp(u,2.9,3.25));
       const closeBend=ramp(u,3.25,3.7)*(1-ramp(u,4.65,5));
-      bend=Math.max(work*(1-.65*ramp(u,.35,3.1)),closeBend);
+      bend=Math.max(work*(.55+.45*ramp(u,.35,3.1)),closeBend);
       arms.stoop?.(22*bend*w,null,0,true);
       turnBody(spine,v(1,0,0),-.62*bend*w);
       const line=ramp(u,.35,3.1), point=planned(pose,binSpot,44);
@@ -186,7 +190,9 @@ export function trashRig(T,k) {
       liner.scale.set(size,Math.max(.08,line),size);
       liner.visible=u>0&&u<3.1&&w>.001;
       if(work>0){
-        const side=v(5*line,0,0);
+        const side=v(9*size,0,0);
+        point.z+=7*size;
+        point.y-=4.5;
         hand('R',point.clone().add(side),work*w,.35);
         hand('L',point.clone().sub(side),work*w,.35);
       }
